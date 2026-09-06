@@ -6,6 +6,80 @@ imports -- they are part of the language runtime.
 
 ---
 
+## Layered statistical graphics
+
+| Builtin | Description |
+|---|---|
+| `layered_plot(table, opts?)` | Ordered point, jitter, boxplot and violin layers with column mappings, scales, legends, themes and facets; SVG, replayable spec or computed geometry |
+
+`layered_plot` is a shared plotting primitive, not an ecology-specific helper or
+a complete ggplot2 implementation. Supply any table and its actual column names:
+
+```text
+layered_plot(measurements, {
+    x: "treatment", y: "response", color_by: "treatment",
+    layers: [
+        {geom: "jitter", alpha: 0.2},
+        {geom: "boxplot", fill: "none", outliers: false}
+    ],
+    facet_by: "batch", facet_columns: 2, theme: "bw"
+})
+```
+
+Layers are drawn in list order. `color_by`, `fill_by`, and `shape_by` map columns;
+`color`, `fill`, and `shape` set fixed appearances. Global mappings are inherited.
+A layer's fixed appearance overrides the corresponding inherited mapping.
+Boxplots/violins require categorical x; a mapped summary colour must be constant
+within each x/facet group. Use `x_type: "categorical"` for numeric group codes.
+There is no implicit subgrouping or dodging.
+
+With a table alone the result is an empty panel. With x/y mappings, the default
+is a point layer; `layers: []` draws only trained axes. Missing/non-finite numeric
+coordinates and non-positive log-x values are excluded per layer, not imputed.
+Categorical `nil` is retained as `"NA"`; `missing_label: ""` preserves a blank
+source category. Axis training uses all valid values in each mapped column,
+not only complete pairs. No observations are subsampled.
+
+Options:
+
+- Scales: `x_type` (`auto`, `continuous`, `categorical`), `x_scale` (`linear`,
+  `log10`), `x_limits`/`y_limits` (two increasing data-space endpoints, no added
+  expansion), `expand` (default 0.05 when limits are automatic), `x_breaks`,
+  `y_breaks`, `x_minor_breaks`, `y_minor_breaks`. Category axes use 0.6-unit
+  expansion. `x_levels`, `color_levels`, `shape_levels`, and `facet_levels`
+  explicitly order categories and must include all observed categories.
+- Aesthetics: `palette` (a list with at least one colour per mapped category;
+  default hue palette), `color_type: "categorical"` for numeric category codes,
+  `color_breaks` for the continuous blue CIELAB scale, `shapes` (circle, triangle,
+  square), `alpha` (0–1), and point `size` (radius in pixels).
+- Jitter: `jitter_width` (default 0.4 x units), `jitter_height` (default 0),
+  numeric `seed` and optional numeric `jitter_id` column. Stable sine-hash
+  displacements affect display only. For log x, jitter is in log10 units.
+- Summaries: layer-local `width` (0.75 box, 0.9 violin), `outliers` (box symbols
+  only; observations remain in the calculation), and `fill: "none"`. Boxes use
+  type-7 quartiles and observed 1.5-IQR whiskers. Violin `bandwidth` defaults to
+  bw.nrd0; `density_points` defaults to 512 (2–4096), `trim` to true, and
+  `density_scale` to `area` (common density peak within a panel) or `width`.
+  Density is the direct Gaussian sum, not a cached R curve.
+- Layout: `width`/`height` (default 700 pixels), `margin: {left,right,top,bottom}`,
+  `facet_by`, `facet_columns`, `facet_gap` (31), `strip_height` (24),
+  `label_wrap` (character width, 0 disables wrapping). Facets share scales and
+  compute summaries independently; geometry is clipped to each panel.
+- Styling: `theme` (`grey` or `bw`), `vertical_grid`, `horizontal_grid`,
+  `legend`, `legend_width` (reserved space; set 0 when disabling a previously
+  explicitly sized legend), `legend_y`, `title`, `subtitle`, `xlabel`, `ylabel`,
+  `axis_size`, `title_size`, and `title_bold`.
+
+`format: "data"` returns `x_domain`, `y_domain`, and `panels`. Each panel has
+`name` and ordered `layers`; each layer has `geom`, `dropped`, `points` (zero-based
+`source_row`, display-space x/y), and `groups` (n, quartiles, whiskers, bandwidth
+and a density table). This is the same computed geometry used for rendering.
+`format: "spec"` retains the input table and options in a
+`biolang.plot.spec/v1` record, accepted by `render_plot`, `plot_grid`, `save_svg`
+and native `save_png`. SVG is the default; `html`/`canvas` provide the existing
+standalone SVG/canvas export wrapper. Browser figures also use Studio's export
+controls. ASCII rendering is not supported for this plot kind.
+
 ## Sequence Operations
 
 Builtins that operate on bio-typed sequences (`dna`, `rna`, `protein`).

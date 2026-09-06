@@ -1,0 +1,272 @@
+use bl_core::value::{Table, Value};
+use bl_runtime::plot::{call_plot_builtin, is_plot_builtin, plot_builtin_list};
+use serde_json::{json, Value as Json};
+
+fn value(j: Json) -> Value {
+    match j {
+        Json::Null => Value::Nil,
+        Json::Bool(b) => Value::Bool(b),
+        Json::Number(n) => Value::Float(n.as_f64().unwrap()),
+        Json::String(s) => Value::Str(s),
+        Json::Array(a) => Value::List(a.into_iter().map(value).collect::<Vec<_>>().into()),
+        Json::Object(o) => Value::Record(
+            o.into_iter()
+                .map(|(k, v)| (k, value(v)))
+                .collect::<std::collections::HashMap<_, _>>()
+                .into(),
+        ),
+    }
+}
+fn table() -> Value {
+    Value::Table(Table::new(
+        vec![
+            "dose".into(),
+            "response".into(),
+            "batch".into(),
+            "arm".into(),
+        ],
+        (0..21)
+            .map(|i| {
+                vec![
+                    value(json!(i + 1)),
+                    value(json!(i % 7 + 2)),
+                    value(json!(format!("batch-{}", i % 7))),
+                    value(json!(format!("arm-{}", i % 3))),
+                ]
+            })
+            .collect(),
+    ))
+}
+fn run(o: Json) -> Value {
+    call_plot_builtin("layered_plot", vec![table(), value(o)]).unwrap()
+}
+fn svg(o: Json) -> String {
+    match run(o) {
+        Value::Str(s) => s,
+        _ => panic!("expected SVG"),
+    }
+}
+fn field<'a>(v: &'a Value, key: &str) -> &'a Value {
+    match v {
+        Value::Record(r) => &r[key],
+        _ => panic!("expected record"),
+    }
+}
+fn items(v: &Value) -> &[Value] {
+    match v {
+        Value::List(v) => v,
+        _ => panic!("expected list"),
+    }
+}
+
+#[test]
+fn registration_and_bare_axes_and_points() {
+    assert!(is_plot_builtin("layered_plot"));
+    assert!(plot_builtin_list()
+        .iter()
+        .any(|(name, _)| *name == "layered_plot"));
+    assert!(!svg(json!({})).contains("<circle"));
+    assert!(!svg(json!({"x":"dose","y":"response","layers":[]})).contains("<circle"));
+    assert_eq!(
+        svg(json!({"x":"dose","y":"response"}))
+            .matches("<circle")
+            .count(),
+        21
+    );
+}
+#[test]
+fn unrelated_columns_and_seven_categories() {
+    let out = svg(json!({"x":"dose","y":"response","color_by":"batch"}));
+    for i in 0..7 {
+        assert!(out.contains(&format!(">batch-{i}</text>")));
+    }
+    assert!(!out.contains("Portal"));
+    let d = run(json!({"x":"batch","y":"response","layers":[{"geom":"boxplot"}],"format":"data"}));
+    let layer = &items(field(&items(field(&d, "panels"))[0], "layers"))[0];
+    assert_eq!(items(field(layer, "groups")).len(), 7);
+}
+#[test]
+fn inherited_mapping_fixed_override_and_layer_order() {
+    let out = svg(
+        json!({"x":"batch","y":"response","color_by":"batch","legend":false,
+        "layers":[{"geom":"jitter","alpha":0.2},{"geom":"boxplot","color":"black","fill":"none"}]}),
+    );
+    let summary = out.split("data-layer='summary'").nth(1).unwrap();
+    assert!(out.find("data-layer='observations'") < out.find("data-layer='summary'"));
+    assert!(summary.contains("stroke='black'"));
+    assert!(summary.contains("fill='none'"));
+    assert!(out.contains("opacity='0.2'"));
+}
+#[test]
+fn facets_group_independently_in_multiple_columns() {
+    let o = json!({"x":"batch","y":"response","facet_by":"arm","facet_columns":2,"layers":[{"geom":"boxplot"}],"format":"data"});
+    let d = run(o.clone());
+    assert_eq!(items(field(&d, "panels")).len(), 3);
+    for p in items(field(&d, "panels")) {
+        for g in items(field(&items(field(p, "layers"))[0], "groups")) {
+            assert_eq!(field(g, "n"), &Value::Int(1));
+        }
+    }
+    let mut o = o;
+    o["format"] = json!("svg");
+    let out = svg(o);
+    assert!(out.contains("data-panel='arm-2'"));
+    assert_eq!(out.matches("overflow='hidden'").count(), 3);
+}
+#[test]
+fn shape_and_colour_have_separate_legends() {
+    let out = svg(json!({"x":"dose","y":"response","shape_by":"arm","color_by":"batch"}));
+    assert!(out.contains(">arm</text>"));
+    assert!(out.contains(">batch</text>"));
+    assert!(out.contains("<path d='M"));
+}
+#[test]
+fn unknown_or_duplicate_levels_do_not_silently_merge_groups() {
+    for o in [
+        json!({"x":"batch","y":"response","x_levels":["batch-0"]}),
+        json!({"x":"batch","y":"response","color_by":"batch","color_levels":["a","a"]}),
+    ] {
+        assert!(call_plot_builtin("layered_plot", vec![table(), value(o)]).is_err());
+    }
+}
+#[test]
+fn rejects_invalid_options_and_ambiguous_summary_mapping() {
+    for o in [
+        json!({"x":"absent","y":"response"}),
+        json!({"x":"dose"}),
+        json!({"x":"dose","y":"response","layers":[{"geom":"bogus"}]}),
+        json!({"x":"dose","y":"response","layers":[{"geom":"boxplot"}]}),
+        json!({"x":"dose","y":"response","alpha":2}),
+        json!({"x":"dose","y":"response","width":1}),
+        json!({"x":"dose","y":"response","palette":[]}),
+        json!({"x":"dose","y":"response","x_scale":"log10","x_breaks":[0]}),
+        json!({"x":"batch","y":"response","layers":[{"geom":"violin","bandwidth":0}]}),
+        json!({"x":"batch","y":"response","layers":[{"geom":"boxplot","color_by":"arm"}]}),
+    ] {
+        assert!(
+            call_plot_builtin("layered_plot", vec![table(), value(o.clone())]).is_err(),
+            "{o}"
+        );
+    }
+}
+#[test]
+fn missing_and_nonpositive_log_values_are_counted_without_imputation() {
+    let t = Value::Table(Table::new(
+        vec!["a".into(), "b".into()],
+        vec![
+            vec![value(json!(0)), value(json!(1))],
+            vec![value(json!(2)), Value::Nil],
+            vec![value(json!(3)), value(json!(4))],
+        ],
+    ));
+    let d = call_plot_builtin(
+        "layered_plot",
+        vec![
+            t,
+            value(json!({"x":"a","y":"b","x_scale":"log10","format":"data"})),
+        ],
+    )
+    .unwrap();
+    let layer = &items(field(&items(field(&d, "panels"))[0], "layers"))[0];
+    assert_eq!(field(layer, "dropped"), &Value::Int(2));
+    assert_eq!(items(field(layer, "points")).len(), 1);
+    assert_eq!(
+        field(&items(field(layer, "points"))[0], "source_row"),
+        &Value::Int(2)
+    );
+}
+#[test]
+fn empty_and_singleton_groups_and_missing_categories_are_safe() {
+    let t = Value::Table(Table::new(
+        vec!["a".into(), "b".into()],
+        vec![vec![Value::Nil, value(json!(5))]],
+    ));
+    let out=call_plot_builtin("layered_plot",vec![t,value(json!({"x":"a","x_type":"categorical","x_levels":["","empty"],"missing_label":"","y":"b","layers":[{"geom":"violin"},{"geom":"boxplot"}]}))]).unwrap();
+    assert!(!out.as_str().unwrap().contains("NaN"));
+    let t = Value::Table(Table::new(vec!["a".into(), "b".into()], vec![]));
+    assert!(call_plot_builtin("layered_plot", vec![t, value(json!({"x":"a","y":"b"}))]).is_ok());
+}
+#[test]
+fn violin_geometry_and_jitter_are_deterministic() {
+    let o = json!({"x":"batch","y":"response","layers":[{"geom":"jitter","jitter_height":0.4},{"geom":"violin","density_points":32}]});
+    assert_eq!(svg(o.clone()), svg(o));
+    let d = run(
+        json!({"x":"batch","y":"response","layers":[{"geom":"violin","density_points":32}],"format":"data"}),
+    );
+    for g in items(field(
+        &items(field(&items(field(&d, "panels"))[0], "layers"))[0],
+        "groups",
+    )) {
+        assert!(field(g, "bandwidth").as_float().unwrap() > 0.);
+        match field(g, "data") {
+            Value::Table(t) => assert_eq!(t.num_rows(), 32),
+            _ => panic!("density table"),
+        }
+    }
+}
+#[test]
+fn labels_are_escaped_and_external_paints_rejected() {
+    let out = svg(json!({"x":"dose","y":"response","title":"<&'\"script>"}));
+    assert!(out.contains("&lt;&amp;&apos;&quot;script&gt;"));
+    assert!(call_plot_builtin(
+        "layered_plot",
+        vec![
+            table(),
+            value(json!({"x":"dose","y":"response","color":"url(https://example.com/a)"}))
+        ]
+    )
+    .is_err());
+    assert!(call_plot_builtin(
+        "layered_plot",
+        vec![
+            table(),
+            value(json!({"x":"dose","y":"response","color":"' onload='"}))
+        ]
+    )
+    .is_err());
+}
+#[test]
+fn spec_roundtrip_grid_and_record_convenience() {
+    let expected = svg(json!({"x":"dose","y":"response"}));
+    let spec = run(json!({"x":"dose","y":"response","format":"spec"}));
+    let rendered = call_plot_builtin("render_plot", vec![spec.clone()]).unwrap();
+    assert_eq!(rendered.as_str().unwrap(), expected);
+    let out = call_plot_builtin("plot_grid", vec![Value::List(vec![spec].into())]).unwrap();
+    assert!(out.as_str().unwrap().contains("<circle"));
+    let Value::Record(mut o) = value(json!({"x":"dose","y":"response"})) else {
+        unreachable!()
+    };
+    std::sync::Arc::make_mut(&mut o).insert("data".into(), table());
+    assert_eq!(
+        call_plot_builtin("layered_plot", vec![Value::Record(o)])
+            .unwrap()
+            .as_str()
+            .unwrap(),
+        expected
+    );
+}
+#[test]
+fn custom_canvas_margins_ticks_and_hidden_grids() {
+    let out = svg(
+        json!({"x":"dose","y":"response","width":900,"height":500,"margin":{"left":70,"right":20,"top":10,"bottom":60},"x_breaks":[1,7,21],"vertical_grid":false,"horizontal_grid":false,"theme":"bw"}),
+    );
+    assert!(out.contains("viewBox=\"0 0 900 500\""));
+    assert!(out.contains("x='70' y='10' width='810' height='430'"));
+    assert!(!out.contains("stroke='#EBEBEB'"));
+    assert!(out.contains(">21</text>"));
+}
+#[cfg(feature = "native")]
+#[test]
+fn native_exports_render_specs() {
+    let dir = tempfile::tempdir().unwrap();
+    let spec = run(json!({"x":"dose","y":"response","format":"spec"}));
+    for (name, ext) in [("save_svg", "svg"), ("save_png", "png")] {
+        let path = dir.path().join(format!("layers.{ext}"));
+        call_plot_builtin(
+            name,
+            vec![spec.clone(), Value::Str(path.to_string_lossy().into())],
+        )
+        .unwrap();
+        assert!(std::fs::metadata(path).unwrap().len() > 100);
+    }
+}

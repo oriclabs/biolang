@@ -2481,6 +2481,13 @@ export interface BioLangSessionBuiltinMethods {
    */
   "last"(arg1: unknown): BioJsValue;
   /**
+   * Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales, themes, legends and facets.
+   * BioLang: `layered_plot(table, opts?) -> SVG | PlotSpec | geometry; ordered point/jitter/boxplot/violin layers`
+   * @category plot
+   * @example let t = table([{treatment: "A", response: 2.0}, {treatment: "A", response: 3.0}, {treatment: "B", response: 5.0}]) layered_plot(t, {x: "treatment", y: "response", color_by: "treatment", layers: [{geom: "jitter", alpha: 0.3}, {geom: "boxplot", fill: "none", outliers: false}]})
+   */
+  "layeredPlot"(table: unknown, opts?: unknown): string;
+  /**
    * Registered BioLang builtin accepting 1 argument(s).
    * BioLang: `lcp_array(arg1)`
    * @category runtime
@@ -4219,10 +4226,10 @@ export interface BioLangSessionBuiltinMethods {
    */
   "scatterBy"(list: unknown, key_fn: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Shared-scale scatterplot matrix with diagonal densities, regression, smooth, spread, and optional boxed panels.
+   * Shared-scale scatterplot matrix with diagonal densities, optional boxed panels, and parameterized margin, panel gap, and padding.
    * BioLang: `scatterplot_matrix(table, options?) → Str`
    * @category stats
-   * @example scatterplot_matrix(table, {boxed_panels: true})
+   * @example scatterplot_matrix(table, {boxed_panels: true, panel_gap: 8, margin: 45, padding: 5})
    */
   "scatterplotMatrix"(table: unknown, options?: unknown): string;
   /**

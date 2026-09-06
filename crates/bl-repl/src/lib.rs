@@ -2086,6 +2086,7 @@ fn cmd_history(arg: &str, history: &dyn History) {
 /// taken from packages/statistics/README.md, so the reference and the package
 /// documentation say the same thing.
 const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
+    ("layered_plot", "Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales, themes, legends and facets."),
     ("mosaic_plot", "Contingency-table rectangles whose area is exactly proportional to observed count; optional Pearson-residual shading."),
     ("mosaic_data", "Replayable mosaic geometry with observed and expected counts, proportions, Pearson residuals, colours and rectangle boundaries."),
     ("stats_explore", "Centre, spread, shape, missingness, transformation candidates and review flags for one numeric variable."),
@@ -2157,6 +2158,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
 ];
 
 const BUILTIN_EXAMPLES: &[(&str, &str, &str)] = &[
+    ("layered_plot", "let t = table([{treatment: \"A\", response: 2.0}, {treatment: \"A\", response: 3.0}, {treatment: \"B\", response: 5.0}])\nlayered_plot(t, {x: \"treatment\", y: \"response\", color_by: \"treatment\", layers: [{geom: \"jitter\", alpha: 0.3}, {geom: \"boxplot\", fill: \"none\", outliers: false}]})", "Str | Record"),
     (
         "gc_content",
         "dna\"ATCGCG\" |> gc_content()  # → 0.667",
@@ -3635,6 +3637,11 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
         "fs",
     ),
     // Plot
+    (
+        "layered_plot",
+        "layered_plot(table, opts?) -> SVG | PlotSpec | geometry; ordered point/jitter/boxplot/violin layers",
+        "plot",
+    ),
     (
         "plot_spec",
         "plot_spec(table, opts?) -> renderer-neutral biolang.plot.spec/v1 Record",

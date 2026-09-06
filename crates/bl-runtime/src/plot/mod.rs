@@ -26,9 +26,12 @@ pub(crate) use differential::*;
 mod distribution;
 pub(crate) use distribution::*;
 
+mod layered;
+
 pub fn plot_builtin_list() -> Vec<(&'static str, Arity)> {
     vec![
         ("plot", Arity::Range(1, 2)),
+        ("layered_plot", Arity::Range(1, 2)),
         ("plot_spec", Arity::Range(1, 2)),
         ("render_plot", Arity::Range(1, 2)),
         ("plot_grid", Arity::Range(1, 2)),
@@ -59,6 +62,7 @@ pub fn is_plot_builtin(name: &str) -> bool {
     matches!(
         name,
         "plot"
+            | "layered_plot"
             | "plot_spec"
             | "render_plot"
             | "plot_grid"
@@ -118,6 +122,7 @@ pub fn call_plot_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
     };
     match name {
         "plot" => builtin_plot(args),
+        "layered_plot" => layered::builtin(args),
         "plot_spec" => builtin_plot_spec(args),
         "render_plot" => builtin_render_plot(args),
         "plot_grid" => builtin_plot_grid(args),
@@ -970,6 +975,7 @@ fn builtin_render_plot(args: Vec<Value>) -> Result<Value> {
         }
         ("heatmap", _) => render_heatmap_plot_spec_value(&args[0], &opts),
         ("mosaic", _) => crate::mosaic_plot::render(&args[0], &opts),
+        ("layered", _) => layered::render_spec(map, &opts),
         ("violin", _) => crate::bio_plots::render_violin_plot_spec_value(&args[0], &opts),
         ("dot_plot", _) => crate::bio_plots::render_dot_plot_spec_value(&args[0], &opts),
         ("embedding", _) => crate::bio_plots::render_embedding_plot_spec_value(&args[0], &opts),

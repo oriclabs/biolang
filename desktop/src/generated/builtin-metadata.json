@@ -9165,6 +9165,24 @@
       "metadataQuality": "runtime"
     },
     {
+      "name": "layered_plot",
+      "signature": "layered_plot(table, opts?) -> SVG | PlotSpec | geometry; ordered point/jitter/boxplot/violin layers",
+      "category": "plot",
+      "summary": "Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales, themes, legends and facets.",
+      "parameters": [
+        "table",
+        "opts?"
+      ],
+      "returnType": "Str | Record",
+      "example": "let t = table([{treatment: \"A\", response: 2.0}, {treatment: \"A\", response: 3.0}, {treatment: \"B\", response: 5.0}])\nlayered_plot(t, {x: \"treatment\", y: \"response\", color_by: \"treatment\", layers: [{geom: \"jitter\", alpha: 0.3}, {geom: \"boxplot\", fill: \"none\", outliers: false}]})",
+      "arity": {
+        "kind": "range",
+        "minimum": 1,
+        "maximum": 2
+      },
+      "metadataQuality": "curated"
+    },
+    {
       "name": "lcp_array",
       "signature": "lcp_array(arg1)",
       "category": "runtime",

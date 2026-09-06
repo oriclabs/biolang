@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "count": 906,
+  "count": 907,
   "builtins": [
     {
       "name": "abs",
@@ -1641,6 +1641,10 @@
     {
       "name": "last",
       "arity": "Exact(1)"
+    },
+    {
+      "name": "layered_plot",
+      "arity": "Range(1, 2)"
     },
     {
       "name": "lcp_array",

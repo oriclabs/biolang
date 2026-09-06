@@ -822,6 +822,8 @@ declare const lambda_gc: BioBuiltin;
 export { lambda_gc };
 declare const last: BioBuiltin;
 export { last };
+declare const layered_plot: BioBuiltin;
+export { layered_plot };
 declare const lcp_array: BioBuiltin;
 export { lcp_array };
 declare const lcs: BioBuiltin;
