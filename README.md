@@ -360,6 +360,10 @@ first use.
 So the policy is decided by what code asks for, not by where it came from.
 Provenance changes the prompt, never the permissions.
 
+[SECURITY.md](SECURITY.md) states the trust model in full: what counts as a
+vulnerability, what is working as designed, and the limitations that are known
+rather than hidden.
+
 ### Hello FASTQ
 
 ```
