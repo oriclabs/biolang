@@ -11,6 +11,43 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Remote scripts, with a capability policy.** `bl run` accepts an `https://`
+  URL, and `bl fetch` downloads one without running it. A `.bl` file is source
+  rather than data — the runtime gives every script `env()` for any environment
+  variable, `http_post()` for any destination, `py()`/`r()` for a full
+  interpreter, and `container_run()` for a shell — so a URL is fetched to a
+  content-addressed cache under `~/.biolang/remote/<sha256>/`, reported (size,
+  digest, and the builtins it calls), confirmed, and then run under a policy
+  that starts restricted: reads and writes confined to the working directory,
+  network fetches allowed, and subprocesses, environment variables and outbound
+  POSTs denied until granted by name with `--allow` or `--allow-host`. Each
+  denial names the flag that lifts it, and granting one capability does not
+  imply the next: `--allow env` still refuses to POST the key it just read.
+
+  Confirmation is keyed on the digest rather than the URL, so identical bytes
+  never ask twice and a script that changes behind its link asks again;
+  `--sha256` pins reviewed content and doubles as the confirmation, which is
+  what makes a pinned remote run usable unattended. Downloads are HTTPS-only,
+  capped at 8 MB, and refuse redirects, and the filename is taken from the URL
+  only when it is already safe. Local `bl run script.bl` is unchanged — the
+  default policy grants everything, exactly as before.
+
+  Enforcement is a single gate at `call_builtin`. Its classifier is checked
+  against the live `*_builtin_list()` functions by a test, so a new builtin that
+  reaches outside the interpreter fails the build until it is classified rather
+  than silently defaulting to unrestricted. Costs 408 KB on a 41.8 MB binary and
+  adds no dependencies.
+
+- **`--sandbox wasm`, scaffolded.** The mode, the cargo feature, and the
+  messaging are in place; the wasmtime host is not, and the flag refuses rather
+  than quietly downgrading to the weaker in-process policy. The feature is
+  opt-in because wasmtime adds roughly 15 MB to the binary, and a build without
+  it names the install command and states what protection is in force meanwhile.
+
+- **`ErrorKind::PermissionDenied`.** A policy refusal is not an `IOError`:
+  nothing went wrong, the operation was well-formed and was declined, and the
+  fix is a flag rather than a change to the script.
+
 - **Shared-scale scatterplot matrices.** `scatterplot_matrix()` renders one
   coordinated SVG with diagonal densities, open observations, least-squares
   lines, LOESS curves, and dashed conditional-spread curves. Square panels and

@@ -308,27 +308,53 @@ struct Cli {
 #[derive(Subcommand)]
 enum Commands {
     /// Run a BioLang script or notebook, from a path or an https:// URL
+    #[command(long_about = "Run a BioLang script or notebook.
+
+A local path runs with full capabilities, exactly as it always has.
+
+An https:// URL is different, because a .bl file is source rather than data: it
+can read environment variables, POST anywhere, and start a Python interpreter or
+a container. So a URL is fetched to a content-addressed cache, reported (size,
+SHA-256, and which builtins it calls), confirmed, and then run under a policy
+that starts restricted:
+
+    allowed   reading files under the working directory, writing there, and
+              fetching over the network
+    denied    subprocesses (py, r, container_run, tool, rsync, the SRA tools),
+              environment variables, outbound POSTs and uploads, and any file
+              access outside the working directory
+
+Widen it deliberately with --allow, and narrow the network further with
+--allow-host. A denial names the flag that lifts it.
+
+The confirmation is keyed on the SHA-256, so re-running identical bytes never
+asks twice and a script that changes behind its URL asks again. --sha256 pins
+the content you reviewed and doubles as the confirmation, which is what makes a
+remote run usable in CI.
+
+This policy stops accidents and casual malice. It is not isolation -- the
+process still runs as you. For code you genuinely distrust, see --sandbox.")]
     Run {
         /// Path to a .bl script or .bln/.bl.md notebook, or an https:// URL
         file: String,
         /// Grant a capability to a remote script (subprocess, env, net-read,
         /// net-write, fs-read, fs-write, plugin); repeatable or comma-separated
-        #[arg(long, value_name = "CAPABILITY")]
+        #[arg(long, value_name = "CAPABILITY", help_heading = "Remote runs")]
         allow: Vec<String>,
         /// Restrict a remote script's network access to these hosts
-        #[arg(long, value_name = "HOST")]
+        #[arg(long, value_name = "HOST", help_heading = "Remote runs")]
         allow_host: Vec<String>,
         /// Run a remote script with no restrictions, as a local script runs
-        #[arg(long)]
+        #[arg(long, help_heading = "Remote runs")]
         trust: bool,
         /// Do not ask before running fetched code
-        #[arg(long)]
+        #[arg(long, help_heading = "Remote runs")]
         yes: bool,
         /// Require the fetched source to have exactly this SHA-256
-        #[arg(long, value_name = "HEX")]
+        #[arg(long, value_name = "HEX", help_heading = "Remote runs")]
         sha256: Option<String>,
         /// Isolation for a remote run: policy (default) or wasm
-        #[arg(long, value_name = "MODE")]
+        #[arg(long, value_name = "MODE", help_heading = "Remote runs")]
         sandbox: Option<String>,
         /// Show each step as it executes
         #[arg(short, long)]
@@ -356,6 +382,25 @@ enum Commands {
         seed: Option<u64>,
     },
     /// Download a BioLang script from a URL without running it
+    #[command(
+        long_about = "Download a BioLang script from a URL and report what it is, without running it.
+
+Prints the size, the SHA-256, the builtins the source calls, and the
+capabilities those imply, then leaves the file in the content-addressed cache
+under ~/.biolang/remote/<sha256>/. Use --output to also copy it somewhere you
+can read it.
+
+The report is advisory. It names what the source mentions, so a call reached
+through a variable will not appear in it; enforcement is the policy applied by
+`bl run <url>`, which sees real calls as they happen.
+
+The SHA-256 it prints is the value to pass to `bl run --sha256` once you have
+read the script, which pins those exact bytes and skips the confirmation.
+
+Downloads are HTTPS-only, capped at 8 MB, and do not follow redirects. The
+filename is taken from the URL only when it is already safe; anything else is
+stored as remote.bl rather than being rewritten."
+    )]
     Fetch {
         /// https:// URL of a .bl script or .bln notebook
         url: String,

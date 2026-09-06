@@ -29,6 +29,27 @@ This table is a checkpoint, not a rewrite: the per-section design notes below
 are still the reasoning behind each choice and are worth keeping, but read them
 as a design record rather than as a description of what is missing.
 
+### Open since: running untrusted code
+
+Not in the original review, because at the time nothing ran code from a URL.
+`bl run <url>` now does, under a capability policy enforced at `call_builtin`
+(see README, "Running code from a URL"). Three pieces are deliberately left:
+
+- **The WASM sandbox host.** `--sandbox wasm` resolves and then refuses; the
+  wasmtime embedding is unbuilt. The policy is a gate inside the process, so it
+  stops accidents and casual malice but is not an isolation boundary. This is
+  the item that makes it one.
+- **Splitting the `native` cargo feature.** It currently means both "needs the
+  OS" and "needs heavy dependencies", which is why a sandboxed run has no
+  readers, no plots and no API clients. Most of `bl-bio` is pure computation
+  (noodles parsers plus flate2; only `alignment.rs` shells out), so moving the
+  portable half out from behind `native` is what would make a sandboxed tier
+  useful for real work rather than only for toy scripts.
+- **Recording the policy in run records.** `biolang.run/v1` does not yet carry
+  the source URL, the digest, or the capabilities granted, so a record of a
+  remote run cannot say what code produced the outputs or what it was allowed
+  to do.
+
 ---
 
 ## 1. Core Runtime — Statistical Primitives
