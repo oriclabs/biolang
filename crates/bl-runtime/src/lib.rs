@@ -62,6 +62,8 @@ pub mod apis;
 
 pub mod capabilities;
 
+pub mod policy;
+
 pub mod provenance;
 
 #[cfg(feature = "native")]

@@ -8,6 +8,11 @@ homepage.workspace = true
 description = "CLI for BioLang: run scripts, start REPL, manage plugins"
 
 [features]
+# WASM isolation for `bl run <url> --sandbox wasm`. Off by default: wasmtime
+# adds roughly 15 MB to a 42 MB binary, which is a poor trade for the majority
+# who never run remote code. Without it, remote runs still get the capability
+# policy, and `--sandbox wasm` says how to get a build that has this.
+sandbox = []
 default = ["notebook-server", "gpu"]
 notebook-server = ["dep:rand", "dep:tiny_http"]
 # Passthrough so the shipped binary can be built without the wgpu/naga stack.

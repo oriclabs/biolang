@@ -1225,6 +1225,11 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
     if let Some(callback) = name.strip_prefix(crate::host_callback::HOST_CALLBACK_PREFIX) {
         return crate::host_callback::call_host_callback(callback, args);
     }
+    // Every builtin call funnels through here, which makes this the one place a
+    // capability policy can be enforced without threading a context through the
+    // whole interpreter. The default policy grants everything, so a local run is
+    // unchanged; only a remote or sandboxed run narrows it.
+    crate::policy::check(name, &args)?;
     match name {
         "print" => {
             let parts: Vec<String> = args.iter().map(format_for_print).collect();

@@ -54,6 +54,10 @@ pub enum ErrorKind {
     /// deliberately so a runaway recursion reports a span instead of aborting
     /// the process with "overflowed its stack".
     RecursionLimit,
+    /// A capability policy refused the call. Distinct from `IOError` because
+    /// nothing went wrong: the operation was well-formed and was declined, and
+    /// the fix is a flag rather than a change to the script.
+    PermissionDenied,
 }
 
 impl BioLangError {
@@ -220,6 +224,7 @@ impl BioLangError {
             ErrorKind::ImportError => "ImportError",
             ErrorKind::PluginError => "PluginError",
             ErrorKind::RecursionLimit => "RecursionLimit",
+            ErrorKind::PermissionDenied => "PermissionDenied",
         }
     }
 }

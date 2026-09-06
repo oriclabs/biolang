@@ -4,7 +4,9 @@ mod lesson_project;
 mod notebook;
 #[cfg(feature = "notebook-server")]
 mod notebook_server;
+mod remote;
 mod run_manifest;
+mod sandbox;
 mod stats_guide;
 mod testing;
 mod update;
@@ -12,6 +14,7 @@ mod update;
 use bl_import as import;
 use clap::{Parser, Subcommand, ValueEnum};
 use std::ffi::OsString;
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::process;
 use std::time::Instant;
@@ -175,6 +178,93 @@ impl PlotModeArg {
     }
 }
 
+/// Fetch a remote script, show what it is, and leave it on disk unrun.
+///
+/// Split from `bl run <url>` because "let me look at it first" is the response
+/// a capability report is supposed to provoke, and it should not require
+/// cancelling a prompt to act on.
+fn fetch_remote(url: &str, sha256: Option<&str>, output: Option<&Path>, force: bool) {
+    let fetched = match remote::fetch(url, sha256) {
+        Ok(fetched) => fetched,
+        Err(error) => {
+            eprintln!("Error: {error}");
+            process::exit(1);
+        }
+    };
+    let source = fs::read_to_string(&fetched.path).unwrap_or_default();
+    eprintln!("Fetched:");
+    remote::report(&fetched, &source);
+
+    if let Some(destination) = output {
+        if destination.exists() && !force {
+            eprintln!(
+                "Error: '{}' exists. Pass --force to overwrite it.",
+                destination.display()
+            );
+            process::exit(1);
+        }
+        if let Err(error) = fs::copy(&fetched.path, destination) {
+            eprintln!("Error: cannot write '{}': {error}", destination.display());
+            process::exit(1);
+        }
+        eprintln!("  saved   {}", destination.display());
+    }
+
+    if !fetched.capabilities.is_empty() {
+        eprintln!();
+        eprintln!("This script reaches outside the interpreter. Read it before running it:");
+        eprintln!("    bl run {url}");
+        eprintln!("runs it under the remote policy, which denies what it has not been granted.");
+    }
+}
+
+/// Fetch, confirm, and install the policy a remote run executes under.
+///
+/// Returns the local path to run. Everything that can refuse — the scheme, the
+/// pin, the confirmation, an unavailable sandbox — refuses before any of the
+/// fetched code is evaluated.
+fn prepare_remote_run(
+    url: &str,
+    allow: &[String],
+    allow_host: &[String],
+    trust: bool,
+    yes: bool,
+    sha256: Option<&str>,
+    sandbox_mode: Option<&str>,
+) -> Result<String, String> {
+    let mode = sandbox::resolve(sandbox_mode)?;
+
+    let fetched = remote::fetch(url, sha256)?;
+    let source = fs::read_to_string(&fetched.path)
+        .map_err(|error| format!("cannot read the fetched source: {error}"))?;
+
+    // A pin is a statement that this exact content was already reviewed, so it
+    // answers the confirmation on its own.
+    remote::confirm(&fetched, &source, yes || sha256.is_some())?;
+
+    let work_dir = std::env::current_dir()
+        .map_err(|error| format!("cannot determine the working directory: {error}"))?;
+    let policy = remote::remote_policy(allow, allow_host, &work_dir, trust)?;
+
+    if trust {
+        eprintln!("Running {url} with full capabilities (--trust).");
+    } else {
+        let granted: Vec<&str> = policy
+            .granted()
+            .iter()
+            .map(|capability| capability.as_str())
+            .collect();
+        eprintln!(
+            "Running {url} under the {} sandbox; granted: {}.",
+            mode,
+            granted.join(", ")
+        );
+    }
+
+    bl_runtime::policy::install(policy);
+    Ok(fetched.path.to_string_lossy().into_owned())
+}
+
 fn is_notebook_path(path: &str) -> bool {
     let path = path.to_ascii_lowercase();
     path.ends_with(".bln") || path.ends_with(".bl.md")
@@ -217,10 +307,29 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
-    /// Run a BioLang script or notebook
+    /// Run a BioLang script or notebook, from a path or an https:// URL
     Run {
-        /// Path to a .bl script or .bln/.bl.md notebook
+        /// Path to a .bl script or .bln/.bl.md notebook, or an https:// URL
         file: String,
+        /// Grant a capability to a remote script (subprocess, env, net-read,
+        /// net-write, fs-read, fs-write, plugin); repeatable or comma-separated
+        #[arg(long, value_name = "CAPABILITY")]
+        allow: Vec<String>,
+        /// Restrict a remote script's network access to these hosts
+        #[arg(long, value_name = "HOST")]
+        allow_host: Vec<String>,
+        /// Run a remote script with no restrictions, as a local script runs
+        #[arg(long)]
+        trust: bool,
+        /// Do not ask before running fetched code
+        #[arg(long)]
+        yes: bool,
+        /// Require the fetched source to have exactly this SHA-256
+        #[arg(long, value_name = "HEX")]
+        sha256: Option<String>,
+        /// Isolation for a remote run: policy (default) or wasm
+        #[arg(long, value_name = "MODE")]
+        sandbox: Option<String>,
         /// Show each step as it executes
         #[arg(short, long)]
         verbose: bool,
@@ -245,6 +354,20 @@ enum Commands {
         /// Seed BioLang's runtime random stream and record the value
         #[arg(long)]
         seed: Option<u64>,
+    },
+    /// Download a BioLang script from a URL without running it
+    Fetch {
+        /// https:// URL of a .bl script or .bln notebook
+        url: String,
+        /// Require the source to have exactly this SHA-256
+        #[arg(long, value_name = "HEX")]
+        sha256: Option<String>,
+        /// Also copy the verified source to this path
+        #[arg(long, value_name = "FILE")]
+        output: Option<PathBuf>,
+        /// Overwrite --output if it already exists
+        #[arg(long)]
+        force: bool,
     },
     /// Parse BioLang files without executing them
     Check {
@@ -482,6 +605,12 @@ fn main() {
             match cli.command {
                 Some(Commands::Run {
                     file,
+                    allow,
+                    allow_host,
+                    trust,
+                    yes,
+                    sha256,
+                    sandbox: sandbox_mode,
                     verbose,
                     events,
                     print_result,
@@ -491,6 +620,36 @@ fn main() {
                     param,
                     seed,
                 }) => {
+                    // A URL is fetched, reported, confirmed, and then run under
+                    // a policy; a path keeps the behaviour it always had, fully
+                    // trusted, with none of this in the way.
+                    let file = if remote::is_remote(&file) {
+                        match prepare_remote_run(
+                            &file,
+                            &allow,
+                            &allow_host,
+                            trust,
+                            yes,
+                            sha256.as_deref(),
+                            sandbox_mode.as_deref(),
+                        ) {
+                            Ok(local) => local,
+                            Err(error) => {
+                                eprintln!("Error: {error}");
+                                process::exit(2);
+                            }
+                        }
+                    } else {
+                        if trust || yes || !allow.is_empty() || !allow_host.is_empty()
+                            || sha256.is_some() || sandbox_mode.is_some()
+                        {
+                            eprintln!(
+                                "Error: --allow, --allow-host, --trust, --yes, --sha256 and                                  --sandbox apply to remote runs. '{file}' is a local path, which                                  runs with full capabilities already."
+                            );
+                            process::exit(2);
+                        }
+                        file
+                    };
                     if is_notebook_path(&file) {
                         if verbose
                             || events
@@ -519,6 +678,12 @@ fn main() {
                         );
                     }
                 }
+                Some(Commands::Fetch {
+                    url,
+                    sha256,
+                    output,
+                    force,
+                }) => fetch_remote(&url, sha256.as_deref(), output.as_deref(), force),
                 Some(Commands::Check { files }) => check_files(&files),
                 Some(Commands::Test { files, events }) => run_tests(&files, events),
                 Some(Commands::Fmt {
