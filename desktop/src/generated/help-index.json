@@ -4712,12 +4712,12 @@
       "category": "runtime",
       "collection": "Runtime builtins",
       "summary": "Registered BioLang builtin accepting 2 argument(s).",
-      "body": "# flank\n\nRegistered BioLang builtin accepting 2 argument(s).\n\n## Signature\n\n```biolang\nflank(arg1, arg2)\n```\n\n**Arity:** exact, minimum 2, maximum 2",
-      "signature": "flank(arg1, arg2)",
+      "body": "# flank\n\nRegistered BioLang builtin accepting 2 argument(s).\n\n## Signature\n\n```biolang\nflank(arg1, arg2, arg3?)\n```\n\n**Arity:** range, minimum 2, maximum 3",
+      "signature": "flank(arg1, arg2, arg3?)",
       "example": null,
       "returnType": null,
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "flank flank(arg1, arg2) runtime registered biolang builtin accepting 2 argument(s)."
+      "keywords": "flank flank(arg1, arg2, arg3?) runtime registered biolang builtin accepting 2 argument(s)."
     },
     {
       "id": "builtin:flat_map",
@@ -5048,12 +5048,12 @@
       "category": "runtime",
       "collection": "Runtime builtins",
       "summary": "Registered BioLang builtin accepting 1 argument(s).",
-      "body": "# gc_bias\n\nRegistered BioLang builtin accepting 1 argument(s).\n\n## Signature\n\n```biolang\ngc_bias(arg1)\n```\n\n**Arity:** exact, minimum 1, maximum 1",
-      "signature": "gc_bias(arg1)",
+      "body": "# gc_bias\n\nRegistered BioLang builtin accepting 1 argument(s).\n\n## Signature\n\n```biolang\ngc_bias(arg1, arg2?)\n```\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "gc_bias(arg1, arg2?)",
       "example": null,
       "returnType": null,
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "gc_bias gc_bias(arg1) runtime registered biolang builtin accepting 1 argument(s)."
+      "keywords": "gc_bias gc_bias(arg1, arg2?) runtime registered biolang builtin accepting 1 argument(s)."
     },
     {
       "id": "builtin:gc_content",
@@ -15618,12 +15618,12 @@
       "category": "runtime",
       "collection": "Runtime builtins",
       "summary": "1",
-      "body": "# variant_summary\n\n1\n\n## Signature\n\n```biolang\nvariant_summary(arg1)\n```\n\n**Arity:** exact, minimum 1, maximum 1",
-      "signature": "variant_summary(arg1)",
+      "body": "# variant_summary\n\n1\n\n## Signature\n\n```biolang\nvariant_summary(arg1, arg2?)\n```\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "variant_summary(arg1, arg2?)",
       "example": null,
       "returnType": null,
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "variant_summary variant_summary(arg1) runtime 1"
+      "keywords": "variant_summary variant_summary(arg1, arg2?) runtime 1"
     },
     {
       "id": "builtin:variant_type",
@@ -15660,7 +15660,7 @@
       "category": "bio",
       "collection": "Runtime builtins",
       "summary": "1-3",
-      "body": "# vcf_filter\n\n1-3\n\n## Signature\n\n```biolang\nvcf_filter(path, expr) → Table (e.g. \"QUAL > 30 && DP > 10\")\n```\n\n**Returns:** `Table (e.g. \"QUAL > 30 && DP > 10\")`\n\n**Arity:** exact, minimum 2, maximum 2",
+      "body": "# vcf_filter\n\n1-3\n\n## Signature\n\n```biolang\nvcf_filter(path, expr) → Table (e.g. \"QUAL > 30 && DP > 10\")\n```\n\n**Returns:** `Table (e.g. \"QUAL > 30 && DP > 10\")`\n\n**Arity:** range, minimum 1, maximum 3",
       "signature": "vcf_filter(path, expr) → Table (e.g. \"QUAL > 30 && DP > 10\")",
       "example": null,
       "returnType": "Table (e.g. \"QUAL > 30 && DP > 10\")",
