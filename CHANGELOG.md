@@ -9,6 +9,12 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.6.1] - 2026-12-03
+
+Upgrading from 1.6.0 or earlier runs the old upgrade code, which replaces
+`bl` only. Run the install script once, or `bl upgrade` again at the next
+release, to bring the companion programs and bundled packages up to date.
+
 ### Fixed
 
 - **`bl upgrade` updates the whole installation.** It replaced `bl` and left

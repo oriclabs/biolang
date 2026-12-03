@@ -44,7 +44,7 @@ test("generated JavaScript executes through the shipped WASM interpreter", async
   rawSession.free();
 
   const session = new BioLangSession(wasm);
-  assert.equal(session.runtimeVersion(), "1.6.0");
+  assert.equal(session.runtimeVersion(), "1.6.1");
   const result = session.run(mean([1, 2, 3]));
   assert.equal(result.ok, true, result.error ?? "WASM execution failed");
   assert.equal(result.type, "Float");
