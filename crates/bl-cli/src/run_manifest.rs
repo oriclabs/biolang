@@ -1,4 +1,5 @@
 use serde::Serialize;
+use bl_core::value::RecordMap;
 use serde_json::{json, Value as JsonValue};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -267,12 +268,12 @@ pub fn parse_parameters(
 ) -> Result<
     (
         BTreeMap<String, JsonValue>,
-        std::collections::HashMap<String, bl_core::value::Value>,
+        RecordMap,
     ),
     String,
 > {
     let mut json_values = BTreeMap::new();
-    let mut runtime_values = std::collections::HashMap::new();
+    let mut runtime_values = RecordMap::new();
     for item in raw {
         let Some((key, text)) = item.split_once('=') else {
             return Err(format!("invalid --param '{item}'; expected NAME=VALUE"));
@@ -319,7 +320,7 @@ fn json_to_biolang(value: &JsonValue) -> bl_core::value::Value {
             values
                 .iter()
                 .map(|(key, value)| (key.clone(), json_to_biolang(value)))
-                .collect::<std::collections::HashMap<_, _>>()
+                .collect::<bl_core::value::RecordMap>()
                 .into(),
         ),
     }

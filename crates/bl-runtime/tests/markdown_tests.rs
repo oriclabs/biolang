@@ -2,8 +2,8 @@
 // Private helper tests (value_to_markdown, value_to_html) remain inline in markdown.rs.
 
 use bl_core::value::{BioSequence, Table, Value};
+use bl_core::value::RecordMap;
 use bl_runtime::markdown::call_markdown_builtin;
-use std::collections::HashMap;
 
 // ── to_markdown via call_markdown_builtin ─────────────────────
 
@@ -162,7 +162,7 @@ fn to_markdown_empty_table() {
 
 #[test]
 fn to_markdown_record() {
-    let mut map = HashMap::new();
+    let mut map = RecordMap::new();
     map.insert("sample".to_string(), Value::Str("S001".into()));
     map.insert("reads".to_string(), Value::Int(1000000));
     let result = call_markdown_builtin("to_markdown", vec![Value::Record((map).into())]).unwrap();
@@ -176,10 +176,10 @@ fn to_markdown_record() {
 
 #[test]
 fn to_markdown_list_of_records_as_table() {
-    let mut r1 = HashMap::new();
+    let mut r1 = RecordMap::new();
     r1.insert("name".to_string(), Value::Str("BRCA1".into()));
     r1.insert("chr".to_string(), Value::Str("17".into()));
-    let mut r2 = HashMap::new();
+    let mut r2 = RecordMap::new();
     r2.insert("name".to_string(), Value::Str("TP53".into()));
     r2.insert("chr".to_string(), Value::Str("17".into()));
 

@@ -4,6 +4,7 @@
 //! renders byte for byte as it did before.
 
 use super::*;
+use bl_core::value::RecordMap;
 
 fn green_black_red_color(t: f64) -> String {
     let t = t.clamp(0.0, 1.0);
@@ -425,7 +426,7 @@ struct HeatmapColumnAnnotation {
 }
 
 fn heatmap_column_annotations(
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
     ncols: usize,
 ) -> Result<Vec<HeatmapColumnAnnotation>> {
     let Some(Value::Record(annotation_values)) = opts.get("column_annotations") else {
@@ -530,7 +531,7 @@ fn heatmap_column_annotations(
 }
 
 pub(super) fn hidden_heatmap_order(
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
     key: &str,
     size: usize,
 ) -> Result<Option<Vec<usize>>> {
@@ -568,7 +569,7 @@ pub(super) fn hidden_heatmap_order(
 }
 
 fn heatmap_order_option(
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
     public_key: &str,
     internal_key: &str,
     labels: &[String],
@@ -621,7 +622,7 @@ fn heatmap_order_option(
 }
 
 pub(super) fn hidden_heatmap_tree(
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
     key: &str,
     order: &[usize],
 ) -> Result<Option<HeatmapTree>> {
@@ -746,7 +747,7 @@ pub(super) fn clustered_heatmap_spec_value(
     scale_min: f64,
     scale_max: f64,
     use_diverging: bool,
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
 ) -> Value {
     let row_position = row_order
         .iter()
@@ -802,7 +803,7 @@ pub(super) fn clustered_heatmap_spec_value(
         .flat_map(|row| row.iter())
         .filter(|value| !value.is_finite())
         .count();
-    let options = HashMap::from([
+    let options = RecordMap::from([
         ("plot".into(), Value::Str("clustered_heatmap".into())),
         (
             "title".into(),
@@ -870,7 +871,7 @@ pub(super) fn clustered_heatmap_spec_value(
         ),
     ]);
     Value::Record(
-        HashMap::from([
+        RecordMap::from([
             (
                 "schema".into(),
                 Value::Str(crate::plot::PLOT_SPEC_SCHEMA.into()),
@@ -923,7 +924,7 @@ pub(super) fn clustered_heatmap_spec_value(
             (
                 "provenance".into(),
                 Value::Record(
-                    HashMap::from([
+                    RecordMap::from([
                         ("builtin".into(), Value::Str("clustered_heatmap".into())),
                         ("input_rows".into(), Value::Int(data.len() as i64)),
                         (
@@ -965,7 +966,7 @@ pub(crate) fn is_clustered_heatmap_spec(value: &Value) -> bool {
 
 pub(crate) fn render_clustered_heatmap_spec_value(
     value: &Value,
-    render_options: &HashMap<String, Value>,
+    render_options: &RecordMap,
 ) -> Result<Value> {
     let map = match value {
         Value::Record(map) if is_clustered_heatmap_spec(value) => map,
@@ -1930,7 +1931,7 @@ pub(super) fn render_dot_plot_geometry_svg(
     cluster_names: &[String],
     detected: &[Vec<f64>],
     scaled: &[Vec<f64>],
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
 ) -> Result<String> {
     const CLIP: f64 = 2.5;
     let title = get_opt_str(opts, "title", "Marker expression").to_string();
@@ -2147,7 +2148,7 @@ pub(super) fn dot_plot_spec_value(
     detected: &[Vec<f64>],
     scaled: &[Vec<f64>],
     input_cells: usize,
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
 ) -> Value {
     let rows = gene_names
         .iter()
@@ -2169,7 +2170,7 @@ pub(super) fn dot_plot_spec_value(
                 })
         })
         .collect();
-    let options = HashMap::from([
+    let options = RecordMap::from([
         (
             "title".into(),
             Value::Str(get_opt_str(opts, "title", "Marker expression").into()),
@@ -2198,7 +2199,7 @@ pub(super) fn dot_plot_spec_value(
         ("z_score_clip".into(), Value::Float(2.5)),
     ]);
     Value::Record(
-        HashMap::from([
+        RecordMap::from([
             (
                 "schema".into(),
                 Value::Str(crate::plot::PLOT_SPEC_SCHEMA.into()),
@@ -2230,7 +2231,7 @@ pub(super) fn dot_plot_spec_value(
             (
                 "provenance".into(),
                 Value::Record(
-                    HashMap::from([
+                    RecordMap::from([
                         ("builtin".into(), Value::Str("dot_plot".into())),
                         ("input_cells".into(), Value::Int(input_cells as i64)),
                         ("genes".into(), Value::Int(gene_names.len() as i64)),
@@ -2256,7 +2257,7 @@ pub(crate) fn is_dot_plot_spec(value: &Value) -> bool {
 
 pub(crate) fn render_dot_plot_spec_value(
     value: &Value,
-    render_options: &HashMap<String, Value>,
+    render_options: &RecordMap,
 ) -> Result<Value> {
     let map = match value {
         Value::Record(map) if is_dot_plot_spec(value) => map,
@@ -2455,9 +2456,9 @@ pub(crate) fn render_dot_plot_spec_value(
 }
 
 pub(super) fn builtin_dot_plot(args: Vec<Value>) -> Result<Value> {
-    let opts: HashMap<String, Value> = match args.get(2) {
+    let opts: RecordMap = match args.get(2) {
         Some(Value::Record(map)) => map.as_ref().clone(),
-        _ => HashMap::new(),
+        _ => RecordMap::new(),
     };
 
     let (n_cells, n_genes, columns) = crate::singlecell::expression_columns(&args[0], "dot_plot")?;

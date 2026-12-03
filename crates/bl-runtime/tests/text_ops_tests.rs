@@ -1,6 +1,6 @@
 use bl_core::value::{StreamValue, Value};
+use bl_core::value::RecordMap;
 use bl_runtime::text_ops::call_text_builtin;
-use std::collections::HashMap;
 
 // ── lines ────────────────────────────────────────────────────────
 
@@ -142,7 +142,7 @@ fn test_grep_list_input() {
 
 #[test]
 fn test_grep_invert() {
-    let mut flags = HashMap::new();
+    let mut flags = RecordMap::new();
     flags.insert("invert".to_string(), Value::Bool(true));
     let result = call_text_builtin(
         "grep",
@@ -161,7 +161,7 @@ fn test_grep_invert() {
 
 #[test]
 fn test_grep_count() {
-    let mut flags = HashMap::new();
+    let mut flags = RecordMap::new();
     flags.insert("count".to_string(), Value::Bool(true));
     let result = call_text_builtin(
         "grep",
@@ -177,7 +177,7 @@ fn test_grep_count() {
 
 #[test]
 fn test_grep_ignore_case() {
-    let mut flags = HashMap::new();
+    let mut flags = RecordMap::new();
     flags.insert("ignore_case".to_string(), Value::Bool(true));
     let result = call_text_builtin(
         "grep",
@@ -203,7 +203,7 @@ fn test_grep_ignore_case() {
 
 #[test]
 fn test_grep_line_numbers() {
-    let mut flags = HashMap::new();
+    let mut flags = RecordMap::new();
     flags.insert("line_numbers".to_string(), Value::Bool(true));
     let result = call_text_builtin(
         "grep",

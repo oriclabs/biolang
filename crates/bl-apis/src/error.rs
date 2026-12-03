@@ -17,6 +17,8 @@ pub enum ApiError {
     Auth(String),
     /// Rate limit exceeded.
     RateLimit { retry_after: Option<u64> },
+    /// The host program refused the request before it was made.
+    Denied(String),
 }
 
 impl fmt::Display for ApiError {
@@ -30,6 +32,7 @@ impl fmt::Display for ApiError {
                 write!(f, "parse error in {context}: {source}")
             }
             ApiError::Auth(msg) => write!(f, "auth error: {msg}"),
+            ApiError::Denied(msg) => write!(f, "{msg}"),
             ApiError::RateLimit { retry_after } => {
                 if let Some(secs) = retry_after {
                     write!(f, "rate limited, retry after {secs}s")

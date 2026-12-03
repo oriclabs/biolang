@@ -6,6 +6,7 @@
 //! when prediction is requested; no opaque native pointer leaks into `Value`.
 
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::value::RecordMap;
 use bl_core::value::{Table, Value};
 use chrono::Datelike;
 use smartcore::ensemble::random_forest_classifier::{
@@ -44,7 +45,7 @@ fn record(fields: impl IntoIterator<Item = (impl Into<String>, Value)>) -> Value
         fields
             .into_iter()
             .map(|(key, value)| (key.into(), value))
-            .collect::<HashMap<_, _>>()
+            .collect::<RecordMap>()
             .into(),
     )
 }
@@ -53,9 +54,9 @@ fn list(values: impl IntoIterator<Item = Value>) -> Value {
     Value::List(values.into_iter().collect::<Vec<_>>().into())
 }
 
-fn options(args: &[Value], index: usize, function: &str) -> Result<HashMap<String, Value>> {
+fn options(args: &[Value], index: usize, function: &str) -> Result<RecordMap> {
     match args.get(index) {
-        None => Ok(HashMap::new()),
+        None => Ok(RecordMap::new()),
         Some(Value::Record(values)) => Ok(values.as_ref().clone()),
         Some(other) => Err(type_error(format!(
             "{function}() options must be Record, got {}",
@@ -64,11 +65,11 @@ fn options(args: &[Value], index: usize, function: &str) -> Result<HashMap<Strin
     }
 }
 
-fn option_str<'a>(options: &'a HashMap<String, Value>, key: &str, default: &'a str) -> &'a str {
+fn option_str<'a>(options: &'a RecordMap, key: &str, default: &'a str) -> &'a str {
     options.get(key).and_then(Value::as_str).unwrap_or(default)
 }
 
-fn option_usize(options: &HashMap<String, Value>, key: &str, default: usize) -> usize {
+fn option_usize(options: &RecordMap, key: &str, default: usize) -> usize {
     options
         .get(key)
         .and_then(Value::as_int)
@@ -76,14 +77,14 @@ fn option_usize(options: &HashMap<String, Value>, key: &str, default: usize) -> 
         .unwrap_or(default)
 }
 
-fn option_f64(options: &HashMap<String, Value>, key: &str, default: f64) -> f64 {
+fn option_f64(options: &RecordMap, key: &str, default: f64) -> f64 {
     options
         .get(key)
         .and_then(Value::as_float)
         .unwrap_or(default)
 }
 
-fn option_strings(options: &HashMap<String, Value>, key: &str) -> Result<Option<Vec<String>>> {
+fn option_strings(options: &RecordMap, key: &str) -> Result<Option<Vec<String>>> {
     let Some(value) = options.get(key) else {
         return Ok(None);
     };
@@ -909,7 +910,7 @@ fn permutation_importance(
     )))
 }
 
-fn model_fields<'a>(value: &'a Value, function: &str) -> Result<&'a HashMap<String, Value>> {
+fn model_fields<'a>(value: &'a Value, function: &str) -> Result<&'a RecordMap> {
     let Value::Record(fields) = value else {
         return Err(type_error(format!(
             "{function}() model must be Record, got {}",
@@ -924,7 +925,7 @@ fn model_fields<'a>(value: &'a Value, function: &str) -> Result<&'a HashMap<Stri
     Ok(fields)
 }
 
-fn model_string(fields: &HashMap<String, Value>, key: &str, function: &str) -> Result<String> {
+fn model_string(fields: &RecordMap, key: &str, function: &str) -> Result<String> {
     fields
         .get(key)
         .and_then(Value::as_str)
@@ -933,7 +934,7 @@ fn model_string(fields: &HashMap<String, Value>, key: &str, function: &str) -> R
 }
 
 fn model_strings(
-    fields: &HashMap<String, Value>,
+    fields: &RecordMap,
     key: &str,
     function: &str,
 ) -> Result<Vec<String>> {
@@ -953,7 +954,7 @@ fn model_strings(
         .collect()
 }
 
-fn model_tune(fields: &HashMap<String, Value>, function: &str) -> Result<(Tune, usize)> {
+fn model_tune(fields: &RecordMap, function: &str) -> Result<(Tune, usize)> {
     let Some(Value::Record(parameters)) = fields.get("parameters") else {
         return Err(type_error(format!(
             "{function}() model has no valid parameters"
@@ -1127,7 +1128,7 @@ fn compare(args: Vec<Value>) -> Result<Value> {
     ]))
 }
 
-fn plot_options(args: &[Value], index: usize, function: &str) -> Result<HashMap<String, Value>> {
+fn plot_options(args: &[Value], index: usize, function: &str) -> Result<RecordMap> {
     options(args, index, function)
 }
 
@@ -1770,7 +1771,7 @@ fn inverse_normal(probability: f64) -> f64 {
     }
 }
 
-fn forecast_record<'a>(value: &'a Value, function: &str) -> Result<&'a HashMap<String, Value>> {
+fn forecast_record<'a>(value: &'a Value, function: &str) -> Result<&'a RecordMap> {
     let Value::Record(fields) = value else {
         return Err(type_error(format!(
             "{function}() requires forecast Record, got {}",
@@ -2300,7 +2301,7 @@ fn ordered_levels(values: &[Value], missing: &str) -> Vec<String> {
 }
 
 fn colours(
-    options: &HashMap<String, Value>,
+    options: &RecordMap,
     levels: &[String],
     missing: &str,
 ) -> Result<Vec<String>> {

@@ -9,6 +9,7 @@
 //! assertions are independent of this implementation.
 
 use bl_core::value::Value;
+use bl_core::value::RecordMap;
 use bl_runtime::provenance::adjusted_rand_index;
 use bl_runtime::singlecell::call_singlecell_builtin;
 use bl_runtime::stats::call_stats_builtin;
@@ -64,7 +65,7 @@ fn as_floats(v: &Value) -> Vec<f64> {
 fn wilcoxon_matches_normal_approximation() {
     let a = float_list(&[1.0, 2.0, 3.0, 4.0]);
     let b = float_list(&[5.0, 6.0, 7.0, 8.0]);
-    let mut options = std::collections::HashMap::new();
+    let mut options = RecordMap::new();
     options.insert("method".to_string(), Value::Str("normal".into()));
     options.insert("continuity".to_string(), Value::Bool(false));
     let res = call_stats_builtin(

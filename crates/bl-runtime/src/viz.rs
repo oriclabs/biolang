@@ -1,4 +1,5 @@
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::value::RecordMap;
 use bl_core::value::{Arity, Value};
 use std::collections::HashMap;
 
@@ -15,9 +16,7 @@ pub fn viz_builtin_list() -> Vec<(&'static str, Arity)> {
         ("bar_chart", Arity::Range(1, 2)),
         ("boxplot", Arity::Range(1, 2)),
         ("heatmap_ascii", Arity::Range(1, 2)),
-        ("coverage", Arity::Range(1, 4)),
         ("dotplot", Arity::Range(2, 3)),
-        ("alignment_view", Arity::Range(1, 2)),
         ("quality_plot", Arity::Range(1, 2)),
     ]
 }
@@ -101,7 +100,7 @@ pub(crate) fn spark_str(vals: &[f64]) -> String {
         .collect()
 }
 
-pub(crate) fn get_opt_usize(opts: &HashMap<String, Value>, key: &str, default: usize) -> usize {
+pub(crate) fn get_opt_usize(opts: &RecordMap, key: &str, default: usize) -> usize {
     opts.get(key)
         .and_then(|v| match v {
             Value::Int(n) => Some(*n as usize),
@@ -111,7 +110,7 @@ pub(crate) fn get_opt_usize(opts: &HashMap<String, Value>, key: &str, default: u
         .unwrap_or(default)
 }
 
-pub(crate) fn get_opt_bool(opts: &HashMap<String, Value>, key: &str, default: bool) -> bool {
+pub(crate) fn get_opt_bool(opts: &RecordMap, key: &str, default: bool) -> bool {
     opts.get(key)
         .and_then(|v| match v {
             Value::Bool(b) => Some(*b),
@@ -713,10 +712,10 @@ fn builtin_dotplot(args: Vec<Value>) -> Result<Value> {
         if let Value::Record(map) = &args[2] {
             map.clone()
         } else {
-            (HashMap::new()).into()
+            RecordMap::new().into()
         }
     } else {
-        (HashMap::new()).into()
+        RecordMap::new().into()
     };
 
     let window = get_opt_usize(&opts, "window", 5);

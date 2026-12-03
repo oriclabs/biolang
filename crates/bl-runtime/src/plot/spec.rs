@@ -4,6 +4,7 @@
 //! renders byte for byte as it did before.
 
 use super::*;
+use bl_core::value::RecordMap;
 
 pub(crate) const PLOT_SPEC_SCHEMA: &str = "biolang.plot.spec/v1";
 
@@ -45,7 +46,7 @@ pub(super) struct CartesianPlotSpec {
 }
 
 pub(super) fn interval_column(
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
     primary: &str,
     alias: &str,
 ) -> Option<String> {
@@ -57,7 +58,7 @@ pub(super) fn interval_column(
 
 pub(super) fn build_cartesian_plot_spec(
     table: &Table,
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
     who: &str,
 ) -> Result<CartesianPlotSpec> {
     if table.num_cols() < 2 {
@@ -213,7 +214,7 @@ pub(super) fn plot_spec_to_value(spec: &CartesianPlotSpec) -> Value {
         rows,
     ));
     let provenance = Value::Record(
-        HashMap::from([
+        RecordMap::from([
             ("x_column".into(), Value::Str(spec.x_column.clone().into())),
             (
                 "y_columns".into(),
@@ -243,7 +244,7 @@ pub(super) fn plot_spec_to_value(spec: &CartesianPlotSpec) -> Value {
         .into(),
     );
     Value::Record(
-        HashMap::from([
+        RecordMap::from([
             ("schema".into(), Value::Str(PLOT_SPEC_SCHEMA.into())),
             ("kind".into(), Value::Str(spec.kind.clone().into())),
             ("width".into(), Value::Float(spec.width)),
@@ -278,7 +279,7 @@ pub(super) fn plot_spec_to_value(spec: &CartesianPlotSpec) -> Value {
     )
 }
 
-pub(super) fn required_record_string(map: &HashMap<String, Value>, key: &str) -> Result<String> {
+pub(super) fn required_record_string(map: &RecordMap, key: &str) -> Result<String> {
     map.get(key)
         .and_then(Value::as_str)
         .map(str::to_string)
@@ -299,7 +300,7 @@ pub(super) fn valid_spec_colour(colour: &str) -> bool {
             .all(|character| character.is_ascii_hexdigit())
 }
 
-pub(super) fn record_domain(map: &HashMap<String, Value>, key: &str) -> Result<(f64, f64)> {
+pub(super) fn record_domain(map: &RecordMap, key: &str) -> Result<(f64, f64)> {
     let values = match map.get(key) {
         Some(Value::List(values)) if values.len() == 2 => values,
         _ => {

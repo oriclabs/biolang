@@ -5,8 +5,8 @@
 //! returned by `__blFetch.sync`; format-specific readers then parse it.
 
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::value::RecordMap;
 use bl_core::value::{Arity, BioSequence, Table, Value};
-use std::collections::HashMap;
 
 // ── Registration ────────────────────────────────────────────────
 
@@ -221,9 +221,9 @@ fn parse_vcf(args: Vec<Value>) -> Result<Value> {
         }
 
         let info = if cols[7] == "." {
-            HashMap::new()
+            RecordMap::new()
         } else {
-            HashMap::from([("_raw".to_string(), Value::Str(cols[7].to_string()))])
+            RecordMap::from([("_raw".to_string(), Value::Str(cols[7].to_string()))])
         };
         let quality = match cols[5] {
             "." => 0.0,
@@ -371,7 +371,7 @@ fn parse_gtf(args: Vec<Value>) -> Result<Value> {
 
         // Parse GTF attributes (col 8): key "value"; pairs
         // Format: gene_id "BRCA1"; transcript_id "NM_007294";
-        let mut attrs: HashMap<String, Value> = HashMap::new();
+        let mut attrs: RecordMap = RecordMap::new();
         for item in cols[8].split(';') {
             let item = item.trim();
             if item.is_empty() {
@@ -388,7 +388,7 @@ fn parse_gtf(args: Vec<Value>) -> Result<Value> {
         }
 
         records.push(Value::Record(
-            HashMap::from([
+            RecordMap::from([
                 ("seqid".to_string(), Value::Str(cols[0].to_string())),
                 ("source".to_string(), Value::Str(cols[1].to_string())),
                 ("type".to_string(), Value::Str(cols[2].to_string())),

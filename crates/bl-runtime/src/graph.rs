@@ -1,4 +1,5 @@
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::value::RecordMap;
 use bl_core::value::{Arity, Table, Value};
 use std::collections::{HashMap, HashSet, VecDeque};
 
@@ -88,7 +89,7 @@ pub fn call_graph_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
 //   edges: List [ Record{from, to, weight, attrs} ]
 //   directed: Bool
 
-fn extract_graph(val: &Value) -> Result<&HashMap<String, Value>> {
+fn extract_graph(val: &Value) -> Result<&RecordMap> {
     match val {
         Value::Record(map) | Value::Map(map) => {
             if map.contains_key("_graph") {
@@ -104,26 +105,26 @@ fn extract_graph(val: &Value) -> Result<&HashMap<String, Value>> {
     }
 }
 
-fn get_nodes(g: &HashMap<String, Value>) -> HashMap<String, Value> {
+fn get_nodes(g: &RecordMap) -> RecordMap {
     match g.get("nodes") {
         Some(Value::Map(m) | Value::Record(m)) => (m).as_ref().clone(),
-        _ => HashMap::new(),
+        _ => RecordMap::new(),
     }
 }
 
-fn get_edges(g: &HashMap<String, Value>) -> Vec<Value> {
+fn get_edges(g: &RecordMap) -> Vec<Value> {
     match g.get("edges") {
         Some(Value::List(v)) => (v).as_ref().clone(),
         _ => Vec::new(),
     }
 }
 
-fn is_directed(g: &HashMap<String, Value>) -> bool {
+fn is_directed(g: &RecordMap) -> bool {
     matches!(g.get("directed"), Some(Value::Bool(true)))
 }
 
-fn make_graph(nodes: HashMap<String, Value>, edges: Vec<Value>, directed: bool) -> Value {
-    let mut map = HashMap::new();
+fn make_graph(nodes: RecordMap, edges: Vec<Value>, directed: bool) -> Value {
+    let mut map = RecordMap::new();
     map.insert("_graph".into(), Value::Bool(true));
     map.insert("nodes".into(), Value::Map((nodes).into()));
     map.insert("edges".into(), Value::List((edges).into()));
@@ -155,7 +156,7 @@ fn builtin_graph(args: Vec<Value>) -> Result<Value> {
     } else {
         false
     };
-    Ok(make_graph(HashMap::new(), Vec::new(), directed))
+    Ok(make_graph(RecordMap::new(), Vec::new(), directed))
 }
 
 /// add_node(g, id) or add_node(g, id, {attrs})
@@ -173,7 +174,7 @@ fn builtin_add_node(args: Vec<Value>) -> Result<Value> {
     let attrs = if args.len() > 2 {
         args[2].clone()
     } else {
-        Value::Record((HashMap::new()).into())
+        Value::Record(RecordMap::new().into())
     };
     let mut nodes = get_nodes(g);
     let edges = get_edges(g);
@@ -209,11 +210,11 @@ fn builtin_add_edge(args: Vec<Value>) -> Result<Value> {
     // Auto-add nodes if missing
     nodes
         .entry(from.clone())
-        .or_insert(Value::Record((HashMap::new()).into()));
+        .or_insert(Value::Record(RecordMap::new().into()));
     nodes
         .entry(to.clone())
-        .or_insert(Value::Record((HashMap::new()).into()));
-    let mut edge_map = HashMap::new();
+        .or_insert(Value::Record(RecordMap::new().into()));
+    let mut edge_map = RecordMap::new();
     edge_map.insert("from".into(), Value::Str(from));
     edge_map.insert("to".into(), Value::Str(to));
     if args.len() > 3 {
@@ -242,7 +243,7 @@ fn builtin_remove_node(args: Vec<Value>) -> Result<Value> {
     let mut nodes = get_nodes(g);
     let edges = get_edges(g);
     let directed = is_directed(g);
-    nodes.remove(id);
+    nodes.shift_remove(id);
     let edges: Vec<Value> = edges
         .into_iter()
         .filter(|e| {
@@ -572,7 +573,7 @@ fn builtin_subgraph(args: Vec<Value>) -> Result<Value> {
     let nodes = get_nodes(g);
     let edges = get_edges(g);
     let directed = is_directed(g);
-    let sub_nodes: HashMap<String, Value> = nodes
+    let sub_nodes: RecordMap = nodes
         .into_iter()
         .filter(|(k, _)| keep.contains(k))
         .collect();
@@ -761,11 +762,10 @@ fn builtin_eulerian_path(args: Vec<Value>) -> Result<Value> {
 #[cfg(test)]
 mod euler_tests {
     use super::*;
-    use std::collections::HashMap;
     use std::sync::Arc;
 
     fn graph(pairs: &[(&str, &[&str])]) -> Value {
-        let fields: HashMap<String, Value> = pairs
+        let fields: RecordMap = pairs
             .iter()
             .map(|(node, targets)| {
                 (
@@ -816,7 +816,7 @@ mod euler_tests {
 
     #[test]
     fn a_single_target_need_not_be_a_list() {
-        let fields: HashMap<String, Value> = [
+        let fields: RecordMap = [
             ("a".to_string(), Value::Str("b".into())),
             ("b".to_string(), Value::Str("a".into())),
         ]
@@ -844,7 +844,7 @@ mod euler_tests {
     fn integer_node_names_are_accepted() {
         // Rosalind's adjacency lists are numbered, and quoting every node would
         // be noise in the examples.
-        let fields: HashMap<String, Value> = [
+        let fields: RecordMap = [
             ("0".to_string(), Value::Int(1)),
             ("1".to_string(), Value::Int(0)),
         ]

@@ -1,7 +1,7 @@
 use bl_core::sparse_matrix::SparseMatrix;
+use bl_core::value::RecordMap;
 use bl_core::value::{Table, Value};
 use bl_runtime::singlecell::call_singlecell_builtin;
-use std::collections::HashMap;
 
 // ─── helpers ─────────────────────────────────────────────────────────────────
 
@@ -104,7 +104,7 @@ fn as_int(val: &Value) -> i64 {
 }
 
 fn knn_edge(src: i64, tgt: i64, dist: f64) -> Value {
-    let mut rec = HashMap::new();
+    let mut rec = RecordMap::new();
     rec.insert("source".to_string(), Value::Int(src));
     rec.insert("target".to_string(), Value::Int(tgt));
     rec.insert("distance".to_string(), Value::Float(dist));
@@ -137,7 +137,7 @@ fn sc_scale_explicit_nil_disables_clipping() {
 #[test]
 fn lanczos_pca_compact_option_returns_native_matrices() {
     let opts = Value::Record(
-        HashMap::from([
+        RecordMap::from([
             ("solver".to_string(), Value::Str("lanczos".to_string())),
             ("compact".to_string(), Value::Bool(true)),
         ])
@@ -189,9 +189,9 @@ fn sparse_single_cell_object(counts: Vec<Vec<f64>>, genes: &[&str], barcodes: &[
             .map(|gene| vec![Value::Str((*gene).to_string())])
             .collect(),
     ));
-    let mut layers = HashMap::new();
+    let mut layers = RecordMap::new();
     layers.insert("counts".to_string(), matrix.clone());
-    let mut object = HashMap::new();
+    let mut object = RecordMap::new();
     object.insert("matrix".to_string(), matrix);
     object.insert("genes".to_string(), str_list(genes));
     object.insert("barcodes".to_string(), str_list(barcodes));

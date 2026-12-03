@@ -4,14 +4,14 @@
 //! feature values and publication draw order must survive the round trip.
 
 use bl_core::value::{Table, Value};
+use bl_core::value::RecordMap;
 use bl_runtime::bio_plots::call_bio_plots_builtin;
 use bl_runtime::plot::call_plot_builtin;
-use std::collections::HashMap;
 
 fn points(count: usize, feature: bool) -> Value {
     let rows = (0..count)
         .map(|index| {
-            let mut row = HashMap::from([
+            let mut row = RecordMap::from([
                 ("x".into(), Value::Float(index as f64 * 0.25)),
                 ("y".into(), Value::Float((index % 7) as f64 - 3.0)),
                 ("cluster".into(), Value::Str(format!("c{}", index % 3))),
@@ -34,7 +34,7 @@ fn opts(pairs: Vec<(&str, Value)>) -> Value {
         pairs
             .into_iter()
             .map(|(key, value)| (key.to_string(), value))
-            .collect::<HashMap<_, _>>()
+            .collect::<RecordMap>()
             .into(),
     )
 }
@@ -45,7 +45,7 @@ fn spec(points: Value, extra: Vec<(&str, Value)>) -> Value {
     call_bio_plots_builtin("umap_plot", vec![points, opts(pairs)]).expect("embedding spec")
 }
 
-fn record(value: &Value) -> &HashMap<String, Value> {
+fn record(value: &Value) -> &RecordMap {
     let Value::Record(record) = value else {
         panic!("expected Record, got {}", value.type_of())
     };

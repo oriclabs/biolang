@@ -1,7 +1,7 @@
 use bl_core::value::{Table, Value};
+use bl_core::value::RecordMap;
 use bl_runtime::plot::call_plot_builtin;
 use bl_runtime::table_ops::call_table_builtin;
-use std::collections::HashMap;
 
 fn contingency() -> Value {
     Value::Table(Table::new(
@@ -18,7 +18,7 @@ fn options(items: impl IntoIterator<Item = (&'static str, Value)>) -> Value {
         items
             .into_iter()
             .map(|(name, value)| (name.to_string(), value))
-            .collect::<HashMap<_, _>>()
+            .collect::<RecordMap>()
             .into(),
     )
 }
@@ -75,7 +75,7 @@ fn cross_tab_can_pin_the_category_order_used_by_a_mosaic() {
     );
 }
 
-fn record(value: &Value) -> &HashMap<String, Value> {
+fn record(value: &Value) -> &RecordMap {
     let Value::Record(record) = value else {
         panic!("expected Record")
     };
@@ -211,7 +211,7 @@ fn mosaic_discloses_missing_cells_keeps_zero_cells_and_rejects_negative_counts()
 #[test]
 fn render_plot_names_unknown_plot_kinds() {
     let unknown = Value::Record(
-        HashMap::from([
+        RecordMap::from([
             ("schema".into(), Value::Str("biolang.plot.spec/v1".into())),
             ("kind".into(), Value::Str("future_plot".into())),
         ])

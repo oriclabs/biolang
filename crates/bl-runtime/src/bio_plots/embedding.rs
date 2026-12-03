@@ -4,6 +4,7 @@
 //! renders byte for byte as it did before.
 
 use super::*;
+use bl_core::value::RecordMap;
 
 pub(super) fn nn_order(data: &[Vec<f64>]) -> Vec<usize> {
     let n = data.len();
@@ -59,7 +60,7 @@ pub(super) fn render_pca_scores_svg(
     row_names: Option<&[String]>,
     pct1: f64,
     pct2: f64,
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
 ) -> Result<String> {
     // ggplot2 continuous scales expand five percent on either side. Besides
     // matching plotPCA(), this keeps point labels away from the panel border.
@@ -219,7 +220,7 @@ pub(super) fn pca_plot_spec_value(
     pct1: f64,
     pct2: f64,
     input_features: usize,
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
 ) -> Result<Value> {
     let point_count = pc1.len().min(pc2.len());
     let rendered_points = (0..point_count)
@@ -259,7 +260,7 @@ pub(super) fn pca_plot_spec_value(
         ))]
     };
     Ok(Value::Record(
-        HashMap::from([
+        RecordMap::from([
             (
                 "schema".into(),
                 Value::Str(crate::plot::PLOT_SPEC_SCHEMA.into()),
@@ -273,7 +274,7 @@ pub(super) fn pca_plot_spec_value(
             (
                 "options".into(),
                 Value::Record(
-                    HashMap::from([
+                    RecordMap::from([
                         (
                             "width".into(),
                             Value::Float(get_opt_f64(opts, "width", 600.0)),
@@ -299,7 +300,7 @@ pub(super) fn pca_plot_spec_value(
             (
                 "provenance".into(),
                 Value::Record(
-                    HashMap::from([
+                    RecordMap::from([
                         ("builtin".into(), Value::Str("pca_plot".into())),
                         ("input_rows".into(), Value::Int(point_count as i64)),
                         ("input_features".into(), Value::Int(input_features as i64)),
@@ -329,7 +330,7 @@ pub(crate) fn is_pca_plot_spec(value: &Value) -> bool {
 
 pub(crate) fn render_pca_plot_spec_value(
     value: &Value,
-    render_options: &HashMap<String, Value>,
+    render_options: &RecordMap,
 ) -> Result<Value> {
     let map = match value {
         Value::Record(map) if is_pca_plot_spec(value) => map,
@@ -842,7 +843,7 @@ pub(super) fn finite_quantile(values: &[f64], probability: f64) -> Option<f64> {
 
 /// FeaturePlot-compatible cutoff: a number, or `q05`/`q95` for a quantile.
 pub(super) fn feature_cutoff(
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
     key: &str,
     values: &[f64],
     fallback: f64,
@@ -920,7 +921,7 @@ pub(super) fn group_legend_reserve(
 }
 
 pub(super) fn embedding_plot_spec_value(
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
     xs: &[f64],
     ys: &[f64],
     groups: &[String],
@@ -1006,7 +1007,7 @@ pub(super) fn embedding_plot_spec_value(
         .get("label_groups")
         .or_else(|| opts.get("label"))
         .is_some_and(Value::is_truthy);
-    let mut replay_options = HashMap::from([
+    let mut replay_options = RecordMap::from([
         ("title".into(), Value::Str(title.clone())),
         ("subtitle".into(), Value::Str(subtitle.clone())),
         ("caption".into(), Value::Str(caption.clone())),
@@ -1058,7 +1059,7 @@ pub(super) fn embedding_plot_spec_value(
         .filter(|(x, y)| !x.is_finite() || !y.is_finite())
         .count();
     let provenance = Value::Record(
-        HashMap::from([
+        RecordMap::from([
             ("builtin".into(), Value::Str("umap_plot".into())),
             ("input_rows".into(), Value::Int(point_count as i64)),
             (
@@ -1088,7 +1089,7 @@ pub(super) fn embedding_plot_spec_value(
         ))]
     };
     Ok(Value::Record(
-        HashMap::from([
+        RecordMap::from([
             (
                 "schema".into(),
                 Value::Str(crate::plot::PLOT_SPEC_SCHEMA.into()),
@@ -1118,7 +1119,7 @@ pub(crate) fn is_embedding_plot_spec(value: &Value) -> bool {
 
 pub(crate) fn render_embedding_plot_spec_value(
     value: &Value,
-    render_options: &HashMap<String, Value>,
+    render_options: &RecordMap,
 ) -> Result<Value> {
     let map = match value {
         Value::Record(map) if is_embedding_plot_spec(value) => map,

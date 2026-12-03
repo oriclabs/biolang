@@ -1,4 +1,5 @@
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::value::RecordMap;
 use bl_core::value::{Arity, BioSequence, GenomicInterval, Strand, Value};
 use std::collections::HashMap;
 
@@ -239,7 +240,7 @@ pub fn call_bio_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             let values: Vec<Value> = orfs
                 .into_iter()
                 .map(|orf| {
-                    let mut fields = std::collections::HashMap::new();
+                    let mut fields = RecordMap::new();
                     fields.insert("start".to_string(), Value::Int(orf.start as i64));
                     fields.insert("end".to_string(), Value::Int(orf.end as i64));
                     fields.insert(
@@ -437,7 +438,7 @@ pub fn call_bio_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             let opts = if args.len() > 2 {
                 require_record(&args[2], "trim_reads")?
             } else {
-                HashMap::new()
+                RecordMap::new()
             };
             builtin_trim_reads(&path, &output, &opts)
         }
@@ -558,7 +559,7 @@ fn open_fastq_reader(path: &str) -> Result<Box<dyn std::io::BufRead>> {
         )
     })?;
     if path.ends_with(".gz") {
-        let decoder = flate2::read::GzDecoder::new(file);
+        let decoder = flate2::read::MultiGzDecoder::new(file);
         Ok(Box::new(std::io::BufReader::new(decoder)))
     } else {
         Ok(Box::new(std::io::BufReader::new(file)))
@@ -685,7 +686,7 @@ fn count_n_bases(seq: &[u8]) -> usize {
 
 /// trim_reads(fastq_path, output_path) or trim_reads(fastq_path, output_path, options)
 /// Quality-based read trimming with sliding window (fastp-like).
-fn builtin_trim_reads(path: &str, output: &str, opts: &HashMap<String, Value>) -> Result<Value> {
+fn builtin_trim_reads(path: &str, output: &str, opts: &RecordMap) -> Result<Value> {
     let quality_threshold = opt_float(opts, "quality", 20.0);
     let min_len = opt_int(opts, "min_len", 36) as usize;
     let window_size = opt_int(opts, "window", 4) as usize;
@@ -764,7 +765,7 @@ fn builtin_trim_reads(path: &str, output: &str, opts: &HashMap<String, Value>) -
         0.0
     };
 
-    let mut result = HashMap::new();
+    let mut result = RecordMap::new();
     result.insert("total_reads".to_string(), Value::Int(total_reads));
     result.insert("passed_reads".to_string(), Value::Int(passed_reads));
     result.insert("failed_reads".to_string(), Value::Int(failed_reads));
@@ -876,7 +877,7 @@ fn builtin_trim_adapters(path: &str, output: &str, adapters: &[String]) -> Resul
         0.0
     };
 
-    let mut result = HashMap::new();
+    let mut result = RecordMap::new();
     result.insert("total_reads".to_string(), Value::Int(total_reads));
     result.insert("trimmed_reads".to_string(), Value::Int(trimmed_reads));
     result.insert("untrimmed_reads".to_string(), Value::Int(untrimmed_reads));
@@ -966,7 +967,7 @@ fn builtin_detect_adapters(path: &str) -> Result<Value> {
             } else {
                 0.0
             };
-            let mut rec = HashMap::new();
+            let mut rec = RecordMap::new();
             rec.insert("adapter".to_string(), Value::Str(adapter_seq.to_string()));
             rec.insert("name".to_string(), Value::Str(adapter_name.to_string()));
             rec.insert("count".to_string(), Value::Int(count as i64));
@@ -1050,7 +1051,7 @@ fn builtin_trim_quality(path: &str, output: &str, threshold: f64) -> Result<Valu
         write_trimmed_record(&mut writer, record.name(), &seq[..end], &qual[..end])?;
     }
 
-    let mut result = HashMap::new();
+    let mut result = RecordMap::new();
     result.insert("total_reads".to_string(), Value::Int(total_reads));
     result.insert("passed_reads".to_string(), Value::Int(passed_reads));
     result.insert("bases_trimmed".to_string(), Value::Int(bases_trimmed));
@@ -1084,7 +1085,7 @@ fn dinucleotide_entropy(seq: &[u8]) -> f64 {
 }
 
 /// filter_reads(fastq_path, output_path, options)
-fn builtin_filter_reads(path: &str, output: &str, opts: &HashMap<String, Value>) -> Result<Value> {
+fn builtin_filter_reads(path: &str, output: &str, opts: &RecordMap) -> Result<Value> {
     let min_len = opt_int(opts, "min_len", 36) as usize;
     let max_len = opt_int(opts, "max_len", 500) as usize;
     let min_quality = opt_float(opts, "min_quality", 20.0);
@@ -1159,7 +1160,7 @@ fn builtin_filter_reads(path: &str, output: &str, opts: &HashMap<String, Value>)
         write_trimmed_record(&mut writer, record.name(), seq, qual)?;
     }
 
-    let mut result = HashMap::new();
+    let mut result = RecordMap::new();
     result.insert("total".to_string(), Value::Int(total));
     result.insert("passed".to_string(), Value::Int(passed));
     result.insert("too_short".to_string(), Value::Int(too_short));
@@ -1290,7 +1291,7 @@ fn builtin_read_stats(path: &str) -> Result<Value> {
     }
 
     if total_reads == 0 {
-        let mut result = HashMap::new();
+        let mut result = RecordMap::new();
         result.insert("total_reads".to_string(), Value::Int(0));
         result.insert("total_bases".to_string(), Value::Int(0));
         return Ok(Value::Record((result).into()));
@@ -1366,7 +1367,7 @@ fn builtin_read_stats(path: &str) -> Result<Value> {
     let mut adapter_results = Vec::new();
     for (i, (adapter_seq, adapter_name)) in KNOWN_ADAPTERS.iter().enumerate() {
         let rate = adapter_hit_counts[i] as f64 / total_reads as f64;
-        let mut rec = HashMap::new();
+        let mut rec = RecordMap::new();
         rec.insert("adapter".to_string(), Value::Str(adapter_seq.to_string()));
         rec.insert("name".to_string(), Value::Str(adapter_name.to_string()));
         rec.insert("count".to_string(), Value::Int(adapter_hit_counts[i]));
@@ -1383,12 +1384,12 @@ fn builtin_read_stats(path: &str) -> Result<Value> {
     };
 
     // Build result record
-    let mut result = HashMap::new();
+    let mut result = RecordMap::new();
     result.insert("total_reads".to_string(), Value::Int(total_reads));
     result.insert("total_bases".to_string(), Value::Int(total_bases));
 
     // Length distribution sub-record
-    let mut len_dist = HashMap::new();
+    let mut len_dist = RecordMap::new();
     len_dist.insert("min".to_string(), Value::Int(min_len));
     len_dist.insert("max".to_string(), Value::Int(max_len_val));
     len_dist.insert("mean".to_string(), Value::Float(mean_len));
@@ -1397,7 +1398,7 @@ fn builtin_read_stats(path: &str) -> Result<Value> {
     result.insert("length".to_string(), Value::Record((len_dist).into()));
 
     // Quality distribution sub-record
-    let mut qual_dist = HashMap::new();
+    let mut qual_dist = RecordMap::new();
     qual_dist.insert("mean".to_string(), Value::Float(mean_quality));
     qual_dist.insert("q20_pct".to_string(), Value::Float(q20_pct));
     qual_dist.insert("q30_pct".to_string(), Value::Float(q30_pct));
@@ -1484,7 +1485,7 @@ fn builtin_to_interval(val: &Value) -> Result<Value> {
     }
 }
 
-fn record_to_interval(fields: &HashMap<String, Value>) -> Result<GenomicInterval> {
+fn record_to_interval(fields: &RecordMap) -> Result<GenomicInterval> {
     let chrom = fields
         .get("chrom")
         .or_else(|| fields.get("seqid"))
@@ -1535,7 +1536,7 @@ fn builtin_parse_info(val: &Value, key: Option<&str>) -> Result<Value> {
                 return Ok(if key.is_some() {
                     Value::Nil
                 } else {
-                    Value::Record((HashMap::new()).into())
+                    Value::Record(RecordMap::new().into())
                 })
             }
             Some(other) => {
@@ -1563,7 +1564,7 @@ fn builtin_parse_info(val: &Value, key: Option<&str>) -> Result<Value> {
         return Ok(if key.is_some() {
             Value::Nil
         } else {
-            Value::Record((HashMap::new()).into())
+            Value::Record(RecordMap::new().into())
         });
     }
 
@@ -1576,8 +1577,8 @@ fn builtin_parse_info(val: &Value, key: Option<&str>) -> Result<Value> {
     }
 }
 
-fn parse_vcf_info_str(info: &str) -> HashMap<String, Value> {
-    let mut result = HashMap::new();
+fn parse_vcf_info_str(info: &str) -> RecordMap {
+    let mut result = RecordMap::new();
     for field in info.split(';') {
         let field = field.trim();
         if field.is_empty() {
@@ -1622,7 +1623,7 @@ fn builtin_parse_attr(val: &Value, key: Option<&str>) -> Result<Value> {
                 return Ok(if key.is_some() {
                     Value::Nil
                 } else {
-                    Value::Record((HashMap::new()).into())
+                    Value::Record(RecordMap::new().into())
                 })
             }
             Some(other) => {
@@ -1650,7 +1651,7 @@ fn builtin_parse_attr(val: &Value, key: Option<&str>) -> Result<Value> {
         return Ok(if key.is_some() {
             Value::Nil
         } else {
-            Value::Record((HashMap::new()).into())
+            Value::Record(RecordMap::new().into())
         });
     }
 
@@ -1663,8 +1664,8 @@ fn builtin_parse_attr(val: &Value, key: Option<&str>) -> Result<Value> {
     }
 }
 
-fn parse_gff_attr_str(attr: &str) -> HashMap<String, Value> {
-    let mut result = HashMap::new();
+fn parse_gff_attr_str(attr: &str) -> RecordMap {
+    let mut result = RecordMap::new();
     // Detect format: GTF uses space + quotes, GFF3 uses = and ;
     let is_gtf = attr.contains("\" ") || attr.contains("\";");
     if is_gtf {
@@ -1750,7 +1751,7 @@ fn builtin_base_counts(val: &Value) -> Result<Value> {
     let total = data.len() as f64;
     let gc = (*counts.get(&'G').unwrap_or(&0) + *counts.get(&'C').unwrap_or(&0)) as f64;
 
-    let mut result = HashMap::new();
+    let mut result = RecordMap::new();
     // Standard bases
     let bases = match val {
         Value::DNA(_) => vec!['A', 'T', 'G', 'C', 'N'],
@@ -1863,7 +1864,7 @@ fn require_float_or_int(val: &Value, func: &str) -> Result<f64> {
     }
 }
 
-fn require_record(val: &Value, func: &str) -> Result<HashMap<String, Value>> {
+fn require_record(val: &Value, func: &str) -> Result<RecordMap> {
     match val {
         Value::Record(r) => Ok((**r).clone()),
         other => Err(BioLangError::type_error(
@@ -1956,7 +1957,7 @@ fn validate_rna(s: &str) -> Result<()> {
 // ── Option extraction helpers for Record-based options ──────────────
 
 /// Extract an optional integer from a Record, with a default.
-fn opt_int(opts: &HashMap<String, Value>, key: &str, default: i64) -> i64 {
+fn opt_int(opts: &RecordMap, key: &str, default: i64) -> i64 {
     match opts.get(key) {
         Some(Value::Int(n)) => *n,
         Some(Value::Float(f)) => *f as i64,
@@ -1965,7 +1966,7 @@ fn opt_int(opts: &HashMap<String, Value>, key: &str, default: i64) -> i64 {
 }
 
 /// Extract an optional float from a Record, with a default.
-fn opt_float(opts: &HashMap<String, Value>, key: &str, default: f64) -> f64 {
+fn opt_float(opts: &RecordMap, key: &str, default: f64) -> f64 {
     match opts.get(key) {
         Some(Value::Float(f)) => *f,
         Some(Value::Int(n)) => *n as f64,
@@ -1974,7 +1975,7 @@ fn opt_float(opts: &HashMap<String, Value>, key: &str, default: f64) -> f64 {
 }
 
 /// Extract an optional bool from a Record, with a default.
-fn opt_bool(opts: &HashMap<String, Value>, key: &str, default: bool) -> bool {
+fn opt_bool(opts: &RecordMap, key: &str, default: bool) -> bool {
     match opts.get(key) {
         Some(Value::Bool(b)) => *b,
         Some(v) => v.is_truthy(),
@@ -2182,7 +2183,7 @@ fn builtin_variant_stats(args: Vec<Value>) -> Result<Value> {
         .collect();
     let summary = bio_core::vcf_ops::summarize_variants(&pairs);
 
-    let mut result = HashMap::new();
+    let mut result = RecordMap::new();
     result.insert("total".to_string(), Value::Int(t.rows.len() as i64));
     result.insert("snp".to_string(), Value::Int(summary.snp as i64));
     result.insert("indel".to_string(), Value::Int(summary.indel as i64));
@@ -2424,9 +2425,9 @@ fn builtin_codon_usage(args: Vec<Value>) -> Result<Value> {
     }
 
     let total = n_codons as f64;
-    let mut result = HashMap::new();
+    let mut result = RecordMap::new();
     for (codon, count) in &counts {
-        let mut rec = HashMap::new();
+        let mut rec = RecordMap::new();
         rec.insert("count".to_string(), Value::Int(*count));
         rec.insert(
             "frequency".to_string(),
@@ -2543,7 +2544,7 @@ fn builtin_restriction_sites(args: Vec<Value>) -> Result<Value> {
         let site_upper = site.to_uppercase();
         let positions = bio_core::seq_ops::find_motif(&data, &site_upper);
         if !positions.is_empty() {
-            let mut rec = HashMap::new();
+            let mut rec = RecordMap::new();
             rec.insert("enzyme".to_string(), Value::Str(name.clone()));
             rec.insert("site".to_string(), Value::Str(site_upper));
             rec.insert("cuts".to_string(), Value::Int(positions.len() as i64));
@@ -2667,7 +2668,7 @@ fn builtin_depth(args: Vec<Value>) -> Result<Value> {
         0.0
     };
 
-    let mut result = HashMap::new();
+    let mut result = RecordMap::new();
     result.insert("total_reads".to_string(), Value::Int(total_reads));
     result.insert("mapped_reads".to_string(), Value::Int(mapped_reads));
     result.insert("total_aligned_bases".to_string(), Value::Int(total_bases));
@@ -2703,7 +2704,7 @@ fn builtin_insert_size(args: Vec<Value>) -> Result<Value> {
     }
 
     if sizes.is_empty() {
-        let mut result = HashMap::new();
+        let mut result = RecordMap::new();
         result.insert("count".to_string(), Value::Int(0));
         result.insert("mean".to_string(), Value::Float(0.0));
         result.insert("median".to_string(), Value::Int(0));
@@ -2726,7 +2727,7 @@ fn builtin_insert_size(args: Vec<Value>) -> Result<Value> {
     let p25 = sizes[count / 4];
     let p75 = sizes[3 * count / 4];
 
-    let mut result = HashMap::new();
+    let mut result = RecordMap::new();
     result.insert("count".to_string(), Value::Int(count as i64));
     result.insert("mean".to_string(), Value::Float(mean));
     result.insert("median".to_string(), Value::Int(median));
@@ -2787,7 +2788,7 @@ fn builtin_mapping_rate(args: Vec<Value>) -> Result<Value> {
         0.0
     };
 
-    let mut result = HashMap::new();
+    let mut result = RecordMap::new();
     result.insert("total".to_string(), Value::Int(total));
     result.insert("mapped".to_string(), Value::Int(mapped));
     result.insert("primary_mapped".to_string(), Value::Int(primary_mapped));
@@ -3024,7 +3025,7 @@ fn builtin_on_target(args: Vec<Value>) -> Result<Value> {
         0.0
     };
 
-    let mut result = HashMap::new();
+    let mut result = RecordMap::new();
     result.insert("total_reads".to_string(), Value::Int(total));
     result.insert("on_target".to_string(), Value::Int(on_target));
     result.insert("off_target".to_string(), Value::Int(off_target));

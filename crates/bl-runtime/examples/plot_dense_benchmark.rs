@@ -5,10 +5,10 @@
 //! adds peak-working-set measurements and writes a machine-readable manifest.
 
 use bl_core::value::{Table, Value};
+use bl_core::value::RecordMap;
 use bl_runtime::bio_plots::call_bio_plots_builtin;
 use bl_runtime::plot::call_plot_builtin;
 use serde_json::json;
-use std::collections::HashMap;
 use std::time::Instant;
 
 fn argument(name: &str, default: &str) -> String {
@@ -26,7 +26,7 @@ fn points(count: usize) -> Value {
         let angle = index as f64 * 0.017_453_292_519_943_295;
         let cluster = index % 12;
         let radius = 1.0 + (index % 97) as f64 / 97.0;
-        let mut row = HashMap::new();
+        let mut row = RecordMap::new();
         row.insert(
             "x".to_string(),
             Value::Float(cluster as f64 * 3.0 + radius * angle.cos()),
@@ -191,7 +191,7 @@ fn main() {
         option_pairs.push(("raster_scale".into(), Value::Float(scale)));
     }
     option_pairs.extend(extra_options(&plot));
-    let options = Value::Record(HashMap::from_iter(option_pairs).into());
+    let options = Value::Record(RecordMap::from_iter(option_pairs).into());
 
     let mut elapsed_ms = Vec::with_capacity(repeats);
     let mut svg = String::new();

@@ -1,6 +1,6 @@
 use bl_core::value::Value;
+use bl_core::value::RecordMap;
 use bl_runtime::singlecell::call_singlecell_builtin;
-use std::collections::HashMap;
 
 fn matrix(rows: &[&[f64]]) -> Value {
     Value::List(
@@ -24,7 +24,7 @@ fn opts(values: &[(&str, Value)]) -> Value {
         values
             .iter()
             .map(|(name, value)| ((*name).to_string(), value.clone()))
-            .collect::<HashMap<_, _>>()
+            .collect::<RecordMap>()
             .into(),
     )
 }
@@ -335,7 +335,7 @@ fn anchor_correction_reduces_batch_centroid_gap() {
         (0..6)
             .map(|index| {
                 Value::Record(
-                    HashMap::from([
+                    RecordMap::from([
                         ("left".to_string(), Value::Int(index)),
                         ("right".to_string(), Value::Int(index)),
                         ("score".to_string(), Value::Float(1.0)),
@@ -389,7 +389,7 @@ fn integration_uses_seurat_5_5_1_weight_kernel() {
             .into_iter()
             .map(|(left, right, score)| {
                 Value::Record(
-                    HashMap::from([
+                    RecordMap::from([
                         ("left".to_string(), Value::Int(left)),
                         ("right".to_string(), Value::Int(right)),
                         ("score".to_string(), Value::Float(score)),
@@ -474,7 +474,7 @@ fn integration_caps_expanded_pairs_at_k_weight() {
         .into_iter()
         .map(|(left, right, score)| {
             Value::Record(
-                HashMap::from([
+                RecordMap::from([
                     ("left".to_string(), Value::Int(left)),
                     ("right".to_string(), Value::Int(right)),
                     ("score".to_string(), Value::Float(score)),

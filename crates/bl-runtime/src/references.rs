@@ -3,9 +3,9 @@
 //! Storage and parsing live in `bl-refs` so the workbench can manage the same
 //! registry without inheriting the runtime's native dependencies.
 
-use std::collections::HashMap;
 
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::value::RecordMap;
 use bl_core::value::{Arity, Value};
 
 use bl_refs::{build_names, load, registry_path};
@@ -79,7 +79,7 @@ pub fn call_reference_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                 };
             }
 
-            let record: HashMap<String, Value> = assets
+            let record: RecordMap = assets
                 .iter()
                 .map(|(key, path)| (key.clone(), Value::Str(path.clone())))
                 .collect();

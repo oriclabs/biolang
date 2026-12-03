@@ -17,8 +17,8 @@
 //! the biology, so alignment is never asserted on its own.
 
 use bl_core::value::Value;
+use bl_core::value::RecordMap;
 use bl_runtime::singlecell::call_singlecell_builtin;
-use std::collections::HashMap;
 
 const PER_TYPE: usize = 5;
 const TYPES: usize = 3;
@@ -81,7 +81,7 @@ fn rows_of(value: &Value) -> Vec<Vec<f64>> {
 
 /// Runs cca and returns (u, v).
 fn cca(a: &[Vec<f64>], b: &[Vec<f64>], k: i64) -> (Vec<Vec<f64>>, Vec<Vec<f64>>) {
-    let mut opts = HashMap::new();
+    let mut opts = RecordMap::new();
     opts.insert("k".to_string(), Value::Int(k));
     match call_singlecell_builtin(
         "cca",

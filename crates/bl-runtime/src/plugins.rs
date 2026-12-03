@@ -1,7 +1,7 @@
 use bl_core::error::BioLangError;
+use bl_core::value::RecordMap;
 use bl_core::value::Value;
 use serde::Deserialize;
-use std::collections::HashMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -71,10 +71,10 @@ pub fn resolve_plugin_in(
 }
 
 /// Load a plugin: resolve its manifest and create `Value::PluginFunction` for each operation.
-pub fn load_plugin(import_path: &str) -> bl_core::error::Result<HashMap<String, Value>> {
+pub fn load_plugin(import_path: &str) -> bl_core::error::Result<RecordMap> {
     let (plugin_dir, manifest) = match resolve_plugin(import_path) {
         Some(pair) => pair,
-        None => return Ok(HashMap::new()),
+        None => return Ok(RecordMap::new()),
     };
     build_plugin_exports(&plugin_dir, &manifest)
 }
@@ -83,10 +83,10 @@ pub fn load_plugin(import_path: &str) -> bl_core::error::Result<HashMap<String, 
 pub fn load_plugin_in(
     import_path: &str,
     plugins_root: &Path,
-) -> bl_core::error::Result<HashMap<String, Value>> {
+) -> bl_core::error::Result<RecordMap> {
     let (plugin_dir, manifest) = match resolve_plugin_in(import_path, plugins_root) {
         Some(pair) => pair,
-        None => return Ok(HashMap::new()),
+        None => return Ok(RecordMap::new()),
     };
     build_plugin_exports(&plugin_dir, &manifest)
 }
@@ -94,8 +94,13 @@ pub fn load_plugin_in(
 fn build_plugin_exports(
     plugin_dir: &Path,
     manifest: &PluginManifest,
-) -> bl_core::error::Result<HashMap<String, Value>> {
-    let mut exports = HashMap::new();
+) -> bl_core::error::Result<RecordMap> {
+    // A plugin is a program on disk that runs with the user's rights.
+    crate::policy::require(
+        crate::policy::Capability::Plugin,
+        &format!("loading the plugin '{}'", manifest.name),
+    )?;
+    let mut exports = RecordMap::new();
     for op in &manifest.operations {
         exports.insert(
             op.clone(),
@@ -120,6 +125,10 @@ pub fn call_plugin(
     entrypoint: &str,
     args: Vec<Value>,
 ) -> bl_core::error::Result<Value> {
+    crate::policy::require(
+        crate::policy::Capability::Plugin,
+        &format!("calling the plugin '{plugin_name}'"),
+    )?;
     // Build params from args
     let params = if args.len() == 1 {
         if let Value::Record(ref map) = args[0] {
@@ -305,7 +314,6 @@ fn which_exists(cmd: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::HashMap;
 
     #[test]
     fn test_plugin_name_normalization() {
@@ -335,7 +343,7 @@ mod tests {
 
     #[test]
     fn test_value_to_json_record() {
-        let mut map = HashMap::new();
+        let mut map = RecordMap::new();
         map.insert("x".to_string(), Value::Int(10));
         let rec = Value::Record((map).into());
         let j = value_to_json(&rec);
@@ -428,6 +436,41 @@ mod tests {
         assert_eq!(parsed.operations, vec!["square", "double"]);
         assert_eq!(parsed.kind, "python");
         assert_eq!(dir, plugin_dir);
+    }
+
+    #[test]
+    fn a_restricted_policy_refuses_to_load_a_plugin() {
+        let tmp = tempfile::tempdir().unwrap();
+        let plugin_dir = tmp.path().join("gated-plugin");
+        std::fs::create_dir_all(&plugin_dir).unwrap();
+        let manifest = serde_json::json!({
+            "spec_version": "1",
+            "name": "gated-plugin",
+            "version": "0.1.0",
+            "description": "Test plugin",
+            "kind": "python",
+            "entrypoint": "main.py",
+            "operations": ["op"]
+        });
+        std::fs::write(
+            plugin_dir.join("plugin.json"),
+            serde_json::to_string(&manifest).unwrap(),
+        )
+        .unwrap();
+        std::fs::write(plugin_dir.join("main.py"), "# test").unwrap();
+
+        let refused = crate::policy::with_policy(crate::policy::Policy::restricted(), || {
+            load_plugin_in("gated.plugin", tmp.path())
+        });
+        assert_eq!(
+            refused.unwrap_err().kind,
+            bl_core::error::ErrorKind::PermissionDenied
+        );
+        let allowed = crate::policy::with_policy(
+            crate::policy::Policy::restricted().allow(crate::policy::Capability::Plugin),
+            || load_plugin_in("gated.plugin", tmp.path()),
+        );
+        assert_eq!(allowed.unwrap().len(), 1);
     }
 
     #[test]
@@ -603,11 +646,11 @@ mod tests {
     // Edge case: value_json_roundtrip with complex nested data
     #[test]
     fn test_value_json_roundtrip_complex() {
-        let mut inner_rec = HashMap::new();
+        let mut inner_rec = RecordMap::new();
         inner_rec.insert("nested_key".to_string(), Value::Str("nested_val".into()));
         inner_rec.insert("nested_int".to_string(), Value::Int(99));
 
-        let mut outer_rec = HashMap::new();
+        let mut outer_rec = RecordMap::new();
         outer_rec.insert("inner".to_string(), Value::Record((inner_rec).into()));
         outer_rec.insert(
             "list".to_string(),

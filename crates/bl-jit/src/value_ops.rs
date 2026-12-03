@@ -1,7 +1,7 @@
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::value::RecordMap;
 use bl_core::span::Span;
 use bl_core::value::Value;
-use std::collections::HashMap;
 
 pub fn add(a: Value, b: Value, span: Option<Span>) -> Result<Value> {
     match (&a, &b) {
@@ -241,7 +241,7 @@ pub fn set_field(object: &mut Value, field: &str, value: Value, span: Option<Spa
 }
 
 pub fn make_record(keys: Vec<String>, values: Vec<Value>) -> Value {
-    let mut map = HashMap::new();
+    let mut map = RecordMap::new();
     for (k, v) in keys.into_iter().zip(values.into_iter()) {
         map.insert(k, v);
     }

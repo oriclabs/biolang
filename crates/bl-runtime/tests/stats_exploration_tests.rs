@@ -1,4 +1,5 @@
 use bl_core::sparse_matrix::SparseMatrix;
+use bl_core::value::RecordMap;
 use bl_core::value::{Table, Value};
 use bl_runtime::stats::call_stats_builtin;
 
@@ -215,7 +216,7 @@ fn categorical_exploration_reports_tied_modes() {
 #[test]
 fn distribution_plot_discloses_visual_sampling_but_uses_full_histogram() {
     let values = (0..100).map(|value| Value::Int(value)).collect::<Vec<_>>();
-    let options = Value::Record(HashMap::from([("max_points".to_string(), Value::Int(10))]).into());
+    let options = Value::Record(RecordMap::from([("max_points".to_string(), Value::Int(10))]).into());
     let plot = call_stats_builtin(
         "stats_distribution_plot",
         vec![Value::List(values.into()), options],
@@ -266,7 +267,7 @@ fn normal_diagram_has_svg_and_ascii_teaching_paths() {
     assert!(svg.contains("not outlier cutoffs"));
 
     let options = Value::Record(
-        HashMap::from([
+        RecordMap::from([
             ("format".into(), Value::Str("ascii".into())),
             ("z".into(), Value::Float(1.96)),
             ("tail".into(), Value::Str("right".into())),
@@ -292,7 +293,7 @@ fn report_visualizer_exposes_existing_svg_and_ascii_without_recalculating() {
     let svg = call_stats_builtin("stats_visualize", vec![report.clone()]).unwrap();
     assert!(matches!(svg, Value::Str(value) if value.starts_with("<svg")));
     let options =
-        Value::Record(HashMap::from([("format".into(), Value::Str("ascii".into()))]).into());
+        Value::Record(RecordMap::from([("format".into(), Value::Str("ascii".into()))]).into());
     let ascii = call_stats_builtin("stats_visualize", vec![report, options]).unwrap();
     assert!(matches!(ascii, Value::Str(value) if value.contains("CENTRE + SPREAD + SCALE")));
 }
@@ -312,7 +313,7 @@ fn exploration_rejects_non_numeric_values_instead_of_silently_dropping_them() {
 #[test]
 fn preprocessing_distinguishes_observed_zeros_from_a_model_diagnosis() {
     let options = Value::Record(
-        HashMap::from([("data_type".to_string(), Value::Str("counts".into()))]).into(),
+        RecordMap::from([("data_type".to_string(), Value::Str("counts".into()))]).into(),
     );
     let report = call_stats_builtin(
         "stats_preprocess",
@@ -378,10 +379,10 @@ fn table_profile_combines_integrity_missingness_and_design_clues() {
         ],
     ));
     let ranges = Value::Record(
-        HashMap::from([(
+        RecordMap::from([(
             "age".into(),
             Value::Record(
-                HashMap::from([
+                RecordMap::from([
                     ("min".into(), Value::Int(0)),
                     ("max".into(), Value::Int(120)),
                 ])
@@ -391,7 +392,7 @@ fn table_profile_combines_integrity_missingness_and_design_clues() {
         .into(),
     );
     let options = Value::Record(
-        HashMap::from([
+        RecordMap::from([
             ("subject_column".into(), Value::Str("subject".into())),
             ("group_column".into(), Value::Str("group".into())),
             ("batch_column".into(), Value::Str("batch".into())),
@@ -432,7 +433,7 @@ fn transform_preview_is_non_mutating_and_reports_scale_change() {
 #[test]
 fn uncertainty_is_seeded_and_supports_group_differences() {
     let options = Value::Record(
-        HashMap::from([
+        RecordMap::from([
             ("statistic".into(), Value::Str("difference_mean".into())),
             ("other".into(), numbers(&[4.0, 5.0, 6.0, 7.0])),
             ("repetitions".into(), Value::Int(500)),
@@ -464,7 +465,7 @@ fn uncertainty_is_seeded_and_supports_group_differences() {
 #[test]
 fn diagnostic_visuals_have_ascii_and_svg_paths() {
     let ascii_options =
-        Value::Record(HashMap::from([("format".into(), Value::Str("ascii".into()))]).into());
+        Value::Record(RecordMap::from([("format".into(), Value::Str("ascii".into()))]).into());
     let qq = call_stats_builtin(
         "stats_normal_qq_plot",
         vec![numbers(&[1.0, 2.0, 3.0, 4.0, 5.0]), ascii_options.clone()],
@@ -487,7 +488,7 @@ fn diagnostic_visuals_have_ascii_and_svg_paths() {
             numbers(&[1.0, 2.0, 3.0, 4.0]),
             numbers(&[2.1, 3.9, 6.2, 7.8]),
             Value::Record(
-                HashMap::from([("interval".into(), Value::Str("prediction".into()))]).into(),
+                RecordMap::from([("interval".into(), Value::Str("prediction".into()))]).into(),
             ),
         ],
     )
@@ -500,7 +501,7 @@ fn diagnostic_visuals_have_ascii_and_svg_paths() {
         vec![
             numbers(&[1.0, 2.0, 3.0, 4.0]),
             numbers(&[2.1, 3.9, 6.2, 7.8]),
-            Value::Record(HashMap::from([("fit".into(), Value::Bool(false))]).into()),
+            Value::Record(RecordMap::from([("fit".into(), Value::Bool(false))]).into()),
         ],
     )
     .unwrap();
@@ -513,7 +514,7 @@ fn diagnostic_visuals_have_ascii_and_svg_paths() {
             numbers(&[1.0, 2.0, 3.0, 4.0]),
             numbers(&[2.1, 3.9, 6.2, 7.8]),
             Value::Record(
-                HashMap::from([
+                RecordMap::from([
                     ("fit".into(), Value::Bool(false)),
                     ("interval".into(), Value::Str("confidence".into())),
                 ])
@@ -529,7 +530,7 @@ fn diagnostic_visuals_have_ascii_and_svg_paths() {
             numbers(&[150.0, 160.0, 170.0, 155.0, 165.0, 175.0]),
             numbers(&[50.0, 60.0, 72.0, 58.0, 70.0, 84.0]),
             Value::Record(
-                HashMap::from([
+                RecordMap::from([
                     (
                         "group".into(),
                         strings(&["female", "female", "female", "male", "male", "male"]),
@@ -556,7 +557,7 @@ fn diagnostic_visuals_have_ascii_and_svg_paths() {
             numbers(&[150.0, 160.0, 170.0, 155.0, 165.0, 175.0]),
             numbers(&[50.0, 60.0, 72.0, 58.0, 70.0, 84.0]),
             Value::Record(
-                HashMap::from([
+                RecordMap::from([
                     (
                         "group".into(),
                         strings(&["female", "female", "female", "male", "male", "male"]),
@@ -580,7 +581,7 @@ fn diagnostic_visuals_have_ascii_and_svg_paths() {
             numbers(&[1.0, 2.0, 3.0]),
             numbers(&[1.0, 4.0, 9.0]),
             Value::Record(
-                HashMap::from([
+                RecordMap::from([
                     ("group".into(), strings(&["NA", "TRUE", "FALSE"])),
                     ("fit".into(), Value::Bool(false)),
                     ("group_order".into(), strings(&["FALSE", "TRUE", "NA"])),
@@ -599,7 +600,7 @@ fn diagnostic_visuals_have_ascii_and_svg_paths() {
             numbers(&[1.0, 2.0, 3.0, 4.0]),
             numbers(&[-1.0, 1.0, -2.0, 2.0]),
             Value::Record(
-                HashMap::from([
+                RecordMap::from([
                     ("group".into(), strings(&["No", "Yes", "No", "Yes"])),
                     ("size".into(), numbers(&[20.0, 40.0, 60.0, 80.0])),
                     ("fit".into(), Value::Bool(false)),
@@ -641,7 +642,7 @@ fn diagnostic_visuals_have_ascii_and_svg_paths() {
             numbers(&[1.0, 2.0, 4.0, 5.0]),
             strings(&["a", "a", "b", "b"]),
             Value::Record(
-                HashMap::from([
+                RecordMap::from([
                     ("theme".into(), Value::Str("ggplot".into())),
                     ("fill".into(), Value::Str("group".into())),
                     ("show_n".into(), Value::Bool(false)),
@@ -673,7 +674,7 @@ fn diagnostic_visuals_have_ascii_and_svg_paths() {
                 .into(),
             ),
             Value::Record(
-                HashMap::from([
+                RecordMap::from([
                     ("theme".into(), Value::Str("classic".into())),
                     ("points".into(), Value::Str("outliers".into())),
                     ("missing_label".into(), Value::Str("NA".into())),
@@ -692,7 +693,7 @@ fn diagnostic_visuals_have_ascii_and_svg_paths() {
             numbers(&[20.0, 21.0, 22.0, 23.0, 24.0, 25.0]),
             strings(&["Current", "Current", "Former", "Former", "Never", "Never"]),
             Value::Record(
-                HashMap::from([(
+                RecordMap::from([(
                     "group_order".into(),
                     strings(&["Never", "Current", "Former"]),
                 )])
@@ -723,7 +724,7 @@ fn scatterplot_matrix_supports_square_boxed_panels_and_parameterized_spacing() {
         "scatterplot_matrix",
         vec![
             data.clone(),
-            Value::Record(HashMap::from([("title".into(), Value::Str("".into()))]).into()),
+            Value::Record(RecordMap::from([("title".into(), Value::Str("".into()))]).into()),
         ],
     )
     .unwrap();
@@ -734,7 +735,7 @@ fn scatterplot_matrix_supports_square_boxed_panels_and_parameterized_spacing() {
     assert!(!ordinary.contains(r##"fill="none" stroke="#000000" stroke-width="1.00""##));
 
     let ticks = Value::Record(
-        HashMap::from([(
+        RecordMap::from([(
             "V2".into(),
             Value::List((1..=8).map(Value::Int).collect::<Vec<_>>().into()),
         )])
@@ -745,7 +746,7 @@ fn scatterplot_matrix_supports_square_boxed_panels_and_parameterized_spacing() {
         vec![
             data,
             Value::Record(
-                HashMap::from([
+                RecordMap::from([
                     ("title".into(), Value::Str("".into())),
                     ("boxed_panels".into(), Value::Bool(true)),
                     ("panel_size".into(), Value::Float(100.0)),
@@ -843,7 +844,7 @@ fn sparse_normalization_and_missingness_visuals_preserve_sparse_semantics() {
         ],
     ));
     let options =
-        Value::Record(HashMap::from([("format".into(), Value::Str("ascii".into()))]).into());
+        Value::Record(RecordMap::from([("format".into(), Value::Str("ascii".into()))]).into());
     let plot = call_stats_builtin("stats_missingness_plot", vec![table, options]).unwrap();
     assert!(
         matches!(plot, Value::Str(ref chart) if chart.contains("X=missing/non-finite") && chart.contains("row 1, column 1"))
@@ -853,7 +854,7 @@ fn sparse_normalization_and_missingness_visuals_preserve_sparse_semantics() {
 #[test]
 fn correlation_uncertainty_and_shape_clues_are_non_diagnostic() {
     let options = Value::Record(
-        HashMap::from([
+        RecordMap::from([
             ("statistic".into(), Value::Str("pearson".into())),
             ("y".into(), numbers(&[2.0, 4.0, 5.5, 8.0, 10.5])),
             ("repetitions".into(), Value::Int(400)),
@@ -928,7 +929,7 @@ fn association_screen_uses_type_appropriate_effect_sizes_and_bounds_work() {
         .any(|pair| field(pair, "kind") == &Value::Str("categorical_numeric".into())));
 
     let limited_options =
-        Value::Record(HashMap::from([("max_pairs".into(), Value::Int(1))]).into());
+        Value::Record(RecordMap::from([("max_pairs".into(), Value::Int(1))]).into());
     let limited = call_stats_builtin(
         "stats_associations",
         vec![
@@ -979,7 +980,7 @@ fn guided_scan_and_ascii_overview_link_evidence_to_non_mutating_actions() {
         ],
     ));
     let scan_options = Value::Record(
-        HashMap::from([("subject_column".into(), Value::Str("subject".into()))]).into(),
+        RecordMap::from([("subject_column".into(), Value::Str("subject".into()))]).into(),
     );
     let scan = call_stats_builtin("stats_scan", vec![table.clone(), scan_options]).unwrap();
     assert_eq!(field(&scan, "automatic_changes"), &Value::Bool(false));
@@ -1023,7 +1024,7 @@ fn simple_linear_diagnostics_report_residual_clues_and_dual_plots() {
     assert!(matches!(field(&report, "residuals"), Value::List(values) if values.len() == 8));
 
     let ascii_options = Value::Record(
-        HashMap::from([
+        RecordMap::from([
             ("format".into(), Value::Str("ascii".into())),
             ("view".into(), Value::Str("residuals".into())),
         ])
@@ -1038,7 +1039,7 @@ fn simple_linear_diagnostics_report_residual_clues_and_dual_plots() {
         matches!(residual_plot, Value::Str(ref output) if output.contains("Residuals versus fitted (ASCII)"))
     );
     let qq_options =
-        Value::Record(HashMap::from([("view".into(), Value::Str("qq".into()))]).into());
+        Value::Record(RecordMap::from([("view".into(), Value::Str("qq".into()))]).into());
     let qq_plot =
         call_stats_builtin("stats_linear_diagnostic_plot", vec![x, y, qq_options]).unwrap();
     assert!(matches!(qq_plot, Value::Str(ref output) if output.starts_with("<svg")));
@@ -1086,7 +1087,7 @@ fn missingness_and_design_reports_expose_patterns_and_dependence_clues() {
         ],
     ));
     let options = Value::Record(
-        HashMap::from([
+        RecordMap::from([
             ("subject_column".into(), Value::Str("subject".into())),
             ("group_column".into(), Value::Str("group".into())),
             ("time_column".into(), Value::Str("time".into())),
@@ -1159,7 +1160,7 @@ fn multivariable_diagnostics_encode_categories_interactions_and_validation() {
             .collect::<Vec<_>>(),
     );
     let options = Value::Record(
-        HashMap::from([
+        RecordMap::from([
             (
                 "interactions".into(),
                 Value::List(vec![Value::Str("age:group".into())].into()),
@@ -1195,7 +1196,7 @@ fn report_and_sparse_omics_profile_are_notebook_and_memory_friendly() {
         ],
     ));
     let options = Value::Record(
-        HashMap::from([
+        RecordMap::from([
             ("format".into(), Value::Str("html".into())),
             ("title".into(), Value::Str("Study <review>".into())),
             ("seed".into(), Value::Int(7)),
@@ -1212,7 +1213,7 @@ fn report_and_sparse_omics_profile_are_notebook_and_memory_friendly() {
     let sparse =
         SparseMatrix::from_triplets(&[0, 0, 1, 2], &[0, 2, 1, 3], &[2.0, 1.0, 4.0, 9.0], 3, 4);
     let omics_options = Value::Record(
-        HashMap::from([
+        RecordMap::from([
             ("modality".into(), Value::Str("single_cell".into())),
             ("sample_axis".into(), Value::Str("rows".into())),
         ])
@@ -1250,7 +1251,7 @@ fn grouped_validation_keeps_subject_rows_in_the_same_fold() {
             .collect::<Vec<_>>(),
     );
     let options = Value::Record(
-        HashMap::from([
+        RecordMap::from([
             (
                 "validation_group_column".into(),
                 Value::Str("subject".into()),
@@ -1346,7 +1347,7 @@ fn cluster_diagnostics_quantify_declared_non_independence_without_fitting_a_mode
 #[test]
 fn means_guide_pairs_each_centre_with_a_compatible_spread() {
     let options =
-        Value::Record(HashMap::from([("trim_fraction".into(), Value::Float(0.25))]).into());
+        Value::Record(RecordMap::from([("trim_fraction".into(), Value::Float(0.25))]).into());
     let report =
         call_stats_builtin("stats_means", vec![numbers(&[1.0, 2.0, 4.0, 8.0]), options]).unwrap();
     assert!((float_field(&report, "arithmetic_mean") - 3.75).abs() < 1e-12);
@@ -1359,7 +1360,6 @@ fn means_guide_pairs_each_centre_with_a_compatible_spread() {
     );
 }
 
-use std::collections::HashMap;
 
 // ── Degenerate inputs ────────────────────────────────────────────────
 //
@@ -1508,7 +1508,7 @@ fn design_issue_ids(report: &Value) -> Vec<String> {
 
 fn design_options() -> Value {
     Value::Record(
-        HashMap::from([
+        RecordMap::from([
             ("subject_column".into(), Value::Str("subject".into())),
             ("group_column".into(), Value::Str("group".into())),
             ("batch_column".into(), Value::Str("batch".into())),
@@ -1675,7 +1675,7 @@ fn a_fixed_facet_shares_one_scale_across_panels() {
 
     let render = |scales: &str| -> String {
         let options = Value::Record(
-            std::collections::HashMap::from([
+            RecordMap::from([
                 ("bins".to_string(), Value::Int(10)),
                 ("scales".to_string(), Value::Str(scales.into())),
                 ("columns".to_string(), Value::Int(2)),
@@ -1721,7 +1721,7 @@ fn a_facet_reports_its_panels_and_rejects_a_bad_scale() {
     let values = numbers(&[1.0, 2.0, 3.0, 4.0]);
     let labels = strings(&["a", "a", "b", "b"]);
     let ascii = Value::Record(
-        std::collections::HashMap::from([("format".to_string(), Value::Str("ascii".into()))])
+        RecordMap::from([("format".to_string(), Value::Str("ascii".into()))])
             .into(),
     );
     let result = call_stats_builtin(
@@ -1737,7 +1737,7 @@ fn a_facet_reports_its_panels_and_rejects_a_bad_scale() {
     assert!(text.contains("2 panels"), "missing panel count: {text}");
 
     let bad = Value::Record(
-        std::collections::HashMap::from([("scales".to_string(), Value::Str("sideways".into()))])
+        RecordMap::from([("scales".to_string(), Value::Str("sideways".into()))])
             .into(),
     );
     let error = call_stats_builtin("stats_facet_plot", vec![values, labels, bad])
@@ -1751,7 +1751,7 @@ fn a_facet_reports_its_panels_and_rejects_a_bad_scale() {
 #[test]
 fn facet_histogram_can_reproduce_ldahist_density_panels() {
     let options = Value::Record(
-        HashMap::from([
+        RecordMap::from([
             ("histogram_scale".into(), Value::Str("density".into())),
             ("bin_width".into(), Value::Float(0.5)),
             ("bin_origin".into(), Value::Float(-0.0005)),
@@ -1790,7 +1790,7 @@ fn facet_histogram_can_reproduce_ldahist_density_panels() {
 #[test]
 fn grouped_relationship_can_draw_open_points_with_right_hand_labels() {
     let options = Value::Record(
-        HashMap::from([
+        RecordMap::from([
             ("group".into(), strings(&["1", "2", "3"])),
             ("labels".into(), strings(&["1", "2", "3"])),
             ("fit".into(), Value::Bool(false)),

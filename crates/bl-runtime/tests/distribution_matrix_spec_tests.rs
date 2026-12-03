@@ -1,22 +1,22 @@
 //! Violin, dot and heatmap plots expose resolved geometry for exact replay.
 
 use bl_core::matrix::Matrix;
+use bl_core::value::RecordMap;
 use bl_core::value::{Table, Value};
 use bl_runtime::bio_plots::call_bio_plots_builtin;
 use bl_runtime::plot::call_plot_builtin;
-use std::collections::HashMap;
 
 fn opts(pairs: Vec<(&str, Value)>) -> Value {
     Value::Record(
         pairs
             .into_iter()
             .map(|(key, value)| (key.to_string(), value))
-            .collect::<HashMap<_, _>>()
+            .collect::<RecordMap>()
             .into(),
     )
 }
 
-fn record(value: &Value) -> &HashMap<String, Value> {
+fn record(value: &Value) -> &RecordMap {
     let Value::Record(record) = value else {
         panic!("expected Record, got {}", value.type_of())
     };

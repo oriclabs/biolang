@@ -1,4 +1,5 @@
 use bl_core::ast::*;
+use bl_core::value::RecordMap;
 use bl_core::error::{BioLangError, ErrorKind, Result, StackFrame};
 use bl_core::span::Spanned;
 use bl_core::value::{Arity, BioSequence, Value};
@@ -56,7 +57,7 @@ pub struct Interpreter {
     /// cost out of every assignment in every loop.
     declared_const: bool,
     /// Cache of loaded modules: canonical path → exported (name, value) pairs
-    loaded_modules: HashMap<PathBuf, HashMap<String, Value>>,
+    loaded_modules: HashMap<PathBuf, RecordMap>,
     /// Source modules supplied by an embedding front end without a filesystem.
     virtual_modules: HashMap<String, String>,
     /// Set of modules currently being loaded (for circular import detection)
@@ -287,7 +288,7 @@ impl Interpreter {
             Value::Map(m) | Value::Record(m) => Ok(m
                 .iter()
                 .map(|(k, v)| {
-                    let mut rec = HashMap::new();
+                    let mut rec = RecordMap::new();
                     rec.insert("key".to_string(), Value::Str(k.clone()));
                     rec.insert("value".to_string(), v.clone());
                     Value::Record((rec).into())
@@ -298,8 +299,11 @@ impl Interpreter {
                 end,
                 inclusive,
             } => {
-                let end_val = if *inclusive { *end + 1 } else { *end };
-                let count = (end_val - *start).max(0) as u64;
+                // A span too wide to count is certainly too wide to build.
+                let end_val = if *inclusive { end.saturating_add(1) } else { *end };
+                let count = end_val
+                    .checked_sub(*start)
+                    .map_or(u64::MAX, |length| length.max(0) as u64);
                 if count > 10_000_000 {
                     return Err(BioLangError::runtime(
                         ErrorKind::TypeError,
@@ -365,6 +369,9 @@ impl Interpreter {
         // structured front end can put the result next to the line that made
         // it rather than only in a linear log.
         crate::builtins::set_current_offset(Some(stmt.span.start));
+        // Every loop body and function body is made of statements, so this is
+        // where a host's request to stop is noticed.
+        crate::interrupt::check()?;
         match &stmt.node {
             Stmt::Let { name, value, .. } => {
                 let val = self.eval_expr(value)?;
@@ -441,7 +448,7 @@ impl Interpreter {
                     if dec_name == "memoize" || dec_name == "memo" || dec_name == "cache" {
                         self.env.define(
                             format!("__memoize_{name}"),
-                            Value::Record((std::collections::HashMap::new()).into()),
+                            Value::Record((RecordMap::new()).into()),
                         );
                         continue;
                     }
@@ -764,7 +771,7 @@ impl Interpreter {
                         self.env.define(
                             format!("__enum_ctor_{}_{}", enum_name, variant_name),
                             Value::Record({
-                                let mut m = HashMap::new();
+                                let mut m = RecordMap::new();
                                 m.insert("enum_name".to_string(), Value::Str(enum_name.clone()));
                                 m.insert("variant".to_string(), Value::Str(variant_name.clone()));
                                 m.insert("field_count".to_string(), Value::Int(field_count as i64));
@@ -779,7 +786,7 @@ impl Interpreter {
                 // Store struct metadata
                 let mut field_meta = Vec::new();
                 for f in fields {
-                    let mut meta = HashMap::new();
+                    let mut meta = RecordMap::new();
                     meta.insert("name".to_string(), Value::Str(f.name.clone()));
                     meta.insert("has_default".to_string(), Value::Bool(f.default.is_some()));
                     if let Some(ref default_expr) = f.default {
@@ -788,7 +795,7 @@ impl Interpreter {
                     }
                     field_meta.push(Value::Record((meta).into()));
                 }
-                let mut struct_meta = HashMap::new();
+                let mut struct_meta = RecordMap::new();
                 struct_meta.insert("__type".to_string(), Value::Str("struct_def".to_string()));
                 struct_meta.insert("name".to_string(), Value::Str(name.clone()));
                 struct_meta.insert("fields".to_string(), Value::List((field_meta).into()));
@@ -830,7 +837,7 @@ impl Interpreter {
                 // Store required method names
                 let method_names: Vec<Value> =
                     methods.iter().map(|m| Value::Str(m.name.clone())).collect();
-                let mut meta = HashMap::new();
+                let mut meta = RecordMap::new();
                 meta.insert("__type".to_string(), Value::Str("trait_def".to_string()));
                 meta.insert("name".to_string(), Value::Str(name.clone()));
                 meta.insert("methods".to_string(), Value::List((method_names).into()));
@@ -1335,7 +1342,7 @@ impl Interpreter {
         &mut self,
         resolved: &PathBuf,
         span: Option<bl_core::span::Span>,
-    ) -> Result<HashMap<String, Value>> {
+    ) -> Result<RecordMap> {
         // Check cache
         if let Some(exports) = self.loaded_modules.get(resolved) {
             return Ok(exports.clone());
@@ -1395,7 +1402,7 @@ impl Interpreter {
         run_result?;
 
         // Collect exports (filter out NativeFunctions from builtins that leaked in)
-        let exports: HashMap<String, Value> = exports_vec
+        let exports: RecordMap = exports_vec
             .into_iter()
             .filter(|(_, v)| !matches!(v, Value::NativeFunction { .. }))
             .collect();
@@ -1413,7 +1420,7 @@ impl Interpreter {
         &mut self,
         import_path: &str,
         span: Option<bl_core::span::Span>,
-    ) -> Result<HashMap<String, Value>> {
+    ) -> Result<RecordMap> {
         let key = import_path.replace('\\', "/");
         let resolved = virtual_module_path(&key);
         if let Some(exports) = self.loaded_modules.get(&resolved) {
@@ -1433,7 +1440,7 @@ impl Interpreter {
         })?;
 
         self.loading_modules.insert(resolved.clone());
-        let result = (|| -> Result<HashMap<String, Value>> {
+        let result = (|| -> Result<RecordMap> {
             let tokens = bl_lexer::Lexer::new(&source).tokenize().map_err(|error| {
                 BioLangError::import_error(
                     format!("in virtual module '{key}': {}", error.message),
@@ -1499,7 +1506,10 @@ impl Interpreter {
                 let val = self.eval_expr(inner)?;
                 match op {
                     UnaryOp::Neg => match val {
-                        Value::Int(n) => Ok(Value::Int(-n)),
+                        Value::Int(n) => n
+                            .checked_neg()
+                            .map(Value::Int)
+                            .ok_or_else(|| overflow("-", expr.span)),
                         Value::Float(f) => Ok(Value::Float(-f)),
                         other => Err(BioLangError::type_error(
                             format!("cannot negate {}", other.type_of()),
@@ -1597,7 +1607,7 @@ impl Interpreter {
                 Ok(Value::List((values).into()))
             }
             Expr::Record(entries) => {
-                let mut map = std::collections::HashMap::new();
+                let mut map = RecordMap::new();
                 for entry in entries {
                     match entry {
                         RecordEntry::Field(key, value) => {
@@ -1635,7 +1645,10 @@ impl Interpreter {
                         // Bind pattern variables before evaluating guard
                         match &arm.pattern.node {
                             Pattern::Ident(name) => {
-                                self.env.define(name.clone(), val.clone());
+                                // A variant's name is a test, not a binding.
+                                if self.unit_variant(name).is_none() {
+                                    self.env.define(name.clone(), val.clone());
+                                }
                             }
                             Pattern::EnumVariant { bindings, .. } => {
                                 if let Value::EnumValue { fields, .. } = &val {
@@ -1681,6 +1694,8 @@ impl Interpreter {
                     Err(e) if e.kind == ErrorKind::Return => Err(e), // propagate return
                     Err(e) if e.kind == ErrorKind::Break => Err(e),
                     Err(e) if e.kind == ErrorKind::Continue => Err(e),
+                    // A stop request is not the script's to handle.
+                    Err(e) if e.kind == ErrorKind::Interrupted => Err(e),
                     Err(e) => {
                         let prev = self.env.push_scope();
                         let var_name = error_var.clone().unwrap_or_else(|| "error".to_string());
@@ -1797,7 +1812,7 @@ impl Interpreter {
             } => {
                 let iterable = self.eval_expr(iter)?;
                 let items = self.value_to_iter(&iterable, iter.span)?;
-                let mut result = HashMap::new();
+                let mut result = RecordMap::new();
                 for item in items {
                     let prev = self.env.push_scope();
                     self.env.define(var.clone(), item);
@@ -1836,7 +1851,7 @@ impl Interpreter {
             Expr::StructLit { name, fields } => {
                 // Struct literal: evaluate fields and produce a Record
                 // with a __struct field for dispatch
-                let mut map = std::collections::HashMap::new();
+                let mut map = RecordMap::new();
                 map.insert("__struct".to_string(), Value::Str(name.clone()));
                 for (key, value) in fields {
                     map.insert(key.clone(), self.eval_expr(value)?);
@@ -2065,6 +2080,8 @@ impl Interpreter {
                     match self.exec_block(body) {
                         Ok(val) => return Ok(val),
                         Err(e) if e.kind == ErrorKind::Return => return Err(e),
+                        // Retrying a stopped run would be the opposite of stopping.
+                        Err(e) if e.kind == ErrorKind::Interrupted => return Err(e),
                         Err(e) => {
                             last_err = Some(e);
                             if attempt < max - 1 && delay_ms > 0 {
@@ -2394,9 +2411,9 @@ impl Interpreter {
                         if info.len() == 1 {
                             if let Some(Value::Str(raw)) = info.get("_raw") {
                                 if raw == "." || raw.is_empty() {
-                                    return Ok(Value::Record((HashMap::new()).into()));
+                                    return Ok(Value::Record(RecordMap::new().into()));
                                 }
-                                let mut map = HashMap::new();
+                                let mut map = RecordMap::new();
                                 for part in raw.split(';') {
                                     if part.is_empty() { continue; }
                                     if let Some((key, val)) = part.split_once('=') {
@@ -2496,7 +2513,7 @@ impl Interpreter {
                     "assembly" => Ok(Value::Str(assembly.clone())),
                     "chromosomes" => {
                         let chroms = chromosomes.iter().map(|(n, l)| {
-                            let mut rec = HashMap::new();
+                            let mut rec = RecordMap::new();
                             rec.insert("name".to_string(), Value::Str(n.clone()));
                             rec.insert("length".to_string(), Value::Int(*l));
                             Value::Record((rec).into())
@@ -3064,7 +3081,7 @@ impl Interpreter {
                     let item = map.get(name).cloned().unwrap_or(Value::Nil);
                     self.env.define(name.clone(), item);
                 }
-                let rest: HashMap<String, Value> = map
+                let rest: RecordMap = map
                     .iter()
                     .filter(|(k, _)| !field_set.contains(k))
                     .map(|(k, v)| (k.clone(), v.clone()))
@@ -3149,7 +3166,7 @@ impl Interpreter {
                     return match &fv {
                         Value::NativeFunction { name, arity } => {
                             check_arity(name, arity, positional.len(), span)?;
-                            call_builtin(name, positional)
+                            call_builtin(name, positional).map_err(|error| at_call(error, span))
                         }
                         Value::Function {
                             params,
@@ -3221,7 +3238,7 @@ impl Interpreter {
                                 _ => {}
                             }
                             check_arity(name, arity, positional.len(), span)?;
-                            call_builtin(name, positional)
+                            call_builtin(name, positional).map_err(|error| at_call(error, span))
                         }
                         Value::Function {
                             params,
@@ -3300,7 +3317,7 @@ impl Interpreter {
 
                 check_arity(name, arity, positional.len(), span)?;
                 // Merge named args by position (builtins don't support named args yet)
-                call_builtin(name, positional)
+                call_builtin(name, positional).map_err(|error| at_call(error, span))
             }
             Value::Function {
                 params,
@@ -3315,7 +3332,7 @@ impl Interpreter {
                     let closure_env = *closure_env;
                     let env_snapshot = self.env.clone();
                     let (tx, rx) = std::sync::mpsc::sync_channel::<Value>(1);
-                    std::thread::spawn(move || {
+                    crate::inherit::spawn(move || {
                         let mut interp = Interpreter::with_env(env_snapshot);
                         interp.yield_sender = Some(tx);
                         let _ = interp.call_function(
@@ -3375,6 +3392,9 @@ impl Interpreter {
         args: Vec<Value>,
         span: bl_core::span::Span,
     ) -> Result<Value> {
+        // A closure with an expression body runs no statements, so `map` over
+        // a large list would otherwise be uninterruptible.
+        crate::interrupt::check()?;
         match func {
             Value::NativeFunction { name, arity } => {
                 // HOF builtins need interpreter access to call closures
@@ -3390,7 +3410,7 @@ impl Interpreter {
                     _ => {}
                 }
                 check_arity(name, arity, args.len(), span)?;
-                call_builtin(name, args)
+                call_builtin(name, args).map_err(|error| at_call(error, span))
             }
             Value::Function {
                 name: fn_name,
@@ -3438,7 +3458,7 @@ impl Interpreter {
                     let closure_env = *closure_env;
                     let env_snapshot = self.env.clone();
                     let (tx, rx) = std::sync::mpsc::sync_channel::<Value>(1);
-                    std::thread::spawn(move || {
+                    crate::inherit::spawn(move || {
                         let mut interp = Interpreter::with_env(env_snapshot);
                         interp.yield_sender = Some(tx);
                         let _ =
@@ -3525,7 +3545,7 @@ impl Interpreter {
                                 _ => None,
                             };
                             if let Some(items) = items {
-                                let mut record = HashMap::new();
+                                let mut record = RecordMap::new();
                                 for (i, name_val) in names.iter().enumerate() {
                                     if let Value::Str(field_name) = name_val {
                                         record.insert(
@@ -3658,7 +3678,7 @@ impl Interpreter {
                         let source = s.clone();
                         let env_snapshot = self.env.clone();
                         let (tx, rx) = std::sync::mpsc::sync_channel::<Value>(1);
-                        std::thread::spawn(move || {
+                        crate::inherit::spawn(move || {
                             let mut interp = Interpreter::with_env(env_snapshot);
                             while let Some(item) = source.next() {
                                 match interp.call_value(&func, vec![item], span) {
@@ -3785,7 +3805,7 @@ impl Interpreter {
                         let source = s.clone();
                         let env_snapshot = self.env.clone();
                         let (tx, rx) = std::sync::mpsc::sync_channel::<Value>(1);
-                        std::thread::spawn(move || {
+                        crate::inherit::spawn(move || {
                             let mut interp = Interpreter::with_env(env_snapshot);
                             while let Some(item) = source.next() {
                                 match interp.call_value(&func, vec![item.clone()], span) {
@@ -3859,7 +3879,7 @@ impl Interpreter {
                         let source = s.clone();
                         let env_snapshot = self.env.clone();
                         let (tx, rx) = std::sync::mpsc::sync_channel::<Value>(1);
-                        std::thread::spawn(move || {
+                        crate::inherit::spawn(move || {
                             let mut interp = Interpreter::with_env(env_snapshot);
                             while let Some(item) = source.next() {
                                 match interp.call_value(&func, vec![item], span) {
@@ -3930,7 +3950,7 @@ impl Interpreter {
                         let source = s.clone();
                         let env_snapshot = self.env.clone();
                         let (tx, rx) = std::sync::mpsc::sync_channel::<Value>(1);
-                        std::thread::spawn(move || {
+                        crate::inherit::spawn(move || {
                             let mut interp = Interpreter::with_env(env_snapshot);
                             let mut acc = initial;
                             while let Some(item) = source.next() {
@@ -4203,7 +4223,7 @@ impl Interpreter {
                 let mut keys: Vec<&String> = groups.keys().collect();
                 keys.sort_unstable();
 
-                let mut records: Vec<HashMap<String, Value>> = Vec::new();
+                let mut records: Vec<RecordMap> = Vec::new();
                 for key in keys {
                     let subtable = &groups[key];
                     let result = self.call_value(
@@ -4400,7 +4420,7 @@ impl Interpreter {
                     }
                 }
 
-                let mut result = std::collections::HashMap::new();
+                let mut result = RecordMap::new();
                 result.insert("t".to_string(), Value::List((t_out).into()));
                 if n == 1 {
                     result.insert(
@@ -4590,14 +4610,15 @@ impl Interpreter {
                 let func = args[0].clone();
                 match self.call_value(&func, vec![], span) {
                     Ok(val) => {
-                        let mut rec = std::collections::HashMap::new();
+                        let mut rec = RecordMap::new();
                         rec.insert("ok".to_string(), Value::Bool(true));
                         rec.insert("value".to_string(), val);
                         rec.insert("error".to_string(), Value::Nil);
                         Ok(Value::Record((rec).into()))
                     }
+                    Err(e) if e.kind == ErrorKind::Interrupted => Err(e),
                     Err(e) => {
-                        let mut rec = std::collections::HashMap::new();
+                        let mut rec = RecordMap::new();
                         rec.insert("ok".to_string(), Value::Bool(false));
                         rec.insert("value".to_string(), Value::Nil);
                         rec.insert("error".to_string(), Value::Str(format!("{e}")));
@@ -4646,7 +4667,7 @@ impl Interpreter {
                             .map(|chunk| {
                                 let func = func.clone();
                                 let env = env_snapshot.clone();
-                                s.spawn(move || {
+                                crate::inherit::scoped(s, move || {
                                     let mut interp = Interpreter::with_env(env);
                                     let mut results = Vec::with_capacity(chunk.len());
                                     for item in chunk {
@@ -4711,7 +4732,7 @@ impl Interpreter {
                             .map(|chunk| {
                                 let func = func.clone();
                                 let env = env_snapshot.clone();
-                                s.spawn(move || {
+                                crate::inherit::scoped(s, move || {
                                     let mut interp = Interpreter::with_env(env);
                                     let mut kept = Vec::new();
                                     for item in chunk {
@@ -4761,7 +4782,7 @@ impl Interpreter {
                             .cloned()
                             .map(|val| {
                                 let env = env_snapshot.clone();
-                                s.spawn(move || match val {
+                                crate::inherit::scoped(s, move || match val {
                                     Value::Future(state) => {
                                         let guard = state.lock().unwrap();
                                         match &*guard {
@@ -4887,7 +4908,7 @@ impl Interpreter {
                     let key_str = format!("{key}");
                     groups.entry(key_str).or_default().push(item);
                 }
-                let map: std::collections::HashMap<String, Value> = groups
+                let map: RecordMap = groups
                     .into_iter()
                     .map(|(k, v)| (k, Value::List((v).into())))
                     .collect();
@@ -4929,7 +4950,7 @@ impl Interpreter {
                 let min_ns = *times.iter().min().unwrap_or(&0);
                 let max_ns = *times.iter().max().unwrap_or(&0);
 
-                let mut rec = std::collections::HashMap::new();
+                let mut rec = RecordMap::new();
                 rec.insert("mean_ns".to_string(), Value::Int(mean));
                 rec.insert("min_ns".to_string(), Value::Int(min_ns));
                 rec.insert("max_ns".to_string(), Value::Int(max_ns));
@@ -5021,7 +5042,7 @@ impl Interpreter {
                     )
                 })?;
                 // Group rows by key column value
-                let mut groups: HashMap<String, Vec<HashMap<String, Value>>> = HashMap::new();
+                let mut groups: HashMap<String, Vec<RecordMap>> = HashMap::new();
                 for i in 0..table.num_rows() {
                     let key = format!("{}", table.rows[i][col_idx]);
                     groups.entry(key).or_default().push(table.row_to_record(i));
@@ -5064,14 +5085,14 @@ impl Interpreter {
                     let input = self.call_value(&gen_fn, vec![Value::Int(i)], span)?;
                     let result = self.call_value(&prop_fn, vec![input.clone()], span)?;
                     if !result.is_truthy() {
-                        let mut rec = HashMap::new();
+                        let mut rec = RecordMap::new();
                         rec.insert("passed".to_string(), Value::Bool(false));
                         rec.insert("iteration".to_string(), Value::Int(i));
                         rec.insert("failing_input".to_string(), input);
                         return Ok(Value::Record((rec).into()));
                     }
                 }
-                let mut rec = HashMap::new();
+                let mut rec = RecordMap::new();
                 rec.insert("passed".to_string(), Value::Bool(true));
                 rec.insert("iterations".to_string(), Value::Int(iterations));
                 Ok(Value::Record((rec).into()))
@@ -5169,7 +5190,7 @@ impl Interpreter {
                                     .rows
                                     .iter()
                                     .map(|row| {
-                                        let mut rec = std::collections::HashMap::new();
+                                        let mut rec = RecordMap::new();
                                         for (j, col) in cols.iter().enumerate() {
                                             if j < row.len() {
                                                 rec.insert(col.clone(), row[j].clone());
@@ -5269,7 +5290,7 @@ impl Interpreter {
                             let cols = &tbl.columns;
                             let mut keyed: Vec<(Value, usize)> = Vec::with_capacity(tbl.rows.len());
                             for (i, row) in tbl.rows.iter().enumerate() {
-                                let mut rec = std::collections::HashMap::new();
+                                let mut rec = RecordMap::new();
                                 for (j, col) in cols.iter().enumerate() {
                                     if j < row.len() {
                                         rec.insert(col.clone(), row[j].clone());
@@ -5787,7 +5808,10 @@ impl Interpreter {
         // Try built-in operations first
         let result = match op {
             BinaryOp::Add => match (lhs, rhs) {
-                (Value::Int(a), Value::Int(b)) => Ok(Value::Int(a + b)),
+                (Value::Int(a), Value::Int(b)) => a
+                    .checked_add(*b)
+                    .map(Value::Int)
+                    .ok_or_else(|| overflow("+", span)),
                 (Value::Float(a), Value::Float(b)) => Ok(Value::Float(a + b)),
                 (Value::Int(a), Value::Float(b)) => Ok(Value::Float(*a as f64 + b)),
                 (Value::Float(a), Value::Int(b)) => Ok(Value::Float(a + *b as f64)),
@@ -5815,7 +5839,7 @@ impl Interpreter {
                     Err(err)
                 }
             },
-            BinaryOp::Sub => numeric_op(lhs, rhs, |a, b| a - b, |a, b| a - b, "-", span),
+            BinaryOp::Sub => numeric_op(lhs, rhs, i64::checked_sub, |a, b| a - b, "-", span),
             BinaryOp::Mul => match (lhs, rhs) {
                 // String repeat: "ATG" * 3
                 (Value::Str(s), Value::Int(n)) | (Value::Int(n), Value::Str(s)) if *n >= 0 => {
@@ -5833,10 +5857,14 @@ impl Interpreter {
                     }
                     Ok(Value::Str(s.repeat(*n as usize)))
                 }
-                _ => numeric_op(lhs, rhs, |a, b| a * b, |a, b| a * b, "*", span),
+                _ => numeric_op(lhs, rhs, i64::checked_mul, |a, b| a * b, "*", span),
             },
             BinaryOp::Pow => match (lhs, rhs) {
-                (Value::Int(a), Value::Int(b)) if *b >= 0 => Ok(Value::Int(a.pow(*b as u32))),
+                (Value::Int(a), Value::Int(b)) if *b >= 0 => u32::try_from(*b)
+                    .ok()
+                    .and_then(|exponent| a.checked_pow(exponent))
+                    .map(Value::Int)
+                    .ok_or_else(|| overflow("**", span)),
                 (Value::Int(a), Value::Int(b)) => Ok(Value::Float((*a as f64).powf(*b as f64))),
                 (Value::Float(a), Value::Float(b)) => Ok(Value::Float(a.powf(*b))),
                 (Value::Int(a), Value::Float(b)) => Ok(Value::Float((*a as f64).powf(*b))),
@@ -5869,7 +5897,7 @@ impl Interpreter {
                     }
                     _ => {}
                 }
-                numeric_op(lhs, rhs, |a, b| a / b, |a, b| a / b, "/", span)
+                numeric_op(lhs, rhs, i64::checked_div, |a, b| a / b, "/", span)
             }
             BinaryOp::Mod => {
                 if let Value::Int(0) = rhs {
@@ -5879,7 +5907,14 @@ impl Interpreter {
                         Some(span),
                     ));
                 }
-                numeric_op(lhs, rhs, |a, b| a % b, |a, b| a % b, "%", span)
+                numeric_op(
+                    lhs,
+                    rhs,
+                    |a, b| Some(a.wrapping_rem(b)),
+                    |a, b| a % b,
+                    "%",
+                    span,
+                )
             }
             BinaryOp::Eq => Ok(Value::Bool(lhs == rhs)),
             BinaryOp::Neq => Ok(Value::Bool(lhs != rhs)),
@@ -5902,14 +5937,22 @@ impl Interpreter {
                 )),
             },
             BinaryOp::Shl => match (lhs, rhs) {
-                (Value::Int(a), Value::Int(b)) => Ok(Value::Int(a << b)),
+                (Value::Int(a), Value::Int(b)) => u32::try_from(*b)
+                    .ok()
+                    .and_then(|amount| a.checked_shl(amount))
+                    .map(Value::Int)
+                    .ok_or_else(|| overflow("<<", span)),
                 _ => Err(BioLangError::type_error(
                     format!("cannot shift {} and {}", lhs.type_of(), rhs.type_of()),
                     Some(span),
                 )),
             },
             BinaryOp::Shr => match (lhs, rhs) {
-                (Value::Int(a), Value::Int(b)) => Ok(Value::Int(a >> b)),
+                (Value::Int(a), Value::Int(b)) => u32::try_from(*b)
+                    .ok()
+                    .and_then(|amount| a.checked_shr(amount))
+                    .map(Value::Int)
+                    .ok_or_else(|| overflow(">>", span)),
                 _ => Err(BioLangError::type_error(
                     format!("cannot shift {} and {}", lhs.type_of(), rhs.type_of()),
                     Some(span),
@@ -6012,7 +6055,7 @@ impl Interpreter {
         args: &[Value],
         span: bl_core::span::Span,
     ) -> Result<Value> {
-        let mut record = HashMap::new();
+        let mut record = RecordMap::new();
         record.insert("__struct".to_string(), Value::Str(struct_name.to_string()));
         let mut pos_idx = 0;
         for param in params {
@@ -6034,10 +6077,31 @@ impl Interpreter {
         Ok(Value::Record((record).into()))
     }
 
+    /// The enum `name` is a unit variant of, when the name in scope is one.
+    fn unit_variant(&self, name: &str) -> Option<String> {
+        match self.env.lookup(name) {
+            Some(Value::EnumValue {
+                enum_name,
+                variant,
+                fields,
+            }) if variant == name && fields.is_empty() => Some(enum_name.clone()),
+            _ => None,
+        }
+    }
+
     fn pattern_matches(&mut self, pattern: &Pattern, value: &Value) -> Result<bool> {
         match pattern {
             Pattern::Wildcard => Ok(true),
-            Pattern::Ident(_) => Ok(true), // always matches, binds the value
+            // A name that is a unit variant in scope (`Red`) matches only that
+            // variant of that enum. Any other name matches and binds.
+            Pattern::Ident(name) => Ok(match self.unit_variant(name) {
+                Some(wanted) => matches!(
+                    value,
+                    Value::EnumValue { enum_name, variant, fields }
+                        if variant == name && *enum_name == wanted && fields.is_empty()
+                ),
+                None => true,
+            }),
             Pattern::Literal(lit) => {
                 let lit_val = self.eval_expr(lit)?;
                 Ok(lit_val == *value)
@@ -6076,16 +6140,38 @@ impl Default for Interpreter {
     }
 }
 
+/// A builtin knows what went wrong but not where it was called from.
+fn at_call(mut error: BioLangError, span: bl_core::span::Span) -> BioLangError {
+    if error.span.is_none() {
+        error.span = Some(span);
+    }
+    error
+}
+
+/// Integers are 64-bit and do not wrap: a result that does not fit is an
+/// error, where it used to be a silently wrong number.
+fn overflow(operation: &str, span: bl_core::span::Span) -> BioLangError {
+    BioLangError::type_error(
+        format!(
+            "integer overflow in '{operation}': the result does not fit in a 64-bit Int. \
+             Use a Float (for example 2.0 ** 64) if an approximate value is enough."
+        ),
+        Some(span),
+    )
+}
+
 fn numeric_op(
     lhs: &Value,
     rhs: &Value,
-    int_op: fn(i64, i64) -> i64,
+    int_op: fn(i64, i64) -> Option<i64>,
     float_op: fn(f64, f64) -> f64,
     op_name: &str,
     span: bl_core::span::Span,
 ) -> Result<Value> {
     match (lhs, rhs) {
-        (Value::Int(a), Value::Int(b)) => Ok(Value::Int(int_op(*a, *b))),
+        (Value::Int(a), Value::Int(b)) => int_op(*a, *b)
+            .map(Value::Int)
+            .ok_or_else(|| overflow(op_name, span)),
         (Value::Float(a), Value::Float(b)) => Ok(Value::Float(float_op(*a, *b))),
         (Value::Int(a), Value::Float(b)) => Ok(Value::Float(float_op(*a as f64, *b))),
         (Value::Float(a), Value::Int(b)) => Ok(Value::Float(float_op(*a, *b as f64))),

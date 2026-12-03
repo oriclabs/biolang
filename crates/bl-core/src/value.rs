@@ -4,12 +4,18 @@ use crate::sparse_matrix::SparseMatrix;
 use crate::types::Type;
 pub use bio_core::{BioSequence, GenomicInterval, Kmer, Strand};
 use std::any::Any;
-use std::collections::HashMap;
 use std::fmt;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 /// Runtime values in BioLang.
+/// The fields of a record or map, in the order they were written.
+///
+/// Insertion-ordered so that a table built from records has its columns in
+/// the order the script gave them, the same on every run. Equality ignores
+/// order: `{a: 1, b: 2} == {b: 2, a: 1}`.
+pub type RecordMap = indexmap::IndexMap<String, Value>;
+
 #[derive(Debug, Clone)]
 pub enum Value {
     Nil,
@@ -23,9 +29,9 @@ pub enum Value {
     /// "operations return a new value" semantics.
     List(Arc<Vec<Value>>),
     /// Maps are `Arc`-backed for the same reason as `List` (see above).
-    Map(Arc<HashMap<String, Value>>),
+    Map(Arc<RecordMap>),
     /// Records are `Arc`-backed for the same reason as `List` (see above).
-    Record(Arc<HashMap<String, Value>>),
+    Record(Arc<RecordMap>),
 
     /// User-defined function / closure
     Function {
@@ -150,7 +156,7 @@ pub enum Value {
         alt_allele: String,
         quality: f64,
         filter: String,
-        info: HashMap<String, Value>,
+        info: RecordMap,
     },
 
     /// Genome assembly reference
@@ -265,9 +271,9 @@ impl Table {
         self.columns.iter().position(|c| c == name)
     }
 
-    /// Convert row i to a Record (HashMap).
-    pub fn row_to_record(&self, i: usize) -> HashMap<String, Value> {
-        let mut map = HashMap::new();
+    /// Convert row i to a Record, with its fields in column order.
+    pub fn row_to_record(&self, i: usize) -> RecordMap {
+        let mut map = RecordMap::new();
         if let Some(row) = self.rows.get(i) {
             for (ci, col) in self.columns.iter().enumerate() {
                 if let Some(val) = row.get(ci) {
@@ -279,7 +285,7 @@ impl Table {
     }
 
     /// Build a Table from a list of Records. Column order from first record.
-    pub fn from_records(records: &[HashMap<String, Value>]) -> Self {
+    pub fn from_records(records: &[RecordMap]) -> Self {
         if records.is_empty() {
             return Self::empty();
         }
@@ -921,6 +927,9 @@ impl PartialEq for Value {
             ) => an == bn && aa == ba,
             (Value::Quality(a), Value::Quality(b)) => a == b,
             (Value::AlignedRead(a), Value::AlignedRead(b)) => a == b,
+            // By content, whatever order the fields were written in.
+            (Value::Record(a), Value::Record(b)) => a == b,
+            (Value::Map(a), Value::Map(b)) => a == b,
             _ => false,
         }
     }

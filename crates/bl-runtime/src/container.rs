@@ -1,7 +1,7 @@
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::value::RecordMap;
 use bl_core::value::{Arity, Value};
 
-use std::collections::HashMap;
 use std::process::Command;
 
 /// Returns the list of (name, arity) for all container builtins.
@@ -113,7 +113,7 @@ fn require_str<'a>(val: &'a Value, func: &str) -> Result<&'a str> {
 }
 
 fn run_output_to_record(output: std::process::Output) -> Value {
-    let mut rec = HashMap::new();
+    let mut rec = RecordMap::new();
     rec.insert(
         "stdout".to_string(),
         Value::Str(String::from_utf8_lossy(&output.stdout).into_owned()),
@@ -168,7 +168,7 @@ fn parse_opts(args: &[Value]) -> Result<(Option<String>, Option<String>, Vec<(St
 // ── container_available / tool_available ─────────────────────────
 
 fn builtin_container_available() -> Result<Value> {
-    let mut rec = HashMap::new();
+    let mut rec = RecordMap::new();
     match detect_runtime() {
         Some((rt, version)) => {
             rec.insert("runtime".to_string(), Value::Str(rt.cmd().to_string()));
@@ -294,7 +294,7 @@ fn builtin_container_pull(args: Vec<Value>) -> Result<Value> {
         ));
     }
 
-    let mut rec = HashMap::new();
+    let mut rec = RecordMap::new();
     rec.insert("image".to_string(), Value::Str(image.to_string()));
     if rt.is_oci() {
         rec.insert(
@@ -475,7 +475,7 @@ const QUAY_API: &str = "https://quay.io/api/v1";
 const BIOCONTAINERS_NAMESPACE: &str = "biocontainers";
 
 fn tool_json_to_record(tool: &serde_json::Value) -> Value {
-    let mut rec = HashMap::new();
+    let mut rec = RecordMap::new();
     let str_field = |key: &str| -> Value {
         Value::Str(
             tool.get(key)
@@ -729,7 +729,7 @@ fn builtin_tool_info(args: Vec<Value>) -> Result<Value> {
     let tool = quay_detail_to_tool_json(&raw, name);
 
     // Build detailed record including version list
-    let mut rec = HashMap::new();
+    let mut rec = RecordMap::new();
     let str_field = |key: &str| -> Value {
         Value::Str(
             tool.get(key)
@@ -767,7 +767,7 @@ fn builtin_tool_info(args: Vec<Value>) -> Result<Value> {
                         .map(|imgs| {
                             imgs.iter()
                                 .filter_map(|img| {
-                                    let mut irec = HashMap::new();
+                                    let mut irec = RecordMap::new();
                                     if let Some(iname) =
                                         img.get("image_name").and_then(serde_json::Value::as_str)
                                     {
@@ -799,7 +799,7 @@ fn builtin_tool_info(args: Vec<Value>) -> Result<Value> {
                         })
                         .unwrap_or_default();
 
-                    let mut vrec = HashMap::new();
+                    let mut vrec = RecordMap::new();
                     vrec.insert("name".to_string(), Value::Str(ver_name.to_string()));
                     vrec.insert("images".to_string(), Value::List((images).into()));
                     Some(Value::Record((vrec).into()))
@@ -986,7 +986,7 @@ mod tests {
     #[test]
     #[ignore] // requires network
     fn test_tool_search_with_opts() {
-        let mut opts = HashMap::new();
+        let mut opts = RecordMap::new();
         opts.insert("sort".to_string(), Value::Str("pulls".into()));
         opts.insert("order".to_string(), Value::Str("desc".into()));
         opts.insert("limit".to_string(), Value::Int(5));

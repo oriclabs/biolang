@@ -11,8 +11,8 @@
 //! (i.e., WASM builds without the `native` feature).
 
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::value::RecordMap;
 use bl_core::value::{Arity, Value};
-use std::collections::HashMap;
 
 const EUTILS_BASE: &str = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils";
 
@@ -137,7 +137,7 @@ fn json_to_value(j: &serde_json::Value) -> Value {
             Value::List(arr.iter().map(json_to_value).collect::<Vec<_>>().into())
         }
         serde_json::Value::Object(obj) => {
-            let mut map = HashMap::new();
+            let mut map = RecordMap::new();
             for (k, v) in obj {
                 map.insert(k.clone(), json_to_value(v));
             }
@@ -263,7 +263,7 @@ fn builtin_ncbi_summary(args: Vec<Value>) -> Result<Value> {
     if let Some(result) = result_obj.and_then(|r| r.as_object()) {
         for id in &ids {
             if let Some(doc) = result.get(id.as_str()) {
-                let mut map = HashMap::new();
+                let mut map = RecordMap::new();
                 map.insert("uid".to_string(), Value::Str(id.clone()));
                 if let Some(obj) = doc.as_object() {
                     for (k, v) in obj {
@@ -389,7 +389,7 @@ fn builtin_ncbi_gene(args: Vec<Value>) -> Result<Value> {
                     .and_then(|r| r.get(id.as_str()))
                     .and_then(|d| d.as_object())
                 {
-                    let mut map = HashMap::new();
+                    let mut map = RecordMap::new();
                     map.insert("id".to_string(), Value::Str(id.clone()));
                     // Extract common gene fields
                     if let Some(name) = doc.get("name").and_then(|v| v.as_str()) {

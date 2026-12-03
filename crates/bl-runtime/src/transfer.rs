@@ -1,6 +1,6 @@
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::value::RecordMap;
 use bl_core::value::{Arity, Value};
-use std::collections::HashMap;
 use std::io::Write;
 use std::process::Command;
 
@@ -323,7 +323,7 @@ fn builtin_ftp_download(args: Vec<Value>) -> Result<Value> {
         );
     }
 
-    let mut rec = HashMap::new();
+    let mut rec = RecordMap::new();
     rec.insert("path".to_string(), Value::Str(local_path));
     rec.insert("size".to_string(), Value::Int(downloaded as i64));
     rec.insert("protocol".to_string(), Value::Str("ftp".into()));
@@ -363,7 +363,7 @@ fn builtin_ftp_list(args: Vec<Value>) -> Result<Value> {
         .filter(|e| !e.is_empty())
         .map(|entry| {
             let name = entry.rsplit('/').next().unwrap_or(&entry).to_string();
-            let mut rec = HashMap::new();
+            let mut rec = RecordMap::new();
             rec.insert("name".to_string(), Value::Str(name));
             rec.insert("path".to_string(), Value::Str(entry));
             Value::Record((rec).into())
@@ -431,7 +431,7 @@ fn builtin_ftp_upload(args: Vec<Value>) -> Result<Value> {
 
     let _ = ftp.quit();
 
-    let mut rec = HashMap::new();
+    let mut rec = RecordMap::new();
     rec.insert("size".to_string(), Value::Int(size as i64));
     rec.insert("protocol".to_string(), Value::Str("ftp".into()));
     Ok(Value::Record((rec).into()))
@@ -461,7 +461,7 @@ fn builtin_sftp_download(args: Vec<Value>) -> Result<Value> {
 
     eprintln!("  scp: done ({})", format_bytes(size));
 
-    let mut rec = HashMap::new();
+    let mut rec = RecordMap::new();
     rec.insert("path".to_string(), Value::Str(local));
     rec.insert("size".to_string(), Value::Int(size as i64));
     rec.insert("protocol".to_string(), Value::Str("scp".into()));
@@ -483,7 +483,7 @@ fn builtin_sftp_upload(args: Vec<Value>) -> Result<Value> {
     );
     run_checked("scp", &["-q", local, &scp_dest], "sftp_upload")?;
 
-    let mut rec = HashMap::new();
+    let mut rec = RecordMap::new();
     rec.insert("size".to_string(), Value::Int(size as i64));
     rec.insert("protocol".to_string(), Value::Str("scp".into()));
     Ok(Value::Record((rec).into()))
@@ -495,7 +495,7 @@ fn builtin_scp(args: Vec<Value>) -> Result<Value> {
     let dst = require_str(&args[1], "scp")?;
     run_checked("scp", &["-r", src, dst], "scp")?;
 
-    let mut rec = HashMap::new();
+    let mut rec = RecordMap::new();
     rec.insert("source".to_string(), Value::Str(src.to_string()));
     rec.insert("dest".to_string(), Value::Str(dst.to_string()));
     rec.insert("protocol".to_string(), Value::Str("scp".into()));
@@ -534,7 +534,7 @@ fn builtin_s3_download(args: Vec<Value>) -> Result<Value> {
 
     let size = std::fs::metadata(&local).map(|m| m.len()).unwrap_or(0);
 
-    let mut rec = HashMap::new();
+    let mut rec = RecordMap::new();
     rec.insert("path".to_string(), Value::Str(local));
     rec.insert("size".to_string(), Value::Int(size as i64));
     rec.insert("protocol".to_string(), Value::Str("s3".into()));
@@ -554,7 +554,7 @@ fn builtin_s3_upload(args: Vec<Value>) -> Result<Value> {
     );
     run_checked("aws", &["s3", "cp", local, s3_url], "s3_upload")?;
 
-    let mut rec = HashMap::new();
+    let mut rec = RecordMap::new();
     rec.insert("size".to_string(), Value::Int(size as i64));
     rec.insert("protocol".to_string(), Value::Str("s3".into()));
     Ok(Value::Record((rec).into()))
@@ -588,7 +588,7 @@ fn builtin_s3_list(args: Vec<Value>) -> Result<Value> {
         .lines()
         .filter(|l| !l.is_empty())
         .map(|line| {
-            let mut rec = HashMap::new();
+            let mut rec = RecordMap::new();
             rec.insert("entry".to_string(), Value::Str(line.trim().to_string()));
             // Try to parse: date time size name
             let parts: Vec<&str> = line.split_whitespace().collect();
@@ -628,7 +628,7 @@ fn builtin_gcs_download(args: Vec<Value>) -> Result<Value> {
 
     let size = std::fs::metadata(&local).map(|m| m.len()).unwrap_or(0);
 
-    let mut rec = HashMap::new();
+    let mut rec = RecordMap::new();
     rec.insert("path".to_string(), Value::Str(local));
     rec.insert("size".to_string(), Value::Int(size as i64));
     rec.insert("protocol".to_string(), Value::Str("gcs".into()));
@@ -648,7 +648,7 @@ fn builtin_gcs_upload(args: Vec<Value>) -> Result<Value> {
     );
     run_checked("gsutil", &["cp", local, gs_url], "gcs_upload")?;
 
-    let mut rec = HashMap::new();
+    let mut rec = RecordMap::new();
     rec.insert("size".to_string(), Value::Int(size as i64));
     rec.insert("protocol".to_string(), Value::Str("gcs".into()));
     Ok(Value::Record((rec).into()))
@@ -684,7 +684,7 @@ fn builtin_rsync(args: Vec<Value>) -> Result<Value> {
     let refs: Vec<&str> = cmd_args.iter().map(|s| s.as_str()).collect();
     run_checked("rsync", &refs, "rsync")?;
 
-    let mut rec = HashMap::new();
+    let mut rec = RecordMap::new();
     rec.insert("source".to_string(), Value::Str(src.to_string()));
     rec.insert("dest".to_string(), Value::Str(dst.to_string()));
     rec.insert("protocol".to_string(), Value::Str("rsync".into()));
@@ -731,7 +731,7 @@ fn builtin_aspera_download(args: Vec<Value>) -> Result<Value> {
 
     run_checked("ascp", &cmd_args, "aspera_download")?;
 
-    let mut rec = HashMap::new();
+    let mut rec = RecordMap::new();
     rec.insert("path".to_string(), Value::Str(local));
     rec.insert("protocol".to_string(), Value::Str("aspera".into()));
     Ok(Value::Record((rec).into()))
@@ -769,7 +769,7 @@ fn builtin_sra_prefetch(args: Vec<Value>) -> Result<Value> {
 
     let sra_path = format!("{output_dir}/{accession}/{accession}.sra");
 
-    let mut rec = HashMap::new();
+    let mut rec = RecordMap::new();
     rec.insert("path".to_string(), Value::Str(sra_path));
     rec.insert("accession".to_string(), Value::Str(accession.to_string()));
     rec.insert("output_dir".to_string(), Value::Str(output_dir));
@@ -812,7 +812,7 @@ fn builtin_sra_fastq(args: Vec<Value>) -> Result<Value> {
         }
     }
 
-    let mut rec = HashMap::new();
+    let mut rec = RecordMap::new();
     rec.insert("accession".to_string(), Value::Str(accession.to_string()));
     rec.insert("output_dir".to_string(), Value::Str(output_dir));
     rec.insert("files".to_string(), Value::List((files).into()));

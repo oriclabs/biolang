@@ -13,10 +13,10 @@
 //! Blosc chunks using the `snappy` inner codec are the one remaining gap.
 
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::value::RecordMap;
 use bl_core::sparse_matrix::SparseMatrix;
 use bl_core::value::{Arity, Table, Value};
 
-use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
@@ -399,7 +399,7 @@ fn read_anndata_dir(root: &Path) -> Result<Value> {
         owned.col_names = Some(genes.clone());
     }
 
-    let mut rec = HashMap::new();
+    let mut rec = RecordMap::new();
     rec.insert("matrix".into(), matrix.clone());
     rec.insert(
         "genes".into(),
@@ -446,7 +446,7 @@ fn read_anndata_dir(root: &Path) -> Result<Value> {
                 .collect(),
         )),
     );
-    let mut layers = HashMap::new();
+    let mut layers = RecordMap::new();
     layers.insert("X".into(), matrix);
     rec.insert("layers".into(), Value::Record(layers.into()));
     Ok(Value::Record((rec).into()))
@@ -605,7 +605,7 @@ fn write_anndata_dir(root: &Path, obj: &Value) -> Result<()> {
     Ok(())
 }
 
-fn get_matrix(rec: &HashMap<String, Value>) -> Result<Vec<Vec<f64>>> {
+fn get_matrix(rec: &RecordMap) -> Result<Vec<Vec<f64>>> {
     let m = rec
         .get("matrix")
         .ok_or_else(|| io_err("write_anndata(): object has no 'matrix' field"))?;
@@ -648,7 +648,7 @@ fn get_matrix(rec: &HashMap<String, Value>) -> Result<Vec<Vec<f64>>> {
     Ok(out)
 }
 
-fn get_str_list(rec: &HashMap<String, Value>, key: &str, n: usize) -> Vec<String> {
+fn get_str_list(rec: &RecordMap, key: &str, n: usize) -> Vec<String> {
     match rec.get(key) {
         Some(Value::List(items)) => items
             .iter()
@@ -798,7 +798,7 @@ mod tests {
             ])
             .into(),
         );
-        let mut rec = HashMap::new();
+        let mut rec = RecordMap::new();
         rec.insert("matrix".into(), matrix);
         rec.insert(
             "genes".into(),
@@ -822,7 +822,7 @@ mod tests {
         let mut matrix = SparseMatrix::from_dense(&[vec![0.0, 2.0, 3.0], vec![4.0, 0.0, 6.0]]);
         matrix.row_names = Some(vec!["CELL_1".into(), "CELL_2".into()]);
         matrix.col_names = Some(vec!["GeneA".into(), "GeneB".into(), "GeneC".into()]);
-        let mut rec = HashMap::new();
+        let mut rec = RecordMap::new();
         rec.insert(
             "matrix".into(),
             Value::SparseMatrix(std::sync::Arc::new(matrix)),

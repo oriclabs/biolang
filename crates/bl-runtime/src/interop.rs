@@ -19,6 +19,7 @@ use std::io::Write;
 use std::process::{Command, Stdio};
 
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::value::RecordMap;
 use bl_core::value::{Arity, Value};
 
 use crate::json::{json_to_value, value_to_json};
@@ -360,7 +361,7 @@ fn wait_with_timeout(
 
 pub fn call_interop_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
     if name == "interop_status" {
-        let mut status = HashMap::new();
+        let mut status = RecordMap::new();
         for language in ["py", "r"] {
             status.insert(
                 language.to_string(),
@@ -393,7 +394,7 @@ mod tests {
             entries
                 .iter()
                 .map(|(key, value)| ((*key).to_string(), value.clone()))
-                .collect::<HashMap<_, _>>()
+                .collect::<RecordMap>()
                 .into(),
         )
     }

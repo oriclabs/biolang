@@ -108,75 +108,164 @@ impl Capability {
     }
 }
 
-/// Which capability a builtin needs, or `None` when it is pure computation.
+/// Every capability a builtin needs; empty when the policy does not govern it.
 ///
-/// Names come from the `*_builtin_list()` functions in the sibling modules.
-/// A name that is not listed here is unrestricted, so the listing must stay
-/// ahead of the modules; the `sensitive_modules_are_fully_classified` test
-/// holds that line by checking the live builtin lists rather than a copy.
-pub fn required_capability(name: &str) -> Option<Capability> {
+/// A builtin can need more than one: `download` fetches and writes, and the
+/// cloud transfer verbs both reach the network and spawn a command-line tool.
+/// All of them must be granted.
+///
+/// A name that is not listed here is unrestricted, so the listing has to stay
+/// ahead of the modules. Two tests hold that line: every registered builtin
+/// must be either classified here or named in `ungated_builtins.txt`, so adding
+/// a builtin without deciding which it is fails the build.
+pub fn required_capabilities(name: &str) -> &'static [Capability] {
+    use Capability::{Env, FsRead, FsWrite, NetRead, NetWrite, Subprocess};
     match name {
         // ── Subprocess ──────────────────────────────────────────────────────
-        // `py`/`r` are `exec(compile(...))` and `eval(parse(...))`: complete
-        // interpreters, so granting these grants everything below them too.
-        "py" | "r" => Some(Capability::Subprocess),
-        "container_run" | "container_pull" | "tool" | "tool_pull" => Some(Capability::Subprocess),
+        // `py`/`r` are `exec(compile(...))` and `eval(parse(...))`, and `shell`
+        // is a shell: complete interpreters, so granting these grants
+        // everything below them too.
+        "py" | "r" | "shell" => &[Subprocess],
+        "container_run" | "container_pull" | "tool" | "tool_pull" => &[Subprocess],
         // These wrap external binaries through `run_checked`: rsync, ascp, and
         // the SRA toolkit. Being transfer verbs makes them read as network
         // calls, but each one spawns a process, which is the stronger claim.
-        "rsync" | "aspera_download" | "sra_prefetch" | "sra_fastq" => Some(Capability::Subprocess),
+        "rsync" | "aspera_download" | "sra_prefetch" | "sra_fastq" => &[Subprocess],
+        // `msa` hands the sequences to mafft or muscle when one is installed.
+        // `doctor` runs version probes for every tool it knows about.
+        "msa" | "doctor" => &[Subprocess],
+        // The cloud and ssh transfer verbs run `aws`, `gsutil`, `scp` or
+        // `sftp` with arguments the script chose, so they need both halves.
+        "scp" | "sftp_upload" | "s3_upload" | "gcs_upload" | "azure_upload" => {
+            &[Subprocess, NetWrite]
+        }
+        "sftp_download" | "s3_download" | "s3_list" | "gcs_download" | "gcs_list"
+        | "azure_download" | "azure_list" => &[Subprocess, NetRead],
 
         // ── Environment ─────────────────────────────────────────────────────
-        "env" => Some(Capability::Env),
+        "env" => &[Env],
 
         // ── Network, sending ────────────────────────────────────────────────
         // Separated from reading because this is the half that carries data off
         // the machine. A script that reads UniProt is ordinary; one that POSTs
         // is making a claim about where your data goes.
-        "http_post" => Some(Capability::NetWrite),
-        "ftp_upload" | "sftp_upload" | "scp" | "s3_upload" | "gcs_upload" | "azure_upload" => {
-            Some(Capability::NetWrite)
-        }
-        // `upload` reads a local file and POSTs it: the exfiltration primitive
+        "http_post" => &[NetWrite],
+        // Messages to a webhook or mailbox the script names: the same
+        // exfiltration channel as a POST, with a friendlier name.
+        "slack" | "teams" | "telegram" | "discord" | "notify" | "email" => &[NetWrite],
+        // `upload` reads a local file and sends it: the exfiltration primitive
         // with the file read already built in.
-        "upload" => Some(Capability::NetWrite),
+        "upload" | "ftp_upload" => &[NetWrite, FsRead],
 
         // ── Network, fetching ───────────────────────────────────────────────
-        "http_get" => Some(Capability::NetRead),
-        // `download` fetches *and* writes; classified as the write so the
-        // stricter of the two governs.
-        "download" => Some(Capability::FsWrite),
-        "chat" | "chat_code" | "llm_models" => Some(Capability::NetRead),
+        "http_get" => &[NetRead],
+        "chat" | "chat_code" | "llm_models" => &[NetRead],
         // BioContainers registry queries. They fetch and return; nothing runs.
-        "tool_search" | "tool_popular" | "tool_info" => Some(Capability::NetRead),
+        "tool_search" | "tool_popular" | "tool_info" => &[NetRead],
         // Catalogue lookups that answer from a built-in table until asked for a
         // named source, at which point they fetch.
-        "bio_sources" => Some(Capability::NetRead),
-        "ftp_download" | "ftp_list" | "sftp_download" | "s3_download" | "s3_list"
-        | "gcs_download" | "gcs_list" | "azure_download" | "azure_list" => {
-            Some(Capability::NetRead)
-        }
+        "bio_sources" => &[NetRead],
+        "ftp_list" => &[NetRead],
+        // Lookups that go through the host's fetch hook.
+        "resolve" | "liftover" | "clinvar_lookup" | "gnomad_freq" | "fetch_sra"
+        | "blast_remote" | "cite" => &[NetRead],
+        // Fetch and write to disk.
+        "download" | "ftp_download" | "ref_genome" | "bio_fetch" => &[NetRead, FsWrite],
 
         // ── Filesystem, writing ─────────────────────────────────────────────
         "write_text" | "write_lines" | "append_text" | "mkdir" | "remove" | "remove_dir"
-        | "copy_file" | "rename_file" => Some(Capability::FsWrite),
-        // Fetch-and-write, like `download`: classified as the write because
-        // that is the stricter half and it lands bytes on disk.
-        "ref_genome" | "bio_fetch" => Some(Capability::FsWrite),
+        | "copy_file" | "rename_file" => &[FsWrite],
         // Extracts an archive into a destination directory. Worth its own
         // mention because an archive decides its own member paths, so this
         // writes to names the calling script never spelled out.
-        "unzip" => Some(Capability::FsWrite),
+        "unzip" => &[FsWrite],
+        "write_csv" | "write_tsv" | "write_json" | "write_parquet" | "write_anndata"
+        | "write_html" | "write_markdown" => &[FsWrite],
+        "write_fasta" | "write_fastq" | "write_bed" | "write_bedgraph" | "write_vcf"
+        | "write_gff" => &[FsWrite],
+        "save_svg" | "save_png" | "save_plot" => &[FsWrite],
+        "tee" | "checkpoint" | "gzip" | "gunzip" | "bgzip" => &[FsWrite],
+        // Read one file of reads and write another.
+        "trim_reads" | "trim_adapters" | "trim_quality" | "filter_reads" => &[FsWrite],
+        // Opens the database file, creating it when it is missing.
+        "sqlite" => &[FsWrite],
 
         // ── Filesystem, reading ─────────────────────────────────────────────
         "read_text" | "read_lines" | "list_dir" | "glob" | "file_exists" | "file_size"
-        | "is_dir" | "is_file" => Some(Capability::FsRead),
+        | "is_dir" | "is_file" => &[FsRead],
+        // Tables.
+        "csv" | "tsv" | "read_csv" | "read_tsv" | "read_json" | "read_parquet"
+        | "read_f64_matrix" | "read_gmt" | "read_pdf" | "load_maxquant" => &[FsRead],
+        // Sequence, interval, variant and alignment files, as streams and as
+        // tables, and the builtins that open such a file to summarise it.
+        "fasta" | "fastq" | "bed" | "gff" | "vcf" | "sam" | "bam" | "maf" | "bedgraph" => {
+            &[FsRead]
+        }
+        "read_fasta" | "read_fastq" | "read_bed" | "read_gff" | "read_vcf" | "read_sam"
+        | "read_bam" | "read_maf" | "read_bedgraph" => &[FsRead],
+        "fasta_stats" | "sam_header" | "validate" | "vcf_filter" | "read_stats"
+        | "detect_adapters" | "depth" | "insert_size" | "mapping_rate" | "coverage_hist"
+        | "gc_bias" | "on_target" => &[FsRead],
+        // Single-cell and ATAC inputs.
+        "read_10x" | "read_10x_sparse" | "read_anndata" | "atac_fragment_qc" | "atac_tss_qc"
+        | "peak_matrix" | "peak_matrix_sparse" | "gene_activity" => &[FsRead],
+        "nf_parse" | "config" | "count_lines" | "stream_lines" | "verify_checksum"
+        | "resume_checkpoint" => &[FsRead],
+        // Text or a path: see `takes_text_or_path`.
+        "grep" | "grep_count" | "wc" | "fastq_stats" | "gc_per_read" | "read_quality_dist" => {
+            &[FsRead]
+        }
+
+        // The database clients choose their own hosts, so the name is all there
+        // is to go on; the host allowlist is applied where the request is made.
+        _ if is_api_client(name) => &[NetRead],
 
         // Path arithmetic (`basename`, `path_join`, `extension`, `abs_path`)
         // touches no disk and stays unrestricted; so does `temp_file`, which
         // only names a path inside the sandbox's own scratch area.
-        _ => None,
+        _ => &[],
     }
+}
+
+/// The first capability a builtin needs, or `None` when the policy does not
+/// govern it. See [`required_capabilities`] for the whole list.
+pub fn required_capability(name: &str) -> Option<Capability> {
+    required_capabilities(name).first().copied()
+}
+
+#[cfg(feature = "native")]
+fn is_api_client(name: &str) -> bool {
+    // Answers from a table compiled into the binary.
+    name != "api_endpoints" && crate::apis::is_apis_builtin(name)
+}
+
+#[cfg(not(feature = "native"))]
+fn is_api_client(_name: &str) -> bool {
+    false
+}
+
+/// Builtins whose first argument is either text to work on or the path of a
+/// file holding it. A string is only a path for them when such a file exists.
+fn takes_text_or_path(name: &str) -> bool {
+    matches!(
+        name,
+        "grep" | "grep_count" | "wc" | "fastq_stats" | "gc_per_read" | "read_quality_dist"
+    )
+}
+
+/// Whether a string argument is a URL: a scheme, `://`, and no whitespace.
+/// Stricter than [`url_host`], which is only handed strings already known to
+/// be addresses; this one is asked about file contents and patterns too.
+fn is_url(value: &str) -> bool {
+    let Some((scheme, rest)) = value.split_once("://") else {
+        return false;
+    };
+    !rest.is_empty()
+        && scheme.starts_with(|first: char| first.is_ascii_alphabetic())
+        && scheme
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '.' | '-'))
+        && !value.contains(char::is_whitespace)
 }
 
 /// What a policy permits. Cheap to clone; installed per-thread by [`with_policy`].
@@ -273,9 +362,10 @@ impl Policy {
         BioLangError::runtime(
             ErrorKind::PermissionDenied,
             format!(
-                "{name}() needs the '{cap}' capability, which the {label} policy does not grant \
+                "{what} needs the '{cap}' capability, which the {label} policy does not grant \
                  (it would let this script {why}). Re-run with --allow {cap} if you have read \
                  the script, or --trust to lift every restriction.",
+                what = described(name),
                 cap = capability.as_str(),
                 label = self.label,
                 why = capability.rationale(),
@@ -286,17 +376,55 @@ impl Policy {
 
     /// Gate one builtin call. `Ok(())` means the call may proceed.
     pub fn check(&self, name: &str, args: &[Value]) -> Result<()> {
-        let Some(capability) = required_capability(name) else {
+        let needed = required_capabilities(name);
+        if needed.is_empty() {
             return Ok(());
-        };
-        if !self.allowed.contains(&capability) {
-            return Err(self.deny(name, capability));
         }
-        match capability {
-            Capability::FsRead | Capability::FsWrite => self.check_paths(name, args),
-            Capability::NetRead | Capability::NetWrite => self.check_hosts(name, args),
-            _ => Ok(()),
+        for capability in needed {
+            if !self.allowed.contains(capability) {
+                return Err(self.deny(name, *capability));
+            }
         }
+        let reads_files = needed.contains(&Capability::FsRead);
+        let touches_files = reads_files || needed.contains(&Capability::FsWrite);
+        let reaches_network =
+            needed.contains(&Capability::NetRead) || needed.contains(&Capability::NetWrite);
+        // The readers fetch when handed a URL, so a URL makes the call a
+        // network request whatever the builtin is called.
+        let fetches = reads_files
+            && args
+                .iter()
+                .any(|arg| matches!(arg, Value::Str(raw) if is_url(raw)));
+        if fetches && !self.allowed.contains(&Capability::NetRead) {
+            return Err(self.deny(name, Capability::NetRead));
+        }
+        if touches_files {
+            self.check_paths(name, args)?;
+        }
+        if reaches_network || fetches {
+            self.check_hosts(name, args)?;
+        }
+        Ok(())
+    }
+
+    /// Gate something that is not a builtin call: loading a plugin.
+    pub fn require(&self, capability: Capability, what: &str) -> Result<()> {
+        if self.allowed.contains(&capability) {
+            Ok(())
+        } else {
+            Err(self.deny(what, capability))
+        }
+    }
+
+    /// Gate a request about to be made to `url`, for the clients that choose
+    /// their own address and so never show it to [`Policy::check`].
+    pub fn check_request(&self, url: &str) -> Result<()> {
+        if !self.allowed.contains(&Capability::NetRead)
+            && !self.allowed.contains(&Capability::NetWrite)
+        {
+            return Err(self.deny("this request", Capability::NetRead));
+        }
+        self.check_hosts("this request", &[Value::Str(url.to_string())])
     }
 
     /// Reject any string argument that resolves outside `fs_root`.
@@ -309,18 +437,24 @@ impl Policy {
         let Some(root) = self.fs_root.as_ref() else {
             return Ok(());
         };
+        let text_or_path = takes_text_or_path(name);
         for arg in args {
             let Value::Str(raw) = arg else { continue };
-            if !escapes(root, raw) {
+            // A URL is the host check's business, not a path.
+            if is_url(raw) || !escapes(root, raw) {
+                continue;
+            }
+            if text_or_path && !Path::new(raw.as_str()).is_file() {
                 continue;
             }
             return Err(BioLangError::runtime(
                 ErrorKind::PermissionDenied,
                 format!(
-                    "{name}() was denied access to '{raw}': the {} policy confines file access \
+                    "{what} was denied access to '{raw}': the {} policy confines file access \
                      to {}. Re-run with --trust to lift the restriction.",
                     self.label,
-                    root.display()
+                    root.display(),
+                    what = described(name),
                 ),
                 None,
             ));
@@ -341,15 +475,26 @@ impl Policy {
             return Err(BioLangError::runtime(
                 ErrorKind::PermissionDenied,
                 format!(
-                    "{name}() was denied a request to '{host}': the {} policy allows only {}. \
+                    "{what} was denied a request to '{host}': the {} policy allows only {}. \
                      Re-run with --allow-host {host} to add it.",
                     self.label,
-                    hosts.iter().cloned().collect::<Vec<_>>().join(", ")
+                    hosts.iter().cloned().collect::<Vec<_>>().join(", "),
+                    what = described(name),
                 ),
                 None,
             ));
         }
         Ok(())
+    }
+}
+
+/// How a denial names what was refused: a builtin as a call, anything else as
+/// the phrase it was given.
+fn described(name: &str) -> String {
+    if name.contains(' ') {
+        name.to_string()
+    } else {
+        format!("{name}()")
     }
 }
 
@@ -454,10 +599,27 @@ pub fn current() -> Policy {
 /// The fast path is a single `match` miss for the overwhelming majority of
 /// builtins, which are pure computation and never reach the borrow.
 pub fn check(name: &str, args: &[Value]) -> Result<()> {
-    if required_capability(name).is_none() {
+    if required_capabilities(name).is_empty() {
         return Ok(());
     }
     CURRENT.with(|cell| cell.borrow().check(name, args))
+}
+
+/// Gate something that is not a builtin call against the policy in force.
+pub fn require(capability: Capability, what: &str) -> Result<()> {
+    CURRENT.with(|cell| cell.borrow().require(capability, what))
+}
+
+/// Gate a request to `url` against the policy in force.
+pub fn check_request(url: &str) -> Result<()> {
+    CURRENT.with(|cell| cell.borrow().check_request(url))
+}
+
+/// The same, in the shape `bl-apis` asks for: it cannot see this crate, so it
+/// is handed this function and calls it before every request.
+#[cfg(feature = "native")]
+pub(crate) fn guard_api_request(url: &str) -> std::result::Result<(), String> {
+    check_request(url).map_err(|error| error.message)
 }
 
 #[cfg(test)]
@@ -595,6 +757,85 @@ mod tests {
             assert_eq!(Capability::parse(capability.as_str()), Some(capability));
         }
         assert_eq!(Capability::parse("nonsense"), None);
+    }
+
+    /// Builtins the policy deliberately leaves alone, one per line.
+    const UNGATED: &str = include_str!("ungated_builtins.txt");
+
+    fn ungated() -> BTreeSet<&'static str> {
+        UNGATED
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty() && !line.starts_with('#'))
+            .collect()
+    }
+
+    /// The default is the dangerous direction: a builtin nobody classified is
+    /// unrestricted. So every builtin has to be accounted for, either with a
+    /// capability or by name in the ungated list, and a new one fails here
+    /// until somebody decides.
+    #[cfg(feature = "native")]
+    #[test]
+    fn every_builtin_is_classified_or_listed_as_ungated() {
+        let ungated = ungated();
+        let undecided: Vec<&str> = crate::builtins::all_builtin_names()
+            .into_iter()
+            .filter(|name| required_capabilities(name).is_empty() && !ungated.contains(name))
+            .collect();
+        assert!(
+            undecided.is_empty(),
+            "decide whether these builtins reach outside the interpreter: give each a \
+             capability in required_capabilities, or add it to ungated_builtins.txt: {undecided:?}"
+        );
+    }
+
+    #[cfg(feature = "native")]
+    #[test]
+    fn the_ungated_list_holds_only_real_unclassified_builtins() {
+        let registered: BTreeSet<&str> =
+            crate::builtins::all_builtin_names().into_iter().collect();
+        let mut wrong = Vec::new();
+        for name in ungated() {
+            if !registered.contains(name) {
+                wrong.push(format!("{name} is not a builtin"));
+            } else if !required_capabilities(name).is_empty() {
+                wrong.push(format!("{name} is classified"));
+            }
+        }
+        assert!(wrong.is_empty(), "ungated_builtins.txt is stale: {wrong:?}");
+    }
+
+    #[test]
+    fn a_builtin_can_need_two_capabilities() {
+        let policy = Policy::restricted();
+        // Net-read alone is not enough for a verb that also runs `aws`.
+        assert!(policy.check("s3_download", &[s("s3://bucket/key")]).is_err());
+        assert!(policy
+            .allow(Capability::Subprocess)
+            .check("s3_download", &[s("s3://bucket/key")])
+            .is_ok());
+        assert_eq!(
+            required_capabilities("download"),
+            &[Capability::NetRead, Capability::FsWrite]
+        );
+    }
+
+    #[test]
+    fn only_a_whole_string_address_counts_as_a_url() {
+        assert!(is_url("https://example.com/x.csv"));
+        assert!(is_url("s3://bucket/key"));
+        assert!(!is_url("see https://example.com for details"));
+        assert!(!is_url("a://"));
+        assert!(!is_url("C:\\data\\x.csv"));
+        assert!(!is_url("plain text"));
+    }
+
+    #[test]
+    fn written_text_that_mentions_a_url_is_not_a_request() {
+        let policy = Policy::restricted().with_net_hosts(["rest.uniprot.org".to_string()]);
+        assert!(policy
+            .check("write_text", &[s("out.txt"), s("see https://example.com")])
+            .is_ok());
     }
 
     /// The classifier is a hand-written list beside modules that grow, so the

@@ -1,4 +1,5 @@
 use bl_core::value::{single_line_cell, Table, Value};
+use bl_core::value::RecordMap;
 use bl_lexer::Lexer;
 use bl_parser::Parser;
 use bl_runtime::builtins::{all_builtin_names, flush_trailing_newline, set_output_sink};
@@ -3068,7 +3069,7 @@ fn json_to_value(json: &serde_json::Value) -> Value {
             Value::List(arr.iter().map(json_to_value).collect::<Vec<_>>().into())
         }
         serde_json::Value::Object(map) => {
-            let fields: HashMap<String, Value> = map
+            let fields: RecordMap = map
                 .iter()
                 .map(|(k, v)| (k.clone(), json_to_value(v)))
                 .collect();

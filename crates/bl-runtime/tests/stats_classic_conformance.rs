@@ -26,6 +26,7 @@
 //! BioLang was wrong.
 
 use bl_core::value::Value;
+use bl_core::value::RecordMap;
 use bl_runtime::stats::call_stats_builtin;
 
 fn numbers(values: &[f64]) -> Value {
@@ -125,7 +126,7 @@ fn wilcoxon_matches_r_in_all_three_modes() {
         ]
     };
     let with = |pairs: Vec<(&str, Value)>| {
-        let mut options = std::collections::HashMap::new();
+        let mut options = RecordMap::new();
         for (key, value) in pairs {
             options.insert(key.to_string(), value);
         }

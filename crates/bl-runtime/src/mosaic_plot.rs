@@ -7,8 +7,9 @@ use crate::plot::{
 #[cfg(feature = "native")]
 use crate::plot::{render_svg_terminal, TerminalPlotStyle};
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::value::RecordMap;
 use bl_core::value::{Table, Value};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::BTreeSet;
 
 fn shown(value: &Value) -> String {
     match value {
@@ -22,7 +23,7 @@ fn shown(value: &Value) -> String {
 }
 
 fn labels_option(
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
     key: &str,
     expected: usize,
 ) -> Result<Option<Vec<String>>> {
@@ -50,7 +51,7 @@ fn labels_option(
 /// Freeze contingency counts and every rectangle boundary into a replayable
 /// plot specification. Rows occupy horizontal space by row total; cells split
 /// each row vertically, making every rectangle's area observed / grand total.
-pub(crate) fn specification(table: &Table, opts: &HashMap<String, Value>) -> Result<Value> {
+pub(crate) fn specification(table: &Table, opts: &RecordMap) -> Result<Value> {
     if table.num_rows() == 0 || table.num_cols() == 0 {
         return Err(BioLangError::type_error(
             "mosaic_plot() requires a non-empty contingency Table",
@@ -272,7 +273,7 @@ pub(crate) fn specification(table: &Table, opts: &HashMap<String, Value>) -> Res
         ));
     }
     Ok(Value::Record(
-        HashMap::from([
+        RecordMap::from([
             ("schema".into(), Value::Str(PLOT_SPEC_SCHEMA.into())),
             ("kind".into(), Value::Str("mosaic".into())),
             ("plot".into(), Value::Str("mosaic".into())),
@@ -284,7 +285,7 @@ pub(crate) fn specification(table: &Table, opts: &HashMap<String, Value>) -> Res
             (
                 "options".into(),
                 Value::Record(
-                    HashMap::from([
+                    RecordMap::from([
                         (
                             "width".into(),
                             Value::Float(get_opt_f64(opts, "width", 800.0)),
@@ -351,7 +352,7 @@ pub(crate) fn specification(table: &Table, opts: &HashMap<String, Value>) -> Res
             (
                 "provenance".into(),
                 Value::Record(
-                    HashMap::from([
+                    RecordMap::from([
                         ("builtin".into(), Value::Str("mosaic_plot".into())),
                         ("input_rows".into(), Value::Int(table.num_rows() as i64)),
                         (
@@ -379,7 +380,7 @@ fn field(table: &Table, name: &str) -> Result<usize> {
     })
 }
 
-pub(crate) fn render(value: &Value, render_opts: &HashMap<String, Value>) -> Result<Value> {
+pub(crate) fn render(value: &Value, render_opts: &RecordMap) -> Result<Value> {
     let record = match value {
         Value::Record(record)
             if matches!(record.get("schema"), Some(Value::Str(schema)) if schema == PLOT_SPEC_SCHEMA)

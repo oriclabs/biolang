@@ -11,6 +11,7 @@
 //! the resulting embedding.
 
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::value::RecordMap;
 use bl_core::sparse_matrix::SparseMatrix;
 use bl_core::value::{Arity, Table, Value};
 use std::collections::HashMap;
@@ -240,7 +241,7 @@ fn builtin_nucleosome_fractions(args: Vec<Value>) -> Result<Value> {
         }
     };
 
-    let mut rec = HashMap::new();
+    let mut rec = RecordMap::new();
     rec.insert("sub_nfr".to_string(), safe_frac(sub_nfr));
     rec.insert("nfr".to_string(), safe_frac(nfr));
     rec.insert("mono".to_string(), safe_frac(mono));
@@ -315,7 +316,7 @@ fn builtin_atac_qc(args: Vec<Value>) -> Result<Value> {
     let n = lengths.len();
 
     if n == 0 {
-        let mut rec = HashMap::new();
+        let mut rec = RecordMap::new();
         rec.insert("n_fragments".to_string(), Value::Int(0));
         rec.insert("nfr_fraction".to_string(), Value::Float(0.0));
         rec.insert("mono_fraction".to_string(), Value::Float(0.0));
@@ -344,7 +345,7 @@ fn builtin_atac_qc(args: Vec<Value>) -> Result<Value> {
         sorted[n / 2] as f64
     };
 
-    let mut rec = HashMap::new();
+    let mut rec = RecordMap::new();
     rec.insert("n_fragments".to_string(), Value::Int(n as i64));
     rec.insert("nfr_fraction".to_string(), Value::Float(nfr_count / total));
     rec.insert(
@@ -1040,9 +1041,9 @@ fn count_into_object(
             .map(|gene| vec![Value::Str(gene)])
             .collect(),
     );
-    let layers = HashMap::from([("counts".to_string(), matrix.clone())]);
+    let layers = RecordMap::from([("counts".to_string(), matrix.clone())]);
 
-    let mut rec: HashMap<String, Value> = HashMap::new();
+    let mut rec: RecordMap = RecordMap::new();
     rec.insert("matrix".to_string(), matrix);
     rec.insert(
         "genes".to_string(),
@@ -1425,7 +1426,7 @@ fn builtin_atac_ngs101_qc(args: Vec<Value>) -> Result<Value> {
         }
     }
     Ok(Value::Record(
-        HashMap::from([
+        RecordMap::from([
             ("keep".into(), Value::List(keep.into())),
             ("indices".into(), Value::List(indices.clone().into())),
             ("n_before".into(), Value::Int(n as i64)),
@@ -1612,7 +1613,7 @@ fn builtin_atac_depth_cor(args: Vec<Value>) -> Result<Value> {
         }));
     }
     Ok(Value::Record(
-        HashMap::from([
+        RecordMap::from([
             ("correlations".to_string(), Value::List(correlations.into())),
             ("n_components".to_string(), Value::Int(wanted as i64)),
             (
@@ -1714,7 +1715,7 @@ fn builtin_atac_batch_mixing(args: Vec<Value>) -> Result<Value> {
         0.0
     };
     Ok(Value::Record(
-        HashMap::from([
+        RecordMap::from([
             ("mixing_score".to_string(), Value::Float(mean)),
             (
                 "expected_random_mixing".to_string(),

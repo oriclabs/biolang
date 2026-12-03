@@ -13,9 +13,9 @@
 //! is a decision worth making on purpose rather than by accident.
 
 use bl_core::value::Value;
+use bl_core::value::RecordMap;
 use bl_runtime::plot::call_plot_builtin;
 use bl_runtime::stats::call_stats_builtin;
-use std::collections::HashMap;
 
 fn numbers(values: &[f64]) -> Value {
     Value::List(
@@ -43,7 +43,7 @@ fn options(pairs: &[(&str, Value)]) -> Value {
         pairs
             .iter()
             .map(|(key, value)| ((*key).to_string(), value.clone()))
-            .collect::<HashMap<_, _>>()
+            .collect::<RecordMap>()
             .into(),
     )
 }

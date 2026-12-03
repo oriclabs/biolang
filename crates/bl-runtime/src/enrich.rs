@@ -1,4 +1,5 @@
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::value::RecordMap;
 use bl_core::value::{Arity, Table, Value};
 use std::collections::HashMap;
 
@@ -49,7 +50,7 @@ fn builtin_read_gmt(args: Vec<Value>) -> Result<Value> {
         )
     })?;
 
-    let mut map = HashMap::new();
+    let mut map = RecordMap::new();
     for line in content.lines() {
         let fields: Vec<&str> = line.split('\t').collect();
         if fields.len() < 3 {

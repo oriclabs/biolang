@@ -4,6 +4,7 @@
 //! renders byte for byte as it did before.
 
 use super::*;
+use bl_core::value::RecordMap;
 
 pub(super) const HISTOGRAM_SCHEMA: &str = "biolang.plot.geometry/v1";
 
@@ -40,7 +41,7 @@ pub(crate) struct HistogramGeometry {
 }
 
 pub(super) fn histogram_bool_option(
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
     key: &str,
     default: bool,
 ) -> bool {
@@ -471,7 +472,7 @@ pub(super) fn histogram_geometry_value(geometry: &HistogramGeometry) -> Value {
         .collect(),
         rows,
     );
-    let record = HashMap::from([
+    let record = RecordMap::from([
         ("schema".into(), Value::Str(HISTOGRAM_SCHEMA.into())),
         ("kind".into(), Value::Str("histogram".into())),
         ("method".into(), Value::Str(geometry.method.clone())),

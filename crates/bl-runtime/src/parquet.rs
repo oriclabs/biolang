@@ -1,6 +1,6 @@
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::value::RecordMap;
 use bl_core::value::{Arity, Table, Value};
-use std::collections::HashMap;
 use std::sync::Arc;
 
 pub fn parquet_builtin_list() -> Vec<(&'static str, Arity)> {
@@ -132,7 +132,7 @@ fn field_to_value(field: &parquet::record::Field) -> Value {
         Field::Float16(f) => Value::Float(f64::from(f32::from(*f))),
         // Nested types: flatten to string representation
         Field::Group(row) => {
-            let mut map = HashMap::new();
+            let mut map = RecordMap::new();
             for (name, f) in row.get_column_iter() {
                 map.insert(name.to_string(), field_to_value(f));
             }
@@ -143,7 +143,7 @@ fn field_to_value(field: &parquet::record::Field) -> Value {
             Value::List((elements).into())
         }
         Field::MapInternal(map) => {
-            let mut result = HashMap::new();
+            let mut result = RecordMap::new();
             for (k, v) in map.entries() {
                 let key_str = match field_to_value(k) {
                     Value::Str(s) => s,
@@ -223,7 +223,7 @@ fn extract_compression(opts: &Value) -> Result<parquet::basic::Compression> {
         }
         Value::Str(s) => {
             // Allow passing compression as a plain string
-            let mut map = HashMap::new();
+            let mut map = RecordMap::new();
             map.insert("compression".to_string(), Value::Str(s.clone()));
             extract_compression(&Value::Record((map).into()))
         }
@@ -586,7 +586,7 @@ fn write_table_as_parquet(
         )
     })?;
 
-    let mut result = HashMap::new();
+    let mut result = RecordMap::new();
     result.insert("rows".to_string(), Value::Int(nrows as i64));
     result.insert("cols".to_string(), Value::Int(ncols as i64));
     result.insert("output".to_string(), Value::Str(path.to_string()));

@@ -6,6 +6,7 @@
 use std::collections::HashMap;
 
 use bl_core::matrix::Matrix;
+use bl_core::value::RecordMap;
 use bl_core::value::{BioSequence, Table, Value};
 use bl_runtime::workspace;
 
@@ -19,7 +20,7 @@ fn s(x: &str) -> Value {
 }
 
 fn rec(pairs: Vec<(&str, Value)>) -> Value {
-    let m: HashMap<String, Value> = pairs.into_iter().map(|(k, v)| (k.to_string(), v)).collect();
+    let m: RecordMap = pairs.into_iter().map(|(k, v)| (k.to_string(), v)).collect();
     Value::Record(m.into())
 }
 
@@ -82,7 +83,7 @@ fn a_table_stays_a_table() {
 
 #[test]
 fn map_and_record_stay_distinct() {
-    let m: HashMap<String, Value> = [("a".to_string(), Value::Int(1))].into_iter().collect();
+    let m: RecordMap = [("a".to_string(), Value::Int(1))].into_iter().collect();
     assert!(matches!(
         roundtrip(&Value::Map(m.clone().into())),
         Value::Map(_)

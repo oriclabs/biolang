@@ -14,8 +14,8 @@
 //! `stats_decision_map` came to ship with no test of any kind.
 
 use bl_core::value::{Table, Value};
+use bl_core::value::RecordMap;
 use bl_runtime::stats::call_stats_builtin;
-use std::collections::HashMap;
 
 fn numbers(values: &[f64]) -> Value {
     Value::List(
@@ -43,7 +43,7 @@ fn options(entries: &[(&str, Value)]) -> Value {
         entries
             .iter()
             .map(|(name, value)| ((*name).to_string(), value.clone()))
-            .collect::<HashMap<_, _>>()
+            .collect::<RecordMap>()
             .into(),
     )
 }

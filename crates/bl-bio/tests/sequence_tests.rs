@@ -1,6 +1,6 @@
 use bl_bio::call_bio_builtin;
 use bl_core::value::{BioSequence, GenomicInterval, Strand, Table, Value};
-use std::collections::HashMap;
+use bl_core::value::RecordMap;
 
 // ── Sequence operations ─────────────────────────────────────────
 
@@ -154,7 +154,7 @@ fn test_subseq() {
 
 #[test]
 fn test_to_interval_record() {
-    let mut fields = HashMap::new();
+    let mut fields = RecordMap::new();
     fields.insert("chrom".to_string(), Value::Str("chr1".into()));
     fields.insert("start".to_string(), Value::Int(1000));
     fields.insert("end".to_string(), Value::Int(2000));
@@ -174,7 +174,7 @@ fn test_to_interval_record() {
 
 #[test]
 fn test_to_interval_gff_record() {
-    let mut fields = HashMap::new();
+    let mut fields = RecordMap::new();
     fields.insert("seqid".to_string(), Value::Str("chrX".into()));
     fields.insert("start".to_string(), Value::Int(500));
     fields.insert("end".to_string(), Value::Int(600));
@@ -284,7 +284,7 @@ fn test_parse_info_key() {
 
 #[test]
 fn test_parse_info_from_record() {
-    let mut fields = HashMap::new();
+    let mut fields = RecordMap::new();
     fields.insert("chrom".to_string(), Value::Str("chr1".into()));
     fields.insert("info".to_string(), Value::Str("DP=50;AF=0.1".into()));
 
@@ -351,7 +351,7 @@ fn test_parse_qual() {
 
 #[test]
 fn test_parse_qual_from_record() {
-    let mut fields = HashMap::new();
+    let mut fields = RecordMap::new();
     fields.insert("quality".to_string(), Value::Str("II".into()));
     let result = call_bio_builtin("parse_qual", vec![Value::Record((fields).into())]).unwrap();
     assert_eq!(

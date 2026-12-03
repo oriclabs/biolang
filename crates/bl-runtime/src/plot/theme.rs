@@ -4,6 +4,7 @@
 //! renders byte for byte as it did before.
 
 use super::*;
+use bl_core::value::RecordMap;
 
 /// Categorical colours, in the order they are handed out.
 ///
@@ -323,7 +324,7 @@ impl PlotTheme {
     }
 }
 
-pub(crate) fn plot_theme(opts: &HashMap<String, Value>) -> PlotTheme {
+pub(crate) fn plot_theme(opts: &RecordMap) -> PlotTheme {
     PlotTheme::from_name(get_opt_str(opts, "theme", "biolang"))
 }
 
@@ -333,6 +334,6 @@ pub(crate) fn plot_theme(opts: &HashMap<String, Value>) -> PlotTheme {
 /// ggplot2's appearance rather than BioLang's legacy palette. Biological
 /// figures keep `plot_theme` and its historical look. `{theme: "..."}`
 /// overrides either.
-pub(crate) fn stats_plot_theme(opts: &HashMap<String, Value>) -> PlotTheme {
+pub(crate) fn stats_plot_theme(opts: &RecordMap) -> PlotTheme {
     PlotTheme::from_name(get_opt_str(opts, "theme", "ggplot"))
 }

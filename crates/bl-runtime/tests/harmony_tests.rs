@@ -10,8 +10,8 @@
 //! types must stay apart.
 
 use bl_core::value::Value;
+use bl_core::value::RecordMap;
 use bl_runtime::singlecell::call_singlecell_builtin;
-use std::collections::HashMap;
 
 const PER_GROUP: usize = 60;
 const TYPES: usize = 3;
@@ -79,7 +79,7 @@ fn run(embedding: &[Vec<f64>], batches: &[usize], opts: Vec<(&str, Value)>) -> V
     );
     let mut args = vec![matrix, labels];
     if !opts.is_empty() {
-        let mut map = HashMap::new();
+        let mut map = RecordMap::new();
         for (key, value) in opts {
             map.insert(key.to_string(), value);
         }

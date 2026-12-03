@@ -8,8 +8,8 @@
 //!   cargo run --release --example plot-scale -p bl-runtime
 
 use bl_core::value::Value;
+use bl_core::value::RecordMap;
 use bl_runtime::bio_plots::call_bio_plots_builtin;
-use std::collections::HashMap;
 use std::time::Instant;
 
 fn points(n: usize) -> Value {
@@ -19,7 +19,7 @@ fn points(n: usize) -> Value {
         // what a real embedding looks like.
         let cluster = i % 12;
         let jitter = ((i * 2_654_435_761) % 1000) as f64 / 1000.0;
-        let mut record = HashMap::new();
+        let mut record = RecordMap::new();
         record.insert(
             "x".to_string(),
             Value::Float((cluster as f64).cos() * 10.0 + jitter * 2.0),

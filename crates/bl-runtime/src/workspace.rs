@@ -17,10 +17,10 @@
 //! and AST bodies, so restoring them would need the whole interpreter state;
 //! callers get the list of skipped names and can re-run the defining script.
 
-use std::collections::HashMap;
 use std::io::{Read, Write};
 
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::value::RecordMap;
 use bl_core::matrix::Matrix;
 use bl_core::value::{BioSequence, Table, Value};
 use serde_json::{json, Map as JMap, Value as J};
@@ -120,7 +120,7 @@ pub fn encode(v: &Value) -> Option<J> {
     })
 }
 
-fn encode_obj(m: &HashMap<String, Value>) -> Option<J> {
+fn encode_obj(m: &RecordMap) -> Option<J> {
     let mut out = JMap::new();
     for (k, v) in m {
         out.insert(k.clone(), encode(v)?);
@@ -215,7 +215,7 @@ fn decode_arr(j: Option<&J>) -> Result<Vec<Value>> {
         .collect()
 }
 
-fn decode_obj(j: Option<&J>) -> Result<HashMap<String, Value>> {
+fn decode_obj(j: Option<&J>) -> Result<RecordMap> {
     j.and_then(|x| x.as_object())
         .ok_or_else(|| err("expected an object"))?
         .iter()

@@ -1,6 +1,6 @@
 use bl_core::value::{Table, Value};
+use bl_core::value::RecordMap;
 use bl_runtime::enrich::call_enrich_builtin;
-use std::collections::HashMap;
 
 // ── Helpers ──────────────────────────────────────────────────────
 
@@ -15,7 +15,7 @@ fn gene_list(genes: &[&str]) -> Value {
 }
 
 fn gene_sets(sets: Vec<(&str, Vec<&str>)>) -> Value {
-    let mut map = HashMap::new();
+    let mut map = RecordMap::new();
     for (name, genes) in sets {
         map.insert(
             name.to_string(),

@@ -1,3 +1,4 @@
+use bl_core::value::RecordMap;
 use bl_core::error::{BioLangError, ErrorKind, Result};
 use bl_core::value::{Arity, Table, Value};
 use std::collections::HashMap;
@@ -102,15 +103,9 @@ pub fn stats_builtin_list() -> Vec<(&'static str, Arity)> {
         ("suffix_array", Arity::Exact(1)),
         ("lcp_array", Arity::Exact(1)),
         // String
-        ("upper", Arity::Exact(1)),
-        ("lower", Arity::Exact(1)),
-        ("trim", Arity::Exact(1)),
-        ("starts_with", Arity::Exact(2)),
-        ("ends_with", Arity::Exact(2)),
         ("str_replace", Arity::Exact(3)),
         // The core dispatcher supports substr(str, start) and
         // substr(str, start, length). Keep the shared registration compatible.
-        ("substr", Arity::Range(2, 3)),
         // String (extended)
         ("char_at", Arity::Exact(2)),
         ("index_of", Arity::Exact(2)),
@@ -164,7 +159,6 @@ pub fn stats_builtin_list() -> Vec<(&'static str, Arity)> {
         ("ks_test", Arity::Exact(2)),
         ("spearman", Arity::Exact(2)),
         ("kendall", Arity::Exact(2)),
-        ("kaplan_meier", Arity::Exact(2)),
         ("cox_ph", Arity::Exact(3)),
         ("mean_phred", Arity::Exact(1)),
         ("min_phred", Arity::Exact(1)),
@@ -969,7 +963,7 @@ fn builtin_summary(args: Vec<Value>) -> Result<Value> {
     if let Value::List(items) = &args[0] {
         let nums: Vec<f64> = items.iter().filter_map(to_f64).collect();
         if nums.is_empty() {
-            let mut m = std::collections::HashMap::new();
+            let mut m = RecordMap::new();
             m.insert("count".to_string(), Value::Int(items.len() as i64));
             m.insert("numeric".to_string(), Value::Int(0));
             return Ok(Value::Record((m).into()));
@@ -987,7 +981,7 @@ fn builtin_summary(args: Vec<Value>) -> Result<Value> {
         let variance: f64 = nums.iter().map(|x| (x - mean_val).powi(2)).sum::<f64>()
             / (count as f64 - 1.0).max(1.0);
         let sd_val = variance.sqrt();
-        let mut m = std::collections::HashMap::new();
+        let mut m = RecordMap::new();
         m.insert("count".to_string(), Value::Int(count as i64));
         m.insert("min".to_string(), Value::Float(sorted[0]));
         m.insert("max".to_string(), Value::Float(sorted[count - 1]));
@@ -1275,7 +1269,7 @@ fn builtin_scatter(args: Vec<Value>) -> Result<Value> {
 // ── Statistical Testing (wraps bio_core::stats_ops) ─────────────
 
 fn make_record(pairs: Vec<(&str, Value)>) -> Value {
-    let mut map = HashMap::new();
+    let mut map = RecordMap::new();
     for (k, v) in pairs {
         map.insert(k.to_string(), v);
     }
@@ -1478,7 +1472,7 @@ fn inference_options<'a>(
     index: usize,
     function: &str,
     known: &[&str],
-) -> Result<Option<&'a HashMap<String, Value>>> {
+) -> Result<Option<&'a RecordMap>> {
     match args.get(index) {
         None => Ok(None),
         Some(Value::Record(options)) => {
@@ -1527,7 +1521,7 @@ fn nearest_option(given: &str, known: &[&str]) -> Option<String> {
 }
 
 fn inference_alternative(
-    options: Option<&HashMap<String, Value>>,
+    options: Option<&RecordMap>,
     function: &str,
 ) -> Result<String> {
     let raw = options
@@ -1545,7 +1539,7 @@ fn inference_alternative(
     }
 }
 
-fn inference_confidence(options: Option<&HashMap<String, Value>>, function: &str) -> Result<f64> {
+fn inference_confidence(options: Option<&RecordMap>, function: &str) -> Result<f64> {
     let confidence = options
         .and_then(|values| values.get("confidence"))
         .and_then(to_f64)
@@ -2357,7 +2351,7 @@ fn has_ties(a: &[f64], b: &[f64]) -> bool {
 
 /// Whether the caller actually wrote `continuity`, rather than getting the
 /// default.
-fn explicit_continuity(options: Option<&HashMap<String, Value>>) -> bool {
+fn explicit_continuity(options: Option<&RecordMap>) -> bool {
     options.is_some_and(|values| values.contains_key("continuity"))
 }
 
@@ -4134,7 +4128,7 @@ fn builtin_power_t_test(args: Vec<Value>) -> Result<Value> {
     };
     let n = n_raw.ceil() as i64;
 
-    let mut m = std::collections::HashMap::new();
+    let mut m = RecordMap::new();
     m.insert("n".to_string(), Value::Int(n));
     m.insert("effect_size".to_string(), Value::Float(d));
     m.insert("alpha".to_string(), Value::Float(alpha));

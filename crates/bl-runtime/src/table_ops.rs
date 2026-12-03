@@ -1,4 +1,5 @@
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::value::RecordMap;
 use bl_core::value::{Arity, Table, Value};
 use std::collections::HashMap;
 
@@ -14,12 +15,8 @@ pub fn table_builtin_list() -> Vec<(&'static str, Arity)> {
         ("colnames", Arity::Exact(1)),
         ("to_records", Arity::Exact(1)),
         ("from_records", Arity::Exact(1)),
-        ("to_table", Arity::Exact(1)),   // alias for from_records
         ("from_table", Arity::Exact(1)), // alias for to_records
         // Row operations
-        ("head", Arity::Range(1, 2)),
-        ("tail", Arity::Range(1, 2)),
-        ("slice", Arity::Range(2, 3)),
         ("sample", Arity::Range(1, 2)),
         ("arrange", Arity::AtLeast(2)),
         ("distinct", Arity::Range(1, 2)),
@@ -54,7 +51,6 @@ pub fn table_builtin_list() -> Vec<(&'static str, Arity)> {
         ("pivot_wider", Arity::Exact(3)),
         // Window functions
         ("row_number", Arity::Exact(1)),
-        ("rank", Arity::Exact(2)),
         ("lag", Arity::Range(2, 3)),
         ("lead", Arity::Range(2, 3)),
         ("cumsum", Arity::Range(1, 2)),
@@ -73,10 +69,6 @@ pub fn table_builtin_list() -> Vec<(&'static str, Arity)> {
         // Display
         ("col_width", Arity::Exact(2)),
         // I/O
-        ("csv", Arity::Exact(1)),
-        ("tsv", Arity::Exact(1)),
-        ("write_csv", Arity::Exact(2)),
-        ("write_tsv", Arity::Exact(2)),
         // BED interval arithmetic
         ("bed_intersect", Arity::Exact(2)),
         ("bed_subtract", Arity::Exact(2)),
@@ -509,7 +501,7 @@ fn builtin_group_by(args: Vec<Value>) -> Result<Value> {
                 groups.entry(key).or_default().push(row.clone());
             }
 
-            let mut map = HashMap::new();
+            let mut map = RecordMap::new();
             for (key, rows) in groups {
                 map.insert(key, Value::Table(Table::new(table.columns.clone(), rows)));
             }
@@ -546,7 +538,7 @@ fn builtin_group_by(args: Vec<Value>) -> Result<Value> {
                 };
                 groups.entry(key).or_default().push(item.clone());
             }
-            let mut map = HashMap::new();
+            let mut map = RecordMap::new();
             for (key, vals) in groups {
                 map.insert(key, Value::List((vals).into()));
             }
@@ -611,7 +603,7 @@ fn builtin_count_by(args: Vec<Value>) -> Result<Value> {
     let mut result: Vec<Value> = counts
         .into_iter()
         .map(|(key, count)| {
-            let mut rec = HashMap::new();
+            let mut rec = RecordMap::new();
             rec.insert("key".to_string(), Value::Str(key));
             rec.insert("count".to_string(), Value::Int(count));
             Value::Record((rec).into())
@@ -1290,7 +1282,7 @@ fn builtin_classify_variants(args: Vec<Value>) -> Result<Value> {
             } else {
                 "INDEL"
             };
-            let mut rec = HashMap::with_capacity(2);
+            let mut rec = RecordMap::with_capacity(2);
             rec.insert("chrom".to_string(), Value::Str(chrom.clone()));
             rec.insert("variant_type".to_string(), Value::Str(vtype.to_string()));
             result.push(Value::Record((rec).into()));
@@ -2432,7 +2424,7 @@ fn builtin_group_stats(args: Vec<Value>) -> Result<Value> {
                 ));
             }
         };
-        let mut rec = HashMap::new();
+        let mut rec = RecordMap::new();
         rec.insert("key".to_string(), Value::Str(key.clone()));
         rec.insert("value".to_string(), value);
         results.push(Value::Record((rec).into()));
@@ -2792,7 +2784,7 @@ fn builtin_pivot_wider(args: Vec<Value>) -> Result<Value> {
     out_cols.extend(new_col_names.clone());
 
     // Group rows by ID columns
-    let mut groups: Vec<(Vec<Value>, HashMap<String, Value>)> = Vec::new();
+    let mut groups: Vec<(Vec<Value>, RecordMap)> = Vec::new();
     for row in &table.rows {
         let id_vals: Vec<Value> = id_indices.iter().map(|&i| row[i].clone()).collect();
         let name = format!("{}", row[name_ci]);
@@ -2801,7 +2793,7 @@ fn builtin_pivot_wider(args: Vec<Value>) -> Result<Value> {
         if let Some(entry) = groups.iter_mut().find(|(ids, _)| *ids == id_vals) {
             entry.1.insert(name, value);
         } else {
-            let mut map = HashMap::new();
+            let mut map = RecordMap::new();
             map.insert(name, value);
             groups.push((id_vals, map));
         }
@@ -3057,7 +3049,7 @@ fn builtin_bio_join(args: Vec<Value>) -> Result<Value> {
     let records: Vec<Value> = out_rows
         .iter()
         .map(|row| {
-            let mut map = HashMap::new();
+            let mut map = RecordMap::new();
             for (i, col) in out_cols.iter().enumerate() {
                 map.insert(col.clone(), row.get(i).cloned().unwrap_or(Value::Nil));
             }

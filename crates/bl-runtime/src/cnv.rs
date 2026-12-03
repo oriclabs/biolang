@@ -3,6 +3,7 @@
 //! Functions: log2_ratios, cbs_segment, cn_call, allele_specific_cn, cnv_summary.
 
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::value::RecordMap;
 use bl_core::value::{Arity, Table, Value};
 
 // ── Registry ─────────────────────────────────────────────────────────
@@ -508,7 +509,7 @@ fn builtin_cnv_summary(args: Vec<Value>) -> Result<Value> {
         0.0
     };
 
-    let mut fields = std::collections::HashMap::new();
+    let mut fields = RecordMap::new();
     fields.insert("n_segments".to_string(), Value::Int(n_segments));
     fields.insert("n_bins_amplified".to_string(), Value::Int(amplified));
     fields.insert("n_bins_deleted".to_string(), Value::Int(deleted));

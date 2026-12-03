@@ -1680,9 +1680,9 @@ fn test_list_comprehension() {
 /// This test documents the current behavior: the iterable must be parenthesized
 /// or the comprehension `if` is not used.
 #[test]
-fn test_list_comprehension_with_condition_conflict() {
-    // Direct `if` after iterable triggers ternary parse, which fails
-    assert!(parse_has_errors("[x for x in items if x > 0]"));
+fn test_list_comprehension_with_condition() {
+    assert!(!parse_has_errors("[x for x in items if x > 0]"));
+    assert!(!parse_has_errors("[x if x > 0 else 0 for x in items if x < 9]"));
 }
 
 #[test]

@@ -14,8 +14,6 @@ pub fn network_builtin_list() -> Vec<(&'static str, Arity)> {
         ("load_ppi", Arity::Range(1, 2)),
         ("degree_centrality", Arity::Exact(1)),
         ("betweenness_centrality", Arity::Exact(1)),
-        ("shortest_path", Arity::Exact(3)),
-        ("connected_components", Arity::Exact(1)),
         ("network_enrichment", Arity::Exact(3)),
     ]
 }

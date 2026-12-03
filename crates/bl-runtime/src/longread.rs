@@ -4,8 +4,8 @@
 //!            gc_per_read, read_quality_dist.
 
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::value::RecordMap;
 use bl_core::value::{Arity, Table, Value};
-use std::collections::HashMap;
 
 // ── Registry ──────────────────────────────────────────────────────────
 
@@ -138,7 +138,7 @@ fn builtin_fastq_stats(args: Vec<Value>) -> Result<Value> {
     let reads = parse_fastq(text);
 
     if reads.is_empty() {
-        let mut rec = HashMap::new();
+        let mut rec = RecordMap::new();
         for key in &["n_reads", "total_bases", "n50", "max_length", "min_length"] {
             rec.insert(key.to_string(), Value::Int(0));
         }
@@ -172,7 +172,7 @@ fn builtin_fastq_stats(args: Vec<Value>) -> Result<Value> {
         0.0
     };
 
-    let mut rec = HashMap::new();
+    let mut rec = RecordMap::new();
     rec.insert("n_reads".to_string(), Value::Int(n_reads as i64));
     rec.insert("total_bases".to_string(), Value::Int(total_bases as i64));
     rec.insert("mean_length".to_string(), Value::Float(mean_length));

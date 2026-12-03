@@ -4,6 +4,7 @@
 //! renders byte for byte as it did before.
 
 use super::*;
+use bl_core::value::RecordMap;
 
 /// `#rrggbb` to premultiplied-ready RGBA, with the alpha add_circle applies.
 ///
@@ -58,7 +59,7 @@ pub(crate) struct RasterChoice {
 /// erroring the same way, so a caller who learns them on one plot knows them on
 /// all of them. `builtin` only names the plot in those errors.
 pub(crate) fn raster_choice(
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
     builtin: &str,
     count: usize,
 ) -> Result<RasterChoice> {
@@ -113,7 +114,7 @@ pub(crate) fn raster_choice(
 }
 
 /// Whether a plot was asked to thin, and at what pixel size.
-pub(crate) fn thin_requested(opts: &HashMap<String, Value>, builtin: &str) -> Result<bool> {
+pub(crate) fn thin_requested(opts: &RecordMap, builtin: &str) -> Result<bool> {
     match opts.get("thin") {
         None => Ok(false),
         Some(Value::Bool(value)) => Ok(*value),

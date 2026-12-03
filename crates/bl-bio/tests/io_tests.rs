@@ -1765,3 +1765,45 @@ fn test_format_mismatch_fasta_vs_fastq() {
         "error should mention FASTQ format mismatch"
     );
 }
+
+/// Two gzip members back to back: what `cat a.gz b.gz` and `bgzip` produce.
+fn write_two_member_gzip(path: &std::path::Path, first: &str, second: &str) {
+    use std::io::Write;
+    let mut bytes = Vec::new();
+    for part in [first, second] {
+        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        encoder.write_all(part.as_bytes()).unwrap();
+        bytes.extend(encoder.finish().unwrap());
+    }
+    std::fs::write(path, bytes).unwrap();
+}
+
+#[test]
+fn a_gzipped_fasta_with_two_members_is_read_to_the_end() {
+    let path = tmp_path("two_members.fa.gz");
+    write_two_member_gzip(&path, ">seq1\nACGT\n", ">seq2\nTTTT\n>seq3\nGGGG\n");
+    let Value::Stream(stream) = read_fasta(path.to_str().unwrap()).unwrap() else {
+        panic!("expected Stream");
+    };
+    assert_eq!(stream.collect_all().len(), 3);
+    let Value::Table(table) = read_fasta_table(path.to_str().unwrap()).unwrap() else {
+        panic!("expected Table");
+    };
+    assert_eq!(table.num_rows(), 3);
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn a_gzipped_fastq_with_two_members_is_read_to_the_end() {
+    let path = tmp_path("two_members.fq.gz");
+    write_two_member_gzip(
+        &path,
+        "@r1\nACGT\n+\nIIII\n",
+        "@r2\nTTTT\n+\nIIII\n@r3\nGGGG\n+\nIIII\n",
+    );
+    let Value::Stream(stream) = read_fastq(path.to_str().unwrap()).unwrap() else {
+        panic!("expected Stream");
+    };
+    assert_eq!(stream.collect_all().len(), 3);
+    let _ = std::fs::remove_file(&path);
+}

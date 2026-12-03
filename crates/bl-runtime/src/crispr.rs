@@ -6,6 +6,7 @@
 use std::collections::HashMap;
 
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::value::RecordMap;
 use bl_core::value::{Arity, Table, Value};
 
 // ── Registry ──────────────────────────────────────────────────────────
@@ -404,7 +405,7 @@ fn builtin_crispr_qc(args: Vec<Value>) -> Result<Value> {
         weighted / (n * sum_x)
     };
 
-    let mut rec = HashMap::new();
+    let mut rec = RecordMap::new();
     rec.insert("n_guides".to_string(), Value::Int(n_guides));
     rec.insert("n_genes".to_string(), Value::Int(n_genes));
     rec.insert(

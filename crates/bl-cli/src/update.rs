@@ -106,6 +106,10 @@ fn platform_asset_name() -> &'static str {
     {
         "biolang-linux-x86_64.tar.gz"
     }
+    #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+    {
+        "biolang-linux-aarch64.tar.gz"
+    }
     #[cfg(all(target_os = "macos", target_arch = "x86_64"))]
     {
         "biolang-macos-x86_64.tar.gz"
@@ -120,6 +124,7 @@ fn platform_asset_name() -> &'static str {
     }
     #[cfg(not(any(
         all(target_os = "linux", target_arch = "x86_64"),
+        all(target_os = "linux", target_arch = "aarch64"),
         all(target_os = "macos", target_arch = "x86_64"),
         all(target_os = "macos", target_arch = "aarch64"),
         all(target_os = "windows", target_arch = "x86_64"),
@@ -127,6 +132,82 @@ fn platform_asset_name() -> &'static str {
     {
         ""
     }
+}
+
+/// The file in every release that lists each archive's SHA-256.
+const CHECKSUMS_ASSET: &str = "checksums.sha256";
+
+/// The digest `checksums` records for `asset`, in lower case.
+///
+/// The file is `sha256sum` output: a digest, whitespace, then the file name,
+/// which binary mode prefixes with `*`.
+fn recorded_checksum(checksums: &str, asset: &str) -> Option<String> {
+    checksums.lines().find_map(|line| {
+        let mut parts = line.split_whitespace();
+        let digest = parts.next()?;
+        let name = parts.next()?.trim_start_matches('*');
+        let well_formed = digest.len() == 64 && digest.chars().all(|c| c.is_ascii_hexdigit());
+        (name == asset && well_formed).then(|| digest.to_ascii_lowercase())
+    })
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+/// Check a downloaded archive against the release's checksum file.
+///
+/// The checksum file comes from the same release as the archive, so this
+/// catches a truncated or altered download; it is not proof against a release
+/// that was itself replaced.
+fn verify_download(body: &[u8], checksums: &str, asset: &str) -> Result<(), String> {
+    let expected = recorded_checksum(checksums, asset)
+        .ok_or_else(|| format!("{CHECKSUMS_ASSET} has no entry for '{asset}'"))?;
+    let actual = sha256_hex(body);
+    if actual == expected {
+        Ok(())
+    } else {
+        Err(format!(
+            "checksum mismatch for '{asset}': expected {expected}, downloaded {actual}"
+        ))
+    }
+}
+
+/// Where an archive member may be written under `root`, or `None` when its
+/// name would land outside it (an absolute path, or one that climbs with `..`).
+#[cfg(any(windows, test))]
+fn member_path(root: &std::path::Path, member: &str) -> Option<PathBuf> {
+    use std::path::Component;
+    let member = std::path::Path::new(member);
+    let mut path = root.to_path_buf();
+    let mut depth = 0usize;
+    for component in member.components() {
+        match component {
+            Component::Normal(part) => {
+                path.push(part);
+                depth += 1;
+            }
+            Component::CurDir => {}
+            _ => return None,
+        }
+    }
+    (depth > 0).then_some(path)
+}
+
+fn download(url: &str) -> Result<Vec<u8>, String> {
+    let resp = ureq::get(url)
+        .set("User-Agent", &format!("biolang-cli/{CURRENT_VERSION}"))
+        .timeout(Duration::from_secs(120))
+        .call()
+        .map_err(|error| format!("cannot download {url}: {error}"))?;
+    let mut body = Vec::new();
+    std::io::Read::read_to_end(&mut resp.into_reader(), &mut body)
+        .map_err(|error| format!("the download of {url} was cut short: {error}"))?;
+    Ok(body)
 }
 
 fn fetch_latest_release() -> Result<GitHubRelease, String> {
@@ -307,23 +388,25 @@ pub fn cmd_upgrade() {
     eprintln!("v{latest} found.");
     eprintln!("Downloading {}...", asset.name);
 
-    let resp = match ureq::get(&asset.browser_download_url)
-        .set("User-Agent", &format!("biolang-cli/{CURRENT_VERSION}"))
-        .timeout(Duration::from_secs(120))
-        .call()
-    {
-        Ok(r) => r,
-        Err(e) => {
-            eprintln!("Error downloading: {e}");
-            std::process::exit(1);
-        }
-    };
+    let body = download(&asset.browser_download_url).unwrap_or_else(|error| {
+        eprintln!("Error: {error}");
+        std::process::exit(1);
+    });
 
-    // Read full response body
-    let mut body = Vec::new();
-    let mut reader = resp.into_reader();
-    if let Err(e) = std::io::Read::read_to_end(&mut reader, &mut body) {
-        eprintln!("Error reading download: {e}");
+    // Nothing is unpacked, let alone installed, until the archive matches the
+    // digest the release published for it.
+    let Some(checksums_asset) = release.assets.iter().find(|a| a.name == CHECKSUMS_ASSET) else {
+        eprintln!("Error: release v{latest} has no {CHECKSUMS_ASSET}, so the download cannot be verified.");
+        eprintln!("Install manually from: {}", release.html_url);
+        std::process::exit(1);
+    };
+    eprintln!("Verifying checksum...");
+    let verified = download(&checksums_asset.browser_download_url).and_then(|checksums| {
+        verify_download(&body, &String::from_utf8_lossy(&checksums), &asset.name)
+    });
+    if let Err(error) = verified {
+        eprintln!("Error: {error}");
+        eprintln!("Nothing was installed. Install manually from: {}", release.html_url);
         std::process::exit(1);
     }
 
@@ -385,8 +468,18 @@ pub fn cmd_upgrade() {
         });
 
         for i in 0..archive.len() {
-            let mut file = archive.by_index(i).unwrap();
-            let outpath = tmp_dir.join(file.name());
+            let mut file = archive.by_index(i).unwrap_or_else(|e| {
+                eprintln!("Error reading the archive: {e}");
+                let _ = fs::remove_dir_all(&tmp_dir);
+                std::process::exit(1);
+            });
+            // An archive names its own members; one that points outside the
+            // extraction folder is refused rather than followed.
+            let Some(outpath) = member_path(&tmp_dir, file.name()) else {
+                eprintln!("Error: the archive contains an unsafe path: {}", file.name());
+                let _ = fs::remove_dir_all(&tmp_dir);
+                std::process::exit(1);
+            };
             if file.is_dir() {
                 fs::create_dir_all(&outpath).ok();
             } else {
@@ -491,4 +584,74 @@ pub fn cmd_upgrade() {
     eprintln!();
     eprintln!("Please restart your terminal for the new version to take effect.");
     eprintln!("Run 'bl version' to verify.");
+}
+
+#[cfg(test)]
+mod verification_tests {
+    use super::*;
+
+    const EMPTY_SHA256: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+
+    #[test]
+    fn finds_the_digest_recorded_for_an_asset() {
+        let abc = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        let checksums =
+            format!("{EMPTY_SHA256}  biolang-linux-x86_64.tar.gz\n{abc} *biolang-windows-x86_64.zip\n");
+        assert_eq!(
+            recorded_checksum(&checksums, "biolang-windows-x86_64.zip").as_deref(),
+            Some(abc)
+        );
+        assert_eq!(
+            recorded_checksum(&checksums, "biolang-linux-x86_64.tar.gz").as_deref(),
+            Some(EMPTY_SHA256)
+        );
+        assert_eq!(recorded_checksum(&checksums, "biolang-macos-aarch64.tar.gz"), None);
+    }
+
+    #[test]
+    fn a_line_that_is_not_a_digest_is_not_a_checksum() {
+        assert_eq!(recorded_checksum("deadbeef  bl.zip\n", "bl.zip"), None);
+        assert_eq!(recorded_checksum("bl.zip\n", "bl.zip"), None);
+    }
+
+    #[test]
+    fn a_matching_download_is_accepted() {
+        let checksums = format!("{}  bl.zip\n", sha256_hex(b"archive bytes"));
+        assert_eq!(verify_download(b"archive bytes", &checksums, "bl.zip"), Ok(()));
+        assert_eq!(sha256_hex(b""), EMPTY_SHA256);
+    }
+
+    #[test]
+    fn an_altered_download_is_refused() {
+        let checksums = format!("{}  bl.zip\n", sha256_hex(b"archive bytes"));
+        let error = verify_download(b"archive bytez", &checksums, "bl.zip").unwrap_err();
+        assert!(error.contains("checksum mismatch"), "{error}");
+    }
+
+    #[test]
+    fn a_download_with_no_recorded_digest_is_refused() {
+        let checksums = format!("{}  other.zip\n", sha256_hex(b"archive bytes"));
+        let error = verify_download(b"archive bytes", &checksums, "bl.zip").unwrap_err();
+        assert!(error.contains("no entry"), "{error}");
+    }
+
+    #[test]
+    fn archive_members_stay_inside_the_extraction_folder() {
+        let root = std::path::Path::new("extract");
+        assert_eq!(member_path(root, "bl.exe"), Some(root.join("bl.exe")));
+        assert_eq!(
+            member_path(root, "biolang/packages/stats.bl"),
+            Some(root.join("biolang").join("packages").join("stats.bl"))
+        );
+        assert_eq!(member_path(root, "./bl.exe"), Some(root.join("bl.exe")));
+        assert_eq!(member_path(root, "../bl.exe"), None);
+        assert_eq!(member_path(root, "biolang/../../bl.exe"), None);
+        assert_eq!(member_path(root, "/etc/passwd"), None);
+        assert_eq!(member_path(root, ""), None);
+        #[cfg(windows)]
+        {
+            assert_eq!(member_path(root, r"C:\Windows\System32\evil.dll"), None);
+            assert_eq!(member_path(root, r"..\..\evil.exe"), None);
+        }
+    }
 }

@@ -31,7 +31,7 @@ use sha2::{Digest, Sha256};
 
 use bl_lexer::token::TokenKind;
 use bl_lexer::Lexer;
-use bl_runtime::policy::{required_capability, Capability, Policy};
+use bl_runtime::policy::{required_capabilities, Capability, Policy};
 
 /// A `.bl` file is source. Ten megabytes of it is not a script anybody wrote,
 /// it is either a mistake or an attempt to fill the disk.
@@ -183,9 +183,9 @@ pub fn declared_capabilities(source: &str) -> Vec<Capability> {
         if !matches!(pair[1].kind, TokenKind::LParen) {
             continue;
         }
-        if let Some(capability) = required_capability(name) {
-            if !found.contains(&capability) {
-                found.push(capability);
+        for capability in required_capabilities(name) {
+            if !found.contains(capability) {
+                found.push(*capability);
             }
         }
     }
@@ -206,7 +206,7 @@ pub fn declared_calls(source: &str) -> Vec<String> {
         if !matches!(pair[1].kind, TokenKind::LParen) {
             continue;
         }
-        if required_capability(name).is_some() && !names.iter().any(|seen| seen == name) {
+        if !required_capabilities(name).is_empty() && !names.iter().any(|seen| seen == name) {
             names.push(name.clone());
         }
     }

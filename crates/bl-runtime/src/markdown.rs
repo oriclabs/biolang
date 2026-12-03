@@ -1,4 +1,5 @@
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::value::RecordMap;
 use bl_core::value::{Arity, Value};
 
 // ── Public API ─────────────────────────────────────────────────
@@ -187,7 +188,7 @@ fn cell_value(v: &Value) -> String {
     }
 }
 
-fn record_to_markdown(map: &std::collections::HashMap<String, Value>) -> String {
+fn record_to_markdown(map: &RecordMap) -> String {
     let mut lines = Vec::new();
     let mut keys: Vec<&String> = map.keys().collect();
     keys.sort();
@@ -439,7 +440,7 @@ fn html_cell(v: &Value) -> String {
     }
 }
 
-fn record_to_html(map: &std::collections::HashMap<String, Value>) -> String {
+fn record_to_html(map: &RecordMap) -> String {
     let mut keys: Vec<&String> = map.keys().collect();
     keys.sort();
     let mut html = String::from(

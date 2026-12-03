@@ -1,6 +1,6 @@
 use bl_core::value::{Table, Value};
+use bl_core::value::RecordMap;
 use bl_runtime::plot::call_plot_builtin;
-use std::collections::HashMap;
 
 fn make_table(cols: Vec<&str>, rows: Vec<Vec<Value>>) -> Value {
     Value::Table(Table::new(
@@ -60,7 +60,7 @@ fn test_plot_line_type() {
             vec![Value::Float(5.0), Value::Float(1.0)],
         ],
     );
-    let opts = Value::Record((HashMap::from([("type".into(), Value::Str("line".into()))])).into());
+    let opts = Value::Record((RecordMap::from([("type".into(), Value::Str("line".into()))])).into());
     let result = call_plot_builtin("plot", vec![table, opts]).unwrap();
     if let Value::Str(s) = result {
         assert!(s.contains("<svg"));
@@ -80,7 +80,7 @@ fn test_plot_bar_type() {
             vec![Value::Float(3.0), Value::Float(15.0)],
         ],
     );
-    let opts = Value::Record((HashMap::from([("type".into(), Value::Str("bar".into()))])).into());
+    let opts = Value::Record((RecordMap::from([("type".into(), Value::Str("bar".into()))])).into());
     let result = call_plot_builtin("plot", vec![table, opts]).unwrap();
     if let Value::Str(s) = result {
         assert!(s.contains("<svg"));
@@ -101,7 +101,7 @@ fn test_plot_box_type() {
             vec![Value::Float(4.0), Value::Float(25.0)],
         ],
     );
-    let opts = Value::Record((HashMap::from([("type".into(), Value::Str("box".into()))])).into());
+    let opts = Value::Record((RecordMap::from([("type".into(), Value::Str("box".into()))])).into());
     let result = call_plot_builtin("plot", vec![table, opts]).unwrap();
     if let Value::Str(s) = result {
         assert!(s.contains("<svg"));
@@ -117,7 +117,7 @@ fn test_plot_unknown_type_error() {
         vec![vec![Value::Float(1.0), Value::Float(2.0)]],
     );
     let opts =
-        Value::Record((HashMap::from([("type".into(), Value::Str("invalid".into()))])).into());
+        Value::Record((RecordMap::from([("type".into(), Value::Str("invalid".into()))])).into());
     let result = call_plot_builtin("plot", vec![table, opts]);
     assert!(result.is_err());
 }
@@ -157,7 +157,7 @@ fn plot_spec_is_versioned_inspectable_and_stable() {
         ],
     );
     let opts = Value::Record(
-        HashMap::from([
+        RecordMap::from([
             ("type".into(), Value::Str("confidence".into())),
             ("x".into(), Value::Str("time".into())),
             ("y".into(), Value::Str("mean".into())),
@@ -199,7 +199,7 @@ fn plot_and_render_plot_use_the_same_specification() {
         ],
     );
     let options = Value::Record(
-        HashMap::from([
+        RecordMap::from([
             ("type".into(), Value::Str("line".into())),
             ("title".into(), Value::Str("Shared".into())),
         ])
@@ -211,14 +211,14 @@ fn plot_and_render_plot_use_the_same_specification() {
     assert_eq!(direct, rendered);
 
     let ascii_options =
-        Value::Record(HashMap::from([("format".into(), Value::Str("ascii".into()))]).into());
+        Value::Record(RecordMap::from([("format".into(), Value::Str("ascii".into()))]).into());
     let ascii = call_plot_builtin("render_plot", vec![spec.clone(), ascii_options]).unwrap();
     assert!(
         matches!(ascii, Value::Str(text) if !text.contains("<svg") && text.lines().count() > 5)
     );
 
     let html_options =
-        Value::Record(HashMap::from([("format".into(), Value::Str("html".into()))]).into());
+        Value::Record(RecordMap::from([("format".into(), Value::Str("html".into()))]).into());
     let html = call_plot_builtin("render_plot", vec![spec, html_options]).unwrap();
     assert!(
         matches!(html, Value::Str(text) if text.contains("<canvas") && text.contains("Use canvas") && text.contains("<svg"))
@@ -246,7 +246,7 @@ fn error_bars_and_confidence_bands_render_from_explicit_bounds() {
     );
     for (kind, expected) in [("errorbar", "<circle"), ("confidence", "<polygon")] {
         let opts = Value::Record(
-            HashMap::from([
+            RecordMap::from([
                 ("type".into(), Value::Str(kind.into())),
                 ("y".into(), Value::Str("estimate".into())),
                 ("ymin".into(), Value::Str("lower".into())),
@@ -430,7 +430,7 @@ fn missingness_geometry_separates_full_counts_from_bounded_display_cells() {
         ],
     );
     let options = Value::Record(
-        HashMap::from([
+        RecordMap::from([
             ("max_rows".into(), Value::Int(2)),
             ("max_columns".into(), Value::Int(2)),
         ])
@@ -486,7 +486,7 @@ fn missingness_geometry_separates_full_counts_from_bounded_display_cells() {
 fn missingness_geometry_rejects_invalid_display_limits() {
     let table = make_table(vec!["a"], vec![vec![Value::Nil]]);
     for invalid in [Value::Int(0), Value::Float(1.5), Value::Str("many".into())] {
-        let options = Value::Record(HashMap::from([("max_rows".into(), invalid)]).into());
+        let options = Value::Record(RecordMap::from([("max_rows".into(), invalid)]).into());
         assert!(call_plot_builtin("missingness_data", vec![table.clone(), options]).is_err());
     }
 }
@@ -501,7 +501,7 @@ fn svg_and_html_renderers_expose_accessible_structure() {
         ],
     );
     let options =
-        Value::Record(HashMap::from([("title".into(), Value::Str("A & B".into()))]).into());
+        Value::Record(RecordMap::from([("title".into(), Value::Str("A & B".into()))]).into());
     let spec = call_plot_builtin("plot_spec", vec![table, options]).unwrap();
     let svg = call_plot_builtin("render_plot", vec![spec.clone()]).unwrap();
     assert!(matches!(svg, Value::Str(ref text)
@@ -512,7 +512,7 @@ fn svg_and_html_renderers_expose_accessible_structure() {
             && text.contains("<desc>scatter plot with 1 series and 2 rendered marks; 0 non-finite rows were excluded.</desc>")));
 
     let html_options =
-        Value::Record(HashMap::from([("format".into(), Value::Str("html".into()))]).into());
+        Value::Record(RecordMap::from([("format".into(), Value::Str("html".into()))]).into());
     let html = call_plot_builtin("render_plot", vec![spec, html_options]).unwrap();
     assert!(matches!(html, Value::Str(ref text)
         if text.contains("<title>A &amp; B</title>")
@@ -537,10 +537,10 @@ fn interval_plot_rejects_missing_or_reversed_bounds() {
         ]],
     );
     let missing =
-        Value::Record(HashMap::from([("type".into(), Value::Str("errorbar".into()))]).into());
+        Value::Record(RecordMap::from([("type".into(), Value::Str("errorbar".into()))]).into());
     assert!(call_plot_builtin("plot_spec", vec![table.clone(), missing]).is_err());
     let reversed = Value::Record(
-        HashMap::from([
+        RecordMap::from([
             ("type".into(), Value::Str("errorbar".into())),
             ("ymin".into(), Value::Str("low".into())),
             ("ymax".into(), Value::Str("high".into())),
@@ -672,7 +672,7 @@ fn test_histogram_data_matches_right_closed_endpoint_rules() {
             .into(),
     );
     let opts = Value::Record(
-        HashMap::from([
+        RecordMap::from([
             ("breaks".into(), breaks),
             ("right".into(), Value::Bool(true)),
             ("include_lowest".into(), Value::Bool(true)),
@@ -693,7 +693,7 @@ fn test_histogram_data_matches_left_closed_endpoint_rules() {
             .into(),
     );
     let opts = Value::Record(
-        HashMap::from([
+        RecordMap::from([
             (
                 "breaks".into(),
                 Value::List(
@@ -735,7 +735,7 @@ fn test_histogram_data_include_lowest_controls_the_outer_endpoint() {
         vec![
             values.clone(),
             Value::Record(
-                HashMap::from([
+                RecordMap::from([
                     ("breaks".into(), breaks()),
                     ("right".into(), Value::Bool(true)),
                     ("include_lowest".into(), Value::Bool(false)),
@@ -750,7 +750,7 @@ fn test_histogram_data_include_lowest_controls_the_outer_endpoint() {
         vec![
             values,
             Value::Record(
-                HashMap::from([
+                RecordMap::from([
                     ("breaks".into(), breaks()),
                     ("closed".into(), Value::Str("left".into())),
                     ("include_lowest".into(), Value::Bool(false)),
@@ -778,7 +778,7 @@ fn test_histogram_data_reports_dropped_values() {
         .into(),
     );
     let opts = Value::Record(
-        HashMap::from([(
+        RecordMap::from([(
             "breaks".into(),
             Value::List(vec![Value::Float(0.0), Value::Float(1.0), Value::Float(2.0)].into()),
         )])
@@ -808,7 +808,7 @@ fn test_histogram_data_rejects_invalid_breaks_and_bin_counts() {
         Value::List(vec![Value::Int(0), Value::Int(2), Value::Int(1)].into()),
         Value::Int(0),
     ] {
-        let opts = Value::Record(HashMap::from([("breaks".into(), breaks)]).into());
+        let opts = Value::Record(RecordMap::from([("breaks".into(), breaks)]).into());
         assert!(call_plot_builtin("histogram_data", vec![values.clone(), opts]).is_err());
     }
 }
@@ -868,7 +868,7 @@ fn heatmap_row_clustering_keeps_the_documented_mean_order() {
         ],
     );
     let opts = Value::Record(
-        HashMap::from([
+        RecordMap::from([
             ("cluster".into(), Value::Bool(true)),
             (
                 "row_labels".into(),
@@ -903,7 +903,7 @@ fn publication_heatmap_survives_notebook_and_journal_widths() {
     );
     for width in [321_i64, 680, 800] {
         let opts = Value::Record(
-            HashMap::from([
+            RecordMap::from([
                 ("theme".into(), Value::Str("publication".into())),
                 ("width".into(), Value::Int(width)),
                 ("height".into(), Value::Int(400)),
@@ -1061,7 +1061,7 @@ fn publication_svg_export_records_physical_size_and_font_profile() {
             Value::Str(svg.into()),
             Value::Str(path.to_string_lossy().into()),
             Value::Record(
-                HashMap::from([
+                RecordMap::from([
                     ("profile".into(), Value::Str("publication".into())),
                     ("font".into(), Value::Str("serif".into())),
                     ("width_mm".into(), Value::Float(180.0)),
@@ -1139,7 +1139,7 @@ fn test_save_svg_rejects_plain_text_and_profiles_compact_svg() {
             Value::Str("<svg></svg>".into()),
             Value::Str(compact.to_string_lossy().into()),
             Value::Record(
-                HashMap::from([("profile".into(), Value::Str("publication".into()))]).into(),
+                RecordMap::from([("profile".into(), Value::Str("publication".into()))]).into(),
             ),
         ],
     )
@@ -1206,7 +1206,7 @@ fn test_ma_plot_custom_columns() {
         ],
     );
     let opts = Value::Record(
-        (HashMap::from([
+        (RecordMap::from([
             ("a".into(), Value::Str("avg_expr".into())),
             ("m".into(), Value::Str("fold_change".into())),
         ]))
@@ -1255,7 +1255,7 @@ fn test_genome_track_with_title() {
         ]],
     );
     let opts = Value::Record(
-        (HashMap::from([("title".into(), Value::Str("Gene Features".into()))])).into(),
+        (RecordMap::from([("title".into(), Value::Str("Gene Features".into()))])).into(),
     );
     let result = call_plot_builtin("genome_track", vec![table, opts]).unwrap();
     if let Value::Str(s) = result {
@@ -1340,7 +1340,7 @@ fn test_genome_track_custom_dimensions() {
         ]],
     );
     let opts = Value::Record(
-        (HashMap::from([
+        (RecordMap::from([
             ("width".into(), Value::Float(1200.0)),
             ("height".into(), Value::Float(400.0)),
         ]))
@@ -1365,7 +1365,7 @@ fn test_histogram_custom_bins() {
             .collect::<Vec<_>>()
             .into(),
     );
-    let opts = Value::Record((HashMap::from([("bins".into(), Value::Int(5))])).into());
+    let opts = Value::Record((RecordMap::from([("bins".into(), Value::Int(5))])).into());
     let result = call_plot_builtin("histogram", vec![list, opts]).unwrap();
     if let Value::Str(s) = result {
         assert!(s.contains("<svg"));
@@ -1382,7 +1382,7 @@ fn test_histogram_custom_bins() {
 fn test_histogram_with_title() {
     let list = Value::List((vec![Value::Float(1.0), Value::Float(2.0), Value::Float(3.0)]).into());
     let opts = Value::Record(
-        (HashMap::from([("title".into(), Value::Str("My Histogram".into()))])).into(),
+        (RecordMap::from([("title".into(), Value::Str("My Histogram".into()))])).into(),
     );
     let result = call_plot_builtin("histogram", vec![list, opts]).unwrap();
     if let Value::Str(s) = result {
@@ -1404,7 +1404,7 @@ fn test_plot_with_title_and_labels() {
         ],
     );
     let opts =
-        Value::Record((HashMap::from([("title".into(), Value::Str("Test Plot".into()))])).into());
+        Value::Record((RecordMap::from([("title".into(), Value::Str("Test Plot".into()))])).into());
     let result = call_plot_builtin("plot", vec![table, opts]).unwrap();
     if let Value::Str(s) = result {
         assert!(s.contains("Test Plot"));
@@ -1420,7 +1420,7 @@ fn test_plot_custom_dimensions() {
         vec![vec![Value::Float(1.0), Value::Float(2.0)]],
     );
     let opts = Value::Record(
-        (HashMap::from([
+        (RecordMap::from([
             ("width".into(), Value::Float(400.0)),
             ("height".into(), Value::Float(300.0)),
         ]))
@@ -1448,7 +1448,7 @@ fn test_plot_with_data_key_record() {
         ],
     );
     let input = Value::Record(
-        (HashMap::from([
+        (RecordMap::from([
             ("data".into(), table),
             ("title".into(), Value::Str("From Record".into())),
         ]))
@@ -1477,7 +1477,7 @@ fn test_histogram_with_values_key_record() {
         .into(),
     );
     let input = Value::Record(
-        (HashMap::from([("values".into(), list), ("bins".into(), Value::Int(3))])).into(),
+        (RecordMap::from([("values".into(), list), ("bins".into(), Value::Int(3))])).into(),
     );
     let result = call_plot_builtin("histogram", vec![input]).unwrap();
     if let Value::Str(s) = result {
@@ -1518,7 +1518,7 @@ fn test_volcano_with_custom_thresholds() {
         ],
     );
     let opts = Value::Record(
-        (HashMap::from([
+        (RecordMap::from([
             ("fc_threshold".into(), Value::Float(2.0)),
             ("p_threshold".into(), Value::Float(0.001)),
         ]))
@@ -1566,7 +1566,7 @@ fn test_heatmap_with_title() {
         ],
     );
     let opts = Value::Record(
-        (HashMap::from([("title".into(), Value::Str("Expression Heatmap".into()))])).into(),
+        (RecordMap::from([("title".into(), Value::Str("Expression Heatmap".into()))])).into(),
     );
     let result = call_plot_builtin("heatmap", vec![table, opts]).unwrap();
     if let Value::Str(s) = result {

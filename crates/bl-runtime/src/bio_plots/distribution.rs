@@ -4,6 +4,7 @@
 //! renders byte for byte as it did before.
 
 use super::*;
+use bl_core::value::RecordMap;
 
 #[derive(Clone, Debug)]
 pub(super) struct ViolinShape {
@@ -46,7 +47,7 @@ fn trimmed_violin_shape(name: String, values: &[f64], steps: usize) -> ViolinSha
 
 pub(super) fn render_legacy_violin_svg(
     shapes: &[ViolinShape],
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
 ) -> Result<String> {
     let w = get_opt_f64(opts, "width", 600.0);
     let h = get_opt_f64(opts, "height", 400.0);
@@ -122,7 +123,7 @@ pub(super) fn render_legacy_violin_svg(
 
 pub(super) fn render_long_violin_svg(
     shapes: &[ViolinShape],
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
 ) -> Result<String> {
     let theme = plot_theme(opts);
     let seurat_theme = get_opt_str(opts, "theme", "") == "seurat";
@@ -383,7 +384,7 @@ pub(super) fn violin_plot_spec_value(
     shapes: &[ViolinShape],
     variant: &str,
     value_label: &str,
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
 ) -> Value {
     let data_rows = shapes
         .iter()
@@ -429,7 +430,7 @@ pub(super) fn violin_plot_spec_value(
         && shapes.len() > 1
         && (matches!(theme.kind, PlotThemeKind::Ggplot | PlotThemeKind::Classic)
             || get_opt_str(opts, "theme", "") == "seurat");
-    let options = HashMap::from([
+    let options = RecordMap::from([
         ("variant".into(), Value::Str(variant.into())),
         ("value_label".into(), Value::Str(value_label.into())),
         (
@@ -478,7 +479,7 @@ pub(super) fn violin_plot_spec_value(
         ),
     ]);
     Value::Record(
-        HashMap::from([
+        RecordMap::from([
             (
                 "schema".into(),
                 Value::Str(crate::plot::PLOT_SPEC_SCHEMA.into()),
@@ -521,7 +522,7 @@ pub(super) fn violin_plot_spec_value(
             (
                 "provenance".into(),
                 Value::Record(
-                    HashMap::from([
+                    RecordMap::from([
                         (
                             "builtin".into(),
                             Value::Str(if variant == "wide" {
@@ -564,7 +565,7 @@ pub(crate) fn is_violin_plot_spec(value: &Value) -> bool {
 
 pub(crate) fn render_violin_plot_spec_value(
     value: &Value,
-    render_options: &HashMap<String, Value>,
+    render_options: &RecordMap,
 ) -> Result<Value> {
     let map = match value {
         Value::Record(map) if is_violin_plot_spec(value) => map,

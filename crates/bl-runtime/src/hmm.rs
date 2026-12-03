@@ -26,9 +26,9 @@
 //! formulations assume.
 
 use bl_core::bio_core::hmm::Hmm;
+use bl_core::value::RecordMap;
 use bl_core::error::{BioLangError, ErrorKind, Result};
 use bl_core::value::{Arity, Value};
-use std::collections::HashMap;
 use std::sync::Arc;
 
 // ── Registry ──────────────────────────────────────────────────────────
@@ -98,7 +98,7 @@ fn value_error(message: impl Into<String>) -> BioLangError {
     BioLangError::type_error(message.into(), None)
 }
 
-fn as_fields<'a>(value: &'a Value, what: &str) -> Result<&'a HashMap<String, Value>> {
+fn as_fields<'a>(value: &'a Value, what: &str) -> Result<&'a RecordMap> {
     match value {
         Value::Map(fields) | Value::Record(fields) => Ok(fields),
         other => Err(type_error(format!(
@@ -284,11 +284,11 @@ fn to_state_list(path: &[usize], states: &[String]) -> Value {
 
 /// A `rows × columns` matrix back as nested records keyed by name.
 fn matrix_to_record(rows: &[Vec<f64>], row_names: &[String], column_names: &[String]) -> Value {
-    let fields: HashMap<String, Value> = row_names
+    let fields: RecordMap = row_names
         .iter()
         .zip(rows)
         .map(|(name, row)| {
-            let inner: HashMap<String, Value> = column_names
+            let inner: RecordMap = column_names
                 .iter()
                 .cloned()
                 .zip(row.iter().map(|&v| Value::Float(v)))
@@ -318,14 +318,14 @@ fn model_to_record(model: &Hmm) -> Value {
             .map(Value::Str)
             .collect::<Vec<_>>(),
     ));
-    let initial: HashMap<String, Value> = model
+    let initial: RecordMap = model
         .states
         .iter()
         .cloned()
         .zip(model.initial.iter().map(|&v| Value::Float(v)))
         .collect();
 
-    let fields: HashMap<String, Value> = [
+    let fields: RecordMap = [
         ("states".to_string(), states),
         ("symbols".to_string(), symbols),
         ("initial".to_string(), Value::Record(Arc::new(initial))),
@@ -381,7 +381,7 @@ fn builtin_hmm_posterior(args: Vec<Value>) -> Result<Value> {
         .posterior(&observations)
         .into_iter()
         .map(|row| {
-            let fields: HashMap<String, Value> = model
+            let fields: RecordMap = model
                 .states
                 .iter()
                 .cloned()

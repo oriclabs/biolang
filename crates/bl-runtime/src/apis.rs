@@ -4,9 +4,9 @@
 //! avoiding per-call TLS handshake overhead.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
 
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::value::RecordMap;
 use bl_core::value::{Arity, Value};
 
 // ---------------------------------------------------------------------------
@@ -399,7 +399,11 @@ fn require_list<'a>(val: &'a Value, func: &str) -> Result<&'a Vec<Value>> {
 }
 
 fn api_err(e: bl_apis::ApiError) -> BioLangError {
-    BioLangError::runtime(ErrorKind::IOError, e.to_string(), None)
+    let kind = match e {
+        bl_apis::ApiError::Denied(_) => ErrorKind::PermissionDenied,
+        _ => ErrorKind::IOError,
+    };
+    BioLangError::runtime(kind, e.to_string(), None)
 }
 
 /// Run a blocking API call with a status indicator on stderr.
@@ -444,7 +448,7 @@ fn json_to_value(j: &serde_json::Value) -> Value {
             Value::List(arr.iter().map(json_to_value).collect::<Vec<_>>().into())
         }
         serde_json::Value::Object(obj) => {
-            let mut map = HashMap::new();
+            let mut map = RecordMap::new();
             for (k, v) in obj {
                 map.insert(k.clone(), json_to_value(v));
             }
@@ -553,7 +557,7 @@ fn builtin_ncbi_summary(args: Vec<Value>) -> Result<Value> {
     let items: Vec<Value> = docs
         .into_iter()
         .map(|d| {
-            let mut map = HashMap::new();
+            let mut map = RecordMap::new();
             map.insert("uid".to_string(), Value::Str(d.uid));
             for (k, v) in d.fields {
                 map.insert(k, json_to_value(&v));
@@ -581,7 +585,7 @@ fn builtin_ncbi_gene(args: Vec<Value>) -> Result<Value> {
             NCBI.with(|c| c.fetch_gene_summary(&[id.as_str()]))
         })?;
         if let Some(gene) = summaries.into_iter().next() {
-            let mut map = HashMap::new();
+            let mut map = RecordMap::new();
             map.insert("id".to_string(), Value::Str(gene.id));
             map.insert("symbol".to_string(), Value::Str(gene.symbol));
             map.insert("name".to_string(), Value::Str(gene.name));
@@ -654,7 +658,7 @@ fn builtin_ensembl_symbol(args: Vec<Value>) -> Result<Value> {
 }
 
 fn gene_to_record(gene: &bl_apis::ensembl::Gene) -> Value {
-    let mut map = HashMap::new();
+    let mut map = RecordMap::new();
     map.insert("id".to_string(), Value::Str(gene.id.clone()));
     map.insert("symbol".to_string(), Value::Str(gene.symbol.clone()));
     map.insert(
@@ -687,7 +691,7 @@ fn builtin_ensembl_sequence(args: Vec<Value>) -> Result<Value> {
     let seq = api_call(&format!("ensembl_sequence(\"{id}\")"), || {
         ENSEMBL.with(|c| c.sequence_by_id(id, seq_type))
     })?;
-    let mut map = HashMap::new();
+    let mut map = RecordMap::new();
     map.insert("id".to_string(), Value::Str(seq.id));
     map.insert("seq".to_string(), Value::Str(seq.seq));
     map.insert("molecule".to_string(), Value::Str(seq.molecule));
@@ -702,7 +706,7 @@ fn builtin_ensembl_vep(args: Vec<Value>) -> Result<Value> {
     let items: Vec<Value> = results
         .into_iter()
         .map(|r| {
-            let mut map = HashMap::new();
+            let mut map = RecordMap::new();
             map.insert("allele_string".to_string(), Value::Str(r.allele_string));
             map.insert(
                 "most_severe_consequence".to_string(),
@@ -712,7 +716,7 @@ fn builtin_ensembl_vep(args: Vec<Value>) -> Result<Value> {
                 .transcript_consequences
                 .into_iter()
                 .map(|tc| {
-                    let mut m = HashMap::new();
+                    let mut m = RecordMap::new();
                     m.insert("gene_id".to_string(), Value::Str(tc.gene_id));
                     m.insert("transcript_id".to_string(), Value::Str(tc.transcript_id));
                     m.insert("impact".to_string(), Value::Str(tc.impact));
@@ -766,7 +770,7 @@ fn builtin_uniprot_entry(args: Vec<Value>) -> Result<Value> {
 }
 
 fn protein_to_record(e: &bl_apis::uniprot::ProteinEntry) -> Value {
-    let mut map = HashMap::new();
+    let mut map = RecordMap::new();
     map.insert("accession".to_string(), Value::Str(e.accession.clone()));
     map.insert("name".to_string(), Value::Str(e.name.clone()));
     map.insert("organism".to_string(), Value::Str(e.organism.clone()));
@@ -804,7 +808,7 @@ fn builtin_uniprot_features(args: Vec<Value>) -> Result<Value> {
     let items: Vec<Value> = feats
         .into_iter()
         .map(|f| {
-            let mut map = HashMap::new();
+            let mut map = RecordMap::new();
             map.insert("type".to_string(), Value::Str(f.type_));
             map.insert("location".to_string(), Value::Str(f.location));
             map.insert("description".to_string(), Value::Str(f.description));
@@ -822,7 +826,7 @@ fn builtin_uniprot_go(args: Vec<Value>) -> Result<Value> {
     let items: Vec<Value> = terms
         .into_iter()
         .map(|t| {
-            let mut map = HashMap::new();
+            let mut map = RecordMap::new();
             map.insert("id".to_string(), Value::Str(t.id));
             map.insert("term".to_string(), Value::Str(t.term));
             map.insert("aspect".to_string(), Value::Str(t.aspect));
@@ -841,7 +845,7 @@ fn builtin_ucsc_genomes(_args: Vec<Value>) -> Result<Value> {
     let items: Vec<Value> = genomes
         .into_iter()
         .map(|g| {
-            let mut map = HashMap::new();
+            let mut map = RecordMap::new();
             map.insert("name".to_string(), Value::Str(g.name));
             map.insert("description".to_string(), Value::Str(g.description));
             map.insert("organism".to_string(), Value::Str(g.organism));
@@ -870,7 +874,7 @@ fn builtin_ucsc_tracks(args: Vec<Value>) -> Result<Value> {
     let items: Vec<Value> = tracks
         .into_iter()
         .map(|t| {
-            let mut map = HashMap::new();
+            let mut map = RecordMap::new();
             map.insert("name".to_string(), Value::Str(t.name));
             map.insert("short_label".to_string(), Value::Str(t.short_label));
             map.insert("long_label".to_string(), Value::Str(t.long_label));
@@ -940,7 +944,7 @@ fn builtin_kegg_find(args: Vec<Value>) -> Result<Value> {
     let items: Vec<Value> = entries
         .into_iter()
         .map(|e| {
-            let mut map = HashMap::new();
+            let mut map = RecordMap::new();
             map.insert("id".to_string(), Value::Str(e.id));
             map.insert("description".to_string(), Value::Str(e.description));
             Value::Record((map).into())
@@ -958,7 +962,7 @@ fn builtin_kegg_link(args: Vec<Value>) -> Result<Value> {
     let items: Vec<Value> = links
         .into_iter()
         .map(|l| {
-            let mut map = HashMap::new();
+            let mut map = RecordMap::new();
             map.insert("source".to_string(), Value::Str(l.source));
             map.insert("target".to_string(), Value::Str(l.target));
             Value::Record((map).into())
@@ -982,7 +986,7 @@ fn builtin_string_network(args: Vec<Value>) -> Result<Value> {
     let items: Vec<Value> = interactions
         .into_iter()
         .map(|i| {
-            let mut map = HashMap::new();
+            let mut map = RecordMap::new();
             map.insert("protein_a".to_string(), Value::Str(i.protein_a));
             map.insert("protein_b".to_string(), Value::Str(i.protein_b));
             map.insert("score".to_string(), Value::Float(i.score));
@@ -1003,7 +1007,7 @@ fn builtin_string_enrichment(args: Vec<Value>) -> Result<Value> {
     let items: Vec<Value> = enrichments
         .into_iter()
         .map(|e| {
-            let mut map = HashMap::new();
+            let mut map = RecordMap::new();
             map.insert("category".to_string(), Value::Str(e.category));
             map.insert("term".to_string(), Value::Str(e.term));
             map.insert("description".to_string(), Value::Str(e.description));
@@ -1025,7 +1029,7 @@ fn builtin_pdb_entry(args: Vec<Value>) -> Result<Value> {
     let entry = api_call(&format!("pdb_entry(\"{id}\")"), || {
         PDB.with(|c| c.entry(id))
     })?;
-    let mut map = HashMap::new();
+    let mut map = RecordMap::new();
     map.insert("id".to_string(), Value::Str(entry.id));
     map.insert("title".to_string(), Value::Str(entry.title));
     map.insert("method".to_string(), Value::Str(entry.method));
@@ -1054,7 +1058,7 @@ fn builtin_pdb_entity(args: Vec<Value>) -> Result<Value> {
     let ent = api_call(&format!("pdb_entity(\"{pdb_id}\", {entity_id})"), || {
         PDB.with(|c| c.entity(pdb_id, entity_id))
     })?;
-    let mut map = HashMap::new();
+    let mut map = RecordMap::new();
     map.insert("entity_id".into(), Value::Int(ent.entity_id as i64));
     map.insert("description".into(), Value::Str(ent.description));
     map.insert("entity_type".into(), Value::Str(ent.entity_type));
@@ -1080,7 +1084,7 @@ fn builtin_pdb_chains(args: Vec<Value>) -> Result<Value> {
     for i in 1..=10u32 {
         match PDB.with(|c| c.entity(pdb_id, i)) {
             Ok(ent) => {
-                let mut map = HashMap::new();
+                let mut map = RecordMap::new();
                 map.insert("entity_id".into(), Value::Int(ent.entity_id as i64));
                 map.insert("description".into(), Value::Str(ent.description));
                 map.insert("entity_type".into(), Value::Str(ent.entity_type));
@@ -1108,7 +1112,7 @@ fn builtin_pubmed_search(args: Vec<Value>) -> Result<Value> {
         NCBI.with(|c| c.search_pubmed(query, max))
     })?;
     let ids: Vec<Value> = result.ids.into_iter().map(Value::Str).collect();
-    let mut map = HashMap::new();
+    let mut map = RecordMap::new();
     map.insert("count".into(), Value::Int(result.count as i64));
     map.insert("ids".into(), Value::List((ids).into()));
     Ok(Value::Record((map).into()))
@@ -1134,7 +1138,7 @@ fn builtin_reactome_search(args: Vec<Value>) -> Result<Value> {
     let items: Vec<Value> = entries
         .into_iter()
         .map(|e| {
-            let mut map = HashMap::new();
+            let mut map = RecordMap::new();
             map.insert("id".to_string(), Value::Str(e.id));
             map.insert("name".to_string(), Value::Str(e.name));
             map.insert("schema_class".to_string(), Value::Str(e.schema_class));
@@ -1158,7 +1162,7 @@ fn builtin_reactome_pathways(args: Vec<Value>) -> Result<Value> {
     let items: Vec<Value> = pathways
         .into_iter()
         .map(|p| {
-            let mut map = HashMap::new();
+            let mut map = RecordMap::new();
             map.insert("id".to_string(), Value::Str(p.id));
             map.insert("name".to_string(), Value::Str(p.name));
             map.insert("species".to_string(), Value::Str(p.species));
@@ -1177,7 +1181,7 @@ fn builtin_go_term(args: Vec<Value>) -> Result<Value> {
     let term = api_call(&format!("go_term(\"{go_id}\")"), || {
         GO.with(|c| c.term(go_id))
     })?;
-    let mut map = HashMap::new();
+    let mut map = RecordMap::new();
     map.insert("id".to_string(), Value::Str(term.id));
     map.insert("name".to_string(), Value::Str(term.name));
     map.insert("aspect".to_string(), Value::Str(term.aspect));
@@ -1199,7 +1203,7 @@ fn builtin_go_annotations(args: Vec<Value>) -> Result<Value> {
     let items: Vec<Value> = annotations
         .into_iter()
         .map(|a| {
-            let mut map = HashMap::new();
+            let mut map = RecordMap::new();
             map.insert("go_id".to_string(), Value::Str(a.go_id));
             map.insert("go_name".to_string(), Value::Str(a.go_name));
             map.insert("aspect".to_string(), Value::Str(a.aspect));
@@ -1231,7 +1235,7 @@ fn builtin_go_traversal(args: Vec<Value>, method: &str) -> Result<Value> {
     let items: Vec<Value> = terms
         .into_iter()
         .map(|t| {
-            let mut map = HashMap::new();
+            let mut map = RecordMap::new();
             map.insert("id".to_string(), Value::Str(t.id));
             map.insert("name".to_string(), Value::Str(t.name));
             map.insert("aspect".to_string(), Value::Str(t.aspect));
@@ -1253,7 +1257,7 @@ fn builtin_cosmic_gene(args: Vec<Value>) -> Result<Value> {
     let items: Vec<Value> = mutations
         .into_iter()
         .map(|m| {
-            let mut map = HashMap::new();
+            let mut map = RecordMap::new();
             map.insert("id".to_string(), Value::Str(m.id));
             map.insert("gene".to_string(), Value::Str(m.gene));
             map.insert("cds".to_string(), Value::Str(m.cds));
@@ -1284,7 +1288,7 @@ fn builtin_datasets_gene(args: Vec<Value>) -> Result<Value> {
     let items: Vec<Value> = genes
         .into_iter()
         .map(|g| {
-            let mut map = HashMap::new();
+            let mut map = RecordMap::new();
             map.insert("gene_id".to_string(), Value::Str(g.gene_id));
             map.insert("symbol".to_string(), Value::Str(g.symbol));
             map.insert("description".to_string(), Value::Str(g.description));
@@ -1310,7 +1314,7 @@ fn bc_image_uri(img: &bl_apis::biocontainers::ContainerImage) -> String {
 }
 
 fn bc_tool_to_summary(t: &bl_apis::biocontainers::Tool) -> Value {
-    let mut rec = HashMap::new();
+    let mut rec = RecordMap::new();
     rec.insert("name".into(), Value::Str(t.name.clone()));
     rec.insert("description".into(), Value::Str(t.description.clone()));
     rec.insert("organization".into(), Value::Str(t.organization.clone()));
@@ -1362,7 +1366,7 @@ fn builtin_biocontainers_info(args: Vec<Value>) -> Result<Value> {
     let tool = api_call(&format!("biocontainers_info(\"{name}\")"), || {
         BIOCONTAINERS.with(|c| c.tool_info(name))
     })?;
-    let mut rec = HashMap::new();
+    let mut rec = RecordMap::new();
     rec.insert("name".into(), Value::Str(tool.name.clone()));
     rec.insert("description".into(), Value::Str(tool.description.clone()));
     rec.insert("organization".into(), Value::Str(tool.organization.clone()));
@@ -1380,13 +1384,13 @@ fn builtin_biocontainers_info(args: Vec<Value>) -> Result<Value> {
         .versions
         .iter()
         .map(|v| {
-            let mut vm = HashMap::new();
+            let mut vm = RecordMap::new();
             vm.insert("version".into(), Value::Str(v.name.clone()));
             let images: Vec<Value> = v
                 .images
                 .iter()
                 .map(|img| {
-                    let mut im = HashMap::new();
+                    let mut im = RecordMap::new();
                     im.insert("registry".into(), Value::Str(img.registry_host.clone()));
                     im.insert("image".into(), Value::Str(img.image_name.clone()));
                     im.insert("type".into(), Value::Str(img.image_type.clone()));
@@ -1427,7 +1431,7 @@ fn builtin_biocontainers_versions(args: Vec<Value>) -> Result<Value> {
     let items: Vec<Value> = versions
         .iter()
         .map(|v| {
-            let mut vm = HashMap::new();
+            let mut vm = RecordMap::new();
             vm.insert("version".into(), Value::Str(v.name.clone()));
             let images: Vec<Value> = v
                 .images
@@ -1446,7 +1450,7 @@ fn builtin_biocontainers_versions(args: Vec<Value>) -> Result<Value> {
 // ---------------------------------------------------------------------------
 
 fn pipeline_summary_to_value(p: &bl_apis::nfcore::PipelineSummary) -> Value {
-    let mut rec = HashMap::new();
+    let mut rec = RecordMap::new();
     rec.insert("name".into(), Value::Str(p.name.clone()));
     rec.insert("description".into(), Value::Str(p.description.clone()));
     rec.insert("stars".into(), Value::Int(p.stargazers_count as i64));
@@ -1538,7 +1542,7 @@ fn builtin_nfcore_info(args: Vec<Value>) -> Result<Value> {
         NFCORE.with(|c| c.pipeline_info(name))
     })?;
 
-    let mut map = HashMap::new();
+    let mut map = RecordMap::new();
     map.insert("name".into(), Value::Str(detail.name));
     map.insert("full_name".into(), Value::Str(detail.full_name));
     map.insert("description".into(), Value::Str(detail.description));
@@ -1580,7 +1584,7 @@ fn builtin_nfcore_releases(args: Vec<Value>) -> Result<Value> {
     let items: Vec<Value> = releases
         .into_iter()
         .map(|r| {
-            let mut map = HashMap::new();
+            let mut map = RecordMap::new();
             map.insert("tag".into(), Value::Str(r.tag_name));
             map.insert("published_at".into(), Value::Str(r.published_at));
             Value::Record((map).into())
@@ -1614,14 +1618,14 @@ fn builtin_nfcore_params(args: Vec<Value>) -> Result<Value> {
         return Ok(json_to_value(schema));
     };
 
-    let mut groups = HashMap::new();
+    let mut groups = RecordMap::new();
     for (group_name, group_val) in defs_obj {
         let Some(props) = group_val.get("properties").and_then(|p| p.as_object()) else {
             continue;
         };
         let mut param_list = Vec::new();
         for (param_name, param_val) in props {
-            let mut rec = HashMap::new();
+            let mut rec = RecordMap::new();
             rec.insert("name".into(), Value::Str(param_name.clone()));
             rec.insert(
                 "type".into(),
@@ -1649,7 +1653,7 @@ fn builtin_nfcore_params(args: Vec<Value>) -> Result<Value> {
 // ---------------------------------------------------------------------------
 
 fn galaxy_repo_to_value(r: &bl_apis::galaxy::Repository) -> Value {
-    let mut rec = HashMap::new();
+    let mut rec = RecordMap::new();
     rec.insert("name".into(), Value::Str(r.name.clone()));
     rec.insert("owner".into(), Value::Str(r.owner.clone()));
     rec.insert("description".into(), Value::Str(r.description.clone()));
@@ -1695,7 +1699,7 @@ fn builtin_galaxy_categories(_args: Vec<Value>) -> Result<Value> {
     let items: Vec<Value> = cats
         .iter()
         .map(|cat| {
-            let mut rec = HashMap::new();
+            let mut rec = RecordMap::new();
             rec.insert("name".into(), Value::Str(cat.name.clone()));
             rec.insert("description".into(), Value::Str(cat.description.clone()));
             Value::Record((rec).into())
@@ -1710,7 +1714,7 @@ fn builtin_galaxy_tool(args: Vec<Value>) -> Result<Value> {
     let repo = api_call(&format!("galaxy_tool(\"{owner}\", \"{name}\")"), || {
         GALAXY.with(|c| c.repository_info(owner, name))
     })?;
-    let mut rec = HashMap::new();
+    let mut rec = RecordMap::new();
     rec.insert("name".into(), Value::Str(repo.name.clone()));
     rec.insert("owner".into(), Value::Str(repo.owner.clone()));
     rec.insert("description".into(), Value::Str(repo.description.clone()));
@@ -1736,7 +1740,7 @@ fn builtin_galaxy_tool(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_api_endpoints() -> Result<Value> {
     use bl_apis::config::resolve_url;
-    let mut rec = HashMap::new();
+    let mut rec = RecordMap::new();
     rec.insert(
         "ncbi".into(),
         Value::Str(resolve_url(
@@ -1893,7 +1897,7 @@ fn builtin_bio_icon(args: Vec<Value>) -> Result<Value> {
         "equipment",
     ];
 
-    let mut map = HashMap::new();
+    let mut map = RecordMap::new();
     map.insert("name".into(), Value::Str(name.to_string()));
     map.insert("url".into(), Value::Str(url));
     map.insert(
@@ -1918,7 +1922,7 @@ fn builtin_bio_icon(args: Vec<Value>) -> Result<Value> {
 // ---------------------------------------------------------------------------
 
 fn geo_series_to_value(s: &bl_apis::geo::GeoSeries) -> Value {
-    let mut map = HashMap::new();
+    let mut map = RecordMap::new();
     map.insert("accession".into(), Value::Str(s.accession.clone()));
     map.insert("title".into(), Value::Str(s.title.clone()));
     map.insert("summary".into(), Value::Str(s.summary.clone()));
@@ -1978,7 +1982,7 @@ fn builtin_geo_samples(args: Vec<Value>) -> Result<Value> {
     let items: Vec<Value> = samples
         .into_iter()
         .map(|s| {
-            let mut map = HashMap::new();
+            let mut map = RecordMap::new();
             map.insert("accession".into(), Value::Str(s.accession));
             map.insert("title".into(), Value::Str(s.title));
             map.insert("source".into(), Value::Str(s.source));
@@ -2012,7 +2016,7 @@ fn builtin_geo_platforms(args: Vec<Value>) -> Result<Value> {
     let items: Vec<Value> = platforms
         .into_iter()
         .map(|p| {
-            let mut map = HashMap::new();
+            let mut map = RecordMap::new();
             map.insert("accession".into(), Value::Str(p.accession));
             map.insert("title".into(), Value::Str(p.title));
             map.insert("organism".into(), Value::Str(p.organism));
@@ -2038,7 +2042,7 @@ fn builtin_cbio_studies(args: Vec<Value>) -> Result<Value> {
     let items: Vec<Value> = studies
         .into_iter()
         .map(|s| {
-            let mut map = HashMap::new();
+            let mut map = RecordMap::new();
             map.insert("study_id".into(), Value::Str(s.study_id));
             map.insert("name".into(), Value::Str(s.name));
             map.insert("description".into(), Value::Str(s.description));
@@ -2061,7 +2065,7 @@ fn builtin_cbio_mutations(args: Vec<Value>) -> Result<Value> {
     let items: Vec<Value> = muts
         .into_iter()
         .map(|m| {
-            let mut map = HashMap::new();
+            let mut map = RecordMap::new();
             map.insert("sample_id".into(), Value::Str(m.sample_id));
             map.insert("gene".into(), Value::Str(m.gene));
             map.insert("protein_change".into(), Value::Str(m.protein_change));
@@ -2088,7 +2092,7 @@ fn builtin_cbio_clinical(args: Vec<Value>) -> Result<Value> {
     let items: Vec<Value> = data
         .into_iter()
         .map(|d| {
-            let mut map = HashMap::new();
+            let mut map = RecordMap::new();
             map.insert("sample_id".into(), Value::Str(d.sample_id));
             map.insert("patient_id".into(), Value::Str(d.patient_id));
             map.insert("attribute".into(), Value::Str(d.attribute));
@@ -2114,7 +2118,7 @@ fn builtin_cbio_expression(args: Vec<Value>) -> Result<Value> {
     let items: Vec<Value> = expr
         .into_iter()
         .map(|e| {
-            let mut map = HashMap::new();
+            let mut map = RecordMap::new();
             map.insert("sample_id".into(), Value::Str(e.sample_id));
             map.insert("gene".into(), Value::Str(e.gene));
             map.insert("value".into(), Value::Float(e.value));
@@ -2129,7 +2133,7 @@ fn builtin_cbio_expression(args: Vec<Value>) -> Result<Value> {
 // ---------------------------------------------------------------------------
 
 fn gnomad_variant_to_value(v: &bl_apis::gnomad::GnomadVariant) -> Value {
-    let mut map = HashMap::new();
+    let mut map = RecordMap::new();
     map.insert("variant_id".into(), Value::Str(v.variant_id.clone()));
     map.insert("chrom".into(), Value::Str(v.chrom.clone()));
     map.insert("pos".into(), Value::Int(v.pos as i64));
@@ -2169,7 +2173,7 @@ fn builtin_gnomad_gene(args: Vec<Value>) -> Result<Value> {
     let result = api_call(&format!("gnomad_gene(\"{gene}\")"), || {
         GNOMAD.with(|c| c.gene_variants(gene, dataset))
     })?;
-    let mut map = HashMap::new();
+    let mut map = RecordMap::new();
     map.insert("gene_id".into(), Value::Str(result.gene_id));
     map.insert("gene_name".into(), Value::Str(result.gene_name));
     map.insert(
@@ -2199,7 +2203,7 @@ fn builtin_gnomad_populations(args: Vec<Value>) -> Result<Value> {
     let items: Vec<Value> = pops
         .into_iter()
         .map(|p| {
-            let mut map = HashMap::new();
+            let mut map = RecordMap::new();
             map.insert("population".into(), Value::Str(p.population));
             map.insert("af".into(), Value::Float(p.af));
             map.insert("ac".into(), Value::Int(p.ac as i64));
@@ -2220,7 +2224,7 @@ fn builtin_gtex_tissues(_args: Vec<Value>) -> Result<Value> {
     let items: Vec<Value> = tissues
         .into_iter()
         .map(|t| {
-            let mut map = HashMap::new();
+            let mut map = RecordMap::new();
             map.insert("tissue_id".into(), Value::Str(t.tissue_id));
             map.insert("tissue_name".into(), Value::Str(t.tissue_name));
             map.insert("tissue_site".into(), Value::Str(t.tissue_site));
@@ -2233,7 +2237,7 @@ fn builtin_gtex_tissues(_args: Vec<Value>) -> Result<Value> {
 }
 
 fn gtex_expr_to_value(e: &bl_apis::gtex::TissueExpression) -> Value {
-    let mut map = HashMap::new();
+    let mut map = RecordMap::new();
     map.insert("gencode_id".into(), Value::Str(e.gencode_id.clone()));
     map.insert("gene_symbol".into(), Value::Str(e.gene_symbol.clone()));
     map.insert("tissue_id".into(), Value::Str(e.tissue_id.clone()));
@@ -2283,7 +2287,7 @@ fn builtin_gtex_eqtls(args: Vec<Value>) -> Result<Value> {
     let items: Vec<Value> = eqtls
         .into_iter()
         .map(|e| {
-            let mut map = HashMap::new();
+            let mut map = RecordMap::new();
             map.insert("gencode_id".into(), Value::Str(e.gencode_id));
             map.insert("gene_symbol".into(), Value::Str(e.gene_symbol));
             map.insert("tissue_id".into(), Value::Str(e.tissue_id));
@@ -2309,7 +2313,7 @@ fn builtin_ot_target(args: Vec<Value>) -> Result<Value> {
     let info = api_call(&format!("ot_target(\"{gene_id}\")"), || {
         OPENTARGETS.with(|c| c.target(gene_id))
     })?;
-    let mut map = HashMap::new();
+    let mut map = RecordMap::new();
     map.insert("id".into(), Value::Str(info.id));
     map.insert("approved_symbol".into(), Value::Str(info.approved_symbol));
     map.insert("approved_name".into(), Value::Str(info.approved_name));
@@ -2332,7 +2336,7 @@ fn builtin_ot_associations(args: Vec<Value>) -> Result<Value> {
     let items: Vec<Value> = assocs
         .into_iter()
         .map(|a| {
-            let mut map = HashMap::new();
+            let mut map = RecordMap::new();
             map.insert("disease_id".into(), Value::Str(a.disease_id));
             map.insert("disease_name".into(), Value::Str(a.disease_name));
             map.insert("score".into(), Value::Float(a.score));
@@ -2351,7 +2355,7 @@ fn builtin_ot_drugs(args: Vec<Value>) -> Result<Value> {
     let items: Vec<Value> = drugs
         .into_iter()
         .map(|d| {
-            let mut map = HashMap::new();
+            let mut map = RecordMap::new();
             map.insert("id".into(), Value::Str(d.id));
             map.insert("name".into(), Value::Str(d.name));
             map.insert("molecule_type".into(), Value::Str(d.molecule_type));
@@ -2374,7 +2378,7 @@ fn builtin_ot_safety(args: Vec<Value>) -> Result<Value> {
     let items: Vec<Value> = events
         .into_iter()
         .map(|e| {
-            let mut map = HashMap::new();
+            let mut map = RecordMap::new();
             map.insert("event".into(), Value::Str(e.event));
             map.insert(
                 "effects".into(),
@@ -2407,7 +2411,7 @@ fn builtin_ot_safety(args: Vec<Value>) -> Result<Value> {
 // ---------------------------------------------------------------------------
 
 fn clinvar_variant_to_value(v: &bl_apis::clinvar::ClinVarVariant) -> Value {
-    let mut map = HashMap::new();
+    let mut map = RecordMap::new();
     map.insert("uid".into(), Value::Str(v.uid.clone()));
     map.insert(
         "variation_name".into(),
@@ -2650,7 +2654,7 @@ fn builtin_paper_score(args: Vec<Value>) -> Result<Value> {
         .map(|kw| Value::Str(kw.to_string()))
         .collect();
 
-    let mut map = HashMap::new();
+    let mut map = RecordMap::new();
     map.insert("pmid".into(), Value::Str(pmid));
     map.insert("title".into(), Value::Str(title));
     map.insert("journal".into(), Value::Str(source));

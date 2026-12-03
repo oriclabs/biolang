@@ -1,4 +1,5 @@
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::value::RecordMap;
 use bl_core::value::{Arity, Table, Value};
 use std::collections::HashMap;
 
@@ -99,7 +100,7 @@ fn normalize_plot_args(args: Vec<Value>) -> Vec<Value> {
             for key in &["data", "values"] {
                 if let Some(data) = map.get(*key) {
                     let mut opts = map.as_ref().clone();
-                    opts.remove(*key);
+                    opts.shift_remove(*key);
                     if opts.is_empty() {
                         return vec![data.clone()];
                     }
@@ -156,7 +157,7 @@ pub fn call_plot_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
 // ── SVG Infrastructure ──────────────────────────────────────────
 
 pub(crate) fn get_opt_str<'a>(
-    opts: &'a HashMap<String, Value>,
+    opts: &'a RecordMap,
     key: &str,
     default: &'a str,
 ) -> &'a str {
@@ -170,24 +171,24 @@ pub(crate) fn get_opt_str<'a>(
 /// quick look at data and useless in a figure meant to teach or to publish,
 /// where the whole job of an axis is to say what was measured and in what unit.
 /// Every plot here that draws an axis honours these two options.
-pub(crate) fn axis_label(opts: &HashMap<String, Value>, key: &str, default: &str) -> String {
+pub(crate) fn axis_label(opts: &RecordMap, key: &str, default: &str) -> String {
     opts.get(key)
         .and_then(|value| value.as_str())
         .unwrap_or(default)
         .to_string()
 }
 
-pub(crate) fn get_opt_f64(opts: &HashMap<String, Value>, key: &str, default: f64) -> f64 {
+pub(crate) fn get_opt_f64(opts: &RecordMap, key: &str, default: f64) -> f64 {
     opts.get(key).and_then(|v| v.as_float()).unwrap_or(default)
 }
 
-pub(crate) fn parse_options(args: &[Value]) -> HashMap<String, Value> {
+pub(crate) fn parse_options(args: &[Value]) -> RecordMap {
     if args.len() > 1 {
         if let Value::Record(map) = &args[1] {
             return (map).as_ref().clone();
         }
     }
-    HashMap::new()
+    RecordMap::new()
 }
 
 pub(crate) fn extract_table_col(table: &Table, col: &str) -> Result<Vec<f64>> {
@@ -266,7 +267,7 @@ pub(crate) fn require_table<'a>(val: &'a Value, func: &str) -> Result<&'a Table>
 /// separately and placing them side by side is not the same picture: each panel
 /// gets its own scale, so the comparison the figure exists to make is the one
 /// thing it cannot show.
-fn series_columns(opts: &HashMap<String, Value>, fallback: &str) -> Vec<String> {
+fn series_columns(opts: &RecordMap, fallback: &str) -> Vec<String> {
     let named: Vec<String> = match opts.get("y") {
         Some(Value::List(items)) => items
             .iter()
@@ -288,7 +289,7 @@ fn is_plot_grid_spec(value: &Value) -> bool {
             && matches!(map.get("plot"), Some(Value::Str(plot)) if plot == "plot-grid"))
 }
 
-fn plot_grid_spec_value(value: &Value, opts: &HashMap<String, Value>) -> Result<Value> {
+fn plot_grid_spec_value(value: &Value, opts: &RecordMap) -> Result<Value> {
     let Value::List(items) = value else {
         return Err(BioLangError::type_error(
             format!(
@@ -497,7 +498,7 @@ fn plot_grid_spec_value(value: &Value, opts: &HashMap<String, Value>) -> Result<
         }
     };
     Ok(Value::Record(
-        HashMap::from([
+        RecordMap::from([
             ("schema".into(), Value::Str(PLOT_SPEC_SCHEMA.into())),
             ("kind".into(), Value::Str("figure-composition".into())),
             ("plot".into(), Value::Str("plot-grid".into())),
@@ -529,7 +530,7 @@ fn plot_grid_spec_value(value: &Value, opts: &HashMap<String, Value>) -> Result<
             (
                 "options".into(),
                 Value::Record(
-                    HashMap::from([
+                    RecordMap::from([
                         ("width".into(), Value::Float(width)),
                         ("height".into(), Value::Float(height)),
                         ("columns".into(), Value::Int(columns as i64)),
@@ -551,7 +552,7 @@ fn plot_grid_spec_value(value: &Value, opts: &HashMap<String, Value>) -> Result<
             (
                 "provenance".into(),
                 Value::Record(
-                    HashMap::from([
+                    RecordMap::from([
                         ("panel_count".into(), Value::Int(items.len() as i64)),
                         ("layout".into(), Value::Str("equal_cells".into())),
                         ("child_svg_frozen".into(), Value::Bool(true)),
@@ -567,7 +568,7 @@ fn plot_grid_spec_value(value: &Value, opts: &HashMap<String, Value>) -> Result<
 
 fn render_plot_grid_spec_value(
     value: &Value,
-    render_options: &HashMap<String, Value>,
+    render_options: &RecordMap,
 ) -> Result<Value> {
     let Value::Record(map) = value else {
         return Err(BioLangError::runtime(
@@ -850,7 +851,7 @@ fn builtin_plot_grid(args: Vec<Value>) -> Result<Value> {
 
 fn render_plot_spec_value(
     spec: &CartesianPlotSpec,
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
 ) -> Result<Value> {
     let format = get_opt_str(opts, "format", "svg").to_ascii_lowercase();
     if format == "spec" || format == "data" {
@@ -1011,8 +1012,8 @@ fn builtin_plot(args: Vec<Value>) -> Result<Value> {
                         .collect();
                     let table = Value::Table(Table::new(vec!["x".into(), "y".into()], rows));
                     let mut opts = map.as_ref().clone();
-                    opts.remove("x");
-                    opts.remove("y");
+                    opts.shift_remove("x");
+                    opts.shift_remove("y");
                     if opts.is_empty() {
                         vec![table]
                     } else {
@@ -1656,7 +1657,7 @@ mod palette_tests {
 mod axis_label_tests {
     use super::{axis_label, call_plot_builtin};
     use bl_core::value::Value;
-    use std::collections::HashMap;
+    use bl_core::value::RecordMap;
     use std::sync::Arc;
 
     // The defaults ("Value", "Count") are what a histogram draws when nobody
@@ -1666,7 +1667,7 @@ mod axis_label_tests {
     // warning. Anything building teaching or publication figures had to
     // string-replace the rendered SVG afterwards.
 
-    fn options(pairs: &[(&str, &str)]) -> HashMap<String, Value> {
+    fn options(pairs: &[(&str, &str)]) -> RecordMap {
         pairs
             .iter()
             .map(|(k, v)| ((*k).to_string(), Value::Str((*v).into())))
@@ -1684,7 +1685,7 @@ mod axis_label_tests {
 
     #[test]
     fn the_default_is_used_when_no_label_is_given() {
-        assert_eq!(axis_label(&HashMap::new(), "xlabel", "Value"), "Value");
+        assert_eq!(axis_label(&RecordMap::new(), "xlabel", "Value"), "Value");
     }
 
     #[test]
@@ -1692,7 +1693,7 @@ mod axis_label_tests {
         let values = Value::List(Arc::new(
             (1..=40).map(|n| Value::Float(f64::from(n))).collect(),
         ));
-        let mut opts = HashMap::new();
+        let mut opts = RecordMap::new();
         opts.insert("xlabel".to_string(), Value::Str("waiting (minutes)".into()));
         opts.insert("ylabel".to_string(), Value::Str("eruptions".into()));
 
@@ -1723,7 +1724,7 @@ mod axis_label_tests {
         let values = Value::List(Arc::new(
             [1.0, 1.0, 1.0, 2.0].into_iter().map(Value::Float).collect(),
         ));
-        let opts = Value::Record(Arc::new(HashMap::from([
+        let opts = Value::Record(Arc::new(RecordMap::from([
             ("bins".to_string(), Value::Int(2)),
             ("theme".to_string(), Value::Str("ggplot".into())),
         ])));
@@ -1750,9 +1751,9 @@ mod axis_label_tests {
 
 #[cfg(test)]
 mod distribution_plot_tests {
+    use bl_core::value::RecordMap;
     use super::{call_plot_builtin, silverman_bandwidth};
     use bl_core::value::Value;
-    use std::collections::HashMap;
     use std::sync::Arc;
 
     // `ecdf_plot` and `density_plot` are the two ways of showing a distribution
@@ -1765,7 +1766,7 @@ mod distribution_plot_tests {
     }
 
     fn options(pairs: &[(&str, Value)]) -> Value {
-        let mut record = HashMap::new();
+        let mut record = RecordMap::new();
         for (key, value) in pairs {
             record.insert((*key).to_string(), value.clone());
         }
@@ -1929,9 +1930,9 @@ mod distribution_plot_tests {
 
 #[cfg(test)]
 mod series_and_box_tests {
+    use bl_core::value::RecordMap;
     use super::{call_plot_builtin, quantile_type7};
     use bl_core::value::{Table, Value};
-    use std::collections::HashMap;
     use std::sync::Arc;
 
     // Two things a plot could not do: draw more than one series on one pair of
@@ -1947,7 +1948,7 @@ mod series_and_box_tests {
     }
 
     fn options(pairs: &[(&str, Value)]) -> Value {
-        let mut record = HashMap::new();
+        let mut record = RecordMap::new();
         for (key, value) in pairs {
             record.insert((*key).to_string(), value.clone());
         }

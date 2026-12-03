@@ -1,5 +1,6 @@
 use bio_core::alignment::{self, AlignMode, AlignParams};
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::value::RecordMap;
 use bl_core::value::{Arity, Value};
 use std::collections::HashMap;
 use std::io::Write as IoWrite;
@@ -101,7 +102,7 @@ fn builtin_align(args: Vec<Value>) -> Result<Value> {
 
     let result = alignment::align(&seq1, &seq2, &params);
 
-    let mut record = HashMap::new();
+    let mut record = RecordMap::new();
     record.insert("aligned1".to_string(), Value::Str(result.aligned1));
     record.insert("aligned2".to_string(), Value::Str(result.aligned2));
     record.insert("score".to_string(), Value::Int(result.score as i64));
@@ -286,14 +287,14 @@ fn builtin_msa(args: Vec<Value>) -> Result<Value> {
     let seqs = extract_sequences(list, "msa")?;
 
     // Parse optional opts
-    let _opts: HashMap<String, Value> = if args.len() > 1 {
+    let _opts: RecordMap = if args.len() > 1 {
         if let Value::Record(o) = &args[1] {
             (**o).clone()
         } else {
-            HashMap::new()
+            RecordMap::new()
         }
     } else {
-        HashMap::new()
+        RecordMap::new()
     };
 
     // Try external tools first, then fall back to progressive alignment
@@ -388,7 +389,7 @@ fn parse_aligned_fasta(fasta: &str) -> std::result::Result<Value, String> {
     let length = sequences.first().map(|s| s.len()).unwrap_or(0);
     let n_seqs = sequences.len();
 
-    let mut record = HashMap::new();
+    let mut record = RecordMap::new();
     record.insert(
         "sequences".to_string(),
         Value::List(
@@ -453,7 +454,7 @@ fn progressive_align(seqs: &[(String, String)]) -> Result<Value> {
     let n_seqs = aligned.len();
     let length = max_len;
 
-    let mut record = HashMap::new();
+    let mut record = RecordMap::new();
     record.insert(
         "sequences".to_string(),
         Value::List(

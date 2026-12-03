@@ -1,6 +1,6 @@
 use bl_core::value::Value;
+use bl_core::value::RecordMap;
 use bl_runtime::json::{call_json_builtin, json_to_value, value_to_json};
-use std::collections::HashMap;
 
 // ── json_parse ───────────────────────────────────────────────────
 
@@ -188,7 +188,7 @@ fn test_json_parse_empty_string() {
 
 #[test]
 fn test_json_stringify_record() {
-    let mut map = HashMap::new();
+    let mut map = RecordMap::new();
     map.insert("x".to_string(), Value::Int(42));
     let result = call_json_builtin("json_stringify", vec![Value::Record((map).into())]).unwrap();
     if let Value::Str(s) = result {
@@ -269,13 +269,13 @@ fn test_json_stringify_list_mixed_types() {
 
 #[test]
 fn test_json_stringify_deeply_nested_record() {
-    let mut inner = HashMap::new();
+    let mut inner = RecordMap::new();
     inner.insert("z".to_string(), Value::Int(99));
 
-    let mut middle = HashMap::new();
+    let mut middle = RecordMap::new();
     middle.insert("b".to_string(), Value::Record((inner).into()));
 
-    let mut outer = HashMap::new();
+    let mut outer = RecordMap::new();
     outer.insert("a".to_string(), Value::Record((middle).into()));
 
     let result = call_json_builtin("json_stringify", vec![Value::Record((outer).into())]).unwrap();
@@ -301,7 +301,7 @@ fn test_json_stringify_empty_list() {
 fn test_json_stringify_empty_record() {
     let result = call_json_builtin(
         "json_stringify",
-        vec![Value::Record((HashMap::new()).into())],
+        vec![Value::Record(RecordMap::new().into())],
     )
     .unwrap();
     if let Value::Str(s) = &result {
@@ -324,7 +324,7 @@ fn test_json_roundtrip_list() {
 
 #[test]
 fn test_json_roundtrip_record() {
-    let mut map = HashMap::new();
+    let mut map = RecordMap::new();
     map.insert("name".to_string(), Value::Str("test".into()));
     map.insert("value".to_string(), Value::Int(42));
     map.insert("flag".to_string(), Value::Bool(false));
@@ -344,13 +344,13 @@ fn test_json_roundtrip_record() {
 
 #[test]
 fn test_json_roundtrip_nested() {
-    let mut inner = HashMap::new();
+    let mut inner = RecordMap::new();
     inner.insert(
         "items".to_string(),
         Value::List((vec![Value::Int(1), Value::Int(2)]).into()),
     );
 
-    let mut outer = HashMap::new();
+    let mut outer = RecordMap::new();
     outer.insert("data".to_string(), Value::Record((inner).into()));
     outer.insert("count".to_string(), Value::Int(2));
 

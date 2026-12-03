@@ -1,0 +1,333 @@
+//! Core language behaviour that used to be wrong: record equality, filtered
+//! comprehensions, enum variants in `match`, where builtin errors point, and
+//! integer overflow.
+
+use bl_core::error::{BioLangError, ErrorKind};
+use bl_core::value::Value;
+use bl_lexer::Lexer;
+use bl_parser::Parser;
+use bl_runtime::Interpreter;
+
+fn run(code: &str) -> Result<Value, BioLangError> {
+    let tokens = Lexer::new(code).tokenize().unwrap();
+    let parsed = Parser::new(tokens).parse().unwrap();
+    assert!(parsed.errors.is_empty(), "{code}: {:?}", parsed.errors);
+    Interpreter::new().run(&parsed.program)
+}
+
+fn shown(code: &str) -> String {
+    match run(code) {
+        Ok(value) => format!("{value}"),
+        Err(error) => panic!("`{code}` failed: {error}"),
+    }
+}
+
+// ── records compare by content ──────────────────────────────────────────
+
+#[test]
+fn records_with_the_same_fields_are_equal() {
+    assert_eq!(shown("{a: 1, b: \"x\"} == {a: 1, b: \"x\"}"), "true");
+    assert_eq!(shown("let r = {a: 1}\nr == r"), "true");
+    assert_eq!(shown("{a: 1} != {a: 1}"), "false");
+}
+
+#[test]
+fn field_order_does_not_affect_record_equality() {
+    assert_eq!(shown("{a: 1, b: 2} == {b: 2, a: 1}"), "true");
+}
+
+#[test]
+fn records_that_differ_are_not_equal() {
+    assert_eq!(shown("{a: 1} == {a: 2}"), "false");
+    assert_eq!(shown("{a: 1} == {b: 1}"), "false");
+    assert_eq!(shown("{a: 1} == {a: 1, b: 2}"), "false");
+    assert_eq!(shown("{a: 1} == 1"), "false");
+}
+
+#[test]
+fn equality_reaches_into_nested_records_and_lists() {
+    assert_eq!(shown("[{a: 1}, {a: 2}] == [{a: 1}, {a: 2}]"), "true");
+    assert_eq!(shown("{a: {b: [1, 2]}} == {a: {b: [1, 2]}}"), "true");
+    assert_eq!(shown("{a: {b: [1, 2]}} == {a: {b: [1, 3]}}"), "false");
+}
+
+// ── comprehensions with a filter ────────────────────────────────────────
+
+#[test]
+fn a_list_comprehension_takes_an_if_filter() {
+    assert_eq!(shown("let xs = [1, 2, 3]\n[x * 2 for x in xs if x > 1]"), "[4, 6]");
+    assert_eq!(shown("[x for x in [1, 2, 3, 4] if x % 2 == 0]"), "[2, 4]");
+}
+
+#[test]
+fn a_conditional_value_still_works_at_the_head_of_a_comprehension() {
+    assert_eq!(
+        shown("[x if x > 1 else 0 for x in [1, 2, 3]]"),
+        "[0, 2, 3]"
+    );
+    assert_eq!(
+        shown("[x if x > 1 else 0 for x in [1, 2, 3] if x < 3]"),
+        "[0, 2]"
+    );
+}
+
+#[test]
+fn a_map_comprehension_takes_an_if_filter() {
+    // The key is an expression in a comprehension: here the loop variable.
+    assert_eq!(
+        shown("let m = {x: len(x) for x in [\"a\", \"bb\", \"ccc\"] if len(x) > 1}
+len(keys(m))"),
+        "2"
+    );
+}
+
+// ── enum variants in match ──────────────────────────────────────────────
+
+const COLOR: &str = "enum Color { Red, Green, Blue }\n";
+
+#[test]
+fn a_bare_variant_in_a_match_arm_matches_only_that_variant() {
+    for (value, expected) in [("Red", "red"), ("Green", "green"), ("Blue", "blue")] {
+        let code = format!(
+            "{COLOR}match {value} {{ Red => \"red\", Green => \"green\", Blue => \"blue\" }}"
+        );
+        assert_eq!(shown(&code), expected, "{value}");
+    }
+}
+
+#[test]
+fn a_variant_arm_falls_through_to_a_later_catch_all() {
+    let code = format!("{COLOR}match Blue {{ Red => \"red\", other => \"not red\" }}");
+    assert_eq!(shown(&code), "not red");
+    let code = format!("{COLOR}match Blue {{ Red => \"red\", _ => \"not red\" }}");
+    assert_eq!(shown(&code), "not red");
+}
+
+#[test]
+fn a_variant_of_another_enum_with_the_same_name_does_not_match() {
+    let code = "enum Light { On, Off }\nlet light = On\nenum Switch { On, Off }\n\
+                match light { On => \"switch on\", _ => \"something else\" }";
+    assert_eq!(shown(code), "something else");
+}
+
+#[test]
+fn a_plain_name_in_a_match_arm_still_binds_the_value() {
+    assert_eq!(shown("match 5 { n => n + 1 }"), "6");
+    assert_eq!(shown("let limit = 10\nmatch 5 { limit => limit + 1 }"), "6");
+}
+
+// ── builtin errors say where ────────────────────────────────────────────
+
+#[test]
+fn an_error_from_a_builtin_points_at_the_call() {
+    let code = "let x = 1\nlet y = int(\"abc\")";
+    let error = run(code).unwrap_err();
+    let span = error.span.expect("the error has no location");
+    assert_eq!(&code[span.start..span.end], "int(\"abc\")");
+}
+
+#[test]
+fn an_error_from_a_piped_builtin_points_at_the_call() {
+    let code = "let x = 1\n\"abc\" |> int()";
+    let error = run(code).unwrap_err();
+    let span = error.span.expect("the error has no location");
+    assert!(span.start >= code.find('\n').unwrap(), "{span:?}");
+}
+
+#[test]
+fn an_error_from_a_builtin_passed_as_a_function_has_a_location() {
+    let error = run("let x = 1\n[\"abc\"] |> map(int)").unwrap_err();
+    assert!(error.span.is_some(), "{error}");
+}
+
+// ── integers do not wrap ────────────────────────────────────────────────
+
+fn overflows(code: &str) {
+    match run(code) {
+        Err(error) => {
+            assert_eq!(error.kind, ErrorKind::TypeError, "{code}: {error}");
+            assert!(error.message.contains("overflow"), "{code}: {error}");
+            assert!(error.span.is_some(), "{code}: no location");
+        }
+        Ok(value) => panic!("`{code}` returned {value}"),
+    }
+}
+
+const MAX: &str = "9223372036854775807";
+
+#[test]
+fn integer_arithmetic_reports_overflow_instead_of_wrapping() {
+    overflows(&format!("{MAX} + 1"));
+    overflows(&format!("0 - {MAX} - 2"));
+    overflows(&format!("{MAX} * 2"));
+    overflows("2 ** 64");
+    overflows("2 ** 4294967296");
+    overflows(&format!("let low = 0 - {MAX} - 1\n-low"));
+}
+
+#[test]
+fn dividing_the_smallest_integer_by_minus_one_is_an_error_not_a_crash() {
+    overflows(&format!("let low = 0 - {MAX} - 1\nlow / -1"));
+    assert_eq!(shown(&format!("let low = 0 - {MAX} - 1\nlow % -1")), "0");
+}
+
+#[test]
+fn shifting_by_an_impossible_amount_is_an_error() {
+    overflows("1 << 64");
+    overflows("1 << 70");
+    overflows("1 << -1");
+    overflows("1 >> 64");
+    overflows("1 >> -1");
+}
+
+#[test]
+fn arithmetic_within_range_is_unchanged() {
+    assert_eq!(shown(&format!("{MAX} - 1 + 1")), MAX);
+    assert_eq!(shown("2 ** 62"), "4611686018427387904");
+    assert_eq!(shown("1 << 62"), "4611686018427387904");
+    assert_eq!(shown("-8 >> 1"), "-4");
+    assert_eq!(shown("7 / 2"), "3");
+    assert_eq!(shown("7 % 3"), "1");
+    assert_eq!(shown("2 ** -1"), "0.5");
+    assert_eq!(shown("2.0 ** 64"), "18446744073709551616.0");
+}
+
+#[test]
+fn a_negated_power_negates_the_result() {
+    assert_eq!(shown("-2 ** 2"), "-4");
+    assert_eq!(shown("(-2) ** 2"), "4");
+    assert_eq!(shown("2 ** -2"), "0.25");
+    assert_eq!(shown("-2 * 3"), "-6");
+    assert_eq!(shown("-2 + 3"), "1");
+    assert_eq!(shown("let xs = [1, 2]\n-xs[0] + 5"), "4");
+}
+
+#[test]
+fn a_range_too_long_to_count_is_refused() {
+    let error = run(&format!("for i in (0 - {MAX})..{MAX} {{ }}")).unwrap_err();
+    assert!(error.message.contains("too large"), "{error}");
+}
+
+// ── gzip files with more than one member ────────────────────────────────
+
+#[cfg(feature = "native")]
+#[test]
+fn a_gzipped_table_with_two_members_is_read_to_the_end() {
+    use std::io::Write;
+    let dir = std::env::temp_dir().join(format!("bl-two-members-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("calls.csv.gz");
+    let mut bytes = Vec::new();
+    for part in ["id,depth\na,1\n", "b,2\nc,3\n"] {
+        let mut encoder =
+            flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        encoder.write_all(part.as_bytes()).unwrap();
+        bytes.extend(encoder.finish().unwrap());
+    }
+    std::fs::write(&path, bytes).unwrap();
+    let file = path.to_string_lossy().replace('\\', "/");
+
+    assert_eq!(shown(&format!("nrow(read_csv(\"{file}\"))")), "3");
+    assert_eq!(shown(&format!("len(collect(csv(\"{file}\")))")), "3");
+
+    let plain = dir.join("calls.csv").to_string_lossy().replace('\\', "/");
+    shown(&format!("gunzip(\"{file}\", \"{plain}\")"));
+    assert_eq!(
+        std::fs::read_to_string(dir.join("calls.csv")).unwrap(),
+        "id,depth\na,1\nb,2\nc,3\n"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+// ── diff_expr refuses input it would have to guess at ───────────────────
+
+fn refuses(code: &str, expected: &str) {
+    let error = run(code).unwrap_err();
+    assert!(error.message.contains(expected), "{code}: {error}");
+}
+
+const COUNTS: &str = "let counts = [{gene: \"A\", s1: 10, s2: 12, s3: 11, s4: 50, s5: 48, s6: 52}] |> to_table()\n";
+
+#[test]
+fn diff_expr_reports_a_small_sample_p_value_from_the_t_distribution() {
+    let code = format!("{COUNTS}let r = diff_expr(counts, [0, 0, 0, 1, 1, 1])\ncol(r, \"pvalue\")[0]");
+    let Value::Float(p) = run(&code).unwrap() else {
+        panic!("expected a Float");
+    };
+    assert!((p - 9.234389714073774e-05).abs() < 1e-10, "{p}");
+}
+
+#[test]
+fn diff_expr_refuses_a_missing_count() {
+    let code = "let counts = [{gene: \"A\", s1: 10, s2: nil, s3: 11, s4: 50}] |> to_table()\n\
+                diff_expr(counts, [0, 0, 1, 1])";
+    refuses(code, "needs a number for every sample");
+}
+
+#[test]
+fn diff_expr_refuses_group_labels_other_than_zero_and_one() {
+    refuses(
+        &format!("{COUNTS}diff_expr(counts, [0, 0, 1, 1, 2, 2])"),
+        "labelled 0 and 1",
+    );
+}
+
+#[test]
+fn diff_expr_refuses_a_label_count_that_does_not_match_the_samples() {
+    refuses(
+        &format!("{COUNTS}diff_expr(counts, [0, 0, 1, 1])"),
+        "one label per sample column",
+    );
+}
+
+#[test]
+fn diff_expr_finds_the_gene_column_wherever_it_is() {
+    // Built from records, the columns are a1 a2 b1 b2 name: the names come last.
+    let code = "let counts = [{name: \"TP53\", a1: 10, a2: 12, b1: 50, b2: 48}, \
+                {name: \"MYC\", a1: 20, a2: 21, b1: 20, b2: 22}] |> to_table()\n\
+                let r = diff_expr(counts, [0, 0, 1, 1])\n\
+                [col(r, \"gene\"), col(r, \"mean_a\"), col(r, \"mean_b\")]";
+    assert_eq!(shown(code), "[[TP53, MYC], [11.0, 20.5], [49.0, 21.0]]");
+}
+
+#[test]
+fn diff_expr_refuses_a_table_with_two_text_columns() {
+    let code = "let counts = [{name: \"TP53\", biotype: \"coding\", a1: 10, a2: 12, b1: 50, b2: 48}] |> to_table()\n\
+                diff_expr(counts, [0, 0, 1, 1])";
+    refuses(code, "these columns all hold text: biotype, name");
+}
+
+// ── records keep the order their fields were written in ─────────────────
+
+fn columns(code: &str) -> Vec<String> {
+    match run(code) {
+        Ok(Value::Table(table)) => table.columns.clone(),
+        other => panic!("`{code}` did not give a table: {other:?}"),
+    }
+}
+
+#[test]
+fn from_records_keeps_the_written_column_order() {
+    let code = "from_records([{gene: \"A\", ctrl: 1, treat: 2, zeta: 3, alpha: 4}])";
+    let expected = ["gene", "ctrl", "treat", "zeta", "alpha"];
+    // A hash map gave a different order from one run, and one map, to the next.
+    for _ in 0..20 {
+        assert_eq!(columns(code), expected);
+    }
+}
+
+#[test]
+fn a_table_row_becomes_a_record_in_column_order() {
+    let code = "let t = from_records([{z: 1, m: 2, a: 3}])\nfrom_records(t |> map(|r| r))";
+    assert_eq!(columns(code), ["z", "m", "a"]);
+}
+
+#[test]
+fn a_record_literal_keeps_its_fields_in_written_order() {
+    let record = match run("{z: 1, m: 2, a: 3}") {
+        Ok(Value::Record(record)) => record,
+        other => panic!("{other:?}"),
+    };
+    let keys: Vec<&str> = record.keys().map(String::as_str).collect();
+    assert_eq!(keys, ["z", "m", "a"]);
+}

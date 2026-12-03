@@ -58,6 +58,10 @@ pub enum ErrorKind {
     /// nothing went wrong: the operation was well-formed and was declined, and
     /// the fix is a flag rather than a change to the script.
     PermissionDenied,
+    /// The host asked the run to stop. Not a failure of the program, so
+    /// `try`/`catch` does not catch it: a script that could swallow its own
+    /// interruption could not be stopped.
+    Interrupted,
 }
 
 impl BioLangError {
@@ -225,6 +229,7 @@ impl BioLangError {
             ErrorKind::PluginError => "PluginError",
             ErrorKind::RecursionLimit => "RecursionLimit",
             ErrorKind::PermissionDenied => "PermissionDenied",
+            ErrorKind::Interrupted => "Interrupted",
         }
     }
 }

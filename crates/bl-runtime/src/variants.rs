@@ -12,7 +12,6 @@ pub fn variants_builtin_list() -> Vec<(&'static str, Arity)> {
         ("vcf_parse", Arity::Exact(1)),
         ("vcf_filter", Arity::Range(1, 3)),
         ("titv_ratio", Arity::Exact(1)),
-        ("variant_summary", Arity::Exact(1)),
         ("allele_freq", Arity::Range(1, 2)),
     ]
 }

@@ -1,6 +1,6 @@
 use bl_core::value::{BioSequence, Table, Value};
+use bl_core::value::RecordMap;
 use bl_runtime::viz::call_viz_builtin;
-use std::collections::HashMap;
 
 fn make_table(cols: Vec<&str>, rows: Vec<Vec<Value>>) -> Value {
     Value::Table(Table::new(
@@ -108,7 +108,7 @@ fn test_sparkline_wrong_type() {
 #[test]
 fn test_bar_chart_record() {
     let rec = Value::Record(
-        (HashMap::from([
+        (RecordMap::from([
             ("gene1".into(), Value::Int(100)),
             ("gene2".into(), Value::Int(50)),
         ]))
@@ -139,14 +139,14 @@ fn test_bar_chart_wrong_type() {
 
 #[test]
 fn test_bar_chart_empty_record() {
-    let rec = Value::Record((HashMap::new()).into());
+    let rec = Value::Record(RecordMap::new().into());
     let result = call_viz_builtin("bar_chart", vec![rec]).unwrap();
     assert!(matches!(result, Value::Nil));
 }
 
 #[test]
 fn test_bar_chart_many_items() {
-    let mut map = HashMap::new();
+    let mut map = RecordMap::new();
     for i in 0..50 {
         map.insert(format!("item_{i}"), Value::Int(i));
     }
@@ -347,7 +347,7 @@ fn test_dotplot_svg() {
     let s2 = Value::DNA(BioSequence {
         data: "GATCGATCGATCGATC".to_string(),
     });
-    let opts = Value::Record((HashMap::from([("format".into(), Value::Str("svg".into()))])).into());
+    let opts = Value::Record((RecordMap::from([("format".into(), Value::Str("svg".into()))])).into());
     let result = call_viz_builtin("dotplot", vec![s1, s2, opts]).unwrap();
     if let Value::Str(s) = result {
         assert!(s.contains("<svg"));
@@ -455,7 +455,7 @@ fn test_alignment_view_svg() {
             ],
         ],
     );
-    let opts = Value::Record((HashMap::from([("format".into(), Value::Str("svg".into()))])).into());
+    let opts = Value::Record((RecordMap::from([("format".into(), Value::Str("svg".into()))])).into());
     let result = call_viz_builtin("alignment_view", vec![table, opts]).unwrap();
     if let Value::Str(s) = result {
         assert!(s.contains("<svg"));
@@ -522,7 +522,7 @@ fn test_quality_plot_svg() {
         ])
         .into(),
     );
-    let opts = Value::Record((HashMap::from([("format".into(), Value::Str("svg".into()))])).into());
+    let opts = Value::Record((RecordMap::from([("format".into(), Value::Str("svg".into()))])).into());
     let result = call_viz_builtin("quality_plot", vec![quals, opts]).unwrap();
     if let Value::Str(s) = result {
         assert!(s.contains("<svg"));
@@ -573,7 +573,7 @@ fn test_quality_plot_phred_string() {
 #[test]
 fn test_quality_plot_phred_string_svg() {
     let qual_str = Value::Str("IIIIIHHHGGFFE".into());
-    let opts = Value::Record((HashMap::from([("format".into(), Value::Str("svg".into()))])).into());
+    let opts = Value::Record((RecordMap::from([("format".into(), Value::Str("svg".into()))])).into());
     let result = call_viz_builtin("quality_plot", vec![qual_str, opts]).unwrap();
     if let Value::Str(s) = result {
         assert!(s.contains("<svg"));
@@ -604,7 +604,7 @@ fn test_dotplot_protein_svg() {
     let s2 = Value::Protein(BioSequence {
         data: "MVLSAADKTNVKAAWGKVGAHAG".to_string(),
     });
-    let opts = Value::Record((HashMap::from([("format".into(), Value::Str("svg".into()))])).into());
+    let opts = Value::Record((RecordMap::from([("format".into(), Value::Str("svg".into()))])).into());
     let result = call_viz_builtin("dotplot", vec![s1, s2, opts]).unwrap();
     if let Value::Str(s) = result {
         assert!(s.contains("<svg"));
@@ -624,7 +624,7 @@ fn test_dotplot_custom_window() {
         data: "ATCGATCGATCGATCGATCGATCGATCG".to_string(),
     });
     let opts = Value::Record(
-        (HashMap::from([
+        (RecordMap::from([
             ("window".into(), Value::Int(3)),
             ("threshold".into(), Value::Int(2)),
         ]))
@@ -709,7 +709,7 @@ fn test_alignment_view_complex_cigar() {
 #[test]
 fn test_bar_chart_with_sort() {
     let rec = Value::Record(
-        (HashMap::from([
+        (RecordMap::from([
             ("alpha".into(), Value::Int(30)),
             ("beta".into(), Value::Int(10)),
             ("gamma".into(), Value::Int(50)),
@@ -717,19 +717,19 @@ fn test_bar_chart_with_sort() {
         ]))
         .into(),
     );
-    let opts = Value::Record((HashMap::from([("sort".into(), Value::Bool(true))])).into());
+    let opts = Value::Record((RecordMap::from([("sort".into(), Value::Bool(true))])).into());
     let result = call_viz_builtin("bar_chart", vec![rec, opts]).unwrap();
     assert!(matches!(result, Value::Nil));
 }
 
 #[test]
 fn test_bar_chart_with_limit() {
-    let mut map = HashMap::new();
+    let mut map = RecordMap::new();
     for i in 0..50 {
         map.insert(format!("item_{i}"), Value::Int(i));
     }
     let rec = Value::Record((map).into());
-    let opts = Value::Record((HashMap::from([("limit".into(), Value::Int(10))])).into());
+    let opts = Value::Record((RecordMap::from([("limit".into(), Value::Int(10))])).into());
     let result = call_viz_builtin("bar_chart", vec![rec, opts]).unwrap();
     assert!(matches!(result, Value::Nil));
 }

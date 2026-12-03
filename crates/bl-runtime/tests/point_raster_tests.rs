@@ -11,9 +11,9 @@
 //! ways and checks the ink lands where the circles did.
 
 use bl_core::value::Value;
+use bl_core::value::RecordMap;
 use bl_runtime::bio_plots::call_bio_plots_builtin;
 use resvg::tiny_skia::Pixmap;
-use std::collections::HashMap;
 
 /// Points in two clusters far apart on x, so a collapsed or shifted mapping
 /// cannot hide.
@@ -22,7 +22,7 @@ fn points(n: usize) -> Value {
     for i in 0..n {
         let right = i % 2 == 0;
         let jitter = (i % 50) as f64 * 0.02;
-        let mut record = HashMap::new();
+        let mut record = RecordMap::new();
         record.insert(
             "x".to_string(),
             Value::Float(if right { 100.0 } else { 0.0 } + jitter),
@@ -35,7 +35,7 @@ fn points(n: usize) -> Value {
 }
 
 fn render(data: Value, opts: Vec<(&str, Value)>) -> String {
-    let mut map = HashMap::new();
+    let mut map = RecordMap::new();
     for (key, value) in opts {
         map.insert(key.to_string(), value);
     }
@@ -255,7 +255,7 @@ fn invalid_raster_options_fail_instead_of_silently_changing_the_plot() {
         vec![("raster_threshold", Value::Int(0))],
         vec![("raster_scale", Value::Int(8))],
     ] {
-        let map: HashMap<String, Value> = options
+        let map: RecordMap = options
             .into_iter()
             .map(|(key, value)| (key.to_string(), value))
             .collect();

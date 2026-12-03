@@ -3,6 +3,7 @@
 //! Split out of `plot/mod.rs` without changing behaviour: every figure
 //! renders byte for byte as it did before.
 
+use bl_core::value::RecordMap;
 use super::*;
 
 pub(super) fn interpolate_viridis(t: f64) -> String {
@@ -185,7 +186,7 @@ pub(super) fn render_heatmap_geometry_svg(
     scale_max: f64,
     use_diverging: bool,
     scheme_explicit: bool,
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
 ) -> Result<String> {
     let width = get_opt_f64(opts, "width", 800.0);
     let height = get_opt_f64(opts, "height", 600.0);
@@ -435,7 +436,7 @@ pub(super) fn heatmap_plot_spec_value(
     scale_max: f64,
     use_diverging: bool,
     scheme_explicit: bool,
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
 ) -> Value {
     let cells = row_data
         .iter()
@@ -479,7 +480,7 @@ pub(super) fn heatmap_plot_spec_value(
         .flat_map(|row| row.iter())
         .filter(|value| !value.is_finite())
         .count();
-    let options = HashMap::from([
+    let options = RecordMap::from([
         ("plot".into(), Value::Str("heatmap".into())),
         (
             "title".into(),
@@ -545,7 +546,7 @@ pub(super) fn heatmap_plot_spec_value(
         ),
     ]);
     Value::Record(
-        HashMap::from([
+        RecordMap::from([
             ("schema".into(), Value::Str(PLOT_SPEC_SCHEMA.into())),
             ("kind".into(), Value::Str("heatmap".into())),
             ("plot".into(), Value::Str("heatmap".into())),
@@ -593,7 +594,7 @@ pub(super) fn heatmap_plot_spec_value(
             (
                 "provenance".into(),
                 Value::Record(
-                    HashMap::from([
+                    RecordMap::from([
                         ("builtin".into(), Value::Str("heatmap".into())),
                         ("input_rows".into(), Value::Int(row_data.len() as i64)),
                         (
@@ -635,7 +636,7 @@ pub(super) fn is_heatmap_plot_spec(value: &Value) -> bool {
 
 pub(super) fn render_heatmap_plot_spec_value(
     value: &Value,
-    render_options: &HashMap<String, Value>,
+    render_options: &RecordMap,
 ) -> Result<Value> {
     let map = match value {
         Value::Record(map) if is_heatmap_plot_spec(value) => map,

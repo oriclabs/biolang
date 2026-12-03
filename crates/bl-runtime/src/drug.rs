@@ -4,8 +4,8 @@
 //! bliss_synergy, loewe_synergy, drug_rank.
 
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::value::RecordMap;
 use bl_core::value::{Arity, Table, Value};
-use std::collections::HashMap;
 
 // ── Registry ─────────────────────────────────────────────────────────
 
@@ -208,7 +208,7 @@ fn builtin_fit_ic50(args: Vec<Value>) -> Result<Value> {
         1.0 - ss_res / ss_tot
     };
 
-    let mut rec = HashMap::new();
+    let mut rec = RecordMap::new();
     rec.insert("ic50".to_string(), Value::Float(ic50));
     rec.insert("slope".to_string(), Value::Float(slope));
     rec.insert("top".to_string(), Value::Float(top));

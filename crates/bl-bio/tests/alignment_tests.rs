@@ -1,6 +1,6 @@
 use bl_bio::alignment::call_alignment_builtin;
 use bl_core::value::{BioSequence, Value};
-use std::collections::HashMap;
+use bl_core::value::RecordMap;
 
 // ── Helper ──────────────────────────────────────────────────────
 
@@ -57,7 +57,7 @@ fn test_align_with_gap() {
 
 #[test]
 fn test_align_local() {
-    let mut opts = HashMap::new();
+    let mut opts = RecordMap::new();
     opts.insert("type".to_string(), Value::Str("local".into()));
     let result = call_alignment_builtin(
         "align",
@@ -303,7 +303,7 @@ fn test_distance_matrix_p_distance_half() {
 
 #[test]
 fn test_distance_matrix_hamming_model() {
-    let mut opts = HashMap::new();
+    let mut opts = RecordMap::new();
     opts.insert("model".to_string(), Value::Str("hamming".into()));
     let result = call_alignment_builtin(
         "distance_matrix",
@@ -324,7 +324,7 @@ fn test_distance_matrix_hamming_model() {
 
 #[test]
 fn test_distance_matrix_jc_model() {
-    let mut opts = HashMap::new();
+    let mut opts = RecordMap::new();
     opts.insert("model".to_string(), Value::Str("jc".into()));
     let result = call_alignment_builtin(
         "distance_matrix",
@@ -396,7 +396,7 @@ fn test_distance_matrix_from_msa_record() {
 
 #[test]
 fn test_distance_matrix_unknown_model() {
-    let mut opts = HashMap::new();
+    let mut opts = RecordMap::new();
     opts.insert("model".to_string(), Value::Str("kimura".into()));
     let result = call_alignment_builtin(
         "distance_matrix",

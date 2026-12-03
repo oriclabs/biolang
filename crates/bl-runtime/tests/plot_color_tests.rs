@@ -9,14 +9,15 @@
 //! was silently ignored, and the sibling pca_plot spells it `group_col`.
 
 use bl_core::value::Value;
+use bl_core::value::RecordMap;
 use bl_runtime::bio_plots::call_bio_plots_builtin;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 fn points_as_records(n_clusters: i64) -> Value {
     let mut rows = Vec::new();
     for cluster in 0..n_clusters {
         for k in 0..4 {
-            let mut record = HashMap::new();
+            let mut record = RecordMap::new();
             record.insert(
                 "x".to_string(),
                 Value::Float(cluster as f64 * 2.0 + k as f64 * 0.2),
@@ -41,7 +42,7 @@ fn distinct_fills(svg: &str) -> HashSet<String> {
 }
 
 fn render(points: Value, opts: Vec<(&str, &str)>) -> String {
-    let mut map = HashMap::new();
+    let mut map = RecordMap::new();
     for (key, value) in opts {
         map.insert(key.to_string(), Value::Str(value.to_string()));
     }
@@ -120,7 +121,7 @@ fn publication_theme_adds_adaptive_presentation_without_changing_the_default() {
 fn points_with_feature(n: i64) -> Value {
     let mut rows = Vec::new();
     for i in 0..n {
-        let mut record = HashMap::new();
+        let mut record = RecordMap::new();
         record.insert("x".to_string(), Value::Float(i as f64));
         record.insert("y".to_string(), Value::Float((i % 5) as f64));
         record.insert("cluster".to_string(), Value::Int(i % 3));
@@ -182,7 +183,7 @@ fn publication_feature_plot_uses_a_perceptually_ordered_ramp() {
 
 #[test]
 fn publication_feature_plot_accepts_quantile_cutoffs() {
-    let mut map = HashMap::new();
+    let mut map = RecordMap::new();
     map.insert("feature".to_string(), Value::Str("LYZ".to_string()));
     map.insert("theme".to_string(), Value::Str("publication".to_string()));
     map.insert("min_cutoff".to_string(), Value::Str("q25".to_string()));
@@ -207,7 +208,7 @@ fn publication_feature_plot_accepts_quantile_cutoffs() {
 
 #[test]
 fn publication_plot_renders_subtitle_and_caption() {
-    let mut map = HashMap::new();
+    let mut map = RecordMap::new();
     map.insert("theme".to_string(), Value::Str("publication".to_string()));
     map.insert(
         "subtitle".to_string(),
@@ -247,7 +248,7 @@ fn feature_plot_is_the_same_renderer_as_umap_plot() {
     let by_alias = match call_bio_plots_builtin(
         "feature_plot",
         vec![points_with_feature(30), {
-            let mut m = HashMap::new();
+            let mut m = RecordMap::new();
             m.insert("feature".to_string(), Value::Str("LYZ".to_string()));
             Value::Record(m.into())
         }],
@@ -301,7 +302,7 @@ fn elbow_plot_draws_one_point_per_component() {
 
 #[test]
 fn elbow_plot_can_reproduce_base_r_scree_markers_and_labels() {
-    let mut options = HashMap::new();
+    let mut options = RecordMap::new();
     options.insert("point_style".to_string(), Value::Str("open".to_string()));
     options.insert("color".to_string(), Value::Str("#000000".to_string()));
     options.insert(
@@ -334,7 +335,7 @@ fn elbow_plot_can_reproduce_base_r_scree_markers_and_labels() {
 #[test]
 fn elbow_plot_accepts_the_record_sc_pca_returns() {
     // Passing the pca result straight through is what a reader tries first.
-    let mut record = HashMap::new();
+    let mut record = RecordMap::new();
     record.insert("explained_variance_ratio".to_string(), ratio_list());
     record.insert("components".to_string(), Value::Int(6));
     let svg = elbow(Value::Record(record.into()));
@@ -375,7 +376,7 @@ fn violin_with_options(rows: Vec<(&str, f64)>, opts: Vec<(&str, Value)>) -> Stri
     let items: Vec<Value> = rows
         .into_iter()
         .map(|(group, value)| {
-            let mut record = HashMap::new();
+            let mut record = RecordMap::new();
             record.insert("group".to_string(), Value::Str(group.to_string()));
             record.insert("value".to_string(), Value::Float(value));
             Value::Record(record.into())
@@ -386,7 +387,7 @@ fn violin_with_options(rows: Vec<(&str, f64)>, opts: Vec<(&str, Value)>) -> Stri
         args.push(Value::Record(
             opts.into_iter()
                 .map(|(key, value)| (key.to_string(), value))
-                .collect::<HashMap<_, _>>()
+                .collect::<RecordMap>()
                 .into(),
         ));
     }

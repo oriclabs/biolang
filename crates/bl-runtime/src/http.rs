@@ -1,6 +1,6 @@
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::value::RecordMap;
 use bl_core::value::{Arity, Value};
-use std::collections::HashMap;
 use std::io::Write;
 use std::sync::OnceLock;
 
@@ -102,7 +102,7 @@ fn require_str<'a>(val: &'a Value, func: &str) -> Result<&'a str> {
 
 fn apply_headers(
     mut req: ureq::Request,
-    headers: &HashMap<String, Value>,
+    headers: &RecordMap,
 ) -> Result<ureq::Request> {
     for (key, val) in headers {
         match val {
@@ -117,7 +117,7 @@ fn apply_headers(
     Ok(req)
 }
 
-fn extract_headers(val: &Value, func: &str) -> Result<HashMap<String, Value>> {
+fn extract_headers(val: &Value, func: &str) -> Result<RecordMap> {
     match val {
         Value::Record(m) | Value::Map(m) => Ok((m).as_ref().clone()),
         other => Err(BioLangError::type_error(
@@ -129,7 +129,7 @@ fn extract_headers(val: &Value, func: &str) -> Result<HashMap<String, Value>> {
 
 fn response_to_value(resp: ureq::Response) -> Result<Value> {
     let status = resp.status();
-    let mut resp_headers = HashMap::new();
+    let mut resp_headers = RecordMap::new();
     for name in resp.headers_names() {
         if let Some(val) = resp.header(&name) {
             resp_headers.insert(name, Value::Str(val.to_string()));
@@ -143,7 +143,7 @@ fn response_to_value(resp: ureq::Response) -> Result<Value> {
         )
     })?;
 
-    let mut rec = HashMap::new();
+    let mut rec = RecordMap::new();
     rec.insert("status".to_string(), Value::Int(status as i64));
     rec.insert("body".to_string(), Value::Str(body));
     rec.insert("headers".to_string(), Value::Record((resp_headers).into()));
@@ -370,7 +370,7 @@ fn download_with_progress(url: &str, path: &str, func: &str) -> Result<Value> {
         eprintln!("\r  {func}: {path} ({size})                    ");
     }
 
-    let mut rec = HashMap::new();
+    let mut rec = RecordMap::new();
     rec.insert("path".to_string(), Value::Str(path.to_string()));
     rec.insert("size".to_string(), Value::Int(downloaded as i64));
     rec.insert("url".to_string(), Value::Str(url.to_string()));
@@ -418,7 +418,7 @@ fn builtin_upload(args: Vec<Value>) -> Result<Value> {
     let status = resp.status();
     let body = resp.into_string().unwrap_or_default();
 
-    let mut rec = HashMap::new();
+    let mut rec = RecordMap::new();
     rec.insert("status".to_string(), Value::Int(status as i64));
     rec.insert("size".to_string(), Value::Int(size as i64));
     rec.insert("body".to_string(), Value::Str(body));
@@ -464,7 +464,7 @@ fn builtin_ref_genome(args: Vec<Value>) -> Result<Value> {
         let items: Vec<Value> = REF_GENOMES
             .iter()
             .map(|(name, _url, desc)| {
-                let mut rec = HashMap::new();
+                let mut rec = RecordMap::new();
                 rec.insert("name".to_string(), Value::Str(name.to_string()));
                 rec.insert("description".to_string(), Value::Str(desc.to_string()));
                 Value::Record((rec).into())
@@ -524,7 +524,7 @@ fn builtin_ref_genome(args: Vec<Value>) -> Result<Value> {
                 "  ref_genome: {name_lower} already exists at {dest} ({})",
                 format_bytes(size)
             );
-            let mut rec = HashMap::new();
+            let mut rec = RecordMap::new();
             rec.insert("path".to_string(), Value::Str(dest));
             rec.insert("name".to_string(), Value::Str(name_lower));
             rec.insert("description".to_string(), Value::Str(desc.to_string()));
@@ -704,7 +704,7 @@ fn builtin_bio_fetch(args: Vec<Value>) -> Result<Value> {
                 dest,
                 format_bytes(size)
             );
-            let mut rec = HashMap::new();
+            let mut rec = RecordMap::new();
             rec.insert("path".to_string(), Value::Str(dest));
             rec.insert("name".to_string(), Value::Str(name_lower));
             rec.insert("category".to_string(), Value::Str(category.to_string()));
@@ -808,7 +808,7 @@ mod tests {
 
     #[test]
     fn test_extract_headers() {
-        let mut map = HashMap::new();
+        let mut map = RecordMap::new();
         map.insert(
             "Content-Type".to_string(),
             Value::Str("application/json".into()),

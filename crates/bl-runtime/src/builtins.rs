@@ -1,4 +1,5 @@
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::value::RecordMap;
 use bl_core::value::{Arity, GenomicInterval, Strand, StreamValue, Table, Value};
 
 use crate::env::Environment;
@@ -18,12 +19,12 @@ thread_local! {
     static CURRENT_OFFSET: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
     /// True when the last write_output call did not end with a newline.
     static NEEDS_NEWLINE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    static RUN_PARAMETERS: std::cell::RefCell<std::collections::HashMap<String, Value>> =
-        std::cell::RefCell::new(std::collections::HashMap::new());
+    static RUN_PARAMETERS: std::cell::RefCell<RecordMap> =
+        std::cell::RefCell::new(RecordMap::new());
 }
 
 /// Install typed parameters supplied by the host (`bl run --param NAME=VALUE`).
-pub fn set_run_parameters(parameters: std::collections::HashMap<String, Value>) {
+pub fn set_run_parameters(parameters: RecordMap) {
     RUN_PARAMETERS.with(|cell| *cell.borrow_mut() = parameters);
 }
 
@@ -120,7 +121,26 @@ pub fn flush_trailing_newline() {
 
 /// Register all built-in functions into the environment.
 pub fn register_builtins(env: &mut Environment) {
-    let mut builtins: Vec<(&str, Arity)> = vec![
+    // The database clients pick their own hosts, so the host allowlist is
+    // enforced where they make the request.
+    #[cfg(feature = "native")]
+    bl_apis::client::set_request_guard(crate::policy::guard_api_request);
+    for (name, arity) in builtin_registrations() {
+        env.define(
+            name.to_string(),
+            Value::NativeFunction {
+                name: name.to_string(),
+                arity,
+            },
+        );
+    }
+}
+
+/// Every `(name, arity)` registration, in the order it is made. A name that
+/// appears twice is defined twice and the later arity wins, so the list is
+/// kept free of repeats by a test.
+pub fn builtin_registrations() -> Vec<(&'static str, Arity)> {
+    let mut builtins: Vec<(&'static str, Arity)> = vec![
         ("print", Arity::AtLeast(0)),
         ("println", Arity::AtLeast(0)),
         ("len", Arity::Exact(1)),
@@ -169,7 +189,6 @@ pub fn register_builtins(env: &mut Environment) {
         ("flatten", Arity::Exact(1)),
         ("chunk", Arity::Exact(2)),
         ("slice", Arity::Range(2, 3)),
-        ("concat", Arity::Exact(2)),
         ("first", Arity::Exact(1)),
         ("last", Arity::Exact(1)),
         ("drop", Arity::Range(1, 2)),
@@ -267,7 +286,6 @@ pub fn register_builtins(env: &mut Environment) {
         // Language features: where (HOF alias for filter), case_when (HOF), tee
         ("where", Arity::Exact(2)),
         ("case_when", Arity::AtLeast(2)),
-        ("tee", Arity::Exact(2)),
         ("tap", Arity::Exact(2)),
         ("inspect", Arity::Exact(2)),
         ("group_apply", Arity::Exact(3)),
@@ -294,7 +312,6 @@ pub fn register_builtins(env: &mut Environment) {
         ("is_hom_alt", Arity::Exact(1)),
         ("is_multiallelic", Arity::Exact(1)),
         ("variant_type", Arity::Exact(1)),
-        ("variant_summary", Arity::Exact(1)),
         ("tstv_ratio", Arity::Exact(1)),
         ("het_hom_ratio", Arity::Exact(1)),
         ("parse_vcf_info", Arity::Exact(1)),
@@ -669,9 +686,16 @@ pub fn register_builtins(env: &mut Environment) {
     ]);
 
     // Add bio builtins (native: full bl-bio with noodles; WASM: lightweight text parsers)
+    // bl-bio is where a call lands when nothing in the runtime claims the
+    // name, so it is the fallback here too: a name the runtime already
+    // registered keeps the runtime's arity. Letting bl-bio's entry replace it
+    // made `flank`, `gc_bias` and `vcf_filter` refuse arguments that the
+    // implementation actually reached accepts.
     #[cfg(feature = "native")]
     for (name, arity) in bl_bio::bio_builtin_list() {
-        builtins.push((name, arity));
+        if !builtins.iter().any(|(known, _)| *known == name) {
+            builtins.push((name, arity));
+        }
     }
     #[cfg(not(feature = "native"))]
     for (name, arity) in crate::bio_wasm::bio_wasm_builtin_list() {
@@ -691,431 +715,20 @@ pub fn register_builtins(env: &mut Environment) {
     // Native BioLang also supports file-oriented FASTQ trimming in addition to
     // the two-argument Quality-value operation from the statistics module.
     #[cfg(feature = "native")]
-    builtins.push(("trim_quality", Arity::Range(2, 3)));
-
-    for (name, arity) in builtins {
-        env.define(
-            name.to_string(),
-            Value::NativeFunction {
-                name: name.to_string(),
-                arity,
-            },
-        );
+    for entry in builtins.iter_mut().filter(|(name, _)| *name == "trim_quality") {
+        entry.1 = Arity::Range(2, 3);
     }
+
+    builtins
 }
 
 /// Collect all known builtin function names (for "did you mean?" suggestions).
 pub fn all_builtin_names() -> Vec<&'static str> {
-    let mut names: Vec<&'static str> = vec![
-        "print",
-        "println",
-        "len",
-        "ncols",
-        "columns",
-        "type",
-        "typeof",
-        "range",
-        "map",
-        "each",
-        "filter",
-        "flat_map",
-        "scan",
-        "reduce",
-        "sort",
-        "abs",
-        "min",
-        "max",
-        "int",
-        "float",
-        "str",
-        "bool",
-        "push",
-        "pop",
-        "contains",
-        "keys",
-        "values",
-        "reverse",
-        "join",
-        "split",
-        "head",
-        "tail",
-        "collect",
-        "next",
-        "count",
-        "take",
-        "to_stream",
-        "table",
-        "to_table",
-        "interval",
-        "mutate",
-        "summarize",
-        "zip",
-        "enumerate",
-        "flatten",
-        "chunk",
-        "slice",
-        "concat",
-        "first",
-        "last",
-        "drop",
-        "window",
-        "frequencies",
-        "repeat",
-        "count_if",
-        "col",
-        "jaccard",
-        "any",
-        "all",
-        "none",
-        "find",
-        "find_index",
-        "take_while",
-        "ascii",
-        "chr",
-        "substr",
-        "replace",
-        "trim",
-        "upper",
-        "lower",
-        "starts_with",
-        "ends_with",
-        "merge",
-        "has_key",
-        "remove_key",
-        "to_string",
-        "parse_json",
-        "compare",
-        "exit",
-        "die",
-        "try_call",
-        "error",
-        "help",
-        "bp",
-        "kb",
-        "mb",
-        "gb",
-        "par_map",
-        "par_filter",
-        "prop_test",
-        "gen_int",
-        "gen_float",
-        "gen_str",
-        "is_range",
-        "is_enum",
-        "set",
-        "union",
-        "intersection",
-        "difference",
-        "symmetric_difference",
-        "is_subset",
-        "is_superset",
-        "is_set",
-        "is_regex",
-        "is_future",
-        "await_all",
-        "into",
-        "memoize",
-        "time_it",
-        "once",
-        "interval_tree",
-        "query_overlaps",
-        "count_overlaps",
-        "bulk_overlaps",
-        "query_nearest",
-        "coverage",
-        "motif_find",
-        "motif_count",
-        "consensus",
-        "pwm",
-        "pwm_scan",
-        "pipeline_steps",
-        "where",
-        "case_when",
-        "tee",
-        "tap",
-        "inspect",
-        "group_apply",
-        "gene",
-        "variant",
-        "genome",
-        "is_gene",
-        "is_variant",
-        "is_genome",
-        "is_quality",
-        "is_aligned_read",
-        "aligned_read",
-        "flagstat",
-        "is_snp",
-        "is_indel",
-        "is_transition",
-        "is_transversion",
-        "is_het",
-        "is_hom_ref",
-        "is_hom_alt",
-        "is_multiallelic",
-        "variant_type",
-        "variant_summary",
-        "tstv_ratio",
-        "het_hom_ratio",
-        "parse_vcf_info",
-        "partition",
-        "sort_by",
-        "coord_bed",
-        "coord_vcf",
-        "coord_gff",
-        "coord_sam",
-        "coord_convert",
-        "coord_system",
-        "coord_check",
-        "strip_chr",
-        "add_chr",
-        "normalize_chrom",
-        "kmer_encode",
-        "kmer_decode",
-        "kmer_rc",
-        "kmer_canonical",
-        "kmer_count",
-        "kmer_distinct",
-        "kmer_spectrum",
-        "minimizers",
-        "stream_chunks",
-        "stream_take",
-        "stream_skip",
-        "stream_batch",
-        "memory_usage",
-        "scatter_by",
-        "bench",
-        "table_col_types",
-        "table_set_col_type",
-        "table_validate",
-        "table_schema",
-        "table_cast",
-        "pipe_fuse",
-        "with_provenance",
-        "provenance",
-        "provenance_chain",
-        "checkpoint",
-        "resume_checkpoint",
-        "is_nil",
-        "is_int",
-        "is_float",
-        "is_num",
-        "is_str",
-        "is_bool",
-        "is_list",
-        "is_map",
-        "is_record",
-        "is_table",
-        "is_function",
-        "is_dna",
-        "is_rna",
-        "is_protein",
-        "is_interval",
-        "is_matrix",
-        "is_stream",
-        "is_kmer",
-        "is_sparse",
-        "env",
-        "run_param",
-        "cwd",
-        "assert",
-        "debug",
-    ];
-    #[cfg(feature = "native")]
-    names.extend_from_slice(&["sleep", "gzip", "gunzip", "bgzip", "doctor", "config"]);
-    // Add names from sub-module builtin lists
-    for (n, _) in crate::table_ops::table_builtin_list() {
-        names.push(n);
-    }
-    for (n, _) in crate::stats::stats_builtin_list() {
-        names.push(n);
-    }
-    for (n, _) in crate::json::json_builtin_list() {
-        names.push(n);
-    }
-    for (n, _) in crate::regex_ops::regex_builtin_list() {
-        names.push(n);
-    }
-    for (n, _) in crate::csv::csv_builtin_list() {
-        names.push(n);
-    }
-    for (n, _) in crate::plot::plot_builtin_list() {
-        names.push(n);
-    }
-    for (n, _) in crate::viz::viz_builtin_list() {
-        names.push(n);
-    }
-    for (n, _) in crate::bio_plots::bio_plots_builtin_list() {
-        names.push(n);
-    }
-    for (n, _) in crate::matrix::matrix_builtin_list() {
-        names.push(n);
-    }
-    #[cfg(feature = "native")]
-    for (n, _) in crate::enrich::enrich_builtin_list() {
-        names.push(n);
-    }
-    for (n, _) in crate::graph::graph_builtin_list() {
-        names.push(n);
-    }
-    for (n, _) in crate::bio_ops::bio_ops_builtin_list() {
-        names.push(n);
-    }
-    for (n, _) in crate::markdown::markdown_builtin_list() {
-        names.push(n);
-    }
-    for (n, _) in crate::hash::hash_builtin_list() {
-        names.push(n);
-    }
-    for (n, _) in crate::datetime::datetime_builtin_list() {
-        names.push(n);
-    }
-    for (n, _) in crate::text_ops::text_builtin_list() {
-        names.push(n);
-    }
-    for (n, _) in crate::sparse::sparse_builtin_list() {
-        names.push(n);
-    }
-    for (n, _) in crate::seq::seq_builtin_list() {
-        names.push(n);
-    }
-    for (n, _) in crate::singlecell::singlecell_builtin_list() {
-        names.push(n);
-    }
-    for (n, _) in crate::variants::variants_builtin_list() {
-        names.push(n);
-    }
-    for (n, _) in crate::rnaseq::rnaseq_builtin_list() {
-        names.push(n);
-    }
-    for (n, _) in crate::phylo::phylo_builtin_list() {
-        names.push(n);
-    }
-    for (n, _) in crate::chipseq::chipseq_builtin_list() {
-        names.push(n);
-    }
-    for (n, _) in crate::microbiome::microbiome_builtin_list() {
-        names.push(n);
-    }
-    for (n, _) in crate::statistics::statistics_builtin_list() {
-        names.push(n);
-    }
-    for (n, _) in crate::qpcr::qpcr_builtin_list() {
-        names.push(n);
-    }
-    for (n, _) in crate::proteomics::proteomics_builtin_list() {
-        names.push(n);
-    }
-    for (n, _) in crate::methylation::methylation_builtin_list() {
-        names.push(n);
-    }
-    for (n, _) in crate::structure::structure_builtin_list() {
-        names.push(n);
-    }
-    for (n, _) in crate::network::network_builtin_list() {
-        names.push(n);
-    }
-    for (n, _) in crate::popgen::popgen_builtin_list() {
-        names.push(n);
-    }
-    for (n, _) in crate::crispr::crispr_builtin_list() {
-        names.push(n);
-    }
-    for (n, _) in crate::immune::immune_builtin_list() {
-        names.push(n);
-    }
-    for (n, _) in crate::deconvolution::deconvolution_builtin_list() {
-        names.push(n);
-    }
-    for (n, _) in crate::metabolomics::metabolomics_builtin_list() {
-        names.push(n);
-    }
-    for (n, _) in crate::longread::longread_builtin_list() {
-        names.push(n);
-    }
-    for (n, _) in crate::motif::motif_builtin_list() {
-        names.push(n);
-    }
-    for (n, _) in crate::hmm::hmm_builtin_list() {
-        names.push(n);
-    }
-    for (n, _) in crate::cnv::cnv_builtin_list() {
-        names.push(n);
-    }
-    for (n, _) in crate::hic::hic_builtin_list() {
-        names.push(n);
-    }
-    for (n, _) in crate::atac::atac_builtin_list() {
-        names.push(n);
-    }
-    for (n, _) in crate::drug::drug_builtin_list() {
-        names.push(n);
-    }
-    for (n, _) in crate::gwas::gwas_builtin_list() {
-        names.push(n);
-    }
-    for (n, _) in crate::annotation::annotation_builtin_list() {
-        names.push(n);
-    }
-    #[cfg(feature = "native")]
-    for (n, _) in bl_bio::bio_builtin_list() {
-        names.push(n);
-    }
-    #[cfg(not(feature = "native"))]
-    for (n, _) in crate::bio_wasm::bio_wasm_builtin_list() {
-        names.push(n);
-    }
-    #[cfg(not(feature = "native"))]
-    for (n, _) in crate::ncbi_wasm::ncbi_wasm_builtin_list() {
-        names.push(n);
-    }
-    #[cfg(feature = "native")]
-    {
-        for (n, _) in crate::fs::fs_builtin_list() {
-            names.push(n);
-        }
-        for (n, _) in crate::references::reference_builtin_list() {
-            names.push(n);
-        }
-        for (n, _) in crate::interop::interop_builtin_list() {
-            names.push(n);
-        }
-        for (n, _) in crate::http::http_builtin_list() {
-            names.push(n);
-        }
-        for (n, _) in crate::container::container_builtin_list() {
-            names.push(n);
-        }
-        for (n, _) in crate::provenance::provenance_builtin_list() {
-            names.push(n);
-        }
-        for (n, _) in crate::anndata_zarr::anndata_builtin_list() {
-            names.push(n);
-        }
-        for (n, _) in crate::llm::llm_builtin_list() {
-            names.push(n);
-        }
-        for (n, _) in crate::transfer::transfer_builtin_list() {
-            names.push(n);
-        }
-        for (n, _) in crate::nf_parse::nf_parse_builtin_list() {
-            names.push(n);
-        }
-        for (n, _) in crate::notify::notify_builtin_list() {
-            names.push(n);
-        }
-        for (n, _) in crate::sqlite::sqlite_builtin_list() {
-            names.push(n);
-        }
-        for (n, _) in crate::parquet::parquet_builtin_list() {
-            names.push(n);
-        }
-        for (n, _) in crate::apis::apis_builtin_list() {
-            names.push(n);
-        }
-    }
+    let mut names: Vec<&'static str> = builtin_registrations()
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
     names.sort_unstable();
-    names.dedup();
     names
 }
 
@@ -2016,7 +1629,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             match &args[0] {
                 // table([{a: 1, b: 2}, ...]) — List of Records (row-oriented)
                 Value::List(items) => {
-                    let mut recs: Vec<std::collections::HashMap<String, Value>> = Vec::new();
+                    let mut recs: Vec<RecordMap> = Vec::new();
                     for item in items.iter() {
                         match item {
                             Value::Record(map) => recs.push(map.as_ref().clone()),
@@ -2070,7 +1683,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                     Ok(Value::Table(Table::new(columns, rows)))
                 }
                 Value::Stream(s) => {
-                    let mut recs: Vec<std::collections::HashMap<String, Value>> = Vec::new();
+                    let mut recs: Vec<RecordMap> = Vec::new();
                     while let Some(item) = s.next() {
                         match item {
                             Value::Record(map) => recs.push(map.as_ref().clone()),
@@ -2297,7 +1910,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                     None,
                 )
             })?;
-            let decoder = flate2::read::GzDecoder::new(file);
+            let decoder = flate2::read::MultiGzDecoder::new(file);
             // Cap decompressed size at 2 GB to prevent decompression bombs
             const MAX_DECOMPRESS: u64 = 2_000_000_000;
             let mut limited = std::io::Read::take(decoder, MAX_DECOMPRESS + 1);
@@ -2582,8 +2195,8 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                     ))
                 }
             };
-            let mut counts: std::collections::HashMap<String, Value> =
-                std::collections::HashMap::new();
+            let mut counts: RecordMap =
+                RecordMap::new();
             for item in items.iter() {
                 let key = format!("{}", item);
                 let entry = counts.entry(key).or_insert(Value::Int(0));
@@ -2820,7 +2433,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         // ── Map/Record operations ────────────────────────────────
         "merge" => match (&args[0], &args[1]) {
             (Value::Map(a), Value::Map(b)) | (Value::Record(a), Value::Record(b)) => {
-                let mut result: std::collections::HashMap<String, Value> = a.as_ref().clone();
+                let mut result: RecordMap = a.as_ref().clone();
                 for (k, v) in b.iter() {
                     result.insert(k.clone(), v.clone());
                 }
@@ -2847,12 +2460,12 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         "remove_key" => match (&args[0], &args[1]) {
             (Value::Map(m), Value::Str(k)) => {
                 let mut result = m.clone();
-                Arc::make_mut(&mut result).remove(k);
+                Arc::make_mut(&mut result).shift_remove(k);
                 Ok(Value::Map(result))
             }
             (Value::Record(m), Value::Str(k)) => {
                 let mut result = m.clone();
-                Arc::make_mut(&mut result).remove(k);
+                Arc::make_mut(&mut result).shift_remove(k);
                 Ok(Value::Record(result))
             }
             _ => Err(BioLangError::type_error(
@@ -3398,13 +3011,12 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
 // ── Bio type constructors ─────────────────────────────────────────
 
 fn builtin_gene(args: Vec<Value>) -> Result<Value> {
-    use std::collections::HashMap;
     match &args[0] {
         Value::Record(map) | Value::Map(map) => {
-            let get_str = |m: &HashMap<String, Value>, k: &str| -> String {
+            let get_str = |m: &RecordMap, k: &str| -> String {
                 m.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string()
             };
-            let get_int = |m: &HashMap<String, Value>, k: &str| -> i64 {
+            let get_int = |m: &RecordMap, k: &str| -> i64 {
                 m.get(k).and_then(|v| v.as_int()).unwrap_or(0)
             };
             let symbol = get_str(map, "symbol");
@@ -3463,7 +3075,6 @@ fn builtin_gene(args: Vec<Value>) -> Result<Value> {
 }
 
 fn builtin_variant(args: Vec<Value>) -> Result<Value> {
-    use std::collections::HashMap;
     // Positional form: variant("chr7", 55181378, "T", "A")
     if args.len() >= 2 {
         let chrom = match &args[0] {
@@ -3545,19 +3156,19 @@ fn builtin_variant(args: Vec<Value>) -> Result<Value> {
             alt_allele,
             quality: 0.0,
             filter: String::new(),
-            info: HashMap::new(),
+            info: RecordMap::new(),
         });
     }
     // Record form: variant({chrom: "chr7", pos: 55181378, ref: "T", alt: "A", ...})
     match &args[0] {
         Value::Record(map) | Value::Map(map) => {
-            let get_str = |m: &HashMap<String, Value>, k: &str| -> String {
+            let get_str = |m: &RecordMap, k: &str| -> String {
                 m.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string()
             };
-            let get_int = |m: &HashMap<String, Value>, k: &str| -> i64 {
+            let get_int = |m: &RecordMap, k: &str| -> i64 {
                 m.get(k).and_then(|v| v.as_int()).unwrap_or(0)
             };
-            let get_float = |m: &HashMap<String, Value>, k: &str| -> f64 {
+            let get_float = |m: &RecordMap, k: &str| -> f64 {
                 m.get(k).and_then(|v| v.as_float()).unwrap_or(0.0)
             };
             let info = map
@@ -3653,13 +3264,12 @@ fn builtin_genome(args: Vec<Value>) -> Result<Value> {
 
 #[cfg(feature = "native")]
 fn builtin_doctor() -> Result<Value> {
-    use std::collections::HashMap;
 
     let mut checks: Vec<Value> = Vec::new();
 
     // Helper to push a check row
     let mut add = |category: &str, name: &str, status: &str, value: &str, fix: &str| {
-        let mut rec = HashMap::new();
+        let mut rec = RecordMap::new();
         rec.insert("category".to_string(), Value::Str(category.to_string()));
         rec.insert("check".to_string(), Value::Str(name.to_string()));
         rec.insert("status".to_string(), Value::Str(status.to_string()));
@@ -3864,7 +3474,6 @@ fn builtin_doctor() -> Result<Value> {
 /// config(key) → value for that key
 #[cfg(feature = "native")]
 fn builtin_config(args: Vec<Value>) -> Result<Value> {
-    use std::collections::HashMap;
 
     // Look for .biolang/config.yaml in cwd or parent dirs
     let mut dir = std::env::current_dir().unwrap_or_default();
@@ -3881,7 +3490,7 @@ fn builtin_config(args: Vec<Value>) -> Result<Value> {
     let record = if let Some(content) = config_content {
         // Parse YAML via serde_json round-trip (we have serde_yaml as toml, use toml for config)
         // Actually parse as TOML or simple key: value lines
-        let mut map = HashMap::new();
+        let mut map = RecordMap::new();
         for line in content.lines() {
             let line = line.trim();
             if line.is_empty() || line.starts_with('#') {
@@ -3906,7 +3515,7 @@ fn builtin_config(args: Vec<Value>) -> Result<Value> {
         }
         Value::Record((map).into())
     } else {
-        Value::Record((HashMap::new()).into())
+        Value::Record(RecordMap::new().into())
     };
 
     if args.is_empty() {
@@ -3947,7 +3556,7 @@ fn json_to_value(json: serde_json::Value) -> Value {
                 .into(),
         ),
         serde_json::Value::Object(map) => {
-            let rec: std::collections::HashMap<String, Value> = map
+            let rec: RecordMap = map
                 .into_iter()
                 .map(|(k, v)| (k, json_to_value(v)))
                 .collect();
@@ -4172,13 +3781,13 @@ fn builtin_interval_tree(args: &[Value]) -> Result<Value> {
 
     // Store as Record with parallel arrays per chromosome for fast binary search.
     // { __type: "interval_tree", __table: Table, __chroms: {chr -> {starts: [...], ends: [...], indices: [...]}} }
-    let mut tree = HashMap::new();
+    let mut tree = RecordMap::new();
     tree.insert(
         "__type".to_string(),
         Value::Str("interval_tree".to_string()),
     );
 
-    let mut chrom_map = HashMap::new();
+    let mut chrom_map = RecordMap::new();
     for (chr, intervals) in &chroms {
         let starts: Vec<Value> = intervals.iter().map(|(s, _, _)| Value::Int(*s)).collect();
         let ends: Vec<Value> = intervals.iter().map(|(_, e, _)| Value::Int(*e)).collect();
@@ -4186,7 +3795,7 @@ fn builtin_interval_tree(args: &[Value]) -> Result<Value> {
             .iter()
             .map(|(_, _, ri)| Value::Int(*ri as i64))
             .collect();
-        let mut chr_rec = HashMap::new();
+        let mut chr_rec = RecordMap::new();
         chr_rec.insert("starts".to_string(), Value::List((starts).into()));
         chr_rec.insert("ends".to_string(), Value::List((ends).into()));
         chr_rec.insert("indices".to_string(), Value::List((indices).into()));
@@ -4220,8 +3829,8 @@ fn extract_chr_arrays(chr_rec: &Value) -> Option<(&[Value], &[Value], &[Value])>
 
 /// Extract tree components: table, chrom_data record.
 fn extract_tree_parts(
-    tree: &std::collections::HashMap<String, Value>,
-) -> Result<(&Table, &std::collections::HashMap<String, Value>)> {
+    tree: &RecordMap,
+) -> Result<(&Table, &RecordMap)> {
     let table = match tree.get("__table") {
         Some(Value::Table(t)) => t,
         _ => {
@@ -4703,10 +4312,10 @@ fn builtin_coverage(args: &[Value]) -> Result<Value> {
 fn builtin_aligned_read(args: Vec<Value>) -> Result<Value> {
     match &args[0] {
         Value::Record(map) | Value::Map(map) => {
-            let get_str = |m: &std::collections::HashMap<String, Value>, k: &str| -> String {
+            let get_str = |m: &RecordMap, k: &str| -> String {
                 m.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string()
             };
-            let get_int = |m: &std::collections::HashMap<String, Value>, k: &str| -> i64 {
+            let get_int = |m: &RecordMap, k: &str| -> i64 {
                 m.get(k).and_then(|v| v.as_int()).unwrap_or(0)
             };
             let flag = get_int(map, "flag");
@@ -4752,7 +4361,6 @@ fn builtin_aligned_read(args: Vec<Value>) -> Result<Value> {
 }
 
 fn builtin_flagstat(args: &[Value]) -> Result<Value> {
-    use std::collections::HashMap;
     let reads = match &args[0] {
         Value::List(items) => items,
         other => {
@@ -4803,7 +4411,7 @@ fn builtin_flagstat(args: &[Value]) -> Result<Value> {
             }
         }
     }
-    let mut rec = HashMap::new();
+    let mut rec = RecordMap::new();
     rec.insert("total".to_string(), Value::Int(total));
     rec.insert("mapped".to_string(), Value::Int(mapped));
     rec.insert("paired".to_string(), Value::Int(paired));
@@ -4933,7 +4541,6 @@ fn builtin_variant_type(args: &[Value]) -> Result<Value> {
 }
 
 fn builtin_variant_summary(args: &[Value]) -> Result<Value> {
-    use std::collections::HashMap;
     let table = match &args[0] {
         Value::Table(t) => t,
         Value::List(items) => {
@@ -4977,7 +4584,7 @@ fn builtin_variant_summary(args: &[Value]) -> Result<Value> {
             } else {
                 0.0
             };
-            let mut rec = HashMap::new();
+            let mut rec = RecordMap::new();
             rec.insert(
                 "total".to_string(),
                 Value::Int((snp + indel + mnp + other) as i64),
@@ -5037,7 +4644,7 @@ fn builtin_variant_summary(args: &[Value]) -> Result<Value> {
     }
     let pairs: Vec<(&str, &[&str])> = variants.iter().map(|(r, a)| (*r, a.as_slice())).collect();
     let summary = bl_core::bio_core::vcf_ops::summarize_variants(&pairs);
-    let mut rec = HashMap::new();
+    let mut rec = RecordMap::new();
     rec.insert(
         "total".to_string(),
         Value::Int((summary.snp + summary.indel + summary.mnp + summary.other) as i64),
@@ -5149,7 +4756,6 @@ fn builtin_het_hom_ratio(args: &[Value]) -> Result<Value> {
 }
 
 fn builtin_parse_vcf_info(args: &[Value]) -> Result<Value> {
-    use std::collections::HashMap;
     let info_str = match &args[0] {
         Value::Str(s) => s.as_str(),
         other => {
@@ -5160,9 +4766,9 @@ fn builtin_parse_vcf_info(args: &[Value]) -> Result<Value> {
         }
     };
     if info_str == "." || info_str.is_empty() {
-        return Ok(Value::Record((HashMap::new()).into()));
+        return Ok(Value::Record(RecordMap::new().into()));
     }
-    let mut rec = HashMap::new();
+    let mut rec = RecordMap::new();
     for part in info_str.split(';') {
         let part = part.trim();
         if part.is_empty() {
@@ -5232,7 +4838,6 @@ fn iupac_pattern_to_regex(pattern: &str) -> String {
 }
 
 fn builtin_motif_find(args: &[Value]) -> Result<Value> {
-    use std::collections::HashMap;
 
     let seq = match &args[0] {
         Value::DNA(s) | Value::RNA(s) => &s.data,
@@ -5266,7 +4871,7 @@ fn builtin_motif_find(args: &[Value]) -> Result<Value> {
     let results: Vec<Value> = re
         .find_iter(seq)
         .map(|m| {
-            let mut rec = HashMap::new();
+            let mut rec = RecordMap::new();
             rec.insert("start".to_string(), Value::Int(m.start() as i64));
             rec.insert("end".to_string(), Value::Int(m.end() as i64));
             rec.insert("match".to_string(), Value::Str(m.as_str().to_string()));
@@ -5415,7 +5020,7 @@ fn builtin_pwm(args: &[Value]) -> Result<Value> {
                 }
             }
         }
-        let mut rec = std::collections::HashMap::new();
+        let mut rec = RecordMap::new();
         rec.insert("A".to_string(), Value::Float(counts[0] / n));
         rec.insert("C".to_string(), Value::Float(counts[1] / n));
         rec.insert("G".to_string(), Value::Float(counts[2] / n));
@@ -5475,7 +5080,7 @@ fn builtin_pwm_scan(args: &[Value]) -> Result<Value> {
             }
         }
         if score >= threshold {
-            let mut rec = std::collections::HashMap::new();
+            let mut rec = RecordMap::new();
             rec.insert("pos".to_string(), Value::Int(i as i64));
             rec.insert("score".to_string(), Value::Float(score));
             hits.push(Value::Record((rec).into()));
@@ -5550,7 +5155,6 @@ fn builtin_pipeline_steps(args: &[Value]) -> Result<Value> {
 // ── GAP 1: Coordinate system builtins ───────────────────────────
 
 fn builtin_coord_tag(args: Vec<Value>, system: &str) -> Result<Value> {
-    use std::collections::HashMap;
     match args.into_iter().next().unwrap() {
         Value::Record(mut map) => {
             Arc::make_mut(&mut map)
@@ -5558,7 +5162,7 @@ fn builtin_coord_tag(args: Vec<Value>, system: &str) -> Result<Value> {
             Ok(Value::Record(map))
         }
         Value::Interval(iv) => {
-            let mut map = HashMap::new();
+            let mut map = RecordMap::new();
             map.insert("chrom".to_string(), Value::Str(iv.chrom.clone()));
             map.insert("start".to_string(), Value::Int(iv.start));
             map.insert("end".to_string(), Value::Int(iv.end));
@@ -6332,7 +5936,7 @@ impl KmerCounter {
             );
             drop(self); // drops KmerDiskStore → temp file cleaned up
             let iter = rows.into_iter().map(|(km, cnt)| {
-                let mut rec = std::collections::HashMap::new();
+                let mut rec = RecordMap::new();
                 rec.insert("kmer".to_string(), Value::Str(km));
                 rec.insert("count".to_string(), Value::Int(cnt));
                 Value::Record((rec).into())
@@ -6358,7 +5962,7 @@ impl KmerCounter {
             sorted.sort_unstable_by(|a, b| b.0.cmp(&a.0));
             // Return a Stream that yields {kmer, count} records
             let iter = sorted.into_iter().map(|(cnt, km)| {
-                let mut rec = std::collections::HashMap::new();
+                let mut rec = RecordMap::new();
                 rec.insert("kmer".to_string(), Value::Str(km));
                 rec.insert("count".to_string(), Value::Int(cnt));
                 Value::Record((rec).into())
@@ -6597,7 +6201,7 @@ fn fast_counts_to_value<S: std::hash::BuildHasher>(
         // Lazy iterator: pops from max-heap one at a time
         let iter = HeapPopIter { heap }.map(move |(cnt, enc)| {
             let kmer_str = (bl_core::bio_core::Kmer { encoded: enc, k }).decode();
-            let mut rec = std::collections::HashMap::new();
+            let mut rec = RecordMap::new();
             rec.insert("kmer".to_string(), Value::Str(kmer_str));
             rec.insert("count".to_string(), Value::Int(cnt));
             Value::Record((rec).into())
@@ -6738,7 +6342,7 @@ fn builtin_minimizers(args: Vec<Value>) -> Result<Value> {
     let result: Vec<Value> = mins
         .into_iter()
         .map(|(km, pos)| {
-            let mut rec = std::collections::HashMap::new();
+            let mut rec = RecordMap::new();
             rec.insert("kmer".to_string(), Value::Kmer(km));
             rec.insert("pos".to_string(), Value::Int(pos as i64));
             Value::Record((rec).into())
@@ -6849,7 +6453,7 @@ fn builtin_stream_skip(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_memory_usage() -> Result<Value> {
     // Approximate: report process-level info where available
-    let mut rec = std::collections::HashMap::new();
+    let mut rec = RecordMap::new();
     // We can't easily get heap size in pure Rust without allocator hooks
     // Report what we can: placeholder for system-level info
     rec.insert("heap_bytes".to_string(), Value::Int(0));
@@ -6872,7 +6476,7 @@ fn builtin_table_col_types(args: Vec<Value>) -> Result<Value> {
             ))
         }
     };
-    let mut types = std::collections::HashMap::new();
+    let mut types = RecordMap::new();
     for (ci, col) in t.columns.iter().enumerate() {
         let mut type_name = "Nil";
         for row in &t.rows {
@@ -6935,13 +6539,13 @@ fn builtin_table_set_col_type(args: Vec<Value>) -> Result<Value> {
         }
     };
 
-    let mut schema = std::collections::HashMap::new();
+    let mut schema = RecordMap::new();
     for c in &t.columns {
         schema.insert(c.clone(), Value::Str("Any".to_string()));
     }
     schema.insert(col, Value::Str(type_str));
 
-    let mut result = std::collections::HashMap::new();
+    let mut result = RecordMap::new();
     result.insert("table".to_string(), Value::Table(t));
     result.insert("schema".to_string(), Value::Record((schema).into()));
     Ok(Value::Record((result).into()))
@@ -6961,7 +6565,7 @@ fn builtin_table_validate(args: Vec<Value>) -> Result<Value> {
     let table = match rec.get("table") {
         Some(Value::Table(t)) => t,
         _ => {
-            let mut result = std::collections::HashMap::new();
+            let mut result = RecordMap::new();
             result.insert("valid".to_string(), Value::Bool(false));
             result.insert(
                 "errors".to_string(),
@@ -6973,7 +6577,7 @@ fn builtin_table_validate(args: Vec<Value>) -> Result<Value> {
     let schema = match rec.get("schema") {
         Some(Value::Record(s)) => s,
         _ => {
-            let mut result = std::collections::HashMap::new();
+            let mut result = RecordMap::new();
             result.insert("valid".to_string(), Value::Bool(true));
             result.insert("errors".to_string(), Value::List((vec![]).into()));
             return Ok(Value::Record((result).into()));
@@ -7003,7 +6607,7 @@ fn builtin_table_validate(args: Vec<Value>) -> Result<Value> {
         }
     }
 
-    let mut result = std::collections::HashMap::new();
+    let mut result = RecordMap::new();
     result.insert("valid".to_string(), Value::Bool(errors.is_empty()));
     result.insert("errors".to_string(), Value::List((errors).into()));
     Ok(Value::Record((result).into()))
@@ -7019,7 +6623,7 @@ fn builtin_table_schema(args: Vec<Value>) -> Result<Value> {
             ))
         }
     };
-    let mut result = std::collections::HashMap::new();
+    let mut result = RecordMap::new();
     result.insert(
         "columns".to_string(),
         Value::List(
@@ -7141,7 +6745,7 @@ fn builtin_with_provenance(args: Vec<Value>) -> Result<Value> {
     let meta = match &args[1] {
         Value::Record(m) => m.clone(),
         Value::Str(s) => {
-            let mut m = std::collections::HashMap::new();
+            let mut m = RecordMap::new();
             m.insert("operation".to_string(), Value::Str(s.clone()));
             (m).into()
         }
@@ -7156,7 +6760,7 @@ fn builtin_with_provenance(args: Vec<Value>) -> Result<Value> {
         }
     };
 
-    let mut prov = std::collections::HashMap::new();
+    let mut prov = RecordMap::new();
     prov.insert(
         "timestamp".to_string(),
         Value::Str(chrono::Utc::now().to_rfc3339()),
@@ -7165,7 +6769,7 @@ fn builtin_with_provenance(args: Vec<Value>) -> Result<Value> {
         prov.insert(k.clone(), v.clone());
     }
 
-    let mut result = std::collections::HashMap::new();
+    let mut result = RecordMap::new();
     result.insert("__value".to_string(), value);
     result.insert("__provenance".to_string(), Value::Record((prov).into()));
     Ok(Value::Record((result).into()))

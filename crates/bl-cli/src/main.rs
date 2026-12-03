@@ -1670,7 +1670,7 @@ fn cmd_lsp() {
     let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("bl"));
     let lsp_exe = exe
         .parent()
-        .map(|p| p.join("bl-lsp"))
+        .map(|p| p.join(format!("bl-lsp{}", std::env::consts::EXE_SUFFIX)))
         .filter(|p| p.exists());
 
     if let Some(lp) = lsp_exe {

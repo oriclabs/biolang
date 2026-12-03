@@ -1,4 +1,5 @@
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::value::RecordMap;
 use bl_core::value::{Arity, StreamValue, Value};
 
 use std::collections::HashMap;
@@ -410,7 +411,7 @@ fn builtin_uniq_count(args: Vec<Value>) -> Result<Value> {
     let result: Vec<Value> = entries
         .into_iter()
         .map(|(_, val, count)| {
-            let mut rec = HashMap::new();
+            let mut rec = RecordMap::new();
             rec.insert("value".to_string(), val);
             rec.insert("count".to_string(), Value::Int(count));
             Value::Record((rec).into())
@@ -434,7 +435,7 @@ fn builtin_wc(args: Vec<Value>) -> Result<Value> {
     let char_count = text.chars().count() as i64;
     let byte_count = text.len() as i64;
 
-    let mut rec = HashMap::new();
+    let mut rec = RecordMap::new();
     rec.insert("lines".to_string(), Value::Int(line_count));
     rec.insert("words".to_string(), Value::Int(word_count));
     rec.insert("chars".to_string(), Value::Int(char_count));
@@ -533,7 +534,7 @@ fn builtin_shell(args: Vec<Value>) -> Result<Value> {
         )
     })?;
 
-    let mut rec = HashMap::new();
+    let mut rec = RecordMap::new();
     rec.insert(
         "stdout".to_string(),
         Value::Str(String::from_utf8_lossy(&output.stdout).into_owned()),

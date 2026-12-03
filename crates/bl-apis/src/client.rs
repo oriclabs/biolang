@@ -8,6 +8,23 @@ pub struct BaseClient {
     api_keys: HashMap<String, String>,
 }
 
+/// Asked before every request; an `Err` stops it. Set once by the program
+/// embedding this crate, which is where any policy about hosts lives.
+static REQUEST_GUARD: std::sync::OnceLock<fn(&str) -> std::result::Result<(), String>> =
+    std::sync::OnceLock::new();
+
+/// Install the function asked before every request. The first call wins.
+pub fn set_request_guard(guard: fn(&str) -> std::result::Result<(), String>) {
+    let _ = REQUEST_GUARD.set(guard);
+}
+
+fn permit(url: &str) -> Result<()> {
+    match REQUEST_GUARD.get() {
+        Some(guard) => guard(url).map_err(ApiError::Denied),
+        None => Ok(()),
+    }
+}
+
 /// Read a response body, allowing far more than ureq's default.
 ///
 /// `Response::into_string()` refuses anything over 10 MB with "response too big
@@ -65,6 +82,7 @@ impl BaseClient {
 
     /// HTTP GET returning the response body as a string.
     pub fn get_text(&self, url: &str) -> Result<String> {
+        permit(url)?;
         let resp = self
             .agent
             .get(url)
@@ -89,6 +107,7 @@ impl BaseClient {
         url: &str,
         headers: &[(&str, &str)],
     ) -> Result<serde_json::Value> {
+        permit(url)?;
         let mut req = self.agent.get(url).set("Accept-Encoding", "identity");
         for (k, v) in headers {
             req = req.set(k, v);
@@ -103,6 +122,7 @@ impl BaseClient {
 
     /// HTTP GET with custom headers, returning raw text.
     pub fn get_text_with_headers(&self, url: &str, headers: &[(&str, &str)]) -> Result<String> {
+        permit(url)?;
         let mut req = self.agent.get(url).set("Accept-Encoding", "identity");
         for (k, v) in headers {
             req = req.set(k, v);
@@ -113,6 +133,7 @@ impl BaseClient {
 
     /// HTTP POST with JSON body, returning parsed JSON.
     pub fn post_json(&self, url: &str, body: &serde_json::Value) -> Result<serde_json::Value> {
+        permit(url)?;
         let resp = self
             .agent
             .post(url)
@@ -128,6 +149,7 @@ impl BaseClient {
 
     /// HTTP POST with form-encoded body, returning raw text.
     pub fn post_form(&self, url: &str, params: &[(&str, &str)]) -> Result<String> {
+        permit(url)?;
         let mut req = self.agent.post(url);
         // Build form-encoded body
         let body: String = params

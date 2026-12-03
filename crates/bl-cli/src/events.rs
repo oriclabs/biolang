@@ -1,3 +1,4 @@
+use bl_core::value::RecordMap;
 use bl_core::value::Value;
 use serde_json::{json, Map, Value as JsonValue};
 use std::{
@@ -21,7 +22,7 @@ fn bounded_text(value: &str) -> (String, bool) {
     (value[..end].to_string(), true)
 }
 
-fn map_value(values: &std::collections::HashMap<String, Value>, depth: usize) -> JsonValue {
+fn map_value(values: &RecordMap, depth: usize) -> JsonValue {
     let mut keys = values.keys().collect::<Vec<_>>();
     keys.sort();
     let mut object = Map::new();
@@ -295,12 +296,12 @@ pub fn value_preview(value: &Value) -> String {
 
 #[cfg(test)]
 mod tests {
+    use bl_core::value::RecordMap;
     use super::{
         is_structured_result, value_preview, value_to_json, value_to_json_with_result_directory,
         LineIndex,
     };
     use bl_core::value::{Table, Value};
-    use std::collections::HashMap;
 
     #[test]
     fn serializes_typed_table_results() {
@@ -324,7 +325,7 @@ mod tests {
     #[test]
     fn recognizes_statistics_reports_as_structured_results() {
         let report = Value::Record(
-            HashMap::from([(
+            RecordMap::from([(
                 "schema".into(),
                 Value::Str("biolang.stats.report/v1".into()),
             )])

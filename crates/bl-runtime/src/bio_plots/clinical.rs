@@ -4,6 +4,7 @@
 //! renders byte for byte as it did before.
 
 use super::*;
+use bl_core::value::RecordMap;
 
 #[derive(Clone, Debug)]
 pub(super) struct SurvivalStep {
@@ -27,7 +28,7 @@ pub(super) struct SurvivalGroup {
 
 pub(super) fn kaplan_meier_groups(
     table: &Table,
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
 ) -> Result<Vec<SurvivalGroup>> {
     let times = extract_table_col(table, get_opt_str(opts, "time", "time"))?;
     let events = extract_table_col(table, get_opt_str(opts, "event", "event"))?;
@@ -160,7 +161,7 @@ pub(super) fn kaplan_meier_groups(
 
 pub(super) fn survival_plot_spec_value(
     groups: &[SurvivalGroup],
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
 ) -> Value {
     let mut rows = Vec::new();
     let mut summaries = Vec::new();
@@ -194,7 +195,7 @@ pub(super) fn survival_plot_spec_value(
         ]);
     }
     let title = get_opt_str(opts, "title", "Kaplan-Meier");
-    let mut options = HashMap::from([
+    let mut options = RecordMap::from([
         ("title".into(), Value::Str(title.into())),
         (
             "subtitle".into(),
@@ -283,7 +284,7 @@ pub(super) fn survival_plot_spec_value(
         }
     }
     Value::Record(
-        HashMap::from([
+        RecordMap::from([
             (
                 "schema".into(),
                 Value::Str(crate::plot::PLOT_SPEC_SCHEMA.into()),
@@ -334,7 +335,7 @@ pub(super) fn survival_plot_spec_value(
             (
                 "provenance".into(),
                 Value::Record(
-                    HashMap::from([
+                    RecordMap::from([
                         ("builtin".into(), Value::Str("kaplan_meier".into())),
                         ("estimator".into(), Value::Str("product-limit".into())),
                         (
@@ -361,7 +362,7 @@ pub(super) fn survival_plot_spec_value(
 
 pub(super) fn render_survival_svg(
     groups: &[SurvivalGroup],
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
 ) -> Result<String> {
     if groups.is_empty() {
         return Err(BioLangError::runtime(
@@ -813,7 +814,7 @@ pub(super) fn render_survival_svg(
 }
 
 fn survival_axis_ticks(
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
     key: &str,
     decimals_key: &str,
 ) -> Result<Option<Vec<(f64, String)>>> {
@@ -861,7 +862,7 @@ fn survival_log_interval(step: &SurvivalStep) -> (f64, f64) {
     (lower.clamp(0.0, 1.0), upper.clamp(0.0, 1.0))
 }
 
-fn survival_colours(opts: &HashMap<String, Value>, groups: usize) -> Result<Vec<String>> {
+fn survival_colours(opts: &RecordMap, groups: usize) -> Result<Vec<String>> {
     let Some(value) = opts.get("colors") else {
         if get_opt_str(opts, "theme", "").eq_ignore_ascii_case("ggplot")
             || get_opt_str(opts, "palette", "").eq_ignore_ascii_case("ggplot")
@@ -909,7 +910,7 @@ fn survival_colours(opts: &HashMap<String, Value>, groups: usize) -> Result<Vec<
         .collect()
 }
 
-fn survival_p_label(opts: &HashMap<String, Value>) -> Option<String> {
+fn survival_p_label(opts: &RecordMap) -> Option<String> {
     if let Some(Value::Str(label)) = opts.get("p_label") {
         return Some(label.clone());
     }
@@ -924,7 +925,7 @@ fn survival_p_label(opts: &HashMap<String, Value>) -> Option<String> {
     })
 }
 
-fn survival_risk_times(opts: &HashMap<String, Value>, tmax: f64) -> Result<Vec<f64>> {
+fn survival_risk_times(opts: &RecordMap, tmax: f64) -> Result<Vec<f64>> {
     let Some(value) = opts.get("risk_times") else {
         return Ok((0..=4).map(|index| tmax * index as f64 / 4.0).collect());
     };
@@ -977,7 +978,7 @@ pub(crate) fn is_survival_plot_spec(value: &Value) -> bool {
 
 pub(crate) fn render_survival_plot_spec_value(
     value: &Value,
-    render_options: &HashMap<String, Value>,
+    render_options: &RecordMap,
 ) -> Result<Value> {
     let map = match value {
         Value::Record(map) if is_survival_plot_spec(value) => map,
@@ -1168,7 +1169,7 @@ pub(super) struct ForestInterval {
 
 pub(super) fn forest_intervals(
     table: &Table,
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
 ) -> Result<Vec<ForestInterval>> {
     let labels = extract_str_col(table, get_opt_str(opts, "label", "label"))?;
     let estimates = extract_table_col(table, get_opt_str(opts, "estimate", "estimate"))?;
@@ -1267,7 +1268,7 @@ pub(super) fn forest_domain(
 
 pub(super) fn forest_plot_spec_value(
     intervals: &[ForestInterval],
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
 ) -> Value {
     let scale = get_opt_str(opts, "scale", "linear").to_ascii_lowercase();
     let reference_default = if scale == "log" { 1.0 } else { 0.0 };
@@ -1291,7 +1292,7 @@ pub(super) fn forest_plot_spec_value(
         .collect();
     let height_default = (intervals.len() as f64 * 32.0 + 110.0).clamp(220.0, 1200.0);
     Value::Record(
-        HashMap::from([
+        RecordMap::from([
             (
                 "schema".into(),
                 Value::Str(crate::plot::PLOT_SPEC_SCHEMA.into()),
@@ -1320,7 +1321,7 @@ pub(super) fn forest_plot_spec_value(
             (
                 "options".into(),
                 Value::Record(
-                    HashMap::from([
+                    RecordMap::from([
                         ("title".into(), Value::Str(title.into())),
                         (
                             "subtitle".into(),
@@ -1359,7 +1360,7 @@ pub(super) fn forest_plot_spec_value(
             (
                 "provenance".into(),
                 Value::Record(
-                    HashMap::from([
+                    RecordMap::from([
                         ("builtin".into(), Value::Str("forest_plot".into())),
                         ("intervals".into(), Value::Int(intervals.len() as i64)),
                         (
@@ -1378,7 +1379,7 @@ pub(super) fn forest_plot_spec_value(
 
 pub(super) fn render_forest_svg(
     intervals: &[ForestInterval],
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
 ) -> Result<String> {
     if intervals.is_empty() {
         return Err(BioLangError::runtime(
@@ -1556,7 +1557,7 @@ pub(crate) fn is_forest_plot_spec(value: &Value) -> bool {
 
 pub(crate) fn render_forest_plot_spec_value(
     value: &Value,
-    render_options: &HashMap<String, Value>,
+    render_options: &RecordMap,
 ) -> Result<Value> {
     let map = match value {
         Value::Record(map) if is_forest_plot_spec(value) => map,
@@ -1691,7 +1692,7 @@ pub(super) struct RocPoint {
 
 pub(super) fn roc_geometry(
     table: &Table,
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
 ) -> Result<(Vec<RocPoint>, f64, String, usize)> {
     let precomputed = table.col_index("fpr").is_some() && table.col_index("tpr").is_some();
     let (points, observations) = if precomputed {
@@ -1825,7 +1826,7 @@ pub(super) fn roc_plot_spec_value(
     auc: f64,
     auc_source: &str,
     observations: usize,
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
 ) -> Value {
     let rows = points
         .iter()
@@ -1857,7 +1858,7 @@ pub(super) fn roc_plot_spec_value(
         .collect();
     let title = get_opt_str(opts, "title", "ROC Curve");
     Value::Record(
-        HashMap::from([
+        RecordMap::from([
             (
                 "schema".into(),
                 Value::Str(crate::plot::PLOT_SPEC_SCHEMA.into()),
@@ -1887,7 +1888,7 @@ pub(super) fn roc_plot_spec_value(
             (
                 "options".into(),
                 Value::Record(
-                    HashMap::from([
+                    RecordMap::from([
                         ("title".into(), Value::Str(title.into())),
                         (
                             "subtitle".into(),
@@ -1934,7 +1935,7 @@ pub(super) fn roc_plot_spec_value(
             (
                 "provenance".into(),
                 Value::Record(
-                    HashMap::from([
+                    RecordMap::from([
                         ("builtin".into(), Value::Str("roc_curve".into())),
                         (
                             "input".into(),
@@ -1963,7 +1964,7 @@ pub(super) fn roc_plot_spec_value(
     )
 }
 
-pub(super) fn render_roc_svg(points: &[RocPoint], opts: &HashMap<String, Value>) -> Result<String> {
+pub(super) fn render_roc_svg(points: &[RocPoint], opts: &RecordMap) -> Result<String> {
     if points.len() < 2 {
         return Err(BioLangError::runtime(
             ErrorKind::TypeError,
@@ -2070,7 +2071,7 @@ pub(crate) fn is_roc_plot_spec(value: &Value) -> bool {
 
 pub(crate) fn render_roc_plot_spec_value(
     value: &Value,
-    render_options: &HashMap<String, Value>,
+    render_options: &RecordMap,
 ) -> Result<Value> {
     let map = match value {
         Value::Record(map) if is_roc_plot_spec(value) => map,

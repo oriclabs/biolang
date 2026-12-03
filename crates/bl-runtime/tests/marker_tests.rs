@@ -6,9 +6,9 @@
 //! about which genes come out and in what order, not about shapes and counts.
 
 use bl_core::value::Value;
+use bl_core::value::RecordMap;
 use bl_runtime::bio_plots::call_bio_plots_builtin;
 use bl_runtime::singlecell::call_singlecell_builtin;
-use std::collections::HashMap;
 
 const PER_CLUSTER: usize = 40;
 const CLUSTERS: usize = 3;
@@ -77,7 +77,7 @@ fn gene_names() -> Value {
 }
 
 fn options(pairs: Vec<(&str, Value)>) -> Value {
-    let mut map = HashMap::new();
+    let mut map = RecordMap::new();
     map.insert("genes".to_string(), gene_names());
     for (key, value) in pairs {
         map.insert(key.to_string(), value);
@@ -85,7 +85,7 @@ fn options(pairs: Vec<(&str, Value)>) -> Value {
     Value::Record(map.into())
 }
 
-fn markers(opts: Vec<(&str, Value)>) -> Vec<HashMap<String, Value>> {
+fn markers(opts: Vec<(&str, Value)>) -> Vec<RecordMap> {
     match call_singlecell_builtin(
         "find_all_markers",
         vec![counts(), clusters(), options(opts)],
@@ -101,11 +101,11 @@ fn markers(opts: Vec<(&str, Value)>) -> Vec<HashMap<String, Value>> {
     }
 }
 
-fn text(row: &HashMap<String, Value>, key: &str) -> String {
+fn text(row: &RecordMap, key: &str) -> String {
     row.get(key).map(|v| format!("{v}")).unwrap_or_default()
 }
 
-fn number(row: &HashMap<String, Value>, key: &str) -> f64 {
+fn number(row: &RecordMap, key: &str) -> f64 {
     row.get(key).and_then(|v| v.as_float()).unwrap_or(f64::NAN)
 }
 
@@ -207,7 +207,7 @@ fn correction_is_bonferroni_over_all_assay_genes() {
         assert!(number(row, "p_adj") <= 1.0 + 1e-12);
     }
     for cluster in 0..CLUSTERS {
-        let mut group: Vec<&HashMap<String, Value>> = rows
+        let mut group: Vec<&RecordMap> = rows
             .iter()
             .filter(|row| text(row, "cluster") == cluster.to_string())
             .collect();

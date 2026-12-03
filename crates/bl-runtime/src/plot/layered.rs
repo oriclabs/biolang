@@ -1,9 +1,10 @@
 //! Table-based, ordered statistical layers. No dataset-specific fields or geometry.
 use super::*;
+use bl_core::value::RecordMap;
 use std::collections::BTreeSet;
 use std::fmt::Write;
 
-type Options = HashMap<String, Value>;
+type Options = RecordMap;
 fn err(message: impl Into<String>) -> BioLangError {
     BioLangError::runtime(
         ErrorKind::TypeError,
@@ -213,7 +214,7 @@ impl Layer {
             ("shape", "shape_by"),
         ] {
             if local.contains_key(fixed) && !local.contains_key(mapped) {
-                o.remove(mapped);
+                o.shift_remove(mapped);
             }
         }
         let geom = string(local, "geom", "point")?.to_string();

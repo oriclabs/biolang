@@ -17,8 +17,8 @@
 //! is copied or derived here.
 
 use bl_core::value::Value;
+use bl_core::value::RecordMap;
 use bl_runtime::singlecell::call_singlecell_builtin;
-use std::collections::HashMap;
 use std::path::PathBuf;
 
 fn fixture(name: &str) -> String {
@@ -169,7 +169,7 @@ fn louvain_graph_matches_seurat_modularity_optimizer() {
         .filter(|line| !line.trim().is_empty())
         .map(|line| {
             let parts: Vec<&str> = line.split(',').collect();
-            let mut record = HashMap::new();
+            let mut record = RecordMap::new();
             record.insert("source".to_string(), Value::Int(parts[0].parse().unwrap()));
             record.insert("target".to_string(), Value::Int(parts[1].parse().unwrap()));
             record.insert(

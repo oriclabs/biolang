@@ -1,6 +1,6 @@
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::value::RecordMap;
 use bl_core::value::{Arity, Value};
-use std::collections::HashMap;
 
 // ── Registration ─────────────────────────────────────────────────
 
@@ -104,7 +104,7 @@ fn extract_message(val: &Value) -> String {
 }
 
 /// Format a record into a readable notification message.
-fn format_record_message(map: &HashMap<String, Value>) -> String {
+fn format_record_message(map: &RecordMap) -> String {
     let mut parts = Vec::new();
     if let Some(Value::Str(title)) = map.get("title") {
         parts.push(title.clone());

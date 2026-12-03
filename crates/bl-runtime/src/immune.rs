@@ -6,6 +6,7 @@
 use std::collections::HashMap;
 
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::value::RecordMap;
 use bl_core::value::{Arity, Table, Value};
 
 // ── Registry ──────────────────────────────────────────────────────────
@@ -191,7 +192,7 @@ fn builtin_clonotype_diversity(args: Vec<Value>) -> Result<Value> {
     let richness = counts.len();
 
     if total == 0 {
-        let mut rec = HashMap::new();
+        let mut rec = RecordMap::new();
         rec.insert("shannon".to_string(), Value::Float(0.0));
         rec.insert("simpson".to_string(), Value::Float(0.0));
         rec.insert("chao1".to_string(), Value::Float(0.0));
@@ -227,7 +228,7 @@ fn builtin_clonotype_diversity(args: Vec<Value>) -> Result<Value> {
         richness as f64 + (f1 * f1) / (2.0 * f2)
     };
 
-    let mut rec = HashMap::new();
+    let mut rec = RecordMap::new();
     rec.insert("shannon".to_string(), Value::Float(shannon));
     rec.insert("simpson".to_string(), Value::Float(simpson));
     rec.insert("chao1".to_string(), Value::Float(chao1));
@@ -272,7 +273,7 @@ fn builtin_clonal_expansion(args: Vec<Value>) -> Result<Value> {
     let n_total_clones = counts.len() as i64;
 
     if total == 0 {
-        let mut rec = HashMap::new();
+        let mut rec = RecordMap::new();
         rec.insert("n_expanded".to_string(), Value::Int(0));
         rec.insert("n_total_clones".to_string(), Value::Int(0));
         rec.insert("expanded_fraction".to_string(), Value::Float(0.0));
@@ -290,7 +291,7 @@ fn builtin_clonal_expansion(args: Vec<Value>) -> Result<Value> {
     let top_clone_fraction = top_count as f64 / n;
     let expanded_fraction = n_expanded as f64 / n_total_clones as f64;
 
-    let mut rec = HashMap::new();
+    let mut rec = RecordMap::new();
     rec.insert("n_expanded".to_string(), Value::Int(n_expanded));
     rec.insert("n_total_clones".to_string(), Value::Int(n_total_clones));
     rec.insert(

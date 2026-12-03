@@ -12,6 +12,7 @@
 //! `resolve` uses the fetch hook for WASM-safe HTTP.
 
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::value::RecordMap;
 use bl_core::value::{Arity, BioSequence, Value};
 use std::collections::{HashMap, HashSet};
 
@@ -65,7 +66,6 @@ pub fn seq_builtin_list() -> Vec<(&'static str, Arity)> {
         ("hamming_distance", Arity::Exact(2)),
         ("edit_distance", Arity::Exact(2)),
         ("score_matrix", Arity::Exact(1)),
-        ("consensus", Arity::Exact(1)),
         ("entropy", Arity::Range(1, 3)),
         ("iupac_match", Arity::Exact(2)),
         // Section 5: Advanced genomic/sequence primitives
@@ -288,7 +288,7 @@ pub fn call_seq_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             let values: Vec<Value> = orfs
                 .into_iter()
                 .map(|orf| {
-                    let mut fields = HashMap::new();
+                    let mut fields = RecordMap::new();
                     fields.insert("start".to_string(), Value::Int(orf.start as i64));
                     fields.insert("end".to_string(), Value::Int(orf.end as i64));
                     fields.insert(
@@ -321,7 +321,7 @@ pub fn call_seq_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                 *usage.entry(codon).or_insert(0) += 1;
                 i += 3;
             }
-            let mut result = HashMap::new();
+            let mut result = RecordMap::new();
             for (codon, count) in usage {
                 result.insert(codon, Value::Int(count));
             }
@@ -470,7 +470,7 @@ pub fn call_seq_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             let result: Vec<Value> = clusters
                 .into_iter()
                 .map(|(rep, members)| {
-                    let mut fields = HashMap::new();
+                    let mut fields = RecordMap::new();
                     fields.insert("representative".to_string(), Value::Int(rep as i64));
                     fields.insert(
                         "members".to_string(),
@@ -851,7 +851,7 @@ fn resolve_ncbi(identifier: &str, id_type: &str) -> Result<Value> {
         match id_list.and_then(|arr| arr.first()).and_then(|v| v.as_str()) {
             Some(id) => id.to_string(),
             None => {
-                let mut fields = HashMap::new();
+                let mut fields = RecordMap::new();
                 fields.insert("input".to_string(), Value::Str(identifier.to_string()));
                 fields.insert("type".to_string(), Value::Str(id_type.to_string()));
                 fields.insert(
@@ -874,7 +874,7 @@ fn resolve_ncbi(identifier: &str, id_type: &str) -> Result<Value> {
         .cloned()
         .unwrap_or(serde_json::Value::Object(serde_json::Map::new()));
 
-    let mut fields = HashMap::new();
+    let mut fields = RecordMap::new();
     fields.insert("input".to_string(), Value::Str(identifier.to_string()));
     fields.insert("type".to_string(), Value::Str(id_type.to_string()));
     fields.insert("ncbi_gene_id".to_string(), Value::Str(gene_id));
@@ -910,7 +910,7 @@ fn resolve_ensembl(identifier: &str, id_type: &str) -> Result<Value> {
     );
     let json = fetch_json(&url)?;
 
-    let mut fields = HashMap::new();
+    let mut fields = RecordMap::new();
     fields.insert("input".to_string(), Value::Str(identifier.to_string()));
     fields.insert("type".to_string(), Value::Str(id_type.to_string()));
     fields.insert("ensembl_id".to_string(), json_str(&json, "id"));
@@ -947,7 +947,7 @@ fn resolve_uniprot(identifier: &str, id_type: &str) -> Result<Value> {
     );
     let json = fetch_json(&url)?;
 
-    let mut fields = HashMap::new();
+    let mut fields = RecordMap::new();
     fields.insert("input".to_string(), Value::Str(identifier.to_string()));
     fields.insert("type".to_string(), Value::Str(id_type.to_string()));
     fields.insert(
@@ -1103,7 +1103,7 @@ fn builtin_blast(args: &[Value]) -> Result<Value> {
     let result: Vec<Value> = hits
         .into_iter()
         .map(|(id, score, identity, alen)| {
-            let mut fields = HashMap::new();
+            let mut fields = RecordMap::new();
             fields.insert("id".to_string(), Value::Str(id));
             fields.insert("score".to_string(), Value::Float(score));
             fields.insert("identity".to_string(), Value::Float(identity));
@@ -1131,11 +1131,11 @@ fn builtin_diff_table(args: &[Value]) -> Result<Value> {
 
     if let Some(ref key) = key_col {
         // Key-based matching
-        let map_a: HashMap<String, &HashMap<String, Value>> = rows_a
+        let map_a: HashMap<String, &RecordMap> = rows_a
             .iter()
             .filter_map(|r| r.get(key).map(|v| (format!("{v}"), r)))
             .collect();
-        let map_b: HashMap<String, &HashMap<String, Value>> = rows_b
+        let map_b: HashMap<String, &RecordMap> = rows_b
             .iter()
             .filter_map(|r| r.get(key).map(|v| (format!("{v}"), r)))
             .collect();
@@ -1178,7 +1178,7 @@ fn builtin_diff_table(args: &[Value]) -> Result<Value> {
         }
     }
 
-    let mut result = HashMap::new();
+    let mut result = RecordMap::new();
     result.insert("added".to_string(), Value::List((added).into()));
     result.insert("removed".to_string(), Value::List((removed).into()));
     result.insert("changed".to_string(), Value::List((changed).into()));
@@ -1186,7 +1186,7 @@ fn builtin_diff_table(args: &[Value]) -> Result<Value> {
     Ok(Value::Record((result).into()))
 }
 
-fn extract_rows(val: &Value, func: &str) -> Result<Vec<HashMap<String, Value>>> {
+fn extract_rows(val: &Value, func: &str) -> Result<Vec<RecordMap>> {
     match val {
         Value::List(list) => {
             let mut rows = Vec::new();
@@ -1206,7 +1206,7 @@ fn extract_rows(val: &Value, func: &str) -> Result<Vec<HashMap<String, Value>>> 
         Value::Table(table) => {
             let mut rows = Vec::new();
             for row_vals in &table.rows {
-                let mut row = HashMap::new();
+                let mut row = RecordMap::new();
                 for (ci, col_name) in table.columns.iter().enumerate() {
                     if let Some(val) = row_vals.get(ci) {
                         row.insert(col_name.clone(), val.clone());
@@ -1226,7 +1226,7 @@ fn extract_rows(val: &Value, func: &str) -> Result<Vec<HashMap<String, Value>>> 
     }
 }
 
-fn diff_records(key: &str, a: &HashMap<String, Value>, b: &HashMap<String, Value>) -> Vec<Value> {
+fn diff_records(key: &str, a: &RecordMap, b: &RecordMap) -> Vec<Value> {
     let mut diffs = Vec::new();
     let all_keys: HashSet<&String> = a.keys().chain(b.keys()).collect();
     for field in all_keys {
@@ -1235,7 +1235,7 @@ fn diff_records(key: &str, a: &HashMap<String, Value>, b: &HashMap<String, Value
         let old_str = va.map(|v| format!("{v}")).unwrap_or_default();
         let new_str = vb.map(|v| format!("{v}")).unwrap_or_default();
         if old_str != new_str {
-            let mut entry = HashMap::new();
+            let mut entry = RecordMap::new();
             entry.insert("key".to_string(), Value::Str(key.to_string()));
             entry.insert("field".to_string(), Value::Str(field.clone()));
             entry.insert("old_value".to_string(), va.cloned().unwrap_or(Value::Nil));
@@ -1263,7 +1263,7 @@ fn builtin_qc_report(args: &[Value]) -> Result<Value> {
     };
 
     if reads.is_empty() {
-        let mut r = HashMap::new();
+        let mut r = RecordMap::new();
         r.insert("total_reads".to_string(), Value::Int(0));
         r.insert("total_bases".to_string(), Value::Int(0));
         return Ok(Value::Record((r).into()));
@@ -1383,7 +1383,7 @@ fn builtin_qc_report(args: &[Value]) -> Result<Value> {
         0.0
     };
 
-    let mut result = HashMap::new();
+    let mut result = RecordMap::new();
     result.insert("total_reads".to_string(), Value::Int(total_reads));
     result.insert("total_bases".to_string(), Value::Int(total_bases));
     result.insert("mean_length".to_string(), Value::Float(mean_len));
@@ -1577,7 +1577,7 @@ fn builtin_primer_design(args: &[Value]) -> Result<Value> {
             } else {
                 0
             };
-            let mut fields = HashMap::new();
+            let mut fields = RecordMap::new();
             fields.insert("forward".to_string(), Value::Str(fwd.clone()));
             fields.insert("reverse".to_string(), Value::Str(rev.clone()));
             fields.insert("product_size".to_string(), Value::Int(product_size as i64));
@@ -1654,7 +1654,7 @@ fn builtin_liftover(args: &[Value]) -> Result<Value> {
     if let Some(maps) = mappings {
         if let Some(first) = maps.first() {
             let mapped = first.get("mapped").unwrap_or(first);
-            let mut fields = HashMap::new();
+            let mut fields = RecordMap::new();
             fields.insert("input_chrom".to_string(), Value::Str(chrom));
             fields.insert("input_start".to_string(), Value::Int(start));
             fields.insert("input_end".to_string(), Value::Int(end));
@@ -1691,7 +1691,7 @@ fn builtin_liftover(args: &[Value]) -> Result<Value> {
     }
 
     // No mapping found
-    let mut fields = HashMap::new();
+    let mut fields = RecordMap::new();
     fields.insert("input_chrom".to_string(), Value::Str(chrom));
     fields.insert("input_start".to_string(), Value::Int(start));
     fields.insert("input_end".to_string(), Value::Int(end));
@@ -1721,7 +1721,7 @@ fn builtin_clinvar_lookup(args: &[Value]) -> Result<Value> {
     let cv_id = match id_list.and_then(|arr| arr.first()).and_then(|v| v.as_str()) {
         Some(id) => id.to_string(),
         None => {
-            let mut fields = HashMap::new();
+            let mut fields = RecordMap::new();
             fields.insert("id".to_string(), Value::Str(query));
             fields.insert(
                 "error".to_string(),
@@ -1747,7 +1747,7 @@ fn builtin_clinvar_lookup(args: &[Value]) -> Result<Value> {
         .cloned()
         .unwrap_or(serde_json::Value::Object(serde_json::Map::new()));
 
-    let mut fields = HashMap::new();
+    let mut fields = RecordMap::new();
     fields.insert("id".to_string(), Value::Str(cv_id));
     fields.insert("title".to_string(), json_str(&data, "title"));
 
@@ -1825,7 +1825,7 @@ fn builtin_gnomad_freq(args: &[Value]) -> Result<Value> {
     let hits = json.get("hits").and_then(|v| v.as_array());
     let hit = hits.and_then(|arr| arr.first());
 
-    let mut fields = HashMap::new();
+    let mut fields = RecordMap::new();
     fields.insert("rsid".to_string(), Value::Str(rsid));
 
     match hit {
@@ -1959,7 +1959,7 @@ fn builtin_go_enrichment(args: &[Value]) -> Result<Value> {
             1.0
         };
 
-        let mut fields = HashMap::new();
+        let mut fields = RecordMap::new();
         fields.insert("term_id".to_string(), Value::Str(go_id.to_string()));
         fields.insert("term".to_string(), Value::Str(term_name.to_string()));
         fields.insert("pvalue".to_string(), Value::Float(pvalue));
@@ -2679,7 +2679,7 @@ fn builtin_fetch_sra(args: &[Value]) -> Result<Value> {
     let sra_id = match id_list.and_then(|arr| arr.first()).and_then(|v| v.as_str()) {
         Some(id) => id.to_string(),
         None => {
-            let mut fields = HashMap::new();
+            let mut fields = RecordMap::new();
             fields.insert("accession".to_string(), Value::Str(accession));
             fields.insert(
                 "error".to_string(),
@@ -2707,7 +2707,7 @@ fn builtin_fetch_sra(args: &[Value]) -> Result<Value> {
         .cloned()
         .unwrap_or(serde_json::Value::Object(serde_json::Map::new()));
 
-    let mut fields = HashMap::new();
+    let mut fields = RecordMap::new();
     fields.insert("accession".to_string(), Value::Str(accession.clone()));
     fields.insert("title".to_string(), json_str(&data, "title"));
 
@@ -2844,7 +2844,7 @@ fn builtin_blast_remote(args: &[Value]) -> Result<Value> {
         url_encode(&sequence),
     );
 
-    let mut fields = HashMap::new();
+    let mut fields = RecordMap::new();
     fields.insert("program".to_string(), Value::Str(program.to_string()));
     fields.insert("database".to_string(), Value::Str(database));
     fields.insert(
@@ -2941,7 +2941,7 @@ fn builtin_base_counts(val: &Value) -> Result<Value> {
     let total = data.len() as f64;
     let gc = (*counts.get(&'G').unwrap_or(&0) + *counts.get(&'C').unwrap_or(&0)) as f64;
 
-    let mut result = HashMap::new();
+    let mut result = RecordMap::new();
     let bases = match val {
         Value::DNA(_) => vec!['A', 'T', 'G', 'C', 'N'],
         Value::RNA(_) => vec!['A', 'U', 'G', 'C', 'N'],
@@ -3181,7 +3181,7 @@ fn builtin_scan_bio(args: &[Value]) -> Result<Value> {
 
     let total = genes.len() + variants.len() + accessions.len() + species.len() + files.len();
 
-    let mut result = HashMap::new();
+    let mut result = RecordMap::new();
     result.insert("genes".to_string(), Value::List((genes).into()));
     result.insert("variants".to_string(), Value::List((variants).into()));
     result.insert("accessions".to_string(), Value::List((accessions).into()));
@@ -3553,7 +3553,7 @@ fn builtin_cite(args: &[Value]) -> Result<Value> {
     } else if style == "ris" {
         Ok(Value::Str(ris))
     } else {
-        let mut result = HashMap::new();
+        let mut result = RecordMap::new();
         result.insert("title".to_string(), Value::Str(title.to_string()));
         result.insert("authors".to_string(), Value::Str(full_authors));
         result.insert("year".to_string(), Value::Str(year));
@@ -3661,7 +3661,7 @@ fn builtin_find_pattern(args: Vec<Value>) -> Result<Value> {
         let mm_fwd = iupac_mismatches(&pat_fwd, slice);
         if mm_fwd <= max_mm {
             let matched: String = slice.iter().collect();
-            let mut fields = HashMap::new();
+            let mut fields = RecordMap::new();
             fields.insert("pos".to_string(), Value::Int(i as i64));
             fields.insert("strand".to_string(), Value::Str("+".to_string()));
             fields.insert("matched".to_string(), Value::Str(matched));
@@ -3674,7 +3674,7 @@ fn builtin_find_pattern(args: Vec<Value>) -> Result<Value> {
             let mm_rev = iupac_mismatches(&pat_rev, slice);
             if mm_rev <= max_mm {
                 let matched: String = slice.iter().collect();
-                let mut fields = HashMap::new();
+                let mut fields = RecordMap::new();
                 fields.insert("pos".to_string(), Value::Int(i as i64));
                 fields.insert("strand".to_string(), Value::Str("-".to_string()));
                 fields.insert("matched".to_string(), Value::Str(matched));
@@ -3706,7 +3706,7 @@ fn builtin_kmer_index(args: Vec<Value>) -> Result<Value> {
     let k = require_int(&args[1], "kmer_index")? as usize;
 
     if k == 0 || k > seq.len() {
-        return Ok(Value::Record((HashMap::new()).into()));
+        return Ok(Value::Record(RecordMap::new().into()));
     }
 
     let mut index: HashMap<String, Vec<i64>> = HashMap::new();
@@ -3715,7 +3715,7 @@ fn builtin_kmer_index(args: Vec<Value>) -> Result<Value> {
         index.entry(kmer).or_default().push(i as i64);
     }
 
-    let result: HashMap<String, Value> = index
+    let result: RecordMap = index
         .into_iter()
         .map(|(kmer, positions)| {
             (
@@ -3760,7 +3760,7 @@ fn builtin_windows(args: Vec<Value>) -> Result<Value> {
     while pos + size <= seq.len() {
         let end = pos + size;
         let window_seq = seq[pos..end].to_string();
-        let mut fields = HashMap::new();
+        let mut fields = RecordMap::new();
         fields.insert("pos".to_string(), Value::Int(pos as i64));
         fields.insert("end".to_string(), Value::Int(end as i64));
         let window_value = match sequence_kind {
@@ -3817,7 +3817,7 @@ fn builtin_gc_skew(args: Vec<Value>) -> Result<Value> {
         };
         cumulative += skew;
 
-        let mut fields = HashMap::new();
+        let mut fields = RecordMap::new();
         fields.insert("pos".to_string(), Value::Int(pos as i64));
         fields.insert("end".to_string(), Value::Int(end as i64));
         fields.insert("g".to_string(), Value::Int(g));
@@ -3909,7 +3909,7 @@ fn find_restriction_enzyme(seq: &str, enzyme_name: &str, pattern: &str) -> Vec<V
         // Forward
         if iupac_mismatches(&pat_chars, slice) == 0 {
             let site: String = slice.iter().collect();
-            let mut fields = HashMap::new();
+            let mut fields = RecordMap::new();
             fields.insert("pos".to_string(), Value::Int(i as i64));
             fields.insert("end".to_string(), Value::Int((i + plen) as i64));
             fields.insert("strand".to_string(), Value::Str("+".to_string()));
@@ -3921,7 +3921,7 @@ fn find_restriction_enzyme(seq: &str, enzyme_name: &str, pattern: &str) -> Vec<V
         // Reverse complement (skip if palindrome)
         if pat_rc_str != pattern && iupac_mismatches(&pat_rc_chars, slice) == 0 {
             let site: String = slice.iter().collect();
-            let mut fields = HashMap::new();
+            let mut fields = RecordMap::new();
             fields.insert("pos".to_string(), Value::Int(i as i64));
             fields.insert("end".to_string(), Value::Int((i + plen) as i64));
             fields.insert("strand".to_string(), Value::Str("-".to_string()));
@@ -4155,7 +4155,7 @@ fn builtin_align(args: Vec<Value>) -> Result<Value> {
 
     let result = core_align(&seq_a, &seq_b, &params);
 
-    let mut fields = HashMap::new();
+    let mut fields = RecordMap::new();
     fields.insert("score".to_string(), Value::Int(result.score as i64));
     fields.insert("identity".to_string(), Value::Float(result.identity));
     fields.insert("gaps".to_string(), Value::Int(result.gaps as i64));
@@ -4387,7 +4387,7 @@ fn builtin_align_legacy(args: Vec<Value>) -> Result<Value> {
         0.0
     };
 
-    let mut fields = HashMap::new();
+    let mut fields = RecordMap::new();
     fields.insert("score".to_string(), Value::Int(final_score));
     fields.insert("aligned_a".to_string(), Value::Str(aligned_a_str));
     fields.insert("aligned_b".to_string(), Value::Str(aligned_b_str));
@@ -4414,7 +4414,7 @@ fn builtin_consensus(args: Vec<Value>) -> Result<Value> {
     };
 
     if seqs_val.is_empty() {
-        let mut fields = HashMap::new();
+        let mut fields = RecordMap::new();
         fields.insert("consensus".to_string(), Value::Str(String::new()));
         fields.insert("profile".to_string(), Value::List((vec![]).into()));
         fields.insert("n".to_string(), Value::Int(0));
@@ -4432,7 +4432,7 @@ fn builtin_consensus(args: Vec<Value>) -> Result<Value> {
     let n = seqs.len();
 
     // Per-position counts: A, T, G, C, U, gap
-    let mut profile: Vec<HashMap<String, Value>> = Vec::with_capacity(length);
+    let mut profile: Vec<RecordMap> = Vec::with_capacity(length);
     let mut consensus_chars: Vec<char> = Vec::with_capacity(length);
 
     for pos in 0..length {
@@ -4451,7 +4451,7 @@ fn builtin_consensus(args: Vec<Value>) -> Result<Value> {
             .unwrap_or('N');
         consensus_chars.push(best);
 
-        let mut pos_fields = HashMap::new();
+        let mut pos_fields = RecordMap::new();
         pos_fields.insert("pos".to_string(), Value::Int(pos as i64));
         pos_fields.insert(
             "A".to_string(),
@@ -4480,7 +4480,7 @@ fn builtin_consensus(args: Vec<Value>) -> Result<Value> {
         profile.push(pos_fields);
     }
 
-    let mut fields = HashMap::new();
+    let mut fields = RecordMap::new();
     fields.insert(
         "consensus".to_string(),
         Value::Str(consensus_chars.iter().collect()),
@@ -4545,7 +4545,7 @@ fn builtin_entropy(args: Vec<Value>) -> Result<Value> {
     while pos + window <= seq.len() {
         let end = pos + window;
         let h = shannon_entropy(&seq[pos..end]);
-        let mut fields = HashMap::new();
+        let mut fields = RecordMap::new();
         fields.insert("pos".to_string(), Value::Int(pos as i64));
         fields.insert("end".to_string(), Value::Int(end as i64));
         fields.insert("entropy".to_string(), Value::Float(h));
@@ -4605,7 +4605,7 @@ fn builtin_six_frame_translate(args: Vec<Value>) -> Result<Value> {
             } else {
                 dna.len().saturating_sub(offset)
             };
-            let mut rec = HashMap::new();
+            let mut rec = RecordMap::new();
             rec.insert("frame".to_string(), Value::Str(frame_label));
             rec.insert("start".to_string(), Value::Int(start as i64));
             rec.insert(
@@ -4719,7 +4719,7 @@ fn builtin_cpg_islands(args: Vec<Value>) -> Result<Value> {
         } else {
             0.0
         };
-        let mut rec = HashMap::new();
+        let mut rec = RecordMap::new();
         rec.insert("start".to_string(), Value::Int(is as i64));
         rec.insert("end".to_string(), Value::Int(ie as i64));
         rec.insert("length".to_string(), Value::Int((ie - is) as i64));
@@ -4761,7 +4761,7 @@ fn builtin_splice_sites(args: Vec<Value>) -> Result<Value> {
             };
             let end = pos + 2;
 
-            let mut rec = HashMap::new();
+            let mut rec = RecordMap::new();
             rec.insert("pos".to_string(), Value::Int(pos as i64));
             rec.insert("end".to_string(), Value::Int(end as i64));
             rec.insert("strand".to_string(), Value::Str(strand_label.to_string()));
@@ -4954,10 +4954,10 @@ fn builtin_extend_interval(args: Vec<Value>) -> Result<Value> {
     let downstream = require_int(&args[2], "extend_interval")?;
 
     fn extend_one(
-        rec: &HashMap<String, Value>,
+        rec: &RecordMap,
         upstream: i64,
         downstream: i64,
-    ) -> HashMap<String, Value> {
+    ) -> RecordMap {
         let start = match rec.get("start") {
             Some(Value::Int(n)) => *n,
             Some(Value::Float(f)) => *f as i64,
@@ -5023,10 +5023,10 @@ fn builtin_flank(args: Vec<Value>) -> Result<Value> {
     };
 
     fn flank_one(
-        rec: &HashMap<String, Value>,
+        rec: &RecordMap,
         size: i64,
         side: &str,
-    ) -> Vec<HashMap<String, Value>> {
+    ) -> Vec<RecordMap> {
         let start = match rec.get("start") {
             Some(Value::Int(n)) => *n,
             Some(Value::Float(f)) => *f as i64,
@@ -5040,7 +5040,7 @@ fn builtin_flank(args: Vec<Value>) -> Result<Value> {
 
         let mut flanks = Vec::new();
 
-        let make_flank = |fs: i64, fe: i64| -> HashMap<String, Value> {
+        let make_flank = |fs: i64, fe: i64| -> RecordMap {
             let mut f = rec.clone();
             f.insert("start".to_string(), Value::Int(fs.max(0)));
             f.insert("end".to_string(), Value::Int(fe));
@@ -5102,7 +5102,7 @@ fn builtin_flank(args: Vec<Value>) -> Result<Value> {
 // ── center_interval(record_or_list) ──────────────────────────────────
 
 fn builtin_center_interval(args: Vec<Value>) -> Result<Value> {
-    fn center_one(rec: &HashMap<String, Value>) -> HashMap<String, Value> {
+    fn center_one(rec: &RecordMap) -> RecordMap {
         let start = match rec.get("start") {
             Some(Value::Int(n)) => *n,
             Some(Value::Float(f)) => *f as i64,

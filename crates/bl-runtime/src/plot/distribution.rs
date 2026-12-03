@@ -4,6 +4,7 @@
 //! renders byte for byte as it did before.
 
 use super::*;
+use bl_core::value::RecordMap;
 
 /// Type 7 quantiles — R's default, and what this runtime's `quantile()` gives.
 ///
@@ -246,7 +247,7 @@ pub(super) fn builtin_boxplot_data(args: Vec<Value>) -> Result<Value> {
         })
         .collect();
     Ok(Value::Record(
-        HashMap::from([
+        RecordMap::from([
             (
                 "schema".into(),
                 Value::Str("biolang.plot.geometry/v1".into()),
@@ -341,7 +342,7 @@ pub(super) fn builtin_ecdf_data(args: Vec<Value>) -> Result<Value> {
         })
         .collect();
     Ok(Value::Record(
-        HashMap::from([
+        RecordMap::from([
             (
                 "schema".into(),
                 Value::Str("biolang.plot.geometry/v1".into()),
@@ -456,7 +457,7 @@ pub(super) fn builtin_normal_qq_data(args: Vec<Value>) -> Result<Value> {
         })
         .collect();
     Ok(Value::Record(
-        HashMap::from([
+        RecordMap::from([
             (
                 "schema".into(),
                 Value::Str("biolang.plot.geometry/v1".into()),
@@ -542,7 +543,7 @@ pub(super) fn builtin_violin_data(args: Vec<Value>) -> Result<Value> {
         })
         .collect();
     Ok(Value::Record(
-        HashMap::from([
+        RecordMap::from([
             (
                 "schema".into(),
                 Value::Str("biolang.plot.geometry/v1".into()),
@@ -719,7 +720,7 @@ pub(super) fn paired_finite_lists(
 
 pub(super) fn builtin_linear_fit_data(args: Vec<Value>) -> Result<Value> {
     let opts = match args.get(2) {
-        None | Some(Value::Nil) => HashMap::new(),
+        None | Some(Value::Nil) => RecordMap::new(),
         Some(Value::Record(values)) => values.as_ref().clone(),
         Some(_) => {
             return Err(BioLangError::runtime(
@@ -759,7 +760,7 @@ pub(super) fn builtin_linear_fit_data(args: Vec<Value>) -> Result<Value> {
         })
         .collect();
     Ok(Value::Record(
-        HashMap::from([
+        RecordMap::from([
             (
                 "schema".into(),
                 Value::Str("biolang.plot.geometry/v1".into()),
@@ -889,7 +890,7 @@ pub(super) fn builtin_categorical_data(args: Vec<Value>) -> Result<Value> {
         })
         .collect();
     Ok(Value::Record(
-        HashMap::from([
+        RecordMap::from([
             (
                 "schema".into(),
                 Value::Str("biolang.plot.geometry/v1".into()),
@@ -1060,7 +1061,7 @@ pub(super) fn builtin_missingness_data(args: Vec<Value>) -> Result<Value> {
         })
         .collect();
     Ok(Value::Record(
-        HashMap::from([
+        RecordMap::from([
             (
                 "schema".into(),
                 Value::Str("biolang.plot.geometry/v1".into()),
@@ -1126,7 +1127,7 @@ pub(super) fn builtin_missingness_data(args: Vec<Value>) -> Result<Value> {
 }
 
 pub(super) fn geometry_limit(
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
     key: &str,
     default: usize,
     maximum: usize,

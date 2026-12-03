@@ -4,6 +4,7 @@
 //!            motif_enrichment, gc_bias.
 
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::value::RecordMap;
 use bl_core::value::{Arity, Table, Value};
 use std::collections::HashMap;
 
@@ -13,7 +14,6 @@ pub fn motif_builtin_list() -> Vec<(&'static str, Arity)> {
     vec![
         ("iupac_scan", Arity::Exact(2)),
         ("pwm_from_seqs", Arity::Exact(1)),
-        ("pwm_scan", Arity::Range(2, 3)),
         ("motif_consensus", Arity::Exact(1)),
         ("motif_enrichment", Arity::Exact(3)),
         ("gc_bias", Arity::Range(1, 2)),
@@ -488,7 +488,7 @@ fn builtin_motif_enrichment(args: Vec<Value>) -> Result<Value> {
         f64::INFINITY
     };
 
-    let mut rec = HashMap::new();
+    let mut rec = RecordMap::new();
     rec.insert("fg_hits".to_string(), Value::Int(fg_hits as i64));
     rec.insert("fg_total".to_string(), Value::Int(fg_total as i64));
     rec.insert("bg_hits".to_string(), Value::Int(bg_hits as i64));
@@ -649,7 +649,7 @@ fn builtin_motif_profile(args: Vec<Value>) -> Result<Value> {
                 *value += pseudocount;
             }
             let total: f64 = column.iter().sum();
-            let fields: HashMap<String, Value> = BASES
+            let fields: RecordMap = BASES
                 .iter()
                 .zip(column)
                 .map(|(base, count)| {

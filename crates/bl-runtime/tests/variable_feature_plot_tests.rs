@@ -9,7 +9,7 @@
 
 use bl_runtime::bio_plots::call_bio_plots_builtin;
 use bl_runtime::singlecell::call_singlecell_builtin;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 /// Levels of the planted markers: on in half the cells, off in the other half,
 /// so each has mean level/2 and dispersion equal to its mean. Chosen to span two
@@ -69,7 +69,7 @@ fn gene_names(n: usize) -> Value {
 }
 
 fn render(data: Value, opts: Vec<(&str, Value)>) -> String {
-    let mut map = HashMap::new();
+    let mut map = RecordMap::new();
     for (key, value) in opts {
         map.insert(key.to_string(), value);
     }
@@ -121,6 +121,7 @@ fn labels(svg: &str) -> Vec<String> {
 }
 
 use bl_core::value::Value;
+use bl_core::value::RecordMap;
 
 #[test]
 fn the_highlighted_genes_are_the_ones_highly_variable_genes_returns() {
@@ -241,7 +242,7 @@ fn labels_are_capped_so_they_do_not_cover_the_cloud() {
 fn stats_table(n: usize) -> Value {
     let rows: Vec<Value> = (0..n)
         .map(|i| {
-            let mut record = HashMap::new();
+            let mut record = RecordMap::new();
             record.insert("gene".to_string(), Value::Str(format!("g{i}")));
             record.insert("mean".to_string(), Value::Float(1.0 + i as f64));
             record.insert("dispersion".to_string(), Value::Float(n as f64 - i as f64));
@@ -278,7 +279,7 @@ fn a_table_of_statistics_can_be_highlighted_explicitly() {
         .iter()
         .enumerate()
         .map(|(i, name)| {
-            let mut record = HashMap::new();
+            let mut record = RecordMap::new();
             record.insert("gene".to_string(), Value::Str(name.to_string()));
             record.insert("mean".to_string(), Value::Float(1.0 + i as f64));
             record.insert("dispersion".to_string(), Value::Float(4.0 - i as f64));
@@ -310,7 +311,7 @@ fn the_axis_is_logarithmic_in_the_mean() {
             .iter()
             .enumerate()
             .map(|(i, mean)| {
-                let mut record = HashMap::new();
+                let mut record = RecordMap::new();
                 record.insert("gene".to_string(), Value::Str(format!("g{i}")));
                 record.insert("mean".to_string(), Value::Float(*mean));
                 record.insert("dispersion".to_string(), Value::Float(1.0));

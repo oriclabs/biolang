@@ -4,6 +4,7 @@
 //! renders byte for byte as it did before.
 
 use super::*;
+use bl_core::value::RecordMap;
 
 #[derive(Clone, Debug)]
 pub(super) struct CircosChromosome {
@@ -215,7 +216,7 @@ pub(super) fn circos_track_records(value: Option<&Value>) -> Result<Vec<(String,
     Ok(tracks)
 }
 
-pub(super) fn circos_spec_value(value: &Value, opts: &HashMap<String, Value>) -> Result<Value> {
+pub(super) fn circos_spec_value(value: &Value, opts: &RecordMap) -> Result<Value> {
     let Value::Record(input) = value else {
         return Err(BioLangError::runtime(
             ErrorKind::TypeError,
@@ -899,7 +900,7 @@ pub(super) fn circos_spec_value(value: &Value, opts: &HashMap<String, Value>) ->
     let subtitle = get_opt_str(opts, "subtitle", "");
     let caption = get_opt_str(opts, "caption", "");
     Ok(Value::Record(
-        HashMap::from([
+        RecordMap::from([
             ("schema".into(), Value::Str("biolang.plot.spec/v1".into())),
             ("kind".into(), Value::Str("circular-genome".into())),
             ("plot".into(), Value::Str("circos".into())),
@@ -913,7 +914,7 @@ pub(super) fn circos_spec_value(value: &Value, opts: &HashMap<String, Value>) ->
             (
                 "options".into(),
                 Value::Record(
-                    HashMap::from([
+                    RecordMap::from([
                         ("width".into(), Value::Float(width)),
                         ("height".into(), Value::Float(height)),
                         (
@@ -946,7 +947,7 @@ pub(super) fn circos_spec_value(value: &Value, opts: &HashMap<String, Value>) ->
             (
                 "provenance".into(),
                 Value::Record(
-                    HashMap::from([
+                    RecordMap::from([
                         (
                             "chromosome_order".into(),
                             Value::List(
@@ -1001,8 +1002,8 @@ pub(super) fn annular_path(
 }
 
 pub(super) fn render_circos_svg(
-    specification: &HashMap<String, Value>,
-    opts: &HashMap<String, Value>,
+    specification: &RecordMap,
+    opts: &RecordMap,
 ) -> Result<String> {
     let segments = match specification.get("segments") {
         Some(Value::Table(table)) => table,
@@ -1243,7 +1244,7 @@ pub(crate) fn is_circos_plot_spec(value: &Value) -> bool {
 
 pub(crate) fn render_circos_plot_spec_value(
     value: &Value,
-    render_options: &HashMap<String, Value>,
+    render_options: &RecordMap,
 ) -> Result<Value> {
     let Value::Record(map) = value else {
         return Err(BioLangError::runtime(
@@ -1716,7 +1717,7 @@ pub(super) fn builtin_circos(args: Vec<Value>) -> Result<Value> {
     // chromosome ring.
     let input = match &args[0] {
         Value::Table(_) => {
-            Value::Record(HashMap::from([("segments".into(), args[0].clone())]).into())
+            Value::Record(RecordMap::from([("segments".into(), args[0].clone())]).into())
         }
         value => value.clone(),
     };

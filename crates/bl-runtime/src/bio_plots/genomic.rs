@@ -4,10 +4,11 @@
 //! renders byte for byte as it did before.
 
 use super::*;
+use bl_core::value::RecordMap;
 
 pub(super) fn manhattan_plot_spec_value(
     table: &Table,
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
 ) -> Result<Value> {
     let chromosome_column = get_opt_str(opts, "chrom", "chrom");
     let position_column = get_opt_str(opts, "pos", "pos");
@@ -84,7 +85,7 @@ pub(super) fn manhattan_plot_spec_value(
         .collect();
     let title = get_opt_str(opts, "title", "Manhattan Plot");
     Ok(Value::Record(
-        HashMap::from([
+        RecordMap::from([
             (
                 "schema".into(),
                 Value::Str(crate::plot::PLOT_SPEC_SCHEMA.into()),
@@ -116,7 +117,7 @@ pub(super) fn manhattan_plot_spec_value(
             (
                 "options".into(),
                 Value::Record(
-                    HashMap::from([
+                    RecordMap::from([
                         (
                             "width".into(),
                             Value::Float(get_opt_f64(opts, "width", 1200.0)),
@@ -158,7 +159,7 @@ pub(super) fn manhattan_plot_spec_value(
             (
                 "provenance".into(),
                 Value::Record(
-                    HashMap::from([
+                    RecordMap::from([
                         ("builtin".into(), Value::Str("manhattan".into())),
                         ("input_rows".into(), Value::Int(table.num_rows() as i64)),
                         (
@@ -184,7 +185,7 @@ pub(super) fn manhattan_plot_spec_value(
 }
 
 pub(super) fn chromosome_spans_from_spec(
-    map: &HashMap<String, Value>,
+    map: &RecordMap,
     family: &str,
 ) -> Result<Vec<ChromosomeSpan>> {
     let table = match map.get("chromosomes") {
@@ -285,7 +286,7 @@ pub(super) fn chromosome_spans_from_spec(
 pub(super) fn render_manhattan_svg(
     table: &Table,
     spans: &[ChromosomeSpan],
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
 ) -> Result<String> {
     let genome_positions = extract_table_col(table, "genome_position")?;
     let negative_log_p = extract_table_col(table, "neg_log10_p")?;
@@ -418,7 +419,7 @@ pub(crate) fn is_manhattan_plot_spec(value: &Value) -> bool {
 
 pub(crate) fn render_manhattan_plot_spec_value(
     value: &Value,
-    render_options: &HashMap<String, Value>,
+    render_options: &RecordMap,
 ) -> Result<Value> {
     let map = match value {
         Value::Record(map) if is_manhattan_plot_spec(value) => map,
@@ -557,7 +558,7 @@ pub(super) fn builtin_manhattan(args: Vec<Value>) -> Result<Value> {
 
 pub(super) fn genetic_qq_plot_spec_value(
     values: Vec<f64>,
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
 ) -> Result<Value> {
     let input_count = values.len();
     let mut p_values = values
@@ -630,7 +631,7 @@ pub(super) fn genetic_qq_plot_spec_value(
         ))]
     };
     Ok(Value::Record(
-        HashMap::from([
+        RecordMap::from([
             (
                 "schema".into(),
                 Value::Str(crate::plot::PLOT_SPEC_SCHEMA.into()),
@@ -658,7 +659,7 @@ pub(super) fn genetic_qq_plot_spec_value(
             (
                 "options".into(),
                 Value::Record(
-                    HashMap::from([
+                    RecordMap::from([
                         (
                             "width".into(),
                             Value::Float(get_opt_f64(opts, "width", 600.0)),
@@ -700,7 +701,7 @@ pub(super) fn genetic_qq_plot_spec_value(
             (
                 "provenance".into(),
                 Value::Record(
-                    HashMap::from([
+                    RecordMap::from([
                         ("builtin".into(), Value::Str("qq_plot".into())),
                         ("input_values".into(), Value::Int(input_count as i64)),
                         ("retained_values".into(), Value::Int(count as i64)),
@@ -729,7 +730,7 @@ pub(super) fn genetic_qq_plot_spec_value(
 
 pub(super) fn render_genetic_qq_svg(
     table: &Table,
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
 ) -> Result<String> {
     let expected = extract_table_col(table, "expected_neg_log10_p")?;
     let observed = extract_table_col(table, "observed_neg_log10_p")?;
@@ -853,7 +854,7 @@ pub(crate) fn is_genetic_qq_plot_spec(value: &Value) -> bool {
 
 pub(crate) fn render_genetic_qq_plot_spec_value(
     value: &Value,
-    render_options: &HashMap<String, Value>,
+    render_options: &RecordMap,
 ) -> Result<Value> {
     let map = match value {
         Value::Record(map) if is_genetic_qq_plot_spec(value) => map,
@@ -1040,7 +1041,7 @@ pub(super) fn cytoband_color(class: &str) -> &'static str {
 
 pub(super) fn ideogram_plot_spec_value(
     table: &Table,
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
 ) -> Result<Value> {
     let chromosome_column = get_opt_str(opts, "chrom", "chrom");
     let start_column = get_opt_str(opts, "start", "start");
@@ -1158,7 +1159,7 @@ pub(super) fn ideogram_plot_spec_value(
     let title = get_opt_str(opts, "title", "Chromosome Ideogram");
     let default_height = (spans.len() as f64 * 28.0 + 105.0).max(180.0);
     Ok(Value::Record(
-        HashMap::from([
+        RecordMap::from([
             (
                 "schema".into(),
                 Value::Str(crate::plot::PLOT_SPEC_SCHEMA.into()),
@@ -1189,7 +1190,7 @@ pub(super) fn ideogram_plot_spec_value(
             (
                 "options".into(),
                 Value::Record(
-                    HashMap::from([
+                    RecordMap::from([
                         (
                             "width".into(),
                             Value::Float(get_opt_f64(opts, "width", 900.0)),
@@ -1222,7 +1223,7 @@ pub(super) fn ideogram_plot_spec_value(
             (
                 "provenance".into(),
                 Value::Record(
-                    HashMap::from([
+                    RecordMap::from([
                         ("builtin".into(), Value::Str("ideogram".into())),
                         ("input_rows".into(), Value::Int(table.num_rows() as i64)),
                         (
@@ -1256,7 +1257,7 @@ pub(super) fn ideogram_plot_spec_value(
 pub(super) fn render_ideogram_svg(
     table: &Table,
     spans: &[ChromosomeSpan],
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
 ) -> Result<String> {
     let width = get_opt_f64(opts, "width", 900.0);
     let height = get_opt_f64(
@@ -1378,7 +1379,7 @@ pub(crate) fn is_ideogram_plot_spec(value: &Value) -> bool {
 
 pub(crate) fn render_ideogram_plot_spec_value(
     value: &Value,
-    render_options: &HashMap<String, Value>,
+    render_options: &RecordMap,
 ) -> Result<Value> {
     let map = match value {
         Value::Record(map) if is_ideogram_plot_spec(value) => map,
@@ -1488,7 +1489,7 @@ pub(super) fn builtin_ideogram(args: Vec<Value>) -> Result<Value> {
 
 pub(super) fn rainfall_plot_spec_value(
     table: &Table,
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
 ) -> Result<Option<Value>> {
     let chromosome_column = get_opt_str(opts, "chrom", "chrom");
     let position_column = get_opt_str(opts, "pos", "pos");
@@ -1558,7 +1559,7 @@ pub(super) fn rainfall_plot_spec_value(
     }
     let title = get_opt_str(opts, "title", "Rainfall Plot");
     Ok(Some(Value::Record(
-        HashMap::from([
+        RecordMap::from([
             (
                 "schema".into(),
                 Value::Str(crate::plot::PLOT_SPEC_SCHEMA.into()),
@@ -1591,7 +1592,7 @@ pub(super) fn rainfall_plot_spec_value(
             (
                 "options".into(),
                 Value::Record(
-                    HashMap::from([
+                    RecordMap::from([
                         (
                             "width".into(),
                             Value::Float(get_opt_f64(opts, "width", 1000.0)),
@@ -1633,7 +1634,7 @@ pub(super) fn rainfall_plot_spec_value(
             (
                 "provenance".into(),
                 Value::Record(
-                    HashMap::from([
+                    RecordMap::from([
                         ("builtin".into(), Value::Str("rainfall".into())),
                         ("input_rows".into(), Value::Int(table.num_rows() as i64)),
                         (
@@ -1669,7 +1670,7 @@ pub(super) fn rainfall_plot_spec_value(
 pub(super) fn render_rainfall_svg(
     table: &Table,
     spans: &[ChromosomeSpan],
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
 ) -> Result<String> {
     let genome_positions = extract_table_col(table, "genome_position")?;
     let log_distance = extract_table_col(table, "log10_distance")?;
@@ -1764,7 +1765,7 @@ pub(crate) fn is_rainfall_plot_spec(value: &Value) -> bool {
 
 pub(crate) fn render_rainfall_plot_spec_value(
     value: &Value,
-    render_options: &HashMap<String, Value>,
+    render_options: &RecordMap,
 ) -> Result<Value> {
     let map = match value {
         Value::Record(map) if is_rainfall_plot_spec(value) => map,
@@ -1917,7 +1918,7 @@ pub(super) fn cnv_state(ratio: f64, loss_threshold: f64, gain_threshold: f64) ->
     }
 }
 
-pub(super) fn cnv_plot_spec_value(table: &Table, opts: &HashMap<String, Value>) -> Result<Value> {
+pub(super) fn cnv_plot_spec_value(table: &Table, opts: &RecordMap) -> Result<Value> {
     let chromosome_column = get_opt_str(opts, "chrom", "chrom");
     let start_column = get_opt_str(opts, "start", "start");
     let end_column = get_opt_str(opts, "end", "end");
@@ -2004,7 +2005,7 @@ pub(super) fn cnv_plot_spec_value(table: &Table, opts: &HashMap<String, Value>) 
         .collect();
     let title = get_opt_str(opts, "title", "Copy-number Profile");
     Ok(Value::Record(
-        HashMap::from([
+        RecordMap::from([
             (
                 "schema".into(),
                 Value::Str(crate::plot::PLOT_SPEC_SCHEMA.into()),
@@ -2037,7 +2038,7 @@ pub(super) fn cnv_plot_spec_value(table: &Table, opts: &HashMap<String, Value>) 
             (
                 "options".into(),
                 Value::Record(
-                    HashMap::from([
+                    RecordMap::from([
                         (
                             "width".into(),
                             Value::Float(get_opt_f64(opts, "width", 1100.0)),
@@ -2076,7 +2077,7 @@ pub(super) fn cnv_plot_spec_value(table: &Table, opts: &HashMap<String, Value>) 
             (
                 "provenance".into(),
                 Value::Record(
-                    HashMap::from([
+                    RecordMap::from([
                         ("builtin".into(), Value::Str("cnv_plot".into())),
                         ("input_rows".into(), Value::Int(table.num_rows() as i64)),
                         (
@@ -2112,7 +2113,7 @@ pub(super) fn cnv_plot_spec_value(table: &Table, opts: &HashMap<String, Value>) 
 pub(super) fn render_cnv_svg(
     table: &Table,
     spans: &[ChromosomeSpan],
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
 ) -> Result<String> {
     let genome_start = extract_table_col(table, "genome_start")?;
     let genome_end = extract_table_col(table, "genome_end")?;
@@ -2231,7 +2232,7 @@ pub(crate) fn is_cnv_plot_spec(value: &Value) -> bool {
 
 pub(crate) fn render_cnv_plot_spec_value(
     value: &Value,
-    render_options: &HashMap<String, Value>,
+    render_options: &RecordMap,
 ) -> Result<Value> {
     let map = match value {
         Value::Record(map) if is_cnv_plot_spec(value) => map,

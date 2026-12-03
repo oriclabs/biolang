@@ -1,6 +1,6 @@
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::value::RecordMap;
 use bl_core::value::{Arity, StreamValue, Table, Value};
-use std::collections::HashMap;
 use std::io::BufRead;
 use std::sync::Arc;
 
@@ -139,7 +139,7 @@ fn read_delimited_buffered(path: &str, sep: &str, has_header: bool) -> Result<Va
             {
                 Box::new(std::io::BufReader::with_capacity(
                     128 * 1024,
-                    flate2::read::GzDecoder::new(file),
+                    flate2::read::MultiGzDecoder::new(file),
                 ))
             }
             #[cfg(not(feature = "native"))]
@@ -549,7 +549,7 @@ fn write_delimited(table: &Table, path: &str, sep: &str, write_header: bool) -> 
         })?;
     }
 
-    let mut result = HashMap::new();
+    let mut result = RecordMap::new();
     result.insert("rows".to_string(), Value::Int(nrows as i64));
     result.insert("cols".to_string(), Value::Int(table.columns.len() as i64));
     result.insert("output".to_string(), Value::Str(path.to_string()));
@@ -649,7 +649,7 @@ impl Iterator for CsvIter {
                 continue;
             }
             let fields = parse_csv_line_char(&line, self.sep);
-            let mut map = HashMap::new();
+            let mut map = RecordMap::new();
             for (i, col) in self.col_names.iter().enumerate() {
                 let val = fields.get(i).map(|s| s.as_str()).unwrap_or("");
                 map.insert(col.clone(), parse_field(val));
@@ -670,7 +670,7 @@ fn read_csv_stream(path: &str, sep: &str, has_header: bool) -> Result<Value> {
     let mut reader: Box<dyn BufRead + Send> = if path.ends_with(".gz") {
         #[cfg(feature = "native")]
         {
-            Box::new(std::io::BufReader::new(flate2::read::GzDecoder::new(file)))
+            Box::new(std::io::BufReader::new(flate2::read::MultiGzDecoder::new(file)))
         }
         #[cfg(not(feature = "native"))]
         {

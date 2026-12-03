@@ -1,3 +1,4 @@
+use bl_core::value::RecordMap;
 use bl_core::value::{Table, Value};
 use bl_runtime::plot::{call_plot_builtin, is_plot_builtin, plot_builtin_list};
 use serde_json::{json, Value as Json};
@@ -12,7 +13,7 @@ fn value(j: Json) -> Value {
         Json::Object(o) => Value::Record(
             o.into_iter()
                 .map(|(k, v)| (k, value(v)))
-                .collect::<std::collections::HashMap<_, _>>()
+                .collect::<RecordMap>()
                 .into(),
         ),
     }

@@ -1,7 +1,7 @@
 use bl_core::matrix::Matrix;
+use bl_core::value::RecordMap;
 use bl_core::value::{BioSequence, GenomicInterval, Kmer, Strand, Table, Value};
 use js_sys::{Array, Float64Array, Object, Reflect, Uint8Array};
-use std::collections::HashMap;
 use wasm_bindgen::{JsCast, JsValue};
 
 const TYPE_KEY: &str = "__biolangType";
@@ -157,7 +157,7 @@ pub fn handle_page(value: &Value, offset: usize, limit: usize) -> Result<JsValue
                 .skip(offset)
                 .take(limit)
                 .map(|(key, value)| (key.clone(), value.clone()))
-                .collect::<HashMap<_, _>>();
+                .collect::<RecordMap>();
             let page = if matches!(value, Value::Record(_)) {
                 Value::Record(selected.into())
             } else {
@@ -654,10 +654,10 @@ fn object_to_map(
     value: &JsValue,
     handle_lookup: &dyn Fn(u32, u32, u32) -> Option<Value>,
     depth: usize,
-) -> Result<HashMap<String, Value>, JsValue> {
+) -> Result<RecordMap, JsValue> {
     let object: Object = value.clone().unchecked_into();
     let keys = Object::keys(&object);
-    let mut result = HashMap::with_capacity(keys.length() as usize);
+    let mut result = RecordMap::with_capacity(keys.length() as usize);
     for index in 0..keys.length() {
         let key = keys
             .get(index)

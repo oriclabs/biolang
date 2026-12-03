@@ -4,13 +4,14 @@
 //! renders byte for byte as it did before.
 
 use super::*;
+use bl_core::value::RecordMap;
 
 pub(super) fn render_volcano_svg(
     fcs: &[f64],
     pvals: &[f64],
     fc_thresh: f64,
     p_thresh: f64,
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
 ) -> Result<String> {
     let width = get_opt_f64(opts, "width", 800.0);
     let height = get_opt_f64(opts, "height", 600.0);
@@ -109,7 +110,7 @@ pub(super) fn render_ma_svg(
     a_vals: &[f64],
     m_vals: &[f64],
     m_threshold: f64,
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
 ) -> Result<String> {
     let width = get_opt_f64(opts, "width", 800.0);
     let height = get_opt_f64(opts, "height", 600.0);
@@ -192,7 +193,7 @@ pub(super) fn differential_plot_spec_value(
     y_column: &str,
     fc_threshold: f64,
     p_threshold: Option<f64>,
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
 ) -> Result<Value> {
     let point_count = raw_x.len().min(raw_y.len());
     let transformed_y = if plot_kind == "volcano" {
@@ -265,7 +266,7 @@ pub(super) fn differential_plot_spec_value(
     } else {
         "MA Plot"
     };
-    let mut spec_options = HashMap::from([
+    let mut spec_options = RecordMap::from([
         ("plot".into(), Value::Str(plot_kind.into())),
         (
             "width".into(),
@@ -319,7 +320,7 @@ pub(super) fn differential_plot_spec_value(
         ))]
     };
     Ok(Value::Record(
-        HashMap::from([
+        RecordMap::from([
             ("schema".into(), Value::Str(PLOT_SPEC_SCHEMA.into())),
             ("kind".into(), Value::Str("differential_expression".into())),
             ("plot".into(), Value::Str(plot_kind.into())),
@@ -338,7 +339,7 @@ pub(super) fn differential_plot_spec_value(
             (
                 "provenance".into(),
                 Value::Record(
-                    HashMap::from([
+                    RecordMap::from([
                         (
                             "builtin".into(),
                             Value::Str(if plot_kind == "volcano" {
@@ -374,7 +375,7 @@ pub(super) fn is_differential_plot_spec(value: &Value) -> bool {
 
 pub(super) fn render_differential_plot_spec_value(
     value: &Value,
-    render_options: &HashMap<String, Value>,
+    render_options: &RecordMap,
 ) -> Result<Value> {
     let map = match value {
         Value::Record(map) if is_differential_plot_spec(value) => map,

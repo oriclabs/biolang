@@ -1,4 +1,5 @@
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::value::RecordMap;
 use bl_core::value::{Arity, Table, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -39,7 +40,7 @@ pub(crate) use sets::*;
 /// Start a legacy biological plot on the same presentation layer used by the
 /// frozen plot specifications.  Several older renderers accepted `theme` but
 /// constructed a legacy canvas, so the option was silently ignored.
-fn themed_canvas(width: f64, height: f64, opts: &HashMap<String, Value>) -> SvgCanvas {
+fn themed_canvas(width: f64, height: f64, opts: &RecordMap) -> SvgCanvas {
     let mut canvas = SvgCanvas::with_theme(width, height, plot_theme(opts));
     if canvas.theme.is_adaptive() {
         canvas.margin.top = if get_opt_str(opts, "subtitle", "").is_empty() {
@@ -56,7 +57,7 @@ fn themed_canvas(width: f64, height: f64, opts: &HashMap<String, Value>) -> SvgC
 
 fn finish_themed_canvas(
     canvas: &mut SvgCanvas,
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
     default_title: &str,
 ) {
     canvas.draw_title(get_opt_str(opts, "title", default_title));
@@ -150,7 +151,7 @@ fn normalize_data_args(args: Vec<Value>) -> Vec<Value> {
         if let Value::Record(ref map) = args[0] {
             if let Some(data) = map.get("data") {
                 let mut opts = map.as_ref().clone();
-                opts.remove("data");
+                opts.shift_remove("data");
                 if opts.is_empty() {
                     return vec![data.clone()];
                 }
@@ -506,7 +507,7 @@ fn beta_quantile(probability: f64, alpha: f64, beta: f64) -> f64 {
 }
 
 fn bio_plot_bool_option(
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
     key: &str,
     default: bool,
     builtin: &str,
@@ -526,7 +527,7 @@ fn bio_plot_bool_option(
 
 fn finish_frozen_bio_plot(
     specification: &Value,
-    render_options: &HashMap<String, Value>,
+    render_options: &RecordMap,
     title: &str,
     family: &str,
     svg: String,
@@ -571,10 +572,10 @@ fn finish_frozen_bio_plot(
 }
 
 fn frozen_spec_options(
-    specification: &HashMap<String, Value>,
-    render_options: &HashMap<String, Value>,
+    specification: &RecordMap,
+    render_options: &RecordMap,
     family: &str,
-) -> Result<HashMap<String, Value>> {
+) -> Result<RecordMap> {
     let mut options = match specification.get("options") {
         Some(Value::Record(options)) => options.as_ref().clone(),
         _ => {

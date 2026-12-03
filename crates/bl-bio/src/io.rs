@@ -1,4 +1,5 @@
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::value::RecordMap;
 use bl_core::value::{BioSequence, StreamValue, Table, Value};
 
 use std::collections::HashMap;
@@ -106,7 +107,7 @@ pub fn read_fasta(path: &str) -> Result<Value> {
     let file = open_file(&path)?;
 
     if path.ends_with(".gz") {
-        let decoder = flate2::read::GzDecoder::new(file);
+        let decoder = flate2::read::MultiGzDecoder::new(file);
         let buf = BufReader::new(decoder);
         let reader = noodles_fasta::io::Reader::new(buf);
         Ok(Value::Stream(StreamValue::new(
@@ -173,7 +174,7 @@ pub fn fasta_stats(path: &str) -> Result<Value> {
     let count = lengths.len();
 
     if count == 0 {
-        let mut map = HashMap::new();
+        let mut map = RecordMap::new();
         map.insert("count".to_string(), Value::Int(0));
         map.insert("total_bp".to_string(), Value::Int(0));
         map.insert("mean_length".to_string(), Value::Float(0.0));
@@ -215,7 +216,7 @@ pub fn fasta_stats(path: &str) -> Result<Value> {
         }
     }
 
-    let mut map = HashMap::new();
+    let mut map = RecordMap::new();
     map.insert("count".to_string(), Value::Int(count as i64));
     map.insert("total_bp".to_string(), Value::Int(total_bp));
     map.insert("mean_length".to_string(), Value::Float(mean_length));
@@ -308,7 +309,7 @@ pub fn read_fastq(path: &str) -> Result<Value> {
     let file = open_file(&path)?;
 
     if path.ends_with(".gz") {
-        let decoder = flate2::read::GzDecoder::new(file);
+        let decoder = flate2::read::MultiGzDecoder::new(file);
         let buf = BufReader::new(decoder);
         let reader = noodles_fastq::io::Reader::new(buf);
         Ok(Value::Stream(StreamValue::new(
@@ -332,7 +333,7 @@ fn peek_first_byte(path: &str) -> Option<u8> {
     let mut file = File::open(path).ok()?;
     // For .gz files, decompress first
     if path.ends_with(".gz") {
-        let mut decoder = flate2::read::GzDecoder::new(file);
+        let mut decoder = flate2::read::MultiGzDecoder::new(file);
         let mut buf = [0u8; 1];
         loop {
             match decoder.read(&mut buf) {
@@ -548,7 +549,7 @@ impl<R: std::io::BufRead + Send> Iterator for FastaIter<R> {
                 let seq_len = seq_str.len() as i64;
                 let gc = bio_core::seq_ops::gc_content(&seq_str);
 
-                let mut map = HashMap::with_capacity(5);
+                let mut map = RecordMap::with_capacity(5);
                 map.insert("id".to_string(), Value::Str(name));
                 map.insert("description".to_string(), Value::Str(description));
                 map.insert("seq".to_string(), Value::DNA(BioSequence { data: seq_str }));
@@ -589,7 +590,7 @@ impl<R: std::io::BufRead + Send> Iterator for FastqIter<R> {
                 let quality = String::from_utf8_lossy(self.record_buf.quality_scores()).to_string();
                 let seq_len = seq_str.len() as i64;
 
-                let mut map = HashMap::new();
+                let mut map = RecordMap::new();
                 map.insert("id".to_string(), Value::Str(name));
                 map.insert("description".to_string(), Value::Str(description));
                 map.insert("seq".to_string(), Value::DNA(BioSequence { data: seq_str }));
@@ -939,9 +940,9 @@ pub fn read_vcf(path: &str) -> Result<Value> {
         // Store raw INFO string — parsed lazily on .info access
         // Skip storing _raw for "." (empty INFO) to reduce allocations
         let info = if info_s == "." {
-            HashMap::new()
+            RecordMap::new()
         } else {
-            let mut m = HashMap::with_capacity(1);
+            let mut m = RecordMap::with_capacity(1);
             m.insert("_raw".into(), Value::Str(info_s.to_string()));
             m
         };
@@ -1026,9 +1027,9 @@ fn parse_numeric_field(s: &str) -> Value {
 /// Values are parsed as Int, Float, or Str. "." means empty record.
 fn parse_vcf_info_field(s: &str) -> Value {
     if s == "." || s.is_empty() {
-        return Value::Record((HashMap::new()).into());
+        return Value::Record(RecordMap::new().into());
     }
-    let mut map = HashMap::new();
+    let mut map = RecordMap::new();
     for part in s.split(';') {
         if part.is_empty() {
             continue;
@@ -1297,7 +1298,7 @@ pub fn validate_file(path: &str) -> Result<Value> {
         }
     }
 
-    let mut rec = HashMap::new();
+    let mut rec = RecordMap::new();
     rec.insert("valid".to_string(), Value::Bool(errors.is_empty()));
     rec.insert("format".to_string(), Value::Str(format.to_string()));
     rec.insert("errors".to_string(), Value::List((errors).into()));
@@ -1342,7 +1343,7 @@ pub fn vcf_filter(path: &str, expr: &str) -> Result<Value> {
             };
             let info = match parse_vcf_info_field(fields[7]) {
                 Value::Record(m) => (*m).clone(),
-                _ => HashMap::new(),
+                _ => RecordMap::new(),
             };
             variants.push(Value::Variant {
                 chrom: fields[0].to_string(),
@@ -1534,13 +1535,13 @@ pub fn read_sam_header(path: &str) -> Result<Value> {
         }
         let parts: Vec<&str> = line.split('\t').collect();
         let tag = parts[0].trim_start_matches('@').to_string();
-        let mut fields = HashMap::new();
+        let mut fields = RecordMap::new();
         for part in &parts[1..] {
             if let Some((k, v)) = part.split_once(':') {
                 fields.insert(k.to_string(), Value::Str(v.to_string()));
             }
         }
-        let mut rec = HashMap::new();
+        let mut rec = RecordMap::new();
         rec.insert("tag".to_string(), Value::Str(tag));
         rec.insert("fields".to_string(), Value::Record((fields).into()));
         headers.push(Value::Record((rec).into()));
@@ -1801,7 +1802,7 @@ pub fn read_bedgraph(path: &str) -> Result<Value> {
 pub fn open_buf_reader(path: &str) -> Result<Box<dyn std::io::BufRead + Send>> {
     let file = open_file(path)?;
     if path.ends_with(".gz") {
-        let decoder = flate2::read::GzDecoder::new(file);
+        let decoder = flate2::read::MultiGzDecoder::new(file);
         Ok(Box::new(BufReader::new(decoder)))
     } else {
         Ok(Box::new(BufReader::new(file)))
@@ -1845,7 +1846,7 @@ impl<R: std::io::BufRead + Send> Iterator for BedIter<R> {
 
             let cap =
                 3 + name.is_some() as usize + score.is_some() as usize + strand.is_some() as usize;
-            let mut map = HashMap::with_capacity(cap);
+            let mut map = RecordMap::with_capacity(cap);
             map.insert("chrom".into(), Value::Str(chrom.to_string()));
             map.insert("start".into(), parse_int_field(start));
             map.insert("end".into(), parse_int_field(end));
@@ -1929,7 +1930,7 @@ impl<R: std::io::BufRead + Send> Iterator for GffIter<R> {
                 None => continue,
             };
 
-            let mut map = HashMap::with_capacity(9);
+            let mut map = RecordMap::with_capacity(9);
             map.insert("seqid".into(), Value::Str(seqid.to_string()));
             map.insert("source".into(), Value::Str(source.to_string()));
             map.insert("type".into(), Value::Str(ftype.to_string()));
@@ -2024,9 +2025,9 @@ impl<R: std::io::BufRead + Send> Iterator for VcfIter<R> {
             };
             // Store raw INFO string — parsed lazily on .info access
             let info = if info_s == "." {
-                HashMap::new()
+                RecordMap::new()
             } else {
-                let mut m = HashMap::with_capacity(1);
+                let mut m = RecordMap::with_capacity(1);
                 m.insert("_raw".into(), Value::Str(info_s.to_string()));
                 m
             };
@@ -2082,7 +2083,7 @@ impl<R: std::io::BufRead + Send> Iterator for SamIter<R> {
             if fields.len() < 11 {
                 continue;
             }
-            let mut map = HashMap::new();
+            let mut map = RecordMap::new();
             map.insert("qname".into(), Value::Str(fields[0].to_string()));
             map.insert("flag".into(), parse_int_field(fields[1]));
             map.insert("rname".into(), Value::Str(fields[2].to_string()));
@@ -2209,7 +2210,7 @@ impl Iterator for BamIter {
                     }
                 };
 
-                let mut map = HashMap::new();
+                let mut map = RecordMap::new();
                 map.insert("qname".into(), Value::Str(qname));
                 map.insert("flag".into(), Value::Int(flags as i64));
                 map.insert("rname".into(), Value::Str(rname));
@@ -2492,7 +2493,7 @@ impl<R: std::io::BufRead + Send> Iterator for MafIter<R> {
             }
 
             let cols = self.columns.as_ref().unwrap();
-            let mut map = HashMap::new();
+            let mut map = RecordMap::new();
             for (i, f) in fields.iter().enumerate() {
                 let col_name = cols.get(i).map(|s| s.as_str()).unwrap_or("");
                 let val = match col_name {
@@ -2553,7 +2554,7 @@ impl<R: std::io::BufRead + Send> Iterator for BedGraphIter<R> {
             if fields.len() < 4 {
                 continue;
             }
-            let mut map = HashMap::new();
+            let mut map = RecordMap::new();
             map.insert("chrom".into(), Value::Str(fields[0].to_string()));
             map.insert("start".into(), parse_int_field(fields[1]));
             map.insert("end".into(), parse_int_field(fields[2]));

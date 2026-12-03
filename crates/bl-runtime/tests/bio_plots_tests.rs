@@ -1,7 +1,7 @@
 use bl_core::matrix::Matrix;
+use bl_core::value::RecordMap;
 use bl_core::value::{Table, Value};
 use bl_runtime::bio_plots::call_bio_plots_builtin;
-use std::collections::HashMap;
 
 // ── Helpers ──────────────────────────────────────────────────────
 
@@ -17,7 +17,7 @@ fn make_opts(pairs: Vec<(&str, Value)>) -> Value {
         pairs
             .into_iter()
             .map(|(k, v)| (k.to_string(), v))
-            .collect::<std::collections::HashMap<_, _>>()
+            .collect::<RecordMap>()
             .into(),
     )
 }
@@ -886,7 +886,7 @@ fn hierarchical_heatmap_can_pin_leaf_orientation_and_annotate_columns() {
         (
             "column_annotations",
             Value::Record(
-                HashMap::from([(
+                RecordMap::from([(
                     "condition".into(),
                     Value::List(
                         vec![
@@ -903,10 +903,10 @@ fn hierarchical_heatmap_can_pin_leaf_orientation_and_annotate_columns() {
         (
             "annotation_colors",
             Value::Record(
-                HashMap::from([(
+                RecordMap::from([(
                     "condition".into(),
                     Value::Record(
-                        HashMap::from([
+                        RecordMap::from([
                             ("control".into(), Value::Str("#9999FF".into())),
                             ("treated".into(), Value::Str("#FF66FF".into())),
                         ])
@@ -992,7 +992,7 @@ fn publication_clustered_heatmap_survives_notebook_and_journal_widths() {
     };
     for width in [321_i64, 680, 800] {
         let opts = Value::Record(
-            HashMap::from([
+            RecordMap::from([
                 ("format".into(), Value::Str("svg".into())),
                 ("theme".into(), Value::Str("publication".into())),
                 ("width".into(), Value::Int(width)),
@@ -1044,7 +1044,7 @@ fn clustered_heatmap_accepts_a_gene_annotation_column() {
         ],
     );
     let opts = Value::Record(
-        HashMap::from([
+        RecordMap::from([
             ("format".into(), Value::Str("svg".into())),
             ("theme".into(), Value::Str("publication".into())),
         ])
@@ -1235,7 +1235,7 @@ fn test_oncoprint_wrong_type() {
 #[test]
 fn test_venn_ascii() {
     let rec = Value::Record(
-        (HashMap::from([
+        (RecordMap::from([
             (
                 "A".to_string(),
                 Value::List((vec![Value::Int(1), Value::Int(2), Value::Int(3)]).into()),
@@ -1254,7 +1254,7 @@ fn test_venn_ascii() {
 #[test]
 fn test_venn_svg() {
     let rec = Value::Record(
-        (HashMap::from([
+        (RecordMap::from([
             (
                 "A".to_string(),
                 Value::List((vec![Value::Int(1), Value::Int(2)]).into()),
@@ -1273,7 +1273,7 @@ fn test_venn_svg() {
 #[test]
 fn test_venn_completely_overlapping() {
     let rec = Value::Record(
-        (HashMap::from([
+        (RecordMap::from([
             (
                 "A".to_string(),
                 Value::List((vec![Value::Int(1), Value::Int(2), Value::Int(3)]).into()),
@@ -1292,7 +1292,7 @@ fn test_venn_completely_overlapping() {
 #[test]
 fn test_venn_disjoint_sets() {
     let rec = Value::Record(
-        (HashMap::from([
+        (RecordMap::from([
             (
                 "A".to_string(),
                 Value::List((vec![Value::Int(1), Value::Int(2)]).into()),
@@ -1311,7 +1311,7 @@ fn test_venn_disjoint_sets() {
 #[test]
 fn test_venn_disjoint_svg() {
     let rec = Value::Record(
-        (HashMap::from([
+        (RecordMap::from([
             ("X".to_string(), Value::List((vec![Value::Int(10)]).into())),
             ("Y".to_string(), Value::List((vec![Value::Int(20)]).into())),
         ]))
@@ -1330,7 +1330,7 @@ fn test_venn_wrong_type() {
 #[test]
 fn test_venn_too_few_sets() {
     let rec = Value::Record(
-        (HashMap::from([("A".to_string(), Value::List((vec![Value::Int(1)]).into()))])).into(),
+        (RecordMap::from([("A".to_string(), Value::List((vec![Value::Int(1)]).into()))])).into(),
     );
     let r = call_bio_plots_builtin("venn", vec![rec]);
     assert!(r.is_err());
@@ -1341,7 +1341,7 @@ fn test_venn_too_few_sets() {
 #[test]
 fn test_upset_ascii() {
     let rec = Value::Record(
-        (HashMap::from([
+        (RecordMap::from([
             (
                 "A".to_string(),
                 Value::List((vec![Value::Int(1), Value::Int(2), Value::Int(3)]).into()),
@@ -1364,7 +1364,7 @@ fn test_upset_ascii() {
 #[test]
 fn test_upset_svg() {
     let rec = Value::Record(
-        (HashMap::from([
+        (RecordMap::from([
             (
                 "A".to_string(),
                 Value::List((vec![Value::Int(1), Value::Int(2)]).into()),
@@ -1389,7 +1389,7 @@ fn test_upset_wrong_type() {
 #[test]
 fn test_upset_too_few_sets() {
     let rec = Value::Record(
-        (HashMap::from([("A".to_string(), Value::List((vec![Value::Int(1)]).into()))])).into(),
+        (RecordMap::from([("A".to_string(), Value::List((vec![Value::Int(1)]).into()))])).into(),
     );
     let r = call_bio_plots_builtin("upset", vec![rec]);
     assert!(r.is_err());
@@ -1513,7 +1513,7 @@ fn phylo_tree_reproduces_ggtree_numbering_annotations_and_aesthetics() {
             values
                 .into_iter()
                 .map(|(key, value)| (key.to_string(), value))
-                .collect::<HashMap<_, _>>()
+                .collect::<RecordMap>()
                 .into(),
         )
     };
@@ -2256,7 +2256,7 @@ fn test_phylo_tree_svg_complex() {
 #[test]
 fn test_venn_three_sets() {
     let sets = Value::Record(
-        (HashMap::from([
+        (RecordMap::from([
             (
                 "A".into(),
                 Value::List((vec![Value::Int(1), Value::Int(2), Value::Int(3)]).into()),
@@ -2282,7 +2282,7 @@ fn test_venn_three_sets() {
 #[test]
 fn test_venn_three_sets_svg() {
     let sets = Value::Record(
-        (HashMap::from([
+        (RecordMap::from([
             (
                 "SetA".into(),
                 Value::List((vec![Value::Int(1), Value::Int(2)]).into()),
@@ -2307,7 +2307,7 @@ fn test_venn_three_sets_svg() {
 #[test]
 fn test_upset_three_sets() {
     let sets = Value::Record(
-        (HashMap::from([
+        (RecordMap::from([
             (
                 "A".into(),
                 Value::List((vec![Value::Int(1), Value::Int(2), Value::Int(3)]).into()),

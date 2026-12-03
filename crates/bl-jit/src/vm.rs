@@ -1,10 +1,10 @@
-use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use bl_compiler::chunk::Constant;
 use bl_compiler::opcode::OpCode;
 use bl_compiler::CompiledFunction;
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::value::RecordMap;
 use bl_core::span::Span;
 use bl_core::value::Value;
 
@@ -67,7 +67,7 @@ impl VmIterator {
             VmIterator::Map { pairs, index } => {
                 if *index < pairs.len() {
                     let (k, v) = &pairs[*index];
-                    let mut rec = HashMap::new();
+                    let mut rec = RecordMap::new();
                     rec.insert("key".to_string(), Value::Str(k.clone()));
                     rec.insert("value".to_string(), v.clone());
                     *index += 1;
@@ -93,7 +93,7 @@ impl VmIterator {
 pub struct Vm {
     stack: Vec<Value>,
     frames: Vec<CallFrame>,
-    globals: HashMap<String, Value>,
+    globals: RecordMap,
     builtins: BuiltinRegistry,
     iterators: Vec<VmIterator>,
     try_handlers: Vec<TryHandler>,
@@ -105,7 +105,7 @@ impl Vm {
         Self {
             stack: Vec::with_capacity(256),
             frames: Vec::with_capacity(64),
-            globals: HashMap::new(),
+            globals: RecordMap::new(),
             builtins,
             iterators: Vec::new(),
             try_handlers: Vec::new(),
@@ -467,7 +467,7 @@ impl Vm {
                 let pair_count = count as usize;
                 let start = self.stack.len() - pair_count * 2;
                 let pairs: Vec<Value> = self.stack.drain(start..).collect();
-                let mut map = HashMap::new();
+                let mut map = RecordMap::new();
                 for chunk in pairs.chunks(2) {
                     if let [Value::Str(key), value] = chunk {
                         map.insert(key.clone(), value.clone());

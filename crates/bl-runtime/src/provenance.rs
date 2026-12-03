@@ -12,6 +12,7 @@
 //!   stochastic clustering, so agreement is measured, not asserted).
 
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::value::RecordMap;
 use bl_core::value::{Arity, Value};
 
 use std::collections::HashMap;
@@ -111,7 +112,7 @@ fn builtin_plan_backend(args: Vec<Value>) -> Result<Value> {
     );
 
     // Return as a Record.
-    let mut rec = HashMap::new();
+    let mut rec = RecordMap::new();
     rec.insert("capability".into(), Value::Str(cap.name.into()));
     rec.insert(
         "backend".into(),
@@ -197,7 +198,7 @@ fn json_to_value(j: &serde_json::Value) -> Value {
             Value::List(a.iter().map(json_to_value).collect::<Vec<_>>().into())
         }
         serde_json::Value::Object(o) => {
-            let mut rec = HashMap::new();
+            let mut rec = RecordMap::new();
             for (k, v) in o {
                 rec.insert(k.clone(), json_to_value(v));
             }

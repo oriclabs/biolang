@@ -71,17 +71,7 @@ pub fn diff_expr(
             0.0
         };
 
-        // Welch's t-test
-        let se = (var_a / na + var_b / nb).sqrt();
-        let t_stat = if se > 1e-10 {
-            (mean_a - mean_b) / se
-        } else {
-            0.0
-        };
-
-        // Approximate p-value using normal distribution (for large sample sizes)
-        // For small samples this is approximate, but avoids needing a t-distribution table
-        let pvalue = 2.0 * normal_cdf(-t_stat.abs());
+        let pvalue = welch_p_value(mean_a, mean_b, var_a, var_b, na, nb);
 
         // Log2 fold change (add pseudocount to avoid log(0))
         let pseudo = 1.0;
@@ -108,57 +98,59 @@ pub fn diff_expr(
     results
 }
 
+/// Two-sided p-value of Welch's t-test, or NaN when the test is undefined.
+///
+/// The reference distribution is Student's t with Welch-Satterthwaite degrees
+/// of freedom. With a handful of replicates per group that matters a great
+/// deal: at t = 3 on 4 degrees of freedom the true p is 0.040, where the
+/// normal distribution says 0.0027.
+fn welch_p_value(mean_a: f64, mean_b: f64, var_a: f64, var_b: f64, na: f64, nb: f64) -> f64 {
+    // A variance needs two observations.
+    if na < 2.0 || nb < 2.0 {
+        return f64::NAN;
+    }
+    let term_a = var_a / na;
+    let term_b = var_b / nb;
+    let se = (term_a + term_b).sqrt();
+    if se <= 1e-10 {
+        // No spread in either group. Equal means are simply not different;
+        // unequal means leave the statistic undefined, which is not the same
+        // as "not significant".
+        return if (mean_a - mean_b).abs() <= 1e-10 {
+            1.0
+        } else {
+            f64::NAN
+        };
+    }
+    let t = (mean_a - mean_b) / se;
+    let df = (term_a + term_b).powi(2)
+        / (term_a.powi(2) / (na - 1.0) + term_b.powi(2) / (nb - 1.0));
+    (2.0 * crate::stats_ops::students_t_sf(t.abs(), df)).min(1.0)
+}
+
 /// Benjamini-Hochberg p-value adjustment.
+///
+/// Genes with no p-value (NaN) are left out: they keep NaN and do not count
+/// towards the number of tests, as in R's `p.adjust`.
 fn bh_adjust(results: &mut [DiffExprResult]) {
-    let n = results.len();
+    let mut indices: Vec<usize> = (0..results.len())
+        .filter(|&i| !results[i].pvalue.is_nan())
+        .collect();
+    for result in results.iter_mut() {
+        result.padj = f64::NAN;
+    }
+    let n = indices.len();
     if n == 0 {
         return;
     }
+    indices.sort_by(|&a, &b| results[a].pvalue.total_cmp(&results[b].pvalue));
 
-    // Sort by p-value
-    let mut indices: Vec<usize> = (0..n).collect();
-    indices.sort_by(|&a, &b| {
-        results[a]
-            .pvalue
-            .partial_cmp(&results[b].pvalue)
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
-
-    // BH adjustment: padj[i] = min(p[i] * n / rank, 1.0), enforcing monotonicity
-    let mut padj = vec![0.0f64; n];
+    // padj = min(p * n / rank, 1), made monotone from the largest p down.
     let mut prev = 1.0f64;
-
     for rank in (0..n).rev() {
         let idx = indices[rank];
         let adjusted = (results[idx].pvalue * n as f64 / (rank + 1) as f64).min(1.0);
-        padj[idx] = adjusted.min(prev);
-        prev = padj[idx];
-    }
-
-    for (i, result) in results.iter_mut().enumerate() {
-        result.padj = padj[i];
-    }
-}
-
-/// Approximate normal CDF using Abramowitz and Stegun approximation.
-fn normal_cdf(x: f64) -> f64 {
-    if x < -8.0 {
-        return 0.0;
-    }
-    if x > 8.0 {
-        return 1.0;
-    }
-
-    let t = 1.0 / (1.0 + 0.2316419 * x.abs());
-    let d = 0.3989422804014327; // 1/sqrt(2*pi)
-    let p = d * (-x * x / 2.0).exp();
-    let poly = t
-        * (0.319381530
-            + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
-
-    if x >= 0.0 {
-        1.0 - p * poly
-    } else {
-        p * poly
+        results[idx].padj = adjusted.min(prev);
+        prev = results[idx].padj;
     }
 }

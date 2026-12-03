@@ -1,7 +1,7 @@
 use bl_core::matrix::Matrix;
+use bl_core::value::RecordMap;
 use bl_core::value::{Table, Value};
 use bl_runtime::singlecell::call_singlecell_builtin;
-use std::collections::HashMap;
 
 fn strings(values: &[&str]) -> Value {
     Value::List(
@@ -37,7 +37,7 @@ fn record(fields: impl IntoIterator<Item = (&'static str, Value)>) -> Value {
         fields
             .into_iter()
             .map(|(name, value)| (name.to_string(), value))
-            .collect::<HashMap<_, _>>()
+            .collect::<RecordMap>()
             .into(),
     )
 }
@@ -118,7 +118,7 @@ fn cells_alias_is_accepted_and_disclosed() {
         unreachable!()
     };
     let mut fields = base.as_ref().clone();
-    let barcodes = fields.remove("barcodes").unwrap();
+    let barcodes = fields.shift_remove("barcodes").unwrap();
     fields.insert("cells".to_string(), barcodes);
     let report =
         call_singlecell_builtin("sc_validate_object", vec![Value::Record(fields.into())]).unwrap();

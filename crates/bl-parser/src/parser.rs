@@ -1390,7 +1390,9 @@ impl Parser {
             TokenKind::Minus => {
                 let start = self.current_span();
                 self.advance();
-                let expr = self.parse_precedence(Precedence::Unary)?;
+                // The operand takes a following `**` with it, so `-2 ** 2` is
+                // -(2 ** 2) as in mathematics, and nothing looser than that.
+                let expr = self.parse_precedence(Precedence::Multiply)?;
                 let span = start.merge(expr.span);
                 Ok(Spanned::new(
                     Expr::Unary {
@@ -1525,7 +1527,9 @@ impl Parser {
             self.advance();
             let var = self.expect_ident()?;
             self.expect(TokenKind::In)?;
-            let iter = self.parse_expr()?;
+            // Not `parse_expr`: that would read the filter's `if` as the start
+            // of a conditional value and then demand an `else`.
+            let iter = self.parse_precedence(Precedence::None)?;
             self.skip_newlines();
 
             let condition = if self.check(&TokenKind::If) {
@@ -1697,7 +1701,7 @@ impl Parser {
                     self.advance();
                     let var = self.expect_ident()?;
                     self.expect(TokenKind::In)?;
-                    let iter = self.parse_expr()?;
+                    let iter = self.parse_precedence(Precedence::None)?;
                     self.skip_newlines();
                     let condition = if self.check(&TokenKind::If) {
                         self.advance();

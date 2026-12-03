@@ -1,7 +1,7 @@
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::value::RecordMap;
 use bl_core::matrix::Matrix;
 use bl_core::value::{Arity, Table, Value};
-use std::collections::HashMap;
 
 /// Returns the list of (name, arity) for bio ops builtins.
 pub fn bio_ops_builtin_list() -> Vec<(&'static str, Arity)> {
@@ -95,7 +95,7 @@ fn builtin_de_bruijn_graph(args: Vec<Value>) -> Result<Value> {
     let edge_list: Vec<Value> = edges
         .iter()
         .map(|e| {
-            let mut rec = HashMap::new();
+            let mut rec = RecordMap::new();
             rec.insert("from".into(), Value::Str(e.from.clone()));
             rec.insert("to".into(), Value::Str(e.to.clone()));
             rec.insert("label".into(), Value::Str(e.label.clone()));
@@ -103,7 +103,7 @@ fn builtin_de_bruijn_graph(args: Vec<Value>) -> Result<Value> {
         })
         .collect();
 
-    let mut result = HashMap::new();
+    let mut result = RecordMap::new();
     result.insert("nodes".into(), Value::List((node_list).into()));
     result.insert("edges".into(), Value::List((edge_list).into()));
     Ok(Value::Record((result).into()))
@@ -159,7 +159,7 @@ fn builtin_neighbor_joining(args: Vec<Value>) -> Result<Value> {
     let nodes: Vec<Value> = tree
         .iter()
         .map(|n| {
-            let mut rec = HashMap::new();
+            let mut rec = RecordMap::new();
             rec.insert("name".into(), Value::Str(n.name.clone()));
             rec.insert("distance".into(), Value::Float(n.distance));
             rec.insert(
@@ -351,20 +351,62 @@ fn builtin_diff_expr(args: Vec<Value>) -> Result<Value> {
     // counts: Table or Matrix
     let (counts, gene_names) = match &args[0] {
         Value::Table(t) => {
-            // Each row is a gene, columns after the first are samples
+            // One column names the genes and the rest are samples. The name
+            // column is the one holding text; it is not assumed to be first,
+            // because a table built from records orders its columns by name.
+            let text_columns: Vec<usize> = (0..t.columns.len())
+                .filter(|&column| {
+                    t.rows
+                        .iter()
+                        .any(|row| matches!(row.get(column), Some(Value::Str(_))))
+                })
+                .collect();
+            let name_column = match text_columns.as_slice() {
+                // No text at all: the first column is a numeric gene id.
+                [] => 0,
+                [only] => *only,
+                several => {
+                    let names: Vec<&str> =
+                        several.iter().map(|&c| t.columns[c].as_str()).collect();
+                    return Err(BioLangError::type_error(
+                        format!(
+                            "diff_expr() needs one gene-name column and numeric sample columns, \
+                             but these columns all hold text: {}. Select the columns to compare first.",
+                            names.join(", ")
+                        ),
+                        None,
+                    ));
+                }
+            };
             let mut matrix = Vec::new();
             let mut names = Vec::new();
             for row in &t.rows {
-                let gene_name = row.first().map(|v| format!("{v}")).unwrap_or_default();
-                names.push(gene_name);
-                let vals: Vec<f64> = row[1..]
+                let gene_name = row
+                    .get(name_column)
+                    .map(|v| format!("{v}"))
+                    .unwrap_or_default();
+                // A missing or non-numeric count is not a zero: counting it
+                // as one would manufacture a difference between the groups.
+                let vals: Vec<f64> = row
                     .iter()
-                    .map(|v| match v {
-                        Value::Float(f) => *f,
-                        Value::Int(n) => *n as f64,
-                        _ => 0.0,
+                    .zip(t.columns.iter())
+                    .enumerate()
+                    .filter(|(column, _)| *column != name_column)
+                    .map(|(_, (value, column))| match value {
+                        Value::Float(f) => Ok(*f),
+                        Value::Int(n) => Ok(*n as f64),
+                        other => Err(BioLangError::type_error(
+                            format!(
+                                "diff_expr() needs a number for every sample, but gene \
+                                 '{gene_name}' has {} in column '{column}'. Fill or drop \
+                                 missing values first (fill_null, drop_null).",
+                                other.type_of()
+                            ),
+                            None,
+                        )),
                     })
-                    .collect();
+                    .collect::<Result<_>>()?;
+                names.push(gene_name);
                 matrix.push(vals);
             }
             (matrix, Some(names))
@@ -391,7 +433,11 @@ fn builtin_diff_expr(args: Vec<Value>) -> Result<Value> {
         Value::List(items) => items
             .iter()
             .map(|v| match v {
-                Value::Int(n) => Ok(*n as usize),
+                Value::Int(n @ (0 | 1)) => Ok(*n as usize),
+                Value::Int(n) => Err(BioLangError::type_error(
+                    format!("diff_expr() compares two groups, labelled 0 and 1; got {n}"),
+                    None,
+                )),
                 other => Err(BioLangError::type_error(
                     format!(
                         "diff_expr() groups must be List[Int], got {}",
@@ -408,6 +454,19 @@ fn builtin_diff_expr(args: Vec<Value>) -> Result<Value> {
             ))
         }
     };
+
+    if let Some(short) = counts.iter().position(|row| row.len() != groups.len()) {
+        return Err(BioLangError::type_error(
+            format!(
+                "diff_expr() got {} group labels but row {} has {} sample values; \
+                 give one label per sample column",
+                groups.len(),
+                short + 1,
+                counts[short].len()
+            ),
+            None,
+        ));
+    }
 
     let results =
         bl_core::bio_core::diffexpr_ops::diff_expr(&counts, &groups, gene_names.as_deref());

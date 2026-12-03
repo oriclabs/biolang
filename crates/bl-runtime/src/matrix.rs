@@ -1,7 +1,7 @@
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::value::RecordMap;
 use bl_core::matrix::Matrix;
 use bl_core::value::{Arity, Table, Value};
-use std::collections::HashMap;
 use std::fs::File;
 use std::io::{BufReader, Read};
 
@@ -25,7 +25,6 @@ pub fn matrix_builtin_list() -> Vec<(&'static str, Arity)> {
         ("col_sums", Arity::Exact(1)),
         ("row_means", Arity::Exact(1)),
         ("col_means", Arity::Exact(1)),
-        ("pca", Arity::Range(1, 2)),
         ("cor_matrix", Arity::Exact(1)),
         ("cov_matrix", Arity::Exact(1)),
         ("dist_matrix", Arity::Exact(2)),
@@ -38,7 +37,6 @@ pub fn matrix_builtin_list() -> Vec<(&'static str, Arity)> {
         ("solve", Arity::Exact(2)),
         ("eigenvalues", Arity::Exact(1)),
         ("svd", Arity::Exact(1)),
-        ("rank", Arity::Exact(1)),
         ("ones", Arity::Exact(2)),
         ("diag", Arity::Exact(1)),
     ]
@@ -507,7 +505,7 @@ fn builtin_pca(args: Vec<Value>) -> Result<Value> {
     let res = bl_core::bio_core::stats_ops::principal_component_analysis(&rows, n_components)
         .map_err(|e| BioLangError::runtime(ErrorKind::TypeError, e, None))?;
 
-    let mut result = HashMap::new();
+    let mut result = RecordMap::new();
     result.insert(
         "explained_variance".to_string(),
         Value::List(
@@ -759,7 +757,7 @@ fn builtin_eigenvalues(args: Vec<Value>) -> Result<Value> {
     let (vals, vecs) = m
         .eigen()
         .map_err(|e| BioLangError::runtime(ErrorKind::TypeError, e, None))?;
-    let mut result = HashMap::new();
+    let mut result = RecordMap::new();
     result.insert(
         "values".to_string(),
         Value::List(
@@ -778,7 +776,7 @@ fn builtin_svd(args: Vec<Value>) -> Result<Value> {
     let (u, s, vt) = m
         .svd()
         .map_err(|e| BioLangError::runtime(ErrorKind::TypeError, e, None))?;
-    let mut result = HashMap::new();
+    let mut result = RecordMap::new();
     result.insert("u".to_string(), Value::Matrix(u.into()));
     result.insert(
         "d".to_string(),

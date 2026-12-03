@@ -1,7 +1,7 @@
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::value::RecordMap;
 use bl_core::value::{Arity, Value};
 
-use std::collections::HashMap;
 
 /// Returns the list of (name, arity) for all LLM builtins.
 pub fn llm_builtin_list() -> Vec<(&'static str, Arity)> {
@@ -382,7 +382,7 @@ fn builtin_chat_code(args: Vec<Value>) -> Result<Value> {
 // ── llm_models() ────────────────────────────────────────────────
 
 fn builtin_llm_models() -> Result<Value> {
-    let mut rec = HashMap::new();
+    let mut rec = RecordMap::new();
 
     // Show which provider is active
     match detect_provider() {
@@ -498,7 +498,7 @@ mod tests {
 
     #[test]
     fn test_format_context_record() {
-        let mut m = HashMap::new();
+        let mut m = RecordMap::new();
         m.insert("exit_code".to_string(), Value::Int(1));
         m.insert(
             "stderr".to_string(),
@@ -647,7 +647,7 @@ mod tests {
     // Edge case: format_context with empty record
     #[test]
     fn test_format_context_empty_record() {
-        let ctx = format_context(&Value::Record((HashMap::new()).into()));
+        let ctx = format_context(&Value::Record(RecordMap::new().into()));
         assert!(ctx.is_empty());
     }
 

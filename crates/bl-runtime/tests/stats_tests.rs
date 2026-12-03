@@ -1,6 +1,6 @@
 use bl_core::value::{Table, Value};
+use bl_core::value::RecordMap;
 use bl_runtime::stats::call_stats_builtin;
-use std::collections::HashMap;
 
 fn int_list(vals: &[i64]) -> Value {
     Value::List(
@@ -1298,7 +1298,7 @@ fn option_record(values: &[(&str, Value)]) -> Value {
         values
             .iter()
             .map(|(key, value)| ((*key).to_string(), value.clone()))
-            .collect::<HashMap<_, _>>()
+            .collect::<RecordMap>()
             .into(),
     )
 }
@@ -2573,7 +2573,7 @@ fn a_contingency_table_gets_contingency_degrees_of_freedom() {
     // one degree of freedom.
     let table =
         Value::List(vec![float_list(&[1198.0, 1493.0]), float_list(&[557.0, 1278.0])].into());
-    let mut yates_options = HashMap::new();
+    let mut yates_options = RecordMap::new();
     yates_options.insert("correct".to_string(), Value::Bool(false));
 
     let corrected = call_stats_builtin("chi_square_contingency", vec![table.clone()]).unwrap();
@@ -2633,7 +2633,7 @@ fn yates_never_pushes_a_deviation_past_zero() {
     );
     assert_eq!(record_float(&corrected, "p_value"), 1.0);
 
-    let mut options = HashMap::new();
+    let mut options = RecordMap::new();
     options.insert("correct".to_string(), Value::Bool(false));
     let plain = call_stats_builtin(
         "chi_square_contingency",
@@ -2666,7 +2666,7 @@ fn breslow_day_reports_tarones_adjusted_homogeneity_test() {
     assert!(relative_error(record_float(&adjusted, "p_value"), 0.627420741721689) < 1e-10);
     assert!(record_float(&adjusted, "tarone_adjustment") > 0.0);
 
-    let mut options = HashMap::new();
+    let mut options = RecordMap::new();
     options.insert("tarone".to_string(), Value::Bool(false));
     let unadjusted = call_stats_builtin(
         "breslow_day_test",
@@ -2775,7 +2775,7 @@ fn wilcoxon_defaults_to_the_test_r_would_choose() {
     );
 
     let with_correction = |key: &str, value: Value| {
-        let mut options = HashMap::new();
+        let mut options = RecordMap::new();
         options.insert(key.to_string(), value);
         call_stats_builtin(
             "wilcoxon",

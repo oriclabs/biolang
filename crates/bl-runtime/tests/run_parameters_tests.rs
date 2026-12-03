@@ -1,8 +1,8 @@
+use bl_core::value::RecordMap;
 use bl_core::value::Value;
 use bl_lexer::Lexer;
 use bl_parser::Parser;
 use bl_runtime::{builtins, Interpreter};
-use std::collections::HashMap;
 
 fn eval(source: &str) -> Value {
     let tokens = Lexer::new(source).tokenize().unwrap();
@@ -13,7 +13,7 @@ fn eval(source: &str) -> Value {
 
 #[test]
 fn run_parameters_are_typed_and_have_an_explicit_default() {
-    builtins::set_run_parameters(HashMap::from([
+    builtins::set_run_parameters(RecordMap::from([
         ("count".to_string(), Value::Int(7)),
         ("label".to_string(), Value::Str("treated".to_string())),
     ]));

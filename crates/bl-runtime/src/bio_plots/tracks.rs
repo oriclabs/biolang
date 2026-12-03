@@ -4,6 +4,7 @@
 //! renders byte for byte as it did before.
 
 use super::*;
+use bl_core::value::RecordMap;
 
 #[derive(Clone, Debug)]
 pub(super) struct GenomeFeatureDatum {
@@ -59,7 +60,7 @@ pub(super) fn assign_interval_lanes<T>(
 
 pub(super) fn genome_track_spec_value(
     value: &Value,
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
 ) -> Result<Value> {
     let table = require_table_bp(value, "genome_track")?;
     if table.num_rows() == 0 {
@@ -273,7 +274,7 @@ pub(super) fn genome_track_spec_value(
         .collect();
     let title = get_opt_str(opts, "title", "Genome Track");
     Ok(Value::Record(
-        HashMap::from([
+        RecordMap::from([
             (
                 "schema".into(),
                 Value::Str(crate::plot::PLOT_SPEC_SCHEMA.into()),
@@ -308,7 +309,7 @@ pub(super) fn genome_track_spec_value(
             (
                 "options".into(),
                 Value::Record(
-                    HashMap::from([
+                    RecordMap::from([
                         ("width".into(), Value::Float(width)),
                         (
                             "height".into(),
@@ -355,7 +356,7 @@ pub(super) fn genome_track_spec_value(
             (
                 "provenance".into(),
                 Value::Record(
-                    HashMap::from([
+                    RecordMap::from([
                         ("builtin".into(), Value::Str("genome_track".into())),
                         ("input_rows".into(), Value::Int(input_rows as i64)),
                         ("retained_rows".into(), Value::Int(retained_rows as i64)),
@@ -396,7 +397,7 @@ pub(super) fn genome_track_spec_value(
 
 pub(super) fn render_genome_track_svg(
     table: &Table,
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
 ) -> Result<String> {
     let width = get_opt_f64(opts, "width", 1000.0);
     let height = get_opt_f64(opts, "height", 300.0);
@@ -518,7 +519,7 @@ pub(crate) fn is_genome_track_plot_spec(value: &Value) -> bool {
 
 pub(crate) fn render_genome_track_plot_spec_value(
     value: &Value,
-    render_options: &HashMap<String, Value>,
+    render_options: &RecordMap,
 ) -> Result<Value> {
     let map = match value {
         Value::Record(map) if is_genome_track_plot_spec(value) => map,
@@ -793,7 +794,7 @@ pub(super) struct LollipopDatum {
     label_drawn: bool,
 }
 
-pub(super) fn lollipop_spec_value(value: &Value, opts: &HashMap<String, Value>) -> Result<Value> {
+pub(super) fn lollipop_spec_value(value: &Value, opts: &RecordMap) -> Result<Value> {
     let table = require_table_bp(value, "lollipop")?;
     if table.num_rows() == 0 {
         return Err(BioLangError::runtime(
@@ -926,7 +927,7 @@ pub(super) fn lollipop_spec_value(value: &Value, opts: &HashMap<String, Value>) 
         .collect();
     let title = get_opt_str(opts, "title", "Lollipop Plot");
     Ok(Value::Record(
-        HashMap::from([
+        RecordMap::from([
             (
                 "schema".into(),
                 Value::Str(crate::plot::PLOT_SPEC_SCHEMA.into()),
@@ -955,7 +956,7 @@ pub(super) fn lollipop_spec_value(value: &Value, opts: &HashMap<String, Value>) 
             (
                 "options".into(),
                 Value::Record(
-                    HashMap::from([
+                    RecordMap::from([
                         (
                             "width".into(),
                             Value::Float(get_opt_f64(opts, "width", 800.0)),
@@ -997,7 +998,7 @@ pub(super) fn lollipop_spec_value(value: &Value, opts: &HashMap<String, Value>) 
             (
                 "provenance".into(),
                 Value::Record(
-                    HashMap::from([
+                    RecordMap::from([
                         ("builtin".into(), Value::Str("lollipop".into())),
                         ("input_rows".into(), Value::Int(data.len() as i64)),
                         ("row_order".into(), Value::Str("position_source_row".into())),
@@ -1015,7 +1016,7 @@ pub(super) fn lollipop_spec_value(value: &Value, opts: &HashMap<String, Value>) 
     ))
 }
 
-pub(super) fn render_lollipop_svg(table: &Table, opts: &HashMap<String, Value>) -> Result<String> {
+pub(super) fn render_lollipop_svg(table: &Table, opts: &RecordMap) -> Result<String> {
     let width = get_opt_f64(opts, "width", 800.0);
     let height = get_opt_f64(opts, "height", 320.0);
     let title = get_opt_str(opts, "title", "Lollipop Plot");
@@ -1130,7 +1131,7 @@ pub(crate) fn is_lollipop_plot_spec(value: &Value) -> bool {
 
 pub(crate) fn render_lollipop_plot_spec_value(
     value: &Value,
-    render_options: &HashMap<String, Value>,
+    render_options: &RecordMap,
 ) -> Result<Value> {
     let map = match value {
         Value::Record(map) if is_lollipop_plot_spec(value) => map,
@@ -1403,7 +1404,7 @@ pub(super) struct SashimiJunctionDatum {
     label_drawn: bool,
 }
 
-pub(super) fn sashimi_spec_value(value: &Value, opts: &HashMap<String, Value>) -> Result<Value> {
+pub(super) fn sashimi_spec_value(value: &Value, opts: &RecordMap) -> Result<Value> {
     let (coverage_table, junction_table) = match value {
         Value::Record(map) => {
             let coverage = match map.get("coverage") {
@@ -1754,7 +1755,7 @@ pub(super) fn sashimi_spec_value(value: &Value, opts: &HashMap<String, Value>) -
         )));
     }
     Ok(Value::Record(
-        HashMap::from([
+        RecordMap::from([
             (
                 "schema".into(),
                 Value::Str(crate::plot::PLOT_SPEC_SCHEMA.into()),
@@ -1804,7 +1805,7 @@ pub(super) fn sashimi_spec_value(value: &Value, opts: &HashMap<String, Value>) -
             (
                 "options".into(),
                 Value::Record(
-                    HashMap::from([
+                    RecordMap::from([
                         (
                             "width".into(),
                             Value::Float(get_opt_f64(opts, "width", 900.0)),
@@ -1856,7 +1857,7 @@ pub(super) fn sashimi_spec_value(value: &Value, opts: &HashMap<String, Value>) -
             (
                 "provenance".into(),
                 Value::Record(
-                    HashMap::from([
+                    RecordMap::from([
                         ("builtin".into(), Value::Str("sashimi".into())),
                         (
                             "junction_order".into(),
@@ -1887,7 +1888,7 @@ pub(super) fn sashimi_spec_value(value: &Value, opts: &HashMap<String, Value>) -
 pub(super) fn render_sashimi_svg(
     coverage: &Table,
     junctions: &Table,
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
 ) -> Result<String> {
     let width = get_opt_f64(opts, "width", 900.0);
     let height = get_opt_f64(opts, "height", 380.0);
@@ -2043,7 +2044,7 @@ pub(crate) fn is_sashimi_plot_spec(value: &Value) -> bool {
 
 pub(crate) fn render_sashimi_plot_spec_value(
     value: &Value,
-    render_options: &HashMap<String, Value>,
+    render_options: &RecordMap,
 ) -> Result<Value> {
     let map = match value {
         Value::Record(map) if is_sashimi_plot_spec(value) => map,
@@ -2786,7 +2787,7 @@ pub(super) struct CoverageDatum {
     geometry: &'static str,
 }
 
-pub(super) fn coverage_value_from_record(map: &HashMap<String, Value>) -> Option<f64> {
+pub(super) fn coverage_value_from_record(map: &RecordMap) -> Option<f64> {
     ["value", "coverage", "signal", "score"]
         .into_iter()
         .find_map(|key| map.get(key).and_then(Value::as_float))
@@ -2794,7 +2795,7 @@ pub(super) fn coverage_value_from_record(map: &HashMap<String, Value>) -> Option
 
 pub(super) fn coverage_data(
     value: &Value,
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
 ) -> Result<Vec<CoverageDatum>> {
     match value {
         Value::Table(table) => {
@@ -2960,7 +2961,7 @@ pub(super) fn valid_bio_hex_color(color: &str) -> bool {
 
 pub(super) fn coverage_track_spec_value(
     value: &Value,
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
 ) -> Result<Value> {
     let mut data = coverage_data(value, opts)?;
     let input_rows = data.len();
@@ -3116,7 +3117,7 @@ pub(super) fn coverage_track_spec_value(
         ))]
     };
     Ok(Value::Record(
-        HashMap::from([
+        RecordMap::from([
             (
                 "schema".into(),
                 Value::Str(crate::plot::PLOT_SPEC_SCHEMA.into()),
@@ -3148,7 +3149,7 @@ pub(super) fn coverage_track_spec_value(
             (
                 "options".into(),
                 Value::Record(
-                    HashMap::from([
+                    RecordMap::from([
                         (
                             "width".into(),
                             Value::Float(get_opt_f64(opts, "width", 900.0)),
@@ -3201,7 +3202,7 @@ pub(super) fn coverage_track_spec_value(
             (
                 "provenance".into(),
                 Value::Record(
-                    HashMap::from([
+                    RecordMap::from([
                         ("builtin".into(), Value::Str("coverage_track".into())),
                         ("input_rows".into(), Value::Int(input_rows as i64)),
                         ("retained_rows".into(), Value::Int(retained_rows as i64)),
@@ -3230,7 +3231,7 @@ pub(super) fn coverage_track_spec_value(
 
 pub(super) fn render_coverage_track_svg(
     table: &Table,
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
 ) -> Result<String> {
     let starts = extract_table_col(table, "start")?;
     let ends = extract_table_col(table, "end")?;
@@ -3400,7 +3401,7 @@ pub(crate) fn is_coverage_track_plot_spec(value: &Value) -> bool {
 
 pub(crate) fn render_coverage_track_plot_spec_value(
     value: &Value,
-    render_options: &HashMap<String, Value>,
+    render_options: &RecordMap,
 ) -> Result<Value> {
     let map = match value {
         Value::Record(map) if is_coverage_track_plot_spec(value) => map,

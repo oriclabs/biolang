@@ -1,6 +1,6 @@
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::value::RecordMap;
 use bl_core::value::{Arity, Value};
-use std::collections::HashMap;
 
 /// Returns the list of (name, arity) for all filesystem builtins.
 pub fn fs_builtin_list() -> Vec<(&'static str, Arity)> {
@@ -153,7 +153,7 @@ fn builtin_list_dir(args: Vec<Value>) -> Result<Value> {
                 None,
             )
         })?;
-        let mut rec = HashMap::new();
+        let mut rec = RecordMap::new();
         rec.insert(
             "name".to_string(),
             Value::Str(entry.file_name().to_string_lossy().to_string()),

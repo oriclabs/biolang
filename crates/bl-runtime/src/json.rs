@@ -1,6 +1,6 @@
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::value::RecordMap;
 use bl_core::value::{Arity, Value};
-use std::collections::HashMap;
 
 /// Convert a serde_json::Value to a BioLang Value.
 pub fn json_to_value(j: serde_json::Value) -> Value {
@@ -24,7 +24,7 @@ pub fn json_to_value(j: serde_json::Value) -> Value {
                 .into(),
         ),
         serde_json::Value::Object(map) => {
-            let record: HashMap<String, Value> = map
+            let record: RecordMap = map
                 .into_iter()
                 .map(|(k, v)| (k, json_to_value(v)))
                 .collect();

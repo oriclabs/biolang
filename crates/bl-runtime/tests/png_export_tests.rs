@@ -8,12 +8,13 @@
 //! there, in roughly the place the SVG puts them.
 
 use bl_core::value::Value;
+use bl_core::value::RecordMap;
 use bl_runtime::plot::call_plot_builtin;
 use resvg::tiny_skia::Pixmap;
 use std::collections::HashMap;
 
 fn options(pairs: Vec<(&str, Value)>) -> Value {
-    let mut map = HashMap::new();
+    let mut map = RecordMap::new();
     for (key, value) in pairs {
         map.insert(key.to_string(), value);
     }

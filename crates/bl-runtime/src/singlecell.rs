@@ -8,6 +8,7 @@
 //! spatial_neighbors, spatial_moransi, reference_classify, pseudobulk_aggregate,
 //! wnn_graph, velocity_estimate.
 
+use bl_core::value::RecordMap;
 use bl_core::error::{BioLangError, ErrorKind, Result};
 use bl_core::sparse_matrix::SparseMatrix;
 use bl_core::value::{Arity, Table, Value};
@@ -248,7 +249,7 @@ impl ObjectValidation {
 
 fn validation_issue_value(issue: ObjectValidationIssue) -> Value {
     Value::Record(
-        HashMap::from([
+        RecordMap::from([
             ("code".to_string(), Value::Str(issue.code.to_string())),
             ("path".to_string(), Value::Str(issue.path)),
             ("message".to_string(), Value::Str(issue.message)),
@@ -291,7 +292,7 @@ fn validation_matrix_shape(value: &Value) -> std::result::Result<(usize, usize),
 }
 
 fn validation_nonnegative_int(
-    object: &HashMap<String, Value>,
+    object: &RecordMap,
     field: &str,
     validation: &mut ObjectValidation,
 ) -> Option<usize> {
@@ -405,7 +406,7 @@ fn validation_list_len(value: &Value) -> Option<usize> {
 }
 
 fn validation_check_cell_vector(
-    object: &HashMap<String, Value>,
+    object: &RecordMap,
     field: &str,
     n_cells: Option<usize>,
     validation: &mut ObjectValidation,
@@ -1020,7 +1021,7 @@ fn builtin_sc_validate_object(args: Vec<Value>) -> Result<Value> {
         ));
     }
 
-    let dimensions = HashMap::from([
+    let dimensions = RecordMap::from([
         (
             "matrix_rows".to_string(),
             raw_shape.map_or(Value::Nil, |shape| Value::Int(shape.0 as i64)),
@@ -1038,7 +1039,7 @@ fn builtin_sc_validate_object(args: Vec<Value>) -> Result<Value> {
             n_genes.map_or(Value::Nil, |value| Value::Int(value as i64)),
         ),
     ]);
-    let axes = HashMap::from([
+    let axes = RecordMap::from([
         ("cells".to_string(), Value::Str(cell_axis_field.to_string())),
         ("features".to_string(), Value::Str("genes".to_string())),
         (
@@ -1049,7 +1050,7 @@ fn builtin_sc_validate_object(args: Vec<Value>) -> Result<Value> {
     let error_count = validation.errors.len();
     let warning_count = validation.warnings.len();
     Ok(Value::Record(
-        HashMap::from([
+        RecordMap::from([
             (
                 "schema".to_string(),
                 Value::Str("biolang.singlecell.validation/v1".to_string()),
@@ -1721,7 +1722,7 @@ fn builtin_sc_scale(args: Vec<Value>) -> Result<Value> {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn external_provider_program(opts: &HashMap<String, Value>) -> Option<String> {
+fn external_provider_program(opts: &RecordMap) -> Option<String> {
     let requested = match opts.get("external_provider") {
         Some(Value::Bool(true)) => Some("auto"),
         Some(Value::Str(value)) => Some(value.as_str()),
@@ -1741,7 +1742,7 @@ fn external_provider_program(opts: &HashMap<String, Value>) -> Option<String> {
 }
 
 #[cfg(target_arch = "wasm32")]
-fn external_provider_program(opts: &HashMap<String, Value>) -> Option<String> {
+fn external_provider_program(opts: &RecordMap) -> Option<String> {
     match opts.get("external_provider") {
         Some(Value::Bool(true)) | Some(Value::Str(_)) => Some("unavailable-in-wasm".to_string()),
         _ => None,
@@ -1845,7 +1846,7 @@ fn read_blmat_values(path: &Path, context: &str) -> Result<Vec<Vec<f64>>> {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn read_provider_manifest(path: &Path, context: &str) -> Result<HashMap<String, Value>> {
+fn read_provider_manifest(path: &Path, context: &str) -> Result<RecordMap> {
     let contents = std::fs::read_to_string(path).map_err(|error| {
         BioLangError::runtime(
             ErrorKind::IOError,
@@ -1859,7 +1860,7 @@ fn read_provider_manifest(path: &Path, context: &str) -> Result<HashMap<String, 
     let mut lines = contents.lines();
     let names = lines.next().unwrap_or_default().split(',');
     let values = lines.next().unwrap_or_default().split(',');
-    let fields: HashMap<String, Value> = names
+    let fields: RecordMap = names
         .zip(values)
         .map(|(name, value)| (name.to_string(), Value::Str(value.to_string())))
         .collect();
@@ -1874,6 +1875,12 @@ fn read_provider_manifest(path: &Path, context: &str) -> Result<HashMap<String, 
 
 #[cfg(not(target_arch = "wasm32"))]
 fn run_external_provider(program: &str, arguments: &[String], context: &str) -> Result<()> {
+    // The program is named by the script's own options, so this is running a
+    // command the script chose.
+    crate::policy::require(
+        crate::policy::Capability::Subprocess,
+        &format!("starting the external provider '{program}'"),
+    )?;
     let operation = arguments.first().map(String::as_str).unwrap_or("unknown");
     eprintln!(
         "BioLang single-cell backend: external provider '{program}' ({operation}, requested by {context})"
@@ -1914,7 +1921,7 @@ struct ExternalCcaResult {
     right_embedding: Vec<Vec<f64>>,
     filter_features: Vec<usize>,
     weight_reduction: Vec<Vec<f64>>,
-    manifest: HashMap<String, Value>,
+    manifest: RecordMap,
     program: String,
 }
 
@@ -2049,7 +2056,7 @@ fn builtin_sc_pca(args: Vec<Value>) -> Result<Value> {
     };
     let opts = match args.get(3) {
         Some(Value::Record(fields)) => fields.as_ref().clone(),
-        _ => HashMap::new(),
+        _ => RecordMap::new(),
     };
     if matches!(opts.get("solver"), Some(Value::Str(name)) if name.eq_ignore_ascii_case("external"))
     {
@@ -2157,7 +2164,7 @@ fn builtin_sc_pca_matrix_external(
         })
         .collect::<Vec<_>>();
     Ok(Value::Record(
-        HashMap::from([
+        RecordMap::from([
             ("scores".to_string(), matrix_to_value(scores)),
             ("loadings".to_string(), matrix_to_value(loadings)),
             (
@@ -2223,7 +2230,7 @@ fn builtin_sc_pca_matrix_lanczos(
     matrix: &SingleCellMatrix<'_>,
     requested: usize,
     center: bool,
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
 ) -> Result<Value> {
     let (n_cells, n_genes) = matrix.dimensions();
     let n_components = requested.min(n_genes).min(n_cells.saturating_sub(1));
@@ -2358,7 +2365,7 @@ fn builtin_sc_pca_matrix_lanczos(
         matrix_to_value(loadings)
     };
     Ok(Value::Record(
-        HashMap::from([
+        RecordMap::from([
             ("scores".to_string(), scores_value),
             ("loadings".to_string(), loadings_value),
             (
@@ -2710,7 +2717,7 @@ fn builtin_sc_pca_matrix(
         })
         .collect();
 
-    let mut result = HashMap::new();
+    let mut result = RecordMap::new();
     result.insert("scores".to_string(), matrix_to_value(scores));
     result.insert("loadings".to_string(), matrix_to_value(loadings));
     result.insert(
@@ -3102,9 +3109,9 @@ fn builtin_sc_subset_cells(args: Vec<Value>) -> Result<Value> {
             );
         }
     }
-    result.remove("knn");
-    result.insert("graphs".to_string(), Value::Record(HashMap::new().into()));
-    result.remove("cell_qc_table");
+    result.shift_remove("knn");
+    result.insert("graphs".to_string(), Value::Record(RecordMap::new().into()));
+    result.shift_remove("cell_qc_table");
     result.insert("n_cells".to_string(), Value::Int(indices.len() as i64));
     Ok(Value::Record(result.into()))
 }
@@ -3182,18 +3189,18 @@ fn builtin_sc_subset_genes(args: Vec<Value>) -> Result<Value> {
         "gene_qc_table",
         "cell_qc_table",
     ] {
-        result.remove(field);
+        result.shift_remove(field);
     }
     let layers = result.get("layers").cloned().unwrap_or_else(|| {
         Value::Record(
-            HashMap::from([(
+            RecordMap::from([(
                 "counts".to_string(),
                 result.get("matrix").cloned().unwrap_or(Value::Nil),
             )])
             .into(),
         )
     });
-    let rna = HashMap::from([
+    let rna = RecordMap::from([
         ("layers".to_string(), layers),
         (
             "variable_features".to_string(),
@@ -3202,14 +3209,14 @@ fn builtin_sc_subset_genes(args: Vec<Value>) -> Result<Value> {
     ]);
     result.insert(
         "assays".to_string(),
-        Value::Record(HashMap::from([("RNA".to_string(), Value::Record(rna.into()))]).into()),
+        Value::Record(RecordMap::from([("RNA".to_string(), Value::Record(rna.into()))]).into()),
     );
     result.insert("active_assay".to_string(), Value::Str("RNA".to_string()));
     result.insert(
         "reductions".to_string(),
-        Value::Record(HashMap::new().into()),
+        Value::Record(RecordMap::new().into()),
     );
-    result.insert("graphs".to_string(), Value::Record(HashMap::new().into()));
+    result.insert("graphs".to_string(), Value::Record(RecordMap::new().into()));
     result.insert("idents".to_string(), Value::List(Vec::new().into()));
     result.insert("n_genes".to_string(), Value::Int(indices.len() as i64));
     Ok(Value::Record(result.into()))
@@ -3320,7 +3327,7 @@ fn builtin_sc_merge_objects(args: Vec<Value>) -> Result<Value> {
     if let (Some(Value::Record(left_layers)), Some(Value::Record(right_layers))) =
         (left.get("layers"), right.get("layers"))
     {
-        let mut layers = HashMap::new();
+        let mut layers = RecordMap::new();
         for (name, left_layer) in left_layers.iter() {
             let right_layer = right_layers.get(name).ok_or_else(|| {
                 BioLangError::type_error(
@@ -3335,7 +3342,7 @@ fn builtin_sc_merge_objects(args: Vec<Value>) -> Result<Value> {
         }
         result.insert("layers".to_string(), Value::Record(layers.into()));
     }
-    let labels_for = |object: &HashMap<String, Value>,
+    let labels_for = |object: &RecordMap,
                       cells: usize,
                       supplied: &Value,
                       side: &str|
@@ -3386,18 +3393,18 @@ fn builtin_sc_merge_objects(args: Vec<Value>) -> Result<Value> {
         "gene_qc_table",
         "cell_qc_table",
     ] {
-        result.remove(field);
+        result.shift_remove(field);
     }
     let layers = result.get("layers").cloned().unwrap_or_else(|| {
         Value::Record(
-            HashMap::from([(
+            RecordMap::from([(
                 "counts".to_string(),
                 result.get("matrix").cloned().unwrap_or(Value::Nil),
             )])
             .into(),
         )
     });
-    let rna = HashMap::from([
+    let rna = RecordMap::from([
         ("layers".to_string(), layers),
         (
             "variable_features".to_string(),
@@ -3406,14 +3413,14 @@ fn builtin_sc_merge_objects(args: Vec<Value>) -> Result<Value> {
     ]);
     result.insert(
         "assays".to_string(),
-        Value::Record(HashMap::from([("RNA".to_string(), Value::Record(rna.into()))]).into()),
+        Value::Record(RecordMap::from([("RNA".to_string(), Value::Record(rna.into()))]).into()),
     );
     result.insert("active_assay".to_string(), Value::Str("RNA".to_string()));
     result.insert(
         "reductions".to_string(),
-        Value::Record(HashMap::new().into()),
+        Value::Record(RecordMap::new().into()),
     );
-    result.insert("graphs".to_string(), Value::Record(HashMap::new().into()));
+    result.insert("graphs".to_string(), Value::Record(RecordMap::new().into()));
     result.insert("idents".to_string(), Value::List(Vec::new().into()));
     Ok(Value::Record(result.into()))
 }
@@ -4822,9 +4829,9 @@ fn cca_dense(
 }
 
 fn builtin_cca(args: Vec<Value>) -> Result<Value> {
-    let opts: HashMap<String, Value> = match args.get(2) {
+    let opts: RecordMap = match args.get(2) {
         Some(Value::Record(map)) => map.as_ref().clone(),
-        _ => HashMap::new(),
+        _ => RecordMap::new(),
     };
     let requested = opts
         .get("k")
@@ -4877,7 +4884,7 @@ fn builtin_cca(args: Vec<Value>) -> Result<Value> {
         lanczos_initial.as_deref(),
     )?;
     Ok(Value::Record(
-        HashMap::from([
+        RecordMap::from([
             ("u".to_string(), matrix_to_value(left)),
             ("v".to_string(), matrix_to_value(right)),
             ("u_raw".to_string(), matrix_to_value(left_raw)),
@@ -4937,7 +4944,7 @@ fn record_matrix(record: &Value, field: &str, func: &str) -> Result<Vec<Vec<f64>
     }
 }
 
-fn record_number(record: &HashMap<String, Value>, field: &str, fallback: f64) -> f64 {
+fn record_number(record: &RecordMap, field: &str, fallback: f64) -> f64 {
     record
         .get(field)
         .and_then(Value::as_float)
@@ -5360,7 +5367,7 @@ fn builtin_sc_anchor_candidates(args: Vec<Value>) -> Result<Value> {
     let right = require_dense_matrix(&args[1], "sc_anchor_candidates")?;
     let opts = match args.get(2) {
         Some(Value::Record(fields)) => fields.as_ref().clone(),
-        _ => HashMap::new(),
+        _ => RecordMap::new(),
     };
     if left.is_empty() || right.is_empty() {
         return Err(BioLangError::type_error(
@@ -5392,7 +5399,7 @@ fn builtin_sc_anchor_candidates(args: Vec<Value>) -> Result<Value> {
                 .any(|&(candidate, _)| candidate == left_index)
             {
                 candidates.push(Value::Record(
-                    HashMap::from([
+                    RecordMap::from([
                         ("left".to_string(), Value::Int(left_index as i64)),
                         ("right".to_string(), Value::Int(right_index as i64)),
                     ])
@@ -5402,7 +5409,7 @@ fn builtin_sc_anchor_candidates(args: Vec<Value>) -> Result<Value> {
         }
     }
     Ok(Value::Record(
-        HashMap::from([
+        RecordMap::from([
             (
                 "candidate_anchors".to_string(),
                 Value::List(candidates.into()),
@@ -5432,7 +5439,7 @@ fn builtin_sc_find_anchors(args: Vec<Value>) -> Result<Value> {
     let right = require_dense_matrix(&args[1], "sc_find_anchors")?;
     let opts = match args.get(2) {
         Some(Value::Record(fields)) => fields.as_ref().clone(),
-        _ => HashMap::new(),
+        _ => RecordMap::new(),
     };
     if left.is_empty() || right.is_empty() {
         return Err(BioLangError::type_error(
@@ -5521,7 +5528,7 @@ fn builtin_sc_find_anchors(args: Vec<Value>) -> Result<Value> {
     };
 
     let mut provider_weight_reduction: Option<Vec<Vec<f64>>> = None;
-    let mut provider_manifest: Option<HashMap<String, Value>> = None;
+    let mut provider_manifest: Option<RecordMap> = None;
     let mut provider_program_used: Option<String> = None;
 
     let (left_embedding, right_embedding, left_projection, right_projection, compute_method) =
@@ -5837,7 +5844,7 @@ fn builtin_sc_find_anchors(args: Vec<Value>) -> Result<Value> {
         .map(|(left_index, right_index, raw_score)| {
             let score = ((raw_score - low_score) / span).clamp(0.0, 1.0);
             Value::Record(
-                HashMap::from([
+                RecordMap::from([
                     ("left".to_string(), Value::Int(left_index as i64)),
                     ("right".to_string(), Value::Int(right_index as i64)),
                     ("score".to_string(), Value::Float(score)),
@@ -5851,7 +5858,7 @@ fn builtin_sc_find_anchors(args: Vec<Value>) -> Result<Value> {
         .into_iter()
         .map(|(left_index, right_index)| {
             Value::Record(
-                HashMap::from([
+                RecordMap::from([
                     ("left".to_string(), Value::Int(left_index as i64)),
                     ("right".to_string(), Value::Int(right_index as i64)),
                 ])
@@ -5860,7 +5867,7 @@ fn builtin_sc_find_anchors(args: Vec<Value>) -> Result<Value> {
         })
         .collect();
     let dimensions = left_embedding.first().map(Vec::len).unwrap_or(0);
-    let mut output = HashMap::from([
+    let mut output = RecordMap::from([
         ("anchors".to_string(), Value::List(anchors.into())),
         (
             "candidate_anchors".to_string(),
@@ -5994,7 +6001,7 @@ fn builtin_sc_integrate_anchors(args: Vec<Value>) -> Result<Value> {
     };
     let opts = match args.get(3) {
         Some(Value::Record(fields)) => fields.as_ref().clone(),
-        _ => HashMap::new(),
+        _ => RecordMap::new(),
     };
     let return_details = matches!(opts.get("return_details"), Some(Value::Bool(true)));
     let diagnostic_weight_cells: Vec<usize> = match opts.get("diagnostic_weight_cells") {
@@ -6217,7 +6224,7 @@ fn builtin_sc_integrate_anchors(args: Vec<Value>) -> Result<Value> {
                 sd_weight,
             ) {
                 diagnostic_weights.push(Value::Record(
-                    HashMap::from([
+                    RecordMap::from([
                         ("query_cell".to_string(), Value::Int(query_index as i64)),
                         ("anchor_index".to_string(), Value::Int(anchor_index as i64)),
                         ("weight".to_string(), Value::Float(weight)),
@@ -6227,7 +6234,7 @@ fn builtin_sc_integrate_anchors(args: Vec<Value>) -> Result<Value> {
             }
         }
         Ok(Value::Record(
-            HashMap::from([
+            RecordMap::from([
                 ("integrated_matrix".to_string(), matrix),
                 (
                     "query_weight_embedding".to_string(),
@@ -6292,9 +6299,9 @@ fn integration_anchor_weights(
 }
 
 fn builtin_harmony_integrate(args: Vec<Value>) -> Result<Value> {
-    let opts: HashMap<String, Value> = match args.get(2) {
+    let opts: RecordMap = match args.get(2) {
         Some(Value::Record(map)) => map.as_ref().clone(),
-        _ => HashMap::new(),
+        _ => RecordMap::new(),
     };
     let number = |key: &str, fallback: f64| -> f64 {
         opts.get(key).and_then(|v| v.as_float()).unwrap_or(fallback)
@@ -6890,9 +6897,9 @@ fn solve_multi(a: &mut [Vec<f64>], b: &mut [Vec<f64>]) -> Option<Vec<Vec<f64>>> 
 /// a difference of mean logs is not the log of a mean ratio, and quoting one as
 /// the other overstates small folds.
 fn builtin_find_all_markers(args: Vec<Value>) -> Result<Value> {
-    let opts: HashMap<String, Value> = match args.get(2) {
+    let opts: RecordMap = match args.get(2) {
         Some(Value::Record(map)) => map.as_ref().clone(),
-        _ => HashMap::new(),
+        _ => RecordMap::new(),
     };
     let number = |key: &str, fallback: f64| -> f64 {
         opts.get(key).and_then(|v| v.as_float()).unwrap_or(fallback)
@@ -7099,7 +7106,7 @@ fn builtin_find_all_markers(args: Vec<Value>) -> Result<Value> {
         .into_iter()
         .map(|i| {
             let marker = &found[i];
-            let mut record = HashMap::new();
+            let mut record = RecordMap::new();
             record.insert("gene".to_string(), Value::Str(marker.gene.clone()));
             record.insert("cluster".to_string(), Value::Str(marker.cluster.clone()));
             record.insert("p_value".to_string(), Value::Float(marker.p_value));
@@ -7531,7 +7538,7 @@ fn neighbour_rows(embeddings: &[Vec<f64>], k: usize) -> Vec<Vec<(usize, f64)>> {
 
 fn builtin_sc_umap(args: Vec<Value>) -> Result<Value> {
     let embeddings = require_matrix(&args[0], "sc_umap")?;
-    let options: HashMap<String, Value> = match args.get(1) {
+    let options: RecordMap = match args.get(1) {
         Some(Value::Record(record)) => record.as_ref().clone(),
         Some(_) => {
             return Err(BioLangError::type_error(
@@ -7539,7 +7546,7 @@ fn builtin_sc_umap(args: Vec<Value>) -> Result<Value> {
                 None,
             ));
         }
-        None => HashMap::new(),
+        None => RecordMap::new(),
     };
     let integer = |name: &str, default: usize| {
         options
@@ -7607,7 +7614,7 @@ fn builtin_knn_graph(args: Vec<Value>) -> Result<Value> {
         .enumerate()
     {
         for (j, distance) in neighbours {
-            let mut rec = HashMap::new();
+            let mut rec = RecordMap::new();
             rec.insert("source".to_string(), Value::Int(i as i64));
             rec.insert("target".to_string(), Value::Int(j as i64));
             rec.insert("distance".to_string(), Value::Float(distance));
@@ -7708,7 +7715,7 @@ fn builtin_snn_graph(args: Vec<Value>) -> Result<Value> {
             if jaccard < prune {
                 continue;
             }
-            let mut rec = HashMap::new();
+            let mut rec = RecordMap::new();
             rec.insert("source".to_string(), Value::Int(i as i64));
             rec.insert("target".to_string(), Value::Int(j as i64));
             rec.insert("weight".to_string(), Value::Float(jaccard));
@@ -8138,8 +8145,8 @@ fn read_lines_from_path(path: &std::path::Path) -> Result<Vec<String>> {
     if is_gz {
         #[cfg(feature = "native")]
         {
-            use flate2::read::GzDecoder;
-            BufReader::new(GzDecoder::new(file))
+            use flate2::read::MultiGzDecoder;
+            BufReader::new(MultiGzDecoder::new(file))
                 .lines()
                 .map(|l| {
                     l.map_err(|e| {
@@ -8186,7 +8193,7 @@ fn open_text_reader(path: &std::path::Path) -> Result<Box<dyn BufRead>> {
     if path.extension().is_some_and(|e| e == "gz") {
         #[cfg(feature = "native")]
         {
-            return Ok(Box::new(BufReader::new(flate2::read::GzDecoder::new(file))));
+            return Ok(Box::new(BufReader::new(flate2::read::MultiGzDecoder::new(file))));
         }
         #[cfg(not(feature = "native"))]
         {
@@ -8584,10 +8591,10 @@ fn read_10x_impl(args: Vec<Value>, sparse: bool) -> Result<Value> {
                 .collect(),
         )
     };
-    let mut layers = HashMap::new();
+    let mut layers = RecordMap::new();
     layers.insert("counts".to_string(), matrix_value.clone());
 
-    let mut rec = HashMap::new();
+    let mut rec = RecordMap::new();
     rec.insert("matrix".to_string(), matrix_value);
     rec.insert(
         "genes".to_string(),
@@ -8688,7 +8695,7 @@ fn builtin_cell_cycle_score(args: Vec<Value>) -> Result<Value> {
             } else {
                 "G1"
             };
-            let mut rec = HashMap::new();
+            let mut rec = RecordMap::new();
             rec.insert("s_score".to_string(), Value::Float(s_score));
             rec.insert("g2m_score".to_string(), Value::Float(g2m_score));
             rec.insert("phase".to_string(), Value::Str(phase.to_string()));
@@ -8909,7 +8916,7 @@ fn builtin_sc_sctransform(args: Vec<Value>) -> Result<Value> {
         // read regularized parameters from the expression trend. Returning a
         // narrower matrix without its surviving indices would create exactly
         // the quiet axis mismatch that later appears as a wrong gene name.
-        let mut record = HashMap::new();
+        let mut record = RecordMap::new();
         record.insert("matrix".to_string(), Value::Matrix(matrix.into()));
         record.insert(
             "genes".to_string(),
@@ -10090,7 +10097,7 @@ fn builtin_cnv_segment(args: Vec<Value>) -> Result<Value> {
         let seg_vals = &log_ratios[seg_start..seg_end];
         let mean_ratio = seg_vals.iter().sum::<f64>() / seg_vals.len().max(1) as f64;
 
-        let mut rec = HashMap::new();
+        let mut rec = RecordMap::new();
         rec.insert("start".to_string(), Value::Int(seg_start as i64));
         rec.insert("end".to_string(), Value::Int(seg_end as i64));
         rec.insert("n_probes".to_string(), Value::Int(seg_len as i64));
@@ -10101,7 +10108,7 @@ fn builtin_cnv_segment(args: Vec<Value>) -> Result<Value> {
     }
 
     // Merge adjacent segments whose means differ by < 0.1 log2
-    let mut merged: Vec<HashMap<String, Value>> = Vec::new();
+    let mut merged: Vec<RecordMap> = Vec::new();
     for seg in segments {
         if let Value::Record(fields) = seg {
             if let Some(last) = merged.last_mut() {
@@ -10163,7 +10170,7 @@ fn builtin_loh_detect(args: Vec<Value>) -> Result<Value> {
 
     let n_snps = vafs.len();
     let empty_rec = || {
-        let mut rec = HashMap::new();
+        let mut rec = RecordMap::new();
         rec.insert("n_snps".to_string(), Value::Int(0));
         rec.insert("n_loh_snps".to_string(), Value::Int(0));
         rec.insert("loh_fraction".to_string(), Value::Float(0.0));
@@ -10192,7 +10199,7 @@ fn builtin_loh_detect(args: Vec<Value>) -> Result<Value> {
         deviations[n_snps / 2]
     };
 
-    let mut rec = HashMap::new();
+    let mut rec = RecordMap::new();
     rec.insert("n_snps".to_string(), Value::Int(n_snps as i64));
     rec.insert("n_loh_snps".to_string(), Value::Int(n_loh as i64));
     rec.insert("loh_fraction".to_string(), Value::Float(loh_fraction));
@@ -10219,7 +10226,7 @@ fn builtin_tumor_purity(args: Vec<Value>) -> Result<Value> {
 
     let n_variants = vafs.len();
     if n_variants == 0 {
-        let mut rec = HashMap::new();
+        let mut rec = RecordMap::new();
         rec.insert("estimated_purity".to_string(), Value::Float(0.0));
         rec.insert("dominant_peak_vaf".to_string(), Value::Float(0.0));
         rec.insert("n_variants".to_string(), Value::Int(0));
@@ -10245,7 +10252,7 @@ fn builtin_tumor_purity(args: Vec<Value>) -> Result<Value> {
     // purity â‰ˆ 2 * modal_vaf (diploid, clonal heterozygous variants)
     let estimated_purity = (2.0 * dominant_peak_vaf).clamp(0.0, 1.0);
 
-    let mut rec = HashMap::new();
+    let mut rec = RecordMap::new();
     rec.insert(
         "estimated_purity".to_string(),
         Value::Float(estimated_purity),
@@ -10618,7 +10625,7 @@ fn builtin_mutational_signature(args: Vec<Value>) -> Result<Value> {
         SIG_NAMES
             .iter()
             .map(|&name| {
-                let mut rec = HashMap::new();
+                let mut rec = RecordMap::new();
                 rec.insert("signature".to_string(), Value::Str(name.to_string()));
                 rec.insert("weight".to_string(), Value::Float(0.0));
                 Value::Record((rec).into())
@@ -10627,7 +10634,7 @@ fn builtin_mutational_signature(args: Vec<Value>) -> Result<Value> {
     };
 
     if total_mutations == 0.0 {
-        let mut result = HashMap::new();
+        let mut result = RecordMap::new();
         result.insert(
             "contributions".to_string(),
             Value::List((zero_contributions()).into()),
@@ -10702,14 +10709,14 @@ fn builtin_mutational_signature(args: Vec<Value>) -> Result<Value> {
         .iter()
         .zip(weights.iter())
         .map(|(&name, &w)| {
-            let mut rec = HashMap::new();
+            let mut rec = RecordMap::new();
             rec.insert("signature".to_string(), Value::Str(name.to_string()));
             rec.insert("weight".to_string(), Value::Float(w));
             Value::Record((rec).into())
         })
         .collect();
 
-    let mut result = HashMap::new();
+    let mut result = RecordMap::new();
     result.insert(
         "contributions".to_string(),
         Value::List((contributions).into()),

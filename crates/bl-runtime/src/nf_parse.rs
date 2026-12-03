@@ -3,9 +3,9 @@
 //! Read-only extraction of processes, params, channels, and includes
 //! from .nf files. No Nextflow runtime required.
 
-use std::collections::HashMap;
 
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::value::RecordMap;
 use bl_core::value::{Arity, Value};
 
 // ---------------------------------------------------------------------------
@@ -60,7 +60,7 @@ fn require_str<'a>(val: &'a Value, func: &str) -> Result<&'a str> {
     }
 }
 
-fn require_record<'a>(val: &'a Value, func: &str) -> Result<&'a HashMap<String, Value>> {
+fn require_record<'a>(val: &'a Value, func: &str) -> Result<&'a RecordMap> {
     match val {
         Value::Record(r) => Ok(r),
         other => Err(BioLangError::type_error(
@@ -124,7 +124,7 @@ pub fn parse_nextflow(path: &str) -> Result<Value> {
     let workflow = extract_workflow(&content);
     let dsl = detect_dsl(&content);
 
-    let mut record = HashMap::new();
+    let mut record = RecordMap::new();
     record.insert("params".to_string(), params);
     record.insert("processes".to_string(), Value::List((processes).into()));
     record.insert("includes".to_string(), Value::List((includes).into()));
@@ -138,7 +138,7 @@ pub fn parse_nextflow(path: &str) -> Result<Value> {
 // ---------------------------------------------------------------------------
 
 fn extract_params(content: &str) -> Value {
-    let mut params: HashMap<String, Value> = HashMap::new();
+    let mut params: RecordMap = RecordMap::new();
 
     // Pattern 1: params.NAME = VALUE
     let re = regex::Regex::new(r#"(?m)^\s*params\.(\w+)\s*=\s*(.+?)\s*$"#).unwrap();
@@ -184,7 +184,7 @@ fn extract_processes(content: &str) -> Vec<Value> {
             let memory = extract_simple_directive(&body, "memory");
             let time = extract_simple_directive(&body, "time");
 
-            let mut proc = HashMap::new();
+            let mut proc = RecordMap::new();
             proc.insert("name".to_string(), Value::Str(name));
             proc.insert(
                 "inputs".to_string(),
@@ -369,7 +369,7 @@ fn extract_includes(content: &str) -> Vec<Value> {
         for item in item_re.captures_iter(items) {
             let name = item[1].to_string();
             let alias = item.get(2).map(|m| m.as_str().to_string());
-            let mut rec = HashMap::new();
+            let mut rec = RecordMap::new();
             rec.insert("name".to_string(), Value::Str(name));
             rec.insert(
                 "alias".to_string(),
@@ -433,7 +433,7 @@ fn detect_dsl(content: &str) -> String {
 // ---------------------------------------------------------------------------
 
 /// Generate BioLang pipeline code from a parsed Nextflow Record (output of nf_parse).
-fn generate_bl_from_nf(rec: &HashMap<String, Value>) -> Result<String> {
+fn generate_bl_from_nf(rec: &RecordMap) -> Result<String> {
     let mut out = String::new();
 
     // Header comment
@@ -565,7 +565,7 @@ fn generate_bl_from_nf(rec: &HashMap<String, Value>) -> Result<String> {
 ///   - name: Str (workflow name)
 ///   - steps: List of Records with {name, tool_id, inputs, outputs}
 ///   - annotation: Str (optional description)
-fn generate_bl_from_galaxy(rec: &HashMap<String, Value>) -> Result<String> {
+fn generate_bl_from_galaxy(rec: &RecordMap) -> Result<String> {
     let mut out = String::new();
 
     let wf_name = match rec.get("name") {
@@ -1140,7 +1140,7 @@ workflow {
 
     #[test]
     fn test_galaxy_to_bl() {
-        let mut wf = HashMap::new();
+        let mut wf = RecordMap::new();
         wf.insert(
             "name".to_string(),
             Value::Str("RNA-seq Analysis".to_string()),
@@ -1150,7 +1150,7 @@ workflow {
             Value::Str("Basic RNA-seq pipeline".to_string()),
         );
 
-        let mut step1 = HashMap::new();
+        let mut step1 = RecordMap::new();
         step1.insert("name".to_string(), Value::Str("FastQC".to_string()));
         step1.insert(
             "tool_id".to_string(),
@@ -1165,7 +1165,7 @@ workflow {
             Value::List((vec![Value::Str("html_file".to_string())]).into()),
         );
 
-        let mut step2 = HashMap::new();
+        let mut step2 = RecordMap::new();
         step2.insert("name".to_string(), Value::Str("HISAT2".to_string()));
         step2.insert(
             "tool_id".to_string(),

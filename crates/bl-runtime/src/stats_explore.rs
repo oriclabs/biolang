@@ -12,6 +12,7 @@ use crate::plot::{
     silverman_bandwidth, LinearFitGeometry, Scale, SvgCanvas,
 };
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::value::RecordMap;
 use bl_core::value::{Table, Value};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -81,7 +82,7 @@ fn record(entries: impl IntoIterator<Item = (impl Into<String>, Value)>) -> Valu
     let map = entries
         .into_iter()
         .map(|(key, value)| (key.into(), value))
-        .collect::<HashMap<_, _>>();
+        .collect::<RecordMap>();
     Value::Record(map.into())
 }
 
@@ -89,9 +90,9 @@ fn string_list(values: impl IntoIterator<Item = impl Into<String>>) -> Value {
     list(values.into_iter().map(|value| text(value.into())).collect())
 }
 
-fn options(args: &[Value], index: usize, function: &str) -> Result<HashMap<String, Value>> {
+fn options(args: &[Value], index: usize, function: &str) -> Result<RecordMap> {
     match args.get(index) {
-        None | Some(Value::Nil) => Ok(HashMap::new()),
+        None | Some(Value::Nil) => Ok(RecordMap::new()),
         Some(Value::Record(map)) => Ok(map.as_ref().clone()),
         Some(other) => Err(BioLangError::type_error(
             format!(
@@ -339,7 +340,7 @@ impl DiagnosticAxisScale {
 }
 
 fn diagnostic_axis_scale(
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
     axis: &str,
     function: &str,
 ) -> Result<DiagnosticAxisScale> {
@@ -375,7 +376,7 @@ fn scientific_axis_label(value: f64) -> String {
 }
 
 fn explicit_axis_ticks(
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
     axis: &str,
     axis_scale: DiagnosticAxisScale,
     scale: &Scale,
@@ -2133,7 +2134,7 @@ fn distribution_plot(args: Vec<Value>) -> Result<Value> {
                     .collect::<Vec<_>>()
                     .into(),
             ),
-            Value::Record(HashMap::from([("bins".into(), Value::Int(bins as i64))]).into()),
+            Value::Record(RecordMap::from([("bins".into(), Value::Int(bins as i64))]).into()),
         ],
         "stats_distribution_plot",
     )?;
@@ -2489,7 +2490,7 @@ fn normal_observed_notes(data: Option<&NumericData>) -> (String, String) {
 
 fn normal_diagram_ascii(
     data: Option<&NumericData>,
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
     z: Option<f64>,
     tail: &str,
 ) -> String {
@@ -2562,7 +2563,7 @@ fn normal_diagram_ascii(
 
 fn normal_diagram_svg(
     data: Option<&NumericData>,
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
     z: Option<f64>,
     tail: &str,
 ) -> String {
@@ -2706,12 +2707,12 @@ fn normal_diagram_svg(
 
 fn normal_diagram(args: Vec<Value>) -> Result<Value> {
     let (data, opts) = match args.as_slice() {
-        [] => (None, HashMap::new()),
+        [] => (None, RecordMap::new()),
         [Value::Record(opts)] => (None, opts.as_ref().clone()),
-        [Value::List(items)] if items.is_empty() => (None, HashMap::new()),
+        [Value::List(items)] if items.is_empty() => (None, RecordMap::new()),
         [values] => (
             Some(numeric_data(values, "stats_normal_diagram")?),
-            HashMap::new(),
+            RecordMap::new(),
         ),
         [Value::List(items), Value::Record(opts)] if items.is_empty() => {
             (None, opts.as_ref().clone())
@@ -2878,7 +2879,7 @@ fn compact_summary(summary: &NumericSummary) -> Value {
     ])
 }
 
-fn option_column(opts: &HashMap<String, Value>, name: &str) -> Option<String> {
+fn option_column(opts: &RecordMap, name: &str) -> Option<String> {
     opts.get(name)
         .and_then(Value::as_str)
         .map(ToOwned::to_owned)
@@ -2897,7 +2898,7 @@ fn checked_column(table: &Table, name: &str, function: &str) -> Result<usize> {
 fn column_range_violations(
     table: &Table,
     column: usize,
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
 ) -> (Option<f64>, Option<f64>, usize) {
     let Some(Value::Record(ranges)) = opts.get("ranges") else {
         return (None, None, 0);
@@ -2919,7 +2920,7 @@ fn column_range_violations(
     (minimum, maximum, violations)
 }
 
-fn design_record(table: &Table, opts: &HashMap<String, Value>) -> Result<Value> {
+fn design_record(table: &Table, opts: &RecordMap) -> Result<Value> {
     let subject_name = option_column(opts, "subject_column");
     let group_name = option_column(opts, "group_column");
     let batch_name = option_column(opts, "batch_column");
@@ -3321,7 +3322,7 @@ fn design_check(args: Vec<Value>) -> Result<Value> {
     design_record(table, &opts)
 }
 
-fn missingness_record(table: &Table, opts: &HashMap<String, Value>) -> Result<Value> {
+fn missingness_record(table: &Table, opts: &RecordMap) -> Result<Value> {
     let max_columns = opts
         .get("max_missingness_columns")
         .and_then(Value::as_int)
@@ -4267,7 +4268,7 @@ fn shape_diagnostics(args: Vec<Value>) -> Result<Value> {
     ]))
 }
 
-fn plot_format(opts: &HashMap<String, Value>) -> &str {
+fn plot_format(opts: &RecordMap) -> &str {
     opts.get("format").and_then(Value::as_str).unwrap_or("svg")
 }
 
@@ -4277,7 +4278,7 @@ fn plot_format(opts: &HashMap<String, Value>) -> &str {
 /// means. The result still gets the usual 5% expansion, so the axis behaves
 /// like every other axis once the limit is applied.
 fn requested_limits(
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
     key: &str,
 ) -> Option<(Option<f64>, Option<f64>)> {
     let Some(Value::List(items)) = opts.get(key) else {
@@ -4446,7 +4447,7 @@ fn normal_qq_plot(args: Vec<Value>) -> Result<Value> {
 
 fn matrix_column_names(
     table: &Table,
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
     function: &str,
 ) -> Result<Vec<String>> {
     let names = match opts.get("columns") {
@@ -4489,7 +4490,7 @@ fn matrix_column_names(
 }
 
 fn matrix_ticks(
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
     column: &str,
     function: &str,
 ) -> Result<Option<Vec<f64>>> {
@@ -5285,7 +5286,7 @@ struct PointSizeEncoding {
 }
 
 fn point_labels(
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
     expected: usize,
 ) -> Result<Option<Vec<Option<String>>>> {
     let Some(value) = opts.get("labels") else {
@@ -5344,7 +5345,7 @@ impl PointSizeEncoding {
 }
 
 fn point_size_encoding(
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
     expected: usize,
 ) -> Result<Option<PointSizeEncoding>> {
     let Some(value) = opts.get("size") else {
@@ -5519,7 +5520,7 @@ fn grouped_relationship_diagnostic_plot(
     x: &Value,
     y: &Value,
     groups: &Value,
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
 ) -> Result<Value> {
     let point_count = match x {
         Value::List(values) => values.len(),
@@ -7949,7 +7950,7 @@ fn association_score(value: &Value) -> f64 {
     }
 }
 
-fn association_record(table: &Table, opts: &HashMap<String, Value>) -> Value {
+fn association_record(table: &Table, opts: &RecordMap) -> Value {
     let threshold = opts
         .get("association_threshold")
         .or_else(|| opts.get("threshold"))
@@ -9880,7 +9881,7 @@ fn dataset_report(args: Vec<Value>) -> Result<Value> {
 }
 
 fn option_string_list(
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
     name: &str,
     function: &str,
 ) -> Result<Vec<String>> {
@@ -9925,7 +9926,7 @@ struct PreparedModel {
 fn prepare_model(
     predictors: &Table,
     outcome: &Value,
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
     function: &str,
 ) -> Result<PreparedModel> {
     let Value::List(outcomes) = outcome else {

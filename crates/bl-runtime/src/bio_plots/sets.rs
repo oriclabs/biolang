@@ -4,6 +4,7 @@
 //! renders byte for byte as it did before.
 
 use super::*;
+use bl_core::value::RecordMap;
 
 pub(super) fn builtin_oncoprint(args: Vec<Value>) -> Result<Value> {
     let table = require_table_bp(&args[0], "oncoprint")?;
@@ -619,7 +620,7 @@ fn collect_tip_names(node: &TreeNode, names: &mut Vec<String>) {
 
 fn requested_tip_order(
     root: &TreeNode,
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
 ) -> Result<HashMap<String, usize>> {
     let mut leaves = Vec::new();
     collect_tip_names(root, &mut leaves);
@@ -657,7 +658,7 @@ fn requested_tip_order(
         .collect())
 }
 
-fn build_phylo_layout(root: &TreeNode, opts: &HashMap<String, Value>) -> Result<PhyloLayout> {
+fn build_phylo_layout(root: &TreeNode, opts: &RecordMap) -> Result<PhyloLayout> {
     let tip_order = requested_tip_order(root, opts)?;
     let use_lengths = get_opt_str(opts, "branch_length", "scaled") != "none";
     let max_height = tree_height_edges(root) as f64;
@@ -753,7 +754,7 @@ fn build_phylo_layout(root: &TreeNode, opts: &HashMap<String, Value>) -> Result<
     })
 }
 
-fn phylo_bool(opts: &HashMap<String, Value>, key: &str, default: bool) -> bool {
+fn phylo_bool(opts: &RecordMap, key: &str, default: bool) -> bool {
     opts.get(key).and_then(Value::as_bool).unwrap_or(default)
 }
 
@@ -779,7 +780,7 @@ fn svg_dash_line(
 fn render_phylo_single(
     canvas: &mut SvgCanvas,
     root: &TreeNode,
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
 ) -> Result<()> {
     let show_tip_labels = phylo_bool(opts, "show_tip_labels", true);
     let show_tip_points = phylo_bool(opts, "show_tip_points", true);
@@ -1096,7 +1097,7 @@ fn render_phylo_single(
 fn render_phylo_facets(
     canvas: &mut SvgCanvas,
     values: &[Value],
-    opts: &HashMap<String, Value>,
+    opts: &RecordMap,
 ) -> Result<()> {
     if values.is_empty() {
         return Err(BioLangError::type_error(
@@ -1129,7 +1130,7 @@ fn render_phylo_facets(
             BioLangError::type_error("phylo_tree() tree List must contain strings", None)
         })?;
         let root = parse_numbered_newick(newick)?;
-        let layout = build_phylo_layout(&root, &HashMap::new())?;
+        let layout = build_phylo_layout(&root, &RecordMap::new())?;
         let column = index % columns;
         let row = index / columns;
         let x0 = canvas.margin.left + column as f64 * (panel_width + column_gap);
