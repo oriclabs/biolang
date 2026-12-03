@@ -116,11 +116,20 @@ fn doctor_and_empty_tool_list_need_no_container_runtime() {
     assert!(doctor.status.success());
     let report: Value = serde_json::from_slice(&doctor.stdout).unwrap();
     assert_eq!(report["installed_tools"], 0);
-    assert!(report["runtimes"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .all(|runtime| runtime["available"] == false && runtime["ready"] == false));
+    let runtimes = report["runtimes"].as_array().unwrap();
+    assert!(!runtimes.is_empty());
+    // An empty PATH hides every runtime only where PATH is the whole search.
+    // Windows also looks in the system directories, where a hosted machine
+    // may keep docker.exe, so there the report is only checked for shape.
+    if cfg!(windows) {
+        assert!(runtimes
+            .iter()
+            .all(|runtime| runtime["available"].is_boolean() && runtime["ready"].is_boolean()));
+    } else {
+        assert!(runtimes
+            .iter()
+            .all(|runtime| runtime["available"] == false && runtime["ready"] == false));
+    }
 
     let listed = bl_convert()
         .args(["tool", "list", "--json"])
