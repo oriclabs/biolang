@@ -144,7 +144,11 @@ fn doctor_and_empty_tool_list_need_no_container_runtime() {
     );
 }
 
+// Needs a machine without docker. An empty PATH arranges that everywhere but
+// Windows, which also searches the system directories; a hosted Windows
+// machine keeps a working docker there, and the install would really start.
 #[test]
+#[cfg_attr(windows, ignore = "an empty PATH cannot hide docker on Windows")]
 fn install_is_explicit_and_fails_cleanly_without_the_requested_runtime() {
     let directory = tempdir().unwrap();
     let result = bl_convert()
