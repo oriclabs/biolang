@@ -339,6 +339,71 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   terminal, and passes a redirected stream through untouched. Ask for `unicode`
   or `ascii` explicitly to draw into a redirected stream, or `raw` to force SVG
   onto a terminal.
+- **Records keep the order their fields were written in.** A record was a hash
+  map, so `from_records` and `to_table` took their column order from it and
+  the same script produced a different column order on each run. Anything
+  positional downstream inherited that, including the sample columns
+  `diff_expr` reads. Records and maps are now insertion-ordered: a table built
+  from records has the columns in the order they were written, and a table row
+  read back as a record has them in column order. Printing a record, `keys()`
+  and `table([...])` still sort alphabetically, as before.
+- **`-2 ** 2` is `-4`.** Unary minus bound tighter than `**`, giving `4`.
+- **Integer overflow is an error.** `+`, `-`, `*`, `/`, `**`, shifts and
+  negation on integers report a `TypeError` instead of wrapping silently.
+- **`diff_expr` reports Welch t-test p-values.** It previously used a normal
+  approximation, which understated p-values at the sample sizes the function
+  is used with. Degrees of freedom are Welch-Satterthwaite; a gene
+  that cannot be tested gets `NaN` and is left out of the Benjamini-Hochberg
+  adjustment. The gene-name column is found wherever it is rather than assumed
+  to be first, and non-numeric counts, group labels other than 0 and 1, or a
+  label count that does not match the samples are errors instead of being
+  read as zeros.
+
+### Fixed
+
+- **Records compare by content.** `{a: 1} == {a: 1}` was `false`; records and
+  maps are now equal when their fields are, whatever order they were written
+  in.
+- **Comprehensions with a condition parse.** `[x for x in xs if x > 1]` read
+  the `if` as part of the iterable and failed; list and map comprehensions
+  both accept a filter now.
+- **A bare name in `match` matches the enum variant of that name** instead of
+  binding a new variable that matched everything.
+- **Errors from builtins point at the call** rather than carrying no location.
+- **Multi-member gzip files are read to the end.** bgzip output and
+  concatenated `.gz` files stopped after the first member, so a FASTQ, VCF or
+  CSV in that form was silently truncated.
+- **Every builtin is registered once.** 54 names were registered by two or
+  three modules and the last registration decided the arity, which was not
+  always the arity of the implementation a call reaches: `flank` refused its
+  third argument, `gc_bias` and `variant_summary` their second, and
+  `vcf_filter` anything but exactly two. The list of builtin names is now
+  derived from the registry instead of being kept by hand beside it, so the
+  count the REPL reports no longer includes repeats.
+- **`bl lsp` finds the language server on Windows**, where the binary has an
+  `.exe` suffix.
+
+### Security
+
+- **The capability policy covers every builtin that reaches outside the
+  script.** Around 230 builtins are classified by what they do (read or write
+  files, fetch or send over the network, start a process, read the
+  environment, load a plugin), and a builtin can require more than one
+  capability: `s3_download` needs both the network and a subprocess. A test
+  fails when a new builtin is added without being classified or explicitly
+  listed as needing nothing. Previously a restricted run could still start
+  programs through `shell`, `msa`, the cloud transfer verbs and the external
+  single-cell solver, load plugins, post to chat services, and write through
+  several file-writing builtins.
+- **Threads started by a script inherit its policy.** The parallel builtins
+  ran their closures on new threads, which started with the
+  unrestricted default.
+- **The database clients honour `--allow-host`.** Requests made by the typed
+  API clients are checked against the host allowlist where they are sent.
+- **`bl upgrade` verifies what it downloads.** The archive's SHA-256 is
+  checked against the release's `checksums.sha256`, and the upgrade stops if
+  the checksum is missing or does not match. Archive members that would
+  unpack outside the install directory are refused.
 
 ## [1.5.0] - 2026-08-21
 
