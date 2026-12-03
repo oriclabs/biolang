@@ -18199,6 +18199,23 @@
       "metadataQuality": "runtime"
     },
     {
+      "name": "to_newick",
+      "signature": "to_newick(tree) → Str (Newick text of a neighbor_joining tree)",
+      "category": "bio",
+      "summary": "BioLang bio builtin.",
+      "parameters": [
+        "tree"
+      ],
+      "returnType": "Str (Newick text of a neighbor_joining tree)",
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 1,
+        "maximum": 1
+      },
+      "metadataQuality": "curated"
+    },
+    {
       "name": "to_records",
       "signature": "to_records(arg1)",
       "category": "runtime",

@@ -4699,6 +4699,11 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
         "bio",
     ),
     (
+        "to_newick",
+        "to_newick(tree) → Str (Newick text of a neighbor_joining tree)",
+        "bio",
+    ),
+    (
         "umap",
         "umap(matrix, n_components, opts?) → Matrix (embeddings)",
         "bio",

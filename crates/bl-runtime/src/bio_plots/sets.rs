@@ -522,12 +522,19 @@ pub(super) fn builtin_phylo_tree(args: Vec<Value>) -> Result<Value> {
         let w = get_opt_f64(&opts, "width", 600.0);
         let h = get_opt_f64(&opts, "height", 400.0);
         let mut c = themed_canvas(w, h, &opts);
-        if let Value::List(values) = &args[0] {
+        // A list of records is the tree neighbor_joining() returns; a list of
+        // strings is several Newick trees to draw side by side.
+        let is_node_list = matches!(&args[0], Value::List(values) if matches!(values.first(), Some(Value::Record(_))));
+        if is_node_list {
+            let newick = crate::bio_ops::nodes_to_newick(&args[0])?;
+            let root = parse_numbered_newick(&newick)?;
+            render_phylo_single(&mut c, &root, &opts)?;
+        } else if let Value::List(values) = &args[0] {
             render_phylo_facets(&mut c, values, &opts)?;
         } else {
             let newick = args[0].as_str().ok_or_else(|| {
                 BioLangError::type_error(
-                    "phylo_tree() requires a Newick Str or a List of Newick strings",
+                    "phylo_tree() requires a Newick Str, a List of Newick strings, or the tree neighbor_joining() returns",
                     None,
                 )
             })?;
@@ -543,9 +550,16 @@ pub(super) fn builtin_phylo_tree(args: Vec<Value>) -> Result<Value> {
         return Ok(Value::Str(c.render()));
     }
 
-    let newick = args[0].as_str().ok_or_else(|| {
-        BioLangError::type_error("phylo_tree() ASCII output requires a Newick Str", None)
-    })?;
+    let from_nodes;
+    let newick = if matches!(&args[0], Value::List(values) if matches!(values.first(), Some(Value::Record(_))))
+    {
+        from_nodes = crate::bio_ops::nodes_to_newick(&args[0])?;
+        from_nodes.as_str()
+    } else {
+        args[0].as_str().ok_or_else(|| {
+            BioLangError::type_error("phylo_tree() ASCII output requires a Newick Str", None)
+        })?
+    };
     let root = parse_newick(newick)?;
 
     let mut out = String::from("  Phylogenetic Tree\n");
@@ -618,10 +632,7 @@ fn collect_tip_names(node: &TreeNode, names: &mut Vec<String>) {
     }
 }
 
-fn requested_tip_order(
-    root: &TreeNode,
-    opts: &RecordMap,
-) -> Result<HashMap<String, usize>> {
+fn requested_tip_order(root: &TreeNode, opts: &RecordMap) -> Result<HashMap<String, usize>> {
     let mut leaves = Vec::new();
     collect_tip_names(root, &mut leaves);
     let order = match opts.get("tip_order") {
@@ -777,11 +788,7 @@ fn svg_dash_line(
     }
 }
 
-fn render_phylo_single(
-    canvas: &mut SvgCanvas,
-    root: &TreeNode,
-    opts: &RecordMap,
-) -> Result<()> {
+fn render_phylo_single(canvas: &mut SvgCanvas, root: &TreeNode, opts: &RecordMap) -> Result<()> {
     let show_tip_labels = phylo_bool(opts, "show_tip_labels", true);
     let show_tip_points = phylo_bool(opts, "show_tip_points", true);
     let show_node_points = phylo_bool(opts, "show_node_points", false);
@@ -1094,11 +1101,7 @@ fn render_phylo_single(
     Ok(())
 }
 
-fn render_phylo_facets(
-    canvas: &mut SvgCanvas,
-    values: &[Value],
-    opts: &RecordMap,
-) -> Result<()> {
+fn render_phylo_facets(canvas: &mut SvgCanvas, values: &[Value], opts: &RecordMap) -> Result<()> {
     if values.is_empty() {
         return Err(BioLangError::type_error(
             "phylo_tree() requires at least one Newick tree",

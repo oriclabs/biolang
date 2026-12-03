@@ -847,6 +847,7 @@ to_dense
 to_html
 to_interval
 to_markdown
+to_newick
 to_records
 to_sparse
 to_stream

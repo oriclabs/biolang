@@ -1,6 +1,6 @@
 use bl_core::error::{BioLangError, ErrorKind, Result};
-use bl_core::value::RecordMap;
 use bl_core::matrix::Matrix;
+use bl_core::value::RecordMap;
 use bl_core::value::{Arity, Table, Value};
 
 /// Returns the list of (name, arity) for bio ops builtins.
@@ -10,6 +10,7 @@ pub fn bio_ops_builtin_list() -> Vec<(&'static str, Arity)> {
         ("reversal_distance", Arity::Exact(2)),
         ("sorting_reversals", Arity::Exact(2)),
         ("neighbor_joining", Arity::Exact(1)),
+        ("to_newick", Arity::Exact(1)),
         ("umap", Arity::Range(2, 3)),
         ("tsne", Arity::Range(2, 3)),
         ("leiden", Arity::Range(1, 2)),
@@ -25,6 +26,7 @@ pub fn is_bio_ops_builtin(name: &str) -> bool {
             | "reversal_distance"
             | "sorting_reversals"
             | "neighbor_joining"
+            | "to_newick"
             | "umap"
             | "tsne"
             | "leiden"
@@ -39,6 +41,7 @@ pub fn call_bio_ops_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         "reversal_distance" => builtin_reversal_distance(args),
         "sorting_reversals" => builtin_sorting_reversals(args),
         "neighbor_joining" => builtin_neighbor_joining(args),
+        "to_newick" => builtin_to_newick(args),
         "umap" => builtin_umap(args),
         "tsne" => builtin_tsne(args),
         "leiden" => builtin_leiden(args),
@@ -177,6 +180,144 @@ fn builtin_neighbor_joining(args: Vec<Value>) -> Result<Value> {
         .collect();
 
     Ok(Value::List((nodes).into()))
+}
+
+/// Write a tree as Newick text.
+///
+/// The tree is the node list `neighbor_joining` returns: records of
+/// `{name, distance, children}` where `children` holds positions in the same
+/// list and the last record is the root. Inner nodes are written without a
+/// name, because theirs (`internal_4`, `root`) are bookkeeping, not taxa.
+pub fn nodes_to_newick(tree: &Value) -> Result<String> {
+    let bad_shape = || {
+        BioLangError::type_error(
+            "to_newick() requires the List of {name, distance, children} records that neighbor_joining() returns",
+            None,
+        )
+    };
+    let Value::List(items) = tree else {
+        return Err(bad_shape());
+    };
+    if items.is_empty() {
+        return Err(BioLangError::type_error(
+            "to_newick() was given an empty tree",
+            None,
+        ));
+    }
+
+    struct Node {
+        name: String,
+        distance: f64,
+        children: Vec<usize>,
+    }
+    let mut nodes = Vec::with_capacity(items.len());
+    for item in items.iter() {
+        let Value::Record(rec) = item else {
+            return Err(bad_shape());
+        };
+        let name = match rec.get("name") {
+            Some(Value::Str(s)) => s.clone(),
+            _ => return Err(bad_shape()),
+        };
+        let distance = match rec.get("distance") {
+            Some(Value::Float(f)) => *f,
+            Some(Value::Int(n)) => *n as f64,
+            _ => 0.0,
+        };
+        let mut children = Vec::new();
+        if let Some(Value::List(list)) = rec.get("children") {
+            for child in list.iter() {
+                match child {
+                    Value::Int(n) if *n >= 0 && (*n as usize) < items.len() => {
+                        children.push(*n as usize)
+                    }
+                    Value::Int(n) => return Err(BioLangError::runtime(
+                        ErrorKind::TypeError,
+                        format!(
+                            "to_newick(): node '{name}' names child {n}, but the tree has {} nodes",
+                            items.len()
+                        ),
+                        None,
+                    )),
+                    _ => return Err(bad_shape()),
+                }
+            }
+        }
+        nodes.push(Node {
+            name,
+            distance,
+            children,
+        });
+    }
+
+    // Newick gives these characters a meaning, so a name cannot contain them.
+    fn label(name: &str) -> String {
+        name.chars()
+            .map(|c| {
+                if c.is_whitespace() || "()[]{}:;,'\"".contains(c) {
+                    '_'
+                } else {
+                    c
+                }
+            })
+            .collect()
+    }
+    fn length(distance: f64) -> String {
+        let text = format!("{distance:.6}");
+        let text = text.trim_end_matches('0').trim_end_matches('.');
+        if text.is_empty() || text == "-" {
+            "0".to_string()
+        } else {
+            text.to_string()
+        }
+    }
+    fn write(
+        nodes: &[Node],
+        index: usize,
+        is_root: bool,
+        seen: &mut [bool],
+        out: &mut String,
+    ) -> Result<()> {
+        if seen[index] {
+            return Err(BioLangError::runtime(
+                ErrorKind::TypeError,
+                format!(
+                    "to_newick(): node '{}' is reached more than once, so this is not a tree",
+                    nodes[index].name
+                ),
+                None,
+            ));
+        }
+        seen[index] = true;
+        let node = &nodes[index];
+        if node.children.is_empty() {
+            out.push_str(&label(&node.name));
+        } else {
+            out.push('(');
+            for (position, &child) in node.children.iter().enumerate() {
+                if position > 0 {
+                    out.push(',');
+                }
+                write(nodes, child, false, seen, out)?;
+            }
+            out.push(')');
+        }
+        if !is_root {
+            out.push(':');
+            out.push_str(&length(node.distance));
+        }
+        Ok(())
+    }
+
+    let mut out = String::new();
+    let mut seen = vec![false; nodes.len()];
+    write(&nodes, nodes.len() - 1, true, &mut seen, &mut out)?;
+    out.push(';');
+    Ok(out)
+}
+
+fn builtin_to_newick(args: Vec<Value>) -> Result<Value> {
+    Ok(Value::Str(nodes_to_newick(&args[0])?))
 }
 
 fn matrix_from_value(val: &Value) -> Result<Vec<Vec<f64>>> {
@@ -366,8 +507,7 @@ fn builtin_diff_expr(args: Vec<Value>) -> Result<Value> {
                 [] => 0,
                 [only] => *only,
                 several => {
-                    let names: Vec<&str> =
-                        several.iter().map(|&c| t.columns[c].as_str()).collect();
+                    let names: Vec<&str> = several.iter().map(|&c| t.columns[c].as_str()).collect();
                     return Err(BioLangError::type_error(
                         format!(
                             "diff_expr() needs one gene-name column and numeric sample columns, \
@@ -683,5 +823,114 @@ mod reversal_tests {
         let error = builtin_reversal_distance(vec![permutation(&[1, 2, 3]), permutation(&[1, 2])])
             .expect_err("different lengths");
         assert!(error.to_string().contains("have to match"), "{error}");
+    }
+}
+
+#[cfg(test)]
+mod newick_tests {
+    use super::*;
+
+    fn node(name: &str, distance: f64, children: &[i64]) -> Value {
+        let mut rec = RecordMap::new();
+        rec.insert("name".into(), Value::Str(name.into()));
+        rec.insert("distance".into(), Value::Float(distance));
+        rec.insert(
+            "children".into(),
+            Value::List(
+                children
+                    .iter()
+                    .map(|&c| Value::Int(c))
+                    .collect::<Vec<_>>()
+                    .into(),
+            ),
+        );
+        Value::Record(rec.into())
+    }
+
+    fn newick(nodes: Vec<Value>) -> Result<String> {
+        match call_bio_ops_builtin("to_newick", vec![Value::List(nodes.into())])? {
+            Value::Str(s) => Ok(s),
+            other => panic!("expected Str, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn writes_leaves_with_branch_lengths_and_leaves_inner_nodes_unnamed() {
+        let text = newick(vec![
+            node("taxonA", 0.1, &[]),
+            node("taxonB", 0.2, &[]),
+            node("taxonC", 0.35, &[]),
+            node("internal_3", 0.05, &[0, 1]),
+            node("root", 0.0, &[3, 2]),
+        ])
+        .unwrap();
+        assert_eq!(text, "((taxonA:0.1,taxonB:0.2):0.05,taxonC:0.35);");
+    }
+
+    #[test]
+    fn replaces_characters_that_newick_reserves() {
+        let text = newick(vec![
+            node("E. coli (K-12)", 1.0, &[]),
+            node("b:c", 1.0, &[]),
+            node("root", 0.0, &[0, 1]),
+        ])
+        .unwrap();
+        assert_eq!(text, "(E._coli__K-12_:1,b_c:1);");
+    }
+
+    #[test]
+    fn rejects_a_child_index_that_points_nowhere() {
+        let error = newick(vec![node("a", 1.0, &[]), node("root", 0.0, &[0, 7])]).unwrap_err();
+        assert!(format!("{error}").contains("child 7"), "{error}");
+    }
+
+    #[test]
+    fn rejects_a_tree_that_loops_back_on_itself() {
+        let error = newick(vec![node("a", 1.0, &[1]), node("root", 0.0, &[0])]).unwrap_err();
+        assert!(format!("{error}").contains("more than once"), "{error}");
+    }
+
+    // Issue #31: distance matrix -> neighbor_joining -> phylo_tree had no way
+    // through, because phylo_tree only read Newick text.
+    #[test]
+    fn a_neighbor_joining_tree_can_be_drawn() {
+        let row = |values: &[f64]| {
+            Value::List(
+                values
+                    .iter()
+                    .map(|&v| Value::Float(v))
+                    .collect::<Vec<_>>()
+                    .into(),
+            )
+        };
+        let distances = Value::List(
+            vec![
+                row(&[0.0, 0.3, 0.5, 0.6]),
+                row(&[0.3, 0.0, 0.6, 0.5]),
+                row(&[0.5, 0.6, 0.0, 0.9]),
+                row(&[0.6, 0.5, 0.9, 0.0]),
+            ]
+            .into(),
+        );
+        let tree = call_bio_ops_builtin("neighbor_joining", vec![distances]).unwrap();
+
+        let text = match call_bio_ops_builtin("to_newick", vec![tree.clone()]).unwrap() {
+            Value::Str(s) => s,
+            other => panic!("expected Str, got {other:?}"),
+        };
+        assert!(text.ends_with(';'));
+        for leaf in ["node_0", "node_1", "node_2", "node_3"] {
+            assert!(text.contains(leaf), "{leaf} missing from {text}");
+        }
+
+        // phylo_tree takes the node list as it is, with no conversion step.
+        let drawn = crate::bio_plots::call_bio_plots_builtin("phylo_tree", vec![tree]).unwrap();
+        match drawn {
+            Value::Str(svg) => assert!(
+                svg.contains("node_2"),
+                "leaf label missing from the drawing"
+            ),
+            other => panic!("expected an SVG Str, got {other:?}"),
+        }
     }
 }

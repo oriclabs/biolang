@@ -9,6 +9,13 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **`to_newick(tree)`** writes the tree `neighbor_joining()` returns as Newick
+  text, and **`phylo_tree()` now draws that tree directly**. Until now nothing
+  produced Newick and `phylo_tree()` read nothing else, so the path from a
+  distance matrix to a drawn tree stopped one step short. (#31)
+
 ### Fixed
 
 - **BioContainers search no longer claims a tool has no versions.** A search

@@ -20,6 +20,9 @@ let dist = matrix([
 let tree = neighbor_joining(dist)
 println("\n=== Neighbor Joining Tree ===")
 println(tree)
+# to_newick(tree) -> the same tree as Newick text, for other programs.
+# phylo_tree(tree) draws it directly.
+println(to_newick(tree))
 
 # ── UMAP (dimensionality reduction) ──
 # umap(matrix, n_components, n_neighbors?) -> reduced matrix
