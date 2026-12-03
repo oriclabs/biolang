@@ -198,6 +198,91 @@ fn member_path(root: &std::path::Path, member: &str) -> Option<PathBuf> {
     (depth > 0).then_some(path)
 }
 
+/// What `refresh_companions` did.
+#[derive(Debug, Default)]
+struct CompanionReport {
+    /// Names brought up to date, in the order they were handled.
+    updated: Vec<String>,
+    /// Things that could not be replaced. The upgrade of `bl` itself stands.
+    warnings: Vec<String>,
+}
+
+/// The programs a release ships beside `bl`.
+const COMPANION_PROGRAMS: [&str; 2] = ["bl-lsp", "bl-convert"];
+
+/// Bring the rest of an installation up to the release `bl` was just upgraded
+/// to: the companion programs and the bundled `packages` folder.
+///
+/// Only what is already installed is replaced. Someone who installed `bl`
+/// alone does not get programs they never asked for, and a `packages` folder
+/// is not created where there was none. Files in `packages` that the release
+/// does not ship are left alone.
+fn refresh_companions(release: &std::path::Path, install: &std::path::Path) -> CompanionReport {
+    let mut report = CompanionReport::default();
+    for program in COMPANION_PROGRAMS {
+        let name = format!("{program}{}", std::env::consts::EXE_SUFFIX);
+        let source = release.join(&name);
+        let target = install.join(&name);
+        if !source.is_file() || !target.is_file() {
+            continue;
+        }
+        match replace_file(&source, &target) {
+            Ok(()) => report.updated.push(name),
+            Err(error) => report.warnings.push(format!("{name} was not updated: {error}")),
+        }
+    }
+    let source = release.join("packages");
+    let target = install.join("packages");
+    if source.is_dir() && target.is_dir() {
+        match copy_tree(&source, &target) {
+            Ok(()) => report.updated.push("packages".to_string()),
+            Err(error) => report.warnings.push(format!("packages were not updated: {error}")),
+        }
+    }
+    report
+}
+
+/// Put `source` where `target` is. The old file is moved aside first, because
+/// Windows will not overwrite a program that is running, and is put back if
+/// the copy fails.
+fn replace_file(source: &std::path::Path, target: &std::path::Path) -> Result<(), String> {
+    let mut aside = target.as_os_str().to_owned();
+    aside.push(".old");
+    let aside = PathBuf::from(aside);
+    let _ = fs::remove_file(&aside);
+    fs::rename(target, &aside).map_err(|e| e.to_string())?;
+    if let Err(error) = fs::copy(source, target) {
+        let _ = fs::rename(&aside, target);
+        return Err(error.to_string());
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(target, fs::Permissions::from_mode(0o755));
+    }
+    // A program still running cannot be deleted on Windows; the stale copy is
+    // then removed by the next upgrade.
+    let _ = fs::remove_file(&aside);
+    Ok(())
+}
+
+/// Copy every file under `source` to the same place under `target`,
+/// overwriting what is there and leaving everything else.
+fn copy_tree(source: &std::path::Path, target: &std::path::Path) -> Result<(), String> {
+    fs::create_dir_all(target).map_err(|e| e.to_string())?;
+    for entry in fs::read_dir(source).map_err(|e| e.to_string())? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let from = entry.path();
+        let to = target.join(entry.file_name());
+        if from.is_dir() {
+            copy_tree(&from, &to)?;
+        } else {
+            fs::copy(&from, &to).map_err(|e| format!("{}: {e}", to.display()))?;
+        }
+    }
+    Ok(())
+}
+
 fn download(url: &str) -> Result<Vec<u8>, String> {
     let resp = ureq::get(url)
         .set("User-Agent", &format!("biolang-cli/{CURRENT_VERSION}"))
@@ -566,6 +651,18 @@ pub fn cmd_upgrade() {
         let _ = fs::set_permissions(&current_exe, fs::Permissions::from_mode(0o755));
     }
 
+    // The release also carries the programs and packages that sit beside bl.
+    let companions = match (new_binary.parent(), current_exe.parent()) {
+        (Some(release_dir), Some(install_dir)) => refresh_companions(release_dir, install_dir),
+        _ => CompanionReport::default(),
+    };
+    if !companions.updated.is_empty() {
+        eprintln!("Also updated: {}", companions.updated.join(", "));
+    }
+    for warning in &companions.warnings {
+        eprintln!("\x1b[33mWarning: {warning}\x1b[0m");
+    }
+
     // Clean up
     let _ = fs::remove_file(&backup);
     let _ = fs::remove_dir_all(&tmp_dir);
@@ -653,5 +750,81 @@ mod verification_tests {
             assert_eq!(member_path(root, r"C:\Windows\System32\evil.dll"), None);
             assert_eq!(member_path(root, r"..\..\evil.exe"), None);
         }
+    }
+}
+
+#[cfg(test)]
+mod companion_tests {
+    use super::*;
+
+    fn exe(name: &str) -> String {
+        format!("{name}{}", std::env::consts::EXE_SUFFIX)
+    }
+
+    #[test]
+    fn installed_companions_are_replaced_with_the_release_copies() {
+        let release = tempfile::tempdir().unwrap();
+        let install = tempfile::tempdir().unwrap();
+        for name in ["bl-lsp", "bl-convert"] {
+            fs::write(release.path().join(exe(name)), "new").unwrap();
+            fs::write(install.path().join(exe(name)), "old").unwrap();
+        }
+
+        let report = refresh_companions(release.path(), install.path());
+
+        assert_eq!(report.updated, vec![exe("bl-lsp"), exe("bl-convert")]);
+        assert!(report.warnings.is_empty(), "{:?}", report.warnings);
+        for name in ["bl-lsp", "bl-convert"] {
+            assert_eq!(fs::read_to_string(install.path().join(exe(name))).unwrap(), "new");
+        }
+    }
+
+    #[test]
+    fn a_companion_that_was_never_installed_is_not_added() {
+        let release = tempfile::tempdir().unwrap();
+        let install = tempfile::tempdir().unwrap();
+        fs::write(release.path().join(exe("bl-convert")), "new").unwrap();
+
+        let report = refresh_companions(release.path(), install.path());
+
+        assert!(report.updated.is_empty());
+        assert!(!install.path().join(exe("bl-convert")).exists());
+    }
+
+    #[test]
+    fn installed_packages_are_refreshed_and_added_files_are_kept() {
+        let release = tempfile::tempdir().unwrap();
+        let install = tempfile::tempdir().unwrap();
+        fs::create_dir_all(release.path().join("packages/qpcr/src")).unwrap();
+        fs::write(release.path().join("packages/qpcr/src/mod.bl"), "new").unwrap();
+        fs::create_dir_all(install.path().join("packages/qpcr/src")).unwrap();
+        fs::write(install.path().join("packages/qpcr/src/mod.bl"), "old").unwrap();
+        fs::create_dir_all(install.path().join("packages/mine")).unwrap();
+        fs::write(install.path().join("packages/mine/mod.bl"), "kept").unwrap();
+
+        let report = refresh_companions(release.path(), install.path());
+
+        assert_eq!(report.updated, vec!["packages".to_string()]);
+        assert_eq!(
+            fs::read_to_string(install.path().join("packages/qpcr/src/mod.bl")).unwrap(),
+            "new"
+        );
+        assert_eq!(
+            fs::read_to_string(install.path().join("packages/mine/mod.bl")).unwrap(),
+            "kept"
+        );
+    }
+
+    #[test]
+    fn packages_are_not_created_where_none_were_installed() {
+        let release = tempfile::tempdir().unwrap();
+        let install = tempfile::tempdir().unwrap();
+        fs::create_dir_all(release.path().join("packages/qpcr")).unwrap();
+        fs::write(release.path().join("packages/qpcr/mod.bl"), "new").unwrap();
+
+        let report = refresh_companions(release.path(), install.path());
+
+        assert!(report.updated.is_empty());
+        assert!(!install.path().join("packages").exists());
     }
 }

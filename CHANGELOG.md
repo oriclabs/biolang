@@ -9,6 +9,14 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- **`bl upgrade` updates the whole installation.** It replaced `bl` and left
+  `bl-lsp`, `bl-convert` and the bundled `packages` folder at the old version.
+  It now refreshes whichever of those are installed beside `bl`, from the same
+  verified download. Nothing is added that was not installed, and files of
+  your own inside `packages` are kept.
+
 ## [1.6.0] - 2026-12-03
 
 ### Added
