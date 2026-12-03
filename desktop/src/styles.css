@@ -1,63 +1,72 @@
+@import "./design/tokens.css";
+@import "./design/base.css";
+
 /* Surface, text, and border colours are declared once here and overridden as a
    block for each theme. Components must reference the tokens rather than
    literal hex: the light theme used to be a hand-maintained list of ~90
    component selectors, so every component not on that list kept its dark
    literal and the theme was permanently, silently incomplete. */
 :root {
-  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  color-scheme: dark;
+  font-family: var(--bl-font-text);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
 
+  /* The Workbench's own names, mapped onto the shared BioLang design in
+     src/design (synced from biolang-website/design). The mode is the
+     data-theme attribute on <html>, which App.tsx keeps in step with the
+     chosen editor theme. Dark is the default arrangement. */
+
   /* Surfaces, deepest chrome to most raised. */
-  --bg-deep: #111418;
-  --bg-main: #15191e;
-  --bg-raised: #191d22;
-  --bg-inset: #20242a;
-  --bg-hover: #22272f;
-  --bg-selected: #25312f;
-  --bg-accent-soft: #31534e;
+  --bg-deep: var(--bl-bg);
+  --bg-main: var(--bl-panel);
+  --bg-raised: var(--bl-panel);
+  --bg-inset: var(--bl-panel-soft);
+  --bg-hover: var(--bl-panel-soft);
+  --bg-selected: var(--bl-accent-soft);
+  --bg-accent-soft: var(--bl-accent-soft);
 
   /* Separators, weakest to strongest. */
-  --border-soft: #292f36;
-  --border: #303841;
-  --border-mid: #3c4650;
-  --border-strong: #46515d;
+  --border-soft: var(--bl-border);
+  --border: var(--bl-border);
+  --border-mid: var(--bl-border-strong);
+  --border-strong: var(--bl-border-strong);
 
   /* Text, brightest to faintest. */
-  --text-bright: #edf1f5;
-  --text: #dce1e7;
-  --text-soft: #b9c3cc;
-  --text-muted: #89949f;
-  --text-faint: #8791a0;
+  --text-bright: var(--bl-text);
+  --text: var(--bl-text);
+  --text-soft: var(--bl-dim);
+  --text-muted: var(--bl-muted);
+  --text-faint: var(--bl-muted);
 
   /* `--accent` is a fill; `--on-accent` is the text that sits on it and
-     `--accent-text` is the accent used as text on an ordinary surface. They
-     diverge in light mode, where a teal light enough to read on dark chrome
-     drops to about 1.9:1 on white. */
-  --accent: #65c7b4;
-  --accent-strong: #39b9a1;
-  --accent-text: #65c7b4;
-  --on-accent: #10201d;
+     `--accent-text` is the accent used as text on an ordinary surface. */
+  --accent: var(--bl-accent-solid);
+  --accent-strong: var(--bl-accent-solid);
+  --accent-text: var(--bl-accent);
+  --on-accent: var(--bl-on-accent);
 
-  --purple: #b995d6;
-  --amber: #e4b66d;
-  --red: #e37878;
-  --blue: #76a7d8;
+  --purple: var(--bl-accent);
+  --amber: var(--bl-amber);
+  --red: var(--bl-red);
+  --blue: var(--bl-blue);
 
-  /* The status bar keeps its brand teal in both themes, so its text does not
-     follow the surface tokens — it would flip dark on a dark bar. */
-  --statusbar-bg: #1b4e47;
-  --statusbar-text: #cfe0dc;
+  --statusbar-bg: var(--bl-accent-solid);
+  --statusbar-text: var(--bl-on-accent);
 
-  /* Code shown outside Monaco: inline chips in help prose and the API
-     example block. Both sit on themed surfaces, so they need themed ink. */
-  --code-inline: #a8dbc7;
-  --code-block: #b8dd98;
+  /* Code shown outside Monaco. */
+  --code-inline: var(--bl-accent);
+  --code-block: var(--bl-green);
 
   color: var(--text);
   background: var(--bg-deep);
   letter-spacing: 0;
+}
+
+/* On a light page the chrome is the greyer surface and panels sit on the
+   page colour: the reverse of dark, where chrome is the deepest. */
+:root[data-theme="light"] {
+  --bg-deep: var(--bl-panel-soft);
+  --bg-raised: var(--bl-bg);
 }
 
 * {
@@ -894,17 +903,17 @@ button:disabled {
 
 .git-status {
   margin-left: auto;
-  color: #d8b86e;
+  color: var(--bl-amber);
   font: 11px "Cascadia Code", Consolas, monospace;
   font-style: normal;
 }
 
 .git-status.git-u {
-  color: #71b9a7;
+  color: var(--bl-green);
 }
 
 .git-status.git-d {
-  color: #cf7e83;
+  color: var(--bl-red);
 }
 
 .git-directory-dot {
@@ -916,7 +925,7 @@ button:disabled {
 }
 
 .tree-row.directory > svg:nth-child(2) {
-  color: #c1a96a;
+  color: var(--bl-amber);
 }
 
 .file-icon {
@@ -938,7 +947,7 @@ button:disabled {
 }
 
 .file-icon.bio {
-  color: #84bd87;
+  color: var(--bl-green);
 }
 
 .sidebar-note {
@@ -1408,7 +1417,7 @@ button.outline-item:hover {
   padding: 0 12px 0 30px;
   color: var(--text-soft);
   background: transparent;
-  font-family: "Cascadia Code", Consolas, monospace;
+  font-family: var(--bl-font-code);
   font-size: 10px;
   text-align: left;
   cursor: pointer;
@@ -1542,7 +1551,7 @@ button.outline-item:hover {
   align-items: center;
   gap: 8px;
   padding: 0 10px;
-  color: #d8c391;
+  color: var(--bl-amber);
   background: var(--bg-hover);
   border-bottom: 1px solid var(--border-mid);
   font-size: 12px;
@@ -1560,7 +1569,7 @@ button.outline-item:hover {
   align-items: center;
   gap: 8px;
   padding: 0 10px;
-  color: #cfe0f5;
+  color: var(--bl-blue);
   background: color-mix(in srgb, var(--blue) 18%, var(--bg-raised));
   border-bottom: 1px solid color-mix(in srgb, var(--blue) 35%, var(--border-mid));
   font-size: 12px;
@@ -1621,7 +1630,7 @@ button.outline-item:hover {
 
 .trust-banner strong {
   margin-right: 5px;
-  color: #f1d590;
+  color: var(--bl-amber);
 }
 
 .trust-banner button {
@@ -2110,9 +2119,9 @@ button.outline-item:hover {
 .preview-header b {
   margin-left: auto;
   padding: 2px 6px;
-  color: #e6c36e;
+  color: var(--bl-amber);
   background: var(--bg-hover);
-  border: 1px solid #5a4e30;
+  border: 1px solid var(--bl-amber);
   border-radius: 3px;
   font-size: 8px;
 }
@@ -2272,7 +2281,7 @@ button.outline-item:hover {
   gap: 8px;
   padding: 12px;
   overflow: auto;
-  color: #8ed5a0;
+  color: var(--bl-green);
   background: var(--bg-deep);
   border-bottom: 1px solid var(--bg-hover);
   flex-wrap: wrap;
@@ -2337,8 +2346,8 @@ button.outline-item:hover {
 }
 
 .sequence-preview span.match {
-  color: #e5d18d;
-  background: #4c421e;
+  color: var(--bl-amber);
+  background: var(--bl-amber-soft);
 }
 
 .sequence-preview span.active-match {
@@ -2464,7 +2473,7 @@ button.outline-item:hover {
   margin: 0;
   padding: 16px;
   overflow: auto;
-  color: #9fd7af;
+  color: var(--bl-green);
   background: var(--bg-deep);
   border: 1px solid var(--border);
   border-radius: 4px;
@@ -2632,7 +2641,7 @@ button.outline-item:hover {
 
 .notebook-run.danger {
   color: var(--text);
-  background: #703b40;
+  background: var(--bl-red-soft);
 }
 
 .notebook-source {
@@ -2711,8 +2720,8 @@ button.outline-item:hover {
 .notebook-markdown h3 { font-size: 14px; }
 
 .notebook-markdown code {
-  color: #9cd7c6;
-  font-family: "Cascadia Code", Consolas, monospace;
+  color: var(--bl-green);
+  font-family: var(--bl-font-code);
 }
 
 .notebook-cell {
@@ -2725,7 +2734,7 @@ button.outline-item:hover {
 }
 
 .notebook-cell:focus-within {
-  border-color: #579c8e;
+  border-color: var(--bl-border-strong);
 }
 
 .notebook-cell.skipped {
@@ -2777,7 +2786,7 @@ button.outline-item:hover {
   height: 24px;
   padding: 0;
   place-items: center;
-  color: #79b8a9;
+  color: var(--bl-green);
   background: var(--bg-inset);
   border: 1px solid var(--border-mid);
   border-radius: 3px;
@@ -2792,8 +2801,8 @@ button.outline-item:hover {
 .notebook-cell-actions > button:hover:not(:disabled),
 .notebook-directive-menu > summary:hover,
 .notebook-directive-menu[open] > summary {
-  color: #a6e0d2;
-  border-color: #579c8e;
+  color: var(--bl-green);
+  border-color: var(--bl-border-strong);
 }
 
 .notebook-cell-actions > button:disabled {
@@ -2856,7 +2865,7 @@ button.outline-item:hover {
 
 .notebook-cell-state {
   padding: 8px 11px;
-  color: #a99567;
+  color: var(--bl-muted);
   border-top: 1px solid var(--border);
   font-size: 9px;
   text-transform: uppercase;
@@ -2899,17 +2908,17 @@ button.outline-item:hover {
 
 .notebook-output-views button:hover,
 .notebook-output-views button.active {
-  color: #a4d6c9;
+  color: var(--bl-green);
   background: var(--bg-selected);
 }
 
 .notebook-cell-output.failed > header,
 .notebook-cell-output.cancelled > header {
-  color: #d08b8b;
+  color: var(--bl-red);
 }
 
 .notebook-cell-output.stale > header {
-  color: #b49b68;
+  color: var(--bl-amber);
 }
 
 .notebook-cell-output.stale > :not(header) {
@@ -2989,13 +2998,13 @@ button.outline-item:hover {
 
 .notebook-output-chart polyline {
   fill: none;
-  stroke: #65b3a1;
+  stroke: var(--bl-green);
   stroke-width: 1.7;
   vector-effect: non-scaling-stroke;
 }
 
 .notebook-output-chart circle {
-  fill: #9ad9ca;
+  fill: var(--bl-green);
   vector-effect: non-scaling-stroke;
 }
 
@@ -3032,7 +3041,7 @@ button.outline-item:hover {
 
 .notebook-directives code {
   padding: 2px 5px;
-  color: #d8bd78;
+  color: var(--bl-amber);
   background: var(--bg-hover);
   border-radius: 2px;
   font-size: 8px;
@@ -3045,7 +3054,7 @@ button.outline-item:hover {
   padding: 10px 12px;
   color: var(--text-muted);
   background: var(--bg-raised);
-  border-left: 2px solid #81714d;
+  border-left: 2px solid var(--bl-border-strong);
 }
 
 .notebook-metadata dl {
@@ -3061,7 +3070,7 @@ button.outline-item:hover {
 }
 
 .notebook-metadata dt {
-  color: #a99567;
+  color: var(--bl-muted);
   font-size: 9px;
   text-transform: uppercase;
 }
@@ -3074,7 +3083,7 @@ button.outline-item:hover {
 
 .notebook-output {
   margin: 10px 0;
-  border-left: 2px solid #4f9f8f;
+  border-left: 2px solid var(--bl-green);
 }
 
 .notebook-output > span {
@@ -3202,7 +3211,7 @@ button.outline-item:hover {
   align-content: center;
   gap: 4px 7px;
   padding: 12px;
-  color: #8dcbba;
+  color: var(--bl-green);
   background: var(--bg-raised);
   border: 1px solid var(--border-strong);
   border-radius: 4px;
@@ -3268,8 +3277,8 @@ button.outline-item:hover {
 .workflow-toolbar .danger {
   margin-left: auto;
   color: var(--text);
-  background: #6c383e;
-  border-color: #8b4c54;
+  background: var(--bl-red-soft);
+  border-color: var(--bl-border-strong);
 }
 
 .workflow-edges {
@@ -3281,7 +3290,7 @@ button.outline-item:hover {
 }
 
 .workflow-edges line {
-  stroke: #4b8f80;
+  stroke: var(--bl-green);
   stroke-width: 2;
 }
 
@@ -3293,9 +3302,9 @@ button.outline-item:hover {
   width: fit-content;
   max-width: min(720px, calc(100% - 16px));
   padding: 7px 10px;
-  color: #edb9b9;
+  color: var(--bl-red);
   background: var(--bg-hover);
-  border: 1px solid #744149;
+  border: 1px solid var(--bl-border-strong);
   border-radius: 3px;
   font-size: 9px;
 }
@@ -3555,7 +3564,7 @@ button.outline-item:hover {
   background: var(--bg-hover);
   border: 1px solid var(--border);
   border-radius: 3px;
-  font-family: "Cascadia Code", Consolas, monospace;
+  font-family: var(--bl-font-code);
   font-size: 10px;
 }
 
@@ -3611,7 +3620,7 @@ button.outline-item:hover {
   padding: 12px;
   overflow-x: auto;
   color: var(--text);
-  font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  font-family: var(--bl-font-code);
   font-size: 10px;
   line-height: 1.6;
   white-space: pre;
@@ -3657,7 +3666,7 @@ button.outline-item:hover {
 
 .help-link:hover,
 .help-link:focus-visible {
-  color: #b8d8f3;
+  color: var(--bl-blue);
   outline: none;
 }
 
@@ -3759,7 +3768,7 @@ button.outline-item:hover {
   background: var(--bg-deep);
   border: 1px solid var(--border);
   border-radius: 4px;
-  font-family: "Cascadia Code", Consolas, monospace;
+  font-family: var(--bl-font-code);
   font-size: 10px;
 }
 
@@ -3781,7 +3790,7 @@ button.outline-item:hover {
   color: var(--code-block);
   background: var(--bg-deep);
   border-left: 2px solid var(--accent);
-  font-family: "Cascadia Code", Consolas, monospace;
+  font-family: var(--bl-font-code);
   font-size: 10px;
   line-height: 1.55;
   white-space: pre-wrap;
@@ -4342,7 +4351,7 @@ button.outline-item:hover {
   padding: 9px 12px;
   overflow: auto;
   color: var(--text);
-  font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  font-family: var(--bl-font-code);
   font-size: 11px;
   line-height: 1.55;
   white-space: pre-wrap;
@@ -4578,7 +4587,7 @@ button.outline-item:hover {
 .output-table-scroll table {
   min-width: 100%;
   border-collapse: collapse;
-  font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  font-family: var(--bl-font-code);
   font-size: 9px;
 }
 
@@ -4757,9 +4766,9 @@ button.outline-item:hover {
 
 .output-table-error {
   padding: 6px 9px;
-  color: #f08a8a;
+  color: var(--bl-red);
   background: var(--bg-raised);
-  border-bottom: 1px solid #633438;
+  border-bottom: 1px solid var(--bl-red);
   font-size: 10px;
 }
 
@@ -4802,7 +4811,7 @@ button.outline-item:hover {
 
 .output-file-row small b {
   margin-right: 5px;
-  color: #7ccfbd;
+  color: var(--bl-green);
   font-weight: 600;
 }
 
@@ -4883,7 +4892,7 @@ button.outline-item:hover {
 
 .output-errors-view pre {
   margin: 0;
-  color: #ef9a9a;
+  color: var(--bl-red);
   font: 10px/1.5 "Cascadia Code", "SFMono-Regular", Consolas, monospace;
   white-space: pre-wrap;
 }
@@ -4959,7 +4968,7 @@ button.outline-item:hover {
 }
 
 .output-compare code.changed {
-  color: #f4c16f;
+  color: var(--bl-amber);
   background: var(--bg-inset);
 }
 
@@ -5335,7 +5344,7 @@ button.outline-item:hover {
   min-width: 0;
   min-height: 0;
   overflow: auto;
-  font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  font-family: var(--bl-font-code);
   font-size: 11px;
   line-height: 1.5;
 }
@@ -5371,7 +5380,7 @@ button.outline-item:hover {
 }
 
 .console-prompt > span {
-  color: #69b8e2;
+  color: var(--bl-blue);
   font-size: 9px;
 }
 
@@ -5400,11 +5409,11 @@ button.outline-item:hover {
 }
 
 .console-error {
-  color: #ef8585 !important;
+  color: var(--bl-red) !important;
 }
 
 .console-value {
-  color: #9dd7cb !important;
+  color: var(--bl-green) !important;
 }
 
 .console-duration {
@@ -5417,7 +5426,7 @@ button.outline-item:hover {
 }
 
 .console-response.error .console-duration {
-  color: #b76868;
+  color: var(--bl-red);
 }
 
 .console-running,
@@ -5483,7 +5492,7 @@ button.outline-item:hover {
   align-items: center;
   justify-content: space-between;
   padding-left: 7px;
-  color: #8fcfc1;
+  color: var(--bl-green);
   background: var(--bg-raised);
   font-size: 9px;
 }
@@ -5492,7 +5501,7 @@ button.outline-item:hover {
   max-height: 140px;
   padding: 7px;
   overflow: auto;
-  color: #b8e0a0 !important;
+  color: var(--bl-green) !important;
   letter-spacing: 0;
   word-break: break-all;
 }
@@ -5510,7 +5519,7 @@ button.outline-item:hover {
 .console-input-prompt {
   padding-top: 9px;
   color: var(--accent-text);
-  font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  font-family: var(--bl-font-code);
   font-size: 14px;
   text-align: center;
 }
@@ -5693,7 +5702,7 @@ button.outline-item:hover {
 
 .console-variable-open code {
   overflow: hidden;
-  color: #8fcfc1;
+  color: var(--bl-green);
   font-size: 8px;
   text-overflow: ellipsis;
 }
@@ -5951,15 +5960,15 @@ button.outline-item:hover {
 }
 
 .job-log-chunk.stderr {
-  color: #f08a8a;
+  color: var(--bl-red);
 }
 
 .job-log-chunk.system {
-  color: #86a7c7;
+  color: var(--bl-blue);
 }
 
 .job-log-chunk.success {
-  color: #73c991;
+  color: var(--bl-green);
 }
 
 .job-dot {
@@ -6160,7 +6169,7 @@ button.outline-item:hover {
 }
 
 .context-menu > button.danger {
-  color: #e58a8a;
+  color: var(--bl-red);
 }
 
 .context-menu > button:disabled {
@@ -6237,15 +6246,15 @@ button.outline-item:hover {
 
 .import-code-summary .valid {
   margin-left: auto;
-  color: #7fc5a3;
+  color: var(--bl-green);
 }
 
 .import-code-summary .invalid {
-  color: #d8ad69;
+  color: var(--bl-amber);
 }
 
 .import-code-summary .review {
-  color: #cbb477;
+  color: var(--bl-amber);
 }
 
 .import-code-summary > span:last-child {
@@ -6356,7 +6365,7 @@ button.outline-item:hover {
   max-height: 112px;
   overflow: auto;
   padding: 7px 13px;
-  color: #d4ad75;
+  color: var(--bl-amber);
   background: var(--bg-inset);
   border-bottom: 1px solid var(--border-strong);
   font: 10px/1.45 "Cascadia Code", Consolas, monospace;
@@ -6369,7 +6378,7 @@ button.outline-item:hover {
 
 .import-diagnostics strong {
   flex: 0 0 auto;
-  color: #e0bf8d;
+  color: var(--bl-amber);
 }
 
 .import-safety {
@@ -6468,7 +6477,7 @@ button.outline-item:hover {
 .dialog-actions button.danger {
   color: #fff;
   background: #a84646;
-  border-color: #c65b5b;
+  border-color: var(--bl-red);
 }
 
 .component-error {
@@ -6480,7 +6489,7 @@ button.outline-item:hover {
   justify-content: center;
   gap: 7px;
   padding: 24px;
-  color: #d58a8a;
+  color: var(--bl-red);
   background: var(--bg-main);
   flex-direction: column;
   text-align: center;
@@ -6773,7 +6782,7 @@ button.outline-item:hover {
   background: var(--bg-deep);
   border: 1px solid var(--border-strong);
   border-radius: 4px;
-  font-family: "Cascadia Code", Consolas, monospace;
+  font-family: var(--bl-font-code);
   font-size: 11px;
   cursor: pointer;
 }
@@ -6818,7 +6827,7 @@ button.outline-item:hover {
   background: var(--bg-deep);
   border: 1px solid var(--border-strong);
   border-radius: 3px;
-  font-family: "Cascadia Code", Consolas, monospace;
+  font-family: var(--bl-font-code);
   font-size: 11px;
 }
 
@@ -7095,7 +7104,7 @@ button.outline-item:hover {
 .about-dialog dd {
   margin: 0;
   color: var(--text);
-  font-family: "Cascadia Code", Consolas, monospace;
+  font-family: var(--bl-font-code);
 }
 
 .palette-backdrop {
@@ -7625,44 +7634,6 @@ button.outline-item:hover {
    cannot silently ship dark-only. */
 .app-shell.light-theme {
   color-scheme: light;
-
-  --bg-deep: #e7ebf0;
-  --bg-main: #ffffff;
-  --bg-raised: #f4f6f9;
-  --bg-inset: #eef1f5;
-  --bg-hover: #e3e8ee;
-  --bg-selected: #d7ebe4;
-  --bg-accent-soft: #cae5dc;
-
-  --border-soft: #e4e8ee;
-  --border: #d3d9e1;
-  --border-mid: #bcc4ce;
-  --border-strong: #a7b1bd;
-
-  --text-bright: #0c1015;
-  --text: #1d232b;
-  --text-soft: #414b57;
-  --text-muted: #5d6875;
-  --text-faint: #59636f;
-
-  /* Fill stays a mid teal so white label text clears 4.5:1 on it; the text
-     variant darkens so it clears 4.5:1 on white. */
-  --accent: #17806c;
-  --accent-strong: #0f6b59;
-  --accent-text: #0c5a4b;
-  --on-accent: #ffffff;
-
-  --purple: #6f45a4;
-  --amber: #8a5600;
-  --red: #b3323c;
-  --blue: #1f639e;
-
-  --statusbar-bg: #14514a;
-  --statusbar-text: #e2efec;
-
-  --code-inline: #1f6b52;
-  --code-block: #3d6b1f;
-
   color: var(--text);
   background: var(--bg-main);
 }
@@ -7681,7 +7652,7 @@ button.outline-item:hover {
   background: var(--bg-hover);
   border: 1px solid var(--border);
   border-radius: 3px;
-  font-family: "Cascadia Code", Consolas, monospace;
+  font-family: var(--bl-font-code);
 }
 
 /* ── Bio API credentials ───────────────────────────────────────────── */
@@ -8421,7 +8392,7 @@ button.outline-item:hover {
   margin: 0;
   overflow: auto;
   color: var(--text);
-  font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  font-family: var(--bl-font-code);
   font-size: 11px;
   line-height: 1.55;
 }
@@ -8913,7 +8884,7 @@ button.outline-item:hover {
 
 .assignment-message {
   color: var(--red) !important;
-  font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  font-family: var(--bl-font-code);
 }
 
 .assignment-complete {
@@ -8924,4 +8895,15 @@ button.outline-item:hover {
   margin: 0;
   color: var(--accent-text);
   font-size: 11px;
+}
+
+/* The status bar's kernel select sits on the bar's own colour, so it takes
+   the bar's text colour; its opened list is an ordinary surface again. */
+.statusbar select {
+  color: var(--statusbar-text);
+}
+
+.statusbar select option {
+  color: var(--text);
+  background: var(--bg-raised);
 }

@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#191c21" />
+    <meta name="theme-color" content="#101623" />
     <meta name="description" content="BioLang Workbench - an installable bioinformatics IDE with local WebAssembly and remote SOMER execution" />
     <meta name="application-name" content="BioLang Workbench Web" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -12,6 +12,12 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
     <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+    <script>
+      // Before first paint: the stored editor theme decides the mode.
+      try {
+        if (JSON.parse(localStorage.getItem("biolang.desktop.editorTheme")) === "biolang-light") document.documentElement.dataset.theme = "light";
+      } catch (error) {}
+    </script>
     <title>BioLang Workbench Web</title>
     <style>
       html,
@@ -25,8 +31,8 @@
       body {
         min-width: 320px;
         overflow: hidden;
-        color: #d4d9e1;
-        background: #101216;
+        color: #e6eaf0;
+        background: #101623;
         font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       }
 
@@ -35,7 +41,7 @@
         width: 100%;
         height: 100%;
         place-items: center;
-        background: #101216;
+        background: #101623;
       }
 
       .boot-splash-content {
@@ -72,7 +78,7 @@
         display: none;
         height: 29px;
         padding: 0 11px;
-        color: #d4d9e1;
+        color: #e6eaf0;
         background: #1a1e24;
         border: 1px solid #39414c;
         border-radius: 4px;

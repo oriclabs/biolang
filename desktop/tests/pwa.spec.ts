@@ -8,7 +8,7 @@ test("cold load ships a startup screen before JavaScript is ready", async ({ req
   expect(response.ok()).toBeTruthy();
   expect(html).toContain('id="boot-splash"');
   expect(html).toContain("Loading application...");
-  expect(html).toContain("background: #101216");
+  expect(html).toContain("background: #101623");
 });
 
 test("desktop dev startup serves the splash without a blocking predev task", () => {
