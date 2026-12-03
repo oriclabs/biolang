@@ -1,5 +1,5 @@
 # tables.bl — Working with Tables
-# Tutorial: https://lang.bio/docs/tutorials/tables.html
+# Tutorial: https://biolang.dev/docs/tutorials/tables.html
 #
 # Run with: bl run examples/tutorials/tables.bl
 # Note: This tutorial uses sample CSV files. Sections requiring external

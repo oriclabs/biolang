@@ -1,6 +1,6 @@
 # llm-chat.bl — LLM Chat Integration
 # requires: network
-# Tutorial: https://lang.bio/docs/tutorials/llm-chat.html
+# Tutorial: https://biolang.dev/docs/tutorials/llm-chat.html
 #
 # Run with: bl run examples/tutorials/llm-chat.bl
 #

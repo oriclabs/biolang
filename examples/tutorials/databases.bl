@@ -1,6 +1,6 @@
 # databases.bl — Querying Biological Databases
 # requires: network
-# Tutorial: https://lang.bio/docs/tutorials/databases.html
+# Tutorial: https://biolang.dev/docs/tutorials/databases.html
 #
 # Run with: bl run examples/tutorials/databases.bl
 #

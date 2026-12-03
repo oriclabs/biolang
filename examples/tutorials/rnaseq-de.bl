@@ -1,5 +1,5 @@
 # rnaseq-de.bl — RNA-seq Differential Expression
-# Tutorial: https://lang.bio/docs/tutorials/rnaseq-de.html
+# Tutorial: https://biolang.dev/docs/tutorials/rnaseq-de.html
 #
 # Run with: bl run examples/tutorials/rnaseq-de.bl
 #

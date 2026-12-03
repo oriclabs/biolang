@@ -21,7 +21,7 @@ export const citation = {
   author: "Bandi, Raj",
   affiliation: "ORIC Labs",
   year: 2026,
-  url: "https://lang.bio",
+  url: "https://biolang.dev",
   repository: "https://github.com/oriclabs/biolang",
   license: "MIT",
 };

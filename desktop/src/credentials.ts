@@ -59,7 +59,7 @@ export const credentialCatalog: CredentialDefinition[] = [
     name: "LLM_API_KEY",
     label: "Generic LLM",
     detail: "Fallback key for a custom or self-hosted model endpoint.",
-    docsUrl: "https://lang.bio/docs",
+    docsUrl: "https://biolang.dev/docs",
     services: ["llm"],
     required: false,
   },

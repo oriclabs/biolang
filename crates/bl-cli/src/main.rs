@@ -486,7 +486,7 @@ stored as remote.bl rather than being rewritten."
         ///
         /// The exported page is a loose file that can be served from anywhere,
         /// so it cannot assume the site layout the website itself uses.
-        #[arg(long, default_value = "https://lang.bio/wasm")]
+        #[arg(long, default_value = "https://biolang.dev/wasm")]
         wasm_base: String,
         /// Convert Jupyter .ipynb to .bln format (prints to stdout)
         #[arg(long)]

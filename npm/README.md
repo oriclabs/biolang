@@ -291,4 +291,4 @@ The Node and browser loaders share one compiled WASM payload in the installed
 package; consumers do not download a second runtime for an environment they do
 not use.
 
-MIT licensed. Documentation: [lang.bio](https://lang.bio).
+MIT licensed. Documentation: [biolang.dev](https://biolang.dev).

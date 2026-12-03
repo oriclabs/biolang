@@ -1,5 +1,5 @@
 # variant-analysis.bl — VCF Variant Analysis
-# Tutorial: https://lang.bio/docs/tutorials/variant-analysis.html
+# Tutorial: https://biolang.dev/docs/tutorials/variant-analysis.html
 #
 # Run with: bl run examples/tutorials/variant-analysis.bl
 

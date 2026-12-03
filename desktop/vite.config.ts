@@ -12,7 +12,7 @@ const packsDir = path.resolve(here, "..", "dist", "packs");
  * Serve the built example packs at /packs during `vite dev`.
  *
  * Example-pack deep links — /workbench/?pack=<id>&problem=<ID> — fetch the
- * catalog from /packs/index.json at the origin root. On lang.bio that is
+ * catalog from /packs/index.json at the origin root. On biolang.dev that is
  * /packs/, which the publisher builds and the site serves. The dev server's root is
  * desktop/public/, which has no packs directory, so every deep link 404'd on
  * the catalog fetch and opened the workbench with nothing in it.

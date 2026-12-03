@@ -1,5 +1,5 @@
 # fastq-pipeline.bl — FASTQ Quality Control Pipeline
-# Tutorial: https://lang.bio/docs/tutorials/fastq-pipeline.html
+# Tutorial: https://biolang.dev/docs/tutorials/fastq-pipeline.html
 #
 # Run with: bl run examples/tutorials/fastq-pipeline.bl
 #

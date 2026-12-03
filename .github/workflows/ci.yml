@@ -73,7 +73,7 @@ jobs:
 
       # The committed WASM module can lag the Rust sources without any gate
       # noticing. Compare the workbench-owned module against its source; the
-      # website publisher copies that same module when assembling lang.bio.
+      # website publisher copies that same module when assembling biolang.dev.
       - name: Check the browser runtime matches the source
         run: node scripts/check-wasm-fresh.mjs
 

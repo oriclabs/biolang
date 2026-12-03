@@ -1,6 +1,6 @@
 # multispecies.bl — Multi-Species Comparative Genomics
 # requires: network
-# Tutorial: https://lang.bio/docs/tutorials/multispecies.html
+# Tutorial: https://biolang.dev/docs/tutorials/multispecies.html
 #
 # Run with: bl run examples/tutorials/multispecies.bl
 #

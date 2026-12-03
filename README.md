@@ -27,7 +27,7 @@ reads
 An editor, file tree, console and plots, running the same interpreter as the CLI compiled to
 WebAssembly.
 
-- **[In the browser](https://lang.bio/workbench/)** — nothing to install. Example packs install
+- **[In the browser](https://biolang.dev/workbench/)** — nothing to install. Example packs install
   into the workspace from a single link, along with the sample data the documentation reads.
 - **On the desktop** — the same workbench as a native app, with your own filesystem, the `bl`
   CLI, remote execution over SSH, and the APIs a browser cannot reach for want of CORS headers.
@@ -41,10 +41,10 @@ again through the same WebAssembly build the website serves.
 
 | Track | Covered | |
 |---|---|---|
-| [Armory](https://lang.bio/docs/examples/rosalind-armory.html) | **15 / 15** | complete |
-| [Algorithmic Heights](https://lang.bio/docs/examples/rosalind-algorithmic-heights.html) | **34 / 34** | complete |
-| [Stronghold](https://lang.bio/docs/examples/rosalind-stronghold.html) | **105 / 105** | complete |
-| [Textbook Track](https://lang.bio/docs/examples/rosalind-textbook.html) | **124 / 124** | complete |
+| [Armory](https://biolang.dev/docs/examples/rosalind-armory.html) | **15 / 15** | complete |
+| [Algorithmic Heights](https://biolang.dev/docs/examples/rosalind-algorithmic-heights.html) | **34 / 34** | complete |
+| [Stronghold](https://biolang.dev/docs/examples/rosalind-stronghold.html) | **105 / 105** | complete |
+| [Textbook Track](https://biolang.dev/docs/examples/rosalind-textbook.html) | **124 / 124** | complete |
 
 **278 problems; 274 are checked on every commit.** The other four reach out to NCBI or UniProt, so
 they run in a separate advisory job rather than gating the build on a remote service being
@@ -108,12 +108,12 @@ the reference, and a shared misreading of a format would stay invisible to it.
 
 ```bash
 # Linux and macOS
-curl -fsSL https://lang.bio/install.sh | sh
+curl -fsSL https://biolang.dev/install.sh | sh
 ```
 
 ```powershell
 # Windows
-iwr -useb https://lang.bio/install.ps1 | iex
+iwr -useb https://biolang.dev/install.ps1 | iex
 ```
 
 Both detect your platform, verify the download against the `checksums.sha256`
@@ -567,7 +567,7 @@ and which the file itself names as the single source for this table. The
 figures published here had been stale since before v1.1.0 and understated the
 measured result by two to three times.
 
-See the [full benchmark results](https://lang.bio/benchmarks.html) for all 32 tasks across Linux and Windows, methodology, and correctness validation. Raw data and reproducible scripts in [`benchmarks/`](benchmarks/).
+See the [full benchmark results](https://biolang.dev/benchmarks.html) for all 32 tasks across Linux and Windows, methodology, and correctness validation. Raw data and reproducible scripts in [`benchmarks/`](benchmarks/).
 
 ## Releases
 
@@ -628,10 +628,10 @@ crates/
 
 ## Documentation
 
-- [Website](https://lang.bio) -- getting started, language reference, builtin docs
-- [BL Convert guide](https://lang.bio/docs/tools/bl-convert.html) -- safe file conversion and optional external-tool backends
-- [Playground](https://lang.bio/playground.html) -- try BioLang in your browser (no install required)
-- [Language reference](https://lang.bio/books/language/html/) -- comprehensive guide with examples
+- [Website](https://biolang.dev) -- getting started, language reference, builtin docs
+- [BL Convert guide](https://biolang.dev/docs/tools/bl-convert.html) -- safe file conversion and optional external-tool backends
+- [Playground](https://biolang.dev/playground.html) -- try BioLang in your browser (no install required)
+- [Language reference](https://biolang.dev/books/language/html/) -- comprehensive guide with examples
 - [Workflows](https://github.com/oriclabs/biolang-workflows) -- runnable analyses, practical courses, notebooks, benchmarks, and independent validation
 
 ## License

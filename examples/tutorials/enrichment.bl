@@ -1,5 +1,5 @@
 # enrichment.bl — Pathway Enrichment Analysis
-# Tutorial: https://lang.bio/docs/tutorials/enrichment.html
+# Tutorial: https://biolang.dev/docs/tutorials/enrichment.html
 #
 # Run with: bl run examples/tutorials/enrichment.bl
 

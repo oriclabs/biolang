@@ -1,6 +1,6 @@
 # protein-analysis.bl — Protein Analysis
 # requires: network
-# Tutorial: https://lang.bio/docs/tutorials/protein-analysis.html
+# Tutorial: https://biolang.dev/docs/tutorials/protein-analysis.html
 #
 # Run with: bl run examples/tutorials/protein-analysis.bl
 #

@@ -1,5 +1,5 @@
 # streaming.bl — Streaming Large Files
-# Tutorial: https://lang.bio/docs/tutorials/streaming.html
+# Tutorial: https://biolang.dev/docs/tutorials/streaming.html
 #
 # Run with: bl run examples/tutorials/streaming.bl
 #

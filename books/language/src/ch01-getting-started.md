@@ -11,13 +11,13 @@ The quickest route needs nothing installed beforehand — not even Rust.
 ### Linux and macOS
 
 ```bash
-curl -fsSL https://lang.bio/install.sh | sh
+curl -fsSL https://biolang.dev/install.sh | sh
 ```
 
 ### Windows
 
 ```powershell
-iwr -useb https://lang.bio/install.ps1 | iex
+iwr -useb https://biolang.dev/install.ps1 | iex
 ```
 
 Either one works out your platform and architecture, downloads that build from

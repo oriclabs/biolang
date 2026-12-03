@@ -28,7 +28,7 @@ cargo test --workspace           # Run all tests
 cargo clippy --workspace         # Lint checks
 ```
 
-### How lang.bio is published
+### How biolang.dev is published
 
 Nothing in this repository deploys the site. `oriclabs/biolang-website` does,
 and it is the only place that can: it checks this repository out as `_core` and
@@ -40,7 +40,7 @@ browser tests, and deployment live only in `biolang-website`.
 
 The publisher polls on a schedule rather than being triggered, because a scoped
 `GITHUB_TOKEN` cannot start a workflow in another repository. A merge here
-therefore reaches lang.bio at the next poll, or through a manual website run.
+therefore reaches biolang.dev at the next poll, or through a manual website run.
 
 ### Generated Files
 
