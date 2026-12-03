@@ -1,0 +1,5 @@
+/* The stock dark themes colour code comments at under 3:1 on the code
+   background. These keep them recognisably dim and readable. */
+.ayu .hljs-comment, .ayu .hljs-quote { color: #8b96a3; }
+.navy .hljs-comment, .navy .hljs-quote,
+.coal .hljs-comment, .coal .hljs-quote { color: #9aa5b1; }

@@ -219,7 +219,7 @@
     var badge = document.createElement("span");
     badge.className = "bl-block-num";
     badge.textContent = "#" + (blockIndex + 1);
-    badge.style.cssText = "font-size:10px;color:#64748b;font-family:system-ui,sans-serif;min-width:20px;";
+    badge.style.cssText = "font-size:10px;color:#94a3b8;font-family:system-ui,sans-serif;min-width:20px;";
     bar.appendChild(badge);
 
     // Run button
