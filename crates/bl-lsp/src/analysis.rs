@@ -118,6 +118,7 @@ impl FileModuleLoader {
         if let Some(home) = &home {
             roots.push(home.join(".biolang").join("stdlib"));
             roots.push(home.join(".biolang").join("packages"));
+            roots.push(home.join(".biolang").join("bundled-packages"));
         }
 
         if let Some(rest) = import_path.strip_prefix("std/") {

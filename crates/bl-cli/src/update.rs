@@ -242,6 +242,35 @@ fn refresh_companions(release: &std::path::Path, install: &std::path::Path) -> C
     report
 }
 
+/// Replace `bundled`, the folder under `~/.biolang` that holds the packages a
+/// release ships, with the ones in `release`. Returns whether there were any.
+///
+/// The folder belongs to the installer and is replaced whole, so a package
+/// dropped from a release does not linger. The new copy is completed beside it
+/// before the old one is removed; a failed copy leaves the old one in place.
+fn refresh_bundled_packages(
+    release: &std::path::Path,
+    bundled: &std::path::Path,
+) -> Result<bool, String> {
+    let source = release.join("packages");
+    if !source.is_dir() {
+        return Ok(false);
+    }
+    let mut staging = bundled.as_os_str().to_owned();
+    staging.push(".new");
+    let staging = PathBuf::from(staging);
+    let _ = fs::remove_dir_all(&staging);
+    if let Err(error) = copy_tree(&source, &staging) {
+        let _ = fs::remove_dir_all(&staging);
+        return Err(error);
+    }
+    if bundled.exists() {
+        fs::remove_dir_all(bundled).map_err(|e| e.to_string())?;
+    }
+    fs::rename(&staging, bundled).map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
 /// Put `source` where `target` is. The old file is moved aside first, because
 /// Windows will not overwrite a program that is running, and is put back if
 /// the copy fails.
@@ -656,6 +685,16 @@ pub fn cmd_upgrade() {
         (Some(release_dir), Some(install_dir)) => refresh_companions(release_dir, install_dir),
         _ => CompanionReport::default(),
     };
+    let mut companions = companions;
+    if let (Some(release_dir), Some(home)) = (new_binary.parent(), dirs_path()) {
+        match refresh_bundled_packages(release_dir, &home.join("bundled-packages")) {
+            Ok(true) => companions.updated.push("bundled packages".to_string()),
+            Ok(false) => {}
+            Err(error) => companions
+                .warnings
+                .push(format!("bundled packages were not updated: {error}")),
+        }
+    }
     if !companions.updated.is_empty() {
         eprintln!("Also updated: {}", companions.updated.join(", "));
     }
@@ -813,6 +852,51 @@ mod companion_tests {
             fs::read_to_string(install.path().join("packages/mine/mod.bl")).unwrap(),
             "kept"
         );
+    }
+
+    #[test]
+    fn bundled_packages_are_replaced_whole() {
+        let release = tempfile::tempdir().unwrap();
+        let home = tempfile::tempdir().unwrap();
+        let bundled = home.path().join("bundled-packages");
+        fs::create_dir_all(release.path().join("packages/qpcr")).unwrap();
+        fs::write(release.path().join("packages/qpcr/mod.bl"), "new").unwrap();
+        fs::create_dir_all(bundled.join("qpcr")).unwrap();
+        fs::write(bundled.join("qpcr/mod.bl"), "old").unwrap();
+        fs::create_dir_all(bundled.join("dropped")).unwrap();
+        fs::write(bundled.join("dropped/mod.bl"), "stale").unwrap();
+
+        assert_eq!(refresh_bundled_packages(release.path(), &bundled), Ok(true));
+
+        assert_eq!(fs::read_to_string(bundled.join("qpcr/mod.bl")).unwrap(), "new");
+        assert!(!bundled.join("dropped").exists());
+        assert!(!home.path().join("bundled-packages.new").exists());
+    }
+
+    #[test]
+    fn bundled_packages_are_created_on_first_upgrade() {
+        let release = tempfile::tempdir().unwrap();
+        let home = tempfile::tempdir().unwrap();
+        let bundled = home.path().join("bundled-packages");
+        fs::create_dir_all(release.path().join("packages/qpcr")).unwrap();
+        fs::write(release.path().join("packages/qpcr/mod.bl"), "new").unwrap();
+
+        assert_eq!(refresh_bundled_packages(release.path(), &bundled), Ok(true));
+
+        assert_eq!(fs::read_to_string(bundled.join("qpcr/mod.bl")).unwrap(), "new");
+    }
+
+    #[test]
+    fn a_release_without_packages_leaves_the_bundled_ones_alone() {
+        let release = tempfile::tempdir().unwrap();
+        let home = tempfile::tempdir().unwrap();
+        let bundled = home.path().join("bundled-packages");
+        fs::create_dir_all(bundled.join("qpcr")).unwrap();
+        fs::write(bundled.join("qpcr/mod.bl"), "old").unwrap();
+
+        assert_eq!(refresh_bundled_packages(release.path(), &bundled), Ok(false));
+
+        assert_eq!(fs::read_to_string(bundled.join("qpcr/mod.bl")).unwrap(), "old");
     }
 
     #[test]

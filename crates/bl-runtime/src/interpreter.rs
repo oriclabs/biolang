@@ -1262,6 +1262,20 @@ impl Interpreter {
             }
         }
 
+        // 4b. ~/.biolang/bundled-packages/
+        //
+        // Where the install scripts and `bl upgrade` put the packages a
+        // release ships. It is a folder of its own, after the user's, because
+        // it is replaced wholesale on every upgrade: sharing
+        // `~/.biolang/packages` would overwrite whatever `bl install` put
+        // there under the same name.
+        if let Some(ref bl_dir) = biolang_dir {
+            let bundled_dir = bl_dir.join("bundled-packages");
+            if bundled_dir.is_dir() {
+                search_dirs.push(bundled_dir);
+            }
+        }
+
         // 5. Packages shipped alongside the executable.
         //
         // Last on purpose. A release archive carries the packages that match

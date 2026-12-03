@@ -16,6 +16,12 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   It now refreshes whichever of those are installed beside `bl`, from the same
   verified download. Nothing is added that was not installed, and files of
   your own inside `packages` are kept.
+- **Script installs get the bundled packages.** The install scripts put only
+  the programs on the PATH, so `import "statistics"` and the other shipped
+  packages did not resolve after a script install. Imports now also search
+  `~/.biolang/bundled-packages`, where the install scripts and `bl upgrade`
+  put the packages of the release. A package of the same name that you
+  installed or checked out still wins. The editor support resolves them too.
 
 ## [1.6.0] - 2026-12-03
 
