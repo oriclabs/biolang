@@ -22,17 +22,26 @@ It returns a list of records, each describing a matching tool.
 let results = biocontainers_search("samtools")
 # results => [
 #   {name: "samtools", description: "Tools for manipulating NGS alignments...",
-#    organization: "biocontainers", version_count: 42,
-#    latest_version: "1.19--h50ea8bc_0",
-#    latest_image: "quay.io/biocontainers/samtools:1.19--h50ea8bc_0"},
+#    organization: "biocontainers", version_count: nil,
+#    latest_version: nil, latest_image: nil},
 #   {name: "htslib", description: "C library for high-throughput sequencing...", ...},
 #   ...
 # ]
 
-results |> each(|tool| {
-  println(tool.name + " (" + str(tool.version_count) + " versions)")
-  println("  Latest: " + tool.latest_version)
-})
+results |> each(|tool| println(tool.name + ": " + tool.description))
+```
+
+A search answers with names and descriptions only. The registry lists versions
+in a separate call, so `version_count`, `latest_version` and `latest_image` are
+`nil` in a search hit: `nil` means "not fetched", not "none". Ask
+`biocontainers_info` for the tool you want and the same three fields are filled
+in.
+
+```biolang
+let samtools = biocontainers_info("samtools")
+println(samtools.name + " (" + str(samtools.version_count) + " versions)")
+println("  Latest: " + samtools.latest_version)
+println("  Image:  " + samtools.latest_image)
 ```
 
 The default limit is 25 results. Pass a second argument to narrow or widen the
@@ -42,7 +51,9 @@ search.
 # Top 5 matches for short-read aligners
 let aligners = biocontainers_search("bwa", 5)
 
-aligners |> each(|a| println(a.name + " => " + a.latest_image))
+aligners
+  |> map(|a| biocontainers_info(a.name))
+  |> each(|a| println(a.name + " => " + a.latest_image))
 ```
 
 Search terms are matched against tool names and descriptions, so broader
@@ -53,6 +64,7 @@ queries work too.
 let quant_tools = biocontainers_search("salmon rna-seq")
 
 quant_tools
+  |> map(|t| biocontainers_info(t.name))
   |> filter(|t| t.version_count > 5)
   |> each(|t| println(t.name + ": " + t.description))
 ```
@@ -67,7 +79,7 @@ whether your pipeline uses well-maintained software.
 let top20 = biocontainers_popular()
 
 println("Top 20 BioContainers tools:")
-top20 |> each(|t| println("  " + t.name + " - " + t.latest_version))
+top20 |> each(|t| println("  " + t.name + " - " + t.description))
 ```
 
 Pass a limit to retrieve more.
@@ -236,6 +248,9 @@ let methyl_tools = biocontainers_search("methylation", 50)
 
 print(str(len(methyl_tools)) + " methylation-related tools found")
 print("")
+
+# Search hits carry no versions, so fetch the detail for each one
+let methyl_tools = methyl_tools |> map(|t| biocontainers_info(t.name))
 
 # Group by version count to find well-maintained tools
 let mature = methyl_tools

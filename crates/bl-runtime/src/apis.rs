@@ -1318,7 +1318,15 @@ fn bc_tool_to_summary(t: &bl_apis::biocontainers::Tool) -> Value {
     rec.insert("name".into(), Value::Str(t.name.clone()));
     rec.insert("description".into(), Value::Str(t.description.clone()));
     rec.insert("organization".into(), Value::Str(t.organization.clone()));
-    rec.insert("version_count".into(), Value::Int(t.versions.len() as i64));
+    // Search and the popular list return repository names only; versions come
+    // from the detail call. An empty list here therefore means "not fetched",
+    // and saying 0 would claim the tool has no versions at all.
+    let version_count = if t.versions.is_empty() {
+        Value::Nil
+    } else {
+        Value::Int(t.versions.len() as i64)
+    };
+    rec.insert("version_count".into(), version_count);
     let latest = t.versions.first();
     rec.insert(
         "latest_version".into(),
@@ -1366,6 +1374,10 @@ fn builtin_biocontainers_info(args: Vec<Value>) -> Result<Value> {
     let tool = api_call(&format!("biocontainers_info(\"{name}\")"), || {
         BIOCONTAINERS.with(|c| c.tool_info(name))
     })?;
+    Ok(bc_tool_to_info(&tool))
+}
+
+fn bc_tool_to_info(tool: &bl_apis::biocontainers::Tool) -> Value {
     let mut rec = RecordMap::new();
     rec.insert("name".into(), Value::Str(tool.name.clone()));
     rec.insert("description".into(), Value::Str(tool.description.clone()));
@@ -1420,7 +1432,15 @@ fn builtin_biocontainers_info(args: Vec<Value>) -> Result<Value> {
             .map(|v| Value::Str(v.name.clone()))
             .unwrap_or(Value::Nil),
     );
-    Ok(Value::Record((rec).into()))
+    rec.insert(
+        "latest_image".into(),
+        tool.versions
+            .first()
+            .and_then(|v| v.images.first())
+            .map(|img| Value::Str(bc_image_uri(img)))
+            .unwrap_or(Value::Nil),
+    );
+    Value::Record((rec).into())
 }
 
 fn builtin_biocontainers_versions(args: Vec<Value>) -> Result<Value> {
@@ -2667,4 +2687,87 @@ fn builtin_paper_score(args: Vec<Value>) -> Result<Value> {
         Value::List((indicators).into()),
     );
     Ok(Value::Record((map).into()))
+}
+
+#[cfg(test)]
+mod biocontainers_record_tests {
+    use super::*;
+    use bl_apis::biocontainers::{ContainerImage, Tool, ToolVersion};
+
+    fn tool(versions: Vec<ToolVersion>) -> Tool {
+        Tool {
+            id: "samtools".into(),
+            name: "samtools".into(),
+            description: "Tools for SAM/BAM".into(),
+            organization: "biocontainers".into(),
+            pulls: 0.0,
+            versions,
+            aliases: vec![],
+        }
+    }
+
+    fn version(name: &str) -> ToolVersion {
+        ToolVersion {
+            id: name.into(),
+            name: name.into(),
+            meta_version: None,
+            images: vec![ContainerImage {
+                registry_host: "quay.io".into(),
+                image_name: format!("biocontainers/samtools:{name}"),
+                image_type: "Docker".into(),
+                size: None,
+            }],
+        }
+    }
+
+    fn field(record: &Value, key: &str) -> Value {
+        match record {
+            Value::Record(map) => map
+                .get(key)
+                .cloned()
+                .unwrap_or_else(|| panic!("no field {key}")),
+            other => panic!("expected a record, got {other:?}"),
+        }
+    }
+
+    // Issue #40: a search hit carries no versions because search does not fetch
+    // them. Reporting 0 said the tool has none, when samtools has 141.
+    #[test]
+    fn a_search_hit_without_versions_reports_them_as_not_fetched() {
+        let hit = bc_tool_to_summary(&tool(vec![]));
+        assert!(matches!(field(&hit, "version_count"), Value::Nil));
+        assert!(matches!(field(&hit, "latest_version"), Value::Nil));
+        assert!(matches!(field(&hit, "latest_image"), Value::Nil));
+    }
+
+    #[test]
+    fn a_summary_with_versions_counts_them() {
+        let hit = bc_tool_to_summary(&tool(vec![version("1.19"), version("1.18")]));
+        assert!(matches!(field(&hit, "version_count"), Value::Int(2)));
+        assert!(matches!(field(&hit, "latest_version"), Value::Str(v) if v == "1.19"));
+    }
+
+    // Issue #40: every key of a search hit is also on the info record, so code
+    // written against one works on the other.
+    #[test]
+    fn the_info_record_has_every_key_of_a_search_hit() {
+        let t = tool(vec![version("1.19")]);
+        let (hit, info) = (bc_tool_to_summary(&t), bc_tool_to_info(&t));
+        let (Value::Record(hit), Value::Record(info)) = (hit, info) else {
+            panic!("expected records");
+        };
+        for key in hit.keys() {
+            assert!(info.contains_key(key), "info lacks {key}");
+        }
+        assert!(
+            matches!(info.get("latest_image"), Some(Value::Str(i)) if i == "quay.io/biocontainers/samtools:1.19")
+        );
+    }
+
+    // The info call does fetch versions, so there an empty list is a real zero.
+    #[test]
+    fn the_info_record_counts_zero_versions_as_zero() {
+        let info = bc_tool_to_info(&tool(vec![]));
+        assert!(matches!(field(&info, "version_count"), Value::Int(0)));
+    }
 }

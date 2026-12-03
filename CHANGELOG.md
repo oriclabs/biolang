@@ -9,6 +9,15 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- **BioContainers search no longer claims a tool has no versions.** A search
+  or popular hit reported `version_count: 0` because those calls do not fetch
+  versions. `version_count`, `latest_version` and `latest_image` are now `nil`
+  there, meaning "not fetched". `biocontainers_info` fills them in, and now
+  carries `latest_image` too, so a record from either call has the same
+  fields. (#40)
+
 ## [1.6.1] - 2026-12-03
 
 Upgrading from 1.6.0 or earlier runs the old upgrade code, which replaces
