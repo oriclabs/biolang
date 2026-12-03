@@ -320,54 +320,18 @@ pub fn builtin_registrations() -> Vec<(&'static str, Arity)> {
         ("sort_by", Arity::Exact(2)),
     ];
 
-    // Add table ops builtins
-    for (name, arity) in crate::table_ops::table_builtin_list() {
-        builtins.push((name, arity));
+    // Every module registers the names in its own list.
+    for module in modules() {
+        builtins.extend((module.list)());
     }
 
-    // Add stats/math/string builtins
-    for (name, arity) in crate::stats::stats_builtin_list() {
-        builtins.push((name, arity));
-    }
 
-    // Add JSON builtins
-    for (name, arity) in crate::json::json_builtin_list() {
-        builtins.push((name, arity));
-    }
 
-    // Add filesystem builtins (native only)
-    #[cfg(feature = "native")]
-    for (name, arity) in crate::fs::fs_builtin_list() {
-        builtins.push((name, arity));
-    }
 
-    // Named reference genome builds (native only: the registry is a file).
-    #[cfg(feature = "native")]
-    for (name, arity) in crate::references::reference_builtin_list() {
-        builtins.push((name, arity));
-    }
 
-    // Inline Python and R (native only: both spawn an interpreter).
-    #[cfg(feature = "native")]
-    for (name, arity) in crate::interop::interop_builtin_list() {
-        builtins.push((name, arity));
-    }
 
-    // Add HTTP builtins (native only)
-    #[cfg(feature = "native")]
-    for (name, arity) in crate::http::http_builtin_list() {
-        builtins.push((name, arity));
-    }
 
-    // Add regex builtins
-    for (name, arity) in crate::regex_ops::regex_builtin_list() {
-        builtins.push((name, arity));
-    }
 
-    // Add CSV/TSV builtins
-    for (name, arity) in crate::csv::csv_builtin_list() {
-        builtins.push((name, arity));
-    }
 
     // Add inline utility builtins
     builtins.push(("env", Arity::Exact(1)));
@@ -387,217 +351,30 @@ pub fn builtin_registrations() -> Vec<(&'static str, Arity)> {
         builtins.push(("config", Arity::Range(0, 1)));
     }
 
-    // Add plot builtins
-    for (name, arity) in crate::plot::plot_builtin_list() {
-        builtins.push((name, arity));
-    }
 
-    // Add viz builtins
-    for (name, arity) in crate::viz::viz_builtin_list() {
-        builtins.push((name, arity));
-    }
 
-    // Add bio_plots builtins
-    for (name, arity) in crate::bio_plots::bio_plots_builtin_list() {
-        builtins.push((name, arity));
-    }
 
-    // Add matrix builtins
-    for (name, arity) in crate::matrix::matrix_builtin_list() {
-        builtins.push((name, arity));
-    }
 
-    // Add enrichment builtins (native only — reads GMT files)
-    #[cfg(feature = "native")]
-    for (name, arity) in crate::enrich::enrich_builtin_list() {
-        builtins.push((name, arity));
-    }
 
-    // Add graph builtins
-    for (name, arity) in crate::graph::graph_builtin_list() {
-        builtins.push((name, arity));
-    }
 
-    // Add container builtins (native only — subprocess + network)
-    #[cfg(feature = "native")]
-    for (name, arity) in crate::container::container_builtin_list() {
-        builtins.push((name, arity));
-    }
 
-    // Add provenance / backend-selection builtins (native only — subprocess + fs)
-    #[cfg(feature = "native")]
-    for (name, arity) in crate::provenance::provenance_builtin_list() {
-        builtins.push((name, arity));
-    }
 
-    // Add AnnData .zarr I/O builtins (native only — filesystem + flate2)
-    #[cfg(feature = "native")]
-    for (name, arity) in crate::anndata_zarr::anndata_builtin_list() {
-        builtins.push((name, arity));
-    }
 
-    // Add LLM chat builtins (native only — HTTP to API providers)
-    #[cfg(feature = "native")]
-    for (name, arity) in crate::llm::llm_builtin_list() {
-        builtins.push((name, arity));
-    }
 
-    // Add transfer protocol builtins (native only — FTP, SFTP, S3, etc.)
-    #[cfg(feature = "native")]
-    for (name, arity) in crate::transfer::transfer_builtin_list() {
-        builtins.push((name, arity));
-    }
 
-    // Add Nextflow parser builtins (native only — reads .nf files)
-    #[cfg(feature = "native")]
-    for (name, arity) in crate::nf_parse::nf_parse_builtin_list() {
-        builtins.push((name, arity));
-    }
 
-    // Add notification builtins (native only — webhook/SMTP)
-    #[cfg(feature = "native")]
-    for (name, arity) in crate::notify::notify_builtin_list() {
-        builtins.push((name, arity));
-    }
 
-    // Add SQLite builtins (native only)
-    #[cfg(feature = "native")]
-    for (name, arity) in crate::sqlite::sqlite_builtin_list() {
-        builtins.push((name, arity));
-    }
 
-    // Add Parquet builtins (native only)
-    #[cfg(feature = "native")]
-    for (name, arity) in crate::parquet::parquet_builtin_list() {
-        builtins.push((name, arity));
-    }
 
-    // Add hash builtins
-    for (name, arity) in crate::hash::hash_builtin_list() {
-        builtins.push((name, arity));
-    }
 
-    // Add datetime builtins
-    for (name, arity) in crate::datetime::datetime_builtin_list() {
-        builtins.push((name, arity));
-    }
 
-    // Add text processing builtins
-    for (name, arity) in crate::text_ops::text_builtin_list() {
-        builtins.push((name, arity));
-    }
 
-    // Add sparse matrix builtins
-    for (name, arity) in crate::sparse::sparse_builtin_list() {
-        builtins.push((name, arity));
-    }
 
-    // Add bio ops builtins (graph, phylo, dim reduction, clustering, diff expr)
-    for (name, arity) in crate::bio_ops::bio_ops_builtin_list() {
-        builtins.push((name, arity));
-    }
 
-    // Add markdown/HTML export builtins
-    for (name, arity) in crate::markdown::markdown_builtin_list() {
-        builtins.push((name, arity));
-    }
 
-    // Add core sequence builtins (WASM-safe — pure string transforms via bio_core)
-    for (name, arity) in crate::seq::seq_builtin_list() {
-        builtins.push((name, arity));
-    }
 
-    // Add single-cell / CNV / tumour-purity builtins (Sections 6 + 7)
-    for (name, arity) in crate::singlecell::singlecell_builtin_list() {
-        builtins.push((name, arity));
-    }
 
-    // Tier-1 domain builtins: variants, bulk RNA-seq, phylogenetics, ChIP-seq, microbiome
-    for (name, arity) in crate::variants::variants_builtin_list() {
-        builtins.push((name, arity));
-    }
-    for (name, arity) in crate::rnaseq::rnaseq_builtin_list() {
-        builtins.push((name, arity));
-    }
-    for (name, arity) in crate::phylo::phylo_builtin_list() {
-        builtins.push((name, arity));
-    }
-    for (name, arity) in crate::chipseq::chipseq_builtin_list() {
-        builtins.push((name, arity));
-    }
-    for (name, arity) in crate::microbiome::microbiome_builtin_list() {
-        builtins.push((name, arity));
-    }
-    // Tier-2 full-Rust builtins: statistics, qpcr, proteomics, methylation, structure, network, popgen
-    for (name, arity) in crate::statistics::statistics_builtin_list() {
-        builtins.push((name, arity));
-    }
-    for (name, arity) in crate::qpcr::qpcr_builtin_list() {
-        builtins.push((name, arity));
-    }
-    for (name, arity) in crate::proteomics::proteomics_builtin_list() {
-        builtins.push((name, arity));
-    }
-    for (name, arity) in crate::methylation::methylation_builtin_list() {
-        builtins.push((name, arity));
-    }
-    for (name, arity) in crate::structure::structure_builtin_list() {
-        builtins.push((name, arity));
-    }
-    for (name, arity) in crate::network::network_builtin_list() {
-        builtins.push((name, arity));
-    }
-    for (name, arity) in crate::popgen::popgen_builtin_list() {
-        builtins.push((name, arity));
-    }
-    // Tier-3 full-Rust builtins: crispr, immune, deconvolution, metabolomics, longread, motif
-    for (name, arity) in crate::crispr::crispr_builtin_list() {
-        builtins.push((name, arity));
-    }
-    for (name, arity) in crate::immune::immune_builtin_list() {
-        builtins.push((name, arity));
-    }
-    for (name, arity) in crate::deconvolution::deconvolution_builtin_list() {
-        builtins.push((name, arity));
-    }
-    for (name, arity) in crate::metabolomics::metabolomics_builtin_list() {
-        builtins.push((name, arity));
-    }
-    for (name, arity) in crate::longread::longread_builtin_list() {
-        builtins.push((name, arity));
-    }
-    for (name, arity) in crate::motif::motif_builtin_list() {
-        builtins.push((name, arity));
-    }
-    for (name, arity) in crate::hmm::hmm_builtin_list() {
-        builtins.push((name, arity));
-    }
-    // Tier-4 full-Rust builtins: cnv, hic, atac, drug, gwas, annotation
-    for (name, arity) in crate::cnv::cnv_builtin_list() {
-        builtins.push((name, arity));
-    }
-    for (name, arity) in crate::hic::hic_builtin_list() {
-        builtins.push((name, arity));
-    }
-    for (name, arity) in crate::atac::atac_builtin_list() {
-        builtins.push((name, arity));
-    }
-    for (name, arity) in crate::drug::drug_builtin_list() {
-        builtins.push((name, arity));
-    }
-    for (name, arity) in crate::gwas::gwas_builtin_list() {
-        builtins.push((name, arity));
-    }
-    for (name, arity) in crate::annotation::annotation_builtin_list() {
-        builtins.push((name, arity));
-    }
 
-    // Add NCBI E-utilities builtins (WASM-safe — uses fetch hook for browser API calls)
-    // On native builds these are shadowed by the full apis.rs builtins registered above.
-    #[cfg(not(feature = "native"))]
-    for (name, arity) in crate::ncbi_wasm::ncbi_wasm_builtin_list() {
-        builtins.push((name, arity));
-    }
 
     // GAP 1: Coordinate system builtins
     builtins.extend_from_slice(&[
@@ -697,16 +474,7 @@ pub fn builtin_registrations() -> Vec<(&'static str, Arity)> {
             builtins.push((name, arity));
         }
     }
-    #[cfg(not(feature = "native"))]
-    for (name, arity) in crate::bio_wasm::bio_wasm_builtin_list() {
-        builtins.push((name, arity));
-    }
 
-    // Add bio API builtins (native only — typed clients for NCBI, Ensembl, UniProt, etc.)
-    #[cfg(feature = "native")]
-    for (name, arity) in crate::apis::apis_builtin_list() {
-        builtins.push((name, arity));
-    }
 
     // `rank` is overloaded for Matrix (one argument) and Table (two arguments).
     // Register the union arity after both modules so neither registration hides
@@ -2738,59 +2506,6 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                 .collect();
             Ok(Value::Str(s))
         }
-        // any, all, find, find_index are HOFs — handled in interpreter.rs
-        // try_call is a HOF — handled in interpreter.rs
-        // map, filter, reduce, sort are handled in interpreter (they take closures)
-        // Try module builtins, then table ops, then stats, then bio
-        _ if crate::text_ops::is_text_builtin(name) => {
-            crate::text_ops::call_text_builtin(name, args)
-        }
-        _ if crate::hash::is_hash_builtin(name) => crate::hash::call_hash_builtin(name, args),
-        _ if crate::datetime::is_datetime_builtin(name) => {
-            crate::datetime::call_datetime_builtin(name, args)
-        }
-        _ if crate::json::is_json_builtin(name) => crate::json::call_json_builtin(name, args),
-        #[cfg(feature = "native")]
-        _ if crate::fs::is_fs_builtin(name) => crate::fs::call_fs_builtin(name, args),
-        #[cfg(feature = "native")]
-        _ if crate::references::is_reference_builtin(name) => {
-            crate::references::call_reference_builtin(name, args)
-        }
-        #[cfg(feature = "native")]
-        _ if crate::interop::is_interop_builtin(name) => {
-            crate::interop::call_interop_builtin(name, args)
-        }
-        #[cfg(feature = "native")]
-        _ if crate::http::is_http_builtin(name) => crate::http::call_http_builtin(name, args),
-        _ if crate::regex_ops::is_regex_builtin(name) => {
-            crate::regex_ops::call_regex_builtin(name, args)
-        }
-        _ if crate::csv::is_csv_builtin(name) => crate::csv::call_csv_builtin(name, args),
-        #[cfg(feature = "native")]
-        _ if crate::parquet::is_parquet_builtin(name) => {
-            crate::parquet::call_parquet_builtin(name, args)
-        }
-        _ if crate::table_ops::is_table_builtin(name) => {
-            crate::table_ops::call_table_builtin(name, args)
-        }
-        _ if crate::hmm::is_hmm_builtin(name) => crate::hmm::call_hmm_builtin(name, args),
-        _ if crate::stats::is_stats_builtin(name) => crate::stats::call_stats_builtin(name, args),
-        _ if crate::plot::is_plot_builtin(name) => crate::plot::call_plot_builtin(name, args),
-        _ if crate::matrix::is_matrix_builtin(name) => {
-            crate::matrix::call_matrix_builtin(name, args)
-        }
-        _ if crate::bio_plots::is_bio_plots_builtin(name) => {
-            crate::bio_plots::call_bio_plots_builtin(name, args)
-        }
-        _ if crate::viz::is_viz_builtin(name) => crate::viz::call_viz_builtin(name, args),
-        // GAP 5: Sparse matrix operations
-        _ if crate::sparse::is_sparse_builtin(name) => {
-            crate::sparse::call_sparse_builtin(name, args)
-        }
-        // GAP 10: Bio operations (graph, phylo, dim reduction, clustering, diff expr)
-        _ if crate::bio_ops::is_bio_ops_builtin(name) => {
-            crate::bio_ops::call_bio_ops_builtin(name, args)
-        }
         // GAP 1: Coordinate system builtins
         "coord_bed" => builtin_coord_tag(args, "bed"),
         "coord_vcf" => builtin_coord_tag(args, "vcf"),
@@ -2833,7 +2548,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         "resume_checkpoint" => builtin_resume_checkpoint(args),
         // ── tee/tap/inspect: side-effect pass-through ──────────────
         // These are HOFs dispatched in interpreter.rs; these arms are fallbacks
-        "tee" | "tap" | "inspect" | "group_apply" => {
+        "tap" | "inspect" | "group_apply" => {
             Ok(args.into_iter().next().unwrap_or(Value::Nil))
         }
         // ── Bio type constructors ──────────────────────────────────
@@ -2858,122 +2573,14 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         "is_hom_alt" => builtin_variant_predicate(&args, "is_hom_alt"),
         "is_multiallelic" => builtin_variant_predicate(&args, "is_multiallelic"),
         "variant_type" => builtin_variant_type(&args),
-        "variant_summary" => builtin_variant_summary(&args),
         "tstv_ratio" => builtin_tstv_ratio(&args),
         "het_hom_ratio" => builtin_het_hom_ratio(&args),
         "parse_vcf_info" => builtin_parse_vcf_info(&args),
-        #[cfg(feature = "native")]
-        _ if crate::enrich::is_enrich_builtin(name) => {
-            crate::enrich::call_enrich_builtin(name, args)
-        }
-        #[cfg(feature = "native")]
-        _ if crate::apis::is_apis_builtin(name) => crate::apis::call_apis_builtin(name, args),
-        #[cfg(feature = "native")]
-        _ if crate::container::is_container_builtin(name) => {
-            crate::container::call_container_builtin(name, args)
-        }
-        #[cfg(feature = "native")]
-        _ if crate::provenance::is_provenance_builtin(name) => {
-            crate::provenance::call_provenance_builtin(name, args)
-        }
-        #[cfg(feature = "native")]
-        _ if crate::anndata_zarr::is_anndata_builtin(name) => {
-            crate::anndata_zarr::call_anndata_builtin(name, args)
-        }
-        #[cfg(feature = "native")]
-        _ if crate::llm::is_llm_builtin(name) => crate::llm::call_llm_builtin(name, args),
-        #[cfg(feature = "native")]
-        _ if crate::transfer::is_transfer_builtin(name) => {
-            crate::transfer::call_transfer_builtin(name, args)
-        }
-        #[cfg(feature = "native")]
-        _ if crate::nf_parse::is_nf_parse_builtin(name) => {
-            crate::nf_parse::call_nf_parse_builtin(name, args)
-        }
-        #[cfg(feature = "native")]
-        _ if crate::notify::is_notify_builtin(name) => {
-            crate::notify::call_notify_builtin(name, args)
-        }
-        #[cfg(feature = "native")]
-        _ if crate::sqlite::is_sqlite_builtin(name) => {
-            crate::sqlite::call_sqlite_builtin(name, args)
-        }
-        _ if crate::markdown::is_markdown_builtin(name) => {
-            crate::markdown::call_markdown_builtin(name, args)
-        }
-        _ if crate::graph::is_graph_builtin(name) => crate::graph::call_graph_builtin(name, args),
-        // Single-cell / CNV / tumour-purity builtins (Sections 6 + 7)
-        _ if crate::singlecell::is_singlecell_builtin(name) => {
-            crate::singlecell::call_singlecell_builtin(name, args)
-        }
-        // Tier-1 domain builtins
-        _ if crate::variants::is_variants_builtin(name) => {
-            crate::variants::call_variants_builtin(name, args)
-        }
-        _ if crate::rnaseq::is_rnaseq_builtin(name) => {
-            crate::rnaseq::call_rnaseq_builtin(name, args)
-        }
-        _ if crate::phylo::is_phylo_builtin(name) => crate::phylo::call_phylo_builtin(name, args),
-        _ if crate::chipseq::is_chipseq_builtin(name) => {
-            crate::chipseq::call_chipseq_builtin(name, args)
-        }
-        _ if crate::microbiome::is_microbiome_builtin(name) => {
-            crate::microbiome::call_microbiome_builtin(name, args)
-        }
-        // Tier-2 full-Rust builtins
-        _ if crate::statistics::is_statistics_builtin(name) => {
-            crate::statistics::call_statistics_builtin(name, args)
-        }
-        _ if crate::qpcr::is_qpcr_builtin(name) => crate::qpcr::call_qpcr_builtin(name, args),
-        _ if crate::proteomics::is_proteomics_builtin(name) => {
-            crate::proteomics::call_proteomics_builtin(name, args)
-        }
-        _ if crate::methylation::is_methylation_builtin(name) => {
-            crate::methylation::call_methylation_builtin(name, args)
-        }
-        _ if crate::structure::is_structure_builtin(name) => {
-            crate::structure::call_structure_builtin(name, args)
-        }
-        _ if crate::network::is_network_builtin(name) => {
-            crate::network::call_network_builtin(name, args)
-        }
-        _ if crate::popgen::is_popgen_builtin(name) => {
-            crate::popgen::call_popgen_builtin(name, args)
-        }
-        // Tier-3 full-Rust builtins
-        _ if crate::crispr::is_crispr_builtin(name) => {
-            crate::crispr::call_crispr_builtin(name, args)
-        }
-        _ if crate::immune::is_immune_builtin(name) => {
-            crate::immune::call_immune_builtin(name, args)
-        }
-        _ if crate::deconvolution::is_deconvolution_builtin(name) => {
-            crate::deconvolution::call_deconvolution_builtin(name, args)
-        }
-        _ if crate::metabolomics::is_metabolomics_builtin(name) => {
-            crate::metabolomics::call_metabolomics_builtin(name, args)
-        }
-        _ if crate::longread::is_longread_builtin(name) => {
-            crate::longread::call_longread_builtin(name, args)
-        }
-        _ if crate::motif::is_motif_builtin(name) => crate::motif::call_motif_builtin(name, args),
-        // Tier-4 full-Rust builtins
-        _ if crate::cnv::is_cnv_builtin(name) => crate::cnv::call_cnv_builtin(name, args),
-        _ if crate::hic::is_hic_builtin(name) => crate::hic::call_hic_builtin(name, args),
-        _ if crate::atac::is_atac_builtin(name) => crate::atac::call_atac_builtin(name, args),
-        _ if crate::drug::is_drug_builtin(name) => crate::drug::call_drug_builtin(name, args),
-        _ if crate::gwas::is_gwas_builtin(name) => crate::gwas::call_gwas_builtin(name, args),
-        _ if crate::annotation::is_annotation_builtin(name) => {
-            crate::annotation::call_annotation_builtin(name, args)
-        }
-        // Core sequence builtins (WASM-safe — transcribe, translate, gc_content, etc.)
-        _ if crate::seq::is_seq_builtin(name) => crate::seq::call_seq_builtin(name, args),
-        // NCBI E-utilities (WASM-safe — uses fetch hook for browser API calls)
-        // Only reached on WASM builds; on native, apis.rs handles these above.
-        #[cfg(not(feature = "native"))]
-        _ if crate::ncbi_wasm::is_ncbi_wasm_builtin(name) => {
-            crate::ncbi_wasm::call_ncbi_wasm_builtin(name, args)
-        }
+        // Everything else belongs to a module; the table says which.
+        _ if module_for(name).is_some() => match module_for(name) {
+            Some(module) => (module.call)(name, args),
+            None => unreachable!("module_for answered twice differently"),
+        },
         #[cfg(feature = "native")]
         _ => {
             let result = bl_bio::call_bio_builtin(name, args);
@@ -2988,10 +2595,6 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             } else {
                 result
             }
-        }
-        #[cfg(not(feature = "native"))]
-        _ if crate::bio_wasm::is_bio_wasm_builtin(name) => {
-            crate::bio_wasm::call_bio_wasm_builtin(name, args)
         }
         #[cfg(not(feature = "native"))]
         _ => {
@@ -4540,134 +4143,6 @@ fn builtin_variant_type(args: &[Value]) -> Result<Value> {
     Ok(Value::Str(name.to_string()))
 }
 
-fn builtin_variant_summary(args: &[Value]) -> Result<Value> {
-    let table = match &args[0] {
-        Value::Table(t) => t,
-        Value::List(items) => {
-            // List of Variants
-            let mut snp = 0u64;
-            let mut indel = 0u64;
-            let mut mnp = 0u64;
-            let mut other = 0u64;
-            let mut transitions = 0u64;
-            let mut transversions = 0u64;
-            let mut multiallelic = 0u64;
-            for item in items.iter() {
-                if let Value::Variant {
-                    ref_allele,
-                    alt_allele,
-                    ..
-                } = item
-                {
-                    if alt_allele.contains(',') {
-                        multiallelic += 1;
-                    }
-                    for alt in alt_allele.split(',') {
-                        match bl_core::bio_core::vcf_ops::classify_variant(ref_allele, alt) {
-                            bl_core::bio_core::VariantType::Snp => {
-                                snp += 1;
-                                if bl_core::bio_core::vcf_ops::is_transition(ref_allele, alt) {
-                                    transitions += 1;
-                                } else {
-                                    transversions += 1;
-                                }
-                            }
-                            bl_core::bio_core::VariantType::Indel => indel += 1,
-                            bl_core::bio_core::VariantType::Mnp => mnp += 1,
-                            bl_core::bio_core::VariantType::Other => other += 1,
-                        }
-                    }
-                }
-            }
-            let ts_tv = if transversions > 0 {
-                transitions as f64 / transversions as f64
-            } else {
-                0.0
-            };
-            let mut rec = RecordMap::new();
-            rec.insert(
-                "total".to_string(),
-                Value::Int((snp + indel + mnp + other) as i64),
-            );
-            rec.insert("snp".to_string(), Value::Int(snp as i64));
-            rec.insert("indel".to_string(), Value::Int(indel as i64));
-            rec.insert("mnp".to_string(), Value::Int(mnp as i64));
-            rec.insert("other".to_string(), Value::Int(other as i64));
-            rec.insert("transitions".to_string(), Value::Int(transitions as i64));
-            rec.insert(
-                "transversions".to_string(),
-                Value::Int(transversions as i64),
-            );
-            rec.insert("ts_tv_ratio".to_string(), Value::Float(ts_tv));
-            rec.insert("multiallelic".to_string(), Value::Int(multiallelic as i64));
-            return Ok(Value::Record((rec).into()));
-        }
-        other => {
-            return Err(BioLangError::type_error(
-                format!(
-                    "variant_summary() requires Table or List of Variants, got {}",
-                    other.type_of()
-                ),
-                None,
-            ))
-        }
-    };
-    // Table path: find ref/alt columns
-    let ref_idx = table
-        .col_index("ref")
-        .or_else(|| table.col_index("ref_allele"));
-    let alt_idx = table
-        .col_index("alt")
-        .or_else(|| table.col_index("alt_allele"));
-    let (ref_idx, alt_idx) = match (ref_idx, alt_idx) {
-        (Some(r), Some(a)) => (r, a),
-        _ => {
-            return Err(BioLangError::runtime(
-                ErrorKind::TypeError,
-                "variant_summary() requires 'ref' and 'alt' columns",
-                None,
-            ))
-        }
-    };
-    let mut variants: Vec<(&str, Vec<&str>)> = Vec::new();
-    for row in &table.rows {
-        let ref_a = match &row[ref_idx] {
-            Value::Str(s) => s.as_str(),
-            _ => continue,
-        };
-        let alt_a = match &row[alt_idx] {
-            Value::Str(s) => s.as_str(),
-            _ => continue,
-        };
-        let alts: Vec<&str> = alt_a.split(',').collect();
-        variants.push((ref_a, alts));
-    }
-    let pairs: Vec<(&str, &[&str])> = variants.iter().map(|(r, a)| (*r, a.as_slice())).collect();
-    let summary = bl_core::bio_core::vcf_ops::summarize_variants(&pairs);
-    let mut rec = RecordMap::new();
-    rec.insert(
-        "total".to_string(),
-        Value::Int((summary.snp + summary.indel + summary.mnp + summary.other) as i64),
-    );
-    rec.insert("snp".to_string(), Value::Int(summary.snp as i64));
-    rec.insert("indel".to_string(), Value::Int(summary.indel as i64));
-    rec.insert("mnp".to_string(), Value::Int(summary.mnp as i64));
-    rec.insert("other".to_string(), Value::Int(summary.other as i64));
-    rec.insert(
-        "transitions".to_string(),
-        Value::Int(summary.transitions as i64),
-    );
-    rec.insert(
-        "transversions".to_string(),
-        Value::Int(summary.transversions as i64),
-    );
-    rec.insert("ts_tv_ratio".to_string(), Value::Float(summary.ts_tv_ratio));
-    rec.insert(
-        "multiallelic".to_string(),
-        Value::Int(summary.multiallelic as i64),
-    );
-    Ok(Value::Record((rec).into()))
-}
 
 fn builtin_tstv_ratio(args: &[Value]) -> Result<Value> {
     let items = match &args[0] {
@@ -6864,4 +6339,458 @@ fn builtin_resume_checkpoint(args: Vec<Value>) -> Result<Value> {
         }
     }
     Ok(Value::Nil)
+}
+
+// ── Builtin modules ─────────────────────────────────────────────────────
+
+/// One module of builtins: the names it registers, the names it answers
+/// for, and how it runs them.
+pub(crate) struct Module {
+    pub(crate) name: &'static str,
+    pub(crate) list: fn() -> Vec<(&'static str, Arity)>,
+    pub(crate) claims: fn(&str) -> bool,
+    pub(crate) call: fn(&str, Vec<Value>) -> Result<Value>,
+}
+
+struct ModuleTable {
+    modules: Vec<Module>,
+    /// Registered name -> index of the module that runs it.
+    owner: std::collections::HashMap<&'static str, usize>,
+}
+
+fn module_table() -> &'static ModuleTable {
+    static TABLE: std::sync::OnceLock<ModuleTable> = std::sync::OnceLock::new();
+    TABLE.get_or_init(|| {
+        let modules = modules();
+        let mut owner = std::collections::HashMap::new();
+        for (index, module) in modules.iter().enumerate() {
+            for (name, _) in (module.list)() {
+                owner.entry(name).or_insert(index);
+            }
+        }
+        ModuleTable { modules, owner }
+    })
+}
+
+/// The module that runs `name`, if any does. A registered name is found by
+/// one lookup; a name a module answers for without registering (an alias)
+/// falls back to asking each module in order.
+pub(crate) fn module_for(name: &str) -> Option<&'static Module> {
+    let table = module_table();
+    match table.owner.get(name) {
+        Some(index) => table.modules.get(*index),
+        None => table.modules.iter().find(|module| (module.claims)(name)),
+    }
+}
+
+/// Every builtin module, in the order a call is offered to them. The first
+/// module that claims a name runs it.
+pub(crate) fn modules() -> Vec<Module> {
+    vec![
+        Module {
+            name: "text_ops",
+            list: crate::text_ops::text_builtin_list,
+            claims: crate::text_ops::is_text_builtin,
+            call: crate::text_ops::call_text_builtin,
+        },
+        Module {
+            name: "hash",
+            list: crate::hash::hash_builtin_list,
+            claims: crate::hash::is_hash_builtin,
+            call: crate::hash::call_hash_builtin,
+        },
+        Module {
+            name: "datetime",
+            list: crate::datetime::datetime_builtin_list,
+            claims: crate::datetime::is_datetime_builtin,
+            call: crate::datetime::call_datetime_builtin,
+        },
+        Module {
+            name: "json",
+            list: crate::json::json_builtin_list,
+            claims: crate::json::is_json_builtin,
+            call: crate::json::call_json_builtin,
+        },
+        #[cfg(feature = "native")]
+        Module {
+            name: "fs",
+            list: crate::fs::fs_builtin_list,
+            claims: crate::fs::is_fs_builtin,
+            call: crate::fs::call_fs_builtin,
+        },
+        #[cfg(feature = "native")]
+        Module {
+            name: "references",
+            list: crate::references::reference_builtin_list,
+            claims: crate::references::is_reference_builtin,
+            call: crate::references::call_reference_builtin,
+        },
+        #[cfg(feature = "native")]
+        Module {
+            name: "interop",
+            list: crate::interop::interop_builtin_list,
+            claims: crate::interop::is_interop_builtin,
+            call: crate::interop::call_interop_builtin,
+        },
+        #[cfg(feature = "native")]
+        Module {
+            name: "http",
+            list: crate::http::http_builtin_list,
+            claims: crate::http::is_http_builtin,
+            call: crate::http::call_http_builtin,
+        },
+        Module {
+            name: "regex_ops",
+            list: crate::regex_ops::regex_builtin_list,
+            claims: crate::regex_ops::is_regex_builtin,
+            call: crate::regex_ops::call_regex_builtin,
+        },
+        Module {
+            name: "csv",
+            list: crate::csv::csv_builtin_list,
+            claims: crate::csv::is_csv_builtin,
+            call: crate::csv::call_csv_builtin,
+        },
+        #[cfg(feature = "native")]
+        Module {
+            name: "parquet",
+            list: crate::parquet::parquet_builtin_list,
+            claims: crate::parquet::is_parquet_builtin,
+            call: crate::parquet::call_parquet_builtin,
+        },
+        Module {
+            name: "table_ops",
+            list: crate::table_ops::table_builtin_list,
+            claims: crate::table_ops::is_table_builtin,
+            call: crate::table_ops::call_table_builtin,
+        },
+        Module {
+            name: "hmm",
+            list: crate::hmm::hmm_builtin_list,
+            claims: crate::hmm::is_hmm_builtin,
+            call: crate::hmm::call_hmm_builtin,
+        },
+        Module {
+            name: "stats",
+            list: crate::stats::stats_builtin_list,
+            claims: crate::stats::is_stats_builtin,
+            call: crate::stats::call_stats_builtin,
+        },
+        Module {
+            name: "plot",
+            list: crate::plot::plot_builtin_list,
+            claims: crate::plot::is_plot_builtin,
+            call: crate::plot::call_plot_builtin,
+        },
+        Module {
+            name: "matrix",
+            list: crate::matrix::matrix_builtin_list,
+            claims: crate::matrix::is_matrix_builtin,
+            call: crate::matrix::call_matrix_builtin,
+        },
+        Module {
+            name: "bio_plots",
+            list: crate::bio_plots::bio_plots_builtin_list,
+            claims: crate::bio_plots::is_bio_plots_builtin,
+            call: crate::bio_plots::call_bio_plots_builtin,
+        },
+        Module {
+            name: "viz",
+            list: crate::viz::viz_builtin_list,
+            claims: crate::viz::is_viz_builtin,
+            call: crate::viz::call_viz_builtin,
+        },
+        Module {
+            name: "sparse",
+            list: crate::sparse::sparse_builtin_list,
+            claims: crate::sparse::is_sparse_builtin,
+            call: crate::sparse::call_sparse_builtin,
+        },
+        Module {
+            name: "bio_ops",
+            list: crate::bio_ops::bio_ops_builtin_list,
+            claims: crate::bio_ops::is_bio_ops_builtin,
+            call: crate::bio_ops::call_bio_ops_builtin,
+        },
+        #[cfg(feature = "native")]
+        Module {
+            name: "enrich",
+            list: crate::enrich::enrich_builtin_list,
+            claims: crate::enrich::is_enrich_builtin,
+            call: crate::enrich::call_enrich_builtin,
+        },
+        #[cfg(feature = "native")]
+        Module {
+            name: "apis",
+            list: crate::apis::apis_builtin_list,
+            claims: crate::apis::is_apis_builtin,
+            call: crate::apis::call_apis_builtin,
+        },
+        #[cfg(feature = "native")]
+        Module {
+            name: "container",
+            list: crate::container::container_builtin_list,
+            claims: crate::container::is_container_builtin,
+            call: crate::container::call_container_builtin,
+        },
+        #[cfg(feature = "native")]
+        Module {
+            name: "provenance",
+            list: crate::provenance::provenance_builtin_list,
+            claims: crate::provenance::is_provenance_builtin,
+            call: crate::provenance::call_provenance_builtin,
+        },
+        #[cfg(feature = "native")]
+        Module {
+            name: "anndata_zarr",
+            list: crate::anndata_zarr::anndata_builtin_list,
+            claims: crate::anndata_zarr::is_anndata_builtin,
+            call: crate::anndata_zarr::call_anndata_builtin,
+        },
+        #[cfg(feature = "native")]
+        Module {
+            name: "llm",
+            list: crate::llm::llm_builtin_list,
+            claims: crate::llm::is_llm_builtin,
+            call: crate::llm::call_llm_builtin,
+        },
+        #[cfg(feature = "native")]
+        Module {
+            name: "transfer",
+            list: crate::transfer::transfer_builtin_list,
+            claims: crate::transfer::is_transfer_builtin,
+            call: crate::transfer::call_transfer_builtin,
+        },
+        #[cfg(feature = "native")]
+        Module {
+            name: "nf_parse",
+            list: crate::nf_parse::nf_parse_builtin_list,
+            claims: crate::nf_parse::is_nf_parse_builtin,
+            call: crate::nf_parse::call_nf_parse_builtin,
+        },
+        #[cfg(feature = "native")]
+        Module {
+            name: "notify",
+            list: crate::notify::notify_builtin_list,
+            claims: crate::notify::is_notify_builtin,
+            call: crate::notify::call_notify_builtin,
+        },
+        #[cfg(feature = "native")]
+        Module {
+            name: "sqlite",
+            list: crate::sqlite::sqlite_builtin_list,
+            claims: crate::sqlite::is_sqlite_builtin,
+            call: crate::sqlite::call_sqlite_builtin,
+        },
+        Module {
+            name: "markdown",
+            list: crate::markdown::markdown_builtin_list,
+            claims: crate::markdown::is_markdown_builtin,
+            call: crate::markdown::call_markdown_builtin,
+        },
+        Module {
+            name: "graph",
+            list: crate::graph::graph_builtin_list,
+            claims: crate::graph::is_graph_builtin,
+            call: crate::graph::call_graph_builtin,
+        },
+        Module {
+            name: "singlecell",
+            list: crate::singlecell::singlecell_builtin_list,
+            claims: crate::singlecell::is_singlecell_builtin,
+            call: crate::singlecell::call_singlecell_builtin,
+        },
+        Module {
+            name: "variants",
+            list: crate::variants::variants_builtin_list,
+            claims: crate::variants::is_variants_builtin,
+            call: crate::variants::call_variants_builtin,
+        },
+        Module {
+            name: "rnaseq",
+            list: crate::rnaseq::rnaseq_builtin_list,
+            claims: crate::rnaseq::is_rnaseq_builtin,
+            call: crate::rnaseq::call_rnaseq_builtin,
+        },
+        Module {
+            name: "phylo",
+            list: crate::phylo::phylo_builtin_list,
+            claims: crate::phylo::is_phylo_builtin,
+            call: crate::phylo::call_phylo_builtin,
+        },
+        Module {
+            name: "chipseq",
+            list: crate::chipseq::chipseq_builtin_list,
+            claims: crate::chipseq::is_chipseq_builtin,
+            call: crate::chipseq::call_chipseq_builtin,
+        },
+        Module {
+            name: "microbiome",
+            list: crate::microbiome::microbiome_builtin_list,
+            claims: crate::microbiome::is_microbiome_builtin,
+            call: crate::microbiome::call_microbiome_builtin,
+        },
+        Module {
+            name: "statistics",
+            list: crate::statistics::statistics_builtin_list,
+            claims: crate::statistics::is_statistics_builtin,
+            call: crate::statistics::call_statistics_builtin,
+        },
+        Module {
+            name: "qpcr",
+            list: crate::qpcr::qpcr_builtin_list,
+            claims: crate::qpcr::is_qpcr_builtin,
+            call: crate::qpcr::call_qpcr_builtin,
+        },
+        Module {
+            name: "proteomics",
+            list: crate::proteomics::proteomics_builtin_list,
+            claims: crate::proteomics::is_proteomics_builtin,
+            call: crate::proteomics::call_proteomics_builtin,
+        },
+        Module {
+            name: "methylation",
+            list: crate::methylation::methylation_builtin_list,
+            claims: crate::methylation::is_methylation_builtin,
+            call: crate::methylation::call_methylation_builtin,
+        },
+        Module {
+            name: "structure",
+            list: crate::structure::structure_builtin_list,
+            claims: crate::structure::is_structure_builtin,
+            call: crate::structure::call_structure_builtin,
+        },
+        Module {
+            name: "network",
+            list: crate::network::network_builtin_list,
+            claims: crate::network::is_network_builtin,
+            call: crate::network::call_network_builtin,
+        },
+        Module {
+            name: "popgen",
+            list: crate::popgen::popgen_builtin_list,
+            claims: crate::popgen::is_popgen_builtin,
+            call: crate::popgen::call_popgen_builtin,
+        },
+        Module {
+            name: "crispr",
+            list: crate::crispr::crispr_builtin_list,
+            claims: crate::crispr::is_crispr_builtin,
+            call: crate::crispr::call_crispr_builtin,
+        },
+        Module {
+            name: "immune",
+            list: crate::immune::immune_builtin_list,
+            claims: crate::immune::is_immune_builtin,
+            call: crate::immune::call_immune_builtin,
+        },
+        Module {
+            name: "deconvolution",
+            list: crate::deconvolution::deconvolution_builtin_list,
+            claims: crate::deconvolution::is_deconvolution_builtin,
+            call: crate::deconvolution::call_deconvolution_builtin,
+        },
+        Module {
+            name: "metabolomics",
+            list: crate::metabolomics::metabolomics_builtin_list,
+            claims: crate::metabolomics::is_metabolomics_builtin,
+            call: crate::metabolomics::call_metabolomics_builtin,
+        },
+        Module {
+            name: "longread",
+            list: crate::longread::longread_builtin_list,
+            claims: crate::longread::is_longread_builtin,
+            call: crate::longread::call_longread_builtin,
+        },
+        Module {
+            name: "motif",
+            list: crate::motif::motif_builtin_list,
+            claims: crate::motif::is_motif_builtin,
+            call: crate::motif::call_motif_builtin,
+        },
+        Module {
+            name: "cnv",
+            list: crate::cnv::cnv_builtin_list,
+            claims: crate::cnv::is_cnv_builtin,
+            call: crate::cnv::call_cnv_builtin,
+        },
+        Module {
+            name: "hic",
+            list: crate::hic::hic_builtin_list,
+            claims: crate::hic::is_hic_builtin,
+            call: crate::hic::call_hic_builtin,
+        },
+        Module {
+            name: "atac",
+            list: crate::atac::atac_builtin_list,
+            claims: crate::atac::is_atac_builtin,
+            call: crate::atac::call_atac_builtin,
+        },
+        Module {
+            name: "drug",
+            list: crate::drug::drug_builtin_list,
+            claims: crate::drug::is_drug_builtin,
+            call: crate::drug::call_drug_builtin,
+        },
+        Module {
+            name: "gwas",
+            list: crate::gwas::gwas_builtin_list,
+            claims: crate::gwas::is_gwas_builtin,
+            call: crate::gwas::call_gwas_builtin,
+        },
+        Module {
+            name: "annotation",
+            list: crate::annotation::annotation_builtin_list,
+            claims: crate::annotation::is_annotation_builtin,
+            call: crate::annotation::call_annotation_builtin,
+        },
+        Module {
+            name: "seq",
+            list: crate::seq::seq_builtin_list,
+            claims: crate::seq::is_seq_builtin,
+            call: crate::seq::call_seq_builtin,
+        },
+        #[cfg(not(feature = "native"))]
+        Module {
+            name: "ncbi_wasm",
+            list: crate::ncbi_wasm::ncbi_wasm_builtin_list,
+            claims: crate::ncbi_wasm::is_ncbi_wasm_builtin,
+            call: crate::ncbi_wasm::call_ncbi_wasm_builtin,
+        },
+        #[cfg(not(feature = "native"))]
+        Module {
+            name: "bio_wasm",
+            list: crate::bio_wasm::bio_wasm_builtin_list,
+            claims: crate::bio_wasm::is_bio_wasm_builtin,
+            call: crate::bio_wasm::call_bio_wasm_builtin,
+        },
+    ]
+}
+
+#[cfg(test)]
+mod module_table_tests {
+    use super::modules;
+
+    /// A module must answer for every name it registers, and for no name
+    /// another module registers; otherwise a call lands somewhere other than
+    /// where its arity came from.
+    #[test]
+    fn each_module_answers_for_exactly_the_names_it_registers() {
+        let table = modules();
+        let mut wrong = Vec::new();
+        for (index, module) in table.iter().enumerate() {
+            for (name, _) in (module.list)() {
+                if !(module.claims)(name) {
+                    wrong.push(format!("{}: registers {name} but does not answer for it", module.name));
+                }
+                if let Some(earlier) = table[..index].iter().find(|m| (m.claims)(name)) {
+                    wrong.push(format!(
+                        "{}: registers {name}, but {} answers first",
+                        module.name, earlier.name
+                    ));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{} problems:\n{}", wrong.len(), wrong.join("\n"));
+    }
 }

@@ -159,6 +159,7 @@ pub fn stats_builtin_list() -> Vec<(&'static str, Arity)> {
         ("ks_test", Arity::Exact(2)),
         ("spearman", Arity::Exact(2)),
         ("kendall", Arity::Exact(2)),
+        ("kaplan_meier", Arity::Range(1, 2)),
         ("cox_ph", Arity::Exact(3)),
         ("mean_phred", Arity::Exact(1)),
         ("min_phred", Arity::Exact(1)),

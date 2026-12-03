@@ -76,7 +76,6 @@ pub fn bio_plots_builtin_list() -> Vec<(&'static str, Arity)> {
         ("cnv_plot", Arity::Range(1, 2)),
         ("violin", Arity::Range(1, 2)),
         ("density", Arity::Range(1, 2)),
-        ("kaplan_meier", Arity::Range(1, 2)),
         ("forest_plot", Arity::Range(1, 2)),
         ("roc_curve", Arity::Range(1, 2)),
         ("clustered_heatmap", Arity::Range(1, 2)),
