@@ -363,6 +363,11 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A software renderer no longer counts as a GPU.** On a machine whose only
+  graphics adapter is a CPU emulation (Windows' Basic Render Driver, llvmpipe),
+  `BIOLANG_GPU=auto` picked it up; it is slower than the CPU path and could
+  crash. Such adapters are now skipped and the CPU path is used.
+
 - **Records compare by content.** `{a: 1} == {a: 1}` was `false`; records and
   maps are now equal when their fields are, whatever order they were written
   in.

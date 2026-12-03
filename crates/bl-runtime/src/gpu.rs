@@ -284,6 +284,13 @@ fn main(
 }
 "#;
 
+    /// A software adapter (Windows' Basic Render Driver, llvmpipe) emulates a
+    /// GPU on the CPU. It is slower than the f64 CPU path it would replace and
+    /// less dependable, so it never counts as an available GPU.
+    pub(super) fn is_software_adapter(device_type: wgpu::DeviceType) -> bool {
+        device_type == wgpu::DeviceType::Cpu
+    }
+
     fn initialise() -> State {
         let enabled = match policy_enabled() {
             Ok(value) => value,
@@ -345,6 +352,21 @@ fn main(
                 }
             };
         let adapter_info = adapter.get_info();
+        if is_software_adapter(adapter_info.device_type) {
+            return State {
+                info: GpuInfo {
+                    compiled: true,
+                    enabled: true,
+                    available: false,
+                    adapter: Some(adapter_info.name),
+                    backend: Some(format!("{:?}", adapter_info.backend)),
+                    device_type: Some(format!("{:?}", adapter_info.device_type)),
+                    driver: Some(adapter_info.driver),
+                    reason: "only a software adapter found; CPU fallback selected".to_string(),
+                },
+                context: None,
+            };
+        }
         let limits = wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits());
         let requested = pollster::block_on(adapter.request_device(
             &wgpu::DeviceDescriptor {
@@ -847,6 +869,20 @@ mod tests {
                 let expected = left[row][0] * feature[0] + left[row][1] * feature[1];
                 assert!((got[component][row] - expected).abs() < 1e-5);
             }
+        }
+    }
+
+    #[cfg(feature = "gpu")]
+    #[test]
+    fn a_software_adapter_is_not_an_available_gpu() {
+        assert!(super::enabled::is_software_adapter(wgpu::DeviceType::Cpu));
+        for hardware in [
+            wgpu::DeviceType::DiscreteGpu,
+            wgpu::DeviceType::IntegratedGpu,
+            wgpu::DeviceType::VirtualGpu,
+            wgpu::DeviceType::Other,
+        ] {
+            assert!(!super::enabled::is_software_adapter(hardware));
         }
     }
 
