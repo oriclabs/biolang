@@ -13,7 +13,7 @@ default-theme = "light"
 preferred-dark-theme = "ayu"
 git-repository-url = "https://github.com/oriclabs/biolang"
 additional-css = ["theme/print.css"]
-additional-js = ["theme/toolbar-buttons.js", "theme/book-runner.js"]
+additional-js = ["theme/book-runner.js"]
 
 [output.pdf]
 optional = true

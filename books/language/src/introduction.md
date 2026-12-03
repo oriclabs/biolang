@@ -1,7 +1,5 @@
 # Introduction
 
-> **Download PDF**: [The BioLang Programming Language (PDF)](../pdf/output.pdf)
-
 BioLang is a domain-specific language built for bioinformatics. It is not a general-purpose language that happens to have biology libraries — every feature, from its type system to its operators, exists because bioinformatics workflows demand it.
 
 ## Why a DSL?
