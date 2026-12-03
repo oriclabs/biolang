@@ -23,8 +23,6 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: workbench-pages
@@ -40,8 +38,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - uses: actions/configure-pages@v5
-
       - name: Build the workbench
         working-directory: desktop
         run: |
@@ -57,21 +53,14 @@ jobs:
       - name: Build the public pack catalog
         run: node scripts/build-packs.mjs --out desktop/dist/packs --public
 
-      - name: Verify the custom-domain artifact
+      - name: Verify the built site
         working-directory: desktop
         run: |
-          test "$(cat dist/CNAME)" = "workbench.lang.bio"
           test -f dist/index.html
           test -f dist/wasm/bl_wasm_bg.wasm
           test -f dist/packs/index.json
 
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: desktop/dist
-
-      # Cloudflare Pages serves this site at workbench.oriclabs.com. The step is skipped until the
-      # repository has CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID, so the
-      # build stays green either way.
+      # Cloudflare Pages serves this site at workbench.biolang.dev.
       - name: Publish to Cloudflare Pages
         if: env.CLOUDFLARE_API_TOKEN != '' && github.ref == 'refs/heads/main'
         uses: cloudflare/wrangler-action@v3
@@ -79,14 +68,3 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: pages deploy desktop/dist --project-name=biolang-workbench --branch=main
-
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Deploy
-        id: deployment
-        uses: actions/deploy-pages@v4
