@@ -101,6 +101,14 @@ output ready to commit. `git push --no-verify` skips it.
 - Include the BioLang version (`bl --version`)
 - Include a minimal reproducing script if possible
 
+The issue forms ask for these. Questions that are not bug reports can go
+through the [contact form](https://biolang.dev/contact.html).
+
+## Code of Conduct
+
+Everyone taking part is expected to follow the
+[Code of Conduct](CODE_OF_CONDUCT.md).
+
 ## License
 
 By contributing, you agree that your contributions will be licensed under the MIT License.
