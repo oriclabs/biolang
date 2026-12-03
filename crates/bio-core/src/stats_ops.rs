@@ -121,6 +121,7 @@ pub struct LinearRegressionResult {
 #[derive(Debug, Clone, Serialize)]
 pub struct LogisticRegressionResult {
     pub coefficients: Vec<f64>,
+    pub standard_errors: Vec<f64>,
     pub p_values: Vec<f64>,
     pub log_likelihood: f64,
     pub aic: f64,
@@ -217,6 +218,7 @@ pub struct KaplanMeierResult {
 #[derive(Debug, Clone, Serialize)]
 pub struct CoxPhResult {
     pub coefficients: Vec<f64>,
+    pub standard_errors: Vec<f64>,
     pub hazard_ratios: Vec<f64>,
     pub p_values: Vec<f64>,
     pub concordance: f64,
@@ -1899,67 +1901,79 @@ pub fn logistic_regression(x: &[f64], y: &[f64]) -> Result<LogisticRegressionRes
         }
     }
 
-    let mut beta = vec![0.0; 2];
-    let max_iter = 100;
-    let tolerance = 1e-6;
-
-    for _ in 0..max_iter {
-        let p: Vec<f64> = (0..x.len())
-            .map(|i| 1.0 / (1.0 + (-(beta[0] + beta[1] * x[i])).exp()))
-            .collect();
-        let mut gradient = [0.0; 2];
-        for (i, &xi) in x.iter().enumerate() {
-            let error = y[i] - p[i];
-            gradient[0] += error;
-            gradient[1] += error * xi;
+    // Newton-Raphson on both coefficients together. Stepping each coefficient
+    // by its own diagonal term ignores how strongly the intercept and slope
+    // trade off, so it crept towards the maximum and met its stopping rule
+    // early. The predictor is centred because that trade-off is what makes the
+    // 2 by 2 system ill-conditioned; the intercept is shifted back afterwards.
+    let n = x.len() as f64;
+    let centre = x.iter().sum::<f64>() / n;
+    let mut beta = [0.0f64; 2];
+    let information = |beta: &[f64; 2]| {
+        let mut gradient = [0.0f64; 2];
+        let mut h = [0.0f64; 3];
+        for (&xi, &yi) in x.iter().zip(y) {
+            let z = xi - centre;
+            let p = 1.0 / (1.0 + (-(beta[0] + beta[1] * z)).exp());
+            let w = p * (1.0 - p);
+            gradient[0] += yi - p;
+            gradient[1] += (yi - p) * z;
+            h[0] += w;
+            h[1] += w * z;
+            h[2] += w * z * z;
         }
-        let mut hessian = vec![vec![0.0; 2]; 2];
-        for (i, &xi) in x.iter().enumerate() {
-            let w = p[i] * (1.0 - p[i]);
-            hessian[0][0] += w;
-            hessian[0][1] += w * xi;
-            hessian[1][0] += w * xi;
-            hessian[1][1] += w * xi * xi;
+        (gradient, h)
+    };
+    for _ in 0..100 {
+        let (gradient, h) = information(&beta);
+        let det = h[0] * h[2] - h[1] * h[1];
+        if det.abs() <= 1e-300 {
+            break;
         }
         let delta = [
-            gradient[0] / hessian[0][0].max(1.0),
-            gradient[1] / hessian[1][1].max(1.0),
+            (h[2] * gradient[0] - h[1] * gradient[1]) / det,
+            (h[0] * gradient[1] - h[1] * gradient[0]) / det,
         ];
         beta[0] += delta[0];
         beta[1] += delta[1];
-        if delta[0].abs() < tolerance && delta[1].abs() < tolerance {
+        if delta[0].abs() < 1e-12 && delta[1].abs() < 1e-12 {
             break;
         }
     }
 
-    let mut log_likelihood = 0.0;
-    for (i, &xi) in x.iter().enumerate() {
-        let p_i = 1.0 / (1.0 + (-(beta[0] + beta[1] * xi)).exp());
-        log_likelihood += y[i] * p_i.ln() + (1.0 - y[i]) * (1.0 - p_i).ln();
-    }
-    let aic = 2.0 * beta.len() as f64 - 2.0 * log_likelihood;
+    let (_, h) = information(&beta);
+    let det = h[0] * h[2] - h[1] * h[1];
+    let slope = beta[1];
+    let intercept = beta[0] - slope * centre;
 
-    let mut hessian_final = vec![vec![0.0; 2]; 2];
-    for &xi in x {
-        let p_i = 1.0 / (1.0 + (-(beta[0] + beta[1] * xi)).exp());
-        let w = p_i * (1.0 - p_i);
-        hessian_final[0][0] += w;
-        hessian_final[0][1] += w * xi;
-        hessian_final[1][0] += w * xi;
-        hessian_final[1][1] += w * xi * xi;
+    let mut log_likelihood = 0.0;
+    for (&xi, &yi) in x.iter().zip(y) {
+        let p_i = 1.0 / (1.0 + (-(intercept + slope * xi)).exp());
+        log_likelihood += yi * p_i.ln() + (1.0 - yi) * (1.0 - p_i).ln();
     }
-    let det = hessian_final[0][0] * hessian_final[1][1] - hessian_final[0][1] * hessian_final[1][0];
-    let p_values = if det.abs() > 1e-12 {
-        let se0 = (hessian_final[1][1] / det).abs().sqrt();
-        let se1 = (hessian_final[0][0] / det).abs().sqrt();
-        let z0 = if se0 > 0.0 { beta[0] / se0 } else { 0.0 };
-        let z1 = if se1 > 0.0 { beta[1] / se1 } else { 0.0 };
-        vec![2.0 * normal_sf(z0.abs()), 2.0 * normal_sf(z1.abs())]
+    let aic = 2.0 * 2.0 - 2.0 * log_likelihood;
+
+    // Covariance of (centred intercept, slope) is the inverse information; the
+    // uncentred intercept is a0 - b * centre.
+    let (standard_errors, p_values) = if det.abs() > 1e-300 {
+        let var_a = h[2] / det;
+        let var_b = h[0] / det;
+        let cov_ab = -h[1] / det;
+        let var_intercept = var_a - 2.0 * centre * cov_ab + centre * centre * var_b;
+        let se0 = var_intercept.max(0.0).sqrt();
+        let se1 = var_b.max(0.0).sqrt();
+        let z0 = if se0 > 0.0 { intercept / se0 } else { 0.0 };
+        let z1 = if se1 > 0.0 { slope / se1 } else { 0.0 };
+        (
+            vec![se0, se1],
+            vec![2.0 * normal_sf(z0.abs()), 2.0 * normal_sf(z1.abs())],
+        )
     } else {
-        vec![f64::NAN; 2]
+        (vec![f64::NAN; 2], vec![f64::NAN; 2])
     };
     Ok(LogisticRegressionResult {
-        coefficients: beta,
+        coefficients: vec![intercept, slope],
+        standard_errors,
         p_values,
         log_likelihood,
         aic,
@@ -3039,8 +3053,16 @@ pub fn cox_ph(
         })
         .collect();
 
-    // Concordance index
-    let mut concordant = 0u64;
+    // Concordance index (Harrell's C). A pair is comparable when the subject
+    // with the shorter time had the event. Two subjects given the same
+    // predicted risk count as half concordant, as in R's
+    // `survival::concordance`; counting them as wrong put any model with a
+    // tied predictor, such as a single yes/no covariate, below one half.
+    let eta: Vec<f64> = covariates
+        .iter()
+        .map(|row| (0..p).map(|k| beta[k] * row[k]).sum())
+        .collect();
+    let mut concordant = 0.0f64;
     let mut total = 0u64;
     for i in 0..n {
         if !event[i] {
@@ -3048,23 +3070,24 @@ pub fn cox_ph(
         }
         for j in 0..n {
             if time[j] > time[i] {
-                let eta_i: f64 = (0..p).map(|k| beta[k] * covariates[i][k]).sum();
-                let eta_j: f64 = (0..p).map(|k| beta[k] * covariates[j][k]).sum();
                 total += 1;
-                if eta_i > eta_j {
-                    concordant += 1;
+                if eta[i] > eta[j] {
+                    concordant += 1.0;
+                } else if eta[i] == eta[j] {
+                    concordant += 0.5;
                 }
             }
         }
     }
     let concordance = if total > 0 {
-        concordant as f64 / total as f64
+        concordant / total as f64
     } else {
         0.5
     };
 
     Ok(CoxPhResult {
         coefficients: beta,
+        standard_errors: se,
         hazard_ratios,
         p_values,
         concordance,

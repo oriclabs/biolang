@@ -173,6 +173,8 @@ pub fn stats_builtin_list() -> Vec<(&'static str, Arity)> {
         ("dnorm", Arity::Range(1, 3)),
         ("pnorm", Arity::Range(1, 3)),
         ("qnorm", Arity::Range(1, 3)),
+        ("pt", Arity::Exact(2)),
+        ("qt", Arity::Exact(2)),
         ("dbinom", Arity::Exact(3)),
         ("pbinom", Arity::Exact(3)),
         ("dpois", Arity::Exact(2)),
@@ -364,6 +366,8 @@ pub fn is_stats_builtin(name: &str) -> bool {
             | "dnorm"
             | "pnorm"
             | "qnorm"
+            | "pt"
+            | "qt"
             | "dbinom"
             | "pbinom"
             | "dpois"
@@ -563,6 +567,8 @@ pub fn call_stats_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         "dnorm" => builtin_dnorm(args),
         "pnorm" => builtin_pnorm(args),
         "qnorm" => builtin_qnorm(args),
+        "pt" => builtin_pt(args),
+        "qt" => builtin_qt(args),
         "dbinom" => builtin_dbinom(args),
         "pbinom" => builtin_pbinom(args),
         "dpois" => builtin_dpois(args),
@@ -2609,10 +2615,13 @@ fn builtin_normalize(args: Vec<Value>) -> Result<Value> {
 fn builtin_lm(args: Vec<Value>) -> Result<Value> {
     // Support formula-based lm: lm(formula, table) or lm(x_list, y_list)
     match (&args[0], &args[1]) {
-        (Value::Formula(formula_expr), Value::Table(table)) => {
-            // Parse formula: ~y ~ x1 + x2
-            // Extract column names from the formula AST
-            let (response_col, predictor_cols) = parse_formula_columns(formula_expr, table)?;
+        (formula @ (Value::Formula(_) | Value::Str(_)), Value::Table(table)) => {
+            // ~y ~ x1 + x2, or the same formula as text: "y ~ x1 + x2".
+            let (response_col, predictor_cols) = match formula {
+                Value::Formula(formula_expr) => parse_formula_columns(formula_expr, table)?,
+                Value::Str(text) => parse_formula_text(text, table, "lm")?,
+                _ => unreachable!(),
+            };
             let y: Vec<f64> = extract_column_floats(table, &response_col, "lm")?;
             if predictor_cols.len() == 1 {
                 let x: Vec<f64> = extract_column_floats(table, &predictor_cols[0], "lm")?;
@@ -2784,6 +2793,44 @@ fn parse_formula_columns(
             None,
         )),
     }
+}
+
+/// Reads `"response ~ a + b"` against a table's columns. A lone `"response"`
+/// or `"response ~ ."` uses every other column, as the formula literal does.
+fn parse_formula_text(text: &str, table: &Table, func: &str) -> Result<(String, Vec<String>)> {
+    let bad = |message: String| BioLangError::runtime(ErrorKind::TypeError, message, None);
+    let trimmed = text.trim().trim_start_matches('~').trim();
+    let mut sides = trimmed.splitn(2, '~');
+    let response = sides.next().unwrap_or("").trim().to_string();
+    let right = sides.next().map(str::trim);
+    if response.is_empty() || response.contains(|c: char| c.is_whitespace() || c == '+') {
+        return Err(bad(format!(
+            "{func}() formula \"{text}\" must name one response column, as in \"y ~ x1 + x2\""
+        )));
+    }
+    if table.col_index(&response).is_none() {
+        return Err(bad(format!("column '{response}' not found in table")));
+    }
+    let predictors: Vec<String> = match right {
+        None | Some(".") => table
+            .columns
+            .iter()
+            .filter(|c| c.as_str() != response)
+            .cloned()
+            .collect(),
+        Some(list) => list.split('+').map(|name| name.trim().to_string()).collect(),
+    };
+    if predictors.is_empty() || predictors.iter().any(|name| name.is_empty()) {
+        return Err(bad(format!(
+            "{func}() formula \"{text}\" needs at least one predictor column"
+        )));
+    }
+    for name in &predictors {
+        if table.col_index(name).is_none() {
+            return Err(bad(format!("column '{name}' not found in table")));
+        }
+    }
+    Ok((response, predictors))
 }
 
 fn extract_column_floats(table: &Table, col: &str, func: &str) -> Result<Vec<f64>> {
@@ -2969,6 +3016,8 @@ fn builtin_cox_ph(args: Vec<Value>) -> Result<Value> {
     };
     let res = bl_core::bio_core::stats_ops::cox_ph(&time, &event_val, &covariates)
         .map_err(|e| BioLangError::runtime(ErrorKind::TypeError, e, None))?;
+    // Wald interval on the log hazard ratio, the interval R's summary prints.
+    let z95 = bl_core::bio_core::stats_ops::normal_quantile(0.975);
     Ok(make_record(vec![
         (
             "coefficients",
@@ -3000,8 +3049,35 @@ fn builtin_cox_ph(args: Vec<Value>) -> Result<Value> {
                     .into(),
             ),
         ),
+        (
+            "standard_errors",
+            float_list(res.standard_errors.iter().copied()),
+        ),
+        (
+            "hazard_ratio_lower",
+            float_list(
+                res.coefficients
+                    .iter()
+                    .zip(&res.standard_errors)
+                    .map(|(b, se)| (b - z95 * se).exp()),
+            ),
+        ),
+        (
+            "hazard_ratio_upper",
+            float_list(
+                res.coefficients
+                    .iter()
+                    .zip(&res.standard_errors)
+                    .map(|(b, se)| (b + z95 * se).exp()),
+            ),
+        ),
+        ("confidence_level", Value::Float(0.95)),
         ("concordance", Value::Float(res.concordance)),
     ]))
+}
+
+fn float_list(values: impl Iterator<Item = f64>) -> Value {
+    Value::List(values.map(Value::Float).collect::<Vec<_>>().into())
 }
 
 fn str_to_phred(s: &str) -> Vec<u8> {
@@ -3099,12 +3175,14 @@ fn builtin_glm(args: Vec<Value>) -> Result<Value> {
         "binomial".to_string()
     };
 
-    let (formula_expr, table) = match (&args[0], &args[1]) {
-        (Value::Formula(f), Value::Table(t)) => (f, t),
+    let (table, (response_col, predictor_cols)) = match (&args[0], &args[1]) {
+        (Value::Formula(f), Value::Table(t)) => (t, parse_formula_columns(f, t)?),
+        // "y ~ x1 + x2" as text: what a reader coming from R types first.
+        (Value::Str(text), Value::Table(t)) => (t, parse_formula_text(text, t, "glm")?),
         _ => {
             return Err(BioLangError::type_error(
                 format!(
-                    "glm() requires (formula, Table), got ({}, {})",
+                    "glm() requires (formula, Table), got ({}, {}); write the formula as ~y ~ x or \"y ~ x\"",
                     args[0].type_of(),
                     args[1].type_of()
                 ),
@@ -3112,8 +3190,6 @@ fn builtin_glm(args: Vec<Value>) -> Result<Value> {
             ))
         }
     };
-
-    let (response_col, predictor_cols) = parse_formula_columns(formula_expr, table)?;
     let y = extract_column_floats(table, &response_col, "glm")?;
 
     match family.as_str() {
@@ -3144,6 +3220,10 @@ fn builtin_glm(args: Vec<Value>) -> Result<Value> {
                                 .collect::<Vec<_>>()
                                 .into(),
                         ),
+                    ),
+                    (
+                        "standard_errors",
+                        float_list(res.standard_errors.iter().copied()),
                     ),
                     ("log_likelihood", Value::Float(res.log_likelihood)),
                     ("aic", Value::Float(res.aic)),
@@ -3816,6 +3896,45 @@ fn builtin_qnorm(args: Vec<Value>) -> Result<Value> {
     }
     Ok(Value::Float(
         bl_core::bio_core::stats_ops::normal_quantile(p) * sd + mean,
+    ))
+}
+
+/// `pt(t, df)`: the probability that a Student's t variable with `df` degrees
+/// of freedom is at most `t`.
+fn builtin_pt(args: Vec<Value>) -> Result<Value> {
+    let t = require_num(&args[0], "pt")?;
+    let df = require_num(&args[1], "pt")?;
+    if !(df > 0.0) {
+        return Err(BioLangError::type_error(
+            "pt() degrees of freedom must be positive",
+            None,
+        ));
+    }
+    Ok(Value::Float(bl_core::bio_core::stats_ops::students_t_cdf(
+        t, df,
+    )))
+}
+
+/// `qt(p, df)`: the value a Student's t variable with `df` degrees of freedom
+/// falls below with probability `p`. `qt(0.975, n - 1)` is the multiplier for
+/// a 95% interval for a mean, where 1.96 is only right for large samples.
+fn builtin_qt(args: Vec<Value>) -> Result<Value> {
+    let p = require_num(&args[0], "qt")?;
+    let df = require_num(&args[1], "qt")?;
+    if !(df > 0.0) {
+        return Err(BioLangError::type_error(
+            "qt() degrees of freedom must be positive",
+            None,
+        ));
+    }
+    if p <= 0.0 || p >= 1.0 {
+        return Err(BioLangError::type_error(
+            "qt() p must be in (0, 1)",
+            None,
+        ));
+    }
+    Ok(Value::Float(
+        bl_core::bio_core::stats_ops::students_t_quantile(p, df),
     ))
 }
 

@@ -621,6 +621,7 @@ provenance
 provenance_chain
 provenance_log
 pseudobulk_aggregate
+pt
 punif
 push
 pwm
@@ -630,6 +631,7 @@ qc_report
 qnorm
 qq_data
 qq_plot
+qt
 quality_filter
 quality_plot
 quantile

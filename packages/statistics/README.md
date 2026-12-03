@@ -474,6 +474,31 @@ The combined workflow is available in
 Grouped validation, robust sensitivity, weights, and ordered data are combined
 in [`examples/robust_weighted_timeseries.bl`](examples/robust_weighted_timeseries.bl).
 
+## Estimates with their intervals
+
+A report needs the estimate and how far it could be off. These return both,
+and name the method used:
+
+```biolang
+stat.mean_ci(values)                         # t interval, not 1.96
+stat.proportion_ci(344, 470)                 # Wilson; {method: "wald"} for the textbook form
+stat.risk_comparison(344, 126, 367, 1364)    # events and non-events, group 1 then group 2
+stat.kappa([[88, 2], [6, 4]])                # two raters, counts by category
+stat.limits_of_agreement(method_a, method_b) # Bland-Altman bias and limits
+stat.prediction_interval(effects, variances) # what one new study can expect
+```
+
+`risk_comparison()` returns the two risks, and the risk difference, relative
+risk and odds ratio comparing group 1 with group 2, each with `estimate`,
+`lower` and `upper`. Its intervals are large-sample ones: with a small cell
+prefer `fisher_exact`, and with a zero cell the ratios are returned as `nil`
+with a note instead of a meaningless number. `kappa()` reports the observed
+and chance agreement beside kappa, because 92% agreement can still be a kappa
+of 0.46 when one category dominates. `prediction_interval()` works on the
+scale you give it: pass log risk ratios and exponentiate the result.
+
+Every option record takes `confidence` (default 0.95).
+
 ## Model diagnostics
 
 The guided layer fits and diagnoses three common model families:

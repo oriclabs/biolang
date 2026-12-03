@@ -1,0 +1,175 @@
+# Intervals for the estimates a report has to carry: a proportion, the three
+# ways of comparing two risks, agreement between raters or methods, and what a
+# new study can expect after a meta-analysis.
+#
+# Each function returns a Record with the estimate and its interval. None of
+# them runs a test or chooses a method silently: the method used is named in
+# the result.
+
+fn option(options, name, fallback) {
+    if contains(keys(options), name) { options[name] } else { fallback }
+}
+
+fn z_for(level) {
+    assert level > 0.0 and level < 1.0, "confidence level must be between 0 and 1"
+    qnorm(1.0 - (1.0 - level) / 2.0)
+}
+
+# A proportion with its interval. Wilson's interval is the default because the
+# textbook estimate-plus-or-minus form misbehaves for small samples and for
+# proportions near 0 or 1, where it can run below 0 or above 1.
+fn proportion_ci(successes, total, options = ({})) {
+    assert total > 0, "proportion_ci needs at least one observation"
+    assert successes >= 0 and successes <= total, "successes must lie between 0 and total"
+    let level = option(options, "confidence", 0.95)
+    let method = option(options, "method", "wilson")
+    let z = z_for(level)
+    let n = float(total)
+    let p = float(successes) / n
+    if method == "wald" {
+        let half = z * sqrt(p * (1.0 - p) / n)
+        {estimate: p, lower: p - half, upper: p + half, successes: successes, total: total,
+         confidence_level: level, method: "wald"}
+    } else {
+        assert method == "wilson", "proportion_ci method must be \"wilson\" or \"wald\""
+        let denominator = 1.0 + z * z / n
+        let centre = (p + z * z / (2.0 * n)) / denominator
+        let half = z * sqrt(p * (1.0 - p) / n + z * z / (4.0 * n * n)) / denominator
+        {estimate: p, lower: centre - half, upper: centre + half, successes: successes, total: total,
+         confidence_level: level, method: "wilson"}
+    }
+}
+
+# Two groups, one yes/no outcome. Group 1 had `events_1` events and
+# `non_events_1` without; likewise group 2. Returns the two risks and the risk
+# difference, relative risk and odds ratio, each comparing group 1 with group
+# 2, with large-sample intervals. Those intervals are unreliable when any cell
+# is small; `fisher_exact` is the alternative for the odds ratio.
+fn risk_comparison(events_1, non_events_1, events_2, non_events_2, options = ({})) {
+    let level = option(options, "confidence", 0.95)
+    let z = z_for(level)
+    let a = float(events_1)
+    let b = float(non_events_1)
+    let c = float(events_2)
+    let d = float(non_events_2)
+    let n1 = a + b
+    let n2 = c + d
+    assert n1 > 0.0 and n2 > 0.0, "risk_comparison needs observations in both groups"
+    let p1 = a / n1
+    let p2 = c / n2
+    let rd = p1 - p2
+    let rd_se = sqrt(p1 * (1.0 - p1) / n1 + p2 * (1.0 - p2) / n2)
+    let ratios_defined = a > 0.0 and b > 0.0 and c > 0.0 and d > 0.0
+    let relative_risk = if ratios_defined {
+        let estimate = p1 / p2
+        let se = sqrt(1.0 / a - 1.0 / n1 + 1.0 / c - 1.0 / n2)
+        {estimate: estimate, lower: exp(log(estimate) - z * se), upper: exp(log(estimate) + z * se)}
+    } else { nil }
+    let odds_ratio = if ratios_defined {
+        let estimate = (a * d) / (b * c)
+        let se = sqrt(1.0 / a + 1.0 / b + 1.0 / c + 1.0 / d)
+        {estimate: estimate, lower: exp(log(estimate) - z * se), upper: exp(log(estimate) + z * se)}
+    } else { nil }
+    {
+        risk_1: p1, risk_2: p2,
+        risk_difference: {estimate: rd, lower: rd - z * rd_se, upper: rd + z * rd_se},
+        relative_risk: relative_risk,
+        odds_ratio: odds_ratio,
+        confidence_level: level,
+        method: "large-sample (Wald) intervals; ratios on the log scale",
+        note: if ratios_defined { "" } else { "A cell is zero, so the ratios are undefined; report the risk difference or use fisher_exact." }
+    }
+}
+
+# Cohen's kappa for two raters. `counts` is a square table: row i, column j
+# holds how many subjects rater A put in category i and rater B in category j.
+# Kappa is agreement beyond what the raters' own category frequencies would
+# produce by chance, so high raw agreement can still give a low kappa when one
+# category dominates.
+fn kappa(counts, options = ({})) {
+    let level = option(options, "confidence", 0.95)
+    let z = z_for(level)
+    let k = len(counts)
+    assert k >= 2, "kappa needs at least two categories"
+    assert len(filter(counts, |row| len(row) != k)) == 0, "kappa needs a square table"
+    let n = float(sum(map(counts, |row| sum(row))))
+    assert n > 0.0, "kappa needs at least one rated subject"
+    let observed = sum(map(range(0, k), |i| float(counts[i][i]))) / n
+    let row_share = map(range(0, k), |i| float(sum(counts[i])) / n)
+    let col_share = map(range(0, k), |j| float(sum(map(counts, |row| row[j]))) / n)
+    let expected = sum(map(range(0, k), |i| row_share[i] * col_share[i]))
+    assert expected < 1.0, "kappa is undefined when both raters used a single category"
+    let value = (observed - expected) / (1.0 - expected)
+    let se = sqrt(observed * (1.0 - observed) / (n * (1.0 - expected) * (1.0 - expected)))
+    {
+        kappa: value, lower: value - z * se, upper: value + z * se,
+        observed_agreement: observed, chance_agreement: expected, subjects: int(n),
+        confidence_level: level,
+        method: "Cohen's kappa, unweighted; simple large-sample standard error"
+    }
+}
+
+# Bland-Altman limits of agreement for two methods measuring the same subjects.
+# The bias is the mean difference (a - b); the limits are where about 95% of
+# differences between the two methods fall. Whether they are narrow enough is a
+# question about the measurement, decided beforehand, not a statistical one.
+fn limits_of_agreement(a, b, options = ({})) {
+    assert len(a) == len(b), "limits_of_agreement needs paired measurements of equal length"
+    let n = len(a)
+    assert n >= 3, "limits_of_agreement needs at least three pairs"
+    let level = option(options, "confidence", 0.95)
+    let z = z_for(level)
+    let differences = map(range(0, n), |i| float(a[i]) - float(b[i]))
+    let bias = mean(differences)
+    let sd = stdev(differences)
+    let t = qt(1.0 - (1.0 - level) / 2.0, n - 1)
+    let bias_se = sd / sqrt(float(n))
+    # Bland and Altman's approximate standard error of a limit.
+    let limit_se = sd * sqrt(1.0 / float(n) + z * z / (2.0 * float(n - 1)))
+    {
+        bias: bias, bias_lower: bias - t * bias_se, bias_upper: bias + t * bias_se,
+        sd_of_differences: sd,
+        lower_limit: bias - z * sd, upper_limit: bias + z * sd,
+        lower_limit_interval: [bias - z * sd - t * limit_se, bias - z * sd + t * limit_se],
+        upper_limit_interval: [bias + z * sd - t * limit_se, bias + z * sd + t * limit_se],
+        pairs: n, confidence_level: level,
+        method: "Bland-Altman limits of agreement"
+    }
+}
+
+# What one new study can expect, after a random-effects meta-analysis. The
+# interval for the pooled effect says where the average lies; this says where
+# the true effect in a single new setting may lie, which is wider whenever the
+# studies disagree. Effects and variances are on the analysis scale (log risk
+# ratios, for example); exponentiate the result yourself if so.
+fn prediction_interval(effects, variances, options = ({})) {
+    let level = option(options, "confidence", 0.95)
+    let k = len(effects)
+    assert k >= 3, "prediction_interval needs at least three studies"
+    let pooled = meta_analysis(effects, variances, "random")
+    let t = qt(1.0 - (1.0 - level) / 2.0, k - 2)
+    let half = t * sqrt(pooled.tau_squared + pooled.se * pooled.se)
+    {
+        pooled_effect: pooled.pooled_effect,
+        pooled_lower: pooled.ci_lower, pooled_upper: pooled.ci_upper,
+        prediction_lower: pooled.pooled_effect - half,
+        prediction_upper: pooled.pooled_effect + half,
+        tau_squared: pooled.tau_squared, i_squared: pooled.i_squared,
+        q: pooled.q_stat, studies: k, confidence_level: level,
+        method: "DerSimonian-Laird random effects; t interval with k - 2 degrees of freedom"
+    }
+}
+
+# The mean with a t interval: the multiplier comes from the t distribution
+# with n - 1 degrees of freedom, not 1.96, so small samples get the wider
+# interval they need.
+fn mean_ci(values, options = ({})) {
+    let n = len(values)
+    assert n >= 2, "mean_ci needs at least two values"
+    let level = option(options, "confidence", 0.95)
+    let centre = mean(values)
+    let se = stdev(values) / sqrt(float(n))
+    let t = qt(1.0 - (1.0 - level) / 2.0, n - 1)
+    {estimate: centre, lower: centre - t * se, upper: centre + t * se, standard_error: se,
+     n: n, multiplier: t, confidence_level: level, method: "t interval"}
+}

@@ -13107,6 +13107,24 @@
       "metadataQuality": "curated"
     },
     {
+      "name": "pt",
+      "signature": "pt(arg1, arg2)",
+      "category": "runtime",
+      "summary": "pt(t, df): probability that a Student's t variable with df degrees of freedom is at most t.",
+      "parameters": [
+        "arg1",
+        "arg2"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 2,
+        "maximum": 2
+      },
+      "metadataQuality": "runtime"
+    },
+    {
       "name": "pubmed_abstract",
       "signature": "pubmed_abstract(arg1)",
       "category": "runtime",
@@ -13319,6 +13337,24 @@
         "maximum": 2
       },
       "metadataQuality": "curated"
+    },
+    {
+      "name": "qt",
+      "signature": "qt(arg1, arg2)",
+      "category": "runtime",
+      "summary": "qt(p, df): Student's t quantile. qt(0.975, n - 1) is the multiplier for a 95% interval for a mean.",
+      "parameters": [
+        "arg1",
+        "arg2"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 2,
+        "maximum": 2
+      },
+      "metadataQuality": "runtime"
     },
     {
       "name": "quality_filter",

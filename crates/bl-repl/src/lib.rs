@@ -2150,6 +2150,8 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("ttest", "Two-sample t test. Two arguments preserve the pooled Student form; pass {variance: \"welch\"} for Welch/R-default inference. Returns method, interval, and effect size."),
     ("wilcoxon", "Independent-group Mann-Whitney rank-sum test. Default: normal approximation without continuity correction; options select method: \"exact\" or continuity: true."),
     ("wilcoxon_paired", "Paired Wilcoxon signed-rank test on a-b differences. Default: tie-corrected normal approximation; options select method: \"exact\" or continuity: true."),
+    ("qt", "qt(p, df): Student's t quantile. qt(0.975, n - 1) is the multiplier for a 95% interval for a mean."),
+    ("pt", "pt(t, df): probability that a Student's t variable with df degrees of freedom is at most t."),
     ("fisher_exact", "Two-sided Fisher exact test on a 2x2 table. Reports the sample cross-product odds ratio and a labelled Wald log-odds interval; R reports a conditional estimate."),
     ("anova", "One-way analysis of means. One argument preserves classical equal-variance ANOVA; pass {variance: \"welch\"} for unequal variances. Returns method, effect sizes, and sums of squares."),
     ("kruskal_wallis", "Independent-group Kruskal-Wallis rank-sum test with tie correction and epsilon-squared effect size."),

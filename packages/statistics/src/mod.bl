@@ -8,11 +8,14 @@
 #   stat.permtest(group_a, group_b, n=10000)
 #   stat.bootstrap(values, conf=0.95)
 #   stat.inflation(gwas_pvalues)
+#   stat.proportion_ci(344, 470)
+#   stat.risk_comparison(344, 126, 367, 1364)
 
 import "statistics/src/tests"      as tests
 import "statistics/src/correction" as corr
 import "statistics/src/explore"    as eda
 import "statistics/src/tasks"      as tasks
+import "statistics/src/intervals"  as intervals
 
 fn bh(p_values)                         { corr.bh(p_values) }
 fn bonferroni(p_values)                  { corr.bonferroni(p_values) }
@@ -94,3 +97,11 @@ fn survival_summary(time, event, options = ({})) { tasks.survival_summary(time, 
 fn meta_summary(effects, variances, options = ({})) { tasks.meta_summary(effects, variances, options) }
 fn task_catalog() { tasks.task_catalog() }
 fn explain_task(result) { tasks.explain_task(result) }
+
+# Estimates with their intervals. Each result names the method it used.
+fn proportion_ci(successes, total, options = ({})) { intervals.proportion_ci(successes, total, options) }
+fn risk_comparison(events_1, non_events_1, events_2, non_events_2, options = ({})) { intervals.risk_comparison(events_1, non_events_1, events_2, non_events_2, options) }
+fn kappa(counts, options = ({})) { intervals.kappa(counts, options) }
+fn limits_of_agreement(a, b, options = ({})) { intervals.limits_of_agreement(a, b, options) }
+fn prediction_interval(effects, variances, options = ({})) { intervals.prediction_interval(effects, variances, options) }
+fn mean_ci(values, options = ({})) { intervals.mean_ci(values, options) }

@@ -322,14 +322,53 @@ fn builtin_boxplot(args: Vec<Value>) -> Result<Value> {
 }
 
 fn render_boxplot(name: &str, vals: &[f64], width: usize) {
+    write_output(&boxplot_text(name, vals, width));
+}
+
+/// One box-and-whisker line with its scale and summary.
+///
+/// The quartiles are the ones `quantile()` reports (linear interpolation), so
+/// the picture and a number computed beside it describe the same data. The
+/// whiskers follow Tukey's rule: they reach the furthest values within 1.5
+/// IQR of the box, and anything beyond is drawn as `o`. Running the whiskers
+/// to the minimum and maximum hid exactly the values a box plot is drawn to
+/// show.
+fn boxplot_text(name: &str, vals: &[f64], width: usize) -> String {
+    let width = width.max(10);
     let mut sorted: Vec<f64> = vals.to_vec();
     sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
     let n = sorted.len();
     let lo = sorted[0];
     let hi = sorted[n - 1];
-    let q1 = sorted[n / 4];
-    let med = sorted[n / 2];
-    let q3 = sorted[3 * n / 4];
+    let quantile = |p: f64| {
+        let h = (n - 1) as f64 * p;
+        let lower = h.floor() as usize;
+        let upper = (lower + 1).min(n - 1);
+        sorted[lower] + (h - h.floor()) * (sorted[upper] - sorted[lower])
+    };
+    let q1 = quantile(0.25);
+    let med = quantile(0.5);
+    let q3 = quantile(0.75);
+    let iqr = q3 - q1;
+    let (low_fence, high_fence) = (q1 - 1.5 * iqr, q3 + 1.5 * iqr);
+    let whisker_lo = sorted
+        .iter()
+        .copied()
+        .find(|v| *v >= low_fence)
+        .unwrap_or(lo)
+        .min(q1);
+    let whisker_hi = sorted
+        .iter()
+        .rev()
+        .copied()
+        .find(|v| *v <= high_fence)
+        .unwrap_or(hi)
+        .max(q3);
+    let outliers: Vec<f64> = sorted
+        .iter()
+        .copied()
+        .filter(|v| *v < low_fence || *v > high_fence)
+        .collect();
     let mean = vals.iter().sum::<f64>() / n as f64;
     let span = hi - lo;
 
@@ -342,36 +381,28 @@ fn render_boxplot(name: &str, vals: &[f64], width: usize) {
         let line: String = " ".repeat(mid) + "|";
         out.push_str(&format!("  {line}\n"));
     } else {
-        // Build the box-whisker line
         let map = |v: f64| -> usize { ((v - lo) / span * (width - 1) as f64).round() as usize };
-        let ilo = map(lo);
+        let ilo = map(whisker_lo);
         let iq1 = map(q1);
         let imed = map(med);
         let iq3 = map(q3);
-        let ihi = map(hi);
+        let ihi = map(whisker_hi);
 
         let mut chars: Vec<char> = vec![' '; width];
-        // Whiskers
-        for i in ilo..=iq1 {
-            chars[i] = '─';
+        for value in &outliers {
+            chars[map(*value)] = 'o';
         }
-        for i in iq3..=ihi {
-            chars[i] = '─';
+        for slot in chars.iter_mut().take(ihi + 1).skip(ilo) {
+            *slot = '─';
         }
         chars[ilo] = '├';
         chars[ihi] = '┤';
-        // Box
         chars[iq1] = '[';
         chars[iq3] = ']';
-        // Fill box interior
-        for i in (iq1 + 1)..iq3 {
-            chars[i] = '─';
-        }
-        // Median
         chars[imed] = '|';
 
         let line: String = chars.into_iter().collect();
-        out.push_str(&format!("  {line}\n"));
+        out.push_str(&format!("  {}\n", line.trim_end()));
     }
 
     out.push_str(&format!(
@@ -381,10 +412,14 @@ fn render_boxplot(name: &str, vals: &[f64], width: usize) {
         w = width - format!("{:.2}", lo).len()
     ));
     out.push_str(&format!(
-        "  n={}  mean={:.2}  median={:.2}  Q1={:.2}  Q3={:.2}\n",
+        "  n={}  mean={:.2}  median={:.2}  Q1={:.2}  Q3={:.2}",
         n, mean, med, q1, q3
     ));
-    write_output(&out);
+    if !outliers.is_empty() {
+        out.push_str(&format!("  outliers={}", outliers.len()));
+    }
+    out.push('\n');
+    out
 }
 
 // ── 4. heatmap_ascii ────────────────────────────────────────────
@@ -1484,5 +1519,33 @@ fn format_num(v: f64) -> String {
         format!("{}", v as i64)
     } else {
         format!("{v:.2}")
+    }
+}
+
+#[cfg(test)]
+mod boxplot_tests {
+    use super::boxplot_text;
+
+    /// The ten values 1 to 10: `quantile` gives 3.25, 5.5 and 7.75. The plot
+    /// used the nearest-rank rule and printed 3, 6 and 8 for the same data.
+    #[test]
+    fn summary_line_agrees_with_quantile() {
+        let values: Vec<f64> = (1..=10).map(f64::from).collect();
+        let text = boxplot_text("v", &values, 60);
+        assert!(text.contains("median=5.50  Q1=3.25  Q3=7.75"), "{text}");
+    }
+
+    /// 100 lies beyond Q3 + 1.5 IQR, so the whisker stops at 10 and the point
+    /// is drawn on its own and counted.
+    #[test]
+    fn whisker_stops_at_the_fence_and_outliers_are_marked() {
+        let mut values: Vec<f64> = (1..=10).map(f64::from).collect();
+        values.push(100.0);
+        let text = boxplot_text("v", &values, 60);
+        let plot_line = text.lines().nth(1).unwrap();
+        assert!(plot_line.trim_end().ends_with('o'), "{plot_line}");
+        assert!(text.contains("outliers=1"), "{text}");
+        let whisker_end = plot_line.chars().position(|c| c == '┤').unwrap();
+        assert!(whisker_end < 20, "{plot_line}");
     }
 }

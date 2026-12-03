@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "counts": {
     "language": 30,
-    "builtin": 1135,
+    "builtin": 1137,
     "tutorial": 0,
     "example": 392
   },
@@ -10656,6 +10656,20 @@
       "keywords": "pseudobulk_aggregate pseudobulk_aggregate(matrix, sample_ids, groups) → record singlecell 3"
     },
     {
+      "id": "builtin:pt",
+      "kind": "builtin",
+      "title": "pt",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "pt(t, df): probability that a Student's t variable with df degrees of freedom is at most t.",
+      "body": "# pt\n\npt(t, df): probability that a Student's t variable with df degrees of freedom is at most t.\n\n## Signature\n\n```biolang\npt(arg1, arg2)\n```\n\n**Arity:** exact, minimum 2, maximum 2",
+      "signature": "pt(arg1, arg2)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "pt pt(arg1, arg2) runtime pt(t, df): probability that a student's t variable with df degrees of freedom is at most t."
+    },
+    {
       "id": "builtin:pubmed_abstract",
       "kind": "builtin",
       "title": "pubmed_abstract",
@@ -10822,6 +10836,20 @@
       "returnType": "SVG/PlotSpec; genetic Q-Q with λGC and optional exact beta envelope",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
       "keywords": "qq_plot qq_plot(pvalues, opts?) → svg/plotspec; genetic q-q with λgc and optional exact beta envelope plot biolang plot builtin."
+    },
+    {
+      "id": "builtin:qt",
+      "kind": "builtin",
+      "title": "qt",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "qt(p, df): Student's t quantile. qt(0.975, n - 1) is the multiplier for a 95% interval for a mean.",
+      "body": "# qt\n\nqt(p, df): Student's t quantile. qt(0.975, n - 1) is the multiplier for a 95% interval for a mean.\n\n## Signature\n\n```biolang\nqt(arg1, arg2)\n```\n\n**Arity:** exact, minimum 2, maximum 2",
+      "signature": "qt(arg1, arg2)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "qt qt(arg1, arg2) runtime qt(p, df): student's t quantile. qt(0.975, n - 1) is the multiplier for a 95% interval for a mean."
     },
     {
       "id": "builtin:quality_filter",

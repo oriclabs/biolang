@@ -1,0 +1,112 @@
+import "statistics" as stat
+
+fn near(a, b, tolerance) { abs(a - b) < tolerance }
+
+# R: binom::binom.confint(344, 470, methods = "wilson") -> 0.6903, 0.7700
+fn test_wilson_interval_matches_reference() {
+    let r = stat.proportion_ci(344, 470)
+    assert r.method == "wilson"
+    assert near(r.estimate, 0.73191, 0.0001)
+    assert near(r.lower, 0.6903, 0.0005)
+    assert near(r.upper, 0.7700, 0.0005)
+}
+
+fn test_wilson_interval_stays_inside_zero_and_one() {
+    let none = stat.proportion_ci(0, 10)
+    assert none.lower >= 0.0
+    assert none.upper > 0.0 and none.upper < 1.0
+    let wald = stat.proportion_ci(0, 10, {method: "wald"})
+    assert wald.upper == 0.0
+}
+
+# Titanic adults by sex: 344 of 470 women and 367 of 1731 men survived.
+fn test_risk_comparison_matches_hand_calculation() {
+    let r = stat.risk_comparison(344, 126, 367, 1364)
+    assert near(r.risk_difference.estimate, 0.5199, 0.0005)
+    assert near(r.risk_difference.lower, 0.475, 0.001)
+    assert near(r.risk_difference.upper, 0.564, 0.001)
+    assert near(r.relative_risk.estimate, 3.452, 0.005)
+    assert near(r.relative_risk.lower, 3.10, 0.01)
+    assert near(r.relative_risk.upper, 3.84, 0.01)
+    assert near(r.odds_ratio.estimate, 10.147, 0.005)
+    assert near(r.odds_ratio.lower, 8.03, 0.01)
+    assert near(r.odds_ratio.upper, 12.83, 0.01)
+}
+
+fn test_risk_comparison_with_a_zero_cell_declines_the_ratios() {
+    let r = stat.risk_comparison(0, 10, 5, 5)
+    assert r.relative_risk == nil
+    assert r.odds_ratio == nil
+    assert near(r.risk_difference.estimate, -0.5, 0.000001)
+    assert contains(r.note, "zero")
+}
+
+# 92% raw agreement, but one category dominates: agreement expected by chance
+# is 0.9 * 0.94 + 0.1 * 0.06 = 0.852, so kappa = (0.92 - 0.852) / 0.148.
+fn test_kappa_can_be_low_when_agreement_is_high() {
+    let r = stat.kappa([[88, 2], [6, 4]])
+    assert near(r.observed_agreement, 0.92, 0.000001)
+    assert near(r.chance_agreement, 0.852, 0.000001)
+    assert near(r.kappa, 0.4595, 0.0005)
+    assert r.lower < r.kappa and r.upper > r.kappa
+}
+
+fn test_kappa_is_one_for_perfect_agreement() {
+    assert near(stat.kappa([[5, 0], [0, 7]]).kappa, 1.0, 0.000001)
+}
+
+# Differences are 1, 2, 3, 4, 5: bias 3, SD sqrt(2.5).
+fn test_limits_of_agreement() {
+    let r = stat.limits_of_agreement([11, 12, 13, 14, 15], [10, 10, 10, 10, 10])
+    assert near(r.bias, 3.0, 0.000001)
+    assert near(r.sd_of_differences, 1.5811, 0.0001)
+    assert near(r.lower_limit, 3.0 - 1.96 * 1.5811, 0.001)
+    assert near(r.upper_limit, 3.0 + 1.96 * 1.5811, 0.001)
+    # t(0.975, 4) = 2.776; SE of bias = 1.5811 / sqrt(5)
+    assert near(r.bias_upper, 3.0 + 2.776 * 0.7071, 0.002)
+}
+
+fn test_prediction_interval_is_wider_than_the_pooled_interval() {
+    let effects = [-0.5, -0.2, -0.9, 0.1]
+    let variances = [0.04, 0.09, 0.05, 0.02]
+    let r = stat.prediction_interval(effects, variances)
+    let pooled = meta_analysis(effects, variances, "random")
+    assert near(r.pooled_effect, pooled.pooled_effect, 0.000001)
+    assert r.prediction_lower < r.pooled_lower
+    assert r.prediction_upper > r.pooled_upper
+    # t(0.975, 2) = 4.3027
+    let half = 4.3027 * sqrt(pooled.tau_squared + pooled.se * pooled.se)
+    assert near(r.prediction_upper - r.pooled_effect, half, 0.001)
+}
+
+# R: t.test(c(4.1, 5.2, 6.3, 5.9, 4.8))$conf.int -> 4.176, 6.344
+fn test_mean_ci_uses_the_t_multiplier() {
+    let r = stat.mean_ci([4.1, 5.2, 6.3, 5.9, 4.8])
+    assert near(r.multiplier, 2.7764, 0.0005)
+    assert near(r.estimate, 5.26, 0.000001)
+    assert near(r.lower, 4.176, 0.002)
+    assert near(r.upper, 6.344, 0.002)
+}
+
+# The wrappers the statistics book relies on most had no test of their own.
+fn test_cox_diagnostics_and_cox_ph_agree() {
+    let time = [5, 8, 12, 15, 20, 22, 30, 31, 40, 45, 50, 60]
+    let event = [1, 1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1]
+    let age = [51.0, 62.0, 57.0, 70.0, 45.0, 66.0, 54.0, 73.0, 49.0, 61.0, 58.0, 68.0]
+    let arm = [0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0, 0.0]
+    let detail = stat.cox_diagnostics(time, event, table({age: age, arm: arm}))
+    let plain = cox_ph(time, event, map(range(0, 12), |i| [age[i], arm[i]]))
+    assert near(detail.concordance, plain.concordance, 0.000001)
+    assert near(detail.coefficients[0].standard_error, plain.standard_errors[0], 0.00001)
+    assert near(detail.coefficients[1].hazard_ratio_lower, plain.hazard_ratio_lower[1], 0.0001)
+}
+
+fn test_glm_diagnostics_and_glm_agree() {
+    let x = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 3.0, 6.0, 8.0, 2.0]
+    let y = [0.0, 0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 0.0]
+    let detail = stat.glm_diagnostics(table({x: x}), y, {family: "binomial"})
+    let plain = glm("y ~ x", table({x: x, y: y}), "binomial")
+    assert near(detail.coefficients[0].estimate, plain.coefficients[0], 0.00001)
+    assert near(detail.coefficients[1].estimate, plain.coefficients[1], 0.00001)
+    assert near(detail.coefficients[1].standard_error, plain.standard_errors[1], 0.00001)
+}

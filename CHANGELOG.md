@@ -15,9 +15,37 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   text, and **`phylo_tree()` now draws that tree directly**. Until now nothing
   produced Newick and `phylo_tree()` read nothing else, so the path from a
   distance matrix to a drawn tree stopped one step short. (#31)
+- **`qt(p, df)` and `pt(t, df)`**, the Student's t quantile and probability.
+  `qt(0.975, n - 1)` is the multiplier for a 95% interval for a mean; until
+  now a script had to use 1.96, which is too narrow for a small sample.
+- **`cox_ph` reports `standard_errors`, `hazard_ratio_lower` and
+  `hazard_ratio_upper`**, so a hazard ratio can be reported with its 95%
+  interval without a second fit. `glm` reports `standard_errors` for a
+  one-predictor logistic model.
+- **`glm` and `lm` accept the formula as text**: `glm("y ~ x1 + x2", table)`
+  now works alongside `glm(~y ~ x1 + x2, table)`.
+- **statistics package 0.2.0** adds estimates with intervals:
+  `proportion_ci` (Wilson by default), `risk_comparison` (risk difference,
+  relative risk and odds ratio for a 2x2 table), `kappa`,
+  `limits_of_agreement`, `prediction_interval` for a random-effects
+  meta-analysis, and `mean_ci` (t interval).
 
 ### Fixed
 
+- **`cox_ph` concordance counted tied predictions as wrong.** A model with a
+  single yes/no covariate scored below 0.5 however it was coded (0.31 on the
+  `lung` data by sex, where R gives 0.58). Ties now count as half, as in R's
+  `survival::concordance`, and the value agrees with
+  `stats_cox_diagnostics`.
+- **One-predictor logistic `glm` stopped short of the best fit.** It stepped
+  each coefficient separately and met its stopping rule early: slope 0.931
+  against 0.935 on the Wisconsin biopsy data. It now takes full Newton steps
+  and agrees with `stats_glm_diagnostics`.
+- **`boxplot()` disagreed with `quantile()`.** The text box plot used a
+  nearest-rank rule, so it printed median 32 and Q3 64 for ozone where
+  `quantile` gives 31.5 and 63.25. It now uses the same quartiles, stops each
+  whisker at the furthest value within 1.5 IQR of the box, and draws values
+  beyond as `o` with a count.
 - **BioContainers search no longer claims a tool has no versions.** A search
   or popular hit reported `version_count: 0` because those calls do not fetch
   versions. `version_count`, `latest_version` and `latest_image` are now `nil`

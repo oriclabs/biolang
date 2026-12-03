@@ -490,3 +490,56 @@ fn fishers_exact_p_values_stay_in_range() {
         }
     }
 }
+
+/// Six subjects, all with the event, one binary covariate. Of the fifteen
+/// comparable pairs seven are concordant, two discordant and six share a
+/// covariate value. A tied prediction is half right, as in R's
+/// `survival::concordance`: (7 + 6/2) / 15. Counting ties as wrong gave 7/15,
+/// which put a one-covariate model below 0.5 however it was coded.
+#[test]
+fn test_cox_concordance_counts_tied_predictions_as_half() {
+    let times = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0];
+    let events = [true; 6];
+    let covariates = [1.0, 0.0, 1.0, 1.0, 0.0, 0.0]
+        .iter()
+        .map(|value| vec![*value])
+        .collect::<Vec<_>>();
+    let result = cox_ph(&times, &events, &covariates).unwrap();
+    assert!(result.coefficients[0] > 0.0);
+    assert!((result.concordance - 10.0 / 15.0).abs() < 1e-12);
+}
+
+#[test]
+fn test_cox_reports_standard_errors_that_match_its_p_values() {
+    let times = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0];
+    let events = [true; 6];
+    let covariates = [1.0, 0.0, 1.0, 1.0, 0.0, 0.0]
+        .iter()
+        .map(|value| vec![*value])
+        .collect::<Vec<_>>();
+    let result = cox_ph(&times, &events, &covariates).unwrap();
+    let se = result.standard_errors[0];
+    assert!(se.is_finite() && se > 0.0);
+    let z = result.coefficients[0] / se;
+    assert!((2.0 * normal_sf(z.abs()) - result.p_values[0]).abs() < 1e-12);
+}
+
+/// At the maximum-likelihood fit both score equations are zero. The earlier
+/// fit stepped each coefficient separately and stopped when the steps were
+/// small, which left it short of the maximum (0.931 against 0.935 on the
+/// book's biopsy example).
+#[test]
+fn test_logistic_regression_reaches_the_maximum_likelihood_fit() {
+    let x = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 3.0, 6.0, 8.0, 2.0];
+    let y = [0.0, 0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 0.0];
+    let result = logistic_regression(&x, &y).unwrap();
+    let mut score = [0.0f64; 2];
+    for (xi, yi) in x.iter().zip(y) {
+        let p = 1.0 / (1.0 + (-(result.coefficients[0] + result.coefficients[1] * xi)).exp());
+        score[0] += yi - p;
+        score[1] += (yi - p) * xi;
+    }
+    assert!(score[0].abs() < 1e-8, "intercept score {}", score[0]);
+    assert!(score[1].abs() < 1e-8, "slope score {}", score[1]);
+    assert!(result.standard_errors.iter().all(|se| se.is_finite() && *se > 0.0));
+}
