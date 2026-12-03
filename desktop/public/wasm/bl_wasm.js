@@ -703,7 +703,7 @@ function __wbg_get_imports() {
         __wbg___wbindgen_throw_344f42d3211c4765: function(arg0, arg1) {
             throw new Error(getStringFromWasm0(arg0, arg1));
         },
-        __wbg_call_159eb9590236ae2b: function() { return handleError(function (arg0, arg1, arg2) {
+        __wbg_call_03507a66b09a0d24: function() { return handleError(function (arg0, arg1, arg2) {
             const ret = window.__blCallbacks.call(getStringFromWasm0(arg0, arg1), arg2);
             return ret;
         }, arguments); },
@@ -833,7 +833,7 @@ function __wbg_get_imports() {
             getDataViewMemory0().setInt32(arg0 + 4 * 1, len1, true);
             getDataViewMemory0().setInt32(arg0 + 4 * 0, ptr1, true);
         },
-        __wbg_sync_8070627e5cb4dd85: function(arg0, arg1) {
+        __wbg_sync_df75f6a85f6c5c2c: function(arg0, arg1) {
             const ret = window.__blFetch.sync(getStringFromWasm0(arg0, arg1));
             return ret;
         },

@@ -9,6 +9,8 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-03
+
 ### Added
 
 - **Remote scripts, with a capability policy.** `bl run` accepts an `https://`
