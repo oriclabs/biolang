@@ -900,6 +900,8 @@ mod serde_roundtrips {
             entity_id: 1,
             description: "p53 tumor suppressor".into(),
             entity_type: "polymer".into(),
+            polymer_type: "Protein".into(),
+            chains: vec!["A".into(), "B".into()],
             sequence: "MEEPQSDPSVEPPLSQETFSDLWKLLPENNVLSPLPS".into(),
         };
         let json = serde_json::to_value(&entity).unwrap();

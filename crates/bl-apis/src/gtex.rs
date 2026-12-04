@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::client::BaseClient;
 use crate::config;
-use crate::error::Result;
+use crate::error::{ApiError, Result};
 
 /// Pull the result array out of whichever envelope GTEx returns.
 ///
@@ -154,11 +154,32 @@ impl GtexClient {
     }
 
     /// Median TPM expression of a gene across all tissues.
+    ///
+    /// GTEx indexes expression by versioned GENCODE ID ("ENSG00000141510.16")
+    /// and answers anything else with an empty list. A gene symbol or an
+    /// unversioned Ensembl ID is looked up first, and a name GTEx does not know
+    /// is an error, not an empty result.
     pub fn expression(&self, gene_id: &str) -> Result<Vec<TissueExpression>> {
+        let items = self.median_expression(gene_id)?;
+        if !items.is_empty() || is_versioned_gencode_id(gene_id) {
+            return Ok(items);
+        }
+        match self.gencode_id(gene_id)? {
+            Some(versioned) if versioned != gene_id => self.median_expression(&versioned),
+            _ => Err(ApiError::Parse {
+                context: "GTEx expression".into(),
+                source: format!(
+                    "GTEx has no gene '{gene_id}'; give a gene symbol or a GENCODE ID such as ENSG00000141510.16"
+                ),
+            }),
+        }
+    }
+
+    fn median_expression(&self, gencode_id: &str) -> Result<Vec<TissueExpression>> {
         let url = format!(
             "{}/expression/medianGeneExpression?gencodeId={}&datasetId={DATASET_ID}",
             base_url(),
-            urlencoded(gene_id)
+            urlencoded(gencode_id)
         );
         let resp = self.base.get_json(&url)?;
         let items = envelope(&resp, "medianGeneExpression")
@@ -168,6 +189,13 @@ impl GtexClient {
             .filter_map(|v| serde_json::from_value(v.clone()).ok())
             .collect();
         Ok(items)
+    }
+
+    /// The versioned GENCODE ID GTEx uses for a gene symbol or Ensembl ID.
+    fn gencode_id(&self, gene: &str) -> Result<Option<String>> {
+        let url = format!("{}/reference/gene?geneId={}", base_url(), urlencoded(gene));
+        let resp = self.base.get_json(&url)?;
+        Ok(first_gencode_id(&resp))
     }
 
     /// Return the top `n` tissues by median TPM for a gene.
@@ -252,6 +280,20 @@ fn parse_eqtls(resp: &serde_json::Value, legacy_key: &str) -> Vec<EqtlRecord> {
         .iter()
         .filter_map(|v| serde_json::from_value(v.clone()).ok())
         .collect()
+}
+
+/// Whether `id` already has the form GTEx indexes by: an Ensembl gene ID
+/// with a version.
+fn is_versioned_gencode_id(id: &str) -> bool {
+    id.starts_with("ENSG") && id.contains('.')
+}
+
+/// The GENCODE ID of the first gene in a `/reference/gene` response.
+fn first_gencode_id(response: &serde_json::Value) -> Option<String> {
+    envelope(response, "gene")[0]["gencodeId"]
+        .as_str()
+        .filter(|id| !id.is_empty())
+        .map(String::from)
 }
 
 fn urlencoded(s: &str) -> String {
@@ -485,5 +527,26 @@ mod tests {
         assert_eq!(urlencoded("ENSG00000012048.23"), "ENSG00000012048.23");
         assert_eq!(urlencoded("Whole Blood"), "Whole%20Blood");
         assert_eq!(urlencoded("C+T"), "C%2BT");
+    }
+}
+
+#[cfg(test)]
+mod audit_tests {
+    use super::*;
+
+    #[test]
+    fn only_a_versioned_ensembl_id_is_used_as_given() {
+        assert!(is_versioned_gencode_id("ENSG00000141510.16"));
+        assert!(!is_versioned_gencode_id("ENSG00000141510"));
+        assert!(!is_versioned_gencode_id("TP53"));
+    }
+
+    #[test]
+    fn the_lookup_returns_the_versioned_id() {
+        let live = serde_json::json!({ "data": [
+            { "geneSymbol": "TP53", "gencodeId": "ENSG00000141510.16" }
+        ] });
+        assert_eq!(first_gencode_id(&live).as_deref(), Some("ENSG00000141510.16"));
+        assert_eq!(first_gencode_id(&serde_json::json!({ "data": [] })), None);
     }
 }

@@ -48,6 +48,12 @@ pub struct PdbEntity {
     pub description: String,
     #[serde(default)]
     pub entity_type: String,
+    /// "Protein", "DNA", "RNA" or "NA-hybrid", as RCSB classifies the polymer.
+    #[serde(default)]
+    pub polymer_type: String,
+    /// The chains that are copies of this entity, by author chain ID.
+    #[serde(default)]
+    pub chains: Vec<String>,
     #[serde(default)]
     pub sequence: String,
 }
@@ -115,21 +121,15 @@ impl PdbClient {
         let url = format!("{data_base}/polymer_entity/{id}/{entity_id}");
         let json = self.base.get_json(&url)?;
 
-        Ok(PdbEntity {
-            entity_id,
-            description: json["rcsb_polymer_entity"]["pdbx_description"]
-                .as_str()
-                .unwrap_or_default()
-                .to_string(),
-            entity_type: json["entity_poly"]["type"]
-                .as_str()
-                .unwrap_or_default()
-                .to_string(),
-            sequence: json["entity_poly"]["pdbx_seq_one_letter_code_can"]
-                .as_str()
-                .unwrap_or_default()
-                .to_string(),
-        })
+        Ok(parse_entity(&json, entity_id))
+    }
+
+    /// The polymer entities of an entry, in the entry's own numbering.
+    pub fn polymer_entity_ids(&self, pdb_id: &str) -> Result<Vec<u32>> {
+        let data_base = data_base_url();
+        let id = pdb_id.to_uppercase();
+        let json = self.base.get_json(&format!("{data_base}/entry/{id}"))?;
+        Ok(polymer_entity_ids_of(&json))
     }
 
     /// Full-text search, returns PDB IDs.
@@ -183,6 +183,33 @@ impl Default for PdbClient {
     fn default() -> Self {
         Self::new()
     }
+}
+
+fn parse_entity(json: &serde_json::Value, entity_id: u32) -> PdbEntity {
+    let text = |value: &serde_json::Value| value.as_str().unwrap_or_default().to_string();
+    PdbEntity {
+        entity_id,
+        description: text(&json["rcsb_polymer_entity"]["pdbx_description"]),
+        entity_type: text(&json["entity_poly"]["type"]),
+        polymer_type: text(&json["entity_poly"]["rcsb_entity_polymer_type"]),
+        chains: json["rcsb_polymer_entity_container_identifiers"]["auth_asym_ids"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|chain| chain.as_str().map(String::from))
+            .collect(),
+        sequence: text(&json["entity_poly"]["pdbx_seq_one_letter_code_can"]),
+    }
+}
+
+/// Every polymer entity ID in an `/entry/{id}` response.
+fn polymer_entity_ids_of(entry: &serde_json::Value) -> Vec<u32> {
+    entry["rcsb_entry_container_identifiers"]["polymer_entity_ids"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|id| id.as_str().and_then(|id| id.parse().ok()))
+        .collect()
 }
 
 /// The first polymer entity of an entry, from the `/entry/{id}` response.
@@ -239,5 +266,37 @@ mod tests {
         );
         // A synthetic peptide has no source organism.
         assert_eq!(entity_organism(&serde_json::json!({})), "");
+    }
+}
+
+#[cfg(test)]
+mod audit_tests {
+    use super::*;
+
+    // 1TUP: entity 1 is a DNA strand, and the entry has three polymer entities.
+    #[test]
+    fn an_entity_knows_its_polymer_type_and_chains() {
+        let live = serde_json::json!({
+            "rcsb_polymer_entity": { "pdbx_description": "DNA (5'-D(*TP*TP*TP*CP*CP*TP*AP*GP*AP*CP*TP*TP*GP*CP*CP*CP*AP*AP*TP*TP*A)-3')" },
+            "entity_poly": {
+                "type": "polydeoxyribonucleotide",
+                "rcsb_entity_polymer_type": "DNA",
+                "pdbx_seq_one_letter_code_can": "TTTCCTAGACTTGCCCAATTA"
+            },
+            "rcsb_polymer_entity_container_identifiers": { "auth_asym_ids": ["E"] }
+        });
+        let entity = parse_entity(&live, 1);
+        assert_eq!(entity.polymer_type, "DNA");
+        assert_eq!(entity.chains, vec!["E"]);
+        assert_eq!(entity.sequence, "TTTCCTAGACTTGCCCAATTA");
+    }
+
+    #[test]
+    fn every_polymer_entity_of_an_entry_is_listed() {
+        let entry = serde_json::json!({
+            "rcsb_entry_container_identifiers": { "polymer_entity_ids": ["1", "2", "3"] }
+        });
+        assert_eq!(polymer_entity_ids_of(&entry), vec![1, 2, 3]);
+        assert!(polymer_entity_ids_of(&serde_json::json!({})).is_empty());
     }
 }

@@ -106,10 +106,7 @@ impl ClinVarClient {
 
     /// Get pathogenic/likely pathogenic variants for a gene.
     pub fn pathogenic(&self, gene: &str, max: usize) -> Result<Vec<ClinVarVariant>> {
-        self.search(
-            &format!("{gene}[gene] AND (pathogenic[clinsig] OR likely+pathogenic[clinsig])"),
-            max,
-        )
+        self.search(&pathogenic_term(gene), max)
     }
 
     fn fetch_summaries(&self, ids: &[String]) -> Result<Vec<ClinVarVariant>> {
@@ -130,6 +127,17 @@ impl Default for ClinVarClient {
     fn default() -> Self {
         Self::new()
     }
+}
+
+/// The search term for a gene's pathogenic and likely pathogenic variants.
+///
+/// ClinVar has no `[clinsig]` field. Given one, Entrez quietly searched every
+/// field for the word "pathogenic", which also matches "conflicting
+/// classifications of pathogenicity" and the text of benign records: of the
+/// first 100 results for BRCA1, 42 were neither. The classification is a
+/// property.
+fn pathogenic_term(gene: &str) -> String {
+    format!("{gene}[gene] AND (clinsig_pathogenic[prop] OR clinsig_likely_pathogenic[prop])")
 }
 
 fn extract_ids(json: &serde_json::Value) -> Result<Vec<String>> {
@@ -205,16 +213,22 @@ fn parse_summaries(json: &serde_json::Value, ids: &[String]) -> Result<Vec<ClinV
             .unwrap_or_default()
             .to_string();
 
-        // The conditions moved inside the classification along with it.
-        let conditions = clinsig["trait_set"]
+        // The conditions moved inside the classification along with it. One
+        // condition is listed once per submission that names it, so the same
+        // name can appear many times over.
+        let mut conditions: Vec<String> = Vec::new();
+        let listed = clinsig["trait_set"]
             .as_array()
-            .or_else(|| entry["trait_set"].as_array())
-            .map(|a| {
-                a.iter()
-                    .filter_map(|t| t["trait_name"].as_str().map(|s| s.to_string()))
-                    .collect()
-            })
-            .unwrap_or_default();
+            .or_else(|| entry["trait_set"].as_array());
+        for name in listed
+            .into_iter()
+            .flatten()
+            .filter_map(|t| t["trait_name"].as_str())
+        {
+            if !conditions.iter().any(|seen| seen == name) {
+                conditions.push(name.to_string());
+            }
+        }
 
         let accessions = entry["supporting_submissions"]
             .get("rcv")
@@ -445,5 +459,42 @@ mod tests {
     fn test_default_client_constructs() {
         let client = ClinVarClient::default();
         let _ = client;
+    }
+}
+
+#[cfg(test)]
+mod audit_tests {
+    use super::*;
+
+    #[test]
+    fn the_pathogenic_search_uses_the_classification_property() {
+        let term = pathogenic_term("BRCA1");
+        assert!(term.starts_with("BRCA1[gene] AND "), "{term}");
+        assert!(term.contains("clinsig_pathogenic[prop]"), "{term}");
+        assert!(term.contains("clinsig_likely_pathogenic[prop]"), "{term}");
+        assert!(!term.contains("[clinsig]"), "{term}");
+    }
+
+    #[test]
+    fn a_condition_named_by_several_submissions_is_listed_once() {
+        let ids = vec!["1".to_string()];
+        let json = serde_json::json!({ "result": { "1": {
+            "gene_sort": "BRCA1",
+            "germline_classification": {
+                "description": "Pathogenic",
+                "review_status": "reviewed by expert panel",
+                "trait_set": [
+                    { "trait_name": "Hereditary breast ovarian cancer" },
+                    { "trait_name": "not provided" },
+                    { "trait_name": "Hereditary breast ovarian cancer" },
+                    { "trait_name": "not provided" }
+                ]
+            }
+        } } });
+        let variants = parse_summaries(&json, &ids).unwrap();
+        assert_eq!(
+            variants[0].conditions,
+            vec!["Hereditary breast ovarian cancer", "not provided"]
+        );
     }
 }

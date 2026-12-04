@@ -123,10 +123,7 @@ impl ReactomeClient {
     /// Find pathways associated with a gene (by gene name).
     pub fn pathways_for_gene(&self, gene: &str, species: &str) -> Result<Vec<Pathway>> {
         // Use the search endpoint filtered to pathways
-        let base = base_url();
-        let url = format!(
-            "{base}/search/query?query={gene}&species={species}&types=Pathway&cluster=true"
-        );
+        let url = gene_pathways_url(&base_url(), gene, species);
         let json = self
             .base
             .get_json_with_headers(&url, &[("Accept", "application/json")])?;
@@ -193,6 +190,16 @@ fn parse_search_entries(json: &serde_json::Value) -> Vec<ReactomeEntry> {
         }
     }
     entries
+}
+
+/// How many pathways to ask for. The search returns 10 unless told
+/// otherwise, and a well-studied gene is in several times that: TP53 is in 55.
+const GENE_PATHWAY_ROWS: usize = 250;
+
+fn gene_pathways_url(base: &str, gene: &str, species: &str) -> String {
+    format!(
+        "{base}/search/query?query={gene}&species={species}&types=Pathway&cluster=true&rows={GENE_PATHWAY_ROWS}"
+    )
 }
 
 fn parse_gene_pathways(json: &serde_json::Value) -> Vec<Pathway> {
@@ -271,5 +278,17 @@ mod tests {
             .retain(|k, _| k != "type" && k != "exactType");
         let entries = parse_search_entries(&json);
         assert_eq!(entries[0].schema_class, "Pathway");
+    }
+}
+
+#[cfg(test)]
+mod audit_tests {
+    use super::*;
+
+    #[test]
+    fn a_gene_search_asks_for_more_than_the_first_ten_pathways() {
+        let url = gene_pathways_url("https://reactome.org/ContentService", "TP53", "Homo sapiens");
+        assert!(url.contains("&rows=250"), "{url}");
+        assert!(url.contains("types=Pathway"), "{url}");
     }
 }

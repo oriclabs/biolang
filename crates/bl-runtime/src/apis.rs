@@ -1058,41 +1058,67 @@ fn builtin_pdb_entity(args: Vec<Value>) -> Result<Value> {
     let ent = api_call(&format!("pdb_entity(\"{pdb_id}\", {entity_id})"), || {
         PDB.with(|c| c.entity(pdb_id, entity_id))
     })?;
+    Ok(pdb_entity_record(ent))
+}
+
+/// One polymer entity as a record. `pdb_entity` and `pdb_chains` give the same one.
+fn pdb_entity_record(ent: bl_apis::pdb::PdbEntity) -> Value {
     let mut map = RecordMap::new();
     map.insert("entity_id".into(), Value::Int(ent.entity_id as i64));
     map.insert("description".into(), Value::Str(ent.description));
     map.insert("entity_type".into(), Value::Str(ent.entity_type));
+    map.insert("polymer_type".into(), Value::Str(ent.polymer_type));
+    map.insert(
+        "chains".into(),
+        Value::List(ent.chains.into_iter().map(Value::Str).collect::<Vec<_>>().into()),
+    );
     map.insert("sequence".into(), Value::Str(ent.sequence));
-    Ok(Value::Record((map).into()))
+    Value::Record((map).into())
 }
 
 fn builtin_pdb_sequence(args: Vec<Value>) -> Result<Value> {
     let pdb_id = require_str(&args[0], "pdb_sequence")?;
     let entity_id = require_int(&args[1], "pdb_sequence")? as u32;
-    let seq = api_call(&format!("pdb_sequence(\"{pdb_id}\", {entity_id})"), || {
-        PDB.with(|c| c.sequence(pdb_id, entity_id))
+    let entity = api_call(&format!("pdb_sequence(\"{pdb_id}\", {entity_id})"), || {
+        PDB.with(|c| c.entity(pdb_id, entity_id))
     })?;
-    Ok(Value::Protein(bl_core::value::BioSequence {
-        data: seq.to_uppercase(),
-    }))
+    if entity.sequence.is_empty() {
+        return Err(BioLangError::runtime(
+            ErrorKind::IOError,
+            format!("pdb_sequence(): {pdb_id} entity {entity_id} has no sequence"),
+            None,
+        ));
+    }
+    Ok(polymer_sequence(&entity.polymer_type, &entity.sequence))
+}
+
+/// A PDB entity's sequence as the type its polymer is. Every entity used to
+/// come back as a Protein, so the DNA in a protein-DNA complex did too.
+fn polymer_sequence(polymer_type: &str, sequence: &str) -> Value {
+    let data = sequence.to_uppercase();
+    match polymer_type {
+        "DNA" => Value::DNA(bl_core::value::BioSequence { data }),
+        "RNA" => Value::RNA(bl_core::value::BioSequence { data }),
+        // A DNA/RNA hybrid is neither; hand back the letters.
+        "NA-hybrid" => Value::Str(data),
+        _ => Value::Protein(bl_core::value::BioSequence { data }),
+    }
 }
 
 fn builtin_pdb_chains(args: Vec<Value>) -> Result<Value> {
     let pdb_id = require_str(&args[0], "pdb_chains")?;
-    // Fetch entities 1..10 and collect those that exist
+    // One record per polymer entity, each naming the chains that are copies
+    // of it. The entry says which entities it has; guessing 1 to 10 stopped at
+    // ten and reported an unknown entry as an empty list.
+    let ids = api_call(&format!("pdb_chains(\"{pdb_id}\")"), || {
+        PDB.with(|c| c.polymer_entity_ids(pdb_id))
+    })?;
     let mut chains = Vec::new();
-    for i in 1..=10u32 {
-        match PDB.with(|c| c.entity(pdb_id, i)) {
-            Ok(ent) => {
-                let mut map = RecordMap::new();
-                map.insert("entity_id".into(), Value::Int(ent.entity_id as i64));
-                map.insert("description".into(), Value::Str(ent.description));
-                map.insert("entity_type".into(), Value::Str(ent.entity_type));
-                map.insert("sequence".into(), Value::Str(ent.sequence));
-                chains.push(Value::Record((map).into()));
-            }
-            Err(_) => break,
-        }
+    for id in ids {
+        let ent = api_call(&format!("pdb_chains(\"{pdb_id}\"): entity {id}"), || {
+            PDB.with(|c| c.entity(pdb_id, id))
+        })?;
+        chains.push(pdb_entity_record(ent));
     }
     Ok(Value::List((chains).into()))
 }
@@ -2534,18 +2560,39 @@ fn builtin_clinvar_pathogenic(args: Vec<Value>) -> Result<Value> {
 ///
 /// If the first argument looks like a numeric PMID, fetches that paper directly.
 /// Otherwise searches PubMed for the query and summarizes the top result.
+/// A paper's DOI, bare. PubMed lists it under `articleids`; `elocationid`
+/// holds it only for some papers, prefixed with "doi: ", and holds a
+/// publisher's own ID for others.
+fn doi_from_summary(fields: &serde_json::Map<String, serde_json::Value>) -> String {
+    let listed = fields
+        .get("articleids")
+        .and_then(|ids| ids.as_array())
+        .into_iter()
+        .flatten()
+        .find(|id| id["idtype"].as_str() == Some("doi"))
+        .and_then(|id| id["value"].as_str());
+    let located = fields
+        .get("elocationid")
+        .and_then(|v| v.as_str())
+        .and_then(|text| text.strip_prefix("doi:"));
+    listed.or(located).unwrap_or("").trim().to_string()
+}
+
 fn builtin_paper_score(args: Vec<Value>) -> Result<Value> {
+    // The database is used for the search and for the summary. It used to be
+    // used for the search alone, so an ID found in another database was then
+    // looked up in PubMed, where the same number is a different paper.
+    let db = if args.len() > 1 {
+        require_str(&args[1], "paper_score")?
+    } else {
+        "pubmed"
+    };
     // Determine PMID: either directly given as Int/numeric string, or search first
     let pmid = match &args[0] {
         Value::Int(n) => n.to_string(),
         Value::Str(s) if s.chars().all(|c| c.is_ascii_digit()) && !s.is_empty() => s.clone(),
         Value::Str(query) => {
-            // Search PubMed for the query, take the top result
-            let db = if args.len() > 1 {
-                require_str(&args[1], "paper_score")?
-            } else {
-                "pubmed"
-            };
+            // Search for the query, take the top result
             let result = api_call(&format!("paper_score: esearch({db}, \"{query}\")"), || {
                 NCBI.with(|c| c.esearch(db, query, 1))
             })?;
@@ -2570,8 +2617,8 @@ fn builtin_paper_score(args: Vec<Value>) -> Result<Value> {
     };
 
     // Fetch summary for this PMID
-    let summaries = api_call(&format!("paper_score: esummary(pubmed, {pmid})"), || {
-        NCBI.with(|c| c.esummary("pubmed", &[pmid.as_str()]))
+    let summaries = api_call(&format!("paper_score: esummary({db}, {pmid})"), || {
+        NCBI.with(|c| c.esummary(db, &[pmid.as_str()]))
     })?;
 
     if summaries.is_empty() {
@@ -2601,11 +2648,7 @@ fn builtin_paper_score(args: Vec<Value>) -> Result<Value> {
         .and_then(|v| v.as_str())
         .unwrap_or("")
         .to_string();
-    let doi = fields
-        .get("elocationid")
-        .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .to_string();
+    let doi = doi_from_summary(fields);
 
     // Authors list
     let authors: Vec<Value> = fields
@@ -2823,5 +2866,47 @@ mod biocontainers_record_tests {
     fn the_info_record_counts_zero_versions_as_zero() {
         let info = bc_tool_to_info(&tool(vec![]));
         assert!(matches!(field(&info, "version_count"), Value::Int(0)));
+    }
+}
+
+#[cfg(test)]
+mod audit_tests {
+    use super::*;
+
+    fn fields(json: serde_json::Value) -> serde_json::Map<String, serde_json::Value> {
+        json.as_object().unwrap().clone()
+    }
+
+    #[test]
+    fn a_doi_is_returned_bare_wherever_pubmed_keeps_it() {
+        // PMID 33057194, as esummary returns it.
+        let both = fields(serde_json::json!({
+            "elocationid": "doi: 10.1038/s41586-020-2832-5",
+            "articleids": [
+                { "idtype": "pmc", "value": "PMC7116826" },
+                { "idtype": "doi", "value": "10.1038/s41586-020-2832-5" }
+            ]
+        }));
+        assert_eq!(doi_from_summary(&both), "10.1038/s41586-020-2832-5");
+
+        let listed_only = fields(serde_json::json!({
+            "elocationid": "",
+            "articleids": [{ "idtype": "doi", "value": "10.1000/xyz" }]
+        }));
+        assert_eq!(doi_from_summary(&listed_only), "10.1000/xyz");
+
+        let prefixed_only = fields(serde_json::json!({ "elocationid": "doi: 10.1000/abc" }));
+        assert_eq!(doi_from_summary(&prefixed_only), "10.1000/abc");
+
+        let publisher_id = fields(serde_json::json!({ "elocationid": "pii: S0092-8674(20)30820-6" }));
+        assert_eq!(doi_from_summary(&publisher_id), "");
+    }
+
+    #[test]
+    fn a_pdb_sequence_has_the_type_of_its_polymer() {
+        assert!(matches!(polymer_sequence("DNA", "ttag"), Value::DNA(s) if s.data == "TTAG"));
+        assert!(matches!(polymer_sequence("RNA", "UUAG"), Value::RNA(_)));
+        assert!(matches!(polymer_sequence("Protein", "MKV"), Value::Protein(_)));
+        assert!(matches!(polymer_sequence("NA-hybrid", "ACGU"), Value::Str(_)));
     }
 }

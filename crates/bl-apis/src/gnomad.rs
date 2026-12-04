@@ -202,7 +202,7 @@ const VARIANT_QUERY: &str = r#"
         variantId chrom pos ref alt
         exome { ac an af homozygote_count }
         genome { ac an af homozygote_count }
-        transcript_consequences { canonical major_consequence lof }
+        transcript_consequences { canonical major_consequence lof gene_symbol }
       }
     }
 "#;
@@ -234,10 +234,16 @@ fn parse_variant(v: &serde_json::Value, gene: &str, dataset: &str) -> GnomadVari
     let (ac, an, af, hom) = {
         let exome = &v["exome"];
         let genome = &v["genome"];
+        // Exome counts when the variant was seen there, else genome counts,
+        // else the exome's own zero: a variant called in exomes only and
+        // filtered to no carriers still has the number of alleles examined,
+        // and reading the absent genome side reported that as 0 too.
         let src = if !exome.is_null() && exome["ac"].as_u64().unwrap_or(0) > 0 {
             exome
-        } else {
+        } else if !genome.is_null() {
             genome
+        } else {
+            exome
         };
         (
             src["ac"].as_u64().unwrap_or(0),
@@ -259,9 +265,28 @@ fn parse_variant(v: &serde_json::Value, gene: &str, dataset: &str) -> GnomadVari
         n_homozygotes: hom,
         consequence,
         lof,
-        gene: gene.to_string(),
+        gene: if gene.is_empty() {
+            gene_symbol(v)
+        } else {
+            gene.to_string()
+        },
         dataset: dataset.to_string(),
     }
+}
+
+/// The gene a single variant falls in: the canonical transcript's, or the
+/// first listed. A variant fetched by ID is not fetched through a gene, so
+/// nothing else names it.
+fn gene_symbol(v: &serde_json::Value) -> String {
+    let rows = v["transcript_consequences"].as_array();
+    rows.and_then(|rows| {
+        rows.iter()
+            .find(|r| r["canonical"].as_bool() == Some(true))
+            .or_else(|| rows.first())
+    })
+    .and_then(|row| row["gene_symbol"].as_str())
+    .unwrap_or("")
+    .to_string()
 }
 
 // ---------------------------------------------------------------------------
@@ -469,5 +494,50 @@ mod tests {
         assert_eq!(variants.len(), 2);
         assert_eq!(variants[0].lof, "HC");
         assert_eq!(variants[1].consequence, "stop_gained");
+    }
+}
+
+#[cfg(test)]
+mod audit_tests {
+    use super::*;
+
+    #[test]
+    fn an_exome_only_variant_with_no_carriers_keeps_its_allele_number() {
+        let v = serde_json::json!({
+            "variantId": "1-55039774-C-T", "chrom": "1", "pos": 55039774, "ref": "C", "alt": "T",
+            "exome": { "ac": 0, "an": 1461870, "af": 0.0, "homozygote_count": 0 },
+            "genome": null
+        });
+        let parsed = parse_variant(&v, "PCSK9", "gnomad_r4");
+        assert_eq!(parsed.ac, 0);
+        assert_eq!(parsed.an, 1461870);
+    }
+
+    #[test]
+    fn genome_counts_are_used_when_the_exome_saw_no_carrier() {
+        let v = serde_json::json!({
+            "variantId": "1-1-A-T",
+            "exome": { "ac": 0, "an": 1000, "af": 0.0, "homozygote_count": 0 },
+            "genome": { "ac": 4, "an": 152000, "af": 0.000026, "homozygote_count": 0 }
+        });
+        let parsed = parse_variant(&v, "PCSK9", "gnomad_r4");
+        assert_eq!((parsed.ac, parsed.an), (4, 152000));
+    }
+
+    #[test]
+    fn a_variant_fetched_by_id_names_its_gene() {
+        assert!(VARIANT_QUERY.contains("gene_symbol"));
+        let v = serde_json::json!({
+            "variantId": "1-55051215-G-GA",
+            "exome": { "ac": 192, "an": 303936, "af": 0.00063, "homozygote_count": 2 },
+            "genome": null,
+            "transcript_consequences": [
+                { "major_consequence": "intron_variant", "lof": null, "gene_symbol": "OTHER", "canonical": null },
+                { "major_consequence": "intron_variant", "lof": null, "gene_symbol": "PCSK9", "canonical": true }
+            ]
+        });
+        assert_eq!(parse_variant(&v, "", "gnomad_r4").gene, "PCSK9");
+        // Fetched through a gene, the gene asked for is kept.
+        assert_eq!(parse_variant(&v, "ASKED", "gnomad_r4").gene, "ASKED");
     }
 }

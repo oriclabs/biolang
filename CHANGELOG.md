@@ -87,6 +87,32 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **`clinvar_pathogenic` returns only pathogenic and likely pathogenic
+  variants.** Its search named a field ClinVar does not have, so Entrez
+  searched every field for the word: 14,336 BRCA1 records matched where 4,752
+  are classified that way, and 42 of the first 100 rows were neither.
+- **`gnomad_gene` reports the allele number for exome-only variants.** 1,360
+  of the 4,544 PCSK9 rows came back with `an: 0`. `gnomad_variant` now fills
+  in `gene`.
+- **The API clients pace and retry.** Requests to NCBI keep to its limit (3 a
+  second, 10 with `NCBI_API_KEY`), and a 429, 502, 503 or 504 from any service
+  is tried again twice before it is reported. Eight NCBI calls in a row used
+  to fail with "rate limited".
+- `gtex_expression` accepts a gene symbol or an unversioned Ensembl ID, and a
+  gene GTEx does not know is an error where it was an empty list.
+- `ot_target` reports an unknown ID as an error where it returned a record of
+  empty strings.
+- `galaxy_search` returns up to its limit (it stopped at 10), and
+  `reactome_pathways` returns every pathway for a gene (it stopped at 10; TP53
+  is in 55).
+- `pdb_sequence` returns DNA and RNA entities as DNA and RNA; they came back
+  as Protein. `pdb_chains` lists every polymer entity of an entry (it stopped
+  at ten), adds `chains` and `polymer_type` to each, and reports an unknown
+  entry as an error. `pdb_entity` returns the same record.
+- `paper_score` returns a bare DOI (it carried a `doi: ` prefix, or was empty)
+  and uses its database argument for the lookup as well as the search.
+- ClinVar conditions are listed once each, and the GEO functions use the
+  NCBI address `api_endpoints()` reports for them.
 - **The tutorial example scripts print one line per result.** Sixteen scripts
   under `examples/tutorials/` reported with `print`, which ends no line, so
   their output ran together. They use `println` now, `databases.bl` follows

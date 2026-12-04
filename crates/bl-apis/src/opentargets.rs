@@ -133,6 +133,14 @@ impl OpenTargetsClient {
         "#;
         let resp =
             self.gql::<serde_json::Value>(query, json!({ "id": gene_id }), &["data", "target"])?;
+        if !is_a_target(&resp) {
+            return Err(ApiError::Parse {
+                context: "Open Targets target".into(),
+                source: format!(
+                    "no target has the ID '{gene_id}'; ot_target takes an Ensembl gene ID such as ENSG00000141510"
+                ),
+            });
+        }
 
         Ok(TargetInfo {
             id: resp["id"].as_str().unwrap_or_default().to_string(),
@@ -263,6 +271,12 @@ fn parse_associations(rows: &serde_json::Value) -> Result<Vec<DiseaseAssociation
         });
     }
     Ok(out)
+}
+
+/// Whether the API returned a target. For an ID it does not know it answers
+/// `null` without an error, which used to come back as a record of empty strings.
+fn is_a_target(target: &serde_json::Value) -> bool {
+    target["id"].as_str().is_some_and(|id| !id.is_empty())
 }
 
 fn parse_drugs(rows: &serde_json::Value) -> Result<Vec<DrugRecord>> {
@@ -561,5 +575,17 @@ mod tests {
         let client = OpenTargetsClient::default();
         // Just ensure it constructs without panicking
         let _ = client;
+    }
+}
+
+#[cfg(test)]
+mod audit_tests {
+    use super::*;
+
+    #[test]
+    fn an_unknown_id_is_not_a_target() {
+        assert!(!is_a_target(&serde_json::Value::Null));
+        assert!(!is_a_target(&json!({ "id": "" })));
+        assert!(is_a_target(&json!({ "id": "ENSG00000141510", "approvedSymbol": "TP53" })));
     }
 }

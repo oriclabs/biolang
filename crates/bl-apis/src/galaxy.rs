@@ -102,8 +102,7 @@ impl GalaxyToolShedClient {
 
     /// Search repositories by query string.
     pub fn search(&self, query: &str, limit: usize) -> Result<Vec<Repository>> {
-        let base = base_url();
-        let url = format!("{base}/api/repositories?q={query}");
+        let url = search_url(&base_url(), query, limit);
         let json = self.base.get_json(&url)?;
         let mut repos = parse_repos_array(&json, &url)?;
         repos.truncate(limit);
@@ -172,6 +171,15 @@ impl Default for GalaxyToolShedClient {
 /// `repo_owner_username` rather than `owner`. Assuming the array shape made
 /// `galaxy_search()` fail outright with "invalid type: map, expected a
 /// sequence".
+/// The search address. The ToolShed returns 10 results a page unless asked
+/// for more, so without `page_size` a larger `limit` was never met.
+fn search_url(base: &str, query: &str, limit: usize) -> String {
+    format!(
+        "{base}/api/repositories?q={query}&page_size={}",
+        limit.clamp(1, 1000)
+    )
+}
+
 fn parse_repos_array(json: &serde_json::Value, url: &str) -> Result<Vec<Repository>> {
     let payload = match json.get("hits") {
         Some(hits) => serde_json::Value::Array(
@@ -269,5 +277,17 @@ mod tests {
         assert_eq!(repos.len(), 2);
         assert_eq!(repos[0].name, "bwa");
         assert_eq!(repos[1].name, "samtools");
+    }
+}
+
+#[cfg(test)]
+mod audit_tests {
+    use super::*;
+
+    #[test]
+    fn the_search_asks_for_as_many_results_as_the_limit() {
+        let url = search_url("https://toolshed.g2.bx.psu.edu", "bwa", 30);
+        assert_eq!(url, "https://toolshed.g2.bx.psu.edu/api/repositories?q=bwa&page_size=30");
+        assert!(search_url("https://x", "bwa", 0).ends_with("page_size=1"));
     }
 }

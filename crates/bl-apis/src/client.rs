@@ -25,6 +25,70 @@ fn permit(url: &str) -> Result<()> {
     }
 }
 
+/// The gap a service asks clients to leave between requests, where it
+/// publishes one. NCBI E-utilities allow 3 requests a second without an API
+/// key and 10 with one, and answer 429 past that.
+pub(crate) fn min_gap(url: &str) -> Option<std::time::Duration> {
+    if authority(url).eq_ignore_ascii_case("eutils.ncbi.nlm.nih.gov") {
+        let millis = if url.contains("api_key=") { 105 } else { 340 };
+        return Some(std::time::Duration::from_millis(millis));
+    }
+    None
+}
+
+/// When the next request to each paced host may start. Shared by every client
+/// in the process: NCBI counts requests per address, not per client.
+static NEXT_SLOT: std::sync::Mutex<Option<HashMap<String, std::time::Instant>>> =
+    std::sync::Mutex::new(None);
+
+/// Wait, if needed, so requests to a paced host keep the gap it asks for.
+fn pace(url: &str) {
+    let Some(gap) = min_gap(url) else { return };
+    let host = authority(url).to_ascii_lowercase();
+    let wait = {
+        let mut slots = NEXT_SLOT.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let slots = slots.get_or_insert_with(HashMap::new);
+        let now = std::time::Instant::now();
+        let start = slots.get(&host).copied().filter(|slot| *slot > now).unwrap_or(now);
+        slots.insert(host, start + gap);
+        start.saturating_duration_since(now)
+    };
+    if !wait.is_zero() {
+        std::thread::sleep(wait);
+    }
+}
+
+/// How many times one request is sent before its failure is reported.
+const MAX_ATTEMPTS: u64 = 3;
+
+/// Send a request, pacing it, and send it again after a short wait when the
+/// service says it is busy (429) or briefly unavailable (502, 503, 504).
+fn send_with_retries(
+    url: &str,
+    mut send: impl FnMut() -> std::result::Result<ureq::Response, ureq::Error>,
+) -> std::result::Result<ureq::Response, ureq::Error> {
+    let mut attempt = 1;
+    loop {
+        pace(url);
+        match send() {
+            Err(ureq::Error::Status(code, response))
+                if attempt < MAX_ATTEMPTS && matches!(code, 429 | 502 | 503 | 504) =>
+            {
+                let asked = response
+                    .header("retry-after")
+                    .and_then(|value| value.trim().parse::<u64>().ok());
+                let wait = match asked {
+                    Some(seconds) => std::time::Duration::from_secs(seconds.min(10)),
+                    None => std::time::Duration::from_millis(700 * attempt),
+                };
+                std::thread::sleep(wait);
+                attempt += 1;
+            }
+            other => return other,
+        }
+    }
+}
+
 /// How many redirects one request may follow.
 const MAX_REDIRECTS: usize = 5;
 
@@ -223,11 +287,8 @@ impl BaseClient {
     /// HTTP GET returning the response body as a string.
     pub fn get_text(&self, url: &str) -> Result<String> {
         permit(url)?;
-        let resp = self
-            .agent
-            .get(url)
-            .set("Accept-Encoding", "identity")
-            .call()
+        let request = self.agent.get(url).set("Accept-Encoding", "identity");
+        let resp = send_with_retries(url, || request.clone().call())
             .map_err(|e| map_ureq_error(e, url))?;
         read_body(resp, url)
     }
@@ -252,7 +313,8 @@ impl BaseClient {
         for (k, v) in headers {
             req = req.set(k, v);
         }
-        let resp = req.call().map_err(|e| map_ureq_error(e, url))?;
+        let resp = send_with_retries(url, || req.clone().call())
+            .map_err(|e| map_ureq_error(e, url))?;
         let text = read_body(resp, url)?;
         serde_json::from_str(&text).map_err(|e| ApiError::Parse {
             context: url.to_string(),
@@ -267,18 +329,17 @@ impl BaseClient {
         for (k, v) in headers {
             req = req.set(k, v);
         }
-        let resp = req.call().map_err(|e| map_ureq_error(e, url))?;
+        let resp = send_with_retries(url, || req.clone().call())
+            .map_err(|e| map_ureq_error(e, url))?;
         read_body(resp, url)
     }
 
     /// HTTP POST with JSON body, returning parsed JSON.
     pub fn post_json(&self, url: &str, body: &serde_json::Value) -> Result<serde_json::Value> {
         permit(url)?;
-        let resp = self
-            .agent
-            .post(url)
-            .set("Content-Type", "application/json")
-            .send_string(&body.to_string())
+        let request = self.agent.post(url).set("Content-Type", "application/json");
+        let payload = body.to_string();
+        let resp = send_with_retries(url, || request.clone().send_string(&payload))
             .map_err(|e| map_ureq_error(e, url))?;
         let text = read_body(resp, url)?;
         serde_json::from_str(&text).map_err(|e| ApiError::Parse {
@@ -298,7 +359,8 @@ impl BaseClient {
             .collect::<Vec<_>>()
             .join("&");
         req = req.set("Content-Type", "application/x-www-form-urlencoded");
-        let resp = req.send_string(&body).map_err(|e| map_ureq_error(e, url))?;
+        let resp = send_with_retries(url, || req.clone().send_string(&body))
+            .map_err(|e| map_ureq_error(e, url))?;
         read_body(resp, url)
     }
 }
@@ -489,5 +551,82 @@ mod redirect_tests {
         assert_eq!(resolve_location(from, "/root/file"), "https://host.example/root/file");
         assert_eq!(resolve_location(from, "sibling"), "https://host.example/a/b/sibling");
         assert_eq!(resolve_location(from, "//cdn.example/x"), "https://cdn.example/x");
+    }
+}
+
+#[cfg(test)]
+mod pacing_tests {
+    use super::{min_gap, pace, BaseClient};
+    use std::io::{Read, Write};
+    use std::time::{Duration, Instant};
+
+    /// A local server that answers each connection in turn with the next response.
+    fn serve_in_turn(responses: Vec<String>) -> u16 {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            for response in responses {
+                let Ok((mut stream, _)) = listener.accept() else { return };
+                let mut buffer = [0u8; 2048];
+                let _ = stream.read(&mut buffer);
+                let _ = stream.write_all(response.as_bytes());
+            }
+        });
+        port
+    }
+
+    fn answer(status: &str, extra: &str, body: &str) -> String {
+        format!(
+            "HTTP/1.1 {status}\r\n{extra}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        )
+    }
+
+    #[test]
+    fn a_busy_answer_is_asked_again() {
+        let port = serve_in_turn(vec![
+            answer("429 Too Many Requests", "Retry-After: 0\r\n", ""),
+            answer("503 Service Unavailable", "Retry-After: 0\r\n", ""),
+            answer("200 OK", "", "the data"),
+        ]);
+        let body = BaseClient::new()
+            .get_text(&format!("http://127.0.0.1:{port}/x"))
+            .unwrap();
+        assert_eq!(body, "the data");
+    }
+
+    #[test]
+    fn a_service_that_stays_busy_is_reported_after_three_tries() {
+        let busy = || answer("429 Too Many Requests", "Retry-After: 0\r\n", "");
+        let port = serve_in_turn(vec![busy(), busy(), busy(), answer("200 OK", "", "too late")]);
+        let error = BaseClient::new()
+            .get_text(&format!("http://127.0.0.1:{port}/x"))
+            .unwrap_err();
+        assert!(matches!(error, crate::error::ApiError::RateLimit { .. }), "{error}");
+    }
+
+    #[test]
+    fn a_missing_page_is_not_asked_again() {
+        let port = serve_in_turn(vec![answer("404 Not Found", "", ""), answer("200 OK", "", "x")]);
+        assert!(BaseClient::new()
+            .get_text(&format!("http://127.0.0.1:{port}/x"))
+            .is_err());
+    }
+
+    #[test]
+    fn ncbi_is_paced_to_its_published_limit() {
+        let without_key = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=gene";
+        let with_key = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=gene&api_key=k";
+        // 3 a second without a key, 10 with one.
+        assert!(min_gap(without_key).unwrap() >= Duration::from_millis(334));
+        assert!(min_gap(with_key).unwrap() >= Duration::from_millis(100));
+        assert!(min_gap(with_key).unwrap() < min_gap(without_key).unwrap());
+        assert!(min_gap("https://rest.ensembl.org/lookup/id/x").is_none());
+
+        let started = Instant::now();
+        for _ in 0..3 {
+            pace(without_key);
+        }
+        assert!(started.elapsed() >= Duration::from_millis(600), "{:?}", started.elapsed());
     }
 }

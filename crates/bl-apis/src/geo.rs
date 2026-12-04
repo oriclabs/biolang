@@ -6,8 +6,19 @@
 use crate::client::BaseClient;
 use crate::error::{ApiError, Result};
 
-const ESEARCH: &str = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi";
-const ESUMMARY: &str = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi";
+/// The E-utilities base. `api_endpoints()` reports this setting for GEO, and
+/// it used to be the only client that ignored it.
+fn eutils() -> String {
+    crate::config::resolve_url("ncbi_eutils", "https://eutils.ncbi.nlm.nih.gov/entrez/eutils")
+}
+
+fn esearch_url() -> String {
+    format!("{}/esearch.fcgi", eutils().trim_end_matches('/'))
+}
+
+fn esummary_url() -> String {
+    format!("{}/esummary.fcgi", eutils().trim_end_matches('/'))
+}
 
 fn encode(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
@@ -81,7 +92,8 @@ impl GeoClient {
 
     fn esearch_ids(&self, db: &str, term: &str, max: usize) -> Result<Vec<String>> {
         let url = format!(
-            "{ESEARCH}?db={db}&term={}&retmax={max}&retmode=json{}",
+            "{}?db={db}&term={}&retmax={max}&retmode=json{}",
+            esearch_url(),
             encode(term),
             self.api_key_suffix()
         );
@@ -95,7 +107,8 @@ impl GeoClient {
         }
         let id_str = ids.join(",");
         let url = format!(
-            "{ESUMMARY}?db=gds&id={id_str}&retmode=json{}",
+            "{}?db=gds&id={id_str}&retmode=json{}",
+            esummary_url(),
             self.api_key_suffix()
         );
         let json = self.base.get_json(&url)?;
@@ -128,7 +141,8 @@ impl GeoClient {
         }
         let id_str = ids.join(",");
         let url = format!(
-            "{ESUMMARY}?db={db}&id={id_str}&retmode=json{}",
+            "{}?db={db}&id={id_str}&retmode=json{}",
+            esummary_url(),
             self.api_key_suffix()
         );
         let json = self.base.get_json(&url)?;
@@ -144,7 +158,8 @@ impl GeoClient {
         }
         let id_str = ids.join(",");
         let url = format!(
-            "{ESUMMARY}?db=gds&id={id_str}&retmode=json{}",
+            "{}?db=gds&id={id_str}&retmode=json{}",
+            esummary_url(),
             self.api_key_suffix()
         );
         let json = self.base.get_json(&url)?;
@@ -573,5 +588,17 @@ mod tests {
         let series = parse_gds_summaries(&json).unwrap();
         assert_eq!(series[0].n_samples, 0);
         assert!(series[0].pubmed_ids.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod audit_tests {
+    use super::*;
+
+    #[test]
+    fn requests_go_to_the_configured_eutils_base() {
+        let base = eutils();
+        assert_eq!(esearch_url(), format!("{}/esearch.fcgi", base.trim_end_matches('/')));
+        assert_eq!(esummary_url(), format!("{}/esummary.fcgi", base.trim_end_matches('/')));
     }
 }
