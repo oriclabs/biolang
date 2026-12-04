@@ -22,8 +22,8 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   now a script had to use 1.96, which is too narrow for a small sample.
 - **`cox_ph` reports `standard_errors`, `hazard_ratio_lower` and
   `hazard_ratio_upper`**, so a hazard ratio can be reported with its 95%
-  interval without a second fit. `glm` reports `standard_errors` for a
-  one-predictor logistic model.
+  interval without a second fit. `glm` reports `standard_errors` for
+  logistic and Poisson models.
 - **`glm` and `lm` accept the formula as text**: `glm("y ~ x1 + x2", table)`
   now works alongside `glm(~y ~ x1 + x2, table)`.
 - **statistics package 0.2.0** adds estimates with intervals:
@@ -34,6 +34,18 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **`lm`, `glm` and `cox_ph` read a missing value as zero.** A blank cell in
+  a predictor column was fitted as 0.0, with no warning, so one missing age
+  became a newborn and moved every coefficient. A fit now uses the rows where
+  the response and every predictor are present, as R does by default, and
+  reports `rows_used` and `rows_dropped`. Text in a numeric column is an
+  error that names the column and row. `pca`, `kmeans`, `quantile_norm` and
+  `batch_correct`, which cannot simply leave a row out, refuse data with
+  missing values and say how to remove or fill them.
+- **A formula literal took only one predictor.** `lm(~y ~ x1 + x2, table)`
+  stopped reading at the first `+` and failed with "undefined variable 'x2'".
+- **`glm` returned `NaN` for the log likelihood and AIC on perfectly
+  separated data** in a one-predictor logistic model.
 - **`cox_ph` concordance counted tied predictions as wrong.** A model with a
   single yes/no covariate scored below 0.5 however it was coded (0.31 on the
   `lung` data by sex, where R gives 0.58). Ties now count as half, as in R's

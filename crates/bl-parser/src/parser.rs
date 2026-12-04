@@ -1890,7 +1890,10 @@ impl Parser {
         // Check for ~ separator (R-style: ~response ~ predictor1 + predictor2)
         if self.check(&TokenKind::Tilde) {
             self.advance(); // consume inner ~
-            let rhs = self.parse_precedence(Precedence::Addition)?;
+            // The right-hand side is a sum of predictors, so `+` belongs to
+            // it. Parsing at Addition stopped before the first `+`, leaving
+            // `~y ~ x1 + x2` as a formula plus a variable named x2.
+            let rhs = self.parse_precedence(Precedence::Range)?;
             let span = start.merge(rhs.span);
             // Use Binary with Sub as a structural separator — parse_formula_columns
             // only inspects left/right, not the op

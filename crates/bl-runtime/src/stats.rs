@@ -2622,9 +2622,11 @@ fn builtin_lm(args: Vec<Value>) -> Result<Value> {
                 Value::Str(text) => parse_formula_text(text, table, "lm")?,
                 _ => unreachable!(),
             };
-            let y: Vec<f64> = extract_column_floats(table, &response_col, "lm")?;
+            let (y, x_matrix, dropped) =
+                complete_model_rows(table, &response_col, &predictor_cols, "lm")?;
+            let [rows_used, rows_dropped] = row_counts(y.len(), dropped);
             if predictor_cols.len() == 1 {
-                let x: Vec<f64> = extract_column_floats(table, &predictor_cols[0], "lm")?;
+                let x: Vec<f64> = x_matrix.iter().map(|row| row[0]).collect();
                 let res = bl_core::bio_core::stats_ops::linear_regression(&x, &y)
                     .map_err(|e| BioLangError::runtime(ErrorKind::TypeError, e, None))?;
                 Ok(make_record(vec![
@@ -2634,22 +2636,15 @@ fn builtin_lm(args: Vec<Value>) -> Result<Value> {
                     ("p_value", Value::Float(res.p_value)),
                     ("pvalue", Value::Float(res.p_value)),
                     ("std_error", Value::Float(res.std_error)),
+                    rows_used,
+                    rows_dropped,
                 ]))
             } else {
-                let x_matrix: Vec<Vec<f64>> = (0..table.num_rows())
-                    .map(|i| {
-                        predictor_cols
-                            .iter()
-                            .map(|col| {
-                                let ci = table.col_index(col).unwrap();
-                                to_f64(&table.rows[i][ci]).unwrap_or(0.0)
-                            })
-                            .collect()
-                    })
-                    .collect();
                 let res = bl_core::bio_core::stats_ops::multiple_linear_regression(&y, &x_matrix)
                     .map_err(|e| BioLangError::runtime(ErrorKind::TypeError, e, None))?;
                 Ok(make_record(vec![
+                    rows_used,
+                    rows_dropped,
                     (
                         "coefficients",
                         Value::List(
@@ -2833,6 +2828,109 @@ fn parse_formula_text(text: &str, table: &Table, func: &str) -> Result<(String, 
     Ok((response, predictors))
 }
 
+/// One cell of a model's data: a number, a missing value, or something that
+/// is neither. `nil` and NaN are missing.
+fn model_cell(value: &Value) -> std::result::Result<Option<f64>, ()> {
+    match value {
+        Value::Nil => Ok(None),
+        Value::Int(n) => Ok(Some(*n as f64)),
+        Value::Float(f) if f.is_nan() => Ok(None),
+        Value::Float(f) => Ok(Some(*f)),
+        _ => Err(()),
+    }
+}
+
+/// The response and predictors of a model, using only the rows where all of
+/// them are present, with the number of rows left out.
+///
+/// A missing predictor used to be read as 0.0 and fitted, so a blank age was a
+/// newborn. Dropping the row is what R's default `na.omit` does; the count is
+/// returned so the fit can say how much data it actually used. Text in a
+/// numeric column is an error, because guessing a number for it is the same
+/// mistake.
+fn complete_model_rows(
+    table: &Table,
+    response: &str,
+    predictors: &[String],
+    func: &str,
+) -> Result<(Vec<f64>, Vec<Vec<f64>>, usize)> {
+    let mut names = vec![response.to_string()];
+    names.extend(predictors.iter().cloned());
+    let indices = names
+        .iter()
+        .map(|name| {
+            table.col_index(name).ok_or_else(|| {
+                BioLangError::runtime(
+                    ErrorKind::TypeError,
+                    format!("{func}(): column '{name}' not found"),
+                    None,
+                )
+            })
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let mut y = Vec::with_capacity(table.rows.len());
+    let mut x = Vec::with_capacity(table.rows.len());
+    let mut dropped = 0usize;
+    for (row_number, row) in table.rows.iter().enumerate() {
+        let mut values = Vec::with_capacity(indices.len());
+        let mut complete = true;
+        for (name, &ci) in names.iter().zip(&indices) {
+            match model_cell(&row[ci]) {
+                Ok(Some(v)) => values.push(v),
+                Ok(None) => complete = false,
+                Err(()) => {
+                    return Err(BioLangError::type_error(
+                        format!(
+                            "{func}(): column '{name}' holds {} at row {}, which is not a number; recode it or leave it out of the formula",
+                            row[ci].type_of(),
+                            row_number + 1
+                        ),
+                        None,
+                    ))
+                }
+            }
+        }
+        if complete {
+            y.push(values[0]);
+            x.push(values[1..].to_vec());
+        } else {
+            dropped += 1;
+        }
+    }
+    if y.is_empty() {
+        return Err(BioLangError::runtime(
+            ErrorKind::TypeError,
+            format!("{func}(): no row has a value in every column of the formula"),
+            None,
+        ));
+    }
+    Ok((y, x, dropped))
+}
+
+/// `rows_used` and `rows_dropped` for a fitted model's record.
+fn row_counts(used: usize, dropped: usize) -> [(&'static str, Value); 2] {
+    [
+        ("rows_used", Value::Int(used as i64)),
+        ("rows_dropped", Value::Int(dropped as i64)),
+    ]
+}
+
+/// A matrix cell for the methods that cannot simply leave a row out. A
+/// missing value is refused, where it used to be read as 0.0.
+fn matrix_cell(value: &Value, func: &str) -> Result<f64> {
+    match value {
+        Value::Nil => Err(BioLangError::type_error(
+            format!("{func}(): the data has a missing value; remove those rows or fill them in first (drop_null, fill_null)"),
+            None,
+        )),
+        Value::Float(f) if f.is_nan() => Err(BioLangError::type_error(
+            format!("{func}(): the data has a missing value (NaN); remove those rows or fill them in first"),
+            None,
+        )),
+        other => Ok(to_f64(other).unwrap_or(0.0)),
+    }
+}
+
 fn extract_column_floats(table: &Table, col: &str, func: &str) -> Result<Vec<f64>> {
     let ci = table.col_index(col).ok_or_else(|| {
         BioLangError::runtime(
@@ -2975,45 +3073,78 @@ fn builtin_kaplan_meier(args: Vec<Value>) -> Result<Value> {
 }
 
 fn builtin_cox_ph(args: Vec<Value>) -> Result<Value> {
-    let time = require_num_list(&args[0], "cox_ph")?;
-    let event_val = match &args[1] {
+    let bad = |message: String| BioLangError::type_error(message, None);
+    let times = match &args[0] {
+        Value::List(items) => items,
+        _ => return Err(bad("cox_ph() time must be a List".into())),
+    };
+    let events = match &args[1] {
+        Value::List(items) => items,
+        _ => return Err(bad("cox_ph() event must be a List".into())),
+    };
+    // covariates: Table or List of Lists, one row per subject
+    let covariate_rows: Vec<Vec<Value>> = match &args[2] {
+        Value::Table(t) => t.rows.clone(),
         Value::List(items) => items
             .iter()
             .map(|v| match v {
-                Value::Bool(b) => Ok(*b),
-                Value::Int(n) => Ok(*n != 0),
-                _ => Err(BioLangError::type_error(
-                    "cox_ph() event must be Bool or Int",
-                    None,
-                )),
-            })
-            .collect::<Result<Vec<bool>>>()?,
-        _ => {
-            return Err(BioLangError::type_error(
-                "cox_ph() event must be a List",
-                None,
-            ))
-        }
-    };
-    // covariates: Table or List of Lists
-    let covariates: Vec<Vec<f64>> = match &args[2] {
-        Value::Table(t) => (0..t.num_rows())
-            .map(|i| t.rows[i].iter().map(|v| to_f64(v).unwrap_or(0.0)).collect())
-            .collect(),
-        Value::List(items) => items
-            .iter()
-            .map(|v| match v {
-                Value::List(inner) => inner.iter().map(|iv| to_f64(iv).unwrap_or(0.0)).collect(),
-                _ => vec![to_f64(v).unwrap_or(0.0)],
+                Value::List(inner) => inner.to_vec(),
+                other => vec![other.clone()],
             })
             .collect(),
-        _ => {
-            return Err(BioLangError::type_error(
-                "cox_ph() covariates must be Table or List",
-                None,
-            ))
-        }
+        _ => return Err(bad("cox_ph() covariates must be Table or List".into())),
     };
+    if times.len() != events.len() || times.len() != covariate_rows.len() {
+        return Err(bad(format!(
+            "cox_ph() needs one time, event and covariate row per subject; got {} times, {} events and {} covariate rows",
+            times.len(),
+            events.len(),
+            covariate_rows.len()
+        )));
+    }
+    // Keep the subjects with a time, an event and every covariate. A missing
+    // covariate used to be fitted as 0.0.
+    let mut time = Vec::new();
+    let mut event_val = Vec::new();
+    let mut covariates = Vec::new();
+    let mut dropped = 0usize;
+    for (i, row) in covariate_rows.iter().enumerate() {
+        let t = model_cell(&times[i])
+            .map_err(|()| bad(format!("cox_ph() time at row {} is not a number", i + 1)))?;
+        let e = match &events[i] {
+            Value::Bool(b) => Some(*b),
+            Value::Int(n) => Some(*n != 0),
+            Value::Nil => None,
+            _ => return Err(bad("cox_ph() event must be Bool or Int".into())),
+        };
+        let mut values = Vec::with_capacity(row.len());
+        let mut complete = t.is_some() && e.is_some();
+        for (j, cell) in row.iter().enumerate() {
+            match model_cell(cell) {
+                Ok(Some(v)) => values.push(v),
+                Ok(None) => complete = false,
+                Err(()) => {
+                    return Err(bad(format!(
+                        "cox_ph() covariate {} at row {} holds {}, which is not a number; recode it first",
+                        j + 1,
+                        i + 1,
+                        cell.type_of()
+                    )))
+                }
+            }
+        }
+        if complete {
+            time.push(t.unwrap());
+            event_val.push(e.unwrap());
+            covariates.push(values);
+        } else {
+            dropped += 1;
+        }
+    }
+    if time.is_empty() {
+        return Err(bad("cox_ph(): no subject has a time, an event and every covariate".into()));
+    }
+    let [rows_used, rows_dropped] = row_counts(time.len(), dropped);
     let res = bl_core::bio_core::stats_ops::cox_ph(&time, &event_val, &covariates)
         .map_err(|e| BioLangError::runtime(ErrorKind::TypeError, e, None))?;
     // Wald interval on the log hazard ratio, the interval R's summary prints.
@@ -3073,6 +3204,8 @@ fn builtin_cox_ph(args: Vec<Value>) -> Result<Value> {
         ),
         ("confidence_level", Value::Float(0.95)),
         ("concordance", Value::Float(res.concordance)),
+        rows_used,
+        rows_dropped,
     ]))
 }
 
@@ -3190,13 +3323,18 @@ fn builtin_glm(args: Vec<Value>) -> Result<Value> {
             ))
         }
     };
-    let y = extract_column_floats(table, &response_col, "glm")?;
+    if matches!(family.as_str(), "gaussian" | "linear") {
+        // lm() reads the same columns and applies the same missing-value rule.
+        return builtin_lm(args[..2].to_vec());
+    }
+    let (y, x_matrix, dropped) = complete_model_rows(table, &response_col, &predictor_cols, "glm")?;
+    let [rows_used, rows_dropped] = row_counts(y.len(), dropped);
 
     match family.as_str() {
         "binomial" | "logistic" => {
             if predictor_cols.len() == 1 {
                 // Simple logistic regression
-                let x = extract_column_floats(table, &predictor_cols[0], "glm")?;
+                let x: Vec<f64> = x_matrix.iter().map(|row| row[0]).collect();
                 let res = bl_core::bio_core::stats_ops::logistic_regression(&x, &y)
                     .map_err(|e| BioLangError::runtime(ErrorKind::TypeError, e, None))?;
 
@@ -3228,21 +3366,11 @@ fn builtin_glm(args: Vec<Value>) -> Result<Value> {
                     ("log_likelihood", Value::Float(res.log_likelihood)),
                     ("aic", Value::Float(res.aic)),
                     ("family", Value::Str("binomial".into())),
+                    rows_used,
+                    rows_dropped,
                 ]))
             } else {
                 // Multi-predictor: use iteratively reweighted least squares
-                let x_matrix: Vec<Vec<f64>> = (0..table.num_rows())
-                    .map(|i| {
-                        predictor_cols
-                            .iter()
-                            .map(|col| {
-                                let ci = table.col_index(col).unwrap();
-                                to_f64(&table.rows[i][ci]).unwrap_or(0.0)
-                            })
-                            .collect()
-                    })
-                    .collect();
-
                 let res = logistic_regression_multi(&y, &x_matrix)
                     .map_err(|e| BioLangError::runtime(ErrorKind::TypeError, e, None))?;
 
@@ -3267,32 +3395,22 @@ fn builtin_glm(args: Vec<Value>) -> Result<Value> {
                                 .into(),
                         ),
                     ),
+                    (
+                        "standard_errors",
+                        float_list(res.standard_errors.iter().copied()),
+                    ),
                     ("log_likelihood", Value::Float(res.family_statistic)),
                     ("aic", Value::Float(res.aic)),
                     ("converged", Value::Bool(res.converged)),
                     ("iterations", Value::Int(res.iterations as i64)),
                     ("family", Value::Str("binomial".into())),
+                    rows_used,
+                    rows_dropped,
                 ]))
             }
         }
-        "gaussian" | "linear" => {
-            // Falls back to lm()
-            builtin_lm(args[..2].to_vec())
-        }
         "poisson" => {
             // Simple Poisson regression via IRLS
-            let x_matrix: Vec<Vec<f64>> = (0..table.num_rows())
-                .map(|i| {
-                    predictor_cols
-                        .iter()
-                        .map(|col| {
-                            let ci = table.col_index(col).unwrap();
-                            to_f64(&table.rows[i][ci]).unwrap_or(0.0)
-                        })
-                        .collect()
-                })
-                .collect();
-
             let res = poisson_regression(&y, &x_matrix)
                 .map_err(|e| BioLangError::runtime(ErrorKind::TypeError, e, None))?;
 
@@ -3317,11 +3435,17 @@ fn builtin_glm(args: Vec<Value>) -> Result<Value> {
                             .into(),
                     ),
                 ),
+                (
+                    "standard_errors",
+                    float_list(res.standard_errors.iter().copied()),
+                ),
                 ("deviance", Value::Float(res.family_statistic)),
                 ("aic", Value::Float(res.aic)),
                 ("converged", Value::Bool(res.converged)),
                 ("iterations", Value::Int(res.iterations as i64)),
                 ("family", Value::Str("poisson".into())),
+                rows_used,
+                rows_dropped,
             ]))
         }
         _ => Err(BioLangError::runtime(
@@ -3348,6 +3472,7 @@ fn builtin_glm(args: Vec<Value>) -> Result<Value> {
 /// presenting an unconverged fit as final.
 pub(crate) struct GlmFit {
     pub(crate) coefficients: Vec<f64>,
+    pub(crate) standard_errors: Vec<f64>,
     pub(crate) p_values: Vec<f64>,
     pub(crate) family_statistic: f64,
     pub(crate) aic: f64,
@@ -3508,8 +3633,11 @@ pub(crate) fn logistic_regression_multi(
         })
         .collect();
 
+    let standard_errors: Vec<f64> = (0..p).map(|j| inv[j][j].abs().sqrt()).collect();
+
     Ok(GlmFit {
         coefficients: beta,
+        standard_errors,
         p_values,
         family_statistic: ll,
         aic,
@@ -3655,8 +3783,11 @@ pub(crate) fn poisson_regression(y: &[f64], x: &[Vec<f64>]) -> std::result::Resu
         })
         .collect();
 
+    let standard_errors: Vec<f64> = (0..p).map(|j| inv[j][j].abs().sqrt()).collect();
+
     Ok(GlmFit {
         coefficients: beta,
+        standard_errors,
         p_values,
         family_statistic: deviance,
         aic,
@@ -3779,10 +3910,10 @@ fn builtin_kmeans(args: Vec<Value>) -> Result<Value> {
                 .map(|row| {
                     numeric_cols
                         .iter()
-                        .map(|&ci| to_f64(&row[ci]).unwrap_or(0.0))
-                        .collect()
+                        .map(|&ci| matrix_cell(&row[ci], "kmeans"))
+                        .collect::<Result<Vec<f64>>>()
                 })
-                .collect()
+                .collect::<Result<Vec<_>>>()?
         }
         Value::Matrix(m) => (0..m.nrow).map(|i| m.row(i)).collect(),
         Value::List(items) => {
@@ -3790,10 +3921,13 @@ fn builtin_kmeans(args: Vec<Value>) -> Result<Value> {
             items
                 .iter()
                 .map(|v| match v {
-                    Value::List(inner) => inner.iter().map(|x| to_f64(x).unwrap_or(0.0)).collect(),
-                    _ => vec![to_f64(v).unwrap_or(0.0)],
+                    Value::List(inner) => inner
+                        .iter()
+                        .map(|x| matrix_cell(x, "kmeans"))
+                        .collect::<Result<Vec<f64>>>(),
+                    _ => Ok(vec![matrix_cell(v, "kmeans")?]),
                 })
-                .collect()
+                .collect::<Result<Vec<_>>>()?
         }
         other => {
             return Err(BioLangError::type_error(
@@ -4610,15 +4744,22 @@ fn builtin_pca(args: Vec<Value>) -> Result<Value> {
         Value::Table(t) => t
             .rows
             .iter()
-            .map(|row| row.iter().map(|v| to_f64(v).unwrap_or(0.0)).collect())
-            .collect(),
+            .map(|row| {
+                row.iter()
+                    .map(|v| matrix_cell(v, "pca"))
+                    .collect::<Result<Vec<f64>>>()
+            })
+            .collect::<Result<Vec<_>>>()?,
         Value::List(items) => items
             .iter()
             .map(|v| match v {
-                Value::List(inner) => inner.iter().map(|x| to_f64(x).unwrap_or(0.0)).collect(),
-                _ => vec![to_f64(v).unwrap_or(0.0)],
+                Value::List(inner) => inner
+                    .iter()
+                    .map(|x| matrix_cell(x, "pca"))
+                    .collect::<Result<Vec<f64>>>(),
+                _ => Ok(vec![matrix_cell(v, "pca")?]),
             })
-            .collect(),
+            .collect::<Result<Vec<_>>>()?,
         other => {
             return Err(BioLangError::type_error(
                 format!(
@@ -5049,15 +5190,22 @@ fn builtin_quantile_norm(args: Vec<Value>) -> Result<Value> {
         Value::Table(t) => t
             .rows
             .iter()
-            .map(|row| row.iter().map(|v| to_f64(v).unwrap_or(0.0)).collect())
-            .collect(),
+            .map(|row| {
+                row.iter()
+                    .map(|v| matrix_cell(v, "quantile_normalize"))
+                    .collect::<Result<Vec<f64>>>()
+            })
+            .collect::<Result<Vec<_>>>()?,
         Value::List(items) => items
             .iter()
             .map(|v| match v {
-                Value::List(inner) => inner.iter().map(|x| to_f64(x).unwrap_or(0.0)).collect(),
-                _ => vec![to_f64(v).unwrap_or(0.0)],
+                Value::List(inner) => inner
+                    .iter()
+                    .map(|x| matrix_cell(x, "quantile_normalize"))
+                    .collect::<Result<Vec<f64>>>(),
+                _ => Ok(vec![matrix_cell(v, "quantile_normalize")?]),
             })
-            .collect(),
+            .collect::<Result<Vec<_>>>()?,
         other => {
             return Err(BioLangError::type_error(
                 format!(
@@ -5140,15 +5288,22 @@ fn builtin_batch_correct(args: Vec<Value>) -> Result<Value> {
         Value::Table(t) => t
             .rows
             .iter()
-            .map(|row| row.iter().map(|v| to_f64(v).unwrap_or(0.0)).collect())
-            .collect(),
+            .map(|row| {
+                row.iter()
+                    .map(|v| matrix_cell(v, "batch_correct"))
+                    .collect::<Result<Vec<f64>>>()
+            })
+            .collect::<Result<Vec<_>>>()?,
         Value::List(items) => items
             .iter()
             .map(|v| match v {
-                Value::List(inner) => inner.iter().map(|x| to_f64(x).unwrap_or(0.0)).collect(),
-                _ => vec![to_f64(v).unwrap_or(0.0)],
+                Value::List(inner) => inner
+                    .iter()
+                    .map(|x| matrix_cell(x, "batch_correct"))
+                    .collect::<Result<Vec<f64>>>(),
+                _ => Ok(vec![matrix_cell(v, "batch_correct")?]),
             })
-            .collect(),
+            .collect::<Result<Vec<_>>>()?,
         other => {
             return Err(BioLangError::type_error(
                 format!(
@@ -5808,11 +5963,11 @@ fn require_matrix_from_value(val: &Value, func: &str) -> Result<Vec<Vec<f64>>> {
                 )),
             })
             .collect(),
-        Value::Table(t) => Ok(t
+        Value::Table(t) => t
             .rows
             .iter()
-            .map(|row| row.iter().map(|v| to_f64(v).unwrap_or(0.0)).collect())
-            .collect()),
+            .map(|row| row.iter().map(|v| matrix_cell(v, func)).collect())
+            .collect(),
         _ => Err(BioLangError::type_error(
             format!("{func}() requires List<List> or Table"),
             None,

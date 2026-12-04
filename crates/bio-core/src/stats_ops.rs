@@ -1948,8 +1948,12 @@ pub fn logistic_regression(x: &[f64], y: &[f64]) -> Result<LogisticRegressionRes
 
     let mut log_likelihood = 0.0;
     for (&xi, &yi) in x.iter().zip(y) {
-        let p_i = 1.0 / (1.0 + (-(intercept + slope * xi)).exp());
-        log_likelihood += yi * p_i.ln() + (1.0 - yi) * (1.0 - p_i).ln();
+        // log(p) and log(1 - p) written so that a fitted probability of
+        // exactly 0 or 1 contributes 0, not 0 * -infinity. Perfectly separated
+        // data drives the fit there, and the log likelihood became NaN.
+        let eta = intercept + slope * xi;
+        let t = if yi == 1.0 { -eta } else { eta };
+        log_likelihood -= t.max(0.0) + (-t.abs()).exp().ln_1p();
     }
     let aic = 2.0 * 2.0 - 2.0 * log_likelihood;
 
