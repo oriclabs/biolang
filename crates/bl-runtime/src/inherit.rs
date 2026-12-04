@@ -1,7 +1,8 @@
 //! What a thread started by the interpreter takes with it.
 //!
-//! The capability policy and the stop flag are per-thread, so a worker thread
-//! starts with neither: unrestricted, and deaf to a stop request. Every thread
+//! The capability policy, the stop flag and the output targets are per-thread,
+//! so a worker thread starts with none: unrestricted, deaf to a stop request,
+//! and printing to the terminal behind the back of a notebook or the REPL. Every thread
 //! the interpreter starts for user code goes through here instead, so the
 //! script keeps its limits wherever it runs.
 
@@ -16,6 +17,7 @@ use crate::policy::Policy;
 pub struct Inherited {
     policy: Policy,
     interrupt: Option<Arc<AtomicBool>>,
+    output: crate::builtins::OutputTargets,
 }
 
 /// Capture what the current thread runs under.
@@ -23,6 +25,7 @@ pub fn capture() -> Inherited {
     Inherited {
         policy: crate::policy::current(),
         interrupt: crate::interrupt::interrupt_flag(),
+        output: crate::builtins::capture_output(),
     }
 }
 
@@ -31,6 +34,7 @@ impl Inherited {
     pub fn install(self) {
         crate::policy::install(self.policy);
         crate::interrupt::set_interrupt_flag(self.interrupt);
+        crate::builtins::install_output(self.output);
     }
 }
 
@@ -58,4 +62,23 @@ where
         inherited.install();
         body()
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex};
+
+    #[test]
+    fn a_worker_thread_prints_where_its_parent_prints() {
+        let captured = Arc::new(Mutex::new(String::new()));
+        crate::builtins::set_output_buffer(Some(captured.clone()));
+        super::spawn(|| crate::builtins::write_output("from the worker"))
+            .join()
+            .unwrap();
+        std::thread::scope(|scope| {
+            super::scoped(scope, || crate::builtins::write_output(" and the scoped one"));
+        });
+        crate::builtins::set_output_buffer(None);
+        assert_eq!(*captured.lock().unwrap(), "from the worker and the scoped one");
+    }
 }

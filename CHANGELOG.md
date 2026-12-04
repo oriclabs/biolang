@@ -69,6 +69,9 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Output printed from `par_map` and other worker threads now goes where
+  the rest of the script's output goes.** In a notebook or the REPL it went
+  straight to the terminal instead of the cell.
 - **`import` now obeys the file-access policy.** A script run from a URL is
   confined to its working folder, but `import` read any file on the machine.
   It is now confined like every other file read, and needs the file-read

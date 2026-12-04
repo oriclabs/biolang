@@ -1,6 +1,6 @@
 {
   "comment": "Written by scripts/build-wasm.mjs. Hash of the sources the committed module was built from; scripts/check-wasm-fresh.mjs recomputes it to detect a module that has fallen behind. Do not edit by hand.",
-  "sources": "f2def7b269ef98fdc9d68325dcb27a3f3f09f2703693e858b96b386691520090",
+  "sources": "383c94e8bfa78da732e75737469275548d175edf9dfcd19412a2e824c46ae2e9",
   "fileCount": 165,
-  "builtAt": "2026-12-04T15:40:33.472Z"
+  "builtAt": "2026-12-04T15:46:22.625Z"
 }

@@ -38,6 +38,30 @@ pub fn set_output_buffer(buf: Option<Arc<Mutex<String>>>) {
     OUTPUT_BUFFER.with(|cell| *cell.borrow_mut() = buf);
 }
 
+/// Where this thread's printed output and displayed values go.
+#[derive(Clone)]
+pub(crate) struct OutputTargets {
+    buffer: Option<Arc<Mutex<String>>>,
+    sink: Option<Arc<dyn Fn(&str) + Send + Sync>>,
+    display: Option<Arc<dyn Fn(&Value, Option<usize>) + Send + Sync>>,
+}
+
+/// The calling thread's output targets, to install on a thread it starts.
+pub(crate) fn capture_output() -> OutputTargets {
+    OutputTargets {
+        buffer: OUTPUT_BUFFER.with(|cell| cell.borrow().clone()),
+        sink: OUTPUT_SINK.with(|cell| cell.borrow().clone()),
+        display: DISPLAY_SINK.with(|cell| cell.borrow().clone()),
+    }
+}
+
+/// Send this thread's output where `targets` says.
+pub(crate) fn install_output(targets: OutputTargets) {
+    OUTPUT_BUFFER.with(|cell| *cell.borrow_mut() = targets.buffer);
+    OUTPUT_SINK.with(|cell| *cell.borrow_mut() = targets.sink);
+    DISPLAY_SINK.with(|cell| *cell.borrow_mut() = targets.display);
+}
+
 /// Set a live thread-local output sink. The sink takes precedence over buffered
 /// capture and is used by structured CLI integrations to stream print output.
 pub fn set_output_sink(sink: Option<Arc<dyn Fn(&str) + Send + Sync>>) {
