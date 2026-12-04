@@ -403,9 +403,11 @@ fn fst_zero_for_same_frequencies() {
     );
     let result = popgen::call_popgen_builtin("fst_weir_cockerham", vec![pop1, pop2]).unwrap();
     match result {
+        // Two samples from one population estimate a slightly negative Fst;
+        // the estimate is no longer forced up to 0.
         Value::Float(f) => assert!(
-            f.abs() < 1e-6,
-            "Fst for same populations should be ~0, got {f}"
+            f <= 0.0 && f > -0.06,
+            "Fst for same populations should be just below 0, got {f}"
         ),
         _ => panic!("expected Float"),
     }
