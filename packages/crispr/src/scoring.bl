@@ -1,12 +1,39 @@
+# The builtins address samples by position in the whole count table, where
+# column 0 is the guide and column 1 is the gene, and they read a text column
+# as zero counts without complaint. The package takes samples the way its
+# documentation always described them: 0 is the first sample column. A sample
+# may also be given by its column name.
+fn sample_columns(count_table, samples) {
+  let names = colnames(count_table)
+  let n_samples = len(names) - 2
+  let out = []
+  for s in samples {
+    if type(s) == "Str" {
+      let at = -1
+      for i in range(2, len(names)) {
+        if names[i] == s { at = i }
+      }
+      if at < 0 { error("crispr: no sample column named '" + s + "'") }
+      out = push(out, at)
+    } else {
+      if s < 0 or s >= n_samples {
+        error("crispr: sample index " + str(s) + " is out of range; the table has " + str(n_samples) + " sample columns")
+      }
+      out = push(out, s + 2)
+    }
+  }
+  if len(out) == 0 { error("crispr: an empty list of samples was given") }
+  out
+}
+
 fn lfc(count_table, ctrl_cols, trt_cols) {
-  lfc_guides(count_table, ctrl_cols, trt_cols)
+  lfc_guides(count_table, sample_columns(count_table, ctrl_cols), sample_columns(count_table, trt_cols))
 }
 
 fn score(count_table, ctrl_cols, trt_cols) {
-  mageck_score(count_table, ctrl_cols, trt_cols)
+  mageck_score(count_table, sample_columns(count_table, ctrl_cols), sample_columns(count_table, trt_cols))
 }
 
 fn top_hits(count_table, ctrl_cols, trt_cols, n=20) {
-  mageck_score(count_table, ctrl_cols, trt_cols)
-    |> essential_genes(n)
+  score(count_table, ctrl_cols, trt_cols) |> essential_genes(n)
 }

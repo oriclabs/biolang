@@ -1,0 +1,53 @@
+# The standard delta-delta-Ct arithmetic (Livak and Schmittgen 2001), worked
+# by hand.
+import "qpcr" as qpcr
+
+fn near(a, b, tolerance) { abs(a - b) <= tolerance }
+
+fn test_delta_ct_is_target_minus_reference() {
+    assert near(qpcr.dct(28.5, 22.0), 6.5, 0.0000001)
+    assert near(qpcr.dct(20.0, 22.0), -2.0, 0.0000001)
+    assert qpcr.dct([28.5, 30.0], [22.0, 21.0]) == [6.5, 9.0]
+}
+
+fn test_fold_change_is_two_to_the_minus_ddct() {
+    # Treated: target 25, reference 20 -> dCt 5. Control: target 27,
+    # reference 20 -> dCt 7. ddCt = -2, fold change 2^2 = 4.
+    let treated = qpcr.dct(25.0, 20.0)
+    let control = qpcr.dct(27.0, 20.0)
+    assert near(qpcr.ddct(treated, control), 4.0, 0.0000001)
+    # ddCt = +2 -> a quarter of the control.
+    assert near(qpcr.ddct(6.5, 4.5), 0.25, 0.0000001)
+    # No difference -> fold change 1.
+    assert near(qpcr.ddct(6.5, 6.5), 1.0, 0.0000001)
+    # ddCt = 0.5 -> 2^-0.5.
+    assert near(qpcr.ddct(5.5, 5.0), 0.707106781187, 0.0000001)
+    # The example in the package: dCt 6.5 against 6.2 -> 2^-0.3.
+    assert near(qpcr.ddct(6.5, 6.2), 0.812252396356, 0.0000001)
+}
+
+fn test_fold_change_of_paired_lists() {
+    let folds = qpcr.ddct([5.0, 6.0, 7.0], [7.0, 6.0, 4.0])
+    assert near(folds[0], 4.0, 0.0000001)
+    assert near(folds[1], 1.0, 0.0000001)
+    assert near(folds[2], 0.125, 0.0000001)
+}
+
+fn test_efficiency_from_a_standard_curve() {
+    # A slope of -1/log10(2) = -3.32192809489 is perfect doubling.
+    let perfect = qpcr.efficiency([15.0, 18.32192809489, 21.64385618977, 24.96578428466], [0.0, -1.0, -2.0, -3.0])
+    assert near(perfect[0].slope, -3.32192809489, 0.0000001)
+    assert near(perfect[0].efficiency, 1.0, 0.0000001)
+    # Slope -3.3: 10^(1/3.3) - 1.
+    let curve = qpcr.efficiency([15.2, 18.5, 21.8, 25.1, 28.4], [0.0, -1.0, -2.0, -3.0, -4.0])
+    assert near(curve[0].slope, -3.3, 0.0000001)
+    assert near(curve[0].efficiency, 1.00923300257, 0.0000001)
+    # Slope -3.6: 10^(1/3.6) - 1, about 90%.
+    let poor = qpcr.efficiency([10.0, 13.6, 17.2], [0.0, -1.0, -2.0])
+    assert near(poor[0].efficiency, 0.895735652406, 0.0000001)
+}
+
+fn test_efficiency_needs_matching_points() {
+    let outcome = try { qpcr.efficiency([15.0, 18.0], [0.0]) } catch e { "failed" }
+    assert outcome == "failed"
+}

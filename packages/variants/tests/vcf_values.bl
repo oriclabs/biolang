@@ -1,0 +1,113 @@
+# Expected values are worked out by hand from tests/data/calls.vcf:
+#   chr1  100 A  > G     Q50 PASS    DP=30;AF=0.5
+#   chr1  200 C  > T     Q10 LowQual DP=8;AF=0.001
+#   chr1  300 A  > C     Q99 PASS    AF=0.2,0.1
+#   chr2  150 AT > A     Q40 PASS    AF=0.03
+#   chr2  400 G  > GTT   Q.  PASS    DP=5
+#   chr2  500 AC > GT    Q60 q10     AF=0.9
+#   chr17 700 G  > A,T   Q80 PASS    AF=0.004,0.3
+import "variants" as vcf
+
+fn near(a, b, tolerance) { abs(a - b) <= tolerance }
+
+fn calls() { vcf.load("packages/variants/tests/data/calls.vcf") }
+
+fn test_load_skips_header_lines() {
+  let v = calls()
+  assert nrow(v) == 7
+  assert v[0].chrom == "chr1"
+  assert v[0].pos == 100
+  assert v[0].id == "rs1"
+  assert v[0].ref_ == "A"
+  assert v[0].alt == "G"
+  assert near(v[0].qual, 50.0, 0.0000001)
+  assert v[1].filter == "LowQual"
+  assert v[0].info == "DP=30;AF=0.5"
+  assert v[6].alt == "A,T"
+}
+
+fn test_filter_by_quality_and_pass() {
+  let v = calls()
+  assert col(vcf.filter(v, min_qual=45.0), "pos") == [100, 300, 500, 700]
+  assert col(vcf.filter(v, min_qual=45.0, require_pass=true), "pos") == [100, 300, 700]
+  assert col(vcf.filter(v, 0.0, true), "pos") == [100, 300, 150, 400, 700]
+  assert nrow(vcf.filter(v)) == 7
+}
+
+fn test_load_filtered() {
+  let strict = vcf.load_filtered("packages/variants/tests/data/calls.vcf", min_qual=30.0, require_pass=true)
+  assert col(strict, "pos") == [100, 300, 150, 700]
+  let loose = vcf.load_filtered("packages/variants/tests/data/calls.vcf", min_qual=5.0, require_pass=false)
+  assert col(loose, "pos") == [100, 200, 300, 150, 500, 700]
+}
+
+fn test_snps_and_indels() {
+  let v = calls()
+  # The two-allele G > A,T is a SNP; AC > GT is neither a SNP nor an indel.
+  assert col(vcf.snps_only(v), "pos") == [100, 200, 300, 700]
+  assert col(vcf.indels_only(v), "pos") == [150, 400]
+}
+
+fn test_by_chrom_and_region() {
+  let v = calls()
+  assert col(vcf.by_chrom(v, "chr2"), "pos") == [150, 400, 500]
+  assert nrow(vcf.by_chrom(v, "chr9")) == 0
+  # Both ends of the region are included.
+  assert col(vcf.in_region(v, "chr1", 200, 300), "pos") == [200, 300]
+  assert col(vcf.in_region(v, "chr1", 101, 199), "pos") == []
+  assert col(vcf.snps_only(v) |> vcf.by_chrom("chr1"), "pos") == [100, 200, 300]
+}
+
+fn test_summary_counts_each_type() {
+  let s = vcf.summary(calls())
+  assert col(s, "type_") == ["SNP", "insertion", "deletion", "MNV"]
+  assert col(s, "count") == [4, 1, 1, 1]
+  # A type that does not occur has no row.
+  let only_snps = vcf.summary(vcf.snps_only(calls()))
+  assert col(only_snps, "type_") == ["SNP"]
+  assert col(only_snps, "count") == [4]
+}
+
+fn test_titv() {
+  # A>G and C>T are transitions, A>C is a transversion; the rest are not
+  # single-base, single-allele changes.
+  assert near(vcf.titv(calls()), 2.0, 0.0000001)
+}
+
+fn test_allele_frequencies() {
+  let af = vcf.afs(calls())
+  assert len(af) == 7
+  assert near(af[0], 0.5, 0.0000001)
+  assert near(af[1], 0.001, 0.0000001)
+  assert near(af[2], 0.2, 0.0000001), "first of AF=0.2,0.1"
+  assert near(af[6], 0.004, 0.0000001)
+  let depth = vcf.afs(calls(), field="DP")
+  assert near(depth[0], 30.0, 0.0000001)
+  assert near(depth[4], 5.0, 0.0000001)
+}
+
+fn test_info_value_tells_missing_from_zero() {
+  assert near(vcf.info_value("DP=30;AF=0.5"), 0.5, 0.0000001)
+  assert near(vcf.info_value("DP=30;AF=0.5", field="DP"), 30.0, 0.0000001)
+  assert near(vcf.info_value("AF=0.2,0.1"), 0.2, 0.0000001)
+  assert vcf.info_value("DP=5") == nil
+  # MAF is not AF.
+  assert vcf.info_value("MAF=0.4") == nil
+}
+
+fn test_rare_and_common_leave_out_variants_without_af() {
+  let v = calls()
+  assert col(vcf.rare(v), "pos") == [200, 700]
+  assert col(vcf.rare(v, max_af=0.03), "pos") == [200, 150, 700]
+  assert col(vcf.common(v), "pos") == [100, 300, 500]
+  assert col(vcf.common(v, min_af=0.5), "pos") == [100, 500]
+}
+
+fn test_qc_report() {
+  let report = vcf.qc_report(calls())
+  assert report.total == 7
+  assert report.pass == 5
+  assert report.snps == 4
+  assert report.indels == 2
+  assert near(report.titv_ratio, 2.0, 0.0000001)
+}

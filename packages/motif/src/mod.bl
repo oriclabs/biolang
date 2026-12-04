@@ -8,7 +8,7 @@
 #
 #   # PWM construction and scanning
 #   let pwm = motif.pwm(aligned_peaks)
-#   motif.scan(sequence, pwm, threshold=0.85)
+#   motif.scan(sequence, pwm, t=0.85)
 #
 #   # Enrichment in ChIP-seq peaks vs background
 #   motif.enrich(peak_seqs, background_seqs, "CACGTG")

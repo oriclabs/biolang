@@ -1,0 +1,6 @@
+# tiny annotation for tests
+chr1	src	gene	1000	5000	.	+	.	gene_id "G1"; gene_name "ALPHA"; gene_type "protein_coding";
+chr1	src	transcript	1000	5000	.	+	.	gene_id "G1"; transcript_id "T1"; gene_name "ALPHA"; gene_type "protein_coding";
+chr1	src	exon	1000	1500	.	+	.	gene_id "G1"; transcript_id "T1"; gene_name "ALPHA";
+chr1	src	gene	20000	30000	.	-	.	gene_id "G2"; gene_name "BETA"; gene_type "lncRNA";
+chr2	src	gene	500	900	.	+	.	gene_id "G3"; gene_name "GAMMA";

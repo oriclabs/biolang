@@ -1,25 +1,48 @@
-# Score cells against named lists of marker gene indices.
-# marker_sets: list of {name: "T cell", genes: [idx1, idx2, ...]}
-# Returns obj with .type_scores field: table (cell, type_name, score)
+# Score cells against named lists of marker genes.
+# marker_sets: list of {name: "T cell", genes: [...]}, where genes are gene
+# names (looked up in obj.genes) or gene indices.
+# The score of a cell is its mean normalized expression over the markers.
+# Returns obj with .type_scores: List<{cell, type_name, score}>
+fn _gene_index(obj, g) {
+  if typeof(g) == "Int" {
+    if g < 0 or g >= obj.n_genes {
+      error("celltypes.score_markers(): gene index " + str(g) + " is outside 0.." + str(obj.n_genes - 1))
+    }
+    return g
+  }
+  let i = find_index(obj.genes, |name| name == g)
+  if i < 0 { error("celltypes.score_markers(): marker gene '" + str(g) + "' is not in the object") }
+  i
+}
+
 fn score_markers(obj, marker_sets) {
-  let matrix = obj.norm_matrix
-  let scores = marker_sets
-    |> flat_map(fn(ms) ->
-        range(obj.n_cells)
-        |> map(fn(c) -> {
-            cell:      c,
-            type_name: ms.name,
-            score:     ms.genes |> map(fn(g) -> matrix[g][c]) |> mean
-          })
-      )
+  # cells x genes
+  let matrix = if contains(keys(obj), "norm_matrix") { obj.norm_matrix } else { obj.matrix }
+  let scores = []
+  for ms in marker_sets {
+    let indices = ms.genes |> map(|g| _gene_index(obj, g))
+    if len(indices) == 0 { error("celltypes.score_markers(): marker set '" + ms.name + "' is empty") }
+    for c in range(0, obj.n_cells) {
+      scores = push(scores, {
+        cell:      c,
+        type_name: ms.name,
+        score:     mean(indices |> map(|g| matrix[c][g]))
+      })
+    }
+  }
   obj |> merge({type_scores: scores})
 }
 
-# Return the highest-scoring type label per cell
+# Return the highest-scoring type per cell: List<{cell, type_name, score}>,
+# one record per cell in cell order. On a tie the marker set listed first wins.
 fn top_type_per_cell(obj) {
-  obj.type_scores
-    |> group_by(fn(r) -> r.cell)
-    |> map(fn(cell, rows) ->
-        rows |> sort_by(fn(r) -> -(r.score)) |> first
-      )
+  let cells = sort(unique(obj.type_scores |> map(|r| r.cell)))
+  cells |> map(|c| {
+    let rows = obj.type_scores |> filter(|r| r.cell == c)
+    let best = rows[0]
+    for r in rows {
+      if r.score > best.score { best = r }
+    }
+    best
+  })
 }

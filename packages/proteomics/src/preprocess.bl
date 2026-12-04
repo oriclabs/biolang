@@ -1,20 +1,62 @@
 # Preprocessing pipeline for LFQ proteomics.
+#
+# Every function here takes either a numeric matrix (a list of rows, one row
+# per protein, one column per sample) or the table that load() returns, and
+# gives back a numeric matrix.
 
+# The builtins, kept under other names: the package's own log2_transform and
+# quantile_normalize in mod.bl shadow them once the package is loaded.
+let core_log2 = log2_transform
+let core_quantile = quantile_normalize
+
+# Table with `protein`, `gene` and one intensity column per sample, from a
+# MaxQuant proteinGroups.txt. A missing intensity is 0.
 fn load(maxquant_path) {
-  read_text(maxquant_path) |> load_maxquant
+  load_maxquant(maxquant_path)
 }
 
-fn preprocess(matrix) {
-  matrix |> log2_transform |> quantile_normalize
+# The intensity columns of a loaded table. The builtins read a text column as
+# a column of zeros, which would shift every sample index by two, so the
+# `protein` and `gene` columns are removed first.
+fn intensities(data) {
+  if type(data) != "Table" {
+    return data
+  }
+  let names = colnames(data)
+  let has_protein = contains(names, "protein")
+  let has_gene = contains(names, "gene")
+  if has_protein and has_gene {
+    return drop_cols(data, "protein", "gene")
+  }
+  if has_protein {
+    return drop_cols(data, "protein")
+  }
+  if has_gene {
+    return drop_cols(data, "gene")
+  }
+  data
 }
 
-fn impute(matrix, percentile=0.01) {
-  impute_minvalue(matrix, percentile)
+# log2(x + 1) of every value.
+fn log2_matrix(data) {
+  core_log2(intensities(data))
+}
+
+fn quantile_matrix(data) {
+  core_quantile(intensities(data))
+}
+
+fn preprocess(data) {
+  quantile_matrix(log2_matrix(data))
+}
+
+# Replaces each zero with `fraction` times the smallest value above zero in
+# the same sample. Use it on raw intensities, before preprocess(): after the
+# log and the normalization a missing value is no longer zero.
+fn impute(data, fraction=0.5) {
+  impute_minvalue(intensities(data), fraction)
 }
 
 fn full_pipeline(maxquant_path) {
-  load(maxquant_path)
-    |> log2_transform
-    |> quantile_normalize
-    |> impute_minvalue(0.01)
+  preprocess(impute(load(maxquant_path), 0.5))
 }

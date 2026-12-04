@@ -4,18 +4,28 @@
 #   import "qpcr" as qpcr
 #
 #   # Single comparison
-#   let dct  = qpcr.dct(sample_ct=28.5, ref_ct=22.0)
-#   let fold = qpcr.ddct(sample_dct=dct, control_dct=6.0)
+#   let dct  = qpcr.dct(28.5, 22.0)
+#   let fold = qpcr.ddct(dct, 6.0)
 #
 #   # Plate-level normalization
-#   let norm = qpcr.normalize(ct_table, ref_indices=[0, 1])
-#   qpcr.stability(ct_table, ref_indices=[0, 1])
+#   let norm = qpcr.normalize(ct_table, [0, 1])
+#   qpcr.stability(ct_table, [0, 1])
 
 import "qpcr/src/normalize" as norm
 
+# Delta-Ct: target Ct minus reference Ct. Two numbers or two equal-length lists.
 fn dct(sample_ct, ref_ct)                    { delta_ct(sample_ct, ref_ct) }
+# The FOLD CHANGE 2^-(sample_dct - control_dct), not the delta-delta-Ct
+# itself. Assumes 100% amplification efficiency.
 fn ddct(sample_dct, control_dct)             { delta_delta_ct(sample_dct, control_dct) }
+# One-row table {efficiency, slope} from a standard curve: slope of Ct against
+# log10(dilution), efficiency = 10^(-1/slope) - 1 (1.0 = perfect doubling).
+# The efficiency is limited to the range 0 to 1.5.
 fn efficiency(cts, log_dilutions)            { pcr_efficiency(cts, log_dilutions) }
 fn normalize(ct_table, ref_indices)          { norm.normalize(ct_table, ref_indices) }
+# The score is the mean standard deviation of log2(Ct_i / Ct_j) over the
+# other reference genes. This is NOT the published geNorm M value, which uses
+# the Ct difference (the log2 expression ratio); the numbers are much smaller
+# than a real M and the usual M < 0.5 cut-off does not apply to them.
 fn stability(ct_table, ref_indices)          { norm.stability(ct_table, ref_indices) }
 fn best_reference(ct_table, ref_indices)     { norm.best_reference(ct_table, ref_indices) }

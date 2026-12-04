@@ -1,20 +1,181 @@
 # deconvolution — Cell type deconvolution for BioLang
 #
+# Tables are genes in rows. `bulk` has one column per sample, `reference` one
+# column per cell type (a signature matrix). Either may carry a "gene" column
+# of gene names; when both do, rows are matched by gene name, otherwise the two
+# tables must list the same genes in the same order.
+#
 # Quick start:
 #   import "deconvolution" as deconv
 #
 #   # NNLS-based (requires reference matrix)
-#   let fractions = deconv.run(bulk_matrix, reference_matrix)
-#   deconv.purity(fractions, tumor_col="Tumor")
+#   let fractions = deconv.run(bulk, reference)   # Table: cell_type, <samples...>
+#   deconv.purity(fractions, "Tumor")             # tumour fraction per sample
+#   deconv.correlation(fractions)                 # cell types that vary together
 #
-#   # Marker-based (no reference required)
-#   deconv.markers(bulk_matrix, immune_markers)
+#   # Marker-based (no reference required; bulk needs a "gene" column)
+#   deconv.markers(bulk, {CD8_T: ["CD8A", "CD8B"], B_cell: ["CD19", "MS4A1"]})
+#
+# Accuracy: the nnls builtin runs a fixed 2000 steps of projected gradient
+# descent, and reports fractions that sum to 1. It is exact for well separated
+# signatures; with many similar cell types the fractions are approximate. The
+# builtin's step size only suits one range of values, so this package rescales
+# the reference and the mixture together before calling it (which does not
+# change the answer).
 
-fn run(bulk, reference)                  { deconvolve(bulk, reference) }
-# The builtin of the same name, kept under another name so the wrapper
-# below calls it and not itself.
+fn _sample_columns(t) {
+  colnames(t) |> filter(|name| name != "gene" and name != "cell_type")
+}
+
+fn _has_genes(t) { contains(colnames(t), "gene") }
+
+# Numeric columns of `t` (as a record name -> values), rows restricted to `rows`.
+fn _columns(t, names, rows) {
+  let out = {}
+  for name in names {
+    let values = col(t, name)
+    out[name] = rows |> map(|i| float(values[i]))
+  }
+  out
+}
+
+# Row indices of bulk and reference that describe the same genes.
+fn _aligned_rows(bulk, reference, caller) {
+  if _has_genes(bulk) and _has_genes(reference) {
+    let bulk_genes = col(bulk, "gene")
+    let position = {}
+    for i in range(0, len(bulk_genes)) {
+      position[str(bulk_genes[i])] = i
+    }
+    let known = keys(position)
+    let ref_genes = col(reference, "gene")
+    let shared = range(0, len(ref_genes)) |> filter(|i| contains(known, str(ref_genes[i])))
+    if len(shared) == 0 {
+      error(caller + ": bulk and reference share no gene names")
+    }
+    return {bulk: shared |> map(|i| position[str(ref_genes[i])]), reference: shared}
+  }
+  if nrow(bulk) != nrow(reference) {
+    error(caller + ": bulk has " + str(nrow(bulk)) + " genes and the reference has " +
+          str(nrow(reference)) + "; give both a \"gene\" column to match them by name")
+  }
+  {bulk: range(0, nrow(bulk)), reference: range(0, nrow(reference))}
+}
+
+# Brings the reference to a common scale (sum of squares 1000). The nnls
+# builtin no longer needs this; it keeps very large or small units away from
+# the limits of floating point.
+fn _scale_factor(ref_columns) {
+  let total = sum(values(ref_columns) |> map(|column| sum(column |> map(|x| x * x))))
+  if total <= 0.0 { error("deconvolution: the reference matrix is all zero") }
+  sqrt(1000.0 / total)
+}
+
 let core_nnls = nnls
-fn nnls(mixture, reference)              { core_nnls(mixture, reference) }
-fn markers(bulk, marker_map)             { marker_score(bulk, marker_map) }
-fn purity(fractions, tumor_col)          { estimate_purity(fractions, tumor_col) }
-fn correlation(fractions)                { cell_type_correlation(fractions) }
+
+fn _solve(mixture, ref_columns, types) {
+  let factor = _scale_factor(ref_columns)
+  let scaled = {}
+  for name in types {
+    scaled[name] = ref_columns[name] |> map(|x| x * factor)
+  }
+  let fractions = core_nnls(mixture |> map(|x| float(x) * factor), table(scaled))
+  if sum(fractions) <= 0.0 {
+    error("deconvolution: no non-negative combination of the reference fits this sample")
+  }
+  fractions
+}
+
+## run(bulk, reference) -> Table
+## One row per cell type: cell_type, then one column of fractions per sample.
+## Fractions of a sample sum to 1. Cell types are in the reference's column
+## order (alphabetical for a table built with table()).
+fn run(bulk, reference) {
+  let rows = _aligned_rows(bulk, reference, "deconvolution.run()")
+  let types = _sample_columns(reference)
+  let samples = _sample_columns(bulk)
+  let ref_columns = _columns(reference, types, rows.reference)
+  let bulk_columns = _columns(bulk, samples, rows.bulk)
+  let out = {cell_type: types}
+  for sample in samples {
+    out[sample] = _solve(bulk_columns[sample], ref_columns, types)
+  }
+  table(out)
+}
+
+## nnls(mixture, reference) -> List<Float>
+## Fractions (summing to 1) of each reference cell type in one mixture: a list
+## with one value per gene, in the reference's row order.
+fn nnls(mixture, reference) {
+  let types = _sample_columns(reference)
+  if len(mixture) != nrow(reference) {
+    error("deconvolution.nnls(): the mixture has " + str(len(mixture)) +
+          " values and the reference has " + str(nrow(reference)) + " genes")
+  }
+  _solve(mixture, _columns(reference, types, range(0, nrow(reference))), types)
+}
+
+## markers(bulk, marker_map) -> Table
+## Marker-based scoring without a reference. bulk needs a "gene" column;
+## marker_map is {cell_type: [gene names]}. Returns one row per cell type:
+## cell_type, n_markers (how many of its markers were found), then for each
+## sample the mean expression of those markers. Scores are in the units of
+## bulk; they rank samples for one cell type and are not fractions.
+## (Unlike the marker_score builtin, a marker missing from bulk is counted
+## in n_markers and left out, not an error.)
+fn markers(bulk, marker_map) {
+  if not _has_genes(bulk) {
+    error("deconvolution.markers(): bulk needs a \"gene\" column to find the markers")
+  }
+  let genes = col(bulk, "gene") |> map(|g| str(g))
+  let samples = _sample_columns(bulk)
+  let all_rows = range(0, len(genes))
+  let columns = _columns(bulk, samples, all_rows)
+  let types = keys(marker_map)
+  let found = types |> map(|ct| all_rows |> filter(|i| contains(marker_map[ct], genes[i])))
+  for t in range(0, len(types)) {
+    if len(found[t]) == 0 {
+      error("deconvolution.markers(): none of the markers of '" + types[t] + "' are in bulk")
+    }
+  }
+  let out = {cell_type: types, n_markers: found |> map(|rows| len(rows))}
+  for sample in samples {
+    out[sample] = found |> map(|rows| mean(rows |> map(|i| columns[sample][i])))
+  }
+  table(out)
+}
+
+## purity(fractions, tumor_col) -> List<Float>
+## The fraction of the cell type named tumor_col in each sample, in the order
+## of the sample columns of a run() result.
+fn purity(fractions, tumor_col) {
+  if not contains(colnames(fractions), "cell_type") {
+    error("deconvolution.purity(): expected the table returned by run(), with a cell_type column")
+  }
+  if not contains(col(fractions, "cell_type"), tumor_col) {
+    error("deconvolution.purity(): no cell type named '" + str(tumor_col) + "' in the fractions")
+  }
+  let row = (fractions |> filter(|r| r.cell_type == tumor_col))[0]
+  _sample_columns(fractions) |> map(|sample| row[sample])
+}
+
+## correlation(fractions) -> Table
+## Pearson correlation between cell types across samples, from a run() result.
+## One row and one column per cell type (plus the cell_type column). Needs at
+## least three samples to mean anything; a cell type whose fraction is the same
+## in every sample has no correlation and is reported as 0 by the builtin.
+fn correlation(fractions) {
+  let samples = _sample_columns(fractions)
+  let types = if contains(colnames(fractions), "cell_type") {
+    col(fractions, "cell_type")
+  } else {
+    range(0, nrow(fractions)) |> map(|i| "type_" + str(i))
+  }
+  let numeric = table(_columns(fractions, samples, range(0, nrow(fractions))))
+  let result = cell_type_correlation(numeric)
+  let out = {cell_type: types}
+  for i in range(0, len(types)) {
+    out[str(types[i])] = col(result, "type_" + str(i))
+  }
+  table(out)
+}

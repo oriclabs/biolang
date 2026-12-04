@@ -22,10 +22,11 @@ fn consensus(peak_list, min_samples=2)       { consensus_peaks(peak_list, min_sa
 fn annotate(peaks, genes)                    { peak_annotation(peaks, genes) }
 fn n_peaks(table)                            { len(table) }
 
+# Keep the peaks that overlap no blacklist region. Intervals are half-open,
+# so a peak that only touches a region's edge is kept.
 fn filter_blacklist(peaks, blacklist) {
-  peaks |> filter(fn(p) ->
-    !(blacklist |> any(fn(b) ->
-      b.chrom == p.chrom and b.start < p.end and b.end > p.start
-    ))
-  )
+  let regions = blacklist |> map(fn(b) -> {chrom: b.chrom, start: b.start, end: b.end})
+  peaks |> filter(fn(p) -> len(regions |> filter(fn(b) ->
+    b.chrom == p.chrom and b.start < p.end and b.end > p.start
+  )) == 0)
 }

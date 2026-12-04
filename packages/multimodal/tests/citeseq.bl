@@ -1,0 +1,114 @@
+import "multimodal" as mm
+import "singlecell" as sc
+
+fn near(a, b, tolerance) { abs(a - b) <= tolerance }
+
+# 8 cells x 6 genes and 8 cells x 2 proteins; cells 0-3 and 4-7 are two groups.
+fn rna() {
+    range(0, 8) |> map(|i| if i < 4 {
+        [12.0 + float(i), 10.0, 1.0, 0.0, 0.0, 1.0]
+    } else {
+        [0.0, 0.0, 1.0, 12.0 + float(i - 4), 10.0, 1.0]
+    })
+}
+fn adt() {
+    [[30.0, 10.0], [28.0, 12.0], [33.0, 7.0], [1.0, 3.0],
+     [2.0, 38.0], [0.0, 0.0], [5.0, 35.0], [4.0, 36.0]]
+}
+fn toy() {
+    mm.from_citeseq(rna(), adt(), ["A", "B", "C", "D", "E", "F"], ["CD3", "CD19"],
+                    range(0, 8) |> map(|i| "cell-" + str(i)))
+}
+
+fn test_object_follows_the_singlecell_contract() {
+    let obj = toy()
+    assert obj.n_cells == 8 and obj.n_genes == 6
+    assert obj.modality == "CITE-seq"
+    assert len(obj.adt_matrix) == 8 and len(obj.adt_matrix[0]) == 2
+    # The singlecell package accepts it as it is.
+    assert sc.validate(obj).ok
+    let normalized = sc.normalize(obj, 10000.0)
+    assert len(normalized.norm_matrix) == 8
+    assert normalized.proteins == ["CD3", "CD19"]
+}
+
+fn test_matrix_values_are_accepted() {
+    let obj = mm.from_citeseq(matrix(rna()), matrix(adt()), ["A", "B", "C", "D", "E", "F"],
+                              ["CD3", "CD19"], range(0, 8) |> map(|i| "c" + str(i)))
+    assert obj.matrix[4][3] == 12.0
+    assert obj.adt_matrix[7] == [4.0, 36.0]
+}
+
+fn test_wrong_orientation_is_refused() {
+    let turned = range(0, 6) |> map(|g| rna() |> map(|cell| cell[g]))
+    let message = try {
+        mm.from_citeseq(turned, adt(), ["A", "B", "C", "D", "E", "F"], ["CD3", "CD19"],
+                        range(0, 8) |> map(|i| "c" + str(i)))
+    } catch e { str(e) }
+    assert contains(str(message), "one row per barcode")
+}
+
+fn test_adt_normalisation_values() {
+    let obj = mm.normalize_adt(toy(), 100.0)
+    # cell 0: 30/40 and 10/40 of 100 -> log(1 + 75), log(1 + 25)
+    assert near(obj.adt_norm[0][0], log(76.0), 0.000000001)
+    assert near(obj.adt_norm[0][1], log(26.0), 0.000000001)
+    # cell 3: 1/4 and 3/4 of 100
+    assert near(obj.adt_norm[3][0], log(26.0), 0.000000001)
+    # A cell without protein counts stays zero.
+    assert obj.adt_norm[5] == [0.0, 0.0]
+    # The default target is 10000.
+    assert near(mm.normalize_adt(toy()).adt_norm[0][0], log(7501.0), 0.000000001)
+}
+
+fn test_wnn_weights_by_hand() {
+    # Modality a: neighbours at distance 0.1; modality b: neighbours at distance 1.
+    # alpha = exp(-0.1) / (exp(-0.1) + exp(-1)), and every cell keeps its
+    # modality-a neighbour.
+    let obj = {
+        n_cells: 4,
+        pca_scores: [[0.0, 0.0], [0.1, 0.0], [5.0, 0.0], [5.1, 0.0]],
+        adt_norm: [[0.0], [10.0], [1.0], [11.0]]
+    }
+    let joined = mm.wnn(obj, 1)
+    let graph = mm.get_wnn(joined)
+    assert nrow(graph) == 4
+    assert col(graph, "cell") == [0, 1, 2, 3]
+    assert col(graph, "neighbor") == [1, 0, 3, 2]
+    let alpha = exp(-0.1) / (exp(-0.1) + exp(-1.0))
+    assert near(graph[0].weight, alpha, 0.000000001)
+    assert near(graph[3].weight, alpha, 0.000000001)
+    let clustered = mm.cluster_wnn(joined, 0.5)
+    assert clustered.wnn_clusters == [0, 0, 1, 1]
+}
+
+fn test_wnn_needs_both_embeddings() {
+    let message = try { mm.wnn(toy(), 3) } catch e { str(e) }
+    assert contains(str(message), "pca_scores")
+    let rna_only = sc.run_pca(sc.normalize(toy(), 10000.0), 3)
+    let second = try { mm.wnn(rna_only, 3) } catch e { str(e) }
+    assert contains(str(second), "adt_norm")
+    let third = try { mm.wnn_rna_atac(rna_only, 3) } catch e { str(e) }
+    assert contains(str(third), "lsi_scores")
+}
+
+fn test_citeseq_pipeline_finds_two_groups() {
+    let obj = toy() |> sc.normalize(10000.0) |> sc.run_pca(3)
+    let joined = mm.cluster_wnn(mm.wnn(mm.normalize_adt(obj), 3), 0.5)
+    assert nrow(joined.wnn_adj) == 24
+    assert len(joined.wnn_clusters) == 8
+    # No edge leaves the cell range, and no cell is its own neighbour.
+    assert len(to_records(joined.wnn_adj) |> filter(|r| r.neighbor < 0 or r.neighbor > 7 or r.neighbor == r.cell)) == 0
+    assert len(unique(slice(joined.wnn_clusters, 0, 4))) == 1
+    assert len(unique(slice(joined.wnn_clusters, 4, 8))) == 1
+    assert joined.wnn_clusters[0] != joined.wnn_clusters[4]
+}
+
+fn test_rna_atac_uses_lsi_scores() {
+    let obj = {
+        n_cells: 4,
+        pca_scores: [[0.0, 0.0], [0.1, 0.0], [5.0, 0.0], [5.1, 0.0]],
+        lsi_scores: [[0.0], [10.0], [1.0], [11.0]]
+    }
+    assert col(mm.get_wnn(mm.wnn_rna_atac(obj, 1)), "neighbor") == [1, 0, 3, 2]
+}

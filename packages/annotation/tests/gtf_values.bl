@@ -1,0 +1,102 @@
+# Expected values are worked out by hand from tests/data/genes.gtf:
+# G1 (ALPHA) chr1:1000-5000 +, G2 (BETA) chr1:20000-30000 -, G3 (GAMMA) chr2:500-900 +.
+import "annotation" as ann
+
+fn gtf() { ann.load("packages/annotation/tests/data/genes.gtf") }
+
+fn row_for(rows, gene_id) {
+  let found = rows |> filter(|r| r.gene_id == gene_id)
+  found[0]
+}
+
+fn test_load_reads_every_feature_line() {
+  let g = gtf()
+  assert nrow(g) == 5, "comment line skipped, five feature lines kept"
+  assert g[0].chrom == "chr1"
+  assert g[0].feature == "gene"
+  assert g[0].start == 1000
+  assert g[0].end == 5000
+  assert g[0].strand == "+"
+  assert g[0].gene_id == "G1"
+  assert g[0].gene_name == "ALPHA"
+  assert g[0].gene_type == "protein_coding"
+  assert g[1].transcript_id == "T1"
+  assert g[3].strand == "-"
+}
+
+fn test_genes_gives_one_span_per_gene() {
+  let genes = ann.genes(gtf())
+  assert nrow(genes) == 3
+  assert col(genes, "gene_id") == ["G1", "G2", "G3"]
+  let g2 = row_for(genes, "G2")
+  assert g2.start == 20000
+  assert g2.end == 30000
+  assert g2.strand == "-"
+  assert g2.gene_name == "BETA"
+}
+
+fn test_promoters_follow_the_strand() {
+  let proms = ann.promoters(gtf())
+  # Plus strand: TSS is the start; 2000 upstream would be negative, so it stops at 1.
+  let g1 = row_for(proms, "G1")
+  assert g1.tss == 1000
+  assert g1.start == 1
+  assert g1.end == 1200
+  # Minus strand: TSS is the end, upstream is to the right.
+  let g2 = row_for(proms, "G2")
+  assert g2.tss == 30000
+  assert g2.start == 29800
+  assert g2.end == 32000
+}
+
+fn test_promoters_take_named_window_sizes() {
+  let proms = ann.promoters(gtf(), up=100, down=50)
+  let g1 = row_for(proms, "G1")
+  assert g1.start == 900
+  assert g1.end == 1050
+  let g2 = row_for(proms, "G2")
+  assert g2.start == 29950
+  assert g2.end == 30100
+  let g3 = row_for(proms, "G3")
+  assert g3.start == 400
+  assert g3.end == 550
+}
+
+fn test_id_map() {
+  let ids = ann.id_map(gtf())
+  assert col(ids, "gene_id") == ["G1", "G2", "G3"]
+  assert col(ids, "gene_name") == ["ALPHA", "BETA", "GAMMA"]
+}
+
+fn test_overlap_pairs_each_peak_with_the_gene_it_touches() {
+  let peaks = table({chrom: ["chr1", "chr1", "chr1", "chr2"], start: [1200, 8000, 24000, 100000], end: [1400, 8200, 24500, 100200]})
+  let hits = ann.overlap(peaks, ann.genes(gtf()))
+  assert nrow(hits) == 2
+  assert hits[0].start == 1200
+  assert hits[0].gene_id_subject == "G1"
+  assert hits[1].start == 24000
+  assert hits[1].gene_id_subject == "G2"
+  assert hits[1].end_subject == 30000
+}
+
+fn test_overlap_needs_the_same_chromosome() {
+  let peaks = table({chrom: ["chr2"], start: [1200], end: [1400]})
+  assert nrow(ann.overlap(peaks, ann.genes(gtf()))) == 0
+}
+
+fn test_annotate_names_the_nearest_gene_and_its_distance() {
+  let peaks = table({chrom: ["chr1", "chr1", "chr1", "chr2"], start: [1200, 8000, 24000, 100000], end: [1400, 8200, 24500, 100200]})
+  let out = ann.annotate(peaks, ann.genes(gtf()))
+  assert nrow(out) == 4
+  assert out[0].nearest_gene_id == "G1"
+  assert out[0].distance_to_gene == 0
+  # 8000 is 3000 past the end of G1 at 5000.
+  assert out[1].nearest_gene_name == "ALPHA"
+  assert out[1].distance_to_gene == 3000
+  assert out[1].annotation == "Distal"
+  assert out[2].nearest_gene_id == "G2"
+  assert out[2].distance_to_gene == 0
+  # 100000 is 99100 past the end of G3 at 900.
+  assert out[3].nearest_gene_id == "G3"
+  assert out[3].distance_to_gene == 99100
+}

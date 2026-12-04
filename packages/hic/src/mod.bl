@@ -16,8 +16,40 @@ fn boundaries(scores, delta=0.1)  { tads.boundaries(scores, delta) }
 fn decay(matrix)                  { tads.decay(matrix) }
 fn expected(matrix)               { tads.expected(matrix) }
 
+# A table whose columns keep the order given. table({...}) sorts its columns by
+# name, which would put bin10 before bin2 and scramble a contact matrix, since
+# the Hi-C builtins read columns by position.
+fn ordered_table(names, columns) {
+  let staged = {}
+  for i in range(0, len(names)) {
+    staged["hic_col_" + substr(str(1000000 + i), 1)] = columns[i]
+  }
+  let out = table(staged)
+  for i in range(0, len(names)) {
+    out = rename(out, "hic_col_" + substr(str(1000000 + i), 1), names[i])
+  }
+  out
+}
+
+# Build a contact matrix table from a list of rows; columns are named bin0, bin1, ...
+fn contact_table(rows) {
+  let n = len(rows)
+  let names = range(0, n) |> map(fn(j) -> "bin" + str(j))
+  let columns = range(0, n) |> map(fn(j) -> rows |> map(fn(r) -> r[j]))
+  ordered_table(names, columns)
+}
+
+# Observed over expected contacts. Returns the observed matrix, the expected
+# matrix (mean contact at each bin distance) and `ratio`, their element-wise
+# quotient; where the expected value is 0 the ratio is 0.0.
 fn obs_over_expected(matrix) {
   let exp = expected_contacts(matrix)
-  # element-wise division handled by caller
-  {observed: matrix, expected: exp}
+  let names = colnames(matrix)
+  let n = nrow(matrix)
+  let columns = names |> map(fn(c) -> {
+    let o = col(matrix, c)
+    let e = col(exp, c)
+    range(0, n) |> map(fn(i) -> if e[i] == 0.0 { 0.0 } else { float(o[i]) / e[i] })
+  })
+  {observed: matrix, expected: exp, ratio: ordered_table(names, columns)}
 }

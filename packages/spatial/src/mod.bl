@@ -12,12 +12,15 @@
 #   let obj = sp.variable_genes(obj)     # Moran's I per gene
 #   sp.top_svg(obj, 50)                  # top 50 spatially variable genes
 #   sp.niche_enrichment(obj)             # which clusters co-localise?
+#
+# Without a positions file: sp.set_coords(obj, xs, ys)
 
 import "spatial/src/coords" as coords
 import "spatial/src/svg"    as svg
 import "spatial/src/niche"  as niche
 
 fn load_coords(obj, csv)               { coords.load_coords(obj, csv) }
+fn set_coords(obj, xs, ys)             { coords.set_coords(obj, xs, ys) }
 fn get_coords(obj)                     { coords.get_coords(obj) }
 fn neighbors(obj, k = 6)               { coords.neighbors(obj, k) }
 fn variable_genes(obj, min_expr = 0.1) { svg.variable_genes(obj, min_expr) }

@@ -1,0 +1,91 @@
+# Expected values are worked out by hand from tests/data/counts.txt:
+#   guide gene  ctrl1 ctrl2 trt1 trt2
+#   g1    ESS1  100   120   10   12
+#   g2    ESS1  200   180   20   25
+#   g3    NEUT  100   100   100  100
+#   g4    NEUT  50    70    60   60
+#   g5    ENR   10    10    80   96
+#   g6    ENR   0     0     0    0
+import "crispr" as crispr
+
+fn near(a, b, tolerance) { abs(a - b) <= tolerance }
+
+fn counts() { crispr.load("packages/crispr/tests/data/counts.txt") }
+
+fn test_load_names_guide_and_gene_and_keeps_sample_names() {
+  let c = counts()
+  assert nrow(c) == 6
+  assert colnames(c) == ["guide", "gene", "ctrl1", "ctrl2", "trt1", "trt2"]
+  assert c[0].guide == "g1"
+  assert c[0].gene == "ESS1"
+  assert c[1].ctrl2 == 180
+  assert c[4].trt2 == 96
+}
+
+fn test_qc() {
+  let q = crispr.qc(counts())
+  assert q.n_guides == 6
+  assert q.n_genes == 3
+  assert q.zero_count_guides == 1
+  # Guide totals sorted: 0, 196, 240, 242, 400, 425 (sum 1503).
+  # Gini = sum((2i - n - 1) * x_i) / (n * sum) = 2739 / 9018.
+  assert near(q.gini_coefficient, 2739.0 / 9018.0, 0.0000000001)
+}
+
+fn test_lfc_counts_samples_from_the_first_sample_column() {
+  let l = crispr.lfc(counts(), ctrl=[0, 1], trt=[2, 3])
+  assert nrow(l) == 6
+  assert l[0].guide == "g1"
+  assert near(l[0].mean_ctrl, 110.0, 0.0000001)
+  assert near(l[0].mean_trt, 11.0, 0.0000001)
+  # log2((11 + 1) / (110 + 1))
+  assert near(l[0].lfc, -3.20945336562895, 0.0000000001)
+  assert near(l[2].lfc, 0.0, 0.0000000001)
+  # log2((88 + 1) / (10 + 1))
+  assert near(l[4].lfc, 3.0163018123291, 0.0000000001)
+  assert near(l[5].lfc, 0.0, 0.0000000001)
+}
+
+fn test_samples_can_be_named() {
+  let by_index = crispr.lfc(counts(), [0, 1], [2, 3])
+  let by_name = crispr.lfc(counts(), ["ctrl1", "ctrl2"], ["trt1", "trt2"])
+  assert col(by_index, "lfc") == col(by_name, "lfc")
+  let single = crispr.lfc(counts(), ["ctrl1"], ["trt2"])
+  # log2((12 + 1) / (100 + 1)) = -2.9577717646
+  assert near(single[0].lfc, -2.9577717646, 0.000000001)
+}
+
+fn test_a_sample_that_does_not_exist_is_an_error() {
+  let out_of_range = try { str(nrow(crispr.lfc(counts(), [0, 4], [2]))) } catch e { str(e) }
+  assert contains(out_of_range, "out of range"), out_of_range
+  let unknown = try { str(nrow(crispr.lfc(counts(), ["nope"], [2]))) } catch e { str(e) }
+  assert contains(unknown, "no sample column"), unknown
+}
+
+fn test_score_ranks_the_depleted_gene_first() {
+  let s = crispr.score(counts(), ctrl=[0, 1], trt=[2, 3])
+  assert col(s, "gene") == ["ESS1", "NEUT", "ENR"]
+  assert col(s, "n_guides") == [2, 2, 2]
+  # Guides ranked by LFC, lowest first: g1, g2, then the three at zero, then g5.
+  # ESS1 holds ranks 1 and 2 of 6: sqrt(1/6 * 2/6).
+  assert near(s[0].rra_score, 0.235702260395516, 0.0000000001)
+  assert near(s[0].mean_lfc, (-3.20945336562895 + -3.02283997635811) / 2.0, 0.0000000001)
+  assert near(s[1].mean_lfc, 0.0, 0.0000000001)
+  assert near(s[2].mean_lfc, 3.0163018123291 / 2.0, 0.0000000001)
+}
+
+fn test_hits_and_essential_keep_the_top_rows() {
+  let top = crispr.hits(counts(), ctrl=[0, 1], trt=[2, 3], n=2)
+  assert col(top, "gene") == ["ESS1", "NEUT"]
+  let one = crispr.essential(crispr.score(counts(), [0, 1], [2, 3]), 1)
+  assert col(one, "gene") == ["ESS1"]
+  # Asking for more rows than there are returns them all.
+  assert nrow(crispr.hits(counts(), [0, 1], [2, 3])) == 3
+}
+
+fn test_guide_gc() {
+  assert near(crispr.guide_gc("GGCCAATT"), 0.5, 0.0000000001)
+  assert near(crispr.guide_gc("ggcc"), 1.0, 0.0000000001)
+  assert near(crispr.guide_gc(dna"GATTACAGATTACAGATTAC"), 6.0 / 20.0, 0.0000000001)
+  assert near(crispr.guide_gc(""), 0.0, 0.0000000001)
+}

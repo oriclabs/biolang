@@ -85,3 +85,34 @@ fn methylation_and_protein_t_tests_use_the_t_distribution() {
     }
     close(number(&format!("differential_methylation({SMALL_GROUPS}, [0, 1, 2], [3, 4, 5])[0].t_stat")), 4.04979338316);
 }
+
+/// R: `hierfstat::wc(data, diploid = FALSE)$FST` on the same allele counts.
+#[test]
+fn fst_matches_hierfstat() {
+    let pairs = "fn pairs(ac, n) { map(ac, |c| [c, n]) }\n";
+    close(
+        number(&format!("{pairs}fst_weir_cockerham(pairs([45, 12, 89, 3, 67], 200), pairs([78, 5, 92, 8, 34], 200))")),
+        0.0338319504499,
+    );
+    close(
+        number(&format!("{pairs}fst_weir_cockerham(pairs([10, 30, 22], 40), pairs([31, 12, 25], 60))")),
+        0.217840719489,
+    );
+    // Two samples from what is in effect one population: the estimate is
+    // slightly negative. Forcing it to 0 biases any average of estimates.
+    close(
+        number(&format!("{pairs}fst_weir_cockerham(pairs([20, 31, 9], 50), pairs([21, 30, 10], 50))")),
+        -0.0194424773064,
+    );
+}
+
+/// R: `pegas::tajima.test` and `pegas::nuc.div` on six aligned sequences
+/// with three variable sites.
+#[test]
+fn tajima_d_and_diversity_match_pegas() {
+    close(number("tajima_d([5, 8, 8], 6)"), 0.338388809447);
+    close(
+        number("nucleotide_diversity([\"ACGTACGTAC\", \"ACGTACGTAT\", \"ACGAACGTAC\", \"TCGTACGTAC\", \"ACGTACGTAC\", \"ACGAACGTAT\"])"),
+        0.14,
+    );
+}

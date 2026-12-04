@@ -1,5 +1,10 @@
 # Parse and filter VCF files.
 
+# The package's public entry defines its own `filter(table, min_qual, require_pass)`,
+# and inside the package that name wins over the builtin. Keep the builtin
+# under another name for row filtering here.
+let keep_rows = filter
+
 fn load(vcf_path) {
   read_text(vcf_path) |> vcf_parse
 }
@@ -8,18 +13,33 @@ fn load_filtered(vcf_path, min_qual = 20.0, require_pass = true) {
   load(vcf_path) |> vcf_filter(min_qual, require_pass)
 }
 
+# The ALT column holds one allele, or several separated by commas.
+fn alt_alleles(r) { split(r.alt, ",") }
+
+# A SNP has a one-base REF and every ALT allele is one base (G -> A,T counts).
+fn is_snp(r) {
+  len(r.ref_) == 1 and all(alt_alleles(r), fn(a) -> len(a) == 1)
+}
+
+# An indel has at least one ALT allele whose length differs from REF.
+# A same-length substitution of several bases (AC -> GT) is neither.
+fn is_indel(r) {
+  any(alt_alleles(r), fn(a) -> len(a) != len(r.ref_))
+}
+
 fn snps_only(table) {
-  table |> filter(fn(r) -> len(r.ref_) == 1 & len(r.alt) == 1)
+  keep_rows(table, fn(r) -> is_snp(r))
 }
 
 fn indels_only(table) {
-  table |> filter(fn(r) -> len(r.ref_) != len(r.alt))
+  keep_rows(table, fn(r) -> is_indel(r))
 }
 
 fn by_chrom(table, chrom) {
-  table |> filter(fn(r) -> r.chrom == chrom)
+  keep_rows(table, fn(r) -> r.chrom == chrom)
 }
 
+# Positions are 1-based and both ends are included.
 fn in_region(table, chrom, start, stop) {
-  table |> filter(fn(r) -> r.chrom == chrom & r.pos >= start & r.pos <= stop)
+  keep_rows(table, fn(r) -> r.chrom == chrom and r.pos >= start and r.pos <= stop)
 }

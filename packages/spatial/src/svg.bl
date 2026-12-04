@@ -1,17 +1,31 @@
-# Compute Moran's I for every gene; return table sorted by I descending.
+# Compute Moran's I for every gene; keep genes whose I is above the threshold,
+# sorted by I descending.
 # Requires obj to have spatial_adj (run neighbors() first).
+#
+# Adds obj.svg_scores: List<{gene, gene_idx, morans_i}>. Weights are binary
+# (1 for each neighbour edge). A gene with the same value in every spot has no
+# defined Moran's I and is left out. No p-value is computed.
+#
+# The second argument is a threshold on Moran's I (it is named min_expr for
+# compatibility; it does not filter on expression).
 fn variable_genes(obj, min_expr = 0.1) {
-  let matrix  = obj.norm_matrix
+  if not contains(keys(obj), "spatial_adj") {
+    error("spatial.variable_genes(): run spatial.neighbors() first")
+  }
+  # cells x genes
+  let matrix  = if contains(keys(obj), "norm_matrix") { obj.norm_matrix } else { obj.matrix }
   let adj     = obj.spatial_adj
-  let n_genes = n_genes(obj)
-  let scores  = range(n_genes)
-    |> map(fn(g) -> {
-        gene:     g,
-        morans_i: spatial_moransi(matrix |> row(g), adj)
-      })
-    |> filter(fn(r) -> r.morans_i > min_expr)
-    |> sort_by(fn(r) -> -(r.morans_i))
-  obj |> merge({svg_scores: scores})
+  let scores = []
+  for g in range(0, obj.n_genes) {
+    let values = range(0, obj.n_cells) |> map(|c| matrix[c][g])
+    if max(values) > min(values) {
+      let i = spatial_moransi(values, adj)
+      if i > min_expr {
+        scores = push(scores, {gene: obj.genes[g], gene_idx: g, morans_i: i})
+      }
+    }
+  }
+  obj |> merge({svg_scores: scores |> sort_by(|r| -(r.morans_i))})
 }
 
 fn top_svg(obj, n = 50) {

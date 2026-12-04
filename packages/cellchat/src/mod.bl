@@ -2,7 +2,8 @@
 #
 # Scores pairwise ligand-receptor interactions between cell clusters using mean
 # expression products (CellChat-style law-of-mass-action approximation).
-# Requires a clustered singlecell object with fields: matrix, genes, clusters.
+# Requires a clustered singlecell object with fields: matrix (or norm_matrix,
+# which is preferred when present), genes, clusters.
 #
 # Quick start:
 #   import "cellchat" as cc
@@ -52,12 +53,12 @@ fn receivers(scores) { network.receiver_strength(scores) }
 fn summary(scores)   { network.interaction_summary(scores) }
 
 # Aggregate raw LR scores to pathway-level totals
-fn pathways(scores)  { network.aggregate_pathways(scores, database.default_lr_database()) }
+fn pathways(scores)  { network.aggregate_pathways(scores) }
 
 # ─── Database helpers ─────────────────────────────────────────────────────────
 
 # Return the curated LR database as a list of [ligand, receptor, pathway] triples
 fn lr_database()                     { database.default_lr_database() }
 
-# Resolve gene names in an LR database to row indices in a gene list
+# Resolve gene names in an LR database to gene indices in a gene list
 fn resolve(lr_db, genes)             { database.resolve_lr_pairs(lr_db, genes) }

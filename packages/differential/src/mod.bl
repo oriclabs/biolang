@@ -10,6 +10,7 @@
 
 import "differential/src/deseq"    as _deseq
 import "differential/src/wilcoxon" as _wx
+import "differential/src/moderated" as _mod
 
 # --- From deseq.bl ---
 
@@ -19,6 +20,12 @@ fn pseudo_bulk(matrix, cell_labels, sample_labels)       { _deseq.pseudo_bulk(ma
 fn de_wald(norm_counts, group_a_cols, group_b_cols)      { _deseq.de_wald(norm_counts, group_a_cols, group_b_cols) }
 
 # --- From wilcoxon.bl ---
+
+# Moderated t-test (limma's eBayes) on log2 expression; see src/moderated.bl.
+fn de_moderated(log_expr, group_a_cols, group_b_cols)    { _mod.de_moderated(log_expr, group_a_cols, group_b_cols) }
+fn digamma(x)                                            { _mod.digamma(x) }
+fn trigamma(x)                                           { _mod.trigamma(x) }
+fn trigamma_inverse(x)                                   { _mod.trigamma_inverse(x) }
 
 fn de_wilcoxon(matrix, group_a_indices, group_b_indices, min_cells = 10) {
     _wx.de_wilcoxon(matrix, group_a_indices, group_b_indices, min_cells)

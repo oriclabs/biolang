@@ -9766,9 +9766,11 @@ fn builtin_reference_classify(args: Vec<Value>) -> Result<Value> {
         for &(rc, _) in sims.iter().take(k) {
             *counts.entry(ref_labels[rc].clone()).or_insert(0) += 1;
         }
+        // The most votes wins; a tie goes to the label that sorts first, so
+        // the answer does not depend on hash order.
         let (best_label, best_count) = counts
             .into_iter()
-            .max_by_key(|(_, c)| *c)
+            .max_by(|a, b| a.1.cmp(&b.1).then_with(|| b.0.cmp(&a.0)))
             .unwrap_or_else(|| ("unknown".to_string(), 0));
         let confidence = if k > 0 {
             best_count as f64 / k as f64

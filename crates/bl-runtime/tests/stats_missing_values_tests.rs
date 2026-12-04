@@ -155,3 +155,29 @@ fn single_cell_and_tumour_functions_refuse_missing_values() {
         }
     }
 }
+
+/// Plots and structure readers follow the same rule: a missing number is
+/// not drawn as a zero bar or placed at the origin.
+#[test]
+fn plots_and_structure_readers_refuse_missing_values() {
+    let calls = [
+        "bar_chart(table({label: [\"a\", \"b\"], value: [3, nil]}), {format: \"ascii\"})",
+        "bar_chart({a: 3, b: nil}, {format: \"ascii\"})",
+        "quality_plot([30, nil, 35], {format: \"ascii\"})",
+        "quality_plot([[30, 31], [nil, 35]], {format: \"ascii\"})",
+        "secondary_structure(table({atom: [\"CA\", \"CA\", \"CA\", \"CA\"], x: [0.0, 1.0, nil, 3.0], y: [0.0, 1.0, 0.0, 1.0], z: [0.0, 0.0, 1.0, 1.0]}))",
+    ];
+    for call in calls {
+        match run(call) {
+            Err(error) => assert!(error.contains("missing"), "{call}: {error}"),
+            Ok(value) => panic!("{call} accepted a missing value and returned {value:?}"),
+        }
+    }
+}
+
+#[test]
+fn pdb_parse_names_an_atom_line_whose_coordinates_cannot_be_read() {
+    let line = "ATOM      1  N   ALA A   1      11.104  xx.yyy   9.000  1.00 20.00           N";
+    let error = run(&format!("pdb_parse(\"{line}\")")).unwrap_err();
+    assert!(error.contains("line 1") && error.contains("coordinate"), "{error}");
+}

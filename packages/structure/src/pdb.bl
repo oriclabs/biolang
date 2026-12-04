@@ -1,5 +1,27 @@
+# A structure table is what pdb_parse returns: one row per ATOM or HETATM
+# record with the columns record, serial, atom, resname, chain, resseq, x, y,
+# z, bfactor, element. `serial` and `resseq` are text, not numbers. Every
+# MODEL of a multi-model file and every alternate location is kept as its
+# own row.
+
 fn load(pdb_path)          { read_text(pdb_path) |> pdb_parse }
-fn ca_atoms(pdb_table)     { pdb_table |> filter(fn(r) -> r.atom_name == "CA") }
-fn backbone(pdb_table)     { pdb_table |> filter(fn(r) -> r.atom_name == "N" or r.atom_name == "CA" or r.atom_name == "C") }
+fn ca_atoms(pdb_table)     { pdb_table |> filter(fn(r) -> r.atom == "CA") }
+fn backbone(pdb_table)     { pdb_table |> filter(fn(r) -> r.atom == "N" or r.atom == "CA" or r.atom == "C") }
 fn chain(pdb_table, id)    { pdb_table |> filter(fn(r) -> r.chain == id) }
-fn residues(pdb_table)     { pdb_table |> group_by(fn(r) -> r.res_seq) |> map(fn(seq, rows) -> rows[0]) }
+
+# One row per residue: the first atom of each run of rows that share a chain
+# and a residue number.
+fn residues(pdb_table) {
+  let keys = to_records(pdb_table) |> map(fn(r) -> r.chain + ":" + r.resseq)
+  let firsts = range(0, len(keys)) |> filter(fn(i) -> i == 0 or keys[i] != keys[i - 1])
+  select_rows(pdb_table, firsts)
+}
+
+# The coordinates of a structure table as a list of [x, y, z]. A list is
+# returned as it is.
+fn coords(atoms) {
+  if type(atoms) == "Table" {
+    return to_records(atoms) |> map(fn(r) -> [r.x, r.y, r.z])
+  }
+  atoms
+}

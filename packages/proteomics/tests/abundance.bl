@@ -1,0 +1,108 @@
+# Expected t statistics and p-values are from R, t.test(a, b) (Welch):
+#   t.test(c(0.81, 0.74, 0.69), c(0.52, 0.61, 0.48))  t = 4.04979338316, p = 0.0157845936942
+#   t.test(c(1, 2, 3), c(9, 10, 12))                  t = -7.90569415042, p = 0.00251036708234
+# and p.adjust(p, "BH") for the adjusted values. The rest is worked by hand.
+import "proteomics" as prot
+
+fn near(a, b, tolerance) { abs(a - b) <= tolerance }
+
+let matrix = [
+    [0.81, 0.74, 0.69, 0.52, 0.61, 0.48],
+    [8.0, 8.0, 8.0, 2.0, 2.0, 2.0],
+    [5.0, 6.0, 7.0, 5.0, 6.0, 7.0],
+    [1.0, 2.0, 3.0, 9.0, 10.0, 12.0]
+]
+let group_a = [0, 1, 2]
+let group_b = [3, 4, 5]
+
+fn test_welch_t_statistic_and_p_value() {
+    let result = prot.ttest(matrix, group_a, group_b)
+    assert nrow(result) == 4
+    assert col(result, "protein_idx") == [0, 1, 2, 3]
+    assert near(result[0].mean_a, 0.746666666667, 0.0000001)
+    assert near(result[0].mean_b, 0.536666666667, 0.0000001)
+    assert near(result[0].t_stat, 4.04979338316, 0.0000001)
+    assert near(result[0].p_value, 0.0157845936942, 0.0000001)
+    assert near(result[3].t_stat, -7.90569415042, 0.0000001)
+    assert near(result[3].p_value, 0.00251036708234, 0.0000001)
+    # Identical groups: no difference at all.
+    assert near(result[2].t_stat, 0.0, 0.0000001)
+    assert near(result[2].p_value, 1.0, 0.0000001)
+}
+
+fn test_log2fc_is_a_difference_for_logged_values() {
+    let logged = prot.ttest(matrix, group_a, group_b)
+    assert near(logged[0].log2fc, 0.21, 0.0000001)
+    assert near(logged[1].log2fc, 6.0, 0.0000001)
+    assert near(logged[3].log2fc, -8.33333333333, 0.0000001)
+}
+
+fn test_log2fc_is_a_log_ratio_for_raw_intensities() {
+    let raw = prot.ttest(matrix, group_a, group_b, false)
+    # log2(8 / 2) and log2(0.7466667 / 0.5366667)
+    assert near(raw[1].log2fc, 2.0, 0.0000001)
+    assert near(raw[0].log2fc, 0.476438043943, 0.0000001)
+    # The test itself does not change.
+    assert near(raw[0].p_value, 0.0157845936942, 0.0000001)
+}
+
+fn test_volcano_labels_use_fold_change_and_p_value() {
+    let labelled = prot.volcano(prot.ttest(matrix, group_a, group_b))
+    # log2fc 0.21 is under the default threshold of 1.
+    assert col(labelled, "regulation") == ["ns", "up", "ns", "down"]
+    let loose = prot.volcano(prot.ttest(matrix, group_a, group_b), 0.2, 0.05)
+    assert col(loose, "regulation") == ["up", "up", "ns", "down"]
+    # A stricter p-value cut-off drops the first protein again (p = 0.0158).
+    let strict = prot.volcano(prot.ttest(matrix, group_a, group_b), 0.2, 0.01)
+    assert col(strict, "regulation") == ["ns", "up", "ns", "down"]
+}
+
+fn test_significant_adjusts_p_values_before_filtering() {
+    let result = prot.ttest(matrix, group_a, group_b)
+    let hits = prot.significant(result, 0.2, 0.05)
+    # p.adjust(c(0.0157845936942, 0, 1, 0.00251036708234), "BH")
+    #   = 0.0210461249256, 0, 1, 0.00502073416468
+    assert col(hits, "protein_idx") == [0, 1, 3]
+    assert near(hits[0].adj_p, 0.0210461249256, 0.0000001)
+    assert near(hits[1].adj_p, 0.0, 0.0000001)
+    assert near(hits[2].adj_p, 0.00502073416468, 0.0000001)
+    # The adjusted value, not the raw one, is compared: 0.0158 < 0.02 < 0.0210.
+    assert col(prot.significant(result, 0.2, 0.02), "protein_idx") == [1, 3]
+    # Default fold-change threshold of 1 removes the first protein (0.21).
+    assert col(prot.significant(result), "protein_idx") == [1, 3]
+}
+
+fn test_log2_transform_adds_one_first() {
+    assert prot.log2_transform([[1.0, 3.0], [7.0, 0.0]]) == [[1.0, 2.0], [3.0, 0.0]]
+}
+
+fn test_quantile_normalize_gives_each_sample_the_rank_means() {
+    let normalized = prot.quantile_normalize([[5.0, 4.0, 3.0], [2.0, 1.0, 4.0], [3.0, 3.5, 6.0], [4.0, 2.0, 8.0]])
+    # Sorted samples: 2 3 4 5 / 1 2 3.5 4 / 3 4 6 8. Rank means 2, 3, 4.5, 5.6667.
+    let top = 17.0 / 3.0
+    assert near(normalized[0][0], top, 0.0000001)
+    assert near(normalized[0][1], top, 0.0000001)
+    assert near(normalized[0][2], 2.0, 0.0000001)
+    assert near(normalized[1][0], 2.0, 0.0000001)
+    assert near(normalized[1][1], 2.0, 0.0000001)
+    assert near(normalized[1][2], 3.0, 0.0000001)
+    assert near(normalized[2][0], 3.0, 0.0000001)
+    assert near(normalized[2][1], 4.5, 0.0000001)
+    assert near(normalized[2][2], 4.5, 0.0000001)
+    assert near(normalized[3][0], 4.5, 0.0000001)
+    assert near(normalized[3][1], 3.0, 0.0000001)
+    assert near(normalized[3][2], top, 0.0000001)
+}
+
+fn test_impute_fills_zeros_from_the_sample_minimum() {
+    # Half of the smallest value above zero in each column: 6 / 2 and 4 / 2.
+    assert prot.impute([[10.0, 0.0], [0.0, 4.0], [6.0, 8.0]]) == [[10.0, 2.0], [3.0, 4.0], [6.0, 8.0]]
+    let tenth = prot.impute([[10.0, 0.0], [0.0, 4.0], [6.0, 8.0]], 0.1)
+    assert near(tenth[0][1], 0.4, 0.0000001)
+    assert near(tenth[1][0], 0.6, 0.0000001)
+}
+
+fn test_preprocess_is_log2_then_quantile() {
+    # log2(x + 1): [[1, 2], [3, 4]]; rank means 1.5 and 3.5.
+    assert prot.preprocess([[1.0, 3.0], [7.0, 15.0]]) == [[1.5, 1.5], [3.5, 3.5]]
+}

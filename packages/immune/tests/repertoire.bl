@@ -1,0 +1,112 @@
+# Six contigs: CASSA x3, CASSLG x2, CAVRDF x1. Expected values are worked by
+# hand from the clone proportions 1/2, 1/3, 1/6.
+import "immune" as imm
+
+fn near(a, b, tolerance) { abs(a - b) <= tolerance }
+
+let header = "barcode,is_cell,chain,v_gene,d_gene,j_gene,cdr3,reads,umis,raw_clonotype_id"
+let rows = [
+    "AAA-1,true,TRB,TRBV1,TRBD1,TRBJ1-1,CASSA,10,2,clonotype1",
+    "AAC-1,true,TRB,TRBV1,TRBD1,TRBJ1-1,CASSA,12,3,clonotype1",
+    "AAG-1,true,TRB,TRBV2,,TRBJ1-2,CASSA,7,1,clonotype1",
+    "AAT-1,true,TRB,TRBV2,,TRBJ2-1,CASSLG,8,2,clonotype2",
+    "ACA-1,true,TRB,TRBV3,,TRBJ2-1,CASSLG,9,2,clonotype2",
+    "ACC-1,true,TRA,TRAV5,,TRAJ3,CAVRDF,4,1,clonotype3"
+]
+let vdj = parse_vdj(header + "\n" + join(rows, "\n") + "\n")
+
+fn test_the_header_line_is_not_a_contig() {
+    assert nrow(vdj) == 6
+    assert vdj[0].cdr3 == "CASSA"
+    assert vdj[0].reads == 10
+    # A column that is not part of the VDJ layout is dropped.
+    assert not contains(colnames(vdj), "is_cell")
+}
+
+fn test_load_reads_the_same_table_from_a_file() {
+    let path = temp_dir() + "/immune_pkg_test_contigs.csv"
+    write_text(path, header + "\n" + join(rows, "\n") + "\n")
+    let loaded = imm.load(path)
+    assert nrow(loaded) == 6
+    assert col(loaded, "cdr3") == col(vdj, "cdr3")
+}
+
+fn test_diversity_indices() {
+    let d = imm.diversity(vdj)
+    assert d.richness == 3
+    assert d.total_cells == 6
+    # -(1/2 ln 1/2 + 1/3 ln 1/3 + 1/6 ln 1/6)
+    assert near(d.shannon, 1.01140426471, 0.0000001)
+    # 1 - (1/4 + 1/9 + 1/36)
+    assert near(d.simpson, 0.611111111111, 0.0000001)
+    # One singleton and one doubleton: 3 + 1 * 1 / (2 * 1)
+    assert near(d.chao1, 3.5, 0.0000001)
+}
+
+fn test_expansion_counts_clones_above_the_threshold() {
+    let e = imm.expansion(vdj, 0.2)
+    # Shares are 0.5, 0.333 and 0.167; two are above 0.2.
+    assert e.n_expanded == 2
+    assert e.n_total_clones == 3
+    assert near(e.expanded_fraction, 0.666666666667, 0.0000001)
+    assert near(e.top_clone_fraction, 0.5, 0.0000001)
+    # The default threshold of 1% counts every clone here.
+    assert imm.expansion(vdj).n_expanded == 3
+}
+
+fn test_top_clones_are_largest_first() {
+    let top = imm.top_clones(vdj, 2)
+    assert len(top) == 2
+    assert top[0].cdr3 == "CASSA"
+    assert top[0].count == 3
+    assert top[1].cdr3 == "CASSLG"
+    assert top[1].count == 2
+    assert len(imm.top_clones(vdj)) == 3
+}
+
+fn test_top_clones_skip_contigs_without_a_cdr3() {
+    let partial = parse_vdj("barcode,cdr3\nA-1,CASSA\nB-1,\nC-1,\nD-1,\n")
+    let top = imm.top_clones(partial)
+    assert len(top) == 1
+    assert top[0].cdr3 == "CASSA"
+}
+
+fn test_v_gene_usage() {
+    let usage = imm.vj_usage(vdj)
+    assert nrow(usage) == 4
+    let trbv1 = filter(usage, |r| r.gene == "TRBV1")
+    assert trbv1[0].count == 2
+    assert near(trbv1[0].fraction, 0.333333333333, 0.0000001)
+    assert near(sum(col(usage, "fraction")), 1.0, 0.0000001)
+    # Largest counts come first.
+    assert usage[0].count == 2
+    assert usage[3].count == 1
+}
+
+fn test_cdr3_length_distribution() {
+    let lengths = imm.cdr3_lengths(vdj)
+    # CASSA has 5 residues; CASSLG and CAVRDF have 6.
+    assert col(lengths, "length") == [5, 6]
+    assert col(lengths, "count") == [3, 3]
+    assert near(lengths[0].fraction, 0.5, 0.0000001)
+}
+
+fn test_shared_clones_across_samples() {
+    let other = parse_vdj("barcode,cdr3\nX-1,CASSA\nY-1,CASSA\nZ-1,CAAAA\n")
+    let third = parse_vdj("barcode,cdr3\nX-1,CASSA\nY-1,CAVRDF\n")
+    let shared = imm.shared([vdj, other, third])
+    assert nrow(shared) == 2
+    # CASSA is in all three samples, CAVRDF in two, the rest in one.
+    assert shared[0].cdr3 == "CASSA"
+    assert shared[0].n_samples == 3
+    assert shared[1].cdr3 == "CAVRDF"
+    assert shared[1].n_samples == 2
+}
+
+fn test_top_clones_with_equal_counts_are_alphabetical() {
+    let tied = parse_vdj("barcode,cdr3\nA-1,CBBB\nB-1,CAAA\nC-1,CCCC\nD-1,CCCC\n")
+    let top = imm.top_clones(tied)
+    assert top[0].cdr3 == "CCCC"
+    assert top[1].cdr3 == "CAAA"
+    assert top[2].cdr3 == "CBBB"
+}

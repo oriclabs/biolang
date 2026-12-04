@@ -1,31 +1,79 @@
 # Variant statistics and QC metrics.
 
-fn summary(table)         { variant_summary(table) }
-fn titv(table)            { titv_ratio(table) }
-fn afs(table, field="AF") { allele_freq(table, field) }
+import "variants/src/parse" as parse
 
-fn rare_variants(table, max_af = 0.01) {
-  let af_list = allele_freq(table, "AF")
-  table
-    |> zip(af_list)
-    |> filter(fn(r, af) -> af <= max_af)
-    |> map(fn(r, _) -> r)
+# See parse.bl: inside the package `filter` is the package's own function.
+let keep_rows = filter
+
+# Counts by variant type, as a table with columns type_ and count, in the order
+# SNP, insertion, deletion, MNV; a type with no variants has no row. A record
+# that is not a SNP is typed by its first ALT allele.
+# (The builtin variant_summary that reads this table layout cannot be reached:
+# another builtin of the same name, which takes a list of Variant values,
+# answers the call.)
+fn summary(variants) {
+  let counts = {SNP: 0, insertion: 0, deletion: 0, MNV: 0}
+  for r in variants {
+    let kind = "MNV"
+    let first_alt = parse.alt_alleles(r)[0]
+    if parse.is_snp(r) {
+      kind = "SNP"
+    } else if len(first_alt) > len(r.ref_) {
+      kind = "insertion"
+    } else if len(first_alt) < len(r.ref_) {
+      kind = "deletion"
+    }
+    counts[kind] = counts[kind] + 1
+  }
+  let kinds = ["SNP", "insertion", "deletion", "MNV"] |> keep_rows(fn(k) -> counts[k] > 0)
+  table({type_: kinds, count: kinds |> map(fn(k) -> counts[k])})
 }
 
+# Transitions over transversions among single-base, single-allele records.
+# Multi-allelic records are not counted; with no transversions the result is 0.0.
+fn titv(table)            { titv_ratio(table) }
+
+# One value per variant, read from the INFO field. A variant whose INFO lacks
+# the field gets 0.0, which cannot be told apart from a real zero; use
+# info_value to see the difference.
+fn afs(table, field="AF") { allele_freq(table, field) }
+
+# The number stored under `field` in one INFO string (the first one when there
+# are several, as in AF=0.2,0.1), or nil when the field is absent or not a number.
+fn info_value(info, field) {
+  let prefix = field + "="
+  let found = nil
+  for part in split(info, ";") {
+    if found == nil and starts_with(part, prefix) {
+      let text = split(substr(part, len(prefix)), ",")[0]
+      found = try { float(text) } catch e { nil }
+    }
+  }
+  found
+}
+
+# Variants whose AF is at most max_af. A variant with no AF is left out.
+fn rare_variants(table, max_af = 0.01) {
+  keep_rows(table, fn(r) -> {
+    let af = info_value(r.info, "AF")
+    af != nil and af <= max_af
+  })
+}
+
+# Variants whose AF is at least min_af. A variant with no AF is left out.
 fn common_variants(table, min_af = 0.05) {
-  let af_list = allele_freq(table, "AF")
-  table
-    |> zip(af_list)
-    |> filter(fn(r, af) -> af >= min_af)
-    |> map(fn(r, _) -> r)
+  keep_rows(table, fn(r) -> {
+    let af = info_value(r.info, "AF")
+    af != nil and af >= min_af
+  })
 }
 
 fn qc_report(table) {
   {
     total:       len(table),
-    pass:        table |> filter(fn(r) -> r.filter == "PASS") |> len,
-    snps:        table |> filter(fn(r) -> len(r.ref_) == 1 & len(r.alt) == 1) |> len,
-    indels:      table |> filter(fn(r) -> len(r.ref_) != len(r.alt)) |> len,
+    pass:        len(keep_rows(table, fn(r) -> r.filter == "PASS")),
+    snps:        len(parse.snps_only(table)),
+    indels:      len(parse.indels_only(table)),
     titv_ratio:  titv_ratio(table)
   }
 }

@@ -1,10 +1,10 @@
 ﻿# Real-data correctness
 
-Generated 2026-08-04 22:11:47 on Microsoft Windows NT 10.0.26200.0
+Generated 2026-12-04 14:12:02 on Microsoft Windows NT 10.0.26300.0
 
 | | |
 |---|---|
-| BioLang | bl 1.1.0 |
+| BioLang | bl 1.7.0 |
 | Python | Python 3.13.14 |
 | R | Rscript (R) version 4.6.1 (2026-06-24) |
 | Data | E. coli K-12, S. cerevisiae, ClinVar via download_real_data.py |

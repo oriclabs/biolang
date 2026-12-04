@@ -1,28 +1,42 @@
 # Pathway-level aggregation and network-level summaries.
 
-fn aggregate_pathways(scores, lr_database) {
-  let pathway_map = lr_database
-    |> filter(fn(p) -> len(p) >= 3)
-    |> map(fn(p) -> {ligand_idx: p[0], receptor_idx: p[1], pathway: p[2]})
-    |> to_table
-  lr_aggregate(scores, pathway_map)
+# Sum scores per (sender, receiver, pathway). The pathway of each pair is the
+# one recorded in the score table by score() / score_pairs().
+# Returns Table: sender, receiver, pathway, total_score, n_pairs (descending).
+fn aggregate_pathways(scores) {
+  let seen = []
+  let rows = []
+  for r in scores {
+    let key = str(r.ligand_idx) + ":" + str(r.receptor_idx)
+    if not contains(seen, key) {
+      seen = push(seen, key)
+      rows = push(rows, {ligand_idx: r.ligand_idx, receptor_idx: r.receptor_idx, pathway: r.pathway})
+    }
+  }
+  if len(rows) == 0 {
+    return table({sender: [], receiver: [], pathway: [], total_score: [], n_pairs: []})
+  }
+  lr_aggregate(scores, table(rows))
 }
 
-# Total outgoing signal per cluster (sum of scores as sender)
-fn sender_strength(scores) {
-  scores
-    |> group_by(fn(r) -> r.sender)
-    |> map(fn(cluster, rows) -> {cluster: cluster, strength: sum(rows.score)})
-    |> sort_by(fn(r) -> -(r.strength))
+fn _strength(scores, field) {
+  let labels = []
+  for r in scores {
+    if not contains(labels, r[field]) { labels = push(labels, r[field]) }
+  }
+  let rows = sort(labels) |> map(|label| {
+    cluster: label,
+    strength: sum(scores |> filter(|r| r[field] == label) |> map(|r| r.score))
+  })
+  rows |> sort_by(|r| -(r.strength))
 }
+
+# Total outgoing signal per cluster (sum of scores as sender).
+# Returns List<{cluster, strength}>, strongest first.
+fn sender_strength(scores) { _strength(scores, "sender") }
 
 # Total incoming signal per cluster (sum of scores as receiver)
-fn receiver_strength(scores) {
-  scores
-    |> group_by(fn(r) -> r.receiver)
-    |> map(fn(cluster, rows) -> {cluster: cluster, strength: sum(rows.score)})
-    |> sort_by(fn(r) -> -(r.strength))
-}
+fn receiver_strength(scores) { _strength(scores, "receiver") }
 
 # Combined summary: both sender and receiver strengths
 fn interaction_summary(scores) {

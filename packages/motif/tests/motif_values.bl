@@ -1,0 +1,113 @@
+# Expected values are worked out by hand. The weight matrix is
+# log2(((count + 0.25) / (n + 1)) / 0.25) for n aligned sequences.
+import "motif" as motif
+
+fn near(a, b, tolerance) { abs(a - b) <= tolerance }
+
+# Three ATCG and one TTCG.
+fn sites() { ["ATCG", "ATCG", "ATCG", "TTCG"] }
+
+fn test_iupac_positions_are_zero_based() {
+  # S is G or C, so TGASTCA matches TGACTCA at index 8.
+  assert motif.iupac("ATCGATCGTGACTCAGCGATCG", "TGASTCA") == [8]
+  assert motif.iupac("TGAGTCAxxTGACTCA", "TGASTCA") == [0, 9]
+  assert motif.iupac("AAAA", "AA") == [0, 1, 2], "overlapping matches are all reported"
+  assert motif.iupac("ACGT", "NNNN") == [0]
+  assert motif.iupac("ACGT", "TTT") == []
+  assert motif.iupac("acgtcacgtg", "CACGTG") == [4], "case is ignored"
+  assert motif.iupac(dna"ATTGACTCA", "TGASTCA") == [2]
+}
+
+fn test_pwm_weights() {
+  let p = motif.pwm(sites())
+  assert nrow(p) == 4
+  assert col(p, "pos") == [0, 1, 2, 3]
+  # Position 0: A in 3 of 4 -> log2((3.25 / 5) / 0.25) = log2(2.6)
+  assert near(p[0].A, 1.37851162325373, 0.0000000001)
+  # T in 1 of 4 -> log2((1.25 / 5) / 0.25) = 0
+  assert near(p[0].T, 0.0, 0.0000000001)
+  # Absent base -> log2((0.25 / 5) / 0.25) = log2(0.2)
+  assert near(p[0].C, -2.32192809488736, 0.0000000001)
+  # Position 1: T in 4 of 4 -> log2(3.4)
+  assert near(p[1].T, 1.76553474636298, 0.0000000001)
+  assert near(p[2].C, 1.76553474636298, 0.0000000001)
+  assert near(p[3].G, 1.76553474636298, 0.0000000001)
+}
+
+fn test_consensus() {
+  assert motif.consensus(motif.pwm(sites())) == "ATCG"
+  # Two bases above background at a position give the IUPAC code for both.
+  assert motif.consensus(motif.pwm(["ACGT", "GCGT", "ACGA", "GCGA"])) == "RCGW"
+}
+
+fn test_scan_reports_windows_by_fraction_of_the_best_score() {
+  let p = motif.pwm(sites())
+  # Best score is log2(2.6) + 3 * log2(3.4) = 6.67511586234266.
+  let hits = motif.scan("GGATCGTTCGAA", p)
+  assert nrow(hits) == 1
+  assert hits[0].start == 2
+  assert hits[0].end == 6
+  assert hits[0].subseq == "ATCG"
+  assert near(hits[0].score, 6.67511586234266, 0.0000000001)
+  assert near(hits[0].fraction, 1.0, 0.0000000001)
+}
+
+fn test_scan_threshold() {
+  let p = motif.pwm(sites())
+  # TTCG at index 6 scores 0 + 3 * log2(3.4) = 5.29660423908893, a fraction
+  # of 0.793485, just under the default 0.8.
+  let loose = motif.scan("GGATCGTTCGAA", p, t=0.79)
+  assert col(loose, "start") == [2, 6]
+  assert loose[1].subseq == "TTCG"
+  assert near(loose[1].score, 5.29660423908893, 0.0000000001)
+  assert near(loose[1].fraction, 5.29660423908893 / 6.67511586234266, 0.0000000001)
+  assert nrow(motif.scan("GGATCGTTCGAA", p, t=1.0)) == 1
+}
+
+fn test_scan_edge_cases() {
+  let p = motif.pwm(sites())
+  assert nrow(motif.scan("AT", p)) == 0, "sequence shorter than the motif"
+  assert nrow(motif.scan("GGGGGGGG", p)) == 0
+  assert col(motif.scan("ggatcg", p), "subseq") == ["ATCG"], "case is ignored"
+  assert col(motif.scan(dna"GGATCG", p), "start") == [2]
+  # N scores 0: ATCN reaches (6.675 - 1.766) / 6.675 = 0.7355.
+  assert nrow(motif.scan("ATCN", p, t=0.73)) == 1
+  assert nrow(motif.scan("ATCN", p, t=0.74)) == 0
+}
+
+fn test_gc_windows_step_by_half_a_window() {
+  let g = motif.gc("ATCGATCGATCGGCGCGCGATCGATCG", window=10)
+  assert g[0].start == 0
+  assert g[0].end == 10
+  # ATCGATCGAT has two C and two G.
+  assert near(g[0].gc_fraction, 0.4, 0.0000000001)
+  assert g[1].start == 5
+  # CGATCGGCGC: indices 5 to 14.
+  assert near(g[1].gc_fraction, 0.7, 0.0000000001)
+  # TCGGCGCGCG: indices 10 to 19.
+  assert near(g[2].gc_fraction, 0.9, 0.0000000001)
+  # A sequence shorter than the default window of 100 is one window.
+  let whole = motif.gc("GGCCAATT")
+  assert nrow(whole) == 1
+  assert near(whole[0].gc_fraction, 0.5, 0.0000000001)
+}
+
+fn test_enrichment_counts_sequences_with_a_match() {
+  let fg = ["CACGTGAA", "TTCACGTG", "AAAAAAAA", "CACGTGCC"]
+  let bg = ["AAAAAAAA", "TTTTTTTT", "CACGTGAA", "GGGGGGGG", "CCCCCCCC", "ATATATAT"]
+  let e = motif.enrich(fg, bg, "CACGTG")
+  assert e.fg_hits == 3
+  assert e.fg_total == 4
+  assert e.bg_hits == 1
+  assert e.bg_total == 6
+  # (3 * 5) / (1 * 1)
+  assert near(e.odds_ratio, 15.0, 0.0000001)
+  # R: fisher.test(matrix(c(3, 1, 1, 5), 2))$p.value = 40/210
+  assert near(e.p_value, 0.19047619047619, 0.0000001)
+}
+
+fn test_enrichment_when_both_sets_match_equally() {
+  let e = motif.enrich(["CACGTG", "AAAAAA"], ["CACGTG", "TTTTTT"], "CACGTG")
+  assert near(e.odds_ratio, 1.0, 0.0000001)
+  assert near(e.p_value, 1.0, 0.0000001)
+}

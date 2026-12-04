@@ -1,8 +1,9 @@
 # celltypes — Automated cell type annotation for BioLang
 #
 # Two approaches:
-#   1. Reference-based: k-NN cosine similarity to a labelled atlas (reference_classify builtin)
-#   2. Marker-based: score cells against curated marker gene index lists
+#   1. Reference-based: k-NN cosine similarity to a labelled atlas (reference_classify builtin);
+#      the reference matrix is cells x genes, like obj.norm_matrix
+#   2. Marker-based: score cells against curated marker gene lists (names or indices)
 #
 # Quick start:
 #   import "celltypes" as ct

@@ -1,0 +1,48 @@
+# Reading a Visium positions file. The files are written to a temporary folder.
+import "spatial" as sp
+
+fn obj() {
+    {
+        matrix: [[1.0, 0.0], [0.0, 2.0], [3.0, 1.0]],
+        genes: ["A", "B"],
+        barcodes: ["AAA-1", "CCC-1", "GGG-1"],
+        n_cells: 3, n_genes: 2
+    }
+}
+
+# The file lists four spots, one of them off tissue and absent from the object,
+# in a different order from the object.
+fn body() {
+    "GGG-1,1,2,0,300,50\nTTT-1,0,3,0,400,60\nAAA-1,1,0,0,100,10\nCCC-1,1,1,0,200,30\n"
+}
+
+fn test_rows_follow_the_object_order() {
+    let path = temp_dir() + "/spatial_positions_header.csv"
+    write_text(path, "barcode,in_tissue,array_row,array_col,pxl_row_in_fullres,pxl_col_in_fullres\n" + body())
+    let loaded = sp.load_coords(obj(), path)
+    let coords = sp.get_coords(loaded)
+    assert nrow(coords) == 3
+    assert col(coords, "barcode") == ["AAA-1", "CCC-1", "GGG-1"]
+    assert col(coords, "pxl_col_in_fullres") == [10, 30, 50]
+    assert col(coords, "pxl_row_in_fullres") == [100, 200, 300]
+    let graph = sp.neighbors(loaded, 1)
+    # x: 10, 30, 50 and y: 100, 200, 300 -> the middle spot is everyone's neighbour.
+    assert col(graph.spatial_adj, "neighbor")[0] == 1
+    assert col(graph.spatial_adj, "neighbor")[2] == 1
+}
+
+fn test_file_without_header() {
+    let path = temp_dir() + "/spatial_positions_list.csv"
+    write_text(path, body())
+    let coords = sp.get_coords(sp.load_coords(obj(), path))
+    assert col(coords, "barcode") == ["AAA-1", "CCC-1", "GGG-1"]
+    assert col(coords, "array_row") == [0, 1, 2]
+    assert col(coords, "pxl_col_in_fullres") == [10, 30, 50]
+}
+
+fn test_missing_barcode_is_an_error() {
+    let path = temp_dir() + "/spatial_positions_short.csv"
+    write_text(path, "barcode,in_tissue,array_row,array_col,pxl_row_in_fullres,pxl_col_in_fullres\nAAA-1,1,0,0,100,10\n")
+    let message = try { sp.load_coords(obj(), path) } catch e { str(e) }
+    assert contains(str(message), "CCC-1")
+}

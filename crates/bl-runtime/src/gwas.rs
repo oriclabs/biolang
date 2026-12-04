@@ -240,6 +240,8 @@ fn builtin_manhattan_data(args: Vec<Value>) -> Result<Value> {
             });
             (chrom_order(&chrom_str), pos, pval, snp)
         })
+        // A SNP with no p-value has no height to plot.
+        .filter(|row| !row.2.is_nan())
         .collect();
 
     data.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
@@ -299,7 +301,7 @@ fn builtin_manhattan_data(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_qq_data(args: Vec<Value>) -> Result<Value> {
     let list = require_list(&args[0], "qq_data")?;
-    let mut pvals: Vec<f64> = list.iter().map(to_f64).collect();
+    let mut pvals: Vec<f64> = list.iter().map(to_f64).filter(|p| !p.is_nan()).collect();
     pvals.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
     let n = pvals.len();
     let cols = vec!["expected".to_string(), "observed".to_string()];
@@ -351,6 +353,10 @@ fn builtin_clump(args: Vec<Value>) -> Result<Value> {
             continue;
         }
         let p = to_f64(&t.rows[i][ci_pval]);
+        // A missing p-value is not evidence; it cannot lead a clump.
+        if p.is_nan() {
+            continue;
+        }
         if p > p_threshold {
             break;
         }

@@ -1,0 +1,57 @@
+# A three-gene, three-sample plate; rows 0 and 1 are reference genes.
+import "qpcr" as qpcr
+
+fn near(a, b, tolerance) { abs(a - b) <= tolerance }
+
+let plate = table({s1: [20.0, 22.0, 28.0], s2: [21.0, 23.0, 26.0], s3: [20.5, 22.1, 30.0]})
+
+fn test_normalize_subtracts_the_reference_mean_of_each_sample() {
+    let normalized = qpcr.normalize(plate, [0, 1])
+    assert colnames(normalized) == ["s1", "s2", "s3"]
+    # Reference means are 21, 22 and 21.3.
+    assert near(normalized[0].s1, -1.0, 0.0000001)
+    assert near(normalized[1].s1, 1.0, 0.0000001)
+    assert near(normalized[2].s1, 7.0, 0.0000001)
+    assert near(normalized[2].s2, 4.0, 0.0000001)
+    assert near(normalized[2].s3, 8.7, 0.0000001)
+    assert near(normalized[0].s3, -0.8, 0.0000001)
+}
+
+fn test_normalize_with_one_reference_gene_is_a_plain_delta_ct() {
+    let normalized = qpcr.normalize(plate, [0])
+    assert near(normalized[0].s2, 0.0, 0.0000001)
+    assert near(normalized[2].s1, qpcr.dct(28.0, 20.0), 0.0000001)
+    assert near(normalized[2].s3, 9.5, 0.0000001)
+}
+
+fn test_normalized_values_give_the_fold_change() {
+    # Gene 2 in s2 against s1: dCt 4 against 7 -> 2^3 = 8.
+    let normalized = qpcr.normalize(plate, [0, 1])
+    assert near(qpcr.ddct(normalized[2].s2, normalized[2].s1), 8.0, 0.0000001)
+}
+
+fn test_a_reference_row_outside_the_table_is_an_error() {
+    let outcome = try { qpcr.normalize(plate, [7]) } catch e { "failed" }
+    assert outcome == "failed"
+}
+
+fn test_stability_ranks_the_steadiest_gene_first() {
+    let scores = qpcr.stability(plate, [0, 1, 2])
+    assert nrow(scores) == 3
+    assert colnames(scores) == ["gene_idx", "m_score"]
+    # Gene 2 swings by four cycles between samples; genes 0 and 1 move together.
+    assert col(scores, "gene_idx") == [0, 1, 2]
+    assert scores[0].m_score < scores[1].m_score
+    assert scores[1].m_score < scores[2].m_score
+}
+
+fn test_best_reference_is_the_lowest_score() {
+    let best = qpcr.best_reference(plate, [0, 1, 2])
+    assert best.gene_idx == 0
+    assert near(best.m_score, qpcr.stability(plate, [0, 1, 2])[0].m_score, 0.0000001)
+}
+
+fn test_stability_needs_two_reference_genes() {
+    let outcome = try { qpcr.stability(plate, [0]) } catch e { "failed" }
+    assert outcome == "failed"
+}

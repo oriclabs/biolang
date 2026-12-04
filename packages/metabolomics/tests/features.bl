@@ -1,0 +1,116 @@
+# Expected values are worked by hand; the Fisher p-values are the ones
+# fisher.test() in R gives for the same 2x2 tables.
+import "metabolomics" as metab
+
+fn near(a, b, tolerance) { abs(a - b) <= tolerance }
+
+let db = table({name: ["glucose", "fructose", "alanine"], exact_mz: [180.0634, 180.0634, 89.0477]})
+let feats = table({mz: [100.0, 100.0004, 100.002, 200.0], rt: [1.0, 1.05, 1.0, 1.0], s1: [10.0, 20.0, 30.0, 40.0]})
+
+fn test_mz_match_reports_the_ppm_error() {
+    let hits = metab.match_mz(180.0640, db, 5.0)
+    assert nrow(hits) == 2
+    # 0.0006 / 180.0634 * 1e6
+    assert near(hits[0].ppm_error, 3.33215967, 0.000001)
+    assert sort(col(hits, "name")) == ["fructose", "glucose"]
+    # The same mass is outside a 2 ppm window.
+    assert nrow(metab.match_mz(180.0640, db, 2.0)) == 0
+    # Default tolerance is 5 ppm.
+    assert nrow(metab.match_mz(89.0477, db)) == 1
+}
+
+fn test_grouping_needs_both_mz_and_rt_to_agree() {
+    # 100.0004 is 4 ppm from 100.0 and 0.05 min away: same group at 5 ppm.
+    # 100.002 is 20 ppm away: its own group.
+    assert col(metab.group(feats), "group_id") == [0, 0, 1, 2]
+    # At 30 ppm the first and third agree in m/z and rt; the second is
+    # 0.05 min away, outside a 0.01 min window.
+    assert col(metab.group(feats, 30.0, 0.01), "group_id") == [0, 1, 0, 2]
+    # Wide windows chain the first three together.
+    assert col(metab.group(feats, 30.0, 0.1), "group_id") == [0, 0, 0, 1]
+}
+
+fn test_isotope_correction_removes_natural_carbon_13() {
+    # One carbon: M+0 = 100 / 0.98891, M+1 = 50 - 0.01109 * M+0.
+    let one = metab.isotopes([100.0, 50.0], 1)
+    assert near(one[0], 101.121436733, 0.000001)
+    assert near(one[1], 48.878563267, 0.000001)
+    # Label is neither made nor lost.
+    assert near(one[0] + one[1], 150.0, 0.000001)
+    # An unlabelled three-carbon molecule at natural abundance,
+    # C(3,k) * 0.01109^k * 0.98891^(3-k), corrects to pure M+0.
+    let natural = metab.isotopes([0.967097852, 0.032536085, 0.000364869, 0.000001364], 3)
+    assert near(natural[0], 1.0, 0.000001)
+    assert near(natural[1], 0.0, 0.000001)
+    assert near(natural[2], 0.0, 0.000001)
+    assert near(natural[3], 0.0, 0.000001)
+}
+
+fn test_log_transform_is_log2_of_x_plus_one() {
+    let logged = metab.log_transform(table({s1: [3.0, 7.0, 15.0], s2: [1.0, 0.0, 31.0]}))
+    assert col(logged, "s1") == [2.0, 3.0, 4.0]
+    assert col(logged, "s2") == [1.0, 0.0, 5.0]
+}
+
+fn test_transforms_leave_mz_and_rt_alone() {
+    let logged = metab.log_transform(feats)
+    assert col(logged, "mz") == [100.0, 100.0004, 100.002, 200.0]
+    assert col(logged, "rt") == [1.0, 1.05, 1.0, 1.0]
+    assert near(logged[0].s1, 3.45943161864, 0.000001)
+    let scaled = metab.normalize(feats, "sum")
+    assert col(scaled, "mz") == [100.0, 100.0004, 100.002, 200.0]
+    assert col(scaled, "rt") == [1.0, 1.05, 1.0, 1.0]
+    assert near(scaled[3].s1, 0.4, 0.000001)
+    # A table with only one of the two descriptor columns.
+    let only_mz = metab.log_transform(table({mz: [100.0], s1: [7.0]}))
+    assert only_mz[0].mz == 100.0
+    assert only_mz[0].s1 == 3.0
+}
+
+fn test_median_and_sum_normalization() {
+    let ints = table({s1: [3.0, 7.0, 15.0], s2: [1.0, 0.0, 31.0]})
+    let by_median = metab.normalize(ints)
+    # s1 median is 7. s2 ignores the zero: median of 1 and 31 is 16.
+    assert near(by_median[0].s1, 0.428571428571, 0.000001)
+    assert near(by_median[1].s1, 1.0, 0.000001)
+    assert near(by_median[0].s2, 0.0625, 0.000001)
+    assert near(by_median[2].s2, 1.9375, 0.000001)
+    let by_sum = metab.normalize(ints, "sum")
+    assert near(by_sum[0].s1, 0.12, 0.000001)
+    assert near(by_sum[2].s2, 0.96875, 0.000001)
+    assert near(sum(col(by_sum, "s1")), 1.0, 0.000001)
+}
+
+fn test_quantile_normalization_gives_every_sample_the_same_values() {
+    let q = metab.normalize(table({s1: [3.0, 7.0, 15.0], s2: [1.0, 0.0, 31.0]}), "quantile")
+    # Sorted columns are 3, 7, 15 and 0, 1, 31: rank means 1.5, 4, 23.
+    assert col(q, "s1") == [1.5, 4.0, 23.0]
+    assert col(q, "s2") == [4.0, 1.5, 23.0]
+}
+
+fn test_an_unknown_method_is_an_error() {
+    let message = try { metab.normalize(table({s1: [1.0, 2.0]}), "nonsense") } catch e { "failed" }
+    assert message == "failed"
+}
+
+fn test_pathway_enrichment_p_values() {
+    let pathways = table({
+        pathway: ["glyc", "glyc", "glyc", "tca", "tca", "tca", "aa", "aa", "aa", "aa"],
+        metabolite: ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"]
+    })
+    let result = metab.enrich(["a", "b", "c"], pathways)
+    assert nrow(result) == 3
+    # Smallest p-value first: all three hits are the three glyc metabolites,
+    # 1 / choose(10, 3).
+    assert result[0].pathway == "glyc"
+    assert result[0].n_pathway == 3
+    assert result[0].n_hits == 3
+    assert near(result[0].p_value, 0.00833333333333, 0.0000001)
+    # fisher.test(matrix(c(0, 3, 4, 3), 2))$p.value and
+    # fisher.test(matrix(c(0, 3, 3, 4), 2))$p.value
+    let aa = filter(result, |r| r.pathway == "aa")
+    assert aa[0].n_hits == 0
+    assert near(aa[0].p_value, 0.2, 0.0000001)
+    let tca = filter(result, |r| r.pathway == "tca")
+    assert near(tca[0].p_value, 0.475, 0.0000001)
+}

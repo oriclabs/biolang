@@ -1,37 +1,47 @@
 # Score transcription factor activity per cell from regulon gene sets.
 # regulons: list of {tf_idx: int, target_indices: [int, ...]}
-# Returns obj with .tf_activity: table (cell, tf_idx, activity_score)
+# The activity of a regulon in a cell is the mean normalized expression of its
+# targets. Note this treats repressed targets like activated ones: build
+# regulons from positively correlated targets if that matters.
+# Returns obj with .tf_activity: List<{cell, tf_idx, activity_score}>
+
+import "grn/src/coexpr" as coexpr
+
 fn score_tf_activity(obj, regulons) {
-  let matrix = obj.norm_matrix
-  let scores = regulons
-    |> flat_map(fn(reg) ->
-        range(obj.n_cells)
-        |> map(fn(c) -> {
-            cell:           c,
-            tf_idx:         reg.tf_idx,
-            activity_score: reg.target_indices
-              |> map(fn(g) -> matrix[g][c])
-              |> mean
-          })
-      )
+  # cells x genes
+  let matrix = coexpr.expression(obj)
+  let scores = []
+  for reg in regulons {
+    let targets = reg.target_indices |> map(|g| coexpr.gene_index(obj, g))
+    if len(targets) > 0 {
+      for c in range(0, obj.n_cells) {
+        scores = push(scores, {
+          cell:           c,
+          tf_idx:         reg.tf_idx,
+          activity_score: mean(targets |> map(|g| matrix[c][g]))
+        })
+      }
+    }
+  }
   obj |> merge({tf_activity: scores})
 }
 
-# Which TFs are most active in each cluster? Returns top n per cluster.
+# Which TFs are most active in each cluster? Returns the top n per cluster as
+# List<{cluster, tf_idx, mean_activity}>, clusters in sorted order and the most
+# active TF first within a cluster.
 fn top_tfs_per_cluster(obj, n = 5) {
   let clusters = obj.clusters
-  obj.tf_activity
-    |> map(fn(r) -> r |> merge({cluster: clusters[r.cell]}))
-    |> group_by(fn(r) -> r.cluster)
-    |> flat_map(fn(cluster, rows) ->
-        rows
-          |> group_by(fn(r) -> r.tf_idx)
-          |> map(fn(tf, rs) -> {
-              cluster:       cluster,
-              tf_idx:        tf,
-              mean_activity: rs.activity_score |> mean
-            })
-          |> sort_by(fn(r) -> -(r.mean_activity))
-          |> take(n)
-      )
+  let tfs = unique(obj.tf_activity |> map(|r| r.tf_idx))
+  let result = []
+  for cluster in sort(unique(clusters)) {
+    let rows = tfs |> map(|tf| {
+      cluster:       cluster,
+      tf_idx:        tf,
+      mean_activity: mean(obj.tf_activity
+        |> filter(|r| r.tf_idx == tf and clusters[r.cell] == cluster)
+        |> map(|r| r.activity_score))
+    })
+    result = concat(result, rows |> sort_by(|r| -(r.mean_activity)) |> take(n))
+  }
+  result
 }

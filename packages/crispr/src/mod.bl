@@ -6,6 +6,13 @@
 #   let counts = crispr.load("counts.txt")
 #   let hits   = crispr.hits(counts, ctrl=[0,1], trt=[2,3])
 #   crispr.qc(counts)
+#
+# Samples are numbered from the first sample column (0), or named:
+#   crispr.hits(counts, ctrl=["plasmid_1"], trt=["day18_1"])
+#
+# The gene score is the geometric mean of each guide's rank fraction by log
+# fold change (lowest first). It is a ranking aid, not MAGeCK's RRA: there is
+# no library-size normalisation and no p-value.
 
 import "crispr/src/scoring" as sc
 
@@ -17,5 +24,5 @@ fn qc(counts)                          { crispr_qc(counts) }
 # The builtin of the same name, kept under another name so the wrapper
 # below calls it and not itself.
 let core_guide_gc = guide_gc
-fn guide_gc(seq)                       { core_guide_gc(seq) }
+fn guide_gc(seq)                       { core_guide_gc(str(seq)) }
 fn essential(score_table, n=20)        { essential_genes(score_table, n) }

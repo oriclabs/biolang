@@ -1,0 +1,85 @@
+import "celltypes" as ct
+
+fn near(a, b, tolerance) { abs(a - b) <= tolerance }
+
+# 6 genes x 8 cells, cells x genes. Cells 0-3 express genes T1-T3, cells 4-7
+# express B1-B3.
+fn toy() {
+    let t = range(0, 4) |> map(|i| [4.0 + float(i), 3.0, 2.0, 0.0, 0.0, 1.0])
+    let b = range(0, 4) |> map(|i| [0.0, 1.0, 0.0, 5.0 + float(i), 4.0, 3.0])
+    let m = concat(t, b)
+    {
+        matrix: m, norm_matrix: m,
+        genes: ["T1", "T2", "T3", "B1", "B2", "B3"],
+        barcodes: range(0, 8) |> map(|i| "cell-" + str(i)),
+        n_cells: 8, n_genes: 6,
+        clusters: [0, 0, 0, 0, 1, 1, 1, 1]
+    }
+}
+
+# 6 reference cells x 6 genes: three of each type.
+fn reference() {
+    [[5.0, 3.0, 2.0, 0.0, 0.0, 1.0], [4.0, 3.0, 1.0, 0.0, 0.0, 1.0], [6.0, 2.0, 2.0, 0.0, 0.0, 1.0],
+     [0.0, 1.0, 0.0, 6.0, 4.0, 3.0], [0.0, 1.0, 0.0, 5.0, 5.0, 3.0], [0.0, 0.0, 0.0, 7.0, 4.0, 2.0]]
+}
+
+fn test_reference_labels_each_cell() {
+    let labels = ["T", "T", "T", "B", "B", "B"]
+    let obj = ct.from_reference(toy(), reference(), labels)
+    let types = ct.get_labels(obj)
+    assert nrow(types) == 8
+    assert col(types, "cell") == [0, 1, 2, 3, 4, 5, 6, 7]
+    assert col(types, "label") == ["T", "T", "T", "T", "B", "B", "B", "B"]
+    # Five neighbours are consulted and only three share the label: 3/5.
+    assert near(types[0].confidence, 0.6, 0.000000001)
+}
+
+fn test_reference_with_two_cells_gives_full_confidence() {
+    let small = [[5.0, 3.0, 2.0, 0.0, 0.0, 1.0], [5.0, 3.0, 2.0, 0.0, 0.0, 1.0]]
+    let obj = ct.from_reference(toy(), small, ["T", "T"])
+    assert len(unique(col(ct.get_labels(obj), "label"))) == 1
+    assert near(ct.get_labels(obj)[5].confidence, 1.0, 0.000000001)
+}
+
+fn test_type_counts_and_confidence_filters() {
+    let obj = ct.from_reference(toy(), reference(), ["T", "T", "T", "B", "B", "B"])
+    let counts = ct.type_counts(obj)
+    assert len(counts) == 2
+    assert counts[0].count == 4 and counts[1].count == 4
+    assert sort(counts |> map(|r| r.cell_type)) == ["B", "T"]
+    assert nrow(ct.low_confidence(obj, 0.7)) == 8
+    assert nrow(ct.low_confidence(obj, 0.5)) == 0
+    assert nrow(ct.confidence_table(obj)) == 8
+}
+
+fn test_reference_gene_count_must_match() {
+    let message = try { ct.from_reference(toy(), [[1.0, 2.0]], ["T"]) } catch e { str(e) }
+    assert contains(str(message), "genes")
+}
+
+fn test_marker_scores_are_mean_expression() {
+    let sets = [{name: "T cell", genes: ["T1", "T2", "T3"]}, {name: "B cell", genes: [3, 4, 5]}]
+    let obj = ct.score_markers(toy(), sets)
+    assert len(obj.type_scores) == 16
+    # cell 0: T markers 4, 3, 2 -> 3.0; B markers 0, 0, 1 -> 1/3
+    let t0 = obj.type_scores |> filter(|r| r.cell == 0 and r.type_name == "T cell")
+    let b0 = obj.type_scores |> filter(|r| r.cell == 0 and r.type_name == "B cell")
+    assert near(t0[0].score, 3.0, 0.000000001)
+    assert near(b0[0].score, 1.0 / 3.0, 0.000000001)
+    # cell 7: B markers 8, 4, 3 -> 5.0
+    let b7 = obj.type_scores |> filter(|r| r.cell == 7 and r.type_name == "B cell")
+    assert near(b7[0].score, 5.0, 0.000000001)
+}
+
+fn test_top_type_per_cell() {
+    let sets = [{name: "T cell", genes: ["T1", "T2", "T3"]}, {name: "B cell", genes: ["B1", "B2", "B3"]}]
+    let best = ct.top_type_per_cell(ct.score_markers(toy(), sets))
+    assert len(best) == 8
+    assert best |> map(|r| r.type_name) == ["T cell", "T cell", "T cell", "T cell", "B cell", "B cell", "B cell", "B cell"]
+    assert best |> map(|r| r.cell) == [0, 1, 2, 3, 4, 5, 6, 7]
+}
+
+fn test_unknown_marker_is_an_error() {
+    let message = try { ct.score_markers(toy(), [{name: "X", genes: ["NOPE"]}]) } catch e { str(e) }
+    assert contains(str(message), "NOPE")
+}

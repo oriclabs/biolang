@@ -1,18 +1,72 @@
-# Load a Visium tissue_positions CSV and attach to a singlecell object.
-# CSV must have columns: barcode, in_tissue, array_row, array_col, pxl_row_in_fullres, pxl_col_in_fullres
-fn load_coords(obj, coords_csv) {
+# Load a Visium tissue_positions CSV and attach it to a singlecell object.
+#
+# The CSV has the columns barcode, in_tissue, array_row, array_col,
+# pxl_row_in_fullres, pxl_col_in_fullres. Space Ranger 2 writes them with a
+# header (tissue_positions.csv); older versions write tissue_positions_list.csv
+# without one, and that is recognised by the missing "barcode" column.
+#
+# The positions file lists every spot on the slide, in its own order. Rows are
+# matched to obj.barcodes by barcode, so obj.coords has one row per cell of the
+# object, in the object's order. A barcode missing from the file is an error.
+let COLUMNS = ["barcode", "in_tissue", "array_row", "array_col",
+               "pxl_row_in_fullres", "pxl_col_in_fullres"]
+
+fn _read_positions(coords_csv) {
   let pos = read_csv(coords_csv)
-  let in_tissue = pos |> filter(fn(r) -> r.in_tissue == 1)
-  obj |> merge({coords: in_tissue})
+  if contains(colnames(pos), "barcode") { return to_records(pos) }
+  let raw = read_csv(coords_csv, {header: false})
+  let names = colnames(raw)
+  if len(names) < 6 {
+    error("spatial.load_coords(): expected 6 columns (" + join(COLUMNS, ", ") + ") in " + coords_csv)
+  }
+  to_records(raw) |> map(|r| {
+    barcode: r[names[0]], in_tissue: r[names[1]], array_row: r[names[2]],
+    array_col: r[names[3]], pxl_row_in_fullres: r[names[4]], pxl_col_in_fullres: r[names[5]]
+  })
+}
+
+fn load_coords(obj, coords_csv) {
+  let rows = _read_positions(coords_csv)
+  let position = {}
+  for i in range(0, len(rows)) {
+    position[str(rows[i].barcode)] = i
+  }
+  let known = keys(position)
+  let matched = []
+  for barcode in obj.barcodes {
+    if not contains(known, str(barcode)) {
+      error("spatial.load_coords(): barcode '" + str(barcode) + "' is not in " + coords_csv)
+    }
+    matched = push(matched, rows[position[str(barcode)]])
+  }
+  obj |> merge({coords: table(matched)})
+}
+
+# Attach coordinates given directly: one x and one y per cell, in cell order.
+fn set_coords(obj, xs, ys) {
+  if len(xs) != obj.n_cells or len(ys) != obj.n_cells {
+    error("spatial.set_coords(): need one x and one y per cell (" + str(obj.n_cells) + ")")
+  }
+  let rows = range(0, obj.n_cells) |> map(|i| {
+    barcode: obj.barcodes[i], in_tissue: 1,
+    pxl_col_in_fullres: xs[i], pxl_row_in_fullres: ys[i]
+  })
+  obj |> merge({coords: table(rows)})
 }
 
 fn get_coords(obj)    { obj.coords }
-fn spot_x(obj)        { obj.coords.pxl_col_in_fullres }
-fn spot_y(obj)        { obj.coords.pxl_row_in_fullres }
+fn spot_x(obj)        { col(obj.coords, "pxl_col_in_fullres") }
+fn spot_y(obj)        { col(obj.coords, "pxl_row_in_fullres") }
 
-# Build spatial neighbor graph (k defaults to 6 for Visium hexagonal grid)
+# Build the spatial neighbour graph (k defaults to 6 for the Visium hexagonal
+# grid). Adds obj.spatial_adj: Table (cell, neighbor, distance) with k rows per
+# cell; cell and neighbor are cell indices. The graph is directed: a spot on
+# the tissue edge still gets k neighbours, some of them further away.
 fn neighbors(obj, k = 6) {
-  let coords_table = {x: spot_x(obj), y: spot_y(obj)}
+  if not contains(keys(obj), "coords") {
+    error("spatial.neighbors(): the object has no coordinates; call load_coords or set_coords first")
+  }
+  let coords_table = table({x: spot_x(obj), y: spot_y(obj)})
   let adj = spatial_neighbors(coords_table, k)
   obj |> merge({spatial_adj: adj})
 }

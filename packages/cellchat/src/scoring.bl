@@ -2,14 +2,37 @@
 #
 # Core compute: lr_score() builtin — cells×genes matrix + cluster labels + index pairs
 # → Table with columns: sender, receiver, ligand_idx, receptor_idx, score
+# The score of a pair is mean(ligand in sender) * mean(receptor in receiver);
+# pairs whose score is zero are not listed.
+#
+# This package adds the columns ligand, receptor and pathway (names), so the
+# table can be read and aggregated without the gene list.
+
+import "cellchat/src/database" as database
+
+# The expression matrix to score: the normalized one when the object has been
+# normalized, otherwise raw counts. Raw counts are confounded by sequencing
+# depth, so normalize first for anything other than a quick look.
+fn _expression(obj) {
+  if contains(keys(obj), "norm_matrix") { obj.norm_matrix } else { obj.matrix }
+}
 
 fn compute_scores(obj, lr_pairs) {
-  let gene_list   = obj.genes
-  let matrix      = obj.matrix
-  let labels      = obj.clusters
-  let index_pairs = database.resolve_lr_pairs(lr_pairs, gene_list)
-    |> map(fn(p) -> [p[0], p[1]])
-  lr_score(matrix, labels, index_pairs)
+  if not contains(keys(obj), "clusters") {
+    error("cellchat: the object has no cluster labels; run a clustering step first")
+  }
+  let gene_list = obj.genes
+  let resolved  = database.resolve_lr_pairs(lr_pairs, gene_list)
+  let index_pairs = resolved |> map(|p| [p[0], p[1]])
+  let scores = lr_score(_expression(obj), obj.clusters, index_pairs)
+  let pathway_of = |r| {
+    let hit = resolved |> filter(|p| p[0] == r.ligand_idx and p[1] == r.receptor_idx)
+    if len(hit) > 0 { hit[0][2] } else { "" }
+  }
+  scores
+    |> mutate("ligand", |r| gene_list[r.ligand_idx])
+    |> mutate("receptor", |r| gene_list[r.receptor_idx])
+    |> mutate("pathway", pathway_of)
 }
 
 fn compute_from_database(obj) {
@@ -18,9 +41,12 @@ fn compute_from_database(obj) {
 }
 
 fn top_interactions(scores, n = 20) {
-  scores |> sort_by(fn(r) -> -(r.score)) |> take(n)
+  scores |> sort_by(|r| -(r.score)) |> take(n)
 }
 
+# Cluster labels in the score table are strings; an Int cluster id is accepted.
 fn filter_by_cluster(scores, sender, receiver) {
-  scores |> filter(fn(r) -> r.sender == sender & r.receiver == receiver)
+  let s = str(sender)
+  let t = str(receiver)
+  scores |> filter(|r| r.sender == s and r.receiver == t)
 }

@@ -1,22 +1,31 @@
 import "deconvolution" as deconv
 
-# bulk_matrix: genes x samples (e.g. from rnaseq.tpm_matrix)
-# reference_matrix: genes x cell_types (e.g. LM22 signature matrix)
+# A signature matrix: genes in rows, one column per cell type.
+let reference = table({
+  gene:  ["CD8A", "CD19", "CD68", "ACTB"],
+  T:     [10.0, 0.0, 0.0, 5.0],
+  B:     [0.0, 8.0, 0.0, 5.0],
+  Macro: [0.0, 0.0, 6.0, 5.0]
+})
 
-# NNLS deconvolution
-# let fractions = deconv.run(bulk_matrix, lm22_reference)
+# Bulk expression: the same genes, one column per sample.
+let bulk = table({
+  gene: ["ACTB", "CD8A", "CD19", "CD68"],
+  s1:   [5.0, 5.0, 2.0, 1.5],
+  s2:   [5.0, 1.0, 0.8, 4.8]
+})
 
-# Extract tumor purity (for TCGA-style data)
-# deconv.purity(fractions, tumor_col="Tumor")
+# NNLS deconvolution: fractions per cell type and sample
+let fractions = deconv.run(bulk, reference)
+println(fractions)
 
-# Correlation between cell type abundances across samples
-# deconv.correlation(fractions)
+# The fraction of one cell type per sample (for tumour data: the tumour type)
+println(deconv.purity(fractions, "T"))
 
 # Marker-based scoring (no reference needed)
 let immune_markers = {
   CD8_T:  ["CD8A", "CD8B", "GZMB", "PRF1"],
-  NK:     ["NCAM1", "KLRF1", "NKG7"],
   B_cell: ["CD19", "MS4A1", "CD79A"],
   Macro:  ["CD68", "CD163", "MRC1"]
 }
-# deconv.markers(bulk_matrix, immune_markers)
+println(deconv.markers(bulk, immune_markers))

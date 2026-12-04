@@ -1,24 +1,49 @@
-# For each pair of cluster labels, count how often they are spatial neighbors.
-# Returns a table: pair, observed (cluster_a:cluster_b co-occurrence count)
+# For each ordered pair of cluster labels, count how often a spot of cluster a
+# has a spot of cluster b among its spatial neighbours, and compare with what
+# independent labels would give.
+#
+# Returns List<{pair, a, b, observed, expected, log2_enrichment}>, most
+# frequent pair first. pair is "a:b".
+#   expected = n_edges * (share of spots in a) * (share of spots in b)
+# This is an analytic expectation, not a permutation test: there is no p-value,
+# and pairs never observed are not listed.
 fn niche_enrichment(obj) {
-  let adj      = obj.spatial_adj
-  let clusters = obj.clusters
-  # Count observed co-occurrences of cluster pairs across spatial edges
-  let observed = adj
-    |> map(fn(r) -> {a: clusters[r.cell], b: clusters[r.neighbor]})
-    |> group_by(fn(r) -> r.a + ":" + r.b)
-    |> map(fn(key, rows) -> {
-        pair:     key,
-        observed: len(rows)
-      })
-    |> sort_by(fn(r) -> -(r.observed))
-  # TODO: compute expected under random permutation and log-enrichment score
-  observed
+  if not contains(keys(obj), "spatial_adj") {
+    error("spatial.niche_enrichment(): run spatial.neighbors() first")
+  }
+  let clusters = obj.clusters |> map(|c| str(c))
+  let edges = to_records(obj.spatial_adj)
+    |> map(|r| {a: clusters[r.cell], b: clusters[r.neighbor]})
+  let labels = sort(unique(clusters))
+  let n = float(len(clusters))
+  let share = {}
+  for label in labels {
+    share[label] = float(len(clusters |> filter(|c| c == label))) / n
+  }
+  let rows = []
+  for a in labels {
+    for b in labels {
+      let observed = len(edges |> filter(|e| e.a == a and e.b == b))
+      if observed > 0 {
+        let expected = float(len(edges)) * share[a] * share[b]
+        rows = push(rows, {
+          pair:     a + ":" + b,
+          a:        a,
+          b:        b,
+          observed: observed,
+          expected: expected,
+          log2_enrichment: log2(float(observed) / expected)
+        })
+      }
+    }
+  }
+  rows |> sort_by(|r| -(r.observed))
 }
 
 # Which clusters surround a given cluster most often?
 fn top_neighbors_of(obj, cluster) {
+  let wanted = str(cluster)
   niche_enrichment(obj)
-    |> filter(fn(r) -> r.pair |> starts_with(cluster + ":"))
-    |> sort_by(fn(r) -> -(r.observed))
+    |> filter(|r| r.a == wanted)
+    |> sort_by(|r| -(r.observed))
 }

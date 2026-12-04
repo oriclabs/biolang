@@ -381,6 +381,12 @@ fn builtin_pathway_enrichment(args: Vec<Value>) -> Result<Value> {
         pw_map.entry(pw).or_default().insert(met);
     }
 
+    // A hit the database has never heard of cannot be in or out of a pathway,
+    // so it is not part of the test. Counting it made the table negative.
+    let metabolite_list: HashSet<String> = metabolite_list
+        .intersection(&all_metabolites)
+        .cloned()
+        .collect();
     let total_bg = all_metabolites.len();
     let total_hits = metabolite_list.len();
 

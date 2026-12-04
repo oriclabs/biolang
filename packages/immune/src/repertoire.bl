@@ -1,3 +1,6 @@
+# Counts in this file are per row of the VDJ table (one row per contig), and a
+# clonotype is a distinct `cdr3` string. Rows with an empty cdr3 are skipped.
+
 fn diversity(vdj_table) {
   clonotype_diversity(vdj_table)
 }
@@ -6,10 +9,13 @@ fn expansion(vdj_table, threshold=0.01) {
   clonal_expansion(vdj_table, threshold)
 }
 
+# The n most frequent CDR3 sequences as a list of {cdr3, count} records,
+# largest first; ties are in alphabetical order of the CDR3.
 fn top_clones(vdj_table, n=10) {
-  vdj_table
-    |> group_by(fn(r) -> r.cdr3)
-    |> map(fn(cdr3, rows) -> {cdr3: cdr3, count: len(rows)})
+  let counts = count_by(vdj_table |> filter(fn(r) -> r.cdr3 != ""), "cdr3")
+  counts
+    |> map(fn(r) -> {cdr3: r.key, count: r.count})
+    |> sort_by(fn(r) -> r.cdr3)
     |> sort_by(fn(r) -> -(r.count))
-    |> head(n)
+    |> take(n)
 }

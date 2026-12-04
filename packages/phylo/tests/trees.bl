@@ -1,0 +1,97 @@
+# The tree ((A:1,B:2):3,(C:4,D:5):6); every distance below is a sum of branch
+# lengths read off that string by hand.
+import "phylo" as ph
+
+fn near(a, b, tolerance) { abs(a - b) <= tolerance }
+
+let tree = ph.from_string("((A:1,B:2):3,(C:4,D:5):6);")
+
+fn test_parse_gives_one_row_per_node() {
+    # Four tips, two inner nodes and the root.
+    assert nrow(tree) == 7
+    assert colnames(tree) == ["node", "parent", "label", "branch_length"]
+    assert tree[0].parent == -1
+    let a = filter(tree, |r| r.label == "A")
+    assert a[0].branch_length == 1.0
+    assert a[0].parent == 1
+    assert tree[1].branch_length == 3.0
+    assert tree[4].branch_length == 6.0
+}
+
+fn test_leaves_in_newick_order() {
+    assert ph.leaves(tree) == ["A", "B", "C", "D"]
+    assert ph.n_leaves(tree) == 4
+}
+
+fn test_patristic_distances() {
+    assert near(ph.distance(tree, "A", "B"), 3.0, 0.0000001)
+    # A up to the root is 1 + 3, the root down to C is 6 + 4.
+    assert near(ph.distance(tree, "A", "C"), 14.0, 0.0000001)
+    assert near(ph.distance(tree, "B", "D"), 16.0, 0.0000001)
+    assert near(ph.distance(tree, "C", "D"), 9.0, 0.0000001)
+    assert near(ph.distance(tree, "D", "C"), 9.0, 0.0000001)
+    assert near(ph.distance(tree, "A", "A"), 0.0, 0.0000001)
+}
+
+fn test_an_unknown_tip_is_an_error() {
+    let outcome = try { ph.distance(tree, "A", "Nobody") } catch e { "failed" }
+    assert outcome == "failed"
+}
+
+fn test_distance_matrix() {
+    let matrix = ph.distance_matrix(tree)
+    assert colnames(matrix) == ["A", "B", "C", "D"]
+    assert col(matrix, "A") == [0.0, 3.0, 14.0, 15.0]
+    assert col(matrix, "B") == [3.0, 0.0, 15.0, 16.0]
+    assert col(matrix, "C") == [14.0, 15.0, 0.0, 9.0]
+    assert col(matrix, "D") == [15.0, 16.0, 9.0, 0.0]
+}
+
+fn test_mrca_uses_ape_node_numbers() {
+    # Tips are 1-4, the root is 5, (A,B) is 6 and (C,D) is 7.
+    assert ph.mrca(tree, ["A", "B"]) == 6
+    assert ph.mrca(tree, ["C", "D"]) == 7
+    assert ph.mrca(tree, ["A", "C"]) == 5
+    assert ph.mrca(tree, ["A", "B", "D"]) == 5
+}
+
+fn test_faith_pd_is_the_total_branch_length() {
+    assert near(ph.faith_pd(tree), 21.0, 0.0000001)
+    # A length on the root itself is not part of the tree's diversity.
+    assert near(ph.faith_pd(ph.from_string("((A:1,B:2):3,C:4):7;")), 10.0, 0.0000001)
+}
+
+fn test_mean_pairwise_distance() {
+    # A-B 3, A-C 14, B-C 15.
+    assert near(ph.mean_pairwise_distance(tree, ["A", "B", "C"]), 32.0 / 3.0, 0.0000001)
+    assert near(ph.mean_pairwise_distance(tree, ["C", "D"]), 9.0, 0.0000001)
+    # All six pairs: 3 + 14 + 15 + 15 + 16 + 9 = 72.
+    assert near(ph.mean_pairwise_distance(tree, ["A", "B", "C", "D"]), 12.0, 0.0000001)
+}
+
+fn test_nearest_taxon_distance() {
+    let nearest = ph.nearest_taxon_distance(tree)
+    assert len(nearest) == 4
+    assert nearest[0].taxon == "A"
+    assert near(nearest[0].ntd, 3.0, 0.0000001)
+    assert near(nearest[1].ntd, 3.0, 0.0000001)
+    assert nearest[2].taxon == "C"
+    assert near(nearest[2].ntd, 9.0, 0.0000001)
+    assert near(nearest[3].ntd, 9.0, 0.0000001)
+}
+
+fn test_load_reads_a_newick_file() {
+    let path = temp_dir() + "/phylo_pkg_test.nwk"
+    write_text(path, "((A:1,B:2):3,(C:4,D:5):6);\n")
+    let loaded = ph.load(path)
+    assert ph.leaves(loaded) == ["A", "B", "C", "D"]
+    assert near(ph.distance(loaded, "A", "D"), 15.0, 0.0000001)
+}
+
+fn test_nexus_tree_with_a_translate_block() {
+    let nexus = "#NEXUS\nBegin trees;\n  Translate\n    1 Human,\n    2 Chimp,\n    3 Gorilla\n    ;\n  tree TREE1 = [&R] ((1:0.1,2:0.2)[&posterior=0.99]:0.3,3:0.5);\nEnd;\n"
+    let parsed = ph.from_nexus(nexus)
+    assert ph.leaves(parsed) == ["Human", "Chimp", "Gorilla"]
+    assert near(ph.distance(parsed, "Human", "Chimp"), 0.3, 0.0000001)
+    assert near(ph.distance(parsed, "Human", "Gorilla"), 0.9, 0.0000001)
+}

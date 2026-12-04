@@ -1,0 +1,130 @@
+# differential/src/moderated.bl — moderated t-test for two groups
+#
+# The method of limma's eBayes (Smyth 2004): each gene's variance is pulled
+# toward a common value estimated from all genes, which steadies the test
+# when there are only a few samples a side. Results match
+# eBayes(lmFit(m, model.matrix(~group))) for a two-group comparison with no
+# trend and no robust option.
+
+# digamma, trigamma and the next derivative: shifted up to x >= 10 by the
+# recurrence, then the asymptotic series.
+fn digamma(x) {
+    let shift = 0.0
+    let y = float(x)
+    while y < 10.0 {
+        shift = shift - 1.0 / y
+        y = y + 1.0
+    }
+    let r = 1.0 / (y * y)
+    shift + log(y) - 0.5 / y - r * (1.0 / 12.0 - r * (1.0 / 120.0 - r * (1.0 / 252.0 - r * (1.0 / 240.0 - r / 132.0))))
+}
+
+fn trigamma(x) {
+    let shift = 0.0
+    let y = float(x)
+    while y < 10.0 {
+        shift = shift + 1.0 / (y * y)
+        y = y + 1.0
+    }
+    let r = 1.0 / (y * y)
+    shift + 1.0 / y + r / 2.0 + (r / y) * (1.0 / 6.0 - r * (1.0 / 30.0 - r * (1.0 / 42.0 - r * (1.0 / 30.0 - r * 5.0 / 66.0))))
+}
+
+fn tetragamma(x) {
+    let shift = 0.0
+    let y = float(x)
+    while y < 10.0 {
+        shift = shift - 2.0 / (y * y * y)
+        y = y + 1.0
+    }
+    let r = 1.0 / (y * y)
+    shift - r - r / y - r * r * (0.5 - r * (1.0 / 6.0 - r * (1.0 / 6.0 - r * (0.3 - r * 5.0 / 6.0))))
+}
+
+## trigamma_inverse(x) → Float
+##
+## The y for which trigamma(y) = x, by Newton's method on 1 / trigamma, as
+## limma's trigammaInverse does.
+fn trigamma_inverse(x) {
+    if x > 10000000.0 { return 1.0 / sqrt(x) }
+    if x < 0.000001 { return 1.0 / x }
+    let y = 0.5 + 1.0 / x
+    for step in range(0, 50) {
+        let tri = trigamma(y)
+        let change = tri * (1.0 - tri / x) / tetragamma(y)
+        y = y + change
+        if -change / y < 0.00000001 { return y }
+    }
+    y
+}
+
+# The prior the gene variances point to: {df, scale}. df is nil when the
+# variances differ no more than chance explains, in which case every gene
+# gets the common variance.
+fn variance_prior(variances, df) {
+    let ordered = sort(variances)
+    let n = len(ordered)
+    let middle = if n % 2 == 1 { ordered[int(n / 2)] } else { (ordered[int(n / 2) - 1] + ordered[int(n / 2)]) / 2.0 }
+    let floor_value = 0.00001 * (if middle == 0.0 { 1.0 } else { middle })
+    let x = variances |> map(|v| max(v, floor_value))
+    let half = df / 2.0
+    let e = x |> map(|v| log(v) - digamma(half) + log(half))
+    let centre = mean(e)
+    let spread = sum(e |> map(|v| (v - centre) * (v - centre))) / (n - 1) - trigamma(half)
+    if spread > 0.0 {
+        let prior_df = 2.0 * trigamma_inverse(spread)
+        {df: prior_df, scale: exp(centre + digamma(prior_df / 2.0) - log(prior_df / 2.0))}
+    } else {
+        {df: nil, scale: mean(x)}
+    }
+}
+
+## de_moderated(log_expr, group_a_cols, group_b_cols) → Record
+##
+## log_expr      — List<Record{gene, <sample>...}> of log2 expression values
+##                 (log2 counts per million, or log2(normalised count + 0.5))
+## group_a_cols  — sample names for group A (reference)
+## group_b_cols  — sample names for group B
+##
+## Returns {genes, df_prior, s2_prior}. `genes` has one record per input
+## gene, in input order: {gene, log2fc, ave_expr, t_stat, df, pvalue, padj,
+## s2, s2_post}. log2fc is B minus A. df_prior is nil when the prior is
+## infinite. Needs at least three genes and two samples in each group.
+fn de_moderated(log_expr, group_a_cols, group_b_cols) {
+    let n_a = len(group_a_cols)
+    let n_b = len(group_b_cols)
+    assert n_a >= 2 and n_b >= 2, "de_moderated needs at least two samples in each group"
+    assert len(log_expr) >= 3, "de_moderated needs at least three genes to estimate the shared variance"
+    let df = float(n_a + n_b - 2)
+
+    let basics = log_expr |> map(|row| {
+        let a = group_a_cols |> map(|s| float(row[s]))
+        let b = group_b_cols |> map(|s| float(row[s]))
+        {
+            gene: row.gene,
+            log2fc: mean(b) - mean(a),
+            ave_expr: mean(concat(a, b)),
+            s2: ((n_a - 1) * variance(a) + (n_b - 1) * variance(b)) / df
+        }
+    })
+
+    let prior = variance_prior(basics |> map(|g| g.s2), df)
+    let total_df = if prior.df == nil { len(basics) * df } else { min(prior.df + df, len(basics) * df) }
+    let unit = sqrt(1.0 / n_a + 1.0 / n_b)
+
+    let tested = basics |> map(|g| {
+        let s2_post = if prior.df == nil { prior.scale } else { (prior.df * prior.scale + df * g.s2) / (prior.df + df) }
+        let t = g.log2fc / (sqrt(s2_post) * unit)
+        {
+            gene: g.gene, log2fc: g.log2fc, ave_expr: g.ave_expr,
+            t_stat: t, df: total_df, pvalue: 2.0 * pt(-abs(t), total_df),
+            s2: g.s2, s2_post: s2_post
+        }
+    })
+    let padj = p_adjust(tested |> map(|g| g.pvalue), "BH")
+    {
+        genes: range(0, len(tested)) |> map(|i| merge(tested[i], {padj: padj[i]})),
+        df_prior: prior.df,
+        s2_prior: prior.scale
+    }
+}

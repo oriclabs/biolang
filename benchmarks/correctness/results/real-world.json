@@ -1,9 +1,9 @@
 ﻿{
     "suite":  "Real-data correctness",
     "data":  "E. coli K-12, S. cerevisiae, ClinVar via download_real_data.py",
-    "generated":  "2026-08-04 22:11:47",
-    "platform":  "Microsoft Windows NT 10.0.26200.0",
-    "biolang":  "bl 1.1.0",
+    "generated":  "2026-12-04 14:12:02",
+    "platform":  "Microsoft Windows NT 10.0.26300.0",
+    "biolang":  "bl 1.7.0",
     "python":  "Python 3.13.14",
     "r":  "Rscript (R) version 4.6.1 (2026-06-24)",
     "tolerance":  "floats 1e-6; integers and strings exact",

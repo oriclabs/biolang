@@ -1,0 +1,88 @@
+# Correlations are Pearson across the 8 cells, worked out by hand.
+import "grn" as grn
+
+fn near(a, b, tolerance) { abs(a - b) <= tolerance }
+
+# cells x genes. Across cells:
+#   TF    = 1..8
+#   UP    = 2*TF + 1         (correlation +1 with TF)
+#   DOWN  = 9 - TF           (correlation -1 with TF)
+#   HALF  = 1,-1,1,-1,...    (correlation with TF: -1/sqrt(21))
+#   FLAT  = 3 everywhere     (no correlation defined)
+#   OTHER = 1,1,1,1,2,2,2,2  (correlation with TF: 4/sqrt(21))
+fn toy() {
+    let m = range(0, 8) |> map(|i| {
+        let tf = float(i + 1)
+        [tf, 2.0 * tf + 1.0, 9.0 - tf, if i % 2 == 0 { 1.0 } else { -1.0 }, 3.0, if i < 4 { 1.0 } else { 2.0 }]
+    })
+    {
+        matrix: m, norm_matrix: m,
+        genes: ["TF", "UP", "DOWN", "HALF", "FLAT", "OTHER"],
+        barcodes: range(0, 8) |> map(|i| "cell-" + str(i)),
+        n_cells: 8, n_genes: 6,
+        clusters: [0, 0, 0, 0, 1, 1, 1, 1]
+    }
+}
+
+fn test_coexpression_values() {
+    let net = grn.coexpression(toy(), [0], 0.0)
+    # FLAT is constant and is left out; the TF itself is not its own target.
+    assert len(net) == 4
+    let by_target = |name| (net |> filter(|r| r.target == name))[0]
+    assert near(by_target("UP").correlation, 1.0, 0.000000001)
+    assert near(by_target("DOWN").correlation, -1.0, 0.000000001)
+    assert near(by_target("OTHER").correlation, 4.0 / sqrt(21.0), 0.000000001)
+    assert near(by_target("HALF").correlation, -1.0 / sqrt(21.0), 0.000000001)
+    assert by_target("UP").tf == "TF" and by_target("UP").tf_idx == 0
+    assert by_target("OTHER").target_idx == 5
+}
+
+fn test_threshold_and_ordering() {
+    let net = grn.coexpression(toy(), ["TF"])
+    # |-0.218| is below the default 0.3 threshold.
+    assert len(net) == 3
+    assert near(abs(net[0].correlation), 1.0, 0.000000001)
+    assert net[2].target == "OTHER"
+    let strict = grn.coexpression(toy(), [0], 0.95)
+    assert sort(strict |> map(|r| r.target)) == ["DOWN", "UP"]
+}
+
+fn test_top_targets() {
+    let net = grn.coexpression(toy(), [0, 5], 0.0)
+    let top = grn.top_targets(net, 5, 2)
+    assert len(top) == 2
+    assert len(top |> filter(|r| r.tf_idx != 5)) == 0
+    # OTHER correlates equally strongly (4/sqrt(21)) with TF, UP and DOWN.
+    assert near(abs(top[0].correlation), 4.0 / sqrt(21.0), 0.000000001)
+    assert len(grn.top_targets(net, 3, 5)) == 0
+}
+
+fn test_constant_tf_has_no_edges() {
+    assert len(grn.coexpression(toy(), ["FLAT"], 0.0)) == 0
+}
+
+fn test_activity_is_mean_target_expression() {
+    let regulons = [{tf_idx: 0, target_indices: [1, 2]}, {tf_idx: 5, target_indices: [5]}]
+    let obj = grn.score_activity(toy(), regulons)
+    assert len(obj.tf_activity) == 16
+    # cell 0: UP = 3, DOWN = 8 -> 5.5 ; cell 7: UP = 17, DOWN = 1 -> 9.0
+    let a = obj.tf_activity |> filter(|r| r.tf_idx == 0)
+    assert near(a[0].activity_score, 5.5, 0.000000001)
+    assert near(a[7].activity_score, 9.0, 0.000000001)
+    assert a[7].cell == 7
+}
+
+fn test_top_tfs_per_cluster() {
+    let regulons = [{tf_idx: 0, target_indices: [1, 2]}, {tf_idx: 5, target_indices: [5]}]
+    let obj = grn.score_activity(toy(), regulons)
+    let top = grn.top_tfs_per_cluster(obj, 5)
+    assert len(top) == 4
+    # Regulon 0 in cluster 0: cells 0-3 score 5.5, 6.0, 6.5, 7.0 -> 6.25.
+    assert top[0].cluster == 0 and top[0].tf_idx == 0
+    assert near(top[0].mean_activity, 6.25, 0.000000001)
+    assert top[1].tf_idx == 5 and near(top[1].mean_activity, 1.0, 0.000000001)
+    # Cluster 1: 7.5, 8.0, 8.5, 9.0 -> 8.25 ; regulon 5 -> 2.0
+    assert top[2].cluster == 1 and near(top[2].mean_activity, 8.25, 0.000000001)
+    assert near(top[3].mean_activity, 2.0, 0.000000001)
+    assert len(grn.top_tfs_per_cluster(obj, 1)) == 2
+}

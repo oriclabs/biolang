@@ -146,9 +146,9 @@ fn pseudo_bulk(matrix, cell_labels, sample_labels) {
 ##
 ## This is not DESeq2. DESeq2 fits a negative binomial model and shares
 ## information between genes to steady each gene's variance, which matters
-## most with two or three samples a side; expect it to find more. Use this
-## for a quick, transparent comparison and DESeq2 or limma for a result you
-## will publish. Each group needs at least two samples.
+## most with two or three samples a side; expect it to find more.
+## de_moderated() in this package does that sharing the way limma does and is
+## the better choice with few samples. Each group needs at least two samples.
 ##
 ## norm_counts    — normalised counts from deseq2_norm()
 ## group_a_cols   — sample names for group A (reference)

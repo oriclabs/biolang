@@ -25,3 +25,4 @@ fn afs(table, field="AF")                                       { stats.afs(tabl
 fn rare(table, max_af=0.01)                                     { stats.rare_variants(table, max_af) }
 fn common(table, min_af=0.05)                                   { stats.common_variants(table, min_af) }
 fn qc_report(table)                                             { stats.qc_report(table) }
+fn info_value(info, field="AF")                                 { stats.info_value(info, field) }

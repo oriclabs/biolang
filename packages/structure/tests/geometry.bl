@@ -1,0 +1,163 @@
+# A three-residue chain A plus one CA of chain B and a water, written with the
+# fixed PDB columns. Distances are worked by hand from the coordinates; the
+# RMSD values and dihedral angles were checked against numpy (Kabsch by SVD,
+# atan2 dihedral).
+import "structure" as st
+
+fn near(a, b, tolerance) { abs(a - b) <= tolerance }
+
+let lines = [
+    "ATOM      1  N   ALA A   1       0.000   0.000   0.000  1.00 10.00           N",
+    "ATOM      2  CA  ALA A   1       1.458   0.000   0.000  1.00 11.00           C",
+    "ATOM      3  C   ALA A   1       2.009   1.420   0.000  1.00 10.00           C",
+    "ATOM      4  N   GLY A   2       3.332   1.536   0.000  1.00 10.00           N",
+    "ATOM      5  CA  GLY A   2       3.988   2.839   0.000  1.00 10.00           C",
+    "ATOM      6  C   GLY A   2       5.498   2.672   0.300  1.00 10.00           C",
+    "ATOM      7  N   SER A   3       6.200   3.700   0.900  1.00 10.00           N",
+    "ATOM      8  CA  SER A   3       7.650   3.750   1.100  1.00 10.00           C",
+    "ATOM      9  C   SER A   3       8.200   5.100   1.600  1.00 10.00           C",
+    "TER",
+    "ATOM     10  CA  LYS B   1       4.458   4.000   0.000  1.00 10.00           C",
+    "HETATM   11  O   HOH A 101      20.000  20.000  20.000  1.00 10.00           O",
+    "END"
+]
+let text = join(lines, "\n")
+let atoms = pdb_parse(text)
+
+fn test_parse_reads_the_fixed_columns() {
+    assert nrow(atoms) == 11
+    assert atoms[1].atom == "CA"
+    assert atoms[1].resname == "ALA"
+    assert atoms[1].chain == "A"
+    assert atoms[1].resseq == "1"
+    assert atoms[1].x == 1.458
+    assert atoms[2].y == 1.42
+    assert atoms[7].z == 1.1
+    assert atoms[1].bfactor == 11.0
+    assert atoms[1].element == "C"
+    assert atoms[10].record == "HETATM"
+    assert atoms[10].resseq == "101"
+}
+
+fn test_load_reads_the_same_table_from_a_file() {
+    let path = temp_dir() + "/structure_pkg_test.pdb"
+    write_text(path, text + "\n")
+    let loaded = st.load(path)
+    assert nrow(loaded) == 11
+    assert col(loaded, "x") == col(atoms, "x")
+}
+
+fn test_atom_selections() {
+    assert col(st.ca_atoms(atoms), "resname") == ["ALA", "GLY", "SER", "LYS"]
+    # N, CA and C of three residues, plus the lone CA of chain B.
+    assert nrow(st.backbone(atoms)) == 10
+    assert nrow(st.chain(atoms, "B")) == 1
+    assert nrow(st.chain(atoms, "A")) == 10
+    assert nrow(st.chain(atoms, "Z")) == 0
+}
+
+fn test_residues_gives_one_row_per_residue() {
+    let firsts = st.residues(atoms)
+    # A1, A2, A3, B1 and the water; A1 and B1 share a number but not a chain.
+    assert nrow(firsts) == 5
+    assert col(firsts, "resname") == ["ALA", "GLY", "SER", "LYS", "HOH"]
+    assert col(firsts, "atom") == ["N", "N", "N", "CA", "O"]
+}
+
+fn test_coords_are_x_y_z_lists() {
+    let xyz = st.coords(st.ca_atoms(atoms))
+    assert len(xyz) == 4
+    assert xyz[0] == [1.458, 0.0, 0.0]
+    assert xyz[2] == [7.65, 3.75, 1.1]
+    assert st.coords([[1.0, 2.0, 3.0]]) == [[1.0, 2.0, 3.0]]
+}
+
+fn test_contacts_report_ca_distances() {
+    let ca = st.ca_atoms(atoms)
+    let close = st.contacts(ca, 4.0)
+    # CA1-CA2 = sqrt(2.530^2 + 2.839^2), CA2-CA3 = sqrt(3.662^2 + 0.911^2 + 1.1^2),
+    # CA2-CAB = sqrt(0.470^2 + 1.161^2), CA3-CAB = sqrt(3.192^2 + 0.250^2 + 1.1^2).
+    assert nrow(close) == 4
+    assert col(close, "i") == [0, 1, 1, 2]
+    assert col(close, "j") == [1, 2, 3, 3]
+    assert near(close[0].distance, 3.80273861842, 0.0000001)
+    assert near(close[1].distance, 3.93066979025, 0.0000001)
+    assert near(close[2].distance, 1.25252584804, 0.0000001)
+    assert near(close[3].distance, 3.38546363147, 0.0000001)
+    # A tighter cut-off keeps only the closest pair.
+    assert nrow(st.contacts(ca, 2.0)) == 1
+    # The default of 8 A takes all six pairs (the longest is 7.32 A).
+    assert nrow(st.contacts(ca)) == 6
+    # Lists of coordinates work too: only the side of length 3 is within 4.
+    let triangle = st.contacts([[0.0, 0.0, 0.0], [3.0, 0.0, 0.0], [0.0, 4.5, 0.0]], 4.0)
+    assert nrow(triangle) == 1
+    assert near(triangle[0].distance, 3.0, 0.0000001)
+}
+
+fn test_rmsd_of_a_structure_with_itself_is_zero() {
+    let ca = st.ca_atoms(atoms)
+    assert near(st.rmsd(ca, ca), 0.0, 0.0000001)
+}
+
+fn test_rmsd_ignores_rotation_and_translation() {
+    let shape = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 2.0, 0.0], [0.0, 0.0, 3.0]]
+    # The same shape turned 90 degrees about z and moved to (5, 5, 5).
+    let moved = [[5.0, 5.0, 5.0], [5.0, 6.0, 5.0], [3.0, 5.0, 5.0], [5.0, 5.0, 8.0]]
+    assert near(st.rmsd(shape, moved), 0.0, 0.0000001)
+    # Its mirror image cannot be superposed by a rotation.
+    let mirrored = [[0.0, 0.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 2.0, 0.0], [0.0, 0.0, 3.0]]
+    assert near(st.rmsd(shape, mirrored), 0.671302390501, 0.0000001)
+}
+
+fn test_rmsd_values() {
+    # Two points 2 apart against two points 4 apart: each end is off by 1.
+    assert near(st.rmsd([[0.0, 0.0, 0.0], [2.0, 0.0, 0.0]], [[0.0, 0.0, 0.0], [4.0, 0.0, 0.0]]), 1.0, 0.0000001)
+    # Unit corner against the same corner with one arm doubled.
+    let corner = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+    let stretched = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 2.0]]
+    assert near(st.rmsd(corner, stretched), 0.414723039414, 0.0000001)
+    # Chain A's CA atoms against a copy whose third atom is lifted by 1 A.
+    let ca = st.ca_atoms(st.chain(atoms, "A"))
+    let lifted = [[1.458, 0.0, 0.0], [3.988, 2.839, 0.0], [7.65, 3.75, 2.1]]
+    assert near(st.rmsd(ca, lifted), 0.181038794007, 0.0000001)
+}
+
+fn test_rmsd_needs_the_same_number_of_atoms() {
+    let outcome = try { st.rmsd([[0.0, 0.0, 0.0]], [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]]) } catch e { "failed" }
+    assert outcome == "failed"
+}
+
+fn test_backbone_dihedrals_of_one_chain() {
+    let angles = st.ramachandran(st.chain(atoms, "A"))
+    assert col(angles, "resseq") == ["1", "2", "3"]
+    # The first residue has no phi and the last no psi.
+    assert is_nan(angles[0].phi)
+    assert is_nan(angles[2].psi)
+    # N1, CA1, C1 and N2 lie in the z = 0 plane, trans: psi = 180.
+    assert near(abs(angles[0].psi), 180.0, 0.0000001)
+    assert near(angles[1].phi, -168.101715196, 0.0000001)
+    assert near(angles[1].psi, 152.485325296, 0.0000001)
+    assert near(angles[2].phi, -171.078712914, 0.0000001)
+}
+
+fn test_an_ideal_helix_is_called_helix() {
+    # CA trace of an alpha helix: radius 2.3 A, 100 degrees and 1.5 A per residue.
+    let step = 100.0 * 3.141592653589793 / 180.0
+    let helix = range(0, 8) |> map(|i| [2.3 * cos(i * step), 2.3 * sin(i * step), 1.5 * i])
+    let assigned = st.ss(helix)
+    assert nrow(assigned) == 8
+    assert col(assigned, "ss") == ["H", "H", "H", "H", "H", "H", "H", "H"]
+    let parts = st.ss_composition(helix)
+    assert parts.helix == 8
+    assert parts.sheet == 0
+    assert parts.coil == 0
+    assert parts.n_residues == 8
+}
+
+fn test_composition_counts_one_assignment_per_ca() {
+    let parts = st.ss_composition(st.chain(atoms, "A"))
+    assert parts.n_residues == 3
+    # Three residues are too few for the i, i+4 helix rule.
+    assert parts.helix == 0
+    assert parts.helix + parts.sheet + parts.coil == 3
+}

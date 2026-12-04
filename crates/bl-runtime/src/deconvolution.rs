@@ -141,21 +141,31 @@ fn nnls_solve(mixture: &[f64], reference: &Table) -> Vec<f64> {
         }
     }
 
-    // Projected gradient descent: x ← max(0, x - α*(AᵀAx - Aᵀb))
-    let alpha = 0.001;
-    let mut x = vec![1.0 / n_types as f64; n_types];
-    for _ in 0..2000 {
-        // grad = AᵀAx - Aᵀb
-        let mut grad = vec![0.0f64; n_types];
+    // Coordinate descent on the normal equations: each coefficient in turn
+    // is set to its best non-negative value given the others. Unlike a fixed
+    // gradient step this does not depend on the units of the data, and it
+    // runs until the answer stops moving.
+    let mut x = vec![0.0f64; n_types];
+    for _ in 0..100_000 {
+        let mut largest_change = 0.0f64;
+        let mut largest_value = 0.0f64;
         for i in 0..n_types {
-            for j in 0..n_types {
-                grad[i] += ata[i][j] * x[j];
+            if ata[i][i] <= 0.0 {
+                continue;
             }
-            grad[i] -= atb[i];
+            let mut rest = atb[i];
+            for j in 0..n_types {
+                if j != i {
+                    rest -= ata[i][j] * x[j];
+                }
+            }
+            let updated = (rest / ata[i][i]).max(0.0);
+            largest_change = largest_change.max((updated - x[i]).abs());
+            largest_value = largest_value.max(updated.abs());
+            x[i] = updated;
         }
-        // Update and project
-        for i in 0..n_types {
-            x[i] = (x[i] - alpha * grad[i]).max(0.0);
+        if largest_change <= 1e-14 * largest_value.max(f64::MIN_POSITIVE) {
+            break;
         }
     }
 
@@ -234,82 +244,77 @@ fn builtin_marker_score(args: Vec<Value>) -> Result<Value> {
         }
     };
 
-    // Build gene-name → column-index map from bulk
-    let gene_col_map: HashMap<String, usize> = bulk
-        .columns
+    // bulk: one row per gene, a `gene` column of names, one column per sample.
+    let gene_col = bulk.columns.iter().position(|c| c == "gene").ok_or_else(|| {
+        BioLangError::type_error(
+            "marker_score() needs a 'gene' column naming each row of the expression table",
+            None,
+        )
+    })?;
+    let gene_row: HashMap<String, usize> = bulk
+        .rows
         .iter()
         .enumerate()
-        .map(|(i, name)| (name.clone(), i))
+        .filter_map(|(i, row)| match &row[gene_col] {
+            Value::Str(name) => Some((name.clone(), i)),
+            _ => None,
+        })
         .collect();
-
-    let n_samples = if bulk.rows.is_empty() {
-        0
-    } else {
-        bulk.rows[0].len()
-    };
+    let sample_cols: Vec<usize> = (0..bulk.columns.len()).filter(|&c| c != gene_col).collect();
 
     let mut cell_types: Vec<String> = markers.keys().cloned().collect();
     cell_types.sort();
 
     let mut result_rows: Vec<Vec<Value>> = Vec::new();
-
     for ct in &cell_types {
         let marker_genes: Vec<String> = match markers.get(ct) {
             Some(Value::List(l)) => l
                 .iter()
-                .filter_map(|v| {
-                    if let Value::Str(s) = v {
-                        Some(s.clone())
-                    } else {
-                        None
-                    }
+                .filter_map(|v| match v {
+                    Value::Str(s) => Some(s.clone()),
+                    _ => None,
                 })
                 .collect(),
             _ => Vec::new(),
         };
-
-        // For each sample: mean expression of marker genes
-        let mut scores = vec![0.0f64; n_samples];
-        let mut n_found = 0usize;
+        if marker_genes.is_empty() {
+            return Err(BioLangError::type_error(
+                format!("marker_score() has no marker genes for '{ct}'"),
+                None,
+            ));
+        }
+        // The score is the mean expression of the cell type's markers in each
+        // sample. A marker missing from the table is an error: leaving it out
+        // would change what the score means without saying so.
+        let mut scores = vec![0.0f64; sample_cols.len()];
         for gene in &marker_genes {
-            if let Some(&row_idx) = gene_col_map.get(gene) {
-                // bulk: rows = genes, columns = samples — but columns stores gene names
-                // so actually rows[row_idx] is one gene across all samples
-                if row_idx < bulk.rows.len() {
-                    n_found += 1;
-                    for (s, val) in bulk.rows[row_idx].iter().enumerate() {
-                        if s < n_samples {
-                            scores[s] += to_f64(val);
-                        }
+            let row = *gene_row.get(gene).ok_or_else(|| {
+                BioLangError::type_error(
+                    format!("marker_score(): marker gene '{gene}' for '{ct}' is not in the expression table"),
+                    None,
+                )
+            })?;
+            for (s, &col) in sample_cols.iter().enumerate() {
+                match &bulk.rows[row][col] {
+                    Value::Float(v) if !v.is_nan() => scores[s] += *v,
+                    Value::Int(v) => scores[s] += *v as f64,
+                    _ => {
+                        return Err(BioLangError::type_error(
+                            format!("marker_score(): gene '{gene}' has a missing or non-numeric value in column '{}'", bulk.columns[col]),
+                            None,
+                        ))
                     }
                 }
             }
         }
-        if n_found > 0 {
-            scores.iter_mut().for_each(|v| *v /= n_found as f64);
-        }
-
-        // Normalize to [0,1]
-        let min_s = scores.iter().cloned().fold(f64::INFINITY, f64::min);
-        let max_s = scores.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
-        let range = max_s - min_s;
-        let normalized: Vec<Value> = scores
-            .iter()
-            .map(|&s| {
-                Value::Float(if range == 0.0 {
-                    0.0
-                } else {
-                    (s - min_s) / range
-                })
-            })
-            .collect();
-        result_rows.push(normalized);
+        let mut row = vec![Value::Str(ct.clone())];
+        row.extend(scores.iter().map(|s| Value::Float(s / marker_genes.len() as f64)));
+        result_rows.push(row);
     }
 
-    // Column names = sample names from bulk (all columns since bulk rows are genes)
-    // Use generic sample names if bulk columns are gene names
-    let sample_names: Vec<String> = (0..n_samples).map(|i| format!("sample_{i}")).collect();
-    Ok(Value::Table(Table::new(sample_names, result_rows)))
+    let mut columns = vec!["cell_type".to_string()];
+    columns.extend(sample_cols.iter().map(|&c| bulk.columns[c].clone()));
+    Ok(Value::Table(Table::new(columns, result_rows)))
 }
 
 // ── estimate_purity ───────────────────────────────────────────────────
@@ -354,13 +359,10 @@ fn builtin_estimate_purity(args: Vec<Value>) -> Result<Value> {
                 }
             }
         }
-        // Not found — return 1.0 per sample
-        let n_samples = fractions
-            .rows
-            .first()
-            .map(|r| if r.len() > 1 { r.len() - 1 } else { 0 })
-            .unwrap_or(0);
-        return Ok(Value::List((vec![Value::Float(1.0); n_samples]).into()));
+        return Err(BioLangError::type_error(
+            format!("estimate_purity(): no cell type named '{tumor_col}' in the cell_type column"),
+            None,
+        ));
     }
 
     // No cell_type column: check if tumor_col is a column name (sample column)
@@ -373,9 +375,9 @@ fn builtin_estimate_purity(args: Vec<Value>) -> Result<Value> {
         return Ok(Value::List((vals).into()));
     }
 
-    // Fall back: 1.0 per row (assume pure)
-    Ok(Value::List(
-        (vec![Value::Float(1.0); fractions.rows.len()]).into(),
+    Err(BioLangError::type_error(
+        format!("estimate_purity(): no cell type or column named '{tumor_col}'"),
+        None,
     ))
 }
 

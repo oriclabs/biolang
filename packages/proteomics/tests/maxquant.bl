@@ -1,0 +1,60 @@
+# A two-protein proteinGroups.txt written to the temp directory; the pipeline
+# values are worked by hand in the comments.
+import "proteomics" as prot
+
+fn near(a, b, tolerance) { abs(a - b) <= tolerance }
+
+let header = "Protein IDs\tGene names\tPeptides\tLFQ intensity A1\tLFQ intensity A2\tLFQ intensity B1"
+let lines = [header, "P1\tG1\t4\t1023\t2047\t0", "P2;P3\tG2\t9\t7\t15\t31"]
+let path = temp_dir() + "/proteomics_pkg_test_proteinGroups.txt"
+write_text(path, join(lines, "\n") + "\n")
+
+fn test_load_keeps_names_and_lfq_columns() {
+    let loaded = prot.load(path)
+    assert nrow(loaded) == 2
+    assert colnames(loaded) == ["protein", "gene", "A1", "A2", "B1"]
+    assert loaded[0].protein == "P1"
+    assert loaded[1].protein == "P2;P3"
+    assert loaded[1].gene == "G2"
+    assert loaded[0].A2 == 2047.0
+    # A missing intensity is zero.
+    assert loaded[0].B1 == 0.0
+}
+
+fn test_intensities_drops_the_text_columns() {
+    let loaded = prot.load(path)
+    assert colnames(prot.intensities(loaded)) == ["A1", "A2", "B1"]
+    # A plain matrix is returned as it is.
+    assert prot.intensities([[1.0, 2.0]]) == [[1.0, 2.0]]
+}
+
+fn test_a_loaded_table_can_be_transformed_directly() {
+    let loaded = prot.load(path)
+    # Sample 0 is A1, not the protein column.
+    assert prot.log2_transform(loaded) == [[10.0, 11.0, 0.0], [3.0, 4.0, 5.0]]
+    assert prot.impute(loaded) == [[1023.0, 2047.0, 15.5], [7.0, 15.0, 31.0]]
+}
+
+fn test_full_pipeline_values() {
+    let result = prot.full_pipeline(path)
+    # Impute: the missing B1 of P1 becomes 31 / 2 = 15.5.
+    # log2(x + 1): [[10, 11, log2(16.5)], [3, 4, 5]], log2(16.5) = 4.04439411936.
+    # Rank means: (3 + 4 + 4.04439411936) / 3 and (10 + 11 + 5) / 3.
+    let low = 3.68146470645
+    let high = 8.66666666667
+    assert len(result) == 2
+    assert near(result[0][0], high, 0.0000001)
+    assert near(result[0][1], high, 0.0000001)
+    assert near(result[0][2], low, 0.0000001)
+    assert near(result[1][0], low, 0.0000001)
+    assert near(result[1][1], low, 0.0000001)
+    assert near(result[1][2], high, 0.0000001)
+}
+
+fn test_ttest_reads_sample_columns_of_a_loaded_table() {
+    let result = prot.ttest(prot.load(path), [0, 1], [2], false)
+    # P2: mean of 7 and 15 against 31.
+    assert near(result[1].mean_a, 11.0, 0.0000001)
+    assert near(result[1].mean_b, 31.0, 0.0000001)
+    assert near(result[1].log2fc, -1.49476469174, 0.0000001)
+}

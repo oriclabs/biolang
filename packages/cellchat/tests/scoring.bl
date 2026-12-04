@@ -1,0 +1,101 @@
+# Scores are mean(ligand in sender) * mean(receptor in receiver), worked out
+# by hand from the 8-cell object below.
+import "cellchat" as cc
+
+fn near(a, b, tolerance) { abs(a - b) <= tolerance }
+
+# 6 genes x 8 cells; cells 0-3 are cluster 0, cells 4-7 are cluster 1.
+# cluster means:      VEGFA  KDR  IL6  IL6R  WNT5A  FZD1
+#   cluster 0          4.0   0.0  1.0  2.0   0.0    0.0
+#   cluster 1          0.0   3.0  2.0  0.0   0.0    5.0
+fn toy() {
+    let c0 = [[2.0, 0.0, 1.0, 2.0, 0.0, 0.0], [6.0, 0.0, 1.0, 2.0, 0.0, 0.0],
+              [4.0, 0.0, 0.0, 1.0, 0.0, 0.0], [4.0, 0.0, 2.0, 3.0, 0.0, 0.0]]
+    let c1 = [[0.0, 3.0, 2.0, 0.0, 0.0, 5.0], [0.0, 1.0, 2.0, 0.0, 0.0, 5.0],
+              [0.0, 5.0, 1.0, 0.0, 0.0, 4.0], [0.0, 3.0, 3.0, 0.0, 0.0, 6.0]]
+    {
+        matrix: concat(c0, c1),
+        genes: ["VEGFA", "KDR", "IL6", "IL6R", "WNT5A", "FZD1"],
+        barcodes: range(0, 8) |> map(|i| "cell-" + str(i)),
+        n_cells: 8,
+        n_genes: 6,
+        clusters: [0, 0, 0, 0, 1, 1, 1, 1]
+    }
+}
+
+fn test_database_has_named_triples() {
+    let db = cc.lr_database()
+    assert len(db) == 34
+    assert db[0] == ["VEGFA", "KDR", "VEGF"]
+    assert len(db |> filter(|p| len(p) != 3)) == 0
+}
+
+fn test_resolve_keeps_only_pairs_with_both_genes() {
+    let resolved = cc.resolve(cc.lr_database(), toy().genes)
+    # VEGFA-KDR, IL6-IL6R and WNT5A-FZD1 are present; VEGFA-FLT1 is not.
+    assert resolved == [[0, 1, "VEGF"], [2, 3, "IL6"], [4, 5, "WNT"]]
+}
+
+fn test_scores_are_products_of_cluster_means() {
+    let scores = cc.score(toy())
+    # WNT5A is never expressed, and zero scores are not listed.
+    assert nrow(scores) == 3
+    let vegf = cc.between(scores, 0, 1)
+    assert nrow(vegf) == 1
+    assert vegf[0].ligand == "VEGFA" and vegf[0].receptor == "KDR"
+    assert vegf[0].pathway == "VEGF"
+    assert near(vegf[0].score, 12.0, 0.000000001)
+    # IL6 from cluster 0 (mean 1) to IL6R on cluster 0 (mean 2), and from
+    # cluster 1 (mean 2) to cluster 0.
+    assert near(cc.between(scores, "0", "0")[0].score, 2.0, 0.000000001)
+    assert near(cc.between(scores, "1", "0")[0].score, 4.0, 0.000000001)
+    assert nrow(cc.between(scores, 1, 1)) == 0
+}
+
+fn test_top_is_sorted_descending() {
+    let best = cc.top(cc.score(toy()), 2)
+    assert nrow(best) == 2
+    assert near(best[0].score, 12.0, 0.000000001)
+    assert near(best[1].score, 4.0, 0.000000001)
+}
+
+fn test_sender_and_receiver_strengths() {
+    let scores = cc.score(toy())
+    let out = cc.senders(scores)
+    # cluster 0 sends 12 + 2, cluster 1 sends 4.
+    assert out[0].cluster == "0" and near(out[0].strength, 14.0, 0.000000001)
+    assert out[1].cluster == "1" and near(out[1].strength, 4.0, 0.000000001)
+    let incoming = cc.receivers(scores)
+    # cluster 1 receives 12, cluster 0 receives 2 + 4.
+    assert incoming[0].cluster == "1" and near(incoming[0].strength, 12.0, 0.000000001)
+    assert incoming[1].cluster == "0" and near(incoming[1].strength, 6.0, 0.000000001)
+    let both = cc.summary(scores)
+    assert len(both.senders) == 2 and len(both.receivers) == 2
+}
+
+fn test_pathways_sum_pairs_of_one_pathway() {
+    # Two pairs in one pathway: VEGFA-KDR (4 * 3) and IL6-KDR (1 * 3), 0 -> 1.
+    let pairs = [["VEGFA", "KDR", "P1"], ["IL6", "KDR", "P1"], ["IL6", "IL6R", "P2"]]
+    let scores = cc.score_pairs(toy(), pairs)
+    let agg = cc.pathways(scores)
+    let p1 = agg |> filter(|r| r.pathway == "P1" and r.sender == "0" and r.receiver == "1")
+    assert nrow(p1) == 1
+    assert near(p1[0].total_score, 15.0, 0.000000001)
+    assert p1[0].n_pairs == 2
+    # The largest total comes first.
+    assert near(agg[0].total_score, 15.0, 0.000000001)
+}
+
+fn test_normalized_matrix_is_preferred() {
+    let obj = toy()
+    let halved = merge(obj, {norm_matrix: obj.matrix |> map(|row| row |> map(|v| v / 2.0))})
+    let vegf = cc.between(cc.score(halved), 0, 1)
+    assert near(vegf[0].score, 3.0, 0.000000001)
+}
+
+fn test_unclustered_object_is_refused() {
+    let obj = toy()
+    let bare = {matrix: obj.matrix, genes: obj.genes, n_cells: 8, n_genes: 6}
+    let message = try { cc.score(bare) } catch e { str(e) }
+    assert contains(str(message), "cluster")
+}

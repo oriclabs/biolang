@@ -1,0 +1,110 @@
+# Expected values are worked out by hand from the files in tests/data.
+# sample_a.bed: chr1 100-200, 150-300, 300-350, 1000-1100; chr2 50-80
+# sample_b.bed: chr1 250-400, 5000-5100; chr2 60-90
+import "chipseq" as cs
+
+fn near(a, b, tolerance) { abs(a - b) <= tolerance }
+
+fn sample_a() { cs.load_bed("packages/chipseq/tests/data/sample_a.bed") }
+fn sample_b() { cs.load_bed("packages/chipseq/tests/data/sample_b.bed") }
+
+fn test_load_bed_keeps_the_first_line_as_data() {
+  let a = sample_a()
+  assert cs.n_peaks(a) == 5
+  assert a[0].chrom == "chr1"
+  assert a[0].start == 100
+  assert a[0].end == 200
+  assert a[4].chrom == "chr2"
+}
+
+fn test_load_narrowpeak_names_the_ten_columns() {
+  let np = cs.load_narrowpeak("packages/chipseq/tests/data/peaks.narrowPeak")
+  assert nrow(np) == 3
+  assert colnames(np) == ["chrom", "start", "end", "name", "score", "strand", "signal", "pvalue", "qvalue", "summit"]
+  assert np[0].name == "peak_1"
+  assert np[1].start == 1000
+  assert np[1].score == 900
+  assert near(np[1].signal, 30.0, 0.0000001)
+  assert near(np[2].qvalue, 1.1, 0.0000001)
+  assert np[2].summit == 10
+}
+
+fn test_merge_joins_overlapping_and_touching_peaks() {
+  let merged = cs.merge(sample_a())
+  assert nrow(merged) == 3
+  # 100-200, 150-300 and 300-350 chain into one.
+  assert merged[0].start == 100
+  assert merged[0].end == 350
+  assert merged[0].n_merged == 3
+  assert merged[1].start == 1000
+  assert merged[1].n_merged == 1
+  assert merged[2].chrom == "chr2"
+}
+
+fn test_consensus_keeps_regions_seen_in_enough_samples() {
+  let both = cs.consensus([sample_a(), sample_b()])
+  assert nrow(both) == 2
+  assert both[0].chrom == "chr1"
+  assert both[0].start == 100
+  assert both[0].end == 400
+  assert both[0].n_samples == 2
+  assert both[1].chrom == "chr2"
+  assert both[1].start == 50
+  assert both[1].end == 90
+
+  let any_sample = cs.consensus([sample_a(), sample_b()], min_samples=1)
+  assert nrow(any_sample) == 4
+  assert col(any_sample, "n_samples") == [2, 1, 1, 2]
+}
+
+fn test_annotate_finds_the_nearest_tss() {
+  let genes = table({chrom: ["chr1", "chr1", "chr2"], tss: [180, 1200, 1000], gene_name: ["A", "B", "C"]})
+  let out = cs.annotate(sample_a(), genes)
+  # Peak midpoints are 150, 225, 325, 1050 and 65.
+  assert col(out, "nearest_gene") == ["A", "A", "A", "B", "C"]
+  assert col(out, "dist_to_tss") == [30, 45, 145, 150, 935]
+}
+
+fn test_filter_blacklist_drops_overlapping_peaks_only() {
+  let blacklist = table({chrom: ["chr1"], start: [190], end: [260]})
+  let kept = cs.filter_blacklist(sample_a(), blacklist)
+  assert nrow(kept) == 3
+  assert col(kept, "start") == [300, 1000, 50]
+  # A region on another chromosome removes nothing.
+  let other = table({chrom: ["chr9"], start: [0], end: [100000]})
+  assert nrow(cs.filter_blacklist(sample_a(), other)) == 5
+  # Touching the edge is not an overlap.
+  let edge = table({chrom: ["chr2"], start: [80], end: [100]})
+  assert nrow(cs.filter_blacklist(sample_a(), edge)) == 5
+}
+
+fn test_frip() {
+  assert near(cs.frip(45000, 20000000), 0.00225, 0.0000000001)
+  assert near(cs.frip(1, 4), 0.25, 0.0000000001)
+}
+
+fn test_peak_sizes() {
+  assert cs.peak_sizes(sample_a()) == [100, 150, 50, 100, 30]
+  assert near(cs.mean_peak_size(sample_a()), 86.0, 0.0000001)
+}
+
+fn test_qc_report() {
+  let np = cs.load_narrowpeak("packages/chipseq/tests/data/peaks.narrowPeak")
+  let report = cs.qc_report(np, reads_in_peaks=45000, total_reads=20000000)
+  assert report.n_peaks == 3
+  # Sizes 100, 300 and 30.
+  assert near(report.mean_peak_size, 430.0 / 3.0, 0.0000001)
+  assert near(report.frip, 0.00225, 0.0000000001)
+  assert report.total_reads == 20000000
+}
+
+fn test_tss_score_is_centre_over_flanks() {
+  # 2001 positions around a TSS: background 1.0, and 5.0 in the 200 positions
+  # at the centre (indices 900 to 1099).
+  let signal = range(0, 2001) |> map(|i| if i >= 900 and i < 1100 { 5.0 } else { 1.0 })
+  assert near(cs.tss_score(signal), 5.0, 0.0000001)
+  assert near(cs.tss_score(signal, flank=1000), 5.0, 0.0000001)
+  # A flat profile has no enrichment.
+  let flat = range(0, 2001) |> map(|i| 2.0)
+  assert near(cs.tss_score(flat), 1.0, 0.0000001)
+}

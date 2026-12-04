@@ -1,16 +1,33 @@
 import "statistics" as stat
+import "proteomics/src/preprocess" as pre
 
 # Differential abundance analysis.
 
-fn ttest(matrix, group_a, group_b) {
-  protein_ttest(matrix, group_a, group_b)
+# Welch t-test of every protein, group_a against group_b (lists of sample
+# column numbers, 0 = first sample). Returns a table: protein_idx (row
+# number), mean_a, mean_b, log2fc, t_stat, p_value.
+#
+# The builtin always reports log2(mean_a / mean_b), which is only a log2 fold
+# change when the values are raw intensities. With `logged` true (the values
+# are already log2, as after preprocess()) log2fc is mean_a - mean_b instead.
+fn welch_table(matrix, group_a, group_b, logged) {
+  let result = protein_ttest(pre.intensities(matrix), group_a, group_b)
+  if logged {
+    return mutate(result, "log2fc", fn(r) -> r.mean_a - r.mean_b)
+  }
+  result
 }
 
+# Adds a `regulation` column: "up" or "down" when p_value < p and log2fc is
+# beyond +fc or -fc, otherwise "ns". Uses the unadjusted p-value.
 fn volcano(test_result, fc=1.0, p=0.05) {
   volcano_data(test_result, fc, p)
 }
 
+# Rows with |log2fc| >= fc and a Benjamini-Hochberg adjusted p-value <= padj.
+# The adjusted value is added as the column `adj_p`.
 fn significant(test_result, fc=1.0, padj=0.05) {
-  let result = test_result |> merge({adj_p: stat.bh(test_result.p_value)})
-  result |> filter(fn(r) -> abs(r.log2fc) >= fc & r.adj_p <= padj)
+  let adjusted = stat.bh(col(test_result, "p_value"))
+  bind_cols(test_result, table({adj_p: adjusted}))
+    |> filter(fn(r) -> abs(r.log2fc) >= fc and r.adj_p <= padj)
 }

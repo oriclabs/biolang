@@ -336,8 +336,18 @@ fn builtin_quantile_normalize(args: Vec<Value>) -> Result<Value> {
     // Replace each column's values with row means
     for (c, idx) in sorted_indices.iter_mut().enumerate() {
         let mut norm = vec![0.0f64; n_rows];
-        for (rank, &orig) in idx.iter().enumerate() {
-            norm[orig] = row_means[rank];
+        // Equal values get the same result: the mean over the ranks they share.
+        let mut rank = 0;
+        while rank < n_rows {
+            let mut end = rank + 1;
+            while end < n_rows && columns[c][idx[end]] == columns[c][idx[rank]] {
+                end += 1;
+            }
+            let shared = row_means[rank..end].iter().sum::<f64>() / (end - rank) as f64;
+            for &orig in &idx[rank..end] {
+                norm[orig] = shared;
+            }
+            rank = end;
         }
         columns[c] = norm;
     }

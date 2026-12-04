@@ -1,0 +1,99 @@
+# v = beta * u - s with beta = mean(s) / (mean(u) + 1e-6) per gene, by hand.
+import "velocity" as vel
+import "singlecell" as sc
+
+fn near(a, b, tolerance) { abs(a - b) <= tolerance }
+
+fn test_velocity_values() {
+    # 2 cells x 3 genes.
+    #   gene 0: s = 2, 4 ; u = 1, 3 -> beta = 3/2 ; v = -0.5, +0.5
+    #   gene 1: s = 5, 5 ; u = 0, 0 -> beta * 0 - s = -5, -5
+    #   gene 2: s = 1, 3 ; u = 1, 3 -> beta = 1 ; v = 0, 0
+    let obj = vel.with_layers({n_cells: 2, n_genes: 3},
+                              [[2.0, 5.0, 1.0], [4.0, 5.0, 3.0]],
+                              [[1.0, 0.0, 1.0], [3.0, 0.0, 3.0]])
+    let v = vel.get_velocity(vel.estimate(obj))
+    assert len(v) == 2 and len(v[0]) == 3
+    assert near(v[0][0], -0.5, 0.00001) and near(v[1][0], 0.5, 0.00001)
+    assert near(v[0][1], -5.0, 0.00001) and near(v[1][1], -5.0, 0.00001)
+    assert near(v[0][2], 0.0, 0.00001) and near(v[1][2], 0.0, 0.00001)
+}
+
+fn test_layers_must_match_the_object() {
+    let shape = try { vel.with_layers({n_cells: 2}, [[1.0, 2.0]], [[1.0]]) } catch e { str(e) }
+    assert contains(str(shape), "same shape")
+    let turned = try { vel.with_layers({n_cells: 3}, [[1.0, 2.0, 3.0]], [[1.0, 2.0, 3.0]]) } catch e { str(e) }
+    assert contains(str(turned), "cells x genes")
+    let missing = try { vel.estimate({n_cells: 2}) } catch e { str(e) }
+    assert contains(str(missing), "spliced")
+}
+
+fn test_matrix_values_are_accepted() {
+    let obj = vel.with_layers({n_cells: 2}, matrix([[2.0, 1.0], [4.0, 3.0]]), matrix([[1.0, 1.0], [3.0, 3.0]]))
+    let v = vel.get_velocity(vel.estimate(obj))
+    assert near(v[0][0], -0.5, 0.00001)
+    assert near(v[1][1], 0.0, 0.00001)
+}
+
+# Three cells on a line in the embedding: cell 1 at x = -1, cell 0 at 0, cell 2 at +1.
+# One gene; spliced 2, 1, 3. Cell 0 (spliced 2) has positive velocity, so it is
+# heading towards cell 2 (spliced 3) and away from cell 1 (spliced 1).
+fn line() {
+    let obj = {
+        n_cells: 3, n_genes: 1,
+        umap: [[0.0, 0.0], [-1.0, 0.0], [1.0, 0.0]],
+        spliced: [[2.0], [1.0], [3.0]],
+        unspliced: [[9.0], [9.0], [9.0]]
+    }
+    merge(obj, {velocity: [[1.0], [0.0], [-1.0]]})
+}
+
+fn test_arrow_points_along_the_velocity() {
+    let arrows = vel.get_arrows(vel.project(line(), 2))
+    assert len(arrows) == 3
+    assert arrows |> map(|a| a.cell) == [0, 1, 2]
+    # cos = +1 towards cell 2 and -1 towards cell 1:
+    # p = e^10 / (e^10 + e^-10), arrow = (p - 1/2) * 1 + (1 - p - 1/2) * (-1) = tanh(10)
+    let p = exp(10.0) / (exp(10.0) + exp(-10.0))
+    assert near(arrows[0].dx, 2.0 * p - 1.0, 0.000000001)
+    assert near(arrows[0].dy, 0.0, 0.000000001)
+    # Cell 1 has zero velocity: no preferred neighbour, zero arrow.
+    assert near(arrows[1].dx, 0.0, 0.000000001)
+    # Cell 2 (spliced 3, velocity -1) has both neighbours on its left with lower
+    # expression: both are equally preferred, and the arrow is zero after the
+    # mean step is removed.
+    assert near(arrows[2].dx, 0.0, 0.000000001)
+}
+
+fn test_reversed_velocity_reverses_the_arrow() {
+    let flipped = merge(line(), {velocity: [[-1.0], [0.0], [1.0]]})
+    let arrows = vel.get_arrows(vel.project(flipped, 2))
+    assert arrows[0].dx < -0.99
+}
+
+fn test_project_needs_velocity_and_embedding() {
+    let no_velocity = try { vel.project({n_cells: 1, umap: [[0.0, 0.0]]}) } catch e { str(e) }
+    assert contains(str(no_velocity), "estimate")
+    let no_embedding = try { vel.project({n_cells: 1, velocity: [[0.0]], spliced: [[0.0]]}) } catch e { str(e) }
+    assert contains(str(no_embedding), "umap")
+}
+
+fn test_with_a_singlecell_object() {
+    let genes = ["A", "B", "C", "D", "E", "F"]
+    let barcodes = range(0, 8) |> map(|i| "cell-" + str(i))
+    let spliced = range(0, 8) |> map(|i| if i < 4 {
+        [12.0 + float(i), 10.0, 1.0, 0.0, 0.0, 1.0]
+    } else {
+        [0.0, 0.0, 1.0, 12.0 + float(i - 4), 10.0, 1.0]
+    })
+    let unspliced = spliced |> map(|cell| cell |> map(|x| x / 2.0))
+    let obj = sc.from_matrix(spliced, genes, barcodes) |> sc.normalize(10000.0) |> sc.run_pca(3)
+    let embedded = sc.run_umap(obj, 3, 4)
+    let done = vel.project(vel.estimate(vel.with_layers(embedded, spliced, unspliced)), 3)
+    # unspliced is exactly half of spliced, so beta = 2 and every velocity is 0
+    # (to within the 1e-6 in beta's denominator).
+    assert len(done.velocity) == 8 and len(done.velocity[0]) == 6
+    assert max(done.velocity |> map(|cell| max(cell |> map(|x| abs(x))))) < 0.001
+    assert len(vel.get_arrows(done)) == 8
+    assert len(vel.get_arrows(done) |> filter(|a| is_nan(a.dx) or is_nan(a.dy))) == 0
+}

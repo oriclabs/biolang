@@ -207,7 +207,9 @@ fn builtin_fst_weir_cockerham(args: Vec<Value>) -> Result<Value> {
     } else {
         0.0
     };
-    Ok(Value::Float(fst.clamp(0.0, 1.0)))
+    // Not forced into 0..1: a slightly negative estimate is what the
+    // estimator gives for samples from one population, and R reports it.
+    Ok(Value::Float(fst))
 }
 
 fn parse_allele_counts(val: &Value, func: &str) -> Result<Vec<(i64, i64)>> {

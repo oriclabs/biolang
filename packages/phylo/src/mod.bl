@@ -10,7 +10,10 @@
 #   ph.leaves(tree)
 #   ph.distance(tree, "Human", "Chimp")
 #   let dmat = ph.distance_matrix(tree)
-#   let tree2 = ph.build_upgma(ph.leaves(tree), dmat)
+#   let tree2 = ph.from_string(ph.build_upgma(ph.leaves(tree), dmat))
+#
+# A tree is a table with one row per node: node, parent (-1 for the root),
+# label (empty for an unnamed internal node) and branch_length.
 
 import "phylo/src/tree"     as tree
 import "phylo/src/diversity" as div
@@ -20,9 +23,16 @@ fn from_string(nw_str)                  { tree.from_string(nw_str) }
 fn from_nexus(nexus_text)                { tree.from_nexus(nexus_text) }
 fn leaves(t)                            { tree.leaves(t) }
 fn n_leaves(t)                          { tree.n_leaves(t) }
+# Node number of the most recent common ancestor of two or more tips, in the
+# ape/ggtree numbering: tips are 1..N in Newick order, internal nodes follow
+# from N+1 (the root) in the order they open.
 fn mrca(t, taxa)                         { tree.mrca(t, taxa) }
+# Sum of branch lengths on the path between two tips.
 fn distance(t, a, b)                    { tree.distance(t, a, b) }
+# Table of tip-to-tip distances: one column per tip, rows in the same order.
 fn distance_matrix(t)                   { tree.distance_matrix(t) }
+# UPGMA tree of a distance table, as Newick TEXT (pass it to from_string for
+# a tree table). The text has one extra pair of brackets around the tree.
 fn build_upgma(labels, dmat)            { tree.build_upgma(labels, dmat) }
 fn faith_pd(t)                          { div.faith_pd(t) }
 fn mean_pairwise_distance(t, taxa)      { div.mean_pairwise_distance(t, taxa) }

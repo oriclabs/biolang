@@ -13,6 +13,15 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Tests for the 23 packages that had none**: 206 tests with worked
+  values, and the repairs they forced. Most of these packages had functions
+  that could not run at all (calls to functions that do not exist, a package
+  function that hid the builtin it wrapped, matrices passed the wrong way
+  round). 300 package tests now run.
+- **`differential.de_moderated`**: a moderated t-test for two groups, the
+  method of limma's `eBayes`. Each gene's variance is pulled toward a value
+  shared across genes, which steadies the test with few samples a side. The
+  prior, statistics, p-values and adjusted p-values match limma.
 - **Tests for eleven more packages**: `survival`, `popgen`, `differential`,
   `pathway`, `network`, `methylation`, `microbiome`, `rnaseq`, `oric`,
   `longread` and `clustering`. The first three hold values from R.
@@ -53,6 +62,35 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **`nnls` and `deconvolve` gave different fractions when the data was
+  rescaled**, and all zeros for large values: the solver took a fixed step
+  for a fixed number of rounds. It now runs to convergence and matches R's
+  `nnls` package.
+- **`estimate_purity` returned 1.0 for a cell type that was not in the
+  table.** It is now an error.
+- **`marker_score` returned all zeros**: it looked genes up among the sample
+  columns. It now reads a `gene` column and returns the mean expression of
+  each cell type's markers per sample, with a `cell_type` column. The 0-to-1
+  rescaling across samples is gone (with two samples it always gave 0 and 1).
+- **`pathway_enrichment` crashed** when many hits were not in the database.
+  Hits the database does not contain are now left out of the test.
+- **`nw_parse` read a branch length such as `2.5E+1` as 0** and made a leaf
+  of the rest. **`upgma` wrote an extra closing bracket.**
+- **`clump` made a SNP with a missing p-value a lead SNP**, and
+  `manhattan_data` and `qq_data` plotted it as the strongest signal. Such
+  rows are now left out.
+- **`quantile_normalize` gave tied values different results** depending on
+  row order. Ties now share the mean of their ranks.
+- **`reference_classify` broke a tied vote at random.** A tie now goes to the
+  label that sorts first.
+- **`fst_weir_cockerham` forced negative estimates to 0.** Two samples from
+  one population give a slightly negative estimate; it is now returned as it
+  is, matching `hierfstat::wc`. Averages of estimates were biased upward.
+- **Plots drew a missing value as zero.** `bar_chart`, `coverage` and
+  `quality_plot` now stop with a message instead. `pdb_parse` names the line
+  of an atom whose coordinates cannot be read where it used to place the
+  atom at the origin, and `secondary_structure` and `backbone_angles` refuse
+  a missing coordinate.
 - **Methylation and proteomics t-tests reported p-values that were far too
   small.** `differential_methylation` and `protein_ttest` read the p-value
   off a normal curve. With three samples a side that gave 1.6e-7 where the t

@@ -1,0 +1,95 @@
+# Expected values are worked out by hand from tests/data/sumstats.tsv:
+#   CHR BP      SNP P
+#   1   1000000 rs1 1e-9
+#   1   1100000 rs2 1e-12
+#   1   1400000 rs3 2e-8
+#   2   500000  rs4 3e-8
+#   X   2000    rs5 0.5
+import "gwas" as gwas
+
+fn near(a, b, tolerance) { abs(a - b) <= tolerance }
+
+fn sumstats() { gwas.load("packages/gwas/tests/data/sumstats.tsv") }
+
+fn test_load_gives_the_standard_column_names() {
+  let ss = sumstats()
+  assert nrow(ss) == 5
+  assert colnames(ss) == ["chrom", "pos", "snp", "pval", "beta", "se", "a1", "a2", "maf"]
+  assert ss[0].chrom == "1"
+  assert ss[0].snp == "rs1"
+  assert near(ss[0].pos, 1000000, 0.0000001)
+  assert near(ss[1].pval, 0.000000000001, 1e-18)
+  assert near(ss[3].beta, -0.2, 0.0000001)
+  assert ss[4].chrom == "X"
+  assert ss[4].a1 == "A"
+  assert near(ss[4].maf, 0.25, 0.0000001)
+}
+
+fn test_the_pval_column_reads_as_a_list() {
+  let p = sumstats().pval
+  assert len(p) == 5
+  assert near(p[4], 0.5, 0.0000001)
+}
+
+fn test_hits_are_sorted_by_p_value() {
+  let hits = gwas.hits(sumstats())
+  assert col(hits, "snp") == ["rs2", "rs1", "rs3", "rs4"]
+  let strict = gwas.hits(sumstats(), p=1e-8)
+  assert col(strict, "snp") == ["rs2", "rs1"]
+  assert nrow(gwas.hits(sumstats(), p=1e-20)) == 0
+}
+
+fn test_clump_keeps_one_lead_snp_per_window() {
+  # rs2 is the strongest. rs1 is 100 kb away and falls into its clump; rs3 is
+  # 300 kb away, outside the 250 kb default; rs4 is on another chromosome;
+  # rs5 is not significant.
+  let loci = gwas.clump(sumstats())
+  assert col(loci, "snp") == ["rs2", "rs3", "rs4"]
+}
+
+fn test_clump_window_is_in_kilobases() {
+  # 50 kb: nothing is close enough to merge.
+  assert col(gwas.clump(sumstats(), p=5e-8, window=50), "snp") == ["rs2", "rs1", "rs3", "rs4"]
+  # 100 kb: the edge of the window is included, so rs1 joins rs2.
+  assert col(gwas.clump(sumstats(), p=5e-8, window=100), "snp") == ["rs2", "rs3", "rs4"]
+  # 400 kb: rs3 joins rs2 as well.
+  assert col(gwas.clump(sumstats(), p=5e-8, window=400), "snp") == ["rs2", "rs4"]
+  # A stricter threshold leaves only loci led by a SNP that passes it.
+  assert col(gwas.clump(sumstats(), p=1e-10), "snp") == ["rs2"]
+}
+
+fn test_lambda_is_one_when_the_median_p_is_a_half() {
+  assert near(gwas.lambda([0.01, 0.2, 0.5, 0.7, 0.9]), 1.0, 0.000001)
+  assert near(gwas.lambda([0.5, 0.5, 0.5]), 1.0, 0.000001)
+}
+
+fn test_lambda_of_inflated_statistics() {
+  # Median p is 2e-8: qchisq(2e-8, 1, lower.tail = FALSE) / qchisq(0.5, 1)
+  # = 31.4945680 / 0.4549364 = 69.2285.
+  assert near(gwas.lambda(sumstats().pval), 69.2285, 0.001)
+}
+
+fn test_manhattan_lays_chromosomes_end_to_end() {
+  let m = gwas.manhattan(sumstats())
+  assert nrow(m) == 5
+  assert col(m, "snp") == ["rs1", "rs2", "rs3", "rs4", "rs5"]
+  # Chromosomes are numbered for plotting; X is 23.
+  assert col(m, "chrom") == [1, 1, 1, 2, 23]
+  # Each chromosome starts 1 Mb after the largest position of the one before:
+  # chr2 at 1400000 + 1000000, X at 2400000 + 500000 + 1000000.
+  assert col(m, "cumulative_pos") == [1000000, 1100000, 1400000, 2900000, 3902000]
+  assert near(m[0].neg_log10_p, 9.0, 0.0000001)
+  assert near(m[1].neg_log10_p, 12.0, 0.0000001)
+  assert near(m[4].neg_log10_p, 0.301029995663981, 0.0000001)
+}
+
+fn test_qq_pairs_sorted_p_values_with_uniform_quantiles() {
+  let q = gwas.qq(sumstats().pval)
+  assert nrow(q) == 5
+  # Expected is -log10(rank / (n + 1)): 1/6, 2/6, ... 5/6.
+  assert near(q[0].expected, 0.778151250383644, 0.0000001)
+  assert near(q[0].observed, 12.0, 0.0000001)
+  assert near(q[2].expected, 0.301029995663981, 0.0000001)
+  assert near(q[4].expected, 0.0791812460476248, 0.0000001)
+  assert near(q[4].observed, 0.301029995663981, 0.0000001)
+}

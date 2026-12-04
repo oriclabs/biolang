@@ -143,6 +143,7 @@ fn parse_label_and_bl(chars: &[char], start: usize) -> (String, f64, usize) {
             && (chars[i].is_ascii_digit()
                 || chars[i] == '.'
                 || chars[i] == '-'
+                || chars[i] == '+'
                 || chars[i] == 'e'
                 || chars[i] == 'E')
         {
@@ -740,5 +741,5 @@ fn builtin_upgma(args: Vec<Value>) -> Result<Value> {
     }
 
     let root = active[0];
-    Ok(Value::Str(format!("({});", clusters[root])))
+    Ok(Value::Str(format!("{};", clusters[root])))
 }

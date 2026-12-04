@@ -1,23 +1,52 @@
-# Classify query cells against a reference atlas using k-NN cosine similarity.
-# Returns obj with .cell_types field: table (cell, label, confidence).
+# Classify query cells against a labelled reference by cosine similarity.
+#
+# Each query cell takes the majority label of its 5 most similar reference
+# cells (fewer when the reference has fewer than 5 cells); confidence is the
+# share of those neighbours carrying the winning label.
+#
+# ref_matrix is cells x genes, the orientation of a singlecell object's
+# norm_matrix, with the same genes in the same order as the query object.
+# ref_labels has one label per reference cell.
+#
+# Returns obj with .cell_types: Table (cell, label, confidence), where cell is
+# the query cell index.
+
+# The reference_classify builtin takes genes x cells, so both matrices are
+# turned before the call.
+fn _genes_by_cells(m) {
+  let rows = if typeof(m) == "Matrix" {
+    range(0, dim(m)[0]) |> map(|i| row(m, i))
+  } else {
+    m
+  }
+  if len(rows) == 0 { return [] }
+  range(0, len(rows[0])) |> map(|g| rows |> map(|cell| cell[g]))
+}
+
 fn from_reference(obj, ref_matrix, ref_labels) {
-  let query = obj.norm_matrix
-  let types = reference_classify(query, ref_matrix, ref_labels)
+  let query = if contains(keys(obj), "norm_matrix") { obj.norm_matrix } else { obj.matrix }
+  let reference = _genes_by_cells(ref_matrix)
+  if len(reference) != obj.n_genes {
+    error("celltypes.from_reference(): the reference has " + str(len(reference)) +
+          " genes but the query has " + str(obj.n_genes))
+  }
+  let types = reference_classify(_genes_by_cells(query), reference, ref_labels)
   obj |> merge({cell_types: types})
 }
 
 fn get_labels(obj)      { obj.cell_types }
 fn confidence_table(obj) {
-  obj.cell_types |> sort_by(fn(r) -> -(r.confidence))
+  obj.cell_types |> sort_by(|r| -(r.confidence))
 }
 fn low_confidence(obj, threshold = 0.6) {
-  obj.cell_types |> filter(fn(r) -> r.confidence < threshold)
+  obj.cell_types |> filter(|r| r.confidence < threshold)
 }
 
-# Summarise how many cells were assigned each type
+# Summarise how many cells were assigned each type.
+# Returns List<{cell_type, count}>, most frequent first.
 fn type_counts(obj) {
-  obj.cell_types
-    |> group_by(fn(r) -> r.label)
-    |> map(fn(label, rows) -> {cell_type: label, count: len(rows)})
-    |> sort_by(fn(r) -> -(r.count))
+  let labels = col(obj.cell_types, "label")
+  sort(unique(labels))
+    |> map(|label| {cell_type: label, count: len(labels |> filter(|l| l == label))})
+    |> sort_by(|r| -(r.count))
 }

@@ -38,7 +38,7 @@ fn a_builtin_has_the_arity_of_the_implementation_that_runs() {
         ("trim_quality", "Range(2, 3)"),
         ("rank", "Range(1, 2)"),
         ("concat", "AtLeast(2)"),
-        ("kaplan_meier", "Range(1, 2)"),
+        ("kaplan_meier", "Range(1, 3)"),
         ("csv", "Range(1, 2)"),
         ("write_csv", "Range(2, 3)"),
     ] {

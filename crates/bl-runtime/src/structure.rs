@@ -113,8 +113,16 @@ fn require_coord_list(val: &Value, func: &str) -> Result<Vec<[f64; 3]>> {
     }
 }
 
-fn row_f64(row: &[Value], col: usize) -> f64 {
-    val_to_f64(row.get(col).unwrap_or(&Value::Float(0.0))).unwrap_or(0.0)
+/// A coordinate from a structure table. A missing one is an error; read as
+/// 0.0 it would put the atom at the origin and change every distance.
+fn row_f64(row: &[Value], col: usize, func: &str) -> Result<f64> {
+    match row.get(col).and_then(val_to_f64) {
+        Some(number) if !number.is_nan() => Ok(number),
+        _ => Err(BioLangError::type_error(
+            format!("{func}(): an atom has a missing coordinate; remove those rows first"),
+            None,
+        )),
+    }
 }
 
 // ── pdb_parse(pdb_text) → Table ───────────────────────────────────────
@@ -125,28 +133,34 @@ fn builtin_pdb_parse(args: Vec<Value>) -> Result<Value> {
         _ => return Err(BioLangError::type_error("pdb_parse() requires Str", None)),
     };
     let mut rows: Vec<Vec<Value>> = Vec::new();
-    for line in text.lines() {
+    for (line_index, line) in text.lines().enumerate() {
         let rec = line.get(..6).map(str::trim).unwrap_or("").trim();
         if !matches!(rec, "ATOM" | "HETATM") {
             continue;
         }
+        // An atom whose coordinates cannot be read is a damaged record.
+        // Placing it at 0, 0, 0 would quietly change every distance.
+        let coordinate = |range: std::ops::Range<usize>, axis: &str| -> Result<f64> {
+            line.get(range)
+                .and_then(|text| text.trim().parse().ok())
+                .ok_or_else(|| {
+                    BioLangError::type_error(
+                        format!(
+                            "pdb_parse(): line {} has no readable {axis} coordinate",
+                            line_index + 1
+                        ),
+                        None,
+                    )
+                })
+        };
         let serial = line.get(6..11).map(str::trim).unwrap_or("").to_string();
         let atom_name = line.get(12..16).map(str::trim).unwrap_or("").to_string();
         let res_name = line.get(17..20).map(str::trim).unwrap_or("").to_string();
         let chain = line.get(21..22).map(str::trim).unwrap_or("").to_string();
         let resseq = line.get(22..26).map(str::trim).unwrap_or("").to_string();
-        let x: f64 = line
-            .get(30..38)
-            .and_then(|s| s.trim().parse().ok())
-            .unwrap_or(0.0);
-        let y: f64 = line
-            .get(38..46)
-            .and_then(|s| s.trim().parse().ok())
-            .unwrap_or(0.0);
-        let z: f64 = line
-            .get(46..54)
-            .and_then(|s| s.trim().parse().ok())
-            .unwrap_or(0.0);
+        let x = coordinate(30..38, "x")?;
+        let y = coordinate(38..46, "y")?;
+        let z = coordinate(46..54, "z")?;
         let bfactor: f64 = line
             .get(60..66)
             .and_then(|s| s.trim().parse().ok())
@@ -482,7 +496,7 @@ fn extract_ca_coords(val: &Value, func: &str) -> Result<Vec<[f64; 3]>> {
         let z_col = t.columns.iter().position(|c| c == "z");
         let atom_col = t.columns.iter().position(|c| c == "atom");
         if let (Some(xi), Some(yi), Some(zi)) = (x_col, y_col, z_col) {
-            return Ok(t
+            return t
                 .rows
                 .iter()
                 .filter(|row| {
@@ -492,8 +506,14 @@ fn extract_ca_coords(val: &Value, func: &str) -> Result<Vec<[f64; 3]>> {
                         true
                     }
                 })
-                .map(|row| [row_f64(row, xi), row_f64(row, yi), row_f64(row, zi)])
-                .collect());
+                .map(|row| {
+                    Ok([
+                        row_f64(row, xi, func)?,
+                        row_f64(row, yi, func)?,
+                        row_f64(row, zi, func)?,
+                    ])
+                })
+                .collect();
         }
     }
     require_coord_list(val, func)
@@ -538,7 +558,11 @@ fn builtin_backbone_angles(args: Vec<Value>) -> Result<Value> {
             Some(Value::Str(s)) => s.clone(),
             _ => continue,
         };
-        let xyz = [row_f64(row, xi), row_f64(row, yi), row_f64(row, zi)];
+        let xyz = [
+            row_f64(row, xi, "backbone_angles")?,
+            row_f64(row, yi, "backbone_angles")?,
+            row_f64(row, zi, "backbone_angles")?,
+        ];
         residues.entry(res).or_default().insert(atom, xyz);
     }
     let res_list: Vec<(String, HashMap<String, [f64; 3]>)> = residues.into_iter().collect();

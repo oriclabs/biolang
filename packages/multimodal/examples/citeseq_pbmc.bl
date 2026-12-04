@@ -1,22 +1,24 @@
 import "singlecell" as sc
 import "multimodal" as mm
 
-# Load RNA and ADT (protein) modalities from separate MEX directories
+# Load RNA and ADT (protein) modalities from separate MEX directories.
+# read_10x gives cells × features matrices.
 let rna = read_10x("data/citeseq/rna/")
 let adt = read_10x("data/citeseq/adt/")
 
 let obj = mm.from_citeseq(rna.matrix, adt.matrix, rna.genes, adt.genes, rna.barcodes)
 
-# Process RNA modality
+# Process RNA modality (do not filter cells here: the ADT rows would no longer
+# line up with the RNA rows)
 let obj = obj
-  |> sc.filter_cells
   |> sc.normalize
   |> sc.variable_genes(2000)
-  |> sc.neighbors
+  |> sc.run_pca(30)
 
 # Normalise ADT counts
 let obj = mm.normalize_adt(obj)
 
-# Build WNN graph integrating RNA-PCA and ADT embeddings, then cluster
+# Build the combined RNA-PCA / ADT neighbour graph, then cluster
 let obj = mm.wnn(obj, 20)
-mm.cluster_wnn(obj, resolution = 0.5)
+let obj = mm.cluster_wnn(obj, 0.5)
+println(obj.wnn_clusters)

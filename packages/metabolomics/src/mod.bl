@@ -3,18 +3,36 @@
 # Quick start:
 #   import "metabolomics" as metab
 #
-#   metab.match_mz(180.0634, hmdb_db, ppm=5.0)
-#   metab.group(features, mz_ppm=5.0, rt_tol=0.1)
+#   metab.match_mz(180.0634, hmdb_db, 5.0)
+#   metab.group(features, 5.0, 0.1)
 #   metab.enrich(hit_list, pathway_db)
+#
+# A feature table has one row per feature and one intensity column per
+# sample; `mz` and `rt` columns, when present, describe the feature.
 
 import "metabolomics/src/features" as feat
 
+# Rows of `db` (a table with an `exact_mz` column) within `ppm` of the
+# observed m/z, with a `ppm_error` column added.
 fn match_mz(mz, db, ppm=5.0)               { feat.match_mz(mz, db, ppm) }
+# Adds a `group_id` column: features within mz_ppm and rt_tol of one another
+# (chained, single linkage) share an id. Needs `mz` and `rt` columns.
 fn group(table, mz_ppm=5.0, rt_tol=0.1)    { feat.group(table, mz_ppm, rt_tol) }
+# Removes natural 13C abundance from an isotopologue vector M+0, M+1, ...
+# for a molecule with n_carbons carbons. Negative results are set to 0.
 fn isotopes(intensities, n_carbons)          { feat.isotopes(intensities, n_carbons) }
-# The builtin of the same name, kept under another name so the wrapper
-# below calls it and not itself.
-let core_log_transform = log_transform
-fn log_transform(table)                      { core_log_transform(table) }
-fn normalize(table, method="median")         { normalize_samples(table, method) }
+# log2(x + 1) of every intensity; values at or below zero become 0. The `mz`
+# and `rt` columns are left as they are and come first in the result.
+fn log_transform(table)                      { feat.log_intensities(table) }
+# Divides each sample column by its median ("median") or its sum ("sum") over
+# the values above zero, or quantile-normalizes ("quantile"). The `mz` and
+# `rt` columns are left as they are and come first in the result. With
+# "quantile" every remaining column must be numeric: the builtin overwrites a
+# text column with numbers.
+fn normalize(table, method="median")         { feat.normalize_intensities(table, method) }
+# Two-sided Fisher exact test of each pathway in `pathway_db` (a table with
+# `pathway` and `metabolite` columns) against the hit list; the background is
+# every metabolite in pathway_db. Because the test is two-sided, a pathway
+# with fewer hits than expected also gets a small p-value: read `n_hits`
+# before calling a pathway enriched. Every hit must be in pathway_db.
 fn enrich(metabolites, pathway_db)           { pathway_enrichment(metabolites, pathway_db) }

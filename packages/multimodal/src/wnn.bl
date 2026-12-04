@@ -1,16 +1,35 @@
-# Weighted Nearest Neighbor integration of two modality embeddings.
-# Calls the wnn_graph builtin: cells × dims_a and cells × dims_b embeddings.
-# Returns obj with .wnn_adj field: table (cell, neighbor, weight).
+# Combine the neighbour graphs of two modality embeddings.
+# Calls the wnn_graph builtin on two cells × dims embeddings.
+# Returns obj with .wnn_adj: Table (cell, neighbor, weight), k rows per cell.
+#
+# What the builtin computes: for each cell, the mean distance to its k nearest
+# neighbours in each modality gives a modality weight
+#   alpha = exp(-mean_a) / (exp(-mean_a) + exp(-mean_b)).
+# The cell then keeps the k neighbours of whichever modality has the larger
+# weight, all with that weight. It is a per-cell choice between modalities and
+# depends on the scale of each embedding; it is not the Seurat v4 WNN procedure
+# (Hao et al. 2021), which weights modalities by cross-modality prediction.
 fn integrate(obj, modality_a_key, modality_b_key, k = 20) {
+  for key in [modality_a_key, modality_b_key] {
+    if not contains(keys(obj), key) {
+      error("multimodal: the object has no '" + key + "' embedding. " +
+            "pca_scores comes from singlecell run_pca, adt_norm from normalize_adt, " +
+            "lsi_scores from the singlecell ATAC LSI step")
+    }
+  }
   let emb_a = obj[modality_a_key]
   let emb_b = obj[modality_b_key]
   let wnn   = wnn_graph(emb_a, emb_b, k)
   obj |> merge({wnn_adj: wnn})
 }
 
-# Cluster on the WNN graph adjacency
+# Leiden clustering on the WNN graph. Adds obj.wnn_clusters (List<Int>, one
+# label per cell).
 fn cluster_wnn(obj, resolution = 0.5) {
-  obj |> merge({wnn_clusters: leiden(obj.wnn_adj, resolution)})
+  let edges = to_records(obj.wnn_adj)
+    |> map(|r| {source: r.cell, target: r.neighbor, weight: r.weight})
+  let n = if contains(keys(obj), "n_cells") { obj.n_cells } else { len(unique(col(obj.wnn_adj, "cell"))) }
+  obj |> merge({wnn_clusters: leiden_graph(edges, n, resolution)})
 }
 
 fn get_wnn(obj) { obj.wnn_adj }

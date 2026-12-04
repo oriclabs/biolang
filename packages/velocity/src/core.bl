@@ -1,28 +1,113 @@
-# Estimate per-gene, per-cell RNA velocity.
-# spliced and unspliced must be genes × cells matrices with matching shape.
-# Uses the deterministic (steady-state) model: v = β * unspliced - spliced
-# where β_g = mean(spliced_g) / (mean(unspliced_g) + ε)
+# Estimate per-cell, per-gene RNA velocity.
+#
+# obj.spliced and obj.unspliced are cells × genes count matrices of the same
+# shape, the orientation of a singlecell object's matrix (attach them with
+# with_layers). Adds obj.velocity, also cells × genes.
+#
+# Deterministic steady-state model: v = β * unspliced - spliced, where
+# β_g = mean(spliced_g) / (mean(unspliced_g) + 1e-6) over all cells. A positive
+# value means the gene has more unspliced RNA than its steady state and is
+# being induced. The ratio is taken over all cells, not over the extreme
+# quantiles scVelo uses, and nothing is smoothed over neighbours; smooth or
+# normalise the layers first if the counts are sparse.
+
+fn _rows(m) {
+  if typeof(m) == "Matrix" {
+    return range(0, dim(m)[0]) |> map(|i| row(m, i))
+  }
+  m
+}
+
+fn _turn(rows) {
+  if len(rows) == 0 { return [] }
+  range(0, len(rows[0])) |> map(|j| rows |> map(|r| r[j]))
+}
+
+# Attach spliced and unspliced count matrices (cells × genes) to an object.
+fn with_layers(obj, spliced, unspliced) {
+  let s = _rows(spliced)
+  let u = _rows(unspliced)
+  if len(s) != len(u) or (len(s) > 0 and len(s[0]) != len(u[0])) {
+    error("velocity.with_layers(): spliced and unspliced must have the same shape")
+  }
+  if contains(keys(obj), "n_cells") and len(s) != obj.n_cells {
+    error("velocity.with_layers(): the layers have " + str(len(s)) + " rows but the object has " +
+          str(obj.n_cells) + " cells; the matrices must be cells x genes")
+  }
+  obj |> merge({spliced: s, unspliced: u})
+}
+
 fn estimate(obj) {
-  let s = obj.spliced
-  let u = obj.unspliced
-  let v = velocity_estimate(s, u)
+  if not contains(keys(obj), "spliced") or not contains(keys(obj), "unspliced") {
+    error("velocity.estimate(): the object needs .spliced and .unspliced (see with_layers)")
+  }
+  # The velocity_estimate builtin works on genes × cells.
+  let s = _turn(_rows(obj.spliced))
+  let u = _turn(_rows(obj.unspliced))
+  let v = _turn(_rows(velocity_estimate(s, u)))
   obj |> merge({velocity: v})
 }
 
-# Project velocity onto a low-dimensional embedding (e.g. UMAP).
-# Returns obj with .velocity_arrows field: table (cell, dx, dy).
-# Approximation: for each cell find k-NN in embedding space, compute
-# mean velocity-weighted displacement toward each neighbor.
+fn _cosine(a, b) {
+  let dot = sum(range(0, len(a)) |> map(|i| a[i] * b[i]))
+  let na = sqrt(sum(a |> map(|x| x * x)))
+  let nb = sqrt(sum(b |> map(|x| x * x)))
+  if na > 0.0 and nb > 0.0 { dot / (na * nb) } else { 0.0 }
+}
+
+# Project velocity onto the 2-D embedding (obj.umap, from singlecell run_umap).
+# Returns obj with .velocity_arrows: List<{cell, dx, dy}>, one per cell.
+#
+# For each cell i and each of its k nearest neighbours j in the embedding, the
+# cosine between the cell's velocity and the expression difference
+# spliced_j - spliced_i says how much the cell is heading towards j. These are
+# turned into transition probabilities p_ij = exp(cos_ij / 0.1) / sum, and the
+# arrow is the probability-weighted mean of the unit steps towards the
+# neighbours, minus their plain mean (so a cell with no preferred direction
+# gets a zero arrow). This is the scVelo embedding projection, with neighbours
+# taken in the embedding.
+#
+# Cost grows with n_cells × k × n_genes and runs in the interpreter; restrict
+# the layers to variable genes for anything beyond a few thousand cells.
 fn project(obj, k = 10) {
-  let emb  = obj.obsm_X_umap
-  let adj  = knn_graph(emb, k)
-  let arrows = adj
-    |> group_by(fn(r) -> r.cell)
-    |> map(fn(cell_id, neighbors) -> {
-        cell: cell_id,
-        dx:   neighbors |> map(fn(r) -> r.weight * (emb[r.neighbor].x - emb[cell_id].x)) |> mean,
-        dy:   neighbors |> map(fn(r) -> r.weight * (emb[r.neighbor].y - emb[cell_id].y)) |> mean
-      })
+  if not contains(keys(obj), "velocity") {
+    error("velocity.project(): run velocity.estimate() first")
+  }
+  if not contains(keys(obj), "umap") {
+    error("velocity.project(): the object has no .umap embedding; run singlecell run_umap first")
+  }
+  let emb = _rows(obj.umap)
+  let s   = _rows(obj.spliced)
+  let v   = obj.velocity
+  let n   = len(emb)
+  let neighbours = range(0, n) |> map(|i| [])
+  for edge in knn_graph(emb, k) {
+    neighbours[edge.source] = push(neighbours[edge.source], edge.target)
+  }
+  let arrows = []
+  for i in range(0, n) {
+    let targets = neighbours[i]
+    let steps = targets |> map(|j| {
+      let ex = emb[j][0] - emb[i][0]
+      let ey = emb[j][1] - emb[i][1]
+      let length = sqrt(ex * ex + ey * ey)
+      if length > 0.0 { [ex / length, ey / length] } else { [0.0, 0.0] }
+    })
+    let raw = targets |> map(|j| {
+      let diff = range(0, len(v[i])) |> map(|g| s[j][g] - s[i][g])
+      exp(_cosine(v[i], diff) / 0.1)
+    })
+    let total = sum(raw)
+    let count = len(targets)
+    let dx = 0.0
+    let dy = 0.0
+    for t in range(0, count) {
+      let weight = raw[t] / total - 1.0 / float(count)
+      dx = dx + weight * steps[t][0]
+      dy = dy + weight * steps[t][1]
+    }
+    arrows = push(arrows, {cell: i, dx: dx, dy: dy})
+  }
   obj |> merge({velocity_arrows: arrows})
 }
 

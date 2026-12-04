@@ -1,15 +1,22 @@
 # Reference gene normalization and geNorm stability scoring.
+#
+# A Ct table has one row per gene and one column per sample, numbers only;
+# reference genes are named by their row numbers (0 = first row).
 
+# Subtracts, in every sample, the mean Ct of the reference genes: the result
+# is a table of delta-Ct values with the same shape.
 fn normalize(ct_table, ref_indices) {
   reference_normalize(ct_table, ref_indices)
 }
 
+# Table gene_idx, m_score, most stable (lowest score) first.
 fn stability(ct_table, ref_indices) {
   genorm_stability(ct_table, ref_indices)
 }
 
+# The most stable reference gene as a record {gene_idx, m_score}.
 fn best_reference(ct_table, ref_indices) {
   stability(ct_table, ref_indices)
-    |> sort_by(fn(r) -> r.stability)
+    |> sort_by(fn(r) -> r.m_score)
     |> first
 }

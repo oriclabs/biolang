@@ -139,6 +139,18 @@ fn builtin_sparkline(args: Vec<Value>) -> Result<Value> {
 
 // ── 2. bar_chart ────────────────────────────────────────────────
 
+/// A value about to be drawn. A missing one is an error: drawn as 0 it is a
+/// bar or a point that says something the data does not.
+fn plotted_number(value: &Value, func: &str) -> Result<f64> {
+    match value.as_float() {
+        Some(number) if !number.is_nan() => Ok(number),
+        _ => Err(BioLangError::type_error(
+            format!("{func}(): the data has a missing value; remove those entries or fill them in first (drop_null, fill_null)"),
+            None,
+        )),
+    }
+}
+
 fn builtin_bar_chart(args: Vec<Value>) -> Result<Value> {
     let opts = parse_options(&args);
     let width = get_opt_usize(&opts, "width", 40);
@@ -148,8 +160,8 @@ fn builtin_bar_chart(args: Vec<Value>) -> Result<Value> {
     let mut entries: Vec<(String, f64)> = match &args[0] {
         Value::Record(map) => map
             .iter()
-            .map(|(k, v)| (k.clone(), v.as_float().unwrap_or(0.0)))
-            .collect(),
+            .map(|(k, v)| Ok((k.clone(), plotted_number(v, "bar_chart")?)))
+            .collect::<Result<Vec<_>>>()?,
         Value::Table(table) => {
             let label_col = get_opt_str(&opts, "label", &table.columns[0]).to_string();
             let value_col = if table.num_cols() > 1 {
@@ -179,10 +191,9 @@ fn builtin_bar_chart(args: Vec<Value>) -> Result<Value> {
                         Value::Str(s) => s.clone(),
                         other => format!("{other}"),
                     };
-                    let val = row[vi].as_float().unwrap_or(0.0);
-                    (label, val)
+                    Ok((label, plotted_number(&row[vi], "bar_chart")?))
                 })
-                .collect()
+                .collect::<Result<Vec<_>>>()?
         }
         Value::List(items) => {
             // List of Records with label/value-like fields (e.g., from head() on a kmer stream)
@@ -204,7 +215,7 @@ fn builtin_bar_chart(args: Vec<Value>) -> Result<Value> {
                             .or_else(|| rec.get("n"));
                         match (label, value) {
                             (Some(l), Some(v)) => {
-                                Some((format!("{l}"), v.as_float().unwrap_or(0.0)))
+                                Some(plotted_number(v, "bar_chart").map(|n| (format!("{l}"), n)))
                             }
                             _ => None,
                         }
@@ -212,7 +223,7 @@ fn builtin_bar_chart(args: Vec<Value>) -> Result<Value> {
                         None
                     }
                 })
-                .collect()
+                .collect::<Result<Vec<_>>>()?
         }
         Value::Stream(s) => {
             // Consume up to `limit` items from the stream
@@ -232,7 +243,7 @@ fn builtin_bar_chart(args: Vec<Value>) -> Result<Value> {
                             .or_else(|| rec.get("score"))
                             .or_else(|| rec.get("n"));
                         if let (Some(l), Some(v)) = (label, value) {
-                            entries.push((format!("{l}"), v.as_float().unwrap_or(0.0)));
+                            entries.push((format!("{l}"), plotted_number(v, "bar_chart")?));
                         }
                     }
                     Some(_) => {}
@@ -668,9 +679,9 @@ fn builtin_coverage(args: Vec<Value>) -> Result<Value> {
                 if !chrom_filter.is_empty() && chrom != chrom_filter {
                     continue;
                 }
-                let start = row[si].as_float().unwrap_or(0.0);
-                let end = row[ei].as_float().unwrap_or(0.0);
-                let val = row[vi].as_float().unwrap_or(0.0);
+                let start = plotted_number(&row[si], "coverage")?;
+                let end = plotted_number(&row[ei], "coverage")?;
+                let val = plotted_number(&row[vi], "coverage")?;
 
                 if !chrom_data.contains_key(&chrom) {
                     chroms.push(chrom.clone());
@@ -1261,8 +1272,10 @@ fn builtin_quality_plot(args: Vec<Value>) -> Result<Value> {
             match &items[0] {
                 Value::Int(_) | Value::Float(_) => {
                     // Single read quality
-                    let quals: Vec<f64> =
-                        items.iter().map(|v| v.as_float().unwrap_or(0.0)).collect();
+                    let quals: Vec<f64> = items
+                        .iter()
+                        .map(|v| plotted_number(v, "quality_plot"))
+                        .collect::<Result<Vec<_>>>()?;
 
                     if format == "svg" {
                         let w = get_opt_f64(&opts, "width", 800.0);
@@ -1295,12 +1308,17 @@ fn builtin_quality_plot(args: Vec<Value>) -> Result<Value> {
                         .iter()
                         .filter_map(|v| {
                             if let Value::List(inner) = v {
-                                Some(inner.iter().map(|q| q.as_float().unwrap_or(0.0)).collect())
+                                Some(
+                                    inner
+                                        .iter()
+                                        .map(|q| plotted_number(q, "quality_plot"))
+                                        .collect::<Result<Vec<f64>>>(),
+                                )
                             } else {
                                 None
                             }
                         })
-                        .collect();
+                        .collect::<Result<Vec<Vec<f64>>>>()?;
 
                     let max_len = read_quals.iter().map(|r| r.len()).max().unwrap_or(0);
                     let mut medians = Vec::with_capacity(max_len);

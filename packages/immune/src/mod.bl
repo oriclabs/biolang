@@ -5,18 +5,31 @@
 #
 #   let vdj = imm.load("filtered_contig_annotations.csv")
 #   imm.diversity(vdj)
-#   imm.expansion(vdj, threshold=0.005)
+#   imm.expansion(vdj, 0.005)
 #   imm.vj_usage(vdj)
+#
+# A VDJ table has one row per contig (10x `filtered_contig_annotations.csv`
+# layout) and needs at least a `cdr3` column; vj_usage needs `v_gene`.
 
 import "immune/src/repertoire" as rep
 
 fn load(path)                        { read_text(path) |> parse_vdj }
+# Record {shannon, simpson, chao1, richness, total_cells}. Shannon uses the
+# natural log, simpson is 1 - sum(p^2). `total_cells` is the number of rows
+# with a CDR3 (contigs), which is more than the number of cells when a cell
+# has both an alpha and a beta chain.
 fn diversity(vdj)                    { rep.diversity(vdj) }
+# Record {n_expanded, n_total_clones, expanded_fraction, top_clone_fraction};
+# a clone is expanded when its share of rows is above `threshold`.
 fn expansion(vdj, threshold=0.01)    { rep.expansion(vdj, threshold) }
 fn top_clones(vdj, n=10)             { rep.top_clones(vdj, n) }
 # The builtin of the same name, kept under another name so the wrapper
 # below calls it and not itself.
 let core_vj_usage = vj_usage
+# Table gene, count, fraction of the V genes (the J gene is only used when the
+# table has no `v_gene` column).
 fn vj_usage(vdj)                     { core_vj_usage(vdj) }
+# Table length, count, fraction; length in amino acids.
 fn cdr3_lengths(vdj)                 { cdr3_length_dist(vdj) }
+# Table cdr3, n_samples for CDR3s present in two or more of the given tables.
 fn shared(tables)                    { shared_clones(tables) }

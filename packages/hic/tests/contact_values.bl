@@ -1,0 +1,125 @@
+# Expected values are worked out by hand from a 6-bin matrix holding two
+# domains of three bins: strong contacts inside each, weak contacts between.
+import "hic" as hic
+
+fn near(a, b, tolerance) { abs(a - b) <= tolerance }
+
+fn two_domains() {
+  hic.contact_table([
+    [10, 8, 6, 1, 1, 1],
+    [8, 10, 8, 1, 1, 1],
+    [6, 8, 10, 2, 1, 1],
+    [1, 1, 2, 10, 8, 6],
+    [1, 1, 1, 8, 10, 8],
+    [1, 1, 1, 6, 8, 10]
+  ])
+}
+
+fn test_contact_table_keeps_bins_in_order() {
+  let m = two_domains()
+  assert colnames(m) == ["bin0", "bin1", "bin2", "bin3", "bin4", "bin5"]
+  assert m[2].bin3 == 2
+  assert m[0].bin2 == 6
+  # With more than ten bins the columns still follow bin number, not name order.
+  let big = hic.contact_table(range(0, 12) |> map(|i| range(0, 12) |> map(|j| i * 100 + j)))
+  assert colnames(big)[2] == "bin2"
+  assert colnames(big)[10] == "bin10"
+  assert big[10].bin2 == 1002
+  assert big[2].bin11 == 211
+}
+
+fn test_decay_is_the_mean_of_each_diagonal() {
+  let d = hic.decay(two_domains())
+  assert col(d, "distance") == [0, 1, 2, 3, 4, 5]
+  assert near(d[0].mean_contact, 10.0, 0.0000001)
+  # (8 + 8 + 2 + 8 + 8) / 5
+  assert near(d[1].mean_contact, 6.8, 0.0000001)
+  # (6 + 1 + 1 + 6) / 4
+  assert near(d[2].mean_contact, 3.5, 0.0000001)
+  assert near(d[5].mean_contact, 1.0, 0.0000001)
+}
+
+fn test_expected_fills_each_diagonal_with_its_mean() {
+  let e = hic.expected(two_domains())
+  assert colnames(e) == colnames(two_domains())
+  assert near(e[0].bin0, 10.0, 0.0000001)
+  assert near(e[0].bin1, 6.8, 0.0000001)
+  assert near(e[3].bin1, 3.5, 0.0000001)
+  assert near(e[5].bin0, 1.0, 0.0000001)
+}
+
+fn test_obs_over_expected_divides_element_by_element() {
+  let oe = hic.obs_over_expected(two_domains())
+  assert colnames(oe.ratio) == colnames(two_domains())
+  assert near(oe.ratio[0].bin0, 1.0, 0.0000001)
+  assert near(oe.ratio[0].bin1, 8.0 / 6.8, 0.0000001)
+  assert near(oe.ratio[0].bin2, 6.0 / 3.5, 0.0000001)
+  # Across the domain border contacts fall below expectation.
+  assert near(oe.ratio[2].bin3, 2.0 / 6.8, 0.0000001)
+  assert near(oe.ratio[1].bin3, 1.0 / 3.5, 0.0000001)
+  assert near(oe.expected[0].bin1, 6.8, 0.0000001)
+  assert oe.observed[0].bin1 == 8
+}
+
+fn test_insulation_dips_at_the_domain_border() {
+  # Window 1: the score of bin i comes from the single contact (i-1, i):
+  # 8, 8, 2, 8 for bins 1 to 4, mean 6.5; score = log2(contact / mean + 1).
+  let s = hic.insulation(two_domains(), window=1)
+  assert len(s) == 6
+  assert near(s[0], 0.0, 0.0000001), "no full window at the first bin"
+  assert near(s[1], 1.15754127698648, 0.0000001)
+  assert near(s[2], 1.15754127698648, 0.0000001)
+  assert near(s[3], 0.387023123109247, 0.0000001)
+  assert near(s[4], 1.15754127698648, 0.0000001)
+}
+
+fn test_insulation_with_a_wider_window() {
+  # Window 2: bin 2 sums rows 0-1 x columns 2-3 = 16, bin 3 sums rows 1-2 x
+  # columns 3-4 = 5; mean 10.5.
+  let s = hic.insulation(two_domains(), 2)
+  assert near(s[2], 1.33560303178444, 0.0000001)
+  assert near(s[3], 0.561878887608115, 0.0000001)
+  # The default window of 10 does not fit a 6-bin matrix: every score is 0.
+  assert sum(hic.insulation(two_domains())) == 0.0
+}
+
+fn test_boundaries_are_local_minima_deep_enough() {
+  let scores = hic.insulation(two_domains(), window=1)
+  assert hic.boundaries(scores) == [3]
+  # The dip at index 3 is only 0.05 deep on each side, under the 0.1 default.
+  assert hic.boundaries([1.0, 0.5, 1.0, 0.95, 1.0]) == [1]
+  assert hic.boundaries([1.0, 0.5, 1.0, 0.95, 1.0], delta=0.01) == [1, 3]
+  assert hic.boundaries([1.0, 1.0, 1.0]) == []
+}
+
+fn test_normalize_balances_rows_and_columns() {
+  let norm = hic.normalize(two_domains())
+  assert colnames(norm) == colnames(two_domains())
+  for name in colnames(norm) {
+    assert near(sum(col(norm, name)), 1.0, 0.000001), "column " + name
+  }
+  for row in norm {
+    assert near(sum(values(row)), 1.0, 0.000001)
+  }
+  # A symmetric matrix stays symmetric.
+  assert near(norm[0].bin3, norm[3].bin0, 0.000001)
+  assert near(norm[1].bin2, norm[2].bin1, 0.000001)
+}
+
+fn test_normalize_removes_a_pure_coverage_bias() {
+  # [[4, 2], [2, 1]] is a flat matrix seen through biases 2 and 1.
+  let norm = hic.normalize(hic.contact_table([[4, 2], [2, 1]]))
+  assert near(norm[0].bin0, 0.5, 0.0000001)
+  assert near(norm[0].bin1, 0.5, 0.0000001)
+  assert near(norm[1].bin0, 0.5, 0.0000001)
+  assert near(norm[1].bin1, 0.5, 0.0000001)
+}
+
+fn test_normalize_leaves_an_empty_bin_empty() {
+  let norm = hic.normalize(hic.contact_table([[4, 0, 2], [0, 0, 0], [2, 0, 6]]))
+  assert near(norm[1].bin0, 0.0, 0.0000001)
+  assert near(norm[1].bin1, 0.0, 0.0000001)
+  assert near(norm[0].bin1, 0.0, 0.0000001)
+  assert near(norm[0].bin0 + norm[0].bin2, 1.0, 0.000001)
+  assert near(norm[0].bin2, norm[2].bin0, 0.000001)
+}

@@ -1,6 +1,6 @@
 # Phylogenetic diversity metrics.
 
-# Faith's PD: sum of all branch lengths in the tree (approximation)
+# Faith's PD of the whole tree: the sum of every branch length below the root.
 fn faith_pd(tree) {
   tree
     |> filter(fn(r) -> r.parent >= 0)
@@ -18,7 +18,7 @@ fn mean_pairwise_distance(tree, taxa) {
     |> mean
 }
 
-# Nearest taxon distance for each leaf
+# Nearest taxon distance for each leaf: a list of {taxon, ntd} records.
 fn nearest_taxon_distance(tree) {
   let leaves = tree_leaves(tree)
   leaves

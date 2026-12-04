@@ -48,12 +48,18 @@ fn default_lr_database() {
   ]
 }
 
-# Map gene names to matrix row indices using the gene list from a singlecell object.
-# Silently drops pairs where either gene is absent from the list.
+# Map gene names to gene (column) indices using the gene list of a singlecell
+# object. Pairs where either gene is absent from the list are dropped.
 # Returns: List<[ligand_idx, receptor_idx, pathway]>
 fn resolve_lr_pairs(lr_database, gene_list) {
-  let idx_map = gene_list |> enumerate |> map(fn(i, g) -> [g, i]) |> to_record
-  lr_database
-    |> filter(fn(pair) -> pair[0] in idx_map & pair[1] in idx_map)
-    |> map(fn(pair) -> [idx_map[pair[0]], idx_map[pair[1]], pair[2]])
+  let resolved = []
+  for pair in lr_database {
+    let li = find_index(gene_list, |g| g == pair[0])
+    let ri = find_index(gene_list, |g| g == pair[1])
+    if li >= 0 and ri >= 0 {
+      let pathway = if len(pair) >= 3 { pair[2] } else { pair[0] + "-" + pair[1] }
+      resolved = push(resolved, [li, ri, pathway])
+    }
+  }
+  resolved
 }

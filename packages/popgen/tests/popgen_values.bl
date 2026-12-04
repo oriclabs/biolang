@@ -29,7 +29,8 @@ fn test_fst_takes_counts_and_sample_sizes() {
     let value = pg.fst([45, 12, 89, 3, 67], [78, 5, 92, 8, 34], 200, 200)
     assert value > 0.0 and value < 1.0
     # Identical populations have no differentiation.
-    assert near(pg.fst([45, 12, 89], [45, 12, 89], 200, 200), 0.0, 0.0000001)
+    # Identical samples give a slightly negative estimate (hierfstat::wc), not 0.
+    assert near(pg.fst([45, 12, 89], [45, 12, 89], 200, 200), -0.00502512562814, 0.0000001)
 }
 
 fn test_nucleotide_diversity() {

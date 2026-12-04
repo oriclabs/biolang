@@ -1,5 +1,50 @@
-fn iupac(seq, pattern)          { iupac_scan(seq, pattern) }
-fn pwm(aligned_seqs)            { pwm_from_seqs(aligned_seqs) }
-fn scan(seq, pwm, threshold=0.8){ pwm_scan(seq, pwm, threshold) }
+# The builtins here read a plain string; str() lets a DNA value be passed too.
+fn iupac(seq, pattern)          { iupac_scan(str(seq), str(pattern)) }
+fn pwm(aligned_seqs)            { pwm_from_seqs(aligned_seqs |> map(fn(s) -> str(s))) }
 fn consensus(pwm)               { motif_consensus(pwm) }
-fn gc(seq, window=100)          { gc_bias(seq, window) }
+fn gc(seq, window=100)          { gc_bias(str(seq), window) }
+
+# Score every window of `seq` against a log-odds matrix from pwm() and keep the
+# windows whose score is at least `threshold` times the best score the matrix
+# can give. Returns a table with start (0-based), end (exclusive), score,
+# fraction (score over best score) and subseq. A base other than A, C, G, T
+# scores 0. A matrix whose best score is not positive matches nothing.
+#
+# This is written here because the builtin pwm_scan that reads the table from
+# pwm_from_seqs cannot be reached: another builtin of the same name, which takes
+# a list of per-position frequency records, answers the call.
+fn scan(seq, pwm, threshold=0.8) {
+  let s = upper(str(seq))
+  let weights = pwm |> map(fn(r) -> {A: r.A, C: r.C, G: r.G, T: r.T})
+  let width = len(weights)
+  let best = 0.0
+  for w in weights {
+    best = best + max([w.A, w.C, w.G, w.T])
+  }
+  let starts = []
+  let ends = []
+  let scores = []
+  let fractions = []
+  let subseqs = []
+  if width > 0 and width <= len(s) and best > 0.0 {
+    for start in range(0, len(s) - width + 1) {
+      let window = substr(s, start, width)
+      let score = 0.0
+      for j in range(0, width) {
+        let base = substr(window, j, 1)
+        if base == "A" or base == "C" or base == "G" or base == "T" {
+          score = score + weights[j][base]
+        }
+      }
+      let fraction = score / best
+      if fraction >= threshold {
+        starts = push(starts, start)
+        ends = push(ends, start + width)
+        scores = push(scores, score)
+        fractions = push(fractions, fraction)
+        subseqs = push(subseqs, window)
+      }
+    }
+  }
+  table({start: starts, end: ends, score: scores, fraction: fractions, subseq: subseqs})
+}

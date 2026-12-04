@@ -1,3 +1,47 @@
 fn match_mz(mz, db, ppm=5.0)       { mz_match(mz, db, ppm) }
 fn group(mz_rt_table, mz_ppm=5.0, rt_tol=0.1) { feature_group(mz_rt_table, mz_ppm, rt_tol) }
 fn isotopes(intensities, n_carbons)  { isotope_correct(intensities, n_carbons) }
+
+# The columns of a feature table that describe a feature rather than measure
+# it. The transforms below must leave them alone: the builtins rescale every
+# numeric column they are given, m/z and retention time included.
+let descriptor_columns = ["mz", "rt"]
+
+fn descriptors_of(feature_table) {
+  descriptor_columns |> filter(fn(name) -> contains(colnames(feature_table), name))
+}
+
+fn intensities_of(feature_table) {
+  let kept = descriptors_of(feature_table)
+  if len(kept) == 2 {
+    return drop_cols(feature_table, kept[0], kept[1])
+  }
+  if len(kept) == 1 {
+    return drop_cols(feature_table, kept[0])
+  }
+  feature_table
+}
+
+# Put the untouched descriptor columns back in front of the transformed ones.
+fn with_descriptors(feature_table, transformed) {
+  let kept = descriptors_of(feature_table)
+  if len(kept) == 2 {
+    return bind_cols(select(feature_table, kept[0], kept[1]), transformed)
+  }
+  if len(kept) == 1 {
+    return bind_cols(select(feature_table, kept[0]), transformed)
+  }
+  transformed
+}
+
+# The builtin, kept under another name: the package's own log_transform in
+# mod.bl shadows it everywhere once the package is loaded.
+let core_log_transform = log_transform
+
+fn log_intensities(feature_table) {
+  with_descriptors(feature_table, core_log_transform(intensities_of(feature_table)))
+}
+
+fn normalize_intensities(feature_table, method) {
+  with_descriptors(feature_table, normalize_samples(intensities_of(feature_table), method))
+}

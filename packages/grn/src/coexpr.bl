@@ -1,27 +1,68 @@
 # Compute a co-expression network between TF genes and all other genes.
-# tf_indices: list of row indices (into the gene matrix) of known transcription factors
-# Returns a table: tf_idx, target_idx, correlation
+# tf_indices: list of gene indices (positions in obj.genes) of known
+#   transcription factors. Gene names are accepted too.
+# Returns List<{tf_idx, target_idx, tf, target, correlation}> (Pearson
+# correlation across cells), strongest |correlation| first.
+#
+# A gene with the same value in every cell has no correlation with anything;
+# such pairs are left out instead of being reported as 0.
+
+fn gene_index(obj, g) {
+  if typeof(g) == "Int" {
+    if g < 0 or g >= obj.n_genes {
+      error("grn: gene index " + str(g) + " is outside 0.." + str(obj.n_genes - 1))
+    }
+    return g
+  }
+  let i = find_index(obj.genes, |name| name == g)
+  if i < 0 { error("grn: gene '" + str(g) + "' is not in the object") }
+  i
+}
+
+fn expression(obj) {
+  if contains(keys(obj), "norm_matrix") { obj.norm_matrix } else { obj.matrix }
+}
+
+# Expression of gene g across cells (the object's matrix is cells x genes).
+fn _gene_values(matrix, n_cells, g) {
+  range(0, n_cells) |> map(|c| matrix[c][g])
+}
+
+fn _varies(values) {
+  len(values) > 1 and max(values) > min(values)
+}
+
 fn coexpression_network(obj, tf_indices, min_corr = 0.3) {
-  let matrix  = obj.norm_matrix
+  let matrix  = expression(obj)
   let n       = obj.n_genes
-  tf_indices
-    |> flat_map(fn(tf) ->
-        range(n)
-        |> filter(fn(g) -> g != tf)
-        |> map(fn(g) -> {
-            tf_idx:      tf,
-            target_idx:  g,
-            correlation: pearson_correlation(matrix[tf], matrix[g])
-          })
-        |> filter(fn(r) -> abs(r.correlation) >= min_corr)
-      )
-    |> sort_by(fn(r) -> -(abs(r.correlation)))
+  let columns = range(0, n) |> map(|g| _gene_values(matrix, obj.n_cells, g))
+  let edges = []
+  for t in tf_indices {
+    let tf = gene_index(obj, t)
+    if _varies(columns[tf]) {
+      for g in range(0, n) {
+        if g != tf and _varies(columns[g]) {
+          let r = pearson_correlation(columns[tf], columns[g])
+          if abs(r) >= min_corr {
+            edges = push(edges, {
+              tf_idx:      tf,
+              target_idx:  g,
+              tf:          obj.genes[tf],
+              target:      obj.genes[g],
+              correlation: r
+            })
+          }
+        }
+      }
+    }
+  }
+  edges |> sort_by(|r| -(abs(r.correlation)))
 }
 
 # Return the top-n target genes for a given TF index (by |correlation|)
 fn top_targets(network, tf_idx, n = 20) {
   network
-    |> filter(fn(r) -> r.tf_idx == tf_idx)
-    |> sort_by(fn(r) -> -(abs(r.correlation)))
+    |> filter(|r| r.tf_idx == tf_idx)
+    |> sort_by(|r| -(abs(r.correlation)))
     |> take(n)
 }

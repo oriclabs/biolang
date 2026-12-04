@@ -1,0 +1,72 @@
+# Expected values are worked out by hand from the formulas the builtins use:
+# ratio = log2((tumor + 1) / (normal + 1)), copy number = round(ploidy * 2^ratio).
+import "cnv" as cnv
+
+fn near(a, b, tolerance) { abs(a - b) <= tolerance }
+
+# Six bins near 0, six near 1 (a doubling), six near 0 again.
+fn stepped() {
+  [0.01, -0.02, 0.03, 0.0, -0.01, 0.02, 1.0, 1.02, 0.98, 1.01, 0.99, 1.0, 0.0, 0.01, -0.01, 0.02, -0.02, 0.0]
+}
+
+fn test_ratios_use_a_pseudocount_of_one() {
+  let r = cnv.ratios([20, 10, 5, 0], [10, 10, 10, 0])
+  assert len(r) == 4
+  assert near(r[0], 0.932885804141463, 0.0000000001), "log2(21/11)"
+  assert near(r[1], 0.0, 0.0000000001)
+  assert near(r[2], -0.874469117916141, 0.0000000001), "log2(6/11)"
+  assert near(r[3], 0.0, 0.0000000001), "no reads in either sample"
+}
+
+fn test_ratios_reject_lists_of_different_length() {
+  let message = try { str(cnv.ratios([1, 2], [1])) } catch e { "failed" }
+  assert message == "failed"
+}
+
+fn test_segment_finds_the_gained_block() {
+  let s = cnv.segment(stepped())
+  assert nrow(s) == 3
+  assert col(s, "start") == [0, 6, 12]
+  assert col(s, "end") == [6, 12, 18]
+  assert col(s, "n_bins") == [6, 6, 6]
+  assert near(s[0].mean_ratio, 0.005, 0.0000001)
+  assert near(s[1].mean_ratio, 1.0, 0.0000001)
+  assert near(s[2].mean_ratio, 0.0, 0.0000001)
+}
+
+fn test_call_rounds_to_integer_copy_number() {
+  let s = cnv.segment(stepped())
+  assert col(cnv.call(s), "copy_number") == [2, 4, 2]
+  assert col(cnv.call(s, ploidy=3), "copy_number") == [3, 6, 3]
+  let hand = table({start: [0, 10, 20, 30], end: [10, 20, 30, 40], mean_ratio: [-1.0, 0.0, 0.585, 5.0]})
+  # 2 * 2^5 = 64 is capped at 8.
+  assert col(cnv.call(hand), "copy_number") == [1, 2, 3, 8]
+}
+
+fn test_summary_weights_by_segment_length() {
+  let summary = cnv.summary(cnv.segment(stepped()))
+  assert summary.n_segments == 3
+  assert summary.n_bins_amplified == 6
+  assert summary.n_bins_deleted == 0
+  assert near(summary.fraction_altered, 1.0 / 3.0, 0.0000001)
+  # (0.005 * 6 + 1.0 * 6 + 0.0 * 6) / 18
+  assert near(summary.mean_ratio, 0.335, 0.0000001)
+}
+
+fn test_summary_counts_deep_losses() {
+  let hand = table({start: [0, 10, 20], end: [10, 20, 25], mean_ratio: [-2.0, 0.0, 1.0]})
+  let summary = cnv.summary(hand)
+  assert summary.n_bins_deleted == 10
+  assert summary.n_bins_amplified == 5
+  assert near(summary.fraction_altered, 15.0 / 25.0, 0.0000001)
+  assert near(summary.mean_ratio, (-20.0 + 5.0) / 25.0, 0.0000001)
+}
+
+fn test_allelic_splits_total_copy_number() {
+  let a = cnv.allelic([0.5, 0.33, 0.0, 0.5], [0.0, 0.585, -1.0, 1.0])
+  assert nrow(a) == 4
+  assert col(a, "total_cn") == [2, 3, 1, 4]
+  # minor = round(total * min(baf, 1 - baf))
+  assert col(a, "minor_cn") == [1, 1, 0, 2]
+  assert col(a, "major_cn") == [1, 2, 1, 2]
+}

@@ -1,0 +1,95 @@
+# Moran's I with binary weights, I = (n / W) * sum_ij w_ij (x_i - m)(x_j - m) / sum_i (x_i - m)^2,
+# worked out by hand on spots laid out in pairs.
+import "spatial" as sp
+
+fn near(a, b, tolerance) { abs(a - b) <= tolerance }
+
+# 8 spots in 4 tight pairs along a line: (0,1) (2,3) (4,5) (6,7).
+# With k = 1 every spot's neighbour is its partner.
+fn toy() {
+    let xs = [0.0, 1.0, 10.0, 11.0, 20.0, 21.0, 30.0, 31.0]
+    # genes: PAIRED follows the pairs, ALT alternates inside each pair,
+    # FLAT is constant, MIXED is 1,2,4,9 repeated, plus two fillers.
+    let paired = [1.0, 1.0, 5.0, 5.0, 1.0, 1.0, 5.0, 5.0]
+    let alt = [1.0, 5.0, 1.0, 5.0, 1.0, 5.0, 1.0, 5.0]
+    let mixed = [1.0, 2.0, 4.0, 9.0, 1.0, 2.0, 4.0, 9.0]
+    let m = range(0, 8) |> map(|i| [paired[i], alt[i], 3.0, mixed[i], float(i), 0.0])
+    let obj = {
+        matrix: m, norm_matrix: m,
+        genes: ["PAIRED", "ALT", "FLAT", "MIXED", "RAMP", "ZERO"],
+        barcodes: range(0, 8) |> map(|i| "spot-" + str(i)),
+        n_cells: 8, n_genes: 6,
+        clusters: [0, 0, 0, 1, 1, 1, 1, 0]
+    }
+    sp.set_coords(obj, xs, range(0, 8) |> map(|i| 0.0))
+}
+
+fn test_neighbour_graph() {
+    let obj = sp.neighbors(toy(), 1)
+    assert nrow(obj.spatial_adj) == 8
+    assert col(obj.spatial_adj, "cell") == [0, 1, 2, 3, 4, 5, 6, 7]
+    assert col(obj.spatial_adj, "neighbor") == [1, 0, 3, 2, 5, 4, 7, 6]
+    assert near(obj.spatial_adj[0].distance, 1.0, 0.000000001)
+    # k = 3: three rows per spot, nearest first.
+    let wide = sp.neighbors(toy(), 3)
+    assert nrow(wide.spatial_adj) == 24
+    assert near(wide.spatial_adj[1].distance, 10.0, 0.000000001)
+}
+
+fn test_morans_i_values() {
+    let obj = sp.variable_genes(sp.neighbors(toy(), 1), -2.0)
+    let by_gene = |name| (obj.svg_scores |> filter(|r| r.gene == name))[0]
+    assert near(by_gene("PAIRED").morans_i, 1.0, 0.000000001)
+    assert near(by_gene("ALT").morans_i, -1.0, 0.000000001)
+    # MIXED: mean 4, deviations -3,-2,0,5; numerator 2*(6+0)*2 = 24, denominator 76.
+    assert near(by_gene("MIXED").morans_i, 6.0 / 19.0, 0.000000001)
+    # RAMP 0..7: mean 3.5; pair products 8.75, 0.75, 0.75, 8.75 -> 2 * 19 = 38;
+    # denominator 42.
+    assert near(by_gene("RAMP").morans_i, 38.0 / 42.0, 0.000000001)
+    assert by_gene("RAMP").gene_idx == 4
+    # Constant genes have no Moran's I and are not listed.
+    assert len(obj.svg_scores |> filter(|r| r.gene == "FLAT" or r.gene == "ZERO")) == 0
+    assert len(obj.svg_scores) == 4
+}
+
+fn test_threshold_and_top() {
+    let obj = sp.variable_genes(sp.neighbors(toy(), 1))
+    # Default threshold 0.1 drops ALT (-1).
+    assert obj.svg_scores |> map(|r| r.gene) == ["PAIRED", "RAMP", "MIXED"]
+    assert sp.top_svg(obj, 2) |> map(|r| r.gene) == ["PAIRED", "RAMP"]
+    assert len(sp.top_svg(obj)) == 3
+}
+
+fn test_niche_counts() {
+    # clusters 0,0 | 0,1 | 1,1 | 1,0 with partner edges in both directions:
+    # 0:0 twice, 1:1 twice, 0:1 twice, 1:0 twice.
+    let obj = sp.neighbors(toy(), 1)
+    let niche = sp.niche_enrichment(obj)
+    assert len(niche) == 4
+    assert len(niche |> filter(|r| r.observed != 2)) == 0
+    # 8 edges, each cluster holds half the spots: expected 8 * 0.5 * 0.5 = 2.
+    assert near(niche[0].expected, 2.0, 0.000000001)
+    assert near(niche[0].log2_enrichment, 0.0, 0.000000001)
+    let around = sp.top_neighbors_of(obj, 0)
+    assert sort(around |> map(|r| r.pair)) == ["0:0", "0:1"]
+    assert sort(sp.top_neighbors_of(obj, "1") |> map(|r| r.b)) == ["0", "1"]
+}
+
+fn test_niche_enrichment_of_segregated_clusters() {
+    let obj = sp.neighbors(merge(toy(), {clusters: [0, 0, 0, 0, 1, 1, 1, 1]}), 1)
+    let niche = sp.niche_enrichment(obj)
+    # Only 0:0 and 1:1 occur, four times each, against an expectation of 2.
+    assert len(niche) == 2
+    assert niche[0].observed == 4
+    assert near(niche[0].log2_enrichment, 1.0, 0.000000001)
+}
+
+fn test_steps_out_of_order_are_refused() {
+    let no_graph = try { sp.variable_genes(toy()) } catch e { str(e) }
+    assert contains(str(no_graph), "neighbors")
+    let bare = {matrix: [[1.0]], genes: ["A"], barcodes: ["s"], n_cells: 1, n_genes: 1}
+    let no_coords = try { sp.neighbors(bare) } catch e { str(e) }
+    assert contains(str(no_coords), "coordinates")
+    let short = try { sp.set_coords(bare, [1.0, 2.0], [1.0]) } catch e { str(e) }
+    assert contains(str(short), "one x and one y")
+}

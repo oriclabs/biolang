@@ -1,18 +1,40 @@
-# The builtin of the same name, kept under another name so the wrapper
-# below calls it and not itself.
+import "structure/src/pdb" as pdb
+
+# The builtin of the same name, kept under another name: the package's own
+# rmsd in mod.bl shadows it once the package is loaded.
 let core_rmsd = rmsd
-fn rmsd(pdb_a, pdb_b)              { core_rmsd(pdb_a, pdb_b) }
-fn contacts(pdb_table, dist=8.0)   { contact_map(pdb_table, dist) }
+
+# RMSD after optimal superposition (Kabsch). The two inputs are structure
+# tables or lists of [x, y, z] with the same number of atoms in the same
+# order. The builtins read the first three columns of a table as x, y, z,
+# which in a structure table are text, so the coordinates are taken out here.
+fn superposed_rmsd(atoms_a, atoms_b) { core_rmsd(pdb.coords(atoms_a), pdb.coords(atoms_b)) }
+
+# Table i, j, distance for every pair of atoms within `dist`; i and j are row
+# numbers of the input (0 = first), i < j.
+fn contacts(atoms, dist=8.0)       { contact_map(pdb.coords(atoms), dist) }
+
+# Table residue, ss with one row per CA atom: "H", "E" or "C". This is a
+# distance rule of thumb, not DSSP: a residue is H when the CA four places on
+# is 4.5-6.5 A away, and any other residue whose neighbouring CA is 3.2-4.0 A
+# away is E. Neighbouring CA atoms are always about 3.8 A apart, so in
+# practice every non-helix residue is reported as E and none as C.
 fn ss(pdb_table)                   { secondary_structure(pdb_table) }
+
+# Table resseq, phi, psi in degrees (NaN where the neighbour is missing).
+# Give it one chain whose residue numbers all have the same number of
+# digits: the builtin ignores the chain column and orders residues by the
+# text of the residue number ("10" before "9"), so the angles are wrong for
+# a table with several chains and wherever the numbering passes 9 to 10 or
+# 99 to 100.
 fn ramachandran(pdb_table)         { backbone_angles(pdb_table) }
 
 fn ss_composition(pdb_table) {
-  let assignments = secondary_structure(pdb_table)
-  let n = len(assignments)
+  let assignments = col(secondary_structure(pdb_table), "ss")
   {
     helix:      assignments |> filter(fn(s) -> s == "H") |> len,
     sheet:      assignments |> filter(fn(s) -> s == "E") |> len,
     coil:       assignments |> filter(fn(s) -> s == "C") |> len,
-    n_residues: n
+    n_residues: len(assignments)
   }
 }

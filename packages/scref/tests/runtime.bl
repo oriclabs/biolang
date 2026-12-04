@@ -1,0 +1,13 @@
+# Only the runtime probe can be tested here: leidenalg_cluster, scvi_latent,
+# solo_doublets and pull all start a container and download a multi-gigabyte
+# image.
+import "scref" as scref
+
+fn test_available_reports_the_runtime() {
+    let info = scref.available()
+    assert type(info) == "Record"
+    assert contains(keys(info), "runtime")
+    assert contains(keys(info), "image_dir")
+    # runtime is nil without docker/podman/singularity, otherwise its name.
+    assert info.runtime == nil or type(info.runtime) == "Str"
+}
