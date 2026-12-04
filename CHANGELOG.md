@@ -69,8 +69,61 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   statistic, degrees of freedom and p-value change. For the old result, pass
   `{variance: "pooled"}`.
 
+- **Results that change meaning, in the domain builtins.** Each was wrong or
+  ambiguous before; a script that relied on the old value needs a look.
+  - `bliss_synergy` is expected minus observed viability, so synergy is
+    positive. It was the other way round.
+  - `four_pl` (and `drug.curve`) falls as the dose rises: `top` is the
+    response with no drug. `fit_ic50` is a real least-squares fit of that
+    curve (it matches R's `nls`), needs four distinct non-zero
+    concentrations, and reports a positive slope.
+  - `loewe_synergy` uses its `obs` argument (observed percent inhibition),
+    which it used to ignore.
+  - `pdb_parse` keeps the first model and the first alternate location only,
+    and `serial` and `resseq` are whole numbers. `backbone_angles` returns
+    `chain, resseq, phi, psi` in file order.
+  - `manhattan_data` keeps chromosome names in `chrom` (`"X"`, not `23`).
+  - `annotate_peaks` returns one gene per peak, chosen by distance to the
+    TSS, with a new `distance_to_tss` column; a peak on a chromosome with no
+    gene gets nil, not a made-up neighbour.
+  - `lfc_guides` and `mageck_score` bring samples to a common sequencing
+    depth (median-of-ratios size factors) before taking fold changes.
+  - `deconvolve` returns a `cell_type` column naming each row, and
+    `cell_type_correlation` labels its matrix with those names.
+  - `pathway_enrichment` p-values are one-sided (over-representation).
+  - `titv_ratio`, `tss_enrichment`, `insulation_score`, `allele_freq`,
+    `pearson_correlation`, `spatial_moransi` and `odds_ratio` no longer
+    return 0 for "cannot be computed". They return nil, NaN or infinity,
+    whichever says what happened. `insulation_score` is log2 of the diamond
+    sum over its mean (no +1), and `spatial_moransi` is no longer clamped
+    to [-1, 1].
+  - `genorm_stability` is the geNorm M value (standard deviation of Ct
+    differences); `secondary_structure` assigns from CA distances;
+    `cnv_summary` counts a segment as altered when its rounded copy number
+    is not 2.
+
 ### Fixed
 
+- **Domain builtins that read bad input as good data.** `parse_vdj`,
+  `parse_sumstats` and `parse_newick` raise an error for input they cannot
+  read (no known columns, unbalanced parentheses) and return nil for missing
+  fields, where they used to return empty tables or zeros. `parse_vdj`
+  handles quoted fields; `parse_sumstats` reads tab, comma or space
+  separated text; `parse_newick` handles comments and quoted labels.
+  `load_maxquant` leaves out contaminants and reverse hits. `deconvolve`,
+  `normalize_samples`, `log_transform` and `protein_ttest` ignore name
+  columns and refuse missing values. `lr_score`, `lfc_guides` and
+  `protein_ttest` refuse an index outside the table. `pwm_from_seqs`
+  refuses sequences of different lengths.
+- **`pwm_scan` and `variant_summary` given a Table** reached a different
+  builtin of the same name and failed; both now work.
+- **`qnorm`** is accurate to full double precision (it was good to about
+  nine digits) and is exactly 0 at 0.5.
+- `vj_usage` takes a second argument for the segment (`"v"`, `"d"`, `"j"`,
+  `"c"`); `log2_ratios` takes the pseudocount; `protein_ttest` takes a flag
+  for intensities that are already log2. `clonotype_diversity` counts cells
+  by barcode. `tad_boundaries` skips bins with no score. `gc_bias` no
+  longer reports a part-window at the end of a sequence.
 - **`nnls` and `deconvolve` gave different fractions when the data was
   rescaled**, and all zeros for large values: the solver took a fixed step
   for a fixed number of rounds. It now runs to convergence and matches R's

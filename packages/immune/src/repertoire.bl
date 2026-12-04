@@ -12,7 +12,7 @@ fn expansion(vdj_table, threshold=0.01) {
 # The n most frequent CDR3 sequences as a list of {cdr3, count} records,
 # largest first; ties are in alphabetical order of the CDR3.
 fn top_clones(vdj_table, n=10) {
-  let counts = count_by(vdj_table |> filter(fn(r) -> r.cdr3 != ""), "cdr3")
+  let counts = count_by(vdj_table |> filter(fn(r) -> r.cdr3 != nil and r.cdr3 != ""), "cdr3")
   counts
     |> map(fn(r) -> {cdr3: r.key, count: r.count})
     |> sort_by(fn(r) -> r.cdr3)

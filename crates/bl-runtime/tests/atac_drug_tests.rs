@@ -201,10 +201,10 @@ fn test_dose_response_curve_formula() {
                 (mid - 50.0).abs() < 1e-6,
                 "at IC50 viability should be 50, got {mid}"
             );
-            // At conc=0.5 < IC50, viability should be < 50
-            assert!(get_float(&vals[0]) < 50.0);
-            // At conc=2.0 > IC50, viability should be > 50
-            assert!(get_float(&vals[2]) > 50.0);
+            // Viability falls with dose: 100/(1+0.5) below the IC50,
+            // 100/(1+2) above it.
+            assert!((get_float(&vals[0]) - 100.0 / 1.5).abs() < 1e-6);
+            assert!((get_float(&vals[2]) - 100.0 / 3.0).abs() < 1e-6);
         }
         _ => panic!("expected List"),
     }
@@ -228,7 +228,7 @@ fn test_auc_monotone_decreasing() {
 fn test_bliss_synergy_known() {
     // Drug A: 80% viab, Drug B: 50% viab
     // Bliss expected: 0.8 * 0.5 * 100 = 40%
-    // Observed combo: 30% → synergy = 30 - 40 = -10 (antagonism)
+    // Observed combo: 30% → 10 points more killing than expected: synergy +10
     let result = drug::call_drug_builtin(
         "bliss_synergy",
         vec![Value::Float(80.0), Value::Float(50.0), Value::Float(30.0)],
@@ -236,8 +236,8 @@ fn test_bliss_synergy_known() {
     .unwrap();
     let synergy = get_float(&result);
     assert!(
-        (synergy - (-10.0)).abs() < 1e-6,
-        "expected -10, got {synergy}"
+        (synergy - 10.0).abs() < 1e-6,
+        "expected 10, got {synergy}"
     );
 }
 

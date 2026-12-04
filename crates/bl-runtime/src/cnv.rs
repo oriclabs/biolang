@@ -10,7 +10,7 @@ use bl_core::value::{Arity, Table, Value};
 
 pub fn cnv_builtin_list() -> Vec<(&'static str, Arity)> {
     vec![
-        ("log2_ratios", Arity::Exact(2)),
+        ("log2_ratios", Arity::Range(2, 3)),
         ("cbs_segment", Arity::Exact(1)),
         ("cn_call", Arity::Exact(2)),
         ("allele_specific_cn", Arity::Exact(2)),
@@ -93,7 +93,9 @@ fn welch_t_pvalue(a: &[f64], b: &[f64]) -> f64 {
     let var2 = b.iter().map(|&x| (x - mean2).powi(2)).sum::<f64>() / (n2 - 1.0);
     let se = (var1 / n1 + var2 / n2).sqrt();
     if se == 0.0 {
-        return 1.0;
+        // Neither side varies. Two different constants are as different as
+        // data can be; two equal ones are not different at all.
+        return if mean1 == mean2 { 1.0 } else { 0.0 };
     }
     let t = (mean1 - mean2).abs() / se;
     // Welch-Satterthwaite df
@@ -184,10 +186,39 @@ fn builtin_log2_ratios(args: Vec<Value>) -> Result<Value> {
             None,
         ));
     }
+    // A pseudocount of 1 is added to both depths by default so that an empty
+    // bin has a ratio; it pulls low-depth bins toward 0. Pass 0 as the third
+    // argument for the plain ratio.
+    let pseudocount = match args.get(2) {
+        Some(Value::Int(n)) => *n as f64,
+        Some(Value::Float(f)) => *f,
+        Some(_) => {
+            return Err(BioLangError::runtime(
+                ErrorKind::TypeError,
+                "log2_ratios(): the pseudocount must be a number".to_string(),
+                None,
+            ))
+        }
+        None => 1.0,
+    };
+    if pseudocount < 0.0 {
+        return Err(BioLangError::runtime(
+            ErrorKind::TypeError,
+            "log2_ratios(): the pseudocount cannot be negative".to_string(),
+            None,
+        ));
+    }
+    if tumor.iter().chain(normal.iter()).any(|&depth| depth + pseudocount <= 0.0) {
+        return Err(BioLangError::runtime(
+            ErrorKind::TypeError,
+            "log2_ratios(): a bin has zero depth, so its ratio is undefined without a pseudocount".to_string(),
+            None,
+        ));
+    }
     let result: Vec<Value> = tumor
         .iter()
         .zip(normal.iter())
-        .map(|(&t, &n)| Value::Float(((t + 1.0) / (n + 1.0)).log2()))
+        .map(|(&t, &n)| Value::Float(((t + pseudocount) / (n + pseudocount)).log2()))
         .collect();
     Ok(Value::List((result).into()))
 }
@@ -382,10 +413,13 @@ fn builtin_cnv_summary(args: Vec<Value>) -> Result<Value> {
         let n_bins = (end - start).max(0);
         total_bins += n_bins;
         ratio_sum += ratio * n_bins as f64;
-        if ratio > 0.58 {
+        // The same rule cn_call uses for a diploid genome: the copy number
+        // is 2 * 2^ratio rounded, and anything other than 2 is altered.
+        let copies = (2.0 * 2f64.powf(ratio)).round();
+        if copies > 2.0 {
             amplified += n_bins;
         }
-        if ratio < -1.0 {
+        if copies < 2.0 {
             deleted += n_bins;
         }
     }

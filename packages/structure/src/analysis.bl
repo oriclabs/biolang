@@ -21,7 +21,7 @@ fn contacts(atoms, dist=8.0)       { contact_map(pdb.coords(atoms), dist) }
 # practice every non-helix residue is reported as E and none as C.
 fn ss(pdb_table)                   { secondary_structure(pdb_table) }
 
-# Table resseq, phi, psi in degrees (NaN where the neighbour is missing).
+# Table chain, resseq, phi, psi in degrees (NaN where the neighbour is missing).
 # Give it one chain whose residue numbers all have the same number of
 # digits: the builtin ignores the chain column and orders residues by the
 # text of the residue number ("10" before "9"), so the angles are wrong for

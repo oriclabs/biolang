@@ -207,23 +207,27 @@ fn builtin_titv_ratio(args: Vec<Value>) -> Result<Value> {
             Value::Str(s) => s.as_str(),
             _ => continue,
         };
-        if r.len() != 1 || a.len() != 1 {
+        if r.len() != 1 {
             continue;
         }
         let ru = r.to_uppercase();
-        let au = a.to_uppercase();
-        if is_transition(&ru, &au) {
-            ti += 1;
-        } else if is_transversion(&ru, &au) {
-            tv += 1;
+        // A multi-allelic site (ALT = A,T) is one substitution per allele.
+        for allele in a.split(',') {
+            if allele.len() != 1 {
+                continue;
+            }
+            let au = allele.to_uppercase();
+            if is_transition(&ru, &au) {
+                ti += 1;
+            } else if is_transversion(&ru, &au) {
+                tv += 1;
+            }
         }
     }
 
-    Ok(Value::Float(if tv == 0 {
-        0.0
-    } else {
-        ti as f64 / tv as f64
-    }))
+    // With no transversions the ratio is infinite, and with no SNPs at all
+    // it is undefined. Neither is a ratio of 0.
+    Ok(Value::Float(ti as f64 / tv as f64))
 }
 
 // ── variant_summary ──────────────────────────────────────────────────
@@ -289,9 +293,11 @@ fn builtin_allele_freq(args: Vec<Value>) -> Result<Value> {
         .rows
         .iter()
         .map(|row| {
+            // A variant with no such field has no known frequency. Reported
+            // as 0.0 it would pass every "rare variant" filter.
             let info = match &row[info_col] {
                 Value::Str(s) => s.as_str(),
-                _ => return Value::Float(0.0),
+                _ => return Value::Nil,
             };
             for part in info.split(';') {
                 if part.starts_with(&prefix) {
@@ -303,7 +309,7 @@ fn builtin_allele_freq(args: Vec<Value>) -> Result<Value> {
                     }
                 }
             }
-            Value::Float(0.0)
+            Value::Nil
         })
         .collect::<Vec<_>>()
         .into();

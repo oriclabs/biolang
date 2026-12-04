@@ -12,7 +12,7 @@ pub fn proteomics_builtin_list() -> Vec<(&'static str, Arity)> {
         ("log2_transform", Arity::Exact(1)),
         ("quantile_normalize", Arity::Exact(1)),
         ("impute_minvalue", Arity::Range(1, 2)),
-        ("protein_ttest", Arity::Exact(3)),
+        ("protein_ttest", Arity::Range(3, 4)),
         ("linear_spectrum", Arity::Exact(1)),
         ("cyclic_spectrum", Arity::Exact(1)),
         ("spectrum_score", Arity::Exact(2)),
@@ -95,11 +95,19 @@ fn require_matrix(val: &Value, func: &str) -> Result<Vec<Vec<f64>>> {
                 )),
             })
             .collect(),
-        Value::Table(t) => Ok(t
-            .rows
-            .iter()
-            .map(|row| row.iter().map(|v| to_f64(v).unwrap_or(0.0)).collect())
-            .collect()),
+        // The matrix is the table's numeric columns. A column of names
+        // (protein, gene) is not a sample; read as zeros it shifted every
+        // sample index. A blank in a sample column is 0, which is how this
+        // module marks "not detected" (see impute_minvalue).
+        Value::Table(t) => {
+            let numeric: Vec<usize> = (0..t.columns.len())
+                .filter(|&c| !t.rows.iter().any(|row| matches!(row.get(c), Some(Value::Str(_)))))
+                .collect();
+            Ok(t.rows
+                .iter()
+                .map(|row| numeric.iter().map(|&c| to_f64(&row[c]).unwrap_or(0.0)).collect())
+                .collect())
+        }
         _ => Err(BioLangError::type_error(
             format!("{func}() requires List<List> or Table"),
             None,
@@ -253,6 +261,15 @@ fn builtin_load_maxquant(args: Vec<Value>) -> Result<Value> {
         .map(|&i| cols[i].trim_start_matches(prefix.as_str()).to_string())
         .collect();
 
+    let flag_cols: Vec<usize> = cols
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| {
+            matches!(c.trim(), "Potential contaminant" | "Contaminant" | "Reverse" | "Only identified by site")
+        })
+        .map(|(i, _)| i)
+        .collect();
+
     let mut col_names = vec!["protein".to_string(), "gene".to_string()];
     col_names.extend(sample_names);
 
@@ -262,9 +279,19 @@ fn builtin_load_maxquant(args: Vec<Value>) -> Result<Value> {
         if fields.is_empty() {
             continue;
         }
-        // Skip contaminants and reverse sequences (MaxQuant convention)
+        // Skip contaminants, reverse (decoy) hits and proteins identified
+        // only by a modification site. MaxQuant marks them with a "+" in a
+        // column of their own and with CON__ / REV__ in the protein ID.
         let protein = fields.get(protein_col).copied().unwrap_or("");
-        if protein.starts_with('+') || protein.is_empty() {
+        let flagged = flag_cols
+            .iter()
+            .any(|&c| fields.get(c).is_some_and(|f| f.trim() == "+"));
+        if protein.is_empty()
+            || protein.starts_with('+')
+            || protein.starts_with("CON__")
+            || protein.starts_with("REV__")
+            || flagged
+        {
             continue;
         }
         let gene = fields.get(gene_col).copied().unwrap_or("").to_string();
@@ -413,6 +440,16 @@ fn builtin_protein_ttest(args: Vec<Value>) -> Result<Value> {
     let mat = require_matrix(&args[0], "protein_ttest")?;
     let idx_a = require_index_list(&args[1], "protein_ttest")?;
     let idx_b = require_index_list(&args[2], "protein_ttest")?;
+    // Values already on the log2 scale (after log2_transform) differ by
+    // subtraction; the log of a ratio of logs means nothing.
+    let logged = matches!(args.get(3), Some(Value::Bool(true)));
+    let width = mat.first().map_or(0, Vec::len);
+    if let Some(&bad) = idx_a.iter().chain(idx_b.iter()).find(|&&j| j >= width) {
+        return Err(BioLangError::type_error(
+            format!("protein_ttest(): sample index {bad} is out of range; the matrix has {width} sample columns"),
+            None,
+        ));
+    }
 
     let cols = vec![
         "protein_idx".to_string(),
@@ -429,12 +466,16 @@ fn builtin_protein_ttest(args: Vec<Value>) -> Result<Value> {
         let b: Vec<f64> = idx_b.iter().filter_map(|&j| row.get(j).copied()).collect();
         let mean_a = vec_mean(&a);
         let mean_b = vec_mean(&b);
-        let log2fc = if mean_b > 0.0 {
+        let log2fc = if logged {
+            mean_a - mean_b
+        } else if mean_a > 0.0 && mean_b > 0.0 {
             (mean_a / mean_b).log2()
-        } else if mean_a > 0.0 {
+        } else if mean_a > 0.0 && mean_b == 0.0 {
             f64::INFINITY
+        } else if mean_a == 0.0 && mean_b > 0.0 {
+            f64::NEG_INFINITY
         } else {
-            0.0
+            f64::NAN
         };
         let (t, p) = welch_ttest(&a, &b);
         rows.push(vec![

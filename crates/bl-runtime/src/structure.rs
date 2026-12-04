@@ -4,7 +4,7 @@
 
 use bl_core::error::{BioLangError, ErrorKind, Result};
 use bl_core::value::{Arity, Table, Value};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 
 // ── Registry ─────────────────────────────────────────────────────────
 
@@ -52,6 +52,24 @@ fn val_to_f64(v: &Value) -> Option<f64> {
 
 fn require_coord_list(val: &Value, func: &str) -> Result<Vec<[f64; 3]>> {
     match val {
+        // A structure table (from pdb_parse) carries x, y and z by name
+        // among other columns; a bare coordinate table has them first.
+        Value::Table(t)
+            if ["x", "y", "z"].iter().all(|axis| t.columns.iter().any(|c| c == axis)) =>
+        {
+            let index = |axis: &str| t.columns.iter().position(|c| c == axis).unwrap();
+            let (xi, yi, zi) = (index("x"), index("y"), index("z"));
+            t.rows
+                .iter()
+                .map(|row| {
+                    Ok([
+                        row_f64(row, xi, func)?,
+                        row_f64(row, yi, func)?,
+                        row_f64(row, zi, func)?,
+                    ])
+                })
+                .collect()
+        }
         Value::Table(t) => t
             .rows
             .iter()
@@ -133,9 +151,21 @@ fn builtin_pdb_parse(args: Vec<Value>) -> Result<Value> {
         _ => return Err(BioLangError::type_error("pdb_parse() requires Str", None)),
     };
     let mut rows: Vec<Vec<Value>> = Vec::new();
+    let whole_number = |text: &str| text.parse::<i64>().map(Value::Int).unwrap_or(Value::Nil);
     for (line_index, line) in text.lines().enumerate() {
         let rec = line.get(..6).map(str::trim).unwrap_or("").trim();
+        // An NMR file holds many models of the same atoms. One structure is
+        // the first of them; reading on would stack the copies on each other.
+        if rec == "ENDMDL" {
+            break;
+        }
         if !matches!(rec, "ATOM" | "HETATM") {
+            continue;
+        }
+        // Likewise an atom seen in two alternate positions is one atom: keep
+        // the first position (blank or A).
+        let alternate = line.get(16..17).unwrap_or(" ");
+        if !matches!(alternate, " " | "A") {
             continue;
         }
         // An atom whose coordinates cannot be read is a damaged record.
@@ -153,11 +183,11 @@ fn builtin_pdb_parse(args: Vec<Value>) -> Result<Value> {
                     )
                 })
         };
-        let serial = line.get(6..11).map(str::trim).unwrap_or("").to_string();
+        let serial = whole_number(line.get(6..11).map(str::trim).unwrap_or(""));
         let atom_name = line.get(12..16).map(str::trim).unwrap_or("").to_string();
         let res_name = line.get(17..20).map(str::trim).unwrap_or("").to_string();
         let chain = line.get(21..22).map(str::trim).unwrap_or("").to_string();
-        let resseq = line.get(22..26).map(str::trim).unwrap_or("").to_string();
+        let resseq = whole_number(line.get(22..26).map(str::trim).unwrap_or(""));
         let x = coordinate(30..38, "x")?;
         let y = coordinate(38..46, "y")?;
         let z = coordinate(46..54, "z")?;
@@ -168,11 +198,11 @@ fn builtin_pdb_parse(args: Vec<Value>) -> Result<Value> {
         let element = line.get(76..78).map(str::trim).unwrap_or("").to_string();
         rows.push(vec![
             Value::Str(rec.to_string()),
-            Value::Str(serial),
+            serial,
             Value::Str(atom_name),
             Value::Str(res_name),
             Value::Str(chain),
-            Value::Str(resseq),
+            resseq,
             Value::Float(x),
             Value::Float(y),
             Value::Float(z),
@@ -456,27 +486,29 @@ fn builtin_secondary_structure(args: Vec<Value>) -> Result<Value> {
     let ca_coords = extract_ca_coords(&args[0], "secondary_structure")?;
     let n = ca_coords.len();
     let mut assignments: Vec<&str> = vec!["C"; n];
-    // Alpha helix: Cα(i)–Cα(i+4) distance ≈ 5–6 Å
+    // An approximation from alpha-carbon positions alone (not DSSP, which
+    // needs the full backbone). A stretch of five residues is helix or
+    // strand when its i to i+2, i+3 and i+4 distances all fit that shape:
+    // an ideal helix has 5.4, 5.0 and 6.2 A, an ideal strand 6.6, 10.0 and
+    // 13.2 A. Everything else is coil.
+    let fits = |i: usize, ranges: [(f64, f64); 3]| {
+        (2..=4).all(|step| {
+            let d = dist3(ca_coords[i], ca_coords[i + step]);
+            let (low, high) = ranges[step - 2];
+            d >= low && d <= high
+        })
+    };
     for i in 0..n.saturating_sub(4) {
-        let d = dist3(ca_coords[i], ca_coords[i + 4]);
-        if (4.5..=6.5).contains(&d) {
-            for k in i..=(i + 4).min(n - 1) {
-                assignments[k] = "H";
-            }
-        }
-    }
-    // Beta strand: consecutive Cα distances 3.2–4.0 Å (extended chain)
-    for i in 0..n.saturating_sub(1) {
-        if assignments[i] == "H" || assignments[i + 1] == "H" {
+        let shape = if fits(i, [(4.9, 5.9), (4.4, 5.8), (5.4, 7.0)]) {
+            "H"
+        } else if fits(i, [(6.0, 7.3), (8.8, 10.9), (11.3, 13.7)]) {
+            "E"
+        } else {
             continue;
-        }
-        let d = dist3(ca_coords[i], ca_coords[i + 1]);
-        if (3.2..=4.0).contains(&d) {
-            if assignments[i] == "C" {
-                assignments[i] = "E";
-            }
-            if assignments[i + 1] == "C" {
-                assignments[i + 1] = "E";
+        };
+        for slot in assignments.iter_mut().skip(i).take(5) {
+            if *slot == "C" {
+                *slot = shape;
             }
         }
     }
@@ -544,8 +576,11 @@ fn builtin_backbone_angles(args: Vec<Value>) -> Result<Value> {
     let xi = t.columns.iter().position(|c| c == "x").unwrap_or(6);
     let yi = t.columns.iter().position(|c| c == "y").unwrap_or(7);
     let zi = t.columns.iter().position(|c| c == "z").unwrap_or(8);
-    // Group backbone atoms by residue ID
-    let mut residues: BTreeMap<String, HashMap<String, [f64; 3]>> = BTreeMap::new();
+    let chain_col = t.columns.iter().position(|c| c == "chain");
+    // Residues in the order the file gives them, kept apart by chain. (Sorted
+    // as text, residue 10 came before residue 9, and two chains that both
+    // have a residue 1 were merged.)
+    let mut res_list: Vec<((String, Value), HashMap<String, [f64; 3]>)> = Vec::new();
     for row in &t.rows {
         let atom = match row.get(atom_col) {
             Some(Value::Str(s)) => s.clone(),
@@ -555,58 +590,60 @@ fn builtin_backbone_angles(args: Vec<Value>) -> Result<Value> {
             continue;
         }
         let res = match row.get(resseq_col) {
-            Some(Value::Str(s)) => s.clone(),
+            Some(value @ (Value::Str(_) | Value::Int(_))) => value.clone(),
             _ => continue,
+        };
+        let chain = match chain_col.and_then(|c| row.get(c)) {
+            Some(Value::Str(s)) => s.clone(),
+            _ => String::new(),
         };
         let xyz = [
             row_f64(row, xi, "backbone_angles")?,
             row_f64(row, yi, "backbone_angles")?,
             row_f64(row, zi, "backbone_angles")?,
         ];
-        residues.entry(res).or_default().insert(atom, xyz);
+        let key = (chain, res);
+        match res_list.iter_mut().find(|(k, _)| *k == key) {
+            Some((_, atoms)) => {
+                atoms.insert(atom, xyz);
+            }
+            None => res_list.push((key, HashMap::from([(atom, xyz)]))),
+        }
     }
-    let res_list: Vec<(String, HashMap<String, [f64; 3]>)> = residues.into_iter().collect();
     let mut rows: Vec<Vec<Value>> = Vec::new();
     for i in 0..res_list.len() {
-        let (ref res_id, ref atoms) = res_list[i];
-        let ca = match atoms.get("CA") {
-            Some(c) => *c,
-            None => continue,
+        let ((ref chain, ref res_id), ref atoms) = res_list[i];
+        let (Some(&n_atom), Some(&ca), Some(&c_atom)) =
+            (atoms.get("N"), atoms.get("CA"), atoms.get("C"))
+        else {
+            continue;
         };
-        let n_atom = match atoms.get("N") {
-            Some(c) => *c,
-            None => continue,
+        // An angle needs the neighbouring residue of the same chain.
+        let neighbour = |j: Option<usize>, name: &str| {
+            j.and_then(|j| res_list.get(j))
+                .filter(|((other_chain, _), _)| other_chain == chain)
+                .and_then(|(_, atoms)| atoms.get(name).copied())
         };
-        let c_atom = match atoms.get("C") {
-            Some(c) => *c,
-            None => continue,
-        };
-        let phi = if i > 0 {
-            res_list[i - 1]
-                .1
-                .get("C")
-                .map(|c_prev| dihedral(*c_prev, n_atom, ca, c_atom).to_degrees())
-                .unwrap_or(f64::NAN)
-        } else {
-            f64::NAN
-        };
-        let psi = if i + 1 < res_list.len() {
-            res_list[i + 1]
-                .1
-                .get("N")
-                .map(|n_next| dihedral(n_atom, ca, c_atom, *n_next).to_degrees())
-                .unwrap_or(f64::NAN)
-        } else {
-            f64::NAN
-        };
+        let phi = neighbour(i.checked_sub(1), "C")
+            .map(|c_prev| dihedral(c_prev, n_atom, ca, c_atom).to_degrees())
+            .unwrap_or(f64::NAN);
+        let psi = neighbour(Some(i + 1), "N")
+            .map(|n_next| dihedral(n_atom, ca, c_atom, n_next).to_degrees())
+            .unwrap_or(f64::NAN);
         rows.push(vec![
-            Value::Str(res_id.clone()),
+            Value::Str(chain.clone()),
+            res_id.clone(),
             Value::Float(phi),
             Value::Float(psi),
         ]);
     }
     Ok(Value::Table(Table::new(
-        vec!["resseq".to_string(), "phi".to_string(), "psi".to_string()],
+        vec![
+            "chain".to_string(),
+            "resseq".to_string(),
+            "phi".to_string(),
+            "psi".to_string(),
+        ],
         rows,
     )))
 }

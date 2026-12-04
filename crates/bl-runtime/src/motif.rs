@@ -219,6 +219,15 @@ fn builtin_pwm_from_seqs(args: Vec<Value>) -> Result<Value> {
     }
 
     let motif_len = seqs[0].len();
+    if let Some(odd) = seqs.iter().find(|seq| seq.len() != motif_len) {
+        return Err(BioLangError::type_error(
+            format!(
+                "pwm_from_seqs(): every sequence must have the same length; the first has {motif_len} and '{odd}' has {}",
+                odd.len()
+            ),
+            None,
+        ));
+    }
     let n = seqs.len() as f64;
 
     // Count A/C/G/T at each position
@@ -482,10 +491,15 @@ fn builtin_motif_enrichment(args: Vec<Value>) -> Result<Value> {
     let bg_no = bg_total - bg_hits;
 
     let p_value = fisher_two_sided(fg_hits, fg_no, bg_hits, bg_no);
-    let odds_ratio = if fg_no > 0 && bg_hits > 0 {
-        (fg_hits as f64 * bg_no as f64) / (fg_no as f64 * bg_hits as f64)
-    } else {
+    // 0 / 0 (no hits anywhere, say) has no odds ratio; x / 0 is infinite.
+    let numerator = fg_hits as f64 * bg_no as f64;
+    let denominator = fg_no as f64 * bg_hits as f64;
+    let odds_ratio = if denominator > 0.0 {
+        numerator / denominator
+    } else if numerator > 0.0 {
         f64::INFINITY
+    } else {
+        f64::NAN
     };
 
     let mut rec = RecordMap::new();
@@ -516,8 +530,11 @@ fn builtin_gc_bias(args: Vec<Value>) -> Result<Value> {
     let step = (window / 2).max(1);
     let mut rows = Vec::new();
 
+    // Whole windows only: a short piece at the end would be a fraction of
+    // far fewer bases and not comparable. A sequence shorter than one
+    // window is reported as a single window of what there is.
     let mut start = 0usize;
-    while start < bytes.len() {
+    while start < bytes.len() && (start + window <= bytes.len() || start == 0) {
         let end = (start + window).min(bytes.len());
         let slice = &bytes[start..end];
         let gc = slice

@@ -102,123 +102,194 @@ fn median_f64(vals: &[f64]) -> f64 {
     }
 }
 
-/// Evaluate 4PL model at a single concentration.
+/// The four-parameter logistic curve. `top` is the response with no drug and
+/// `bottom` the response at saturating dose, so with viability data (top 100,
+/// bottom 0) the curve falls as the dose rises and passes halfway at `ic50`.
 fn four_pl(conc: f64, ic50: f64, slope: f64, top: f64, bottom: f64) -> f64 {
     if conc <= 0.0 {
         return top;
     }
-    let ratio = ic50 / conc;
-    bottom + (top - bottom) / (1.0 + ratio.powf(slope))
+    bottom + (top - bottom) / (1.0 + (conc / ic50).powf(slope))
 }
 
 // ── fit_ic50 ─────────────────────────────────────────────────────────
 
+/// Solve a small linear system by Gaussian elimination with pivoting.
+fn solve_small(mut a: Vec<Vec<f64>>, mut b: Vec<f64>) -> Option<Vec<f64>> {
+    let n = b.len();
+    for col in 0..n {
+        let pivot = (col..n).max_by(|&i, &j| {
+            a[i][col].abs().partial_cmp(&a[j][col].abs()).unwrap_or(std::cmp::Ordering::Equal)
+        })?;
+        if a[pivot][col].abs() < 1e-300 {
+            return None;
+        }
+        a.swap(col, pivot);
+        b.swap(col, pivot);
+        for row in col + 1..n {
+            let factor = a[row][col] / a[col][col];
+            for k in col..n {
+                a[row][k] -= factor * a[col][k];
+            }
+            b[row] -= factor * b[col];
+        }
+    }
+    let mut x = vec![0.0; n];
+    for row in (0..n).rev() {
+        let mut value = b[row];
+        for k in row + 1..n {
+            value -= a[row][k] * x[k];
+        }
+        x[row] = value / a[row][row];
+    }
+    Some(x)
+}
+
+/// Value and gradient of the curve in the parameters
+/// [ln ic50, slope, top, bottom]. Fitting ln ic50 keeps ic50 positive.
+fn four_pl_gradient(conc: f64, p: &[f64; 4]) -> (f64, [f64; 4]) {
+    let (log_ic50, slope, top, bottom) = (p[0], p[1], p[2], p[3]);
+    if conc <= 0.0 {
+        return (top, [0.0, 0.0, 1.0, 0.0]);
+    }
+    let distance = conc.ln() - log_ic50;
+    let u = (slope * distance).exp();
+    if !u.is_finite() {
+        return (bottom, [0.0, 0.0, 0.0, 1.0]);
+    }
+    let d = 1.0 + u;
+    let range = top - bottom;
+    (
+        bottom + range / d,
+        [
+            range * u * slope / (d * d),
+            -range * u * distance / (d * d),
+            1.0 / d,
+            1.0 - 1.0 / d,
+        ],
+    )
+}
+
 fn builtin_fit_ic50(args: Vec<Value>) -> Result<Value> {
     let concentrations = require_f64_list(&args[0], "fit_ic50")?;
-    let viabilities = require_f64_list(&args[1], "fit_ic50")?;
-
-    if concentrations.len() != viabilities.len() || concentrations.is_empty() {
-        return Err(BioLangError::runtime(
-            ErrorKind::TypeError,
-            "fit_ic50(): concentrations and viabilities must be non-empty and same length"
-                .to_string(),
-            None,
-        ));
+    let responses = require_f64_list(&args[1], "fit_ic50")?;
+    let fail = |message: &str| {
+        Err(BioLangError::runtime(ErrorKind::TypeError, format!("fit_ic50(): {message}"), None))
+    };
+    if concentrations.len() != responses.len() {
+        return fail("concentrations and responses must have the same length");
+    }
+    if concentrations.iter().chain(responses.iter()).any(|v| !v.is_finite()) {
+        return fail("concentrations and responses must be numbers, with none missing");
+    }
+    if concentrations.iter().any(|&c| c < 0.0) {
+        return fail("a concentration cannot be negative");
+    }
+    let mut distinct: Vec<f64> = concentrations.iter().copied().filter(|&c| c > 0.0).collect();
+    distinct.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    distinct.dedup();
+    if distinct.len() < 4 {
+        return fail("a four-parameter curve needs at least four different non-zero concentrations");
     }
 
-    let min_conc = concentrations.iter().cloned().fold(f64::INFINITY, f64::min);
-    let max_conc = concentrations
-        .iter()
-        .cloned()
-        .fold(f64::NEG_INFINITY, f64::max);
-    let ic50_min = min_conc * 0.01;
-    let ic50_max = max_conc * 100.0;
-
-    // Initialize parameters
-    let mut ic50 = median_f64(&concentrations);
-    let mut slope = 1.0f64;
-    let mut top = 100.0f64;
-    let mut bottom = 0.0f64;
-
-    let lr = 1e-5;
-    let n = concentrations.len() as f64;
-
-    for _ in 0..3000 {
-        let mut d_ic50 = 0.0f64;
-        let mut d_slope = 0.0f64;
-        let mut d_top = 0.0f64;
-        let mut d_bottom = 0.0f64;
-
-        for (&c, &y) in concentrations.iter().zip(viabilities.iter()) {
-            if c <= 0.0 {
-                continue;
-            }
-            let pred = four_pl(c, ic50, slope, top, bottom);
-            let residual = pred - y; // dL/dpred = 2*residual (dropping the 2)
-
-            let ratio = ic50 / c;
-            let ratio_s = ratio.powf(slope);
-            let denom = 1.0 + ratio_s;
-            let denom2 = denom * denom;
-            let range = top - bottom;
-
-            // dpred/dtop = 1/(1+ratio^slope)
-            d_top += residual / denom;
-
-            // dpred/dbottom = 1 - 1/(1+ratio^slope)
-            d_bottom += residual * (1.0 - 1.0 / denom);
-
-            // dpred/dic50 = range * (-slope * ratio^(slope-1) / c) / denom^2
-            //             = -range * slope * ratio^slope / (ic50 * denom^2)
-            if ic50 > 0.0 {
-                d_ic50 += residual * (-range * slope * ratio_s) / (ic50 * denom2);
-            }
-
-            // dpred/dslope = -range * ratio^slope * ln(ratio) / denom^2
-            if ratio > 0.0 {
-                d_slope += residual * (-range * ratio_s * ratio.ln()) / denom2;
-            }
-        }
-
-        // Update with gradient (divide by n for mean)
-        ic50 -= lr * d_ic50 / n;
-        slope -= lr * d_slope / n;
-        top -= lr * d_top / n;
-        bottom -= lr * d_bottom / n;
-
-        // Clip
-        ic50 = ic50.clamp(ic50_min, ic50_max);
-        slope = slope.clamp(0.1, 10.0);
-    }
-
-    // Compute R²
-    let mean_y = viabilities.iter().sum::<f64>() / n;
-    let ss_tot: f64 = viabilities.iter().map(|&y| (y - mean_y).powi(2)).sum();
-    let ss_res: f64 = concentrations
-        .iter()
-        .zip(viabilities.iter())
-        .map(|(&c, &y)| {
-            let pred = four_pl(c, ic50, slope, top, bottom);
-            (y - pred).powi(2)
-        })
-        .sum();
-    let r2 = if ss_tot == 0.0 {
-        1.0
-    } else {
-        1.0 - ss_res / ss_tot
+    let sse = |p: &[f64; 4]| -> f64 {
+        concentrations
+            .iter()
+            .zip(&responses)
+            .map(|(&c, &y)| (y - four_pl_gradient(c, p).0).powi(2))
+            .sum()
     };
 
+    // Start from what the data shows: the response at the lowest and highest
+    // dose, and the dose whose response is nearest halfway between them.
+    let lowest = (0..concentrations.len())
+        .min_by(|&i, &j| concentrations[i].partial_cmp(&concentrations[j]).unwrap())
+        .unwrap();
+    let highest = (0..concentrations.len())
+        .max_by(|&i, &j| concentrations[i].partial_cmp(&concentrations[j]).unwrap())
+        .unwrap();
+    let (top0, bottom0) = (responses[lowest], responses[highest]);
+    let half = (top0 + bottom0) / 2.0;
+    let middle = (0..concentrations.len())
+        .filter(|&i| concentrations[i] > 0.0)
+        .min_by(|&i, &j| {
+            (responses[i] - half).abs().partial_cmp(&(responses[j] - half).abs()).unwrap()
+        })
+        .unwrap();
+
+    // Levenberg-Marquardt, from a few starting slopes; the best fit is kept.
+    let mut best: Option<([f64; 4], f64)> = None;
+    for start_slope in [1.0, 0.5, 2.0, 4.0] {
+        let mut p = [concentrations[middle].ln(), start_slope, top0, bottom0];
+        let mut current = sse(&p);
+        let mut damping = 1e-3;
+        for _ in 0..1000 {
+            let mut jtj = vec![vec![0.0f64; 4]; 4];
+            let mut jtr = vec![0.0f64; 4];
+            for (&c, &y) in concentrations.iter().zip(&responses) {
+                let (value, gradient) = four_pl_gradient(c, &p);
+                for i in 0..4 {
+                    jtr[i] += gradient[i] * (y - value);
+                    for j in 0..4 {
+                        jtj[i][j] += gradient[i] * gradient[j];
+                    }
+                }
+            }
+            let mut improved = false;
+            while damping < 1e12 {
+                let mut system = jtj.clone();
+                for (i, row) in system.iter_mut().enumerate() {
+                    row[i] += damping * jtj[i][i].max(1e-12);
+                }
+                if let Some(step) = solve_small(system, jtr.clone()) {
+                    let trial = [p[0] + step[0], p[1] + step[1], p[2] + step[2], p[3] + step[3]];
+                    let trial_sse = sse(&trial);
+                    if trial_sse.is_finite() && trial_sse <= current {
+                        let gain = current - trial_sse;
+                        p = trial;
+                        current = trial_sse;
+                        damping = (damping / 10.0).max(1e-12);
+                        improved = gain > 1e-15 * (1.0 + current);
+                        break;
+                    }
+                }
+                damping *= 10.0;
+            }
+            if !improved {
+                break;
+            }
+        }
+        if current.is_finite() && best.as_ref().is_none_or(|(_, b)| current < *b) {
+            best = Some((p, current));
+        }
+    }
+    let (mut p, ss_res) = match best {
+        Some(found) => found,
+        None => return fail("the curve could not be fitted to these data"),
+    };
+    // One curve has two descriptions: (slope, top, bottom) and
+    // (-slope, bottom, top). Report the one with a positive slope, in which
+    // `top` is the response at zero dose.
+    if p[1] < 0.0 {
+        p = [p[0], -p[1], p[3], p[2]];
+    }
+
+    let n = responses.len() as f64;
+    let mean_y = responses.iter().sum::<f64>() / n;
+    let ss_tot: f64 = responses.iter().map(|&y| (y - mean_y).powi(2)).sum();
+    let r2 = if ss_tot == 0.0 { 1.0 } else { 1.0 - ss_res / ss_tot };
+
     let mut rec = RecordMap::new();
-    rec.insert("ic50".to_string(), Value::Float(ic50));
-    rec.insert("slope".to_string(), Value::Float(slope));
-    rec.insert("top".to_string(), Value::Float(top));
-    rec.insert("bottom".to_string(), Value::Float(bottom));
+    rec.insert("ic50".to_string(), Value::Float(p[0].exp()));
+    rec.insert("slope".to_string(), Value::Float(p[1]));
+    rec.insert("top".to_string(), Value::Float(p[2]));
+    rec.insert("bottom".to_string(), Value::Float(p[3]));
     rec.insert("r2".to_string(), Value::Float(r2));
 
     Ok(Value::Record((rec).into()))
 }
 
-// ── dose_response_curve ───────────────────────────────────────────────
+// ── dose_response_curve ──────────────────────────────────────────────
 
 fn builtin_dose_response_curve(args: Vec<Value>) -> Result<Value> {
     let concentrations = require_f64_list(&args[0], "dose_response_curve")?;
@@ -294,11 +365,11 @@ fn builtin_bliss_synergy(args: Vec<Value>) -> Result<Value> {
     let viab_b = to_f64(&args[1]);
     let viab_combo = to_f64(&args[2]);
 
-    // Bliss expected: fraction_a * fraction_b, converted back to %
+    // Under Bliss independence the surviving fractions multiply. The excess
+    // is how much more the combination kills than that, in percentage points:
+    // positive is synergy, negative antagonism.
     let expected = (viab_a / 100.0) * (viab_b / 100.0) * 100.0;
-    let synergy = viab_combo - expected;
-
-    Ok(Value::Float(synergy))
+    Ok(Value::Float(expected - viab_combo))
 }
 
 // ── loewe_synergy ────────────────────────────────────────────────────
@@ -308,17 +379,24 @@ fn builtin_loewe_synergy(args: Vec<Value>) -> Result<Value> {
     let ic50_b = to_f64(&args[1]);
     let conc_a = to_f64(&args[2]);
     let conc_b = to_f64(&args[3]);
-    // args[4] is observed_effect — included for signature compat, not used in CI formula
-    let _observed = to_f64(&args[4]);
-
-    if ic50_a == 0.0 || ic50_b == 0.0 {
-        return Ok(Value::Float(0.0));
+    let effect = to_f64(&args[4]);
+    let fail = |message: &str| {
+        Err(BioLangError::runtime(ErrorKind::TypeError, format!("loewe_synergy(): {message}"), None))
+    };
+    if !(ic50_a > 0.0 && ic50_b > 0.0) {
+        return fail("both IC50 values must be greater than 0");
+    }
+    if !(effect > 0.0 && effect < 100.0) {
+        return fail("the observed effect is a percent inhibition strictly between 0 and 100");
     }
 
-    let ci = conc_a / ic50_a + conc_b / ic50_b;
-    let synergy = 1.0 - ci;
-
-    Ok(Value::Float(synergy))
+    // The dose of each drug that alone gives the observed effect, from the
+    // median-effect equation with slope 1: D = IC50 * fa / (1 - fa). The
+    // combination index is the share of those doses actually used; the
+    // result is 1 - CI, so positive is synergy.
+    let odds = (effect / 100.0) / (1.0 - effect / 100.0);
+    let ci = conc_a / (ic50_a * odds) + conc_b / (ic50_b * odds);
+    Ok(Value::Float(1.0 - ci))
 }
 
 // ── drug_rank ────────────────────────────────────────────────────────

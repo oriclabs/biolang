@@ -8,17 +8,17 @@
 #   drug.auc(concentrations, viabilities)
 #   drug.bliss(80.0, 70.0, 40.0)
 #
-# Known limits of the builtins behind this package (see tests/response.bl):
-#   - curve() evaluates bottom + (top - bottom) / (1 + (ic50 / conc)^slope),
-#     which RISES with concentration. It describes an effect (inhibition)
-#     curve, not a falling viability curve.
-#   - fit() cannot fit falling viability data: the slope is held in 0.1..10
-#     on that rising curve and the optimiser barely moves from its start
-#     (ic50 = median concentration). Check `r2` before trusting a fit; a
-#     negative r2 means the fit is worse than a flat line.
-#   - loewe() returns 1 - (conc_a/ic50_a + conc_b/ic50_b). The `obs` argument
-#     is accepted but not used, so the result is only meaningful at the 50%
-#     effect level.
+# What the functions compute (see tests/response.bl):
+#   - curve() evaluates bottom + (top - bottom) / (1 + (conc / ic50)^slope):
+#     `top` is the response with no drug and `bottom` at saturating dose, so
+#     viability (top 100, bottom 0) falls as the dose rises.
+#   - fit() fits that curve by least squares and needs at least four
+#     different non-zero concentrations. It reports a positive slope, so for
+#     a rising response `top` is the smaller value. Check `r2`.
+#   - bliss() is positive for synergy: expected viability minus observed.
+#   - loewe() returns 1 - CI, positive for synergy. `obs` is the observed
+#     percent inhibition (strictly between 0 and 100); the dose of each drug
+#     that alone gives it comes from the median-effect equation with slope 1.
 
 import "drug/src/response" as resp
 import "drug/src/synergy"  as syn

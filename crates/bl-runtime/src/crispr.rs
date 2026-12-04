@@ -99,29 +99,94 @@ fn require_int_list(val: &Value, func: &str) -> Result<Vec<usize>> {
     }
 }
 
-fn col_means(table: &Table, col_indices: &[usize]) -> Result<Vec<f64>> {
-    let n_sample_cols = col_indices.len();
-    if n_sample_cols == 0 {
+/// Mean count per guide in the control and treated samples, after bringing
+/// the samples to a common depth. Without that, a sample sequenced twice as
+/// deep reads as a two-fold change in every guide.
+///
+/// The size factor of a sample is the median, over guides, of its count
+/// divided by the guide's geometric mean across samples (MAGeCK's "median"
+/// method). Unlike scaling to the total, it is not moved by a few guides
+/// that drop out or take over.
+fn normalised_means(
+    table: &Table,
+    ctrl: &[usize],
+    trt: &[usize],
+    func: &str,
+) -> Result<(Vec<f64>, Vec<f64>)> {
+    if ctrl.is_empty() || trt.is_empty() {
         return Err(BioLangError::type_error(
-            "col_means: empty column list",
+            format!("{func}() needs at least one control and one treated column"),
             None,
         ));
     }
-    let mut means = vec![0.0f64; table.rows.len()];
-    for (row_idx, row) in table.rows.iter().enumerate() {
-        let sum: f64 = col_indices
+    let mut columns: Vec<(usize, Vec<f64>)> = Vec::new();
+    for &ci in ctrl.iter().chain(trt.iter()) {
+        if ci >= table.columns.len() {
+            return Err(BioLangError::type_error(
+                format!("{func}(): column index {ci} is out of range; the table has {} columns", table.columns.len()),
+                None,
+            ));
+        }
+        let values = table
+            .rows
             .iter()
-            .map(|&ci| {
-                if ci < row.len() {
-                    to_f64(&row[ci])
-                } else {
-                    0.0
-                }
+            .map(|row| match &row[ci] {
+                Value::Int(n) => Ok(*n as f64),
+                Value::Float(f) if !f.is_nan() => Ok(*f),
+                _ => Err(BioLangError::type_error(
+                    format!("{func}(): column {ci} ('{}') is not a column of counts", table.columns[ci]),
+                    None,
+                )),
             })
-            .sum();
-        means[row_idx] = sum / n_sample_cols as f64;
+            .collect::<Result<Vec<f64>>>()?;
+        columns.push((ci, values));
     }
-    Ok(means)
+    // Guides counted in every sample define the geometric means.
+    let usable: Vec<usize> = (0..table.rows.len())
+        .filter(|&r| columns.iter().all(|(_, v)| v[r] > 0.0))
+        .collect();
+    let factors: Vec<f64> = if usable.is_empty() {
+        // No guide is present everywhere: fall back to the totals.
+        let totals: Vec<f64> = columns.iter().map(|(_, v)| v.iter().sum()).collect();
+        let mean_total = totals.iter().sum::<f64>() / totals.len() as f64;
+        totals
+            .iter()
+            .map(|&t| if t > 0.0 && mean_total > 0.0 { t / mean_total } else { 1.0 })
+            .collect()
+    } else {
+        let log_means: Vec<f64> = usable
+            .iter()
+            .map(|&r| columns.iter().map(|(_, v)| v[r].ln()).sum::<f64>() / columns.len() as f64)
+            .collect();
+        columns
+            .iter()
+            .map(|(_, v)| {
+                let mut ratios: Vec<f64> = usable
+                    .iter()
+                    .zip(&log_means)
+                    .map(|(&r, &log_mean)| (v[r].ln() - log_mean).exp())
+                    .collect();
+                ratios.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+                let mid = ratios.len() / 2;
+                if ratios.len() % 2 == 1 { ratios[mid] } else { (ratios[mid - 1] + ratios[mid]) / 2.0 }
+            })
+            .collect()
+    };
+    let mean_of = |wanted: &[usize]| -> Vec<f64> {
+        (0..table.rows.len())
+            .map(|r| {
+                wanted
+                    .iter()
+                    .map(|ci| {
+                        let k = columns.iter().position(|(c, _)| c == ci).unwrap();
+                        columns[k].1[r] / factors[k]
+                    })
+                    .sum::<f64>()
+                    / wanted.len() as f64
+            })
+            .collect()
+    };
+    Ok((mean_of(ctrl), mean_of(trt)))
 }
 
 // ── guide_counts ──────────────────────────────────────────────────────
@@ -193,8 +258,7 @@ fn builtin_lfc_guides(args: Vec<Value>) -> Result<Value> {
     let ctrl_cols = require_int_list(&args[1], "lfc_guides")?;
     let trt_cols = require_int_list(&args[2], "lfc_guides")?;
 
-    let mean_ctrl = col_means(&table, &ctrl_cols)?;
-    let mean_trt = col_means(&table, &trt_cols)?;
+    let (mean_ctrl, mean_trt) = normalised_means(&table, &ctrl_cols, &trt_cols, "lfc_guides")?;
 
     // guide and gene are columns 0 and 1
     let col_names = vec![
@@ -233,8 +297,7 @@ fn builtin_mageck_score(args: Vec<Value>) -> Result<Value> {
     let ctrl_cols = require_int_list(&args[1], "mageck_score")?;
     let trt_cols = require_int_list(&args[2], "mageck_score")?;
 
-    let mean_ctrl = col_means(&table, &ctrl_cols)?;
-    let mean_trt = col_means(&table, &trt_cols)?;
+    let (mean_ctrl, mean_trt) = normalised_means(&table, &ctrl_cols, &trt_cols, "mageck_score")?;
 
     // Compute LFC per guide
     let mut lfc_vec: Vec<f64> = mean_ctrl
@@ -252,13 +315,25 @@ fn builtin_mageck_score(args: Vec<Value>) -> Result<Value> {
             .partial_cmp(&lfc_vec[b])
             .unwrap_or(std::cmp::Ordering::Equal)
     });
-    let mut ranks = vec![0usize; n];
-    for (rank, &idx) in order.iter().enumerate() {
-        ranks[idx] = rank + 1; // 1-based
+    // 1-based ranks; guides with the same fold change share the mean of the
+    // ranks they span, so the score does not depend on row order.
+    let mut ranks = vec![0.0f64; n];
+    let mut at = 0;
+    while at < n {
+        let mut end = at + 1;
+        // Equal up to rounding: depth scaling leaves noise in the last digits.
+        while end < n && (lfc_vec[order[end]] - lfc_vec[order[at]]).abs() <= 1e-9 {
+            end += 1;
+        }
+        let shared = (at + 1 + end) as f64 / 2.0;
+        for &idx in &order[at..end] {
+            ranks[idx] = shared;
+        }
+        at = end;
     }
 
     // Per guide: rank fraction
-    let rank_frac: Vec<f64> = ranks.iter().map(|&r| r as f64 / n as f64).collect();
+    let rank_frac: Vec<f64> = ranks.iter().map(|&r| r / n as f64).collect();
 
     // Group by gene
     let mut gene_guides: HashMap<String, Vec<usize>> = HashMap::new();
@@ -304,7 +379,10 @@ fn builtin_mageck_score(args: Vec<Value>) -> Result<Value> {
             Value::Float(f) => *f,
             _ => f64::MAX,
         };
-        ra.partial_cmp(&rb).unwrap_or(std::cmp::Ordering::Equal)
+        // Equal scores in gene-name order, not hash order.
+        ra.partial_cmp(&rb)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| a[0].to_string().cmp(&b[0].to_string()))
     });
 
     // suppress unused warning on lfc_vec

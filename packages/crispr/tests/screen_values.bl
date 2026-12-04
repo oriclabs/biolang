@@ -36,13 +36,15 @@ fn test_lfc_counts_samples_from_the_first_sample_column() {
   let l = crispr.lfc(counts(), ctrl=[0, 1], trt=[2, 3])
   assert nrow(l) == 6
   assert l[0].guide == "g1"
-  assert near(l[0].mean_ctrl, 110.0, 0.0000001)
+  # Samples are first brought to a common depth by median-of-ratios size
+  # factors, here 1, 1.1749121738, 1, 1: ctrl2 counts are divided by 1.1749.
+  assert near(l[0].mean_ctrl, 101.067646876, 0.0000001)
   assert near(l[0].mean_trt, 11.0, 0.0000001)
-  # log2((11 + 1) / (110 + 1))
-  assert near(l[0].lfc, -3.20945336562895, 0.0000000001)
-  assert near(l[2].lfc, 0.0, 0.0000000001)
-  # log2((88 + 1) / (10 + 1))
-  assert near(l[4].lfc, 3.0163018123291, 0.0000000001)
+  # log2((11 + 1) / (101.0676 + 1))
+  assert near(l[0].lfc, -3.0884193262, 0.000000001)
+  assert near(l[2].lfc, 0.110447464896, 0.000000001)
+  # log2((88 + 1) / (9.2556 + 1))
+  assert near(l[4].lfc, 3.11738819883, 0.000000001)
   assert near(l[5].lfc, 0.0, 0.0000000001)
 }
 
@@ -64,19 +66,20 @@ fn test_a_sample_that_does_not_exist_is_an_error() {
 
 fn test_score_ranks_the_depleted_gene_first() {
   let s = crispr.score(counts(), ctrl=[0, 1], trt=[2, 3])
-  assert col(s, "gene") == ["ESS1", "NEUT", "ENR"]
+  # Guides ranked by LFC, lowest first: g1, g2, g6 (0), g3, g4, g5.
+  # ESS1 holds ranks 1 and 2 of 6: sqrt(1/6 * 2/6). ENR holds 3 and 6
+  # (sqrt(18)/6 = 0.707), NEUT 4 and 5 (sqrt(20)/6 = 0.745).
+  assert col(s, "gene") == ["ESS1", "ENR", "NEUT"]
   assert col(s, "n_guides") == [2, 2, 2]
-  # Guides ranked by LFC, lowest first: g1, g2, then the three at zero, then g5.
-  # ESS1 holds ranks 1 and 2 of 6: sqrt(1/6 * 2/6).
   assert near(s[0].rra_score, 0.235702260395516, 0.0000000001)
-  assert near(s[0].mean_lfc, (-3.20945336562895 + -3.02283997635811) / 2.0, 0.0000000001)
-  assert near(s[1].mean_lfc, 0.0, 0.0000000001)
-  assert near(s[2].mean_lfc, 3.0163018123291 / 2.0, 0.0000000001)
+  assert near(s[0].mean_lfc, (-3.0884193262 + -2.91791086351) / 2.0, 0.000000001)
+  assert near(s[1].mean_lfc, 3.11738819883 / 2.0, 0.000000001)
+  assert near(s[2].mean_lfc, (0.110447464896 + 0.128816637901) / 2.0, 0.000000001)
 }
 
 fn test_hits_and_essential_keep_the_top_rows() {
   let top = crispr.hits(counts(), ctrl=[0, 1], trt=[2, 3], n=2)
-  assert col(top, "gene") == ["ESS1", "NEUT"]
+  assert col(top, "gene") == ["ESS1", "ENR"]
   let one = crispr.essential(crispr.score(counts(), [0, 1], [2, 3]), 1)
   assert col(one, "gene") == ["ESS1"]
   # Asking for more rows than there are returns them all.

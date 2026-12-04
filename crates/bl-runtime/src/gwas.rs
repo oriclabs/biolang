@@ -139,13 +139,18 @@ fn builtin_parse_sumstats(args: Vec<Value>) -> Result<Value> {
         return Ok(Value::Table(Table::new(vec![], vec![])));
     }
 
-    // Auto-detect delimiter
-    let delim = if lines[0].contains('\t') { '\t' } else { ' ' };
+    // Tabs, else commas, else any run of spaces.
+    let split = |line: &str| -> Vec<String> {
+        if lines[0].contains('\t') {
+            line.split('\t').map(|s| s.trim().to_string()).collect()
+        } else if lines[0].contains(',') {
+            line.split(',').map(|s| s.trim().to_string()).collect()
+        } else {
+            line.split_whitespace().map(str::to_string).collect()
+        }
+    };
 
-    let header: Vec<String> = lines[0]
-        .split(delim)
-        .map(|s| s.trim().to_lowercase())
-        .collect();
+    let header: Vec<String> = split(lines[0]).iter().map(|s| s.to_lowercase()).collect();
 
     // Map canonical names to header indices
     let find_col = |candidates: &[&str]| -> Option<usize> {
@@ -188,23 +193,43 @@ fn builtin_parse_sumstats(args: Vec<Value>) -> Result<Value> {
     push("a2", idx_a2, false, &mut out_cols, &mut col_indices);
     push("maf", idx_maf, true, &mut out_cols, &mut col_indices);
 
+    if out_cols.is_empty() {
+        return Err(BioLangError::type_error(
+            format!(
+                "parse_sumstats(): no known column in the header ({}); expected names such as CHR, BP, SNP, P, BETA, SE",
+                header.join(", ")
+            ),
+            None,
+        ));
+    }
+
     let mut rows: Vec<Vec<Value>> = vec![];
     for line in &lines[1..] {
         let line = line.trim();
         if line.is_empty() {
             continue;
         }
-        let fields: Vec<&str> = line.split(delim).collect();
+        let fields = split(line);
         let row: Vec<Value> = col_indices
             .iter()
-            .map(|(idx, numeric)| {
-                let raw = fields.get(*idx).copied().unwrap_or("").trim();
-                if *numeric {
-                    raw.parse::<f64>()
-                        .map(Value::Float)
-                        .unwrap_or(Value::Str(raw.to_string()))
-                } else {
+            .zip(&out_cols)
+            .map(|((idx, numeric), name)| {
+                let raw = fields.get(*idx).map(String::as_str).unwrap_or("").trim();
+                if !*numeric {
                     Value::Str(raw.to_string())
+                } else if name == "pos" {
+                    // A position is a whole number of bases.
+                    raw.parse::<i64>()
+                        .map(Value::Int)
+                        .or_else(|_| raw.parse::<f64>().map(|f| Value::Int(f as i64)))
+                        .unwrap_or(Value::Nil)
+                } else {
+                    // NA, a dot or a blank is a missing number, not text.
+                    raw.parse::<f64>()
+                        .ok()
+                        .filter(|f| !f.is_nan())
+                        .map(Value::Float)
+                        .unwrap_or(Value::Nil)
                 }
             })
             .collect();
@@ -223,7 +248,11 @@ fn builtin_manhattan_data(args: Vec<Value>) -> Result<Value> {
     let ci_pval = require_col(t, "pval", "manhattan_data")?;
     let ci_snp = col_idx(t, "snp");
 
-    // Collect rows with chrom order
+    // Chromosomes plot in karyotype order; any other sequence (an unplaced
+    // contig, say) follows in the order it first appears, each in its own
+    // place. `names` remembers what each position was called.
+    let mut extra: Vec<String> = Vec::new();
+    let mut names: HashMap<u32, String> = HashMap::new();
     let mut data: Vec<(u32, i64, f64, String)> = t
         .rows
         .iter()
@@ -238,7 +267,16 @@ fn builtin_manhattan_data(args: Vec<Value>) -> Result<Value> {
                 Value::Str(s) => s.clone(),
                 _ => String::new(),
             });
-            (chrom_order(&chrom_str), pos, pval, snp)
+            let mut order = chrom_order(&chrom_str);
+            if order == 26 {
+                let at = extra.iter().position(|name| *name == chrom_str).unwrap_or_else(|| {
+                    extra.push(chrom_str.clone());
+                    extra.len() - 1
+                });
+                order = 26 + at as u32;
+            }
+            names.entry(order).or_insert_with(|| chrom_str.clone());
+            (order, pos, pval, snp)
         })
         // A SNP with no p-value has no height to plot.
         .filter(|row| !row.2.is_nan())
@@ -285,7 +323,7 @@ fn builtin_manhattan_data(args: Vec<Value>) -> Result<Value> {
             if has_snp {
                 row.push(Value::Str(snp.clone()));
             }
-            row.push(Value::Int(*ord as i64));
+            row.push(Value::Str(names.get(ord).cloned().unwrap_or_default()));
             row.push(Value::Int(*pos));
             row.push(Value::Int(cum));
             row.push(Value::Float(nlp));

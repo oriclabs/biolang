@@ -316,8 +316,10 @@ fn builtin_pearson_correlation(args: Vec<Value>) -> Result<Value> {
     let denom_x: f64 = x.iter().map(|&xi| (xi - mx).powi(2)).sum::<f64>().sqrt();
     let denom_y: f64 = y.iter().map(|&yi| (yi - my).powi(2)).sum::<f64>().sqrt();
 
+    // A variable that does not vary has no correlation with anything; 0
+    // would say "measured, and unrelated".
     if denom_x == 0.0 || denom_y == 0.0 {
-        return Ok(Value::Float(0.0));
+        return Ok(Value::Float(f64::NAN));
     }
 
     Ok(Value::Float((num / (denom_x * denom_y)).clamp(-1.0, 1.0)))

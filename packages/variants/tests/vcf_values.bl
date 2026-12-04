@@ -69,9 +69,9 @@ fn test_summary_counts_each_type() {
 }
 
 fn test_titv() {
-  # A>G and C>T are transitions, A>C is a transversion; the rest are not
-  # single-base, single-allele changes.
-  assert near(vcf.titv(calls()), 2.0, 0.0000001)
+  # Transitions: A>G, C>T and the G>A of the G>A,T site. Transversions: A>C
+  # and the G>T of that site. The rest are not single-base changes.
+  assert near(vcf.titv(calls()), 1.5, 0.0000001)
 }
 
 fn test_allele_frequencies() {
@@ -109,5 +109,5 @@ fn test_qc_report() {
   assert report.pass == 5
   assert report.snps == 4
   assert report.indels == 2
-  assert near(report.titv_ratio, 2.0, 0.0000001)
+  assert near(report.titv_ratio, 1.5, 0.0000001)
 }

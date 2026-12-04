@@ -97,22 +97,33 @@ fn fisher_log_prob(a: usize, b: usize, c: usize, d: usize) -> f64 {
         - log_factorial(d)
 }
 
-fn fisher_exact_pvalue(a: usize, b: usize, c: usize, d: usize) -> f64 {
-    let observed_lp = fisher_log_prob(a, b, c, d);
+/// One-sided Fisher test: the chance of at least `a` hits in the pathway.
+fn fisher_enrichment_pvalue(a: usize, b: usize, c: usize, d: usize) -> f64 {
     let n1 = a + b;
     let n2 = c + d;
     let k = a + c;
-    let _n = a + b + c + d;
-    let lo = k.saturating_sub(n2);
     let hi = k.min(n1);
     let mut p = 0.0f64;
-    for x in lo..=hi {
-        let lp = fisher_log_prob(x, n1 - x, k - x, n2 - (k - x));
-        if lp <= observed_lp + 1e-10 {
-            p += lp.exp();
+    for x in a..=hi {
+        if k - x <= n2 {
+            p += fisher_log_prob(x, n1 - x, k - x, n2 - (k - x)).exp();
         }
     }
     p.min(1.0)
+}
+
+/// The columns that hold sample intensities: every numeric column except the
+/// feature descriptors `mz` and `rt`, which must not be rescaled.
+fn sample_columns(table: &Table) -> Vec<bool> {
+    (0..table.columns.len())
+        .map(|c| {
+            let name = table.columns[c].to_ascii_lowercase();
+            name != "mz"
+                && name != "rt"
+                && table.rows.iter().all(|row| is_numeric(&row[c]) || matches!(row[c], Value::Nil))
+                && table.rows.iter().any(|row| is_numeric(&row[c]))
+        })
+        .collect()
 }
 
 // ── mz_match ─────────────────────────────────────────────────────────
@@ -318,14 +329,16 @@ fn builtin_feature_group(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_log_transform(args: Vec<Value>) -> Result<Value> {
     let table = require_table(&args[0], "log_transform")?.clone();
+    let samples = sample_columns(&table);
 
     let out_rows: Vec<Vec<Value>> = table
         .rows
         .iter()
         .map(|row| {
             row.iter()
-                .map(|v| {
-                    if is_numeric(v) {
+                .enumerate()
+                .map(|(c, v)| {
+                    if samples[c] && is_numeric(v) {
                         let x = to_f64(v);
                         Value::Float(if x <= 0.0 { 0.0 } else { (x + 1.0).log2() })
                     } else {
@@ -397,7 +410,7 @@ fn builtin_pathway_enrichment(args: Vec<Value>) -> Result<Value> {
             let b = total_hits - a; // hits not in pathway
             let c = pw_mets.len() - a; // non-hits in pathway
             let d = total_bg - pw_mets.len() - b; // non-hits not in pathway
-            let p = fisher_exact_pvalue(a, b, c, d);
+            let p = fisher_enrichment_pvalue(a, b, c, d);
             (pw.clone(), pw_mets.len(), a, p)
         })
         .collect();
@@ -440,12 +453,13 @@ fn builtin_normalize_samples(args: Vec<Value>) -> Result<Value> {
 
     let n_rows = table.rows.len();
     let n_cols = table.columns.len();
+    let samples = sample_columns(&table);
 
     match method.as_str() {
         "median" | "sum" => {
             // Operate per column
             let mut factors = vec![1.0f64; n_cols];
-            for col in 0..n_cols {
+            for col in (0..n_cols).filter(|&c| samples[c]) {
                 let vals: Vec<f64> = (0..n_rows)
                     .filter_map(|r| {
                         let v = to_f64(&table.rows[r][col]);
@@ -483,7 +497,7 @@ fn builtin_normalize_samples(args: Vec<Value>) -> Result<Value> {
                     row.iter()
                         .enumerate()
                         .map(|(c, v)| {
-                            if is_numeric(v) {
+                            if samples[c] && is_numeric(v) {
                                 Value::Float(to_f64(v) / factors[c])
                             } else {
                                 v.clone()
@@ -505,44 +519,55 @@ fn builtin_normalize_samples(args: Vec<Value>) -> Result<Value> {
                 return Ok(Value::Table(table));
             }
 
-            // Extract numeric columns only (all columns assumed numeric here)
-            let mut col_data: Vec<Vec<f64>> = (0..n_cols)
-                .map(|c| (0..n_rows).map(|r| to_f64(&table.rows[r][c])).collect())
+            let sample_idx: Vec<usize> = (0..n_cols).filter(|&c| samples[c]).collect();
+            if sample_idx.is_empty() {
+                return Ok(Value::Table(table));
+            }
+            for &c in &sample_idx {
+                if table.rows.iter().any(|row| !is_numeric(&row[c])) {
+                    return Err(BioLangError::runtime(
+                        ErrorKind::TypeError,
+                        format!("normalize_samples(): column '{}' has a missing value; quantile normalisation needs every value", table.columns[c]),
+                        None,
+                    ));
+                }
+            }
+            let col_data: Vec<Vec<f64>> = sample_idx
+                .iter()
+                .map(|&c| (0..n_rows).map(|r| to_f64(&table.rows[r][c])).collect())
                 .collect();
-
-            // For each column: argsort
             let argsorts: Vec<Vec<usize>> = col_data
                 .iter()
                 .map(|col| {
                     let mut idx: Vec<usize> = (0..n_rows).collect();
-                    idx.sort_by(|&a, &b| col[a].partial_cmp(&col[b]).unwrap());
+                    idx.sort_by(|&a, &b| col[a].partial_cmp(&col[b]).unwrap_or(std::cmp::Ordering::Equal));
                     idx
                 })
                 .collect();
-
-            // Compute per-rank means
             let rank_means: Vec<f64> = (0..n_rows)
                 .map(|rank| {
-                    let sum: f64 = (0..n_cols).map(|c| col_data[c][argsorts[c][rank]]).sum();
-                    sum / n_cols as f64
+                    col_data.iter().zip(&argsorts).map(|(col, order)| col[order[rank]]).sum::<f64>()
+                        / col_data.len() as f64
                 })
                 .collect();
 
-            // Re-assign values
-            for (c, argsort) in argsorts.iter().enumerate() {
-                // rank_of[original_idx] = rank
-                let mut rank_of = vec![0usize; n_rows];
-                for (rank, &orig) in argsort.iter().enumerate() {
-                    rank_of[orig] = rank;
-                }
-                for r in 0..n_rows {
-                    col_data[c][r] = rank_means[rank_of[r]];
+            // Each value takes the mean for its rank; equal values share the
+            // mean over the ranks they tie for.
+            let mut out_rows = table.rows.clone();
+            for ((col, order), &c) in col_data.iter().zip(&argsorts).zip(&sample_idx) {
+                let mut rank = 0;
+                while rank < n_rows {
+                    let mut end = rank + 1;
+                    while end < n_rows && col[order[end]] == col[order[rank]] {
+                        end += 1;
+                    }
+                    let shared = rank_means[rank..end].iter().sum::<f64>() / (end - rank) as f64;
+                    for &r in &order[rank..end] {
+                        out_rows[r][c] = Value::Float(shared);
+                    }
+                    rank = end;
                 }
             }
-
-            let out_rows: Vec<Vec<Value>> = (0..n_rows)
-                .map(|r| (0..n_cols).map(|c| Value::Float(col_data[c][r])).collect())
-                .collect();
 
             Ok(Value::Table(Table::new(table.columns, out_rows)))
         }

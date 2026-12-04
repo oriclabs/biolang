@@ -68,13 +68,6 @@ fn to_i64(v: &Value) -> i64 {
     }
 }
 
-fn to_f64(v: &Value) -> f64 {
-    match v {
-        Value::Float(f) => *f,
-        Value::Int(n) => *n as f64,
-        _ => 0.0,
-    }
-}
 
 fn col_idx(t: &Table, name: &str) -> Option<usize> {
     t.columns.iter().position(|c| c == name)
@@ -192,9 +185,9 @@ fn builtin_parse_gtf(args: Vec<Value>) -> Result<Value> {
                 attrs.get(k2).cloned().unwrap_or_default()
             }
         };
-        let gene_id = get_or("gene_id", "ID");
+        let gene_id = get_or("gene_id", "id");
         let transcript_id = get("transcript_id");
-        let gene_name = get_or("gene_name", "Name");
+        let gene_name = get_or("gene_name", "name");
         let gene_type = get_or("gene_type", "gene_biotype");
 
         rows.push(vec![
@@ -322,14 +315,17 @@ fn builtin_promoters(args: Vec<Value>) -> Result<Value> {
     .map(|s| s.to_string())
     .collect();
 
+    // One promoter per gene: the gene rows when the table has them,
+    // otherwise the transcript rows (which give one per transcript).
+    let has_gene_rows = ci_feature
+        .is_some_and(|fi| t.rows.iter().any(|row| str_val(&row[fi]) == "gene"));
+    let wanted = if has_gene_rows { "gene" } else { "transcript" };
     let rows: Vec<Vec<Value>> = t
         .rows
         .iter()
         .filter_map(|row| {
-            // Filter to transcript features if available
             if let Some(fi) = ci_feature {
-                let feat = str_val(&row[fi]);
-                if feat != "transcript" && feat != "gene" {
+                if str_val(&row[fi]) != wanted {
                     return None;
                 }
             }
@@ -420,44 +416,46 @@ fn builtin_annotate_peaks(args: Vec<Value>) -> Result<Value> {
     let gc_gene_name = col_idx(gtf, "gene_name");
     let gc_strand = col_idx(gtf, "strand");
 
-    // Build gene body list (for same-chrom quick lookup)
+    // One entry per gene: its full extent over every row that names it (a
+    // GTF lists a gene's transcripts and exons under the same gene_id).
     struct Gene {
         chrom: String,
         start: i64,
         end: i64,
         gene_id: String,
         gene_name: String,
-        tss: i64,
+        minus: bool,
     }
-
-    let genes: Vec<Gene> = gtf
-        .rows
-        .iter()
-        .filter_map(|row| {
-            let gene_id = str_val(&row[gc_gene_id]).to_string();
-            if gene_id.is_empty() {
-                return None;
+    let mut genes: Vec<Gene> = Vec::new();
+    let mut by_id: HashMap<(String, String), usize> = HashMap::new();
+    for row in &gtf.rows {
+        let gene_id = str_val(&row[gc_gene_id]).to_string();
+        if gene_id.is_empty() {
+            continue;
+        }
+        let chrom = str_val(&row[gc_chrom]).to_string();
+        let start = to_i64(&row[gc_start]);
+        let end = to_i64(&row[gc_end]);
+        match by_id.get(&(chrom.clone(), gene_id.clone())) {
+            Some(&i) => {
+                genes[i].start = genes[i].start.min(start);
+                genes[i].end = genes[i].end.max(end);
             }
-            let chrom = str_val(&row[gc_chrom]).to_string();
-            let start = to_i64(&row[gc_start]);
-            let end = to_i64(&row[gc_end]);
-            let gene_name = gc_gene_name
-                .map(|i| str_val(&row[i]).to_string())
-                .unwrap_or_default();
-            let strand = gc_strand
-                .map(|i| str_val(&row[i]).to_string())
-                .unwrap_or("+".to_string());
-            let tss = if strand == "-" { end } else { start };
-            Some(Gene {
-                chrom,
-                start,
-                end,
-                gene_id,
-                gene_name,
-                tss,
-            })
-        })
-        .collect();
+            None => {
+                by_id.insert((chrom.clone(), gene_id.clone()), genes.len());
+                genes.push(Gene {
+                    chrom,
+                    start,
+                    end,
+                    gene_id,
+                    gene_name: gc_gene_name
+                        .map(|i| str_val(&row[i]).to_string())
+                        .unwrap_or_default(),
+                    minus: gc_strand.is_some_and(|i| str_val(&row[i]) == "-"),
+                });
+            }
+        }
+    }
 
     let mut out_cols = peaks.columns.clone();
     out_cols.extend(
@@ -465,6 +463,7 @@ fn builtin_annotate_peaks(args: Vec<Value>) -> Result<Value> {
             "nearest_gene_id",
             "nearest_gene_name",
             "distance_to_gene",
+            "distance_to_tss",
             "annotation",
         ]
         .iter()
@@ -480,49 +479,44 @@ fn builtin_annotate_peaks(args: Vec<Value>) -> Result<Value> {
             let pend = to_i64(&prow[pc_end]);
             let pmid = (pstart + pend) / 2;
 
-            let mut best_gene_id = String::new();
-            let mut best_gene_name = String::new();
-            let mut best_dist = i64::MAX;
-            let mut best_start = 0i64;
-            let mut best_end = 0i64;
-
-            for g in &genes {
-                if g.chrom != pchrom {
-                    continue;
-                }
-                let gmid = (g.start + g.end) / 2;
-                let dist = (pmid - gmid).abs();
-                if dist < best_dist {
-                    best_dist = dist;
-                    best_gene_id = g.gene_id.clone();
-                    best_gene_name = g.gene_name.clone();
-                    best_start = g.start;
-                    best_end = g.end;
-                }
-            }
-
-            // Compute actual distance (0 if overlapping)
-            let distance = if pstart < best_end && best_start < pend {
-                0i64
-            } else if pmid < best_start {
-                best_start - pend
-            } else {
-                pstart - best_end
-            };
-
-            let annotation = if distance.abs() <= 2000 {
-                "Promoter"
-            } else if pstart >= best_start && pend <= best_end {
-                "Intragenic"
-            } else {
-                "Distal"
-            };
+            // The nearest gene is the one whose transcription start site is
+            // closest to the middle of the peak.
+            let nearest = genes
+                .iter()
+                .filter(|g| g.chrom == pchrom)
+                .map(|g| {
+                    let tss = if g.minus { g.end } else { g.start };
+                    ((pmid - tss).abs(), g)
+                })
+                .min_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.gene_id.cmp(&b.1.gene_id)));
 
             let mut row = prow.clone();
-            row.push(Value::Str(best_gene_id));
-            row.push(Value::Str(best_gene_name));
-            row.push(Value::Int(distance.abs()));
-            row.push(Value::Str(annotation.to_string()));
+            match nearest {
+                // No gene on this chromosome: there is nothing to report,
+                // and a made-up distance or label would look like a finding.
+                None => row.extend([Value::Nil, Value::Nil, Value::Nil, Value::Nil, Value::Nil]),
+                Some((tss_distance, g)) => {
+                    let gene_distance = if pstart <= g.end && g.start <= pend {
+                        0
+                    } else if pend < g.start {
+                        g.start - pend
+                    } else {
+                        pstart - g.end
+                    };
+                    let annotation = if tss_distance <= 2000 {
+                        "Promoter"
+                    } else if pmid >= g.start && pmid <= g.end {
+                        "Intragenic"
+                    } else {
+                        "Distal"
+                    };
+                    row.push(Value::Str(g.gene_id.clone()));
+                    row.push(Value::Str(g.gene_name.clone()));
+                    row.push(Value::Int(gene_distance));
+                    row.push(Value::Int(tss_distance));
+                    row.push(Value::Str(annotation.to_string()));
+                }
+            }
             row
         })
         .collect();

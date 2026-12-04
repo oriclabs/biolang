@@ -1212,7 +1212,7 @@
           "summary": "BioLang package function cdr3_lengths.",
           "fields": [],
           "sourcePath": "packages/immune/src/mod.bl",
-          "line": 33
+          "line": 32
         },
         {
           "name": "diversity",
@@ -1244,7 +1244,7 @@
           "summary": "BioLang package function shared.",
           "fields": [],
           "sourcePath": "packages/immune/src/mod.bl",
-          "line": 35
+          "line": 34
         },
         {
           "name": "top_clones",
@@ -1256,11 +1256,11 @@
         },
         {
           "name": "vj_usage",
-          "signature": "vj_usage(vdj)",
+          "signature": "vj_usage(vdj, segment=\"v\")",
           "summary": "BioLang package function vj_usage.",
           "fields": [],
           "sourcePath": "packages/immune/src/mod.bl",
-          "line": 31
+          "line": 30
         }
       ]
     },

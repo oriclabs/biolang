@@ -1663,7 +1663,7 @@ fn test_spatial_moransi_perfectly_correlated() {
 }
 
 #[test]
-fn test_spatial_moransi_constant_expression_returns_zero() {
+fn test_spatial_moransi_constant_expression_is_undefined() {
     use bl_core::value::Table;
     let cols = vec!["x".to_string(), "y".to_string()];
     let spot_rows = vec![
@@ -1679,7 +1679,7 @@ fn test_spatial_moransi_constant_expression_returns_zero() {
         Value::Float(f) => f,
         other => panic!("{other:?}"),
     };
-    assert_eq!(i, 0.0);
+    assert!(i.is_nan(), "no variation, so no autocorrelation to measure: {i}");
 }
 
 // ─── reference_classify ──────────────────────────────────────────────────────

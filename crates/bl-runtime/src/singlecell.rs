@@ -9372,6 +9372,16 @@ fn builtin_lr_score(args: Vec<Value>) -> Result<Value> {
             let s_means = &cluster_means[sender];
             let r_means = &cluster_means[receiver];
             for &(li, ri) in &lr_pairs {
+                if li >= s_means.len() || ri >= r_means.len() {
+                    return Err(BioLangError::type_error(
+                        format!(
+                            "lr_score(): gene index {} is outside the matrix, which has {} genes",
+                            li.max(ri),
+                            s_means.len()
+                        ),
+                        None,
+                    ));
+                }
                 let l_expr = s_means.get(li).copied().unwrap_or(0.0);
                 let r_expr = r_means.get(ri).copied().unwrap_or(0.0);
                 let score = l_expr * r_expr;
@@ -9662,8 +9672,9 @@ fn builtin_spatial_moransi(args: Vec<Value>) -> Result<Value> {
 
     let mean = expr.iter().sum::<f64>() / n as f64;
     let denom: f64 = expr.iter().map(|&x| (x - mean) * (x - mean)).sum();
+    // A value that is the same everywhere has no spatial pattern to measure.
     if denom < 1e-12 {
-        return Ok(Value::Float(0.0));
+        return Ok(Value::Float(f64::NAN));
     }
 
     // Binary weights: w_ij = 1 if j in adj[i]; W = total_w
@@ -9676,7 +9687,9 @@ fn builtin_spatial_moransi(args: Vec<Value>) -> Result<Value> {
     }
 
     let i_moran = (n as f64 / total_w as f64) * numer / denom;
-    Ok(Value::Float(i_moran.clamp(-1.0, 1.0)))
+    // Not clamped: with one-way neighbour lists the statistic can pass 1 or
+    // -1, and hiding that would hide the weights that caused it.
+    Ok(Value::Float(i_moran))
 }
 
 // â”€â”€ Cell type annotation â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€

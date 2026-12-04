@@ -6522,19 +6522,16 @@ mod option_rejection_tests {
     #[test]
     fn the_option_that_does_exist_still_works() {
         // The point of refusing the others: this is the spelling that works,
-        // and Welch really is a different test rather than a different label.
-        let student = ttest(None).expect("no options is fine");
+        // and the pooled test really is a different test rather than a
+        // different label. Welch is the default, as in R.
+        let default = ttest(None).expect("no options is fine");
         let welch = ttest(Some(record(&[("variance", Value::Str("welch".into()))])))
             .expect("variance is an option ttest reads");
-        assert_eq!(
-            field(&student, "method"),
-            field(
-                &ttest(Some(record(&[("variance", Value::Str("pooled".into()))]))).unwrap(),
-                "method"
-            )
-        );
-        assert_ne!(field(&student, "p_value"), field(&welch, "p_value"));
-        assert_ne!(field(&student, "df"), field(&welch, "df"));
+        let pooled = ttest(Some(record(&[("variance", Value::Str("pooled".into()))]))).unwrap();
+        assert_eq!(field(&default, "method"), field(&welch, "method"));
+        assert_eq!(field(&default, "p_value"), field(&welch, "p_value"));
+        assert_ne!(field(&pooled, "p_value"), field(&welch, "p_value"));
+        assert_ne!(field(&pooled, "df"), field(&welch, "df"));
     }
 
     #[test]

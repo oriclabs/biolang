@@ -385,17 +385,11 @@ fn builtin_genorm_stability(args: Vec<Value>) -> Result<Value> {
             if i == j {
                 continue;
             }
-            // log2(Ct_i / Ct_j) per sample; skip if either is 0
+            // geNorm compares log2 expression ratios. A Ct is already a log2
+            // quantity, so the log ratio of two genes is the difference of
+            // their Ct values (taking the ratio of two Cts is not).
             let ratios: Vec<f64> = (0..nsamples)
-                .filter_map(|s| {
-                    let ci = ref_matrix[i][s];
-                    let cj = ref_matrix[j][s];
-                    if ci > 0.0 && cj > 0.0 {
-                        Some((ci / cj).log2())
-                    } else {
-                        None
-                    }
-                })
+                .map(|s| ref_matrix[i][s] - ref_matrix[j][s])
                 .collect();
             pairwise_stdevs.push(vec_stdev(&ratios));
         }

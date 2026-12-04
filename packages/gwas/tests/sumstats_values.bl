@@ -73,8 +73,8 @@ fn test_manhattan_lays_chromosomes_end_to_end() {
   let m = gwas.manhattan(sumstats())
   assert nrow(m) == 5
   assert col(m, "snp") == ["rs1", "rs2", "rs3", "rs4", "rs5"]
-  # Chromosomes are numbered for plotting; X is 23.
-  assert col(m, "chrom") == [1, 1, 1, 2, 23]
+  # Chromosomes keep their names and plot in karyotype order.
+  assert col(m, "chrom") == ["1", "1", "1", "2", "X"]
   # Each chromosome starts 1 Mb after the largest position of the one before:
   # chr2 at 1400000 + 1000000, X at 2400000 + 500000 + 1000000.
   assert col(m, "cumulative_pos") == [1000000, 1100000, 1400000, 2900000, 3902000]

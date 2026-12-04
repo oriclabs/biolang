@@ -302,29 +302,21 @@ fn builtin_tss_enrichment(args: Vec<Value>) -> Result<Value> {
         ));
     }
 
-    let center_start = flank.saturating_sub(100);
-    let center_end = (flank + 100).min(signal.len());
-    let center_mean = if center_end > center_start {
-        signal[center_start..center_end].iter().sum::<f64>() / (center_end - center_start) as f64
-    } else {
-        0.0
-    };
+    // The centre is the TSS (position `flank`) and up to 100 positions either
+    // side; the background is up to 200 positions at each end. In a short
+    // profile both shrink so that they never share a position.
+    let half_centre = 100.min(flank / 4);
+    let centre = &signal[flank - half_centre..=flank + half_centre];
+    let center_mean = centre.iter().sum::<f64>() / centre.len() as f64;
 
-    let flank_size = 200.min(flank);
+    let flank_size = 200.min(flank / 2).max(1);
     let left: &[f64] = &signal[..flank_size];
-    let right: &[f64] = &signal[signal.len().saturating_sub(flank_size)..];
-    let flank_vals: Vec<f64> = left.iter().chain(right.iter()).copied().collect();
-    let flank_mean = if flank_vals.is_empty() {
-        1.0
-    } else {
-        flank_vals.iter().sum::<f64>() / flank_vals.len() as f64
-    };
+    let right: &[f64] = &signal[signal.len() - flank_size..];
+    let flank_mean = left.iter().chain(right.iter()).sum::<f64>() / (2 * flank_size) as f64;
 
-    Ok(Value::Float(if flank_mean == 0.0 {
-        0.0
-    } else {
-        center_mean / flank_mean
-    }))
+    // No background signal: the ratio is infinite, or undefined when the
+    // centre is empty too. Neither is an enrichment of 0.
+    Ok(Value::Float(center_mean / flank_mean))
 }
 
 // ── peak_annotation ──────────────────────────────────────────────────

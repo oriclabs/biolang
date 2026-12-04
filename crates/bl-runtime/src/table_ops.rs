@@ -185,6 +185,11 @@ pub fn call_table_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         "filter_by" => builtin_filter_by(args),
         "multi_filter_by" => builtin_multi_filter_by(args),
         "count_where" => builtin_count_where(args),
+        // A parsed VCF table goes to the table implementation; a list of
+        // Variant values is summarised here.
+        "variant_summary" if matches!(args.first(), Some(Value::Table(_))) => {
+            crate::variants::call_variants_builtin("variant_summary", args)
+        }
         "variant_summary" => builtin_variant_summary(args),
         "classify_variants" => builtin_classify_variants(args),
         "value_counts" => builtin_value_counts(args),

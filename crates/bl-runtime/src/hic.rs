@@ -153,46 +153,37 @@ fn builtin_insulation_score(args: Vec<Value>) -> Result<Value> {
         return Ok(Value::List((vec![]).into()));
     }
 
-    let mut diamond_sums: Vec<f64> = vec![0.0; n];
-
-    for i in 0..n {
-        // Diamond region: rows [i-w..i], cols [i..i+w]
-        let row_start = i.saturating_sub(window);
-        let col_end = (i + window).min(n);
-        // Only compute for bins with a full diamond
-        if i < window || i + window >= n {
-            diamond_sums[i] = 0.0;
+    // The diamond for bin i is the contacts between the `window` bins before
+    // it and the `window` bins from it onward. It exists only where both
+    // sides fit inside the matrix.
+    let mut diamond_sums: Vec<Option<f64>> = vec![None; n];
+    for (i, slot) in diamond_sums.iter_mut().enumerate() {
+        if window == 0 || i < window || i + window > n {
             continue;
         }
         let mut s = 0.0;
-        for r in row_start..i {
-            if r < mat.len() {
-                for c in i..col_end {
-                    if c < mat[r].len() {
-                        s += mat[r][c];
-                    }
-                }
+        for row in mat.iter().take(i).skip(i - window) {
+            for value in row.iter().take(i + window).skip(i) {
+                s += value;
             }
         }
-        diamond_sums[i] = s;
+        *slot = Some(s);
     }
 
-    // Mean of non-zero diamond sums
-    let non_zero: Vec<f64> = diamond_sums.iter().filter(|&&v| v > 0.0).cloned().collect();
-    let mean_diamond = if non_zero.is_empty() {
-        1.0
+    let computed: Vec<f64> = diamond_sums.iter().flatten().copied().collect();
+    let mean_diamond = if computed.is_empty() {
+        f64::NAN
     } else {
-        non_zero.iter().sum::<f64>() / non_zero.len() as f64
+        computed.iter().sum::<f64>() / computed.len() as f64
     };
 
+    // log2 of each diamond over the mean diamond: negative at a boundary.
+    // A bin with no diamond is nil; a diamond with no contacts is -inf.
     let scores: Vec<Value> = diamond_sums
         .iter()
-        .map(|&s| {
-            if s == 0.0 {
-                Value::Float(0.0)
-            } else {
-                Value::Float((s / mean_diamond + 1.0).log2())
-            }
+        .map(|sum| match sum {
+            None => Value::Nil,
+            Some(s) => Value::Float((s / mean_diamond).log2()),
         })
         .collect();
 
@@ -202,8 +193,13 @@ fn builtin_insulation_score(args: Vec<Value>) -> Result<Value> {
 // ── tad_boundaries ───────────────────────────────────────────────────
 
 fn builtin_tad_boundaries(args: Vec<Value>) -> Result<Value> {
+    // A bin with no score (nil from insulation_score) cannot be a minimum
+    // or stand beside one; as NaN every comparison with it is false.
     let scores: Vec<f64> = match &args[0] {
-        Value::List(l) => l.iter().map(to_f64).collect(),
+        Value::List(l) => l
+            .iter()
+            .map(|v| if matches!(v, Value::Nil) { f64::NAN } else { to_f64(v) })
+            .collect(),
         _ => {
             return Err(BioLangError::type_error(
                 "tad_boundaries() scores must be List",

@@ -26,9 +26,8 @@ fn top_clones(vdj, n=10)             { rep.top_clones(vdj, n) }
 # The builtin of the same name, kept under another name so the wrapper
 # below calls it and not itself.
 let core_vj_usage = vj_usage
-# Table gene, count, fraction of the V genes (the J gene is only used when the
-# table has no `v_gene` column).
-fn vj_usage(vdj)                     { core_vj_usage(vdj) }
+# Table gene, count, fraction of one segment: "v" (the default), "d", "j" or "c".
+fn vj_usage(vdj, segment="v")        { core_vj_usage(vdj, segment) }
 # Table length, count, fraction; length in amino acids.
 fn cdr3_lengths(vdj)                 { cdr3_length_dist(vdj) }
 # Table cdr3, n_samples for CDR3s present in two or more of the given tables.

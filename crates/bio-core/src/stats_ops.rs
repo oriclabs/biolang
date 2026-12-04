@@ -334,10 +334,27 @@ pub fn normal_sf(x: f64) -> f64 {
 }
 
 pub fn normal_quantile(p: f64) -> f64 {
-    // Peter Acklam's rational approximation (|error| < 1.15e-9)
     if p <= 0.0 || p >= 1.0 {
         return 0.0;
     }
+    if p == 0.5 {
+        return 0.0;
+    }
+    // The rational approximation is good to about 1e-9; one Halley step
+    // against the exact distribution function takes it to full precision.
+    let x = normal_quantile_approximation(p);
+    let error = normal_cdf(x) - p;
+    let u = error * (2.0 * std::f64::consts::PI).sqrt() * (0.5 * x * x).exp();
+    let refined = x - u / (1.0 + 0.5 * x * u);
+    if refined.is_finite() {
+        refined
+    } else {
+        x
+    }
+}
+
+fn normal_quantile_approximation(p: f64) -> f64 {
+    // Peter Acklam's rational approximation (|error| < 1.15e-9)
     const A: [f64; 6] = [
         -3.969683028665376e+01,
         2.209460984245205e+02,

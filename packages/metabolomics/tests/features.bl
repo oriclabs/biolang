@@ -106,11 +106,11 @@ fn test_pathway_enrichment_p_values() {
     assert result[0].n_pathway == 3
     assert result[0].n_hits == 3
     assert near(result[0].p_value, 0.00833333333333, 0.0000001)
-    # fisher.test(matrix(c(0, 3, 4, 3), 2))$p.value and
-    # fisher.test(matrix(c(0, 3, 3, 4), 2))$p.value
+    # The test is one-sided (fisher.test(..., alternative = "greater")): a
+    # pathway with none of the hits is not enriched, so p = 1.
     let aa = filter(result, |r| r.pathway == "aa")
     assert aa[0].n_hits == 0
-    assert near(aa[0].p_value, 0.2, 0.0000001)
+    assert near(aa[0].p_value, 1.0, 0.0000001)
     let tca = filter(result, |r| r.pathway == "tca")
-    assert near(tca[0].p_value, 0.475, 0.0000001)
+    assert near(tca[0].p_value, 1.0, 0.0000001)
 }

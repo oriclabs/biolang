@@ -29,14 +29,14 @@ fn test_parse_reads_the_fixed_columns() {
     assert atoms[1].atom == "CA"
     assert atoms[1].resname == "ALA"
     assert atoms[1].chain == "A"
-    assert atoms[1].resseq == "1"
+    assert atoms[1].resseq == 1
     assert atoms[1].x == 1.458
     assert atoms[2].y == 1.42
     assert atoms[7].z == 1.1
     assert atoms[1].bfactor == 11.0
     assert atoms[1].element == "C"
     assert atoms[10].record == "HETATM"
-    assert atoms[10].resseq == "101"
+    assert atoms[10].resseq == 101
 }
 
 fn test_load_reads_the_same_table_from_a_file() {
@@ -129,7 +129,8 @@ fn test_rmsd_needs_the_same_number_of_atoms() {
 
 fn test_backbone_dihedrals_of_one_chain() {
     let angles = st.ramachandran(st.chain(atoms, "A"))
-    assert col(angles, "resseq") == ["1", "2", "3"]
+    assert col(angles, "resseq") == [1, 2, 3]
+    assert col(angles, "chain") == ["A", "A", "A"]
     # The first residue has no phi and the last no psi.
     assert is_nan(angles[0].phi)
     assert is_nan(angles[2].psi)

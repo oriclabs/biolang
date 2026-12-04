@@ -82,23 +82,21 @@ fn require_float_list(val: &Value, func: &str) -> Result<Vec<f64>> {
 }
 
 /// Extract column j from a Table as Vec<f64>.
-fn table_col(table: &Table, j: usize) -> Vec<f64> {
-    table.rows.iter().map(|r| to_f64(&r[j])).collect()
-}
 
 /// Pearson correlation between two equal-length slices.
 fn pearson(a: &[f64], b: &[f64]) -> f64 {
     let n = a.len() as f64;
     if n == 0.0 {
-        return 0.0;
+        return f64::NAN;
     }
     let ma = a.iter().sum::<f64>() / n;
     let mb = b.iter().sum::<f64>() / n;
     let num: f64 = a.iter().zip(b).map(|(x, y)| (x - ma) * (y - mb)).sum();
     let da: f64 = a.iter().map(|x| (x - ma).powi(2)).sum::<f64>().sqrt();
     let db: f64 = b.iter().map(|y| (y - mb).powi(2)).sum::<f64>().sqrt();
+    // A cell type whose fraction never changes has no correlation.
     if da == 0.0 || db == 0.0 {
-        0.0
+        f64::NAN
     } else {
         num / (da * db)
     }
@@ -106,7 +104,44 @@ fn pearson(a: &[f64], b: &[f64]) -> f64 {
 
 // ── nnls ─────────────────────────────────────────────────────────────
 
-/// Non-negative least squares via projected gradient descent.
+/// The numeric columns of a table: the samples of a mixture, or the cell
+/// types of a reference. A column of names (gene, cell_type) is not data.
+fn numeric_columns(table: &Table) -> Vec<usize> {
+    (0..table.columns.len())
+        .filter(|&c| !table.rows.iter().any(|row| matches!(row.get(c), Some(Value::Str(_)))))
+        .collect()
+}
+
+/// One numeric column as numbers. A missing value is an error: read as 0 it
+/// would be fitted as a gene with no expression.
+fn numeric_column(table: &Table, col: usize, func: &str) -> Result<Vec<f64>> {
+    table
+        .rows
+        .iter()
+        .map(|row| match row.get(col) {
+            Some(Value::Float(f)) if !f.is_nan() => Ok(*f),
+            Some(Value::Int(n)) => Ok(*n as f64),
+            _ => Err(BioLangError::type_error(
+                format!("{func}(): column '{}' has a missing value", table.columns[col]),
+                None,
+            )),
+        })
+        .collect()
+}
+
+/// A table restricted to some of its columns.
+fn select_columns(table: &Table, cols: &[usize]) -> Table {
+    Table::new(
+        cols.iter().map(|&c| table.columns[c].clone()).collect(),
+        table
+            .rows
+            .iter()
+            .map(|row| cols.iter().map(|&c| row[c].clone()).collect())
+            .collect(),
+    )
+}
+
+/// Non-negative least squares by coordinate descent.
 /// reference: Table with rows = genes, columns = cell types.
 /// mixture: List<Float> with one value per gene (row).
 fn nnls_solve(mixture: &[f64], reference: &Table) -> Vec<f64> {
@@ -197,37 +232,38 @@ fn builtin_deconvolve(args: Vec<Value>) -> Result<Value> {
     let bulk = require_table(&args[0], "deconvolve")?;
     let reference = require_table(&args[1], "deconvolve")?;
 
-    let n_genes = bulk.rows.len();
-    let n_samples = bulk.columns.len();
-    let n_types = reference.columns.len();
-
-    // For each sample column, collect gene values and run nnls
-    let mut result_rows: Vec<Vec<Value>> = vec![Vec::new(); n_types];
-    for t in 0..n_types {
-        result_rows[t] = Vec::new();
+    let sample_cols = numeric_columns(bulk);
+    let type_cols = numeric_columns(reference);
+    if bulk.rows.len() != reference.rows.len() {
+        return Err(BioLangError::type_error(
+            format!(
+                "deconvolve(): the mixture has {} genes and the reference {}; they must list the same genes in the same order",
+                bulk.rows.len(),
+                reference.rows.len()
+            ),
+            None,
+        ));
     }
+    for &c in &type_cols {
+        numeric_column(reference, c, "deconvolve")?;
+    }
+    let reference_matrix = select_columns(reference, &type_cols);
 
-    for s in 0..n_samples {
-        let mixture: Vec<f64> = (0..n_genes)
-            .map(|g| {
-                if g < bulk.rows.len() && s < bulk.rows[g].len() {
-                    to_f64(&bulk.rows[g][s])
-                } else {
-                    0.0
-                }
-            })
-            .collect();
-        let fracs = nnls_solve(&mixture, reference);
-        for (t, f) in fracs.into_iter().enumerate() {
-            if t < n_types {
-                result_rows[t].push(Value::Float(f));
-            }
+    // One row per cell type, named in `cell_type`, one column per sample.
+    let mut result_rows: Vec<Vec<Value>> = type_cols
+        .iter()
+        .map(|&c| vec![Value::Str(reference.columns[c].clone())])
+        .collect();
+    for &s in &sample_cols {
+        let mixture = numeric_column(bulk, s, "deconvolve")?;
+        for (t, fraction) in nnls_solve(&mixture, &reference_matrix).into_iter().enumerate() {
+            result_rows[t].push(Value::Float(fraction));
         }
     }
 
-    // Table: rows = cell types, columns = sample names
-    let rows: Vec<Vec<Value>> = result_rows;
-    Ok(Value::Table(Table::new(bulk.columns.clone(), rows)))
+    let mut columns = vec!["cell_type".to_string()];
+    columns.extend(sample_cols.iter().map(|&s| bulk.columns[s].clone()));
+    Ok(Value::Table(Table::new(columns, result_rows)))
 }
 
 // ── marker_score ─────────────────────────────────────────────────────
@@ -387,30 +423,39 @@ fn builtin_cell_type_correlation(args: Vec<Value>) -> Result<Value> {
     let fractions = require_table(&args[0], "cell_type_correlation")?;
 
     let n_types = fractions.rows.len();
-    let n_samples = fractions.columns.len();
+    let label_col = fractions.columns.iter().position(|c| c == "cell_type");
+    let sample_cols = numeric_columns(fractions);
 
     // Build vectors per cell type
-    let vecs: Vec<Vec<f64>> = (0..n_types)
-        .map(|t| {
-            (0..n_samples)
-                .map(|s| {
-                    if s < fractions.rows[t].len() {
-                        to_f64(&fractions.rows[t][s])
-                    } else {
-                        0.0
-                    }
-                })
-                .collect()
-        })
-        .collect();
+    let mut vecs: Vec<Vec<f64>> = vec![Vec::new(); n_types];
+    for &c in &sample_cols {
+        for (t, value) in numeric_column(fractions, c, "cell_type_correlation")?.into_iter().enumerate() {
+            vecs[t].push(value);
+        }
+    }
 
     // Compute pairwise Pearson
-    let col_names: Vec<String> = (0..n_types).map(|i| format!("type_{i}")).collect();
+    // With a cell_type column (as deconvolve returns) the matrix is labelled
+    // by cell type on both sides; without one the types are numbered.
+    let names: Vec<String> = (0..n_types)
+        .map(|i| match label_col.map(|c| &fractions.rows[i][c]) {
+            Some(Value::Str(name)) => name.clone(),
+            _ => format!("type_{i}"),
+        })
+        .collect();
+    let mut col_names: Vec<String> = Vec::new();
+    if label_col.is_some() {
+        col_names.push("cell_type".to_string());
+    }
+    col_names.extend(names.iter().cloned());
     let rows: Vec<Vec<Value>> = (0..n_types)
         .map(|i| {
-            (0..n_types)
-                .map(|j| Value::Float(pearson(&vecs[i], &vecs[j])))
-                .collect()
+            let mut row = Vec::new();
+            if label_col.is_some() {
+                row.push(Value::Str(names[i].clone()));
+            }
+            row.extend((0..n_types).map(|j| Value::Float(pearson(&vecs[i], &vecs[j]))));
+            row
         })
         .collect();
 

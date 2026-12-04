@@ -196,7 +196,7 @@ sample sheets, variant tables, and expression matrices.
 
 | Builtin | Description |
 |---|---|
-| `table(data) -> Table` | Create a table from a list of records |
+| `table(data) -> Table` | Create a table from a list of records, or from a record of columns. Columns are ordered by name, not as written |
 | `select(tbl, ...cols) -> Table` | Pick columns by name |
 | `mutate(tbl, name, fn) -> Table` | Add or transform a column |
 | `summarize(grouped, \|key, rows\| {...}) -> Table` | Aggregate grouped data via closure |
@@ -570,14 +570,14 @@ available via the `singlecell`, `cellchat`, `spatial`, `velocity`,
 
 | Builtin | Arity | Description |
 |---|---|---|
-| `lr_score(matrix, cell_labels, lr_pairs)` | 3 | Pairwise ligand-receptor scoring between clusters |
+| `lr_score(matrix, cell_labels, lr_pairs)` | 3 | Pairwise ligand-receptor scoring between clusters; a gene index outside the matrix is an error |
 | `lr_aggregate(lr_scores, pathway_map)` | 2 | Pathway-level aggregation of LR scores |
 | `spatial_neighbors(coords, k)` | 2 | 2-D k-NN adjacency from spatial coordinates |
-| `spatial_moransi(expr_vec, spatial_adj)` | 2 | Moran's I spatial autocorrelation statistic |
-| `reference_classify(query, ref_matrix, ref_labels)` | 3 | Cosine k-NN label transfer from a reference dataset |
+| `spatial_moransi(expr_vec, spatial_adj)` | 2 | Moran's I spatial autocorrelation statistic; NaN when the values do not vary |
+| `reference_classify(query, ref_matrix, ref_labels)` | 3 | Cosine k-NN label transfer from a reference dataset. Both matrices are genes × cells (one column per cell) |
 | `pseudobulk_aggregate(matrix, cell_labels, sample_labels)` | 3 | Sum cells×genes counts per (cluster, sample); rows are genes |
-| `wnn_graph(matrix_a, matrix_b, k)` | 3 | Weighted nearest-neighbor graph for multimodal integration |
-| `velocity_estimate(spliced, unspliced)` | 2 | RNA velocity (β·u − s) per gene per cell |
+| `wnn_graph(matrix_a, matrix_b, k)` | 3 | Neighbour graph over two modalities (cells × dims each): k nearest cells by the average of the two distances. A simplification of Seurat WNN, which weights each cell's modalities separately |
+| `velocity_estimate(spliced, unspliced)` | 2 | RNA velocity (β·u − s) per gene per cell. Both matrices are genes × cells |
 
 ```biolang
 import "singlecell" as sc
@@ -609,9 +609,9 @@ The `variants` and `popgen` packages provide higher-level workflows.
 |---|---|---|
 | `vcf_parse(text)` | 1 | Parse VCF text into a table of variant records |
 | `vcf_filter(variants, min_qual, pass_only?)` | 1-3 | Filter a parsed VCF table by minimum QUAL and optional `PASS` status |
-| `titv_ratio(variants)` | 1 | Transition / transversion ratio |
+| `titv_ratio(variants)` | 1 | Transition / transversion ratio over every ALT allele; inf or NaN when there are no transversions |
 | `variant_summary(variants)` | 1 | Aggregate SNP, insertion, deletion, and MNV counts |
-| `allele_freq(variants, field?)` | 1-2 | Extract an INFO allele-frequency field (default `AF`) |
+| `allele_freq(variants, field?)` | 1-2 | Extract an INFO allele-frequency field (default `AF`); nil where absent |
 
 ### Population Genetics
 
@@ -701,7 +701,7 @@ Builtins for peak-level quality control and consensus peak generation.
 | `merge_peaks(peaks)` | 1 | Merge overlapping NarrowPeak records |
 | `consensus_peaks(peak_lists, min_samples)` | 2 | Peaks present in at least `min_samples` replicates |
 | `frip_score(reads_in_peaks, total_reads)` | 2 | Fraction of Reads In Peaks quality metric |
-| `tss_enrichment(peaks, tss_sites)` | 2 | TSS enrichment score for ATAC QC |
+| `tss_enrichment(peaks, tss_sites)` | 2 | TSS enrichment score for ATAC QC: mean signal at the centre over mean signal at the flanks |
 | `peak_annotation(peaks, annotations)` | 2 | Annotate peaks with nearest genomic features |
 
 ```biolang
@@ -760,7 +760,7 @@ defaults.
 | `permutation_test(a, b, n)` | 3 | Permutation test with `n` shuffles; returns p-value |
 | `bootstrap_ci(values, n, conf)` | 3 | Percentile bootstrap CI; returns `{mean, lower, upper, std_err}` |
 | `genomic_inflation(p_values)` | 1 | Genomic inflation factor λ from GWAS p-values |
-| `pearson_correlation(x, y)` | 2 | Pearson r, zero-variance safe |
+| `pearson_correlation(x, y)` | 2 | Pearson r; NaN when either input does not vary |
 
 ```biolang
 import "statistics" as stat
@@ -788,7 +788,7 @@ reference gene selection.
 | `delta_delta_ct(sample_dct, control_dct)` | 2 | Fold change = 2^(−ΔΔCt) |
 | `pcr_efficiency(cts, log_dilutions)` | 2 | Efficiency from standard curve; returns `{efficiency, slope}` |
 | `reference_normalize(ct_table, ref_indices)` | 2 | Per-sample normalization using reference gene mean |
-| `genorm_stability(ct_table, ref_indices)` | 2 | geNorm M-score stability ranking |
+| `genorm_stability(ct_table, ref_indices)` | 2 | geNorm M: mean standard deviation of the Ct differences with each other reference gene |
 
 ```biolang
 import "qpcr" as qpcr
@@ -810,11 +810,11 @@ differential abundance.
 
 | Builtin | Arity | Description |
 |---|---|---|
-| `load_maxquant(text)` | 1 | Parse MaxQuant `proteinGroups.txt` into a matrix |
+| `load_maxquant(text)` | 1 | Parse MaxQuant `proteinGroups.txt` into a matrix; contaminants, reverse hits and site-only identifications are left out |
 | `log2_transform(matrix)` | 1 | Log2-transform all intensity values |
 | `quantile_normalize(matrix)` | 1 | Quantile normalization across samples |
 | `impute_minvalue(matrix, percentile)` | 2 | Impute missing values with a low-percentile constant |
-| `protein_ttest(matrix, group_a, group_b)` | 3 | Per-protein two-sample t-test; returns `{log2fc, p_value}` |
+| `protein_ttest(matrix, group_a, group_b, logged?)` | 3-4 | Per-protein two-sample t-test; returns `{log2fc, p_value}`. Pass `true` when the intensities are already log2 |
 | `volcano_data(test_result, fc, p)` | 3 | Classify each protein as up/down/unchanged |
 
 ```biolang
@@ -863,11 +863,11 @@ and secondary structure assignment.
 
 | Builtin | Arity | Description |
 |---|---|---|
-| `pdb_parse(text)` | 1 | Parse PDB ATOM records into a table with chain/residue/coordinate fields |
+| `pdb_parse(text)` | 1 | Parse PDB ATOM records into a table with chain/residue/coordinate fields. First model and first alternate location only; `serial` and `resseq` are Int |
 | `rmsd(coords_a, coords_b)` | 2 | Optimal Kabsch RMSD between two Cα coordinate sets |
 | `contact_map(coords, dist)` | 2 | Boolean contact matrix at `dist` Å cutoff |
-| `secondary_structure(coords)` | 1 | DSSP-lite assignment: H (helix), E (sheet), C (coil) per residue |
-| `backbone_angles(coords)` | 1 | Phi/psi dihedral angles for Ramachandran analysis |
+| `secondary_structure(coords)` | 1 | H (helix), E (strand) or C (coil) per residue, from CA–CA distances to residues i+2, i+3 and i+4. An approximation, not DSSP |
+| `backbone_angles(coords)` | 1 | Phi/psi dihedral angles for Ramachandran analysis: table `chain, resseq, phi, psi` in file order |
 
 ```biolang
 import "structure" as st
@@ -920,11 +920,11 @@ Builtins for CNV analysis from WGS/WES read-depth data.
 
 | Builtin | Arity | Description |
 |---|---|---|
-| `log2_ratios(tumor, normal)` | 2 | log2((tumor+1)/(normal+1)) per bin |
-| `cbs_segment(ratios)` | 1 | Circular binary segmentation → Table of segments |
+| `log2_ratios(tumor, normal, pseudocount?)` | 2-3 | log2((tumor+c)/(normal+c)) per bin; c defaults to 1 |
+| `cbs_segment(ratios)` | 1 | Segment by greedy recursive splitting at the most significant change point → Table of segments. Not the permutation-tested CBS of DNAcopy |
 | `cn_call(segments, ploidy)` | 2 | Integer CN from log2-ratio segments |
 | `allele_specific_cn(baf, ratio)` | 2 | Major/minor allele CN from B-allele freq + ratio |
-| `cnv_summary(segments)` | 1 | Fraction altered, n_segments, mean ratio |
+| `cnv_summary(segments)` | 1 | Fraction altered (segments whose rounded copy number is not 2), n_segments, mean ratio |
 
 ```biolang
 import "cnv" as cnv
@@ -947,8 +947,8 @@ Builtins for chromatin conformation capture data.
 
 | Builtin | Arity | Description |
 |---|---|---|
-| `ice_normalize(matrix)` | 1 | Iterative correction (ICE) of contact matrix |
-| `insulation_score(matrix, window)` | 2 | Diamond insulation score per bin |
+| `ice_normalize(matrix)` | 1 | Balance a contact matrix by iterative row/column scaling (Sinkhorn–Knopp), the same fixed point as ICE |
+| `insulation_score(matrix, window)` | 2 | Diamond insulation score per bin: log2 of the diamond sum over its mean. nil where the window does not fit |
 | `tad_boundaries(scores, min_delta)` | 2 | Local minima in insulation score → TAD boundaries |
 | `distance_decay(matrix)` | 1 | Mean contact frequency vs genomic distance |
 | `expected_contacts(matrix)` | 1 | Distance-decay expected contact matrix |
@@ -994,11 +994,11 @@ Builtins for dose-response modelling and combination synergy.
 
 | Builtin | Arity | Description |
 |---|---|---|
-| `fit_ic50(concentrations, viabilities)` | 2 | 4-parameter logistic fit → `{ic50, slope, top, bottom, r2}` |
+| `fit_ic50(concentrations, viabilities)` | 2 | 4-parameter logistic least-squares fit → `{ic50, slope, top, bottom, r2}`; `top` is the response without drug. Needs 4 distinct non-zero concentrations |
 | `dose_response_curve(concs, ic50, slope, top, bottom)` | 5 | Evaluate 4PL model at given concentrations |
 | `auc_response(concentrations, viabilities)` | 2 | Area under dose-response curve (trapezoidal, log10-normalized) |
-| `bliss_synergy(viab_a, viab_b, viab_combo)` | 3 | Bliss independence synergy score |
-| `loewe_synergy(ic50_a, ic50_b, conc_a, conc_b, obs)` | 5 | Loewe additivity synergy (1 - CI) |
+| `bliss_synergy(viab_a, viab_b, viab_combo)` | 3 | Bliss independence: expected minus observed viability, positive for synergy |
+| `loewe_synergy(ic50_a, ic50_b, conc_a, conc_b, obs)` | 5 | Loewe additivity synergy (1 − CI) at the observed percent inhibition `obs`, positive for synergy |
 | `drug_rank(ic50_table, ascending)` | 2 | Rank drugs by IC50 |
 
 ```biolang
@@ -1021,8 +1021,8 @@ Builtins for genome-wide association study summary statistics.
 
 | Builtin | Arity | Description |
 |---|---|---|
-| `parse_sumstats(text)` | 1 | Auto-detect column names (CHR/BP/SNP/P/BETA/SE/A1/A2/MAF) |
-| `manhattan_data(sumstats)` | 1 | Cumulative positions + -log10(p) for Manhattan plot |
+| `parse_sumstats(text)` | 1 | Auto-detect column names (CHR/BP/SNP/P/BETA/SE/A1/A2/MAF); tab, comma or space separated; missing numbers are nil |
+| `manhattan_data(sumstats)` | 1 | Cumulative positions + -log10(p) for Manhattan plot; `chrom` keeps the chromosome name |
 | `qq_data(pvals)` | 1 | Expected vs observed -log10(p) for QQ plot |
 | `clump(sumstats, p_threshold, window_kb)` | 3 | Greedy distance-based LD clumping |
 | `top_loci(sumstats, p_threshold)` | 2 | Genome-wide significant hits |
@@ -1049,9 +1049,9 @@ Builtins for GTF/GFF3 parsing and genomic interval annotation.
 |---|---|---|
 | `parse_gtf(text)` | 1 | Parse GTF or GFF3 → Table with gene_id, gene_name, chrom, start, end, strand |
 | `gene_bodies(gtf)` | 1 | Collapse transcripts to gene-level min/max intervals |
-| `promoters(gtf, upstream, downstream)` | 3 | Strand-aware TSS ± window intervals |
+| `promoters(gtf, upstream, downstream)` | 3 | Strand-aware TSS ± window intervals, one per gene |
 | `interval_overlap(query, subject)` | 2 | Chrom-aware interval overlap between two Tables |
-| `annotate_peaks(peaks, gtf)` | 2 | Nearest gene + Promoter/Intragenic/Distal classification |
+| `annotate_peaks(peaks, gtf)` | 2 | Gene with the nearest TSS, `distance_to_tss`, and Promoter/Intragenic/Distal; nil when the chromosome has no gene |
 | `gene_id_map(gtf)` | 1 | Ensembl ID → gene name mapping Table |
 
 ```biolang

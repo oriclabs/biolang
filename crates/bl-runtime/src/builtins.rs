@@ -2399,6 +2399,10 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         "motif_count" => builtin_motif_count(&args),
         "consensus" => builtin_consensus(&args),
         "pwm" => builtin_pwm(&args),
+        // A matrix from pwm_from_seqs() is a Table; one from pwm() is a List.
+        "pwm_scan" if matches!(args.get(1), Some(Value::Table(_))) => {
+            crate::motif::call_motif_builtin("pwm_scan", args)
+        }
         "pwm_scan" => builtin_pwm_scan(&args),
         // ── Pipeline steps (F15) ─────────────────────────────────
         "pipeline_steps" => builtin_pipeline_steps(&args),

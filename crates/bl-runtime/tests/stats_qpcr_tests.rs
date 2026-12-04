@@ -247,10 +247,7 @@ fn pearson_correlation_zero_variance() {
     let y = float_list(&[1.0, 2.0, 3.0]);
     let result = call_statistics_builtin("pearson_correlation", vec![x, y]).unwrap();
     let r = extract_float(&result);
-    assert!(
-        r.abs() < 1e-10,
-        "expected r=0.0 for zero-variance x, got {r}"
-    );
+    assert!(r.is_nan(), "a constant x has no correlation, got {r}");
 }
 
 // ── qPCR: delta_ct ────────────────────────────────────────────────────

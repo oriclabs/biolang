@@ -99,9 +99,9 @@ fn test_qc_report() {
 }
 
 fn test_tss_score_is_centre_over_flanks() {
-  # 2001 positions around a TSS: background 1.0, and 5.0 in the 200 positions
-  # at the centre (indices 900 to 1099).
-  let signal = range(0, 2001) |> map(|i| if i >= 900 and i < 1100 { 5.0 } else { 1.0 })
+  # 2001 positions around a TSS: background 1.0, and 5.0 in the 201 positions
+  # at the centre (the TSS at index 1000 and 100 either side).
+  let signal = range(0, 2001) |> map(|i| if i >= 900 and i <= 1100 { 5.0 } else { 1.0 })
   assert near(cs.tss_score(signal), 5.0, 0.0000001)
   assert near(cs.tss_score(signal, flank=1000), 5.0, 0.0000001)
   # A flat profile has no enrichment.

@@ -63,24 +63,26 @@ fn test_obs_over_expected_divides_element_by_element() {
 
 fn test_insulation_dips_at_the_domain_border() {
   # Window 1: the score of bin i comes from the single contact (i-1, i):
-  # 8, 8, 2, 8 for bins 1 to 4, mean 6.5; score = log2(contact / mean + 1).
+  # 8, 8, 2, 8, 8 for bins 1 to 5, mean 6.8; score = log2(contact / mean).
   let s = hic.insulation(two_domains(), window=1)
   assert len(s) == 6
-  assert near(s[0], 0.0, 0.0000001), "no full window at the first bin"
-  assert near(s[1], 1.15754127698648, 0.0000001)
-  assert near(s[2], 1.15754127698648, 0.0000001)
-  assert near(s[3], 0.387023123109247, 0.0000001)
-  assert near(s[4], 1.15754127698648, 0.0000001)
+  assert s[0] == nil, "no window fits at the first bin"
+  assert near(s[1], 0.234465253637023, 0.0000001)
+  assert near(s[2], 0.234465253637023, 0.0000001)
+  assert near(s[3], -1.76553474636298, 0.0000001)
+  assert near(s[4], 0.234465253637023, 0.0000001)
+  assert near(s[5], 0.234465253637023, 0.0000001)
 }
 
 fn test_insulation_with_a_wider_window() {
   # Window 2: bin 2 sums rows 0-1 x columns 2-3 = 16, bin 3 sums rows 1-2 x
-  # columns 3-4 = 5; mean 10.5.
+  # columns 3-4 = 5, bin 4 sums rows 2-3 x columns 4-5 = 16; mean 37/3.
   let s = hic.insulation(two_domains(), 2)
-  assert near(s[2], 1.33560303178444, 0.0000001)
-  assert near(s[3], 0.561878887608115, 0.0000001)
-  # The default window of 10 does not fit a 6-bin matrix: every score is 0.
-  assert sum(hic.insulation(two_domains())) == 0.0
+  assert near(s[2], 0.375509135, 0.0000001)
+  assert near(s[3], -1.302562770, 0.0000001)
+  assert near(s[4], 0.375509135, 0.0000001)
+  # The default window of 10 does not fit a 6-bin matrix: no bin has a score.
+  assert len(filter(hic.insulation(two_domains()), |v| v != nil)) == 0
 }
 
 fn test_boundaries_are_local_minima_deep_enough() {

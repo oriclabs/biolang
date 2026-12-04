@@ -9637,19 +9637,20 @@
     },
     {
       "name": "log2_ratios",
-      "signature": "log2_ratios(arg1, arg2)",
+      "signature": "log2_ratios(arg1, arg2, arg3?)",
       "category": "runtime",
       "summary": "Registered BioLang builtin accepting 2 argument(s).",
       "parameters": [
         "arg1",
-        "arg2"
+        "arg2",
+        "arg3?"
       ],
       "returnType": null,
       "example": null,
       "arity": {
-        "kind": "exact",
+        "kind": "range",
         "minimum": 2,
-        "maximum": 2
+        "maximum": 3
       },
       "metadataQuality": "runtime"
     },
@@ -13022,20 +13023,21 @@
     },
     {
       "name": "protein_ttest",
-      "signature": "protein_ttest(arg1, arg2, arg3)",
+      "signature": "protein_ttest(arg1, arg2, arg3, arg4?)",
       "category": "runtime",
       "summary": "Registered BioLang builtin accepting 3 argument(s).",
       "parameters": [
         "arg1",
         "arg2",
-        "arg3"
+        "arg3",
+        "arg4?"
       ],
       "returnType": null,
       "example": null,
       "arity": {
-        "kind": "exact",
+        "kind": "range",
         "minimum": 3,
-        "maximum": 3
+        "maximum": 4
       },
       "metadataQuality": "runtime"
     },
@@ -19700,18 +19702,19 @@
     },
     {
       "name": "vj_usage",
-      "signature": "vj_usage(arg1)",
+      "signature": "vj_usage(arg1, arg2?)",
       "category": "runtime",
       "summary": "Registered BioLang builtin accepting 1 argument(s).",
       "parameters": [
-        "arg1"
+        "arg1",
+        "arg2?"
       ],
       "returnType": null,
       "example": null,
       "arity": {
-        "kind": "exact",
+        "kind": "range",
         "minimum": 1,
-        "maximum": 1
+        "maximum": 2
       },
       "metadataQuality": "runtime"
     },
@@ -19916,15 +19919,15 @@
     },
     {
       "name": "wnn_graph",
-      "signature": "wnn_graph(rna_edges, protein_edges, rna_weight) → List[Record]",
+      "signature": "wnn_graph(matrix_a, matrix_b, k) → Table",
       "category": "singlecell",
       "summary": "BioLang singlecell builtin.",
       "parameters": [
-        "rna_edges",
-        "protein_edges",
-        "rna_weight"
+        "matrix_a",
+        "matrix_b",
+        "k"
       ],
-      "returnType": "List[Record]",
+      "returnType": "Table",
       "example": null,
       "arity": {
         "kind": "exact",

@@ -34,7 +34,7 @@ fn summary(variants) {
 fn titv(table)            { titv_ratio(table) }
 
 # One value per variant, read from the INFO field. A variant whose INFO lacks
-# the field gets 0.0, which cannot be told apart from a real zero; use
+# the field gets nil. info_value reads one INFO string the same way; use
 # info_value to see the difference.
 fn afs(table, field="AF") { allele_freq(table, field) }
 

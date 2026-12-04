@@ -65,7 +65,50 @@ struct Node {
 
 fn parse_newick(s: &str) -> Result<Vec<Node>> {
     let s = s.trim().trim_end_matches(';');
-    let chars: Vec<char> = s.chars().collect();
+    // Drop [comments] and the white space around tokens; keep the inside of
+    // 'quoted labels' as written.
+    let mut cleaned = String::new();
+    let mut in_quote = false;
+    let mut in_comment = false;
+    for ch in s.chars() {
+        if in_quote {
+            if ch == '\'' {
+                in_quote = false;
+            } else {
+                // Punctuation inside a quoted label must not be read as tree
+                // structure; swap it for a private-use stand-in for now.
+                cleaned.push(match ch {
+                    '(' => '\u{E000}',
+                    ')' => '\u{E001}',
+                    ',' => '\u{E002}',
+                    ':' => '\u{E003}',
+                    ';' => '\u{E004}',
+                    other => other,
+                });
+            }
+        } else if in_comment {
+            if ch == ']' {
+                in_comment = false;
+            }
+        } else if ch == '\'' {
+            in_quote = true;
+        } else if ch == '[' {
+            in_comment = true;
+        } else if !ch.is_whitespace() {
+            cleaned.push(ch);
+        }
+    }
+    let unbalanced = || {
+        BioLangError::runtime(
+            ErrorKind::TypeError,
+            "nw_parse(): unbalanced parentheses".to_string(),
+            None,
+        )
+    };
+    if cleaned.matches('(').count() != cleaned.matches(')').count() {
+        return Err(unbalanced());
+    }
+    let chars: Vec<char> = cleaned.chars().collect();
     let mut nodes: Vec<Node> = Vec::new();
     let mut id_counter: i64 = 0;
     let mut stack: Vec<i64> = Vec::new(); // parent stack
@@ -152,7 +195,19 @@ fn parse_label_and_bl(chars: &[char], start: usize) -> (String, f64, usize) {
         }
         bl = bl_str.parse().unwrap_or(0.0);
     }
-    (label.trim().to_string(), bl, i - start)
+    let label: String = label
+        .trim()
+        .chars()
+        .map(|ch| match ch {
+            '\u{E000}' => '(',
+            '\u{E001}' => ')',
+            '\u{E002}' => ',',
+            '\u{E003}' => ':',
+            '\u{E004}' => ';',
+            other => other,
+        })
+        .collect();
+    (label, bl, i - start)
 }
 
 fn nodes_to_table(nodes: &[Node]) -> Value {

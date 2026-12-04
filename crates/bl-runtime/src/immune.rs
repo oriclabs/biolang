@@ -16,7 +16,7 @@ pub fn immune_builtin_list() -> Vec<(&'static str, Arity)> {
         ("parse_vdj", Arity::Exact(1)),
         ("clonotype_diversity", Arity::Exact(1)),
         ("clonal_expansion", Arity::Range(1, 2)),
-        ("vj_usage", Arity::Exact(1)),
+        ("vj_usage", Arity::Range(1, 2)),
         ("cdr3_length_dist", Arity::Exact(1)),
         ("shared_clones", Arity::Exact(1)),
     ]
@@ -95,27 +95,50 @@ const KNOWN_COLS: &[&str] = &[
 
 // ── parse_vdj ─────────────────────────────────────────────────────────
 
+/// Split one delimited line, honouring double-quoted fields (a quoted field
+/// may contain the separator; a doubled quote inside it is a literal quote).
+fn split_delimited(line: &str, sep: char) -> Vec<String> {
+    let mut fields = Vec::new();
+    let mut field = String::new();
+    let mut quoted = false;
+    let mut chars = line.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if quoted {
+            if ch == '"' {
+                if chars.peek() == Some(&'"') {
+                    field.push('"');
+                    chars.next();
+                } else {
+                    quoted = false;
+                }
+            } else {
+                field.push(ch);
+            }
+        } else if ch == '"' {
+            quoted = true;
+        } else if ch == sep {
+            fields.push(std::mem::take(&mut field));
+        } else {
+            field.push(ch);
+        }
+    }
+    fields.push(field);
+    fields
+}
+
 fn builtin_parse_vdj(args: Vec<Value>) -> Result<Value> {
     let text = require_str(&args[0], "parse_vdj")?;
+    let fail = |message: String| Err(BioLangError::runtime(ErrorKind::TypeError, message, None));
 
     let mut lines = text.lines();
     let header_line = match lines.next() {
-        Some(l) => l,
-        None => {
-            return Ok(Value::Table(Table::new(
-                vec!["error".to_string()],
-                vec![vec![Value::Str("empty input".to_string())]],
-            )))
-        }
+        Some(l) if !l.trim().is_empty() => l,
+        _ => return fail("parse_vdj(): the input is empty".to_string()),
     };
 
-    let sep = if header_line.contains('\t') {
-        '\t'
-    } else {
-        ','
-    };
-    let raw_headers: Vec<String> = header_line
-        .split(sep)
+    let sep = if header_line.contains('\t') { '\t' } else { ',' };
+    let raw_headers: Vec<String> = split_delimited(header_line, sep)
+        .into_iter()
         .map(|s| s.trim().to_string())
         .collect();
 
@@ -128,12 +151,10 @@ fn builtin_parse_vdj(args: Vec<Value>) -> Result<Value> {
         .collect();
 
     if keep_indices.is_empty() {
-        return Ok(Value::Table(Table::new(
-            vec!["error".to_string()],
-            vec![vec![Value::Str(
-                "no recognized VDJ columns found".to_string(),
-            )]],
-        )));
+        return fail(format!(
+            "parse_vdj(): none of the expected columns were found (such as barcode, cdr3, v_gene, j_gene); the header was: {}",
+            raw_headers.join(", ")
+        ));
     }
 
     let col_names: Vec<String> = keep_indices.iter().map(|(_, h)| h.clone()).collect();
@@ -143,13 +164,15 @@ fn builtin_parse_vdj(args: Vec<Value>) -> Result<Value> {
         if line.trim().is_empty() {
             continue;
         }
-        let parts: Vec<&str> = line.split(sep).collect();
+        let parts = split_delimited(line, sep);
         let row: Vec<Value> = keep_indices
             .iter()
             .map(|(ci, _)| {
-                let s = parts.get(*ci).copied().unwrap_or("").trim();
-                // reads/umis as Int if numeric
-                if s.chars().all(|c| c.is_ascii_digit()) && !s.is_empty() {
+                let s = parts.get(*ci).map(|s| s.trim()).unwrap_or("");
+                // 10x writes None where a contig has no CDR3 or gene call.
+                if s.is_empty() || s == "None" || s == "NA" {
+                    Value::Nil
+                } else if s.chars().all(|c| c.is_ascii_digit()) {
                     Value::Int(s.parse::<i64>().unwrap_or(0))
                 } else {
                     Value::Str(s.to_string())
@@ -179,6 +202,8 @@ fn builtin_clonotype_diversity(args: Vec<Value>) -> Result<Value> {
             )
         })?;
 
+    let barcode_col = table.columns.iter().position(|c| c == "barcode");
+    let mut cells: std::collections::HashSet<String> = std::collections::HashSet::new();
     let mut counts: HashMap<String, usize> = HashMap::new();
     for row in &table.rows {
         let cdr3 = match row.get(cdr3_col) {
@@ -186,10 +211,16 @@ fn builtin_clonotype_diversity(args: Vec<Value>) -> Result<Value> {
             _ => continue,
         };
         *counts.entry(cdr3).or_insert(0) += 1;
+        if let Some(Value::Str(barcode)) = barcode_col.and_then(|c| row.get(c)) {
+            cells.insert(barcode.clone());
+        }
     }
 
+    // Diversity is computed over sequences (one per contig row). A cell
+    // usually has two chains, so cells are counted apart, by barcode.
     let total: usize = counts.values().sum();
     let richness = counts.len();
+    let n_cells = if barcode_col.is_some() { cells.len() } else { total };
 
     if total == 0 {
         let mut rec = RecordMap::new();
@@ -198,6 +229,7 @@ fn builtin_clonotype_diversity(args: Vec<Value>) -> Result<Value> {
         rec.insert("chao1".to_string(), Value::Float(0.0));
         rec.insert("richness".to_string(), Value::Int(0));
         rec.insert("total_cells".to_string(), Value::Int(0));
+        rec.insert("total_sequences".to_string(), Value::Int(0));
         return Ok(Value::Record((rec).into()));
     }
 
@@ -233,7 +265,8 @@ fn builtin_clonotype_diversity(args: Vec<Value>) -> Result<Value> {
     rec.insert("simpson".to_string(), Value::Float(simpson));
     rec.insert("chao1".to_string(), Value::Float(chao1));
     rec.insert("richness".to_string(), Value::Int(richness as i64));
-    rec.insert("total_cells".to_string(), Value::Int(total as i64));
+    rec.insert("total_cells".to_string(), Value::Int(n_cells as i64));
+    rec.insert("total_sequences".to_string(), Value::Int(total as i64));
 
     Ok(Value::Record((rec).into()))
 }
@@ -311,19 +344,26 @@ fn builtin_clonal_expansion(args: Vec<Value>) -> Result<Value> {
 fn builtin_vj_usage(args: Vec<Value>) -> Result<Value> {
     let table = require_table(&args[0], "vj_usage")?;
 
-    // Try v_gene first, fall back to j_gene
-    let gene_col = table
-        .columns
-        .iter()
-        .position(|c| c == "v_gene")
-        .or_else(|| table.columns.iter().position(|c| c == "j_gene"))
-        .ok_or_else(|| {
-            BioLangError::runtime(
-                ErrorKind::NameError,
-                "vj_usage(): neither 'v_gene' nor 'j_gene' column found".to_string(),
+    // V genes by default; pass "j" (or "d", "c") for another segment.
+    let segment = match args.get(1) {
+        Some(Value::Str(s)) => s.to_ascii_lowercase(),
+        Some(_) => {
+            return Err(BioLangError::runtime(
+                ErrorKind::TypeError,
+                "vj_usage(): the segment must be \"v\", \"d\", \"j\" or \"c\"".to_string(),
                 None,
-            )
-        })?;
+            ))
+        }
+        None => "v".to_string(),
+    };
+    let wanted = format!("{}_gene", segment.trim_end_matches("_gene"));
+    let gene_col = table.columns.iter().position(|c| *c == wanted).ok_or_else(|| {
+        BioLangError::runtime(
+            ErrorKind::NameError,
+            format!("vj_usage(): column '{wanted}' not found"),
+            None,
+        )
+    })?;
 
     let mut counts: HashMap<String, usize> = HashMap::new();
     for row in &table.rows {
@@ -363,7 +403,8 @@ fn builtin_vj_usage(args: Vec<Value>) -> Result<Value> {
             Value::Int(n) => *n,
             _ => 0,
         };
-        cb.cmp(&ca)
+        // Most used first; equal counts in name order, not hash order.
+        cb.cmp(&ca).then_with(|| a[0].to_string().cmp(&b[0].to_string()))
     });
 
     Ok(Value::Table(Table::new(col_names, gene_rows)))

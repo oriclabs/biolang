@@ -4623,7 +4623,7 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
     ),
     (
         "wnn_graph",
-        "wnn_graph(rna_edges, protein_edges, rna_weight) → List[Record]",
+        "wnn_graph(matrix_a, matrix_b, k) → Table",
         "singlecell",
     ),
     (
