@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 /**
  * Build the browser runtime owned by the workbench and record what it was
- * built from. The website publisher copies this canonical module at deploy time.
+ * built from. The module is not committed: CI, the workbench publisher and the
+ * website publisher each run this script, and so does anyone who wants a local
+ * workbench or site preview.
  *
  * There were three manual steps here and each one had been forgotten at least
  * once: run wasm-pack, copy the output to desktop/public/wasm, and remember
@@ -67,4 +69,4 @@ writeFileSync(
   )}\n`,
 );
 console.log(`Recorded a fingerprint of ${fileCount} source files.`);
-console.log("\nCommit desktop/public/wasm and its fingerprint together.");
+console.log("\nThe module and its fingerprint are build output and are not committed.");

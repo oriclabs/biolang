@@ -71,9 +71,20 @@ jobs:
       - name: Build pack artifacts
         run: node scripts/build-packs.mjs
 
-      # The committed WASM module can lag the Rust sources without any gate
-      # noticing. Compare the workbench-owned module against its source; the
-      # website publisher copies that same module when assembling biolang.dev.
+      # The browser runtime is built here and is not committed. It is a 10 MB
+      # binary that changed with every runtime commit, and it was the largest
+      # single cause of this repository's size. Building it on every run also
+      # proves the browser build still compiles, which a committed copy never did.
+      - name: Install wasm-pack
+        uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-pack@0.14.0
+      - name: Build the browser runtime
+        run: |
+          rustup target add wasm32-unknown-unknown
+          node scripts/build-wasm.mjs
+      # The module just built must register exactly the builtins the source
+      # defines for the browser.
       - name: Check the browser runtime matches the source
         run: node scripts/check-wasm-fresh.mjs
 

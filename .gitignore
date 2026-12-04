@@ -188,3 +188,15 @@ __pycache__/
 # hosts it; a copy here would be a redistribution as well as gigabytes.
 /ctrl_raw/
 /stim_raw/
+
+# The browser runtime and the record of what it was built from. Build output:
+# CI and the publishers run scripts/build-wasm.mjs, and so do you for a local
+# workbench or site preview. It was committed until 1.7.1, and 78 versions of a
+# 10 MB binary came to about 100 MB of history.
+/desktop/public/wasm/
+/desktop/public/wasm-build-fingerprint.json
+
+# An old copy of the language reference's built HTML. The book builds into
+# website/books/language (see books/language/book.toml), and the website
+# publisher runs mdbook itself.
+/books/language/output/

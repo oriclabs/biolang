@@ -44,12 +44,20 @@ therefore reaches biolang.dev at the next poll, or through a manual website run.
 
 ### Generated Files
 
-Two committed artifacts are built from sources elsewhere in the tree:
-`desktop/src/generated` from the example packs and CLI metadata, and
-`desktop/public/wasm` from the browser runtime crates. The website publisher
-copies that wasm module; there is no second committed copy in this repository.
-Editing a source without rerunning its generator leaves a stale artifact that
-`cargo test` cannot see, so CI checks both.
+One committed artifact is built from sources elsewhere in the tree:
+`desktop/src/generated`, from the example packs and CLI metadata. Editing a
+source without rerunning its generator leaves a stale artifact that
+`cargo test` cannot see, so CI checks it.
+
+The browser runtime in `desktop/public/wasm` is build output and is not
+committed. CI, the workbench publisher and the website publisher each build it
+from the runtime crates. For a local workbench or site preview, build it once
+and again whenever the runtime changes (needs `wasm-pack` and the
+`wasm32-unknown-unknown` target):
+
+```bash
+node scripts/build-wasm.mjs
+```
 
 The same check compares `npm/package.json` against the workspace version in
 `Cargo.toml`. Nothing generates that file, but nothing synced it either, and it

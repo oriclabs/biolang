@@ -1,8 +1,7 @@
 #!/bin/sh
 #
-# Catch three things that CI would otherwise find minutes later:
+# Catch what CI would otherwise find minutes later:
 #   - generated files that no longer match their sources
-#   - a committed WASM module that no longer matches the runtime
 #   - published figures in the MSMB companion that have moved
 #
 # Enable with:
@@ -29,14 +28,11 @@ else
     node scripts/check-generated.mjs --version-only
 fi
 
-# Only when the runtime changed: rebuilding WASM is the expensive fix, and a
-# push that touches neither the Rust nor the statistics package cannot have
-# invalidated the module. packages/statistics/src belongs here because
-# browser_interpreter() embeds those .bl files, so they are fingerprinted too --
-# omitting them let cc70ce6 push a stale module and turn CI red.
-if ! git diff --quiet HEAD origin/main -- crates packages/statistics/src 2>/dev/null; then
-    node scripts/check-wasm-fresh.mjs
-fi
+# The browser runtime used to be checked here because it was committed, and a
+# push could carry a stale one. It is no longer in the repository: CI and the
+# site publishers build it from source, so there is nothing to fall behind.
+# To refresh your local copy for the workbench or a site preview:
+#   node scripts/build-wasm.mjs
 
 # The MSMB figure check used to run here. `00a624e` moved that book and
 # `scripts/check-msmb.mjs` to biolang-workflows and left this block behind
