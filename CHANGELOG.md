@@ -9,6 +9,28 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **Ctrl+C in the REPL now says how to leave, and a second press leaves.** It
+  used to print `^C` and nothing else, so a new user had no way to find
+  `:quit` or Ctrl+D from the prompt. A line typed in between starts the count
+  again, so clearing a mistyped line never quits.
+- **`quit`, `exit` and `help` work in the REPL without the colon.** `quit`
+  was reported as an undefined variable with the hint "did you mean 'cut'?",
+  and `exit` and `help` printed `<builtin exit>` and `<builtin help>`. A
+  variable you have given one of those names is still a variable.
+- **Ctrl+C while a statement is running stops the statement and keeps the
+  session**, with its variables and history. It used to end the process. A
+  single builtin that runs for a long time does not see the request until it
+  returns; a second Ctrl+C ends the process as before. A script piped in on
+  stdin is unaffected: there Ctrl+C still ends it at once.
+
+### Fixed
+
+- **Ctrl+C part-way through a multi-line statement discards it.** The REPL
+  ran the unfinished lines and reported a parse error for code the user had
+  just abandoned.
+
 ## [1.7.0] - 2026-12-04
 
 ### Added

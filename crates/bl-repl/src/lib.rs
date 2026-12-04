@@ -18,7 +18,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::io::{IsTerminal, Write};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
 const PROMPT: &str = "bl> ";
@@ -876,7 +876,29 @@ impl Repl {
         // when `_` is not set (let statements produce Nil, not a value)
         let mut last_let_var: Option<String> = None;
 
+        let mut quit_guard = QuitGuard::default();
+
+        // Ctrl+C while a statement is running stops the statement and keeps
+        // the session. At the prompt the line editor reads the key itself, so
+        // this handler only ever fires during a run. A script piped in on
+        // stdin is not a session to keep: there Ctrl+C ends the process as
+        // usual.
+        let stop = std::sync::Arc::new(AtomicBool::new(false));
+        if std::io::stdin().is_terminal() {
+            bl_runtime::interrupt::set_interrupt_flag(Some(stop.clone()));
+            let handler_flag = stop.clone();
+            let _ = ctrlc::set_handler(move || {
+                if request_stop(&handler_flag) {
+                    // A second press means the first was not seen: one
+                    // long-running builtin does not check for it.
+                    bl_runtime::tempfiles::cleanup_all();
+                    std::process::exit(130);
+                }
+            });
+        }
+
         loop {
+            stop.store(false, Ordering::Relaxed);
             let readline = if let Some(pl) = pending_line.take() {
                 Ok(pl)
             } else {
@@ -884,6 +906,7 @@ impl Repl {
             };
             match readline {
                 Ok(line) => {
+                    quit_guard.reset();
                     let trimmed = line.trim();
                     if trimmed.is_empty() {
                         continue;
@@ -1047,11 +1070,25 @@ impl Repl {
                         continue;
                     }
 
+                    // `quit`, `exit` and `help` typed without the colon mean
+                    // what they say, unless the session has given the name
+                    // a value of its own.
+                    let bound = self.interpreter.env().get(bare_name(trimmed), None).ok();
+                    match bare_command(trimmed, bound) {
+                        Some(BareCommand::Quit) => break,
+                        Some(BareCommand::Help) => {
+                            let _ = rl.add_history_entry(&line);
+                            self.cmd_help();
+                            continue;
+                        }
+                        None => {}
+                    }
+
                     // ── Build input (R-style: syntactic completeness) ──
 
                     // Leading pipe operator with no pending context → pipe from last result
                     let piped_from_last = trimmed.starts_with("|>") || trimmed.starts_with('~');
-                    let mut input = if piped_from_last {
+                    let input = if piped_from_last {
                         // Use `_` if defined, else fall back to the last `let` binding
                         let has_underscore = self
                             .interpreter
@@ -1070,46 +1107,25 @@ impl Repl {
                     } else {
                         line
                     };
+                    let mut input = input;
 
                     // Gather continuation lines while input is incomplete
                     // (unclosed delimiters, trailing |>, trailing operators,
                     //  block keywords without { )
-                    loop {
-                        if !needs_continuation(&input) {
-                            // Input looks complete — but peek for a |> continuation
-                            // so that multi-line pipe chains work:
-                            //   let x = expr
-                            //     |> map(...)
-                            //     |> filter(...)
-                            if !could_continue_with_pipe(&input) {
-                                break;
-                            }
-                            match rl.readline(CONTINUATION) {
-                                Ok(cont) => {
-                                    let ct = cont.trim();
-                                    if ct.starts_with("|>") || ct.starts_with('~') {
-                                        input.push('\n');
-                                        input.push_str(&cont);
-                                        // keep looping — might be more pipe stages
-                                    } else if ct.is_empty() {
-                                        // blank line ends the expression
-                                        break;
-                                    } else {
-                                        // Not a pipe continuation — save for next iteration
-                                        pending_line = Some(cont);
-                                        break;
-                                    }
-                                }
-                                Err(_) => break,
-                            }
-                        } else {
-                            match rl.readline(CONTINUATION) {
-                                Ok(cont) => {
-                                    input.push('\n');
-                                    input.push_str(&cont);
-                                }
-                                Err(_) => break,
-                            }
+                    match gather_continuation(input, &mut |prompt| rl.readline(prompt)) {
+                        Gathered::Complete {
+                            input: gathered,
+                            pending,
+                        } => {
+                            input = gathered;
+                            pending_line = pending;
+                        }
+                        // Ctrl+C part-way through a statement throws the
+                        // statement away; running half of it would only
+                        // report a parse error for code the user gave up on.
+                        Gathered::Cancelled => {
+                            println!("{DIM}(statement discarded){RESET}");
+                            continue;
                         }
                     }
 
@@ -1140,10 +1156,17 @@ impl Repl {
                         helper.refresh_from(&self.interpreter);
                     }
                 }
-                Err(ReadlineError::Interrupted) => {
-                    println!("^C");
-                    continue;
-                }
+                // Ctrl+C clears the line, as it does in a shell. On its own it
+                // also says how to leave, and a second press in a row leaves.
+                Err(ReadlineError::Interrupted) => match quit_guard.interrupt() {
+                    InterruptAction::Hint => {
+                        println!(
+                            "{DIM}(To quit, press Ctrl+C again or Ctrl+D, or type :quit){RESET}"
+                        );
+                        continue;
+                    }
+                    InterruptAction::Quit => break,
+                },
                 Err(ReadlineError::Eof) => break,
                 Err(err) => {
                     eprintln!("{RED}Error: {err}{RESET}");
@@ -1157,6 +1180,7 @@ impl Repl {
         }
 
         set_output_sink(None);
+        bl_runtime::interrupt::set_interrupt_flag(None);
 
         // Clean up any temp files from disk-backed operations (kmer_count, etc.)
         bl_runtime::tempfiles::cleanup_all();
@@ -1234,7 +1258,8 @@ impl Repl {
     fn cmd_help(&self) {
         println!("{BOLD}Commands:{RESET}");
         println!("  {CYAN}:help{RESET}  :h [fn]       Show this help, or details for a function");
-        println!("  {CYAN}:quit{RESET}  :q            Exit the REPL (or Ctrl+D)");
+        println!("  {CYAN}:quit{RESET}  :q            Exit the REPL (or Ctrl+D, or Ctrl+C twice)");
+        println!("  Ctrl+C                Clear the line, or stop a statement that is running");
         println!("  {CYAN}:env{RESET}                 Show user-defined variables");
         println!("  {CYAN}:type{RESET}  <expr>        Show the type of an expression");
         println!("  {CYAN}:builtins{RESET} [category]  List built-in functions (:fns alias)");
@@ -4927,6 +4952,141 @@ fn fn_signature(name: &str) -> Option<&'static str> {
 /// Or with a trailing backslash:
 ///   let passed = variants \
 ///     |> filter(|v| v.filter == "PASS")
+/// What a Ctrl+C at the prompt should do.
+#[derive(Debug, PartialEq, Eq)]
+enum InterruptAction {
+    /// Say how to quit.
+    Hint,
+    /// Leave the REPL.
+    Quit,
+}
+
+/// Counts Ctrl+C presses at the prompt: the first says how to quit, a second
+/// one straight after it quits. Any line entered in between starts over.
+#[derive(Default)]
+struct QuitGuard {
+    armed: bool,
+}
+
+impl QuitGuard {
+    fn interrupt(&mut self) -> InterruptAction {
+        if self.armed {
+            InterruptAction::Quit
+        } else {
+            self.armed = true;
+            InterruptAction::Hint
+        }
+    }
+
+    fn reset(&mut self) {
+        self.armed = false;
+    }
+}
+
+/// A REPL command typed as a plain word.
+#[derive(Debug, PartialEq, Eq)]
+enum BareCommand {
+    Quit,
+    Help,
+}
+
+/// The name a line would look up if it were one of the plain-word commands:
+/// the line itself, without an empty call.
+fn bare_name(line: &str) -> &str {
+    let line = line.trim();
+    line.strip_suffix("()").unwrap_or(line).trim_end()
+}
+
+/// Read `quit`, `exit` and `help` (and `quit()` / `exit()`) as the commands
+/// they name. `bound` is what the name currently holds in the session: a
+/// builtin or nothing leaves the word free to be a command, anything else is
+/// the user's own variable and is evaluated as usual.
+fn bare_command(line: &str, bound: Option<&Value>) -> Option<BareCommand> {
+    if !matches!(bound, None | Some(Value::NativeFunction { .. })) {
+        return None;
+    }
+    let called = line.trim().ends_with("()");
+    match bare_name(line) {
+        "quit" | "exit" => Some(BareCommand::Quit),
+        "help" if !called => Some(BareCommand::Help),
+        _ => None,
+    }
+}
+
+/// Record a Ctrl+C that arrived while a statement was running. Returns true
+/// when a stop had already been asked for and not acted on.
+fn request_stop(flag: &AtomicBool) -> bool {
+    flag.swap(true, Ordering::Relaxed)
+}
+
+/// The outcome of reading the rest of a multi-line statement.
+#[derive(Debug, PartialEq, Eq)]
+enum Gathered {
+    /// The whole statement, and a line read past its end that belongs to the
+    /// next prompt.
+    Complete {
+        input: String,
+        pending: Option<String>,
+    },
+    /// Ctrl+C: the statement is abandoned.
+    Cancelled,
+}
+
+/// Keep reading lines while `input` is incomplete (unclosed delimiters, a
+/// trailing operator, a block keyword without its brace) or is a pipe chain
+/// that may have further stages.
+fn gather_continuation(
+    mut input: String,
+    read: &mut dyn FnMut(&str) -> Result<String, ReadlineError>,
+) -> Gathered {
+    loop {
+        if !needs_continuation(&input) {
+            // Input looks complete — but peek for a |> continuation
+            // so that multi-line pipe chains work:
+            //   let x = expr
+            //     |> map(...)
+            //     |> filter(...)
+            if !could_continue_with_pipe(&input) {
+                break;
+            }
+            match read(CONTINUATION) {
+                Ok(cont) => {
+                    let ct = cont.trim();
+                    if ct.starts_with("|>") || ct.starts_with('~') {
+                        input.push('\n');
+                        input.push_str(&cont);
+                        // keep looping — might be more pipe stages
+                    } else if ct.is_empty() {
+                        // blank line ends the expression
+                        break;
+                    } else {
+                        // Not a pipe continuation — save for the next prompt
+                        return Gathered::Complete {
+                            input,
+                            pending: Some(cont),
+                        };
+                    }
+                }
+                Err(ReadlineError::Interrupted) => return Gathered::Cancelled,
+                Err(_) => break,
+            }
+        } else {
+            match read(CONTINUATION) {
+                Ok(cont) => {
+                    input.push('\n');
+                    input.push_str(&cont);
+                }
+                Err(ReadlineError::Interrupted) => return Gathered::Cancelled,
+                Err(_) => break,
+            }
+        }
+    }
+    Gathered::Complete {
+        input,
+        pending: None,
+    }
+}
+
 fn could_continue_with_pipe(input: &str) -> bool {
     // If we already have a multi-line pipe chain, keep accepting more |> lines
     let line_count = input.lines().count();
@@ -6198,5 +6358,127 @@ let b = 2"
         repl.export_named_value("selected", destination.to_str().unwrap());
         assert_eq!(std::fs::read_to_string(&destination).unwrap(), "[2,3]");
         std::fs::remove_file(destination).unwrap();
+    }
+
+    #[test]
+    fn first_ctrl_c_says_how_to_quit_and_a_second_one_quits() {
+        let mut guard = QuitGuard::default();
+        assert_eq!(guard.interrupt(), InterruptAction::Hint);
+        assert_eq!(guard.interrupt(), InterruptAction::Quit);
+    }
+
+    #[test]
+    fn a_line_typed_between_two_ctrl_c_presses_starts_the_count_again() {
+        let mut guard = QuitGuard::default();
+        assert_eq!(guard.interrupt(), InterruptAction::Hint);
+        guard.reset();
+        assert_eq!(guard.interrupt(), InterruptAction::Hint);
+    }
+
+    #[test]
+    fn quit_exit_and_help_work_without_the_colon() {
+        let interpreter = Interpreter::new();
+        let builtin_exit = interpreter.env().get("exit", None).ok();
+        let builtin_help = interpreter.env().get("help", None).ok();
+        assert!(builtin_exit.is_some() && builtin_help.is_some());
+
+        assert_eq!(bare_command("quit", None), Some(BareCommand::Quit));
+        assert_eq!(bare_command("  quit  ", None), Some(BareCommand::Quit));
+        assert_eq!(bare_command("quit()", None), Some(BareCommand::Quit));
+        assert_eq!(bare_command("exit", builtin_exit), Some(BareCommand::Quit));
+        assert_eq!(bare_command("exit()", builtin_exit), Some(BareCommand::Quit));
+        assert_eq!(bare_command("help", builtin_help), Some(BareCommand::Help));
+
+        // An exit status is the program's business, and so is anything longer.
+        assert_eq!(bare_command("exit(2)", builtin_exit), None);
+        assert_eq!(bare_command("quit + 1", None), None);
+        assert_eq!(bare_command("helper", None), None);
+    }
+
+    #[test]
+    fn a_variable_named_quit_is_still_a_variable() {
+        let mine = Value::Int(3);
+        assert_eq!(bare_command("quit", Some(&mine)), None);
+        assert_eq!(bare_command("help", Some(&mine)), None);
+    }
+
+    #[test]
+    fn ctrl_c_on_a_continuation_line_abandons_the_statement() {
+        let mut lines = vec![Err(ReadlineError::Interrupted)].into_iter();
+        let gathered = gather_continuation("let x = [1,".to_string(), &mut |_| {
+            lines.next().expect("one read")
+        });
+        assert_eq!(gathered, Gathered::Cancelled);
+    }
+
+    #[test]
+    fn ctrl_c_while_a_pipe_chain_waits_for_its_next_stage_abandons_it() {
+        let mut lines = vec![
+            Ok("  |> map(|v| v * 2)".to_string()),
+            Err(ReadlineError::Interrupted),
+        ]
+        .into_iter();
+        let gathered = gather_continuation("[1, 2] |>".to_string(), &mut |_| {
+            lines.next().expect("two reads")
+        });
+        assert_eq!(gathered, Gathered::Cancelled);
+    }
+
+    #[test]
+    fn continuation_lines_join_until_the_statement_is_complete() {
+        let mut lines = vec![Ok("2]".to_string())].into_iter();
+        let gathered = gather_continuation("let x = [1,".to_string(), &mut |_| {
+            lines.next().expect("one read")
+        });
+        assert_eq!(
+            gathered,
+            Gathered::Complete {
+                input: "let x = [1,\n2]".to_string(),
+                pending: None
+            }
+        );
+    }
+
+    #[test]
+    fn end_of_input_on_a_continuation_line_runs_what_was_typed() {
+        // A script piped in on stdin ends this way; its last statement still runs.
+        let mut lines = vec![Err(ReadlineError::Eof)].into_iter();
+        let gathered = gather_continuation("let x = [1,".to_string(), &mut |_| {
+            lines.next().expect("one read")
+        });
+        assert_eq!(
+            gathered,
+            Gathered::Complete {
+                input: "let x = [1,".to_string(),
+                pending: None
+            }
+        );
+    }
+
+    #[test]
+    fn a_line_that_is_not_a_pipe_stage_is_kept_for_the_next_prompt() {
+        let mut lines = vec![
+            Ok("  |> sum()".to_string()),
+            Ok("let y = 2".to_string()),
+        ]
+        .into_iter();
+        let gathered = gather_continuation("[1, 2] |>".to_string(), &mut |_| {
+            lines.next().expect("two reads")
+        });
+        assert_eq!(
+            gathered,
+            Gathered::Complete {
+                input: "[1, 2] |>\n  |> sum()".to_string(),
+                pending: Some("let y = 2".to_string())
+            }
+        );
+    }
+
+    #[test]
+    fn ctrl_c_during_a_run_asks_it_to_stop_and_a_second_one_gives_up_waiting() {
+        let flag = AtomicBool::new(false);
+        assert!(!request_stop(&flag), "the first press only asks");
+        assert!(flag.load(Ordering::Relaxed));
+        assert!(request_stop(&flag), "the second press ends the process");
     }
 }
