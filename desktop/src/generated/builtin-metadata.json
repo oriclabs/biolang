@@ -8773,7 +8773,7 @@
       "arity": {
         "kind": "range",
         "minimum": 1,
-        "maximum": 2
+        "maximum": 3
       },
       "metadataQuality": "curated"
     },
@@ -8849,19 +8849,20 @@
     },
     {
       "name": "kendall",
-      "signature": "kendall(arg1, arg2)",
+      "signature": "kendall(arg1, arg2, arg3?)",
       "category": "runtime",
       "summary": "Registered BioLang builtin accepting 2 argument(s).",
       "parameters": [
         "arg1",
-        "arg2"
+        "arg2",
+        "arg3?"
       ],
       "returnType": null,
       "example": null,
       "arity": {
-        "kind": "exact",
+        "kind": "range",
         "minimum": 2,
-        "maximum": 2
+        "maximum": 3
       },
       "metadataQuality": "runtime"
     },
@@ -16230,19 +16231,20 @@
     },
     {
       "name": "spearman",
-      "signature": "spearman(arg1, arg2)",
+      "signature": "spearman(arg1, arg2, arg3?)",
       "category": "runtime",
       "summary": "Registered BioLang builtin accepting 2 argument(s).",
       "parameters": [
         "arg1",
-        "arg2"
+        "arg2",
+        "arg3?"
       ],
       "returnType": null,
       "example": null,
       "arity": {
-        "kind": "exact",
+        "kind": "range",
         "minimum": 2,
-        "maximum": 2
+        "maximum": 3
       },
       "metadataQuality": "runtime"
     },

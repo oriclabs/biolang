@@ -100,12 +100,28 @@ fn kappa(counts, options = ({})) {
     let expected = sum(map(range(0, k), |i| row_share[i] * col_share[i]))
     assert expected < 1.0, "kappa is undefined when both raters used a single category"
     let value = (observed - expected) / (1.0 - expected)
-    let se = sqrt(observed * (1.0 - observed) / (n * (1.0 - expected) * (1.0 - expected)))
+    # The large-sample standard error of Fleiss, Cohen and Everitt (1969),
+    # which is what R's vcd::Kappa reports. The shorter textbook formula,
+    # sqrt(po (1 - po) / (n (1 - pe)^2)), ignores where the disagreements fall.
+    let share = |i, j| float(counts[i][j]) / n
+    let on_diagonal = sum(map(range(0, k), |i| {
+        let term = (1.0 - expected) - (row_share[i] + col_share[i]) * (1.0 - observed)
+        share(i, i) * term * term
+    }))
+    let off_diagonal = sum(map(range(0, k), |i| sum(map(range(0, k), |j| {
+        if i == j { 0.0 } else {
+            let margin = col_share[i] + row_share[j]
+            share(i, j) * margin * margin
+        }
+    })))) * (1.0 - observed) * (1.0 - observed)
+    let correction = observed * expected - 2.0 * expected + observed
+    let variance = (on_diagonal + off_diagonal - correction * correction) / (n * pow(1.0 - expected, 4))
+    let se = sqrt(max(variance, 0.0))
     {
         kappa: value, lower: value - z * se, upper: value + z * se,
         observed_agreement: observed, chance_agreement: expected, subjects: int(n),
         confidence_level: level,
-        method: "Cohen's kappa, unweighted; simple large-sample standard error"
+        method: "Cohen's kappa, unweighted; large-sample standard error (Fleiss, Cohen and Everitt 1969)"
     }
 }
 

@@ -122,3 +122,103 @@ fn ks_test_is_exact_when_values_repeat() {
 fn ks_statistic_is_measured_between_runs_of_equal_values() {
     assert_r("statistic", "ks_test([1, 2, 2, 3, 5, 6, 8], [2, 4, 6, 6, 7, 9, 10, 11]).statistic", 0.464285714286);
 }
+
+const CARS: &str = "let x = table({wt: [2.62, 2.32, 3.215, 3.44, 3.46, 3.57, 3.19, 3.15, 3.44, 3.44, 4.07, 1.615, 1.835, 2.465, 3.52], hp: [110, 93, 110, 175, 105, 245, 62, 95, 123, 123, 180, 52, 65, 97, 150]})\nlet y = [21.0, 22.8, 21.4, 18.7, 18.1, 14.3, 24.4, 22.8, 19.2, 17.8, 16.4, 30.4, 33.9, 21.5, 45.5]\nlet m = stats_multiple_linear_diagnostics(x, y, {include_values: true})\n";
+
+/// confint(lm(y ~ hp + wt)) and predict(..., interval = ). The intervals
+/// used a normal multiplier beside t-based p-values, which made them too
+/// narrow in a small sample: 16.6 to 54.2 for the intercept where R gives
+/// 14.5 to 56.3 with 12 residual degrees of freedom.
+#[test]
+fn multiple_regression_intervals_use_the_t_distribution() {
+    assert_r("intercept lower", &format!("{CARS}m.coefficients[0].confidence_lower"), 14.545133944);
+    assert_r("intercept upper", &format!("{CARS}m.coefficients[0].confidence_upper"), 56.275676437);
+    assert_r("wt lower", &format!("{CARS}m.coefficients[2].confidence_lower"), -12.0117191596);
+    assert_r("fitted", &format!("{CARS}m.fitted_intervals[0].fitted"), 24.6301694113);
+    assert_r("mean lower", &format!("{CARS}m.fitted_intervals[0].mean_lower"), 19.2638726723);
+    assert_r("mean upper", &format!("{CARS}m.fitted_intervals[0].mean_upper"), 29.9964661502);
+    assert_r("prediction lower", &format!("{CARS}m.fitted_intervals[0].prediction_lower"), 6.64877007378);
+    assert_r("prediction upper", &format!("{CARS}m.fitted_intervals[0].prediction_upper"), 42.6115687487);
+}
+
+/// qnorm(0.975) / sqrt(n), not 1.96 / sqrt(n).
+#[test]
+fn autocorrelation_threshold_uses_the_exact_normal_quantile() {
+    let code = "stats_time_series_diagnostics([1.2, 3.4, 2.2, 5.9, 4.1, 7.7, 6.3, 9.8, 8.0, 11.5, 10.1, 3.3]).approximate_acf_review_threshold";
+    assert_r("threshold", code, 0.565792867038);
+}
+
+/// Resampling methods have no value to match digit for digit, but they do
+/// have known answers. Of the 252 ways to split these ten values five and
+/// five, 48 give a mean difference at least as large as the one observed.
+#[test]
+fn permutation_test_approaches_the_exact_p_value() {
+    let p = number("permutation_test([1, 4, 6, 9, 5], [3, 7, 8, 12, 10.5], \"mean_diff\", 40000).p_value");
+    let exact = 48.0 / 252.0;
+    assert!((p - exact).abs() < 0.012, "permutation p {p}, exact {exact}");
+}
+
+/// The bootstrap standard error of a mean is sqrt(sum((x - mean)^2)) / n.
+#[test]
+fn bootstrap_standard_error_of_a_mean_approaches_theory() {
+    let se = number("bootstrap([1.2, 3.4, 2.2, 5.9, 4.1, 7.7, 6.3, 9.8, 8.0, 11.5, 10.1, 3.3], \"mean\", 40000).se");
+    let theory = 0.925872336412;
+    assert!((se - theory).abs() < 0.03 * theory, "bootstrap se {se}, theory {theory}");
+}
+
+const SURVIVAL: &str = "let t = [5, 8, 12, 15, 20, 22, 30, 31, 40, 44, 51, 60]\nlet e = [1, 1, 0, 1, 1, 0, 1, 1, 1, 0, 1, 1]\n";
+
+/// survfit(..., conf.type = "log") is R's default interval, and "log-log" the
+/// other common one. Both are now available beside the plain interval.
+#[test]
+fn kaplan_meier_offers_the_log_and_log_log_intervals() {
+    let log = format!("{SURVIVAL}let k = kaplan_meier(t, e, {{interval: \"log\"}})\n");
+    assert_r("log lower 0", &format!("{log}k.ci_lower[0]"), 0.77290097369);
+    assert_r("log lower 6", &format!("{log}k.ci_lower[6]"), 0.130582665609);
+    assert_r("log upper 3", &format!("{log}k.ci_upper[3]"), 0.997615499879);
+    assert_r("log upper capped", &format!("{log}k.ci_upper[1]"), 1.0);
+    let loglog = format!("{SURVIVAL}let k = kaplan_meier(t, e, {{interval: \"log-log\"}})\n");
+    assert_r("log-log lower 0", &format!("{loglog}k.ci_lower[0]"), 0.538977180571);
+    assert_r("log-log upper 0", &format!("{loglog}k.ci_upper[0]"), 0.9878255654);
+    assert_r("log-log lower 7", &format!("{loglog}k.ci_lower[7]"), 0.0108410698312);
+    assert_r("log-log upper 7", &format!("{loglog}k.ci_upper[7]"), 0.480916827773);
+    // The default is unchanged.
+    assert_r("plain", &format!("{SURVIVAL}kaplan_meier(t, e).ci_lower[0]"), 0.760289779248);
+    assert!(run(&format!("{SURVIVAL}kaplan_meier(t, e, {{interval: \"wide\"}})")).is_err());
+}
+
+const X30: &str = "[-0.961933, -0.292526, 0.258788, -1.152132, 0.195783, 0.030124, 0.085418, 1.116610, -1.218857, 1.267369, -0.744782, -1.131219, -0.716358, 0.252652, 0.152046, -0.307656, -0.953017, -0.648243, 1.224314, 0.199812, -0.578484, -0.942301, -0.203728, -1.666475, -0.484455, -0.741073, 1.160616, 1.012067, -0.072078, -1.136782]";
+const Y30: &str = "[0.612045, 0.764013, 0.805352, 0.390863, -0.293395, 0.714553, 1.325983, 0.373235, -1.344941, 1.173972, 0.563072, -0.649829, 1.483977, -0.718798, 0.394051, -2.357698, -0.448110, 0.936392, -0.088252, -0.839223, 0.553294, -1.092131, 0.205967, -2.237206, -1.556762, -0.675873, -0.687307, 1.665763, 0.895833, -1.126177]";
+
+/// cor.test(x, y, method = , exact = TRUE). The large-sample p-value stays
+/// the default; `{exact: true}` gives what R reports for small samples.
+#[test]
+fn rank_correlations_offer_the_exact_p_value() {
+    let u = "[1.2, 3.4, 2.2, 5.9, 4.1, 7.7, 6.3, 9.8, 8.0, 11.5, 10.1, 3.3]";
+    let w = "[2.1, 2.9, 4.0, 4.4, 6.5, 6.1, 9.2, 8.3, 10.9, 9.9, 13.2, 5.0]";
+    let a = "[3.1, 1.2, 5.5, 4.0, 2.2, 6.9, 0.4]";
+    let b = "[2.0, 3.3, 1.1, 2.9, 4.8, 0.2, 5.1]";
+    let x9 = "[1, 2, 3, 4, 5, 6, 7, 8, 9]";
+    let y9 = "[2, 1, 4, 3, 7, 5, 6, 9, 8]";
+    let x10 = "[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]";
+    let y10 = "[2, 1, 4, 3, 7, 5, 6, 10, 8, 9]";
+    let cases = [
+        ("kendall", u, w, 0.000974481087328),
+        ("spearman", u, w, 0.000443302209472),
+        ("kendall", a, b, 0.0107142857143),
+        ("spearman", a, b, 0.00674603174603),
+        ("kendall", x9, y9, 0.00588624338624),
+        ("spearman", x9, y9, 0.00202821869489),
+        ("kendall", x10, y10, 0.00221285273369),
+        ("spearman", x10, y10, 0.000880224994754),
+        ("kendall", X30, Y30, 0.0803121241534),
+        ("spearman", X30, Y30, 0.0722339782749),
+    ];
+    for (function, x, y, expected) in cases {
+        assert_r(&format!("{function} n={}", x.split(',').count()), &format!("{function}({x}, {y}, {{exact: true}}).p_value"), expected);
+    }
+    // The default is unchanged, and ties are refused, not approximated.
+    let default = number(&format!("spearman({u}, {w}).p_value"));
+    assert!((default - 0.000259811849861).abs() < 1e-9, "{default}");
+    assert!(run("kendall([1, 2, 2, 4], [3, 1, 4, 2], {exact: true})").unwrap_err().contains("ties"));
+}

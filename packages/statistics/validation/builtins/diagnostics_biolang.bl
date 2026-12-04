@@ -1,0 +1,65 @@
+import "statistics" as stat
+fn emit(prefix, v) {
+  let t = type(v)
+  if t == "Float" || t == "Int" {
+    print("@" + prefix + " " + str(v) + "\n")
+  } else if t == "Record" {
+    for k in keys(v) { emit(prefix + "." + k, v[k]) }
+  } else if t == "List" {
+    let i = 0
+    for item in v {
+      emit(prefix + "." + str(i), item)
+      i = i + 1
+    }
+  }
+}
+fn run(name, f) {
+  let r = try { f() } catch e { nil }
+  if r == nil { print("!" + name + " failed" + "\n") }
+  emit(name, r)
+}
+fn cols(name, t, fields) {
+  emit(name, t)
+}
+let u = [1.2, 3.4, 2.2, 5.9, 4.1, 7.7, 6.3, 9.8, 8.0, 11.5, 10.1, 3.3]
+let w = [2.1, 2.9, 4.0, 4.4, 6.5, 6.1, 9.2, 8.3, 10.9, 9.9, 13.2, 25.0]
+let x = table({wt: [2.62, 2.32, 3.215, 3.44, 3.46, 3.57, 3.19, 3.15, 3.44, 3.44, 4.07, 1.615, 1.835, 2.465, 3.52], hp: [110, 93, 110, 175, 105, 245, 62, 95, 123, 123, 180, 52, 65, 97, 150]})
+let y = [21.0, 22.8, 21.4, 18.7, 18.1, 14.3, 24.4, 22.8, 19.2, 17.8, 16.4, 30.4, 33.9, 21.5, 45.5]
+run("risk", || stat.risk_comparison(12, 5, 7, 14, {}))
+run("risk90", || stat.risk_comparison(30, 70, 18, 82, {confidence: 0.9}))
+run("kappa", || stat.kappa([[20, 5, 2], [3, 15, 4], [1, 6, 18]], {}))
+run("kappa2", || stat.kappa([[40, 9], [6, 45]], {}))
+run("loa", || stat.limits_of_agreement(u, w, {}))
+run("pred_int", || stat.prediction_interval([0.2, 0.9, -0.3, 0.4, 0.6], [0.04, 0.09, 0.02, 0.06, 0.05], {}))
+run("prop_ci", || stat.proportion_ci(3, 40, {}))
+run("mean_ci", || stat.mean_ci(u, {confidence: 0.99}))
+let lin = stats_linear_diagnostics(u, w)
+run("lin", || {slope: lin.slope, intercept: lin.intercept, cook: lin.cook_distances, max_cook: lin.maximum_cook_distance, mse: lin.residual_mse, dw: lin.durbin_watson_in_observation_order, qq: lin.normal_qq_correlation, residuals: lin.residuals, fitted: lin.fitted})
+let ml = stats_multiple_linear_diagnostics(x, y, {})
+run("mlin", || {r2: ml.r_squared, adj: ml.adjusted_r_squared, max_cook: ml.maximum_cook_distance, max_vif: ml.maximum_vif, mse: ml.residual_mse, dw: ml.durbin_watson_in_observation_order, df: ml.degrees_freedom, qq: ml.normal_qq_correlation})
+cols("mlin.coef", ml.coefficients, ["estimate", "standard_error", "p_value", "confidence_lower", "confidence_upper"])
+let rb = stats_robust_linear_diagnostics(x, y, {})
+run("rob", || {scale: rb.scale, min_weight: rb.minimum_weight})
+cols("rob.coef", rb.coefficients, ["huber_estimate", "ols_estimate"])
+let ws = stats_weighted_summary(u, [1, 2, 1, 3, 1, 2, 2, 1, 4, 1, 1, 2])
+run("wsum", || {mean: ws.weighted_mean, variance: ws.weighted_variance, sd: ws.weighted_sd, neff: ws.effective_sample_size, deff: ws.unequal_weight_design_effect, median: ws.weighted_median, q1: ws.weighted_q1, q3: ws.weighted_q3, max_share: ws.maximum_weight_share})
+let ts = stats_time_series_diagnostics(u)
+run("ts", || {q: ts.ljung_box_q, p: ts.ljung_box_p_value, order_cor: ts.order_correlation, trend: ts.trend_per_observation, trend_intercept: ts.trend_intercept, diff_mean: ts.first_difference_mean, diff_sd: ts.first_difference_sd, threshold: ts.approximate_acf_review_threshold})
+cols("ts.acf", ts.autocorrelations, ["autocorrelation"])
+let cl = stats_cluster_diagnostics(u, ["a", "a", "a", "b", "b", "b", "c", "c", "c", "d", "d", "d"])
+run("clus", || {icc: cl.intraclass_correlation, msb: cl.between_cluster_mean_square, deff: cl.approximate_unequal_independence_design_effect, neff: cl.approximate_effective_sample_size, grand: cl.grand_mean})
+let cu = stats_cluster_diagnostics(u, ["a", "a", "a", "a", "a", "b", "b", "c", "c", "c", "d", "d"])
+run("clus_unbal", || {icc: cu.intraclass_correlation, msb: cu.between_cluster_mean_square, size: cu.effective_cluster_size})
+let rl = stats_relationship(u, w)
+run("rel", || {pearson: rl.pearson, spearman: rl.spearman, slope: rl.slope, intercept: rl.intercept, r2: rl.r_squared})
+let sh = stats_shape(w)
+run("shape", || {skew: sh.summary.skewness, kurt: sh.evidence.excess_kurtosis, qq: sh.evidence.normal_qq_correlation, iqr: sh.summary.iqr, mad: sh.summary.mad, q1: sh.summary.q1, q3: sh.summary.q3, sd: sh.summary.sd, variance: sh.summary.variance})
+let cp = stats_compare(concat(u, w), concat(map(u, |v| "a"), map(w, |v| "b")), {})
+run("cmp", || {variance_ratio: cp.variance_ratio})
+let st = [5, 8, 12, 15, 20, 22, 30, 31, 40, 44, 51, 60]
+let se = [1, 1, 0, 1, 1, 0, 1, 1, 1, 0, 1, 1]
+run("km_log", || kaplan_meier(st, se, {interval: "log"}))
+run("km_loglog", || kaplan_meier(st, se, {interval: "log-log"}))
+let w5 = [2.1, 2.9, 4.0, 4.4, 6.5, 6.1, 9.2, 8.3, 10.9, 9.9, 13.2, 5.0]
+run("spearman_exact", || spearman(u, w5, {exact: true}))
+run("kendall_exact", || kendall(u, w5, {exact: true}))

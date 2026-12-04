@@ -11997,7 +11997,13 @@ fn multiple_linear_diagnostics(args: Vec<Value>) -> Result<Value> {
             None,
         ));
     }
-    let critical = bl_core::bio_core::stats_ops::normal_quantile((1.0 + confidence) / 2.0);
+    // The t quantile on the residual degrees of freedom, as the p-values
+    // already use. A normal multiplier here made every interval too narrow
+    // in a small sample.
+    let critical = bl_core::bio_core::stats_ops::students_t_quantile(
+        (1.0 + confidence) / 2.0,
+        degrees_freedom as f64,
+    );
     let mut coefficient_rows = Vec::new();
     let mut max_vif = 0.0_f64;
     for index in 0..=p {
@@ -12294,7 +12300,7 @@ fn multiple_linear_diagnostics(args: Vec<Value>) -> Result<Value> {
         ("validation_rmse", number(validation_rmse)),
         ("validation_mae", number(validation_mae)),
         ("confidence", Value::Float(confidence)),
-        ("interval_method", text("large-sample normal approximation")),
+        ("interval_method", text("t distribution on the residual degrees of freedom")),
         ("fitted_intervals", list(fitted_intervals)),
         ("issues", list(issues)),
         ("input_modified", Value::Bool(false)),
@@ -12302,7 +12308,7 @@ fn multiple_linear_diagnostics(args: Vec<Value>) -> Result<Value> {
             "limitations",
             string_list([
                 "Categorical predictors use first-observed treatment contrasts; inspect the returned encoding before interpretation.",
-                "Confidence and prediction intervals use a large-sample normal critical value rather than a finite-sample t critical value.",
+                "Confidence and prediction intervals assume independent errors with constant variance; check the residual diagnostics before relying on them.",
                 "Deterministic folds estimate predictive error but do not replace external validation; set validation_group_column for subjects, sites, batches, or other non-independent rows.",
                 "Residual checks cannot establish causal interpretation, correct functional form, independence, or absence of measurement error.",
             ]),
@@ -13116,7 +13122,7 @@ fn time_series_diagnostics(args: Vec<Value>) -> Result<Value> {
         .sum::<f64>()
         / (differences.len() - 1) as f64)
         .sqrt();
-    let threshold = 1.96 / (n as f64).sqrt();
+    let threshold = bl_core::bio_core::stats_ops::normal_quantile(0.975) / (n as f64).sqrt();
     let notable_lags = acf_values
         .iter()
         .enumerate()

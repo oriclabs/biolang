@@ -2818,6 +2818,22 @@ pub fn kolmogorov_smirnov(sample1: &[f64], sample2: &[f64]) -> Result<KsTestResu
 }
 
 pub fn kaplan_meier(times: &[f64], events: &[bool]) -> Result<KaplanMeierResult, String> {
+    kaplan_meier_with_interval(times, events, "plain")
+}
+
+/// Kaplan-Meier with a chosen 95% interval: "plain" (survival plus or minus
+/// z standard errors), "log" (R's default) or "log-log". The last two keep
+/// the limits inside 0 to 1 without clipping.
+pub fn kaplan_meier_with_interval(
+    times: &[f64],
+    events: &[bool],
+    interval: &str,
+) -> Result<KaplanMeierResult, String> {
+    if !matches!(interval, "plain" | "log" | "log-log") {
+        return Err(format!(
+            "unknown interval '{interval}'; expected \"plain\", \"log\" or \"log-log\""
+        ));
+    }
     if times.len() != events.len() || times.is_empty() {
         return Err("times and events must have same non-zero length".into());
     }
@@ -2861,8 +2877,24 @@ pub fn kaplan_meier(times: &[f64], events: &[bool]) -> Result<KaplanMeierResult,
             let z = normal_quantile(0.975);
             result_times.push(t);
             survival.push(s);
-            ci_lower.push((s - z * se).max(0.0));
-            ci_upper.push((s + z * se).min(1.0));
+            // Standard error of log(S), from Greenwood's sum.
+            let log_se = var_sum.sqrt();
+            let (lower, upper) = if s <= 0.0 {
+                (0.0, 0.0)
+            } else {
+                match interval {
+                    "log" => (s * (-z * log_se).exp(), (s * (z * log_se).exp()).min(1.0)),
+                    "log-log" if s < 1.0 => {
+                        let shift = z * log_se / s.ln();
+                        let centre = (-s.ln()).ln();
+                        ((-(centre - shift).exp()).exp(), (-(centre + shift).exp()).exp())
+                    }
+                    "log-log" => (1.0, 1.0),
+                    _ => ((s - z * se).max(0.0), (s + z * se).min(1.0)),
+                }
+            };
+            ci_lower.push(lower);
+            ci_upper.push(upper);
             at_risk_vec.push(n_at_risk);
         }
         n_at_risk -= d + c;
@@ -3538,4 +3570,143 @@ pub fn exponential_cdf(x: f64, rate: f64) -> f64 {
     } else {
         1.0 - (-rate * x).exp()
     }
+}
+
+fn has_ties(values: &[f64]) -> bool {
+    let mut sorted = values.to_vec();
+    sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    sorted.windows(2).any(|pair| pair[0] == pair[1])
+}
+
+/// Exact two-sided p-value for Kendall's tau, as R's `cor.test` reports for
+/// fewer than 50 pairs without ties. Under independence the number of
+/// concordant pairs is distributed as the number of inversions of a random
+/// permutation, which is built up one element at a time.
+pub fn kendall_exact_p_value(x: &[f64], y: &[f64]) -> Result<f64, String> {
+    let n = x.len();
+    if n != y.len() || n < 2 {
+        return Err("x and y must have the same length and at least 2 observations".into());
+    }
+    if has_ties(x) || has_ties(y) {
+        return Err("an exact p-value needs data without ties".into());
+    }
+    if n >= 50 {
+        return Err("an exact p-value is available for fewer than 50 pairs".into());
+    }
+    let mut concordant = 0usize;
+    for i in 0..n {
+        for j in (i + 1)..n {
+            if (x[i] - x[j]) * (y[i] - y[j]) > 0.0 {
+                concordant += 1;
+            }
+        }
+    }
+    let pairs = n * (n - 1) / 2;
+    let mut probability = vec![0.0f64; pairs + 1];
+    probability[0] = 1.0;
+    let mut top = 0usize;
+    for size in 2..=n {
+        let mut next = vec![0.0f64; pairs + 1];
+        for (k, &p) in probability.iter().enumerate().take(top + 1) {
+            if p > 0.0 {
+                for extra in 0..size {
+                    next[k + extra] += p / size as f64;
+                }
+            }
+        }
+        top += size - 1;
+        probability = next;
+    }
+    let at_most: f64 = probability[..=concordant].iter().sum();
+    let at_least: f64 = probability[concordant..].iter().sum();
+    Ok((2.0 * at_most.min(at_least)).min(1.0))
+}
+
+/// P(sum of squared rank differences >= `threshold`) for `n` pairs under
+/// independence: by counting every permutation up to n = 9, and by the
+/// Edgeworth series of Best and Roberts (Algorithm AS 89) beyond, which is
+/// what R's `cor.test` uses.
+fn spearman_upper_tail(n: usize, threshold: f64) -> f64 {
+    let n_f = n as f64;
+    let maximum = (n_f * n_f * n_f - n_f) / 3.0;
+    if threshold <= 0.0 {
+        return 1.0;
+    }
+    if threshold > maximum {
+        return 0.0;
+    }
+    if n <= 9 {
+        // Heap's algorithm over the permutations of 0..n.
+        let mut perm: Vec<usize> = (0..n).collect();
+        let mut counters = vec![0usize; n];
+        let mut total = 0u64;
+        let mut hits = 0u64;
+        let mut score = |perm: &[usize]| {
+            let d2: usize = perm
+                .iter()
+                .enumerate()
+                .map(|(i, &p)| (i as isize - p as isize).pow(2) as usize)
+                .sum();
+            total += 1;
+            if d2 as f64 >= threshold {
+                hits += 1;
+            }
+        };
+        score(&perm);
+        let mut i = 0;
+        while i < n {
+            if counters[i] < i {
+                if i % 2 == 0 {
+                    perm.swap(0, i);
+                } else {
+                    perm.swap(counters[i], i);
+                }
+                score(&perm);
+                counters[i] += 1;
+                i = 0;
+            } else {
+                counters[i] = 0;
+                i += 1;
+            }
+        }
+        return hits as f64 / total as f64;
+    }
+    let b = 1.0 / n_f;
+    let x = (6.0 * (threshold - 1.0) * b / (n_f * n_f - 1.0) - 1.0) * (1.0 / b - 1.0).sqrt();
+    let y = x * x;
+    let u = x
+        * b
+        * (0.2274
+            + b * (0.2531 + 0.1745 * b)
+            + y * (-0.0758 + b * (0.1033 + 0.3932 * b)
+                - y * b
+                    * (0.0879 + 0.0151 * b
+                        - y * (0.0072 - 0.0831 * b + y * b * (0.0131 - 0.00046 * y)))));
+    (u / (y / 2.0).exp() + normal_sf(x)).clamp(0.0, 1.0)
+}
+
+/// Exact two-sided p-value for Spearman's rho, as R's `cor.test` reports for
+/// small samples without ties.
+pub fn spearman_exact_p_value(x: &[f64], y: &[f64]) -> Result<f64, String> {
+    let n = x.len();
+    if n != y.len() || n < 2 {
+        return Err("x and y must have the same length and at least 2 observations".into());
+    }
+    if has_ties(x) || has_ties(y) {
+        return Err("an exact p-value needs data without ties".into());
+    }
+    if n > 1290 {
+        return Err("an exact p-value is available for at most 1290 pairs".into());
+    }
+    let rx = rank_transform(x);
+    let ry = rank_transform(y);
+    let q: f64 = rx.iter().zip(&ry).map(|(a, b)| (a - b).powi(2)).sum::<f64>().round();
+    let n_f = n as f64;
+    let tail = if q > (n_f * n_f * n_f - n_f) / 6.0 {
+        spearman_upper_tail(n, q)
+    } else {
+        // The statistic moves in steps of 2, so P(S <= q) = 1 - P(S >= q + 2).
+        1.0 - spearman_upper_tail(n, q + 2.0)
+    };
+    Ok((2.0 * tail).min(1.0))
 }

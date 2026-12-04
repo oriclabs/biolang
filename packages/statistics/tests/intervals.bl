@@ -110,3 +110,15 @@ fn test_glm_diagnostics_and_glm_agree() {
     assert near(detail.coefficients[1].estimate, plain.coefficients[1], 0.00001)
     assert near(detail.coefficients[1].standard_error, plain.standard_errors[1], 0.00001)
 }
+
+# vcd::Kappa and confint() in R. The interval used a simplified standard
+# error that ignores how the disagreements are spread over the table.
+fn test_kappa_interval_matches_r() {
+    let r = stat.kappa([[20, 5, 2], [3, 15, 4], [1, 6, 18]])
+    assert near(r.kappa, 0.5749452954, 0.0000001)
+    assert near(r.lower, 0.421930792498, 0.0000001)
+    assert near(r.upper, 0.727959798311, 0.0000001)
+    let two = stat.kappa([[40, 9], [6, 45]])
+    assert near(two.lower, 0.559590340751, 0.0000001)
+    assert near(two.upper, 0.839448120788, 0.0000001)
+}

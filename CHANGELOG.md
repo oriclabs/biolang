@@ -13,11 +13,19 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **`kaplan_meier(times, events, {interval: "log"})`** gives the log
+  interval, which is R's default, and `"log-log"` the other common one. The
+  plain interval stays the default.
+- **`spearman` and `kendall` take `{exact: true}`** for the exact p-value R
+  reports for small samples without ties. For 12 pairs the large-sample
+  Spearman p-value was 0.00026 where the exact value is 0.00044.
 - **`p_adjust` gains `"hochberg"`, `"hommel"` and `"by"`**
   (Benjamini-Yekutieli), matching R's `p.adjust`.
 - **Every statistical builtin is now checked against R.**
   `packages/statistics/validation/builtins` runs about sixty calls beside
-  R 4.6.1 and compares 355 values to one part in a million. Its README lists
+  R 4.6.1 and compares 551 values to one part in a million, including the
+  statistics package's interval functions against `epitools`, `vcd` and
+  `metafor`, and the diagnostic reports against base R. Its README lists
   the places where BioLang follows a different convention from R's default.
 - **`to_newick(tree)`** writes the tree `neighbor_joining()` returns as Newick
   text, and **`phylo_tree()` now draws that tree directly**. Until now nothing
@@ -40,6 +48,13 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **`stats_multiple_linear_diagnostics` intervals were too narrow in small
+  samples.** Coefficient, fitted and prediction intervals used a normal
+  multiplier beside t-based p-values. They now use the t distribution on the
+  residual degrees of freedom, as R's `confint` and `predict` do.
+- **`statistics.kappa` used a simplified standard error.** Its interval now
+  uses the large-sample formula of Fleiss, Cohen and Everitt, matching
+  `vcd::Kappa` in R.
 - **Poisson `glm` reported the wrong AIC.** The log likelihood left out
   log(y!), so the AIC was often negative and could not be compared with any
   other model's. It now matches R's `AIC()`.

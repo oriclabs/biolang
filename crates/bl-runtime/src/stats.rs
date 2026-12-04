@@ -157,9 +157,9 @@ pub fn stats_builtin_list() -> Vec<(&'static str, Arity)> {
         ("lm", Arity::Exact(2)),
         // New stats builtins
         ("ks_test", Arity::Exact(2)),
-        ("spearman", Arity::Exact(2)),
-        ("kendall", Arity::Exact(2)),
-        ("kaplan_meier", Arity::Range(1, 2)),
+        ("spearman", Arity::Range(2, 3)),
+        ("kendall", Arity::Range(2, 3)),
+        ("kaplan_meier", Arity::Range(1, 3)),
         ("cox_ph", Arity::Exact(3)),
         ("mean_phred", Arity::Exact(1)),
         ("min_phred", Arity::Exact(1)),
@@ -3024,16 +3024,35 @@ fn builtin_ks_test(args: Vec<Value>) -> Result<Value> {
     ]))
 }
 
+/// Whether a rank correlation was asked for its exact p-value: a third
+/// argument of `{exact: true}`. The large-sample p-value is the default.
+fn wants_exact(args: &[Value], func: &str) -> Result<bool> {
+    match args.get(2) {
+        None | Some(Value::Nil) => Ok(false),
+        Some(Value::Record(options)) => Ok(matches!(options.get("exact"), Some(Value::Bool(true)))),
+        Some(other) => Err(BioLangError::type_error(
+            format!("{func}() options must be a Record such as {{exact: true}}, got {}", other.type_of()),
+            None,
+        )),
+    }
+}
+
 fn builtin_spearman(args: Vec<Value>) -> Result<Value> {
     let x = require_num_list(&args[0], "spearman")?;
     let y = require_num_list(&args[1], "spearman")?;
-    let res = bl_core::bio_core::stats_ops::correlation(&x, &y, "spearman")
+    let mut res = bl_core::bio_core::stats_ops::correlation(&x, &y, "spearman")
         .map_err(|e| BioLangError::runtime(ErrorKind::TypeError, e, None))?;
+    let exact = wants_exact(&args, "spearman")?;
+    if exact {
+        res.p_value = bl_core::bio_core::stats_ops::spearman_exact_p_value(&x, &y)
+            .map_err(|e| BioLangError::type_error(format!("spearman(): {e}"), None))?;
+    }
     Ok(make_record(vec![
         ("coefficient", Value::Float(res.correlation)),
         ("statistic", Value::Float(res.correlation)),
         ("pvalue", Value::Float(res.p_value)),
         ("p_value", Value::Float(res.p_value)),
+        ("p_value_method", Value::Str(if exact { "exact" } else { "large_sample" }.into())),
         ("n", Value::Int(res.n as i64)),
     ]))
 }
@@ -3041,9 +3060,15 @@ fn builtin_spearman(args: Vec<Value>) -> Result<Value> {
 fn builtin_kendall(args: Vec<Value>) -> Result<Value> {
     let x = require_num_list(&args[0], "kendall")?;
     let y = require_num_list(&args[1], "kendall")?;
-    let res = bl_core::bio_core::stats_ops::kendall_tau(&x, &y)
+    let mut res = bl_core::bio_core::stats_ops::kendall_tau(&x, &y)
         .map_err(|e| BioLangError::runtime(ErrorKind::TypeError, e, None))?;
+    let exact = wants_exact(&args, "kendall")?;
+    if exact {
+        res.p_value = bl_core::bio_core::stats_ops::kendall_exact_p_value(&x, &y)
+            .map_err(|e| BioLangError::type_error(format!("kendall(): {e}"), None))?;
+    }
     Ok(make_record(vec![
+        ("p_value_method", Value::Str(if exact { "exact" } else { "large_sample" }.into())),
         ("coefficient", Value::Float(res.correlation)),
         ("statistic", Value::Float(res.correlation)),
         ("pvalue", Value::Float(res.p_value)),
@@ -3073,9 +3098,29 @@ fn builtin_kaplan_meier(args: Vec<Value>) -> Result<Value> {
             ))
         }
     };
-    let res = bl_core::bio_core::stats_ops::kaplan_meier(&times, &events_val)
-        .map_err(|e| BioLangError::runtime(ErrorKind::TypeError, e, None))?;
+    let interval = match args.get(2) {
+        None | Some(Value::Nil) => "plain".to_string(),
+        Some(Value::Record(options)) => match options.get("interval") {
+            None | Some(Value::Nil) => "plain".to_string(),
+            Some(Value::Str(kind)) => kind.to_string(),
+            Some(other) => {
+                return Err(BioLangError::type_error(
+                    format!("kaplan_meier() interval must be a Str, got {}", other.type_of()),
+                    None,
+                ))
+            }
+        },
+        Some(other) => {
+            return Err(BioLangError::type_error(
+                format!("kaplan_meier() options must be a Record such as {{interval: \"log\"}}, got {}", other.type_of()),
+                None,
+            ))
+        }
+    };
+    let res = bl_core::bio_core::stats_ops::kaplan_meier_with_interval(&times, &events_val, &interval)
+        .map_err(|e| BioLangError::type_error(format!("kaplan_meier(): {e}"), None))?;
     Ok(make_record(vec![
+        ("interval", Value::Str(interval.clone().into())),
         (
             "times",
             Value::List(

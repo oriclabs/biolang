@@ -7246,7 +7246,7 @@
       "category": "plot",
       "collection": "Runtime builtins",
       "summary": "BioLang plot builtin.",
-      "body": "# kaplan_meier\n\nBioLang plot builtin.\n\n## Signature\n\n```biolang\nkaplan_meier(table, opts?) → SVG/PlotSpec; supports confidence bands, risk tables, p-values and safe palettes; spec freezes risk sets, censoring and Greenwood intervals\n```\n\n**Returns:** `SVG/PlotSpec; supports confidence bands, risk tables, p-values and safe palettes; spec freezes risk sets, censoring and Greenwood intervals`\n\n**Arity:** range, minimum 1, maximum 2",
+      "body": "# kaplan_meier\n\nBioLang plot builtin.\n\n## Signature\n\n```biolang\nkaplan_meier(table, opts?) → SVG/PlotSpec; supports confidence bands, risk tables, p-values and safe palettes; spec freezes risk sets, censoring and Greenwood intervals\n```\n\n**Returns:** `SVG/PlotSpec; supports confidence bands, risk tables, p-values and safe palettes; spec freezes risk sets, censoring and Greenwood intervals`\n\n**Arity:** range, minimum 1, maximum 3",
       "signature": "kaplan_meier(table, opts?) → SVG/PlotSpec; supports confidence bands, risk tables, p-values and safe palettes; spec freezes risk sets, censoring and Greenwood intervals",
       "example": null,
       "returnType": "SVG/PlotSpec; supports confidence bands, risk tables, p-values and safe palettes; spec freezes risk sets, censoring and Greenwood intervals",
@@ -7316,12 +7316,12 @@
       "category": "runtime",
       "collection": "Runtime builtins",
       "summary": "Registered BioLang builtin accepting 2 argument(s).",
-      "body": "# kendall\n\nRegistered BioLang builtin accepting 2 argument(s).\n\n## Signature\n\n```biolang\nkendall(arg1, arg2)\n```\n\n**Arity:** exact, minimum 2, maximum 2",
-      "signature": "kendall(arg1, arg2)",
+      "body": "# kendall\n\nRegistered BioLang builtin accepting 2 argument(s).\n\n## Signature\n\n```biolang\nkendall(arg1, arg2, arg3?)\n```\n\n**Arity:** range, minimum 2, maximum 3",
+      "signature": "kendall(arg1, arg2, arg3?)",
       "example": null,
       "returnType": null,
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "kendall kendall(arg1, arg2) runtime registered biolang builtin accepting 2 argument(s)."
+      "keywords": "kendall kendall(arg1, arg2, arg3?) runtime registered biolang builtin accepting 2 argument(s)."
     },
     {
       "id": "builtin:keys",
@@ -13098,12 +13098,12 @@
       "category": "runtime",
       "collection": "Runtime builtins",
       "summary": "Registered BioLang builtin accepting 2 argument(s).",
-      "body": "# spearman\n\nRegistered BioLang builtin accepting 2 argument(s).\n\n## Signature\n\n```biolang\nspearman(arg1, arg2)\n```\n\n**Arity:** exact, minimum 2, maximum 2",
-      "signature": "spearman(arg1, arg2)",
+      "body": "# spearman\n\nRegistered BioLang builtin accepting 2 argument(s).\n\n## Signature\n\n```biolang\nspearman(arg1, arg2, arg3?)\n```\n\n**Arity:** range, minimum 2, maximum 3",
+      "signature": "spearman(arg1, arg2, arg3?)",
       "example": null,
       "returnType": null,
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "spearman spearman(arg1, arg2) runtime registered biolang builtin accepting 2 argument(s)."
+      "keywords": "spearman spearman(arg1, arg2, arg3?) runtime registered biolang builtin accepting 2 argument(s)."
     },
     {
       "id": "builtin:spectrum_convolution",
