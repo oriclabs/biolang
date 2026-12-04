@@ -646,7 +646,10 @@ export function App() {
   );
   const [editorTheme, setEditorTheme] = useStoredSetting<"biolang-dark" | "biolang-light" | "vs-dark" | "hc-black">(
     "editorTheme",
-    "biolang-dark",
+    // Until a theme is chosen, the device's light or dark setting decides.
+    typeof window.matchMedia === "function" && window.matchMedia("(prefers-color-scheme: light)").matches
+      ? "biolang-light"
+      : "biolang-dark",
   );
   // The shared design reads the mode from <html>, so dialogs and menus
   // rendered outside the shell follow it too.

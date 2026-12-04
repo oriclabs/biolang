@@ -13,9 +13,14 @@
     <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
     <link rel="apple-touch-icon" href="./icons/icon-192.png" />
     <script>
-      // Before first paint: the stored editor theme decides the mode.
+      // Before first paint: the stored editor theme decides the mode, and
+      // until one is chosen the device's light or dark setting does.
       try {
-        if (JSON.parse(localStorage.getItem("biolang.desktop.editorTheme")) === "biolang-light") document.documentElement.dataset.theme = "light";
+        var storedTheme = localStorage.getItem("biolang.desktop.editorTheme");
+        var light = storedTheme == null
+          ? window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches
+          : JSON.parse(storedTheme) === "biolang-light";
+        if (light) document.documentElement.dataset.theme = "light";
       } catch (error) {}
     </script>
     <title>BioLang Workbench Web</title>

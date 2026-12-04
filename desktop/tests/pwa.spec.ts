@@ -188,3 +188,26 @@ test("every workbench surface is themed by token, not by a per-component overrid
   });
   expect(failures, `light theme contrast failures:\n${failures.join("\n")}`).toEqual([]);
 });
+
+test.describe("first visit follows the device's light or dark setting", () => {
+  for (const scheme of ["light", "dark"] as const) {
+    test(`${scheme} device opens in ${scheme} mode`, async ({ browser }) => {
+      const context = await browser.newContext({ colorScheme: scheme });
+      const page = await context.newPage();
+      await page.goto("/");
+      await expect(page.getByRole("heading", { name: "BioLang Workbench Web" })).toBeVisible();
+      await expect(page.locator("html")).toHaveAttribute("data-theme", scheme);
+      await context.close();
+    });
+  }
+
+  test("a stored editor theme wins over the device setting", async ({ browser }) => {
+    const context = await browser.newContext({ colorScheme: "light" });
+    await context.addInitScript(() => window.localStorage.setItem("biolang.desktop.editorTheme", JSON.stringify("biolang-dark")));
+    const page = await context.newPage();
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "BioLang Workbench Web" })).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await context.close();
+  });
+});
