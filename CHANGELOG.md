@@ -45,6 +45,14 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- **Credentials are not sent on after a redirect from https to plain http.**
+  They were dropped only when the host changed. A `Host` header is dropped on
+  a redirect to another host too, and only 301, 302, 303, 307 and 308 are
+  followed: a 300 or 304 carrying a `Location` used to be.
+- **`unzip` limits what a whole archive may unpack to (64 GiB).** The limit
+  was per member, so an archive of many members could still fill a disk.
+- **Search text is escaped in Galaxy, Reactome and GTEx requests.** A query
+  containing `&` or `#` could add its own parameters to the request.
 - **A confined script can no longer open a database outside its folder.**
   `sqlite("file:///...")` named a file in address form, which the path check
   skipped as a URL and SQLite then opened. Under a confined policy SQLite now

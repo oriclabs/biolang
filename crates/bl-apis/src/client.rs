@@ -123,7 +123,9 @@ impl ureq::Middleware for CheckedRedirects {
         let mut response = next.handle(request)?;
         for _ in 0..MAX_REDIRECTS {
             let status = response.status();
-            if !(300..400).contains(&status) {
+            // Only these five mean "go there instead". A 300 or a 304 can
+            // carry a Location too, and is an answer in its own right.
+            if !matches!(status, 301 | 302 | 303 | 307 | 308) {
                 return Ok(response);
             }
             let Some(location) = response.header("location") else {
@@ -144,6 +146,7 @@ impl ureq::Middleware for CheckedRedirects {
                 return Ok(response);
             }
             let same_host = authority(&url).eq_ignore_ascii_case(authority(&target));
+            let trusted = keeps_credentials(&url, &target);
             let mut onward = if method == "HEAD" {
                 self.follow.head(&target)
             } else {
@@ -155,7 +158,11 @@ impl ureq::Middleware for CheckedRedirects {
                 let credential = matches!(name_lower.as_str(), "authorization" | "cookie")
                     || name_lower.contains("api-key")
                     || name_lower.contains("token");
-                if (carries_body && !reading) || name_lower == "content-length" || (credential && !same_host) {
+                if (carries_body && !reading)
+                    || name_lower == "content-length"
+                    || (credential && !trusted)
+                    || (name_lower == "host" && !same_host)
+                {
                     continue;
                 }
                 onward = onward.set(name, value);
@@ -165,6 +172,15 @@ impl ureq::Middleware for CheckedRedirects {
         }
         Err(refused(format!("more than {MAX_REDIRECTS} redirects from {}", redact_keys(&url))))
     }
+}
+
+/// Whether a request's credentials may go with it to a redirect target: only
+/// to the same host and port, and never from https down to plain http, where
+/// anyone on the path could read them.
+fn keeps_credentials(from: &str, to: &str) -> bool {
+    let scheme = |url: &str| url.split_once("://").map_or("", |(scheme, _)| scheme).to_ascii_lowercase();
+    let downgrade = scheme(from) == "https" && scheme(to) != "https";
+    authority(from).eq_ignore_ascii_case(authority(to)) && !downgrade
 }
 
 /// Build an agent that asks `permit` about every address it is redirected to
@@ -394,6 +410,20 @@ fn proxy_from_env() -> Option<ureq::Proxy> {
 }
 
 /// Minimal percent-encoding for form values.
+/// Escape a value for use anywhere in an address: everything but letters,
+/// digits and `-_.~` becomes `%XX`, so a value cannot end its parameter or
+/// start another.
+pub(crate) fn percent_encode(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for b in s.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => out.push(b as char),
+            _ => out.push_str(&format!("%{b:02X}")),
+        }
+    }
+    out
+}
+
 pub(crate) fn urlencod(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for b in s.bytes() {
@@ -628,5 +658,98 @@ mod pacing_tests {
             pace(without_key);
         }
         assert!(started.elapsed() >= Duration::from_millis(600), "{:?}", started.elapsed());
+    }
+}
+
+#[cfg(test)]
+mod redirect_rule_tests {
+    use super::with_checked_redirects;
+    use std::io::{Read, Write};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Mutex};
+
+    /// A local server that answers one request with `response`, and keeps what
+    /// it was sent.
+    fn serve_once(response: String) -> (u16, Arc<AtomicBool>, Arc<Mutex<String>>) {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let asked = Arc::new(AtomicBool::new(false));
+        let received = Arc::new(Mutex::new(String::new()));
+        let (flag, kept) = (asked.clone(), received.clone());
+        std::thread::spawn(move || {
+            if let Ok((mut stream, _)) = listener.accept() {
+                flag.store(true, Ordering::SeqCst);
+                let mut buffer = [0u8; 4096];
+                let read = stream.read(&mut buffer).unwrap_or(0);
+                *kept.lock().unwrap() = String::from_utf8_lossy(&buffer[..read]).to_string();
+                let _ = stream.write_all(response.as_bytes());
+            }
+        });
+        (port, asked, received)
+    }
+
+    fn ok(body: &str) -> String {
+        format!(
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        )
+    }
+
+    #[test]
+    fn a_status_that_is_not_a_redirect_is_not_followed_even_with_a_location() {
+        for status in ["300 Multiple Choices", "304 Not Modified"] {
+            let (second, second_asked, _) = serve_once(ok("elsewhere"));
+            let (first, _, _) = serve_once(format!(
+                "HTTP/1.1 {status}\r\nLocation: http://127.0.0.1:{second}/x\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            ));
+            let agent = with_checked_redirects(ureq::AgentBuilder::new(), |_| Ok(()));
+            let response = agent.get(&format!("http://127.0.0.1:{first}/start")).call().unwrap();
+            assert_eq!(format!("{}", response.status()), &status[..3]);
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            assert!(!second_asked.load(Ordering::SeqCst), "{status} was followed");
+        }
+    }
+
+    #[test]
+    fn a_host_header_and_credentials_do_not_follow_a_redirect_to_another_host() {
+        let (second, _, received) = serve_once(ok("moved"));
+        let (first, _, _) = serve_once(format!(
+            "HTTP/1.1 302 Found\r\nLocation: http://localhost:{second}/x\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        ));
+        let agent = with_checked_redirects(ureq::AgentBuilder::new(), |_| Ok(()));
+        agent
+            .get(&format!("http://127.0.0.1:{first}/start"))
+            .set("Host", "internal.example")
+            .set("Authorization", "Bearer secret")
+            .set("Accept", "text/plain")
+            .call()
+            .unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        let sent = received.lock().unwrap().to_ascii_lowercase();
+        assert!(sent.contains("accept: text/plain"), "{sent}");
+        assert!(!sent.contains("internal.example"), "{sent}");
+        assert!(!sent.contains("secret"), "{sent}");
+    }
+}
+
+#[cfg(test)]
+mod credential_tests {
+    use super::{keeps_credentials, percent_encode};
+
+    #[test]
+    fn credentials_stay_with_the_same_host_and_never_drop_to_plain_http() {
+        assert!(keeps_credentials("https://api.example/a", "https://API.example/b"));
+        assert!(keeps_credentials("http://api.example/a", "https://api.example/b"));
+        assert!(keeps_credentials("http://api.example/a", "http://api.example/b"));
+        assert!(!keeps_credentials("https://api.example/a", "http://api.example/b"));
+        assert!(!keeps_credentials("https://api.example/a", "https://other.example/b"));
+        assert!(!keeps_credentials("https://api.example/a", "https://api.example:8443/b"));
+    }
+
+    #[test]
+    fn a_value_is_escaped_whole() {
+        assert_eq!(percent_encode("a b&c=d#e%f+g/h?i"), "a%20b%26c%3Dd%23e%25f%2Bg%2Fh%3Fi");
+        assert_eq!(percent_encode("TP53-x_y.z~"), "TP53-x_y.z~");
+        assert_eq!(percent_encode("é"), "%C3%A9");
     }
 }

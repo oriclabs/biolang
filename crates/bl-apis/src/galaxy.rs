@@ -136,7 +136,11 @@ impl GalaxyToolShedClient {
     /// Get repository info by owner and name.
     pub fn repository_info(&self, owner: &str, name: &str) -> Result<Repository> {
         let base = base_url();
-        let url = format!("{base}/api/repositories?owner={owner}&name={name}");
+        let url = format!(
+            "{base}/api/repositories?owner={}&name={}",
+            crate::client::percent_encode(owner),
+            crate::client::percent_encode(name)
+        );
         let json = self.base.get_json(&url)?;
         let repos = parse_repos_array(&json, &url)?;
         repos.into_iter().next().ok_or_else(|| ApiError::Parse {
@@ -175,7 +179,8 @@ impl Default for GalaxyToolShedClient {
 /// for more, so without `page_size` a larger `limit` was never met.
 fn search_url(base: &str, query: &str, limit: usize) -> String {
     format!(
-        "{base}/api/repositories?q={query}&page_size={}",
+        "{base}/api/repositories?q={}&page_size={}",
+        crate::client::percent_encode(query),
         limit.clamp(1, 1000)
     )
 }
@@ -289,5 +294,16 @@ mod audit_tests {
         let url = search_url("https://toolshed.g2.bx.psu.edu", "bwa", 30);
         assert_eq!(url, "https://toolshed.g2.bx.psu.edu/api/repositories?q=bwa&page_size=30");
         assert!(search_url("https://x", "bwa", 0).ends_with("page_size=1"));
+    }
+}
+
+#[cfg(test)]
+mod encoding_tests {
+    use super::*;
+
+    #[test]
+    fn a_search_cannot_add_its_own_parameters() {
+        let url = search_url("https://x", "bwa mem&page_size=1#top", 5);
+        assert_eq!(url, "https://x/api/repositories?q=bwa%20mem%26page_size%3D1%23top&page_size=5");
     }
 }

@@ -199,6 +199,12 @@ fn builtin_http_post(args: Vec<Value>) -> Result<Value> {
 /// requires the whole archive locally; this does not stream from a URL.
 #[cfg(all(not(target_arch = "wasm32"), feature = "native"))]
 fn builtin_unzip(args: Vec<Value>) -> Result<Value> {
+    unzip_within(args, MAX_ARCHIVE_BYTES)
+}
+
+/// `unzip`, writing at most `allowance` bytes in all.
+#[cfg(all(not(target_arch = "wasm32"), feature = "native"))]
+fn unzip_within(args: Vec<Value>, allowance: u64) -> Result<Value> {
     use std::io::Read;
 
     let archive_path = require_str(&args[0], "unzip")?;
@@ -233,6 +239,7 @@ fn builtin_unzip(args: Vec<Value>) -> Result<Value> {
     })?;
 
     let mut written = Vec::new();
+    let mut remaining = allowance;
     for i in 0..archive.len() {
         let mut member = archive.by_index(i).map_err(|e| {
             BioLangError::runtime(ErrorKind::IOError, format!("unzip(): {e}"), None)
@@ -250,13 +257,16 @@ fn builtin_unzip(args: Vec<Value>) -> Result<Value> {
             continue;
         }
         let out_path = std::path::Path::new(&dest).join(&leaf);
-        copy_capped(&mut member, &out_path, MAX_ARCHIVE_MEMBER_BYTES).map_err(|e| {
+        // What is left of the allowance, not a fresh one per member: many
+        // members each under a per-member limit could still fill the disk.
+        let copied = copy_capped(&mut member, &out_path, remaining).map_err(|e| {
             BioLangError::runtime(
                 ErrorKind::IOError,
                 format!("unzip(): extracting {name} to {}: {e}", out_path.display()),
                 None,
             )
         })?;
+        remaining -= copied;
         written.push(Value::Str(out_path.to_string_lossy().to_string()));
     }
 
@@ -311,9 +321,10 @@ fn default_data_dir(subdir: &str) -> String {
     dir
 }
 
-/// The most one archive member may unpack to. Far above any reference genome
-/// or index, and low enough that a few kilobytes of zip cannot fill a disk.
-const MAX_ARCHIVE_MEMBER_BYTES: u64 = 64 * 1024 * 1024 * 1024;
+/// The most one archive may unpack to, all members together. Far above any
+/// reference genome or index, and low enough that a few kilobytes of zip
+/// cannot fill a disk.
+const MAX_ARCHIVE_BYTES: u64 = 64 * 1024 * 1024 * 1024;
 
 /// Copy `reader` to a new file at `out_path`, stopping with an error (and no
 /// file) once more than `limit` bytes have come out of it. Streams, so the
@@ -903,5 +914,35 @@ mod tests {
         let mut reader = std::io::Cursor::new(vec![b'a'; 1000]);
         assert!(copy_capped(&mut reader, &large, 10).is_err());
         assert!(!large.exists(), "the oversized member was left on disk");
+    }
+
+    #[test]
+    fn the_limit_covers_the_whole_archive_not_each_member() {
+        use std::io::Write;
+        let directory = tempfile::tempdir().unwrap();
+        let archive = directory.path().join("many.zip");
+        let mut writer = zip::ZipWriter::new(std::fs::File::create(&archive).unwrap());
+        for name in ["a.txt", "b.txt", "c.txt"] {
+            writer
+                .start_file(name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            writer.write_all(&[b'x'; 100]).unwrap();
+        }
+        writer.finish().unwrap();
+        let call = |folder: &str, allowance: u64| {
+            let dest = directory.path().join(folder);
+            unzip_within(
+                vec![
+                    Value::Str(archive.to_string_lossy().to_string()),
+                    Value::Str(dest.to_string_lossy().to_string()),
+                ],
+                allowance,
+            )
+        };
+
+        // Each member is under 250 bytes; together they are 300.
+        assert!(call("over", 250).is_err());
+        assert!(!directory.path().join("over").join("c.txt").exists());
+        assert!(call("exact", 300).is_ok());
     }
 }

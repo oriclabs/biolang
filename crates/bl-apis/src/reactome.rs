@@ -96,7 +96,10 @@ impl ReactomeClient {
     /// Search Reactome by query string.
     pub fn search(&self, query: &str) -> Result<Vec<ReactomeEntry>> {
         let base = base_url();
-        let url = format!("{base}/search/query?query={query}&cluster=true");
+        let url = format!(
+            "{base}/search/query?query={}&cluster=true",
+            crate::client::percent_encode(query)
+        );
         let json = self
             .base
             .get_json_with_headers(&url, &[("Accept", "application/json")])?;
@@ -198,7 +201,9 @@ const GENE_PATHWAY_ROWS: usize = 250;
 
 fn gene_pathways_url(base: &str, gene: &str, species: &str) -> String {
     format!(
-        "{base}/search/query?query={gene}&species={species}&types=Pathway&cluster=true&rows={GENE_PATHWAY_ROWS}"
+        "{base}/search/query?query={}&species={}&types=Pathway&cluster=true&rows={GENE_PATHWAY_ROWS}",
+        crate::client::percent_encode(gene),
+        crate::client::percent_encode(species)
     )
 }
 
@@ -290,5 +295,16 @@ mod audit_tests {
         let url = gene_pathways_url("https://reactome.org/ContentService", "TP53", "Homo sapiens");
         assert!(url.contains("&rows=250"), "{url}");
         assert!(url.contains("types=Pathway"), "{url}");
+    }
+}
+
+#[cfg(test)]
+mod encoding_tests {
+    use super::*;
+
+    #[test]
+    fn a_gene_or_species_cannot_add_its_own_parameters() {
+        let url = gene_pathways_url("https://r", "TP53&rows=1", "Homo sapiens");
+        assert!(url.contains("query=TP53%26rows%3D1&species=Homo%20sapiens&"), "{url}");
     }
 }

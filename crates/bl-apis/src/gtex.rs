@@ -297,7 +297,7 @@ fn first_gencode_id(response: &serde_json::Value) -> Option<String> {
 }
 
 fn urlencoded(s: &str) -> String {
-    s.replace('+', "%2B").replace(' ', "%20")
+    crate::client::percent_encode(s)
 }
 
 // ---------------------------------------------------------------------------
@@ -548,5 +548,17 @@ mod audit_tests {
         ] });
         assert_eq!(first_gencode_id(&live).as_deref(), Some("ENSG00000141510.16"));
         assert_eq!(first_gencode_id(&serde_json::json!({ "data": [] })), None);
+    }
+}
+
+#[cfg(test)]
+mod encoding_tests {
+    use super::*;
+
+    #[test]
+    fn every_reserved_character_is_escaped() {
+        assert_eq!(urlencoded("a&b#c%d=e?f/g"), "a%26b%23c%25d%3De%3Ff%2Fg");
+        assert_eq!(urlencoded("Whole Blood"), "Whole%20Blood");
+        assert_eq!(urlencoded("ENSG00000012048.23"), "ENSG00000012048.23");
     }
 }
