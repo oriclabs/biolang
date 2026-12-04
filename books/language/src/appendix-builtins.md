@@ -322,7 +322,7 @@ hypothesis testing.
 | `max(xs) -> Num` | Maximum value |
 | `sum(xs) -> Num` | Sum of all elements |
 | `cor(xs, ys) -> Float` | Pearson correlation coefficient |
-| `ttest(xs, ys, options?) -> Record` | Two-sample t-test. Two arguments retain pooled Student inference; `{variance: "welch"}` selects Welch. Returns method, mean difference, confidence interval, Cohen's d/Hedges' g, statistic, df, and p-value. |
+| `ttest(xs, ys, options?) -> Record` | Two-sample t-test. Welch's test by default, as in R; `{variance: "pooled"}` selects the Student test. Returns method, mean difference, confidence interval, Cohen's d/Hedges' g, statistic, df, and p-value. |
 | `chi_square(observed, expected) -> Record` | Chi-squared test; returns `{statistic, pvalue, df}` |
 | `wilcoxon(xs, ys, options?) -> Record` | Independent-group Mann-Whitney/Wilcoxon rank-sum. Default is the normal approximation without continuity correction; `{method: "exact"}` selects an untied small-sample exact calculation and `{continuity: true}` selects R's normal correction. |
 | `wilcoxon_paired(before, after, options?) -> Record` | Paired Wilcoxon signed-rank test on `before - after`. Default is a tie-corrected normal approximation; exact mode requires distinct non-zero absolute differences. Reports V and paired rank-biserial effect size. |

@@ -199,12 +199,18 @@ fn ttest_matches_r_pooled_two_sample_t_test() {
         vec![
             numbers(&[1.2, 2.4, 3.1, 4.8, 5.5]),
             numbers(&[2.0, 3.3, 4.1, 6.2, 7.9]),
+            Value::Record(
+                [("variance".to_string(), Value::Str("pooled".into()))]
+                    .into_iter()
+                    .collect::<RecordMap>()
+                    .into(),
+            ),
         ],
     )
     .unwrap();
-    // R's t.test defaults to Welch, which gives df = 7.3994685 and
-    // p = 0.35286953859808035 here. This is the pooled (Student) form, so the
-    // pinned values are t.test(var.equal = TRUE).
+    // The default is Welch, as in R (df = 7.3994685, p = 0.35286953859808035
+    // here). This asks for the pooled (Student) form, so the pinned values
+    // are t.test(var.equal = TRUE).
     assert_matches_r(
         "statistic",
         float_field(&report, "statistic"),

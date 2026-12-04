@@ -222,3 +222,26 @@ fn rank_correlations_offer_the_exact_p_value() {
     assert!((default - 0.000259811849861).abs() < 1e-9, "{default}");
     assert!(run("kendall([1, 2, 2, 4], [3, 1, 4, 2], {exact: true})").unwrap_err().contains("ties"));
 }
+
+// R: t.test(a, b) is Welch's test; var.equal = TRUE asks for the pooled one.
+// `ttest` follows the same default, as `pairwise_ttest` already did.
+#[test]
+fn ttest_defaults_to_welch_as_r_does() {
+    let data = "let a = [5.1, 4.8, 6.0, 5.5, 5.2]\nlet b = [7.9, 3.1, 9.4, 6.6, 2.0, 8.8, 10.1]\n";
+    let value = |expr: &str| match run_ttest_default(&format!("{data}{expr}")) {
+        bl_core::value::Value::Float(v) => v,
+        bl_core::value::Value::Int(v) => v as f64,
+        other => panic!("{other:?}"),
+    };
+    assert!((value("ttest(a, b).statistic") - -1.25995632989).abs() < 1e-9);
+    assert!((value("ttest(a, b).df") - 6.34699853742).abs() < 1e-8);
+    assert!((value("ttest(a, b).p_value") - 0.252030993859).abs() < 1e-9);
+    assert!((value("ttest(a, b, {variance: \"pooled\"}).p_value") - 0.315010434631).abs() < 1e-9);
+    assert!((value("ttest(a, b, {variance: \"pooled\"}).df") - 10.0).abs() < 1e-12);
+}
+
+fn run_ttest_default(code: &str) -> bl_core::value::Value {
+    let tokens = bl_lexer::Lexer::new(code).tokenize().unwrap();
+    let parsed = bl_parser::Parser::new(tokens).parse().unwrap();
+    bl_runtime::Interpreter::new().run(&parsed.program).unwrap()
+}

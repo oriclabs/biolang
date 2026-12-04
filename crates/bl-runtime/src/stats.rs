@@ -1626,7 +1626,7 @@ fn builtin_ttest(args: Vec<Value>) -> Result<Value> {
     let variance_method = options
         .and_then(|values| values.get("variance"))
         .and_then(Value::as_str)
-        .unwrap_or("pooled");
+        .unwrap_or("welch");
     let equal_variance = match variance_method {
         "pooled" | "equal" | "student" => true,
         "welch" | "unequal" => false,

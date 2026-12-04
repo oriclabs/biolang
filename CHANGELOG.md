@@ -60,6 +60,15 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `limits_of_agreement`, `prediction_interval` for a random-effects
   meta-analysis, and `mean_ci` (t interval).
 
+### Changed
+
+- **`ttest(a, b)` is now Welch's test**, as `t.test(a, b)` is in R and as
+  `pairwise_ttest` already was. It was the pooled Student test, which assumes
+  both groups share a variance and gives a different p-value when they do
+  not. A script that called `ttest(a, b)` with no options will see its
+  statistic, degrees of freedom and p-value change. For the old result, pass
+  `{variance: "pooled"}`.
+
 ### Fixed
 
 - **`nnls` and `deconvolve` gave different fractions when the data was

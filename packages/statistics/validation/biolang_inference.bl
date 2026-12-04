@@ -11,7 +11,7 @@ let paired_exact_b = [10, 10, 10, 10, 10, 10, 10, 10]
 let ties_a = [1, 2, 2, 3, 5]
 let ties_b = [2, 2, 4, 4, 6]
 
-let pooled = ttest(a, b)
+let pooled = ttest(a, b, {variance: "pooled"})
 let welch = ttest(a, b, {variance: "welch"})
 let one = ttest_one(one_sample, 10.0)
 let tiny = ttest_one(tiny_sample, 2.0)

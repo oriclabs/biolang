@@ -47,9 +47,9 @@ if result.pvalue < 0.05 then
   println("BRCA1 significantly different (p=" + str(result.pvalue) + ")")
 ```
 
-The explicit Welch option is a good default for two independent means because
-it does not pool the group variances. The older two-argument form remains the
-pooled Student test for compatibility, and every result states its `method`.
+Welch's test is the default for two independent means, as in R, because it
+does not assume the groups share a variance. Pass `{variance: "pooled"}` for
+the Student test; every result states its `method`.
 Use `ttest_paired(before, after)` when the observations are genuinely paired.
 
 ### Wilcoxon Rank-Sum

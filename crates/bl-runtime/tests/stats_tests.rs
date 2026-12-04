@@ -1270,10 +1270,13 @@ fn test_fisher_exact_accepts_an_explicit_confidence_level() {
 }
 
 #[test]
-fn test_ttest_default_remains_pooled_and_discloses_method() {
+fn test_ttest_pooled_is_available_and_the_default_is_welch() {
     let a = float_list(&[1.2, 2.4, 3.1, 4.8, 5.5]);
     let b = float_list(&[2.0, 3.3, 4.1, 6.2, 7.9]);
-    let result = call_stats_builtin("ttest", vec![a, b]).unwrap();
+    let default = call_stats_builtin("ttest", vec![a.clone(), b.clone()]).unwrap();
+    assert_eq!(get_record_str(&default, "method"), "welch");
+    let options = option_record(&[("variance", Value::Str("pooled".into()))]);
+    let result = call_stats_builtin("ttest", vec![a, b, options]).unwrap();
     assert_eq!(get_record_str(&result, "method"), "student_pooled");
     assert!((get_record_float(&result, "df") - 8.0).abs() < 1e-12);
     assert!((get_record_float(&result, "confidence_lower") + 4.324296).abs() < 1e-6);
