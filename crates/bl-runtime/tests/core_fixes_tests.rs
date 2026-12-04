@@ -111,6 +111,20 @@ fn a_variant_of_another_enum_with_the_same_name_does_not_match() {
 }
 
 #[test]
+fn a_variant_with_fields_is_built_by_calling_it() {
+    let shape = "enum Shape { Dot, Circle(radius), Rect(width, height) }
+";
+    let area = "fn area(s) { match s { Circle(r) => r * r * 3, Rect(w, h) => w * h, _ => 0 } }
+";
+    assert_eq!(shown(&format!("{shape}type(Circle(2))")), "Enum");
+    assert_eq!(shown(&format!("{shape}{area}area(Circle(2))")), "12");
+    assert_eq!(shown(&format!("{shape}{area}area(Rect(3, 4))")), "12");
+    assert_eq!(shown(&format!("{shape}{area}area(Dot)")), "0");
+    // Passed as a function, it builds the same value.
+    assert_eq!(shown(&format!("{shape}{area}[1, 2] |> map(Circle) |> map(area)")), "[3, 12]");
+}
+
+#[test]
 fn a_plain_name_in_a_match_arm_still_binds_the_value() {
     assert_eq!(shown("match 5 { n => n + 1 }"), "6");
     assert_eq!(shown("let limit = 10\nmatch 5 { limit => limit + 1 }"), "6");

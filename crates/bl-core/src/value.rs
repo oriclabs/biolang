@@ -34,17 +34,7 @@ pub enum Value {
     Record(Arc<RecordMap>),
 
     /// User-defined function / closure
-    Function {
-        name: Option<String>,
-        params: Vec<Param>,
-        body: Vec<Spanned<Stmt>>,
-        /// Captured environment (lexical scope at definition time)
-        closure_env: Option<usize>,
-        /// Documentation string from `## ...` comments
-        doc: Option<String>,
-        /// Whether this is a generator function (fn*)
-        is_generator: bool,
-    },
+    Function(Arc<FunctionValue>),
 
     /// Built-in native function
     NativeFunction {
@@ -89,20 +79,10 @@ pub enum Value {
     },
 
     /// Enum variant value
-    EnumValue {
-        enum_name: String,
-        variant: String,
-        fields: Vec<Value>,
-    },
+    EnumValue(Arc<EnumInstance>),
 
     /// A callable function backed by an external plugin subprocess.
-    PluginFunction {
-        plugin_name: String,
-        operation: String,
-        plugin_dir: PathBuf,
-        kind: String,
-        entrypoint: String,
-    },
+    PluginFunction(Arc<PluginFunctionValue>),
 
     /// Set type: ordered Vec with dedup
     Set(Vec<Value>),
@@ -136,42 +116,92 @@ pub enum Value {
     CompiledClosure(Arc<dyn Any + Send + Sync>),
 
     /// Gene annotation
-    Gene {
-        symbol: String,
-        gene_id: String,
-        chrom: String,
-        start: i64,
-        end: i64,
-        strand: String,
-        biotype: String,
-        description: String,
-    },
+    Gene(Arc<GeneValue>),
 
     /// Genetic variant (VCF-like)
-    Variant {
-        chrom: String,
-        pos: i64,
-        id: String,
-        ref_allele: String,
-        alt_allele: String,
-        quality: f64,
-        filter: String,
-        info: RecordMap,
-    },
+    Variant(Arc<VariantValue>),
 
     /// Genome assembly reference
-    Genome {
-        name: String,
-        species: String,
-        assembly: String,
-        chromosomes: Vec<(String, i64)>,
-    },
+    Genome(Arc<GenomeValue>),
 
     /// Quality scores (Phred+33 encoded)
     Quality(Vec<u8>),
 
     /// Aligned sequencing read (SAM/BAM record)
-    AlignedRead(bio_core::AlignedRead),
+    AlignedRead(Arc<bio_core::AlignedRead>),
+}
+
+/// The fields of a [`Value::EnumValue`]. Held behind a pointer so the
+/// variant does not set the size of every `Value`.
+#[derive(Debug, Clone)]
+pub struct EnumInstance {
+    pub enum_name: String,
+    pub variant: String,
+    pub fields: Vec<Value>,
+}
+
+/// The fields of a [`Value::Function`]. Held behind a pointer so the
+/// variant does not set the size of every `Value`.
+#[derive(Debug, Clone)]
+pub struct FunctionValue {
+    pub name: Option<String>,
+    pub params: Vec<Param>,
+    pub body: Vec<Spanned<Stmt>>,
+    /// Captured environment (lexical scope at definition time)
+    pub closure_env: Option<usize>,
+    /// Documentation string from `## ...` comments
+    pub doc: Option<String>,
+    /// Whether this is a generator function (fn*)
+    pub is_generator: bool,
+}
+
+/// The fields of a [`Value::PluginFunction`]. Held behind a pointer so the
+/// variant does not set the size of every `Value`.
+#[derive(Debug, Clone)]
+pub struct PluginFunctionValue {
+    pub plugin_name: String,
+    pub operation: String,
+    pub plugin_dir: PathBuf,
+    pub kind: String,
+    pub entrypoint: String,
+}
+
+/// The fields of a [`Value::Gene`]. Held behind a pointer so the
+/// variant does not set the size of every `Value`.
+#[derive(Debug, Clone)]
+pub struct GeneValue {
+    pub symbol: String,
+    pub gene_id: String,
+    pub chrom: String,
+    pub start: i64,
+    pub end: i64,
+    pub strand: String,
+    pub biotype: String,
+    pub description: String,
+}
+
+/// The fields of a [`Value::Variant`]. Held behind a pointer so the
+/// variant does not set the size of every `Value`.
+#[derive(Debug, Clone)]
+pub struct VariantValue {
+    pub chrom: String,
+    pub pos: i64,
+    pub id: String,
+    pub ref_allele: String,
+    pub alt_allele: String,
+    pub quality: f64,
+    pub filter: String,
+    pub info: RecordMap,
+}
+
+/// The fields of a [`Value::Genome`]. Held behind a pointer so the
+/// variant does not set the size of every `Value`.
+#[derive(Debug, Clone)]
+pub struct GenomeValue {
+    pub name: String,
+    pub species: String,
+    pub assembly: String,
+    pub chromosomes: Vec<(String, i64)>,
 }
 
 /// State for a Future value (lazy thunk from async fn).
@@ -431,7 +461,7 @@ impl Value {
             Value::List(_) => Type::List,
             Value::Map(_) => Type::Map,
             Value::Record(_) => Type::Record,
-            Value::Function { .. } => Type::Function,
+            Value::Function(_) => Type::Function,
             Value::NativeFunction { .. } => Type::Function,
             Value::Formula(_) => Type::Formula,
             Value::DNA(_) => Type::DNA,
@@ -442,8 +472,8 @@ impl Value {
             Value::Interval(_) => Type::Interval,
             Value::Matrix(_) => Type::Matrix,
             Value::Range { .. } => Type::Range,
-            Value::EnumValue { .. } => Type::Enum,
-            Value::PluginFunction { .. } => Type::Function,
+            Value::EnumValue(_) => Type::Enum,
+            Value::PluginFunction(_) => Type::Function,
             Value::Set(_) => Type::Set,
             Value::Tuple(_) => Type::Tuple,
             Value::Regex { .. } => Type::Regex,
@@ -451,9 +481,9 @@ impl Value {
             Value::Kmer(_) => Type::Kmer,
             Value::SparseMatrix(_) => Type::SparseMatrix,
             Value::CompiledClosure(_) => Type::Function,
-            Value::Gene { .. } => Type::Gene,
-            Value::Variant { .. } => Type::Variant,
-            Value::Genome { .. } => Type::Genome,
+            Value::Gene(_) => Type::Gene,
+            Value::Variant(_) => Type::Variant,
+            Value::Genome(_) => Type::Genome,
             Value::Quality(_) => Type::Quality,
             Value::AlignedRead(_) => Type::AlignedRead,
         }
@@ -492,7 +522,7 @@ impl Value {
     }
 
     pub fn is_callable(&self) -> bool {
-        matches!(self, Value::Function { .. } | Value::NativeFunction { .. })
+        matches!(self, Value::Function(_) | Value::NativeFunction { .. })
     }
 
     pub fn as_int(&self) -> Option<i64> {
@@ -638,7 +668,8 @@ impl fmt::Display for Value {
                 }
                 write!(f, "}}")
             }
-            Value::Function { name, .. } => {
+            Value::Function(function_) => {
+                let FunctionValue { name, .. } = &**function_;
                 write!(f, "<fn {}>", name.as_deref().unwrap_or("anonymous"))
             }
             Value::NativeFunction { name, .. } => write!(f, "<builtin {name}>"),
@@ -752,11 +783,12 @@ impl fmt::Display for Value {
                     write!(f, "{start}..{end}")
                 }
             }
-            Value::EnumValue {
-                enum_name,
-                variant,
-                fields,
-            } => {
+            Value::EnumValue(enumvalue_) => {
+                let EnumInstance {
+                    enum_name,
+                    variant,
+                    fields,
+                } = &**enumvalue_;
                 if fields.is_empty() {
                     write!(f, "{enum_name}::{variant}")
                 } else {
@@ -764,11 +796,14 @@ impl fmt::Display for Value {
                     write!(f, "{enum_name}::{variant}({})", args.join(", "))
                 }
             }
-            Value::PluginFunction {
-                plugin_name,
-                operation,
-                ..
-            } => write!(f, "<plugin:{plugin_name}.{operation}>"),
+            Value::PluginFunction(pluginfunction_) => {
+                let PluginFunctionValue {
+                    plugin_name,
+                    operation,
+                    ..
+                } = &**pluginfunction_;
+                write!(f, "<plugin:{plugin_name}.{operation}>")
+            }
             Value::Set(items) => {
                 write!(f, "#{{")?;
                 for (i, item) in items.iter().enumerate() {
@@ -797,34 +832,39 @@ impl fmt::Display for Value {
                 write!(f, ")")
             }
             Value::CompiledClosure(_) => write!(f, "<compiled fn>"),
-            Value::Gene {
-                symbol,
-                chrom,
-                start,
-                end,
-                strand,
-                biotype,
-                ..
-            } => {
+            Value::Gene(gene_) => {
+                let GeneValue {
+                    symbol,
+                    chrom,
+                    start,
+                    end,
+                    strand,
+                    biotype,
+                    ..
+                } = &**gene_;
                 write!(
                     f,
                     "Gene({symbol} {chrom}:{start}-{end}:{strand} [{biotype}])"
                 )
             }
-            Value::Variant {
-                chrom,
-                pos,
-                ref_allele,
-                alt_allele,
-                quality,
-                ..
-            } => {
+            Value::Variant(variant_) => {
+                let VariantValue {
+                    chrom,
+                    pos,
+                    ref_allele,
+                    alt_allele,
+                    quality,
+                    ..
+                } = &**variant_;
                 write!(
                     f,
                     "Variant({chrom}:{pos} {ref_allele}>{alt_allele} Q={quality:.0})"
                 )
             }
-            Value::Genome { name, assembly, .. } => write!(f, "Genome({name} {assembly})"),
+            Value::Genome(genome_) => {
+                let GenomeValue { name, assembly, .. } = &**genome_;
+                write!(f, "Genome({name} {assembly})")
+            }
             Value::Quality(scores) => {
                 let ascii: String = scores.iter().map(|&b| (b + 33) as char).collect();
                 write!(f, "Quality({ascii})")
@@ -869,30 +909,12 @@ impl PartialEq for Value {
                     inclusive: i2,
                 },
             ) => s1 == s2 && e1 == e2 && i1 == i2,
-            (
-                Value::EnumValue {
-                    enum_name: a,
-                    variant: av,
-                    fields: af,
-                },
-                Value::EnumValue {
-                    enum_name: b,
-                    variant: bv,
-                    fields: bf,
-                },
-            ) => a == b && av == bv && af == bf,
-            (
-                Value::PluginFunction {
-                    plugin_name: a,
-                    operation: ao,
-                    ..
-                },
-                Value::PluginFunction {
-                    plugin_name: b,
-                    operation: bo,
-                    ..
-                },
-            ) => a == b && ao == bo,
+            (Value::EnumValue(a), Value::EnumValue(b)) => {
+                a.enum_name == b.enum_name && a.variant == b.variant && a.fields == b.fields
+            }
+            (Value::PluginFunction(a), Value::PluginFunction(b)) => {
+                a.plugin_name == b.plugin_name && a.operation == b.operation
+            }
             (Value::Set(a), Value::Set(b)) => a == b,
             (Value::Tuple(a), Value::Tuple(b)) => a == b,
             (
@@ -908,46 +930,14 @@ impl PartialEq for Value {
             (Value::Kmer(a), Value::Kmer(b)) => a == b,
             (Value::SparseMatrix(a), Value::SparseMatrix(b)) => a == b,
             (Value::CompiledClosure(a), Value::CompiledClosure(b)) => Arc::ptr_eq(a, b),
-            (
-                Value::Gene {
-                    symbol: a,
-                    gene_id: ai,
-                    ..
-                },
-                Value::Gene {
-                    symbol: b,
-                    gene_id: bi,
-                    ..
-                },
-            ) => a == b && ai == bi,
-            (
-                Value::Variant {
-                    chrom: ac,
-                    pos: ap,
-                    ref_allele: ar,
-                    alt_allele: aa,
-                    ..
-                },
-                Value::Variant {
-                    chrom: bc,
-                    pos: bp,
-                    ref_allele: br,
-                    alt_allele: ba,
-                    ..
-                },
-            ) => ac == bc && ap == bp && ar == br && aa == ba,
-            (
-                Value::Genome {
-                    name: an,
-                    assembly: aa,
-                    ..
-                },
-                Value::Genome {
-                    name: bn,
-                    assembly: ba,
-                    ..
-                },
-            ) => an == bn && aa == ba,
+            (Value::Gene(a), Value::Gene(b)) => a.symbol == b.symbol && a.gene_id == b.gene_id,
+            (Value::Variant(a), Value::Variant(b)) => {
+                a.chrom == b.chrom
+                    && a.pos == b.pos
+                    && a.ref_allele == b.ref_allele
+                    && a.alt_allele == b.alt_allele
+            }
+            (Value::Genome(a), Value::Genome(b)) => a.name == b.name && a.assembly == b.assembly,
             (Value::Quality(a), Value::Quality(b)) => a == b,
             (Value::AlignedRead(a), Value::AlignedRead(b)) => a == b,
             // By content, whatever order the fields were written in.
@@ -1093,8 +1083,39 @@ mod single_line_cell_tests {
 mod layout_tests {
     use super::*;
 
+    /// Every table cell, list item and variable is a `Value`, so its size is
+    /// paid millions of times over. It was 208 bytes while Gene, Variant,
+    /// Genome, the function variants and AlignedRead were stored inline.
+    #[test]
+    fn a_value_stays_small() {
+        assert!(
+            std::mem::size_of::<Value>() <= 56,
+            "Value is {} bytes",
+            std::mem::size_of::<Value>()
+        );
+    }
+
+    #[test]
+    fn copying_a_function_value_shares_its_body() {
+        let function = Value::Function(Arc::new(FunctionValue {
+            name: Some("f".into()),
+            params: Vec::new(),
+            body: Vec::new(),
+            closure_env: None,
+            doc: None,
+            is_generator: false,
+        }));
+        let copy = function.clone();
+        let (Value::Function(a), Value::Function(b)) = (&function, &copy) else {
+            unreachable!()
+        };
+        assert!(Arc::ptr_eq(a, b));
+    }
+
     fn big_table() -> Table {
-        let rows = (0..1000).map(|i| vec![Value::Int(i), Value::Str(format!("row{i}"))]).collect();
+        let rows = (0..1000)
+            .map(|i| vec![Value::Int(i), Value::Str(format!("row{i}"))])
+            .collect();
         Table::new(vec!["n".into(), "name".into()], rows)
     }
 
@@ -1102,7 +1123,9 @@ mod layout_tests {
     fn copying_a_table_shares_its_rows() {
         let original = Value::Table(big_table());
         let copy = original.clone();
-        let (Value::Table(a), Value::Table(b)) = (&original, &copy) else { unreachable!() };
+        let (Value::Table(a), Value::Table(b)) = (&original, &copy) else {
+            unreachable!()
+        };
         assert!(Arc::ptr_eq(&a.rows, &b.rows), "the rows were copied");
     }
 

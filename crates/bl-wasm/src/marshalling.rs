@@ -339,11 +339,12 @@ fn value_to_js_inner(value: &Value, budget: &mut usize, depth: usize) -> Result<
             set(&object, "flags", &JsValue::from_str(flags))?;
             Ok(object.into())
         }
-        Value::EnumValue {
-            enum_name,
-            variant,
-            fields,
-        } => {
+        Value::EnumValue(enumvalue_) => {
+            let bl_core::value::EnumInstance {
+                enum_name,
+                variant,
+                fields,
+            } = &**enumvalue_;
             consume(budget, enum_name.len().saturating_add(variant.len()))?;
             let object = tagged("enum")?;
             set(&object, "enumName", &JsValue::from_str(enum_name))?;
@@ -576,11 +577,13 @@ fn js_to_value_inner(
             let Value::List(fields) = js_to_value_inner(&fields, handle_lookup, depth + 1)? else {
                 return Err(error("enum fields must be an array"));
             };
-            Ok(Value::EnumValue {
-                enum_name: property_string_required(value, "enumName")?,
-                variant: property_string_required(value, "variant")?,
-                fields: fields.as_ref().clone(),
-            })
+            Ok(Value::EnumValue(std::sync::Arc::new(
+                bl_core::value::EnumInstance {
+                    enum_name: property_string_required(value, "enumName")?,
+                    variant: property_string_required(value, "variant")?,
+                    fields: fields.as_ref().clone(),
+                },
+            )))
         }
         Some(other) => Err(error(format!(
             "unsupported JavaScript BioLang type '{other}'"

@@ -1,7 +1,7 @@
 use bl_core::ast::*;
-use bl_core::value::RecordMap;
 use bl_core::error::{BioLangError, ErrorKind, Result, StackFrame};
 use bl_core::span::Spanned;
+use bl_core::value::RecordMap;
 use bl_core::value::{Arity, BioSequence, Value};
 
 use crate::builtins::{call_builtin, register_builtins};
@@ -217,12 +217,15 @@ impl Interpreter {
                 ),
                 Some(span),
             )),
-            Value::Function {
-                params,
-                body,
-                closure_env,
-                ..
-            } => self.call_function(params, body, closure_env, positional, named, span),
+            Value::Function(function_) => {
+                let bl_core::value::FunctionValue {
+                    params,
+                    body,
+                    closure_env,
+                    ..
+                } = &**function_;
+                self.call_function(params, body, closure_env, positional, named, span)
+            }
             _ => Err(BioLangError::type_error(
                 format!("'{name}' is not callable"),
                 Some(span),
@@ -300,7 +303,11 @@ impl Interpreter {
                 inclusive,
             } => {
                 // A span too wide to count is certainly too wide to build.
-                let end_val = if *inclusive { end.saturating_add(1) } else { *end };
+                let end_val = if *inclusive {
+                    end.saturating_add(1)
+                } else {
+                    *end
+                };
                 let count = end_val
                     .checked_sub(*start)
                     .map_or(u64::MAX, |length| length.max(0) as u64);
@@ -399,14 +406,15 @@ impl Interpreter {
                 ..
             } => {
                 let closure_env = self.env.current_scope_id();
-                let mut func = Value::Function {
-                    name: Some(name.clone()),
-                    params: params.clone(),
-                    body: body.clone(),
-                    closure_env: Some(closure_env),
-                    doc: doc.clone(),
-                    is_generator: *is_generator,
-                };
+                let mut func =
+                    Value::Function(std::sync::Arc::new(bl_core::value::FunctionValue {
+                        name: Some(name.clone()),
+                        params: params.clone(),
+                        body: body.clone(),
+                        closure_env: Some(closure_env),
+                        doc: doc.clone(),
+                        is_generator: *is_generator,
+                    }));
                 self.env.define(name.clone(), func.clone());
                 // Apply decorators in reverse order
                 for dec_name in decorators.iter().rev() {
@@ -493,14 +501,15 @@ impl Interpreter {
                     );
                     let mut new_body = vec![assert_stmt];
                     new_body.extend(body.iter().cloned());
-                    let new_func = Value::Function {
-                        name: Some(name.clone()),
-                        params: params.clone(),
-                        body: new_body,
-                        closure_env: Some(closure_env),
-                        doc: doc.clone(),
-                        is_generator: *is_generator,
-                    };
+                    let new_func =
+                        Value::Function(std::sync::Arc::new(bl_core::value::FunctionValue {
+                            name: Some(name.clone()),
+                            params: params.clone(),
+                            body: new_body,
+                            closure_env: Some(closure_env),
+                            doc: doc.clone(),
+                            is_generator: *is_generator,
+                        }));
                     self.env.set(name, new_func, Some(stmt.span))?;
                 }
                 Ok(Value::Nil)
@@ -648,14 +657,15 @@ impl Interpreter {
                 } else {
                     // Parameterized pipeline: define as a callable function (template)
                     let closure_env = self.env.current_scope_id();
-                    let func = Value::Function {
-                        name: Some(name.clone()),
-                        params: params.clone(),
-                        body: body.clone(),
-                        closure_env: Some(closure_env),
-                        doc: Some(format!("pipeline {name}")),
-                        is_generator: false,
-                    };
+                    let func =
+                        Value::Function(std::sync::Arc::new(bl_core::value::FunctionValue {
+                            name: Some(name.clone()),
+                            params: params.clone(),
+                            body: body.clone(),
+                            closure_env: Some(closure_env),
+                            doc: Some(format!("pipeline {name}")),
+                            is_generator: false,
+                        }));
                     self.env.define(name.clone(), func);
                     Ok(Value::Nil)
                 }
@@ -730,11 +740,11 @@ impl Interpreter {
                         // Unit variant — register as a value
                         self.env.define(
                             variant.name.clone(),
-                            Value::EnumValue {
+                            Value::EnumValue(std::sync::Arc::new(bl_core::value::EnumInstance {
                                 enum_name: name.clone(),
                                 variant: variant.name.clone(),
                                 fields: Vec::new(),
-                            },
+                            })),
                         );
                     } else {
                         // Tuple variant — register as a constructor function
@@ -758,14 +768,14 @@ impl Interpreter {
                         // We'll use a special naming convention for enum constructors
                         self.env.define(
                             variant_name.clone(),
-                            Value::Function {
+                            Value::Function(std::sync::Arc::new(bl_core::value::FunctionValue {
                                 name: Some(format!("{}::{}", enum_name, variant_name)),
                                 params,
                                 body: body_stmts,
                                 closure_env: Some(closure_env),
                                 doc: None,
                                 is_generator: false,
-                            },
+                            })),
                         );
                         // Store metadata for the call handler
                         self.env.define(
@@ -819,14 +829,14 @@ impl Interpreter {
                 let closure_env = self.env.current_scope_id();
                 self.env.define(
                     name.clone(),
-                    Value::Function {
+                    Value::Function(std::sync::Arc::new(bl_core::value::FunctionValue {
                         name: Some(name.clone()),
                         params,
                         body: Vec::new(), // sentinel: empty body means struct constructor
                         closure_env: Some(closure_env),
                         doc: None,
                         is_generator: false,
-                    },
+                    })),
                 );
                 // Mark as struct constructor
                 self.env
@@ -861,14 +871,15 @@ impl Interpreter {
                     } = &method_stmt.node
                     {
                         let closure_env = self.env.current_scope_id();
-                        let func = Value::Function {
-                            name: Some(method_name.clone()),
-                            params: params.clone(),
-                            body: body.clone(),
-                            closure_env: Some(closure_env),
-                            doc: doc.clone(),
-                            is_generator: *is_generator,
-                        };
+                        let func =
+                            Value::Function(std::sync::Arc::new(bl_core::value::FunctionValue {
+                                name: Some(method_name.clone()),
+                                params: params.clone(),
+                                body: body.clone(),
+                                closure_env: Some(closure_env),
+                                doc: doc.clone(),
+                                is_generator: *is_generator,
+                            }));
                         self.env
                             .define(format!("__impl_{type_name}_{method_name}"), func);
                     }
@@ -1582,14 +1593,16 @@ impl Interpreter {
             Expr::Index { object, index } => self.eval_index_expr(expr, object, index),
             Expr::Lambda { params, body } => {
                 let closure_env = self.env.current_scope_id();
-                Ok(Value::Function {
-                    name: None,
-                    params: params.clone(),
-                    body: vec![Spanned::new(Stmt::Return(Some(*body.clone())), body.span)],
-                    closure_env: Some(closure_env),
-                    doc: None,
-                    is_generator: false,
-                })
+                Ok(Value::Function(std::sync::Arc::new(
+                    bl_core::value::FunctionValue {
+                        name: None,
+                        params: params.clone(),
+                        body: vec![Spanned::new(Stmt::Return(Some(*body.clone())), body.span)],
+                        closure_env: Some(closure_env),
+                        doc: None,
+                        is_generator: false,
+                    },
+                )))
             }
             Expr::Block(stmts) => {
                 let prev = self.env.push_scope();
@@ -1676,7 +1689,8 @@ impl Interpreter {
                                 }
                             }
                             Pattern::EnumVariant { bindings, .. } => {
-                                if let Value::EnumValue { fields, .. } = &val {
+                                if let Value::EnumValue(enumvalue_) = &val {
+                                    let bl_core::value::EnumInstance { fields, .. } = &**enumvalue_;
                                     for (name, field_val) in bindings.iter().zip(fields.iter()) {
                                         self.env.define(name.clone(), field_val.clone());
                                     }
@@ -1977,14 +1991,16 @@ impl Interpreter {
             }
             Expr::DoBlock { params, body } => {
                 let closure_env = self.env.current_scope_id();
-                Ok(Value::Function {
-                    name: None,
-                    params: params.clone(),
-                    body: body.clone(),
-                    closure_env: Some(closure_env),
-                    doc: None,
-                    is_generator: false,
-                })
+                Ok(Value::Function(std::sync::Arc::new(
+                    bl_core::value::FunctionValue {
+                        name: None,
+                        params: params.clone(),
+                        body: body.clone(),
+                        closure_env: Some(closure_env),
+                        doc: None,
+                        is_generator: false,
+                    },
+                )))
             }
             Expr::TypeCast {
                 expr: inner,
@@ -2367,7 +2383,7 @@ impl Interpreter {
                         }
                         // UFCS: try looking up field as a function
                         if let Some(func) = self.env.lookup(field).cloned() {
-                            if matches!(func, Value::Function { .. } | Value::NativeFunction { .. }) {
+                            if matches!(func, Value::Function(_) | Value::NativeFunction { .. }) {
                                 return Err(BioLangError::name_error(
                                     format!("no field '{field}' on record"),
                                     Some(expr.span),
@@ -2409,7 +2425,19 @@ impl Interpreter {
                         Some(expr.span),
                     )),
                 },
-                Value::Gene { symbol, gene_id, chrom, start, end, strand, biotype, description } => match field.as_str() {
+                Value::Gene(gene_) => {
+                    let bl_core::value::GeneValue {
+                        symbol,
+                        gene_id,
+                        chrom,
+                        start,
+                        end,
+                        strand,
+                        biotype,
+                        description,
+                    } = &*gene_;
+                    let (start, end) = (*start, *end);
+                    match field.as_str() {
                     "symbol" => Ok(Value::Str(symbol.clone())),
                     "gene_id" => Ok(Value::Str(gene_id.clone())),
                     "chrom" => Ok(Value::Str(chrom.clone())),
@@ -2422,8 +2450,20 @@ impl Interpreter {
                         format!("no field '{other}' on Gene"),
                         Some(expr.span),
                     )),
-                },
-                Value::Variant { ref chrom, pos, ref id, ref ref_allele, ref alt_allele, quality, ref filter, ref info } => match field.as_str() {
+                } },
+                Value::Variant(variant_) => {
+                    let bl_core::value::VariantValue {
+                        chrom,
+                        pos,
+                        id,
+                        ref_allele,
+                        alt_allele,
+                        quality,
+                        filter,
+                        info,
+                    } = &*variant_;
+                    let (pos, quality) = (*pos, *quality);
+                    match field.as_str() {
                     "chrom" => Ok(Value::Str(chrom.clone())),
                     "pos" => Ok(Value::Int(pos)),
                     "id" => Ok(Value::Str(id.clone())),
@@ -2531,8 +2571,15 @@ impl Interpreter {
                         format!("no field '{other}' on Variant"),
                         Some(expr.span),
                     )),
-                },
-                Value::Genome { name, species, assembly, chromosomes } => match field.as_str() {
+                } },
+                Value::Genome(genome_) => {
+                    let bl_core::value::GenomeValue {
+                        name,
+                        species,
+                        assembly,
+                        chromosomes,
+                    } = &*genome_;
+                    match field.as_str() {
                     "name" => Ok(Value::Str(name.clone())),
                     "species" => Ok(Value::Str(species.clone())),
                     "assembly" => Ok(Value::Str(assembly.clone())),
@@ -2549,7 +2596,7 @@ impl Interpreter {
                         format!("no field '{other}' on Genome"),
                         Some(expr.span),
                     )),
-                },
+                } },
                 Value::Quality(ref scores) => match field.as_str() {
                     "scores" => Ok(Value::List(scores.iter().map(|s| Value::Int(*s as i64)).collect::<Vec<_>>().into())),
                     "length" => Ok(Value::Int(scores.len() as i64)),
@@ -3167,7 +3214,7 @@ impl Interpreter {
                 _ => None,
             };
             if let Some(fv) = field_val {
-                if matches!(fv, Value::Function { .. } | Value::NativeFunction { .. }) {
+                if matches!(fv, Value::Function(_) | Value::NativeFunction { .. }) {
                     // Call the field value as a function
                     let mut positional = Vec::new();
                     let mut named = Vec::new();
@@ -3193,12 +3240,15 @@ impl Interpreter {
                             check_arity(name, arity, positional.len(), span)?;
                             call_builtin(name, positional).map_err(|error| at_call(error, span))
                         }
-                        Value::Function {
-                            params,
-                            body,
-                            closure_env,
-                            ..
-                        } => self.call_function(params, body, closure_env, positional, named, span),
+                        Value::Function(function_) => {
+                            let bl_core::value::FunctionValue {
+                                params,
+                                body,
+                                closure_env,
+                                ..
+                            } = &**function_;
+                            self.call_function(params, body, closure_env, positional, named, span)
+                        }
                         _ => unreachable!(),
                     };
                 }
@@ -3207,13 +3257,13 @@ impl Interpreter {
             let type_name = self.runtime_type_name(&obj);
             let impl_key = format!("__impl_{type_name}_{field}");
             if let Some(func) = self.env.lookup(&impl_key).cloned() {
-                if let Value::Function {
-                    params,
-                    body,
-                    closure_env,
-                    ..
-                } = &func
-                {
+                if let Value::Function(function_) = &func {
+                    let bl_core::value::FunctionValue {
+                        params,
+                        body,
+                        closure_env,
+                        ..
+                    } = &**function_;
                     let mut positional = vec![obj];
                     let mut named = Vec::new();
                     for arg in args {
@@ -3228,7 +3278,7 @@ impl Interpreter {
             }
             // UFCS fallback: look up field as a function, prepend obj as first arg
             if let Some(func) = self.env.lookup(field).cloned() {
-                if matches!(func, Value::Function { .. } | Value::NativeFunction { .. }) {
+                if matches!(func, Value::Function(_) | Value::NativeFunction { .. }) {
                     let mut positional = vec![obj];
                     let mut named = Vec::new();
                     for arg in args {
@@ -3265,12 +3315,15 @@ impl Interpreter {
                             check_arity(name, arity, positional.len(), span)?;
                             call_builtin(name, positional).map_err(|error| at_call(error, span))
                         }
-                        Value::Function {
-                            params,
-                            body,
-                            closure_env,
-                            ..
-                        } => self.call_function(params, body, closure_env, positional, named, span),
+                        Value::Function(function_) => {
+                            let bl_core::value::FunctionValue {
+                                params,
+                                body,
+                                closure_env,
+                                ..
+                            } = &**function_;
+                            self.call_function(params, body, closure_env, positional, named, span)
+                        }
                         _ => unreachable!(),
                     };
                 }
@@ -3344,13 +3397,25 @@ impl Interpreter {
                 // Merge named args by position (builtins don't support named args yet)
                 call_builtin(name, positional).map_err(|error| at_call(error, span))
             }
-            Value::Function {
-                params,
-                body,
-                closure_env,
-                is_generator,
-                ..
-            } => {
+            Value::Function(function_) => {
+                let bl_core::value::FunctionValue {
+                    params,
+                    body,
+                    closure_env,
+                    is_generator,
+                    name: fn_name,
+                    ..
+                } = &**function_;
+                // An enum variant with fields is registered as a function with
+                // no body and an `Enum::Variant` name; `call_value` builds the
+                // value. Called directly it used to run the empty body and
+                // return nil, so `Circle(2)` was nil.
+                let builds_a_variant = body.is_empty()
+                    && named.is_empty()
+                    && fn_name.as_deref().is_some_and(|name| name.contains("::"));
+                if builds_a_variant {
+                    return self.call_value(&func, positional, span);
+                }
                 if *is_generator {
                     let params = params.clone();
                     let body = body.clone();
@@ -3380,20 +3445,23 @@ impl Interpreter {
                 }
             }
             #[cfg(feature = "native")]
-            Value::PluginFunction {
-                plugin_name,
-                operation,
-                plugin_dir,
-                kind,
-                entrypoint,
-            } => crate::plugins::call_plugin(
-                plugin_name,
-                operation,
-                plugin_dir,
-                kind,
-                entrypoint,
-                positional,
-            ),
+            Value::PluginFunction(pluginfunction_) => {
+                let bl_core::value::PluginFunctionValue {
+                    plugin_name,
+                    operation,
+                    plugin_dir,
+                    kind,
+                    entrypoint,
+                } = &**pluginfunction_;
+                crate::plugins::call_plugin(
+                    plugin_name,
+                    operation,
+                    plugin_dir,
+                    kind,
+                    entrypoint,
+                    positional,
+                )
+            }
             // The other dispatch path (`call_value`) has always handled this;
             // this one did not, so a `@compile`-decorated function reported
             // "Function is not callable" the moment it was called by name —
@@ -3437,14 +3505,15 @@ impl Interpreter {
                 check_arity(name, arity, args.len(), span)?;
                 call_builtin(name, args).map_err(|error| at_call(error, span))
             }
-            Value::Function {
-                name: fn_name,
-                params,
-                body,
-                closure_env,
-                is_generator,
-                ..
-            } => {
+            Value::Function(function_) => {
+                let bl_core::value::FunctionValue {
+                    name: fn_name,
+                    params,
+                    body,
+                    closure_env,
+                    is_generator,
+                    ..
+                } = &**function_;
                 // Check for struct constructor (empty body + __struct_ctor_ marker)
                 if let Some(ref name) = fn_name {
                     if self.env.has(&format!("__struct_ctor_{name}")) {
@@ -3456,11 +3525,13 @@ impl Interpreter {
                             // Enum constructor: build EnumValue from positional args
                             let parts: Vec<&str> = name_str.splitn(2, "::").collect();
                             if parts.len() == 2 {
-                                return Ok(Value::EnumValue {
-                                    enum_name: parts[0].to_string(),
-                                    variant: parts[1].to_string(),
-                                    fields: args,
-                                });
+                                return Ok(Value::EnumValue(std::sync::Arc::new(
+                                    bl_core::value::EnumInstance {
+                                        enum_name: parts[0].to_string(),
+                                        variant: parts[1].to_string(),
+                                        fields: args,
+                                    },
+                                )));
                             }
                         }
                     }
@@ -3587,20 +3658,23 @@ impl Interpreter {
                 }
             }
             #[cfg(feature = "native")]
-            Value::PluginFunction {
-                plugin_name,
-                operation,
-                plugin_dir,
-                kind,
-                entrypoint,
-            } => crate::plugins::call_plugin(
-                plugin_name,
-                operation,
-                plugin_dir,
-                kind,
-                entrypoint,
-                args,
-            ),
+            Value::PluginFunction(pluginfunction_) => {
+                let bl_core::value::PluginFunctionValue {
+                    plugin_name,
+                    operation,
+                    plugin_dir,
+                    kind,
+                    entrypoint,
+                } = &**pluginfunction_;
+                crate::plugins::call_plugin(
+                    plugin_name,
+                    operation,
+                    plugin_dir,
+                    kind,
+                    entrypoint,
+                    args,
+                )
+            }
             #[cfg(feature = "bytecode")]
             Value::CompiledClosure(ref closure_any) => {
                 crate::compiled::call_compiled_closure(closure_any, args)
@@ -3650,7 +3724,7 @@ impl Interpreter {
                         ));
                     };
                     let holds = match predicate {
-                        Value::Function { .. } | Value::NativeFunction { .. } => self
+                        Value::Function(_) | Value::NativeFunction { .. } => self
                             .call_value(predicate, vec![subject.clone()], span)?
                             .is_truthy(),
                         other => other.is_truthy(),
@@ -5191,7 +5265,10 @@ impl Interpreter {
                 let func = args[1].clone();
                 // Detect if it's a 2-arg comparator or 1-arg key function
                 let is_comparator = match &func {
-                    Value::Function { params, .. } => params.len() >= 2,
+                    Value::Function(function_) => {
+                        let bl_core::value::FunctionValue { params, .. } = &**function_;
+                        params.len() >= 2
+                    }
                     Value::NativeFunction { name, arity }
                         if name.starts_with(crate::host_callback::HOST_CALLBACK_PREFIX) =>
                     {
@@ -5542,7 +5619,7 @@ impl Interpreter {
                     };
                     let predicate = self.eval_expr(&test.value)?;
                     let holds = match &predicate {
-                        Value::Function { .. } | Value::NativeFunction { .. } => self
+                        Value::Function(_) | Value::NativeFunction { .. } => self
                             .call_value(&predicate, vec![subject.clone()], span)?
                             .is_truthy(),
                         other => other.is_truthy(),
@@ -6037,13 +6114,13 @@ impl Interpreter {
             let type_name = self.runtime_type_name(lhs);
             let impl_key = format!("__impl_{type_name}_{op_name}");
             if let Some(func) = self.env.lookup(&impl_key).cloned() {
-                if let Value::Function {
-                    params,
-                    body,
-                    closure_env,
-                    ..
-                } = &func
-                {
+                if let Value::Function(function_) = &func {
+                    let bl_core::value::FunctionValue {
+                        params,
+                        body,
+                        closure_env,
+                        ..
+                    } = &**function_;
                     return self.call_function(
                         params,
                         body,
@@ -6105,11 +6182,9 @@ impl Interpreter {
     /// The enum `name` is a unit variant of, when the name in scope is one.
     fn unit_variant(&self, name: &str) -> Option<String> {
         match self.env.lookup(name) {
-            Some(Value::EnumValue {
-                enum_name,
-                variant,
-                fields,
-            }) if variant == name && fields.is_empty() => Some(enum_name.clone()),
+            Some(Value::EnumValue(found)) if found.variant == name && found.fields.is_empty() => {
+                Some(found.enum_name.clone())
+            }
             _ => None,
         }
     }
@@ -6122,8 +6197,10 @@ impl Interpreter {
             Pattern::Ident(name) => Ok(match self.unit_variant(name) {
                 Some(wanted) => matches!(
                     value,
-                    Value::EnumValue { enum_name, variant, fields }
-                        if variant == name && *enum_name == wanted && fields.is_empty()
+                    Value::EnumValue(found)
+                        if found.variant == *name
+                            && found.enum_name == wanted
+                            && found.fields.is_empty()
                 ),
                 None => true,
             }),
@@ -6132,12 +6209,12 @@ impl Interpreter {
                 Ok(lit_val == *value)
             }
             Pattern::EnumVariant { variant, bindings } => {
-                if let Value::EnumValue {
-                    variant: vname,
-                    fields,
-                    ..
-                } = value
-                {
+                if let Value::EnumValue(enumvalue_) = value {
+                    let bl_core::value::EnumInstance {
+                        variant: vname,
+                        fields,
+                        ..
+                    } = &**enumvalue_;
                     Ok(vname == variant && fields.len() == bindings.len())
                 } else {
                     Ok(false)

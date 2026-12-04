@@ -80,10 +80,7 @@ pub fn load_plugin(import_path: &str) -> bl_core::error::Result<RecordMap> {
 }
 
 /// Load a plugin from a specific plugins root directory.
-pub fn load_plugin_in(
-    import_path: &str,
-    plugins_root: &Path,
-) -> bl_core::error::Result<RecordMap> {
+pub fn load_plugin_in(import_path: &str, plugins_root: &Path) -> bl_core::error::Result<RecordMap> {
     let (plugin_dir, manifest) = match resolve_plugin_in(import_path, plugins_root) {
         Some(pair) => pair,
         None => return Ok(RecordMap::new()),
@@ -104,13 +101,13 @@ fn build_plugin_exports(
     for op in &manifest.operations {
         exports.insert(
             op.clone(),
-            Value::PluginFunction {
+            Value::PluginFunction(std::sync::Arc::new(bl_core::value::PluginFunctionValue {
                 plugin_name: manifest.name.clone(),
                 operation: op.clone(),
                 plugin_dir: plugin_dir.to_path_buf(),
                 kind: manifest.kind.clone(),
                 entrypoint: manifest.entrypoint.clone(),
-            },
+            })),
         );
     }
     Ok(exports)
@@ -502,12 +499,12 @@ mod tests {
         assert!(exports.contains_key("op_b"));
 
         // Verify they're PluginFunction values
-        if let Value::PluginFunction {
-            plugin_name,
-            operation,
-            ..
-        } = &exports["op_a"]
-        {
+        if let Value::PluginFunction(pluginfunction_) = &exports["op_a"] {
+            let bl_core::value::PluginFunctionValue {
+                plugin_name,
+                operation,
+                ..
+            } = &**pluginfunction_;
             assert_eq!(plugin_name, "_test-plugin-unit");
             assert_eq!(operation, "op_a");
         } else {
@@ -518,13 +515,13 @@ mod tests {
 
     #[test]
     fn test_plugin_function_display() {
-        let pf = Value::PluginFunction {
+        let pf = Value::PluginFunction(std::sync::Arc::new(bl_core::value::PluginFunctionValue {
             plugin_name: "somer-align".into(),
             operation: "bwa_mem".into(),
             plugin_dir: PathBuf::from("/tmp/test"),
             kind: "python".into(),
             entrypoint: "main.py".into(),
-        };
+        }));
         assert_eq!(format!("{pf}"), "<plugin:somer-align.bwa_mem>");
     }
 

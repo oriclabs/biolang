@@ -230,16 +230,18 @@ fn parse_vcf(args: Vec<Value>) -> Result<Value> {
             value => value.parse::<f64>().unwrap_or(0.0),
         };
 
-        records.push(Value::Variant {
-            chrom: cols[0].to_string(),
-            pos: cols[1].parse::<i64>().unwrap_or(0),
-            id: cols[2].to_string(),
-            ref_allele: cols[3].to_string(),
-            alt_allele: cols[4].to_string(),
-            quality,
-            filter: cols[6].to_string(),
-            info,
-        });
+        records.push(Value::Variant(std::sync::Arc::new(
+            bl_core::value::VariantValue {
+                chrom: cols[0].to_string(),
+                pos: cols[1].parse::<i64>().unwrap_or(0),
+                id: cols[2].to_string(),
+                ref_allele: cols[3].to_string(),
+                alt_allele: cols[4].to_string(),
+                quality,
+                filter: cols[6].to_string(),
+                info,
+            },
+        )));
     }
 
     Ok(Value::List((records).into()))

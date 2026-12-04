@@ -32,6 +32,9 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Passing a table no longer copies its rows.** A table handed to a
   function, bound to a second name or returned from one shares its rows;
   they are copied only when one of the holders changes them.
+- **Values take about a quarter of the memory they did.** Every table cell,
+  list item and variable is one value; its size goes from 208 bytes to 56.
+  Passing a function no longer copies its body.
 - **Ctrl+C in the REPL now says how to leave, and a second press leaves.** It
   used to print `^C` and nothing else, so a new user had no way to find
   `:quit` or Ctrl+D from the prompt. A line typed in between starts the count
@@ -100,6 +103,9 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **An enum variant with fields can be built.** `Circle(2)` returned nil, so
+  `match` arms such as `Circle(r) => ...` never matched. Only variants
+  without fields worked.
 - **`clinvar_pathogenic` returns only pathogenic and likely pathogenic
   variants.** Its search named a field ClinVar does not have, so Entrez
   searched every field for the word: 14,336 BRCA1 records matched where 4,752

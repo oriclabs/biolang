@@ -64,20 +64,22 @@ pub fn value_to_markdown(v: &Value) -> String {
         Value::Interval(iv) => {
             format!("`{}:{}-{}`", iv.chrom, iv.start, iv.end)
         }
-        Value::Variant {
-            chrom,
-            pos,
-            ref_allele,
-            alt_allele,
-            ..
-        } => {
+        Value::Variant(variant_) => {
+            let bl_core::value::VariantValue {
+                chrom,
+                pos,
+                ref_allele,
+                alt_allele,
+                ..
+            } = &**variant_;
             format!("`{chrom}:{pos} {ref_allele}/{alt_allele}`")
         }
-        Value::Gene {
-            symbol,
-            description,
-            ..
-        } => {
+        Value::Gene(gene_) => {
+            let bl_core::value::GeneValue {
+                symbol,
+                description,
+                ..
+            } = &**gene_;
             let mut s = format!("**{symbol}**");
             if !description.is_empty() {
                 s.push_str(&format!(" — {description}"));
@@ -327,13 +329,14 @@ fn value_to_html_body(v: &Value) -> String {
         Value::Interval(iv) => {
             format!("<p><code>{}:{}-{}</code></p>", iv.chrom, iv.start, iv.end)
         }
-        Value::Variant {
-            chrom,
-            pos,
-            ref_allele,
-            alt_allele,
-            ..
-        } => {
+        Value::Variant(variant_) => {
+            let bl_core::value::VariantValue {
+                chrom,
+                pos,
+                ref_allele,
+                alt_allele,
+                ..
+            } = &**variant_;
             format!(
                 "<p><code>{}:{} {}/{}</code></p>",
                 html_escape(chrom),
@@ -342,11 +345,12 @@ fn value_to_html_body(v: &Value) -> String {
                 html_escape(alt_allele)
             )
         }
-        Value::Gene {
-            symbol,
-            description,
-            ..
-        } => {
+        Value::Gene(gene_) => {
+            let bl_core::value::GeneValue {
+                symbol,
+                description,
+                ..
+            } = &**gene_;
             let mut html = format!("<p><strong>{}</strong>", html_escape(symbol));
             if !description.is_empty() {
                 html.push_str(&format!(" &mdash; {}", html_escape(description)));

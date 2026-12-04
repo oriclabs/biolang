@@ -1196,7 +1196,10 @@ fn value_preview(value: &Value) -> String {
         Value::Quality(values) => format!("Quality({} scores)", values.len()),
         Value::Set(values) => format!("Set({} items)", values.len()),
         Value::Tuple(values) => format!("Tuple({} items)", values.len()),
-        Value::Function { params, .. } => format!("fn({} parameters)", params.len()),
+        Value::Function(function_) => {
+            let bl_core::value::FunctionValue { params, .. } = &**function_;
+            format!("fn({} parameters)", params.len())
+        }
         Value::NativeFunction { name, .. } => format!("<builtin {name}>"),
         Value::Formula(_) => "~expression".into(),
         Value::Stream(stream) => format!("Stream({})", truncate_chars(&stream.label, 60)),
@@ -1212,26 +1215,39 @@ fn value_preview(value: &Value) -> String {
                 format!("{start}..{end}")
             }
         }
-        Value::EnumValue {
-            enum_name,
-            variant,
-            fields,
-            ..
-        } => format!("{enum_name}::{variant}({} fields)", fields.len()),
-        Value::PluginFunction {
-            plugin_name,
-            operation,
-            ..
-        } => format!("<plugin:{plugin_name}.{operation}>"),
+        Value::EnumValue(enumvalue_) => {
+            let bl_core::value::EnumInstance {
+                enum_name,
+                variant,
+                fields,
+                ..
+            } = &**enumvalue_;
+            format!("{enum_name}::{variant}({} fields)", fields.len())
+        }
+        Value::PluginFunction(pluginfunction_) => {
+            let bl_core::value::PluginFunctionValue {
+                plugin_name,
+                operation,
+                ..
+            } = &**pluginfunction_;
+            format!("<plugin:{plugin_name}.{operation}>")
+        }
         Value::Regex { pattern, flags } => format!("/{}/{flags}", truncate_chars(pattern, 60)),
         Value::Future(_) => "<future>".into(),
         Value::Kmer(kmer) => format!("Kmer({})", kmer.decode()),
         Value::CompiledClosure(_) => "<compiled function>".into(),
-        Value::Gene { symbol, .. } => format!("Gene({})", truncate_chars(symbol, 60)),
-        Value::Variant { chrom, pos, .. } => {
+        Value::Gene(gene_) => {
+            let bl_core::value::GeneValue { symbol, .. } = &**gene_;
+            format!("Gene({})", truncate_chars(symbol, 60))
+        }
+        Value::Variant(variant_) => {
+            let bl_core::value::VariantValue { chrom, pos, .. } = &**variant_;
             format!("Variant({}:{pos})", truncate_chars(chrom, 50))
         }
-        Value::Genome { name, .. } => format!("Genome({})", truncate_chars(name, 60)),
+        Value::Genome(genome_) => {
+            let bl_core::value::GenomeValue { name, .. } = &**genome_;
+            format!("Genome({})", truncate_chars(name, 60))
+        }
         Value::AlignedRead(read) => format!(
             "AlignedRead({} {}:{})",
             truncate_chars(&read.qname, 30),
@@ -1359,7 +1375,7 @@ fn value_members(value: &Value) -> (Vec<String>, bool) {
             table.columns.iter().take(MAX_MEMBERS).cloned().collect(),
             table.columns.len(),
         ),
-        Value::Gene { .. } => (
+        Value::Gene(_) => (
             vec![
                 "symbol",
                 "gene_id",
@@ -1375,7 +1391,7 @@ fn value_members(value: &Value) -> (Vec<String>, bool) {
             .collect(),
             8,
         ),
-        Value::Variant { .. } => (
+        Value::Variant(_) => (
             vec![
                 "chrom",
                 "pos",
@@ -1391,7 +1407,7 @@ fn value_members(value: &Value) -> (Vec<String>, bool) {
             .collect(),
             8,
         ),
-        Value::Genome { .. } => (
+        Value::Genome(_) => (
             vec!["name", "species", "assembly", "chromosomes"]
                 .into_iter()
                 .map(str::to_string)
@@ -1754,9 +1770,15 @@ mod embedded_package_tests {
                 continue;
             }
             let include = format!("include_str!(\"../../../packages/statistics/src/{name}\")");
-            assert!(source.contains(&include), "{name} is not registered in browser_interpreter()");
+            assert!(
+                source.contains(&include),
+                "{name} is not registered in browser_interpreter()"
+            );
             let listed = format!("\"packages/statistics/src/{name}\"");
-            assert!(fingerprint.contains(&listed), "{name} is missing from WASM_EMBEDDED_FILES");
+            assert!(
+                fingerprint.contains(&listed),
+                "{name} is missing from WASM_EMBEDDED_FILES"
+            );
             checked += 1;
         }
         assert!(checked >= 7);

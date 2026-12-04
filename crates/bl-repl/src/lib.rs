@@ -1,5 +1,5 @@
-use bl_core::value::{single_line_cell, Table, Value};
 use bl_core::value::RecordMap;
+use bl_core::value::{single_line_cell, Table, Value};
 use bl_lexer::Lexer;
 use bl_parser::Parser;
 use bl_runtime::builtins::{all_builtin_names, flush_trailing_newline, set_output_sink};
@@ -717,7 +717,7 @@ fn value_members(value: &Value) -> Vec<String> {
     let mut members = match value {
         Value::Record(fields) | Value::Map(fields) => fields.keys().cloned().collect(),
         Value::Table(table) => table.columns.clone(),
-        Value::Gene { .. } => vec![
+        Value::Gene(_) => vec![
             "symbol",
             "gene_id",
             "chrom",
@@ -730,7 +730,7 @@ fn value_members(value: &Value) -> Vec<String> {
         .into_iter()
         .map(str::to_string)
         .collect(),
-        Value::Variant { .. } => vec![
+        Value::Variant(_) => vec![
             "chrom",
             "pos",
             "id",
@@ -743,7 +743,7 @@ fn value_members(value: &Value) -> Vec<String> {
         .into_iter()
         .map(str::to_string)
         .collect(),
-        Value::Genome { .. } => vec!["name", "species", "assembly", "chromosomes"]
+        Value::Genome(_) => vec!["name", "species", "assembly", "chromosomes"]
             .into_iter()
             .map(str::to_string)
             .collect(),
@@ -3212,7 +3212,8 @@ fn value_preview(val: &Value) -> String {
         Value::DNA(seq) => format!("{}bp", seq.data.len()),
         Value::RNA(seq) => format!("{}nt", seq.data.len()),
         Value::Protein(seq) => format!("{}aa", seq.data.len()),
-        Value::Function { params, .. } => {
+        Value::Function(function_) => {
+            let bl_core::value::FunctionValue { params, .. } = &**function_;
             let ps: Vec<&str> = params.iter().map(|p| p.name.as_str()).collect();
             format!("fn({})", ps.join(", "))
         }
@@ -3220,11 +3221,14 @@ fn value_preview(val: &Value) -> String {
         Value::Formula(_) => "~expr".into(),
         Value::Interval(iv) => format!("{}:{}-{}", iv.chrom, iv.start, iv.end),
         Value::NativeFunction { name, .. } => format!("<builtin {name}>"),
-        Value::PluginFunction {
-            plugin_name,
-            operation,
-            ..
-        } => format!("<plugin:{plugin_name}.{operation}>"),
+        Value::PluginFunction(pluginfunction_) => {
+            let bl_core::value::PluginFunctionValue {
+                plugin_name,
+                operation,
+                ..
+            } = &**pluginfunction_;
+            format!("<plugin:{plugin_name}.{operation}>")
+        }
         Value::CompiledClosure(_) => "<compiled closure>".into(),
         Value::Matrix(m) => format!("Matrix({}x{})", m.nrow, m.ncol),
         Value::Range {
@@ -3238,9 +3242,12 @@ fn value_preview(val: &Value) -> String {
                 format!("{start}..{end}")
             }
         }
-        Value::EnumValue {
-            enum_name, variant, ..
-        } => format!("{enum_name}::{variant}"),
+        Value::EnumValue(enumvalue_) => {
+            let bl_core::value::EnumInstance {
+                enum_name, variant, ..
+            } = &**enumvalue_;
+            format!("{enum_name}::{variant}")
+        }
         Value::Set(items) => format!("#{{{} items}}", items.len()),
         Value::Regex { pattern, flags } => format!("/{pattern}/{flags}"),
         Value::Future(_) => "<future>".into(),
@@ -3254,9 +3261,18 @@ fn value_preview(val: &Value) -> String {
                 if items.len() == 1 { "," } else { "" }
             )
         }
-        Value::Gene { symbol, .. } => format!("Gene({symbol})"),
-        Value::Variant { chrom, pos, .. } => format!("Variant({chrom}:{pos})"),
-        Value::Genome { name, .. } => format!("Genome({name})"),
+        Value::Gene(gene_) => {
+            let bl_core::value::GeneValue { symbol, .. } = &**gene_;
+            format!("Gene({symbol})")
+        }
+        Value::Variant(variant_) => {
+            let bl_core::value::VariantValue { chrom, pos, .. } = &**variant_;
+            format!("Variant({chrom}:{pos})")
+        }
+        Value::Genome(genome_) => {
+            let bl_core::value::GenomeValue { name, .. } = &**genome_;
+            format!("Genome({name})")
+        }
         Value::Quality(scores) => format!("Quality({}bp)", scores.len()),
         Value::AlignedRead(r) => format!("AlignedRead({} {}:{})", r.qname, r.rname, r.pos),
     }
@@ -5698,7 +5714,8 @@ fn colorize_value(value: &Value) -> String {
         }
         Value::Matrix(m) => format!("{BLUE}{m}{RESET}"),
         Value::Stream(s) => format!("{DIM}<stream {}>{RESET}", s.label),
-        Value::Function { name, .. } => {
+        Value::Function(function_) => {
+            let bl_core::value::FunctionValue { name, .. } = &**function_;
             format!(
                 "{DIM}<fn {}>{RESET}",
                 name.as_deref().unwrap_or("anonymous")
@@ -5706,11 +5723,14 @@ fn colorize_value(value: &Value) -> String {
         }
         Value::NativeFunction { name, .. } => format!("{DIM}<builtin {name}>{RESET}"),
         Value::Formula(_) => format!("{DIM}<formula>{RESET}"),
-        Value::PluginFunction {
-            plugin_name,
-            operation,
-            ..
-        } => format!("{DIM}<plugin:{plugin_name}.{operation}>{RESET}"),
+        Value::PluginFunction(pluginfunction_) => {
+            let bl_core::value::PluginFunctionValue {
+                plugin_name,
+                operation,
+                ..
+            } = &**pluginfunction_;
+            format!("{DIM}<plugin:{plugin_name}.{operation}>{RESET}")
+        }
         Value::CompiledClosure(_) => format!("{DIM}<compiled closure>{RESET}"),
         Value::Table(t) => format!("{DIM}Table: {} x {}{RESET}", t.num_rows(), t.num_cols()),
         Value::Range {
@@ -5724,11 +5744,12 @@ fn colorize_value(value: &Value) -> String {
                 format!("{CYAN}{start}..{end}{RESET}")
             }
         }
-        Value::EnumValue {
-            enum_name,
-            variant,
-            fields,
-        } => {
+        Value::EnumValue(enumvalue_) => {
+            let bl_core::value::EnumInstance {
+                enum_name,
+                variant,
+                fields,
+            } = &**enumvalue_;
             if fields.is_empty() {
                 format!("{MAGENTA}{enum_name}::{variant}{RESET}")
             } else {
@@ -5763,9 +5784,18 @@ fn colorize_value(value: &Value) -> String {
                 if items.len() == 1 { "," } else { "" }
             )
         }
-        Value::Gene { symbol, .. } => format!("{MAGENTA}Gene({symbol}){RESET}"),
-        Value::Variant { chrom, pos, .. } => format!("{MAGENTA}Variant({chrom}:{pos}){RESET}"),
-        Value::Genome { name, .. } => format!("{MAGENTA}Genome({name}){RESET}"),
+        Value::Gene(gene_) => {
+            let bl_core::value::GeneValue { symbol, .. } = &**gene_;
+            format!("{MAGENTA}Gene({symbol}){RESET}")
+        }
+        Value::Variant(variant_) => {
+            let bl_core::value::VariantValue { chrom, pos, .. } = &**variant_;
+            format!("{MAGENTA}Variant({chrom}:{pos}){RESET}")
+        }
+        Value::Genome(genome_) => {
+            let bl_core::value::GenomeValue { name, .. } = &**genome_;
+            format!("{MAGENTA}Genome({name}){RESET}")
+        }
         Value::Quality(scores) => format!("{BLUE}Quality({}bp){RESET}", scores.len()),
         Value::AlignedRead(r) => format!(
             "{MAGENTA}AlignedRead({} {}:{}){RESET}",
@@ -6440,7 +6470,10 @@ let b = 2"
         assert_eq!(bare_command("  quit  ", None), Some(BareCommand::Quit));
         assert_eq!(bare_command("quit()", None), Some(BareCommand::Quit));
         assert_eq!(bare_command("exit", builtin_exit), Some(BareCommand::Quit));
-        assert_eq!(bare_command("exit()", builtin_exit), Some(BareCommand::Quit));
+        assert_eq!(
+            bare_command("exit()", builtin_exit),
+            Some(BareCommand::Quit)
+        );
         assert_eq!(bare_command("help", builtin_help), Some(BareCommand::Help));
 
         // An exit status is the program's business, and so is anything longer.
@@ -6511,11 +6544,7 @@ let b = 2"
 
     #[test]
     fn a_line_that_is_not_a_pipe_stage_is_kept_for_the_next_prompt() {
-        let mut lines = vec![
-            Ok("  |> sum()".to_string()),
-            Ok("let y = 2".to_string()),
-        ]
-        .into_iter();
+        let mut lines = vec![Ok("  |> sum()".to_string()), Ok("let y = 2".to_string())].into_iter();
         let gathered = gather_continuation("[1, 2] |>".to_string(), &mut |_| {
             lines.next().expect("two reads")
         });
@@ -6550,7 +6579,13 @@ let b = 2"
 
     #[test]
     fn a_name_the_session_has_defined_is_never_sent_to_a_database() {
-        for name in ["gene_list", "MY_VAR", "P53_HUMAN", "P12345", "ACGTACGTACGTACGT"] {
+        for name in [
+            "gene_list",
+            "MY_VAR",
+            "P53_HUMAN",
+            "P12345",
+            "ACGTACGTACGTACGT",
+        ] {
             assert_eq!(rewritten(name, &[name]), name);
         }
     }

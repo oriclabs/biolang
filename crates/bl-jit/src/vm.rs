@@ -4,8 +4,8 @@ use bl_compiler::chunk::Constant;
 use bl_compiler::opcode::OpCode;
 use bl_compiler::CompiledFunction;
 use bl_core::error::{BioLangError, ErrorKind, Result};
-use bl_core::value::RecordMap;
 use bl_core::span::Span;
+use bl_core::value::RecordMap;
 use bl_core::value::Value;
 
 use crate::builtins::BuiltinRegistry;
@@ -377,7 +377,7 @@ impl Vm {
                             return Err(BioLangError::type_error("invalid compiled closure", span));
                         }
                     }
-                    Value::Function { .. } => {
+                    Value::Function(_) => {
                         // User function from tree-walking interpreter — cannot call from VM
                         // Fall back to builtin callback for HOFs etc.
                         return Err(BioLangError::type_error(

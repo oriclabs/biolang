@@ -520,25 +520,28 @@ fn builtin_group_by(args: Vec<Value>) -> Result<Value> {
                     Value::Record(m) | Value::Map(m) => {
                         m.get(&col_name).map(|v| format!("{v}")).unwrap_or_default()
                     }
-                    Value::Variant {
-                        ref chrom,
-                        pos,
-                        ref id,
-                        ref ref_allele,
-                        ref alt_allele,
-                        quality,
-                        ref filter,
-                        info: _,
-                    } => match col_name.as_str() {
-                        "chrom" => chrom.clone(),
-                        "pos" => pos.to_string(),
-                        "id" => id.clone(),
-                        "ref_allele" | "ref" => ref_allele.clone(),
-                        "alt_allele" | "alt" => alt_allele.clone(),
-                        "quality" | "qual" => format!("{quality}"),
-                        "filter" => filter.clone(),
-                        _ => String::new(),
-                    },
+                    Value::Variant(variant_) => {
+                        let bl_core::value::VariantValue {
+                            chrom,
+                            pos,
+                            id,
+                            ref_allele,
+                            alt_allele,
+                            quality,
+                            filter,
+                            info: _,
+                        } = &**variant_;
+                        match col_name.as_str() {
+                            "chrom" => chrom.clone(),
+                            "pos" => pos.to_string(),
+                            "id" => id.clone(),
+                            "ref_allele" | "ref" => ref_allele.clone(),
+                            "alt_allele" | "alt" => alt_allele.clone(),
+                            "quality" | "qual" => format!("{quality}"),
+                            "filter" => filter.clone(),
+                            _ => String::new(),
+                        }
+                    }
                     _ => format!("{item}"),
                 };
                 groups.entry(key).or_default().push(item.clone());
@@ -583,15 +586,14 @@ fn builtin_count_by(args: Vec<Value>) -> Result<Value> {
                     Value::Record(m) | Value::Map(m) => {
                         m.get(&col_name).map(|v| format!("{v}")).unwrap_or_default()
                     }
-                    Value::Variant {
-                        ref chrom,
-                        ref filter,
-                        ..
-                    } => match col_name.as_str() {
-                        "chrom" => chrom.clone(),
-                        "filter" => filter.clone(),
-                        _ => format!("{item}"),
-                    },
+                    Value::Variant(variant_) => {
+                        let bl_core::value::VariantValue { chrom, filter, .. } = &**variant_;
+                        match col_name.as_str() {
+                            "chrom" => chrom.clone(),
+                            "filter" => filter.clone(),
+                            _ => format!("{item}"),
+                        }
+                    }
                     _ => format!("{item}"),
                 };
                 *counts.entry(key).or_default() += 1;
@@ -641,17 +643,17 @@ fn builtin_filter_by(args: Vec<Value>) -> Result<Value> {
 
     // Extract field value from a Variant
     fn variant_field(v: &Value, field: &str) -> Option<Value> {
-        if let Value::Variant {
-            ref chrom,
-            pos,
-            ref id,
-            ref ref_allele,
-            ref alt_allele,
-            quality,
-            ref filter,
-            ref info,
-        } = v
-        {
+        if let Value::Variant(variant_) = v {
+            let bl_core::value::VariantValue {
+                chrom,
+                pos,
+                id,
+                ref_allele,
+                alt_allele,
+                quality,
+                filter,
+                info,
+            } = &**variant_;
             Some(match field {
                 "chrom" => Value::Str(chrom.clone()),
                 "pos" => Value::Int(*pos),
@@ -843,17 +845,17 @@ fn builtin_multi_filter_by(args: Vec<Value>) -> Result<Value> {
 
     // Reuse the same field/compare logic from filter_by
     fn variant_field(v: &Value, field: &str) -> Option<Value> {
-        if let Value::Variant {
-            ref chrom,
-            pos,
-            ref id,
-            ref ref_allele,
-            ref alt_allele,
-            quality,
-            ref filter,
-            ref info,
-        } = v
-        {
+        if let Value::Variant(variant_) = v {
+            let bl_core::value::VariantValue {
+                chrom,
+                pos,
+                id,
+                ref_allele,
+                alt_allele,
+                quality,
+                filter,
+                info,
+            } = &**variant_;
             Some(match field {
                 "chrom" => Value::Str(chrom.clone()),
                 "pos" => Value::Int(*pos),
@@ -1017,17 +1019,17 @@ fn builtin_count_where(args: Vec<Value>) -> Result<Value> {
 
     // Reuse field extraction and comparison from filter_by
     fn variant_field_fast(v: &Value, field: &str) -> Option<Value> {
-        if let Value::Variant {
-            ref chrom,
-            pos,
-            ref ref_allele,
-            ref alt_allele,
-            quality,
-            ref filter,
-            ref info,
-            ..
-        } = v
-        {
+        if let Value::Variant(variant_) = v {
+            let bl_core::value::VariantValue {
+                chrom,
+                pos,
+                ref_allele,
+                alt_allele,
+                quality,
+                filter,
+                info,
+                ..
+            } = &**variant_;
             Some(match field {
                 "chrom" => Value::Str(chrom.clone()),
                 "pos" => Value::Int(*pos),
@@ -1193,14 +1195,14 @@ fn builtin_variant_summary(args: Vec<Value>) -> Result<Value> {
     let mut groups: HashMap<String, GroupStats> = HashMap::new();
 
     for item in items.iter() {
-        if let Value::Variant {
-            ref chrom,
-            ref ref_allele,
-            ref alt_allele,
-            quality,
-            ..
-        } = item
-        {
+        if let Value::Variant(variant_) = item {
+            let bl_core::value::VariantValue {
+                chrom,
+                ref_allele,
+                alt_allele,
+                quality,
+                ..
+            } = &**variant_;
             let key = match group_field.as_str() {
                 "chrom" => chrom.clone(),
                 _ => chrom.clone(), // Default to chrom for now
@@ -1274,13 +1276,13 @@ fn builtin_classify_variants(args: Vec<Value>) -> Result<Value> {
 
     let mut result = Vec::with_capacity(items.len());
     for item in items.iter() {
-        if let Value::Variant {
-            ref chrom,
-            ref ref_allele,
-            ref alt_allele,
-            ..
-        } = item
-        {
+        if let Value::Variant(variant_) = item {
+            let bl_core::value::VariantValue {
+                chrom,
+                ref_allele,
+                alt_allele,
+                ..
+            } = &**variant_;
             let first_alt = alt_allele.split(',').next().unwrap_or("");
             let vtype = if ref_allele.len() == 1 && first_alt.len() == 1 {
                 "SNP"

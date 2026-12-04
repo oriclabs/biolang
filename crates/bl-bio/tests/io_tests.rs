@@ -670,13 +670,13 @@ fn test_vcf_table_basic() {
     let result = read_vcf(path.to_str().unwrap()).unwrap();
     if let Value::List(items) = result {
         assert_eq!(items.len(), 3);
-        if let Value::Variant {
-            chrom,
-            pos,
-            ref_allele,
-            ..
-        } = &items[0]
-        {
+        if let Value::Variant(variant_) = &items[0] {
+            let bl_core::value::VariantValue {
+                chrom,
+                pos,
+                ref_allele,
+                ..
+            } = &**variant_;
             assert_eq!(chrom, "chr1");
             assert_eq!(*pos, 10177);
             assert_eq!(ref_allele, "A");
@@ -695,13 +695,13 @@ fn test_vcf_stream_basic() {
     if let Value::Stream(s) = result {
         let items = s.collect_all();
         assert_eq!(items.len(), 3);
-        if let Value::Variant {
-            chrom,
-            pos,
-            ref_allele,
-            ..
-        } = &items[0]
-        {
+        if let Value::Variant(variant_) = &items[0] {
+            let bl_core::value::VariantValue {
+                chrom,
+                pos,
+                ref_allele,
+                ..
+            } = &**variant_;
             assert_eq!(chrom, "chr1");
             assert_eq!(*pos, 10177);
             assert_eq!(ref_allele, "A");
@@ -732,7 +732,8 @@ fn test_vcf_single_record() {
     let result = read_vcf(path.to_str().unwrap()).unwrap();
     if let Value::List(items) = result {
         assert_eq!(items.len(), 1);
-        if let Value::Variant { chrom, pos, .. } = &items[0] {
+        if let Value::Variant(variant_) = &items[0] {
+            let bl_core::value::VariantValue { chrom, pos, .. } = &**variant_;
             assert_eq!(chrom, "chr1");
             assert_eq!(*pos, 10177);
         } else {
@@ -771,7 +772,8 @@ fn test_vcf_info_field() {
     let path = test_data_dir().join("test.vcf");
     let result = read_vcf(path.to_str().unwrap()).unwrap();
     if let Value::List(items) = result {
-        if let Value::Variant { info, .. } = &items[0] {
+        if let Value::Variant(variant_) = &items[0] {
+            let bl_core::value::VariantValue { info, .. } = &**variant_;
             // INFO is now stored as raw string for lazy parsing
             assert!(info.contains_key("_raw"), "INFO should contain _raw key");
             if let Some(Value::Str(raw)) = info.get("_raw") {
@@ -794,10 +796,10 @@ fn test_vcf_indel() {
     let result = read_vcf(path.to_str().unwrap()).unwrap();
     if let Value::List(items) = result {
         // Third row is a deletion (22bp REF -> 1bp ALT)
-        if let Value::Variant {
-            chrom, ref_allele, ..
-        } = &items[2]
-        {
+        if let Value::Variant(variant_) = &items[2] {
+            let bl_core::value::VariantValue {
+                chrom, ref_allele, ..
+            } = &**variant_;
             assert_eq!(chrom, "chr2");
             assert!(
                 ref_allele.len() > 1,
@@ -833,21 +835,9 @@ fn test_vcf_write_roundtrip() {
     };
     assert_eq!(items1.len(), items2.len());
     for i in 0..items1.len() {
-        if let (
-            Value::Variant {
-                chrom: c1,
-                pos: p1,
-                ref_allele: r1,
-                ..
-            },
-            Value::Variant {
-                chrom: c2,
-                pos: p2,
-                ref_allele: r2,
-                ..
-            },
-        ) = (&items1[i], &items2[i])
-        {
+        if let (Value::Variant(v1), Value::Variant(v2)) = (&items1[i], &items2[i]) {
+            let (c1, p1, r1) = (&v1.chrom, &v1.pos, &v1.ref_allele);
+            let (c2, p2, r2) = (&v2.chrom, &v2.pos, &v2.ref_allele);
             assert_eq!(c1, c2, "chrom mismatch at row {i}");
             assert_eq!(p1, p2, "pos mismatch at row {i}");
             assert_eq!(r1, r2, "ref mismatch at row {i}");

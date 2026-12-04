@@ -606,11 +606,12 @@ impl Compiler {
                 for variant in variants {
                     if variant.fields.is_empty() {
                         // Unit variant: define as a constant
-                        let val = Value::EnumValue {
-                            enum_name: name.clone(),
-                            variant: variant.name.clone(),
-                            fields: Vec::new(),
-                        };
+                        let val =
+                            Value::EnumValue(std::sync::Arc::new(bl_core::value::EnumInstance {
+                                enum_name: name.clone(),
+                                variant: variant.name.clone(),
+                                fields: Vec::new(),
+                            }));
                         let const_idx = self.add_constant(Constant::Value(val));
                         self.emit(OpCode::Constant(const_idx));
                         let name_idx = self.add_name(variant.name.clone());

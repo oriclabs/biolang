@@ -1050,7 +1050,7 @@ fn test_interval_allows_equal_start_end() {
 #[test]
 fn test_variant_valid() {
     let result = eval(r#"variant("chr7", 55181378, "T", "A")"#);
-    assert!(matches!(result, Value::Variant { .. }));
+    assert!(matches!(result, Value::Variant(_)));
 }
 
 #[test]
@@ -1071,13 +1071,13 @@ fn test_variant_rejects_invalid_alt_allele() {
 #[test]
 fn test_variant_accepts_iupac_alleles() {
     let result = eval(r#"variant("chr7", 100, "N", "R")"#);
-    assert!(matches!(result, Value::Variant { .. }));
+    assert!(matches!(result, Value::Variant(_)));
 }
 
 #[test]
 fn test_variant_accepts_deletion_star() {
     let result = eval(r#"variant("chr7", 100, "AT", "*")"#);
-    assert!(matches!(result, Value::Variant { .. }));
+    assert!(matches!(result, Value::Variant(_)));
 }
 
 // -- Gene validation --
@@ -1085,7 +1085,7 @@ fn test_variant_accepts_deletion_star() {
 #[test]
 fn test_gene_valid_from_string() {
     let result = eval(r#"gene("BRCA1")"#);
-    assert!(matches!(result, Value::Gene { .. }));
+    assert!(matches!(result, Value::Gene(_)));
 }
 
 #[test]
@@ -1122,7 +1122,7 @@ let r = {"symbol": "BRCA1", "chrom": "chr17", "start": 100, "end": 200}
 gene(r)
 "#,
     );
-    assert!(matches!(result, Value::Gene { .. }));
+    assert!(matches!(result, Value::Gene(_)));
 }
 
 // -- AlignedRead validation --

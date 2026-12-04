@@ -946,16 +946,18 @@ pub fn read_vcf(path: &str) -> Result<Value> {
             m.insert("_raw".into(), Value::Str(info_s.to_string()));
             m
         };
-        variants.push(Value::Variant {
-            chrom: intern_str(chrom),
-            pos: pos_s.parse::<i64>().unwrap_or(0),
-            id: intern_str(id),
-            ref_allele: intern_str(ref_a),
-            alt_allele: intern_str(alt_a),
-            quality,
-            filter: intern_str(filt),
-            info,
-        });
+        variants.push(Value::Variant(std::sync::Arc::new(
+            bl_core::value::VariantValue {
+                chrom: intern_str(chrom),
+                pos: pos_s.parse::<i64>().unwrap_or(0),
+                id: intern_str(id),
+                ref_allele: intern_str(ref_a),
+                alt_allele: intern_str(alt_a),
+                quality,
+                filter: intern_str(filt),
+                info,
+            },
+        )));
     }
 
     Ok(Value::List((variants).into()))
@@ -1345,16 +1347,18 @@ pub fn vcf_filter(path: &str, expr: &str) -> Result<Value> {
                 Value::Record(m) => (*m).clone(),
                 _ => RecordMap::new(),
             };
-            variants.push(Value::Variant {
-                chrom: fields[0].to_string(),
-                pos: fields[1].parse::<i64>().unwrap_or(0),
-                id: fields[2].to_string(),
-                ref_allele: fields[3].to_string(),
-                alt_allele: fields[4].to_string(),
-                quality,
-                filter: fields[6].to_string(),
-                info,
-            });
+            variants.push(Value::Variant(std::sync::Arc::new(
+                bl_core::value::VariantValue {
+                    chrom: fields[0].to_string(),
+                    pos: fields[1].parse::<i64>().unwrap_or(0),
+                    id: fields[2].to_string(),
+                    ref_allele: fields[3].to_string(),
+                    alt_allele: fields[4].to_string(),
+                    quality,
+                    filter: fields[6].to_string(),
+                    info,
+                },
+            )));
         }
     }
 
@@ -2036,16 +2040,18 @@ impl<R: std::io::BufRead + Send> Iterator for VcfIter<R> {
             let filt_s = self.intern_str(filt);
             let ref_s = self.intern_str(ref_a);
             let alt_s = self.intern_str(alt_a);
-            return Some(Value::Variant {
-                chrom: chrom_s,
-                pos: pos_s.parse::<i64>().unwrap_or(0),
-                id: id_s,
-                ref_allele: ref_s,
-                alt_allele: alt_s,
-                quality,
-                filter: filt_s,
-                info,
-            });
+            return Some(Value::Variant(std::sync::Arc::new(
+                bl_core::value::VariantValue {
+                    chrom: chrom_s,
+                    pos: pos_s.parse::<i64>().unwrap_or(0),
+                    id: id_s,
+                    ref_allele: ref_s,
+                    alt_allele: alt_s,
+                    quality,
+                    filter: filt_s,
+                    info,
+                },
+            )));
         }
     }
 }
@@ -2287,19 +2293,21 @@ impl<R: std::io::BufRead + Send> Iterator for SamReadIter<R> {
             if fields.len() < 11 {
                 continue;
             }
-            return Some(Value::AlignedRead(bio_core::AlignedRead {
-                qname: fields[0].to_string(),
-                flag: fields[1].parse().unwrap_or(0),
-                rname: fields[2].to_string(),
-                pos: fields[3].parse().unwrap_or(0),
-                mapq: fields[4].parse().unwrap_or(0),
-                cigar: fields[5].to_string(),
-                rnext: fields[6].to_string(),
-                pnext: fields[7].parse().unwrap_or(0),
-                tlen: fields[8].parse().unwrap_or(0),
-                seq: fields[9].to_string(),
-                qual: fields[10].to_string(),
-            }));
+            return Some(Value::AlignedRead(std::sync::Arc::new(
+                bio_core::AlignedRead {
+                    qname: fields[0].to_string(),
+                    flag: fields[1].parse().unwrap_or(0),
+                    rname: fields[2].to_string(),
+                    pos: fields[3].parse().unwrap_or(0),
+                    mapq: fields[4].parse().unwrap_or(0),
+                    cigar: fields[5].to_string(),
+                    rnext: fields[6].to_string(),
+                    pnext: fields[7].parse().unwrap_or(0),
+                    tlen: fields[8].parse().unwrap_or(0),
+                    seq: fields[9].to_string(),
+                    qual: fields[10].to_string(),
+                },
+            )));
         }
     }
 }
@@ -2411,19 +2419,21 @@ impl Iterator for BamReadIter {
                         q.iter().map(|s| (s + 33) as char).collect()
                     }
                 };
-                Some(Value::AlignedRead(bio_core::AlignedRead {
-                    qname,
-                    flag: flags,
-                    rname,
-                    pos,
-                    mapq,
-                    cigar,
-                    rnext,
-                    pnext,
-                    tlen: tlen as i64,
-                    seq,
-                    qual,
-                }))
+                Some(Value::AlignedRead(std::sync::Arc::new(
+                    bio_core::AlignedRead {
+                        qname,
+                        flag: flags,
+                        rname,
+                        pos,
+                        mapq,
+                        cigar,
+                        rnext,
+                        pnext,
+                        tlen: tlen as i64,
+                        seq,
+                        qual,
+                    },
+                )))
             }
         }
     }
@@ -2933,16 +2943,17 @@ pub fn write_vcf(records: &Value, path: &str) -> Result<Value> {
     let mut count = 0i64;
     for item in items {
         let (chrom, pos, id, ref_a, alt, qual, filt, info_str) = match item {
-            Value::Variant {
-                chrom,
-                pos,
-                id,
-                ref_allele,
-                alt_allele,
-                quality,
-                filter,
-                info,
-            } => {
+            Value::Variant(variant_) => {
+                let bl_core::value::VariantValue {
+                    chrom,
+                    pos,
+                    id,
+                    ref_allele,
+                    alt_allele,
+                    quality,
+                    filter,
+                    info,
+                } = &**variant_;
                 let info_s = if info.is_empty() {
                     ".".to_string()
                 } else {

@@ -349,14 +349,6 @@ pub fn builtin_registrations() -> Vec<(&'static str, Arity)> {
         builtins.extend((module.list)());
     }
 
-
-
-
-
-
-
-
-
     // Add inline utility builtins
     builtins.push(("env", Arity::Exact(1)));
     builtins.push(("run_param", Arity::Range(1, 2)));
@@ -374,31 +366,6 @@ pub fn builtin_registrations() -> Vec<(&'static str, Arity)> {
         builtins.push(("doctor", Arity::Exact(0)));
         builtins.push(("config", Arity::Range(0, 1)));
     }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
     // GAP 1: Coordinate system builtins
     builtins.extend_from_slice(&[
@@ -499,7 +466,6 @@ pub fn builtin_registrations() -> Vec<(&'static str, Arity)> {
         }
     }
 
-
     // `rank` is overloaded for Matrix (one argument) and Table (two arguments).
     // Register the union arity after both modules so neither registration hides
     // the other.
@@ -507,7 +473,10 @@ pub fn builtin_registrations() -> Vec<(&'static str, Arity)> {
     // Native BioLang also supports file-oriented FASTQ trimming in addition to
     // the two-argument Quality-value operation from the statistics module.
     #[cfg(feature = "native")]
-    for entry in builtins.iter_mut().filter(|(name, _)| *name == "trim_quality") {
+    for entry in builtins
+        .iter_mut()
+        .filter(|(name, _)| *name == "trim_quality")
+    {
         entry.1 = Arity::Range(2, 3);
     }
 
@@ -595,28 +564,33 @@ fn format_for_print(val: &Value) -> String {
             }
         }
         Value::Interval(iv) => format!("{iv}"),
-        Value::Gene {
-            symbol,
-            chrom,
-            start,
-            end,
-            strand,
-            biotype,
-            ..
-        } => {
+        Value::Gene(gene_) => {
+            let bl_core::value::GeneValue {
+                symbol,
+                chrom,
+                start,
+                end,
+                strand,
+                biotype,
+                ..
+            } = &**gene_;
             format!("{symbol} {chrom}:{start}-{end}:{strand} [{biotype}]")
         }
-        Value::Variant {
-            chrom,
-            pos,
-            ref_allele,
-            alt_allele,
-            quality,
-            ..
-        } => {
+        Value::Variant(variant_) => {
+            let bl_core::value::VariantValue {
+                chrom,
+                pos,
+                ref_allele,
+                alt_allele,
+                quality,
+                ..
+            } = &**variant_;
             format!("{chrom}:{pos} {ref_allele}>{alt_allele} Q={quality:.0}")
         }
-        Value::Genome { name, assembly, .. } => format!("{name} {assembly}"),
+        Value::Genome(genome_) => {
+            let bl_core::value::GenomeValue { name, assembly, .. } = &**genome_;
+            format!("{name} {assembly}")
+        }
         Value::AlignedRead(r) => {
             format!("{} {}:{} {}", r.qname, r.rname, r.pos, r.cigar)
         }
@@ -1987,8 +1961,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                     ))
                 }
             };
-            let mut counts: RecordMap =
-                RecordMap::new();
+            let mut counts: RecordMap = RecordMap::new();
             for item in items.iter() {
                 let key = format!("{}", item);
                 let entry = counts.entry(key).or_insert(Value::Int(0));
@@ -2289,7 +2262,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         "is_table" => Ok(Value::Bool(matches!(args[0], Value::Table(_)))),
         "is_function" => Ok(Value::Bool(matches!(
             args[0],
-            Value::Function { .. } | Value::NativeFunction { .. } | Value::PluginFunction { .. }
+            Value::Function(_) | Value::NativeFunction { .. } | Value::PluginFunction(_)
         ))),
         "is_dna" => Ok(Value::Bool(matches!(args[0], Value::DNA(_)))),
         "is_rna" => Ok(Value::Bool(matches!(args[0], Value::RNA(_)))),
@@ -2298,7 +2271,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         "is_matrix" => Ok(Value::Bool(matches!(args[0], Value::Matrix(_)))),
         "is_stream" => Ok(Value::Bool(matches!(args[0], Value::Stream(_)))),
         "is_range" => Ok(Value::Bool(matches!(args[0], Value::Range { .. }))),
-        "is_enum" => Ok(Value::Bool(matches!(args[0], Value::EnumValue { .. }))),
+        "is_enum" => Ok(Value::Bool(matches!(args[0], Value::EnumValue(_)))),
         "is_set" => Ok(Value::Bool(matches!(args[0], Value::Set(_)))),
         "is_regex" => Ok(Value::Bool(matches!(args[0], Value::Regex { .. }))),
         "is_future" => Ok(Value::Bool(matches!(args[0], Value::Future(_)))),
@@ -2432,13 +2405,14 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         "pipeline_steps" => builtin_pipeline_steps(&args),
         // F7: help() — show function doc and signature
         "help" => match &args[0] {
-            Value::Function {
-                name,
-                params,
-                doc,
-                is_generator,
-                ..
-            } => {
+            Value::Function(function_) => {
+                let bl_core::value::FunctionValue {
+                    name,
+                    params,
+                    doc,
+                    is_generator,
+                    ..
+                } = &**function_;
                 let fn_name = name.as_deref().unwrap_or("anonymous");
                 let gen_marker = if *is_generator { "*" } else { "" };
                 let param_strs: Vec<String> = params
@@ -2576,17 +2550,15 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         "resume_checkpoint" => builtin_resume_checkpoint(args),
         // ── tee/tap/inspect: side-effect pass-through ──────────────
         // These are HOFs dispatched in interpreter.rs; these arms are fallbacks
-        "tap" | "inspect" | "group_apply" => {
-            Ok(args.into_iter().next().unwrap_or(Value::Nil))
-        }
+        "tap" | "inspect" | "group_apply" => Ok(args.into_iter().next().unwrap_or(Value::Nil)),
         // ── Bio type constructors ──────────────────────────────────
         "gene" => builtin_gene(args),
         "variant" => builtin_variant(args),
         "genome" => builtin_genome(args),
         // ── Type predicates ────────────────────────────────────────
-        "is_gene" => Ok(Value::Bool(matches!(&args[0], Value::Gene { .. }))),
-        "is_variant" => Ok(Value::Bool(matches!(&args[0], Value::Variant { .. }))),
-        "is_genome" => Ok(Value::Bool(matches!(&args[0], Value::Genome { .. }))),
+        "is_gene" => Ok(Value::Bool(matches!(&args[0], Value::Gene(_)))),
+        "is_variant" => Ok(Value::Bool(matches!(&args[0], Value::Variant(_)))),
+        "is_genome" => Ok(Value::Bool(matches!(&args[0], Value::Genome(_)))),
         "is_quality" => Ok(Value::Bool(matches!(&args[0], Value::Quality(_)))),
         "is_aligned_read" => Ok(Value::Bool(matches!(&args[0], Value::AlignedRead(_)))),
         "aligned_read" => builtin_aligned_read(args),
@@ -2647,9 +2619,8 @@ fn builtin_gene(args: Vec<Value>) -> Result<Value> {
             let get_str = |m: &RecordMap, k: &str| -> String {
                 m.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string()
             };
-            let get_int = |m: &RecordMap, k: &str| -> i64 {
-                m.get(k).and_then(|v| v.as_int()).unwrap_or(0)
-            };
+            let get_int =
+                |m: &RecordMap, k: &str| -> i64 { m.get(k).and_then(|v| v.as_int()).unwrap_or(0) };
             let symbol = get_str(map, "symbol");
             if symbol.is_empty() {
                 return Err(BioLangError::runtime(
@@ -2667,16 +2638,18 @@ fn builtin_gene(args: Vec<Value>) -> Result<Value> {
                     None,
                 ));
             }
-            Ok(Value::Gene {
-                symbol,
-                gene_id: get_str(map, "gene_id"),
-                chrom: get_str(map, "chrom"),
-                start,
-                end,
-                strand: get_str(map, "strand"),
-                biotype: get_str(map, "biotype"),
-                description: get_str(map, "description"),
-            })
+            Ok(Value::Gene(std::sync::Arc::new(
+                bl_core::value::GeneValue {
+                    symbol,
+                    gene_id: get_str(map, "gene_id"),
+                    chrom: get_str(map, "chrom"),
+                    start,
+                    end,
+                    strand: get_str(map, "strand"),
+                    biotype: get_str(map, "biotype"),
+                    description: get_str(map, "description"),
+                },
+            )))
         }
         Value::Str(symbol) => {
             if symbol.is_empty() {
@@ -2687,16 +2660,18 @@ fn builtin_gene(args: Vec<Value>) -> Result<Value> {
                 ));
             }
             // Construct a Gene with just a symbol (lookup can be done via ensembl_gene)
-            Ok(Value::Gene {
-                symbol: symbol.clone(),
-                gene_id: String::new(),
-                chrom: String::new(),
-                start: 0,
-                end: 0,
-                strand: "+".into(),
-                biotype: String::new(),
-                description: String::new(),
-            })
+            Ok(Value::Gene(std::sync::Arc::new(
+                bl_core::value::GeneValue {
+                    symbol: symbol.clone(),
+                    gene_id: String::new(),
+                    chrom: String::new(),
+                    start: 0,
+                    end: 0,
+                    strand: "+".into(),
+                    biotype: String::new(),
+                    description: String::new(),
+                },
+            )))
         }
         _ => Err(BioLangError::type_error(
             "gene() requires Record or Str",
@@ -2779,16 +2754,18 @@ fn builtin_variant(args: Vec<Value>) -> Result<Value> {
                 None,
             ));
         }
-        return Ok(Value::Variant {
-            chrom,
-            pos,
-            id: String::new(),
-            ref_allele,
-            alt_allele,
-            quality: 0.0,
-            filter: String::new(),
-            info: RecordMap::new(),
-        });
+        return Ok(Value::Variant(std::sync::Arc::new(
+            bl_core::value::VariantValue {
+                chrom,
+                pos,
+                id: String::new(),
+                ref_allele,
+                alt_allele,
+                quality: 0.0,
+                filter: String::new(),
+                info: RecordMap::new(),
+            },
+        )));
     }
     // Record form: variant({chrom: "chr7", pos: 55181378, ref: "T", alt: "A", ...})
     match &args[0] {
@@ -2796,9 +2773,8 @@ fn builtin_variant(args: Vec<Value>) -> Result<Value> {
             let get_str = |m: &RecordMap, k: &str| -> String {
                 m.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string()
             };
-            let get_int = |m: &RecordMap, k: &str| -> i64 {
-                m.get(k).and_then(|v| v.as_int()).unwrap_or(0)
-            };
+            let get_int =
+                |m: &RecordMap, k: &str| -> i64 { m.get(k).and_then(|v| v.as_int()).unwrap_or(0) };
             let get_float = |m: &RecordMap, k: &str| -> f64 {
                 m.get(k).and_then(|v| v.as_float()).unwrap_or(0.0)
             };
@@ -2809,16 +2785,18 @@ fn builtin_variant(args: Vec<Value>) -> Result<Value> {
                     _ => None,
                 })
                 .unwrap_or_default();
-            Ok(Value::Variant {
-                chrom: get_str(map, "chrom"),
-                pos: get_int(map, "pos"),
-                id: get_str(map, "id"),
-                ref_allele: get_str(map, "ref"),
-                alt_allele: get_str(map, "alt"),
-                quality: get_float(map, "quality"),
-                filter: get_str(map, "filter"),
-                info: (info).as_ref().clone(),
-            })
+            Ok(Value::Variant(std::sync::Arc::new(
+                bl_core::value::VariantValue {
+                    chrom: get_str(map, "chrom"),
+                    pos: get_int(map, "pos"),
+                    id: get_str(map, "id"),
+                    ref_allele: get_str(map, "ref"),
+                    alt_allele: get_str(map, "alt"),
+                    quality: get_float(map, "quality"),
+                    filter: get_str(map, "filter"),
+                    info: (info).as_ref().clone(),
+                },
+            )))
         }
         _ => Err(BioLangError::type_error(
             "variant() requires Record or positional args (chrom, pos, ref, alt)",
@@ -2830,12 +2808,14 @@ fn builtin_variant(args: Vec<Value>) -> Result<Value> {
 fn builtin_genome(args: Vec<Value>) -> Result<Value> {
     match &args[0] {
         Value::Str(name) => match bl_core::bio_core::Genome::from_name(name) {
-            Some(g) => Ok(Value::Genome {
-                name: g.name,
-                species: g.species,
-                assembly: g.assembly,
-                chromosomes: g.chromosomes,
-            }),
+            Some(g) => Ok(Value::Genome(std::sync::Arc::new(
+                bl_core::value::GenomeValue {
+                    name: g.name,
+                    species: g.species,
+                    assembly: g.assembly,
+                    chromosomes: g.chromosomes,
+                },
+            ))),
             None => Err(BioLangError::runtime(
                 ErrorKind::TypeError,
                 format!("unknown genome '{name}'. Known: GRCh38, GRCh37, T2T-CHM13, GRCm39"),
@@ -2877,12 +2857,14 @@ fn builtin_genome(args: Vec<Value>) -> Result<Value> {
                     _ => None,
                 })
                 .unwrap_or_default();
-            Ok(Value::Genome {
-                name,
-                species,
-                assembly,
-                chromosomes: chroms,
-            })
+            Ok(Value::Genome(std::sync::Arc::new(
+                bl_core::value::GenomeValue {
+                    name,
+                    species,
+                    assembly,
+                    chromosomes: chroms,
+                },
+            )))
         }
         _ => Err(BioLangError::type_error(
             "genome() requires Str or Record",
@@ -2895,7 +2877,6 @@ fn builtin_genome(args: Vec<Value>) -> Result<Value> {
 
 #[cfg(feature = "native")]
 fn builtin_doctor() -> Result<Value> {
-
     let mut checks: Vec<Value> = Vec::new();
 
     // Helper to push a check row
@@ -3105,7 +3086,6 @@ fn builtin_doctor() -> Result<Value> {
 /// config(key) → value for that key
 #[cfg(feature = "native")]
 fn builtin_config(args: Vec<Value>) -> Result<Value> {
-
     // Look for .biolang/config.yaml in cwd or parent dirs
     let mut dir = std::env::current_dir().unwrap_or_default();
     let config_content = loop {
@@ -3459,9 +3439,7 @@ fn extract_chr_arrays(chr_rec: &Value) -> Option<(&[Value], &[Value], &[Value])>
 }
 
 /// Extract tree components: table, chrom_data record.
-fn extract_tree_parts(
-    tree: &RecordMap,
-) -> Result<(&Table, &RecordMap)> {
+fn extract_tree_parts(tree: &RecordMap) -> Result<(&Table, &RecordMap)> {
     let table = match tree.get("__table") {
         Some(Value::Table(t)) => t,
         _ => {
@@ -3946,9 +3924,8 @@ fn builtin_aligned_read(args: Vec<Value>) -> Result<Value> {
             let get_str = |m: &RecordMap, k: &str| -> String {
                 m.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string()
             };
-            let get_int = |m: &RecordMap, k: &str| -> i64 {
-                m.get(k).and_then(|v| v.as_int()).unwrap_or(0)
-            };
+            let get_int =
+                |m: &RecordMap, k: &str| -> i64 { m.get(k).and_then(|v| v.as_int()).unwrap_or(0) };
             let flag = get_int(map, "flag");
             if !(0..=4095).contains(&flag) {
                 return Err(BioLangError::runtime(
@@ -3970,19 +3947,21 @@ fn builtin_aligned_read(args: Vec<Value>) -> Result<Value> {
                     None,
                 ));
             }
-            Ok(Value::AlignedRead(bl_core::bio_core::AlignedRead {
-                qname: get_str(map, "qname"),
-                flag: flag as u16,
-                rname: get_str(map, "rname"),
-                pos: get_int(map, "pos"),
-                mapq: get_int(map, "mapq") as u8,
-                cigar: get_str(map, "cigar"),
-                rnext: get_str(map, "rnext"),
-                pnext: get_int(map, "pnext"),
-                tlen: get_int(map, "tlen"),
-                seq,
-                qual,
-            }))
+            Ok(Value::AlignedRead(std::sync::Arc::new(
+                bl_core::bio_core::AlignedRead {
+                    qname: get_str(map, "qname"),
+                    flag: flag as u16,
+                    rname: get_str(map, "rname"),
+                    pos: get_int(map, "pos"),
+                    mapq: get_int(map, "mapq") as u8,
+                    cigar: get_str(map, "cigar"),
+                    rnext: get_str(map, "rnext"),
+                    pnext: get_int(map, "pnext"),
+                    tlen: get_int(map, "tlen"),
+                    seq,
+                    qual,
+                },
+            )))
         }
         _ => Err(BioLangError::type_error(
             "aligned_read() requires Record",
@@ -4069,11 +4048,14 @@ fn builtin_flagstat(args: &[Value]) -> Result<Value> {
 
 fn extract_variant_fields(v: &Value) -> Option<(&str, &str)> {
     match v {
-        Value::Variant {
-            ref_allele,
-            alt_allele,
-            ..
-        } => Some((ref_allele.as_str(), alt_allele.as_str())),
+        Value::Variant(variant_) => {
+            let bl_core::value::VariantValue {
+                ref_allele,
+                alt_allele,
+                ..
+            } = &**variant_;
+            Some((ref_allele.as_str(), alt_allele.as_str()))
+        }
         _ => None,
     }
 }
@@ -4116,7 +4098,8 @@ fn builtin_variant_predicate(args: &[Value], op: &str) -> Result<Value> {
         "is_multiallelic" => alt_allele.contains(','),
         "is_het" | "is_hom_ref" | "is_hom_alt" => {
             // Genotype queries need the full Value
-            if let Value::Variant { ref info, .. } = &args[0] {
+            if let Value::Variant(variant_) = &args[0] {
+                let bl_core::value::VariantValue { info, .. } = &**variant_;
                 // Try to extract GT from info field
                 let gt_str = info.get("GT").or_else(|| info.get("gt"));
                 match gt_str {
@@ -4171,7 +4154,6 @@ fn builtin_variant_type(args: &[Value]) -> Result<Value> {
     Ok(Value::Str(name.to_string()))
 }
 
-
 fn builtin_tstv_ratio(args: &[Value]) -> Result<Value> {
     let items = match &args[0] {
         Value::List(items) => items,
@@ -4188,12 +4170,12 @@ fn builtin_tstv_ratio(args: &[Value]) -> Result<Value> {
     let mut transitions = 0u64;
     let mut transversions = 0u64;
     for item in items.iter() {
-        if let Value::Variant {
-            ref_allele,
-            alt_allele,
-            ..
-        } = item
-        {
+        if let Value::Variant(variant_) = item {
+            let bl_core::value::VariantValue {
+                ref_allele,
+                alt_allele,
+                ..
+            } = &**variant_;
             for alt in alt_allele.split(',') {
                 if bl_core::bio_core::vcf_ops::classify_variant(ref_allele, alt)
                     == bl_core::bio_core::VariantType::Snp
@@ -4231,7 +4213,8 @@ fn builtin_het_hom_ratio(args: &[Value]) -> Result<Value> {
     let mut het = 0u64;
     let mut hom = 0u64;
     for item in items.iter() {
-        if let Value::Variant { ref info, .. } = item {
+        if let Value::Variant(variant_) = item {
+            let bl_core::value::VariantValue { info, .. } = &**variant_;
             let gt_str = info.get("GT").or_else(|| info.get("gt"));
             if let Some(Value::Str(gt)) = gt_str {
                 let sep = if gt.contains('|') { '|' } else { '/' };
@@ -4341,7 +4324,6 @@ fn iupac_pattern_to_regex(pattern: &str) -> String {
 }
 
 fn builtin_motif_find(args: &[Value]) -> Result<Value> {
-
     let seq = match &args[0] {
         Value::DNA(s) | Value::RNA(s) => &s.data,
         Value::Str(s) => s,
@@ -6815,7 +6797,10 @@ mod module_table_tests {
         for (index, module) in table.iter().enumerate() {
             for (name, _) in (module.list)() {
                 if !(module.claims)(name) {
-                    wrong.push(format!("{}: registers {name} but does not answer for it", module.name));
+                    wrong.push(format!(
+                        "{}: registers {name} but does not answer for it",
+                        module.name
+                    ));
                 }
                 if let Some(earlier) = table[..index].iter().find(|m| (m.claims)(name)) {
                     wrong.push(format!(
@@ -6825,6 +6810,11 @@ mod module_table_tests {
                 }
             }
         }
-        assert!(wrong.is_empty(), "{} problems:\n{}", wrong.len(), wrong.join("\n"));
+        assert!(
+            wrong.is_empty(),
+            "{} problems:\n{}",
+            wrong.len(),
+            wrong.join("\n")
+        );
     }
 }
