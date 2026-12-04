@@ -27,6 +27,21 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A number or a variable typed alone in the REPL is no longer sent to a
+  database.** Any four-digit number (`2024`), and `1e10`, has the shape of a
+  PDB id and was looked up at RCSB; any name with an underscore
+  (`gene_list`) was looked up at UniProt, even when the session had just
+  defined it. A defined name is now always the variable, a number is a
+  number, and the UniProt shorthand needs the upper-case form that entry
+  names and accessions have (`P53_HUMAN`, `P04637`).
+- **A session fed from a pipe no longer writes to the REPL history.**
+  `bl repl < script.bl` added every line of the script to what Up-arrow
+  recalls.
+- **`|> f()` and `:save` with no previous result say so**, instead of
+  reporting an undefined variable `_`.
+- **A failed web request no longer suggests checking relative file paths.**
+  A 404 from a database says "not found", which the hint for a missing file
+  matched.
 - **Ctrl+C part-way through a multi-line statement discards it.** The REPL
   ran the unfinished lines and reported a parse error for code the user had
   just abandoned.

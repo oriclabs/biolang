@@ -850,7 +850,7 @@ impl Repl {
         );
         rl.set_helper(Some(BioHelper::new()));
 
-        let history_path = dirs_history_path();
+        let history_path = history_path_for(std::io::stdin().is_terminal());
         if let Some(ref path) = history_path {
             let _ = rl.load_history(path);
         }
@@ -1096,12 +1096,13 @@ impl Repl {
                             .get("_", None)
                             .map(|v| !matches!(v, Value::Nil))
                             .unwrap_or(false);
-                        let pipe_source = if has_underscore {
-                            "_".to_string()
-                        } else if let Some(ref var) = last_let_var {
-                            var.clone()
-                        } else {
-                            "_".to_string() // fallback — will give a clear error
+                        let Some(pipe_source) =
+                            pipe_source(has_underscore, last_let_var.as_deref())
+                        else {
+                            eprintln!(
+                                "{RED}Nothing to pipe from yet. A line that starts with |> continues from the previous result; run an expression first.{RESET}"
+                            );
+                            continue;
                         };
                         format!("{pipe_source}\n{line}")
                     } else {
@@ -1149,7 +1150,9 @@ impl Repl {
                     }
 
                     // ── Auto-detection (Phase B/C) ──
-                    let input = detect_and_rewrite(input, &self.api_cache);
+                    let input = detect_and_rewrite(input, &|name| {
+                        self.interpreter.env().get(name, None).is_ok()
+                    });
 
                     self.eval_and_print(&input);
                     if let Some(helper) = rl.helper_mut() {
@@ -1379,6 +1382,11 @@ impl Repl {
                     Err(e) => eprintln!("{RED}Cannot write '{path}': {e}{RESET}"),
                 }
             }
+            "csv" | "tsv" | "json" | "txt" | "fasta" | "fa" if !self.has_last_result() => {
+                eprintln!(
+                    "{RED}Nothing to save yet. :save writes the last result; run an expression first, or use :export <name> <file> for a variable.{RESET}"
+                );
+            }
             "csv" | "tsv" | "json" | "txt" => self.export_named_value("_", path),
             "fasta" | "fa" => {
                 let expr = format!("_ |> write_fasta(\"{path}\")");
@@ -1400,6 +1408,15 @@ impl Repl {
                 }
             }
         }
+    }
+
+    /// Whether an expression has produced a value this session (`_`).
+    fn has_last_result(&self) -> bool {
+        self.interpreter
+            .env()
+            .get("_", None)
+            .map(|value| !matches!(value, Value::Nil))
+            .unwrap_or(false)
     }
 
     fn cmd_export(&self, arguments: &str) {
@@ -2853,11 +2870,19 @@ fn parse_fasta_input(s: &str) -> Option<String> {
 fn looks_like_uniprot_id(s: &str) -> bool {
     // UniProt accession: [OPQ][0-9][A-Z0-9]{3}[0-9] or [A-NR-Z][0-9][A-Z][A-Z0-9]{2}[0-9]
     // Or entry name with underscore: P53_HUMAN
+    // Both forms are upper case, which is what tells them apart from an
+    // ordinary snake_case variable name.
     let bytes = s.as_bytes();
-    if s.contains('_') && s.len() >= 3 && s.len() <= 20 {
-        return s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+    let upper = |part: &str| {
+        !part.is_empty()
+            && part
+                .chars()
+                .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+    };
+    if let Some((protein, species)) = s.split_once('_') {
+        return upper(protein) && protein.len() <= 10 && upper(species) && species.len() <= 5;
     }
-    if bytes.len() == 6 || bytes.len() == 10 {
+    if (bytes.len() == 6 || bytes.len() == 10) && upper(s) {
         let first = bytes[0] as char;
         let second = (bytes[1] as char).is_ascii_digit();
         if matches!(first, 'O' | 'P' | 'Q' | 'A'..='N' | 'R'..='Z') && second {
@@ -2872,6 +2897,7 @@ fn looks_like_pdb_id(s: &str) -> bool {
     s.len() == 4
         && s.as_bytes().first().is_some_and(|c| c.is_ascii_digit())
         && s.chars().all(|c| c.is_ascii_alphanumeric())
+        && s.chars().any(|c| c.is_ascii_alphabetic())
 }
 
 fn detect_db_shorthand(input: &str) -> Option<String> {
@@ -2900,7 +2926,11 @@ fn detect_db_shorthand(input: &str) -> Option<String> {
     None
 }
 
-fn detect_and_rewrite(input: String, _cache: &ApiCache) -> String {
+/// Rewrite the shorthands the REPL accepts (a pasted sequence, a database
+/// identifier typed on its own) into the call they stand for. `is_bound`
+/// says whether a name already means something in the session: a defined
+/// name is always the user's, however much it looks like an identifier.
+fn detect_and_rewrite(input: String, is_bound: &dyn Fn(&str) -> bool) -> String {
     let trimmed = input.trim();
 
     // Skip if it contains assignment, pipe, or looks like normal code
@@ -2926,8 +2956,10 @@ fn detect_and_rewrite(input: String, _cache: &ApiCache) -> String {
         return rewritten;
     }
 
-    // Single word checks (no spaces, no quotes)
-    if !trimmed.contains(' ') && !trimmed.contains('"') {
+    // Single word checks (no spaces, no quotes). A number is a number: every
+    // four-digit one has the shape of a PDB id, and so does 1e10.
+    let is_number = trimmed.parse::<f64>().is_ok();
+    if !trimmed.contains(' ') && !trimmed.contains('"') && !is_number && !is_bound(trimmed) {
         // Raw DNA paste
         if looks_like_raw_dna(trimmed) {
             let rewritten = format!("dna\"{trimmed}\"");
@@ -4952,6 +4984,17 @@ fn fn_signature(name: &str) -> Option<&'static str> {
 /// Or with a trailing backslash:
 ///   let passed = variants \
 ///     |> filter(|v| v.filter == "PASS")
+/// What a line starting with `|>` pipes from: the last result if there is
+/// one, else the variable the last `let` bound (a `let` has no value of its
+/// own). `None` when the session has produced neither.
+fn pipe_source(has_last_result: bool, last_let: Option<&str>) -> Option<String> {
+    if has_last_result {
+        Some("_".to_string())
+    } else {
+        last_let.map(str::to_string)
+    }
+}
+
 /// What a Ctrl+C at the prompt should do.
 #[derive(Debug, PartialEq, Eq)]
 enum InterruptAction {
@@ -5995,6 +6038,17 @@ fn colorize_protein(seq: &str) -> String {
     out
 }
 
+/// Where this session reads and writes its history. Lines fed in on a pipe
+/// are a script, not something the user typed, so they stay out of the file
+/// that Up-arrow recalls.
+fn history_path_for(stdin_is_terminal: bool) -> Option<String> {
+    if stdin_is_terminal {
+        dirs_history_path()
+    } else {
+        None
+    }
+}
+
 fn dirs_history_path() -> Option<String> {
     if let Ok(home) = std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")) {
         let dir = format!("{home}/.biolang");
@@ -6480,5 +6534,62 @@ let b = 2"
         assert!(!request_stop(&flag), "the first press only asks");
         assert!(flag.load(Ordering::Relaxed));
         assert!(request_stop(&flag), "the second press ends the process");
+    }
+
+    fn rewritten(input: &str, bound: &[&str]) -> String {
+        detect_and_rewrite(input.to_string(), &|name| bound.contains(&name))
+    }
+
+    #[test]
+    fn a_number_typed_alone_is_a_number_and_not_a_database_lookup() {
+        // Every four-digit number has the shape of a PDB id, and so does 1e10.
+        for number in ["2024", "1000", "1e10", "3.14", "0042"] {
+            assert_eq!(rewritten(number, &[]), number);
+        }
+    }
+
+    #[test]
+    fn a_name_the_session_has_defined_is_never_sent_to_a_database() {
+        for name in ["gene_list", "MY_VAR", "P53_HUMAN", "P12345", "ACGTACGTACGTACGT"] {
+            assert_eq!(rewritten(name, &[name]), name);
+        }
+    }
+
+    #[test]
+    fn an_ordinary_identifier_is_not_mistaken_for_a_uniprot_name() {
+        // UniProt entry names and accessions are upper case.
+        for name in ["gene_list", "my_var", "read_count_2", "a1bcd2", "_"] {
+            assert_eq!(rewritten(name, &[]), name);
+        }
+    }
+
+    #[test]
+    fn real_identifiers_typed_alone_are_still_looked_up() {
+        assert_eq!(rewritten("6LU7", &[]), "pdb_entry(\"6LU7\")");
+        assert_eq!(rewritten("6lu7", &[]), "pdb_entry(\"6LU7\")");
+        assert_eq!(rewritten("P53_HUMAN", &[]), "uniprot_entry(\"P53_HUMAN\")");
+        assert_eq!(rewritten("P04637", &[]), "uniprot_entry(\"P04637\")");
+        assert_eq!(rewritten("ATCGATCGATCG", &[]), "dna\"ATCGATCGATCG\"");
+    }
+
+    #[test]
+    fn a_leading_pipe_needs_something_to_pipe_from() {
+        assert_eq!(pipe_source(true, None), Some("_".to_string()));
+        assert_eq!(pipe_source(true, Some("x")), Some("_".to_string()));
+        assert_eq!(pipe_source(false, Some("x")), Some("x".to_string()));
+        assert_eq!(pipe_source(false, None), None);
+    }
+
+    #[test]
+    fn save_knows_whether_there_is_a_result_to_save() {
+        let mut repl = Repl::new();
+        assert!(!repl.has_last_result());
+        repl.eval_and_print("1 + 1");
+        assert!(repl.has_last_result());
+    }
+
+    #[test]
+    fn a_session_fed_from_a_pipe_leaves_the_history_file_alone() {
+        assert_eq!(history_path_for(false), None);
     }
 }

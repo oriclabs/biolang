@@ -132,9 +132,13 @@ pub fn suggest(kind: &ErrorKind, message: &str) -> Vec<Hint> {
 
         ErrorKind::IOError => {
             let mut hints = Vec::new();
-            if lower.contains("cannot open")
-                || lower.contains("not found")
-                || lower.contains("no such file")
+            // A web request that failed is an IOError too, and a 404 body
+            // says "not found"; advice about file paths would be noise there.
+            let web_request = lower.contains("http://") || lower.contains("https://");
+            if !web_request
+                && (lower.contains("cannot open")
+                    || lower.contains("not found")
+                    || lower.contains("no such file"))
             {
                 hints.push(Hint::new(
                     "relative paths resolve from the folder you ran from, not from the file's own folder",
@@ -293,5 +297,23 @@ mod tests {
         // A wrong hint costs more than the silence it replaces.
         assert!(texts(ErrorKind::Return, "return").is_empty());
         assert!(texts(ErrorKind::Break, "break").is_empty());
+    }
+
+    #[test]
+    fn a_failed_web_request_gets_no_advice_about_file_paths() {
+        let hints = texts(
+            ErrorKind::IOError,
+            "HTTP 404 from https://rest.uniprot.org/uniprotkb/X.json: {\"messages\":[\"Resource not found\"]}",
+        );
+        assert!(
+            hints.iter().all(|hint| !hint.contains("relative paths")),
+            "{hints:?}"
+        );
+    }
+
+    #[test]
+    fn a_missing_file_still_gets_advice_about_relative_paths() {
+        let hints = texts(ErrorKind::IOError, "cannot open 'reads.fastq': not found");
+        assert!(hints.iter().any(|hint| hint.contains("relative paths")), "{hints:?}");
     }
 }
