@@ -10,12 +10,16 @@ use crate::config;
 use crate::error::Result;
 
 fn base_url() -> String {
-    // The canonical www host currently redirects BioMart traffic to an archive
-    // host.  Heavy comparative-genomics queries can then time out before the
-    // archive sends a status line.  Ensembl's regional mirror serves the same
-    // current mart directly and avoids that redirect.
-    config::resolve_url("biomart", "https://useast.ensembl.org/biomart/martservice")
+    config::resolve_url("biomart", DEFAULT_URL)
 }
+
+/// The BioMart endpoint used unless `BIOLANG_BIOMART_URL` or `apis.yaml` says otherwise.
+///
+/// This is the canonical host, which answers with a 308 to the current archive
+/// host; the HTTP client follows it. The regional mirrors (useast, uswest,
+/// asia) used to serve the mart directly and avoid that hop, but they no longer
+/// complete a TLS handshake, so nothing sent to them gets an answer at all.
+pub const DEFAULT_URL: &str = "https://www.ensembl.org/biomart/martservice";
 
 const BIOMART_USER_AGENT: &str = concat!("BioLang/", env!("CARGO_PKG_VERSION"), " curl-compatible");
 
@@ -236,5 +240,12 @@ mod tests {
         assert!(!encoded.contains(' '));
         assert!(encoded.contains("TP53%2CBRCA1%2CKRAS"));
         assert!(encoded.contains("%3CQuery"));
+    }
+
+    // The regional mirrors (useast, uswest, asia) stopped completing a TLS
+    // handshake, so every query died with "HandshakeFailure".
+    #[test]
+    fn default_endpoint_is_the_canonical_host_not_a_regional_mirror() {
+        assert_eq!(DEFAULT_URL, "https://www.ensembl.org/biomart/martservice");
     }
 }

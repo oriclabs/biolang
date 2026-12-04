@@ -241,7 +241,19 @@ impl NcbiClient {
     // -- Convenience methods --
 
     /// Search the gene database.
+    ///
+    /// A bare symbol such as "BRCA1" is first looked up as a human gene symbol,
+    /// because as free text it matches tens of thousands of records across all
+    /// organisms and the gene that was meant is not among the first. If that
+    /// finds nothing, or the term is anything but a bare symbol, it is searched
+    /// as written.
     pub fn search_gene(&self, term: &str, max: usize) -> Result<SearchResult> {
+        if let Some(query) = gene_symbol_query(term) {
+            let hit = self.esearch("gene", &query, max)?;
+            if !hit.ids.is_empty() {
+                return Ok(hit);
+            }
+        }
         self.esearch("gene", term, max)
     }
 
@@ -328,6 +340,21 @@ impl Default for NcbiClient {
     }
 }
 
+/// The fielded query to try first when `term` looks like a bare gene symbol.
+///
+/// A symbol is a single word of letters, digits, `-`, `.` or `_` that is not
+/// all digits (that would be a Gene ID). Anything with spaces, field tags or
+/// wildcards is already a query and is searched as written.
+fn gene_symbol_query(term: &str) -> Option<String> {
+    let symbol = term.trim();
+    let is_symbol = !symbol.is_empty()
+        && symbol
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | '_'))
+        && !symbol.chars().all(|c| c.is_ascii_digit());
+    is_symbol.then(|| format!("{symbol}[sym] AND human[orgn]"))
+}
+
 /// Minimal URL encoding for query terms.
 fn urlencod(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
@@ -349,6 +376,34 @@ fn urlencod(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // Searched as free text, "BRCA1" matches 38,000 gene records across every
+    // organism and the first page does not contain human BRCA1 at all.
+    #[test]
+    fn a_bare_symbol_is_first_looked_up_as_a_human_gene_symbol() {
+        assert_eq!(
+            gene_symbol_query("BRCA1").as_deref(),
+            Some("BRCA1[sym] AND human[orgn]")
+        );
+        assert_eq!(
+            gene_symbol_query(" HLA-A ").as_deref(),
+            Some("HLA-A[sym] AND human[orgn]")
+        );
+        assert!(gene_symbol_query("C9orf72").is_some());
+    }
+
+    #[test]
+    fn anything_that_is_already_a_query_is_left_alone() {
+        // Fielded or boolean queries say what they mean.
+        assert_eq!(gene_symbol_query("BRCA1[sym] AND mouse[orgn]"), None);
+        assert_eq!(gene_symbol_query("Brca1[Gene Name]"), None);
+        // Several words are free text, not a symbol.
+        assert_eq!(gene_symbol_query("breast cancer"), None);
+        // A number is a Gene ID.
+        assert_eq!(gene_symbol_query("672"), None);
+        assert_eq!(gene_symbol_query(""), None);
+        assert_eq!(gene_symbol_query("TP53*"), None);
+    }
 
     #[test]
     fn test_urlencod_simple() {

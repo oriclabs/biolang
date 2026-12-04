@@ -99,7 +99,7 @@ impl GoClient {
     /// Get GO annotations for a gene product.
     pub fn annotations(&self, gene: &str, limit: usize) -> Result<Vec<Annotation>> {
         let base = base_url();
-        let url = format!("{base}/annotation/search?geneProductId={gene}&limit={limit}");
+        let url = annotations_url(&base, gene, limit);
         let json = self
             .base
             .get_json_with_headers(&url, &[("Accept", "application/json")])?;
@@ -165,51 +165,54 @@ impl GoClient {
         Ok(results)
     }
 
-    /// Get parent terms of a GO term.
-    pub fn parents(&self, go_id: &str) -> Result<Vec<GoTermInfo>> {
-        // QuickGO doesn't have a direct parents endpoint,
-        // but we can use the ancestors endpoint and filter to direct parents
+    /// Look up several GO terms by ID.
+    pub fn terms(&self, go_ids: &[String]) -> Result<Vec<GoTermInfo>> {
         let base = base_url();
-        let url = format!("{base}/ontology/go/terms/{go_id}/ancestors?relations=is_a,part_of");
+        let mut terms = Vec::with_capacity(go_ids.len());
+        // A term can have thousands of descendants; the IDs travel in the URL.
+        for batch in go_ids.chunks(TERMS_PER_REQUEST) {
+            let url = format!("{base}/ontology/go/terms/{}", batch.join(","));
+            let json = self
+                .base
+                .get_json_with_headers(&url, &[("Accept", "application/json")])?;
+            if let Some(results) = json["results"].as_array() {
+                terms.extend(results.iter().map(parse_term));
+            }
+        }
+        Ok(terms)
+    }
+
+    /// Get the direct parents of a GO term (one `is_a` or `part_of` step up).
+    pub fn parents(&self, go_id: &str) -> Result<Vec<GoTermInfo>> {
+        // QuickGO has no parents endpoint; the term's ancestor graph has the
+        // edges, and the ones leaving the term itself are its parents.
+        let base = base_url();
+        let url = format!("{base}/ontology/go/terms/graph?startIds={go_id}");
         let json = self
             .base
             .get_json_with_headers(&url, &[("Accept", "application/json")])?;
-
-        let results = json["results"]
-            .as_array()
-            .map(|arr| arr.iter().map(parse_term).collect())
-            .unwrap_or_default();
-        Ok(results)
+        self.terms(&direct_parent_ids(&json, go_id))
     }
 
     /// Get all ancestor terms of a GO term (transitive).
     pub fn ancestors(&self, go_id: &str) -> Result<Vec<GoTermInfo>> {
-        let base = base_url();
-        let url = format!("{base}/ontology/go/terms/{go_id}/ancestors");
-        let json = self
-            .base
-            .get_json_with_headers(&url, &[("Accept", "application/json")])?;
-
-        let results = json["results"]
-            .as_array()
-            .map(|arr| arr.iter().map(parse_term).collect())
-            .unwrap_or_default();
-        Ok(results)
+        self.related(go_id, "ancestors")
     }
 
     /// Get all descendant terms of a GO term (transitive).
     pub fn descendants(&self, go_id: &str) -> Result<Vec<GoTermInfo>> {
+        self.related(go_id, "descendants")
+    }
+
+    /// `relation` is "ancestors" or "descendants". The endpoint answers with
+    /// the queried term and a list of related IDs, which still need resolving.
+    fn related(&self, go_id: &str, relation: &str) -> Result<Vec<GoTermInfo>> {
         let base = base_url();
-        let url = format!("{base}/ontology/go/terms/{go_id}/descendants");
+        let url = format!("{base}/ontology/go/terms/{go_id}/{relation}");
         let json = self
             .base
             .get_json_with_headers(&url, &[("Accept", "application/json")])?;
-
-        let results = json["results"]
-            .as_array()
-            .map(|arr| arr.iter().map(parse_term).collect())
-            .unwrap_or_default();
-        Ok(results)
+        self.terms(&related_ids(&json, relation, go_id))
     }
 
     /// Map GO terms to a slim set.
@@ -252,6 +255,47 @@ impl Default for GoClient {
     }
 }
 
+const TERMS_PER_REQUEST: usize = 100;
+
+fn annotations_url(base: &str, gene: &str, limit: usize) -> String {
+    // QuickGO leaves goName null unless it is asked for.
+    format!("{base}/annotation/search?geneProductId={gene}&limit={limit}&includeFields=goName")
+}
+
+/// IDs listed under `key` ("ancestors" or "descendants") for `go_id`.
+///
+/// The list includes the term itself, which is neither.
+fn related_ids(json: &serde_json::Value, key: &str, go_id: &str) -> Vec<String> {
+    let mut ids = Vec::new();
+    for result in json["results"].as_array().into_iter().flatten() {
+        for id in result[key].as_array().into_iter().flatten() {
+            if let Some(id) = id.as_str() {
+                if id != go_id && !ids.iter().any(|seen| seen == id) {
+                    ids.push(id.to_string());
+                }
+            }
+        }
+    }
+    ids
+}
+
+/// IDs of the terms `go_id` points at directly in a `/terms/graph` response.
+fn direct_parent_ids(graph: &serde_json::Value, go_id: &str) -> Vec<String> {
+    let mut ids = Vec::new();
+    for result in graph["results"].as_array().into_iter().flatten() {
+        for edge in result["edges"].as_array().into_iter().flatten() {
+            let is_parent_edge = edge["subject"].as_str() == Some(go_id)
+                && matches!(edge["predicate"].as_str(), Some("is_a" | "part_of"));
+            if let (true, Some(parent)) = (is_parent_edge, edge["object"].as_str()) {
+                if !ids.iter().any(|seen| seen == parent) {
+                    ids.push(parent.to_string());
+                }
+            }
+        }
+    }
+    ids
+}
+
 fn parse_term(item: &serde_json::Value) -> GoTermInfo {
     GoTermInfo {
         id: item["id"].as_str().unwrap_or_default().to_string(),
@@ -287,6 +331,72 @@ mod tests {
         assert_eq!(term.aspect, "biological_process");
         assert!(term.definition.starts_with("A biological"));
         assert!(!term.is_obsolete);
+    }
+
+    // `/terms/GO:0006915/ancestors` as QuickGO returns it: one result, the
+    // term that was asked about, carrying the related IDs as a plain list
+    // (which includes the term itself). Reading `results` as the answer gave
+    // back the queried term and nothing else.
+    #[test]
+    fn related_ids_come_from_the_nested_list_not_the_result_itself() {
+        let json: serde_json::Value = serde_json::from_str(
+            r#"{"numberOfHits":1,"results":[{"id":"GO:0006915","isObsolete":false,
+                "name":"apoptotic process",
+                "definition":{"text":"A programmed cell death process which begins when a cell receives an internal or external signal."},
+                "aspect":"biological_process",
+                "ancestors":["GO:0008150","GO:0008219","GO:0006915","GO:0012501","GO:0009987"]}],
+                "pageInfo":null}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            related_ids(&json, "ancestors", "GO:0006915"),
+            vec!["GO:0008150", "GO:0008219", "GO:0012501", "GO:0009987"]
+        );
+        assert!(related_ids(&json, "descendants", "GO:0006915").is_empty());
+    }
+
+    // `/terms/graph?startIds=GO:0006915` as QuickGO returns it. Only the edge
+    // that starts at the term itself names a direct parent.
+    #[test]
+    fn direct_parents_are_the_objects_of_the_terms_own_edges() {
+        let json: serde_json::Value = serde_json::from_str(
+            r#"{"numberOfHits":1,"results":[{"edges":[
+                {"subject":"GO:0006915","predicate":"is_a","object":"GO:0012501"},
+                {"subject":"GO:0009987","predicate":"is_a","object":"GO:0008150"},
+                {"subject":"GO:0012501","predicate":"is_a","object":"GO:0008219"},
+                {"subject":"GO:0008219","predicate":"is_a","object":"GO:0009987"}],
+                "vertices":[{"id":"GO:0008219","label":"cell death"},
+                {"id":"GO:0008150","label":"biological_process"},
+                {"id":"GO:0006915","label":"apoptotic process"},
+                {"id":"GO:0009987","label":"cellular process"},
+                {"id":"GO:0012501","label":"programmed cell death"}]}],"pageInfo":null}"#,
+        )
+        .unwrap();
+        assert_eq!(direct_parent_ids(&json, "GO:0006915"), vec!["GO:0012501"]);
+    }
+
+    // The nucleolus's own edges from `/terms/graph?startIds=GO:0005730`, plus
+    // a `regulates` edge, which relates two terms without making one a parent.
+    #[test]
+    fn direct_parents_follow_is_a_and_part_of_only() {
+        let json = serde_json::json!({"numberOfHits": 1, "results": [{"edges": [
+            {"subject": "GO:0005730", "predicate": "part_of", "object": "GO:0031981"},
+            {"subject": "GO:0005730", "predicate": "is_a", "object": "GO:0043232"},
+            {"subject": "GO:0005730", "predicate": "regulates", "object": "GO:0000001"}
+        ], "vertices": []}], "pageInfo": null});
+        assert_eq!(
+            direct_parent_ids(&json, "GO:0005730"),
+            vec!["GO:0031981", "GO:0043232"]
+        );
+    }
+
+    // QuickGO leaves `goName` null unless it is asked for.
+    #[test]
+    fn annotation_search_asks_for_the_term_name() {
+        let url = annotations_url("https://www.ebi.ac.uk/QuickGO/services", "P04637", 5);
+        assert!(url.contains("geneProductId=P04637"), "{url}");
+        assert!(url.contains("limit=5"), "{url}");
+        assert!(url.contains("includeFields=goName"), "{url}");
     }
 
     #[test]

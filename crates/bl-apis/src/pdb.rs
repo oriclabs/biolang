@@ -74,6 +74,16 @@ impl PdbClient {
         let url = format!("{data_base}/entry/{id}");
         let json = self.base.get_json(&url)?;
 
+        // The entry record carries no organism; its polymer entities do. An
+        // entry without one (or a failed lookup) just has no organism to show.
+        let organism = first_polymer_entity_id(&json)
+            .and_then(|entity_id| {
+                let url = format!("{data_base}/polymer_entity/{id}/{entity_id}");
+                self.base.get_json(&url).ok()
+            })
+            .map(|entity| entity_organism(&entity))
+            .unwrap_or_default();
+
         Ok(PdbEntry {
             id: id.clone(),
             title: json["struct"]["title"]
@@ -94,23 +104,7 @@ impl PdbClient {
                 .as_str()
                 .unwrap_or_default()
                 .to_string(),
-            organism: json["rcsb_entry_info"]["polymer_entity_count_protein"]
-                .as_u64()
-                .map(|_| {
-                    // Get organism from polymer entities
-                    json["polymer_entities"]
-                        .as_array()
-                        .and_then(|a| a.first())
-                        .and_then(|e| {
-                            e["rcsb_entity_source_organism"]
-                                .as_array()
-                                .and_then(|o| o.first())
-                                .and_then(|o| o["scientific_name"].as_str())
-                        })
-                        .unwrap_or_default()
-                        .to_string()
-                })
-                .unwrap_or_default(),
+            organism,
         })
     }
 
@@ -188,5 +182,62 @@ impl PdbClient {
 impl Default for PdbClient {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+/// The first polymer entity of an entry, from the `/entry/{id}` response.
+fn first_polymer_entity_id(entry: &serde_json::Value) -> Option<String> {
+    entry["rcsb_entry_container_identifiers"]["polymer_entity_ids"][0]
+        .as_str()
+        .map(String::from)
+}
+
+/// Source organism of a polymer entity, from the `/polymer_entity/{id}/{n}` response.
+fn entity_organism(entity: &serde_json::Value) -> String {
+    let source = &entity["rcsb_entity_source_organism"][0];
+    source["scientific_name"]
+        .as_str()
+        .or_else(|| source["ncbi_scientific_name"].as_str())
+        .unwrap_or_default()
+        .to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // The entry record names its entities but says nothing about organisms;
+    // those live on each polymer entity. Both fixtures are 6LU7, trimmed.
+    #[test]
+    fn entry_names_its_first_polymer_entity() {
+        let entry: serde_json::Value = serde_json::from_str(
+            r#"{"rcsb_id":"6LU7",
+                "rcsb_entry_container_identifiers":{"assembly_ids":["1"],"entity_ids":["1","2","3"],
+                  "entry_id":"6LU7","model_ids":[1],"polymer_entity_ids":["1","2"],"pubmed_id":32272481,"rcsb_id":"6LU7"},
+                "rcsb_entry_info":{"polymer_entity_count_protein":2,"resolution_combined":[2.16]},
+                "exptl":[{"crystals_number":1,"method":"X-RAY DIFFRACTION"}],
+                "struct":{"pdbx_CASP_flag":"N","title":"The crystal structure of COVID-19 main protease in complex with an inhibitor N3"},
+                "rcsb_accession_info":{"initial_release_date":"2020-02-05T00:00:00.000+00:00"}}"#,
+        )
+        .unwrap();
+        assert_eq!(first_polymer_entity_id(&entry), Some("1".to_string()));
+        assert_eq!(first_polymer_entity_id(&serde_json::json!({})), None);
+    }
+
+    #[test]
+    fn organism_is_read_from_the_polymer_entity() {
+        let entity: serde_json::Value = serde_json::from_str(
+            r#"{"rcsb_entity_source_organism":[{"scientific_name":"Severe acute respiratory syndrome coronavirus 2",
+                  "ncbi_scientific_name":"Severe acute respiratory syndrome coronavirus 2","source_type":"genetically engineered"}],
+                "rcsb_polymer_entity":{"pdbx_description":"3C-like proteinase"},
+                "entity_poly":{"type":"polypeptide(L)","pdbx_seq_one_letter_code_can":"SGFRKMAFPSGKVEGCMVQV"}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            entity_organism(&entity),
+            "Severe acute respiratory syndrome coronavirus 2"
+        );
+        // A synthetic peptide has no source organism.
+        assert_eq!(entity_organism(&serde_json::json!({})), "");
     }
 }

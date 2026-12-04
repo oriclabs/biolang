@@ -85,11 +85,8 @@ impl CbioPortalClient {
     /// Get mutations for a gene in a study.
     pub fn mutations(&self, study_id: &str, gene: &str) -> Result<Vec<MutationRecord>> {
         let base = base_url();
-        let profile_id = format!("{study_id}_mutations");
-        let sample_list_id = format!("{study_id}_all");
-        let url = format!(
-            "{base}/mutations?molecularProfileId={profile_id}&sampleListId={sample_list_id}&hugoGeneSymbol={gene}&pageSize=500"
-        );
+        let (entrez_id, _) = self.gene_info(gene)?;
+        let url = mutations_url(&base, study_id, entrez_id);
         let json = self.base.get_json(&url)?;
         parse_mutations(&json)
     }
@@ -156,6 +153,14 @@ impl Default for CbioPortalClient {
     }
 }
 
+fn mutations_url(base: &str, study_id: &str, entrez_id: i64) -> String {
+    let profile_id = format!("{study_id}_mutations");
+    let sample_list_id = format!("{study_id}_all");
+    format!(
+        "{base}/molecular-profiles/{profile_id}/mutations?sampleListId={sample_list_id}&entrezGeneId={entrez_id}&projection=DETAILED&pageSize=500"
+    )
+}
+
 // ---------------------------------------------------------------------------
 // Parsers
 // ---------------------------------------------------------------------------
@@ -214,6 +219,7 @@ fn parse_mutations(json: &serde_json::Value) -> Result<Vec<MutationRecord>> {
                 .to_string(),
             variant_classification: m["variantClassification"]
                 .as_str()
+                .or_else(|| m["mutationType"].as_str())
                 .unwrap_or_default()
                 .to_string(),
         })
@@ -315,6 +321,71 @@ mod tests {
         assert_eq!(muts[0].protein_change, "R248W");
         assert_eq!(muts[0].chromosome, "17");
         assert_eq!(muts[0].start_position, 7674220);
+    }
+
+    // `/api/mutations` does not exist (HTTP 404). Mutations hang off a
+    // molecular profile and are filtered by Entrez gene id, not symbol.
+    #[test]
+    fn mutations_are_fetched_from_the_molecular_profile() {
+        let url = mutations_url("https://www.cbioportal.org/api", "brca_tcga", 7157);
+        assert!(
+            url.starts_with(
+                "https://www.cbioportal.org/api/molecular-profiles/brca_tcga_mutations/mutations?"
+            ),
+            "{url}"
+        );
+        assert!(url.contains("sampleListId=brca_tcga_all"), "{url}");
+        assert!(url.contains("entrezGeneId=7157"), "{url}");
+        // Without DETAILED the rows carry no gene symbol.
+        assert!(url.contains("projection=DETAILED"), "{url}");
+    }
+
+    // One row as the live endpoint returns it (brca_tcga, TP53).
+    #[test]
+    fn parse_mutations_live_shape() {
+        let json: serde_json::Value = serde_json::from_str(
+            r#"[{
+                "uniqueSampleKey": "VENHQS1BMS1BMFNJLTAxOmJyY2FfdGNnYQ",
+                "uniquePatientKey": "VENHQS1BMS1BMFNJOmJyY2FfdGNnYQ",
+                "molecularProfileId": "brca_tcga_mutations",
+                "sampleId": "TCGA-A1-A0SI-01",
+                "patientId": "TCGA-A1-A0SI",
+                "entrezGeneId": 7157,
+                "gene": {"entrezGeneId": 7157, "hugoGeneSymbol": "TP53", "type": "protein-coding"},
+                "studyId": "brca_tcga",
+                "center": "genome.wustl.edu",
+                "mutationStatus": "Somatic",
+                "validationStatus": "Untested",
+                "tumorAltCount": 7,
+                "tumorRefCount": 14,
+                "chr": "17",
+                "startPosition": 7578406,
+                "endPosition": 7578406,
+                "referenceAllele": "C",
+                "variantAllele": "T",
+                "proteinChange": "R175H",
+                "mutationType": "Missense_Mutation",
+                "ncbiBuild": "GRCh37",
+                "variantType": "SNP",
+                "refseqMrnaId": "NM_001126112.2",
+                "proteinPosStart": 175,
+                "proteinPosEnd": 175,
+                "keyword": "TP53 R175 missense"
+            }]"#,
+        )
+        .unwrap();
+        let muts = parse_mutations(&json).unwrap();
+        assert_eq!(muts.len(), 1);
+        assert_eq!(muts[0].sample_id, "TCGA-A1-A0SI-01");
+        assert_eq!(muts[0].gene, "TP53");
+        assert_eq!(muts[0].protein_change, "R175H");
+        assert_eq!(muts[0].mutation_type, "Missense_Mutation");
+        assert_eq!(muts[0].chromosome, "17");
+        assert_eq!(muts[0].start_position, 7578406);
+        assert_eq!(muts[0].ref_allele, "C");
+        assert_eq!(muts[0].alt_allele, "T");
+        // The API has no variantClassification; mutationType carries that value.
+        assert_eq!(muts[0].variant_classification, "Missense_Mutation");
     }
 
     #[test]

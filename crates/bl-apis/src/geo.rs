@@ -86,16 +86,7 @@ impl GeoClient {
             self.api_key_suffix()
         );
         let json = self.base.get_json(&url)?;
-        let ids = json["esearchresult"]["idlist"]
-            .as_array()
-            .ok_or_else(|| ApiError::Parse {
-                context: "GEO esearch".into(),
-                source: "missing idlist".into(),
-            })?
-            .iter()
-            .filter_map(|v| v.as_str().map(str::to_string))
-            .collect();
-        Ok(ids)
+        parse_esearch_ids(&json)
     }
 
     fn esummary_gds(&self, ids: &[String]) -> Result<Vec<GeoSeries>> {
@@ -130,14 +121,14 @@ impl GeoClient {
 
     /// List samples belonging to a GEO series.
     pub fn samples(&self, series_accession: &str, max: usize) -> Result<Vec<GeoSample>> {
-        let term = format!("{series_accession}[Series Accession Number]");
-        let ids = self.esearch_ids("gsm", &term, max)?;
+        let (db, term) = samples_search(series_accession);
+        let ids = self.esearch_ids(db, &term, max)?;
         if ids.is_empty() {
             return Ok(vec![]);
         }
         let id_str = ids.join(",");
         let url = format!(
-            "{ESUMMARY}?db=gsm&id={id_str}&retmode=json{}",
+            "{ESUMMARY}?db={db}&id={id_str}&retmode=json{}",
             self.api_key_suffix()
         );
         let json = self.base.get_json(&url)?;
@@ -167,9 +158,54 @@ impl Default for GeoClient {
     }
 }
 
+/// The Entrez database and search term that list a series' samples.
+///
+/// Samples are `gds` records of entry type gsm; Entrez has no "gsm" database.
+fn samples_search(series_accession: &str) -> (&'static str, String) {
+    (
+        "gds",
+        format!("{series_accession}[Accession] AND gsm[Entry Type]"),
+    )
+}
+
+/// The first of `keys` that holds a string. `gds` summaries use lower-case
+/// keys (`accession`, `taxon`); the capitalised ones are an older shape.
+fn str_field<'a>(entry: &'a serde_json::Value, keys: &[&str]) -> &'a str {
+    keys.iter()
+        .find_map(|k| entry[*k].as_str())
+        .unwrap_or_default()
+}
+
+fn count_field(entry: &serde_json::Value, key: &str) -> u64 {
+    entry[key]
+        .as_u64()
+        .or_else(|| entry[key].as_str().and_then(|s| s.parse().ok()))
+        .unwrap_or(0)
+}
+
 // ---------------------------------------------------------------------------
 // Parsers
 // ---------------------------------------------------------------------------
+
+fn parse_esearch_ids(json: &serde_json::Value) -> Result<Vec<String>> {
+    let result = &json["esearchresult"];
+    if let Some(reason) = result["ERROR"].as_str() {
+        return Err(ApiError::Parse {
+            context: "GEO esearch".into(),
+            source: reason.to_string(),
+        });
+    }
+    let ids = result["idlist"]
+        .as_array()
+        .ok_or_else(|| ApiError::Parse {
+            context: "GEO esearch".into(),
+            source: "missing idlist".into(),
+        })?
+        .iter()
+        .filter_map(|v| v.as_str().map(str::to_string))
+        .collect();
+    Ok(ids)
+}
 
 fn parse_gds_summaries(json: &serde_json::Value) -> Result<Vec<GeoSeries>> {
     let result = json.get("result").ok_or_else(|| ApiError::Parse {
@@ -192,14 +228,10 @@ fn parse_gds_summaries(json: &serde_json::Value) -> Result<Vec<GeoSeries>> {
         if entry.is_null() {
             continue;
         }
-        let accession = entry["Accession"]
-            .as_str()
-            .or_else(|| entry["accession"].as_str())
-            .unwrap_or_default()
-            .to_string();
-        // Only include GEO Series (GSE prefix); skip GPLs in a gds query
-        let pubmed_ids: Vec<String> = entry["PubMedIds"]
+        let accession = str_field(entry, &["accession", "Accession"]).to_string();
+        let pubmed_ids: Vec<String> = entry["pubmedids"]
             .as_array()
+            .or_else(|| entry["PubMedIds"].as_array())
             .map(|arr| {
                 arr.iter()
                     .filter_map(|v| {
@@ -215,15 +247,14 @@ fn parse_gds_summaries(json: &serde_json::Value) -> Result<Vec<GeoSeries>> {
             accession,
             title: entry["title"].as_str().unwrap_or_default().to_string(),
             summary: entry["summary"].as_str().unwrap_or_default().to_string(),
-            organism: entry["organism"].as_str().unwrap_or_default().to_string(),
-            n_samples: entry["n_samples"]
-                .as_u64()
-                .or_else(|| entry["n_samples"].as_str().and_then(|s| s.parse().ok()))
-                .unwrap_or(0),
-            platform: entry["GPL"]
-                .as_str()
-                .map(|s| format!("GPL{s}"))
-                .unwrap_or_default(),
+            organism: str_field(entry, &["taxon", "organism"]).to_string(),
+            n_samples: count_field(entry, "n_samples"),
+            platform: str_field(entry, &["gpl", "GPL"])
+                .split(';')
+                .filter(|id| !id.is_empty())
+                .map(|id| format!("GPL{id}"))
+                .collect::<Vec<_>>()
+                .join(";"),
             pubmed_ids,
         });
     }
@@ -265,17 +296,13 @@ fn parse_gsm_summaries(json: &serde_json::Value) -> Result<Vec<GeoSample>> {
                     .unwrap_or_default()
             });
 
+        // A `gds` sample summary has no per-channel fields: the source is
+        // described in `summary` and there are no characteristics.
         samples.push(GeoSample {
-            accession: entry["Accession"].as_str().unwrap_or_default().to_string(),
+            accession: str_field(entry, &["accession", "Accession"]).to_string(),
             title: entry["title"].as_str().unwrap_or_default().to_string(),
-            source: entry["source_name_ch1"]
-                .as_str()
-                .unwrap_or_default()
-                .to_string(),
-            organism: entry["organism_ch1"]
-                .as_str()
-                .unwrap_or_default()
-                .to_string(),
+            source: str_field(entry, &["source_name_ch1", "summary"]).to_string(),
+            organism: str_field(entry, &["organism_ch1", "taxon"]).to_string(),
             characteristics,
         });
     }
@@ -304,11 +331,11 @@ fn parse_gpl_summaries(json: &serde_json::Value) -> Result<Vec<GeoPlatform>> {
             continue;
         }
         platforms.push(GeoPlatform {
-            accession: entry["Accession"].as_str().unwrap_or_default().to_string(),
+            accession: str_field(entry, &["accession", "Accession"]).to_string(),
             title: entry["title"].as_str().unwrap_or_default().to_string(),
-            organism: entry["organism"].as_str().unwrap_or_default().to_string(),
-            technology: entry["technology"].as_str().unwrap_or_default().to_string(),
-            n_samples: entry["n_samples"].as_u64().unwrap_or(0),
+            organism: str_field(entry, &["taxon", "organism"]).to_string(),
+            technology: str_field(entry, &["ptechtype", "technology"]).to_string(),
+            n_samples: count_field(entry, "n_samples"),
         });
     }
     Ok(platforms)
@@ -401,6 +428,117 @@ mod tests {
         assert_eq!(platforms[0].accession, "GPL570");
         assert_eq!(platforms[0].technology, "in situ oligonucleotide");
         assert_eq!(platforms[0].n_samples, 100000);
+    }
+
+    // The three entry types below are trimmed copies of what
+    // `esummary.fcgi?db=gds&retmode=json` returns today: every key is lower
+    // case, the organism is `taxon` and the platform technology `ptechtype`.
+    fn live_gds_json() -> serde_json::Value {
+        serde_json::from_str(
+            r#"{"header":{"type":"esummary","version":"0.3"},"result":{
+              "uids":["200002553","300048757","100000570"],
+              "200002553":{"uid":"200002553","accession":"GSE2553","gds":"","title":"NHGRI_Sarcoma_Baird",
+                "summary":"Sarcomas are a biologically complex group of tumors of mesenchymal origin.",
+                "gpl":"1977","gse":"2553","taxon":"Homo sapiens","entrytype":"GSE",
+                "gdstype":"Expression profiling by array","ptechtype":"","valtype":"","ssinfo":"","subsetinfo":"",
+                "pdat":"2005/10/11","suppfile":"",
+                "samples":[{"accession":"GSM48846","title":"Patient sample ST248, Liposarcoma"}],
+                "relations":[],"extrelations":[],"n_samples":181,"seriestitle":"","platformtitle":"",
+                "platformtaxa":"","samplestaxa":"","pubmedids":["16230383"],"projects":[],
+                "ftplink":"ftp://ftp.ncbi.nlm.nih.gov/geo/series/GSE2nnn/GSE2553/","geo2r":"yes","bioproject":"PRJNA92161"},
+              "300048757":{"uid":"300048757","accession":"GSM48757","gds":"",
+                "title":"Patient sample ST390, Malignant Fibrous Histiocytoma",
+                "summary":"Malignant Fibrous Histiocytoma (channel 1) Pooled sarcoma cell lines (channel 2)",
+                "gpl":"1977","gse":"2553","taxon":"Homo sapiens","entrytype":"GSM","gdstype":"","ptechtype":"",
+                "valtype":"","ssinfo":"","subsetinfo":"","pdat":"2005/10/11","suppfile":"","samples":[],
+                "relations":[],"extrelations":[],"n_samples":"","seriestitle":"","platformtitle":"",
+                "platformtaxa":"","samplestaxa":"","pubmedids":[],"projects":[],"ftplink":"","geo2r":"","bioproject":""},
+              "100000570":{"uid":"100000570","accession":"GPL570","gds":"651;1237",
+                "title":"[HG-U133_Plus_2] Affymetrix Human Genome U133 Plus 2.0 Array",
+                "summary":"Affymetrix submissions are typically submitted to GEO using the GEOarchive method.",
+                "gpl":"570","gse":"105416;28476","taxon":"Homo sapiens","entrytype":"GPL","gdstype":"",
+                "ptechtype":"in situ oligonucleotide","valtype":"","ssinfo":"","subsetinfo":"",
+                "suppfile":"","samples":[],"relations":[],"extrelations":[],"n_samples":177699,"seriestitle":"",
+                "platformtitle":"","platformtaxa":"","samplestaxa":"","pubmedids":[],"projects":[],"ftplink":"",
+                "geo2r":"","bioproject":""}
+            }}"#,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn parse_gds_series_live_shape() {
+        let series = parse_gds_summaries(&live_gds_json()).unwrap();
+        let gse = series.iter().find(|s| s.accession == "GSE2553").unwrap();
+        assert_eq!(gse.title, "NHGRI_Sarcoma_Baird");
+        assert_eq!(gse.organism, "Homo sapiens");
+        assert_eq!(gse.platform, "GPL1977");
+        assert_eq!(gse.n_samples, 181);
+        assert_eq!(gse.pubmed_ids, vec!["16230383"]);
+    }
+
+    // A series run on several platforms lists them in one `;`-separated field.
+    #[test]
+    fn parse_gds_series_on_several_platforms() {
+        let mut json = live_gds_json();
+        json["result"]["200002553"]["gpl"] = serde_json::json!("570;96");
+        let series = parse_gds_summaries(&json).unwrap();
+        let gse = series.iter().find(|s| s.accession == "GSE2553").unwrap();
+        assert_eq!(gse.platform, "GPL570;GPL96");
+    }
+
+    #[test]
+    fn parse_gsm_samples_live_shape() {
+        let samples = parse_gsm_summaries(&live_gds_json()).unwrap();
+        let gsm = samples.iter().find(|s| s.accession == "GSM48757").unwrap();
+        assert_eq!(gsm.title, "Patient sample ST390, Malignant Fibrous Histiocytoma");
+        assert_eq!(gsm.organism, "Homo sapiens");
+        assert_eq!(
+            gsm.source,
+            "Malignant Fibrous Histiocytoma (channel 1) Pooled sarcoma cell lines (channel 2)"
+        );
+    }
+
+    #[test]
+    fn parse_gpl_platforms_live_shape() {
+        let platforms = parse_gpl_summaries(&live_gds_json()).unwrap();
+        let gpl = platforms.iter().find(|p| p.accession == "GPL570").unwrap();
+        assert_eq!(gpl.organism, "Homo sapiens");
+        assert_eq!(gpl.technology, "in situ oligonucleotide");
+        assert_eq!(gpl.n_samples, 177699);
+    }
+
+    // There is no Entrez database called "gsm"; samples are `gds` records of
+    // entry type gsm.
+    #[test]
+    fn samples_are_searched_in_the_gds_database() {
+        let (db, term) = samples_search("GSE2553");
+        assert_eq!(db, "gds");
+        assert_eq!(term, "GSE2553[Accession] AND gsm[Entry Type]");
+    }
+
+    // What NCBI answers when a search is rejected. It used to surface as
+    // "missing idlist", which says nothing about why.
+    #[test]
+    fn esearch_error_is_reported_as_ncbi_worded_it() {
+        let json: serde_json::Value = serde_json::from_str(
+            r#"{"header":{"type":"esearch","version":"0.3"},"esearchresult":{"ERROR":"Invalid db name specified: gsm"}}"#,
+        )
+        .unwrap();
+        let err = parse_esearch_ids(&json).unwrap_err().to_string();
+        assert!(err.contains("Invalid db name specified: gsm"), "{err}");
+    }
+
+    #[test]
+    fn esearch_ids_are_read_from_the_idlist() {
+        let json: serde_json::Value = serde_json::from_str(
+            r#"{"header":{"type":"esearch","version":"0.3"},"esearchresult":{"count":"181","retmax":"3","retstart":"0","idlist":["300048757","300048756","300048755"],"translationset":[]}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            parse_esearch_ids(&json).unwrap(),
+            vec!["300048757", "300048756", "300048755"]
+        );
     }
 
     #[test]

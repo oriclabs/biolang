@@ -1782,10 +1782,7 @@ fn builtin_api_endpoints() -> Result<Value> {
     );
     rec.insert(
         "biomart".into(),
-        Value::Str(resolve_url(
-            "biomart",
-            "https://www.ensembl.org/biomart/martservice",
-        )),
+        Value::Str(resolve_url("biomart", bl_apis::biomart::DEFAULT_URL)),
     );
     rec.insert(
         "kegg".into(),
@@ -2304,24 +2301,25 @@ fn builtin_gtex_eqtls(args: Vec<Value>) -> Result<Value> {
     let eqtls = api_call(&format!("gtex_eqtls(\"{gene_id}\", \"{tissue}\")"), || {
         GTEX.with(|c| c.eqtls(gene_id, tissue))
     })?;
-    let items: Vec<Value> = eqtls
-        .into_iter()
-        .map(|e| {
-            let mut map = RecordMap::new();
-            map.insert("gencode_id".into(), Value::Str(e.gencode_id));
-            map.insert("gene_symbol".into(), Value::Str(e.gene_symbol));
-            map.insert("tissue_id".into(), Value::Str(e.tissue_id));
-            map.insert("variant_id".into(), Value::Str(e.variant_id));
-            map.insert("rs_id".into(), Value::Str(e.rs_id));
-            map.insert("chr".into(), Value::Str(e.chr));
-            map.insert("pos".into(), Value::Int(e.pos as i64));
-            map.insert("nes".into(), Value::Float(e.nes));
-            map.insert("p_value".into(), Value::Float(e.p_value));
-            map.insert("q_value".into(), Value::Float(e.q_value));
-            Value::Record((map).into())
-        })
-        .collect();
+    let items: Vec<Value> = eqtls.into_iter().map(gtex_eqtl_to_value).collect();
     Ok(Value::List((items).into()))
+}
+
+fn gtex_eqtl_to_value(e: bl_apis::gtex::EqtlRecord) -> Value {
+    let mut map = RecordMap::new();
+    map.insert("gencode_id".into(), Value::Str(e.gencode_id));
+    map.insert("gene_symbol".into(), Value::Str(e.gene_symbol));
+    map.insert("tissue_id".into(), Value::Str(e.tissue_id));
+    map.insert("variant_id".into(), Value::Str(e.variant_id));
+    map.insert("rs_id".into(), Value::Str(e.rs_id));
+    map.insert("chr".into(), Value::Str(e.chr));
+    map.insert("pos".into(), Value::Int(e.pos as i64));
+    map.insert("nes".into(), Value::Float(e.nes));
+    // Nil, not a made-up number, when GTEx reports none.
+    let optional = |v: Option<f64>| v.map(Value::Float).unwrap_or(Value::Nil);
+    map.insert("p_value".into(), optional(e.p_value));
+    map.insert("q_value".into(), optional(e.q_value));
+    Value::Record((map).into())
 }
 
 // ---------------------------------------------------------------------------
@@ -2383,6 +2381,7 @@ fn builtin_ot_drugs(args: Vec<Value>) -> Result<Value> {
                 "max_phase".into(),
                 Value::Int(d.max_clinical_trial_phase as i64),
             );
+            map.insert("max_stage".into(), Value::Str(d.max_clinical_stage));
             map.insert("indication".into(), Value::Str(d.indication));
             Value::Record((map).into())
         })
@@ -2687,6 +2686,61 @@ fn builtin_paper_score(args: Vec<Value>) -> Result<Value> {
         Value::List((indicators).into()),
     );
     Ok(Value::Record((map).into()))
+}
+
+#[cfg(test)]
+mod api_record_tests {
+    use super::*;
+
+    fn field(record: &Value, key: &str) -> Value {
+        match record {
+            Value::Record(map) => map
+                .get(key)
+                .cloned()
+                .unwrap_or_else(|| panic!("no field {key}")),
+            other => panic!("expected a record, got {other:?}"),
+        }
+    }
+
+    // GTEx sends no q-value, and a p-value only when it has one. Filling the
+    // gap with 1.0 made every eQTL look non-significant.
+    #[test]
+    fn an_eqtl_without_a_p_value_reports_nil_not_one() {
+        let eqtl: bl_apis::gtex::EqtlRecord = serde_json::from_value(serde_json::json!({
+            "snpId": "rs143515166",
+            "variantId": "chr5_96506318_T_TGTTTTA_b38",
+            "geneSymbol": "ERAP2",
+            "chromosome": "chr5",
+            "nes": -0.2
+        }))
+        .unwrap();
+        let rec = gtex_eqtl_to_value(eqtl);
+        assert!(matches!(field(&rec, "p_value"), Value::Nil));
+        assert!(matches!(field(&rec, "q_value"), Value::Nil));
+    }
+
+    #[test]
+    fn an_eqtl_keeps_the_p_value_it_was_given() {
+        let eqtl: bl_apis::gtex::EqtlRecord = serde_json::from_value(serde_json::json!({
+            "snpId": "rs1846418",
+            "pValue": 0.0000901069,
+            "chromosome": "chr5",
+            "nes": -0.182006
+        }))
+        .unwrap();
+        let rec = gtex_eqtl_to_value(eqtl);
+        assert!(matches!(field(&rec, "p_value"), Value::Float(p) if (p - 0.0000901069).abs() < 1e-15));
+        assert!(matches!(field(&rec, "rs_id"), Value::Str(s) if s == "rs1846418"));
+        assert!(matches!(field(&rec, "chr"), Value::Str(s) if s == "chr5"));
+    }
+
+    // api_endpoints() listed a BioMart host the client did not use.
+    #[test]
+    fn api_endpoints_reports_the_biomart_url_the_client_uses() {
+        let endpoints = builtin_api_endpoints().unwrap();
+        let expected = bl_apis::config::resolve_url("biomart", bl_apis::biomart::DEFAULT_URL);
+        assert!(matches!(field(&endpoints, "biomart"), Value::Str(u) if u == expected));
+    }
 }
 
 #[cfg(test)]

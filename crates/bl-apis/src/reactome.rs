@@ -100,32 +100,7 @@ impl ReactomeClient {
         let json = self
             .base
             .get_json_with_headers(&url, &[("Accept", "application/json")])?;
-
-        let mut entries = Vec::new();
-        if let Some(groups) = json["results"].as_array() {
-            for group in groups {
-                if let Some(items) = group["entries"].as_array() {
-                    for item in items {
-                        entries.push(ReactomeEntry {
-                            id: item["stId"].as_str().unwrap_or_default().to_string(),
-                            name: strip_highlight(item["name"].as_str().unwrap_or_default()),
-                            schema_class: item["schemaClass"]
-                                .as_str()
-                                .or_else(|| group["name"].as_str())
-                                .unwrap_or_default()
-                                .to_string(),
-                            species: item["species"]
-                                .as_array()
-                                .and_then(|a| a.first())
-                                .and_then(|s| s.as_str())
-                                .unwrap_or_default()
-                                .to_string(),
-                        });
-                    }
-                }
-            }
-        }
-        Ok(entries)
+        Ok(parse_search_entries(&json))
     }
 
     /// Get a pathway by stable ID.
@@ -155,29 +130,7 @@ impl ReactomeClient {
         let json = self
             .base
             .get_json_with_headers(&url, &[("Accept", "application/json")])?;
-
-        let mut pathways = Vec::new();
-        if let Some(groups) = json["results"].as_array() {
-            for group in groups {
-                if let Some(items) = group["entries"].as_array() {
-                    for item in items {
-                        pathways.push(Pathway {
-                            id: item["stId"].as_str().unwrap_or_default().to_string(),
-                            name: item["name"].as_str().unwrap_or_default().to_string(),
-                            species: item["species"]
-                                .as_array()
-                                .and_then(|a| a.first())
-                                .and_then(|s| s.as_str())
-                                .unwrap_or_default()
-                                .to_string(),
-                            is_disease: false,
-                            is_inferred: false,
-                        });
-                    }
-                }
-            }
-        }
-        Ok(pathways)
+        Ok(parse_gene_pathways(&json))
     }
 
     /// Get events contained in a pathway.
@@ -208,5 +161,115 @@ impl ReactomeClient {
 impl Default for ReactomeClient {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+fn parse_search_entries(json: &serde_json::Value) -> Vec<ReactomeEntry> {
+    let mut entries = Vec::new();
+    if let Some(groups) = json["results"].as_array() {
+        for group in groups {
+            if let Some(items) = group["entries"].as_array() {
+                for item in items {
+                    entries.push(ReactomeEntry {
+                        id: item["stId"].as_str().unwrap_or_default().to_string(),
+                        name: strip_highlight(item["name"].as_str().unwrap_or_default()),
+                        // Search entries name their class `type`; a group
+                        // names the one its entries share `typeName`.
+                        schema_class: item["schemaClass"]
+                            .as_str()
+                            .or_else(|| item["type"].as_str())
+                            .or_else(|| group["typeName"].as_str())
+                            .unwrap_or_default()
+                            .to_string(),
+                        species: item["species"]
+                            .as_array()
+                            .and_then(|a| a.first())
+                            .and_then(|s| s.as_str())
+                            .unwrap_or_default()
+                            .to_string(),
+                    });
+                }
+            }
+        }
+    }
+    entries
+}
+
+fn parse_gene_pathways(json: &serde_json::Value) -> Vec<Pathway> {
+    let mut pathways = Vec::new();
+    if let Some(groups) = json["results"].as_array() {
+        for group in groups {
+            if let Some(items) = group["entries"].as_array() {
+                for item in items {
+                    pathways.push(Pathway {
+                        id: item["stId"].as_str().unwrap_or_default().to_string(),
+                        name: strip_highlight(item["name"].as_str().unwrap_or_default()),
+                        species: item["species"]
+                            .as_array()
+                            .and_then(|a| a.first())
+                            .and_then(|s| s.as_str())
+                            .unwrap_or_default()
+                            .to_string(),
+                        is_disease: item["isDisease"].as_bool().unwrap_or(false),
+                        is_inferred: false,
+                    });
+                }
+            }
+        }
+    }
+    pathways
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // `/search/query?query=TP53&species=Homo sapiens&types=Pathway&cluster=true`
+    // as Reactome returns it, trimmed to two entries. Entries carry `type` and
+    // `exactType`; there is no `schemaClass`, and a group is named by `typeName`.
+    fn live_search_json() -> serde_json::Value {
+        serde_json::from_str(
+            r#"{"results":[{"entries":[
+                {"dbId":"5633007","stId":"R-HSA-5633007","id":"R-HSA-5633007",
+                 "name":"Regulation of <span class=\"highlighting\" >TP53</span> Activity",
+                 "type":"Pathway","exactType":"Pathway","species":["Homo sapiens"],
+                 "summation":"Protein stability and transcriptional activity of <span class=\"highlighting\" >TP53</span> (p53) tumor suppressor are regulated by post-translational modifications.",
+                 "isDisease":false,"hasReferenceEntity":false,"hasEHLD":false},
+                {"dbId":"204981","stId":"R-HSA-204981","id":"R-HSA-204981",
+                 "name":"14-3-3epsilon attentuates NADE-related <span class=\"highlighting\" >apoptosis</span>",
+                 "type":"Reaction","exactType":"binding","species":["Homo sapiens"],
+                 "isDisease":false,"hasReferenceEntity":false}],
+              "typeName":"Pathway","entriesCount":288,"rowCount":2}],
+              "numberOfGroups":1,"numberOfMatches":288,"rowCount":2}"#,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn gene_pathway_names_are_free_of_search_highlighting() {
+        let pathways = parse_gene_pathways(&live_search_json());
+        assert_eq!(pathways[0].id, "R-HSA-5633007");
+        assert_eq!(pathways[0].name, "Regulation of TP53 Activity");
+        assert_eq!(pathways[0].species, "Homo sapiens");
+    }
+
+    #[test]
+    fn search_entries_report_their_type() {
+        let entries = parse_search_entries(&live_search_json());
+        assert_eq!(entries[0].name, "Regulation of TP53 Activity");
+        assert_eq!(entries[0].schema_class, "Pathway");
+        assert_eq!(entries[1].schema_class, "Reaction");
+    }
+
+    // An entry without a type of its own takes its group's.
+    #[test]
+    fn search_entries_fall_back_to_the_group_type() {
+        let mut json = live_search_json();
+        json["results"][0]["entries"][0]
+            .as_object_mut()
+            .unwrap()
+            .retain(|k, _| k != "type" && k != "exactType");
+        let entries = parse_search_entries(&json);
+        assert_eq!(entries[0].schema_class, "Pathway");
     }
 }

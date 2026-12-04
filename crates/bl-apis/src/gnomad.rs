@@ -72,21 +72,11 @@ impl GnomadClient {
 
     /// Fetch a single variant by ID (e.g. "1-55516888-G-GA").
     pub fn variant(&self, variant_id: &str, dataset: &str) -> Result<GnomadVariant> {
-        let q = r#"
-            query Variant($variantId: String!, $datasetId: DatasetId!) {
-              variant(variantId: $variantId, dataset: $datasetId) {
-                variantId chrom pos ref alt
-                exome { ac an af homozygote_count }
-                genome { ac an af homozygote_count }
-                consequence lof
-              }
-            }
-        "#;
         let vars = serde_json::json!({
             "variantId": variant_id,
             "datasetId": dataset
         });
-        let resp = self.query(q, vars)?;
+        let resp = self.query(VARIANT_QUERY, vars)?;
         let v = &resp["data"]["variant"];
         if v.is_null() {
             return Err(ApiError::Parse {
@@ -206,6 +196,39 @@ impl Default for GnomadClient {
 // Helpers
 // ---------------------------------------------------------------------------
 
+const VARIANT_QUERY: &str = r#"
+    query Variant($variantId: String!, $datasetId: DatasetId!) {
+      variant(variantId: $variantId, dataset: $datasetId) {
+        variantId chrom pos ref alt
+        exome { ac an af homozygote_count }
+        genome { ac an af homozygote_count }
+        transcript_consequences { canonical major_consequence lof }
+      }
+    }
+"#;
+
+/// Consequence and LoF call of a variant.
+///
+/// A variant listed under a gene carries them directly; a single variant
+/// carries one row per transcript instead, where the canonical transcript's row
+/// is the one the gene-level value corresponds to.
+fn consequence_and_lof(v: &serde_json::Value) -> (String, String) {
+    let rows = v["transcript_consequences"].as_array();
+    let row = rows.and_then(|rows| {
+        rows.iter()
+            .find(|r| r["canonical"].as_bool() == Some(true))
+            .or_else(|| rows.first())
+    });
+    let pick = |direct: &str, per_transcript: &str| {
+        v[direct]
+            .as_str()
+            .or_else(|| row.and_then(|r| r[per_transcript].as_str()))
+            .unwrap_or("")
+            .to_string()
+    };
+    (pick("consequence", "major_consequence"), pick("lof", "lof"))
+}
+
 fn parse_variant(v: &serde_json::Value, gene: &str, dataset: &str) -> GnomadVariant {
     // Prefer exome counts; fall back to genome
     let (ac, an, af, hom) = {
@@ -223,6 +246,7 @@ fn parse_variant(v: &serde_json::Value, gene: &str, dataset: &str) -> GnomadVari
             src["homozygote_count"].as_u64().unwrap_or(0),
         )
     };
+    let (consequence, lof) = consequence_and_lof(v);
     GnomadVariant {
         variant_id: v["variantId"].as_str().unwrap_or("").to_string(),
         chrom: v["chrom"].as_str().unwrap_or("").to_string(),
@@ -233,8 +257,8 @@ fn parse_variant(v: &serde_json::Value, gene: &str, dataset: &str) -> GnomadVari
         ac,
         an,
         n_homozygotes: hom,
-        consequence: v["consequence"].as_str().unwrap_or("").to_string(),
-        lof: v["lof"].as_str().unwrap_or("").to_string(),
+        consequence,
+        lof,
         gene: gene.to_string(),
         dataset: dataset.to_string(),
     }
@@ -277,6 +301,57 @@ mod tests {
         assert_eq!(parsed.lof, "HC");
         assert_eq!(parsed.gene, "PCSK9");
         assert_eq!(parsed.dataset, "gnomad_r4");
+    }
+
+    // A single variant comes back as `VariantDetails`, which has no
+    // `consequence` or `lof`: asking for them fails the whole query (HTTP 400).
+    #[test]
+    fn variant_query_asks_only_for_fields_a_single_variant_has() {
+        assert!(VARIANT_QUERY.contains("transcript_consequences {"));
+        let outside_the_block = VARIANT_QUERY
+            .lines()
+            .filter(|l| !l.contains("transcript_consequences"))
+            .collect::<String>();
+        assert!(!outside_the_block.contains("consequence"));
+        assert!(!outside_the_block.contains("lof"));
+    }
+
+    // 1-55051215-G-GA in gnomad_r4, as the live API returns it.
+    #[test]
+    fn test_parse_variant_details_live_shape() {
+        let v: serde_json::Value = serde_json::from_str(
+            r#"{"variantId":"1-55051215-G-GA","chrom":"1","pos":55051215,"ref":"G","alt":"GA",
+                "exome":{"ac":192,"an":303936,"af":0.0006317119393556538,"homozygote_count":2},
+                "genome":{"ac":727,"an":152324,"af":0.004772721304587589,"homozygote_count":9},
+                "transcript_consequences":[
+                  {"major_consequence":"intron_variant","lof":null,"gene_symbol":"PCSK9","canonical":true},
+                  {"major_consequence":"intron_variant","lof":null,"gene_symbol":"PCSK9","canonical":null},
+                  {"major_consequence":"non_coding_transcript_exon_variant","lof":null,"gene_symbol":"PCSK9","canonical":null}
+                ]}"#,
+        )
+        .unwrap();
+        let parsed = parse_variant(&v, "", "gnomad_r4");
+        assert_eq!(parsed.variant_id, "1-55051215-G-GA");
+        assert_eq!(parsed.ac, 192);
+        assert_eq!(parsed.consequence, "intron_variant");
+        assert_eq!(parsed.lof, "");
+    }
+
+    // Same shape, canonical transcript listed second.
+    #[test]
+    fn test_parse_variant_details_takes_the_canonical_transcript() {
+        let v = serde_json::json!({
+            "variantId": "1-55039974-G-T", "chrom": "1", "pos": 55039974u64, "ref": "G", "alt": "T",
+            "exome": { "ac": 3, "an": 1400000, "af": 0.000002, "homozygote_count": 0 },
+            "genome": serde_json::Value::Null,
+            "transcript_consequences": [
+                { "major_consequence": "non_coding_transcript_exon_variant", "lof": null, "gene_symbol": "PCSK9", "canonical": null },
+                { "major_consequence": "stop_gained", "lof": "HC", "gene_symbol": "PCSK9", "canonical": true }
+            ]
+        });
+        let parsed = parse_variant(&v, "", "gnomad_r4");
+        assert_eq!(parsed.consequence, "stop_gained");
+        assert_eq!(parsed.lof, "HC");
     }
 
     #[test]

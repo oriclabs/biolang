@@ -27,6 +27,31 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **API clients that had stopped working, or never did, work again.** Each
+  was checked against the live service.
+  - `biomart_query` failed its TLS handshake: the Ensembl mirror it used is
+    gone. It uses `www.ensembl.org` again.
+  - `cbio_mutations` called an address cBioPortal does not have, and
+    `geo_samples` a database NCBI does not have.
+  - `gnomad_variant`, `ot_associations`, `ot_drugs` and `ot_safety` asked for
+    GraphQL fields the services have since removed or renamed.
+  - `go_parents`, `go_ancestors` and `go_descendants` returned the term that
+    was asked about. They now return its direct parents (`is_a` and
+    `part_of`), its ancestors and its descendants.
+  - Fields that always came back empty are filled in: clinical significance,
+    review status and conditions in the four ClinVar functions; organism,
+    platform and publications in `geo_search`, `geo_series` and
+    `geo_platforms`; `rs_id`, `chr` and `p_value` in `gtex_eqtls`;
+    `sample_count` in `gtex_tissues`; `go_name` in `go_annotations`;
+    `organism` in `pdb_entry`; `schema_class` in `reactome_search`.
+  - `gtex_eqtls` reported every p-value as 1.0. A missing p-value is now
+    `nil`, and so is `q_value`, which the service does not provide.
+  - `reactome_pathways` names no longer contain search-highlight HTML.
+  - `ncbi_gene("BRCA1")` returned ten unrelated gene ids. A bare symbol is
+    now looked up as a human gene symbol first; a query with a field tag,
+    spaces or a wildcard is searched as written, as before.
+  - `ot_drugs` rows gain `max_stage`, the service's own stage name;
+    `max_phase` is derived from it.
 - **`bl init` no longer replaces an existing `biolang.toml`.** Run in a
   folder that was already a project, it rewrote the manifest with a default
   name and version and no dependencies, and reported "Created". It now

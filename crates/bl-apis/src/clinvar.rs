@@ -147,6 +147,26 @@ fn extract_ids(json: &serde_json::Value) -> Result<Vec<String>> {
         .collect())
 }
 
+/// The block of a summary that holds its classification.
+///
+/// ClinVar split `clinical_significance` into one block per kind of
+/// classification. Every record carries all three, most of them empty, so the
+/// one that applies is the one with a description. `clinical_significance` is
+/// the shape from before the split.
+fn classification(entry: &serde_json::Value) -> &serde_json::Value {
+    const BLOCKS: [&str; 4] = [
+        "germline_classification",
+        "clinical_impact_classification",
+        "oncogenicity_classification",
+        "clinical_significance",
+    ];
+    BLOCKS
+        .iter()
+        .map(|key| &entry[*key])
+        .find(|block| block["description"].as_str().is_some_and(|d| !d.is_empty()))
+        .unwrap_or(&serde_json::Value::Null)
+}
+
 fn parse_summaries(json: &serde_json::Value, ids: &[String]) -> Result<Vec<ClinVarVariant>> {
     let result = json.get("result").ok_or_else(|| ApiError::Parse {
         context: "ClinVar esummary".into(),
@@ -168,9 +188,14 @@ fn parse_summaries(json: &serde_json::Value, ids: &[String]) -> Result<Vec<ClinV
             .unwrap_or_else(|| entry["title"].as_str().unwrap_or_default())
             .to_string();
 
-        let gene = entry["gene_sort"].as_str().unwrap_or_default().to_string();
+        let gene = entry["gene_sort"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .or_else(|| entry["genes"][0]["symbol"].as_str())
+            .unwrap_or_default()
+            .to_string();
 
-        let clinsig = &entry["clinical_significance"];
+        let clinsig = classification(entry);
         let clinical_significance = clinsig["description"]
             .as_str()
             .unwrap_or_default()
@@ -180,8 +205,10 @@ fn parse_summaries(json: &serde_json::Value, ids: &[String]) -> Result<Vec<ClinV
             .unwrap_or_default()
             .to_string();
 
-        let conditions = entry["trait_set"]
+        // The conditions moved inside the classification along with it.
+        let conditions = clinsig["trait_set"]
             .as_array()
+            .or_else(|| entry["trait_set"].as_array())
             .map(|a| {
                 a.iter()
                     .filter_map(|t| t["trait_name"].as_str().map(|s| s.to_string()))
@@ -295,6 +322,93 @@ mod tests {
         .unwrap();
         let variants = parse_summaries(&json, &ids).unwrap();
         assert!(variants.is_empty());
+    }
+
+    // Trimmed copies of what `esummary.fcgi?db=clinvar&retmode=json` returns
+    // today. `clinical_significance` is gone: the classification, its review
+    // status and the conditions now sit under `germline_classification` (with
+    // empty siblings for somatic classifications).
+    fn live_esummary_json() -> serde_json::Value {
+        serde_json::from_str(
+            r#"{"header":{"type":"esummary","version":"0.3"},"result":{"uids":["15333","5043396"],
+            "15333":{"uid":"15333","obj_type":"single nucleotide variant","accession":"VCV000015333",
+              "accession_version":"VCV000015333.185","title":"NM_000518.5(HBB):c.20A>T (p.Glu7Val)",
+              "variation_set":[{"measure_id":"30372","variation_name":"NM_000518.5(HBB):c.20A>T (p.Glu7Val)","cdna_change":"c.20A>T"}],
+              "supporting_submissions":{"scv":["SCV000281507"],"rcv":["RCV000016573","RCV000016574"]},
+              "germline_classification":{"description":"Pathogenic","last_evaluated":"2026/07/01 00:00",
+                "review_status":"criteria provided, multiple submitters, no conflicts","fda_recognized_database":"",
+                "trait_set":[{"trait_name":"Hereditary persistence of fetal hemoglobin"},{"trait_name":"METHEMOGLOBINEMIA, BETA TYPE"}]},
+              "clinical_impact_classification":{"description":"","last_evaluated":"1/01/01 00:00","review_status":"","fda_recognized_database":"","trait_set":[]},
+              "oncogenicity_classification":{"description":"","last_evaluated":"1/01/01 00:00","review_status":"","fda_recognized_database":"","trait_set":[]},
+              "record_status":"","gene_sort":"HBB","chr_sort":"11",
+              "genes":[{"symbol":"HBB","geneid":"3043","strand":"-","source":"submitted"}]},
+            "5043396":{"uid":"5043396","title":"NC_000017.11:g.(?_41251792)_(41251897_?)dup",
+              "variation_set":[{"variation_name":"NC_000017.11:g.(?_41251792)_(41251897_?)dup"}],
+              "supporting_submissions":{"scv":[],"rcv":["RCV007131391"]},
+              "germline_classification":{"description":"Likely pathogenic","last_evaluated":"2026/11/19 00:00",
+                "review_status":"reviewed by expert panel","fda_recognized_database":"true","trait_set":[]},
+              "gene_sort":"","genes":[]}
+            }}"#,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn test_parse_summaries_live_shape() {
+        let ids = vec!["15333".to_string(), "5043396".to_string()];
+        let variants = parse_summaries(&live_esummary_json(), &ids).unwrap();
+        assert_eq!(variants.len(), 2);
+
+        let hbb = &variants[0];
+        assert_eq!(hbb.gene, "HBB");
+        assert_eq!(hbb.clinical_significance, "Pathogenic");
+        assert_eq!(
+            hbb.review_status,
+            "criteria provided, multiple submitters, no conflicts"
+        );
+        assert_eq!(
+            hbb.conditions,
+            vec![
+                "Hereditary persistence of fetal hemoglobin",
+                "METHEMOGLOBINEMIA, BETA TYPE"
+            ]
+        );
+        assert_eq!(hbb.accessions, vec!["RCV000016573", "RCV000016574"]);
+
+        assert_eq!(variants[1].clinical_significance, "Likely pathogenic");
+        assert_eq!(variants[1].review_status, "reviewed by expert panel");
+    }
+
+    // `gene_sort` is empty on some records that still list their genes.
+    #[test]
+    fn test_parse_summaries_gene_falls_back_to_the_gene_list() {
+        let ids = vec!["15333".to_string()];
+        let mut json = live_esummary_json();
+        json["result"]["15333"]["gene_sort"] = serde_json::json!("");
+        let variants = parse_summaries(&json, &ids).unwrap();
+        assert_eq!(variants[0].gene, "HBB");
+    }
+
+    // A somatic-only record classifies under one of the other two blocks.
+    #[test]
+    fn test_parse_summaries_uses_whichever_classification_is_filled_in() {
+        let ids = vec!["15333".to_string()];
+        let mut json = live_esummary_json();
+        let entry = &mut json["result"]["15333"];
+        entry["germline_classification"]["description"] = serde_json::json!("");
+        entry["germline_classification"]["review_status"] = serde_json::json!("");
+        entry["germline_classification"]["trait_set"] = serde_json::json!([]);
+        entry["oncogenicity_classification"] = serde_json::json!({
+            "description": "Oncogenic",
+            "last_evaluated": "2026/01/01 00:00",
+            "review_status": "criteria provided, single submitter",
+            "fda_recognized_database": "",
+            "trait_set": [{"trait_name": "Neoplasm"}]
+        });
+        let variants = parse_summaries(&json, &ids).unwrap();
+        assert_eq!(variants[0].clinical_significance, "Oncogenic");
+        assert_eq!(variants[0].review_status, "criteria provided, single submitter");
+        assert_eq!(variants[0].conditions, vec!["Neoplasm"]);
     }
 
     #[test]

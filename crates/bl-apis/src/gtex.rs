@@ -26,6 +26,9 @@ fn base_url() -> String {
     config::resolve_url("gtex", "https://gtexportal.org/api/v2")
 }
 
+/// The GTEx release every call queries.
+const DATASET_ID: &str = "gtex_v8";
+
 pub struct GtexClient {
     base: BaseClient,
 }
@@ -92,15 +95,22 @@ pub struct EqtlRecord {
     pub tissue_id: String,
     #[serde(rename = "variantId")]
     pub variant_id: String,
+    #[serde(rename = "snpId", alias = "rs_id")]
     pub rs_id: String,
     pub pos: u64,
+    #[serde(rename = "chromosome", alias = "chr")]
     pub chr: String,
     pub ref_allele: String,
     pub alt_allele: String,
     /// Effect size (beta).
     pub nes: f64,
-    pub p_value: f64,
-    pub q_value: f64,
+    /// `None` when GTEx sent none. Never a stand-in number: 1.0 would read as
+    /// "not significant".
+    #[serde(rename = "pValue", alias = "p_value")]
+    pub p_value: Option<f64>,
+    /// The single-tissue eQTL endpoint does not report one.
+    #[serde(rename = "qValue", alias = "q_value")]
+    pub q_value: Option<f64>,
     #[serde(rename = "pValueThreshold")]
     pub p_value_threshold: f64,
 }
@@ -118,8 +128,8 @@ impl Default for EqtlRecord {
             ref_allele: String::new(),
             alt_allele: String::new(),
             nes: 0.0,
-            p_value: 1.0,
-            q_value: 1.0,
+            p_value: None,
+            q_value: None,
             p_value_threshold: 0.05,
         }
     }
@@ -138,21 +148,15 @@ impl GtexClient {
 
     /// List all GTEx tissues with sample counts.
     pub fn tissues(&self) -> Result<Vec<GtexTissue>> {
-        let url = format!("{}/dataset/tissueSiteDetail", base_url());
+        let url = tissues_url(&base_url());
         let resp = self.base.get_json(&url)?;
-        let items = envelope(&resp, "tissueSiteDetail")
-            .as_array()
-            .unwrap_or(&vec![])
-            .iter()
-            .filter_map(|v| serde_json::from_value(v.clone()).ok())
-            .collect();
-        Ok(items)
+        Ok(parse_tissues(&resp))
     }
 
     /// Median TPM expression of a gene across all tissues.
     pub fn expression(&self, gene_id: &str) -> Result<Vec<TissueExpression>> {
         let url = format!(
-            "{}/expression/medianGeneExpression?gencodeId={}&datasetId=gtex_v8",
+            "{}/expression/medianGeneExpression?gencodeId={}&datasetId={DATASET_ID}",
             base_url(),
             urlencoded(gene_id)
         );
@@ -185,25 +189,19 @@ impl GtexClient {
     /// Significant eQTLs for a gene in a tissue.
     pub fn eqtls(&self, gene_id: &str, tissue: &str) -> Result<Vec<EqtlRecord>> {
         let url = format!(
-            "{}/association/singleTissueEqtl?gencodeId={}&tissueSiteDetailId={}&datasetId=gtex_v8",
+            "{}/association/singleTissueEqtl?gencodeId={}&tissueSiteDetailId={}&datasetId={DATASET_ID}",
             base_url(),
             urlencoded(gene_id),
             urlencoded(tissue)
         );
         let resp = self.base.get_json(&url)?;
-        let items = envelope(&resp, "singleTissueEqtl")
-            .as_array()
-            .unwrap_or(&vec![])
-            .iter()
-            .filter_map(|v| serde_json::from_value(v.clone()).ok())
-            .collect();
-        Ok(items)
+        Ok(parse_eqtls(&resp, "singleTissueEqtl"))
     }
 
     /// Independent eQTLs (lead variants) for a gene in a tissue.
     pub fn independent_eqtls(&self, gene_id: &str, tissue: &str) -> Result<Vec<EqtlRecord>> {
         let url = format!(
-            "{}/association/independentEqtl?gencodeId={}&tissueSiteDetailId={}&datasetId=gtex_v8",
+            "{}/association/independentEqtl?gencodeId={}&tissueSiteDetailId={}&datasetId={DATASET_ID}",
             base_url(),
             urlencoded(gene_id),
             urlencoded(tissue)
@@ -223,6 +221,37 @@ impl Default for GtexClient {
     fn default() -> Self {
         Self::new()
     }
+}
+
+fn tissues_url(base: &str) -> String {
+    format!("{base}/dataset/tissueSiteDetail?datasetId={DATASET_ID}")
+}
+
+fn parse_tissues(resp: &serde_json::Value) -> Vec<GtexTissue> {
+    envelope(resp, "tissueSiteDetail")
+        .as_array()
+        .unwrap_or(&vec![])
+        .iter()
+        .filter_map(|v| {
+            let mut tissue: GtexTissue = serde_json::from_value(v.clone()).ok()?;
+            // The flat count was replaced by per-assay summaries. Samples with
+            // both RNA-seq and a genotype are the eQTL ones.
+            let total = |summary: &str| v[summary]["totalCount"].as_u64();
+            if let Some(n) = total("eqtlSampleSummary").or_else(|| total("rnaSeqSampleSummary")) {
+                tissue.sample_count = n;
+            }
+            Some(tissue)
+        })
+        .collect()
+}
+
+fn parse_eqtls(resp: &serde_json::Value, legacy_key: &str) -> Vec<EqtlRecord> {
+    envelope(resp, legacy_key)
+        .as_array()
+        .unwrap_or(&vec![])
+        .iter()
+        .filter_map(|v| serde_json::from_value(v.clone()).ok())
+        .collect()
 }
 
 fn urlencoded(s: &str) -> String {
@@ -384,8 +413,71 @@ mod tests {
         assert_eq!(items[0].variant_id, "chr17_43092919_G_A_b38");
         assert_eq!(items[0].rs_id, "rs1799966");
         assert!((items[0].nes - (-0.21)).abs() < 1e-9);
-        assert!(items[0].p_value < 1e-7);
+        assert!(items[0].p_value.unwrap() < 1e-7);
         assert_eq!(items[0].chr, "chr17");
+    }
+
+    // First row of `/dataset/tissueSiteDetail?datasetId=gtex_v8` as the live
+    // API returns it. `rnaSeqAndGenotypeSampleCount` is gone; the same number
+    // (samples with both RNA-seq and a genotype) is `eqtlSampleSummary.totalCount`.
+    #[test]
+    fn test_parse_tissues_live_shape() {
+        let resp: serde_json::Value = serde_json::from_str(
+            r#"{"data":[{"tissueSiteDetailId":"Adipose_Subcutaneous","colorHex":"FF6600","colorRgb":"255,102,0",
+                "datasetId":"gtex_v8","eGeneCount":15607,"expressedGeneCount":28830,"hasEGenes":true,"hasSGenes":true,
+                "mappedInHubmap":false,
+                "eqtlSampleSummary":{"totalCount":581,"female":{"ageMax":70,"ageMin":21,"ageMean":52.0,"count":194},"male":{"ageMax":70,"ageMin":21,"ageMean":52.4,"count":387}},
+                "rnaSeqSampleSummary":{"totalCount":663,"female":{"ageMax":70,"ageMin":21,"ageMean":52.5,"count":218},"male":{"ageMax":70,"ageMin":21,"ageMean":53.0,"count":445}},
+                "sGeneCount":5113,"samplingSite":"Subcutaneous tissue beneath the leg's skin sample.",
+                "tissueSite":"Adipose Tissue","tissueSiteDetail":"Adipose - Subcutaneous","tissueSiteDetailAbbr":"ADPSBQ",
+                "ontologyId":"UBERON:0002190","ontologyIri":"http://purl.obolibrary.org/obo/UBERON_0002190"}],
+                "paging_info":{"numberOfPages":1,"page":0,"maxItemsPerPage":250,"totalNumberOfItems":54}}"#,
+        )
+        .unwrap();
+        let tissues = parse_tissues(&resp);
+        assert_eq!(tissues.len(), 1);
+        assert_eq!(tissues[0].tissue_id, "Adipose_Subcutaneous");
+        assert_eq!(tissues[0].tissue_name, "Adipose - Subcutaneous");
+        assert_eq!(tissues[0].tissue_site, "Adipose Tissue");
+        assert_eq!(tissues[0].sample_count, 581);
+    }
+
+    // Left to its default the tissue list is the newest release, while
+    // expression and eQTL calls pin a release, so the counts described a
+    // different dataset from the one the other calls query.
+    #[test]
+    fn tissues_come_from_the_same_release_as_expression_and_eqtls() {
+        let url = tissues_url("https://gtexportal.org/api/v2");
+        assert!(url.ends_with(&format!("datasetId={DATASET_ID}")), "{url}");
+    }
+
+    // First rows of `/association/singleTissueEqtl` as the live API returns
+    // them: `snpId`, `chromosome`, `pValue`, and no q-value at all.
+    #[test]
+    fn test_parse_eqtls_live_shape() {
+        let resp: serde_json::Value = serde_json::from_str(
+            r#"{"data":[{"snpId":"rs1846418","pos":96488647,"snpIdUpper":"RS1846418",
+                "variantId":"chr5_96488647_T_G_b38","geneSymbol":"ERAP2","pValue":0.0000901069,
+                "geneSymbolUpper":"ERAP2","datasetId":"gtex_v8","tissueSiteDetailId":"Whole_Blood",
+                "ontologyId":"UBERON:0013756","chromosome":"chr5","gencodeId":"ENSG00000164308.16","nes":-0.182006},
+              {"snpId":"rs143515166","pos":96506318,"snpIdUpper":"RS143515166",
+                "variantId":"chr5_96506318_T_TGTTTTA_b38","geneSymbol":"ERAP2",
+                "geneSymbolUpper":"ERAP2","datasetId":"gtex_v8","tissueSiteDetailId":"Whole_Blood",
+                "ontologyId":"UBERON:0013756","chromosome":"chr5","gencodeId":"ENSG00000164308.16","nes":-0.2}]}"#,
+        )
+        .unwrap();
+        let eqtls = parse_eqtls(&resp, "singleTissueEqtl");
+        assert_eq!(eqtls.len(), 2);
+        assert_eq!(eqtls[0].rs_id, "rs1846418");
+        assert_eq!(eqtls[0].chr, "chr5");
+        assert_eq!(eqtls[0].pos, 96488647);
+        assert_eq!(eqtls[0].variant_id, "chr5_96488647_T_G_b38");
+        assert!((eqtls[0].nes - (-0.182006)).abs() < 1e-9);
+        assert_eq!(eqtls[0].p_value, Some(0.0000901069));
+        // The second row has had its pValue removed. A missing p-value must
+        // read as missing, never as 1.0 ("not significant").
+        assert_eq!(eqtls[1].p_value, None);
+        assert_eq!(eqtls[0].q_value, None);
     }
 
     #[test]
