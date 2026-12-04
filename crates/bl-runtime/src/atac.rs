@@ -773,7 +773,7 @@ fn builtin_atac_tss_qc(args: Vec<Value>) -> Result<Value> {
 
     let mut center_index = RegionIndex::new();
     let mut flank_index = RegionIndex::new();
-    for row in &tss.rows {
+    for row in tss.rows.iter() {
         let chrom = str_col(&row[ci_chrom]);
         if matches!(chrom, "chrM" | "MT" | "Mt") {
             continue;
@@ -1272,7 +1272,7 @@ fn builtin_atac_peak_qc(args: Vec<Value>) -> Result<Value> {
             let bc = require_named_col(regions, "chrom", func)?;
             let bs = require_named_col(regions, "start", func)?;
             let be = require_named_col(regions, "end", func)?;
-            for row in &regions.rows {
+            for row in regions.rows.iter() {
                 blacklist.push(str_col(&row[bc]), to_i64(&row[bs]), to_i64(&row[be]), 0);
             }
         }
@@ -1806,7 +1806,7 @@ fn builtin_atac_filter_peaks(args: Vec<Value>) -> Result<Value> {
                 let chrom_column = require_named_col(table, "chrom", func)?;
                 let start_column = require_named_col(table, "start", func)?;
                 let end_column = require_named_col(table, "end", func)?;
-                for row in &table.rows {
+                for row in table.rows.iter() {
                     blacklist.push(
                         str_col(&row[chrom_column]),
                         to_i64(&row[start_column]),
@@ -1828,7 +1828,7 @@ fn builtin_atac_filter_peaks(args: Vec<Value>) -> Result<Value> {
     let start_column = require_named_col(peaks, "start", func)?;
     let end_column = require_named_col(peaks, "end", func)?;
     let mut rows = Vec::new();
-    for row in &peaks.rows {
+    for row in peaks.rows.iter() {
         let chrom = str_col(&row[chrom_column]);
         let start = to_i64(&row[start_column]);
         let end = to_i64(&row[end_column]);
@@ -1895,7 +1895,7 @@ fn builtin_gene_activity(args: Vec<Value>) -> Result<Value> {
     let mut names: Vec<String> = Vec::new();
     let mut index = RegionIndex::new();
 
-    for row in &genes.rows {
+    for row in genes.rows.iter() {
         let label = str_col(&row[ci_label]);
         if label.is_empty() {
             continue;

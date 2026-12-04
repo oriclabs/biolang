@@ -1021,7 +1021,7 @@ pub(crate) fn render_survival_plot_spec_value(
     }
     let column = |name: &str| data.col_index(name).unwrap();
     let mut groups = Vec::<SurvivalGroup>::new();
-    for row in &data.rows {
+    for row in data.rows.iter() {
         let number = |name: &str| -> Result<f64> {
             row[column(name)].as_float().ok_or_else(|| {
                 BioLangError::runtime(

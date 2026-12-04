@@ -351,7 +351,7 @@ fn builtin_arrange(args: Vec<Value>) -> Result<Value> {
         i += 1;
     }
 
-    let mut rows = table.rows.clone();
+    let mut rows = table.rows.to_vec();
     rows.sort_by(|a, b| {
         for &(ci, asc) in &specs {
             let cmp = val_cmp(&a[ci], &b[ci]);
@@ -402,7 +402,7 @@ fn builtin_distinct(args: Vec<Value>) -> Result<Value> {
         })?;
         let mut seen: Vec<String> = Vec::new();
         let mut rows: Vec<Vec<Value>> = Vec::new();
-        for row in &table.rows {
+        for row in table.rows.iter() {
             let key = format!("{}", row[ci]);
             if !seen.contains(&key) {
                 seen.push(key);
@@ -414,7 +414,7 @@ fn builtin_distinct(args: Vec<Value>) -> Result<Value> {
         // Distinct entire rows
         let mut seen: Vec<String> = Vec::new();
         let mut rows: Vec<Vec<Value>> = Vec::new();
-        for row in &table.rows {
+        for row in table.rows.iter() {
             let key: String = row
                 .iter()
                 .map(|v| format!("{v}"))
@@ -446,7 +446,7 @@ fn builtin_rename(args: Vec<Value>) -> Result<Value> {
 
     let mut columns = table.columns.clone();
     columns[ci] = new_name;
-    Ok(Value::Table(Table::new(columns, table.rows.clone())))
+    Ok(Value::Table(Table::shared(columns, table.rows.clone())))
 }
 
 // ── ncol(table) ─────────────────────────────────────────────────────
@@ -501,7 +501,7 @@ fn builtin_group_by(args: Vec<Value>) -> Result<Value> {
             })?;
 
             let mut groups: HashMap<String, Vec<Vec<Value>>> = HashMap::new();
-            for row in &table.rows {
+            for row in table.rows.iter() {
                 let key = format!("{}", row[ci]);
                 groups.entry(key).or_default().push(row.clone());
             }
@@ -572,7 +572,7 @@ fn builtin_count_by(args: Vec<Value>) -> Result<Value> {
                     None,
                 )
             })?;
-            for row in &table.rows {
+            for row in table.rows.iter() {
                 let key = format!("{}", row[ci]);
                 *counts.entry(key).or_default() += 1;
             }
@@ -1561,7 +1561,7 @@ fn builtin_value_counts(args: Vec<Value>) -> Result<Value> {
     let mut keys: Vec<String> = Vec::new();
     let mut counts: Vec<i64> = Vec::new();
     let mut values: Vec<Value> = Vec::new();
-    for row in &table.rows {
+    for row in table.rows.iter() {
         let key = format!("{}", row[ci]);
         if let Some(pos) = keys.iter().position(|k| k == &key) {
             counts[pos] += 1;
@@ -1664,7 +1664,7 @@ fn builtin_describe(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_concat(args: Vec<Value>) -> Result<Value> {
     let first = require_table(&args[0], "concat")?;
-    let mut all_rows = first.rows.clone();
+    let mut all_rows = first.rows.to_vec();
     for arg in &args[1..] {
         let t = require_table(arg, "concat")?;
         if t.columns != first.columns {
@@ -1673,7 +1673,7 @@ fn builtin_concat(args: Vec<Value>) -> Result<Value> {
                 None,
             ));
         }
-        all_rows.extend(t.rows.clone());
+        all_rows.extend(t.rows.iter().cloned());
     }
     Ok(Value::Table(Table::new(first.columns.clone(), all_rows)))
 }
@@ -1684,7 +1684,7 @@ fn builtin_bind_cols(args: Vec<Value>) -> Result<Value> {
     let first = require_table(&args[0], "bind_cols")?;
     let n = first.num_rows();
     let mut all_cols = first.columns.clone();
-    let mut col_data: Vec<Vec<Vec<Value>>> = vec![first.rows.clone()];
+    let mut col_data: Vec<Vec<Vec<Value>>> = vec![first.rows.to_vec()];
     for arg in &args[1..] {
         let t = require_table(arg, "bind_cols")?;
         if t.num_rows() != n {
@@ -1698,7 +1698,7 @@ fn builtin_bind_cols(args: Vec<Value>) -> Result<Value> {
             ));
         }
         all_cols.extend(t.columns.clone());
-        col_data.push(t.rows.clone());
+        col_data.push(t.rows.to_vec());
     }
     let mut rows = Vec::with_capacity(n);
     for i in 0..n {
@@ -1751,7 +1751,7 @@ fn builtin_outer_join(args: Vec<Value>) -> Result<Value> {
     }
     let mut out_rows: Vec<Vec<Value>> = Vec::new();
     let mut right_matched = vec![false; right.num_rows()];
-    for lrow in &left.rows {
+    for lrow in left.rows.iter() {
         let lkey = format!("{}", lrow[left_ki]);
         if let Some(indices) = right_index.get(&lkey) {
             for &ri in indices {
@@ -1815,8 +1815,8 @@ fn builtin_cross_join(args: Vec<Value>) -> Result<Value> {
     let mut out_cols = left.columns.clone();
     out_cols.extend(right.columns.clone());
     let mut out_rows = Vec::with_capacity(product as usize);
-    for lrow in &left.rows {
-        for rrow in &right.rows {
+    for lrow in left.rows.iter() {
+        for rrow in right.rows.iter() {
             let mut row = lrow.clone();
             row.extend(rrow.clone());
             out_rows.push(row);
@@ -1902,7 +1902,7 @@ fn builtin_explode(args: Vec<Value>) -> Result<Value> {
         )
     })?;
     let mut out_rows = Vec::new();
-    for row in &table.rows {
+    for row in table.rows.iter() {
         match &row[ci] {
             Value::List(items) => {
                 for item in items.iter() {
@@ -1924,7 +1924,7 @@ fn builtin_row_number(args: Vec<Value>) -> Result<Value> {
     let col: Vec<Value> = (1..=table.num_rows() as i64).map(Value::Int).collect();
     let mut cols = table.columns.clone();
     cols.push("row_number".into());
-    let mut rows: Vec<Vec<Value>> = table.rows.clone();
+    let mut rows: Vec<Vec<Value>> = table.rows.to_vec();
     for (i, row) in rows.iter_mut().enumerate() {
         row.push(col[i].clone());
     }
@@ -1957,7 +1957,7 @@ fn builtin_rank(args: Vec<Value>) -> Result<Value> {
     }
     let mut cols = table.columns.clone();
     cols.push("rank".into());
-    let mut rows = table.rows.clone();
+    let mut rows = table.rows.to_vec();
     for (i, row) in rows.iter_mut().enumerate() {
         row.push(Value::Int(ranks[i]));
     }
@@ -1996,7 +1996,7 @@ fn builtin_lag(args: Vec<Value>) -> Result<Value> {
     })?;
     let mut cols = table.columns.clone();
     cols.push(format!("{col_name}_lag{offset}"));
-    let mut rows = table.rows.clone();
+    let mut rows = table.rows.to_vec();
     for (i, row) in rows.iter_mut().enumerate() {
         row.push(if i >= offset {
             table.rows[i - offset][ci].clone()
@@ -2027,7 +2027,7 @@ fn builtin_lead(args: Vec<Value>) -> Result<Value> {
     })?;
     let mut cols = table.columns.clone();
     cols.push(format!("{col_name}_lead{offset}"));
-    let mut rows = table.rows.clone();
+    let mut rows = table.rows.to_vec();
     let n = rows.len();
     for (i, row) in rows.iter_mut().enumerate() {
         row.push(if i + offset < n {
@@ -2063,7 +2063,7 @@ fn builtin_cumsum(args: Vec<Value>) -> Result<Value> {
         .collect();
     let mut cols = table.columns.clone();
     cols.push(format!("{col_name}_cumsum"));
-    let mut rows = table.rows.clone();
+    let mut rows = table.rows.to_vec();
     for (i, row) in rows.iter_mut().enumerate() {
         row.push(cum_vals[i].clone());
     }
@@ -2096,7 +2096,7 @@ fn builtin_cummax(args: Vec<Value>) -> Result<Value> {
         .collect();
     let mut cols = table.columns.clone();
     cols.push(format!("{col_name}_cummax"));
-    let mut rows = table.rows.clone();
+    let mut rows = table.rows.to_vec();
     for (i, row) in rows.iter_mut().enumerate() {
         row.push(cum_vals[i].clone());
     }
@@ -2129,7 +2129,7 @@ fn builtin_cummin(args: Vec<Value>) -> Result<Value> {
         .collect();
     let mut cols = table.columns.clone();
     cols.push(format!("{col_name}_cummin"));
-    let mut rows = table.rows.clone();
+    let mut rows = table.rows.to_vec();
     for (i, row) in rows.iter_mut().enumerate() {
         row.push(cum_vals[i].clone());
     }
@@ -2172,7 +2172,7 @@ fn builtin_rolling_mean(args: Vec<Value>) -> Result<Value> {
     }
     let mut cols = table.columns.clone();
     cols.push(format!("{col_name}_rmean{window}"));
-    let mut rows = table.rows.clone();
+    let mut rows = table.rows.to_vec();
     for (i, row) in rows.iter_mut().enumerate() {
         row.push(result[i].clone());
     }
@@ -2215,7 +2215,7 @@ fn builtin_rolling_sum(args: Vec<Value>) -> Result<Value> {
     }
     let mut cols = table.columns.clone();
     cols.push(format!("{col_name}_rsum{window}"));
-    let mut rows = table.rows.clone();
+    let mut rows = table.rows.to_vec();
     for (i, row) in rows.iter_mut().enumerate() {
         row.push(result[i].clone());
     }
@@ -2238,7 +2238,7 @@ fn builtin_col_width(args: Vec<Value>) -> Result<Value> {
             ))
         }
     };
-    let mut table = Table::new(t.columns.clone(), t.rows.clone());
+    let mut table = Table::shared(t.columns.clone(), t.rows.clone());
     table.max_col_width = Some(width);
     Ok(Value::Table(table))
 }
@@ -2549,7 +2549,7 @@ fn builtin_write_delimited(args: Vec<Value>, delim: char) -> Result<Value> {
     output.push_str(&table.columns.join(d));
     output.push('\n');
     // Rows
-    for row in &table.rows {
+    for row in table.rows.iter() {
         let fields: Vec<String> = row.iter().map(|v| format_csv_value(v, delim)).collect();
         output.push_str(&fields.join(d));
         output.push('\n');
@@ -2618,7 +2618,7 @@ fn builtin_inner_join(args: Vec<Value>) -> Result<Value> {
     }
 
     let mut out_rows: Vec<Vec<Value>> = Vec::new();
-    for lrow in &left.rows {
+    for lrow in left.rows.iter() {
         let lkey = format!("{}", lrow[left_ki]);
         if let Some(indices) = right_index.get(&lkey) {
             for &ri in indices {
@@ -2670,7 +2670,7 @@ fn builtin_left_join(args: Vec<Value>) -> Result<Value> {
     }
 
     let mut out_rows: Vec<Vec<Value>> = Vec::new();
-    for lrow in &left.rows {
+    for lrow in left.rows.iter() {
         let lkey = format!("{}", lrow[left_ki]);
         if let Some(indices) = right_index.get(&lkey) {
             for &ri in indices {
@@ -2736,7 +2736,7 @@ fn builtin_pivot_longer(args: Vec<Value>) -> Result<Value> {
     out_cols.push(value_col);
 
     let mut out_rows: Vec<Vec<Value>> = Vec::new();
-    for row in &table.rows {
+    for row in table.rows.iter() {
         for (pi, pname) in &pivot_indices {
             let mut new_row: Vec<Value> = id_indices.iter().map(|&i| row[i].clone()).collect();
             new_row.push(Value::Str(pname.clone()));
@@ -2775,7 +2775,7 @@ fn builtin_pivot_wider(args: Vec<Value>) -> Result<Value> {
 
     // Collect unique values from name column (these become new columns)
     let mut new_col_names: Vec<String> = Vec::new();
-    for row in &table.rows {
+    for row in table.rows.iter() {
         let name = format!("{}", row[name_ci]);
         if !new_col_names.contains(&name) {
             new_col_names.push(name);
@@ -2790,7 +2790,7 @@ fn builtin_pivot_wider(args: Vec<Value>) -> Result<Value> {
 
     // Group rows by ID columns
     let mut groups: Vec<(Vec<Value>, RecordMap)> = Vec::new();
-    for row in &table.rows {
+    for row in table.rows.iter() {
         let id_vals: Vec<Value> = id_indices.iter().map(|&i| row[i].clone()).collect();
         let name = format!("{}", row[name_ci]);
         let value = row[value_ci].clone();
@@ -3004,7 +3004,7 @@ fn builtin_bio_join(args: Vec<Value>) -> Result<Value> {
         vec![]
     };
 
-    for lrow in &left.rows {
+    for lrow in left.rows.iter() {
         let lkey = bio_normalize_key(&lrow[left_ki]);
         if let Some(indices) = right_index.get(&lkey) {
             for &ri in indices {
@@ -3412,7 +3412,7 @@ fn builtin_cross_tab(args: Vec<Value>) -> Result<Value> {
     // Collect unique row-category and col-category values (preserving first-seen order)
     let mut row_cats: Vec<String> = Vec::new();
     let mut col_cats: Vec<String> = Vec::new();
-    for row in &table.rows {
+    for row in table.rows.iter() {
         let rk = format!("{}", row[row_ci]);
         let ck = format!("{}", row[col_ci]);
         if !row_cats.contains(&rk) {
@@ -3435,7 +3435,7 @@ fn builtin_cross_tab(args: Vec<Value>) -> Result<Value> {
 
     // Count occurrences
     let mut counts: HashMap<(String, String), i64> = HashMap::new();
-    for row in &table.rows {
+    for row in table.rows.iter() {
         let rk = format!("{}", row[row_ci]);
         let ck = format!("{}", row[col_ci]);
         *counts.entry((rk, ck)).or_insert(0) += 1;
@@ -3509,7 +3509,7 @@ fn builtin_rank_col(args: Vec<Value>) -> Result<Value> {
 
     let mut cols = table.columns.clone();
     cols.push(format!("{col_name}_rank"));
-    let mut rows = table.rows.clone();
+    let mut rows = table.rows.to_vec();
     for (i, row) in rows.iter_mut().enumerate() {
         row.push(Value::Float(ranks[i]));
     }
@@ -3544,7 +3544,7 @@ fn builtin_cumsum_col(args: Vec<Value>) -> Result<Value> {
 
     let mut cols = table.columns.clone();
     cols.push(format!("{col_name}_cumsum"));
-    let mut rows = table.rows.clone();
+    let mut rows = table.rows.to_vec();
     for (i, row) in rows.iter_mut().enumerate() {
         row.push(cum_vals[i].clone());
     }
@@ -3565,7 +3565,7 @@ fn builtin_unnest(args: Vec<Value>) -> Result<Value> {
     })?;
 
     let mut out_rows: Vec<Vec<Value>> = Vec::new();
-    for row in &table.rows {
+    for row in table.rows.iter() {
         match &row[ci] {
             Value::List(items) => {
                 if items.is_empty() {

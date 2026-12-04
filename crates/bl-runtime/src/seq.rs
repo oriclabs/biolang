@@ -1205,7 +1205,7 @@ fn extract_rows(val: &Value, func: &str) -> Result<Vec<RecordMap>> {
         }
         Value::Table(table) => {
             let mut rows = Vec::new();
-            for row_vals in &table.rows {
+            for row_vals in table.rows.iter() {
                 let mut row = RecordMap::new();
                 for (ci, col_name) in table.columns.iter().enumerate() {
                     if let Some(val) = row_vals.get(ci) {

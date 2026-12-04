@@ -382,7 +382,7 @@ fn builtin_estimate_purity(args: Vec<Value>) -> Result<Value> {
     let ct_col_idx = fractions.columns.iter().position(|c| c == "cell_type");
 
     if let Some(ct_idx) = ct_col_idx {
-        for row in &fractions.rows {
+        for row in fractions.rows.iter() {
             if let Value::Str(name) = &row[ct_idx] {
                 if name == &tumor_col {
                     let vals: Vec<Value> = row

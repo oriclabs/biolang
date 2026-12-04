@@ -29,6 +29,9 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Passing a table no longer copies its rows.** A table handed to a
+  function, bound to a second name or returned from one shares its rows;
+  they are copied only when one of the holders changes them.
 - **Ctrl+C in the REPL now says how to leave, and a second press leaves.** It
   used to print `^C` and nothing else, so a new user had no way to find
   `:quit` or Ctrl+D from the prompt. A line typed in between starts the count

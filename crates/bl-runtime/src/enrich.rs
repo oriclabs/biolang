@@ -357,7 +357,7 @@ fn builtin_gsea(args: Vec<Value>) -> Result<Value> {
 
     // Build ranked list (sorted by score descending)
     let mut ranked: Vec<(String, f64)> = Vec::new();
-    for row in &table.rows {
+    for row in table.rows.iter() {
         let gene = match &row[gene_idx] {
             Value::Str(s) => s.clone(),
             _ => continue,

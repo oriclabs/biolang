@@ -246,7 +246,7 @@ fn builtin_sql_insert(args: Vec<Value>) -> Result<Value> {
             let mut total = 0usize;
             {
                 let mut stmt = tx.prepare(&sql).map_err(sql_err)?;
-                for row in &t.rows {
+                for row in t.rows.iter() {
                     let params: Vec<SqlValue> = row.iter().map(biolang_to_sql).collect();
                     stmt.execute(params_from_iter(params.iter()))
                         .map_err(sql_err)?;

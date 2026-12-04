@@ -3270,7 +3270,7 @@ fn append_matrix_values(left: &Value, right: &Value, func: &str) -> Result<Value
             Ok(Value::List(values.into()))
         }
         (Value::Table(left), Value::Table(right)) if left.columns == right.columns => {
-            let mut rows = left.rows.clone();
+            let mut rows = left.rows.to_vec();
             rows.extend(right.rows.iter().cloned());
             Ok(Value::Table(Table::new(left.columns.clone(), rows)))
         }
@@ -9462,7 +9462,7 @@ fn builtin_lr_aggregate(args: Vec<Value>) -> Result<Value> {
 
     // Build (ligand_idx, receptor_idx) â†’ pathway lookup
     let mut pathway_lookup: HashMap<(i64, i64), String> = HashMap::new();
-    for row in &pm_rows {
+    for row in pm_rows.iter() {
         let li = match row.get(pm_li) {
             Some(Value::Int(n)) => *n,
             Some(Value::Float(f)) => *f as i64,
@@ -9482,7 +9482,7 @@ fn builtin_lr_aggregate(args: Vec<Value>) -> Result<Value> {
 
     // Aggregate (sender, receiver, pathway) â†’ (total_score, n_pairs)
     let mut agg: HashMap<(String, String, String), (f64, usize)> = HashMap::new();
-    for row in &score_rows {
+    for row in score_rows.iter() {
         let sender = match row.get(s_col) {
             Some(Value::Str(s)) => s.clone(),
             _ => continue,
@@ -9641,7 +9641,7 @@ fn builtin_spatial_moransi(args: Vec<Value>) -> Result<Value> {
                     None,
                 )
             })?;
-            for row in &t.rows {
+            for row in t.rows.iter() {
                 let c = match row.get(c_col) {
                     Some(Value::Int(i)) => *i as usize,
                     Some(Value::Float(f)) => *f as usize,

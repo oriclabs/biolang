@@ -338,7 +338,7 @@ fn builtin_peak_annotation(args: Vec<Value>) -> Result<Value> {
     out_columns.push("dist_to_tss".to_string());
 
     let rows = peaks_table
-        .rows
+        .into_rows()
         .into_iter()
         .map(|mut peak_row| {
             let chrom = match &peak_row[peak_chrom_col] {
@@ -351,7 +351,7 @@ fn builtin_peak_annotation(args: Vec<Value>) -> Result<Value> {
             let mut nearest_gene = String::from(".");
             let mut min_dist = i64::MAX;
 
-            for gene_row in &genes_table.rows {
+            for gene_row in genes_table.rows.iter() {
                 let gc = match &gene_row[gene_chrom_col] {
                     Value::Str(s) => s.as_str(),
                     _ => "",

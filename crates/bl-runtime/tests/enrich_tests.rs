@@ -58,7 +58,7 @@ fn test_enrich_known_overlap() {
         assert_eq!(t.columns[0], "term");
         // Check p_values are in [0, 1]
         let p_idx = t.col_index("p_value").unwrap();
-        for row in &t.rows {
+        for row in t.rows.iter() {
             if let Value::Float(p) = &row[p_idx] {
                 assert!(*p >= 0.0 && *p <= 1.0, "p={p}");
             }
@@ -92,7 +92,7 @@ fn test_enrich_empty_gene_list() {
     if let Value::Table(t) = result {
         // No genes means no overlap for any set
         let overlap_idx = t.col_index("overlap").unwrap();
-        for row in &t.rows {
+        for row in t.rows.iter() {
             if let Value::Int(o) = &row[overlap_idx] {
                 assert_eq!(*o, 0, "empty gene list should have 0 overlap");
             }
@@ -133,7 +133,7 @@ fn test_enrich_gene_sets_no_overlap() {
     let result = call_enrich_builtin("enrich", vec![genes, sets, Value::Int(1000)]).unwrap();
     if let Value::Table(t) = result {
         let p_idx = t.col_index("p_value").unwrap();
-        for row in &t.rows {
+        for row in t.rows.iter() {
             if let Value::Float(p) = &row[p_idx] {
                 assert!(
                     (*p - 1.0).abs() < 1e-10,
@@ -173,7 +173,7 @@ fn test_enrich_result_structure() {
         assert!(t.col_index("genes").is_some());
 
         // Check types per row
-        for row in &t.rows {
+        for row in t.rows.iter() {
             assert!(matches!(row[0], Value::Str(_)), "term should be Str");
             assert!(matches!(row[1], Value::Int(_)), "overlap should be Int");
             assert!(matches!(row[2], Value::Float(_)), "p_value should be Float");

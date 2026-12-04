@@ -959,7 +959,7 @@ pub(crate) fn missingness_geometry(
         .step_by(column_stride)
         .collect::<Vec<_>>();
     let mut column_missing = vec![0usize; table.columns.len()];
-    for row in &table.rows {
+    for row in table.rows.iter() {
         for (column, missing) in column_missing.iter_mut().enumerate() {
             if value_is_missing(row.get(column).unwrap_or(&Value::Nil)) {
                 *missing += 1;

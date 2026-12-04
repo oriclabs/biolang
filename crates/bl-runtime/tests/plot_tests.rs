@@ -337,7 +337,7 @@ fn linear_fit_geometry_distinguishes_confidence_and_prediction_intervals() {
     let confidence_upper = table.col_index("confidence_upper").unwrap();
     let prediction_lower = table.col_index("prediction_lower").unwrap();
     let prediction_upper = table.col_index("prediction_upper").unwrap();
-    for row in &table.rows {
+    for row in table.rows.iter() {
         let confidence_width =
             row[confidence_upper].as_float().unwrap() - row[confidence_lower].as_float().unwrap();
         let prediction_width =

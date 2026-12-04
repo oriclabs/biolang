@@ -196,7 +196,7 @@ fn circos_rejects_unknown_chromosomes_and_tampered_angles() {
     let Value::Table(segments) = owned.get_mut("segments").unwrap() else {
         unreachable!()
     };
-    segments.rows[0][6] = Value::Float(99.0);
+    segments.rows_mut()[0][6] = Value::Float(99.0);
     assert!(call_plot_builtin("render_plot", vec![spec]).is_err());
 
     let mut radial_spec = call_bio_plots_builtin(
@@ -214,7 +214,7 @@ fn circos_rejects_unknown_chromosomes_and_tampered_angles() {
     let Value::Table(tracks) = owned.get_mut("tracks").unwrap() else {
         unreachable!()
     };
-    tracks.rows[0][11] = Value::Float(0.85);
+    tracks.rows_mut()[0][11] = Value::Float(0.85);
     assert!(call_plot_builtin("render_plot", vec![radial_spec]).is_err());
 
     let mut ribbon_spec = call_bio_plots_builtin(
@@ -232,7 +232,7 @@ fn circos_rejects_unknown_chromosomes_and_tampered_angles() {
     let Value::Table(links) = owned.get_mut("links").unwrap() else {
         unreachable!()
     };
-    links.rows[0][11] = Value::Float(0.0);
+    links.rows_mut()[0][11] = Value::Float(0.0);
     assert!(call_plot_builtin("render_plot", vec![ribbon_spec]).is_err());
 }
 
@@ -334,7 +334,7 @@ fn plot_grid_freezes_equal_cells_panel_tags_shared_legend_and_exact_replay() {
     assert_eq!(panels.rows[0][3], Value::Str("A".into()));
     assert_eq!(panels.rows[1][3], Value::Str("B".into()));
     assert_eq!(panels.rows[0][6], panels.rows[1][6]);
-    for row in &panels.rows {
+    for row in panels.rows.iter() {
         let child = row[10].as_str().unwrap();
         assert!(!child.contains("data-biolang-axis-title=\"x\""));
         assert!(child.contains("data-biolang-axis-title=\"y\""));

@@ -399,7 +399,7 @@ fn builtin_motif_consensus(args: Vec<Value>) -> Result<Value> {
     let ti = col_idx("T").unwrap_or(4);
 
     let mut consensus = String::new();
-    for row in &pwm.rows {
+    for row in pwm.rows.iter() {
         let get = |i: usize| row.get(i).and_then(to_f64).unwrap_or(0.0);
         let wa = get(ai);
         let wc = get(ci);

@@ -581,7 +581,7 @@ fn builtin_backbone_angles(args: Vec<Value>) -> Result<Value> {
     // as text, residue 10 came before residue 9, and two chains that both
     // have a residue 1 were merged.)
     let mut res_list: Vec<((String, Value), HashMap<String, [f64; 3]>)> = Vec::new();
-    for row in &t.rows {
+    for row in t.rows.iter() {
         let atom = match row.get(atom_col) {
             Some(Value::Str(s)) => s.clone(),
             _ => continue,

@@ -200,7 +200,7 @@ pub(crate) fn extract_table_col(table: &Table, col: &str) -> Result<Vec<f64>> {
         )
     })?;
     let mut vals = Vec::with_capacity(table.num_rows());
-    for row in &table.rows {
+    for row in table.rows.iter() {
         match &row[idx] {
             Value::Int(n) => vals.push(*n as f64),
             Value::Float(f) => vals.push(*f),
@@ -467,7 +467,7 @@ fn plot_grid_spec_value(value: &Value, opts: &RecordMap) -> Result<Value> {
                     )
                 })?;
             let mut rows = Vec::new();
-            for row in &table.rows {
+            for row in table.rows.iter() {
                 let label = row[label].as_str().ok_or_else(|| {
                     BioLangError::runtime(
                         ErrorKind::TypeError,
@@ -793,7 +793,7 @@ fn render_plot_grid_spec_value(
             .unwrap_or(48.0)
             + 12.0;
         let x = width - legend_width + 12.0;
-        for row in &legend.rows {
+        for row in legend.rows.iter() {
             let label = row[label_column].as_str().unwrap_or("");
             let color = row[color_column]
                 .as_str()

@@ -520,7 +520,7 @@ fn builtin_diff_expr(args: Vec<Value>) -> Result<Value> {
             };
             let mut matrix = Vec::new();
             let mut names = Vec::new();
-            for row in &t.rows {
+            for row in t.rows.iter() {
                 let gene_name = row
                     .get(name_column)
                     .map(|v| format!("{v}"))

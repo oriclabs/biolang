@@ -405,7 +405,7 @@ fn builtin_taxonomic_collapse(args: Vec<Value>) -> Result<Value> {
     // Aggregate counts by taxon
     let mut agg: std::collections::HashMap<String, Vec<f64>> = std::collections::HashMap::new();
 
-    for row in &table.rows {
+    for row in table.rows.iter() {
         let tax = match &row[tax_col] {
             Value::Str(s) => s.as_str(),
             _ => "",

@@ -343,7 +343,7 @@ fn write_delimited_value(writer: &mut impl Write, value: &Value, separator: u8) 
     match value {
         Value::Table(table) => {
             write_delimited_row(writer, table.columns.iter().map(String::as_str), separator)?;
-            for row in &table.rows {
+            for row in table.rows.iter() {
                 write_delimited_cells(writer, row.iter(), separator)?;
             }
             Ok(())

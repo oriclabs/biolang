@@ -563,7 +563,7 @@ fn builtin_volcano_data(args: Vec<Value>) -> Result<Value> {
     new_cols.push("regulation".to_string());
 
     let new_rows: Vec<Vec<Value>> = ttest
-        .rows
+        .into_rows()
         .into_iter()
         .map(|mut row| {
             let fc = to_f64(&row[fc_col]).unwrap_or(0.0);

@@ -2967,7 +2967,7 @@ fn design_record(table: &Table, opts: &RecordMap) -> Result<Value> {
     let mut group_counts = HashMap::<String, usize>::new();
     let mut group_order = Vec::<String>::new();
     if let Some(column) = group {
-        for row in &table.rows {
+        for row in table.rows.iter() {
             if let Some(value) = row.get(column).and_then(category_label) {
                 if !group_counts.contains_key(&value) {
                     group_order.push(value.clone());
@@ -3017,7 +3017,7 @@ fn design_record(table: &Table, opts: &RecordMap) -> Result<Value> {
     let mut unique_subjects = 0usize;
     let mut subject_counts = HashMap::<String, usize>::new();
     if let Some(column) = subject {
-        for row in &table.rows {
+        for row in table.rows.iter() {
             if let Some(value) = row.get(column).and_then(category_label) {
                 *subject_counts.entry(value).or_default() += 1;
             }
@@ -3036,7 +3036,7 @@ fn design_record(table: &Table, opts: &RecordMap) -> Result<Value> {
 
     if let (Some(subject_column), Some(group_column)) = (subject, group) {
         let mut subject_groups = HashMap::<String, HashSet<String>>::new();
-        for row in &table.rows {
+        for row in table.rows.iter() {
             let Some(subject_value) = row.get(subject_column).and_then(category_label) else {
                 continue;
             };
@@ -3076,7 +3076,7 @@ fn design_record(table: &Table, opts: &RecordMap) -> Result<Value> {
 
     if let (Some(subject_column), Some(time_column)) = (subject, time) {
         let mut subject_times = HashMap::<String, HashSet<String>>::new();
-        for row in &table.rows {
+        for row in table.rows.iter() {
             let Some(subject_value) = row.get(subject_column).and_then(category_label) else {
                 continue;
             };
@@ -3103,7 +3103,7 @@ fn design_record(table: &Table, opts: &RecordMap) -> Result<Value> {
 
     if let Some(cluster_column) = cluster {
         let mut cluster_counts = HashMap::<String, usize>::new();
-        for row in &table.rows {
+        for row in table.rows.iter() {
             if let Some(value) = row.get(cluster_column).and_then(category_label) {
                 *cluster_counts.entry(value).or_default() += 1;
             }
@@ -3128,7 +3128,7 @@ fn design_record(table: &Table, opts: &RecordMap) -> Result<Value> {
 
     if let Some(assignment_column) = assignment_unit {
         let mut assignment_counts = HashMap::<String, usize>::new();
-        for row in &table.rows {
+        for row in table.rows.iter() {
             if let Some(value) = row.get(assignment_column).and_then(category_label) {
                 *assignment_counts.entry(value).or_default() += 1;
             }
@@ -3143,7 +3143,7 @@ fn design_record(table: &Table, opts: &RecordMap) -> Result<Value> {
     if let Some(weights_column) = weights {
         let mut valid = Vec::new();
         let mut invalid = 0usize;
-        for row in &table.rows {
+        for row in table.rows.iter() {
             match row.get(weights_column).and_then(finite_number) {
                 Some(value) if value > 0.0 => valid.push(value),
                 _ => invalid += 1,
@@ -3186,7 +3186,7 @@ fn design_record(table: &Table, opts: &RecordMap) -> Result<Value> {
 
     if let (Some(batch_column), Some(group_column)) = (batch, group) {
         let mut batch_groups = HashMap::<String, HashSet<String>>::new();
-        for row in &table.rows {
+        for row in table.rows.iter() {
             let Some(batch_value) = row.get(batch_column).and_then(category_label) else {
                 continue;
             };
@@ -3218,7 +3218,7 @@ fn design_record(table: &Table, opts: &RecordMap) -> Result<Value> {
     if let (Some(subject_column), Some(time_column)) = (subject, time) {
         let mut combinations = HashSet::new();
         let mut duplicate_subject_times = 0usize;
-        for row in &table.rows {
+        for row in table.rows.iter() {
             let Some(subject_value) = row.get(subject_column).and_then(category_label) else {
                 continue;
             };
@@ -3331,7 +3331,7 @@ fn missingness_record(table: &Table, opts: &RecordMap) -> Result<Value> {
     let checked_columns = table.columns.len().min(max_columns);
     let mut columns = Vec::new();
     let mut missing_by_row = Vec::with_capacity(table.rows.len());
-    for row in &table.rows {
+    for row in table.rows.iter() {
         missing_by_row.push(
             (0..table.columns.len())
                 .filter(|column| match row.get(*column).unwrap_or(&Value::Nil) {
@@ -3396,7 +3396,7 @@ fn missingness_record(table: &Table, opts: &RecordMap) -> Result<Value> {
         .unwrap_or(20)
         .clamp(1, 100) as usize;
     let mut pattern_counts = HashMap::<String, (Vec<String>, usize)>::new();
-    for row in &table.rows {
+    for row in table.rows.iter() {
         let names = (0..checked_columns)
             .filter(|column| is_missing_value(row.get(*column).unwrap_or(&Value::Nil)))
             .map(|column| table.columns[column].clone())
@@ -3453,7 +3453,7 @@ fn missingness_record(table: &Table, opts: &RecordMap) -> Result<Value> {
             }
             let mut observed_group = Vec::new();
             let mut missing_group = Vec::new();
-            for row in &table.rows {
+            for row in table.rows.iter() {
                 let Some(value) = row.get(numeric_column).and_then(finite_number) else {
                     continue;
                 };
@@ -3696,7 +3696,7 @@ fn profile_table(args: Vec<Value>) -> Result<Value> {
 
     let mut seen_rows = HashSet::new();
     let mut duplicate_rows = 0usize;
-    for row in &table.rows {
+    for row in table.rows.iter() {
         let key = row
             .iter()
             .map(value_label)
@@ -7803,7 +7803,7 @@ enum ScreenColumnKind {
 
 fn screen_column_kind(table: &Table, column: usize) -> Option<ScreenColumnKind> {
     let mut kind = None;
-    for row in &table.rows {
+    for row in table.rows.iter() {
         match row.get(column).unwrap_or(&Value::Nil) {
             Value::Nil => {}
             Value::Float(value) if !value.is_finite() => {}
@@ -7834,7 +7834,7 @@ fn finite_number(value: &Value) -> Option<f64> {
 fn table_numeric_pairs(table: &Table, left: usize, right: usize) -> (Vec<f64>, Vec<f64>) {
     let mut xs = Vec::new();
     let mut ys = Vec::new();
-    for row in &table.rows {
+    for row in table.rows.iter() {
         if let (Some(x), Some(y)) = (
             row.get(left).and_then(finite_number),
             row.get(right).and_then(finite_number),
@@ -7850,7 +7850,7 @@ fn cramers_v(table: &Table, left: usize, right: usize) -> Option<(f64, usize, us
     let mut left_levels = HashMap::<String, usize>::new();
     let mut right_levels = HashMap::<String, usize>::new();
     let mut observations = Vec::new();
-    for row in &table.rows {
+    for row in table.rows.iter() {
         let (Some(left_value), Some(right_value)) = (
             row.get(left).and_then(category_label),
             row.get(right).and_then(category_label),
@@ -7898,7 +7898,7 @@ fn correlation_ratio(
     let mut order = Vec::<String>::new();
     let mut groups = HashMap::<String, Vec<f64>>::new();
     let mut all = Vec::new();
-    for row in &table.rows {
+    for row in table.rows.iter() {
         let (Some(category), Some(value)) = (
             row.get(category_column).and_then(category_label),
             row.get(numeric_column).and_then(finite_number),
@@ -8272,7 +8272,7 @@ fn compact_categorical_detail(table: &Table, column: usize) -> Value {
     let mut order = Vec::<String>::new();
     let mut counts = HashMap::<String, usize>::new();
     let mut missing = 0usize;
-    for row in &table.rows {
+    for row in table.rows.iter() {
         let Some(label) = row.get(column).and_then(category_label) else {
             missing += 1;
             continue;
@@ -10009,7 +10009,7 @@ fn prepare_model(
             Some(ScreenColumnKind::Categorical) => {
                 let mut levels = Vec::<String>::new();
                 let mut seen = HashSet::new();
-                for row in &predictors.rows {
+                for row in predictors.rows.iter() {
                     let Some(label) = row.get(column).and_then(category_label) else {
                         continue;
                     };

@@ -1360,7 +1360,7 @@ fn test_lr_score_basic() {
 
     let score_col = table.col_index("score").unwrap();
     // All scores should be positive (zero-score rows are filtered)
-    for row in &table.rows {
+    for row in table.rows.iter() {
         let s = match &row[score_col] {
             Value::Float(f) => *f,
             Value::Int(n) => *n as f64,
@@ -1804,7 +1804,7 @@ fn test_wnn_graph_basic() {
     // 3 cells × up to 2 neighbors = up to 6 edges
     assert!(!t.rows.is_empty(), "expected edges in WNN graph");
     // All weights should be in (0, 1]
-    for row in &t.rows {
+    for row in t.rows.iter() {
         let w = match &row[2] {
             Value::Float(f) => *f,
             other => panic!("{other:?}"),

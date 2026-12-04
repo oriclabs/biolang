@@ -347,7 +347,7 @@ fn builtin_matrix_from_table(args: Vec<Value>) -> Result<Value> {
     let nrow = table.num_rows();
     let ncol = col_indices.len();
     let mut data = Vec::with_capacity(nrow * ncol);
-    for row in &table.rows {
+    for row in table.rows.iter() {
         for &ci in &col_indices {
             let v = match &row[ci] {
                 Value::Int(n) => *n as f64,

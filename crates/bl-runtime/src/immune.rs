@@ -205,7 +205,7 @@ fn builtin_clonotype_diversity(args: Vec<Value>) -> Result<Value> {
     let barcode_col = table.columns.iter().position(|c| c == "barcode");
     let mut cells: std::collections::HashSet<String> = std::collections::HashSet::new();
     let mut counts: HashMap<String, usize> = HashMap::new();
-    for row in &table.rows {
+    for row in table.rows.iter() {
         let cdr3 = match row.get(cdr3_col) {
             Some(Value::Str(s)) if !s.is_empty() => s.clone(),
             _ => continue,
@@ -294,7 +294,7 @@ fn builtin_clonal_expansion(args: Vec<Value>) -> Result<Value> {
         })?;
 
     let mut counts: HashMap<String, usize> = HashMap::new();
-    for row in &table.rows {
+    for row in table.rows.iter() {
         let cdr3 = match row.get(cdr3_col) {
             Some(Value::Str(s)) if !s.is_empty() => s.clone(),
             _ => continue,
@@ -366,7 +366,7 @@ fn builtin_vj_usage(args: Vec<Value>) -> Result<Value> {
     })?;
 
     let mut counts: HashMap<String, usize> = HashMap::new();
-    for row in &table.rows {
+    for row in table.rows.iter() {
         let gene = match row.get(gene_col) {
             Some(Value::Str(s)) if !s.is_empty() => s.clone(),
             _ => continue,
@@ -428,7 +428,7 @@ fn builtin_cdr3_length_dist(args: Vec<Value>) -> Result<Value> {
         })?;
 
     let mut counts: HashMap<usize, usize> = HashMap::new();
-    for row in &table.rows {
+    for row in table.rows.iter() {
         let len = match row.get(cdr3_col) {
             Some(Value::Str(s)) if !s.is_empty() => s.chars().count(),
             _ => continue,
@@ -487,7 +487,7 @@ fn builtin_shared_clones(args: Vec<Value>) -> Result<Value> {
 
         // Collect unique CDR3s in this table
         let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
-        for row in &table.rows {
+        for row in table.rows.iter() {
             if let Some(Value::Str(s)) = row.get(cdr3_col) {
                 if !s.is_empty() {
                     seen.insert(s.clone());

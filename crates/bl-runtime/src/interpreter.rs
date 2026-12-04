@@ -4199,7 +4199,7 @@ impl Interpreter {
 
                 // Build new table: add or replace column
                 let mut columns = table.columns.clone();
-                let mut rows = table.rows.clone();
+                let mut rows = table.rows.to_vec();
 
                 if let Some(ci) = table.col_index(&col_name) {
                     // Replace existing column

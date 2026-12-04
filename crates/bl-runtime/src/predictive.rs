@@ -1275,7 +1275,7 @@ fn resample_plot(args: Vec<Value>) -> Result<Value> {
         .col_index("kappa")
         .ok_or_else(|| type_error("resamples table needs 'kappa'"))?;
     let mut groups = HashMap::<String, (Vec<f64>, Vec<f64>)>::new();
-    for row in &table.rows {
+    for row in table.rows.iter() {
         let Some(name) = row.get(model_index).and_then(Value::as_str) else {
             continue;
         };
@@ -1556,7 +1556,7 @@ fn seasonal_forecast(args: Vec<Value>) -> Result<Value> {
     })?;
     let mut dates = Vec::new();
     let mut response = Vec::new();
-    for row in &table.rows {
+    for row in table.rows.iter() {
         let Some(date) = row.get(date_index).and_then(Value::as_str) else {
             continue;
         };
@@ -2155,7 +2155,7 @@ fn seasonal_components_plot(args: Vec<Value>) -> Result<Value> {
     let date_index = table.col_index("date").unwrap();
     let mut yearly_sums = vec![0.0; 366];
     let mut yearly_counts = vec![0usize; 366];
-    for row in &table.rows {
+    for row in table.rows.iter() {
         let (Some(date), Some(value)) = (
             row.get(date_index).and_then(Value::as_str),
             row.get(yearly_index).and_then(numeric),
@@ -2969,7 +2969,7 @@ fn event_timeline_plot(args: Vec<Value>) -> Result<Value> {
         facet: String,
     }
     let mut events = Vec::new();
-    for row in &table.rows {
+    for row in table.rows.iter() {
         let (Some(id), Some(date), Some(value), Some(group), Some(facet)) = (
             row[indices[0]].as_str(),
             row[indices[1]].as_str(),

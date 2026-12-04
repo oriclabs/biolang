@@ -152,7 +152,7 @@ fn builtin_mz_match(args: Vec<Value>) -> Result<Value> {
     out_columns.push("ppm_error".to_string());
 
     let mut out_rows: Vec<Vec<Value>> = Vec::new();
-    for row in &db.rows {
+    for row in db.rows.iter() {
         let ref_mz = to_f64(&row[mz_col]);
         if ref_mz == 0.0 {
             continue;
@@ -381,7 +381,7 @@ fn builtin_pathway_enrichment(args: Vec<Value>) -> Result<Value> {
     // Build pathway → set of metabolites
     let mut pw_map: HashMap<String, HashSet<String>> = HashMap::new();
     let mut all_metabolites: HashSet<String> = HashSet::new();
-    for row in &pathway_db.rows {
+    for row in pathway_db.rows.iter() {
         let pw = match &row[pw_col] {
             Value::Str(s) => s.clone(),
             _ => continue,
@@ -553,7 +553,7 @@ fn builtin_normalize_samples(args: Vec<Value>) -> Result<Value> {
 
             // Each value takes the mean for its rank; equal values share the
             // mean over the ranks they tie for.
-            let mut out_rows = table.rows.clone();
+            let mut out_rows = table.rows.to_vec();
             for ((col, order), &c) in col_data.iter().zip(&argsorts).zip(&sample_idx) {
                 let mut rank = 0;
                 while rank < n_rows {

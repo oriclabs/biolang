@@ -288,7 +288,7 @@ fn builtin_reference_normalize(args: Vec<Value>) -> Result<Value> {
 
     // Extract numeric matrix: matrix[gene][sample]
     let mut matrix: Vec<Vec<f64>> = Vec::with_capacity(ngenes);
-    for row in rows {
+    for row in rows.iter() {
         let gene_vals: Vec<f64> = row
             .iter()
             .map(|v| {

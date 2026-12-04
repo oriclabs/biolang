@@ -1447,7 +1447,7 @@ fn builtin_to_interval(val: &Value) -> Result<Value> {
                 BioLangError::type_error("to_interval() table needs 'end' column", None)
             })?;
 
-            for row in &t.rows {
+            for row in t.rows.iter() {
                 let chrom = match &row[chrom_ci] {
                     Value::Str(s) => s.clone(),
                     other => {
@@ -2030,7 +2030,7 @@ fn builtin_normalize_variant(args: Vec<Value>) -> Result<Value> {
     let pos_ci = t.col_index("pos").or_else(|| t.col_index("POS"));
 
     let mut new_rows: Vec<Vec<Value>> = Vec::with_capacity(t.rows.len());
-    for row in &t.rows {
+    for row in t.rows.iter() {
         let mut row: Vec<Value> = row.clone();
         let ref_allele = val_as_str(&row[ref_ci]).to_string();
         let alt_allele = val_as_str(&row[alt_ci]).to_string();
@@ -2087,7 +2087,7 @@ fn builtin_tstv_ratio(args: Vec<Value>) -> Result<Value> {
     let mut transitions: u64 = 0;
     let mut transversions: u64 = 0;
 
-    for row in &t.rows {
+    for row in t.rows.iter() {
         let ref_a = val_as_str(&row[ref_ci]);
         let alt_str = val_as_str(&row[alt_ci]);
         for alt in alt_str.split(',') {
@@ -2126,7 +2126,7 @@ fn builtin_het_hom_ratio(args: Vec<Value>) -> Result<Value> {
     let mut het: u64 = 0;
     let mut hom: u64 = 0;
 
-    for row in &t.rows {
+    for row in t.rows.iter() {
         let format = val_as_str(&row[fmt_ci]);
         let sample = val_as_str(&row[sample_ci]);
         if let Some(gt) = bio_core::vcf_ops::parse_gt(format, sample) {
@@ -2213,7 +2213,7 @@ fn builtin_decompose_mnp(args: Vec<Value>) -> Result<Value> {
     let pos_ci = t.col_index("pos").or_else(|| t.col_index("POS"));
 
     let mut new_rows = Vec::new();
-    for row in &t.rows {
+    for row in t.rows.iter() {
         let ref_a = val_as_str(&row[ref_ci]);
         let alt_a = val_as_str(&row[alt_ci]);
 
@@ -2262,7 +2262,7 @@ fn builtin_filter_pass(args: Vec<Value>) -> Result<Value> {
             })
             .cloned()
             .collect(),
-        None => t.rows.clone(), // No FILTER column — keep all
+        None => t.rows.to_vec(), // No FILTER column — keep all
     };
 
     Ok(Value::Table(bl_core::value::Table::new(
@@ -2307,7 +2307,7 @@ fn builtin_tpm(args: Vec<Value>) -> Result<Value> {
 
     // Build gene -> length map
     let mut length_map: HashMap<String, f64> = HashMap::new();
-    for row in &lengths.rows {
+    for row in lengths.rows.iter() {
         let gene = val_as_str(&row[lg_ci]).to_string();
         let len = val_as_f64(&row[len_ci]);
         if len > 0.0 {
@@ -2318,7 +2318,7 @@ fn builtin_tpm(args: Vec<Value>) -> Result<Value> {
     // Step 1: RPK (reads per kilobase)
     let mut rpks: Vec<(String, f64)> = Vec::new();
     let mut rpk_sum = 0.0;
-    for row in &counts.rows {
+    for row in counts.rows.iter() {
         let gene = val_as_str(&row[gene_ci]).to_string();
         let count = val_as_f64(&row[count_ci]);
         let len = length_map.get(&gene).copied().unwrap_or(1000.0);
@@ -2354,7 +2354,7 @@ fn builtin_fpkm(args: Vec<Value>) -> Result<Value> {
     let len_ci = lengths.col_index("length").unwrap_or(1);
 
     let mut length_map: HashMap<String, f64> = HashMap::new();
-    for row in &lengths.rows {
+    for row in lengths.rows.iter() {
         let gene = val_as_str(&row[lg_ci]).to_string();
         let len = val_as_f64(&row[len_ci]);
         if len > 0.0 {
@@ -2364,7 +2364,7 @@ fn builtin_fpkm(args: Vec<Value>) -> Result<Value> {
 
     let scale = total_reads / 1_000_000.0;
     let mut rows = Vec::new();
-    for row in &counts.rows {
+    for row in counts.rows.iter() {
         let gene = val_as_str(&row[gene_ci]).to_string();
         let count = val_as_f64(&row[count_ci]);
         let len = length_map.get(&gene).copied().unwrap_or(1000.0);
@@ -2393,7 +2393,7 @@ fn builtin_cpm(args: Vec<Value>) -> Result<Value> {
     let scale = total / 1_000_000.0;
 
     let mut rows = Vec::new();
-    for row in &counts.rows {
+    for row in counts.rows.iter() {
         let gene = val_as_str(&row[gene_ci]).to_string();
         let count = val_as_f64(&row[count_ci]);
         let cpm = if scale > 0.0 { count / scale } else { 0.0 };

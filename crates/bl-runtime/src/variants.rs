@@ -166,8 +166,9 @@ fn builtin_vcf_filter(args: Vec<Value>) -> Result<Value> {
     let qual_col = col_index(&table, "qual", "vcf_filter")?;
     let filter_col = col_index(&table, "filter", "vcf_filter")?;
 
+    let columns = table.columns.clone();
     let rows = table
-        .rows
+        .into_rows()
         .into_iter()
         .filter(|row| {
             let q = to_f64(&row[qual_col]);
@@ -185,7 +186,7 @@ fn builtin_vcf_filter(args: Vec<Value>) -> Result<Value> {
         })
         .collect();
 
-    Ok(Value::Table(Table::new(table.columns, rows)))
+    Ok(Value::Table(Table::new(columns, rows)))
 }
 
 // ── titv_ratio ───────────────────────────────────────────────────────
@@ -198,7 +199,7 @@ fn builtin_titv_ratio(args: Vec<Value>) -> Result<Value> {
     let mut ti = 0u64;
     let mut tv = 0u64;
 
-    for row in &table.rows {
+    for row in table.rows.iter() {
         let r = match &row[ref_col] {
             Value::Str(s) => s.as_str(),
             _ => continue,
@@ -239,7 +240,7 @@ fn builtin_variant_summary(args: Vec<Value>) -> Result<Value> {
 
     let mut counts = std::collections::HashMap::<&'static str, i64>::new();
 
-    for row in &table.rows {
+    for row in table.rows.iter() {
         let r = match &row[ref_col] {
             Value::Str(s) => s.as_str(),
             _ => continue,

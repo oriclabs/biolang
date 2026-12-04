@@ -671,7 +671,7 @@ fn builtin_coverage(args: Vec<Value>) -> Result<Value> {
             let mut chroms: Vec<String> = Vec::new();
             let mut chrom_data: HashMap<String, Vec<(f64, f64, f64)>> = HashMap::new();
 
-            for row in &table.rows {
+            for row in table.rows.iter() {
                 let chrom = match &row[ci] {
                     Value::Str(s) => s.clone(),
                     _ => continue,
@@ -933,7 +933,7 @@ fn builtin_alignment_view(args: Vec<Value>) -> Result<Value> {
     let qname_idx = table.col_index("qname");
 
     let mut reads: Vec<AlignRead> = Vec::new();
-    for row in &table.rows {
+    for row in table.rows.iter() {
         let pos = row[pos_idx].as_float().unwrap_or(0.0) as i64;
         let cigar = match &row[cigar_idx] {
             Value::Str(s) => s.clone(),

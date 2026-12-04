@@ -167,7 +167,7 @@ fn format_context(val: &Value) -> String {
             // Format as TSV
             let mut lines = Vec::new();
             lines.push(t.columns.join("\t"));
-            for row in &t.rows {
+            for row in t.rows.iter() {
                 let cells: Vec<String> = row.iter().map(|v| format!("{v}")).collect();
                 lines.push(cells.join("\t"));
             }
@@ -606,7 +606,7 @@ mod tests {
             rows: vec![
                 vec![Value::Str("BRCA1".into()), Value::Float(0.001)],
                 vec![Value::Str("TP53".into()), Value::Float(0.05)],
-            ],
+            ].into(),
             max_col_width: None,
         });
         let ctx = format_context(&table);

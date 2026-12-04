@@ -439,7 +439,7 @@ fn builtin_crispr_qc(args: Vec<Value>) -> Result<Value> {
 
     // Unique genes (column 1)
     let mut genes: std::collections::HashSet<String> = std::collections::HashSet::new();
-    for row in &table.rows {
+    for row in table.rows.iter() {
         if let Some(Value::Str(g)) = row.get(1) {
             genes.insert(g.clone());
         }

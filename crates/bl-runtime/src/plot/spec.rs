@@ -371,7 +371,7 @@ pub(super) fn plot_spec_from_value(value: &Value) -> Result<CartesianPlotSpec> {
         indexes[6].clone()?,
     ];
     let mut series: Vec<CartesianSeries> = Vec::new();
-    for row in &table.rows {
+    for row in table.rows.iter() {
         let name = row[series_index].as_str().ok_or_else(|| {
             BioLangError::runtime(
                 ErrorKind::TypeError,

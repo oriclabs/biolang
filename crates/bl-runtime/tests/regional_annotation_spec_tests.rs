@@ -288,7 +288,7 @@ fn regional_specs_reject_tampering_and_offer_html_canvas_fallback() {
     let Value::Table(mut rows) = broken_genome.get("data").unwrap().clone() else {
         unreachable!()
     };
-    rows.rows[1][10] = Value::Int(0);
+    rows.rows_mut()[1][10] = Value::Int(0);
     broken_genome.insert("data".into(), Value::Table(rows));
     assert!(call_plot_builtin("render_plot", vec![Value::Record(broken_genome.into())]).is_err());
 
@@ -296,7 +296,7 @@ fn regional_specs_reject_tampering_and_offer_html_canvas_fallback() {
     let Value::Table(mut rows) = broken_lollipop.get("data").unwrap().clone() else {
         unreachable!()
     };
-    rows.rows[0][2] = Value::Float(999.0);
+    rows.rows_mut()[0][2] = Value::Float(999.0);
     broken_lollipop.insert("data".into(), Value::Table(rows));
     assert!(call_plot_builtin("render_plot", vec![Value::Record(broken_lollipop.into())]).is_err());
 
@@ -304,7 +304,7 @@ fn regional_specs_reject_tampering_and_offer_html_canvas_fallback() {
     let Value::Table(mut rows) = broken_sashimi.get("junctions").unwrap().clone() else {
         unreachable!()
     };
-    rows.rows[0][9] = Value::Float(0.5);
+    rows.rows_mut()[0][9] = Value::Float(0.5);
     broken_sashimi.insert("junctions".into(), Value::Table(rows));
     assert!(call_plot_builtin("render_plot", vec![Value::Record(broken_sashimi.into())]).is_err());
 }

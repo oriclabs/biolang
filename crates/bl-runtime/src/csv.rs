@@ -569,7 +569,7 @@ fn write_delimited(table: &Table, path: &str, sep: &str, write_header: bool) -> 
         })?;
     }
 
-    for row in &table.rows {
+    for row in table.rows.iter() {
         let fields: Vec<String> = row.iter().map(|v| format_csv_field(v, sep)).collect();
         writeln!(file, "{}", fields.join(sep)).map_err(|e| {
             BioLangError::runtime(ErrorKind::IOError, format!("write_csv: {e}"), None)

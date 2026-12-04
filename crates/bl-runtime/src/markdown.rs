@@ -219,7 +219,7 @@ fn table_to_markdown(t: &bl_core::value::Table) -> String {
     lines.push(format!("|{}|", sep.join("|")));
 
     // Rows
-    for row in &t.rows {
+    for row in t.rows.iter() {
         let cells: Vec<String> = row.iter().map(|v| format!(" {} ", cell_value(v))).collect();
         lines.push(format!("|{}|", cells.join("|")));
     }
@@ -464,7 +464,7 @@ fn table_to_html(t: &bl_core::value::Table) -> String {
         html.push_str(&format!("<th>{}</th>", html_escape(col)));
     }
     html.push_str("</tr>\n</thead>\n<tbody>\n");
-    for row in &t.rows {
+    for row in t.rows.iter() {
         html.push_str("<tr>");
         for v in row {
             html.push_str(&format!("<td>{}</td>", html_cell(v)));

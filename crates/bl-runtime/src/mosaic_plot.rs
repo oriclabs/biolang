@@ -502,7 +502,7 @@ pub(crate) fn render(value: &Value, render_opts: &RecordMap) -> Result<Value> {
         "stroke",
         if base_layout { "#202020" } else { "#ffffff" },
     );
-    for row in &data.rows {
+    for row in data.rows.iter() {
         let number = |index: usize| {
             row[index]
                 .as_float()

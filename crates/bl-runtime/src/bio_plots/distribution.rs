@@ -673,7 +673,7 @@ pub(crate) fn render_violin_plot_spec_value(
     let grid_index = data.col_index("grid_index").unwrap();
     let value_index = data.col_index("value").unwrap();
     let density_index = data.col_index("density").unwrap();
-    for row in &data.rows {
+    for row in data.rows.iter() {
         let group = row[group_index]
             .as_float()
             .map(|value| value as usize)

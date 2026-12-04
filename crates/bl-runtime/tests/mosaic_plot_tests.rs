@@ -96,7 +96,7 @@ fn mosaic_geometry_makes_rectangle_area_equal_observed_proportion() {
     };
     assert_eq!(cells.num_rows(), 4);
     let column = |name: &str| cells.col_index(name).unwrap();
-    for row in &cells.rows {
+    for row in cells.rows.iter() {
         let observed = row[column("observed")].as_float().unwrap();
         let area = (row[column("x1")].as_float().unwrap() - row[column("x0")].as_float().unwrap())
             * (row[column("y1")].as_float().unwrap() - row[column("y0")].as_float().unwrap());

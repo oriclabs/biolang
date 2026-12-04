@@ -406,7 +406,7 @@ fn builtin_cnv_summary(args: Vec<Value>) -> Result<Value> {
     let mut deleted = 0i64;
     let mut ratio_sum = 0.0f64;
 
-    for row in &table.rows {
+    for row in table.rows.iter() {
         let start = to_f64(&row[start_col]) as i64;
         let end = to_f64(&row[end_col]) as i64;
         let ratio = to_f64(&row[ratio_col]);

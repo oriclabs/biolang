@@ -1308,7 +1308,7 @@ pub(super) fn render_ideogram_svg(
         r#"<defs><clipPath id="biolang-cytoband-clip">{clip_rectangles}</clipPath></defs>"#
     ));
     let mut paths = HashMap::<String, String>::new();
-    for row in &table.rows {
+    for row in table.rows.iter() {
         let chromosome_index = row[chromosome_column].as_float().unwrap_or(0.0) as usize;
         let start = row[start_column].as_float().unwrap_or(0.0);
         let end = row[end_column].as_float().unwrap_or(0.0);
@@ -1436,7 +1436,7 @@ pub(crate) fn render_ideogram_plot_spec_value(
     let stain_column = table.col_index("stain").unwrap();
     let class_column = table.col_index("stain_class").unwrap();
     let mut previous: Option<(usize, f64, f64, usize)> = None;
-    for row in &table.rows {
+    for row in table.rows.iter() {
         let source = frozen_nonnegative_integer(&row[source_column], "ideogram", "source_row")?;
         let index = frozen_nonnegative_integer(&row[index_column], "ideogram", "chromosome_index")?;
         let start = row[start_column].as_float().unwrap_or(f64::NAN);
@@ -2308,7 +2308,7 @@ pub(crate) fn render_cnv_plot_spec_value(
     let ratio_column = table.col_index("log2ratio").unwrap();
     let state_column = table.col_index("state").unwrap();
     let mut previous: Option<(usize, f64, f64, usize)> = None;
-    for row in &table.rows {
+    for row in table.rows.iter() {
         let source = frozen_nonnegative_integer(&row[source_column], "CNV", "source_row")?;
         let index = frozen_nonnegative_integer(&row[index_column], "CNV", "chromosome_index")?;
         let start = row[start_column].as_float().unwrap_or(f64::NAN);

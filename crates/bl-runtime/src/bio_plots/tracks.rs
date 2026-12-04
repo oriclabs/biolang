@@ -446,7 +446,7 @@ pub(super) fn render_genome_track_svg(
     let dense = table.num_rows() > 200;
     let mut dense_paths: BTreeMap<String, String> = BTreeMap::new();
     let mut arrow_path = String::new();
-    for row in &table.rows {
+    for row in table.rows.iter() {
         let start = row[start_column].as_float().unwrap();
         let end = row[end_column].as_float().unwrap();
         let lane = row[lane_column].as_float().unwrap() as usize;
@@ -1066,7 +1066,7 @@ pub(super) fn render_lollipop_svg(table: &Table, opts: &RecordMap) -> Result<Str
     let mut stems = String::new();
     let mut dense_points: BTreeMap<String, String> = BTreeMap::new();
     let dense = table.num_rows() > 200;
-    for row in &table.rows {
+    for row in table.rows.iter() {
         let x = x_scale.map(row[position_column].as_float().unwrap());
         let y = y_scale.map(row[height_column].as_float().unwrap());
         let color = row[color_column].as_str().unwrap();
@@ -1979,7 +1979,7 @@ pub(super) fn render_sashimi_svg(
     let color_column = junctions.col_index("color").unwrap();
     let label_column = junctions.col_index("label_drawn").unwrap();
     let mut paths: BTreeMap<(String, i64), String> = BTreeMap::new();
-    for row in &junctions.rows {
+    for row in junctions.rows.iter() {
         let x1 = x_scale.map(row[start_column].as_float().unwrap());
         let x2 = x_scale.map(row[end_column].as_float().unwrap());
         let lane = row[lane_column].as_float().unwrap() as usize;

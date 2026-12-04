@@ -249,8 +249,9 @@ fn builtin_filter_low_counts(args: Vec<Value>) -> Result<Value> {
         2
     };
 
+    let columns = table.columns.clone();
     let rows = table
-        .rows
+        .into_rows()
         .into_iter()
         .filter(|row| {
             let passing = row.iter().filter(|v| to_f64(v) >= min_count as f64).count();
@@ -258,7 +259,7 @@ fn builtin_filter_low_counts(args: Vec<Value>) -> Result<Value> {
         })
         .collect();
 
-    Ok(Value::Table(Table::new(table.columns, rows)))
+    Ok(Value::Table(Table::new(columns, rows)))
 }
 
 // ── tpm_matrix ───────────────────────────────────────────────────────

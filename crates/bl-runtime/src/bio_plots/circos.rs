@@ -1058,7 +1058,7 @@ pub(super) fn render_circos_svg(
     let cx = canvas.margin.left + available_width / 2.0;
     let cy = canvas.margin.top + available_height / 2.0;
     let segment_columns = |name: &str| segments.col_index(name).unwrap();
-    for row in &segments.rows {
+    for row in segments.rows.iter() {
         let start = row[segment_columns("angle_start")].as_float().unwrap();
         let end = row[segment_columns("angle_end")].as_float().unwrap();
         let color = row[segment_columns("color")].as_str().unwrap();
@@ -1092,7 +1092,7 @@ pub(super) fn render_circos_svg(
         || matches!(options.get("dense_tracks"), Some(Value::Bool(true)));
     let mut dense_paths = BTreeMap::<(usize, String), String>::new();
     let mut line_paths = BTreeMap::<(usize, usize, String), String>::new();
-    for row in &tracks.rows {
+    for row in tracks.rows.iter() {
         let index = row[track_index_column].as_float().unwrap() as usize;
         let kind = track_metadata.rows[index][meta_type].as_str().unwrap();
         let start = row[track_angle_start].as_float().unwrap();
@@ -1167,7 +1167,7 @@ pub(super) fn render_circos_svg(
     let link_columns = |name: &str| links.col_index(name).unwrap();
     let dense_links = matches!(options.get("dense_links"), Some(Value::Bool(true)));
     let mut link_paths = BTreeMap::<(String, i64), String>::new();
-    for row in &links.rows {
+    for row in links.rows.iter() {
         let source_start = row[link_columns("source_angle_start")].as_float().unwrap();
         let source_end = row[link_columns("source_angle_end")].as_float().unwrap();
         let target_start = row[link_columns("target_angle_start")].as_float().unwrap();
@@ -1397,7 +1397,7 @@ pub(crate) fn render_circos_plot_spec_value(
     let mut chromosome_geometry = Vec::<CircosChromosome>::new();
     let mut expected_angle = start_angle;
     let mut total_size = 0.0;
-    for row in &segments.rows {
+    for row in segments.rows.iter() {
         let size = row[segments.col_index("size").unwrap()]
             .as_float()
             .unwrap_or(f64::NAN);
@@ -1518,7 +1518,7 @@ pub(crate) fn render_circos_plot_spec_value(
         frozen_track_metadata.push((kind.to_string(), inner, outer, value_min, value_max));
     }
     let mut point_counts = vec![0usize; track_metadata.rows.len()];
-    for row in &tracks.rows {
+    for row in tracks.rows.iter() {
         let track_index = frozen_nonnegative_integer(
             &row[tracks.col_index("track_index").unwrap()],
             "circos",

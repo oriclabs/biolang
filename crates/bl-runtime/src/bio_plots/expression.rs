@@ -1038,7 +1038,7 @@ pub(crate) fn render_clustered_heatmap_spec_value(
             let label_index = table.col_index("label").unwrap();
             let mut labels = vec![String::new(); table.num_rows()];
             let mut order = vec![usize::MAX; table.num_rows()];
-            for row in &table.rows {
+            for row in table.rows.iter() {
                 let source_value = row[source_index]
                     .as_float()
                     .map(|value| value as usize)
@@ -2299,7 +2299,7 @@ pub(crate) fn render_dot_plot_spec_value(
     let column = |name: &str| table.col_index(name).unwrap();
     let mut gene_names = Vec::<String>::new();
     let mut cluster_names = Vec::<String>::new();
-    for row in &table.rows {
+    for row in table.rows.iter() {
         let gene = row[column("gene_index")]
             .as_float()
             .map(|value| value as usize)

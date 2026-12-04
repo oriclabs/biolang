@@ -2807,7 +2807,7 @@ pub fn write_bedgraph(records: &Value, path: &str) -> Result<Value> {
                 .or_else(|| t.col_index("score"))
                 .or_else(|| t.col_index("signal"))
                 .unwrap_or(3);
-            for row in &t.rows {
+            for row in t.rows.iter() {
                 let chrom = match row.get(chrom_ci) {
                     Some(bl_core::value::Value::Str(s)) => s.as_str(),
                     _ => ".",

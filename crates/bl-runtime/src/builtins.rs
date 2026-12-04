@@ -1105,7 +1105,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             }
             Value::Str(s) => Ok(Value::Str(s.chars().rev().collect())),
             Value::Table(t) => {
-                let mut rows = t.rows.clone();
+                let mut rows = t.rows.to_vec();
                 rows.reverse();
                 Ok(Value::Table(Table::new(t.columns.clone(), rows)))
             }
@@ -1387,7 +1387,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                     l.iter().take(n).cloned().collect::<Vec<_>>().into(),
                 )),
                 Value::Table(t) => {
-                    let rows = t.rows.into_iter().take(n).collect();
+                    let rows = t.rows.iter().take(n).cloned().collect();
                     Ok(Value::Table(Table::new(t.columns, rows)))
                 }
                 other => Err(BioLangError::type_error(
@@ -3703,7 +3703,7 @@ fn builtin_bulk_overlaps(args: &[Value]) -> Result<Value> {
     }
 
     let mut total: i64 = 0;
-    for row in &queries.rows {
+    for row in queries.rows.iter() {
         let chrom = match &row[q_chrom_idx] {
             Value::Str(s) => s.as_str(),
             _ => continue,
@@ -5055,7 +5055,7 @@ fn builtin_kmer_count(args: Vec<Value>) -> Result<Value> {
         Value::Table(tbl) => {
             let mut out = Vec::new();
             if let Some(col_idx) = tbl.columns.iter().position(|c| c == "seq") {
-                for row in &tbl.rows {
+                for row in tbl.rows.iter() {
                     if col_idx < row.len() {
                         if let Some(s) = extract_seq_str(&row[col_idx]) {
                             out.push(s);
@@ -5169,7 +5169,7 @@ fn builtin_kmer_distinct(args: Vec<Value>) -> Result<Value> {
         Value::Table(tbl) => {
             let mut out = Vec::new();
             if let Some(col_idx) = tbl.columns.iter().position(|c| c == "seq") {
-                for row in &tbl.rows {
+                for row in tbl.rows.iter() {
                     if col_idx < row.len() {
                         if let Some(s) = extract_seq_str(&row[col_idx]) {
                             out.push(s);
@@ -5794,7 +5794,7 @@ fn builtin_kmer_spectrum(args: Vec<Value>) -> Result<Value> {
     // Extract count column (second column)
     let count_idx = if counts_table.columns.len() > 1 { 1 } else { 0 };
     let mut freq_map: std::collections::HashMap<i64, i64> = std::collections::HashMap::new();
-    for row in &counts_table.rows {
+    for row in counts_table.rows.iter() {
         if let Some(Value::Int(cnt)) = row.get(count_idx) {
             *freq_map.entry(*cnt).or_insert(0) += 1;
         }
@@ -5982,7 +5982,7 @@ fn builtin_table_col_types(args: Vec<Value>) -> Result<Value> {
     let mut types = RecordMap::new();
     for (ci, col) in t.columns.iter().enumerate() {
         let mut type_name = "Nil";
-        for row in &t.rows {
+        for row in t.rows.iter() {
             if let Some(val) = row.get(ci) {
                 match val {
                     Value::Nil => {}
@@ -6141,7 +6141,7 @@ fn builtin_table_schema(args: Vec<Value>) -> Result<Value> {
     let mut types = Vec::new();
     for ci in 0..t.columns.len() {
         let mut type_name = "Nil".to_string();
-        for row in &t.rows {
+        for row in t.rows.iter() {
             if let Some(val) = row.get(ci) {
                 if !matches!(val, Value::Nil) {
                     type_name = format!("{}", val.type_of());
@@ -6194,7 +6194,7 @@ fn builtin_table_cast(args: Vec<Value>) -> Result<Value> {
         )
     })?;
 
-    let mut new_rows = t.rows.clone();
+    let mut new_rows = t.rows.to_vec();
     for row in &mut new_rows {
         if let Some(val) = row.get(ci).cloned() {
             row[ci] = match target_type.as_str() {

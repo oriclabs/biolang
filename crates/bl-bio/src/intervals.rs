@@ -117,7 +117,7 @@ fn builtin_intersect(args: Vec<Value>) -> Result<Value> {
     let b_intervals = table_to_intervals(b, bci, bsi, bei);
 
     let mut result_rows: Vec<Vec<Value>> = Vec::new();
-    for arow in &a.rows {
+    for arow in a.rows.iter() {
         if let Some((achrom, astart, aend)) = row_interval(arow, aci, asi, aei) {
             let a_iv = to_genomic(&achrom, astart, aend);
             if b_intervals
@@ -154,7 +154,7 @@ fn builtin_subtract(args: Vec<Value>) -> Result<Value> {
     let b_intervals = table_to_intervals(b, bci, bsi, bei);
 
     let mut result_rows: Vec<Vec<Value>> = Vec::new();
-    for arow in &a.rows {
+    for arow in a.rows.iter() {
         if let Some((achrom, astart, aend)) = row_interval(arow, aci, asi, aei) {
             let a_iv = to_genomic(&achrom, astart, aend);
             if !b_intervals
@@ -189,7 +189,7 @@ fn builtin_closest(args: Vec<Value>) -> Result<Value> {
     // Map distances back to rows (distances are indexed by position in a_intervals,
     // which matches filtered rows that had valid intervals)
     let mut dist_iter = distances.into_iter();
-    for arow in &a.rows {
+    for arow in a.rows.iter() {
         if row_interval(arow, aci, asi, aei).is_some() {
             let (_idx, dist) = dist_iter.next().unwrap();
             let mut row = arow.to_vec();

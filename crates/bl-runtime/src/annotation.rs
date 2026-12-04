@@ -227,7 +227,7 @@ fn builtin_gene_bodies(args: Vec<Value>) -> Result<Value> {
     }
 
     let mut genes: HashMap<String, GeneInfo> = HashMap::new();
-    for row in &t.rows {
+    for row in t.rows.iter() {
         let gene_id = str_val(&row[ci_gene_id]).to_string();
         if gene_id.is_empty() {
             continue;
@@ -380,11 +380,11 @@ fn builtin_interval_overlap(args: Vec<Value>) -> Result<Value> {
     }
 
     let mut rows: Vec<Vec<Value>> = vec![];
-    for qrow in &query.rows {
+    for qrow in query.rows.iter() {
         let qchrom = str_val(&qrow[qc_chrom]);
         let qstart = to_i64(&qrow[qc_start]);
         let qend = to_i64(&qrow[qc_end]);
-        for srow in &subject.rows {
+        for srow in subject.rows.iter() {
             let schrom = str_val(&srow[sc_chrom]);
             let sstart = to_i64(&srow[sc_start]);
             let send = to_i64(&srow[sc_end]);
@@ -428,7 +428,7 @@ fn builtin_annotate_peaks(args: Vec<Value>) -> Result<Value> {
     }
     let mut genes: Vec<Gene> = Vec::new();
     let mut by_id: HashMap<(String, String), usize> = HashMap::new();
-    for row in &gtf.rows {
+    for row in gtf.rows.iter() {
         let gene_id = str_val(&row[gc_gene_id]).to_string();
         if gene_id.is_empty() {
             continue;
@@ -532,7 +532,7 @@ fn builtin_gene_id_map(args: Vec<Value>) -> Result<Value> {
     let ci_gene_name = require_col(t, "gene_name", "gene_id_map")?;
 
     let mut seen: HashMap<String, String> = HashMap::new();
-    for row in &t.rows {
+    for row in t.rows.iter() {
         let gid = str_val(&row[ci_gene_id]).to_string();
         let name = str_val(&row[ci_gene_name]).to_string();
         if !gid.is_empty() {

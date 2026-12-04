@@ -192,7 +192,11 @@ pub enum FutureState {
 #[derive(Debug, Clone)]
 pub struct Table {
     pub columns: Vec<String>,
-    pub rows: Vec<Vec<Value>>,
+    /// Shared, so passing a table to a function or binding it to another
+    /// name copies a pointer, not every row. Read through it as a `Vec`;
+    /// to change rows use [`Table::rows_mut`], which copies them first only
+    /// if another table still shares them.
+    pub rows: Arc<Vec<Vec<Value>>>,
     /// Max display width per column (None = default 40).
     pub max_col_width: Option<usize>,
 }
@@ -213,7 +217,7 @@ impl Table {
                 let mut saw_str = false;
                 let mut saw_bool = false;
                 let mut saw_other = false;
-                for row in &self.rows {
+                for row in self.rows.iter() {
                     match row.get(index) {
                         None | Some(Value::Nil) => {}
                         Some(Value::Int(_)) => saw_int = true,
@@ -237,7 +241,26 @@ impl Table {
             .collect()
     }
 
+    /// The rows, to change in place.
+    pub fn rows_mut(&mut self) -> &mut Vec<Vec<Value>> {
+        Arc::make_mut(&mut self.rows)
+    }
+
+    /// The rows by value: taken without copying when no other table shares them.
+    pub fn into_rows(self) -> Vec<Vec<Value>> {
+        Arc::try_unwrap(self.rows).unwrap_or_else(|shared| (*shared).clone())
+    }
+
     pub fn new(columns: Vec<String>, rows: Vec<Vec<Value>>) -> Self {
+        Self {
+            columns,
+            rows: Arc::new(rows),
+            max_col_width: None,
+        }
+    }
+
+    /// A table over rows another table already holds, without copying them.
+    pub fn shared(columns: Vec<String>, rows: Arc<Vec<Vec<Value>>>) -> Self {
         Self {
             columns,
             rows,
@@ -248,7 +271,7 @@ impl Table {
     pub fn empty() -> Self {
         Self {
             columns: Vec::new(),
-            rows: Vec::new(),
+            rows: Arc::new(Vec::new()),
             max_col_width: None,
         }
     }
@@ -305,7 +328,7 @@ impl Table {
 
         Self {
             columns,
-            rows,
+            rows: Arc::new(rows),
             max_col_width: None,
         }
     }
@@ -1063,5 +1086,47 @@ mod single_line_cell_tests {
             !rendered.contains("\n\n>"),
             "a raw newline survived into the table:\n{rendered}"
         );
+    }
+}
+
+#[cfg(test)]
+mod layout_tests {
+    use super::*;
+
+    fn big_table() -> Table {
+        let rows = (0..1000).map(|i| vec![Value::Int(i), Value::Str(format!("row{i}"))]).collect();
+        Table::new(vec!["n".into(), "name".into()], rows)
+    }
+
+    #[test]
+    fn copying_a_table_shares_its_rows() {
+        let original = Value::Table(big_table());
+        let copy = original.clone();
+        let (Value::Table(a), Value::Table(b)) = (&original, &copy) else { unreachable!() };
+        assert!(Arc::ptr_eq(&a.rows, &b.rows), "the rows were copied");
+    }
+
+    #[test]
+    fn changing_a_copy_leaves_the_original_alone() {
+        let original = big_table();
+        let mut copy = original.clone();
+        copy.rows_mut()[0][0] = Value::Int(-1);
+        copy.rows_mut().truncate(10);
+        assert_eq!(original.rows.len(), 1000);
+        assert!(matches!(original.rows[0][0], Value::Int(0)));
+        assert!(matches!(copy.rows[0][0], Value::Int(-1)));
+    }
+
+    #[test]
+    fn rows_are_taken_without_copying_when_nothing_else_holds_them() {
+        let table = big_table();
+        let first_row = table.rows[0].as_ptr();
+        let rows = table.into_rows();
+        assert_eq!(rows[0].as_ptr(), first_row);
+
+        let shared = big_table();
+        let keep = shared.clone();
+        assert_eq!(shared.into_rows().len(), 1000);
+        assert_eq!(keep.rows.len(), 1000);
     }
 }

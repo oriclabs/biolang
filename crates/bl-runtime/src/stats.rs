@@ -1025,7 +1025,7 @@ fn builtin_summary(args: Vec<Value>) -> Result<Value> {
         let mut first_type: Option<String> = None;
         let mut all_same_type = true;
 
-        for row in &table.rows {
+        for row in table.rows.iter() {
             let val = &row[ci];
             if !matches!(val, Value::Nil) {
                 count += 1;
@@ -3186,7 +3186,7 @@ fn builtin_cox_ph(args: Vec<Value>) -> Result<Value> {
     };
     // covariates: Table or List of Lists, one row per subject
     let covariate_rows: Vec<Vec<Value>> = match &args[2] {
-        Value::Table(t) => t.rows.clone(),
+        Value::Table(t) => t.rows.to_vec(),
         Value::List(items) => items
             .iter()
             .map(|v| match v {

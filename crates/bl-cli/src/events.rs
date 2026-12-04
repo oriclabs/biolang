@@ -195,7 +195,7 @@ fn write_full_result(value: &Value, directory: &Path) -> Option<(String, &'stati
             let path = directory.join("table-1.jsonl");
             let file = File::create(&path).ok()?;
             let mut writer = BufWriter::new(file);
-            for row in &table.rows {
+            for row in table.rows.iter() {
                 let values = row
                     .iter()
                     .map(|value| value_to_json_inner(value, 1))
