@@ -2304,6 +2304,9 @@ pub fn kruskal_wallis_test(groups: &[Vec<f64>]) -> Result<KruskalWallisResult, S
     let df = groups.len() - 1;
     let p_value = chi_square_sf(h_stat, df);
     let epsilon_squared = if all_values.len() > groups.len() {
+        // The rank analogue of ANOVA's adjusted effect size. Some texts give
+        // epsilon squared as H / (n - 1) instead; this is the form the
+        // package's R validation pins.
         (h_stat - groups.len() as f64 + 1.0) / (all_values.len() as f64 - groups.len() as f64)
     } else {
         f64::NAN
@@ -2740,10 +2743,14 @@ pub fn kolmogorov_smirnov(sample1: &[f64], sample2: &[f64]) -> Result<KsTestResu
     while i < n1 || j < n2 {
         let v1 = if i < n1 { sorted1[i] } else { f64::INFINITY };
         let v2 = if j < n2 { sorted2[j] } else { f64::INFINITY };
-        if v1 <= v2 {
+        // Step past every copy of the next value in both samples before
+        // measuring. Stepping one copy at a time measured the gap partway
+        // through a run of equal values, which overstated the statistic.
+        let v = v1.min(v2);
+        while i < n1 && sorted1[i] == v {
             i += 1;
         }
-        if v2 <= v1 {
+        while j < n2 && sorted2[j] == v {
             j += 1;
         }
         let f1 = i as f64 / n1 as f64;
@@ -2754,22 +2761,54 @@ pub fn kolmogorov_smirnov(sample1: &[f64], sample2: &[f64]) -> Result<KsTestResu
         }
     }
 
-    // Asymptotic p-value approximation
-    let en = ((n1 * n2) as f64 / (n1 + n2) as f64).sqrt();
-    let lambda = (en + 0.12 + 0.11 / en) * d_max;
-    let mut p_value = 0.0;
-    for k in 1..=100 {
-        let term = (-2.0 * (k as f64 * lambda).powi(2)).exp();
-        if k % 2 == 0 {
-            p_value -= term;
-        } else {
-            p_value += term;
+    // Exact for small samples, as in R's ks.test; otherwise the limiting
+    // Kolmogorov distribution. The limiting form was used for every sample
+    // before, with a small-sample correction that put p at 0.007 for two
+    // samples of ten whose exact value is 0.012.
+    let p_value = if n1 * n2 < 10_000 {
+        // Count the paths of the two empirical distributions that never
+        // separate by as much as the observed statistic. Within a run of
+        // equal values the order is arbitrary, so the distance is only
+        // checked where a run ends.
+        let mut pooled: Vec<f64> = sorted1.iter().chain(sorted2.iter()).copied().collect();
+        pooled.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        let total = n1 + n2;
+        let run_ends = |k: usize| k == total || (k > 0 && pooled[k - 1] != pooled[k]);
+        let (mf, nf) = (n1 as f64, n2 as f64);
+        let q = (0.5 + (d_max * mf * nf - 1e-7).floor()) / (mf * nf);
+        let mut u = vec![0.0f64; n2 + 1];
+        u[0] = 1.0;
+        for j in 1..=n2 {
+            u[j] = if j as f64 / nf > q && run_ends(j) { 0.0 } else { u[j - 1] };
         }
-        if term.abs() < 1e-15 {
-            break;
+        for i in 1..=n1 {
+            let w = i as f64 / (i + n2) as f64;
+            u[0] = if i as f64 / mf > q && run_ends(i) { 0.0 } else { w * u[0] };
+            for j in 1..=n2 {
+                u[j] = if (i as f64 / mf - j as f64 / nf).abs() > q && run_ends(i + j) {
+                    0.0
+                } else {
+                    w * u[j] + u[j - 1]
+                };
+            }
         }
-    }
-    let p_value = (2.0 * p_value).clamp(0.0, 1.0);
+        (1.0 - u[n2]).clamp(0.0, 1.0)
+    } else {
+        let lambda = ((n1 * n2) as f64 / (n1 + n2) as f64).sqrt() * d_max;
+        let mut tail = 0.0;
+        for k in 1..=100 {
+            let term = (-2.0 * (k as f64 * lambda).powi(2)).exp();
+            if k % 2 == 0 {
+                tail -= term;
+            } else {
+                tail += term;
+            }
+            if term.abs() < 1e-15 {
+                break;
+            }
+        }
+        (2.0 * tail).clamp(0.0, 1.0)
+    };
     Ok(KsTestResult {
         statistic: d_max,
         p_value,
@@ -2819,7 +2858,7 @@ pub fn kaplan_meier(times: &[f64], events: &[bool]) -> Result<KaplanMeierResult,
                 var_sum += d_f / (n * (n - d_f));
             }
             let se = s * var_sum.sqrt();
-            let z = 1.96;
+            let z = normal_quantile(0.975);
             result_times.push(t);
             survival.push(s);
             ci_lower.push((s - z * se).max(0.0));
@@ -3073,7 +3112,9 @@ pub fn cox_ph(
             continue;
         }
         for j in 0..n {
-            if time[j] > time[i] {
+            // A subject still being followed at the moment i has the event
+            // outlived i, whether they left later or were censored then.
+            if time[j] > time[i] || (time[j] == time[i] && !event[j]) {
                 total += 1;
                 if eta[i] > eta[j] {
                     concordant += 1.0;
@@ -3398,7 +3439,7 @@ pub fn normal_pdf(x: f64) -> f64 {
 }
 
 /// Lanczos approximation to log-gamma.
-pub(crate) fn ln_gamma(x: f64) -> f64 {
+pub fn ln_gamma(x: f64) -> f64 {
     if x <= 0.0 {
         return 0.0;
     }

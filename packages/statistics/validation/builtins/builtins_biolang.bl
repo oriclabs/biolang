@@ -1,0 +1,78 @@
+import "statistics" as stat
+fn emit(prefix, v) {
+  let t = type(v)
+  if t == "Float" || t == "Int" {
+    print("@" + prefix + " " + str(v) + "\n")
+  } else if t == "Record" {
+    for k in keys(v) { emit(prefix + "." + k, v[k]) }
+  } else if t == "List" {
+    let i = 0
+    for item in v {
+      emit(prefix + "." + str(i), item)
+      i = i + 1
+    }
+  }
+}
+fn run(name, f) {
+  let r = try { f() } catch e { nil }
+  if r == nil { print("!" + name + " failed" + "\n") }
+  emit(name, r)
+}
+let a = [5.1, 4.9, 6.2, 5.8, 6.0, 5.5, 5.3, 6.7, 4.4, 5.9]
+let b = [6.3, 5.8, 7.1, 6.0, 6.9, 6.6, 5.2, 7.4, 5.5, 6.1]
+let c = [7.0, 6.1, 7.9, 6.4, 7.2, 8.1, 6.8, 7.7, 6.0, 7.3]
+let u = [1.2, 3.4, 2.2, 5.9, 4.1, 7.7, 6.3, 9.8, 8.0, 11.5, 10.1, 3.3]
+let w = [2.1, 2.9, 4.0, 4.4, 6.5, 6.1, 9.2, 8.3, 10.9, 9.9, 13.2, 5.0]
+run("ttest", || ttest(a, b))
+run("ttest_paired", || ttest_paired(a, b))
+run("ttest_one", || ttest_one(a, 5.0))
+run("anova", || anova([a, b, c]))
+run("kruskal", || kruskal_wallis([a, b, c]))
+run("tukey", || tukey_hsd([a, b, c]).comparisons)
+run("pairwise", || pairwise_ttest([a, b, c]).comparisons)
+run("chisq_gof", || chi_square([20, 30, 50], [25, 25, 50]))
+run("chisq_cont", || chi_square_contingency([[12, 5, 9], [7, 14, 11]]))
+run("chisq_2x2", || chi_square_contingency([[12, 5], [7, 14]]))
+run("mh", || breslow_day_test([[[10, 20], [15, 25]], [[8, 12], [20, 30]], [[15, 9], [11, 14]]]))
+run("fisher", || fisher_exact(8, 2, 1, 5))
+run("wilcoxon", || wilcoxon(a, b))
+run("wilcoxon_paired", || wilcoxon_paired(u, w))
+run("lm1", || lm(u, w))
+run("ks", || ks_test(a, c))
+run("spearman", || spearman(u, w))
+run("kendall", || kendall(u, w))
+run("spearman_ties", || spearman(a, b))
+run("cor", || cor(a, b))
+let st = [5, 8, 12, 15, 20, 22, 30, 31, 40, 44, 51, 60]
+let se = [1, 1, 0, 1, 1, 0, 1, 1, 1, 0, 1, 1]
+run("km", || kaplan_meier(st, se))
+run("logrank", || log_rank_test([5, 8, 12, 15, 20, 26], [1, 1, 0, 1, 1, 1], [9, 14, 22, 30, 31, 40], [1, 0, 1, 1, 0, 1]))
+run("meta_fixed", || meta_analysis([0.2, 0.9, -0.3, 0.4], [0.04, 0.09, 0.02, 0.06]))
+run("meta_random", || meta_analysis([0.2, 0.9, -0.3, 0.4], [0.04, 0.09, 0.02, 0.06], "random"))
+run("power_t_n", || power_t_test(0.5, 0.05, 0.8))
+run("power_t_power", || power_t_test(0.5, 0.05, 0.8, {n: 20}))
+run("power_prop_power", || power_prop_test(0.3, 0.5, {n: 50}))
+run("power_prop_n", || power_prop_test(0.3, 0.5, {power: 0.9}))
+run("power_analysis", || power_analysis(0.5, 0.05, 0.8))
+run("hw", || hardy_weinberg(30, 50, 20))
+run("desc", || {mean: mean(u), median: median(u), sd: stdev(u), var: variance(u), q10: quantile(u, 0.1), q25: quantile(u, 0.25), q75: quantile(u, 0.75), q90: quantile(u, 0.9)})
+run("dist", || {dbinom: dbinom(3, 10, 0.4), pbinom: pbinom(3, 10, 0.4), dpois: dpois(3, 2.5), ppois: ppois(3, 2.5), dexp: dexp(1.2, 0.7), pexp: pexp(1.2, 0.7), dunif: dunif(0.3, 0, 2), punif: punif(0.3, 0, 2), dnorm: dnorm(1.3, 1, 2), pnorm: pnorm(1.3, 1, 2), qnorm: qnorm(0.83, 1, 2), qnorm_tail: qnorm(0.0001), pnorm_tail: pnorm(-6.5), pt: pt(1.7, 7), pt_neg: pt(-3.2, 2.5), qt: qt(0.9, 7), qt_small: qt(0.975, 1), qt_tail: qt(0.0005, 30), dbinom_big: dbinom(400, 1000, 0.4), ppois_big: ppois(120, 100.0), pbinom_big: pbinom(380, 1000, 0.4)})
+let ps = [0.01, 0.04, 0.03, 0.2, 0.001, 0.5, 0.04]
+for m in ["holm", "bonferroni", "BH", "fdr", "hochberg", "BY", "hommel"] { run("padj_" + m, || p_adjust(ps, m)) }
+let d = table({y: [21.0, 22.8, 21.4, 18.7, 18.1, 14.3, 24.4, 22.8, 19.2, 17.8, 16.4, 30.4, 33.9, 21.5, 15.5], wt: [2.62, 2.32, 3.215, 3.44, 3.46, 3.57, 3.19, 3.15, 3.44, 3.44, 4.07, 1.615, 1.835, 2.465, 3.52], hp: [110, 93, 110, 175, 105, 245, 62, 95, 123, 123, 180, 52, 65, 97, 150], am: [1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0], k: [3, 1, 2, 6, 2, 9, 0, 1, 4, 3, 7, 0, 1, 2, 5]})
+run("lm2", || lm("y ~ wt + hp", d))
+run("lm1t", || lm("y ~ wt", d))
+let g = table({y: [0, 0, 1, 0, 1, 0, 1, 1, 0, 1, 1, 0, 1, 0, 1, 1], a: [1, 2, 3, 4, 5, 6, 7, 8, 2, 9, 4, 6, 3, 1, 8, 5], b: [0.5, 1.5, 0.2, 2.5, 1.0, 3.0, 2.0, 0.7, 1.9, 1.1, 2.2, 0.9, 3.0, 2.4, 0.3, 1.6]})
+run("glm_bin2", || glm("y ~ a + b", g, "binomial"))
+run("glm_bin1", || glm("y ~ a", g, "binomial"))
+run("glm_pois2", || glm("k ~ wt + hp", d, "poisson"))
+run("glm_pois1", || glm("k ~ hp", d, "poisson"))
+run("cox", || cox_ph(st, se, [[51, 0], [62, 0], [57, 1], [70, 1], [45, 1], [66, 1], [54, 0], [73, 1], [49, 0], [58, 1], [61, 0], [47, 1]]))
+run("cox_ties", || cox_ph([5, 5, 8, 8, 8, 12, 15, 15, 20, 22], [1, 1, 1, 0, 1, 1, 1, 1, 0, 1], [[51], [62], [57], [70], [45], [66], [54], [73], [49], [58]]))
+run("prop_ci", || stat.proportion_ci(9, 10, {}))
+run("prop_ci2", || stat.proportion_ci(37, 120, {}))
+run("mean_ci", || stat.mean_ci(u, {}))
+run("risk", || stat.risk_comparison(12, 5, 7, 14, {}))
+run("kappa", || stat.kappa([[20, 5, 2], [3, 15, 4], [1, 6, 18]], {}))
+run("loa", || stat.limits_of_agreement(u, w, {}))
+run("pred_int", || stat.prediction_interval([0.2, 0.9, -0.3, 0.4, 0.6], [0.04, 0.09, 0.02, 0.06, 0.05], {}))

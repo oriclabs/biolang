@@ -3332,7 +3332,7 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
     ),
     ("wilcoxon", "wilcoxon(list1, list2) → Record{u_statistic,p_value,effect_size}", "stats"),
     ("wilcoxon_paired", "wilcoxon_paired(before, after, options?) → Record{v_statistic,p_value,effect_size}", "stats"),
-    ("p_adjust", "p_adjust(pvals, method) → List", "stats"),
+    ("p_adjust", "p_adjust(pvals, method) → List; method is bh, by, bonferroni, holm, hochberg or hommel", "stats"),
     ("normalize", "normalize(list, method) → List", "stats"),
     ("predictive_train", "predictive_train(table, {target,method,seed,resamples,...}?) → Record{parameters,metrics,tuning,resamples,importance}", "stats"),
     ("predictive_predict", "predictive_predict(model, table, {type: \"class\"|\"prob\"|\"both\"}?) → List|Table", "stats"),

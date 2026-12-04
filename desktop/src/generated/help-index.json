@@ -9612,12 +9612,12 @@
       "category": "stats",
       "collection": "Runtime builtins",
       "summary": "Multiple testing correction (default: Benjamini-Hochberg)",
-      "body": "# p_adjust\n\nMultiple testing correction (default: Benjamini-Hochberg)\n\n## Signature\n\n```biolang\np_adjust(pvals, method) → List\n```\n\n## Example\n\n```biolang\np_adjust([0.01, 0.04, 0.5], \"bh\")  # → adjusted p-values\n```\n\n**Returns:** `List`\n\n**Arity:** exact, minimum 2, maximum 2",
-      "signature": "p_adjust(pvals, method) → List",
+      "body": "# p_adjust\n\nMultiple testing correction (default: Benjamini-Hochberg)\n\n## Signature\n\n```biolang\np_adjust(pvals, method) → List; method is bh, by, bonferroni, holm, hochberg or hommel\n```\n\n## Example\n\n```biolang\np_adjust([0.01, 0.04, 0.5], \"bh\")  # → adjusted p-values\n```\n\n**Returns:** `List`\n\n**Arity:** exact, minimum 2, maximum 2",
+      "signature": "p_adjust(pvals, method) → List; method is bh, by, bonferroni, holm, hochberg or hommel",
       "example": "p_adjust([0.01, 0.04, 0.5], \"bh\")  # → adjusted p-values",
       "returnType": "List",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "p_adjust p_adjust(pvals, method) → list stats multiple testing correction (default: benjamini-hochberg)"
+      "keywords": "p_adjust p_adjust(pvals, method) → list; method is bh, by, bonferroni, holm, hochberg or hommel stats multiple testing correction (default: benjamini-hochberg)"
     },
     {
       "id": "builtin:pad_left",

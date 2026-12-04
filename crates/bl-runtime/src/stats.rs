@@ -2522,6 +2522,57 @@ fn builtin_wilcoxon_paired(args: Vec<Value>) -> Result<Value> {
     ]))
 }
 
+/// A step-up adjustment: each sorted p-value times `factor(rank, n)`, made
+/// monotone from the largest down and capped at 1. Hochberg and
+/// Benjamini-Yekutieli differ only in the factor.
+fn step_up_adjust(p: &[f64], factor: impl Fn(usize, usize) -> f64) -> Vec<f64> {
+    let n = p.len();
+    let mut order: Vec<usize> = (0..n).collect();
+    order.sort_by(|&a, &b| p[a].partial_cmp(&p[b]).unwrap_or(std::cmp::Ordering::Equal));
+    let mut adjusted = vec![0.0; n];
+    let mut running = f64::INFINITY;
+    for rank in (1..=n).rev() {
+        let index = order[rank - 1];
+        running = running.min(p[index] * factor(rank, n));
+        adjusted[index] = running.min(1.0);
+    }
+    adjusted
+}
+
+/// Hommel's adjustment, following the algorithm in R's `p.adjust`.
+fn hommel_adjust(p: &[f64]) -> Vec<f64> {
+    let n = p.len();
+    let mut order: Vec<usize> = (0..n).collect();
+    order.sort_by(|&a, &b| p[a].partial_cmp(&p[b]).unwrap_or(std::cmp::Ordering::Equal));
+    let sorted: Vec<f64> = order.iter().map(|&i| p[i]).collect();
+    let start = (0..n)
+        .map(|i| n as f64 * sorted[i] / (i + 1) as f64)
+        .fold(f64::INFINITY, f64::min);
+    let mut q = vec![start; n];
+    let mut pa = vec![start; n];
+    for m in (2..n).rev() {
+        let split = n - m + 1; // the first `split` sorted values are the small ones
+        let q1 = (0..m - 1)
+            .map(|k| m as f64 * sorted[split + k] / (k + 2) as f64)
+            .fold(f64::INFINITY, f64::min);
+        for i in 0..split {
+            q[i] = (m as f64 * sorted[i]).min(q1);
+        }
+        let last_small = q[split - 1];
+        for value in q.iter_mut().skip(split) {
+            *value = last_small;
+        }
+        for i in 0..n {
+            pa[i] = pa[i].max(q[i]);
+        }
+    }
+    let mut adjusted = vec![0.0; n];
+    for (rank, &index) in order.iter().enumerate() {
+        adjusted[index] = pa[rank].max(sorted[rank]).min(1.0);
+    }
+    adjusted
+}
+
 fn builtin_p_adjust(args: Vec<Value>) -> Result<Value> {
     let pvals = require_num_list(&args[0], "p_adjust")?;
     let method = require_str(&args[1], "p_adjust")?;
@@ -2536,11 +2587,17 @@ fn builtin_p_adjust(args: Vec<Value>) -> Result<Value> {
         "holm" => {
             bl_core::bio_core::stats_ops::holm_bonferroni_correction(&pvals).adjusted_p_values
         }
+        "hochberg" => step_up_adjust(&pvals, |rank, n| (n - rank + 1) as f64),
+        "by" | "BY" => {
+            let harmonic: f64 = (1..=pvals.len()).map(|i| 1.0 / i as f64).sum();
+            step_up_adjust(&pvals, |rank, n| harmonic * n as f64 / rank as f64)
+        }
+        "hommel" => hommel_adjust(&pvals),
         _ => {
             return Err(BioLangError::runtime(
                 ErrorKind::TypeError,
                 format!(
-                    "p_adjust() unknown method '{method}', expected 'bh', 'bonferroni', or 'holm'"
+                    "p_adjust() unknown method '{method}', expected 'bh', 'by', 'bonferroni', 'holm', 'hochberg' or 'hommel'"
                 ),
                 None,
             ))
@@ -3742,7 +3799,9 @@ pub(crate) fn poisson_regression(y: &[f64], x: &[Vec<f64>]) -> std::result::Resu
                     .map(|(xi, bi)| xi * bi)
                     .sum::<f64>();
             let mu = eta.exp().max(1e-15);
-            y[i] * mu.ln() - mu
+            // The full Poisson log likelihood, log(y!) included. Without it
+            // the AIC is not on the scale of any other model's.
+            y[i] * mu.ln() - mu - bl_core::bio_core::stats_ops::ln_gamma(y[i] + 1.0)
         })
         .sum();
     let aic = -2.0 * ll + 2.0 * p as f64;
@@ -5620,8 +5679,6 @@ fn builtin_power_analysis(args: Vec<Value>) -> Result<Value> {
         ));
     }
 
-    let z_alpha = bl_core::bio_core::stats_ops::normal_quantile(1.0 - alpha / 2.0);
-
     match (&power_arg, &n_arg) {
         // power is nil: compute n
         (Value::Nil, _) | (_, _) if matches!(n_arg, Value::Nil) => {
@@ -5636,9 +5693,18 @@ fn builtin_power_analysis(args: Vec<Value>) -> Result<Value> {
                     None,
                 ));
             }
-            let z_beta = bl_core::bio_core::stats_ops::normal_quantile(power);
-            let n_raw = 2.0 * ((z_alpha + z_beta) / effect_size).powi(2);
-            let n = n_raw.ceil() as i64;
+            // The same noncentral-t calculation as power_t_test(). The normal
+            // approximation used here before asked for one subject per
+            // group too few at the usual settings (63 where the answer is 64).
+            let exact = builtin_power_t_test(vec![
+                Value::Float(effect_size),
+                Value::Float(alpha),
+                Value::Float(power),
+            ])?;
+            let n = match &exact {
+                Value::Record(fields) => fields.get("n").and_then(to_f64).unwrap_or(f64::NAN),
+                _ => f64::NAN,
+            } as i64;
             Ok(make_record(vec![
                 ("effect_size", Value::Float(effect_size)),
                 ("alpha", Value::Float(alpha)),
@@ -5659,8 +5725,16 @@ fn builtin_power_analysis(args: Vec<Value>) -> Result<Value> {
                     None,
                 ));
             }
-            let z_beta_raw = effect_size * (n / 2.0).sqrt() - z_alpha;
-            let power = bl_core::bio_core::stats_ops::normal_cdf(z_beta_raw);
+            let exact = builtin_power_t_test(vec![
+                Value::Float(effect_size),
+                Value::Float(alpha),
+                Value::Float(0.8),
+                make_record(vec![("n", Value::Float(n))]),
+            ])?;
+            let power = match &exact {
+                Value::Record(fields) => fields.get("power").and_then(to_f64).unwrap_or(f64::NAN),
+                _ => f64::NAN,
+            };
             Ok(make_record(vec![
                 ("effect_size", Value::Float(effect_size)),
                 ("alpha", Value::Float(alpha)),

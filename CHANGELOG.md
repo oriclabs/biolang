@@ -13,6 +13,12 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **`p_adjust` gains `"hochberg"`, `"hommel"` and `"by"`**
+  (Benjamini-Yekutieli), matching R's `p.adjust`.
+- **Every statistical builtin is now checked against R.**
+  `packages/statistics/validation/builtins` runs about sixty calls beside
+  R 4.6.1 and compares 355 values to one part in a million. Its README lists
+  the places where BioLang follows a different convention from R's default.
 - **`to_newick(tree)`** writes the tree `neighbor_joining()` returns as Newick
   text, and **`phylo_tree()` now draws that tree directly**. Until now nothing
   produced Newick and `phylo_tree()` read nothing else, so the path from a
@@ -34,6 +40,20 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Poisson `glm` reported the wrong AIC.** The log likelihood left out
+  log(y!), so the AIC was often negative and could not be compared with any
+  other model's. It now matches R's `AIC()`.
+- **`ks_test` p-values were off for small samples, and the statistic was too
+  large when values repeat.** Two samples of ten gave p = 0.007 where the
+  exact value is 0.012. Samples with fewer than 10,000 pairs now get the
+  exact p-value, as in R's `ks.test`; larger ones use the limiting
+  distribution without the small-sample correction.
+- **`cox_ph` concordance ignored a subject censored at the moment another had
+  the event.** That subject outlived the other, so the pair counts.
+- **`kaplan_meier` intervals used 1.96** where the normal quantile is 1.959964.
+- **`power_analysis` asked for too few subjects.** It used a normal
+  approximation (63 per group where the answer is 64). It now gives the same
+  answer as `power_t_test`.
 - **`lm`, `glm` and `cox_ph` read a missing value as zero.** A blank cell in
   a predictor column was fitted as 0.0, with no warning, so one missing age
   became a newborn and moved every coefficient. A fit now uses the rows where

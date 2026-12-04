@@ -11756,7 +11756,7 @@
     },
     {
       "name": "p_adjust",
-      "signature": "p_adjust(pvals, method) → List",
+      "signature": "p_adjust(pvals, method) → List; method is bh, by, bonferroni, holm, hochberg or hommel",
       "category": "stats",
       "summary": "BioLang stats builtin.",
       "parameters": [
