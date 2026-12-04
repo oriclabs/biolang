@@ -46,6 +46,8 @@ export const WASM_EMBEDDED_FILES = [
   "packages/statistics/src/correction.bl",
   "packages/statistics/src/explore.bl",
   "packages/statistics/src/tasks.bl",
+  "packages/statistics/src/intervals.bl",
+  "packages/statistics/src/bayes.bl",
 ];
 
 function walk(directory, out) {

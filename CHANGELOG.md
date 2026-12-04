@@ -131,6 +131,10 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **`import "statistics"` failed in the browser.** The Workbench, Playground
+  and notebook runtime compiled in only five of the package's files, so the
+  import stopped at the first missing one. All seven are now included, and a
+  test fails if a file is added without being registered.
 - **Domain builtins that read bad input as good data.** `parse_vdj`,
   `parse_sumstats` and `parse_newick` raise an error for input they cannot
   read (no known columns, unbalanced parentheses) and return nil for missing

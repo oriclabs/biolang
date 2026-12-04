@@ -70,6 +70,14 @@ fn browser_interpreter() -> Interpreter {
         "statistics/src/tasks",
         include_str!("../../../packages/statistics/src/tasks.bl"),
     );
+    interpreter.register_virtual_module(
+        "statistics/src/intervals",
+        include_str!("../../../packages/statistics/src/intervals.bl"),
+    );
+    interpreter.register_virtual_module(
+        "statistics/src/bayes",
+        include_str!("../../../packages/statistics/src/bayes.bl"),
+    );
     interpreter
 }
 
@@ -1726,6 +1734,32 @@ pub fn qc_metrics(kind: &str, text: &str) -> String {
     match bl_qc::metrics_for(kind, text) {
         Some(metrics) => serde_json::to_string(&metrics).unwrap_or_else(|_| "null".into()),
         None => "null".into(),
+    }
+}
+
+#[cfg(test)]
+mod embedded_package_tests {
+    /// Every file of the statistics package must be compiled in: the browser
+    /// has no disk to load a missing one from, so `import "statistics"` fails
+    /// as a whole if `mod.bl` imports a file that was not registered.
+    #[test]
+    fn every_statistics_source_file_is_registered() {
+        let source = include_str!("lib.rs");
+        let fingerprint = include_str!("../../../scripts/lib/wasm-fingerprint.mjs");
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../packages/statistics/src");
+        let mut checked = 0;
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let name = entry.unwrap().file_name().into_string().unwrap();
+            if !name.ends_with(".bl") {
+                continue;
+            }
+            let include = format!("include_str!(\"../../../packages/statistics/src/{name}\")");
+            assert!(source.contains(&include), "{name} is not registered in browser_interpreter()");
+            let listed = format!("\"packages/statistics/src/{name}\"");
+            assert!(fingerprint.contains(&listed), "{name} is missing from WASM_EMBEDDED_FILES");
+            checked += 1;
+        }
+        assert!(checked >= 7);
     }
 }
 
