@@ -3355,7 +3355,7 @@
           "summary": "BioLang package function bh.",
           "fields": [],
           "sourcePath": "packages/statistics/src/mod.bl",
-          "line": 20
+          "line": 22
         },
         {
           "name": "bonferroni",
@@ -3363,7 +3363,7 @@
           "summary": "BioLang package function bonferroni.",
           "fields": [],
           "sourcePath": "packages/statistics/src/mod.bl",
-          "line": 21
+          "line": 23
         },
         {
           "name": "bootstrap",
@@ -3371,7 +3371,7 @@
           "summary": "BioLang package function bootstrap.",
           "fields": [],
           "sourcePath": "packages/statistics/src/mod.bl",
-          "line": 27
+          "line": 29
         },
         {
           "name": "chi2",
@@ -3379,7 +3379,7 @@
           "summary": "BioLang package function chi2.",
           "fields": [],
           "sourcePath": "packages/statistics/src/mod.bl",
-          "line": 25
+          "line": 27
         },
         {
           "name": "explain",
@@ -3387,7 +3387,7 @@
           "summary": "BioLang package function explain.",
           "fields": [],
           "sourcePath": "packages/statistics/src/mod.bl",
-          "line": 38
+          "line": 40
         },
         {
           "name": "explain_task",
@@ -3395,7 +3395,7 @@
           "summary": "BioLang package function explain_task.",
           "fields": [],
           "sourcePath": "packages/statistics/src/mod.bl",
-          "line": 99
+          "line": 101
         },
         {
           "name": "fisher",
@@ -3403,7 +3403,7 @@
           "summary": "BioLang package function fisher.",
           "fields": [],
           "sourcePath": "packages/statistics/src/mod.bl",
-          "line": 24
+          "line": 26
         },
         {
           "name": "inflation",
@@ -3411,7 +3411,7 @@
           "summary": "BioLang package function inflation.",
           "fields": [],
           "sourcePath": "packages/statistics/src/mod.bl",
-          "line": 22
+          "line": 24
         },
         {
           "name": "pearson",
@@ -3419,7 +3419,7 @@
           "summary": "BioLang package function pearson.",
           "fields": [],
           "sourcePath": "packages/statistics/src/mod.bl",
-          "line": 28
+          "line": 30
         },
         {
           "name": "permtest",
@@ -3427,7 +3427,7 @@
           "summary": "BioLang package function permtest.",
           "fields": [],
           "sourcePath": "packages/statistics/src/mod.bl",
-          "line": 26
+          "line": 28
         },
         {
           "name": "significant",
@@ -3435,7 +3435,7 @@
           "summary": "BioLang package function significant.",
           "fields": [],
           "sourcePath": "packages/statistics/src/mod.bl",
-          "line": 23
+          "line": 25
         },
         {
           "name": "task_catalog",
@@ -3443,7 +3443,7 @@
           "summary": "BioLang package function task_catalog.",
           "fields": [],
           "sourcePath": "packages/statistics/src/mod.bl",
-          "line": 98
+          "line": 100
         }
       ]
     },

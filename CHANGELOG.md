@@ -13,6 +13,33 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **The distributions, summaries and tests a general statistics text
+  expects**, 60 builtins, each checked against R (676 values in
+  `packages/statistics/validation/builtins/extended_*`):
+  - Distributions, with R's names and argument order: `dt`; `dchisq`,
+    `pchisq`, `qchisq`; `df`, `pf`, `qf`; `dgamma`, `pgamma`, `qgamma`;
+    `dbeta`, `pbeta`, `qbeta`; `dlnorm`, `plnorm`, `qlnorm`; `dweibull`,
+    `pweibull`, `qweibull`; `dgeom`, `pgeom`; `dnbinom`, `pnbinom`; `dhyper`,
+    `phyper`; and the quantiles `qexp`, `qunif`, `qbinom`, `qpois`.
+  - Robust summaries: `mad`, `iqr`, `trimmed_mean`, `winsorize`,
+    `geometric_mean`, `harmonic_mean`, `cv`. `mad(x)` is scaled by 1.4826 as
+    in R; `mad(x, 1)` is the raw median absolute deviation.
+  - Tests: `mcnemar_test`, `levene_test` (Brown-Forsythe by default),
+    `bartlett_test`, `friedman_test`, `shapiro_wilk`.
+  - `confusion_matrix`, with accuracy, kappa and per-class precision, recall
+    and F1; `mahalanobis`, `hotelling_t2` and `cmdscale`.
+  - `skewness` and `kurtosis`, with the three usual estimators; `aic` and
+    `bic`; `fit_distribution` (maximum likelihood for normal, log-normal,
+    exponential, gamma, Weibull and Poisson, as `MASS::fitdistr`).
+  - `lda` and `lda_predict` (linear discriminant analysis, as `MASS::lda`)
+    and `kfold` for cross-validation splits.
+  - Random draws: `runif`, `rexp`, `rgamma`, `rbeta`, `rchisq`, `rlnorm`,
+    `rweibull`, from the generator `set_seed` seeds.
+- **Bayesian estimates in the statistics package**: `bayes_proportion`,
+  `bayes_rate` and `bayes_compare_proportions` return the exact posterior
+  (mean, median, credible interval, probability above a threshold) from a
+  Beta or Gamma prior that the result names.
+
 - **Tests for the 23 packages that had none**: 206 tests with worked
   values, and the repairs they forced. Most of these packages had functions
   that could not run at all (calls to functions that do not exist, a package

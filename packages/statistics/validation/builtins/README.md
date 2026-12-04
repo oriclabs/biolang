@@ -3,8 +3,10 @@
 Two pairs of scripts run the same calls on the same data in R and in BioLang
 and print one `@key value` line per number. `compare.py` checks that every R
 value is matched to one part in a million. The `*_reference.txt` files are the
-R output this was last run against (R 4.6.1): 355 values for the builtins and
-196 for the package functions and diagnostic reports.
+R output this was last run against (R 4.6.1): 355 values for the builtins,
+196 for the package functions and diagnostic reports, and 676 for the
+distributions, summaries, extra tests, distribution fits and discriminant
+analysis.
 
 ```
 Rscript builtins_reference.R > reference.txt
@@ -14,10 +16,15 @@ python compare.py reference.txt biolang.txt
 Rscript diagnostics_reference.R > diagnostics_reference.txt
 BIOLANG_PATH=../../.. bl run diagnostics_biolang.bl > diagnostics.txt
 python compare.py diagnostics_reference.txt diagnostics.txt
+
+Rscript extended_reference.R > extended_reference.txt
+BIOLANG_PATH=../../.. bl run extended_biolang.bl > extended.txt
+python compare.py extended_reference.txt extended.txt
 ```
 
 The first pair needs only R and its `survival` package. The second also needs
-`epitools`, `vcd`, `metafor`, `BlandAltmanLeh`, `MASS` and `lmtest`.
+`epitools`, `vcd`, `metafor`, `BlandAltmanLeh`, `MASS` and `lmtest`. The third
+needs only `MASS`, which ships with R.
 
 | Pair | Covers |
 |---|---|

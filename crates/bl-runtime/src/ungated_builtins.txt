@@ -26,6 +26,7 @@ acos
 add_chr
 add_edge
 add_node
+aic
 align
 aligned_read
 alignment_view
@@ -64,6 +65,7 @@ auc_response
 await_all
 backbone_angles
 bar_chart
+bartlett_test
 base64_decode
 base64_encode
 base_counts
@@ -78,6 +80,7 @@ beta_diversity
 beta_to_mvalue
 betweenness_centrality
 bh_adjust
+bic
 binary_search
 bind_cols
 bio_join
@@ -118,6 +121,7 @@ clonotype_diversity
 closest
 clump
 clustered_heatmap
+cmdscale
 cn_call
 cnv_plot
 cnv_segment
@@ -139,6 +143,7 @@ columns
 compare
 complement
 concat
+confusion_matrix
 connected_components
 consensus
 consensus_peaks
@@ -178,6 +183,7 @@ cummin
 cumsum
 cumsum_col
 cut
+cv
 cwd
 cyclic_spectrum
 date_add
@@ -185,7 +191,9 @@ date_diff
 date_format
 date_parse
 day
+dbeta
 dbinom
+dchisq
 de_bruijn_graph
 debug
 decompose_mnp
@@ -200,6 +208,10 @@ dereplicate
 describe
 determinant
 dexp
+df
+dgamma
+dgeom
+dhyper
 diag
 die
 diff_expr
@@ -213,8 +225,10 @@ dist_matrix
 distance_decay
 distance_matrix
 distinct
+dlnorm
 dmr_find
 dna
+dnbinom
 dnorm
 dose_response_curve
 dot
@@ -226,7 +240,9 @@ drop
 drop_cols
 drop_null
 drug_rank
+dt
 dunif
+dweibull
 each
 ecdf_data
 ecdf_plot
@@ -272,6 +288,7 @@ find_orfs
 find_pattern
 first
 fisher_exact
+fit_distribution
 fit_ic50
 flagstat
 flank
@@ -284,6 +301,7 @@ format
 fpkm
 fragment_size_dist
 frequencies
+friedman_test
 frip_score
 from_records
 from_table
@@ -305,6 +323,7 @@ genome_track
 genomic_bins
 genomic_inflation
 genorm_stability
+geometric_mean
 glimpse
 glm
 go_enrichment
@@ -321,6 +340,7 @@ guide_counts
 guide_gc
 hamming_distance
 hardy_weinberg
+harmonic_mean
 harmony_integrate
 has_edge
 has_key
@@ -345,6 +365,7 @@ hmm_posterior
 hmm_profile
 hmm_profile_align
 hmm_viterbi_learning
+hotelling_t2
 hwe_test
 ice_normalize
 ideogram
@@ -362,6 +383,7 @@ interval_overlap
 interval_tree
 into
 inverse
+iqr
 is_aligned_read
 is_bool
 is_db
@@ -418,6 +440,7 @@ kaplan_meier
 kb
 kendall
 keys
+kfold
 kmeans
 kmer_canonical
 kmer_count
@@ -431,6 +454,7 @@ kmers
 knn_graph
 kruskal_wallis
 ks_test
+kurtosis
 lag
 lambda_gc
 last
@@ -439,12 +463,15 @@ lcp_array
 lcs
 ld_decay
 ld_r2
+lda
+lda_predict
 lead
 left_join
 leiden
 leiden_cluster
 leiden_graph
 len
+levene_test
 lfc_guides
 linear_fit_data
 linear_spectrum
@@ -468,7 +495,9 @@ lower
 lr_aggregate
 lr_score
 ma_plot
+mad
 mageck_score
+mahalanobis
 manhattan
 manhattan_data
 map
@@ -485,6 +514,7 @@ matrix_from_table
 matrix_to_table
 max
 mb
+mcnemar_test
 md5
 mean
 mean_phred
@@ -575,9 +605,11 @@ paste
 path_join
 pathway_enrichment
 patristic_distance
+pbeta
 pbinom
 pca
 pca_plot
+pchisq
 pcr_efficiency
 pdb_parse
 peak_annotation
@@ -586,16 +618,22 @@ peptide_mass
 permutation_test
 permutations
 pexp
+pf
+pgamma
+pgeom
 phylo_tree
+phyper
 pi
 pipe_fuse
 pipeline_steps
 pivot_longer
 pivot_wider
 plan_backend
+plnorm
 plot
 plot_grid
 plot_spec
+pnbinom
 pnorm
 pop
 pow
@@ -624,11 +662,20 @@ pseudobulk_aggregate
 pt
 punif
 push
+pweibull
 pwm
 pwm_from_seqs
 pwm_scan
+qbeta
+qbinom
 qc_report
+qchisq
+qexp
+qf
+qgamma
+qlnorm
 qnorm
+qpois
 qq_data
 qq_plot
 qt
@@ -639,6 +686,8 @@ quantile_norm
 quantile_normalize
 query_nearest
 query_overlaps
+qunif
+qweibull
 rainfall
 random
 random_int
@@ -646,7 +695,9 @@ range
 rank
 rank_col
 rarefaction
+rbeta
 rbinom
+rchisq
 read_length_hist
 reduce
 ref
@@ -672,7 +723,10 @@ restriction_sites
 reversal_distance
 reverse
 reverse_complement
+rexp
+rgamma
 right_join
+rlnorm
 rmsd
 rna
 rnorm
@@ -687,6 +741,8 @@ row_sums
 rpkm
 rpois
 run_param
+runif
+rweibull
 sample
 sample_correlation
 sashimi
@@ -724,6 +780,7 @@ set_seed
 sha1
 sha256
 sha512
+shapiro_wilk
 shared_clones
 shortest_path
 sign
@@ -732,6 +789,7 @@ six_frame_translate
 size_factors
 sketch
 sketch_dist
+skewness
 sleep
 slice
 snn_graph
@@ -870,6 +928,7 @@ tree_mrca
 trim
 trim_left
 trim_right
+trimmed_mean
 try_call
 tsne
 tss_enrichment
@@ -919,6 +978,7 @@ wilcoxon
 wilcoxon_paired
 window
 windows
+winsorize
 with_provenance
 wnn_graph
 year

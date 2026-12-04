@@ -49,6 +49,7 @@ pub mod singlecell;
 pub mod sparse;
 pub mod statistics;
 pub mod stats;
+pub mod stats_extra;
 mod stats_explore;
 pub mod structure;
 pub mod table_ops;

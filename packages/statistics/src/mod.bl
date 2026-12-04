@@ -10,12 +10,14 @@
 #   stat.inflation(gwas_pvalues)
 #   stat.proportion_ci(344, 470)
 #   stat.risk_comparison(344, 126, 367, 1364)
+#   stat.bayes_proportion(7, 20)
 
 import "statistics/src/tests"      as tests
 import "statistics/src/correction" as corr
 import "statistics/src/explore"    as eda
 import "statistics/src/tasks"      as tasks
 import "statistics/src/intervals"  as intervals
+import "statistics/src/bayes"      as bayes
 
 fn bh(p_values)                         { corr.bh(p_values) }
 fn bonferroni(p_values)                  { corr.bonferroni(p_values) }
@@ -105,3 +107,8 @@ fn kappa(counts, options = ({})) { intervals.kappa(counts, options) }
 fn limits_of_agreement(a, b, options = ({})) { intervals.limits_of_agreement(a, b, options) }
 fn prediction_interval(effects, variances, options = ({})) { intervals.prediction_interval(effects, variances, options) }
 fn mean_ci(values, options = ({})) { intervals.mean_ci(values, options) }
+
+# Bayesian estimates with an exact posterior. Each result names its prior.
+fn bayes_proportion(successes, total, options = ({})) { bayes.proportion(successes, total, options) }
+fn bayes_rate(events, exposure, options = ({})) { bayes.rate(events, exposure, options) }
+fn bayes_compare_proportions(successes_1, total_1, successes_2, total_2, options = ({})) { bayes.compare_proportions(successes_1, total_1, successes_2, total_2, options) }

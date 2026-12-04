@@ -158,6 +158,108 @@ let result = fisher_exact(45, 155, 12, 188)
 # confidence_interval_method as "wald_log_odds".
 ```
 
+## Distributions
+
+Each distribution has a density `d…`, a cumulative probability `p…` and a
+quantile `q…`, with arguments in R's order.
+
+```
+pnorm(1.96)                 # 0.975
+qt(0.975, 9)                # 2.262: the multiplier for a 95% interval, n = 10
+1.0 - pchisq(7.81, 3)       # 0.05: the p-value of a chi-square statistic
+qf(0.95, 2, 27)             # 3.354
+pgamma(3.0, 2, 0.5)         # shape 2, rate 0.5
+qbeta(0.975, 2, 5)          # upper end of a 95% interval for a proportion
+plnorm(1.8, 0.2, 0.7)       # meanlog, sdlog
+pweibull(1.4, 2, 3)         # shape, scale
+dnbinom(4, 3, 0.4)          # 4 failures before the 3rd success
+phyper(2, 7, 13, 5)         # at most 2 marked in 5 draws from 7 marked, 13 not
+```
+
+## Robust Summaries
+
+```
+let x = [2.1, 3.4, 1.9, 8.7, 4.4, 3.8, 2.9, 5.1, 40.0, 3.3]
+
+mad(x)                # 1.705: median absolute deviation, scaled as in R
+mad(x, 1)             # 1.15: the raw value
+iqr(x)                # 1.925
+trimmed_mean(x, 0.1)  # 4.2125: drops the lowest and the highest value
+winsorize(x, 0.1)     # 40.0 becomes 8.7 and 1.9 becomes 2.1
+geometric_mean(x)     # 4.556
+harmonic_mean(x)      # 3.609
+cv(x)                 # 1.529: SD / mean
+skewness(x)           # 3.006: a long right tail
+kurtosis(x)           # 9.233: excess kurtosis, 0 for a normal distribution
+```
+
+## Fitting a Distribution
+
+```
+let waits = [0.3, 0.4, 0.4, 0.6, 0.7, 0.9, 1.0, 1.1, 1.3, 1.6, 1.8, 2.1, 2.5, 2.9, 3.4, 4.2, 5.1, 6.6, 8.4, 11.9]
+
+let fit = fit_distribution(waits, "lognormal")
+fit.parameters        # {meanlog: 0.545, sdlog: 1.029}
+fit.aic               # 83.72
+
+# Lower AIC is the better description of these values.
+for name in ["normal", "lognormal", "exponential", "gamma", "weibull"] {
+    println(name + "  " + str(round(fit_distribution(waits, name).aic, 2)))
+}
+
+set_seed(7)
+let simulated = rlnorm(1000, fit.parameters.meanlog, fit.parameters.sdlog)
+```
+
+## Assumption Checks and Paired Designs
+
+```
+let groups = [[4.1, 5.2, 6.3, 5.8, 4.9], [7.2, 9.9, 3.1, 12.4, 6.6], [5.5, 5.9, 6.1, 5.7, 6.4, 5.2]]
+
+levene_test(groups)          # equal spread? Brown-Forsythe form by default
+bartlett_test(groups)        # the same question, assuming normal data
+shapiro_wilk(groups[0])      # normality of one sample
+mcnemar_test([[794, 150], [86, 570]])   # paired yes/no: only 150 and 86 count
+friedman_test([[5.4, 5.5, 5.55], [5.85, 5.7, 5.75], [5.2, 5.6, 5.5]])
+# each returns {statistic, p_value, method, ...}
+```
+
+A large p-value from `levene_test` or `shapiro_wilk` is not evidence that the
+assumption holds; small samples rarely reject anything.
+
+## Classification and Multivariate Distance
+
+```
+let result = confusion_matrix(["a", "a", "b", "b"], ["a", "b", "b", "b"])
+# result.matrix is the table of actual against predicted;
+# result.accuracy, result.kappa, result.per_class (precision, recall, f1)
+
+mahalanobis(points)          # squared distance of each row from the centre
+hotelling_t2(group_a, group_b)   # two-group test on several measurements
+cmdscale(distances, 2)       # a 2-D map from a distance matrix
+
+let model = lda(points, labels)          # linear discriminant analysis
+model.accuracy                           # on the rows it was fitted to
+lda_predict(model, new_points).predicted # classes for new rows
+
+# An honest accuracy holds rows out: fit on train, score on test.
+for fold in kfold(len(points), 5) {
+    let fitted = lda(map(fold.train, |i| points[i]), map(fold.train, |i| labels[i]))
+    let guess = lda_predict(fitted, map(fold.test, |i| points[i])).predicted
+}
+```
+
+The statistics package adds Bayesian estimates with an exact posterior:
+
+```
+import "statistics" as stat
+
+stat.bayes_proportion(7, 20)                       # mean, median, 95% credible interval
+stat.bayes_proportion(7, 20, {threshold: 0.5})     # and P(proportion > 0.5)
+stat.bayes_rate(12, 340.5)                         # events per unit of exposure
+stat.bayes_compare_proportions(18, 30, 9, 30)      # P(first > second), difference
+```
+
 ## Multiple Testing Correction
 
 When testing thousands of genes, you must correct for multiple comparisons.

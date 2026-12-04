@@ -1,0 +1,217 @@
+# The BioLang side of extended_reference.R: same calls, same keys.
+fn emit(prefix, v) {
+  let t = type(v)
+  if t == "Float" || t == "Int" {
+    print("@" + prefix + " " + str(v) + "\n")
+  } else if t == "Record" {
+    for k in keys(v) { emit(prefix + "." + k, v[k]) }
+  } else if t == "List" {
+    let i = 0
+    for item in v {
+      emit(prefix + "." + str(i), item)
+      i = i + 1
+    }
+  }
+}
+fn grid(name, xs, f) {
+  let i = 0
+  for x in xs {
+    let r = try { f(x) } catch err { nil }
+    if r == nil { print("!" + name + "." + str(i) + " failed\n") }
+    emit(name + "." + str(i), r)
+    i = i + 1
+  }
+}
+fn run(name, f) {
+  let r = try { f() } catch err { nil }
+  if r == nil { print("!" + name + " failed\n") }
+  emit(name, r)
+}
+let a = [5.1, 4.9, 6.2, 5.8, 6.0, 5.5, 5.3, 6.7, 4.4, 5.9]
+let b = [6.3, 5.8, 7.1, 6.0, 6.9, 6.6, 5.2, 7.4, 5.5, 6.1]
+let c = [7.0, 6.1, 7.9, 6.4, 7.2, 8.1, 6.8, 7.7, 6.0, 7.3]
+let u = [1.2, 3.4, 2.2, 5.9, 4.1, 7.7, 6.3, 9.8, 8.0, 11.5, 10.1, 3.3]
+let w = [2.1, 2.9, 4.0, 4.4, 6.5, 6.1, 9.2, 8.3, 10.9, 9.9, 13.2, 5.0]
+let sk = [0.3, 0.4, 0.4, 0.6, 0.7, 0.9, 1.0, 1.1, 1.3, 1.6, 1.8, 2.1, 2.5, 2.9, 3.4, 4.2, 5.1, 6.6, 8.4, 11.9, 15.3, 22.8, 31.0, 47.5, 80.2]
+
+let xs = [0.01, 0.5, 1.0, 2.5, 7.0, 20.0, 60.0]
+let ps = [0.0001, 0.01, 0.25, 0.5, 0.9, 0.999]
+let ts = [-6, -1.5, 0, 0.3, 2, 9]
+let x01 = [0.001, 0.1, 0.3, 0.5, 0.8, 0.99]
+let ks = [0, 1, 4, 10, 40]
+
+for v in [1, 4.5, 30] { grid("dt." + str(v), ts, |x| dt(x, v)) }
+for v in [1, 3.5, 40] {
+  grid("dchisq." + str(v), xs, |x| dchisq(x, v))
+  grid("pchisq." + str(v), xs, |x| pchisq(x, v))
+  grid("qchisq." + str(v), ps, |p| qchisq(p, v))
+}
+let fp = [[2, 5], [7.5, 30]]
+for i in [1, 2] {
+  let d = fp[i - 1]
+  grid("df." + str(i), xs, |x| df(x, d[0], d[1]))
+  grid("pf." + str(i), xs, |x| pf(x, d[0], d[1]))
+  grid("qf." + str(i), ps, |p| qf(p, d[0], d[1]))
+}
+let gp = [[0.5, 2], [3, 0.5], [25, 1]]
+for i in [1, 2, 3] {
+  let d = gp[i - 1]
+  grid("dgamma." + str(i), xs, |x| dgamma(x, d[0], d[1]))
+  grid("pgamma." + str(i), xs, |x| pgamma(x, d[0], d[1]))
+  grid("qgamma." + str(i), ps, |p| qgamma(p, d[0], d[1]))
+}
+let bp = [[0.5, 0.5], [2, 5], [8, 1.5]]
+for i in [1, 2, 3] {
+  let d = bp[i - 1]
+  grid("dbeta." + str(i), x01, |x| dbeta(x, d[0], d[1]))
+  grid("pbeta." + str(i), x01, |x| pbeta(x, d[0], d[1]))
+  grid("qbeta." + str(i), ps, |p| qbeta(p, d[0], d[1]))
+}
+let lp = [[0, 1], [1.5, 0.4]]
+for i in [1, 2] {
+  let d = lp[i - 1]
+  grid("dlnorm." + str(i), xs, |x| dlnorm(x, d[0], d[1]))
+  grid("plnorm." + str(i), xs, |x| plnorm(x, d[0], d[1]))
+  grid("qlnorm." + str(i), ps, |p| qlnorm(p, d[0], d[1]))
+}
+let wp = [[0.7, 1], [2, 3]]
+for i in [1, 2] {
+  let d = wp[i - 1]
+  grid("dweibull." + str(i), xs, |x| dweibull(x, d[0], d[1]))
+  grid("pweibull." + str(i), xs, |x| pweibull(x, d[0], d[1]))
+  grid("qweibull." + str(i), ps, |p| qweibull(p, d[0], d[1]))
+}
+grid("qexp", ps, |p| qexp(p, 0.5))
+grid("qunif", ps, |p| qunif(p, -1, 4))
+for p in [0.05, 0.6] {
+  grid("dgeom." + str(p), ks, |k| dgeom(k, p))
+  grid("pgeom." + str(p), ks, |k| pgeom(k, p))
+}
+let np = [[3, 0.4], [0.7, 0.1]]
+for i in [1, 2] {
+  let d = np[i - 1]
+  grid("dnbinom." + str(i), ks, |k| dnbinom(k, d[0], d[1]))
+  grid("pnbinom." + str(i), ks, |k| pnbinom(k, d[0], d[1]))
+}
+let hx = [0, 3, 6, 10, 15]
+grid("dhyper", hx, |x| dhyper(x, 30, 70, 20))
+grid("phyper", hx, |x| phyper(x, 30, 70, 20))
+grid("qbinom", ps, |p| qbinom(p, 40, 0.35))
+for l in [0.8, 12, 150] { grid("qpois." + str(l), ps, |p| qpois(p, l)) }
+
+fn summaries(name, x) {
+  run(name + ".mad", || mad(x))
+  run(name + ".mad_raw", || mad(x, 1))
+  run(name + ".iqr", || iqr(x))
+  run(name + ".trim10", || trimmed_mean(x, 0.1))
+  run(name + ".trim20", || trimmed_mean(x, 0.2))
+  run(name + ".trim50", || trimmed_mean(x, 0.5))
+  run(name + ".geometric", || geometric_mean(x))
+  run(name + ".harmonic", || harmonic_mean(x))
+  run(name + ".cv", || cv(x))
+  run(name + ".winsor_mean", || mean(winsorize(x, 0.1)))
+  run(name + ".winsor_sd", || stdev(winsorize(x, 0.1)))
+}
+summaries("u", u)
+summaries("w", w)
+summaries("sk", sk)
+
+fn two(r) { {statistic: r.statistic, p_value: r.p_value} }
+fn three(r) { {statistic: r.statistic, df: r.df, p_value: r.p_value} }
+fn four(r) { {statistic: r.statistic, df1: r.df1, df2: r.df2, p_value: r.p_value} }
+fn five(h) { {t2: h.t2, f: h.f, df1: h.df1, df2: h.df2, p_value: h.p_value} }
+let m1 = [[794, 86], [150, 570]]
+let m2 = [[12, 9], [3, 20]]
+run("mcnemar1", || two(mcnemar_test(m1)))
+run("mcnemar1_nc", || two(mcnemar_test(m1, false)))
+run("mcnemar2", || two(mcnemar_test(m2)))
+run("mcnemar2_nc", || two(mcnemar_test(m2, false)))
+
+fn spread_tests(name, g) {
+  run("bartlett." + name, || three(bartlett_test(g)))
+  run("levene." + name, || four(levene_test(g)))
+  run("levene_mean." + name, || four(levene_test(g, "mean")))
+}
+spread_tests("g1", [a, b, c])
+spread_tests("g2", [u, sk, a])
+spread_tests("g3", [take(a, 4), take(sk, 9)])
+
+let abc = map(range(0, 10), |i| [a[i], b[i], c[i]])
+run("friedman1", || three(friedman_test(abc)))
+let tied = [[1, 2, 2, 3], [3, 3, 1, 4], [2, 2, 5, 5], [1, 3, 4, 4], [2, 2, 2, 6], [1, 1, 3, 5]]
+run("friedman_tied", || three(friedman_test(tied)))
+
+run("shapiro.a", || two(shapiro_wilk(a)))
+run("shapiro.u", || two(shapiro_wilk(u)))
+run("shapiro.sk", || two(shapiro_wilk(sk)))
+run("shapiro.abc", || two(shapiro_wilk(a ++ b ++ c)))
+for n in [3, 4, 5, 6, 7, 11, 12, 13, 20] { run("shapiro.n" + str(n), || two(shapiro_wilk(take(sk, n)))) }
+for n in [4, 5, 6, 11, 12] { run("shapiro.u" + str(n), || two(shapiro_wilk(take(u, n)))) }
+
+let act = ["a", "a", "a", "b", "b", "b", "b", "c", "c", "c", "a", "b"]
+let prd = ["a", "a", "b", "b", "b", "c", "b", "c", "c", "a", "a", "b"]
+let cm = confusion_matrix(act, prd)
+run("confusion.accuracy", || cm.accuracy)
+run("confusion.kappa", || cm.kappa)
+run("confusion.precision", || col(cm.per_class, "precision"))
+run("confusion.recall", || col(cm.per_class, "recall"))
+
+let pa = abc
+let pb = map(range(0, 8), |i| [u[i], w[i], sk[i]])
+run("mahalanobis", || mahalanobis(pa))
+run("mahalanobis_given", || mahalanobis(pa, [5, 6, 7], [[1, 0, 0], [0, 2, 0], [0, 0, 0.5]]))
+run("hotelling", || five(hotelling_t2(pa, pb)))
+fn euclid(p, q) { sqrt(sum(map(range(0, len(p)), |i| pow(p[i] - q[i], 2)))) }
+let dm = map(pa, |p| map(pa, |q| euclid(p, q)))
+let mds = cmdscale(dm, 2)
+run("cmdscale.eigenvalues", || take(mds.eigenvalues, 3))
+# as.vector(dist(points)) runs down the columns of the lower triangle:
+# (1,0), (2,0), ..., (9,0), (2,1), (3,1), (4,1)
+let pairs = [[1, 0], [2, 0], [3, 0], [4, 0], [5, 0], [6, 0], [7, 0], [8, 0], [9, 0], [2, 1], [3, 1], [4, 1]]
+run("cmdscale.distances", || map(pairs, |ij| euclid(mds.points[ij[0]], mds.points[ij[1]])))
+run("cmdscale.fit", || mds.fit)
+
+fn shape(name, x) {
+  run(name + ".skew1", || skewness(x, 1))
+  run(name + ".skew2", || skewness(x))
+  run(name + ".skew3", || skewness(x, 3))
+  run(name + ".kurt1", || kurtosis(x, 1))
+  run(name + ".kurt2", || kurtosis(x))
+  run(name + ".kurt3", || kurtosis(x, 3))
+}
+shape("u", u)
+shape("w", w)
+shape("sk", sk)
+run("aic", || aic(-12.5, 3))
+run("bic", || bic(-12.5, 3, 40))
+
+fn fitted(key, x, name) {
+  let f = fit_distribution(x, name)
+  run(key, || f.parameters)
+  run(key + ".log_likelihood", || f.log_likelihood)
+  run(key + ".aic", || f.aic)
+  run(key + ".bic", || f.bic)
+}
+fitted("fit.u.normal", u, "normal")
+fitted("fit.u.lognormal", u, "lognormal")
+fitted("fit.u.exponential", u, "exponential")
+fitted("fit.u.gamma", u, "gamma")
+fitted("fit.u.weibull", u, "weibull")
+fitted("fit.sk.normal", sk, "normal")
+fitted("fit.sk.lognormal", sk, "lognormal")
+fitted("fit.sk.exponential", sk, "exponential")
+fitted("fit.sk.gamma", sk, "gamma")
+fitted("fit.sk.weibull", sk, "weibull")
+fitted("fit.poisson", [0, 2, 1, 4, 3, 0, 1, 2, 5, 2, 1, 3], "poisson")
+
+let third = map(range(0, 6), |i| [c[i], a[i], b[i]])
+let rows = pa ++ pb ++ third
+let cls = map(range(0, 10), |i| "one") ++ map(range(0, 8), |i| "two") ++ map(range(0, 6), |i| "zed")
+let model = lda(rows, cls)
+run("lda.priors", || model.priors)
+run("lda.means", || flatten(model.means))
+run("lda.posterior", || flatten(map([0, 4, 10, 14, 18, 23], |i| model.posterior[i])))
+run("lda.accuracy", || model.accuracy)
+let fresh = [[6, 6.5, 7], [4, 5, 8], [7, 6, 6]]
+run("lda.new", || flatten(lda_predict(model, fresh).posterior))
+run("lda.new_prior", || flatten(lda_predict(lda(rows, cls, [0.2, 0.3, 0.5]), fresh).posterior))

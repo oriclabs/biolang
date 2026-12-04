@@ -6635,6 +6635,12 @@ pub(crate) fn modules() -> Vec<Module> {
             call: crate::microbiome::call_microbiome_builtin,
         },
         Module {
+            name: "stats_extra",
+            list: crate::stats_extra::stats_extra_builtin_list,
+            claims: crate::stats_extra::is_stats_extra_builtin,
+            call: crate::stats_extra::call_stats_extra_builtin,
+        },
+        Module {
             name: "statistics",
             list: crate::statistics::statistics_builtin_list,
             claims: crate::statistics::is_statistics_builtin,

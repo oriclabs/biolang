@@ -111,6 +111,24 @@
       "metadataQuality": "runtime"
     },
     {
+      "name": "aic",
+      "signature": "aic(arg1, arg2)",
+      "category": "runtime",
+      "summary": "aic(log_likelihood, k): Akaike information criterion, 2k - 2 log-likelihood. Lower is better among models of the same data.",
+      "parameters": [
+        "arg1",
+        "arg2"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 2,
+        "maximum": 2
+      },
+      "metadataQuality": "runtime"
+    },
+    {
       "name": "align",
       "signature": "align(seq1, seq2, mode?, match?, mismatch?, gap?) → Record",
       "category": "bio",
@@ -884,6 +902,23 @@
       "metadataQuality": "curated"
     },
     {
+      "name": "bartlett_test",
+      "signature": "bartlett_test(arg1)",
+      "category": "runtime",
+      "summary": "bartlett_test(groups): test of equal variances across groups. Sensitive to non-normal data; levene_test is the robust choice.",
+      "parameters": [
+        "arg1"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 1,
+        "maximum": 1
+      },
+      "metadataQuality": "runtime"
+    },
+    {
       "name": "base64_decode",
       "signature": "base64_decode(str) → Str",
       "category": "hash",
@@ -1180,6 +1215,25 @@
         "kind": "exact",
         "minimum": 1,
         "maximum": 1
+      },
+      "metadataQuality": "runtime"
+    },
+    {
+      "name": "bic",
+      "signature": "bic(arg1, arg2, arg3)",
+      "category": "runtime",
+      "summary": "bic(log_likelihood, k, n): Bayesian information criterion, k ln(n) - 2 log-likelihood.",
+      "parameters": [
+        "arg1",
+        "arg2",
+        "arg3"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 3,
+        "maximum": 3
       },
       "metadataQuality": "runtime"
     },
@@ -2294,6 +2348,24 @@
       "metadataQuality": "curated"
     },
     {
+      "name": "cmdscale",
+      "signature": "cmdscale(arg1, arg2?)",
+      "category": "runtime",
+      "summary": "cmdscale(distances, k = 2): classical multidimensional scaling of a symmetric distance matrix into k dimensions.",
+      "parameters": [
+        "arg1",
+        "arg2?"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 1,
+        "maximum": 2
+      },
+      "metadataQuality": "runtime"
+    },
+    {
       "name": "cn_call",
       "signature": "cn_call(arg1, arg2)",
       "category": "runtime",
@@ -2677,6 +2749,24 @@
         "kind": "range",
         "minimum": 0,
         "maximum": 1
+      },
+      "metadataQuality": "runtime"
+    },
+    {
+      "name": "confusion_matrix",
+      "signature": "confusion_matrix(arg1, arg2)",
+      "category": "runtime",
+      "summary": "confusion_matrix(actual, predicted): table of actual against predicted class with accuracy, kappa, and per-class precision, recall and F1.",
+      "parameters": [
+        "arg1",
+        "arg2"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 2,
+        "maximum": 2
       },
       "metadataQuality": "runtime"
     },
@@ -3496,6 +3586,23 @@
       "metadataQuality": "curated"
     },
     {
+      "name": "cv",
+      "signature": "cv(arg1)",
+      "category": "runtime",
+      "summary": "cv(x): coefficient of variation, SD divided by the mean. Meaningful only for positive quantities with a true zero.",
+      "parameters": [
+        "arg1"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 1,
+        "maximum": 1
+      },
+      "metadataQuality": "runtime"
+    },
+    {
       "name": "cwd",
       "signature": "cwd()",
       "category": "runtime",
@@ -3637,6 +3744,25 @@
       "metadataQuality": "curated"
     },
     {
+      "name": "dbeta",
+      "signature": "dbeta(arg1, arg2, arg3)",
+      "category": "runtime",
+      "summary": "dbeta(x, a, b): beta density.",
+      "parameters": [
+        "arg1",
+        "arg2",
+        "arg3"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 3,
+        "maximum": 3
+      },
+      "metadataQuality": "runtime"
+    },
+    {
       "name": "dbinom",
       "signature": "dbinom(arg1, arg2, arg3)",
       "category": "runtime",
@@ -3652,6 +3778,24 @@
         "kind": "exact",
         "minimum": 3,
         "maximum": 3
+      },
+      "metadataQuality": "runtime"
+    },
+    {
+      "name": "dchisq",
+      "signature": "dchisq(arg1, arg2)",
+      "category": "runtime",
+      "summary": "dchisq(x, df): chi-square density.",
+      "parameters": [
+        "arg1",
+        "arg2"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 2,
+        "maximum": 2
       },
       "metadataQuality": "runtime"
     },
@@ -3938,6 +4082,82 @@
       "metadataQuality": "runtime"
     },
     {
+      "name": "df",
+      "signature": "df(arg1, arg2, arg3)",
+      "category": "runtime",
+      "summary": "df(x, df1, df2): F density.",
+      "parameters": [
+        "arg1",
+        "arg2",
+        "arg3"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 3,
+        "maximum": 3
+      },
+      "metadataQuality": "runtime"
+    },
+    {
+      "name": "dgamma",
+      "signature": "dgamma(arg1, arg2, arg3?)",
+      "category": "runtime",
+      "summary": "dgamma(x, shape, rate = 1): gamma density.",
+      "parameters": [
+        "arg1",
+        "arg2",
+        "arg3?"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 2,
+        "maximum": 3
+      },
+      "metadataQuality": "runtime"
+    },
+    {
+      "name": "dgeom",
+      "signature": "dgeom(arg1, arg2)",
+      "category": "runtime",
+      "summary": "dgeom(k, prob): probability of k failures before the first success.",
+      "parameters": [
+        "arg1",
+        "arg2"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 2,
+        "maximum": 2
+      },
+      "metadataQuality": "runtime"
+    },
+    {
+      "name": "dhyper",
+      "signature": "dhyper(arg1, arg2, arg3, arg4)",
+      "category": "runtime",
+      "summary": "dhyper(x, m, n, k): probability of x marked items in k draws from m marked and n unmarked.",
+      "parameters": [
+        "arg1",
+        "arg2",
+        "arg3",
+        "arg4"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 4,
+        "maximum": 4
+      },
+      "metadataQuality": "runtime"
+    },
+    {
       "name": "diag",
       "signature": "diag(arg1)",
       "category": "runtime",
@@ -4188,6 +4408,25 @@
       "metadataQuality": "runtime"
     },
     {
+      "name": "dlnorm",
+      "signature": "dlnorm(arg1, arg2?, arg3?)",
+      "category": "runtime",
+      "summary": "dlnorm(x, meanlog = 0, sdlog = 1): log-normal density.",
+      "parameters": [
+        "arg1",
+        "arg2?",
+        "arg3?"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 1,
+        "maximum": 3
+      },
+      "metadataQuality": "runtime"
+    },
+    {
       "name": "dmr_find",
       "signature": "dmr_find(arg1, arg2, arg3, arg4?)",
       "category": "runtime",
@@ -4221,6 +4460,25 @@
         "maximum": 1
       },
       "metadataQuality": "curated"
+    },
+    {
+      "name": "dnbinom",
+      "signature": "dnbinom(arg1, arg2, arg3)",
+      "category": "runtime",
+      "summary": "dnbinom(k, size, prob): probability of k failures before size successes.",
+      "parameters": [
+        "arg1",
+        "arg2",
+        "arg3"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 3,
+        "maximum": 3
+      },
+      "metadataQuality": "runtime"
     },
     {
       "name": "dnorm",
@@ -4461,6 +4719,24 @@
       "metadataQuality": "runtime"
     },
     {
+      "name": "dt",
+      "signature": "dt(arg1, arg2)",
+      "category": "runtime",
+      "summary": "dt(x, df): Student's t density.",
+      "parameters": [
+        "arg1",
+        "arg2"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 2,
+        "maximum": 2
+      },
+      "metadataQuality": "runtime"
+    },
+    {
       "name": "dunif",
       "signature": "dunif(arg1, arg2?, arg3?)",
       "category": "runtime",
@@ -4475,6 +4751,25 @@
       "arity": {
         "kind": "range",
         "minimum": 1,
+        "maximum": 3
+      },
+      "metadataQuality": "runtime"
+    },
+    {
+      "name": "dweibull",
+      "signature": "dweibull(arg1, arg2, arg3?)",
+      "category": "runtime",
+      "summary": "dweibull(x, shape, scale = 1): Weibull density.",
+      "parameters": [
+        "arg1",
+        "arg2",
+        "arg3?"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 2,
         "maximum": 3
       },
       "metadataQuality": "runtime"
@@ -5534,6 +5829,24 @@
       "metadataQuality": "curated"
     },
     {
+      "name": "fit_distribution",
+      "signature": "fit_distribution(arg1, arg2)",
+      "category": "runtime",
+      "summary": "fit_distribution(x, name): maximum-likelihood fit of normal, lognormal, exponential, gamma, weibull or poisson, with log-likelihood, AIC and BIC for comparing candidates.",
+      "parameters": [
+        "arg1",
+        "arg2"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 2,
+        "maximum": 2
+      },
+      "metadataQuality": "runtime"
+    },
+    {
       "name": "fit_ic50",
       "signature": "fit_ic50(arg1, arg2)",
       "category": "runtime",
@@ -5733,6 +6046,23 @@
       "signature": "frequencies(arg1)",
       "category": "runtime",
       "summary": "Registered BioLang builtin accepting 1 argument(s).",
+      "parameters": [
+        "arg1"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 1,
+        "maximum": 1
+      },
+      "metadataQuality": "runtime"
+    },
+    {
+      "name": "friedman_test",
+      "signature": "friedman_test(arg1)",
+      "category": "runtime",
+      "summary": "friedman_test(matrix): rank test for three or more repeated conditions. Rows are subjects, columns conditions.",
       "parameters": [
         "arg1"
       ],
@@ -6396,6 +6726,23 @@
       "metadataQuality": "runtime"
     },
     {
+      "name": "geometric_mean",
+      "signature": "geometric_mean(arg1)",
+      "category": "runtime",
+      "summary": "geometric_mean(x): the mean on the log scale, for ratios and growth. Values must be positive.",
+      "parameters": [
+        "arg1"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 1,
+        "maximum": 1
+      },
+      "metadataQuality": "runtime"
+    },
+    {
       "name": "gff",
       "signature": "gff(arg1, arg2?)",
       "category": "runtime",
@@ -7039,6 +7386,23 @@
       "metadataQuality": "runtime"
     },
     {
+      "name": "harmonic_mean",
+      "signature": "harmonic_mean(arg1)",
+      "category": "runtime",
+      "summary": "harmonic_mean(x): reciprocal of the mean reciprocal, for rates. Values must be positive.",
+      "parameters": [
+        "arg1"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 1,
+        "maximum": 1
+      },
+      "metadataQuality": "runtime"
+    },
+    {
       "name": "harmony_integrate",
       "signature": "harmony_integrate(embedding, batches, opts?) → matrix (batch-corrected, per-cluster)",
       "category": "singlecell",
@@ -7477,6 +7841,24 @@
       "metadataQuality": "runtime"
     },
     {
+      "name": "hotelling_t2",
+      "signature": "hotelling_t2(arg1, arg2)",
+      "category": "runtime",
+      "summary": "hotelling_t2(a, b): two-sample Hotelling T-squared test for several measurements at once. Rows are observations.",
+      "parameters": [
+        "arg1",
+        "arg2"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 2,
+        "maximum": 2
+      },
+      "metadataQuality": "runtime"
+    },
+    {
       "name": "http_get",
       "signature": "http_get(url, headers?) → {status, body, headers}",
       "category": "fs",
@@ -7821,6 +8203,23 @@
       "signature": "inverse(arg1)",
       "category": "runtime",
       "summary": "Registered BioLang builtin accepting 1 argument(s).",
+      "parameters": [
+        "arg1"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 1,
+        "maximum": 1
+      },
+      "metadataQuality": "runtime"
+    },
+    {
+      "name": "iqr",
+      "signature": "iqr(arg1)",
+      "category": "runtime",
+      "summary": "iqr(x): interquartile range, the 75th percentile minus the 25th.",
       "parameters": [
         "arg1"
       ],
@@ -8884,6 +9283,24 @@
       "metadataQuality": "curated"
     },
     {
+      "name": "kfold",
+      "signature": "kfold(arg1, arg2)",
+      "category": "runtime",
+      "summary": "kfold(n, k): row indices for k-fold cross-validation, as a list of {fold, train, test}. Shuffle the rows first if their order carries information.",
+      "parameters": [
+        "arg1",
+        "arg2"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 2,
+        "maximum": 2
+      },
+      "metadataQuality": "runtime"
+    },
+    {
       "name": "kmeans",
       "signature": "kmeans(arg1, arg2, arg3?)",
       "category": "runtime",
@@ -9115,6 +9532,24 @@
       "metadataQuality": "runtime"
     },
     {
+      "name": "kurtosis",
+      "signature": "kurtosis(arg1, arg2?)",
+      "category": "runtime",
+      "summary": "kurtosis(x, type = 2): excess kurtosis (0 for a normal distribution), with the same three types as skewness.",
+      "parameters": [
+        "arg1",
+        "arg2?"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 1,
+        "maximum": 2
+      },
+      "metadataQuality": "runtime"
+    },
+    {
       "name": "lag",
       "signature": "lag(arg1, arg2, arg3?)",
       "category": "runtime",
@@ -9257,6 +9692,43 @@
       "metadataQuality": "runtime"
     },
     {
+      "name": "lda",
+      "signature": "lda(arg1, arg2, arg3?)",
+      "category": "runtime",
+      "summary": "lda(points, labels, priors?): linear discriminant analysis. Returns class means, the pooled covariance, and the predicted class and posterior probabilities of each row.",
+      "parameters": [
+        "arg1",
+        "arg2",
+        "arg3?"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 2,
+        "maximum": 3
+      },
+      "metadataQuality": "runtime"
+    },
+    {
+      "name": "lda_predict",
+      "signature": "lda_predict(arg1, arg2)",
+      "category": "runtime",
+      "summary": "lda_predict(model, points): classify new rows with a model from lda(); returns predicted classes and posterior probabilities.",
+      "parameters": [
+        "arg1",
+        "arg2"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 2,
+        "maximum": 2
+      },
+      "metadataQuality": "runtime"
+    },
+    {
       "name": "lead",
       "signature": "lead(arg1, arg2, arg3?)",
       "category": "runtime",
@@ -9366,6 +9838,24 @@
         "maximum": 1
       },
       "metadataQuality": "curated"
+    },
+    {
+      "name": "levene_test",
+      "signature": "levene_test(arg1, arg2?)",
+      "category": "runtime",
+      "summary": "levene_test(groups, center = \"median\"): test of equal spread across groups. The default is the Brown-Forsythe form; pass \"mean\" for Levene's original.",
+      "parameters": [
+        "arg1",
+        "arg2?"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 1,
+        "maximum": 2
+      },
+      "metadataQuality": "runtime"
     },
     {
       "name": "lfc_guides",
@@ -9855,6 +10345,24 @@
       "metadataQuality": "curated"
     },
     {
+      "name": "mad",
+      "signature": "mad(arg1, arg2?)",
+      "category": "runtime",
+      "summary": "mad(x, constant = 1.4826): median absolute deviation, scaled as in R to estimate the SD of normal data. mad(x, 1) is the raw value.",
+      "parameters": [
+        "arg1",
+        "arg2?"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 1,
+        "maximum": 2
+      },
+      "metadataQuality": "runtime"
+    },
+    {
       "name": "maf",
       "signature": "maf(arg1, arg2?)",
       "category": "runtime",
@@ -9887,6 +10395,25 @@
       "arity": {
         "kind": "exact",
         "minimum": 3,
+        "maximum": 3
+      },
+      "metadataQuality": "runtime"
+    },
+    {
+      "name": "mahalanobis",
+      "signature": "mahalanobis(arg1, arg2?, arg3?)",
+      "category": "runtime",
+      "summary": "mahalanobis(points, center?, cov?): squared Mahalanobis distance of each row; the centre and covariance default to those of the points.",
+      "parameters": [
+        "arg1",
+        "arg2?",
+        "arg3?"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 1,
         "maximum": 3
       },
       "metadataQuality": "runtime"
@@ -10191,6 +10718,24 @@
         "maximum": 1
       },
       "metadataQuality": "curated"
+    },
+    {
+      "name": "mcnemar_test",
+      "signature": "mcnemar_test(arg1, arg2?)",
+      "category": "runtime",
+      "summary": "mcnemar_test([[a, b], [c, d]], correct = true): McNemar's test for paired yes/no outcomes; uses only the discordant counts b and c.",
+      "parameters": [
+        "arg1",
+        "arg2?"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 1,
+        "maximum": 2
+      },
+      "metadataQuality": "runtime"
     },
     {
       "name": "md5",
@@ -12149,6 +12694,25 @@
       "metadataQuality": "runtime"
     },
     {
+      "name": "pbeta",
+      "signature": "pbeta(arg1, arg2, arg3)",
+      "category": "runtime",
+      "summary": "pbeta(x, a, b): beta cumulative probability.",
+      "parameters": [
+        "arg1",
+        "arg2",
+        "arg3"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 3,
+        "maximum": 3
+      },
+      "metadataQuality": "runtime"
+    },
+    {
       "name": "pbinom",
       "signature": "pbinom(arg1, arg2, arg3)",
       "category": "runtime",
@@ -12202,6 +12766,24 @@
         "maximum": 2
       },
       "metadataQuality": "curated"
+    },
+    {
+      "name": "pchisq",
+      "signature": "pchisq(arg1, arg2)",
+      "category": "runtime",
+      "summary": "pchisq(x, df): probability that a chi-square variable is at most x. 1 - pchisq(x, df) is a test's p-value.",
+      "parameters": [
+        "arg1",
+        "arg2"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 2,
+        "maximum": 2
+      },
+      "metadataQuality": "runtime"
     },
     {
       "name": "pcr_efficiency",
@@ -12472,6 +13054,62 @@
       "metadataQuality": "runtime"
     },
     {
+      "name": "pf",
+      "signature": "pf(arg1, arg2, arg3)",
+      "category": "runtime",
+      "summary": "pf(x, df1, df2): probability that an F variable is at most x.",
+      "parameters": [
+        "arg1",
+        "arg2",
+        "arg3"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 3,
+        "maximum": 3
+      },
+      "metadataQuality": "runtime"
+    },
+    {
+      "name": "pgamma",
+      "signature": "pgamma(arg1, arg2, arg3?)",
+      "category": "runtime",
+      "summary": "pgamma(x, shape, rate = 1): gamma cumulative probability.",
+      "parameters": [
+        "arg1",
+        "arg2",
+        "arg3?"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 2,
+        "maximum": 3
+      },
+      "metadataQuality": "runtime"
+    },
+    {
+      "name": "pgeom",
+      "signature": "pgeom(arg1, arg2)",
+      "category": "runtime",
+      "summary": "pgeom(k, prob): probability of at most k failures before the first success.",
+      "parameters": [
+        "arg1",
+        "arg2"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 2,
+        "maximum": 2
+      },
+      "metadataQuality": "runtime"
+    },
+    {
       "name": "phylo_tree",
       "signature": "phylo_tree(arg1, arg2?)",
       "category": "runtime",
@@ -12486,6 +13124,26 @@
         "kind": "range",
         "minimum": 1,
         "maximum": 2
+      },
+      "metadataQuality": "runtime"
+    },
+    {
+      "name": "phyper",
+      "signature": "phyper(arg1, arg2, arg3, arg4)",
+      "category": "runtime",
+      "summary": "phyper(x, m, n, k): probability of at most x marked items in k draws.",
+      "parameters": [
+        "arg1",
+        "arg2",
+        "arg3",
+        "arg4"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 4,
+        "maximum": 4
       },
       "metadataQuality": "runtime"
     },
@@ -12597,6 +13255,25 @@
       "metadataQuality": "runtime"
     },
     {
+      "name": "plnorm",
+      "signature": "plnorm(arg1, arg2?, arg3?)",
+      "category": "runtime",
+      "summary": "plnorm(x, meanlog = 0, sdlog = 1): log-normal cumulative probability.",
+      "parameters": [
+        "arg1",
+        "arg2?",
+        "arg3?"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 1,
+        "maximum": 3
+      },
+      "metadataQuality": "runtime"
+    },
+    {
       "name": "plot",
       "signature": "plot(table, opts?) → Str (SVG); theme: \"publication\" adds adaptive layout",
       "category": "plot",
@@ -12649,6 +13326,25 @@
         "maximum": 2
       },
       "metadataQuality": "curated"
+    },
+    {
+      "name": "pnbinom",
+      "signature": "pnbinom(arg1, arg2, arg3)",
+      "category": "runtime",
+      "summary": "pnbinom(k, size, prob): probability of at most k failures before size successes.",
+      "parameters": [
+        "arg1",
+        "arg2",
+        "arg3"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 3,
+        "maximum": 3
+      },
+      "metadataQuality": "runtime"
     },
     {
       "name": "pnorm",
@@ -13200,6 +13896,25 @@
       "metadataQuality": "curated"
     },
     {
+      "name": "pweibull",
+      "signature": "pweibull(arg1, arg2, arg3?)",
+      "category": "runtime",
+      "summary": "pweibull(x, shape, scale = 1): Weibull cumulative probability.",
+      "parameters": [
+        "arg1",
+        "arg2",
+        "arg3?"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 2,
+        "maximum": 3
+      },
+      "metadataQuality": "runtime"
+    },
+    {
       "name": "pwm",
       "signature": "pwm(sequences) → List[{A, C, G, T}] (position weight matrix)",
       "category": "bio",
@@ -13271,6 +13986,44 @@
       "metadataQuality": "runtime"
     },
     {
+      "name": "qbeta",
+      "signature": "qbeta(arg1, arg2, arg3)",
+      "category": "runtime",
+      "summary": "qbeta(p, a, b): beta quantile; qbeta(0.025, a, b) and qbeta(0.975, a, b) bound a 95% interval.",
+      "parameters": [
+        "arg1",
+        "arg2",
+        "arg3"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 3,
+        "maximum": 3
+      },
+      "metadataQuality": "runtime"
+    },
+    {
+      "name": "qbinom",
+      "signature": "qbinom(arg1, arg2, arg3)",
+      "category": "runtime",
+      "summary": "qbinom(p, size, prob): smallest count whose binomial cumulative probability reaches p.",
+      "parameters": [
+        "arg1",
+        "arg2",
+        "arg3"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 3,
+        "maximum": 3
+      },
+      "metadataQuality": "runtime"
+    },
+    {
       "name": "qc_report",
       "signature": "qc_report(arg1)",
       "category": "runtime",
@@ -13284,6 +14037,99 @@
         "kind": "exact",
         "minimum": 1,
         "maximum": 1
+      },
+      "metadataQuality": "runtime"
+    },
+    {
+      "name": "qchisq",
+      "signature": "qchisq(arg1, arg2)",
+      "category": "runtime",
+      "summary": "qchisq(p, df): chi-square quantile.",
+      "parameters": [
+        "arg1",
+        "arg2"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 2,
+        "maximum": 2
+      },
+      "metadataQuality": "runtime"
+    },
+    {
+      "name": "qexp",
+      "signature": "qexp(arg1, arg2?)",
+      "category": "runtime",
+      "summary": "qexp(p, rate = 1): exponential quantile.",
+      "parameters": [
+        "arg1",
+        "arg2?"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 1,
+        "maximum": 2
+      },
+      "metadataQuality": "runtime"
+    },
+    {
+      "name": "qf",
+      "signature": "qf(arg1, arg2, arg3)",
+      "category": "runtime",
+      "summary": "qf(p, df1, df2): F quantile.",
+      "parameters": [
+        "arg1",
+        "arg2",
+        "arg3"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 3,
+        "maximum": 3
+      },
+      "metadataQuality": "runtime"
+    },
+    {
+      "name": "qgamma",
+      "signature": "qgamma(arg1, arg2, arg3?)",
+      "category": "runtime",
+      "summary": "qgamma(p, shape, rate = 1): gamma quantile.",
+      "parameters": [
+        "arg1",
+        "arg2",
+        "arg3?"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 2,
+        "maximum": 3
+      },
+      "metadataQuality": "runtime"
+    },
+    {
+      "name": "qlnorm",
+      "signature": "qlnorm(arg1, arg2?, arg3?)",
+      "category": "runtime",
+      "summary": "qlnorm(p, meanlog = 0, sdlog = 1): log-normal quantile.",
+      "parameters": [
+        "arg1",
+        "arg2?",
+        "arg3?"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 1,
+        "maximum": 3
       },
       "metadataQuality": "runtime"
     },
@@ -13303,6 +14149,24 @@
         "kind": "range",
         "minimum": 1,
         "maximum": 3
+      },
+      "metadataQuality": "runtime"
+    },
+    {
+      "name": "qpois",
+      "signature": "qpois(arg1, arg2)",
+      "category": "runtime",
+      "summary": "qpois(p, lambda): smallest count whose Poisson cumulative probability reaches p.",
+      "parameters": [
+        "arg1",
+        "arg2"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 2,
+        "maximum": 2
       },
       "metadataQuality": "runtime"
     },
@@ -13489,6 +14353,44 @@
       "metadataQuality": "curated"
     },
     {
+      "name": "qunif",
+      "signature": "qunif(arg1, arg2?, arg3?)",
+      "category": "runtime",
+      "summary": "qunif(p, min = 0, max = 1): uniform quantile.",
+      "parameters": [
+        "arg1",
+        "arg2?",
+        "arg3?"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 1,
+        "maximum": 3
+      },
+      "metadataQuality": "runtime"
+    },
+    {
+      "name": "qweibull",
+      "signature": "qweibull(arg1, arg2, arg3?)",
+      "category": "runtime",
+      "summary": "qweibull(p, shape, scale = 1): Weibull quantile.",
+      "parameters": [
+        "arg1",
+        "arg2",
+        "arg3?"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 2,
+        "maximum": 3
+      },
+      "metadataQuality": "runtime"
+    },
+    {
       "name": "r",
       "signature": "r(arg1, ...)",
       "category": "runtime",
@@ -13632,6 +14534,25 @@
       "metadataQuality": "runtime"
     },
     {
+      "name": "rbeta",
+      "signature": "rbeta(arg1, arg2, arg3)",
+      "category": "runtime",
+      "summary": "rbeta(n, a, b): n beta random draws.",
+      "parameters": [
+        "arg1",
+        "arg2",
+        "arg3"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 3,
+        "maximum": 3
+      },
+      "metadataQuality": "runtime"
+    },
+    {
       "name": "rbinom",
       "signature": "rbinom(arg1, arg2, arg3)",
       "category": "runtime",
@@ -13647,6 +14568,24 @@
         "kind": "exact",
         "minimum": 3,
         "maximum": 3
+      },
+      "metadataQuality": "runtime"
+    },
+    {
+      "name": "rchisq",
+      "signature": "rchisq(arg1, arg2)",
+      "category": "runtime",
+      "summary": "rchisq(n, df): n chi-square random draws.",
+      "parameters": [
+        "arg1",
+        "arg2"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 2,
+        "maximum": 2
       },
       "metadataQuality": "runtime"
     },
@@ -14639,6 +15578,43 @@
       "metadataQuality": "curated"
     },
     {
+      "name": "rexp",
+      "signature": "rexp(arg1, arg2?)",
+      "category": "runtime",
+      "summary": "rexp(n, rate = 1): n exponential random draws.",
+      "parameters": [
+        "arg1",
+        "arg2?"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 1,
+        "maximum": 2
+      },
+      "metadataQuality": "runtime"
+    },
+    {
+      "name": "rgamma",
+      "signature": "rgamma(arg1, arg2, arg3?)",
+      "category": "runtime",
+      "summary": "rgamma(n, shape, rate = 1): n gamma random draws.",
+      "parameters": [
+        "arg1",
+        "arg2",
+        "arg3?"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 2,
+        "maximum": 3
+      },
+      "metadataQuality": "runtime"
+    },
+    {
       "name": "right_join",
       "signature": "right_join(arg1, arg2, arg3)",
       "category": "runtime",
@@ -14653,6 +15629,25 @@
       "arity": {
         "kind": "exact",
         "minimum": 3,
+        "maximum": 3
+      },
+      "metadataQuality": "runtime"
+    },
+    {
+      "name": "rlnorm",
+      "signature": "rlnorm(arg1, arg2?, arg3?)",
+      "category": "runtime",
+      "summary": "rlnorm(n, meanlog = 0, sdlog = 1): n log-normal random draws.",
+      "parameters": [
+        "arg1",
+        "arg2?",
+        "arg3?"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 1,
         "maximum": 3
       },
       "metadataQuality": "runtime"
@@ -14927,6 +15922,44 @@
         "maximum": 2
       },
       "metadataQuality": "curated"
+    },
+    {
+      "name": "runif",
+      "signature": "runif(arg1, arg2?, arg3?)",
+      "category": "runtime",
+      "summary": "runif(n, min = 0, max = 1): n uniform random draws. Seed with set_seed.",
+      "parameters": [
+        "arg1",
+        "arg2?",
+        "arg3?"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 1,
+        "maximum": 3
+      },
+      "metadataQuality": "runtime"
+    },
+    {
+      "name": "rweibull",
+      "signature": "rweibull(arg1, arg2, arg3?)",
+      "category": "runtime",
+      "summary": "rweibull(n, shape, scale = 1): n Weibull random draws.",
+      "parameters": [
+        "arg1",
+        "arg2",
+        "arg3?"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 2,
+        "maximum": 3
+      },
+      "metadataQuality": "runtime"
     },
     {
       "name": "s3_download",
@@ -15803,6 +16836,23 @@
       "metadataQuality": "curated"
     },
     {
+      "name": "shapiro_wilk",
+      "signature": "shapiro_wilk(arg1)",
+      "category": "runtime",
+      "summary": "shapiro_wilk(x): Shapiro-Wilk test of normality for 3 to 5000 values. A large p-value does not show the data are normal.",
+      "parameters": [
+        "arg1"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 1,
+        "maximum": 1
+      },
+      "metadataQuality": "runtime"
+    },
+    {
       "name": "shared_clones",
       "signature": "shared_clones(arg1)",
       "category": "runtime",
@@ -15960,6 +17010,24 @@
         "maximum": 2
       },
       "metadataQuality": "curated"
+    },
+    {
+      "name": "skewness",
+      "signature": "skewness(arg1, arg2?)",
+      "category": "runtime",
+      "summary": "skewness(x, type = 2): sample skewness. Type 2 is the adjusted estimator (SAS, SPSS, Excel); 1 the moment ratio; 3 the default of R's e1071.",
+      "parameters": [
+        "arg1",
+        "arg2?"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 1,
+        "maximum": 2
+      },
+      "metadataQuality": "runtime"
     },
     {
       "name": "slack",
@@ -18742,6 +19810,24 @@
       "metadataQuality": "curated"
     },
     {
+      "name": "trimmed_mean",
+      "signature": "trimmed_mean(arg1, arg2)",
+      "category": "runtime",
+      "summary": "trimmed_mean(x, trim): mean after dropping the fraction trim (0 to 0.5) from each end.",
+      "parameters": [
+        "arg1",
+        "arg2"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 2,
+        "maximum": 2
+      },
+      "metadataQuality": "runtime"
+    },
+    {
       "name": "try_call",
       "signature": "try_call(fn) → {ok, value, error}",
       "category": "core",
@@ -19896,6 +20982,24 @@
         "kind": "range",
         "minimum": 2,
         "maximum": 3
+      },
+      "metadataQuality": "runtime"
+    },
+    {
+      "name": "winsorize",
+      "signature": "winsorize(arg1, arg2)",
+      "category": "runtime",
+      "summary": "winsorize(x, trim): the values with the fraction trim at each end replaced by the nearest value kept.",
+      "parameters": [
+        "arg1",
+        "arg2"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 2,
+        "maximum": 2
       },
       "metadataQuality": "runtime"
     },

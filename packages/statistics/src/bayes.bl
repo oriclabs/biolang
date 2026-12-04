@@ -1,0 +1,122 @@
+# Bayesian estimates that have an exact answer: a proportion, a rate, and the
+# comparison of two proportions.
+#
+# Each starts from a prior distribution for the unknown quantity and returns
+# the posterior: what the prior and the data together say. The prior is named
+# in the result. Nothing here simulates; the posteriors are known
+# distributions and their summaries are computed from them directly.
+#
+# These are credible intervals. A 95% credible interval holds the quantity
+# with probability 0.95 given the prior and the model, which is the statement
+# a confidence interval is often mistaken for.
+
+fn option(options, name, fallback) {
+    if contains(keys(options), name) { options[name] } else { fallback }
+}
+
+fn check_level(level) {
+    assert level > 0.0 and level < 1.0, "credibility must be between 0 and 1"
+    (1.0 - level) / 2.0
+}
+
+# A proportion, from `successes` out of `total`. The prior is Beta(prior_a,
+# prior_b): 1 and 1 (the default) says every proportion is equally likely
+# beforehand; 0.5 and 0.5 is Jeffreys' prior. Larger values stand for earlier
+# data: Beta(8, 2) is worth ten earlier observations, eight of them successes.
+# Pass `threshold` to also get the probability that the proportion exceeds it.
+fn proportion(successes, total, options = ({})) {
+    assert total >= 0 and successes >= 0 and successes <= total, "successes must lie between 0 and total"
+    let prior_a = float(option(options, "prior_a", 1.0))
+    let prior_b = float(option(options, "prior_b", 1.0))
+    assert prior_a > 0.0 and prior_b > 0.0, "prior_a and prior_b must be greater than zero"
+    let level = option(options, "credibility", 0.95)
+    let tail = check_level(level)
+    let a = prior_a + float(successes)
+    let b = prior_b + float(total - successes)
+    let threshold = option(options, "threshold", nil)
+    {
+        mean: a / (a + b), median: qbeta(0.5, a, b),
+        lower: qbeta(tail, a, b), upper: qbeta(1.0 - tail, a, b),
+        probability_above: if threshold == nil { nil } else { 1.0 - pbeta(float(threshold), a, b) },
+        threshold: threshold,
+        posterior_a: a, posterior_b: b, credibility: level,
+        successes: successes, total: total,
+        prior: "Beta(" + str(prior_a) + ", " + str(prior_b) + ")",
+        method: "Beta-binomial posterior; equal-tailed credible interval"
+    }
+}
+
+# A rate, from `events` counted over `exposure` (person-years, litres, hours).
+# The prior is Gamma(prior_shape, prior_rate): 0.5 and 0 (the default) is
+# Jeffreys' prior, which lets the data speak. Gamma(4, 20) stands for four
+# earlier events seen over an exposure of 20.
+fn rate(events, exposure, options = ({})) {
+    assert events >= 0, "events must not be negative"
+    assert exposure > 0, "exposure must be greater than zero"
+    let prior_shape = float(option(options, "prior_shape", 0.5))
+    let prior_rate = float(option(options, "prior_rate", 0.0))
+    assert prior_shape > 0.0 and prior_rate >= 0.0, "prior_shape must be greater than zero and prior_rate not negative"
+    let level = option(options, "credibility", 0.95)
+    let tail = check_level(level)
+    let shape = prior_shape + float(events)
+    let rate_ = prior_rate + float(exposure)
+    let threshold = option(options, "threshold", nil)
+    {
+        mean: shape / rate_, median: qgamma(0.5, shape, rate_),
+        lower: qgamma(tail, shape, rate_), upper: qgamma(1.0 - tail, shape, rate_),
+        probability_above: if threshold == nil { nil } else { 1.0 - pgamma(float(threshold), shape, rate_) },
+        threshold: threshold,
+        posterior_shape: shape, posterior_rate: rate_, credibility: level,
+        events: events, exposure: exposure,
+        prior: "Gamma(" + str(prior_shape) + ", " + str(prior_rate) + ")",
+        method: "Gamma-Poisson posterior; equal-tailed credible interval"
+    }
+}
+
+# P(first - second <= d) for two independent Beta posteriors, by integrating
+# over the second proportion.
+fn difference_cdf(d, a1, b1, a2, b2, steps) {
+    let h = 1.0 / float(steps)
+    sum(map(range(0, steps), |i| {
+        let x = (float(i) + 0.5) * h
+        dbeta(x, a2, b2) * pbeta(x + d, a1, b1)
+    })) * h
+}
+
+fn difference_quantile(p, a1, b1, a2, b2, steps) {
+    let lo = -1.0
+    let hi = 1.0
+    for i in range(0, 40) {
+        let mid = (lo + hi) / 2.0
+        if difference_cdf(mid, a1, b1, a2, b2, steps) < p {
+            lo = mid
+        } else {
+            hi = mid
+        }
+    }
+    (lo + hi) / 2.0
+}
+
+# Two proportions, each with its own Beta(prior_a, prior_b) prior. Returns the
+# probability that the first is the larger, and the posterior of the
+# difference (first minus second) with its credible interval.
+fn compare_proportions(successes_1, total_1, successes_2, total_2, options = ({})) {
+    let first = proportion(successes_1, total_1, options)
+    let second = proportion(successes_2, total_2, options)
+    let level = option(options, "credibility", 0.95)
+    let tail = check_level(level)
+    let a1 = first.posterior_a
+    let b1 = first.posterior_b
+    let a2 = second.posterior_a
+    let b2 = second.posterior_b
+    let steps = 2000
+    {
+        probability_first_greater: 1.0 - difference_cdf(0.0, a1, b1, a2, b2, steps),
+        difference: first.mean - second.mean,
+        lower: difference_quantile(tail, a1, b1, a2, b2, 500),
+        upper: difference_quantile(1.0 - tail, a1, b1, a2, b2, 500),
+        first: first, second: second, credibility: level,
+        prior: first.prior,
+        method: "Independent Beta-binomial posteriors; the difference by numerical integration"
+    }
+}

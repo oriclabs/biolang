@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "counts": {
     "language": 30,
-    "builtin": 1137,
+    "builtin": 1197,
     "tutorial": 0,
     "example": 392
   },
@@ -201,7 +201,7 @@
       "category": "Building Workflows",
       "collection": "BioLang Language Guide",
       "summary": "Chapter 12: Statistics and Linear Algebra",
-      "body": "# Chapter 12: Statistics and Linear Algebra\n\nBioinformatics is quantitative at its core. Whether you are testing for\ndifferential expression, running principal component analysis on a\ntranscriptome, or modeling drug kinetics, you need robust numerical tools.\nBioLang provides built-in statistics functions, matrix operations, and an ODE\nsolver so these analyses live alongside your data processing code.\n\n## Descriptive Statistics\n\nAll descriptive stats operate on lists of numbers.\n\n```biolang\nlet coverage = tsv(\"sample_depth.tsv\") |> col(\"depth\")\n\nlet summary = {\n  mean: mean(coverage),\n  median: median(coverage),\n  sd: stdev(coverage),\n  var: variance(coverage),\n  q25: quantile(coverage, 0.25),\n  q75: quantile(coverage, 0.75),\n  iqr: quantile(coverage, 0.75) - quantile(coverage, 0.25),\n}\n\nprintln(\"Coverage: mean=\" + str(summary.mean) + \" median=\" + str(summary.median))\n```\n\nThese functions handle missing values gracefully: `nil` entries are skipped\nwith a warning.\n\n## Hypothesis Testing\n\n### t-test\n\nCompare expression levels between two conditions.\n\n```biolang\nlet tumor = tsv(\"expr.tsv\") |> filter(|r| r.group == \"tumor\") |> col(\"BRCA1\")\nlet normal = tsv(\"expr.tsv\") |> filter(|r| r.group == \"normal\") |> col(\"BRCA1\")\n\nlet result = ttest(tumor, normal, {variance: \"welch\"})\n# result includes method, statistic, p_value, df, mean_diff,\n# confidence_interval, cohens_d, and hedges_g\n\nif result.pvalue < 0.05 then\n  println(\"BRCA1 significantly different (p=\" + str(result.pvalue) + \")\")\n```\n\nWelch's test is the default for two independent means, as in R, because it\ndoes not assume the groups share a variance. Pass `{variance: \"pooled\"}` for\nthe Student test; every result states its `method`.\nUse `ttest_paired(before, after)` when the observations are genuinely paired.\n\n### Wilcoxon Rank-Sum\n\nFor an independent-group rank/distribution comparison. This is not simply a\ntest of medians, and using ranks does not by itself provide an appropriate\nsampling model for raw sequencing counts.\n\n```biolang\nlet treated = [1240, 890, 1560, 2100, 780, 1890, 1345]\nlet control = [450, 520, 380, 610, 490, 430, 550]\n\nlet result = wilcoxon(treated, control)\n# Default: normal approximation without continuity correction.\n# result includes method, p_value, and rank_biserial effect size.\n\nlet small_exact = wilcoxon(treated, control, {method: \"exact\"})\n# Exact mode requires untied observations and at most 50 total observations.\n\nlet r_normal = wilcoxon(treated, control, {\n  method: \"normal\",\n  continuity: true\n})\n```\n\n### Chi-squared Test\n\nTest whether observed genotype frequencies match Hardy-Weinberg expectations.\n\n```biolang\nlet observed = [210, 480, 310]  # AA, Aa, aa genotypes\nlet n = sum(observed)\nlet p = (2.0 * observed[0] + observed[1]) / (2.0 * n)\nlet q = 1.0 - p\nlet expected = [p * p * n, 2 * p * q * n, q * q * n]\n\nlet result = chi_square(observed, expected)\n# result => {statistic: 3.21, pvalue: 0.073, df: 1}\n\nif result.pvalue > 0.05 then\n  println(\"Population is in Hardy-Weinberg equilibrium\")\n```\n\n### ANOVA\n\nCompare expression across multiple tissue types.\n\n```biolang\nlet brain = tsv(\"expr.tsv\") |> filter(|r| r.tissue == \"brain\") |> col(\"TP53\")\nlet liver = tsv(\"expr.tsv\") |> filter(|r| r.tissue == \"liver\") |> col(\"TP53\")\nlet lung = tsv(\"expr.tsv\") |> filter(|r| r.tissue == \"lung\") |> col(\"TP53\")\nlet kidney = tsv(\"expr.tsv\") |> filter(|r| r.tissue == \"kidney\") |> col(\"TP53\")\n\nlet groups = [brain, liver, lung, kidney]\n\n# Safer mean comparison when group variances may differ.\nlet result = anova(groups, {variance: \"welch\"})\n# result states method and includes F, p, both df values, eta_squared,\n# omega_squared, group means, variances, sizes, and sums of squares.\n\n# Classical equal-variance ANOVA remains explicit and backwards compatible.\nlet classical = anova(groups)\n\n# If classical ANOVA's shared-variance model is defensible, Tukey-Kramer gives\n# genuine studentized-range all-pairs inference and simultaneous intervals.\nlet tukey = tukey_hsd(groups, {confidence: 0.95})\n\n# For a rank/distribution comparison instead of a mean comparison:\nlet ranks = kruskal_wallis(groups)\n# ranks includes tie_correction and epsilon_squared.\n\n# Adjusted pairwise mean tests are labelled separately from Tukey HSD.\nlet pairs = pairwise_ttest(groups, {\n  variance: \"welch\",\n  adjust: \"holm\"\n})\n```\n\nFor measurements taken twice from the same subjects, preserve the pairing:\n\n```biolang\nlet before = [12.1, 13.5, 11.8, 14.2, 15.0, 13.0]\nlet after  = [11.7, 12.9, 11.5, 13.1, 14.4, 12.8]\n\nlet paired_ranks = wilcoxon_paired(before, after)\n# Differences are before - after. The result reports V, the number of\n# non-zero pairs, tie/zero flags, and paired rank-biserial effect size.\n```\n\nThe independent `wilcoxon()` and paired `wilcoxon_paired()` functions answer\ndifferent study-design questions and are intentionally separate.\n\nThese procedures answer different questions. Kruskal-Wallis is not simply a\ntest of medians, and pairwise Welch tests with Holm correction are not Tukey\nHSD. `tukey_hsd` uses the pooled residual variance from classical ANOVA, while\n`pairwise_ttest` estimates each pair's standard error independently.\n\n### Fisher's Exact Test\n\nTest enrichment of a mutation in cases versus controls.\n\n```biolang\n# Contingency table: mutation+/case, mutation-/case, mutation+/ctrl, mutation-/ctrl\nlet result = fisher_exact(45, 155, 12, 188)\n# The result labels odds_ratio_estimator as \"sample_cross_product\" and\n# confidence_interval_method as \"wald_log_odds\".\n```\n\n## Multiple Testing Correction\n\nWhen testing thousands of genes, you must correct for multiple comparisons.\n`p_adjust` supports Bonferroni, Benjamini-Hochberg (BH), and\nBenjamini-Yekutieli (BY) methods.\n\n```biolang\nlet genes = tsv(\"gene_expression.tsv\")\nlet gene_names = genes |> col(\"gene_name\")\nlet tumor_cols = columns(genes) |> filter(|c| starts_with(c, \"tumor_\"))\nlet normal_cols = columns(genes) |> filter(|c| starts_with(c, \"normal_\"))\n\nlet pvalues = range(0, len(genes))\n  |> map(|i| {\n       let t = tumor_cols |> map(|c| col(genes, c)[i])\n       let n = normal_cols |> map(|c| col(genes, c)[i])\n       ttest(t, n).pvalue\n     })\n\nlet adjusted_bh = p_adjust(pvalues, \"BH\")\nlet adjusted_bonf = p_adjust(pvalues, \"bonferroni\")\n\nlet significant = range(0, len(adjusted_bh))\n  |> filter(|i| adjusted_bh[i] < 0.05)\n  |> map(|i| {gene: gene_names[i], p: pvalues[i], q: adjusted_bh[i]})\n\nprintln(str(len(significant)) + \" genes significant at FDR < 0.05\")\n```\n\n## Correlation\n\nCompute Pearson or Spearman correlation between expression profiles.\n\n```biolang\nlet expr = tsv(\"tpm_matrix.tsv\")\nlet gene_a = expr |> col(\"EGFR\")\nlet gene_b = expr |> col(\"ERBB2\")\n\nlet pearson = cor(gene_a, gene_b)\n# pearson => {r: 0.72, pvalue: 0.00001}\n\nlet spearman = spearman(gene_a, gene_b)\n# spearman => {rho: 0.68, pvalue: 0.00004}\n```\n\n## Linear Models\n\nFit a linear model to predict expression from covariates.\n\n```biolang\nlet data = tsv(\"sample_metadata.tsv\")\nlet model = lm(~gene_expr ~ age + batch_id, data)\n# model => {\n#   coefficients: [5.2, 0.03, -1.1],\n#   std_errors: [0.8, 0.01, 0.4],\n#   p_values: [0.001, 0.02, 0.008],\n#   r_squared: 0.45,\n#   adj_r_squared: 0.42,\n#   f_statistic: 12.3,\n#   f_p_value: 0.00002\n# }\n```\n\n## Matrix Creation and Operations\n\nCreate matrices from data and perform standard operations.\n\n```biolang\n# Create a 3x3 count matrix (genes x samples)\nlet counts = matrix([\n  [120, 340, 250],\n  [890, 1200, 1050],\n  [45, 30, 55]\n])\n\n# Transpose: samples x genes\nlet transposed = transpose(counts)\n\n# Matrix multiplication\nlet product = mat_mul(transpose(counts), counts)  # 3x3 covariance-like\n\n# Element-wise operations with mat_map\nlet log_counts = mat_map(counts, |x| log2(x + 1))\n\n# Basic properties\nprintln(\"Trace: \" + str(trace(product)))\nprintln(\"Rank: \" + str(rank(counts)))\nprintln(\"Frobenius norm: \" + str(norm(counts)))\n```\n\n## Linear Algebra\n\n### Determinant and Inverse\n\n```biolang\nlet cov = matrix([\n  [1.0, 0.8, 0.3],\n  [0.8, 1.0, 0.5],\n  [0.3, 0.5, 1.0]\n])\n\nlet det = determinant(cov)\nprintln(\"Determinant: \" + str(det))  # non-zero => invertible\n\nlet precision = inverse(cov)  # precision matrix\n```\n\n### Eigenvalues and Eigenvectors\n\n```biolang\nlet eigen = eigenvalues(cov)\n# eigen => {values: [2.1, 0.7, 0.2], vectors: [[...], [...], [...]]}\n\n# Proportion of variance explained by each component\nlet total = sum(eigen.values)\nlet prop = eigen.values |> map(|v| v / total)\nprintln(\"PC1 explains \" + str(prop[0] * 100) + \"% of variance\")\n```\n\n### Singular Value Decomposition\n\n```biolang\nlet result = svd(counts)\n# result => {u: matrix, s: [singular values], v: matrix}\n```\n\n### Solving Linear Systems\n\n```biolang\n# Solve Ax = b\nlet a = matrix([[2, 1], [1, 3]])\nlet b = [5, 11]\nlet x = solve(a, b)\n# x => [1.0, 3.0]\n```\n\n## ODE Solving\n\n`ode_solve` uses a 4th-order Runge-Kutta integrator. The signature is:\n\n```biolang\node_solve(derivative_fn, initial_state, [t_start, t_end, dt])\n```\n\nIt returns `{t: [...], y: [...]}` where `y` is a list of state vectors at\neach time point.\n\n## Example: Differential Expression Analysis\n\nRun t-tests across all genes and correct for multiple testing.\n\n```biolang\nlet expr = tsv(\"counts_normalized.tsv\")\nlet metadata = tsv(\"sample_info.tsv\")\n\nlet case_ids = metadata |> filter(|r| r.condition == \"treated\") |> col(\"sample_id\")\nlet ctrl_ids = metadata |> filter(|r| r.condition == \"control\") |> col(\"sample_id\")\n\nlet gene_names = expr |> col(\"gene_id\")\nlet results = gene_names |> map(|gene| {\n  let case_vals = case_ids |> map(|id| expr[id][index_of(gene_names, gene)])\n  let ctrl_vals = ctrl_ids |> map(|id| expr[id][index_of(gene_names, gene)])\n  let test = ttest(case_vals, ctrl_vals)\n  let fc = mean(case_vals) / mean(ctrl_vals)\n  {gene: gene, log2fc: log2(fc), pvalue: test.pvalue}\n})\n\nlet p_vals = results |> map(|r| r.pvalue)\nlet q_vals = p_adjust(p_vals, \"BH\")\n\nlet de_genes = range(0, len(results))\n  |> map(|i| {...results[i], q_value: q_vals[i]})\n  |> filter(|r| r.q_value < 0.05 && abs(r.log2fc) > 1.0)\n  |> sort_by(|r| r.q_value)\n\nprintln(str(len(de_genes)) + \" differentially expressed genes\")\nde_genes |> take(20) |> each(|g| println(g.gene + \" log2FC=\" + str(g.log2fc)))\nde_genes |> write_tsv(\"de_results.tsv\")\n```\n\n## Example: PCA on Gene Expression\n\nUse the covariance matrix eigendecomposition to project samples into PC space.\n\n```biolang\nlet expr = tsv(\"tpm_matrix.tsv\")\nlet sample_ids = expr |> columns() |> filter(|n| n != \"gene_id\")\nlet n_genes = len(expr)\nlet n_samples = len(sample_ids)\n\n# Build samples x genes matrix\nlet data = sample_ids\n  |> map(|id| expr |> col(id))\n  |> matrix()\n\n# Center each gene (column) to zero mean by rebuilding column-wise\nlet centered_data = range(0, n_samples) |> map(|i| {\n  range(0, n_genes) |> map(|j| {\n    let col_vals = mat_col(data, j)\n    col_vals[i] - mean(col_vals)\n  })\n})\nlet centered = matrix(centered_data)\n\n# Covariance matrix (samples x samples)\nlet cov = mat_mul(centered, transpose(centered))\n  |> mat_map(|x| x / (n_genes - 1))\n\n# Eigendecomposition\nlet eigen = eigenvalues(cov)\nlet total_var = sum(eigen.values)\n\n# Project onto first 2 PCs\nlet pc1 = mat_col(eigen.vectors, 0)\nlet pc2 = mat_col(eigen.vectors, 1)\n\nlet pca_coords = range(0, n_samples)\n  |> map(|i| {\n       sample: sample_ids[i],\n       pc1: pc1[i],\n       pc2: pc2[i],\n     })\n\nprintln(\"PC1: \" + str(eigen.values[0] / total_var * 100) + \"% variance\")\nprintln(\"PC2: \" + str(eigen.values[1] / total_var * 100) + \"% variance\")\npca_coords |> write_tsv(\"pca_coordinates.tsv\")\n```\n\n## Example: Pharmacokinetic Modeling\n\nModel oral drug absorption and elimination using a two-compartment ODE system.\n\n```biolang\n# Parameters for a typical oral drug\nlet ka = 1.0      # absorption rate (1/hr)\nlet ke = 0.2      # elimination rate (1/hr)\nlet dose = 500.0  # mg\n\n# State: [gut_amount, plasma_concentration]\n# gut depletes by absorption, plasma gains from gut and loses by elimination\nlet pk_model = |t, y| [\n  -ka * y[0],              # dA_gut/dt = -ka * A_gut\n  ka * y[0] - ke * y[1],   # dC_plasma/dt = ka * A_gut - ke * C_plasma\n]\n\nlet initial = [dose, 0.0]\nlet solution = ode_solve(pk_model, initial, [0.0, 24.0, 0.1])\n\n# Find Cmax and Tmax\nlet plasma = solution.y |> map(|state| state[1])\nlet cmax = max(plasma)\nlet tmax_idx = index_of(plasma, cmax)\nlet tmax = solution.t[tmax_idx]\n\nprintln(\"Tmax: \" + str(tmax) + \" hr\")\nprintln(\"Cmax: \" + str(cmax) + \" mg\")\n\n# Half-life\nlet t_half = log(2) / ke\nprintln(\"Half-life: \" + str(t_half) + \" hr\")\n\n# AUC by trapezoidal rule\nlet auc = range(0, len(plasma) - 1)\n  |> map(|i| (plasma[i] + plasma[i + 1]) / 2.0 * (solution.t[i + 1] - solution.t[i]))\n  |> sum()\nprintln(\"AUC(0-24h): \" + str(auc) + \" mg*hr\")\n```\n\n## Example: Population Genetics (Hardy-Weinberg)\n\nSimulate genotype frequencies and test for equilibrium across loci.\n\n```text\n# Conceptual or diagnostic example; not directly executable.\n# Observed genotype counts at 50 SNP loci\nlet loci = tsv(\"genotype_counts.tsv\")\n# columns: locus, AA, Aa, aa\n\nlet hwe_results = loci |> map(|loc| {\n  let obs = [loc.AA, loc.Aa, loc.aa]\n  let n = sum(obs)\n  let p = (2 * loc.AA + loc.Aa) / (2 * n)\n  let q = 1.0 - p\n\n  let exp = [p * p * n, 2 * p * q * n, q * q * n]\n  let test = chi_square(obs, exp)\n\n  {\n    locus: loc.locus,\n    p_freq: p,\n    q_freq: q,\n    chi2: test.statistic,\n    pvalue: test.pvalue,\n  }\n})\n\n# Correct for multiple testing\nlet p_vals = hwe_results |> map(|r| r.pvalue)\nlet q_vals = p_adjust(p_vals, \"BH\")\n\nlet departures = range(0, len(hwe_results))\n  |> map(|i| {...hwe_results[i], q_value: q_vals[i]})\n  |> filter(|r| r.q_value < 0.05)\n\nprint(str(len(departures)) + \" loci depart from HWE (FDR < 0.05):\")\ndepartures |> each(|r| print(\"  \" + r.locus + \" chi2=\" + str(r.chi2)\n                              + \" q=\" + str(r.q_value)))\n```\n\n## Summary\n\nBioLang's numerical toolbox covers the statistical tests and linear algebra\noperations that appear throughout computational biology. Descriptive stats,\nhypothesis tests with multiple-testing correction, matrix decompositions, and\nODE integration are all available as built-in functions, keeping your analysis\nin a single language from raw data to publication-ready results.\n",
+      "body": "# Chapter 12: Statistics and Linear Algebra\n\nBioinformatics is quantitative at its core. Whether you are testing for\ndifferential expression, running principal component analysis on a\ntranscriptome, or modeling drug kinetics, you need robust numerical tools.\nBioLang provides built-in statistics functions, matrix operations, and an ODE\nsolver so these analyses live alongside your data processing code.\n\n## Descriptive Statistics\n\nAll descriptive stats operate on lists of numbers.\n\n```biolang\nlet coverage = tsv(\"sample_depth.tsv\") |> col(\"depth\")\n\nlet summary = {\n  mean: mean(coverage),\n  median: median(coverage),\n  sd: stdev(coverage),\n  var: variance(coverage),\n  q25: quantile(coverage, 0.25),\n  q75: quantile(coverage, 0.75),\n  iqr: quantile(coverage, 0.75) - quantile(coverage, 0.25),\n}\n\nprintln(\"Coverage: mean=\" + str(summary.mean) + \" median=\" + str(summary.median))\n```\n\nThese functions handle missing values gracefully: `nil` entries are skipped\nwith a warning.\n\n## Hypothesis Testing\n\n### t-test\n\nCompare expression levels between two conditions.\n\n```biolang\nlet tumor = tsv(\"expr.tsv\") |> filter(|r| r.group == \"tumor\") |> col(\"BRCA1\")\nlet normal = tsv(\"expr.tsv\") |> filter(|r| r.group == \"normal\") |> col(\"BRCA1\")\n\nlet result = ttest(tumor, normal, {variance: \"welch\"})\n# result includes method, statistic, p_value, df, mean_diff,\n# confidence_interval, cohens_d, and hedges_g\n\nif result.pvalue < 0.05 then\n  println(\"BRCA1 significantly different (p=\" + str(result.pvalue) + \")\")\n```\n\nWelch's test is the default for two independent means, as in R, because it\ndoes not assume the groups share a variance. Pass `{variance: \"pooled\"}` for\nthe Student test; every result states its `method`.\nUse `ttest_paired(before, after)` when the observations are genuinely paired.\n\n### Wilcoxon Rank-Sum\n\nFor an independent-group rank/distribution comparison. This is not simply a\ntest of medians, and using ranks does not by itself provide an appropriate\nsampling model for raw sequencing counts.\n\n```biolang\nlet treated = [1240, 890, 1560, 2100, 780, 1890, 1345]\nlet control = [450, 520, 380, 610, 490, 430, 550]\n\nlet result = wilcoxon(treated, control)\n# Default: normal approximation without continuity correction.\n# result includes method, p_value, and rank_biserial effect size.\n\nlet small_exact = wilcoxon(treated, control, {method: \"exact\"})\n# Exact mode requires untied observations and at most 50 total observations.\n\nlet r_normal = wilcoxon(treated, control, {\n  method: \"normal\",\n  continuity: true\n})\n```\n\n### Chi-squared Test\n\nTest whether observed genotype frequencies match Hardy-Weinberg expectations.\n\n```biolang\nlet observed = [210, 480, 310]  # AA, Aa, aa genotypes\nlet n = sum(observed)\nlet p = (2.0 * observed[0] + observed[1]) / (2.0 * n)\nlet q = 1.0 - p\nlet expected = [p * p * n, 2 * p * q * n, q * q * n]\n\nlet result = chi_square(observed, expected)\n# result => {statistic: 3.21, pvalue: 0.073, df: 1}\n\nif result.pvalue > 0.05 then\n  println(\"Population is in Hardy-Weinberg equilibrium\")\n```\n\n### ANOVA\n\nCompare expression across multiple tissue types.\n\n```biolang\nlet brain = tsv(\"expr.tsv\") |> filter(|r| r.tissue == \"brain\") |> col(\"TP53\")\nlet liver = tsv(\"expr.tsv\") |> filter(|r| r.tissue == \"liver\") |> col(\"TP53\")\nlet lung = tsv(\"expr.tsv\") |> filter(|r| r.tissue == \"lung\") |> col(\"TP53\")\nlet kidney = tsv(\"expr.tsv\") |> filter(|r| r.tissue == \"kidney\") |> col(\"TP53\")\n\nlet groups = [brain, liver, lung, kidney]\n\n# Safer mean comparison when group variances may differ.\nlet result = anova(groups, {variance: \"welch\"})\n# result states method and includes F, p, both df values, eta_squared,\n# omega_squared, group means, variances, sizes, and sums of squares.\n\n# Classical equal-variance ANOVA remains explicit and backwards compatible.\nlet classical = anova(groups)\n\n# If classical ANOVA's shared-variance model is defensible, Tukey-Kramer gives\n# genuine studentized-range all-pairs inference and simultaneous intervals.\nlet tukey = tukey_hsd(groups, {confidence: 0.95})\n\n# For a rank/distribution comparison instead of a mean comparison:\nlet ranks = kruskal_wallis(groups)\n# ranks includes tie_correction and epsilon_squared.\n\n# Adjusted pairwise mean tests are labelled separately from Tukey HSD.\nlet pairs = pairwise_ttest(groups, {\n  variance: \"welch\",\n  adjust: \"holm\"\n})\n```\n\nFor measurements taken twice from the same subjects, preserve the pairing:\n\n```biolang\nlet before = [12.1, 13.5, 11.8, 14.2, 15.0, 13.0]\nlet after  = [11.7, 12.9, 11.5, 13.1, 14.4, 12.8]\n\nlet paired_ranks = wilcoxon_paired(before, after)\n# Differences are before - after. The result reports V, the number of\n# non-zero pairs, tie/zero flags, and paired rank-biserial effect size.\n```\n\nThe independent `wilcoxon()` and paired `wilcoxon_paired()` functions answer\ndifferent study-design questions and are intentionally separate.\n\nThese procedures answer different questions. Kruskal-Wallis is not simply a\ntest of medians, and pairwise Welch tests with Holm correction are not Tukey\nHSD. `tukey_hsd` uses the pooled residual variance from classical ANOVA, while\n`pairwise_ttest` estimates each pair's standard error independently.\n\n### Fisher's Exact Test\n\nTest enrichment of a mutation in cases versus controls.\n\n```biolang\n# Contingency table: mutation+/case, mutation-/case, mutation+/ctrl, mutation-/ctrl\nlet result = fisher_exact(45, 155, 12, 188)\n# The result labels odds_ratio_estimator as \"sample_cross_product\" and\n# confidence_interval_method as \"wald_log_odds\".\n```\n\n## Distributions\n\nEach distribution has a density `d…`, a cumulative probability `p…` and a\nquantile `q…`, with arguments in R's order.\n\n```\npnorm(1.96)                 # 0.975\nqt(0.975, 9)                # 2.262: the multiplier for a 95% interval, n = 10\n1.0 - pchisq(7.81, 3)       # 0.05: the p-value of a chi-square statistic\nqf(0.95, 2, 27)             # 3.354\npgamma(3.0, 2, 0.5)         # shape 2, rate 0.5\nqbeta(0.975, 2, 5)          # upper end of a 95% interval for a proportion\nplnorm(1.8, 0.2, 0.7)       # meanlog, sdlog\npweibull(1.4, 2, 3)         # shape, scale\ndnbinom(4, 3, 0.4)          # 4 failures before the 3rd success\nphyper(2, 7, 13, 5)         # at most 2 marked in 5 draws from 7 marked, 13 not\n```\n\n## Robust Summaries\n\n```\nlet x = [2.1, 3.4, 1.9, 8.7, 4.4, 3.8, 2.9, 5.1, 40.0, 3.3]\n\nmad(x)                # 1.705: median absolute deviation, scaled as in R\nmad(x, 1)             # 1.15: the raw value\niqr(x)                # 1.925\ntrimmed_mean(x, 0.1)  # 4.2125: drops the lowest and the highest value\nwinsorize(x, 0.1)     # 40.0 becomes 8.7 and 1.9 becomes 2.1\ngeometric_mean(x)     # 4.556\nharmonic_mean(x)      # 3.609\ncv(x)                 # 1.529: SD / mean\nskewness(x)           # 3.006: a long right tail\nkurtosis(x)           # 9.233: excess kurtosis, 0 for a normal distribution\n```\n\n## Fitting a Distribution\n\n```\nlet waits = [0.3, 0.4, 0.4, 0.6, 0.7, 0.9, 1.0, 1.1, 1.3, 1.6, 1.8, 2.1, 2.5, 2.9, 3.4, 4.2, 5.1, 6.6, 8.4, 11.9]\n\nlet fit = fit_distribution(waits, \"lognormal\")\nfit.parameters        # {meanlog: 0.545, sdlog: 1.029}\nfit.aic               # 83.72\n\n# Lower AIC is the better description of these values.\nfor name in [\"normal\", \"lognormal\", \"exponential\", \"gamma\", \"weibull\"] {\n    println(name + \"  \" + str(round(fit_distribution(waits, name).aic, 2)))\n}\n\nset_seed(7)\nlet simulated = rlnorm(1000, fit.parameters.meanlog, fit.parameters.sdlog)\n```\n\n## Assumption Checks and Paired Designs\n\n```\nlet groups = [[4.1, 5.2, 6.3, 5.8, 4.9], [7.2, 9.9, 3.1, 12.4, 6.6], [5.5, 5.9, 6.1, 5.7, 6.4, 5.2]]\n\nlevene_test(groups)          # equal spread? Brown-Forsythe form by default\nbartlett_test(groups)        # the same question, assuming normal data\nshapiro_wilk(groups[0])      # normality of one sample\nmcnemar_test([[794, 150], [86, 570]])   # paired yes/no: only 150 and 86 count\nfriedman_test([[5.4, 5.5, 5.55], [5.85, 5.7, 5.75], [5.2, 5.6, 5.5]])\n# each returns {statistic, p_value, method, ...}\n```\n\nA large p-value from `levene_test` or `shapiro_wilk` is not evidence that the\nassumption holds; small samples rarely reject anything.\n\n## Classification and Multivariate Distance\n\n```\nlet result = confusion_matrix([\"a\", \"a\", \"b\", \"b\"], [\"a\", \"b\", \"b\", \"b\"])\n# result.matrix is the table of actual against predicted;\n# result.accuracy, result.kappa, result.per_class (precision, recall, f1)\n\nmahalanobis(points)          # squared distance of each row from the centre\nhotelling_t2(group_a, group_b)   # two-group test on several measurements\ncmdscale(distances, 2)       # a 2-D map from a distance matrix\n\nlet model = lda(points, labels)          # linear discriminant analysis\nmodel.accuracy                           # on the rows it was fitted to\nlda_predict(model, new_points).predicted # classes for new rows\n\n# An honest accuracy holds rows out: fit on train, score on test.\nfor fold in kfold(len(points), 5) {\n    let fitted = lda(map(fold.train, |i| points[i]), map(fold.train, |i| labels[i]))\n    let guess = lda_predict(fitted, map(fold.test, |i| points[i])).predicted\n}\n```\n\nThe statistics package adds Bayesian estimates with an exact posterior:\n\n```\nimport \"statistics\" as stat\n\nstat.bayes_proportion(7, 20)                       # mean, median, 95% credible interval\nstat.bayes_proportion(7, 20, {threshold: 0.5})     # and P(proportion > 0.5)\nstat.bayes_rate(12, 340.5)                         # events per unit of exposure\nstat.bayes_compare_proportions(18, 30, 9, 30)      # P(first > second), difference\n```\n\n## Multiple Testing Correction\n\nWhen testing thousands of genes, you must correct for multiple comparisons.\n`p_adjust` supports Bonferroni, Benjamini-Hochberg (BH), and\nBenjamini-Yekutieli (BY) methods.\n\n```biolang\nlet genes = tsv(\"gene_expression.tsv\")\nlet gene_names = genes |> col(\"gene_name\")\nlet tumor_cols = columns(genes) |> filter(|c| starts_with(c, \"tumor_\"))\nlet normal_cols = columns(genes) |> filter(|c| starts_with(c, \"normal_\"))\n\nlet pvalues = range(0, len(genes))\n  |> map(|i| {\n       let t = tumor_cols |> map(|c| col(genes, c)[i])\n       let n = normal_cols |> map(|c| col(genes, c)[i])\n       ttest(t, n).pvalue\n     })\n\nlet adjusted_bh = p_adjust(pvalues, \"BH\")\nlet adjusted_bonf = p_adjust(pvalues, \"bonferroni\")\n\nlet significant = range(0, len(adjusted_bh))\n  |> filter(|i| adjusted_bh[i] < 0.05)\n  |> map(|i| {gene: gene_names[i], p: pvalues[i], q: adjusted_bh[i]})\n\nprintln(str(len(significant)) + \" genes significant at FDR < 0.05\")\n```\n\n## Correlation\n\nCompute Pearson or Spearman correlation between expression profiles.\n\n```biolang\nlet expr = tsv(\"tpm_matrix.tsv\")\nlet gene_a = expr |> col(\"EGFR\")\nlet gene_b = expr |> col(\"ERBB2\")\n\nlet pearson = cor(gene_a, gene_b)\n# pearson => {r: 0.72, pvalue: 0.00001}\n\nlet spearman = spearman(gene_a, gene_b)\n# spearman => {rho: 0.68, pvalue: 0.00004}\n```\n\n## Linear Models\n\nFit a linear model to predict expression from covariates.\n\n```biolang\nlet data = tsv(\"sample_metadata.tsv\")\nlet model = lm(~gene_expr ~ age + batch_id, data)\n# model => {\n#   coefficients: [5.2, 0.03, -1.1],\n#   std_errors: [0.8, 0.01, 0.4],\n#   p_values: [0.001, 0.02, 0.008],\n#   r_squared: 0.45,\n#   adj_r_squared: 0.42,\n#   f_statistic: 12.3,\n#   f_p_value: 0.00002\n# }\n```\n\n## Matrix Creation and Operations\n\nCreate matrices from data and perform standard operations.\n\n```biolang\n# Create a 3x3 count matrix (genes x samples)\nlet counts = matrix([\n  [120, 340, 250],\n  [890, 1200, 1050],\n  [45, 30, 55]\n])\n\n# Transpose: samples x genes\nlet transposed = transpose(counts)\n\n# Matrix multiplication\nlet product = mat_mul(transpose(counts), counts)  # 3x3 covariance-like\n\n# Element-wise operations with mat_map\nlet log_counts = mat_map(counts, |x| log2(x + 1))\n\n# Basic properties\nprintln(\"Trace: \" + str(trace(product)))\nprintln(\"Rank: \" + str(rank(counts)))\nprintln(\"Frobenius norm: \" + str(norm(counts)))\n```\n\n## Linear Algebra\n\n### Determinant and Inverse\n\n```biolang\nlet cov = matrix([\n  [1.0, 0.8, 0.3],\n  [0.8, 1.0, 0.5],\n  [0.3, 0.5, 1.0]\n])\n\nlet det = determinant(cov)\nprintln(\"Determinant: \" + str(det))  # non-zero => invertible\n\nlet precision = inverse(cov)  # precision matrix\n```\n\n### Eigenvalues and Eigenvectors\n\n```biolang\nlet eigen = eigenvalues(cov)\n# eigen => {values: [2.1, 0.7, 0.2], vectors: [[...], [...], [...]]}\n\n# Proportion of variance explained by each component\nlet total = sum(eigen.values)\nlet prop = eigen.values |> map(|v| v / total)\nprintln(\"PC1 explains \" + str(prop[0] * 100) + \"% of variance\")\n```\n\n### Singular Value Decomposition\n\n```biolang\nlet result = svd(counts)\n# result => {u: matrix, s: [singular values], v: matrix}\n```\n\n### Solving Linear Systems\n\n```biolang\n# Solve Ax = b\nlet a = matrix([[2, 1], [1, 3]])\nlet b = [5, 11]\nlet x = solve(a, b)\n# x => [1.0, 3.0]\n```\n\n## ODE Solving\n\n`ode_solve` uses a 4th-order Runge-Kutta integrator. The signature is:\n\n```biolang\node_solve(derivative_fn, initial_state, [t_start, t_end, dt])\n```\n\nIt returns `{t: [...], y: [...]}` where `y` is a list of state vectors at\neach time point.\n\n## Example: Differential Expression Analysis\n\nRun t-tests across all genes and correct for multiple testing.\n\n```biolang\nlet expr = tsv(\"counts_normalized.tsv\")\nlet metadata = tsv(\"sample_info.tsv\")\n\nlet case_ids = metadata |> filter(|r| r.condition == \"treated\") |> col(\"sample_id\")\nlet ctrl_ids = metadata |> filter(|r| r.condition == \"control\") |> col(\"sample_id\")\n\nlet gene_names = expr |> col(\"gene_id\")\nlet results = gene_names |> map(|gene| {\n  let case_vals = case_ids |> map(|id| expr[id][index_of(gene_names, gene)])\n  let ctrl_vals = ctrl_ids |> map(|id| expr[id][index_of(gene_names, gene)])\n  let test = ttest(case_vals, ctrl_vals)\n  let fc = mean(case_vals) / mean(ctrl_vals)\n  {gene: gene, log2fc: log2(fc), pvalue: test.pvalue}\n})\n\nlet p_vals = results |> map(|r| r.pvalue)\nlet q_vals = p_adjust(p_vals, \"BH\")\n\nlet de_genes = range(0, len(results))\n  |> map(|i| {...results[i], q_value: q_vals[i]})\n  |> filter(|r| r.q_value < 0.05 && abs(r.log2fc) > 1.0)\n  |> sort_by(|r| r.q_value)\n\nprintln(str(len(de_genes)) + \" differentially expressed genes\")\nde_genes |> take(20) |> each(|g| println(g.gene + \" log2FC=\" + str(g.log2fc)))\nde_genes |> write_tsv(\"de_results.tsv\")\n```\n\n## Example: PCA on Gene Expression\n\nUse the covariance matrix eigendecomposition to project samples into PC space.\n\n```biolang\nlet expr = tsv(\"tpm_matrix.tsv\")\nlet sample_ids = expr |> columns() |> filter(|n| n != \"gene_id\")\nlet n_genes = len(expr)\nlet n_samples = len(sample_ids)\n\n# Build samples x genes matrix\nlet data = sample_ids\n  |> map(|id| expr |> col(id))\n  |> matrix()\n\n# Center each gene (column) to zero mean by rebuilding column-wise\nlet centered_data = range(0, n_samples) |> map(|i| {\n  range(0, n_genes) |> map(|j| {\n    let col_vals = mat_col(data, j)\n    col_vals[i] - mean(col_vals)\n  })\n})\nlet centered = matrix(centered_data)\n\n# Covariance matrix (samples x samples)\nlet cov = mat_mul(centered, transpose(centered))\n  |> mat_map(|x| x / (n_genes - 1))\n\n# Eigendecomposition\nlet eigen = eigenvalues(cov)\nlet total_var = sum(eigen.values)\n\n# Project onto first 2 PCs\nlet pc1 = mat_col(eigen.vectors, 0)\nlet pc2 = mat_col(eigen.vectors, 1)\n\nlet pca_coords = range(0, n_samples)\n  |> map(|i| {\n       sample: sample_ids[i],\n       pc1: pc1[i],\n       pc2: pc2[i],\n     })\n\nprintln(\"PC1: \" + str(eigen.values[0] / total_var * 100) + \"% variance\")\nprintln(\"PC2: \" + str(eigen.values[1] / total_var * 100) + \"% variance\")\npca_coords |> write_tsv(\"pca_coordinates.tsv\")\n```\n\n## Example: Pharmacokinetic Modeling\n\nModel oral drug absorption and elimination using a two-compartment ODE system.\n\n```biolang\n# Parameters for a typical oral drug\nlet ka = 1.0      # absorption rate (1/hr)\nlet ke = 0.2      # elimination rate (1/hr)\nlet dose = 500.0  # mg\n\n# State: [gut_amount, plasma_concentration]\n# gut depletes by absorption, plasma gains from gut and loses by elimination\nlet pk_model = |t, y| [\n  -ka * y[0],              # dA_gut/dt = -ka * A_gut\n  ka * y[0] - ke * y[1],   # dC_plasma/dt = ka * A_gut - ke * C_plasma\n]\n\nlet initial = [dose, 0.0]\nlet solution = ode_solve(pk_model, initial, [0.0, 24.0, 0.1])\n\n# Find Cmax and Tmax\nlet plasma = solution.y |> map(|state| state[1])\nlet cmax = max(plasma)\nlet tmax_idx = index_of(plasma, cmax)\nlet tmax = solution.t[tmax_idx]\n\nprintln(\"Tmax: \" + str(tmax) + \" hr\")\nprintln(\"Cmax: \" + str(cmax) + \" mg\")\n\n# Half-life\nlet t_half = log(2) / ke\nprintln(\"Half-life: \" + str(t_half) + \" hr\")\n\n# AUC by trapezoidal rule\nlet auc = range(0, len(plasma) - 1)\n  |> map(|i| (plasma[i] + plasma[i + 1]) / 2.0 * (solution.t[i + 1] - solution.t[i]))\n  |> sum()\nprintln(\"AUC(0-24h): \" + str(auc) + \" mg*hr\")\n```\n\n## Example: Population Genetics (Hardy-Weinberg)\n\nSimulate genotype frequencies and test for equilibrium across loci.\n\n```text\n# Conceptual or diagnostic example; not directly executable.\n# Observed genotype counts at 50 SNP loci\nlet loci = tsv(\"genotype_counts.tsv\")\n# columns: locus, AA, Aa, aa\n\nlet hwe_results = loci |> map(|loc| {\n  let obs = [loc.AA, loc.Aa, loc.aa]\n  let n = sum(obs)\n  let p = (2 * loc.AA + loc.Aa) / (2 * n)\n  let q = 1.0 - p\n\n  let exp = [p * p * n, 2 * p * q * n, q * q * n]\n  let test = chi_square(obs, exp)\n\n  {\n    locus: loc.locus,\n    p_freq: p,\n    q_freq: q,\n    chi2: test.statistic,\n    pvalue: test.pvalue,\n  }\n})\n\n# Correct for multiple testing\nlet p_vals = hwe_results |> map(|r| r.pvalue)\nlet q_vals = p_adjust(p_vals, \"BH\")\n\nlet departures = range(0, len(hwe_results))\n  |> map(|i| {...hwe_results[i], q_value: q_vals[i]})\n  |> filter(|r| r.q_value < 0.05)\n\nprint(str(len(departures)) + \" loci depart from HWE (FDR < 0.05):\")\ndepartures |> each(|r| print(\"  \" + r.locus + \" chi2=\" + str(r.chi2)\n                              + \" q=\" + str(r.q_value)))\n```\n\n## Summary\n\nBioLang's numerical toolbox covers the statistical tests and linear algebra\noperations that appear throughout computational biology. Descriptive stats,\nhypothesis tests with multiple-testing correction, matrix decompositions, and\nODE integration are all available as built-in functions, keeping your analysis\nin a single language from raw data to publication-ready results.\n",
       "sourcePath": "books/language/src/ch14-statistics-linalg.md",
       "keywords": "chapter 12: statistics and linear algebra building workflows biolang language guide"
     },
@@ -322,7 +322,7 @@
       "category": "Appendix",
       "collection": "BioLang Language Guide",
       "summary": "Appendix A: Builtin Reference",
-      "body": "# Appendix A: Builtin Reference\n\nBioLang ships with a comprehensive standard library of builtins designed for\nbioinformatics workflows. Every function listed here is available without\nimports -- they are part of the language runtime.\n\n---\n\n## Layered statistical graphics\n\n| Builtin | Description |\n|---|---|\n| `layered_plot(table, opts?)` | Ordered point, jitter, boxplot and violin layers with column mappings, scales, legends, themes and facets; SVG, replayable spec or computed geometry |\n\n`layered_plot` is a shared plotting primitive, not an ecology-specific helper or\na complete ggplot2 implementation. Supply any table and its actual column names:\n\n```text\nlayered_plot(measurements, {\n    x: \"treatment\", y: \"response\", color_by: \"treatment\",\n    layers: [\n        {geom: \"jitter\", alpha: 0.2},\n        {geom: \"boxplot\", fill: \"none\", outliers: false}\n    ],\n    facet_by: \"batch\", facet_columns: 2, theme: \"bw\"\n})\n```\n\nLayers are drawn in list order. `color_by`, `fill_by`, and `shape_by` map columns;\n`color`, `fill`, and `shape` set fixed appearances. Global mappings are inherited.\nA layer's fixed appearance overrides the corresponding inherited mapping.\nBoxplots/violins require categorical x; a mapped summary colour must be constant\nwithin each x/facet group. Use `x_type: \"categorical\"` for numeric group codes.\nThere is no implicit subgrouping or dodging.\n\nWith a table alone the result is an empty panel. With x/y mappings, the default\nis a point layer; `layers: []` draws only trained axes. Missing/non-finite numeric\ncoordinates and non-positive log-x values are excluded per layer, not imputed.\nCategorical `nil` is retained as `\"NA\"`; `missing_label: \"\"` preserves a blank\nsource category. Axis training uses all valid values in each mapped column,\nnot only complete pairs. No observations are subsampled.\n\nOptions:\n\n- Scales: `x_type` (`auto`, `continuous`, `categorical`), `x_scale` (`linear`,\n  `log10`), `x_limits`/`y_limits` (two increasing data-space endpoints, no added\n  expansion), `expand` (default 0.05 when limits are automatic), `x_breaks`,\n  `y_breaks`, `x_minor_breaks`, `y_minor_breaks`. Category axes use 0.6-unit\n  expansion. `x_levels`, `color_levels`, `shape_levels`, and `facet_levels`\n  explicitly order categories and must include all observed categories.\n- Aesthetics: `palette` (a list with at least one colour per mapped category;\n  default hue palette), `color_type: \"categorical\"` for numeric category codes,\n  `color_breaks` for the continuous blue CIELAB scale, `shapes` (circle, triangle,\n  square), `alpha` (0–1), and point `size` (radius in pixels).\n- Jitter: `jitter_width` (default 0.4 x units), `jitter_height` (default 0),\n  numeric `seed` and optional numeric `jitter_id` column. Stable sine-hash\n  displacements affect display only. For log x, jitter is in log10 units.\n- Summaries: layer-local `width` (0.75 box, 0.9 violin), `outliers` (box symbols\n  only; observations remain in the calculation), and `fill: \"none\"`. Boxes use\n  type-7 quartiles and observed 1.5-IQR whiskers. Violin `bandwidth` defaults to\n  bw.nrd0; `density_points` defaults to 512 (2–4096), `trim` to true, and\n  `density_scale` to `area` (common density peak within a panel) or `width`.\n  Density is the direct Gaussian sum, not a cached R curve.\n- Layout: `width`/`height` (default 700 pixels), `margin: {left,right,top,bottom}`,\n  `facet_by`, `facet_columns`, `facet_gap` (31), `strip_height` (24),\n  `label_wrap` (character width, 0 disables wrapping). Facets share scales and\n  compute summaries independently; geometry is clipped to each panel.\n- Styling: `theme` (`grey` or `bw`), `vertical_grid`, `horizontal_grid`,\n  `legend`, `legend_width` (reserved space; set 0 when disabling a previously\n  explicitly sized legend), `legend_y`, `title`, `subtitle`, `xlabel`, `ylabel`,\n  `axis_size`, `title_size`, and `title_bold`.\n\n`format: \"data\"` returns `x_domain`, `y_domain`, and `panels`. Each panel has\n`name` and ordered `layers`; each layer has `geom`, `dropped`, `points` (zero-based\n`source_row`, display-space x/y), and `groups` (n, quartiles, whiskers, bandwidth\nand a density table). This is the same computed geometry used for rendering.\n`format: \"spec\"` retains the input table and options in a\n`biolang.plot.spec/v1` record, accepted by `render_plot`, `plot_grid`, `save_svg`\nand native `save_png`. SVG is the default; `html`/`canvas` provide the existing\nstandalone SVG/canvas export wrapper. Browser figures also use Studio's export\ncontrols. ASCII rendering is not supported for this plot kind.\n\n## Sequence Operations\n\nBuiltins that operate on bio-typed sequences (`dna`, `rna`, `protein`).\n\n| Builtin | Description |\n|---|---|\n| `complement(seq) -> Dna \\| Rna` | Watson-Crick complement of a nucleotide sequence |\n| `reverse_complement(seq) -> Dna \\| Rna` | Reverse complement -- the opposing strand |\n| `transcribe(seq) -> Rna` | Transcribe DNA to RNA (T to U) |\n| `translate(seq) -> Protein` | Translate an RNA or DNA coding sequence to amino acids |\n| `gc_content(seq) -> Float` | GC fraction of a nucleotide sequence (0.0 -- 1.0) |\n| `find_motif(seq, pattern) -> List[Int]` | All start positions where `pattern` occurs in `seq` |\n| `hamming_distance(a, b) -> Int` | Number of mismatched positions between equal-length sequences |\n| `edit_distance(a, b) -> Int` | Edit distance between two sequences |\n| `find_orfs(seq, min_len?) -> List[Record]` | Open reading frames with start, stop, and frame fields |\n| `restriction_sites(seq, enzyme?) -> List[Record]` | Recognition sites for restriction enzymes |\n| `tm(seq) -> Float` | Melting temperature estimate for a short oligonucleotide |\n| `slice(seq, start, end) -> Dna \\| Rna \\| Protein` | Extract a subsequence by 0-based coordinates |\n\n```biolang\n# Example: quick primer analysis\nlet primer = dna\"ATCGATCGATCG\"\nlet rc     = reverse_complement(primer)\nlet temp   = tm(primer)\nprintln(\"Primer Tm = \" + str(temp) + \"C, reverse complement = \" + str(rc))\n```\n\n---\n\n## Collection Operations\n\nGeneral-purpose operations on lists, records, and sets.\n\n| Builtin | Description |\n|---|---|\n| `len(coll) -> Int` | Number of elements in a list, string, or sequence |\n| `push(list, item) -> List` | Append an element, returning a new list |\n| `pop(list) -> List` | Remove the last element, returning a new list |\n| `concat(a, b) -> List` | Concatenate two lists |\n| `flatten(nested) -> List` | Flatten one level of nesting |\n| `reverse(list) -> List` | Reverse element order |\n| `contains(coll, item) -> Bool` | True if `item` is present |\n| `index_of(list, item) -> Int \\| Nil` | First index of `item`, or nil |\n| `last(list) -> Any` | Last element |\n| `first(list) -> Any` | First element |\n| `head(list, n) -> List` | First `n` elements |\n| `tail(list, n) -> List` | Last `n` elements |\n| `unique(list) -> List` | Remove duplicates, preserving order |\n| `zip(a, b) -> List` | Pair elements from two lists into a list of tuples |\n| `enumerate(list) -> List` | Pair each element with its 0-based index |\n| `chunk(list, size) -> List[List]` | Split into fixed-size sublists |\n| `window(list, size) -> List[List]` | Sliding window of the given size |\n| `scan(list, init, fn) -> List` | Running accumulation (like reduce but keeps intermediates) |\n| `range(start, end, step?) -> List` | Integer range |\n| `set(list) -> Set` | Convert a list to a deduplicated set |\n| `keys(record) -> List[Str]` | Field names of a record |\n| `values(record) -> List` | Field values of a record |\n| `has_key(record, key) -> Bool` | True if the record contains the named field |\n| `sort_by(list, fn) -> List` | Sort by a key function |\n| `group_by(list, fn) -> Record` | Group elements by a key function into a record of lists |\n| `partition(list, fn) -> [List, List]` | Split into elements that pass and fail a predicate |\n\n```biolang\n# Example: enumerate quality-filtered reads\nlet good_reads = read_fastq(\"data/reads.fastq\")\n  |> filter(|r| mean_phred(r.quality) > 30)\n  |> enumerate()\n  |> head(5)\n```\n\n---\n\n## Higher-Order Functions\n\nFunctions that accept other functions as arguments -- the backbone of\nBioLang's pipeline style.\n\n| Builtin | Description |\n|---|---|\n| `map(coll, fn) -> List` | Apply `fn` to every element |\n| `filter(coll, fn) -> List` | Keep elements where `fn` returns true |\n| `reduce(coll, init, fn) -> Any` | Fold elements into a single value |\n| `sort(coll, fn?) -> List` | Sort, optionally by comparator |\n| `each(coll, fn) -> Nil` | Execute `fn` for side effects on every element |\n| `flat_map(coll, fn) -> List` | Map then flatten one level |\n| `take_while(coll, fn) -> List` | Take leading elements while predicate holds |\n| `any(coll, fn) -> Bool` | True if `fn` returns true for at least one element |\n| `all(coll, fn) -> Bool` | True if `fn` returns true for every element |\n| `none(coll, fn) -> Bool` | True if `fn` returns true for no elements |\n| `find(coll, fn) -> Any \\| Nil` | First element satisfying `fn` |\n| `find_index(coll, fn) -> Int \\| Nil` | Index of first element satisfying `fn` |\n| `par_map(coll, fn) -> List` | Parallel map across available cores |\n| `par_filter(coll, fn) -> List` | Parallel filter across available cores |\n| `mat_map(matrix, fn) -> Matrix` | Apply `fn` element-wise to a matrix |\n| `try_call(fn, args) -> Result` | Call `fn` with `args`, capturing errors instead of panicking |\n\n```biolang\n# Example: parallel GC content across a genome's chromosomes\nlet chromosomes = [\n  {name: \"chrA\", seq: dna\"ATGCGCGTAA\"},\n  {name: \"chrB\", seq: dna\"ATATATGCAT\"}\n]\nlet gc_values = chromosomes\n  |> par_map(|chr| {name: chr.name, gc: gc_content(chr.seq)})\n  |> sort_by(|r| r.gc)\n```\n\n---\n\n## Table Operations\n\nTabular data manipulation inspired by dataframe semantics -- designed for\nsample sheets, variant tables, and expression matrices.\n\n| Builtin | Description |\n|---|---|\n| `table(data) -> Table` | Create a table from a list of records, or from a record of columns. Columns are ordered by name, not as written |\n| `select(tbl, ...cols) -> Table` | Pick columns by name |\n| `mutate(tbl, name, fn) -> Table` | Add or transform a column |\n| `summarize(grouped, \\|key, rows\\| {...}) -> Table` | Aggregate grouped data via closure |\n| `group_by(tbl, col) -> GroupedTable` | Group rows by a column value (table variant) |\n| `inner_join(a, b, on) -> Table` | Keep rows whose key occurs in both tables |\n| `left_join(a, b, on) -> Table` | Keep every left row and attach matching right columns |\n| `csv(path) -> Table` | Read a CSV file into a table |\n| `tsv(path) -> Table` | Read a TSV file into a table |\n| `write_tsv(tbl, path) -> Nil` | Write a table to CSV |\n| `write_tsv(tbl, path) -> Nil` | Write a table to TSV |\n| `len(tbl) -> Int` | Number of rows |\n| `ncols(tbl) -> Int` | Number of columns |\n| `columns(tbl) -> List[Str]` | Column name list |\n| `row_names(tbl) -> List[Str]` | Row name list (if set) |\n\n```biolang\n# Example: summarize variant counts per chromosome\ntsv(\"variants.tsv\")\n  |> group_by(\"chrom\")\n  |> summarize(|chrom, rows| {count: len(rows), mean_qual: mean(col(rows, \"quality\"))})\n  |> write_tsv(\"chrom_summary.csv\")\n```\n\n---\n\n## Bio File I/O\n\nRead and write standard bioinformatics file formats. Readers return lazy\nstreams that integrate with pipes; writers flush on completion.\n\n| Builtin | Description |\n|---|---|\n| `read_fasta(path) -> Table` | Parse FASTA; columns are `id`, `description`, `seq`, and `length` |\n| `read_fastq(path) -> Table` | Parse FASTQ; columns are `id`, `description`, `seq`, `length`, and `quality` |\n| `read_vcf(path) -> Table` | Parse VCF; columns include `chrom`, `pos`, `ref`, `alt`, `qual`, and `info` |\n| `read_bed(path) -> Table` | Parse BED; columns include `chrom`, `start`, and `end` |\n| `read_gff(path) -> Table` | Parse GFF/GTF; columns include `seqid`, `type`, `start`, `end`, and raw `attributes` text |\n| `write_fasta(records, path) -> Nil` | Write records to FASTA format |\n| `write_fastq(records, path) -> Nil` | Write records to FASTQ format |\n| `write_bed(records, path) -> Nil` | Write records to BED format |\n\n```biolang\n# Example: filter FASTQ reads by quality and write survivors\nread_fastq(\"data/reads.fastq\")\n  |> filter(|r| mean_phred(r.quality) > 30)\n  |> write_fastq(\"sample_R1.filtered.fq\")\n```\n\n---\n\n## Genomic Intervals\n\nInterval arithmetic for coordinate-based genomic analysis. Intervals carry\n`chrom`, `start`, `end`, and optional `strand` and `data` fields.\n\n| Builtin | Description |\n|---|---|\n| `interval(chrom, start, end, strand?) -> Interval` | Create a genomic interval |\n| `interval_tree(intervals) -> IntervalTree` | Build an index for fast overlap queries |\n| `query_overlaps(tree, chrom, start, end) -> Table` | Rows overlapping a half-open query range |\n| `count_overlaps(tree, chrom, start, end) -> Int` | Number of rows overlapping a query range |\n| `coverage(tree) -> Table` | Coverage segments with `chrom`, `start`, `end`, and `depth` |\n| `merge_intervals(intervals, dist?) -> List[Interval]` | Merge overlapping or nearby intervals |\n| `intersect(a, b) -> List[Interval]` | Pairwise intersection of two interval sets |\n| `subtract(a, b) -> List[Interval]` | Regions in `a` not covered by `b` |\n\n```biolang\n# Example: find promoter-peak overlaps\nlet promoters = read_bed(\"data/regions.bed\") |> map(|r| interval(r.chrom, r.start, r.end))\nlet peaks     = read_bed(\"data/exons.bed\") |> map(|r| interval(r.chrom, r.start, r.end))\nlet tree      = interval_tree(peaks)\nlet hits      = promoters |> flat_map(|p| query_overlaps(tree, p.chrom, p.start, p.end))\nprintln(\"Found \" + str(len(hits)) + \" promoter-peak overlaps\")\n```\n\n---\n\n## Variants\n\nBuiltins for working with genetic variant records. Variant objects carry\n`chrom`, `pos`, `ref`, `alt`, `qual`, and `info` fields.\n\n| Builtin | Description |\n|---|---|\n| `variant(chrom, pos, ref, alt) -> Variant` | Construct a variant record |\n| `is_snp(v) -> Bool` | True if single-nucleotide polymorphism |\n| `is_indel(v) -> Bool` | True if insertion or deletion |\n| `is_transition(v) -> Bool` | True if purine-purine or pyrimidine-pyrimidine substitution |\n| `is_transversion(v) -> Bool` | True if purine-pyrimidine substitution |\n| `variant_type(v) -> Str` | Classification string: \"snp\", \"ins\", \"del\", \"mnv\", \"complex\" |\n| `is_het(v) -> Bool` | True if heterozygous genotype |\n| `is_hom_ref(v) -> Bool` | True if homozygous reference |\n| `is_hom_alt(v) -> Bool` | True if homozygous alternate |\n| `is_multiallelic(v) -> Bool` | True if more than one alt allele |\n| `parse_vcf_info(info_str) -> Record` | Parse a VCF INFO field string into a record |\n| `variant_summary(variants) -> Record` | Aggregate counts of SNPs, indels, Ti/Tv ratio, het/hom ratio |\n\n```biolang\n# Example: compute Ti/Tv ratio for a VCF\nlet vars = vcf_filter(vcf_parse(read_text(\"data/variants.vcf\")), 30)\nlet summary = variant_summary(vars)\nlet snp_rows = summary |> filter(|row| row.type_ == \"SNP\")\nlet snp_count = if len(snp_rows) > 0 { snp_rows[0].count } else { 0 }\nprintln(summary)\nprintln(\"Ti/Tv = \" + str(titv_ratio(vars)) + \", SNPs = \" + str(snp_count))\n```\n\n---\n\n## Statistics\n\nStatistical functions for quality control, expression analysis, and\nhypothesis testing.\n\n| Builtin | Description |\n|---|---|\n| `mean(xs) -> Float` | Arithmetic mean |\n| `median(xs) -> Float` | Median value |\n| `stdev(xs) -> Float` | Sample standard deviation |\n| `variance(xs) -> Float` | Sample variance |\n| `quantile(xs, q) -> Float` | Quantile at fraction `q` (0.0 -- 1.0) |\n| `min(xs) -> Num` | Minimum value |\n| `max(xs) -> Num` | Maximum value |\n| `sum(xs) -> Num` | Sum of all elements |\n| `cor(xs, ys) -> Float` | Pearson correlation coefficient |\n| `ttest(xs, ys, options?) -> Record` | Two-sample t-test. Welch's test by default, as in R; `{variance: \"pooled\"}` selects the Student test. Returns method, mean difference, confidence interval, Cohen's d/Hedges' g, statistic, df, and p-value. |\n| `chi_square(observed, expected) -> Record` | Chi-squared test; returns `{statistic, pvalue, df}` |\n| `wilcoxon(xs, ys, options?) -> Record` | Independent-group Mann-Whitney/Wilcoxon rank-sum. Default is the normal approximation without continuity correction; `{method: \"exact\"}` selects an untied small-sample exact calculation and `{continuity: true}` selects R's normal correction. |\n| `wilcoxon_paired(before, after, options?) -> Record` | Paired Wilcoxon signed-rank test on `before - after`. Default is a tie-corrected normal approximation; exact mode requires distinct non-zero absolute differences. Reports V and paired rank-biserial effect size. |\n| `anova(groups, options?) -> Record` | One-way analysis of means. One argument retains classical equal-variance ANOVA; `{variance: \"welch\"}` selects Welch ANOVA. Returns method, sums of squares, eta-squared, and omega-squared. |\n| `kruskal_wallis(groups) -> Record` | Kruskal-Wallis independent-group rank-sum test with tie correction and epsilon-squared. |\n| `tukey_hsd(groups, options?) -> Record` | Tukey-Kramer all-pairs comparisons with studentized-range adjusted p-values and simultaneous family-wise intervals. |\n| `pairwise_ttest(groups, options?) -> Record` | Explicit pairwise t-tests; defaults to Welch with Holm correction. Supports `variance: \"welch\"|\"pooled\"` and `adjust: \"holm\"|\"bonferroni\"|\"bh\"|\"none\"`. |\n| `fisher_exact(a, b, c, d, options?) -> Record` | Fisher's exact test on a 2x2 table; labels its sample cross-product odds ratio and Wald log-odds confidence interval. |\n| `p_adjust(pvals, method?) -> List[Float]` | Multiple testing correction (default: Benjamini-Hochberg) |\n| `lm(xs, ys) -> Record` | Simple linear regression; returns `{slope, intercept, r_squared}` |\n| `ks_test(xs, ys) -> Record` | Kolmogorov-Smirnov test |\n| `mean_phred(quals) -> Float` | Mean Phred quality score from a quality string |\n\n```biolang\n# Example: differential expression significance\nlet control   = [5.2, 4.8, 5.1, 4.9]\nlet treatment = [8.1, 7.5, 8.3, 7.9]\nlet result    = ttest(control, treatment)\nprintln(\"p-value = \" + str(result.pvalue))\n```\n\n---\n\n## Linear Algebra\n\nMatrix operations for expression matrices, PCA, distance calculations, and\nnumerical biology.\n\n| Builtin | Description |\n|---|---|\n| `matrix(data) -> Matrix` | Create a matrix from a list of lists (row-major) |\n| `transpose(m) -> Matrix` | Transpose rows and columns |\n| `mat_mul(a, b) -> Matrix` | Matrix multiplication |\n| `determinant(m) -> Float` | Determinant of a square matrix |\n| `inverse(m) -> Matrix` | Matrix inverse |\n| `eigenvalues(m) -> List[Float]` | Eigenvalues of a square matrix |\n| `svd(m) -> Record` | Singular value decomposition; returns `{u, s, vt}` |\n| `solve(a, b) -> Matrix` | Solve the linear system Ax = b |\n| `trace(m) -> Float` | Sum of diagonal elements |\n| `norm(m, p?) -> Float` | Matrix or vector norm (default: Frobenius / L2) |\n| `rank(m) -> Int` | Numerical rank |\n| `eye(n) -> Matrix` | n x n identity matrix |\n| `zeros(rows, cols) -> Matrix` | Matrix of zeros |\n| `ones(rows, cols) -> Matrix` | Matrix of ones |\n| `diag(values) -> Matrix` | Diagonal matrix from a list of values |\n| `mat_map(m, fn) -> Matrix` | Apply `fn` element-wise |\n\n```biolang\n# Example: PCA on a gene expression matrix\nlet expr = tsv(\"examples/sample-data/counts.tsv\") |> table()\nlet m    = matrix(expr |> select(\"gene_a\", \"gene_b\", \"gene_c\"))\nlet decomp = svd(m)\nprintln(\"Top 3 singular values: \" + str(head(decomp.s, 3)))\n```\n\n---\n\n## Math\n\nStandard mathematical functions available for scoring, normalization, and\nmodeling.\n\n| Builtin | Description |\n|---|---|\n| `abs(x) -> Num` | Absolute value |\n| `ceil(x) -> Int` | Round up to nearest integer |\n| `floor(x) -> Int` | Round down to nearest integer |\n| `round(x, digits?) -> Float` | Round to `digits` decimal places (default: 0) |\n| `sqrt(x) -> Float` | Square root |\n| `log(x) -> Float` | Natural logarithm |\n| `log2(x) -> Float` | Base-2 logarithm (common in fold-change analysis) |\n| `log10(x) -> Float` | Base-10 logarithm |\n| `exp(x) -> Float` | Euler's number raised to `x` |\n| `pow(base, exp) -> Float` | Exponentiation |\n| `sin(x) -> Float` | Sine |\n| `cos(x) -> Float` | Cosine |\n| `tan(x) -> Float` | Tangent |\n| `ode_solve(fn, y0, t_span, dt?) -> List[Record]` | Numerical ODE integration (Runge-Kutta) |\n\n```biolang\n# Example: log2 fold-change between conditions\nlet control   = 12.5\nlet treatment = 50.0\nlet lfc = log2(treatment / control)\nprintln(\"Log2 fold-change = \" + str(lfc))\n```\n\n---\n\n## String Operations\n\nText manipulation for parsing identifiers, annotations, and formatted output.\n\n| Builtin | Description |\n|---|---|\n| `split(s, delim) -> List[Str]` | Split string on delimiter |\n| `join(list, delim) -> Str` | Join list elements into a string |\n| `trim(s) -> Str` | Strip leading and trailing whitespace |\n| `upper(s) -> Str` | Convert to uppercase |\n| `lower(s) -> Str` | Convert to lowercase |\n| `starts_with(s, prefix) -> Bool` | True if `s` begins with `prefix` |\n| `ends_with(s, suffix) -> Bool` | True if `s` ends with `suffix` |\n| `replace(s, from, to) -> Str` | Replace all occurrences |\n| `regex_match(s, pattern) -> Bool` | True if regex `pattern` matches |\n| `format(template, ...args) -> Str` | Printf-style formatting |\n\nBioLang also supports **f-strings** for inline interpolation:\n\n```biolang\n# Example: parse a FASTA header\nlet header = \">sp|P12345|MYG_HUMAN Myoglobin OS=Homo sapiens\"\nlet parts  = split(header, \"|\")\nlet acc    = parts[1]\nprintln(\"Accession: \" + acc)\n```\n\n---\n\n## Type Operations\n\nRuntime type inspection and conversion -- useful for dynamic dispatch in\npipelines that handle mixed bio types.\n\n| Builtin | Description |\n|---|---|\n| `type(val) -> Str` | Runtime type name as a string |\n| `is_dna(val) -> Bool` | True if val is a DNA sequence |\n| `is_rna(val) -> Bool` | True if val is an RNA sequence |\n| `is_protein(val) -> Bool` | True if val is a protein sequence |\n| `is_interval(val) -> Bool` | True if val is a genomic interval |\n| `is_variant(val) -> Bool` | True if val is a variant record |\n| `is_record(val) -> Bool` | True if val is a record |\n| `is_list(val) -> Bool` | True if val is a list |\n| `is_table(val) -> Bool` | True if val is a table |\n| `is_nil(val) -> Bool` | True if val is nil |\n| `is_int(val) -> Bool` | True if val is an integer |\n| `is_float(val) -> Bool` | True if val is a float |\n| `is_str(val) -> Bool` | True if val is a string |\n| `is_bool(val) -> Bool` | True if val is a boolean |\n| `into(val, target_type) -> Any` | Convert between compatible types |\n\n```biolang\n# Example: route processing based on sequence type\nlet seq = read_fasta(\"data/sequences.fasta\") |> first() |> |r| r.seq\nif is_dna(seq) then\n  println(\"DNA, GC = \" + str(gc_content(seq)))\nelse if is_protein(seq) then\n  println(\"Protein, length = \" + str(len(seq)))\n```\n\n---\n\n## Bio APIs\n\nRemote database queries for annotation enrichment. All API builtins are\nasync-aware and return structured records.\n\n| Builtin | Description |\n|---|---|\n| `ncbi_search(db, query, max?) -> List[Str]` | Search NCBI Entrez databases (returns ID list) |\n| `ncbi_gene(symbol, max?) -> Record or List[Str]` | Gene lookup: Record if single match, else ID list |\n| `ncbi_sequence(acc) -> Str` | Fetch sequence by accession as FASTA text |\n| `ensembl_gene(ensembl_id) -> Record` | Ensembl gene lookup by Ensembl ID |\n| `ensembl_symbol(species, symbol) -> Record` | Ensembl gene lookup by species and symbol |\n| `ensembl_vep(variants) -> List[Record]` | Variant Effect Predictor annotation |\n| `uniprot_search(query, max?) -> List[Record]` | Search UniProt by keyword or accession |\n| `uniprot_entry(acc) -> Record` | Full UniProt entry |\n| `ucsc_sequence(genome, chrom, start, end) -> Dna` | Fetch genomic sequence from UCSC DAS |\n| `kegg_get(entry) -> Record` | Retrieve a KEGG database entry |\n| `kegg_find(db, query) -> List[Record]` | Search KEGG databases |\n| `string_network(proteins, species) -> List[Record]` | STRING interactions: {protein_a, protein_b, score} |\n| `pdb_entry(pdb_id) -> Record` | Fetch PDB structure metadata |\n| `reactome_pathways(gene) -> List[Record]` | Reactome pathway memberships for a gene |\n| `go_term(go_id) -> Record` | Gene Ontology term details |\n| `go_annotations(gene, species?) -> List[Record]` | GO annotations for a gene |\n| `cosmic_gene(symbol) -> Record` | COSMIC cancer gene census entry |\n| `datasets_gene(symbol, taxon?) -> Record` | NCBI Datasets gene data |\n| `biomart_query(dataset, attributes, filters?) -> Table` | BioMart query returning a table |\n| `nfcore_list(sort_by?, limit?) -> List[Record]` | List nf-core pipelines |\n| `nfcore_search(query, limit?) -> List[Record]` | Search nf-core pipelines by name/topic |\n| `nfcore_info(name) -> Record` | Detailed nf-core pipeline metadata |\n| `nfcore_releases(name) -> List[Record]` | Release history for an nf-core pipeline |\n| `nfcore_params(name) -> Record` | Parameter schema for an nf-core pipeline |\n| `biocontainers_search(query, limit?) -> List[Record]` | Search BioContainers registry |\n| `biocontainers_popular(limit?) -> List[Record]` | Popular BioContainers tools |\n| `biocontainers_info(tool) -> Record` | Detailed tool info with versions |\n| `biocontainers_versions(tool) -> List[Record]` | All versions with container image URIs |\n| `galaxy_search(query, limit?) -> List[Record]` | Search Galaxy ToolShed repositories |\n| `galaxy_popular(limit?) -> List[Record]` | Popular Galaxy ToolShed tools |\n| `galaxy_categories() -> List[Record]` | Galaxy ToolShed tool categories |\n| `galaxy_tool(owner, name) -> Record` | Galaxy ToolShed repository details |\n| `nf_parse(path) -> Record` | Parse a Nextflow .nf file into a structured Record |\n| `nf_to_bl(record) -> Str` | Generate BioLang pipeline code from parsed Nextflow |\n| `galaxy_to_bl(record) -> Str` | Generate BioLang pipeline code from Galaxy workflow |\n| `api_endpoints() -> Record` | Show current API endpoint URLs |\n\n```biolang\n# requires: internet connection\n# Example: annotate a gene list with pathway data\nlet genes = [\"BRCA1\", \"TP53\", \"EGFR\"]\ngenes |> each(|g| {\n  let pathways = reactome_pathways(g)\n  println(g + \": \" + str(len(pathways)) + \" pathways\")\n})\n```\n\n---\n\n## Utility\n\nGeneral-purpose helpers for debugging, timing, unit conversion, and\nserialization.\n\n| Builtin | Description |\n|---|---|\n| `print(val) -> Nil` | Print a value followed by a newline |\n| `assert cond, msg?` | Abort with `msg` if `cond` is false |\n| `sleep(ms) -> Nil` | Pause execution for `ms` milliseconds |\n| `now() -> Str` | Current UTC time in ISO 8601 format |\n| `timestamp() -> Int` | Current Unix timestamp in seconds; subtract two values to measure elapsed time |\n| `bp(n) -> Int` | Identity; documents that `n` is in base pairs |\n| `kb(n) -> Int` | Convert kilobases to base pairs (`n * 1000`) |\n| `mb(n) -> Int` | Convert megabases to base pairs (`n * 1_000_000`) |\n| `gb(n) -> Int` | Convert gigabases to base pairs (`n * 1_000_000_000`) |\n| `json_stringify(val) -> Str` | Serialize any value to a JSON string |\n| `json_parse(s) -> Any` | Parse a JSON string into a BioLang value |\n| `env(name) -> Str \\| Nil` | Read an environment variable |\n| `exit(code?) -> Never` | Terminate the process with an exit code (default: 0) |\n\n```biolang\n# Example: time a heavy operation\nlet t0 = timestamp()\nlet result = read_fasta(\"data/sequences.fasta\")\n  |> flat_map(|r| find_orfs(r.seq, 300))\nprintln(\"Found \" + str(len(result)) + \" ORFs in \" + str(timestamp() - t0) + \"s\")\n```\n\n---\n\n## Single-Cell Analysis\n\nBuiltins for single-cell RNA-seq workflows. Higher-level operations are\navailable via the `singlecell`, `cellchat`, `spatial`, `velocity`,\n`celltypes`, `multimodal`, and `grn` packages.\n\n| Builtin | Arity | Description |\n|---|---|---|\n| `lr_score(matrix, cell_labels, lr_pairs)` | 3 | Pairwise ligand-receptor scoring between clusters; a gene index outside the matrix is an error |\n| `lr_aggregate(lr_scores, pathway_map)` | 2 | Pathway-level aggregation of LR scores |\n| `spatial_neighbors(coords, k)` | 2 | 2-D k-NN adjacency from spatial coordinates |\n| `spatial_moransi(expr_vec, spatial_adj)` | 2 | Moran's I spatial autocorrelation statistic; NaN when the values do not vary |\n| `reference_classify(query, ref_matrix, ref_labels)` | 3 | Cosine k-NN label transfer from a reference dataset. Both matrices are genes × cells (one column per cell) |\n| `pseudobulk_aggregate(matrix, cell_labels, sample_labels)` | 3 | Sum cells×genes counts per (cluster, sample); rows are genes |\n| `wnn_graph(matrix_a, matrix_b, k)` | 3 | Neighbour graph over two modalities (cells × dims each): k nearest cells by the average of the two distances. A simplification of Seurat WNN, which weights each cell's modalities separately |\n| `velocity_estimate(spliced, unspliced)` | 2 | RNA velocity (β·u − s) per gene per cell. Both matrices are genes × cells |\n\n```biolang\nimport \"singlecell\" as sc\nimport \"cellchat\"   as cc\n\nlet obj = sc.load(\"data/pbmc3k/filtered_gene_bc_matrices/hg19/\")\n  |> sc.filter_cells(200, 5000, 20.0)\n  |> sc.normalize\n  |> sc.variable_genes(2000)\n  |> sc.neighbors(15)\n  |> sc.cluster\n\nlet scores = cc.score(obj)\ncc.top(scores, 20)\ncc.senders(scores)\ncc.pathways(scores) |> take(10)\n```\n\n---\n\n## Variants & Population Genetics\n\nBuiltins for VCF-level variant analysis and population genetics statistics.\nThe `variants` and `popgen` packages provide higher-level workflows.\n\n### Variant Parsing\n\n| Builtin | Arity | Description |\n|---|---|---|\n| `vcf_parse(text)` | 1 | Parse VCF text into a table of variant records |\n| `vcf_filter(variants, min_qual, pass_only?)` | 1-3 | Filter a parsed VCF table by minimum QUAL and optional `PASS` status |\n| `titv_ratio(variants)` | 1 | Transition / transversion ratio over every ALT allele; inf or NaN when there are no transversions |\n| `variant_summary(variants)` | 1 | Aggregate SNP, insertion, deletion, and MNV counts |\n| `allele_freq(variants, field?)` | 1-2 | Extract an INFO allele-frequency field (default `AF`); nil where absent |\n\n### Population Genetics\n\n| Builtin | Arity | Description |\n|---|---|---|\n| `hwe_test(n_aa, n_ab, n_bb)` | 3 | Hardy-Weinberg chi-square test |\n| `fst_weir_cockerham(pop1, pop2)` | 2 | Weir-Cockerham Fst from matching `[n_ref, n_total]` rows |\n| `tajima_d(site_differences, n_sequences)` | 2 | Tajima's D neutrality test statistic |\n| `ld_r2(geno_a, geno_b)` | 2 | Linkage disequilibrium r² between two variants |\n| `allele_freq_spectrum(counts, n_sequences?)` | 1-2 | Folded site frequency spectrum |\n| `nucleotide_diversity(geno_matrix)` | 1 | Nucleotide diversity (π) across sites |\n\n```biolang\nimport \"variants\" as vcf\nimport \"popgen\"   as pg\n\nlet pass = vcf.load_filtered(\"results/calls.vcf\", 30.0, true)\nvcf.summary(pass)\nvcf.titv(pass)\n\npg.hwe(360, 480, 160)\npg.fst([45, 12, 89], [78, 5, 92], 200, 200)\npg.tajima(15, 20, 1000)\n```\n\n---\n\n## Bulk RNA-seq\n\nBuiltins for loading and normalising bulk RNA-seq quantification output.\n\n| Builtin | Arity | Description |\n|---|---|---|\n| `parse_salmon(quant_sf)` | 1 | Parse Salmon `quant.sf` text into a gene expression table |\n| `parse_featurecounts(counts_txt)` | 1 | Parse featureCounts output into a counts table |\n| `size_factors(count_matrix)` | 1 | DESeq2-style median-ratio size factors |\n| `filter_low_counts(count_matrix, min_count, min_samples)` | 3 | Remove genes with fewer than `min_count` in `min_samples` samples |\n| `tpm_matrix(count_matrix, gene_lengths)` | 2 | Convert raw counts to TPM |\n| `sample_correlation(count_matrix)` | 1 | Pairwise Pearson correlation between samples |\n\n```biolang\nimport \"rnaseq\"       as rna\nimport \"differential\" as de\n\nlet counts = rna.from_featurecounts(\"results/counts.txt\")\nlet counts = rna.filter_genes(counts, 10, 3)\nlet norm   = rna.normalize_sf(counts)\n\nlet conditions = [\"ctrl\", \"ctrl\", \"ctrl\", \"treated\", \"treated\", \"treated\"]\nlet results = de.de_wald(norm, [0, 1, 2], [3, 4, 5])\nresults |> filter(|r| r.padj <= 0.05 && abs(r.log2fc) >= 1.0)\n```\n\n---\n\n## Phylogenetics\n\nBuiltins for Newick tree parsing and distance-based phylogenetics.\n\n| Builtin | Arity | Description |\n|---|---|---|\n| `nw_parse(newick_str)` | 1 | Parse a Newick string into a tree record |\n| `tree_leaves(tree)` | 1 | List all leaf names in the tree |\n| `patristic_distance(tree, leaf_a, leaf_b)` | 3 | Sum of branch lengths between two leaves |\n| `nw_to_distance_matrix(tree)` | 1 | All-pairs patristic distance matrix |\n| `upgma(leaves, dist_matrix)` | 2 | UPGMA tree reconstruction from a distance matrix |\n\n```biolang\nimport \"phylo\" as ph\n\nlet tree = ph.load(\"data/sarscov2_sequences.nwk\")\nph.n_leaves(tree)\nph.distance(tree, \"Alpha\", \"Delta\")\n\nlet dmat    = ph.distance_matrix(tree)\nlet rebuilt = ph.build_upgma(ph.leaves(tree), dmat)\n```\n\n---\n\n## ChIP-seq / ATAC-seq\n\nBuiltins for peak-level quality control and consensus peak generation.\n\n| Builtin | Arity | Description |\n|---|---|---|\n| `merge_peaks(peaks)` | 1 | Merge overlapping NarrowPeak records |\n| `consensus_peaks(peak_lists, min_samples)` | 2 | Peaks present in at least `min_samples` replicates |\n| `frip_score(reads_in_peaks, total_reads)` | 2 | Fraction of Reads In Peaks quality metric |\n| `tss_enrichment(peaks, tss_sites)` | 2 | TSS enrichment score for ATAC QC: mean signal at the centre over mean signal at the flanks |\n| `peak_annotation(peaks, annotations)` | 2 | Annotate peaks with nearest genomic features |\n\n```biolang\nimport \"chipseq\" as cs\n\nlet ctrl    = cs.load_narrowpeak(\"results/ctrl_peaks.narrowPeak\")\nlet treated = cs.load_narrowpeak(\"results/treated_peaks.narrowPeak\")\n\ncs.qc_report(ctrl, 320000, 25000000)\n\nlet consensus = cs.consensus([cs.merge(ctrl), cs.merge(treated)], 2)\ncs.n_peaks(consensus)\n```\n\n---\n\n## Microbiome\n\nBuiltins for alpha/beta diversity, rarefaction, and taxonomic composition.\n\n| Builtin | Arity | Description |\n|---|---|---|\n| `alpha_diversity(count_vec, method)` | 2 | Shannon, Simpson, or Chao1 alpha diversity |\n| `beta_diversity(matrix_a, matrix_b, method)` | 3 | Bray-Curtis or Jaccard beta diversity |\n| `rarefaction(count_vec, depth)` | 2 | Subsample counts to `depth` without replacement |\n| `relative_abundance(count_vec)` | 1 | Fractional abundances (sums to 1.0) |\n| `taxonomic_collapse(otu_table, taxonomy, level)` | 3 | Aggregate OTU counts at a given taxonomic rank |\n\n```biolang\nimport \"microbiome\" as mb\n\nlet otus = read_csv(\"data/feature_table.tsv\")\nmb.alpha_table(otus, \"shannon\")\n\nlet rarefied = mb.rarefy_matrix(otus, 5000)\nmb.beta(rarefied, \"bray_curtis\")\n\nlet taxonomy = read_csv(\"data/taxonomy.tsv\")\nmb.top_taxa(taxonomy, 10, \"genus\")\n```\n\n---\n\n## Statistics (Extended)\n\nHigher-level statistical testing beyond the core `ttest`, `chi_square`, and\n`p_adjust` builtins. The `statistics` package wraps these with convenient\ndefaults.\n\n| Builtin | Arity | Description |\n|---|---|---|\n| `bh_adjust(p_values)` | 1 | Benjamini-Hochberg FDR correction, order preserved |\n| `bonferroni_adjust(p_values)` | 1 | Bonferroni correction, clamped to 1.0 |\n| `fisher_exact(a, b, c, d, options?)` | 4-5 | Two-sided Fisher's exact test; returns p-value, labelled sample odds ratio, and confidence interval. |\n| `chi_square(observed, expected)` | 2 | Chi-squared goodness-of-fit; returns `{statistic, df, p_value}` |\n| `permutation_test(a, b, n)` | 3 | Permutation test with `n` shuffles; returns p-value |\n| `bootstrap_ci(values, n, conf)` | 3 | Percentile bootstrap CI; returns `{mean, lower, upper, std_err}` |\n| `genomic_inflation(p_values)` | 1 | Genomic inflation factor λ from GWAS p-values |\n| `pearson_correlation(x, y)` | 2 | Pearson r; NaN when either input does not vary |\n\n```biolang\nimport \"statistics\" as stat\n\nlet p_values = [0.001, 0.005, 0.01, 0.05, 0.1, 0.5, 0.9]\nlet adj_bh   = stat.bh(p_values)\nstat.significant(adj_bh, 0.05)\nstat.inflation(p_values)\n\nlet group_a = [2.1, 2.3, 1.9, 2.5, 2.2]\nlet group_b = [3.1, 2.8, 3.4, 2.9, 3.2]\nstat.permtest(group_a, group_b, 10000)\n```\n\n---\n\n## RT-qPCR\n\nBuiltins for ΔCt/ΔΔCt analysis, standard-curve efficiency, and geNorm\nreference gene selection.\n\n| Builtin | Arity | Description |\n|---|---|---|\n| `delta_ct(sample_ct, ref_ct)` | 2 | ΔCt = sample_ct − reference_ct |\n| `delta_delta_ct(sample_dct, control_dct)` | 2 | Fold change = 2^(−ΔΔCt) |\n| `pcr_efficiency(cts, log_dilutions)` | 2 | Efficiency from standard curve; returns `{efficiency, slope}` |\n| `reference_normalize(ct_table, ref_indices)` | 2 | Per-sample normalization using reference gene mean |\n| `genorm_stability(ct_table, ref_indices)` | 2 | geNorm M: mean standard deviation of the Ct differences with each other reference gene |\n\n```biolang\nimport \"qpcr\" as qpcr\n\nlet standard_cts  = [15.2, 18.5, 21.8, 25.1, 28.4]\nlet log_dilutions = [0.0, -1.0, -2.0, -3.0, -4.0]\nqpcr.efficiency(standard_cts, log_dilutions)\n\nlet dct         = qpcr.dct(28.5, 22.0)\nlet fold_change = qpcr.ddct(dct, 6.2)\n```\n\n---\n\n## Proteomics\n\nBuiltins for MaxQuant LFQ data: loading, normalization, imputation, and\ndifferential abundance.\n\n| Builtin | Arity | Description |\n|---|---|---|\n| `load_maxquant(text)` | 1 | Parse MaxQuant `proteinGroups.txt` into a matrix; contaminants, reverse hits and site-only identifications are left out |\n| `log2_transform(matrix)` | 1 | Log2-transform all intensity values |\n| `quantile_normalize(matrix)` | 1 | Quantile normalization across samples |\n| `impute_minvalue(matrix, percentile)` | 2 | Impute missing values with a low-percentile constant |\n| `protein_ttest(matrix, group_a, group_b, logged?)` | 3-4 | Per-protein two-sample t-test; returns `{log2fc, p_value}`. Pass `true` when the intensities are already log2 |\n| `volcano_data(test_result, fc, p)` | 3 | Classify each protein as up/down/unchanged |\n\n```biolang\nimport \"proteomics\" as prot\n\nlet mat  = prot.full_pipeline(\"data/proteinGroups.txt\")\nlet de   = prot.ttest(mat, [0, 1, 2], [3, 4, 5])\nlet hits = prot.significant(de, 1.0, 0.05)\nprot.volcano(de, 1.0, 0.05)\n```\n\n---\n\n## DNA Methylation\n\nBuiltins for RRBS/EPIC array data: beta/M-value conversion, DMR calling,\nCpG density, and epigenetic clocks.\n\n| Builtin | Arity | Description |\n|---|---|---|\n| `beta_to_mvalue(beta_vec)` | 1 | Convert β values to M-values (logit) |\n| `mvalue_to_beta(m_vec)` | 1 | Convert M-values back to β (inverse logit) |\n| `dmr_find(beta_matrix, group_a, group_b, min_delta, min_cpgs)` | 5 | Find differentially methylated regions |\n| `cpg_density(positions, window)` | 2 | CpG density per window of base pairs |\n| `epigenetic_age(beta_vec, coefs)` | 2 | Predicted age from a linear clock model (e.g. Horvath) |\n| `differential_methylation(beta_matrix, group_a, group_b)` | 3 | Site-level ΔBeta and p-value for each CpG |\n\n```biolang\nimport \"methylation\" as meth\n\n# let m_matrix = beta_matrix |> rows |> map(fn(r) -> meth.to_mvalue(r))\n# let dmrs = meth.find_dmrs(beta_matrix, [0,1,2,3,4], [5,6,7,8,9])\n# let diff = meth.diff_cpgs(beta_matrix, [0,1,2], [3,4,5])\n# meth.significant_cpgs(diff, 0.15, 0.05)\n\nlet positions = [100, 120, 145, 300, 320, 340, 360]\nmeth.density(positions, 200)\n```\n\n---\n\n## Protein Structure\n\nBuiltins for PDB parsing, structural alignment (Kabsch RMSD), contact maps,\nand secondary structure assignment.\n\n| Builtin | Arity | Description |\n|---|---|---|\n| `pdb_parse(text)` | 1 | Parse PDB ATOM records into a table with chain/residue/coordinate fields. First model and first alternate location only; `serial` and `resseq` are Int |\n| `rmsd(coords_a, coords_b)` | 2 | Optimal Kabsch RMSD between two Cα coordinate sets |\n| `contact_map(coords, dist)` | 2 | Boolean contact matrix at `dist` Å cutoff |\n| `secondary_structure(coords)` | 1 | H (helix), E (strand) or C (coil) per residue, from CA–CA distances to residues i+2, i+3 and i+4. An approximation, not DSSP |\n| `backbone_angles(coords)` | 1 | Phi/psi dihedral angles for Ramachandran analysis: table `chain, resseq, phi, psi` in file order |\n\n```biolang\nimport \"structure\" as st\n\nlet pred    = st.load(\"data/alphafold_prediction.pdb\")\nlet exp     = st.load(\"data/experimental.pdb\")\nlet pred_ca = st.ca_atoms(pred)\nlet exp_ca  = st.ca_atoms(exp)\n\nst.rmsd(pred_ca, exp_ca)\nst.ss_composition(pred_ca)\nst.contacts(pred_ca, 8.0)\n```\n\n---\n\n## Biological Networks\n\nBuiltins for protein-protein interaction network analysis: centrality,\nshortest paths, connected components, and disease module enrichment.\n\n| Builtin | Arity | Description |\n|---|---|---|\n| `load_ppi(text)` | 1 | Parse STRING TSV edge list into a table of `{source, target, score}` |\n| `degree_centrality(edges)` | 1 | Degree (number of neighbours) for every node |\n| `betweenness_centrality(edges)` | 1 | Brandes BFS betweenness for every node |\n| `shortest_path(edges, src, tgt)` | 3 | BFS shortest path between two nodes |\n| `connected_components(edges)` | 1 | Union-Find component labels for every node |\n| `network_enrichment(gene_list, edges, bg_size)` | 3 | Hypergeometric enrichment of a gene set in the network |\n\n```biolang\nimport \"network\" as net\n\nlet ppi = net.load_string(\"data/9606.protein.links.v12.0.txt\")\n  |> net.filter_score(0.7)\n\nnet.hub_genes(ppi, 20)\nlet lcc = net.largest_component(ppi)\n\nlet brca = [\"TP53\", \"BRCA1\", \"BRCA2\", \"ATM\", \"CHEK2\"]\nnet.path(lcc, \"TP53\", \"BRCA1\")\nnet.enrichment(brca, ppi, 20000)\n```\n\n---\n\n## Copy Number Variation (cnv)\n\nBuiltins for CNV analysis from WGS/WES read-depth data.\n\n| Builtin | Arity | Description |\n|---|---|---|\n| `log2_ratios(tumor, normal, pseudocount?)` | 2-3 | log2((tumor+c)/(normal+c)) per bin; c defaults to 1 |\n| `cbs_segment(ratios)` | 1 | Segment by greedy recursive splitting at the most significant change point → Table of segments. Not the permutation-tested CBS of DNAcopy |\n| `cn_call(segments, ploidy)` | 2 | Integer CN from log2-ratio segments |\n| `allele_specific_cn(baf, ratio)` | 2 | Major/minor allele CN from B-allele freq + ratio |\n| `cnv_summary(segments)` | 1 | Fraction altered (segments whose rounded copy number is not 2), n_segments, mean ratio |\n\n```biolang\nimport \"cnv\" as cnv\n\n# let ratios   = cnv.ratios(tumor_depths, normal_depths)\n# let segments = cnv.segment(ratios)\n# cnv.call(segments, ploidy=2)\n# cnv.summary(segments)\n\n# Allele-specific CN from SNP heterozygotes\n# let baf = read_csv(\"tumor_snps.tsv\") |> col(\"baf\")\n# cnv.allelic(baf, ratios)\n```\n\n---\n\n## Hi-C & 3D Genomics (hic)\n\nBuiltins for chromatin conformation capture data.\n\n| Builtin | Arity | Description |\n|---|---|---|\n| `ice_normalize(matrix)` | 1 | Balance a contact matrix by iterative row/column scaling (Sinkhorn–Knopp), the same fixed point as ICE |\n| `insulation_score(matrix, window)` | 2 | Diamond insulation score per bin: log2 of the diamond sum over its mean. nil where the window does not fit |\n| `tad_boundaries(scores, min_delta)` | 2 | Local minima in insulation score → TAD boundaries |\n| `distance_decay(matrix)` | 1 | Mean contact frequency vs genomic distance |\n| `expected_contacts(matrix)` | 1 | Distance-decay expected contact matrix |\n\n```biolang\nimport \"hic\" as hic\n\n# let norm   = hic.normalize(contact_matrix)\n# let scores = hic.insulation(norm, 10)\n# let tads   = hic.boundaries(scores, delta=0.15)\n# hic.decay(norm)\n```\n\n---\n\n## ATAC-seq (atac)\n\nBuiltins for ATAC-seq quality control and fragment analysis.\n\n| Builtin | Arity | Description |\n|---|---|---|\n| `fragment_size_dist(lengths)` | 1 | Histogram of fragment lengths in 10-bp bins |\n| `nfr_enrichment(lengths)` | 1 | NFR/mono-nucleosome ratio (>1.5 = good quality) |\n| `nucleosome_fractions(lengths)` | 1 | Sub-NFR / NFR / mono / di / tri fractions |\n| `tss_enrichment_score(lengths, dists, flank)` | 3 | TSS signal / background ratio |\n| `atac_qc(lengths)` | 1 | Combined QC record: NFR fraction, median size, etc. |\n\n```biolang\nimport \"atac\" as atac\n\n# let frag_lengths = read_csv(\"fragments.tsv\") |> col(\"tlen\") |> map(fn(x) -> abs(x))\n# atac.qc(frag_lengths)\n# atac.nfr(frag_lengths)\n# atac.sizes(frag_lengths)\n# atac.nucleosomes(frag_lengths)\n```\n\n---\n\n## Drug Response (drug)\n\nBuiltins for dose-response modelling and combination synergy.\n\n| Builtin | Arity | Description |\n|---|---|---|\n| `fit_ic50(concentrations, viabilities)` | 2 | 4-parameter logistic least-squares fit → `{ic50, slope, top, bottom, r2}`; `top` is the response without drug. Needs 4 distinct non-zero concentrations |\n| `dose_response_curve(concs, ic50, slope, top, bottom)` | 5 | Evaluate 4PL model at given concentrations |\n| `auc_response(concentrations, viabilities)` | 2 | Area under dose-response curve (trapezoidal, log10-normalized) |\n| `bliss_synergy(viab_a, viab_b, viab_combo)` | 3 | Bliss independence: expected minus observed viability, positive for synergy |\n| `loewe_synergy(ic50_a, ic50_b, conc_a, conc_b, obs)` | 5 | Loewe additivity synergy (1 − CI) at the observed percent inhibition `obs`, positive for synergy |\n| `drug_rank(ic50_table, ascending)` | 2 | Rank drugs by IC50 |\n\n```biolang\nimport \"drug\" as drug\n\nlet concs  = [0.001, 0.01, 0.1, 1.0, 10.0, 100.0, 1000.0, 10000.0]\nlet viabs  = [98.0, 95.0, 88.0, 70.0, 45.0, 20.0, 8.0, 3.0]\n\nlet params = drug.fit(concs, viabs)\ndrug.auc(concs, viabs)\ndrug.bliss(75.0, 60.0, 30.0)\ndrug.loewe(1.0, 2.0, 0.5, 1.0)\n```\n\n---\n\n## GWAS (gwas)\n\nBuiltins for genome-wide association study summary statistics.\n\n| Builtin | Arity | Description |\n|---|---|---|\n| `parse_sumstats(text)` | 1 | Auto-detect column names (CHR/BP/SNP/P/BETA/SE/A1/A2/MAF); tab, comma or space separated; missing numbers are nil |\n| `manhattan_data(sumstats)` | 1 | Cumulative positions + -log10(p) for Manhattan plot; `chrom` keeps the chromosome name |\n| `qq_data(pvals)` | 1 | Expected vs observed -log10(p) for QQ plot |\n| `clump(sumstats, p_threshold, window_kb)` | 3 | Greedy distance-based LD clumping |\n| `top_loci(sumstats, p_threshold)` | 2 | Genome-wide significant hits |\n| `lambda_gc(pvals)` | 1 | Genomic inflation factor λ |\n\n```biolang\nimport \"gwas\" as gwas\n\nlet ss   = gwas.load(\"data/my_gwas_sumstats.txt\")\ngwas.lambda(ss.pval)\nlet hits = gwas.hits(ss)\nlet loci = gwas.clump(ss, 5e-8, 250)\ngwas.manhattan(ss)\ngwas.qq(ss.pval)\n```\n\n---\n\n## Genomic Annotation (annotation)\n\nBuiltins for GTF/GFF3 parsing and genomic interval annotation.\n\n| Builtin | Arity | Description |\n|---|---|---|\n| `parse_gtf(text)` | 1 | Parse GTF or GFF3 → Table with gene_id, gene_name, chrom, start, end, strand |\n| `gene_bodies(gtf)` | 1 | Collapse transcripts to gene-level min/max intervals |\n| `promoters(gtf, upstream, downstream)` | 3 | Strand-aware TSS ± window intervals, one per gene |\n| `interval_overlap(query, subject)` | 2 | Chrom-aware interval overlap between two Tables |\n| `annotate_peaks(peaks, gtf)` | 2 | Gene with the nearest TSS, `distance_to_tss`, and Promoter/Intragenic/Distal; nil when the chromosome has no gene |\n| `gene_id_map(gtf)` | 1 | Ensembl ID → gene name mapping Table |\n\n```biolang\nimport \"annotation\" as ann\n\nlet gtf   = ann.load(\"data/gencode.v45.annotation.gtf\")\nlet genes = ann.genes(gtf)\nlet proms = ann.promoters(gtf, 2000, 200)\nlet idmap = ann.id_map(gtf)\n\n# let peaks = read_csv(\"peaks.narrowPeak\")\n# ann.annotate(peaks, gtf)\n# ann.overlap(peaks, atac_peaks)\n```\n",
+      "body": "# Appendix A: Builtin Reference\n\nBioLang ships with a comprehensive standard library of builtins designed for\nbioinformatics workflows. Every function listed here is available without\nimports -- they are part of the language runtime.\n\n---\n\n## Layered statistical graphics\n\n| Builtin | Description |\n|---|---|\n| `layered_plot(table, opts?)` | Ordered point, jitter, boxplot and violin layers with column mappings, scales, legends, themes and facets; SVG, replayable spec or computed geometry |\n\n`layered_plot` is a shared plotting primitive, not an ecology-specific helper or\na complete ggplot2 implementation. Supply any table and its actual column names:\n\n```text\nlayered_plot(measurements, {\n    x: \"treatment\", y: \"response\", color_by: \"treatment\",\n    layers: [\n        {geom: \"jitter\", alpha: 0.2},\n        {geom: \"boxplot\", fill: \"none\", outliers: false}\n    ],\n    facet_by: \"batch\", facet_columns: 2, theme: \"bw\"\n})\n```\n\nLayers are drawn in list order. `color_by`, `fill_by`, and `shape_by` map columns;\n`color`, `fill`, and `shape` set fixed appearances. Global mappings are inherited.\nA layer's fixed appearance overrides the corresponding inherited mapping.\nBoxplots/violins require categorical x; a mapped summary colour must be constant\nwithin each x/facet group. Use `x_type: \"categorical\"` for numeric group codes.\nThere is no implicit subgrouping or dodging.\n\nWith a table alone the result is an empty panel. With x/y mappings, the default\nis a point layer; `layers: []` draws only trained axes. Missing/non-finite numeric\ncoordinates and non-positive log-x values are excluded per layer, not imputed.\nCategorical `nil` is retained as `\"NA\"`; `missing_label: \"\"` preserves a blank\nsource category. Axis training uses all valid values in each mapped column,\nnot only complete pairs. No observations are subsampled.\n\nOptions:\n\n- Scales: `x_type` (`auto`, `continuous`, `categorical`), `x_scale` (`linear`,\n  `log10`), `x_limits`/`y_limits` (two increasing data-space endpoints, no added\n  expansion), `expand` (default 0.05 when limits are automatic), `x_breaks`,\n  `y_breaks`, `x_minor_breaks`, `y_minor_breaks`. Category axes use 0.6-unit\n  expansion. `x_levels`, `color_levels`, `shape_levels`, and `facet_levels`\n  explicitly order categories and must include all observed categories.\n- Aesthetics: `palette` (a list with at least one colour per mapped category;\n  default hue palette), `color_type: \"categorical\"` for numeric category codes,\n  `color_breaks` for the continuous blue CIELAB scale, `shapes` (circle, triangle,\n  square), `alpha` (0–1), and point `size` (radius in pixels).\n- Jitter: `jitter_width` (default 0.4 x units), `jitter_height` (default 0),\n  numeric `seed` and optional numeric `jitter_id` column. Stable sine-hash\n  displacements affect display only. For log x, jitter is in log10 units.\n- Summaries: layer-local `width` (0.75 box, 0.9 violin), `outliers` (box symbols\n  only; observations remain in the calculation), and `fill: \"none\"`. Boxes use\n  type-7 quartiles and observed 1.5-IQR whiskers. Violin `bandwidth` defaults to\n  bw.nrd0; `density_points` defaults to 512 (2–4096), `trim` to true, and\n  `density_scale` to `area` (common density peak within a panel) or `width`.\n  Density is the direct Gaussian sum, not a cached R curve.\n- Layout: `width`/`height` (default 700 pixels), `margin: {left,right,top,bottom}`,\n  `facet_by`, `facet_columns`, `facet_gap` (31), `strip_height` (24),\n  `label_wrap` (character width, 0 disables wrapping). Facets share scales and\n  compute summaries independently; geometry is clipped to each panel.\n- Styling: `theme` (`grey` or `bw`), `vertical_grid`, `horizontal_grid`,\n  `legend`, `legend_width` (reserved space; set 0 when disabling a previously\n  explicitly sized legend), `legend_y`, `title`, `subtitle`, `xlabel`, `ylabel`,\n  `axis_size`, `title_size`, and `title_bold`.\n\n`format: \"data\"` returns `x_domain`, `y_domain`, and `panels`. Each panel has\n`name` and ordered `layers`; each layer has `geom`, `dropped`, `points` (zero-based\n`source_row`, display-space x/y), and `groups` (n, quartiles, whiskers, bandwidth\nand a density table). This is the same computed geometry used for rendering.\n`format: \"spec\"` retains the input table and options in a\n`biolang.plot.spec/v1` record, accepted by `render_plot`, `plot_grid`, `save_svg`\nand native `save_png`. SVG is the default; `html`/`canvas` provide the existing\nstandalone SVG/canvas export wrapper. Browser figures also use Studio's export\ncontrols. ASCII rendering is not supported for this plot kind.\n\n## Sequence Operations\n\nBuiltins that operate on bio-typed sequences (`dna`, `rna`, `protein`).\n\n| Builtin | Description |\n|---|---|\n| `complement(seq) -> Dna \\| Rna` | Watson-Crick complement of a nucleotide sequence |\n| `reverse_complement(seq) -> Dna \\| Rna` | Reverse complement -- the opposing strand |\n| `transcribe(seq) -> Rna` | Transcribe DNA to RNA (T to U) |\n| `translate(seq) -> Protein` | Translate an RNA or DNA coding sequence to amino acids |\n| `gc_content(seq) -> Float` | GC fraction of a nucleotide sequence (0.0 -- 1.0) |\n| `find_motif(seq, pattern) -> List[Int]` | All start positions where `pattern` occurs in `seq` |\n| `hamming_distance(a, b) -> Int` | Number of mismatched positions between equal-length sequences |\n| `edit_distance(a, b) -> Int` | Edit distance between two sequences |\n| `find_orfs(seq, min_len?) -> List[Record]` | Open reading frames with start, stop, and frame fields |\n| `restriction_sites(seq, enzyme?) -> List[Record]` | Recognition sites for restriction enzymes |\n| `tm(seq) -> Float` | Melting temperature estimate for a short oligonucleotide |\n| `slice(seq, start, end) -> Dna \\| Rna \\| Protein` | Extract a subsequence by 0-based coordinates |\n\n```biolang\n# Example: quick primer analysis\nlet primer = dna\"ATCGATCGATCG\"\nlet rc     = reverse_complement(primer)\nlet temp   = tm(primer)\nprintln(\"Primer Tm = \" + str(temp) + \"C, reverse complement = \" + str(rc))\n```\n\n---\n\n## Collection Operations\n\nGeneral-purpose operations on lists, records, and sets.\n\n| Builtin | Description |\n|---|---|\n| `len(coll) -> Int` | Number of elements in a list, string, or sequence |\n| `push(list, item) -> List` | Append an element, returning a new list |\n| `pop(list) -> List` | Remove the last element, returning a new list |\n| `concat(a, b) -> List` | Concatenate two lists |\n| `flatten(nested) -> List` | Flatten one level of nesting |\n| `reverse(list) -> List` | Reverse element order |\n| `contains(coll, item) -> Bool` | True if `item` is present |\n| `index_of(list, item) -> Int \\| Nil` | First index of `item`, or nil |\n| `last(list) -> Any` | Last element |\n| `first(list) -> Any` | First element |\n| `head(list, n) -> List` | First `n` elements |\n| `tail(list, n) -> List` | Last `n` elements |\n| `unique(list) -> List` | Remove duplicates, preserving order |\n| `zip(a, b) -> List` | Pair elements from two lists into a list of tuples |\n| `enumerate(list) -> List` | Pair each element with its 0-based index |\n| `chunk(list, size) -> List[List]` | Split into fixed-size sublists |\n| `window(list, size) -> List[List]` | Sliding window of the given size |\n| `scan(list, init, fn) -> List` | Running accumulation (like reduce but keeps intermediates) |\n| `range(start, end, step?) -> List` | Integer range |\n| `set(list) -> Set` | Convert a list to a deduplicated set |\n| `keys(record) -> List[Str]` | Field names of a record |\n| `values(record) -> List` | Field values of a record |\n| `has_key(record, key) -> Bool` | True if the record contains the named field |\n| `sort_by(list, fn) -> List` | Sort by a key function |\n| `group_by(list, fn) -> Record` | Group elements by a key function into a record of lists |\n| `partition(list, fn) -> [List, List]` | Split into elements that pass and fail a predicate |\n\n```biolang\n# Example: enumerate quality-filtered reads\nlet good_reads = read_fastq(\"data/reads.fastq\")\n  |> filter(|r| mean_phred(r.quality) > 30)\n  |> enumerate()\n  |> head(5)\n```\n\n---\n\n## Higher-Order Functions\n\nFunctions that accept other functions as arguments -- the backbone of\nBioLang's pipeline style.\n\n| Builtin | Description |\n|---|---|\n| `map(coll, fn) -> List` | Apply `fn` to every element |\n| `filter(coll, fn) -> List` | Keep elements where `fn` returns true |\n| `reduce(coll, init, fn) -> Any` | Fold elements into a single value |\n| `sort(coll, fn?) -> List` | Sort, optionally by comparator |\n| `each(coll, fn) -> Nil` | Execute `fn` for side effects on every element |\n| `flat_map(coll, fn) -> List` | Map then flatten one level |\n| `take_while(coll, fn) -> List` | Take leading elements while predicate holds |\n| `any(coll, fn) -> Bool` | True if `fn` returns true for at least one element |\n| `all(coll, fn) -> Bool` | True if `fn` returns true for every element |\n| `none(coll, fn) -> Bool` | True if `fn` returns true for no elements |\n| `find(coll, fn) -> Any \\| Nil` | First element satisfying `fn` |\n| `find_index(coll, fn) -> Int \\| Nil` | Index of first element satisfying `fn` |\n| `par_map(coll, fn) -> List` | Parallel map across available cores |\n| `par_filter(coll, fn) -> List` | Parallel filter across available cores |\n| `mat_map(matrix, fn) -> Matrix` | Apply `fn` element-wise to a matrix |\n| `try_call(fn, args) -> Result` | Call `fn` with `args`, capturing errors instead of panicking |\n\n```biolang\n# Example: parallel GC content across a genome's chromosomes\nlet chromosomes = [\n  {name: \"chrA\", seq: dna\"ATGCGCGTAA\"},\n  {name: \"chrB\", seq: dna\"ATATATGCAT\"}\n]\nlet gc_values = chromosomes\n  |> par_map(|chr| {name: chr.name, gc: gc_content(chr.seq)})\n  |> sort_by(|r| r.gc)\n```\n\n---\n\n## Table Operations\n\nTabular data manipulation inspired by dataframe semantics -- designed for\nsample sheets, variant tables, and expression matrices.\n\n| Builtin | Description |\n|---|---|\n| `table(data) -> Table` | Create a table from a list of records, or from a record of columns. Columns are ordered by name, not as written |\n| `select(tbl, ...cols) -> Table` | Pick columns by name |\n| `mutate(tbl, name, fn) -> Table` | Add or transform a column |\n| `summarize(grouped, \\|key, rows\\| {...}) -> Table` | Aggregate grouped data via closure |\n| `group_by(tbl, col) -> GroupedTable` | Group rows by a column value (table variant) |\n| `inner_join(a, b, on) -> Table` | Keep rows whose key occurs in both tables |\n| `left_join(a, b, on) -> Table` | Keep every left row and attach matching right columns |\n| `csv(path) -> Table` | Read a CSV file into a table |\n| `tsv(path) -> Table` | Read a TSV file into a table |\n| `write_tsv(tbl, path) -> Nil` | Write a table to CSV |\n| `write_tsv(tbl, path) -> Nil` | Write a table to TSV |\n| `len(tbl) -> Int` | Number of rows |\n| `ncols(tbl) -> Int` | Number of columns |\n| `columns(tbl) -> List[Str]` | Column name list |\n| `row_names(tbl) -> List[Str]` | Row name list (if set) |\n\n```biolang\n# Example: summarize variant counts per chromosome\ntsv(\"variants.tsv\")\n  |> group_by(\"chrom\")\n  |> summarize(|chrom, rows| {count: len(rows), mean_qual: mean(col(rows, \"quality\"))})\n  |> write_tsv(\"chrom_summary.csv\")\n```\n\n---\n\n## Bio File I/O\n\nRead and write standard bioinformatics file formats. Readers return lazy\nstreams that integrate with pipes; writers flush on completion.\n\n| Builtin | Description |\n|---|---|\n| `read_fasta(path) -> Table` | Parse FASTA; columns are `id`, `description`, `seq`, and `length` |\n| `read_fastq(path) -> Table` | Parse FASTQ; columns are `id`, `description`, `seq`, `length`, and `quality` |\n| `read_vcf(path) -> Table` | Parse VCF; columns include `chrom`, `pos`, `ref`, `alt`, `qual`, and `info` |\n| `read_bed(path) -> Table` | Parse BED; columns include `chrom`, `start`, and `end` |\n| `read_gff(path) -> Table` | Parse GFF/GTF; columns include `seqid`, `type`, `start`, `end`, and raw `attributes` text |\n| `write_fasta(records, path) -> Nil` | Write records to FASTA format |\n| `write_fastq(records, path) -> Nil` | Write records to FASTQ format |\n| `write_bed(records, path) -> Nil` | Write records to BED format |\n\n```biolang\n# Example: filter FASTQ reads by quality and write survivors\nread_fastq(\"data/reads.fastq\")\n  |> filter(|r| mean_phred(r.quality) > 30)\n  |> write_fastq(\"sample_R1.filtered.fq\")\n```\n\n---\n\n## Genomic Intervals\n\nInterval arithmetic for coordinate-based genomic analysis. Intervals carry\n`chrom`, `start`, `end`, and optional `strand` and `data` fields.\n\n| Builtin | Description |\n|---|---|\n| `interval(chrom, start, end, strand?) -> Interval` | Create a genomic interval |\n| `interval_tree(intervals) -> IntervalTree` | Build an index for fast overlap queries |\n| `query_overlaps(tree, chrom, start, end) -> Table` | Rows overlapping a half-open query range |\n| `count_overlaps(tree, chrom, start, end) -> Int` | Number of rows overlapping a query range |\n| `coverage(tree) -> Table` | Coverage segments with `chrom`, `start`, `end`, and `depth` |\n| `merge_intervals(intervals, dist?) -> List[Interval]` | Merge overlapping or nearby intervals |\n| `intersect(a, b) -> List[Interval]` | Pairwise intersection of two interval sets |\n| `subtract(a, b) -> List[Interval]` | Regions in `a` not covered by `b` |\n\n```biolang\n# Example: find promoter-peak overlaps\nlet promoters = read_bed(\"data/regions.bed\") |> map(|r| interval(r.chrom, r.start, r.end))\nlet peaks     = read_bed(\"data/exons.bed\") |> map(|r| interval(r.chrom, r.start, r.end))\nlet tree      = interval_tree(peaks)\nlet hits      = promoters |> flat_map(|p| query_overlaps(tree, p.chrom, p.start, p.end))\nprintln(\"Found \" + str(len(hits)) + \" promoter-peak overlaps\")\n```\n\n---\n\n## Variants\n\nBuiltins for working with genetic variant records. Variant objects carry\n`chrom`, `pos`, `ref`, `alt`, `qual`, and `info` fields.\n\n| Builtin | Description |\n|---|---|\n| `variant(chrom, pos, ref, alt) -> Variant` | Construct a variant record |\n| `is_snp(v) -> Bool` | True if single-nucleotide polymorphism |\n| `is_indel(v) -> Bool` | True if insertion or deletion |\n| `is_transition(v) -> Bool` | True if purine-purine or pyrimidine-pyrimidine substitution |\n| `is_transversion(v) -> Bool` | True if purine-pyrimidine substitution |\n| `variant_type(v) -> Str` | Classification string: \"snp\", \"ins\", \"del\", \"mnv\", \"complex\" |\n| `is_het(v) -> Bool` | True if heterozygous genotype |\n| `is_hom_ref(v) -> Bool` | True if homozygous reference |\n| `is_hom_alt(v) -> Bool` | True if homozygous alternate |\n| `is_multiallelic(v) -> Bool` | True if more than one alt allele |\n| `parse_vcf_info(info_str) -> Record` | Parse a VCF INFO field string into a record |\n| `variant_summary(variants) -> Record` | Aggregate counts of SNPs, indels, Ti/Tv ratio, het/hom ratio |\n\n```biolang\n# Example: compute Ti/Tv ratio for a VCF\nlet vars = vcf_filter(vcf_parse(read_text(\"data/variants.vcf\")), 30)\nlet summary = variant_summary(vars)\nlet snp_rows = summary |> filter(|row| row.type_ == \"SNP\")\nlet snp_count = if len(snp_rows) > 0 { snp_rows[0].count } else { 0 }\nprintln(summary)\nprintln(\"Ti/Tv = \" + str(titv_ratio(vars)) + \", SNPs = \" + str(snp_count))\n```\n\n---\n\n## Statistics\n\nStatistical functions for quality control, expression analysis, and\nhypothesis testing.\n\n| Builtin | Description |\n|---|---|\n| `mean(xs) -> Float` | Arithmetic mean |\n| `median(xs) -> Float` | Median value |\n| `stdev(xs) -> Float` | Sample standard deviation |\n| `variance(xs) -> Float` | Sample variance |\n| `quantile(xs, q) -> Float` | Quantile at fraction `q` (0.0 -- 1.0) |\n| `min(xs) -> Num` | Minimum value |\n| `max(xs) -> Num` | Maximum value |\n| `sum(xs) -> Num` | Sum of all elements |\n| `cor(xs, ys) -> Float` | Pearson correlation coefficient |\n| `ttest(xs, ys, options?) -> Record` | Two-sample t-test. Welch's test by default, as in R; `{variance: \"pooled\"}` selects the Student test. Returns method, mean difference, confidence interval, Cohen's d/Hedges' g, statistic, df, and p-value. |\n| `chi_square(observed, expected) -> Record` | Chi-squared test; returns `{statistic, pvalue, df}` |\n| `wilcoxon(xs, ys, options?) -> Record` | Independent-group Mann-Whitney/Wilcoxon rank-sum. Default is the normal approximation without continuity correction; `{method: \"exact\"}` selects an untied small-sample exact calculation and `{continuity: true}` selects R's normal correction. |\n| `wilcoxon_paired(before, after, options?) -> Record` | Paired Wilcoxon signed-rank test on `before - after`. Default is a tie-corrected normal approximation; exact mode requires distinct non-zero absolute differences. Reports V and paired rank-biserial effect size. |\n| `anova(groups, options?) -> Record` | One-way analysis of means. One argument retains classical equal-variance ANOVA; `{variance: \"welch\"}` selects Welch ANOVA. Returns method, sums of squares, eta-squared, and omega-squared. |\n| `kruskal_wallis(groups) -> Record` | Kruskal-Wallis independent-group rank-sum test with tie correction and epsilon-squared. |\n| `tukey_hsd(groups, options?) -> Record` | Tukey-Kramer all-pairs comparisons with studentized-range adjusted p-values and simultaneous family-wise intervals. |\n| `pairwise_ttest(groups, options?) -> Record` | Explicit pairwise t-tests; defaults to Welch with Holm correction. Supports `variance: \"welch\"|\"pooled\"` and `adjust: \"holm\"|\"bonferroni\"|\"bh\"|\"none\"`. |\n| `fisher_exact(a, b, c, d, options?) -> Record` | Fisher's exact test on a 2x2 table; labels its sample cross-product odds ratio and Wald log-odds confidence interval. |\n| `p_adjust(pvals, method?) -> List[Float]` | Multiple testing correction (default: Benjamini-Hochberg) |\n| `lm(xs, ys) -> Record` | Simple linear regression; returns `{slope, intercept, r_squared}` |\n| `ks_test(xs, ys) -> Record` | Kolmogorov-Smirnov test |\n| `mean_phred(quals) -> Float` | Mean Phred quality score from a quality string |\n\n```biolang\n# Example: differential expression significance\nlet control   = [5.2, 4.8, 5.1, 4.9]\nlet treatment = [8.1, 7.5, 8.3, 7.9]\nlet result    = ttest(control, treatment)\nprintln(\"p-value = \" + str(result.pvalue))\n```\n\n---\n\n## Linear Algebra\n\nMatrix operations for expression matrices, PCA, distance calculations, and\nnumerical biology.\n\n| Builtin | Description |\n|---|---|\n| `matrix(data) -> Matrix` | Create a matrix from a list of lists (row-major) |\n| `transpose(m) -> Matrix` | Transpose rows and columns |\n| `mat_mul(a, b) -> Matrix` | Matrix multiplication |\n| `determinant(m) -> Float` | Determinant of a square matrix |\n| `inverse(m) -> Matrix` | Matrix inverse |\n| `eigenvalues(m) -> List[Float]` | Eigenvalues of a square matrix |\n| `svd(m) -> Record` | Singular value decomposition; returns `{u, s, vt}` |\n| `solve(a, b) -> Matrix` | Solve the linear system Ax = b |\n| `trace(m) -> Float` | Sum of diagonal elements |\n| `norm(m, p?) -> Float` | Matrix or vector norm (default: Frobenius / L2) |\n| `rank(m) -> Int` | Numerical rank |\n| `eye(n) -> Matrix` | n x n identity matrix |\n| `zeros(rows, cols) -> Matrix` | Matrix of zeros |\n| `ones(rows, cols) -> Matrix` | Matrix of ones |\n| `diag(values) -> Matrix` | Diagonal matrix from a list of values |\n| `mat_map(m, fn) -> Matrix` | Apply `fn` element-wise |\n\n```biolang\n# Example: PCA on a gene expression matrix\nlet expr = tsv(\"examples/sample-data/counts.tsv\") |> table()\nlet m    = matrix(expr |> select(\"gene_a\", \"gene_b\", \"gene_c\"))\nlet decomp = svd(m)\nprintln(\"Top 3 singular values: \" + str(head(decomp.s, 3)))\n```\n\n---\n\n## Math\n\nStandard mathematical functions available for scoring, normalization, and\nmodeling.\n\n| Builtin | Description |\n|---|---|\n| `abs(x) -> Num` | Absolute value |\n| `ceil(x) -> Int` | Round up to nearest integer |\n| `floor(x) -> Int` | Round down to nearest integer |\n| `round(x, digits?) -> Float` | Round to `digits` decimal places (default: 0) |\n| `sqrt(x) -> Float` | Square root |\n| `log(x) -> Float` | Natural logarithm |\n| `log2(x) -> Float` | Base-2 logarithm (common in fold-change analysis) |\n| `log10(x) -> Float` | Base-10 logarithm |\n| `exp(x) -> Float` | Euler's number raised to `x` |\n| `pow(base, exp) -> Float` | Exponentiation |\n| `sin(x) -> Float` | Sine |\n| `cos(x) -> Float` | Cosine |\n| `tan(x) -> Float` | Tangent |\n| `ode_solve(fn, y0, t_span, dt?) -> List[Record]` | Numerical ODE integration (Runge-Kutta) |\n\n```biolang\n# Example: log2 fold-change between conditions\nlet control   = 12.5\nlet treatment = 50.0\nlet lfc = log2(treatment / control)\nprintln(\"Log2 fold-change = \" + str(lfc))\n```\n\n---\n\n## String Operations\n\nText manipulation for parsing identifiers, annotations, and formatted output.\n\n| Builtin | Description |\n|---|---|\n| `split(s, delim) -> List[Str]` | Split string on delimiter |\n| `join(list, delim) -> Str` | Join list elements into a string |\n| `trim(s) -> Str` | Strip leading and trailing whitespace |\n| `upper(s) -> Str` | Convert to uppercase |\n| `lower(s) -> Str` | Convert to lowercase |\n| `starts_with(s, prefix) -> Bool` | True if `s` begins with `prefix` |\n| `ends_with(s, suffix) -> Bool` | True if `s` ends with `suffix` |\n| `replace(s, from, to) -> Str` | Replace all occurrences |\n| `regex_match(s, pattern) -> Bool` | True if regex `pattern` matches |\n| `format(template, ...args) -> Str` | Printf-style formatting |\n\nBioLang also supports **f-strings** for inline interpolation:\n\n```biolang\n# Example: parse a FASTA header\nlet header = \">sp|P12345|MYG_HUMAN Myoglobin OS=Homo sapiens\"\nlet parts  = split(header, \"|\")\nlet acc    = parts[1]\nprintln(\"Accession: \" + acc)\n```\n\n---\n\n## Type Operations\n\nRuntime type inspection and conversion -- useful for dynamic dispatch in\npipelines that handle mixed bio types.\n\n| Builtin | Description |\n|---|---|\n| `type(val) -> Str` | Runtime type name as a string |\n| `is_dna(val) -> Bool` | True if val is a DNA sequence |\n| `is_rna(val) -> Bool` | True if val is an RNA sequence |\n| `is_protein(val) -> Bool` | True if val is a protein sequence |\n| `is_interval(val) -> Bool` | True if val is a genomic interval |\n| `is_variant(val) -> Bool` | True if val is a variant record |\n| `is_record(val) -> Bool` | True if val is a record |\n| `is_list(val) -> Bool` | True if val is a list |\n| `is_table(val) -> Bool` | True if val is a table |\n| `is_nil(val) -> Bool` | True if val is nil |\n| `is_int(val) -> Bool` | True if val is an integer |\n| `is_float(val) -> Bool` | True if val is a float |\n| `is_str(val) -> Bool` | True if val is a string |\n| `is_bool(val) -> Bool` | True if val is a boolean |\n| `into(val, target_type) -> Any` | Convert between compatible types |\n\n```biolang\n# Example: route processing based on sequence type\nlet seq = read_fasta(\"data/sequences.fasta\") |> first() |> |r| r.seq\nif is_dna(seq) then\n  println(\"DNA, GC = \" + str(gc_content(seq)))\nelse if is_protein(seq) then\n  println(\"Protein, length = \" + str(len(seq)))\n```\n\n---\n\n## Bio APIs\n\nRemote database queries for annotation enrichment. All API builtins are\nasync-aware and return structured records.\n\n| Builtin | Description |\n|---|---|\n| `ncbi_search(db, query, max?) -> List[Str]` | Search NCBI Entrez databases (returns ID list) |\n| `ncbi_gene(symbol, max?) -> Record or List[Str]` | Gene lookup: Record if single match, else ID list |\n| `ncbi_sequence(acc) -> Str` | Fetch sequence by accession as FASTA text |\n| `ensembl_gene(ensembl_id) -> Record` | Ensembl gene lookup by Ensembl ID |\n| `ensembl_symbol(species, symbol) -> Record` | Ensembl gene lookup by species and symbol |\n| `ensembl_vep(variants) -> List[Record]` | Variant Effect Predictor annotation |\n| `uniprot_search(query, max?) -> List[Record]` | Search UniProt by keyword or accession |\n| `uniprot_entry(acc) -> Record` | Full UniProt entry |\n| `ucsc_sequence(genome, chrom, start, end) -> Dna` | Fetch genomic sequence from UCSC DAS |\n| `kegg_get(entry) -> Record` | Retrieve a KEGG database entry |\n| `kegg_find(db, query) -> List[Record]` | Search KEGG databases |\n| `string_network(proteins, species) -> List[Record]` | STRING interactions: {protein_a, protein_b, score} |\n| `pdb_entry(pdb_id) -> Record` | Fetch PDB structure metadata |\n| `reactome_pathways(gene) -> List[Record]` | Reactome pathway memberships for a gene |\n| `go_term(go_id) -> Record` | Gene Ontology term details |\n| `go_annotations(gene, species?) -> List[Record]` | GO annotations for a gene |\n| `cosmic_gene(symbol) -> Record` | COSMIC cancer gene census entry |\n| `datasets_gene(symbol, taxon?) -> Record` | NCBI Datasets gene data |\n| `biomart_query(dataset, attributes, filters?) -> Table` | BioMart query returning a table |\n| `nfcore_list(sort_by?, limit?) -> List[Record]` | List nf-core pipelines |\n| `nfcore_search(query, limit?) -> List[Record]` | Search nf-core pipelines by name/topic |\n| `nfcore_info(name) -> Record` | Detailed nf-core pipeline metadata |\n| `nfcore_releases(name) -> List[Record]` | Release history for an nf-core pipeline |\n| `nfcore_params(name) -> Record` | Parameter schema for an nf-core pipeline |\n| `biocontainers_search(query, limit?) -> List[Record]` | Search BioContainers registry |\n| `biocontainers_popular(limit?) -> List[Record]` | Popular BioContainers tools |\n| `biocontainers_info(tool) -> Record` | Detailed tool info with versions |\n| `biocontainers_versions(tool) -> List[Record]` | All versions with container image URIs |\n| `galaxy_search(query, limit?) -> List[Record]` | Search Galaxy ToolShed repositories |\n| `galaxy_popular(limit?) -> List[Record]` | Popular Galaxy ToolShed tools |\n| `galaxy_categories() -> List[Record]` | Galaxy ToolShed tool categories |\n| `galaxy_tool(owner, name) -> Record` | Galaxy ToolShed repository details |\n| `nf_parse(path) -> Record` | Parse a Nextflow .nf file into a structured Record |\n| `nf_to_bl(record) -> Str` | Generate BioLang pipeline code from parsed Nextflow |\n| `galaxy_to_bl(record) -> Str` | Generate BioLang pipeline code from Galaxy workflow |\n| `api_endpoints() -> Record` | Show current API endpoint URLs |\n\n```biolang\n# requires: internet connection\n# Example: annotate a gene list with pathway data\nlet genes = [\"BRCA1\", \"TP53\", \"EGFR\"]\ngenes |> each(|g| {\n  let pathways = reactome_pathways(g)\n  println(g + \": \" + str(len(pathways)) + \" pathways\")\n})\n```\n\n---\n\n## Utility\n\nGeneral-purpose helpers for debugging, timing, unit conversion, and\nserialization.\n\n| Builtin | Description |\n|---|---|\n| `print(val) -> Nil` | Print a value followed by a newline |\n| `assert cond, msg?` | Abort with `msg` if `cond` is false |\n| `sleep(ms) -> Nil` | Pause execution for `ms` milliseconds |\n| `now() -> Str` | Current UTC time in ISO 8601 format |\n| `timestamp() -> Int` | Current Unix timestamp in seconds; subtract two values to measure elapsed time |\n| `bp(n) -> Int` | Identity; documents that `n` is in base pairs |\n| `kb(n) -> Int` | Convert kilobases to base pairs (`n * 1000`) |\n| `mb(n) -> Int` | Convert megabases to base pairs (`n * 1_000_000`) |\n| `gb(n) -> Int` | Convert gigabases to base pairs (`n * 1_000_000_000`) |\n| `json_stringify(val) -> Str` | Serialize any value to a JSON string |\n| `json_parse(s) -> Any` | Parse a JSON string into a BioLang value |\n| `env(name) -> Str \\| Nil` | Read an environment variable |\n| `exit(code?) -> Never` | Terminate the process with an exit code (default: 0) |\n\n```biolang\n# Example: time a heavy operation\nlet t0 = timestamp()\nlet result = read_fasta(\"data/sequences.fasta\")\n  |> flat_map(|r| find_orfs(r.seq, 300))\nprintln(\"Found \" + str(len(result)) + \" ORFs in \" + str(timestamp() - t0) + \"s\")\n```\n\n---\n\n## Single-Cell Analysis\n\nBuiltins for single-cell RNA-seq workflows. Higher-level operations are\navailable via the `singlecell`, `cellchat`, `spatial`, `velocity`,\n`celltypes`, `multimodal`, and `grn` packages.\n\n| Builtin | Arity | Description |\n|---|---|---|\n| `lr_score(matrix, cell_labels, lr_pairs)` | 3 | Pairwise ligand-receptor scoring between clusters; a gene index outside the matrix is an error |\n| `lr_aggregate(lr_scores, pathway_map)` | 2 | Pathway-level aggregation of LR scores |\n| `spatial_neighbors(coords, k)` | 2 | 2-D k-NN adjacency from spatial coordinates |\n| `spatial_moransi(expr_vec, spatial_adj)` | 2 | Moran's I spatial autocorrelation statistic; NaN when the values do not vary |\n| `reference_classify(query, ref_matrix, ref_labels)` | 3 | Cosine k-NN label transfer from a reference dataset. Both matrices are genes × cells (one column per cell) |\n| `pseudobulk_aggregate(matrix, cell_labels, sample_labels)` | 3 | Sum cells×genes counts per (cluster, sample); rows are genes |\n| `wnn_graph(matrix_a, matrix_b, k)` | 3 | Neighbour graph over two modalities (cells × dims each): k nearest cells by the average of the two distances. A simplification of Seurat WNN, which weights each cell's modalities separately |\n| `velocity_estimate(spliced, unspliced)` | 2 | RNA velocity (β·u − s) per gene per cell. Both matrices are genes × cells |\n\n```biolang\nimport \"singlecell\" as sc\nimport \"cellchat\"   as cc\n\nlet obj = sc.load(\"data/pbmc3k/filtered_gene_bc_matrices/hg19/\")\n  |> sc.filter_cells(200, 5000, 20.0)\n  |> sc.normalize\n  |> sc.variable_genes(2000)\n  |> sc.neighbors(15)\n  |> sc.cluster\n\nlet scores = cc.score(obj)\ncc.top(scores, 20)\ncc.senders(scores)\ncc.pathways(scores) |> take(10)\n```\n\n---\n\n## Variants & Population Genetics\n\nBuiltins for VCF-level variant analysis and population genetics statistics.\nThe `variants` and `popgen` packages provide higher-level workflows.\n\n### Variant Parsing\n\n| Builtin | Arity | Description |\n|---|---|---|\n| `vcf_parse(text)` | 1 | Parse VCF text into a table of variant records |\n| `vcf_filter(variants, min_qual, pass_only?)` | 1-3 | Filter a parsed VCF table by minimum QUAL and optional `PASS` status |\n| `titv_ratio(variants)` | 1 | Transition / transversion ratio over every ALT allele; inf or NaN when there are no transversions |\n| `variant_summary(variants)` | 1 | Aggregate SNP, insertion, deletion, and MNV counts |\n| `allele_freq(variants, field?)` | 1-2 | Extract an INFO allele-frequency field (default `AF`); nil where absent |\n\n### Population Genetics\n\n| Builtin | Arity | Description |\n|---|---|---|\n| `hwe_test(n_aa, n_ab, n_bb)` | 3 | Hardy-Weinberg chi-square test |\n| `fst_weir_cockerham(pop1, pop2)` | 2 | Weir-Cockerham Fst from matching `[n_ref, n_total]` rows |\n| `tajima_d(site_differences, n_sequences)` | 2 | Tajima's D neutrality test statistic |\n| `ld_r2(geno_a, geno_b)` | 2 | Linkage disequilibrium r² between two variants |\n| `allele_freq_spectrum(counts, n_sequences?)` | 1-2 | Folded site frequency spectrum |\n| `nucleotide_diversity(geno_matrix)` | 1 | Nucleotide diversity (π) across sites |\n\n```biolang\nimport \"variants\" as vcf\nimport \"popgen\"   as pg\n\nlet pass = vcf.load_filtered(\"results/calls.vcf\", 30.0, true)\nvcf.summary(pass)\nvcf.titv(pass)\n\npg.hwe(360, 480, 160)\npg.fst([45, 12, 89], [78, 5, 92], 200, 200)\npg.tajima(15, 20, 1000)\n```\n\n---\n\n## Bulk RNA-seq\n\nBuiltins for loading and normalising bulk RNA-seq quantification output.\n\n| Builtin | Arity | Description |\n|---|---|---|\n| `parse_salmon(quant_sf)` | 1 | Parse Salmon `quant.sf` text into a gene expression table |\n| `parse_featurecounts(counts_txt)` | 1 | Parse featureCounts output into a counts table |\n| `size_factors(count_matrix)` | 1 | DESeq2-style median-ratio size factors |\n| `filter_low_counts(count_matrix, min_count, min_samples)` | 3 | Remove genes with fewer than `min_count` in `min_samples` samples |\n| `tpm_matrix(count_matrix, gene_lengths)` | 2 | Convert raw counts to TPM |\n| `sample_correlation(count_matrix)` | 1 | Pairwise Pearson correlation between samples |\n\n```biolang\nimport \"rnaseq\"       as rna\nimport \"differential\" as de\n\nlet counts = rna.from_featurecounts(\"results/counts.txt\")\nlet counts = rna.filter_genes(counts, 10, 3)\nlet norm   = rna.normalize_sf(counts)\n\nlet conditions = [\"ctrl\", \"ctrl\", \"ctrl\", \"treated\", \"treated\", \"treated\"]\nlet results = de.de_wald(norm, [0, 1, 2], [3, 4, 5])\nresults |> filter(|r| r.padj <= 0.05 && abs(r.log2fc) >= 1.0)\n```\n\n---\n\n## Phylogenetics\n\nBuiltins for Newick tree parsing and distance-based phylogenetics.\n\n| Builtin | Arity | Description |\n|---|---|---|\n| `nw_parse(newick_str)` | 1 | Parse a Newick string into a tree record |\n| `tree_leaves(tree)` | 1 | List all leaf names in the tree |\n| `patristic_distance(tree, leaf_a, leaf_b)` | 3 | Sum of branch lengths between two leaves |\n| `nw_to_distance_matrix(tree)` | 1 | All-pairs patristic distance matrix |\n| `upgma(leaves, dist_matrix)` | 2 | UPGMA tree reconstruction from a distance matrix |\n\n```biolang\nimport \"phylo\" as ph\n\nlet tree = ph.load(\"data/sarscov2_sequences.nwk\")\nph.n_leaves(tree)\nph.distance(tree, \"Alpha\", \"Delta\")\n\nlet dmat    = ph.distance_matrix(tree)\nlet rebuilt = ph.build_upgma(ph.leaves(tree), dmat)\n```\n\n---\n\n## ChIP-seq / ATAC-seq\n\nBuiltins for peak-level quality control and consensus peak generation.\n\n| Builtin | Arity | Description |\n|---|---|---|\n| `merge_peaks(peaks)` | 1 | Merge overlapping NarrowPeak records |\n| `consensus_peaks(peak_lists, min_samples)` | 2 | Peaks present in at least `min_samples` replicates |\n| `frip_score(reads_in_peaks, total_reads)` | 2 | Fraction of Reads In Peaks quality metric |\n| `tss_enrichment(peaks, tss_sites)` | 2 | TSS enrichment score for ATAC QC: mean signal at the centre over mean signal at the flanks |\n| `peak_annotation(peaks, annotations)` | 2 | Annotate peaks with nearest genomic features |\n\n```biolang\nimport \"chipseq\" as cs\n\nlet ctrl    = cs.load_narrowpeak(\"results/ctrl_peaks.narrowPeak\")\nlet treated = cs.load_narrowpeak(\"results/treated_peaks.narrowPeak\")\n\ncs.qc_report(ctrl, 320000, 25000000)\n\nlet consensus = cs.consensus([cs.merge(ctrl), cs.merge(treated)], 2)\ncs.n_peaks(consensus)\n```\n\n---\n\n## Microbiome\n\nBuiltins for alpha/beta diversity, rarefaction, and taxonomic composition.\n\n| Builtin | Arity | Description |\n|---|---|---|\n| `alpha_diversity(count_vec, method)` | 2 | Shannon, Simpson, or Chao1 alpha diversity |\n| `beta_diversity(matrix_a, matrix_b, method)` | 3 | Bray-Curtis or Jaccard beta diversity |\n| `rarefaction(count_vec, depth)` | 2 | Subsample counts to `depth` without replacement |\n| `relative_abundance(count_vec)` | 1 | Fractional abundances (sums to 1.0) |\n| `taxonomic_collapse(otu_table, taxonomy, level)` | 3 | Aggregate OTU counts at a given taxonomic rank |\n\n```biolang\nimport \"microbiome\" as mb\n\nlet otus = read_csv(\"data/feature_table.tsv\")\nmb.alpha_table(otus, \"shannon\")\n\nlet rarefied = mb.rarefy_matrix(otus, 5000)\nmb.beta(rarefied, \"bray_curtis\")\n\nlet taxonomy = read_csv(\"data/taxonomy.tsv\")\nmb.top_taxa(taxonomy, 10, \"genus\")\n```\n\n---\n\n## Statistics (Extended)\n\nHigher-level statistical testing beyond the core `ttest`, `chi_square`, and\n`p_adjust` builtins. The `statistics` package wraps these with convenient\ndefaults.\n\n| Builtin | Arity | Description |\n|---|---|---|\n| `bh_adjust(p_values)` | 1 | Benjamini-Hochberg FDR correction, order preserved |\n| `bonferroni_adjust(p_values)` | 1 | Bonferroni correction, clamped to 1.0 |\n| `fisher_exact(a, b, c, d, options?)` | 4-5 | Two-sided Fisher's exact test; returns p-value, labelled sample odds ratio, and confidence interval. |\n| `chi_square(observed, expected)` | 2 | Chi-squared goodness-of-fit; returns `{statistic, df, p_value}` |\n| `permutation_test(a, b, n)` | 3 | Permutation test with `n` shuffles; returns p-value |\n| `bootstrap_ci(values, n, conf)` | 3 | Percentile bootstrap CI; returns `{mean, lower, upper, std_err}` |\n| `genomic_inflation(p_values)` | 1 | Genomic inflation factor λ from GWAS p-values |\n| `pearson_correlation(x, y)` | 2 | Pearson r; NaN when either input does not vary |\n\n### Distributions\n\n`d` is the density (or probability of a count), `p` the probability of a value\nat or below `x`, `q` the value below which probability `p` falls. Arguments are\nin R's order, and every function is checked against R.\n\n| Builtin | Arity | Description |\n|---|---|---|\n| `dt(x, df)` | 2 | Student's t density (`pt`, `qt` are above) |\n| `dchisq(x, df)`, `pchisq(x, df)`, `qchisq(p, df)` | 2 | Chi-square; `df` need not be whole |\n| `df(x, df1, df2)`, `pf(x, df1, df2)`, `qf(p, df1, df2)` | 3 | F distribution |\n| `dgamma(x, shape, rate?)`, `pgamma`, `qgamma` | 2-3 | Gamma; `rate` defaults to 1 |\n| `dbeta(x, a, b)`, `pbeta`, `qbeta` | 3 | Beta |\n| `dlnorm(x, meanlog?, sdlog?)`, `plnorm`, `qlnorm` | 1-3 | Log-normal; defaults 0 and 1 |\n| `dweibull(x, shape, scale?)`, `pweibull`, `qweibull` | 2-3 | Weibull; `scale` defaults to 1 |\n| `qexp(p, rate?)`, `qunif(p, min?, max?)` | 1-3 | Quantiles to go with `pexp` and `punif` |\n| `dgeom(k, prob)`, `pgeom(k, prob)` | 2 | Geometric: failures before the first success |\n| `dnbinom(k, size, prob)`, `pnbinom(k, size, prob)` | 3 | Negative binomial: failures before `size` successes |\n| `dhyper(x, m, n, k)`, `phyper(x, m, n, k)` | 4 | Hypergeometric: `x` marked items in `k` draws from `m` marked and `n` unmarked |\n| `qbinom(p, size, prob)`, `qpois(p, lambda)` | 2-3 | Smallest count whose cumulative probability reaches `p` |\n| `runif(n, min?, max?)`, `rexp(n, rate?)`, `rgamma(n, shape, rate?)`, `rbeta(n, a, b)`, `rchisq(n, df)`, `rlnorm(n, meanlog?, sdlog?)`, `rweibull(n, shape, scale?)` | 1-3 | `n` random draws, from the generator `set_seed` seeds. The stream is BioLang's own, not R's |\n| `fit_distribution(x, name)` | 2 | Maximum-likelihood fit of `\"normal\"`, `\"lognormal\"`, `\"exponential\"`, `\"gamma\"`, `\"weibull\"` or `\"poisson\"`: `{distribution, parameters, log_likelihood, aic, bic, n}` |\n\n### Robust summaries\n\n| Builtin | Arity | Description |\n|---|---|---|\n| `mad(x, constant?)` | 1-2 | Median absolute deviation times `constant` (default 1.4826, as in R; pass 1 for the raw value) |\n| `iqr(x)` | 1 | Interquartile range, `quantile(x, 0.75) - quantile(x, 0.25)` |\n| `trimmed_mean(x, trim)` | 2 | Mean after dropping the fraction `trim` (0 to 0.5) from each end |\n| `winsorize(x, trim)` | 2 | The values with that fraction at each end pulled in to the nearest kept value |\n| `geometric_mean(x)`, `harmonic_mean(x)` | 1 | Defined for positive values only |\n| `cv(x)` | 1 | Coefficient of variation, SD / mean |\n| `skewness(x, type?)`, `kurtosis(x, type?)` | 1-2 | Skewness and excess kurtosis. Type 2 (default) is the adjusted estimator of SAS, SPSS and Excel; 1 is the plain moment ratio; 3 is R's `e1071` default |\n\n### More tests\n\nEach returns a Record with `statistic`, `p_value` and `method`.\n\n| Builtin | Arity | Description |\n|---|---|---|\n| `mcnemar_test(table, correct?)` | 1-2 | Paired yes/no outcomes from a 2 x 2 table of counts; continuity correction on by default |\n| `levene_test(groups, center?)` | 1-2 | Equal spread across groups; `\"median\"` (Brown-Forsythe, default) or `\"mean\"`. Also `df1`, `df2` |\n| `bartlett_test(groups)` | 1 | Equal variances across groups, assuming normal data. Also `df` |\n| `friedman_test(matrix)` | 1 | Rank test for repeated measures: rows are subjects, columns conditions. Also `df`, `rank_sums` |\n| `shapiro_wilk(x)` | 1 | Shapiro-Wilk normality test (Royston's algorithm), 3 to 5000 values |\n\n### Classification and multivariate\n\n| Builtin | Arity | Description |\n|---|---|---|\n| `confusion_matrix(actual, predicted)` | 2 | `{labels, matrix, accuracy, kappa, per_class, n}`; `per_class` has precision, recall, F1 and support |\n| `mahalanobis(points, center?, cov?)` | 1-3 | Squared Mahalanobis distance of each row; centre and covariance default to the data's own |\n| `hotelling_t2(a, b)` | 2 | Two-sample Hotelling T-squared: `{t2, f, df1, df2, p_value, mean_difference}` |\n| `cmdscale(distances, k?)` | 1-2 | Classical multidimensional scaling: `{points, eigenvalues, fit}`; `k` defaults to 2 |\n| `lda(points, labels, priors?)` | 2-3 | Linear discriminant analysis: `{classes, priors, means, covariance, predicted, posterior, accuracy}`. Priors default to the class shares |\n| `lda_predict(model, points)` | 2 | Classify new rows with a fitted `lda`: `{predicted, posterior}` |\n| `kfold(n, k)` | 2 | Row indices for k-fold cross-validation: a list of `{fold, train, test}`; row `i` is held out in fold `i mod k` |\n| `aic(log_likelihood, k)`, `bic(log_likelihood, k, n)` | 2-3 | Information criteria from a log-likelihood and its number of parameters |\n\n```biolang\nimport \"statistics\" as stat\n\nlet p_values = [0.001, 0.005, 0.01, 0.05, 0.1, 0.5, 0.9]\nlet adj_bh   = stat.bh(p_values)\nstat.significant(adj_bh, 0.05)\nstat.inflation(p_values)\n\nlet group_a = [2.1, 2.3, 1.9, 2.5, 2.2]\nlet group_b = [3.1, 2.8, 3.4, 2.9, 3.2]\nstat.permtest(group_a, group_b, 10000)\n```\n\n---\n\n## RT-qPCR\n\nBuiltins for ΔCt/ΔΔCt analysis, standard-curve efficiency, and geNorm\nreference gene selection.\n\n| Builtin | Arity | Description |\n|---|---|---|\n| `delta_ct(sample_ct, ref_ct)` | 2 | ΔCt = sample_ct − reference_ct |\n| `delta_delta_ct(sample_dct, control_dct)` | 2 | Fold change = 2^(−ΔΔCt) |\n| `pcr_efficiency(cts, log_dilutions)` | 2 | Efficiency from standard curve; returns `{efficiency, slope}` |\n| `reference_normalize(ct_table, ref_indices)` | 2 | Per-sample normalization using reference gene mean |\n| `genorm_stability(ct_table, ref_indices)` | 2 | geNorm M: mean standard deviation of the Ct differences with each other reference gene |\n\n```biolang\nimport \"qpcr\" as qpcr\n\nlet standard_cts  = [15.2, 18.5, 21.8, 25.1, 28.4]\nlet log_dilutions = [0.0, -1.0, -2.0, -3.0, -4.0]\nqpcr.efficiency(standard_cts, log_dilutions)\n\nlet dct         = qpcr.dct(28.5, 22.0)\nlet fold_change = qpcr.ddct(dct, 6.2)\n```\n\n---\n\n## Proteomics\n\nBuiltins for MaxQuant LFQ data: loading, normalization, imputation, and\ndifferential abundance.\n\n| Builtin | Arity | Description |\n|---|---|---|\n| `load_maxquant(text)` | 1 | Parse MaxQuant `proteinGroups.txt` into a matrix; contaminants, reverse hits and site-only identifications are left out |\n| `log2_transform(matrix)` | 1 | Log2-transform all intensity values |\n| `quantile_normalize(matrix)` | 1 | Quantile normalization across samples |\n| `impute_minvalue(matrix, percentile)` | 2 | Impute missing values with a low-percentile constant |\n| `protein_ttest(matrix, group_a, group_b, logged?)` | 3-4 | Per-protein two-sample t-test; returns `{log2fc, p_value}`. Pass `true` when the intensities are already log2 |\n| `volcano_data(test_result, fc, p)` | 3 | Classify each protein as up/down/unchanged |\n\n```biolang\nimport \"proteomics\" as prot\n\nlet mat  = prot.full_pipeline(\"data/proteinGroups.txt\")\nlet de   = prot.ttest(mat, [0, 1, 2], [3, 4, 5])\nlet hits = prot.significant(de, 1.0, 0.05)\nprot.volcano(de, 1.0, 0.05)\n```\n\n---\n\n## DNA Methylation\n\nBuiltins for RRBS/EPIC array data: beta/M-value conversion, DMR calling,\nCpG density, and epigenetic clocks.\n\n| Builtin | Arity | Description |\n|---|---|---|\n| `beta_to_mvalue(beta_vec)` | 1 | Convert β values to M-values (logit) |\n| `mvalue_to_beta(m_vec)` | 1 | Convert M-values back to β (inverse logit) |\n| `dmr_find(beta_matrix, group_a, group_b, min_delta, min_cpgs)` | 5 | Find differentially methylated regions |\n| `cpg_density(positions, window)` | 2 | CpG density per window of base pairs |\n| `epigenetic_age(beta_vec, coefs)` | 2 | Predicted age from a linear clock model (e.g. Horvath) |\n| `differential_methylation(beta_matrix, group_a, group_b)` | 3 | Site-level ΔBeta and p-value for each CpG |\n\n```biolang\nimport \"methylation\" as meth\n\n# let m_matrix = beta_matrix |> rows |> map(fn(r) -> meth.to_mvalue(r))\n# let dmrs = meth.find_dmrs(beta_matrix, [0,1,2,3,4], [5,6,7,8,9])\n# let diff = meth.diff_cpgs(beta_matrix, [0,1,2], [3,4,5])\n# meth.significant_cpgs(diff, 0.15, 0.05)\n\nlet positions = [100, 120, 145, 300, 320, 340, 360]\nmeth.density(positions, 200)\n```\n\n---\n\n## Protein Structure\n\nBuiltins for PDB parsing, structural alignment (Kabsch RMSD), contact maps,\nand secondary structure assignment.\n\n| Builtin | Arity | Description |\n|---|---|---|\n| `pdb_parse(text)` | 1 | Parse PDB ATOM records into a table with chain/residue/coordinate fields. First model and first alternate location only; `serial` and `resseq` are Int |\n| `rmsd(coords_a, coords_b)` | 2 | Optimal Kabsch RMSD between two Cα coordinate sets |\n| `contact_map(coords, dist)` | 2 | Boolean contact matrix at `dist` Å cutoff |\n| `secondary_structure(coords)` | 1 | H (helix), E (strand) or C (coil) per residue, from CA–CA distances to residues i+2, i+3 and i+4. An approximation, not DSSP |\n| `backbone_angles(coords)` | 1 | Phi/psi dihedral angles for Ramachandran analysis: table `chain, resseq, phi, psi` in file order |\n\n```biolang\nimport \"structure\" as st\n\nlet pred    = st.load(\"data/alphafold_prediction.pdb\")\nlet exp     = st.load(\"data/experimental.pdb\")\nlet pred_ca = st.ca_atoms(pred)\nlet exp_ca  = st.ca_atoms(exp)\n\nst.rmsd(pred_ca, exp_ca)\nst.ss_composition(pred_ca)\nst.contacts(pred_ca, 8.0)\n```\n\n---\n\n## Biological Networks\n\nBuiltins for protein-protein interaction network analysis: centrality,\nshortest paths, connected components, and disease module enrichment.\n\n| Builtin | Arity | Description |\n|---|---|---|\n| `load_ppi(text)` | 1 | Parse STRING TSV edge list into a table of `{source, target, score}` |\n| `degree_centrality(edges)` | 1 | Degree (number of neighbours) for every node |\n| `betweenness_centrality(edges)` | 1 | Brandes BFS betweenness for every node |\n| `shortest_path(edges, src, tgt)` | 3 | BFS shortest path between two nodes |\n| `connected_components(edges)` | 1 | Union-Find component labels for every node |\n| `network_enrichment(gene_list, edges, bg_size)` | 3 | Hypergeometric enrichment of a gene set in the network |\n\n```biolang\nimport \"network\" as net\n\nlet ppi = net.load_string(\"data/9606.protein.links.v12.0.txt\")\n  |> net.filter_score(0.7)\n\nnet.hub_genes(ppi, 20)\nlet lcc = net.largest_component(ppi)\n\nlet brca = [\"TP53\", \"BRCA1\", \"BRCA2\", \"ATM\", \"CHEK2\"]\nnet.path(lcc, \"TP53\", \"BRCA1\")\nnet.enrichment(brca, ppi, 20000)\n```\n\n---\n\n## Copy Number Variation (cnv)\n\nBuiltins for CNV analysis from WGS/WES read-depth data.\n\n| Builtin | Arity | Description |\n|---|---|---|\n| `log2_ratios(tumor, normal, pseudocount?)` | 2-3 | log2((tumor+c)/(normal+c)) per bin; c defaults to 1 |\n| `cbs_segment(ratios)` | 1 | Segment by greedy recursive splitting at the most significant change point → Table of segments. Not the permutation-tested CBS of DNAcopy |\n| `cn_call(segments, ploidy)` | 2 | Integer CN from log2-ratio segments |\n| `allele_specific_cn(baf, ratio)` | 2 | Major/minor allele CN from B-allele freq + ratio |\n| `cnv_summary(segments)` | 1 | Fraction altered (segments whose rounded copy number is not 2), n_segments, mean ratio |\n\n```biolang\nimport \"cnv\" as cnv\n\n# let ratios   = cnv.ratios(tumor_depths, normal_depths)\n# let segments = cnv.segment(ratios)\n# cnv.call(segments, ploidy=2)\n# cnv.summary(segments)\n\n# Allele-specific CN from SNP heterozygotes\n# let baf = read_csv(\"tumor_snps.tsv\") |> col(\"baf\")\n# cnv.allelic(baf, ratios)\n```\n\n---\n\n## Hi-C & 3D Genomics (hic)\n\nBuiltins for chromatin conformation capture data.\n\n| Builtin | Arity | Description |\n|---|---|---|\n| `ice_normalize(matrix)` | 1 | Balance a contact matrix by iterative row/column scaling (Sinkhorn–Knopp), the same fixed point as ICE |\n| `insulation_score(matrix, window)` | 2 | Diamond insulation score per bin: log2 of the diamond sum over its mean. nil where the window does not fit |\n| `tad_boundaries(scores, min_delta)` | 2 | Local minima in insulation score → TAD boundaries |\n| `distance_decay(matrix)` | 1 | Mean contact frequency vs genomic distance |\n| `expected_contacts(matrix)` | 1 | Distance-decay expected contact matrix |\n\n```biolang\nimport \"hic\" as hic\n\n# let norm   = hic.normalize(contact_matrix)\n# let scores = hic.insulation(norm, 10)\n# let tads   = hic.boundaries(scores, delta=0.15)\n# hic.decay(norm)\n```\n\n---\n\n## ATAC-seq (atac)\n\nBuiltins for ATAC-seq quality control and fragment analysis.\n\n| Builtin | Arity | Description |\n|---|---|---|\n| `fragment_size_dist(lengths)` | 1 | Histogram of fragment lengths in 10-bp bins |\n| `nfr_enrichment(lengths)` | 1 | NFR/mono-nucleosome ratio (>1.5 = good quality) |\n| `nucleosome_fractions(lengths)` | 1 | Sub-NFR / NFR / mono / di / tri fractions |\n| `tss_enrichment_score(lengths, dists, flank)` | 3 | TSS signal / background ratio |\n| `atac_qc(lengths)` | 1 | Combined QC record: NFR fraction, median size, etc. |\n\n```biolang\nimport \"atac\" as atac\n\n# let frag_lengths = read_csv(\"fragments.tsv\") |> col(\"tlen\") |> map(fn(x) -> abs(x))\n# atac.qc(frag_lengths)\n# atac.nfr(frag_lengths)\n# atac.sizes(frag_lengths)\n# atac.nucleosomes(frag_lengths)\n```\n\n---\n\n## Drug Response (drug)\n\nBuiltins for dose-response modelling and combination synergy.\n\n| Builtin | Arity | Description |\n|---|---|---|\n| `fit_ic50(concentrations, viabilities)` | 2 | 4-parameter logistic least-squares fit → `{ic50, slope, top, bottom, r2}`; `top` is the response without drug. Needs 4 distinct non-zero concentrations |\n| `dose_response_curve(concs, ic50, slope, top, bottom)` | 5 | Evaluate 4PL model at given concentrations |\n| `auc_response(concentrations, viabilities)` | 2 | Area under dose-response curve (trapezoidal, log10-normalized) |\n| `bliss_synergy(viab_a, viab_b, viab_combo)` | 3 | Bliss independence: expected minus observed viability, positive for synergy |\n| `loewe_synergy(ic50_a, ic50_b, conc_a, conc_b, obs)` | 5 | Loewe additivity synergy (1 − CI) at the observed percent inhibition `obs`, positive for synergy |\n| `drug_rank(ic50_table, ascending)` | 2 | Rank drugs by IC50 |\n\n```biolang\nimport \"drug\" as drug\n\nlet concs  = [0.001, 0.01, 0.1, 1.0, 10.0, 100.0, 1000.0, 10000.0]\nlet viabs  = [98.0, 95.0, 88.0, 70.0, 45.0, 20.0, 8.0, 3.0]\n\nlet params = drug.fit(concs, viabs)\ndrug.auc(concs, viabs)\ndrug.bliss(75.0, 60.0, 30.0)\ndrug.loewe(1.0, 2.0, 0.5, 1.0)\n```\n\n---\n\n## GWAS (gwas)\n\nBuiltins for genome-wide association study summary statistics.\n\n| Builtin | Arity | Description |\n|---|---|---|\n| `parse_sumstats(text)` | 1 | Auto-detect column names (CHR/BP/SNP/P/BETA/SE/A1/A2/MAF); tab, comma or space separated; missing numbers are nil |\n| `manhattan_data(sumstats)` | 1 | Cumulative positions + -log10(p) for Manhattan plot; `chrom` keeps the chromosome name |\n| `qq_data(pvals)` | 1 | Expected vs observed -log10(p) for QQ plot |\n| `clump(sumstats, p_threshold, window_kb)` | 3 | Greedy distance-based LD clumping |\n| `top_loci(sumstats, p_threshold)` | 2 | Genome-wide significant hits |\n| `lambda_gc(pvals)` | 1 | Genomic inflation factor λ |\n\n```biolang\nimport \"gwas\" as gwas\n\nlet ss   = gwas.load(\"data/my_gwas_sumstats.txt\")\ngwas.lambda(ss.pval)\nlet hits = gwas.hits(ss)\nlet loci = gwas.clump(ss, 5e-8, 250)\ngwas.manhattan(ss)\ngwas.qq(ss.pval)\n```\n\n---\n\n## Genomic Annotation (annotation)\n\nBuiltins for GTF/GFF3 parsing and genomic interval annotation.\n\n| Builtin | Arity | Description |\n|---|---|---|\n| `parse_gtf(text)` | 1 | Parse GTF or GFF3 → Table with gene_id, gene_name, chrom, start, end, strand |\n| `gene_bodies(gtf)` | 1 | Collapse transcripts to gene-level min/max intervals |\n| `promoters(gtf, upstream, downstream)` | 3 | Strand-aware TSS ± window intervals, one per gene |\n| `interval_overlap(query, subject)` | 2 | Chrom-aware interval overlap between two Tables |\n| `annotate_peaks(peaks, gtf)` | 2 | Gene with the nearest TSS, `distance_to_tss`, and Promoter/Intragenic/Distal; nil when the chromosome has no gene |\n| `gene_id_map(gtf)` | 1 | Ensembl ID → gene name mapping Table |\n\n```biolang\nimport \"annotation\" as ann\n\nlet gtf   = ann.load(\"data/gencode.v45.annotation.gtf\")\nlet genes = ann.genes(gtf)\nlet proms = ann.promoters(gtf, 2000, 200)\nlet idmap = ann.id_map(gtf)\n\n# let peaks = read_csv(\"peaks.narrowPeak\")\n# ann.annotate(peaks, gtf)\n# ann.overlap(peaks, atac_peaks)\n```\n",
       "sourcePath": "books/language/src/appendix-builtins.md",
       "keywords": "appendix a: builtin reference appendix biolang language guide"
     },
@@ -420,6 +420,20 @@
       "returnType": null,
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
       "keywords": "add_node add_node(arg1, arg2, arg3?) runtime registered biolang builtin accepting 2 argument(s)."
+    },
+    {
+      "id": "builtin:aic",
+      "kind": "builtin",
+      "title": "aic",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "aic(log_likelihood, k): Akaike information criterion, 2k - 2 log-likelihood. Lower is better among models of the same data.",
+      "body": "# aic\n\naic(log_likelihood, k): Akaike information criterion, 2k - 2 log-likelihood. Lower is better among models of the same data.\n\n## Signature\n\n```biolang\naic(arg1, arg2)\n```\n\n**Arity:** exact, minimum 2, maximum 2",
+      "signature": "aic(arg1, arg2)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "aic aic(arg1, arg2) runtime aic(log_likelihood, k): akaike information criterion, 2k - 2 log-likelihood. lower is better among models of the same data."
     },
     {
       "id": "builtin:align",
@@ -1024,6 +1038,20 @@
       "keywords": "bar_chart bar_chart(labels_to_values) → nil (prints ascii) plot biolang plot builtin."
     },
     {
+      "id": "builtin:bartlett_test",
+      "kind": "builtin",
+      "title": "bartlett_test",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "1",
+      "body": "# bartlett_test\n\n1\n\n## Signature\n\n```biolang\nbartlett_test(arg1)\n```\n\n**Arity:** exact, minimum 1, maximum 1",
+      "signature": "bartlett_test(arg1)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "bartlett_test bartlett_test(arg1) runtime 1"
+    },
+    {
       "id": "builtin:base64_decode",
       "kind": "builtin",
       "title": "base64_decode",
@@ -1260,6 +1288,20 @@
       "returnType": null,
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
       "keywords": "bh_adjust bh_adjust(arg1) runtime 1"
+    },
+    {
+      "id": "builtin:bic",
+      "kind": "builtin",
+      "title": "bic",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "bic(log_likelihood, k, n): Bayesian information criterion, k ln(n) - 2 log-likelihood.",
+      "body": "# bic\n\nbic(log_likelihood, k, n): Bayesian information criterion, k ln(n) - 2 log-likelihood.\n\n## Signature\n\n```biolang\nbic(arg1, arg2, arg3)\n```\n\n**Arity:** exact, minimum 3, maximum 3",
+      "signature": "bic(arg1, arg2, arg3)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "bic bic(arg1, arg2, arg3) runtime bic(log_likelihood, k, n): bayesian information criterion, k ln(n) - 2 log-likelihood."
     },
     {
       "id": "builtin:binary_search",
@@ -2130,6 +2172,20 @@
       "keywords": "clustered_heatmap clustered_heatmap(data, opts?) → svg/plotspec; spec freezes order, dendrograms and colour domain plot biolang plot builtin."
     },
     {
+      "id": "builtin:cmdscale",
+      "kind": "builtin",
+      "title": "cmdscale",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "1-2",
+      "body": "# cmdscale\n\n1-2\n\n## Signature\n\n```biolang\ncmdscale(arg1, arg2?)\n```\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "cmdscale(arg1, arg2?)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "cmdscale cmdscale(arg1, arg2?) runtime 1-2"
+    },
+    {
       "id": "builtin:cn_call",
       "kind": "builtin",
       "title": "cn_call",
@@ -2436,6 +2492,20 @@
       "returnType": null,
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
       "keywords": "config config(arg1?) runtime registered biolang builtin accepting 0 argument(s)."
+    },
+    {
+      "id": "builtin:confusion_matrix",
+      "kind": "builtin",
+      "title": "confusion_matrix",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "2",
+      "body": "# confusion_matrix\n\n2\n\n## Signature\n\n```biolang\nconfusion_matrix(arg1, arg2)\n```\n\n**Arity:** exact, minimum 2, maximum 2",
+      "signature": "confusion_matrix(arg1, arg2)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "confusion_matrix confusion_matrix(arg1, arg2) runtime 2"
     },
     {
       "id": "builtin:connected_components",
@@ -3082,6 +3152,20 @@
       "keywords": "cut cut(text, delimiter, fields) → list text biolang text builtin."
     },
     {
+      "id": "builtin:cv",
+      "kind": "builtin",
+      "title": "cv",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "1",
+      "body": "# cv\n\n1\n\n## Signature\n\n```biolang\ncv(arg1)\n```\n\n**Arity:** exact, minimum 1, maximum 1",
+      "signature": "cv(arg1)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "cv cv(arg1) runtime 1"
+    },
+    {
       "id": "builtin:cwd",
       "kind": "builtin",
       "title": "cwd",
@@ -3194,6 +3278,20 @@
       "keywords": "day day(date_str) → int datetime biolang datetime builtin."
     },
     {
+      "id": "builtin:dbeta",
+      "kind": "builtin",
+      "title": "dbeta",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "dbeta(x, a, b): beta density.",
+      "body": "# dbeta\n\ndbeta(x, a, b): beta density.\n\n## Signature\n\n```biolang\ndbeta(arg1, arg2, arg3)\n```\n\n**Arity:** exact, minimum 3, maximum 3",
+      "signature": "dbeta(arg1, arg2, arg3)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "dbeta dbeta(arg1, arg2, arg3) runtime dbeta(x, a, b): beta density."
+    },
+    {
       "id": "builtin:dbinom",
       "kind": "builtin",
       "title": "dbinom",
@@ -3206,6 +3304,20 @@
       "returnType": null,
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
       "keywords": "dbinom dbinom(arg1, arg2, arg3) runtime registered biolang builtin accepting 3 argument(s)."
+    },
+    {
+      "id": "builtin:dchisq",
+      "kind": "builtin",
+      "title": "dchisq",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "dchisq(x, df): chi-square density.",
+      "body": "# dchisq\n\ndchisq(x, df): chi-square density.\n\n## Signature\n\n```biolang\ndchisq(arg1, arg2)\n```\n\n**Arity:** exact, minimum 2, maximum 2",
+      "signature": "dchisq(arg1, arg2)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "dchisq dchisq(arg1, arg2) runtime dchisq(x, df): chi-square density."
     },
     {
       "id": "builtin:de_bruijn_graph",
@@ -3432,6 +3544,62 @@
       "keywords": "dexp dexp(arg1, arg2?) runtime registered biolang builtin accepting 1 argument(s)."
     },
     {
+      "id": "builtin:df",
+      "kind": "builtin",
+      "title": "df",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "df(x, df1, df2): F density.",
+      "body": "# df\n\ndf(x, df1, df2): F density.\n\n## Signature\n\n```biolang\ndf(arg1, arg2, arg3)\n```\n\n**Arity:** exact, minimum 3, maximum 3",
+      "signature": "df(arg1, arg2, arg3)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "df df(arg1, arg2, arg3) runtime df(x, df1, df2): f density."
+    },
+    {
+      "id": "builtin:dgamma",
+      "kind": "builtin",
+      "title": "dgamma",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "dgamma(x, shape, rate = 1): gamma density.",
+      "body": "# dgamma\n\ndgamma(x, shape, rate = 1): gamma density.\n\n## Signature\n\n```biolang\ndgamma(arg1, arg2, arg3?)\n```\n\n**Arity:** range, minimum 2, maximum 3",
+      "signature": "dgamma(arg1, arg2, arg3?)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "dgamma dgamma(arg1, arg2, arg3?) runtime dgamma(x, shape, rate = 1): gamma density."
+    },
+    {
+      "id": "builtin:dgeom",
+      "kind": "builtin",
+      "title": "dgeom",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "dgeom(k, prob): probability of k failures before the first success.",
+      "body": "# dgeom\n\ndgeom(k, prob): probability of k failures before the first success.\n\n## Signature\n\n```biolang\ndgeom(arg1, arg2)\n```\n\n**Arity:** exact, minimum 2, maximum 2",
+      "signature": "dgeom(arg1, arg2)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "dgeom dgeom(arg1, arg2) runtime dgeom(k, prob): probability of k failures before the first success."
+    },
+    {
+      "id": "builtin:dhyper",
+      "kind": "builtin",
+      "title": "dhyper",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "dhyper(x, m, n, k): probability of x marked items in k draws from m marked and n unmarked.",
+      "body": "# dhyper\n\ndhyper(x, m, n, k): probability of x marked items in k draws from m marked and n unmarked.\n\n## Signature\n\n```biolang\ndhyper(arg1, arg2, arg3, arg4)\n```\n\n**Arity:** exact, minimum 4, maximum 4",
+      "signature": "dhyper(arg1, arg2, arg3, arg4)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "dhyper dhyper(arg1, arg2, arg3, arg4) runtime dhyper(x, m, n, k): probability of x marked items in k draws from m marked and n unmarked."
+    },
+    {
       "id": "builtin:diag",
       "kind": "builtin",
       "title": "diag",
@@ -3628,6 +3796,20 @@
       "keywords": "distinct distinct(arg1, arg2?) runtime registered biolang builtin accepting 1 argument(s)."
     },
     {
+      "id": "builtin:dlnorm",
+      "kind": "builtin",
+      "title": "dlnorm",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "dlnorm(x, meanlog = 0, sdlog = 1): log-normal density.",
+      "body": "# dlnorm\n\ndlnorm(x, meanlog = 0, sdlog = 1): log-normal density.\n\n## Signature\n\n```biolang\ndlnorm(arg1, arg2?, arg3?)\n```\n\n**Arity:** range, minimum 1, maximum 3",
+      "signature": "dlnorm(arg1, arg2?, arg3?)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "dlnorm dlnorm(arg1, arg2?, arg3?) runtime dlnorm(x, meanlog = 0, sdlog = 1): log-normal density."
+    },
+    {
       "id": "builtin:dmr_find",
       "kind": "builtin",
       "title": "dmr_find",
@@ -3654,6 +3836,20 @@
       "returnType": "DNA sequence",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
       "keywords": "dna dna\"atcg\" → dna sequence bio biolang bio builtin."
+    },
+    {
+      "id": "builtin:dnbinom",
+      "kind": "builtin",
+      "title": "dnbinom",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "dnbinom(k, size, prob): probability of k failures before size successes.",
+      "body": "# dnbinom\n\ndnbinom(k, size, prob): probability of k failures before size successes.\n\n## Signature\n\n```biolang\ndnbinom(arg1, arg2, arg3)\n```\n\n**Arity:** exact, minimum 3, maximum 3",
+      "signature": "dnbinom(arg1, arg2, arg3)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "dnbinom dnbinom(arg1, arg2, arg3) runtime dnbinom(k, size, prob): probability of k failures before size successes."
     },
     {
       "id": "builtin:dnorm",
@@ -3838,6 +4034,20 @@
       "keywords": "drug_rank drug_rank(arg1, arg2?) runtime 2"
     },
     {
+      "id": "builtin:dt",
+      "kind": "builtin",
+      "title": "dt",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "2",
+      "body": "# dt\n\n2\n\n## Signature\n\n```biolang\ndt(arg1, arg2)\n```\n\n**Arity:** exact, minimum 2, maximum 2",
+      "signature": "dt(arg1, arg2)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "dt dt(arg1, arg2) runtime 2"
+    },
+    {
       "id": "builtin:dunif",
       "kind": "builtin",
       "title": "dunif",
@@ -3850,6 +4060,20 @@
       "returnType": null,
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
       "keywords": "dunif dunif(arg1, arg2?, arg3?) runtime registered biolang builtin accepting 1 argument(s)."
+    },
+    {
+      "id": "builtin:dweibull",
+      "kind": "builtin",
+      "title": "dweibull",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "dweibull(x, shape, scale = 1): Weibull density.",
+      "body": "# dweibull\n\ndweibull(x, shape, scale = 1): Weibull density.\n\n## Signature\n\n```biolang\ndweibull(arg1, arg2, arg3?)\n```\n\n**Arity:** range, minimum 2, maximum 3",
+      "signature": "dweibull(arg1, arg2, arg3?)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "dweibull dweibull(arg1, arg2, arg3?) runtime dweibull(x, shape, scale = 1): weibull density."
     },
     {
       "id": "builtin:each",
@@ -4678,6 +4902,20 @@
       "keywords": "fisher_exact fisher_exact(a,b,c,d) → record{p_value,odds_ratio,confidence_interval} stats 4-5"
     },
     {
+      "id": "builtin:fit_distribution",
+      "kind": "builtin",
+      "title": "fit_distribution",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "2",
+      "body": "# fit_distribution\n\n2\n\n## Signature\n\n```biolang\nfit_distribution(arg1, arg2)\n```\n\n**Arity:** exact, minimum 2, maximum 2",
+      "signature": "fit_distribution(arg1, arg2)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "fit_distribution fit_distribution(arg1, arg2) runtime 2"
+    },
+    {
       "id": "builtin:fit_ic50",
       "kind": "builtin",
       "title": "fit_ic50",
@@ -4844,6 +5082,20 @@
       "returnType": null,
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
       "keywords": "frequencies frequencies(arg1) runtime registered biolang builtin accepting 1 argument(s)."
+    },
+    {
+      "id": "builtin:friedman_test",
+      "kind": "builtin",
+      "title": "friedman_test",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "1",
+      "body": "# friedman_test\n\n1\n\n## Signature\n\n```biolang\nfriedman_test(arg1)\n```\n\n**Arity:** exact, minimum 1, maximum 1",
+      "signature": "friedman_test(arg1)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "friedman_test friedman_test(arg1) runtime 1"
     },
     {
       "id": "builtin:frip_score",
@@ -5364,6 +5616,20 @@
       "keywords": "geo_series geo_series(arg1) runtime registered biolang builtin accepting 1 argument(s)."
     },
     {
+      "id": "builtin:geometric_mean",
+      "kind": "builtin",
+      "title": "geometric_mean",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "geometric_mean(x): the mean on the log scale, for ratios and growth. Values must be positive.",
+      "body": "# geometric_mean\n\ngeometric_mean(x): the mean on the log scale, for ratios and growth. Values must be positive.\n\n## Signature\n\n```biolang\ngeometric_mean(arg1)\n```\n\n**Arity:** exact, minimum 1, maximum 1",
+      "signature": "geometric_mean(arg1)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "geometric_mean geometric_mean(arg1) runtime geometric_mean(x): the mean on the log scale, for ratios and growth. values must be positive."
+    },
+    {
       "id": "builtin:gff",
       "kind": "builtin",
       "title": "gff",
@@ -5868,6 +6134,20 @@
       "keywords": "hardy_weinberg hardy_weinberg(arg1, arg2, arg3) runtime registered biolang builtin accepting 3 argument(s)."
     },
     {
+      "id": "builtin:harmonic_mean",
+      "kind": "builtin",
+      "title": "harmonic_mean",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "harmonic_mean(x): reciprocal of the mean reciprocal, for rates. Values must be positive.",
+      "body": "# harmonic_mean\n\nharmonic_mean(x): reciprocal of the mean reciprocal, for rates. Values must be positive.\n\n## Signature\n\n```biolang\nharmonic_mean(arg1)\n```\n\n**Arity:** exact, minimum 1, maximum 1",
+      "signature": "harmonic_mean(arg1)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "harmonic_mean harmonic_mean(arg1) runtime harmonic_mean(x): reciprocal of the mean reciprocal, for rates. values must be positive."
+    },
+    {
       "id": "builtin:harmony_integrate",
       "kind": "builtin",
       "title": "harmony_integrate",
@@ -6204,6 +6484,20 @@
       "keywords": "hmm_viterbi_learning hmm_viterbi_learning(arg1, arg2, arg3) runtime registered biolang builtin accepting 3 argument(s)."
     },
     {
+      "id": "builtin:hotelling_t2",
+      "kind": "builtin",
+      "title": "hotelling_t2",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "2",
+      "body": "# hotelling_t2\n\n2\n\n## Signature\n\n```biolang\nhotelling_t2(arg1, arg2)\n```\n\n**Arity:** exact, minimum 2, maximum 2",
+      "signature": "hotelling_t2(arg1, arg2)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "hotelling_t2 hotelling_t2(arg1, arg2) runtime 2"
+    },
+    {
       "id": "builtin:http_get",
       "kind": "builtin",
       "title": "http_get",
@@ -6482,6 +6776,20 @@
       "returnType": null,
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
       "keywords": "inverse inverse(arg1) runtime matrix inverse"
+    },
+    {
+      "id": "builtin:iqr",
+      "kind": "builtin",
+      "title": "iqr",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "1",
+      "body": "# iqr\n\n1\n\n## Signature\n\n```biolang\niqr(arg1)\n```\n\n**Arity:** exact, minimum 1, maximum 1",
+      "signature": "iqr(arg1)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "iqr iqr(arg1) runtime 1"
     },
     {
       "id": "builtin:is_aligned_read",
@@ -7338,6 +7646,20 @@
       "keywords": "keys keys(map|record) → list map field names of a record"
     },
     {
+      "id": "builtin:kfold",
+      "kind": "builtin",
+      "title": "kfold",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "2",
+      "body": "# kfold\n\n2\n\n## Signature\n\n```biolang\nkfold(arg1, arg2)\n```\n\n**Arity:** exact, minimum 2, maximum 2",
+      "signature": "kfold(arg1, arg2)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "kfold kfold(arg1, arg2) runtime 2"
+    },
+    {
       "id": "builtin:kmeans",
       "kind": "builtin",
       "title": "kmeans",
@@ -7520,6 +7842,20 @@
       "keywords": "ks_test ks_test(arg1, arg2) runtime kolmogorov-smirnov test"
     },
     {
+      "id": "builtin:kurtosis",
+      "kind": "builtin",
+      "title": "kurtosis",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "kurtosis(x, type = 2): excess kurtosis (0 for a normal distribution), with the same three types as skewness.",
+      "body": "# kurtosis\n\nkurtosis(x, type = 2): excess kurtosis (0 for a normal distribution), with the same three types as skewness.\n\n## Signature\n\n```biolang\nkurtosis(arg1, arg2?)\n```\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "kurtosis(arg1, arg2?)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "kurtosis kurtosis(arg1, arg2?) runtime kurtosis(x, type = 2): excess kurtosis (0 for a normal distribution), with the same three types as skewness."
+    },
+    {
       "id": "builtin:lag",
       "kind": "builtin",
       "title": "lag",
@@ -7632,6 +7968,34 @@
       "keywords": "ld_r2 ld_r2(arg1, arg2) runtime 2"
     },
     {
+      "id": "builtin:lda",
+      "kind": "builtin",
+      "title": "lda",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "2-3",
+      "body": "# lda\n\n2-3\n\n## Signature\n\n```biolang\nlda(arg1, arg2, arg3?)\n```\n\n**Arity:** range, minimum 2, maximum 3",
+      "signature": "lda(arg1, arg2, arg3?)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "lda lda(arg1, arg2, arg3?) runtime 2-3"
+    },
+    {
+      "id": "builtin:lda_predict",
+      "kind": "builtin",
+      "title": "lda_predict",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "2",
+      "body": "# lda_predict\n\n2\n\n## Signature\n\n```biolang\nlda_predict(arg1, arg2)\n```\n\n**Arity:** exact, minimum 2, maximum 2",
+      "signature": "lda_predict(arg1, arg2)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "lda_predict lda_predict(arg1, arg2) runtime 2"
+    },
+    {
       "id": "builtin:lead",
       "kind": "builtin",
       "title": "lead",
@@ -7714,6 +8078,20 @@
       "returnType": "Int",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
       "keywords": "len len(collection) → int core number of rows"
+    },
+    {
+      "id": "builtin:levene_test",
+      "kind": "builtin",
+      "title": "levene_test",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "1-2",
+      "body": "# levene_test\n\n1-2\n\n## Signature\n\n```biolang\nlevene_test(arg1, arg2?)\n```\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "levene_test(arg1, arg2?)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "levene_test levene_test(arg1, arg2?) runtime 1-2"
     },
     {
       "id": "builtin:lfc_guides",
@@ -8094,6 +8472,20 @@
       "keywords": "ma_plot ma_plot(table, opts?) → svg/plotspec plot biolang plot builtin."
     },
     {
+      "id": "builtin:mad",
+      "kind": "builtin",
+      "title": "mad",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "1-2",
+      "body": "# mad\n\n1-2\n\n## Signature\n\n```biolang\nmad(arg1, arg2?)\n```\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "mad(arg1, arg2?)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "mad mad(arg1, arg2?) runtime 1-2"
+    },
+    {
       "id": "builtin:maf",
       "kind": "builtin",
       "title": "maf",
@@ -8120,6 +8512,20 @@
       "returnType": null,
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
       "keywords": "mageck_score mageck_score(arg1, arg2, arg3) runtime registered biolang builtin accepting 3 argument(s)."
+    },
+    {
+      "id": "builtin:mahalanobis",
+      "kind": "builtin",
+      "title": "mahalanobis",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "1-3",
+      "body": "# mahalanobis\n\n1-3\n\n## Signature\n\n```biolang\nmahalanobis(arg1, arg2?, arg3?)\n```\n\n**Arity:** range, minimum 1, maximum 3",
+      "signature": "mahalanobis(arg1, arg2?, arg3?)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "mahalanobis mahalanobis(arg1, arg2?, arg3?) runtime 1-3"
     },
     {
       "id": "builtin:manhattan",
@@ -8358,6 +8764,20 @@
       "returnType": "Record{value, unit} (megabases)",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
       "keywords": "mb mb(n) → record{value, unit} (megabases) bio convert megabases to base pairs (n 1000000)"
+    },
+    {
+      "id": "builtin:mcnemar_test",
+      "kind": "builtin",
+      "title": "mcnemar_test",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "1-2",
+      "body": "# mcnemar_test\n\n1-2\n\n## Signature\n\n```biolang\nmcnemar_test(arg1, arg2?)\n```\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "mcnemar_test(arg1, arg2?)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "mcnemar_test mcnemar_test(arg1, arg2?) runtime 1-2"
     },
     {
       "id": "builtin:md5",
@@ -9914,6 +10334,20 @@
       "keywords": "patristic_distance patristic_distance(arg1, arg2, arg3) runtime 3"
     },
     {
+      "id": "builtin:pbeta",
+      "kind": "builtin",
+      "title": "pbeta",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "pbeta(x, a, b): beta cumulative probability.",
+      "body": "# pbeta\n\npbeta(x, a, b): beta cumulative probability.\n\n## Signature\n\n```biolang\npbeta(arg1, arg2, arg3)\n```\n\n**Arity:** exact, minimum 3, maximum 3",
+      "signature": "pbeta(arg1, arg2, arg3)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "pbeta pbeta(arg1, arg2, arg3) runtime pbeta(x, a, b): beta cumulative probability."
+    },
+    {
       "id": "builtin:pbinom",
       "kind": "builtin",
       "title": "pbinom",
@@ -9954,6 +10388,20 @@
       "returnType": "SVG/PlotSpec",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
       "keywords": "pca_plot pca_plot(points, opts?) → svg/plotspec plot biolang plot builtin."
+    },
+    {
+      "id": "builtin:pchisq",
+      "kind": "builtin",
+      "title": "pchisq",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "pchisq(x, df): probability that a chi-square variable is at most x. 1 - pchisq(x, df) is a test's p-value.",
+      "body": "# pchisq\n\npchisq(x, df): probability that a chi-square variable is at most x. 1 - pchisq(x, df) is a test's p-value.\n\n## Signature\n\n```biolang\npchisq(arg1, arg2)\n```\n\n**Arity:** exact, minimum 2, maximum 2",
+      "signature": "pchisq(arg1, arg2)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "pchisq pchisq(arg1, arg2) runtime pchisq(x, df): probability that a chi-square variable is at most x. 1 - pchisq(x, df) is a test's p-value."
     },
     {
       "id": "builtin:pcr_efficiency",
@@ -10166,6 +10614,48 @@
       "keywords": "pexp pexp(arg1, arg2?) runtime registered biolang builtin accepting 1 argument(s)."
     },
     {
+      "id": "builtin:pf",
+      "kind": "builtin",
+      "title": "pf",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "pf(x, df1, df2): probability that an F variable is at most x.",
+      "body": "# pf\n\npf(x, df1, df2): probability that an F variable is at most x.\n\n## Signature\n\n```biolang\npf(arg1, arg2, arg3)\n```\n\n**Arity:** exact, minimum 3, maximum 3",
+      "signature": "pf(arg1, arg2, arg3)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "pf pf(arg1, arg2, arg3) runtime pf(x, df1, df2): probability that an f variable is at most x."
+    },
+    {
+      "id": "builtin:pgamma",
+      "kind": "builtin",
+      "title": "pgamma",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "pgamma(x, shape, rate = 1): gamma cumulative probability.",
+      "body": "# pgamma\n\npgamma(x, shape, rate = 1): gamma cumulative probability.\n\n## Signature\n\n```biolang\npgamma(arg1, arg2, arg3?)\n```\n\n**Arity:** range, minimum 2, maximum 3",
+      "signature": "pgamma(arg1, arg2, arg3?)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "pgamma pgamma(arg1, arg2, arg3?) runtime pgamma(x, shape, rate = 1): gamma cumulative probability."
+    },
+    {
+      "id": "builtin:pgeom",
+      "kind": "builtin",
+      "title": "pgeom",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "pgeom(k, prob): probability of at most k failures before the first success.",
+      "body": "# pgeom\n\npgeom(k, prob): probability of at most k failures before the first success.\n\n## Signature\n\n```biolang\npgeom(arg1, arg2)\n```\n\n**Arity:** exact, minimum 2, maximum 2",
+      "signature": "pgeom(arg1, arg2)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "pgeom pgeom(arg1, arg2) runtime pgeom(k, prob): probability of at most k failures before the first success."
+    },
+    {
       "id": "builtin:phylo_tree",
       "kind": "builtin",
       "title": "phylo_tree",
@@ -10178,6 +10668,20 @@
       "returnType": null,
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
       "keywords": "phylo_tree phylo_tree(arg1, arg2?) runtime registered biolang builtin accepting 1 argument(s)."
+    },
+    {
+      "id": "builtin:phyper",
+      "kind": "builtin",
+      "title": "phyper",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "phyper(x, m, n, k): probability of at most x marked items in k draws.",
+      "body": "# phyper\n\nphyper(x, m, n, k): probability of at most x marked items in k draws.\n\n## Signature\n\n```biolang\nphyper(arg1, arg2, arg3, arg4)\n```\n\n**Arity:** exact, minimum 4, maximum 4",
+      "signature": "phyper(arg1, arg2, arg3, arg4)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "phyper phyper(arg1, arg2, arg3, arg4) runtime phyper(x, m, n, k): probability of at most x marked items in k draws."
     },
     {
       "id": "builtin:pi",
@@ -10264,6 +10768,20 @@
       "keywords": "plan_backend plan_backend(arg1, arg2?) runtime registered biolang builtin accepting 1 argument(s)."
     },
     {
+      "id": "builtin:plnorm",
+      "kind": "builtin",
+      "title": "plnorm",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "plnorm(x, meanlog = 0, sdlog = 1): log-normal cumulative probability.",
+      "body": "# plnorm\n\nplnorm(x, meanlog = 0, sdlog = 1): log-normal cumulative probability.\n\n## Signature\n\n```biolang\nplnorm(arg1, arg2?, arg3?)\n```\n\n**Arity:** range, minimum 1, maximum 3",
+      "signature": "plnorm(arg1, arg2?, arg3?)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "plnorm plnorm(arg1, arg2?, arg3?) runtime plnorm(x, meanlog = 0, sdlog = 1): log-normal cumulative probability."
+    },
+    {
       "id": "builtin:plot",
       "kind": "builtin",
       "title": "plot",
@@ -10304,6 +10822,20 @@
       "returnType": "renderer-neutral biolang.plot.spec/v1 Record",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
       "keywords": "plot_spec plot_spec(table, opts?) -> renderer-neutral biolang.plot.spec/v1 record plot biolang plot builtin."
+    },
+    {
+      "id": "builtin:pnbinom",
+      "kind": "builtin",
+      "title": "pnbinom",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "pnbinom(k, size, prob): probability of at most k failures before size successes.",
+      "body": "# pnbinom\n\npnbinom(k, size, prob): probability of at most k failures before size successes.\n\n## Signature\n\n```biolang\npnbinom(arg1, arg2, arg3)\n```\n\n**Arity:** exact, minimum 3, maximum 3",
+      "signature": "pnbinom(arg1, arg2, arg3)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "pnbinom pnbinom(arg1, arg2, arg3) runtime pnbinom(k, size, prob): probability of at most k failures before size successes."
     },
     {
       "id": "builtin:pnorm",
@@ -10726,6 +11258,20 @@
       "keywords": "push push(list, item) → list list append an element, returning a new list"
     },
     {
+      "id": "builtin:pweibull",
+      "kind": "builtin",
+      "title": "pweibull",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "pweibull(x, shape, scale = 1): Weibull cumulative probability.",
+      "body": "# pweibull\n\npweibull(x, shape, scale = 1): Weibull cumulative probability.\n\n## Signature\n\n```biolang\npweibull(arg1, arg2, arg3?)\n```\n\n**Arity:** range, minimum 2, maximum 3",
+      "signature": "pweibull(arg1, arg2, arg3?)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "pweibull pweibull(arg1, arg2, arg3?) runtime pweibull(x, shape, scale = 1): weibull cumulative probability."
+    },
+    {
       "id": "builtin:pwm",
       "kind": "builtin",
       "title": "pwm",
@@ -10782,6 +11328,34 @@
       "keywords": "py py(arg1, ...) runtime registered biolang builtin accepting 1 argument(s)."
     },
     {
+      "id": "builtin:qbeta",
+      "kind": "builtin",
+      "title": "qbeta",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "qbeta(p, a, b): beta quantile; qbeta(0.025, a, b) and qbeta(0.975, a, b) bound a 95% interval.",
+      "body": "# qbeta\n\nqbeta(p, a, b): beta quantile; qbeta(0.025, a, b) and qbeta(0.975, a, b) bound a 95% interval.\n\n## Signature\n\n```biolang\nqbeta(arg1, arg2, arg3)\n```\n\n**Arity:** exact, minimum 3, maximum 3",
+      "signature": "qbeta(arg1, arg2, arg3)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "qbeta qbeta(arg1, arg2, arg3) runtime qbeta(p, a, b): beta quantile; qbeta(0.025, a, b) and qbeta(0.975, a, b) bound a 95% interval."
+    },
+    {
+      "id": "builtin:qbinom",
+      "kind": "builtin",
+      "title": "qbinom",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "qbinom(p, size, prob): smallest count whose binomial cumulative probability reaches p.",
+      "body": "# qbinom\n\nqbinom(p, size, prob): smallest count whose binomial cumulative probability reaches p.\n\n## Signature\n\n```biolang\nqbinom(arg1, arg2, arg3)\n```\n\n**Arity:** exact, minimum 3, maximum 3",
+      "signature": "qbinom(arg1, arg2, arg3)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "qbinom qbinom(arg1, arg2, arg3) runtime qbinom(p, size, prob): smallest count whose binomial cumulative probability reaches p."
+    },
+    {
       "id": "builtin:qc_report",
       "kind": "builtin",
       "title": "qc_report",
@@ -10796,6 +11370,76 @@
       "keywords": "qc_report qc_report(arg1) runtime registered biolang builtin accepting 1 argument(s)."
     },
     {
+      "id": "builtin:qchisq",
+      "kind": "builtin",
+      "title": "qchisq",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "qchisq(p, df): chi-square quantile.",
+      "body": "# qchisq\n\nqchisq(p, df): chi-square quantile.\n\n## Signature\n\n```biolang\nqchisq(arg1, arg2)\n```\n\n**Arity:** exact, minimum 2, maximum 2",
+      "signature": "qchisq(arg1, arg2)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "qchisq qchisq(arg1, arg2) runtime qchisq(p, df): chi-square quantile."
+    },
+    {
+      "id": "builtin:qexp",
+      "kind": "builtin",
+      "title": "qexp",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "qexp(p, rate = 1): exponential quantile.",
+      "body": "# qexp\n\nqexp(p, rate = 1): exponential quantile.\n\n## Signature\n\n```biolang\nqexp(arg1, arg2?)\n```\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "qexp(arg1, arg2?)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "qexp qexp(arg1, arg2?) runtime qexp(p, rate = 1): exponential quantile."
+    },
+    {
+      "id": "builtin:qf",
+      "kind": "builtin",
+      "title": "qf",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "qf(p, df1, df2): F quantile.",
+      "body": "# qf\n\nqf(p, df1, df2): F quantile.\n\n## Signature\n\n```biolang\nqf(arg1, arg2, arg3)\n```\n\n**Arity:** exact, minimum 3, maximum 3",
+      "signature": "qf(arg1, arg2, arg3)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "qf qf(arg1, arg2, arg3) runtime qf(p, df1, df2): f quantile."
+    },
+    {
+      "id": "builtin:qgamma",
+      "kind": "builtin",
+      "title": "qgamma",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "qgamma(p, shape, rate = 1): gamma quantile.",
+      "body": "# qgamma\n\nqgamma(p, shape, rate = 1): gamma quantile.\n\n## Signature\n\n```biolang\nqgamma(arg1, arg2, arg3?)\n```\n\n**Arity:** range, minimum 2, maximum 3",
+      "signature": "qgamma(arg1, arg2, arg3?)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "qgamma qgamma(arg1, arg2, arg3?) runtime qgamma(p, shape, rate = 1): gamma quantile."
+    },
+    {
+      "id": "builtin:qlnorm",
+      "kind": "builtin",
+      "title": "qlnorm",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "qlnorm(p, meanlog = 0, sdlog = 1): log-normal quantile.",
+      "body": "# qlnorm\n\nqlnorm(p, meanlog = 0, sdlog = 1): log-normal quantile.\n\n## Signature\n\n```biolang\nqlnorm(arg1, arg2?, arg3?)\n```\n\n**Arity:** range, minimum 1, maximum 3",
+      "signature": "qlnorm(arg1, arg2?, arg3?)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "qlnorm qlnorm(arg1, arg2?, arg3?) runtime qlnorm(p, meanlog = 0, sdlog = 1): log-normal quantile."
+    },
+    {
       "id": "builtin:qnorm",
       "kind": "builtin",
       "title": "qnorm",
@@ -10808,6 +11452,20 @@
       "returnType": null,
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
       "keywords": "qnorm qnorm(arg1, arg2?, arg3?) runtime registered biolang builtin accepting 1 argument(s)."
+    },
+    {
+      "id": "builtin:qpois",
+      "kind": "builtin",
+      "title": "qpois",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "qpois(p, lambda): smallest count whose Poisson cumulative probability reaches p.",
+      "body": "# qpois\n\nqpois(p, lambda): smallest count whose Poisson cumulative probability reaches p.\n\n## Signature\n\n```biolang\nqpois(arg1, arg2)\n```\n\n**Arity:** exact, minimum 2, maximum 2",
+      "signature": "qpois(arg1, arg2)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "qpois qpois(arg1, arg2) runtime qpois(p, lambda): smallest count whose poisson cumulative probability reaches p."
     },
     {
       "id": "builtin:qq_data",
@@ -10950,6 +11608,34 @@
       "keywords": "query_overlaps query_overlaps(tree, chrom, start, end) → table bio rows overlapping a half-open query range"
     },
     {
+      "id": "builtin:qunif",
+      "kind": "builtin",
+      "title": "qunif",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "qunif(p, min = 0, max = 1): uniform quantile.",
+      "body": "# qunif\n\nqunif(p, min = 0, max = 1): uniform quantile.\n\n## Signature\n\n```biolang\nqunif(arg1, arg2?, arg3?)\n```\n\n**Arity:** range, minimum 1, maximum 3",
+      "signature": "qunif(arg1, arg2?, arg3?)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "qunif qunif(arg1, arg2?, arg3?) runtime qunif(p, min = 0, max = 1): uniform quantile."
+    },
+    {
+      "id": "builtin:qweibull",
+      "kind": "builtin",
+      "title": "qweibull",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "qweibull(p, shape, scale = 1): Weibull quantile.",
+      "body": "# qweibull\n\nqweibull(p, shape, scale = 1): Weibull quantile.\n\n## Signature\n\n```biolang\nqweibull(arg1, arg2, arg3?)\n```\n\n**Arity:** range, minimum 2, maximum 3",
+      "signature": "qweibull(arg1, arg2, arg3?)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "qweibull qweibull(arg1, arg2, arg3?) runtime qweibull(p, shape, scale = 1): weibull quantile."
+    },
+    {
       "id": "builtin:r",
       "kind": "builtin",
       "title": "r",
@@ -11062,6 +11748,20 @@
       "keywords": "rarefaction rarefaction(arg1, arg2) runtime 2"
     },
     {
+      "id": "builtin:rbeta",
+      "kind": "builtin",
+      "title": "rbeta",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "rbeta(n, a, b): n beta random draws.",
+      "body": "# rbeta\n\nrbeta(n, a, b): n beta random draws.\n\n## Signature\n\n```biolang\nrbeta(arg1, arg2, arg3)\n```\n\n**Arity:** exact, minimum 3, maximum 3",
+      "signature": "rbeta(arg1, arg2, arg3)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "rbeta rbeta(arg1, arg2, arg3) runtime rbeta(n, a, b): n beta random draws."
+    },
+    {
       "id": "builtin:rbinom",
       "kind": "builtin",
       "title": "rbinom",
@@ -11074,6 +11774,20 @@
       "returnType": null,
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
       "keywords": "rbinom rbinom(arg1, arg2, arg3) runtime registered biolang builtin accepting 3 argument(s)."
+    },
+    {
+      "id": "builtin:rchisq",
+      "kind": "builtin",
+      "title": "rchisq",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "rchisq(n, df): n chi-square random draws.",
+      "body": "# rchisq\n\nrchisq(n, df): n chi-square random draws.\n\n## Signature\n\n```biolang\nrchisq(arg1, arg2)\n```\n\n**Arity:** exact, minimum 2, maximum 2",
+      "signature": "rchisq(arg1, arg2)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "rchisq rchisq(arg1, arg2) runtime rchisq(n, df): n chi-square random draws."
     },
     {
       "id": "builtin:reactome_pathways",
@@ -11860,6 +12574,34 @@
       "keywords": "reverse_complement reverse_complement(seq) → dna/rna bio reverse complement -- the opposing strand"
     },
     {
+      "id": "builtin:rexp",
+      "kind": "builtin",
+      "title": "rexp",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "rexp(n, rate = 1): n exponential random draws.",
+      "body": "# rexp\n\nrexp(n, rate = 1): n exponential random draws.\n\n## Signature\n\n```biolang\nrexp(arg1, arg2?)\n```\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "rexp(arg1, arg2?)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "rexp rexp(arg1, arg2?) runtime rexp(n, rate = 1): n exponential random draws."
+    },
+    {
+      "id": "builtin:rgamma",
+      "kind": "builtin",
+      "title": "rgamma",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "rgamma(n, shape, rate = 1): n gamma random draws.",
+      "body": "# rgamma\n\nrgamma(n, shape, rate = 1): n gamma random draws.\n\n## Signature\n\n```biolang\nrgamma(arg1, arg2, arg3?)\n```\n\n**Arity:** range, minimum 2, maximum 3",
+      "signature": "rgamma(arg1, arg2, arg3?)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "rgamma rgamma(arg1, arg2, arg3?) runtime rgamma(n, shape, rate = 1): n gamma random draws."
+    },
+    {
       "id": "builtin:right_join",
       "kind": "builtin",
       "title": "right_join",
@@ -11872,6 +12614,20 @@
       "returnType": null,
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
       "keywords": "right_join right_join(arg1, arg2, arg3) runtime registered biolang builtin accepting 3 argument(s)."
+    },
+    {
+      "id": "builtin:rlnorm",
+      "kind": "builtin",
+      "title": "rlnorm",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "rlnorm(n, meanlog = 0, sdlog = 1): n log-normal random draws.",
+      "body": "# rlnorm\n\nrlnorm(n, meanlog = 0, sdlog = 1): n log-normal random draws.\n\n## Signature\n\n```biolang\nrlnorm(arg1, arg2?, arg3?)\n```\n\n**Arity:** range, minimum 1, maximum 3",
+      "signature": "rlnorm(arg1, arg2?, arg3?)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "rlnorm rlnorm(arg1, arg2?, arg3?) runtime rlnorm(n, meanlog = 0, sdlog = 1): n log-normal random draws."
     },
     {
       "id": "builtin:rmsd",
@@ -12082,6 +12838,34 @@
       "returnType": "Value (from bl run --param NAME=VALUE)",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
       "keywords": "run_param run_param(name, default?) → value (from bl run --param name=value) core biolang core builtin."
+    },
+    {
+      "id": "builtin:runif",
+      "kind": "builtin",
+      "title": "runif",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "runif(n, min = 0, max = 1): n uniform random draws. Seed with set_seed.",
+      "body": "# runif\n\nrunif(n, min = 0, max = 1): n uniform random draws. Seed with set_seed.\n\n## Signature\n\n```biolang\nrunif(arg1, arg2?, arg3?)\n```\n\n**Arity:** range, minimum 1, maximum 3",
+      "signature": "runif(arg1, arg2?, arg3?)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "runif runif(arg1, arg2?, arg3?) runtime runif(n, min = 0, max = 1): n uniform random draws. seed with set_seed."
+    },
+    {
+      "id": "builtin:rweibull",
+      "kind": "builtin",
+      "title": "rweibull",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "rweibull(n, shape, scale = 1): n Weibull random draws.",
+      "body": "# rweibull\n\nrweibull(n, shape, scale = 1): n Weibull random draws.\n\n## Signature\n\n```biolang\nrweibull(arg1, arg2, arg3?)\n```\n\n**Arity:** range, minimum 2, maximum 3",
+      "signature": "rweibull(arg1, arg2, arg3?)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "rweibull rweibull(arg1, arg2, arg3?) runtime rweibull(n, shape, scale = 1): n weibull random draws."
     },
     {
       "id": "builtin:s3_download",
@@ -12756,6 +13540,20 @@
       "keywords": "sha512 sha512(str) → str (hex) hash biolang hash builtin."
     },
     {
+      "id": "builtin:shapiro_wilk",
+      "kind": "builtin",
+      "title": "shapiro_wilk",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "1",
+      "body": "# shapiro_wilk\n\n1\n\n## Signature\n\n```biolang\nshapiro_wilk(arg1)\n```\n\n**Arity:** exact, minimum 1, maximum 1",
+      "signature": "shapiro_wilk(arg1)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "shapiro_wilk shapiro_wilk(arg1) runtime 1"
+    },
+    {
       "id": "builtin:shared_clones",
       "kind": "builtin",
       "title": "shared_clones",
@@ -12880,6 +13678,20 @@
       "returnType": "Float (Jaccard distance 0–1)",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
       "keywords": "sketch_dist sketch_dist(a, b) → float (jaccard distance 0–1) hash biolang hash builtin."
+    },
+    {
+      "id": "builtin:skewness",
+      "kind": "builtin",
+      "title": "skewness",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "skewness(x, type = 2): sample skewness. Type 2 is the adjusted estimator (SAS, SPSS, Excel); 1 the moment ratio; 3 the default of R's e1071.",
+      "body": "# skewness\n\nskewness(x, type = 2): sample skewness. Type 2 is the adjusted estimator (SAS, SPSS, Excel); 1 the moment ratio; 3 the default of R's e1071.\n\n## Signature\n\n```biolang\nskewness(arg1, arg2?)\n```\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "skewness(arg1, arg2?)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "skewness skewness(arg1, arg2?) runtime skewness(x, type = 2): sample skewness. type 2 is the adjusted estimator (sas, spss, excel); 1 the moment ratio; 3 the default of r's e1071."
     },
     {
       "id": "builtin:slack",
@@ -15066,6 +15878,20 @@
       "keywords": "trim_right trim_right(str) → str string biolang string builtin."
     },
     {
+      "id": "builtin:trimmed_mean",
+      "kind": "builtin",
+      "title": "trimmed_mean",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "2",
+      "body": "# trimmed_mean\n\n2\n\n## Signature\n\n```biolang\ntrimmed_mean(arg1, arg2)\n```\n\n**Arity:** exact, minimum 2, maximum 2",
+      "signature": "trimmed_mean(arg1, arg2)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "trimmed_mean trimmed_mean(arg1, arg2) runtime 2"
+    },
+    {
       "id": "builtin:try_call",
       "kind": "builtin",
       "title": "try_call",
@@ -15974,6 +16800,20 @@
       "returnType": null,
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
       "keywords": "windows windows(arg1, arg2, arg3?) runtime registered biolang builtin accepting 2 argument(s)."
+    },
+    {
+      "id": "builtin:winsorize",
+      "kind": "builtin",
+      "title": "winsorize",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "2",
+      "body": "# winsorize\n\n2\n\n## Signature\n\n```biolang\nwinsorize(arg1, arg2)\n```\n\n**Arity:** exact, minimum 2, maximum 2",
+      "signature": "winsorize(arg1, arg2)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "winsorize winsorize(arg1, arg2) runtime 2"
     },
     {
       "id": "builtin:with_provenance",

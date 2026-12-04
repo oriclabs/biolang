@@ -762,6 +762,66 @@ defaults.
 | `genomic_inflation(p_values)` | 1 | Genomic inflation factor λ from GWAS p-values |
 | `pearson_correlation(x, y)` | 2 | Pearson r; NaN when either input does not vary |
 
+### Distributions
+
+`d` is the density (or probability of a count), `p` the probability of a value
+at or below `x`, `q` the value below which probability `p` falls. Arguments are
+in R's order, and every function is checked against R.
+
+| Builtin | Arity | Description |
+|---|---|---|
+| `dt(x, df)` | 2 | Student's t density (`pt`, `qt` are above) |
+| `dchisq(x, df)`, `pchisq(x, df)`, `qchisq(p, df)` | 2 | Chi-square; `df` need not be whole |
+| `df(x, df1, df2)`, `pf(x, df1, df2)`, `qf(p, df1, df2)` | 3 | F distribution |
+| `dgamma(x, shape, rate?)`, `pgamma`, `qgamma` | 2-3 | Gamma; `rate` defaults to 1 |
+| `dbeta(x, a, b)`, `pbeta`, `qbeta` | 3 | Beta |
+| `dlnorm(x, meanlog?, sdlog?)`, `plnorm`, `qlnorm` | 1-3 | Log-normal; defaults 0 and 1 |
+| `dweibull(x, shape, scale?)`, `pweibull`, `qweibull` | 2-3 | Weibull; `scale` defaults to 1 |
+| `qexp(p, rate?)`, `qunif(p, min?, max?)` | 1-3 | Quantiles to go with `pexp` and `punif` |
+| `dgeom(k, prob)`, `pgeom(k, prob)` | 2 | Geometric: failures before the first success |
+| `dnbinom(k, size, prob)`, `pnbinom(k, size, prob)` | 3 | Negative binomial: failures before `size` successes |
+| `dhyper(x, m, n, k)`, `phyper(x, m, n, k)` | 4 | Hypergeometric: `x` marked items in `k` draws from `m` marked and `n` unmarked |
+| `qbinom(p, size, prob)`, `qpois(p, lambda)` | 2-3 | Smallest count whose cumulative probability reaches `p` |
+| `runif(n, min?, max?)`, `rexp(n, rate?)`, `rgamma(n, shape, rate?)`, `rbeta(n, a, b)`, `rchisq(n, df)`, `rlnorm(n, meanlog?, sdlog?)`, `rweibull(n, shape, scale?)` | 1-3 | `n` random draws, from the generator `set_seed` seeds. The stream is BioLang's own, not R's |
+| `fit_distribution(x, name)` | 2 | Maximum-likelihood fit of `"normal"`, `"lognormal"`, `"exponential"`, `"gamma"`, `"weibull"` or `"poisson"`: `{distribution, parameters, log_likelihood, aic, bic, n}` |
+
+### Robust summaries
+
+| Builtin | Arity | Description |
+|---|---|---|
+| `mad(x, constant?)` | 1-2 | Median absolute deviation times `constant` (default 1.4826, as in R; pass 1 for the raw value) |
+| `iqr(x)` | 1 | Interquartile range, `quantile(x, 0.75) - quantile(x, 0.25)` |
+| `trimmed_mean(x, trim)` | 2 | Mean after dropping the fraction `trim` (0 to 0.5) from each end |
+| `winsorize(x, trim)` | 2 | The values with that fraction at each end pulled in to the nearest kept value |
+| `geometric_mean(x)`, `harmonic_mean(x)` | 1 | Defined for positive values only |
+| `cv(x)` | 1 | Coefficient of variation, SD / mean |
+| `skewness(x, type?)`, `kurtosis(x, type?)` | 1-2 | Skewness and excess kurtosis. Type 2 (default) is the adjusted estimator of SAS, SPSS and Excel; 1 is the plain moment ratio; 3 is R's `e1071` default |
+
+### More tests
+
+Each returns a Record with `statistic`, `p_value` and `method`.
+
+| Builtin | Arity | Description |
+|---|---|---|
+| `mcnemar_test(table, correct?)` | 1-2 | Paired yes/no outcomes from a 2 x 2 table of counts; continuity correction on by default |
+| `levene_test(groups, center?)` | 1-2 | Equal spread across groups; `"median"` (Brown-Forsythe, default) or `"mean"`. Also `df1`, `df2` |
+| `bartlett_test(groups)` | 1 | Equal variances across groups, assuming normal data. Also `df` |
+| `friedman_test(matrix)` | 1 | Rank test for repeated measures: rows are subjects, columns conditions. Also `df`, `rank_sums` |
+| `shapiro_wilk(x)` | 1 | Shapiro-Wilk normality test (Royston's algorithm), 3 to 5000 values |
+
+### Classification and multivariate
+
+| Builtin | Arity | Description |
+|---|---|---|
+| `confusion_matrix(actual, predicted)` | 2 | `{labels, matrix, accuracy, kappa, per_class, n}`; `per_class` has precision, recall, F1 and support |
+| `mahalanobis(points, center?, cov?)` | 1-3 | Squared Mahalanobis distance of each row; centre and covariance default to the data's own |
+| `hotelling_t2(a, b)` | 2 | Two-sample Hotelling T-squared: `{t2, f, df1, df2, p_value, mean_difference}` |
+| `cmdscale(distances, k?)` | 1-2 | Classical multidimensional scaling: `{points, eigenvalues, fit}`; `k` defaults to 2 |
+| `lda(points, labels, priors?)` | 2-3 | Linear discriminant analysis: `{classes, priors, means, covariance, predicted, posterior, accuracy}`. Priors default to the class shares |
+| `lda_predict(model, points)` | 2 | Classify new rows with a fitted `lda`: `{predicted, posterior}` |
+| `kfold(n, k)` | 2 | Row indices for k-fold cross-validation: a list of `{fold, train, test}`; row `i` is held out in fold `i mod k` |
+| `aic(log_likelihood, k)`, `bic(log_likelihood, k, n)` | 2-3 | Information criteria from a log-likelihood and its number of parameters |
+
 ```biolang
 import "statistics" as stat
 
