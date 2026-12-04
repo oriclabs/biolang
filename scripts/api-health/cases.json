@@ -1,0 +1,356 @@
+[
+  {
+    "name": "ncbi_search",
+    "call": "ncbi_search(\"gene\", \"BRCA1[sym] AND human[orgn]\", 5)"
+  },
+  {
+    "name": "ensembl_gene",
+    "call": "ensembl_gene(\"ENSG00000141510\")"
+  },
+  {
+    "name": "uniprot_search",
+    "call": "uniprot_search(\"TP53 AND organism_id:9606\", 3)"
+  },
+  {
+    "name": "ucsc_genomes",
+    "call": "ucsc_genomes()"
+  },
+  {
+    "name": "kegg_get",
+    "call": "kegg_get(\"hsa:7157\")"
+  },
+  {
+    "name": "string_network",
+    "call": "string_network([\"TP53\", \"MDM2\", \"CDKN1A\"], 9606)"
+  },
+  {
+    "name": "pdb_entry",
+    "call": "pdb_entry(\"6LU7\")",
+    "check": "r.organism != \"\"",
+    "expects": "the entry names its source organism"
+  },
+  {
+    "name": "reactome_search",
+    "call": "reactome_search(\"apoptosis\")",
+    "check": "r[0].schema_class != \"\"",
+    "expects": "results say what kind of entry they are"
+  },
+  {
+    "name": "go_term",
+    "call": "go_term(\"GO:0006915\")"
+  },
+  {
+    "name": "biocontainers_search",
+    "call": "biocontainers_search(\"samtools\", 3)"
+  },
+  {
+    "name": "nfcore_list",
+    "call": "nfcore_list()"
+  },
+  {
+    "name": "galaxy_search",
+    "call": "galaxy_search(\"fastqc\", 3)"
+  },
+  {
+    "name": "cbio_studies",
+    "call": "cbio_studies(\"breast\")"
+  },
+  {
+    "name": "gnomad_variant",
+    "call": "gnomad_variant(\"1-55051215-G-GA\")",
+    "check": "r.variant_id == \"1-55051215-G-GA\" and r.consequence != \"\"",
+    "expects": "the variant comes back with its consequence"
+  },
+  {
+    "name": "gtex_tissues",
+    "call": "gtex_tissues()",
+    "check": "r[0].sample_count > 0",
+    "expects": "tissues carry a sample count"
+  },
+  {
+    "name": "ot_target",
+    "call": "ot_target(\"ENSG00000141510\")"
+  },
+  {
+    "name": "ncbi_fetch",
+    "call": "ncbi_fetch(\"NM_000546\", \"nucleotide\")"
+  },
+  {
+    "name": "biomart_query",
+    "call": "biomart_query(\"hsapiens_gene_ensembl\", [\"ensembl_gene_id\", \"external_gene_name\", \"chromosome_name\"], [[\"hgnc_symbol\", \"TP53\"]])",
+    "check": "len(r) > 0"
+  },
+  {
+    "name": "ensembl_symbol",
+    "call": "ensembl_symbol(\"homo_sapiens\", \"BRCA1\")"
+  },
+  {
+    "name": "uniprot_entry",
+    "call": "uniprot_entry(\"P04637\")"
+  },
+  {
+    "name": "ucsc_sequence",
+    "call": "ucsc_sequence(\"hg38\", \"chr17\", 7668421, 7668481)"
+  },
+  {
+    "name": "kegg_find",
+    "call": "kegg_find(\"genes\", \"TP53\")"
+  },
+  {
+    "name": "string_enrichment",
+    "call": "string_enrichment([\"TP53\", \"MDM2\", \"CDKN1A\", \"BAX\", \"ATM\", \"CHEK2\"], 9606)"
+  },
+  {
+    "name": "pdb_search",
+    "call": "pdb_search(\"SARS-CoV-2 main protease\")"
+  },
+  {
+    "name": "datasets_gene",
+    "call": "datasets_gene(\"TP53\")"
+  },
+  {
+    "name": "reactome_pathways",
+    "call": "reactome_pathways(\"TP53\")",
+    "check": "(r |> filter(|p| contains(p.name, \"<span\")) |> len()) == 0",
+    "expects": "pathway names are free of search-highlight markup"
+  },
+  {
+    "name": "go_annotations",
+    "call": "go_annotations(\"P04637\", 5)",
+    "check": "r[0].go_name != \"\"",
+    "expects": "each annotation carries its term name"
+  },
+  {
+    "name": "biocontainers_popular",
+    "call": "biocontainers_popular(5)"
+  },
+  {
+    "name": "nfcore_search",
+    "call": "nfcore_search(\"rna\", 5)"
+  },
+  {
+    "name": "galaxy_popular",
+    "call": "galaxy_popular(5)"
+  },
+  {
+    "name": "cbio_mutations",
+    "call": "cbio_mutations(\"brca_tcga\", \"TP53\")",
+    "check": "len(r) > 10",
+    "expects": "TP53 has many mutations in TCGA breast cancer"
+  },
+  {
+    "name": "gnomad_gene",
+    "call": "gnomad_gene(\"PCSK9\")"
+  },
+  {
+    "name": "gtex_expression",
+    "call": "gtex_expression(\"ENSG00000141510.16\")"
+  },
+  {
+    "name": "ot_associations",
+    "call": "ot_associations(\"ENSG00000141510\", 5)"
+  },
+  {
+    "name": "ncbi_summary",
+    "call": "ncbi_summary(\"7157\", \"gene\")"
+  },
+  {
+    "name": "ensembl_sequence",
+    "call": "ensembl_sequence(\"ENST00000269305\", \"cds\")"
+  },
+  {
+    "name": "uniprot_fasta",
+    "call": "uniprot_fasta(\"P04637\")"
+  },
+  {
+    "name": "ucsc_tracks",
+    "call": "ucsc_tracks(\"hg38\")"
+  },
+  {
+    "name": "kegg_link",
+    "call": "kegg_link(\"pathway\", \"hsa:7157\")"
+  },
+  {
+    "name": "pdb_entity",
+    "call": "pdb_entity(\"6LU7\", 1)"
+  },
+  {
+    "name": "go_children",
+    "call": "go_children(\"GO:0006915\")"
+  },
+  {
+    "name": "biocontainers_info",
+    "call": "biocontainers_info(\"samtools\")"
+  },
+  {
+    "name": "nfcore_info",
+    "call": "nfcore_info(\"rnaseq\")"
+  },
+  {
+    "name": "galaxy_categories",
+    "call": "galaxy_categories()"
+  },
+  {
+    "name": "cbio_clinical",
+    "call": "cbio_clinical(\"brca_tcga\")"
+  },
+  {
+    "name": "gnomad_populations",
+    "call": "gnomad_populations(\"1-55051215-G-GA\")"
+  },
+  {
+    "name": "gtex_top_tissues",
+    "call": "gtex_top_tissues(\"ENSG00000141510.16\", 5)"
+  },
+  {
+    "name": "ot_drugs",
+    "call": "ot_drugs(\"ENSG00000146648\")"
+  },
+  {
+    "name": "ncbi_gene",
+    "call": "ncbi_gene(\"BRCA1\")",
+    "check": "r.id == \"672\"",
+    "expects": "a bare symbol resolves to the human gene (BRCA1 is 672)"
+  },
+  {
+    "name": "ensembl_vep",
+    "call": "ensembl_vep(\"9:g.22125504G>C\")"
+  },
+  {
+    "name": "uniprot_features",
+    "call": "uniprot_features(\"P04637\")"
+  },
+  {
+    "name": "pdb_sequence",
+    "call": "pdb_sequence(\"6LU7\", 1)"
+  },
+  {
+    "name": "go_parents",
+    "call": "go_parents(\"GO:0006915\")",
+    "check": "r[0].id == \"GO:0012501\"",
+    "expects": "the parent of apoptotic process is programmed cell death, not the term itself"
+  },
+  {
+    "name": "biocontainers_versions",
+    "call": "biocontainers_versions(\"samtools\")"
+  },
+  {
+    "name": "nfcore_releases",
+    "call": "nfcore_releases(\"rnaseq\")"
+  },
+  {
+    "name": "galaxy_tool",
+    "call": "galaxy_tool(\"devteam\", \"fastqc\")"
+  },
+  {
+    "name": "cbio_expression",
+    "call": "cbio_expression(\"brca_tcga\", \"TP53\", 5)"
+  },
+  {
+    "name": "gtex_eqtls",
+    "call": "gtex_eqtls(\"ENSG00000164308.16\", \"Whole_Blood\")",
+    "check": "r[0].p_value != nil and r[0].p_value < 1.0 and r[0].rs_id != \"\"",
+    "expects": "p-values and rs ids are filled in"
+  },
+  {
+    "name": "ot_safety",
+    "call": "ot_safety(\"ENSG00000146648\")"
+  },
+  {
+    "name": "ncbi_pubmed",
+    "call": "ncbi_pubmed(\"CRISPR Cas9\", 5)"
+  },
+  {
+    "name": "uniprot_go",
+    "call": "uniprot_go(\"P04637\")"
+  },
+  {
+    "name": "pdb_chains",
+    "call": "pdb_chains(\"6LU7\")"
+  },
+  {
+    "name": "go_ancestors",
+    "call": "go_ancestors(\"GO:0006915\")",
+    "check": "len(r) >= 3 and (r |> filter(|t| t.id == \"GO:0006915\") |> len()) == 0",
+    "expects": "ancestors are other terms, and more than one"
+  },
+  {
+    "name": "nfcore_params",
+    "call": "nfcore_params(\"rnaseq\")"
+  },
+  {
+    "name": "cosmic_gene",
+    "call": "cosmic_gene(\"TP53\")",
+    "needsEnv": "COSMIC_API_KEY"
+  },
+  {
+    "name": "ncbi_sequence",
+    "call": "ncbi_sequence(\"NM_000546\")"
+  },
+  {
+    "name": "go_descendants",
+    "call": "go_descendants(\"GO:0006915\")",
+    "check": "len(r) > 50",
+    "expects": "apoptotic process has hundreds of descendants"
+  },
+  {
+    "name": "pubmed_search",
+    "call": "pubmed_search(\"BRCA1 breast cancer\", 5)"
+  },
+  {
+    "name": "geo_search",
+    "call": "geo_search(\"breast cancer RNA-seq\", 3)",
+    "check": "r[0].organism != \"\"",
+    "expects": "results name their organism"
+  },
+  {
+    "name": "pubmed_abstract",
+    "call": "pubmed_abstract(\"17284678\")"
+  },
+  {
+    "name": "geo_series",
+    "call": "geo_series(\"GSE2553\")",
+    "check": "r.organism == \"Homo sapiens\" and r.platform != \"\" and len(r.pubmed_ids) > 0",
+    "expects": "the series names its organism, platform and publication"
+  },
+  {
+    "name": "clinvar_search",
+    "call": "clinvar_search(\"BRCA1 pathogenic\", 3)",
+    "check": "(r |> filter(|v| v.clinical_significance != \"\") |> len()) > 0",
+    "expects": "rows carry a clinical significance"
+  },
+  {
+    "name": "geo_samples",
+    "call": "geo_samples(\"GSE2553\", 3)",
+    "check": "r[0].organism != \"\"",
+    "expects": "samples name their organism"
+  },
+  {
+    "name": "clinvar_variant",
+    "call": "clinvar_variant(\"15333\")",
+    "check": "r.clinical_significance == \"Pathogenic\" and len(r.conditions) > 0",
+    "expects": "variation 15333 is Pathogenic and names its conditions"
+  },
+  {
+    "name": "geo_platforms",
+    "call": "geo_platforms(\"Homo sapiens\", 3)",
+    "check": "r[0].accession != \"\" and r[0].organism != \"\"",
+    "expects": "platforms carry an accession and organism"
+  },
+  {
+    "name": "clinvar_gene",
+    "call": "clinvar_gene(\"BRCA1\", 3)",
+    "check": "(r |> filter(|v| v.clinical_significance != \"\") |> len()) > 0",
+    "expects": "rows carry a clinical significance"
+  },
+  {
+    "name": "clinvar_pathogenic",
+    "call": "clinvar_pathogenic(\"TP53\", 3)",
+    "check": "(r |> filter(|v| v.clinical_significance != \"\") |> len()) > 0",
+    "expects": "rows carry a clinical significance"
+  },
+  {
+    "name": "paper_score",
+    "call": "paper_score(\"17284678\")"
+  }
+]

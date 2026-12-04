@@ -9,6 +9,15 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **A weekly live check of every API client** (`.github/workflows/api-health.yml`,
+  `scripts/api-health/`). It calls each client against its real service,
+  checks that the fields that matter are filled in, and keeps one issue
+  labelled `api-health` open while anything fails. It runs on a timer and on
+  demand, never on push. Run it by hand before a release with
+  `node scripts/api-health/run.mjs --bl target/release/bl`.
+
 ### Changed
 
 - **Ctrl+C in the REPL now says how to leave, and a second press leaves.** It

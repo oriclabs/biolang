@@ -1,0 +1,95 @@
+name: API health
+
+# Calls every bioinformatics API client against its live service and checks
+# the answers. It runs on a timer and on demand, never on push: a database
+# being down, or changing its schema, is something to hear about, not
+# something that should block a merge. Parsing is covered offline, on every
+# push, by the unit tests in crates/bl-apis.
+#
+# A scheduled workflow only runs from the default branch.
+
+on:
+  schedule:
+    # Mondays 06:00 UTC.
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: api-health
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  BIOLANG_NO_UPDATE_CHECK: "1"
+
+jobs:
+  live:
+    name: Live API checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Build bl
+        run: cargo build --release --bin bl
+
+      - name: Call every client
+        id: check
+        # The result decides what happens to the tracking issue below, so a
+        # failure here must not end the job.
+        continue-on-error: true
+        env:
+          # Optional. cosmic_gene is skipped when this secret is not set.
+          COSMIC_API_KEY: ${{ secrets.COSMIC_API_KEY }}
+        run: node scripts/api-health/run.mjs --bl target/release/bl --summary api-health.md
+
+      - name: Show the report
+        if: always()
+        run: |
+          if [ -f api-health.md ]; then cat api-health.md >> "$GITHUB_STEP_SUMMARY"; fi
+
+      # One open issue, labelled api-health, holds the current state: it is
+      # opened on the first failing run, gets a comment on each later one, and
+      # is closed by the first run that passes.
+      - name: Open or update the tracking issue
+        if: steps.check.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh label create api-health --color B60205 \
+            --description "A live API client check is failing" 2>/dev/null || true
+          {
+            if [ -f api-health.md ]; then cat api-health.md; else echo "The check did not produce a report."; fi
+            printf '\n[Run log](%s)\n' "$RUN_URL"
+          } > issue-body.md
+          existing=$(gh issue list --label api-health --state open --json number --jq '.[0].number')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body-file issue-body.md
+          else
+            gh issue create --title "API clients failing their live check" \
+              --label api-health --body-file issue-body.md
+          fi
+
+      - name: Close the tracking issue
+        if: steps.check.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          existing=$(gh issue list --label api-health --state open --json number --jq '.[0].number')
+          if [ -n "$existing" ]; then
+            gh issue close "$existing" --comment "Every client passed its live check again: $RUN_URL"
+          fi
+
+      - name: Fail the run when a client failed
+        if: steps.check.outcome == 'failure'
+        run: exit 1
