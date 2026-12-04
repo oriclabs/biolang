@@ -1173,6 +1173,17 @@ fn run_file(
             safe_recorder,
         );
     }
+    if Path::new(path).is_dir() {
+        fail_run(
+            format!(
+                "'{path}' is a folder. Give the script to run, for example: bl run {}/main.bl",
+                path.trim_end_matches(['/', '\\'])
+            ),
+            structured_events,
+            &start,
+            recorder.as_ref(),
+        );
+    }
     let source = match std::fs::read_to_string(path) {
         Ok(s) => s,
         Err(error) => fail_run(

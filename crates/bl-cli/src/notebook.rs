@@ -51,6 +51,8 @@ enum Block {
 struct ExecutedBlock {
     block: Block,
     output: Option<String>,
+    /// The cell stopped with an error. Its message is part of `output`.
+    failed: bool,
 }
 
 // ── Parser ───────────────────────────────────────────────────────────────────
@@ -208,6 +210,7 @@ fn execute_notebook(path: &str) -> Vec<ExecutedBlock> {
                 results.push(ExecutedBlock {
                     block: Block::Prose(text),
                     output: None,
+                    failed: false,
                 });
             }
             Block::Code(ref cb) => {
@@ -215,6 +218,7 @@ fn execute_notebook(path: &str) -> Vec<ExecutedBlock> {
                     results.push(ExecutedBlock {
                         block,
                         output: None,
+                        failed: false,
                     });
                     continue;
                 }
@@ -230,27 +234,35 @@ fn execute_notebook(path: &str) -> Vec<ExecutedBlock> {
                         Ok(other) => Some(format!("{other}\n")),
                         Err(e) => Some(format!("Chat error: {e}\n")),
                     };
-                    results.push(ExecutedBlock { block, output });
+                    results.push(ExecutedBlock {
+                        block,
+                        output,
+                        failed: false,
+                    });
                     continue;
                 }
 
                 let buf = Arc::new(Mutex::new(String::new()));
                 bl_runtime::builtins::set_output_buffer(Some(buf.clone()));
 
-                let output = match run_code(&cb.code, &mut interpreter) {
+                let (output, failed) = match run_code(&cb.code, &mut interpreter) {
                     Ok(()) => {
                         bl_runtime::builtins::set_output_buffer(None);
                         let captured = buf.lock().unwrap().clone();
-                        Some(captured)
+                        (Some(captured), false)
                     }
                     Err(msg) => {
                         bl_runtime::builtins::set_output_buffer(None);
                         let mut captured = buf.lock().unwrap().clone();
                         captured.push_str(&msg);
-                        Some(captured)
+                        (Some(captured), true)
                     }
                 };
-                results.push(ExecutedBlock { block, output });
+                results.push(ExecutedBlock {
+                    block,
+                    output,
+                    failed,
+                });
             }
         }
     }
@@ -323,12 +335,34 @@ pub fn run_notebook(path: &str) {
                     }
                 }
                 if let Some(output) = &eb.output {
-                    if !cb.directives.contains(&CellDirective::HideOutput) && !output.is_empty() {
+                    // An error is shown even from a cell that hides its
+                    // output; hiding it would hide why the run failed.
+                    let hidden = cb.directives.contains(&CellDirective::HideOutput) && !eb.failed;
+                    if !hidden && !output.is_empty() {
                         print!("{output}");
+                        if !output.ends_with('\n') {
+                            println!();
+                        }
                     }
                 }
             }
         }
+    }
+
+    // Later cells still ran, so the reader sees everything that works, but
+    // the exit status has to say the notebook did not: a scheduled or CI run
+    // has nothing else to go on.
+    let cells = executed
+        .iter()
+        .filter(|eb| matches!(&eb.block, Block::Code(cb) if !cb.directives.contains(&CellDirective::Skip)))
+        .count();
+    let failed = executed.iter().filter(|eb| eb.failed).count();
+    if failed > 0 {
+        eprintln!(
+            "\x1b[31m{failed} of {cells} cell{} failed\x1b[0m",
+            if cells == 1 { "" } else { "s" }
+        );
+        std::process::exit(1);
     }
 }
 

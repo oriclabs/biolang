@@ -83,6 +83,14 @@ pub fn init_package(dir: &Path, name: &str) -> Result<PathBuf, String> {
         .map_err(|e| format!("Failed to serialize manifest: {e}"))?;
 
     let path = dir.join("biolang.toml");
+    // A manifest that is already there is someone's project: its name,
+    // version and dependencies are not ours to replace with defaults.
+    if path.exists() {
+        return Err(format!(
+            "{} already exists, so this folder is already a BioLang project. Nothing was changed.",
+            path.display()
+        ));
+    }
     std::fs::write(&path, toml_str).map_err(|e| format!("Cannot write {}: {e}", path.display()))?;
 
     // Create main.bl

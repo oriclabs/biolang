@@ -1372,33 +1372,43 @@ impl Interpreter {
 
         self.loading_modules.insert(resolved.clone());
 
-        // Read source
-        let source = std::fs::read_to_string(resolved).map_err(|e| {
-            BioLangError::import_error(format!("cannot read '{}': {e}", resolved.display()), span)
-        })?;
-
-        // Lex
-        let tokens = bl_lexer::Lexer::new(&source).tokenize().map_err(|e| {
-            BioLangError::import_error(
-                format!("in module '{}': {}", resolved.display(), e.message),
-                span,
-            )
-        })?;
-
-        // Parse
-        let parse_result = bl_parser::Parser::new(tokens).parse().map_err(|e| {
-            BioLangError::import_error(
-                format!("in module '{}': {}", resolved.display(), e.message),
-                span,
-            )
-        })?;
-        if let Some(first_err) = parse_result.errors.first() {
-            return Err(BioLangError::import_error(
-                format!("in module '{}': {}", resolved.display(), first_err.message),
-                span,
-            ));
-        }
-        let program = parse_result.program;
+        // Read, lex and parse. A module that fails here is no longer being
+        // loaded: leaving it in `loading_modules` would report every later
+        // import of it, once fixed, as circular for the rest of the session.
+        let parsed = (|| -> Result<bl_core::ast::Program> {
+            let source = std::fs::read_to_string(resolved).map_err(|e| {
+                BioLangError::import_error(
+                    format!("cannot read '{}': {e}", resolved.display()),
+                    span,
+                )
+            })?;
+            let tokens = bl_lexer::Lexer::new(&source).tokenize().map_err(|e| {
+                BioLangError::import_error(
+                    format!("in module '{}': {}", resolved.display(), e.message),
+                    span,
+                )
+            })?;
+            let parse_result = bl_parser::Parser::new(tokens).parse().map_err(|e| {
+                BioLangError::import_error(
+                    format!("in module '{}': {}", resolved.display(), e.message),
+                    span,
+                )
+            })?;
+            if let Some(first_err) = parse_result.errors.first() {
+                return Err(BioLangError::import_error(
+                    format!("in module '{}': {}", resolved.display(), first_err.message),
+                    span,
+                ));
+            }
+            Ok(parse_result.program)
+        })();
+        let program = match parsed {
+            Ok(program) => program,
+            Err(error) => {
+                self.loading_modules.remove(resolved);
+                return Err(error);
+            }
+        };
 
         // Execute in an isolated scope, saving/restoring current_file
         let prev_file = self.current_file.take();

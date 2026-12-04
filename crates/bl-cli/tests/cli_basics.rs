@@ -1,0 +1,105 @@
+//! What the everyday commands do with the inputs people actually give them
+//! by mistake: a folder, a project that already exists, a notebook with a
+//! broken cell.
+
+use std::fs;
+use std::path::Path;
+use std::process::{Command, Output};
+
+fn bl(dir: &Path) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_bl"));
+    // A throwaway home keeps history, caches and the update check out of the
+    // developer's own.
+    command
+        .current_dir(dir)
+        .env("USERPROFILE", dir)
+        .env("HOME", dir)
+        .arg("--no-gpu");
+    command
+}
+
+fn text(output: &Output) -> String {
+    format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    )
+}
+
+#[test]
+fn init_leaves_an_existing_manifest_alone() {
+    let directory = tempfile::tempdir().unwrap();
+    let manifest = directory.path().join("biolang.toml");
+    let mine = "[package]\nname = \"mine\"\nversion = \"9.9.9\"\n";
+    fs::write(&manifest, mine).unwrap();
+
+    let output = bl(directory.path()).arg("init").output().unwrap();
+
+    assert_eq!(fs::read_to_string(&manifest).unwrap(), mine);
+    assert_eq!(output.status.code(), Some(1), "{}", text(&output));
+    assert!(text(&output).contains("already"), "{}", text(&output));
+}
+
+#[test]
+fn init_creates_a_project_in_an_empty_folder() {
+    let directory = tempfile::tempdir().unwrap();
+
+    let output = bl(directory.path()).arg("init").output().unwrap();
+
+    assert!(output.status.success(), "{}", text(&output));
+    assert!(directory.path().join("biolang.toml").exists());
+    assert!(directory.path().join("main.bl").exists());
+}
+
+#[test]
+fn a_notebook_with_a_failing_cell_exits_nonzero_after_running_the_rest() {
+    let directory = tempfile::tempdir().unwrap();
+    let notebook = directory.path().join("analysis.bl.md");
+    fs::write(
+        &notebook,
+        "# Title\n\n```biolang\nlet z = no_such_name\n```\n\n```biolang\nprintln(\"later cell\")\n```\n",
+    )
+    .unwrap();
+
+    let output = bl(directory.path())
+        .args(["notebook", "analysis.bl.md"])
+        .output()
+        .unwrap();
+
+    let shown = text(&output);
+    assert!(shown.contains("later cell"), "{shown}");
+    assert!(shown.contains("1 of 2 cells failed"), "{shown}");
+    assert_eq!(output.status.code(), Some(1), "{shown}");
+}
+
+#[test]
+fn a_notebook_whose_cells_all_run_exits_zero() {
+    let directory = tempfile::tempdir().unwrap();
+    fs::write(
+        directory.path().join("ok.bl.md"),
+        "```biolang\nprintln(1 + 1)\n```\n",
+    )
+    .unwrap();
+
+    let output = bl(directory.path())
+        .args(["notebook", "ok.bl.md"])
+        .output()
+        .unwrap();
+
+    assert!(output.status.success(), "{}", text(&output));
+    assert!(!text(&output).contains("failed"), "{}", text(&output));
+}
+
+#[test]
+fn running_a_folder_says_it_is_a_folder() {
+    let directory = tempfile::tempdir().unwrap();
+    fs::create_dir(directory.path().join("scripts")).unwrap();
+    fs::write(directory.path().join("s.bl"), "println(1)\n").unwrap();
+
+    let output = bl(directory.path()).args(["run", "scripts"]).output().unwrap();
+
+    let shown = text(&output);
+    assert_eq!(output.status.code(), Some(1), "{shown}");
+    assert!(shown.contains("'scripts' is a folder"), "{shown}");
+    assert!(!shown.contains("did you mean"), "{shown}");
+}

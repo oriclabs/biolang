@@ -27,6 +27,22 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **`bl init` no longer replaces an existing `biolang.toml`.** Run in a
+  folder that was already a project, it rewrote the manifest with a default
+  name and version and no dependencies, and reported "Created". It now
+  refuses and changes nothing.
+- **`bl notebook` exits 1 when a cell fails.** It printed the error among the
+  output and exited 0, so a scheduled or CI run could not tell. Later cells
+  still run; the run ends with a count of failed cells. A failing cell's
+  error is shown even when the cell hides its output.
+- **A module that failed to load can be imported again once fixed.** After a
+  syntax error in an imported file, every later import of that file in the
+  same session reported "circular import detected" until the REPL or
+  Workbench was restarted.
+- **`bl run <folder>` says the path is a folder**, instead of "Access is
+  denied" followed by a guess at a file name.
+- **`bl-lsp --help` and `--version` answer.** They started the server, which
+  waited silently on stdin.
 - **A number or a variable typed alone in the REPL is no longer sent to a
   database.** Any four-digit number (`2024`), and `1e10`, has the shape of a
   PDB id and was looked up at RCSB; any name with an underscore
