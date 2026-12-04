@@ -648,6 +648,11 @@ export function App() {
     "editorTheme",
     "biolang-dark",
   );
+  // The shared design reads the mode from <html>, so dialogs and menus
+  // rendered outside the shell follow it too.
+  useEffect(() => {
+    document.documentElement.dataset.theme = editorTheme === "biolang-light" ? "light" : "dark";
+  }, [editorTheme]);
   const [sidebarWidth, setSidebarWidth] = useStoredSetting("sidebarWidth", 250);
   const [bottomPanelHeight, setBottomPanelHeight] = useStoredSetting("bottomPanelHeight", 246);
   const [outputLocation, setOutputLocation] = useStoredSetting<OutputLocation>("outputLocation", "bottom");
