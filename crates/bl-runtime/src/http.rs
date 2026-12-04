@@ -622,17 +622,17 @@ const BIO_SOURCES: &[(&str, &str, &str, &str, &str)] = &[
      "adapters", "Illumina TruSeq3 SE adapters (FASTA)", "TruSeq3-SE.fa"),
 
     // ── Pre-built Indexes ───────────────────────────────────────
-    ("bwa_hg38",   "https://genome-idx.s3.amazonaws.com/bt2/GRCh38_noalt_as.zip",
-     "index", "BWA/Bowtie2 hg38 no-alt index (zipped)", "GRCh38_noalt_as.zip"),
+    ("bwa_hg38",   "https://genome-idx.s3.amazonaws.com/bt/GRCh38_noalt_as.zip",
+     "index", "Bowtie2 hg38 no-alt index (zipped, 3.7 GB)", "GRCh38_noalt_as.zip"),
     ("hisat2_hg38", "https://genome-idx.s3.amazonaws.com/hisat/grch38_snptran.tar.gz",
      "index", "HISAT2 GRCh38 + SNP + transcripts index", "hisat2_grch38_snptran.tar.gz"),
 
     // ── Test / Example Data ─────────────────────────────────────
-    ("test_fastq",  "https://raw.githubusercontent.com/BioJulia/BioSequences.jl/master/test/data/seqs.fastq",
+    ("test_fastq",  "https://raw.githubusercontent.com/biopython/biopython/biopython-185/Tests/Quality/example.fastq",
      "test", "Small test FASTQ (< 1KB)", "test.fastq"),
-    ("test_bam",    "https://raw.githubusercontent.com/samtools/samtools/develop/examples/ex1.bam",
-     "test", "Small test BAM from samtools (ex1)", "test_ex1.bam"),
-    ("test_vcf",    "https://raw.githubusercontent.com/samtools/htslib/develop/test/tabix/vcf_file.vcf",
+    ("test_bam",    "https://raw.githubusercontent.com/samtools/htslib/1.21/test/range.bam",
+     "test", "Small test BAM from htslib (13 KB)", "test_range.bam"),
+    ("test_vcf",    "https://raw.githubusercontent.com/samtools/htslib/1.21/test/tabix/vcf_file.vcf",
      "test", "Small test VCF from htslib", "test.vcf"),
 
     // ── Phylogenetics / Taxonomy ────────────────────────────────
@@ -823,5 +823,19 @@ mod tests {
     #[test]
     fn test_extract_headers_wrong_type() {
         assert!(extract_headers(&Value::Int(42), "test").is_err());
+    }
+
+    #[test]
+    fn small_test_files_are_pinned_to_a_release_not_a_branch() {
+        // A branch moves: the file can change under the name or disappear,
+        // which is how two of these went 404.
+        for (name, url, category, _, _) in BIO_SOURCES {
+            if *category == "test" {
+                assert!(
+                    !url.contains("/master/") && !url.contains("/develop/") && !url.contains("/main/"),
+                    "{name} points at a moving branch: {url}"
+                );
+            }
+        }
     }
 }

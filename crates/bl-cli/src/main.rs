@@ -1215,6 +1215,14 @@ fn run_file(
         }));
     } else {
         eprintln!("\x1b[2m▶ running {filename}\x1b[0m");
+        // Said before the run, not three hours into it: a transfer function
+        // whose helper program is absent fails only when it is reached.
+        for warning in bl_runtime::transfer::missing_tool_warnings(
+            &source,
+            &bl_runtime::transfer::program_on_path,
+        ) {
+            eprintln!("\x1b[33mwarning: {warning}\x1b[0m");
+        }
         eprintln!("\x1b[2m  compute backend: {}\x1b[0m", compute_backend);
         if let Some(seed) = seed {
             eprintln!("\x1b[2m  random seed: {seed}\x1b[0m");

@@ -1357,6 +1357,10 @@ impl Interpreter {
         resolved: &PathBuf,
         span: Option<bl_core::span::Span>,
     ) -> Result<RecordMap> {
+        // Before the cache: a module loaded while trusted must not be handed
+        // to code that is confined.
+        crate::policy::check_import(resolved)?;
+
         // Check cache
         if let Some(exports) = self.loaded_modules.get(resolved) {
             return Ok(exports.clone());

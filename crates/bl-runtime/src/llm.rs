@@ -49,6 +49,33 @@ struct LlmConfig {
     model: String,
 }
 
+impl LlmConfig {
+    /// The environment variable this provider's key came from.
+    fn key_variable(&self) -> &'static str {
+        match self.provider {
+            Provider::Anthropic => "ANTHROPIC_API_KEY",
+            Provider::OpenAI => "OPENAI_API_KEY",
+            _ => "LLM_API_KEY",
+        }
+    }
+}
+
+/// Turn a failed request into something the user can act on. A bare
+/// "status code 401" does not say that the key is the problem, or which one.
+fn llm_failure_message(detail: &str, key_variable: &str) -> String {
+    if detail.contains("status code 401") || detail.contains("status code 403") {
+        format!(
+            "the LLM provider rejected the API key. Check that {key_variable} holds a current key for this provider. ({detail})"
+        )
+    } else if detail.contains("status code 429") {
+        format!(
+            "the LLM provider's rate limit or quota was reached. Wait and try again, or check the account's usage. ({detail})"
+        )
+    } else {
+        format!("LLM API request failed: {detail}")
+    }
+}
+
 /// Detect LLM provider from environment variables.
 /// Priority: ANTHROPIC_API_KEY → OPENAI_API_KEY → OLLAMA_MODEL → LLM_BASE_URL
 fn detect_provider() -> Result<LlmConfig> {
@@ -183,7 +210,7 @@ fn call_anthropic(config: &LlmConfig, system: &str, user_msg: &str) -> Result<St
         .map_err(|e| {
             BioLangError::runtime(
                 ErrorKind::IOError,
-                format!("Anthropic API request failed: {e}"),
+                llm_failure_message(&e.to_string(), "ANTHROPIC_API_KEY"),
                 None,
             )
         })?;
@@ -260,7 +287,7 @@ fn call_openai_compatible(config: &LlmConfig, system: &str, user_msg: &str) -> R
     let resp = req.send_string(&body.to_string()).map_err(|e| {
         BioLangError::runtime(
             ErrorKind::IOError,
-            format!("LLM API request failed: {e}"),
+            llm_failure_message(&e.to_string(), config.key_variable()),
             None,
         )
     })?;
@@ -666,5 +693,27 @@ mod tests {
         assert!(is_llm_builtin("llm_models"));
         assert!(!is_llm_builtin("chat_image"));
         assert!(!is_llm_builtin(""));
+    }
+
+    #[test]
+    fn a_rejected_key_names_the_variable_to_check() {
+        let message = llm_failure_message(
+            "https://api.openai.com/v1/chat/completions: status code 401",
+            "OPENAI_API_KEY",
+        );
+        assert!(message.contains("rejected the API key"), "{message}");
+        assert!(message.contains("OPENAI_API_KEY"), "{message}");
+    }
+
+    #[test]
+    fn a_rate_limit_is_reported_as_one() {
+        let message = llm_failure_message("https://x/v1/messages: status code 429", "ANTHROPIC_API_KEY");
+        assert!(message.contains("rate limit"), "{message}");
+    }
+
+    #[test]
+    fn other_failures_are_passed_through() {
+        let message = llm_failure_message("Connection Failed: dns error", "OPENAI_API_KEY");
+        assert_eq!(message, "LLM API request failed: Connection Failed: dns error");
     }
 }

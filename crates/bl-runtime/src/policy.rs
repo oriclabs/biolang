@@ -416,6 +416,36 @@ impl Policy {
         }
     }
 
+    /// Gate `import` of the module file at `resolved` (already canonical).
+    ///
+    /// An import reads a file and runs it, and it is a statement, so it never
+    /// passes through [`Policy::check`]. Without this a confined script could
+    /// read outside its folder by importing.
+    pub fn check_import(&self, resolved: &Path) -> Result<()> {
+        if !self.allowed.contains(&Capability::FsRead) {
+            return Err(self.deny("an import", Capability::FsRead));
+        }
+        let Some(root) = self.fs_root.as_ref() else {
+            return Ok(());
+        };
+        // Compare like with like: the module path is canonical, so the root
+        // must be too (on Windows that adds a prefix a plain path lacks).
+        let canonical_root = root.canonicalize().unwrap_or_else(|_| root.clone());
+        if resolved.starts_with(&canonical_root) || resolved.starts_with(root) {
+            return Ok(());
+        }
+        Err(BioLangError::runtime(
+            ErrorKind::PermissionDenied,
+            format!(
+                "an import was denied access to '{}': the {} policy confines file access to {}. Re-run with --trust to lift the restriction.",
+                resolved.display(),
+                self.label,
+                root.display(),
+            ),
+            None,
+        ))
+    }
+
     /// Gate a request about to be made to `url`, for the clients that choose
     /// their own address and so never show it to [`Policy::check`].
     pub fn check_request(&self, url: &str) -> Result<()> {
@@ -608,6 +638,11 @@ pub fn check(name: &str, args: &[Value]) -> Result<()> {
 /// Gate something that is not a builtin call against the policy in force.
 pub fn require(capability: Capability, what: &str) -> Result<()> {
     CURRENT.with(|cell| cell.borrow().require(capability, what))
+}
+
+/// Gate an `import` of the module file at `resolved` against the policy in force.
+pub fn check_import(resolved: &Path) -> Result<()> {
+    CURRENT.with(|cell| cell.borrow().check_import(resolved))
 }
 
 /// Gate a request to `url` against the policy in force.

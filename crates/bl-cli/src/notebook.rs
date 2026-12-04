@@ -226,18 +226,20 @@ fn execute_notebook(path: &str) -> Vec<ExecutedBlock> {
                 // @chat cells: send text to LLM instead of interpreting as code
                 if cb.directives.contains(&CellDirective::Chat) {
                     let prompt = cb.code.trim().to_string();
-                    let output = match bl_runtime::llm::call_llm_builtin(
+                    let (output, failed) = match bl_runtime::llm::call_llm_builtin(
                         "chat",
                         vec![bl_core::value::Value::Str(prompt)],
                     ) {
-                        Ok(bl_core::value::Value::Str(s)) => Some(s + "\n"),
-                        Ok(other) => Some(format!("{other}\n")),
-                        Err(e) => Some(format!("Chat error: {e}\n")),
+                        Ok(bl_core::value::Value::Str(s)) => (Some(s + "\n"), false),
+                        Ok(other) => (Some(format!("{other}\n")), false),
+                        // A chat cell that got no answer is a failed cell: a
+                        // report with a hole in it should not pass in CI.
+                        Err(e) => (Some(format!("Chat error: {e}\n")), true),
                     };
                     results.push(ExecutedBlock {
                         block,
                         output,
-                        failed: false,
+                        failed,
                     });
                     continue;
                 }

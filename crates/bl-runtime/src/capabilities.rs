@@ -643,6 +643,29 @@ pub fn doctor_report() -> String {
     }
 
     out.push('\n');
+
+    #[cfg(feature = "native")]
+    {
+        // Programs BioLang runs but does not ship. A function whose program is
+        // missing fails when it is called, so say which ones before that.
+        out.push_str("\nFile transfer and cloud storage\n-------------------------------\n");
+        out.push_str("  Built in, nothing to install: download, upload, http_get, http_post, ftp_*\n");
+        for tool in crate::transfer::EXTERNAL_TOOLS {
+            let found = crate::transfer::program_on_path(tool.program);
+            out.push_str(&format!(
+                "  [{}]  {:<13} {}\n",
+                if found { "ok" } else { "--" },
+                tool.program,
+                tool.functions.join(", ")
+            ));
+            if !found {
+                out.push_str(&format!(
+                    "          - not found: install {} and put it on PATH\n",
+                    tool.package
+                ));
+            }
+        }
+    }
     out
 }
 

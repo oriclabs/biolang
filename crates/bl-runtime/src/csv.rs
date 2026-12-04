@@ -23,6 +23,33 @@ pub fn try_fetch_url(url: &str) -> Option<std::result::Result<String, String>> {
     })
 }
 
+/// Fetch a URL as text: through the browser's hook when one is installed,
+/// directly otherwise. `None` only where neither exists (a build with no
+/// network of its own and no hook).
+///
+/// `try_fetch_url` alone is not enough for a builtin that needs the web: the
+/// hook exists only in the browser, so a caller that stops there works in the
+/// Workbench and reports "no fetch hook available" in the CLI.
+pub fn fetch_url_text(url: &str) -> Option<std::result::Result<String, String>> {
+    if let Some(result) = try_fetch_url(url) {
+        return Some(result);
+    }
+    #[cfg(feature = "native")]
+    {
+        Some(
+            crate::http::shared_agent()
+                .get(url)
+                .call()
+                .map_err(|e| e.to_string())
+                .and_then(|response| response.into_string().map_err(|e| e.to_string())),
+        )
+    }
+    #[cfg(not(feature = "native"))]
+    {
+        None
+    }
+}
+
 pub fn csv_builtin_list() -> Vec<(&'static str, Arity)> {
     vec![
         ("csv", Arity::Range(1, 2)),
@@ -767,5 +794,39 @@ mod tests {
         assert_eq!(table.rows[0][1], Value::Int(452));
         assert_eq!(table.rows[0][2], Value::Str("tumor, suppressor".into()));
         assert_eq!(table.rows[1][0], Value::Str("TP53".into()));
+    }
+
+    #[test]
+    fn a_url_is_fetched_directly_when_no_browser_hook_is_installed() {
+        use std::io::{Read, Write};
+        // A one-shot local server: the native CLI has no fetch hook, and the
+        // builtins that resolve identifiers online must still reach the web.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = [0u8; 1024];
+            let _ = stream.read(&mut request);
+            let body = "{\"ok\":true}";
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            )
+            .unwrap();
+        });
+
+        set_fetch_hook(None);
+        let fetched = fetch_url_text(&format!("http://127.0.0.1:{port}/x"));
+        server.join().unwrap();
+        assert_eq!(fetched, Some(Ok("{\"ok\":true}".to_string())));
+    }
+
+    #[test]
+    fn the_browser_hook_is_used_when_one_is_installed() {
+        set_fetch_hook(Some(Arc::new(|url| Ok(format!("hooked {url}")))));
+        let fetched = fetch_url_text("https://example.invalid/data");
+        set_fetch_hook(None);
+        assert_eq!(fetched, Some(Ok("hooked https://example.invalid/data".to_string())));
     }
 }

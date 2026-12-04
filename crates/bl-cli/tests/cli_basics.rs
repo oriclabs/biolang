@@ -103,3 +103,66 @@ fn running_a_folder_says_it_is_a_folder() {
     assert!(shown.contains("'scripts' is a folder"), "{shown}");
     assert!(!shown.contains("did you mean"), "{shown}");
 }
+
+#[test]
+fn a_notebook_whose_chat_cell_fails_exits_nonzero() {
+    let directory = tempfile::tempdir().unwrap();
+    fs::write(
+        directory.path().join("chat.bl.md"),
+        "```biolang
+# @chat
+Summarise this run.
+```
+",
+    )
+    .unwrap();
+
+    // No provider configured, so the chat call cannot succeed.
+    let output = bl(directory.path())
+        .args(["notebook", "chat.bl.md"])
+        .env_remove("ANTHROPIC_API_KEY")
+        .env_remove("OPENAI_API_KEY")
+        .env_remove("OLLAMA_MODEL")
+        .env_remove("LLM_BASE_URL")
+        .output()
+        .unwrap();
+
+    assert_eq!(output.status.code(), Some(1), "{}", text(&output));
+}
+
+#[test]
+fn doctor_lists_the_programs_the_transfer_functions_need() {
+    let directory = tempfile::tempdir().unwrap();
+
+    let output = bl(directory.path()).arg("doctor").output().unwrap();
+
+    let shown = text(&output);
+    assert!(shown.contains("File transfer and cloud storage"), "{shown}");
+    for program in ["aws", "gsutil", "rsync", "ascp", "prefetch"] {
+        assert!(shown.contains(program), "{program} missing from:\n{shown}");
+    }
+    assert!(shown.contains("s3_download"), "{shown}");
+}
+
+#[test]
+fn run_warns_before_starting_when_a_needed_program_is_missing() {
+    let directory = tempfile::tempdir().unwrap();
+    fs::write(
+        directory.path().join("sync.bl"),
+        "println(\"started\")\nif false {\n    s3_download(\"s3://bucket/key\")\n}\n",
+    )
+    .unwrap();
+
+    // An empty PATH: no helper program can be found.
+    let output = bl(directory.path())
+        .args(["run", "sync.bl"])
+        .env("PATH", directory.path())
+        .output()
+        .unwrap();
+
+    let shown = text(&output);
+    assert!(output.status.success(), "{shown}");
+    assert!(shown.contains("s3_download()"), "{shown}");
+    assert!(shown.contains("the AWS CLI"), "{shown}");
+    assert!(shown.contains("started"), "{shown}");
+}

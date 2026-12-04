@@ -13,10 +13,11 @@ fn program(source: &str) -> bl_core::ast::Program {
     parsed.program
 }
 
-fn module_path(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("bl-import-retry-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    dir.join(name)
+/// A module file in a folder that is removed when the test ends.
+fn module_path(name: &str) -> (tempfile::TempDir, std::path::PathBuf) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(name);
+    (dir, path)
 }
 
 fn import_and_call(interpreter: &mut Interpreter, path: &std::path::Path) -> bl_core::error::Result<Value> {
@@ -26,7 +27,7 @@ fn import_and_call(interpreter: &mut Interpreter, path: &std::path::Path) -> bl_
 
 #[test]
 fn a_module_with_a_syntax_error_can_be_imported_again_once_fixed() {
-    let path = module_path("syntax.bl");
+    let (_dir, path) = module_path("syntax.bl");
     let mut interpreter = Interpreter::new();
 
     std::fs::write(&path, "fn answer( {").unwrap();
@@ -40,7 +41,7 @@ fn a_module_with_a_syntax_error_can_be_imported_again_once_fixed() {
 
 #[test]
 fn a_module_that_could_not_be_lexed_can_be_imported_again_once_fixed() {
-    let path = module_path("lex.bl");
+    let (_dir, path) = module_path("lex.bl");
     let mut interpreter = Interpreter::new();
 
     std::fs::write(&path, "fn answer() { \"unterminated }").unwrap();
@@ -52,7 +53,7 @@ fn a_module_that_could_not_be_lexed_can_be_imported_again_once_fixed() {
 
 #[test]
 fn a_module_that_failed_while_running_can_be_imported_again_once_fixed() {
-    let path = module_path("runtime.bl");
+    let (_dir, path) = module_path("runtime.bl");
     let mut interpreter = Interpreter::new();
 
     std::fs::write(&path, "let broken = no_such_name\nfn answer() { 1 }").unwrap();

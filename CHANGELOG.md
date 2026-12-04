@@ -18,6 +18,15 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   demand, never on push. Run it by hand before a release with
   `node scripts/api-health/run.mjs --bl target/release/bl`.
 
+- **`bl doctor` lists the programs the transfer functions need.** A new
+  "File transfer and cloud storage" section shows whether `aws`, `gsutil`,
+  `rsync`, `scp`, `ascp`, `prefetch` and `fasterq-dump` are installed and
+  which functions depend on each. `download`, `upload`, the HTTP functions
+  and `ftp_*` are built in and need nothing.
+- **`bl run` warns before a script starts when a program it calls on is
+  missing**, for example `s3_download()` without the AWS CLI, instead of
+  failing when the call is reached.
+
 ### Changed
 
 - **Ctrl+C in the REPL now says how to leave, and a second press leaves.** It
@@ -36,6 +45,25 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **`import` now obeys the file-access policy.** A script run from a URL is
+  confined to its working folder, but `import` read any file on the machine.
+  It is now confined like every other file read, and needs the file-read
+  capability.
+- **`resolve`, `liftover`, `fetch_sra` and `blast_remote` work in the CLI.**
+  They only knew how to reach the network in the browser and reported "no
+  fetch hook available" everywhere else.
+- **Three `bio_fetch` entries pointed at files that no longer exist**
+  (`bwa_hg38`, `test_fastq`, `test_bam`). The small test files are now
+  pinned to a release rather than a branch.
+- **A failed `ftp_download` no longer leaves an empty file** that looks like
+  a finished download.
+- **A missing helper program is reported by name with what to install.** It
+  used to read "'aws' not found — program not found", followed by a hint
+  about relative file paths.
+- **A rejected or rate-limited LLM key says so** and names the environment
+  variable to check, instead of a bare "status code 401".
+- **A notebook whose `@chat` cell gets no answer now exits with status 1**,
+  like any other failed cell.
 - **API clients that had stopped working, or never did, work again.** Each
   was checked against the live service.
   - `biomart_query` failed its TLS handshake: the Ensembl mirror it used is

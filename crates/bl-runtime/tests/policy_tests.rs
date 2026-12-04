@@ -217,3 +217,41 @@ fn a_program_named_in_an_option_needs_the_subprocess_capability() {
         r#"sc_pca(matrix([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]]), 2, true, {solver: "external", external_provider: "definitely-not-a-program"})"#,
     );
 }
+
+/// A folder holding `inside/mod.bl` and, beside it, `outside.bl`.
+fn import_fixture() -> (tempfile::TempDir, PathBuf, String, String) {
+    let directory = tempfile::tempdir().unwrap();
+    let inside = directory.path().join("inside");
+    std::fs::create_dir_all(&inside).unwrap();
+    std::fs::write(inside.join("mod.bl"), "let answer = 42").unwrap();
+    std::fs::write(directory.path().join("outside.bl"), "let secret = 7").unwrap();
+    let as_text = |path: PathBuf| path.to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/");
+    let module = as_text(inside.join("mod.bl"));
+    let outside = as_text(directory.path().join("outside.bl"));
+    (directory, inside, module, outside)
+}
+
+#[test]
+fn an_import_from_outside_the_file_root_is_denied() {
+    let (_directory, inside, _module, outside) = import_fixture();
+    let policy = Policy::restricted().with_fs_root(inside);
+    let error = with_policy(policy, || run(&format!("import \"{outside}\" as m"))).unwrap_err();
+    assert_eq!(error.kind, ErrorKind::PermissionDenied, "{error}");
+}
+
+#[test]
+fn an_import_from_inside_the_file_root_is_allowed() {
+    let (_directory, inside, module, _outside) = import_fixture();
+    let policy = Policy::restricted().with_fs_root(inside);
+    let value = with_policy(policy, || run(&format!("import \"{module}\" as m
+m.answer")));
+    assert!(value.is_ok(), "{value:?}");
+}
+
+#[test]
+fn an_import_needs_the_file_read_capability() {
+    let (_directory, _inside, module, _outside) = import_fixture();
+    let error =
+        with_policy(Policy::nothing(), || run(&format!("import \"{module}\" as m"))).unwrap_err();
+    assert_eq!(error.kind, ErrorKind::PermissionDenied, "{error}");
+}

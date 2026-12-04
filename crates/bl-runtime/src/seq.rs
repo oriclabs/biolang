@@ -803,7 +803,7 @@ fn url_encode(s: &str) -> String {
 }
 
 fn fetch_json(url: &str) -> Result<serde_json::Value> {
-    if let Some(result) = crate::csv::try_fetch_url(url) {
+    if let Some(result) = crate::csv::fetch_url_text(url) {
         let text = result.map_err(|e| {
             BioLangError::runtime(
                 ErrorKind::IOError,
@@ -2853,7 +2853,7 @@ fn builtin_blast_remote(args: &[Value]) -> Result<Value> {
     );
 
     // Try to submit and parse the RID
-    if let Some(result) = crate::csv::try_fetch_url(&submit_url) {
+    if let Some(result) = crate::csv::fetch_url_text(&submit_url) {
         match result {
             Ok(text) => {
                 // Parse RID from the response (HTML/text format)

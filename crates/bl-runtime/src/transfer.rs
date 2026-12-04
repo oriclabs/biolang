@@ -118,6 +118,177 @@ fn filename_from_url(url: &str) -> String {
     path.rsplit('/').next().unwrap_or("download").to_string()
 }
 
+/// A program some transfer builtins hand the work to. BioLang does not ship
+/// these, so a function listed here works only where the program is installed.
+pub struct ExternalTool {
+    /// The executable looked up on PATH.
+    pub program: &'static str,
+    /// What it is called where people install it from.
+    pub package: &'static str,
+    /// The builtins that run it.
+    pub functions: &'static [&'static str],
+}
+
+/// Every program a transfer builtin shells out to. `ftp_*`, `download`,
+/// `upload` and the HTTP functions are built in and are not here.
+pub const EXTERNAL_TOOLS: &[ExternalTool] = &[
+    ExternalTool {
+        program: "aws",
+        package: "the AWS CLI",
+        functions: &["s3_download", "s3_upload", "s3_list"],
+    },
+    ExternalTool {
+        program: "gsutil",
+        package: "the Google Cloud CLI (gsutil)",
+        functions: &["gcs_download", "gcs_upload"],
+    },
+    ExternalTool {
+        program: "rsync",
+        package: "rsync",
+        functions: &["rsync"],
+    },
+    ExternalTool {
+        program: "scp",
+        package: "an OpenSSH client (scp)",
+        functions: &["scp", "sftp_download", "sftp_upload"],
+    },
+    ExternalTool {
+        program: "ascp",
+        package: "IBM Aspera Connect (ascp)",
+        functions: &["aspera_download"],
+    },
+    ExternalTool {
+        program: "prefetch",
+        package: "the NCBI SRA Toolkit",
+        functions: &["sra_prefetch"],
+    },
+    ExternalTool {
+        program: "fasterq-dump",
+        package: "the NCBI SRA Toolkit",
+        functions: &["sra_fastq"],
+    },
+];
+
+/// The program a builtin needs, if it needs one.
+pub fn external_tool_for(function: &str) -> Option<&'static ExternalTool> {
+    EXTERNAL_TOOLS
+        .iter()
+        .find(|tool| tool.functions.contains(&function))
+}
+
+/// Whether `program` is in one of the folders of `path`. Looks for the file
+/// and does not run it: asking a program for its version to see whether it
+/// exists is slow, and some print a browser prompt or a licence instead.
+fn program_in(path: &std::ffi::OsStr, program: &str) -> bool {
+    let extensions: &[&str] = if cfg!(windows) {
+        &[".exe", ".cmd", ".bat", ""]
+    } else {
+        &[""]
+    };
+    std::env::split_paths(path).any(|folder| {
+        extensions
+            .iter()
+            .any(|extension| folder.join(format!("{program}{extension}")).is_file())
+    })
+}
+
+/// Whether `program` can be found on this process's PATH.
+pub fn program_on_path(program: &str) -> bool {
+    std::env::var_os("PATH").is_some_and(|path| program_in(&path, program))
+}
+
+/// One line per missing program that `source` calls on, naming the calls.
+///
+/// The source is lexed, so a function named in a string or a comment is not
+/// counted, and a call is a name followed by `(`. A call reached through a
+/// variable is not seen, which is why this warns and the builtin itself still
+/// reports the missing program when it runs.
+pub fn missing_tool_warnings(source: &str, available: &dyn Fn(&str) -> bool) -> Vec<String> {
+    let Ok(tokens) = bl_lexer::Lexer::new(source).tokenize() else {
+        return Vec::new();
+    };
+    let mut called: Vec<&str> = Vec::new();
+    for pair in tokens.windows(2) {
+        let bl_lexer::TokenKind::Ident(name) = &pair[0].kind else {
+            continue;
+        };
+        if matches!(pair[1].kind, bl_lexer::TokenKind::LParen) && !called.contains(&name.as_str()) {
+            called.push(name.as_str());
+        }
+    }
+    EXTERNAL_TOOLS
+        .iter()
+        .filter(|tool| !available(tool.program))
+        .filter_map(|tool| {
+            let calls: Vec<String> = tool
+                .functions
+                .iter()
+                .filter(|function| called.contains(function))
+                .map(|function| format!("{function}()"))
+                .collect();
+            if calls.is_empty() {
+                return None;
+            }
+            Some(format!(
+                "{} {} {}, and '{}' is not installed or is not on your PATH.",
+                calls.join(", "),
+                if calls.len() == 1 { "needs" } else { "need" },
+                tool.package,
+                tool.program
+            ))
+        })
+        .collect()
+}
+
+/// What to say when a transfer builtin's helper program is absent: which
+/// program, and what it is called where people install it from.
+fn missing_tool_message(func: &str, cmd: &str) -> String {
+    let package = EXTERNAL_TOOLS
+        .iter()
+        .find(|tool| tool.program == cmd)
+        .map_or(cmd, |tool| tool.package);
+    format!(
+        "{func}() needs {package}, and '{cmd}' is not installed or is not on your PATH. Install it and try again; `bl doctor` lists what this machine has."
+    )
+}
+
+/// A file being downloaded. Dropped before `keep()`, it is deleted, so a
+/// transfer that fails does not leave an empty or truncated file that looks
+/// like a finished download.
+struct PartialFile {
+    path: std::path::PathBuf,
+    file: Option<std::fs::File>,
+    keep: bool,
+}
+
+impl PartialFile {
+    fn create(path: &std::path::Path) -> std::io::Result<Self> {
+        Ok(Self {
+            path: path.to_path_buf(),
+            file: Some(std::fs::File::create(path)?),
+            keep: false,
+        })
+    }
+
+    fn file(&mut self) -> &mut std::fs::File {
+        self.file.as_mut().expect("open until dropped")
+    }
+
+    fn keep(mut self) {
+        self.keep = true;
+    }
+}
+
+impl Drop for PartialFile {
+    fn drop(&mut self) {
+        // Close before deleting: Windows refuses to remove an open file.
+        self.file.take();
+        if !self.keep {
+            let _ = std::fs::remove_file(&self.path);
+        }
+    }
+}
+
 /// Run a subprocess with live stderr output and return (stdout, exit_code).
 fn run_with_progress(cmd: &str, args: &[&str], func: &str) -> Result<(String, i32)> {
     let child = Command::new(cmd)
@@ -126,11 +297,15 @@ fn run_with_progress(cmd: &str, args: &[&str], func: &str) -> Result<(String, i3
         .stderr(std::process::Stdio::inherit()) // live progress
         .spawn()
         .map_err(|e| {
-            BioLangError::runtime(
-                ErrorKind::IOError,
-                format!("{func}(): '{}' not found — {e}", cmd),
-                None,
-            )
+            if e.kind() == std::io::ErrorKind::NotFound {
+                BioLangError::runtime(ErrorKind::IOError, missing_tool_message(func, cmd), None)
+            } else {
+                BioLangError::runtime(
+                    ErrorKind::IOError,
+                    format!("{func}(): could not start '{cmd}': {e}"),
+                    None,
+                )
+            }
         })?;
 
     let output = child.wait_with_output().map_err(|e| {
@@ -256,7 +431,7 @@ fn builtin_ftp_download(args: Vec<Value>) -> Result<Value> {
     );
 
     // Stream the file with progress
-    let mut file = std::fs::File::create(&local_path).map_err(|e| {
+    let mut partial = PartialFile::create(std::path::Path::new(&local_path)).map_err(|e| {
         BioLangError::runtime(
             ErrorKind::IOError,
             format!("ftp_download() cannot create file: {e}"),
@@ -287,7 +462,7 @@ fn builtin_ftp_download(args: Vec<Value>) -> Result<Value> {
         if n == 0 {
             break;
         }
-        file.write_all(&buf[..n]).map_err(|e| {
+        partial.file().write_all(&buf[..n]).map_err(|e| {
             BioLangError::runtime(
                 ErrorKind::IOError,
                 format!("ftp_download() write error: {e}"),
@@ -314,6 +489,7 @@ fn builtin_ftp_download(args: Vec<Value>) -> Result<Value> {
     // Finalize transfer
     let _ = ftp.finalize_retr_stream(reader);
     let _ = ftp.quit();
+    partial.keep();
 
     if last_print > 0 {
         eprintln!(
@@ -1014,5 +1190,97 @@ mod tests {
         assert!(format_bytes(1024).contains("KB"));
         assert!(format_bytes(1_048_576).contains("MB"));
         assert!(format_bytes(1_073_741_824).contains("GB"));
+    }
+
+    #[test]
+    fn a_missing_helper_program_is_named_with_what_to_install() {
+        let message = missing_tool_message("s3_download", "aws");
+        assert!(message.contains("'aws' is not installed"), "{message}");
+        assert!(message.contains("AWS CLI"), "{message}");
+        // The wording must not trip the hint written for a missing data file.
+        let hints = bl_core::hints::suggest(&ErrorKind::IOError, &message);
+        assert!(
+            hints.iter().all(|hint| !hint.text.contains("relative paths")),
+            "{:?}",
+            hints.iter().map(|hint| &hint.text).collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn a_download_that_fails_leaves_no_empty_file_behind() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("reads.fastq.gz");
+        {
+            let _partial = PartialFile::create(&path).unwrap();
+            assert!(path.exists());
+        }
+        assert!(!path.exists(), "an abandoned download was left on disk");
+    }
+
+    #[test]
+    fn a_download_that_completes_is_kept() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("reads.fastq.gz");
+        let partial = PartialFile::create(&path).unwrap();
+        partial.keep();
+        assert!(path.exists());
+    }
+
+    #[test]
+    fn every_function_that_shells_out_names_its_program() {
+        for (function, program) in [
+            ("s3_download", "aws"),
+            ("s3_upload", "aws"),
+            ("s3_list", "aws"),
+            ("gcs_download", "gsutil"),
+            ("gcs_upload", "gsutil"),
+            ("rsync", "rsync"),
+            ("scp", "scp"),
+            ("sftp_download", "scp"),
+            ("sftp_upload", "scp"),
+            ("aspera_download", "ascp"),
+            ("sra_prefetch", "prefetch"),
+            ("sra_fastq", "fasterq-dump"),
+        ] {
+            let tool = external_tool_for(function)
+                .unwrap_or_else(|| panic!("{function} has no entry in EXTERNAL_TOOLS"));
+            assert_eq!(tool.program, program, "{function}");
+        }
+        // FTP is built in and needs nothing installed.
+        assert!(external_tool_for("ftp_download").is_none());
+        assert!(external_tool_for("download").is_none());
+    }
+
+    #[test]
+    fn a_script_is_warned_about_each_missing_program_once() {
+        let source = "let a = s3_download(\"s3://bucket/a\")\nlet b = s3_list(\"s3://bucket/\")\nrsync(\"x\", \"y\")\n";
+        let warnings = missing_tool_warnings(source, &|program| program == "rsync");
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert!(warnings[0].contains("s3_download()"), "{warnings:?}");
+        assert!(warnings[0].contains("s3_list()"), "{warnings:?}");
+        assert!(warnings[0].contains("the AWS CLI"), "{warnings:?}");
+        assert!(warnings[0].contains("'aws'"), "{warnings:?}");
+    }
+
+    #[test]
+    fn a_function_named_only_in_a_string_or_comment_is_not_warned_about() {
+        let source = "# s3_download(\"x\") would need aws\nprintln(\"gcs_upload(a, b)\")\n";
+        assert!(missing_tool_warnings(source, &|_| false).is_empty());
+    }
+
+    #[test]
+    fn nothing_is_said_when_the_programs_are_installed() {
+        let source = "s3_download(\"s3://bucket/a\")\n";
+        assert!(missing_tool_warnings(source, &|_| true).is_empty());
+    }
+
+    #[test]
+    fn a_program_is_found_on_the_path_without_being_run() {
+        let directory = tempfile::tempdir().unwrap();
+        let name = if cfg!(windows) { "blprobe.exe" } else { "blprobe" };
+        std::fs::write(directory.path().join(name), b"").unwrap();
+        let path = std::env::join_paths([directory.path()]).unwrap();
+        assert!(program_in(&path, "blprobe"));
+        assert!(!program_in(&path, "blprobe-absent"));
     }
 }
