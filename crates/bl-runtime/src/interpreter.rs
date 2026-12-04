@@ -1125,10 +1125,7 @@ impl Interpreter {
         import_path: &str,
         span: Option<bl_core::span::Span>,
     ) -> Result<PathBuf> {
-        let home_dir = std::env::var("USERPROFILE")
-            .or_else(|_| std::env::var("HOME"))
-            .map(PathBuf::from)
-            .ok();
+        let home_dir = crate::policy::user_home();
         let biolang_dir = home_dir.as_ref().map(|h| h.join(".biolang"));
 
         // Handle std/ and pkg/ prefixes

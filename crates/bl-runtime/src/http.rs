@@ -16,7 +16,9 @@ pub(crate) fn shared_agent() -> &'static ureq::Agent {
         if let Some(proxy) = proxy_from_env() {
             builder = builder.proxy(proxy);
         }
-        builder.build()
+        // Each redirect is put to the policy before it is followed, so an
+        // allowed host cannot hand the request on to one that is not.
+        bl_apis::client::with_checked_redirects(builder, crate::policy::guard_api_request)
     })
 }
 
@@ -248,18 +250,10 @@ fn builtin_unzip(args: Vec<Value>) -> Result<Value> {
             continue;
         }
         let out_path = std::path::Path::new(&dest).join(&leaf);
-        let mut bytes = Vec::new();
-        member.read_to_end(&mut bytes).map_err(|e| {
+        copy_capped(&mut member, &out_path, MAX_ARCHIVE_MEMBER_BYTES).map_err(|e| {
             BioLangError::runtime(
                 ErrorKind::IOError,
-                format!("unzip(): reading {name}: {e}"),
-                None,
-            )
-        })?;
-        std::fs::write(&out_path, &bytes).map_err(|e| {
-            BioLangError::runtime(
-                ErrorKind::IOError,
-                format!("unzip(): writing {}: {e}", out_path.display()),
+                format!("unzip(): extracting {name} to {}: {e}", out_path.display()),
                 None,
             )
         })?;
@@ -286,6 +280,11 @@ fn builtin_download(args: Vec<Value>) -> Result<Value> {
         require_str(&args[1], "download")?
     } else {
         let filename = crate::transfer::filename_from_url(url);
+        // Asked before the folder is made: a refused download leaves nothing.
+        crate::policy::check_write_path(
+            "download()",
+            &format!("{}/{filename}", data_dir_path("downloads")),
+        )?;
         let dir = default_data_dir("downloads");
         path_owned = format!("{dir}/{filename}");
         &path_owned
@@ -295,16 +294,46 @@ fn builtin_download(args: Vec<Value>) -> Result<Value> {
 }
 
 /// Default data directory under ~/.biolang/<subdir>/
-fn default_data_dir(subdir: &str) -> String {
+/// Where `subdir` of the data folder is, without creating it.
+fn data_dir_path(subdir: &str) -> String {
     let base = std::env::var("BIOLANG_DATA_DIR").unwrap_or_else(|_| {
         let home = std::env::var("USERPROFILE")
             .or_else(|_| std::env::var("HOME"))
             .unwrap_or_else(|_| ".".to_string());
         format!("{home}/.biolang")
     });
-    let dir = format!("{base}/{subdir}");
+    format!("{base}/{subdir}")
+}
+
+fn default_data_dir(subdir: &str) -> String {
+    let dir = data_dir_path(subdir);
     let _ = std::fs::create_dir_all(&dir);
     dir
+}
+
+/// The most one archive member may unpack to. Far above any reference genome
+/// or index, and low enough that a few kilobytes of zip cannot fill a disk.
+const MAX_ARCHIVE_MEMBER_BYTES: u64 = 64 * 1024 * 1024 * 1024;
+
+/// Copy `reader` to a new file at `out_path`, stopping with an error (and no
+/// file) once more than `limit` bytes have come out of it. Streams, so the
+/// member is never held in memory.
+fn copy_capped(
+    reader: &mut impl std::io::Read,
+    out_path: &std::path::Path,
+    limit: u64,
+) -> std::io::Result<u64> {
+    let mut file = std::fs::File::create(out_path)?;
+    let copied = std::io::copy(&mut std::io::Read::take(&mut *reader, limit.saturating_add(1)), &mut file)?;
+    drop(file);
+    if copied > limit {
+        let _ = std::fs::remove_file(out_path);
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!("it unpacks to more than {limit} bytes"),
+        ));
+    }
+    Ok(copied)
 }
 
 fn download_with_progress(url: &str, path: &str, func: &str) -> Result<Value> {
@@ -313,6 +342,9 @@ fn download_with_progress(url: &str, path: &str, func: &str) -> Result<Value> {
     if func == "download" {
         crate::policy::check_write_path("download()", path)?;
     }
+    // `bio_fetch` and `ref_genome` choose the address themselves, so the gate
+    // on the builtin's arguments never saw it.
+    crate::policy::check_request(url)?;
     let resp = shared_agent().get(url).call().map_err(|e| {
         BioLangError::runtime(ErrorKind::IOError, format!("{func}() failed: {e}"), None)
     })?;
@@ -841,5 +873,35 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn a_download_to_a_host_outside_the_allowed_list_is_refused_before_connecting() {
+        use crate::policy::{with_policy, Policy};
+        let directory = tempfile::tempdir().unwrap();
+        let target = directory.path().join("x.bin");
+        let policy = Policy::restricted().with_net_hosts(["example.org".to_string()]);
+        // Nothing listens on port 1: an unchecked request fails as an I/O error.
+        for func in ["bio_fetch", "ref_genome", "download"] {
+            let error = with_policy(policy.clone(), || {
+                download_with_progress("http://127.0.0.1:1/x.bin", &target.to_string_lossy(), func)
+            })
+            .unwrap_err();
+            assert_eq!(error.kind, ErrorKind::PermissionDenied, "{func}: {error}");
+        }
+    }
+
+    #[test]
+    fn an_archive_member_larger_than_the_limit_is_not_written() {
+        let directory = tempfile::tempdir().unwrap();
+        let small = directory.path().join("small.txt");
+        let mut reader = std::io::Cursor::new(vec![b'a'; 10]);
+        assert_eq!(copy_capped(&mut reader, &small, 10).unwrap(), 10);
+        assert_eq!(std::fs::read(&small).unwrap().len(), 10);
+
+        let large = directory.path().join("large.txt");
+        let mut reader = std::io::Cursor::new(vec![b'a'; 1000]);
+        assert!(copy_capped(&mut reader, &large, 10).is_err());
+        assert!(!large.exists(), "the oversized member was left on disk");
     }
 }

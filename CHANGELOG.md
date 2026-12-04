@@ -45,6 +45,24 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- **A confined script can no longer open a database outside its folder.**
+  `sqlite("file:///...")` named a file in address form, which the path check
+  skipped as a URL and SQLite then opened. Under a confined policy SQLite now
+  reads its argument as a plain file name, and every file builtin refuses a
+  `file:` address.
+- **`--allow-host` now holds across redirects and for addresses BioLang
+  chooses.** Each redirect is put to the policy before it is followed, in the
+  HTTP builtins and in every API client, so an allowed host cannot pass a
+  request on to one that is not allowed. `bio_fetch` and `ref_genome` check
+  the address they download from.
+- `bl install --git` refuses a host that begins with `-` and a branch name
+  containing control characters.
+- `unzip` writes each member straight to disk instead of holding it in
+  memory, and stops at 64 GiB per member.
+- A refused one-argument `download()` no longer creates `~/.biolang/downloads`.
+- The import check and the module resolver now find the home folder the same
+  way, so they agree on where installed packages live when `USERPROFILE` is
+  overridden on Windows.
 - **`download()` and `ftp_download()` could write outside the downloads
   folder.** With no destination given, the file name came straight from the
   address, and on Windows a name containing `..\` was followed. The name is

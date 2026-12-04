@@ -43,7 +43,7 @@ What the restricted policy does not do, so that nobody relies on it for more:
   untrusted code in a folder that holds nothing private.
 - It does not filter addresses. A remote script can reach `localhost`, private
   network ranges and cloud metadata addresses. `--allow-host` narrows the hosts
-  a script may name, but redirects from an allowed host are followed.
+  a script may reach, and a redirect is followed only to a host on that list.
 - `--allow env` on its own is enough to leak a secret, for the first reason
   above. Grant it only to a script you have read.
 - `chat()` and `chat_code()` send the prompt to an LLM provider with your key,

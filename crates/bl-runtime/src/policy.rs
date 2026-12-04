@@ -255,6 +255,27 @@ fn takes_text_or_path(name: &str) -> bool {
     )
 }
 
+/// Whether a string names a local file in address form: `file:` in any case,
+/// with or without the slashes.
+fn is_file_address(value: &str) -> bool {
+    value
+        .trim_start()
+        .get(..5)
+        .is_some_and(|scheme| scheme.eq_ignore_ascii_case("file:"))
+}
+
+/// The user's home folder, found the way module resolution finds it, so the
+/// import check and the resolver agree on where installed code lives. They
+/// once did not: one read `USERPROFILE`, the other asked Windows directly.
+#[cfg(feature = "native")]
+pub(crate) fn user_home() -> Option<PathBuf> {
+    std::env::var_os("USERPROFILE")
+        .or_else(|| std::env::var_os("HOME"))
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+        .or_else(dirs::home_dir)
+}
+
 /// Whether a string argument is a URL: a scheme, `://`, and no whitespace.
 /// Stricter than [`url_host`], which is only handed strings already known to
 /// be addresses; this one is asked about file contents and patterns too.
@@ -465,7 +486,7 @@ impl Policy {
         // use the standard library or an installed package would be useless,
         // and it cannot write to these folders.
         #[cfg(feature = "native")]
-        if let Some(home) = dirs::home_dir() {
+        if let Some(home) = user_home() {
             for folder in ["stdlib", "packages", "bundled-packages"] {
                 let installed = home.join(".biolang").join(folder);
                 let canonical = installed.canonicalize().unwrap_or_else(|_| installed.clone());
@@ -510,6 +531,21 @@ impl Policy {
         let text_or_path = takes_text_or_path(name);
         for arg in args {
             let Value::Str(raw) = arg else { continue };
+            // `file:` names a local file in address form. SQLite and some
+            // readers accept it, the host check has no host to look at, and
+            // read as a path it looks like a harmless relative name. Under
+            // confinement it is refused, whatever follows the colon.
+            if is_file_address(raw) && !(text_or_path && raw.contains(char::is_whitespace)) {
+                return Err(BioLangError::runtime(
+                    ErrorKind::PermissionDenied,
+                    format!(
+                        "{name}() was given a file: address ('{raw}'): the {} policy confines file access to {}, so name the file by a plain path inside it. Re-run with --trust to lift the restriction.",
+                        self.label,
+                        root.display()
+                    ),
+                    None,
+                ));
+            }
             // A URL is the host check's business, not a path.
             if is_url(raw) || !escapes(root, raw) {
                 continue;

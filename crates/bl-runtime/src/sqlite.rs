@@ -111,7 +111,21 @@ fn builtin_sqlite(args: Vec<Value>) -> Result<Value> {
         }
     };
 
-    let conn = Connection::open(&path).map_err(sql_err)?;
+    // rusqlite turns URI names on by default, and then "file:/elsewhere.db"
+    // opens a file whose real path the policy never saw. A confined script's
+    // name is read as a file name and nothing else.
+    let conn = if crate::policy::confines_files() {
+        use rusqlite::OpenFlags;
+        Connection::open_with_flags(
+            &path,
+            OpenFlags::SQLITE_OPEN_READ_WRITE
+                | OpenFlags::SQLITE_OPEN_CREATE
+                | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )
+    } else {
+        Connection::open(&path)
+    }
+    .map_err(sql_err)?;
     // `sql()` runs whatever statement it is given, and ATTACH and VACUUM INTO
     // name files of their own. Under a confined policy, allow no second
     // database, so the one file the policy approved is the only one reachable.

@@ -307,3 +307,45 @@ fn a_confined_script_can_still_import_an_installed_package() {
 fn dirs_home() -> Option<PathBuf> {
     std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from)
 }
+
+#[test]
+fn a_confined_script_cannot_open_a_database_by_file_address() {
+    let directory = tempfile::tempdir().unwrap();
+    let inside = directory.path().join("inside");
+    std::fs::create_dir_all(&inside).unwrap();
+    let outside = directory
+        .path()
+        .join("outside.db")
+        .to_string_lossy()
+        .replace(std::path::MAIN_SEPARATOR, "/");
+    run(&format!("let db = sqlite(\"{outside}\")\nsql(db, \"CREATE TABLE t (x)\")")).unwrap();
+
+    let policy = Policy::restricted().with_fs_root(inside);
+    for address in [
+        format!("file:///{}", outside.trim_start_matches('/')),
+        format!("file:{outside}"),
+        format!("FILE:///{}", outside.trim_start_matches('/')),
+        format!("file://localhost/{}", outside.trim_start_matches('/')),
+    ] {
+        let script = format!("let db = sqlite(\"{address}\")\nsql(db, \"SELECT count(*) FROM t\")");
+        match with_policy(policy.clone(), || run(&script)) {
+            Err(error) => assert_eq!(error.kind, ErrorKind::PermissionDenied, "{address}: {error}"),
+            Ok(value) => panic!("{address} was opened and returned {value}"),
+        }
+    }
+}
+
+#[test]
+fn a_confined_script_cannot_name_a_file_by_address_to_any_builtin() {
+    let policy = Policy::restricted().with_fs_root(root());
+    for name in ["read_text", "read_csv", "write_text", "sqlite"] {
+        let error = policy
+            .check(name, &[Value::Str("file:///etc/passwd".into())])
+            .unwrap_err();
+        assert_eq!(error.kind, ErrorKind::PermissionDenied, "{name}: {error}");
+    }
+    // A web address is still the host check's business, not a path.
+    assert!(policy
+        .check("read_csv", &[Value::Str("https://example.org/x.csv".into())])
+        .is_ok());
+}

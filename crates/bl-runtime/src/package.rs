@@ -136,8 +136,16 @@ pub fn validate_git_source(url: &str, branch: Option<&str>) -> Result<(), String
     if url.chars().any(|c| c.is_whitespace() || c.is_control()) {
         return Err(format!("'{url}' is not an accepted git address: it contains spaces"));
     }
+    // The host comes straight after the scheme or the user name, and ssh
+    // reads a host that begins with `-` as one of its own options.
+    if url.contains("://-") || url.contains("@-") {
+        return Err(format!(
+            "'{url}' is not an accepted git address: a host cannot begin with '-'"
+        ));
+    }
     if let Some(branch) = branch {
-        if branch.is_empty() || branch.starts_with('-') || branch.chars().any(char::is_whitespace) {
+        if branch.is_empty() || branch.starts_with('-')
+            || branch.chars().any(|c| c.is_whitespace() || c.is_control()) {
             return Err(format!("'{branch}' is not a valid branch or tag name"));
         }
     }
@@ -537,5 +545,20 @@ mod tests {
         }
         assert!(validate_git_source("https://github.com/a/b.git", Some("--orphan")).is_err());
         assert!(validate_git_source("https://github.com/a/b.git", Some("v1.2")).is_ok());
+    }
+
+    #[test]
+    fn a_git_host_cannot_be_an_option_and_a_branch_cannot_hide_control_characters() {
+        for url in [
+            "git@-oProxyCommand=id:repo",
+            "ssh://-oProxyCommand=id/repo",
+            "ssh://git@-oProxyCommand=id/repo",
+            "https://-evil/repo.git",
+        ] {
+            assert!(validate_git_source(url, None).is_err(), "{url:?} was accepted");
+        }
+        assert!(validate_git_source("https://github.com/a/b.git", Some("v1\u{7}")).is_err());
+        assert!(validate_git_source("https://github.com/a/b.git", Some("v1\u{0}x")).is_err());
+        assert!(validate_git_source("git@github.com:oriclabs/x.git", Some("release-1.7")).is_ok());
     }
 }

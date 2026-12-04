@@ -2551,10 +2551,18 @@ result.aic"#;
 
 #[test]
 fn test_resolve_registered() {
-    // resolve() requires network — just verify it doesn't crash on registration
-    // It will error with "no fetch hook" but that proves it's registered
-    let result = eval_err(r#"resolve("BRCA1")"#);
-    assert!(result); // expect error (no fetch hook in tests)
+    // resolve() reaches the network, and since 1.7.1 the CLI build really
+    // makes the request. Run it under a policy that allows nothing: being
+    // refused, not unknown, proves it is registered without a request.
+    use bl_runtime::policy::{with_policy, Policy};
+    let tokens = Lexer::new(r#"resolve("BRCA1")"#).tokenize().unwrap();
+    let program = Parser::new(tokens).parse().unwrap().program;
+    let error = with_policy(Policy::nothing(), || Interpreter::new().run(&program)).unwrap_err();
+    assert_eq!(
+        error.kind,
+        bl_core::error::ErrorKind::PermissionDenied,
+        "{error}"
+    );
 }
 
 // ============================================================

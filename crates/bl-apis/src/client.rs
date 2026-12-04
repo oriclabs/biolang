@@ -25,6 +25,143 @@ fn permit(url: &str) -> Result<()> {
     }
 }
 
+/// How many redirects one request may follow.
+const MAX_REDIRECTS: usize = 5;
+
+/// Follows redirects one at a time, asking `permit` about each address first.
+///
+/// ureq follows redirects below anything a caller can see, so a check made on
+/// the address a script gave says nothing about where the request ends up: an
+/// allowed host answers 302 and the request goes on to one that is not. With
+/// this in place the agent follows nothing by itself.
+struct CheckedRedirects {
+    permit: Box<dyn Fn(&str) -> std::result::Result<(), String> + Send + Sync>,
+    follow: ureq::Agent,
+}
+
+fn refused(why: String) -> ureq::Error {
+    ureq::Error::from(std::io::Error::new(std::io::ErrorKind::PermissionDenied, why))
+}
+
+impl ureq::Middleware for CheckedRedirects {
+    fn handle(
+        &self,
+        request: ureq::Request,
+        next: ureq::MiddlewareNext,
+    ) -> std::result::Result<ureq::Response, ureq::Error> {
+        let method = request.method().to_ascii_uppercase();
+        let mut url = request.url().to_string();
+        let headers: Vec<(String, String)> = request
+            .header_names()
+            .into_iter()
+            .filter_map(|name| request.header(&name).map(|value| (name.clone(), value.to_string())))
+            .collect();
+        let mut response = next.handle(request)?;
+        for _ in 0..MAX_REDIRECTS {
+            let status = response.status();
+            if !(300..400).contains(&status) {
+                return Ok(response);
+            }
+            let Some(location) = response.header("location") else {
+                return Ok(response);
+            };
+            let target = resolve_location(&url, location);
+            if let Err(reason) = (self.permit)(&target) {
+                return Err(refused(format!(
+                    "the redirect to {} was not followed: {reason}",
+                    redact_keys(&target)
+                )));
+            }
+            // A GET or HEAD is repeated at the new address. A request with a
+            // body is repeated as a GET only where the status says to; for
+            // 307 and 308 the caller gets the redirect itself.
+            let reading = matches!(method.as_str(), "GET" | "HEAD");
+            if !reading && !matches!(status, 301 | 302 | 303) {
+                return Ok(response);
+            }
+            let same_host = authority(&url).eq_ignore_ascii_case(authority(&target));
+            let mut onward = if method == "HEAD" {
+                self.follow.head(&target)
+            } else {
+                self.follow.get(&target)
+            };
+            for (name, value) in &headers {
+                let name_lower = name.to_ascii_lowercase();
+                let carries_body = matches!(name_lower.as_str(), "content-length" | "content-type");
+                let credential = matches!(name_lower.as_str(), "authorization" | "cookie")
+                    || name_lower.contains("api-key")
+                    || name_lower.contains("token");
+                if (carries_body && !reading) || name_lower == "content-length" || (credential && !same_host) {
+                    continue;
+                }
+                onward = onward.set(name, value);
+            }
+            response = onward.call()?;
+            url = target;
+        }
+        Err(refused(format!("more than {MAX_REDIRECTS} redirects from {}", redact_keys(&url))))
+    }
+}
+
+/// Build an agent that asks `permit` about every address it is redirected to
+/// before going there, and stops with an error when the answer is no.
+pub fn with_checked_redirects(
+    builder: ureq::AgentBuilder,
+    permit: impl Fn(&str) -> std::result::Result<(), String> + Send + Sync + 'static,
+) -> ureq::Agent {
+    let mut follow = ureq::AgentBuilder::new()
+        .timeout(std::time::Duration::from_secs(30))
+        .user_agent("biolang/0.1")
+        .redirects(0);
+    if let Some(proxy) = proxy_from_env() {
+        follow = follow.proxy(proxy);
+    }
+    builder
+        .redirects(0)
+        .middleware(CheckedRedirects {
+            permit: Box::new(permit),
+            follow: follow.build(),
+        })
+        .build()
+}
+
+/// The `host[:port]` part of an address, without any user name.
+fn authority(url: &str) -> &str {
+    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let authority = &rest[..end];
+    authority.rsplit_once('@').map_or(authority, |(_, host)| host)
+}
+
+/// The address a `Location` header means, given the address that sent it.
+pub(crate) fn resolve_location(base: &str, location: &str) -> String {
+    let location = location.trim();
+    let has_scheme = location.split_once("://").is_some_and(|(scheme, _)| {
+        !scheme.is_empty()
+            && scheme
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '.' | '-'))
+    });
+    if has_scheme {
+        return location.to_string();
+    }
+    let (scheme, rest) = base.split_once("://").unwrap_or(("https", base));
+    if let Some(host_and_path) = location.strip_prefix("//") {
+        return format!("{scheme}://{host_and_path}");
+    }
+    let path_start = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let host = &rest[..path_start];
+    if location.starts_with('/') {
+        return format!("{scheme}://{host}{location}");
+    }
+    let path = rest[path_start..].split(['?', '#']).next().unwrap_or("");
+    let folder = match path.rfind('/') {
+        Some(last) => &path[..=last],
+        None => "/",
+    };
+    format!("{scheme}://{host}{folder}{location}")
+}
+
 /// Read a response body, allowing far more than ureq's default.
 ///
 /// `Response::into_string()` refuses anything over 10 MB with "response too big
@@ -56,7 +193,10 @@ impl BaseClient {
         if let Some(proxy) = proxy_from_env() {
             builder = builder.proxy(proxy);
         }
-        let agent = builder.build();
+        let agent = with_checked_redirects(builder, |url| match REQUEST_GUARD.get() {
+            Some(guard) => guard(url),
+            None => Ok(()),
+        });
 
         let mut api_keys = HashMap::new();
         for var in &["NCBI_API_KEY", "COSMIC_API_KEY"] {
@@ -262,5 +402,92 @@ mod redaction_tests {
         assert!(shown.contains("api_key=***"), "{shown}");
         assert!(shown.contains("term=x"), "{shown}");
         assert_eq!(redact_keys("https://host/path?term=x"), "https://host/path?term=x");
+    }
+}
+
+#[cfg(test)]
+mod redirect_tests {
+    use super::{resolve_location, with_checked_redirects};
+    use std::io::{Read, Write};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+
+    /// A local server that answers one request with `response` and records
+    /// that it was asked.
+    fn serve_once(response: String) -> (u16, Arc<AtomicBool>) {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let asked = Arc::new(AtomicBool::new(false));
+        let flag = asked.clone();
+        std::thread::spawn(move || {
+            if let Ok((mut stream, _)) = listener.accept() {
+                flag.store(true, Ordering::SeqCst);
+                let mut buffer = [0u8; 2048];
+                let _ = stream.read(&mut buffer);
+                let _ = stream.write_all(response.as_bytes());
+            }
+        });
+        (port, asked)
+    }
+
+    fn ok(body: &str) -> String {
+        format!(
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        )
+    }
+
+    fn redirect(to: &str) -> String {
+        format!("HTTP/1.1 302 Found\r\nLocation: {to}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+    }
+
+    #[test]
+    fn a_redirect_to_a_refused_address_is_not_followed() {
+        let (second, second_asked) = serve_once(ok("secret"));
+        let (first, _) = serve_once(redirect(&format!("http://127.0.0.1:{second}/data")));
+        let refused = format!(":{second}/");
+        let agent = with_checked_redirects(ureq::AgentBuilder::new(), move |url| {
+            if url.contains(&refused) {
+                Err("that host is not in the allowed list".to_string())
+            } else {
+                Ok(())
+            }
+        });
+
+        let error = agent
+            .get(&format!("http://127.0.0.1:{first}/start"))
+            .call()
+            .unwrap_err()
+            .to_string();
+
+        assert!(error.contains("redirect"), "{error}");
+        assert!(error.contains("not in the allowed list"), "{error}");
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        assert!(!second_asked.load(Ordering::SeqCst), "the refused address was contacted");
+    }
+
+    #[test]
+    fn a_redirect_to_an_accepted_address_is_followed() {
+        let (second, _) = serve_once(ok("moved here"));
+        let (first, _) = serve_once(redirect(&format!("http://127.0.0.1:{second}/data")));
+        let agent = with_checked_redirects(ureq::AgentBuilder::new(), |_| Ok(()));
+
+        let body = agent
+            .get(&format!("http://127.0.0.1:{first}/start"))
+            .call()
+            .unwrap()
+            .into_string()
+            .unwrap();
+
+        assert_eq!(body, "moved here");
+    }
+
+    #[test]
+    fn a_redirect_address_is_read_against_the_one_that_sent_it() {
+        let from = "https://host.example/a/b/page?x=1";
+        assert_eq!(resolve_location(from, "https://other.example/z"), "https://other.example/z");
+        assert_eq!(resolve_location(from, "/root/file"), "https://host.example/root/file");
+        assert_eq!(resolve_location(from, "sibling"), "https://host.example/a/b/sibling");
+        assert_eq!(resolve_location(from, "//cdn.example/x"), "https://cdn.example/x");
     }
 }
