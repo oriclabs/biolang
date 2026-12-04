@@ -46,7 +46,7 @@ rustc-hash = "2"
 bl-refs = { workspace = true, optional = true }
 toml = { version = "0.8", optional = true }
 dirs = { version = "5", optional = true }
-rusqlite = { version = "0.31", features = ["bundled"], optional = true }
+rusqlite = { version = "0.31", features = ["bundled", "limits"], optional = true }
 parquet = { version = "54", optional = true, default-features = false, features = ["snap"] }
 pdf-extract = { version = "0.10", optional = true }
 # PNG export: rasterises the SVG the plot builtins already produce, rather than

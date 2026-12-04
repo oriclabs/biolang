@@ -112,6 +112,12 @@ fn builtin_sqlite(args: Vec<Value>) -> Result<Value> {
     };
 
     let conn = Connection::open(&path).map_err(sql_err)?;
+    // `sql()` runs whatever statement it is given, and ATTACH and VACUUM INTO
+    // name files of their own. Under a confined policy, allow no second
+    // database, so the one file the policy approved is the only one reachable.
+    if crate::policy::confines_files() {
+        let _ = conn.set_limit(rusqlite::limits::Limit::SQLITE_LIMIT_ATTACHED, 0);
+    }
     // Enable WAL mode for better concurrent read performance
     conn.execute_batch("PRAGMA journal_mode=WAL;").ok();
 

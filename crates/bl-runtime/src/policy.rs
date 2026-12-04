@@ -159,7 +159,9 @@ pub fn required_capabilities(name: &str) -> &'static [Capability] {
 
         // ── Network, fetching ───────────────────────────────────────────────
         "http_get" => &[NetRead],
-        "chat" | "chat_code" | "llm_models" => &[NetRead],
+        // A prompt is data leaving the machine, sent with the user's key.
+        "chat" | "chat_code" => &[NetWrite],
+        "llm_models" => &[NetRead],
         // BioContainers registry queries. They fetch and return; nothing runs.
         "tool_search" | "tool_popular" | "tool_info" => &[NetRead],
         // Catalogue lookups that answer from a built-in table until asked for a
@@ -416,6 +418,31 @@ impl Policy {
         }
     }
 
+    /// Whether file access is confined to a folder.
+    pub fn confines_files(&self) -> bool {
+        self.fs_root.is_some()
+    }
+
+    /// Gate a write to a path the builtin chose itself, which the argument
+    /// check in [`Policy::check`] therefore never saw.
+    pub fn check_write_path(&self, what: &str, path: &str) -> Result<()> {
+        let Some(root) = self.fs_root.as_ref() else {
+            return Ok(());
+        };
+        if !escapes(root, path) {
+            return Ok(());
+        }
+        Err(BioLangError::runtime(
+            ErrorKind::PermissionDenied,
+            format!(
+                "{what} was denied access to '{path}': the {} policy confines file access to {}. Give a destination inside that folder, or re-run with --trust to lift the restriction.",
+                self.label,
+                root.display(),
+            ),
+            None,
+        ))
+    }
+
     /// Gate `import` of the module file at `resolved` (already canonical).
     ///
     /// An import reads a file and runs it, and it is a statement, so it never
@@ -433,6 +460,19 @@ impl Policy {
         let canonical_root = root.canonicalize().unwrap_or_else(|_| root.clone());
         if resolved.starts_with(&canonical_root) || resolved.starts_with(root) {
             return Ok(());
+        }
+        // Installed code stays importable: a confined script that could not
+        // use the standard library or an installed package would be useless,
+        // and it cannot write to these folders.
+        #[cfg(feature = "native")]
+        if let Some(home) = dirs::home_dir() {
+            for folder in ["stdlib", "packages", "bundled-packages"] {
+                let installed = home.join(".biolang").join(folder);
+                let canonical = installed.canonicalize().unwrap_or_else(|_| installed.clone());
+                if resolved.starts_with(&canonical) || resolved.starts_with(&installed) {
+                    return Ok(());
+                }
+            }
         }
         Err(BioLangError::runtime(
             ErrorKind::PermissionDenied,
@@ -638,6 +678,16 @@ pub fn check(name: &str, args: &[Value]) -> Result<()> {
 /// Gate something that is not a builtin call against the policy in force.
 pub fn require(capability: Capability, what: &str) -> Result<()> {
     CURRENT.with(|cell| cell.borrow().require(capability, what))
+}
+
+/// Gate a write to a builtin-chosen `path` against the policy in force.
+pub fn check_write_path(what: &str, path: &str) -> Result<()> {
+    CURRENT.with(|cell| cell.borrow().check_write_path(what, path))
+}
+
+/// Whether the policy in force confines file access to a folder.
+pub fn confines_files() -> bool {
+    CURRENT.with(|cell| cell.borrow().confines_files())
 }
 
 /// Gate an `import` of the module file at `resolved` against the policy in force.

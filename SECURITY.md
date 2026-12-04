@@ -35,6 +35,23 @@ Fetched code runs under a capability policy enforced at `call_builtin`
 to the working directory, network fetches allowed, and subprocesses, environment
 variables, and outbound POSTs denied until granted by name with `--allow`.
 
+What the restricted policy does not do, so that nobody relies on it for more:
+
+- It does not stop data leaving. A fetch is allowed, and a fetch carries
+  whatever the script puts in the address or the headers. A remote script can
+  read a file in the working directory and send its contents out. Run
+  untrusted code in a folder that holds nothing private.
+- It does not filter addresses. A remote script can reach `localhost`, private
+  network ranges and cloud metadata addresses. `--allow-host` narrows the hosts
+  a script may name, but redirects from an allowed host are followed.
+- `--allow env` on its own is enough to leak a secret, for the first reason
+  above. Grant it only to a script you have read.
+- `chat()` and `chat_code()` send the prompt to an LLM provider with your key,
+  so they need `--allow net-write`.
+
+These are known limits and are being narrowed; reports that go beyond them are
+welcome.
+
 This is where the interesting bugs are. In scope:
 
 - Reaching a denied capability without the matching `--allow` — a builtin that
@@ -114,8 +131,10 @@ BioLang reads API keys from the environment (`NCBI_API_KEY`, `COSMIC_API_KEY`,
 and others). Two consequences worth knowing:
 
 - `env()` is a builtin. Any fully trusted script can read every variable in your
-  environment. This is why `env` is denied by default for remote code, and why
-  granting `--allow env` does not also grant `--allow net-write`.
+  environment. This is why `env` is denied by default for remote code. Granting
+  `--allow env` does not also grant `--allow net-write`, but a script that can
+  fetch can still send a value out in the address, so treat `--allow env` as
+  trusting the script with your keys.
 - `--param` values are recorded verbatim in `biolang.run/v1` run records. Do not
   pass secrets with `--param`; use the environment.
 

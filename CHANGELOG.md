@@ -43,12 +43,36 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   returns; a second Ctrl+C ends the process as before. A script piped in on
   stdin is unaffected: there Ctrl+C still ends it at once.
 
+### Security
+
+- **`download()` and `ftp_download()` could write outside the downloads
+  folder.** With no destination given, the file name came straight from the
+  address, and on Windows a name containing `..\` was followed. The name is
+  now a plain file name, and a script confined to a folder cannot have a
+  download written outside it.
+- **A confined script could open any SQLite file on the machine** through
+  `ATTACH` or `VACUUM INTO` in `sql()`. Under a confined policy a connection
+  now allows no second database.
+- **`bl install` trusted the names and addresses in `biolang.toml`.** A
+  dependency name with `..` in it removed a folder outside the packages
+  directory, and a git address beginning with `-` was read by git as an
+  option. Names must be plain, and addresses must be `https://`, `ssh://` or
+  `git@host:path`.
+- **`bl notebook serve` gave its access token to any local request for the
+  page.** The page is now served only through the launch link, which carries
+  the token; the link printed at start-up has changed accordingly.
+- **`NCBI_API_KEY` appeared in error messages**, which a script can read. It
+  is replaced with `***`.
+- **`chat()` and `chat_code()` now need `--allow net-write`** when run from a
+  URL: they send the prompt to a provider using your key.
+- `SECURITY.md` states what the remote-script policy does not stop.
+
 ### Fixed
 
 - **`import` now obeys the file-access policy.** A script run from a URL is
   confined to its working folder, but `import` read any file on the machine.
   It is now confined like every other file read, and needs the file-read
-  capability.
+  capability. The standard library and installed packages stay importable.
 - **`resolve`, `liftover`, `fetch_sra` and `blast_remote` work in the CLI.**
   They only knew how to reach the network in the browser and reported "no
   fetch hook available" everywhere else.

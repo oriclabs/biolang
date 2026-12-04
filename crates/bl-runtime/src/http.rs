@@ -285,8 +285,7 @@ fn builtin_download(args: Vec<Value>) -> Result<Value> {
     let path = if args.len() > 1 {
         require_str(&args[1], "download")?
     } else {
-        let url_path = url.split('?').next().unwrap_or(url);
-        let filename = url_path.rsplit('/').next().unwrap_or("download");
+        let filename = crate::transfer::filename_from_url(url);
         let dir = default_data_dir("downloads");
         path_owned = format!("{dir}/{filename}");
         &path_owned
@@ -309,6 +308,11 @@ fn default_data_dir(subdir: &str) -> String {
 }
 
 fn download_with_progress(url: &str, path: &str, func: &str) -> Result<Value> {
+    // The destination may have been chosen here rather than by the script
+    // (one-argument `download`), so the builtin gate never saw it.
+    if func == "download" {
+        crate::policy::check_write_path("download()", path)?;
+    }
     let resp = shared_agent().get(url).call().map_err(|e| {
         BioLangError::runtime(ErrorKind::IOError, format!("{func}() failed: {e}"), None)
     })?;

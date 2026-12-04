@@ -290,8 +290,9 @@ pub fn serve(path: &str, bind: &str, port: u16, root: Option<&str>, open: bool) 
         sessions: Mutex::new(HashMap::new()),
         jobs: Mutex::new(HashMap::new()),
     });
-    let url = format!("http://{authority}/");
+    let url = launch_url(&authority, &state.token);
     eprintln!("BioLang notebook server: {url}");
+    eprintln!("The link includes this session's access token; share it only with people who should run code here.");
     eprintln!("Notebook: {}", state.notebook_path.display());
     eprintln!("Root: {}", state.root.display());
     eprintln!("Compute backend: {}", bl_runtime::gpu::execution_summary());
@@ -327,6 +328,18 @@ fn handle_request(request: Request, state: Arc<ServerState>) {
     let url = request.url().to_string();
     let (path, query) = split_url(&url);
     if path == "/" && request.method() == &Method::Get {
+        // The page carries the token, so it is only given to whoever already
+        // has it: the link printed at launch. Anyone else on this machine who
+        // finds the port gets nothing they can run code with.
+        if !page_request_allowed(query, &state.token) {
+            let body = "This notebook needs its launch link. Open the address printed in the terminal where `bl notebook serve` is running.";
+            let _ = request.respond(standard_response(
+                body.as_bytes().to_vec(),
+                401,
+                "text/plain; charset=utf-8",
+            ));
+            return;
+        }
         return html_response(request, notebook_page(&state));
     }
     if path == "/favicon.ico" && request.method() == &Method::Get {
@@ -1100,6 +1113,17 @@ fn valid_origin(request: &Request, authority: &str) -> bool {
         .unwrap_or(true)
 }
 
+/// The address to open: the page is served only with the token in it.
+fn launch_url(authority: &str, token: &str) -> String {
+    format!("http://{authority}/?token={token}")
+}
+
+/// Whether a request for the page itself carries the launch token.
+fn page_request_allowed(query: Option<&str>, token: &str) -> bool {
+    query_value(query, "token")
+        .is_some_and(|provided| constant_time_equal(provided.as_bytes(), token.as_bytes()))
+}
+
 fn authorized(request: &Request, token: &str) -> bool {
     let Some(value) = request_header(request, "Authorization") else {
         return false;
@@ -1427,5 +1451,19 @@ mod tests {
     fn timestamps_match_the_somer_rfc3339_shape() {
         assert_eq!(rfc3339(0), "1970-01-01T00:00:00.000Z");
         assert_eq!(rfc3339(1_723_162_896_123), "2024-08-09T00:21:36.123Z");
+    }
+
+    #[test]
+    fn the_notebook_page_is_served_only_with_the_launch_token() {
+        assert!(page_request_allowed(Some("token=blnt-abc"), "blnt-abc"));
+        assert!(page_request_allowed(Some("x=1&token=blnt-abc"), "blnt-abc"));
+        assert!(!page_request_allowed(None, "blnt-abc"));
+        assert!(!page_request_allowed(Some("token="), "blnt-abc"));
+        assert!(!page_request_allowed(Some("token=blnt-abd"), "blnt-abc"));
+    }
+
+    #[test]
+    fn the_launch_address_carries_the_token() {
+        assert_eq!(launch_url("127.0.0.1:8765", "blnt-abc"), "http://127.0.0.1:8765/?token=blnt-abc");
     }
 }

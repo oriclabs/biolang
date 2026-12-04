@@ -255,3 +255,55 @@ fn an_import_needs_the_file_read_capability() {
         with_policy(Policy::nothing(), || run(&format!("import \"{module}\" as m"))).unwrap_err();
     assert_eq!(error.kind, ErrorKind::PermissionDenied, "{error}");
 }
+
+#[test]
+fn a_confined_script_cannot_write_a_download_outside_its_folder() {
+    let policy = Policy::restricted().with_fs_root(root());
+    let error = policy.check_write_path("download()", outside()).unwrap_err();
+    assert_eq!(error.kind, ErrorKind::PermissionDenied, "{error}");
+    assert!(policy.check_write_path("download()", "results/reads.fastq.gz").is_ok());
+    assert!(Policy::trusted().check_write_path("download()", outside()).is_ok());
+}
+
+#[test]
+fn a_confined_script_cannot_reach_other_files_through_sql() {
+    let directory = tempfile::tempdir().unwrap();
+    let inside = directory.path().join("inside");
+    std::fs::create_dir_all(&inside).unwrap();
+    let as_text = |path: PathBuf| path.to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/");
+    let attached = as_text(directory.path().join("attached.db"));
+    let copied = as_text(directory.path().join("copied.db"));
+
+    let policy = Policy::restricted().with_fs_root(inside.clone());
+    let attach = format!("let db = sqlite()\nsql(db, \"ATTACH DATABASE '{attached}' AS other\")");
+    assert!(with_policy(policy.clone(), || run(&attach)).is_err());
+    let vacuum = format!("let db = sqlite()\nsql(db, \"VACUUM INTO '{copied}'\")");
+    assert!(with_policy(policy, || run(&vacuum)).is_err());
+    assert!(!directory.path().join("attached.db").exists());
+    assert!(!directory.path().join("copied.db").exists());
+
+    // Unconfined, attaching another database is ordinary SQLite and still works.
+    assert!(run(&attach).is_ok());
+}
+
+#[test]
+fn sending_a_prompt_to_an_llm_counts_as_sending_data() {
+    use bl_runtime::policy::{required_capabilities, Capability};
+    assert!(required_capabilities("chat").contains(&Capability::NetWrite));
+    assert!(required_capabilities("chat_code").contains(&Capability::NetWrite));
+    assert!(!required_capabilities("llm_models").contains(&Capability::NetWrite));
+}
+
+#[test]
+fn a_confined_script_can_still_import_an_installed_package() {
+    let Some(home) = dirs_home() else { return };
+    let policy = Policy::restricted().with_fs_root(root());
+    let installed = home.join(".biolang").join("packages").join("statistics").join("main.bl");
+    assert!(policy.check_import(&installed).is_ok());
+    let elsewhere = home.join(".ssh").join("config");
+    assert!(policy.check_import(&elsewhere).is_err());
+}
+
+fn dirs_home() -> Option<PathBuf> {
+    std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from)
+}

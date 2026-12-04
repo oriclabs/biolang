@@ -106,8 +106,47 @@ pub fn init_package(dir: &Path, name: &str) -> Result<PathBuf, String> {
     Ok(path)
 }
 
+/// A package name becomes a folder under the packages directory, and the
+/// folder already there is removed first. A name from a manifest is whatever
+/// its author wrote, so it must be a single plain folder name.
+pub fn validate_package_name(name: &str) -> Result<(), String> {
+    let mut chars = name.chars();
+    let plain = chars.next().is_some_and(|c| c.is_ascii_alphanumeric())
+        && chars.all(|c| c.is_ascii_alphanumeric() || "._-".contains(c))
+        && !name.contains("..")
+        && name.len() <= 100;
+    if plain {
+        Ok(())
+    } else {
+        Err(format!(
+            "'{name}' is not a valid package name: use letters, digits, '.', '_' and '-', starting with a letter or digit"
+        ))
+    }
+}
+
+/// A git source must be an address. Given a value that starts with `-`, git
+/// reads it as an option, and some of git's own transports run a command.
+pub fn validate_git_source(url: &str, branch: Option<&str>) -> Result<(), String> {
+    let scp_like = url.starts_with("git@") && url.contains(':');
+    if !(url.starts_with("https://") || url.starts_with("ssh://") || scp_like) {
+        return Err(format!(
+            "'{url}' is not an accepted git address: use https://, ssh:// or git@host:path"
+        ));
+    }
+    if url.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return Err(format!("'{url}' is not an accepted git address: it contains spaces"));
+    }
+    if let Some(branch) = branch {
+        if branch.is_empty() || branch.starts_with('-') || branch.chars().any(char::is_whitespace) {
+            return Err(format!("'{branch}' is not a valid branch or tag name"));
+        }
+    }
+    Ok(())
+}
+
 /// Install a dependency by path.
 pub fn install_path_dep(name: &str, source_path: &Path) -> Result<PathBuf, String> {
+    validate_package_name(name)?;
     let target = packages_dir().join(name);
     if target.exists() {
         std::fs::remove_dir_all(&target)
@@ -121,6 +160,8 @@ pub fn install_path_dep(name: &str, source_path: &Path) -> Result<PathBuf, Strin
 
 /// Install a dependency by git URL.
 pub fn install_git_dep(name: &str, url: &str, branch: Option<&str>) -> Result<PathBuf, String> {
+    validate_package_name(name)?;
+    validate_git_source(url, branch)?;
     let target = packages_dir().join(name);
     let parent = target
         .parent()
@@ -138,7 +179,10 @@ pub fn install_git_dep(name: &str, url: &str, branch: Option<&str>) -> Result<Pa
     if let Some(b) = branch {
         cmd.arg("--branch").arg(b);
     }
-    cmd.arg(url).arg(&checkout);
+    // `--` ends the options, and the allow-list keeps git to transports
+    // that only talk to a server.
+    cmd.env("GIT_ALLOW_PROTOCOL", "https:ssh");
+    cmd.arg("--").arg(url).arg(&checkout);
 
     let output = cmd.output().map_err(|e| format!("git clone failed: {e}"))?;
     if !output.status.success() {
@@ -360,7 +404,8 @@ fn copy_dir_recursive(src: &Path, dst: &Path) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::{
-        copy_dir_recursive, copy_examples, list_examples, package_source_in_checkout,
+        copy_dir_recursive, copy_examples, install_path_dep, validate_git_source,
+        validate_package_name, list_examples, package_source_in_checkout,
         registry_git_url,
     };
     use std::path::PathBuf;
@@ -452,5 +497,45 @@ mod tests {
             package_source_in_checkout(temp.path(), "statistics").unwrap(),
             package
         );
+    }
+
+    #[test]
+    fn a_package_name_cannot_leave_the_packages_folder() {
+        for name in ["../../Documents", "..", "/etc", r"C:\Users", "a/b", r"a\b", "", ".hidden", "-rf"] {
+            assert!(validate_package_name(name).is_err(), "{name:?} was accepted");
+        }
+        for name in ["statistics", "bio-utils", "my_pkg.v2"] {
+            assert!(validate_package_name(name).is_ok(), "{name:?} was refused");
+        }
+    }
+
+    #[test]
+    fn installing_by_path_refuses_a_name_that_escapes() {
+        let source = tempfile::tempdir().unwrap();
+        let error = install_path_dep("../outside", source.path()).unwrap_err();
+        assert!(error.contains("package name"), "{error}");
+    }
+
+    #[test]
+    fn a_git_source_must_be_an_address_not_an_option_or_a_command() {
+        for url in [
+            "--upload-pack=touch /tmp/x",
+            "-c core.sshCommand=x",
+            "ext::sh -c id",
+            "file:///etc",
+            "http://example.com/repo.git",
+            "",
+        ] {
+            assert!(validate_git_source(url, None).is_err(), "{url:?} was accepted");
+        }
+        for url in [
+            "https://github.com/oriclabs/biolang-statistics.git",
+            "ssh://git@github.com/oriclabs/x.git",
+            "git@github.com:oriclabs/x.git",
+        ] {
+            assert!(validate_git_source(url, None).is_ok(), "{url:?} was refused");
+        }
+        assert!(validate_git_source("https://github.com/a/b.git", Some("--orphan")).is_err());
+        assert!(validate_git_source("https://github.com/a/b.git", Some("v1.2")).is_ok());
     }
 }

@@ -209,8 +209,29 @@ pub(crate) fn urlencod(s: &str) -> String {
     out
 }
 
+/// The address with any `api_key` value replaced, for error messages. An
+/// error reaches the script (through `catch`) and the terminal, and neither
+/// should be handed the user's key.
+pub(crate) fn redact_keys(url: &str) -> String {
+    let mut out = String::with_capacity(url.len());
+    let mut rest = url;
+    while let Some(at) = rest.find("api_key=") {
+        let value_start = at + "api_key=".len();
+        out.push_str(&rest[..value_start]);
+        out.push_str("***");
+        let value_end = rest[value_start..]
+            .find(['&', '#', ' '])
+            .map_or(rest.len(), |offset| value_start + offset);
+        rest = &rest[value_end..];
+    }
+    out.push_str(rest);
+    out
+}
+
 /// Map ureq errors to our ApiError.
 fn map_ureq_error(err: ureq::Error, url: &str) -> ApiError {
+    let url = redact_keys(url);
+    let url = url.as_str();
     match err {
         ureq::Error::Status(code, resp) => {
             let body = resp.into_string().unwrap_or_default();
@@ -226,6 +247,20 @@ fn map_ureq_error(err: ureq::Error, url: &str) -> ApiError {
                 }
             }
         }
-        ureq::Error::Transport(t) => ApiError::Network(t.to_string()),
+        ureq::Error::Transport(t) => ApiError::Network(redact_keys(&t.to_string())),
+    }
+}
+
+#[cfg(test)]
+mod redaction_tests {
+    use super::redact_keys;
+
+    #[test]
+    fn an_api_key_in_an_address_is_not_repeated_in_errors() {
+        let shown = redact_keys("https://eutils.ncbi.nlm.nih.gov/esearch.fcgi?db=gene&api_key=abc123SECRET&term=x");
+        assert!(!shown.contains("abc123SECRET"), "{shown}");
+        assert!(shown.contains("api_key=***"), "{shown}");
+        assert!(shown.contains("term=x"), "{shown}");
+        assert_eq!(redact_keys("https://host/path?term=x"), "https://host/path?term=x");
     }
 }

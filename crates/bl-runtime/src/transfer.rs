@@ -113,9 +113,34 @@ fn format_bytes(bytes: u64) -> String {
 }
 
 /// Derive a local filename from a URL path.
-fn filename_from_url(url: &str) -> String {
-    let path = url.split('?').next().unwrap_or(url);
-    path.rsplit('/').next().unwrap_or("download").to_string()
+///
+/// The address is whatever the script or the server chose, so the result is
+/// a bare file name and never a path: both separators end the name, anything
+/// outside a plain set of characters becomes `_`, and a name that is empty or
+/// hidden falls back to `download`. Without this a URL ending in
+/// `..\..\somewhere\run.bat` wrote outside the downloads folder on Windows.
+pub(crate) fn filename_from_url(url: &str) -> String {
+    let path = url.split(['?', '#']).next().unwrap_or(url);
+    let last = path.rsplit(['/', '\\']).next().unwrap_or("");
+    let cleaned: String = last
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || "._-+".contains(c) {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let mut name = cleaned.trim_start_matches('.').to_string();
+    while name.contains("..") {
+        name = name.replace("..", ".");
+    }
+    if name.is_empty() || name.len() > 200 {
+        "download".to_string()
+    } else {
+        name
+    }
 }
 
 /// A program some transfer builtins hand the work to. BioLang does not ship
@@ -431,6 +456,7 @@ fn builtin_ftp_download(args: Vec<Value>) -> Result<Value> {
     );
 
     // Stream the file with progress
+    crate::policy::check_write_path("ftp_download()", &local_path)?;
     let mut partial = PartialFile::create(std::path::Path::new(&local_path)).map_err(|e| {
         BioLangError::runtime(
             ErrorKind::IOError,
@@ -1111,10 +1137,10 @@ mod tests {
     // Edge case: filename_from_url with fragment
     #[test]
     fn test_filename_from_url_fragment() {
-        // Fragment is after query, so the ?-split handles it
+        // A fragment is not part of the file name.
         assert_eq!(
             filename_from_url("https://example.com/data.vcf#section1"),
-            "data.vcf#section1" // fragment not stripped (only ? is split)
+            "data.vcf"
         );
     }
 
@@ -1130,8 +1156,8 @@ mod tests {
     #[test]
     fn test_filename_from_url_trailing_slash() {
         let name = filename_from_url("https://example.com/dir/");
-        // Last segment after '/' is empty string
-        assert_eq!(name, "");
+        // No name in the address: a fixed one, never an empty path.
+        assert_eq!(name, "download");
     }
 
     // Edge case: is_transfer_builtin for all known builtins
@@ -1282,5 +1308,25 @@ mod tests {
         let path = std::env::join_paths([directory.path()]).unwrap();
         assert!(program_in(&path, "blprobe"));
         assert!(!program_in(&path, "blprobe-absent"));
+    }
+
+    #[test]
+    fn a_download_name_never_carries_a_path() {
+        for url in [
+            r"https://host/files/..\..\AppData\Start Menu\run.bat",
+            "https://host/files/..",
+            "https://host/files/.bashrc",
+            "https://host/files/a%2f..%2fb",
+            "https://host/files/",
+            r"https://host/C:\Windows\x.dll",
+        ] {
+            let name = filename_from_url(url);
+            assert!(!name.is_empty(), "{url}");
+            assert!(!name.contains('/') && !name.contains('\\'), "{url} -> {name}");
+            assert!(!name.contains(':') && !name.contains(".."), "{url} -> {name}");
+            assert!(!name.starts_with('.'), "{url} -> {name}");
+        }
+        assert_eq!(filename_from_url("https://host/files/"), "download");
+        assert_eq!(filename_from_url("https://host/a/reads_R1.fastq.gz#frag"), "reads_R1.fastq.gz");
     }
 }
