@@ -2,5 +2,17 @@
 
 fn to_mvalue(beta_vec)  { beta_to_mvalue(beta_vec) }
 fn to_beta(m_vec)       { mvalue_to_beta(m_vec) }
-fn density(positions, window=500) { cpg_density(positions, window) }
+# CpG density along a region, from the positions of its CpG sites: one record
+# per window of `window` bases, {start, end, cpg_count, density}, where
+# density is CpGs per 100 bases. For the density of a sequence use
+# cpg_density(sequence).
+fn density(positions, window=500) {
+  if len(positions) == 0 { return [] }
+  let first_window = int(min(positions) / window)
+  let last_window = int(max(positions) / window)
+  range(first_window, last_window + 1) |> map(fn(w) -> {
+    let count = len(filter(positions, fn(p) -> int(p / window) == w))
+    {start: w * window, end: (w + 1) * window, cpg_count: count, density: 100.0 * count / window}
+  })
+}
 fn clock_age(beta_vec, coefs)     { epigenetic_age(beta_vec, coefs) }

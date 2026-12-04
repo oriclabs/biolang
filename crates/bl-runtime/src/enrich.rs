@@ -402,7 +402,7 @@ fn builtin_gsea(args: Vec<Value>) -> Result<Value> {
             set_genes.iter().map(|s| s.as_str()).collect();
 
         // Compute enrichment score
-        let es = compute_es(&ranked, &gene_set);
+        let (es, peak) = es_and_peak(&ranked, &gene_set);
 
         // Permutation null
         let mut null_es = Vec::with_capacity(n_perms);
@@ -429,18 +429,28 @@ fn builtin_gsea(args: Vec<Value>) -> Result<Value> {
             0.0
         };
 
-        let p_value = if es >= 0.0 {
-            null_es.iter().filter(|&&e| e >= es).count() as f64 / n_perms as f64
+        // (b + 1) / (m + 1), Phipson and Smyth (2010): the observed ordering
+        // is itself one of the possible ones, so a permutation p-value cannot
+        // be zero. count / m reported 0 for any strong set.
+        let as_extreme = if es >= 0.0 {
+            null_es.iter().filter(|&&e| e >= es).count()
         } else {
-            null_es.iter().filter(|&&e| e <= es).count() as f64 / n_perms as f64
+            null_es.iter().filter(|&&e| e <= es).count()
         };
+        let p_value = (as_extreme + 1) as f64 / (n_perms + 1) as f64;
 
         // Leading edge genes
+        // The set's genes that build the score: those ranked up to the peak
+        // of the running sum for an enriched set, and those after the trough
+        // for a depleted one.
         let leading: Vec<String> = ranked
             .iter()
-            .filter(|(g, _)| gene_set.contains(g.as_str()))
-            .take(set_genes.len().min(10))
-            .map(|(g, _)| g.clone())
+            .enumerate()
+            .filter(|(index, (g, _))| {
+                gene_set.contains(g.as_str())
+                    && if es >= 0.0 { *index <= peak } else { *index > peak }
+            })
+            .map(|(_, (g, _))| g.clone())
             .collect();
 
         gsea_results.push((
@@ -494,6 +504,15 @@ fn builtin_gsea(args: Vec<Value>) -> Result<Value> {
 
 /// Compute enrichment score for a ranked gene list and a gene set.
 fn compute_es(ranked: &[(String, f64)], gene_set: &std::collections::HashSet<&str>) -> f64 {
+    es_and_peak(ranked, gene_set).0
+}
+
+/// The enrichment score and the position in the ranking where the running
+/// sum is furthest from zero.
+fn es_and_peak(
+    ranked: &[(String, f64)],
+    gene_set: &std::collections::HashSet<&str>,
+) -> (f64, usize) {
     let n = ranked.len() as f64;
     let n_hit: f64 = ranked
         .iter()
@@ -506,14 +525,15 @@ fn compute_es(ranked: &[(String, f64)], gene_set: &std::collections::HashSet<&st
         .count() as f64;
 
     if n_hit == 0.0 || n_miss == 0.0 {
-        return 0.0;
+        return (0.0, 0);
     }
 
     let mut running_sum = 0.0f64;
     let mut max_dev = 0.0f64;
+    let mut peak = 0usize;
     let miss_penalty = 1.0 / n_miss;
 
-    for (gene, score) in ranked {
+    for (index, (gene, score)) in ranked.iter().enumerate() {
         if gene_set.contains(gene.as_str()) {
             running_sum += score.abs() / n_hit;
         } else {
@@ -521,8 +541,9 @@ fn compute_es(ranked: &[(String, f64)], gene_set: &std::collections::HashSet<&st
         }
         if running_sum.abs() > max_dev.abs() {
             max_dev = running_sum;
+            peak = index;
         }
     }
 
-    max_dev
+    (max_dev, peak)
 }

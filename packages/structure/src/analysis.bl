@@ -1,4 +1,7 @@
-fn rmsd(pdb_a, pdb_b)              { rmsd(pdb_a, pdb_b) }
+# The builtin of the same name, kept under another name so the wrapper
+# below calls it and not itself.
+let core_rmsd = rmsd
+fn rmsd(pdb_a, pdb_b)              { core_rmsd(pdb_a, pdb_b) }
 fn contacts(pdb_table, dist=8.0)   { contact_map(pdb_table, dist) }
 fn ss(pdb_table)                   { secondary_structure(pdb_table) }
 fn ramachandran(pdb_table)         { backbone_angles(pdb_table) }

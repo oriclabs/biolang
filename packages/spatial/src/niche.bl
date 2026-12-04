@@ -11,7 +11,7 @@ fn niche_enrichment(obj) {
         pair:     key,
         observed: len(rows)
       })
-    |> sort_by(fn(r) -> r.observed, descending = true)
+    |> sort_by(fn(r) -> -(r.observed))
   # TODO: compute expected under random permutation and log-enrichment score
   observed
 }
@@ -20,5 +20,5 @@ fn niche_enrichment(obj) {
 fn top_neighbors_of(obj, cluster) {
   niche_enrichment(obj)
     |> filter(fn(r) -> r.pair |> starts_with(cluster + ":"))
-    |> sort_by(fn(r) -> r.observed, descending = true)
+    |> sort_by(fn(r) -> -(r.observed))
 }

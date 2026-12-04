@@ -12,6 +12,9 @@ import "metabolomics/src/features" as feat
 fn match_mz(mz, db, ppm=5.0)               { feat.match_mz(mz, db, ppm) }
 fn group(table, mz_ppm=5.0, rt_tol=0.1)    { feat.group(table, mz_ppm, rt_tol) }
 fn isotopes(intensities, n_carbons)          { feat.isotopes(intensities, n_carbons) }
-fn log_transform(table)                      { log_transform(table) }
+# The builtin of the same name, kept under another name so the wrapper
+# below calls it and not itself.
+let core_log_transform = log_transform
+fn log_transform(table)                      { core_log_transform(table) }
 fn normalize(table, method="median")         { normalize_samples(table, method) }
 fn enrich(metabolites, pathway_db)           { pathway_enrichment(metabolites, pathway_db) }

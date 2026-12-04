@@ -1,0 +1,19 @@
+import "microbiome" as mb
+
+let counts = table({s1: [10, 200, 30, 55], s2: [12, 180, 33, 50], s3: [40, 190, 5, 52]})
+
+fn test_alpha_table_has_one_row_per_sample() {
+    let rows = mb.alpha_table(counts)
+    assert len(rows) == 4
+    assert rows[0].diversity > 0.0
+}
+
+fn test_rarefy_matrix_keeps_the_depth() {
+    let rare = mb.rarefy_matrix(counts, 20)
+    assert len(rare) == 4
+    assert sum(rare[0]) == 20
+}
+
+fn test_relative_abundance_sums_to_one() {
+    assert abs(sum(mb.rel_abundance([10, 20, 30])) - 1.0) < 0.000001
+}

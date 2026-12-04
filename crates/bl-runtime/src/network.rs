@@ -154,7 +154,16 @@ fn builtin_load_ppi(args: Vec<Value>) -> Result<Value> {
         }
         let p1 = cols[0].to_string();
         let p2 = cols[1].to_string();
-        let score: f64 = cols.get(2).and_then(|s| s.parse().ok()).unwrap_or(1000.0);
+        // A third column that is not a number marks the header row that
+        // STRING files start with ("protein1 protein2 combined_score"). It
+        // used to be read as an edge between two proteins of those names.
+        let score: f64 = match cols.get(2) {
+            None => 1000.0,
+            Some(text) => match text.parse() {
+                Ok(score) => score,
+                Err(_) => continue,
+            },
+        };
         if score < min_score {
             continue;
         }

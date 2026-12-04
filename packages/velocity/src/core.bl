@@ -6,7 +6,7 @@ fn estimate(obj) {
   let s = obj.spliced
   let u = obj.unspliced
   let v = velocity_estimate(s, u)
-  obj |> set_field("velocity", v)
+  obj |> merge({velocity: v})
 }
 
 # Project velocity onto a low-dimensional embedding (e.g. UMAP).
@@ -23,7 +23,7 @@ fn project(obj, k = 10) {
         dx:   neighbors |> map(fn(r) -> r.weight * (emb[r.neighbor].x - emb[cell_id].x)) |> mean,
         dy:   neighbors |> map(fn(r) -> r.weight * (emb[r.neighbor].y - emb[cell_id].y)) |> mean
       })
-  obj |> set_field("velocity_arrows", arrows)
+  obj |> merge({velocity_arrows: arrows})
 }
 
 fn get_velocity(obj) { obj.velocity }

@@ -10,6 +10,6 @@ fn top_clones(vdj_table, n=10) {
   vdj_table
     |> group_by(fn(r) -> r.cdr3)
     |> map(fn(cdr3, rows) -> {cdr3: cdr3, count: len(rows)})
-    |> sort_by(fn(r) -> r.count, descending=true)
+    |> sort_by(fn(r) -> -(r.count))
     |> head(n)
 }

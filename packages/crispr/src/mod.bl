@@ -14,5 +14,8 @@ fn lfc(counts, ctrl, trt)              { sc.lfc(counts, ctrl, trt) }
 fn score(counts, ctrl, trt)            { sc.score(counts, ctrl, trt) }
 fn hits(counts, ctrl, trt, n=20)       { sc.top_hits(counts, ctrl, trt, n) }
 fn qc(counts)                          { crispr_qc(counts) }
-fn guide_gc(seq)                       { guide_gc(seq) }
+# The builtin of the same name, kept under another name so the wrapper
+# below calls it and not itself.
+let core_guide_gc = guide_gc
+fn guide_gc(seq)                       { core_guide_gc(seq) }
 fn essential(score_table, n=20)        { essential_genes(score_table, n) }

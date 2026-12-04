@@ -11,6 +11,6 @@ fn volcano(test_result, fc=1.0, p=0.05) {
 }
 
 fn significant(test_result, fc=1.0, padj=0.05) {
-  let result = test_result |> set_field("adj_p", stat.bh(test_result.p_value))
+  let result = test_result |> merge({adj_p: stat.bh(test_result.p_value)})
   result |> filter(fn(r) -> abs(r.log2fc) >= fc & r.adj_p <= padj)
 }

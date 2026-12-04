@@ -14,5 +14,5 @@ fn from_citeseq(rna_matrix, adt_matrix, genes, proteins, barcodes) {
 # CLR-normalise ADT counts (log1p of library-size normalised values)
 fn normalize_adt(obj, target = 10000.0) {
   let norm = normalize_total(obj.adt_matrix, target) |> log1p_transform
-  obj |> set_field("adt_norm", norm)
+  obj |> merge({adt_norm: norm})
 }

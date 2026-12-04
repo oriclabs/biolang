@@ -3,7 +3,7 @@
 fn load_coords(obj, coords_csv) {
   let pos = read_csv(coords_csv)
   let in_tissue = pos |> filter(fn(r) -> r.in_tissue == 1)
-  obj |> set_field("coords", in_tissue)
+  obj |> merge({coords: in_tissue})
 }
 
 fn get_coords(obj)    { obj.coords }
@@ -14,5 +14,5 @@ fn spot_y(obj)        { obj.coords.pxl_row_in_fullres }
 fn neighbors(obj, k = 6) {
   let coords_table = {x: spot_x(obj), y: spot_y(obj)}
   let adj = spatial_neighbors(coords_table, k)
-  obj |> set_field("spatial_adj", adj)
+  obj |> merge({spatial_adj: adj})
 }

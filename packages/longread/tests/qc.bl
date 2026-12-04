@@ -1,0 +1,5 @@
+import "longread" as lr
+
+fn test_n50_calls_the_builtin_and_not_itself() {
+    assert lr.n50([100, 200, 300]) == 300
+}

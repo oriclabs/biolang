@@ -6220,16 +6220,15 @@ fn compare_op(
         Value::List(items) if !items.is_empty() => &items[0],
         other => other,
     };
+    // A comparison with NaN has no ordering, and every ordered comparison
+    // with it is false. Treating it as "equal" made `NaN <= x` true.
+    let numbers = |a: f64, b: f64| a.partial_cmp(&b);
     let ordering = match (lhs, rhs) {
-        (Value::Int(a), Value::Int(b)) => a.cmp(b),
-        (Value::Float(a), Value::Float(b)) => a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal),
-        (Value::Int(a), Value::Float(b)) => (*a as f64)
-            .partial_cmp(b)
-            .unwrap_or(std::cmp::Ordering::Equal),
-        (Value::Float(a), Value::Int(b)) => a
-            .partial_cmp(&(*b as f64))
-            .unwrap_or(std::cmp::Ordering::Equal),
-        (Value::Str(a), Value::Str(b)) => a.cmp(b),
+        (Value::Int(a), Value::Int(b)) => Some(a.cmp(b)),
+        (Value::Float(a), Value::Float(b)) => numbers(*a, *b),
+        (Value::Int(a), Value::Float(b)) => numbers(*a as f64, *b),
+        (Value::Float(a), Value::Int(b)) => numbers(*a, *b as f64),
+        (Value::Str(a), Value::Str(b)) => Some(a.cmp(b)),
         _ => {
             return Err(BioLangError::type_error(
                 format!("cannot compare {} and {}", lhs.type_of(), rhs.type_of()),
@@ -6237,7 +6236,7 @@ fn compare_op(
             ))
         }
     };
-    Ok(Value::Bool(pred(ordering)))
+    Ok(Value::Bool(ordering.is_some_and(pred)))
 }
 
 fn check_arity(name: &str, arity: &Arity, count: usize, span: bl_core::span::Span) -> Result<()> {

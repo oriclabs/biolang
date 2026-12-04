@@ -1,0 +1,83 @@
+# Expected values are from R's survival package (survfit, coxph, concordance,
+# survdiff) on the same sixteen subjects.
+import "survival" as surv
+
+fn near(a, b, tolerance) { abs(a - b) <= tolerance }
+
+let t = [5, 8, 12, 15, 20, 22, 30, 31, 40, 44, 51, 60, 7, 18, 25, 33]
+let e = [1, 1, 0, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1]
+let age = [51, 62, 57, 70, 45, 66, 54, 73, 49, 58, 61, 47, 68, 52, 64, 59]
+let arm = [0, 0, 1, 1, 1, 1, 0, 1, 0, 1, 0, 1, 0, 0, 1, 1]
+
+fn test_km_returns_one_step_per_event_time() {
+    let k = surv.km(t, e)
+    assert k.n_total == 16
+    assert k.n_events == 12
+    assert k.n_censored == 4
+    assert near(k.steps[2].time, 8.0, 0.000001)
+    assert near(k.steps[2].survival, 0.8125, 0.000001)
+    assert k.steps[2].at_risk == 14
+}
+
+fn test_median_survival_and_its_interval() {
+    let plain = surv.median_survival(surv.km(t, e))
+    assert near(plain.median, 31.0, 0.000001)
+    assert near(plain.lower_ci, 20.0, 0.000001)
+    assert near(plain.upper_ci, 40.0, 0.000001)
+    # With the log interval the curve's lower limit never reaches a half,
+    # so the upper limit for the median is unknown, as R reports.
+    let log_kind = surv.median_survival(surv.km(t, e, {interval: "log"}))
+    assert near(log_kind.lower_ci, 20.0, 0.000001)
+    assert log_kind.upper_ci == nil
+}
+
+fn test_restricted_mean() {
+    let k = surv.km(t, e)
+    assert near(surv.restricted_mean(k, 30), 23.44563802, 0.0000001)
+    assert near(surv.restricted_mean(k, 45), 28.38919271, 0.0000001)
+}
+
+fn test_km_compare_is_the_log_rank_test() {
+    let a = surv.km(slice(t, 0, 8), slice(e, 0, 8))
+    let b = surv.km(slice(t, 8, 16), slice(e, 8, 16))
+    let r = surv.km_compare(a, b)
+    assert near(r.statistic, 5.155379716, 0.000001)
+    assert near(r.p_value, 0.02317446789, 0.0000001)
+}
+
+fn test_cox_takes_one_list_per_covariate() {
+    let fit = surv.cox(t, e, [age, arm], ["age", "arm"])
+    assert near(fit.hazard_ratios[0], 1.055334058, 0.000001)
+    assert near(fit.hazard_ratios[1], 0.4624525856, 0.000001)
+    assert near(fit.concordance, 0.6818181818, 0.000001)
+    let rows = surv.hazard_ratio_table(fit)
+    assert rows[0].covariate == "age"
+    assert near(rows[0].lower_95ci, 0.9707105111, 0.000001)
+    assert near(rows[1].upper_95ci, 1.652085219, 0.000001)
+    assert near(rows[0].pvalue, 0.206625937, 0.000001)
+    assert near(rows[1].pvalue, 0.2351659452, 0.000001)
+}
+
+fn test_cox_univariate_reports_real_p_values() {
+    let table = map(range(0, 16), |i| {patient_id: i, age: age[i], arm: arm[i]})
+    let rows = surv.cox_univariate(t, e, table)
+    assert len(rows) == 2
+    let by_age = filter(rows, |r| r.covariate == "age")[0]
+    assert near(by_age.hr, 1.043887443, 0.000001)
+    assert near(by_age.hr_lower_ci, 0.9670892783, 0.000001)
+    assert near(by_age.hr_upper_ci, 1.126784277, 0.000001)
+    assert near(by_age.z_stat, 1.101648613, 0.000001)
+    assert near(by_age.pvalue, 0.2706144653, 0.000001)
+    let by_arm = filter(rows, |r| r.covariate == "arm")[0]
+    assert near(by_arm.pvalue, 0.3167090938, 0.000001)
+    assert rows[0].covariate == "age"
+}
+
+fn test_c_index_matches_r_concordance() {
+    let risk = [0.9, 0.2, 0.4, 0.8, 0.3, 0.3, 0.6, 0.7, 0.1, 0.5, 0.45, 0.15, 0.85, 0.35, 0.55, 0.25]
+    let c = surv.c_index(t, e, risk)
+    assert near(c.c_index, 0.7215909091, 0.000001)
+    assert c.concordant_pairs == 63
+    assert c.discordant_pairs == 24
+    assert c.tied_pairs == 1
+}

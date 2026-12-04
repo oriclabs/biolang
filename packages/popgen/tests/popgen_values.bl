@@ -1,0 +1,37 @@
+# Expected values are from R: pchisq for Hardy-Weinberg, cor(a, b)^2 for
+# r-squared, and the published formulas written out for the rest.
+import "popgen" as pg
+
+fn near(a, b, tolerance) { abs(a - b) <= tolerance }
+
+fn test_hardy_weinberg_p_value() {
+    let h = pg.hwe(300, 500, 200)
+    assert near(h[0].chi2, 0.102030405061, 0.0000001)
+    assert near(h[0].pvalue, 0.74940654105, 0.0000001)
+}
+
+fn test_ld_of_haplotypes_and_of_genotypes() {
+    assert near(pg.ld([0, 1, 1, 0, 0, 1, 1, 0, 1, 0], [0, 1, 1, 0, 0, 0, 1, 0, 1, 1]), 0.36, 0.0000001)
+    assert near(pg.ld([0, 1, 1, 2, 0, 1, 2, 0], [0, 1, 1, 2, 0, 1, 1, 0]), 0.824175824176, 0.0000001)
+}
+
+fn test_ld_matrix_has_one_row_per_pair() {
+    let rows = pg.ld_matrix([[0, 1, 1, 0, 0, 1], [0, 1, 1, 0, 0, 0]])
+    assert len(rows) == 4
+}
+
+fn test_tajima_and_watterson() {
+    assert near(pg.tajima([19, 36, 0, 51, 19, 0], 20), -1.20570574182, 0.0000001)
+    assert near(pg.watterson_theta(15, 20), 4.22804417731, 0.0000001)
+}
+
+fn test_fst_takes_counts_and_sample_sizes() {
+    let value = pg.fst([45, 12, 89, 3, 67], [78, 5, 92, 8, 34], 200, 200)
+    assert value > 0.0 and value < 1.0
+    # Identical populations have no differentiation.
+    assert near(pg.fst([45, 12, 89], [45, 12, 89], 200, 200), 0.0, 0.0000001)
+}
+
+fn test_nucleotide_diversity() {
+    assert near(pg.pi(["ACGTACGTAC", "ACGTACGTAT", "ACGAACGTAC", "TCGTACGTAC", "ACGTACGTAC"]), 0.12, 0.0000001)
+}

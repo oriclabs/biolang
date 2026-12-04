@@ -2880,7 +2880,10 @@ pub fn kaplan_meier_with_interval(
             // Standard error of log(S), from Greenwood's sum.
             let log_se = var_sum.sqrt();
             let (lower, upper) = if s <= 0.0 {
-                (0.0, 0.0)
+                // Once the curve reaches zero the log-scale intervals are
+                // undefined (log of zero), so they are reported as NaN, as
+                // R reports NA. The plain interval collapses to zero.
+                if interval == "plain" { (0.0, 0.0) } else { (f64::NAN, f64::NAN) }
             } else {
                 match interval {
                     "log" => (s * (-z * log_se).exp(), (s * (z * log_se).exp()).min(1.0)),

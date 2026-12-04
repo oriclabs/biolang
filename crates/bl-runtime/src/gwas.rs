@@ -82,26 +82,6 @@ fn require_col(t: &Table, name: &str, func: &str) -> Result<usize> {
 }
 
 /// Inverse normal CDF approximation (Beasley-Springer-Moro rational approximation).
-fn inv_normal(p: f64) -> f64 {
-    let p = p.clamp(1e-300, 1.0 - 1e-15);
-    let q = if p < 0.5 { p } else { 1.0 - p };
-    let r = (-2.0 * q.ln()).sqrt();
-    let c0 = 2.515517;
-    let c1 = 0.802853;
-    let c2 = 0.010328;
-    let d1 = 1.432788;
-    let d2 = 0.189269;
-    let d3 = 0.001308;
-    let num = c0 + c1 * r + c2 * r * r;
-    let den = 1.0 + d1 * r + d2 * r * r + d3 * r * r * r;
-    let z = r - num / den;
-    if p < 0.5 {
-        -z
-    } else {
-        z
-    }
-}
-
 fn median_f64(mut v: Vec<f64>) -> f64 {
     v.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
     let n = v.len();
@@ -440,10 +420,11 @@ fn builtin_lambda_gc(args: Vec<Value>) -> Result<Value> {
     let chi2_vals: Vec<f64> = pvals
         .iter()
         .map(|&p| {
-            let z = inv_normal(p / 2.0);
+            let z = bl_core::bio_core::stats_ops::normal_quantile((p / 2.0).clamp(1e-300, 0.5));
             z * z
         })
         .collect();
     let med = median_f64(chi2_vals);
-    Ok(Value::Float(med / 0.4549))
+    // The median of chi-square on one degree of freedom, qchisq(0.5, 1).
+    Ok(Value::Float(med / 0.454_936_423_119_572_7))
 }

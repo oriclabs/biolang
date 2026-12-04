@@ -80,114 +80,6 @@ fn require_f64_list(val: &Value, func: &str) -> Result<Vec<f64>> {
     }
 }
 
-/// Student t CDF approximation using a rational approximation to erf.
-/// Returns P(T ≤ t) for the two-tailed case via a normal approximation
-/// when df is large, or a simple approximation otherwise.
-fn t_cdf_two_tailed(t: f64, df: f64) -> f64 {
-    if df <= 0.0 {
-        return 1.0;
-    }
-    // Use normal approximation for df > 30, else use beta function approx
-    let t_abs = t.abs();
-    if df > 30.0 {
-        // Normal approximation
-        let z = t_abs * (1.0 - 1.0 / (4.0 * df)).powf(0.5);
-        let p = erfc_approx(z / std::f64::consts::SQRT_2) / 2.0;
-        (2.0 * p).min(1.0)
-    } else {
-        // Simplified: x = df / (df + t^2), regularized incomplete beta
-        let x = df / (df + t_abs * t_abs);
-        // Use a rough approximation via series expansion
-        let p = regularized_beta(x, df / 2.0, 0.5);
-        p.min(1.0)
-    }
-}
-
-/// Approximation to erfc (complementary error function).
-fn erfc_approx(x: f64) -> f64 {
-    if x < 0.0 {
-        return 2.0 - erfc_approx(-x);
-    }
-    // Abramowitz & Stegun 7.1.26
-    let t = 1.0 / (1.0 + 0.3275911 * x);
-    let poly = t
-        * (0.254829592
-            + t * (-0.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429))));
-    poly * (-x * x).exp()
-}
-
-/// Regularized incomplete beta function I_x(a, b) — rough approximation via
-/// continued fraction (a few terms only, adequate for our p-value threshold).
-fn regularized_beta(x: f64, a: f64, b: f64) -> f64 {
-    if x <= 0.0 {
-        return 0.0;
-    }
-    if x >= 1.0 {
-        return 1.0;
-    }
-    // Use logarithm of beta function kernel then continued fraction
-    let ln_beta = lgamma(a) + lgamma(b) - lgamma(a + b);
-    let front = (x.powf(a) * (1.0 - x).powf(b)).ln() - ln_beta;
-    // Modified Lentz continued fraction — 20 terms
-    let mut f = 1.0;
-    let mut c = 1.0;
-    let mut d = 1.0 - (a + b) * x / (a + 1.0);
-    if d.abs() < 1e-30 {
-        d = 1e-30;
-    }
-    d = 1.0 / d;
-    f = d;
-    for m in 1..=20usize {
-        let mf = m as f64;
-        // Even step
-        let num_e = mf * (b - mf) * x / ((a + 2.0 * mf - 1.0) * (a + 2.0 * mf));
-        d = 1.0 + num_e * d;
-        if d.abs() < 1e-30 {
-            d = 1e-30;
-        }
-        c = 1.0 + num_e / c;
-        if c.abs() < 1e-30 {
-            c = 1e-30;
-        }
-        d = 1.0 / d;
-        f *= d * c;
-        // Odd step
-        let num_o = -(a + mf) * (a + b + mf) * x / ((a + 2.0 * mf) * (a + 2.0 * mf + 1.0));
-        d = 1.0 + num_o * d;
-        if d.abs() < 1e-30 {
-            d = 1e-30;
-        }
-        c = 1.0 + num_o / c;
-        if c.abs() < 1e-30 {
-            c = 1e-30;
-        }
-        d = 1.0 / d;
-        let delta = d * c;
-        f *= delta;
-        if (delta - 1.0).abs() < 1e-8 {
-            break;
-        }
-    }
-    let bt = (front + f.ln()).exp();
-    bt / a
-}
-
-/// Log gamma via Stirling approximation.
-fn lgamma(x: f64) -> f64 {
-    if x <= 0.0 {
-        return 0.0;
-    }
-    let mut xx = x;
-    let mut res = 0.0;
-    while xx < 7.0 {
-        res -= xx.ln();
-        xx += 1.0;
-    }
-    res += (2.0 * std::f64::consts::PI / xx).sqrt().ln() + xx * (xx.ln() - 1.0) + 1.0 / (12.0 * xx)
-        - 1.0 / (360.0 * xx.powi(3));
-    res
-}
-
 /// Welch t-test p-value for two samples.
 fn welch_t_pvalue(a: &[f64], b: &[f64]) -> f64 {
     if a.len() < 2 || b.len() < 2 {
@@ -208,7 +100,7 @@ fn welch_t_pvalue(a: &[f64], b: &[f64]) -> f64 {
     let df_num = (var1 / n1 + var2 / n2).powi(2);
     let df_den = (var1 / n1).powi(2) / (n1 - 1.0) + (var2 / n2).powi(2) / (n2 - 1.0);
     let df = if df_den == 0.0 { 1.0 } else { df_num / df_den };
-    t_cdf_two_tailed(t, df)
+    (2.0 * bl_core::bio_core::stats_ops::students_t_sf(t, df)).min(1.0)
 }
 
 fn mean(v: &[f64]) -> f64 {

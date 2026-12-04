@@ -13,8 +13,8 @@ import "survival/src/cox" as _cox
 
 # --- From km.bl ---
 
-fn km(times, events)                            { _km.km(times, events) }
-fn km_by_group(times, events, groups)           { _km.km_by_group(times, events, groups) }
+fn km(times, events, options = ({}))            { _km.km(times, events, options) }
+fn km_by_group(times, events, groups, options = ({})) { _km.km_by_group(times, events, groups, options) }
 fn median_survival(km_result)                   { _km.median_survival(km_result) }
 fn restricted_mean(km_result, tau)              { _km.restricted_mean(km_result, tau) }
 fn km_compare(result_a, result_b)               { _km.km_compare(result_a, result_b) }

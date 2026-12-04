@@ -1,13 +1,20 @@
 # Peak set operations.
 
+# Read a tab-separated file that has no header row and name its columns.
+fn read_headerless(path, names) {
+  let out = read_csv(path, {sep: "\t", header: false})
+  for i in range(0, len(names)) {
+    out = rename(out, "col" + str(i + 1), names[i])
+  }
+  out
+}
+
 fn load_bed(bed_path) {
-  read_csv(bed_path, sep="\t", header=false)
-    |> rename_columns(["chrom", "start", "end"])
+  read_headerless(bed_path, ["chrom", "start", "end"])
 }
 
 fn load_narrowpeak(np_path) {
-  read_csv(np_path, sep="\t", header=false)
-    |> rename_columns(["chrom", "start", "end", "name", "score", "strand", "signal", "pvalue", "qvalue", "summit"])
+  read_headerless(np_path, ["chrom", "start", "end", "name", "score", "strand", "signal", "pvalue", "qvalue", "summit"])
 }
 
 fn merge(peaks_table)                        { merge_peaks(peaks_table) }
@@ -18,7 +25,7 @@ fn n_peaks(table)                            { len(table) }
 fn filter_blacklist(peaks, blacklist) {
   peaks |> filter(fn(p) ->
     !(blacklist |> any(fn(b) ->
-      b.chrom == p.chrom & b.start < p.end & b.end > p.start
+      b.chrom == p.chrom and b.start < p.end and b.end > p.start
     ))
   )
 }

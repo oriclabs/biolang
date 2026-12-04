@@ -1,0 +1,17 @@
+import "clustering" as cl
+
+let points = [[0.0, 0.1], [0.2, 0.0], [0.1, 0.2], [5.0, 5.1], [5.2, 5.0], [5.1, 5.2]]
+
+fn test_kmeans_separates_two_obvious_groups() {
+    let fit = cl.kmeans(points, 2)
+    assert fit.labels[0] == fit.labels[1] and fit.labels[1] == fit.labels[2]
+    assert fit.labels[3] == fit.labels[4] and fit.labels[0] != fit.labels[3]
+}
+
+fn test_hierarchical_then_cut() {
+    assert cl.cut_tree(cl.hierarchical(points), 2) == [0, 0, 0, 1, 1, 1]
+}
+
+fn test_silhouette_is_high_for_separated_groups() {
+    assert cl.silhouette(points, [0, 0, 0, 1, 1, 1]).mean_score > 0.9
+}

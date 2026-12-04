@@ -74,13 +74,13 @@ fn de_wilcoxon(matrix, group_a_indices, group_b_indices, min_cells = 10) {
     let skipped = gene_stats |> filter(|g| g.skipped)
 
     let pvalues = tested |> map(|g| g.pvalue)
-    let padj_vals = p_adjust(pvalues, method = "BH")
+    let padj_vals = p_adjust(pvalues, "BH")
 
     let n = len(tested)
     let result = []
     for i in range(0, n) {
         let g = tested[i]
-        result = append(result, {
+        result = push(result, {
             gene: g.gene,
             log2fc: g.log2fc,
             pvalue: g.pvalue,
@@ -95,7 +95,7 @@ fn de_wilcoxon(matrix, group_a_indices, group_b_indices, min_cells = 10) {
 
     # Append skipped genes at the end with padj = 1.0
     for g in skipped {
-        result = append(result, {
+        result = push(result, {
             gene: g.gene,
             log2fc: 0.0,
             pvalue: 1.0,
@@ -129,20 +129,19 @@ fn auroc(scores_a, scores_b) {
         return 0.5
     }
 
-    # Count concordant pairs: how many (b, a) pairs where b > a
-    # This is equivalent to the Mann-Whitney U statistic for group B
-    let u_b = 0
+    # Pairs where the B value is higher count one, ties count a half.
+    let u_b = 0.0
     for b_val in scores_b {
         for a_val in scores_a {
             if b_val > a_val {
-                u_b = u_b + 1
+                u_b = u_b + 1.0
             } else if b_val == a_val {
-                u_b = u_b + 0  # ties contribute 0.5 each — simplified to 0 here
+                u_b = u_b + 0.5
             }
         }
     }
 
-    round(u_b / (n_a * n_b), 4)
+    u_b / (n_a * n_b)
 }
 
 ## marker_genes(matrix, cluster_labels, top_n?) → List<Record>
@@ -176,9 +175,9 @@ fn marker_genes(matrix, cluster_labels, top_n = 50) {
         let out_cluster = []
         for i in range(0, n_cells) {
             if cluster_labels[i] == cluster {
-                in_cluster = append(in_cluster, i)
+                in_cluster = push(in_cluster, i)
             } else {
-                out_cluster = append(out_cluster, i)
+                out_cluster = push(out_cluster, i)
             }
         }
 
@@ -207,7 +206,7 @@ fn marker_genes(matrix, cluster_labels, top_n = 50) {
             let vals_out = out_cluster |> map(|i| (matrix |> filter(|row| row.gene == g.gene) |> first())[cell_cols[i]])
             let auc = auroc(vals_out, vals_in)
 
-            all_markers = append(all_markers, {
+            all_markers = push(all_markers, {
                 cluster: cluster,
                 gene: g.gene,
                 log2fc: g.log2fc,

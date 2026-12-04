@@ -86,8 +86,8 @@ fn deseq2_norm(count_matrix) {
         let i = 0
         for s in sample_cols {
             let sf_val = sf[i]
-            let norm_count = if sf_val > 0.0 then round(row[s] / sf_val, 2) else 0.0
-            normed = normed |> set_field(s, norm_count)
+            let norm_count = if sf_val > 0.0 then row[s] / sf_val else 0.0
+            normed[s] = norm_count
             i = i + 1
         }
         normed
@@ -130,7 +130,7 @@ fn pseudo_bulk(matrix, cell_labels, sample_labels) {
                 }
                 c_idx = c_idx + 1
             }
-            agg = agg |> set_field(sample_id, total)
+            agg[sample_id] = total
             s_idx = s_idx + 1
         }
         agg
@@ -139,91 +139,62 @@ fn pseudo_bulk(matrix, cell_labels, sample_labels) {
 
 ## de_wald(norm_counts, group_a_cols, group_b_cols) → List<Record>
 ##
-## Simple Wald test for differential expression between two groups.
-## For each gene:
-##   - Computes log2 fold change (group_b / group_a, pseudocount 0.5)
-##   - Computes pooled t-test statistic and p-value approximation
-##   - Adjusts p-values using BH (Benjamini-Hochberg) via p_adjust()
+## A two-group test for each gene: Welch's t-test on log2(normalised count +
+## 0.5), which is what R's t.test() gives on the same values. The log2 fold
+## change is the difference of the two group means on that log scale (B minus
+## A). P-values are adjusted with Benjamini-Hochberg.
 ##
-## norm_counts    — normalized count matrix from deseq2_norm()
-## group_a_cols   — List<String> of sample column names for group A (reference)
-## group_b_cols   — List<String> of sample column names for group B (treatment)
+## This is not DESeq2. DESeq2 fits a negative binomial model and shares
+## information between genes to steady each gene's variance, which matters
+## most with two or three samples a side; expect it to find more. Use this
+## for a quick, transparent comparison and DESeq2 or limma for a result you
+## will publish. Each group needs at least two samples.
 ##
-## Returns: List<Record{gene, log2fc, mean_a, mean_b, pvalue, padj, significant}>
+## norm_counts    — normalised counts from deseq2_norm()
+## group_a_cols   — sample names for group A (reference)
+## group_b_cols   — sample names for group B
+##
+## Returns: List<Record{gene, log2fc, mean_a, mean_b, t_stat, df, pvalue,
+## padj, significant}>; significant means padj < 0.05 and |log2fc| >= 1.
 fn de_wald(norm_counts, group_a_cols, group_b_cols) {
     if len(norm_counts) == 0 {
         return []
     }
+    assert len(group_a_cols) >= 2 and len(group_b_cols) >= 2, "de_wald needs at least two samples in each group"
 
-    let pseudocount = 0.5
-
-    # Compute per-gene statistics
     let gene_stats = norm_counts |> map(|row| {
-        let vals_a = group_a_cols |> map(|s| row[s])
-        let vals_b = group_b_cols |> map(|s| row[s])
-
-        let m_a = mean(vals_a)
-        let m_b = mean(vals_b)
-
-        # Log2 fold change with pseudocount
-        let lfc = log2((m_b + pseudocount) / (m_a + pseudocount))
-
-        # Variance per group
-        let var_a = variance(vals_a)
-        let var_b = variance(vals_b)
-        let n_a = len(vals_a)
-        let n_b = len(vals_b)
-
-        # Unequal-variance standard error used by Welch's t-test.
-        # The p-value below is only a coarse lookup approximation, not a full
-        # Welch test (it does not use the Satterthwaite degrees of freedom).
-        let se = sqrt(var_a / n_a + var_b / n_b)
-
-        # t-statistic (0 if se is zero)
-        let t_stat = if se > 0.0 then lfc / se else 0.0
-
-        # Approximate two-tailed p-value from t-statistic magnitude
-        # Uses a simple lookup-table approximation (not a full t-distribution CDF)
-        let t_abs = abs(t_stat)
-        let pval = if t_abs >= 5.0 then 0.000001
-                   else if t_abs >= 4.0 then 0.00005
-                   else if t_abs >= 3.5 then 0.0005
-                   else if t_abs >= 3.0 then 0.003
-                   else if t_abs >= 2.5 then 0.012
-                   else if t_abs >= 2.0 then 0.046
-                   else if t_abs >= 1.5 then 0.134
-                   else if t_abs >= 1.0 then 0.317
-                   else 0.5 + t_abs * 0.1
-
+        let raw_a = group_a_cols |> map(|s| row[s])
+        let raw_b = group_b_cols |> map(|s| row[s])
+        let log_a = raw_a |> map(|v| log2(v + 0.5))
+        let log_b = raw_b |> map(|v| log2(v + 0.5))
+        let flat = variance(log_a) == 0.0 and variance(log_b) == 0.0
+        let test = if flat { nil } else { ttest(log_b, log_a, {variance: "welch"}) }
         {
             gene: row.gene,
-            log2fc: round(lfc, 4),
-            mean_a: round(m_a, 2),
-            mean_b: round(m_b, 2),
-            t_stat: round(t_stat, 4),
-            pvalue: pval
+            log2fc: mean(log_b) - mean(log_a),
+            mean_a: mean(raw_a),
+            mean_b: mean(raw_b),
+            t_stat: if flat { 0.0 } else { test.statistic },
+            df: if flat { 0.0 } else { test.df },
+            # No spread in either group: the test is undefined, so the gene
+            # is reported as untested instead of as a certain difference.
+            pvalue: if flat { 1.0 } else { test.p_value }
         }
     })
 
-    # BH p-value adjustment
-    let pvalues = gene_stats |> map(|g| g.pvalue)
-    let padj_vals = p_adjust(pvalues, method = "BH")
-
-    # Assemble final results table
-    let n = len(gene_stats)
-    let result = []
-    for i in range(0, n) {
+    let padj_vals = p_adjust(gene_stats |> map(|g| g.pvalue), "BH")
+    range(0, len(gene_stats)) |> map(|i| {
         let g = gene_stats[i]
-        let padj = padj_vals[i]
-        result = append(result, {
+        {
             gene: g.gene,
             log2fc: g.log2fc,
             mean_a: g.mean_a,
             mean_b: g.mean_b,
+            t_stat: g.t_stat,
+            df: g.df,
             pvalue: g.pvalue,
-            padj: round(padj, 6),
-            significant: padj < 0.05 and abs(g.log2fc) >= 1.0
-        })
-    }
-    result
+            padj: padj_vals[i],
+            significant: padj_vals[i] < 0.05 and abs(g.log2fc) >= 1.0
+        }
+    })
 }

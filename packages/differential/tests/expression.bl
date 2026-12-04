@@ -1,0 +1,56 @@
+# Expected values are from R: median-of-ratios size factors written out,
+# t.test() (Welch) on log2(normalised count + 0.5), and wilcox.test().
+import "differential" as de
+
+fn near(a, b, tolerance) { abs(a - b) <= tolerance }
+
+let counts = [
+    {gene: "g1", s1: 10, s2: 12, s3: 14, s4: 40, s5: 44, s6: 51},
+    {gene: "g2", s1: 200, s2: 180, s3: 210, s4: 190, s5: 210, s6: 205},
+    {gene: "g3", s1: 30, s2: 33, s3: 28, s4: 5, s5: 6, s6: 9},
+    {gene: "g4", s1: 55, s2: 50, s3: 61, s4: 52, s5: 49, s6: 58},
+    {gene: "g5", s1: 120, s2: 95, s3: 130, s4: 260, s5: 240, s6: 300}
+]
+
+fn test_size_factors_match_median_of_ratios() {
+    let sf = de.size_factors(counts)
+    assert near(sf[0], 1.005746594, 0.00000001)
+    assert near(sf[1], 0.9051719342, 0.00000001)
+    assert near(sf[5], 1.074104005, 0.00000001)
+}
+
+fn test_normalised_counts_are_not_rounded() {
+    let normed = de.deseq2_norm(counts)
+    assert near(normed[0].s1, 10.0 / 1.0057465935354766, 0.0000001)
+}
+
+fn test_de_wald_p_values_match_a_welch_test_on_log_counts() {
+    let rows = de.de_wald(de.deseq2_norm(counts), ["s1", "s2", "s3"], ["s4", "s5", "s6"])
+    let g1 = filter(rows, |r| r.gene == "g1")[0]
+    assert near(g1.log2fc, 1.809107738, 0.000001)
+    assert near(g1.t_stat, 12.33080897, 0.00001)
+    assert near(g1.pvalue, 0.001451886071, 0.0000001)
+    let g2 = filter(rows, |r| r.gene == "g2")[0]
+    assert near(g2.pvalue, 0.3245015017, 0.0000001)
+    let g3 = filter(rows, |r| r.gene == "g3")[0]
+    assert near(g3.log2fc, -2.199554852, 0.000001)
+    assert near(g3.pvalue, 0.001392484869, 0.0000001)
+    assert g1.significant
+    assert not g2.significant
+}
+
+fn test_auroc_is_the_share_of_pairs_where_b_is_higher() {
+    assert near(de.auroc([1.0, 2.0, 3.0, 4.5], [2.5, 4.0, 6.0, 7.0]), 13.0 / 16.0, 0.0000001)
+    assert near(de.auroc([1.0, 2.0], [1.0, 2.0]), 0.5, 0.0000001)
+    assert near(de.auroc([5.0, 6.0], [1.0, 2.0]), 0.0, 0.0000001)
+}
+
+fn test_de_wilcoxon_uses_the_rank_sum_test() {
+    let cells = [
+        {gene: "g1", c0: 1.0, c1: 2.0, c2: 1.5, c3: 2.2, c4: 9.0, c5: 8.0, c6: 9.5, c7: 8.8},
+        {gene: "g2", c0: 3.0, c1: 3.1, c2: 2.9, c3: 3.2, c4: 3.1, c5: 2.8, c6: 3.0, c7: 3.3}
+    ]
+    let rows = de.de_wilcoxon(cells, [0, 1, 2, 3], [4, 5, 6, 7], 2)
+    let g1 = filter(rows, |r| r.gene == "g1")[0]
+    assert near(g1.pvalue, 0.02857142857, 0.0000001)
+}

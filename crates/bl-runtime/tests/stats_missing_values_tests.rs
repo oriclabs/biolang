@@ -133,3 +133,25 @@ fn pca_and_kmeans_refuse_missing_values() {
         assert!(error.contains("missing"), "{call}: {error}");
     }
 }
+
+/// The same rule outside the model fitters: these compute one number from a
+/// list of measurements, and a missing measurement was counted as 0.
+#[test]
+fn single_cell_and_tumour_functions_refuse_missing_values() {
+    let calls = [
+        "spatial_moransi([1.0, nil, 3.0], table({cell: [0, 1], neighbor: [1, 2]}))",
+        "spatial_neighbors(table({x: [0.0, 1.0, nil], y: [0.0, 1.0, 2.0]}))",
+        "spatial_neighbors(table({x: [0.0, 1.0, 2.0], y: [0.0, nil, 2.0]}))",
+        "cnv_segment([0.1, nil, 0.3, 0.2])",
+        "tumor_purity([0.4, nil, 0.5])",
+        "mutational_signature([1, 2, nil])",
+        "log1p_transform(table({a: [1.0, nil], b: [2.0, 3.0]}))",
+        "normalize_total(table({a: [1.0, nil], b: [2.0, 3.0]}))",
+    ];
+    for call in calls {
+        match run(call) {
+            Err(error) => assert!(error.contains("missing"), "{call}: {error}"),
+            Ok(value) => panic!("{call} accepted a missing value and returned {value:?}"),
+        }
+    }
+}

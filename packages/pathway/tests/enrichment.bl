@@ -1,0 +1,37 @@
+import "pathway" as pw
+
+let genes = map(range(0, 40), |i| "g" + str(i))
+let ranked = map(range(0, 40), |i| {gene: genes[i], score: 20.0 - i})
+let sets = [
+    {name: "top", genes: slice(genes, 0, 12)},
+    {name: "spread", genes: map(range(0, 12), |i| genes[i * 3])},
+    {name: "tiny", genes: ["g1", "g2"]}
+]
+
+fn test_gsea_ranks_the_enriched_set_first() {
+    let result = pw.gsea_preranked(ranked, sets)
+    assert len(result) == 3
+    assert result[0].pathway == "top"
+    assert abs(result[0].es - 1.0) < 0.000001
+    assert result[0].nes > result[1].nes
+    assert len(result[0].leading_edge_genes) > 0
+}
+
+fn test_a_set_too_small_to_test_is_kept_and_marked() {
+    let tiny = filter(pw.gsea_preranked(ranked, sets), |r| r.pathway == "tiny")[0]
+    assert tiny.pvalue == 1.0
+    assert tiny.significant == false
+}
+
+fn test_leading_edge_of_a_named_pathway() {
+    let result = pw.gsea_preranked(ranked, sets)
+    assert contains(pw.leading_edge(result, "top"), "g0")
+    assert len(pw.leading_edge(result, "absent")) == 0
+}
+
+fn test_ora_finds_the_overlapping_set() {
+    let result = pw.ora(slice(genes, 0, 8), sets, 40)
+    let top = filter(result, |r| r.pathway == "top")[0]
+    assert top.n_overlap == 8
+    assert top.pvalue < 0.001
+}

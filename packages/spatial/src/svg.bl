@@ -10,8 +10,8 @@ fn variable_genes(obj, min_expr = 0.1) {
         morans_i: spatial_moransi(matrix |> row(g), adj)
       })
     |> filter(fn(r) -> r.morans_i > min_expr)
-    |> sort_by(fn(r) -> r.morans_i, descending = true)
-  obj |> set_field("svg_scores", scores)
+    |> sort_by(fn(r) -> -(r.morans_i))
+  obj |> merge({svg_scores: scores})
 }
 
 fn top_svg(obj, n = 50) {

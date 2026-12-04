@@ -1,5 +1,8 @@
 fn pi(geno_matrix)               { nucleotide_diversity(geno_matrix) }
-fn tajima(n_seg, n_seq, len)     { tajima_d(n_seg, n_seq, len) }
+# Tajima's D. `site_differences` has one entry per site: the number of
+# pairwise differences among the sampled sequences at that site (0 for a
+# site that does not vary). `n_sequences` is how many sequences were sampled.
+fn tajima(site_differences, n_sequences) { tajima_d(site_differences, n_sequences) }
 fn afs(geno_matrix)              { allele_freq_spectrum(geno_matrix) }
 
 fn watterson_theta(n_seg, n_sequences) {

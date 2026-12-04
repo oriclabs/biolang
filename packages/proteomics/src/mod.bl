@@ -14,8 +14,14 @@ import "proteomics/src/preprocess" as pre
 import "proteomics/src/de"         as de
 
 fn load(path)                              { pre.load(path) }
-fn log2_transform(matrix)                 { log2_transform(matrix) }
-fn quantile_normalize(matrix)             { quantile_normalize(matrix) }
+# The builtin of the same name, kept under another name so the wrapper
+# below calls it and not itself.
+let core_log2_transform = log2_transform
+fn log2_transform(matrix)                 { core_log2_transform(matrix) }
+# The builtin of the same name, kept under another name so the wrapper
+# below calls it and not itself.
+let core_quantile_normalize = quantile_normalize
+fn quantile_normalize(matrix)             { core_quantile_normalize(matrix) }
 fn impute(matrix, pct=0.01)               { pre.impute(matrix, pct) }
 fn preprocess(matrix)                     { pre.preprocess(matrix) }
 fn full_pipeline(path)                    { pre.full_pipeline(path) }

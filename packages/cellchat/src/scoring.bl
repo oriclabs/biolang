@@ -18,7 +18,7 @@ fn compute_from_database(obj) {
 }
 
 fn top_interactions(scores, n = 20) {
-  scores |> sort_by(fn(r) -> r.score, descending = true) |> take(n)
+  scores |> sort_by(fn(r) -> -(r.score)) |> take(n)
 }
 
 fn filter_by_cluster(scores, sender, receiver) {

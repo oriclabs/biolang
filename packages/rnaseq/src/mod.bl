@@ -25,5 +25,8 @@ fn correlation(matrix)                            { qc.correlation(matrix) }
 fn filter_genes(matrix, min_count=10, min_samples=2) { qc.filter_genes(matrix, min_count, min_samples) }
 fn normalize_tpm(matrix, lengths)                 { qc.normalize_tpm(matrix, lengths) }
 fn normalize_sf(matrix)                           { qc.normalize_sf(matrix) }
-fn size_factors(matrix)                           { size_factors(matrix) }
+# The builtin of the same name, kept under another name so the wrapper
+# below calls it and not itself.
+let core_size_factors = size_factors
+fn size_factors(matrix)                           { core_size_factors(matrix) }
 fn tpm(matrix, lengths)                           { tpm_matrix(matrix, lengths) }

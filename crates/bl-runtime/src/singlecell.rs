@@ -211,6 +211,32 @@ fn to_f64(v: &Value) -> Option<f64> {
     }
 }
 
+fn missing_value_error(func: &str) -> BioLangError {
+    BioLangError::type_error(
+        format!("{func}(): the data has a missing value; remove those entries or fill them in first (drop_null, fill_null)"),
+        None,
+    )
+}
+
+/// A list of measurements as numbers. A missing or non-numeric entry is an
+/// error; it used to be counted as 0.0, which shifts any statistic computed
+/// from the list.
+fn measured_values(items: &[Value], func: &str) -> Result<Vec<f64>> {
+    items
+        .iter()
+        .map(|value| match value {
+            Value::Float(f) if f.is_nan() => Err(missing_value_error(func)),
+            Value::Float(f) => Ok(*f),
+            Value::Int(n) => Ok(*n as f64),
+            Value::Nil => Err(missing_value_error(func)),
+            other => Err(BioLangError::type_error(
+                format!("{func}(): expected numbers, found {}", other.type_of()),
+                None,
+            )),
+        })
+        .collect()
+}
+
 #[derive(Debug)]
 struct ObjectValidationIssue {
     code: &'static str,
@@ -1123,11 +1149,21 @@ fn require_matrix(val: &Value, func: &str) -> Result<Vec<Vec<f64>>> {
                 )),
             })
             .collect(),
-        Value::Table(t) => Ok(t
+        Value::Table(t) => t
             .rows
             .iter()
-            .map(|row| row.iter().map(|v| to_f64(v).unwrap_or(0.0)).collect())
-            .collect()),
+            .map(|row| {
+                row.iter()
+                    .map(|v| match v {
+                        // A missing cell is not a zero. Text columns such as
+                        // labels still read as 0.0, as they always have.
+                        Value::Nil => Err(missing_value_error(func)),
+                        Value::Float(f) if f.is_nan() => Err(missing_value_error(func)),
+                        other => Ok(to_f64(other).unwrap_or(0.0)),
+                    })
+                    .collect::<Result<Vec<f64>>>()
+            })
+            .collect(),
         // `matrix(...)` is the idiomatic way to write a dense matrix literal, so
         // every builtin that takes one should accept it rather than only the
         // List<List> spelling.
@@ -9506,16 +9542,12 @@ fn builtin_spatial_neighbors(args: Vec<Value>) -> Result<Value> {
             let y_col = t.col_index("y").ok_or_else(|| {
                 BioLangError::type_error("spatial_neighbors() coords must have column 'y'", None)
             })?;
-            let xs: Vec<f64> = t
-                .rows
-                .iter()
-                .map(|r| to_f64(r.get(x_col).unwrap_or(&Value::Float(0.0))).unwrap_or(0.0))
-                .collect();
-            let ys: Vec<f64> = t
-                .rows
-                .iter()
-                .map(|r| to_f64(r.get(y_col).unwrap_or(&Value::Float(0.0))).unwrap_or(0.0))
-                .collect();
+            let column = |index: usize| -> Result<Vec<f64>> {
+                let cells: Vec<Value> = t.rows.iter().map(|r| r[index].clone()).collect();
+                measured_values(&cells, "spatial_neighbors")
+            };
+            let xs = column(x_col)?;
+            let ys = column(y_col)?;
             (xs, ys)
         }
         _ => {
@@ -9573,7 +9605,7 @@ fn builtin_spatial_neighbors(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_spatial_moransi(args: Vec<Value>) -> Result<Value> {
     let expr: Vec<f64> = match &args[0] {
-        Value::List(list) => list.iter().map(|v| to_f64(v).unwrap_or(0.0)).collect(),
+        Value::List(list) => measured_values(list, "spatial_moransi")?,
         _ => {
             return Err(BioLangError::type_error(
                 "spatial_moransi() expr_vec must be List<Float>",
@@ -10035,7 +10067,7 @@ fn builtin_velocity_estimate(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_cnv_segment(args: Vec<Value>) -> Result<Value> {
     let log_ratios: Vec<f64> = match &args[0] {
-        Value::List(list) => list.iter().map(|v| to_f64(v).unwrap_or(0.0)).collect(),
+        Value::List(list) => measured_values(list, "cnv_segment")?,
         _ => {
             return Err(BioLangError::type_error(
                 "cnv_segment() requires List<Float>",
@@ -10215,7 +10247,7 @@ fn builtin_loh_detect(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_tumor_purity(args: Vec<Value>) -> Result<Value> {
     let vafs: Vec<f64> = match &args[0] {
-        Value::List(list) => list.iter().map(|v| to_f64(v).unwrap_or(0.0)).collect(),
+        Value::List(list) => measured_values(list, "tumor_purity")?,
         _ => {
             return Err(BioLangError::type_error(
                 "tumor_purity() requires List<Float>",
@@ -10599,7 +10631,7 @@ const SIG_NAMES: [&str; 10] = [
 
 fn builtin_mutational_signature(args: Vec<Value>) -> Result<Value> {
     let counts: Vec<f64> = match &args[0] {
-        Value::List(list) => list.iter().map(|v| to_f64(v).unwrap_or(0.0)).collect(),
+        Value::List(list) => measured_values(list, "mutational_signature")?,
         _ => {
             return Err(BioLangError::type_error(
                 "mutational_signature() requires List<Int|Float> of 96 counts",

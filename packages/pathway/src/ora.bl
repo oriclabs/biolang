@@ -32,7 +32,7 @@ fn ora(gene_list, gene_sets, universe_size = 20000) {
         let m          = len(gs_genes)     # gene set size
 
         # Overlap: query ∩ gene_set
-        let overlap_genes = gene_list |> filter(|g| g |> in_list(gs_genes))
+        let overlap_genes = gene_list |> filter(|g| contains(gs_genes, g))
         let x = len(overlap_genes)          # observed overlap
 
         # Skip trivially small gene sets
@@ -80,13 +80,13 @@ fn ora(gene_list, gene_sets, universe_size = 20000) {
     let skipped = raw_results |> filter(|r| r.skipped)
 
     let pvalues   = tested |> map(|r| r.pvalue)
-    let padj_vals = p_adjust(pvalues, method = "BH")
+    let padj_vals = p_adjust(pvalues, "BH")
 
     let n = len(tested)
     let results = []
     for i in range(0, n) {
         let r = tested[i]
-        results = append(results, {
+        results = push(results, {
             pathway:        r.pathway,
             pvalue:         r.pvalue,
             padj:           round(padj_vals[i], 6),
@@ -102,7 +102,7 @@ fn ora(gene_list, gene_sets, universe_size = 20000) {
 
     # Append skipped with padj = 1
     for r in skipped {
-        results = append(results, {
+        results = push(results, {
             pathway:        r.pathway,
             pvalue:         1.0,
             padj:           1.0,

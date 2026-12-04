@@ -1,3 +1,6 @@
 fn significant(sumstats, p=5e-8)       { top_loci(sumstats, p) }
-fn clump(sumstats, p=5e-8, window=250)  { clump(sumstats, p, window) }
+# The builtin of the same name, kept under another name so the wrapper
+# below calls it and not itself.
+let core_clump = clump
+fn clump(sumstats, p=5e-8, window=250)  { core_clump(sumstats, p, window) }
 fn lambda(pvals)                        { lambda_gc(pvals) }

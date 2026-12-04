@@ -14,6 +14,9 @@ fn load(path)                        { read_text(path) |> parse_vdj }
 fn diversity(vdj)                    { rep.diversity(vdj) }
 fn expansion(vdj, threshold=0.01)    { rep.expansion(vdj, threshold) }
 fn top_clones(vdj, n=10)             { rep.top_clones(vdj, n) }
-fn vj_usage(vdj)                     { vj_usage(vdj) }
+# The builtin of the same name, kept under another name so the wrapper
+# below calls it and not itself.
+let core_vj_usage = vj_usage
+fn vj_usage(vdj)                     { core_vj_usage(vdj) }
 fn cdr3_lengths(vdj)                 { cdr3_length_dist(vdj) }
 fn shared(tables)                    { shared_clones(tables) }

@@ -1,0 +1,14 @@
+import "oric" as oric
+
+let sequence = dna"ATGCGCGTTATCCACAGGCGCATTTATCCACAAACGTTGACCGGTTAACCGGATGCATGCCGGAATTCCGGTTATCCACA"
+
+fn test_at_content_is_a_fraction() {
+    assert abs(oric.at_content(sequence) - 0.4875) < 0.000001
+}
+
+fn test_skew_extremes_come_from_the_profile() {
+    let profile = oric.gc_skew_profile(sequence, 20)
+    let low = oric.find_skew_minimum(profile)
+    let high = oric.find_skew_maximum(profile)
+    assert low.cumulative_skew <= high.cumulative_skew
+}

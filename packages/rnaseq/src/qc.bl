@@ -1,7 +1,7 @@
 # RNA-seq sample QC: library sizes, correlation, normalization.
 
 fn library_sizes(matrix) {
-  matrix |> columns |> map(fn(col) -> col |> sum)
+  colnames(matrix) |> map(fn(name) -> sum(col(matrix, name)))
 }
 
 fn correlation(matrix) {
@@ -18,5 +18,10 @@ fn normalize_tpm(matrix, gene_lengths) {
 
 fn normalize_sf(matrix) {
   let sf = size_factors(matrix)
-  matrix |> zip_columns(sf) |> map_columns(fn(col, s) -> col |> map(fn(x) -> x / s))
+  let names = colnames(matrix)
+  let out = matrix
+  for j in range(0, len(names)) {
+    out = mutate(out, names[j], fn(r) -> r[names[j]] / sf[j])
+  }
+  out
 }

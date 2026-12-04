@@ -181,26 +181,15 @@ fn welch_ttest(a: &[f64], b: &[f64]) -> (f64, f64) {
 }
 
 fn p_from_t(t: f64, df: f64) -> f64 {
-    if t.is_infinite() || t.is_nan() {
-        return if t.abs() == f64::INFINITY { 0.0 } else { 1.0 };
+    if t.is_nan() {
+        return 1.0;
     }
-    let z = t.abs() * (1.0 - 1.0 / (4.0 * df));
-    (2.0 * standard_normal_tail(z)).min(1.0)
-}
-
-fn standard_normal_tail(z: f64) -> f64 {
-    if z <= 0.0 {
-        return 0.5;
-    }
-    if z > 8.0 {
+    if t.is_infinite() {
         return 0.0;
     }
-    let t = 1.0 / (1.0 + 0.2316419 * z);
-    let poly = t
-        * (0.319381530
-            + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
-    let pdf = (-0.5 * z * z).exp() / (2.0 * std::f64::consts::PI).sqrt();
-    pdf * poly
+    // Two-sided p-value from the t distribution itself. A normal curve was
+    // used here, which is far too confident with a few samples a side.
+    (2.0 * bl_core::bio_core::stats_ops::students_t_sf(t.abs(), df)).min(1.0)
 }
 
 // ── beta_to_mvalue(beta_list) ─────────────────────────────────────────

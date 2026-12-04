@@ -11,5 +11,8 @@ fn filter_score(ppi_table, min_score=0.4) {
 }
 
 fn subnetwork(ppi_table, gene_list) {
-  ppi_table |> filter(fn(r) -> r.source in gene_list & r.target in gene_list)
+  # The two node columns are the first two, whatever they are called
+  # (protein1/protein2 from load_string, or the names in a CSV).
+  let names = colnames(ppi_table)
+  ppi_table |> filter(fn(r) -> contains(gene_list, r[names[0]]) and contains(gene_list, r[names[1]]))
 }

@@ -38,14 +38,14 @@ fn gc_skew_profile(seq, window_size = 1000) {
 ##
 ## Return the window with the most negative cumulative GC skew (terminus).
 fn find_skew_minimum(profile) {
-    profile |> min_by(|w| w.cumulative_skew)
+    sort_by(profile, |w| w.cumulative_skew)[0]
 }
 
 ## find_skew_maximum(profile) → {pos, cumulative_skew}
 ##
 ## Return the window with the most positive cumulative GC skew (origin).
 fn find_skew_maximum(profile) {
-    profile |> max_by(|w| w.cumulative_skew)
+    sort_by(profile, |w| -(w.cumulative_skew))[0]
 }
 
 ## at_content(seq) → Float
@@ -55,7 +55,7 @@ fn at_content(seq) {
     let counts = base_counts(seq)
     let at = counts.A + counts.T
     let total = counts.total
-    if total == 0 then 0.0 else at / total
+    if total == 0 then 0.0 else float(at) / total
 }
 
 ## predict_oric(seq, window_size?, search_radius?, dnaa_pattern?, max_mismatches?) → Record
@@ -161,10 +161,8 @@ fn plot_skew(seq, window_size = 1000) {
         let norm = if range > 0.0 then (w.cumulative_skew - min_val) / range else 0.5
         let bar_pos = int(norm * (width - 1))
         let mid = width / 2
-        let line = str(" ") * width
-        # Place marker
-        let line = str_replace(line, bar_pos, "*")
-        println(str(w.pos) |> pad_left(8) + " |" + line + "| " + format_float(w.cumulative_skew, 3))
+        let line = str(" ") * bar_pos + "*" + str(" ") * (width - bar_pos - 1)
+        println(pad_left(str(w.pos), 8, " ") + " |" + line + "| " + str(round(w.cumulative_skew, 3)))
     }
     println(str("-") * (width + 12))
     let peak = find_skew_maximum(profile)

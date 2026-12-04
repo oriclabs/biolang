@@ -13,6 +13,11 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Tests for eleven more packages**: `survival`, `popgen`, `differential`,
+  `pathway`, `network`, `methylation`, `microbiome`, `rnaseq`, `oric`,
+  `longread` and `clustering`. The first three hold values from R.
+- **`survival.km` takes `{interval: "log"}`** (and `"log-log"`), passed through
+  to `kaplan_meier`.
 - **`kaplan_meier(times, events, {interval: "log"})`** gives the log
   interval, which is R's default, and `"log-log"` the other common one. The
   plain interval stays the default.
@@ -48,6 +53,60 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Methylation and proteomics t-tests reported p-values that were far too
+  small.** `differential_methylation` and `protein_ttest` read the p-value
+  off a normal curve. With three samples a side that gave 1.6e-7 where the t
+  distribution gives 0.0136. Both now use the t distribution on the Welch
+  degrees of freedom and match R's `t.test`. `cnv_segment`'s change-point
+  test used a similar rough formula and now uses the same exact one.
+- **`hwe_test` p-values were approximate.** They came from a cube-root normal
+  approximation that is poor on one degree of freedom: out by a factor of ten
+  in the tail, and 0.95 for counts in exact equilibrium. They now match R's
+  `pchisq`.
+- **`lambda_gc`** used a rough inverse-normal and a rounded constant; it now
+  matches `median(qchisq(p, 1, lower.tail = FALSE)) / qchisq(0.5, 1)`.
+- **`ld_r2` accepted genotype dosages** (0, 1, 2) and returned a meaningless
+  value capped at 1. It takes haplotypes and now says so.
+- **`gsea` could report a p-value of exactly 0**, and its `leading_edge` was
+  the first ten genes of the set. The p-value is now (b + 1) / (m + 1), and
+  the leading edge is the set's genes up to the peak of the running sum (after
+  the trough for a depleted set).
+- **`NaN <= x` and `NaN >= x` were true.** Every ordered comparison with NaN
+  is now false, so a filter on a threshold no longer keeps undefined values.
+- **`kaplan_meier` log and log-log limits at zero survival** are NaN, as R
+  reports NA, where they used to be 0.
+- **`load_ppi` read the header line of a STRING file as an edge.**
+- **Missing values counted as zero** in `spatial_moransi`,
+  `spatial_neighbors`, `cnv_segment`, `tumor_purity`, `mutational_signature`
+  and in every single-cell function that reads a matrix from a table. They
+  now stop with a message, as the model fitters do.
+- **Twenty-five packages had functions that could not run.** They called builtins
+  that do not exist (`append`, `set_field`, `in_list`), passed the wrong
+  number of arguments, or shared a builtin's name and so called themselves
+  until the stack ran out. About a hundred calls across `annotation`,
+  `cellchat`, `celltypes`, `chipseq`, `clustering`, `crispr`,
+  `deconvolution`, `differential`, `grn`, `gwas`, `immune`, `longread`,
+  `metabolomics`, `methylation`, `microbiome`, `multimodal`, `network`,
+  `oric`, `pathway`, `popgen`, `proteomics`, `rnaseq`, `spatial`,
+  `structure` and `velocity` are repaired.
+- **`survival` package.** Every function failed. It is rewritten on the
+  current `kaplan_meier` and `cox_ph` results: p-values come from the normal
+  distribution in place of a lookup table, the median's interval follows
+  Brookmeyer and Crowley, the restricted mean is no longer rounded, and
+  `c_index` uses the same pair rule as R's `concordance`. Checked against R's
+  `survival`.
+- **`differential.de_wald`** divided a log fold change by a standard error on
+  the count scale and read the p-value from a lookup table (0.58 for a gene
+  R puts at 0.0015). It is now Welch's t-test on log2 normalised counts and
+  matches `t.test`; its documentation says plainly that it is not DESeq2.
+  `differential.auroc` returned 0 through integer division, and
+  `deseq2_norm` no longer rounds to two decimals.
+- **`pathway.gsea_preranked`** expected a result shape no builtin produced,
+  and `plot_enrichment` drew a simulated curve. Both now report what `gsea`
+  computed.
+- **`popgen`**: `fst` and `tajima` take the inputs the builtins need, and `ld`
+  handles genotype dosages with the squared correlation. `oric.at_content`
+  returned 0 through integer division.
 - **`stats_multiple_linear_diagnostics` intervals were too narrow in small
   samples.** Coefficient, fitted and prediction intervals used a normal
   multiplier beside t-based p-values. They now use the t distribution on the

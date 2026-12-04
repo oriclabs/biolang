@@ -1,7 +1,7 @@
 import "microbiome" as mb
 
-let otus     = read_csv("data/feature_table.tsv", sep="\t")
-let taxonomy = read_csv("data/taxonomy.tsv", sep="\t")
+let otus     = read_tsv("data/feature_table.tsv")
+let taxonomy = read_tsv("data/taxonomy.tsv")
 
 mb.alpha_table(otus, method="shannon")
 mb.alpha_table(otus, method="chao1")

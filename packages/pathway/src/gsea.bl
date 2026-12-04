@@ -1,105 +1,61 @@
 # pathway/src/gsea.bl — Pre-ranked GSEA and leading-edge analysis
 #
-# Implements gene set enrichment analysis using the core enrichment_score()
-# and gsea_score() builtins. Accepts a ranked gene list (sorted by any metric)
-# and a collection of gene sets (e.g. MSigDB Hallmarks, KEGG, Reactome).
-#
-# Core builtins used: gsea_score, enrichment_score, p_adjust, abs, round, log2
+# Runs gene set enrichment analysis through the gsea() builtin (Subramanian
+# et al. 2005, permutation p-values with a fixed seed) and returns one record
+# per gene set.
 
 ## gsea_preranked(ranked_genes, gene_sets) → List<Record>
 ##
-## Run GSEA pre-ranked analysis: for each gene set in gene_sets, compute the
-## enrichment score and normalized enrichment score (NES) against the ranked list.
-##
-## ranked_genes — List<Record{gene, score}> sorted descending by score
-##                (score is typically sign(log2FC) × -log10(pvalue) or log2FC)
+## ranked_genes — List<Record{gene, score}>; the score is typically log2FC or
+##                sign(log2FC) × -log10(pvalue)
 ## gene_sets    — List<Record{name, genes}> where genes is a List<String>
-##                (e.g. a Hallmark collection loaded from GMT format)
 ##
-## Returns: List<Record{pathway, es, nes, pvalue, padj, n_genes, n_overlap}>
-##   sorted by NES (most enriched at top)
+## A gene set is tested when it has at least 10 genes and at least 5 of them
+## appear in the ranked list. The others are returned with skipped values
+## (es 0, pvalue 1) so nothing disappears silently.
+##
+## Returns: List<Record{pathway, es, nes, pvalue, padj, n_genes, n_overlap,
+## leading_edge_genes, significant}>, strongest |NES| first. `significant`
+## uses the usual GSEA threshold of padj < 0.25.
 fn gsea_preranked(ranked_genes, gene_sets) {
     if len(ranked_genes) == 0 or len(gene_sets) == 0 {
         return []
     }
-
     let gene_names = ranked_genes |> map(|r| r.gene)
-    let scores     = ranked_genes |> map(|r| r.score)
-
-    let raw_results = gene_sets |> map(|gs| {
-        let gs_genes  = gs.genes
-        let n_genes   = len(gs_genes)
-        let n_overlap = gene_names |> filter(|g| g |> in_list(gs_genes)) |> len()
-
-        # Skip gene sets that are too small or have no overlap
-        if n_overlap < 5 or n_genes < 10 {
-            return {
-                pathway:   gs.name,
-                es:        0.0,
-                nes:       0.0,
-                pvalue:    1.0,
-                n_genes:   n_genes,
-                n_overlap: n_overlap,
-                skipped:   true
-            }
-        }
-
-        # Core GSEA score computation via builtin
-        let gsea_result = gsea_score(gene_names, scores, gs_genes)
-
-        {
-            pathway:       gs.name,
-            es:            round(gsea_result.enrichment_score, 4),
-            nes:           round(gsea_result.normalized_es,    4),
-            pvalue:        gsea_result.p_value,
-            n_genes:       n_genes,
-            n_overlap:     n_overlap,
-            leading_edge_genes: gsea_result.leading_edge,
-            skipped:       false
-        }
+    let sized = gene_sets |> map(|gs| {
+        name: gs.name,
+        genes: gs.genes,
+        n_genes: len(gs.genes),
+        n_overlap: len(filter(gs.genes, |g| contains(gene_names, g)))
     })
+    let testable = sized |> filter(|gs| gs.n_overlap >= 5 and gs.n_genes >= 10)
+    let untestable = sized |> filter(|gs| not (gs.n_overlap >= 5 and gs.n_genes >= 10))
 
-    # Filter out skipped gene sets and adjust p-values
-    let tested  = raw_results |> filter(|r| not r.skipped)
-    let skipped = raw_results |> filter(|r| r.skipped)
-
-    let pvalues   = tested |> map(|r| r.pvalue)
-    let padj_vals = p_adjust(pvalues, method = "BH")
-
-    let n = len(tested)
-    let results = []
-    for i in range(0, n) {
-        let r = tested[i]
-        results = append(results, {
-            pathway:            r.pathway,
-            es:                 r.es,
-            nes:                r.nes,
-            pvalue:             r.pvalue,
-            padj:               round(padj_vals[i], 6),
-            n_genes:            r.n_genes,
-            n_overlap:          r.n_overlap,
-            leading_edge_genes: r.leading_edge_genes,
-            significant:        padj_vals[i] < 0.25   # standard GSEA threshold
+    let fitted = if len(testable) == 0 { [] } else {
+        let ranked = table({gene: gene_names, score: ranked_genes |> map(|r| r.score)})
+        let fit = gsea(ranked, testable |> map(|gs| {name: gs.name, genes: gs.genes}))
+        range(0, len(fit)) |> map(|i| {
+            let row = fit[i]
+            let gs = filter(testable, |t| t.name == row.term)[0]
+            {
+                pathway: row.term,
+                es: row.es,
+                nes: row.nes,
+                pvalue: row.p_value,
+                padj: row.fdr,
+                n_genes: gs.n_genes,
+                n_overlap: gs.n_overlap,
+                leading_edge_genes: if row.leading_edge == "" { [] } else { split(row.leading_edge, ",") },
+                significant: row.fdr < 0.25
+            }
         })
     }
-
-    # Append skipped sets with padj = 1.0
-    for r in skipped {
-        results = append(results, {
-            pathway:            r.pathway,
-            es:                 0.0,
-            nes:                0.0,
-            pvalue:             1.0,
-            padj:               1.0,
-            n_genes:            r.n_genes,
-            n_overlap:          r.n_overlap,
-            leading_edge_genes: [],
-            significant:        false
-        })
-    }
-
-    # Sort by NES (most enriched first)
-    results |> sort_by(|r| - abs(r.nes))
+    let skipped = untestable |> map(|gs| {
+        pathway: gs.name, es: 0.0, nes: 0.0, pvalue: 1.0, padj: 1.0,
+        n_genes: gs.n_genes, n_overlap: gs.n_overlap,
+        leading_edge_genes: [], significant: false
+    })
+    concat(sort_by(fitted, |r| -(abs(r.nes))), skipped)
 }
 
 ## leading_edge(gsea_result, pathway_name) → List<String>
@@ -113,65 +69,25 @@ fn gsea_preranked(ranked_genes, gene_sets) {
 ##
 ## Returns: List<String> of gene names, or empty list if not found
 fn leading_edge(gsea_result, pathway_name) {
-    let hit = gsea_result |> filter(|r| r.pathway == pathway_name) |> first()
-    if hit == nil {
-        return []
-    }
-    hit.leading_edge_genes
+    let hits = gsea_result |> filter(|r| r.pathway == pathway_name)
+    if len(hits) == 0 { [] } else { hits[0].leading_edge_genes }
 }
 
-## plot_enrichment(gsea_result, pathway_name) — Print ASCII running sum plot
+## plot_enrichment(gsea_result, pathway_name) — Print one pathway's result
 ##
-## Visualizes the enrichment score running sum for a single pathway.
-## Shows where the gene set hits (|) fall in the ranked list and how
-## the running score accumulates.
-##
-## gsea_result  — results from gsea_preranked()
-## pathway_name — exact name of the pathway to plot
+## Prints the enrichment score, NES, adjusted p-value and leading-edge genes
+## of one pathway from gsea_preranked(). It does not draw the running-sum
+## curve: that needs the ranked list, which the result does not carry.
 fn plot_enrichment(gsea_result, pathway_name) {
-    let hit = gsea_result |> filter(|r| r.pathway == pathway_name) |> first()
-    if hit == nil {
-        println(f"Pathway '{pathway_name}' not found in GSEA results.")
+    let hits = gsea_result |> filter(|r| r.pathway == pathway_name)
+    if len(hits) == 0 {
+        println("Pathway '" + pathway_name + "' not found in GSEA results.")
         return nil
     }
-
-    # Call the core enrichment_score builtin directly to get the running sum trace
-    # (gsea_score already computed this, but we re-derive for plotting)
-    let plot_width = 60
-    let n_overlap = hit.n_overlap
-    let nes = hit.nes
-    let es  = hit.es
-
-    println(f"Enrichment Plot: {pathway_name}")
-    println(f"  NES={nes}  ES={es}  n_overlap={n_overlap}  padj={hit.padj}")
-    println("")
-
-    # ASCII plot showing running score (simplified)
-    # Scale from min to max of NES ± a bit
-    let pos_bar = "▲"
-    let neg_bar = "▼"
-    let mid = plot_width / 2
-
-    let line_pos = str("─") * mid + "┼" + str("─") * (plot_width - mid)
-    println("  Running enrichment score:")
-    println("  1.0 ┤")
-
-    # Simulate a rising-then-falling shape based on ES sign
-    for row in range(0, 8) {
-        let y = if es >= 0 {
-            1.0 - row * (1.0 / 7.0)
-        } else {
-            row * (1.0 / 7.0) - 1.0
-        }
-        let y_label = f"{round(y, 2)}"
-        # Show NES peak marker on the appropriate row
-        let peak_row = if es >= 0 then 2 else 5
-        let bar_char = if row == peak_row then f"←ES={es}" else ""
-        println(f"  {y_label:>5} ┤  {bar_char}")
-    }
-
-    println(f"  {\"─\" * 8}┼{\"─\" * 50}")
-    println(f"  0       Ranked gene position →    {len(hit.leading_edge_genes)}/{n_overlap} in leading edge")
-    println("")
-    println(f"  Leading edge genes: {join(hit.leading_edge_genes |> take(10), \", \")}...")
+    let hit = hits[0]
+    println("Enrichment: " + pathway_name)
+    println("  ES " + str(round(hit.es, 4)) + "   NES " + str(round(hit.nes, 4)) + "   padj " + str(hit.padj))
+    println("  " + str(len(hit.leading_edge_genes)) + " of " + str(hit.n_overlap) + " genes in the leading edge")
+    println("  " + join(hit.leading_edge_genes, ", "))
+    hit
 }

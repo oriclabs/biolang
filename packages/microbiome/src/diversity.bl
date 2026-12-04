@@ -4,14 +4,23 @@ fn alpha(counts, method="shannon") {
   alpha_diversity(counts, method)
 }
 
+# One list of counts per sample. Samples are the rows of the count table,
+# the same layout beta_diversity() reads; a list of lists is used as it is.
+fn sample_rows(count_matrix) {
+  if type(count_matrix) == "Table" {
+    let names = colnames(count_matrix)
+    count_matrix |> map(fn(r) -> names |> map(fn(name) -> r[name]))
+  } else {
+    count_matrix
+  }
+}
+
 fn alpha_table(count_matrix, method="shannon") {
-  count_matrix
-    |> rows
-    |> enumerate
-    |> map(fn(i, row) -> {
-        sample:    "sample_" + str(i),
-        diversity: alpha_diversity(row, method)
-      })
+  let samples = sample_rows(count_matrix)
+  range(0, len(samples)) |> map(fn(i) -> {
+    sample:    "sample_" + str(i),
+    diversity: alpha_diversity(samples[i], method)
+  })
 }
 
 fn beta(count_matrix, method="bray_curtis") {
@@ -23,5 +32,5 @@ fn rarefy(counts, depth) {
 }
 
 fn rarefy_matrix(count_matrix, depth) {
-  count_matrix |> rows |> map(fn(row) -> rarefaction(row, depth))
+  sample_rows(count_matrix) |> map(fn(row) -> rarefaction(row, depth))
 }

@@ -11,8 +11,8 @@ fn rel_abundance(counts) {
 fn top_taxa(table, n=10, level="genus") {
   let collapsed = collapse(table, level)
   collapsed
-    |> map(fn(r) -> r |> set_field("total", r |> values |> filter(fn(v) -> type_of(v) == "number") |> sum))
-    |> sort_by(fn(r) -> r.total, descending=true)
+    |> map(fn(r) -> r |> merge({total: r |> values |> filter(fn(v) -> type(v) == "Int" or type(v) == "Float") |> sum}))
+    |> sort_by(fn(r) -> -(r.total))
     |> take(n)
 }
 

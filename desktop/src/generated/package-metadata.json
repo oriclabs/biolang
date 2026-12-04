@@ -709,7 +709,7 @@
           "summary": "BioLang package function essential.",
           "fields": [],
           "sourcePath": "packages/crispr/src/mod.bl",
-          "line": 18
+          "line": 21
         },
         {
           "name": "guide_gc",
@@ -717,7 +717,7 @@
           "summary": "BioLang package function guide_gc.",
           "fields": [],
           "sourcePath": "packages/crispr/src/mod.bl",
-          "line": 17
+          "line": 20
         },
         {
           "name": "hits",
@@ -772,7 +772,7 @@
           "summary": "BioLang package function correlation.",
           "fields": [],
           "sourcePath": "packages/deconvolution/src/mod.bl",
-          "line": 17
+          "line": 20
         },
         {
           "name": "markers",
@@ -780,7 +780,7 @@
           "summary": "BioLang package function markers.",
           "fields": [],
           "sourcePath": "packages/deconvolution/src/mod.bl",
-          "line": 15
+          "line": 18
         },
         {
           "name": "nnls",
@@ -788,7 +788,7 @@
           "summary": "BioLang package function nnls.",
           "fields": [],
           "sourcePath": "packages/deconvolution/src/mod.bl",
-          "line": 14
+          "line": 17
         },
         {
           "name": "purity",
@@ -796,7 +796,7 @@
           "summary": "BioLang package function purity.",
           "fields": [],
           "sourcePath": "packages/deconvolution/src/mod.bl",
-          "line": 16
+          "line": 19
         },
         {
           "name": "run",
@@ -1103,7 +1103,7 @@
           "summary": "BioLang package function cdr3_lengths.",
           "fields": [],
           "sourcePath": "packages/immune/src/mod.bl",
-          "line": 18
+          "line": 21
         },
         {
           "name": "diversity",
@@ -1135,7 +1135,7 @@
           "summary": "BioLang package function shared.",
           "fields": [],
           "sourcePath": "packages/immune/src/mod.bl",
-          "line": 19
+          "line": 22
         },
         {
           "name": "top_clones",
@@ -1151,7 +1151,7 @@
           "summary": "BioLang package function vj_usage.",
           "fields": [],
           "sourcePath": "packages/immune/src/mod.bl",
-          "line": 17
+          "line": 20
         }
       ]
     },
@@ -1221,7 +1221,7 @@
           "summary": "BioLang package function enrich.",
           "fields": [],
           "sourcePath": "packages/metabolomics/src/mod.bl",
-          "line": 17
+          "line": 20
         },
         {
           "name": "group",
@@ -1245,7 +1245,7 @@
           "summary": "BioLang package function log_transform.",
           "fields": [],
           "sourcePath": "packages/metabolomics/src/mod.bl",
-          "line": 15
+          "line": 18
         },
         {
           "name": "match_mz",
@@ -1261,7 +1261,7 @@
           "summary": "BioLang package function normalize.",
           "fields": [],
           "sourcePath": "packages/metabolomics/src/mod.bl",
-          "line": 16
+          "line": 19
         }
       ]
     },
@@ -1934,7 +1934,7 @@
         },
         {
           "name": "tajima",
-          "signature": "tajima(n_seg, n_seq, len)",
+          "signature": "tajima(site_differences, n_sequences)",
           "summary": "BioLang package function tajima.",
           "fields": [],
           "sourcePath": "packages/popgen/src/mod.bl",
@@ -1961,7 +1961,7 @@
           "summary": "BioLang package function full_pipeline.",
           "fields": [],
           "sourcePath": "packages/proteomics/src/mod.bl",
-          "line": 21
+          "line": 27
         },
         {
           "name": "impute",
@@ -1969,7 +1969,7 @@
           "summary": "BioLang package function impute.",
           "fields": [],
           "sourcePath": "packages/proteomics/src/mod.bl",
-          "line": 19
+          "line": 25
         },
         {
           "name": "load",
@@ -1985,7 +1985,7 @@
           "summary": "BioLang package function log2_transform.",
           "fields": [],
           "sourcePath": "packages/proteomics/src/mod.bl",
-          "line": 17
+          "line": 20
         },
         {
           "name": "preprocess",
@@ -1993,7 +1993,7 @@
           "summary": "BioLang package function preprocess.",
           "fields": [],
           "sourcePath": "packages/proteomics/src/mod.bl",
-          "line": 20
+          "line": 26
         },
         {
           "name": "quantile_normalize",
@@ -2001,7 +2001,7 @@
           "summary": "BioLang package function quantile_normalize.",
           "fields": [],
           "sourcePath": "packages/proteomics/src/mod.bl",
-          "line": 18
+          "line": 24
         },
         {
           "name": "significant",
@@ -2009,7 +2009,7 @@
           "summary": "BioLang package function significant.",
           "fields": [],
           "sourcePath": "packages/proteomics/src/mod.bl",
-          "line": 24
+          "line": 30
         },
         {
           "name": "ttest",
@@ -2017,7 +2017,7 @@
           "summary": "BioLang package function ttest.",
           "fields": [],
           "sourcePath": "packages/proteomics/src/mod.bl",
-          "line": 22
+          "line": 28
         },
         {
           "name": "volcano",
@@ -2025,7 +2025,7 @@
           "summary": "BioLang package function volcano.",
           "fields": [],
           "sourcePath": "packages/proteomics/src/mod.bl",
-          "line": 23
+          "line": 29
         }
       ]
     },
@@ -2159,7 +2159,7 @@
           "summary": "BioLang package function size_factors.",
           "fields": [],
           "sourcePath": "packages/rnaseq/src/mod.bl",
-          "line": 28
+          "line": 31
         },
         {
           "name": "tpm",
@@ -2167,7 +2167,7 @@
           "summary": "BioLang package function tpm.",
           "fields": [],
           "sourcePath": "packages/rnaseq/src/mod.bl",
-          "line": 29
+          "line": 32
         }
       ]
     },
@@ -3437,7 +3437,19 @@
           "signature": "cox(times, events, covariates, covariate_names = nil) -> Record",
           "summary": "BioLang package function cox.",
           "returnType": "Record",
-          "fields": [],
+          "fields": [
+            "covariate_names",
+            "coefficients",
+            "standard_errors",
+            "hazard_ratios",
+            "hazard_ratio_lower",
+            "hazard_ratio_upper",
+            "pvalues",
+            "concordance",
+            "confidence_level",
+            "rows_used",
+            "rows_dropped"
+          ],
           "sourcePath": "packages/survival/src/mod.bl",
           "line": 24
         },
@@ -3460,31 +3472,6 @@
           "line": 28
         },
         {
-          "name": "km",
-          "signature": "km(times, events) -> Record",
-          "summary": "BioLang package function km.",
-          "returnType": "Record",
-          "fields": [
-            "steps",
-            "n_total",
-            "n_events",
-            "n_censored",
-            "times",
-            "events"
-          ],
-          "sourcePath": "packages/survival/src/mod.bl",
-          "line": 16
-        },
-        {
-          "name": "km_by_group",
-          "signature": "km_by_group(times, events, groups) -> List<Record>",
-          "summary": "BioLang package function km_by_group.",
-          "returnType": "List<Record>",
-          "fields": [],
-          "sourcePath": "packages/survival/src/mod.bl",
-          "line": 17
-        },
-        {
           "name": "km_compare",
           "signature": "km_compare(result_a, result_b) -> Record",
           "summary": "BioLang package function km_compare.",
@@ -3495,9 +3482,9 @@
         },
         {
           "name": "median_survival",
-          "signature": "median_survival(km_result) -> Record",
+          "signature": "median_survival(km_result) -> Record{median, lower_ci, upper_ci}",
           "summary": "BioLang package function median_survival.",
-          "returnType": "Record",
+          "returnType": "Record{median, lower_ci, upper_ci}",
           "fields": [
             "median",
             "lower_ci",

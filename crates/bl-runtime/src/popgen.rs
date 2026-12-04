@@ -100,30 +100,6 @@ fn require_int_list(val: &Value, func: &str) -> Result<Vec<i64>> {
 }
 
 /// Chi-square CDF approximation via Wilson-Hilferty transformation.
-fn chi2_cdf(x: f64, df: f64) -> f64 {
-    if x <= 0.0 {
-        return 0.0;
-    }
-    let z = ((x / df).powf(1.0 / 3.0) - (1.0 - 2.0 / (9.0 * df))) / (2.0 / (9.0 * df)).sqrt();
-    normal_cdf(z)
-}
-
-fn normal_cdf(z: f64) -> f64 {
-    0.5 * erfc(-z / std::f64::consts::SQRT_2)
-}
-
-/// Complementary error function approximation (Abramowitz & Stegun 7.1.26).
-fn erfc(x: f64) -> f64 {
-    if x < 0.0 {
-        return 2.0 - erfc(-x);
-    }
-    let t = 1.0 / (1.0 + 0.3275911 * x);
-    let poly = t
-        * (0.254829592
-            + t * (-0.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429))));
-    poly * (-x * x).exp()
-}
-
 // ── hwe_test(n_aa, n_ab, n_bb) → Table ───────────────────────────────
 // Hardy-Weinberg equilibrium chi-square test.
 // n_aa: homozygous reference, n_ab: heterozygous, n_bb: homozygous alt.
@@ -152,7 +128,10 @@ fn builtin_hwe_test(args: Vec<Value>) -> Result<Value> {
     let e_ab = 2.0 * p * q * n;
     let e_bb = q * q * n;
     let chi2 = chi2_term(n_aa, e_aa) + chi2_term(n_ab, e_ab) + chi2_term(n_bb, e_bb);
-    let pvalue = 1.0 - chi2_cdf(chi2, 1.0);
+    // The exact upper tail on one degree of freedom. A cube-root normal
+    // approximation was used here; it is poor on one degree of freedom and
+    // was out by a factor of ten in the tail.
+    let pvalue = bl_core::bio_core::stats_ops::chi_square_sf(chi2, 1);
     let rows = vec![vec![
         Value::Float(p),
         Value::Float(q),
@@ -325,6 +304,13 @@ fn builtin_ld_r2(args: Vec<Value>) -> Result<Value> {
         return Err(BioLangError::runtime(
             ErrorKind::TypeError,
             "ld_r2() haplotype vectors must be non-empty and equal length".to_string(),
+            None,
+        ));
+    }
+    if a.iter().chain(b.iter()).any(|&allele| allele != 0 && allele != 1) {
+        return Err(BioLangError::runtime(
+            ErrorKind::TypeError,
+            "ld_r2() takes haplotypes, one allele per entry, each 0 or 1. For genotype dosages (0, 1, 2) use the squared correlation, cor(a, b) ^ 2".to_string(),
             None,
         ));
     }

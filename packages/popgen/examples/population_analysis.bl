@@ -9,7 +9,8 @@ let ac_afr = [78, 5,  92, 8, 34]
 pg.fst(ac_eur, ac_afr, n1=200, n2=200)
 
 # Tajima's D neutrality test
-pg.tajima(n_seg=15, n_seq=20, len=1000)
+# Pairwise differences at each of six sites among 20 sampled sequences
+pg.tajima([19, 36, 0, 51, 19, 0], 20)
 
 # Nucleotide diversity
 # pg.pi(geno_matrix)

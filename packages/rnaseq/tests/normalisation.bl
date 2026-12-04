@@ -1,0 +1,20 @@
+import "rnaseq" as rna
+
+let counts = table({s1: [10, 200, 30, 55], s2: [12, 180, 33, 50], s3: [40, 190, 5, 52], s4: [44, 210, 6, 49]})
+
+fn test_library_sizes_are_column_totals() {
+    assert rna.library_sizes(counts) == [295, 275, 287, 309]
+}
+
+fn test_size_factors_one_per_sample() {
+    let sf = rna.size_factors(counts)
+    assert len(sf) == 4
+    assert abs(sf[0] - 1.0481687969283313) < 0.000001
+}
+
+fn test_normalize_sf_divides_each_sample_by_its_factor() {
+    let sf = rna.size_factors(counts)
+    let normed = rna.normalize_sf(counts)
+    assert abs(normed[0].s1 - 10.0 / sf[0]) < 0.000001
+    assert abs(normed[1].s4 - 210.0 / sf[3]) < 0.000001
+}

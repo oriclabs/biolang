@@ -84,7 +84,7 @@ fn kmeans(data, k, max_iter = 300, seed = 42) {
         while chosen_indices |> filter(|ci| ci == rng) |> len() > 0 {
             rng = (rng + 1) % n
         }
-        chosen_indices = append(chosen_indices, rng)
+        chosen_indices = push(chosen_indices, rng)
     }
     let centroids = chosen_indices |> map(|i| data[i])
 
@@ -127,14 +127,14 @@ fn kmeans(data, k, max_iter = 300, seed = 42) {
             let cluster_points = []
             for i in range(0, n) {
                 if labels[i] == ci {
-                    cluster_points = append(cluster_points, data[i])
+                    cluster_points = push(cluster_points, data[i])
                 }
             }
             # If a cluster is empty, keep the old centroid
             if len(cluster_points) == 0 {
-                new_centroids = append(new_centroids, centroids[ci])
+                new_centroids = push(new_centroids, centroids[ci])
             } else {
-                new_centroids = append(new_centroids, vector_mean(cluster_points))
+                new_centroids = push(new_centroids, vector_mean(cluster_points))
             }
         }
         centroids = new_centroids
@@ -172,7 +172,7 @@ fn kmeans_elbow(data, k_range, max_iter = 100) {
     let results = []
     for k in range(k_min, k_max + 1) {
         let km = kmeans(data, k, max_iter, 42)
-        results = append(results, {k: k, inertia: km.inertia})
+        results = push(results, {k: k, inertia: km.inertia})
     }
     results
 }
@@ -273,7 +273,7 @@ fn hierarchical(data, linkage = "ward", metric = "euclidean") {
         let n_items     = len(new_members)
         let new_center  = vector_mean(new_members |> map(|idx| data[idx]))
 
-        dendrogram = append(dendrogram, {
+        dendrogram = push(dendrogram, {
             merge_a: ci,
             merge_b: cj,
             height:  round(best_dist, 6),
@@ -281,12 +281,12 @@ fn hierarchical(data, linkage = "ward", metric = "euclidean") {
         })
 
         # Add new cluster and remove the two merged ones
-        cluster_members = append(cluster_members, new_members)
-        cluster_centers = append(cluster_centers, new_center)
+        cluster_members = push(cluster_members, new_members)
+        cluster_centers = push(cluster_centers, new_center)
 
         active_clusters = active_clusters
             |> filter(|idx| idx != ci and idx != cj)
-        active_clusters = append(active_clusters, next_id)
+        active_clusters = push(active_clusters, next_id)
         next_id = next_id + 1
     }
 
@@ -339,7 +339,7 @@ fn cut_tree(dendrogram, k) {
     let unique_labels = labels |> sort() |> unique()
     let label_map = {}
     for i in range(0, len(unique_labels)) {
-        label_map = label_map |> set_field(str(unique_labels[i]), i)
+        label_map[str(unique_labels[i])] = i
     }
     labels |> map(|lbl| label_map[str(lbl)])
 }
@@ -377,7 +377,7 @@ fn silhouette(data, labels) {
         let same_cluster = []
         for j in range(0, n) {
             if j != i and labels[j] == label_i {
-                same_cluster = append(same_cluster, euclidean_dist(data[i], data[j]))
+                same_cluster = push(same_cluster, euclidean_dist(data[i], data[j]))
             }
         }
         let a = if len(same_cluster) == 0 then 0.0 else mean(same_cluster)
@@ -391,7 +391,7 @@ fn silhouette(data, labels) {
             let other_dists = []
             for j in range(0, n) {
                 if labels[j] == other_label {
-                    other_dists = append(other_dists, euclidean_dist(data[i], data[j]))
+                    other_dists = push(other_dists, euclidean_dist(data[i], data[j]))
                 }
             }
             if len(other_dists) > 0 {
@@ -403,7 +403,7 @@ fn silhouette(data, labels) {
         }
 
         let s = if max(a, b) > 0.0 then (b - a) / max(a, b) else 0.0
-        per_sample = append(per_sample, round(s, 4))
+        per_sample = push(per_sample, round(s, 4))
     }
 
     {
@@ -447,9 +447,9 @@ fn leiden(adjacency, resolution = 1.0, seed = 42) {
     # Build adjacency lists
     let adj_list = range(0, n_nodes) |> map(|_| [])
     for edge in adjacency {
-        adj_list[edge.source] = append(adj_list[edge.source],
+        adj_list[edge.source] = push(adj_list[edge.source],
             {neighbor: edge.target, weight: edge.weight})
-        adj_list[edge.target] = append(adj_list[edge.target],
+        adj_list[edge.target] = push(adj_list[edge.target],
             {neighbor: edge.source, weight: edge.weight})
     }
 
@@ -486,7 +486,7 @@ fn leiden(adjacency, resolution = 1.0, seed = 42) {
             for nb in neighbors {
                 let nb_label = str(labels[nb.neighbor])
                 let w_existing = if comm_weights[nb_label] != nil then comm_weights[nb_label] else 0.0
-                comm_weights = comm_weights |> set_field(nb_label, w_existing + nb.weight)
+                comm_weights[nb_label] = w_existing + nb.weight
                 total_weight = total_weight + nb.weight
             }
 
@@ -518,7 +518,7 @@ fn leiden(adjacency, resolution = 1.0, seed = 42) {
     let unique_labels = labels |> sort() |> unique()
     let label_map = {}
     for i in range(0, len(unique_labels)) {
-        label_map = label_map |> set_field(str(unique_labels[i]), i)
+        label_map[str(unique_labels[i])] = i
     }
 
     labels |> map(|lbl| label_map[str(lbl)])
