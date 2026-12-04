@@ -55,16 +55,16 @@ fn equality_reaches_into_nested_records_and_lists() {
 
 #[test]
 fn a_list_comprehension_takes_an_if_filter() {
-    assert_eq!(shown("let xs = [1, 2, 3]\n[x * 2 for x in xs if x > 1]"), "[4, 6]");
+    assert_eq!(
+        shown("let xs = [1, 2, 3]\n[x * 2 for x in xs if x > 1]"),
+        "[4, 6]"
+    );
     assert_eq!(shown("[x for x in [1, 2, 3, 4] if x % 2 == 0]"), "[2, 4]");
 }
 
 #[test]
 fn a_conditional_value_still_works_at_the_head_of_a_comprehension() {
-    assert_eq!(
-        shown("[x if x > 1 else 0 for x in [1, 2, 3]]"),
-        "[0, 2, 3]"
-    );
+    assert_eq!(shown("[x if x > 1 else 0 for x in [1, 2, 3]]"), "[0, 2, 3]");
     assert_eq!(
         shown("[x if x > 1 else 0 for x in [1, 2, 3] if x < 3]"),
         "[0, 2]"
@@ -75,8 +75,10 @@ fn a_conditional_value_still_works_at_the_head_of_a_comprehension() {
 fn a_map_comprehension_takes_an_if_filter() {
     // The key is an expression in a comprehension: here the loop variable.
     assert_eq!(
-        shown("let m = {x: len(x) for x in [\"a\", \"bb\", \"ccc\"] if len(x) > 1}
-len(keys(m))"),
+        shown(
+            "let m = {x: len(x) for x in [\"a\", \"bb\", \"ccc\"] if len(x) > 1}
+len(keys(m))"
+        ),
         "2"
     );
 }
@@ -121,7 +123,57 @@ fn a_variant_with_fields_is_built_by_calling_it() {
     assert_eq!(shown(&format!("{shape}{area}area(Rect(3, 4))")), "12");
     assert_eq!(shown(&format!("{shape}{area}area(Dot)")), "0");
     // Passed as a function, it builds the same value.
-    assert_eq!(shown(&format!("{shape}{area}[1, 2] |> map(Circle) |> map(area)")), "[3, 12]");
+    assert_eq!(
+        shown(&format!("{shape}{area}[1, 2] |> map(Circle) |> map(area)")),
+        "[3, 12]"
+    );
+}
+
+#[test]
+fn a_variant_with_fields_is_built_however_it_is_called() {
+    let setup = "enum Shape { Dot, Circle(radius), Rect(width, height) }
+                 fn area(s) { match s { Circle(r) => r * r * 3, Rect(w, h) => w * h, _ => 0 } }
+";
+    for call in [
+        "Circle(radius: 2)",
+        "Rect(height: 4, width: 3)",
+        "Rect(3, height: 4)",
+        "2 |> Circle()",
+        "2.Circle()",
+    ] {
+        assert_eq!(shown(&format!("{setup}area({call})")), "12", "{call}");
+    }
+    // Through a record field, which is how a variant of an imported module is reached.
+    assert_eq!(
+        shown(&format!(
+            "{setup}let shapes = {{Circle: Circle}}
+area(shapes.Circle(2))"
+        )),
+        "12"
+    );
+    // Named fields land in the order the variant declares them.
+    assert_eq!(
+        shown(&format!(
+            "{setup}match Rect(height: 4, width: 3) {{ Rect(w, h) => [w, h], _ => [] }}"
+        )),
+        "[3, 4]"
+    );
+}
+
+#[test]
+fn a_variant_built_with_the_wrong_fields_is_an_error() {
+    let setup = "enum Shape { Dot, Circle(radius), Rect(width, height) }
+";
+    for call in [
+        "Circle()",
+        "Circle(1, 2)",
+        "Rect(1)",
+        "Circle(size: 2)",
+        "Rect(1, width: 2)",
+    ] {
+        let error = run(&format!("{setup}{call}")).expect_err(call).to_string();
+        assert!(error.contains("Shape::"), "{call}: {error}");
+    }
 }
 
 #[test]
@@ -233,8 +285,7 @@ fn a_gzipped_table_with_two_members_is_read_to_the_end() {
     let path = dir.join("calls.csv.gz");
     let mut bytes = Vec::new();
     for part in ["id,depth\na,1\n", "b,2\nc,3\n"] {
-        let mut encoder =
-            flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
         encoder.write_all(part.as_bytes()).unwrap();
         bytes.extend(encoder.finish().unwrap());
     }
@@ -260,11 +311,13 @@ fn refuses(code: &str, expected: &str) {
     assert!(error.message.contains(expected), "{code}: {error}");
 }
 
-const COUNTS: &str = "let counts = [{gene: \"A\", s1: 10, s2: 12, s3: 11, s4: 50, s5: 48, s6: 52}] |> to_table()\n";
+const COUNTS: &str =
+    "let counts = [{gene: \"A\", s1: 10, s2: 12, s3: 11, s4: 50, s5: 48, s6: 52}] |> to_table()\n";
 
 #[test]
 fn diff_expr_reports_a_small_sample_p_value_from_the_t_distribution() {
-    let code = format!("{COUNTS}let r = diff_expr(counts, [0, 0, 0, 1, 1, 1])\ncol(r, \"pvalue\")[0]");
+    let code =
+        format!("{COUNTS}let r = diff_expr(counts, [0, 0, 0, 1, 1, 1])\ncol(r, \"pvalue\")[0]");
     let Value::Float(p) = run(&code).unwrap() else {
         panic!("expected a Float");
     };

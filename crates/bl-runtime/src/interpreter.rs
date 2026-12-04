@@ -218,13 +218,7 @@ impl Interpreter {
                 Some(span),
             )),
             Value::Function(function_) => {
-                let bl_core::value::FunctionValue {
-                    params,
-                    body,
-                    closure_env,
-                    ..
-                } = &**function_;
-                self.call_function(params, body, closure_env, positional, named, span)
+                self.call_user_function(function_, positional, named, span)
             }
             _ => Err(BioLangError::type_error(
                 format!("'{name}' is not callable"),
@@ -3241,13 +3235,7 @@ impl Interpreter {
                             call_builtin(name, positional).map_err(|error| at_call(error, span))
                         }
                         Value::Function(function_) => {
-                            let bl_core::value::FunctionValue {
-                                params,
-                                body,
-                                closure_env,
-                                ..
-                            } = &**function_;
-                            self.call_function(params, body, closure_env, positional, named, span)
+                            self.call_user_function(function_, positional, named, span)
                         }
                         _ => unreachable!(),
                     };
@@ -3258,12 +3246,6 @@ impl Interpreter {
             let impl_key = format!("__impl_{type_name}_{field}");
             if let Some(func) = self.env.lookup(&impl_key).cloned() {
                 if let Value::Function(function_) = &func {
-                    let bl_core::value::FunctionValue {
-                        params,
-                        body,
-                        closure_env,
-                        ..
-                    } = &**function_;
                     let mut positional = vec![obj];
                     let mut named = Vec::new();
                     for arg in args {
@@ -3273,7 +3255,7 @@ impl Interpreter {
                             None => positional.push(val),
                         }
                     }
-                    return self.call_function(params, body, closure_env, positional, named, span);
+                    return self.call_user_function(function_, positional, named, span);
                 }
             }
             // UFCS fallback: look up field as a function, prepend obj as first arg
@@ -3316,13 +3298,7 @@ impl Interpreter {
                             call_builtin(name, positional).map_err(|error| at_call(error, span))
                         }
                         Value::Function(function_) => {
-                            let bl_core::value::FunctionValue {
-                                params,
-                                body,
-                                closure_env,
-                                ..
-                            } = &**function_;
-                            self.call_function(params, body, closure_env, positional, named, span)
+                            self.call_user_function(function_, positional, named, span)
                         }
                         _ => unreachable!(),
                     };
@@ -3403,19 +3379,8 @@ impl Interpreter {
                     body,
                     closure_env,
                     is_generator,
-                    name: fn_name,
                     ..
                 } = &**function_;
-                // An enum variant with fields is registered as a function with
-                // no body and an `Enum::Variant` name; `call_value` builds the
-                // value. Called directly it used to run the empty body and
-                // return nil, so `Circle(2)` was nil.
-                let builds_a_variant = body.is_empty()
-                    && named.is_empty()
-                    && fn_name.as_deref().is_some_and(|name| name.contains("::"));
-                if builds_a_variant {
-                    return self.call_value(&func, positional, span);
-                }
                 if *is_generator {
                     let params = params.clone();
                     let body = body.clone();
@@ -3441,7 +3406,7 @@ impl Interpreter {
                         Box::new(iter),
                     )))
                 } else {
-                    self.call_function(params, body, closure_env, positional, named, span)
+                    self.call_user_function(function_, positional, named, span)
                 }
             }
             #[cfg(feature = "native")]
@@ -3520,20 +3485,8 @@ impl Interpreter {
                         return self.call_struct_constructor(name, params, &args, span);
                     }
                     // Check for enum constructor
-                    if let Some(ref name_str) = fn_name {
-                        if name_str.contains("::") {
-                            // Enum constructor: build EnumValue from positional args
-                            let parts: Vec<&str> = name_str.splitn(2, "::").collect();
-                            if parts.len() == 2 {
-                                return Ok(Value::EnumValue(std::sync::Arc::new(
-                                    bl_core::value::EnumInstance {
-                                        enum_name: parts[0].to_string(),
-                                        variant: parts[1].to_string(),
-                                        fields: args,
-                                    },
-                                )));
-                            }
-                        }
+                    if let Some(built) = Self::build_variant(function_, &args, &[], span) {
+                        return built;
                     }
                     // Check for async function
                     if self.env.has(&format!("__async_{name}")) {
@@ -5465,6 +5418,86 @@ impl Interpreter {
     }
 
     #[inline(never)]
+    /// Call a function value with the arguments already evaluated. Every call
+    /// path ends here: by name, through a record field or module, by method
+    /// syntax, or from the host.
+    fn call_user_function(
+        &mut self,
+        function: &bl_core::value::FunctionValue,
+        positional: Vec<Value>,
+        named: Vec<(String, Value)>,
+        span: bl_core::span::Span,
+    ) -> Result<Value> {
+        if let Some(built) = Self::build_variant(function, &positional, &named, span) {
+            return built;
+        }
+        self.call_function(
+            &function.params,
+            &function.body,
+            &function.closure_env,
+            positional,
+            named,
+            span,
+        )
+    }
+
+    /// The enum value `function` builds, when it is the constructor of a
+    /// variant with fields: `None` for any other function.
+    ///
+    /// Such a variant is registered as a function with no body, named
+    /// `Enum::Variant`, whose parameters are the variant's fields. Running it
+    /// as a function returns nil, which is what `Circle(radius: 2)`,
+    /// `shapes.Circle(2)` and `2.Circle()` used to give.
+    fn build_variant(
+        function: &bl_core::value::FunctionValue,
+        positional: &[Value],
+        named: &[(String, Value)],
+        span: bl_core::span::Span,
+    ) -> Option<Result<Value>> {
+        let full_name = function.name.as_deref()?;
+        let (enum_name, variant) = full_name.split_once("::")?;
+        if !function.body.is_empty() {
+            return None;
+        }
+        let wrong = |why: String| {
+            let fields: Vec<&str> = function.params.iter().map(|p| p.name.as_str()).collect();
+            Some(Err(BioLangError::type_error(
+                format!("{full_name}({}) {why}", fields.join(", ")),
+                Some(span),
+            )))
+        };
+        let mut fields: Vec<Option<Value>> = vec![None; function.params.len()];
+        if positional.len() > fields.len() {
+            return wrong(format!(
+                "takes {} value(s), but got {}",
+                fields.len(),
+                positional.len() + named.len()
+            ));
+        }
+        for (slot, value) in fields.iter_mut().zip(positional) {
+            *slot = Some(value.clone());
+        }
+        for (name, value) in named {
+            let Some(index) = function.params.iter().position(|p| &p.name == name) else {
+                return wrong(format!("has no field `{name}`"));
+            };
+            if fields[index].is_some() {
+                return wrong(format!("was given `{name}` twice"));
+            }
+            fields[index] = Some(value.clone());
+        }
+        if let Some(missing) = fields.iter().position(Option::is_none) {
+            return wrong(format!("is missing `{}`", function.params[missing].name));
+        }
+        Some(Ok(Value::EnumValue(std::sync::Arc::new(
+            bl_core::value::EnumInstance {
+                enum_name: enum_name.to_string(),
+                variant: variant.to_string(),
+                fields: fields.into_iter().flatten().collect(),
+            },
+        ))))
+    }
+
     fn call_function(
         &mut self,
         params: &[Param],

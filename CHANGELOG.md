@@ -105,7 +105,9 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **An enum variant with fields can be built.** `Circle(2)` returned nil, so
   `match` arms such as `Circle(r) => ...` never matched. Only variants
-  without fields worked.
+  without fields worked. Fields can be named (`Rect(width: 3, height: 4)`),
+  the variant can be reached through a module or record (`shapes.Circle(2)`)
+  or piped into, and the wrong number or name of fields is an error.
 - **`clinvar_pathogenic` returns only pathogenic and likely pathogenic
   variants.** Its search named a field ClinVar does not have, so Entrez
   searched every field for the word: 14,336 BRCA1 records matched where 4,752
