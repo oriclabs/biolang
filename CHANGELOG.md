@@ -9,6 +9,8 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-04
+
 ### Added
 
 - **`to_newick(tree)`** writes the tree `neighbor_joining()` returns as Newick

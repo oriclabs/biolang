@@ -24,7 +24,7 @@ function fakeWasm() {
       return new Uint8Array([1, 2, 3]);
     },
     register_module(path, source) { calls.push(["module", path, source]); },
-    runtime_version() { return "1.6.1"; },
+    runtime_version() { return "1.7.0"; },
     format(source) { return source; },
     tokenize() { return "[]"; },
     language_diagnostics() { return JSON.stringify([{ severity: "error", message: "expected expression" }]); },
@@ -50,7 +50,7 @@ test("session executes generated expressions through WASM", () => {
   assert.equal(result.value, "2");
   assert.deepEqual(wasm.calls[0], ["evaluate", "mean([1, 2, 3])"]);
   assert.equal(session.supports("mean"), true);
-  assert.equal(session.runtimeVersion(), "1.6.1");
+  assert.equal(session.runtimeVersion(), "1.7.0");
 });
 
 test("session creates typed lazy JavaScript data objects", () => {
