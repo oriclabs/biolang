@@ -115,7 +115,7 @@ impl ureq::Middleware for CheckedRedirects {
     ) -> std::result::Result<ureq::Response, ureq::Error> {
         let method = request.method().to_ascii_uppercase();
         let mut url = request.url().to_string();
-        let headers: Vec<(String, String)> = request
+        let mut headers: Vec<(String, String)> = request
             .header_names()
             .into_iter()
             .filter_map(|name| request.header(&name).map(|value| (name.clone(), value.to_string())))
@@ -146,7 +146,15 @@ impl ureq::Middleware for CheckedRedirects {
                 return Ok(response);
             }
             let same_host = authority(&url).eq_ignore_ascii_case(authority(&target));
-            let trusted = keeps_credentials(&url, &target);
+            // Dropped for good, not for this hop alone: a later hop that stays
+            // on the new host would otherwise count as "same host" and send
+            // the first host's credentials to it.
+            if !keeps_credentials(&url, &target) {
+                headers.retain(|(name, _)| !is_credential(name));
+            }
+            if !same_host {
+                headers.retain(|(name, _)| !name.eq_ignore_ascii_case("host"));
+            }
             let mut onward = if method == "HEAD" {
                 self.follow.head(&target)
             } else {
@@ -155,14 +163,7 @@ impl ureq::Middleware for CheckedRedirects {
             for (name, value) in &headers {
                 let name_lower = name.to_ascii_lowercase();
                 let carries_body = matches!(name_lower.as_str(), "content-length" | "content-type");
-                let credential = matches!(name_lower.as_str(), "authorization" | "cookie")
-                    || name_lower.contains("api-key")
-                    || name_lower.contains("token");
-                if (carries_body && !reading)
-                    || name_lower == "content-length"
-                    || (credential && !trusted)
-                    || (name_lower == "host" && !same_host)
-                {
+                if (carries_body && !reading) || name_lower == "content-length" {
                     continue;
                 }
                 onward = onward.set(name, value);
@@ -172,6 +173,15 @@ impl ureq::Middleware for CheckedRedirects {
         }
         Err(refused(format!("more than {MAX_REDIRECTS} redirects from {}", redact_keys(&url))))
     }
+}
+
+/// Whether a header carries a credential.
+fn is_credential(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    matches!(name.as_str(), "authorization" | "proxy-authorization" | "cookie")
+        || name.contains("api-key")
+        || name.contains("apikey")
+        || name.contains("token")
 }
 
 /// Whether a request's credentials may go with it to a redirect target: only
@@ -751,5 +761,56 @@ mod credential_tests {
         assert_eq!(percent_encode("a b&c=d#e%f+g/h?i"), "a%20b%26c%3Dd%23e%25f%2Bg%2Fh%3Fi");
         assert_eq!(percent_encode("TP53-x_y.z~"), "TP53-x_y.z~");
         assert_eq!(percent_encode("é"), "%C3%A9");
+    }
+}
+
+#[cfg(test)]
+mod redirect_chain_tests {
+    use super::with_checked_redirects;
+    use std::io::{Read, Write};
+    use std::sync::{Arc, Mutex};
+
+    /// A local server that answers each connection in turn and keeps what each sent.
+    fn serve_in_turn(responses: Vec<String>) -> (u16, Arc<Mutex<Vec<String>>>) {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let received = Arc::new(Mutex::new(Vec::new()));
+        let kept = received.clone();
+        std::thread::spawn(move || {
+            for response in responses {
+                let Ok((mut stream, _)) = listener.accept() else { return };
+                let mut buffer = [0u8; 4096];
+                let read = stream.read(&mut buffer).unwrap_or(0);
+                kept.lock().unwrap().push(String::from_utf8_lossy(&buffer[..read]).to_string());
+                let _ = stream.write_all(response.as_bytes());
+            }
+        });
+        (port, received)
+    }
+
+    fn redirect(to: &str) -> String {
+        format!("HTTP/1.1 302 Found\r\nLocation: {to}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+    }
+
+    #[test]
+    fn credentials_dropped_on_one_hop_are_not_sent_on_a_later_one() {
+        // first host -> other host -> the other host again. The second hop
+        // stays on one host, which must not bring the credentials back.
+        let ok = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok".to_string();
+        let (other, received) = serve_in_turn(vec![redirect("/second"), ok]);
+        let (first, _) = serve_in_turn(vec![redirect(&format!("http://localhost:{other}/first"))]);
+        let agent = with_checked_redirects(ureq::AgentBuilder::new(), |_| Ok(()));
+        agent
+            .get(&format!("http://127.0.0.1:{first}/start"))
+            .set("Authorization", "Bearer secret")
+            .set("X-Api-Key", "secret-key")
+            .call()
+            .unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        let received = received.lock().unwrap();
+        assert_eq!(received.len(), 2, "{received:?}");
+        for request in received.iter() {
+            assert!(!request.to_ascii_lowercase().contains("secret"), "{request}");
+        }
     }
 }

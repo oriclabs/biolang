@@ -52,6 +52,8 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   They were dropped only when the host changed. A `Host` header is dropped on
   a redirect to another host too, and only 301, 302, 303, 307 and 308 are
   followed: a 300 or 304 carrying a `Location` used to be.
+  Once dropped, credentials stay dropped for the rest of a redirect chain; a
+  second hop on the new host used to get them back.
 - **`unzip` limits what a whole archive may unpack to (64 GiB).** The limit
   was per member, so an archive of many members could still fill a disk.
 - **Search text is escaped in Galaxy, Reactome and GTEx requests.** A query
