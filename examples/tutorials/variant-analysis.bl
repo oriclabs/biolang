@@ -7,20 +7,20 @@
 
 let variants = vcf("examples/sample-data/calls.vcf") |> collect()
 
-print(f"Total variants: {len(variants)}")
+println(f"Total variants: {len(variants)}")
 
 let v = head(variants, 1) |> first()
-print(f"Chrom:  {v.chrom}")
-print(f"Pos:    {v.pos}")
-print(f"ID:     {v.id}")
-print(f"Ref:    {v.ref}")
-print(f"Alt:    {v.alt}")
-print(f"Qual:   {v.quality}")
-print(f"Filter: {v.filter}")
+println(f"Chrom:  {v.chrom}")
+println(f"Pos:    {v.pos}")
+println(f"ID:     {v.id}")
+println(f"Ref:    {v.ref}")
+println(f"Alt:    {v.alt}")
+println(f"Qual:   {v.quality}")
+println(f"Filter: {v.filter}")
 
 # Access INFO fields (info is a Record)
-print(f"DP: {v.info.DP}")
-print(f"AF: {v.info.AF}")
+println(f"DP: {v.info.DP}")
+println(f"AF: {v.info.AF}")
 
 # ── 2. Quality Filtering ─────────────────────────────────────
 
@@ -28,13 +28,13 @@ print(f"AF: {v.info.AF}")
 let passed = variants |>
   filter(|v| v.filter == "PASS" and v.quality >= 30.0)
 
-print(f"After PASS + QUAL>=30: {len(passed)} variants")
+println(f"After PASS + QUAL>=30: {len(passed)} variants")
 
 # Further filter by depth
 let depth_filtered = passed |>
   filter(|v| v.info.DP >= 10)
 
-print(f"After DP>=10: {len(depth_filtered)} variants")
+println(f"After DP>=10: {len(depth_filtered)} variants")
 
 # Filter by allele frequency
 let common = depth_filtered |>
@@ -43,8 +43,8 @@ let common = depth_filtered |>
 let rare = depth_filtered |>
   filter(|v| v.info.AF < 0.01)
 
-print(f"Common variants (AF>=1%): {len(common)}")
-print(f"Rare variants (AF<1%):    {len(rare)}")
+println(f"Common variants (AF>=1%): {len(common)}")
+println(f"Rare variants (AF<1%):    {len(rare)}")
 
 # ── 3. Variant Classification ────────────────────────────────
 
@@ -55,12 +55,12 @@ passed |>
   into type_table
 
 let type_counts = value_counts(type_table, "vtype")
-print("\n=== Variant Types ===")
-print(type_counts)
+println("\n=== Variant Types ===")
+println(type_counts)
 
 # Compute transition/transversion ratio
 let ti_tv = tstv_ratio(passed)
-print(f"\nTi/Tv ratio: {round(ti_tv, 3)}")
+println(f"\nTi/Tv ratio: {round(ti_tv, 3)}")
 
 # ── 4. Variants Per Chromosome ───────────────────────────────
 
@@ -73,8 +73,8 @@ let chrom_counts = value_counts(chrom_table, "chromosome") |>
   rename("value", "chromosome") |>
   arrange("count", "desc")
 
-print("\n=== Variants Per Chromosome ===")
-print(chrom_counts)
+println("\n=== Variants Per Chromosome ===")
+println(chrom_counts)
 
 # ── 5. Zygosity Analysis ─────────────────────────────────────
 
@@ -89,13 +89,13 @@ passed |>
   into het_table
 
 let het_only = filter(het_table, |row| row.is_het == true)
-print(f"\nHeterozygous variants: {nrow(het_only)}")
+println(f"\nHeterozygous variants: {nrow(het_only)}")
 
 let hh_ratio = het_hom_ratio(passed)
-print(f"Het/Hom ratio: {round(hh_ratio, 3)}")
+println(f"Het/Hom ratio: {round(hh_ratio, 3)}")
 
 let stats = variant_summary(passed)
-print(f"Variant stats: {stats}")
+println(f"Variant stats: {stats}")
 
 # ── 6. Summary Table ─────────────────────────────────────────
 
@@ -113,5 +113,5 @@ passed |>
   arrange("quality", "desc") |>
   into summary
 
-print("\n=== Variant Summary ===")
-print(summary)
+println("\n=== Variant Summary ===")
+println(summary)

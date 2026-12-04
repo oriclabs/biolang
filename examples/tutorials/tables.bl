@@ -14,47 +14,47 @@ let data = from_records([
   { gene: "EGFR",  expr: 245.1, pvalue: 0.045 },
 ])
 
-print("=== Gene Expression Table ===")
-print(data)
-print(f"Rows: {nrow(data)}, Cols: {ncol(data)}")
-print(f"Columns: {colnames(data)}")
+println("=== Gene Expression Table ===")
+println(data)
+println(f"Rows: {nrow(data)}, Cols: {ncol(data)}")
+println(f"Columns: {colnames(data)}")
 
 # ── 2. Column Operations ─────────────────────────────────────
 
 # Select specific columns
 let subset = data |> select("gene", "expr")
-print("\nSelected columns:")
-print(subset)
+println("\nSelected columns:")
+println(subset)
 
 # Add a computed column
 let with_sig = data |> mutate("significant", |row| row.pvalue < 0.01)
-print("\nWith significance flag:")
-print(with_sig)
+println("\nWith significance flag:")
+println(with_sig)
 
 # ── 3. Filtering ─────────────────────────────────────────────
 
 # Filter by expression level
 let high_expr = data |> filter(|row| row.expr > 100.0)
-print(f"\nHigh expression genes: {nrow(high_expr)}")
-print(high_expr)
+println(f"\nHigh expression genes: {nrow(high_expr)}")
+println(high_expr)
 
 # Filter using a gene list
 let target_genes = ["TP53", "EGFR"]
 let targets = data |> filter(|row| row.gene in target_genes)
-print(f"\nTarget genes found: {nrow(targets)}")
+println(f"\nTarget genes found: {nrow(targets)}")
 
 # ── 4. Sorting ───────────────────────────────────────────────
 
 let sorted_desc = data |> arrange("expr", "desc")
-print("\nSorted by expression (descending):")
-print(sorted_desc)
+println("\nSorted by expression (descending):")
+println(sorted_desc)
 
 # ── 5. Column Statistics ─────────────────────────────────────
 
 let exprs = col(data, "expr")
-print(f"\nMean expression: {round(mean(exprs), 2)}")
-print(f"Median: {round(median(exprs), 2)}")
-print(f"Std: {round(stdev(exprs), 2)}")
+println(f"\nMean expression: {round(mean(exprs), 2)}")
+println(f"Median: {round(median(exprs), 2)}")
+println(f"Std: {round(stdev(exprs), 2)}")
 
 # ── 6. Joins ─────────────────────────────────────────────────
 
@@ -67,13 +67,13 @@ let annotations = from_records([
 
 # Inner join: only genes in both
 let annotated = inner_join(data, annotations, "gene")
-print("\nInner join (annotated):")
-print(annotated)
+println("\nInner join (annotated):")
+println(annotated)
 
 # Left join: keep all expression rows
 let full = left_join(data, annotations, "gene")
-print("\nLeft join:")
-print(full)
+println("\nLeft join:")
+println(full)
 
 # ── 7. Pivot ─────────────────────────────────────────────────
 
@@ -84,12 +84,12 @@ let expr_wide = from_records([
 ])
 
 let long = pivot_longer(expr_wide, ["sample1", "sample2", "sample3"], "sample", "expression")
-print("\nPivot longer:")
-print(long)
+println("\nPivot longer:")
+println(long)
 
 let wide = pivot_wider(long, "sample", "expression")
-print("\nPivot wider (round-trip):")
-print(wide)
+println("\nPivot wider (round-trip):")
+println(wide)
 
 # ── 8. Group By & Summarize ──────────────────────────────────
 
@@ -102,8 +102,8 @@ let summary = summarize(groups, |key, g| {
   max_s1:  max(col(g, "sample1")),
 })
 
-print("\nGroup summary:")
-print(summary)
+println("\nGroup summary:")
+println(summary)
 
 # ── 9. Pipeline: Build, Process, Display ─────────────────────
 
@@ -114,5 +114,5 @@ data |>
   select("gene", "log_expr", "pvalue") |>
   into result
 
-print("\nPipeline result:")
-print(result)
+println("\nPipeline result:")
+println(result)

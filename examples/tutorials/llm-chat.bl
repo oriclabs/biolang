@@ -35,7 +35,7 @@ if !has_key {
     # ── 1. Simple Question ────────────────────────────────────────
 
     let answer = chat("What is the significance of a Ti/Tv ratio above 2.0 in human WGS?")
-    print(answer)
+    println(answer)
 
     # ── 2. Pass Data Context ─────────────────────────────────────
 
@@ -48,7 +48,7 @@ if !has_key {
     }
 
     let interpretation = chat("Interpret these QC metrics. Any red flags?", stats)
-    print(interpretation)
+    println(interpretation)
 
     # ── 3. Analyze DE Results ────────────────────────────────────
 
@@ -60,17 +60,17 @@ if !has_key {
     ]
 
     let analysis = chat("What biological processes are suggested by these DE genes?", de_results)
-    print(analysis)
+    println(analysis)
 
     # ── 4. Code Generation ───────────────────────────────────────
 
     let code = chat_code("Read a FASTQ file, filter reads with mean Phred > 30, and print the count")
-    print(code)
+    println(code)
 
     # ── 5. Check Available Models ────────────────────────────────
 
     let models = llm_models()
-    print(f"\nAvailable: {models}")
+    println(f"\nAvailable: {models}")
   } catch e {
     println("LLM call failed: " ++ str(e))
     println("Credentials are set, so this is the provider rejecting the request")
@@ -78,4 +78,4 @@ if !has_key {
   }
 }
 
-print("\nLLM chat tutorial complete.")
+println("\nLLM chat tutorial complete.")

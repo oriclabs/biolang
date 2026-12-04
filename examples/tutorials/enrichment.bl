@@ -10,7 +10,7 @@ let de_genes = [
   "CCND1", "CDK4", "RB1", "E2F1", "BRCA1",
   "CHEK2", "ATM", "ATR", "RAD51", "XRCC5"
 ]
-print(f"DE genes: {len(de_genes)}")
+println(f"DE genes: {len(de_genes)}")
 
 # ── 2. Define Gene Sets ──────────────────────────────────────
 
@@ -28,9 +28,9 @@ let gene_sets = [
 let background_size = 20000
 let ora_results = enrich(de_genes, gene_sets, background_size)
 
-print("\n=== ORA Results ===")
+println("\n=== ORA Results ===")
 ora_results |> each(|r| {
-  print(f"  {r.term}: p={r.p_value}, overlap={r.overlap}")
+  println(f"  {r.term}: p={r.p_value}, overlap={r.overlap}")
 })
 
 # Filter by FDR
@@ -38,11 +38,11 @@ let significant = ora_results |>
   filter(|r| r.fdr < 0.05) |>
   sort_by(|r| r.fdr)
 
-print(f"\nSignificant pathways (FDR < 0.05): {len(significant)}")
+println(f"\nSignificant pathways (FDR < 0.05): {len(significant)}")
 significant |> each(|r| {
-  print(f"  {r.term}")
-  print(f"    FDR: {r.fdr}, Overlap: {r.overlap}")
-  print(f"    Genes: {r.genes}")
+  println(f"  {r.term}")
+  println(f"    FDR: {r.fdr}, Overlap: {r.overlap}")
+  println(f"    Genes: {r.genes}")
 })
 
 # ── 4. Gene Set Enrichment Analysis (GSEA) ────────────────────
@@ -65,19 +65,19 @@ let ranked_genes = [
 
 let gsea_results = gsea(from_records(ranked_genes), gene_sets)
 
-print("\n=== GSEA Results ===")
+println("\n=== GSEA Results ===")
 gsea_results |> each(|r| {
-  print(f"  {r.term}: NES={r.nes}, p={r.p_value}, FDR={r.fdr}")
+  println(f"  {r.term}: NES={r.nes}, p={r.p_value}, FDR={r.fdr}")
 })
 
 # ── 5. Multiple Testing Correction ───────────────────────────
 
 let raw_pvalues = [0.001, 0.013, 0.039, 0.052, 0.11, 0.23, 0.45]
 let adjusted = p_adjust(raw_pvalues, "bh")
-print("\n=== BH Correction ===")
-print("Raw     Adjusted")
+println("\n=== BH Correction ===")
+println("Raw     Adjusted")
 range(0, len(raw_pvalues)) |> each(|i| {
-  print(f"  {raw_pvalues[i]}  {round(adjusted[i], 3)}")
+  println(f"  {raw_pvalues[i]}  {round(adjusted[i], 3)}")
 })
 
-print("\nEnrichment tutorial complete.")
+println("\nEnrichment tutorial complete.")

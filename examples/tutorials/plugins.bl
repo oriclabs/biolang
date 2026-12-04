@@ -18,19 +18,19 @@ let seqs = ["ATCGATCGATCG", "GATCGATCGATC", "CGATCGATCGAT"]
 
 let found = motifs.find_motifs(seqs, 6, 10, 0.3, "enumerate")
 
-print("=== Discovered Motifs ===")
+println("=== Discovered Motifs ===")
 for m in found |> take(5) {
-  print(f"  {m.motif}  seen {m.count}x")
+  println(f"  {m.motif}  seen {m.count}x")
 }
 
 # Show a per-position consensus for an aligned set
 let alignment = ["ATCG", "ATCG", "ATCG", "AACG"]
-print("\n=== Motif Logo ===")
-print(motifs.motif_logo(alignment, "results/top_motif_logo.svg", "ascii"))
+println("\n=== Motif Logo ===")
+println(motifs.motif_logo(alignment, "results/top_motif_logo.svg", "ascii"))
 
 # Scan the same sequences for a known consensus
 let hits = motifs.scan_motif(seqs, "ATCGAT", 0.8)
-print(f"\nWindows matching ATCGAT at >=80%: {len(hits)}")
+println(f"\nWindows matching ATCGAT at >=80%: {len(hits)}")
 for h in hits |> take(5) {
-  print(f"  {h.window}  score={round(h.score, 2)}")
+  println(f"  {h.window}  score={round(h.score, 2)}")
 }

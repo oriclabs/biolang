@@ -6,7 +6,7 @@
 # ── FASTA: read and analyze contigs ──
 let contigs = fasta("examples/sample-data/contigs.fa", "table")
 println("Contigs loaded: " + str(nrow(contigs)))
-contigs |> select("id") |> print()
+contigs |> select("id") |> println()
 
 # ── FASTQ: quality check ──
 let reads = fastq("examples/sample-data/reads.fq", "table")
@@ -40,7 +40,7 @@ counts
   |> reverse()
   |> take(5)
   |> select("gene_name", "ctrl_mean")
-  |> print()
+  |> println()
 
 # ── GFF: gene annotations ──
 let features = gff("examples/sample-data/annotations.gff", "table")

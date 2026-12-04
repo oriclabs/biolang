@@ -20,9 +20,9 @@ let orthologs = gene_lookups |> map(|entry| {
     chromosome: gene.chromosome, start: gene.start, end: gene.end }
 })
 
-print("=== TP53 Orthologs ===")
+println("=== TP53 Orthologs ===")
 for orth in orthologs {
-  print(f"{orth.species}  {orth.gene_id}  {orth.symbol}")
+  println(f"{orth.species}  {orth.gene_id}  {orth.symbol}")
 }
 
 # ── 2. Fetch Gene Sequences ──────────────────────────────────
@@ -36,7 +36,7 @@ let sequences = orthologs |> map(|o| {
 })
 
 for s in sequences {
-  print(f"{s.name}: {len(s.sequence)} bp")
+  println(f"{s.name}: {len(s.sequence)} bp")
 }
 
 # ── 3. Locus Comparison ──────────────────────────────────────
@@ -44,10 +44,10 @@ for s in sequences {
 let human_tp53 = ensembl_symbol("homo_sapiens", "TP53")
 let mouse_tp53 = ensembl_symbol("mus_musculus", "Trp53")
 
-print("\n=== TP53 Locus Comparison ===")
-print(f"Human:  chr{human_tp53.chromosome}:{human_tp53.start}-{human_tp53.end}")
-print(f"Mouse:  chr{mouse_tp53.chromosome}:{mouse_tp53.start}-{mouse_tp53.end}")
-print(f"Human locus size: {human_tp53.end - human_tp53.start} bp")
-print(f"Mouse locus size: {mouse_tp53.end - mouse_tp53.start} bp")
+println("\n=== TP53 Locus Comparison ===")
+println(f"Human:  chr{human_tp53.chromosome}:{human_tp53.start}-{human_tp53.end}")
+println(f"Mouse:  chr{mouse_tp53.chromosome}:{mouse_tp53.start}-{mouse_tp53.end}")
+println(f"Human locus size: {human_tp53.end - human_tp53.start} bp")
+println(f"Mouse locus size: {mouse_tp53.end - mouse_tp53.start} bp")
 
-print("\nMulti-species tutorial complete.")
+println("\nMulti-species tutorial complete.")

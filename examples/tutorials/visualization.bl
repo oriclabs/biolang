@@ -133,5 +133,5 @@ let t = genome_track(peaks, {
 # save_svg(v, "results/volcano.svg")
 # save_svg(h2, "results/heatmap.svg")
 
-print("Visualization tutorial complete.")
-print("Use save_svg(plot, path) to save any plot to an SVG file.")
+println("Visualization tutorial complete.")
+println("Use save_svg(plot, path) to save any plot to an SVG file.")

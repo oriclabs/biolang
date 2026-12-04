@@ -100,6 +100,31 @@ for (const relative of files) {
   }
 }
 
+/**
+ * `print` writes no line ending, so a script that reports with it puts its
+ * whole output on one line. Sixteen tutorial scripts did, and every one of them
+ * still "ran". An example prints lines; use `println`.
+ */
+async function everyExample(directory) {
+  const found = [];
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    const absolute = path.join(directory, entry.name);
+    if (entry.isDirectory()) found.push(...(await everyExample(absolute)));
+    else if (entry.name.endsWith(".bl")) found.push(absolute);
+  }
+  return found;
+}
+const runTogether = [];
+for (const absolute of await everyExample(examplesRoot)) {
+  const lines = (await readFile(absolute, "utf8")).split(/\r?\n/);
+  lines.forEach((line, index) => {
+    if (/(^|[^A-Za-z0-9_.])print\(/.test(line.replace(/#.*$/, ""))) {
+      const relative = path.relative(examplesRoot, absolute).replaceAll("\\", "/");
+      runTogether.push(`${relative}:${index + 1}`);
+    }
+  });
+}
+
 const regressions = failing.filter((entry) => !knownBroken.has(entry.relative));
 const fixed = passing.filter((relative) => knownBroken.has(relative));
 const stale = [...knownBroken].filter((relative) => !files.includes(relative));
@@ -128,4 +153,9 @@ if (stale.length > 0) {
   for (const relative of stale) console.error(`  ${relative}`);
 }
 
-if (regressions.length || fixed.length || stale.length) process.exit(1);
+if (runTogether.length > 0) {
+  console.error(`\n${runTogether.length} call(s) to print() in examples — it ends no line; use println():`);
+  for (const place of runTogether) console.error(`  ${place}`);
+}
+
+if (regressions.length || fixed.length || stale.length || runTogether.length) process.exit(1);

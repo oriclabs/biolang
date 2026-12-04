@@ -69,6 +69,11 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **The tutorial example scripts print one line per result.** Sixteen scripts
+  under `examples/tutorials/` reported with `print`, which ends no line, so
+  their output ran together. They use `println` now, `databases.bl` follows
+  the corrected tutorial page (field-tagged NCBI searches, a pause between
+  NCBI calls), and the examples check refuses `print` in an example.
 - **Output printed from `par_map` and other worker threads now goes where
   the rest of the script's output goes.** In a notebook or the REPL it went
   straight to the terminal instead of the cell.
