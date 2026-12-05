@@ -54,6 +54,13 @@ Release archives, building from source and checking a download: [Installing BioL
   natively and through the WebAssembly build the website serves.
 - **18 tasks written three times**, in BioLang, in Python with BioPython and in R with
   Bioconductor, with the three outputs compared: floats to 1e-6, integers and strings exactly.
+- **Statistics checked against NIST's reference datasets.** `mean`, `stdev`, `anova` and `lm`
+  are compared with the certified values of 29 [NIST StRD](https://www.itl.nist.gov/div898/strd/)
+  datasets on every commit. Agreement runs from 12 or more digits on the ordinary datasets
+  down to 2.5 on the three NIST built to break double-precision arithmetic.
+- **File readers tested on the awkward cases in the format specifications**: SAM and BAM,
+  VCF, GFF3, BED, FASTA and FASTQ, including multi-member gzip, every CIGAR operation and
+  half-open interval arithmetic.
 - **Benchmarked on 32 tasks** against BioPython and Bioconductor, with the raw results in the
   repository. Python wins on VCF and CSV text parsing, and the results say so.
 
@@ -104,7 +111,7 @@ Read before relying on it: [Running code from a URL](https://github.com/oriclabs
 | [Using the `bl` command](https://github.com/oriclabs/biolang/blob/main/docs/cli.md) | Everyday commands and reproducible recorded runs |
 | [Running code from a URL](https://github.com/oriclabs/biolang/blob/main/docs/remote-scripts.md) | What a fetched script can do, and the limits of the protection |
 | [A tour of the language](https://github.com/oriclabs/biolang/blob/main/docs/language-tour.md) | Bio literals, tables, intervals, API queries, graphs, notebooks |
-| [How BioLang is checked](https://github.com/oriclabs/biolang/blob/main/docs/verification.md) | Rosalind, BioPython and Bioconductor agreement, benchmarks |
+| [How BioLang is checked](https://github.com/oriclabs/biolang/blob/main/docs/verification.md) | Rosalind, BioPython and Bioconductor agreement, NIST reference datasets, file-format tests, benchmarks |
 | [Working on BioLang](https://github.com/oriclabs/biolang/blob/main/docs/development.md) | How the source is laid out |
 | [BL Convert guide](https://biolang.dev/docs/tools/bl-convert.html) | Safe file conversion and optional external-tool backends |
 | [Workflows](https://github.com/oriclabs/biolang-workflows) | Runnable analyses, courses, notebooks and independent validation |
