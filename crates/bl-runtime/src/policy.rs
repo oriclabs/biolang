@@ -187,6 +187,8 @@ pub fn required_capabilities(name: &str) -> &'static [Capability] {
         | "write_gff" => &[FsWrite],
         "save_svg" | "save_png" | "save_plot" => &[FsWrite],
         "tee" | "checkpoint" | "gzip" | "gunzip" | "bgzip" => &[FsWrite],
+        // Writes the .bai, .fai or .tbi beside the file it indexes.
+        "index_file" => &[FsWrite],
         // Read one file of reads and write another.
         "trim_reads" | "trim_adapters" | "trim_quality" | "filter_reads" => &[FsWrite],
         // Opens the database file, creating it when it is missing.

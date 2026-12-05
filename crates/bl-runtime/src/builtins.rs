@@ -1618,6 +1618,13 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                     ))
                 }
             };
+            // bgzip is blocked gzip: the only kind an index can seek into.
+            // It used to share gzip's writer, and the result could not be
+            // indexed by tabix or by index_file().
+            if name == "bgzip" {
+                bl_bio::region::bgzip_file(input, output)?;
+                return Ok(Value::Str(output.to_string()));
+            }
             let data = std::fs::read(input).map_err(|e| {
                 BioLangError::runtime(
                     ErrorKind::IOError,

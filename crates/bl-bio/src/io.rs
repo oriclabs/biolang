@@ -36,7 +36,7 @@ use noodles_sam::alignment::record::Sequence as SequenceTrait;
 /// - Relative paths that exist in CWD are returned as-is (CWD takes priority).
 /// - Otherwise, if `BIOLANG_DATA_DIR` is set, the path is resolved relative to it.
 /// - If nothing matches, the original path is returned (for error messages).
-fn resolve_data_path(path: &str) -> String {
+pub(crate) fn resolve_data_path(path: &str) -> String {
     let p = Path::new(path);
     // Absolute paths — use directly
     if p.is_absolute() {
@@ -363,7 +363,7 @@ fn peek_first_byte(path: &str) -> Option<u8> {
 }
 
 /// Check format magic byte and return an error if it looks like the wrong format.
-fn check_format_mismatch(path: &str, expected: &str) -> Result<()> {
+pub(crate) fn check_format_mismatch(path: &str, expected: &str) -> Result<()> {
     let byte = match peek_first_byte(path) {
         Some(b) => b,
         None => return Ok(()), // empty file — let the reader handle it
@@ -623,8 +623,6 @@ fn open_maybe_gz(path: &str, func: &str) -> Result<Box<dyn std::io::Read>> {
 /// Read a BED file (BED3/BED6/BED12), returning a Table.
 /// Supports `.gz` / `.bgz` compressed files.
 pub fn read_bed(path: &str) -> Result<Value> {
-    use std::io::{BufRead, BufReader};
-
     let path = resolve_data_path(path);
     check_format_mismatch(&path, "bed")?;
 
@@ -638,6 +636,14 @@ pub fn read_bed(path: &str) -> Result<Value> {
     } else {
         open_maybe_gz(&path, "bed")?
     };
+    bed_from_reader(reader)
+}
+
+/// Parse BED text from any reader. The region readers hand this the lines an
+/// index query selected, so both paths build rows the same way.
+pub(crate) fn bed_from_reader(reader: Box<dyn std::io::Read>) -> Result<Value> {
+    use std::io::{BufRead, BufReader};
+
     let reader = BufReader::with_capacity(128 * 1024, reader);
     let mut rows: Vec<Vec<Value>> = Vec::new();
     let mut num_fields = 0;
@@ -712,8 +718,6 @@ pub fn read_bed(path: &str) -> Result<Value> {
 /// Read a GFF3 file, returning a Table.
 /// Supports `.gz` / `.bgz` compressed files and stops at the `##FASTA` pragma.
 pub fn read_gff(path: &str) -> Result<Value> {
-    use std::io::{BufRead, BufReader};
-
     let path = resolve_data_path(path);
     check_format_mismatch(&path, "gff")?;
 
@@ -727,6 +731,14 @@ pub fn read_gff(path: &str) -> Result<Value> {
     } else {
         open_maybe_gz(&path, "gff")?
     };
+    gff_from_reader(reader)
+}
+
+/// Parse GFF text from any reader. The region readers hand this the lines an
+/// index query selected, so both paths build rows the same way.
+pub(crate) fn gff_from_reader(reader: Box<dyn std::io::Read>) -> Result<Value> {
+    use std::io::{BufRead, BufReader};
+
     let reader = BufReader::with_capacity(128 * 1024, reader);
     let columns: Vec<String> = vec![
         "seqid",
@@ -834,8 +846,6 @@ pub fn read_gff(path: &str) -> Result<Value> {
 /// Read a VCF file, returning a List of Variant values.
 /// Supports `.gz` / `.bgz` compressed files.
 pub fn read_vcf(path: &str) -> Result<Value> {
-    use std::io::{BufRead, BufReader};
-
     let path = resolve_data_path(path);
     check_format_mismatch(&path, "vcf")?;
 
@@ -849,6 +859,14 @@ pub fn read_vcf(path: &str) -> Result<Value> {
     } else {
         open_maybe_gz(&path, "read_vcf")?
     };
+    vcf_from_reader(reader)
+}
+
+/// Parse VCF text from any reader. The region readers hand this the lines an
+/// index query selected, so both paths build rows the same way.
+pub(crate) fn vcf_from_reader(reader: Box<dyn std::io::Read>) -> Result<Value> {
+    use std::io::{BufRead, BufReader};
+
     let reader = BufReader::with_capacity(128 * 1024, reader);
     let mut variants: Vec<Value> = Vec::new();
     let mut line_buf = String::new();
@@ -1555,6 +1573,104 @@ pub fn read_sam_header(path: &str) -> Result<Value> {
 
 // ── BAM reader ──────────────────────────────────────────────────
 
+/// One alignment as a row of the table `read_bam` returns.
+pub(crate) fn bam_row(record: &noodles_sam::alignment::RecordBuf, ref_names: &[String]) -> Vec<Value> {
+    let qname = record
+        .name()
+        .map(|n| n.to_string())
+        .unwrap_or_else(|| "*".to_string());
+    let flags = record.flags().bits();
+    let rname = record
+        .reference_sequence_id()
+        .and_then(|id| ref_names.get(id))
+        .cloned()
+        .unwrap_or_else(|| "*".to_string());
+    let pos = record
+        .alignment_start()
+        .map(|p| usize::from(p) as i64)
+        .unwrap_or(0);
+    let mapq = record
+        .mapping_quality()
+        .map(|q| u8::from(q) as i64)
+        .unwrap_or(255);
+    let cigar = {
+        let ops = record.cigar();
+        if ops.is_empty() {
+            "*".to_string()
+        } else {
+            use noodles_sam::alignment::record::cigar::op::Kind;
+            use noodles_sam::alignment::record::cigar::Op;
+            ops.iter()
+                .filter_map(|r| r.ok())
+                .map(|op: Op| {
+                    let ch = match op.kind() {
+                        Kind::Match => 'M',
+                        Kind::Insertion => 'I',
+                        Kind::Deletion => 'D',
+                        Kind::Skip => 'N',
+                        Kind::SoftClip => 'S',
+                        Kind::HardClip => 'H',
+                        Kind::Pad => 'P',
+                        Kind::SequenceMatch => '=',
+                        Kind::SequenceMismatch => 'X',
+                    };
+                    format!("{}{ch}", op.len())
+                })
+                .collect::<String>()
+        }
+    };
+    let rnext = record
+        .mate_reference_sequence_id()
+        .and_then(|id| ref_names.get(id))
+        .cloned()
+        .unwrap_or_else(|| "*".to_string());
+    let pnext = record
+        .mate_alignment_start()
+        .map(|p| usize::from(p) as i64)
+        .unwrap_or(0);
+    let tlen = record.template_length();
+    let seq = {
+        let seq_buf = record.sequence();
+        if seq_buf.is_empty() {
+            "*".to_string()
+        } else {
+            seq_buf.iter().map(char::from).collect::<String>()
+        }
+    };
+    let qual = {
+        let q = record.quality_scores();
+        if q.is_empty() {
+            "*".to_string()
+        } else {
+            q.iter().map(|s| (s + 33) as char).collect()
+        }
+    };
+
+    vec![
+        Value::Str(qname),
+        Value::Int(flags as i64),
+        Value::Str(rname),
+        Value::Int(pos),
+        Value::Int(mapq),
+        Value::Str(cigar),
+        Value::Str(rnext),
+        Value::Int(pnext),
+        Value::Int(tlen as i64),
+        Value::Str(seq),
+        Value::Str(qual),
+    ]
+}
+
+/// The columns of the table `read_bam` returns.
+pub(crate) fn bam_columns() -> Vec<String> {
+    [
+        "qname", "flag", "rname", "pos", "mapq", "cigar", "rnext", "pnext", "tlen", "seq", "qual",
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect()
+}
+
 /// Read a BAM file, returning a Table.
 /// Same columns as SAM: qname, flag, rname, pos, mapq, cigar, rnext, pnext, tlen, seq, qual
 pub fn read_bam(path: &str) -> Result<Value> {
@@ -1569,12 +1685,7 @@ pub fn read_bam(path: &str) -> Result<Value> {
     }
     check_format_mismatch(&path, "bam")?;
 
-    let columns: Vec<String> = [
-        "qname", "flag", "rname", "pos", "mapq", "cigar", "rnext", "pnext", "tlen", "seq", "qual",
-    ]
-    .iter()
-    .map(|s| s.to_string())
-    .collect();
+    let columns = bam_columns();
 
     let file = open_file(&path)?;
     let mut reader = noodles_bam::io::Reader::new(BufReader::new(file));
@@ -1600,93 +1711,7 @@ pub fn read_bam(path: &str) -> Result<Value> {
     loop {
         match reader.read_record_buf(&header, &mut record) {
             Ok(0) => break, // EOF
-            Ok(_) => {
-                let qname = record
-                    .name()
-                    .map(|n| n.to_string())
-                    .unwrap_or_else(|| "*".to_string());
-                let flags = record.flags().bits();
-                let rname = record
-                    .reference_sequence_id()
-                    .and_then(|id| ref_names.get(id))
-                    .cloned()
-                    .unwrap_or_else(|| "*".to_string());
-                let pos = record
-                    .alignment_start()
-                    .map(|p| usize::from(p) as i64)
-                    .unwrap_or(0);
-                let mapq = record
-                    .mapping_quality()
-                    .map(|q| u8::from(q) as i64)
-                    .unwrap_or(255);
-                let cigar = {
-                    let ops = record.cigar();
-                    if ops.is_empty() {
-                        "*".to_string()
-                    } else {
-                        use noodles_sam::alignment::record::cigar::op::Kind;
-                        use noodles_sam::alignment::record::cigar::Op;
-                        ops.iter()
-                            .filter_map(|r| r.ok())
-                            .map(|op: Op| {
-                                let ch = match op.kind() {
-                                    Kind::Match => 'M',
-                                    Kind::Insertion => 'I',
-                                    Kind::Deletion => 'D',
-                                    Kind::Skip => 'N',
-                                    Kind::SoftClip => 'S',
-                                    Kind::HardClip => 'H',
-                                    Kind::Pad => 'P',
-                                    Kind::SequenceMatch => '=',
-                                    Kind::SequenceMismatch => 'X',
-                                };
-                                format!("{}{ch}", op.len())
-                            })
-                            .collect::<String>()
-                    }
-                };
-                let rnext = record
-                    .mate_reference_sequence_id()
-                    .and_then(|id| ref_names.get(id))
-                    .cloned()
-                    .unwrap_or_else(|| "*".to_string());
-                let pnext = record
-                    .mate_alignment_start()
-                    .map(|p| usize::from(p) as i64)
-                    .unwrap_or(0);
-                let tlen = record.template_length();
-                let seq = {
-                    let seq_buf = record.sequence();
-                    if seq_buf.is_empty() {
-                        "*".to_string()
-                    } else {
-                        seq_buf.iter().map(char::from).collect::<String>()
-                    }
-                };
-                let qual = {
-                    let q = record.quality_scores();
-                    if q.is_empty() {
-                        "*".to_string()
-                    } else {
-                        q.iter().map(|s| (s + 33) as char).collect()
-                    }
-                };
-
-                let row = vec![
-                    Value::Str(qname),
-                    Value::Int(flags as i64),
-                    Value::Str(rname),
-                    Value::Int(pos),
-                    Value::Int(mapq),
-                    Value::Str(cigar),
-                    Value::Str(rnext),
-                    Value::Int(pnext),
-                    Value::Int(tlen as i64),
-                    Value::Str(seq),
-                    Value::Str(qual),
-                ];
-                rows.push(row);
-            }
+            Ok(_) => rows.push(bam_row(&record, &ref_names)),
             Err(e) => {
                 return Err(BioLangError::runtime(
                     ErrorKind::IOError,

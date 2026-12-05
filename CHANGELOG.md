@@ -11,7 +11,20 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- **NIST StRD numerical verification suite (31 / 31 univariate, ANOVA, and linear regression datasets)**
+- **Region reads from indexed files.** `read_bam`, `read_vcf`, `read_bed`,
+  `read_gff` and `read_fasta` take a region as a second argument,
+  `read_bam("sample.bam", "chr17:7661779-7687538")` or `{region: "..."}`, and
+  read only the blocks the index points at instead of the whole file. On a
+  2-million-variant VCF a region read took about 15 ms against 12 s for the
+  whole file, and returned the same rows as filtering it. Regions are written
+  as samtools writes them: 1-based, both ends included, for every format. A
+  deletion or structural variant that starts before the region and runs into
+  it is included. Asking for `1` in a file that says `chr1` is an error that
+  names the difference, not an empty table.
+- **`index_file(path)`** writes the index a region read needs: `.bai` for a
+  sorted BAM, `.fai` for FASTA, `.tbi` for bgzip-compressed VCF, BED and GFF.
+  It refuses unsorted input and plain gzip, and says which.
+- **NIST StRD numerical verification suite (31 datasets, 29 of them through a builtin)**
   (`crates/bl-runtime/tests/nist_strd_tests.rs`, `tests/data/nist-strd/`), checking `mean()`,
   `stdev()`, `cor()`, `pearson_correlation()`, `anova()`, and `lm()` against NIST's certified
   values on every commit.
@@ -114,6 +127,9 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `SECURITY.md` states what the remote-script policy does not stop.
 
 ### Fixed
+
+- `bgzip()` wrote ordinary gzip, which no index can seek into, so its output
+  could not be indexed by tabix. It now writes real BGZF.
 
 - **Multiple linear regression (`lm`) uses column-scaled Householder QR with
   pivoting instead of normal equations.** Forming $X^T X$ squared the condition

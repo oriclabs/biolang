@@ -28,7 +28,8 @@ pub fn bio_builtin_list() -> Vec<(&'static str, Arity)> {
         ("seq_len", Arity::Exact(1)),
         ("fasta", Arity::Range(1, 2)),
         ("fastq", Arity::Range(1, 2)),
-        ("read_fasta", Arity::Exact(1)),
+        ("read_fasta", Arity::Range(1, 2)),
+        ("index_file", Arity::Exact(1)),
         ("fasta_stats", Arity::Exact(1)),
         ("read_fastq", Arity::Exact(1)),
         ("bed", Arity::Range(1, 2)),
@@ -271,7 +272,10 @@ pub fn call_bio_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         }
         "read_fasta" => {
             let path = require_str(&args[0], "read_fasta")?;
-            crate::io::read_fasta_table(&path)
+            match region_arg(&args) {
+                Some(region) => crate::region::read_fasta_region(&path, &region),
+                None => crate::io::read_fasta_table(&path),
+            }
         }
         "fasta_stats" => {
             let path = require_str(&args[0], "fasta_stats")?;
@@ -299,7 +303,10 @@ pub fn call_bio_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         }
         "read_bed" => {
             let path = require_str(&args[0], "read_bed")?;
-            crate::io::read_bed(&path)
+            match region_arg(&args) {
+                Some(region) => crate::region::read_bed_region(&path, &region),
+                None => crate::io::read_bed(&path),
+            }
         }
         "gff" => {
             let path = require_str(&args[0], "gff")?;
@@ -311,7 +318,10 @@ pub fn call_bio_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         }
         "read_gff" => {
             let path = require_str(&args[0], "read_gff")?;
-            crate::io::read_gff(&path)
+            match region_arg(&args) {
+                Some(region) => crate::region::read_gff_region(&path, &region),
+                None => crate::io::read_gff(&path),
+            }
         }
         "vcf" => {
             let path = require_str(&args[0], "vcf")?;
@@ -323,7 +333,14 @@ pub fn call_bio_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         }
         "read_vcf" => {
             let path = require_str(&args[0], "read_vcf")?;
-            crate::io::read_vcf(&path)
+            match region_arg(&args) {
+                Some(region) => crate::region::read_vcf_region(&path, &region),
+                None => crate::io::read_vcf(&path),
+            }
+        }
+        "index_file" => {
+            let path = require_str(&args[0], "index_file")?;
+            crate::region::index_file(&path)
         }
         "validate" => {
             let path = require_str(&args[0], "validate")?;
@@ -356,7 +373,10 @@ pub fn call_bio_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         }
         "read_bam" => {
             let path = require_str(&args[0], "read_bam")?;
-            crate::io::read_bam(&path)
+            match region_arg(&args) {
+                Some(region) => crate::region::read_bam_region(&path, &region),
+                None => crate::io::read_bam(&path),
+            }
         }
         "sam_header" => {
             let path = require_str(&args[0], "sam_header")?;
@@ -1782,8 +1802,21 @@ fn val_to_i64(val: &Value, func: &str, field: &str) -> Result<i64> {
 
 // ── Helpers ────────────────────────────────────────────────────────
 
-/// Check if second arg is a Record with `stream: true`.
-/// For fasta/fastq: check if user explicitly passed {stream: false} to get table mode.
+/// The region asked for in a reader's second argument: `"chr1:100-200"`, or
+/// `{region: "chr1:100-200"}`. `"table"` and `"stream"` are modes, not regions.
+fn region_arg(args: &[Value]) -> Option<String> {
+    match args.get(1)? {
+        Value::Str(s) if !s.eq_ignore_ascii_case("table") && !s.eq_ignore_ascii_case("stream") => {
+            Some(s.clone())
+        }
+        Value::Record(opts) => match opts.get("region") {
+            Some(Value::Str(s)) => Some(s.clone()),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 fn wants_no_stream(args: &[Value]) -> bool {
     if args.len() > 1 {
         // `fasta(path, "table")` is the form the quickstart, the tutorials, and
@@ -1807,6 +1840,8 @@ fn wants_no_stream(args: &[Value]) -> bool {
     false
 }
 
+/// Check if second arg is a Record with `stream: true`.
+/// For fasta/fastq: check if user explicitly passed {stream: false} to get table mode.
 fn wants_stream(args: &[Value]) -> bool {
     if args.len() > 1 {
         // Mirror of the string form accepted by `wants_no_stream`.
