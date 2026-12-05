@@ -5047,12 +5047,29 @@ fn builtin_flank(args: Vec<Value>) -> Result<Value> {
             f
         };
 
+        let strand = rec.get("strand").and_then(|v| v.as_str()).unwrap_or(".");
+        let is_minus = strand == "-";
+
         match side {
-            "left" | "5'" => {
+            "left" => {
                 flanks.push(make_flank(start - size, start));
             }
-            "right" | "3'" => {
+            "right" => {
                 flanks.push(make_flank(end, end + size));
+            }
+            "5'" => {
+                if is_minus {
+                    flanks.push(make_flank(end, end + size));
+                } else {
+                    flanks.push(make_flank(start - size, start));
+                }
+            }
+            "3'" => {
+                if is_minus {
+                    flanks.push(make_flank(start - size, start));
+                } else {
+                    flanks.push(make_flank(end, end + size));
+                }
             }
             _ => {
                 // "both"

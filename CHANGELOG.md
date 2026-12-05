@@ -11,6 +11,14 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **NIST StRD numerical verification suite (31 / 31 univariate, ANOVA, and linear regression datasets)**
+  (`crates/bl-runtime/tests/nist_strd_tests.rs`, `tests/data/nist-strd/`), checking `mean()`,
+  `stdev()`, `cor()`, `pearson_correlation()`, `anova()`, and `lm()` against NIST's certified
+  values on every commit.
+- **Bio format & genomic interval conformance suite (`hts-specs` / `bedtools` / GFF3 / FASTA / FASTQ)**
+  (`crates/bl-runtime/tests/bio_conformance_tests.rs`), verifying half-open interval algebra,
+  multi-member `.gz` readers, SAM/BAM binary parity, GFF3 `##FASTA`, and adversarial FASTQ on
+  every commit.
 - **A weekly live check of every API client** (`.github/workflows/api-health.yml`,
   `scripts/api-health/`). It calls each client against its real service,
   checks that the fields that matter are filled in, and keeps one issue
@@ -107,6 +115,22 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Multiple linear regression (`lm`) uses column-scaled Householder QR with
+  pivoting instead of normal equations.** Forming $X^T X$ squared the condition
+  number, giving 0 accurate digits on the NIST StRD degree-10 `Filip` polynomial
+  and losing precision on `Longley` and `Wampler`. The nine NIST StRD linear
+  regression datasets that have an intercept now pass; see
+  `docs/verification.md` for the accuracy each is held to.
+- **`mean()`, `variance()`, `stdev()`, `anova()`, and `pearson_correlation()`
+  use shifted Neumaier compensated two-pass sums.** Eliminates catastrophic
+  cancellation on inputs with large constant leading digits (NIST StRD `NumAcc`
+  and `SmLs`). Infinite values and values near the largest float still give
+  the mean they did.
+- **`read_bed()`, `read_gff()`, and `read_vcf()` decompress `.gz` / `.bgz`
+  files** (matching `read_fasta()` and `read_fastq()`), **`read_gff()` stops at
+  `##FASTA`** per the GFF3 specification, **`validate()` checks BGZF-decompressed
+  BAM magic** instead of failing on every compressed BAM file, and **`flank()`
+  handles `"5'"` / `"3'"` relative to strand**.
 - **An enum variant with fields can be built.** `Circle(2)` returned nil, so
   `match` arms such as `Circle(r) => ...` never matched. Only variants
   without fields worked. Fields can be named (`Rect(width: 3, height: 4)`),

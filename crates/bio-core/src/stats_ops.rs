@@ -238,24 +238,110 @@ pub struct MultipleRegressionResult {
 
 // ── Helper Functions ─────────────────────────────────────────────────────────
 
+/// Neumaier compensated summation: preserves precision when adding many values
+/// or values with large constant leading digits (e.g. NIST StRD NumAcc/SmLs).
+fn neumaier_sum(values: impl IntoIterator<Item = f64>) -> f64 {
+    let mut sum = 0.0;
+    let mut comp = 0.0;
+    for x in values {
+        let t = sum + x;
+        if sum.abs() >= x.abs() {
+            comp += (sum - t) + x;
+        } else {
+            comp += (x - t) + sum;
+        }
+        sum = t;
+    }
+    // An infinite or NaN term makes the correction NaN (inf - inf) even where
+    // the plain sum is a well-defined infinity, so the plain sum answers then.
+    let compensated = sum + comp;
+    if compensated.is_finite() {
+        compensated
+    } else {
+        sum
+    }
+}
+
+/// `x`, or 0 when rounding left it a hair below zero. Unlike `x.max(0.0)` this
+/// keeps NaN: `f64::max` returns the other operand for NaN, which reported a
+/// sum of squares that could not be computed as exactly zero.
+fn non_negative(x: f64) -> f64 {
+    if x < 0.0 {
+        0.0
+    } else {
+        x
+    }
+}
+
 pub fn mean(data: &[f64]) -> f64 {
-    data.iter().sum::<f64>() / data.len() as f64
+    if data.is_empty() {
+        return f64::NAN;
+    }
+    // Shift by the first element so large constant offsets cancel before summing.
+    let anchor = data[0];
+    let n = data.len() as f64;
+    let shifted = anchor + neumaier_sum(data.iter().map(|&x| x - anchor)) / n;
+    if shifted.is_finite() {
+        return shifted;
+    }
+    // The shift overflowed (values of opposite sign near the largest float),
+    // or the data holds an infinity or NaN. Averaging x/n cannot overflow, and
+    // a plain sum gives non-finite inputs the answer IEEE 754 defines.
+    data.iter().map(|&x| x / n).sum()
 }
 
 pub fn variance(data: &[f64], mean_val: f64) -> f64 {
-    data.iter().map(|x| (x - mean_val).powi(2)).sum::<f64>() / (data.len() - 1) as f64
+    // Corrected two-pass algorithm (Chan, Golub, LeVeque 1983): subtracts the
+    // residual mean-shift error `(sum(x - m))^2 / n` for full precision.
+    let mut ss = 0.0;
+    let mut ss_comp = 0.0;
+    let mut corr = 0.0;
+    let mut corr_comp = 0.0;
+    for &x in data {
+        let d = x - mean_val;
+        let d2 = d * d;
+        let t = ss + d2;
+        if ss.abs() >= d2.abs() {
+            ss_comp += (ss - t) + d2;
+        } else {
+            ss_comp += (d2 - t) + ss;
+        }
+        ss = t;
+
+        let tc = corr + d;
+        if corr.abs() >= d.abs() {
+            corr_comp += (corr - tc) + d;
+        } else {
+            corr_comp += (d - tc) + corr;
+        }
+        corr = tc;
+    }
+    // As in `neumaier_sum`: a non-finite total makes the correction NaN.
+    let sum_sq = if (ss + ss_comp).is_finite() { ss + ss_comp } else { ss };
+    let sum_d = if (corr + corr_comp).is_finite() { corr + corr_comp } else { 0.0 };
+    let adjusted = non_negative(sum_sq - (sum_d * sum_d) / data.len() as f64);
+    adjusted / (data.len() - 1) as f64
 }
 
 pub fn pearson_correlation(x: &[f64], y: &[f64]) -> f64 {
-    let n = x.len() as f64;
-    let sum_x: f64 = x.iter().sum();
-    let sum_y: f64 = y.iter().sum();
-    let sum_xy: f64 = x.iter().zip(y.iter()).map(|(a, b)| a * b).sum();
-    let sum_x2: f64 = x.iter().map(|a| a * a).sum();
-    let sum_y2: f64 = y.iter().map(|b| b * b).sum();
+    if x.is_empty() || x.len() != y.len() {
+        return f64::NAN;
+    }
+    // Centered two-pass formulation avoids the catastrophic cancellation of
+    // `n * sum(x^2) - (sum(x))^2` on inputs with large constant offsets.
+    let mx = mean(x);
+    let my = mean(y);
+    let sxy = neumaier_sum(x.iter().zip(y.iter()).map(|(&a, &b)| (a - mx) * (b - my)));
+    let sxx = neumaier_sum(x.iter().map(|&a| {
+        let d = a - mx;
+        d * d
+    }));
+    let syy = neumaier_sum(y.iter().map(|&b| {
+        let d = b - my;
+        d * d
+    }));
 
-    let numerator = n * sum_xy - sum_x * sum_y;
-    let denominator = ((n * sum_x2 - sum_x * sum_x) * (n * sum_y2 - sum_y * sum_y)).sqrt();
+    let denominator = (sxx * syy).sqrt();
 
     if denominator == 0.0 {
         // A constant input has no variance, so the correlation is undefined
@@ -265,7 +351,7 @@ pub fn pearson_correlation(x: &[f64], y: &[f64]) -> f64 {
         // `cor` builtin, which has always reported this case that way.
         f64::NAN
     } else {
-        numerator / denominator
+        (sxy / denominator).clamp(-1.0, 1.0)
     }
 }
 
@@ -1286,16 +1372,17 @@ pub fn anova(groups: &[Vec<f64>]) -> Result<AnovaResult, String> {
     let grand_mean = mean(&all_values);
     let total_n = all_values.len() as f64;
 
-    let ssb: f64 = group_sizes
-        .iter()
-        .zip(&group_means)
-        .map(|(&size, &gm)| size as f64 * (gm - grand_mean).powi(2))
-        .sum();
-    let ssw: f64 = groups
-        .iter()
-        .zip(&group_means)
-        .map(|(group, &gm)| group.iter().map(|&x| (x - gm).powi(2)).sum::<f64>())
-        .sum();
+    let ssb = neumaier_sum(
+        group_sizes
+            .iter()
+            .zip(&group_means)
+            .map(|(&size, &gm)| size as f64 * (gm - grand_mean).powi(2)),
+    );
+    let ssw = neumaier_sum(groups.iter().zip(&group_means).map(|(group, &gm)| {
+        let ss = neumaier_sum(group.iter().map(|&x| (x - gm).powi(2)));
+        let corr = neumaier_sum(group.iter().map(|&x| x - gm));
+        non_negative(ss - (corr * corr) / group.len() as f64)
+    }));
 
     let df_between = groups.len() as f64 - 1.0;
     let df_within = total_n - groups.len() as f64;
@@ -3205,133 +3292,159 @@ pub fn multiple_linear_regression(
         return Err("need more observations than predictors".into());
     }
 
-    // Build X matrix with intercept column
-    let mut xtx = vec![vec![0.0; k]; k];
-    let mut xty = vec![0.0; k];
-    for i in 0..n {
-        let row: Vec<f64> = std::iter::once(1.0)
-            .chain(x_matrix[i].iter().copied())
-            .collect();
-        for a in 0..k {
-            for b in 0..k {
-                xtx[a][b] += row[a] * row[b];
-            }
-            xty[a] += row[a] * y[i];
-        }
+    // Solve via Householder QR decomposition with column scaling and column
+    // pivoting (the same numerical strategy used by LAPACK `dgeqp3` and R's
+    // `lm()`). Forming the normal equations X'X squares the condition number,
+    // which destroys accuracy on collinear or high-degree polynomial problems
+    // such as NIST StRD Longley, Wampler, and Filip.
+    //
+    // Store design matrix column-major: cols[0] = intercept (all 1s),
+    // cols[j+1][i] = x_matrix[i][j].
+    let mut cols: Vec<Vec<f64>> = Vec::with_capacity(k);
+    cols.push(vec![1.0; n]);
+    for j in 0..p {
+        cols.push((0..n).map(|i| x_matrix[i][j]).collect());
     }
 
-    // Solve via Gauss elimination
-    let mut aug: Vec<Vec<f64>> = xtx
-        .iter()
-        .enumerate()
-        .map(|(i, row)| {
-            let mut r = row.clone();
-            r.push(xty[i]);
-            r
-        })
-        .collect();
-    for col in 0..k {
-        let mut max_row = col;
-        for row in (col + 1)..k {
-            if aug[row][col].abs() > aug[max_row][col].abs() {
-                max_row = row;
-            }
-        }
-        aug.swap(col, max_row);
-        if aug[col][col].abs() < 1e-15 {
+    // Scale each column to unit Euclidean norm so predictors of wildly
+    // different magnitudes (e.g. 1 vs x^10) are equilibrated before QR.
+    let mut scales = vec![1.0; k];
+    for j in 0..k {
+        let norm = neumaier_sum(cols[j].iter().map(|&v| v * v)).sqrt();
+        if norm == 0.0 {
             return Err("singular matrix — collinear predictors".into());
         }
-        let pivot = aug[col][col];
-        for j in col..=k {
-            aug[col][j] /= pivot;
+        scales[j] = norm;
+        for v in &mut cols[j] {
+            *v /= norm;
         }
-        for row in 0..k {
-            if row != col {
-                let factor = aug[row][col];
-                for j in col..=k {
-                    aug[row][j] -= factor * aug[col][j];
-                }
+    }
+
+    let mut perm: Vec<usize> = (0..k).collect();
+    let mut qty: Vec<f64> = y.to_vec();
+
+    for col in 0..k {
+        // Column pivoting: choose remaining column with largest remaining L2 norm.
+        let mut best_col = col;
+        let mut best_norm2 = -1.0;
+        for c in col..k {
+            let norm2 = neumaier_sum(cols[c][col..n].iter().map(|&v| v * v));
+            if norm2 > best_norm2 {
+                best_norm2 = norm2;
+                best_col = c;
             }
         }
-    }
-    let coefficients: Vec<f64> = aug.iter().map(|row| row[k]).collect();
+        cols.swap(col, best_col);
+        perm.swap(col, best_col);
 
-    // Residuals and R²
-    let y_mean = mean(y);
-    let mut ss_res = 0.0;
-    let mut ss_tot = 0.0;
-    for i in 0..n {
-        let row: Vec<f64> = std::iter::once(1.0)
-            .chain(x_matrix[i].iter().copied())
-            .collect();
-        let y_pred: f64 = row.iter().zip(&coefficients).map(|(x, b)| x * b).sum();
-        ss_res += (y[i] - y_pred).powi(2);
-        ss_tot += (y[i] - y_mean).powi(2);
+        let norm = best_norm2.sqrt();
+        if norm == 0.0 {
+            return Err("singular matrix — collinear predictors".into());
+        }
+
+        // Householder vector v for cols[col][col..n]
+        let x0 = cols[col][col];
+        let sign = if x0 >= 0.0 { 1.0 } else { -1.0 };
+        let r_diag = -sign * norm;
+        let v0 = x0 - r_diag;
+        let mut v = vec![0.0; n - col];
+        v[0] = v0;
+        for i in 1..(n - col) {
+            v[i] = cols[col][col + i];
+        }
+        let v_norm2 = neumaier_sum(v.iter().map(|&x| x * x));
+        if v_norm2 == 0.0 {
+            continue;
+        }
+        let beta_h = 2.0 / v_norm2;
+
+        // Apply reflection to pivot column (diagonal becomes r_diag, below becomes 0)
+        cols[col][col] = r_diag;
+        for i in (col + 1)..n {
+            cols[col][i] = 0.0;
+        }
+
+        // Apply reflection to remaining columns
+        for c in (col + 1)..k {
+            let dot = neumaier_sum((0..(n - col)).map(|i| v[i] * cols[c][col + i]));
+            let factor = beta_h * dot;
+            for i in 0..(n - col) {
+                cols[c][col + i] -= factor * v[i];
+            }
+        }
+
+        // Apply reflection to rhs y -> Q^T y
+        let dot_y = neumaier_sum((0..(n - col)).map(|i| v[i] * qty[col + i]));
+        let factor_y = beta_h * dot_y;
+        for i in 0..(n - col) {
+            qty[col + i] -= factor_y * v[i];
+        }
     }
+
+    // Rank deficiency check relative to largest diagonal entry of R
+    let max_diag = cols[0][0].abs();
+    for col in 0..k {
+        if cols[col][col].abs() <= 1e-13 * max_diag {
+            return Err("singular matrix — collinear predictors".into());
+        }
+    }
+
+    // Back-substitution for scaled, pivoted coefficients: R * b_piv = qty[0..k]
+    let mut b_piv = vec![0.0; k];
+    for i in (0..k).rev() {
+        let mut acc = qty[i];
+        for j in (i + 1)..k {
+            acc -= cols[j][i] * b_piv[j];
+        }
+        b_piv[i] = acc / cols[i][i];
+    }
+
+    // Un-pivot and un-scale to original predictor ordering
+    let mut coefficients = vec![0.0; k];
+    for j in 0..k {
+        let orig = perm[j];
+        coefficients[orig] = b_piv[j] / scales[orig];
+    }
+
+    // Residual sum of squares from the orthogonal tail of Q^T y (exact to
+    // machine precision without subtracting two large sums of squares).
+    let ss_res = neumaier_sum(qty[k..n].iter().map(|&r| r * r));
+    let y_mean = mean(y);
+    let ss_tot_raw = neumaier_sum(y.iter().map(|&yi| (yi - y_mean).powi(2)));
+    let y_corr = neumaier_sum(y.iter().map(|&yi| yi - y_mean));
+    let ss_tot = non_negative(ss_tot_raw - (y_corr * y_corr) / n as f64);
+
     let r_squared = if ss_tot > 0.0 {
-        1.0 - ss_res / ss_tot
+        (1.0 - ss_res / ss_tot).clamp(0.0, 1.0)
     } else {
         0.0
     };
     let adj_r_squared = 1.0 - (1.0 - r_squared) * (n as f64 - 1.0) / (n as f64 - k as f64);
     let mse = ss_res / (n - k) as f64;
 
-    // Invert XtX for standard errors (diagonal already computed in aug if we re-do)
-    // Use the already-reduced augmented matrix — we need (X'X)^-1
-    // Rebuild and invert
-    let mut xtx_inv = vec![vec![0.0; k]; k];
-    let mut aug2: Vec<Vec<f64>> = Vec::new();
-    // Re-build XtX
-    let mut xtx2 = vec![vec![0.0; k]; k];
-    for i in 0..n {
-        let row: Vec<f64> = std::iter::once(1.0)
-            .chain(x_matrix[i].iter().copied())
-            .collect();
-        for a in 0..k {
-            for b in 0..k {
-                xtx2[a][b] += row[a] * row[b];
-            }
-        }
-    }
-    // Augment with identity
-    for i in 0..k {
-        let mut row = xtx2[i].clone();
-        for j in 0..k {
-            row.push(if i == j { 1.0 } else { 0.0 });
-        }
-        aug2.push(row);
-    }
+    // Compute R^{-1} directly from upper-triangular R (no X'X formation).
+    // Column `col` of R^{-1} solves R * w = e_col.
+    let mut r_inv = vec![vec![0.0; k]; k]; // r_inv[row][col]
     for col in 0..k {
-        let mut max_row = col;
-        for row in (col + 1)..k {
-            if aug2[row][col].abs() > aug2[max_row][col].abs() {
-                max_row = row;
+        r_inv[col][col] = 1.0 / cols[col][col];
+        for row in (0..col).rev() {
+            let mut acc = 0.0;
+            for m in (row + 1)..=col {
+                acc -= cols[m][row] * r_inv[m][col];
             }
-        }
-        aug2.swap(col, max_row);
-        let pivot = aug2[col][col];
-        if pivot.abs() < 1e-15 {
-            continue;
-        }
-        for j in 0..(2 * k) {
-            aug2[col][j] /= pivot;
-        }
-        for row in 0..k {
-            if row != col {
-                let factor = aug2[row][col];
-                for j in 0..(2 * k) {
-                    aug2[row][j] -= factor * aug2[col][j];
-                }
-            }
-        }
-    }
-    for i in 0..k {
-        for j in 0..k {
-            xtx_inv[i][j] = aug2[i][k + j];
+            r_inv[row][col] = acc / cols[row][row];
         }
     }
 
-    let std_errors: Vec<f64> = (0..k).map(|i| (mse * xtx_inv[i][i]).abs().sqrt()).collect();
+    // diag((X'X)^{-1})_orig = (1 / scale_orig^2) * ||row `piv` of R^{-1}||_2^2
+    let mut std_errors = vec![0.0; k];
+    for piv in 0..k {
+        let orig = perm[piv];
+        let row_norm2 = neumaier_sum(r_inv[piv][piv..k].iter().map(|&v| v * v));
+        let var_beta = mse * row_norm2 / (scales[orig] * scales[orig]);
+        std_errors[orig] = non_negative(var_beta).sqrt();
+    }
+
     let t_values: Vec<f64> = coefficients
         .iter()
         .zip(&std_errors)
@@ -3343,7 +3456,9 @@ pub fn multiple_linear_regression(
         .collect();
 
     let f_statistic = if p > 0 && mse > 0.0 {
-        (ss_tot - ss_res) / p as f64 / mse
+        non_negative(ss_tot - ss_res) / p as f64 / mse
+    } else if p > 0 && ss_tot > 0.0 {
+        f64::INFINITY
     } else {
         0.0
     };
@@ -3729,4 +3844,55 @@ pub fn spearman_exact_p_value(x: &[f64], y: &[f64]) -> Result<f64, String> {
         1.0 - spearman_upper_tail(n, q + 2.0)
     };
     Ok((2.0 * tail).min(1.0))
+}
+
+#[cfg(test)]
+mod non_finite_tests {
+    use super::*;
+
+    #[test]
+    fn a_mean_of_huge_values_does_not_become_nan() {
+        // Shifting by the first element overflows when values of opposite
+        // sign are near the largest float.
+        assert_eq!(mean(&[1e308, -1e308]), 0.0);
+        assert!((mean(&[-1e308, 1e308, 1e308]) - 1e308 / 3.0).abs() < 1e293);
+        assert_eq!(mean(&[1e308, 1e308]), 1e308);
+    }
+
+    #[test]
+    fn an_infinite_value_gives_an_infinite_mean() {
+        assert_eq!(mean(&[f64::INFINITY, 1.0]), f64::INFINITY);
+        assert_eq!(mean(&[1.0, f64::INFINITY]), f64::INFINITY);
+        assert_eq!(mean(&[1.0, f64::NEG_INFINITY]), f64::NEG_INFINITY);
+        assert!(mean(&[f64::INFINITY, f64::NEG_INFINITY]).is_nan());
+        assert!(mean(&[1.0, f64::NAN]).is_nan());
+    }
+
+    #[test]
+    fn a_variance_that_cannot_be_computed_is_not_reported_as_zero() {
+        let data = [1e308, -1e308];
+        assert_eq!(variance(&data, mean(&data)), f64::INFINITY);
+        let with_nan = [1.0, f64::NAN, 3.0];
+        assert!(variance(&with_nan, mean(&with_nan)).is_nan());
+        let with_inf = [1.0, f64::INFINITY, 3.0];
+        assert!(!variance(&with_inf, mean(&with_inf)).is_finite());
+    }
+
+    #[test]
+    fn ordinary_results_are_unchanged() {
+        let data = [2.0, 4.0, 4.0, 4.0, 5.0, 5.0, 7.0, 9.0];
+        assert_eq!(mean(&data), 5.0);
+        assert!((variance(&data, 5.0) - 32.0 / 7.0).abs() < 1e-14);
+        // Large constant offset: the case the compensated sums were added for.
+        let offset: Vec<f64> = [0.1, 0.2, 0.3, 0.4].iter().map(|v| 1e12 + v).collect();
+        assert!((mean(&offset) - (1e12 + 0.25)).abs() < 1e-3);
+    }
+
+    #[test]
+    fn an_anova_of_groups_holding_nan_is_not_reported_as_exact() {
+        let groups = vec![vec![1.0, f64::NAN, 3.0], vec![2.0, 4.0, 6.0]];
+        if let Ok(result) = anova(&groups) {
+            assert!(!result.f_statistic.is_finite() || result.f_statistic.is_nan(), "{}", result.f_statistic);
+        }
+    }
 }

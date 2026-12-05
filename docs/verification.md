@@ -48,6 +48,63 @@ python download_real_data.py && ./validate_real.sh  # real data (~25 MB)
 Agreement is strong evidence, not proof: it adopts BioPython's and Bioconductor's conventions as
 the reference, and a shared misreading of a format would stay invisible to it.
 
+## Verified against NIST StRD
+
+The [NIST Statistical Reference Datasets (StRD)](https://www.itl.nist.gov/div898/strd/) provide
+500-digit certified answers for summary statistics, one-way ANOVA, and linear least-squares
+regression — including deliberately ill-conditioned datasets (`NumAcc4`, `SmLs07`–`SmLs09`,
+`Longley`, `Wampler1`–`Wampler5`, and the degree-10 `Filip` polynomial).
+
+| Category | Covered | What it checks |
+|---|---|---|
+| Univariate summary statistics | **9 / 9** | `mean()` and `stdev()`. The lag-1 autocorrelation is computed in the test script from `mean()`; `cor()` and `pearson_correlation()` are only checked to land within 0.05 of it |
+| One-way ANOVA | **11 / 11** | `anova()` df, SS between/within, F-statistic, $R^2$ |
+| Linear least squares | **9 / 11 with `lm()`** | `lm()` coefficients, standard errors, $R^2$, F-statistic. `lm()` always fits an intercept, so the two through-origin datasets (`NoInt1`, `NoInt2`) are fitted by formulas written in the test script and check BioLang's arithmetic, not a builtin |
+
+All **31 / 31** datasets in those three categories are checked against NIST's unmodified `.dat`
+files (`tests/data/nist-strd/`, public domain) in `crates/bl-runtime/tests/nist_strd_tests.rs` on
+every commit. The remaining 27 NIST StRD datasets are nonlinear least squares (`nls`), which
+BioLang does not provide a builtin for yet.
+
+Running NIST StRD immediately surfaced real numerical bugs: `lm()` had been solving the normal
+equations $X^T X \beta = X^T y$ (giving 0 digits on `Filip` and losing accuracy on `Longley` and
+`Wampler1`), `pearson_correlation()` used a single-pass formula susceptible to cancellation, and
+`mean()`/`variance()`/`anova()` accumulated uncompensated sums. Switching `lm()` to column-scaled
+Householder QR with pivoting and `mean()`/`variance()`/`anova()`/`pearson_correlation()` to
+shifted Neumaier compensated two-pass sums brought all 31 datasets within the accuracy each test
+requires.
+
+That accuracy is not the same everywhere. Each check has a floor in matching significant digits
+(NIST's log relative error), set per dataset in the test file: 12 or more for every mean, 7.5 to
+14 for standard deviations, 7 to 11 for most ANOVA results, 9 for `Longley`, 5 for `Filip`, 4 to
+8 for `Wampler1`–`Wampler5`, and 2.5 for the three hardest ANOVA datasets (`SmLs07`–`SmLs09`),
+whose values differ only in the 13th digit. Standard errors are not checked for `Wampler1` and
+`Wampler2`, which are exact fits.
+
+## Bio format and interval conformance (`hts-specs` & `bedtools`)
+
+`crates/bl-runtime/tests/bio_conformance_tests.rs` checks BioLang's native bio I/O and interval
+builtins against specification corner cases on every commit:
+
+- **BED & genomic intervals (`bedtools` semantics):** 0-based half-open `[start, end)` bookended
+  non-overlap, nested intervals, multi-chromosome isolation, `track`/`browser` headers,
+  multi-member `.bed.gz`, strand-aware `extend_interval()` / `flank()`, `coord_bed` ↔ `coord_gff`
+  conversions, and malformed BED rejection in `validate()`.
+- **VCF 4.2/4.3 (`hts-specs`):** quoted `=` inside meta-header descriptions, multi-allelic `ALT`,
+  missing `.` fields, bare `INFO` flags and multi-value lists, multi-member `.vcf.gz`, and
+  malformed VCF rejection.
+- **SAM / BAM (`hts-specs` / `htslib`):** `@HD`/`@SQ`/`@RG` headers, all CIGAR ops
+  (`=`, `X`, `I`, `D`, `S`, etc.), unmapped reads, real BGZF-compressed binary BAM v1 parity with
+  SAM, and BGZF BAM validation.
+- **GFF3 & FASTA/FASTQ edge cases:** stopping feature parsing at `##FASTA`, `.gff3.gz`, IUPAC
+  ambiguity bases, CRLF multi-line FASTA, `@` and `+` inside FASTQ quality strings, and
+  multi-member `.fa.gz` / `.fq.gz`.
+
+Writing these checks exposed real format bugs: `read_bed()`, `read_gff()`, and `read_vcf()` did
+not decompress `.gz` files, `read_gff()` did not stop at `##FASTA`, `validate()` rejected every
+BGZF-compressed BAM file because it checked raw bytes for `BAM\x01`, and `flank()` ignored strand
+for `"5'"` and `"3'"`. All five were fixed.
+
 ## Benchmarks
 
 Benchmarked against Python (BioPython) and R (Bioconductor) on 32 bioinformatics tasks using real-world data (NCBI, UniProt, ClinVar, ENCODE). Correctness validated on both synthetic and real biological data (E. coli K-12, S. cerevisiae, ClinVar) with 9-task three-way comparison.

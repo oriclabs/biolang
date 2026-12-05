@@ -691,8 +691,7 @@ fn require_int(val: &Value, func: &str) -> Result<i64> {
 
 fn builtin_mean(args: Vec<Value>) -> Result<Value> {
     let nums = require_num_list(&args[0], "mean")?;
-    let total: f64 = nums.iter().sum();
-    Ok(Value::Float(total / nums.len() as f64))
+    Ok(Value::Float(bl_core::bio_core::stats_ops::mean(&nums)))
 }
 
 fn builtin_median(args: Vec<Value>) -> Result<Value> {
@@ -740,8 +739,8 @@ fn builtin_variance(args: Vec<Value>) -> Result<Value> {
             None,
         ));
     }
-    let mean: f64 = nums.iter().sum::<f64>() / nums.len() as f64;
-    let var: f64 = nums.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / (nums.len() - 1) as f64;
+    let m = bl_core::bio_core::stats_ops::mean(&nums);
+    let var = bl_core::bio_core::stats_ops::variance(&nums, m);
     Ok(Value::Float(var))
 }
 

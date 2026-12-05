@@ -603,7 +603,25 @@ impl<R: std::io::BufRead + Send> Iterator for FastqIter<R> {
     }
 }
 
+/// Open a local file, transparently decompressing `.gz` / `.bgz` via
+/// multi-member gzip (`MultiGzDecoder`, which handles both gzip and BGZF).
+fn open_maybe_gz(path: &str, func: &str) -> Result<Box<dyn std::io::Read>> {
+    let file = std::fs::File::open(path).map_err(|e| {
+        BioLangError::runtime(
+            ErrorKind::IOError,
+            format!("{func}(): cannot open '{path}': {e}"),
+            None,
+        )
+    })?;
+    if path.ends_with(".gz") || path.ends_with(".bgz") {
+        Ok(Box::new(flate2::read::MultiGzDecoder::new(file)))
+    } else {
+        Ok(Box::new(file))
+    }
+}
+
 /// Read a BED file (BED3/BED6/BED12), returning a Table.
+/// Supports `.gz` / `.bgz` compressed files.
 pub fn read_bed(path: &str) -> Result<Value> {
     use std::io::{BufRead, BufReader};
 
@@ -615,24 +633,10 @@ pub fn read_bed(path: &str) -> Result<Value> {
         if !text.starts_with("ERROR:") {
             Box::new(std::io::Cursor::new(text.into_bytes()))
         } else {
-            let file = std::fs::File::open(&path).map_err(|e| {
-                BioLangError::runtime(
-                    ErrorKind::IOError,
-                    format!("bed(): cannot open '{path}': {e}"),
-                    None,
-                )
-            })?;
-            Box::new(file)
+            open_maybe_gz(&path, "bed")?
         }
     } else {
-        let file = std::fs::File::open(&path).map_err(|e| {
-            BioLangError::runtime(
-                ErrorKind::IOError,
-                format!("bed(): cannot open '{path}': {e}"),
-                None,
-            )
-        })?;
-        Box::new(file)
+        open_maybe_gz(&path, "bed")?
     };
     let reader = BufReader::with_capacity(128 * 1024, reader);
     let mut rows: Vec<Vec<Value>> = Vec::new();
@@ -706,6 +710,7 @@ pub fn read_bed(path: &str) -> Result<Value> {
 }
 
 /// Read a GFF3 file, returning a Table.
+/// Supports `.gz` / `.bgz` compressed files and stops at the `##FASTA` pragma.
 pub fn read_gff(path: &str) -> Result<Value> {
     use std::io::{BufRead, BufReader};
 
@@ -717,24 +722,10 @@ pub fn read_gff(path: &str) -> Result<Value> {
         if !text.starts_with("ERROR:") {
             Box::new(std::io::Cursor::new(text.into_bytes()))
         } else {
-            let file = std::fs::File::open(&path).map_err(|e| {
-                BioLangError::runtime(
-                    ErrorKind::IOError,
-                    format!("gff(): cannot open '{path}': {e}"),
-                    None,
-                )
-            })?;
-            Box::new(file)
+            open_maybe_gz(&path, "gff")?
         }
     } else {
-        let file = std::fs::File::open(&path).map_err(|e| {
-            BioLangError::runtime(
-                ErrorKind::IOError,
-                format!("gff(): cannot open '{path}': {e}"),
-                None,
-            )
-        })?;
-        Box::new(file)
+        open_maybe_gz(&path, "gff")?
     };
     let reader = BufReader::with_capacity(128 * 1024, reader);
     let columns: Vec<String> = vec![
@@ -776,6 +767,11 @@ pub fn read_gff(path: &str) -> Result<Value> {
             break;
         }
         let line = line_buf.trim_end();
+        // GFF3 spec: `##FASTA` terminates the feature section; everything
+        // following is embedded FASTA sequence data.
+        if line == "##FASTA" {
+            break;
+        }
         if line.is_empty() || line.starts_with('#') {
             continue;
         }
@@ -835,7 +831,8 @@ pub fn read_gff(path: &str) -> Result<Value> {
     Ok(Value::Table(Table::new(columns, rows)))
 }
 
-/// Read a VCF file, returning a Table.
+/// Read a VCF file, returning a List of Variant values.
+/// Supports `.gz` / `.bgz` compressed files.
 pub fn read_vcf(path: &str) -> Result<Value> {
     use std::io::{BufRead, BufReader};
 
@@ -847,24 +844,10 @@ pub fn read_vcf(path: &str) -> Result<Value> {
         if !text.starts_with("ERROR:") {
             Box::new(std::io::Cursor::new(text.into_bytes()))
         } else {
-            let file = std::fs::File::open(&path).map_err(|e| {
-                BioLangError::runtime(
-                    ErrorKind::IOError,
-                    format!("read_vcf(): cannot open '{path}': {e}"),
-                    None,
-                )
-            })?;
-            Box::new(file)
+            open_maybe_gz(&path, "read_vcf")?
         }
     } else {
-        let file = std::fs::File::open(&path).map_err(|e| {
-            BioLangError::runtime(
-                ErrorKind::IOError,
-                format!("read_vcf(): cannot open '{path}': {e}"),
-                None,
-            )
-        })?;
-        Box::new(file)
+        open_maybe_gz(&path, "read_vcf")?
     };
     let reader = BufReader::with_capacity(128 * 1024, reader);
     let mut variants: Vec<Value> = Vec::new();
@@ -1272,17 +1255,33 @@ pub fn validate_file(path: &str) -> Result<Value> {
             }
         }
         "bam" => {
-            // Check BAM magic bytes
+            // Real BAM files are BGZF-compressed (gzip magic 0x1f 0x8b) and
+            // start with `BAM\x01` inside the decompressed stream. Accept
+            // uncompressed `BAM\x01` as well.
             let file = open_file(path)?;
             let mut reader = BufReader::new(file);
-            let mut magic = [0u8; 4];
+            let mut head = [0u8; 4];
             use std::io::Read;
-            if reader.read_exact(&mut magic).is_err() {
+            if reader.read_exact(&mut head).is_err() {
                 errors.push(Value::Str("file too small for BAM".into()));
-            } else if &magic != b"BAM\x01" {
+            } else if &head == b"BAM\x01" {
+                // Uncompressed BAM magic
+            } else if head[0] == 0x1f && head[1] == 0x8b {
+                let file2 = open_file(path)?;
+                let mut gz = flate2::read::MultiGzDecoder::new(file2);
+                let mut inner = [0u8; 4];
+                if gz.read_exact(&mut inner).is_err() {
+                    errors.push(Value::Str("corrupt BGZF stream in BAM".into()));
+                } else if &inner != b"BAM\x01" {
+                    errors.push(Value::Str(format!(
+                        "invalid BAM magic inside BGZF: expected BAM\\1, got {:?}",
+                        &inner
+                    )));
+                }
+            } else {
                 errors.push(Value::Str(format!(
-                    "invalid BAM magic: expected BAM\\1, got {:?}",
-                    &magic
+                    "invalid BAM magic: expected BGZF or BAM\\1, got {:?}",
+                    &head
                 )));
             }
             lines_checked = 1;
