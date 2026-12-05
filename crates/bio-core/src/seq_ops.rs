@@ -80,8 +80,36 @@ pub fn back_transcribe(rna: &str) -> String {
 
 // ── Complement ───────────────────────────────────────────────────────
 
-/// DNA complement: A↔T, G↔C. Non-ATGC characters pass through unchanged.
-/// Complement one DNA base, leaving anything else alone.
+/// Complement an IUPAC ambiguity code. A code stands for a set of bases, and
+/// its complement is the code for their complements: D (A, G or T) pairs with
+/// H (T, C or A). These used to pass through unchanged, so a sequence holding
+/// them came back from a reverse complement with the wrong letters. S, W and N
+/// are their own complements.
+#[inline]
+fn complement_ambiguity(b: u8) -> u8 {
+    match b {
+        b'R' => b'Y',
+        b'Y' => b'R',
+        b'K' => b'M',
+        b'M' => b'K',
+        b'B' => b'V',
+        b'V' => b'B',
+        b'D' => b'H',
+        b'H' => b'D',
+        b'r' => b'y',
+        b'y' => b'r',
+        b'k' => b'm',
+        b'm' => b'k',
+        b'b' => b'v',
+        b'v' => b'b',
+        b'd' => b'h',
+        b'h' => b'd',
+        _ => b,
+    }
+}
+
+/// DNA complement: A↔T, G↔C, and the ambiguity codes to their partners.
+/// Anything else (gaps, N, S, W) passes through unchanged.
 #[inline]
 fn complement_base_dna(b: u8) -> u8 {
     match b {
@@ -93,7 +121,7 @@ fn complement_base_dna(b: u8) -> u8 {
         b't' => b'a',
         b'g' => b'c',
         b'c' => b'g',
-        _ => b,
+        _ => complement_ambiguity(b),
     }
 }
 
@@ -105,7 +133,7 @@ pub fn complement_dna(dna: &str) -> String {
     String::from_utf8(out).expect("complementing preserves UTF-8")
 }
 
-/// RNA complement: A↔U, G↔C. Non-AUGC characters pass through unchanged.
+/// RNA complement: A↔U, G↔C, and the ambiguity codes to their partners.
 pub fn complement_rna(rna: &str) -> String {
     rna.bytes()
         .map(|b| match b {
@@ -117,7 +145,7 @@ pub fn complement_rna(rna: &str) -> String {
             b'u' => b'a',
             b'g' => b'c',
             b'c' => b'g',
-            _ => b,
+            _ => complement_ambiguity(b),
         })
         .map(|b| b as char)
         .collect()
@@ -163,16 +191,32 @@ pub fn reverse_complement(seq: &str) -> String {
 
 // ── Metrics ──────────────────────────────────────────────────────────
 
-/// GC content as a fraction in [0.0, 1.0].
+/// GC content as a fraction in [0.0, 1.0] over bases whose GC state is known:
+/// `(G + C + S) / (A + T + U + G + C + S + W)`, case-insensitive.
+///
+/// Ambiguity codes with unknown GC state (`N`, `R`, `Y`, `K`, `M`, `B`, `D`,
+/// `H`, `V`) and gaps (`-`) are excluded from the denominator so assembly gaps
+/// do not deflate GC content. Returns `0.0` when no such bases are present.
 pub fn gc_content(seq: &str) -> f64 {
-    if seq.is_empty() {
-        return 0.0;
+    let mut gc = 0usize;
+    let mut known = 0usize;
+    for b in seq.bytes() {
+        match b.to_ascii_uppercase() {
+            b'G' | b'C' | b'S' => {
+                gc += 1;
+                known += 1;
+            }
+            b'A' | b'T' | b'U' | b'W' => {
+                known += 1;
+            }
+            _ => {}
+        }
     }
-    let gc = seq
-        .bytes()
-        .filter(|b| matches!(b.to_ascii_uppercase(), b'G' | b'C'))
-        .count();
-    gc as f64 / seq.len() as f64
+    if known == 0 {
+        0.0
+    } else {
+        gc as f64 / known as f64
+    }
 }
 
 /// N content as a fraction in [0.0, 1.0].

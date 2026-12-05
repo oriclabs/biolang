@@ -203,3 +203,64 @@ fn test_find_orfs_in_frame() {
     assert_eq!(orfs[0].end, 10);
     assert_eq!(orfs[0].frame, 1);
 }
+
+// ── Complementing the ambiguity codes ────────────────────────────
+//
+// A code that stands for a set of bases complements to the code for the
+// complements of that set: D (A, G or T) becomes H (T, C or A). They used to
+// pass through, so dna"ATCGDDDD" reverse-complemented to DDDDCGAT.
+
+#[test]
+fn ambiguity_codes_complement_to_their_partners() {
+    assert_eq!(complement_dna("RYKMBDHVSWN"), "YRMKVHDBSWN");
+    assert_eq!(complement_dna("rykmbdhvswn"), "yrmkvhdbswn");
+    assert_eq!(complement_rna("RYKMBDHVSWN"), "YRMKVHDBSWN");
+    assert_eq!(complement_rna("AUGCR"), "UACGY");
+}
+
+#[test]
+fn reverse_complement_swaps_ambiguity_codes() {
+    assert_eq!(
+        reverse_complement_dna("ATCGATCGATCGDDDD"),
+        "HHHHCGATCGATCGAT"
+    );
+    assert_eq!(reverse_complement_dna("ACGTRYKMBDHVNSW"), "WSNBDHVKMRYACGT");
+    assert_eq!(reverse_complement_rna("ACGURY"), "RYACGU");
+    assert_eq!(reverse_complement("GATTACAD"), "HTGTAATC");
+}
+
+#[test]
+fn complementing_twice_gives_the_sequence_back() {
+    let every_code = "ACGTRYKMBDHVNSWacgtrykmbdhvnsw-.*";
+    assert_eq!(complement_dna(&complement_dna(every_code)), every_code);
+    assert_eq!(
+        reverse_complement_dna(&reverse_complement_dna(every_code)),
+        every_code
+    );
+}
+
+#[test]
+fn gc_content_uses_known_bases_and_excludes_ambiguity_and_gaps() {
+    // N and gaps are excluded from the denominator; all-N returns 0.0 (not NaN).
+    assert_eq!(gc_content("GGNN"), 1.0);
+    assert_eq!(gc_content("AT-GC"), 0.5);
+    assert_eq!(gc_content("NNNN"), 0.0);
+    assert_eq!(gc_content("----"), 0.0);
+
+    // S (G|C) counts as GC; W (A|T) counts as AT in the denominator.
+    assert_eq!(gc_content("SSWW"), 0.5);
+    assert_eq!(gc_content("GCSW"), 0.75);
+    assert_eq!(gc_content("gcsw"), 0.75);
+
+    // Mixed ambiguity codes (R, Y, K, M, B, D, H, V) are excluded.
+    assert_eq!(gc_content("GCRYKMBDHVN"), 1.0);
+    assert_eq!(gc_content("AURYKMBDHVN"), 0.0);
+    assert_eq!(gc_content("AUGC"), 0.5);
+
+    // Reverse complementing preserves GC content across all IUPAC codes.
+    let mixed = "ACGTRYKMBDHVNSWacgtrykmbdhvnsw--";
+    assert_eq!(
+        gc_content(mixed),
+        gc_content(&reverse_complement_dna(mixed))
+    );
+}

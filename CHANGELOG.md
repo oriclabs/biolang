@@ -9,6 +9,24 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **`gc_content()` now computes GC over bases with known GC state:
+  `(G + C + S) / (A + T + U + G + C + S + W)`.** Ambiguity codes whose GC
+  state is unknown (`N`, `R`, `Y`, `K`, `M`, `B`, `D`, `H`, `V`) and gaps
+  (`-`) are excluded from the denominator, matching Biopython's
+  `gc_fraction(..., ambiguous="remove")` so assembly gaps no longer deflate
+  GC content (e.g., `gc_content(dna"GGNN")` is now `1.0` instead of `0.5`;
+  all-`N` sequences return `0.0`). Use `n_content()` for N-fraction.
+
+### Fixed
+
+- **`reverse_complement()` and `complement()` complement the IUPAC ambiguity
+  codes.** `R` and `Y`, `K` and `M`, `B` and `V`, `D` and `H` are each other's
+  complements, and they were left as they were: `dna"ATCGDDDD"` came back as
+  `DDDDCGAT` where `HHHHCGAT` is right. Sequences of plain A, C, G, T (or U)
+  and N are unaffected.
+
 ## [1.7.1] - 2026-12-05
 
 ### Added
