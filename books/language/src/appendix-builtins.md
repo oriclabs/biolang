@@ -229,11 +229,16 @@ streams that integrate with pipes; writers flush on completion.
 
 | Builtin | Description |
 |---|---|
-| `read_fasta(path) -> Table` | Parse FASTA; columns are `id`, `description`, `seq`, and `length` |
+| `read_fasta(path, region?) -> Table` | Parse FASTA; columns are `id`, `description`, `seq`, and `length` |
 | `read_fastq(path) -> Table` | Parse FASTQ; columns are `id`, `description`, `seq`, `length`, and `quality` |
-| `read_vcf(path) -> Table` | Parse VCF; columns include `chrom`, `pos`, `ref`, `alt`, `qual`, and `info` |
-| `read_bed(path) -> Table` | Parse BED; columns include `chrom`, `start`, and `end` |
-| `read_gff(path) -> Table` | Parse GFF/GTF; columns include `seqid`, `type`, `start`, `end`, and raw `attributes` text |
+| `read_vcf(path, region?) -> Table` | Parse VCF; columns include `chrom`, `pos`, `ref`, `alt`, `qual`, and `info` |
+| `read_bed(path, region?) -> Table` | Parse BED; columns include `chrom`, `start`, and `end` |
+| `read_gff(path, region?) -> Table` | Parse GFF/GTF; columns include `seqid`, `type`, `start`, `end`, and raw `attributes` text |
+| `read_bam(path, region?) -> Table` | Parse BAM; with a region, only the reads overlapping it (needs an index) |
+| `read_bigwig(path, region?) -> Table` | Signal intervals of a bigWig: `chrom`, `start`, `end`, `value` |
+| `bam`, `vcf`, `bed`, `gff`, `fasta`, `bigwig` `(path, region?) -> Stream` | The same records as a stream, one decoded at a time |
+| `index_file(path, {format}?) -> Str` | Write the index a region read needs: `.bai`, `.fai`, `.tbi`, or `.csi` for long sequences |
+| `bgzip(input, output) -> Str` | Compress in blocks, as an index requires |
 | `write_fasta(records, path) -> Nil` | Write records to FASTA format |
 | `write_fastq(records, path) -> Nil` | Write records to FASTQ format |
 | `write_bed(records, path) -> Nil` | Write records to BED format |

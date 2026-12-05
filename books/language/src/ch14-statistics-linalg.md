@@ -323,6 +323,35 @@ let model = lm(~gene_expr ~ age + batch_id, data)
 # }
 ```
 
+## Nonlinear Models
+
+Enzyme kinetics, dose-response curves, growth and decay are not straight
+lines. `nls` fits a model you write as a function. The model takes one
+observation's x and the parameters and returns the predicted y; the starting
+values name the parameters.
+
+```biolang
+let substrate = [0.5, 1.0, 2.0, 4.0, 8.0, 16.0, 32.0]
+let rate      = [1.7, 3.0, 4.9, 6.9, 8.8, 10.5, 11.3]
+
+# Michaelis-Menten: v = Vmax * S / (Km + S)
+let fit = nls(substrate, rate, |s, p| p.vmax * s / (p.km + s), {vmax: 10, km: 1})
+
+println(fit.params.vmax, fit.params.km)
+println(fit.std_errors.vmax, fit.std_errors.km)
+```
+
+The result also carries `fitted`, `residuals`, `rss`, `sigma`, `df`,
+`iterations` and `converged`. When x is a table the model receives one row at
+a time, so a model with several predictors reads `row.dose` and `row.hours`.
+
+Starting values matter. A nonlinear fit finds the nearest minimum, which is
+not always the best one, so start from values of the right order of
+magnitude. When the search finds no minimum, or ends where a parameter has
+stopped affecting the curve, `nls` stops with an error that says which, and
+returns no estimates: a number that looks like a fit and is not one is worse
+than no number.
+
 ## Matrix Creation and Operations
 
 Create matrices from data and perform standard operations.

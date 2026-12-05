@@ -21,6 +21,30 @@ bl run --verbose main.bl
 bl run --events main.bl
 ```
 
+### Seeing what each pipe stage did
+
+A pipeline ends with no rows, or takes far longer than it should, and the
+question is which stage did it. `bl run --trace` answers without a line added
+to the script. After the run it prints one line per `|>` stage: what the
+stage was handed, what it passed on, and how long it took.
+
+```bash
+bl run --trace variants.bl
+```
+
+```text
+Pipe trace
+  line  stage                            in     out       time
+     5  filter(|v| v.info.DP > 20)   13,176  10,807     150 ms
+     6  filter(|v| v.chrom == "17")  10,807       0      55 ms  <- nothing left after this stage
+     7  map(|v| v.pos)                    0       0    0.04 ms
+     8  sort()                            0       0    0.02 ms
+```
+
+Here the second filter is the culprit: the file calls the chromosome
+`chr17`. A stage inside a function that ran many times is one line with
+totals, and the trace is printed whether the script finished or failed.
+
 ## Packages
 
 A package is BioLang source code described by `biolang.toml`. Initialize the

@@ -65,6 +65,24 @@ let common = intersect(a, b)
 # interval("chr1", 150, 200)
 ```
 
+### When two files name chromosomes differently
+
+One file says `chr1` and the other says `1`; one says `chrM` and the other
+`MT`. Nothing overlaps, and an analysis that should have found thousands of
+hits reports none. The interval functions that compare two inputs warn when
+the two share no sequence name but would if the names were spelled the same
+way, and say which spelling each input uses.
+
+`strip_chr` and `add_chr` change the spelling. They take a single name, and
+also a whole table, returning a copy with its chromosome column rewritten:
+
+```biolang
+let peaks = read_bed("peaks.bed")          # chr1, chr2, ...
+let genes = read_bed("ensembl_genes.bed")  # 1, 2, ...
+
+let hits = bed_intersect(strip_chr(peaks), genes)
+```
+
 ## Interval Trees
 
 When you have thousands of intervals and need to query overlaps repeatedly,

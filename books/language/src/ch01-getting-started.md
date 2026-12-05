@@ -107,7 +107,7 @@ You will see the BioLang prompt:
  |____/|_|\___/|_____\__,_|_| |_|\__, |
                                   |___/
  BioLang — pipe-first bioinformatics DSL
- v1.2.0  •  1018 builtins  •  NCBI[-] LLM[+]  Cache: 0B
+ v1.7.1  •  1201 builtins  •  NCBI[-] LLM[+]  Cache: 0B
 
  Commands:  :help  :builtins  :quit  ?name  Tab for completion  •  Paste DNA/FASTA auto-detected
 
@@ -116,6 +116,11 @@ bl>
 
 `NCBI[-]` means no `NCBI_API_KEY` is set, and `LLM[+]` that an LLM provider is
 configured. Both reflect your environment, so your banner may differ.
+
+To leave, type `quit` or `exit`, with or without the colon. Ctrl+C does not
+close the session: while a statement is running it stops that statement and
+keeps everything you have defined, and at an empty prompt it tells you how to
+leave, with a second press leaving.
 
 Try evaluating a bio literal directly:
 

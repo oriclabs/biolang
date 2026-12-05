@@ -197,6 +197,86 @@ let passing = read_fastq("data/reads.fastq")
 println("Pass rate: " + str(round(passing / total * 100, 2)) + "%")
 ```
 
+## Reading One Region of a Large File
+
+Most questions about a whole-genome file are about a small part of it: the
+reads over one gene, the variants in one interval. Reading the whole file to
+keep a thousandth of it is slow, and for a 300 GB BAM it is not possible at
+all. An index lets a reader go straight to the blocks that hold a region.
+
+`read_bam`, `read_vcf`, `read_bed`, `read_gff` and `read_fasta` take the
+region as a second argument:
+
+```biolang
+# The reads over TP53, not the other three billion bases
+let reads = read_bam("sample.bam", "chr17:7661779-7687538")
+println(nrow(reads), "reads")
+
+# The same for variants, annotations and reference sequence
+let variants = read_vcf("cohort.vcf.gz", "chr17:7661779-7687538")
+let exons    = read_gff("genes.gff3.gz", "chr17:7661779-7687538")
+let tp53     = read_fasta("hg38.fa", "chr17:7661779-7687538")
+```
+
+A region is written the way `samtools` writes it, for every format: 1-based,
+with both ends included. `"chr17"` alone means the whole sequence, and commas
+in the numbers are allowed, so a coordinate can be pasted from a genome
+browser. A deletion or a structural variant that starts before the region and
+runs into it is included.
+
+The file has to be indexed first. `index_file` writes the index each format
+needs, beside the file:
+
+```biolang
+index_file("sample.bam")        # sample.bam.bai
+index_file("cohort.vcf.gz")     # cohort.vcf.gz.tbi
+index_file("hg38.fa")           # hg38.fa.fai
+```
+
+VCF, BED and GFF files must be compressed with `bgzip`, not plain `gzip`;
+`bgzip("cohort.vcf", "cohort.vcf.gz")` does that. A `.bai` or `.tbi` index cannot address a
+position past 512 Mb, which some plant and amphibian chromosomes exceed.
+`index_file` notices and writes a `.csi` index instead, and
+`index_file(path, {format: "csi"})` asks for one outright.
+
+The stream readers take the same region. `bam("sample.bam", "chr1")` returns
+a stream that decodes each read as it is asked for, so a whole chromosome
+costs the memory of one read:
+
+```biolang
+let deep = vcf("cohort.vcf.gz", "chr1")
+    |> filter(|v| v.qual >= 50)
+    |> count()
+```
+
+Two mistakes are caught instead of returning nothing. Asking for `"17"` in a
+file that calls the sequence `chr17`, or for `chrM` in one that calls it
+`MT`, is an error that names the difference. A second argument that is not a
+region, such as a misspelled `{regoin: "chr17"}`, is an error too, not a
+silent read of the whole file.
+
+## Reading bigWig Signal Tracks
+
+A bigWig holds a number along the genome: read depth, ChIP-seq or ATAC-seq
+enrichment, a conservation score. It is its own index, so there is nothing to
+build first.
+
+```biolang
+let signal = read_bigwig("h3k27ac.bw", "chr17:7661779-7687538")
+# chrom | start | end | value
+
+# Mean signal over the region, weighted by the bases each interval covers
+let covered = signal |> mutate("bases", |r| r.end - r.start)
+let area = covered |> mutate("area", |r| r.value * r.bases) |> col("area") |> sum()
+println(area / sum(col(covered, "bases")))
+```
+
+The region is written as for the other readers. The intervals that come back
+are the file's own, bedGraph-style: the start counts from 0 and the end is
+left out, and the first and last can reach past the region. Without a region
+the whole track is read, which for a whole-genome track is a great many rows;
+`bigwig(path, region?)` returns the same intervals as a stream.
+
 ## Example: Convert FASTQ to FASTA
 
 Strip quality scores from a FASTQ file to produce a FASTA for downstream
@@ -387,6 +467,9 @@ write_bed(merged, "merged_targets.bed")
 | `read_vcf(path)` | VCF | `[{chrom, pos, id, ref, alt, qual, filter, info_str, genotypes}]` |
 | `read_bed(path)` | BED | `[{chrom, start, end, name?, score?, strand?}]` |
 | `read_gff(path)` | GFF3/GTF | `[{chrom, source, type, start, end, score, strand, phase, attributes}]` |
+| `read_bam(path, region)` | BAM | reads overlapping the region (needs an index) |
+| `read_bigwig(path, region?)` | bigWig | `[{chrom, start, end, value}]` |
+| `index_file(path)` | BAM, FASTA, bgzipped VCF/BED/GFF | writes `.bai`, `.fai`, `.tbi` or `.csi` |
 | `csv(path)` | CSV | `[{col1: val, col2: val, ...}]` |
 | `tsv(path)` | TSV | `[{col1: val, col2: val, ...}]` |
 | `write_fasta(records, path)` | FASTA | writes file |
