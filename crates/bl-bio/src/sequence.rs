@@ -1292,6 +1292,7 @@ fn builtin_read_stats(path: &str) -> Result<Value> {
     let mut total_bases: i64 = 0;
     let mut lengths: Vec<usize> = Vec::new();
     let mut gc_count: i64 = 0;
+    let mut gc_known: i64 = 0;
     let mut q20_bases: i64 = 0;
     let mut q30_bases: i64 = 0;
     let mut qual_sum: f64 = 0.0;
@@ -1326,14 +1327,10 @@ fn builtin_read_stats(path: &str) -> Result<Value> {
         total_bases += len as i64;
         lengths.push(len);
 
-        // GC and N content
-        for &b in seq {
-            match b {
-                b'G' | b'g' | b'C' | b'c' => gc_count += 1,
-                b'N' | b'n' => {}
-                _ => {}
-            }
-        }
+        // GC over the bases that were called, as gc_content() has it.
+        let (gc, known) = bio_core::seq_ops::gc_counts(seq);
+        gc_count += gc as i64;
+        gc_known += known as i64;
 
         // Quality stats
         for (i, &q) in qual.iter().enumerate() {
@@ -1423,8 +1420,8 @@ fn builtin_read_stats(path: &str) -> Result<Value> {
     }
 
     // GC content
-    let gc_fraction = if total_bases > 0 {
-        gc_count as f64 / total_bases as f64
+    let gc_fraction = if gc_known > 0 {
+        gc_count as f64 / gc_known as f64
     } else {
         0.0
     };
@@ -3050,12 +3047,12 @@ fn builtin_gc_bias(args: Vec<Value>) -> Result<Value> {
             continue;
         }
 
-        let gc_count = seq
-            .iter()
-            .filter(|&&b| b == b'G' || b == b'g' || b == b'C' || b == b'c')
-            .count();
-
-        let gc_pct = (gc_count as f64 / len as f64 * 100.0).round() as usize;
+        // A read of nothing but Ns has no GC to place in a bin.
+        let counts = bio_core::seq_ops::gc_counts(seq);
+        if counts.1 == 0 {
+            continue;
+        }
+        let gc_pct = (bio_core::seq_ops::gc_fraction(counts) * 100.0).round() as usize;
         let gc_pct = gc_pct.min(100);
         bin_counts[gc_pct] += 1;
         total_reads += 1;

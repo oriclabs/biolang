@@ -120,11 +120,13 @@ pub fn fastq_metrics(text: &str) -> Option<PreviewMetrics> {
         lengths.push(sequence.len());
         for base in sequence.bytes() {
             match base.to_ascii_uppercase() {
-                b'G' | b'C' => {
+                // The rule of bio_core::seq_ops::gc_counts, which this crate
+                // does not depend on: S is G or C, W is A or T.
+                b'G' | b'C' | b'S' => {
                     gc += 1;
                     known += 1;
                 }
-                b'A' | b'T' => known += 1,
+                b'A' | b'T' | b'U' | b'W' => known += 1,
                 _ => ambiguous += 1,
             }
         }
@@ -169,10 +171,11 @@ pub fn fastq_metrics(text: &str) -> Option<PreviewMetrics> {
         "Mean quality",
         format!("Q{overall_mean:.1}"),
     ));
-    if total_bases > 0 {
+    // Of the bases that were called: Ns are reported on their own line below.
+    if known > 0 {
         metrics.facts.push(PreviewFact::new(
             "GC content",
-            format!("{:.1}%", gc as f64 / total_bases as f64 * 100.0),
+            format!("{:.1}%", gc as f64 / known as f64 * 100.0),
         ));
     }
     if ambiguous > 0 {

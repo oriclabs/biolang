@@ -537,15 +537,9 @@ fn builtin_gc_bias(args: Vec<Value>) -> Result<Value> {
     while start < bytes.len() && (start + window <= bytes.len() || start == 0) {
         let end = (start + window).min(bytes.len());
         let slice = &bytes[start..end];
-        let gc = slice
-            .iter()
-            .filter(|&&b| matches!(b, b'G' | b'C' | b'g' | b'c'))
-            .count();
-        let gc_frac = if slice.is_empty() {
-            0.0
-        } else {
-            gc as f64 / slice.len() as f64
-        };
+        // Over the bases known in the window, as gc_content() has it.
+        let gc_frac =
+            bl_core::bio_core::seq_ops::gc_fraction(bl_core::bio_core::seq_ops::gc_counts(slice));
         rows.push(vec![
             Value::Int(start as i64),
             Value::Int(end as i64),

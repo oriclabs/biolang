@@ -241,7 +241,7 @@ let stats = {
   total: 0,
   passed: 0,
   total_bases: 0,
-  gc_bases: 0,
+  gc_sum: 0.0,
   qual_sum: 0,
 }
 
@@ -252,14 +252,15 @@ read_fastq(input)
        if q >= 30 then {
          stats.passed = stats.passed + 1
          stats.total_bases = stats.total_bases + r.length
-         let gc = gc_content(dna(r.seq)) * r.length
-         stats.gc_bases = stats.gc_bases + gc
+         stats.gc_sum = stats.gc_sum + gc_content(dna(r.seq))
          stats.qual_sum = stats.qual_sum + q
        }
      })
 
 let pct_pass = stats.passed / stats.total * 100
-let gc = stats.gc_bases / stats.total_bases * 100
+# Mean GC per read. gc_content() is over the bases that were called, so it
+# is not multiplied back by the read length: a read with Ns has fewer.
+let gc = stats.gc_sum / stats.passed * 100
 let mean_q = stats.qual_sum / stats.passed
 
 print("Total reads:  " + str(stats.total))

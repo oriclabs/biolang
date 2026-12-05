@@ -1295,12 +1295,8 @@ fn builtin_qc_report(args: &[Value]) -> Result<Value> {
         lengths.push(len);
         total_bases += len as i64;
 
-        // GC content
-        let gc = seq_str
-            .chars()
-            .filter(|c| matches!(c.to_ascii_uppercase(), 'G' | 'C'))
-            .count();
-        gc_fracs.push(if len > 0 { gc as f64 / len as f64 } else { 0.0 });
+        // GC content, as gc_content() has it
+        gc_fracs.push(bl_core::bio_core::seq_ops::gc_content(&seq_str));
 
         // N count
         n_count += seq_str
@@ -2938,8 +2934,6 @@ fn builtin_base_counts(val: &Value) -> Result<Value> {
     for c in data.chars() {
         *counts.entry(c).or_insert(0) += 1;
     }
-    let total = data.len() as f64;
-    let gc = (*counts.get(&'G').unwrap_or(&0) + *counts.get(&'C').unwrap_or(&0)) as f64;
 
     let mut result = RecordMap::new();
     let bases = match val {
@@ -2952,7 +2946,7 @@ fn builtin_base_counts(val: &Value) -> Result<Value> {
     }
     result.insert(
         "GC".to_string(),
-        Value::Float(if total > 0.0 { gc / total } else { 0.0 }),
+        Value::Float(bl_core::bio_core::seq_ops::gc_content(&data)),
     );
     result.insert("total".to_string(), Value::Int(data.len() as i64));
     Ok(Value::Record((result).into()))

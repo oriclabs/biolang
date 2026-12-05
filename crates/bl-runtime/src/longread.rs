@@ -90,14 +90,7 @@ fn mean_phred(qual: &str) -> f64 {
 }
 
 fn gc_fraction(seq: &str) -> f64 {
-    if seq.is_empty() {
-        return 0.0;
-    }
-    let gc = seq
-        .bytes()
-        .filter(|&b| matches!(b, b'G' | b'C' | b'g' | b'c'))
-        .count();
-    gc as f64 / seq.len() as f64
+    bl_core::bio_core::seq_ops::gc_content(seq)
 }
 
 fn compute_n50(lengths: &[usize]) -> usize {

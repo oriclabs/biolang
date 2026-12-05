@@ -198,9 +198,17 @@ pub fn reverse_complement(seq: &str) -> String {
 /// `H`, `V`) and gaps (`-`) are excluded from the denominator so assembly gaps
 /// do not deflate GC content. Returns `0.0` when no such bases are present.
 pub fn gc_content(seq: &str) -> f64 {
+    gc_fraction(gc_counts(seq.as_bytes()))
+}
+
+/// How many bases are G or C, and how many have a GC state that is known at
+/// all: `(gc, known)`. Everything that reports a GC fraction counts with
+/// this, so a read, a window, a file and `gc_content()` cannot disagree
+/// about the same bases. Sum the pairs to pool reads or windows.
+pub fn gc_counts(bases: &[u8]) -> (usize, usize) {
     let mut gc = 0usize;
     let mut known = 0usize;
-    for b in seq.bytes() {
+    for b in bases {
         match b.to_ascii_uppercase() {
             b'G' | b'C' | b'S' => {
                 gc += 1;
@@ -212,6 +220,11 @@ pub fn gc_content(seq: &str) -> f64 {
             _ => {}
         }
     }
+    (gc, known)
+}
+
+/// The fraction for a `(gc, known)` pair: 0.0 when no base is known.
+pub fn gc_fraction((gc, known): (usize, usize)) -> f64 {
     if known == 0 {
         0.0
     } else {

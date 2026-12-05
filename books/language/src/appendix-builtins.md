@@ -90,7 +90,7 @@ Builtins that operate on bio-typed sequences (`dna`, `rna`, `protein`).
 | `reverse_complement(seq) -> Dna \| Rna` | Reverse complement -- the opposing strand |
 | `transcribe(seq) -> Rna` | Transcribe DNA to RNA (T to U) |
 | `translate(seq) -> Protein` | Translate an RNA or DNA coding sequence to amino acids |
-| `gc_content(seq) -> Float` | GC fraction of a nucleotide sequence (0.0 -- 1.0) |
+| `gc_content(seq) -> Float` | GC fraction (0.0 -- 1.0) of the bases that are known: `S` counts as GC, `W` as not, and `N`, other ambiguity codes and gaps are left out. 0.0 when no base is known |
 | `find_motif(seq, pattern) -> List[Int]` | All start positions where `pattern` occurs in `seq` |
 | `hamming_distance(a, b) -> Int` | Number of mismatched positions between equal-length sequences |
 | `edit_distance(a, b) -> Int` | Edit distance between two sequences |

@@ -123,7 +123,10 @@ fn normalised_means(
     for &ci in ctrl.iter().chain(trt.iter()) {
         if ci >= table.columns.len() {
             return Err(BioLangError::type_error(
-                format!("{func}(): column index {ci} is out of range; the table has {} columns", table.columns.len()),
+                format!(
+                    "{func}(): column index {ci} is out of range; the table has {} columns",
+                    table.columns.len()
+                ),
                 None,
             ));
         }
@@ -134,7 +137,10 @@ fn normalised_means(
                 Value::Int(n) => Ok(*n as f64),
                 Value::Float(f) if !f.is_nan() => Ok(*f),
                 _ => Err(BioLangError::type_error(
-                    format!("{func}(): column {ci} ('{}') is not a column of counts", table.columns[ci]),
+                    format!(
+                        "{func}(): column {ci} ('{}') is not a column of counts",
+                        table.columns[ci]
+                    ),
                     None,
                 )),
             })
@@ -151,7 +157,13 @@ fn normalised_means(
         let mean_total = totals.iter().sum::<f64>() / totals.len() as f64;
         totals
             .iter()
-            .map(|&t| if t > 0.0 && mean_total > 0.0 { t / mean_total } else { 1.0 })
+            .map(|&t| {
+                if t > 0.0 && mean_total > 0.0 {
+                    t / mean_total
+                } else {
+                    1.0
+                }
+            })
             .collect()
     } else {
         let log_means: Vec<f64> = usable
@@ -168,7 +180,11 @@ fn normalised_means(
                     .collect();
                 ratios.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
                 let mid = ratios.len() / 2;
-                if ratios.len() % 2 == 1 { ratios[mid] } else { (ratios[mid - 1] + ratios[mid]) / 2.0 }
+                if ratios.len() % 2 == 1 {
+                    ratios[mid]
+                } else {
+                    (ratios[mid - 1] + ratios[mid]) / 2.0
+                }
             })
             .collect()
     };
@@ -420,14 +436,7 @@ fn builtin_essential_genes(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_guide_gc(args: Vec<Value>) -> Result<Value> {
     let seq = require_str(&args[0], "guide_gc")?;
-    if seq.is_empty() {
-        return Ok(Value::Float(0.0));
-    }
-    let gc = seq
-        .chars()
-        .filter(|&c| matches!(c, 'G' | 'C' | 'g' | 'c'))
-        .count() as f64;
-    Ok(Value::Float(gc / seq.len() as f64))
+    Ok(Value::Float(bl_core::bio_core::seq_ops::gc_content(&seq)))
 }
 
 // ── crispr_qc ─────────────────────────────────────────────────────────

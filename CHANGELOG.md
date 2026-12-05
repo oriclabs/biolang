@@ -18,6 +18,14 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `gc_fraction(..., ambiguous="remove")` so assembly gaps no longer deflate
   GC content (e.g., `gc_content(dna"GGNN")` is now `1.0` instead of `0.5`;
   all-`N` sequences return `0.0`). Use `n_content()` for N-fraction.
+- **Every builtin that reports a GC fraction now uses that one definition.**
+  `base_counts().GC`, `qc_report().gc_mean`, `read_stats().gc_content`,
+  `gc_per_read()`, `guide_gc()`, the windows of the sequence `gc_bias()`, the
+  bins of the BAM `gc_bias()` and the GC line of a file preview each counted
+  G and C over the full length, so a read with Ns had two GC values depending
+  on which function was asked. Results change only for sequences holding `N`,
+  another ambiguity code or a gap. To count GC bases, multiply by the number
+  of known bases, not by the length.
 
 ### Fixed
 
