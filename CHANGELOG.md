@@ -32,9 +32,13 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Passing a table no longer copies its rows.** A table handed to a
   function, bound to a second name or returned from one shares its rows;
   they are copied only when one of the holders changes them.
+  Passing a 200,000-row table to a function 300 times took 55 s and now
+  takes half a second.
 - **Values take about a quarter of the memory they did.** Every table cell,
   list item and variable is one value; its size goes from 208 bytes to 56.
   Passing a function no longer copies its body.
+  A list of four million numbers peaks at 440 MB where it took 1.6 GB, and a
+  million calls of a small function run in half the time.
 - **Ctrl+C in the REPL now says how to leave, and a second press leaves.** It
   used to print `^C` and nothing else, so a new user had no way to find
   `:quit` or Ctrl+D from the prompt. A line typed in between starts the count
