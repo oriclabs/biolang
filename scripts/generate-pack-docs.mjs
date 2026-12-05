@@ -363,8 +363,8 @@ function renderGroupPage(pack, group, problems, sections, options = {}) {
   <meta name="description" content="${escape(heading)} problems from ${escape(manifest.pack.name)}.">
   <link rel="icon" href="../../../assets/favicon.svg">
   <link rel="stylesheet" href="../../../assets/styles.css">
-  <link id="hljs-theme" rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+  <link id="hljs-theme" rel="stylesheet" href="../../../assets/vendor/highlight/github-dark.min.css">
+  <script src="../../../assets/vendor/highlight/highlight.min.js"></script>
   <script src="../../../js/biolang-highlight.js"></script>
 </head>
 <body class="bg-slate-950 text-slate-300">
@@ -476,8 +476,8 @@ async function renderPack(packId, available) {
   <meta name="description" content="${escape(manifest.pack.description)}">
   <link rel="icon" href="../../assets/favicon.svg">
   <link rel="stylesheet" href="../../assets/styles.css">
-  <link id="hljs-theme" rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+  <link id="hljs-theme" rel="stylesheet" href="../../assets/vendor/highlight/github-dark.min.css">
+  <script src="../../assets/vendor/highlight/highlight.min.js"></script>
   <script src="../../js/biolang-highlight.js"></script>
 </head>
 <body class="bg-slate-950 text-slate-300">
