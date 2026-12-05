@@ -9,6 +9,8 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.7.2] - 2026-12-05
+
 ### Changed
 
 - **`gc_content()` now computes GC over bases with known GC state:
