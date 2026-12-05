@@ -16,9 +16,9 @@
 //! end excluded. A region is written as everywhere else: 1-based, both ends
 //! included.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::File;
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{Read, Seek, SeekFrom, Write};
 
 use bl_core::error::{BioLangError, ErrorKind, Result};
 use bl_core::value::{RecordMap, StreamValue, Table, Value};
@@ -162,6 +162,9 @@ struct BigWig {
     chroms: Vec<(String, u32, u32)>,
     index_offset: u64,
     compressed: bool,
+    /// The most a block may inflate to: what the header states, where it
+    /// states it, and never more than `MAX_PIECE`.
+    inflate_limit: u64,
 }
 
 impl BigWig {
@@ -194,6 +197,7 @@ impl BigWig {
             chroms: Vec::new(),
             index_offset: 0,
             compressed: false,
+            inflate_limit: MAX_PIECE,
         };
         let not_bigwig =
             |what: &str| io_error(format!("{func}(): '{path}' is not a bigWig file{what}"));
@@ -230,6 +234,9 @@ impl BigWig {
         let (chrom_tree_offset, index_offset, uncompress_buf_size) = read.map_err(&fail)?;
         bigwig.index_offset = index_offset;
         bigwig.compressed = uncompress_buf_size > 0;
+        if bigwig.compressed {
+            bigwig.inflate_limit = (uncompress_buf_size as u64).min(MAX_PIECE);
+        }
         bigwig.read_chroms(chrom_tree_offset).map_err(&fail)?;
         Ok(bigwig)
     }
@@ -250,10 +257,12 @@ impl BigWig {
             return Err("its sequence list has an unexpected layout".to_string());
         }
         let mut nodes = vec![offset + 32];
-        let mut visited = 0usize;
+        // A node is read once. A damaged file can point a node at one of its
+        // own ancestors; counting steps would follow that loop for millions
+        // of reads before giving up.
+        let mut visited = HashSet::new();
         while let Some(node) = nodes.pop() {
-            visited += 1;
-            if visited > 1_000_000 {
+            if !visited.insert(node) {
                 return Err(
                     "its sequence list loops back on itself: the file is damaged".to_string(),
                 );
@@ -301,10 +310,9 @@ impl BigWig {
         };
         let mut found = Vec::new();
         let mut nodes = vec![self.index_offset + 48];
-        let mut visited = 0usize;
+        let mut visited = HashSet::new();
         while let Some(node) = nodes.pop() {
-            visited += 1;
-            if visited > 50_000_000 {
+            if !visited.insert(node) {
                 return Err("its index loops back on itself: the file is damaged".to_string());
             }
             let head = self.piece(node, 4)?;
@@ -339,10 +347,18 @@ impl BigWig {
             return decode_block(&stored, self.swapped);
         }
         let mut data = Vec::new();
+        // One byte past the limit, so that a block which goes over it is seen
+        // to: stopping at the limit would hand back the part that fitted.
         flate2::read::ZlibDecoder::new(&stored[..])
-            .take(MAX_PIECE)
+            .take(self.inflate_limit + 1)
             .read_to_end(&mut data)
             .map_err(|e| format!("a data block does not decompress ({e}): the file is damaged"))?;
+        if data.len() as u64 > self.inflate_limit {
+            return Err(format!(
+                "a data block inflates to more than {} bytes, which is larger than the file says a block can be: the file is damaged",
+                self.inflate_limit
+            ));
+        }
         decode_block(&data, self.swapped)
     }
 }
@@ -421,9 +437,17 @@ fn intervals(path: &str, region: Option<&str>, func: &str) -> Result<Intervals> 
             Some((id, from.min(u32::MAX as usize) as u32, to as u32))
         }
     };
-    let blocks = bigwig
-        .blocks(window)
-        .map_err(|why| io_error(format!("{func}(): cannot read '{path}': {why}")))?;
+    // A region that starts past the end of its sequence holds nothing. Left
+    // to the index, its start would come after its end, and a node reaching
+    // into the next sequence would match it.
+    let empty = matches!(window, Some((_, from, to)) if from >= to);
+    let blocks = if empty {
+        Vec::new()
+    } else {
+        bigwig
+            .blocks(window)
+            .map_err(|why| io_error(format!("{func}(): cannot read '{path}': {why}")))?
+    };
     Ok(Intervals {
         bigwig,
         blocks: blocks.into_iter(),
@@ -440,7 +464,19 @@ fn widen(value: f32) -> f64 {
     if !value.is_finite() {
         return value as f64;
     }
-    value.to_string().parse().unwrap_or(value as f64)
+    // Written with an exponent into a buffer on the stack: at most 15 bytes,
+    // where the plain form of the smallest float runs to 47 and a String for
+    // each interval of a whole-genome track is millions of allocations.
+    let mut buffer = [0u8; 32];
+    let mut rest: &mut [u8] = &mut buffer;
+    if write!(rest, "{value:e}").is_err() {
+        return value as f64;
+    }
+    let written = 32 - rest.len();
+    std::str::from_utf8(&buffer[..written])
+        .ok()
+        .and_then(|text| text.parse().ok())
+        .unwrap_or(value as f64)
 }
 
 fn columns() -> Vec<String> {
@@ -588,6 +624,46 @@ mod tests {
             .unwrap_err()
             .contains("section type 9"));
         assert!(decode_block(&[1, 2, 3], false).is_err());
+    }
+
+    #[test]
+    fn a_region_past_the_end_of_its_sequence_reads_no_blocks() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tests/data/bigwig/track.bw"
+        );
+        // chr1 is far shorter than this. The window used to come out with its
+        // start after its end, which every index node reaching into the next
+        // sequence then matched.
+        for region in ["chr1:900000-900100", "chr1:900000", "chr2:5000000-5000001"] {
+            let source = intervals(path, Some(region), "test").unwrap();
+            assert_eq!(source.blocks.len(), 0, "{region}");
+        }
+        assert!(
+            intervals(path, Some("chr1:1-500"), "test")
+                .unwrap()
+                .blocks
+                .len()
+                > 0
+        );
+    }
+
+    #[test]
+    fn widening_agrees_with_the_shortest_decimal_at_the_extremes() {
+        for value in [
+            f32::MAX,
+            f32::MIN,
+            f32::MIN_POSITIVE,
+            1.0e-45,
+            0.0,
+            -0.0,
+            0.1,
+            16777217.0,
+            3.4028e38,
+        ] {
+            let slow: f64 = value.to_string().parse().unwrap();
+            assert_eq!(widen(value).to_bits(), slow.to_bits(), "{value:e}");
+        }
     }
 
     #[test]

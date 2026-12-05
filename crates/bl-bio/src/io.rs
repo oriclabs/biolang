@@ -2203,6 +2203,9 @@ impl BamIter {
             // past the region means every later one is past it too.
             if reference > window.reference || (reference == window.reference && start > window.last) {
                 window.chunks = Vec::new().into_iter();
+                // And leave the chunk being read, or the next call would
+                // carry on reading reads from it.
+                window.until = None;
                 return false;
             }
             let end = record_buf.alignment_end().map(usize::from).unwrap_or(start);

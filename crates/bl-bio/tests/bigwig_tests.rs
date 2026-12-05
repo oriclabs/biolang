@@ -221,3 +221,68 @@ fn the_builtins_take_a_region_like_the_other_readers() {
         .to_string();
     assert!(typo.contains("second argument"), "{typo}");
 }
+
+fn u64_at(bytes: &[u8], at: usize) -> u64 {
+    u64::from_le_bytes(bytes[at..at + 8].try_into().unwrap())
+}
+
+fn scratch(name: &str, bytes: &[u8]) -> String {
+    let dir = std::env::temp_dir().join(format!("biolang_bigwig_bad_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join(name);
+    std::fs::write(&path, bytes).unwrap();
+    s(&path)
+}
+
+#[test]
+fn an_index_that_points_back_at_itself_is_refused_at_once() {
+    // The R-tree's root is 48 bytes into the index. Make its first child the
+    // root itself: a walk that only counts its steps follows the loop for
+    // millions of reads before it gives up.
+    let mut bytes = std::fs::read(data("track.bw")).unwrap();
+    let root = u64_at(&bytes, 24) as usize + 48;
+    assert_eq!(bytes[root], 0, "the fixture's root should be an inner node");
+    let first_child = root + 4 + 16;
+    bytes[first_child..first_child + 8].copy_from_slice(&(root as u64).to_le_bytes());
+    let path = scratch("loop.bw", &bytes);
+
+    let started = std::time::Instant::now();
+    for region in [None, Some("chr1:1-500")] {
+        let error = read_bigwig(&path, region)
+            .err()
+            .expect("an error")
+            .to_string();
+        assert!(error.contains("loops back on itself"), "{error}");
+    }
+    assert!(
+        started.elapsed().as_secs() < 5,
+        "took {:?}",
+        started.elapsed()
+    );
+}
+
+#[test]
+fn a_block_larger_than_the_file_says_it_can_be_is_an_error_not_a_short_read() {
+    // The header states the largest size a block inflates to. With that set
+    // below what the blocks really hold, every block is too large: the read
+    // must say so, not hand back whatever fitted.
+    let mut bytes = std::fs::read(data("track.bw")).unwrap();
+    bytes[52..56].copy_from_slice(&64u32.to_le_bytes());
+    let path = scratch("small_buffer.bw", &bytes);
+    let error = read_bigwig(&path, None)
+        .err()
+        .expect("an error")
+        .to_string();
+    assert!(error.contains("larger than"), "{error}");
+}
+
+#[test]
+fn a_stream_that_has_ended_stays_ended() {
+    let path = s(&data("track.bw"));
+    let Value::Stream(stream) = bigwig_stream(&path, Some("chrM:1-50")).unwrap() else {
+        panic!("expected a stream")
+    };
+    while stream.next().is_some() {}
+    assert!(stream.next().is_none());
+    assert!(stream.next().is_none());
+}

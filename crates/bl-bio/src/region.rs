@@ -91,29 +91,8 @@ pub fn read_bam_region(path: &str, region: &str) -> Result<Value> {
     check_format_mismatch(&path, "bam")?;
     let region = parse_region(func, region)?;
 
-    let builder = noodles_bam::io::indexed_reader::Builder::default();
-    let bai = format!("{path}.bai");
-    let csi = format!("{path}.csi");
-    // Picard writes sample.bai beside sample.bam.
-    let picard = Path::new(&path).with_extension("bai");
-    let read_error = |which: &str, e: std::io::Error| {
-        io_error(format!("{func}(): cannot read index {which}: {e}"))
-    };
-    let builder = if Path::new(&bai).exists() {
-        builder.set_index(noodles_bam::bai::fs::read(&bai).map_err(|e| read_error(&bai, e))?)
-    } else if Path::new(&csi).exists() {
-        builder.set_index(noodles_csi::fs::read(&csi).map_err(|e| read_error(&csi, e))?)
-    } else if picard.exists() {
-        builder.set_index(
-            noodles_bam::bai::fs::read(&picard)
-                .map_err(|e| read_error(&picard.to_string_lossy(), e))?,
-        )
-    } else {
-        return Err(io_error(format!(
-            "{func}(): reading a region needs an index beside the file ({bai}). \
-             Make one with index_file(\"{path}\") or `samtools index`"
-        )));
-    };
+    let builder =
+        noodles_bam::io::indexed_reader::Builder::default().set_index(bam_index(&path, func)?);
     let mut reader = builder
         .build_from_path(&path)
         .map_err(|e| io_error(format!("{func}(): cannot open '{path}': {e}")))?;
@@ -643,10 +622,12 @@ enum Plan {
 }
 
 impl Plan {
-    fn limit(self) -> usize {
+    /// The first coordinate the plan cannot address. 64 bits: at depth 6
+    /// this is 2^32, which a 32-bit `usize` cannot shift to.
+    fn limit(self) -> u64 {
         match self {
-            Plan::Tabix => BINNED_LIMIT,
-            Plan::Csi(depth) => 1usize << (CSI_MIN_SHIFT as u32 + 3 * depth as u32),
+            Plan::Tabix => BINNED_LIMIT as u64,
+            Plan::Csi(depth) => 1u64 << (CSI_MIN_SHIFT as u32 + 3 * depth as u32),
         }
     }
 }
@@ -722,7 +703,7 @@ fn index_tabular_as(path: &str, kind: Tabular, func: &str, plan: Plan) -> Result
             || (kind == Tabular::Bed && bio_core::bed_header::is_bed_header_line(text));
         if !skipped {
             let (name, start, end) = span_of(kind, text, func, line_no)?;
-            if end > plan.limit() {
+            if end as u64 > plan.limit() {
                 return Ok(None);
             }
             let unsorted = match seen.last() {

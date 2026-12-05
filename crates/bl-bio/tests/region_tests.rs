@@ -749,3 +749,26 @@ fn a_bam_with_a_sequence_past_512_mb_gets_a_csi_index() {
     .collect();
     assert_eq!(streamed, ["r1"]);
 }
+
+#[test]
+fn a_bam_region_stream_that_has_ended_stays_ended() {
+    let dir = dir("bam_fused");
+    let bam = dir.join("reads.bam");
+    write_bam(&bam, true);
+    index_file(&s(&bam)).unwrap();
+    // A region in the middle, so the stream ends by meeting a read past it
+    // and not by running out of file.
+    let Value::Stream(stream) =
+        bl_bio::region::bam_region_stream(&s(&bam), "chr1:1000-1100").unwrap()
+    else {
+        panic!("expected a stream")
+    };
+    let mut reads = 0;
+    while stream.next().is_some() {
+        reads += 1;
+    }
+    assert!(reads > 0);
+    for _ in 0..5 {
+        assert!(stream.next().is_none());
+    }
+}
