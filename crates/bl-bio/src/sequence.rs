@@ -50,6 +50,8 @@ pub fn bio_builtin_list() -> Vec<(&'static str, Arity)> {
         ("read_maf", Arity::Exact(1)),
         ("bedgraph", Arity::Range(1, 2)),
         ("read_bedgraph", Arity::Exact(1)),
+        ("read_bigwig", Arity::Range(1, 2)),
+        ("bigwig", Arity::Range(1, 2)),
         // Bio accessor builtins
         ("to_interval", Arity::Exact(1)),
         ("parse_info", Arity::Range(1, 2)),
@@ -364,6 +366,20 @@ pub fn call_bio_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             match region_arg(&args, "read_vcf")? {
                 Some(region) => crate::region::read_vcf_region(&path, &region),
                 None => crate::io::read_vcf(&path),
+            }
+        }
+        "read_bigwig" => {
+            let path = require_str(&args[0], "read_bigwig")?;
+            let region = region_arg(&args, "read_bigwig")?;
+            crate::bigwig::read_bigwig(&path, region.as_deref())
+        }
+        "bigwig" => {
+            let path = require_str(&args[0], "bigwig")?;
+            let region = region_arg(&args, "bigwig")?;
+            if wants_no_stream(&args) {
+                crate::bigwig::read_bigwig(&path, region.as_deref())
+            } else {
+                crate::bigwig::bigwig_stream(&path, region.as_deref())
             }
         }
         "index_file" => {

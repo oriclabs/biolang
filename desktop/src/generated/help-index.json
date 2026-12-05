@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "counts": {
     "language": 30,
-    "builtin": 1199,
+    "builtin": 1201,
     "tutorial": 0,
     "example": 392
   },
@@ -1302,6 +1302,20 @@
       "returnType": null,
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
       "keywords": "bic bic(arg1, arg2, arg3) runtime bic(log_likelihood, k, n): bayesian information criterion, k ln(n) - 2 log-likelihood."
+    },
+    {
+      "id": "builtin:bigwig",
+      "kind": "builtin",
+      "title": "bigwig",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "Registered BioLang builtin accepting 1 argument(s).",
+      "body": "# bigwig\n\nRegistered BioLang builtin accepting 1 argument(s).\n\n## Signature\n\n```biolang\nbigwig(arg1, arg2?)\n```\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "bigwig(arg1, arg2?)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "bigwig bigwig(arg1, arg2?) runtime registered biolang builtin accepting 1 argument(s)."
     },
     {
       "id": "builtin:binary_search",
@@ -6588,12 +6602,12 @@
       "category": "runtime",
       "collection": "Runtime builtins",
       "summary": "Registered BioLang builtin accepting 1 argument(s).",
-      "body": "# index_file\n\nRegistered BioLang builtin accepting 1 argument(s).\n\n## Signature\n\n```biolang\nindex_file(arg1)\n```\n\n**Arity:** exact, minimum 1, maximum 1",
-      "signature": "index_file(arg1)",
+      "body": "# index_file\n\nRegistered BioLang builtin accepting 1 argument(s).\n\n## Signature\n\n```biolang\nindex_file(arg1, arg2?)\n```\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "index_file(arg1, arg2?)",
       "example": null,
       "returnType": null,
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "index_file index_file(arg1) runtime registered biolang builtin accepting 1 argument(s)."
+      "keywords": "index_file index_file(arg1, arg2?) runtime registered biolang builtin accepting 1 argument(s)."
     },
     {
       "id": "builtin:index_of",
@@ -11928,6 +11942,20 @@
       "returnType": null,
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
       "keywords": "read_bedgraph read_bedgraph(arg1) runtime registered biolang builtin accepting 1 argument(s)."
+    },
+    {
+      "id": "builtin:read_bigwig",
+      "kind": "builtin",
+      "title": "read_bigwig",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "Registered BioLang builtin accepting 1 argument(s).",
+      "body": "# read_bigwig\n\nRegistered BioLang builtin accepting 1 argument(s).\n\n## Signature\n\n```biolang\nread_bigwig(arg1, arg2?)\n```\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "read_bigwig(arg1, arg2?)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "read_bigwig read_bigwig(arg1, arg2?) runtime registered biolang builtin accepting 1 argument(s)."
     },
     {
       "id": "builtin:read_csv",

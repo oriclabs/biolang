@@ -66,6 +66,14 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`strip_chr()` and `add_chr()` take a table** and return a copy with its
   `chrom`, `chr` or `seqid` column renamed, which is the fix the warning
   above suggests.
+- **`read_bigwig(path, region?)` and `bigwig(path, region?)`** read bigWig
+  signal tracks (ChIP-seq, ATAC-seq and RNA-seq coverage): the first as a
+  table of `chrom`, `start`, `end` and `value`, the second as a stream for a
+  track too large to hold. A bigWig is its own index, so a region read
+  decompresses only the blocks that can hold the region. All three wiggle
+  layouts, compressed or not, in either byte order. The reader is BioLang's
+  own, with no C library behind it, and is checked against files written by
+  `bigtools`; on a 100,000-interval track the two return the same intervals.
 - **`index_file(path)`** writes the index a region read needs: `.bai` for a
   sorted BAM, `.fai` for FASTA, `.tbi` for bgzip-compressed VCF, BED and GFF.
   It refuses unsorted input and plain gzip, and says which. A `.bai` or

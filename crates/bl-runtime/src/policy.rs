@@ -208,7 +208,7 @@ pub fn required_capabilities(name: &str) -> &'static [Capability] {
             &[FsRead]
         }
         "read_fasta" | "read_fastq" | "read_bed" | "read_gff" | "read_vcf" | "read_sam"
-        | "read_bam" | "read_maf" | "read_bedgraph" => &[FsRead],
+        | "read_bam" | "read_maf" | "read_bedgraph" | "read_bigwig" | "bigwig" => &[FsRead],
         "fasta_stats" | "sam_header" | "validate" | "vcf_filter" | "read_stats"
         | "detect_adapters" | "depth" | "insert_size" | "mapping_rate" | "coverage_hist"
         | "gc_bias" | "on_target" => &[FsRead],
@@ -538,7 +538,8 @@ impl Policy {
         // and one named `file` is a file: address.
         let region_at = matches!(
             name,
-            "read_bam" | "read_vcf" | "read_bed" | "read_gff" | "read_fasta" | "bam" | "vcf" | "bed" | "gff" | "fasta"
+            "read_bam" | "read_vcf" | "read_bed" | "read_gff" | "read_fasta" | "read_bigwig"
+                | "bam" | "vcf" | "bed" | "gff" | "fasta" | "bigwig"
         )
         .then_some(1);
         for (position, arg) in args.iter().enumerate() {

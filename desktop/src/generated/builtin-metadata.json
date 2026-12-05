@@ -1238,6 +1238,24 @@
       "metadataQuality": "runtime"
     },
     {
+      "name": "bigwig",
+      "signature": "bigwig(arg1, arg2?)",
+      "category": "runtime",
+      "summary": "Registered BioLang builtin accepting 1 argument(s).",
+      "parameters": [
+        "arg1",
+        "arg2?"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 1,
+        "maximum": 2
+      },
+      "metadataQuality": "runtime"
+    },
+    {
       "name": "binary_search",
       "signature": "binary_search(arg1, arg2)",
       "category": "runtime",
@@ -7969,18 +7987,19 @@
     },
     {
       "name": "index_file",
-      "signature": "index_file(arg1)",
+      "signature": "index_file(arg1, arg2?)",
       "category": "runtime",
       "summary": "Registered BioLang builtin accepting 1 argument(s).",
       "parameters": [
-        "arg1"
+        "arg1",
+        "arg2?"
       ],
       "returnType": null,
       "example": null,
       "arity": {
-        "kind": "exact",
+        "kind": "range",
         "minimum": 1,
-        "maximum": 1
+        "maximum": 2
       },
       "metadataQuality": "runtime"
     },
@@ -14764,6 +14783,24 @@
         "kind": "exact",
         "minimum": 1,
         "maximum": 1
+      },
+      "metadataQuality": "runtime"
+    },
+    {
+      "name": "read_bigwig",
+      "signature": "read_bigwig(arg1, arg2?)",
+      "category": "runtime",
+      "summary": "Registered BioLang builtin accepting 1 argument(s).",
+      "parameters": [
+        "arg1",
+        "arg2?"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 1,
+        "maximum": 2
       },
       "metadataQuality": "runtime"
     },

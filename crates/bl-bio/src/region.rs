@@ -23,7 +23,7 @@ fn io_error(message: String) -> BioLangError {
 }
 
 /// The file to read, after the usual data-directory lookup.
-fn existing(path: &str, func: &str) -> Result<String> {
+pub(crate) fn existing(path: &str, func: &str) -> Result<String> {
     let path = resolve_data_path(path);
     if !Path::new(&path).exists() {
         return Err(io_error(format!("{func}(): file not found: {path}")));
@@ -33,7 +33,7 @@ fn existing(path: &str, func: &str) -> Result<String> {
 
 /// Parse `name`, `name:start` or `name:start-end`. Thousands separators in the
 /// coordinates (`chr1:1,000-2,000`) are accepted, as samtools accepts them.
-fn parse_region(func: &str, text: &str) -> Result<Region> {
+pub(crate) fn parse_region(func: &str, text: &str) -> Result<Region> {
     let text = text.trim();
     let cleaned = match text.rfind(':') {
         Some(colon) => format!("{}{}", &text[..=colon], text[colon + 1..].replace(',', "")),
@@ -51,13 +51,13 @@ fn parse_region(func: &str, text: &str) -> Result<Region> {
     })
 }
 
-fn region_name(region: &Region) -> String {
+pub(crate) fn region_name(region: &Region) -> String {
     String::from_utf8_lossy(region.name()).into_owned()
 }
 
 /// Explain a sequence name the file does not have. The usual cause is the
 /// same sequence under its other name: `chr1` for `1`, `chrM` for `MT`.
-fn unknown_name(func: &str, name: &str, known: &[String]) -> BioLangError {
+pub(crate) fn unknown_name(func: &str, name: &str, known: &[String]) -> BioLangError {
     let hint = match other_name(name, known) {
         Some(other) => format!(" This file calls it '{other}'."),
         None => {

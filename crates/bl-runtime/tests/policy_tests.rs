@@ -373,7 +373,7 @@ fn a_region_is_not_mistaken_for_a_path() {
     // `C:1-100` is a region on a sequence named C, and `file:1-100` one on a
     // sequence named file. Neither is somewhere on disk.
     for region in ["C:1-100", "D:5", "file:1-100"] {
-        for reader in ["read_bam", "read_vcf", "read_bed", "read_gff", "read_fasta", "bam", "vcf", "bed", "gff", "fasta"] {
+        for reader in ["read_bam", "read_vcf", "read_bed", "read_gff", "read_fasta", "read_bigwig", "bam", "vcf", "bed", "gff", "fasta", "bigwig"] {
             let code = format!("{reader}(Qreads.datQ, Q{region}Q)").replace('Q', "\"");
             let error = confined(&code).unwrap_err();
             assert_ne!(error.kind, ErrorKind::PermissionDenied, "`{code}`: {error}");
