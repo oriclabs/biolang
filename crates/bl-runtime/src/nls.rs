@@ -168,11 +168,20 @@ pub(crate) fn run(
     if let Some(Value::Record(opts)) = args.get(4) {
         for (key, value) in opts.iter() {
             match (key.as_str(), number(value)) {
-                ("max_iter", Some(n)) if n.is_finite() && n >= 1.0 => options.max_iter = n as usize,
+                // A whole number, and small enough to mean what it says as a
+                // count: 1.5 used to run one iteration and 1e30 "forever".
+                ("max_iter", Some(n))
+                    if n.fract() == 0.0 && (1.0..=f64::from(u32::MAX)).contains(&n) =>
+                {
+                    options.max_iter = n as usize
+                }
                 ("tol", Some(t)) if t.is_finite() && t > 0.0 => options.tol = t,
                 ("max_iter", _) => {
                     return Err(type_error(
-                        format!("nls() max_iter must be a whole number of at least 1, got {value}"),
+                        format!(
+                            "nls() max_iter must be a whole number from 1 to {}, got {value}",
+                            u32::MAX
+                        ),
                         span,
                     ))
                 }

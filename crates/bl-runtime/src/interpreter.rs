@@ -3218,13 +3218,24 @@ impl Interpreter {
         }
     }
 
-    /// While tracing, the file to switch to for a call of `function`: `None`
-    /// when not tracing or already there.
-    fn trace_switch(&self, function: &bl_core::value::FunctionValue) -> Option<std::sync::Arc<PathBuf>> {
+    /// While tracing, what `trace_file` has to become for a call of
+    /// `function`: `None` when not tracing or already there.
+    ///
+    /// A function with no file was written in code that has none (a string
+    /// run directly, a REPL line). Called from inside a module's function it
+    /// still has to leave that module, or its stages are charged to it.
+    fn trace_switch(
+        &self,
+        function: &bl_core::value::FunctionValue,
+    ) -> Option<Option<std::sync::Arc<PathBuf>>> {
         self.pipe_trace.as_ref()?;
-        let file = function.file.as_ref()?;
-        let here = self.trace_file.as_deref().or(self.current_file.as_ref());
-        (here != Some(&**file)).then(|| file.clone())
+        match &function.file {
+            Some(file) => {
+                let here = self.trace_file.as_deref().or(self.current_file.as_ref());
+                (here != Some(&**file)).then(|| Some(file.clone()))
+            }
+            None => (self.current_file.is_none() && self.trace_file.is_some()).then_some(None),
+        }
     }
 
     /// `lhs |> right`: call the right-hand side with `lhs` as its first argument.
@@ -3523,7 +3534,7 @@ impl Interpreter {
         crate::interrupt::check()?;
         if let Value::Function(function) = func {
             if let Some(file) = self.trace_switch(function) {
-                let previous = self.trace_file.replace(file);
+                let previous = std::mem::replace(&mut self.trace_file, file);
                 let result = self.call_value(func, args, span);
                 self.trace_file = previous;
                 return result;
@@ -5511,7 +5522,7 @@ impl Interpreter {
             return built;
         }
         if let Some(file) = self.trace_switch(function) {
-            let previous = self.trace_file.replace(file);
+            let previous = std::mem::replace(&mut self.trace_file, file);
             let result = self.call_user_function(function, positional, named, span);
             self.trace_file = previous;
             return result;
@@ -6233,20 +6244,7 @@ impl Interpreter {
             let impl_key = format!("__impl_{type_name}_{op_name}");
             if let Some(func) = self.env.lookup(&impl_key).cloned() {
                 if let Value::Function(function_) = &func {
-                    let bl_core::value::FunctionValue {
-                        params,
-                        body,
-                        closure_env,
-                        ..
-                    } = &**function_;
-                    return self.call_function(
-                        params,
-                        body,
-                        closure_env,
-                        vec![lhs.clone(), rhs.clone()],
-                        vec![],
-                        span,
-                    );
+                    return self.call_user_function(function_, vec![lhs.clone(), rhs.clone()], vec![], span);
                 }
             }
         }

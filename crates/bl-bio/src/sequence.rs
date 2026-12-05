@@ -1833,7 +1833,7 @@ fn region_arg(args: &[Value], func: &str) -> Result<Option<String>> {
                             None,
                         ))
                     }
-                    ("stream", _) => {}
+                    ("stream" | "table", flag) => mode_flag(func, key, flag)?,
                     (other, _) => {
                         return Err(BioLangError::type_error(
                             format!("{func}() has no option '{other}'. Its second argument is {usage}"),
@@ -1846,6 +1846,18 @@ fn region_arg(args: &[Value], func: &str) -> Result<Option<String>> {
         }
         other => Err(BioLangError::type_error(
             format!("{func}(): the second argument must be {usage}, got {}", other.type_of()),
+            None,
+        )),
+    }
+}
+
+/// `stream` and `table` are switches: anything but true or false is a
+/// mistake, not a value to guess the truth of.
+fn mode_flag(func: &str, key: &str, value: &Value) -> Result<()> {
+    match value {
+        Value::Bool(_) => Ok(()),
+        other => Err(BioLangError::type_error(
+            format!("{func}(): {key} must be true or false, got {}", other.type_of()),
             None,
         )),
     }
@@ -1871,11 +1883,24 @@ fn no_region(args: &[Value], short: &str, long: &str) -> Result<()> {
         None => Ok(()),
         Some(Value::Str(s)) if is_mode(s) => Ok(()),
         Some(Value::Str(s)) => Err(refused(s)),
-        Some(Value::Record(opts)) => match opts.get("region") {
-            Some(Value::Str(s)) => Err(refused(s)),
-            Some(_) => Err(refused("chr1:100-200")),
-            None => Ok(()),
-        },
+        Some(Value::Record(opts)) => {
+            for (key, value) in opts.iter() {
+                match (key.as_str(), value) {
+                    ("region", Value::Str(s)) => return Err(refused(s)),
+                    ("region", _) => return Err(refused("chr1:100-200")),
+                    ("stream" | "table", flag) => mode_flag(short, key, flag)?,
+                    (other, _) => {
+                        return Err(BioLangError::type_error(
+                            format!(
+                                "{short}() has no option '{other}'. Its second argument is \"table\", \"stream\" or {{stream: false}}"
+                            ),
+                            None,
+                        ))
+                    }
+                }
+            }
+            Ok(())
+        }
         Some(other) => Err(BioLangError::type_error(
             format!(
                 "{short}(): the second argument must be \"table\", \"stream\" or {{stream: false}}, got {}",

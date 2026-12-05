@@ -415,3 +415,14 @@ fn options_and_data_that_are_not_finite_are_refused() {
         "{data}"
     );
 }
+
+#[test]
+fn max_iter_is_a_whole_number_of_a_sensible_size() {
+    let fit = |options: &str| run(&format!("nls([1.0, 2.0, 3.0, 4.0], [2.0, 4.0, 6.0, 8.0], |x, p| p.a * x, {{a: 1.0}}, {options})"));
+    assert!(fit("{max_iter: 50}").is_ok());
+    assert!(fit("{max_iter: 50.0}").is_ok());
+    for bad in ["1.5", "1e30", "0", "-3"] {
+        let error = fit(&format!("{{max_iter: {bad}}}")).unwrap_err();
+        assert!(error.contains("max_iter must be a whole number"), "{bad}: {error}");
+    }
+}

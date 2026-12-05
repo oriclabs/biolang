@@ -1,6 +1,7 @@
 //! What a thread started by the interpreter takes with it.
 //!
-//! The capability policy, the stop flag and the output targets are per-thread,
+//! The capability policy, the stop flag, the output targets and the run's
+//! warnings are per-thread,
 //! so a worker thread starts with none: unrestricted, deaf to a stop request,
 //! and printing to the terminal behind the back of a notebook or the REPL. Every thread
 //! the interpreter starts for user code goes through here instead, so the
@@ -18,6 +19,7 @@ pub struct Inherited {
     policy: Policy,
     interrupt: Option<Arc<AtomicBool>>,
     output: crate::builtins::OutputTargets,
+    warnings: bl_core::warnings::Context,
 }
 
 /// Capture what the current thread runs under.
@@ -26,6 +28,7 @@ pub fn capture() -> Inherited {
         policy: crate::policy::current(),
         interrupt: crate::interrupt::interrupt_flag(),
         output: crate::builtins::capture_output(),
+        warnings: bl_core::warnings::capture(),
     }
 }
 
@@ -35,6 +38,7 @@ impl Inherited {
         crate::policy::install(self.policy);
         crate::interrupt::set_interrupt_flag(self.interrupt);
         crate::builtins::install_output(self.output);
+        self.warnings.install();
     }
 }
 
@@ -80,5 +84,25 @@ mod tests {
         });
         crate::builtins::set_output_buffer(None);
         assert_eq!(*captured.lock().unwrap(), "from the worker and the scoped one");
+    }
+
+    #[test]
+    fn a_worker_thread_warns_as_part_of_its_parents_run() {
+        let got: Arc<Mutex<Vec<String>>> = Arc::default();
+        let into = got.clone();
+        bl_core::warnings::set_sink(Some(Arc::new(move |m: &str| into.lock().unwrap().push(m.to_string()))));
+        bl_core::warnings::reset();
+        bl_core::warnings::warn_once("seen by the parent");
+        super::spawn(|| {
+            bl_core::warnings::warn_once("seen by the parent");
+            bl_core::warnings::warn_once("from the worker");
+        })
+        .join()
+        .unwrap();
+        std::thread::scope(|scope| {
+            super::scoped(scope, || bl_core::warnings::warn_once("from the worker"));
+        });
+        bl_core::warnings::set_sink(None);
+        assert_eq!(*got.lock().unwrap(), ["seen by the parent", "from the worker"]);
     }
 }

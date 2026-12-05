@@ -24,7 +24,8 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   A second argument that is neither a region nor a mode (`{reg: ...}`, a
   number) is an error instead of a silent read of the whole file, and the
   streaming readers `bam()`, `vcf()`, `bed()`, `gff()` and `fasta()` refuse a
-  region and name the reader that takes one. VCF, BED and GFF files are read
+  region and name the reader that takes one, and refuse an option they do
+  not have. VCF, BED and GFF files are read
   through a `.tbi` or a `.csi` index.
 - **`bl run --trace`** prints, after the run, one line per `|>` stage: the
   rows or items it was handed, what it passed on, and the time it took. The
@@ -53,7 +54,8 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   that nothing can overlap, and the first three warn when one table has BED columns and the other GFF columns, whose
   starts differ by one for the same base. `chrM` against `MT` is recognised
   as the same mismatch. Each warning is printed once per
-  run and results are unchanged. With `--events` a warning is a `warning`
+  run and results are unchanged; two runs on different threads of one host
+  keep separate counts. With `--events` a warning is a `warning`
   event; on stderr it is coloured only when stderr is a terminal. The convention is read from the column
   names `read_bed` and `read_gff` produce, so a table whose columns were
   renamed is not judged.

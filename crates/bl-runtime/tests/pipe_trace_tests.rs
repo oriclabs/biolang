@@ -162,3 +162,46 @@ fn stages_are_listed_in_the_order_they_start() {
     let order: Vec<&str> = stages.iter().map(|s| source(code, s)).collect();
     assert_eq!(order, vec!["map(|xs| xs |> len())", "len()", "sum()"]);
 }
+
+fn traced_with_module(module: &str, main: &str, main_file: bool) -> (std::path::PathBuf, Vec<PipeStage>) {
+    let dir = tempfile::tempdir().unwrap().keep();
+    let module_path = dir.join("helpers.bl");
+    std::fs::write(&module_path, module).unwrap();
+    let main = main.replace("HELPERS", &module_path.to_string_lossy().replace('\\', "/"));
+    let tokens = Lexer::new(&main).tokenize().unwrap();
+    let parsed = Parser::new(tokens).parse().unwrap();
+    assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
+    let mut interpreter = Interpreter::new();
+    if main_file {
+        interpreter.set_current_file(Some(dir.join("main.bl")));
+    }
+    interpreter.pipe_trace = Some(Vec::new());
+    interpreter.run(&parsed.program).unwrap();
+    (dir, interpreter.pipe_trace.take().unwrap())
+}
+
+fn file_name(stage: &PipeStage) -> Option<String> {
+    stage.file.as_ref().map(|f| f.file_name().unwrap().to_string_lossy().into_owned())
+}
+
+#[test]
+fn a_lambda_from_code_with_no_file_is_not_charged_to_the_module_it_was_passed_to() {
+    let module = "fn each(xs, f) { xs |> map(f) }\n";
+    let main = "import \"HELPERS\" as h\nh.each([[1, 2], [3]], |xs| xs |> len())";
+    let (_, stages) = traced_with_module(module, main, false);
+    assert_eq!(stages.len(), 2, "{stages:?}");
+    let in_module = stages.iter().find(|s| s.rows_in == PipeSize::Count(2) && s.calls == 1).unwrap();
+    assert_eq!(file_name(in_module).as_deref(), Some("helpers.bl"));
+    let in_lambda = stages.iter().find(|s| s.calls == 2).unwrap();
+    assert_eq!(file_name(in_lambda), None, "{stages:?}");
+}
+
+#[test]
+fn an_overloaded_operator_is_charged_to_the_file_that_defines_it() {
+    let module = "fn plus(a, b) { a + b }\n";
+    let main = "import \"HELPERS\" as h\nstruct Pair { x, y }\nimpl Pair {\n    fn add(self, other) { [self.x, other.x] |> sum() }\n}\n\
+                h.plus(Pair { x: 1, y: 0 }, Pair { x: 2, y: 0 })";
+    let (_, stages) = traced_with_module(module, main, true);
+    assert_eq!(stages.len(), 1, "{stages:?}");
+    assert_eq!(file_name(&stages[0]).as_deref(), Some("main.bl"));
+}
