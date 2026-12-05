@@ -3307,7 +3307,7 @@ impl Interpreter {
                                 "map" | "filter" | "reduce" | "sort" | "mutate" | "summarize"
                                 | "flat_map" | "scan" | "mat_map" | "any" | "all" | "none"
                                 | "find" | "find_index" | "try_call" | "take_while"
-                                | "ode_solve" | "par_map" | "par_filter" | "await_all"
+                                | "ode_solve" | "nls" | "par_map" | "par_filter" | "await_all"
                                 | "stream_batch" | "scatter_by" | "bench" | "where"
                                 | "case_when" | "each" | "tap" | "inspect" | "group_apply"
                                 | "partition" | "sort_by" | "count_if" => {
@@ -3377,7 +3377,7 @@ impl Interpreter {
                 match name.as_str() {
                     "map" | "filter" | "reduce" | "sort" | "mutate" | "summarize" | "flat_map"
                     | "scan" | "mat_map" | "any" | "all" | "none" | "find" | "find_index"
-                    | "try_call" | "take_while" | "ode_solve" | "par_map" | "par_filter"
+                    | "try_call" | "take_while" | "ode_solve" | "nls" | "par_map" | "par_filter"
                     | "prop_test" | "await_all" | "stream_batch" | "scatter_by" | "bench"
                     | "each" | "tap" | "inspect" | "group_apply" | "partition" | "sort_by"
                     // Present on the method and UFCS lists below but missing
@@ -3480,7 +3480,7 @@ impl Interpreter {
                 match name.as_str() {
                     "map" | "filter" | "reduce" | "sort" | "mutate" | "summarize" | "flat_map"
                     | "scan" | "mat_map" | "any" | "all" | "none" | "find" | "find_index"
-                    | "try_call" | "take_while" | "ode_solve" | "par_map" | "par_filter"
+                    | "try_call" | "take_while" | "ode_solve" | "nls" | "par_map" | "par_filter"
                     | "prop_test" | "await_all" | "stream_batch" | "scatter_by" | "bench"
                     | "where" | "case_when" | "each" | "tap" | "inspect" | "group_apply"
                     | "partition" | "sort_by" | "count_if" => {
@@ -4356,6 +4356,9 @@ impl Interpreter {
                     .map_err(|e| BioLangError::runtime(ErrorKind::TypeError, e, Some(span)))?;
                 Ok(Value::Matrix(result.into()))
             }
+            "nls" => crate::nls::run(args, span, &mut |function, arguments| {
+                self.call_value(function, arguments, span)
+            }),
             "ode_solve" => {
                 // ode_solve(f, y0, t_span) — RK4 integrator
                 // f: |t, y| -> dy/dt (takes Float t + List y, returns List dy)

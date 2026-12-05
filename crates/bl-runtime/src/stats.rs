@@ -166,6 +166,7 @@ pub fn stats_builtin_list() -> Vec<(&'static str, Arity)> {
         ("error_rate", Arity::Exact(1)),
         ("trim_quality", Arity::Exact(2)),
         ("ode_solve", Arity::Exact(3)),
+        ("nls", Arity::Range(4, 5)),
         // GLM & clustering
         ("glm", Arity::Range(2, 3)),
         ("kmeans", Arity::Range(2, 3)),
@@ -361,6 +362,7 @@ pub fn is_stats_builtin(name: &str) -> bool {
             | "error_rate"
             | "trim_quality"
             | "ode_solve"
+            | "nls"
             | "glm"
             | "kmeans"
             | "dnorm"
@@ -557,6 +559,11 @@ pub fn call_stats_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         "min_phred" => builtin_min_phred(args),
         "error_rate" => builtin_error_rate(args),
         "trim_quality" => builtin_trim_quality(args),
+        "nls" => Err(BioLangError::runtime(
+            ErrorKind::TypeError,
+            "nls() requires a closure and must be called via HOF dispatch",
+            None,
+        )),
         "ode_solve" => Err(BioLangError::runtime(
             ErrorKind::TypeError,
             "ode_solve() requires a closure and must be called via HOF dispatch",

@@ -19,6 +19,7 @@ pub mod sctransform;
 pub mod seq_ops;
 pub mod sequence;
 pub mod spectrum;
+pub mod nls;
 pub mod stats_ops;
 pub mod suffix;
 pub mod vcf_ops;

@@ -28,6 +28,16 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   line with totals. The script does not change. With `--events` the same
   facts are emitted as `pipe_stage` events for an editor to place beside the
   source. Streams are not counted, because counting would consume them.
+- **`nls(x, y, model, start)`** fits a model you write as a function to data
+  by nonlinear least squares: Michaelis-Menten kinetics, dose-response
+  curves, growth and decay. `start` names the parameters,
+  `nls(s, v, |c, p| p.vmax * c / (p.km + c), {vmax: 5, km: 1})`, and the
+  result carries `params`, `std_errors`, `fitted`, `residuals`, `rss`,
+  `sigma` and `df`. `x` can be a table, and the model then receives a row.
+  Checked against all 27 NIST nonlinear datasets: 27 fit from NIST's nearer
+  starting point and 25 from the farther one, to between 6.6 and 11 matching
+  digits. A search that ends on a flat region, or finds no minimum, is an
+  error that says so, not a result.
 - **`index_file(path)`** writes the index a region read needs: `.bai` for a
   sorted BAM, `.fai` for FASTA, `.tbi` for bgzip-compressed VCF, BED and GFF.
   It refuses unsorted input and plain gzip, and says which.

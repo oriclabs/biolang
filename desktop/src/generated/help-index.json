@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "counts": {
     "language": 30,
-    "builtin": 1198,
+    "builtin": 1199,
     "tutorial": 0,
     "example": 392
   },
@@ -9562,6 +9562,20 @@
       "returnType": null,
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
       "keywords": "nfr_enrichment nfr_enrichment(arg1) runtime 1"
+    },
+    {
+      "id": "builtin:nls",
+      "kind": "builtin",
+      "title": "nls",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "Registered BioLang builtin accepting 4 argument(s).",
+      "body": "# nls\n\nRegistered BioLang builtin accepting 4 argument(s).\n\n## Signature\n\n```biolang\nnls(arg1, arg2, arg3, arg4, arg5?)\n```\n\n**Arity:** range, minimum 4, maximum 5",
+      "signature": "nls(arg1, arg2, arg3, arg4, arg5?)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "nls nls(arg1, arg2, arg3, arg4, arg5?) runtime registered biolang builtin accepting 4 argument(s)."
     },
     {
       "id": "builtin:nnls",

@@ -51,8 +51,9 @@ the reference, and a shared misreading of a format would stay invisible to it.
 ## Verified against NIST StRD
 
 The [NIST Statistical Reference Datasets (StRD)](https://www.itl.nist.gov/div898/strd/) provide
-500-digit certified answers for summary statistics, one-way ANOVA, and linear least-squares
-regression — including deliberately ill-conditioned datasets (`NumAcc4`, `SmLs07`–`SmLs09`,
+certified answers for summary statistics, one-way ANOVA, and linear and nonlinear least-squares
+regression, worked out in 500-digit arithmetic and published to 15 significant digits (11 for
+the nonlinear ones) — including deliberately ill-conditioned datasets (`NumAcc4`, `SmLs07`–`SmLs09`,
 `Longley`, `Wampler1`–`Wampler5`, and the degree-10 `Filip` polynomial).
 
 | Category | Covered | What it checks |
@@ -63,8 +64,8 @@ regression — including deliberately ill-conditioned datasets (`NumAcc4`, `SmLs
 
 All **31 / 31** datasets in those three categories are checked against NIST's unmodified `.dat`
 files (`tests/data/nist-strd/`, public domain) in `crates/bl-runtime/tests/nist_strd_tests.rs` on
-every commit. The remaining 27 NIST StRD datasets are nonlinear least squares (`nls`), which
-BioLang does not provide a builtin for yet.
+every commit. The 27 nonlinear datasets are checked in `crates/bl-runtime/tests/nist_nls_tests.rs`
+and described below.
 
 Running NIST StRD immediately surfaced real numerical bugs: `lm()` had been solving the normal
 equations $X^T X \beta = X^T y$ (giving 0 digits on `Filip` and losing accuracy on `Longley` and
@@ -80,6 +81,33 @@ That accuracy is not the same everywhere. Each check has a floor in matching sig
 8 for `Wampler1`–`Wampler5`, and 2.5 for the three hardest ANOVA datasets (`SmLs07`–`SmLs09`),
 whose values differ only in the 13th digit. Standard errors are not checked for `Wampler1` and
 `Wampler2`, which are exact fits.
+
+### Nonlinear least squares
+
+`nls()` fits each of NIST's 27 nonlinear datasets, with the model written in BioLang as NIST
+states it, from both starting points NIST publishes: one far from the answer and one nearer.
+
+| From | Fitted | Matching digits: parameters | standard errors | residual sum of squares |
+|---|---|---|---|---|
+| The nearer start | **27 / 27** | 6.6 to 11 | 7.0 to 10.6 | 9.9 to 11 |
+| The farther start | **25 / 27** | 6.9 to 11 | 7.0 to 10.6 | 9.9 to 11 |
+
+The tests require 6 digits for parameters and standard errors and 9 for the residual sum of
+squares. NIST certifies 11.
+
+The two it does not fit from the farther start are reported as failures, not as answers:
+
+- `BoxBOD` from (1, 1): the rate parameter runs away until the curve is a flat line. That is a
+  stationary point, and `nls()` refuses it as a flat region instead of calling it a fit.
+- `MGH10` from 25,000-fold away: no minimum is found in 1,000 iterations, and `nls()` says so.
+
+One qualification: `Lanczos1` is generated data that its model fits exactly, so its certified
+residual sum of squares (1.4e-25) is rounding in the 14th digit of the data. BioLang's
+parameters agree to 10 digits there; the residual and standard errors are checked only for
+being that small, since nothing reproduces rounding noise digit for digit.
+
+`nls()` uses Levenberg-Marquardt with derivatives taken numerically, so it will not reach all 11
+certified digits; packages that are handed analytic derivatives can.
 
 ## Bio format and interval conformance (`hts-specs` & `bedtools`)
 

@@ -11723,6 +11723,27 @@
       "metadataQuality": "runtime"
     },
     {
+      "name": "nls",
+      "signature": "nls(arg1, arg2, arg3, arg4, arg5?)",
+      "category": "runtime",
+      "summary": "Registered BioLang builtin accepting 4 argument(s).",
+      "parameters": [
+        "arg1",
+        "arg2",
+        "arg3",
+        "arg4",
+        "arg5?"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 4,
+        "maximum": 5
+      },
+      "metadataQuality": "runtime"
+    },
+    {
       "name": "nnls",
       "signature": "nnls(arg1, arg2)",
       "category": "runtime",
