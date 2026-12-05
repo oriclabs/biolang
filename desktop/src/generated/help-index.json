@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "counts": {
     "language": 30,
-    "builtin": 1197,
+    "builtin": 1198,
     "tutorial": 0,
     "example": 392
   },
@@ -6582,6 +6582,20 @@
       "keywords": "impute_minvalue impute_minvalue(arg1, arg2?) runtime 2"
     },
     {
+      "id": "builtin:index_file",
+      "kind": "builtin",
+      "title": "index_file",
+      "category": "runtime",
+      "collection": "Runtime builtins",
+      "summary": "Registered BioLang builtin accepting 1 argument(s).",
+      "body": "# index_file\n\nRegistered BioLang builtin accepting 1 argument(s).\n\n## Signature\n\n```biolang\nindex_file(arg1)\n```\n\n**Arity:** exact, minimum 1, maximum 1",
+      "signature": "index_file(arg1)",
+      "example": null,
+      "returnType": null,
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "index_file index_file(arg1) runtime registered biolang builtin accepting 1 argument(s)."
+    },
+    {
       "id": "builtin:index_of",
       "kind": "builtin",
       "title": "index_of",
@@ -11936,7 +11950,7 @@
       "category": "bio",
       "collection": "Runtime builtins",
       "summary": "Parse FASTA; columns are id, description, seq, and length",
-      "body": "# read_fasta\n\nParse FASTA; columns are id, description, seq, and length\n\n## Signature\n\n```biolang\nread_fasta(path) → Table\n```\n\n## Example\n\n```biolang\nread_fasta(\"seqs.fa\")  # → Table[id, description, seq, length]\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "body": "# read_fasta\n\nParse FASTA; columns are id, description, seq, and length\n\n## Signature\n\n```biolang\nread_fasta(path) → Table\n```\n\n## Example\n\n```biolang\nread_fasta(\"seqs.fa\")  # → Table[id, description, seq, length]\n```\n\n**Returns:** `Table`\n\n**Arity:** range, minimum 1, maximum 2",
       "signature": "read_fasta(path) → Table",
       "example": "read_fasta(\"seqs.fa\")  # → Table[id, description, seq, length]",
       "returnType": "Table",
