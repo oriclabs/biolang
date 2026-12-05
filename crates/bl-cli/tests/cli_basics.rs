@@ -166,3 +166,40 @@ fn run_warns_before_starting_when_a_needed_program_is_missing() {
     assert!(shown.contains("the AWS CLI"), "{shown}");
     assert!(shown.contains("started"), "{shown}");
 }
+
+#[test]
+fn trace_shows_where_a_pipeline_ran_out_of_rows() {
+    let directory = tempfile::tempdir().unwrap();
+    let script = "let kept = [1, 2, 3, 4]\n  |> filter(|x| x > 1)\n  |> filter(|x| x > 10)\n  |> map(|x| x * 2)\nprintln(len(kept))\n";
+    fs::write(directory.path().join("p.bl"), script).unwrap();
+
+    let plain = bl(directory.path()).args(["run", "p.bl"]).output().unwrap();
+    assert!(!text(&plain).contains("Pipe trace"), "{}", text(&plain));
+
+    let output = bl(directory.path()).args(["run", "--trace", "p.bl"]).output().unwrap();
+    let report = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert_eq!(output.status.code(), Some(0), "{report}");
+    assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "0");
+    let line = |needle: &str| -> Vec<String> {
+        let found = report.lines().find(|l| l.contains(needle)).unwrap_or_else(|| panic!("no {needle} in:\n{report}"));
+        found.split_whitespace().map(str::to_string).collect()
+    };
+    // line, stage words..., in, out, time, unit
+    let first = line("x > 1)");
+    assert_eq!((first[0].as_str(), first[5].as_str(), first[6].as_str()), ("2", "4", "3"), "{report}");
+    let second = report.lines().find(|l| l.contains("x > 10)")).unwrap();
+    assert!(second.contains("nothing left after this stage"), "{report}");
+    assert_eq!(report.matches("nothing left").count(), 1, "{report}");
+}
+
+#[test]
+fn trace_still_reports_when_the_script_fails() {
+    let directory = tempfile::tempdir().unwrap();
+    fs::write(directory.path().join("p.bl"), "[1, 2] |> map(|x| x * 2) |> map(|x| x - \"a\") |> len()\n").unwrap();
+    let output = bl(directory.path()).args(["run", "--trace", "p.bl"]).output().unwrap();
+    let report = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert_ne!(output.status.code(), Some(0));
+    let failed = report.lines().find(|l| l.contains("x - \"a\")")).unwrap_or_else(|| panic!("{report}"));
+    assert!(failed.contains("failed"), "{report}");
+    assert!(!report.contains("len()  "), "a stage after the failure never ran:\n{report}");
+}

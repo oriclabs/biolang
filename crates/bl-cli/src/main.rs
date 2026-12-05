@@ -4,6 +4,7 @@ mod lesson_project;
 mod notebook;
 #[cfg(feature = "notebook-server")]
 mod notebook_server;
+mod pipe_report;
 mod remote;
 mod run_manifest;
 mod sandbox;
@@ -380,6 +381,9 @@ process still runs as you. For code you genuinely distrust, see --sandbox.")]
         /// Seed BioLang's runtime random stream and record the value
         #[arg(long)]
         seed: Option<u64>,
+        /// After the run, show what each |> stage took in, passed on and cost
+        #[arg(long)]
+        trace: bool,
     },
     /// Download a BioLang script from a URL without running it
     #[command(
@@ -664,6 +668,7 @@ fn main() {
                     output,
                     param,
                     seed,
+                    trace,
                 }) => {
                     // A URL is fetched, reported, confirmed, and then run under
                     // a policy; a path keeps the behaviour it always had, fully
@@ -704,6 +709,7 @@ fn main() {
                             || !output.is_empty()
                             || !param.is_empty()
                             || seed.is_some()
+                            || trace
                         {
                             eprintln!("Error: `bl run` notebook auto-detection currently accepts no run-record or script flags. Use `bl notebook {file}` for an interactive terminal run.");
                             process::exit(2);
@@ -720,6 +726,7 @@ fn main() {
                             output,
                             param,
                             seed,
+                            trace,
                         );
                     }
                 }
@@ -897,7 +904,7 @@ fn main() {
                         }
                         run_file(
                             &project.script.to_string_lossy(), verbose, events, print_result, record,
-                            project.inputs, Vec::new(), Vec::new(), seed,
+                            project.inputs, Vec::new(), Vec::new(), seed, false,
                         );
                     }
                 },
@@ -1130,6 +1137,7 @@ fn run_file(
     outputs: Vec<PathBuf>,
     raw_parameters: Vec<String>,
     seed: Option<u64>,
+    trace: bool,
 ) {
     let start = Instant::now();
     let (parameters, runtime_parameters) = match run_manifest::parse_parameters(&raw_parameters) {
@@ -1265,6 +1273,9 @@ fn run_file(
 
     let mut interpreter = bl_runtime::Interpreter::new();
     interpreter.verbose = verbose;
+    if trace {
+        interpreter.pipe_trace = Some(Vec::new());
+    }
     if let Ok(canonical) = std::fs::canonicalize(path) {
         interpreter.set_current_file(Some(canonical));
     } else {
@@ -1316,7 +1327,18 @@ fn run_file(
         // should obey the same CLI plot policy; normal text is unchanged.
         bl_runtime::builtins::set_output_sink(Some(std::sync::Arc::new(bl_repl::write_cli_output)));
     }
-    match interpreter.run(&program) {
+    let outcome = interpreter.run(&program);
+    // Shown whether the run finished or failed: a failed run is when the last
+    // stage reached is most worth seeing.
+    if let Some(stages) = interpreter.pipe_trace.take() {
+        bl_runtime::builtins::flush_trailing_newline();
+        if structured_events {
+            pipe_report::emit(&stages, Path::new(path), &source);
+        } else {
+            pipe_report::print(&stages, Path::new(path), &source);
+        }
+    }
+    match outcome {
         Ok(value) => {
             let loaded_modules = interpreter.loaded_module_paths();
             if structured_events {

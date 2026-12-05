@@ -74,6 +74,9 @@ pub struct Interpreter {
     yield_sender: Option<std::sync::mpsc::SyncSender<Value>>,
     /// Profiling data: function name → (call_count, total_ns) (F14)
     pub profiling: Option<HashMap<String, (u64, u128)>>,
+    /// What each `|>` stage did, when a front end asks: set to `Some(vec![])`
+    /// before a run and read afterwards (`bl run --trace`).
+    pub pipe_trace: Option<Vec<crate::pipe_trace::PipeStage>>,
     /// Enable gradual type checking (opt-in)
     pub type_check: bool,
     /// Verbose mode: print each step to stderr as it executes
@@ -151,6 +154,7 @@ impl Interpreter {
             yield_collector: None,
             yield_sender: None,
             profiling: None,
+            pipe_trace: None,
             type_check: false,
             verbose: false,
         }
@@ -169,6 +173,7 @@ impl Interpreter {
             yield_collector: None,
             yield_sender: None,
             profiling: None,
+            pipe_trace: None,
             type_check: false,
             verbose: false,
         }
@@ -3160,7 +3165,23 @@ impl Interpreter {
     }
     fn eval_pipe(&mut self, left: &Spanned<Expr>, right: &Spanned<Expr>) -> Result<Value> {
         let lhs = self.eval_expr(left)?;
+        if self.pipe_trace.is_none() {
+            return self.apply_pipe(lhs, right);
+        }
+        let rows_in = crate::pipe_trace::PipeSize::of(&lhs);
+        let started = std::time::Instant::now();
+        let result = self.apply_pipe(lhs, right);
+        let elapsed = started.elapsed();
+        let rows_out = result.as_ref().ok().map(crate::pipe_trace::PipeSize::of);
+        let file = self.current_file.clone();
+        if let Some(stages) = self.pipe_trace.as_mut() {
+            crate::pipe_trace::record(stages, right.span, file, rows_in, rows_out, elapsed);
+        }
+        result
+    }
 
+    /// `lhs |> right`: call the right-hand side with `lhs` as its first argument.
+    fn apply_pipe(&mut self, lhs: Value, right: &Spanned<Expr>) -> Result<Value> {
         // Pipe desugaring: `a |> f(b)` → `f(a, b)`
         // Also supports: `a |> |x| expr` (lambda application)
         match &right.node {

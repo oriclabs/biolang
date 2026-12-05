@@ -24,6 +24,7 @@ pub mod host_callback;
 pub mod inherit;
 pub mod immune;
 pub mod interpreter;
+pub mod pipe_trace;
 pub mod interrupt;
 pub mod json;
 pub mod longread;

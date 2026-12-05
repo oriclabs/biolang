@@ -21,6 +21,13 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   deletion or structural variant that starts before the region and runs into
   it is included. Asking for `1` in a file that says `chr1` is an error that
   names the difference, not an empty table.
+- **`bl run --trace`** prints, after the run, one line per `|>` stage: the
+  rows or items it was handed, what it passed on, and the time it took. The
+  stage where a pipeline ran out of rows is marked, a stage that failed is
+  shown as failed, and a stage inside a function that ran many times is one
+  line with totals. The script does not change. With `--events` the same
+  facts are emitted as `pipe_stage` events for an editor to place beside the
+  source. Streams are not counted, because counting would consume them.
 - **`index_file(path)`** writes the index a region read needs: `.bai` for a
   sorted BAM, `.fai` for FASTA, `.tbi` for bgzip-compressed VCF, BED and GFF.
   It refuses unsorted input and plain gzip, and says which.
