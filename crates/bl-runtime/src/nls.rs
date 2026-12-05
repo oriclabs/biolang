@@ -165,6 +165,9 @@ pub(crate) fn run(
         other => return Err(bad_start(&other.type_of().to_string())),
     };
     let mut options = NlsOptions::default();
+    // What rounding alone can do to a residual: the model predicts values the
+    // size of y, so a change smaller than this says nothing about a slope.
+    options.noise = f64::EPSILON * ys.iter().fold(0.0f64, |m, y| m.max(y.abs()));
     if let Some(Value::Record(opts)) = args.get(4) {
         for (key, value) in opts.iter() {
             match (key.as_str(), number(value)) {

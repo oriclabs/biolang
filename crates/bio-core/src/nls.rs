@@ -13,6 +13,11 @@ pub struct NlsOptions {
     pub max_iter: usize,
     /// Stop when no parameter moves by more than this fraction of itself.
     pub tol: f64,
+    /// How large a change in a residual can be and still be rounding: about
+    /// machine epsilon times the largest value the model predicts. Zero when
+    /// not known. It tells a slope that is really nothing from one measured
+    /// with a step too small to register.
+    pub noise: f64,
 }
 
 impl Default for NlsOptions {
@@ -20,6 +25,7 @@ impl Default for NlsOptions {
         Self {
             max_iter: 1000,
             tol: 1e-12,
+            noise: 0.0,
         }
     }
 }
@@ -134,13 +140,21 @@ fn qr_solve(a: &mut [Vec<f64>], b: &mut [f64]) -> Option<Vec<f64>> {
 
 /// d(residual i)/d(parameter j) by central differences, falling back to a
 /// one-sided difference where the model is undefined on one side.
-fn jacobian<F>(residuals: &mut F, params: &[f64], at: &[f64]) -> Result<Vec<Vec<f64>>, FitError>
+fn jacobian<F>(
+    residuals: &mut F,
+    params: &[f64],
+    at: &[f64],
+    noise: f64,
+) -> Result<Vec<Vec<f64>>, FitError>
 where
     F: FnMut(&[f64]) -> Result<Vec<f64>, Stop>,
 {
     let n = at.len();
     let mut jac = vec![vec![0.0; params.len()]; n];
     let mut probe = params.to_vec();
+    // The step for a parameter that is exactly zero, and the most a step is
+    // widened to for one that is nearly zero.
+    let widest = f64::EPSILON.cbrt() * 1e-3;
     for j in 0..params.len() {
         let size = if params[j] != 0.0 {
             params[j].abs()
@@ -151,38 +165,65 @@ where
         // A parameter that has shrunk to a subnormal makes the step underflow
         // to nothing, and a zero-width difference is 0/0 in every row.
         if params[j] + h == params[j] - h {
-            h = f64::EPSILON.cbrt() * 1e-3;
+            h = widest;
         }
-        probe[j] = params[j] + h;
-        let up = probe[j];
-        let plus = attempt(residuals, &probe, n)?;
-        probe[j] = params[j] - h;
-        let down = probe[j];
-        let minus = attempt(residuals, &probe, n)?;
-        probe[j] = params[j];
-        match (plus, minus) {
-            (Some(plus), Some(minus)) => {
-                for i in 0..n {
-                    jac[i][j] = (plus[i] - minus[i]) / (up - down);
+        loop {
+            probe[j] = params[j] + h;
+            let up = probe[j];
+            let plus = attempt(residuals, &probe, n)?;
+            probe[j] = params[j] - h;
+            let down = probe[j];
+            let minus = attempt(residuals, &probe, n)?;
+            probe[j] = params[j];
+            // The largest change the step made to any residual.
+            let moved = |far: &[f64], near: &[f64]| {
+                far.iter()
+                    .zip(near)
+                    .map(|(a, b)| (a - b).abs())
+                    .fold(0.0, f64::max)
+            };
+            let change = match (&plus, &minus) {
+                (Some(plus), Some(minus)) => moved(plus, minus),
+                (Some(plus), None) => moved(plus, at),
+                (None, Some(minus)) => moved(at, minus),
+                (None, None) => {
+                    return Err(FitError::Problem(format!(
+                        "the model cannot be evaluated around parameter {} = {}",
+                        j + 1,
+                        params[j]
+                    )))
                 }
+            };
+            // A parameter whose answer is zero ends a search a rounding error
+            // away from it, at 1e-12 say, and a step sized by that is too
+            // small to change the model's output by one bit: the parameter
+            // then looks as if it has no effect. When a step changes nothing
+            // above rounding, take a wider one, up to the step a parameter
+            // of exactly zero gets. A parameter that really has no effect
+            // still shows none.
+            if change <= 1e4 * noise && h < widest {
+                h = (h * 10.0).min(widest);
+                continue;
             }
-            (Some(plus), None) => {
-                for i in 0..n {
-                    jac[i][j] = (plus[i] - at[i]) / (up - params[j]);
+            match (plus, minus) {
+                (Some(plus), Some(minus)) => {
+                    for i in 0..n {
+                        jac[i][j] = (plus[i] - minus[i]) / (up - down);
+                    }
                 }
-            }
-            (None, Some(minus)) => {
-                for i in 0..n {
-                    jac[i][j] = (at[i] - minus[i]) / (params[j] - down);
+                (Some(plus), None) => {
+                    for i in 0..n {
+                        jac[i][j] = (plus[i] - at[i]) / (up - params[j]);
+                    }
                 }
+                (None, Some(minus)) => {
+                    for i in 0..n {
+                        jac[i][j] = (at[i] - minus[i]) / (params[j] - down);
+                    }
+                }
+                (None, None) => unreachable!("handled above"),
             }
-            (None, None) => {
-                return Err(FitError::Problem(format!(
-                    "the model cannot be evaluated around parameter {} = {}",
-                    j + 1,
-                    params[j]
-                )))
-            }
+            break;
         }
     }
     Ok(jac)
@@ -298,7 +339,7 @@ where
     let mut scale = vec![0.0f64; p];
     let mut step_converged = false;
     let mut iterations = 0;
-    let mut jac = jacobian(&mut residuals, &params, &r)?;
+    let mut jac = jacobian(&mut residuals, &params, &r, options.noise)?;
 
     'outer: while iterations < options.max_iter && rss > 0.0 {
         iterations += 1;
@@ -363,7 +404,7 @@ where
                     lambda =
                         (lambda * (1.0 - (2.0 * gain - 1.0).powi(3)).max(1.0 / 3.0)).max(1e-15);
                     growth = 2.0;
-                    jac = jacobian(&mut residuals, &params, &r)?;
+                    jac = jacobian(&mut residuals, &params, &r, options.noise)?;
                     if moved <= options.tol && near_newton {
                         step_converged = true;
                         break 'outer;
@@ -469,6 +510,67 @@ mod tests {
         .unwrap();
         assert!((fit.params[0] - 1.99).abs() < 0.01);
         assert!(fit.std_errors[1].is_nan());
+    }
+
+    /// A model that is exactly right for its data, with an intercept whose
+    /// answer is zero. A search ends a rounding error away from zero, not on
+    /// it: here at the -1.2e-12 a Linux run stopped at.
+    fn intercept_of_zero(noise: f64) -> NlsFit {
+        let dose = [1.0, 2.0, 4.0, 8.0, 16.0];
+        let hours = [1.0, 1.0, 2.0, 2.0, 3.0];
+        let y = [3.0, 5.0, 10.0, 18.0, 35.0];
+        fit(
+            |p| {
+                Ok((0..5)
+                    .map(|i| y[i] - (p[0] + p[1] * dose[i] + p[2] * hours[i]))
+                    .collect())
+            },
+            &[
+                -1.2475213596018622e-12,
+                1.9999999999998745,
+                1.0000000000010862,
+            ],
+            &NlsOptions {
+                noise,
+                ..NlsOptions::default()
+            },
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn a_parameter_whose_answer_is_zero_is_still_seen_by_the_data() {
+        // A step sized by the parameter itself is 7e-18 here: too small to
+        // change a prediction of 3 or 35 by even one bit, so the intercept
+        // looked as if it had no effect and the fit was refused as a flat
+        // region. With the size of the data known, and without.
+        for noise in [f64::EPSILON * 35.0, 0.0] {
+            let fit = intercept_of_zero(noise);
+            assert!(fit.converged);
+            assert!(fit.params[0].abs() < 1e-9, "{:?}", fit.params);
+            assert!((fit.params[1] - 2.0).abs() < 1e-9 && (fit.params[2] - 1.0).abs() < 1e-9);
+            assert!(
+                fit.std_errors.iter().all(|e| e.is_finite()),
+                "noise {noise}: {:?}",
+                fit.std_errors
+            );
+        }
+    }
+
+    #[test]
+    fn the_slope_at_a_parameter_near_zero_is_the_true_slope() {
+        let x = [1.0, 2.0, 3.0];
+        let mut residuals = |p: &[f64]| {
+            Ok(x.iter()
+                .map(|x| 10.0 * x - (p[0] + p[1] * x))
+                .collect::<Vec<f64>>())
+        };
+        let at = [-1.0e-12, 10.0];
+        let r = residuals(&at).unwrap();
+        let jac = jacobian(&mut residuals, &at, &r, f64::EPSILON * 30.0).unwrap();
+        for row in &jac {
+            assert!((row[0] + 1.0).abs() < 1e-3, "{jac:?}");
+        }
     }
 
     #[test]
