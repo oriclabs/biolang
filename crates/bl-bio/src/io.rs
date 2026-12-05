@@ -2142,11 +2142,115 @@ pub fn read_sam_stream(path: &str) -> Result<Value> {
 
 // ── BAM streaming ───────────────────────────────────────────────
 
+pub(crate) type BamFileReader = noodles_bam::io::Reader<noodles_bgzf::io::reader::Reader<BufReader<File>>>;
+
+/// The part of a BAM a region query reads: the index's chunks, and the
+/// region itself to decide each read by.
+pub(crate) struct BamWindow {
+    pub chunks: std::vec::IntoIter<noodles_csi::binning_index::index::reference_sequence::bin::Chunk>,
+    /// Where the chunk being read ends; `None` before the first and between two.
+    pub until: Option<noodles_bgzf::VirtualPosition>,
+    pub reference: usize,
+    /// 1-based, both ends included.
+    pub first: usize,
+    pub last: usize,
+}
+
 struct BamIter {
-    reader: noodles_bam::io::Reader<noodles_bgzf::io::reader::Reader<BufReader<File>>>,
+    reader: BamFileReader,
     header: noodles_sam::Header,
     ref_names: Vec<String>,
     record_buf: noodles_sam::alignment::RecordBuf,
+    /// Set for a region read; `None` reads the file from where it stands.
+    window: Option<BamWindow>,
+}
+
+impl BamIter {
+    /// Put the next read to yield in `record_buf`. `false` at the end, and at
+    /// a read error, which ends a stream as it always has.
+    fn read_next(&mut self) -> bool {
+        let Self { reader, header, record_buf, window, .. } = self;
+        let Some(window) = window.as_mut() else {
+            return matches!(reader.read_record_buf(header, record_buf), Ok(n) if n > 0);
+        };
+        loop {
+            let until = match window.until {
+                Some(until) => until,
+                None => {
+                    let Some(chunk) = window.chunks.next() else {
+                        return false;
+                    };
+                    if reader.get_mut().seek(chunk.start()).is_err() {
+                        return false;
+                    }
+                    window.until = Some(chunk.end());
+                    chunk.end()
+                }
+            };
+            if reader.get_ref().virtual_position() >= until {
+                window.until = None;
+                continue;
+            }
+            if !matches!(reader.read_record_buf(header, record_buf), Ok(n) if n > 0) {
+                return false;
+            }
+            let (Some(reference), Some(start)) =
+                (record_buf.reference_sequence_id(), record_buf.alignment_start().map(usize::from))
+            else {
+                continue;
+            };
+            // The file is sorted, or it could not have been indexed: a read
+            // past the region means every later one is past it too.
+            if reference > window.reference || (reference == window.reference && start > window.last) {
+                window.chunks = Vec::new().into_iter();
+                return false;
+            }
+            let end = record_buf.alignment_end().map(usize::from).unwrap_or(start);
+            if reference == window.reference && end >= window.first {
+                return true;
+            }
+        }
+    }
+}
+
+/// The reads of `window` as a stream, read as they are asked for.
+pub(crate) fn bam_window_stream(
+    label: String,
+    reader: BamFileReader,
+    header: noodles_sam::Header,
+    ref_names: Vec<String>,
+    window: BamWindow,
+) -> Value {
+    Value::Stream(StreamValue::new(
+        label,
+        Box::new(BamIter {
+            reader,
+            header,
+            ref_names,
+            record_buf: noodles_sam::alignment::RecordBuf::default(),
+            window: Some(window),
+        }),
+    ))
+}
+
+/// Records parsed from `reader` as the whole-file streams parse them, for a
+/// reader that hands over only part of a file.
+pub(crate) fn vcf_stream_from(label: String, reader: Box<dyn std::io::BufRead + Send>) -> Value {
+    use std::io::BufRead;
+    Value::Stream(StreamValue::new(
+        label,
+        Box::new(VcfIter { lines: reader.lines(), intern: HashMap::with_capacity(64) }),
+    ))
+}
+
+pub(crate) fn bed_stream_from(label: String, reader: Box<dyn std::io::BufRead + Send>) -> Value {
+    use std::io::BufRead;
+    Value::Stream(StreamValue::new(label, Box::new(BedIter { lines: reader.lines() })))
+}
+
+pub(crate) fn gff_stream_from(label: String, reader: Box<dyn std::io::BufRead + Send>) -> Value {
+    use std::io::BufRead;
+    Value::Stream(StreamValue::new(label, Box::new(GffIter { lines: reader.lines() })))
 }
 
 impl Iterator for BamIter {
@@ -2155,12 +2259,9 @@ impl Iterator for BamIter {
         use noodles_sam::alignment::record::cigar::op::Kind;
         use noodles_sam::alignment::record::cigar::Op;
 
-        match self
-            .reader
-            .read_record_buf(&self.header, &mut self.record_buf)
-        {
-            Ok(0) | Err(_) => None,
-            Ok(_) => {
+        match self.read_next() {
+            false => None,
+            true => {
                 let qname = self
                     .record_buf
                     .name()
@@ -2291,6 +2392,7 @@ pub fn read_bam_stream(path: &str) -> Result<Value> {
             header,
             ref_names,
             record_buf: noodles_sam::alignment::RecordBuf::default(),
+            window: None,
         }),
     )))
 }

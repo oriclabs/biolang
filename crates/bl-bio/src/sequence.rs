@@ -29,7 +29,7 @@ pub fn bio_builtin_list() -> Vec<(&'static str, Arity)> {
         ("fasta", Arity::Range(1, 2)),
         ("fastq", Arity::Range(1, 2)),
         ("read_fasta", Arity::Range(1, 2)),
-        ("index_file", Arity::Exact(1)),
+        ("index_file", Arity::Range(1, 2)),
         ("fasta_stats", Arity::Exact(1)),
         ("read_fastq", Arity::Exact(1)),
         ("bed", Arity::Range(1, 2)),
@@ -264,7 +264,13 @@ pub fn call_bio_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         }
         "fasta" => {
             let path = require_str(&args[0], "fasta")?;
-            no_region(&args, "fasta", "read_fasta")?;
+            if let Some(region) = region_arg(&args, "fasta")? {
+                return if wants_no_stream(&args) {
+                    crate::region::read_fasta_region(&path, &region)
+                } else {
+                    crate::region::fasta_region_stream(&path, &region)
+                };
+            }
             if wants_no_stream(&args) {
                 crate::io::read_fasta_table(&path)
             } else {
@@ -296,7 +302,13 @@ pub fn call_bio_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         }
         "bed" => {
             let path = require_str(&args[0], "bed")?;
-            no_region(&args, "bed", "read_bed")?;
+            if let Some(region) = region_arg(&args, "bed")? {
+                return if wants_no_stream(&args) {
+                    crate::region::read_bed_region(&path, &region)
+                } else {
+                    crate::region::bed_region_stream(&path, &region)
+                };
+            }
             if wants_no_stream(&args) {
                 crate::io::read_bed(&path)
             } else {
@@ -312,7 +324,13 @@ pub fn call_bio_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         }
         "gff" => {
             let path = require_str(&args[0], "gff")?;
-            no_region(&args, "gff", "read_gff")?;
+            if let Some(region) = region_arg(&args, "gff")? {
+                return if wants_no_stream(&args) {
+                    crate::region::read_gff_region(&path, &region)
+                } else {
+                    crate::region::gff_region_stream(&path, &region)
+                };
+            }
             if wants_no_stream(&args) {
                 crate::io::read_gff(&path)
             } else {
@@ -328,7 +346,13 @@ pub fn call_bio_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         }
         "vcf" => {
             let path = require_str(&args[0], "vcf")?;
-            no_region(&args, "vcf", "read_vcf")?;
+            if let Some(region) = region_arg(&args, "vcf")? {
+                return if wants_no_stream(&args) {
+                    crate::region::read_vcf_region(&path, &region)
+                } else {
+                    crate::region::vcf_region_stream(&path, &region)
+                };
+            }
             if wants_no_stream(&args) {
                 crate::io::read_vcf(&path)
             } else {
@@ -344,7 +368,42 @@ pub fn call_bio_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         }
         "index_file" => {
             let path = require_str(&args[0], "index_file")?;
-            crate::region::index_file(&path)
+            let mut format = crate::region::IndexFormat::Auto;
+            match args.get(1) {
+                None => {}
+                Some(Value::Record(options)) => {
+                    for (key, value) in options.iter() {
+                        match (key.as_str(), value) {
+                            ("format", Value::Str(name)) if name.eq_ignore_ascii_case("csi") => {
+                                format = crate::region::IndexFormat::Csi
+                            }
+                            ("format", Value::Str(name)) if name.eq_ignore_ascii_case("auto") => {}
+                            ("format", other) => {
+                                return Err(BioLangError::type_error(
+                                    format!("index_file(): format must be \"csi\" or \"auto\", got {other}"),
+                                    None,
+                                ))
+                            }
+                            (other, _) => {
+                                return Err(BioLangError::type_error(
+                                    format!("index_file() has no option '{other}'. Its option is format"),
+                                    None,
+                                ))
+                            }
+                        }
+                    }
+                }
+                Some(other) => {
+                    return Err(BioLangError::type_error(
+                        format!(
+                            "index_file(): the second argument must be options such as {{format: \"csi\"}}, got {}",
+                            other.type_of()
+                        ),
+                        None,
+                    ))
+                }
+            }
+            crate::region::index_file_as(&path, format)
         }
         "validate" => {
             let path = require_str(&args[0], "validate")?;
@@ -369,7 +428,13 @@ pub fn call_bio_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         }
         "bam" => {
             let path = require_str(&args[0], "bam")?;
-            no_region(&args, "bam", "read_bam")?;
+            if let Some(region) = region_arg(&args, "bam")? {
+                return if wants_no_stream(&args) {
+                    crate::region::read_bam_region(&path, &region)
+                } else {
+                    crate::region::bam_region_stream(&path, &region)
+                };
+            }
             if wants_no_stream(&args) {
                 crate::io::read_bam(&path)
             } else {
@@ -1865,50 +1930,6 @@ fn mode_flag(func: &str, key: &str, value: &Value) -> Result<()> {
 
 fn is_mode(text: &str) -> bool {
     text.eq_ignore_ascii_case("table") || text.eq_ignore_ascii_case("stream")
-}
-
-/// Refuse a region given to a streaming reader, which reads the whole file
-/// and would otherwise ignore it without a word.
-fn no_region(args: &[Value], short: &str, long: &str) -> Result<()> {
-    let refused = |region: &str| {
-        BioLangError::type_error(
-            format!(
-                "{short}() reads the whole file and does not take a region. \
-                 Use {long}(path, \"{region}\"), which reads only that part of an indexed file"
-            ),
-            None,
-        )
-    };
-    match args.get(1) {
-        None => Ok(()),
-        Some(Value::Str(s)) if is_mode(s) => Ok(()),
-        Some(Value::Str(s)) => Err(refused(s)),
-        Some(Value::Record(opts)) => {
-            for (key, value) in opts.iter() {
-                match (key.as_str(), value) {
-                    ("region", Value::Str(s)) => return Err(refused(s)),
-                    ("region", _) => return Err(refused("chr1:100-200")),
-                    ("stream" | "table", flag) => mode_flag(short, key, flag)?,
-                    (other, _) => {
-                        return Err(BioLangError::type_error(
-                            format!(
-                                "{short}() has no option '{other}'. Its second argument is \"table\", \"stream\" or {{stream: false}}"
-                            ),
-                            None,
-                        ))
-                    }
-                }
-            }
-            Ok(())
-        }
-        Some(other) => Err(BioLangError::type_error(
-            format!(
-                "{short}(): the second argument must be \"table\", \"stream\" or {{stream: false}}, got {}",
-                other.type_of()
-            ),
-            None,
-        )),
-    }
 }
 
 fn wants_no_stream(args: &[Value]) -> bool {

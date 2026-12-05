@@ -22,11 +22,15 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   it is included. Asking for `1` in a file that says `chr1`, or `chrM` in one
   that says `MT`, is an error that names the difference, not an empty table.
   A second argument that is neither a region nor a mode (`{reg: ...}`, a
-  number) is an error instead of a silent read of the whole file, and the
-  streaming readers `bam()`, `vcf()`, `bed()`, `gff()` and `fasta()` refuse a
-  region and name the reader that takes one, and refuse an option they do
-  not have. VCF, BED and GFF files are read
-  through a `.tbi` or a `.csi` index.
+  number) is an error instead of a silent read of the whole file. VCF, BED
+  and GFF files are read through a `.tbi` or a `.csi` index.
+- **Region streams.** `bam()`, `vcf()`, `bed()`, `gff()` and `fasta()` take
+  the same region, `bam("sample.bam", "chr1")`, and return a stream that
+  decodes each record as it is asked for. A whole chromosome of a
+  whole-genome BAM or a population VCF then costs the memory of one record,
+  where `read_bam` would hold every row at once. The index, the header and
+  the sequence name are checked when the stream is made, so a mistake is an
+  error there and not an empty stream later.
 - **`bl run --trace`** prints, after the run, one line per `|>` stage: the
   rows or items it was handed, what it passed on, and the time it took. The
   stage where a pipeline ran out of rows is marked, a stage that failed is
@@ -64,7 +68,10 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   above suggests.
 - **`index_file(path)`** writes the index a region read needs: `.bai` for a
   sorted BAM, `.fai` for FASTA, `.tbi` for bgzip-compressed VCF, BED and GFF.
-  It refuses unsorted input and plain gzip, and says which.
+  It refuses unsorted input and plain gzip, and says which. A `.bai` or
+  `.tbi` cannot address a position past 512 Mb, which wheat, barley and
+  several amphibian chromosomes exceed: for such a file it writes a `.csi`
+  instead, and `index_file(path, {format: "csi"})` asks for one outright.
 - **NIST StRD numerical verification suite (31 datasets, 29 of them through a builtin)**
   (`crates/bl-runtime/tests/nist_strd_tests.rs`, `tests/data/nist-strd/`), checking `mean()`,
   `stdev()`, `cor()`, `pearson_correlation()`, `anova()`, and `lm()` against NIST's certified

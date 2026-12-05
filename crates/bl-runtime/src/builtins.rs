@@ -2596,8 +2596,9 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             // one that will be written.
             if name == "index_file" {
                 if let Some(Value::Str(path)) = args.first() {
-                    let destination = bl_bio::region::index_destination(path)?;
-                    crate::policy::check_write_path("index_file()", &destination)?;
+                    for destination in bl_bio::region::index_destinations(path)? {
+                        crate::policy::check_write_path("index_file()", &destination)?;
+                    }
                 }
             }
             let result = bl_bio::call_bio_builtin(name, args);

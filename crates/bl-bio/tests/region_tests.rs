@@ -452,3 +452,300 @@ fn the_mitochondrion_under_its_other_name_is_pointed_out() {
     let wrong = message(read_vcf_region(&gz, "chrM:1-200"));
     assert!(wrong.contains("calls it 'MT'"), "{wrong}");
 }
+
+// ── Region streams ──────────────────────────────
+
+fn stream_of(name: &str, path: &str, region: Value) -> Vec<Value> {
+    let value = bl_bio::call_bio_builtin(name, vec![Value::Str(path.to_string()), region]).unwrap();
+    let Value::Stream(stream) = value else {
+        panic!(
+            "{name}() with a region should be a stream, got {}",
+            value.type_of()
+        );
+    };
+    std::iter::from_fn(|| stream.next()).collect()
+}
+
+fn region_record(region: &str) -> Value {
+    let mut map = bl_core::value::RecordMap::new();
+    map.insert("region".to_string(), Value::Str(region.to_string()));
+    Value::Record(map.into())
+}
+
+fn field(value: &Value, name: &str) -> Value {
+    match value {
+        Value::Record(map) => map
+            .get(name)
+            .cloned()
+            .unwrap_or_else(|| panic!("no field {name}")),
+        other => panic!("expected a record, got {}", other.type_of()),
+    }
+}
+
+#[test]
+fn a_bam_region_stream_yields_the_reads_the_region_table_holds() {
+    let dir = dir("bam_stream");
+    let bam = dir.join("reads.bam");
+    write_bam(&bam, true);
+    index_file(&s(&bam)).unwrap();
+    for region in [
+        "chr1:1000-1100",
+        "chr2:1-1",
+        "chr2:5,990-6,060",
+        "chr1",
+        "chr1:19000-19500",
+    ] {
+        let expected: Vec<String> = table(read_bam_region(&s(&bam), region).unwrap())
+            .rows
+            .iter()
+            .map(|r| text(&r[0]))
+            .collect();
+        for argument in [Value::Str(region.to_string()), region_record(region)] {
+            let got: Vec<String> = stream_of("bam", &s(&bam), argument)
+                .iter()
+                .map(|r| text(&field(r, "qname")))
+                .collect();
+            assert_eq!(got, expected, "{region}");
+        }
+    }
+    let wrong = message(bl_bio::call_bio_builtin(
+        "bam",
+        vec![Value::Str(s(&bam)), Value::Str("1:1-100".into())],
+    ));
+    assert!(wrong.contains("calls it 'chr1'"), "{wrong}");
+}
+
+#[test]
+fn tabular_region_streams_yield_the_rows_the_region_tables_hold() {
+    let dir = dir("tab_stream");
+    let mut vcf =
+        String::from("##fileformat=VCFv4.2\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n");
+    let mut bed = String::new();
+    let mut gff = String::from("##gff-version 3\n");
+    for chrom in ["chr1", "chr2"] {
+        for i in 0..3000 {
+            let at = 100 + i * 7;
+            vcf.push_str(&format!("{chrom}\t{at}\t.\tA\tG\t50\tPASS\tDP=10\n"));
+            bed.push_str(&format!("{chrom}\t{}\t{}\tf{i}\n", at - 1, at + 20));
+            gff.push_str(&format!(
+                "{chrom}\tsrc\tgene\t{at}\t{}\t.\t+\t.\tID=g{i}\n",
+                at + 20
+            ));
+        }
+    }
+    let vcf = indexed(&dir, "calls.vcf", &vcf);
+    let bed = indexed(&dir, "peaks.bed", &bed);
+    let gff = indexed(&dir, "genes.gff", &gff);
+    for region in [
+        "chr1:5000-5100",
+        "chr2:100-100",
+        "chr2",
+        "chr1:1-50",
+        "chr9:1-100",
+    ] {
+        let expected = positions(read_vcf_region(&vcf, region).unwrap());
+        let got: Vec<(String, i64)> = stream_of("vcf", &vcf, Value::Str(region.to_string()))
+            .iter()
+            .map(|v| match v {
+                Value::Variant(v) => (v.chrom.clone(), v.pos),
+                other => panic!("expected a variant, got {}", other.type_of()),
+            })
+            .collect();
+        assert_eq!(got, expected, "vcf {region}");
+
+        let rows = table(read_bed_region(&bed, region).unwrap());
+        let expected: Vec<i64> = rows.rows.iter().map(|r| int(&r[1])).collect();
+        let got: Vec<i64> = stream_of("bed", &bed, region_record(region))
+            .iter()
+            .map(|r| int(&field(r, "start")))
+            .collect();
+        assert_eq!(got, expected, "bed {region}");
+
+        let rows = table(read_gff_region(&gff, region).unwrap());
+        let start = rows.columns.iter().position(|c| c == "start").unwrap();
+        let expected: Vec<i64> = rows.rows.iter().map(|r| int(&r[start])).collect();
+        let got: Vec<i64> = stream_of("gff", &gff, Value::Str(region.to_string()))
+            .iter()
+            .map(|r| int(&field(r, "start")))
+            .collect();
+        assert_eq!(got, expected, "gff {region}");
+    }
+    // The same mistakes are caught before the stream is handed back.
+    let wrong = message(bl_bio::call_bio_builtin(
+        "vcf",
+        vec![Value::Str(vcf.clone()), Value::Str("1:5000-5100".into())],
+    ));
+    assert!(wrong.contains("calls it 'chr1'"), "{wrong}");
+}
+
+#[test]
+fn a_region_stream_reads_only_as_far_as_it_is_asked() {
+    // Whole-chromosome query, three records taken: the rest is never parsed,
+    // which is the difference from the table, which holds every row at once.
+    let dir = dir("lazy");
+    let mut vcf =
+        String::from("##fileformat=VCFv4.2\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n");
+    for i in 0..20000 {
+        vcf.push_str(&format!("chr1\t{}\t.\tA\tG\t50\tPASS\t.\n", 10 + i));
+    }
+    let gz = indexed(&dir, "big.vcf", &vcf);
+    let value =
+        bl_bio::call_bio_builtin("vcf", vec![Value::Str(gz), Value::Str("chr1".into())]).unwrap();
+    let Value::Stream(stream) = value else {
+        panic!()
+    };
+    let first: Vec<i64> = (0..3)
+        .map(|_| match stream.next() {
+            Some(Value::Variant(v)) => v.pos,
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(first, [10, 11, 12]);
+    assert!(!stream.is_exhausted());
+}
+
+#[test]
+fn a_fasta_region_stream_is_the_one_sequence_asked_for() {
+    let dir = dir("fasta_stream");
+    let fa = dir.join("ref.fa");
+    std::fs::write(&fa, ">chr1\nACGTACGTAC\nGGGGCCCC\n>chr2\nTTTT\n").unwrap();
+    index_file(&s(&fa)).unwrap();
+    let got = stream_of("fasta", &s(&fa), Value::Str("chr1:9-12".into()));
+    assert_eq!(got.len(), 1);
+    assert_eq!(format!("{}", field(&got[0], "seq")), "DNA(ACGG)");
+    assert_eq!(int(&field(&got[0], "length")), 4);
+}
+
+// ── Sequences longer than a tabix index can address ─────────────
+
+const PAST_TABIX: i64 = 600_000_000;
+
+#[test]
+fn a_position_past_512_mb_gets_a_csi_index_and_is_found_through_it() {
+    let dir = dir("long_vcf");
+    let mut vcf =
+        String::from("##fileformat=VCFv4.2\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n");
+    for at in [
+        100,
+        5_000,
+        536_870_000,
+        PAST_TABIX,
+        PAST_TABIX + 50,
+        900_000_000,
+    ] {
+        vcf.push_str(&format!("chr3H\t{at}\t.\tA\tG\t50\tPASS\t.\n"));
+    }
+    let plain = dir.join("barley.vcf");
+    std::fs::write(&plain, &vcf).unwrap();
+    let gz = format!("{}.gz", s(&plain));
+    bgzip_file(&s(&plain), &gz).unwrap();
+    let written = text(&index_file(&gz).unwrap());
+    assert_eq!(
+        written,
+        format!("{gz}.csi"),
+        "tabix cannot address {PAST_TABIX}"
+    );
+    assert!(!std::path::Path::new(&format!("{gz}.tbi")).exists());
+    let got = positions(read_vcf_region(&gz, "chr3H:599,999,990-600,000,060").unwrap());
+    assert_eq!(
+        got,
+        vec![
+            ("chr3H".to_string(), PAST_TABIX),
+            ("chr3H".to_string(), PAST_TABIX + 50)
+        ]
+    );
+    assert_eq!(
+        positions(read_vcf_region(&gz, "chr3H:1-200").unwrap()).len(),
+        1
+    );
+    assert_eq!(positions(read_vcf_region(&gz, "chr3H").unwrap()).len(), 6);
+}
+
+#[test]
+fn a_csi_index_can_be_asked_for_and_a_short_sequence_still_gets_tabix() {
+    let dir = dir("csi_asked");
+    let bed = "chr1\t10\t20\ta\nchr1\t500\t600\tb\n";
+    let gz = indexed(&dir, "small.bed", bed);
+    assert!(std::path::Path::new(&format!("{gz}.tbi")).exists());
+    std::fs::remove_file(format!("{gz}.tbi")).unwrap();
+    let mut options = bl_core::value::RecordMap::new();
+    options.insert("format".to_string(), Value::Str("csi".into()));
+    let written = bl_bio::call_bio_builtin(
+        "index_file",
+        vec![Value::Str(gz.clone()), Value::Record(options.into())],
+    )
+    .unwrap();
+    assert_eq!(text(&written), format!("{gz}.csi"));
+    assert_eq!(
+        table(read_bed_region(&gz, "chr1:501-510").unwrap())
+            .rows
+            .len(),
+        1
+    );
+
+    let mut options = bl_core::value::RecordMap::new();
+    options.insert("format".to_string(), Value::Str("cram".into()));
+    let wrong = message(bl_bio::call_bio_builtin(
+        "index_file",
+        vec![Value::Str(gz), Value::Record(options.into())],
+    ));
+    assert!(wrong.contains("format"), "{wrong}");
+}
+
+#[test]
+fn a_bam_with_a_sequence_past_512_mb_gets_a_csi_index() {
+    let dir = dir("long_bam");
+    let bam = dir.join("long.bam");
+    let header: sam::Header = "@HD\tVN:1.6\tSO:coordinate\n@SQ\tSN:chr3H\tLN:700000000\n"
+        .parse()
+        .unwrap();
+    let mut writer = noodles_bam::io::Writer::new(std::fs::File::create(&bam).unwrap());
+    writer.write_header(&header).unwrap();
+    for (i, at) in [
+        1_000usize,
+        536_870_900,
+        600_000_000,
+        600_000_020,
+        650_000_000,
+    ]
+    .iter()
+    .enumerate()
+    {
+        let record = sam::alignment::RecordBuf::builder()
+            .set_name(format!("r{i}"))
+            .set_flags(sam::alignment::record::Flags::empty())
+            .set_reference_sequence_id(0)
+            .set_alignment_start(Position::try_from(*at).unwrap())
+            .set_cigar(
+                [sam::alignment::record::cigar::Op::new(
+                    sam::alignment::record::cigar::op::Kind::Match,
+                    50,
+                )]
+                .into_iter()
+                .collect(),
+            )
+            .set_sequence(vec![b'A'; 50].into())
+            .set_quality_scores(vec![30; 50].into())
+            .build();
+        writer.write_alignment_record(&header, &record).unwrap();
+    }
+    writer.try_finish().unwrap();
+    let written = text(&index_file(&s(&bam)).unwrap());
+    assert_eq!(written, format!("{}.csi", s(&bam)));
+    let got: Vec<String> =
+        table(read_bam_region(&s(&bam), "chr3H:600,000,010-600,000,030").unwrap())
+            .rows
+            .iter()
+            .map(|r| text(&r[0]))
+            .collect();
+    assert_eq!(got, ["r2", "r3"]);
+    let streamed: Vec<String> = stream_of(
+        "bam",
+        &s(&bam),
+        Value::Str("chr3H:536,870,000-536,871,000".into()),
+    )
+    .iter()
+    .map(|r| text(&field(r, "qname")))
+    .collect();
+    assert_eq!(streamed, ["r1"]);
+}

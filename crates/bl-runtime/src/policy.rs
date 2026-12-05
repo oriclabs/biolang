@@ -536,7 +536,11 @@ impl Policy {
         // The second argument of these is a region such as `chr1:100-200`,
         // never a path. Read as one, a sequence named `C` is a drive letter
         // and one named `file` is a file: address.
-        let region_at = matches!(name, "read_bam" | "read_vcf" | "read_bed" | "read_gff" | "read_fasta").then_some(1);
+        let region_at = matches!(
+            name,
+            "read_bam" | "read_vcf" | "read_bed" | "read_gff" | "read_fasta" | "bam" | "vcf" | "bed" | "gff" | "fasta"
+        )
+        .then_some(1);
         for (position, arg) in args.iter().enumerate() {
             if region_at == Some(position) {
                 continue;

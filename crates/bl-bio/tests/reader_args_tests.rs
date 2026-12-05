@@ -52,21 +52,20 @@ fn a_valid_second_argument_gets_as_far_as_the_file() {
 }
 
 #[test]
-fn the_streaming_readers_refuse_a_region_and_name_the_reader_that_takes_one() {
-    for (short, long) in [
-        ("bam", "read_bam"),
-        ("vcf", "read_vcf"),
-        ("bed", "read_bed"),
-        ("gff", "read_gff"),
-        ("fasta", "read_fasta"),
-    ] {
-        let message = refusal(short, Value::Str("chr1:1-100".into()));
-        assert!(message.contains(&format!("{long}(")), "{short}: {message}");
-        let in_record = refusal(short, record("region", Value::Str("chr1:1-100".into())));
-        assert!(
-            in_record.contains(&format!("{long}(")),
-            "{short}: {in_record}"
-        );
+fn the_streaming_readers_take_a_region_and_get_as_far_as_the_file() {
+    for short in ["bam", "vcf", "bed", "gff", "fasta"] {
+        for second in [
+            Value::Str("chr1:1-100".into()),
+            record("region", Value::Str("chr1:1-100".into())),
+        ] {
+            let message = refusal(short, second);
+            assert!(
+                message.to_lowercase().contains("not found"),
+                "{short}: {message}"
+            );
+        }
+        let not_text = refusal(short, record("region", Value::Int(5)));
+        assert!(not_text.contains("region must be"), "{short}: {not_text}");
         let wrong_type = refusal(short, Value::Int(7));
         assert!(
             wrong_type.contains("second argument"),
@@ -83,13 +82,22 @@ fn the_streaming_readers_refuse_an_option_they_do_not_have() {
         let unknown = refusal(short, record("foo", Value::Bool(true)));
         assert!(unknown.contains("no option 'foo'"), "{short}: {unknown}");
         let not_a_flag = refusal(short, record("stream", Value::Str("no".into())));
-        assert!(not_a_flag.contains("stream must be true or false"), "{short}: {not_a_flag}");
+        assert!(
+            not_a_flag.contains("stream must be true or false"),
+            "{short}: {not_a_flag}"
+        );
         // The two modes still get as far as the file.
-        for mode in [record("stream", Value::Bool(false)), record("table", Value::Bool(true))] {
+        for mode in [
+            record("stream", Value::Bool(false)),
+            record("table", Value::Bool(true)),
+        ] {
             let message = refusal(short, mode);
             assert!(!message.contains("option"), "{short}: {message}");
         }
     }
     let not_a_flag = refusal("read_bed", record("stream", Value::Int(0)));
-    assert!(not_a_flag.contains("stream must be true or false"), "{not_a_flag}");
+    assert!(
+        not_a_flag.contains("stream must be true or false"),
+        "{not_a_flag}"
+    );
 }
