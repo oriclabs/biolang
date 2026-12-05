@@ -1,5 +1,6 @@
 pub mod ast;
 pub mod error;
+pub mod gc;
 pub mod hints;
 pub mod matrix;
 pub mod span;

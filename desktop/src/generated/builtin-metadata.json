@@ -6357,18 +6357,19 @@
     },
     {
       "name": "gc_content",
-      "signature": "gc_content(seq) → Float",
+      "signature": "gc_content(seq, {ambiguous}?) → Float",
       "category": "bio",
       "summary": "BioLang bio builtin.",
       "parameters": [
-        "seq"
+        "seq",
+        "{ambiguous}?"
       ],
       "returnType": "Float",
       "example": "dna\"ATCGCG\" |> gc_content()  # → 0.667",
       "arity": {
-        "kind": "exact",
+        "kind": "range",
         "minimum": 1,
-        "maximum": 1
+        "maximum": 2
       },
       "metadataQuality": "curated"
     },

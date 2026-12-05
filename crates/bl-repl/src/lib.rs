@@ -4040,7 +4040,7 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
     ),
     ("transcribe", "transcribe(dna) → RNA", "bio"),
     ("translate", "translate(rna|dna) → Protein", "bio"),
-    ("gc_content", "gc_content(seq) → Float", "bio"),
+    ("gc_content", "gc_content(seq, {ambiguous}?) → Float", "bio"),
     ("read_fasta", "read_fasta(path) → Table", "bio"),
     (
         "fasta_stats",

@@ -201,6 +201,22 @@ pub fn gc_content(seq: &str) -> f64 {
     gc_fraction(gc_counts(seq.as_bytes()))
 }
 
+/// G and C over the full length: every other letter, N and S included, counts
+/// as a base that is not GC. This is what a count of letters gives, and what
+/// Bioconductor's `letterFrequency(x, "GC", as.prob = TRUE)` returns, so it is
+/// the number to compare against an R pipeline. `gc_content()` is the better
+/// estimate of a sequence's composition.
+pub fn gc_content_of_length(seq: &str) -> f64 {
+    if seq.is_empty() {
+        return 0.0;
+    }
+    let gc = seq
+        .bytes()
+        .filter(|b| matches!(b.to_ascii_uppercase(), b'G' | b'C'))
+        .count();
+    gc as f64 / seq.len() as f64
+}
+
 /// How many bases are G or C, and how many have a GC state that is known at
 /// all: `(gc, known)`. Everything that reports a GC fraction counts with
 /// this, so a read, a window, a file and `gc_content()` cannot disagree

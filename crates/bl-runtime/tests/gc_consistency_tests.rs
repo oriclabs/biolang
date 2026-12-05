@@ -60,3 +60,61 @@ fn a_gc_window_is_over_the_known_bases_in_it() {
     let code = format!("gc_bias(\"{WITH_NS}\", 8) |> col(\"gc_fraction\") |> first()");
     assert_eq!(number(&code), 0.75);
 }
+
+// ── Counting the unknown bases, as Bioconductor's usual idiom does ──
+//
+// `letterFrequency(x, "GC", as.prob = TRUE)` in Biostrings is G and C over
+// the full width: N stays in the denominator and S is not counted. Someone
+// checking a BioLang result against an R pipeline needs that number too.
+
+#[test]
+fn gc_content_can_count_unknown_bases_in_the_length() {
+    assert_eq!(
+        number("gc_content(dna\"GGCANNNN\", {ambiguous: \"count\"})"),
+        0.375
+    );
+    assert_eq!(
+        number("gc_content(dna\"ATCGATCGATCGDDDD\", {ambiguous: \"count\"})"),
+        0.375
+    );
+    // S is not G or C to a count of letters.
+    assert_eq!(
+        number("gc_content(dna\"GCSS\", {ambiguous: \"count\"})"),
+        0.5
+    );
+    assert_eq!(
+        number("gc_content(dna\"NNNN\", {ambiguous: \"count\"})"),
+        0.0
+    );
+}
+
+#[test]
+fn removing_unknown_bases_is_the_default_and_can_be_named() {
+    assert_eq!(
+        number("gc_content(dna\"GGCANNNN\", {ambiguous: \"remove\"})"),
+        0.75
+    );
+    assert_eq!(number("gc_content(dna\"GGCANNNN\")"), 0.75);
+}
+
+fn refused(code: &str) -> String {
+    let tokens = bl_lexer::Lexer::new(code).tokenize().expect("lexes");
+    let parsed = bl_parser::Parser::new(tokens).parse().expect("parses");
+    match bl_runtime::Interpreter::new().run(&parsed.program) {
+        Ok(value) => panic!("{code}\nreturned {value}"),
+        Err(error) => error.to_string(),
+    }
+}
+
+#[test]
+fn a_misspelled_option_is_an_error_not_the_default() {
+    let unknown_value = refused("gc_content(dna\"GGCA\", {ambiguous: \"weighted\"})");
+    assert!(
+        unknown_value.contains("\"remove\" or \"count\""),
+        "{unknown_value}"
+    );
+    let unknown_key = refused("gc_content(dna\"GGCA\", {ambigous: \"count\"})");
+    assert!(unknown_key.contains("ambigous"), "{unknown_key}");
+    let not_a_record = refused("gc_content(dna\"GGCA\", \"count\")");
+    assert!(not_a_record.contains("ambiguous"), "{not_a_record}");
+}

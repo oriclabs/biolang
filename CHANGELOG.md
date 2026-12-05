@@ -11,6 +11,14 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [1.7.2] - 2026-12-05
 
+### Added
+
+- **`gc_content(seq, {ambiguous: "count"})`** returns G and C over the full
+  length, counting `N` and every other letter as a base that is not GC. This
+  is the value Bioconductor's `letterFrequency(x, "GC", as.prob = TRUE)`
+  gives, for checking a result against an R pipeline. The default,
+  `{ambiguous: "remove"}`, is unchanged.
+
 ### Changed
 
 - **`gc_content()` now computes GC over bases with known GC state:

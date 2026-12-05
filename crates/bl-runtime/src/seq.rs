@@ -25,7 +25,7 @@ pub fn seq_builtin_list() -> Vec<(&'static str, Arity)> {
         ("translate", Arity::Exact(1)),
         ("reverse_complement", Arity::Exact(1)),
         ("complement", Arity::Exact(1)),
-        ("gc_content", Arity::Exact(1)),
+        ("gc_content", Arity::Range(1, 2)),
         ("base_counts", Arity::Exact(1)),
         ("subseq", Arity::Range(2, 3)),
         ("find_motif", Arity::Exact(2)),
@@ -211,9 +211,10 @@ pub fn call_seq_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         },
         "gc_content" => {
             let seq = require_nucleic(&args[0], "gc_content")?;
-            Ok(Value::Float(bl_core::bio_core::seq_ops::gc_content(
+            Ok(Value::Float(bl_core::gc::gc_content_with(
                 &seq.data,
-            )))
+                args.get(1),
+            )?))
         }
         "base_counts" => builtin_base_counts(&args[0]),
         "subseq" => {

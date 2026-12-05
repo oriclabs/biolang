@@ -20,7 +20,7 @@ pub fn bio_builtin_list() -> Vec<(&'static str, Arity)> {
         ("translate", Arity::Exact(1)),
         ("reverse_complement", Arity::Exact(1)),
         ("complement", Arity::Exact(1)),
-        ("gc_content", Arity::Exact(1)),
+        ("gc_content", Arity::Range(1, 2)),
         ("subseq", Arity::Range(2, 3)),
         ("find_motif", Arity::Exact(2)),
         ("kmers", Arity::Exact(2)),
@@ -169,7 +169,10 @@ pub fn call_bio_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         },
         "gc_content" => {
             let seq = require_nucleic(&args[0], "gc_content")?;
-            Ok(Value::Float(bio_core::seq_ops::gc_content(&seq.data)))
+            Ok(Value::Float(bl_core::gc::gc_content_with(
+                &seq.data,
+                args.get(1),
+            )?))
         }
         "subseq" => {
             let seq_val = &args[0];

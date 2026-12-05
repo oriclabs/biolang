@@ -79,6 +79,13 @@ value to a string — it is not R's structure display; use `glimpse()` for that.
 `gc_content`, `reverse_complement`, and `translate` defined on it. You do not
 need Biostrings or Biopython to do the obvious things.
 
+**`gc_content` leaves out bases that are not known.** It is GC over the A, C,
+G, T, S and W in the sequence, as Biopython's `gc_fraction` is, so a contig
+that is half `N` reports the GC of the half that was sequenced. Biostrings'
+`letterFrequency(x, "GC", as.prob = TRUE)` divides by the full width. When you
+are checking a number against an R pipeline, `gc_content(seq, {ambiguous:
+"count"})` gives that one.
+
 **There is no `<-`.** Bindings use `let`, and `const` for values that must not
 change.
 
