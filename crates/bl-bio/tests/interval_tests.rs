@@ -80,3 +80,59 @@ fn test_flank() {
         panic!("expected Table");
     }
 }
+
+// ── warnings for inputs that cannot mean what was intended ──────────
+
+fn named(chrom_column: &str, rows: &[(&str, i64, i64)]) -> bl_core::value::Table {
+    bl_core::value::Table::new(
+        vec![chrom_column.to_string(), "start".to_string(), "end".to_string()],
+        rows.iter()
+            .map(|(c, s, e)| vec![Value::Str(c.to_string()), Value::Int(*s), Value::Int(*e)])
+            .collect(),
+    )
+}
+
+fn warnings(a: &bl_core::value::Table, b: &bl_core::value::Table) -> Vec<String> {
+    bl_bio::intervals::mismatch_warnings("intersect", a, 0, b, 0)
+}
+
+#[test]
+fn a_chr_prefix_on_one_side_only_is_warned_about() {
+    let with = named("chrom", &[("chr1", 0, 10), ("chr2", 5, 9), ("chrX", 1, 2), ("chrY", 1, 2)]);
+    let without = named("chrom", &[("1", 0, 10), ("X", 3, 4)]);
+    let found = warnings(&with, &without);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(found[0].contains("chr1, chr2, chrX, ..."), "{}", found[0]);
+    assert!(found[0].contains("the second has 1, X."), "{}", found[0]);
+    assert!(found[0].contains("strip_chr()"), "{}", found[0]);
+    assert_eq!(warnings(&without, &with).len(), 1);
+}
+
+#[test]
+fn tables_that_agree_or_merely_differ_are_not_warned_about() {
+    let a = named("chrom", &[("chr1", 0, 10), ("chr2", 0, 10)]);
+    // Shares a name.
+    assert!(warnings(&a, &named("chrom", &[("chr2", 0, 5), ("chrM", 0, 5)])).is_empty());
+    // About different chromosomes altogether: no overlap, and no mistake.
+    assert!(warnings(&a, &named("chrom", &[("chr7", 0, 5)])).is_empty());
+    assert!(warnings(&a, &named("chrom", &[("7", 0, 5)])).is_empty());
+    // One name agrees and another differs only by prefix: the data are mixed, not mismatched.
+    assert!(warnings(&a, &named("chrom", &[("chr1", 0, 5), ("2", 0, 5)])).is_empty());
+    // Nothing to compare.
+    assert!(warnings(&a, &named("chrom", &[])).is_empty());
+}
+
+#[test]
+fn bed_columns_against_gff_columns_are_warned_about() {
+    let bed = named("chrom", &[("chr1", 99, 200)]);
+    let gff = named("seqid", &[("chr1", 100, 200)]);
+    let found = warnings(&bed, &gff);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(found[0].contains("first table has BED columns and the second has GFF columns"), "{}", found[0]);
+    assert!(found[0].contains("off by one"), "{}", found[0]);
+    assert!(warnings(&gff, &bed)[0].contains("first table has GFF columns"));
+    assert!(warnings(&gff, &gff).is_empty());
+    assert!(warnings(&bed, &bed).is_empty());
+    // Both mistakes at once are both reported.
+    assert_eq!(warnings(&bed, &named("seqid", &[("1", 100, 200)])).len(), 2);
+}

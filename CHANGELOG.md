@@ -38,6 +38,14 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   starting point and 25 from the farther one, to between 6.6 and 11 matching
   digits. A search that ends on a flat region, or finds no minimum, is an
   error that says so, not a result.
+- **Warnings for interval inputs that cannot mean what was intended.**
+  `intersect`, `subtract`, `closest` and `bulk_overlaps` warn when one input
+  says `chr1` and the other `1`, so that nothing can overlap, and the first
+  three warn when one table has BED columns and the other GFF columns, whose
+  starts differ by one for the same base. Each warning is printed once per
+  run and results are unchanged. The convention is read from the column
+  names `read_bed` and `read_gff` produce, so a table whose columns were
+  renamed is not judged.
 - **`index_file(path)`** writes the index a region read needs: `.bai` for a
   sorted BAM, `.fai` for FASTA, `.tbi` for bgzip-compressed VCF, BED and GFF.
   It refuses unsorted input and plain gzip, and says which.

@@ -3658,6 +3658,26 @@ fn builtin_bulk_overlaps(args: &[Value]) -> Result<Value> {
             )
         })?;
 
+    // `chr1` in the tree and `1` in the queries overlap nothing, silently.
+    #[cfg(feature = "native")]
+    {
+        let tree_names: std::collections::BTreeSet<&str> =
+            chrom_data.keys().map(|name| name.as_str()).collect();
+        let query_names: std::collections::BTreeSet<&str> = queries
+            .rows
+            .iter()
+            .filter_map(|row| match &row[q_chrom_idx] {
+                Value::Str(name) => Some(name.as_str()),
+                _ => None,
+            })
+            .collect();
+        bl_bio::intervals::warn_once(
+            bl_bio::intervals::name_mismatch("bulk_overlaps", &tree_names, &query_names)
+                .into_iter()
+                .collect(),
+        );
+    }
+
     // Pre-extract native arrays per chromosome for zero-overhead inner loop
     let mut native_chroms: std::collections::HashMap<&str, (Vec<i64>, Vec<i64>)> =
         std::collections::HashMap::new();

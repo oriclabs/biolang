@@ -52,6 +52,94 @@ fn get_interval_cols(table: &Table, func: &str) -> Result<(usize, usize, usize)>
     }
 }
 
+/// What is suspicious about combining two interval tables, in words a user can
+/// act on. Empty when nothing is.
+///
+/// Two mistakes are caught, both of which otherwise produce a plausible wrong
+/// answer instead of an error:
+///
+/// - one table says `chr1` where the other says `1`, so nothing overlaps;
+/// - one table has BED columns and the other GFF columns, whose starts differ
+///   by one for the same base.
+///
+/// The convention is read from the column names the readers produce (`chrom`
+/// from `read_bed`, `seqid` from `read_gff`), which survive `filter`, `sort`
+/// and `mutate`. A table whose columns were renamed is not judged.
+pub fn mismatch_warnings(func: &str, a: &Table, aci: usize, b: &Table, bci: usize) -> Vec<String> {
+    let mut warnings = Vec::new();
+    let a_names = distinct_names(a, aci);
+    let b_names = distinct_names(b, bci);
+    if let Some(warning) = name_mismatch(func, &a_names, &b_names) {
+        warnings.push(warning);
+    }
+    let style = |table: &Table, ci: usize| match table.columns[ci].as_str() {
+        "chrom" => Some("BED"),
+        "seqid" => Some("GFF"),
+        _ => None,
+    };
+    if let (Some(first), Some(second)) = (style(a, aci), style(b, bci)) {
+        if first != second {
+            warnings.push(format!(
+                "{func}(): the first table has {first} columns and the second has {second} columns. BED starts count from 0 and leave the end out; GFF starts count from 1 and include the end, so the same base has a start one apart in the two and overlaps at the edges will be off by one. Put both tables in one convention first (for GFF to BED, subtract 1 from start)."
+            ));
+        }
+    }
+    warnings
+}
+
+fn distinct_names(table: &Table, ci: usize) -> std::collections::BTreeSet<&str> {
+    table
+        .rows
+        .iter()
+        .filter_map(|row| match &row[ci] {
+            Value::Str(s) => Some(s.as_str()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// A warning when two sets of sequence names share nothing as written but
+/// would if one side dropped or gained a `chr` prefix. Two sets that are
+/// simply about different chromosomes are not a mistake.
+pub fn name_mismatch(
+    func: &str,
+    a: &std::collections::BTreeSet<&str>,
+    b: &std::collections::BTreeSet<&str>,
+) -> Option<String> {
+    if a.is_empty() || b.is_empty() || a.iter().any(|name| b.contains(name)) {
+        return None;
+    }
+    let bare = |name: &str| name.strip_prefix("chr").unwrap_or(name).to_string();
+    let b_bare: std::collections::BTreeSet<String> = b.iter().map(|n| bare(n)).collect();
+    if !a.iter().any(|name| b_bare.contains(&bare(name))) {
+        return None;
+    }
+    let sample = |names: &std::collections::BTreeSet<&str>| {
+        let shown: Vec<&str> = names.iter().take(3).copied().collect();
+        let more = if names.len() > shown.len() { ", ..." } else { "" };
+        format!("{}{more}", shown.join(", "))
+    };
+    Some(format!(
+        "{func}(): the two inputs name no sequence the same way: the first has {}, the second has {}. Nothing will overlap. Make them agree with strip_chr() or add_chr() on one side.",
+        sample(a),
+        sample(b)
+    ))
+}
+
+/// Print each distinct warning once per run: a call inside a loop would
+/// otherwise repeat it for every iteration.
+pub fn warn_once(warnings: Vec<String>) {
+    static SEEN: std::sync::OnceLock<std::sync::Mutex<std::collections::HashSet<String>>> =
+        std::sync::OnceLock::new();
+    let seen = SEEN.get_or_init(Default::default);
+    for warning in warnings {
+        let fresh = seen.lock().map(|mut set| set.insert(warning.clone())).unwrap_or(true);
+        if fresh {
+            eprintln!("\x1b[33mWarning:\x1b[0m {warning}");
+        }
+    }
+}
+
 /// Extract interval data from a row.
 fn row_interval(row: &[Value], ci: usize, si: usize, ei: usize) -> Option<(String, i64, i64)> {
     let chrom = match &row[ci] {
@@ -113,6 +201,7 @@ fn builtin_intersect(args: Vec<Value>) -> Result<Value> {
     let b = require_table(&args[1], "intersect")?;
     let (aci, asi, aei) = get_interval_cols(a, "intersect")?;
     let (bci, bsi, bei) = get_interval_cols(b, "intersect")?;
+    warn_once(mismatch_warnings("intersect", a, aci, b, bci));
 
     let b_intervals = table_to_intervals(b, bci, bsi, bei);
 
@@ -150,6 +239,7 @@ fn builtin_subtract(args: Vec<Value>) -> Result<Value> {
     let b = require_table(&args[1], "subtract")?;
     let (aci, asi, aei) = get_interval_cols(a, "subtract")?;
     let (bci, bsi, bei) = get_interval_cols(b, "subtract")?;
+    warn_once(mismatch_warnings("subtract", a, aci, b, bci));
 
     let b_intervals = table_to_intervals(b, bci, bsi, bei);
 
@@ -176,6 +266,7 @@ fn builtin_closest(args: Vec<Value>) -> Result<Value> {
     let b = require_table(&args[1], "closest")?;
     let (aci, asi, aei) = get_interval_cols(a, "closest")?;
     let (bci, bsi, bei) = get_interval_cols(b, "closest")?;
+    warn_once(mismatch_warnings("closest", a, aci, b, bci));
 
     let a_intervals = table_to_intervals(a, aci, asi, aei);
     let b_intervals = table_to_intervals(b, bci, bsi, bei);

@@ -203,3 +203,25 @@ fn trace_still_reports_when_the_script_fails() {
     assert!(failed.contains("failed"), "{report}");
     assert!(!report.contains("len()  "), "a stage after the failure never ran:\n{report}");
 }
+
+#[test]
+fn mismatched_interval_tables_are_warned_about_once() {
+    let directory = tempfile::tempdir().unwrap();
+    fs::write(directory.path().join("peaks.bed"), "chr1\t99\t200\nchr2\t10\t20\n").unwrap();
+    fs::write(
+        directory.path().join("genes.gff"),
+        "##gff-version 3\n1\tsrc\tgene\t100\t500\t.\t+\t.\tID=g1\n",
+    )
+    .unwrap();
+    let script = "let peaks = read_bed(\"peaks.bed\")\nlet genes = read_gff(\"genes.gff\")\n\
+                  println(nrow(intersect(peaks, genes)))\nprintln(nrow(intersect(peaks, genes)))\n\
+                  println(nrow(intersect(peaks, peaks)))\n";
+    fs::write(directory.path().join("p.bl"), script).unwrap();
+    let output = bl(directory.path()).args(["run", "p.bl"]).output().unwrap();
+    let errors = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert_eq!(output.status.code(), Some(0), "{errors}");
+    assert_eq!(String::from_utf8_lossy(&output.stdout).split_whitespace().collect::<Vec<_>>(), ["0", "0", "2"]);
+    assert_eq!(errors.matches("name no sequence the same way").count(), 1, "{errors}");
+    assert!(errors.contains("the first has chr1, chr2, the second has 1."), "{errors}");
+    assert_eq!(errors.matches("BED columns and the second has GFF columns").count(), 1, "{errors}");
+}
