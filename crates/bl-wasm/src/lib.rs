@@ -1753,6 +1753,16 @@ pub fn format(source: &str, indent: usize) -> String {
     bl_fmt::format_source(source, options)
 }
 
+/// The language's reserved words, as a JSON array.
+///
+/// A page that decides what it can run before the interpreter has loaded has
+/// to tell `unless (x)` from a call to a function named `unless`. It kept its
+/// own list of keywords for that, which fell behind the lexer's.
+#[wasm_bindgen]
+pub fn list_keywords() -> String {
+    serde_json::json!(bl_lexer::TokenKind::KEYWORDS).to_string()
+}
+
 /// Quality metrics for a sequencing file preview, as JSON.
 ///
 /// Returns `null` when the format has no metrics or the sample is unusable.
@@ -1847,5 +1857,15 @@ mod variable_inspector_tests {
         let page = variable_page("sequence", &Value::Str(text), 0, 2);
         assert_eq!(page["rows"].as_array().unwrap().len(), 2);
         assert_eq!(page["rows"][0][1].as_str().unwrap().len(), 240);
+    }
+}
+
+#[cfg(test)]
+mod keyword_list_tests {
+    #[test]
+    fn the_browser_build_publishes_the_lexers_keywords() {
+        let listed: Vec<String> = serde_json::from_str(&super::list_keywords()).unwrap();
+        assert!(listed.iter().any(|word| word == "unless"));
+        assert_eq!(listed.len(), bl_lexer::TokenKind::KEYWORDS.len());
     }
 }

@@ -145,58 +145,72 @@ pub enum TokenKind {
     Eof,
 }
 
-impl TokenKind {
-    pub fn keyword_from_str(s: &str) -> Option<TokenKind> {
-        match s {
-            "let" => Some(TokenKind::Let),
-            "fn" => Some(TokenKind::Fn),
-            "if" => Some(TokenKind::If),
-            "else" => Some(TokenKind::Else),
-            "for" => Some(TokenKind::For),
-            "in" => Some(TokenKind::In),
-            "while" => Some(TokenKind::While),
-            "break" => Some(TokenKind::Break),
-            "continue" => Some(TokenKind::Continue),
-            "match" => Some(TokenKind::Match),
-            "return" => Some(TokenKind::Return),
-            "assert" => Some(TokenKind::Assert),
-            "try" => Some(TokenKind::Try),
-            "catch" => Some(TokenKind::Catch),
-            "pipeline" => Some(TokenKind::Pipeline),
-            "import" => Some(TokenKind::Import),
-            "true" => Some(TokenKind::True),
-            "false" => Some(TokenKind::False),
-            "nil" => Some(TokenKind::Nil),
-            "yield" => Some(TokenKind::Yield),
-            "enum" => Some(TokenKind::Enum),
-            "struct" => Some(TokenKind::Struct),
-            "async" => Some(TokenKind::Async),
-            "await" => Some(TokenKind::Await),
-            "trait" => Some(TokenKind::Trait),
-            "impl" => Some(TokenKind::Impl),
-            "const" => Some(TokenKind::Const),
-            "with" => Some(TokenKind::With),
-            "then" => Some(TokenKind::Then),
-            "unless" => Some(TokenKind::Unless),
-            "guard" => Some(TokenKind::Guard),
-            "do" => Some(TokenKind::Do),
-            "end" => Some(TokenKind::End),
-            "when" => Some(TokenKind::When),
-            "defer" => Some(TokenKind::Defer),
-            "as" => Some(TokenKind::As),
-            "stage" => Some(TokenKind::Stage),
-            "parallel" => Some(TokenKind::Parallel),
-            "not" => Some(TokenKind::Not),
-            "from" => Some(TokenKind::From),
-            "given" => Some(TokenKind::Given),
-            "otherwise" => Some(TokenKind::Otherwise),
-            "retry" => Some(TokenKind::Retry),
-            "where" => Some(TokenKind::Where),
-            "into" => Some(TokenKind::Into),
-            "and" => Some(TokenKind::And),
-            "or" => Some(TokenKind::Or),
-            _ => None,
+/// Declares the reserved words once, as both the lexer's lookup and a list
+/// that can be read. They were a `match` here and a second list wherever
+/// something else had to know what a keyword is; the second list fell behind.
+macro_rules! keywords {
+    ($($word:literal => $kind:ident,)*) => {
+        /// Every reserved word, in the order declared.
+        pub const KEYWORDS: &'static [&'static str] = &[$($word),*];
+
+        pub fn keyword_from_str(s: &str) -> Option<TokenKind> {
+            match s {
+                $($word => Some(TokenKind::$kind),)*
+                _ => None,
+            }
         }
+    };
+}
+
+impl TokenKind {
+    keywords! {
+        "let" => Let,
+        "fn" => Fn,
+        "if" => If,
+        "else" => Else,
+        "for" => For,
+        "in" => In,
+        "while" => While,
+        "break" => Break,
+        "continue" => Continue,
+        "match" => Match,
+        "return" => Return,
+        "assert" => Assert,
+        "try" => Try,
+        "catch" => Catch,
+        "pipeline" => Pipeline,
+        "import" => Import,
+        "true" => True,
+        "false" => False,
+        "nil" => Nil,
+        "yield" => Yield,
+        "enum" => Enum,
+        "struct" => Struct,
+        "async" => Async,
+        "await" => Await,
+        "trait" => Trait,
+        "impl" => Impl,
+        "const" => Const,
+        "with" => With,
+        "then" => Then,
+        "unless" => Unless,
+        "guard" => Guard,
+        "do" => Do,
+        "end" => End,
+        "when" => When,
+        "defer" => Defer,
+        "as" => As,
+        "stage" => Stage,
+        "parallel" => Parallel,
+        "not" => Not,
+        "from" => From,
+        "given" => Given,
+        "otherwise" => Otherwise,
+        "retry" => Retry,
+        "where" => Where,
+        "into" => Into,
+        "and" => And,
+        "or" => Or,
     }
 }
 
@@ -311,5 +325,30 @@ impl fmt::Display for TokenKind {
             TokenKind::Newline => write!(f, "\\n"),
             TokenKind::Eof => write!(f, "EOF"),
         }
+    }
+}
+
+#[cfg(test)]
+mod keyword_tests {
+    use super::TokenKind;
+
+    #[test]
+    fn the_list_and_the_lexer_agree() {
+        assert!(TokenKind::KEYWORDS.len() > 40);
+        for word in TokenKind::KEYWORDS {
+            assert!(TokenKind::keyword_from_str(word).is_some(), "{word}");
+        }
+        for word in ["let", "unless", "guard", "when", "pipeline", "otherwise"] {
+            assert!(TokenKind::KEYWORDS.contains(&word), "{word}");
+        }
+        assert!(TokenKind::keyword_from_str("println").is_none());
+        let mut sorted: Vec<&str> = TokenKind::KEYWORDS.to_vec();
+        sorted.sort_unstable();
+        sorted.dedup();
+        assert_eq!(
+            sorted.len(),
+            TokenKind::KEYWORDS.len(),
+            "a word is listed twice"
+        );
     }
 }
