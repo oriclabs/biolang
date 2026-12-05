@@ -225,3 +225,19 @@ fn mismatched_interval_tables_are_warned_about_once() {
     assert!(errors.contains("the first has chr1, chr2, the second has 1."), "{errors}");
     assert_eq!(errors.matches("BED columns and the second has GFF columns").count(), 1, "{errors}");
 }
+
+#[test]
+fn bed_intersect_warns_about_a_chr_prefix_on_one_side() {
+    let directory = tempfile::tempdir().unwrap();
+    fs::write(directory.path().join("a.bed"), "chr1\t99\t200\n").unwrap();
+    fs::write(directory.path().join("b.bed"), "1\t99\t200\n").unwrap();
+    let script = "let a = read_bed(\"a.bed\")\nlet b = read_bed(\"b.bed\")\n\
+                  println(nrow(bed_intersect(a, b)))\nprintln(nrow(bed_intersect(a, a)))\n";
+    fs::write(directory.path().join("p.bl"), script).unwrap();
+    let output = bl(directory.path()).args(["run", "p.bl"]).output().unwrap();
+    let errors = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert_eq!(output.status.code(), Some(0), "{errors}");
+    assert_eq!(String::from_utf8_lossy(&output.stdout).split_whitespace().collect::<Vec<_>>(), ["0", "1"]);
+    assert_eq!(errors.matches("bed_intersect(): the two inputs name no sequence the same way").count(), 1, "{errors}");
+    assert!(errors.contains("strip_chr()"), "{errors}");
+}

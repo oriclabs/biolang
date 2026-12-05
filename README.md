@@ -54,9 +54,10 @@ Release archives, building from source and checking a download: [Installing BioL
   natively and through the WebAssembly build the website serves.
 - **18 tasks written three times**, in BioLang, in Python with BioPython and in R with
   Bioconductor, with the three outputs compared: floats to 1e-6, integers and strings exactly.
-- **Statistics checked against NIST's reference datasets.** `mean`, `stdev`, `anova` and `lm`
-  are compared with the certified values of 29 [NIST StRD](https://www.itl.nist.gov/div898/strd/)
-  datasets on every commit. Agreement runs from 12 or more digits on the ordinary datasets
+- **Statistics checked against NIST's reference datasets.** `mean`, `stdev`, `anova`, `lm` and
+  `nls` are compared with the certified values of 56 of the 58
+  [NIST StRD](https://www.itl.nist.gov/div898/strd/) datasets on every commit. Agreement runs
+  from 12 or more digits on the ordinary datasets, through 6.6 to 11 on the nonlinear fits,
   down to 2.5 on the three NIST built to break double-precision arithmetic.
 - **File readers tested on the awkward cases in the format specifications**: SAM and BAM,
   VCF, GFF3, BED, FASTA and FASTQ, including multi-member gzip, every CIGAR operation and

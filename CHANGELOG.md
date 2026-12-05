@@ -39,9 +39,9 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   digits. A search that ends on a flat region, or finds no minimum, is an
   error that says so, not a result.
 - **Warnings for interval inputs that cannot mean what was intended.**
-  `intersect`, `subtract`, `closest` and `bulk_overlaps` warn when one input
-  says `chr1` and the other `1`, so that nothing can overlap, and the first
-  three warn when one table has BED columns and the other GFF columns, whose
+  `intersect`, `subtract`, `closest`, `bulk_overlaps` and the two-table
+  `bed_*` functions warn when one input says `chr1` and the other `1`, so
+  that nothing can overlap, and the first three warn when one table has BED columns and the other GFF columns, whose
   starts differ by one for the same base. Each warning is printed once per
   run and results are unchanged. The convention is read from the column
   names `read_bed` and `read_gff` produce, so a table whose columns were
