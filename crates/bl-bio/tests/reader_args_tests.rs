@@ -1,0 +1,76 @@
+//! A reader's second argument is a mode or a region. Anything else used to be
+//! ignored, which turned a typo in a region into a read of the whole file.
+
+use bl_bio::call_bio_builtin;
+use bl_core::value::{RecordMap, Value};
+
+fn record(key: &str, value: Value) -> Value {
+    let mut map = RecordMap::new();
+    map.insert(key.to_string(), value);
+    Value::Record(map.into())
+}
+
+fn refusal(name: &str, second: Value) -> String {
+    match call_bio_builtin(name, vec![Value::Str("no-such-file.dat".into()), second]) {
+        Ok(_) => panic!("{name}() accepted its second argument"),
+        Err(e) => e.to_string(),
+    }
+}
+
+#[test]
+fn a_second_argument_that_is_neither_mode_nor_region_is_an_error() {
+    for reader in ["read_bam", "read_vcf", "read_bed", "read_gff", "read_fasta"] {
+        let typo = refusal(reader, record("reg", Value::Str("chr1:1-100".into())));
+        assert!(
+            typo.contains("reg") && typo.contains("region"),
+            "{reader}: {typo}"
+        );
+        let number = refusal(reader, record("region", Value::Int(123)));
+        assert!(number.contains("region must be"), "{reader}: {number}");
+        let wrong_type = refusal(reader, Value::Int(42));
+        assert!(
+            wrong_type.contains("second argument"),
+            "{reader}: {wrong_type}"
+        );
+    }
+}
+
+#[test]
+fn a_valid_second_argument_gets_as_far_as_the_file() {
+    for second in [
+        Value::Str("table".into()),
+        Value::Str("chr1:1-100".into()),
+        record("region", Value::Str("chr1".into())),
+        record("stream", Value::Bool(false)),
+    ] {
+        let message = refusal("read_bed", second);
+        assert!(
+            message.to_lowercase().contains("not found") || message.contains("cannot open"),
+            "{message}"
+        );
+    }
+}
+
+#[test]
+fn the_streaming_readers_refuse_a_region_and_name_the_reader_that_takes_one() {
+    for (short, long) in [
+        ("bam", "read_bam"),
+        ("vcf", "read_vcf"),
+        ("bed", "read_bed"),
+        ("gff", "read_gff"),
+        ("fasta", "read_fasta"),
+    ] {
+        let message = refusal(short, Value::Str("chr1:1-100".into()));
+        assert!(message.contains(&format!("{long}(")), "{short}: {message}");
+        let in_record = refusal(short, record("region", Value::Str("chr1:1-100".into())));
+        assert!(
+            in_record.contains(&format!("{long}(")),
+            "{short}: {in_record}"
+        );
+        let wrong_type = refusal(short, Value::Int(7));
+        assert!(
+            wrong_type.contains("second argument"),
+            "{short}: {wrong_type}"
+        );
+    }
+}

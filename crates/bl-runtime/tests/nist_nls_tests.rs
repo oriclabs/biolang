@@ -384,3 +384,34 @@ fn report() {
         }
     }
 }
+
+#[test]
+fn a_mistake_on_one_branch_of_the_model_is_an_error_not_a_fit() {
+    // The branch is only reached once the search moves past a = 1.5.
+    let code = "nls([1.0, 2.0, 3.0, 4.0], [2.0, 4.0, 6.0, 8.0], \
+                |x, p| if p.a > 1.5 { no_such_function(x) } else { p.a * x }, {a: 1.0})";
+    let error = run(code).unwrap_err();
+    assert!(error.contains("no_such_function"), "{error}");
+}
+
+#[test]
+fn options_and_data_that_are_not_finite_are_refused() {
+    let fit = |extra: &str, y: &str| {
+        run(&format!(
+            "nls([1.0, 2.0, 3.0, 4.0], {y}, |x, p| p.a * x, {{a: 1.0}}{extra})"
+        ))
+    };
+    let y = "[2.0, 4.0, 6.0, 8.0]";
+    assert!(fit("", y).is_ok());
+    let tol = fit(", {tol: exp(1000.0)}", y).unwrap_err();
+    assert!(tol.contains("tol must be"), "{tol}");
+    let zero = fit(", {tol: 0}", y).unwrap_err();
+    assert!(zero.contains("tol must be"), "{zero}");
+    let iterations = fit(", {max_iter: exp(1000.0)}", y).unwrap_err();
+    assert!(iterations.contains("max_iter must be"), "{iterations}");
+    let data = fit("", "[2.0, exp(1000.0), 6.0, 8.0]").unwrap_err();
+    assert!(
+        data.contains("y must be finite") && data.contains("y[1]"),
+        "{data}"
+    );
+}

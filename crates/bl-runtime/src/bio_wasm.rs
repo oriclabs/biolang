@@ -259,8 +259,7 @@ fn parse_bed(args: Vec<Value>) -> Result<Value> {
         let line = line.trim();
         if line.is_empty()
             || line.starts_with('#')
-            || line.starts_with("track")
-            || line.starts_with("browser")
+            || bl_core::bio_core::bed_header::is_bed_header_line(line)
         {
             continue;
         }

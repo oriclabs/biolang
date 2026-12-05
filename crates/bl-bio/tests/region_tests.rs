@@ -350,3 +350,105 @@ fn an_index_is_refused_for_files_that_cannot_be_seeked_into() {
     let no_index = message(read_vcf_region(&gz, "chr1:1-1000"));
     assert!(no_index.contains("index_file("), "{no_index}");
 }
+
+#[test]
+fn compressing_a_file_onto_itself_is_refused_and_leaves_it_whole() {
+    let dir = dir("bgzip_same");
+    let path = dir.join("calls.vcf");
+    std::fs::write(&path, "##fileformat=VCFv4.2\nchr1\t1\t.\tA\tG\t.\t.\t.\n").unwrap();
+    let before = std::fs::read(&path).unwrap();
+    assert!(bgzip_file(&s(&path), &s(&path)).is_err());
+    // The same file by another spelling.
+    let other = dir.join(".").join("calls.vcf");
+    assert!(bgzip_file(&s(&path), &s(&other)).is_err());
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+}
+
+#[test]
+fn a_sequence_named_like_a_header_keyword_is_still_a_record() {
+    let dir = dir("track_contig");
+    let bed = "track name=demo\nbrowser position chr1\ntrack1\t0\t10\ta\nbrowserX\t5\t9\tb\n";
+    let gz = indexed(&dir, "odd.bed", bed);
+    let whole = table(read_bed(&gz).unwrap());
+    assert_eq!(whole.rows.len(), 2, "{:?}", whole.rows);
+    assert_eq!(
+        table(read_bed_region(&gz, "track1:1-5").unwrap())
+            .rows
+            .len(),
+        1
+    );
+    assert_eq!(
+        table(read_bed_region(&gz, "browserX").unwrap()).rows.len(),
+        1
+    );
+}
+
+#[test]
+fn a_csi_index_serves_a_region_as_a_tabix_one_does() {
+    use noodles_csi::binning_index::index::header::Builder as HeaderBuilder;
+    use noodles_csi::binning_index::index::reference_sequence::bin::Chunk;
+    use noodles_csi::binning_index::index::reference_sequence::index::BinnedIndex;
+    use noodles_csi::binning_index::Indexer;
+    use std::io::BufRead;
+
+    let dir = dir("csi");
+    let mut vcf =
+        String::from("##fileformat=VCFv4.2\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n");
+    for chrom in ["chr1", "chr2"] {
+        for i in 0..2000 {
+            vcf.push_str(&format!("{chrom}\t{}\t.\tA\tG\t50\tPASS\t.\n", 10 + i * 5));
+        }
+    }
+    let plain = dir.join("calls.vcf");
+    std::fs::write(&plain, &vcf).unwrap();
+    let gz = format!("{}.gz", s(&plain));
+    bgzip_file(&s(&plain), &gz).unwrap();
+
+    // Build the .csi by hand; index_file() writes .tbi.
+    let names = ["chr1", "chr2"];
+    let header = HeaderBuilder::vcf()
+        .set_reference_sequence_names(names.iter().map(|n| (*n).into()).collect())
+        .build();
+    let mut indexer = Indexer::<BinnedIndex>::new(14, 5).set_header(header);
+    let mut reader = std::fs::File::open(&gz)
+        .map(noodles_bgzf::io::Reader::new)
+        .unwrap();
+    let mut line = String::new();
+    let mut from = reader.virtual_position();
+    loop {
+        line.clear();
+        if reader.read_line(&mut line).unwrap() == 0 {
+            break;
+        }
+        let to = reader.virtual_position();
+        if !line.starts_with('#') {
+            let fields: Vec<&str> = line.split('\t').collect();
+            let id = names.iter().position(|n| *n == fields[0]).unwrap();
+            let pos = Position::try_from(fields[1].parse::<usize>().unwrap()).unwrap();
+            indexer
+                .add_record(Some((id, pos, pos, true)), Chunk::new(from, to))
+                .unwrap();
+        }
+        from = to;
+    }
+    noodles_csi::fs::write(format!("{gz}.csi"), &indexer.build(names.len())).unwrap();
+    assert!(!std::path::Path::new(&format!("{gz}.tbi")).exists());
+
+    let got = positions(read_vcf_region(&gz, "chr2:5000-5100").unwrap());
+    let expected: Vec<(String, i64)> = (0..2000)
+        .map(|i| 10 + i * 5)
+        .filter(|p| (5000..=5100).contains(p))
+        .map(|p| ("chr2".to_string(), p))
+        .collect();
+    assert_eq!(expected.len(), 21);
+    assert_eq!(got, expected);
+}
+
+#[test]
+fn the_mitochondrion_under_its_other_name_is_pointed_out() {
+    let dir = dir("mito");
+    let vcf = "##fileformat=VCFv4.2\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\nMT\t100\t.\tA\tG\t50\tPASS\t.\n";
+    let gz = indexed(&dir, "mito.vcf", vcf);
+    let wrong = message(read_vcf_region(&gz, "chrM:1-200"));
+    assert!(wrong.contains("calls it 'MT'"), "{wrong}");
+}

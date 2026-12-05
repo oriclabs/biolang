@@ -1145,6 +1145,17 @@ fn run_file(
         Err(error) => fail_run(error, structured_events, &start, None),
     };
     bl_runtime::builtins::set_run_parameters(runtime_parameters);
+    if structured_events {
+        // A program reading the events gets a warning as one of them, not as
+        // coloured text on another stream.
+        bl_core::warnings::set_sink(Some(std::sync::Arc::new(|message: &str| {
+            events::emit(serde_json::json!({
+                "protocol": "biolang.events/v1",
+                "event": "warning",
+                "message": message,
+            }));
+        })));
+    }
     if let Some(seed) = seed {
         bl_runtime::stats::set_random_seed(seed);
     }

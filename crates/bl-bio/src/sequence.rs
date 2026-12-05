@@ -264,6 +264,7 @@ pub fn call_bio_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         }
         "fasta" => {
             let path = require_str(&args[0], "fasta")?;
+            no_region(&args, "fasta", "read_fasta")?;
             if wants_no_stream(&args) {
                 crate::io::read_fasta_table(&path)
             } else {
@@ -272,7 +273,7 @@ pub fn call_bio_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         }
         "read_fasta" => {
             let path = require_str(&args[0], "read_fasta")?;
-            match region_arg(&args) {
+            match region_arg(&args, "read_fasta")? {
                 Some(region) => crate::region::read_fasta_region(&path, &region),
                 None => crate::io::read_fasta_table(&path),
             }
@@ -295,6 +296,7 @@ pub fn call_bio_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         }
         "bed" => {
             let path = require_str(&args[0], "bed")?;
+            no_region(&args, "bed", "read_bed")?;
             if wants_no_stream(&args) {
                 crate::io::read_bed(&path)
             } else {
@@ -303,13 +305,14 @@ pub fn call_bio_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         }
         "read_bed" => {
             let path = require_str(&args[0], "read_bed")?;
-            match region_arg(&args) {
+            match region_arg(&args, "read_bed")? {
                 Some(region) => crate::region::read_bed_region(&path, &region),
                 None => crate::io::read_bed(&path),
             }
         }
         "gff" => {
             let path = require_str(&args[0], "gff")?;
+            no_region(&args, "gff", "read_gff")?;
             if wants_no_stream(&args) {
                 crate::io::read_gff(&path)
             } else {
@@ -318,13 +321,14 @@ pub fn call_bio_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         }
         "read_gff" => {
             let path = require_str(&args[0], "read_gff")?;
-            match region_arg(&args) {
+            match region_arg(&args, "read_gff")? {
                 Some(region) => crate::region::read_gff_region(&path, &region),
                 None => crate::io::read_gff(&path),
             }
         }
         "vcf" => {
             let path = require_str(&args[0], "vcf")?;
+            no_region(&args, "vcf", "read_vcf")?;
             if wants_no_stream(&args) {
                 crate::io::read_vcf(&path)
             } else {
@@ -333,7 +337,7 @@ pub fn call_bio_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         }
         "read_vcf" => {
             let path = require_str(&args[0], "read_vcf")?;
-            match region_arg(&args) {
+            match region_arg(&args, "read_vcf")? {
                 Some(region) => crate::region::read_vcf_region(&path, &region),
                 None => crate::io::read_vcf(&path),
             }
@@ -365,6 +369,7 @@ pub fn call_bio_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         }
         "bam" => {
             let path = require_str(&args[0], "bam")?;
+            no_region(&args, "bam", "read_bam")?;
             if wants_no_stream(&args) {
                 crate::io::read_bam(&path)
             } else {
@@ -373,7 +378,7 @@ pub fn call_bio_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         }
         "read_bam" => {
             let path = require_str(&args[0], "read_bam")?;
-            match region_arg(&args) {
+            match region_arg(&args, "read_bam")? {
                 Some(region) => crate::region::read_bam_region(&path, &region),
                 None => crate::io::read_bam(&path),
             }
@@ -1802,18 +1807,82 @@ fn val_to_i64(val: &Value, func: &str, field: &str) -> Result<i64> {
 
 // ── Helpers ────────────────────────────────────────────────────────
 
-/// The region asked for in a reader's second argument: `"chr1:100-200"`, or
-/// `{region: "chr1:100-200"}`. `"table"` and `"stream"` are modes, not regions.
-fn region_arg(args: &[Value]) -> Option<String> {
-    match args.get(1)? {
-        Value::Str(s) if !s.eq_ignore_ascii_case("table") && !s.eq_ignore_ascii_case("stream") => {
-            Some(s.clone())
+/// The region asked for in a `read_*` reader's second argument, which is a
+/// region (`"chr1:100-200"` or `{region: "chr1:100-200"}`) or a mode
+/// (`"table"`, `"stream"`, `{stream: false}`).
+///
+/// Anything else is an error. It used to be ignored, so a typo in the option
+/// name or a number where the region belongs read the whole file instead of
+/// the part asked for.
+fn region_arg(args: &[Value], func: &str) -> Result<Option<String>> {
+    let Some(second) = args.get(1) else {
+        return Ok(None);
+    };
+    let usage = "a region such as \"chr1:100-200\" or {region: \"chr1:100-200\"}";
+    match second {
+        Value::Str(s) if is_mode(s) => Ok(None),
+        Value::Str(s) => Ok(Some(s.clone())),
+        Value::Record(opts) => {
+            let mut region = None;
+            for (key, value) in opts.iter() {
+                match (key.as_str(), value) {
+                    ("region", Value::Str(s)) => region = Some(s.clone()),
+                    ("region", other) => {
+                        return Err(BioLangError::type_error(
+                            format!("{func}(): region must be a string such as \"chr1:100-200\", got {}", other.type_of()),
+                            None,
+                        ))
+                    }
+                    ("stream", _) => {}
+                    (other, _) => {
+                        return Err(BioLangError::type_error(
+                            format!("{func}() has no option '{other}'. Its second argument is {usage}"),
+                            None,
+                        ))
+                    }
+                }
+            }
+            Ok(region)
         }
-        Value::Record(opts) => match opts.get("region") {
-            Some(Value::Str(s)) => Some(s.clone()),
-            _ => None,
+        other => Err(BioLangError::type_error(
+            format!("{func}(): the second argument must be {usage}, got {}", other.type_of()),
+            None,
+        )),
+    }
+}
+
+fn is_mode(text: &str) -> bool {
+    text.eq_ignore_ascii_case("table") || text.eq_ignore_ascii_case("stream")
+}
+
+/// Refuse a region given to a streaming reader, which reads the whole file
+/// and would otherwise ignore it without a word.
+fn no_region(args: &[Value], short: &str, long: &str) -> Result<()> {
+    let refused = |region: &str| {
+        BioLangError::type_error(
+            format!(
+                "{short}() reads the whole file and does not take a region. \
+                 Use {long}(path, \"{region}\"), which reads only that part of an indexed file"
+            ),
+            None,
+        )
+    };
+    match args.get(1) {
+        None => Ok(()),
+        Some(Value::Str(s)) if is_mode(s) => Ok(()),
+        Some(Value::Str(s)) => Err(refused(s)),
+        Some(Value::Record(opts)) => match opts.get("region") {
+            Some(Value::Str(s)) => Err(refused(s)),
+            Some(_) => Err(refused("chr1:100-200")),
+            None => Ok(()),
         },
-        _ => None,
+        Some(other) => Err(BioLangError::type_error(
+            format!(
+                "{short}(): the second argument must be \"table\", \"stream\" or {{stream: false}}, got {}",
+                other.type_of()
+            ),
+            None,
+        )),
     }
 }
 
@@ -2974,7 +3043,7 @@ fn builtin_on_target(args: Vec<Value>) -> Result<Value> {
     })?;
     let mut regions: HashMap<String, Vec<(i64, i64)>> = HashMap::new();
     for line in bed_content.lines() {
-        if line.starts_with('#') || line.starts_with("track") || line.is_empty() {
+        if line.starts_with('#') || bio_core::bed_header::is_bed_header_line(line) || line.is_empty() {
             continue;
         }
         let fields: Vec<&str> = line.split('\t').collect();

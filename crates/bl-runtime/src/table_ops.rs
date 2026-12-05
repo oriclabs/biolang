@@ -3106,7 +3106,6 @@ fn extract_bed_intervals(table: &Table) -> Option<Vec<(String, i64, i64, usize)>
     Some(intervals)
 }
 
-#[cfg_attr(not(feature = "native"), allow(dead_code))]
 fn chromosome_names(table: &Table) -> std::collections::BTreeSet<&str> {
     let Some(column) = table.columns.iter().position(|c| c == "chrom" || c == "chr") else {
         return Default::default();
@@ -3122,14 +3121,14 @@ fn chromosome_names(table: &Table) -> std::collections::BTreeSet<&str> {
 }
 
 /// `chr1` on one side and `1` on the other overlap nothing, and say nothing.
-#[allow(unused_variables)]
+/// Called once both tables are known to be interval tables, so a table that
+/// is about to be refused is not warned about first.
 fn warn_chromosome_names(func: &str, a: &Table, b: &Table) {
-    #[cfg(feature = "native")]
-    bl_bio::intervals::warn_once(
-        bl_bio::intervals::name_mismatch(func, &chromosome_names(a), &chromosome_names(b))
-            .into_iter()
-            .collect(),
-    );
+    if let Some(warning) =
+        bl_core::bio_core::chrom_names::name_mismatch(func, &chromosome_names(a), &chromosome_names(b))
+    {
+        bl_core::warnings::warn_once(&warning);
+    }
 }
 
 /// bed_intersect(a, b) → Table
@@ -3139,7 +3138,6 @@ fn warn_chromosome_names(func: &str, a: &Table, b: &Table) {
 fn builtin_bed_intersect(args: Vec<Value>) -> Result<Value> {
     let a = require_table(&args[0], "bed_intersect")?;
     let b = require_table(&args[1], "bed_intersect")?;
-    warn_chromosome_names("bed_intersect", a, b);
 
     let a_ivs = extract_bed_intervals(a).ok_or_else(|| {
         BioLangError::runtime(
@@ -3155,6 +3153,7 @@ fn builtin_bed_intersect(args: Vec<Value>) -> Result<Value> {
             None,
         )
     })?;
+    warn_chromosome_names("bed_intersect", a, b);
 
     // Group B intervals by chrom for O(n+m) chromosome filtering
     let mut b_by_chrom: HashMap<String, Vec<(i64, i64, usize)>> = HashMap::new();
@@ -3199,7 +3198,6 @@ fn builtin_bed_intersect(args: Vec<Value>) -> Result<Value> {
 fn builtin_bed_subtract(args: Vec<Value>) -> Result<Value> {
     let a = require_table(&args[0], "bed_subtract")?;
     let b = require_table(&args[1], "bed_subtract")?;
-    warn_chromosome_names("bed_subtract", a, b);
 
     let a_ivs = extract_bed_intervals(a).ok_or_else(|| {
         BioLangError::runtime(
@@ -3215,6 +3213,7 @@ fn builtin_bed_subtract(args: Vec<Value>) -> Result<Value> {
             None,
         )
     })?;
+    warn_chromosome_names("bed_subtract", a, b);
 
     // Locate start/end column indices in A for writing modified values
     let start_ci = a.col_index("start").unwrap(); // safe: extract_bed_intervals succeeded
@@ -3627,7 +3626,6 @@ fn builtin_unnest(args: Vec<Value>) -> Result<Value> {
 fn builtin_bed_closest(args: Vec<Value>) -> Result<Value> {
     let a = require_table(&args[0], "bed_closest")?;
     let b = require_table(&args[1], "bed_closest")?;
-    warn_chromosome_names("bed_closest", a, b);
 
     let a_ivs = extract_bed_intervals(a).ok_or_else(|| {
         BioLangError::runtime(
@@ -3643,6 +3641,7 @@ fn builtin_bed_closest(args: Vec<Value>) -> Result<Value> {
             None,
         )
     })?;
+    warn_chromosome_names("bed_closest", a, b);
 
     // Build output columns: A columns + b_<col> for each B column + "distance"
     let mut out_cols = a.columns.clone();

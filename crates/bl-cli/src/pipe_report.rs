@@ -121,10 +121,10 @@ pub fn print(stages: &[PipeStage], main_path: &Path, main_source: &str) {
     let outs: Vec<String> = stages
         .iter()
         .map(|s| {
-            if s.failed && s.calls == 1 {
-                "failed".to_string()
-            } else {
-                size(s.rows_out)
+            // No run returned, so there is no output to total.
+            match s.rows_out {
+                Some(out) => size(out),
+                None => "failed".to_string(),
             }
         })
         .collect();
@@ -145,8 +145,8 @@ pub fn print(stages: &[PipeStage], main_path: &Path, main_source: &str) {
     // empty result came from; everything after it only inherits the nothing.
     let emptied = stages.iter().position(|s| {
         matches!(s.rows_in, PipeSize::Count(n) if n > 0)
-            && s.rows_out == PipeSize::Count(0)
-            && !s.failed
+            && s.rows_out == Some(PipeSize::Count(0))
+            && s.failures == 0
     });
     for (i, (s, l)) in stages.iter().zip(&lines).enumerate() {
         let calls = if repeated {
@@ -154,10 +154,16 @@ pub fn print(stages: &[PipeStage], main_path: &Path, main_source: &str) {
         } else {
             String::new()
         };
+        let failed_runs;
         let note = if Some(i) == emptied {
             "  <- nothing left after this stage"
-        } else if s.failed && s.calls > 1 {
-            "  <- failed on one run"
+        } else if s.failures > 0 && s.calls > 1 {
+            failed_runs = format!(
+                "  <- failed on {} of {} runs",
+                grouped(s.failures),
+                grouped(s.calls)
+            );
+            failed_runs.as_str()
         } else {
             ""
         };
@@ -175,7 +181,7 @@ pub fn print(stages: &[PipeStage], main_path: &Path, main_source: &str) {
     }
     if stages
         .iter()
-        .any(|s| s.rows_in == PipeSize::Stream || s.rows_out == PipeSize::Stream)
+        .any(|s| s.rows_in == PipeSize::Stream || s.rows_out == Some(PipeSize::Stream))
     {
         eprintln!("  A stream is read as it is used: its rows are not counted, and its time is charged to the stage that reads it.");
     }
@@ -197,9 +203,10 @@ pub fn emit(stages: &[PipeStage], main_path: &Path, main_source: &str) {
             "stage": l.stage,
             "runs": s.calls,
             "rows_in": count(s.rows_in),
-            "rows_out": if s.failed && s.calls == 1 { serde_json::Value::Null } else { count(s.rows_out) },
+            "rows_out": s.rows_out.map(count).unwrap_or(serde_json::Value::Null),
             "elapsed_ms": s.elapsed.as_secs_f64() * 1000.0,
-            "failed": s.failed,
+            "failed": s.failures > 0,
+            "failed_runs": s.failures,
         }));
     }
 }

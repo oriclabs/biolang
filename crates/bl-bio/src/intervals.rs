@@ -98,45 +98,13 @@ fn distinct_names(table: &Table, ci: usize) -> std::collections::BTreeSet<&str> 
         .collect()
 }
 
-/// A warning when two sets of sequence names share nothing as written but
-/// would if one side dropped or gained a `chr` prefix. Two sets that are
-/// simply about different chromosomes are not a mistake.
-pub fn name_mismatch(
-    func: &str,
-    a: &std::collections::BTreeSet<&str>,
-    b: &std::collections::BTreeSet<&str>,
-) -> Option<String> {
-    if a.is_empty() || b.is_empty() || a.iter().any(|name| b.contains(name)) {
-        return None;
-    }
-    let bare = |name: &str| name.strip_prefix("chr").unwrap_or(name).to_string();
-    let b_bare: std::collections::BTreeSet<String> = b.iter().map(|n| bare(n)).collect();
-    if !a.iter().any(|name| b_bare.contains(&bare(name))) {
-        return None;
-    }
-    let sample = |names: &std::collections::BTreeSet<&str>| {
-        let shown: Vec<&str> = names.iter().take(3).copied().collect();
-        let more = if names.len() > shown.len() { ", ..." } else { "" };
-        format!("{}{more}", shown.join(", "))
-    };
-    Some(format!(
-        "{func}(): the two inputs name no sequence the same way: the first has {}, the second has {}. Nothing will overlap. Make them agree with strip_chr() or add_chr() on one side.",
-        sample(a),
-        sample(b)
-    ))
-}
+/// See [`bio_core::chrom_names::name_mismatch`].
+pub use bio_core::chrom_names::name_mismatch;
 
-/// Print each distinct warning once per run: a call inside a loop would
-/// otherwise repeat it for every iteration.
+/// Raise each warning once per run, through the front end's warning sink.
 pub fn warn_once(warnings: Vec<String>) {
-    static SEEN: std::sync::OnceLock<std::sync::Mutex<std::collections::HashSet<String>>> =
-        std::sync::OnceLock::new();
-    let seen = SEEN.get_or_init(Default::default);
     for warning in warnings {
-        let fresh = seen.lock().map(|mut set| set.insert(warning.clone())).unwrap_or(true);
-        if fresh {
-            eprintln!("\x1b[33mWarning:\x1b[0m {warning}");
-        }
+        bl_core::warnings::warn_once(&warning);
     }
 }
 

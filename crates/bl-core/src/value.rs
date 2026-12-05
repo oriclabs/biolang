@@ -153,6 +153,10 @@ pub struct FunctionValue {
     pub doc: Option<String>,
     /// Whether this is a generator function (fn*)
     pub is_generator: bool,
+    /// The file the function is written in. Recorded only while a run is
+    /// being traced, so that a pipe inside a function imported from another
+    /// file is reported against that file and not the caller's.
+    pub file: Option<Arc<std::path::PathBuf>>,
 }
 
 /// The fields of a [`Value::PluginFunction`]. Held behind a pointer so the
@@ -1104,6 +1108,7 @@ mod layout_tests {
             closure_env: None,
             doc: None,
             is_generator: false,
+            file: None,
         }));
         let copy = function.clone();
         let (Value::Function(a), Value::Function(b)) = (&function, &copy) else {

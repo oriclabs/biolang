@@ -19,13 +19,20 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   whole file, and returned the same rows as filtering it. Regions are written
   as samtools writes them: 1-based, both ends included, for every format. A
   deletion or structural variant that starts before the region and runs into
-  it is included. Asking for `1` in a file that says `chr1` is an error that
-  names the difference, not an empty table.
+  it is included. Asking for `1` in a file that says `chr1`, or `chrM` in one
+  that says `MT`, is an error that names the difference, not an empty table.
+  A second argument that is neither a region nor a mode (`{reg: ...}`, a
+  number) is an error instead of a silent read of the whole file, and the
+  streaming readers `bam()`, `vcf()`, `bed()`, `gff()` and `fasta()` refuse a
+  region and name the reader that takes one. VCF, BED and GFF files are read
+  through a `.tbi` or a `.csi` index.
 - **`bl run --trace`** prints, after the run, one line per `|>` stage: the
   rows or items it was handed, what it passed on, and the time it took. The
   stage where a pipeline ran out of rows is marked, a stage that failed is
   shown as failed, and a stage inside a function that ran many times is one
-  line with totals. The script does not change. With `--events` the same
+  line with totals, with the number of runs that failed. Stages are listed in
+  the order they started, and a stage inside a function imported from another
+  file is shown against that file. The script does not change. With `--events` the same
   facts are emitted as `pipe_stage` events for an editor to place beside the
   source. Streams are not counted, because counting would consume them.
 - **`nls(x, y, model, start)`** fits a model you write as a function to data
@@ -37,15 +44,22 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Checked against all 27 NIST nonlinear datasets: 27 fit from NIST's nearer
   starting point and 25 from the farther one, to between 6.6 and 11 matching
   digits. A search that ends on a flat region, or finds no minimum, is an
-  error that says so, not a result.
+  error that says so, not a result. A division by zero in the model is a
+  point the search steps around; anything else it raises, including Ctrl+C,
+  ends the fit and is reported as itself.
 - **Warnings for interval inputs that cannot mean what was intended.**
   `intersect`, `subtract`, `closest`, `bulk_overlaps` and the two-table
   `bed_*` functions warn when one input says `chr1` and the other `1`, so
   that nothing can overlap, and the first three warn when one table has BED columns and the other GFF columns, whose
-  starts differ by one for the same base. Each warning is printed once per
-  run and results are unchanged. The convention is read from the column
+  starts differ by one for the same base. `chrM` against `MT` is recognised
+  as the same mismatch. Each warning is printed once per
+  run and results are unchanged. With `--events` a warning is a `warning`
+  event; on stderr it is coloured only when stderr is a terminal. The convention is read from the column
   names `read_bed` and `read_gff` produce, so a table whose columns were
   renamed is not judged.
+- **`strip_chr()` and `add_chr()` take a table** and return a copy with its
+  `chrom`, `chr` or `seqid` column renamed, which is the fix the warning
+  above suggests.
 - **`index_file(path)`** writes the index a region read needs: `.bai` for a
   sorted BAM, `.fai` for FASTA, `.tbi` for bgzip-compressed VCF, BED and GFF.
   It refuses unsorted input and plain gzip, and says which.
@@ -153,6 +167,16 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **`bgzip(path, path)` no longer empties the file.** Compressing a file onto
+  itself is refused before anything is written.
+- **A BED record on a sequence whose name starts with `track` or `browser`**
+  (`track1`, `browserX`) was skipped as a header line by every BED reader. A
+  header line is now the keyword followed by a space.
+- **`gzip`, `gunzip`, `bgzip` and `index_file` need permission to read as
+  well as to write**, since they read their input. Under a policy that
+  confines file access, `index_file` checks where the index will actually be
+  written, and a region such as `C:1-100` or `file:1-100` is no longer
+  mistaken for a path.
 - `bgzip()` wrote ordinary gzip, which no index can seek into, so its output
   could not be indexed by tabix. It now writes real BGZF.
 

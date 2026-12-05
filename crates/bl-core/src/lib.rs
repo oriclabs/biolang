@@ -6,5 +6,6 @@ pub mod span;
 pub mod sparse_matrix;
 pub mod types;
 pub mod value;
+pub mod warnings;
 
 pub use bio_core;

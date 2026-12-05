@@ -224,6 +224,47 @@ fn mismatched_interval_tables_are_warned_about_once() {
     assert_eq!(errors.matches("name no sequence the same way").count(), 1, "{errors}");
     assert!(errors.contains("the first has chr1, chr2, the second has 1."), "{errors}");
     assert_eq!(errors.matches("BED columns and the second has GFF columns").count(), 1, "{errors}");
+    // Captured, not a terminal: no colour codes.
+    assert!(errors.lines().filter(|l| l.contains("Warning")).all(|l| !l.contains('\u{1b}')), "{errors:?}");
+
+    // With --events a warning is an event, and stderr stays clean.
+    let output = bl(directory.path()).args(["run", "--events", "p.bl"]).output().unwrap();
+    let events = String::from_utf8_lossy(&output.stdout).into_owned();
+    let warnings: Vec<serde_json::Value> = events
+        .lines()
+        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+        .filter(|event| event["event"] == "warning")
+        .collect();
+    assert_eq!(warnings.len(), 2, "{events}");
+    assert!(warnings[0]["message"].as_str().unwrap().contains("name no sequence the same way"), "{events}");
+    assert!(!String::from_utf8_lossy(&output.stderr).contains("Warning"), "{:?}", output.stderr);
+}
+
+#[test]
+fn a_trace_puts_a_stage_in_an_imported_function_against_its_own_file() {
+    let directory = tempfile::tempdir().unwrap();
+    fs::write(directory.path().join("helpers.bl"), "fn keep(xs) { xs |> filter(|x| x > 1) }\n").unwrap();
+    fs::write(directory.path().join("p.bl"), "import \"helpers.bl\" as h\nprintln(h.keep([1, 2, 3]) |> len())\n").unwrap();
+    let output = bl(directory.path()).args(["run", "--trace", "p.bl"]).output().unwrap();
+    let errors = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert_eq!(output.status.code(), Some(0), "{errors}");
+    let line = errors.lines().find(|l| l.contains("filter(")).unwrap_or_else(|| panic!("{errors}"));
+    assert!(line.contains("helpers.bl:1"), "{errors}");
+}
+
+#[test]
+fn the_fix_a_chromosome_warning_suggests_works() {
+    let directory = tempfile::tempdir().unwrap();
+    fs::write(directory.path().join("a.bed"), "chr1\t99\t200\n").unwrap();
+    fs::write(directory.path().join("b.bed"), "1\t99\t200\n").unwrap();
+    let script = "let a = read_bed(\"a.bed\")\nlet b = read_bed(\"b.bed\")\n\
+                  println(nrow(bed_intersect(strip_chr(a), b)))\nprintln(nrow(intersect(a, add_chr(b))))\n";
+    fs::write(directory.path().join("p.bl"), script).unwrap();
+    let output = bl(directory.path()).args(["run", "p.bl"]).output().unwrap();
+    let errors = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert_eq!(output.status.code(), Some(0), "{errors}");
+    assert_eq!(String::from_utf8_lossy(&output.stdout).split_whitespace().collect::<Vec<_>>(), ["1", "1"]);
+    assert!(!errors.contains("Warning"), "{errors}");
 }
 
 #[test]
@@ -240,4 +281,16 @@ fn bed_intersect_warns_about_a_chr_prefix_on_one_side() {
     assert_eq!(String::from_utf8_lossy(&output.stdout).split_whitespace().collect::<Vec<_>>(), ["0", "1"]);
     assert_eq!(errors.matches("bed_intersect(): the two inputs name no sequence the same way").count(), 1, "{errors}");
     assert!(errors.contains("strip_chr()"), "{errors}");
+}
+
+#[test]
+fn a_table_that_is_not_intervals_is_refused_without_a_warning_first() {
+    let directory = tempfile::tempdir().unwrap();
+    let script = "let a = table({chrom: [\"chr1\"], start: [1], end: [5]})\n\
+                  let b = table({chrom: [\"1\"], begin: [1]})\nbed_intersect(a, b)\n";
+    fs::write(directory.path().join("p.bl"), script).unwrap();
+    let output = bl(directory.path()).args(["run", "p.bl"]).output().unwrap();
+    let errors = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert_ne!(output.status.code(), Some(0), "{errors}");
+    assert!(!errors.contains("Warning"), "{errors}");
 }

@@ -1,7 +1,7 @@
 //! `nls(x, y, model, start)`: fit a model written in BioLang to data by
 //! nonlinear least squares. The numerical work is `bio_core::nls`.
 
-use bl_core::bio_core::nls::{fit, NlsOptions};
+use bl_core::bio_core::nls::{fit, FitError, NlsOptions, Stop};
 use bl_core::error::{BioLangError, ErrorKind, Result};
 use bl_core::span::Span;
 use bl_core::value::{RecordMap, Value};
@@ -12,6 +12,18 @@ fn number(value: &Value) -> Option<f64> {
         Value::Float(f) => Some(*f),
         _ => None,
     }
+}
+
+/// Whether a failure of the model means "no value at these parameters", which
+/// the solver answers by trying a shorter step.
+///
+/// Only arithmetic that has no answer qualifies. Everything else is a reason
+/// to stop: an interrupt or a refused permission must not be swallowed, and a
+/// misspelt name or a wrong type is a mistake in the model that no other
+/// parameter value will cure. Treating those as undefined territory let a fit
+/// carry on, and finish as "converged", on a run the user had cancelled.
+fn is_undefined_here(error: &BioLangError) -> bool {
+    matches!(error.kind, ErrorKind::DivisionByZero)
 }
 
 fn type_error(message: String, span: Span) -> BioLangError {
@@ -102,6 +114,12 @@ pub(crate) fn run(
             ))
         }
     };
+    if let Some(at) = ys.iter().position(|y| !y.is_finite()) {
+        return Err(type_error(
+            format!("nls() y must be finite numbers, and y[{at}] is {}", ys[at]),
+            span,
+        ));
+    }
     if xs.len() != ys.len() {
         return Err(type_error(
             format!("nls() x has {} values and y has {}", xs.len(), ys.len()),
@@ -150,11 +168,23 @@ pub(crate) fn run(
     if let Some(Value::Record(opts)) = args.get(4) {
         for (key, value) in opts.iter() {
             match (key.as_str(), number(value)) {
-                ("max_iter", Some(n)) if n >= 1.0 => options.max_iter = n as usize,
-                ("tol", Some(t)) if t > 0.0 => options.tol = t,
+                ("max_iter", Some(n)) if n.is_finite() && n >= 1.0 => options.max_iter = n as usize,
+                ("tol", Some(t)) if t.is_finite() && t > 0.0 => options.tol = t,
+                ("max_iter", _) => {
+                    return Err(type_error(
+                        format!("nls() max_iter must be a whole number of at least 1, got {value}"),
+                        span,
+                    ))
+                }
+                ("tol", _) => {
+                    return Err(type_error(
+                        format!("nls() tol must be a positive, finite number, got {value}"),
+                        span,
+                    ))
+                }
                 _ => {
                     return Err(type_error(
-                        format!("nls() does not have an option {key}: {value}. Options are max_iter and tol"),
+                        format!("nls() has no option {key}. Options are max_iter and tol"),
                         span,
                     ))
                 }
@@ -167,41 +197,44 @@ pub(crate) fn run(
         ));
     }
 
-    // The solver speaks in strings; the script's own error is kept aside so a
-    // mistake in the model is reported as itself, at its own line.
-    let mut model_error: Option<BioLangError> = None;
-    let mut predict = |params: &[f64],
-                       error: &mut Option<BioLangError>|
-     -> std::result::Result<Vec<f64>, String> {
-        let shaped = shaped(&names, params);
-        let mut fitted = Vec::with_capacity(xs.len());
-        for x in &xs {
-            match call(&model, vec![x.clone(), shaped.clone()]) {
-                Ok(value) => match number(&value) {
-                    Some(v) => fitted.push(v),
-                    None => {
-                        let failure = type_error(
+    // The solver speaks in strings; the script's own error is kept beside it
+    // so that a failure is reported as itself, at its own line. Only the most
+    // recent one is kept: an earlier one belongs to a trial step the solver
+    // recovered from, and is not why the fit ended.
+    let mut last_error: Option<BioLangError> = None;
+    let mut predict =
+        |params: &[f64], last: &mut Option<BioLangError>| -> std::result::Result<Vec<f64>, Stop> {
+            let shaped = shaped(&names, params);
+            let mut fitted = Vec::with_capacity(xs.len());
+            for x in &xs {
+                let failure = match call(&model, vec![x.clone(), shaped.clone()]) {
+                    Ok(value) => match number(&value) {
+                        Some(v) => {
+                            fitted.push(v);
+                            continue;
+                        }
+                        None => type_error(
                             format!("nls() model must return a number, got {}", value.type_of()),
                             span,
-                        );
-                        let text = failure.to_string();
-                        error.get_or_insert(failure);
-                        return Err(text);
-                    }
-                },
-                Err(failure) => {
-                    let text = failure.to_string();
-                    error.get_or_insert(failure);
-                    return Err(text);
-                }
+                        ),
+                    },
+                    Err(failure) => failure,
+                };
+                let text = failure.to_string();
+                let stop = if is_undefined_here(&failure) {
+                    Stop::Undefined(text)
+                } else {
+                    Stop::Abort(text)
+                };
+                *last = Some(failure);
+                return Err(stop);
             }
-        }
-        Ok(fitted)
-    };
+            Ok(fitted)
+        };
 
     let result = fit(
         |params| {
-            let fitted = predict(params, &mut model_error)?;
+            let fitted = predict(params, &mut last_error)?;
             Ok(ys.iter().zip(&fitted).map(|(y, f)| y - f).collect())
         },
         &start,
@@ -209,16 +242,23 @@ pub(crate) fn run(
     );
     let fitted_model = match result {
         Ok(fit) => fit,
-        Err(message) => {
-            // Failing at the starting values is the model's own error.
-            return Err(match model_error {
-                Some(error) => error,
-                None => BioLangError::runtime(
+        // The model failed at the starting values or asked to stop: its own
+        // error, with its own kind, so an interrupt stays an interrupt.
+        Err(FitError::Model(message)) => {
+            return Err(last_error.unwrap_or_else(|| {
+                BioLangError::runtime(
                     ErrorKind::TypeError,
                     format!("nls(): {message}"),
                     Some(span),
-                ),
-            });
+                )
+            }))
+        }
+        Err(FitError::Problem(message)) => {
+            return Err(BioLangError::runtime(
+                ErrorKind::TypeError,
+                format!("nls(): {message}"),
+                Some(span),
+            ))
         }
     };
     if !fitted_model.converged {
@@ -274,4 +314,93 @@ pub(crate) fn run(
     );
     out.insert("converged".to_string(), Value::Bool(true));
     Ok(Value::Record(out.into()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bl_core::value::Arity;
+
+    /// `nls()` on y = sqrt(a) * x from a = 50, with `model` standing in for
+    /// the script's function. The answer is a = 2.
+    fn fit_with(mut model: impl FnMut(f64, f64, usize) -> Result<Value>) -> (Result<Value>, usize) {
+        let xs: Vec<f64> = (1..=6).map(f64::from).collect();
+        let ys: Vec<f64> = xs.iter().map(|x| 2.0f64.sqrt() * x).collect();
+        let mut start = RecordMap::new();
+        start.insert("a".to_string(), Value::Float(50.0));
+        let args = vec![
+            floats(&xs),
+            floats(&ys),
+            Value::NativeFunction {
+                name: "model".into(),
+                arity: Arity::Exact(2),
+            },
+            Value::Record(start.into()),
+        ];
+        let mut calls = 0;
+        let result = run(args, Span::new(0, 0), &mut |_, arguments| {
+            calls += 1;
+            let x = number(&arguments[0]).unwrap();
+            let Value::Record(params) = &arguments[1] else {
+                unreachable!()
+            };
+            model(x, number(params.get("a").unwrap()).unwrap(), calls)
+        });
+        (result, calls)
+    }
+
+    fn failure(kind: ErrorKind) -> BioLangError {
+        BioLangError::runtime(kind, "stop", None)
+    }
+
+    fn curve(x: f64, a: f64) -> Result<Value> {
+        // Dividing by zero stands for any point where the model has no value.
+        if a < 0.0 {
+            return Err(failure(ErrorKind::DivisionByZero));
+        }
+        Ok(Value::Float(a.sqrt() * x))
+    }
+
+    #[test]
+    fn a_point_where_the_model_has_no_value_is_stepped_around() {
+        let (result, _) = fit_with(|x, a, _| curve(x, a));
+        let Value::Record(fit) = result.unwrap() else {
+            unreachable!()
+        };
+        let Some(Value::Record(params)) = fit.get("params") else {
+            unreachable!()
+        };
+        assert!((number(params.get("a").unwrap()).unwrap() - 2.0).abs() < 1e-8);
+    }
+
+    #[test]
+    fn an_interrupt_or_a_real_mistake_ends_the_fit_and_is_reported_as_itself() {
+        for kind in [
+            ErrorKind::Interrupted,
+            ErrorKind::PermissionDenied,
+            ErrorKind::RecursionLimit,
+            ErrorKind::NameError,
+            ErrorKind::TypeError,
+            ErrorKind::ArityError,
+            ErrorKind::IOError,
+        ] {
+            // Late enough that undefined points have already been met and
+            // recovered from: their error must not be the one reported.
+            let stop_at = 40;
+            let (result, calls) = fit_with(|x, a, call| {
+                if call == stop_at {
+                    return Err(failure(kind.clone()));
+                }
+                curve(x, a)
+            });
+            let error = result
+                .err()
+                .unwrap_or_else(|| panic!("{kind:?} was swallowed and the fit reported"));
+            assert_eq!(error.kind, kind);
+            assert_eq!(
+                calls, stop_at,
+                "{kind:?}: the model was called again after it failed"
+            );
+        }
+    }
 }

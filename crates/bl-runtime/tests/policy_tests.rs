@@ -349,3 +349,56 @@ fn a_confined_script_cannot_name_a_file_by_address_to_any_builtin() {
         .check("read_csv", &[Value::Str("https://example.org/x.csv".into())])
         .is_ok());
 }
+
+#[test]
+fn compressing_and_indexing_read_a_file_as_well_as_write_one() {
+    use bl_runtime::policy::Capability;
+    for code in [
+        "bgzip(QaQ, QbQ)",
+        "gzip(QaQ, QbQ)",
+        "gunzip(Qa.gzQ, QaQ)",
+        "index_file(Qa.bamQ)",
+    ] {
+        let code = code.replace('Q', "\"");
+        let result = with_policy(Policy::nothing().allow(Capability::FsWrite), || run(&code));
+        match result {
+            Err(error) => assert_eq!(error.kind, ErrorKind::PermissionDenied, "`{code}`: {error}"),
+            Ok(value) => panic!("`{code}` read a file without the right to: {value}"),
+        }
+    }
+}
+
+#[test]
+fn a_region_is_not_mistaken_for_a_path() {
+    // `C:1-100` is a region on a sequence named C, and `file:1-100` one on a
+    // sequence named file. Neither is somewhere on disk.
+    for region in ["C:1-100", "D:5", "file:1-100"] {
+        for reader in ["read_bam", "read_vcf", "read_bed", "read_gff", "read_fasta"] {
+            let code = format!("{reader}(Qreads.datQ, Q{region}Q)").replace('Q', "\"");
+            let error = confined(&code).unwrap_err();
+            assert_ne!(error.kind, ErrorKind::PermissionDenied, "`{code}`: {error}");
+        }
+    }
+    // The file itself is still confined.
+    confined_denied(&format!("read_bam(Q{}Q, QC:1-100Q)", outside()).replace('Q', "\""));
+}
+
+#[test]
+fn an_index_is_not_written_outside_the_run_directory() {
+    // A relative name can resolve through BIOLANG_DATA_DIR to a folder outside
+    // the run directory. Reading from there is the point of the variable;
+    // writing an index there is not something a confined script may do.
+    let data = tempfile::tempdir().unwrap();
+    let run_dir = tempfile::tempdir().unwrap();
+    let name = "zz_policy_outside_ref.fa";
+    std::fs::write(data.path().join(name), ">chr1\nACGTACGT\n").unwrap();
+    std::env::set_var("BIOLANG_DATA_DIR", data.path());
+    let code = format!("index_file(Q{name}Q)").replace('Q', "\"");
+    let result = with_policy(Policy::restricted().with_fs_root(run_dir.path()), || run(&code));
+    std::env::remove_var("BIOLANG_DATA_DIR");
+    match result {
+        Err(error) => assert_eq!(error.kind, ErrorKind::PermissionDenied, "{error}"),
+        Ok(value) => panic!("wrote {value}"),
+    }
+    assert!(!data.path().join(format!("{name}.fai")).exists());
+}

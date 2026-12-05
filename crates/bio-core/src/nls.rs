@@ -38,6 +38,49 @@ pub struct NlsFit {
     pub converged: bool,
 }
 
+/// Why the residuals could not be had at a parameter vector.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Stop {
+    /// The model has no value here: a logarithm of a negative number, a
+    /// division by zero. A trial step that lands on one is shortened.
+    Undefined(String),
+    /// Something that trying elsewhere will not cure: the run was
+    /// interrupted, a permission was refused, the model has a mistake in it.
+    /// The fit ends at once and reports it.
+    Abort(String),
+}
+
+/// Why there is no fit.
+#[derive(Debug, Clone, PartialEq)]
+pub enum FitError {
+    /// The model could not be evaluated: at the starting values, or because
+    /// it asked to stop. Carries the model's own message.
+    Model(String),
+    /// The problem as posed cannot be fitted.
+    Problem(String),
+}
+
+impl std::fmt::Display for FitError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            FitError::Model(message) | FitError::Problem(message) => f.write_str(message),
+        }
+    }
+}
+
+/// The residuals at `at`, `None` where the model is undefined or not finite
+/// there, and an error only when the model asked for the fit to stop.
+fn attempt<F>(residuals: &mut F, at: &[f64], n: usize) -> Result<Option<Vec<f64>>, FitError>
+where
+    F: FnMut(&[f64]) -> Result<Vec<f64>, Stop>,
+{
+    match residuals(at) {
+        Ok(r) if r.len() == n && finite(&r) => Ok(Some(r)),
+        Ok(_) | Err(Stop::Undefined(_)) => Ok(None),
+        Err(Stop::Abort(message)) => Err(FitError::Model(message)),
+    }
+}
+
 fn dot(a: &[f64], b: &[f64]) -> f64 {
     a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
@@ -91,9 +134,9 @@ fn qr_solve(a: &mut [Vec<f64>], b: &mut [f64]) -> Option<Vec<f64>> {
 
 /// d(residual i)/d(parameter j) by central differences, falling back to a
 /// one-sided difference where the model is undefined on one side.
-fn jacobian<F>(residuals: &mut F, params: &[f64], at: &[f64]) -> Result<Vec<Vec<f64>>, String>
+fn jacobian<F>(residuals: &mut F, params: &[f64], at: &[f64]) -> Result<Vec<Vec<f64>>, FitError>
 where
-    F: FnMut(&[f64]) -> Result<Vec<f64>, String>,
+    F: FnMut(&[f64]) -> Result<Vec<f64>, Stop>,
 {
     let n = at.len();
     let mut jac = vec![vec![0.0; params.len()]; n];
@@ -104,13 +147,18 @@ where
         } else {
             1e-3
         };
-        let h = f64::EPSILON.cbrt() * size;
+        let mut h = f64::EPSILON.cbrt() * size;
+        // A parameter that has shrunk to a subnormal makes the step underflow
+        // to nothing, and a zero-width difference is 0/0 in every row.
+        if params[j] + h == params[j] - h {
+            h = f64::EPSILON.cbrt() * 1e-3;
+        }
         probe[j] = params[j] + h;
         let up = probe[j];
-        let plus = residuals(&probe).ok().filter(|r| r.len() == n && finite(r));
+        let plus = attempt(residuals, &probe, n)?;
         probe[j] = params[j] - h;
         let down = probe[j];
-        let minus = residuals(&probe).ok().filter(|r| r.len() == n && finite(r));
+        let minus = attempt(residuals, &probe, n)?;
         probe[j] = params[j];
         match (plus, minus) {
             (Some(plus), Some(minus)) => {
@@ -129,11 +177,11 @@ where
                 }
             }
             (None, None) => {
-                return Err(format!(
+                return Err(FitError::Problem(format!(
                     "the model cannot be evaluated around parameter {} = {}",
                     j + 1,
                     params[j]
-                ))
+                )))
             }
         }
     }
@@ -205,27 +253,46 @@ fn standard_errors(jac: &[Vec<f64>], sigma: f64) -> Vec<f64> {
 /// `residuals` may return `Err` where the model is undefined (a logarithm of
 /// a negative number, say): a trial step that lands there is shortened. It
 /// must succeed at `start`.
-pub fn fit<F>(mut residuals: F, start: &[f64], options: &NlsOptions) -> Result<NlsFit, String>
+pub fn fit<F>(mut residuals: F, start: &[f64], options: &NlsOptions) -> Result<NlsFit, FitError>
 where
-    F: FnMut(&[f64]) -> Result<Vec<f64>, String>,
+    F: FnMut(&[f64]) -> Result<Vec<f64>, Stop>,
 {
     let p = start.len();
     if p == 0 {
-        return Err("there are no parameters to fit".into());
+        return Err(FitError::Problem("there are no parameters to fit".into()));
     }
     if !finite(start) {
-        return Err("the starting values must be finite numbers".into());
+        return Err(FitError::Problem(
+            "the starting values must be finite numbers".into(),
+        ));
     }
     let mut params = start.to_vec();
-    let mut r = residuals(&params)?;
+    let mut r = match residuals(&params) {
+        Ok(r) => r,
+        Err(Stop::Undefined(message)) | Err(Stop::Abort(message)) => {
+            return Err(FitError::Model(message))
+        }
+    };
     let n = r.len();
     if n <= p {
-        return Err(format!("{n} observations cannot determine {p} parameters: more observations than parameters are needed"));
+        return Err(FitError::Problem(format!(
+            "{n} observations cannot determine {p} parameters: more observations than parameters are needed"
+        )));
     }
     if !finite(&r) {
-        return Err("the model is not a finite number at the starting values".into());
+        return Err(FitError::Problem(
+            "the model is not a finite number at the starting values".into(),
+        ));
     }
     let mut rss = dot(&r, &r);
+    if !rss.is_finite() {
+        // Each residual is finite and their squares are not: every later
+        // comparison would be between infinities.
+        return Err(FitError::Problem(
+            "the residuals at the starting values are too large to square: rescale y, or start nearer the answer"
+                .into(),
+        ));
+    }
     let mut lambda: f64 = 1e-3;
     let mut growth: f64 = 2.0;
     let mut scale = vec![0.0f64; p];
@@ -277,9 +344,7 @@ where
                 .map(|(row, ri)| ri + dot(row, &delta))
                 .collect();
             let promised = rss - dot(&linear, &linear);
-            let better = residuals(&trial)
-                .ok()
-                .filter(|rt| rt.len() == n && finite(rt))
+            let better = attempt(&mut residuals, &trial, n)?
                 .map(|rt| (dot(&rt, &rt), rt))
                 .filter(|(trial_rss, _)| *trial_rss < rss);
             match better {
@@ -375,7 +440,7 @@ mod tests {
         let fit = fit(
             |p| {
                 if p[0] < 0.0 {
-                    return Err("negative".into());
+                    return Err(Stop::Undefined("negative".into()));
                 }
                 Ok(xs
                     .iter()
@@ -414,6 +479,80 @@ mod tests {
             &NlsOptions::default(),
         )
         .unwrap_err();
-        assert!(error.contains("more observations"), "{error}");
+        assert!(error.to_string().contains("more observations"), "{error}");
+    }
+
+    #[test]
+    fn a_request_to_stop_ends_the_fit_at_once() {
+        let xs = [1.0, 2.0, 3.0, 4.0, 5.0];
+        let ys: Vec<f64> = xs.iter().map(|x| 2.0f64.sqrt() * x).collect();
+        let mut calls = 0;
+        let error = fit(
+            |p| {
+                calls += 1;
+                if calls == 6 {
+                    return Err(Stop::Abort("stopped".into()));
+                }
+                // Undefined territory on the way, to prove the two differ.
+                if p[0] < 0.0 {
+                    return Err(Stop::Undefined("negative".into()));
+                }
+                Ok(xs
+                    .iter()
+                    .zip(&ys)
+                    .map(|(x, y)| y - p[0].sqrt() * x)
+                    .collect())
+            },
+            &[50.0],
+            &NlsOptions::default(),
+        )
+        .unwrap_err();
+        assert_eq!(error, FitError::Model("stopped".into()));
+        assert_eq!(calls, 6, "nothing is evaluated after the request to stop");
+    }
+
+    #[test]
+    fn a_parameter_that_shrinks_to_almost_nothing_does_not_poison_the_fit() {
+        // The best value of p[1] is zero, approached through ever smaller numbers.
+        let xs = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0];
+        let ys: Vec<f64> = xs.iter().map(|x| 3.0 * x).collect();
+        for start in [1e-320, 1e-300, 0.0] {
+            let fit = fit(
+                |p| {
+                    Ok(xs
+                        .iter()
+                        .zip(&ys)
+                        .map(|(x, y)| y - (p[0] * x + p[1] * x * x))
+                        .collect())
+                },
+                &[1.0, start],
+                &NlsOptions::default(),
+            )
+            .unwrap();
+            assert!(fit.converged, "start {start:e}");
+            assert!(fit.params.iter().all(|v| v.is_finite()), "{:?}", fit.params);
+            assert!(
+                (fit.params[0] - 3.0).abs() < 1e-8 && fit.params[1].abs() < 1e-8,
+                "{:?}",
+                fit.params
+            );
+        }
+    }
+
+    #[test]
+    fn residuals_too_large_to_square_are_an_error_not_a_fit() {
+        let error = fit(
+            |p| {
+                Ok(vec![
+                    1e200 * (p[0] - 1.0),
+                    1e200 * (p[0] - 2.0),
+                    1e200 * (p[0] - 3.0),
+                ])
+            },
+            &[10.0],
+            &NlsOptions::default(),
+        )
+        .unwrap_err();
+        assert!(error.to_string().contains("too large to square"), "{error}");
     }
 }

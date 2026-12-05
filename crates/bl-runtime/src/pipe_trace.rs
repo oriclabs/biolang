@@ -47,41 +47,64 @@ pub struct PipeStage {
     pub span: Span,
     /// The file the stage is written in, when the run has one.
     pub file: Option<PathBuf>,
+    /// Times the stage finished, whether it returned or failed.
     pub calls: u64,
+    /// Over every call.
     pub rows_in: PipeSize,
-    /// Over the calls that returned; a failed call has no output.
-    pub rows_out: PipeSize,
+    /// Over the calls that returned: a failed call has no output. `None`
+    /// when no call has returned.
+    pub rows_out: Option<PipeSize>,
     pub elapsed: Duration,
-    pub failed: bool,
+    /// How many of the calls failed.
+    pub failures: u64,
 }
 
-/// Add one execution of the stage at `span` to `stages`, which stay in the
-/// order the stages first ran.
-pub(crate) fn record(
-    stages: &mut Vec<PipeStage>,
-    span: Span,
-    file: Option<PathBuf>,
-    rows_in: PipeSize,
-    rows_out: Option<PipeSize>,
-    elapsed: Duration,
-) {
-    if let Some(stage) = stages.iter_mut().find(|s| s.span == span && s.file == file) {
-        stage.calls += 1;
-        stage.rows_in = stage.rows_in.plus(rows_in);
-        match rows_out {
-            Some(out) => stage.rows_out = stage.rows_out.plus(out),
-            None => stage.failed = true,
-        }
-        stage.elapsed += elapsed;
-        return;
+fn add(total: Option<PipeSize>, one: PipeSize) -> Option<PipeSize> {
+    Some(match total {
+        Some(total) => total.plus(one),
+        None => one,
+    })
+}
+
+/// The index in `stages` of the stage at `span`, added if this is its first
+/// run. Called as a stage starts, so stages are in the order they first
+/// started and one that contains others comes before them.
+pub(crate) fn enter(stages: &mut Vec<PipeStage>, span: Span, file: Option<PathBuf>) -> usize {
+    if let Some(index) = stages.iter().position(|s| s.span == span && s.file == file) {
+        return index;
     }
     stages.push(PipeStage {
         span,
         file,
-        calls: 1,
-        rows_in,
-        rows_out: rows_out.unwrap_or(PipeSize::Other),
-        elapsed,
-        failed: rows_out.is_none(),
+        calls: 0,
+        rows_in: PipeSize::Other,
+        rows_out: None,
+        elapsed: Duration::ZERO,
+        failures: 0,
     });
+    stages.len() - 1
+}
+
+/// Add one finished execution to the stage [`enter`] returned.
+pub(crate) fn finish(
+    stages: &mut [PipeStage],
+    index: usize,
+    rows_in: PipeSize,
+    rows_out: Option<PipeSize>,
+    elapsed: Duration,
+) {
+    let Some(stage) = stages.get_mut(index) else {
+        return;
+    };
+    stage.rows_in = if stage.calls == 0 {
+        rows_in
+    } else {
+        stage.rows_in.plus(rows_in)
+    };
+    stage.calls += 1;
+    match rows_out {
+        Some(out) => stage.rows_out = add(stage.rows_out, out),
+        None => stage.failures += 1,
+    }
+    stage.elapsed += elapsed;
 }

@@ -55,32 +55,31 @@ fn region_name(region: &Region) -> String {
     String::from_utf8_lossy(region.name()).into_owned()
 }
 
-/// `chr1` for `1` and `1` for `chr1`: the mismatch that most often turns a
-/// region query into zero rows.
-fn other_prefix(name: &str) -> String {
-    match name.strip_prefix("chr") {
-        Some(rest) => rest.to_string(),
-        None => format!("chr{name}"),
-    }
-}
-
-/// Explain a sequence name the file does not have.
+/// Explain a sequence name the file does not have. The usual cause is the
+/// same sequence under its other name: `chr1` for `1`, `chrM` for `MT`.
 fn unknown_name(func: &str, name: &str, known: &[String]) -> BioLangError {
-    let other = other_prefix(name);
-    let hint = if known.iter().any(|k| *k == other) {
-        format!(" This file calls it '{other}'.")
-    } else {
-        let shown: Vec<&str> = known.iter().take(6).map(|k| k.as_str()).collect();
-        let more = if known.len() > shown.len() {
-            ", ..."
-        } else {
-            ""
-        };
-        format!(" It has: {}{more}.", shown.join(", "))
+    let hint = match other_name(name, known) {
+        Some(other) => format!(" This file calls it '{other}'."),
+        None => {
+            let shown: Vec<&str> = known.iter().take(6).map(|k| k.as_str()).collect();
+            let more = if known.len() > shown.len() {
+                ", ..."
+            } else {
+                ""
+            };
+            format!(" It has: {}{more}.", shown.join(", "))
+        }
     };
     io_error(format!(
         "{func}(): no sequence named '{name}' in this file.{hint}"
     ))
+}
+
+/// The name in `known` that is `name` spelled the other way, if there is one.
+fn other_name(name: &str, known: &[String]) -> Option<String> {
+    bio_core::chrom_names::other_spellings(name)
+        .into_iter()
+        .find(|candidate| known.contains(candidate))
 }
 
 // ── BAM ─────────────────────────────────────────
@@ -159,15 +158,23 @@ fn tabix_lines(path: &str, region: &str, func: &str, format: &str) -> Result<Vec
         )));
     }
     let tbi = format!("{path}.tbi");
-    if !Path::new(&tbi).exists() {
+    let csi = format!("{path}.csi");
+    let read_error = |which: &str, e: std::io::Error| {
+        io_error(format!("{func}(): cannot read index {which}: {e}"))
+    };
+    let index: Box<dyn BinningIndex> = if Path::new(&tbi).exists() {
+        Box::new(noodles_tabix::fs::read(&tbi).map_err(|e| read_error(&tbi, e))?)
+    } else if Path::new(&csi).exists() {
+        Box::new(noodles_csi::fs::read(&csi).map_err(|e| read_error(&csi, e))?)
+    } else {
         return Err(io_error(format!(
-            "{func}(): reading a region needs a tabix index beside the file ({tbi}). \
+            "{func}(): reading a region needs an index beside the file ({tbi} or {csi}). \
              Make one with index_file(\"{path}\") or `tabix -p {format}`"
         )));
-    }
-    let mut reader = noodles_tabix::io::indexed_reader::Builder::default()
-        .build_from_path(&path)
-        .map_err(|e| io_error(format!("{func}(): cannot open '{path}': {e}")))?;
+    };
+    let file =
+        File::open(&path).map_err(|e| io_error(format!("{func}(): cannot open '{path}': {e}")))?;
+    let mut reader = noodles_csi::io::IndexedReader::new(file, index);
 
     let mut out = Vec::new();
     let mut line = String::new();
@@ -197,8 +204,8 @@ fn tabix_lines(path: &str, region: &str, func: &str, format: &str) -> Result<Vec
     if !known.contains(&name) {
         // A sequence with no records is simply absent from a tabix index, so
         // an unknown name is an empty answer - unless the file has the same
-        // name with the other prefix, which is a mistake worth stopping for.
-        if known.contains(&other_prefix(&name)) {
+        // sequence under its other name, which is a mistake worth stopping for.
+        if other_name(&name, &known).is_some() {
             return Err(unknown_name(func, &name, &known));
         }
         return Ok(out);
@@ -320,6 +327,16 @@ pub fn read_fasta_region(path: &str, region: &str) -> Result<Value> {
 /// cannot be indexed: there is nowhere inside it to seek to.
 pub fn bgzip_file(input: &str, output: &str) -> Result<()> {
     let func = "bgzip";
+    // Creating the output empties it. When it is the input under another
+    // spelling, that erases the file before a byte of it has been read.
+    if let (Ok(from), Ok(to)) = (std::fs::canonicalize(input), std::fs::canonicalize(output)) {
+        if from == to {
+            return Err(io_error(format!(
+                "{func}(): the output is the input file ('{input}'). Writing it would erase what is being read: \
+                 give the output another name"
+            )));
+        }
+    }
     let mut source =
         File::open(input).map_err(|e| io_error(format!("{func}() read failed: {e}")))?;
     let file =
@@ -445,7 +462,7 @@ fn index_tabular(path: &str, kind: Tabular, func: &str) -> Result<String> {
         }
         let skipped = text.is_empty()
             || text.starts_with('#')
-            || (kind == Tabular::Bed && (text.starts_with("track") || text.starts_with("browser")));
+            || (kind == Tabular::Bed && bio_core::bed_header::is_bed_header_line(text));
         if !skipped {
             let (name, start, end) = span_of(kind, text, func, line_no)?;
             let unsorted = match seen.last() {
@@ -479,6 +496,22 @@ fn index_tabular(path: &str, kind: Tabular, func: &str) -> Result<String> {
 /// Build the index that region queries need and write it beside the file:
 /// `.bai` for BAM, `.fai` for FASTA, `.tbi` for bgzip-compressed VCF, BED and
 /// GFF. Returns the index path.
+/// Where `index_file(path)` will write. The file is looked up the way the
+/// readers look it up, which can land outside the folder the script named, so
+/// a caller that confines writes has to check this, not `path`.
+pub fn index_destination(path: &str) -> Result<String> {
+    let path = existing(path, "index_file")?;
+    let lower = path.to_ascii_lowercase();
+    let extension = if lower.ends_with(".bam") {
+        "bai"
+    } else if tabular_kind(&lower).is_some() {
+        "tbi"
+    } else {
+        "fai"
+    };
+    Ok(format!("{path}.{extension}"))
+}
+
 pub fn index_file(path: &str) -> Result<Value> {
     let func = "index_file";
     let path = existing(path, func)?;

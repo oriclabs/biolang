@@ -292,6 +292,18 @@ fn evaluate_in(cell: &RefCell<Option<Interpreter>>, source: &str) -> String {
         b.clone()
     });
     set_output_buffer(Some(buf.clone()));
+    // There is no stderr in a browser: a warning joins the run's output.
+    let warnings = buf.clone();
+    bl_core::warnings::set_sink(Some(std::sync::Arc::new(move |message: &str| {
+        if let Ok(mut out) = warnings.lock() {
+            if !out.is_empty() && !out.ends_with('\n') {
+                out.push('\n');
+            }
+            out.push_str("Warning: ");
+            out.push_str(message);
+            out.push('\n');
+        }
+    })));
 
     // Values handed to print/println are promoted to typed results. Without
     // this, `println(table)` — the spelling every example uses — produced only
@@ -404,6 +416,7 @@ fn evaluate_in(cell: &RefCell<Option<Interpreter>>, source: &str) -> String {
 
     put_interpreter(cell, owned);
     set_output_buffer(None);
+    bl_core::warnings::set_sink(None);
     set_display_sink(None);
     result.to_string()
 }

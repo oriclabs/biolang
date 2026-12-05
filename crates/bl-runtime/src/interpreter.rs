@@ -77,6 +77,9 @@ pub struct Interpreter {
     /// What each `|>` stage did, when a front end asks: set to `Some(vec![])`
     /// before a run and read afterwards (`bl run --trace`).
     pub pipe_trace: Option<Vec<crate::pipe_trace::PipeStage>>,
+    /// While tracing, the file of the function now running, when that is not
+    /// the file being run: `current_file` changes only while a module loads.
+    trace_file: Option<std::sync::Arc<PathBuf>>,
     /// Enable gradual type checking (opt-in)
     pub type_check: bool,
     /// Verbose mode: print each step to stderr as it executes
@@ -155,6 +158,7 @@ impl Interpreter {
             yield_sender: None,
             profiling: None,
             pipe_trace: None,
+            trace_file: None,
             type_check: false,
             verbose: false,
         }
@@ -174,6 +178,7 @@ impl Interpreter {
             yield_sender: None,
             profiling: None,
             pipe_trace: None,
+            trace_file: None,
             type_check: false,
             verbose: false,
         }
@@ -354,6 +359,11 @@ impl Interpreter {
     }
 
     pub fn run(&mut self, program: &Program) -> Result<Value> {
+        // A new run may show every warning again; a module loading inside
+        // one is the same run.
+        if self.loading_modules.is_empty() {
+            bl_core::warnings::reset();
+        }
         let mut last = Value::Nil;
         for (i, stmt) in program.stmts.iter().enumerate() {
             if self.verbose {
@@ -413,6 +423,7 @@ impl Interpreter {
                         closure_env: Some(closure_env),
                         doc: doc.clone(),
                         is_generator: *is_generator,
+                        file: self.definition_file(),
                     }));
                 self.env.define(name.clone(), func.clone());
                 // Apply decorators in reverse order
@@ -508,6 +519,7 @@ impl Interpreter {
                             closure_env: Some(closure_env),
                             doc: doc.clone(),
                             is_generator: *is_generator,
+                            file: self.definition_file(),
                         }));
                     self.env.set(name, new_func, Some(stmt.span))?;
                 }
@@ -664,6 +676,7 @@ impl Interpreter {
                             closure_env: Some(closure_env),
                             doc: Some(format!("pipeline {name}")),
                             is_generator: false,
+                            file: self.definition_file(),
                         }));
                     self.env.define(name.clone(), func);
                     Ok(Value::Nil)
@@ -774,6 +787,7 @@ impl Interpreter {
                                 closure_env: Some(closure_env),
                                 doc: None,
                                 is_generator: false,
+                                file: self.definition_file(),
                             })),
                         );
                         // Store metadata for the call handler
@@ -835,6 +849,7 @@ impl Interpreter {
                         closure_env: Some(closure_env),
                         doc: None,
                         is_generator: false,
+                        file: self.definition_file(),
                     })),
                 );
                 // Mark as struct constructor
@@ -878,6 +893,7 @@ impl Interpreter {
                                 closure_env: Some(closure_env),
                                 doc: doc.clone(),
                                 is_generator: *is_generator,
+                                file: self.definition_file(),
                             }));
                         self.env
                             .define(format!("__impl_{type_name}_{method_name}"), func);
@@ -1423,6 +1439,7 @@ impl Interpreter {
 
         // Execute in an isolated scope, saving/restoring current_file
         let prev_file = self.current_file.take();
+        let prev_trace_file = self.trace_file.take();
         self.current_file = Some(resolved.clone());
 
         let prev_scope = self.env.push_scope();
@@ -1431,6 +1448,7 @@ impl Interpreter {
         self.env.pop_scope(prev_scope);
 
         self.current_file = prev_file;
+        self.trace_file = prev_trace_file;
         self.loading_modules.remove(resolved);
 
         // Propagate runtime errors from the module
@@ -1496,12 +1514,14 @@ impl Interpreter {
             }
 
             let previous_file = self.current_file.take();
+            let previous_trace_file = self.trace_file.take();
             self.current_file = Some(resolved.clone());
             let previous_scope = self.env.push_scope();
             let run_result = self.run(&parsed.program);
             let exports = self.env.list_current_scope_vars();
             self.env.pop_scope(previous_scope);
             self.current_file = previous_file;
+            self.trace_file = previous_trace_file;
             run_result?;
 
             Ok(exports
@@ -1600,6 +1620,7 @@ impl Interpreter {
                         closure_env: Some(closure_env),
                         doc: None,
                         is_generator: false,
+                        file: self.definition_file(),
                     },
                 )))
             }
@@ -1998,6 +2019,7 @@ impl Interpreter {
                         closure_env: Some(closure_env),
                         doc: None,
                         is_generator: false,
+                        file: self.definition_file(),
                     },
                 )))
             }
@@ -3169,15 +3191,40 @@ impl Interpreter {
             return self.apply_pipe(lhs, right);
         }
         let rows_in = crate::pipe_trace::PipeSize::of(&lhs);
+        // Registered before it runs, so that a stage is listed ahead of the
+        // stages inside it.
+        let file = match &self.trace_file {
+            Some(file) => Some((**file).clone()),
+            None => self.current_file.clone(),
+        };
+        let stage = self.pipe_trace.as_mut().map(|stages| crate::pipe_trace::enter(stages, right.span, file));
         let started = std::time::Instant::now();
         let result = self.apply_pipe(lhs, right);
         let elapsed = started.elapsed();
         let rows_out = result.as_ref().ok().map(crate::pipe_trace::PipeSize::of);
-        let file = self.current_file.clone();
-        if let Some(stages) = self.pipe_trace.as_mut() {
-            crate::pipe_trace::record(stages, right.span, file, rows_in, rows_out, elapsed);
+        if let (Some(stages), Some(stage)) = (self.pipe_trace.as_mut(), stage) {
+            crate::pipe_trace::finish(stages, stage, rows_in, rows_out, elapsed);
         }
         result
+    }
+
+    /// The file a function defined now is written in, kept only when tracing.
+    fn definition_file(&self) -> Option<std::sync::Arc<PathBuf>> {
+        self.pipe_trace.as_ref()?;
+        match (&self.trace_file, &self.current_file) {
+            (Some(file), _) => Some(file.clone()),
+            (None, Some(file)) => Some(std::sync::Arc::new(file.clone())),
+            (None, None) => None,
+        }
+    }
+
+    /// While tracing, the file to switch to for a call of `function`: `None`
+    /// when not tracing or already there.
+    fn trace_switch(&self, function: &bl_core::value::FunctionValue) -> Option<std::sync::Arc<PathBuf>> {
+        self.pipe_trace.as_ref()?;
+        let file = function.file.as_ref()?;
+        let here = self.trace_file.as_deref().or(self.current_file.as_ref());
+        (here != Some(&**file)).then(|| file.clone())
     }
 
     /// `lhs |> right`: call the right-hand side with `lhs` as its first argument.
@@ -3474,6 +3521,14 @@ impl Interpreter {
         // A closure with an expression body runs no statements, so `map` over
         // a large list would otherwise be uninterruptible.
         crate::interrupt::check()?;
+        if let Value::Function(function) = func {
+            if let Some(file) = self.trace_switch(function) {
+                let previous = self.trace_file.replace(file);
+                let result = self.call_value(func, args, span);
+                self.trace_file = previous;
+                return result;
+            }
+        }
         match func {
             Value::NativeFunction { name, arity } => {
                 // HOF builtins need interpreter access to call closures
@@ -5454,6 +5509,12 @@ impl Interpreter {
     ) -> Result<Value> {
         if let Some(built) = Self::build_variant(function, &positional, &named, span) {
             return built;
+        }
+        if let Some(file) = self.trace_switch(function) {
+            let previous = self.trace_file.replace(file);
+            let result = self.call_user_function(function, positional, named, span);
+            self.trace_file = previous;
+            return result;
         }
         self.call_function(
             &function.params,

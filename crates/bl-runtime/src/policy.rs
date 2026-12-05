@@ -186,9 +186,11 @@ pub fn required_capabilities(name: &str) -> &'static [Capability] {
         "write_fasta" | "write_fastq" | "write_bed" | "write_bedgraph" | "write_vcf"
         | "write_gff" => &[FsWrite],
         "save_svg" | "save_png" | "save_plot" => &[FsWrite],
-        "tee" | "checkpoint" | "gzip" | "gunzip" | "bgzip" => &[FsWrite],
-        // Writes the .bai, .fai or .tbi beside the file it indexes.
-        "index_file" => &[FsWrite],
+        "tee" | "checkpoint" => &[FsWrite],
+        // Read one file and write another.
+        "gzip" | "gunzip" | "bgzip" => &[FsRead, FsWrite],
+        // Reads the file and writes the .bai, .fai or .tbi beside it.
+        "index_file" => &[FsRead, FsWrite],
         // Read one file of reads and write another.
         "trim_reads" | "trim_adapters" | "trim_quality" | "filter_reads" => &[FsWrite],
         // Opens the database file, creating it when it is missing.
@@ -531,7 +533,14 @@ impl Policy {
             return Ok(());
         };
         let text_or_path = takes_text_or_path(name);
-        for arg in args {
+        // The second argument of these is a region such as `chr1:100-200`,
+        // never a path. Read as one, a sequence named `C` is a drive letter
+        // and one named `file` is a file: address.
+        let region_at = matches!(name, "read_bam" | "read_vcf" | "read_bed" | "read_gff" | "read_fasta").then_some(1);
+        for (position, arg) in args.iter().enumerate() {
+            if region_at == Some(position) {
+                continue;
+            }
             let Value::Str(raw) = arg else { continue };
             // `file:` names a local file in address form. SQLite and some
             // readers accept it, the host check has no host to look at, and

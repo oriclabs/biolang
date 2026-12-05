@@ -661,8 +661,7 @@ pub(crate) fn bed_from_reader(reader: Box<dyn std::io::Read>) -> Result<Value> {
         let line = line_buf.trim_end();
         if line.is_empty()
             || line.starts_with('#')
-            || line.starts_with("track")
-            || line.starts_with("browser")
+            || bio_core::bed_header::is_bed_header_line(line)
         {
             continue;
         }
@@ -1239,8 +1238,7 @@ pub fn validate_file(path: &str) -> Result<Value> {
                 lines_checked = (i + 1) as i64;
                 if line.is_empty()
                     || line.starts_with('#')
-                    || line.starts_with("track")
-                    || line.starts_with("browser")
+                    || bio_core::bed_header::is_bed_header_line(line)
                 {
                     continue;
                 }
@@ -1794,8 +1792,7 @@ pub fn read_bedgraph(path: &str) -> Result<Value> {
     for line in content.lines() {
         if line.is_empty()
             || line.starts_with('#')
-            || line.starts_with("track")
-            || line.starts_with("browser")
+            || bio_core::bed_header::is_bed_header_line(line)
         {
             continue;
         }
@@ -1850,8 +1847,7 @@ impl<R: std::io::BufRead + Send> Iterator for BedIter<R> {
             let line = self.lines.next()?.ok()?;
             if line.is_empty()
                 || line.starts_with('#')
-                || line.starts_with("track")
-                || line.starts_with("browser")
+                || bio_core::bed_header::is_bed_header_line(&line)
             {
                 continue;
             }
@@ -2574,8 +2570,7 @@ impl<R: std::io::BufRead + Send> Iterator for BedGraphIter<R> {
             let line = self.lines.next()?.ok()?;
             if line.is_empty()
                 || line.starts_with('#')
-                || line.starts_with("track")
-                || line.starts_with("browser")
+                || bio_core::bed_header::is_bed_header_line(&line)
             {
                 continue;
             }

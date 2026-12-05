@@ -2590,6 +2590,16 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         },
         #[cfg(feature = "native")]
         _ => {
+            // The index goes beside the file as the reader resolves it, which
+            // a data directory can put outside the folder writes are confined
+            // to. The path the script wrote has been checked; this checks the
+            // one that will be written.
+            if name == "index_file" {
+                if let Some(Value::Str(path)) = args.first() {
+                    let destination = bl_bio::region::index_destination(path)?;
+                    crate::policy::check_write_path("index_file()", &destination)?;
+                }
+            }
             let result = bl_bio::call_bio_builtin(name, args);
             if result.is_err() {
                 let mut err = result.unwrap_err();
@@ -3659,7 +3669,6 @@ fn builtin_bulk_overlaps(args: &[Value]) -> Result<Value> {
         })?;
 
     // `chr1` in the tree and `1` in the queries overlap nothing, silently.
-    #[cfg(feature = "native")]
     {
         let tree_names: std::collections::BTreeSet<&str> =
             chrom_data.keys().map(|name| name.as_str()).collect();
@@ -3671,11 +3680,11 @@ fn builtin_bulk_overlaps(args: &[Value]) -> Result<Value> {
                 _ => None,
             })
             .collect();
-        bl_bio::intervals::warn_once(
-            bl_bio::intervals::name_mismatch("bulk_overlaps", &tree_names, &query_names)
-                .into_iter()
-                .collect(),
-        );
+        if let Some(warning) =
+            bl_core::bio_core::chrom_names::name_mismatch("bulk_overlaps", &tree_names, &query_names)
+        {
+            bl_core::warnings::warn_once(&warning);
+        }
     }
 
     // Pre-extract native arrays per chromosome for zero-overhead inner loop
@@ -4787,10 +4796,11 @@ fn builtin_strip_chr(args: Vec<Value>) -> Result<Value> {
                 .to_string();
             return Ok(Value::Interval(iv));
         }
+        Value::Table(table) => return rename_chromosomes(table, "strip_chr", builtin_strip_chr),
         other => {
             return Err(BioLangError::type_error(
                 format!(
-                    "strip_chr() requires Str or Interval, got {}",
+                    "strip_chr() requires Str, Interval or Table, got {}",
                     other.type_of()
                 ),
                 None,
@@ -4799,6 +4809,31 @@ fn builtin_strip_chr(args: Vec<Value>) -> Result<Value> {
     };
     let stripped = name.strip_prefix("chr").unwrap_or(name);
     Ok(Value::Str(stripped.to_string()))
+}
+
+/// `strip_chr()` or `add_chr()` over a table: a copy with every name in its
+/// chromosome column rewritten. The column is the first of `chrom`, `chr` and
+/// `seqid`, which between them cover BED, VCF and GFF tables.
+fn rename_chromosomes(table: &Table, func: &str, rename: fn(Vec<Value>) -> Result<Value>) -> Result<Value> {
+    let Some(column) = ["chrom", "chr", "seqid"]
+        .iter()
+        .find_map(|name| table.columns.iter().position(|c| c == name))
+    else {
+        return Err(BioLangError::type_error(
+            format!(
+                "{func}() needs a table with a chrom, chr or seqid column; this one has: {}",
+                table.columns.join(", ")
+            ),
+            None,
+        ));
+    };
+    let mut renamed = table.clone();
+    for row in renamed.rows_mut().iter_mut() {
+        if matches!(row[column], Value::Str(_)) {
+            row[column] = rename(vec![row[column].clone()])?;
+        }
+    }
+    Ok(Value::Table(renamed))
 }
 
 /// add_chr("1") → "chr1", add_chr("X") → "chrX", add_chr("chr1") → "chr1" (idempotent)
@@ -4812,10 +4847,11 @@ fn builtin_add_chr(args: Vec<Value>) -> Result<Value> {
             }
             return Ok(Value::Interval(iv));
         }
+        Value::Table(table) => return rename_chromosomes(table, "add_chr", builtin_add_chr),
         other => {
             return Err(BioLangError::type_error(
                 format!(
-                    "add_chr() requires Str or Interval, got {}",
+                    "add_chr() requires Str, Interval or Table, got {}",
                     other.type_of()
                 ),
                 None,

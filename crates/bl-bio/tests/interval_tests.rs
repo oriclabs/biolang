@@ -136,3 +136,12 @@ fn bed_columns_against_gff_columns_are_warned_about() {
     // Both mistakes at once are both reported.
     assert_eq!(warnings(&bed, &named("seqid", &[("1", 100, 200)])).len(), 2);
 }
+
+#[test]
+fn the_two_names_of_the_mitochondrion_are_recognised_as_one() {
+    let ucsc = named("chrom", &[("chrM", 0, 100)]);
+    let ensembl = named("chrom", &[("MT", 0, 100)]);
+    let found = warnings(&ucsc, &ensembl);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(found[0].contains("chrM") && found[0].contains("MT"), "{}", found[0]);
+}

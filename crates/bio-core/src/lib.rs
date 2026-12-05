@@ -1,5 +1,7 @@
 ﻿pub mod aligned_read;
 pub mod alignment;
+pub mod bed_header;
+pub mod chrom_names;
 pub mod cluster_ops;
 pub mod coord;
 pub mod diffexpr_ops;
