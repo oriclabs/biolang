@@ -3063,7 +3063,7 @@ impl Parser {
         match kind {
             TokenKind::And | TokenKind::Not => {
                 let span = self.current_span();
-                span.end - span.start == 3
+                span.end.saturating_sub(span.start) == 3
             }
             _ => true,
         }

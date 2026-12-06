@@ -1012,7 +1012,14 @@ impl fmt::Display for Value {
             Value::Table(t) => {
                 write!(f, "Table: {} rows x {} cols", t.num_rows(), t.num_cols())?;
                 // The label set_dataset_label gives, or a .sav/.dta file's own.
-                match t.meta.as_ref().and_then(|m| m.dataset_label.as_deref()) {
+                // Trimmed: either can be padded, and a blank one shows nothing.
+                match t
+                    .meta
+                    .as_ref()
+                    .and_then(|m| m.dataset_label.as_deref())
+                    .map(str::trim)
+                    .filter(|label| !label.is_empty())
+                {
                     Some(label) => writeln!(f, " — {}", single_line_cell(label))?,
                     None => writeln!(f)?,
                 }
@@ -1549,6 +1556,25 @@ mod dataset_label_display_tests {
         assert_eq!(
             shown.lines().next().unwrap(),
             "Table: 1 rows x 1 cols — Clinic visits, 2025"
+        );
+    }
+
+    #[test]
+    fn a_blank_label_leaves_the_heading_bare() {
+        // set_dataset_label clears "" but keeps "   ", and a .sav or .dta
+        // header can be padded with spaces; neither should print a lone dash.
+        for blank in ["   ", "\t", " \n "] {
+            let shown = format!("{}", table(Some(blank)));
+            assert_eq!(
+                shown.lines().next().unwrap(),
+                "Table: 1 rows x 1 cols",
+                "label {blank:?}"
+            );
+        }
+        let padded = format!("{}", table(Some("  Clinic visits  ")));
+        assert_eq!(
+            padded.lines().next().unwrap(),
+            "Table: 1 rows x 1 cols — Clinic visits"
         );
     }
 

@@ -2342,6 +2342,24 @@ fn word_operators_are_named_as_written() {
 }
 
 #[test]
+fn operator_symbols_where_a_name_goes_are_not_called_words() {
+    // `&&` and `!` share tokens with `and` and `not`; written as symbols they
+    // are no word, so the error is the plain one. (`||` cannot be told from
+    // `or` by length and still reads as `or`; nobody names a variable `||`.)
+    for symbol in ["&&", "!"] {
+        let text = parse_error_text(&format!("let {symbol} = 1"));
+        assert!(
+            text.contains(&format!("expected identifier, found '{symbol}'")),
+            "`{symbol}` should get the plain error, got: {text}"
+        );
+        assert!(
+            !text.contains("reserved word"),
+            "`{symbol}` is not a word, got: {text}"
+        );
+    }
+}
+
+#[test]
 fn ordinary_names_are_still_accepted() {
     // Guards against the keyword list swallowing normal identifiers.
     for name in ["source", "target", "start", "finish", "matched"] {
