@@ -153,7 +153,9 @@ Push-Location $repoRoot
 try {
     $usingRepositoryBuild = -not $BioLangExe
     if ($usingRepositoryBuild) {
-        $BioLangExe = Join-Path $repoRoot "target\debug\bl.exe"
+        # Where cargo builds: CARGO_TARGET_DIR when it is set, else ./target.
+        $targetDir = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $repoRoot "target" }
+        $BioLangExe = Join-Path $targetDir "debug\bl.exe"
         & cargo build -p bl-cli
         if ($LASTEXITCODE -ne 0) { throw "cargo build -p bl-cli failed" }
     }

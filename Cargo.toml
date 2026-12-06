@@ -56,3 +56,13 @@ bl-fmt = { path = "crates/bl-fmt" }
 bl-qc = { path = "crates/bl-qc" }
 bl-refs = { path = "crates/bl-refs" }
 serde = { version = "1", features = ["derive"] }
+
+# Debug builds keep line numbers for our own code, so panics and backtraces
+# still point at the line, and no debug info for dependencies. Full debug info
+# made each of the ~180 test binaries (every one links the whole runtime) carry
+# hundreds of MB of PDB, about 90 GB in all. Tests inherit this profile.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
