@@ -200,8 +200,8 @@ pub fn required_capabilities(name: &str) -> &'static [Capability] {
         "read_text" | "read_lines" | "list_dir" | "glob" | "file_exists" | "file_size"
         | "is_dir" | "is_file" => &[FsRead],
         // Tables.
-        "csv" | "tsv" | "read_csv" | "read_tsv" | "read_json" | "read_parquet"
-        | "read_f64_matrix" | "read_gmt" | "read_pdf" | "load_maxquant" => &[FsRead],
+        "csv" | "tsv" | "read_csv" | "read_tsv" | "read_json" | "read_parquet" | "read_sav" | "read_excel" | "excel_sheets"
+        | "read_dta" | "read_f64_matrix" | "read_gmt" | "read_pdf" | "load_maxquant" => &[FsRead],
         // Sequence, interval, variant and alignment files, as streams and as
         // tables, and the builtins that open such a file to summarise it.
         "fasta" | "fastq" | "bed" | "gff" | "vcf" | "sam" | "bam" | "maf" | "bedgraph" => {
@@ -622,11 +622,13 @@ fn described(name: &str) -> String {
 
 /// Whether `candidate` resolves outside `root`.
 ///
-/// Done lexically, without touching the disk, because the file usually does not
-/// exist yet when a write is being checked and `canonicalize` would fail. That
-/// means a symlink already inside the root can still point out of it — which is
-/// exactly the class of hole that says this is a speed bump, and that the WASI
-/// preopen, enforced by the OS below the interpreter, is the real boundary.
+/// Decided lexically first, because the file usually does not exist yet when a
+/// write is being checked and `canonicalize` would fail. Only a path that looks
+/// outside is resolved through the disk, so a path that names the root by a
+/// link is not refused. A symlink already inside the root can still point out
+/// of it — which is exactly the class of hole that says this is a speed bump,
+/// and that the WASI preopen, enforced by the OS below the interpreter, is the
+/// real boundary.
 fn escapes(root: &Path, candidate: &str) -> bool {
     let path = Path::new(candidate);
     let joined = if path.is_absolute() {
@@ -652,7 +654,45 @@ fn escapes(root: &Path, candidate: &str) -> bool {
             return true;
         }
     }
-    !normalised.starts_with(root)
+    if normalised.starts_with(root) {
+        return false;
+    }
+    !inside_once_resolved(root, &normalised)
+}
+
+/// Whether `path` is inside `root` once symlinks and junctions in both are
+/// resolved. The same folder can be spelt two ways (on macOS /var is a link to
+/// /private/var, and bl starts in the resolved form), and refusing a file that
+/// is really inside the folder only makes scripts fail. Only the part of
+/// `path` that exists is resolved; the rest, such as a file about to be
+/// written, is appended as written.
+#[cfg(not(target_arch = "wasm32"))]
+fn inside_once_resolved(root: &Path, path: &Path) -> bool {
+    let Ok(root) = root.canonicalize() else {
+        return false;
+    };
+    let mut existing = path;
+    let mut rest = Vec::new();
+    let resolved = loop {
+        if let Ok(resolved) = existing.canonicalize() {
+            break resolved;
+        }
+        let (Some(parent), Some(name)) = (existing.parent(), existing.file_name()) else {
+            return false;
+        };
+        rest.push(name);
+        existing = parent;
+    };
+    let full = rest
+        .iter()
+        .rev()
+        .fold(resolved, |path, name| path.join(name));
+    full.starts_with(root)
+}
+
+#[cfg(target_arch = "wasm32")]
+fn inside_once_resolved(_root: &Path, _path: &Path) -> bool {
+    false
 }
 
 /// Host portion of a URL, or `None` when the string is not one.
@@ -817,6 +857,61 @@ mod tests {
             "/etc/passwd"
         };
         assert!(policy.check("read_text", &[s(absolute)]).is_err());
+    }
+
+    /// Link `link` to the directory `target`: a symlink on Unix, a junction
+    /// on Windows (which needs no special privilege).
+    #[cfg(not(target_arch = "wasm32"))]
+    fn link_dir(target: &Path, link: &Path) {
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(target, link).unwrap();
+        #[cfg(windows)]
+        {
+            let status = std::process::Command::new("cmd")
+                .args(["/C", "mklink", "/J"])
+                .arg(link)
+                .arg(target)
+                .stdout(std::process::Stdio::null())
+                .status()
+                .unwrap();
+            assert!(status.success(), "could not create a junction");
+        }
+    }
+
+    // On macOS /var is a symlink to /private/var, so the folder bl starts in
+    // and the paths a script names can spell the same place two ways.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn a_path_through_a_link_to_the_root_is_inside_it() {
+        let base = tempfile::tempdir().unwrap();
+        let real = base.path().join("real");
+        std::fs::create_dir(&real).unwrap();
+        std::fs::write(real.join("data.txt"), "x").unwrap();
+        let alias = base.path().join("alias");
+        link_dir(&real, &alias);
+        let real_root = real.canonicalize().unwrap();
+        let through_alias = alias.join("data.txt").to_string_lossy().to_string();
+        let new_file = alias.join("out.txt").to_string_lossy().to_string();
+
+        // Root resolved, path spelt through the link: as on macOS.
+        let policy = Policy::restricted().with_fs_root(&real_root);
+        assert!(policy.check("read_text", &[s(&through_alias)]).is_ok());
+        assert!(policy.check("write_text", &[s(&new_file)]).is_ok());
+
+        // Root spelt through the link, path resolved.
+        let policy = Policy::restricted().with_fs_root(&alias);
+        let resolved = real_root.join("data.txt").to_string_lossy().to_string();
+        assert!(policy.check("read_text", &[s(&resolved)]).is_ok());
+
+        // Resolving links must not let in a path that is outside however it
+        // is spelt.
+        let outside = tempfile::tempdir().unwrap();
+        std::fs::write(outside.path().join("secret.txt"), "x").unwrap();
+        let elsewhere = base.path().join("elsewhere");
+        link_dir(outside.path(), &elsewhere);
+        let policy = Policy::restricted().with_fs_root(&real_root);
+        let secret = elsewhere.join("secret.txt").to_string_lossy().to_string();
+        assert!(policy.check("read_text", &[s(&secret)]).is_err());
     }
 
     #[test]

@@ -294,7 +294,10 @@ fn builtin_select(args: Vec<Value>) -> Result<Value> {
         .map(|row| indices.iter().map(|&i| row[i].clone()).collect())
         .collect();
 
-    Ok(Value::Table(Table::new(col_names, new_rows)))
+    let meta = table.subset_meta(&col_names);
+    Ok(Value::Table(
+        Table::new(col_names, new_rows).with_meta(meta),
+    ))
 }
 
 // ── arrange(table, col, ...) — prefix "-" for desc, or trailing "desc"/"asc" ─
@@ -363,7 +366,9 @@ fn builtin_arrange(args: Vec<Value>) -> Result<Value> {
         std::cmp::Ordering::Equal
     });
 
-    Ok(Value::Table(Table::new(table.columns.clone(), rows)))
+    Ok(Value::Table(
+        Table::new(table.columns.clone(), rows).with_meta(table.meta.clone()),
+    ))
 }
 
 fn val_cmp(a: &Value, b: &Value) -> std::cmp::Ordering {
@@ -409,7 +414,9 @@ fn builtin_distinct(args: Vec<Value>) -> Result<Value> {
                 rows.push(row.clone());
             }
         }
-        Ok(Value::Table(Table::new(table.columns.clone(), rows)))
+        Ok(Value::Table(
+            Table::new(table.columns.clone(), rows).with_meta(table.meta.clone()),
+        ))
     } else {
         // Distinct entire rows
         let mut seen: Vec<String> = Vec::new();
@@ -425,7 +432,9 @@ fn builtin_distinct(args: Vec<Value>) -> Result<Value> {
                 rows.push(row.clone());
             }
         }
-        Ok(Value::Table(Table::new(table.columns.clone(), rows)))
+        Ok(Value::Table(
+            Table::new(table.columns.clone(), rows).with_meta(table.meta.clone()),
+        ))
     }
 }
 
@@ -445,8 +454,17 @@ fn builtin_rename(args: Vec<Value>) -> Result<Value> {
     })?;
 
     let mut columns = table.columns.clone();
-    columns[ci] = new_name;
-    Ok(Value::Table(Table::shared(columns, table.rows.clone())))
+    columns[ci] = new_name.clone();
+    let meta = table.meta.as_ref().map(|m| {
+        let mut next = (**m).clone();
+        if let Some(cm) = next.columns.shift_remove(&old_name) {
+            next.columns.insert(new_name, cm);
+        }
+        std::sync::Arc::new(next)
+    });
+    Ok(Value::Table(
+        Table::shared(columns, table.rows.clone()).with_meta(meta),
+    ))
 }
 
 // ── ncol(table) ─────────────────────────────────────────────────────
@@ -508,7 +526,12 @@ fn builtin_group_by(args: Vec<Value>) -> Result<Value> {
 
             let mut map = RecordMap::new();
             for (key, rows) in groups {
-                map.insert(key, Value::Table(Table::new(table.columns.clone(), rows)));
+                map.insert(
+                    key,
+                    Value::Table(
+                        Table::new(table.columns.clone(), rows).with_meta(table.meta.clone()),
+                    ),
+                );
             }
             Ok(Value::Map((map).into()))
         }
@@ -797,7 +820,9 @@ fn builtin_filter_by(args: Vec<Value>) -> Result<Value> {
                 .filter(|row| compare(&row[ci], &op, cmp_val))
                 .cloned()
                 .collect();
-            Ok(Value::Table(bl_core::value::Table::new(columns, kept_rows)))
+            Ok(Value::Table(
+                bl_core::value::Table::new(columns, kept_rows).with_meta(table.meta.clone()),
+            ))
         }
         Value::List(items) => {
             let result: Vec<Value> = items
@@ -998,7 +1023,9 @@ fn builtin_multi_filter_by(args: Vec<Value>) -> Result<Value> {
                 })
                 .cloned()
                 .collect();
-            Ok(Value::Table(Table::new(table.columns.clone(), kept)))
+            Ok(Value::Table(
+                Table::new(table.columns.clone(), kept).with_meta(table.meta.clone()),
+            ))
         }
         other => Err(BioLangError::type_error(
             format!(
@@ -1322,7 +1349,8 @@ fn builtin_drop_cols(args: Vec<Value>) -> Result<Value> {
         .iter()
         .map(|row| keep_indices.iter().map(|&i| row[i].clone()).collect())
         .collect();
-    Ok(Value::Table(Table::new(new_cols, new_rows)))
+    let meta = table.subset_meta(&new_cols);
+    Ok(Value::Table(Table::new(new_cols, new_rows).with_meta(meta)))
 }
 
 // ── from_records(list_of_records) → Table ───────────────────────────
@@ -1430,7 +1458,9 @@ fn builtin_head(args: Vec<Value>) -> Result<Value> {
         5
     };
     let rows = table.rows.iter().take(n).cloned().collect();
-    Ok(Value::Table(Table::new(table.columns.clone(), rows)))
+    Ok(Value::Table(
+        Table::new(table.columns.clone(), rows).with_meta(table.meta.clone()),
+    ))
 }
 
 fn builtin_tail(args: Vec<Value>) -> Result<Value> {
@@ -1445,7 +1475,9 @@ fn builtin_tail(args: Vec<Value>) -> Result<Value> {
     };
     let skip = table.num_rows().saturating_sub(n);
     let rows = table.rows.iter().skip(skip).cloned().collect();
-    Ok(Value::Table(Table::new(table.columns.clone(), rows)))
+    Ok(Value::Table(
+        Table::new(table.columns.clone(), rows).with_meta(table.meta.clone()),
+    ))
 }
 
 // ── slice(table, start, end) ────────────────────────────────────────
@@ -1464,7 +1496,9 @@ fn builtin_slice(args: Vec<Value>) -> Result<Value> {
     // Clamp so start never exceeds end (handles reversed or out-of-range arguments).
     let end = end.max(start);
     let rows = table.rows[start..end].to_vec();
-    Ok(Value::Table(Table::new(table.columns.clone(), rows)))
+    Ok(Value::Table(
+        Table::new(table.columns.clone(), rows).with_meta(table.meta.clone()),
+    ))
 }
 
 // ── sample(table, n?) ───────────────────────────────────────────────
@@ -1491,7 +1525,9 @@ fn builtin_sample(args: Vec<Value>) -> Result<Value> {
         rows.push(table.rows[i].clone());
         i += step.max(1);
     }
-    Ok(Value::Table(Table::new(table.columns.clone(), rows)))
+    Ok(Value::Table(
+        Table::new(table.columns.clone(), rows).with_meta(table.meta.clone()),
+    ))
 }
 
 // ── fill_null(table, value) ─────────────────────────────────────────
@@ -1504,8 +1540,9 @@ fn builtin_fill_null(args: Vec<Value>) -> Result<Value> {
         .iter()
         .map(|row| {
             row.iter()
-                .map(|v| {
-                    if matches!(v, Value::Nil) {
+                .enumerate()
+                .map(|(ci, v)| {
+                    if table.is_missing(ci, v) {
                         fill.clone()
                     } else {
                         v.clone()
@@ -1514,7 +1551,9 @@ fn builtin_fill_null(args: Vec<Value>) -> Result<Value> {
                 .collect()
         })
         .collect();
-    Ok(Value::Table(Table::new(table.columns.clone(), rows)))
+    Ok(Value::Table(
+        Table::new(table.columns.clone(), rows).with_meta(table.meta.clone()),
+    ))
 }
 
 // ── drop_null(table, col?) ──────────────────────────────────────────
@@ -1538,14 +1577,18 @@ fn builtin_drop_null(args: Vec<Value>) -> Result<Value> {
         .iter()
         .filter(|row| {
             if let Some(ci) = col_idx {
-                !matches!(row[ci], Value::Nil)
+                !table.is_missing(ci, &row[ci])
             } else {
-                !row.iter().any(|v| matches!(v, Value::Nil))
+                !row.iter()
+                    .enumerate()
+                    .any(|(ci, v)| table.is_missing(ci, v))
             }
         })
         .cloned()
         .collect();
-    Ok(Value::Table(Table::new(table.columns.clone(), rows)))
+    Ok(Value::Table(
+        Table::new(table.columns.clone(), rows).with_meta(table.meta.clone()),
+    ))
 }
 
 // ── value_counts(table, col) → Table {value, count} ────────────────
@@ -1594,10 +1637,11 @@ fn builtin_describe(args: Vec<Value>) -> Result<Value> {
     for (ci, col) in table.columns.iter().enumerate() {
         let vals: Vec<&Value> = table.rows.iter().map(|r| &r[ci]).collect();
         let n = vals.len() as i64;
-        let null_count = vals.iter().filter(|v| matches!(v, Value::Nil)).count() as i64;
-        // Collect numeric values
+        let null_count = vals.iter().filter(|v| table.is_missing(ci, v)).count() as i64;
+        // Collect valid (non-missing) numeric values
         let nums: Vec<f64> = vals
             .iter()
+            .filter(|v| !table.is_missing(ci, v))
             .filter_map(|v| match v {
                 Value::Int(i) => Some(*i as f64),
                 Value::Float(f) => Some(*f),
@@ -1611,12 +1655,19 @@ fn builtin_describe(args: Vec<Value>) -> Result<Value> {
             let mean = sum / nums.len() as f64;
             let min = nums.iter().cloned().fold(f64::INFINITY, f64::min);
             let max = nums.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
-            let variance = nums.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / nums.len() as f64;
+            // The sample standard deviation, as stdev() and col_stdev() give
+            // it; one value has no spread to estimate.
+            let std = if nums.len() < 2 {
+                Value::Nil
+            } else {
+                let sum_sq = nums.iter().map(|x| (x - mean).powi(2)).sum::<f64>();
+                Value::Float((sum_sq / (nums.len() - 1) as f64).sqrt())
+            };
             (
                 Value::Float(mean),
                 Value::Float(min),
                 Value::Float(max),
-                Value::Float(variance.sqrt()),
+                std,
             )
         };
         // Determine dtype
@@ -2260,10 +2311,16 @@ fn extract_col_floats(val: &Value, col: &str, func: &str) -> Result<Vec<f64>> {
             })?;
             Ok(t.rows
                 .iter()
-                .filter_map(|row| match &row[ci] {
-                    Value::Float(f) => Some(*f),
-                    Value::Int(i) => Some(*i as f64),
-                    _ => None,
+                .filter_map(|row| {
+                    let v = &row[ci];
+                    if t.is_missing(ci, v) {
+                        return None;
+                    }
+                    match v {
+                        Value::Float(f) => Some(*f),
+                        Value::Int(i) => Some(*i as f64),
+                        _ => None,
+                    }
                 })
                 .collect())
         }
@@ -3107,7 +3164,11 @@ fn extract_bed_intervals(table: &Table) -> Option<Vec<(String, i64, i64, usize)>
 }
 
 fn chromosome_names(table: &Table) -> std::collections::BTreeSet<&str> {
-    let Some(column) = table.columns.iter().position(|c| c == "chrom" || c == "chr") else {
+    let Some(column) = table
+        .columns
+        .iter()
+        .position(|c| c == "chrom" || c == "chr")
+    else {
         return Default::default();
     };
     table
@@ -3124,9 +3185,11 @@ fn chromosome_names(table: &Table) -> std::collections::BTreeSet<&str> {
 /// Called once both tables are known to be interval tables, so a table that
 /// is about to be refused is not warned about first.
 fn warn_chromosome_names(func: &str, a: &Table, b: &Table) {
-    if let Some(warning) =
-        bl_core::bio_core::chrom_names::name_mismatch(func, &chromosome_names(a), &chromosome_names(b))
-    {
+    if let Some(warning) = bl_core::bio_core::chrom_names::name_mismatch(
+        func,
+        &chromosome_names(a),
+        &chromosome_names(b),
+    ) {
         bl_core::warnings::warn_once(&warning);
     }
 }

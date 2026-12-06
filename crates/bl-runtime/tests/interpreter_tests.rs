@@ -1527,6 +1527,34 @@ d.mean[0]
     assert_eq!(result, Value::Float(85.0));
 }
 
+/// The spread `describe` reports is the one `stdev`, `col_stdev`, R's `sd` and
+/// SPSS report: the sample standard deviation, dividing by n - 1. It divided
+/// by n, so a table's summary disagreed with every other number for the same
+/// column. `sd(c(90, 85, 95, 70))` in R is 10.801234497346433.
+#[test]
+fn describe_reports_the_sample_standard_deviation() {
+    let result = eval(
+        r#"
+let t = table({a_score: [90, 85, 95, 70], b_one: [4, nil, nil, nil]})
+let d = describe(t)
+[d.std[0], col_stdev(t, "a_score"), d.std[1]]
+"#,
+    );
+    let Value::List(values) = result else {
+        panic!("expected a list")
+    };
+    let Value::Float(described) = values[0] else {
+        panic!("std is {:?}", values[0])
+    };
+    assert!(
+        (described - 10.801234497346433).abs() < 1e-12,
+        "{described}"
+    );
+    assert_eq!(values[0], values[1]);
+    // One value has no spread to estimate.
+    assert_eq!(values[2], Value::Nil);
+}
+
 #[test]
 fn test_table_value_counts() {
     let result = eval(

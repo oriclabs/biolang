@@ -1,6 +1,7 @@
 mod data_registry;
 mod events;
 mod lesson_project;
+mod mcp;
 mod notebook;
 #[cfg(feature = "notebook-server")]
 mod notebook_server;
@@ -608,6 +609,37 @@ stored as remote.bl rather than being rewritten."
         #[arg(long, default_value = "json")]
         format: String,
     },
+    /// Run a local Model Context Protocol (MCP) JSON-RPC 2.0 server over stdio
+    #[command(long_about = "Run a local Model Context Protocol (MCP) JSON-RPC 2.0 server over stdio.
+
+An assistant decides what code runs here, so by default that code is confined
+as a fetched script is under `bl run <url>`:
+
+    allowed   reading files under the folder the server starts in (or
+              --root), writing there, and fetching over the network
+    denied    subprocesses (shell, py, r, container_run, tool), environment
+              variables, outbound POSTs and uploads, and any file access
+              outside that folder
+
+Widen it with --allow and narrow the network with --allow-host. --trust gives
+the assistant your full permissions, as a local `bl run` has. This policy stops
+accidents and casual misuse; it is not isolation, and the process runs as you.")]
+    Mcp {
+        /// Grant a capability (subprocess, env, net-read, net-write, fs-read,
+        /// fs-write, plugin); repeatable or comma-separated
+        #[arg(long, value_name = "CAPABILITY")]
+        allow: Vec<String>,
+        /// Restrict network access to these hosts
+        #[arg(long, value_name = "HOST")]
+        allow_host: Vec<String>,
+        /// Lift every restriction: the assistant's code runs with your permissions
+        #[arg(long)]
+        trust: bool,
+        /// The folder code works in and is confined to (default: the folder
+        /// the server starts in, which some assistants do not let you choose)
+        #[arg(long, value_name = "FOLDER")]
+        root: Option<PathBuf>,
+    },
 }
 
 fn main() {
@@ -938,6 +970,46 @@ fn main() {
                 Some(Commands::Version) => update::cmd_version(),
                 Some(Commands::Upgrade) => update::cmd_upgrade(),
                 Some(Commands::Metadata { format }) => cmd_metadata(&format),
+                Some(Commands::Mcp {
+                    allow,
+                    allow_host,
+                    trust,
+                    root,
+                }) => {
+                    if let Some(root) = &root {
+                        // Relative paths in the assistant's code start here too.
+                        if let Err(error) = std::env::set_current_dir(root) {
+                            eprintln!("Error: cannot use '{}' as the root: {error}", root.display());
+                            process::exit(2);
+                        }
+                    }
+                    let work_dir = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+                    let policy =
+                        match remote::remote_policy(&allow, &allow_host, &work_dir, trust) {
+                            Ok(policy) if trust => policy,
+                            Ok(policy) => policy.with_label("bl mcp"),
+                            Err(error) => {
+                                eprintln!("Error: {error}");
+                                process::exit(2);
+                            }
+                        };
+                    if trust {
+                        eprintln!("bl mcp: running assistant code with full permissions (--trust).");
+                    } else {
+                        let granted: Vec<&str> =
+                            policy.granted().iter().map(|c| c.as_str()).collect();
+                        eprintln!(
+                            "bl mcp: assistant code is confined to {}; granted: {}.",
+                            work_dir.display(),
+                            granted.join(", ")
+                        );
+                    }
+                    bl_runtime::policy::install(policy);
+                    if let Err(error) = mcp::run_stdio() {
+                        eprintln!("MCP server error: {error}");
+                        process::exit(1);
+                    }
+                }
                 Some(Commands::Repl { json: true }) => {
                     if let Err(error) = bl_repl::run_console_protocol() {
                         eprintln!("Console protocol failed: {error}");

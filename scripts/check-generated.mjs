@@ -33,7 +33,7 @@ import { promisify } from "node:util";
 const execFileAsync = promisify(execFile);
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const cli = process.env.BIOLANG_CLI
-  ?? path.join(repositoryRoot, "target", "debug", process.platform === "win32" ? "bl.exe" : "bl");
+  ?? path.join(path.resolve(repositoryRoot, process.env.CARGO_TARGET_DIR ?? "target"), "debug", process.platform === "win32" ? "bl.exe" : "bl");
 
 const run = (command, args, cwd = repositoryRoot) =>
   execFileAsync(command, args, { cwd, maxBuffer: 32 * 1024 * 1024 });

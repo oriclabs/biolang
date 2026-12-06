@@ -111,13 +111,53 @@
       "metadataQuality": "runtime"
     },
     {
+      "name": "age_group",
+      "signature": "age_group(age, lower_bounds, labels?) → Str|List",
+      "category": "stats",
+      "summary": "Age band of an age, or of each age in a list, from the lower bound of each band: [0, 5, 15, 45, 65] gives 0-4, 5-14, 15-44, 45-64 and 65+. An age below the first bound gives nil.",
+      "parameters": [
+        "age",
+        "lower_bounds",
+        "labels?"
+      ],
+      "returnType": "Str|List",
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 2,
+        "maximum": 3
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "age_standardize",
+      "signature": "age_standardize(cases, pop, std_pop, multiplier?, conf_level?) → Record",
+      "category": "stats",
+      "summary": "Directly age-standardised rate: the rate the population would have with the standard population's age structure. One entry per age group.",
+      "parameters": [
+        "cases",
+        "pop",
+        "std_pop",
+        "multiplier?",
+        "conf_level?"
+      ],
+      "returnType": "Record",
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 3,
+        "maximum": 5
+      },
+      "metadataQuality": "curated"
+    },
+    {
       "name": "aic",
-      "signature": "aic(arg1, arg2)",
-      "category": "runtime",
+      "signature": "aic(log_likelihood, k)",
+      "category": "stats",
       "summary": "aic(log_likelihood, k): Akaike information criterion, 2k - 2 log-likelihood. Lower is better among models of the same data.",
       "parameters": [
-        "arg1",
-        "arg2"
+        "log_likelihood",
+        "k"
       ],
       "returnType": null,
       "example": null,
@@ -126,7 +166,7 @@
         "minimum": 2,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "align",
@@ -345,23 +385,60 @@
       "metadataQuality": "curated"
     },
     {
-      "name": "anti_join",
-      "signature": "anti_join(arg1, arg2, arg3)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 3 argument(s).",
+      "name": "anova_rm",
+      "signature": "anova_rm(matrix)",
+      "category": "stats",
+      "summary": "anova_rm(matrix): one-way repeated-measures ANOVA. Rows are subjects, columns conditions. Reports Mauchly's test and the Greenhouse-Geisser and Huynh-Feldt corrected p-values to use when sphericity fails.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3"
+        "matrix"
       ],
       "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 1,
+        "maximum": 1
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "anova_two_way",
+      "signature": "anova_two_way(y, a, b, options?)",
+      "category": "stats",
+      "summary": "anova_two_way(y, a, b, {type, names}?): two-factor ANOVA with interaction. Type 3 sums of squares by default, as SPSS and Prism report; pass {type: 1} or {type: 2} for R's sequential or marginal forms. They differ only when the cells are unequal.",
+      "parameters": [
+        "y",
+        "a",
+        "b",
+        "options?"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 3,
+        "maximum": 4
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "anti_join",
+      "signature": "anti_join(left, right, key) → Table",
+      "category": "table",
+      "summary": "Rows of the left table whose key does not appear in the right.",
+      "parameters": [
+        "left",
+        "right",
+        "key"
+      ],
+      "returnType": "Table",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 3,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "any",
@@ -415,38 +492,55 @@
       "metadataQuality": "curated"
     },
     {
-      "name": "argmax",
-      "signature": "argmax(arg1)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 1 argument(s).",
+      "name": "apply_missing",
+      "signature": "apply_missing(table) → Table",
+      "category": "table",
+      "summary": "Replace every declared missing code with nil.",
       "parameters": [
-        "arg1"
+        "table"
       ],
-      "returnType": null,
+      "returnType": "Table",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 1,
         "maximum": 1
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "argmax",
+      "signature": "argmax(x) → Int",
+      "category": "math",
+      "summary": "Position of the largest value, counting from 0.",
+      "parameters": [
+        "x"
+      ],
+      "returnType": "Int",
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 1,
+        "maximum": 1
+      },
+      "metadataQuality": "curated"
     },
     {
       "name": "argmin",
-      "signature": "argmin(arg1)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 1 argument(s).",
+      "signature": "argmin(x) → Int",
+      "category": "math",
+      "summary": "Position of the smallest value, counting from 0.",
       "parameters": [
-        "arg1"
+        "x"
       ],
-      "returnType": null,
+      "returnType": "Int",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 1,
         "maximum": 1
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "ari",
@@ -468,22 +562,21 @@
     },
     {
       "name": "arrange",
-      "signature": "arrange(arg1, arg2, ...)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "arrange(table, cols...) → Table",
+      "category": "table",
+      "summary": "Sort rows by one or more columns. Prefix a name with - or follow it with \"desc\" to sort that column downwards.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "..."
+        "table",
+        "cols..."
       ],
-      "returnType": null,
+      "returnType": "Table",
       "example": null,
       "arity": {
         "kind": "atLeast",
         "minimum": 2,
         "maximum": null
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "ascii",
@@ -815,6 +908,47 @@
       "metadataQuality": "curated"
     },
     {
+      "name": "attack_rates",
+      "signature": "attack_rates(table, outcome, exposures, options?) → Table",
+      "category": "stats",
+      "summary": "The outbreak food-history table: for each yes/no exposure, the attack rate in the exposed and unexposed, the risk ratio with its interval, and Fisher's exact p-value.",
+      "parameters": [
+        "table",
+        "outcome",
+        "exposures",
+        "options?"
+      ],
+      "returnType": "Table",
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 3,
+        "maximum": 4
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "attributable_risk",
+      "signature": "attributable_risk(a, b, c, d, conf_level?) → Record",
+      "category": "stats",
+      "summary": "Risk difference between exposed and unexposed, with the attributable fractions and number needed to treat or harm.",
+      "parameters": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "conf_level?"
+      ],
+      "returnType": "Record",
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 4,
+        "maximum": 5
+      },
+      "metadataQuality": "curated"
+    },
+    {
       "name": "auc_response",
       "signature": "auc_response(arg1, arg2)",
       "category": "runtime",
@@ -903,11 +1037,11 @@
     },
     {
       "name": "bartlett_test",
-      "signature": "bartlett_test(arg1)",
-      "category": "runtime",
+      "signature": "bartlett_test(groups)",
+      "category": "stats",
       "summary": "bartlett_test(groups): test of equal variances across groups. Sensitive to non-normal data; levene_test is the robust choice.",
       "parameters": [
-        "arg1"
+        "groups"
       ],
       "returnType": null,
       "example": null,
@@ -916,7 +1050,7 @@
         "minimum": 1,
         "maximum": 1
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "base64_decode",
@@ -988,21 +1122,21 @@
     },
     {
       "name": "batch_correct",
-      "signature": "batch_correct(arg1, arg2)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "batch_correct(matrix, batches) → List",
+      "category": "stats",
+      "summary": "Remove batch differences by shifting each feature's mean in every batch to its overall mean. Rows are samples; batches names the batch of each.",
       "parameters": [
-        "arg1",
-        "arg2"
+        "matrix",
+        "batches"
       ],
-      "returnType": null,
+      "returnType": "List",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 2,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "bed",
@@ -1024,75 +1158,75 @@
     },
     {
       "name": "bed_closest",
-      "signature": "bed_closest(arg1, arg2)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "bed_closest(a, b) → Table",
+      "category": "table",
+      "summary": "For each interval of a, the nearest interval of b on the same chromosome and the distance to it.",
       "parameters": [
-        "arg1",
-        "arg2"
+        "a",
+        "b"
       ],
-      "returnType": null,
+      "returnType": "Table",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 2,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "bed_intersect",
-      "signature": "bed_intersect(arg1, arg2)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "bed_intersect(a, b) → Table",
+      "category": "table",
+      "summary": "One row for each overlap between an interval of a and an interval of b. Tables need chrom, start and end.",
       "parameters": [
-        "arg1",
-        "arg2"
+        "a",
+        "b"
       ],
-      "returnType": null,
+      "returnType": "Table",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 2,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "bed_merge",
-      "signature": "bed_merge(arg1, arg2?)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 1 argument(s).",
+      "signature": "bed_merge(a, gap?) → Table",
+      "category": "table",
+      "summary": "Merge intervals that overlap or lie within gap bases of each other.",
       "parameters": [
-        "arg1",
-        "arg2?"
+        "a",
+        "gap?"
       ],
-      "returnType": null,
+      "returnType": "Table",
       "example": null,
       "arity": {
         "kind": "range",
         "minimum": 1,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "bed_subtract",
-      "signature": "bed_subtract(arg1, arg2)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "bed_subtract(a, b) → Table",
+      "category": "table",
+      "summary": "The parts of a's intervals that no interval of b covers.",
       "parameters": [
-        "arg1",
-        "arg2"
+        "a",
+        "b"
       ],
-      "returnType": null,
+      "returnType": "Table",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 2,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "bedgraph",
@@ -1220,13 +1354,13 @@
     },
     {
       "name": "bic",
-      "signature": "bic(arg1, arg2, arg3)",
-      "category": "runtime",
+      "signature": "bic(log_likelihood, k, n)",
+      "category": "stats",
       "summary": "bic(log_likelihood, k, n): Bayesian information criterion, k ln(n) - 2 log-likelihood.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3"
+        "log_likelihood",
+        "k",
+        "n"
       ],
       "returnType": null,
       "example": null,
@@ -1235,7 +1369,7 @@
         "minimum": 3,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "bigwig",
@@ -1275,22 +1409,21 @@
     },
     {
       "name": "bind_cols",
-      "signature": "bind_cols(arg1, arg2, ...)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "bind_cols(table, others...) → Table",
+      "category": "table",
+      "summary": "Put tables with the same number of rows side by side.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "..."
+        "table",
+        "others..."
       ],
-      "returnType": null,
+      "returnType": "Table",
       "example": null,
       "arity": {
         "kind": "atLeast",
         "minimum": 2,
         "maximum": null
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "bio_fetch",
@@ -1329,23 +1462,23 @@
     },
     {
       "name": "bio_join",
-      "signature": "bio_join(arg1, arg2, arg3?, arg4?)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "bio_join(left, right, key?, how?) → Table",
+      "category": "table",
+      "summary": "Join on gene or transcript identifiers, matching them despite case and Ensembl version suffixes. how is inner, left, right or outer.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3?",
-        "arg4?"
+        "left",
+        "right",
+        "key?",
+        "how?"
       ],
-      "returnType": null,
+      "returnType": "Table",
       "example": null,
       "arity": {
         "kind": "range",
         "minimum": 2,
         "maximum": 4
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "bio_sources",
@@ -1453,6 +1586,25 @@
       "metadataQuality": "runtime"
     },
     {
+      "name": "bland_altman",
+      "signature": "bland_altman(a, b, options?)",
+      "category": "stats",
+      "summary": "bland_altman(a, b, {conf_level}?): bias and 95% limits of agreement between two methods measuring the same subjects, with confidence intervals for each.",
+      "parameters": [
+        "a",
+        "b",
+        "options?"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 2,
+        "maximum": 3
+      },
+      "metadataQuality": "curated"
+    },
+    {
       "name": "blast",
       "signature": "blast(arg1, arg2?)",
       "category": "runtime",
@@ -1543,22 +1695,22 @@
     },
     {
       "name": "bootstrap",
-      "signature": "bootstrap(arg1, arg2, arg3?)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "bootstrap(x, statistic, n_samples = 1000) → Record",
+      "category": "stats",
+      "summary": "Resample x to estimate the standard error and 95% interval of a statistic: mean, median, sd or var.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3?"
+        "x",
+        "statistic",
+        "n_samples = 1000"
       ],
-      "returnType": null,
+      "returnType": "Record",
       "example": null,
       "arity": {
         "kind": "range",
         "minimum": 2,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "bootstrap_ci",
@@ -2044,21 +2196,21 @@
     },
     {
       "name": "choose",
-      "signature": "choose(arg1, arg2)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "choose(n, k) → Int|Float",
+      "category": "math",
+      "summary": "Number of ways to choose k items from n. Exact while it fits an integer.",
       "parameters": [
-        "arg1",
-        "arg2"
+        "n",
+        "k"
       ],
-      "returnType": null,
+      "returnType": "Int|Float",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 2,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "chr",
@@ -2172,20 +2324,20 @@
     },
     {
       "name": "classify_variants",
-      "signature": "classify_variants(arg1)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 1 argument(s).",
+      "signature": "classify_variants(variants) → Table",
+      "category": "table",
+      "summary": "Label each variant by type.",
       "parameters": [
-        "arg1"
+        "variants"
       ],
-      "returnType": null,
+      "returnType": "Table",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 1,
         "maximum": 1
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "clinvar_gene",
@@ -2367,12 +2519,12 @@
     },
     {
       "name": "cmdscale",
-      "signature": "cmdscale(arg1, arg2?)",
-      "category": "runtime",
+      "signature": "cmdscale(distances, k = 2)",
+      "category": "stats",
       "summary": "cmdscale(distances, k = 2): classical multidimensional scaling of a symmetric distance matrix into k dimensions.",
       "parameters": [
-        "arg1",
-        "arg2?"
+        "distances",
+        "k = 2"
       ],
       "returnType": null,
       "example": null,
@@ -2381,7 +2533,7 @@
         "minimum": 1,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "cn_call",
@@ -2455,6 +2607,23 @@
       "metadataQuality": "runtime"
     },
     {
+      "name": "codebook",
+      "signature": "codebook(table) → Table",
+      "category": "table",
+      "summary": "The variable dictionary: one row per column with its type, label, value labels, missing codes and measurement level.",
+      "parameters": [
+        "table"
+      ],
+      "returnType": "Table",
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 1,
+        "maximum": 1
+      },
+      "metadataQuality": "curated"
+    },
+    {
       "name": "codon_usage",
       "signature": "codon_usage(arg1)",
       "category": "runtime",
@@ -2470,6 +2639,25 @@
         "maximum": 1
       },
       "metadataQuality": "runtime"
+    },
+    {
+      "name": "cohen_kappa",
+      "signature": "cohen_kappa(rater1, rater2, options?)",
+      "category": "stats",
+      "summary": "cohen_kappa(rater1, rater2, {weights, conf_level}?): agreement between two raters beyond chance. weights is none (default), linear or quadratic, for ordered categories.",
+      "parameters": [
+        "rater1",
+        "rater2",
+        "options?"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 2,
+        "maximum": 3
+      },
+      "metadataQuality": "curated"
     },
     {
       "name": "col",
@@ -2491,39 +2679,39 @@
     },
     {
       "name": "col_max",
-      "signature": "col_max(arg1, arg2)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "col_max(table, col) → Float",
+      "category": "table",
+      "summary": "Largest value of a numeric column, leaving out nil and declared missing codes.",
       "parameters": [
-        "arg1",
-        "arg2"
+        "table",
+        "col"
       ],
-      "returnType": null,
+      "returnType": "Float",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 2,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "col_mean",
-      "signature": "col_mean(arg1, arg2)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "col_mean(table, col) → Float",
+      "category": "table",
+      "summary": "Mean of a numeric column, leaving out nil and declared missing codes.",
       "parameters": [
-        "arg1",
-        "arg2"
+        "table",
+        "col"
       ],
-      "returnType": null,
+      "returnType": "Float",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 2,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "col_means",
@@ -2543,58 +2731,76 @@
       "metadataQuality": "runtime"
     },
     {
-      "name": "col_min",
-      "signature": "col_min(arg1, arg2)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "name": "col_meta",
+      "signature": "col_meta(table, col) → Record",
+      "category": "table",
+      "summary": "The dictionary entry of one column: label, value labels, missing codes and measurement level.",
       "parameters": [
-        "arg1",
-        "arg2"
+        "table",
+        "col"
       ],
-      "returnType": null,
+      "returnType": "Record",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 2,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "col_min",
+      "signature": "col_min(table, col) → Float",
+      "category": "table",
+      "summary": "Smallest value of a numeric column, leaving out nil and declared missing codes.",
+      "parameters": [
+        "table",
+        "col"
+      ],
+      "returnType": "Float",
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 2,
+        "maximum": 2
+      },
+      "metadataQuality": "curated"
     },
     {
       "name": "col_stdev",
-      "signature": "col_stdev(arg1, arg2)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "col_stdev(table, col) → Float",
+      "category": "table",
+      "summary": "Sample standard deviation of a numeric column, leaving out nil and declared missing codes.",
       "parameters": [
-        "arg1",
-        "arg2"
+        "table",
+        "col"
       ],
-      "returnType": null,
+      "returnType": "Float",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 2,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "col_sum",
-      "signature": "col_sum(arg1, arg2)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "col_sum(table, col) → Float",
+      "category": "table",
+      "summary": "Sum of a numeric column, leaving out nil and declared missing codes.",
       "parameters": [
-        "arg1",
-        "arg2"
+        "table",
+        "col"
       ],
-      "returnType": null,
+      "returnType": "Float",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 2,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "col_sums",
@@ -2615,39 +2821,39 @@
     },
     {
       "name": "col_values",
-      "signature": "col_values(arg1, arg2)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "col_values(table, col) → List",
+      "category": "table",
+      "summary": "The values of one column.",
       "parameters": [
-        "arg1",
-        "arg2"
+        "table",
+        "col"
       ],
-      "returnType": null,
+      "returnType": "List",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 2,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "col_width",
-      "signature": "col_width(arg1, arg2)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "col_width(table, width) → Table",
+      "category": "table",
+      "summary": "Set how many characters wide columns are printed before values are cut short.",
       "parameters": [
-        "arg1",
-        "arg2"
+        "table",
+        "width"
       ],
-      "returnType": null,
+      "returnType": "Table",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 2,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "collect",
@@ -2668,20 +2874,20 @@
     },
     {
       "name": "colnames",
-      "signature": "colnames(arg1)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 1 argument(s).",
+      "signature": "colnames(table) → List",
+      "category": "table",
+      "summary": "Column names, in order.",
       "parameters": [
-        "arg1"
+        "table"
       ],
-      "returnType": null,
+      "returnType": "List",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 1,
         "maximum": 1
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "columns",
@@ -2772,12 +2978,12 @@
     },
     {
       "name": "confusion_matrix",
-      "signature": "confusion_matrix(arg1, arg2)",
-      "category": "runtime",
+      "signature": "confusion_matrix(actual, predicted)",
+      "category": "stats",
       "summary": "confusion_matrix(actual, predicted): table of actual against predicted class with accuracy, kappa, and per-class precision, recall and F1.",
       "parameters": [
-        "arg1",
-        "arg2"
+        "actual",
+        "predicted"
       ],
       "returnType": null,
       "example": null,
@@ -2786,7 +2992,7 @@
         "minimum": 2,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "connected_components",
@@ -3189,21 +3395,21 @@
     },
     {
       "name": "count_by",
-      "signature": "count_by(arg1, arg2)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "count_by(collection, col) → Table",
+      "category": "table",
+      "summary": "Count rows for each value of a column.",
       "parameters": [
-        "arg1",
-        "arg2"
+        "collection",
+        "col"
       ],
-      "returnType": null,
+      "returnType": "Table",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 2,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "count_if",
@@ -3262,23 +3468,23 @@
     },
     {
       "name": "count_where",
-      "signature": "count_where(arg1, arg2, arg3, arg4)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 4 argument(s).",
+      "signature": "count_where(collection, field, op, value) → Int",
+      "category": "table",
+      "summary": "Count the rows filter_by would keep, without building them.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3",
-        "arg4"
+        "collection",
+        "field",
+        "op",
+        "value"
       ],
-      "returnType": null,
+      "returnType": "Int",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 4,
         "maximum": 4
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "cov_matrix",
@@ -3352,22 +3558,22 @@
     },
     {
       "name": "cox_ph",
-      "signature": "cox_ph(arg1, arg2, arg3)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 3 argument(s).",
+      "signature": "cox_ph(times, events, covariates) → Record",
+      "category": "stats",
+      "summary": "Cox proportional hazards regression: hazard ratios with intervals and p-values, and the concordance.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3"
+        "times",
+        "events",
+        "covariates"
       ],
-      "returnType": null,
+      "returnType": "Record",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 3,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "cpg_density",
@@ -3459,41 +3665,41 @@
     },
     {
       "name": "cross_join",
-      "signature": "cross_join(arg1, arg2)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "cross_join(left, right) → Table",
+      "category": "table",
+      "summary": "Every row of the left paired with every row of the right.",
       "parameters": [
-        "arg1",
-        "arg2"
+        "left",
+        "right"
       ],
-      "returnType": null,
+      "returnType": "Table",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 2,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "cross_tab",
-      "signature": "cross_tab(arg1, arg2, arg3, arg4?)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 3 argument(s).",
+      "signature": "cross_tab(table, row_col, col_col, options?) → Table",
+      "category": "table",
+      "summary": "Counts of one column against another. options takes row_order and col_order to fix the order of the categories.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3",
-        "arg4?"
+        "table",
+        "row_col",
+        "col_col",
+        "options?"
       ],
-      "returnType": null,
+      "returnType": "Table",
       "example": null,
       "arity": {
         "kind": "range",
         "minimum": 3,
         "maximum": 4
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "csv",
@@ -3515,39 +3721,39 @@
     },
     {
       "name": "cummax",
-      "signature": "cummax(arg1, arg2)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "cummax(table, col) → Table",
+      "category": "table",
+      "summary": "Add a running maximum of a column.",
       "parameters": [
-        "arg1",
-        "arg2"
+        "table",
+        "col"
       ],
-      "returnType": null,
+      "returnType": "Table",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 2,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "cummin",
-      "signature": "cummin(arg1, arg2)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "cummin(table, col) → Table",
+      "category": "table",
+      "summary": "Add a running minimum of a column.",
       "parameters": [
-        "arg1",
-        "arg2"
+        "table",
+        "col"
       ],
-      "returnType": null,
+      "returnType": "Table",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 2,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "cumsum",
@@ -3568,21 +3774,21 @@
     },
     {
       "name": "cumsum_col",
-      "signature": "cumsum_col(arg1, arg2)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "cumsum_col(table, col) → Table",
+      "category": "table",
+      "summary": "Add a running total of a column.",
       "parameters": [
-        "arg1",
-        "arg2"
+        "table",
+        "col"
       ],
-      "returnType": null,
+      "returnType": "Table",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 2,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "cut",
@@ -3605,11 +3811,11 @@
     },
     {
       "name": "cv",
-      "signature": "cv(arg1)",
-      "category": "runtime",
+      "signature": "cv(x)",
+      "category": "stats",
       "summary": "cv(x): coefficient of variation, SD divided by the mean. Meaningful only for positive quantities with a true zero.",
       "parameters": [
-        "arg1"
+        "x"
       ],
       "returnType": null,
       "example": null,
@@ -3618,7 +3824,7 @@
         "minimum": 1,
         "maximum": 1
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "cwd",
@@ -3763,13 +3969,13 @@
     },
     {
       "name": "dbeta",
-      "signature": "dbeta(arg1, arg2, arg3)",
-      "category": "runtime",
+      "signature": "dbeta(x, a, b)",
+      "category": "stats",
       "summary": "dbeta(x, a, b): beta density.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3"
+        "x",
+        "a",
+        "b"
       ],
       "returnType": null,
       "example": null,
@@ -3778,35 +3984,35 @@
         "minimum": 3,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "dbinom",
-      "signature": "dbinom(arg1, arg2, arg3)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 3 argument(s).",
+      "signature": "dbinom(k, n, prob) → Float",
+      "category": "stats",
+      "summary": "Probability of exactly k successes in n trials.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3"
+        "k",
+        "n",
+        "prob"
       ],
-      "returnType": null,
+      "returnType": "Float",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 3,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "dchisq",
-      "signature": "dchisq(arg1, arg2)",
-      "category": "runtime",
+      "signature": "dchisq(x, df)",
+      "category": "stats",
       "summary": "dchisq(x, df): chi-square density.",
       "parameters": [
-        "arg1",
-        "arg2"
+        "x",
+        "df"
       ],
       "returnType": null,
       "example": null,
@@ -3815,7 +4021,7 @@
         "minimum": 2,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "de_bruijn_graph",
@@ -3849,6 +4055,24 @@
         "kind": "exact",
         "minimum": 1,
         "maximum": 1
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "decode_labels",
+      "signature": "decode_labels(table, cols?) → Table",
+      "category": "table",
+      "summary": "Replace codes with their value labels, in every labelled column or only those listed.",
+      "parameters": [
+        "table",
+        "cols?"
+      ],
+      "returnType": "Table",
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 1,
+        "maximum": 2
       },
       "metadataQuality": "curated"
     },
@@ -4032,20 +4256,20 @@
     },
     {
       "name": "describe",
-      "signature": "describe(arg1)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 1 argument(s).",
+      "signature": "describe(table) → Table",
+      "category": "table",
+      "summary": "Summary statistics for each numeric column: count, mean, sample standard deviation, minimum and maximum. Declared missing codes are left out.",
       "parameters": [
-        "arg1"
+        "table"
       ],
-      "returnType": null,
+      "returnType": "Table",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 1,
         "maximum": 1
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "detect_adapters",
@@ -4083,31 +4307,31 @@
     },
     {
       "name": "dexp",
-      "signature": "dexp(arg1, arg2?)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 1 argument(s).",
+      "signature": "dexp(x, rate = 1) → Float",
+      "category": "stats",
+      "summary": "Exponential density at x.",
       "parameters": [
-        "arg1",
-        "arg2?"
+        "x",
+        "rate = 1"
       ],
-      "returnType": null,
+      "returnType": "Float",
       "example": null,
       "arity": {
         "kind": "range",
         "minimum": 1,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "df",
-      "signature": "df(arg1, arg2, arg3)",
-      "category": "runtime",
+      "signature": "df(x, df1, df2)",
+      "category": "stats",
       "summary": "df(x, df1, df2): F density.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3"
+        "x",
+        "df1",
+        "df2"
       ],
       "returnType": null,
       "example": null,
@@ -4116,17 +4340,17 @@
         "minimum": 3,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "dgamma",
-      "signature": "dgamma(arg1, arg2, arg3?)",
-      "category": "runtime",
+      "signature": "dgamma(x, shape, rate = 1)",
+      "category": "stats",
       "summary": "dgamma(x, shape, rate = 1): gamma density.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3?"
+        "x",
+        "shape",
+        "rate = 1"
       ],
       "returnType": null,
       "example": null,
@@ -4135,16 +4359,16 @@
         "minimum": 2,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "dgeom",
-      "signature": "dgeom(arg1, arg2)",
-      "category": "runtime",
+      "signature": "dgeom(k, prob)",
+      "category": "stats",
       "summary": "dgeom(k, prob): probability of k failures before the first success.",
       "parameters": [
-        "arg1",
-        "arg2"
+        "k",
+        "prob"
       ],
       "returnType": null,
       "example": null,
@@ -4153,18 +4377,18 @@
         "minimum": 2,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "dhyper",
-      "signature": "dhyper(arg1, arg2, arg3, arg4)",
-      "category": "runtime",
+      "signature": "dhyper(x, m, n, k)",
+      "category": "stats",
       "summary": "dhyper(x, m, n, k): probability of x marked items in k draws from m marked and n unmarked.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3",
-        "arg4"
+        "x",
+        "m",
+        "n",
+        "k"
       ],
       "returnType": null,
       "example": null,
@@ -4173,7 +4397,7 @@
         "minimum": 4,
         "maximum": 4
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "diag",
@@ -4191,6 +4415,27 @@
         "maximum": 1
       },
       "metadataQuality": "runtime"
+    },
+    {
+      "name": "diagnostic_accuracy",
+      "signature": "diagnostic_accuracy(tp, fp, fn_count, tn, conf_level?) → Record",
+      "category": "stats",
+      "summary": "Sensitivity, specificity, predictive values and likelihood ratios of a test against a reference standard, with intervals.",
+      "parameters": [
+        "tp",
+        "fp",
+        "fn_count",
+        "tn",
+        "conf_level?"
+      ],
+      "returnType": "Record",
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 4,
+        "maximum": 5
+      },
+      "metadataQuality": "curated"
     },
     {
       "name": "die",
@@ -4409,31 +4654,31 @@
     },
     {
       "name": "distinct",
-      "signature": "distinct(arg1, arg2?)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 1 argument(s).",
+      "signature": "distinct(table, col?) → Table",
+      "category": "table",
+      "summary": "Drop repeated rows; with a column, keep the first row for each value of it.",
       "parameters": [
-        "arg1",
-        "arg2?"
+        "table",
+        "col?"
       ],
-      "returnType": null,
+      "returnType": "Table",
       "example": null,
       "arity": {
         "kind": "range",
         "minimum": 1,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "dlnorm",
-      "signature": "dlnorm(arg1, arg2?, arg3?)",
-      "category": "runtime",
+      "signature": "dlnorm(x, meanlog = 0, sdlog = 1)",
+      "category": "stats",
       "summary": "dlnorm(x, meanlog = 0, sdlog = 1): log-normal density.",
       "parameters": [
-        "arg1",
-        "arg2?",
-        "arg3?"
+        "x",
+        "meanlog = 0",
+        "sdlog = 1"
       ],
       "returnType": null,
       "example": null,
@@ -4442,7 +4687,7 @@
         "minimum": 1,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "dmr_find",
@@ -4481,13 +4726,13 @@
     },
     {
       "name": "dnbinom",
-      "signature": "dnbinom(arg1, arg2, arg3)",
-      "category": "runtime",
+      "signature": "dnbinom(k, size, prob)",
+      "category": "stats",
       "summary": "dnbinom(k, size, prob): probability of k failures before size successes.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3"
+        "k",
+        "size",
+        "prob"
       ],
       "returnType": null,
       "example": null,
@@ -4496,26 +4741,26 @@
         "minimum": 3,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "dnorm",
-      "signature": "dnorm(arg1, arg2?, arg3?)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 1 argument(s).",
+      "signature": "dnorm(x, mean = 0, sd = 1) → Float",
+      "category": "stats",
+      "summary": "Normal density at x.",
       "parameters": [
-        "arg1",
-        "arg2?",
-        "arg3?"
+        "x",
+        "mean = 0",
+        "sd = 1"
       ],
-      "returnType": null,
+      "returnType": "Float",
       "example": null,
       "arity": {
         "kind": "range",
         "minimum": 1,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "doctor",
@@ -4647,21 +4892,21 @@
     },
     {
       "name": "dpois",
-      "signature": "dpois(arg1, arg2)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "dpois(k, lambda) → Float",
+      "category": "stats",
+      "summary": "Probability of exactly k events when lambda are expected.",
       "parameters": [
-        "arg1",
-        "arg2"
+        "k",
+        "lambda"
       ],
-      "returnType": null,
+      "returnType": "Float",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 2,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "drop",
@@ -4683,40 +4928,39 @@
     },
     {
       "name": "drop_cols",
-      "signature": "drop_cols(arg1, arg2, ...)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "drop_cols(table, cols...) → Table",
+      "category": "table",
+      "summary": "Remove the named columns.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "..."
+        "table",
+        "cols..."
       ],
-      "returnType": null,
+      "returnType": "Table",
       "example": null,
       "arity": {
         "kind": "atLeast",
         "minimum": 2,
         "maximum": null
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "drop_null",
-      "signature": "drop_null(arg1, arg2?)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 1 argument(s).",
+      "signature": "drop_null(table, col?) → Table",
+      "category": "table",
+      "summary": "Drop rows that have a nil, in any column or in the one named.",
       "parameters": [
-        "arg1",
-        "arg2?"
+        "table",
+        "col?"
       ],
-      "returnType": null,
+      "returnType": "Table",
       "example": null,
       "arity": {
         "kind": "range",
         "minimum": 1,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "drug_rank",
@@ -4738,12 +4982,12 @@
     },
     {
       "name": "dt",
-      "signature": "dt(arg1, arg2)",
-      "category": "runtime",
+      "signature": "dt(x, df)",
+      "category": "stats",
       "summary": "dt(x, df): Student's t density.",
       "parameters": [
-        "arg1",
-        "arg2"
+        "x",
+        "df"
       ],
       "returnType": null,
       "example": null,
@@ -4752,36 +4996,54 @@
         "minimum": 2,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "dunif",
-      "signature": "dunif(arg1, arg2?, arg3?)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 1 argument(s).",
+      "signature": "dunif(x, min = 0, max = 1) → Float",
+      "category": "stats",
+      "summary": "Uniform density at x.",
       "parameters": [
-        "arg1",
-        "arg2?",
-        "arg3?"
+        "x",
+        "min = 0",
+        "max = 1"
       ],
-      "returnType": null,
+      "returnType": "Float",
       "example": null,
       "arity": {
         "kind": "range",
         "minimum": 1,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "dunn_test",
+      "signature": "dunn_test(groups, options?)",
+      "category": "stats",
+      "summary": "dunn_test(groups, {method}?): pairwise comparisons of mean ranks after a Kruskal-Wallis test. method is holm (default), bonferroni, bh or none.",
+      "parameters": [
+        "groups",
+        "options?"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 1,
+        "maximum": 2
+      },
+      "metadataQuality": "curated"
     },
     {
       "name": "dweibull",
-      "signature": "dweibull(arg1, arg2, arg3?)",
-      "category": "runtime",
+      "signature": "dweibull(x, shape, scale = 1)",
+      "category": "stats",
       "summary": "dweibull(x, shape, scale = 1): Weibull density.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3?"
+        "x",
+        "shape",
+        "scale = 1"
       ],
       "returnType": null,
       "example": null,
@@ -4790,7 +5052,7 @@
         "minimum": 2,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "each",
@@ -5131,6 +5393,43 @@
       "metadataQuality": "curated"
     },
     {
+      "name": "epi_curve",
+      "signature": "epi_curve(table, date_col, options?) → Table",
+      "category": "stats",
+      "summary": "The epidemic curve: case counts per day, week or month, with every period from the first case to the last including the empty ones. options: interval, system (for weeks), group (one count column per group), from and to.",
+      "parameters": [
+        "table",
+        "date_col",
+        "options?"
+      ],
+      "returnType": "Table",
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 2,
+        "maximum": 3
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "epi_week",
+      "signature": "epi_week(date, system?) → Record",
+      "category": "stats",
+      "summary": "Epidemiological year and week of a date, with the week's first day and a label such as 2025-W52. system is iso (default; Monday start, as WHO and ECDC count) or mmwr (CDC, Sunday start).",
+      "parameters": [
+        "date",
+        "system?"
+      ],
+      "returnType": "Record",
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 1,
+        "maximum": 2
+      },
+      "metadataQuality": "curated"
+    },
+    {
       "name": "epigenetic_age",
       "signature": "epigenetic_age(arg1, arg2)",
       "category": "runtime",
@@ -5292,6 +5591,23 @@
       "metadataQuality": "curated"
     },
     {
+      "name": "excel_sheets",
+      "signature": "excel_sheets(path) → List",
+      "category": "table",
+      "summary": "The names of a workbook's sheets, in order.",
+      "parameters": [
+        "path"
+      ],
+      "returnType": "List",
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 1,
+        "maximum": 1
+      },
+      "metadataQuality": "curated"
+    },
+    {
       "name": "exit",
       "signature": "exit(arg1?)",
       "category": "runtime",
@@ -5344,21 +5660,21 @@
     },
     {
       "name": "explode",
-      "signature": "explode(arg1, arg2)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "explode(table, col) → Table",
+      "category": "table",
+      "summary": "Give each item of a list-valued column a row of its own. A row whose list is empty is dropped.",
       "parameters": [
-        "arg1",
-        "arg2"
+        "table",
+        "col"
       ],
-      "returnType": null,
+      "returnType": "Table",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 2,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "extend_interval",
@@ -5415,20 +5731,20 @@
     },
     {
       "name": "factorial",
-      "signature": "factorial(arg1)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 1 argument(s).",
+      "signature": "factorial(n) → Int|Float",
+      "category": "math",
+      "summary": "n factorial. Exact up to 20!, a float beyond.",
       "parameters": [
-        "arg1"
+        "n"
       ],
-      "returnType": null,
+      "returnType": "Int|Float",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 1,
         "maximum": 1
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "fasta",
@@ -5590,21 +5906,21 @@
     },
     {
       "name": "fill_null",
-      "signature": "fill_null(arg1, arg2)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "fill_null(table, value) → Table",
+      "category": "table",
+      "summary": "Replace every nil in the table with a value.",
       "parameters": [
-        "arg1",
-        "arg2"
+        "table",
+        "value"
       ],
-      "returnType": null,
+      "returnType": "Table",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 2,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "filter",
@@ -5626,23 +5942,23 @@
     },
     {
       "name": "filter_by",
-      "signature": "filter_by(arg1, arg2, arg3, arg4)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 4 argument(s).",
+      "signature": "filter_by(collection, field, op, value) → Table|List",
+      "category": "table",
+      "summary": "Keep rows where a field compares true with a value. op is ==, !=, >, >=, <, <=, contains, starts_with or ends_with.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3",
-        "arg4"
+        "collection",
+        "field",
+        "op",
+        "value"
       ],
-      "returnType": null,
+      "returnType": "Table|List",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 4,
         "maximum": 4
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "filter_low_counts",
@@ -5848,12 +6164,12 @@
     },
     {
       "name": "fit_distribution",
-      "signature": "fit_distribution(arg1, arg2)",
-      "category": "runtime",
+      "signature": "fit_distribution(x, name)",
+      "category": "stats",
       "summary": "fit_distribution(x, name): maximum-likelihood fit of normal, lognormal, exponential, gamma, weibull or poisson, with log-likelihood, AIC and BIC for comparing candidates.",
       "parameters": [
-        "arg1",
-        "arg2"
+        "x",
+        "name"
       ],
       "returnType": null,
       "example": null,
@@ -5862,7 +6178,7 @@
         "minimum": 2,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "fit_ic50",
@@ -6078,11 +6394,11 @@
     },
     {
       "name": "friedman_test",
-      "signature": "friedman_test(arg1)",
-      "category": "runtime",
+      "signature": "friedman_test(matrix)",
+      "category": "stats",
       "summary": "friedman_test(matrix): rank test for three or more repeated conditions. Rows are subjects, columns conditions.",
       "parameters": [
-        "arg1"
+        "matrix"
       ],
       "returnType": null,
       "example": null,
@@ -6091,7 +6407,7 @@
         "minimum": 1,
         "maximum": 1
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "frip_score",
@@ -6114,55 +6430,55 @@
     },
     {
       "name": "from_records",
-      "signature": "from_records(arg1)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 1 argument(s).",
+      "signature": "from_records(records) → Table",
+      "category": "table",
+      "summary": "Build a table from a list of records; the fields become columns.",
       "parameters": [
-        "arg1"
+        "records"
       ],
-      "returnType": null,
+      "returnType": "Table",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 1,
         "maximum": 1
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "from_table",
-      "signature": "from_table(arg1)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 1 argument(s).",
+      "signature": "from_table(table) → List",
+      "category": "table",
+      "summary": "The rows as a list of records; another name for to_records.",
       "parameters": [
-        "arg1"
+        "table"
       ],
-      "returnType": null,
+      "returnType": "List",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 1,
         "maximum": 1
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "fst",
-      "signature": "fst(arg1, arg2)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "fst(pop_a_freqs, pop_b_freqs) → Record",
+      "category": "bio",
+      "summary": "Wright's FST between two populations from their allele frequencies at each locus.",
       "parameters": [
-        "arg1",
-        "arg2"
+        "pop_a_freqs",
+        "pop_b_freqs"
       ],
-      "returnType": null,
+      "returnType": "Record",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 2,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "fst_weir_cockerham",
@@ -6746,11 +7062,11 @@
     },
     {
       "name": "geometric_mean",
-      "signature": "geometric_mean(arg1)",
-      "category": "runtime",
+      "signature": "geometric_mean(x)",
+      "category": "stats",
       "summary": "geometric_mean(x): the mean on the log scale, for ratios and growth. Values must be positive.",
       "parameters": [
-        "arg1"
+        "x"
       ],
       "returnType": null,
       "example": null,
@@ -6759,7 +7075,7 @@
         "minimum": 1,
         "maximum": 1
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "gff",
@@ -6781,39 +7097,39 @@
     },
     {
       "name": "glimpse",
-      "signature": "glimpse(arg1)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 1 argument(s).",
+      "signature": "glimpse(table) → Str",
+      "category": "table",
+      "summary": "One line per column with its type and first values, as text.",
       "parameters": [
-        "arg1"
+        "table"
       ],
-      "returnType": null,
+      "returnType": "Str",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 1,
         "maximum": 1
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "glm",
-      "signature": "glm(arg1, arg2, arg3?)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "glm(formula, table, family_or_options?) → Record",
+      "category": "stats",
+      "summary": "Generalised linear model from a formula such as \"y ~ x1 + x2\". family is binomial (default, logistic regression), gaussian, poisson, quasipoisson or negative_binomial. Text columns and columns declared nominal are categories, compared with the first unless {reference: {col: level}} names another. For rates pass {family: \"poisson\", exposure: \"person_years\"}. Logistic models report odds ratios and count models rate ratios, with Wald intervals.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3?"
+        "formula",
+        "table",
+        "family_or_options?"
       ],
-      "returnType": null,
+      "returnType": "Record",
       "example": null,
       "arity": {
         "kind": "range",
         "minimum": 2,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "glob",
@@ -7099,40 +7415,40 @@
     },
     {
       "name": "group_by",
-      "signature": "group_by(arg1, arg2)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "group_by(collection, col) → Map",
+      "category": "table",
+      "summary": "Split a table, or a list of records or variants, into groups by the value of one column.",
       "parameters": [
-        "arg1",
-        "arg2"
+        "collection",
+        "col"
       ],
-      "returnType": null,
+      "returnType": "Map",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 2,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "group_stats",
-      "signature": "group_stats(arg1, arg2, arg3)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 3 argument(s).",
+      "signature": "group_stats(groups, col, stat) → Table",
+      "category": "table",
+      "summary": "One statistic of a column for each group from group_by. stat is count, sum, mean, stdev, min or max.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3"
+        "groups",
+        "col",
+        "stat"
       ],
-      "returnType": null,
+      "returnType": "Table",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 3,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "grouped_bar_plot",
@@ -7387,30 +7703,30 @@
     },
     {
       "name": "hardy_weinberg",
-      "signature": "hardy_weinberg(arg1, arg2, arg3)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 3 argument(s).",
+      "signature": "hardy_weinberg(aa_count, ab_count, bb_count) → Record",
+      "category": "bio",
+      "summary": "Chi-square test that genotype counts are in Hardy-Weinberg equilibrium, with the expected counts.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3"
+        "aa_count",
+        "ab_count",
+        "bb_count"
       ],
-      "returnType": null,
+      "returnType": "Record",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 3,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "harmonic_mean",
-      "signature": "harmonic_mean(arg1)",
-      "category": "runtime",
+      "signature": "harmonic_mean(x)",
+      "category": "stats",
       "summary": "harmonic_mean(x): reciprocal of the mean reciprocal, for rates. Values must be positive.",
       "parameters": [
-        "arg1"
+        "x"
       ],
       "returnType": null,
       "example": null,
@@ -7419,7 +7735,7 @@
         "minimum": 1,
         "maximum": 1
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "harmony_integrate",
@@ -7861,12 +8177,12 @@
     },
     {
       "name": "hotelling_t2",
-      "signature": "hotelling_t2(arg1, arg2)",
-      "category": "runtime",
+      "signature": "hotelling_t2(a, b)",
+      "category": "stats",
       "summary": "hotelling_t2(a, b): two-sample Hotelling T-squared test for several measurements at once. Rows are observations.",
       "parameters": [
-        "arg1",
-        "arg2"
+        "a",
+        "b"
       ],
       "returnType": null,
       "example": null,
@@ -7875,7 +8191,7 @@
         "minimum": 2,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "http_get",
@@ -7934,6 +8250,24 @@
       "metadataQuality": "runtime"
     },
     {
+      "name": "icc",
+      "signature": "icc(matrix, options?)",
+      "category": "stats",
+      "summary": "icc(matrix, {model, type, unit, conf_level}?): intraclass correlation. Rows are subjects, columns raters. Defaults to two-way, absolute agreement, single rater: ICC(A,1).",
+      "parameters": [
+        "matrix",
+        "options?"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 1,
+        "maximum": 2
+      },
+      "metadataQuality": "curated"
+    },
+    {
       "name": "ice_normalize",
       "signature": "ice_normalize(arg1)",
       "category": "runtime",
@@ -7987,6 +8321,26 @@
       "metadataQuality": "runtime"
     },
     {
+      "name": "incidence_rate",
+      "signature": "incidence_rate(events, person_time, multiplier?, conf_level?) → Record",
+      "category": "stats",
+      "summary": "Events per unit of person-time with an exact Poisson interval. multiplier scales the rate, 1000 for per 1,000 person-years.",
+      "parameters": [
+        "events",
+        "person_time",
+        "multiplier?",
+        "conf_level?"
+      ],
+      "returnType": "Record",
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 2,
+        "maximum": 4
+      },
+      "metadataQuality": "curated"
+    },
+    {
       "name": "index_file",
       "signature": "index_file(arg1, arg2?)",
       "category": "runtime",
@@ -8024,22 +8378,22 @@
     },
     {
       "name": "inner_join",
-      "signature": "inner_join(arg1, arg2, arg3)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 3 argument(s).",
+      "signature": "inner_join(left, right, key) → Table",
+      "category": "table",
+      "summary": "Rows whose key appears in both tables, with the columns of both.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3"
+        "left",
+        "right",
+        "key"
       ],
-      "returnType": null,
+      "returnType": "Table",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 3,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "insert_size",
@@ -8254,11 +8608,11 @@
     },
     {
       "name": "iqr",
-      "signature": "iqr(arg1)",
-      "category": "runtime",
+      "signature": "iqr(x)",
+      "category": "stats",
       "summary": "iqr(x): interquartile range, the 75th percentile minus the 25th.",
       "parameters": [
-        "arg1"
+        "x"
       ],
       "returnType": null,
       "example": null,
@@ -8267,7 +8621,7 @@
         "minimum": 1,
         "maximum": 1
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "is_aligned_read",
@@ -9285,22 +9639,22 @@
     },
     {
       "name": "kendall",
-      "signature": "kendall(arg1, arg2, arg3?)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "kendall(x, y, options?) → Record",
+      "category": "stats",
+      "summary": "Kendall's tau rank correlation with its p-value. Pass {exact: true} for the exact p-value in small samples.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3?"
+        "x",
+        "y",
+        "options?"
       ],
-      "returnType": null,
+      "returnType": "Record",
       "example": null,
       "arity": {
         "kind": "range",
         "minimum": 2,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "keys",
@@ -9321,12 +9675,12 @@
     },
     {
       "name": "kfold",
-      "signature": "kfold(arg1, arg2)",
-      "category": "runtime",
+      "signature": "kfold(n, k)",
+      "category": "stats",
       "summary": "kfold(n, k): row indices for k-fold cross-validation, as a list of {fold, train, test}. Shuffle the rows first if their order carries information.",
       "parameters": [
-        "arg1",
-        "arg2"
+        "n",
+        "k"
       ],
       "returnType": null,
       "example": null,
@@ -9335,26 +9689,26 @@
         "minimum": 2,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "kmeans",
-      "signature": "kmeans(arg1, arg2, arg3?)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "kmeans(data, k, max_iter?) → Record",
+      "category": "stats",
+      "summary": "Partition rows into k clusters; returns the cluster of each row, the centroids and the within-cluster sum of squares.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3?"
+        "data",
+        "k",
+        "max_iter?"
       ],
-      "returnType": null,
+      "returnType": "Record",
       "example": null,
       "arity": {
         "kind": "range",
         "minimum": 2,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "kmer_canonical",
@@ -9552,30 +9906,30 @@
     },
     {
       "name": "ks_test",
-      "signature": "ks_test(arg1, arg2)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "ks_test(a, b) → Record",
+      "category": "stats",
+      "summary": "Two-sample Kolmogorov-Smirnov test that two samples come from the same distribution.",
       "parameters": [
-        "arg1",
-        "arg2"
+        "a",
+        "b"
       ],
-      "returnType": null,
+      "returnType": "Record",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 2,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "kurtosis",
-      "signature": "kurtosis(arg1, arg2?)",
-      "category": "runtime",
+      "signature": "kurtosis(x, type = 2)",
+      "category": "stats",
       "summary": "kurtosis(x, type = 2): excess kurtosis (0 for a normal distribution), with the same three types as skewness.",
       "parameters": [
-        "arg1",
-        "arg2?"
+        "x",
+        "type = 2"
       ],
       "returnType": null,
       "example": null,
@@ -9584,26 +9938,26 @@
         "minimum": 1,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "lag",
-      "signature": "lag(arg1, arg2, arg3?)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "lag(table, col, n?) → Table",
+      "category": "table",
+      "summary": "Add a column holding the value from n rows earlier (1 by default).",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3?"
+        "table",
+        "col",
+        "n?"
       ],
-      "returnType": null,
+      "returnType": "Table",
       "example": null,
       "arity": {
         "kind": "range",
         "minimum": 2,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "lambda_gc",
@@ -9694,21 +10048,21 @@
     },
     {
       "name": "ld_decay",
-      "signature": "ld_decay(arg1, arg2?)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 1 argument(s).",
+      "signature": "ld_decay(variants, window_bp?) → List",
+      "category": "bio",
+      "summary": "Mean linkage disequilibrium (r-squared) by distance, in ten bins up to window_bp (1 Mb by default).",
       "parameters": [
-        "arg1",
-        "arg2?"
+        "variants",
+        "window_bp?"
       ],
-      "returnType": null,
+      "returnType": "List",
       "example": null,
       "arity": {
         "kind": "range",
         "minimum": 1,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "ld_r2",
@@ -9730,13 +10084,13 @@
     },
     {
       "name": "lda",
-      "signature": "lda(arg1, arg2, arg3?)",
-      "category": "runtime",
+      "signature": "lda(points, labels, priors?)",
+      "category": "stats",
       "summary": "lda(points, labels, priors?): linear discriminant analysis. Returns class means, the pooled covariance, and the predicted class and posterior probabilities of each row.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3?"
+        "points",
+        "labels",
+        "priors?"
       ],
       "returnType": null,
       "example": null,
@@ -9745,16 +10099,16 @@
         "minimum": 2,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "lda_predict",
-      "signature": "lda_predict(arg1, arg2)",
-      "category": "runtime",
+      "signature": "lda_predict(model, points)",
+      "category": "stats",
       "summary": "lda_predict(model, points): classify new rows with a model from lda(); returns predicted classes and posterior probabilities.",
       "parameters": [
-        "arg1",
-        "arg2"
+        "model",
+        "points"
       ],
       "returnType": null,
       "example": null,
@@ -9763,45 +10117,45 @@
         "minimum": 2,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "lead",
-      "signature": "lead(arg1, arg2, arg3?)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "lead(table, col, n?) → Table",
+      "category": "table",
+      "summary": "Add a column holding the value from n rows later (1 by default).",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3?"
+        "table",
+        "col",
+        "n?"
       ],
-      "returnType": null,
+      "returnType": "Table",
       "example": null,
       "arity": {
         "kind": "range",
         "minimum": 2,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "left_join",
-      "signature": "left_join(arg1, arg2, arg3)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 3 argument(s).",
+      "signature": "left_join(left, right, key) → Table",
+      "category": "table",
+      "summary": "Every row of the left table, with the right table's columns where the key matches and nil where it does not.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3"
+        "left",
+        "right",
+        "key"
       ],
-      "returnType": null,
+      "returnType": "Table",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 3,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "leiden",
@@ -9878,12 +10232,12 @@
     },
     {
       "name": "levene_test",
-      "signature": "levene_test(arg1, arg2?)",
-      "category": "runtime",
+      "signature": "levene_test(groups, center = \"median\")",
+      "category": "stats",
       "summary": "levene_test(groups, center = \"median\"): test of equal spread across groups. The default is the Brown-Forsythe form; pass \"mean\" for Levene's original.",
       "parameters": [
-        "arg1",
-        "arg2?"
+        "groups",
+        "center = \"median\""
       ],
       "returnType": null,
       "example": null,
@@ -9892,7 +10246,7 @@
         "minimum": 1,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "lfc_guides",
@@ -10200,23 +10554,23 @@
     },
     {
       "name": "log_rank_test",
-      "signature": "log_rank_test(arg1, arg2, arg3, arg4?)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 3 argument(s).",
+      "signature": "log_rank_test(times, events, groups_or_times2, events2?) → Record",
+      "category": "stats",
+      "summary": "Log-rank test that survival is the same across groups. Give a group label per subject, or the second group's times and events.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3",
-        "arg4?"
+        "times",
+        "events",
+        "groups_or_times2",
+        "events2?"
       ],
-      "returnType": null,
+      "returnType": "Record",
       "example": null,
       "arity": {
         "kind": "range",
         "minimum": 3,
         "maximum": 4
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "log_transform",
@@ -10383,12 +10737,12 @@
     },
     {
       "name": "mad",
-      "signature": "mad(arg1, arg2?)",
-      "category": "runtime",
+      "signature": "mad(x, constant = 1.4826)",
+      "category": "stats",
       "summary": "mad(x, constant = 1.4826): median absolute deviation, scaled as in R to estimate the SD of normal data. mad(x, 1) is the raw value.",
       "parameters": [
-        "arg1",
-        "arg2?"
+        "x",
+        "constant = 1.4826"
       ],
       "returnType": null,
       "example": null,
@@ -10397,7 +10751,7 @@
         "minimum": 1,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "maf",
@@ -10438,13 +10792,13 @@
     },
     {
       "name": "mahalanobis",
-      "signature": "mahalanobis(arg1, arg2?, arg3?)",
-      "category": "runtime",
+      "signature": "mahalanobis(points, center?, cov?)",
+      "category": "stats",
       "summary": "mahalanobis(points, center?, cov?): squared Mahalanobis distance of each row; the centre and covariance default to those of the points.",
       "parameters": [
-        "arg1",
-        "arg2?",
-        "arg3?"
+        "points",
+        "center?",
+        "cov?"
       ],
       "returnType": null,
       "example": null,
@@ -10453,7 +10807,7 @@
         "minimum": 1,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "manhattan",
@@ -10489,6 +10843,24 @@
         "maximum": 1
       },
       "metadataQuality": "runtime"
+    },
+    {
+      "name": "mantel_haenszel",
+      "signature": "mantel_haenszel(strata, conf_level?) → Record",
+      "category": "stats",
+      "summary": "Odds ratio pooled over strata, each a [a, b, c, d] table, with the Cochran-Mantel-Haenszel test and Woolf's test that the strata agree.",
+      "parameters": [
+        "strata",
+        "conf_level?"
+      ],
+      "returnType": "Record",
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 1,
+        "maximum": 2
+      },
+      "metadataQuality": "curated"
     },
     {
       "name": "map",
@@ -10758,12 +11130,12 @@
     },
     {
       "name": "mcnemar_test",
-      "signature": "mcnemar_test(arg1, arg2?)",
-      "category": "runtime",
+      "signature": "mcnemar_test(table, correct = true)",
+      "category": "stats",
       "summary": "mcnemar_test([[a, b], [c, d]], correct = true): McNemar's test for paired yes/no outcomes; uses only the discordant counts b and c.",
       "parameters": [
-        "arg1",
-        "arg2?"
+        "table",
+        "correct = true"
       ],
       "returnType": null,
       "example": null,
@@ -10772,7 +11144,7 @@
         "minimum": 1,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "md5",
@@ -10928,22 +11300,22 @@
     },
     {
       "name": "meta_analysis",
-      "signature": "meta_analysis(arg1, arg2, arg3?)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "meta_analysis(effects, variances, method?) → Record",
+      "category": "stats",
+      "summary": "Pooled effect across studies with its interval and heterogeneity (Q, I-squared). method is fixed (default) or random.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3?"
+        "effects",
+        "variances",
+        "method?"
       ],
-      "returnType": null,
+      "returnType": "Record",
       "example": null,
       "arity": {
         "kind": "range",
         "minimum": 2,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "min",
@@ -11035,20 +11407,20 @@
     },
     {
       "name": "mode",
-      "signature": "mode(arg1)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 1 argument(s).",
+      "signature": "mode(x) → Float",
+      "category": "stats",
+      "summary": "The most frequent value.",
       "parameters": [
-        "arg1"
+        "x"
       ],
-      "returnType": null,
+      "returnType": "Float",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 1,
         "maximum": 1
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "module_score",
@@ -11248,24 +11620,24 @@
     },
     {
       "name": "multi_filter_by",
-      "signature": "multi_filter_by(arg1, arg2, arg3, arg4, ...)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 4 argument(s).",
+      "signature": "multi_filter_by(collection, field, op, value, more...) → Table|List",
+      "category": "table",
+      "summary": "filter_by with several conditions at once, each a field, op, value triple; a row must meet all of them.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3",
-        "arg4",
-        "..."
+        "collection",
+        "field",
+        "op",
+        "value",
+        "more..."
       ],
-      "returnType": null,
+      "returnType": "Table|List",
       "example": null,
       "arity": {
         "kind": "atLeast",
         "minimum": 4,
         "maximum": null
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "mutate",
@@ -11305,21 +11677,21 @@
     },
     {
       "name": "mutual_information",
-      "signature": "mutual_information(arg1, arg2)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "mutual_information(x, y) → Float",
+      "category": "stats",
+      "summary": "How much knowing x tells about y, whatever the shape of the relationship.",
       "parameters": [
-        "arg1",
-        "arg2"
+        "x",
+        "y"
       ],
-      "returnType": null,
+      "returnType": "Float",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 2,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "mvalue_to_beta",
@@ -11484,20 +11856,20 @@
     },
     {
       "name": "ncol",
-      "signature": "ncol(arg1)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 1 argument(s).",
+      "signature": "ncol(table) → Int",
+      "category": "table",
+      "summary": "Number of columns.",
       "parameters": [
-        "arg1"
+        "table"
       ],
-      "returnType": null,
+      "returnType": "Int",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 1,
         "maximum": 1
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "ncols",
@@ -11957,22 +12329,22 @@
     },
     {
       "name": "normalize_counts",
-      "signature": "normalize_counts(arg1, arg2, arg3?)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "normalize_counts(counts, method, options?) → List",
+      "category": "stats",
+      "summary": "Normalise a count matrix. method is tpm, rpkm, cpm, quantile, total, zscore or log1p; tpm and rpkm need {lengths: [...]}.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3?"
+        "counts",
+        "method",
+        "options?"
       ],
-      "returnType": null,
+      "returnType": "List",
       "example": null,
       "arity": {
         "kind": "range",
         "minimum": 2,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "normalize_samples",
@@ -12079,20 +12451,20 @@
     },
     {
       "name": "nrow",
-      "signature": "nrow(arg1)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 1 argument(s).",
+      "signature": "nrow(table) → Int",
+      "category": "table",
+      "summary": "Number of rows.",
       "parameters": [
-        "arg1"
+        "table"
       ],
-      "returnType": null,
+      "returnType": "Int",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 1,
         "maximum": 1
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "nucleosome_fractions",
@@ -12161,6 +12533,27 @@
         "maximum": 1
       },
       "metadataQuality": "runtime"
+    },
+    {
+      "name": "odds_ratio",
+      "signature": "odds_ratio(a, b, c, d, conf_level?) → Record",
+      "category": "stats",
+      "summary": "Odds ratio of a 2x2 table with a Wald interval and Fisher's exact p-value. a and b are exposed with and without the outcome; c and d the unexposed.",
+      "parameters": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "conf_level?"
+      ],
+      "returnType": "Record",
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 4,
+        "maximum": 5
+      },
+      "metadataQuality": "curated"
     },
     {
       "name": "ode_solve",
@@ -12342,22 +12735,22 @@
     },
     {
       "name": "outer_join",
-      "signature": "outer_join(arg1, arg2, arg3)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 3 argument(s).",
+      "signature": "outer_join(left, right, key) → Table",
+      "category": "table",
+      "summary": "Every row of both tables, matched on the key where possible.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3"
+        "left",
+        "right",
+        "key"
       ],
-      "returnType": null,
+      "returnType": "Table",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 3,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "p_adjust",
@@ -12753,13 +13146,13 @@
     },
     {
       "name": "pbeta",
-      "signature": "pbeta(arg1, arg2, arg3)",
-      "category": "runtime",
+      "signature": "pbeta(x, a, b)",
+      "category": "stats",
       "summary": "pbeta(x, a, b): beta cumulative probability.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3"
+        "x",
+        "a",
+        "b"
       ],
       "returnType": null,
       "example": null,
@@ -12768,26 +13161,26 @@
         "minimum": 3,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "pbinom",
-      "signature": "pbinom(arg1, arg2, arg3)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 3 argument(s).",
+      "signature": "pbinom(k, n, prob) → Float",
+      "category": "stats",
+      "summary": "Probability of at most k successes in n trials.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3"
+        "k",
+        "n",
+        "prob"
       ],
-      "returnType": null,
+      "returnType": "Float",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 3,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "pca",
@@ -12827,12 +13220,12 @@
     },
     {
       "name": "pchisq",
-      "signature": "pchisq(arg1, arg2)",
-      "category": "runtime",
+      "signature": "pchisq(x, df)",
+      "category": "stats",
       "summary": "pchisq(x, df): probability that a chi-square variable is at most x. 1 - pchisq(x, df) is a test's p-value.",
       "parameters": [
-        "arg1",
-        "arg2"
+        "x",
+        "df"
       ],
       "returnType": null,
       "example": null,
@@ -12841,7 +13234,7 @@
         "minimum": 2,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "pcr_efficiency",
@@ -13095,31 +13488,31 @@
     },
     {
       "name": "pexp",
-      "signature": "pexp(arg1, arg2?)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 1 argument(s).",
+      "signature": "pexp(x, rate = 1) → Float",
+      "category": "stats",
+      "summary": "Probability that an exponential variable is at most x.",
       "parameters": [
-        "arg1",
-        "arg2?"
+        "x",
+        "rate = 1"
       ],
-      "returnType": null,
+      "returnType": "Float",
       "example": null,
       "arity": {
         "kind": "range",
         "minimum": 1,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "pf",
-      "signature": "pf(arg1, arg2, arg3)",
-      "category": "runtime",
+      "signature": "pf(x, df1, df2)",
+      "category": "stats",
       "summary": "pf(x, df1, df2): probability that an F variable is at most x.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3"
+        "x",
+        "df1",
+        "df2"
       ],
       "returnType": null,
       "example": null,
@@ -13128,17 +13521,17 @@
         "minimum": 3,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "pgamma",
-      "signature": "pgamma(arg1, arg2, arg3?)",
-      "category": "runtime",
+      "signature": "pgamma(x, shape, rate = 1)",
+      "category": "stats",
       "summary": "pgamma(x, shape, rate = 1): gamma cumulative probability.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3?"
+        "x",
+        "shape",
+        "rate = 1"
       ],
       "returnType": null,
       "example": null,
@@ -13147,16 +13540,16 @@
         "minimum": 2,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "pgeom",
-      "signature": "pgeom(arg1, arg2)",
-      "category": "runtime",
+      "signature": "pgeom(k, prob)",
+      "category": "stats",
       "summary": "pgeom(k, prob): probability of at most k failures before the first success.",
       "parameters": [
-        "arg1",
-        "arg2"
+        "k",
+        "prob"
       ],
       "returnType": null,
       "example": null,
@@ -13165,7 +13558,7 @@
         "minimum": 2,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "phylo_tree",
@@ -13187,14 +13580,14 @@
     },
     {
       "name": "phyper",
-      "signature": "phyper(arg1, arg2, arg3, arg4)",
-      "category": "runtime",
+      "signature": "phyper(x, m, n, k)",
+      "category": "stats",
       "summary": "phyper(x, m, n, k): probability of at most x marked items in k draws.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3",
-        "arg4"
+        "x",
+        "m",
+        "n",
+        "k"
       ],
       "returnType": null,
       "example": null,
@@ -13203,7 +13596,7 @@
         "minimum": 4,
         "maximum": 4
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "pi",
@@ -13257,42 +13650,42 @@
     },
     {
       "name": "pivot_longer",
-      "signature": "pivot_longer(arg1, arg2, arg3, arg4)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 4 argument(s).",
+      "signature": "pivot_longer(table, cols, names_to, values_to) → Table",
+      "category": "table",
+      "summary": "Wide to long: stack the listed columns into two, one holding the old column name and one the value.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3",
-        "arg4"
+        "table",
+        "cols",
+        "names_to",
+        "values_to"
       ],
-      "returnType": null,
+      "returnType": "Table",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 4,
         "maximum": 4
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "pivot_wider",
-      "signature": "pivot_wider(arg1, arg2, arg3)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 3 argument(s).",
+      "signature": "pivot_wider(table, names_from, values_from) → Table",
+      "category": "table",
+      "summary": "Long to wide: each value of one column becomes a column, filled from another.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3"
+        "table",
+        "names_from",
+        "values_from"
       ],
-      "returnType": null,
+      "returnType": "Table",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 3,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "plan_backend",
@@ -13314,13 +13707,13 @@
     },
     {
       "name": "plnorm",
-      "signature": "plnorm(arg1, arg2?, arg3?)",
-      "category": "runtime",
+      "signature": "plnorm(x, meanlog = 0, sdlog = 1)",
+      "category": "stats",
       "summary": "plnorm(x, meanlog = 0, sdlog = 1): log-normal cumulative probability.",
       "parameters": [
-        "arg1",
-        "arg2?",
-        "arg3?"
+        "x",
+        "meanlog = 0",
+        "sdlog = 1"
       ],
       "returnType": null,
       "example": null,
@@ -13329,7 +13722,7 @@
         "minimum": 1,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "plot",
@@ -13387,13 +13780,13 @@
     },
     {
       "name": "pnbinom",
-      "signature": "pnbinom(arg1, arg2, arg3)",
-      "category": "runtime",
+      "signature": "pnbinom(k, size, prob)",
+      "category": "stats",
       "summary": "pnbinom(k, size, prob): probability of at most k failures before size successes.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3"
+        "k",
+        "size",
+        "prob"
       ],
       "returnType": null,
       "example": null,
@@ -13402,26 +13795,26 @@
         "minimum": 3,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "pnorm",
-      "signature": "pnorm(arg1, arg2?, arg3?)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 1 argument(s).",
+      "signature": "pnorm(x, mean = 0, sd = 1) → Float",
+      "category": "stats",
+      "summary": "Probability that a normal variable is at most x.",
       "parameters": [
-        "arg1",
-        "arg2?",
-        "arg3?"
+        "x",
+        "mean = 0",
+        "sd = 1"
       ],
-      "returnType": null,
+      "returnType": "Float",
       "example": null,
       "arity": {
         "kind": "range",
         "minimum": 1,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "pop",
@@ -13460,80 +13853,80 @@
     },
     {
       "name": "power_analysis",
-      "signature": "power_analysis(arg1, arg2, arg3?, arg4?)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "power_analysis(effect_size, alpha, power?, n?) → Record",
+      "category": "stats",
+      "summary": "Two-sample t-test planning from a standardised effect size: give power to get n per group, or n to get power.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3?",
-        "arg4?"
+        "effect_size",
+        "alpha",
+        "power?",
+        "n?"
       ],
-      "returnType": null,
+      "returnType": "Record",
       "example": null,
       "arity": {
         "kind": "range",
         "minimum": 2,
         "maximum": 4
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "power_prop_test",
-      "signature": "power_prop_test(arg1, arg2, arg3)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 3 argument(s).",
+      "signature": "power_prop_test(p1, p2, options) → Record",
+      "category": "stats",
+      "summary": "Comparing two proportions: pass {n: ...} for the power, or {power: ...} for the sample size per group. alpha defaults to 0.05.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3"
+        "p1",
+        "p2",
+        "options"
       ],
-      "returnType": null,
+      "returnType": "Record",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 3,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "power_t_test",
-      "signature": "power_t_test(arg1, arg2?, arg3?, arg4?)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 1 argument(s).",
+      "signature": "power_t_test(effect_size, alpha?, power?, options?) → Record",
+      "category": "stats",
+      "summary": "Sample size per group for a two-sample t-test, by the noncentral t as R's power.t.test. Pass {n: 20} to get the power achieved instead.",
       "parameters": [
-        "arg1",
-        "arg2?",
-        "arg3?",
-        "arg4?"
+        "effect_size",
+        "alpha?",
+        "power?",
+        "options?"
       ],
-      "returnType": null,
+      "returnType": "Record",
       "example": null,
       "arity": {
         "kind": "range",
         "minimum": 1,
         "maximum": 4
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "ppois",
-      "signature": "ppois(arg1, arg2)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "ppois(k, lambda) → Float",
+      "category": "stats",
+      "summary": "Probability of at most k events when lambda are expected.",
       "parameters": [
-        "arg1",
-        "arg2"
+        "k",
+        "lambda"
       ],
-      "returnType": null,
+      "returnType": "Float",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 2,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "predictive_compare",
@@ -13626,6 +14019,26 @@
         "kind": "range",
         "minimum": 1,
         "maximum": 2
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "prevalence",
+      "signature": "prevalence(cases, total, multiplier?, conf_level?) → Record",
+      "category": "stats",
+      "summary": "Proportion with the condition and its Wilson interval. multiplier scales it, 100 for a percentage.",
+      "parameters": [
+        "cases",
+        "total",
+        "multiplier?",
+        "conf_level?"
+      ],
+      "returnType": "Record",
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 2,
+        "maximum": 4
       },
       "metadataQuality": "curated"
     },
@@ -13865,21 +14278,21 @@
     },
     {
       "name": "pt",
-      "signature": "pt(arg1, arg2)",
-      "category": "runtime",
-      "summary": "pt(t, df): probability that a Student's t variable with df degrees of freedom is at most t.",
+      "signature": "pt(t, df) → Float",
+      "category": "stats",
+      "summary": "Probability that a Student's t variable with df degrees of freedom is at most t.",
       "parameters": [
-        "arg1",
-        "arg2"
+        "t",
+        "df"
       ],
-      "returnType": null,
+      "returnType": "Float",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 2,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "pubmed_abstract",
@@ -13918,22 +14331,22 @@
     },
     {
       "name": "punif",
-      "signature": "punif(arg1, arg2?, arg3?)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 1 argument(s).",
+      "signature": "punif(x, min = 0, max = 1) → Float",
+      "category": "stats",
+      "summary": "Probability that a uniform variable is at most x.",
       "parameters": [
-        "arg1",
-        "arg2?",
-        "arg3?"
+        "x",
+        "min = 0",
+        "max = 1"
       ],
-      "returnType": null,
+      "returnType": "Float",
       "example": null,
       "arity": {
         "kind": "range",
         "minimum": 1,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "push",
@@ -13955,13 +14368,13 @@
     },
     {
       "name": "pweibull",
-      "signature": "pweibull(arg1, arg2, arg3?)",
-      "category": "runtime",
+      "signature": "pweibull(x, shape, scale = 1)",
+      "category": "stats",
       "summary": "pweibull(x, shape, scale = 1): Weibull cumulative probability.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3?"
+        "x",
+        "shape",
+        "scale = 1"
       ],
       "returnType": null,
       "example": null,
@@ -13970,7 +14383,7 @@
         "minimum": 2,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "pwm",
@@ -14045,13 +14458,13 @@
     },
     {
       "name": "qbeta",
-      "signature": "qbeta(arg1, arg2, arg3)",
-      "category": "runtime",
+      "signature": "qbeta(p, a, b)",
+      "category": "stats",
       "summary": "qbeta(p, a, b): beta quantile; qbeta(0.025, a, b) and qbeta(0.975, a, b) bound a 95% interval.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3"
+        "p",
+        "a",
+        "b"
       ],
       "returnType": null,
       "example": null,
@@ -14060,17 +14473,17 @@
         "minimum": 3,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "qbinom",
-      "signature": "qbinom(arg1, arg2, arg3)",
-      "category": "runtime",
+      "signature": "qbinom(p, size, prob)",
+      "category": "stats",
       "summary": "qbinom(p, size, prob): smallest count whose binomial cumulative probability reaches p.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3"
+        "p",
+        "size",
+        "prob"
       ],
       "returnType": null,
       "example": null,
@@ -14079,7 +14492,7 @@
         "minimum": 3,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "qc_report",
@@ -14100,12 +14513,12 @@
     },
     {
       "name": "qchisq",
-      "signature": "qchisq(arg1, arg2)",
-      "category": "runtime",
+      "signature": "qchisq(p, df)",
+      "category": "stats",
       "summary": "qchisq(p, df): chi-square quantile.",
       "parameters": [
-        "arg1",
-        "arg2"
+        "p",
+        "df"
       ],
       "returnType": null,
       "example": null,
@@ -14114,16 +14527,16 @@
         "minimum": 2,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "qexp",
-      "signature": "qexp(arg1, arg2?)",
-      "category": "runtime",
+      "signature": "qexp(p, rate = 1)",
+      "category": "stats",
       "summary": "qexp(p, rate = 1): exponential quantile.",
       "parameters": [
-        "arg1",
-        "arg2?"
+        "p",
+        "rate = 1"
       ],
       "returnType": null,
       "example": null,
@@ -14132,17 +14545,17 @@
         "minimum": 1,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "qf",
-      "signature": "qf(arg1, arg2, arg3)",
-      "category": "runtime",
+      "signature": "qf(p, df1, df2)",
+      "category": "stats",
       "summary": "qf(p, df1, df2): F quantile.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3"
+        "p",
+        "df1",
+        "df2"
       ],
       "returnType": null,
       "example": null,
@@ -14151,17 +14564,17 @@
         "minimum": 3,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "qgamma",
-      "signature": "qgamma(arg1, arg2, arg3?)",
-      "category": "runtime",
+      "signature": "qgamma(p, shape, rate = 1)",
+      "category": "stats",
       "summary": "qgamma(p, shape, rate = 1): gamma quantile.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3?"
+        "p",
+        "shape",
+        "rate = 1"
       ],
       "returnType": null,
       "example": null,
@@ -14170,17 +14583,17 @@
         "minimum": 2,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "qlnorm",
-      "signature": "qlnorm(arg1, arg2?, arg3?)",
-      "category": "runtime",
+      "signature": "qlnorm(p, meanlog = 0, sdlog = 1)",
+      "category": "stats",
       "summary": "qlnorm(p, meanlog = 0, sdlog = 1): log-normal quantile.",
       "parameters": [
-        "arg1",
-        "arg2?",
-        "arg3?"
+        "p",
+        "meanlog = 0",
+        "sdlog = 1"
       ],
       "returnType": null,
       "example": null,
@@ -14189,35 +14602,35 @@
         "minimum": 1,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "qnorm",
-      "signature": "qnorm(arg1, arg2?, arg3?)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 1 argument(s).",
+      "signature": "qnorm(p, mean = 0, sd = 1) → Float",
+      "category": "stats",
+      "summary": "Normal quantile: the value a normal variable falls below with probability p. qnorm(0.975) is 1.96.",
       "parameters": [
-        "arg1",
-        "arg2?",
-        "arg3?"
+        "p",
+        "mean = 0",
+        "sd = 1"
       ],
-      "returnType": null,
+      "returnType": "Float",
       "example": null,
       "arity": {
         "kind": "range",
         "minimum": 1,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "qpois",
-      "signature": "qpois(arg1, arg2)",
-      "category": "runtime",
+      "signature": "qpois(p, lambda)",
+      "category": "stats",
       "summary": "qpois(p, lambda): smallest count whose Poisson cumulative probability reaches p.",
       "parameters": [
-        "arg1",
-        "arg2"
+        "p",
+        "lambda"
       ],
       "returnType": null,
       "example": null,
@@ -14226,7 +14639,7 @@
         "minimum": 2,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "qq_data",
@@ -14265,21 +14678,21 @@
     },
     {
       "name": "qt",
-      "signature": "qt(arg1, arg2)",
-      "category": "runtime",
-      "summary": "qt(p, df): Student's t quantile. qt(0.975, n - 1) is the multiplier for a 95% interval for a mean.",
+      "signature": "qt(p, df) → Float",
+      "category": "stats",
+      "summary": "Student's t quantile. qt(0.975, n - 1) is the multiplier for a 95% interval for a mean.",
       "parameters": [
-        "arg1",
-        "arg2"
+        "p",
+        "df"
       ],
-      "returnType": null,
+      "returnType": "Float",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 2,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "quality_filter",
@@ -14338,20 +14751,20 @@
     },
     {
       "name": "quantile_norm",
-      "signature": "quantile_norm(arg1)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 1 argument(s).",
+      "signature": "quantile_norm(matrix) → List",
+      "category": "stats",
+      "summary": "Quantile normalisation: give every sample the same distribution of values. Rows are samples.",
       "parameters": [
-        "arg1"
+        "matrix"
       ],
-      "returnType": null,
+      "returnType": "List",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 1,
         "maximum": 1
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "quantile_normalize",
@@ -14412,13 +14825,13 @@
     },
     {
       "name": "qunif",
-      "signature": "qunif(arg1, arg2?, arg3?)",
-      "category": "runtime",
+      "signature": "qunif(p, min = 0, max = 1)",
+      "category": "stats",
       "summary": "qunif(p, min = 0, max = 1): uniform quantile.",
       "parameters": [
-        "arg1",
-        "arg2?",
-        "arg3?"
+        "p",
+        "min = 0",
+        "max = 1"
       ],
       "returnType": null,
       "example": null,
@@ -14427,17 +14840,17 @@
         "minimum": 1,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "qweibull",
-      "signature": "qweibull(arg1, arg2, arg3?)",
-      "category": "runtime",
+      "signature": "qweibull(p, shape, scale = 1)",
+      "category": "stats",
       "summary": "qweibull(p, shape, scale = 1): Weibull quantile.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3?"
+        "p",
+        "shape",
+        "scale = 1"
       ],
       "returnType": null,
       "example": null,
@@ -14446,7 +14859,7 @@
         "minimum": 2,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "r",
@@ -14556,22 +14969,22 @@
     },
     {
       "name": "rank_col",
-      "signature": "rank_col(arg1, arg2, arg3?)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "rank_col(table, col, method?) → Table",
+      "category": "table",
+      "summary": "Add the rank of each value of a column. method settles ties: average (default), min, max or first.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3?"
+        "table",
+        "col",
+        "method?"
       ],
-      "returnType": null,
+      "returnType": "Table",
       "example": null,
       "arity": {
         "kind": "range",
         "minimum": 2,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "rarefaction",
@@ -14593,13 +15006,13 @@
     },
     {
       "name": "rbeta",
-      "signature": "rbeta(arg1, arg2, arg3)",
-      "category": "runtime",
+      "signature": "rbeta(n, a, b)",
+      "category": "stats",
       "summary": "rbeta(n, a, b): n beta random draws.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3"
+        "n",
+        "a",
+        "b"
       ],
       "returnType": null,
       "example": null,
@@ -14608,35 +15021,35 @@
         "minimum": 3,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "rbinom",
-      "signature": "rbinom(arg1, arg2, arg3)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 3 argument(s).",
+      "signature": "rbinom(n, trials, prob) → List",
+      "category": "stats",
+      "summary": "n binomial random draws, each the number of successes in the given number of trials.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3"
+        "n",
+        "trials",
+        "prob"
       ],
-      "returnType": null,
+      "returnType": "List",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 3,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "rchisq",
-      "signature": "rchisq(arg1, arg2)",
-      "category": "runtime",
+      "signature": "rchisq(n, df)",
+      "category": "stats",
       "summary": "rchisq(n, df): n chi-square random draws.",
       "parameters": [
-        "arg1",
-        "arg2"
+        "n",
+        "df"
       ],
       "returnType": null,
       "example": null,
@@ -14645,7 +15058,7 @@
         "minimum": 2,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "reactome_pathways",
@@ -14822,6 +15235,41 @@
         "maximum": 2
       },
       "metadataQuality": "runtime"
+    },
+    {
+      "name": "read_dta",
+      "signature": "read_dta(path) → Table",
+      "category": "table",
+      "summary": "Read a Stata .dta file (versions 114 to 119) with its variable and value labels. Dates come as ISO text.",
+      "parameters": [
+        "path"
+      ],
+      "returnType": "Table",
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 1,
+        "maximum": 1
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "read_excel",
+      "signature": "read_excel(path, options?) → Table",
+      "category": "table",
+      "summary": "Read a sheet of an .xlsx, .xls, .xlsb or .ods workbook. options: sheet (name, or position from 1), skip (rows above the header) and header (false when there is none). Dates come as ISO text; empty cells and Excel errors are nil.",
+      "parameters": [
+        "path",
+        "options?"
+      ],
+      "returnType": "Table",
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 1,
+        "maximum": 2
+      },
+      "metadataQuality": "curated"
     },
     {
       "name": "read_f64_matrix",
@@ -15045,6 +15493,23 @@
         "maximum": 2
       },
       "metadataQuality": "runtime"
+    },
+    {
+      "name": "read_sav",
+      "signature": "read_sav(path) → Table",
+      "category": "table",
+      "summary": "Read an SPSS .sav or .zsav file with its variable labels, value labels, missing codes and measurement levels. Dates come as ISO text.",
+      "parameters": [
+        "path"
+      ],
+      "returnType": "Table",
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 1,
+        "maximum": 1
+      },
+      "metadataQuality": "curated"
     },
     {
       "name": "read_stats",
@@ -15458,22 +15923,22 @@
     },
     {
       "name": "rename",
-      "signature": "rename(arg1, arg2, arg3)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 3 argument(s).",
+      "signature": "rename(table, old_name, new_name) → Table",
+      "category": "table",
+      "summary": "Rename one column.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3"
+        "table",
+        "old_name",
+        "new_name"
       ],
-      "returnType": null,
+      "returnType": "Table",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 3,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "rename_file",
@@ -15655,12 +16120,12 @@
     },
     {
       "name": "rexp",
-      "signature": "rexp(arg1, arg2?)",
-      "category": "runtime",
+      "signature": "rexp(n, rate = 1)",
+      "category": "stats",
       "summary": "rexp(n, rate = 1): n exponential random draws.",
       "parameters": [
-        "arg1",
-        "arg2?"
+        "n",
+        "rate = 1"
       ],
       "returnType": null,
       "example": null,
@@ -15669,17 +16134,17 @@
         "minimum": 1,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "rgamma",
-      "signature": "rgamma(arg1, arg2, arg3?)",
-      "category": "runtime",
+      "signature": "rgamma(n, shape, rate = 1)",
+      "category": "stats",
       "summary": "rgamma(n, shape, rate = 1): n gamma random draws.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3?"
+        "n",
+        "shape",
+        "rate = 1"
       ],
       "returnType": null,
       "example": null,
@@ -15688,36 +16153,57 @@
         "minimum": 2,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "right_join",
-      "signature": "right_join(arg1, arg2, arg3)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 3 argument(s).",
+      "signature": "right_join(left, right, key) → Table",
+      "category": "table",
+      "summary": "Every row of the right table, with the left table's columns where the key matches and nil where it does not.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3"
+        "left",
+        "right",
+        "key"
       ],
-      "returnType": null,
+      "returnType": "Table",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 3,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "risk_ratio",
+      "signature": "risk_ratio(a, b, c, d, conf_level?) → Record",
+      "category": "stats",
+      "summary": "Risk ratio (relative risk) of a 2x2 cohort table with its interval. a and b are exposed with and without the outcome; c and d the unexposed.",
+      "parameters": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "conf_level?"
+      ],
+      "returnType": "Record",
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 4,
+        "maximum": 5
+      },
+      "metadataQuality": "curated"
     },
     {
       "name": "rlnorm",
-      "signature": "rlnorm(arg1, arg2?, arg3?)",
-      "category": "runtime",
+      "signature": "rlnorm(n, meanlog = 0, sdlog = 1)",
+      "category": "stats",
       "summary": "rlnorm(n, meanlog = 0, sdlog = 1): n log-normal random draws.",
       "parameters": [
-        "arg1",
-        "arg2?",
-        "arg3?"
+        "n",
+        "meanlog = 0",
+        "sdlog = 1"
       ],
       "returnType": null,
       "example": null,
@@ -15726,7 +16212,7 @@
         "minimum": 1,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "rmsd",
@@ -15765,22 +16251,22 @@
     },
     {
       "name": "rnorm",
-      "signature": "rnorm(arg1, arg2?, arg3?)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 1 argument(s).",
+      "signature": "rnorm(n, mean = 0, sd = 1) → List",
+      "category": "stats",
+      "summary": "n normal random draws. Seed with set_seed.",
       "parameters": [
-        "arg1",
-        "arg2?",
-        "arg3?"
+        "n",
+        "mean = 0",
+        "sd = 1"
       ],
-      "returnType": null,
+      "returnType": "List",
       "example": null,
       "arity": {
         "kind": "range",
         "minimum": 1,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "roc_curve",
@@ -15802,41 +16288,41 @@
     },
     {
       "name": "rolling_mean",
-      "signature": "rolling_mean(arg1, arg2, arg3)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 3 argument(s).",
+      "signature": "rolling_mean(table, col, window) → Table",
+      "category": "table",
+      "summary": "Add the mean of a column over a moving window of rows.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3"
+        "table",
+        "col",
+        "window"
       ],
-      "returnType": null,
+      "returnType": "Table",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 3,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "rolling_sum",
-      "signature": "rolling_sum(arg1, arg2, arg3)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 3 argument(s).",
+      "signature": "rolling_sum(table, col, window) → Table",
+      "category": "table",
+      "summary": "Add the sum of a column over a moving window of rows.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3"
+        "table",
+        "col",
+        "window"
       ],
-      "returnType": null,
+      "returnType": "Table",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 3,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "round",
@@ -15893,20 +16379,20 @@
     },
     {
       "name": "row_number",
-      "signature": "row_number(arg1)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 1 argument(s).",
+      "signature": "row_number(table) → Table",
+      "category": "table",
+      "summary": "Add a column numbering the rows from 1.",
       "parameters": [
-        "arg1"
+        "table"
       ],
-      "returnType": null,
+      "returnType": "Table",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 1,
         "maximum": 1
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "row_sums",
@@ -15927,40 +16413,40 @@
     },
     {
       "name": "rpkm",
-      "signature": "rpkm(arg1, arg2, arg3?)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "rpkm(counts, lengths, total_mapped?) → List",
+      "category": "bio",
+      "summary": "Reads per kilobase per million mapped reads. total_mapped defaults to the sum of the counts.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3?"
+        "counts",
+        "lengths",
+        "total_mapped?"
       ],
-      "returnType": null,
+      "returnType": "List",
       "example": null,
       "arity": {
         "kind": "range",
         "minimum": 2,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "rpois",
-      "signature": "rpois(arg1, arg2)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "rpois(n, lambda) → List",
+      "category": "stats",
+      "summary": "n Poisson random draws.",
       "parameters": [
-        "arg1",
-        "arg2"
+        "n",
+        "lambda"
       ],
-      "returnType": null,
+      "returnType": "List",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 2,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "rsync",
@@ -16001,13 +16487,13 @@
     },
     {
       "name": "runif",
-      "signature": "runif(arg1, arg2?, arg3?)",
-      "category": "runtime",
+      "signature": "runif(n, min = 0, max = 1)",
+      "category": "stats",
       "summary": "runif(n, min = 0, max = 1): n uniform random draws. Seed with set_seed.",
       "parameters": [
-        "arg1",
-        "arg2?",
-        "arg3?"
+        "n",
+        "min = 0",
+        "max = 1"
       ],
       "returnType": null,
       "example": null,
@@ -16016,17 +16502,17 @@
         "minimum": 1,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "rweibull",
-      "signature": "rweibull(arg1, arg2, arg3?)",
-      "category": "runtime",
+      "signature": "rweibull(n, shape, scale = 1)",
+      "category": "stats",
       "summary": "rweibull(n, shape, scale = 1): n Weibull random draws.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3?"
+        "n",
+        "shape",
+        "scale = 1"
       ],
       "returnType": null,
       "example": null,
@@ -16035,7 +16521,7 @@
         "minimum": 2,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "s3_download",
@@ -16683,22 +17169,21 @@
     },
     {
       "name": "select",
-      "signature": "select(arg1, arg2, ...)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "select(table, cols...) → Table",
+      "category": "table",
+      "summary": "Keep the named columns, in the order given.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "..."
+        "table",
+        "cols..."
       ],
-      "returnType": null,
+      "returnType": "Table",
       "example": null,
       "arity": {
         "kind": "atLeast",
         "minimum": 2,
         "maximum": null
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "select_cols",
@@ -16738,22 +17223,22 @@
     },
     {
       "name": "semi_join",
-      "signature": "semi_join(arg1, arg2, arg3)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 3 argument(s).",
+      "signature": "semi_join(left, right, key) → Table",
+      "category": "table",
+      "summary": "Rows of the left table whose key appears in the right; no columns are added.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3"
+        "left",
+        "right",
+        "key"
       ],
-      "returnType": null,
+      "returnType": "Table",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 3,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "seq_len",
@@ -16808,21 +17293,115 @@
       "metadataQuality": "curated"
     },
     {
-      "name": "set_seed",
-      "signature": "set_seed(arg1)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 1 argument(s).",
+      "name": "set_dataset_label",
+      "signature": "set_dataset_label(table, label) → Table",
+      "category": "table",
+      "summary": "Give the table a descriptive label, shown by codebook.",
       "parameters": [
-        "arg1"
+        "table",
+        "label"
       ],
-      "returnType": null,
+      "returnType": "Table",
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 2,
+        "maximum": 2
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "set_measure",
+      "signature": "set_measure(table, col, measure) → Table",
+      "category": "table",
+      "summary": "Mark a column nominal, ordinal or scale, which decides how table1 and describe summarise it.",
+      "parameters": [
+        "table",
+        "col",
+        "measure"
+      ],
+      "returnType": "Table",
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 3,
+        "maximum": 3
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "set_missing",
+      "signature": "set_missing(table, col, codes) → Table",
+      "category": "table",
+      "summary": "Declare codes that mean missing in a column, such as 99 or -1. Column summaries then leave them out.",
+      "parameters": [
+        "table",
+        "col",
+        "codes"
+      ],
+      "returnType": "Table",
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 3,
+        "maximum": 3
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "set_seed",
+      "signature": "set_seed(n) → Nil",
+      "category": "stats",
+      "summary": "Fix the random number generator so that random draws, samples and bootstraps repeat exactly.",
+      "parameters": [
+        "n"
+      ],
+      "returnType": "Nil",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 1,
         "maximum": 1
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "set_value_labels",
+      "signature": "set_value_labels(table, col, labels) → Table",
+      "category": "table",
+      "summary": "Name the codes of a column, as in {\"1\": \"Male\", \"2\": \"Female\"}. Summaries and table1 then show the names.",
+      "parameters": [
+        "table",
+        "col",
+        "labels"
+      ],
+      "returnType": "Table",
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 3,
+        "maximum": 3
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "set_var_label",
+      "signature": "set_var_label(table, col, label?) → Table",
+      "category": "table",
+      "summary": "Label one column, or pass a record of {column: label} in place of col to label several.",
+      "parameters": [
+        "table",
+        "col",
+        "label?"
+      ],
+      "returnType": "Table",
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 2,
+        "maximum": 3
+      },
+      "metadataQuality": "curated"
     },
     {
       "name": "sftp_download",
@@ -16913,11 +17492,11 @@
     },
     {
       "name": "shapiro_wilk",
-      "signature": "shapiro_wilk(arg1)",
-      "category": "runtime",
+      "signature": "shapiro_wilk(x)",
+      "category": "stats",
       "summary": "shapiro_wilk(x): Shapiro-Wilk test of normality for 3 to 5000 values. A large p-value does not show the data are normal.",
       "parameters": [
-        "arg1"
+        "x"
       ],
       "returnType": null,
       "example": null,
@@ -16926,7 +17505,7 @@
         "minimum": 1,
         "maximum": 1
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "shared_clones",
@@ -17089,12 +17668,12 @@
     },
     {
       "name": "skewness",
-      "signature": "skewness(arg1, arg2?)",
-      "category": "runtime",
+      "signature": "skewness(x, type = 2)",
+      "category": "stats",
       "summary": "skewness(x, type = 2): sample skewness. Type 2 is the adjusted estimator (SAS, SPSS, Excel); 1 the moment ratio; 3 the default of R's e1071.",
       "parameters": [
-        "arg1",
-        "arg2?"
+        "x",
+        "type = 2"
       ],
       "returnType": null,
       "example": null,
@@ -17103,7 +17682,7 @@
         "minimum": 1,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "slack",
@@ -17377,22 +17956,22 @@
     },
     {
       "name": "spearman",
-      "signature": "spearman(arg1, arg2, arg3?)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "spearman(x, y, options?) → Record",
+      "category": "stats",
+      "summary": "Spearman rank correlation with its p-value. Pass {exact: true} for the exact p-value in small samples.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3?"
+        "x",
+        "y",
+        "options?"
       ],
-      "returnType": null,
+      "returnType": "Record",
       "example": null,
       "arity": {
         "kind": "range",
         "minimum": 2,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "spectrum_convolution",
@@ -18827,6 +19406,44 @@
       "metadataQuality": "curated"
     },
     {
+      "name": "survey_mean",
+      "signature": "survey_mean(values, weights, conf_level?) → Record",
+      "category": "stats",
+      "summary": "Weighted mean with a design-based standard error. Weights only: strata and clusters are not taken into account.",
+      "parameters": [
+        "values",
+        "weights",
+        "conf_level?"
+      ],
+      "returnType": "Record",
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 2,
+        "maximum": 3
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "survey_prop",
+      "signature": "survey_prop(indicators, weights, conf_level?) → Record",
+      "category": "stats",
+      "summary": "Weighted proportion of 0/1 indicators with a design-based standard error. Weights only: strata and clusters are not taken into account.",
+      "parameters": [
+        "indicators",
+        "weights",
+        "conf_level?"
+      ],
+      "returnType": "Record",
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 2,
+        "maximum": 3
+      },
+      "metadataQuality": "curated"
+    },
+    {
       "name": "svd",
       "signature": "svd(arg1)",
       "category": "runtime",
@@ -18894,6 +19511,25 @@
         "kind": "exact",
         "minimum": 1,
         "maximum": 1
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "table1",
+      "signature": "table1(table, group_col, vars?) → Table",
+      "category": "stats",
+      "summary": "Baseline characteristics by group: mean (SD) for numeric columns, n (%) for categories, with a test p-value per variable.",
+      "parameters": [
+        "table",
+        "group_col",
+        "vars?"
+      ],
+      "returnType": "Table",
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 2,
+        "maximum": 3
       },
       "metadataQuality": "curated"
     },
@@ -19401,20 +20037,20 @@
     },
     {
       "name": "to_records",
-      "signature": "to_records(arg1)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 1 argument(s).",
+      "signature": "to_records(table) → List",
+      "category": "table",
+      "summary": "The rows as a list of records, one per row.",
       "parameters": [
-        "arg1"
+        "table"
       ],
-      "returnType": null,
+      "returnType": "List",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 1,
         "maximum": 1
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "to_sparse",
@@ -19640,21 +20276,21 @@
     },
     {
       "name": "tpm",
-      "signature": "tpm(arg1, arg2)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "tpm(counts, lengths) → List",
+      "category": "bio",
+      "summary": "Transcripts per million from read counts and gene lengths in bases.",
       "parameters": [
-        "arg1",
-        "arg2"
+        "counts",
+        "lengths"
       ],
-      "returnType": null,
+      "returnType": "List",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 2,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "tpm_matrix",
@@ -19887,12 +20523,12 @@
     },
     {
       "name": "trimmed_mean",
-      "signature": "trimmed_mean(arg1, arg2)",
-      "category": "runtime",
+      "signature": "trimmed_mean(x, trim)",
+      "category": "stats",
       "summary": "trimmed_mean(x, trim): mean after dropping the fraction trim (0 to 0.5) from each end.",
       "parameters": [
-        "arg1",
-        "arg2"
+        "x",
+        "trim"
       ],
       "returnType": null,
       "example": null,
@@ -19901,7 +20537,7 @@
         "minimum": 2,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "try_call",
@@ -20362,21 +20998,21 @@
     },
     {
       "name": "unnest",
-      "signature": "unnest(arg1, arg2)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "unnest(table, list_col) → Table",
+      "category": "table",
+      "summary": "Give each item of a list-valued column a row of its own. A row whose list is empty is kept, with nil.",
       "parameters": [
-        "arg1",
-        "arg2"
+        "table",
+        "list_col"
       ],
-      "returnType": null,
+      "returnType": "Table",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 2,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "unzip",
@@ -20543,21 +21179,21 @@
     },
     {
       "name": "value_counts",
-      "signature": "value_counts(arg1, arg2)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "value_counts(table, col) → Table",
+      "category": "table",
+      "summary": "How often each value of a column occurs, most frequent first.",
       "parameters": [
-        "arg1",
-        "arg2"
+        "table",
+        "col"
       ],
-      "returnType": null,
+      "returnType": "Table",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 2,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "values",
@@ -20650,21 +21286,21 @@
     },
     {
       "name": "variant_summary",
-      "signature": "variant_summary(arg1, arg2?)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 1 argument(s).",
+      "signature": "variant_summary(variants, group_field?) → Table",
+      "category": "table",
+      "summary": "Counts of SNPs and indels per group, by chromosome unless another field is named.",
       "parameters": [
-        "arg1",
-        "arg2?"
+        "variants",
+        "group_field?"
       ],
-      "returnType": null,
+      "returnType": "Table",
       "example": null,
       "arity": {
         "kind": "range",
         "minimum": 1,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "variant_type",
@@ -21063,12 +21699,12 @@
     },
     {
       "name": "winsorize",
-      "signature": "winsorize(arg1, arg2)",
-      "category": "runtime",
+      "signature": "winsorize(x, trim)",
+      "category": "stats",
       "summary": "winsorize(x, trim): the values with the fraction trim at each end replaced by the nearest value kept.",
       "parameters": [
-        "arg1",
-        "arg2"
+        "x",
+        "trim"
       ],
       "returnType": null,
       "example": null,
@@ -21077,7 +21713,7 @@
         "minimum": 2,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "with_provenance",

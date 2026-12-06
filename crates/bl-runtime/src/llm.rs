@@ -601,14 +601,13 @@ mod tests {
     // Edge case: format_context with Table value
     #[test]
     fn test_format_context_table() {
-        let table = Value::Table(bl_core::value::Table {
-            columns: vec!["gene".into(), "pval".into()],
-            rows: vec![
+        let table = Value::Table(bl_core::value::Table::new(
+            vec!["gene".into(), "pval".into()],
+            vec![
                 vec![Value::Str("BRCA1".into()), Value::Float(0.001)],
                 vec![Value::Str("TP53".into()), Value::Float(0.05)],
-            ].into(),
-            max_col_width: None,
-        });
+            ],
+        ));
         let ctx = format_context(&table);
         // Should produce TSV format
         assert!(ctx.contains("gene\tpval"));

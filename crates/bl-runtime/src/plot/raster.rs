@@ -362,6 +362,15 @@ pub(super) fn svg_font_database() -> std::sync::Arc<resvg::usvg::fontdb::Databas
 
 #[cfg(feature = "native")]
 pub(super) fn render_png(svg: &str, path: &str, scale: f64) -> Result<()> {
+    let png = png_bytes(svg, scale)?;
+    std::fs::write(path, png).map_err(|e| {
+        BioLangError::runtime(ErrorKind::IOError, format!("save_png() write failed: {e}"), None)
+    })
+}
+
+/// The SVG drawn at `scale` and encoded as PNG.
+#[cfg(feature = "native")]
+pub(super) fn png_bytes(svg: &str, scale: f64) -> Result<Vec<u8>> {
     use resvg::{tiny_skia, usvg};
 
     let png_error = |message: String| BioLangError::runtime(ErrorKind::IOError, message, None);
@@ -390,9 +399,17 @@ pub(super) fn render_png(svg: &str, path: &str, scale: f64) -> Result<()> {
         &mut pixmap.as_mut(),
     );
     pixmap
-        .save_png(path)
-        .map_err(|e| png_error(format!("save_png() write failed: {e}")))?;
-    Ok(())
+        .encode_png()
+        .map_err(|e| png_error(format!("save_png() could not encode the image: {e}")))
+}
+
+#[cfg(not(feature = "native"))]
+pub(super) fn png_bytes(_svg: &str, _scale: f64) -> Result<Vec<u8>> {
+    Err(BioLangError::runtime(
+        ErrorKind::IOError,
+        "PNG rendering is not available in this build".to_string(),
+        None,
+    ))
 }
 
 #[cfg(not(feature = "native"))]

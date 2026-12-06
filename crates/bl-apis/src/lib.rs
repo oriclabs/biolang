@@ -3,6 +3,7 @@
 //! Blocking HTTP via `ureq` — suitable for direct use or wrapping
 //! in `spawn_blocking` for async contexts.
 
+pub mod cache;
 pub mod client;
 pub mod config;
 pub mod error;

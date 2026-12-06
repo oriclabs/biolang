@@ -9,6 +9,104 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **Biostatistics for factorial, repeated and agreement designs** (`bl-runtime::biostat`,
+  WASM-safe, each held to R in `biostat_conformance_tests.rs`): `anova_two_way`
+  (Type 1, 2 or 3 sums of squares; Type 3 by default), `anova_rm` (with Mauchly's test
+  and Greenhouse-Geisser and Huynh-Feldt corrections), `dunn_test`, `cohen_kappa`
+  (unweighted, linear or quadratic weights), `icc` (one-way and two-way, consistency
+  and agreement, single and average) and `bland_altman`.
+- **Table variable dictionary & declared missing codes** (`bl-core::value::TableMeta`,
+  `bl-runtime::table_meta`, WASM-safe): first-class SPSS/Stata-style dataset & column
+  metadata (`set_dataset_label`, `set_var_label`, `set_value_labels`, `set_missing`,
+  `set_measure`, `apply_missing`, `decode_labels`, `codebook`, `col_meta`). Metadata
+  propagates across `select`, `drop_cols`, `rename`, `arrange`, `distinct`, `head`,
+  `tail`, `slice`, `sample`, `filter_by`, `multi_filter_by`, `group_by`, `drop_null`,
+  and `fill_null`. Column summaries (`col_mean`, `col_sum`, `col_stdev`, `col_min`,
+  `col_max`, `group_stats`, `describe`, and `table1`) automatically exclude user-declared
+  missing codes and decode value labels.
+- **Pure-Rust SPSS `.sav`/`.zsav` and Stata `.dta` importers** (`bl-runtime::stat_formats`):
+  `read_sav(path)` and `read_dta(path)` (Stata versions 114, 115, 117, 118, 119; SPSS
+  uncompressed, bytecode-compressed, and ZLIB `.zsav`), populating `TableMeta` variable
+  labels, value labels, declared missing codes, and measurement levels with zero C
+  dependencies. Date and date-time columns are read as ISO 8601 text
+  (`2024-01-15`, `2024-01-15T13:45:30`), which the date functions accept.
+  Checked against files written by R's haven for every supported format.
+- **Local MCP server (`bl mcp`)** (`bl-cli::mcp`): JSON-RPC 2.0 stdio Model Context
+  Protocol server exposing deterministic BioLang `eval`, `run_file`, `codebook`,
+  `inspect_table`, `list_variables`, `list_builtins`, and `reset_session` tools.
+  An assistant's code is confined by default as a fetched script is under
+  `bl run <url>`: files under the starting folder and network reads, no programs,
+  environment or uploads. `--allow` and `--allow-host` widen it; `--trust` lifts it.
+  Only replies reach standard output, so stray output cannot corrupt the protocol.
+  `builtin_help` gives a function's real signature and example, `list_builtins`
+  searches summaries ("epidemic curve" finds `epi_curve`), a plot comes back as a PNG
+  image, and `--root` names the folder for assistants that start the server elsewhere.
+  Setup for Claude Code, Claude Desktop, VS Code and Cursor is in `docs/mcp.md`.
+- **Epidemiology & public-health builtins** (`bl-runtime::epi`, WASM-safe and verified
+  against R reference values): `odds_ratio`, `risk_ratio`, `attributable_risk`,
+  `mantel_haenszel` (RBG CI + CMH chi² + Woolf homogeneity test), `diagnostic_accuracy`,
+  `incidence_rate` (exact Poisson-chi² CI), `prevalence` (Wilson CI), `age_standardize`
+  (Fay-Feuer gamma CI), `survey_mean`, `survey_prop`, and `table1` baseline characteristics.
+- **`bl-apis` disk response cache** (`~/.biolang/cache/apis/`, 24 h default TTL via
+  `BIOLANG_API_CACHE_TTL_SECS`, opt-out via `BIOLANG_API_CACHE=0`). Skips loopback
+  hosts and credentialed requests, and strips `api_key` values before hashing cache keys.
+  Only JSON that parses is cached for JSON callers; the directory is kept under
+  `BIOLANG_API_CACHE_MAX_MB` (512 MB by default).
+- **Adaptive rate pacing** across Ensembl (`rest.ensembl.org`), KEGG (`rest.kegg.jp`),
+  and UniProt (`rest.uniprot.org`) in addition to NCBI, plus `X-RateLimit-Remaining` /
+  `X-RateLimit-Reset` header backoff.
+- **Shared HTTP connection pool & configurable timeouts** (`BIOLANG_API_TIMEOUT_SECS`,
+  `BaseClient::with_timeout`, and a 90 s default for `BioMartClient`).
+- **Regression for rates and overdispersed counts** (`glm`, held to R's `glm` and
+  `MASS::glm.nb` in `glm_count_conformance_tests.rs`): `{family: "poisson", exposure:
+  "person_years"}` fits a rate model with the follow-up as an offset (`offset` takes a
+  column that is already its log), and the new families `quasipoisson` and
+  `negative_binomial` handle counts more variable than Poisson allows. Count models
+  report rate ratios with confidence intervals, and the negative binomial reports theta
+  with its standard error.
+- **Categorical predictors and odds ratios in `glm`** (held to R in
+  `glm_factor_conformance_tests.rs`). A text column, or a coded column declared nominal
+  or ordinal with `set_measure`, enters as categories compared with a reference: the
+  first in order, or the one `{reference: {region: "west"}}` names. Terms are named as R
+  names them (`sexmale`, `edusecondary`, using value labels). Logistic models now report
+  term names, odds ratios with Wald intervals, the null deviance, and a warning when a
+  predictor separates the outcomes completely.
+- **Outbreak investigation tools** (`bl-runtime::outbreak`, WASM-safe, held to R and
+  lubridate in `outbreak_conformance_tests.rs`): `epi_week` (ISO weeks, or CDC MMWR weeks
+  with `"mmwr"`; checked on every day across eleven new years), `age_group` (bands from
+  their lower bounds, as `cut(right = FALSE)`), `epi_curve` (counts per day, week or month
+  with the empty periods kept, optionally one column per group) and `attack_rates` (the
+  food-history table: attack rates, risk ratios with intervals and Fisher's exact p).
+- **Excel and OpenDocument import** (`read_excel`, `excel_sheets`; pure Rust through the
+  `calamine` crate, behind the `excel` feature that `native` turns on). A sheet is chosen
+  by name or position; whole-number columns read as Int, dates as ISO text, and empty
+  cells and Excel errors as nil, as R's readxl reads them (`excel_tests.rs`).
+
+### Changed
+
+- **Help for 189 statistics, epidemiology and table builtins.** Completion, hover text
+  and `bl metadata` showed these as `glm(arg1, arg2, arg3?)` with no description. Each
+  now names its arguments, says what it returns and has a one-line summary, and a test
+  holds every signature to the number of arguments the runtime accepts.
+
+### Fixed
+
+- **Confined runs no longer refuse files reached through a link to their folder.** On macOS
+  `/var` is a link to `/private/var`, so under `bl run <url>` or `bl mcp` a script's own
+  folder could be named in a form the folder check took for outside. Links are now resolved
+  before a path is refused; a path that leads outside is still refused.
+- **A misspelled `glm` option changed the model.** `{familly: "poisson"}` was ignored and
+  the default family is binomial, so a count model was fitted as a logistic one without
+  a word. An unknown option is now an error that lists the options.
+- **Declared missing codes were fitted as data in `lm` and `glm`.** A column with
+  `set_missing(t, "age", [999])`, or one read from SPSS with missing codes, had its 999s
+  used as ages. Model rows now leave them out, as they leave out nil.
+- **`describe()` reported the population standard deviation** (dividing by n), so its
+  `std` column disagreed with `stdev()`, `col_stdev()`, R's `sd` and SPSS for the same
+  column. It now divides by n - 1, and gives nil for a column with a single value.
+
 ## [1.7.2] - 2026-12-05
 
 ### Added

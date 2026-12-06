@@ -26,36 +26,109 @@ fn permit(url: &str) -> Result<()> {
 }
 
 /// The gap a service asks clients to leave between requests, where it
-/// publishes one. NCBI E-utilities allow 3 requests a second without an API
-/// key and 10 with one, and answer 429 past that.
+/// publishes one.
+/// - NCBI E-utilities: 3 req/s without an API key, 10 req/s with one.
+/// - Ensembl REST: 15 req/s.
+/// - KEGG REST: ~3 req/s.
+/// - UniProt REST: ~10 req/s gentle pacing.
 pub(crate) fn min_gap(url: &str) -> Option<std::time::Duration> {
-    if authority(url).eq_ignore_ascii_case("eutils.ncbi.nlm.nih.gov") {
+    let host = authority(url);
+    if host.eq_ignore_ascii_case("eutils.ncbi.nlm.nih.gov") {
         let millis = if url.contains("api_key=") { 105 } else { 340 };
         return Some(std::time::Duration::from_millis(millis));
+    }
+    if host.eq_ignore_ascii_case("rest.ensembl.org")
+        || host.eq_ignore_ascii_case("grch37.rest.ensembl.org")
+    {
+        return Some(std::time::Duration::from_millis(70));
+    }
+    if host.eq_ignore_ascii_case("rest.kegg.jp") {
+        return Some(std::time::Duration::from_millis(340));
+    }
+    if host.eq_ignore_ascii_case("rest.uniprot.org") {
+        return Some(std::time::Duration::from_millis(105));
     }
     None
 }
 
 /// When the next request to each paced host may start. Shared by every client
-/// in the process: NCBI counts requests per address, not per client.
+/// in the process: services count requests per IP address, not per client.
 static NEXT_SLOT: std::sync::Mutex<Option<HashMap<String, std::time::Instant>>> =
     std::sync::Mutex::new(None);
 
-/// Wait, if needed, so requests to a paced host keep the gap it asks for.
+/// Wait, if needed, so requests to a paced host keep the gap it asks for,
+/// or honor an earlier `X-RateLimit-Reset` backoff recorded for that host.
 fn pace(url: &str) {
-    let Some(gap) = min_gap(url) else { return };
+    let gap = min_gap(url);
     let host = authority(url).to_ascii_lowercase();
     let wait = {
         let mut slots = NEXT_SLOT.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let slots = slots.get_or_insert_with(HashMap::new);
         let now = std::time::Instant::now();
-        let start = slots.get(&host).copied().filter(|slot| *slot > now).unwrap_or(now);
-        slots.insert(host, start + gap);
-        start.saturating_duration_since(now)
+        let reserved = slots.get(&host).copied().filter(|slot| *slot > now);
+        match (reserved, gap) {
+            (Some(slot), Some(gap)) => {
+                slots.insert(host, slot + gap);
+                slot.saturating_duration_since(now)
+            }
+            (None, Some(gap)) => {
+                slots.insert(host, now + gap);
+                std::time::Duration::ZERO
+            }
+            (Some(slot), None) => slot.saturating_duration_since(now),
+            (None, None) => std::time::Duration::ZERO,
+        }
     };
     if !wait.is_zero() {
         std::thread::sleep(wait);
     }
+}
+
+/// Push back the next slot for `url`'s host when a response reports zero
+/// remaining quota via `X-RateLimit-Remaining: 0` + `X-RateLimit-Reset`.
+pub(crate) fn record_rate_limit_hint(url: &str, remaining: Option<&str>, reset: Option<&str>) {
+    let Some(rem) = remaining.and_then(|v| v.trim().parse::<u64>().ok()) else {
+        return;
+    };
+    if rem > 0 {
+        return;
+    }
+    let wait_secs = reset
+        .and_then(|v| v.trim().parse::<u64>().ok())
+        .map(|val| {
+            // Ensembl sends relative seconds (e.g. "1"); GitHub sends Unix epoch seconds.
+            if val > 1_000_000_000 {
+                let now = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_secs())
+                    .unwrap_or(0);
+                val.saturating_sub(now)
+            } else {
+                val
+            }
+        })
+        .unwrap_or(1)
+        .clamp(1, 10);
+    let host = authority(url).to_ascii_lowercase();
+    let mut slots = NEXT_SLOT.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let slots = slots.get_or_insert_with(HashMap::new);
+    let target = std::time::Instant::now() + std::time::Duration::from_secs(wait_secs);
+    slots
+        .entry(host)
+        .and_modify(|slot| {
+            if target > *slot {
+                *slot = target;
+            }
+        })
+        .or_insert(target);
+}
+
+fn note_response_rate_limit(url: &str, response: &ureq::Response) {
+    record_rate_limit_hint(
+        url,
+        response.header("x-ratelimit-remaining"),
+        response.header("x-ratelimit-reset"),
+    );
 }
 
 /// How many times one request is sent before its failure is reported.
@@ -71,9 +144,13 @@ fn send_with_retries(
     loop {
         pace(url);
         match send() {
-            Err(ureq::Error::Status(code, response))
-                if attempt < MAX_ATTEMPTS && matches!(code, 429 | 502 | 503 | 504) =>
-            {
+            Err(ureq::Error::Status(code, response)) => {
+                // A refusal can carry the reset time too, and the next request
+                // to this host, from any thread, must wait for it.
+                note_response_rate_limit(url, &response);
+                if attempt >= MAX_ATTEMPTS || !matches!(code, 429 | 502 | 503 | 504) {
+                    return Err(ureq::Error::Status(code, response));
+                }
                 let asked = response
                     .header("retry-after")
                     .and_then(|value| value.trim().parse::<u64>().ok());
@@ -83,6 +160,10 @@ fn send_with_retries(
                 };
                 std::thread::sleep(wait);
                 attempt += 1;
+            }
+            Ok(resp) => {
+                note_response_rate_limit(url, &resp);
+                return Ok(resp);
             }
             other => return other,
         }
@@ -176,7 +257,7 @@ impl ureq::Middleware for CheckedRedirects {
 }
 
 /// Whether a header carries a credential.
-fn is_credential(name: &str) -> bool {
+pub(crate) fn is_credential(name: &str) -> bool {
     let name = name.to_ascii_lowercase();
     matches!(name.as_str(), "authorization" | "proxy-authorization" | "cookie")
         || name.contains("api-key")
@@ -195,12 +276,16 @@ fn keeps_credentials(from: &str, to: &str) -> bool {
 
 /// Build an agent that asks `permit` about every address it is redirected to
 /// before going there, and stops with an error when the answer is no.
+///
+/// `timeout` must be the one `builder` was given: each redirect is followed by
+/// a second agent, which would otherwise not know it.
 pub fn with_checked_redirects(
     builder: ureq::AgentBuilder,
+    timeout: std::time::Duration,
     permit: impl Fn(&str) -> std::result::Result<(), String> + Send + Sync + 'static,
 ) -> ureq::Agent {
     let mut follow = ureq::AgentBuilder::new()
-        .timeout(std::time::Duration::from_secs(30))
+        .timeout(timeout)
         .user_agent("biolang/0.1")
         .redirects(0);
     if let Some(proxy) = proxy_from_env() {
@@ -216,7 +301,7 @@ pub fn with_checked_redirects(
 }
 
 /// The `host[:port]` part of an address, without any user name.
-fn authority(url: &str) -> &str {
+pub(crate) fn authority(url: &str) -> &str {
     let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
     let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
     let authority = &rest[..end];
@@ -274,30 +359,65 @@ fn read_body(resp: ureq::Response, url: &str) -> Result<String> {
     Ok(body)
 }
 
-impl BaseClient {
-    /// Create a new client, auto-reading known API keys from env vars.
-    pub fn new() -> Self {
-        let mut builder = ureq::AgentBuilder::new()
-            .timeout(std::time::Duration::from_secs(30))
-            .user_agent("bio-apis/0.1");
-        if let Some(proxy) = proxy_from_env() {
-            builder = builder.proxy(proxy);
-        }
-        let agent = with_checked_redirects(builder, |url| match REQUEST_GUARD.get() {
-            Some(guard) => guard(url),
-            None => Ok(()),
-        });
+fn default_timeout() -> std::time::Duration {
+    let secs = std::env::var("BIOLANG_API_TIMEOUT_SECS")
+        .ok()
+        .and_then(|v| v.trim().parse::<u64>().ok())
+        .filter(|&s| s > 0)
+        .unwrap_or(30);
+    std::time::Duration::from_secs(secs)
+}
 
-        let mut api_keys = HashMap::new();
-        for var in &["NCBI_API_KEY", "COSMIC_API_KEY"] {
-            if let Ok(val) = std::env::var(var) {
-                if !val.is_empty() {
-                    api_keys.insert(var.to_string(), val);
-                }
+fn build_agent(timeout: std::time::Duration) -> ureq::Agent {
+    let mut builder = ureq::AgentBuilder::new()
+        .timeout(timeout)
+        .user_agent("bio-apis/0.1");
+    if let Some(proxy) = proxy_from_env() {
+        builder = builder.proxy(proxy);
+    }
+    with_checked_redirects(builder, timeout, |url| match REQUEST_GUARD.get() {
+        Some(guard) => guard(url),
+        None => Ok(()),
+    })
+}
+
+/// Process-wide shared HTTP agent pool reused by all default `BaseClient`
+/// instances so TLS sessions and keep-alive connections are shared across
+/// NCBI, Ensembl, UniProt, KEGG, etc.
+fn shared_agent() -> ureq::Agent {
+    static AGENT: std::sync::OnceLock<ureq::Agent> = std::sync::OnceLock::new();
+    AGENT.get_or_init(|| build_agent(default_timeout())).clone()
+}
+
+fn load_env_api_keys() -> HashMap<String, String> {
+    let mut api_keys = HashMap::new();
+    for var in &["NCBI_API_KEY", "COSMIC_API_KEY"] {
+        if let Ok(val) = std::env::var(var) {
+            if !val.is_empty() {
+                api_keys.insert(var.to_string(), val);
             }
         }
+    }
+    api_keys
+}
 
-        BaseClient { agent, api_keys }
+impl BaseClient {
+    /// Create a new client backed by the shared HTTP connection pool,
+    /// auto-reading known API keys from env vars.
+    pub fn new() -> Self {
+        BaseClient {
+            agent: shared_agent(),
+            api_keys: load_env_api_keys(),
+        }
+    }
+
+    /// Create a client with a custom per-request timeout (e.g. for slow
+    /// BioMart or bulk VEP queries).
+    pub fn with_timeout(timeout: std::time::Duration) -> Self {
+        BaseClient {
+            agent: build_agent(timeout),
+            api_keys: load_env_api_keys(),
+        }
     }
 
     /// Store an API key by name.
@@ -310,47 +430,57 @@ impl BaseClient {
         self.api_keys.get(name).map(|s| s.as_str())
     }
 
-    /// HTTP GET returning the response body as a string.
+    /// HTTP GET returning the response body as a string (disk-cached when enabled).
     pub fn get_text(&self, url: &str) -> Result<String> {
-        permit(url)?;
-        let request = self.agent.get(url).set("Accept-Encoding", "identity");
-        let resp = send_with_retries(url, || request.clone().call())
-            .map_err(|e| map_ureq_error(e, url))?;
-        read_body(resp, url)
+        self.get_text_with_headers(url, &[])
     }
 
     /// HTTP GET returning parsed JSON.
     pub fn get_json(&self, url: &str) -> Result<serde_json::Value> {
-        let text = self.get_text(url)?;
-        serde_json::from_str(&text).map_err(|e| ApiError::Parse {
-            context: url.to_string(),
-            source: e.to_string(),
-        })
+        self.get_json_with_headers(url, &[])
     }
 
     /// HTTP GET with custom headers, returning parsed JSON.
+    ///
+    /// Only a body that parses is cached. A service that answers 200 with a
+    /// maintenance page or a cut-off body would otherwise have that answer
+    /// served from the cache for a day; a cached body that does not parse is
+    /// dropped and fetched again.
     pub fn get_json_with_headers(
         &self,
         url: &str,
         headers: &[(&str, &str)],
     ) -> Result<serde_json::Value> {
         permit(url)?;
-        let mut req = self.agent.get(url).set("Accept-Encoding", "identity");
-        for (k, v) in headers {
-            req = req.set(k, v);
+        if let Some(cached) = crate::cache::get(url, headers) {
+            if let Ok(value) = serde_json::from_str(&cached) {
+                return Ok(value);
+            }
+            crate::cache::forget(url, headers);
         }
-        let resp = send_with_retries(url, || req.clone().call())
-            .map_err(|e| map_ureq_error(e, url))?;
-        let text = read_body(resp, url)?;
-        serde_json::from_str(&text).map_err(|e| ApiError::Parse {
+        let text = self.fetch_text(url, headers)?;
+        let value = serde_json::from_str(&text).map_err(|e| ApiError::Parse {
             context: url.to_string(),
             source: e.to_string(),
-        })
+        })?;
+        crate::cache::put(url, headers, &text);
+        Ok(value)
     }
 
-    /// HTTP GET with custom headers, returning raw text.
+    /// HTTP GET with custom headers, returning raw text (disk-cached when enabled
+    /// and no credential headers are present).
     pub fn get_text_with_headers(&self, url: &str, headers: &[(&str, &str)]) -> Result<String> {
         permit(url)?;
+        if let Some(cached) = crate::cache::get(url, headers) {
+            return Ok(cached);
+        }
+        let body = self.fetch_text(url, headers)?;
+        crate::cache::put(url, headers, &body);
+        Ok(body)
+    }
+
+    /// GET from the network, without the cache.
+    fn fetch_text(&self, url: &str, headers: &[(&str, &str)]) -> Result<String> {
         let mut req = self.agent.get(url).set("Accept-Encoding", "identity");
         for (k, v) in headers {
             req = req.set(k, v);
@@ -399,7 +529,7 @@ impl Default for BaseClient {
 
 /// Read proxy settings from environment variables.
 /// Checks ALL_PROXY, HTTPS_PROXY, HTTP_PROXY in order (case-insensitive).
-fn proxy_from_env() -> Option<ureq::Proxy> {
+pub fn proxy_from_env() -> Option<ureq::Proxy> {
     for var in &[
         "ALL_PROXY",
         "all_proxy",
@@ -548,7 +678,7 @@ mod redirect_tests {
         let (second, second_asked) = serve_once(ok("secret"));
         let (first, _) = serve_once(redirect(&format!("http://127.0.0.1:{second}/data")));
         let refused = format!(":{second}/");
-        let agent = with_checked_redirects(ureq::AgentBuilder::new(), move |url| {
+        let agent = with_checked_redirects(ureq::AgentBuilder::new(), std::time::Duration::from_secs(30), move |url| {
             if url.contains(&refused) {
                 Err("that host is not in the allowed list".to_string())
             } else {
@@ -572,7 +702,7 @@ mod redirect_tests {
     fn a_redirect_to_an_accepted_address_is_followed() {
         let (second, _) = serve_once(ok("moved here"));
         let (first, _) = serve_once(redirect(&format!("http://127.0.0.1:{second}/data")));
-        let agent = with_checked_redirects(ureq::AgentBuilder::new(), |_| Ok(()));
+        let agent = with_checked_redirects(ureq::AgentBuilder::new(), std::time::Duration::from_secs(30), |_| Ok(()));
 
         let body = agent
             .get(&format!("http://127.0.0.1:{first}/start"))
@@ -654,20 +784,33 @@ mod pacing_tests {
     }
 
     #[test]
-    fn ncbi_is_paced_to_its_published_limit() {
+    fn bio_hosts_are_paced_to_their_published_limits() {
         let without_key = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=gene";
         let with_key = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=gene&api_key=k";
-        // 3 a second without a key, 10 with one.
+        // NCBI: 3/s without a key, 10/s with one.
         assert!(min_gap(without_key).unwrap() >= Duration::from_millis(334));
         assert!(min_gap(with_key).unwrap() >= Duration::from_millis(100));
         assert!(min_gap(with_key).unwrap() < min_gap(without_key).unwrap());
-        assert!(min_gap("https://rest.ensembl.org/lookup/id/x").is_none());
+        // Ensembl, KEGG, UniProt are also paced; unknown hosts are not.
+        assert!(min_gap("https://rest.ensembl.org/lookup/id/x").is_some());
+        assert!(min_gap("https://rest.kegg.jp/get/hsa:7157").is_some());
+        assert!(min_gap("https://rest.uniprot.org/uniprotkb/P04637").is_some());
+        assert!(min_gap("https://example.org/data").is_none());
 
         let started = Instant::now();
         for _ in 0..3 {
             pace(without_key);
         }
         assert!(started.elapsed() >= Duration::from_millis(600), "{:?}", started.elapsed());
+    }
+
+    #[test]
+    fn ratelimit_reset_header_delays_next_request_to_that_host() {
+        let url = "https://ratelimit-test.invalid/endpoint";
+        super::record_rate_limit_hint(url, Some("0"), Some("1"));
+        let started = Instant::now();
+        pace(url);
+        assert!(started.elapsed() >= Duration::from_millis(800), "{:?}", started.elapsed());
     }
 }
 
@@ -712,7 +855,7 @@ mod redirect_rule_tests {
             let (first, _, _) = serve_once(format!(
                 "HTTP/1.1 {status}\r\nLocation: http://127.0.0.1:{second}/x\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
             ));
-            let agent = with_checked_redirects(ureq::AgentBuilder::new(), |_| Ok(()));
+            let agent = with_checked_redirects(ureq::AgentBuilder::new(), std::time::Duration::from_secs(30), |_| Ok(()));
             let response = agent.get(&format!("http://127.0.0.1:{first}/start")).call().unwrap();
             assert_eq!(format!("{}", response.status()), &status[..3]);
             std::thread::sleep(std::time::Duration::from_millis(100));
@@ -726,7 +869,7 @@ mod redirect_rule_tests {
         let (first, _, _) = serve_once(format!(
             "HTTP/1.1 302 Found\r\nLocation: http://localhost:{second}/x\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
         ));
-        let agent = with_checked_redirects(ureq::AgentBuilder::new(), |_| Ok(()));
+        let agent = with_checked_redirects(ureq::AgentBuilder::new(), std::time::Duration::from_secs(30), |_| Ok(()));
         agent
             .get(&format!("http://127.0.0.1:{first}/start"))
             .set("Host", "internal.example")
@@ -799,7 +942,7 @@ mod redirect_chain_tests {
         let ok = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok".to_string();
         let (other, received) = serve_in_turn(vec![redirect("/second"), ok]);
         let (first, _) = serve_in_turn(vec![redirect(&format!("http://localhost:{other}/first"))]);
-        let agent = with_checked_redirects(ureq::AgentBuilder::new(), |_| Ok(()));
+        let agent = with_checked_redirects(ureq::AgentBuilder::new(), std::time::Duration::from_secs(30), |_| Ok(()));
         agent
             .get(&format!("http://127.0.0.1:{first}/start"))
             .set("Authorization", "Bearer secret")
@@ -812,5 +955,91 @@ mod redirect_chain_tests {
         for request in received.iter() {
             assert!(!request.to_ascii_lowercase().contains("secret"), "{request}");
         }
+    }
+}
+
+#[cfg(test)]
+mod review_fix_tests {
+    use super::BaseClient;
+    use std::io::{Read, Write};
+    use std::time::{Duration, Instant};
+
+    /// A local server that answers each connection in turn, waiting `delay`
+    /// before each answer.
+    fn serve(responses: Vec<(Duration, String)>) -> u16 {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            for (delay, response) in responses {
+                let Ok((mut stream, _)) = listener.accept() else { return };
+                let mut buffer = [0u8; 2048];
+                let _ = stream.read(&mut buffer);
+                std::thread::sleep(delay);
+                let _ = stream.write_all(response.as_bytes());
+            }
+        });
+        port
+    }
+
+    fn answer(status: &str, extra: &str, body: &str) -> String {
+        format!(
+            "HTTP/1.1 {status}\r\n{extra}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        )
+    }
+
+    #[test]
+    fn a_client_timeout_holds_after_a_redirect() {
+        let slow = serve(vec![(Duration::from_secs(4), answer("200 OK", "", "late"))]);
+        let first = serve(vec![(
+            Duration::ZERO,
+            answer("302 Found", &format!("Location: http://127.0.0.1:{slow}/data\r\n"), ""),
+        )]);
+        let started = Instant::now();
+        let result = BaseClient::with_timeout(Duration::from_secs(1))
+            .get_text(&format!("http://127.0.0.1:{first}/start"));
+        assert!(result.is_err(), "the redirected request outlived a 1 s timeout: {result:?}");
+        assert!(started.elapsed() < Duration::from_secs(4), "{:?}", started.elapsed());
+    }
+
+    #[test]
+    fn a_busy_answer_with_a_reset_time_holds_back_the_host() {
+        // No Retry-After, so the retry waits 0.7 s; the reset asks for 2 s,
+        // which the next request to the host must honour.
+        let port = serve(vec![
+            (
+                Duration::ZERO,
+                answer(
+                    "429 Too Many Requests",
+                    "X-RateLimit-Remaining: 0\r\nX-RateLimit-Reset: 2\r\n",
+                    "",
+                ),
+            ),
+            (Duration::ZERO, answer("200 OK", "", "the data")),
+        ]);
+        let started = Instant::now();
+        let body = BaseClient::new()
+            .get_text(&format!("http://127.0.0.1:{port}/x"))
+            .unwrap();
+        assert_eq!(body, "the data");
+        assert!(started.elapsed() >= Duration::from_millis(1800), "{:?}", started.elapsed());
+    }
+
+    #[test]
+    fn a_page_that_is_not_json_is_not_cached_for_json_callers() {
+        let dir = std::env::temp_dir().join(format!("bl_apis_json_cache_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        crate::cache::use_dir_in_this_thread(Some(dir.clone()));
+        let port = serve(vec![
+            (Duration::ZERO, answer("200 OK", "", "<html>down for maintenance</html>")),
+            (Duration::ZERO, answer("200 OK", "", r#"{"id":"ENSG00000141510"}"#)),
+        ]);
+        let url = format!("http://127.0.0.1:{port}/lookup");
+        let client = BaseClient::new();
+        assert!(client.get_json(&url).is_err());
+        let second = client.get_json(&url);
+        crate::cache::use_dir_in_this_thread(None);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(second.unwrap()["id"], "ENSG00000141510");
     }
 }

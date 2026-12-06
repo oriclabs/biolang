@@ -29,6 +29,12 @@ pub(crate) use distribution::*;
 
 mod layered;
 
+/// Render an SVG figure as PNG bytes, drawn at `scale` times its size, with
+/// the renderer `save_png()` uses. Native builds only.
+pub fn svg_to_png(svg: &str, scale: f64) -> Result<Vec<u8>> {
+    raster::png_bytes(svg, scale)
+}
+
 pub fn plot_builtin_list() -> Vec<(&'static str, Arity)> {
     vec![
         ("plot", Arity::Range(1, 2)),

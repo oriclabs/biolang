@@ -9,7 +9,7 @@ const execFileAsync = promisify(execFile);
 const desktopRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repositoryRoot = path.resolve(desktopRoot, "..");
 const cli = process.env.BIOLANG_CLI
-  ?? path.join(repositoryRoot, "target", "debug", process.platform === "win32" ? "bl.exe" : "bl");
+  ?? path.join(path.resolve(repositoryRoot, process.env.CARGO_TARGET_DIR ?? "target"), "debug", process.platform === "win32" ? "bl.exe" : "bl");
 const helpPath = path.join(desktopRoot, "src", "generated", "help-index.json");
 const metadataPath = path.join(desktopRoot, "src", "generated", "builtin-metadata.json");
 const batchSize = 80;

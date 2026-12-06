@@ -159,7 +159,7 @@ async function builtinEntries() {
 
 async function loadBuiltinMetadata() {
   const executable = process.env.BIOLANG_CLI
-    ?? path.join(repositoryRoot, "target", "debug", process.platform === "win32" ? "bl.exe" : "bl");
+    ?? path.join(path.resolve(repositoryRoot, process.env.CARGO_TARGET_DIR ?? "target"), "debug", process.platform === "win32" ? "bl.exe" : "bl");
   try {
     await access(executable, constants.X_OK);
     const { stdout } = await execFileAsync(executable, ["metadata", "--format", "json"], {
