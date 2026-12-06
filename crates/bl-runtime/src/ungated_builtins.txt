@@ -26,6 +26,7 @@ acos
 add_chr
 add_edge
 add_node
+age_group
 age_standardize
 aic
 align
@@ -65,6 +66,7 @@ atac_tfidf
 atac_top_features
 atan
 atan2
+attack_rates
 attributable_risk
 auc_response
 await_all
@@ -268,6 +270,8 @@ enrich
 enrichment_score
 entropy
 enumerate
+epi_curve
+epi_week
 epigenetic_age
 error
 error_rate

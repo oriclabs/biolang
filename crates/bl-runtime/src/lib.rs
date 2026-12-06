@@ -17,6 +17,7 @@ pub mod env;
 pub mod biostat;
 pub mod epi;
 pub mod glm_fit;
+pub mod outbreak;
 pub mod gpu;
 pub mod graph;
 pub mod gwas;

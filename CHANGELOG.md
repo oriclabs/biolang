@@ -52,6 +52,12 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   names them (`sexmale`, `edusecondary`, using value labels). Logistic models now report
   term names, odds ratios with Wald intervals, the null deviance, and a warning when a
   predictor separates the outcomes completely.
+- **Outbreak investigation tools** (`bl-runtime::outbreak`, WASM-safe, held to R and
+  lubridate in `outbreak_conformance_tests.rs`): `epi_week` (ISO weeks, or CDC MMWR weeks
+  with `"mmwr"`; checked on every day across eleven new years), `age_group` (bands from
+  their lower bounds, as `cut(right = FALSE)`), `epi_curve` (counts per day, week or month
+  with the empty periods kept, optionally one column per group) and `attack_rates` (the
+  food-history table: attack rates, risk ratios with intervals and Fisher's exact p).
 
 ### Changed
 

@@ -2389,6 +2389,10 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("factorial", "n factorial. Exact up to 20!, a float beyond."),
     ("argmax", "Position of the largest value, counting from 0."),
     ("argmin", "Position of the smallest value, counting from 0."),
+    ("epi_week", "Epidemiological year and week of a date, with the week's first day and a label such as 2025-W52. system is iso (default; Monday start, as WHO and ECDC count) or mmwr (CDC, Sunday start)."),
+    ("age_group", "Age band of an age, or of each age in a list, from the lower bound of each band: [0, 5, 15, 45, 65] gives 0-4, 5-14, 15-44, 45-64 and 65+. An age below the first bound gives nil."),
+    ("epi_curve", "Case counts per day, week or month, with every period from the first case to the last including the empty ones. options: interval, system (for weeks), group (one count column per group), from and to."),
+    ("attack_rates", "The outbreak food-history table: for each yes/no exposure, the attack rate in the exposed and unexposed, the risk ratio with its interval, and Fisher's exact p-value."),
 ];
 
 const BUILTIN_EXAMPLES: &[(&str, &str, &str)] = &[
@@ -5182,6 +5186,11 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
     ("factorial", "factorial(n) → Int|Float", "math"),
     ("argmax", "argmax(x) → Int", "math"),
     ("argmin", "argmin(x) → Int", "math"),
+    // Outbreak investigation
+    ("epi_week", "epi_week(date, system?) → Record", "stats"),
+    ("age_group", "age_group(age, lower_bounds, labels?) → Str|List", "stats"),
+    ("epi_curve", "epi_curve(table, date_col, options?) → Table", "stats"),
+    ("attack_rates", "attack_rates(table, outcome, exposures, options?) → Table", "stats"),
 ];
 
 const CATEGORIES: &[(&str, &str)] = &[
@@ -6890,6 +6899,10 @@ mod tests {
             "factorial",
             "argmax",
             "argmin",
+            "epi_week",
+            "age_group",
+            "epi_curve",
+            "attack_rates",
         ] {
             let builtin = document
                 .builtins

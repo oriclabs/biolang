@@ -1,0 +1,31 @@
+# age groups with lower bounds 0, 5, 15, 45, 65
+age.counts =  8 11 48 36 35 
+age.missing = 2 
+age.tail = 0-4 5-14 5-14 15-44 45-64 65+ 
+# daily epidemic curve, every day from first to last onset
+day.first = 2025-12-20 
+day.n = 26 
+day.counts =  2  2  9  7  8 14 12 10 13 18 11 10  3  4  1  3  3  0  4  1  1  0  0  0  0  1 
+# weekly (ISO) curve
+week.starts = 2025-12-15 2025-12-22 2025-12-29 2026-01-05 2026-01-12 
+week.counts =  4 73 50  9  1 
+# weekly curve by sex
+week.female =  2 37 31  3  0 
+week.male =  2 36 19  6  1 
+# attack-rate table for ill by each food
+chicken.cells = 38 34 41 25 
+chicken.attack = 0.52777777777777779 0.62121212121212122 
+chicken.rr = 0.84959349593495936 0.63667926130604524 1.13370915656073112 
+chicken.fisher_p = 0.30373663631985853 
+salad.cells = 67 21 14 38 
+salad.attack = 0.76136363636363635 0.26923076923076922 
+salad.rr = 2.8279220779220782 1.7802021500920615 4.4922669475405144 
+salad.fisher_p = 1.735736452279762e-08 
+cake.cells = 35 26 46 33 
+cake.attack = 0.57377049180327866 0.58227848101265822 
+cake.rr = 0.98538845331432645 0.74045494774021647 1.31134298837296148 
+cake.fisher_p = 1 
+wine.cells = 81 26  0 33 
+wine.attack = 0.7570093457943925 0.0000000000000000 
+wine.rr =  51.3148148148148167   3.2691411622380779 805.4746151359283886 
+wine.fisher_p = 3.1330641685036418e-16 
