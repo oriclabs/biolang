@@ -59,8 +59,9 @@ pub struct Filter {
 
 impl BioMartClient {
     pub fn new() -> Self {
+        // BioMart queries regularly take longer than 30s on large Ensembl marts.
         BioMartClient {
-            base: BaseClient::new(),
+            base: BaseClient::with_timeout(std::time::Duration::from_secs(90)),
         }
     }
 

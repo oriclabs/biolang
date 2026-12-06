@@ -10,38 +10,21 @@ use std::sync::OnceLock;
 pub(crate) fn shared_agent() -> &'static ureq::Agent {
     static AGENT: OnceLock<ureq::Agent> = OnceLock::new();
     AGENT.get_or_init(|| {
+        let timeout = std::time::Duration::from_secs(30);
         let mut builder = ureq::AgentBuilder::new()
-            .timeout(std::time::Duration::from_secs(30))
+            .timeout(timeout)
             .user_agent("biolang/0.1");
-        if let Some(proxy) = proxy_from_env() {
+        if let Some(proxy) = bl_apis::client::proxy_from_env() {
             builder = builder.proxy(proxy);
         }
         // Each redirect is put to the policy before it is followed, so an
         // allowed host cannot hand the request on to one that is not.
-        bl_apis::client::with_checked_redirects(builder, crate::policy::guard_api_request)
+        bl_apis::client::with_checked_redirects(
+            builder,
+            timeout,
+            crate::policy::guard_api_request,
+        )
     })
-}
-
-/// Read proxy settings from environment variables (ureq 2.x doesn't have try_from_env).
-/// Checks ALL_PROXY, all_proxy, HTTPS_PROXY, https_proxy, HTTP_PROXY, http_proxy in order.
-fn proxy_from_env() -> Option<ureq::Proxy> {
-    for var in &[
-        "ALL_PROXY",
-        "all_proxy",
-        "HTTPS_PROXY",
-        "https_proxy",
-        "HTTP_PROXY",
-        "http_proxy",
-    ] {
-        if let Ok(val) = std::env::var(var) {
-            if !val.is_empty() {
-                if let Ok(proxy) = ureq::Proxy::new(&val) {
-                    return Some(proxy);
-                }
-            }
-        }
-    }
-    None
 }
 
 /// Returns the list of (name, arity) for all HTTP builtins.
@@ -205,8 +188,6 @@ fn builtin_unzip(args: Vec<Value>) -> Result<Value> {
 /// `unzip`, writing at most `allowance` bytes in all.
 #[cfg(all(not(target_arch = "wasm32"), feature = "native"))]
 fn unzip_within(args: Vec<Value>, allowance: u64) -> Result<Value> {
-    use std::io::Read;
-
     let archive_path = require_str(&args[0], "unzip")?;
     let dest = require_str(&args[1], "unzip")?;
     let prefix = if args.len() > 2 {

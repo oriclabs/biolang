@@ -61,7 +61,7 @@ pub fn resolve_url(service: &str, default: &str) -> String {
 }
 
 /// Returns the BioLang config directory (`~/.biolang/`).
-fn dirs_path() -> std::path::PathBuf {
+pub(crate) fn dirs_path() -> std::path::PathBuf {
     if let Ok(val) = std::env::var("BIOLANG_CONFIG_DIR") {
         return std::path::PathBuf::from(val);
     }

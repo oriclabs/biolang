@@ -38,6 +38,16 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `mantel_haenszel` (RBG CI + CMH chi² + Woolf homogeneity test), `diagnostic_accuracy`,
   `incidence_rate` (exact Poisson-chi² CI), `prevalence` (Wilson CI), `age_standardize`
   (Fay-Feuer gamma CI), `survey_mean`, `survey_prop`, and `table1` baseline characteristics.
+- **`bl-apis` disk response cache** (`~/.biolang/cache/apis/`, 24 h default TTL via
+  `BIOLANG_API_CACHE_TTL_SECS`, opt-out via `BIOLANG_API_CACHE=0`). Skips loopback
+  hosts and credentialed requests, and strips `api_key` values before hashing cache keys.
+  Only JSON that parses is cached for JSON callers; the directory is kept under
+  `BIOLANG_API_CACHE_MAX_MB` (512 MB by default).
+- **Adaptive rate pacing** across Ensembl (`rest.ensembl.org`), KEGG (`rest.kegg.jp`),
+  and UniProt (`rest.uniprot.org`) in addition to NCBI, plus `X-RateLimit-Remaining` /
+  `X-RateLimit-Reset` header backoff.
+- **Shared HTTP connection pool & configurable timeouts** (`BIOLANG_API_TIMEOUT_SECS`,
+  `BaseClient::with_timeout`, and a 90 s default for `BioMartClient`).
 - **Regression for rates and overdispersed counts** (`glm`, held to R's `glm` and
   `MASS::glm.nb` in `glm_count_conformance_tests.rs`): `{family: "poisson", exposure:
   "person_years"}` fits a rate model with the follow-up as an offset (`offset` takes a
