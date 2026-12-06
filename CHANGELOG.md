@@ -93,6 +93,10 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Confined runs no longer refuse files reached through a link to their folder.** On macOS
+  `/var` is a link to `/private/var`, so under `bl run <url>` or `bl mcp` a script's own
+  folder could be named in a form the folder check took for outside. Links are now resolved
+  before a path is refused; a path that leads outside is still refused.
 - **A misspelled `glm` option changed the model.** `{familly: "poisson"}` was ignored and
   the default family is binomial, so a count model was fitted as a logistic one without
   a word. An unknown option is now an error that lists the options.
