@@ -9,6 +9,8 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-06
+
 ### Added
 
 - **Biostatistics for factorial, repeated and agreement designs** (`bl-runtime::biostat`,
