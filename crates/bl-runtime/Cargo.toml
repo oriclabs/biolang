@@ -10,7 +10,8 @@ description = "Tree-walking interpreter with 1000+ builtins for BioLang"
 [features]
 default = ["native", "gpu"]
 zlib = ["dep:flate2"]
-native = ["zlib", "dep:bl-refs", "dep:zip", "dep:glob", "dep:ureq", "dep:bl-bio", "dep:bl-apis", "dep:suppaftp", "dep:toml", "dep:dirs", "dep:rusqlite", "dep:parquet", "dep:pdf-extract", "dep:lz4_flex", "dep:ruzstd", "dep:resvg"]
+excel = ["dep:calamine"]
+native = ["zlib", "excel", "dep:bl-refs", "dep:zip", "dep:glob", "dep:ureq", "dep:bl-bio", "dep:bl-apis", "dep:suppaftp", "dep:toml", "dep:dirs", "dep:rusqlite", "dep:parquet", "dep:pdf-extract", "dep:lz4_flex", "dep:ruzstd", "dep:resvg"]
 gpu = ["dep:wgpu", "dep:pollster", "dep:bytemuck"]
 bytecode = ["dep:bl-compiler", "dep:bl-jit"]
 jit = ["bytecode", "bl-jit/jit"]
@@ -29,6 +30,8 @@ regex = "1"
 ureq = { version = "2", optional = true }
 flate2 = { version = "1", optional = true }
 zip = { version = "2", optional = true }
+# Excel and OpenDocument spreadsheets (read_excel). Pure Rust.
+calamine = { version = "0.39", optional = true }
 # Blosc inner codecs (zarr chunks). Both are pure Rust, so the AnnData reader
 # keeps its no-C-dependency guarantee.
 lz4_flex = { version = "0.11", optional = true, default-features = false, features = ["std"] }

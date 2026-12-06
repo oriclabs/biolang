@@ -58,6 +58,10 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   their lower bounds, as `cut(right = FALSE)`), `epi_curve` (counts per day, week or month
   with the empty periods kept, optionally one column per group) and `attack_rates` (the
   food-history table: attack rates, risk ratios with intervals and Fisher's exact p).
+- **Excel and OpenDocument import** (`read_excel`, `excel_sheets`; pure Rust through the
+  `calamine` crate, behind the `excel` feature that `native` turns on). A sheet is chosen
+  by name or position; whole-number columns read as Int, dates as ISO text, and empty
+  cells and Excel errors as nil, as R's readxl reads them (`excel_tests.rs`).
 
 ### Changed
 

@@ -6526,6 +6526,12 @@ pub(crate) fn modules() -> Vec<Module> {
             call: crate::table_meta::call_table_meta_builtin,
         },
         Module {
+            name: "excel",
+            list: crate::excel::excel_builtin_list,
+            claims: crate::excel::is_excel_builtin,
+            call: crate::excel::call_excel_builtin,
+        },
+        Module {
             name: "stat_formats",
             list: crate::stat_formats::stat_formats_builtin_list,
             claims: crate::stat_formats::is_stat_formats_builtin,

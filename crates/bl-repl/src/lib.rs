@@ -2393,6 +2393,8 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("age_group", "Age band of an age, or of each age in a list, from the lower bound of each band: [0, 5, 15, 45, 65] gives 0-4, 5-14, 15-44, 45-64 and 65+. An age below the first bound gives nil."),
     ("epi_curve", "Case counts per day, week or month, with every period from the first case to the last including the empty ones. options: interval, system (for weeks), group (one count column per group), from and to."),
     ("attack_rates", "The outbreak food-history table: for each yes/no exposure, the attack rate in the exposed and unexposed, the risk ratio with its interval, and Fisher's exact p-value."),
+    ("read_excel", "Read a sheet of an .xlsx, .xls, .xlsb or .ods workbook. options: sheet (name, or position from 1), skip (rows above the header) and header (false when there is none). Dates come as ISO text; empty cells and Excel errors are nil."),
+    ("excel_sheets", "The names of a workbook's sheets, in order."),
 ];
 
 const BUILTIN_EXAMPLES: &[(&str, &str, &str)] = &[
@@ -5191,6 +5193,8 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
     ("age_group", "age_group(age, lower_bounds, labels?) → Str|List", "stats"),
     ("epi_curve", "epi_curve(table, date_col, options?) → Table", "stats"),
     ("attack_rates", "attack_rates(table, outcome, exposures, options?) → Table", "stats"),
+    ("read_excel", "read_excel(path, options?) → Table", "table"),
+    ("excel_sheets", "excel_sheets(path) → List", "table"),
 ];
 
 const CATEGORIES: &[(&str, &str)] = &[
@@ -6903,6 +6907,8 @@ mod tests {
             "age_group",
             "epi_curve",
             "attack_rates",
+            "read_excel",
+            "excel_sheets",
         ] {
             let builtin = document
                 .builtins
