@@ -43,9 +43,8 @@ fn an_endless_loop_stops_when_asked() {
 
 #[test]
 fn a_script_cannot_catch_its_own_interruption() {
-    let (result, _) = run_and_stop(
-        "while true { try { let n = 0\nwhile true { n = n + 1 } } catch e { 0 } }",
-    );
+    let (result, _) =
+        run_and_stop("while true { try { let n = 0\nwhile true { n = n + 1 } } catch e { 0 } }");
     assert_eq!(result.unwrap_err().kind, ErrorKind::Interrupted);
 }
 

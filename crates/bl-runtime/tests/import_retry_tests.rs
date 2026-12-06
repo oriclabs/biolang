@@ -20,8 +20,13 @@ fn module_path(name: &str) -> (tempfile::TempDir, std::path::PathBuf) {
     (dir, path)
 }
 
-fn import_and_call(interpreter: &mut Interpreter, path: &std::path::Path) -> bl_core::error::Result<Value> {
-    let path = path.to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/");
+fn import_and_call(
+    interpreter: &mut Interpreter,
+    path: &std::path::Path,
+) -> bl_core::error::Result<Value> {
+    let path = path
+        .to_string_lossy()
+        .replace(std::path::MAIN_SEPARATOR, "/");
     interpreter.run(&program(&format!("import \"{path}\" as m\nm.answer()\n")))
 }
 
@@ -48,7 +53,10 @@ fn a_module_that_could_not_be_lexed_can_be_imported_again_once_fixed() {
     assert!(import_and_call(&mut interpreter, &path).is_err());
 
     std::fs::write(&path, "fn answer() { 42 }").unwrap();
-    assert_eq!(import_and_call(&mut interpreter, &path).unwrap(), Value::Int(42));
+    assert_eq!(
+        import_and_call(&mut interpreter, &path).unwrap(),
+        Value::Int(42)
+    );
 }
 
 #[test]
@@ -60,5 +68,8 @@ fn a_module_that_failed_while_running_can_be_imported_again_once_fixed() {
     assert!(import_and_call(&mut interpreter, &path).is_err());
 
     std::fs::write(&path, "fn answer() { 42 }").unwrap();
-    assert_eq!(import_and_call(&mut interpreter, &path).unwrap(), Value::Int(42));
+    assert_eq!(
+        import_and_call(&mut interpreter, &path).unwrap(),
+        Value::Int(42)
+    );
 }

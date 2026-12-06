@@ -1,6 +1,6 @@
 use bl_core::error::{BioLangError, ErrorKind, Result};
-use bl_core::value::RecordMap;
 use bl_core::span::Span;
+use bl_core::value::RecordMap;
 use bl_core::value::Value;
 
 pub fn add(a: Value, b: Value, span: Option<Span>) -> Result<Value> {

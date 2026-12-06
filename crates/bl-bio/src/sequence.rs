@@ -1910,14 +1910,19 @@ fn region_arg(args: &[Value], func: &str) -> Result<Option<String>> {
                     ("region", Value::Str(s)) => region = Some(s.clone()),
                     ("region", other) => {
                         return Err(BioLangError::type_error(
-                            format!("{func}(): region must be a string such as \"chr1:100-200\", got {}", other.type_of()),
+                            format!(
+                            "{func}(): region must be a string such as \"chr1:100-200\", got {}",
+                            other.type_of()
+                        ),
                             None,
                         ))
                     }
                     ("stream" | "table", flag) => mode_flag(func, key, flag)?,
                     (other, _) => {
                         return Err(BioLangError::type_error(
-                            format!("{func}() has no option '{other}'. Its second argument is {usage}"),
+                            format!(
+                                "{func}() has no option '{other}'. Its second argument is {usage}"
+                            ),
                             None,
                         ))
                     }
@@ -1926,7 +1931,10 @@ fn region_arg(args: &[Value], func: &str) -> Result<Option<String>> {
             Ok(region)
         }
         other => Err(BioLangError::type_error(
-            format!("{func}(): the second argument must be {usage}, got {}", other.type_of()),
+            format!(
+                "{func}(): the second argument must be {usage}, got {}",
+                other.type_of()
+            ),
             None,
         )),
     }
@@ -1938,7 +1946,10 @@ fn mode_flag(func: &str, key: &str, value: &Value) -> Result<()> {
     match value {
         Value::Bool(_) => Ok(()),
         other => Err(BioLangError::type_error(
-            format!("{func}(): {key} must be true or false, got {}", other.type_of()),
+            format!(
+                "{func}(): {key} must be true or false, got {}",
+                other.type_of()
+            ),
             None,
         )),
     }
@@ -3105,7 +3116,10 @@ fn builtin_on_target(args: Vec<Value>) -> Result<Value> {
     })?;
     let mut regions: HashMap<String, Vec<(i64, i64)>> = HashMap::new();
     for line in bed_content.lines() {
-        if line.starts_with('#') || bio_core::bed_header::is_bed_header_line(line) || line.is_empty() {
+        if line.starts_with('#')
+            || bio_core::bed_header::is_bed_header_line(line)
+            || line.is_empty()
+        {
             continue;
         }
         let fields: Vec<&str> = line.split('\t').collect();

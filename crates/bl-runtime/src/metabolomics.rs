@@ -120,7 +120,10 @@ fn sample_columns(table: &Table) -> Vec<bool> {
             let name = table.columns[c].to_ascii_lowercase();
             name != "mz"
                 && name != "rt"
-                && table.rows.iter().all(|row| is_numeric(&row[c]) || matches!(row[c], Value::Nil))
+                && table
+                    .rows
+                    .iter()
+                    .all(|row| is_numeric(&row[c]) || matches!(row[c], Value::Nil))
                 && table.rows.iter().any(|row| is_numeric(&row[c]))
         })
         .collect()
@@ -540,13 +543,21 @@ fn builtin_normalize_samples(args: Vec<Value>) -> Result<Value> {
                 .iter()
                 .map(|col| {
                     let mut idx: Vec<usize> = (0..n_rows).collect();
-                    idx.sort_by(|&a, &b| col[a].partial_cmp(&col[b]).unwrap_or(std::cmp::Ordering::Equal));
+                    idx.sort_by(|&a, &b| {
+                        col[a]
+                            .partial_cmp(&col[b])
+                            .unwrap_or(std::cmp::Ordering::Equal)
+                    });
                     idx
                 })
                 .collect();
             let rank_means: Vec<f64> = (0..n_rows)
                 .map(|rank| {
-                    col_data.iter().zip(&argsorts).map(|(col, order)| col[order[rank]]).sum::<f64>()
+                    col_data
+                        .iter()
+                        .zip(&argsorts)
+                        .map(|(col, order)| col[order[rank]])
+                        .sum::<f64>()
                         / col_data.len() as f64
                 })
                 .collect();

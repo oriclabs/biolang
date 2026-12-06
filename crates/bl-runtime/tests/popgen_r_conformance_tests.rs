@@ -7,9 +7,15 @@
 use bl_core::value::Value;
 
 fn run(code: &str) -> Result<Value, String> {
-    let tokens = bl_lexer::Lexer::new(code).tokenize().map_err(|e| e.to_string())?;
-    let parsed = bl_parser::Parser::new(tokens).parse().map_err(|e| e.to_string())?;
-    bl_runtime::Interpreter::new().run(&parsed.program).map_err(|e| e.to_string())
+    let tokens = bl_lexer::Lexer::new(code)
+        .tokenize()
+        .map_err(|e| e.to_string())?;
+    let parsed = bl_parser::Parser::new(tokens)
+        .parse()
+        .map_err(|e| e.to_string())?;
+    bl_runtime::Interpreter::new()
+        .run(&parsed.program)
+        .map_err(|e| e.to_string())
 }
 
 fn number(code: &str) -> f64 {
@@ -22,7 +28,10 @@ fn number(code: &str) -> f64 {
 
 fn close(actual: f64, expected: f64) {
     let tolerance = 1e-9_f64.max(expected.abs() * 1e-8);
-    assert!((actual - expected).abs() <= tolerance, "got {actual}, R gives {expected}");
+    assert!(
+        (actual - expected).abs() <= tolerance,
+        "got {actual}, R gives {expected}"
+    );
 }
 
 #[test]
@@ -46,7 +55,10 @@ fn genomic_inflation_matches_r() {
 
 #[test]
 fn ld_r2_of_haplotypes_is_the_squared_correlation() {
-    close(number("ld_r2([0, 1, 1, 0, 0, 1, 1, 0, 1, 0], [0, 1, 1, 0, 0, 0, 1, 0, 1, 1])"), 0.36);
+    close(
+        number("ld_r2([0, 1, 1, 0, 0, 1, 1, 0, 1, 0], [0, 1, 1, 0, 0, 0, 1, 0, 1, 1])"),
+        0.36,
+    );
 }
 
 #[test]
@@ -59,7 +71,10 @@ fn ld_r2_refuses_genotype_dosages() {
 
 #[test]
 fn tajima_d_matches_the_formula_in_r() {
-    close(number("tajima_d([19, 36, 0, 51, 19, 0], 20)"), -1.20570574182);
+    close(
+        number("tajima_d([19, 36, 0, 51, 19, 0], 20)"),
+        -1.20570574182,
+    );
 }
 
 #[test]
@@ -80,10 +95,20 @@ fn methylation_and_protein_t_tests_use_the_t_distribution() {
     let expected = [0.0157845936942, 0.673699341417, 0.0135825147764];
     for function in ["differential_methylation", "protein_ttest"] {
         for (row, p) in expected.iter().enumerate() {
-            close(number(&format!("{function}({SMALL_GROUPS}, [0, 1, 2], [3, 4, 5])[{row}].p_value")), *p);
+            close(
+                number(&format!(
+                    "{function}({SMALL_GROUPS}, [0, 1, 2], [3, 4, 5])[{row}].p_value"
+                )),
+                *p,
+            );
         }
     }
-    close(number(&format!("differential_methylation({SMALL_GROUPS}, [0, 1, 2], [3, 4, 5])[0].t_stat")), 4.04979338316);
+    close(
+        number(&format!(
+            "differential_methylation({SMALL_GROUPS}, [0, 1, 2], [3, 4, 5])[0].t_stat"
+        )),
+        4.04979338316,
+    );
 }
 
 /// R: `hierfstat::wc(data, diploid = FALSE)$FST` on the same allele counts.
@@ -95,13 +120,17 @@ fn fst_matches_hierfstat() {
         0.0338319504499,
     );
     close(
-        number(&format!("{pairs}fst_weir_cockerham(pairs([10, 30, 22], 40), pairs([31, 12, 25], 60))")),
+        number(&format!(
+            "{pairs}fst_weir_cockerham(pairs([10, 30, 22], 40), pairs([31, 12, 25], 60))"
+        )),
         0.217840719489,
     );
     // Two samples from what is in effect one population: the estimate is
     // slightly negative. Forcing it to 0 biases any average of estimates.
     close(
-        number(&format!("{pairs}fst_weir_cockerham(pairs([20, 31, 9], 50), pairs([21, 30, 10], 50))")),
+        number(&format!(
+            "{pairs}fst_weir_cockerham(pairs([20, 31, 9], 50), pairs([21, 30, 10], 50))"
+        )),
         -0.0194424773064,
     );
 }

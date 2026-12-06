@@ -1,6 +1,6 @@
 use bl_bio::alignment::call_alignment_builtin;
-use bl_core::value::{BioSequence, Value};
 use bl_core::value::RecordMap;
+use bl_core::value::{BioSequence, Value};
 
 // ── Helper ──────────────────────────────────────────────────────
 

@@ -225,7 +225,10 @@ fn import_fixture() -> (tempfile::TempDir, PathBuf, String, String) {
     std::fs::create_dir_all(&inside).unwrap();
     std::fs::write(inside.join("mod.bl"), "let answer = 42").unwrap();
     std::fs::write(directory.path().join("outside.bl"), "let secret = 7").unwrap();
-    let as_text = |path: PathBuf| path.to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/");
+    let as_text = |path: PathBuf| {
+        path.to_string_lossy()
+            .replace(std::path::MAIN_SEPARATOR, "/")
+    };
     let module = as_text(inside.join("mod.bl"));
     let outside = as_text(directory.path().join("outside.bl"));
     (directory, inside, module, outside)
@@ -243,26 +246,38 @@ fn an_import_from_outside_the_file_root_is_denied() {
 fn an_import_from_inside_the_file_root_is_allowed() {
     let (_directory, inside, module, _outside) = import_fixture();
     let policy = Policy::restricted().with_fs_root(inside);
-    let value = with_policy(policy, || run(&format!("import \"{module}\" as m
-m.answer")));
+    let value = with_policy(policy, || {
+        run(&format!(
+            "import \"{module}\" as m
+m.answer"
+        ))
+    });
     assert!(value.is_ok(), "{value:?}");
 }
 
 #[test]
 fn an_import_needs_the_file_read_capability() {
     let (_directory, _inside, module, _outside) = import_fixture();
-    let error =
-        with_policy(Policy::nothing(), || run(&format!("import \"{module}\" as m"))).unwrap_err();
+    let error = with_policy(Policy::nothing(), || {
+        run(&format!("import \"{module}\" as m"))
+    })
+    .unwrap_err();
     assert_eq!(error.kind, ErrorKind::PermissionDenied, "{error}");
 }
 
 #[test]
 fn a_confined_script_cannot_write_a_download_outside_its_folder() {
     let policy = Policy::restricted().with_fs_root(root());
-    let error = policy.check_write_path("download()", outside()).unwrap_err();
+    let error = policy
+        .check_write_path("download()", outside())
+        .unwrap_err();
     assert_eq!(error.kind, ErrorKind::PermissionDenied, "{error}");
-    assert!(policy.check_write_path("download()", "results/reads.fastq.gz").is_ok());
-    assert!(Policy::trusted().check_write_path("download()", outside()).is_ok());
+    assert!(policy
+        .check_write_path("download()", "results/reads.fastq.gz")
+        .is_ok());
+    assert!(Policy::trusted()
+        .check_write_path("download()", outside())
+        .is_ok());
 }
 
 #[test]
@@ -270,7 +285,10 @@ fn a_confined_script_cannot_reach_other_files_through_sql() {
     let directory = tempfile::tempdir().unwrap();
     let inside = directory.path().join("inside");
     std::fs::create_dir_all(&inside).unwrap();
-    let as_text = |path: PathBuf| path.to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/");
+    let as_text = |path: PathBuf| {
+        path.to_string_lossy()
+            .replace(std::path::MAIN_SEPARATOR, "/")
+    };
     let attached = as_text(directory.path().join("attached.db"));
     let copied = as_text(directory.path().join("copied.db"));
 
@@ -298,7 +316,11 @@ fn sending_a_prompt_to_an_llm_counts_as_sending_data() {
 fn a_confined_script_can_still_import_an_installed_package() {
     let Some(home) = dirs_home() else { return };
     let policy = Policy::restricted().with_fs_root(root());
-    let installed = home.join(".biolang").join("packages").join("statistics").join("main.bl");
+    let installed = home
+        .join(".biolang")
+        .join("packages")
+        .join("statistics")
+        .join("main.bl");
     assert!(policy.check_import(&installed).is_ok());
     let elsewhere = home.join(".ssh").join("config");
     assert!(policy.check_import(&elsewhere).is_err());
@@ -318,7 +340,10 @@ fn a_confined_script_cannot_open_a_database_by_file_address() {
         .join("outside.db")
         .to_string_lossy()
         .replace(std::path::MAIN_SEPARATOR, "/");
-    run(&format!("let db = sqlite(\"{outside}\")\nsql(db, \"CREATE TABLE t (x)\")")).unwrap();
+    run(&format!(
+        "let db = sqlite(\"{outside}\")\nsql(db, \"CREATE TABLE t (x)\")"
+    ))
+    .unwrap();
 
     let policy = Policy::restricted().with_fs_root(inside);
     for address in [
@@ -329,7 +354,11 @@ fn a_confined_script_cannot_open_a_database_by_file_address() {
     ] {
         let script = format!("let db = sqlite(\"{address}\")\nsql(db, \"SELECT count(*) FROM t\")");
         match with_policy(policy.clone(), || run(&script)) {
-            Err(error) => assert_eq!(error.kind, ErrorKind::PermissionDenied, "{address}: {error}"),
+            Err(error) => assert_eq!(
+                error.kind,
+                ErrorKind::PermissionDenied,
+                "{address}: {error}"
+            ),
             Ok(value) => panic!("{address} was opened and returned {value}"),
         }
     }
@@ -346,7 +375,10 @@ fn a_confined_script_cannot_name_a_file_by_address_to_any_builtin() {
     }
     // A web address is still the host check's business, not a path.
     assert!(policy
-        .check("read_csv", &[Value::Str("https://example.org/x.csv".into())])
+        .check(
+            "read_csv",
+            &[Value::Str("https://example.org/x.csv".into())]
+        )
         .is_ok());
 }
 
@@ -373,7 +405,20 @@ fn a_region_is_not_mistaken_for_a_path() {
     // `C:1-100` is a region on a sequence named C, and `file:1-100` one on a
     // sequence named file. Neither is somewhere on disk.
     for region in ["C:1-100", "D:5", "file:1-100"] {
-        for reader in ["read_bam", "read_vcf", "read_bed", "read_gff", "read_fasta", "read_bigwig", "bam", "vcf", "bed", "gff", "fasta", "bigwig"] {
+        for reader in [
+            "read_bam",
+            "read_vcf",
+            "read_bed",
+            "read_gff",
+            "read_fasta",
+            "read_bigwig",
+            "bam",
+            "vcf",
+            "bed",
+            "gff",
+            "fasta",
+            "bigwig",
+        ] {
             let code = format!("{reader}(Qreads.datQ, Q{region}Q)").replace('Q', "\"");
             let error = confined(&code).unwrap_err();
             assert_ne!(error.kind, ErrorKind::PermissionDenied, "`{code}`: {error}");
@@ -394,7 +439,9 @@ fn an_index_is_not_written_outside_the_run_directory() {
     std::fs::write(data.path().join(name), ">chr1\nACGTACGT\n").unwrap();
     std::env::set_var("BIOLANG_DATA_DIR", data.path());
     let code = format!("index_file(Q{name}Q)").replace('Q', "\"");
-    let result = with_policy(Policy::restricted().with_fs_root(run_dir.path()), || run(&code));
+    let result = with_policy(Policy::restricted().with_fs_root(run_dir.path()), || {
+        run(&code)
+    });
     std::env::remove_var("BIOLANG_DATA_DIR");
     match result {
         Err(error) => assert_eq!(error.kind, ErrorKind::PermissionDenied, "{error}"),

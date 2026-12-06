@@ -142,7 +142,7 @@ fn test_deconvolve_two_samples() {
         .expect("deconvolve");
     let tbl = get_table(result);
     assert_eq!(tbl.rows.len(), 2); // 2 cell types
-    // Column 0 names the cell type; row 0 = typeA fractions in [s0, s1].
+                                   // Column 0 names the cell type; row 0 = typeA fractions in [s0, s1].
     assert_eq!(tbl.columns, vec!["cell_type", "s0", "s1"]);
     let a_in_s0 = get_float(&tbl.rows[0][1]);
     let b_in_s1 = get_float(&tbl.rows[1][2]);

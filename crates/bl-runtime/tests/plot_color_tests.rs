@@ -8,8 +8,8 @@
 //! It also accepted the option only as `color_col`, so `{ color: "cluster" }`
 //! was silently ignored, and the sibling pca_plot spells it `group_col`.
 
-use bl_core::value::Value;
 use bl_core::value::RecordMap;
+use bl_core::value::Value;
 use bl_runtime::bio_plots::call_bio_plots_builtin;
 use std::collections::HashSet;
 

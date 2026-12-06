@@ -8,8 +8,8 @@
 //! Reference values are derived analytically or from R/scipy/sklearn so the
 //! assertions are independent of this implementation.
 
-use bl_core::value::Value;
 use bl_core::value::RecordMap;
+use bl_core::value::Value;
 use bl_runtime::provenance::adjusted_rand_index;
 use bl_runtime::singlecell::call_singlecell_builtin;
 use bl_runtime::stats::call_stats_builtin;

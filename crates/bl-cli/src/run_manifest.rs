@@ -1,5 +1,5 @@
-use serde::Serialize;
 use bl_core::value::RecordMap;
+use serde::Serialize;
 use serde_json::{json, Value as JsonValue};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -265,13 +265,7 @@ impl RunRecorder {
 
 pub fn parse_parameters(
     raw: &[String],
-) -> Result<
-    (
-        BTreeMap<String, JsonValue>,
-        RecordMap,
-    ),
-    String,
-> {
+) -> Result<(BTreeMap<String, JsonValue>, RecordMap), String> {
     let mut json_values = BTreeMap::new();
     let mut runtime_values = RecordMap::new();
     for item in raw {

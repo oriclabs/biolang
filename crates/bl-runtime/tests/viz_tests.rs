@@ -1,5 +1,5 @@
-use bl_core::value::{BioSequence, Table, Value};
 use bl_core::value::RecordMap;
+use bl_core::value::{BioSequence, Table, Value};
 use bl_runtime::viz::call_viz_builtin;
 
 fn make_table(cols: Vec<&str>, rows: Vec<Vec<Value>>) -> Value {
@@ -347,7 +347,8 @@ fn test_dotplot_svg() {
     let s2 = Value::DNA(BioSequence {
         data: "GATCGATCGATCGATC".to_string(),
     });
-    let opts = Value::Record((RecordMap::from([("format".into(), Value::Str("svg".into()))])).into());
+    let opts =
+        Value::Record((RecordMap::from([("format".into(), Value::Str("svg".into()))])).into());
     let result = call_viz_builtin("dotplot", vec![s1, s2, opts]).unwrap();
     if let Value::Str(s) = result {
         assert!(s.contains("<svg"));
@@ -455,7 +456,8 @@ fn test_alignment_view_svg() {
             ],
         ],
     );
-    let opts = Value::Record((RecordMap::from([("format".into(), Value::Str("svg".into()))])).into());
+    let opts =
+        Value::Record((RecordMap::from([("format".into(), Value::Str("svg".into()))])).into());
     let result = call_viz_builtin("alignment_view", vec![table, opts]).unwrap();
     if let Value::Str(s) = result {
         assert!(s.contains("<svg"));
@@ -522,7 +524,8 @@ fn test_quality_plot_svg() {
         ])
         .into(),
     );
-    let opts = Value::Record((RecordMap::from([("format".into(), Value::Str("svg".into()))])).into());
+    let opts =
+        Value::Record((RecordMap::from([("format".into(), Value::Str("svg".into()))])).into());
     let result = call_viz_builtin("quality_plot", vec![quals, opts]).unwrap();
     if let Value::Str(s) = result {
         assert!(s.contains("<svg"));
@@ -573,7 +576,8 @@ fn test_quality_plot_phred_string() {
 #[test]
 fn test_quality_plot_phred_string_svg() {
     let qual_str = Value::Str("IIIIIHHHGGFFE".into());
-    let opts = Value::Record((RecordMap::from([("format".into(), Value::Str("svg".into()))])).into());
+    let opts =
+        Value::Record((RecordMap::from([("format".into(), Value::Str("svg".into()))])).into());
     let result = call_viz_builtin("quality_plot", vec![qual_str, opts]).unwrap();
     if let Value::Str(s) = result {
         assert!(s.contains("<svg"));
@@ -604,7 +608,8 @@ fn test_dotplot_protein_svg() {
     let s2 = Value::Protein(BioSequence {
         data: "MVLSAADKTNVKAAWGKVGAHAG".to_string(),
     });
-    let opts = Value::Record((RecordMap::from([("format".into(), Value::Str("svg".into()))])).into());
+    let opts =
+        Value::Record((RecordMap::from([("format".into(), Value::Str("svg".into()))])).into());
     let result = call_viz_builtin("dotplot", vec![s1, s2, opts]).unwrap();
     if let Value::Str(s) = result {
         assert!(s.contains("<svg"));

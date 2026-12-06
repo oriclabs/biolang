@@ -231,14 +231,16 @@ pub fn nodes_to_newick(tree: &Value) -> Result<String> {
                     Value::Int(n) if *n >= 0 && (*n as usize) < items.len() => {
                         children.push(*n as usize)
                     }
-                    Value::Int(n) => return Err(BioLangError::runtime(
-                        ErrorKind::TypeError,
-                        format!(
+                    Value::Int(n) => {
+                        return Err(BioLangError::runtime(
+                            ErrorKind::TypeError,
+                            format!(
                             "to_newick(): node '{name}' names child {n}, but the tree has {} nodes",
                             items.len()
                         ),
-                        None,
-                    )),
+                            None,
+                        ))
+                    }
                     _ => return Err(bad_shape()),
                 }
             }

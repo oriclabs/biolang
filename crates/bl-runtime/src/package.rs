@@ -134,7 +134,9 @@ pub fn validate_git_source(url: &str, branch: Option<&str>) -> Result<(), String
         ));
     }
     if url.chars().any(|c| c.is_whitespace() || c.is_control()) {
-        return Err(format!("'{url}' is not an accepted git address: it contains spaces"));
+        return Err(format!(
+            "'{url}' is not an accepted git address: it contains spaces"
+        ));
     }
     // The host comes straight after the scheme or the user name, and ssh
     // reads a host that begins with `-` as one of its own options.
@@ -144,8 +146,10 @@ pub fn validate_git_source(url: &str, branch: Option<&str>) -> Result<(), String
         ));
     }
     if let Some(branch) = branch {
-        if branch.is_empty() || branch.starts_with('-')
-            || branch.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        if branch.is_empty()
+            || branch.starts_with('-')
+            || branch.chars().any(|c| c.is_whitespace() || c.is_control())
+        {
             return Err(format!("'{branch}' is not a valid branch or tag name"));
         }
     }
@@ -412,9 +416,8 @@ fn copy_dir_recursive(src: &Path, dst: &Path) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::{
-        copy_dir_recursive, copy_examples, install_path_dep, validate_git_source,
-        validate_package_name, list_examples, package_source_in_checkout,
-        registry_git_url,
+        copy_dir_recursive, copy_examples, install_path_dep, list_examples,
+        package_source_in_checkout, registry_git_url, validate_git_source, validate_package_name,
     };
     use std::path::PathBuf;
 
@@ -509,8 +512,21 @@ mod tests {
 
     #[test]
     fn a_package_name_cannot_leave_the_packages_folder() {
-        for name in ["../../Documents", "..", "/etc", r"C:\Users", "a/b", r"a\b", "", ".hidden", "-rf"] {
-            assert!(validate_package_name(name).is_err(), "{name:?} was accepted");
+        for name in [
+            "../../Documents",
+            "..",
+            "/etc",
+            r"C:\Users",
+            "a/b",
+            r"a\b",
+            "",
+            ".hidden",
+            "-rf",
+        ] {
+            assert!(
+                validate_package_name(name).is_err(),
+                "{name:?} was accepted"
+            );
         }
         for name in ["statistics", "bio-utils", "my_pkg.v2"] {
             assert!(validate_package_name(name).is_ok(), "{name:?} was refused");
@@ -534,14 +550,20 @@ mod tests {
             "http://example.com/repo.git",
             "",
         ] {
-            assert!(validate_git_source(url, None).is_err(), "{url:?} was accepted");
+            assert!(
+                validate_git_source(url, None).is_err(),
+                "{url:?} was accepted"
+            );
         }
         for url in [
             "https://github.com/oriclabs/biolang-statistics.git",
             "ssh://git@github.com/oriclabs/x.git",
             "git@github.com:oriclabs/x.git",
         ] {
-            assert!(validate_git_source(url, None).is_ok(), "{url:?} was refused");
+            assert!(
+                validate_git_source(url, None).is_ok(),
+                "{url:?} was refused"
+            );
         }
         assert!(validate_git_source("https://github.com/a/b.git", Some("--orphan")).is_err());
         assert!(validate_git_source("https://github.com/a/b.git", Some("v1.2")).is_ok());
@@ -555,7 +577,10 @@ mod tests {
             "ssh://git@-oProxyCommand=id/repo",
             "https://-evil/repo.git",
         ] {
-            assert!(validate_git_source(url, None).is_err(), "{url:?} was accepted");
+            assert!(
+                validate_git_source(url, None).is_err(),
+                "{url:?} was accepted"
+            );
         }
         assert!(validate_git_source("https://github.com/a/b.git", Some("v1\u{7}")).is_err());
         assert!(validate_git_source("https://github.com/a/b.git", Some("v1\u{0}x")).is_err());

@@ -200,13 +200,12 @@ pub fn required_capabilities(name: &str) -> &'static [Capability] {
         "read_text" | "read_lines" | "list_dir" | "glob" | "file_exists" | "file_size"
         | "is_dir" | "is_file" => &[FsRead],
         // Tables.
-        "csv" | "tsv" | "read_csv" | "read_tsv" | "read_json" | "read_parquet" | "read_sav" | "read_excel" | "excel_sheets"
-        | "read_dta" | "read_f64_matrix" | "read_gmt" | "read_pdf" | "load_maxquant" => &[FsRead],
+        "csv" | "tsv" | "read_csv" | "read_tsv" | "read_json" | "read_parquet" | "read_sav"
+        | "read_excel" | "excel_sheets" | "read_dta" | "read_f64_matrix" | "read_gmt"
+        | "read_pdf" | "load_maxquant" => &[FsRead],
         // Sequence, interval, variant and alignment files, as streams and as
         // tables, and the builtins that open such a file to summarise it.
-        "fasta" | "fastq" | "bed" | "gff" | "vcf" | "sam" | "bam" | "maf" | "bedgraph" => {
-            &[FsRead]
-        }
+        "fasta" | "fastq" | "bed" | "gff" | "vcf" | "sam" | "bam" | "maf" | "bedgraph" => &[FsRead],
         "read_fasta" | "read_fastq" | "read_bed" | "read_gff" | "read_vcf" | "read_sam"
         | "read_bam" | "read_maf" | "read_bedgraph" | "read_bigwig" | "bigwig" => &[FsRead],
         "fasta_stats" | "sam_header" | "validate" | "vcf_filter" | "read_stats"
@@ -493,7 +492,9 @@ impl Policy {
         if let Some(home) = user_home() {
             for folder in ["stdlib", "packages", "bundled-packages"] {
                 let installed = home.join(".biolang").join(folder);
-                let canonical = installed.canonicalize().unwrap_or_else(|_| installed.clone());
+                let canonical = installed
+                    .canonicalize()
+                    .unwrap_or_else(|_| installed.clone());
                 if resolved.starts_with(&canonical) || resolved.starts_with(&installed) {
                     return Ok(());
                 }
@@ -538,8 +539,18 @@ impl Policy {
         // and one named `file` is a file: address.
         let region_at = matches!(
             name,
-            "read_bam" | "read_vcf" | "read_bed" | "read_gff" | "read_fasta" | "read_bigwig"
-                | "bam" | "vcf" | "bed" | "gff" | "fasta" | "bigwig"
+            "read_bam"
+                | "read_vcf"
+                | "read_bed"
+                | "read_gff"
+                | "read_fasta"
+                | "read_bigwig"
+                | "bam"
+                | "vcf"
+                | "bed"
+                | "gff"
+                | "fasta"
+                | "bigwig"
         )
         .then_some(1);
         for (position, arg) in args.iter().enumerate() {
@@ -1024,8 +1035,7 @@ mod tests {
     #[cfg(feature = "native")]
     #[test]
     fn the_ungated_list_holds_only_real_unclassified_builtins() {
-        let registered: BTreeSet<&str> =
-            crate::builtins::all_builtin_names().into_iter().collect();
+        let registered: BTreeSet<&str> = crate::builtins::all_builtin_names().into_iter().collect();
         let mut wrong = Vec::new();
         for name in ungated() {
             if !registered.contains(name) {
@@ -1041,7 +1051,9 @@ mod tests {
     fn a_builtin_can_need_two_capabilities() {
         let policy = Policy::restricted();
         // Net-read alone is not enough for a verb that also runs `aws`.
-        assert!(policy.check("s3_download", &[s("s3://bucket/key")]).is_err());
+        assert!(policy
+            .check("s3_download", &[s("s3://bucket/key")])
+            .is_err());
         assert!(policy
             .allow(Capability::Subprocess)
             .check("s3_download", &[s("s3://bucket/key")])

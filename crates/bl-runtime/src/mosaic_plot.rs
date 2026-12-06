@@ -22,11 +22,7 @@ fn shown(value: &Value) -> String {
     }
 }
 
-fn labels_option(
-    opts: &RecordMap,
-    key: &str,
-    expected: usize,
-) -> Result<Option<Vec<String>>> {
+fn labels_option(opts: &RecordMap, key: &str, expected: usize) -> Result<Option<Vec<String>>> {
     let Some(value) = opts.get(key) else {
         return Ok(None);
     };

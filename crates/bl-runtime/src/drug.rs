@@ -119,7 +119,10 @@ fn solve_small(mut a: Vec<Vec<f64>>, mut b: Vec<f64>) -> Option<Vec<f64>> {
     let n = b.len();
     for col in 0..n {
         let pivot = (col..n).max_by(|&i, &j| {
-            a[i][col].abs().partial_cmp(&a[j][col].abs()).unwrap_or(std::cmp::Ordering::Equal)
+            a[i][col]
+                .abs()
+                .partial_cmp(&a[j][col].abs())
+                .unwrap_or(std::cmp::Ordering::Equal)
         })?;
         if a[pivot][col].abs() < 1e-300 {
             return None;
@@ -174,22 +177,36 @@ fn builtin_fit_ic50(args: Vec<Value>) -> Result<Value> {
     let concentrations = require_f64_list(&args[0], "fit_ic50")?;
     let responses = require_f64_list(&args[1], "fit_ic50")?;
     let fail = |message: &str| {
-        Err(BioLangError::runtime(ErrorKind::TypeError, format!("fit_ic50(): {message}"), None))
+        Err(BioLangError::runtime(
+            ErrorKind::TypeError,
+            format!("fit_ic50(): {message}"),
+            None,
+        ))
     };
     if concentrations.len() != responses.len() {
         return fail("concentrations and responses must have the same length");
     }
-    if concentrations.iter().chain(responses.iter()).any(|v| !v.is_finite()) {
+    if concentrations
+        .iter()
+        .chain(responses.iter())
+        .any(|v| !v.is_finite())
+    {
         return fail("concentrations and responses must be numbers, with none missing");
     }
     if concentrations.iter().any(|&c| c < 0.0) {
         return fail("a concentration cannot be negative");
     }
-    let mut distinct: Vec<f64> = concentrations.iter().copied().filter(|&c| c > 0.0).collect();
+    let mut distinct: Vec<f64> = concentrations
+        .iter()
+        .copied()
+        .filter(|&c| c > 0.0)
+        .collect();
     distinct.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
     distinct.dedup();
     if distinct.len() < 4 {
-        return fail("a four-parameter curve needs at least four different non-zero concentrations");
+        return fail(
+            "a four-parameter curve needs at least four different non-zero concentrations",
+        );
     }
 
     let sse = |p: &[f64; 4]| -> f64 {
@@ -213,7 +230,10 @@ fn builtin_fit_ic50(args: Vec<Value>) -> Result<Value> {
     let middle = (0..concentrations.len())
         .filter(|&i| concentrations[i] > 0.0)
         .min_by(|&i, &j| {
-            (responses[i] - half).abs().partial_cmp(&(responses[j] - half).abs()).unwrap()
+            (responses[i] - half)
+                .abs()
+                .partial_cmp(&(responses[j] - half).abs())
+                .unwrap()
         })
         .unwrap();
 
@@ -242,7 +262,12 @@ fn builtin_fit_ic50(args: Vec<Value>) -> Result<Value> {
                     row[i] += damping * jtj[i][i].max(1e-12);
                 }
                 if let Some(step) = solve_small(system, jtr.clone()) {
-                    let trial = [p[0] + step[0], p[1] + step[1], p[2] + step[2], p[3] + step[3]];
+                    let trial = [
+                        p[0] + step[0],
+                        p[1] + step[1],
+                        p[2] + step[2],
+                        p[3] + step[3],
+                    ];
                     let trial_sse = sse(&trial);
                     if trial_sse.is_finite() && trial_sse <= current {
                         let gain = current - trial_sse;
@@ -277,7 +302,11 @@ fn builtin_fit_ic50(args: Vec<Value>) -> Result<Value> {
     let n = responses.len() as f64;
     let mean_y = responses.iter().sum::<f64>() / n;
     let ss_tot: f64 = responses.iter().map(|&y| (y - mean_y).powi(2)).sum();
-    let r2 = if ss_tot == 0.0 { 1.0 } else { 1.0 - ss_res / ss_tot };
+    let r2 = if ss_tot == 0.0 {
+        1.0
+    } else {
+        1.0 - ss_res / ss_tot
+    };
 
     let mut rec = RecordMap::new();
     rec.insert("ic50".to_string(), Value::Float(p[0].exp()));
@@ -381,7 +410,11 @@ fn builtin_loewe_synergy(args: Vec<Value>) -> Result<Value> {
     let conc_b = to_f64(&args[3]);
     let effect = to_f64(&args[4]);
     let fail = |message: &str| {
-        Err(BioLangError::runtime(ErrorKind::TypeError, format!("loewe_synergy(): {message}"), None))
+        Err(BioLangError::runtime(
+            ErrorKind::TypeError,
+            format!("loewe_synergy(): {message}"),
+            None,
+        ))
     };
     if !(ic50_a > 0.0 && ic50_b > 0.0) {
         return fail("both IC50 values must be greater than 0");

@@ -45,10 +45,7 @@ fn trimmed_violin_shape(name: String, values: &[f64], steps: usize) -> ViolinSha
     shape
 }
 
-pub(super) fn render_legacy_violin_svg(
-    shapes: &[ViolinShape],
-    opts: &RecordMap,
-) -> Result<String> {
+pub(super) fn render_legacy_violin_svg(shapes: &[ViolinShape], opts: &RecordMap) -> Result<String> {
     let w = get_opt_f64(opts, "width", 600.0);
     let h = get_opt_f64(opts, "height", 400.0);
     let mut c = themed_canvas(w, h, opts);
@@ -121,10 +118,7 @@ pub(super) fn render_legacy_violin_svg(
     Ok(c.render())
 }
 
-pub(super) fn render_long_violin_svg(
-    shapes: &[ViolinShape],
-    opts: &RecordMap,
-) -> Result<String> {
+pub(super) fn render_long_violin_svg(shapes: &[ViolinShape], opts: &RecordMap) -> Result<String> {
     let theme = plot_theme(opts);
     let seurat_theme = get_opt_str(opts, "theme", "") == "seurat";
     let ggplot_like = matches!(theme.kind, PlotThemeKind::Ggplot | PlotThemeKind::Classic);

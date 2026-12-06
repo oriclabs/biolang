@@ -162,11 +162,7 @@ pub fn call_plot_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
 
 // ── SVG Infrastructure ──────────────────────────────────────────
 
-pub(crate) fn get_opt_str<'a>(
-    opts: &'a RecordMap,
-    key: &str,
-    default: &'a str,
-) -> &'a str {
+pub(crate) fn get_opt_str<'a>(opts: &'a RecordMap, key: &str, default: &'a str) -> &'a str {
     opts.get(key).and_then(|v| v.as_str()).unwrap_or(default)
 }
 
@@ -572,10 +568,7 @@ fn plot_grid_spec_value(value: &Value, opts: &RecordMap) -> Result<Value> {
     ))
 }
 
-fn render_plot_grid_spec_value(
-    value: &Value,
-    render_options: &RecordMap,
-) -> Result<Value> {
+fn render_plot_grid_spec_value(value: &Value, render_options: &RecordMap) -> Result<Value> {
     let Value::Record(map) = value else {
         return Err(BioLangError::runtime(
             ErrorKind::TypeError,
@@ -855,10 +848,7 @@ fn builtin_plot_grid(args: Vec<Value>) -> Result<Value> {
     render_plot_grid_spec_value(&spec, &opts)
 }
 
-fn render_plot_spec_value(
-    spec: &CartesianPlotSpec,
-    opts: &RecordMap,
-) -> Result<Value> {
+fn render_plot_spec_value(spec: &CartesianPlotSpec, opts: &RecordMap) -> Result<Value> {
     let format = get_opt_str(opts, "format", "svg").to_ascii_lowercase();
     if format == "spec" || format == "data" {
         return Ok(plot_spec_to_value(spec));
@@ -1662,8 +1652,8 @@ mod palette_tests {
 #[cfg(test)]
 mod axis_label_tests {
     use super::{axis_label, call_plot_builtin};
-    use bl_core::value::Value;
     use bl_core::value::RecordMap;
+    use bl_core::value::Value;
     use std::sync::Arc;
 
     // The defaults ("Value", "Count") are what a histogram draws when nobody
@@ -1757,8 +1747,8 @@ mod axis_label_tests {
 
 #[cfg(test)]
 mod distribution_plot_tests {
-    use bl_core::value::RecordMap;
     use super::{call_plot_builtin, silverman_bandwidth};
+    use bl_core::value::RecordMap;
     use bl_core::value::Value;
     use std::sync::Arc;
 
@@ -1936,8 +1926,8 @@ mod distribution_plot_tests {
 
 #[cfg(test)]
 mod series_and_box_tests {
-    use bl_core::value::RecordMap;
     use super::{call_plot_builtin, quantile_type7};
+    use bl_core::value::RecordMap;
     use bl_core::value::{Table, Value};
     use std::sync::Arc;
 

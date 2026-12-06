@@ -10,8 +10,12 @@
 use bl_core::value::Value;
 
 fn run(code: &str) -> Result<Value, String> {
-    let tokens = bl_lexer::Lexer::new(code).tokenize().map_err(|e| e.message)?;
-    let parsed = bl_parser::Parser::new(tokens).parse().map_err(|e| e.message)?;
+    let tokens = bl_lexer::Lexer::new(code)
+        .tokenize()
+        .map_err(|e| e.message)?;
+    let parsed = bl_parser::Parser::new(tokens)
+        .parse()
+        .map_err(|e| e.message)?;
     bl_runtime::Interpreter::new()
         .run(&parsed.program)
         .map_err(|e| e.message)
@@ -40,9 +44,18 @@ fn lm_drops_the_incomplete_row_instead_of_reading_it_as_zero() {
         let full = number(&format!("{FULL}lm(\"y ~ x1 + x2\", d).coefficients[{i}]"));
         assert!(close(holed, full), "coefficient {i}: {holed} vs {full}");
     }
-    assert_eq!(number(&format!("{HOLED}lm(\"y ~ x1 + x2\", d).rows_dropped")), 1.0);
-    assert_eq!(number(&format!("{HOLED}lm(\"y ~ x1 + x2\", d).rows_used")), 7.0);
-    assert_eq!(number(&format!("{FULL}lm(\"y ~ x1 + x2\", d).rows_dropped")), 0.0);
+    assert_eq!(
+        number(&format!("{HOLED}lm(\"y ~ x1 + x2\", d).rows_dropped")),
+        1.0
+    );
+    assert_eq!(
+        number(&format!("{HOLED}lm(\"y ~ x1 + x2\", d).rows_used")),
+        7.0
+    );
+    assert_eq!(
+        number(&format!("{FULL}lm(\"y ~ x1 + x2\", d).rows_dropped")),
+        0.0
+    );
 }
 
 /// `~y ~ x1 + x2` stopped reading at the first `+` and then looked for a
@@ -74,7 +87,10 @@ fn lm_drops_a_row_whose_response_is_missing() {
 
 #[test]
 fn lm_refuses_text_in_a_numeric_column_and_names_it() {
-    let error = run("lm(\"y ~ x1 + x2\", table({y: [1, 2, 3, 4], x1: [1, 2, 3, 5], x2: [1, \"high\", 2, 4]}))").unwrap_err();
+    let error = run(
+        "lm(\"y ~ x1 + x2\", table({y: [1, 2, 3, 4], x1: [1, 2, 3, 5], x2: [1, \"high\", 2, 4]}))",
+    )
+    .unwrap_err();
     assert!(error.contains("x2"), "{error}");
     assert!(error.contains("row 2"), "{error}");
 }
@@ -86,14 +102,30 @@ const BIN_FULL: &str = "let d = table({y: [0, 0, 1, 0, 1, 0, 1, 1, 1, 1, 0, 1], 
 fn glm_drops_the_incomplete_row_in_every_family() {
     for family in ["binomial", "poisson"] {
         for i in 0..3 {
-            let holed = number(&format!("{BIN_HOLED}glm(\"y ~ a + b\", d, \"{family}\").coefficients[{i}]"));
-            let full = number(&format!("{BIN_FULL}glm(\"y ~ a + b\", d, \"{family}\").coefficients[{i}]"));
-            assert!(close(holed, full), "{family} coefficient {i}: {holed} vs {full}");
+            let holed = number(&format!(
+                "{BIN_HOLED}glm(\"y ~ a + b\", d, \"{family}\").coefficients[{i}]"
+            ));
+            let full = number(&format!(
+                "{BIN_FULL}glm(\"y ~ a + b\", d, \"{family}\").coefficients[{i}]"
+            ));
+            assert!(
+                close(holed, full),
+                "{family} coefficient {i}: {holed} vs {full}"
+            );
         }
-        assert_eq!(number(&format!("{BIN_HOLED}glm(\"y ~ a + b\", d, \"{family}\").rows_dropped")), 1.0);
+        assert_eq!(
+            number(&format!(
+                "{BIN_HOLED}glm(\"y ~ a + b\", d, \"{family}\").rows_dropped"
+            )),
+            1.0
+        );
     }
-    let holed = number(&format!("{BIN_HOLED}glm(~y ~ b, d, \"binomial\").coefficients[1]"));
-    let full = number(&format!("{BIN_FULL}glm(~y ~ b, d, \"binomial\").coefficients[1]"));
+    let holed = number(&format!(
+        "{BIN_HOLED}glm(~y ~ b, d, \"binomial\").coefficients[1]"
+    ));
+    let full = number(&format!(
+        "{BIN_FULL}glm(~y ~ b, d, \"binomial\").coefficients[1]"
+    ));
     assert!(close(holed, full), "one predictor: {holed} vs {full}");
 }
 
@@ -108,7 +140,10 @@ fn glm_reports_standard_errors_in_every_family() {
                 "{fit}2.0 * (1.0 - pnorm(abs(f.coefficients[{i}] / f.standard_errors[{i}])))"
             ));
             let reported = number(&format!("{fit}f.p_values[{i}]"));
-            assert!((from_se - reported).abs() < 1e-6, "{family} {i}: {from_se} vs {reported}");
+            assert!(
+                (from_se - reported).abs() < 1e-6,
+                "{family} {i}: {from_se} vs {reported}"
+            );
         }
     }
 }
@@ -128,7 +163,10 @@ fn cox_ph_drops_the_incomplete_row() {
 
 #[test]
 fn pca_and_kmeans_refuse_missing_values() {
-    for call in ["pca([[1, 2], [3, nil], [5, 6]])", "kmeans([[1, 2], [3, nil], [5, 6]], 2)"] {
+    for call in [
+        "pca([[1, 2], [3, nil], [5, 6]])",
+        "kmeans([[1, 2], [3, nil], [5, 6]], 2)",
+    ] {
         let error = run(call).unwrap_err();
         assert!(error.contains("missing"), "{call}: {error}");
     }
@@ -179,5 +217,8 @@ fn plots_and_structure_readers_refuse_missing_values() {
 fn pdb_parse_names_an_atom_line_whose_coordinates_cannot_be_read() {
     let line = "ATOM      1  N   ALA A   1      11.104  xx.yyy   9.000  1.00 20.00           N";
     let error = run(&format!("pdb_parse(\"{line}\")")).unwrap_err();
-    assert!(error.contains("line 1") && error.contains("coordinate"), "{error}");
+    assert!(
+        error.contains("line 1") && error.contains("coordinate"),
+        "{error}"
+    );
 }

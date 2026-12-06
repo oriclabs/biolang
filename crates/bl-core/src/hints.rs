@@ -314,6 +314,9 @@ mod tests {
     #[test]
     fn a_missing_file_still_gets_advice_about_relative_paths() {
         let hints = texts(ErrorKind::IOError, "cannot open 'reads.fastq': not found");
-        assert!(hints.iter().any(|hint| hint.contains("relative paths")), "{hints:?}");
+        assert!(
+            hints.iter().any(|hint| hint.contains("relative paths")),
+            "{hints:?}"
+        );
     }
 }

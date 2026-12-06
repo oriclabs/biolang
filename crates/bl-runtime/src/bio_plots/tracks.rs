@@ -58,10 +58,7 @@ pub(super) fn assign_interval_lanes<T>(
     lane_ends.len().max(1)
 }
 
-pub(super) fn genome_track_spec_value(
-    value: &Value,
-    opts: &RecordMap,
-) -> Result<Value> {
+pub(super) fn genome_track_spec_value(value: &Value, opts: &RecordMap) -> Result<Value> {
     let table = require_table_bp(value, "genome_track")?;
     if table.num_rows() == 0 {
         return Err(BioLangError::runtime(
@@ -395,10 +392,7 @@ pub(super) fn genome_track_spec_value(
     ))
 }
 
-pub(super) fn render_genome_track_svg(
-    table: &Table,
-    opts: &RecordMap,
-) -> Result<String> {
+pub(super) fn render_genome_track_svg(table: &Table, opts: &RecordMap) -> Result<String> {
     let width = get_opt_f64(opts, "width", 1000.0);
     let height = get_opt_f64(opts, "height", 300.0);
     let title = get_opt_str(opts, "title", "Genome Track");
@@ -2793,10 +2787,7 @@ pub(super) fn coverage_value_from_record(map: &RecordMap) -> Option<f64> {
         .find_map(|key| map.get(key).and_then(Value::as_float))
 }
 
-pub(super) fn coverage_data(
-    value: &Value,
-    opts: &RecordMap,
-) -> Result<Vec<CoverageDatum>> {
+pub(super) fn coverage_data(value: &Value, opts: &RecordMap) -> Result<Vec<CoverageDatum>> {
     match value {
         Value::Table(table) => {
             let position_column = opts
@@ -2959,10 +2950,7 @@ pub(super) fn valid_bio_hex_color(color: &str) -> bool {
         && color[1..].bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
-pub(super) fn coverage_track_spec_value(
-    value: &Value,
-    opts: &RecordMap,
-) -> Result<Value> {
+pub(super) fn coverage_track_spec_value(value: &Value, opts: &RecordMap) -> Result<Value> {
     let mut data = coverage_data(value, opts)?;
     let input_rows = data.len();
     if data.is_empty() {
@@ -3229,10 +3217,7 @@ pub(super) fn coverage_track_spec_value(
     ))
 }
 
-pub(super) fn render_coverage_track_svg(
-    table: &Table,
-    opts: &RecordMap,
-) -> Result<String> {
+pub(super) fn render_coverage_track_svg(table: &Table, opts: &RecordMap) -> Result<String> {
     let starts = extract_table_col(table, "start")?;
     let ends = extract_table_col(table, "end")?;
     let positions = extract_table_col(table, "position")?;

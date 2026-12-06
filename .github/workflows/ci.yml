@@ -34,20 +34,31 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --workspace
 
+  format:
+    name: Rust formatting
+    runs-on: ubuntu-latest
+    # The whole workspace is formatted, so this blocks: run `cargo fmt --all`
+    # before pushing.
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - run: cargo fmt --all -- --check
+
   lint:
     name: Rust lint (advisory)
     runs-on: ubuntu-latest
-    # Advisory until the existing `cargo fmt` and clippy debt is cleared. Making
-    # these blocking today would turn CI red on code this workflow never touched,
+    # Advisory until the existing clippy warnings are cleared. Making it
+    # blocking today would turn CI red on code this workflow never touched,
     # which is how a red build stops meaning anything.
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
-          components: rustfmt, clippy
+          components: clippy
       - uses: Swatinem/rust-cache@v2
-      - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets
 
   packs:

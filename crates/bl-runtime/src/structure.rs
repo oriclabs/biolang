@@ -55,7 +55,9 @@ fn require_coord_list(val: &Value, func: &str) -> Result<Vec<[f64; 3]>> {
         // A structure table (from pdb_parse) carries x, y and z by name
         // among other columns; a bare coordinate table has them first.
         Value::Table(t)
-            if ["x", "y", "z"].iter().all(|axis| t.columns.iter().any(|c| c == axis)) =>
+            if ["x", "y", "z"]
+                .iter()
+                .all(|axis| t.columns.iter().any(|c| c == axis)) =>
         {
             let index = |axis: &str| t.columns.iter().position(|c| c == axis).unwrap();
             let (xi, yi, zi) = (index("x"), index("y"), index("z"));

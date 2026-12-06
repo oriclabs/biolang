@@ -3,8 +3,8 @@
 //! Split out of `plot/mod.rs` without changing behaviour: every figure
 //! renders byte for byte as it did before.
 
-use bl_core::value::RecordMap;
 use super::*;
+use bl_core::value::RecordMap;
 
 pub(super) fn interpolate_viridis(t: f64) -> String {
     // Viridis: dark purple → teal → yellow (5-stop approximation)

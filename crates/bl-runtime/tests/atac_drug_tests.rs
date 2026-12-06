@@ -235,10 +235,7 @@ fn test_bliss_synergy_known() {
     )
     .unwrap();
     let synergy = get_float(&result);
-    assert!(
-        (synergy - 10.0).abs() < 1e-6,
-        "expected 10, got {synergy}"
-    );
+    assert!((synergy - 10.0).abs() < 1e-6, "expected 10, got {synergy}");
 }
 
 #[test]

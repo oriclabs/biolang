@@ -20,8 +20,8 @@
 use std::io::{Read, Write};
 
 use bl_core::error::{BioLangError, ErrorKind, Result};
-use bl_core::value::RecordMap;
 use bl_core::matrix::Matrix;
+use bl_core::value::RecordMap;
 use bl_core::value::{BioSequence, Table, Value};
 use serde_json::{json, Map as JMap, Value as J};
 

@@ -1682,7 +1682,9 @@ fn test_list_comprehension() {
 #[test]
 fn test_list_comprehension_with_condition() {
     assert!(!parse_has_errors("[x for x in items if x > 0]"));
-    assert!(!parse_has_errors("[x if x > 0 else 0 for x in items if x < 9]"));
+    assert!(!parse_has_errors(
+        "[x if x > 0 else 0 for x in items if x < 9]"
+    ));
 }
 
 #[test]

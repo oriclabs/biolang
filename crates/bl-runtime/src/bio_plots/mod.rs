@@ -55,11 +55,7 @@ fn themed_canvas(width: f64, height: f64, opts: &RecordMap) -> SvgCanvas {
     canvas
 }
 
-fn finish_themed_canvas(
-    canvas: &mut SvgCanvas,
-    opts: &RecordMap,
-    default_title: &str,
-) {
+fn finish_themed_canvas(canvas: &mut SvgCanvas, opts: &RecordMap, default_title: &str) {
     canvas.draw_title(get_opt_str(opts, "title", default_title));
     canvas.draw_subtitle(get_opt_str(opts, "subtitle", ""));
     canvas.draw_caption(get_opt_str(opts, "caption", ""));
@@ -505,12 +501,7 @@ fn beta_quantile(probability: f64, alpha: f64, beta: f64) -> f64 {
     (lower + upper) / 2.0
 }
 
-fn bio_plot_bool_option(
-    opts: &RecordMap,
-    key: &str,
-    default: bool,
-    builtin: &str,
-) -> Result<bool> {
+fn bio_plot_bool_option(opts: &RecordMap, key: &str, default: bool, builtin: &str) -> Result<bool> {
     match opts.get(key) {
         None => Ok(default),
         Some(Value::Bool(value)) => Ok(*value),

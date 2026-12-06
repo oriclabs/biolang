@@ -50,9 +50,15 @@ fn the_leading_edge_stops_at_the_peak() {
 fn a_depleted_set_has_its_leading_edge_at_the_bottom() {
     let setup = "let genes = map(range(0, 40), |i| \"g\" + str(i))\nlet ranked = table({gene: genes, score: map(range(0, 40), |i| 20.0 - i)})\n";
     let code = format!("{setup}gsea(ranked, [{{name: \"s\", genes: concat(slice(genes, 18, 20), slice(genes, 34, 40))}}])[0]");
-    let Value::Record(row) = run(&code) else { panic!("expected a record") };
-    let Some(Value::Float(es)) = row.get("es") else { panic!("no es") };
+    let Value::Record(row) = run(&code) else {
+        panic!("expected a record")
+    };
+    let Some(Value::Float(es)) = row.get("es") else {
+        panic!("no es")
+    };
     assert!(*es < 0.0, "expected a negative score, got {es}");
-    let Some(Value::Str(edge)) = row.get("leading_edge") else { panic!("no leading edge") };
+    let Some(Value::Str(edge)) = row.get("leading_edge") else {
+        panic!("no leading edge")
+    };
     assert_eq!(edge, "g34,g35,g36,g37,g38,g39");
 }

@@ -101,11 +101,20 @@ fn require_matrix(val: &Value, func: &str) -> Result<Vec<Vec<f64>>> {
         // module marks "not detected" (see impute_minvalue).
         Value::Table(t) => {
             let numeric: Vec<usize> = (0..t.columns.len())
-                .filter(|&c| !t.rows.iter().any(|row| matches!(row.get(c), Some(Value::Str(_)))))
+                .filter(|&c| {
+                    !t.rows
+                        .iter()
+                        .any(|row| matches!(row.get(c), Some(Value::Str(_))))
+                })
                 .collect();
             Ok(t.rows
                 .iter()
-                .map(|row| numeric.iter().map(|&c| to_f64(&row[c]).unwrap_or(0.0)).collect())
+                .map(|row| {
+                    numeric
+                        .iter()
+                        .map(|&c| to_f64(&row[c]).unwrap_or(0.0))
+                        .collect()
+                })
                 .collect())
         }
         _ => Err(BioLangError::type_error(
@@ -265,7 +274,10 @@ fn builtin_load_maxquant(args: Vec<Value>) -> Result<Value> {
         .iter()
         .enumerate()
         .filter(|(_, c)| {
-            matches!(c.trim(), "Potential contaminant" | "Contaminant" | "Reverse" | "Only identified by site")
+            matches!(
+                c.trim(),
+                "Potential contaminant" | "Contaminant" | "Reverse" | "Only identified by site"
+            )
         })
         .map(|(i, _)| i)
         .collect();

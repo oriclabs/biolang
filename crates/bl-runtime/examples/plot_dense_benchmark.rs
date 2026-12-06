@@ -4,8 +4,8 @@
 //! PowerShell harness in `packages/statistics/validation/plot_benchmark.ps1`
 //! adds peak-working-set measurements and writes a machine-readable manifest.
 
-use bl_core::value::{Table, Value};
 use bl_core::value::RecordMap;
+use bl_core::value::{Table, Value};
 use bl_runtime::bio_plots::call_bio_plots_builtin;
 use bl_runtime::plot::call_plot_builtin;
 use serde_json::json;

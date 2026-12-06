@@ -13,8 +13,8 @@
 //! invoked here at least once, which is how `stats_design_check` and
 //! `stats_decision_map` came to ship with no test of any kind.
 
-use bl_core::value::{Table, Value};
 use bl_core::value::RecordMap;
+use bl_core::value::{Table, Value};
 use bl_runtime::stats::call_stats_builtin;
 
 fn numbers(values: &[f64]) -> Value {

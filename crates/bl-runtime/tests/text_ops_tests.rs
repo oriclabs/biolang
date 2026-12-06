@@ -1,5 +1,5 @@
-use bl_core::value::{StreamValue, Value};
 use bl_core::value::RecordMap;
+use bl_core::value::{StreamValue, Value};
 use bl_runtime::text_ops::call_text_builtin;
 
 // ── lines ────────────────────────────────────────────────────────

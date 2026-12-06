@@ -96,7 +96,10 @@ fn running_a_folder_says_it_is_a_folder() {
     fs::create_dir(directory.path().join("scripts")).unwrap();
     fs::write(directory.path().join("s.bl"), "println(1)\n").unwrap();
 
-    let output = bl(directory.path()).args(["run", "scripts"]).output().unwrap();
+    let output = bl(directory.path())
+        .args(["run", "scripts"])
+        .output()
+        .unwrap();
 
     let shown = text(&output);
     assert_eq!(output.status.code(), Some(1), "{shown}");
@@ -176,17 +179,27 @@ fn trace_shows_where_a_pipeline_ran_out_of_rows() {
     let plain = bl(directory.path()).args(["run", "p.bl"]).output().unwrap();
     assert!(!text(&plain).contains("Pipe trace"), "{}", text(&plain));
 
-    let output = bl(directory.path()).args(["run", "--trace", "p.bl"]).output().unwrap();
+    let output = bl(directory.path())
+        .args(["run", "--trace", "p.bl"])
+        .output()
+        .unwrap();
     let report = String::from_utf8_lossy(&output.stderr).into_owned();
     assert_eq!(output.status.code(), Some(0), "{report}");
     assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "0");
     let line = |needle: &str| -> Vec<String> {
-        let found = report.lines().find(|l| l.contains(needle)).unwrap_or_else(|| panic!("no {needle} in:\n{report}"));
+        let found = report
+            .lines()
+            .find(|l| l.contains(needle))
+            .unwrap_or_else(|| panic!("no {needle} in:\n{report}"));
         found.split_whitespace().map(str::to_string).collect()
     };
     // line, stage words..., in, out, time, unit
     let first = line("x > 1)");
-    assert_eq!((first[0].as_str(), first[5].as_str(), first[6].as_str()), ("2", "4", "3"), "{report}");
+    assert_eq!(
+        (first[0].as_str(), first[5].as_str(), first[6].as_str()),
+        ("2", "4", "3"),
+        "{report}"
+    );
     let second = report.lines().find(|l| l.contains("x > 10)")).unwrap();
     assert!(second.contains("nothing left after this stage"), "{report}");
     assert_eq!(report.matches("nothing left").count(), 1, "{report}");
@@ -195,19 +208,36 @@ fn trace_shows_where_a_pipeline_ran_out_of_rows() {
 #[test]
 fn trace_still_reports_when_the_script_fails() {
     let directory = tempfile::tempdir().unwrap();
-    fs::write(directory.path().join("p.bl"), "[1, 2] |> map(|x| x * 2) |> map(|x| x - \"a\") |> len()\n").unwrap();
-    let output = bl(directory.path()).args(["run", "--trace", "p.bl"]).output().unwrap();
+    fs::write(
+        directory.path().join("p.bl"),
+        "[1, 2] |> map(|x| x * 2) |> map(|x| x - \"a\") |> len()\n",
+    )
+    .unwrap();
+    let output = bl(directory.path())
+        .args(["run", "--trace", "p.bl"])
+        .output()
+        .unwrap();
     let report = String::from_utf8_lossy(&output.stderr).into_owned();
     assert_ne!(output.status.code(), Some(0));
-    let failed = report.lines().find(|l| l.contains("x - \"a\")")).unwrap_or_else(|| panic!("{report}"));
+    let failed = report
+        .lines()
+        .find(|l| l.contains("x - \"a\")"))
+        .unwrap_or_else(|| panic!("{report}"));
     assert!(failed.contains("failed"), "{report}");
-    assert!(!report.contains("len()  "), "a stage after the failure never ran:\n{report}");
+    assert!(
+        !report.contains("len()  "),
+        "a stage after the failure never ran:\n{report}"
+    );
 }
 
 #[test]
 fn mismatched_interval_tables_are_warned_about_once() {
     let directory = tempfile::tempdir().unwrap();
-    fs::write(directory.path().join("peaks.bed"), "chr1\t99\t200\nchr2\t10\t20\n").unwrap();
+    fs::write(
+        directory.path().join("peaks.bed"),
+        "chr1\t99\t200\nchr2\t10\t20\n",
+    )
+    .unwrap();
     fs::write(
         directory.path().join("genes.gff"),
         "##gff-version 3\n1\tsrc\tgene\t100\t500\t.\t+\t.\tID=g1\n",
@@ -220,15 +250,42 @@ fn mismatched_interval_tables_are_warned_about_once() {
     let output = bl(directory.path()).args(["run", "p.bl"]).output().unwrap();
     let errors = String::from_utf8_lossy(&output.stderr).into_owned();
     assert_eq!(output.status.code(), Some(0), "{errors}");
-    assert_eq!(String::from_utf8_lossy(&output.stdout).split_whitespace().collect::<Vec<_>>(), ["0", "0", "2"]);
-    assert_eq!(errors.matches("name no sequence the same way").count(), 1, "{errors}");
-    assert!(errors.contains("the first has chr1, chr2, the second has 1."), "{errors}");
-    assert_eq!(errors.matches("BED columns and the second has GFF columns").count(), 1, "{errors}");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout)
+            .split_whitespace()
+            .collect::<Vec<_>>(),
+        ["0", "0", "2"]
+    );
+    assert_eq!(
+        errors.matches("name no sequence the same way").count(),
+        1,
+        "{errors}"
+    );
+    assert!(
+        errors.contains("the first has chr1, chr2, the second has 1."),
+        "{errors}"
+    );
+    assert_eq!(
+        errors
+            .matches("BED columns and the second has GFF columns")
+            .count(),
+        1,
+        "{errors}"
+    );
     // Captured, not a terminal: no colour codes.
-    assert!(errors.lines().filter(|l| l.contains("Warning")).all(|l| !l.contains('\u{1b}')), "{errors:?}");
+    assert!(
+        errors
+            .lines()
+            .filter(|l| l.contains("Warning"))
+            .all(|l| !l.contains('\u{1b}')),
+        "{errors:?}"
+    );
 
     // With --events a warning is an event, and stderr stays clean.
-    let output = bl(directory.path()).args(["run", "--events", "p.bl"]).output().unwrap();
+    let output = bl(directory.path())
+        .args(["run", "--events", "p.bl"])
+        .output()
+        .unwrap();
     let events = String::from_utf8_lossy(&output.stdout).into_owned();
     let warnings: Vec<serde_json::Value> = events
         .lines()
@@ -236,19 +293,43 @@ fn mismatched_interval_tables_are_warned_about_once() {
         .filter(|event| event["event"] == "warning")
         .collect();
     assert_eq!(warnings.len(), 2, "{events}");
-    assert!(warnings[0]["message"].as_str().unwrap().contains("name no sequence the same way"), "{events}");
-    assert!(!String::from_utf8_lossy(&output.stderr).contains("Warning"), "{:?}", output.stderr);
+    assert!(
+        warnings[0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("name no sequence the same way"),
+        "{events}"
+    );
+    assert!(
+        !String::from_utf8_lossy(&output.stderr).contains("Warning"),
+        "{:?}",
+        output.stderr
+    );
 }
 
 #[test]
 fn a_trace_puts_a_stage_in_an_imported_function_against_its_own_file() {
     let directory = tempfile::tempdir().unwrap();
-    fs::write(directory.path().join("helpers.bl"), "fn keep(xs) { xs |> filter(|x| x > 1) }\n").unwrap();
-    fs::write(directory.path().join("p.bl"), "import \"helpers.bl\" as h\nprintln(h.keep([1, 2, 3]) |> len())\n").unwrap();
-    let output = bl(directory.path()).args(["run", "--trace", "p.bl"]).output().unwrap();
+    fs::write(
+        directory.path().join("helpers.bl"),
+        "fn keep(xs) { xs |> filter(|x| x > 1) }\n",
+    )
+    .unwrap();
+    fs::write(
+        directory.path().join("p.bl"),
+        "import \"helpers.bl\" as h\nprintln(h.keep([1, 2, 3]) |> len())\n",
+    )
+    .unwrap();
+    let output = bl(directory.path())
+        .args(["run", "--trace", "p.bl"])
+        .output()
+        .unwrap();
     let errors = String::from_utf8_lossy(&output.stderr).into_owned();
     assert_eq!(output.status.code(), Some(0), "{errors}");
-    let line = errors.lines().find(|l| l.contains("filter(")).unwrap_or_else(|| panic!("{errors}"));
+    let line = errors
+        .lines()
+        .find(|l| l.contains("filter("))
+        .unwrap_or_else(|| panic!("{errors}"));
     assert!(line.contains("helpers.bl:1"), "{errors}");
 }
 
@@ -263,7 +344,12 @@ fn the_fix_a_chromosome_warning_suggests_works() {
     let output = bl(directory.path()).args(["run", "p.bl"]).output().unwrap();
     let errors = String::from_utf8_lossy(&output.stderr).into_owned();
     assert_eq!(output.status.code(), Some(0), "{errors}");
-    assert_eq!(String::from_utf8_lossy(&output.stdout).split_whitespace().collect::<Vec<_>>(), ["1", "1"]);
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout)
+            .split_whitespace()
+            .collect::<Vec<_>>(),
+        ["1", "1"]
+    );
     assert!(!errors.contains("Warning"), "{errors}");
 }
 
@@ -278,8 +364,19 @@ fn bed_intersect_warns_about_a_chr_prefix_on_one_side() {
     let output = bl(directory.path()).args(["run", "p.bl"]).output().unwrap();
     let errors = String::from_utf8_lossy(&output.stderr).into_owned();
     assert_eq!(output.status.code(), Some(0), "{errors}");
-    assert_eq!(String::from_utf8_lossy(&output.stdout).split_whitespace().collect::<Vec<_>>(), ["0", "1"]);
-    assert_eq!(errors.matches("bed_intersect(): the two inputs name no sequence the same way").count(), 1, "{errors}");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout)
+            .split_whitespace()
+            .collect::<Vec<_>>(),
+        ["0", "1"]
+    );
+    assert_eq!(
+        errors
+            .matches("bed_intersect(): the two inputs name no sequence the same way")
+            .count(),
+        1,
+        "{errors}"
+    );
     assert!(errors.contains("strip_chr()"), "{errors}");
 }
 

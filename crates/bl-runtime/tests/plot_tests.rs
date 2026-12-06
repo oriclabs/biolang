@@ -1,5 +1,5 @@
-use bl_core::value::{Table, Value};
 use bl_core::value::RecordMap;
+use bl_core::value::{Table, Value};
 use bl_runtime::plot::call_plot_builtin;
 
 fn make_table(cols: Vec<&str>, rows: Vec<Vec<Value>>) -> Value {
@@ -60,7 +60,8 @@ fn test_plot_line_type() {
             vec![Value::Float(5.0), Value::Float(1.0)],
         ],
     );
-    let opts = Value::Record((RecordMap::from([("type".into(), Value::Str("line".into()))])).into());
+    let opts =
+        Value::Record((RecordMap::from([("type".into(), Value::Str("line".into()))])).into());
     let result = call_plot_builtin("plot", vec![table, opts]).unwrap();
     if let Value::Str(s) = result {
         assert!(s.contains("<svg"));

@@ -7,8 +7,8 @@
 //!
 //!   cargo run --release --example plot-scale -p bl-runtime
 
-use bl_core::value::Value;
 use bl_core::value::RecordMap;
+use bl_core::value::Value;
 use bl_runtime::bio_plots::call_bio_plots_builtin;
 use std::time::Instant;
 

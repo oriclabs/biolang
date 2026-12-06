@@ -317,8 +317,16 @@ pub fn variance(data: &[f64], mean_val: f64) -> f64 {
         corr = tc;
     }
     // As in `neumaier_sum`: a non-finite total makes the correction NaN.
-    let sum_sq = if (ss + ss_comp).is_finite() { ss + ss_comp } else { ss };
-    let sum_d = if (corr + corr_comp).is_finite() { corr + corr_comp } else { 0.0 };
+    let sum_sq = if (ss + ss_comp).is_finite() {
+        ss + ss_comp
+    } else {
+        ss
+    };
+    let sum_d = if (corr + corr_comp).is_finite() {
+        corr + corr_comp
+    } else {
+        0.0
+    };
     let adjusted = non_negative(sum_sq - (sum_d * sum_d) / data.len() as f64);
     adjusted / (data.len() - 1) as f64
 }
@@ -2883,11 +2891,19 @@ pub fn kolmogorov_smirnov(sample1: &[f64], sample2: &[f64]) -> Result<KsTestResu
         let mut u = vec![0.0f64; n2 + 1];
         u[0] = 1.0;
         for j in 1..=n2 {
-            u[j] = if j as f64 / nf > q && run_ends(j) { 0.0 } else { u[j - 1] };
+            u[j] = if j as f64 / nf > q && run_ends(j) {
+                0.0
+            } else {
+                u[j - 1]
+            };
         }
         for i in 1..=n1 {
             let w = i as f64 / (i + n2) as f64;
-            u[0] = if i as f64 / mf > q && run_ends(i) { 0.0 } else { w * u[0] };
+            u[0] = if i as f64 / mf > q && run_ends(i) {
+                0.0
+            } else {
+                w * u[0]
+            };
             for j in 1..=n2 {
                 u[j] = if (i as f64 / mf - j as f64 / nf).abs() > q && run_ends(i + j) {
                     0.0
@@ -2987,14 +3003,21 @@ pub fn kaplan_meier_with_interval(
                 // Once the curve reaches zero the log-scale intervals are
                 // undefined (log of zero), so they are reported as NaN, as
                 // R reports NA. The plain interval collapses to zero.
-                if interval == "plain" { (0.0, 0.0) } else { (f64::NAN, f64::NAN) }
+                if interval == "plain" {
+                    (0.0, 0.0)
+                } else {
+                    (f64::NAN, f64::NAN)
+                }
             } else {
                 match interval {
                     "log" => (s * (-z * log_se).exp(), (s * (z * log_se).exp()).min(1.0)),
                     "log-log" if s < 1.0 => {
                         let shift = z * log_se / s.ln();
                         let centre = (-s.ln()).ln();
-                        ((-(centre - shift).exp()).exp(), (-(centre + shift).exp()).exp())
+                        (
+                            (-(centre - shift).exp()).exp(),
+                            (-(centre + shift).exp()).exp(),
+                        )
                     }
                     "log-log" => (1.0, 1.0),
                     _ => ((s - z * se).max(0.0), (s + z * se).min(1.0)),
@@ -3835,7 +3858,12 @@ pub fn spearman_exact_p_value(x: &[f64], y: &[f64]) -> Result<f64, String> {
     }
     let rx = rank_transform(x);
     let ry = rank_transform(y);
-    let q: f64 = rx.iter().zip(&ry).map(|(a, b)| (a - b).powi(2)).sum::<f64>().round();
+    let q: f64 = rx
+        .iter()
+        .zip(&ry)
+        .map(|(a, b)| (a - b).powi(2))
+        .sum::<f64>()
+        .round();
     let n_f = n as f64;
     let tail = if q > (n_f * n_f * n_f - n_f) / 6.0 {
         spearman_upper_tail(n, q)
@@ -3892,7 +3920,11 @@ mod non_finite_tests {
     fn an_anova_of_groups_holding_nan_is_not_reported_as_exact() {
         let groups = vec![vec![1.0, f64::NAN, 3.0], vec![2.0, 4.0, 6.0]];
         if let Ok(result) = anova(&groups) {
-            assert!(!result.f_statistic.is_finite() || result.f_statistic.is_nan(), "{}", result.f_statistic);
+            assert!(
+                !result.f_statistic.is_finite() || result.f_statistic.is_nan(),
+                "{}",
+                result.f_statistic
+            );
         }
     }
 }

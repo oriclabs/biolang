@@ -33,8 +33,8 @@
 //!   settle at slightly different points and coefficients agree to roughly
 //!   1e-8 rather than to machine precision.
 
-use bl_core::value::{Table, Value};
 use bl_core::value::RecordMap;
+use bl_core::value::{Table, Value};
 use bl_runtime::stats::call_stats_builtin;
 
 fn numbers(values: &[f64]) -> Value {

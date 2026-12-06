@@ -610,7 +610,8 @@ stored as remote.bl rather than being rewritten."
         format: String,
     },
     /// Run a local Model Context Protocol (MCP) JSON-RPC 2.0 server over stdio
-    #[command(long_about = "Run a local Model Context Protocol (MCP) JSON-RPC 2.0 server over stdio.
+    #[command(
+        long_about = "Run a local Model Context Protocol (MCP) JSON-RPC 2.0 server over stdio.
 
 An assistant decides what code runs here, so by default that code is confined
 as a fetched script is under `bl run <url>`:
@@ -623,7 +624,8 @@ as a fetched script is under `bl run <url>`:
 
 Widen it with --allow and narrow the network with --allow-host. --trust gives
 the assistant your full permissions, as a local `bl run` has. This policy stops
-accidents and casual misuse; it is not isolation, and the process runs as you.")]
+accidents and casual misuse; it is not isolation, and the process runs as you."
+    )]
     Mcp {
         /// Grant a capability (subprocess, env, net-read, net-write, fs-read,
         /// fs-write, plugin); repeatable or comma-separated

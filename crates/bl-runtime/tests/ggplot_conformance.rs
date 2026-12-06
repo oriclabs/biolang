@@ -12,8 +12,8 @@
 //! output carries it. A failure means BioLang drifted away from ggplot2, which
 //! is a decision worth making on purpose rather than by accident.
 
-use bl_core::value::Value;
 use bl_core::value::RecordMap;
+use bl_core::value::Value;
 use bl_runtime::plot::call_plot_builtin;
 use bl_runtime::stats::call_stats_builtin;
 

@@ -8,8 +8,12 @@
 use bl_core::value::Value;
 
 fn run(code: &str) -> Result<Value, String> {
-    let tokens = bl_lexer::Lexer::new(code).tokenize().map_err(|e| e.message)?;
-    let parsed = bl_parser::Parser::new(tokens).parse().map_err(|e| e.message)?;
+    let tokens = bl_lexer::Lexer::new(code)
+        .tokenize()
+        .map_err(|e| e.message)?;
+    let parsed = bl_parser::Parser::new(tokens)
+        .parse()
+        .map_err(|e| e.message)?;
     bl_runtime::Interpreter::new()
         .run(&parsed.program)
         .map_err(|e| e.message)
@@ -37,8 +41,16 @@ const COUNTS: &str = "let d = table({k: [3, 1, 2, 6, 2, 9, 0, 1, 4, 3, 7, 0, 1, 
 /// the AIC was negative and could not be compared with any other model's.
 #[test]
 fn poisson_glm_aic_includes_the_factorial_term() {
-    assert_r("two predictors", &format!("{COUNTS}glm(\"k ~ wt + hp\", d, \"poisson\").aic"), 50.9316333531);
-    assert_r("one predictor", &format!("{COUNTS}glm(\"k ~ hp\", d, \"poisson\").aic"), 50.4834029908);
+    assert_r(
+        "two predictors",
+        &format!("{COUNTS}glm(\"k ~ wt + hp\", d, \"poisson\").aic"),
+        50.9316333531,
+    );
+    assert_r(
+        "one predictor",
+        &format!("{COUNTS}glm(\"k ~ hp\", d, \"poisson\").aic"),
+        50.4834029908,
+    );
 }
 
 /// ks.test(a, b). Small samples without ties get the exact p-value; the
@@ -57,7 +69,10 @@ fn ks_test_matches_r_for_large_samples() {
     let code = "let a = range(0, 120) |> map(|i| 0.05 + i * (12.0 - 0.05) / 119.0)\nlet b = range(0, 110) |> map(|i| 0.61 + i * (13.3 - 0.61) / 109.0)\nks_test(a, b)";
     assert_r("statistic", &format!("{code}.statistic"), 0.109848484848);
     let p = number(&format!("{code}.p_value"));
-    assert!((p - 0.49278095135).abs() < 1e-6, "p-value: BioLang {p}, R 0.49278095135");
+    assert!(
+        (p - 0.49278095135).abs() < 1e-6,
+        "p-value: BioLang {p}, R 0.49278095135"
+    );
 }
 
 /// p.adjust(p, method) for the three methods p_adjust() did not have.
@@ -71,12 +86,20 @@ fn p_adjust_has_hochberg_hommel_and_by() {
     ];
     for (method, expected) in cases {
         for (i, value) in expected.iter().enumerate() {
-            assert_r(&format!("{method} {i}"), &format!("p_adjust({p}, \"{method}\")[{i}]"), *value);
+            assert_r(
+                &format!("{method} {i}"),
+                &format!("p_adjust({p}, \"{method}\")[{i}]"),
+                *value,
+            );
         }
     }
     let second = [0.1, 0.105, 0.9, 0.12, 0.9, 0.16, 0.18, 0.75];
     for (i, value) in second.iter().enumerate() {
-        assert_r(&format!("hommel second {i}"), &format!("p_adjust([0.02, 0.021, 0.5, 0.03, 0.9, 0.04, 0.045, 0.3], \"hommel\")[{i}]"), *value);
+        assert_r(
+            &format!("hommel second {i}"),
+            &format!("p_adjust([0.02, 0.021, 0.5, 0.03, 0.9, 0.04, 0.045, 0.3], \"hommel\")[{i}]"),
+            *value,
+        );
     }
 }
 
@@ -93,11 +116,26 @@ fn cox_concordance_counts_a_subject_censored_at_an_event_time() {
 #[test]
 fn kaplan_meier_interval_uses_the_exact_normal_quantile() {
     let code = "let k = kaplan_meier([5, 8, 12, 15, 20, 22, 30, 31, 40, 44, 51, 60], [1, 1, 0, 1, 1, 0, 1, 1, 1, 0, 1, 1])\n";
-    for (i, value) in [0.760289779248, 0.622474781353, 0.486959559373].iter().enumerate() {
-        assert_r(&format!("lower {i}"), &format!("{code}k.ci_lower[{i}]"), *value);
+    for (i, value) in [0.760289779248, 0.622474781353, 0.486959559373]
+        .iter()
+        .enumerate()
+    {
+        assert_r(
+            &format!("lower {i}"),
+            &format!("{code}k.ci_lower[{i}]"),
+            *value,
+        );
     }
-    for (i, value) in [(2, 0.994521922109), (3, 0.927661153939), (4, 0.842797005921)] {
-        assert_r(&format!("upper {i}"), &format!("{code}k.ci_upper[{i}]"), value);
+    for (i, value) in [
+        (2, 0.994521922109),
+        (3, 0.927661153939),
+        (4, 0.842797005921),
+    ] {
+        assert_r(
+            &format!("upper {i}"),
+            &format!("{code}k.ci_upper[{i}]"),
+            value,
+        );
     }
 }
 
@@ -114,13 +152,21 @@ fn power_analysis_agrees_with_power_t_test() {
 /// ks.test with repeated values, which R also computes exactly.
 #[test]
 fn ks_test_is_exact_when_values_repeat() {
-    assert_r("ties", "ks_test([1, 2, 2, 3, 5, 6, 8], [2, 4, 6, 6, 7, 9, 10, 11]).p_value", 0.252836052836);
+    assert_r(
+        "ties",
+        "ks_test([1, 2, 2, 3, 5, 6, 8], [2, 4, 6, 6, 7, 9, 10, 11]).p_value",
+        0.252836052836,
+    );
 }
 
 /// The statistic itself with repeated values: ks.test gives 13/28.
 #[test]
 fn ks_statistic_is_measured_between_runs_of_equal_values() {
-    assert_r("statistic", "ks_test([1, 2, 2, 3, 5, 6, 8], [2, 4, 6, 6, 7, 9, 10, 11]).statistic", 0.464285714286);
+    assert_r(
+        "statistic",
+        "ks_test([1, 2, 2, 3, 5, 6, 8], [2, 4, 6, 6, 7, 9, 10, 11]).statistic",
+        0.464285714286,
+    );
 }
 
 const CARS: &str = "let x = table({wt: [2.62, 2.32, 3.215, 3.44, 3.46, 3.57, 3.19, 3.15, 3.44, 3.44, 4.07, 1.615, 1.835, 2.465, 3.52], hp: [110, 93, 110, 175, 105, 245, 62, 95, 123, 123, 180, 52, 65, 97, 150]})\nlet y = [21.0, 22.8, 21.4, 18.7, 18.1, 14.3, 24.4, 22.8, 19.2, 17.8, 16.4, 30.4, 33.9, 21.5, 45.5]\nlet m = stats_multiple_linear_diagnostics(x, y, {include_values: true})\n";
@@ -131,14 +177,46 @@ const CARS: &str = "let x = table({wt: [2.62, 2.32, 3.215, 3.44, 3.46, 3.57, 3.1
 /// 14.5 to 56.3 with 12 residual degrees of freedom.
 #[test]
 fn multiple_regression_intervals_use_the_t_distribution() {
-    assert_r("intercept lower", &format!("{CARS}m.coefficients[0].confidence_lower"), 14.545133944);
-    assert_r("intercept upper", &format!("{CARS}m.coefficients[0].confidence_upper"), 56.275676437);
-    assert_r("wt lower", &format!("{CARS}m.coefficients[2].confidence_lower"), -12.0117191596);
-    assert_r("fitted", &format!("{CARS}m.fitted_intervals[0].fitted"), 24.6301694113);
-    assert_r("mean lower", &format!("{CARS}m.fitted_intervals[0].mean_lower"), 19.2638726723);
-    assert_r("mean upper", &format!("{CARS}m.fitted_intervals[0].mean_upper"), 29.9964661502);
-    assert_r("prediction lower", &format!("{CARS}m.fitted_intervals[0].prediction_lower"), 6.64877007378);
-    assert_r("prediction upper", &format!("{CARS}m.fitted_intervals[0].prediction_upper"), 42.6115687487);
+    assert_r(
+        "intercept lower",
+        &format!("{CARS}m.coefficients[0].confidence_lower"),
+        14.545133944,
+    );
+    assert_r(
+        "intercept upper",
+        &format!("{CARS}m.coefficients[0].confidence_upper"),
+        56.275676437,
+    );
+    assert_r(
+        "wt lower",
+        &format!("{CARS}m.coefficients[2].confidence_lower"),
+        -12.0117191596,
+    );
+    assert_r(
+        "fitted",
+        &format!("{CARS}m.fitted_intervals[0].fitted"),
+        24.6301694113,
+    );
+    assert_r(
+        "mean lower",
+        &format!("{CARS}m.fitted_intervals[0].mean_lower"),
+        19.2638726723,
+    );
+    assert_r(
+        "mean upper",
+        &format!("{CARS}m.fitted_intervals[0].mean_upper"),
+        29.9964661502,
+    );
+    assert_r(
+        "prediction lower",
+        &format!("{CARS}m.fitted_intervals[0].prediction_lower"),
+        6.64877007378,
+    );
+    assert_r(
+        "prediction upper",
+        &format!("{CARS}m.fitted_intervals[0].prediction_upper"),
+        42.6115687487,
+    );
 }
 
 /// qnorm(0.975) / sqrt(n), not 1.96 / sqrt(n).
@@ -153,9 +231,14 @@ fn autocorrelation_threshold_uses_the_exact_normal_quantile() {
 /// five, 48 give a mean difference at least as large as the one observed.
 #[test]
 fn permutation_test_approaches_the_exact_p_value() {
-    let p = number("permutation_test([1, 4, 6, 9, 5], [3, 7, 8, 12, 10.5], \"mean_diff\", 40000).p_value");
+    let p = number(
+        "permutation_test([1, 4, 6, 9, 5], [3, 7, 8, 12, 10.5], \"mean_diff\", 40000).p_value",
+    );
     let exact = 48.0 / 252.0;
-    assert!((p - exact).abs() < 0.012, "permutation p {p}, exact {exact}");
+    assert!(
+        (p - exact).abs() < 0.012,
+        "permutation p {p}, exact {exact}"
+    );
 }
 
 /// The bootstrap standard error of a mean is sqrt(sum((x - mean)^2)) / n.
@@ -163,7 +246,10 @@ fn permutation_test_approaches_the_exact_p_value() {
 fn bootstrap_standard_error_of_a_mean_approaches_theory() {
     let se = number("bootstrap([1.2, 3.4, 2.2, 5.9, 4.1, 7.7, 6.3, 9.8, 8.0, 11.5, 10.1, 3.3], \"mean\", 40000).se");
     let theory = 0.925872336412;
-    assert!((se - theory).abs() < 0.03 * theory, "bootstrap se {se}, theory {theory}");
+    assert!(
+        (se - theory).abs() < 0.03 * theory,
+        "bootstrap se {se}, theory {theory}"
+    );
 }
 
 const SURVIVAL: &str = "let t = [5, 8, 12, 15, 20, 22, 30, 31, 40, 44, 51, 60]\nlet e = [1, 1, 0, 1, 1, 0, 1, 1, 1, 0, 1, 1]\n";
@@ -174,17 +260,48 @@ const SURVIVAL: &str = "let t = [5, 8, 12, 15, 20, 22, 30, 31, 40, 44, 51, 60]\n
 fn kaplan_meier_offers_the_log_and_log_log_intervals() {
     let log = format!("{SURVIVAL}let k = kaplan_meier(t, e, {{interval: \"log\"}})\n");
     assert_r("log lower 0", &format!("{log}k.ci_lower[0]"), 0.77290097369);
-    assert_r("log lower 6", &format!("{log}k.ci_lower[6]"), 0.130582665609);
-    assert_r("log upper 3", &format!("{log}k.ci_upper[3]"), 0.997615499879);
+    assert_r(
+        "log lower 6",
+        &format!("{log}k.ci_lower[6]"),
+        0.130582665609,
+    );
+    assert_r(
+        "log upper 3",
+        &format!("{log}k.ci_upper[3]"),
+        0.997615499879,
+    );
     assert_r("log upper capped", &format!("{log}k.ci_upper[1]"), 1.0);
     let loglog = format!("{SURVIVAL}let k = kaplan_meier(t, e, {{interval: \"log-log\"}})\n");
-    assert_r("log-log lower 0", &format!("{loglog}k.ci_lower[0]"), 0.538977180571);
-    assert_r("log-log upper 0", &format!("{loglog}k.ci_upper[0]"), 0.9878255654);
-    assert_r("log-log lower 7", &format!("{loglog}k.ci_lower[7]"), 0.0108410698312);
-    assert_r("log-log upper 7", &format!("{loglog}k.ci_upper[7]"), 0.480916827773);
+    assert_r(
+        "log-log lower 0",
+        &format!("{loglog}k.ci_lower[0]"),
+        0.538977180571,
+    );
+    assert_r(
+        "log-log upper 0",
+        &format!("{loglog}k.ci_upper[0]"),
+        0.9878255654,
+    );
+    assert_r(
+        "log-log lower 7",
+        &format!("{loglog}k.ci_lower[7]"),
+        0.0108410698312,
+    );
+    assert_r(
+        "log-log upper 7",
+        &format!("{loglog}k.ci_upper[7]"),
+        0.480916827773,
+    );
     // The default is unchanged.
-    assert_r("plain", &format!("{SURVIVAL}kaplan_meier(t, e).ci_lower[0]"), 0.760289779248);
-    assert!(run(&format!("{SURVIVAL}kaplan_meier(t, e, {{interval: \"wide\"}})")).is_err());
+    assert_r(
+        "plain",
+        &format!("{SURVIVAL}kaplan_meier(t, e).ci_lower[0]"),
+        0.760289779248,
+    );
+    assert!(run(&format!(
+        "{SURVIVAL}kaplan_meier(t, e, {{interval: \"wide\"}})"
+    ))
+    .is_err());
 }
 
 const X30: &str = "[-0.961933, -0.292526, 0.258788, -1.152132, 0.195783, 0.030124, 0.085418, 1.116610, -1.218857, 1.267369, -0.744782, -1.131219, -0.716358, 0.252652, 0.152046, -0.307656, -0.953017, -0.648243, 1.224314, 0.199812, -0.578484, -0.942301, -0.203728, -1.666475, -0.484455, -0.741073, 1.160616, 1.012067, -0.072078, -1.136782]";
@@ -215,12 +332,18 @@ fn rank_correlations_offer_the_exact_p_value() {
         ("spearman", X30, Y30, 0.0722339782749),
     ];
     for (function, x, y, expected) in cases {
-        assert_r(&format!("{function} n={}", x.split(',').count()), &format!("{function}({x}, {y}, {{exact: true}}).p_value"), expected);
+        assert_r(
+            &format!("{function} n={}", x.split(',').count()),
+            &format!("{function}({x}, {y}, {{exact: true}}).p_value"),
+            expected,
+        );
     }
     // The default is unchanged, and ties are refused, not approximated.
     let default = number(&format!("spearman({u}, {w}).p_value"));
     assert!((default - 0.000259811849861).abs() < 1e-9, "{default}");
-    assert!(run("kendall([1, 2, 2, 4], [3, 1, 4, 2], {exact: true})").unwrap_err().contains("ties"));
+    assert!(run("kendall([1, 2, 2, 4], [3, 1, 4, 2], {exact: true})")
+        .unwrap_err()
+        .contains("ties"));
 }
 
 // R: t.test(a, b) is Welch's test; var.equal = TRUE asks for the pooled one.

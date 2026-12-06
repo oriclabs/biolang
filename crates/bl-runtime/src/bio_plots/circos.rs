@@ -1001,10 +1001,7 @@ pub(super) fn annular_path(
     )
 }
 
-pub(super) fn render_circos_svg(
-    specification: &RecordMap,
-    opts: &RecordMap,
-) -> Result<String> {
+pub(super) fn render_circos_svg(specification: &RecordMap, opts: &RecordMap) -> Result<String> {
     let segments = match specification.get("segments") {
         Some(Value::Table(table)) => table,
         _ => unreachable!("validated before render"),

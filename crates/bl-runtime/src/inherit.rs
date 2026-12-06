@@ -56,7 +56,10 @@ where
 }
 
 /// `Scope::spawn`, for a scoped thread that runs user code.
-pub fn scoped<'scope, F, T>(scope: &'scope Scope<'scope, '_>, body: F) -> ScopedJoinHandle<'scope, T>
+pub fn scoped<'scope, F, T>(
+    scope: &'scope Scope<'scope, '_>,
+    body: F,
+) -> ScopedJoinHandle<'scope, T>
 where
     F: FnOnce() -> T + Send + 'scope,
     T: Send + 'scope,
@@ -80,17 +83,24 @@ mod tests {
             .join()
             .unwrap();
         std::thread::scope(|scope| {
-            super::scoped(scope, || crate::builtins::write_output(" and the scoped one"));
+            super::scoped(scope, || {
+                crate::builtins::write_output(" and the scoped one")
+            });
         });
         crate::builtins::set_output_buffer(None);
-        assert_eq!(*captured.lock().unwrap(), "from the worker and the scoped one");
+        assert_eq!(
+            *captured.lock().unwrap(),
+            "from the worker and the scoped one"
+        );
     }
 
     #[test]
     fn a_worker_thread_warns_as_part_of_its_parents_run() {
         let got: Arc<Mutex<Vec<String>>> = Arc::default();
         let into = got.clone();
-        bl_core::warnings::set_sink(Some(Arc::new(move |m: &str| into.lock().unwrap().push(m.to_string()))));
+        bl_core::warnings::set_sink(Some(Arc::new(move |m: &str| {
+            into.lock().unwrap().push(m.to_string())
+        })));
         bl_core::warnings::reset();
         bl_core::warnings::warn_once("seen by the parent");
         super::spawn(|| {
@@ -103,6 +113,9 @@ mod tests {
             super::scoped(scope, || bl_core::warnings::warn_once("from the worker"));
         });
         bl_core::warnings::set_sink(None);
-        assert_eq!(*got.lock().unwrap(), ["seen by the parent", "from the worker"]);
+        assert_eq!(
+            *got.lock().unwrap(),
+            ["seen by the parent", "from the worker"]
+        );
     }
 }

@@ -42,6 +42,10 @@ fn a_builtin_has_the_arity_of_the_implementation_that_runs() {
         ("csv", "Range(1, 2)"),
         ("write_csv", "Range(2, 3)"),
     ] {
-        assert_eq!(registered.get(name).map(String::as_str), Some(arity), "{name}");
+        assert_eq!(
+            registered.get(name).map(String::as_str),
+            Some(arity),
+            "{name}"
+        );
     }
 }

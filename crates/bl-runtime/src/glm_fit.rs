@@ -527,7 +527,10 @@ mod tests {
     #[test]
     fn digamma_and_trigamma_match_known_values() {
         // psi(1) = -gamma, psi'(1) = pi^2 / 6, and R's digamma(0.3), trigamma(25.5).
-        assert!((digamma(1.0) + 0.577_215_664_901_532_9).abs() < 1e-14);
+        // std::f64::consts::EULER_GAMMA is newer than the Rust 1.82 we support.
+        #[allow(clippy::approx_constant)]
+        const EULER_GAMMA: f64 = 0.577_215_664_901_532_9;
+        assert!((digamma(1.0) + EULER_GAMMA).abs() < 1e-14);
         assert!((trigamma(1.0) - std::f64::consts::PI.powi(2) / 6.0).abs() < 1e-14);
         assert!((digamma(0.3) + 3.502_524_222_200_133).abs() < 1e-13);
         assert!((trigamma(25.5) - 0.039_994_669_649_562_93).abs() < 1e-14);

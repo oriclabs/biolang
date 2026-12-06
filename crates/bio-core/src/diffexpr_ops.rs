@@ -123,8 +123,8 @@ fn welch_p_value(mean_a: f64, mean_b: f64, var_a: f64, var_b: f64, na: f64, nb: 
         };
     }
     let t = (mean_a - mean_b) / se;
-    let df = (term_a + term_b).powi(2)
-        / (term_a.powi(2) / (na - 1.0) + term_b.powi(2) / (nb - 1.0));
+    let df =
+        (term_a + term_b).powi(2) / (term_a.powi(2) / (na - 1.0) + term_b.powi(2) / (nb - 1.0));
     (2.0 * crate::stats_ops::students_t_sf(t.abs(), df)).min(1.0)
 }
 

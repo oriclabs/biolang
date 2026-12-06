@@ -85,7 +85,11 @@ fn test_flank() {
 
 fn named(chrom_column: &str, rows: &[(&str, i64, i64)]) -> bl_core::value::Table {
     bl_core::value::Table::new(
-        vec![chrom_column.to_string(), "start".to_string(), "end".to_string()],
+        vec![
+            chrom_column.to_string(),
+            "start".to_string(),
+            "end".to_string(),
+        ],
         rows.iter()
             .map(|(c, s, e)| vec![Value::Str(c.to_string()), Value::Int(*s), Value::Int(*e)])
             .collect(),
@@ -98,7 +102,15 @@ fn warnings(a: &bl_core::value::Table, b: &bl_core::value::Table) -> Vec<String>
 
 #[test]
 fn a_chr_prefix_on_one_side_only_is_warned_about() {
-    let with = named("chrom", &[("chr1", 0, 10), ("chr2", 5, 9), ("chrX", 1, 2), ("chrY", 1, 2)]);
+    let with = named(
+        "chrom",
+        &[
+            ("chr1", 0, 10),
+            ("chr2", 5, 9),
+            ("chrX", 1, 2),
+            ("chrY", 1, 2),
+        ],
+    );
     let without = named("chrom", &[("1", 0, 10), ("X", 3, 4)]);
     let found = warnings(&with, &without);
     assert_eq!(found.len(), 1, "{found:?}");
@@ -128,7 +140,11 @@ fn bed_columns_against_gff_columns_are_warned_about() {
     let gff = named("seqid", &[("chr1", 100, 200)]);
     let found = warnings(&bed, &gff);
     assert_eq!(found.len(), 1, "{found:?}");
-    assert!(found[0].contains("first table has BED columns and the second has GFF columns"), "{}", found[0]);
+    assert!(
+        found[0].contains("first table has BED columns and the second has GFF columns"),
+        "{}",
+        found[0]
+    );
     assert!(found[0].contains("off by one"), "{}", found[0]);
     assert!(warnings(&gff, &bed)[0].contains("first table has GFF columns"));
     assert!(warnings(&gff, &gff).is_empty());
@@ -143,5 +159,9 @@ fn the_two_names_of_the_mitochondrion_are_recognised_as_one() {
     let ensembl = named("chrom", &[("MT", 0, 100)]);
     let found = warnings(&ucsc, &ensembl);
     assert_eq!(found.len(), 1, "{found:?}");
-    assert!(found[0].contains("chrM") && found[0].contains("MT"), "{}", found[0]);
+    assert!(
+        found[0].contains("chrM") && found[0].contains("MT"),
+        "{}",
+        found[0]
+    );
 }

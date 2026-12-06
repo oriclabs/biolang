@@ -11,8 +11,8 @@
 //! the resulting embedding.
 
 use bl_core::error::{BioLangError, ErrorKind, Result};
-use bl_core::value::RecordMap;
 use bl_core::sparse_matrix::SparseMatrix;
+use bl_core::value::RecordMap;
 use bl_core::value::{Arity, Table, Value};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader};

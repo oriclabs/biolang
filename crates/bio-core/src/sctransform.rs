@@ -1477,6 +1477,8 @@ mod tests {
     #[test]
     fn digamma_matches_known_values() {
         // digamma(1) = -gamma, digamma(0.5) = -gamma - 2 ln 2.
+        // std::f64::consts::EULER_GAMMA is newer than the Rust 1.82 we support.
+        #[allow(clippy::approx_constant)]
         const EULER_MASCHERONI: f64 = 0.577_215_664_901_532_9;
         assert!((digamma(1.0) + EULER_MASCHERONI).abs() < 1e-9);
         assert!(

@@ -16,8 +16,8 @@
 //! with which versions. Only Seurat's *outputs* are stored — no Seurat source
 //! is copied or derived here.
 
-use bl_core::value::Value;
 use bl_core::value::RecordMap;
+use bl_core::value::Value;
 use bl_runtime::singlecell::call_singlecell_builtin;
 use std::path::PathBuf;
 

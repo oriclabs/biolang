@@ -26,8 +26,8 @@
 //! formulations assume.
 
 use bl_core::bio_core::hmm::Hmm;
-use bl_core::value::RecordMap;
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::value::RecordMap;
 use bl_core::value::{Arity, Value};
 use std::sync::Arc;
 

@@ -108,7 +108,12 @@ fn pearson(a: &[f64], b: &[f64]) -> f64 {
 /// types of a reference. A column of names (gene, cell_type) is not data.
 fn numeric_columns(table: &Table) -> Vec<usize> {
     (0..table.columns.len())
-        .filter(|&c| !table.rows.iter().any(|row| matches!(row.get(c), Some(Value::Str(_)))))
+        .filter(|&c| {
+            !table
+                .rows
+                .iter()
+                .any(|row| matches!(row.get(c), Some(Value::Str(_))))
+        })
         .collect()
 }
 
@@ -122,7 +127,10 @@ fn numeric_column(table: &Table, col: usize, func: &str) -> Result<Vec<f64>> {
             Some(Value::Float(f)) if !f.is_nan() => Ok(*f),
             Some(Value::Int(n)) => Ok(*n as f64),
             _ => Err(BioLangError::type_error(
-                format!("{func}(): column '{}' has a missing value", table.columns[col]),
+                format!(
+                    "{func}(): column '{}' has a missing value",
+                    table.columns[col]
+                ),
                 None,
             )),
         })
@@ -256,7 +264,10 @@ fn builtin_deconvolve(args: Vec<Value>) -> Result<Value> {
         .collect();
     for &s in &sample_cols {
         let mixture = numeric_column(bulk, s, "deconvolve")?;
-        for (t, fraction) in nnls_solve(&mixture, &reference_matrix).into_iter().enumerate() {
+        for (t, fraction) in nnls_solve(&mixture, &reference_matrix)
+            .into_iter()
+            .enumerate()
+        {
             result_rows[t].push(Value::Float(fraction));
         }
     }
@@ -281,12 +292,16 @@ fn builtin_marker_score(args: Vec<Value>) -> Result<Value> {
     };
 
     // bulk: one row per gene, a `gene` column of names, one column per sample.
-    let gene_col = bulk.columns.iter().position(|c| c == "gene").ok_or_else(|| {
-        BioLangError::type_error(
-            "marker_score() needs a 'gene' column naming each row of the expression table",
-            None,
-        )
-    })?;
+    let gene_col = bulk
+        .columns
+        .iter()
+        .position(|c| c == "gene")
+        .ok_or_else(|| {
+            BioLangError::type_error(
+                "marker_score() needs a 'gene' column naming each row of the expression table",
+                None,
+            )
+        })?;
     let gene_row: HashMap<String, usize> = bulk
         .rows
         .iter()
@@ -344,7 +359,11 @@ fn builtin_marker_score(args: Vec<Value>) -> Result<Value> {
             }
         }
         let mut row = vec![Value::Str(ct.clone())];
-        row.extend(scores.iter().map(|s| Value::Float(s / marker_genes.len() as f64)));
+        row.extend(
+            scores
+                .iter()
+                .map(|s| Value::Float(s / marker_genes.len() as f64)),
+        );
         result_rows.push(row);
     }
 
@@ -429,7 +448,10 @@ fn builtin_cell_type_correlation(args: Vec<Value>) -> Result<Value> {
     // Build vectors per cell type
     let mut vecs: Vec<Vec<f64>> = vec![Vec::new(); n_types];
     for &c in &sample_cols {
-        for (t, value) in numeric_column(fractions, c, "cell_type_correlation")?.into_iter().enumerate() {
+        for (t, value) in numeric_column(fractions, c, "cell_type_correlation")?
+            .into_iter()
+            .enumerate()
+        {
             vecs[t].push(value);
         }
     }

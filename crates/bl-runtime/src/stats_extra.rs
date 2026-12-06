@@ -258,12 +258,12 @@ pub fn call_stats_extra_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             let p = success_probability(a, 2, name)?;
             match count(a, 0, name)? {
                 None => f(0.0),
-                Some(k) if name == "dnbinom" => f((ln_gamma(k + size)
-                    - ln_gamma(size)
-                    - ln_gamma(k + 1.0)
-                    + size * p.ln()
-                    + if k > 0.0 { k * (1.0 - p).ln() } else { 0.0 })
-                .exp()),
+                Some(k) if name == "dnbinom" => {
+                    f((ln_gamma(k + size) - ln_gamma(size) - ln_gamma(k + 1.0)
+                        + size * p.ln()
+                        + if k > 0.0 { k * (1.0 - p).ln() } else { 0.0 })
+                    .exp())
+                }
                 Some(k) => f(beta_cdf(p, size, k + 1.0)),
             }
         }
@@ -384,14 +384,18 @@ pub fn call_stats_extra_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         "hotelling_t2" => hotelling(a),
         "cmdscale" => cmdscale(a),
         "skewness" | "kurtosis" => shape_measure(name, a),
-        "aic" => f(2.0 * positive_count(a, 1, name, "the number of parameters")? - 2.0 * num(a, 0, name)?),
+        "aic" => f(
+            2.0 * positive_count(a, 1, name, "the number of parameters")? - 2.0 * num(a, 0, name)?,
+        ),
         "bic" => {
             let k = positive_count(a, 1, name, "the number of parameters")?;
             let n = positive_count(a, 2, name, "the number of observations")?;
             f(k * n.ln() - 2.0 * num(a, 0, name)?)
         }
         "kfold" => kfold(a),
-        "runif" | "rexp" | "rgamma" | "rbeta" | "rchisq" | "rlnorm" | "rweibull" => random_draws(name, a),
+        "runif" | "rexp" | "rgamma" | "rbeta" | "rchisq" | "rlnorm" | "rweibull" => {
+            random_draws(name, a)
+        }
         "fit_distribution" => fit_distribution(a),
         "lda" => lda(a),
         "lda_predict" => lda_predict(a),
@@ -558,9 +562,7 @@ fn trim_count(args: &[Value], i: usize, func: &str, n: usize) -> Result<usize> {
     if !(0.0..=0.5).contains(&trim) {
         return Err(bad(
             func,
-            &format!(
-                "the fraction trimmed from each end must lie between 0 and 0.5, got {trim}"
-            ),
+            &format!("the fraction trimmed from each end must lie between 0 and 0.5, got {trim}"),
         ));
     }
     Ok((n as f64 * trim).floor() as usize)
@@ -887,7 +889,12 @@ fn groups_of(v: &Value, func: &str, at_least: usize) -> Result<Vec<Vec<f64>>> {
             .iter()
             .map(|row| numbers(row, func))
             .collect::<Result<Vec<_>>>()?,
-        _ => return Err(bad(func, "requires a List of groups, each a List of numbers")),
+        _ => {
+            return Err(bad(
+                func,
+                "requires a List of groups, each a List of numbers",
+            ))
+        }
     };
     if groups.len() < 2 {
         return Err(bad(func, "needs at least two groups"));
@@ -1411,7 +1418,8 @@ fn hotelling(args: &[Value]) -> Result<Value> {
                 .collect()
         })
         .collect();
-    let inv = invert(&pooled).ok_or_else(|| bad(func, "the pooled covariance matrix is singular"))?;
+    let inv =
+        invert(&pooled).ok_or_else(|| bad(func, "the pooled covariance matrix is singular"))?;
     let d: Vec<f64> = ma.iter().zip(&mb).map(|(x, y)| x - y).collect();
     let t2 = n1 * n2 / (n1 + n2) * quadratic_form(&d, &inv);
     let f = df2 / (p as f64 * (n1 + n2 - 2.0)) * t2;
@@ -1578,7 +1586,10 @@ fn cmdscale(args: &[Value]) -> Result<Value> {
 fn positive_count(args: &[Value], i: usize, func: &str, what: &str) -> Result<f64> {
     let k = num(args, i, func)?;
     if k < 1.0 || k.fract() != 0.0 {
-        return Err(bad(func, &format!("{what} must be a whole number of 1 or more, got {k}")));
+        return Err(bad(
+            func,
+            &format!("{what} must be a whole number of 1 or more, got {k}"),
+        ));
     }
     Ok(k)
 }
@@ -1593,14 +1604,25 @@ fn shape_measure(func: &str, args: &[Value]) -> Result<Value> {
         Some(_) => return Err(bad(func, "the type must be 1, 2 or 3")),
     };
     let skew = func == "skewness";
-    let needed = if kind == 2 { if skew { 3 } else { 4 } } else { 2 };
+    let needed = if kind == 2 {
+        if skew {
+            3
+        } else {
+            4
+        }
+    } else {
+        2
+    };
     let x = sample(args, 0, func, needed)?;
     let n = x.len() as f64;
     let m = mean(&x);
     let moment = |k: i32| x.iter().map(|v| (v - m).powi(k)).sum::<f64>() / n;
     let m2 = moment(2);
     if m2 == 0.0 {
-        return Err(bad(func, "all values are the same, so the shape is undefined"));
+        return Err(bad(
+            func,
+            "all values are the same, so the shape is undefined",
+        ));
     }
     let value = if skew {
         let g1 = moment(3) / m2.powf(1.5);
@@ -1627,7 +1649,12 @@ fn kfold(args: &[Value]) -> Result<Value> {
     let n = positive_count(args, 0, func, "the number of rows")? as usize;
     let k = positive_count(args, 1, func, "the number of folds")? as usize;
     if k < 2 || k > n {
-        return Err(bad(func, &format!("the number of folds must lie between 2 and the number of rows ({n}), got {k}")));
+        return Err(bad(
+            func,
+            &format!(
+                "the number of folds must lie between 2 and the number of rows ({n}), got {k}"
+            ),
+        ));
     }
     let folds: Vec<Value> = (0..k)
         .map(|fold| {
@@ -1640,7 +1667,11 @@ fn kfold(args: &[Value]) -> Result<Value> {
                         .into(),
                 )
             };
-            record(vec![("fold", Value::Int(fold as i64)), ("train", pick(false)), ("test", pick(true))])
+            record(vec![
+                ("fold", Value::Int(fold as i64)),
+                ("train", pick(false)),
+                ("test", pick(true)),
+            ])
         })
         .collect();
     Ok(Value::List(folds.into()))
@@ -1676,15 +1707,32 @@ fn gamma_draw(shape: f64) -> f64 {
 fn random_draws(func: &str, args: &[Value]) -> Result<Value> {
     let n = match &args[0] {
         Value::Int(n) if *n >= 0 => *n as usize,
-        _ => return Err(bad(func, "the number of draws must be a whole number of zero or more")),
+        _ => {
+            return Err(bad(
+                func,
+                "the number of draws must be a whole number of zero or more",
+            ))
+        }
     };
     let optional = |i: usize, fallback: f64, what: &str| -> Result<f64> {
-        if args.len() > i { positive(args, i, func, what) } else { Ok(fallback) }
+        if args.len() > i {
+            positive(args, i, func, what)
+        } else {
+            Ok(fallback)
+        }
     };
     let draw: Box<dyn Fn() -> f64> = match func {
         "runif" => {
-            let lo = if args.len() > 1 { num(args, 1, func)? } else { 0.0 };
-            let hi = if args.len() > 2 { num(args, 2, func)? } else { 1.0 };
+            let lo = if args.len() > 1 {
+                num(args, 1, func)?
+            } else {
+                0.0
+            };
+            let hi = if args.len() > 2 {
+                num(args, 2, func)?
+            } else {
+                1.0
+            };
             if hi < lo {
                 return Err(bad(func, "max must not be below min"));
             }
@@ -1700,7 +1748,10 @@ fn random_draws(func: &str, args: &[Value]) -> Result<Value> {
             Box::new(move || gamma_draw(shape) / rate)
         }
         "rbeta" => {
-            let (a, b) = (positive(args, 1, func, "shape1")?, positive(args, 2, func, "shape2")?);
+            let (a, b) = (
+                positive(args, 1, func, "shape1")?,
+                positive(args, 2, func, "shape2")?,
+            );
             Box::new(move || {
                 let x = gamma_draw(a);
                 x / (x + gamma_draw(b))
@@ -1711,7 +1762,11 @@ fn random_draws(func: &str, args: &[Value]) -> Result<Value> {
             Box::new(move || 2.0 * gamma_draw(df / 2.0))
         }
         "rlnorm" => {
-            let mu = if args.len() > 1 { num(args, 1, func)? } else { 0.0 };
+            let mu = if args.len() > 1 {
+                num(args, 1, func)?
+            } else {
+                0.0
+            };
             let sd = optional(2, 1.0, "sdlog")?;
             Box::new(move || (mu + sd * standard_normal()).exp())
         }
@@ -1721,7 +1776,12 @@ fn random_draws(func: &str, args: &[Value]) -> Result<Value> {
             Box::new(move || scale * (-uniform().ln()).powf(1.0 / shape))
         }
     };
-    Ok(Value::List((0..n).map(|_| Value::Float(draw())).collect::<Vec<_>>().into()))
+    Ok(Value::List(
+        (0..n)
+            .map(|_| Value::Float(draw()))
+            .collect::<Vec<_>>()
+            .into(),
+    ))
 }
 
 // ── Fitting a distribution by maximum likelihood ────────────────────────
@@ -1734,7 +1794,9 @@ fn digamma(mut x: f64) -> f64 {
         x += 1.0;
     }
     let i = 1.0 / (x * x);
-    shift + x.ln() - 0.5 / x - i * (1.0 / 12.0 - i * (1.0 / 120.0 - i * (1.0 / 252.0 - i * (1.0 / 240.0 - i / 132.0))))
+    shift + x.ln()
+        - 0.5 / x
+        - i * (1.0 / 12.0 - i * (1.0 / 120.0 - i * (1.0 / 252.0 - i * (1.0 / 240.0 - i / 132.0))))
 }
 
 /// ψ'(x) for x > 0.
@@ -1745,7 +1807,10 @@ fn trigamma(mut x: f64) -> f64 {
         x += 1.0;
     }
     let i = 1.0 / (x * x);
-    shift + 1.0 / x + 0.5 * i + (1.0 / x) * i * (1.0 / 6.0 - i * (1.0 / 30.0 - i * (1.0 / 42.0 - i / 30.0)))
+    shift
+        + 1.0 / x
+        + 0.5 * i
+        + (1.0 / x) * i * (1.0 / 6.0 - i * (1.0 / 30.0 - i * (1.0 / 42.0 - i / 30.0)))
 }
 
 fn fit_distribution(args: &[Value]) -> Result<Value> {
@@ -1753,13 +1818,21 @@ fn fit_distribution(args: &[Value]) -> Result<Value> {
     let x = sample(args, 0, func, 2)?;
     let name = match &args[1] {
         Value::Str(s) => s.to_lowercase(),
-        _ => return Err(bad(func, "the second argument names the distribution, for example \"gamma\"")),
+        _ => {
+            return Err(bad(
+                func,
+                "the second argument names the distribution, for example \"gamma\"",
+            ))
+        }
     };
     let n = x.len() as f64;
     let m = mean(&x);
     let need_positive = |what: &str| -> Result<()> {
         if x.iter().any(|v| *v <= 0.0) {
-            Err(bad(func, &format!("a {what} distribution needs every value above zero")))
+            Err(bad(
+                func,
+                &format!("a {what} distribution needs every value above zero"),
+            ))
         } else {
             Ok(())
         }
@@ -1869,7 +1942,15 @@ fn fit_distribution(args: &[Value]) -> Result<Value> {
     let k = parameters.len() as f64;
     Ok(record(vec![
         ("distribution", Value::Str(label.into())),
-        ("parameters", record(parameters.into_iter().map(|(key, v)| (key, Value::Float(v))).collect())),
+        (
+            "parameters",
+            record(
+                parameters
+                    .into_iter()
+                    .map(|(key, v)| (key, Value::Float(v)))
+                    .collect(),
+            ),
+        ),
         ("log_likelihood", Value::Float(log_likelihood)),
         ("aic", Value::Float(2.0 * k - 2.0 * log_likelihood)),
         ("bic", Value::Float(k * n.ln() - 2.0 * log_likelihood)),
@@ -1894,12 +1975,21 @@ fn labels(v: &Value, func: &str) -> Result<Vec<String>> {
 }
 
 /// Posterior class probabilities for each row under a shared covariance.
-fn discriminate(points: &[Vec<f64>], priors: &[f64], means: &[Vec<f64>], inverse: &[Vec<f64>]) -> Vec<Vec<f64>> {
+fn discriminate(
+    points: &[Vec<f64>],
+    priors: &[f64],
+    means: &[Vec<f64>],
+    inverse: &[Vec<f64>],
+) -> Vec<Vec<f64>> {
     let p = means[0].len();
     // weights[k] = Σ⁻¹ μ_k, constants[k] = ln π_k - μ_k' Σ⁻¹ μ_k / 2
     let weights: Vec<Vec<f64>> = means
         .iter()
-        .map(|mu| (0..p).map(|i| (0..p).map(|j| inverse[i][j] * mu[j]).sum()).collect())
+        .map(|mu| {
+            (0..p)
+                .map(|i| (0..p).map(|j| inverse[i][j] * mu[j]).sum())
+                .collect()
+        })
         .collect();
     let constants: Vec<f64> = (0..means.len())
         .map(|k| priors[k].ln() - 0.5 * (0..p).map(|i| means[k][i] * weights[k][i]).sum::<f64>())
@@ -1934,7 +2024,14 @@ fn lda(args: &[Value]) -> Result<Value> {
     let points = rectangular(&args[0], func)?;
     let class_of = labels(&args[1], func)?;
     if class_of.len() != points.len() {
-        return Err(bad(func, &format!("has {} rows and {} class labels", points.len(), class_of.len())));
+        return Err(bad(
+            func,
+            &format!(
+                "has {} rows and {} class labels",
+                points.len(),
+                class_of.len()
+            ),
+        ));
     }
     let mut classes = class_of.clone();
     classes.sort();
@@ -1948,14 +2045,33 @@ fn lda(args: &[Value]) -> Result<Value> {
     }
     let members: Vec<Vec<Vec<f64>>> = classes
         .iter()
-        .map(|c| points.iter().zip(&class_of).filter(|(_, l)| *l == c).map(|(r, _)| r.clone()).collect())
+        .map(|c| {
+            points
+                .iter()
+                .zip(&class_of)
+                .filter(|(_, l)| *l == c)
+                .map(|(r, _)| r.clone())
+                .collect()
+        })
         .collect();
     let priors = match args.get(2) {
-        None => members.iter().map(|g| g.len() as f64 / n as f64).collect::<Vec<_>>(),
+        None => members
+            .iter()
+            .map(|g| g.len() as f64 / n as f64)
+            .collect::<Vec<_>>(),
         Some(v) => {
             let given = numbers(v, func)?;
-            if given.len() != k || given.iter().any(|q| *q <= 0.0) || (given.iter().sum::<f64>() - 1.0).abs() > 1e-8 {
-                return Err(bad(func, &format!("the priors must be {k} positive numbers adding to 1, in the order {}", classes.join(", "))));
+            if given.len() != k
+                || given.iter().any(|q| *q <= 0.0)
+                || (given.iter().sum::<f64>() - 1.0).abs() > 1e-8
+            {
+                return Err(bad(
+                    func,
+                    &format!(
+                        "the priors must be {k} positive numbers adding to 1, in the order {}",
+                        classes.join(", ")
+                    ),
+                ));
             }
             given
         }
@@ -1976,19 +2092,56 @@ fn lda(args: &[Value]) -> Result<Value> {
     let posterior = discriminate(&points, &priors, &means, &inverse);
     let (predicted, posterior_value) = classification(&classes, &posterior);
     let correct = match &predicted {
-        Value::List(items) => items.iter().zip(&class_of).filter(|(got, want)| matches!(got, Value::Str(s) if s == *want)).count(),
+        Value::List(items) => items
+            .iter()
+            .zip(&class_of)
+            .filter(|(got, want)| matches!(got, Value::Str(s) if s == *want))
+            .count(),
         _ => 0,
     };
     Ok(record(vec![
-        ("classes", Value::List(classes.iter().map(|c| Value::Str(c.clone())).collect::<Vec<_>>().into())),
+        (
+            "classes",
+            Value::List(
+                classes
+                    .iter()
+                    .map(|c| Value::Str(c.clone()))
+                    .collect::<Vec<_>>()
+                    .into(),
+            ),
+        ),
         ("priors", float_list(&priors)),
-        ("means", Value::List(means.iter().map(|m| float_list(m)).collect::<Vec<_>>().into())),
-        ("covariance", Value::List(pooled.iter().map(|r| float_list(r)).collect::<Vec<_>>().into())),
+        (
+            "means",
+            Value::List(
+                means
+                    .iter()
+                    .map(|m| float_list(m))
+                    .collect::<Vec<_>>()
+                    .into(),
+            ),
+        ),
+        (
+            "covariance",
+            Value::List(
+                pooled
+                    .iter()
+                    .map(|r| float_list(r))
+                    .collect::<Vec<_>>()
+                    .into(),
+            ),
+        ),
         ("predicted", predicted),
         ("posterior", posterior_value),
         ("accuracy", Value::Float(correct as f64 / n as f64)),
         ("n", Value::Int(n as i64)),
-        ("method", Value::Str("Linear discriminant analysis; accuracy is on the rows the rule was fitted to".into())),
+        (
+            "method",
+            Value::Str(
+                "Linear discriminant analysis; accuracy is on the rows the rule was fitted to"
+                    .into(),
+            ),
+        ),
     ]))
 }
 
@@ -1998,17 +2151,35 @@ fn lda_predict(args: &[Value]) -> Result<Value> {
         Value::Record(m) | Value::Map(m) => m,
         _ => return Err(bad(func, "the first argument must be the result of lda()")),
     };
-    let field = |name: &str| model.get(name).ok_or_else(|| bad(func, &format!("the model has no `{name}`; pass the result of lda()")));
+    let field = |name: &str| {
+        model.get(name).ok_or_else(|| {
+            bad(
+                func,
+                &format!("the model has no `{name}`; pass the result of lda()"),
+            )
+        })
+    };
     let classes = labels(field("classes")?, func)?;
     let priors = numbers(field("priors")?, func)?;
     let means = rectangular(field("means")?, func)?;
     let covariance = rectangular(field("covariance")?, func)?;
     let points = rectangular(&args[1], func)?;
     if points[0].len() != means[0].len() {
-        return Err(bad(func, &format!("the model was fitted on {} variables; the new rows have {}", means[0].len(), points[0].len())));
+        return Err(bad(
+            func,
+            &format!(
+                "the model was fitted on {} variables; the new rows have {}",
+                means[0].len(),
+                points[0].len()
+            ),
+        ));
     }
-    let inverse = invert(&covariance).ok_or_else(|| bad(func, "the model's covariance is singular"))?;
+    let inverse =
+        invert(&covariance).ok_or_else(|| bad(func, "the model's covariance is singular"))?;
     let posterior = discriminate(&points, &priors, &means, &inverse);
     let (predicted, posterior_value) = classification(&classes, &posterior);
-    Ok(record(vec![("predicted", predicted), ("posterior", posterior_value)]))
+    Ok(record(vec![
+        ("predicted", predicted),
+        ("posterior", posterior_value),
+    ]))
 }

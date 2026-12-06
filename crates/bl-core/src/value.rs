@@ -271,7 +271,9 @@ pub fn canonical_code_key(val: &Value) -> Option<String> {
 fn values_match_code(val: &Value, code: &Value) -> bool {
     match (val, code) {
         (Value::Int(a), Value::Int(b)) => a == b,
-        (Value::Float(a), Value::Float(b)) => a.is_finite() && b.is_finite() && (a - b).abs() == 0.0,
+        (Value::Float(a), Value::Float(b)) => {
+            a.is_finite() && b.is_finite() && (a - b).abs() == 0.0
+        }
         (Value::Int(a), Value::Float(b)) | (Value::Float(b), Value::Int(a)) => {
             b.is_finite() && (*a as f64 - b).abs() == 0.0
         }

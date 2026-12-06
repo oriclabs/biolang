@@ -208,10 +208,15 @@ fn builtin_log2_ratios(args: Vec<Value>) -> Result<Value> {
             None,
         ));
     }
-    if tumor.iter().chain(normal.iter()).any(|&depth| depth + pseudocount <= 0.0) {
+    if tumor
+        .iter()
+        .chain(normal.iter())
+        .any(|&depth| depth + pseudocount <= 0.0)
+    {
         return Err(BioLangError::runtime(
             ErrorKind::TypeError,
-            "log2_ratios(): a bin has zero depth, so its ratio is undefined without a pseudocount".to_string(),
+            "log2_ratios(): a bin has zero depth, so its ratio is undefined without a pseudocount"
+                .to_string(),
             None,
         ));
     }
