@@ -38,6 +38,13 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `mantel_haenszel` (RBG CI + CMH chi² + Woolf homogeneity test), `diagnostic_accuracy`,
   `incidence_rate` (exact Poisson-chi² CI), `prevalence` (Wilson CI), `age_standardize`
   (Fay-Feuer gamma CI), `survey_mean`, `survey_prop`, and `table1` baseline characteristics.
+- **Regression for rates and overdispersed counts** (`glm`, held to R's `glm` and
+  `MASS::glm.nb` in `glm_count_conformance_tests.rs`): `{family: "poisson", exposure:
+  "person_years"}` fits a rate model with the follow-up as an offset (`offset` takes a
+  column that is already its log), and the new families `quasipoisson` and
+  `negative_binomial` handle counts more variable than Poisson allows. Count models
+  report rate ratios with confidence intervals, and the negative binomial reports theta
+  with its standard error.
 
 ### Changed
 
@@ -48,6 +55,9 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A misspelled `glm` option changed the model.** `{familly: "poisson"}` was ignored and
+  the default family is binomial, so a count model was fitted as a logistic one without
+  a word. An unknown option is now an error that lists the options.
 - **`describe()` reported the population standard deviation** (dividing by n), so its
   `std` column disagreed with `stdev()`, `col_stdev()`, R's `sd` and SPSS for the same
   column. It now divides by n - 1, and gives nil for a column with a single value.

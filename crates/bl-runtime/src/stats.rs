@@ -1,5 +1,5 @@
-use bl_core::value::RecordMap;
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::value::RecordMap;
 use bl_core::value::{Arity, Table, Value};
 use std::collections::HashMap;
 
@@ -1533,10 +1533,7 @@ fn nearest_option(given: &str, known: &[&str]) -> Option<String> {
         .map(|(candidate, _)| (*candidate).to_string())
 }
 
-fn inference_alternative(
-    options: Option<&RecordMap>,
-    function: &str,
-) -> Result<String> {
+fn inference_alternative(options: Option<&RecordMap>, function: &str) -> Result<String> {
     let raw = options
         .and_then(|values| values.get("alternative"))
         .and_then(Value::as_str)
@@ -2876,7 +2873,10 @@ fn parse_formula_text(text: &str, table: &Table, func: &str) -> Result<(String, 
             .filter(|c| c.as_str() != response)
             .cloned()
             .collect(),
-        Some(list) => list.split('+').map(|name| name.trim().to_string()).collect(),
+        Some(list) => list
+            .split('+')
+            .map(|name| name.trim().to_string())
+            .collect(),
     };
     if predictors.is_empty() || predictors.iter().any(|name| name.is_empty()) {
         return Err(bad(format!(
@@ -3037,7 +3037,10 @@ fn wants_exact(args: &[Value], func: &str) -> Result<bool> {
         None | Some(Value::Nil) => Ok(false),
         Some(Value::Record(options)) => Ok(matches!(options.get("exact"), Some(Value::Bool(true)))),
         Some(other) => Err(BioLangError::type_error(
-            format!("{func}() options must be a Record such as {{exact: true}}, got {}", other.type_of()),
+            format!(
+                "{func}() options must be a Record such as {{exact: true}}, got {}",
+                other.type_of()
+            ),
             None,
         )),
     }
@@ -3058,7 +3061,10 @@ fn builtin_spearman(args: Vec<Value>) -> Result<Value> {
         ("statistic", Value::Float(res.correlation)),
         ("pvalue", Value::Float(res.p_value)),
         ("p_value", Value::Float(res.p_value)),
-        ("p_value_method", Value::Str(if exact { "exact" } else { "large_sample" }.into())),
+        (
+            "p_value_method",
+            Value::Str(if exact { "exact" } else { "large_sample" }.into()),
+        ),
         ("n", Value::Int(res.n as i64)),
     ]))
 }
@@ -3074,7 +3080,10 @@ fn builtin_kendall(args: Vec<Value>) -> Result<Value> {
             .map_err(|e| BioLangError::type_error(format!("kendall(): {e}"), None))?;
     }
     Ok(make_record(vec![
-        ("p_value_method", Value::Str(if exact { "exact" } else { "large_sample" }.into())),
+        (
+            "p_value_method",
+            Value::Str(if exact { "exact" } else { "large_sample" }.into()),
+        ),
         ("coefficient", Value::Float(res.correlation)),
         ("statistic", Value::Float(res.correlation)),
         ("pvalue", Value::Float(res.p_value)),
@@ -3104,27 +3113,33 @@ fn builtin_kaplan_meier(args: Vec<Value>) -> Result<Value> {
             ))
         }
     };
-    let interval = match args.get(2) {
-        None | Some(Value::Nil) => "plain".to_string(),
-        Some(Value::Record(options)) => match options.get("interval") {
+    let interval =
+        match args.get(2) {
             None | Some(Value::Nil) => "plain".to_string(),
-            Some(Value::Str(kind)) => kind.to_string(),
-            Some(other) => {
-                return Err(BioLangError::type_error(
-                    format!("kaplan_meier() interval must be a Str, got {}", other.type_of()),
-                    None,
-                ))
-            }
-        },
-        Some(other) => {
-            return Err(BioLangError::type_error(
-                format!("kaplan_meier() options must be a Record such as {{interval: \"log\"}}, got {}", other.type_of()),
+            Some(Value::Record(options)) => match options.get("interval") {
+                None | Some(Value::Nil) => "plain".to_string(),
+                Some(Value::Str(kind)) => kind.to_string(),
+                Some(other) => {
+                    return Err(BioLangError::type_error(
+                        format!(
+                            "kaplan_meier() interval must be a Str, got {}",
+                            other.type_of()
+                        ),
+                        None,
+                    ))
+                }
+            },
+            Some(other) => return Err(BioLangError::type_error(
+                format!(
+                    "kaplan_meier() options must be a Record such as {{interval: \"log\"}}, got {}",
+                    other.type_of()
+                ),
                 None,
-            ))
-        }
-    };
-    let res = bl_core::bio_core::stats_ops::kaplan_meier_with_interval(&times, &events_val, &interval)
-        .map_err(|e| BioLangError::type_error(format!("kaplan_meier(): {e}"), None))?;
+            )),
+        };
+    let res =
+        bl_core::bio_core::stats_ops::kaplan_meier_with_interval(&times, &events_val, &interval)
+            .map_err(|e| BioLangError::type_error(format!("kaplan_meier(): {e}"), None))?;
     Ok(make_record(vec![
         ("interval", Value::Str(interval.clone().into())),
         (
@@ -3250,7 +3265,9 @@ fn builtin_cox_ph(args: Vec<Value>) -> Result<Value> {
         }
     }
     if time.is_empty() {
-        return Err(bad("cox_ph(): no subject has a time, an event and every covariate".into()));
+        return Err(bad(
+            "cox_ph(): no subject has a time, an event and every covariate".into(),
+        ));
     }
     let [rows_used, rows_dropped] = row_counts(time.len(), dropped);
     let res = bl_core::bio_core::stats_ops::cox_ph(&time, &event_val, &covariates)
@@ -3396,25 +3413,56 @@ fn builtin_trim_quality(args: Vec<Value>) -> Result<Value> {
 // ── GLM (Generalized Linear Model) ─────────────────────────────────────────
 
 fn builtin_glm(args: Vec<Value>) -> Result<Value> {
-    // glm(formula, table) or glm(formula, table, family)
-    let family = if args.len() >= 3 {
-        match &args[2] {
-            Value::Str(s) => s.as_str().to_string(),
-            Value::Record(map) => map
-                .get("family")
-                .and_then(|v| {
-                    if let Value::Str(s) = v {
-                        Some(s.clone())
-                    } else {
-                        None
+    // glm(formula, table), glm(formula, table, family) or
+    // glm(formula, table, {family, exposure, offset, conf_level})
+    let bad = |message: String| BioLangError::runtime(ErrorKind::TypeError, message, None);
+    let mut family = "binomial".to_string();
+    let mut exposure: Option<(String, bool)> = None; // (column, take its log)
+    let mut conf_level = 0.95;
+    match args.get(2) {
+        None => {}
+        Some(Value::Str(s)) => family = s.as_str().to_string(),
+        Some(Value::Record(options)) => {
+            for (key, value) in options.iter() {
+                match (key.as_str(), value) {
+                    ("family", Value::Str(s)) => family = s.as_str().to_string(),
+                    ("exposure" | "offset", Value::Str(column)) => {
+                        if exposure.is_some() {
+                            return Err(bad(
+                                "glm(): give exposure or offset, not both; exposure is the amount of follow-up and offset is its log".into(),
+                            ));
+                        }
+                        exposure = Some((column.as_str().to_string(), key == "exposure"));
                     }
-                })
-                .unwrap_or_else(|| "binomial".to_string()),
-            _ => "binomial".to_string(),
+                    ("conf_level", Value::Float(level)) if *level > 0.0 && *level < 1.0 => {
+                        conf_level = *level
+                    }
+                    ("family" | "exposure" | "offset", other) => {
+                        return Err(bad(format!(
+                            "glm(): option {key} must be Str, got {}",
+                            other.type_of()
+                        )))
+                    }
+                    ("conf_level", _) => {
+                        return Err(bad("glm(): conf_level must be a number between 0 and 1, such as 0.95".into()))
+                    }
+                    // A misspelled `family` used to be ignored, and the
+                    // default is binomial: a count model became a logistic one.
+                    _ => {
+                        return Err(bad(format!(
+                            "glm(): unknown option '{key}'; the options are family, exposure, offset and conf_level"
+                        )))
+                    }
+                }
+            }
         }
-    } else {
-        "binomial".to_string()
-    };
+        Some(other) => {
+            return Err(bad(format!(
+                "glm(): the third argument must be a family name or an options record, got {}",
+                other.type_of()
+            )))
+        }
+    }
 
     let (table, (response_col, predictor_cols)) = match (&args[0], &args[1]) {
         (Value::Formula(f), Value::Table(t)) => (t, parse_formula_columns(f, t)?),
@@ -3434,6 +3482,27 @@ fn builtin_glm(args: Vec<Value>) -> Result<Value> {
     if matches!(family.as_str(), "gaussian" | "linear") {
         // lm() reads the same columns and applies the same missing-value rule.
         return builtin_lm(args[..2].to_vec());
+    }
+    let count_family = match family.as_str() {
+        "poisson" => Some(crate::glm_count::Family::Poisson),
+        "quasipoisson" | "quasi_poisson" => Some(crate::glm_count::Family::QuasiPoisson),
+        "negative_binomial" | "negbin" | "nb" => Some(crate::glm_count::Family::NegativeBinomial),
+        _ => None,
+    };
+    if let Some(count_family) = count_family {
+        return glm_count(
+            table,
+            &response_col,
+            &predictor_cols,
+            exposure,
+            count_family,
+            conf_level,
+        );
+    }
+    if exposure.is_some() {
+        return Err(bad(format!(
+            "glm(): exposure and offset are for count models (poisson, quasipoisson, negative_binomial), not family '{family}'"
+        )));
     }
     let (y, x_matrix, dropped) = complete_model_rows(table, &response_col, &predictor_cols, "glm")?;
     let [rows_used, rows_dropped] = row_counts(y.len(), dropped);
@@ -3517,51 +3586,102 @@ fn builtin_glm(args: Vec<Value>) -> Result<Value> {
                 ]))
             }
         }
-        "poisson" => {
-            // Simple Poisson regression via IRLS
-            let res = poisson_regression(&y, &x_matrix)
-                .map_err(|e| BioLangError::runtime(ErrorKind::TypeError, e, None))?;
-
-            Ok(make_record(vec![
-                (
-                    "coefficients",
-                    Value::List(
-                        res.coefficients
-                            .into_iter()
-                            .map(Value::Float)
-                            .collect::<Vec<_>>()
-                            .into(),
-                    ),
-                ),
-                (
-                    "p_values",
-                    Value::List(
-                        res.p_values
-                            .into_iter()
-                            .map(Value::Float)
-                            .collect::<Vec<_>>()
-                            .into(),
-                    ),
-                ),
-                (
-                    "standard_errors",
-                    float_list(res.standard_errors.iter().copied()),
-                ),
-                ("deviance", Value::Float(res.family_statistic)),
-                ("aic", Value::Float(res.aic)),
-                ("converged", Value::Bool(res.converged)),
-                ("iterations", Value::Int(res.iterations as i64)),
-                ("family", Value::Str("poisson".into())),
-                rows_used,
-                rows_dropped,
-            ]))
-        }
         _ => Err(BioLangError::runtime(
             ErrorKind::TypeError,
-            format!("glm() unknown family '{family}'. Supported: binomial, gaussian, poisson"),
+            format!("glm() unknown family '{family}'. Supported: binomial, gaussian, poisson, quasipoisson, negative_binomial"),
             None,
         )),
     }
+}
+
+/// The count families of `glm()`: Poisson, quasi-Poisson and negative
+/// binomial, with the follow-up as an offset when one is named.
+fn glm_count(
+    table: &Table,
+    response: &str,
+    predictors: &[String],
+    exposure: Option<(String, bool)>,
+    family: crate::glm_count::Family,
+    conf_level: f64,
+) -> Result<Value> {
+    let bad = |message: String| BioLangError::runtime(ErrorKind::TypeError, message, None);
+    // The offset column rides along as a last predictor so that a row
+    // missing its follow-up is left out with the rest.
+    let mut columns = predictors.to_vec();
+    if let Some((column, _)) = &exposure {
+        if predictors.contains(column) || column == response {
+            return Err(bad(format!(
+                "glm(): '{column}' is in the formula and is also the exposure; it can be only one"
+            )));
+        }
+        columns.push(column.clone());
+    }
+    let (y, mut x, dropped) = complete_model_rows(table, response, &columns, "glm")?;
+    let offset = match &exposure {
+        None => None,
+        Some((column, take_log)) => {
+            let mut values = Vec::with_capacity(x.len());
+            for row in x.iter_mut() {
+                let value = row.pop().expect("the offset column was appended");
+                if *take_log {
+                    if value <= 0.0 {
+                        return Err(bad(format!(
+                            "glm(): exposure '{column}' must be positive; it holds {value}"
+                        )));
+                    }
+                    values.push(value.ln());
+                } else {
+                    values.push(value);
+                }
+            }
+            Some(values)
+        }
+    };
+    let fit = crate::glm_count::fit(&y, &x, offset.as_deref(), family, conf_level)
+        .map_err(|message| bad(format!("glm(): {message}")))?;
+    let optional = |value: Option<f64>| value.map_or(Value::Nil, Value::Float);
+    let mut terms = vec![Value::Str("(Intercept)".into())];
+    terms.extend(
+        predictors
+            .iter()
+            .map(|name| Value::Str(name.as_str().into())),
+    );
+    let [rows_used, rows_dropped] = row_counts(y.len(), dropped);
+    let mut fields = vec![
+        ("terms", Value::List(terms.into())),
+        ("coefficients", float_list(fit.coefficients.iter().copied())),
+        (
+            "standard_errors",
+            float_list(fit.standard_errors.iter().copied()),
+        ),
+        ("statistics", float_list(fit.statistics.iter().copied())),
+        ("p_values", float_list(fit.p_values.iter().copied())),
+        ("rate_ratios", float_list(fit.rate_ratios.iter().copied())),
+        (
+            "rate_ratio_lower",
+            float_list(fit.rate_ratio_lower.iter().copied()),
+        ),
+        (
+            "rate_ratio_upper",
+            float_list(fit.rate_ratio_upper.iter().copied()),
+        ),
+        ("conf_level", Value::Float(conf_level)),
+        ("deviance", Value::Float(fit.deviance)),
+        ("log_likelihood", optional(fit.log_likelihood)),
+        ("aic", optional(fit.aic)),
+        ("dispersion", Value::Float(fit.dispersion)),
+        ("df_residual", Value::Int(fit.df_residual as i64)),
+        ("converged", Value::Bool(fit.converged)),
+        ("iterations", Value::Int(fit.iterations as i64)),
+        ("family", Value::Str(family.name().into())),
+        rows_used,
+        rows_dropped,
+    ];
+    if let Some((theta, theta_se)) = fit.theta {
+        fields.push(("theta", Value::Float(theta)));
+        fields.push(("theta_se", Value::Float(theta_se)));
+    }
+    Ok(make_record(fields))
 }
 
 /// Multi-predictor logistic regression via IRLS.
@@ -4172,10 +4292,7 @@ fn builtin_qt(args: Vec<Value>) -> Result<Value> {
         ));
     }
     if p <= 0.0 || p >= 1.0 {
-        return Err(BioLangError::type_error(
-            "qt() p must be in (0, 1)",
-            None,
-        ));
+        return Err(BioLangError::type_error("qt() p must be in (0, 1)", None));
     }
     Ok(Value::Float(
         bl_core::bio_core::stats_ops::students_t_quantile(p, df),
