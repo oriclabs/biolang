@@ -568,9 +568,11 @@ fn attack_rates(args: &[Value]) -> Result<Value> {
                         "attack_rates(): conf_level must be a number between 0 and 1, such as 0.95"
                             .into(),
                     )),
-                    (other, _) => return Err(bad(format!(
+                    (other, _) => {
+                        return Err(bad(format!(
                         "attack_rates(): unknown option '{other}'; the only option is conf_level"
-                    ))),
+                    )))
+                    }
                 }
             }
         }

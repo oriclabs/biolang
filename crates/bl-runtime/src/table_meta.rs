@@ -6,9 +6,7 @@
 //! copy-on-write, and WASM-safe.
 
 use bl_core::error::{BioLangError, ErrorKind, Result};
-use bl_core::value::{
-    Arity, MeasureLevel, MissingSpec, RecordMap, Table, Value,
-};
+use bl_core::value::{Arity, MeasureLevel, MissingSpec, RecordMap, Table, Value};
 
 pub fn table_meta_builtin_list() -> Vec<(&'static str, Arity)> {
     vec![
@@ -183,7 +181,11 @@ fn parse_missing_item(val: &Value, func: &str) -> Result<MissingSpec> {
             end,
             inclusive,
         } => {
-            let hi = if *inclusive { *end } else { end.saturating_sub(1) };
+            let hi = if *inclusive {
+                *end
+            } else {
+                end.saturating_sub(1)
+            };
             let (low, high) = if *start <= hi {
                 (*start as f64, hi as f64)
             } else {
@@ -212,7 +214,11 @@ fn parse_missing_item(val: &Value, func: &str) -> Result<MissingSpec> {
                     ))
                 }
             };
-            let (low, high) = if low <= high { (low, high) } else { (high, low) };
+            let (low, high) = if low <= high {
+                (low, high)
+            } else {
+                (high, low)
+            };
             Ok(MissingSpec::Range { low, high })
         }
         other => Err(BioLangError::type_error(
@@ -311,9 +317,7 @@ fn builtin_codebook(args: Vec<Value>) -> Result<Value> {
 
     for (ci, col) in table.columns.iter().enumerate() {
         let cm = table.col_meta(col);
-        let label = cm
-            .and_then(|m| m.label.clone())
-            .unwrap_or_default();
+        let label = cm.and_then(|m| m.label.clone()).unwrap_or_default();
         let measure = cm
             .and_then(|m| m.measure.map(|lv| lv.as_str()))
             .unwrap_or_else(|| match dtypes[ci] {
@@ -512,7 +516,8 @@ mod tests {
 
         // Without missing-code awareness, mean(120, 140, 999, 110, 130) would be 299.8!
         // With 999 declared missing, mean(120, 140, 110, 130) MUST be 125.0.
-        let mean = call_table_builtin("col_mean", vec![t.clone(), Value::Str("sbp".into())]).unwrap();
+        let mean =
+            call_table_builtin("col_mean", vec![t.clone(), Value::Str("sbp".into())]).unwrap();
         match mean {
             Value::Float(v) => assert!((v - 125.0).abs() < 1e-9, "got {v}"),
             other => panic!("expected Float, got {other:?}"),
@@ -600,7 +605,11 @@ mod tests {
         .unwrap();
         let renamed = call_table_builtin(
             "rename",
-            vec![selected, Value::Str("sbp".into()), Value::Str("bp_sys".into())],
+            vec![
+                selected,
+                Value::Str("sbp".into()),
+                Value::Str("bp_sys".into()),
+            ],
         )
         .unwrap();
         let mean =

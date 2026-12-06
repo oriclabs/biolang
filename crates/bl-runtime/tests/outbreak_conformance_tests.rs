@@ -218,7 +218,10 @@ fn monthly_curves_and_a_wider_range() {
 ",
         line_list()
     );
-    assert_eq!(ints(&format!("{monthly}col_values(c, \"count\")")), [0, 116, 21]);
+    assert_eq!(
+        ints(&format!("{monthly}col_values(c, \"count\")")),
+        [0, 116, 21]
+    );
     assert_eq!(
         strs(&format!("{monthly}col_values(c, \"label\")")),
         ["2025-11", "2025-12", "2026-01"]

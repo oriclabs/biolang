@@ -23,7 +23,10 @@ fn book() -> String {
 }
 
 fn column(options: &str, name: &str) -> Vec<Value> {
-    match run(&format!("col_values(read_excel(\"{}\"{options}), \"{name}\")", book())) {
+    match run(&format!(
+        "col_values(read_excel(\"{}\"{options}), \"{name}\")",
+        book()
+    )) {
         Value::List(items) => items.iter().cloned().collect(),
         other => panic!("{name}: not a list: {other}"),
     }
@@ -46,8 +49,14 @@ fn the_first_sheet_reads_as_readxl_reads_it() {
         run(&format!("colnames(read_excel(\"{}\"))", book())).to_string(),
         "[id, onset, age, sex, ill, note, seen]"
     );
-    assert_eq!(run(&format!("nrow(read_excel(\"{}\"))", book())), Value::Int(8));
-    assert_eq!(column("", "id"), (1..=8).map(Value::Int).collect::<Vec<_>>());
+    assert_eq!(
+        run(&format!("nrow(read_excel(\"{}\"))", book())),
+        Value::Int(8)
+    );
+    assert_eq!(
+        column("", "id"),
+        (1..=8).map(Value::Int).collect::<Vec<_>>()
+    );
     // A date column with no times is dates; one with times keeps them.
     assert_eq!(
         column("", "onset"),
@@ -129,7 +138,10 @@ fn a_sheet_is_chosen_by_name_or_position() {
 
 #[test]
 fn rows_can_be_skipped_and_the_header_left_off() {
-    let table = format!("read_excel(\"{}\", {{sheet: \"labs\", header: false}})", book());
+    let table = format!(
+        "read_excel(\"{}\", {{sheet: \"labs\", header: false}})",
+        book()
+    );
     assert_eq!(
         run(&format!("colnames({table})")).to_string(),
         "[column_1, column_2, column_3]"
@@ -145,7 +157,10 @@ fn rows_can_be_skipped_and_the_header_left_off() {
 #[test]
 fn a_missing_sheet_lists_the_sheets() {
     let message = error_of(&format!("read_excel(\"{}\", {{sheet: \"lab\"}})", book()));
-    assert!(message.contains("'lab'") && message.contains("cases, labs"), "{message}");
+    assert!(
+        message.contains("'lab'") && message.contains("cases, labs"),
+        "{message}"
+    );
     let message = error_of(&format!("read_excel(\"{}\", {{sheet: 3}})", book()));
     assert!(message.contains("2 sheet"), "{message}");
 }
@@ -160,5 +175,8 @@ fn a_file_that_is_not_a_spreadsheet_says_so() {
 #[test]
 fn an_unknown_option_is_an_error() {
     let message = error_of(&format!("read_excel(\"{}\", {{sheets: \"labs\"}})", book()));
-    assert!(message.contains("sheets") && message.contains("sheet, skip and header"), "{message}");
+    assert!(
+        message.contains("sheets") && message.contains("sheet, skip and header"),
+        "{message}"
+    );
 }

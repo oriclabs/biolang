@@ -16,10 +16,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 pub fn stat_formats_builtin_list() -> Vec<(&'static str, Arity)> {
-    vec![
-        ("read_sav", Arity::Exact(1)),
-        ("read_dta", Arity::Exact(1)),
-    ]
+    vec![("read_sav", Arity::Exact(1)), ("read_dta", Arity::Exact(1))]
 }
 
 pub fn is_stat_formats_builtin(name: &str) -> bool {
@@ -102,7 +99,12 @@ impl<'a> Cursor<'a> {
     }
 
     fn ensure(&self, n: usize, ctx: &str) -> Result<()> {
-        if self.pos.checked_add(n).map(|end| end <= self.data.len()).unwrap_or(false) {
+        if self
+            .pos
+            .checked_add(n)
+            .map(|end| end <= self.data.len())
+            .unwrap_or(false)
+        {
             Ok(())
         } else {
             Err(BioLangError::runtime(
@@ -324,7 +326,11 @@ pub fn parse_sav_bytes(bytes: &[u8]) -> Result<Table> {
                         cur.skip(padded - lbl_len, "read_sav")?;
                     }
                     let txt = decode_text(raw);
-                    if txt.is_empty() { None } else { Some(txt) }
+                    if txt.is_empty() {
+                        None
+                    } else {
+                        Some(txt)
+                    }
                 } else {
                     None
                 };
@@ -339,12 +345,17 @@ pub fn parse_sav_bytes(bytes: &[u8]) -> Result<Table> {
                     }
                     if var_type == 0 {
                         let to_f = |b: [u8; 8]| -> f64 {
-                            if le { f64::from_le_bytes(b) } else { f64::from_be_bytes(b) }
+                            if le {
+                                f64::from_le_bytes(b)
+                            } else {
+                                f64::from_be_bytes(b)
+                            }
                         };
                         match n_missing {
                             1..=3 => {
                                 for b in raw_mv {
-                                    missing_values.push(MissingSpec::Value(number_to_value(to_f(b))));
+                                    missing_values
+                                        .push(MissingSpec::Value(number_to_value(to_f(b))));
                                 }
                             }
                             -2 if raw_mv.len() >= 2 => {
@@ -491,7 +502,8 @@ pub fn parse_sav_bytes(bytes: &[u8]) -> Result<Table> {
                         for pair in text.split('\t') {
                             if let Some((short, len_s)) = pair.split_once('=') {
                                 if let Ok(len) = len_s.trim().parse::<usize>() {
-                                    very_long_strings.insert(short.trim().to_ascii_uppercase(), len);
+                                    very_long_strings
+                                        .insert(short.trim().to_ascii_uppercase(), len);
                                 }
                             }
                         }
@@ -500,24 +512,37 @@ pub fn parse_sav_bytes(bytes: &[u8]) -> Result<Table> {
                         // Long string value labels
                         let mut pcur = Cursor::new(payload, le);
                         while pcur.remaining() >= 4 {
-                            let Ok(vname_len) = pcur.read_i32("read_sav") else { break };
+                            let Ok(vname_len) = pcur.read_i32("read_sav") else {
+                                break;
+                            };
                             if vname_len <= 0 {
                                 break;
                             }
-                            let Ok(vname_bytes) = pcur.read_bytes(vname_len as usize, "read_sav") else {
+                            let Ok(vname_bytes) = pcur.read_bytes(vname_len as usize, "read_sav")
+                            else {
                                 break;
                             };
                             let vname = decode_text(vname_bytes);
-                            let Ok(_width) = pcur.read_i32("read_sav") else { break };
-                            let Ok(n_labels) = pcur.read_i32("read_sav") else { break };
+                            let Ok(_width) = pcur.read_i32("read_sav") else {
+                                break;
+                            };
+                            let Ok(n_labels) = pcur.read_i32("read_sav") else {
+                                break;
+                            };
                             let mut map = ValueLabelMap::new();
                             for _ in 0..n_labels.max(0) {
-                                let Ok(vlen) = pcur.read_i32("read_sav") else { break };
-                                let Ok(vb) = pcur.read_bytes(vlen.max(0) as usize, "read_sav") else {
+                                let Ok(vlen) = pcur.read_i32("read_sav") else {
                                     break;
                                 };
-                                let Ok(llen) = pcur.read_i32("read_sav") else { break };
-                                let Ok(lb) = pcur.read_bytes(llen.max(0) as usize, "read_sav") else {
+                                let Ok(vb) = pcur.read_bytes(vlen.max(0) as usize, "read_sav")
+                                else {
+                                    break;
+                                };
+                                let Ok(llen) = pcur.read_i32("read_sav") else {
+                                    break;
+                                };
+                                let Ok(lb) = pcur.read_bytes(llen.max(0) as usize, "read_sav")
+                                else {
                                     break;
                                 };
                                 map.insert(decode_text(vb), decode_text(lb));
@@ -538,7 +563,10 @@ pub fn parse_sav_bytes(bytes: &[u8]) -> Result<Table> {
             other => {
                 return Err(BioLangError::runtime(
                     ErrorKind::IOError,
-                    format!("read_sav(): unexpected SPSS record type {other} at offset {}", cur.pos - 4),
+                    format!(
+                        "read_sav(): unexpected SPSS record type {other} at offset {}",
+                        cur.pos - 4
+                    ),
                     None,
                 ));
             }
@@ -645,8 +673,25 @@ pub fn parse_sav_bytes(bytes: &[u8]) -> Result<Table> {
     let raw_data = &bytes[cur.pos..];
     let decoded_rows = match compression {
         0 => decode_sav_uncompressed(raw_data, le, case_slots, ncases, sysmis, &logical_cols)?,
-        1 => decode_sav_bytecode(raw_data, le, bias, case_slots, ncases, sysmis, &logical_cols)?,
-        2 => decode_sav_zlib(bytes, cur.pos, le, bias, case_slots, ncases, sysmis, &logical_cols)?,
+        1 => decode_sav_bytecode(
+            raw_data,
+            le,
+            bias,
+            case_slots,
+            ncases,
+            sysmis,
+            &logical_cols,
+        )?,
+        2 => decode_sav_zlib(
+            bytes,
+            cur.pos,
+            le,
+            bias,
+            case_slots,
+            ncases,
+            sysmis,
+            &logical_cols,
+        )?,
         other => {
             return Err(BioLangError::runtime(
                 ErrorKind::IOError,
@@ -726,7 +771,10 @@ impl Temporal {
     /// From a Stata display format. Weekly, monthly, quarterly and yearly
     /// formats count other units and stay numbers.
     fn from_stata_format(format: &str) -> Option<Temporal> {
-        let format = format.trim().trim_start_matches('%').trim_start_matches('-');
+        let format = format
+            .trim()
+            .trim_start_matches('%')
+            .trim_start_matches('-');
         if format.starts_with("td") || format.starts_with('d') {
             Some(Temporal::StataDate)
         } else if format.starts_with("tc") || format.starts_with("tC") {
@@ -746,13 +794,19 @@ impl Temporal {
             Temporal::SpssDate | Temporal::SpssDateTime => {
                 let total = (x * 1000.0).round();
                 let day = (total / 86_400_000.0).floor();
-                (day as i64 + SPSS_EPOCH_DAYS, (total - day * 86_400_000.0) as i64)
+                (
+                    day as i64 + SPSS_EPOCH_DAYS,
+                    (total - day * 86_400_000.0) as i64,
+                )
             }
             Temporal::StataDate => (x.floor() as i64 + STATA_EPOCH_DAYS, 0),
             Temporal::StataDateTime => {
                 let total = x.round();
                 let day = (total / 86_400_000.0).floor();
-                (day as i64 + STATA_EPOCH_DAYS, (total - day * 86_400_000.0) as i64)
+                (
+                    day as i64 + STATA_EPOCH_DAYS,
+                    (total - day * 86_400_000.0) as i64,
+                )
             }
         };
         let (year, month, day) = civil_from_days(days);
@@ -787,7 +841,11 @@ fn civil_from_days(days: i64) -> (i64, u32, u32) {
     let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
     let shifted_month = (5 * day_of_year + 2) / 153;
     let day = (day_of_year - (153 * shifted_month + 2) / 5 + 1) as u32;
-    let month = if shifted_month < 10 { shifted_month + 3 } else { shifted_month - 9 } as u32;
+    let month = if shifted_month < 10 {
+        shifted_month + 3
+    } else {
+        shifted_month - 9
+    } as u32;
     let year = year_of_era + era * 400 + i64::from(month <= 2);
     (year, month, day)
 }
@@ -916,7 +974,11 @@ fn decode_sav_bytecode(
     if case_slots == 0 {
         return Ok(Vec::new());
     }
-    let target_rows = if ncases >= 0 { Some(ncases as usize) } else { None };
+    let target_rows = if ncases >= 0 {
+        Some(ncases as usize)
+    } else {
+        None
+    };
     let mut rows = Vec::with_capacity(target_rows.unwrap_or(0));
     let mut cells = vec![SavSlotCell::Numeric(None); case_slots];
     let mut slot_pos = 0usize;
@@ -1069,7 +1131,12 @@ fn find_tag(haystack: &[u8], tag: &[u8], start: usize) -> Option<usize> {
         .map(|rel| start + rel)
 }
 
-fn extract_tag_slice<'a>(bytes: &'a [u8], open: &[u8], close: &[u8], start: usize) -> Result<&'a [u8]> {
+fn extract_tag_slice<'a>(
+    bytes: &'a [u8],
+    open: &[u8],
+    close: &[u8],
+    start: usize,
+) -> Result<&'a [u8]> {
     let open_ix = find_tag(bytes, open, start).ok_or_else(|| {
         BioLangError::runtime(
             ErrorKind::IOError,
@@ -1081,7 +1148,10 @@ fn extract_tag_slice<'a>(bytes: &'a [u8], open: &[u8], close: &[u8], start: usiz
     let close_ix = find_tag(bytes, close, body_start).ok_or_else(|| {
         BioLangError::runtime(
             ErrorKind::IOError,
-            format!("read_dta(): missing closing tag {}", String::from_utf8_lossy(close)),
+            format!(
+                "read_dta(): missing closing tag {}",
+                String::from_utf8_lossy(close)
+            ),
             None,
         )
     })?;
@@ -1089,15 +1159,27 @@ fn extract_tag_slice<'a>(bytes: &'a [u8], open: &[u8], close: &[u8], start: usiz
 }
 
 fn dta_byte_val(v: i8) -> Value {
-    if v >= 101 { Value::Nil } else { Value::Int(v as i64) }
+    if v >= 101 {
+        Value::Nil
+    } else {
+        Value::Int(v as i64)
+    }
 }
 
 fn dta_int_val(v: i16) -> Value {
-    if v >= 32741 { Value::Nil } else { Value::Int(v as i64) }
+    if v >= 32741 {
+        Value::Nil
+    } else {
+        Value::Int(v as i64)
+    }
 }
 
 fn dta_long_val(v: i32) -> Value {
-    if v >= 2_147_483_621 { Value::Nil } else { Value::Int(v as i64) }
+    if v >= 2_147_483_621 {
+        Value::Nil
+    } else {
+        Value::Int(v as i64)
+    }
 }
 
 fn dta_float_val(v: f32) -> Value {
@@ -1160,12 +1242,19 @@ fn parse_dta_modern(bytes: &[u8]) -> Result<Table> {
     if !matches!(release, 117 | 118 | 119) {
         return Err(BioLangError::runtime(
             ErrorKind::IOError,
-            format!("read_dta(): unsupported XML Stata release {release} (expected 117, 118, or 119)"),
+            format!(
+                "read_dta(): unsupported XML Stata release {release} (expected 117, 118, or 119)"
+            ),
             None,
         ));
     }
 
-    let bo_str = decode_text(extract_tag_slice(header, b"<byteorder>", b"</byteorder>", 0)?);
+    let bo_str = decode_text(extract_tag_slice(
+        header,
+        b"<byteorder>",
+        b"</byteorder>",
+        0,
+    )?);
     let le = match bo_str.as_str() {
         "LSF" => true,
         "MSF" => false,
@@ -1204,7 +1293,11 @@ fn parse_dta_modern(bytes: &[u8]) -> Result<Table> {
         };
         let raw = lcur.read_bytes(len.min(lcur.remaining()), "read_dta")?;
         let s = decode_text(raw);
-        if s.is_empty() { None } else { Some(s) }
+        if s.is_empty() {
+            None
+        } else {
+            Some(s)
+        }
     } else {
         None
     };
@@ -1389,7 +1482,11 @@ fn parse_dta_classic(bytes: &[u8]) -> Result<Table> {
     let nvar = cur.read_u16("read_dta")? as usize;
     let nobs = cur.read_u32("read_dta")? as usize;
     let ds_lbl = decode_text(cur.read_bytes(81, "read_dta")?);
-    let dataset_label = if ds_lbl.is_empty() { None } else { Some(ds_lbl) };
+    let dataset_label = if ds_lbl.is_empty() {
+        None
+    } else {
+        Some(ds_lbl)
+    };
     let _timestamp = cur.read_bytes(18, "read_dta")?;
 
     let mut var_types_u8 = Vec::with_capacity(nvar);
@@ -1507,13 +1604,16 @@ fn build_dta_meta(
     for i in 0..col_names.len() {
         let vl = col_lbl_names
             .get(i)
-            .and_then(|ln| if ln.is_empty() { None } else { label_tables.get(ln) })
+            .and_then(|ln| {
+                if ln.is_empty() {
+                    None
+                } else {
+                    label_tables.get(ln)
+                }
+            })
             .cloned()
             .unwrap_or_default();
-        let is_numeric = matches!(
-            var_types.get(i).copied().unwrap_or(0),
-            65526..=65530
-        );
+        let is_numeric = matches!(var_types.get(i).copied().unwrap_or(0), 65526..=65530);
         let measure = if !vl.is_empty() || !is_numeric {
             Some(MeasureLevel::Nominal)
         } else {
@@ -1672,8 +1772,14 @@ mod tests {
         let sex_meta = tbl.col_meta("sex").unwrap();
         assert_eq!(sex_meta.label.as_deref(), Some("Respondent Sex"));
         assert_eq!(sex_meta.measure, Some(MeasureLevel::Nominal));
-        assert_eq!(sex_meta.value_labels.get("1").map(String::as_str), Some("Male"));
-        assert_eq!(sex_meta.value_labels.get("2").map(String::as_str), Some("Female"));
+        assert_eq!(
+            sex_meta.value_labels.get("1").map(String::as_str),
+            Some("Male")
+        );
+        assert_eq!(
+            sex_meta.value_labels.get("2").map(String::as_str),
+            Some("Female")
+        );
 
         let age_meta = tbl.col_meta("age_years").unwrap();
         assert_eq!(age_meta.label.as_deref(), Some("Age in years"));
@@ -1741,7 +1847,11 @@ mod tests {
 
         // <variable_labels> (321 bytes each)
         buf.extend_from_slice(b"<variable_labels>");
-        for vlbl in ["Vaccination status", "Body mass index (kg/m2)", "Region code"] {
+        for vlbl in [
+            "Vaccination status",
+            "Body mass index (kg/m2)",
+            "Region code",
+        ] {
             let mut slot = [0u8; 321];
             slot[..vlbl.len()].copy_from_slice(vlbl.as_bytes());
             buf.extend_from_slice(&slot);

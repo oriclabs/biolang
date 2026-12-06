@@ -86,7 +86,10 @@ fn as_nonneg_f64(val: &Value, func: &str, label: &str) -> Result<f64> {
         Value::Float(f) if f.is_finite() => *f,
         other => {
             return Err(BioLangError::type_error(
-                format!("{func}(): {label} must be a number, got {}", other.type_of()),
+                format!(
+                    "{func}(): {label} must be a number, got {}",
+                    other.type_of()
+                ),
                 None,
             ))
         }
@@ -106,7 +109,10 @@ fn as_f64(val: &Value, func: &str, label: &str) -> Result<f64> {
         Value::Int(n) => Ok(*n as f64),
         Value::Float(f) if f.is_finite() => Ok(*f),
         other => Err(BioLangError::type_error(
-            format!("{func}(): {label} must be a number, got {}", other.type_of()),
+            format!(
+                "{func}(): {label} must be a number, got {}",
+                other.type_of()
+            ),
             None,
         )),
     }
@@ -119,7 +125,10 @@ fn as_f64_list(val: &Value, func: &str, label: &str) -> Result<Vec<f64>> {
             .map(|v| as_f64(v, func, label))
             .collect::<Result<Vec<_>>>(),
         other => Err(BioLangError::type_error(
-            format!("{func}(): {label} must be a List of numbers, got {}", other.type_of()),
+            format!(
+                "{func}(): {label} must be a List of numbers, got {}",
+                other.type_of()
+            ),
             None,
         )),
     }
@@ -428,12 +437,7 @@ fn builtin_mantel_haenszel(args: Vec<Value>) -> Result<Value> {
         let corr_num = (cmh_num.abs() - 0.5).max(0.0);
         let x2_corr = (corr_num * corr_num) / cmh_var;
         let x2_raw = (cmh_num * cmh_num) / cmh_var;
-        (
-            x2_corr,
-            chi2_sf(x2_corr, 1.0),
-            x2_raw,
-            chi2_sf(x2_raw, 1.0),
-        )
+        (x2_corr, chi2_sf(x2_corr, 1.0), x2_raw, chi2_sf(x2_raw, 1.0))
     } else {
         (0.0, 1.0, 0.0, 1.0)
     };
@@ -496,7 +500,10 @@ fn wilson_ci(k: f64, n: f64, z: f64) -> (f64, f64) {
     let denom = 1.0 + z2 / n;
     let center = (p + z2 / (2.0 * n)) / denom;
     let half = (z / denom) * ((p * (1.0 - p) / n) + z2 / (4.0 * n * n)).sqrt();
-    ((center - half).clamp(0.0, 1.0), (center + half).clamp(0.0, 1.0))
+    (
+        (center - half).clamp(0.0, 1.0),
+        (center + half).clamp(0.0, 1.0),
+    )
 }
 
 fn builtin_diagnostic_accuracy(args: Vec<Value>) -> Result<Value> {
@@ -639,7 +646,9 @@ fn builtin_prevalence(args: Vec<Value>) -> Result<Value> {
     if total <= 0.0 || cases > total {
         return Err(BioLangError::runtime(
             ErrorKind::TypeError,
-            format!("prevalence(): require 0 <= cases <= total and total > 0 (got {cases}/{total})"),
+            format!(
+                "prevalence(): require 0 <= cases <= total and total > 0 (got {cases}/{total})"
+            ),
             None,
         ));
     }
@@ -742,7 +751,12 @@ fn builtin_age_standardize(args: Vec<Value>) -> Result<Value> {
 // 9. survey_mean(values, weights, [conf_level]) & survey_prop(...)
 // ---------------------------------------------------------------------------
 
-fn weighted_survey_stats(values: &[f64], weights: &[f64], conf: f64, func: &str) -> Result<RecordMap> {
+fn weighted_survey_stats(
+    values: &[f64],
+    weights: &[f64],
+    conf: f64,
+    func: &str,
+) -> Result<RecordMap> {
     if values.is_empty() || values.len() != weights.len() {
         return Err(BioLangError::runtime(
             ErrorKind::TypeError,
@@ -767,12 +781,7 @@ fn weighted_survey_stats(values: &[f64], weights: &[f64], conf: f64, func: &str)
     }
     let n = values.len() as f64;
     let w_sq_sum: f64 = weights.iter().map(|w| w * w).sum();
-    let mean = values
-        .iter()
-        .zip(weights)
-        .map(|(x, w)| x * w)
-        .sum::<f64>()
-        / w_sum;
+    let mean = values.iter().zip(weights).map(|(x, w)| x * w).sum::<f64>() / w_sum;
 
     // Taylor linearization variance of Hajek ratio estimator (matches R survey::svymean with ids=~1):
     // var = (n / (n - 1)) * sum( (w_i * (x_i - mean) / sum_w)^2 )
@@ -870,7 +879,10 @@ fn builtin_table1(args: Vec<Value>) -> Result<Value> {
         Value::Table(t) => t,
         other => {
             return Err(BioLangError::type_error(
-                format!("table1(): first argument must be a Table, got {}", other.type_of()),
+                format!(
+                    "table1(): first argument must be a Table, got {}",
+                    other.type_of()
+                ),
                 None,
             ))
         }
@@ -926,7 +938,10 @@ fn builtin_table1(args: Vec<Value>) -> Result<Value> {
             }
             other => {
                 return Err(BioLangError::type_error(
-                    format!("table1(): vars must be a List of Str, got {}", other.type_of()),
+                    format!(
+                        "table1(): vars must be a List of Str, got {}",
+                        other.type_of()
+                    ),
                     None,
                 ))
             }
@@ -970,10 +985,7 @@ fn builtin_table1(args: Vec<Value>) -> Result<Value> {
 
     let mut out_rows: Vec<Vec<Value>> = Vec::new();
     // Row 0: sample sizes
-    let mut n_row = vec![
-        Value::Str("n".into()),
-        Value::Str(total_n.to_string()),
-    ];
+    let mut n_row = vec![Value::Str("n".into()), Value::Str(total_n.to_string())];
     for g in &group_names {
         n_row.push(Value::Str(groups[g].len().to_string()));
     }
@@ -1000,7 +1012,9 @@ fn builtin_table1(args: Vec<Value>) -> Result<Value> {
         let is_numeric = !forced_categorical
             && tbl.rows.iter().any(|r| {
                 r.get(col_ix)
-                    .map(|v| !tbl.is_missing(col_ix, v) && matches!(v, Value::Int(_) | Value::Float(_)))
+                    .map(|v| {
+                        !tbl.is_missing(col_ix, v) && matches!(v, Value::Int(_) | Value::Float(_))
+                    })
                     .unwrap_or(false)
             })
             && tbl.rows.iter().all(|r| match r.get(col_ix) {
@@ -1029,7 +1043,8 @@ fn builtin_table1(args: Vec<Value>) -> Result<Value> {
             };
             let all_indices: Vec<usize> = groups.values().flatten().copied().collect();
             let all_vals = extract(&all_indices);
-            let group_vecs: Vec<Vec<f64>> = group_names.iter().map(|g| extract(&groups[g])).collect();
+            let group_vecs: Vec<Vec<f64>> =
+                group_names.iter().map(|g| extract(&groups[g])).collect();
             let p_str = match numeric_group_pvalue(&group_vecs) {
                 Some(p) => format_p(p),
                 None => String::new(),
@@ -1299,7 +1314,12 @@ mod tests {
         // 95% CI = (1.7666028, 8.4215598)
         let res = call_epi_builtin(
             "odds_ratio",
-            vec![Value::Int(30), Value::Int(70), Value::Int(10), Value::Int(90)],
+            vec![
+                Value::Int(30),
+                Value::Int(70),
+                Value::Int(10),
+                Value::Int(90),
+            ],
         )
         .unwrap();
         assert!((rec_f(&res, "odds_ratio") - 3.857142857).abs() < 1e-6);
@@ -1311,7 +1331,12 @@ mod tests {
         // 95% CI = (1.5508297, 5.8033451)
         let rr = call_epi_builtin(
             "risk_ratio",
-            vec![Value::Int(30), Value::Int(70), Value::Int(10), Value::Int(90)],
+            vec![
+                Value::Int(30),
+                Value::Int(70),
+                Value::Int(10),
+                Value::Int(90),
+            ],
         )
         .unwrap();
         assert!((rec_f(&rr, "risk_ratio") - 3.0).abs() < 1e-9);
@@ -1330,7 +1355,12 @@ mod tests {
         // Attributable risk: RD = 0.20, AFE = 2/3, NNT = 5.0
         let ar = call_epi_builtin(
             "attributable_risk",
-            vec![Value::Int(30), Value::Int(70), Value::Int(10), Value::Int(90)],
+            vec![
+                Value::Int(30),
+                Value::Int(70),
+                Value::Int(10),
+                Value::Int(90),
+            ],
         )
         .unwrap();
         assert!((rec_f(&ar, "risk_diff") - 0.20).abs() < 1e-9);
@@ -1348,12 +1378,60 @@ mod tests {
         //   Mantel-Haenszel X-squared = 1.4269, df = 1, p-value = 0.2323
         let ucb = Value::List(
             vec![
-                Value::List(vec![Value::Int(512), Value::Int(313), Value::Int(89), Value::Int(19)].into()),
-                Value::List(vec![Value::Int(353), Value::Int(207), Value::Int(17), Value::Int(8)].into()),
-                Value::List(vec![Value::Int(120), Value::Int(205), Value::Int(202), Value::Int(391)].into()),
-                Value::List(vec![Value::Int(138), Value::Int(279), Value::Int(131), Value::Int(244)].into()),
-                Value::List(vec![Value::Int(53), Value::Int(138), Value::Int(94), Value::Int(299)].into()),
-                Value::List(vec![Value::Int(22), Value::Int(351), Value::Int(24), Value::Int(317)].into()),
+                Value::List(
+                    vec![
+                        Value::Int(512),
+                        Value::Int(313),
+                        Value::Int(89),
+                        Value::Int(19),
+                    ]
+                    .into(),
+                ),
+                Value::List(
+                    vec![
+                        Value::Int(353),
+                        Value::Int(207),
+                        Value::Int(17),
+                        Value::Int(8),
+                    ]
+                    .into(),
+                ),
+                Value::List(
+                    vec![
+                        Value::Int(120),
+                        Value::Int(205),
+                        Value::Int(202),
+                        Value::Int(391),
+                    ]
+                    .into(),
+                ),
+                Value::List(
+                    vec![
+                        Value::Int(138),
+                        Value::Int(279),
+                        Value::Int(131),
+                        Value::Int(244),
+                    ]
+                    .into(),
+                ),
+                Value::List(
+                    vec![
+                        Value::Int(53),
+                        Value::Int(138),
+                        Value::Int(94),
+                        Value::Int(299),
+                    ]
+                    .into(),
+                ),
+                Value::List(
+                    vec![
+                        Value::Int(22),
+                        Value::Int(351),
+                        Value::Int(24),
+                        Value::Int(317),
+                    ]
+                    .into(),
+                ),
             ]
             .into(),
         );
@@ -1370,7 +1448,12 @@ mod tests {
         // TP=80, FP=20, FN=10, TN=90 => sens=8/9, spec=9/11, ppv=0.8, npv=0.9
         let dx = call_epi_builtin(
             "diagnostic_accuracy",
-            vec![Value::Int(80), Value::Int(20), Value::Int(10), Value::Int(90)],
+            vec![
+                Value::Int(80),
+                Value::Int(20),
+                Value::Int(10),
+                Value::Int(90),
+            ],
         )
         .unwrap();
         assert!((rec_f(&dx, "sensitivity") - (80.0 / 90.0)).abs() < 1e-9);
@@ -1396,8 +1479,12 @@ mod tests {
             "age_standardize",
             vec![
                 Value::List(vec![Value::Int(10), Value::Int(30), Value::Int(60)].into()),
-                Value::List(vec![Value::Int(10_000), Value::Int(10_000), Value::Int(10_000)].into()),
-                Value::List(vec![Value::Int(50_000), Value::Int(30_000), Value::Int(20_000)].into()),
+                Value::List(
+                    vec![Value::Int(10_000), Value::Int(10_000), Value::Int(10_000)].into(),
+                ),
+                Value::List(
+                    vec![Value::Int(50_000), Value::Int(30_000), Value::Int(20_000)].into(),
+                ),
                 Value::Int(100_000),
             ],
         )
@@ -1410,7 +1497,9 @@ mod tests {
         let sm = call_epi_builtin(
             "survey_mean",
             vec![
-                Value::List(vec![Value::Float(10.0), Value::Float(20.0), Value::Float(30.0)].into()),
+                Value::List(
+                    vec![Value::Float(10.0), Value::Float(20.0), Value::Float(30.0)].into(),
+                ),
                 Value::List(vec![Value::Float(1.0), Value::Float(2.0), Value::Float(1.0)].into()),
             ],
         )
@@ -1429,8 +1518,18 @@ mod tests {
         let sp = call_epi_builtin(
             "survey_prop",
             vec![
-                Value::List(vec![Value::Int(1), Value::Int(0), Value::Int(1), Value::Int(0)].into()),
-                Value::List(vec![Value::Float(2.0), Value::Float(1.0), Value::Float(1.0), Value::Float(2.0)].into()),
+                Value::List(
+                    vec![Value::Int(1), Value::Int(0), Value::Int(1), Value::Int(0)].into(),
+                ),
+                Value::List(
+                    vec![
+                        Value::Float(2.0),
+                        Value::Float(1.0),
+                        Value::Float(1.0),
+                        Value::Float(2.0),
+                    ]
+                    .into(),
+                ),
             ],
         )
         .unwrap();
@@ -1441,18 +1540,37 @@ mod tests {
         let tbl = Table::new(
             vec!["arm".into(), "age".into(), "sex".into()],
             vec![
-                vec![Value::Str("case".into()), Value::Int(50), Value::Str("F".into())],
-                vec![Value::Str("case".into()), Value::Int(60), Value::Str("F".into())],
-                vec![Value::Str("ctrl".into()), Value::Int(30), Value::Str("M".into())],
-                vec![Value::Str("ctrl".into()), Value::Int(40), Value::Str("M".into())],
+                vec![
+                    Value::Str("case".into()),
+                    Value::Int(50),
+                    Value::Str("F".into()),
+                ],
+                vec![
+                    Value::Str("case".into()),
+                    Value::Int(60),
+                    Value::Str("F".into()),
+                ],
+                vec![
+                    Value::Str("ctrl".into()),
+                    Value::Int(30),
+                    Value::Str("M".into()),
+                ],
+                vec![
+                    Value::Str("ctrl".into()),
+                    Value::Int(40),
+                    Value::Str("M".into()),
+                ],
             ],
         );
-        let t1 = call_epi_builtin("table1", vec![Value::Table(tbl), Value::Str("arm".into())])
-            .unwrap();
+        let t1 =
+            call_epi_builtin("table1", vec![Value::Table(tbl), Value::Str("arm".into())]).unwrap();
         let Value::Table(t1) = t1 else {
             panic!("expected Table from table1()");
         };
-        assert_eq!(t1.columns, vec!["Variable", "Overall", "case", "ctrl", "p_value"]);
+        assert_eq!(
+            t1.columns,
+            vec!["Variable", "Overall", "case", "ctrl", "p_value"]
+        );
         assert!(t1.rows.len() >= 4); // n, age, sex: F, sex: M
     }
 }
