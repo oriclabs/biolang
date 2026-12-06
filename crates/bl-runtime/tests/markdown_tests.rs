@@ -123,14 +123,13 @@ fn to_markdown_nested_list() {
 
 #[test]
 fn to_markdown_table() {
-    let table = Table {
-        columns: vec!["gene".into(), "pval".into()],
-        rows: vec![
+    let table = Table::new(
+        vec!["gene".into(), "pval".into()],
+        vec![
             vec![Value::Str("BRCA1".into()), Value::Float(0.001)],
             vec![Value::Str("TP53".into()), Value::Float(0.05)],
-        ].into(),
-        max_col_width: None,
-    };
+        ],
+    );
     let result = call_markdown_builtin("to_markdown", vec![Value::Table(table)]).unwrap();
     if let Value::Str(s) = &result {
         assert!(s.contains("| gene |"));
@@ -145,11 +144,7 @@ fn to_markdown_table() {
 
 #[test]
 fn to_markdown_empty_table() {
-    let table = Table {
-        columns: vec!["a".into(), "b".into()],
-        rows: vec![].into(),
-        max_col_width: None,
-    };
+    let table = Table::new(vec!["a".into(), "b".into()], vec![]);
     let result = call_markdown_builtin("to_markdown", vec![Value::Table(table)]).unwrap();
     if let Value::Str(s) = &result {
         // Should still have header
@@ -248,11 +243,10 @@ fn to_html_dna_sequence() {
 
 #[test]
 fn to_html_table() {
-    let table = Table {
-        columns: vec!["id".into(), "value".into()],
-        rows: vec![vec![Value::Int(1), Value::Str("hello".into())]].into(),
-        max_col_width: None,
-    };
+    let table = Table::new(
+        vec!["id".into(), "value".into()],
+        vec![vec![Value::Int(1), Value::Str("hello".into())]],
+    );
     let result = call_markdown_builtin("to_html", vec![Value::Table(table)]).unwrap();
     if let Value::Str(s) = &result {
         assert!(s.contains("<table>"));

@@ -26,6 +26,7 @@ acos
 add_chr
 add_edge
 add_node
+age_standardize
 aic
 align
 aligned_read
@@ -39,9 +40,12 @@ amino_acid_masses
 ani
 annotate_peaks
 anova
+anova_rm
+anova_two_way
 anti_join
 any
 api_endpoints
+apply_missing
 argmax
 argmin
 ari
@@ -61,6 +65,7 @@ atac_tfidf
 atac_top_features
 atan
 atan2
+attributable_risk
 auc_response
 await_all
 backbone_angles
@@ -84,6 +89,7 @@ bic
 binary_search
 bind_cols
 bio_join
+bland_altman
 blast
 bliss_synergy
 bonferroni_adjust
@@ -126,11 +132,14 @@ cn_call
 cnv_plot
 cnv_segment
 cnv_summary
+codebook
 codon_usage
+cohen_kappa
 col
 col_max
 col_mean
 col_means
+col_meta
 col_min
 col_stdev
 col_sum
@@ -196,6 +205,7 @@ dbinom
 dchisq
 de_bruijn_graph
 debug
+decode_labels
 decompose_mnp
 deconvolve
 degree
@@ -213,6 +223,7 @@ dgamma
 dgeom
 dhyper
 diag
+diagnostic_accuracy
 die
 diff_expr
 diff_table
@@ -242,6 +253,7 @@ drop_null
 drug_rank
 dt
 dunif
+dunn_test
 dweibull
 each
 ecdf_data
@@ -367,9 +379,11 @@ hmm_profile_align
 hmm_viterbi_learning
 hotelling_t2
 hwe_test
+icc
 ice_normalize
 ideogram
 impute_minvalue
+incidence_rate
 index_of
 inner_join
 inspect
@@ -500,6 +514,7 @@ mageck_score
 mahalanobis
 manhattan
 manhattan_data
+mantel_haenszel
 map
 marker_score
 mat_add
@@ -579,6 +594,7 @@ nucleosome_fractions
 nucleotide_diversity
 nw_parse
 nw_to_distance_matrix
+odds_ratio
 ode_solve
 once
 oncoprint
@@ -647,6 +663,7 @@ predictive_importance_plot
 predictive_predict
 predictive_resample_plot
 predictive_train
+prevalence
 primer_design
 print
 println
@@ -727,6 +744,7 @@ reverse_complement
 rexp
 rgamma
 right_join
+risk_ratio
 rlnorm
 rmsd
 rna
@@ -777,7 +795,12 @@ semi_join
 seq_len
 sequence_logo
 set
+set_dataset_label
+set_measure
+set_missing
 set_seed
+set_value_labels
+set_var_label
 sha1
 sha256
 sha512
@@ -879,10 +902,13 @@ suffix_array
 sum
 summarize
 summary
+survey_mean
+survey_prop
 svd
 swap
 symmetric_difference
 table
+table1
 table_cast
 table_col_types
 table_schema

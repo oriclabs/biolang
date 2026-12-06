@@ -6520,6 +6520,18 @@ pub(crate) fn modules() -> Vec<Module> {
             call: crate::regex_ops::call_regex_builtin,
         },
         Module {
+            name: "table_meta",
+            list: crate::table_meta::table_meta_builtin_list,
+            claims: crate::table_meta::is_table_meta_builtin,
+            call: crate::table_meta::call_table_meta_builtin,
+        },
+        Module {
+            name: "stat_formats",
+            list: crate::stat_formats::stat_formats_builtin_list,
+            claims: crate::stat_formats::is_stat_formats_builtin,
+            call: crate::stat_formats::call_stat_formats_builtin,
+        },
+        Module {
             name: "csv",
             list: crate::csv::csv_builtin_list,
             claims: crate::csv::is_csv_builtin,
@@ -6709,6 +6721,18 @@ pub(crate) fn modules() -> Vec<Module> {
             list: crate::stats_extra::stats_extra_builtin_list,
             claims: crate::stats_extra::is_stats_extra_builtin,
             call: crate::stats_extra::call_stats_extra_builtin,
+        },
+        Module {
+            name: "biostat",
+            list: crate::biostat::biostat_builtin_list,
+            claims: crate::biostat::is_biostat_builtin,
+            call: crate::biostat::call_biostat_builtin,
+        },
+        Module {
+            name: "epi",
+            list: crate::epi::epi_builtin_list,
+            claims: crate::epi::is_epi_builtin,
+            call: crate::epi::call_epi_builtin,
         },
         Module {
             name: "statistics",

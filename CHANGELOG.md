@@ -9,6 +9,36 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **Biostatistics for factorial, repeated and agreement designs** (`bl-runtime::biostat`,
+  WASM-safe, each held to R in `biostat_conformance_tests.rs`): `anova_two_way`
+  (Type 1, 2 or 3 sums of squares; Type 3 by default), `anova_rm` (with Mauchly's test
+  and Greenhouse-Geisser and Huynh-Feldt corrections), `dunn_test`, `cohen_kappa`
+  (unweighted, linear or quadratic weights), `icc` (one-way and two-way, consistency
+  and agreement, single and average) and `bland_altman`.
+- **Table variable dictionary & declared missing codes** (`bl-core::value::TableMeta`,
+  `bl-runtime::table_meta`, WASM-safe): first-class SPSS/Stata-style dataset & column
+  metadata (`set_dataset_label`, `set_var_label`, `set_value_labels`, `set_missing`,
+  `set_measure`, `apply_missing`, `decode_labels`, `codebook`, `col_meta`). Metadata
+  propagates across `select`, `drop_cols`, `rename`, `arrange`, `distinct`, `head`,
+  `tail`, `slice`, `sample`, `filter_by`, `multi_filter_by`, `group_by`, `drop_null`,
+  and `fill_null`. Column summaries (`col_mean`, `col_sum`, `col_stdev`, `col_min`,
+  `col_max`, `group_stats`, `describe`, and `table1`) automatically exclude user-declared
+  missing codes and decode value labels.
+- **Pure-Rust SPSS `.sav`/`.zsav` and Stata `.dta` importers** (`bl-runtime::stat_formats`):
+  `read_sav(path)` and `read_dta(path)` (Stata versions 114, 115, 117, 118, 119; SPSS
+  uncompressed, bytecode-compressed, and ZLIB `.zsav`), populating `TableMeta` variable
+  labels, value labels, declared missing codes, and measurement levels with zero C
+  dependencies. Date and date-time columns are read as ISO 8601 text
+  (`2024-01-15`, `2024-01-15T13:45:30`), which the date functions accept.
+  Checked against files written by R's haven for every supported format.
+- **Epidemiology & public-health builtins** (`bl-runtime::epi`, WASM-safe and verified
+  against R reference values): `odds_ratio`, `risk_ratio`, `attributable_risk`,
+  `mantel_haenszel` (RBG CI + CMH chi² + Woolf homogeneity test), `diagnostic_accuracy`,
+  `incidence_rate` (exact Poisson-chi² CI), `prevalence` (Wilson CI), `age_standardize`
+  (Fay-Feuer gamma CI), `survey_mean`, `survey_prop`, and `table1` baseline characteristics.
+
 ## [1.7.2] - 2026-12-05
 
 ### Added

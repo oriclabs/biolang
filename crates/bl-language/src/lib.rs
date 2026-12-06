@@ -136,11 +136,11 @@ fn diagnostic(source: &str, message: String, start: usize, end: usize) -> Langua
     }
 }
 
-fn line_column(source: &str, offset: usize) -> (u32, u32) {
+fn line_column(source: &str, char_offset: usize) -> (u32, u32) {
     let mut line = 0;
     let mut column = 0;
-    for (index, character) in source.char_indices() {
-        if index >= offset {
+    for (index, character) in source.chars().enumerate() {
+        if index >= char_offset {
             break;
         }
         if character == '\n' {
@@ -168,6 +168,13 @@ mod tests {
         let result = diagnose("let x = [1, 2");
         assert!(!result.is_empty());
         assert_eq!(result[0].severity, "error");
+    }
+
+    #[test]
+    fn reports_parse_locations_after_non_ascii_text() {
+        let result = diagnose("# ─── 濃度 ───\nlet x = [1, 2");
+        assert!(!result.is_empty());
+        assert_eq!(result[0].line, 1);
     }
 
     #[test]

@@ -168,6 +168,11 @@ fn parse_datetime(s: &str, func: &str) -> Result<DateTime<Utc>> {
     if let Ok(ndt) = NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M:%S") {
         return Ok(DateTime::from_naive_utc_and_offset(ndt, Utc));
     }
+    // ISO 8601 without an offset, as read_sav() and read_dta() write a
+    // date and time: the files do not say which time zone they mean.
+    if let Ok(ndt) = NaiveDateTime::parse_from_str(s, "%Y-%m-%dT%H:%M:%S%.f") {
+        return Ok(DateTime::from_naive_utc_and_offset(ndt, Utc));
+    }
     // Try date-only
     if let Ok(nd) = chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d") {
         let ndt = nd.and_hms_opt(0, 0, 0).unwrap();

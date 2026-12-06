@@ -222,7 +222,164 @@ pub enum FutureState {
     Resolved(Value),
 }
 
-/// Row-major table with named columns.
+/// Statistical measurement level for a table column (SPSS / Stata / Stevens taxonomy).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum MeasureLevel {
+    Nominal,
+    Ordinal,
+    Scale,
+}
+
+impl MeasureLevel {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            MeasureLevel::Nominal => "nominal",
+            MeasureLevel::Ordinal => "ordinal",
+            MeasureLevel::Scale => "scale",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "nominal" | "nom" | "categorical" | "factor" => Some(Self::Nominal),
+            "ordinal" | "ord" | "ordered" => Some(Self::Ordinal),
+            "scale" | "continuous" | "interval" | "ratio" | "numeric" => Some(Self::Scale),
+            _ => None,
+        }
+    }
+}
+
+/// Canonical string lookup key for a coded value in value-label maps.
+/// Normalizes integral floats (e.g. `1.0` from SPSS/Stata numeric storage)
+/// to `"1"` so `Int(1)` and `Float(1.0)` resolve the same label.
+pub fn canonical_code_key(val: &Value) -> Option<String> {
+    match val {
+        Value::Int(i) => Some(i.to_string()),
+        Value::Float(f) if f.is_finite() => {
+            if f.fract() == 0.0 && f.abs() < 9_007_199_254_740_992.0 {
+                Some((*f as i64).to_string())
+            } else {
+                Some(f.to_string())
+            }
+        }
+        Value::Str(s) => Some(s.clone()),
+        Value::Bool(b) => Some(b.to_string()),
+        _ => None,
+    }
+}
+
+fn values_match_code(val: &Value, code: &Value) -> bool {
+    match (val, code) {
+        (Value::Int(a), Value::Int(b)) => a == b,
+        (Value::Float(a), Value::Float(b)) => a.is_finite() && b.is_finite() && (a - b).abs() == 0.0,
+        (Value::Int(a), Value::Float(b)) | (Value::Float(b), Value::Int(a)) => {
+            b.is_finite() && (*a as f64 - b).abs() == 0.0
+        }
+        (Value::Str(a), Value::Str(b)) => a == b,
+        (Value::Bool(a), Value::Bool(b)) => a == b,
+        _ => false,
+    }
+}
+
+/// User-declared missing value specification for a table column.
+/// Supports discrete codes (e.g. `99` = Refused, `-9` = N/A, `".a"`)
+/// and inclusive numeric ranges (e.g. `98..=99`).
+#[derive(Debug, Clone, PartialEq)]
+pub enum MissingSpec {
+    Value(Value),
+    Range { low: f64, high: f64 },
+}
+
+impl MissingSpec {
+    pub fn matches(&self, val: &Value) -> bool {
+        match self {
+            MissingSpec::Value(code) => values_match_code(val, code),
+            MissingSpec::Range { low, high } => match val {
+                Value::Int(i) => {
+                    let x = *i as f64;
+                    x >= *low && x <= *high
+                }
+                Value::Float(f) => f.is_finite() && *f >= *low && *f <= *high,
+                _ => false,
+            },
+        }
+    }
+
+    pub fn display_short(&self) -> String {
+        match self {
+            MissingSpec::Value(v) => format!("{v}"),
+            MissingSpec::Range { low, high } => format!("{low}..{high}"),
+        }
+    }
+}
+
+/// Insertion-ordered map from canonical coded keys (e.g. `"1"`) to display labels (e.g. `"Male"`).
+pub type ValueLabelMap = indexmap::IndexMap<String, String>;
+
+/// Variable-dictionary metadata for a single column (SPSS / Stata style).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ColumnMeta {
+    /// Human-readable variable label (e.g. "Systolic blood pressure (mmHg)").
+    pub label: Option<String>,
+    /// Value labels mapping canonical coded keys (e.g. `"1"` -> `"Male"`).
+    pub value_labels: ValueLabelMap,
+    /// User-defined missing codes or inclusive numeric ranges.
+    pub missing_values: Vec<MissingSpec>,
+    /// Statistical measurement level (Nominal, Ordinal, Scale).
+    pub measure: Option<MeasureLevel>,
+}
+
+impl ColumnMeta {
+    pub fn is_empty(&self) -> bool {
+        self.label.is_none()
+            && self.value_labels.is_empty()
+            && self.missing_values.is_empty()
+            && self.measure.is_none()
+    }
+
+    pub fn is_user_missing(&self, val: &Value) -> bool {
+        self.missing_values.iter().any(|spec| spec.matches(val))
+    }
+
+    pub fn label_for(&self, val: &Value) -> Option<&str> {
+        let key = canonical_code_key(val)?;
+        self.value_labels.get(&key).map(|s| s.as_str())
+    }
+}
+
+/// Dataset-level and per-column variable dictionary attached to a [`Table`].
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct TableMeta {
+    pub dataset_label: Option<String>,
+    pub columns: indexmap::IndexMap<String, ColumnMeta>,
+}
+
+impl TableMeta {
+    pub fn is_empty(&self) -> bool {
+        self.dataset_label.is_none() && self.columns.values().all(|c| c.is_empty())
+    }
+
+    pub fn subset(&self, kept_columns: &[String]) -> Option<Arc<TableMeta>> {
+        let mut out = TableMeta {
+            dataset_label: self.dataset_label.clone(),
+            columns: indexmap::IndexMap::new(),
+        };
+        for name in kept_columns {
+            if let Some(cm) = self.columns.get(name) {
+                if !cm.is_empty() {
+                    out.columns.insert(name.clone(), cm.clone());
+                }
+            }
+        }
+        if out.is_empty() {
+            None
+        } else {
+            Some(Arc::new(out))
+        }
+    }
+}
+
+/// Row-major table with named columns and optional variable dictionary metadata.
 #[derive(Debug, Clone)]
 pub struct Table {
     pub columns: Vec<String>,
@@ -233,6 +390,10 @@ pub struct Table {
     pub rows: Arc<Vec<Vec<Value>>>,
     /// Max display width per column (None = default 40).
     pub max_col_width: Option<usize>,
+    /// Optional SPSS/Stata-style variable dictionary (variable labels, value
+    /// labels, declared missing codes, measurement levels). `None` for plain
+    /// tables so there is zero overhead when unused.
+    pub meta: Option<Arc<TableMeta>>,
 }
 
 impl Table {
@@ -290,6 +451,7 @@ impl Table {
             columns,
             rows: Arc::new(rows),
             max_col_width: None,
+            meta: None,
         }
     }
 
@@ -299,6 +461,7 @@ impl Table {
             columns,
             rows,
             max_col_width: None,
+            meta: None,
         }
     }
 
@@ -307,6 +470,160 @@ impl Table {
             columns: Vec::new(),
             rows: Arc::new(Vec::new()),
             max_col_width: None,
+            meta: None,
+        }
+    }
+
+    /// Attach optional variable-dictionary metadata.
+    pub fn with_meta(mut self, meta: Option<Arc<TableMeta>>) -> Self {
+        self.meta = meta;
+        self
+    }
+
+    /// Mutable access to the table's variable dictionary (copy-on-write).
+    pub fn meta_mut(&mut self) -> &mut TableMeta {
+        let arc = self
+            .meta
+            .get_or_insert_with(|| Arc::new(TableMeta::default()));
+        Arc::make_mut(arc)
+    }
+
+    /// Look up variable-dictionary metadata for a column by name.
+    pub fn col_meta(&self, name: &str) -> Option<&ColumnMeta> {
+        self.meta.as_ref()?.columns.get(name)
+    }
+
+    /// Look up variable-dictionary metadata for a column by index.
+    pub fn col_meta_at(&self, col_ix: usize) -> Option<&ColumnMeta> {
+        let name = self.columns.get(col_ix)?;
+        self.col_meta(name)
+    }
+
+    /// True if `val` is system-missing (`Nil` or non-finite `Float`) OR matches
+    /// any user-declared missing code/range on column `col_ix`.
+    pub fn is_missing(&self, col_ix: usize, val: &Value) -> bool {
+        match val {
+            Value::Nil => true,
+            Value::Float(f) if !f.is_finite() => true,
+            _ => self
+                .col_meta_at(col_ix)
+                .map(|m| m.is_user_missing(val))
+                .unwrap_or(false),
+        }
+    }
+
+    /// Look up a value label for `val` in column `col_ix`, if defined.
+    pub fn value_label(&self, col_ix: usize, val: &Value) -> Option<&str> {
+        self.col_meta_at(col_ix)?.label_for(val)
+    }
+
+    /// Extract valid (non-missing) finite numeric values from column `col_ix`,
+    /// automatically excluding both system `Nil`/NaN and user-declared missing codes.
+    pub fn valid_numeric_column(&self, col_ix: usize) -> Vec<f64> {
+        let mut out = Vec::new();
+        for row in self.rows.iter() {
+            let Some(val) = row.get(col_ix) else {
+                continue;
+            };
+            if self.is_missing(col_ix, val) {
+                continue;
+            }
+            match val {
+                Value::Int(i) => out.push(*i as f64),
+                Value::Float(f) if f.is_finite() => out.push(*f),
+                _ => {}
+            }
+        }
+        out
+    }
+
+    /// Propagate variable-dictionary metadata for a subset of columns.
+    pub fn subset_meta(&self, kept_columns: &[String]) -> Option<Arc<TableMeta>> {
+        self.meta.as_ref()?.subset(kept_columns)
+    }
+
+    /// Return a new table where all cells matching column-level user-missing
+    /// specifications are replaced with `Value::Nil`.
+    pub fn apply_missing(&self) -> Table {
+        if self.meta.is_none() {
+            return self.clone();
+        }
+        let rows: Vec<Vec<Value>> = self
+            .rows
+            .iter()
+            .map(|row| {
+                row.iter()
+                    .enumerate()
+                    .map(|(ci, val)| {
+                        if self.is_missing(ci, val) {
+                            Value::Nil
+                        } else {
+                            val.clone()
+                        }
+                    })
+                    .collect()
+            })
+            .collect();
+        Table {
+            columns: self.columns.clone(),
+            rows: Arc::new(rows),
+            max_col_width: self.max_col_width,
+            meta: self.meta.clone(),
+        }
+    }
+
+    /// Return a new table where coded values with defined value labels are
+    /// replaced by their `Value::Str` label (and user-missing cells become `Nil`).
+    /// When `target_cols` is `None`, applies to every column that has value labels.
+    pub fn decode_labels(&self, target_cols: Option<&[String]>) -> Table {
+        let Some(meta) = &self.meta else {
+            return self.clone();
+        };
+        let col_active: Vec<bool> = self
+            .columns
+            .iter()
+            .map(|name| {
+                let has_labels = meta
+                    .columns
+                    .get(name)
+                    .map(|m| !m.value_labels.is_empty())
+                    .unwrap_or(false);
+                if !has_labels {
+                    return false;
+                }
+                match target_cols {
+                    Some(wanted) => wanted.iter().any(|w| w == name),
+                    None => true,
+                }
+            })
+            .collect();
+        let rows: Vec<Vec<Value>> = self
+            .rows
+            .iter()
+            .map(|row| {
+                row.iter()
+                    .enumerate()
+                    .map(|(ci, val)| {
+                        if !col_active.get(ci).copied().unwrap_or(false) {
+                            return val.clone();
+                        }
+                        if self.is_missing(ci, val) {
+                            return Value::Nil;
+                        }
+                        if let Some(lbl) = self.value_label(ci, val) {
+                            Value::Str(lbl.to_string())
+                        } else {
+                            val.clone()
+                        }
+                    })
+                    .collect()
+            })
+            .collect();
+        Table {
+            columns: self.columns.clone(),
+            rows: Arc::new(rows),
+            max_col_width: self.max_col_width,
+            meta: self.meta.clone(),
         }
     }
 
@@ -364,6 +681,7 @@ impl Table {
             columns,
             rows: Arc::new(rows),
             max_col_width: None,
+            meta: None,
         }
     }
 }
