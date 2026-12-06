@@ -5396,7 +5396,7 @@
       "name": "epi_curve",
       "signature": "epi_curve(table, date_col, options?) → Table",
       "category": "stats",
-      "summary": "Case counts per day, week or month, with every period from the first case to the last including the empty ones. options: interval, system (for weeks), group (one count column per group), from and to.",
+      "summary": "The epidemic curve: case counts per day, week or month, with every period from the first case to the last including the empty ones. options: interval, system (for weeks), group (one count column per group), from and to.",
       "parameters": [
         "table",
         "date_col",

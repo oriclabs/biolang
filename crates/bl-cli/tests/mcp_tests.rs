@@ -136,3 +136,18 @@ fn an_unknown_capability_is_refused_before_the_server_starts() {
         "{stderr}"
     );
 }
+
+#[test]
+fn root_chooses_the_folder_code_is_confined_to_and_relative_paths_start_there() {
+    let started_in = tempfile::tempdir().unwrap();
+    let project = tempfile::tempdir().unwrap();
+    std::fs::write(project.path().join("counts.txt"), "17").unwrap();
+    let root = project.path().to_string_lossy().to_string();
+    let replies = mcp(
+        started_in.path(),
+        &["--root", &root],
+        &[("eval", json!({"code": "trim(read_text(\"counts.txt\"))"}))],
+    );
+    assert!(!replies[0].0, "{}", replies[0].1);
+    assert!(replies[0].1.contains("17"), "{}", replies[0].1);
+}

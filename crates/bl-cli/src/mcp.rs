@@ -21,6 +21,8 @@ pub struct McpServer {
     builtin_names: HashSet<String>,
     captured_out: Arc<Mutex<String>>,
     captured_warn: Arc<Mutex<String>>,
+    /// PNG images (base64) produced by the current tool call.
+    images: Vec<String>,
 }
 
 impl McpServer {
@@ -39,6 +41,7 @@ impl McpServer {
             builtin_names,
             captured_out,
             captured_warn,
+            images: Vec::new(),
         }
     }
 
@@ -131,12 +134,17 @@ impl McpServer {
                     .get("arguments")
                     .cloned()
                     .unwrap_or_else(|| json!({}));
+                self.images.clear();
                 let (payload, is_error) = self.call_tool(name, &arguments);
+                let mut content = vec![json!({ "type": "text", "text": payload })];
+                for data in self.images.drain(..) {
+                    content.push(json!({ "type": "image", "data": data, "mimeType": "image/png" }));
+                }
                 Some(json!({
                     "jsonrpc": "2.0",
                     "id": id,
                     "result": {
-                        "content": [{ "type": "text", "text": payload }],
+                        "content": content,
                         "isError": is_error
                     }
                 }))
@@ -202,6 +210,12 @@ impl McpServer {
                 self.tool_inspect_table(var, limit)
             }
             "list_variables" => self.tool_list_variables(),
+            "builtin_help" => {
+                let Some(name) = args.get("name").and_then(|v| v.as_str()) else {
+                    return ("Missing required string parameter 'name'".into(), true);
+                };
+                tool_builtin_help(name)
+            }
             "list_builtins" => {
                 let filter = args.get("filter").and_then(|v| v.as_str()).unwrap_or("");
                 let limit = args
@@ -264,6 +278,29 @@ impl McpServer {
         let (stdout, warnings) = self.take_captured();
 
         let (out, failed) = match outcome {
+            Ok(Ok(Value::Str(svg))) if svg.trim_start().starts_with("<svg") => {
+                // A figure goes back as a picture the assistant can look at;
+                // the markup itself would only fill its context.
+                let shown = match bl_runtime::plot::svg_to_png(&svg, 1.0) {
+                    Ok(png) => {
+                        use base64::Engine;
+                        self.images
+                            .push(base64::engine::general_purpose::STANDARD.encode(png));
+                        "a plot, attached as a PNG image"
+                    }
+                    Err(_) => "a plot (SVG) that could not be rendered as an image here",
+                };
+                (
+                    json!({
+                        "type": "Plot",
+                        "display": shown,
+                        "svg_characters": svg.chars().count(),
+                        "stdout": stdout,
+                        "warnings": warnings,
+                    }),
+                    false,
+                )
+            }
             Ok(Ok(val)) => (
                 json!({
                     "type": val.type_of().to_string(),
@@ -413,27 +450,89 @@ impl McpServer {
     }
 
     fn tool_list_builtins(&self, filter: &str, limit: usize) -> (String, bool) {
-        let needle = filter.trim().to_ascii_lowercase();
-        let mut names: Vec<String> = self
-            .builtin_names
-            .iter()
-            .filter(|name| needle.is_empty() || name.to_ascii_lowercase().contains(&needle))
-            .cloned()
+        // Every word of the filter must appear in the name, signature,
+        // category or summary, so "epidemic curve" finds epi_curve.
+        let words: Vec<String> = filter
+            .split_whitespace()
+            .map(|w| w.to_lowercase())
             .collect();
-        names.sort();
-        names.dedup();
-        let total = names.len();
-        names.truncate(limit);
+        let matches: Vec<&bl_repl::BuiltinMetadata> = builtin_catalog()
+            .iter()
+            .filter(|b| {
+                let haystack = format!("{} {} {} {}", b.name, b.signature, b.category, b.summary)
+                    .to_lowercase();
+                words.iter().all(|w| haystack.contains(w.as_str()))
+            })
+            .collect();
+        let total = matches.len();
+        let builtins: Vec<JsonValue> = matches
+            .into_iter()
+            .take(limit)
+            .map(|b| json!({ "name": b.name, "signature": b.signature, "summary": b.summary }))
+            .collect();
         let doc = json!({
             "total_matches": total,
-            "returned": names.len(),
-            "builtins": names,
+            "returned": builtins.len(),
+            "builtins": builtins,
         });
         (
             serde_json::to_string_pretty(&doc).unwrap_or_else(|_| doc.to_string()),
             false,
         )
     }
+}
+
+/// Every builtin's signature and summary, from the same catalogue as
+/// `bl metadata` and the editor help.
+fn builtin_catalog() -> &'static [bl_repl::BuiltinMetadata] {
+    static CATALOG: std::sync::OnceLock<Vec<bl_repl::BuiltinMetadata>> = std::sync::OnceLock::new();
+    CATALOG.get_or_init(|| {
+        let mut builtins = bl_repl::biolang_metadata().builtins;
+        builtins.sort_by(|a, b| a.name.cmp(&b.name));
+        builtins
+    })
+}
+
+/// One builtin's signature, parameters, summary and example; for a name that
+/// is not a builtin, the nearest names instead.
+fn tool_builtin_help(name: &str) -> (String, bool) {
+    let catalog = builtin_catalog();
+    if let Some(b) = catalog.iter().find(|b| b.name == name) {
+        let doc = json!({
+            "name": b.name,
+            "signature": b.signature,
+            "category": b.category,
+            "summary": b.summary,
+            "parameters": b.parameters,
+            "returns": b.return_type,
+            "example": b.example,
+        });
+        return (
+            serde_json::to_string_pretty(&doc).unwrap_or_else(|_| doc.to_string()),
+            false,
+        );
+    }
+    let lower = name.to_lowercase();
+    let mut suggestions: Vec<String> = bl_runtime::builtins::suggest_builtin(name)
+        .into_iter()
+        .collect();
+    for b in catalog {
+        if suggestions.len() >= 6 {
+            break;
+        }
+        if !lower.is_empty() && b.name.contains(lower.as_str()) && !suggestions.contains(&b.name) {
+            suggestions.push(b.name.clone());
+        }
+    }
+    let message = if suggestions.is_empty() {
+        format!("'{name}' is not a BioLang builtin. Search with list_builtins, e.g. {{\"filter\": \"odds ratio\"}}.")
+    } else {
+        format!(
+            "'{name}' is not a BioLang builtin. Did you mean: {}?",
+            suggestions.join(", ")
+        )
+    };
+    (message, true)
 }
 
 /// The most characters of a value's printed form returned as `display`;
@@ -569,13 +668,24 @@ fn tool_definitions() -> JsonValue {
         },
         {
             "name": "list_builtins",
-            "description": "Search BioLang's built-in statistical, epidemiology, bioinformatics, and table functions by substring.",
+            "description": "Search BioLang's built-in functions by what they do. Every word of the filter must appear in a function's name, signature, category or summary. Returns each match's signature and one-line summary.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "filter": { "type": "string", "description": "Case-insensitive substring filter (e.g. 'odds', 'sav', 'table1')." },
-                    "limit": { "type": "integer", "description": "Maximum number of names to return (default 100, max 500)." }
+                    "filter": { "type": "string", "description": "Words to search for, e.g. 'odds ratio', 'epidemic curve', 'read excel'." },
+                    "limit": { "type": "integer", "description": "Maximum number of functions to return (default 100, max 500)." }
                 }
+            }
+        },
+        {
+            "name": "builtin_help",
+            "description": "The exact signature, parameters, summary and example of one BioLang builtin. Look a function up here before calling it rather than guessing its arguments; a name that is not a builtin returns the nearest names.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "name": { "type": "string", "description": "The builtin's name, e.g. 'glm' or 'epi_curve'." }
+                },
+                "required": ["name"]
             }
         },
         {
@@ -933,5 +1043,100 @@ mod tests {
             stderr.contains("stray print") && stderr.contains("child output"),
             "stderr: {stderr}"
         );
+    }
+
+    fn call(srv: &mut McpServer, name: &str, arguments: JsonValue) -> JsonValue {
+        srv.handle_message(&json!({
+            "jsonrpc": "2.0",
+            "id": 7,
+            "method": "tools/call",
+            "params": { "name": name, "arguments": arguments }
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn builtin_help_gives_the_real_signature_and_summary() {
+        let mut srv = McpServer::new();
+        let (text, failed) = srv.call_tool("builtin_help", &json!({ "name": "odds_ratio" }));
+        assert!(!failed, "{text}");
+        let doc: JsonValue = serde_json::from_str(&text).unwrap();
+        assert!(
+            doc["signature"]
+                .as_str()
+                .unwrap()
+                .starts_with("odds_ratio("),
+            "{text}"
+        );
+        assert!(doc["summary"].as_str().unwrap().len() > 20, "{text}");
+        assert!(doc["parameters"].is_array(), "{text}");
+        let list = srv
+            .handle_message(&json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" }))
+            .unwrap();
+        let tools = list["result"]["tools"].as_array().unwrap();
+        assert!(tools.iter().any(|t| t["name"] == "builtin_help"));
+    }
+
+    #[test]
+    fn a_misspelt_builtin_name_gets_suggestions() {
+        let mut srv = McpServer::new();
+        let (text, failed) = srv.call_tool("builtin_help", &json!({ "name": "odds_ration" }));
+        assert!(failed, "{text}");
+        assert!(text.contains("odds_ratio"), "{text}");
+    }
+
+    #[test]
+    fn list_builtins_searches_summaries_and_returns_them() {
+        let mut srv = McpServer::new();
+        let (text, failed) = srv.call_tool("list_builtins", &json!({ "filter": "epidemic curve" }));
+        assert!(!failed, "{text}");
+        let doc: JsonValue = serde_json::from_str(&text).unwrap();
+        let found = doc["builtins"].as_array().unwrap();
+        let curve = found
+            .iter()
+            .find(|b| b["name"] == "epi_curve")
+            .unwrap_or_else(|| panic!("epi_curve not found by its summary: {text}"));
+        assert!(
+            curve["summary"].as_str().unwrap().contains("case counts"),
+            "{text}"
+        );
+        assert!(
+            curve["signature"]
+                .as_str()
+                .unwrap()
+                .starts_with("epi_curve("),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn a_plot_comes_back_as_an_image_not_as_markup() {
+        let mut srv = McpServer::new();
+        let reply = call(
+            &mut srv,
+            "eval",
+            json!({ "code": "histogram([1, 2, 2, 3, 3, 3, 4])" }),
+        );
+        assert_eq!(reply["result"]["isError"], false, "{reply}");
+        let content = reply["result"]["content"].as_array().unwrap();
+        let image = content
+            .iter()
+            .find(|item| item["type"] == "image")
+            .unwrap_or_else(|| panic!("no image in {reply}"));
+        assert_eq!(image["mimeType"], "image/png");
+        use base64::Engine;
+        let png = base64::engine::general_purpose::STANDARD
+            .decode(image["data"].as_str().unwrap())
+            .unwrap();
+        assert_eq!(&png[..4], &[0x89, b'P', b'N', b'G']);
+        let text = content[0]["text"].as_str().unwrap();
+        assert!(
+            !text.contains("<svg"),
+            "the markup was sent as text too: {}",
+            &text[..200.min(text.len())]
+        );
+        // A value that is not a plot has no image.
+        let reply = call(&mut srv, "eval", json!({ "code": "1 + 1" }));
+        assert_eq!(reply["result"]["content"].as_array().unwrap().len(), 1);
     }
 }

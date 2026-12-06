@@ -615,8 +615,8 @@ stored as remote.bl rather than being rewritten."
 An assistant decides what code runs here, so by default that code is confined
 as a fetched script is under `bl run <url>`:
 
-    allowed   reading files under the folder the server starts in, writing
-              there, and fetching over the network
+    allowed   reading files under the folder the server starts in (or
+              --root), writing there, and fetching over the network
     denied    subprocesses (shell, py, r, container_run, tool), environment
               variables, outbound POSTs and uploads, and any file access
               outside that folder
@@ -635,6 +635,10 @@ accidents and casual misuse; it is not isolation, and the process runs as you.")
         /// Lift every restriction: the assistant's code runs with your permissions
         #[arg(long)]
         trust: bool,
+        /// The folder code works in and is confined to (default: the folder
+        /// the server starts in, which some assistants do not let you choose)
+        #[arg(long, value_name = "FOLDER")]
+        root: Option<PathBuf>,
     },
 }
 
@@ -970,7 +974,15 @@ fn main() {
                     allow,
                     allow_host,
                     trust,
+                    root,
                 }) => {
+                    if let Some(root) = &root {
+                        // Relative paths in the assistant's code start here too.
+                        if let Err(error) = std::env::set_current_dir(root) {
+                            eprintln!("Error: cannot use '{}' as the root: {error}", root.display());
+                            process::exit(2);
+                        }
+                    }
                     let work_dir = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
                     let policy =
                         match remote::remote_policy(&allow, &allow_host, &work_dir, trust) {

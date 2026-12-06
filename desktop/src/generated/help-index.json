@@ -4557,13 +4557,13 @@
       "title": "epi_curve",
       "category": "stats",
       "collection": "Runtime builtins",
-      "summary": "Case counts per day, week or month, with every period from the first case to the last including the empty ones. options: interval, system (for weeks), group (one count column per group), from and to.",
-      "body": "# epi_curve\n\nCase counts per day, week or month, with every period from the first case to the last including the empty ones. options: interval, system (for weeks), group (one count column per group), from and to.\n\n## Signature\n\n```biolang\nepi_curve(table, date_col, options?) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** range, minimum 2, maximum 3",
+      "summary": "The epidemic curve: case counts per day, week or month, with every period from the first case to the last including the empty ones. options: interval, system (for weeks), group (one count column per group), from and to.",
+      "body": "# epi_curve\n\nThe epidemic curve: case counts per day, week or month, with every period from the first case to the last including the empty ones. options: interval, system (for weeks), group (one count column per group), from and to.\n\n## Signature\n\n```biolang\nepi_curve(table, date_col, options?) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** range, minimum 2, maximum 3",
       "signature": "epi_curve(table, date_col, options?) → Table",
       "example": null,
       "returnType": "Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "epi_curve epi_curve(table, date_col, options?) → table stats case counts per day, week or month, with every period from the first case to the last including the empty ones. options: interval, system (for weeks), group (one count column per group), from and to."
+      "keywords": "epi_curve epi_curve(table, date_col, options?) → table stats the epidemic curve: case counts per day, week or month, with every period from the first case to the last including the empty ones. options: interval, system (for weeks), group (one count column per group), from and to."
     },
     {
       "id": "builtin:epi_week",

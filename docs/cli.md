@@ -45,6 +45,9 @@ bl --plot file --plot-dir results
 # Start language server (for editor integration)
 bl lsp
 
+# Let an AI assistant run BioLang, confined to one folder (see mcp.md)
+bl mcp --root ~/projects/outbreak
+
 # Run a literate notebook
 bl notebook analysis.bln
 

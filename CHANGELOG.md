@@ -40,6 +40,10 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `bl run <url>`: files under the starting folder and network reads, no programs,
   environment or uploads. `--allow` and `--allow-host` widen it; `--trust` lifts it.
   Only replies reach standard output, so stray output cannot corrupt the protocol.
+  `builtin_help` gives a function's real signature and example, `list_builtins`
+  searches summaries ("epidemic curve" finds `epi_curve`), a plot comes back as a PNG
+  image, and `--root` names the folder for assistants that start the server elsewhere.
+  Setup for Claude Code, Claude Desktop, VS Code and Cursor is in `docs/mcp.md`.
 - **Epidemiology & public-health builtins** (`bl-runtime::epi`, WASM-safe and verified
   against R reference values): `odds_ratio`, `risk_ratio`, `attributable_risk`,
   `mantel_haenszel` (RBG CI + CMH chi² + Woolf homogeneity test), `diagnostic_accuracy`,
