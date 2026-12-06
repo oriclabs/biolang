@@ -39,6 +39,19 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `incidence_rate` (exact Poisson-chi² CI), `prevalence` (Wilson CI), `age_standardize`
   (Fay-Feuer gamma CI), `survey_mean`, `survey_prop`, and `table1` baseline characteristics.
 
+### Changed
+
+- **Help for 189 statistics, epidemiology and table builtins.** Completion, hover text
+  and `bl metadata` showed these as `glm(arg1, arg2, arg3?)` with no description. Each
+  now names its arguments, says what it returns and has a one-line summary, and a test
+  holds every signature to the number of arguments the runtime accepts.
+
+### Fixed
+
+- **`describe()` reported the population standard deviation** (dividing by n), so its
+  `std` column disagreed with `stdev()`, `col_stdev()`, R's `sd` and SPSS for the same
+  column. It now divides by n - 1, and gives nil for a column with a single value.
+
 ## [1.7.2] - 2026-12-05
 
 ### Added

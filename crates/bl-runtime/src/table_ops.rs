@@ -295,7 +295,9 @@ fn builtin_select(args: Vec<Value>) -> Result<Value> {
         .collect();
 
     let meta = table.subset_meta(&col_names);
-    Ok(Value::Table(Table::new(col_names, new_rows).with_meta(meta)))
+    Ok(Value::Table(
+        Table::new(col_names, new_rows).with_meta(meta),
+    ))
 }
 
 // ── arrange(table, col, ...) — prefix "-" for desc, or trailing "desc"/"asc" ─
@@ -1635,10 +1637,7 @@ fn builtin_describe(args: Vec<Value>) -> Result<Value> {
     for (ci, col) in table.columns.iter().enumerate() {
         let vals: Vec<&Value> = table.rows.iter().map(|r| &r[ci]).collect();
         let n = vals.len() as i64;
-        let null_count = vals
-            .iter()
-            .filter(|v| table.is_missing(ci, v))
-            .count() as i64;
+        let null_count = vals.iter().filter(|v| table.is_missing(ci, v)).count() as i64;
         // Collect valid (non-missing) numeric values
         let nums: Vec<f64> = vals
             .iter()
@@ -1656,12 +1655,19 @@ fn builtin_describe(args: Vec<Value>) -> Result<Value> {
             let mean = sum / nums.len() as f64;
             let min = nums.iter().cloned().fold(f64::INFINITY, f64::min);
             let max = nums.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
-            let variance = nums.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / nums.len() as f64;
+            // The sample standard deviation, as stdev() and col_stdev() give
+            // it; one value has no spread to estimate.
+            let std = if nums.len() < 2 {
+                Value::Nil
+            } else {
+                let sum_sq = nums.iter().map(|x| (x - mean).powi(2)).sum::<f64>();
+                Value::Float((sum_sq / (nums.len() - 1) as f64).sqrt())
+            };
             (
                 Value::Float(mean),
                 Value::Float(min),
                 Value::Float(max),
-                Value::Float(variance.sqrt()),
+                std,
             )
         };
         // Determine dtype
@@ -3158,7 +3164,11 @@ fn extract_bed_intervals(table: &Table) -> Option<Vec<(String, i64, i64, usize)>
 }
 
 fn chromosome_names(table: &Table) -> std::collections::BTreeSet<&str> {
-    let Some(column) = table.columns.iter().position(|c| c == "chrom" || c == "chr") else {
+    let Some(column) = table
+        .columns
+        .iter()
+        .position(|c| c == "chrom" || c == "chr")
+    else {
         return Default::default();
     };
     table
@@ -3175,9 +3185,11 @@ fn chromosome_names(table: &Table) -> std::collections::BTreeSet<&str> {
 /// Called once both tables are known to be interval tables, so a table that
 /// is about to be refused is not warned about first.
 fn warn_chromosome_names(func: &str, a: &Table, b: &Table) {
-    if let Some(warning) =
-        bl_core::bio_core::chrom_names::name_mismatch(func, &chromosome_names(a), &chromosome_names(b))
-    {
+    if let Some(warning) = bl_core::bio_core::chrom_names::name_mismatch(
+        func,
+        &chromosome_names(a),
+        &chromosome_names(b),
+    ) {
         bl_core::warnings::warn_once(&warning);
     }
 }
