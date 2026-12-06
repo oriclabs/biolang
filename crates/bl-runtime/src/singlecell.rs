@@ -2524,11 +2524,14 @@ fn builtin_sc_pca_matrix(
     // A deterministic start, so two runs of the same script agree. The spiral
     // is arbitrary; all it has to do is avoid being orthogonal to the leading
     // eigenvectors, which a low-discrepancy pattern does more reliably than a
-    // pseudo-random one.
+    // pseudo-random one. The step is kept as written so results do not
+    // change, and std's GOLDEN_RATIO is newer than the Rust 1.82 we support.
+    #[allow(clippy::approx_constant)]
+    const START_STEP: f64 = 1.618_033_988_75;
     let mut block: Vec<Vec<f64>> = (0..block_width)
         .map(|column| {
             (0..n_genes)
-                .map(|gene| (((gene + 1) * (column + 1)) as f64 * 1.618_033_988_75).sin())
+                .map(|gene| (((gene + 1) * (column + 1)) as f64 * START_STEP).sin())
                 .collect()
         })
         .collect();

@@ -539,6 +539,13 @@ fn fit_ab(spread: f64, min_dist: f64) -> (f64, f64) {
     (log_a.exp(), log_b.exp())
 }
 
+/// Seeds the starting vectors of the power iteration. Any irrational step
+/// would do; the value is kept as written so results do not change (the
+/// exact golden ratio would give slightly different starting vectors), and
+/// `std::f64::consts::GOLDEN_RATIO` is newer than the Rust 1.82 we support.
+#[allow(clippy::approx_constant)]
+const START_STEP: f64 = 1.618_033_988_75;
+
 /// Leading non-trivial eigenvectors of the normalised fuzzy adjacency.
 fn spectral_initialisation_sparse(
     n: usize,
@@ -562,7 +569,7 @@ fn spectral_initialisation_sparse(
     let mut vectors: Vec<Vec<f64>> = (0..n_components)
         .map(|component| {
             (0..n)
-                .map(|cell| (((cell + 1) * (component + 1)) as f64 * 1.618_033_988_75).sin())
+                .map(|cell| (((cell + 1) * (component + 1)) as f64 * START_STEP).sin())
                 .collect()
         })
         .collect();
@@ -622,7 +629,7 @@ fn spectral_initialisation(
     let mut vectors: Vec<Vec<f64>> = (0..n_components)
         .map(|component| {
             (0..n)
-                .map(|cell| (((cell + 1) * (component + 1)) as f64 * 1.618_033_988_75).sin())
+                .map(|cell| (((cell + 1) * (component + 1)) as f64 * START_STEP).sin())
                 .collect()
         })
         .collect();

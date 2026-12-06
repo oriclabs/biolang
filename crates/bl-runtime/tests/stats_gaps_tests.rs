@@ -567,7 +567,7 @@ fn random_draws_have_the_moments_of_their_distribution() {
         (
             "rweibull(40000, 2, 3)",
             3.0 * 0.886226925452758,
-            9.0 * (1.0 - 0.785398163397448),
+            9.0 * (1.0 - std::f64::consts::FRAC_PI_4),
         ),
     ];
     for (call, mean, variance) in cases {
