@@ -8,9 +8,9 @@
 //! spatial_neighbors, spatial_moransi, reference_classify, pseudobulk_aggregate,
 //! wnn_graph, velocity_estimate.
 
-use bl_core::value::RecordMap;
 use bl_core::error::{BioLangError, ErrorKind, Result};
 use bl_core::sparse_matrix::SparseMatrix;
+use bl_core::value::RecordMap;
 use bl_core::value::{Arity, Table, Value};
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap, HashSet};
@@ -3378,33 +3378,30 @@ fn builtin_sc_merge_objects(args: Vec<Value>) -> Result<Value> {
         }
         result.insert("layers".to_string(), Value::Record(layers.into()));
     }
-    let labels_for = |object: &RecordMap,
-                      cells: usize,
-                      supplied: &Value,
-                      side: &str|
-     -> Result<Vec<Value>> {
-        if !matches!(supplied, Value::Nil) {
-            return Ok((0..cells).map(|_| supplied.clone()).collect());
-        }
-        match object.get("batch_ids") {
-            Some(Value::List(existing)) if existing.len() == cells => {
-                Ok(existing.iter().cloned().collect())
+    let labels_for =
+        |object: &RecordMap, cells: usize, supplied: &Value, side: &str| -> Result<Vec<Value>> {
+            if !matches!(supplied, Value::Nil) {
+                return Ok((0..cells).map(|_| supplied.clone()).collect());
             }
-            Some(Value::List(existing)) => Err(BioLangError::type_error(
-                format!(
-                    "sc_merge_objects() {side} object has {} batch_ids for {cells} cells",
-                    existing.len()
-                ),
-                None,
-            )),
-            _ => Err(BioLangError::type_error(
-                format!(
+            match object.get("batch_ids") {
+                Some(Value::List(existing)) if existing.len() == cells => {
+                    Ok(existing.iter().cloned().collect())
+                }
+                Some(Value::List(existing)) => Err(BioLangError::type_error(
+                    format!(
+                        "sc_merge_objects() {side} object has {} batch_ids for {cells} cells",
+                        existing.len()
+                    ),
+                    None,
+                )),
+                _ => Err(BioLangError::type_error(
+                    format!(
                     "sc_merge_objects() nil {side} batch label requires an existing batch_ids list"
                 ),
-                None,
-            )),
-        }
-    };
+                    None,
+                )),
+            }
+        };
     let mut batch_ids = labels_for(left, left_cells, &args[2], "left")?;
     batch_ids.extend(labels_for(right, right_cells, &args[3], "right")?);
     result.insert("batch_ids".to_string(), Value::List(batch_ids.into()));
@@ -8229,7 +8226,9 @@ fn open_text_reader(path: &std::path::Path) -> Result<Box<dyn BufRead>> {
     if path.extension().is_some_and(|e| e == "gz") {
         #[cfg(feature = "native")]
         {
-            return Ok(Box::new(BufReader::new(flate2::read::MultiGzDecoder::new(file))));
+            return Ok(Box::new(BufReader::new(flate2::read::MultiGzDecoder::new(
+                file,
+            ))));
         }
         #[cfg(not(feature = "native"))]
         {

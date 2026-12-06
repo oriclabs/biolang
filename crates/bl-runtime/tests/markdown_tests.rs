@@ -1,8 +1,8 @@
 // External tests for markdown PUBLIC API: call_markdown_builtin()
 // Private helper tests (value_to_markdown, value_to_html) remain inline in markdown.rs.
 
-use bl_core::value::{BioSequence, Table, Value};
 use bl_core::value::RecordMap;
+use bl_core::value::{BioSequence, Table, Value};
 use bl_runtime::markdown::call_markdown_builtin;
 
 // ── to_markdown via call_markdown_builtin ─────────────────────

@@ -3197,7 +3197,10 @@ impl Interpreter {
             Some(file) => Some((**file).clone()),
             None => self.current_file.clone(),
         };
-        let stage = self.pipe_trace.as_mut().map(|stages| crate::pipe_trace::enter(stages, right.span, file));
+        let stage = self
+            .pipe_trace
+            .as_mut()
+            .map(|stages| crate::pipe_trace::enter(stages, right.span, file));
         let started = std::time::Instant::now();
         let result = self.apply_pipe(lhs, right);
         let elapsed = started.elapsed();
@@ -3546,10 +3549,10 @@ impl Interpreter {
                 match name.as_str() {
                     "map" | "filter" | "reduce" | "sort" | "mutate" | "summarize" | "flat_map"
                     | "scan" | "mat_map" | "any" | "all" | "none" | "find" | "find_index"
-                    | "try_call" | "take_while" | "ode_solve" | "nls" | "par_map" | "par_filter"
-                    | "prop_test" | "await_all" | "stream_batch" | "scatter_by" | "bench"
-                    | "where" | "case_when" | "each" | "tap" | "inspect" | "group_apply"
-                    | "partition" | "sort_by" | "count_if" => {
+                    | "try_call" | "take_while" | "ode_solve" | "nls" | "par_map"
+                    | "par_filter" | "prop_test" | "await_all" | "stream_batch" | "scatter_by"
+                    | "bench" | "where" | "case_when" | "each" | "tap" | "inspect"
+                    | "group_apply" | "partition" | "sort_by" | "count_if" => {
                         return self.call_hof_with_values(name, args, span);
                     }
                     _ => {}
@@ -6244,7 +6247,12 @@ impl Interpreter {
             let impl_key = format!("__impl_{type_name}_{op_name}");
             if let Some(func) = self.env.lookup(&impl_key).cloned() {
                 if let Value::Function(function_) = &func {
-                    return self.call_user_function(function_, vec![lhs.clone(), rhs.clone()], vec![], span);
+                    return self.call_user_function(
+                        function_,
+                        vec![lhs.clone(), rhs.clone()],
+                        vec![],
+                        span,
+                    );
                 }
             }
         }

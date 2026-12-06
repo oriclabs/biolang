@@ -269,10 +269,13 @@ fn builtin_manhattan_data(args: Vec<Value>) -> Result<Value> {
             });
             let mut order = chrom_order(&chrom_str);
             if order == 26 {
-                let at = extra.iter().position(|name| *name == chrom_str).unwrap_or_else(|| {
-                    extra.push(chrom_str.clone());
-                    extra.len() - 1
-                });
+                let at = extra
+                    .iter()
+                    .position(|name| *name == chrom_str)
+                    .unwrap_or_else(|| {
+                        extra.push(chrom_str.clone());
+                        extra.len() - 1
+                    });
                 order = 26 + at as u32;
             }
             names.entry(order).or_insert_with(|| chrom_str.clone());

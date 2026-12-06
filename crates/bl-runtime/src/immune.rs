@@ -136,7 +136,11 @@ fn builtin_parse_vdj(args: Vec<Value>) -> Result<Value> {
         _ => return fail("parse_vdj(): the input is empty".to_string()),
     };
 
-    let sep = if header_line.contains('\t') { '\t' } else { ',' };
+    let sep = if header_line.contains('\t') {
+        '\t'
+    } else {
+        ','
+    };
     let raw_headers: Vec<String> = split_delimited(header_line, sep)
         .into_iter()
         .map(|s| s.trim().to_string())
@@ -220,7 +224,11 @@ fn builtin_clonotype_diversity(args: Vec<Value>) -> Result<Value> {
     // usually has two chains, so cells are counted apart, by barcode.
     let total: usize = counts.values().sum();
     let richness = counts.len();
-    let n_cells = if barcode_col.is_some() { cells.len() } else { total };
+    let n_cells = if barcode_col.is_some() {
+        cells.len()
+    } else {
+        total
+    };
 
     if total == 0 {
         let mut rec = RecordMap::new();
@@ -357,13 +365,17 @@ fn builtin_vj_usage(args: Vec<Value>) -> Result<Value> {
         None => "v".to_string(),
     };
     let wanted = format!("{}_gene", segment.trim_end_matches("_gene"));
-    let gene_col = table.columns.iter().position(|c| *c == wanted).ok_or_else(|| {
-        BioLangError::runtime(
-            ErrorKind::NameError,
-            format!("vj_usage(): column '{wanted}' not found"),
-            None,
-        )
-    })?;
+    let gene_col = table
+        .columns
+        .iter()
+        .position(|c| *c == wanted)
+        .ok_or_else(|| {
+            BioLangError::runtime(
+                ErrorKind::NameError,
+                format!("vj_usage(): column '{wanted}' not found"),
+                None,
+            )
+        })?;
 
     let mut counts: HashMap<String, usize> = HashMap::new();
     for row in table.rows.iter() {
@@ -404,7 +416,8 @@ fn builtin_vj_usage(args: Vec<Value>) -> Result<Value> {
             _ => 0,
         };
         // Most used first; equal counts in name order, not hash order.
-        cb.cmp(&ca).then_with(|| a[0].to_string().cmp(&b[0].to_string()))
+        cb.cmp(&ca)
+            .then_with(|| a[0].to_string().cmp(&b[0].to_string()))
     });
 
     Ok(Value::Table(Table::new(col_names, gene_rows)))

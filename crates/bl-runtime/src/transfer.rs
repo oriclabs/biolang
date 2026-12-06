@@ -1226,7 +1226,9 @@ mod tests {
         // The wording must not trip the hint written for a missing data file.
         let hints = bl_core::hints::suggest(&ErrorKind::IOError, &message);
         assert!(
-            hints.iter().all(|hint| !hint.text.contains("relative paths")),
+            hints
+                .iter()
+                .all(|hint| !hint.text.contains("relative paths")),
             "{:?}",
             hints.iter().map(|hint| &hint.text).collect::<Vec<_>>()
         );
@@ -1303,7 +1305,11 @@ mod tests {
     #[test]
     fn a_program_is_found_on_the_path_without_being_run() {
         let directory = tempfile::tempdir().unwrap();
-        let name = if cfg!(windows) { "blprobe.exe" } else { "blprobe" };
+        let name = if cfg!(windows) {
+            "blprobe.exe"
+        } else {
+            "blprobe"
+        };
         std::fs::write(directory.path().join(name), b"").unwrap();
         let path = std::env::join_paths([directory.path()]).unwrap();
         assert!(program_in(&path, "blprobe"));
@@ -1322,11 +1328,20 @@ mod tests {
         ] {
             let name = filename_from_url(url);
             assert!(!name.is_empty(), "{url}");
-            assert!(!name.contains('/') && !name.contains('\\'), "{url} -> {name}");
-            assert!(!name.contains(':') && !name.contains(".."), "{url} -> {name}");
+            assert!(
+                !name.contains('/') && !name.contains('\\'),
+                "{url} -> {name}"
+            );
+            assert!(
+                !name.contains(':') && !name.contains(".."),
+                "{url} -> {name}"
+            );
             assert!(!name.starts_with('.'), "{url} -> {name}");
         }
         assert_eq!(filename_from_url("https://host/files/"), "download");
-        assert_eq!(filename_from_url("https://host/a/reads_R1.fastq.gz#frag"), "reads_R1.fastq.gz");
+        assert_eq!(
+            filename_from_url("https://host/a/reads_R1.fastq.gz#frag"),
+            "reads_R1.fastq.gz"
+        );
     }
 }

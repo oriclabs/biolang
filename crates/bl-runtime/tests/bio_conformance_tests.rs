@@ -170,7 +170,11 @@ fn encode_bam_record(
     let seq_bytes = seq.as_bytes();
     for pair in seq_bytes.chunks(2) {
         let hi = encode_base(pair[0]);
-        let lo = if pair.len() == 2 { encode_base(pair[1]) } else { 0 };
+        let lo = if pair.len() == 2 {
+            encode_base(pair[1])
+        } else {
+            0
+        };
         rec.push((hi << 4) | lo);
     }
     rec.extend_from_slice(qual_phred);
@@ -231,7 +235,9 @@ let bulk = bulk_overlaps(t, b)
         b = bl_path(&b_path)
     );
 
-    let Value::List(out) = eval(&script).unwrap() else { panic!() };
+    let Value::List(out) = eval(&script).unwrap() else {
+        panic!()
+    };
     let ints: Vec<i64> = out.iter().map(|v| v.as_int().unwrap()).collect();
     assert_eq!(ints, vec![4, 0, 1, 2, 0, 0, 3]);
 }
@@ -329,7 +335,9 @@ let compat_diff = coord_check(b, g)
     let Value::List(out) = eval(script).unwrap_or_else(|e| panic!("{e}")) else {
         panic!();
     };
-    let expected_ints = [50, 210, 90, 250, 0, 25, 50, 100, 200, 250, 50, 100, 101, 200, 100, 200];
+    let expected_ints = [
+        50, 210, 90, 250, 0, 25, 50, 100, 200, 250, 50, 100, 101, 200, 100, 200,
+    ];
     for (i, &exp) in expected_ints.iter().enumerate() {
         assert_eq!(out[i].as_int(), Some(exp), "index {i}: got {:?}", out[i]);
     }
@@ -348,7 +356,9 @@ fn bed_validator_rejects_malformed_lines() {
 [r.valid, len(r.errors)]"#,
         bl_path(&bad)
     );
-    let Value::List(out) = eval(&script).unwrap() else { panic!() };
+    let Value::List(out) = eval(&script).unwrap() else {
+        panic!()
+    };
     assert_eq!(out[0], Value::Bool(false));
     assert_eq!(out[1].as_int(), Some(2));
 }
@@ -434,14 +444,20 @@ let ti = pass_snps |> filter(is_ti) |> len()
 fn hts_vcf_validator_catches_missing_header_and_bad_pos() {
     let dir = tempfile::tempdir().unwrap();
     let bad = dir.path().join("bad.vcf");
-    std::fs::write(&bad, "##fileformat=VCFv4.2\nchr1\tabc\t.\tA\tG\t30\tPASS\t.\n").unwrap();
+    std::fs::write(
+        &bad,
+        "##fileformat=VCFv4.2\nchr1\tabc\t.\tA\tG\t30\tPASS\t.\n",
+    )
+    .unwrap();
 
     let script = format!(
         r#"let r = validate("{}")
 [r.valid, len(r.errors)]"#,
         bl_path(&bad)
     );
-    let Value::List(out) = eval(&script).unwrap() else { panic!() };
+    let Value::List(out) = eval(&script).unwrap() else {
+        panic!()
+    };
     assert_eq!(out[0], Value::Bool(false));
     // Missing #CHROM header + non-integer POS
     assert!(out[1].as_int().unwrap() >= 2);
@@ -554,7 +570,11 @@ let b_quals = col(b, "qual")
         panic!();
     };
     assert_eq!(out[0].as_int(), Some(3)); // @HD, @SQ, @RG
-    assert_eq!(out[1], Value::Bool(true), "validate(bam) must accept real BGZF BAM");
+    assert_eq!(
+        out[1],
+        Value::Bool(true),
+        "validate(bam) must accept real BGZF BAM"
+    );
     assert_eq!(out[2], Value::Bool(true), "SAM/BAM qname parity");
     assert_eq!(out[3], Value::Bool(true), "SAM/BAM cigar parity");
     assert_eq!(out[4], Value::Bool(true), "SAM/BAM pos parity");
@@ -605,7 +625,11 @@ let scores = col(g, "score")
     let Value::List(out) = eval(&script).unwrap_or_else(|e| panic!("{e}")) else {
         panic!();
     };
-    assert_eq!(out[0].as_int(), Some(2), "must stop parsing features at ##FASTA");
+    assert_eq!(
+        out[0].as_int(),
+        Some(2),
+        "must stop parsing features at ##FASTA"
+    );
     assert_eq!(out[1], Value::Str("gene".into()));
     assert_eq!(out[2], Value::Str("exon".into()));
     assert_eq!(out[3].as_int(), Some(101));
@@ -624,7 +648,10 @@ fn fasta_and_fastq_adversarial_iupac_qual_at_plus_and_multimember_gz() {
     // Multi-line wrapped FASTA with IUPAC ambiguity bases + CRLF + multi-member gz.
     write_multi_member_gz(
         &fa_gz,
-        &[">seq1 human contig\r\nACGT\r\nRYMK\r\n", ">seq2 second\nGGCC\n"],
+        &[
+            ">seq1 human contig\r\nACGT\r\nRYMK\r\n",
+            ">seq2 second\nGGCC\n",
+        ],
     );
 
     // Classic FASTQ trap: quality line starts with '@' (Phred 31) and '+' (Phred 10)!

@@ -216,7 +216,8 @@ fn categorical_exploration_reports_tied_modes() {
 #[test]
 fn distribution_plot_discloses_visual_sampling_but_uses_full_histogram() {
     let values = (0..100).map(|value| Value::Int(value)).collect::<Vec<_>>();
-    let options = Value::Record(RecordMap::from([("max_points".to_string(), Value::Int(10))]).into());
+    let options =
+        Value::Record(RecordMap::from([("max_points".to_string(), Value::Int(10))]).into());
     let plot = call_stats_builtin(
         "stats_distribution_plot",
         vec![Value::List(values.into()), options],
@@ -1360,7 +1361,6 @@ fn means_guide_pairs_each_centre_with_a_compatible_spread() {
     );
 }
 
-
 // ── Degenerate inputs ────────────────────────────────────────────────
 //
 // The suite had no empty-input test at all, which is how a single-observation
@@ -1720,10 +1720,8 @@ fn a_fixed_facet_shares_one_scale_across_panels() {
 fn a_facet_reports_its_panels_and_rejects_a_bad_scale() {
     let values = numbers(&[1.0, 2.0, 3.0, 4.0]);
     let labels = strings(&["a", "a", "b", "b"]);
-    let ascii = Value::Record(
-        RecordMap::from([("format".to_string(), Value::Str("ascii".into()))])
-            .into(),
-    );
+    let ascii =
+        Value::Record(RecordMap::from([("format".to_string(), Value::Str("ascii".into()))]).into());
     let result = call_stats_builtin(
         "stats_facet_plot",
         vec![values.clone(), labels.clone(), ascii],
@@ -1737,8 +1735,7 @@ fn a_facet_reports_its_panels_and_rejects_a_bad_scale() {
     assert!(text.contains("2 panels"), "missing panel count: {text}");
 
     let bad = Value::Record(
-        RecordMap::from([("scales".to_string(), Value::Str("sideways".into()))])
-            .into(),
+        RecordMap::from([("scales".to_string(), Value::Str("sideways".into()))]).into(),
     );
     let error = call_stats_builtin("stats_facet_plot", vec![values, labels, bad])
         .expect_err("an unknown scales option should be rejected");

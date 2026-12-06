@@ -9,8 +9,8 @@
 //! So every test here holds both ends: batches must come together AND cell
 //! types must stay apart.
 
-use bl_core::value::Value;
 use bl_core::value::RecordMap;
+use bl_core::value::Value;
 use bl_runtime::singlecell::call_singlecell_builtin;
 
 const PER_GROUP: usize = 60;

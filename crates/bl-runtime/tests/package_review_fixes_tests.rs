@@ -6,8 +6,12 @@
 use bl_core::value::Value;
 
 fn run(code: &str) -> Result<Value, String> {
-    let tokens = bl_lexer::Lexer::new(code).tokenize().map_err(|e| e.message)?;
-    let parsed = bl_parser::Parser::new(tokens).parse().map_err(|e| e.message)?;
+    let tokens = bl_lexer::Lexer::new(code)
+        .tokenize()
+        .map_err(|e| e.message)?;
+    let parsed = bl_parser::Parser::new(tokens)
+        .parse()
+        .map_err(|e| e.message)?;
     bl_runtime::Interpreter::new()
         .run(&parsed.program)
         .map_err(|e| e.message)
@@ -48,7 +52,11 @@ fn nnls_matches_r_and_does_not_depend_on_the_units() {
         let code = format!(
             "let a = table({{A: [10.0, 0.0, 5.0] |> map(|v| v * {scale}), B: [0.0, 8.0, 5.0] |> map(|v| v * {scale})}})\nnnls([2.5, 6.0, 5.0] |> map(|v| v * {scale}), a)[0]"
         );
-        assert!(close(number(&code), 0.25, 1e-8), "scale {scale}: {}", number(&code));
+        assert!(
+            close(number(&code), 0.25, 1e-8),
+            "scale {scale}: {}",
+            number(&code)
+        );
     }
 }
 
@@ -96,7 +104,10 @@ fn newick_branch_lengths_may_carry_a_signed_exponent() {
 #[test]
 fn upgma_writes_a_tree_whose_root_has_two_children() {
     let tree = text("upgma([\"A\", \"B\", \"C\"], table({A: [0.0, 2.0, 6.0], B: [2.0, 0.0, 6.0], C: [6.0, 6.0, 0.0]}))");
-    assert!(tree.starts_with("((A:") && tree.ends_with("C:3.000000);"), "{tree}");
+    assert!(
+        tree.starts_with("((A:") && tree.ends_with("C:3.000000);"),
+        "{tree}"
+    );
     assert_eq!(tree.matches('(').count(), 2, "{tree}");
 }
 
@@ -105,7 +116,11 @@ fn a_missing_p_value_is_neither_a_lead_snp_nor_the_top_of_the_plot() {
     let stats = "let s = parse_sumstats(\"CHR BP SNP P\\n1 100 rsA 1e-10\\n1 5000000 rsB NA\\n3 77 rsC 0.2\\n\")\n";
     assert_eq!(number(&format!("{stats}nrow(clump(s))")), 1.0);
     assert_eq!(number(&format!("{stats}nrow(manhattan_data(s))")), 2.0);
-    assert!(number(&format!("{stats}max(col(manhattan_data(s), \"neg_log10_p\"))")) < 11.0);
+    assert!(
+        number(&format!(
+            "{stats}max(col(manhattan_data(s), \"neg_log10_p\"))"
+        )) < 11.0
+    );
     assert_eq!(number("nrow(qq_data([0.5, nil, 0.01]))"), 2.0);
 }
 
@@ -123,9 +138,17 @@ fn quantile_normalize_gives_tied_values_the_same_result() {
 
 #[test]
 fn dose_response_curve_is_viability_that_falls_with_dose() {
-    let at = |i: usize| number(&format!("dose_response_curve([0.0, 0.000001, 0.01, 1.0, 100.0], 1.0, 1.0, 100.0, 0.0)[{i}]"));
+    let at = |i: usize| {
+        number(&format!(
+            "dose_response_curve([0.0, 0.000001, 0.01, 1.0, 100.0], 1.0, 1.0, 100.0, 0.0)[{i}]"
+        ))
+    };
     assert!(close(at(0), 100.0, 1e-12));
-    assert!(close(at(1), 100.0, 1e-3), "no jump just above zero: {}", at(1));
+    assert!(
+        close(at(1), 100.0, 1e-3),
+        "no jump just above zero: {}",
+        at(1)
+    );
     assert!(close(at(2), 99.00990099, 1e-6));
     assert!(close(at(3), 50.0, 1e-12));
     assert!(close(at(4), 0.9900990099, 1e-6));
@@ -138,9 +161,17 @@ const DOSES: &str = "let x = [0.01, 0.03, 0.1, 0.3, 1.0, 3.0, 10.0, 30.0, 100.0]
 fn fit_ic50_matches_r_nls_on_falling_viability() {
     let field = |name: &str| number(&format!("{DOSES}fit_ic50(x, y).{name}"));
     assert!(close(field("ic50"), 1.424756413, 1e-5), "{}", field("ic50"));
-    assert!(close(field("slope"), 1.102447484, 1e-5), "{}", field("slope"));
+    assert!(
+        close(field("slope"), 1.102447484, 1e-5),
+        "{}",
+        field("slope")
+    );
     assert!(close(field("top"), 99.26903735, 1e-4), "{}", field("top"));
-    assert!(close(field("bottom"), 4.488702183, 1e-4), "{}", field("bottom"));
+    assert!(
+        close(field("bottom"), 4.488702183, 1e-4),
+        "{}",
+        field("bottom")
+    );
     assert!(close(field("r2"), 0.9995615372, 1e-8), "{}", field("r2"));
 }
 
@@ -148,7 +179,11 @@ fn fit_ic50_matches_r_nls_on_falling_viability() {
 fn fit_ic50_fits_a_rising_response_too() {
     // The same data as percent inhibition. `top` is the response at zero
     // dose and `bottom` the response at saturating dose, whichever is larger.
-    let field = |name: &str| number(&format!("{DOSES}fit_ic50(x, y |> map(|v| 100.0 - v)).{name}"));
+    let field = |name: &str| {
+        number(&format!(
+            "{DOSES}fit_ic50(x, y |> map(|v| 100.0 - v)).{name}"
+        ))
+    };
     assert!(close(field("ic50"), 1.424756413, 1e-5));
     assert!(close(field("slope"), 1.102447484, 1e-5));
     assert!(close(field("top"), 0.730962495, 1e-4));
@@ -159,16 +194,28 @@ fn fit_ic50_fits_a_rising_response_too() {
 fn bliss_excess_is_positive_for_synergy() {
     // Expected viability 56%; observed 40% is 16 points more killing.
     assert!(close(number("bliss_synergy(80.0, 70.0, 40.0)"), 16.0, 1e-9));
-    assert!(close(number("bliss_synergy(50.0, 50.0, 60.0)"), -35.0, 1e-9));
+    assert!(close(
+        number("bliss_synergy(50.0, 50.0, 60.0)"),
+        -35.0,
+        1e-9
+    ));
 }
 
 #[test]
 fn loewe_synergy_uses_the_observed_effect() {
     // At 50% effect each drug alone needs its IC50.
-    assert!(close(number("loewe_synergy(1.0, 2.0, 0.5, 1.0, 50.0)"), 0.0, 1e-12));
+    assert!(close(
+        number("loewe_synergy(1.0, 2.0, 0.5, 1.0, 50.0)"),
+        0.0,
+        1e-12
+    ));
     // At 90% effect each alone needs 9 x IC50 (median-effect equation, slope 1):
     // CI = 0.5/9 + 1/18 = 1/9.
-    assert!(close(number("loewe_synergy(1.0, 2.0, 0.5, 1.0, 90.0)"), 8.0 / 9.0, 1e-12));
+    assert!(close(
+        number("loewe_synergy(1.0, 2.0, 0.5, 1.0, 90.0)"),
+        8.0 / 9.0,
+        1e-12
+    ));
     assert!(run("loewe_synergy(1.0, 2.0, 0.5, 1.0, 100.0)").is_err());
     assert!(run("loewe_synergy(0.0, 2.0, 0.5, 1.0, 50.0)").is_err());
 }
@@ -186,12 +233,17 @@ fn genorm_stability_is_the_sd_of_ct_differences() {
 }
 
 const HELIX: &str = "let helix = range(0, 9) |> map(|i| [2.3 * cos(i * 1.7453292519943295), 2.3 * sin(i * 1.7453292519943295), 1.5 * i])\n";
-const STRAND: &str = "let strand = range(0, 9) |> map(|i| [3.3 * i, if i % 2 == 0 { 0.0 } else { 1.8 }, 0.0])\n";
+const STRAND: &str =
+    "let strand = range(0, 9) |> map(|i| [3.3 * i, if i % 2 == 0 { 0.0 } else { 1.8 }, 0.0])\n";
 const ZIGZAG: &str = "let zigzag = [[0.0, 0.0, 0.0], [3.8, 0.0, 0.0], [3.8, 3.8, 0.0], [7.6, 3.8, 0.0], [7.6, 7.6, 0.0], [11.4, 7.6, 0.0]]\n";
 
 #[test]
 fn secondary_structure_tells_helix_strand_and_coil_apart() {
-    let all = |code: &str, name: &str| text(&format!("{code}join(col(secondary_structure({name}), \"ss\"), \"\")"));
+    let all = |code: &str, name: &str| {
+        text(&format!(
+            "{code}join(col(secondary_structure({name}), \"ss\"), \"\")"
+        ))
+    };
     assert_eq!(all(HELIX, "helix"), "HHHHHHHHH");
     assert_eq!(all(STRAND, "strand"), "EEEEEEEEE");
     assert_eq!(all(ZIGZAG, "zigzag"), "CCCCCC");
@@ -219,9 +271,16 @@ const PDB: &str = "let text = \"MODEL        1\\nATOM      1  CA  ALA A   1     
 #[test]
 fn pdb_parse_keeps_one_model_and_one_alternate_location() {
     assert_eq!(number(&format!("{PDB}nrow(atoms)")), 2.0);
-    assert_eq!(number(&format!("{PDB}atoms[1].resseq + atoms[1].serial")), 4.0);
+    assert_eq!(
+        number(&format!("{PDB}atoms[1].resseq + atoms[1].serial")),
+        4.0
+    );
     // rmsd and contact_map find x, y and z by name in such a table.
-    assert!(close(number(&format!("{PDB}rmsd(atoms, atoms)")), 0.0, 1e-6));
+    assert!(close(
+        number(&format!("{PDB}rmsd(atoms, atoms)")),
+        0.0,
+        1e-6
+    ));
     assert_eq!(number(&format!("{PDB}nrow(contact_map(atoms, 6.0))")), 1.0);
 }
 
@@ -233,16 +292,38 @@ const PROTEINS: &str = "let p = table({a_protein: [\"P1\", \"P2\"], b_gene: [\"G
 fn proteomics_functions_leave_text_columns_out_of_the_matrix() {
     // Read as zeros, the two name columns shifted every sample index by two.
     assert_eq!(number(&format!("{PROTEINS}len(log2_transform(p)[0])")), 4.0);
-    assert!(close(number(&format!("{PROTEINS}log2_transform(p)[0][0]")), 2.0, 1e-12));
-    assert!(close(number(&format!("{PROTEINS}protein_ttest(p, [0, 1], [2, 3])[0].mean_a")), 2.0, 1e-12));
-    assert!(run(&format!("{PROTEINS}protein_ttest(p, [0, 1], [2, 9])")).unwrap_err().contains("9"));
+    assert!(close(
+        number(&format!("{PROTEINS}log2_transform(p)[0][0]")),
+        2.0,
+        1e-12
+    ));
+    assert!(close(
+        number(&format!(
+            "{PROTEINS}protein_ttest(p, [0, 1], [2, 3])[0].mean_a"
+        )),
+        2.0,
+        1e-12
+    ));
+    assert!(run(&format!("{PROTEINS}protein_ttest(p, [0, 1], [2, 9])"))
+        .unwrap_err()
+        .contains("9"));
 }
 
 #[test]
 fn protein_ttest_reports_a_difference_for_values_already_on_the_log_scale() {
     let m = "let m = [[10.0, 12.0, 6.0, 8.0], [0.0, 0.0, 0.0, 0.0]]\n";
-    assert!(close(number(&format!("{m}protein_ttest(m, [0, 1], [2, 3], true)[0].log2fc")), 4.0, 1e-12));
-    assert!(close(number(&format!("{m}protein_ttest(m, [0, 1], [2, 3])[0].log2fc")), (11.0f64 / 7.0).log2(), 1e-12));
+    assert!(close(
+        number(&format!(
+            "{m}protein_ttest(m, [0, 1], [2, 3], true)[0].log2fc"
+        )),
+        4.0,
+        1e-12
+    ));
+    assert!(close(
+        number(&format!("{m}protein_ttest(m, [0, 1], [2, 3])[0].log2fc")),
+        (11.0f64 / 7.0).log2(),
+        1e-12
+    ));
     // 0 / 0 is not a fold change of 1.
     assert!(number(&format!("{m}protein_ttest(m, [0, 1], [2, 3])[1].log2fc")).is_nan());
 }
@@ -250,12 +331,26 @@ fn protein_ttest_reports_a_difference_for_values_already_on_the_log_scale() {
 #[test]
 fn metabolomics_scaling_leaves_descriptors_and_text_alone() {
     let t = "let t = table({mz: [100.0, 200.0, 300.0], name: [\"a\", \"b\", \"c\"], rt: [1.0, 2.0, 3.0], s1: [3.0, 1.0, 7.0], s2: [4.0, 8.0, 6.0]})\n";
-    assert!(close(number(&format!("{t}log_transform(t)[0].mz")), 100.0, 1e-12));
-    assert!(close(number(&format!("{t}log_transform(t)[0].s1")), 2.0, 1e-12));
+    assert!(close(
+        number(&format!("{t}log_transform(t)[0].mz")),
+        100.0,
+        1e-12
+    ));
+    assert!(close(
+        number(&format!("{t}log_transform(t)[0].s1")),
+        2.0,
+        1e-12
+    ));
     for method in ["median", "sum", "quantile"] {
         let out = format!("{t}let n = normalize_samples(t, \"{method}\")\n");
-        assert!(close(number(&format!("{out}n[1].mz")), 200.0, 1e-12), "{method}");
-        assert!(close(number(&format!("{out}n[1].rt")), 2.0, 1e-12), "{method}");
+        assert!(
+            close(number(&format!("{out}n[1].mz")), 200.0, 1e-12),
+            "{method}"
+        );
+        assert!(
+            close(number(&format!("{out}n[1].rt")), 2.0, 1e-12),
+            "{method}"
+        );
         assert_eq!(text(&format!("{out}n[1].name")), "b", "{method}");
     }
     // Quantile: sorted rows average to 2, 5, 7.5; s1 = [3, 1, 7] takes them by rank.
@@ -267,9 +362,21 @@ fn metabolomics_scaling_leaves_descriptors_and_text_alone() {
 fn pathway_enrichment_does_not_call_an_empty_pathway_significant() {
     let code = "let db = table({pathway: [\"p\", \"p\", \"p\", \"q\", \"q\", \"q\", \"q\", \"r\", \"r\", \"r\"], metabolite: [\"a\", \"b\", \"c\", \"d\", \"e\", \"f\", \"g\", \"h\", \"i\", \"j\"]})\nlet e = pathway_enrichment([\"a\", \"b\", \"c\"], db)\n";
     // All three hits are in p: one way out of choose(10, 3) = 120.
-    assert!(close(number(&format!("{code}filter(e, |r| r.pathway == \"p\")[0].p_value")), 1.0 / 120.0, 1e-12));
+    assert!(close(
+        number(&format!(
+            "{code}filter(e, |r| r.pathway == \"p\")[0].p_value"
+        )),
+        1.0 / 120.0,
+        1e-12
+    ));
     // q has none of the hits; that is not enrichment.
-    assert!(close(number(&format!("{code}filter(e, |r| r.pathway == \"q\")[0].p_value")), 1.0, 1e-12));
+    assert!(close(
+        number(&format!(
+            "{code}filter(e, |r| r.pathway == \"q\")[0].p_value"
+        )),
+        1.0,
+        1e-12
+    ));
 }
 
 #[test]
@@ -279,24 +386,46 @@ fn parse_vdj_reads_quoted_fields_and_missing_values() {
     assert_eq!(text(&format!("{code}v[1].v_gene")), "TRAV1,TRAV2");
     assert_eq!(text(&format!("{code}v[1].j_gene")), "TRAJ5");
     assert_eq!(text(&format!("{code}str(v[2].cdr3 == nil)")), "true");
-    assert_eq!(number(&format!("{code}clonotype_diversity(v).richness")), 2.0);
-    assert_eq!(number(&format!("{code}clonotype_diversity(v).total_cells")), 1.0);
-    assert_eq!(number(&format!("{code}clonotype_diversity(v).total_sequences")), 2.0);
+    assert_eq!(
+        number(&format!("{code}clonotype_diversity(v).richness")),
+        2.0
+    );
+    assert_eq!(
+        number(&format!("{code}clonotype_diversity(v).total_cells")),
+        1.0
+    );
+    assert_eq!(
+        number(&format!("{code}clonotype_diversity(v).total_sequences")),
+        2.0
+    );
     assert_eq!(text(&format!("{code}vj_usage(v, \"j\")[0].gene")), "TRAJ5");
     assert_eq!(number(&format!("{code}nrow(vj_usage(v, \"j\"))")), 3.0);
     assert!(run("parse_vdj(\"\")").is_err());
-    assert!(run("parse_vdj(\"x,y\\n1,2\\n\")").unwrap_err().contains("cdr3"));
+    assert!(run("parse_vdj(\"x,y\\n1,2\\n\")")
+        .unwrap_err()
+        .contains("cdr3"));
 }
 
 #[test]
 fn nw_parse_reads_quotes_comments_and_spaces_and_refuses_a_broken_tree() {
-    let d = |tree: &str| number(&format!("patristic_distance(nw_parse(\"{tree}\"), \"A\", \"B\")"));
+    let d = |tree: &str| {
+        number(&format!(
+            "patristic_distance(nw_parse(\"{tree}\"), \"A\", \"B\")"
+        ))
+    };
     assert!(close(d("(A:1 , B:2);"), 3.0, 1e-12));
     assert!(close(d("(A[&x=1]:1,B:2[c]);"), 3.0, 1e-12));
     assert_eq!(number("len(tree_leaves(nw_parse(\"(A:1 , B:2);\")))"), 2.0);
-    assert_eq!(text("tree_leaves(nw_parse(\"('Homo sapiens':1,B:2);\"))[0]"), "Homo sapiens");
-    assert!(run("nw_parse(\"((A:1,B:2);\")").unwrap_err().contains("parenthes"));
-    assert!(run("nw_parse(\"(A:1,B:2));\")").unwrap_err().contains("parenthes"));
+    assert_eq!(
+        text("tree_leaves(nw_parse(\"('Homo sapiens':1,B:2);\"))[0]"),
+        "Homo sapiens"
+    );
+    assert!(run("nw_parse(\"((A:1,B:2);\")")
+        .unwrap_err()
+        .contains("parenthes"));
+    assert!(run("nw_parse(\"(A:1,B:2));\")")
+        .unwrap_err()
+        .contains("parenthes"));
 }
 
 // ── Peak annotation and copy number ──────────────────────────────────
@@ -305,18 +434,41 @@ const GENES: &str = "let genes = table({chrom: [\"chr1\", \"chr1\", \"chr1\", \"
 
 #[test]
 fn annotate_peaks_measures_from_the_tss() {
-    let peak = |start: i64, end: i64| format!("{GENES}let a = annotate_peaks(table({{chrom: [\"chr1\"], start: [{start}], end: [{end}]}}), genes)[0]\n");
+    let peak = |start: i64, end: i64| {
+        format!("{GENES}let a = annotate_peaks(table({{chrom: [\"chr1\"], start: [{start}], end: [{end}]}}), genes)[0]\n")
+    };
     // 49 kb into the gene body: inside the gene, far from its start.
-    assert_eq!(text(&format!("{}a.annotation", peak(50000, 50100))), "Intragenic");
-    assert_eq!(text(&format!("{}a.nearest_gene_id", peak(50000, 50100))), "G1");
-    assert_eq!(number(&format!("{}a.distance_to_gene", peak(50000, 50100))), 0.0);
-    assert_eq!(number(&format!("{}a.distance_to_tss", peak(50000, 50100))), 49050.0);
+    assert_eq!(
+        text(&format!("{}a.annotation", peak(50000, 50100))),
+        "Intragenic"
+    );
+    assert_eq!(
+        text(&format!("{}a.nearest_gene_id", peak(50000, 50100))),
+        "G1"
+    );
+    assert_eq!(
+        number(&format!("{}a.distance_to_gene", peak(50000, 50100))),
+        0.0
+    );
+    assert_eq!(
+        number(&format!("{}a.distance_to_tss", peak(50000, 50100))),
+        49050.0
+    );
     // 500 bp upstream of the start of G1.
     assert_eq!(text(&format!("{}a.annotation", peak(450, 550))), "Promoter");
     // G2 is on the minus strand: its TSS is its end, 210000.
-    assert_eq!(text(&format!("{}a.annotation", peak(210400, 210600))), "Promoter");
-    assert_eq!(text(&format!("{}a.nearest_gene_id", peak(210400, 210600))), "G2");
-    assert_eq!(text(&format!("{}a.annotation", peak(140000, 140100))), "Distal");
+    assert_eq!(
+        text(&format!("{}a.annotation", peak(210400, 210600))),
+        "Promoter"
+    );
+    assert_eq!(
+        text(&format!("{}a.nearest_gene_id", peak(210400, 210600))),
+        "G2"
+    );
+    assert_eq!(
+        text(&format!("{}a.annotation", peak(140000, 140100))),
+        "Distal"
+    );
 }
 
 #[test]
@@ -341,7 +493,8 @@ fn parse_gtf_reads_gff3_ids_and_names() {
 
 #[test]
 fn cbs_segment_finds_a_step_with_no_noise() {
-    let code = "let s = cbs_segment([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0])\n";
+    let code =
+        "let s = cbs_segment([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0])\n";
     assert_eq!(number(&format!("{code}nrow(s)")), 2.0);
     assert!(close(number(&format!("{code}s[1].mean_ratio")), 1.0, 1e-12));
 }
@@ -351,16 +504,32 @@ fn cnv_summary_counts_what_cn_call_calls() {
     // log2 ratio -1 is one copy of two: cn_call says CN 1, so it is a deletion.
     let seg = "let seg = table({start: [0, 10], end: [10, 20], mean_ratio: [-1.0, 0.585]})\n";
     assert_eq!(number(&format!("{seg}cn_call(seg, 2)[0].copy_number")), 1.0);
-    assert_eq!(number(&format!("{seg}cnv_summary(seg).n_bins_deleted")), 10.0);
-    assert_eq!(number(&format!("{seg}cnv_summary(seg).n_bins_amplified")), 10.0);
-    assert!(close(number(&format!("{seg}cnv_summary(seg).fraction_altered")), 1.0, 1e-12));
+    assert_eq!(
+        number(&format!("{seg}cnv_summary(seg).n_bins_deleted")),
+        10.0
+    );
+    assert_eq!(
+        number(&format!("{seg}cnv_summary(seg).n_bins_amplified")),
+        10.0
+    );
+    assert!(close(
+        number(&format!("{seg}cnv_summary(seg).fraction_altered")),
+        1.0,
+        1e-12
+    ));
 }
 
 #[test]
 fn log2_ratios_takes_the_pseudocount_as_an_argument() {
     assert!(close(number("log2_ratios([20], [10], 0)[0]"), 1.0, 1e-12));
-    assert!(close(number("log2_ratios([20], [10])[0]"), (21.0f64 / 11.0).log2(), 1e-12));
-    assert!(run("log2_ratios([20], [0], 0)").unwrap_err().contains("zero"));
+    assert!(close(
+        number("log2_ratios([20], [10])[0]"),
+        (21.0f64 / 11.0).log2(),
+        1e-12
+    ));
+    assert!(run("log2_ratios([20], [0], 0)")
+        .unwrap_err()
+        .contains("zero"));
 }
 
 // ── CRISPR screens, GWAS files, motifs, variants, Hi-C ───────────────
@@ -370,17 +539,32 @@ const SCREEN: &str = "let s = table({a_guide: [\"g1\", \"g2\", \"g3\", \"g4\"], 
 #[test]
 fn lfc_guides_compares_samples_at_the_same_depth() {
     // The treated sample was sequenced twice as deep and nothing else differs.
-    assert!(close(number(&format!("{SCREEN}lfc_guides(s, [2], [3])[0].lfc")), 0.0, 1e-12));
-    assert!(run(&format!("{SCREEN}lfc_guides(s, [0], [3])")).unwrap_err().contains("a_guide"));
-    assert!(run(&format!("{SCREEN}lfc_guides(s, [2], [9])")).unwrap_err().contains("9"));
+    assert!(close(
+        number(&format!("{SCREEN}lfc_guides(s, [2], [3])[0].lfc")),
+        0.0,
+        1e-12
+    ));
+    assert!(run(&format!("{SCREEN}lfc_guides(s, [0], [3])"))
+        .unwrap_err()
+        .contains("a_guide"));
+    assert!(run(&format!("{SCREEN}lfc_guides(s, [2], [9])"))
+        .unwrap_err()
+        .contains("9"));
 }
 
 #[test]
 fn mageck_score_orders_tied_genes_the_same_way_every_time() {
-    let first = text(&format!("{SCREEN}join(col(mageck_score(s, [2], [3]), \"gene\"), \",\")"));
+    let first = text(&format!(
+        "{SCREEN}join(col(mageck_score(s, [2], [3]), \"gene\"), \",\")"
+    ));
     assert_eq!(first, "X,Y");
     for _ in 0..10 {
-        assert_eq!(text(&format!("{SCREEN}join(col(mageck_score(s, [2], [3]), \"gene\"), \",\")")), first);
+        assert_eq!(
+            text(&format!(
+                "{SCREEN}join(col(mageck_score(s, [2], [3]), \"gene\"), \",\")"
+            )),
+            first
+        );
     }
     // Every guide has the same fold change, so every guide shares one rank.
     assert!(close(number(&format!("{SCREEN}mageck_score(s, [2], [3])[0].rra_score - mageck_score(s, [2], [3])[1].rra_score")), 0.0, 1e-12));
@@ -388,20 +572,26 @@ fn mageck_score_orders_tied_genes_the_same_way_every_time() {
 
 #[test]
 fn parse_sumstats_reads_any_run_of_spaces_and_commas() {
-    let spaced = "let s = parse_sumstats(\"CHR  BP   SNP P\\n1  100  rsA 1e-10\\nX  250  rsB NA\\n\")\n";
+    let spaced =
+        "let s = parse_sumstats(\"CHR  BP   SNP P\\n1  100  rsA 1e-10\\nX  250  rsB NA\\n\")\n";
     assert_eq!(text(&format!("{spaced}s[0].snp")), "rsA");
     assert_eq!(text(&format!("{spaced}type(s[0].pos)")), "Int");
     assert!(close(number(&format!("{spaced}s[0].pval")), 1e-10, 1e-20));
     assert_eq!(text(&format!("{spaced}str(s[1].pval == nil)")), "true");
     let comma = "let s = parse_sumstats(\"CHR,BP,SNP,P\\n1,100,rsA,0.5\\n\")\n";
     assert_eq!(number(&format!("{comma}s[0].pos")), 100.0);
-    assert!(run("parse_sumstats(\"foo bar\\n1 2\\n\")").unwrap_err().contains("column"));
+    assert!(run("parse_sumstats(\"foo bar\\n1 2\\n\")")
+        .unwrap_err()
+        .contains("column"));
 }
 
 #[test]
 fn manhattan_data_keeps_chromosome_names_and_separates_contigs() {
     let code = "let m = manhattan_data(parse_sumstats(\"CHR BP SNP P\\nX 100 rsA 0.5\\nGL000192.1 50 rsB 0.5\\nKI270728.1 60 rsC 0.5\\n1 10 rsD 0.5\\n\"))\n";
-    assert_eq!(text(&format!("{code}join(col(m, \"chrom\"), \",\")")), "1,X,GL000192.1,KI270728.1");
+    assert_eq!(
+        text(&format!("{code}join(col(m, \"chrom\"), \",\")")),
+        "1,X,GL000192.1,KI270728.1"
+    );
     // Two different contigs do not sit on top of each other.
     assert!(number(&format!("{code}m[3].cumulative_pos - m[2].cumulative_pos")) > 1000.0);
 }
@@ -417,7 +607,9 @@ fn lambda_gc_of_the_median_p_value_is_exactly_one() {
 #[test]
 fn motif_functions_refuse_what_they_cannot_answer() {
     assert!(number("motif_enrichment([\"AAAA\"], [\"CCCC\"], \"GG\").odds_ratio").is_nan());
-    assert!(run("pwm_from_seqs([\"ATCG\", \"AT\", \"ATCGGG\"])").unwrap_err().contains("length"));
+    assert!(run("pwm_from_seqs([\"ATCG\", \"AT\", \"ATCGGG\"])")
+        .unwrap_err()
+        .contains("length"));
     // A matrix from pwm_from_seqs can be scanned with.
     assert!(number("nrow(pwm_scan(\"GGATCG\", pwm_from_seqs([\"ATCG\", \"ATCG\"]), 0.8))") >= 1.0);
 }
@@ -431,8 +623,15 @@ fn gc_bias_reports_whole_windows_only() {
 
 #[test]
 fn variant_tables_keep_missing_frequencies_missing() {
-    assert_eq!(text("str(allele_freq(table({info: [\"DP=5\", \"AF=0.25\"]}), \"AF\")[0] == nil)"), "true");
-    assert!(close(number("allele_freq(table({info: [\"DP=5\", \"AF=0.25\"]}), \"AF\")[1]"), 0.25, 1e-12));
+    assert_eq!(
+        text("str(allele_freq(table({info: [\"DP=5\", \"AF=0.25\"]}), \"AF\")[0] == nil)"),
+        "true"
+    );
+    assert!(close(
+        number("allele_freq(table({info: [\"DP=5\", \"AF=0.25\"]}), \"AF\")[1]"),
+        0.25,
+        1e-12
+    ));
     // G>A,T is one transition and one transversion.
     let t = "let v = table({ref_: [\"G\", \"A\"], alt: [\"A,T\", \"G\"]})\n";
     assert!(close(number(&format!("{t}titv_ratio(v)")), 2.0, 1e-12));
@@ -446,14 +645,30 @@ fn insulation_score_covers_every_bin_whose_window_fits() {
     let m = "let m = table({b0: [0.0, 4.0, 0.0, 0.0], b1: [4.0, 0.0, 2.0, 0.0], b2: [0.0, 2.0, 0.0, 8.0], b3: [0.0, 0.0, 8.0, 0.0]})\nlet s = insulation_score(m, 1)\n";
     // Bins 1, 2, 3 have a 1-bin diamond: contacts 4, 2 and 8, mean 14/3.
     assert_eq!(text(&format!("{m}str(s[0] == nil)")), "true");
-    assert!(close(number(&format!("{m}s[1]")), (4.0f64 / (14.0 / 3.0)).log2(), 1e-12));
-    assert!(close(number(&format!("{m}s[2]")), (2.0f64 / (14.0 / 3.0)).log2(), 1e-12));
-    assert!(close(number(&format!("{m}s[3]")), (8.0f64 / (14.0 / 3.0)).log2(), 1e-12));
+    assert!(close(
+        number(&format!("{m}s[1]")),
+        (4.0f64 / (14.0 / 3.0)).log2(),
+        1e-12
+    ));
+    assert!(close(
+        number(&format!("{m}s[2]")),
+        (2.0f64 / (14.0 / 3.0)).log2(),
+        1e-12
+    ));
+    assert!(close(
+        number(&format!("{m}s[3]")),
+        (8.0f64 / (14.0 / 3.0)).log2(),
+        1e-12
+    ));
 }
 
 #[test]
 fn tss_enrichment_keeps_centre_and_flanks_apart_in_a_short_profile() {
-    assert!(close(number("tss_enrichment([1, 1, 5, 9, 5, 1, 1], 3)"), 9.0, 1e-12));
+    assert!(close(
+        number("tss_enrichment([1, 1, 5, 9, 5, 1, 1], 3)"),
+        9.0,
+        1e-12
+    ));
 }
 
 // ── Deconvolution labels and undefined statistics ────────────────────
@@ -462,13 +677,23 @@ const MIX: &str = "let reference = table({Bcell: [10.0, 0.0, 5.0], Tcell: [0.0, 
 
 #[test]
 fn deconvolve_names_its_rows_and_ignores_the_gene_column() {
-    assert_eq!(text(&format!("{MIX}join(colnames(f), \",\")")), "cell_type,s1,s2");
-    assert_eq!(text(&format!("{MIX}f[0].cell_type + f[1].cell_type")), "BcellTcell");
+    assert_eq!(
+        text(&format!("{MIX}join(colnames(f), \",\")")),
+        "cell_type,s1,s2"
+    );
+    assert_eq!(
+        text(&format!("{MIX}f[0].cell_type + f[1].cell_type")),
+        "BcellTcell"
+    );
     assert!(close(number(&format!("{MIX}f[0].s1")), 0.25, 1e-8));
     assert!(close(number(&format!("{MIX}f[1].s1")), 0.75, 1e-8));
     assert!(close(number(&format!("{MIX}f[0].s2")), 1.0, 1e-8));
     // The fractions table feeds estimate_purity directly.
-    assert!(close(number(&format!("{MIX}estimate_purity(f, \"Tcell\")[0]")), 0.75, 1e-8));
+    assert!(close(
+        number(&format!("{MIX}estimate_purity(f, \"Tcell\")[0]")),
+        0.75,
+        1e-8
+    ));
     let holed = "deconvolve(table({s1: [2.5, nil, 5.0]}), table({A: [10.0, 0.0, 5.0], B: [0.0, 8.0, 5.0]}))";
     assert!(run(holed).unwrap_err().contains("missing"));
 }
@@ -476,7 +701,10 @@ fn deconvolve_names_its_rows_and_ignores_the_gene_column() {
 #[test]
 fn cell_type_correlation_carries_the_cell_type_names() {
     let code = "let c = cell_type_correlation(table({cell_type: [\"B\", \"T\"], s1: [0.2, 0.8], s2: [0.5, 0.5], s3: [0.9, 0.1]}))\n";
-    assert_eq!(text(&format!("{code}join(colnames(c), \",\")")), "cell_type,B,T");
+    assert_eq!(
+        text(&format!("{code}join(colnames(c), \",\")")),
+        "cell_type,B,T"
+    );
     assert!(close(number(&format!("{code}c[0].T")), -1.0, 1e-12));
 }
 

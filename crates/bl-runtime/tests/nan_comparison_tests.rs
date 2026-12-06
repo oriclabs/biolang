@@ -18,17 +18,33 @@ fn truth(code: &str) -> bool {
 #[test]
 fn every_ordered_comparison_with_nan_is_false() {
     for operator in ["<", "<=", ">", ">="] {
-        assert!(!truth(&format!("float(\"nan\") {operator} 0.5")), "NaN {operator} 0.5");
-        assert!(!truth(&format!("0.5 {operator} float(\"nan\")")), "0.5 {operator} NaN");
-        assert!(!truth(&format!("float(\"nan\") {operator} 1")), "NaN {operator} 1");
-        assert!(!truth(&format!("float(\"nan\") {operator} float(\"nan\")")), "NaN {operator} NaN");
+        assert!(
+            !truth(&format!("float(\"nan\") {operator} 0.5")),
+            "NaN {operator} 0.5"
+        );
+        assert!(
+            !truth(&format!("0.5 {operator} float(\"nan\")")),
+            "0.5 {operator} NaN"
+        );
+        assert!(
+            !truth(&format!("float(\"nan\") {operator} 1")),
+            "NaN {operator} 1"
+        );
+        assert!(
+            !truth(&format!("float(\"nan\") {operator} float(\"nan\")")),
+            "NaN {operator} NaN"
+        );
     }
 }
 
 #[test]
 fn a_filter_on_a_threshold_drops_undefined_values() {
-    assert!(truth("len(filter([0.2, float(\"nan\"), 0.9], |x| x <= 0.5)) == 1"));
-    assert!(truth("len(filter([0.2, float(\"nan\"), 0.9], |x| x >= 0.5)) == 1"));
+    assert!(truth(
+        "len(filter([0.2, float(\"nan\"), 0.9], |x| x <= 0.5)) == 1"
+    ));
+    assert!(truth(
+        "len(filter([0.2, float(\"nan\"), 0.9], |x| x >= 0.5)) == 1"
+    ));
 }
 
 #[test]

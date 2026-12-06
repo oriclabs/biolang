@@ -564,7 +564,10 @@ mod tests {
         assert_eq!(events[0].event, "ALT increase");
         assert_eq!(events[0].sources, vec!["Brennan et al. (2024)"]);
         // No dosing: just the direction, not "direction ()".
-        assert_eq!(events[0].effects, vec!["Inhibition/Decrease/Downregulation"]);
+        assert_eq!(
+            events[0].effects,
+            vec!["Inhibition/Decrease/Downregulation"]
+        );
         assert!(events[1].effects.is_empty());
         assert_eq!(events[1].sources, vec!["ClinPGx"]);
         assert_eq!(events[2].effects, vec!["activation (high)"]);
@@ -586,6 +589,8 @@ mod audit_tests {
     fn an_unknown_id_is_not_a_target() {
         assert!(!is_a_target(&serde_json::Value::Null));
         assert!(!is_a_target(&json!({ "id": "" })));
-        assert!(is_a_target(&json!({ "id": "ENSG00000141510", "approvedSymbol": "TP53" })));
+        assert!(is_a_target(
+            &json!({ "id": "ENSG00000141510", "approvedSymbol": "TP53" })
+        ));
     }
 }

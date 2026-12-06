@@ -1070,7 +1070,13 @@ fn pdb_entity_record(ent: bl_apis::pdb::PdbEntity) -> Value {
     map.insert("polymer_type".into(), Value::Str(ent.polymer_type));
     map.insert(
         "chains".into(),
-        Value::List(ent.chains.into_iter().map(Value::Str).collect::<Vec<_>>().into()),
+        Value::List(
+            ent.chains
+                .into_iter()
+                .map(Value::Str)
+                .collect::<Vec<_>>()
+                .into(),
+        ),
     );
     map.insert("sequence".into(), Value::Str(ent.sequence));
     Value::Record((map).into())
@@ -2772,7 +2778,9 @@ mod api_record_tests {
         }))
         .unwrap();
         let rec = gtex_eqtl_to_value(eqtl);
-        assert!(matches!(field(&rec, "p_value"), Value::Float(p) if (p - 0.0000901069).abs() < 1e-15));
+        assert!(
+            matches!(field(&rec, "p_value"), Value::Float(p) if (p - 0.0000901069).abs() < 1e-15)
+        );
         assert!(matches!(field(&rec, "rs_id"), Value::Str(s) if s == "rs1846418"));
         assert!(matches!(field(&rec, "chr"), Value::Str(s) if s == "chr5"));
     }
@@ -2898,7 +2906,8 @@ mod audit_tests {
         let prefixed_only = fields(serde_json::json!({ "elocationid": "doi: 10.1000/abc" }));
         assert_eq!(doi_from_summary(&prefixed_only), "10.1000/abc");
 
-        let publisher_id = fields(serde_json::json!({ "elocationid": "pii: S0092-8674(20)30820-6" }));
+        let publisher_id =
+            fields(serde_json::json!({ "elocationid": "pii: S0092-8674(20)30820-6" }));
         assert_eq!(doi_from_summary(&publisher_id), "");
     }
 
@@ -2906,7 +2915,13 @@ mod audit_tests {
     fn a_pdb_sequence_has_the_type_of_its_polymer() {
         assert!(matches!(polymer_sequence("DNA", "ttag"), Value::DNA(s) if s.data == "TTAG"));
         assert!(matches!(polymer_sequence("RNA", "UUAG"), Value::RNA(_)));
-        assert!(matches!(polymer_sequence("Protein", "MKV"), Value::Protein(_)));
-        assert!(matches!(polymer_sequence("NA-hybrid", "ACGU"), Value::Str(_)));
+        assert!(matches!(
+            polymer_sequence("Protein", "MKV"),
+            Value::Protein(_)
+        ));
+        assert!(matches!(
+            polymer_sequence("NA-hybrid", "ACGU"),
+            Value::Str(_)
+        ));
     }
 }

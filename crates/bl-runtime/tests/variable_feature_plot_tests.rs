@@ -120,8 +120,8 @@ fn labels(svg: &str) -> Vec<String> {
         .collect()
 }
 
-use bl_core::value::Value;
 use bl_core::value::RecordMap;
+use bl_core::value::Value;
 
 #[test]
 fn the_highlighted_genes_are_the_ones_highly_variable_genes_returns() {

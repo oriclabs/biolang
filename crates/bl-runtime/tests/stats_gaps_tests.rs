@@ -7,8 +7,12 @@
 use bl_core::value::Value;
 
 fn run(code: &str) -> Result<Value, String> {
-    let tokens = bl_lexer::Lexer::new(code).tokenize().map_err(|e| e.message)?;
-    let parsed = bl_parser::Parser::new(tokens).parse().map_err(|e| e.message)?;
+    let tokens = bl_lexer::Lexer::new(code)
+        .tokenize()
+        .map_err(|e| e.message)?;
+    let parsed = bl_parser::Parser::new(tokens)
+        .parse()
+        .map_err(|e| e.message)?;
     bl_runtime::Interpreter::new()
         .run(&parsed.program)
         .map_err(|e| e.message)
@@ -33,7 +37,10 @@ fn text(code: &str) -> String {
 fn check(code: &str, want: f64, tolerance: f64) {
     let got = number(code);
     let scale = want.abs().max(1.0);
-    assert!((got - want).abs() <= tolerance * scale, "{code}: got {got}, R gives {want}");
+    assert!(
+        (got - want).abs() <= tolerance * scale,
+        "{code}: got {got}, R gives {want}"
+    );
 }
 
 #[test]
@@ -105,7 +112,15 @@ fn a_quantile_undoes_its_probability() {
 
 #[test]
 fn a_distribution_refuses_parameters_it_is_not_defined_for() {
-    for code in ["pchisq(1, 0)", "pgamma(1, -1, 1)", "dbeta(0.5, 0, 1)", "qchisq(1.2, 3)", "dgeom(1, 1.5)", "pf(1, 0, 3)", "dweibull(1, 2, 0)"] {
+    for code in [
+        "pchisq(1, 0)",
+        "pgamma(1, -1, 1)",
+        "dbeta(0.5, 0, 1)",
+        "qchisq(1.2, 3)",
+        "dgeom(1, 1.5)",
+        "pf(1, 0, 3)",
+        "dweibull(1, 2, 0)",
+    ] {
         assert!(run(code).is_err(), "{code} should be an error");
     }
 }
@@ -118,11 +133,15 @@ fn robust_summaries_match_r() {
     check(&format!("{X}mad(x, 1)"), 1.15, 1e-12); // mad(x, constant = 1)
     check(&format!("{X}iqr(x)"), 1.925, 1e-12); // IQR(x)
     check(&format!("{X}trimmed_mean(x, 0.1)"), 4.2125, 1e-12); // mean(x, trim = 0.1)
-    check(&format!("{X}trimmed_mean(x, 0.25)"), 3.81666666666667, 1e-12);
+    check(
+        &format!("{X}trimmed_mean(x, 0.25)"),
+        3.81666666666667,
+        1e-12,
+    );
     check(&format!("{X}geometric_mean(x)"), 4.55590798763455, 1e-12);
     check(&format!("{X}harmonic_mean(x)"), 3.60889224456316, 1e-12);
     check(&format!("{X}cv(x)"), 1.52919054067043, 1e-12); // sd(x) / mean(x)
-    // The lowest and highest value are each replaced by its neighbour.
+                                                          // The lowest and highest value are each replaced by its neighbour.
     assert_eq!(number(&format!("{X}max(winsorize(x, 0.1))")), 8.7);
     assert_eq!(number(&format!("{X}min(winsorize(x, 0.1))")), 2.1);
     assert_eq!(number(&format!("{X}len(winsorize(x, 0.1))")), 10.0);
@@ -149,17 +168,41 @@ const G: &str = "let g = [[4.1, 5.2, 6.3, 5.8, 4.9], [7.2, 9.9, 3.1, 12.4, 6.6],
 #[test]
 fn tests_of_equal_variance_match_r() {
     // bartlett.test(g)
-    check(&format!("{G}bartlett_test(g).statistic"), 16.381486911692253, 1e-10);
+    check(
+        &format!("{G}bartlett_test(g).statistic"),
+        16.381486911692253,
+        1e-10,
+    );
     check(&format!("{G}bartlett_test(g).df"), 2.0, 0.0);
-    check(&format!("{G}bartlett_test(g).p_value"), 0.00027720771591461, 1e-9);
+    check(
+        &format!("{G}bartlett_test(g).p_value"),
+        0.00027720771591461,
+        1e-9,
+    );
     // car::leveneTest(..., center = median), the Brown-Forsythe form
-    check(&format!("{G}levene_test(g).statistic"), 4.579633600114561, 1e-10);
+    check(
+        &format!("{G}levene_test(g).statistic"),
+        4.579633600114561,
+        1e-10,
+    );
     check(&format!("{G}levene_test(g).df1"), 2.0, 0.0);
     check(&format!("{G}levene_test(g).df2"), 13.0, 0.0);
-    check(&format!("{G}levene_test(g).p_value"), 0.0312263862206693, 1e-9);
+    check(
+        &format!("{G}levene_test(g).p_value"),
+        0.0312263862206693,
+        1e-9,
+    );
     // center = mean, Levene's original
-    check(&format!("{G}levene_test(g, \"mean\").statistic"), 6.945592111148576, 1e-10);
-    check(&format!("{G}levene_test(g, \"mean\").p_value"), 0.00887497745588123, 1e-9);
+    check(
+        &format!("{G}levene_test(g, \"mean\").statistic"),
+        6.945592111148576,
+        1e-10,
+    );
+    check(
+        &format!("{G}levene_test(g, \"mean\").p_value"),
+        0.00887497745588123,
+        1e-9,
+    );
     assert!(run(&format!("{G}levene_test(g, \"mode\")")).is_err());
     assert!(run("bartlett_test([[1.0], [2.0, 3.0]])").is_err());
 }
@@ -168,23 +211,55 @@ fn tests_of_equal_variance_match_r() {
 fn friedman_matches_r() {
     // The RoundingTimes data of ?friedman.test: 22 players, 3 methods.
     let m = "let m = [[5.40, 5.50, 5.55], [5.85, 5.70, 5.75], [5.20, 5.60, 5.50], [5.55, 5.50, 5.40], [5.90, 5.85, 5.70], [5.45, 5.55, 5.60], [5.40, 5.40, 5.35], [5.45, 5.50, 5.35], [5.25, 5.15, 5.00], [5.85, 5.80, 5.70], [5.25, 5.20, 5.10], [5.65, 5.55, 5.45], [5.60, 5.35, 5.45], [5.05, 5.00, 4.95], [5.50, 5.50, 5.40], [5.45, 5.55, 5.50], [5.55, 5.55, 5.35], [5.45, 5.50, 5.55], [5.50, 5.45, 5.25], [5.65, 5.60, 5.40], [5.70, 5.65, 5.55], [6.30, 6.30, 6.25]]\n";
-    check(&format!("{m}friedman_test(m).statistic"), 11.142857142857142, 1e-10);
+    check(
+        &format!("{m}friedman_test(m).statistic"),
+        11.142857142857142,
+        1e-10,
+    );
     check(&format!("{m}friedman_test(m).df"), 2.0, 0.0);
-    check(&format!("{m}friedman_test(m).p_value"), 0.00380504077551136, 1e-9);
+    check(
+        &format!("{m}friedman_test(m).p_value"),
+        0.00380504077551136,
+        1e-9,
+    );
     assert!(run("friedman_test([[1.0, 2.0], [3.0]])").is_err());
 }
 
 #[test]
 fn shapiro_wilk_matches_r() {
     // shapiro.test(x)
-    check(&format!("{X}shapiro_wilk(x).statistic"), 0.50525346927406, 1e-7);
-    check(&format!("{X}shapiro_wilk(x).p_value"), 4.19114691172359e-06, 1e-8);
+    check(
+        &format!("{X}shapiro_wilk(x).statistic"),
+        0.50525346927406,
+        1e-7,
+    );
+    check(
+        &format!("{X}shapiro_wilk(x).p_value"),
+        4.19114691172359e-06,
+        1e-8,
+    );
     let y = "let y = [148, 154, 158, 160, 161, 162, 166, 170, 182, 195, 236]\n";
-    check(&format!("{y}shapiro_wilk(y).statistic"), 0.78881469483538735, 1e-7);
-    check(&format!("{y}shapiro_wilk(y).p_value"), 0.00670381405650293, 1e-6);
+    check(
+        &format!("{y}shapiro_wilk(y).statistic"),
+        0.78881469483538735,
+        1e-7,
+    );
+    check(
+        &format!("{y}shapiro_wilk(y).p_value"),
+        0.00670381405650293,
+        1e-6,
+    );
     // n = 3 has an exact p-value.
-    check("shapiro_wilk([1.2, 2.5, 3.1]).statistic", 0.956713780918728, 1e-7);
-    check("shapiro_wilk([1.2, 2.5, 3.1]).p_value", 0.599723296189289, 1e-6);
+    check(
+        "shapiro_wilk([1.2, 2.5, 3.1]).statistic",
+        0.956713780918728,
+        1e-7,
+    );
+    check(
+        "shapiro_wilk([1.2, 2.5, 3.1]).p_value",
+        0.599723296189289,
+        1e-6,
+    );
     assert!(run("shapiro_wilk([1.0, 2.0])").is_err());
     assert!(run("shapiro_wilk([3.0, 3.0, 3.0, 3.0])").is_err());
 }
@@ -194,20 +269,33 @@ fn confusion_matrix_counts_and_scores() {
     let c = "let c = confusion_matrix([\"a\",\"a\",\"a\",\"b\",\"b\",\"b\",\"b\",\"c\",\"c\",\"c\",\"a\",\"b\"], [\"a\",\"a\",\"b\",\"b\",\"b\",\"c\",\"b\",\"c\",\"c\",\"a\",\"a\",\"b\"])\n";
     assert_eq!(text(&format!("{c}join(c.labels, \",\")")), "a,b,c");
     // Rows are the actual class, columns the predicted one.
-    assert_eq!(text(&format!("{c}join(colnames(c.matrix), \",\")")), "actual,a,b,c");
+    assert_eq!(
+        text(&format!("{c}join(colnames(c.matrix), \",\")")),
+        "actual,a,b,c"
+    );
     assert_eq!(number(&format!("{c}c.matrix[0].b")), 1.0);
     assert_eq!(number(&format!("{c}c.matrix[2].a")), 1.0);
     assert_eq!(number(&format!("{c}c.matrix[1].b")), 4.0);
     check(&format!("{c}c.accuracy"), 0.75, 1e-12);
     check(&format!("{c}c.kappa"), 0.617021276595745, 1e-12);
-    assert_eq!(text(&format!("{c}join(colnames(c.per_class), \",\")")), "label,precision,recall,f1,support");
+    assert_eq!(
+        text(&format!("{c}join(colnames(c.per_class), \",\")")),
+        "label,precision,recall,f1,support"
+    );
     check(&format!("{c}c.per_class[1].precision"), 0.8, 1e-12);
-    check(&format!("{c}c.per_class[2].recall"), 0.666666666666667, 1e-12);
+    check(
+        &format!("{c}c.per_class[2].recall"),
+        0.666666666666667,
+        1e-12,
+    );
     check(&format!("{c}c.per_class[0].f1"), 0.75, 1e-12);
     assert_eq!(number(&format!("{c}c.per_class[1].support")), 5.0);
     assert!(run("confusion_matrix([\"a\"], [\"a\", \"b\"])").is_err());
     // A class that is never predicted has no precision to report.
-    assert!(matches!(run("confusion_matrix([\"a\", \"b\"], [\"a\", \"a\"]).per_class[1].precision").unwrap(), Value::Nil));
+    assert!(matches!(
+        run("confusion_matrix([\"a\", \"b\"], [\"a\", \"a\"]).per_class[1].precision").unwrap(),
+        Value::Nil
+    ));
 }
 
 const AB: &str = "let a = [[2.0, 3.1], [2.5, 3.9], [3.2, 4.8], [4.1, 5.0], [3.7, 4.2], [5.5, 6.9], [4.9, 6.1]]\nlet b = [[6.1, 5.2], [7.3, 6.8], [6.6, 5.9], [8.0, 7.7], [7.1, 6.0], [6.9, 7.4]]\n";
@@ -215,12 +303,24 @@ const AB: &str = "let a = [[2.0, 3.1], [2.5, 3.9], [3.2, 4.8], [4.1, 5.0], [3.7,
 #[test]
 fn mahalanobis_matches_r() {
     // mahalanobis(A, colMeans(A), cov(A)): squared distances
-    let want = [1.869502167274275, 1.336791002212221, 1.589125525312448, 0.582682965438953, 3.171199951635063, 2.517500073581528, 0.933198314545514];
+    let want = [
+        1.869502167274275,
+        1.336791002212221,
+        1.589125525312448,
+        0.582682965438953,
+        3.171199951635063,
+        2.517500073581528,
+        0.933198314545514,
+    ];
     for (i, w) in want.iter().enumerate() {
         check(&format!("{AB}mahalanobis(a)[{i}]"), *w, 1e-9);
     }
     // With the centre and covariance given.
-    check(&format!("{AB}mahalanobis([[1.0, 1.0]], [0.0, 0.0], [[1.0, 0.0], [0.0, 4.0]])[0]"), 1.25, 1e-12);
+    check(
+        &format!("{AB}mahalanobis([[1.0, 1.0]], [0.0, 0.0], [[1.0, 0.0], [0.0, 4.0]])[0]"),
+        1.25,
+        1e-12,
+    );
     assert!(run("mahalanobis([[1.0, 2.0], [2.0, 4.0], [3.0, 6.0]])").is_err());
 }
 
@@ -241,7 +341,14 @@ fn classical_mds_matches_r() {
     check(&format!("{d}m.eigenvalues[0]"), 29.4809332828578, 1e-9);
     check(&format!("{d}m.eigenvalues[1]"), 0.901923859999301, 1e-9);
     // Axes are defined up to sign.
-    let want = [2.652658335501905, 0.316446597342767, 1.816777550515885, 0.120935744883287, 0.757783733010373, 0.543466328965797];
+    let want = [
+        2.652658335501905,
+        0.316446597342767,
+        1.816777550515885,
+        0.120935744883287,
+        0.757783733010373,
+        0.543466328965797,
+    ];
     for (i, w) in want.iter().enumerate() {
         check(&format!("{d}abs(m.points[{}][{}])", i / 2, i % 2), *w, 1e-8);
     }
@@ -279,11 +386,46 @@ fn fit_distribution_matches_mass_fitdistr() {
     // the gamma and Weibull estimates by numerical search, so those two
     // agree to its tolerance and not to the last digit.
     let cases: &[(&str, &[(&str, f64)], f64, f64, f64, f64)] = &[
-        ("normal", &[("mean", 2.86), ("sd", 2.98486180584629)], -50.2498396555728, 104.4996793111456, 106.49114385825358, 1e-10),
-        ("lognormal", &[("meanlog", 0.545446422610984), ("sdlog", 1.029099121355172)], -39.86137471751865, 83.7227494350373, 85.71421398214528, 1e-10),
-        ("exponential", &[("rate", 0.34965034965035)], -41.01643249663523, 84.03286499327045, 85.02859726682445, 1e-10),
-        ("gamma", &[("shape", 1.126709923558834), ("rate", 0.393963620195253)], -40.92927230887217, 85.85854461774434, 87.85000916485232, 2e-3),
-        ("weibull", &[("shape", 1.02717338905361), ("scale", 2.89501112536335)], -41.00390302507267, 86.00780605014533, 87.99927059725331, 2e-3),
+        (
+            "normal",
+            &[("mean", 2.86), ("sd", 2.98486180584629)],
+            -50.2498396555728,
+            104.4996793111456,
+            106.49114385825358,
+            1e-10,
+        ),
+        (
+            "lognormal",
+            &[("meanlog", 0.545446422610984), ("sdlog", 1.029099121355172)],
+            -39.86137471751865,
+            83.7227494350373,
+            85.71421398214528,
+            1e-10,
+        ),
+        (
+            "exponential",
+            &[("rate", 0.34965034965035)],
+            -41.01643249663523,
+            84.03286499327045,
+            85.02859726682445,
+            1e-10,
+        ),
+        (
+            "gamma",
+            &[("shape", 1.126709923558834), ("rate", 0.393963620195253)],
+            -40.92927230887217,
+            85.85854461774434,
+            87.85000916485232,
+            2e-3,
+        ),
+        (
+            "weibull",
+            &[("shape", 1.02717338905361), ("scale", 2.89501112536335)],
+            -41.00390302507267,
+            86.00780605014533,
+            87.99927059725331,
+            2e-3,
+        ),
     ];
     for (name, parameters, loglik, aic, bic, tolerance) in cases {
         let fit = format!("{Y}let f = fit_distribution(y, \"{name}\")\n");
@@ -296,18 +438,28 @@ fn fit_distribution_matches_mass_fitdistr() {
     }
     let counts = "let f = fit_distribution([0, 2, 1, 4, 3, 0, 1, 2, 5, 2, 1, 3], \"poisson\")\n";
     check(&format!("{counts}f.parameters.lambda"), 2.0, 1e-12);
-    check(&format!("{counts}f.log_likelihood"), -20.9929737198273, 1e-9);
+    check(
+        &format!("{counts}f.log_likelihood"),
+        -20.9929737198273,
+        1e-9,
+    );
     check(&format!("{counts}f.aic"), 43.9859474396545, 1e-9);
     assert!(run("fit_distribution([1.0, -2.0, 3.0], \"gamma\")").is_err());
     assert!(run("fit_distribution([1.0, 2.5], \"poisson\")").is_err());
-    assert!(run("fit_distribution([1.0, 2.0], \"cauchy\")").unwrap_err().contains("cauchy"));
+    assert!(run("fit_distribution([1.0, 2.0], \"cauchy\")")
+        .unwrap_err()
+        .contains("cauchy"));
 }
 
 #[test]
 fn the_maximum_likelihood_fit_beats_its_neighbours() {
     // The gamma and Weibull fits are solved exactly here, so they must do at
     // least as well as fitdistr's numerical answer.
-    let ll = |name: &str| number(&format!("{Y}fit_distribution(y, \"{name}\").log_likelihood"));
+    let ll = |name: &str| {
+        number(&format!(
+            "{Y}fit_distribution(y, \"{name}\").log_likelihood"
+        ))
+    };
     assert!(ll("gamma") >= -40.929272308872171 - 1e-9);
     assert!(ll("weibull") >= -41.00390302507267 - 1e-9);
 }
@@ -321,35 +473,76 @@ fn lda_matches_mass_lda() {
     check(&format!("{ABC}m.priors[0]"), 0.388888888888889, 1e-12);
     check(&format!("{ABC}m.means[0][1]"), 4.85714285714286, 1e-12);
     check(&format!("{ABC}m.means[2][0]"), 4.06, 1e-12);
-    assert_eq!(text(&format!("{ABC}join(m.predicted, \"\")")), "aaaaaaabbbbbbccccc");
+    assert_eq!(
+        text(&format!("{ABC}join(m.predicted, \"\")")),
+        "aaaaaaabbbbbbccccc"
+    );
     check(&format!("{ABC}m.accuracy"), 1.0, 0.0);
-    check(&format!("{ABC}m.posterior[0][1]"), 6.94926205253695e-09, 1e-15);
-    check(&format!("{ABC}m.posterior[12][0]"), 1.25427689810971e-02, 1e-9);
-    check(&format!("{ABC}m.posterior[12][1]"), 9.87457231018903e-01, 1e-9);
-    check(&format!("{ABC}m.posterior[4][1]"), 4.47125656012970e-04, 1e-10);
+    check(
+        &format!("{ABC}m.posterior[0][1]"),
+        6.94926205253695e-09,
+        1e-15,
+    );
+    check(
+        &format!("{ABC}m.posterior[12][0]"),
+        1.25427689810971e-02,
+        1e-9,
+    );
+    check(
+        &format!("{ABC}m.posterior[12][1]"),
+        9.87457231018903e-01,
+        1e-9,
+    );
+    check(
+        &format!("{ABC}m.posterior[4][1]"),
+        4.47125656012970e-04,
+        1e-10,
+    );
 }
 
 #[test]
 fn lda_predict_classifies_new_rows() {
     let new = format!("{ABC}let q = lda_predict(m, [[5.0, 6.0], [4.0, 8.5], [9.0, 2.0]])\n");
     assert_eq!(text(&format!("{new}join(q.predicted, \"\")")), "acb");
-    check(&format!("{new}q.posterior[0][0]"), 9.98752455904768e-01, 1e-9);
-    check(&format!("{new}q.posterior[0][1]"), 1.24754409480731e-03, 1e-9);
-    check(&format!("{new}q.posterior[1][2]"), 9.99999999966804e-01, 1e-9);
+    check(
+        &format!("{new}q.posterior[0][0]"),
+        9.98752455904768e-01,
+        1e-9,
+    );
+    check(
+        &format!("{new}q.posterior[0][1]"),
+        1.24754409480731e-03,
+        1e-9,
+    );
+    check(
+        &format!("{new}q.posterior[1][2]"),
+        9.99999999966804e-01,
+        1e-9,
+    );
     // lda(X, g, prior = c(0.6, 0.3, 0.1))
-    let prior = "let m2 = lda(pts, cls, [0.6, 0.3, 0.1])\nlda_predict(m2, [[5.0, 6.0]]).posterior[0][1]";
+    let prior =
+        "let m2 = lda(pts, cls, [0.6, 0.3, 0.1])\nlda_predict(m2, [[5.0, 6.0]]).posterior[0][1]";
     check(&format!("{}{prior}", ABC), 7.28112535510347e-04, 1e-10);
     assert!(run(&format!("{ABC}lda_predict(m, [[1.0, 2.0, 3.0]])")).is_err());
     assert!(run(&format!("{ABC}lda(pts, cls, [0.5, 0.2, 0.2])")).is_err());
-    assert!(run("lda([[1.0, 2.0], [2.0, 4.0], [3.0, 6.0], [4.0, 8.0]], [\"a\", \"a\", \"b\", \"b\"])").is_err());
+    assert!(run(
+        "lda([[1.0, 2.0], [2.0, 4.0], [3.0, 6.0], [4.0, 8.0]], [\"a\", \"a\", \"b\", \"b\"])"
+    )
+    .is_err());
 }
 
 #[test]
 fn kfold_holds_each_row_out_once() {
     let k = "let f = kfold(10, 3)\n";
     assert_eq!(number(&format!("{k}len(f)")), 3.0);
-    assert_eq!(text(&format!("{k}join(map(f[0].test, |i| str(i)), \",\")")), "0,3,6,9");
-    assert_eq!(text(&format!("{k}join(map(f[1].test, |i| str(i)), \",\")")), "1,4,7");
+    assert_eq!(
+        text(&format!("{k}join(map(f[0].test, |i| str(i)), \",\")")),
+        "0,3,6,9"
+    );
+    assert_eq!(
+        text(&format!("{k}join(map(f[1].test, |i| str(i)), \",\")")),
+        "1,4,7"
+    );
     assert_eq!(number(&format!("{k}len(f[2].train)")), 7.0);
     assert_eq!(number(&format!("{k}sum(map(f, |r| len(r.test)))")), 10.0);
     assert!(run("kfold(5, 6)").is_err());
@@ -366,16 +559,30 @@ fn random_draws_have_the_moments_of_their_distribution() {
         ("rgamma(40000, 0.4)", 0.4, 0.4),
         ("rbeta(40000, 2, 5)", 2.0 / 7.0, 10.0 / (49.0 * 8.0)),
         ("rchisq(40000, 5)", 5.0, 10.0),
-        ("rlnorm(40000, 0.2, 0.5)", (0.2f64 + 0.125).exp(), (0.25f64.exp() - 1.0) * (0.4f64 + 0.25).exp()),
-        ("rweibull(40000, 2, 3)", 3.0 * 0.886226925452758, 9.0 * (1.0 - 0.785398163397448)),
+        (
+            "rlnorm(40000, 0.2, 0.5)",
+            (0.2f64 + 0.125).exp(),
+            (0.25f64.exp() - 1.0) * (0.4f64 + 0.25).exp(),
+        ),
+        (
+            "rweibull(40000, 2, 3)",
+            3.0 * 0.886226925452758,
+            9.0 * (1.0 - 0.785398163397448),
+        ),
     ];
     for (call, mean, variance) in cases {
         let draws = format!("set_seed(11)\nlet d = {call}\n");
         let got_mean = number(&format!("{draws}mean(d)"));
         let got_variance = number(&format!("{draws}variance(d)"));
         // Five standard errors of the mean; 6% on the variance.
-        assert!((got_mean - mean).abs() < 5.0 * (variance / 40000.0).sqrt(), "{call}: mean {got_mean} vs {mean}");
-        assert!((got_variance - variance).abs() < 0.06 * variance, "{call}: variance {got_variance} vs {variance}");
+        assert!(
+            (got_mean - mean).abs() < 5.0 * (variance / 40000.0).sqrt(),
+            "{call}: mean {got_mean} vs {mean}"
+        );
+        assert!(
+            (got_variance - variance).abs() < 0.06 * variance,
+            "{call}: variance {got_variance} vs {variance}"
+        );
     }
     assert_eq!(number("len(runif(0))"), 0.0);
     assert_eq!(number("set_seed(3)\nlet a = rgamma(5, 2)\nset_seed(3)\nlet b = rgamma(5, 2)\nif a == b { 1 } else { 0 }"), 1.0);

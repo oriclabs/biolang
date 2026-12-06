@@ -62,7 +62,9 @@ fn pace(url: &str) {
     let gap = min_gap(url);
     let host = authority(url).to_ascii_lowercase();
     let wait = {
-        let mut slots = NEXT_SLOT.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut slots = NEXT_SLOT
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let slots = slots.get_or_insert_with(HashMap::new);
         let now = std::time::Instant::now();
         let reserved = slots.get(&host).copied().filter(|slot| *slot > now);
@@ -110,7 +112,9 @@ pub(crate) fn record_rate_limit_hint(url: &str, remaining: Option<&str>, reset: 
         .unwrap_or(1)
         .clamp(1, 10);
     let host = authority(url).to_ascii_lowercase();
-    let mut slots = NEXT_SLOT.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut slots = NEXT_SLOT
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let slots = slots.get_or_insert_with(HashMap::new);
     let target = std::time::Instant::now() + std::time::Duration::from_secs(wait_secs);
     slots
@@ -185,7 +189,10 @@ struct CheckedRedirects {
 }
 
 fn refused(why: String) -> ureq::Error {
-    ureq::Error::from(std::io::Error::new(std::io::ErrorKind::PermissionDenied, why))
+    ureq::Error::from(std::io::Error::new(
+        std::io::ErrorKind::PermissionDenied,
+        why,
+    ))
 }
 
 impl ureq::Middleware for CheckedRedirects {
@@ -199,7 +206,11 @@ impl ureq::Middleware for CheckedRedirects {
         let mut headers: Vec<(String, String)> = request
             .header_names()
             .into_iter()
-            .filter_map(|name| request.header(&name).map(|value| (name.clone(), value.to_string())))
+            .filter_map(|name| {
+                request
+                    .header(&name)
+                    .map(|value| (name.clone(), value.to_string()))
+            })
             .collect();
         let mut response = next.handle(request)?;
         for _ in 0..MAX_REDIRECTS {
@@ -252,15 +263,20 @@ impl ureq::Middleware for CheckedRedirects {
             response = onward.call()?;
             url = target;
         }
-        Err(refused(format!("more than {MAX_REDIRECTS} redirects from {}", redact_keys(&url))))
+        Err(refused(format!(
+            "more than {MAX_REDIRECTS} redirects from {}",
+            redact_keys(&url)
+        )))
     }
 }
 
 /// Whether a header carries a credential.
 pub(crate) fn is_credential(name: &str) -> bool {
     let name = name.to_ascii_lowercase();
-    matches!(name.as_str(), "authorization" | "proxy-authorization" | "cookie")
-        || name.contains("api-key")
+    matches!(
+        name.as_str(),
+        "authorization" | "proxy-authorization" | "cookie"
+    ) || name.contains("api-key")
         || name.contains("apikey")
         || name.contains("token")
 }
@@ -269,7 +285,11 @@ pub(crate) fn is_credential(name: &str) -> bool {
 /// to the same host and port, and never from https down to plain http, where
 /// anyone on the path could read them.
 fn keeps_credentials(from: &str, to: &str) -> bool {
-    let scheme = |url: &str| url.split_once("://").map_or("", |(scheme, _)| scheme).to_ascii_lowercase();
+    let scheme = |url: &str| {
+        url.split_once("://")
+            .map_or("", |(scheme, _)| scheme)
+            .to_ascii_lowercase()
+    };
     let downgrade = scheme(from) == "https" && scheme(to) != "https";
     authority(from).eq_ignore_ascii_case(authority(to)) && !downgrade
 }
@@ -305,7 +325,9 @@ pub(crate) fn authority(url: &str) -> &str {
     let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
     let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
     let authority = &rest[..end];
-    authority.rsplit_once('@').map_or(authority, |(_, host)| host)
+    authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, host)| host)
 }
 
 /// The address a `Location` header means, given the address that sent it.
@@ -485,8 +507,8 @@ impl BaseClient {
         for (k, v) in headers {
             req = req.set(k, v);
         }
-        let resp = send_with_retries(url, || req.clone().call())
-            .map_err(|e| map_ureq_error(e, url))?;
+        let resp =
+            send_with_retries(url, || req.clone().call()).map_err(|e| map_ureq_error(e, url))?;
         read_body(resp, url)
     }
 
@@ -557,7 +579,9 @@ pub(crate) fn percent_encode(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for b in s.bytes() {
         match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => out.push(b as char),
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(b as char)
+            }
             _ => out.push_str(&format!("%{b:02X}")),
         }
     }
@@ -629,11 +653,16 @@ mod redaction_tests {
 
     #[test]
     fn an_api_key_in_an_address_is_not_repeated_in_errors() {
-        let shown = redact_keys("https://eutils.ncbi.nlm.nih.gov/esearch.fcgi?db=gene&api_key=abc123SECRET&term=x");
+        let shown = redact_keys(
+            "https://eutils.ncbi.nlm.nih.gov/esearch.fcgi?db=gene&api_key=abc123SECRET&term=x",
+        );
         assert!(!shown.contains("abc123SECRET"), "{shown}");
         assert!(shown.contains("api_key=***"), "{shown}");
         assert!(shown.contains("term=x"), "{shown}");
-        assert_eq!(redact_keys("https://host/path?term=x"), "https://host/path?term=x");
+        assert_eq!(
+            redact_keys("https://host/path?term=x"),
+            "https://host/path?term=x"
+        );
     }
 }
 
@@ -678,13 +707,17 @@ mod redirect_tests {
         let (second, second_asked) = serve_once(ok("secret"));
         let (first, _) = serve_once(redirect(&format!("http://127.0.0.1:{second}/data")));
         let refused = format!(":{second}/");
-        let agent = with_checked_redirects(ureq::AgentBuilder::new(), std::time::Duration::from_secs(30), move |url| {
-            if url.contains(&refused) {
-                Err("that host is not in the allowed list".to_string())
-            } else {
-                Ok(())
-            }
-        });
+        let agent = with_checked_redirects(
+            ureq::AgentBuilder::new(),
+            std::time::Duration::from_secs(30),
+            move |url| {
+                if url.contains(&refused) {
+                    Err("that host is not in the allowed list".to_string())
+                } else {
+                    Ok(())
+                }
+            },
+        );
 
         let error = agent
             .get(&format!("http://127.0.0.1:{first}/start"))
@@ -695,14 +728,21 @@ mod redirect_tests {
         assert!(error.contains("redirect"), "{error}");
         assert!(error.contains("not in the allowed list"), "{error}");
         std::thread::sleep(std::time::Duration::from_millis(100));
-        assert!(!second_asked.load(Ordering::SeqCst), "the refused address was contacted");
+        assert!(
+            !second_asked.load(Ordering::SeqCst),
+            "the refused address was contacted"
+        );
     }
 
     #[test]
     fn a_redirect_to_an_accepted_address_is_followed() {
         let (second, _) = serve_once(ok("moved here"));
         let (first, _) = serve_once(redirect(&format!("http://127.0.0.1:{second}/data")));
-        let agent = with_checked_redirects(ureq::AgentBuilder::new(), std::time::Duration::from_secs(30), |_| Ok(()));
+        let agent = with_checked_redirects(
+            ureq::AgentBuilder::new(),
+            std::time::Duration::from_secs(30),
+            |_| Ok(()),
+        );
 
         let body = agent
             .get(&format!("http://127.0.0.1:{first}/start"))
@@ -717,10 +757,22 @@ mod redirect_tests {
     #[test]
     fn a_redirect_address_is_read_against_the_one_that_sent_it() {
         let from = "https://host.example/a/b/page?x=1";
-        assert_eq!(resolve_location(from, "https://other.example/z"), "https://other.example/z");
-        assert_eq!(resolve_location(from, "/root/file"), "https://host.example/root/file");
-        assert_eq!(resolve_location(from, "sibling"), "https://host.example/a/b/sibling");
-        assert_eq!(resolve_location(from, "//cdn.example/x"), "https://cdn.example/x");
+        assert_eq!(
+            resolve_location(from, "https://other.example/z"),
+            "https://other.example/z"
+        );
+        assert_eq!(
+            resolve_location(from, "/root/file"),
+            "https://host.example/root/file"
+        );
+        assert_eq!(
+            resolve_location(from, "sibling"),
+            "https://host.example/a/b/sibling"
+        );
+        assert_eq!(
+            resolve_location(from, "//cdn.example/x"),
+            "https://cdn.example/x"
+        );
     }
 }
 
@@ -736,7 +788,9 @@ mod pacing_tests {
         let port = listener.local_addr().unwrap().port();
         std::thread::spawn(move || {
             for response in responses {
-                let Ok((mut stream, _)) = listener.accept() else { return };
+                let Ok((mut stream, _)) = listener.accept() else {
+                    return;
+                };
                 let mut buffer = [0u8; 2048];
                 let _ = stream.read(&mut buffer);
                 let _ = stream.write_all(response.as_bytes());
@@ -768,16 +822,27 @@ mod pacing_tests {
     #[test]
     fn a_service_that_stays_busy_is_reported_after_three_tries() {
         let busy = || answer("429 Too Many Requests", "Retry-After: 0\r\n", "");
-        let port = serve_in_turn(vec![busy(), busy(), busy(), answer("200 OK", "", "too late")]);
+        let port = serve_in_turn(vec![
+            busy(),
+            busy(),
+            busy(),
+            answer("200 OK", "", "too late"),
+        ]);
         let error = BaseClient::new()
             .get_text(&format!("http://127.0.0.1:{port}/x"))
             .unwrap_err();
-        assert!(matches!(error, crate::error::ApiError::RateLimit { .. }), "{error}");
+        assert!(
+            matches!(error, crate::error::ApiError::RateLimit { .. }),
+            "{error}"
+        );
     }
 
     #[test]
     fn a_missing_page_is_not_asked_again() {
-        let port = serve_in_turn(vec![answer("404 Not Found", "", ""), answer("200 OK", "", "x")]);
+        let port = serve_in_turn(vec![
+            answer("404 Not Found", "", ""),
+            answer("200 OK", "", "x"),
+        ]);
         assert!(BaseClient::new()
             .get_text(&format!("http://127.0.0.1:{port}/x"))
             .is_err());
@@ -786,7 +851,8 @@ mod pacing_tests {
     #[test]
     fn bio_hosts_are_paced_to_their_published_limits() {
         let without_key = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=gene";
-        let with_key = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=gene&api_key=k";
+        let with_key =
+            "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=gene&api_key=k";
         // NCBI: 3/s without a key, 10/s with one.
         assert!(min_gap(without_key).unwrap() >= Duration::from_millis(334));
         assert!(min_gap(with_key).unwrap() >= Duration::from_millis(100));
@@ -801,7 +867,11 @@ mod pacing_tests {
         for _ in 0..3 {
             pace(without_key);
         }
-        assert!(started.elapsed() >= Duration::from_millis(600), "{:?}", started.elapsed());
+        assert!(
+            started.elapsed() >= Duration::from_millis(600),
+            "{:?}",
+            started.elapsed()
+        );
     }
 
     #[test]
@@ -810,7 +880,11 @@ mod pacing_tests {
         super::record_rate_limit_hint(url, Some("0"), Some("1"));
         let started = Instant::now();
         pace(url);
-        assert!(started.elapsed() >= Duration::from_millis(800), "{:?}", started.elapsed());
+        assert!(
+            started.elapsed() >= Duration::from_millis(800),
+            "{:?}",
+            started.elapsed()
+        );
     }
 }
 
@@ -855,11 +929,21 @@ mod redirect_rule_tests {
             let (first, _, _) = serve_once(format!(
                 "HTTP/1.1 {status}\r\nLocation: http://127.0.0.1:{second}/x\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
             ));
-            let agent = with_checked_redirects(ureq::AgentBuilder::new(), std::time::Duration::from_secs(30), |_| Ok(()));
-            let response = agent.get(&format!("http://127.0.0.1:{first}/start")).call().unwrap();
+            let agent = with_checked_redirects(
+                ureq::AgentBuilder::new(),
+                std::time::Duration::from_secs(30),
+                |_| Ok(()),
+            );
+            let response = agent
+                .get(&format!("http://127.0.0.1:{first}/start"))
+                .call()
+                .unwrap();
             assert_eq!(format!("{}", response.status()), &status[..3]);
             std::thread::sleep(std::time::Duration::from_millis(100));
-            assert!(!second_asked.load(Ordering::SeqCst), "{status} was followed");
+            assert!(
+                !second_asked.load(Ordering::SeqCst),
+                "{status} was followed"
+            );
         }
     }
 
@@ -869,7 +953,11 @@ mod redirect_rule_tests {
         let (first, _, _) = serve_once(format!(
             "HTTP/1.1 302 Found\r\nLocation: http://localhost:{second}/x\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
         ));
-        let agent = with_checked_redirects(ureq::AgentBuilder::new(), std::time::Duration::from_secs(30), |_| Ok(()));
+        let agent = with_checked_redirects(
+            ureq::AgentBuilder::new(),
+            std::time::Duration::from_secs(30),
+            |_| Ok(()),
+        );
         agent
             .get(&format!("http://127.0.0.1:{first}/start"))
             .set("Host", "internal.example")
@@ -891,17 +979,38 @@ mod credential_tests {
 
     #[test]
     fn credentials_stay_with_the_same_host_and_never_drop_to_plain_http() {
-        assert!(keeps_credentials("https://api.example/a", "https://API.example/b"));
-        assert!(keeps_credentials("http://api.example/a", "https://api.example/b"));
-        assert!(keeps_credentials("http://api.example/a", "http://api.example/b"));
-        assert!(!keeps_credentials("https://api.example/a", "http://api.example/b"));
-        assert!(!keeps_credentials("https://api.example/a", "https://other.example/b"));
-        assert!(!keeps_credentials("https://api.example/a", "https://api.example:8443/b"));
+        assert!(keeps_credentials(
+            "https://api.example/a",
+            "https://API.example/b"
+        ));
+        assert!(keeps_credentials(
+            "http://api.example/a",
+            "https://api.example/b"
+        ));
+        assert!(keeps_credentials(
+            "http://api.example/a",
+            "http://api.example/b"
+        ));
+        assert!(!keeps_credentials(
+            "https://api.example/a",
+            "http://api.example/b"
+        ));
+        assert!(!keeps_credentials(
+            "https://api.example/a",
+            "https://other.example/b"
+        ));
+        assert!(!keeps_credentials(
+            "https://api.example/a",
+            "https://api.example:8443/b"
+        ));
     }
 
     #[test]
     fn a_value_is_escaped_whole() {
-        assert_eq!(percent_encode("a b&c=d#e%f+g/h?i"), "a%20b%26c%3Dd%23e%25f%2Bg%2Fh%3Fi");
+        assert_eq!(
+            percent_encode("a b&c=d#e%f+g/h?i"),
+            "a%20b%26c%3Dd%23e%25f%2Bg%2Fh%3Fi"
+        );
         assert_eq!(percent_encode("TP53-x_y.z~"), "TP53-x_y.z~");
         assert_eq!(percent_encode("é"), "%C3%A9");
     }
@@ -921,10 +1030,14 @@ mod redirect_chain_tests {
         let kept = received.clone();
         std::thread::spawn(move || {
             for response in responses {
-                let Ok((mut stream, _)) = listener.accept() else { return };
+                let Ok((mut stream, _)) = listener.accept() else {
+                    return;
+                };
                 let mut buffer = [0u8; 4096];
                 let read = stream.read(&mut buffer).unwrap_or(0);
-                kept.lock().unwrap().push(String::from_utf8_lossy(&buffer[..read]).to_string());
+                kept.lock()
+                    .unwrap()
+                    .push(String::from_utf8_lossy(&buffer[..read]).to_string());
                 let _ = stream.write_all(response.as_bytes());
             }
         });
@@ -942,7 +1055,11 @@ mod redirect_chain_tests {
         let ok = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok".to_string();
         let (other, received) = serve_in_turn(vec![redirect("/second"), ok]);
         let (first, _) = serve_in_turn(vec![redirect(&format!("http://localhost:{other}/first"))]);
-        let agent = with_checked_redirects(ureq::AgentBuilder::new(), std::time::Duration::from_secs(30), |_| Ok(()));
+        let agent = with_checked_redirects(
+            ureq::AgentBuilder::new(),
+            std::time::Duration::from_secs(30),
+            |_| Ok(()),
+        );
         agent
             .get(&format!("http://127.0.0.1:{first}/start"))
             .set("Authorization", "Bearer secret")
@@ -953,7 +1070,10 @@ mod redirect_chain_tests {
         let received = received.lock().unwrap();
         assert_eq!(received.len(), 2, "{received:?}");
         for request in received.iter() {
-            assert!(!request.to_ascii_lowercase().contains("secret"), "{request}");
+            assert!(
+                !request.to_ascii_lowercase().contains("secret"),
+                "{request}"
+            );
         }
     }
 }
@@ -971,7 +1091,9 @@ mod review_fix_tests {
         let port = listener.local_addr().unwrap().port();
         std::thread::spawn(move || {
             for (delay, response) in responses {
-                let Ok((mut stream, _)) = listener.accept() else { return };
+                let Ok((mut stream, _)) = listener.accept() else {
+                    return;
+                };
                 let mut buffer = [0u8; 2048];
                 let _ = stream.read(&mut buffer);
                 std::thread::sleep(delay);
@@ -993,13 +1115,24 @@ mod review_fix_tests {
         let slow = serve(vec![(Duration::from_secs(4), answer("200 OK", "", "late"))]);
         let first = serve(vec![(
             Duration::ZERO,
-            answer("302 Found", &format!("Location: http://127.0.0.1:{slow}/data\r\n"), ""),
+            answer(
+                "302 Found",
+                &format!("Location: http://127.0.0.1:{slow}/data\r\n"),
+                "",
+            ),
         )]);
         let started = Instant::now();
         let result = BaseClient::with_timeout(Duration::from_secs(1))
             .get_text(&format!("http://127.0.0.1:{first}/start"));
-        assert!(result.is_err(), "the redirected request outlived a 1 s timeout: {result:?}");
-        assert!(started.elapsed() < Duration::from_secs(4), "{:?}", started.elapsed());
+        assert!(
+            result.is_err(),
+            "the redirected request outlived a 1 s timeout: {result:?}"
+        );
+        assert!(
+            started.elapsed() < Duration::from_secs(4),
+            "{:?}",
+            started.elapsed()
+        );
     }
 
     #[test]
@@ -1022,7 +1155,11 @@ mod review_fix_tests {
             .get_text(&format!("http://127.0.0.1:{port}/x"))
             .unwrap();
         assert_eq!(body, "the data");
-        assert!(started.elapsed() >= Duration::from_millis(1800), "{:?}", started.elapsed());
+        assert!(
+            started.elapsed() >= Duration::from_millis(1800),
+            "{:?}",
+            started.elapsed()
+        );
     }
 
     #[test]
@@ -1031,8 +1168,14 @@ mod review_fix_tests {
         let _ = std::fs::remove_dir_all(&dir);
         crate::cache::use_dir_in_this_thread(Some(dir.clone()));
         let port = serve(vec![
-            (Duration::ZERO, answer("200 OK", "", "<html>down for maintenance</html>")),
-            (Duration::ZERO, answer("200 OK", "", r#"{"id":"ENSG00000141510"}"#)),
+            (
+                Duration::ZERO,
+                answer("200 OK", "", "<html>down for maintenance</html>"),
+            ),
+            (
+                Duration::ZERO,
+                answer("200 OK", "", r#"{"id":"ENSG00000141510"}"#),
+            ),
         ]);
         let url = format!("http://127.0.0.1:{port}/lookup");
         let client = BaseClient::new();

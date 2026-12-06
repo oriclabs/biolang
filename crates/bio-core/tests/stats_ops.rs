@@ -530,8 +530,12 @@ fn test_cox_reports_standard_errors_that_match_its_p_values() {
 /// book's biopsy example).
 #[test]
 fn test_logistic_regression_reaches_the_maximum_likelihood_fit() {
-    let x = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 3.0, 6.0, 8.0, 2.0];
-    let y = [0.0, 0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 0.0];
+    let x = [
+        1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 3.0, 6.0, 8.0, 2.0,
+    ];
+    let y = [
+        0.0, 0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 0.0,
+    ];
     let result = logistic_regression(&x, &y).unwrap();
     let mut score = [0.0f64; 2];
     for (xi, yi) in x.iter().zip(y) {
@@ -541,5 +545,8 @@ fn test_logistic_regression_reaches_the_maximum_likelihood_fit() {
     }
     assert!(score[0].abs() < 1e-8, "intercept score {}", score[0]);
     assert!(score[1].abs() < 1e-8, "slope score {}", score[1]);
-    assert!(result.standard_errors.iter().all(|se| se.is_finite() && *se > 0.0));
+    assert!(result
+        .standard_errors
+        .iter()
+        .all(|se| se.is_finite() && *se > 0.0));
 }

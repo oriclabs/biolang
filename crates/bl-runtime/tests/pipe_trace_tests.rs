@@ -163,7 +163,11 @@ fn stages_are_listed_in_the_order_they_start() {
     assert_eq!(order, vec!["map(|xs| xs |> len())", "len()", "sum()"]);
 }
 
-fn traced_with_module(module: &str, main: &str, main_file: bool) -> (std::path::PathBuf, Vec<PipeStage>) {
+fn traced_with_module(
+    module: &str,
+    main: &str,
+    main_file: bool,
+) -> (std::path::PathBuf, Vec<PipeStage>) {
     let dir = tempfile::tempdir().unwrap().keep();
     let module_path = dir.join("helpers.bl");
     std::fs::write(&module_path, module).unwrap();
@@ -181,7 +185,10 @@ fn traced_with_module(module: &str, main: &str, main_file: bool) -> (std::path::
 }
 
 fn file_name(stage: &PipeStage) -> Option<String> {
-    stage.file.as_ref().map(|f| f.file_name().unwrap().to_string_lossy().into_owned())
+    stage
+        .file
+        .as_ref()
+        .map(|f| f.file_name().unwrap().to_string_lossy().into_owned())
 }
 
 #[test]
@@ -190,7 +197,10 @@ fn a_lambda_from_code_with_no_file_is_not_charged_to_the_module_it_was_passed_to
     let main = "import \"HELPERS\" as h\nh.each([[1, 2], [3]], |xs| xs |> len())";
     let (_, stages) = traced_with_module(module, main, false);
     assert_eq!(stages.len(), 2, "{stages:?}");
-    let in_module = stages.iter().find(|s| s.rows_in == PipeSize::Count(2) && s.calls == 1).unwrap();
+    let in_module = stages
+        .iter()
+        .find(|s| s.rows_in == PipeSize::Count(2) && s.calls == 1)
+        .unwrap();
     assert_eq!(file_name(in_module).as_deref(), Some("helpers.bl"));
     let in_lambda = stages.iter().find(|s| s.calls == 2).unwrap();
     assert_eq!(file_name(in_lambda), None, "{stages:?}");

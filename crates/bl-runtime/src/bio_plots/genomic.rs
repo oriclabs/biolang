@@ -6,10 +6,7 @@
 use super::*;
 use bl_core::value::RecordMap;
 
-pub(super) fn manhattan_plot_spec_value(
-    table: &Table,
-    opts: &RecordMap,
-) -> Result<Value> {
+pub(super) fn manhattan_plot_spec_value(table: &Table, opts: &RecordMap) -> Result<Value> {
     let chromosome_column = get_opt_str(opts, "chrom", "chrom");
     let position_column = get_opt_str(opts, "pos", "pos");
     let p_column = get_opt_str(opts, "p", "pvalue");
@@ -556,10 +553,7 @@ pub(super) fn builtin_manhattan(args: Vec<Value>) -> Result<Value> {
 
 // ── 2. qq_plot ──────────────────────────────────────────────────
 
-pub(super) fn genetic_qq_plot_spec_value(
-    values: Vec<f64>,
-    opts: &RecordMap,
-) -> Result<Value> {
+pub(super) fn genetic_qq_plot_spec_value(values: Vec<f64>, opts: &RecordMap) -> Result<Value> {
     let input_count = values.len();
     let mut p_values = values
         .into_iter()
@@ -728,10 +722,7 @@ pub(super) fn genetic_qq_plot_spec_value(
     ))
 }
 
-pub(super) fn render_genetic_qq_svg(
-    table: &Table,
-    opts: &RecordMap,
-) -> Result<String> {
+pub(super) fn render_genetic_qq_svg(table: &Table, opts: &RecordMap) -> Result<String> {
     let expected = extract_table_col(table, "expected_neg_log10_p")?;
     let observed = extract_table_col(table, "observed_neg_log10_p")?;
     let envelope_lower = extract_table_col(table, "envelope_lower")?;
@@ -1039,10 +1030,7 @@ pub(super) fn cytoband_color(class: &str) -> &'static str {
     }
 }
 
-pub(super) fn ideogram_plot_spec_value(
-    table: &Table,
-    opts: &RecordMap,
-) -> Result<Value> {
+pub(super) fn ideogram_plot_spec_value(table: &Table, opts: &RecordMap) -> Result<Value> {
     let chromosome_column = get_opt_str(opts, "chrom", "chrom");
     let start_column = get_opt_str(opts, "start", "start");
     let end_column = get_opt_str(opts, "end", "end");
@@ -1487,10 +1475,7 @@ pub(super) fn builtin_ideogram(args: Vec<Value>) -> Result<Value> {
 
 // ── 4. rainfall ─────────────────────────────────────────────────
 
-pub(super) fn rainfall_plot_spec_value(
-    table: &Table,
-    opts: &RecordMap,
-) -> Result<Option<Value>> {
+pub(super) fn rainfall_plot_spec_value(table: &Table, opts: &RecordMap) -> Result<Option<Value>> {
     let chromosome_column = get_opt_str(opts, "chrom", "chrom");
     let position_column = get_opt_str(opts, "pos", "pos");
     let chromosomes = extract_str_col(table, chromosome_column)?;

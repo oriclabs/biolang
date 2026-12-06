@@ -58,11 +58,7 @@ pub(crate) struct RasterChoice {
 /// Every scatter-like plot takes the same three, spelled the same way and
 /// erroring the same way, so a caller who learns them on one plot knows them on
 /// all of them. `builtin` only names the plot in those errors.
-pub(crate) fn raster_choice(
-    opts: &RecordMap,
-    builtin: &str,
-    count: usize,
-) -> Result<RasterChoice> {
+pub(crate) fn raster_choice(opts: &RecordMap, builtin: &str, count: usize) -> Result<RasterChoice> {
     let threshold = match opts.get("raster_threshold") {
         None => DEFAULT_RASTER_THRESHOLD,
         Some(Value::Int(value)) if *value > 0 => *value as usize,
@@ -364,7 +360,11 @@ pub(super) fn svg_font_database() -> std::sync::Arc<resvg::usvg::fontdb::Databas
 pub(super) fn render_png(svg: &str, path: &str, scale: f64) -> Result<()> {
     let png = png_bytes(svg, scale)?;
     std::fs::write(path, png).map_err(|e| {
-        BioLangError::runtime(ErrorKind::IOError, format!("save_png() write failed: {e}"), None)
+        BioLangError::runtime(
+            ErrorKind::IOError,
+            format!("save_png() write failed: {e}"),
+            None,
+        )
     })
 }
 

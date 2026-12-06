@@ -309,7 +309,10 @@ fn builtin_ld_r2(args: Vec<Value>) -> Result<Value> {
             None,
         ));
     }
-    if a.iter().chain(b.iter()).any(|&allele| allele != 0 && allele != 1) {
+    if a.iter()
+        .chain(b.iter())
+        .any(|&allele| allele != 0 && allele != 1)
+    {
         return Err(BioLangError::runtime(
             ErrorKind::TypeError,
             "ld_r2() takes haplotypes, one allele per entry, each 0 or 1. For genotype dosages (0, 1, 2) use the squared correlation, cor(a, b) ^ 2".to_string(),

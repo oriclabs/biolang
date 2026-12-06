@@ -228,7 +228,9 @@ fn refresh_companions(release: &std::path::Path, install: &std::path::Path) -> C
         }
         match replace_file(&source, &target) {
             Ok(()) => report.updated.push(name),
-            Err(error) => report.warnings.push(format!("{name} was not updated: {error}")),
+            Err(error) => report
+                .warnings
+                .push(format!("{name} was not updated: {error}")),
         }
     }
     let source = release.join("packages");
@@ -236,7 +238,9 @@ fn refresh_companions(release: &std::path::Path, install: &std::path::Path) -> C
     if source.is_dir() && target.is_dir() {
         match copy_tree(&source, &target) {
             Ok(()) => report.updated.push("packages".to_string()),
-            Err(error) => report.warnings.push(format!("packages were not updated: {error}")),
+            Err(error) => report
+                .warnings
+                .push(format!("packages were not updated: {error}")),
         }
     }
     report
@@ -520,7 +524,10 @@ pub fn cmd_upgrade() {
     });
     if let Err(error) = verified {
         eprintln!("Error: {error}");
-        eprintln!("Nothing was installed. Install manually from: {}", release.html_url);
+        eprintln!(
+            "Nothing was installed. Install manually from: {}",
+            release.html_url
+        );
         std::process::exit(1);
     }
 
@@ -590,7 +597,10 @@ pub fn cmd_upgrade() {
             // An archive names its own members; one that points outside the
             // extraction folder is refused rather than followed.
             let Some(outpath) = member_path(&tmp_dir, file.name()) else {
-                eprintln!("Error: the archive contains an unsafe path: {}", file.name());
+                eprintln!(
+                    "Error: the archive contains an unsafe path: {}",
+                    file.name()
+                );
                 let _ = fs::remove_dir_all(&tmp_dir);
                 std::process::exit(1);
             };
@@ -731,8 +741,9 @@ mod verification_tests {
     #[test]
     fn finds_the_digest_recorded_for_an_asset() {
         let abc = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
-        let checksums =
-            format!("{EMPTY_SHA256}  biolang-linux-x86_64.tar.gz\n{abc} *biolang-windows-x86_64.zip\n");
+        let checksums = format!(
+            "{EMPTY_SHA256}  biolang-linux-x86_64.tar.gz\n{abc} *biolang-windows-x86_64.zip\n"
+        );
         assert_eq!(
             recorded_checksum(&checksums, "biolang-windows-x86_64.zip").as_deref(),
             Some(abc)
@@ -741,7 +752,10 @@ mod verification_tests {
             recorded_checksum(&checksums, "biolang-linux-x86_64.tar.gz").as_deref(),
             Some(EMPTY_SHA256)
         );
-        assert_eq!(recorded_checksum(&checksums, "biolang-macos-aarch64.tar.gz"), None);
+        assert_eq!(
+            recorded_checksum(&checksums, "biolang-macos-aarch64.tar.gz"),
+            None
+        );
     }
 
     #[test]
@@ -753,7 +767,10 @@ mod verification_tests {
     #[test]
     fn a_matching_download_is_accepted() {
         let checksums = format!("{}  bl.zip\n", sha256_hex(b"archive bytes"));
-        assert_eq!(verify_download(b"archive bytes", &checksums, "bl.zip"), Ok(()));
+        assert_eq!(
+            verify_download(b"archive bytes", &checksums, "bl.zip"),
+            Ok(())
+        );
         assert_eq!(sha256_hex(b""), EMPTY_SHA256);
     }
 
@@ -814,7 +831,10 @@ mod companion_tests {
         assert_eq!(report.updated, vec![exe("bl-lsp"), exe("bl-convert")]);
         assert!(report.warnings.is_empty(), "{:?}", report.warnings);
         for name in ["bl-lsp", "bl-convert"] {
-            assert_eq!(fs::read_to_string(install.path().join(exe(name))).unwrap(), "new");
+            assert_eq!(
+                fs::read_to_string(install.path().join(exe(name))).unwrap(),
+                "new"
+            );
         }
     }
 
@@ -868,7 +888,10 @@ mod companion_tests {
 
         assert_eq!(refresh_bundled_packages(release.path(), &bundled), Ok(true));
 
-        assert_eq!(fs::read_to_string(bundled.join("qpcr/mod.bl")).unwrap(), "new");
+        assert_eq!(
+            fs::read_to_string(bundled.join("qpcr/mod.bl")).unwrap(),
+            "new"
+        );
         assert!(!bundled.join("dropped").exists());
         assert!(!home.path().join("bundled-packages.new").exists());
     }
@@ -883,7 +906,10 @@ mod companion_tests {
 
         assert_eq!(refresh_bundled_packages(release.path(), &bundled), Ok(true));
 
-        assert_eq!(fs::read_to_string(bundled.join("qpcr/mod.bl")).unwrap(), "new");
+        assert_eq!(
+            fs::read_to_string(bundled.join("qpcr/mod.bl")).unwrap(),
+            "new"
+        );
     }
 
     #[test]
@@ -894,9 +920,15 @@ mod companion_tests {
         fs::create_dir_all(bundled.join("qpcr")).unwrap();
         fs::write(bundled.join("qpcr/mod.bl"), "old").unwrap();
 
-        assert_eq!(refresh_bundled_packages(release.path(), &bundled), Ok(false));
+        assert_eq!(
+            refresh_bundled_packages(release.path(), &bundled),
+            Ok(false)
+        );
 
-        assert_eq!(fs::read_to_string(bundled.join("qpcr/mod.bl")).unwrap(), "old");
+        assert_eq!(
+            fs::read_to_string(bundled.join("qpcr/mod.bl")).unwrap(),
+            "old"
+        );
     }
 
     #[test]

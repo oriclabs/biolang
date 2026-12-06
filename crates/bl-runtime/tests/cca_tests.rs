@@ -16,8 +16,8 @@
 //! everything to a point would "align the batches" perfectly while destroying
 //! the biology, so alignment is never asserted on its own.
 
-use bl_core::value::Value;
 use bl_core::value::RecordMap;
+use bl_core::value::Value;
 use bl_runtime::singlecell::call_singlecell_builtin;
 
 const PER_TYPE: usize = 5;

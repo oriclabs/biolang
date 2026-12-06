@@ -697,7 +697,9 @@ fn read_csv_stream(path: &str, sep: &str, has_header: bool) -> Result<Value> {
     let mut reader: Box<dyn BufRead + Send> = if path.ends_with(".gz") {
         #[cfg(feature = "native")]
         {
-            Box::new(std::io::BufReader::new(flate2::read::MultiGzDecoder::new(file)))
+            Box::new(std::io::BufReader::new(flate2::read::MultiGzDecoder::new(
+                file,
+            )))
         }
         #[cfg(not(feature = "native"))]
         {
@@ -827,6 +829,9 @@ mod tests {
         set_fetch_hook(Some(Arc::new(|url| Ok(format!("hooked {url}")))));
         let fetched = fetch_url_text("https://example.invalid/data");
         set_fetch_hook(None);
-        assert_eq!(fetched, Some(Ok("hooked https://example.invalid/data".to_string())));
+        assert_eq!(
+            fetched,
+            Some(Ok("hooked https://example.invalid/data".to_string()))
+        );
     }
 }

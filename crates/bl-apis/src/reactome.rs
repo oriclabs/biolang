@@ -292,7 +292,11 @@ mod audit_tests {
 
     #[test]
     fn a_gene_search_asks_for_more_than_the_first_ten_pathways() {
-        let url = gene_pathways_url("https://reactome.org/ContentService", "TP53", "Homo sapiens");
+        let url = gene_pathways_url(
+            "https://reactome.org/ContentService",
+            "TP53",
+            "Homo sapiens",
+        );
         assert!(url.contains("&rows=250"), "{url}");
         assert!(url.contains("types=Pathway"), "{url}");
     }
@@ -305,6 +309,9 @@ mod encoding_tests {
     #[test]
     fn a_gene_or_species_cannot_add_its_own_parameters() {
         let url = gene_pathways_url("https://r", "TP53&rows=1", "Homo sapiens");
-        assert!(url.contains("query=TP53%26rows%3D1&species=Homo%20sapiens&"), "{url}");
+        assert!(
+            url.contains("query=TP53%26rows%3D1&species=Homo%20sapiens&"),
+            "{url}"
+        );
     }
 }

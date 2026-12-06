@@ -198,7 +198,13 @@ fn builtin_tad_boundaries(args: Vec<Value>) -> Result<Value> {
     let scores: Vec<f64> = match &args[0] {
         Value::List(l) => l
             .iter()
-            .map(|v| if matches!(v, Value::Nil) { f64::NAN } else { to_f64(v) })
+            .map(|v| {
+                if matches!(v, Value::Nil) {
+                    f64::NAN
+                } else {
+                    to_f64(v)
+                }
+            })
             .collect(),
         _ => {
             return Err(BioLangError::type_error(

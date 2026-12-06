@@ -9,7 +9,10 @@ use crate::error::{ApiError, Result};
 /// The E-utilities base. `api_endpoints()` reports this setting for GEO, and
 /// it used to be the only client that ignored it.
 fn eutils() -> String {
-    crate::config::resolve_url("ncbi_eutils", "https://eutils.ncbi.nlm.nih.gov/entrez/eutils")
+    crate::config::resolve_url(
+        "ncbi_eutils",
+        "https://eutils.ncbi.nlm.nih.gov/entrez/eutils",
+    )
 }
 
 fn esearch_url() -> String {
@@ -506,7 +509,10 @@ mod tests {
     fn parse_gsm_samples_live_shape() {
         let samples = parse_gsm_summaries(&live_gds_json()).unwrap();
         let gsm = samples.iter().find(|s| s.accession == "GSM48757").unwrap();
-        assert_eq!(gsm.title, "Patient sample ST390, Malignant Fibrous Histiocytoma");
+        assert_eq!(
+            gsm.title,
+            "Patient sample ST390, Malignant Fibrous Histiocytoma"
+        );
         assert_eq!(gsm.organism, "Homo sapiens");
         assert_eq!(
             gsm.source,
@@ -598,7 +604,13 @@ mod audit_tests {
     #[test]
     fn requests_go_to_the_configured_eutils_base() {
         let base = eutils();
-        assert_eq!(esearch_url(), format!("{}/esearch.fcgi", base.trim_end_matches('/')));
-        assert_eq!(esummary_url(), format!("{}/esummary.fcgi", base.trim_end_matches('/')));
+        assert_eq!(
+            esearch_url(),
+            format!("{}/esearch.fcgi", base.trim_end_matches('/'))
+        );
+        assert_eq!(
+            esummary_url(),
+            format!("{}/esummary.fcgi", base.trim_end_matches('/'))
+        );
     }
 }

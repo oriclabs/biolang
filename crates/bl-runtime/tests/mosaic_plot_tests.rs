@@ -1,5 +1,5 @@
-use bl_core::value::{Table, Value};
 use bl_core::value::RecordMap;
+use bl_core::value::{Table, Value};
 use bl_runtime::plot::call_plot_builtin;
 use bl_runtime::table_ops::call_table_builtin;
 

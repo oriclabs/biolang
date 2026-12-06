@@ -45,11 +45,7 @@ pub(super) struct CartesianPlotSpec {
     pub(super) upper_column: Option<String>,
 }
 
-pub(super) fn interval_column(
-    opts: &RecordMap,
-    primary: &str,
-    alias: &str,
-) -> Option<String> {
+pub(super) fn interval_column(opts: &RecordMap, primary: &str, alias: &str) -> Option<String> {
     opts.get(primary)
         .or_else(|| opts.get(alias))
         .and_then(Value::as_str)

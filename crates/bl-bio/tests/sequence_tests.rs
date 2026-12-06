@@ -1,6 +1,6 @@
 use bl_bio::call_bio_builtin;
-use bl_core::value::{BioSequence, GenomicInterval, Strand, Table, Value};
 use bl_core::value::RecordMap;
+use bl_core::value::{BioSequence, GenomicInterval, Strand, Table, Value};
 
 // ── Sequence operations ─────────────────────────────────────────
 

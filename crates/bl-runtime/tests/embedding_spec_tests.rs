@@ -3,8 +3,8 @@
 //! The embedding is not recomputed here: source rows, coordinates, groups,
 //! feature values and publication draw order must survive the round trip.
 
-use bl_core::value::{Table, Value};
 use bl_core::value::RecordMap;
+use bl_core::value::{Table, Value};
 use bl_runtime::bio_plots::call_bio_plots_builtin;
 use bl_runtime::plot::call_plot_builtin;
 

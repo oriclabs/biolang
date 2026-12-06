@@ -10,8 +10,8 @@
 //! output looks broken. So the central test here renders identical data both
 //! ways and checks the ink lands where the circles did.
 
-use bl_core::value::Value;
 use bl_core::value::RecordMap;
+use bl_core::value::Value;
 use bl_runtime::bio_plots::call_bio_plots_builtin;
 use resvg::tiny_skia::Pixmap;
 

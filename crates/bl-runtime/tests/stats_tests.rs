@@ -1,5 +1,5 @@
-use bl_core::value::{Table, Value};
 use bl_core::value::RecordMap;
+use bl_core::value::{Table, Value};
 use bl_runtime::stats::call_stats_builtin;
 
 fn int_list(vals: &[i64]) -> Value {

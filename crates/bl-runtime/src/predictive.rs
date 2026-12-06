@@ -933,11 +933,7 @@ fn model_string(fields: &RecordMap, key: &str, function: &str) -> Result<String>
         .ok_or_else(|| type_error(format!("{function}() model has no valid '{key}' field")))
 }
 
-fn model_strings(
-    fields: &RecordMap,
-    key: &str,
-    function: &str,
-) -> Result<Vec<String>> {
+fn model_strings(fields: &RecordMap, key: &str, function: &str) -> Result<Vec<String>> {
     let Some(Value::List(values)) = fields.get(key) else {
         return Err(type_error(format!(
             "{function}() model has no valid '{key}' field"
@@ -2300,11 +2296,7 @@ fn ordered_levels(values: &[Value], missing: &str) -> Vec<String> {
     levels
 }
 
-fn colours(
-    options: &RecordMap,
-    levels: &[String],
-    missing: &str,
-) -> Result<Vec<String>> {
+fn colours(options: &RecordMap, levels: &[String], missing: &str) -> Result<Vec<String>> {
     let supplied = option_strings(options, "colors")?;
     let defaults = crate::plot::hue_palette(
         levels

@@ -1679,7 +1679,10 @@ fn test_spatial_moransi_constant_expression_is_undefined() {
         Value::Float(f) => f,
         other => panic!("{other:?}"),
     };
-    assert!(i.is_nan(), "no variation, so no autocorrelation to measure: {i}");
+    assert!(
+        i.is_nan(),
+        "no variation, so no autocorrelation to measure: {i}"
+    );
 }
 
 // ─── reference_classify ──────────────────────────────────────────────────────

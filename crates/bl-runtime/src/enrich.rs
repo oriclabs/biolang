@@ -448,7 +448,11 @@ fn builtin_gsea(args: Vec<Value>) -> Result<Value> {
             .enumerate()
             .filter(|(index, (g, _))| {
                 gene_set.contains(g.as_str())
-                    && if es >= 0.0 { *index <= peak } else { *index > peak }
+                    && if es >= 0.0 {
+                        *index <= peak
+                    } else {
+                        *index > peak
+                    }
             })
             .map(|(_, (g, _))| g.clone())
             .collect();

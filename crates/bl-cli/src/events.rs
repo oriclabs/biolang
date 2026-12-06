@@ -296,11 +296,11 @@ pub fn value_preview(value: &Value) -> String {
 
 #[cfg(test)]
 mod tests {
-    use bl_core::value::RecordMap;
     use super::{
         is_structured_result, value_preview, value_to_json, value_to_json_with_result_directory,
         LineIndex,
     };
+    use bl_core::value::RecordMap;
     use bl_core::value::{Table, Value};
 
     #[test]

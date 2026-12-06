@@ -2,7 +2,6 @@ use bl_core::error::{BioLangError, ErrorKind, Result};
 use bl_core::value::RecordMap;
 use bl_core::value::{Arity, Value};
 
-
 /// Returns the list of (name, arity) for all LLM builtins.
 pub fn llm_builtin_list() -> Vec<(&'static str, Arity)> {
     vec![
@@ -706,13 +705,19 @@ mod tests {
 
     #[test]
     fn a_rate_limit_is_reported_as_one() {
-        let message = llm_failure_message("https://x/v1/messages: status code 429", "ANTHROPIC_API_KEY");
+        let message = llm_failure_message(
+            "https://x/v1/messages: status code 429",
+            "ANTHROPIC_API_KEY",
+        );
         assert!(message.contains("rate limit"), "{message}");
     }
 
     #[test]
     fn other_failures_are_passed_through() {
         let message = llm_failure_message("Connection Failed: dns error", "OPENAI_API_KEY");
-        assert_eq!(message, "LLM API request failed: Connection Failed: dns error");
+        assert_eq!(
+            message,
+            "LLM API request failed: Connection Failed: dns error"
+        );
     }
 }

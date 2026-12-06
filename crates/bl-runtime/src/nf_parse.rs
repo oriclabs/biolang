@@ -3,7 +3,6 @@
 //! Read-only extraction of processes, params, channels, and includes
 //! from .nf files. No Nextflow runtime required.
 
-
 use bl_core::error::{BioLangError, ErrorKind, Result};
 use bl_core::value::RecordMap;
 use bl_core::value::{Arity, Value};

@@ -7,8 +7,8 @@
 //! decode the PNG and look at the pixels: the plot's own colours have to be in
 //! there, in roughly the place the SVG puts them.
 
-use bl_core::value::Value;
 use bl_core::value::RecordMap;
+use bl_core::value::Value;
 use bl_runtime::plot::call_plot_builtin;
 use resvg::tiny_skia::Pixmap;
 use std::collections::HashMap;

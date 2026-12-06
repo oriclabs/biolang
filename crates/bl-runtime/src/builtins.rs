@@ -3681,9 +3681,11 @@ fn builtin_bulk_overlaps(args: &[Value]) -> Result<Value> {
                 _ => None,
             })
             .collect();
-        if let Some(warning) =
-            bl_core::bio_core::chrom_names::name_mismatch("bulk_overlaps", &tree_names, &query_names)
-        {
+        if let Some(warning) = bl_core::bio_core::chrom_names::name_mismatch(
+            "bulk_overlaps",
+            &tree_names,
+            &query_names,
+        ) {
             bl_core::warnings::warn_once(&warning);
         }
     }
@@ -4815,7 +4817,11 @@ fn builtin_strip_chr(args: Vec<Value>) -> Result<Value> {
 /// `strip_chr()` or `add_chr()` over a table: a copy with every name in its
 /// chromosome column rewritten. The column is the first of `chrom`, `chr` and
 /// `seqid`, which between them cover BED, VCF and GFF tables.
-fn rename_chromosomes(table: &Table, func: &str, rename: fn(Vec<Value>) -> Result<Value>) -> Result<Value> {
+fn rename_chromosomes(
+    table: &Table,
+    func: &str,
+    rename: fn(Vec<Value>) -> Result<Value>,
+) -> Result<Value> {
     let Some(column) = ["chrom", "chr", "seqid"]
         .iter()
         .find_map(|name| table.columns.iter().position(|c| c == name))

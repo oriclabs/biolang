@@ -4948,11 +4948,7 @@ fn builtin_extend_interval(args: Vec<Value>) -> Result<Value> {
     let upstream = require_int(&args[1], "extend_interval")?;
     let downstream = require_int(&args[2], "extend_interval")?;
 
-    fn extend_one(
-        rec: &RecordMap,
-        upstream: i64,
-        downstream: i64,
-    ) -> RecordMap {
+    fn extend_one(rec: &RecordMap, upstream: i64, downstream: i64) -> RecordMap {
         let start = match rec.get("start") {
             Some(Value::Int(n)) => *n,
             Some(Value::Float(f)) => *f as i64,
@@ -5017,11 +5013,7 @@ fn builtin_flank(args: Vec<Value>) -> Result<Value> {
         "both".to_string()
     };
 
-    fn flank_one(
-        rec: &RecordMap,
-        size: i64,
-        side: &str,
-    ) -> Vec<RecordMap> {
+    fn flank_one(rec: &RecordMap, size: i64, side: &str) -> Vec<RecordMap> {
         let start = match rec.get("start") {
             Some(Value::Int(n)) => *n,
             Some(Value::Float(f)) => *f as i64,

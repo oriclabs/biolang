@@ -1572,7 +1572,10 @@ pub fn read_sam_header(path: &str) -> Result<Value> {
 // ── BAM reader ──────────────────────────────────────────────────
 
 /// One alignment as a row of the table `read_bam` returns.
-pub(crate) fn bam_row(record: &noodles_sam::alignment::RecordBuf, ref_names: &[String]) -> Vec<Value> {
+pub(crate) fn bam_row(
+    record: &noodles_sam::alignment::RecordBuf,
+    ref_names: &[String],
+) -> Vec<Value> {
     let qname = record
         .name()
         .map(|n| n.to_string())
@@ -2142,12 +2145,14 @@ pub fn read_sam_stream(path: &str) -> Result<Value> {
 
 // ── BAM streaming ───────────────────────────────────────────────
 
-pub(crate) type BamFileReader = noodles_bam::io::Reader<noodles_bgzf::io::reader::Reader<BufReader<File>>>;
+pub(crate) type BamFileReader =
+    noodles_bam::io::Reader<noodles_bgzf::io::reader::Reader<BufReader<File>>>;
 
 /// The part of a BAM a region query reads: the index's chunks, and the
 /// region itself to decide each read by.
 pub(crate) struct BamWindow {
-    pub chunks: std::vec::IntoIter<noodles_csi::binning_index::index::reference_sequence::bin::Chunk>,
+    pub chunks:
+        std::vec::IntoIter<noodles_csi::binning_index::index::reference_sequence::bin::Chunk>,
     /// Where the chunk being read ends; `None` before the first and between two.
     pub until: Option<noodles_bgzf::VirtualPosition>,
     pub reference: usize,
@@ -2169,7 +2174,13 @@ impl BamIter {
     /// Put the next read to yield in `record_buf`. `false` at the end, and at
     /// a read error, which ends a stream as it always has.
     fn read_next(&mut self) -> bool {
-        let Self { reader, header, record_buf, window, .. } = self;
+        let Self {
+            reader,
+            header,
+            record_buf,
+            window,
+            ..
+        } = self;
         let Some(window) = window.as_mut() else {
             return matches!(reader.read_record_buf(header, record_buf), Ok(n) if n > 0);
         };
@@ -2194,14 +2205,17 @@ impl BamIter {
             if !matches!(reader.read_record_buf(header, record_buf), Ok(n) if n > 0) {
                 return false;
             }
-            let (Some(reference), Some(start)) =
-                (record_buf.reference_sequence_id(), record_buf.alignment_start().map(usize::from))
-            else {
+            let (Some(reference), Some(start)) = (
+                record_buf.reference_sequence_id(),
+                record_buf.alignment_start().map(usize::from),
+            ) else {
                 continue;
             };
             // The file is sorted, or it could not have been indexed: a read
             // past the region means every later one is past it too.
-            if reference > window.reference || (reference == window.reference && start > window.last) {
+            if reference > window.reference
+                || (reference == window.reference && start > window.last)
+            {
                 window.chunks = Vec::new().into_iter();
                 // And leave the chunk being read, or the next call would
                 // carry on reading reads from it.
@@ -2242,18 +2256,31 @@ pub(crate) fn vcf_stream_from(label: String, reader: Box<dyn std::io::BufRead + 
     use std::io::BufRead;
     Value::Stream(StreamValue::new(
         label,
-        Box::new(VcfIter { lines: reader.lines(), intern: HashMap::with_capacity(64) }),
+        Box::new(VcfIter {
+            lines: reader.lines(),
+            intern: HashMap::with_capacity(64),
+        }),
     ))
 }
 
 pub(crate) fn bed_stream_from(label: String, reader: Box<dyn std::io::BufRead + Send>) -> Value {
     use std::io::BufRead;
-    Value::Stream(StreamValue::new(label, Box::new(BedIter { lines: reader.lines() })))
+    Value::Stream(StreamValue::new(
+        label,
+        Box::new(BedIter {
+            lines: reader.lines(),
+        }),
+    ))
 }
 
 pub(crate) fn gff_stream_from(label: String, reader: Box<dyn std::io::BufRead + Send>) -> Value {
     use std::io::BufRead;
-    Value::Stream(StreamValue::new(label, Box::new(GffIter { lines: reader.lines() })))
+    Value::Stream(StreamValue::new(
+        label,
+        Box::new(GffIter {
+            lines: reader.lines(),
+        }),
+    ))
 }
 
 impl Iterator for BamIter {

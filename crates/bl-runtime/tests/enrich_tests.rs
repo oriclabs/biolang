@@ -1,5 +1,5 @@
-use bl_core::value::{Table, Value};
 use bl_core::value::RecordMap;
+use bl_core::value::{Table, Value};
 use bl_runtime::enrich::call_enrich_builtin;
 
 // ── Helpers ──────────────────────────────────────────────────────

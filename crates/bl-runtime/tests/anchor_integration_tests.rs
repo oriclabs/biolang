@@ -1,5 +1,5 @@
-use bl_core::value::Value;
 use bl_core::value::RecordMap;
+use bl_core::value::Value;
 use bl_runtime::singlecell::call_singlecell_builtin;
 
 fn matrix(rows: &[&[f64]]) -> Value {

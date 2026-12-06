@@ -421,7 +421,10 @@ mod tests {
         });
         let variants = parse_summaries(&json, &ids).unwrap();
         assert_eq!(variants[0].clinical_significance, "Oncogenic");
-        assert_eq!(variants[0].review_status, "criteria provided, single submitter");
+        assert_eq!(
+            variants[0].review_status,
+            "criteria provided, single submitter"
+        );
         assert_eq!(variants[0].conditions, vec!["Neoplasm"]);
     }
 

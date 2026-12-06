@@ -25,8 +25,8 @@
 //! undocumented, and a reader comparing against R would otherwise conclude
 //! BioLang was wrong.
 
-use bl_core::value::Value;
 use bl_core::value::RecordMap;
+use bl_core::value::Value;
 use bl_runtime::stats::call_stats_builtin;
 
 fn numbers(values: &[f64]) -> Value {

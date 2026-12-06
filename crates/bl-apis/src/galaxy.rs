@@ -292,7 +292,10 @@ mod audit_tests {
     #[test]
     fn the_search_asks_for_as_many_results_as_the_limit() {
         let url = search_url("https://toolshed.g2.bx.psu.edu", "bwa", 30);
-        assert_eq!(url, "https://toolshed.g2.bx.psu.edu/api/repositories?q=bwa&page_size=30");
+        assert_eq!(
+            url,
+            "https://toolshed.g2.bx.psu.edu/api/repositories?q=bwa&page_size=30"
+        );
         assert!(search_url("https://x", "bwa", 0).ends_with("page_size=1"));
     }
 }
@@ -304,6 +307,9 @@ mod encoding_tests {
     #[test]
     fn a_search_cannot_add_its_own_parameters() {
         let url = search_url("https://x", "bwa mem&page_size=1#top", 5);
-        assert_eq!(url, "https://x/api/repositories?q=bwa%20mem%26page_size%3D1%23top&page_size=5");
+        assert_eq!(
+            url,
+            "https://x/api/repositories?q=bwa%20mem%26page_size%3D1%23top&page_size=5"
+        );
     }
 }

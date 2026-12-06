@@ -26,10 +26,7 @@ pub(super) struct SurvivalGroup {
     steps: Vec<SurvivalStep>,
 }
 
-pub(super) fn kaplan_meier_groups(
-    table: &Table,
-    opts: &RecordMap,
-) -> Result<Vec<SurvivalGroup>> {
+pub(super) fn kaplan_meier_groups(table: &Table, opts: &RecordMap) -> Result<Vec<SurvivalGroup>> {
     let times = extract_table_col(table, get_opt_str(opts, "time", "time"))?;
     let events = extract_table_col(table, get_opt_str(opts, "event", "event"))?;
     if times.is_empty() {
@@ -159,10 +156,7 @@ pub(super) fn kaplan_meier_groups(
 
 // ── 9. forest_plot ──────────────────────────────────────────────
 
-pub(super) fn survival_plot_spec_value(
-    groups: &[SurvivalGroup],
-    opts: &RecordMap,
-) -> Value {
+pub(super) fn survival_plot_spec_value(groups: &[SurvivalGroup], opts: &RecordMap) -> Value {
     let mut rows = Vec::new();
     let mut summaries = Vec::new();
     for (group_index, group) in groups.iter().enumerate() {
@@ -360,10 +354,7 @@ pub(super) fn survival_plot_spec_value(
     )
 }
 
-pub(super) fn render_survival_svg(
-    groups: &[SurvivalGroup],
-    opts: &RecordMap,
-) -> Result<String> {
+pub(super) fn render_survival_svg(groups: &[SurvivalGroup], opts: &RecordMap) -> Result<String> {
     if groups.is_empty() {
         return Err(BioLangError::runtime(
             ErrorKind::TypeError,
@@ -1167,10 +1158,7 @@ pub(super) struct ForestInterval {
     weight: f64,
 }
 
-pub(super) fn forest_intervals(
-    table: &Table,
-    opts: &RecordMap,
-) -> Result<Vec<ForestInterval>> {
+pub(super) fn forest_intervals(table: &Table, opts: &RecordMap) -> Result<Vec<ForestInterval>> {
     let labels = extract_str_col(table, get_opt_str(opts, "label", "label"))?;
     let estimates = extract_table_col(table, get_opt_str(opts, "estimate", "estimate"))?;
     let lowers = extract_table_col(table, get_opt_str(opts, "lower", "lower"))?;
@@ -1266,10 +1254,7 @@ pub(super) fn forest_domain(
     )
 }
 
-pub(super) fn forest_plot_spec_value(
-    intervals: &[ForestInterval],
-    opts: &RecordMap,
-) -> Value {
+pub(super) fn forest_plot_spec_value(intervals: &[ForestInterval], opts: &RecordMap) -> Value {
     let scale = get_opt_str(opts, "scale", "linear").to_ascii_lowercase();
     let reference_default = if scale == "log" { 1.0 } else { 0.0 };
     let reference = get_opt_f64(opts, "reference", reference_default);
@@ -1377,10 +1362,7 @@ pub(super) fn forest_plot_spec_value(
     )
 }
 
-pub(super) fn render_forest_svg(
-    intervals: &[ForestInterval],
-    opts: &RecordMap,
-) -> Result<String> {
+pub(super) fn render_forest_svg(intervals: &[ForestInterval], opts: &RecordMap) -> Result<String> {
     if intervals.is_empty() {
         return Err(BioLangError::runtime(
             ErrorKind::TypeError,

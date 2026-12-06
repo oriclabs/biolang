@@ -5,8 +5,8 @@
 //! reasonable and names the wrong genes. Every assertion here is therefore
 //! about which genes come out and in what order, not about shapes and counts.
 
-use bl_core::value::Value;
 use bl_core::value::RecordMap;
+use bl_core::value::Value;
 use bl_runtime::bio_plots::call_bio_plots_builtin;
 use bl_runtime::singlecell::call_singlecell_builtin;
 

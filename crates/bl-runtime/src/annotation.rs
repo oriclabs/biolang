@@ -68,7 +68,6 @@ fn to_i64(v: &Value) -> i64 {
     }
 }
 
-
 fn col_idx(t: &Table, name: &str) -> Option<usize> {
     t.columns.iter().position(|c| c == name)
 }
@@ -317,8 +316,8 @@ fn builtin_promoters(args: Vec<Value>) -> Result<Value> {
 
     // One promoter per gene: the gene rows when the table has them,
     // otherwise the transcript rows (which give one per transcript).
-    let has_gene_rows = ci_feature
-        .is_some_and(|fi| t.rows.iter().any(|row| str_val(&row[fi]) == "gene"));
+    let has_gene_rows =
+        ci_feature.is_some_and(|fi| t.rows.iter().any(|row| str_val(&row[fi]) == "gene"));
     let wanted = if has_gene_rows { "gene" } else { "transcript" };
     let rows: Vec<Vec<Value>> = t
         .rows

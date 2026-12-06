@@ -1,7 +1,7 @@
 //! Survival, diagnostic and effect-size plots expose their analytical geometry.
 
-use bl_core::value::{Table, Value};
 use bl_core::value::RecordMap;
+use bl_core::value::{Table, Value};
 use bl_runtime::bio_plots::call_bio_plots_builtin;
 use bl_runtime::plot::call_plot_builtin;
 

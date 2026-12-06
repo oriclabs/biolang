@@ -21,8 +21,7 @@ use std::path::{Path, PathBuf};
 use bl_core::value::Value;
 
 fn strd_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../tests/data/nist-strd")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data/nist-strd")
 }
 
 fn eval(code: &str) -> Result<Value, String> {
@@ -303,7 +302,12 @@ fn nist_strd_univariate_all_nine_datasets() {
 
         assert_lre(&format!("{name} mean"), m, ds.mean, min_mean);
         assert_lre(&format!("{name} stdev"), s, ds.sd, min_sd);
-        assert_lre(&format!("{name} autocorr r(1)"), r1, ds.autocorr_lag1, min_r1);
+        assert_lre(
+            &format!("{name} autocorr r(1)"),
+            r1,
+            ds.autocorr_lag1,
+            min_r1,
+        );
 
         // Also check `cor()` and `pearson_correlation()` on shifted slices for
         // series with n >= 10 (where lag-1 Pearson correlation agrees closely
@@ -379,10 +383,30 @@ fn nist_strd_anova_all_eleven_datasets() {
 
         assert_eq!(vals[0], ds.df_between, "{name} df_between");
         assert_eq!(vals[1], ds.df_within, "{name} df_within");
-        assert_lre(&format!("{name} ss_between"), vals[2], ds.ss_between, min_digits);
-        assert_lre(&format!("{name} ss_within"), vals[3], ds.ss_within, min_digits);
-        assert_lre(&format!("{name} f_statistic"), vals[4], ds.f_stat, min_digits);
-        assert_lre(&format!("{name} r_squared (eta_squared)"), vals[5], ds.r_squared, min_digits);
+        assert_lre(
+            &format!("{name} ss_between"),
+            vals[2],
+            ds.ss_between,
+            min_digits,
+        );
+        assert_lre(
+            &format!("{name} ss_within"),
+            vals[3],
+            ds.ss_within,
+            min_digits,
+        );
+        assert_lre(
+            &format!("{name} f_statistic"),
+            vals[4],
+            ds.f_stat,
+            min_digits,
+        );
+        assert_lre(
+            &format!("{name} r_squared (eta_squared)"),
+            vals[5],
+            ds.r_squared,
+            min_digits,
+        );
     }
 }
 
@@ -398,8 +422,16 @@ fn nist_strd_lls_simple_norris() {
         format_f64_list(&xs),
         format_f64_list(&ys)
     );
-    let Value::List(out) = eval(&script).unwrap() else { panic!() };
-    let v: Vec<f64> = out.iter().map(|x| match x { Value::Float(f) => *f, _ => panic!() }).collect();
+    let Value::List(out) = eval(&script).unwrap() else {
+        panic!()
+    };
+    let v: Vec<f64> = out
+        .iter()
+        .map(|x| match x {
+            Value::Float(f) => *f,
+            _ => panic!(),
+        })
+        .collect();
     assert_lre("Norris B0", v[0], ds.params[0].1, 11.0);
     assert_lre("Norris B1", v[1], ds.params[1].1, 12.0);
     assert_lre("Norris SE(B1)", v[2], ds.params[1].2, 10.0);
@@ -431,7 +463,13 @@ fn nist_strd_lls_no_intercept_noint1_and_noint2() {
         let Value::List(out) = eval(&script).unwrap_or_else(|e| panic!("{name}: {e}")) else {
             panic!();
         };
-        let v: Vec<f64> = out.iter().map(|x| match x { Value::Float(f) => *f, _ => panic!() }).collect();
+        let v: Vec<f64> = out
+            .iter()
+            .map(|x| match x {
+                Value::Float(f) => *f,
+                _ => panic!(),
+            })
+            .collect();
         assert_lre(&format!("{name} B1"), v[0], ds.params[0].1, 13.0);
         assert_lre(&format!("{name} SE(B1)"), v[1], ds.params[0].2, 12.0);
         assert_lre(&format!("{name} R2"), v[2], ds.r_squared, 13.0);
@@ -524,7 +562,10 @@ fn nist_strd_lls_filip_degree_10_polynomial() {
             format!("x{deg}: {}", format_f64_list(&col))
         })
         .collect();
-    let terms = (1..=10).map(|d| format!("x{d}")).collect::<Vec<_>>().join(" + ");
+    let terms = (1..=10)
+        .map(|d| format!("x{d}"))
+        .collect::<Vec<_>>()
+        .join(" + ");
     let script = format!(
         "let d = table({{y: {}, {}}})\n\
          let fit = lm(\"y ~ {terms}\", d)\n\
@@ -546,14 +587,20 @@ fn check_multiple_lm(
     let Value::List(out) = eval(script).unwrap_or_else(|e| panic!("{name}: {e}")) else {
         panic!("{name}: expected list");
     };
-    let Value::List(coefs) = &out[0] else { panic!() };
+    let Value::List(coefs) = &out[0] else {
+        panic!()
+    };
     let Value::List(ses) = &out[1] else { panic!() };
     let Value::Float(r2) = out[2] else { panic!() };
-    let Value::Float(f_stat) = out[3] else { panic!() };
+    let Value::Float(f_stat) = out[3] else {
+        panic!()
+    };
 
     assert_eq!(coefs.len(), ds.params.len(), "{name}: coefficient count");
     for (i, (pname, cert_est, cert_se)) in ds.params.iter().enumerate() {
-        let Value::Float(est) = coefs[i] else { panic!() };
+        let Value::Float(est) = coefs[i] else {
+            panic!()
+        };
         let Value::Float(se) = ses[i] else { panic!() };
         assert_lre(&format!("{name} {pname}"), est, *cert_est, min_beta);
         if min_se > 0.0 && *cert_se > 0.0 {
@@ -562,6 +609,11 @@ fn check_multiple_lm(
     }
     assert_lre(&format!("{name} R2"), r2, ds.r_squared, min_r2);
     if min_se > 0.0 && ds.f_stat.is_finite() {
-        assert_lre(&format!("{name} F"), f_stat, ds.f_stat, min_beta.min(min_se));
+        assert_lre(
+            &format!("{name} F"),
+            f_stat,
+            ds.f_stat,
+            min_beta.min(min_se),
+        );
     }
 }

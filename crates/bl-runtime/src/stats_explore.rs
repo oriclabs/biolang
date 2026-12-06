@@ -4277,10 +4277,7 @@ fn plot_format(opts: &RecordMap) -> &str {
 /// `nil` in either slot keeps the data-driven end, which is what `xlim(0, NA)`
 /// means. The result still gets the usual 5% expansion, so the axis behaves
 /// like every other axis once the limit is applied.
-fn requested_limits(
-    opts: &RecordMap,
-    key: &str,
-) -> Option<(Option<f64>, Option<f64>)> {
+fn requested_limits(opts: &RecordMap, key: &str) -> Option<(Option<f64>, Option<f64>)> {
     let Some(Value::List(items)) = opts.get(key) else {
         return None;
     };
@@ -4445,11 +4442,7 @@ fn normal_qq_plot(args: Vec<Value>) -> Result<Value> {
     Ok(text(canvas.render()))
 }
 
-fn matrix_column_names(
-    table: &Table,
-    opts: &RecordMap,
-    function: &str,
-) -> Result<Vec<String>> {
+fn matrix_column_names(table: &Table, opts: &RecordMap, function: &str) -> Result<Vec<String>> {
     let names = match opts.get("columns") {
         None => table.columns.clone(),
         Some(Value::List(values)) => values
@@ -4489,11 +4482,7 @@ fn matrix_column_names(
     Ok(names)
 }
 
-fn matrix_ticks(
-    opts: &RecordMap,
-    column: &str,
-    function: &str,
-) -> Result<Option<Vec<f64>>> {
+fn matrix_ticks(opts: &RecordMap, column: &str, function: &str) -> Result<Option<Vec<f64>>> {
     let Some(value) = opts.get("ticks") else {
         return Ok(None);
     };
@@ -5285,10 +5274,7 @@ struct PointSizeEncoding {
     maximum: f64,
 }
 
-fn point_labels(
-    opts: &RecordMap,
-    expected: usize,
-) -> Result<Option<Vec<Option<String>>>> {
+fn point_labels(opts: &RecordMap, expected: usize) -> Result<Option<Vec<Option<String>>>> {
     let Some(value) = opts.get("labels") else {
         return Ok(None);
     };
@@ -5344,10 +5330,7 @@ impl PointSizeEncoding {
     }
 }
 
-fn point_size_encoding(
-    opts: &RecordMap,
-    expected: usize,
-) -> Result<Option<PointSizeEncoding>> {
+fn point_size_encoding(opts: &RecordMap, expected: usize) -> Result<Option<PointSizeEncoding>> {
     let Some(value) = opts.get("size") else {
         return Ok(None);
     };
@@ -9880,11 +9863,7 @@ fn dataset_report(args: Vec<Value>) -> Result<Value> {
     ]))
 }
 
-fn option_string_list(
-    opts: &RecordMap,
-    name: &str,
-    function: &str,
-) -> Result<Vec<String>> {
+fn option_string_list(opts: &RecordMap, name: &str, function: &str) -> Result<Vec<String>> {
     match opts.get(name) {
         None | Some(Value::Nil) => Ok(Vec::new()),
         Some(Value::List(values)) => values

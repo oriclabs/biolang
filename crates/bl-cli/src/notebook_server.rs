@@ -1464,6 +1464,9 @@ mod tests {
 
     #[test]
     fn the_launch_address_carries_the_token() {
-        assert_eq!(launch_url("127.0.0.1:8765", "blnt-abc"), "http://127.0.0.1:8765/?token=blnt-abc");
+        assert_eq!(
+            launch_url("127.0.0.1:8765", "blnt-abc"),
+            "http://127.0.0.1:8765/?token=blnt-abc"
+        );
     }
 }

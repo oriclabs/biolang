@@ -13,8 +13,8 @@
 //! Blosc chunks using the `snappy` inner codec are the one remaining gap.
 
 use bl_core::error::{BioLangError, ErrorKind, Result};
-use bl_core::value::RecordMap;
 use bl_core::sparse_matrix::SparseMatrix;
+use bl_core::value::RecordMap;
 use bl_core::value::{Arity, Table, Value};
 
 use std::io::{Read, Write};

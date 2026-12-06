@@ -19,11 +19,7 @@ pub(crate) fn shared_agent() -> &'static ureq::Agent {
         }
         // Each redirect is put to the policy before it is followed, so an
         // allowed host cannot hand the request on to one that is not.
-        bl_apis::client::with_checked_redirects(
-            builder,
-            timeout,
-            crate::policy::guard_api_request,
-        )
+        bl_apis::client::with_checked_redirects(builder, timeout, crate::policy::guard_api_request)
     })
 }
 
@@ -85,10 +81,7 @@ fn require_str<'a>(val: &'a Value, func: &str) -> Result<&'a str> {
     }
 }
 
-fn apply_headers(
-    mut req: ureq::Request,
-    headers: &RecordMap,
-) -> Result<ureq::Request> {
+fn apply_headers(mut req: ureq::Request, headers: &RecordMap) -> Result<ureq::Request> {
     for (key, val) in headers {
         match val {
             Value::Str(v) => {
@@ -316,7 +309,10 @@ fn copy_capped(
     limit: u64,
 ) -> std::io::Result<u64> {
     let mut file = std::fs::File::create(out_path)?;
-    let copied = std::io::copy(&mut std::io::Read::take(&mut *reader, limit.saturating_add(1)), &mut file)?;
+    let copied = std::io::copy(
+        &mut std::io::Read::take(&mut *reader, limit.saturating_add(1)),
+        &mut file,
+    )?;
     drop(file);
     if copied > limit {
         let _ = std::fs::remove_file(out_path);
@@ -860,7 +856,9 @@ mod tests {
         for (name, url, category, _, _) in BIO_SOURCES {
             if *category == "test" {
                 assert!(
-                    !url.contains("/master/") && !url.contains("/develop/") && !url.contains("/main/"),
+                    !url.contains("/master/")
+                        && !url.contains("/develop/")
+                        && !url.contains("/main/"),
                     "{name} points at a moving branch: {url}"
                 );
             }

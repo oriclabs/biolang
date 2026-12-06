@@ -40,11 +40,7 @@ pub(crate) struct HistogramGeometry {
     dropped_outside: usize,
 }
 
-pub(super) fn histogram_bool_option(
-    opts: &RecordMap,
-    key: &str,
-    default: bool,
-) -> bool {
+pub(super) fn histogram_bool_option(opts: &RecordMap, key: &str, default: bool) -> bool {
     match opts.get(key) {
         Some(Value::Bool(value)) => *value,
         _ => default,

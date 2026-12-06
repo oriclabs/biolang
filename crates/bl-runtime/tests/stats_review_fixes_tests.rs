@@ -21,7 +21,8 @@ fn number(code: &str) -> f64 {
     }
 }
 
-const COX: &str = "let fit = cox_ph([1, 2, 3, 4, 5, 6], [1, 1, 1, 1, 1, 1], [[1], [0], [1], [1], [0], [0]])\n";
+const COX: &str =
+    "let fit = cox_ph([1, 2, 3, 4, 5, 6], [1, 1, 1, 1, 1, 1], [[1], [0], [1], [1], [0], [0]])\n";
 
 #[test]
 fn cox_ph_concordance_treats_tied_predictions_as_half() {
@@ -44,16 +45,21 @@ const GLM_DATA: &str = "let d = table({x: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 3, 6, 
 
 #[test]
 fn glm_accepts_a_formula_written_as_text() {
-    let from_text = number(&format!("{GLM_DATA}glm(\"y ~ x\", d, \"binomial\").coefficients[1]"));
-    let from_formula = number(&format!("{GLM_DATA}glm(~y ~ x, d, \"binomial\").coefficients[1]"));
+    let from_text = number(&format!(
+        "{GLM_DATA}glm(\"y ~ x\", d, \"binomial\").coefficients[1]"
+    ));
+    let from_formula = number(&format!(
+        "{GLM_DATA}glm(~y ~ x, d, \"binomial\").coefficients[1]"
+    ));
     assert!((from_text - from_formula).abs() < 1e-12);
 }
 
 #[test]
 fn glm_text_formula_names_a_missing_column() {
-    let tokens = bl_lexer::Lexer::new("glm(\"y ~ z\", table({x: [1, 2], y: [0, 1]}), \"binomial\")")
-        .tokenize()
-        .unwrap();
+    let tokens =
+        bl_lexer::Lexer::new("glm(\"y ~ z\", table({x: [1, 2], y: [0, 1]}), \"binomial\")")
+            .tokenize()
+            .unwrap();
     let program = bl_parser::Parser::new(tokens).parse().unwrap().program;
     let error = bl_runtime::Interpreter::new().run(&program).unwrap_err();
     assert!(error.message.contains("'z'"), "{}", error.message);
@@ -61,10 +67,18 @@ fn glm_text_formula_names_a_missing_column() {
 
 #[test]
 fn glm_single_predictor_logistic_fit_is_at_the_maximum() {
-    let b0 = number(&format!("{GLM_DATA}glm(~y ~ x, d, \"binomial\").coefficients[0]"));
-    let b1 = number(&format!("{GLM_DATA}glm(~y ~ x, d, \"binomial\").coefficients[1]"));
-    let x = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 3.0, 6.0, 8.0, 2.0];
-    let y = [0.0, 0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 0.0];
+    let b0 = number(&format!(
+        "{GLM_DATA}glm(~y ~ x, d, \"binomial\").coefficients[0]"
+    ));
+    let b1 = number(&format!(
+        "{GLM_DATA}glm(~y ~ x, d, \"binomial\").coefficients[1]"
+    ));
+    let x = [
+        1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 3.0, 6.0, 8.0, 2.0,
+    ];
+    let y = [
+        0.0, 0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 0.0,
+    ];
     let score: f64 = x
         .iter()
         .zip(y)

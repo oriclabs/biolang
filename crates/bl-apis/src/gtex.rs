@@ -546,7 +546,10 @@ mod audit_tests {
         let live = serde_json::json!({ "data": [
             { "geneSymbol": "TP53", "gencodeId": "ENSG00000141510.16" }
         ] });
-        assert_eq!(first_gencode_id(&live).as_deref(), Some("ENSG00000141510.16"));
+        assert_eq!(
+            first_gencode_id(&live).as_deref(),
+            Some("ENSG00000141510.16")
+        );
         assert_eq!(first_gencode_id(&serde_json::json!({ "data": [] })), None);
     }
 }
