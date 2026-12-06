@@ -33,35 +33,72 @@ pub fn diagnose(source: &str) -> Vec<LanguageDiagnostic> {
         Ok(tokens) => tokens,
         Err(error) => {
             let span = error.span.unwrap_or_default();
-            return vec![diagnostic(source, error.message, span.start, span.end)];
+            return vec![diagnostic(
+                source,
+                "error",
+                error.message,
+                span.start,
+                span.end,
+            )];
         }
     };
     match Parser::new(tokens).parse() {
-        Ok(result) => result
-            .errors
-            .into_iter()
-            .map(|error| {
-                let span = error.span.unwrap_or_default();
-                diagnostic(source, error.message, span.start, span.end)
-            })
-            .collect(),
+        Ok(result) => {
+            let mut found = result
+                .errors
+                .iter()
+                .map(|error| {
+                    let span = error.span.unwrap_or_default();
+                    diagnostic(source, "error", error.message.clone(), span.start, span.end)
+                })
+                .collect::<Vec<_>>();
+            found.extend(
+                bl_parser::lint::discarded_results(&result.program)
+                    .into_iter()
+                    .map(|warning| {
+                        diagnostic(
+                            source,
+                            "warning",
+                            warning.message,
+                            warning.span.start,
+                            warning.span.end,
+                        )
+                    }),
+            );
+            found
+        }
         Err(error) => {
             let span = error.span.unwrap_or_default();
-            vec![diagnostic(source, error.message, span.start, span.end)]
+            vec![diagnostic(
+                source,
+                "error",
+                error.message,
+                span.start,
+                span.end,
+            )]
         }
     }
 }
 
 pub fn completions(prefix: &str) -> Vec<LanguageCompletion> {
     let wanted = prefix.to_ascii_lowercase();
+    let matches = |name: &str| name.to_ascii_lowercase().starts_with(&wanted);
     let mut values = bl_runtime::builtins::all_builtin_arities()
         .into_iter()
-        .filter(|(name, _)| name.to_ascii_lowercase().starts_with(&wanted))
-        .map(|(name, arity)| LanguageCompletion {
-            detail: signature(&name, &arity),
-            insert_text: name.clone(),
-            label: name,
-            kind: "function",
+        .filter(|(name, _)| matches(name))
+        .filter_map(|(name, arity)| {
+            let detail = match bl_runtime::aliases::canonical_name(&name) {
+                // `ty` lists `type`, not `type` and `typeof` side by side.
+                Some(canonical) if matches(canonical) => return None,
+                Some(canonical) => format!("alias of {canonical}: {}", signature(&name, &arity)),
+                None => signature(&name, &arity),
+            };
+            Some(LanguageCompletion {
+                detail,
+                insert_text: name.clone(),
+                label: name,
+                kind: "function",
+            })
         })
         .collect::<Vec<_>>();
     for keyword in KEYWORDS {
@@ -120,12 +157,18 @@ fn numbered(start: usize, end: usize, optional: bool) -> String {
         .join(", ")
 }
 
-fn diagnostic(source: &str, message: String, start: usize, end: usize) -> LanguageDiagnostic {
+fn diagnostic(
+    source: &str,
+    severity: &'static str,
+    message: String,
+    start: usize,
+    end: usize,
+) -> LanguageDiagnostic {
     let end = end.max(start.saturating_add(1));
     let (line, column) = line_column(source, start);
     let (end_line, end_column) = line_column(source, end);
     LanguageDiagnostic {
-        severity: "error",
+        severity,
         message,
         start,
         end,
@@ -175,6 +218,82 @@ mod tests {
         let result = diagnose("# ─── 濃度 ───\nlet x = [1, 2");
         assert!(!result.is_empty());
         assert_eq!(result[0].line, 1);
+    }
+
+    fn warnings(source: &str) -> Vec<LanguageDiagnostic> {
+        diagnose(source)
+            .into_iter()
+            .filter(|d| d.severity == "warning")
+            .collect()
+    }
+
+    #[test]
+    fn warns_when_a_new_list_is_thrown_away() {
+        // Lists never change in place: `push(xs, 2)` on its own line builds a
+        // new list and drops it, and `xs` is still [1]. The trap every Python
+        // and JavaScript user walks into.
+        let found = warnings("let xs = [1]\npush(xs, 2)\nprintln(xs)");
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].line, 1);
+        assert!(found[0].message.contains("`push`"), "{}", found[0].message);
+        assert!(
+            found[0].message.contains("xs = push(xs, "),
+            "{}",
+            found[0].message
+        );
+    }
+
+    #[test]
+    fn warns_inside_a_loop_body_and_for_the_pipe_form() {
+        let in_loop = warnings("let acc = []\nfor x in [1, 2] {\n  push(acc, x)\n}\nprintln(acc)");
+        assert_eq!(in_loop.len(), 1, "{in_loop:?}");
+        let piped = warnings("let xs = [3, 1]\nxs |> sort()\nprintln(xs)");
+        assert_eq!(piped.len(), 1, "{piped:?}");
+        assert!(piped[0].message.contains("`sort`"), "{}", piped[0].message);
+    }
+
+    #[test]
+    fn a_kept_result_is_not_warned_about() {
+        for source in [
+            // The last line of a script, REPL entry or notebook cell is shown.
+            "let xs = [1]\npush(xs, 2)",
+            // A function returns its last expression.
+            "fn add(xs) {\n  push(xs, 1)\n}\nprintln(add([]))",
+            "let xs = push([], 1)\nprintln(xs)",
+            "let xs = []\nxs = push(xs, 1)\nprintln(xs)",
+            // Calls made for their effect.
+            "println(1)\nprintln(2)",
+            "let xs = [1]\neach(xs, |x| println(x))\nprintln(xs)",
+        ] {
+            assert!(
+                warnings(source).is_empty(),
+                "{source:?}: {:?}",
+                warnings(source)
+            );
+        }
+    }
+
+    #[test]
+    fn an_alias_is_offered_only_when_its_canonical_name_is_not() {
+        let labels = |prefix: &str| {
+            completions(prefix)
+                .into_iter()
+                .map(|item| item.label)
+                .collect::<Vec<_>>()
+        };
+        // Both match "ty": offer the name the docs teach, once.
+        assert!(labels("ty").contains(&"type".to_string()));
+        assert!(!labels("ty").contains(&"typeof".to_string()));
+        assert!(!labels("nc").contains(&"ncols".to_string()));
+        // Only the alias matches: offer it, and say what it stands for.
+        let typeof_ = completions("typeo");
+        assert_eq!(typeof_.len(), 1, "{typeof_:?}");
+        assert!(
+            typeof_[0].detail.contains("alias of type"),
+            "{}",
+            typeof_[0].detail
+        );
+        assert!(labels("csv").contains(&"csv".to_string()));
     }
 
     #[test]

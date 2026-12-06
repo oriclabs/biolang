@@ -70,10 +70,11 @@ pub fn is_csv_builtin(name: &str) -> bool {
 
 pub fn call_csv_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
     match name {
-        "csv" => builtin_csv(args),
-        "read_csv" => builtin_read_csv_eager(args),
-        "tsv" => builtin_tsv(args),
-        "read_tsv" => builtin_read_tsv_eager(args),
+        // `csv` and `tsv` are aliases (aliases.rs): the same function, so a
+        // fix to one reaches the other. They had drifted: only `csv` streamed,
+        // only `read_csv` read URLs and the browser's in-memory files.
+        "csv" | "read_csv" => builtin_read_csv(name, args),
+        "tsv" | "read_tsv" => builtin_read_tsv(name, args),
         "write_csv" => builtin_write_csv(args),
         "write_tsv" => builtin_write_tsv(args),
         _ => Err(BioLangError::runtime(
@@ -336,30 +337,17 @@ fn parse_field(s: &str) -> Value {
     Value::Str(trimmed.to_string())
 }
 
-fn builtin_csv(args: Vec<Value>) -> Result<Value> {
-    let path = require_str(&args[0], "csv")?;
+/// `read_csv`, and its alias `csv`. `name` is the one the script called, so
+/// errors use it.
+fn builtin_read_csv(name: &str, args: Vec<Value>) -> Result<Value> {
+    let path = require_str(&args[0], name)?;
     let (sep, has_header) = if args.len() > 1 {
         let opts = extract_csv_options(&args[1], path)?;
-        // Check for explicit {stream: true} to get streaming mode
+        // `{stream: true}` reads row by row instead of loading the file.
         if wants_stream_csv(&args[1]) {
             return read_csv_stream(path, &opts.0, opts.1);
         }
         opts
-    } else {
-        let sep = if path.ends_with(".tsv") || path.ends_with(".tab") || path.ends_with(".tsv.gz") {
-            "\t".to_string()
-        } else {
-            ",".to_string()
-        };
-        (sep, true)
-    };
-    read_delimited_buffered(path, &sep, has_header)
-}
-
-fn builtin_read_csv_eager(args: Vec<Value>) -> Result<Value> {
-    let path = require_str(&args[0], "read_csv")?;
-    let (sep, has_header) = if args.len() > 1 {
-        extract_csv_options(&args[1], path)?
     } else {
         let sep = if path.ends_with(".tsv") || path.ends_with(".tab") || path.ends_with(".tsv.gz") {
             "\t".to_string()
@@ -499,13 +487,9 @@ fn infer_value(s: &str) -> Value {
     Value::Str(trimmed.to_string())
 }
 
-fn builtin_tsv(args: Vec<Value>) -> Result<Value> {
-    let path = require_str(&args[0], "tsv")?;
-    read_delimited_buffered(path, "\t", true)
-}
-
-fn builtin_read_tsv_eager(args: Vec<Value>) -> Result<Value> {
-    let path = require_str(&args[0], "read_tsv")?;
+/// `read_tsv`, and its alias `tsv`.
+fn builtin_read_tsv(name: &str, args: Vec<Value>) -> Result<Value> {
+    let path = require_str(&args[0], name)?;
     read_delimited_buffered(path, "\t", true)
 }
 

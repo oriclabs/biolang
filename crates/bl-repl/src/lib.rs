@@ -1850,6 +1850,10 @@ pub struct BuiltinMetadata {
     pub example: Option<String>,
     pub arity: BuiltinArityMetadata,
     pub metadata_quality: &'static str,
+    /// For an alias, the name the docs teach. The alias still works; help and
+    /// completions point to the canonical name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub alias_of: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -2000,10 +2004,38 @@ pub fn biolang_metadata() -> BioLangMetadata {
                 } else {
                     "runtime"
                 },
+                alias_of: None,
             }
         })
         .collect::<Vec<_>>();
     builtins.sort_by(|left, right| left.name.cmp(&right.name));
+
+    // An alias is described by its canonical name's entry, so the two cannot
+    // say different things.
+    let canonical_entries = builtins
+        .iter()
+        .filter(|builtin| !bl_runtime::aliases::aliases_of(&builtin.name).is_empty())
+        .map(|builtin| (builtin.name.clone(), builtin.clone()))
+        .collect::<HashMap<_, _>>();
+    for builtin in &mut builtins {
+        let Some(canonical) = bl_runtime::aliases::canonical_name(&builtin.name) else {
+            continue;
+        };
+        let Some(target) = canonical_entries.get(canonical) else {
+            continue;
+        };
+        builtin.summary = format!("Alias of `{canonical}`. {}", target.summary);
+        builtin.signature = target
+            .signature
+            .strip_prefix(canonical)
+            .map(|rest| format!("{}{rest}", builtin.name))
+            .unwrap_or_else(|| target.signature.clone());
+        builtin.category = target.category.clone();
+        builtin.parameters = target.parameters.clone();
+        builtin.return_type = target.return_type.clone();
+        builtin.metadata_quality = target.metadata_quality;
+        builtin.alias_of = Some(canonical.to_string());
+    }
 
     BioLangMetadata {
         schema_version: 1,
@@ -2129,6 +2161,53 @@ fn cmd_history(arg: &str, history: &dyn History) {
 /// taken from packages/statistics/README.md, so the reference and the package
 /// documentation say the same thing.
 const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
+    // The functions a first script uses (the Core 30 on biolang.dev).
+    ("read_fastq", "Read a FASTQ file into a table, one row per read, with columns id, description, seq, length and quality."),
+    ("read_fasta", "Read a FASTA file into a table, one row per record, with columns id, description, seq and length."),
+    ("read_vcf", "Read a VCF file into a list of variants, each with chrom, pos, ref, alt, qual and info."),
+    ("read_bed", "Read a BED file into a table; columns include chrom, start and end."),
+    ("read_csv", "Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs."),
+    ("read_tsv", "Read a tab-separated file into a table, taking column names from the first row."),
+    ("write_csv", "Write a table to a comma-separated file. Options: sep, header."),
+    ("write_tsv", "Write a table to a tab-separated file."),
+    ("len", "Number of elements in a list, characters in a string, bases or residues in a sequence, or rows in a table."),
+    ("gc_content", "Fraction of known bases that are G or C, from 0.0 to 1.0. S counts as GC and W as not; N, other ambiguity codes and gaps are left out. {ambiguous: \"count\"} divides by the full length instead."),
+    ("reverse_complement", "Reverse complement of a DNA or RNA sequence: the opposite strand, read in the same direction."),
+    ("transcribe", "Transcribe DNA to RNA (T becomes U)."),
+    ("translate", "Translate a DNA or RNA coding sequence to protein, three bases per amino acid."),
+    ("kmer_count", "Count every k-mer of length k in a sequence, as a table of kmer and count. Pass top_n to keep only the most frequent."),
+    ("find_motif", "Every position where a pattern occurs in a sequence, counted from 0."),
+    ("mean_phred", "Mean Phred quality score of a quality string."),
+    ("map", "Apply a function to every element of a list, or every row of a table, and return the results as a list."),
+    ("filter", "Keep the elements of a list, or the rows of a table, for which the function returns true."),
+    ("reduce", "Fold a list into one value. The function takes the running value and the next element; it starts from init, or from the first element when init is left out."),
+    ("each", "Call a function on every element for its effect, such as printing or writing. Returns nil; use map to collect results."),
+    ("sort_by", "A sorted copy of a list, ordered by a key function |x| key, or by a comparison |a, b| that returns a negative number, zero or a positive number."),
+    ("head", "The first n elements of a list, or rows of a table; 5 when n is left out."),
+    ("unique", "A copy of a list without repeated elements, keeping the first of each in order."),
+    ("count", "Number of elements in a list, or rows in a table."),
+    ("table", "Make a table from a list of records, or from a record of columns. Columns are ordered by name, not as written."),
+    ("mutate", "Add a column, or replace one, computed from each row: mutate(table, \"name\", |row| ...)."),
+    ("summarize", "Reduce each group made by group_by to one row: the function gets the group's key and its rows and returns a record."),
+    ("join", "Join the elements of a list into one string, with sep between them (none when sep is left out)."),
+    ("mean", "Arithmetic mean of a list of numbers."),
+    ("median", "Middle value of a list of numbers; the mean of the two middle values when the count is even."),
+    ("stdev", "Sample standard deviation of a list of numbers (n - 1 in the denominator)."),
+    ("round", "Round to digits decimal places. With no digits, round to the nearest whole number and return an Int; halves round away from zero."),
+    ("println", "Print values separated by spaces, then a newline."),
+    ("str", "The text form of any value, as println shows it."),
+    ("type", "The name of a value's type as a string, such as \"Int\", \"Str\", \"DNA\" or \"Table\"."),
+    ("plot", "Draw a table as a chart and return it as SVG text. Options: type (\"line\", \"scatter\"...), x and y columns, title, width, height."),
+    ("histogram", "Histogram of a list of numbers, returned as SVG text."),
+    ("scatter", "Scatter plot of two lists of numbers, x and y, returned as SVG text."),
+    ("push", "A copy of a list with an item added at the end. The list itself is unchanged: write xs = push(xs, item)."),
+    ("pop", "A copy of a list without its last element. The list itself is unchanged; use last(xs) to read the element."),
+    ("sort", "A sorted copy of a list, smallest first, or ordered by a comparison |a, b| that returns a negative number, zero or a positive number."),
+    ("reverse", "A copy of a list in reverse order."),
+    ("concat", "Two lists joined end to end, or two strings joined into one. Neither input changes."),
+    ("merge", "A record with the fields of both inputs; where both have a field, the second one's value wins. Neither input changes."),
+    ("tap", "Call a function on a value for its effect, such as printing it partway through a pipeline, and pass the value on unchanged."),
+    ("seq_len", "Length of a DNA, RNA or protein sequence. For lists, strings and tables, use len."),
     ("layered_plot", "Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales, themes, legends and facets."),
     ("mosaic_plot", "Contingency-table rectangles whose area is exactly proportional to observed count; optional Pearson-residual shading."),
     ("mosaic_data", "Replayable mosaic geometry with observed and expected counts, proportions, Pearson residuals, colours and rectangle boundaries."),
@@ -2166,7 +2245,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("stats_distribution_ascii", "Terminal-safe histogram, with exclusions and review flags stated."),
     ("stats_normal_diagram", "Normal-curve teaching diagram with 1/2/3-SD regions, optional observed coverage and z-tail highlighting."),
     ("stats_visualize", "Render an exploration report's visual guide as SVG or terminal-safe ASCII."),
-    ("stats_normal_qq_plot", "Normal-distribution Q-Q diagnostic, distinct from the genomic qq_plot()."),
+    ("normal_qq_plot", "Normal-distribution Q-Q diagnostic, distinct from the genomic qq_plot()."),
     ("stats_group_plot", "Group observations and robust summaries, in SVG or ASCII."),
     ("stats_facet_plot", "One panel per level of a factor, sharing scales across panels."),
     ("stats_relationship_plot", "Scatterplot and fitted line, in SVG or ASCII."),
@@ -3422,6 +3501,17 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
     ("println", "println(values...)", "core"),
     ("len", "len(collection) → Int", "core"),
     ("type", "type(value) → Str", "core"),
+    ("read_csv", "read_csv(path, {sep, header, stream}?) → Table|Stream", "table"),
+    ("read_tsv", "read_tsv(path) → Table", "table"),
+    ("write_csv", "write_csv(table, path, {sep, header}?)", "table"),
+    ("write_tsv", "write_tsv(table, path)", "table"),
+    ("find_motif", "find_motif(seq, pattern) → List[Int]", "bio"),
+    ("mean_phred", "mean_phred(quality) → Float", "bio"),
+    ("seq_len", "seq_len(seq) → Int", "bio"),
+    ("each", "each(list, fn)", "hof"),
+    ("sort_by", "sort_by(list, fn) → List", "hof"),
+    ("tap", "tap(value, fn) → Value", "hof"),
+    ("normal_qq_plot", "normal_qq_plot(values, opts?) → Str (SVG)", "plot"),
     ("range", "range(start?, end, step?) → List", "core"),
     ("int", "int(value) → Int", "core"),
     ("float", "float(value) → Float", "core"),
@@ -6710,6 +6800,129 @@ mod tests {
 
     /// A name and a count of arguments is not help. These builtins say what
     /// each argument is, and the signature agrees with what the runtime takes.
+    fn metadata_for(document: &BioLangMetadata, name: &str) -> BuiltinMetadata {
+        document
+            .builtins
+            .iter()
+            .find(|builtin| builtin.name == name)
+            .unwrap_or_else(|| panic!("{name} is not registered"))
+            .clone()
+    }
+
+    fn is_placeholder(summary: &str) -> bool {
+        summary.starts_with("Registered BioLang builtin")
+            || (summary.starts_with("BioLang ") && summary.ends_with(" builtin."))
+    }
+
+    #[test]
+    fn an_alias_says_which_name_it_stands_for() {
+        let document = biolang_metadata();
+        for (alias, canonical) in bl_runtime::aliases::BUILTIN_ALIASES {
+            let entry = metadata_for(&document, alias);
+            let target = metadata_for(&document, canonical);
+            assert_eq!(entry.alias_of.as_deref(), Some(*canonical), "{alias}");
+            assert!(
+                entry
+                    .summary
+                    .starts_with(&format!("Alias of `{canonical}`.")),
+                "{alias}: {}",
+                entry.summary
+            );
+            assert!(
+                !is_placeholder(&target.summary),
+                "{canonical}: {}",
+                target.summary
+            );
+            // The alias's help carries the real description, not just a pointer.
+            assert!(
+                entry.summary.contains(&target.summary),
+                "{alias}: {}",
+                entry.summary
+            );
+            assert_eq!(entry.category, target.category, "{alias}");
+            assert!(
+                entry.signature.starts_with(&format!("{alias}(")),
+                "{alias}: {}",
+                entry.signature
+            );
+            assert!(
+                !entry.signature.contains("arg1"),
+                "{alias}: {}",
+                entry.signature
+            );
+            assert_eq!(target.alias_of, None, "{canonical}");
+        }
+    }
+
+    #[test]
+    fn the_functions_a_first_script_uses_have_real_help() {
+        // The Core 30 the docs teach first, and the names they replace. A
+        // summary like "BioLang core builtin." tells a newcomer nothing.
+        let document = biolang_metadata();
+        for name in [
+            "read_fastq",
+            "read_fasta",
+            "read_vcf",
+            "read_bed",
+            "read_csv",
+            "read_tsv",
+            "write_csv",
+            "write_tsv",
+            "len",
+            "gc_content",
+            "reverse_complement",
+            "transcribe",
+            "translate",
+            "kmer_count",
+            "find_motif",
+            "mean_phred",
+            "map",
+            "filter",
+            "reduce",
+            "each",
+            "sort_by",
+            "head",
+            "unique",
+            "count",
+            "table",
+            "select",
+            "mutate",
+            "group_by",
+            "summarize",
+            "arrange",
+            "join",
+            "mean",
+            "median",
+            "stdev",
+            "round",
+            "println",
+            "str",
+            "type",
+            "plot",
+            "histogram",
+            "scatter",
+            "push",
+            "pop",
+            "sort",
+            "reverse",
+            "concat",
+            "merge",
+            "tap",
+            "normal_qq_plot",
+            "seq_len",
+            "ncol",
+            "nrow",
+        ] {
+            let entry = metadata_for(&document, name);
+            assert!(!is_placeholder(&entry.summary), "{name}: {}", entry.summary);
+            assert!(
+                !entry.signature.contains("arg1"),
+                "{name}: {}",
+                entry.signature
+            );
+        }
+    }
+
     #[test]
     fn statistics_builtins_have_real_signatures() {
         let document = biolang_metadata();
