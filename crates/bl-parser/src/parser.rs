@@ -3033,19 +3033,39 @@ impl Parser {
             // `end`, `match` all read as perfectly good names. Saying only
             // "expected identifier" leaves them hunting for a typo, so name the
             // real problem and suggest a way out.
-            other if Self::is_keyword(&other) => Err(BioLangError::new(
-                ErrorKind::ExpectedToken,
-                format!("'{other}' is a reserved word, so it cannot be used as a name"),
-                Some(self.current_span()),
-            )
-            .with_suggestion(format!(
-                "rename it — `{other}_` or a more specific word such as `{other}_index` both work"
-            ))),
+            other if Self::is_keyword(&other) && self.written_as_word(&other) => {
+                // `and`, `or` and `not` share tokens with `&&`, `||` and `!`,
+                // whose Display is the symbol; name the word that was written.
+                let word = Self::keyword_as_name(&other)
+                    .map(str::to_string)
+                    .unwrap_or_else(|| other.to_string());
+                Err(BioLangError::new(
+                    ErrorKind::ExpectedToken,
+                    format!("'{word}' is a reserved word, so it cannot be used as a name"),
+                    Some(self.current_span()),
+                )
+                .with_suggestion(format!(
+                    "rename it — `{word}_` or a more specific word such as `{word}_index` both work"
+                )))
+            }
             other => Err(BioLangError::new(
                 ErrorKind::ExpectedToken,
                 format!("expected identifier, found '{other}'"),
                 Some(self.current_span()),
             )),
+        }
+    }
+
+    /// Whether the current token was written as a word. `&&` and `!` are as
+    /// long as their symbols, `and` and `not` are longer; `or` and `||` are
+    /// both two characters, and only the word turns up where a name goes.
+    fn written_as_word(&self, kind: &TokenKind) -> bool {
+        match kind {
+            TokenKind::And | TokenKind::Not => {
+                let span = self.current_span();
+                span.end - span.start == 3
+            }
+            _ => true,
         }
     }
 

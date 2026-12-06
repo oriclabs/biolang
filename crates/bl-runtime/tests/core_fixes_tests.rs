@@ -255,7 +255,9 @@ fn arithmetic_within_range_is_unchanged() {
     assert_eq!(shown("7 / 2"), "3");
     assert_eq!(shown("7 % 3"), "1");
     assert_eq!(shown("2 ** -1"), "0.5");
-    assert_eq!(shown("2.0 ** 64"), "18446744073709551616.0");
+    // A float past the integer range, not an overflow. Printed with an
+    // exponent from 1e16 up; this is exactly 2^64 when read back.
+    assert_eq!(shown("2.0 ** 64"), "1.8446744073709552e19");
 }
 
 #[test]

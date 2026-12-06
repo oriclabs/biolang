@@ -13881,13 +13881,13 @@
       "title": "set_dataset_label",
       "category": "table",
       "collection": "Runtime builtins",
-      "summary": "Give the table a descriptive label, shown by codebook.",
-      "body": "# set_dataset_label\n\nGive the table a descriptive label, shown by codebook.\n\n## Signature\n\n```biolang\nset_dataset_label(table, label) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 2, maximum 2",
+      "summary": "Give the table a descriptive label, shown in its heading when printed.",
+      "body": "# set_dataset_label\n\nGive the table a descriptive label, shown in its heading when printed.\n\n## Signature\n\n```biolang\nset_dataset_label(table, label) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 2, maximum 2",
       "signature": "set_dataset_label(table, label) → Table",
       "example": null,
       "returnType": "Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "set_dataset_label set_dataset_label(table, label) → table table give the table a descriptive label, shown by codebook."
+      "keywords": "set_dataset_label set_dataset_label(table, label) → table table give the table a descriptive label, shown in its heading when printed."
     },
     {
       "id": "builtin:set_measure",

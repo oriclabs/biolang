@@ -2320,6 +2320,28 @@ fn reserved_word_errors_suggest_a_way_out() {
 }
 
 #[test]
+fn word_operators_are_named_as_written() {
+    // `and`, `or` and `not` lex to the same tokens as `&&`, `||` and `!`, and
+    // the error used to name the symbol: "'||' is a reserved word", with the
+    // suggestion to rename it `||_`, which is no name at all.
+    for (word, symbol) in [("and", "&&"), ("or", "||"), ("not", "!")] {
+        let text = parse_error_text(&format!("let {word} = 1"));
+        assert!(
+            text.contains(&format!("'{word}' is a reserved word")),
+            "the message should name `{word}`, got: {text}"
+        );
+        assert!(
+            text.contains(&format!("`{word}_`")),
+            "the suggestion should build on `{word}`, got: {text}"
+        );
+        assert!(
+            !text.contains(&format!("'{symbol}'")) && !text.contains(&format!("`{symbol}_`")),
+            "the message should not name `{symbol}`, got: {text}"
+        );
+    }
+}
+
+#[test]
 fn ordinary_names_are_still_accepted() {
     // Guards against the keyword list swallowing normal identifiers.
     for name in ["source", "target", "start", "finish", "matched"] {
