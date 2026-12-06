@@ -33,6 +33,13 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   dependencies. Date and date-time columns are read as ISO 8601 text
   (`2024-01-15`, `2024-01-15T13:45:30`), which the date functions accept.
   Checked against files written by R's haven for every supported format.
+- **Local MCP server (`bl mcp`)** (`bl-cli::mcp`): JSON-RPC 2.0 stdio Model Context
+  Protocol server exposing deterministic BioLang `eval`, `run_file`, `codebook`,
+  `inspect_table`, `list_variables`, `list_builtins`, and `reset_session` tools.
+  An assistant's code is confined by default as a fetched script is under
+  `bl run <url>`: files under the starting folder and network reads, no programs,
+  environment or uploads. `--allow` and `--allow-host` widen it; `--trust` lifts it.
+  Only replies reach standard output, so stray output cannot corrupt the protocol.
 - **Epidemiology & public-health builtins** (`bl-runtime::epi`, WASM-safe and verified
   against R reference values): `odds_ratio`, `risk_ratio`, `attributable_risk`,
   `mantel_haenszel` (RBG CI + CMH chi² + Woolf homogeneity test), `diagnostic_accuracy`,
