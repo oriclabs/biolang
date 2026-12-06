@@ -2368,7 +2368,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("kendall", "Kendall's tau rank correlation with its p-value. Pass {exact: true} for the exact p-value in small samples."),
     ("mutual_information", "How much knowing x tells about y, whatever the shape of the relationship."),
     ("ks_test", "Two-sample Kolmogorov-Smirnov test that two samples come from the same distribution."),
-    ("glm", "Generalised linear model from a formula such as \"y ~ x1 + x2\". family is binomial (default, logistic regression), gaussian, poisson, quasipoisson or negative_binomial. For rates pass {family: \"poisson\", exposure: \"person_years\"}; count models report rate ratios with intervals."),
+    ("glm", "Generalised linear model from a formula such as \"y ~ x1 + x2\". family is binomial (default, logistic regression), gaussian, poisson, quasipoisson or negative_binomial. Text columns and columns declared nominal are categories, compared with the first unless {reference: {col: level}} names another. For rates pass {family: \"poisson\", exposure: \"person_years\"}. Logistic models report odds ratios and count models rate ratios, with Wald intervals."),
     ("cox_ph", "Cox proportional hazards regression: hazard ratios with intervals and p-values, and the concordance."),
     ("log_rank_test", "Log-rank test that survival is the same across groups. Give a group label per subject, or the second group's times and events."),
     ("meta_analysis", "Pooled effect across studies with its interval and heterogeneity (Q, I-squared). method is fixed (default) or random."),

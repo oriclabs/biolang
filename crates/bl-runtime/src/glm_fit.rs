@@ -1,5 +1,6 @@
-//! Regression for counts and rates: Poisson, quasi-Poisson and negative
-//! binomial models with a log link and an optional offset.
+//! Generalised linear models other than the normal one: logistic regression
+//! for yes/no outcomes, and Poisson, quasi-Poisson and negative binomial
+//! models for counts and rates, with an optional offset.
 //!
 //! A rate is a count over an amount of exposure: cases per person-year,
 //! visits per patient-month. The exposure enters as an offset, a term in the
@@ -8,12 +9,14 @@
 //! `{family, exposure}` or `{family, offset}`.
 //!
 //! Held to R's `glm` and `MASS::glm.nb` in
-//! `tests/glm_count_conformance_tests.rs`.
+//! `tests/glm_count_conformance_tests.rs` and `tests/glm_factor_conformance_tests.rs`.
 
 use bl_core::bio_core::stats_ops as dist;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Family {
+    /// A yes/no outcome with a logit link; coefficients are log odds ratios.
+    Binomial,
     Poisson,
     /// Poisson means, with the variance a multiple of the mean that the data
     /// estimate. Standard errors are scaled by it and tests use Student's t.
@@ -25,6 +28,7 @@ pub enum Family {
 impl Family {
     pub fn name(self) -> &'static str {
         match self {
+            Family::Binomial => "binomial",
             Family::Poisson => "poisson",
             Family::QuasiPoisson => "quasipoisson",
             Family::NegativeBinomial => "negative_binomial",
@@ -32,16 +36,20 @@ impl Family {
     }
 }
 
-pub struct CountFit {
+pub struct GlmFit {
     pub coefficients: Vec<f64>,
     pub standard_errors: Vec<f64>,
     /// z for Poisson and negative binomial, t for quasi-Poisson.
     pub statistics: Vec<f64>,
     pub p_values: Vec<f64>,
-    pub rate_ratios: Vec<f64>,
-    pub rate_ratio_lower: Vec<f64>,
-    pub rate_ratio_upper: Vec<f64>,
+    /// exp of each coefficient and of its Wald interval: odds ratios for
+    /// the binomial family, rate ratios for the count families.
+    pub ratios: Vec<f64>,
+    pub ratio_lower: Vec<f64>,
+    pub ratio_upper: Vec<f64>,
     pub deviance: f64,
+    /// The deviance of the model with only an intercept (and the offset).
+    pub null_deviance: f64,
     pub log_likelihood: Option<f64>,
     pub aic: Option<f64>,
     pub dispersion: f64,
@@ -49,6 +57,16 @@ pub struct CountFit {
     pub df_residual: usize,
     pub iterations: usize,
     pub converged: bool,
+    /// What the user should know before trusting the estimates.
+    pub warnings: Vec<String>,
+}
+
+/// The mean and variance a fit iterates with.
+#[derive(Clone, Copy)]
+enum Model {
+    Binomial,
+    Poisson,
+    NegativeBinomial(f64),
 }
 
 /// Fit `y ~ x` with an intercept. `offset` is on the scale of the linear
@@ -59,10 +77,16 @@ pub fn fit(
     offset: Option<&[f64]>,
     family: Family,
     conf_level: f64,
-) -> Result<CountFit, String> {
+) -> Result<GlmFit, String> {
     let n = y.len();
     let p = x.first().map_or(0, Vec::len) + 1;
-    if let Some((row, value)) = y
+    if family == Family::Binomial {
+        if let Some(value) = y.iter().find(|v| **v != 0.0 && **v != 1.0) {
+            return Err(format!(
+                "a binomial model needs an outcome coded 0 (no) and 1 (yes), or true and false; the outcome holds {value}"
+            ));
+        }
+    } else if let Some((row, value)) = y
         .iter()
         .enumerate()
         .find(|(_, v)| **v < 0.0 || v.fract() != 0.0)
@@ -84,7 +108,12 @@ pub fn fit(
         .map(|row| std::iter::once(1.0).chain(row.iter().copied()).collect())
         .collect();
 
-    let mut state = irls(y, &design, offset, None, None)?;
+    let base = if family == Family::Binomial {
+        Model::Binomial
+    } else {
+        Model::Poisson
+    };
+    let mut state = irls(y, &design, offset, base, None)?;
     let mut theta = None;
     if family == Family::NegativeBinomial {
         // MASS::glm.nb: a Poisson fit, then theta given the means and the
@@ -92,7 +121,13 @@ pub fn fit(
         let mut t = theta_ml(y, &state.mu, None)?;
         let mut settled = false;
         for _ in 0..200 {
-            state = irls(y, &design, offset, Some(t), Some(&state.mu))?;
+            state = irls(
+                y,
+                &design,
+                offset,
+                Model::NegativeBinomial(t),
+                Some(&state.mu),
+            )?;
             let next = theta_ml(y, &state.mu, Some(t))?;
             let moved = (next - t).abs();
             t = next;
@@ -101,11 +136,39 @@ pub fn fit(
                 break;
             }
         }
-        state = irls(y, &design, offset, Some(t), Some(&state.mu))?;
+        state = irls(
+            y,
+            &design,
+            offset,
+            Model::NegativeBinomial(t),
+            Some(&state.mu),
+        )?;
         state.converged &= settled;
         theta = Some((t, 1.0 / theta_information(y, &state.mu, t).sqrt()));
     }
 
+    let model = match theta {
+        Some((t, _)) => Model::NegativeBinomial(t),
+        None => base,
+    };
+    let intercept_only: Vec<Vec<f64>> = vec![vec![1.0]; n];
+    let null_deviance = deviance(y, &irls(y, &intercept_only, offset, model, None)?.mu, model);
+    let mut warnings = Vec::new();
+    if !state.converged {
+        warnings.push(
+            "the fit did not converge; the estimates are where the search stopped, not a maximum"
+                .to_string(),
+        );
+    }
+    if family == Family::Binomial {
+        // R's test: a fitted probability within 10 machine epsilons of 0 or 1.
+        let edge = 10.0 * f64::EPSILON;
+        if state.mu.iter().any(|m| *m < edge || *m > 1.0 - edge) {
+            warnings.push(
+                "some fitted probabilities are 0 or 1: a predictor separates the outcomes completely, so its odds ratio is infinite in truth and the estimate and interval shown for it mean nothing".to_string(),
+            );
+        }
+    }
     let df_residual = n - p;
     let dispersion = match family {
         Family::QuasiPoisson => {
@@ -155,6 +218,12 @@ pub fn fit(
     };
 
     let log_likelihood = match (family, theta) {
+        (Family::Binomial, _) => Some(
+            y.iter()
+                .zip(&state.mu)
+                .map(|(y, mu)| if *y == 1.0 { mu.ln() } else { (1.0 - mu).ln() })
+                .sum::<f64>(),
+        ),
         (Family::Poisson, _) => Some(
             y.iter()
                 .zip(&state.mu)
@@ -176,11 +245,13 @@ pub fn fit(
     };
     // Theta is a parameter too.
     let parameters = p + usize::from(family == Family::NegativeBinomial);
-    Ok(CountFit {
-        rate_ratios: state.coefficients.iter().map(|b| b.exp()).collect(),
-        rate_ratio_lower: bound(-1.0),
-        rate_ratio_upper: bound(1.0),
-        deviance: deviance(y, &state.mu, theta.map(|(t, _)| t)),
+    Ok(GlmFit {
+        ratios: state.coefficients.iter().map(|b| b.exp()).collect(),
+        ratio_lower: bound(-1.0),
+        ratio_upper: bound(1.0),
+        deviance: deviance(y, &state.mu, model),
+        null_deviance,
+        warnings,
         aic: log_likelihood.map(|ll| -2.0 * ll + 2.0 * parameters as f64),
         log_likelihood,
         coefficients: state.coefficients,
@@ -203,25 +274,26 @@ struct Irls {
     converged: bool,
 }
 
-/// Iteratively reweighted least squares for a log link. With `theta` the
-/// variance is the negative binomial's, otherwise the Poisson's.
+/// Iteratively reweighted least squares: a logit link for the binomial
+/// model, a log link with the Poisson or negative binomial variance otherwise.
 fn irls(
     y: &[f64],
     design: &[Vec<f64>],
     offset: &[f64],
-    theta: Option<f64>,
+    model: Model,
     start: Option<&[f64]>,
 ) -> Result<Irls, String> {
     let n = y.len();
     let p = design[0].len();
-    let mut mu: Vec<f64> = match start {
-        Some(mu) => mu.to_vec(),
-        // R's starting values: a zero count cannot start at a mean of zero.
-        None => y.iter().map(|y| y + 0.1).collect(),
+    let mut mu: Vec<f64> = match (start, model) {
+        (Some(mu), _) => mu.to_vec(),
+        // R's starting values: a mean cannot start at 0, or a probability at 0 or 1.
+        (None, Model::Binomial) => y.iter().map(|y| (y + 0.5) / 2.0).collect(),
+        (None, _) => y.iter().map(|y| y + 0.1).collect(),
     };
     let mut coefficients = vec![0.0; p];
     let mut covariance = vec![vec![0.0; p]; p];
-    let mut previous = deviance(y, &mu, theta);
+    let mut previous = deviance(y, &mu, model);
     let mut converged = false;
     let mut iterations = 0;
     for iteration in 1..=200 {
@@ -229,12 +301,21 @@ fn irls(
         let mut xtwx = vec![vec![0.0; p]; p];
         let mut xtwz = vec![0.0; p];
         for i in 0..n {
-            let weight = match theta {
-                Some(t) => mu[i] / (1.0 + mu[i] / t),
-                None => mu[i],
+            // The working weight and response, less the offset, which is not estimated.
+            let (z, weight) = match model {
+                Model::Binomial => {
+                    let w = mu[i] * (1.0 - mu[i]);
+                    (
+                        (mu[i] / (1.0 - mu[i])).ln() - offset[i] + (y[i] - mu[i]) / w,
+                        w,
+                    )
+                }
+                Model::Poisson => (mu[i].ln() - offset[i] + (y[i] - mu[i]) / mu[i], mu[i]),
+                Model::NegativeBinomial(t) => (
+                    mu[i].ln() - offset[i] + (y[i] - mu[i]) / mu[i],
+                    mu[i] / (1.0 + mu[i] / t),
+                ),
             };
-            // The working response, less the offset, which is not estimated.
-            let z = mu[i].ln() - offset[i] + (y[i] - mu[i]) / mu[i];
             for a in 0..p {
                 xtwz[a] += design[i][a] * weight * z;
                 for b in 0..=a {
@@ -261,7 +342,22 @@ fn irls(
                     .zip(&coefficients)
                     .map(|(x, b)| x * b)
                     .sum::<f64>();
-            mu[i] = eta.exp();
+            mu[i] = match model {
+                // R's logit inverse (C_logit_linkinv): past |eta| = 30 the odds
+                // are held at machine epsilon or its inverse, which is what
+                // its test for fitted probabilities of 0 or 1 then catches.
+                Model::Binomial => {
+                    let odds = if eta < -30.0 {
+                        f64::EPSILON
+                    } else if eta > 30.0 {
+                        1.0 / f64::EPSILON
+                    } else {
+                        eta.exp()
+                    };
+                    odds / (1.0 + odds)
+                }
+                _ => eta.exp(),
+            };
         }
         if mu.iter().any(|m| !m.is_finite() || *m <= 0.0) {
             return Err(
@@ -269,7 +365,7 @@ fn irls(
                     .into(),
             );
         }
-        let current = deviance(y, &mu, theta);
+        let current = deviance(y, &mu, model);
         if (current - previous).abs() / (current.abs() + 0.1) < 1e-14 {
             converged = true;
             break;
@@ -285,15 +381,22 @@ fn irls(
     })
 }
 
-fn deviance(y: &[f64], mu: &[f64], theta: Option<f64>) -> f64 {
+fn deviance(y: &[f64], mu: &[f64], model: Model) -> f64 {
     2.0 * y
         .iter()
         .zip(mu)
         .map(|(&y, &mu)| {
             let log_ratio = if y > 0.0 { y * (y / mu).ln() } else { 0.0 };
-            match theta {
-                Some(t) => log_ratio - (y + t) * ((y + t) / (mu + t)).ln(),
-                None => log_ratio - (y - mu),
+            match model {
+                Model::Binomial => {
+                    if y == 1.0 {
+                        -mu.ln()
+                    } else {
+                        -(1.0 - mu).ln()
+                    }
+                }
+                Model::NegativeBinomial(t) => log_ratio - (y + t) * ((y + t) / (mu + t)).ln(),
+                Model::Poisson => log_ratio - (y - mu),
             }
         })
         .sum::<f64>()

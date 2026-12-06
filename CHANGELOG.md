@@ -45,6 +45,13 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `negative_binomial` handle counts more variable than Poisson allows. Count models
   report rate ratios with confidence intervals, and the negative binomial reports theta
   with its standard error.
+- **Categorical predictors and odds ratios in `glm`** (held to R in
+  `glm_factor_conformance_tests.rs`). A text column, or a coded column declared nominal
+  or ordinal with `set_measure`, enters as categories compared with a reference: the
+  first in order, or the one `{reference: {region: "west"}}` names. Terms are named as R
+  names them (`sexmale`, `edusecondary`, using value labels). Logistic models now report
+  term names, odds ratios with Wald intervals, the null deviance, and a warning when a
+  predictor separates the outcomes completely.
 
 ### Changed
 
@@ -58,6 +65,9 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A misspelled `glm` option changed the model.** `{familly: "poisson"}` was ignored and
   the default family is binomial, so a count model was fitted as a logistic one without
   a word. An unknown option is now an error that lists the options.
+- **Declared missing codes were fitted as data in `lm` and `glm`.** A column with
+  `set_missing(t, "age", [999])`, or one read from SPSS with missing codes, had its 999s
+  used as ages. Model rows now leave them out, as they leave out nil.
 - **`describe()` reported the population standard deviation** (dividing by n), so its
   `std` column disagreed with `stdev()`, `col_stdev()`, R's `sd` and SPSS for the same
   column. It now divides by n - 1, and gives nil for a column with a single value.

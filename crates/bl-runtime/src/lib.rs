@@ -16,7 +16,7 @@ pub mod drug;
 pub mod env;
 pub mod biostat;
 pub mod epi;
-pub mod glm_count;
+pub mod glm_fit;
 pub mod gpu;
 pub mod graph;
 pub mod gwas;
