@@ -1,4 +1,5 @@
 // Always available (WASM-safe)
+pub mod aliases;
 pub mod annotation;
 pub mod atac;
 pub mod bio_ops;

@@ -27,6 +27,32 @@ for (const kind of kinds) {
   }
 }
 
+// An alias's help says which name it stands for, and the canonical name's
+// help lists its aliases, so neither reads as a separate function.
+const metadataPath = path.join(desktopRoot, "src", "generated", "builtin-metadata.json");
+const metadata = JSON.parse(await readFile(metadataPath, "utf8"));
+const builtinHelp = new Map(help.entries
+  .filter((entry) => entry.kind === "builtin")
+  .map((entry) => [entry.title, entry]));
+for (const builtin of metadata.builtins) {
+  if (!builtin.aliasOf) continue;
+  const alias = builtinHelp.get(builtin.name);
+  const canonical = builtinHelp.get(builtin.aliasOf);
+  if (!alias?.summary.startsWith(`Alias of \`${builtin.aliasOf}\`.`)) {
+    errors.push(`Help for ${builtin.name} does not say it is an alias of ${builtin.aliasOf}`);
+  }
+  if (!canonical?.body.includes(`\`${builtin.name}\``)) {
+    errors.push(`Help for ${builtin.aliasOf} does not mention its alias ${builtin.name}`);
+  }
+}
+const placeholder = /^(Registered BioLang builtin|BioLang \w+ builtin\.$)/;
+for (const name of ["read_csv", "len", "push", "map", "type"]) {
+  const summary = builtinHelp.get(name)?.summary ?? "";
+  if (placeholder.test(summary) || summary === "Number of rows") {
+    errors.push(`Help for ${name} has no real description: ${summary}`);
+  }
+}
+
 const sourcePaths = new Set(help.entries.map((entry) => entry.sourcePath).filter(Boolean));
 let internalLinks = 0;
 for (const entry of help.entries) {

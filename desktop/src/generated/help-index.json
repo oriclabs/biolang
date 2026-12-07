@@ -623,13 +623,13 @@
       "title": "anova",
       "category": "stats",
       "collection": "Runtime builtins",
-      "summary": "One-way analysis of means. One argument retains classical equal-variance ANOVA; {variance: \"welch\"} selects Welch ANOVA. Returns method, sums of squares, eta-squared, and omega-squared.",
-      "body": "# anova\n\nOne-way analysis of means. One argument retains classical equal-variance ANOVA; {variance: \"welch\"} selects Welch ANOVA. Returns method, sums of squares, eta-squared, and omega-squared.\n\n## Signature\n\n```biolang\nanova(groups, options?) → Record{method,f_statistic,p_value,df_between,df_within,eta_squared,omega_squared}\n```\n\n## Example\n\n```biolang\nanova(groups, {variance: \"welch\"})  # → method, F, p, df, eta², omega²\n```\n\n**Returns:** `Record`\n\n**Arity:** range, minimum 1, maximum 2",
+      "summary": "One-way analysis of means. One argument preserves classical equal-variance ANOVA; pass {variance: \"welch\"} for unequal variances. Returns method, effect sizes, and sums of squares.",
+      "body": "# anova\n\nOne-way analysis of means. One argument preserves classical equal-variance ANOVA; pass {variance: \"welch\"} for unequal variances. Returns method, effect sizes, and sums of squares.\n\n## Signature\n\n```biolang\nanova(groups, options?) → Record{method,f_statistic,p_value,df_between,df_within,eta_squared,omega_squared}\n```\n\n## Example\n\n```biolang\nanova(groups, {variance: \"welch\"})  # → method, F, p, df, eta², omega²\n```\n\n**Returns:** `Record`\n\n**Arity:** range, minimum 1, maximum 2",
       "signature": "anova(groups, options?) → Record{method,f_statistic,p_value,df_between,df_within,eta_squared,omega_squared}",
       "example": "anova(groups, {variance: \"welch\"})  # → method, F, p, df, eta², omega²",
       "returnType": "Record",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "anova anova(groups, options?) → record{method,f_statistic,p_value,df_between,df_within,eta_squared,omega_squared} stats one-way analysis of means. one argument retains classical equal-variance anova; {variance: \"welch\"} selects welch anova. returns method, sums of squares, eta-squared, and omega-squared."
+      "keywords": "anova anova(groups, options?) → record{method,f_statistic,p_value,df_between,df_within,eta_squared,omega_squared} stats one-way analysis of means. one argument preserves classical equal-variance anova; pass {variance: \"welch\"} for unequal variances. returns method, effect sizes, and sums of squares."
     },
     {
       "id": "builtin:anova_rm",
@@ -1141,13 +1141,13 @@
       "title": "bartlett_test",
       "category": "stats",
       "collection": "Runtime builtins",
-      "summary": "1",
-      "body": "# bartlett_test\n\n1\n\n## Signature\n\n```biolang\nbartlett_test(groups)\n```\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "bartlett_test(groups): test of equal variances across groups. Sensitive to non-normal data; levene_test is the robust choice.",
+      "body": "# bartlett_test\n\nbartlett_test(groups): test of equal variances across groups. Sensitive to non-normal data; levene_test is the robust choice.\n\n## Signature\n\n```biolang\nbartlett_test(groups)\n```\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "bartlett_test(groups)",
       "example": null,
       "returnType": null,
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "bartlett_test bartlett_test(groups) stats 1"
+      "keywords": "bartlett_test bartlett_test(groups) stats bartlett_test(groups): test of equal variances across groups. sensitive to non-normal data; levene_test is the robust choice."
     },
     {
       "id": "builtin:base64_decode",
@@ -2303,13 +2303,13 @@
       "title": "cmdscale",
       "category": "stats",
       "collection": "Runtime builtins",
-      "summary": "1-2",
-      "body": "# cmdscale\n\n1-2\n\n## Signature\n\n```biolang\ncmdscale(distances, k = 2)\n```\n\n**Arity:** range, minimum 1, maximum 2",
+      "summary": "cmdscale(distances, k = 2): classical multidimensional scaling of a symmetric distance matrix into k dimensions.",
+      "body": "# cmdscale\n\ncmdscale(distances, k = 2): classical multidimensional scaling of a symmetric distance matrix into k dimensions.\n\n## Signature\n\n```biolang\ncmdscale(distances, k = 2)\n```\n\n**Arity:** range, minimum 1, maximum 2",
       "signature": "cmdscale(distances, k = 2)",
       "example": null,
       "returnType": null,
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "cmdscale cmdscale(distances, k = 2) stats 1-2"
+      "keywords": "cmdscale cmdscale(distances, k = 2) stats cmdscale(distances, k = 2): classical multidimensional scaling of a symmetric distance matrix into k dimensions."
     },
     {
       "id": "builtin:cn_call",
@@ -2639,13 +2639,13 @@
       "title": "concat",
       "category": "list",
       "collection": "Runtime builtins",
-      "summary": "Concatenate two lists",
-      "body": "# concat\n\nConcatenate two lists\n\n## Signature\n\n```biolang\nconcat(a, b) → List|Str\n```\n\n**Returns:** `List|Str`\n\n**Arity:** atLeast, minimum 2",
+      "summary": "Two lists joined end to end, or two strings joined into one. Neither input changes.",
+      "body": "# concat\n\nTwo lists joined end to end, or two strings joined into one. Neither input changes.\n\n## Signature\n\n```biolang\nconcat(a, b) → List|Str\n```\n\n**Returns:** `List|Str`\n\n**Arity:** atLeast, minimum 2",
       "signature": "concat(a, b) → List|Str",
       "example": null,
       "returnType": "List|Str",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "concat concat(a, b) → list|str list concatenate two lists"
+      "keywords": "concat concat(a, b) → list|str list two lists joined end to end, or two strings joined into one. neither input changes."
     },
     {
       "id": "builtin:config",
@@ -2667,13 +2667,13 @@
       "title": "confusion_matrix",
       "category": "stats",
       "collection": "Runtime builtins",
-      "summary": "2",
-      "body": "# confusion_matrix\n\n2\n\n## Signature\n\n```biolang\nconfusion_matrix(actual, predicted)\n```\n\n**Arity:** exact, minimum 2, maximum 2",
+      "summary": "confusion_matrix(actual, predicted): table of actual against predicted class with accuracy, kappa, and per-class precision, recall and F1.",
+      "body": "# confusion_matrix\n\nconfusion_matrix(actual, predicted): table of actual against predicted class with accuracy, kappa, and per-class precision, recall and F1.\n\n## Signature\n\n```biolang\nconfusion_matrix(actual, predicted)\n```\n\n**Arity:** exact, minimum 2, maximum 2",
       "signature": "confusion_matrix(actual, predicted)",
       "example": null,
       "returnType": null,
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "confusion_matrix confusion_matrix(actual, predicted) stats 2"
+      "keywords": "confusion_matrix confusion_matrix(actual, predicted) stats confusion_matrix(actual, predicted): table of actual against predicted class with accuracy, kappa, and per-class precision, recall and f1."
     },
     {
       "id": "builtin:connected_components",
@@ -2933,13 +2933,13 @@
       "title": "cor",
       "category": "stats",
       "collection": "Runtime builtins",
-      "summary": "Pearson correlation coefficient",
-      "body": "# cor\n\nPearson correlation coefficient\n\n## Signature\n\n```biolang\ncor(list1, list2) → Float\n```\n\n## Example\n\n```biolang\ncor([1,2,3], [1,2,3])  # → 1.0\n```\n\n**Returns:** `Float`\n\n**Arity:** exact, minimum 2, maximum 2",
+      "summary": "Pearson correlation. Undefined when either input is constant, and NaN is returned; stats_relationship reports the same case as absent.",
+      "body": "# cor\n\nPearson correlation. Undefined when either input is constant, and NaN is returned; stats_relationship reports the same case as absent.\n\n## Signature\n\n```biolang\ncor(list1, list2) → Float\n```\n\n## Example\n\n```biolang\ncor([1,2,3], [1,2,3])  # → 1.0\n```\n\n**Returns:** `Float`\n\n**Arity:** exact, minimum 2, maximum 2",
       "signature": "cor(list1, list2) → Float",
       "example": "cor([1,2,3], [1,2,3])  # → 1.0",
       "returnType": "Float",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "cor cor(list1, list2) → float stats pearson correlation coefficient"
+      "keywords": "cor cor(list1, list2) → float stats pearson correlation. undefined when either input is constant, and nan is returned; stats_relationship reports the same case as absent."
     },
     {
       "id": "builtin:cor_matrix",
@@ -2989,13 +2989,13 @@
       "title": "count",
       "category": "table",
       "collection": "Runtime builtins",
-      "summary": "BioLang table builtin.",
-      "body": "# count\n\nBioLang table builtin.\n\n## Signature\n\n```biolang\ncount(collection) → Int\n```\n\n**Returns:** `Int`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "Number of elements in a list, or rows in a table.",
+      "body": "# count\n\nNumber of elements in a list, or rows in a table.\n\n## Signature\n\n```biolang\ncount(collection) → Int\n```\n\n**Returns:** `Int`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "count(collection) → Int",
       "example": null,
       "returnType": "Int",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "count count(collection) → int table biolang table builtin."
+      "keywords": "count count(collection) → int table number of elements in a list, or rows in a table."
     },
     {
       "id": "builtin:count_by",
@@ -3239,15 +3239,15 @@
       "id": "builtin:csv",
       "kind": "builtin",
       "title": "csv",
-      "category": "runtime",
+      "category": "table",
       "collection": "Runtime builtins",
-      "summary": "Read a CSV file into a table",
-      "body": "# csv\n\nRead a CSV file into a table\n\n## Signature\n\n```biolang\ncsv(arg1, arg2?)\n```\n\n**Arity:** range, minimum 1, maximum 2",
-      "signature": "csv(arg1, arg2?)",
+      "summary": "Alias of `read_csv`. Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs.",
+      "body": "# csv\n\nAlias of `read_csv`. Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs.\n\n## Signature\n\n```biolang\ncsv(path, {sep, header, stream}?) → Table|Stream\n```\n\n**Returns:** `Table|Stream`\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "csv(path, {sep, header, stream}?) → Table|Stream",
       "example": null,
-      "returnType": null,
+      "returnType": "Table|Stream",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "csv csv(arg1, arg2?) runtime read a csv file into a table"
+      "keywords": "csv csv(path, {sep, header, stream}?) → table|stream table alias of `read_csv`. read a comma-separated file into a table, taking column names from the first row. options: sep, header, and stream: true to read row by row instead of loading the file. also reads http(s) urls."
     },
     {
       "id": "builtin:cummax",
@@ -3325,13 +3325,13 @@
       "title": "cv",
       "category": "stats",
       "collection": "Runtime builtins",
-      "summary": "1",
-      "body": "# cv\n\n1\n\n## Signature\n\n```biolang\ncv(x)\n```\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "cv(x): coefficient of variation, SD divided by the mean. Meaningful only for positive quantities with a true zero.",
+      "body": "# cv\n\ncv(x): coefficient of variation, SD divided by the mean. Meaningful only for positive quantities with a true zero.\n\n## Signature\n\n```biolang\ncv(x)\n```\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "cv(x)",
       "example": null,
       "returnType": null,
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "cv cv(x) stats 1"
+      "keywords": "cv cv(x) stats cv(x): coefficient of variation, sd divided by the mean. meaningful only for positive quantities with a true zero."
     },
     {
       "id": "builtin:cwd",
@@ -4235,13 +4235,13 @@
       "title": "dt",
       "category": "stats",
       "collection": "Runtime builtins",
-      "summary": "2",
-      "body": "# dt\n\n2\n\n## Signature\n\n```biolang\ndt(x, df)\n```\n\n**Arity:** exact, minimum 2, maximum 2",
+      "summary": "dt(x, df): Student's t density.",
+      "body": "# dt\n\ndt(x, df): Student's t density.\n\n## Signature\n\n```biolang\ndt(x, df)\n```\n\n**Arity:** exact, minimum 2, maximum 2",
       "signature": "dt(x, df)",
       "example": null,
       "returnType": null,
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "dt dt(x, df) stats 2"
+      "keywords": "dt dt(x, df) stats dt(x, df): student's t density."
     },
     {
       "id": "builtin:dunif",
@@ -4289,15 +4289,15 @@
       "id": "builtin:each",
       "kind": "builtin",
       "title": "each",
-      "category": "runtime",
+      "category": "hof",
       "collection": "Runtime builtins",
-      "summary": "Execute fn for side effects on every element",
-      "body": "# each\n\nExecute fn for side effects on every element\n\n## Signature\n\n```biolang\neach(arg1, arg2)\n```\n\n**Arity:** exact, minimum 2, maximum 2",
-      "signature": "each(arg1, arg2)",
+      "summary": "Call a function on every element for its effect, such as printing or writing. Returns nil; use map to collect results.",
+      "body": "# each\n\nCall a function on every element for its effect, such as printing or writing. Returns nil; use map to collect results.\n\n## Signature\n\n```biolang\neach(list, fn)\n```\n\n**Arity:** exact, minimum 2, maximum 2",
+      "signature": "each(list, fn)",
       "example": null,
       "returnType": null,
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "each each(arg1, arg2) runtime execute fn for side effects on every element"
+      "keywords": "each each(list, fn) hof call a function on every element for its effect, such as printing or writing. returns nil; use map to collect results."
     },
     {
       "id": "builtin:ecdf_data",
@@ -4977,13 +4977,13 @@
       "title": "filter",
       "category": "hof",
       "collection": "Runtime builtins",
-      "summary": "Keep elements where fn returns true",
-      "body": "# filter\n\nKeep elements where fn returns true\n\n## Signature\n\n```biolang\nfilter(list|table, fn) → List|Table\n```\n\n## Example\n\n```biolang\n[1,2,3,4] |> filter(|x| x > 2)  # → [3, 4]\n```\n\n**Returns:** `List`\n\n**Arity:** exact, minimum 2, maximum 2",
+      "summary": "Keep the elements of a list, or the rows of a table, for which the function returns true.",
+      "body": "# filter\n\nKeep the elements of a list, or the rows of a table, for which the function returns true.\n\n## Signature\n\n```biolang\nfilter(list|table, fn) → List|Table\n```\n\n## Example\n\n```biolang\n[1,2,3,4] |> filter(|x| x > 2)  # → [3, 4]\n```\n\n**Returns:** `List`\n\n**Arity:** exact, minimum 2, maximum 2",
       "signature": "filter(list|table, fn) → List|Table",
       "example": "[1,2,3,4] |> filter(|x| x > 2)  # → [3, 4]",
       "returnType": "List",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "filter filter(list|table, fn) → list|table hof keep elements where fn returns true"
+      "keywords": "filter filter(list|table, fn) → list|table hof keep the elements of a list, or the rows of a table, for which the function returns true."
     },
     {
       "id": "builtin:filter_by",
@@ -5087,15 +5087,15 @@
       "id": "builtin:find_motif",
       "kind": "builtin",
       "title": "find_motif",
-      "category": "runtime",
+      "category": "bio",
       "collection": "Runtime builtins",
-      "summary": "All start positions where pattern occurs in seq",
-      "body": "# find_motif\n\nAll start positions where pattern occurs in seq\n\n## Signature\n\n```biolang\nfind_motif(arg1, arg2)\n```\n\n**Arity:** exact, minimum 2, maximum 2",
-      "signature": "find_motif(arg1, arg2)",
+      "summary": "Every position where a pattern occurs in a sequence, counted from 0.",
+      "body": "# find_motif\n\nEvery position where a pattern occurs in a sequence, counted from 0.\n\n## Signature\n\n```biolang\nfind_motif(seq, pattern) → List[Int]\n```\n\n**Returns:** `List[Int]`\n\n**Arity:** exact, minimum 2, maximum 2",
+      "signature": "find_motif(seq, pattern) → List[Int]",
       "example": null,
-      "returnType": null,
+      "returnType": "List[Int]",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "find_motif find_motif(arg1, arg2) runtime all start positions where pattern occurs in seq"
+      "keywords": "find_motif find_motif(seq, pattern) → list[int] bio every position where a pattern occurs in a sequence, counted from 0."
     },
     {
       "id": "builtin:find_orfs",
@@ -5145,13 +5145,13 @@
       "title": "fisher_exact",
       "category": "stats",
       "collection": "Runtime builtins",
-      "summary": "4-5",
-      "body": "# fisher_exact\n\n4-5\n\n## Signature\n\n```biolang\nfisher_exact(a,b,c,d) → Record{p_value,odds_ratio,confidence_interval}\n```\n\n## Example\n\n```biolang\nfisher_exact(8, 2, 1, 5)  # → Record{p_value,odds_ratio,confidence_interval}\n```\n\n**Returns:** `Record{p_value,odds_ratio,confidence_interval}`\n\n**Arity:** range, minimum 4, maximum 5",
+      "summary": "Two-sided Fisher exact test on a 2x2 table. Reports the sample cross-product odds ratio and a labelled Wald log-odds interval; R reports a conditional estimate.",
+      "body": "# fisher_exact\n\nTwo-sided Fisher exact test on a 2x2 table. Reports the sample cross-product odds ratio and a labelled Wald log-odds interval; R reports a conditional estimate.\n\n## Signature\n\n```biolang\nfisher_exact(a,b,c,d) → Record{p_value,odds_ratio,confidence_interval}\n```\n\n## Example\n\n```biolang\nfisher_exact(8, 2, 1, 5)  # → Record{p_value,odds_ratio,confidence_interval}\n```\n\n**Returns:** `Record{p_value,odds_ratio,confidence_interval}`\n\n**Arity:** range, minimum 4, maximum 5",
       "signature": "fisher_exact(a,b,c,d) → Record{p_value,odds_ratio,confidence_interval}",
       "example": "fisher_exact(8, 2, 1, 5)  # → Record{p_value,odds_ratio,confidence_interval}",
       "returnType": "Record{p_value,odds_ratio,confidence_interval}",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "fisher_exact fisher_exact(a,b,c,d) → record{p_value,odds_ratio,confidence_interval} stats 4-5"
+      "keywords": "fisher_exact fisher_exact(a,b,c,d) → record{p_value,odds_ratio,confidence_interval} stats two-sided fisher exact test on a 2x2 table. reports the sample cross-product odds ratio and a labelled wald log-odds interval; r reports a conditional estimate."
     },
     {
       "id": "builtin:fit_distribution",
@@ -5159,13 +5159,13 @@
       "title": "fit_distribution",
       "category": "stats",
       "collection": "Runtime builtins",
-      "summary": "2",
-      "body": "# fit_distribution\n\n2\n\n## Signature\n\n```biolang\nfit_distribution(x, name)\n```\n\n**Arity:** exact, minimum 2, maximum 2",
+      "summary": "fit_distribution(x, name): maximum-likelihood fit of normal, lognormal, exponential, gamma, weibull or poisson, with log-likelihood, AIC and BIC for comparing candidates.",
+      "body": "# fit_distribution\n\nfit_distribution(x, name): maximum-likelihood fit of normal, lognormal, exponential, gamma, weibull or poisson, with log-likelihood, AIC and BIC for comparing candidates.\n\n## Signature\n\n```biolang\nfit_distribution(x, name)\n```\n\n**Arity:** exact, minimum 2, maximum 2",
       "signature": "fit_distribution(x, name)",
       "example": null,
       "returnType": null,
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "fit_distribution fit_distribution(x, name) stats 2"
+      "keywords": "fit_distribution fit_distribution(x, name) stats fit_distribution(x, name): maximum-likelihood fit of normal, lognormal, exponential, gamma, weibull or poisson, with log-likelihood, aic and bic for comparing candidates."
     },
     {
       "id": "builtin:fit_ic50",
@@ -5341,13 +5341,13 @@
       "title": "friedman_test",
       "category": "stats",
       "collection": "Runtime builtins",
-      "summary": "1",
-      "body": "# friedman_test\n\n1\n\n## Signature\n\n```biolang\nfriedman_test(matrix)\n```\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "friedman_test(matrix): rank test for three or more repeated conditions. Rows are subjects, columns conditions.",
+      "body": "# friedman_test\n\nfriedman_test(matrix): rank test for three or more repeated conditions. Rows are subjects, columns conditions.\n\n## Signature\n\n```biolang\nfriedman_test(matrix)\n```\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "friedman_test(matrix)",
       "example": null,
       "returnType": null,
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "friedman_test friedman_test(matrix) stats 1"
+      "keywords": "friedman_test friedman_test(matrix) stats friedman_test(matrix): rank test for three or more repeated conditions. rows are subjects, columns conditions."
     },
     {
       "id": "builtin:frip_score",
@@ -5565,13 +5565,13 @@
       "title": "gc_content",
       "category": "bio",
       "collection": "Runtime builtins",
-      "summary": "GC fraction (0.0 -- 1.0) of the bases that are known: S counts as GC, W as not, and N, other ambiguity codes and gaps are left out. 0.0 when no base is known. {ambiguous: \"count\"} gives G and C over the full length instead",
-      "body": "# gc_content\n\nGC fraction (0.0 -- 1.0) of the bases that are known: S counts as GC, W as not, and N, other ambiguity codes and gaps are left out. 0.0 when no base is known. {ambiguous: \"count\"} gives G and C over the full length instead\n\n## Signature\n\n```biolang\ngc_content(seq, {ambiguous}?) → Float\n```\n\n## Example\n\n```biolang\ndna\"ATCGCG\" |> gc_content()  # → 0.667\n```\n\n**Returns:** `Float`\n\n**Arity:** range, minimum 1, maximum 2",
+      "summary": "Fraction of known bases that are G or C, from 0.0 to 1.0. S counts as GC and W as not; N, other ambiguity codes and gaps are left out. {ambiguous: \"count\"} divides by the full length instead.",
+      "body": "# gc_content\n\nFraction of known bases that are G or C, from 0.0 to 1.0. S counts as GC and W as not; N, other ambiguity codes and gaps are left out. {ambiguous: \"count\"} divides by the full length instead.\n\n## Signature\n\n```biolang\ngc_content(seq, {ambiguous}?) → Float\n```\n\n## Example\n\n```biolang\ndna\"ATCGCG\" |> gc_content()  # → 0.667\n```\n\n**Returns:** `Float`\n\n**Arity:** range, minimum 1, maximum 2",
       "signature": "gc_content(seq, {ambiguous}?) → Float",
       "example": "dna\"ATCGCG\" |> gc_content()  # → 0.667",
       "returnType": "Float",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "gc_content gc_content(seq, {ambiguous}?) → float bio gc fraction (0.0 -- 1.0) of the bases that are known: s counts as gc, w as not, and n, other ambiguity codes and gaps are left out. 0.0 when no base is known. {ambiguous: \"count\"} gives g and c over the full length instead"
+      "keywords": "gc_content gc_content(seq, {ambiguous}?) → float bio fraction of known bases that are g or c, from 0.0 to 1.0. s counts as gc and w as not; n, other ambiguity codes and gaps are left out. {ambiguous: \"count\"} divides by the full length instead."
     },
     {
       "id": "builtin:gc_per_read",
@@ -6153,13 +6153,13 @@
       "title": "group_by",
       "category": "table",
       "collection": "Runtime builtins",
-      "summary": "Group rows by a column value (table variant)",
-      "body": "# group_by\n\nGroup rows by a column value (table variant)\n\n## Signature\n\n```biolang\ngroup_by(collection, col) → Map\n```\n\n**Returns:** `Map`\n\n**Arity:** exact, minimum 2, maximum 2",
+      "summary": "Split a table, or a list of records or variants, into groups by the value of one column.",
+      "body": "# group_by\n\nSplit a table, or a list of records or variants, into groups by the value of one column.\n\n## Signature\n\n```biolang\ngroup_by(collection, col) → Map\n```\n\n**Returns:** `Map`\n\n**Arity:** exact, minimum 2, maximum 2",
       "signature": "group_by(collection, col) → Map",
       "example": null,
       "returnType": "Map",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "group_by group_by(collection, col) → map table group rows by a column value (table variant)"
+      "keywords": "group_by group_by(collection, col) → map table split a table, or a list of records or variants, into groups by the value of one column."
     },
     {
       "id": "builtin:group_stats",
@@ -6461,13 +6461,13 @@
       "title": "head",
       "category": "list",
       "collection": "Runtime builtins",
-      "summary": "First n elements",
-      "body": "# head\n\nFirst n elements\n\n## Signature\n\n```biolang\nhead(list, n?) → List\n```\n\n**Returns:** `List`\n\n**Arity:** range, minimum 1, maximum 2",
+      "summary": "The first n elements of a list, or rows of a table; 5 when n is left out.",
+      "body": "# head\n\nThe first n elements of a list, or rows of a table; 5 when n is left out.\n\n## Signature\n\n```biolang\nhead(list, n?) → List\n```\n\n**Returns:** `List`\n\n**Arity:** range, minimum 1, maximum 2",
       "signature": "head(list, n?) → List",
       "example": null,
       "returnType": "List",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "head head(list, n?) → list list first n elements"
+      "keywords": "head head(list, n?) → list list the first n elements of a list, or rows of a table; 5 when n is left out."
     },
     {
       "id": "builtin:heatmap",
@@ -6573,13 +6573,13 @@
       "title": "histogram",
       "category": "plot",
       "collection": "Runtime builtins",
-      "summary": "BioLang plot builtin.",
-      "body": "# histogram\n\nBioLang plot builtin.\n\n## Signature\n\n```biolang\nhistogram(list, opts?) → Str (SVG)\n```\n\n**Returns:** `Str (SVG)`\n\n**Arity:** range, minimum 1, maximum 2",
+      "summary": "Histogram of a list of numbers, returned as SVG text.",
+      "body": "# histogram\n\nHistogram of a list of numbers, returned as SVG text.\n\n## Signature\n\n```biolang\nhistogram(list, opts?) → Str (SVG)\n```\n\n**Returns:** `Str (SVG)`\n\n**Arity:** range, minimum 1, maximum 2",
       "signature": "histogram(list, opts?) → Str (SVG)",
       "example": null,
       "returnType": "Str (SVG)",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "histogram histogram(list, opts?) → str (svg) plot biolang plot builtin."
+      "keywords": "histogram histogram(list, opts?) → str (svg) plot histogram of a list of numbers, returned as svg text."
     },
     {
       "id": "builtin:histogram_data",
@@ -6741,13 +6741,13 @@
       "title": "hotelling_t2",
       "category": "stats",
       "collection": "Runtime builtins",
-      "summary": "2",
-      "body": "# hotelling_t2\n\n2\n\n## Signature\n\n```biolang\nhotelling_t2(a, b)\n```\n\n**Arity:** exact, minimum 2, maximum 2",
+      "summary": "hotelling_t2(a, b): two-sample Hotelling T-squared test for several measurements at once. Rows are observations.",
+      "body": "# hotelling_t2\n\nhotelling_t2(a, b): two-sample Hotelling T-squared test for several measurements at once. Rows are observations.\n\n## Signature\n\n```biolang\nhotelling_t2(a, b)\n```\n\n**Arity:** exact, minimum 2, maximum 2",
       "signature": "hotelling_t2(a, b)",
       "example": null,
       "returnType": null,
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "hotelling_t2 hotelling_t2(a, b) stats 2"
+      "keywords": "hotelling_t2 hotelling_t2(a, b) stats hotelling_t2(a, b): two-sample hotelling t-squared test for several measurements at once. rows are observations."
     },
     {
       "id": "builtin:http_get",
@@ -6895,13 +6895,13 @@
       "title": "inner_join",
       "category": "table",
       "collection": "Runtime builtins",
-      "summary": "Keep rows whose key occurs in both tables",
-      "body": "# inner_join\n\nKeep rows whose key occurs in both tables\n\n## Signature\n\n```biolang\ninner_join(left, right, key) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 3, maximum 3",
+      "summary": "Rows whose key appears in both tables, with the columns of both.",
+      "body": "# inner_join\n\nRows whose key appears in both tables, with the columns of both.\n\n## Signature\n\n```biolang\ninner_join(left, right, key) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 3, maximum 3",
       "signature": "inner_join(left, right, key) → Table",
       "example": null,
       "returnType": "Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "inner_join inner_join(left, right, key) → table table keep rows whose key occurs in both tables"
+      "keywords": "inner_join inner_join(left, right, key) → table table rows whose key appears in both tables, with the columns of both."
     },
     {
       "id": "builtin:insert_size",
@@ -6921,15 +6921,15 @@
       "id": "builtin:inspect",
       "kind": "builtin",
       "title": "inspect",
-      "category": "runtime",
+      "category": "hof",
       "collection": "Runtime builtins",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
-      "body": "# inspect\n\nRegistered BioLang builtin accepting 2 argument(s).\n\n## Signature\n\n```biolang\ninspect(arg1, arg2)\n```\n\n**Arity:** exact, minimum 2, maximum 2",
-      "signature": "inspect(arg1, arg2)",
+      "summary": "Alias of `tap`. Call a function on a value for its effect, such as printing it partway through a pipeline, and pass the value on unchanged.",
+      "body": "# inspect\n\nAlias of `tap`. Call a function on a value for its effect, such as printing it partway through a pipeline, and pass the value on unchanged.\n\n## Signature\n\n```biolang\ninspect(value, fn) → Value\n```\n\n**Returns:** `Value`\n\n**Arity:** exact, minimum 2, maximum 2",
+      "signature": "inspect(value, fn) → Value",
       "example": null,
-      "returnType": null,
+      "returnType": "Value",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "inspect inspect(arg1, arg2) runtime registered biolang builtin accepting 2 argument(s)."
+      "keywords": "inspect inspect(value, fn) → value hof alias of `tap`. call a function on a value for its effect, such as printing it partway through a pipeline, and pass the value on unchanged."
     },
     {
       "id": "builtin:insulation_score",
@@ -7077,13 +7077,13 @@
       "title": "iqr",
       "category": "stats",
       "collection": "Runtime builtins",
-      "summary": "1",
-      "body": "# iqr\n\n1\n\n## Signature\n\n```biolang\niqr(x)\n```\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "iqr(x): interquartile range, the 75th percentile minus the 25th.",
+      "body": "# iqr\n\niqr(x): interquartile range, the 75th percentile minus the 25th.\n\n## Signature\n\n```biolang\niqr(x)\n```\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "iqr(x)",
       "example": null,
       "returnType": null,
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "iqr iqr(x) stats 1"
+      "keywords": "iqr iqr(x) stats iqr(x): interquartile range, the 75th percentile minus the 25th."
     },
     {
       "id": "builtin:is_aligned_read",
@@ -7777,13 +7777,13 @@
       "title": "join",
       "category": "list",
       "collection": "Runtime builtins",
-      "summary": "Join list elements into a string",
-      "body": "# join\n\nJoin list elements into a string\n\n## Signature\n\n```biolang\njoin(list, sep?) → Str\n```\n\n## Example\n\n```biolang\n[\"a\",\"b\",\"c\"] |> join(\",\")  # → \"a,b,c\"\n```\n\n**Returns:** `Str`\n\n**Arity:** range, minimum 1, maximum 2",
+      "summary": "Join the elements of a list into one string, with sep between them (none when sep is left out).",
+      "body": "# join\n\nJoin the elements of a list into one string, with sep between them (none when sep is left out).\n\n## Signature\n\n```biolang\njoin(list, sep?) → Str\n```\n\n## Example\n\n```biolang\n[\"a\",\"b\",\"c\"] |> join(\",\")  # → \"a,b,c\"\n```\n\n**Returns:** `Str`\n\n**Arity:** range, minimum 1, maximum 2",
       "signature": "join(list, sep?) → Str",
       "example": "[\"a\",\"b\",\"c\"] |> join(\",\")  # → \"a,b,c\"",
       "returnType": "Str",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "join join(list, sep?) → str list join list elements into a string"
+      "keywords": "join join(list, sep?) → str list join the elements of a list into one string, with sep between them (none when sep is left out)."
     },
     {
       "id": "builtin:json_keys",
@@ -7945,13 +7945,13 @@
       "title": "kfold",
       "category": "stats",
       "collection": "Runtime builtins",
-      "summary": "2",
-      "body": "# kfold\n\n2\n\n## Signature\n\n```biolang\nkfold(n, k)\n```\n\n**Arity:** exact, minimum 2, maximum 2",
+      "summary": "kfold(n, k): row indices for k-fold cross-validation, as a list of {fold, train, test}. Shuffle the rows first if their order carries information.",
+      "body": "# kfold\n\nkfold(n, k): row indices for k-fold cross-validation, as a list of {fold, train, test}. Shuffle the rows first if their order carries information.\n\n## Signature\n\n```biolang\nkfold(n, k)\n```\n\n**Arity:** exact, minimum 2, maximum 2",
       "signature": "kfold(n, k)",
       "example": null,
       "returnType": null,
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "kfold kfold(n, k) stats 2"
+      "keywords": "kfold kfold(n, k) stats kfold(n, k): row indices for k-fold cross-validation, as a list of {fold, train, test}. shuffle the rows first if their order carries information."
     },
     {
       "id": "builtin:kmeans",
@@ -7987,13 +7987,13 @@
       "title": "kmer_count",
       "category": "kmer",
       "collection": "Runtime builtins",
-      "summary": "BioLang kmer builtin.",
-      "body": "# kmer_count\n\nBioLang kmer builtin.\n\n## Signature\n\n```biolang\nkmer_count(seq, k, top_n?) → Table|Stream{kmer, count}\n```\n\n## Example\n\n```biolang\ndna\"ATCGATCG\" |> kmer_count(3)  # → k-mer frequency table\n```\n\n**Returns:** `Table`\n\n**Arity:** range, minimum 2, maximum 3",
+      "summary": "Count every k-mer of length k in a sequence, as a table of kmer and count. Pass top_n to keep only the most frequent.",
+      "body": "# kmer_count\n\nCount every k-mer of length k in a sequence, as a table of kmer and count. Pass top_n to keep only the most frequent.\n\n## Signature\n\n```biolang\nkmer_count(seq, k, top_n?) → Table|Stream{kmer, count}\n```\n\n## Example\n\n```biolang\ndna\"ATCGATCG\" |> kmer_count(3)  # → k-mer frequency table\n```\n\n**Returns:** `Table`\n\n**Arity:** range, minimum 2, maximum 3",
       "signature": "kmer_count(seq, k, top_n?) → Table|Stream{kmer, count}",
       "example": "dna\"ATCGATCG\" |> kmer_count(3)  # → k-mer frequency table",
       "returnType": "Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "kmer_count kmer_count(seq, k, top_n?) → table|stream{kmer, count} kmer biolang kmer builtin."
+      "keywords": "kmer_count kmer_count(seq, k, top_n?) → table|stream{kmer, count} kmer count every k-mer of length k in a sequence, as a table of kmer and count. pass top_n to keep only the most frequent."
     },
     {
       "id": "builtin:kmer_decode",
@@ -8113,13 +8113,13 @@
       "title": "kruskal_wallis",
       "category": "stats",
       "collection": "Runtime builtins",
-      "summary": "Kruskal-Wallis independent-group rank-sum test with tie correction and epsilon-squared.",
-      "body": "# kruskal_wallis\n\nKruskal-Wallis independent-group rank-sum test with tie correction and epsilon-squared.\n\n## Signature\n\n```biolang\nkruskal_wallis(groups) → Record{h_statistic,p_value,epsilon_squared}\n```\n\n## Example\n\n```biolang\nkruskal_wallis(groups)  # → H, p, tie correction, epsilon²\n```\n\n**Returns:** `Record`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "Independent-group Kruskal-Wallis rank-sum test with tie correction and epsilon-squared effect size.",
+      "body": "# kruskal_wallis\n\nIndependent-group Kruskal-Wallis rank-sum test with tie correction and epsilon-squared effect size.\n\n## Signature\n\n```biolang\nkruskal_wallis(groups) → Record{h_statistic,p_value,epsilon_squared}\n```\n\n## Example\n\n```biolang\nkruskal_wallis(groups)  # → H, p, tie correction, epsilon²\n```\n\n**Returns:** `Record`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "kruskal_wallis(groups) → Record{h_statistic,p_value,epsilon_squared}",
       "example": "kruskal_wallis(groups)  # → H, p, tie correction, epsilon²",
       "returnType": "Record",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "kruskal_wallis kruskal_wallis(groups) → record{h_statistic,p_value,epsilon_squared} stats kruskal-wallis independent-group rank-sum test with tie correction and epsilon-squared."
+      "keywords": "kruskal_wallis kruskal_wallis(groups) → record{h_statistic,p_value,epsilon_squared} stats independent-group kruskal-wallis rank-sum test with tie correction and epsilon-squared effect size."
     },
     {
       "id": "builtin:ks_test",
@@ -8127,13 +8127,13 @@
       "title": "ks_test",
       "category": "stats",
       "collection": "Runtime builtins",
-      "summary": "Kolmogorov-Smirnov test",
-      "body": "# ks_test\n\nKolmogorov-Smirnov test\n\n## Signature\n\n```biolang\nks_test(a, b) → Record\n```\n\n**Returns:** `Record`\n\n**Arity:** exact, minimum 2, maximum 2",
+      "summary": "Two-sample Kolmogorov-Smirnov test that two samples come from the same distribution.",
+      "body": "# ks_test\n\nTwo-sample Kolmogorov-Smirnov test that two samples come from the same distribution.\n\n## Signature\n\n```biolang\nks_test(a, b) → Record\n```\n\n**Returns:** `Record`\n\n**Arity:** exact, minimum 2, maximum 2",
       "signature": "ks_test(a, b) → Record",
       "example": null,
       "returnType": "Record",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "ks_test ks_test(a, b) → record stats kolmogorov-smirnov test"
+      "keywords": "ks_test ks_test(a, b) → record stats two-sample kolmogorov-smirnov test that two samples come from the same distribution."
     },
     {
       "id": "builtin:kurtosis",
@@ -8197,13 +8197,13 @@
       "title": "layered_plot",
       "category": "plot",
       "collection": "Runtime builtins",
-      "summary": "Ordered point, jitter, boxplot and violin layers with column mappings, scales, legends, themes and facets; SVG, replayable spec or computed geometry",
-      "body": "# layered_plot\n\nOrdered point, jitter, boxplot and violin layers with column mappings, scales, legends, themes and facets; SVG, replayable spec or computed geometry\n\n## Signature\n\n```biolang\nlayered_plot(table, opts?) -> SVG | PlotSpec | geometry; ordered point/jitter/boxplot/violin layers\n```\n\n## Example\n\n```biolang\nlet t = table([{treatment: \"A\", response: 2.0}, {treatment: \"A\", response: 3.0}, {treatment: \"B\", response: 5.0}])\nlayered_plot(t, {x: \"treatment\", y: \"response\", color_by: \"treatment\", layers: [{geom: \"jitter\", alpha: 0.3}, {geom: \"boxplot\", fill: \"none\", outliers: false}]})\n```\n\n**Returns:** `Str | Record`\n\n**Arity:** range, minimum 1, maximum 2",
+      "summary": "Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales, themes, legends and facets.",
+      "body": "# layered_plot\n\nTable-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales, themes, legends and facets.\n\n## Signature\n\n```biolang\nlayered_plot(table, opts?) -> SVG | PlotSpec | geometry; ordered point/jitter/boxplot/violin layers\n```\n\n## Example\n\n```biolang\nlet t = table([{treatment: \"A\", response: 2.0}, {treatment: \"A\", response: 3.0}, {treatment: \"B\", response: 5.0}])\nlayered_plot(t, {x: \"treatment\", y: \"response\", color_by: \"treatment\", layers: [{geom: \"jitter\", alpha: 0.3}, {geom: \"boxplot\", fill: \"none\", outliers: false}]})\n```\n\n**Returns:** `Str | Record`\n\n**Arity:** range, minimum 1, maximum 2",
       "signature": "layered_plot(table, opts?) -> SVG | PlotSpec | geometry; ordered point/jitter/boxplot/violin layers",
       "example": "let t = table([{treatment: \"A\", response: 2.0}, {treatment: \"A\", response: 3.0}, {treatment: \"B\", response: 5.0}])\nlayered_plot(t, {x: \"treatment\", y: \"response\", color_by: \"treatment\", layers: [{geom: \"jitter\", alpha: 0.3}, {geom: \"boxplot\", fill: \"none\", outliers: false}]})",
       "returnType": "Str | Record",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "layered_plot layered_plot(table, opts?) -> svg | plotspec | geometry; ordered point/jitter/boxplot/violin layers plot ordered point, jitter, boxplot and violin layers with column mappings, scales, legends, themes and facets; svg, replayable spec or computed geometry"
+      "keywords": "layered_plot layered_plot(table, opts?) -> svg | plotspec | geometry; ordered point/jitter/boxplot/violin layers plot table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales, themes, legends and facets."
     },
     {
       "id": "builtin:lcp_array",
@@ -8267,13 +8267,13 @@
       "title": "lda",
       "category": "stats",
       "collection": "Runtime builtins",
-      "summary": "2-3",
-      "body": "# lda\n\n2-3\n\n## Signature\n\n```biolang\nlda(points, labels, priors?)\n```\n\n**Arity:** range, minimum 2, maximum 3",
+      "summary": "lda(points, labels, priors?): linear discriminant analysis. Returns class means, the pooled covariance, and the predicted class and posterior probabilities of each row.",
+      "body": "# lda\n\nlda(points, labels, priors?): linear discriminant analysis. Returns class means, the pooled covariance, and the predicted class and posterior probabilities of each row.\n\n## Signature\n\n```biolang\nlda(points, labels, priors?)\n```\n\n**Arity:** range, minimum 2, maximum 3",
       "signature": "lda(points, labels, priors?)",
       "example": null,
       "returnType": null,
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "lda lda(points, labels, priors?) stats 2-3"
+      "keywords": "lda lda(points, labels, priors?) stats lda(points, labels, priors?): linear discriminant analysis. returns class means, the pooled covariance, and the predicted class and posterior probabilities of each row."
     },
     {
       "id": "builtin:lda_predict",
@@ -8281,13 +8281,13 @@
       "title": "lda_predict",
       "category": "stats",
       "collection": "Runtime builtins",
-      "summary": "2",
-      "body": "# lda_predict\n\n2\n\n## Signature\n\n```biolang\nlda_predict(model, points)\n```\n\n**Arity:** exact, minimum 2, maximum 2",
+      "summary": "lda_predict(model, points): classify new rows with a model from lda(); returns predicted classes and posterior probabilities.",
+      "body": "# lda_predict\n\nlda_predict(model, points): classify new rows with a model from lda(); returns predicted classes and posterior probabilities.\n\n## Signature\n\n```biolang\nlda_predict(model, points)\n```\n\n**Arity:** exact, minimum 2, maximum 2",
       "signature": "lda_predict(model, points)",
       "example": null,
       "returnType": null,
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "lda_predict lda_predict(model, points) stats 2"
+      "keywords": "lda_predict lda_predict(model, points) stats lda_predict(model, points): classify new rows with a model from lda(); returns predicted classes and posterior probabilities."
     },
     {
       "id": "builtin:lead",
@@ -8309,13 +8309,13 @@
       "title": "left_join",
       "category": "table",
       "collection": "Runtime builtins",
-      "summary": "Keep every left row and attach matching right columns",
-      "body": "# left_join\n\nKeep every left row and attach matching right columns\n\n## Signature\n\n```biolang\nleft_join(left, right, key) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 3, maximum 3",
+      "summary": "Every row of the left table, with the right table's columns where the key matches and nil where it does not.",
+      "body": "# left_join\n\nEvery row of the left table, with the right table's columns where the key matches and nil where it does not.\n\n## Signature\n\n```biolang\nleft_join(left, right, key) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 3, maximum 3",
       "signature": "left_join(left, right, key) → Table",
       "example": null,
       "returnType": "Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "left_join left_join(left, right, key) → table table keep every left row and attach matching right columns"
+      "keywords": "left_join left_join(left, right, key) → table table every row of the left table, with the right table's columns where the key matches and nil where it does not."
     },
     {
       "id": "builtin:leiden",
@@ -8365,13 +8365,13 @@
       "title": "len",
       "category": "core",
       "collection": "Runtime builtins",
-      "summary": "Number of rows",
-      "body": "# len\n\nNumber of rows\n\n## Signature\n\n```biolang\nlen(collection) → Int\n```\n\n## Example\n\n```biolang\n[1,2,3] |> len()  # → 3\n```\n\n**Returns:** `Int`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "Number of elements in a list, characters in a string, bases or residues in a sequence, or rows in a table.",
+      "body": "# len\n\nNumber of elements in a list, characters in a string, bases or residues in a sequence, or rows in a table.\n\n## Signature\n\n```biolang\nlen(collection) → Int\n```\n\n## Example\n\n```biolang\n[1,2,3] |> len()  # → 3\n```\n\n**Returns:** `Int`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "len(collection) → Int",
       "example": "[1,2,3] |> len()  # → 3",
       "returnType": "Int",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "len len(collection) → int core number of rows"
+      "keywords": "len len(collection) → int core number of elements in a list, characters in a string, bases or residues in a sequence, or rows in a table."
     },
     {
       "id": "builtin:levene_test",
@@ -8379,13 +8379,13 @@
       "title": "levene_test",
       "category": "stats",
       "collection": "Runtime builtins",
-      "summary": "1-2",
-      "body": "# levene_test\n\n1-2\n\n## Signature\n\n```biolang\nlevene_test(groups, center = \"median\")\n```\n\n**Arity:** range, minimum 1, maximum 2",
+      "summary": "levene_test(groups, center = \"median\"): test of equal spread across groups. The default is the Brown-Forsythe form; pass \"mean\" for Levene's original.",
+      "body": "# levene_test\n\nlevene_test(groups, center = \"median\"): test of equal spread across groups. The default is the Brown-Forsythe form; pass \"mean\" for Levene's original.\n\n## Signature\n\n```biolang\nlevene_test(groups, center = \"median\")\n```\n\n**Arity:** range, minimum 1, maximum 2",
       "signature": "levene_test(groups, center = \"median\")",
       "example": null,
       "returnType": null,
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "levene_test levene_test(groups, center = \"median\") stats 1-2"
+      "keywords": "levene_test levene_test(groups, center = \"median\") stats levene_test(groups, center = \"median\"): test of equal spread across groups. the default is the brown-forsythe form; pass \"mean\" for levene's original."
     },
     {
       "id": "builtin:lfc_guides",
@@ -8771,13 +8771,13 @@
       "title": "mad",
       "category": "stats",
       "collection": "Runtime builtins",
-      "summary": "1-2",
-      "body": "# mad\n\n1-2\n\n## Signature\n\n```biolang\nmad(x, constant = 1.4826)\n```\n\n**Arity:** range, minimum 1, maximum 2",
+      "summary": "mad(x, constant = 1.4826): median absolute deviation, scaled as in R to estimate the SD of normal data. mad(x, 1) is the raw value.",
+      "body": "# mad\n\nmad(x, constant = 1.4826): median absolute deviation, scaled as in R to estimate the SD of normal data. mad(x, 1) is the raw value.\n\n## Signature\n\n```biolang\nmad(x, constant = 1.4826)\n```\n\n**Arity:** range, minimum 1, maximum 2",
       "signature": "mad(x, constant = 1.4826)",
       "example": null,
       "returnType": null,
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "mad mad(x, constant = 1.4826) stats 1-2"
+      "keywords": "mad mad(x, constant = 1.4826) stats mad(x, constant = 1.4826): median absolute deviation, scaled as in r to estimate the sd of normal data. mad(x, 1) is the raw value."
     },
     {
       "id": "builtin:maf",
@@ -8813,13 +8813,13 @@
       "title": "mahalanobis",
       "category": "stats",
       "collection": "Runtime builtins",
-      "summary": "1-3",
-      "body": "# mahalanobis\n\n1-3\n\n## Signature\n\n```biolang\nmahalanobis(points, center?, cov?)\n```\n\n**Arity:** range, minimum 1, maximum 3",
+      "summary": "mahalanobis(points, center?, cov?): squared Mahalanobis distance of each row; the centre and covariance default to those of the points.",
+      "body": "# mahalanobis\n\nmahalanobis(points, center?, cov?): squared Mahalanobis distance of each row; the centre and covariance default to those of the points.\n\n## Signature\n\n```biolang\nmahalanobis(points, center?, cov?)\n```\n\n**Arity:** range, minimum 1, maximum 3",
       "signature": "mahalanobis(points, center?, cov?)",
       "example": null,
       "returnType": null,
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "mahalanobis mahalanobis(points, center?, cov?) stats 1-3"
+      "keywords": "mahalanobis mahalanobis(points, center?, cov?) stats mahalanobis(points, center?, cov?): squared mahalanobis distance of each row; the centre and covariance default to those of the points."
     },
     {
       "id": "builtin:manhattan",
@@ -8869,13 +8869,13 @@
       "title": "map",
       "category": "hof",
       "collection": "Runtime builtins",
-      "summary": "Apply fn to every element",
-      "body": "# map\n\nApply fn to every element\n\n## Signature\n\n```biolang\nmap(list|table, fn) → List\n```\n\n## Example\n\n```biolang\n[1,2,3] |> map(|x| x * 2)  # → [2, 4, 6]\n```\n\n**Returns:** `List`\n\n**Arity:** exact, minimum 2, maximum 2",
+      "summary": "Apply a function to every element of a list, or every row of a table, and return the results as a list.",
+      "body": "# map\n\nApply a function to every element of a list, or every row of a table, and return the results as a list.\n\n## Signature\n\n```biolang\nmap(list|table, fn) → List\n```\n\n## Example\n\n```biolang\n[1,2,3] |> map(|x| x * 2)  # → [2, 4, 6]\n```\n\n**Returns:** `List`\n\n**Arity:** exact, minimum 2, maximum 2",
       "signature": "map(list|table, fn) → List",
       "example": "[1,2,3] |> map(|x| x * 2)  # → [2, 4, 6]",
       "returnType": "List",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "map map(list|table, fn) → list hof apply fn to every element"
+      "keywords": "map map(list|table, fn) → list hof apply a function to every element of a list, or every row of a table, and return the results as a list."
     },
     {
       "id": "builtin:mapping_rate",
@@ -9079,13 +9079,13 @@
       "title": "mcnemar_test",
       "category": "stats",
       "collection": "Runtime builtins",
-      "summary": "1-2",
-      "body": "# mcnemar_test\n\n1-2\n\n## Signature\n\n```biolang\nmcnemar_test(table, correct = true)\n```\n\n**Arity:** range, minimum 1, maximum 2",
+      "summary": "mcnemar_test([[a, b], [c, d]], correct = true): McNemar's test for paired yes/no outcomes; uses only the discordant counts b and c.",
+      "body": "# mcnemar_test\n\nmcnemar_test([[a, b], [c, d]], correct = true): McNemar's test for paired yes/no outcomes; uses only the discordant counts b and c.\n\n## Signature\n\n```biolang\nmcnemar_test(table, correct = true)\n```\n\n**Arity:** range, minimum 1, maximum 2",
       "signature": "mcnemar_test(table, correct = true)",
       "example": null,
       "returnType": null,
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "mcnemar_test mcnemar_test(table, correct = true) stats 1-2"
+      "keywords": "mcnemar_test mcnemar_test(table, correct = true) stats mcnemar_test([[a, b], [c, d]], correct = true): mcnemar's test for paired yes/no outcomes; uses only the discordant counts b and c."
     },
     {
       "id": "builtin:md5",
@@ -9107,27 +9107,27 @@
       "title": "mean",
       "category": "stats",
       "collection": "Runtime builtins",
-      "summary": "Arithmetic mean",
-      "body": "# mean\n\nArithmetic mean\n\n## Signature\n\n```biolang\nmean(list) → Float\n```\n\n## Example\n\n```biolang\n[1, 2, 3, 4] |> mean()  # → 2.5\n```\n\n**Returns:** `Float`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "Arithmetic mean of a list of numbers.",
+      "body": "# mean\n\nArithmetic mean of a list of numbers.\n\n## Signature\n\n```biolang\nmean(list) → Float\n```\n\n## Example\n\n```biolang\n[1, 2, 3, 4] |> mean()  # → 2.5\n```\n\n**Returns:** `Float`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "mean(list) → Float",
       "example": "[1, 2, 3, 4] |> mean()  # → 2.5",
       "returnType": "Float",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "mean mean(list) → float stats arithmetic mean"
+      "keywords": "mean mean(list) → float stats arithmetic mean of a list of numbers."
     },
     {
       "id": "builtin:mean_phred",
       "kind": "builtin",
       "title": "mean_phred",
-      "category": "runtime",
+      "category": "bio",
       "collection": "Runtime builtins",
-      "summary": "Mean Phred quality score from a quality string",
-      "body": "# mean_phred\n\nMean Phred quality score from a quality string\n\n## Signature\n\n```biolang\nmean_phred(arg1)\n```\n\n**Arity:** exact, minimum 1, maximum 1",
-      "signature": "mean_phred(arg1)",
+      "summary": "Mean Phred quality score of a quality string.",
+      "body": "# mean_phred\n\nMean Phred quality score of a quality string.\n\n## Signature\n\n```biolang\nmean_phred(quality) → Float\n```\n\n**Returns:** `Float`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "signature": "mean_phred(quality) → Float",
       "example": null,
-      "returnType": null,
+      "returnType": "Float",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "mean_phred mean_phred(arg1) runtime mean phred quality score from a quality string"
+      "keywords": "mean_phred mean_phred(quality) → float bio mean phred quality score of a quality string."
     },
     {
       "id": "builtin:median",
@@ -9135,13 +9135,13 @@
       "title": "median",
       "category": "stats",
       "collection": "Runtime builtins",
-      "summary": "Median value",
-      "body": "# median\n\nMedian value\n\n## Signature\n\n```biolang\nmedian(list) → Float\n```\n\n## Example\n\n```biolang\n[1, 2, 3, 4, 5] |> median()  # → 3.0\n```\n\n**Returns:** `Float`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "Middle value of a list of numbers; the mean of the two middle values when the count is even.",
+      "body": "# median\n\nMiddle value of a list of numbers; the mean of the two middle values when the count is even.\n\n## Signature\n\n```biolang\nmedian(list) → Float\n```\n\n## Example\n\n```biolang\n[1, 2, 3, 4, 5] |> median()  # → 3.0\n```\n\n**Returns:** `Float`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "median(list) → Float",
       "example": "[1, 2, 3, 4, 5] |> median()  # → 3.0",
       "returnType": "Float",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "median median(list) → float stats median value"
+      "keywords": "median median(list) → float stats middle value of a list of numbers; the mean of the two middle values when the count is even."
     },
     {
       "id": "builtin:memoize",
@@ -9177,13 +9177,13 @@
       "title": "merge",
       "category": "map",
       "collection": "Runtime builtins",
-      "summary": "BioLang map builtin.",
-      "body": "# merge\n\nBioLang map builtin.\n\n## Signature\n\n```biolang\nmerge(a, b) → Map|Record\n```\n\n**Returns:** `Map|Record`\n\n**Arity:** exact, minimum 2, maximum 2",
+      "summary": "A record with the fields of both inputs; where both have a field, the second one's value wins. Neither input changes.",
+      "body": "# merge\n\nA record with the fields of both inputs; where both have a field, the second one's value wins. Neither input changes.\n\n## Signature\n\n```biolang\nmerge(a, b) → Map|Record\n```\n\n**Returns:** `Map|Record`\n\n**Arity:** exact, minimum 2, maximum 2",
       "signature": "merge(a, b) → Map|Record",
       "example": null,
       "returnType": "Map|Record",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "merge merge(a, b) → map|record map biolang map builtin."
+      "keywords": "merge merge(a, b) → map|record map a record with the fields of both inputs; where both have a field, the second one's value wins. neither input changes."
     },
     {
       "id": "builtin:merge_intervals",
@@ -9485,13 +9485,13 @@
       "title": "mutate",
       "category": "hof",
       "collection": "Runtime builtins",
-      "summary": "Add or transform a column",
-      "body": "# mutate\n\nAdd or transform a column\n\n## Signature\n\n```biolang\nmutate(table, col, fn) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 3, maximum 3",
+      "summary": "Add a column, or replace one, computed from each row: mutate(table, \"name\", |row| ...).",
+      "body": "# mutate\n\nAdd a column, or replace one, computed from each row: mutate(table, \"name\", |row| ...).\n\n## Signature\n\n```biolang\nmutate(table, col, fn) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 3, maximum 3",
       "signature": "mutate(table, col, fn) → Table",
       "example": null,
       "returnType": "Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "mutate mutate(table, col, fn) → table hof add or transform a column"
+      "keywords": "mutate mutate(table, col, fn) → table hof add a column, or replace one, computed from each row: mutate(table, \"name\", |row| ...)."
     },
     {
       "id": "builtin:mutational_signature",
@@ -9654,7 +9654,7 @@
       "category": "table",
       "collection": "Runtime builtins",
       "summary": "Number of columns.",
-      "body": "# ncol\n\nNumber of columns.\n\n## Signature\n\n```biolang\nncol(table) → Int\n```\n\n**Returns:** `Int`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "body": "# ncol\n\nNumber of columns.\n\nAlso callable as `ncols`.\n\n## Signature\n\n```biolang\nncol(table) → Int\n```\n\n**Returns:** `Int`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "ncol(table) → Int",
       "example": null,
       "returnType": "Int",
@@ -9665,15 +9665,15 @@
       "id": "builtin:ncols",
       "kind": "builtin",
       "title": "ncols",
-      "category": "runtime",
+      "category": "table",
       "collection": "Runtime builtins",
-      "summary": "Number of columns",
-      "body": "# ncols\n\nNumber of columns\n\n## Signature\n\n```biolang\nncols(arg1)\n```\n\n**Arity:** exact, minimum 1, maximum 1",
-      "signature": "ncols(arg1)",
+      "summary": "Alias of `ncol`. Number of columns.",
+      "body": "# ncols\n\nAlias of `ncol`. Number of columns.\n\n## Signature\n\n```biolang\nncols(table) → Int\n```\n\n**Returns:** `Int`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "signature": "ncols(table) → Int",
       "example": null,
-      "returnType": null,
+      "returnType": "Int",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "ncols ncols(arg1) runtime number of columns"
+      "keywords": "ncols ncols(table) → int table alias of `ncol`. number of columns."
     },
     {
       "id": "builtin:neighbor_joining",
@@ -9987,15 +9987,15 @@
       "id": "builtin:normal_qq_plot",
       "kind": "builtin",
       "title": "normal_qq_plot",
-      "category": "runtime",
+      "category": "plot",
       "collection": "Runtime builtins",
-      "summary": "Registered BioLang builtin accepting 1 argument(s).",
-      "body": "# normal_qq_plot\n\nRegistered BioLang builtin accepting 1 argument(s).\n\n## Signature\n\n```biolang\nnormal_qq_plot(arg1, arg2?)\n```\n\n**Arity:** range, minimum 1, maximum 2",
-      "signature": "normal_qq_plot(arg1, arg2?)",
+      "summary": "Normal-distribution Q-Q diagnostic, distinct from the genomic qq_plot().",
+      "body": "# normal_qq_plot\n\nNormal-distribution Q-Q diagnostic, distinct from the genomic qq_plot().\n\nAlso callable as `stats_normal_qq_plot`.\n\n## Signature\n\n```biolang\nnormal_qq_plot(values, opts?) → Str (SVG)\n```\n\n**Returns:** `Str (SVG)`\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "normal_qq_plot(values, opts?) → Str (SVG)",
       "example": null,
-      "returnType": null,
+      "returnType": "Str (SVG)",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "normal_qq_plot normal_qq_plot(arg1, arg2?) runtime registered biolang builtin accepting 1 argument(s)."
+      "keywords": "normal_qq_plot normal_qq_plot(values, opts?) → str (svg) plot normal-distribution q-q diagnostic, distinct from the genomic qq_plot()."
     },
     {
       "id": "builtin:normalize",
@@ -10409,13 +10409,13 @@
       "title": "pairwise_ttest",
       "category": "stats",
       "collection": "Runtime builtins",
-      "summary": "Explicit pairwise t-tests; defaults to Welch with Holm correction. Supports variance: \"welch\"",
-      "body": "# pairwise_ttest\n\nExplicit pairwise t-tests; defaults to Welch with Holm correction. Supports variance: \"welch\"\n\n## Signature\n\n```biolang\npairwise_ttest(groups, options?) → Record{adjustment,comparisons}\n```\n\n## Example\n\n```biolang\npairwise_ttest(groups, {variance: \"welch\", adjust: \"holm\"})\n```\n\n**Returns:** `Record`\n\n**Arity:** range, minimum 1, maximum 2",
+      "summary": "Explicit pairwise t-tests. Defaults to Welch tests with Holm correction; options select variance and adjustment.",
+      "body": "# pairwise_ttest\n\nExplicit pairwise t-tests. Defaults to Welch tests with Holm correction; options select variance and adjustment.\n\n## Signature\n\n```biolang\npairwise_ttest(groups, options?) → Record{adjustment,comparisons}\n```\n\n## Example\n\n```biolang\npairwise_ttest(groups, {variance: \"welch\", adjust: \"holm\"})\n```\n\n**Returns:** `Record`\n\n**Arity:** range, minimum 1, maximum 2",
       "signature": "pairwise_ttest(groups, options?) → Record{adjustment,comparisons}",
       "example": "pairwise_ttest(groups, {variance: \"welch\", adjust: \"holm\"})",
       "returnType": "Record",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "pairwise_ttest pairwise_ttest(groups, options?) → record{adjustment,comparisons} stats explicit pairwise t-tests; defaults to welch with holm correction. supports variance: \"welch\""
+      "keywords": "pairwise_ttest pairwise_ttest(groups, options?) → record{adjustment,comparisons} stats explicit pairwise t-tests. defaults to welch tests with holm correction; options select variance and adjustment."
     },
     {
       "id": "builtin:paper_score",
@@ -11123,13 +11123,13 @@
       "title": "plot",
       "category": "plot",
       "collection": "Runtime builtins",
-      "summary": "BioLang plot builtin.",
-      "body": "# plot\n\nBioLang plot builtin.\n\n## Signature\n\n```biolang\nplot(table, opts?) → Str (SVG); theme: \"publication\" adds adaptive layout\n```\n\n**Returns:** `Str (SVG); theme: \"publication\" adds adaptive layout`\n\n**Arity:** range, minimum 1, maximum 2",
+      "summary": "Draw a table as a chart and return it as SVG text. Options: type (\"line\", \"scatter\"...), x and y columns, title, width, height.",
+      "body": "# plot\n\nDraw a table as a chart and return it as SVG text. Options: type (\"line\", \"scatter\"...), x and y columns, title, width, height.\n\n## Signature\n\n```biolang\nplot(table, opts?) → Str (SVG); theme: \"publication\" adds adaptive layout\n```\n\n**Returns:** `Str (SVG); theme: \"publication\" adds adaptive layout`\n\n**Arity:** range, minimum 1, maximum 2",
       "signature": "plot(table, opts?) → Str (SVG); theme: \"publication\" adds adaptive layout",
       "example": null,
       "returnType": "Str (SVG); theme: \"publication\" adds adaptive layout",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "plot plot(table, opts?) → str (svg); theme: \"publication\" adds adaptive layout plot biolang plot builtin."
+      "keywords": "plot plot(table, opts?) → str (svg); theme: \"publication\" adds adaptive layout plot draw a table as a chart and return it as svg text. options: type (\"line\", \"scatter\"...), x and y columns, title, width, height."
     },
     {
       "id": "builtin:plot_grid",
@@ -11193,13 +11193,13 @@
       "title": "pop",
       "category": "list",
       "collection": "Runtime builtins",
-      "summary": "Remove the last element, returning a new list",
-      "body": "# pop\n\nRemove the last element, returning a new list\n\n## Signature\n\n```biolang\npop(list) → List\n```\n\n**Returns:** `List`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "A copy of a list without its last element. The list itself is unchanged; use last(xs) to read the element.",
+      "body": "# pop\n\nA copy of a list without its last element. The list itself is unchanged; use last(xs) to read the element.\n\n## Signature\n\n```biolang\npop(list) → List\n```\n\n**Returns:** `List`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "pop(list) → List",
       "example": null,
       "returnType": "List",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "pop pop(list) → list list remove the last element, returning a new list"
+      "keywords": "pop pop(list) → list list a copy of a list without its last element. the list itself is unchanged; use last(xs) to read the element."
     },
     {
       "id": "builtin:pow",
@@ -11389,13 +11389,13 @@
       "title": "println",
       "category": "core",
       "collection": "Runtime builtins",
-      "summary": "BioLang core builtin.",
-      "body": "# println\n\nBioLang core builtin.\n\n## Signature\n\n```biolang\nprintln(values...)\n```\n\n**Arity:** atLeast, minimum 0",
+      "summary": "Print values separated by spaces, then a newline.",
+      "body": "# println\n\nPrint values separated by spaces, then a newline.\n\n## Signature\n\n```biolang\nprintln(values...)\n```\n\n**Arity:** atLeast, minimum 0",
       "signature": "println(values...)",
       "example": null,
       "returnType": null,
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "println println(values...) core biolang core builtin."
+      "keywords": "println println(values...) core print values separated by spaces, then a newline."
     },
     {
       "id": "builtin:profile_most_probable",
@@ -11599,13 +11599,13 @@
       "title": "push",
       "category": "list",
       "collection": "Runtime builtins",
-      "summary": "Append an element, returning a new list",
-      "body": "# push\n\nAppend an element, returning a new list\n\n## Signature\n\n```biolang\npush(list, item) → List\n```\n\n**Returns:** `List`\n\n**Arity:** exact, minimum 2, maximum 2",
+      "summary": "A copy of a list with an item added at the end. The list itself is unchanged: write xs = push(xs, item).",
+      "body": "# push\n\nA copy of a list with an item added at the end. The list itself is unchanged: write xs = push(xs, item).\n\n## Signature\n\n```biolang\npush(list, item) → List\n```\n\n**Returns:** `List`\n\n**Arity:** exact, minimum 2, maximum 2",
       "signature": "push(list, item) → List",
       "example": null,
       "returnType": "List",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "push push(list, item) → list list append an element, returning a new list"
+      "keywords": "push push(list, item) → list list a copy of a list with an item added at the end. the list itself is unchanged: write xs = push(xs, item)."
     },
     {
       "id": "builtin:pweibull",
@@ -12229,13 +12229,13 @@
       "title": "read_bed",
       "category": "bio",
       "collection": "Runtime builtins",
-      "summary": "Parse BED; columns include chrom, start, and end",
-      "body": "# read_bed\n\nParse BED; columns include chrom, start, and end\n\n## Signature\n\n```biolang\nread_bed(path) → Table\n```\n\n## Example\n\n```biolang\nread_bed(\"regions.bed\")  # → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** range, minimum 1, maximum 2",
+      "summary": "Read a BED file into a table; columns include chrom, start and end.",
+      "body": "# read_bed\n\nRead a BED file into a table; columns include chrom, start and end.\n\n## Signature\n\n```biolang\nread_bed(path) → Table\n```\n\n## Example\n\n```biolang\nread_bed(\"regions.bed\")  # → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** range, minimum 1, maximum 2",
       "signature": "read_bed(path) → Table",
       "example": "read_bed(\"regions.bed\")  # → Table",
       "returnType": "Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "read_bed read_bed(path) → table bio parse bed; columns include chrom, start, and end"
+      "keywords": "read_bed read_bed(path) → table bio read a bed file into a table; columns include chrom, start and end."
     },
     {
       "id": "builtin:read_bedgraph",
@@ -12269,15 +12269,15 @@
       "id": "builtin:read_csv",
       "kind": "builtin",
       "title": "read_csv",
-      "category": "runtime",
+      "category": "table",
       "collection": "Runtime builtins",
-      "summary": "Registered BioLang builtin accepting 1 argument(s).",
-      "body": "# read_csv\n\nRegistered BioLang builtin accepting 1 argument(s).\n\n## Signature\n\n```biolang\nread_csv(arg1, arg2?)\n```\n\n**Arity:** range, minimum 1, maximum 2",
-      "signature": "read_csv(arg1, arg2?)",
+      "summary": "Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs.",
+      "body": "# read_csv\n\nRead a comma-separated file into a table, taking column names from the first row. Options: sep, header, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs.\n\nAlso callable as `csv`.\n\n## Signature\n\n```biolang\nread_csv(path, {sep, header, stream}?) → Table|Stream\n```\n\n**Returns:** `Table|Stream`\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "read_csv(path, {sep, header, stream}?) → Table|Stream",
       "example": null,
-      "returnType": null,
+      "returnType": "Table|Stream",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "read_csv read_csv(arg1, arg2?) runtime registered biolang builtin accepting 1 argument(s)."
+      "keywords": "read_csv read_csv(path, {sep, header, stream}?) → table|stream table read a comma-separated file into a table, taking column names from the first row. options: sep, header, and stream: true to read row by row instead of loading the file. also reads http(s) urls."
     },
     {
       "id": "builtin:read_dta",
@@ -12327,13 +12327,13 @@
       "title": "read_fasta",
       "category": "bio",
       "collection": "Runtime builtins",
-      "summary": "Parse FASTA; columns are id, description, seq, and length",
-      "body": "# read_fasta\n\nParse FASTA; columns are id, description, seq, and length\n\n## Signature\n\n```biolang\nread_fasta(path) → Table\n```\n\n## Example\n\n```biolang\nread_fasta(\"seqs.fa\")  # → Table[id, description, seq, length]\n```\n\n**Returns:** `Table`\n\n**Arity:** range, minimum 1, maximum 2",
+      "summary": "Read a FASTA file into a table, one row per record, with columns id, description, seq and length.",
+      "body": "# read_fasta\n\nRead a FASTA file into a table, one row per record, with columns id, description, seq and length.\n\n## Signature\n\n```biolang\nread_fasta(path) → Table\n```\n\n## Example\n\n```biolang\nread_fasta(\"seqs.fa\")  # → Table[id, description, seq, length]\n```\n\n**Returns:** `Table`\n\n**Arity:** range, minimum 1, maximum 2",
       "signature": "read_fasta(path) → Table",
       "example": "read_fasta(\"seqs.fa\")  # → Table[id, description, seq, length]",
       "returnType": "Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "read_fasta read_fasta(path) → table bio parse fasta; columns are id, description, seq, and length"
+      "keywords": "read_fasta read_fasta(path) → table bio read a fasta file into a table, one row per record, with columns id, description, seq and length."
     },
     {
       "id": "builtin:read_fastq",
@@ -12341,13 +12341,13 @@
       "title": "read_fastq",
       "category": "bio",
       "collection": "Runtime builtins",
-      "summary": "Parse FASTQ; columns are id, description, seq, length, and quality",
-      "body": "# read_fastq\n\nParse FASTQ; columns are id, description, seq, length, and quality\n\n## Signature\n\n```biolang\nread_fastq(path) → Table\n```\n\n## Example\n\n```biolang\nread_fastq(\"reads.fq\")  # → Table[id, description, seq, length, quality]\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "Read a FASTQ file into a table, one row per read, with columns id, description, seq, length and quality.",
+      "body": "# read_fastq\n\nRead a FASTQ file into a table, one row per read, with columns id, description, seq, length and quality.\n\n## Signature\n\n```biolang\nread_fastq(path) → Table\n```\n\n## Example\n\n```biolang\nread_fastq(\"reads.fq\")  # → Table[id, description, seq, length, quality]\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "read_fastq(path) → Table",
       "example": "read_fastq(\"reads.fq\")  # → Table[id, description, seq, length, quality]",
       "returnType": "Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "read_fastq read_fastq(path) → table bio parse fastq; columns are id, description, seq, length, and quality"
+      "keywords": "read_fastq read_fastq(path) → table bio read a fastq file into a table, one row per read, with columns id, description, seq, length and quality."
     },
     {
       "id": "builtin:read_gff",
@@ -12535,15 +12535,15 @@
       "id": "builtin:read_tsv",
       "kind": "builtin",
       "title": "read_tsv",
-      "category": "runtime",
+      "category": "table",
       "collection": "Runtime builtins",
-      "summary": "Registered BioLang builtin accepting 1 argument(s).",
-      "body": "# read_tsv\n\nRegistered BioLang builtin accepting 1 argument(s).\n\n## Signature\n\n```biolang\nread_tsv(arg1)\n```\n\n**Arity:** exact, minimum 1, maximum 1",
-      "signature": "read_tsv(arg1)",
+      "summary": "Read a tab-separated file into a table, taking column names from the first row.",
+      "body": "# read_tsv\n\nRead a tab-separated file into a table, taking column names from the first row.\n\nAlso callable as `tsv`.\n\n## Signature\n\n```biolang\nread_tsv(path) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "signature": "read_tsv(path) → Table",
       "example": null,
-      "returnType": null,
+      "returnType": "Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "read_tsv read_tsv(arg1) runtime registered biolang builtin accepting 1 argument(s)."
+      "keywords": "read_tsv read_tsv(path) → table table read a tab-separated file into a table, taking column names from the first row."
     },
     {
       "id": "builtin:read_vcf",
@@ -12551,13 +12551,13 @@
       "title": "read_vcf",
       "category": "bio",
       "collection": "Runtime builtins",
-      "summary": "Parse VCF; columns include chrom, pos, ref, alt, qual, and info",
-      "body": "# read_vcf\n\nParse VCF; columns include chrom, pos, ref, alt, qual, and info\n\n## Signature\n\n```biolang\nread_vcf(path) → List[Variant]\n```\n\n## Example\n\n```biolang\nread_vcf(\"variants.vcf\")  # → List[Variant]\n```\n\n**Returns:** `List[Variant]`\n\n**Arity:** range, minimum 1, maximum 2",
+      "summary": "Read a VCF file into a list of variants, each with chrom, pos, ref, alt, qual and info.",
+      "body": "# read_vcf\n\nRead a VCF file into a list of variants, each with chrom, pos, ref, alt, qual and info.\n\n## Signature\n\n```biolang\nread_vcf(path) → List[Variant]\n```\n\n## Example\n\n```biolang\nread_vcf(\"variants.vcf\")  # → List[Variant]\n```\n\n**Returns:** `List[Variant]`\n\n**Arity:** range, minimum 1, maximum 2",
       "signature": "read_vcf(path) → List[Variant]",
       "example": "read_vcf(\"variants.vcf\")  # → List[Variant]",
       "returnType": "List[Variant]",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "read_vcf read_vcf(path) → list[variant] bio parse vcf; columns include chrom, pos, ref, alt, qual, and info"
+      "keywords": "read_vcf read_vcf(path) → list[variant] bio read a vcf file into a list of variants, each with chrom, pos, ref, alt, qual and info."
     },
     {
       "id": "builtin:reduce",
@@ -12565,13 +12565,13 @@
       "title": "reduce",
       "category": "hof",
       "collection": "Runtime builtins",
-      "summary": "Fold elements into a single value",
-      "body": "# reduce\n\nFold elements into a single value\n\n## Signature\n\n```biolang\nreduce(list, fn, init?) → Value\n```\n\n## Example\n\n```biolang\n[1,2,3] |> reduce(|a,b| a + b)  # → 6\n```\n\n**Returns:** `Value`\n\n**Arity:** range, minimum 2, maximum 3",
+      "summary": "Fold a list into one value. The function takes the running value and the next element; it starts from init, or from the first element when init is left out.",
+      "body": "# reduce\n\nFold a list into one value. The function takes the running value and the next element; it starts from init, or from the first element when init is left out.\n\n## Signature\n\n```biolang\nreduce(list, fn, init?) → Value\n```\n\n## Example\n\n```biolang\n[1,2,3] |> reduce(|a,b| a + b)  # → 6\n```\n\n**Returns:** `Value`\n\n**Arity:** range, minimum 2, maximum 3",
       "signature": "reduce(list, fn, init?) → Value",
       "example": "[1,2,3] |> reduce(|a,b| a + b)  # → 6",
       "returnType": "Value",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "reduce reduce(list, fn, init?) → value hof fold elements into a single value"
+      "keywords": "reduce reduce(list, fn, init?) → value hof fold a list into one value. the function takes the running value and the next element; it starts from init, or from the first element when init is left out."
     },
     {
       "id": "builtin:ref",
@@ -12957,13 +12957,13 @@
       "title": "reverse",
       "category": "list",
       "collection": "Runtime builtins",
-      "summary": "Reverse element order",
-      "body": "# reverse\n\nReverse element order\n\n## Signature\n\n```biolang\nreverse(list) → List\n```\n\n**Returns:** `List`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "A copy of a list in reverse order.",
+      "body": "# reverse\n\nA copy of a list in reverse order.\n\n## Signature\n\n```biolang\nreverse(list) → List\n```\n\n**Returns:** `List`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "reverse(list) → List",
       "example": null,
       "returnType": "List",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "reverse reverse(list) → list list reverse element order"
+      "keywords": "reverse reverse(list) → list list a copy of a list in reverse order."
     },
     {
       "id": "builtin:reverse_complement",
@@ -12971,13 +12971,13 @@
       "title": "reverse_complement",
       "category": "bio",
       "collection": "Runtime builtins",
-      "summary": "Reverse complement -- the opposing strand",
-      "body": "# reverse_complement\n\nReverse complement -- the opposing strand\n\n## Signature\n\n```biolang\nreverse_complement(seq) → DNA/RNA\n```\n\n## Example\n\n```biolang\ndna\"ATCG\" |> reverse_complement()  # → DNA(CGAT)\n```\n\n**Returns:** `DNA`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "Reverse complement of a DNA or RNA sequence: the opposite strand, read in the same direction.",
+      "body": "# reverse_complement\n\nReverse complement of a DNA or RNA sequence: the opposite strand, read in the same direction.\n\n## Signature\n\n```biolang\nreverse_complement(seq) → DNA/RNA\n```\n\n## Example\n\n```biolang\ndna\"ATCG\" |> reverse_complement()  # → DNA(CGAT)\n```\n\n**Returns:** `DNA`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "reverse_complement(seq) → DNA/RNA",
       "example": "dna\"ATCG\" |> reverse_complement()  # → DNA(CGAT)",
       "returnType": "DNA",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "reverse_complement reverse_complement(seq) → dna/rna bio reverse complement -- the opposing strand"
+      "keywords": "reverse_complement reverse_complement(seq) → dna/rna bio reverse complement of a dna or rna sequence: the opposite strand, read in the same direction."
     },
     {
       "id": "builtin:rexp",
@@ -13139,13 +13139,13 @@
       "title": "round",
       "category": "math",
       "collection": "Runtime builtins",
-      "summary": "Round to digits decimal places (default: 0)",
-      "body": "# round\n\nRound to digits decimal places (default: 0)\n\n## Signature\n\n```biolang\nround(n, digits?) → Float\n```\n\n**Returns:** `Float`\n\n**Arity:** range, minimum 1, maximum 2",
+      "summary": "Round to digits decimal places. With no digits, round to the nearest whole number and return an Int; halves round away from zero.",
+      "body": "# round\n\nRound to digits decimal places. With no digits, round to the nearest whole number and return an Int; halves round away from zero.\n\n## Signature\n\n```biolang\nround(n, digits?) → Float\n```\n\n**Returns:** `Float`\n\n**Arity:** range, minimum 1, maximum 2",
       "signature": "round(n, digits?) → Float",
       "example": null,
       "returnType": "Float",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "round round(n, digits?) → float math round to digits decimal places (default: 0)"
+      "keywords": "round round(n, digits?) → float math round to digits decimal places. with no digits, round to the nearest whole number and return an int; halves round away from zero."
     },
     {
       "id": "builtin:row",
@@ -13657,13 +13657,13 @@
       "title": "scatter",
       "category": "plot",
       "collection": "Runtime builtins",
-      "summary": "BioLang plot builtin.",
-      "body": "# scatter\n\nBioLang plot builtin.\n\n## Signature\n\n```biolang\nscatter(list1, list2) → Str (SVG)\n```\n\n## Example\n\n```biolang\nscatter([1,2,3], [4,5,6])  # → ASCII scatter plot\n```\n\n**Returns:** `Str`\n\n**Arity:** exact, minimum 2, maximum 2",
+      "summary": "Scatter plot of two lists of numbers, x and y, returned as SVG text.",
+      "body": "# scatter\n\nScatter plot of two lists of numbers, x and y, returned as SVG text.\n\n## Signature\n\n```biolang\nscatter(list1, list2) → Str (SVG)\n```\n\n## Example\n\n```biolang\nscatter([1,2,3], [4,5,6])  # → ASCII scatter plot\n```\n\n**Returns:** `Str`\n\n**Arity:** exact, minimum 2, maximum 2",
       "signature": "scatter(list1, list2) → Str (SVG)",
       "example": "scatter([1,2,3], [4,5,6])  # → ASCII scatter plot",
       "returnType": "Str",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "scatter scatter(list1, list2) → str (svg) plot biolang plot builtin."
+      "keywords": "scatter scatter(list1, list2) → str (svg) plot scatter plot of two lists of numbers, x and y, returned as svg text."
     },
     {
       "id": "builtin:scatter_by",
@@ -13783,13 +13783,13 @@
       "title": "select",
       "category": "table",
       "collection": "Runtime builtins",
-      "summary": "Pick columns by name",
-      "body": "# select\n\nPick columns by name\n\n## Signature\n\n```biolang\nselect(table, cols...) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** atLeast, minimum 2",
+      "summary": "Keep the named columns, in the order given.",
+      "body": "# select\n\nKeep the named columns, in the order given.\n\n## Signature\n\n```biolang\nselect(table, cols...) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** atLeast, minimum 2",
       "signature": "select(table, cols...) → Table",
       "example": null,
       "returnType": "Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "select select(table, cols...) → table table pick columns by name"
+      "keywords": "select select(table, cols...) → table table keep the named columns, in the order given."
     },
     {
       "id": "builtin:select_cols",
@@ -13837,15 +13837,15 @@
       "id": "builtin:seq_len",
       "kind": "builtin",
       "title": "seq_len",
-      "category": "runtime",
+      "category": "bio",
       "collection": "Runtime builtins",
-      "summary": "Registered BioLang builtin accepting 1 argument(s).",
-      "body": "# seq_len\n\nRegistered BioLang builtin accepting 1 argument(s).\n\n## Signature\n\n```biolang\nseq_len(arg1)\n```\n\n**Arity:** exact, minimum 1, maximum 1",
-      "signature": "seq_len(arg1)",
+      "summary": "Length of a DNA, RNA or protein sequence. For lists, strings and tables, use len.",
+      "body": "# seq_len\n\nLength of a DNA, RNA or protein sequence. For lists, strings and tables, use len.\n\n## Signature\n\n```biolang\nseq_len(seq) → Int\n```\n\n**Returns:** `Int`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "signature": "seq_len(seq) → Int",
       "example": null,
-      "returnType": null,
+      "returnType": "Int",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "seq_len seq_len(arg1) runtime registered biolang builtin accepting 1 argument(s)."
+      "keywords": "seq_len seq_len(seq) → int bio length of a dna, rna or protein sequence. for lists, strings and tables, use len."
     },
     {
       "id": "builtin:sequence_logo",
@@ -14035,13 +14035,13 @@
       "title": "shapiro_wilk",
       "category": "stats",
       "collection": "Runtime builtins",
-      "summary": "1",
-      "body": "# shapiro_wilk\n\n1\n\n## Signature\n\n```biolang\nshapiro_wilk(x)\n```\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "shapiro_wilk(x): Shapiro-Wilk test of normality for 3 to 5000 values. A large p-value does not show the data are normal.",
+      "body": "# shapiro_wilk\n\nshapiro_wilk(x): Shapiro-Wilk test of normality for 3 to 5000 values. A large p-value does not show the data are normal.\n\n## Signature\n\n```biolang\nshapiro_wilk(x)\n```\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "shapiro_wilk(x)",
       "example": null,
       "returnType": null,
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "shapiro_wilk shapiro_wilk(x) stats 1"
+      "keywords": "shapiro_wilk shapiro_wilk(x) stats shapiro_wilk(x): shapiro-wilk test of normality for 3 to 5000 values. a large p-value does not show the data are normal."
     },
     {
       "id": "builtin:shared_clones",
@@ -14259,27 +14259,27 @@
       "title": "sort",
       "category": "list",
       "collection": "Runtime builtins",
-      "summary": "Sort, optionally by comparator",
-      "body": "# sort\n\nSort, optionally by comparator\n\n## Signature\n\n```biolang\nsort(list, cmp_fn?) → List\n```\n\n## Example\n\n```biolang\n[3,1,2] |> sort()  # → [1, 2, 3]\n```\n\n**Returns:** `List`\n\n**Arity:** range, minimum 1, maximum 2",
+      "summary": "A sorted copy of a list, smallest first, or ordered by a comparison |a, b| that returns a negative number, zero or a positive number.",
+      "body": "# sort\n\nA sorted copy of a list, smallest first, or ordered by a comparison |a, b| that returns a negative number, zero or a positive number.\n\n## Signature\n\n```biolang\nsort(list, cmp_fn?) → List\n```\n\n## Example\n\n```biolang\n[3,1,2] |> sort()  # → [1, 2, 3]\n```\n\n**Returns:** `List`\n\n**Arity:** range, minimum 1, maximum 2",
       "signature": "sort(list, cmp_fn?) → List",
       "example": "[3,1,2] |> sort()  # → [1, 2, 3]",
       "returnType": "List",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "sort sort(list, cmp_fn?) → list list sort, optionally by comparator"
+      "keywords": "sort sort(list, cmp_fn?) → list list a sorted copy of a list, smallest first, or ordered by a comparison |a, b| that returns a negative number, zero or a positive number."
     },
     {
       "id": "builtin:sort_by",
       "kind": "builtin",
       "title": "sort_by",
-      "category": "runtime",
+      "category": "hof",
       "collection": "Runtime builtins",
-      "summary": "Sort by a key function",
-      "body": "# sort_by\n\nSort by a key function\n\n## Signature\n\n```biolang\nsort_by(arg1, arg2)\n```\n\n**Arity:** exact, minimum 2, maximum 2",
-      "signature": "sort_by(arg1, arg2)",
+      "summary": "A sorted copy of a list, ordered by a key function |x| key, or by a comparison |a, b| that returns a negative number, zero or a positive number.",
+      "body": "# sort_by\n\nA sorted copy of a list, ordered by a key function |x| key, or by a comparison |a, b| that returns a negative number, zero or a positive number.\n\n## Signature\n\n```biolang\nsort_by(list, fn) → List\n```\n\n**Returns:** `List`\n\n**Arity:** exact, minimum 2, maximum 2",
+      "signature": "sort_by(list, fn) → List",
       "example": null,
-      "returnType": null,
+      "returnType": "List",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "sort_by sort_by(arg1, arg2) runtime sort by a key function"
+      "keywords": "sort_by sort_by(list, fn) → list hof a sorted copy of a list, ordered by a key function |x| key, or by a comparison |a, b| that returns a negative number, zero or a positive number."
     },
     {
       "id": "builtin:sorting_reversals",
@@ -14943,15 +14943,15 @@
       "id": "builtin:stats_normal_qq_plot",
       "kind": "builtin",
       "title": "stats_normal_qq_plot",
-      "category": "stats",
+      "category": "plot",
       "collection": "Runtime builtins",
-      "summary": "Normal-distribution Q-Q diagnostic, distinct from the genomic qq_plot().",
-      "body": "# stats_normal_qq_plot\n\nNormal-distribution Q-Q diagnostic, distinct from the genomic qq_plot().\n\n## Signature\n\n```biolang\nstats_normal_qq_plot(values, options?) → Str\n```\n\n## Example\n\n```biolang\nstats_normal_qq_plot(values)  # distinct from the genomic qq_plot()\n```\n\n**Returns:** `Str`\n\n**Arity:** range, minimum 1, maximum 2",
-      "signature": "stats_normal_qq_plot(values, options?) → Str",
+      "summary": "Alias of `normal_qq_plot`. Normal-distribution Q-Q diagnostic, distinct from the genomic qq_plot().",
+      "body": "# stats_normal_qq_plot\n\nAlias of `normal_qq_plot`. Normal-distribution Q-Q diagnostic, distinct from the genomic qq_plot().\n\n## Signature\n\n```biolang\nstats_normal_qq_plot(values, opts?) → Str (SVG)\n```\n\n## Example\n\n```biolang\nstats_normal_qq_plot(values)  # distinct from the genomic qq_plot()\n```\n\n**Returns:** `Str (SVG)`\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "stats_normal_qq_plot(values, opts?) → Str (SVG)",
       "example": "stats_normal_qq_plot(values)  # distinct from the genomic qq_plot()",
-      "returnType": "Str",
+      "returnType": "Str (SVG)",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "stats_normal_qq_plot stats_normal_qq_plot(values, options?) → str stats normal-distribution q-q diagnostic, distinct from the genomic qq_plot()."
+      "keywords": "stats_normal_qq_plot stats_normal_qq_plot(values, opts?) → str (svg) plot alias of `normal_qq_plot`. normal-distribution q-q diagnostic, distinct from the genomic qq_plot()."
     },
     {
       "id": "builtin:stats_normalization_guide",
@@ -15197,13 +15197,13 @@
       "title": "stdev",
       "category": "stats",
       "collection": "Runtime builtins",
-      "summary": "Sample standard deviation",
-      "body": "# stdev\n\nSample standard deviation\n\n## Signature\n\n```biolang\nstdev(list) → Float\n```\n\n## Example\n\n```biolang\n[2, 4, 4, 4, 5, 5, 7, 9] |> stdev()  # → 2.0\n```\n\n**Returns:** `Float`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "Sample standard deviation of a list of numbers (n - 1 in the denominator).",
+      "body": "# stdev\n\nSample standard deviation of a list of numbers (n - 1 in the denominator).\n\n## Signature\n\n```biolang\nstdev(list) → Float\n```\n\n## Example\n\n```biolang\n[2, 4, 4, 4, 5, 5, 7, 9] |> stdev()  # → 2.0\n```\n\n**Returns:** `Float`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "stdev(list) → Float",
       "example": "[2, 4, 4, 4, 5, 5, 7, 9] |> stdev()  # → 2.0",
       "returnType": "Float",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "stdev stdev(list) → float stats sample standard deviation"
+      "keywords": "stdev stdev(list) → float stats sample standard deviation of a list of numbers (n - 1 in the denominator)."
     },
     {
       "id": "builtin:str",
@@ -15211,13 +15211,13 @@
       "title": "str",
       "category": "core",
       "collection": "Runtime builtins",
-      "summary": "BioLang core builtin.",
-      "body": "# str\n\nBioLang core builtin.\n\n## Signature\n\n```biolang\nstr(value) → Str\n```\n\n**Returns:** `Str`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "The text form of any value, as println shows it.",
+      "body": "# str\n\nThe text form of any value, as println shows it.\n\nAlso callable as `to_string`.\n\n## Signature\n\n```biolang\nstr(value) → Str\n```\n\n**Returns:** `Str`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "str(value) → Str",
       "example": null,
       "returnType": "Str",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "str str(value) → str core biolang core builtin."
+      "keywords": "str str(value) → str core the text form of any value, as println shows it."
     },
     {
       "id": "builtin:str_len",
@@ -15491,13 +15491,13 @@
       "title": "summarize",
       "category": "hof",
       "collection": "Runtime builtins",
-      "summary": "Aggregate grouped data via closure",
-      "body": "# summarize\n\nAggregate grouped data via closure\n\n## Signature\n\n```biolang\nsummarize(grouped, fn) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 2, maximum 2",
+      "summary": "Reduce each group made by group_by to one row: the function gets the group's key and its rows and returns a record.",
+      "body": "# summarize\n\nReduce each group made by group_by to one row: the function gets the group's key and its rows and returns a record.\n\n## Signature\n\n```biolang\nsummarize(grouped, fn) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 2, maximum 2",
       "signature": "summarize(grouped, fn) → Table",
       "example": null,
       "returnType": "Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "summarize summarize(grouped, fn) → table hof aggregate grouped data via closure"
+      "keywords": "summarize summarize(grouped, fn) → table hof reduce each group made by group_by to one row: the function gets the group's key and its rows and returns a record."
     },
     {
       "id": "builtin:summary",
@@ -15589,13 +15589,13 @@
       "title": "table",
       "category": "table",
       "collection": "Runtime builtins",
-      "summary": "Create a table from a list of records, or from a record of columns. Columns are ordered by name, not as written",
-      "body": "# table\n\nCreate a table from a list of records, or from a record of columns. Columns are ordered by name, not as written\n\n## Signature\n\n```biolang\ntable(records) → Table\n```\n\n## Example\n\n```biolang\ntable([{a: 1, b: 2}, {a: 3, b: 4}])  # → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "Make a table from a list of records, or from a record of columns. Columns are ordered by name, not as written.",
+      "body": "# table\n\nMake a table from a list of records, or from a record of columns. Columns are ordered by name, not as written.\n\nAlso callable as `to_table`.\n\n## Signature\n\n```biolang\ntable(records) → Table\n```\n\n## Example\n\n```biolang\ntable([{a: 1, b: 2}, {a: 3, b: 4}])  # → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "table(records) → Table",
       "example": "table([{a: 1, b: 2}, {a: 3, b: 4}])  # → Table",
       "returnType": "Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "table table(records) → table table create a table from a list of records, or from a record of columns. columns are ordered by name, not as written"
+      "keywords": "table table(records) → table table make a table from a list of records, or from a record of columns. columns are ordered by name, not as written."
     },
     {
       "id": "builtin:table1",
@@ -15769,15 +15769,15 @@
       "id": "builtin:tap",
       "kind": "builtin",
       "title": "tap",
-      "category": "runtime",
+      "category": "hof",
       "collection": "Runtime builtins",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
-      "body": "# tap\n\nRegistered BioLang builtin accepting 2 argument(s).\n\n## Signature\n\n```biolang\ntap(arg1, arg2)\n```\n\n**Arity:** exact, minimum 2, maximum 2",
-      "signature": "tap(arg1, arg2)",
+      "summary": "Call a function on a value for its effect, such as printing it partway through a pipeline, and pass the value on unchanged.",
+      "body": "# tap\n\nCall a function on a value for its effect, such as printing it partway through a pipeline, and pass the value on unchanged.\n\nAlso callable as `inspect`.\n\n## Signature\n\n```biolang\ntap(value, fn) → Value\n```\n\n**Returns:** `Value`\n\n**Arity:** exact, minimum 2, maximum 2",
+      "signature": "tap(value, fn) → Value",
       "example": null,
-      "returnType": null,
+      "returnType": "Value",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "tap tap(arg1, arg2) runtime registered biolang builtin accepting 2 argument(s)."
+      "keywords": "tap tap(value, fn) → value hof call a function on a value for its effect, such as printing it partway through a pipeline, and pass the value on unchanged."
     },
     {
       "id": "builtin:taxonomic_collapse",
@@ -16063,29 +16063,29 @@
       "id": "builtin:to_string",
       "kind": "builtin",
       "title": "to_string",
-      "category": "runtime",
+      "category": "core",
       "collection": "Runtime builtins",
-      "summary": "Registered BioLang builtin accepting 1 argument(s).",
-      "body": "# to_string\n\nRegistered BioLang builtin accepting 1 argument(s).\n\n## Signature\n\n```biolang\nto_string(arg1)\n```\n\n**Arity:** exact, minimum 1, maximum 1",
-      "signature": "to_string(arg1)",
+      "summary": "Alias of `str`. The text form of any value, as println shows it.",
+      "body": "# to_string\n\nAlias of `str`. The text form of any value, as println shows it.\n\n## Signature\n\n```biolang\nto_string(value) → Str\n```\n\n**Returns:** `Str`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "signature": "to_string(value) → Str",
       "example": null,
-      "returnType": null,
+      "returnType": "Str",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "to_string to_string(arg1) runtime registered biolang builtin accepting 1 argument(s)."
+      "keywords": "to_string to_string(value) → str core alias of `str`. the text form of any value, as println shows it."
     },
     {
       "id": "builtin:to_table",
       "kind": "builtin",
       "title": "to_table",
-      "category": "runtime",
+      "category": "table",
       "collection": "Runtime builtins",
-      "summary": "Registered BioLang builtin accepting 1 argument(s).",
-      "body": "# to_table\n\nRegistered BioLang builtin accepting 1 argument(s).\n\n## Signature\n\n```biolang\nto_table(arg1)\n```\n\n**Arity:** exact, minimum 1, maximum 1",
-      "signature": "to_table(arg1)",
+      "summary": "Alias of `table`. Make a table from a list of records, or from a record of columns. Columns are ordered by name, not as written.",
+      "body": "# to_table\n\nAlias of `table`. Make a table from a list of records, or from a record of columns. Columns are ordered by name, not as written.\n\n## Signature\n\n```biolang\nto_table(records) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "signature": "to_table(records) → Table",
       "example": null,
-      "returnType": null,
+      "returnType": "Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "to_table to_table(arg1) runtime registered biolang builtin accepting 1 argument(s)."
+      "keywords": "to_table to_table(records) → table table alias of `table`. make a table from a list of records, or from a record of columns. columns are ordered by name, not as written."
     },
     {
       "id": "builtin:tool",
@@ -16261,13 +16261,13 @@
       "title": "transcribe",
       "category": "bio",
       "collection": "Runtime builtins",
-      "summary": "Transcribe DNA to RNA (T to U)",
-      "body": "# transcribe\n\nTranscribe DNA to RNA (T to U)\n\n## Signature\n\n```biolang\ntranscribe(dna) → RNA\n```\n\n## Example\n\n```biolang\ndna\"ATCG\" |> transcribe()  # → RNA(AUCG)\n```\n\n**Returns:** `RNA`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "Transcribe DNA to RNA (T becomes U).",
+      "body": "# transcribe\n\nTranscribe DNA to RNA (T becomes U).\n\n## Signature\n\n```biolang\ntranscribe(dna) → RNA\n```\n\n## Example\n\n```biolang\ndna\"ATCG\" |> transcribe()  # → RNA(AUCG)\n```\n\n**Returns:** `RNA`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "transcribe(dna) → RNA",
       "example": "dna\"ATCG\" |> transcribe()  # → RNA(AUCG)",
       "returnType": "RNA",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "transcribe transcribe(dna) → rna bio transcribe dna to rna (t to u)"
+      "keywords": "transcribe transcribe(dna) → rna bio transcribe dna to rna (t becomes u)."
     },
     {
       "id": "builtin:translate",
@@ -16275,13 +16275,13 @@
       "title": "translate",
       "category": "bio",
       "collection": "Runtime builtins",
-      "summary": "Translate an RNA or DNA coding sequence to amino acids",
-      "body": "# translate\n\nTranslate an RNA or DNA coding sequence to amino acids\n\n## Signature\n\n```biolang\ntranslate(rna|dna) → Protein\n```\n\n## Example\n\n```biolang\ndna\"ATGCCC\" |> translate()  # → Protein(MP)\n```\n\n**Returns:** `Protein`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "Translate a DNA or RNA coding sequence to protein, three bases per amino acid.",
+      "body": "# translate\n\nTranslate a DNA or RNA coding sequence to protein, three bases per amino acid.\n\n## Signature\n\n```biolang\ntranslate(rna|dna) → Protein\n```\n\n## Example\n\n```biolang\ndna\"ATGCCC\" |> translate()  # → Protein(MP)\n```\n\n**Returns:** `Protein`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "translate(rna|dna) → Protein",
       "example": "dna\"ATGCCC\" |> translate()  # → Protein(MP)",
       "returnType": "Protein",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "translate translate(rna|dna) → protein bio translate an rna or dna coding sequence to amino acids"
+      "keywords": "translate translate(rna|dna) → protein bio translate a dna or rna coding sequence to protein, three bases per amino acid."
     },
     {
       "id": "builtin:transpose",
@@ -16415,13 +16415,13 @@
       "title": "trimmed_mean",
       "category": "stats",
       "collection": "Runtime builtins",
-      "summary": "2",
-      "body": "# trimmed_mean\n\n2\n\n## Signature\n\n```biolang\ntrimmed_mean(x, trim)\n```\n\n**Arity:** exact, minimum 2, maximum 2",
+      "summary": "trimmed_mean(x, trim): mean after dropping the fraction trim (0 to 0.5) from each end.",
+      "body": "# trimmed_mean\n\ntrimmed_mean(x, trim): mean after dropping the fraction trim (0 to 0.5) from each end.\n\n## Signature\n\n```biolang\ntrimmed_mean(x, trim)\n```\n\n**Arity:** exact, minimum 2, maximum 2",
       "signature": "trimmed_mean(x, trim)",
       "example": null,
       "returnType": null,
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "trimmed_mean trimmed_mean(x, trim) stats 2"
+      "keywords": "trimmed_mean trimmed_mean(x, trim) stats trimmed_mean(x, trim): mean after dropping the fraction trim (0 to 0.5) from each end."
     },
     {
       "id": "builtin:try_call",
@@ -16497,15 +16497,15 @@
       "id": "builtin:tsv",
       "kind": "builtin",
       "title": "tsv",
-      "category": "runtime",
+      "category": "table",
       "collection": "Runtime builtins",
-      "summary": "Read a TSV file into a table",
-      "body": "# tsv\n\nRead a TSV file into a table\n\n## Signature\n\n```biolang\ntsv(arg1)\n```\n\n**Arity:** exact, minimum 1, maximum 1",
-      "signature": "tsv(arg1)",
+      "summary": "Alias of `read_tsv`. Read a tab-separated file into a table, taking column names from the first row.",
+      "body": "# tsv\n\nAlias of `read_tsv`. Read a tab-separated file into a table, taking column names from the first row.\n\n## Signature\n\n```biolang\ntsv(path) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "signature": "tsv(path) → Table",
       "example": null,
-      "returnType": null,
+      "returnType": "Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "tsv tsv(arg1) runtime read a tsv file into a table"
+      "keywords": "tsv tsv(path) → table table alias of `read_tsv`. read a tab-separated file into a table, taking column names from the first row."
     },
     {
       "id": "builtin:ttest",
@@ -16513,13 +16513,13 @@
       "title": "ttest",
       "category": "stats",
       "collection": "Runtime builtins",
-      "summary": "Two-sample t-test. Welch's test by default, as in R; {variance: \"pooled\"} selects the Student test. Returns method, mean difference, confidence interval, Cohen's d/Hedges' g, statistic, df, and p-value.",
-      "body": "# ttest\n\nTwo-sample t-test. Welch's test by default, as in R; {variance: \"pooled\"} selects the Student test. Returns method, mean difference, confidence interval, Cohen's d/Hedges' g, statistic, df, and p-value.\n\n## Signature\n\n```biolang\nttest(list1, list2) → Record{statistic,p_value,df,mean_diff}\n```\n\n## Example\n\n```biolang\nttest([1,2,3], [4,5,9], {variance: \"welch\"})  # → method, p, CI, effect\n```\n\n**Returns:** `Record`\n\n**Arity:** range, minimum 2, maximum 3",
+      "summary": "Two-sample t test. Welch's test by default, as in R; pass {variance: \"pooled\"} for the Student test. Returns method, interval, and effect size.",
+      "body": "# ttest\n\nTwo-sample t test. Welch's test by default, as in R; pass {variance: \"pooled\"} for the Student test. Returns method, interval, and effect size.\n\n## Signature\n\n```biolang\nttest(list1, list2) → Record{statistic,p_value,df,mean_diff}\n```\n\n## Example\n\n```biolang\nttest([1,2,3], [4,5,9], {variance: \"welch\"})  # → method, p, CI, effect\n```\n\n**Returns:** `Record`\n\n**Arity:** range, minimum 2, maximum 3",
       "signature": "ttest(list1, list2) → Record{statistic,p_value,df,mean_diff}",
       "example": "ttest([1,2,3], [4,5,9], {variance: \"welch\"})  # → method, p, CI, effect",
       "returnType": "Record",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "ttest ttest(list1, list2) → record{statistic,p_value,df,mean_diff} stats two-sample t-test. welch's test by default, as in r; {variance: \"pooled\"} selects the student test. returns method, mean difference, confidence interval, cohen's d/hedges' g, statistic, df, and p-value."
+      "keywords": "ttest ttest(list1, list2) → record{statistic,p_value,df,mean_diff} stats two-sample t test. welch's test by default, as in r; pass {variance: \"pooled\"} for the student test. returns method, interval, and effect size."
     },
     {
       "id": "builtin:ttest_one",
@@ -16555,13 +16555,13 @@
       "title": "tukey_hsd",
       "category": "stats",
       "collection": "Runtime builtins",
-      "summary": "Tukey-Kramer all-pairs comparisons with studentized-range adjusted p-values and simultaneous family-wise intervals.",
-      "body": "# tukey_hsd\n\nTukey-Kramer all-pairs comparisons with studentized-range adjusted p-values and simultaneous family-wise intervals.\n\n## Signature\n\n```biolang\ntukey_hsd(groups, options?) → Record{comparisons,critical_value}\n```\n\n## Example\n\n```biolang\ntukey_hsd(groups)  # → simultaneous all-pairs comparisons\n```\n\n**Returns:** `Record`\n\n**Arity:** range, minimum 1, maximum 2",
+      "summary": "Tukey-Kramer all-pairs comparison using the studentized-range distribution and simultaneous family-wise confidence intervals.",
+      "body": "# tukey_hsd\n\nTukey-Kramer all-pairs comparison using the studentized-range distribution and simultaneous family-wise confidence intervals.\n\n## Signature\n\n```biolang\ntukey_hsd(groups, options?) → Record{comparisons,critical_value}\n```\n\n## Example\n\n```biolang\ntukey_hsd(groups)  # → simultaneous all-pairs comparisons\n```\n\n**Returns:** `Record`\n\n**Arity:** range, minimum 1, maximum 2",
       "signature": "tukey_hsd(groups, options?) → Record{comparisons,critical_value}",
       "example": "tukey_hsd(groups)  # → simultaneous all-pairs comparisons",
       "returnType": "Record",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "tukey_hsd tukey_hsd(groups, options?) → record{comparisons,critical_value} stats tukey-kramer all-pairs comparisons with studentized-range adjusted p-values and simultaneous family-wise intervals."
+      "keywords": "tukey_hsd tukey_hsd(groups, options?) → record{comparisons,critical_value} stats tukey-kramer all-pairs comparison using the studentized-range distribution and simultaneous family-wise confidence intervals."
     },
     {
       "id": "builtin:tumor_purity",
@@ -16583,27 +16583,27 @@
       "title": "type",
       "category": "core",
       "collection": "Runtime builtins",
-      "summary": "Runtime type name as a string",
-      "body": "# type\n\nRuntime type name as a string\n\n## Signature\n\n```biolang\ntype(value) → Str\n```\n\n**Returns:** `Str`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "The name of a value's type as a string, such as \"Int\", \"Str\", \"DNA\" or \"Table\".",
+      "body": "# type\n\nThe name of a value's type as a string, such as \"Int\", \"Str\", \"DNA\" or \"Table\".\n\nAlso callable as `typeof`.\n\n## Signature\n\n```biolang\ntype(value) → Str\n```\n\n**Returns:** `Str`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "type(value) → Str",
       "example": null,
       "returnType": "Str",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "type type(value) → str core runtime type name as a string"
+      "keywords": "type type(value) → str core the name of a value's type as a string, such as \"int\", \"str\", \"dna\" or \"table\"."
     },
     {
       "id": "builtin:typeof",
       "kind": "builtin",
       "title": "typeof",
-      "category": "runtime",
+      "category": "core",
       "collection": "Runtime builtins",
-      "summary": "Registered BioLang builtin accepting 1 argument(s).",
-      "body": "# typeof\n\nRegistered BioLang builtin accepting 1 argument(s).\n\n## Signature\n\n```biolang\ntypeof(arg1)\n```\n\n**Arity:** exact, minimum 1, maximum 1",
-      "signature": "typeof(arg1)",
+      "summary": "Alias of `type`. The name of a value's type as a string, such as \"Int\", \"Str\", \"DNA\" or \"Table\".",
+      "body": "# typeof\n\nAlias of `type`. The name of a value's type as a string, such as \"Int\", \"Str\", \"DNA\" or \"Table\".\n\n## Signature\n\n```biolang\ntypeof(value) → Str\n```\n\n**Returns:** `Str`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "signature": "typeof(value) → Str",
       "example": null,
-      "returnType": null,
+      "returnType": "Str",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "typeof typeof(arg1) runtime registered biolang builtin accepting 1 argument(s)."
+      "keywords": "typeof typeof(value) → str core alias of `type`. the name of a value's type as a string, such as \"int\", \"str\", \"dna\" or \"table\"."
     },
     {
       "id": "builtin:ucsc_genomes",
@@ -16779,13 +16779,13 @@
       "title": "unique",
       "category": "list",
       "collection": "Runtime builtins",
-      "summary": "Remove duplicates, preserving order",
-      "body": "# unique\n\nRemove duplicates, preserving order\n\n## Signature\n\n```biolang\nunique(list) → List\n```\n\n## Example\n\n```biolang\n[1,1,2,2,3] |> unique()  # → [1, 2, 3]\n```\n\n**Returns:** `List`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "A copy of a list without repeated elements, keeping the first of each in order.",
+      "body": "# unique\n\nA copy of a list without repeated elements, keeping the first of each in order.\n\n## Signature\n\n```biolang\nunique(list) → List\n```\n\n## Example\n\n```biolang\n[1,1,2,2,3] |> unique()  # → [1, 2, 3]\n```\n\n**Returns:** `List`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "unique(list) → List",
       "example": "[1,1,2,2,3] |> unique()  # → [1, 2, 3]",
       "returnType": "List",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "unique unique(list) → list list remove duplicates, preserving order"
+      "keywords": "unique unique(list) → list list a copy of a list without repeated elements, keeping the first of each in order."
     },
     {
       "id": "builtin:unnest",
@@ -17017,13 +17017,13 @@
       "title": "variant_summary",
       "category": "table",
       "collection": "Runtime builtins",
-      "summary": "1",
-      "body": "# variant_summary\n\n1\n\n## Signature\n\n```biolang\nvariant_summary(variants, group_field?) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** range, minimum 1, maximum 2",
+      "summary": "Counts of SNPs and indels per group, by chromosome unless another field is named.",
+      "body": "# variant_summary\n\nCounts of SNPs and indels per group, by chromosome unless another field is named.\n\n## Signature\n\n```biolang\nvariant_summary(variants, group_field?) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** range, minimum 1, maximum 2",
       "signature": "variant_summary(variants, group_field?) → Table",
       "example": null,
       "returnType": "Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "variant_summary variant_summary(variants, group_field?) → table table 1"
+      "keywords": "variant_summary variant_summary(variants, group_field?) → table table counts of snps and indels per group, by chromosome unless another field is named."
     },
     {
       "id": "builtin:variant_type",
@@ -17283,13 +17283,13 @@
       "title": "wilcoxon",
       "category": "stats",
       "collection": "Runtime builtins",
-      "summary": "Independent-group Mann-Whitney/Wilcoxon rank-sum. Default is the normal approximation without continuity correction; {method: \"exact\"} selects an untied small-sample exact calculation and {continuity: true} selects R's normal correction.",
-      "body": "# wilcoxon\n\nIndependent-group Mann-Whitney/Wilcoxon rank-sum. Default is the normal approximation without continuity correction; {method: \"exact\"} selects an untied small-sample exact calculation and {continuity: true} selects R's normal correction.\n\n## Signature\n\n```biolang\nwilcoxon(list1, list2) → Record{u_statistic,p_value,effect_size}\n```\n\n## Example\n\n```biolang\nwilcoxon([1.0,2.0,3.0], [4.0,5.0,6.0])  # → Record{u_statistic,p_value,effect_size}\n```\n\n**Returns:** `Record{u_statistic,p_value,effect_size}`\n\n**Arity:** range, minimum 2, maximum 3",
+      "summary": "Independent-group Mann-Whitney rank-sum test. Default: normal approximation without continuity correction; options select method: \"exact\" or continuity: true.",
+      "body": "# wilcoxon\n\nIndependent-group Mann-Whitney rank-sum test. Default: normal approximation without continuity correction; options select method: \"exact\" or continuity: true.\n\n## Signature\n\n```biolang\nwilcoxon(list1, list2) → Record{u_statistic,p_value,effect_size}\n```\n\n## Example\n\n```biolang\nwilcoxon([1.0,2.0,3.0], [4.0,5.0,6.0])  # → Record{u_statistic,p_value,effect_size}\n```\n\n**Returns:** `Record{u_statistic,p_value,effect_size}`\n\n**Arity:** range, minimum 2, maximum 3",
       "signature": "wilcoxon(list1, list2) → Record{u_statistic,p_value,effect_size}",
       "example": "wilcoxon([1.0,2.0,3.0], [4.0,5.0,6.0])  # → Record{u_statistic,p_value,effect_size}",
       "returnType": "Record{u_statistic,p_value,effect_size}",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "wilcoxon wilcoxon(list1, list2) → record{u_statistic,p_value,effect_size} stats independent-group mann-whitney/wilcoxon rank-sum. default is the normal approximation without continuity correction; {method: \"exact\"} selects an untied small-sample exact calculation and {continuity: true} selects r's normal correction."
+      "keywords": "wilcoxon wilcoxon(list1, list2) → record{u_statistic,p_value,effect_size} stats independent-group mann-whitney rank-sum test. default: normal approximation without continuity correction; options select method: \"exact\" or continuity: true."
     },
     {
       "id": "builtin:wilcoxon_paired",
@@ -17297,13 +17297,13 @@
       "title": "wilcoxon_paired",
       "category": "stats",
       "collection": "Runtime builtins",
-      "summary": "Paired Wilcoxon signed-rank test on before - after. Default is a tie-corrected normal approximation; exact mode requires distinct non-zero absolute differences. Reports V and paired rank-biserial effect size.",
-      "body": "# wilcoxon_paired\n\nPaired Wilcoxon signed-rank test on before - after. Default is a tie-corrected normal approximation; exact mode requires distinct non-zero absolute differences. Reports V and paired rank-biserial effect size.\n\n## Signature\n\n```biolang\nwilcoxon_paired(before, after, options?) → Record{v_statistic,p_value,effect_size}\n```\n\n## Example\n\n```biolang\nwilcoxon_paired(before, after, {method: \"normal\"})\n```\n\n**Returns:** `Record{v_statistic,p_value,effect_size}`\n\n**Arity:** range, minimum 2, maximum 3",
+      "summary": "Paired Wilcoxon signed-rank test on a-b differences. Default: tie-corrected normal approximation; options select method: \"exact\" or continuity: true.",
+      "body": "# wilcoxon_paired\n\nPaired Wilcoxon signed-rank test on a-b differences. Default: tie-corrected normal approximation; options select method: \"exact\" or continuity: true.\n\n## Signature\n\n```biolang\nwilcoxon_paired(before, after, options?) → Record{v_statistic,p_value,effect_size}\n```\n\n## Example\n\n```biolang\nwilcoxon_paired(before, after, {method: \"normal\"})\n```\n\n**Returns:** `Record{v_statistic,p_value,effect_size}`\n\n**Arity:** range, minimum 2, maximum 3",
       "signature": "wilcoxon_paired(before, after, options?) → Record{v_statistic,p_value,effect_size}",
       "example": "wilcoxon_paired(before, after, {method: \"normal\"})",
       "returnType": "Record{v_statistic,p_value,effect_size}",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "wilcoxon_paired wilcoxon_paired(before, after, options?) → record{v_statistic,p_value,effect_size} stats paired wilcoxon signed-rank test on before - after. default is a tie-corrected normal approximation; exact mode requires distinct non-zero absolute differences. reports v and paired rank-biserial effect size."
+      "keywords": "wilcoxon_paired wilcoxon_paired(before, after, options?) → record{v_statistic,p_value,effect_size} stats paired wilcoxon signed-rank test on a-b differences. default: tie-corrected normal approximation; options select method: \"exact\" or continuity: true."
     },
     {
       "id": "builtin:window",
@@ -17339,13 +17339,13 @@
       "title": "winsorize",
       "category": "stats",
       "collection": "Runtime builtins",
-      "summary": "2",
-      "body": "# winsorize\n\n2\n\n## Signature\n\n```biolang\nwinsorize(x, trim)\n```\n\n**Arity:** exact, minimum 2, maximum 2",
+      "summary": "winsorize(x, trim): the values with the fraction trim at each end replaced by the nearest value kept.",
+      "body": "# winsorize\n\nwinsorize(x, trim): the values with the fraction trim at each end replaced by the nearest value kept.\n\n## Signature\n\n```biolang\nwinsorize(x, trim)\n```\n\n**Arity:** exact, minimum 2, maximum 2",
       "signature": "winsorize(x, trim)",
       "example": null,
       "returnType": null,
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "winsorize winsorize(x, trim) stats 2"
+      "keywords": "winsorize winsorize(x, trim) stats winsorize(x, trim): the values with the fraction trim at each end replaced by the nearest value kept."
     },
     {
       "id": "builtin:with_provenance",
@@ -17421,15 +17421,15 @@
       "id": "builtin:write_csv",
       "kind": "builtin",
       "title": "write_csv",
-      "category": "runtime",
+      "category": "table",
       "collection": "Runtime builtins",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
-      "body": "# write_csv\n\nRegistered BioLang builtin accepting 2 argument(s).\n\n## Signature\n\n```biolang\nwrite_csv(arg1, arg2, arg3?)\n```\n\n**Arity:** range, minimum 2, maximum 3",
-      "signature": "write_csv(arg1, arg2, arg3?)",
+      "summary": "Write a table to a comma-separated file. Options: sep, header.",
+      "body": "# write_csv\n\nWrite a table to a comma-separated file. Options: sep, header.\n\n## Signature\n\n```biolang\nwrite_csv(table, path, {sep, header}?)\n```\n\n**Arity:** range, minimum 2, maximum 3",
+      "signature": "write_csv(table, path, {sep, header}?)",
       "example": null,
       "returnType": null,
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "write_csv write_csv(arg1, arg2, arg3?) runtime registered biolang builtin accepting 2 argument(s)."
+      "keywords": "write_csv write_csv(table, path, {sep, header}?) table write a table to a comma-separated file. options: sep, header."
     },
     {
       "id": "builtin:write_fasta",
@@ -17561,15 +17561,15 @@
       "id": "builtin:write_tsv",
       "kind": "builtin",
       "title": "write_tsv",
-      "category": "runtime",
+      "category": "table",
       "collection": "Runtime builtins",
-      "summary": "Write a table to TSV",
-      "body": "# write_tsv\n\nWrite a table to TSV\n\n## Signature\n\n```biolang\nwrite_tsv(arg1, arg2)\n```\n\n**Arity:** exact, minimum 2, maximum 2",
-      "signature": "write_tsv(arg1, arg2)",
+      "summary": "Write a table to a tab-separated file.",
+      "body": "# write_tsv\n\nWrite a table to a tab-separated file.\n\n## Signature\n\n```biolang\nwrite_tsv(table, path)\n```\n\n**Arity:** exact, minimum 2, maximum 2",
+      "signature": "write_tsv(table, path)",
       "example": null,
       "returnType": null,
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "write_tsv write_tsv(arg1, arg2) runtime write a table to tsv"
+      "keywords": "write_tsv write_tsv(table, path) table write a table to a tab-separated file."
     },
     {
       "id": "builtin:write_vcf",

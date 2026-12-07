@@ -2945,7 +2945,7 @@
       "name": "concat",
       "signature": "concat(a, b) → List|Str",
       "category": "list",
-      "summary": "BioLang list builtin.",
+      "summary": "Two lists joined end to end, or two strings joined into one. Neither input changes.",
       "parameters": [
         "a",
         "b"
@@ -3380,7 +3380,7 @@
       "name": "count",
       "signature": "count(collection) → Int",
       "category": "table",
-      "summary": "BioLang table builtin.",
+      "summary": "Number of elements in a list, or rows in a table.",
       "parameters": [
         "collection"
       ],
@@ -3703,21 +3703,24 @@
     },
     {
       "name": "csv",
-      "signature": "csv(arg1, arg2?)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 1 argument(s).",
+      "signature": "csv(path, {sep, header, stream}?) → Table|Stream",
+      "category": "table",
+      "summary": "Alias of `read_csv`. Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs.",
       "parameters": [
-        "arg1",
-        "arg2?"
+        "path",
+        "{sep",
+        "header",
+        "stream}?"
       ],
-      "returnType": null,
+      "returnType": "Table|Stream",
       "example": null,
       "arity": {
         "kind": "range",
         "minimum": 1,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated",
+      "aliasOf": "read_csv"
     },
     {
       "name": "cummax",
@@ -5056,12 +5059,12 @@
     },
     {
       "name": "each",
-      "signature": "each(arg1, arg2)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "each(list, fn)",
+      "category": "hof",
+      "summary": "Call a function on every element for its effect, such as printing or writing. Returns nil; use map to collect results.",
       "parameters": [
-        "arg1",
-        "arg2"
+        "list",
+        "fn"
       ],
       "returnType": null,
       "example": null,
@@ -5070,7 +5073,7 @@
         "minimum": 2,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "ecdf_data",
@@ -5926,7 +5929,7 @@
       "name": "filter",
       "signature": "filter(list|table, fn) → List|Table",
       "category": "hof",
-      "summary": "BioLang hof builtin.",
+      "summary": "Keep the elements of a list, or the rows of a table, for which the function returns true.",
       "parameters": [
         "list|table",
         "fn"
@@ -6072,21 +6075,21 @@
     },
     {
       "name": "find_motif",
-      "signature": "find_motif(arg1, arg2)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "find_motif(seq, pattern) → List[Int]",
+      "category": "bio",
+      "summary": "Every position where a pattern occurs in a sequence, counted from 0.",
       "parameters": [
-        "arg1",
-        "arg2"
+        "seq",
+        "pattern"
       ],
-      "returnType": null,
+      "returnType": "List[Int]",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 2,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "find_orfs",
@@ -6675,7 +6678,7 @@
       "name": "gc_content",
       "signature": "gc_content(seq, {ambiguous}?) → Float",
       "category": "bio",
-      "summary": "BioLang bio builtin.",
+      "summary": "Fraction of known bases that are G or C, from 0.0 to 1.0. S counts as GC and W as not; N, other ambiguity codes and gaps are left out. {ambiguous: \"count\"} divides by the full length instead.",
       "parameters": [
         "seq",
         "{ambiguous}?"
@@ -7815,7 +7818,7 @@
       "name": "head",
       "signature": "head(list, n?) → List",
       "category": "list",
-      "summary": "BioLang list builtin.",
+      "summary": "The first n elements of a list, or rows of a table; 5 when n is left out.",
       "parameters": [
         "list",
         "n?"
@@ -7957,7 +7960,7 @@
       "name": "histogram",
       "signature": "histogram(list, opts?) → Str (SVG)",
       "category": "plot",
-      "summary": "BioLang plot builtin.",
+      "summary": "Histogram of a list of numbers, returned as SVG text.",
       "parameters": [
         "list",
         "opts?"
@@ -8414,21 +8417,22 @@
     },
     {
       "name": "inspect",
-      "signature": "inspect(arg1, arg2)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "inspect(value, fn) → Value",
+      "category": "hof",
+      "summary": "Alias of `tap`. Call a function on a value for its effect, such as printing it partway through a pipeline, and pass the value on unchanged.",
       "parameters": [
-        "arg1",
-        "arg2"
+        "value",
+        "fn"
       ],
-      "returnType": null,
+      "returnType": "Value",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 2,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated",
+      "aliasOf": "tap"
     },
     {
       "name": "insulation_score",
@@ -9467,7 +9471,7 @@
       "name": "join",
       "signature": "join(list, sep?) → Str",
       "category": "list",
-      "summary": "BioLang list builtin.",
+      "summary": "Join the elements of a list into one string, with sep between them (none when sep is left out).",
       "parameters": [
         "list",
         "sep?"
@@ -9731,7 +9735,7 @@
       "name": "kmer_count",
       "signature": "kmer_count(seq, k, top_n?) → Table|Stream{kmer, count}",
       "category": "kmer",
-      "summary": "BioLang kmer builtin.",
+      "summary": "Count every k-mer of length k in a sequence, as a table of kmer and count. Pass top_n to keep only the most frequent.",
       "parameters": [
         "seq",
         "k",
@@ -10217,7 +10221,7 @@
       "name": "len",
       "signature": "len(collection) → Int",
       "category": "core",
-      "summary": "BioLang core builtin.",
+      "summary": "Number of elements in a list, characters in a string, bases or residues in a sequence, or rows in a table.",
       "parameters": [
         "collection"
       ],
@@ -10866,7 +10870,7 @@
       "name": "map",
       "signature": "map(list|table, fn) → List",
       "category": "hof",
-      "summary": "BioLang hof builtin.",
+      "summary": "Apply a function to every element of a list, or every row of a table, and return the results as a list.",
       "parameters": [
         "list|table",
         "fn"
@@ -11167,7 +11171,7 @@
       "name": "mean",
       "signature": "mean(list) → Float",
       "category": "stats",
-      "summary": "BioLang stats builtin.",
+      "summary": "Arithmetic mean of a list of numbers.",
       "parameters": [
         "list"
       ],
@@ -11182,26 +11186,26 @@
     },
     {
       "name": "mean_phred",
-      "signature": "mean_phred(arg1)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 1 argument(s).",
+      "signature": "mean_phred(quality) → Float",
+      "category": "bio",
+      "summary": "Mean Phred quality score of a quality string.",
       "parameters": [
-        "arg1"
+        "quality"
       ],
-      "returnType": null,
+      "returnType": "Float",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 1,
         "maximum": 1
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "median",
       "signature": "median(list) → Float",
       "category": "stats",
-      "summary": "BioLang stats builtin.",
+      "summary": "Middle value of a list of numbers; the mean of the two middle values when the count is even.",
       "parameters": [
         "list"
       ],
@@ -11250,7 +11254,7 @@
       "name": "merge",
       "signature": "merge(a, b) → Map|Record",
       "category": "map",
-      "summary": "BioLang map builtin.",
+      "summary": "A record with the fields of both inputs; where both have a field, the second one's value wins. Neither input changes.",
       "parameters": [
         "a",
         "b"
@@ -11643,7 +11647,7 @@
       "name": "mutate",
       "signature": "mutate(table, col, fn) → Table",
       "category": "hof",
-      "summary": "BioLang hof builtin.",
+      "summary": "Add a column, or replace one, computed from each row: mutate(table, \"name\", |row| ...).",
       "parameters": [
         "table",
         "col",
@@ -11873,20 +11877,21 @@
     },
     {
       "name": "ncols",
-      "signature": "ncols(arg1)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 1 argument(s).",
+      "signature": "ncols(table) → Int",
+      "category": "table",
+      "summary": "Alias of `ncol`. Number of columns.",
       "parameters": [
-        "arg1"
+        "table"
       ],
-      "returnType": null,
+      "returnType": "Int",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 1,
         "maximum": 1
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated",
+      "aliasOf": "ncol"
     },
     {
       "name": "neighbor_joining",
@@ -12276,21 +12281,21 @@
     },
     {
       "name": "normal_qq_plot",
-      "signature": "normal_qq_plot(arg1, arg2?)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 1 argument(s).",
+      "signature": "normal_qq_plot(values, opts?) → Str (SVG)",
+      "category": "plot",
+      "summary": "Normal-distribution Q-Q diagnostic, distinct from the genomic qq_plot().",
       "parameters": [
-        "arg1",
-        "arg2?"
+        "values",
+        "opts?"
       ],
-      "returnType": null,
+      "returnType": "Str (SVG)",
       "example": null,
       "arity": {
         "kind": "range",
         "minimum": 1,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "normalize",
@@ -13728,7 +13733,7 @@
       "name": "plot",
       "signature": "plot(table, opts?) → Str (SVG); theme: \"publication\" adds adaptive layout",
       "category": "plot",
-      "summary": "BioLang plot builtin.",
+      "summary": "Draw a table as a chart and return it as SVG text. Options: type (\"line\", \"scatter\"...), x and y columns, title, width, height.",
       "parameters": [
         "table",
         "opts?"
@@ -13820,7 +13825,7 @@
       "name": "pop",
       "signature": "pop(list) → List",
       "category": "list",
-      "summary": "BioLang list builtin.",
+      "summary": "A copy of a list without its last element. The list itself is unchanged; use last(xs) to read the element.",
       "parameters": [
         "list"
       ],
@@ -14083,7 +14088,7 @@
       "name": "println",
       "signature": "println(values...)",
       "category": "core",
-      "summary": "BioLang core builtin.",
+      "summary": "Print values separated by spaces, then a newline.",
       "parameters": [
         "values..."
       ],
@@ -14352,7 +14357,7 @@
       "name": "push",
       "signature": "push(list, item) → List",
       "category": "list",
-      "summary": "BioLang list builtin.",
+      "summary": "A copy of a list with an item added at the end. The list itself is unchanged: write xs = push(xs, item).",
       "parameters": [
         "list",
         "item"
@@ -15170,7 +15175,7 @@
       "name": "read_bed",
       "signature": "read_bed(path) → Table",
       "category": "bio",
-      "summary": "BioLang bio builtin.",
+      "summary": "Read a BED file into a table; columns include chrom, start and end.",
       "parameters": [
         "path"
       ],
@@ -15220,21 +15225,23 @@
     },
     {
       "name": "read_csv",
-      "signature": "read_csv(arg1, arg2?)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 1 argument(s).",
+      "signature": "read_csv(path, {sep, header, stream}?) → Table|Stream",
+      "category": "table",
+      "summary": "Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs.",
       "parameters": [
-        "arg1",
-        "arg2?"
+        "path",
+        "{sep",
+        "header",
+        "stream}?"
       ],
-      "returnType": null,
+      "returnType": "Table|Stream",
       "example": null,
       "arity": {
         "kind": "range",
         "minimum": 1,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "read_dta",
@@ -15292,7 +15299,7 @@
       "name": "read_fasta",
       "signature": "read_fasta(path) → Table",
       "category": "bio",
-      "summary": "BioLang bio builtin.",
+      "summary": "Read a FASTA file into a table, one row per record, with columns id, description, seq and length.",
       "parameters": [
         "path"
       ],
@@ -15309,7 +15316,7 @@
       "name": "read_fastq",
       "signature": "read_fastq(path) → Table",
       "category": "bio",
-      "summary": "BioLang bio builtin.",
+      "summary": "Read a FASTQ file into a table, one row per read, with columns id, description, seq, length and quality.",
       "parameters": [
         "path"
       ],
@@ -15547,26 +15554,26 @@
     },
     {
       "name": "read_tsv",
-      "signature": "read_tsv(arg1)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 1 argument(s).",
+      "signature": "read_tsv(path) → Table",
+      "category": "table",
+      "summary": "Read a tab-separated file into a table, taking column names from the first row.",
       "parameters": [
-        "arg1"
+        "path"
       ],
-      "returnType": null,
+      "returnType": "Table",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 1,
         "maximum": 1
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "read_vcf",
       "signature": "read_vcf(path) → List[Variant]",
       "category": "bio",
-      "summary": "BioLang bio builtin.",
+      "summary": "Read a VCF file into a list of variants, each with chrom, pos, ref, alt, qual and info.",
       "parameters": [
         "path"
       ],
@@ -15583,7 +15590,7 @@
       "name": "reduce",
       "signature": "reduce(list, fn, init?) → Value",
       "category": "hof",
-      "summary": "BioLang hof builtin.",
+      "summary": "Fold a list into one value. The function takes the running value and the next element; it starts from init, or from the first element when init is left out.",
       "parameters": [
         "list",
         "fn",
@@ -16088,7 +16095,7 @@
       "name": "reverse",
       "signature": "reverse(list) → List",
       "category": "list",
-      "summary": "BioLang list builtin.",
+      "summary": "A copy of a list in reverse order.",
       "parameters": [
         "list"
       ],
@@ -16105,7 +16112,7 @@
       "name": "reverse_complement",
       "signature": "reverse_complement(seq) → DNA/RNA",
       "category": "bio",
-      "summary": "BioLang bio builtin.",
+      "summary": "Reverse complement of a DNA or RNA sequence: the opposite strand, read in the same direction.",
       "parameters": [
         "seq"
       ],
@@ -16328,7 +16335,7 @@
       "name": "round",
       "signature": "round(n, digits?) → Float",
       "category": "math",
-      "summary": "BioLang math builtin.",
+      "summary": "Round to digits decimal places. With no digits, round to the nearest whole number and return an Int; halves round away from zero.",
       "parameters": [
         "n",
         "digits?"
@@ -17006,7 +17013,7 @@
       "name": "scatter",
       "signature": "scatter(list1, list2) → Str (SVG)",
       "category": "plot",
-      "summary": "BioLang plot builtin.",
+      "summary": "Scatter plot of two lists of numbers, x and y, returned as SVG text.",
       "parameters": [
         "list1",
         "list2"
@@ -17242,20 +17249,20 @@
     },
     {
       "name": "seq_len",
-      "signature": "seq_len(arg1)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 1 argument(s).",
+      "signature": "seq_len(seq) → Int",
+      "category": "bio",
+      "summary": "Length of a DNA, RNA or protein sequence. For lists, strings and tables, use len.",
       "parameters": [
-        "arg1"
+        "seq"
       ],
-      "returnType": null,
+      "returnType": "Int",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 1,
         "maximum": 1
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "sequence_logo",
@@ -17779,7 +17786,7 @@
       "name": "sort",
       "signature": "sort(list, cmp_fn?) → List",
       "category": "list",
-      "summary": "BioLang list builtin.",
+      "summary": "A sorted copy of a list, smallest first, or ordered by a comparison |a, b| that returns a negative number, zero or a positive number.",
       "parameters": [
         "list",
         "cmp_fn?"
@@ -17795,21 +17802,21 @@
     },
     {
       "name": "sort_by",
-      "signature": "sort_by(arg1, arg2)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "sort_by(list, fn) → List",
+      "category": "hof",
+      "summary": "A sorted copy of a list, ordered by a key function |x| key, or by a comparison |a, b| that returns a negative number, zero or a positive number.",
       "parameters": [
-        "arg1",
-        "arg2"
+        "list",
+        "fn"
       ],
-      "returnType": null,
+      "returnType": "List",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 2,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "sorting_reversals",
@@ -18665,21 +18672,22 @@
     },
     {
       "name": "stats_normal_qq_plot",
-      "signature": "stats_normal_qq_plot(values, options?) → Str",
-      "category": "stats",
-      "summary": "Normal-distribution Q-Q diagnostic, distinct from the genomic qq_plot().",
+      "signature": "stats_normal_qq_plot(values, opts?) → Str (SVG)",
+      "category": "plot",
+      "summary": "Alias of `normal_qq_plot`. Normal-distribution Q-Q diagnostic, distinct from the genomic qq_plot().",
       "parameters": [
         "values",
-        "options?"
+        "opts?"
       ],
-      "returnType": "Str",
+      "returnType": "Str (SVG)",
       "example": "stats_normal_qq_plot(values)  # distinct from the genomic qq_plot()",
       "arity": {
         "kind": "range",
         "minimum": 1,
         "maximum": 2
       },
-      "metadataQuality": "curated"
+      "metadataQuality": "curated",
+      "aliasOf": "normal_qq_plot"
     },
     {
       "name": "stats_normalization_guide",
@@ -18998,7 +19006,7 @@
       "name": "stdev",
       "signature": "stdev(list) → Float",
       "category": "stats",
-      "summary": "BioLang stats builtin.",
+      "summary": "Sample standard deviation of a list of numbers (n - 1 in the denominator).",
       "parameters": [
         "list"
       ],
@@ -19015,7 +19023,7 @@
       "name": "str",
       "signature": "str(value) → Str",
       "category": "core",
-      "summary": "BioLang core builtin.",
+      "summary": "The text form of any value, as println shows it.",
       "parameters": [
         "value"
       ],
@@ -19374,7 +19382,7 @@
       "name": "summarize",
       "signature": "summarize(grouped, fn) → Table",
       "category": "hof",
-      "summary": "BioLang hof builtin.",
+      "summary": "Reduce each group made by group_by to one row: the function gets the group's key and its rows and returns a record.",
       "parameters": [
         "grouped",
         "fn"
@@ -19501,7 +19509,7 @@
       "name": "table",
       "signature": "table(records) → Table",
       "category": "table",
-      "summary": "BioLang table builtin.",
+      "summary": "Make a table from a list of records, or from a record of columns. Columns are ordered by name, not as written.",
       "parameters": [
         "records"
       ],
@@ -19731,21 +19739,21 @@
     },
     {
       "name": "tap",
-      "signature": "tap(arg1, arg2)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "tap(value, fn) → Value",
+      "category": "hof",
+      "summary": "Call a function on a value for its effect, such as printing it partway through a pipeline, and pass the value on unchanged.",
       "parameters": [
-        "arg1",
-        "arg2"
+        "value",
+        "fn"
       ],
-      "returnType": null,
+      "returnType": "Value",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 2,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "taxonomic_collapse",
@@ -20088,37 +20096,39 @@
     },
     {
       "name": "to_string",
-      "signature": "to_string(arg1)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 1 argument(s).",
+      "signature": "to_string(value) → Str",
+      "category": "core",
+      "summary": "Alias of `str`. The text form of any value, as println shows it.",
       "parameters": [
-        "arg1"
+        "value"
       ],
-      "returnType": null,
+      "returnType": "Str",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 1,
         "maximum": 1
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated",
+      "aliasOf": "str"
     },
     {
       "name": "to_table",
-      "signature": "to_table(arg1)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 1 argument(s).",
+      "signature": "to_table(records) → Table",
+      "category": "table",
+      "summary": "Alias of `table`. Make a table from a list of records, or from a record of columns. Columns are ordered by name, not as written.",
       "parameters": [
-        "arg1"
+        "records"
       ],
-      "returnType": null,
+      "returnType": "Table",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 1,
         "maximum": 1
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated",
+      "aliasOf": "table"
     },
     {
       "name": "tool",
@@ -20331,7 +20341,7 @@
       "name": "transcribe",
       "signature": "transcribe(dna) → RNA",
       "category": "bio",
-      "summary": "BioLang bio builtin.",
+      "summary": "Transcribe DNA to RNA (T becomes U).",
       "parameters": [
         "dna"
       ],
@@ -20348,7 +20358,7 @@
       "name": "translate",
       "signature": "translate(rna|dna) → Protein",
       "category": "bio",
-      "summary": "BioLang bio builtin.",
+      "summary": "Translate a DNA or RNA coding sequence to protein, three bases per amino acid.",
       "parameters": [
         "rna|dna"
       ],
@@ -20631,20 +20641,21 @@
     },
     {
       "name": "tsv",
-      "signature": "tsv(arg1)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 1 argument(s).",
+      "signature": "tsv(path) → Table",
+      "category": "table",
+      "summary": "Alias of `read_tsv`. Read a tab-separated file into a table, taking column names from the first row.",
       "parameters": [
-        "arg1"
+        "path"
       ],
-      "returnType": null,
+      "returnType": "Table",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 1,
         "maximum": 1
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated",
+      "aliasOf": "read_tsv"
     },
     {
       "name": "ttest",
@@ -20739,7 +20750,7 @@
       "name": "type",
       "signature": "type(value) → Str",
       "category": "core",
-      "summary": "BioLang core builtin.",
+      "summary": "The name of a value's type as a string, such as \"Int\", \"Str\", \"DNA\" or \"Table\".",
       "parameters": [
         "value"
       ],
@@ -20754,20 +20765,21 @@
     },
     {
       "name": "typeof",
-      "signature": "typeof(arg1)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 1 argument(s).",
+      "signature": "typeof(value) → Str",
+      "category": "core",
+      "summary": "Alias of `type`. The name of a value's type as a string, such as \"Int\", \"Str\", \"DNA\" or \"Table\".",
       "parameters": [
-        "arg1"
+        "value"
       ],
-      "returnType": null,
+      "returnType": "Str",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 1,
         "maximum": 1
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated",
+      "aliasOf": "type"
     },
     {
       "name": "ucsc_genomes",
@@ -20983,7 +20995,7 @@
       "name": "unique",
       "signature": "unique(list) → List",
       "category": "list",
-      "summary": "BioLang list builtin.",
+      "summary": "A copy of a list without repeated elements, keeping the first of each in order.",
       "parameters": [
         "list"
       ],
@@ -21808,13 +21820,14 @@
     },
     {
       "name": "write_csv",
-      "signature": "write_csv(arg1, arg2, arg3?)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "write_csv(table, path, {sep, header}?)",
+      "category": "table",
+      "summary": "Write a table to a comma-separated file. Options: sep, header.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3?"
+        "table",
+        "path",
+        "{sep",
+        "header}?"
       ],
       "returnType": null,
       "example": null,
@@ -21823,7 +21836,7 @@
         "minimum": 2,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "write_fasta",
@@ -21990,12 +22003,12 @@
     },
     {
       "name": "write_tsv",
-      "signature": "write_tsv(arg1, arg2)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "write_tsv(table, path)",
+      "category": "table",
+      "summary": "Write a table to a tab-separated file.",
       "parameters": [
-        "arg1",
-        "arg2"
+        "table",
+        "path"
       ],
       "returnType": null,
       "example": null,
@@ -22004,7 +22017,7 @@
         "minimum": 2,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "write_vcf",

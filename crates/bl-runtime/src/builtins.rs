@@ -652,15 +652,8 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                 None,
             )),
         },
-        "ncols" => match &args[0] {
-            Value::Table(t) => Ok(Value::Int(t.num_cols() as i64)),
-            Value::Matrix(m) => Ok(Value::Int(m.ncol as i64)),
-            Value::SparseMatrix(sm) => Ok(Value::Int(sm.ncol as i64)),
-            other => Err(BioLangError::type_error(
-                format!("ncols() requires Table or Matrix, got {}", other.type_of()),
-                None,
-            )),
-        },
+        // Alias of `ncol` (aliases.rs): one implementation, so they cannot drift.
+        "ncols" => crate::table_ops::call_table_builtin("ncol", args),
         "columns" => match &args[0] {
             Value::Table(t) => Ok(Value::List(
                 t.columns
