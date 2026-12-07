@@ -51,6 +51,7 @@ mod predictive;
 pub mod proteomics;
 pub mod qpcr;
 pub mod regex_ops;
+pub mod resolve;
 pub mod rnaseq;
 pub mod seq;
 pub mod singlecell;

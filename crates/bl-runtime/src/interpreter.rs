@@ -1145,6 +1145,13 @@ impl Interpreter {
     // ── Module loading (native only) ─────────────────────────────
 
     /// Resolve an import path to a canonical filesystem path.
+    /// Where `import "path"` would load a module from, if it is a module
+    /// (rather than a plugin) that exists. Used by static checks.
+    #[cfg(feature = "native")]
+    pub fn resolve_import(&self, import_path: &str) -> Option<PathBuf> {
+        self.resolve_module_path(import_path, None).ok()
+    }
+
     #[cfg(feature = "native")]
     fn resolve_module_path(
         &self,

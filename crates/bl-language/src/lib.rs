@@ -28,6 +28,45 @@ pub struct LanguageCompletion {
     pub insert_text: String,
 }
 
+/// Diagnostics for a whole file: everything `diagnose` reports, plus names
+/// nothing defines and calls with the wrong arguments. Not for a notebook
+/// cell, which can use names other cells defined. `imports` gives the names
+/// an `import "path"` without `as` brings in, or None when unknown.
+pub fn diagnose_file(
+    source: &str,
+    imports: &dyn Fn(&str) -> Option<Vec<String>>,
+) -> Vec<LanguageDiagnostic> {
+    let mut found = diagnose(source);
+    if found.iter().any(|item| item.severity == "error") {
+        return found;
+    }
+    let Ok(tokens) = Lexer::new(source).tokenize() else {
+        return found;
+    };
+    let Ok(parsed) = Parser::new(tokens).parse() else {
+        return found;
+    };
+    found.extend(
+        bl_runtime::resolve::check_names(&parsed.program, imports)
+            .into_iter()
+            .map(|finding| {
+                let severity = match finding.severity {
+                    bl_runtime::resolve::Severity::Error => "error",
+                    bl_runtime::resolve::Severity::Warning => "warning",
+                };
+                diagnostic(
+                    source,
+                    severity,
+                    finding.message,
+                    finding.span.start,
+                    finding.span.end,
+                )
+            }),
+    );
+    found.sort_by_key(|item| item.start);
+    found
+}
+
 pub fn diagnose(source: &str) -> Vec<LanguageDiagnostic> {
     let tokens = match Lexer::new(source).tokenize() {
         Ok(tokens) => tokens,
@@ -205,6 +244,28 @@ const KEYWORDS: &[&str] = &[
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_whole_file_reports_undefined_names_and_wrong_argument_counts() {
+        let found = diagnose_file("let count = 1\nprintln(cuont)\nlen([1], 2)\n", &|_| None);
+        assert_eq!(found.len(), 2, "{found:?}");
+        assert_eq!(found[0].severity, "error");
+        assert_eq!((found[0].line, found[0].column), (1, 8));
+        assert!(found[0].message.contains("did you mean 'count'?"), "{found:?}");
+        assert!(found[1].message.contains("len() takes 1 argument"), "{found:?}");
+    }
+
+    #[test]
+    fn a_single_cell_is_not_checked_for_names_defined_elsewhere() {
+        // Notebook cells share state, so a cell can use a name another set.
+        assert!(diagnose("println(from_an_earlier_cell)").is_empty());
+    }
+
+    #[test]
+    fn a_file_that_does_not_parse_reports_only_the_parse_error() {
+        let found = diagnose_file("let x = [1, 2\nprintln(nope)", &|_| None);
+        assert_eq!(found.len(), 1, "{found:?}");
+    }
 
     #[test]
     fn reports_parse_locations() {

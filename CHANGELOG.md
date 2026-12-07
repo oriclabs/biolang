@@ -11,6 +11,15 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **`bl check` finds misspelled names and wrong argument counts.** It used to stop at
+  parsing, so `println(cuont)` or `len(xs, 2)` passed and failed only when the run
+  reached it. It now reports names nothing defines, with the closest real name ("did
+  you mean 'count'?"), builtins called with the wrong number of arguments or with
+  named arguments, and calls to your own functions that miss a parameter. It exits 1
+  on any of them. Names from `import "module"` are read from the module without
+  running it. `bl run` prints the same findings as warnings before the script starts,
+  and the language server shows them in the editor. The check found 22 real mistakes in
+  the repository's own examples, now fixed.
 - **A warning when a new list is thrown away.** Lists and records never change in place,
   so `push(xs, 2)` on a line of its own builds a new list and drops it. `bl run` and
   `bl check` now say so, with the line and the fix (`xs = push(xs, ...)`), and editors

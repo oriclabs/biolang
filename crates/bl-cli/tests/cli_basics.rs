@@ -437,3 +437,75 @@ fn a_table_that_is_not_intervals_is_refused_without_a_warning_first() {
     assert_ne!(output.status.code(), Some(0), "{errors}");
     assert!(!errors.contains("Warning"), "{errors}");
 }
+
+#[test]
+fn check_fails_on_a_misspelled_name_before_anything_runs() {
+    let directory = tempfile::tempdir().unwrap();
+    fs::write(
+        directory.path().join("typo.bl"),
+        "let reads = [1, 2]\nwrite_text(\"ran.txt\", \"yes\")\nprintln(lenn(reads))\n",
+    )
+    .unwrap();
+
+    let output = bl(directory.path())
+        .args(["check", "typo.bl"])
+        .output()
+        .unwrap();
+
+    let shown = text(&output);
+    assert_eq!(output.status.code(), Some(1), "{shown}");
+    assert!(shown.contains("'lenn' is not defined; did you mean 'len'?"), "{shown}");
+    assert!(shown.contains("at line 3, column 9"), "{shown}");
+    assert!(!directory.path().join("ran.txt").exists(), "check ran the script");
+}
+
+#[test]
+fn check_knows_the_names_a_module_beside_the_script_exports() {
+    let directory = tempfile::tempdir().unwrap();
+    fs::write(
+        directory.path().join("helpers.bl"),
+        "fn tidy(x) { x }\nlet LIMIT = 3\n",
+    )
+    .unwrap();
+    fs::write(
+        directory.path().join("main.bl"),
+        "import \"helpers\"\nprintln(tidy(LIMIT))\nprintln(tidyy(1))\n",
+    )
+    .unwrap();
+
+    let output = bl(directory.path())
+        .args(["check", "main.bl"])
+        .output()
+        .unwrap();
+
+    let shown = text(&output);
+    assert_eq!(output.status.code(), Some(1), "{shown}");
+    assert!(shown.contains("'tidyy' is not defined; did you mean 'tidy'?"), "{shown}");
+    assert!(!shown.contains("'LIMIT'"), "{shown}");
+}
+
+#[test]
+fn run_warns_about_a_misspelled_name_before_it_starts() {
+    let directory = tempfile::tempdir().unwrap();
+    fs::write(
+        directory.path().join("late.bl"),
+        "println(\"step one\")\nprintln(cuont)\n",
+    )
+    .unwrap();
+
+    let output = bl(directory.path())
+        .args(["run", "late.bl"])
+        .output()
+        .unwrap();
+
+    let errors = String::from_utf8_lossy(&output.stderr);
+    let warning = errors
+        .find("warning: line 2: 'cuont' is not defined")
+        .unwrap_or_else(|| panic!("no warning: {}", text(&output)));
+    let failure = errors
+        .find("NameError")
+        .unwrap_or_else(|| panic!("the run did not fail: {}", text(&output)));
+    assert!(warning < failure, "{}", text(&output));
+    // A warning, not a refusal: the script still ran up to the mistake.
+    assert!(String::from_utf8_lossy(&output.stdout).contains("step one"));
+}

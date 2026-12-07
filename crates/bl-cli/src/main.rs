@@ -419,7 +419,7 @@ stored as remote.bl rather than being rewritten."
         #[arg(long)]
         force: bool,
     },
-    /// Parse BioLang files without executing them
+    /// Check BioLang files for syntax errors, undefined names and wrong argument counts, without executing them
     Check {
         /// Paths to one or more .bl files
         #[arg(required = true)]
@@ -1360,6 +1360,18 @@ fn run_file(
         );
     }
     let program = parse_result.program;
+    if !structured_events {
+        // A misspelled name otherwise surfaces only when the run reaches it,
+        // which in a long pipeline can be hours in. Warn, not refuse: the
+        // interpreter has the last word on what runs.
+        let resolver = bl_runtime::resolve::ImportResolver::new();
+        let file = std::path::Path::new(path);
+        let exports = |import_path: &str| resolver.exports(import_path, Some(file));
+        for finding in bl_runtime::resolve::check_names(&program, &exports) {
+            let line = line_of(&source, finding.span.start);
+            eprintln!("\x1b[33mwarning: line {line}: {}\x1b[0m", finding.message);
+        }
+    }
 
     let mut interpreter = bl_runtime::Interpreter::new();
     interpreter.verbose = verbose;
@@ -1733,8 +1745,18 @@ fn run_tests(files: &[String], structured_events: bool) {
     }
 }
 
+/// The 1-based line a byte offset falls on.
+fn line_of(source: &str, offset: usize) -> usize {
+    source.as_bytes()[..offset.min(source.len())]
+        .iter()
+        .filter(|&&byte| byte == b'\n')
+        .count()
+        + 1
+}
+
 fn check_files(files: &[String]) {
     let mut failures = 0usize;
+    let resolver = bl_runtime::resolve::ImportResolver::new();
     for path in files {
         let source = match std::fs::read_to_string(path) {
             Ok(source) => source,
@@ -1777,10 +1799,40 @@ fn check_files(files: &[String]) {
         for warning in bl_parser::lint::discarded_result_lines(&source) {
             eprintln!("{path}: warning: {warning}");
         }
+        let file = std::path::Path::new(path);
+        let exports = |import_path: &str| resolver.exports(import_path, Some(file));
+        let findings = bl_runtime::resolve::check_names(&parsed.program, &exports);
+        let mut file_failed = false;
+        for finding in findings {
+            match finding.severity {
+                bl_runtime::resolve::Severity::Error => {
+                    let kind = match finding.kind {
+                        bl_runtime::resolve::Kind::Name => bl_core::error::ErrorKind::NameError,
+                        bl_runtime::resolve::Kind::Arguments => {
+                            bl_core::error::ErrorKind::ArityError
+                        }
+                    };
+                    let error = bl_core::error::BioLangError::new(
+                        kind,
+                        finding.message,
+                        Some(finding.span),
+                    );
+                    eprintln!("{path}:\n{}", error.format_with_source(&source));
+                    file_failed = true;
+                }
+                bl_runtime::resolve::Severity::Warning => {
+                    let line = line_of(&source, finding.span.start);
+                    eprintln!("{path}: warning: line {line}: {}", finding.message);
+                }
+            }
+        }
+        if file_failed {
+            failures += 1;
+        }
     }
     if failures > 0 {
         eprintln!(
-            "{failures} of {} BioLang file{} failed syntax validation",
+            "{failures} of {} BioLang file{} failed checking",
             files.len(),
             if files.len() == 1 { "" } else { "s" }
         );
