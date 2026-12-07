@@ -145,6 +145,11 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **`ora` and `enrich` p-values.** The hypergeometric test was given the background size and
+  the number of query genes the wrong way round, so nearly every gene set came out with
+  p = 0 however small its overlap. P-values now match R's `phyper` (to 1e-10 in the tests),
+  and a background smaller than a gene set or the query is an error instead of an overflow.
+  Results from earlier versions should be recomputed.
 - **`.zsav` files in the browser build.** SPSS's zlib-compressed files needed a feature the
   browser build left out; it now has it (the library was already in the module).
 - **Dates far outside the calendar.** `read_sav` and `read_dta` overflowed (a panic in

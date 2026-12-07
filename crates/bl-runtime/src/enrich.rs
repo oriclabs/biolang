@@ -230,13 +230,26 @@ fn builtin_enrich(args: Vec<Value>, func: &str) -> Result<Value> {
             continue;
         }
 
-        // Hypergeometric tail probability: P(X >= k)
-        let big_n = bg_size; // population size
-        let big_n2 = big_n - big_k; // non-successes in population
+        // Hypergeometric tail probability: P(X >= k), drawing the n query
+        // genes from a background of bg_size that holds big_k set members.
+        let (what, size) = if bg_size < big_k {
+            (format!("gene set {set_name}"), big_k)
+        } else {
+            ("the query".to_string(), n)
+        };
+        if bg_size < size {
+            return Err(BioLangError::type_error(
+                format!(
+                    "{func}() background size {bg_size} is smaller than {what} ({size} genes); \
+                     the background counts every gene that could have been picked"
+                ),
+                None,
+            ));
+        }
         let upper = n.min(big_k);
         let mut p_value = 0.0;
         for x in k..=upper {
-            p_value += bl_core::bio_core::stats_ops::hypergeometric_prob(x, big_k, big_n2, n);
+            p_value += bl_core::bio_core::stats_ops::hypergeometric_prob(x, big_k, n, bg_size);
         }
         p_value = p_value.min(1.0);
 
