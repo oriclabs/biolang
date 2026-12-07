@@ -296,9 +296,10 @@ Returns the left side if non-nil, otherwise the right:
 let depth = sample.coverage ?? 0
 let gene_name = annotation.symbol ?? annotation.id ?? "unknown"
 
-# Useful for setting defaults in pipeline parameters
-let min_qual = args.min_quality ?? 30
-let threads = args.threads ?? 4
+# Useful for optional settings in a config record
+let config = {min_quality: 30}
+let min_qual = config.min_quality ?? 20
+let threads = config.threads ?? 4
 ```
 
 ### `?.` Optional Chain

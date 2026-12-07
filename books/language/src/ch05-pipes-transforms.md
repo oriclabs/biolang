@@ -48,7 +48,7 @@ the analysis:
 read_vcf("data/variants.vcf")
   |> filter(|v| v.qual >= 30)
   |> group_by("chrom")
-  |> summarize(|chrom, rows| {n: len(rows), mean_qual: mean(col(rows, "qual"))})
+  |> summarize(|chrom, rows| {chrom: chrom, n: len(rows), mean_qual: mean(col(rows, "qual"))})
   |> sort_by(|row| -row.n)
   |> write_tsv("chrom_summary.tsv")
 ```
@@ -62,16 +62,22 @@ read-to-report workflow:
 
 ```biolang
 # Read a BAM file, compute per-chromosome alignment statistics
-read_bam("sample.sorted.bam")
+let per_chrom = read_bam("sample.sorted.bam")
   |> filter(|r| r.mapq >= 30 && !r.is_duplicate && !r.is_unmapped)
   |> group_by("chrom")
   |> summarize(|chrom, rows| {
+    chrom: chrom,
     mapped_reads: len(rows),
     mean_mapq: mean(col(rows, "mapq")),
     mean_insert: mean(col(rows, "insert_size"))
   })
   |> sort_by(|row| -row.mapped_reads)
-  |> mutate("pct", |row| row.mapped_reads / sum(col(rows, "mapped_reads")) * 100.0)
+
+# The share of all mapped reads needs the total, so it is a second step.
+# float() keeps the division from rounding down to a whole number.
+let total = sum(col(per_chrom, "mapped_reads"))
+per_chrom
+  |> mutate("pct", |row| float(row.mapped_reads) / total * 100.0)
   |> write_tsv("alignment_stats.tsv")
 ```
 

@@ -118,12 +118,12 @@ You do not have to move everything at once. `py()` and `r()` evaluate a snippet
 in a real Python or R process and bring the result back:
 
 ```biolang
-let counts = read_csv("counts.csv")
-let shrunk = r("DESeq2::lfcShrink(dds, coef=2, type='apeglm')", {dds: counts})
-let embedding = py("import scanpy as sc; sc.tl.umap(adata)", {adata: cells})
+let counts = read_csv("examples/sample-data/gene_counts.csv")
+let factors = r("DESeq2::estimateSizeFactorsForMatrix(as.matrix(counts[, -(1:2)]))", {counts: counts})
+let top = py("max(rows, key=lambda r: r['TREAT_1'])['gene_name']", {rows: counts})
 ```
 
-Bindings are a record — `{dds: counts}` — and each key becomes a variable in the
+Bindings are a record — `{counts: counts}` — and each key becomes a variable in the
 other runtime. The value of the last expression comes back, which is what a
 notebook cell does in Python and what `eval` does in R.
 

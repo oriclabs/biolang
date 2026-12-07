@@ -69,12 +69,12 @@ Each character maps to a Phred quality score. You can work with them numerically
 
 ```biolang
 let q = qual"IIIIIHHHGG"
-println(mean_phred(q)) # => 39.2
+println(mean_phred(q)) # => 39.3
 println(min_phred(q))  # => 38  (G = 38)
 println(max_phred(q))  # => 40  (I = 40)
 
 # Filter reads by mean quality
-let reads = read_fastq("data/reads.fastq")
+let reads = read_fastq("examples/sample-data/reads.fq")
 let hq_reads = reads |> filter(|r| mean_phred(r.quality) >= 30)
 ```
 
@@ -180,7 +180,8 @@ let find_orfs = |seq, min_length| {
   let in_orf = false
   let orf_start = 0
 
-  codons |> enumerate() |> each(|i, codon| {
+  for i in range(0, len(codons)) {
+    let codon = codons[i]
     if !in_orf && codon == dna"ATG" then {
       in_orf = true
       orf_start = i * 3
@@ -193,11 +194,11 @@ let find_orfs = |seq, min_length| {
       }
       in_orf = false
     }
-  })
+  }
   orfs
 }
 
-let sequences = read_fasta("data/sequences.fasta")
+let sequences = read_fasta("examples/sample-data/contigs.fa")
 
 # Search all 6 reading frames
 let all_orfs = sequences |> flat_map(|entry| {
@@ -240,7 +241,7 @@ the codon usage bias.
 # codon_usage.bl
 # Build a codon usage table from a coding sequence.
 
-let cds_records = read_fasta("data/sequences.fasta")
+let cds_records = read_fasta("examples/sample-data/contigs.fa")
 
 # Aggregate codons across all coding sequences
 let codon_list = cds_records
@@ -257,9 +258,9 @@ let total = codon_counts |> map(|c| c.count) |> sum()
 let usage_table = codon_counts
   |> map(|c| {
     ...c,
-    amino_acid: into(c.codon, "DNA") |> translate() |> str(),
-    frequency: c.count / total,
-    per_thousand: (c.count / total) * 1000.0
+    amino_acid: dna(c.codon) |> translate() |> str(),
+    frequency: float(c.count) / total,
+    per_thousand: float(c.count) / total * 1000.0
   })
   |> sort_by(|c| c.amino_acid)
 
@@ -297,7 +298,7 @@ let enzymes = [
   {name: "PstI",    site: dna"CTGCAG",  cut_offset: 5}
 ]
 
-let entry = read_fasta("data/sequences.fasta") |> first()
+let entry = read_fasta("examples/sample-data/contigs.fa") |> first()
 let seq = entry.seq
 println(f"Sequence length: {seq_len(seq)} bp\n")
 

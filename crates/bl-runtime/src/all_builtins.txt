@@ -623,6 +623,7 @@ matrix_at
 matrix_from_table
 matrix_to_table
 max
+max_phred
 mb
 mcnemar_test
 md5

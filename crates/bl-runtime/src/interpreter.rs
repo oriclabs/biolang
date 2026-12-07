@@ -1772,7 +1772,17 @@ impl Interpreter {
                 }
             }
             Expr::NullCoalesce { left, right } => {
-                let lval = self.eval_expr(left)?;
+                // `record.field ?? default`: a field the record does not have
+                // counts as nil here, as `?.` does, so a default can be given
+                // for an optional field. Only the access directly on the left
+                // is forgiven; anywhere else a missing field stays an error,
+                // which is how a misspelled one gets noticed.
+                let lval = match &left.node {
+                    Expr::Field { object, field, .. } => {
+                        self.eval_field_expr(left, object, field, &true)?
+                    }
+                    _ => self.eval_expr(left)?,
+                };
                 if matches!(lval, Value::Nil) {
                     self.eval_expr(right)
                 } else {
@@ -3743,6 +3753,9 @@ impl Interpreter {
         mut args: Vec<Value>,
         span: bl_core::span::Span,
     ) -> Result<Value> {
+        if let Some(first) = args.first_mut() {
+            *first = ranges_as_lists(std::mem::replace(first, Value::Nil));
+        }
         match name {
             // The value-taking twin of the arm in `call_hof`. The pipe and UFCS
             // paths land here with everything already evaluated, and this match
@@ -5787,7 +5800,7 @@ impl Interpreter {
                         Some(span),
                     ));
                 }
-                let list = self.eval_expr(&args[0].value)?;
+                let list = ranges_as_lists(self.eval_expr(&args[0].value)?);
                 let func = self.eval_expr(&args[1].value)?;
                 if let Value::Table(t) = &list {
                     let mut result = Vec::new();
@@ -5836,7 +5849,7 @@ impl Interpreter {
                         Some(span),
                     ));
                 }
-                let list = self.eval_expr(&args[0].value)?;
+                let list = ranges_as_lists(self.eval_expr(&args[0].value)?);
                 let func = self.eval_expr(&args[1].value)?;
                 if let Value::Table(t) = &list {
                     let columns = t.columns.clone();
@@ -5895,7 +5908,7 @@ impl Interpreter {
                         Some(span),
                     ));
                 }
-                let list = self.eval_expr(&args[0].value)?;
+                let list = ranges_as_lists(self.eval_expr(&args[0].value)?);
                 let func = self.eval_expr(&args[1].value)?;
                 match list {
                     Value::List(items) => {
@@ -5953,7 +5966,7 @@ impl Interpreter {
                         Some(span),
                     ));
                 }
-                let list = self.eval_expr(&args[0].value)?;
+                let list = ranges_as_lists(self.eval_expr(&args[0].value)?);
                 let mut items = match list {
                     Value::List(l) => l,
                     other => {
@@ -6561,5 +6574,22 @@ fn self_appending_push<'a>(name: &str, value: &'a Spanned<Expr>) -> Option<&'a S
     match &args[0].value.node {
         Expr::Ident(first) if first == name => Some(&args[1].value),
         _ => None,
+    }
+}
+
+/// A range given to `map`, `filter`, `each`, `flat_map` and the other
+/// higher-order functions is the list of its numbers, as it is in a `for`
+/// loop. `0..3 |> map(f)` used to fail with "requires List".
+fn ranges_as_lists(value: Value) -> Value {
+    match value {
+        Value::Range {
+            start,
+            end,
+            inclusive,
+        } => {
+            let stop = if inclusive { end + 1 } else { end };
+            Value::List((start..stop).map(Value::Int).collect::<Vec<_>>().into())
+        }
+        other => other,
     }
 }

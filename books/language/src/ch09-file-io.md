@@ -141,25 +141,32 @@ println("Genes in count matrix: " + str(len(gene_names)))
 
 ## Writing Files
 
-Writer functions take a list of records and an output path. The format is
-determined by the function name.
+Writer functions take the data and an output path, and the function name says
+the format. Sequence writers take the records a reader gave you; table writers
+take a table, so a list of records goes through `table()` first.
 
 ```biolang
 # Write FASTA
+let contigs = read_fasta("examples/sample-data/contigs.fa")
 let filtered = contigs |> filter(|c| len(c.seq) >= 500)
 write_fasta(filtered, "assembly_filtered.fasta")
 
 # Write FASTQ
-let trimmed = reads |> map(|r| trim_quality(r, 20, 0))
-write_fastq(trimmed, "trimmed_R1.fastq.gz")
+let reads = read_fastq("examples/sample-data/reads.fq")
+let passing = reads |> filter(|r| mean_phred(r.quality) >= 20)
+write_fastq(passing, "passing_R1.fastq.gz")
 
-# Write CSV
-let stats_table = samples |> map(|s| {
-    sample: s.id,
-    total_reads: s.read_count,
-    pct_mapped: round(s.mapped / s.read_count * 100, 2),
+# Write TSV
+let qc = [
+    {sample: "CTRL_1", total_reads: 1200000, mapped: 1110000, depth: 31.24},
+    {sample: "TREAT_1", total_reads: 980000, mapped: 902000, depth: 27.81}
+]
+let stats_table = qc |> map(|s| {
+    sample: s.sample,
+    total_reads: s.total_reads,
+    pct_mapped: round(float(s.mapped) / s.total_reads * 100, 2),
     mean_depth: round(s.depth, 1)
-})
+}) |> table()
 write_tsv(stats_table, "qc_summary.tsv")
 ```
 

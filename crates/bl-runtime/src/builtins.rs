@@ -975,6 +975,42 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                         None,
                     )),
                 },
+                // Sequences: text goes through the checking constructor, and
+                // DNA and RNA convert by transcription (T <-> U).
+                "DNA" | "dna" => match &args[0] {
+                    Value::DNA(_) => Ok(args[0].clone()),
+                    Value::RNA(s) => Ok(Value::DNA(bl_core::value::BioSequence {
+                        data: s.data.replace('U', "T").replace('u', "t"),
+                    })),
+                    Value::Str(s) => call_builtin("dna", vec![Value::Str(s.clone())]),
+                    other => Err(BioLangError::type_error(
+                        format!("cannot convert {} into DNA", other.type_of()),
+                        None,
+                    )),
+                },
+                "RNA" | "rna" => match &args[0] {
+                    Value::RNA(_) => Ok(args[0].clone()),
+                    Value::DNA(s) => Ok(Value::RNA(bl_core::value::BioSequence {
+                        data: s.data.replace('T', "U").replace('t', "u"),
+                    })),
+                    Value::Str(s) => call_builtin("rna", vec![Value::Str(s.clone())]),
+                    other => Err(BioLangError::type_error(
+                        format!("cannot convert {} into RNA", other.type_of()),
+                        None,
+                    )),
+                },
+                "Protein" | "protein" => match &args[0] {
+                    Value::Protein(_) => Ok(args[0].clone()),
+                    Value::Str(s) => call_builtin("protein", vec![Value::Str(s.clone())]),
+                    Value::DNA(_) | Value::RNA(_) => Err(BioLangError::type_error(
+                        "a nucleotide sequence becomes a protein by translation: use translate()",
+                        None,
+                    )),
+                    other => Err(BioLangError::type_error(
+                        format!("cannot convert {} into Protein", other.type_of()),
+                        None,
+                    )),
+                },
                 "Str" | "str" | "String" => Ok(Value::Str(format!("{}", args[0]))),
                 "Int" | "int" => match &args[0] {
                     Value::Int(_) => Ok(args[0].clone()),
@@ -1807,6 +1843,33 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             Ok(Value::List((result).into()))
         }
         "chunk" => {
+            // A sequence splits into pieces of the same kind (codons from DNA),
+            // the last one short when the length is not a multiple of size.
+            let pieces = |text: &str| -> Result<Vec<String>> {
+                let size = require_int(&args[1], "chunk")?;
+                if size <= 0 {
+                    return Err(BioLangError::runtime(
+                        ErrorKind::TypeError,
+                        "chunk() size must be > 0",
+                        None,
+                    ));
+                }
+                let chars: Vec<char> = text.chars().collect();
+                Ok(chars.chunks(size as usize).map(|c| c.iter().collect()).collect())
+            };
+            let sequence = |data: String| bl_core::value::BioSequence { data };
+            let split: Option<Vec<Value>> = match &args[0] {
+                Value::DNA(s) => Some(pieces(&s.data)?.into_iter().map(|p| Value::DNA(sequence(p))).collect()),
+                Value::RNA(s) => Some(pieces(&s.data)?.into_iter().map(|p| Value::RNA(sequence(p))).collect()),
+                Value::Protein(s) => {
+                    Some(pieces(&s.data)?.into_iter().map(|p| Value::Protein(sequence(p))).collect())
+                }
+                Value::Str(s) => Some(pieces(s)?.into_iter().map(Value::Str).collect()),
+                _ => None,
+            };
+            if let Some(split) = split {
+                return Ok(Value::List(split.into()));
+            }
             let owned;
             let items = match &args[0] {
                 Value::List(l) => l,
@@ -1816,7 +1879,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                 }
                 other => {
                     return Err(BioLangError::type_error(
-                        format!("chunk() requires List or Table, got {}", other.type_of()),
+                        format!("chunk() requires a List, Table, sequence or Str, got {}", other.type_of()),
                         None,
                     ))
                 }

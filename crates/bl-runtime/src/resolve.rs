@@ -340,8 +340,12 @@ impl Checker<'_> {
             Stmt::Expr(expr)
             | Stmt::Yield(expr)
             | Stmt::Defer(expr)
-            | Stmt::Return(Some(expr))
-            | Stmt::Stage { expr, .. } => self.count_bindings_in_expr(expr),
+            | Stmt::Return(Some(expr)) => self.count_bindings_in_expr(expr),
+            // A stage's name holds its result for the stages after it.
+            Stmt::Stage { name, expr } => {
+                self.count(name);
+                self.count_bindings_in_expr(expr);
+            }
             Stmt::IndexAssign { index, value, .. } => {
                 self.count_bindings_in_expr(index);
                 self.count_bindings_in_expr(value);
@@ -475,8 +479,11 @@ impl Checker<'_> {
             Stmt::Expr(expr)
             | Stmt::Yield(expr)
             | Stmt::Defer(expr)
-            | Stmt::Return(Some(expr))
-            | Stmt::Stage { expr, .. } => self.collect_expr(expr, scope),
+            | Stmt::Return(Some(expr)) => self.collect_expr(expr, scope),
+            Stmt::Stage { name, expr } => {
+                add(name, scope);
+                self.collect_expr(expr, scope);
+            }
             Stmt::Assert { condition, message } => {
                 self.collect_expr(condition, scope);
                 if let Some(message) = message {

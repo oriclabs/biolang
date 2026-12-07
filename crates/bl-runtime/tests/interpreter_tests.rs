@@ -3837,3 +3837,28 @@ fn test_not_negates_the_whole_comparison() {
     // `!` stays a tight prefix.
     assert_eq!(eval("!false == false"), Value::Bool(false));
 }
+
+// `record.field ?? default` gives the default when the record has no such
+// field, as the book's `??` section shows (`sample.coverage ?? 0`). Only the
+// access directly on the left of `??` is forgiven: a missing field anywhere
+// else is still an error, so typos are still caught.
+#[test]
+fn test_null_coalesce_supplies_a_default_for_a_missing_field() {
+    assert_eq!(eval("let r = {a: 1}\nr.b ?? 2"), Value::Int(2));
+    assert_eq!(eval("let r = {a: 1}\nr.a ?? 2"), Value::Int(1));
+    assert_eq!(eval("let r = {a: nil}\nr.a ?? 3"), Value::Int(3));
+    assert_eq!(eval("let r = {a: {}}\nr.a.b ?? 4"), Value::Int(4));
+    assert!(eval_err("let r = {a: 1}\nr.b"));
+    assert!(eval_err("let r = {a: 1}\nr.b + 1 ?? 2"));
+}
+
+// Higher-order functions take a range as the list of its numbers, as a for
+// loop does.
+#[test]
+fn test_higher_order_functions_take_a_range() {
+    assert_eq!(eval("str(0..3 |> map(|x| x * 2))"), Value::Str("[0, 2, 4]".into()));
+    assert_eq!(eval("str(map(1..=3, |x| x + 1))"), Value::Str("[2, 3, 4]".into()));
+    assert_eq!(eval("str(0..3 |> flat_map(|x| [x, x]))"), Value::Str("[0, 0, 1, 1, 2, 2]".into()));
+    assert_eq!(eval("str(filter(0..6, |x| x % 2 == 0))"), Value::Str("[0, 2, 4]".into()));
+    assert_eq!(eval("reduce(1..=4, |a, b| a * b)"), Value::Int(24));
+}

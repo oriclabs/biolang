@@ -126,23 +126,23 @@ println("Wrote " + str(file_num) + " chunk files")
 
 ## Window Operations
 
-`window` creates a sliding window over a list (or materialized portion of a
-stream). This is essential for computing positional statistics across a genome.
+`window(list, size)` slides over a list (or a materialized portion of a
+stream) one item at a time. For positional statistics across a sequence,
+`windows(seq, size, step)` steps through it and gives one record per window,
+with its `pos`, `end` and `seq`:
 
 ```biolang
 # Sliding window GC content
-read_fasta("data/sequences.fasta") |> first() |> |r| r.seq |> into sequence
-let win_size = 1000
-let step = 500
+let contig = read_fasta("examples/sample-data/contigs.fa") |> first()
+let win_size = 200
+let step = 100
 
-let gc_track = window(sequence, win_size)
-  |> enumerate()
-  |> map(|pair| {
-       pos: pair[0] * step,
-       gc: gc_content(pair[1]),
-     })
+let gc_track = windows(contig.seq, win_size, step)
+  |> table()
+  |> mutate("gc", |w| gc_content(w.seq))
+  |> select("pos", "end", "gc")
 
-gc_track |> write_tsv("chr1_gc_content.tsv")
+gc_track |> write_tsv("contig_gc_content.tsv")
 ```
 
 For windowed operations on streams (where you cannot look back), use

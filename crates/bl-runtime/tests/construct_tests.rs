@@ -2964,3 +2964,54 @@ fn test_table_column_order_is_the_same_on_every_run() {
     }
     assert_eq!(first, "[wt, ko, oe]");
 }
+
+// JSON keeps the order fields and columns were written in, so a table sent
+// to R or Python, or written with write_json, has its columns in order.
+#[test]
+fn json_keeps_written_field_and_column_order() {
+    let source = r#"json_stringify(table({gene: ["TP53"], b: [1], a: [2]})) + json_stringify({z: 1, y: 2})"#;
+    let tokens = bl_lexer::Lexer::new(source).tokenize().unwrap();
+    let program = bl_parser::Parser::new(tokens).parse().unwrap().program;
+    let value = bl_runtime::Interpreter::new().run(&program).unwrap();
+    let bl_core::value::Value::Str(text) = value else { panic!("{value:?}") };
+    let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+    assert_eq!(compact, r#"[{"gene":"TP53","b":1,"a":2}]{"z":1,"y":2}"#);
+}
+
+#[test]
+fn test_max_phred_is_the_best_base() {
+    assert_eq!(eval("max_phred(qual\"IIIIIHHHGG\")"), bl_core::value::Value::Int(40));
+    assert_eq!(eval("max_phred(\"I!I\")"), bl_core::value::Value::Int(40));
+}
+
+// chunk() on a sequence splits it into pieces of the same kind: codons from
+// DNA, with a short last piece when the length is not a multiple.
+#[test]
+fn test_chunk_splits_a_sequence_into_codons() {
+    assert_eq!(
+        eval("str(dna\"ATGCGCATAG\" |> chunk(3))"),
+        bl_core::value::Value::Str("[DNA(ATG), DNA(CGC), DNA(ATA), DNA(G)]".into())
+    );
+    assert_eq!(
+        eval("len(\"ABCDEFG\" |> chunk(2))"),
+        bl_core::value::Value::Int(4)
+    );
+    assert_eq!(
+        eval("type((protein\"MKVL\" |> chunk(2))[0])"),
+        bl_core::value::Value::Str("Protein".into())
+    );
+}
+
+// into() converts to the sequence types, as the type-coercion section shows.
+#[test]
+fn test_into_converts_to_sequence_types() {
+    assert_eq!(eval("type(into(\"ATCG\", \"DNA\"))"), Value::Str("DNA".into()));
+    assert_eq!(eval("str(into(dna\"ATCGATCG\", \"RNA\"))"), Value::Str("AUCGAUCG".into()));
+    assert_eq!(eval("str(into(rna\"AUCG\", \"DNA\"))"), Value::Str("ATCG".into()));
+    assert_eq!(eval("type(into(\"MKVL\", \"Protein\"))"), Value::Str("Protein".into()));
+    // DNA to protein is translation, not a conversion: say so.
+    let tokens = Lexer::new("into(dna\"ATG\", \"Protein\")").tokenize().unwrap();
+    let program = Parser::new(tokens).parse().unwrap().program;
+    let message = Interpreter::new().run(&program).unwrap_err().message;
+    assert!(message.contains("translate"), "{message}");
+}

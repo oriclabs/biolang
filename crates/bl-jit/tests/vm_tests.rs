@@ -987,3 +987,22 @@ fn test_vm_formula() {
     };
     run_program(&program).unwrap();
 }
+
+// Matches the interpreter: `record.missing ?? default` is the default.
+#[test]
+fn test_vm_null_coalesce_defaults_a_missing_field() {
+    let program = Program {
+        stmts: vec![s(Stmt::Return(Some(s(Expr::NullCoalesce {
+            left: Box::new(s(Expr::Field {
+                object: Box::new(s(Expr::Record(vec![RecordEntry::Field(
+                    "x".to_string(),
+                    s(Expr::Int(42)),
+                )]))),
+                field: "missing".to_string(),
+                optional: false,
+            })),
+            right: Box::new(s(Expr::Int(7))),
+        }))))],
+    };
+    assert_eq!(run_program(&program).unwrap(), Value::Int(7));
+}

@@ -264,15 +264,18 @@ bl run gc_analysis.bl
 Pass arguments to a script:
 
 ```bash
-bl run qc_report.bl -- --input sample.fastq.gz --min-quality 20
+bl run qc_report.bl --param input=sample.fastq.gz --param min_quality=20
 ```
 
-Arguments are available inside the script via the `args` record:
+Inside the script, `run_param(name, default)` reads each one, or gives the
+default when it was not passed. Values arrive typed: `20` is an Int, `true` a
+Bool, and anything else a string. With `--record`, the parameters are written
+into the run record, so the run can be repeated exactly.
 
 ```biolang
 # qc_report.bl
-let input_file = args.input
-let min_qual = into(args.min_quality ?? "20", "Int")
+let input_file = run_param("input", "examples/sample-data/reads.fq")
+let min_qual = run_param("min_quality", 20)
 
 let reads = read_fastq(input_file)
   |> filter(|r| mean_phred(r.quality) >= min_qual)

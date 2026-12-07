@@ -253,3 +253,10 @@ fn a_one_letter_name_gets_no_guess() {
     assert_eq!(found.len(), 1, "{found:?}");
     assert!(!found[0].message.contains("did you mean"), "{}", found[0].message);
 }
+
+// A stage's name is bound to its result for the stages after it.
+#[test]
+fn a_later_stage_can_use_an_earlier_stage_by_name() {
+    assert!(findings("pipeline p {\n  stage a -> 1\n  stage b -> a + 1\n}\nprintln(p)\n").is_empty());
+    assert_eq!(errors("pipeline p {\n  stage a -> 1\n  stage b -> c + 1\n}\n").len(), 1);
+}

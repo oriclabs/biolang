@@ -29,7 +29,7 @@ The result is a list of records. You can pipe it through any BioLang operation:
 
 ```biolang
 # Show names and star counts, sorted by popularity
-nfcore_list(sort_by: "stars")
+nfcore_list("stars")
   |> each |p| { name: p.name, stars: p.stars }
 ```
 
@@ -38,7 +38,7 @@ where you want a quick overview rather than the full catalog:
 
 ```biolang
 # Top 10 pipelines by most recent release date
-nfcore_list(sort_by: "release", limit: 10)
+nfcore_list("release", 10)
   |> each |p| { name: p.name, updated: p.updated }
 ```
 
@@ -284,7 +284,7 @@ index from the full nf-core catalog.
 
 ```biolang
 # Fetch all pipelines
-let all_pipelines = nfcore_list(sort_by: "stars")
+let all_pipelines = nfcore_list("stars")
 
 # Build a topic-to-pipeline mapping
 # Flatten: for each pipeline, emit one record per topic tag
@@ -315,7 +315,7 @@ feed into a lab notebook:
 let header = "name\tstars\ttopics\tlatest_release"
 println(header)
 
-nfcore_list(sort_by: "stars", limit: 20)
+nfcore_list("stars", 20)
   |>> each |p| {
     let latest = nfcore_releases(p.name) |> first
     let tag = if latest != nil then latest.tag else "unreleased"

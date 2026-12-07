@@ -163,6 +163,7 @@ pub fn stats_builtin_list() -> Vec<(&'static str, Arity)> {
         ("cox_ph", Arity::Exact(3)),
         ("mean_phred", Arity::Exact(1)),
         ("min_phred", Arity::Exact(1)),
+        ("max_phred", Arity::Exact(1)),
         ("error_rate", Arity::Exact(1)),
         ("trim_quality", Arity::Exact(2)),
         ("ode_solve", Arity::Exact(3)),
@@ -359,6 +360,7 @@ pub fn is_stats_builtin(name: &str) -> bool {
             | "cox_ph"
             | "mean_phred"
             | "min_phred"
+            | "max_phred"
             | "error_rate"
             | "trim_quality"
             | "ode_solve"
@@ -557,6 +559,7 @@ pub fn call_stats_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         "cox_ph" => builtin_cox_ph(args),
         "mean_phred" => builtin_mean_phred(args),
         "min_phred" => builtin_min_phred(args),
+        "max_phred" => builtin_max_phred(args),
         "error_rate" => builtin_error_rate(args),
         "trim_quality" => builtin_trim_quality(args),
         "nls" => Err(BioLangError::runtime(
@@ -3380,6 +3383,19 @@ fn builtin_min_phred(args: Vec<Value>) -> Result<Value> {
         }
         _ => Err(BioLangError::type_error(
             "min_phred() requires Quality or Str value",
+            None,
+        )),
+    }
+}
+
+/// The best base's Phred score: the counterpart of `min_phred`.
+fn builtin_max_phred(args: Vec<Value>) -> Result<Value> {
+    let best = |scores: &[u8]| scores.iter().copied().max().unwrap_or(0) as i64;
+    match &args[0] {
+        Value::Quality(scores) => Ok(Value::Int(best(scores))),
+        Value::Str(s) => Ok(Value::Int(best(&str_to_phred(s)))),
+        _ => Err(BioLangError::type_error(
+            "max_phred() requires Quality or Str value",
             None,
         )),
     }

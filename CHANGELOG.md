@@ -48,6 +48,14 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `filter`, `push`, `sort_by`, `plot` and about forty more had help that said only
   "BioLang core builtin." or gave argument names `arg1`, `arg2`.
 
+- **Smaller additions the book already promised.** `record.field ?? default` gives the
+  default when the record has no such field (only the access directly left of `??` is
+  forgiven, so misspelled fields elsewhere are still errors). `map`, `filter`, `flat_map`,
+  `reduce` and the other higher-order functions take a range as its list of numbers.
+  `chunk(seq, 3)` splits a DNA, RNA, protein or string into pieces (codons). `into(x,
+  "DNA")`, `"RNA"` and `"Protein"` convert text and transcribe between DNA and RNA.
+  `max_phred` joins `min_phred`.
+
 ### Changed
 
 - **Table columns keep the order you wrote them in.** `table({sample_id: ..., condition:
@@ -74,6 +82,18 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   missing values. Text a script prints is never coloured, and piped output is plain.
 
 ### Fixed
+
+- **JSON keeps the order fields were written in.** `json_stringify`, `write_json` and the
+  `r()`/`py()` bridges sorted keys, so a table reached R with its columns alphabetised and
+  `counts[, -(1:2)]` dropped the wrong ones.
+- **`bl check` knows a pipeline stage's name.** A stage using an earlier stage's result
+  (`stage b -> a + 1`) was reported as an undefined name.
+- **Book examples that did not run.** Command-line values now use `--param` and
+  `run_param()` (ch01); the R/Python bridge example runs against real R and Python
+  (ch00b); per-chromosome summaries keep the chromosome and no longer divide whole numbers
+  (ch05); the file-writing, sliding-window, ORF-finder and codon-usage examples read the
+  bundled sample data and run (ch02, ch09, ch16); `nfcore_list` takes positional
+  arguments (ch12); and the quality example's mean is 39.3, not 39.2.
 
 - **`pca`'s `explained_variance_ratio` is each component's share of the total variance**, as
   R's `summary(prcomp())` and scikit-learn report it. It was the share of the components

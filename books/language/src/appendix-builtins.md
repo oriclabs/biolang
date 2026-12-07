@@ -196,7 +196,7 @@ sample sheets, variant tables, and expression matrices.
 
 | Builtin | Description |
 |---|---|
-| `table(data) -> Table` | Create a table from a list of records, or from a record of columns. Columns are ordered by name, not as written |
+| `table(data) -> Table` | Create a table from a list of records, or from a record of columns. Columns keep the order they were written in |
 | `select(tbl, ...cols) -> Table` | Pick columns by name |
 | `mutate(tbl, name, fn) -> Table` | Add or transform a column |
 | `summarize(grouped, \|key, rows\| {...}) -> Table` | Aggregate grouped data via closure |
@@ -216,7 +216,7 @@ sample sheets, variant tables, and expression matrices.
 # Example: summarize variant counts per chromosome
 read_tsv("variants.tsv")
   |> group_by("chrom")
-  |> summarize(|chrom, rows| {count: len(rows), mean_qual: mean(col(rows, "quality"))})
+  |> summarize(|chrom, rows| {chrom: chrom, count: len(rows), mean_qual: mean(col(rows, "quality"))})
   |> write_tsv("chrom_summary.tsv")
 ```
 
