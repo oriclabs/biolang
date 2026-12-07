@@ -11,7 +11,7 @@ solver so these analyses live alongside your data processing code.
 All descriptive stats operate on lists of numbers.
 
 ```biolang
-let coverage = tsv("sample_depth.tsv") |> col("depth")
+let coverage = read_tsv("sample_depth.tsv") |> col("depth")
 
 let summary = {
   mean: mean(coverage),
@@ -36,8 +36,8 @@ with a warning.
 Compare expression levels between two conditions.
 
 ```biolang
-let tumor = tsv("expr.tsv") |> filter(|r| r.group == "tumor") |> col("BRCA1")
-let normal = tsv("expr.tsv") |> filter(|r| r.group == "normal") |> col("BRCA1")
+let tumor = read_tsv("expr.tsv") |> filter(|r| r.group == "tumor") |> col("BRCA1")
+let normal = read_tsv("expr.tsv") |> filter(|r| r.group == "normal") |> col("BRCA1")
 
 let result = ttest(tumor, normal, {variance: "welch"})
 # result includes method, statistic, p_value, df, mean_diff,
@@ -98,10 +98,10 @@ if result.pvalue > 0.05 then
 Compare expression across multiple tissue types.
 
 ```biolang
-let brain = tsv("expr.tsv") |> filter(|r| r.tissue == "brain") |> col("TP53")
-let liver = tsv("expr.tsv") |> filter(|r| r.tissue == "liver") |> col("TP53")
-let lung = tsv("expr.tsv") |> filter(|r| r.tissue == "lung") |> col("TP53")
-let kidney = tsv("expr.tsv") |> filter(|r| r.tissue == "kidney") |> col("TP53")
+let brain = read_tsv("expr.tsv") |> filter(|r| r.tissue == "brain") |> col("TP53")
+let liver = read_tsv("expr.tsv") |> filter(|r| r.tissue == "liver") |> col("TP53")
+let lung = read_tsv("expr.tsv") |> filter(|r| r.tissue == "lung") |> col("TP53")
+let kidney = read_tsv("expr.tsv") |> filter(|r| r.tissue == "kidney") |> col("TP53")
 
 let groups = [brain, liver, lung, kidney]
 
@@ -267,7 +267,7 @@ When testing thousands of genes, you must correct for multiple comparisons.
 Benjamini-Yekutieli (BY) methods.
 
 ```biolang
-let genes = tsv("gene_expression.tsv")
+let genes = read_tsv("gene_expression.tsv")
 let gene_names = genes |> col("gene_name")
 let tumor_cols = columns(genes) |> filter(|c| starts_with(c, "tumor_"))
 let normal_cols = columns(genes) |> filter(|c| starts_with(c, "normal_"))
@@ -294,7 +294,7 @@ println(str(len(significant)) + " genes significant at FDR < 0.05")
 Compute Pearson or Spearman correlation between expression profiles.
 
 ```biolang
-let expr = tsv("tpm_matrix.tsv")
+let expr = read_tsv("tpm_matrix.tsv")
 let gene_a = expr |> col("EGFR")
 let gene_b = expr |> col("ERBB2")
 
@@ -310,7 +310,7 @@ let spearman = spearman(gene_a, gene_b)
 Fit a linear model to predict expression from covariates.
 
 ```biolang
-let data = tsv("sample_metadata.tsv")
+let data = read_tsv("sample_metadata.tsv")
 let model = lm(~gene_expr ~ age + batch_id, data)
 # model => {
 #   coefficients: [5.2, 0.03, -1.1],
@@ -441,8 +441,8 @@ each time point.
 Run t-tests across all genes and correct for multiple testing.
 
 ```biolang
-let expr = tsv("counts_normalized.tsv")
-let metadata = tsv("sample_info.tsv")
+let expr = read_tsv("counts_normalized.tsv")
+let metadata = read_tsv("sample_info.tsv")
 
 let case_ids = metadata |> filter(|r| r.condition == "treated") |> col("sample_id")
 let ctrl_ids = metadata |> filter(|r| r.condition == "control") |> col("sample_id")
@@ -474,7 +474,7 @@ de_genes |> write_tsv("de_results.tsv")
 Use the covariance matrix eigendecomposition to project samples into PC space.
 
 ```biolang
-let expr = tsv("tpm_matrix.tsv")
+let expr = read_tsv("tpm_matrix.tsv")
 let sample_ids = expr |> columns() |> filter(|n| n != "gene_id")
 let n_genes = len(expr)
 let n_samples = len(sample_ids)
@@ -564,7 +564,7 @@ Simulate genotype frequencies and test for equilibrium across loci.
 ```text
 # Conceptual or diagnostic example; not directly executable.
 # Observed genotype counts at 50 SNP loci
-let loci = tsv("genotype_counts.tsv")
+let loci = read_tsv("genotype_counts.tsv")
 # columns: locus, AA, Aa, aa
 
 let hwe_results = loci |> map(|loc| {

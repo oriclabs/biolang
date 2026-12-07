@@ -330,7 +330,7 @@ let defaults = {
   reference: "GRCh38"
 }
 
-let raw_sheet = csv("sample_sheet.csv")
+let raw_sheet = read_csv("sample_sheet.csv")
 
 let registry = raw_sheet |> map(|row| {
   ...defaults,
