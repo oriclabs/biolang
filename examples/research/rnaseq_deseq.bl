@@ -7,13 +7,18 @@
 # ── 1. Sample Metadata ───────────────────────────────────────────────────────
 println("=== 1. Sample Metadata ===")
 
-let samples = table(
+let samples = table({
   sample_id:  ["CTL_1", "CTL_2", "CTL_3", "TRT_1", "TRT_2", "TRT_3"],
   condition:  ["control", "control", "control", "treated", "treated", "treated"],
   replicate:  [1, 2, 3, 1, 2, 3],
   cell_line:  ["HCT116", "HCT116", "HCT116", "HCT116", "HCT116", "HCT116"],
   batch:      ["A", "A", "B", "A", "B", "B"]
-)
+})
+
+# Row order is kept, so these lists line up with the count matrix columns.
+let sample_ids = col_values(samples, "sample_id")
+let conditions = col_values(samples, "condition")
+let n_samples = len(sample_ids)
 
 println(f"Samples loaded: {len(samples)} total")
 
@@ -24,11 +29,10 @@ println("=== 2. Raw Count Matrix ===")
 
 let genes = ["TP53", "MYC", "BRCA1", "GAPDH", "ACTB",
              "CDK2", "BCL2", "BAX", "EGFR", "VEGFA", "HIF1A", "MDM2"]
+let n_genes = len(genes)
 
-let raw_counts = matrix(
-  rows: genes,
-  cols: samples.sample_id,
-  data: [
+# One row per gene in `genes`, one column per sample in `samples`.
+let raw_counts = matrix([
     # TP53   - moderate baseline, upregulated by Nutlin-3a stabilization
     [  820,   780,   850,  3200,  3450,  3100],
     # MYC    - oncogene, repressed upon p53 activation
@@ -53,60 +57,82 @@ let raw_counts = matrix(
     [ 1800,  1750,  1850,  1500,  1400,  1600],
     # MDM2   - p53 negative regulator, strongly induced (negative feedback)
     [  600,   650,   580,  4500,  4200,  4700]
-  ]
-)
+])
 
-println(f"Count matrix: {len(genes)} genes x {len(samples)} samples")
+println(f"Count matrix: {n_genes} genes x {n_samples} samples")
 
 # ── 3. CPM Normalization ────────────────────────────────────────────────────
 println("=== 3. CPM Normalization ===")
 
-let lib_sizes = raw_counts
-  |> map(|col| col |> sum())
+# Library size = total reads in each sample, i.e. each column of the matrix.
+let lib_sizes = col_sums(raw_counts)
 
-let cpm_matrix = raw_counts
-  |> map(|col, i| col |> map(|count| count / lib_sizes[i] * 1_000_000))
+# CPM: divide every count by its own sample's library size, scale to a million.
+let cpm_rows = range(0, n_genes) |> map(|g| {
+  let counts = row(raw_counts, g)
+  range(0, n_samples) |> map(|s| counts[s] / lib_sizes[s] * 1_000_000)
+})
+let cpm_matrix = matrix(cpm_rows)
 
-println(f"Library sizes (millions): {lib_sizes |> map(|s| s / 1_000_000)}")
+# The same values as a long table (one row per gene and sample), and pivoted
+# wide with one column per sample, the shape diff_expr and the plots read.
+let cpm_long = range(0, n_genes) |> flat_map(|g|
+  range(0, n_samples) |> map(|s| {
+    gene: genes[g],
+    sample: sample_ids[s],
+    condition: conditions[s],
+    cpm: cpm_rows[g][s],
+    log_cpm: log2(cpm_rows[g][s] + 1)
+  }))
+
+let cpm_table = table(cpm_long)
+  |> select("gene", "sample", "cpm")
+  |> pivot_wider("sample", "cpm")
+  |> select("gene", "CTL_1", "CTL_2", "CTL_3", "TRT_1", "TRT_2", "TRT_3")
+
+println(f"Library sizes (millions): {lib_sizes |> map(|s| round(s / 1_000_000, 4))}")
+println(f"CPM matrix: {dim(cpm_matrix)}")
 
 # ── 4. Differential Expression Testing ──────────────────────────────────────
-# Split into control and treated matrices, run statistical test
+# Label each sample column control (0) or treated (1), run statistical test.
+# diff_expr does not normalise, so it gets CPM rather than raw counts: with raw
+# counts, a deeper-sequenced sample would look like up-regulation.
 println("=== 4. Differential Expression Testing ===")
 
-let control_idx = [0, 1, 2]
-let treated_idx = [3, 4, 5]
+let groups = conditions |> map(|c| if c == "treated" { 1 } else { 0 })
 
-let control_matrix = raw_counts |> map(|col, i| if contains(control_idx, i) { col } else { nil }) |> filter(|col| col != nil)
-let treated_matrix = raw_counts |> map(|col, i| if contains(treated_idx, i) { col } else { nil }) |> filter(|col| col != nil)
-
-let de_results = diff_expr(control_matrix, treated_matrix)
+let de_results = diff_expr(cpm_table, groups)
 
 println(f"DE test complete: {len(de_results)} genes tested")
 
 # ── 5. Log2 Fold Change Calculation ─────────────────────────────────────────
 println("=== 5. Log2 Fold Change Calculation ===")
 
+# diff_expr already reports log2fc; recomputing it shows what it means:
+# treated (mean_b) over control (mean_a), with a pseudocount of 1 CPM.
 let de_results = de_results
-  |> mutate("log2fc", |row| log2(row.mean_b / row.mean_a))
+  |> mutate("log2fc", |row| log2((row.mean_b + 1) / (row.mean_a + 1)))
 
-println("Result: log2FC computed for", len(de_results), "genes")
+println(f"Result: log2FC computed for {len(de_results)} genes")
 
 # ── 6. Multiple Testing Correction (Benjamini-Hochberg) ─────────────────────
 println("=== 6. Multiple Testing Correction (BH) ===")
 
-let pvalues = de_results |> map(|row| row.pvalue)
+let pvalues = col_values(de_results, "pvalue")
 let adjusted = p_adjust(pvalues, "bh")
 
+# p_adjust returns the adjusted values in row order: put them in as the padj column.
 let de_results = de_results
-  |> mutate("padj", |row, i| adjusted[i])
+  |> drop_cols("padj")
+  |> bind_cols(table({padj: adjusted}))
 
 # Sort by adjusted p-value
-let de_results = de_results
-  |> sort(|a, b| a.padj - b.padj)
+let de_results = de_results |> arrange("padj")
 
 println("Top hits by adjusted p-value:")
-de_results |> filter(|row| row.padj < 0.05)
-  |> map(|row| println(f"  {row.gene}\tlog2FC={row.log2fc:.2}\tpadj={row.padj:.2e}"))
+for row in de_results |> filter(|row| row.padj < 0.05) {
+  println(f"  {row.gene}\tlog2FC={row.log2fc:.2}\tpadj={row.padj:.2e}")
+}
 
 # ── 7. Filter Significant Genes ─────────────────────────────────────────────
 # Thresholds: padj < 0.05 and |log2FC| > 1
@@ -133,87 +159,125 @@ let gene_sets = {
   DNA_REPAIR:     ["BRCA1", "BRCA2", "ATM", "ATR", "RAD51", "TP53", "CHEK2"]
 }
 
+# Enrichment is judged against the genes that were measured (the background),
+# so each set is cut down to its measured members first.
+let measured_sets = keys(gene_sets) |> map(|name| {
+  name: name,
+  genes: gene_sets[name] |> filter(|g| contains(genes, g))
+})
+
 # Over-representation analysis on significant gene list
 let sig_gene_list = sig_genes |> map(|row| row.gene)
 
-let ora_results = ora(sig_gene_list, gene_sets, genes)
+# ora(query genes, gene sets, background size)
+let ora_results = ora(sig_gene_list, measured_sets, n_genes)
 
 println("\nORA Results:")
-ora_results |> map(|row| println(f"  {row.term}\tp={row.pvalue:.4f}\toverlap={row.overlap}"))
+for row in ora_results {
+  println(f"  {row.term}\tp={row.p_value:.4f}\toverlap={row.overlap}")
+}
 
 # GSEA on full ranked list (ranked by signed -log10 p-value)
 let ranked_genes = de_results
-  |> mutate("rank_score", |row| -log2(row.pvalue) * (row.log2fc |> sign()))
-  |> sort(|a, b| b.rank_score - a.rank_score)
+  |> mutate("score", |row| -log10(row.pvalue) * sign(row.log2fc))
+  |> arrange("-score")
 
-let gsea_results = gsea(ranked_genes |> select("gene", "rank_score"), gene_sets, 1000)
+# gsea reads the `gene` and `score` columns; its permutation seed is fixed by
+# default, so reruns give the same p-values.
+let gsea_results = gsea(ranked_genes |> select("gene", "score"), measured_sets)
 
 println("\nGSEA Results:")
-gsea_results |> map(|row| println(f"  {row.term}\tNES={row.nes:.3f}\tpadj={row.padj:.4f}"))
-println("Result:", len(ora_results), "ORA terms,", len(gsea_results), "GSEA terms")
+for row in gsea_results {
+  println(f"  {row.term}\tNES={row.nes:.3f}\tFDR={row.fdr:.4f}")
+}
+println(f"Result: {len(ora_results)} ORA terms, {len(gsea_results)} GSEA terms")
 
 # ── 9. Visualizations ───────────────────────────────────────────────────────
 println("=== 9. Visualizations ===")
 
+mkdir("output")
+
 # Volcano plot: log2FC vs -log10(padj)
 let vol = volcano(de_results, {
-  x: "log2fc",
-  y: "padj",
-  label: "gene",
+  fc: "log2fc",
+  p: "padj",
   title: "Nutlin-3a Treatment: Volcano Plot",
-  fc_cutoff: 1.0,
-  pval_cutoff: 0.05
+  fc_threshold: 1.0,
+  p_threshold: 0.05
 })
 vol |> save_svg("output/volcano_nutlin3a.svg")
 
 # Heatmap of significant genes across all samples
-# Filter matrix to significant genes by index
-let sig_indices = range(0, len(genes)) |> filter(|i| contains(sig_gene_list, genes[i]))
-let sig_cpm = matrix(sig_indices |> map(|i| cpm_matrix[i]))
-let hm = clustered_heatmap({
-  data: sig_cpm,
+# log2(CPM + 1), scaled per gene (row z-score) so genes of different
+# abundance share one colour scale
+let sig_z = cpm_long
+  |> filter(|r| contains(sig_gene_list, r.gene))
+  |> group_by("gene")
+let sig_z_long = keys(sig_z) |> flat_map(|gene| {
+  let rows = sig_z[gene]
+  let logs = rows |> map(|r| r.log_cpm)
+  let mu = mean(logs)
+  let sd = stdev(logs)
+  rows |> map(|r| {gene: gene, sample: r.sample, z: (r.log_cpm - mu) / sd})
+})
+let sig_z_table = table(sig_z_long)
+  |> pivot_wider("sample", "z")
+  |> select("gene", "CTL_1", "CTL_2", "CTL_3", "TRT_1", "TRT_2", "TRT_3")
+
+let hm = clustered_heatmap(sig_z_table, {
   title: "Significant DE Genes (padj<0.05, |log2FC|>1)",
-  cluster_rows: true,
-  cluster_cols: true,
-  scale: "row"
+  order: "hierarchical",
+  legend_title: "row z-score"
 })
 hm |> save_svg("output/heatmap_sig_genes.svg")
 
-# PCA of all samples using top variable genes
-let pca = pca_plot({
-  data: cpm_matrix,
+# PCA of all samples: one row per sample, one column per gene's log2(CPM + 1)
+let pca_input = table(cpm_long)
+  |> select("sample", "condition", "gene", "log_cpm")
+  |> pivot_wider("gene", "log_cpm")
+let pca = pca_plot(pca_input, {
   title: "PCA: Control vs Nutlin-3a Treated",
-  color_by: samples.condition,
-  labels: samples.sample_id,
-  n_components: 2
+  color: "condition",
+  labels: true
 })
 pca |> save_svg("output/pca_samples.svg")
 
 # Venn diagram: upregulated vs apoptosis pathway
 let venn_plot = venn({
-  data: {
-    A: up_genes,
-    B: gene_sets.APOPTOSIS
-  },
-  labels: ["Upregulated", "Apoptosis Pathway"],
+  Upregulated: up_genes,
+  Apoptosis_Pathway: gene_sets.APOPTOSIS
+}, {
   title: "Overlap: Upregulated Genes and Apoptosis"
 })
 venn_plot |> save_svg("output/venn_up_apoptosis.svg")
 println("Result: 4 plots saved to output/")
 
 # ── 10. Pathway Database Queries ────────────────────────────────────────────
+# Online lookups: each is optional, so the analysis still finishes offline.
 println("=== 10. Pathway Database Queries ===")
 
-let tp53_pathways = reactome_pathways("TP53")
-println(f"\nTP53 Reactome pathways: {len(tp53_pathways)}")
-tp53_pathways
-  |> filter(|p| p.species == "Homo sapiens")
-  |> sort(|a, b| a.pvalue - b.pvalue)
-  |> map(|p| println(f"  {p.pathway_id}: {p.name}"))
+try {
+  let tp53_pathways = reactome_pathways("TP53")
+  println(f"\nTP53 Reactome pathways: {len(tp53_pathways)}")
+  let human = tp53_pathways
+    |> filter(|p| p.species == "Homo sapiens")
+    |> sort_by(|p| p.name)
+  for p in human |> take(10) {
+    println(f"  {p.id}: {p.name}")
+  }
+} catch e {
+  println(f"  skipped: Reactome lookup failed ({e})")
+}
 
-let apoptosis_kegg = kegg_find("pathway", "apoptosis")
-println("\nKEGG apoptosis pathways:")
-apoptosis_kegg |> map(|entry| println(f"  {entry.id}: {entry.description}"))
+try {
+  let apoptosis_kegg = kegg_find("pathway", "apoptosis")
+  println("\nKEGG apoptosis pathways:")
+  for entry in apoptosis_kegg {
+    println(f"  {entry.id}: {entry.description}")
+  }
+} catch e {
+  println(f"  skipped: KEGG lookup failed ({e})")
+}
 
 # ── 11. Export Results ───────────────────────────────────────────────────────
 println("=== 11. Export Results ===")
