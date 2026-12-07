@@ -1971,7 +1971,13 @@ export interface BioLangSessionBuiltinMethods {
    * @category stats
    */
   "glm"(formula: unknown, table: unknown, family_or_options?: unknown): Record<string, BioJsValue> | BioValueHandle;
-  "glmer"(arg1: unknown, arg2: unknown, arg3?: unknown): BioJsValue;
+  /**
+   * Generalised linear mixed model, fitted as lme4's glmer() fits it (Laplace approximation): family binomial (the default; a 0/1 outcome, or cbind(successes, failures), where the failures may be written trials - successes) or poisson, with random terms written as for lmer(). Gives Wald z tests and intervals, odds or rate ratios, the variance components, conditional modes, log-likelihood, AIC and BIC; deviance is lme4's (the deviance residuals' sum of squares).
+   * BioLang: `glmer(formula, table, family_or_options?) → Record`
+   * @category stats
+   * @example let m = glmer("infected ~ vaccinated + (1 | household)", cohort, "binomial")  # m.odds_ratios
+   */
+  "glmer"(formula: unknown, table: unknown, family_or_options?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * Registered BioLang builtin accepting 1 argument(s).
    * BioLang: `gnomad_freq(arg1)`
@@ -2917,7 +2923,13 @@ export interface BioLangSessionBuiltinMethods {
    * @example lm([1,2,3], [2,4,6])  # → {slope: 2.0, r2: 1.0, ...}
    */
   "lm"(x: unknown, y: unknown): Record<string, BioJsValue> | BioValueHandle;
-  "lmer"(arg1: unknown, arg2: unknown, arg3?: unknown): BioJsValue;
+  /**
+   * Linear mixed model, fitted as lme4's lmer() fits it, from a formula as text such as "score ~ arm * visit + (visit | subject)": (1 | g) gives each level of g its own intercept, (x | g) correlated intercepts and slopes, (x || g) uncorrelated ones, (1 | site/subject) nested and (1 | a) + (1 | b) crossed groupings. REML by default; {reml: false} for ML. Fixed effects come with Satterthwaite degrees of freedom and p-values as lmerTest computes them, and the record holds the variance components, correlations, conditional modes (random_effects), sigma, log-likelihood, AIC, BIC and whether the fit is singular. Text columns and columns declared nominal are categories, compared with the first unless {reference: {col: level}} names another.
+   * BioLang: `lmer(formula, table, options?) → Record`
+   * @category stats
+   * @example let m = lmer("score ~ arm * visit + (visit | subject)", trial)  # m.coefficients, m.df, m.p_values
+   */
+  "lmer"(formula: unknown, table: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * Registered BioLang builtin accepting 1 argument(s).
    * BioLang: `load_maxquant(arg1, arg2?)`
