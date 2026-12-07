@@ -889,6 +889,7 @@ read_stats
 read_text
 read_tsv
 read_vcf
+read_xpt
 reduce
 ref
 ref_builds
@@ -1250,6 +1251,7 @@ write_parquet
 write_text
 write_tsv
 write_vcf
+xpt_members
 year
 zeros
 zip

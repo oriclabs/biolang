@@ -11,6 +11,11 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **SAS transport files.** `read_xpt(path, dataset?)` reads `.xpt` files, versions 5 (the
+  format FDA submissions use) and 8 (long names, labels and strings), with variable and
+  dataset labels; `xpt_members` lists a file's datasets. Dates and datetimes come as ISO
+  text, SAS's missing values (`.`, `.A`-`.Z`, `._`) as nil. Tested against files written
+  by R's haven. Works in the browser build too.
 - **SPSS, Stata, Excel and Prism files in the browser.** The browser build reads `.sav`,
   `.dta`, `.xlsx`/`.xls`/`.ods` and `.pzfx` files that the page hands over: the JavaScript
   SDK's `registerFile(path, bytes)` (with `unregisterFile` and `clearFiles`), or a bridge

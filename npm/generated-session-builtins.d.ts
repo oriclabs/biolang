@@ -4419,6 +4419,7 @@ export interface BioLangSessionBuiltinMethods {
    * @example read_vcf("variants.vcf")  # → List[Variant]
    */
   "readVcf"(path: unknown): BioJsValue[] | BioValueHandle;
+  "readXpt"(arg1: unknown, arg2?: unknown): BioJsValue;
   /**
    * Fold a list into one value. The function takes the running value and the next element; it starts from init, or from the first element when init is left out.
    * BioLang: `reduce(list, fn, init?) → Value`
@@ -6216,6 +6217,7 @@ export interface BioLangSessionBuiltinMethods {
    * @category table
    */
   "writeTsv"(table: unknown, path: unknown): BioJsValue;
+  "xptMembers"(arg1: unknown): BioJsValue;
   /**
    * BioLang datetime builtin.
    * BioLang: `year(date_str) → Int`

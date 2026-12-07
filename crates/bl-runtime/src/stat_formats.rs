@@ -21,11 +21,16 @@ pub fn stat_formats_builtin_list() -> Vec<(&'static str, Arity)> {
         ("read_dta", Arity::Exact(1)),
         ("read_pzfx", Arity::Range(1, 3)),
         ("pzfx_tables", Arity::Exact(1)),
+        ("read_xpt", Arity::Range(1, 2)),
+        ("xpt_members", Arity::Exact(1)),
     ]
 }
 
 pub fn is_stat_formats_builtin(name: &str) -> bool {
-    matches!(name, "read_sav" | "read_dta" | "read_pzfx" | "pzfx_tables")
+    matches!(
+        name,
+        "read_sav" | "read_dta" | "read_pzfx" | "pzfx_tables" | "read_xpt" | "xpt_members"
+    )
 }
 
 pub fn call_stat_formats_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
@@ -34,6 +39,8 @@ pub fn call_stat_formats_builtin(name: &str, args: Vec<Value>) -> Result<Value> 
         "read_dta" => builtin_read_dta(args),
         "read_pzfx" => builtin_read_pzfx(args),
         "pzfx_tables" => builtin_pzfx_tables(args),
+        "read_xpt" => builtin_read_xpt(args),
+        "xpt_members" => builtin_xpt_members(args),
         _ => Err(BioLangError::runtime(
             ErrorKind::NameError,
             format!("unknown stat format builtin '{name}'"),
@@ -126,6 +133,33 @@ fn builtin_pzfx_tables(args: Vec<Value>) -> Result<Value> {
     let text = crate::pzfx::decode_text(&read_file_bytes(&path, "pzfx_tables")?);
     let titles = crate::pzfx::pzfx_table_titles(&text)?;
     Ok(Value::List(titles.into_iter().map(Value::Str).collect::<Vec<_>>().into()))
+}
+
+/// read_xpt(path, dataset?) — one dataset of a SAS transport file (version
+/// 5 or 8), by number (from 1, the default) or name.
+fn builtin_read_xpt(args: Vec<Value>) -> Result<Value> {
+    use crate::xport::Member;
+    let path = require_path(&args[0], "read_xpt")?;
+    let which = match args.get(1) {
+        None => Member::Index(1),
+        Some(Value::Int(i)) if *i >= 1 => Member::Index(*i as usize),
+        Some(Value::Str(name)) => Member::Name(name.clone()),
+        Some(other) => {
+            return Err(BioLangError::type_error(
+                format!("read_xpt(): dataset must be a number from 1 or a name, got {other}"),
+                None,
+            ))
+        }
+    };
+    let bytes = read_file_bytes(&path, "read_xpt")?;
+    Ok(Value::Table(crate::xport::parse_xpt_bytes(&bytes, &which)?))
+}
+
+/// xpt_members(path) — the names of the datasets in a SAS transport file.
+fn builtin_xpt_members(args: Vec<Value>) -> Result<Value> {
+    let path = require_path(&args[0], "xpt_members")?;
+    let names = crate::xport::xpt_member_names(&read_file_bytes(&path, "xpt_members")?)?;
+    Ok(Value::List(names.into_iter().map(Value::Str).collect::<Vec<_>>().into()))
 }
 
 fn builtin_read_dta(args: Vec<Value>) -> Result<Value> {
@@ -275,7 +309,7 @@ fn decode_text(bytes: &[u8]) -> String {
     }
 }
 
-fn number_to_value(x: f64) -> Value {
+pub(crate) fn number_to_value(x: f64) -> Value {
     if !x.is_finite() {
         return Value::Nil;
     }
@@ -814,7 +848,7 @@ enum SavSlotCell {
 /// 13924656000 in one file and 23390 in the other. BioLang's date functions
 /// work on ISO 8601 text, so that is what such a column becomes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Temporal {
+pub(crate) enum Temporal {
     /// Seconds since 1582-10-14, shown as a date.
     SpssDate,
     /// Seconds since 1582-10-14, shown with the time of day.
@@ -823,6 +857,10 @@ enum Temporal {
     StataDate,
     /// Milliseconds since 1960-01-01.
     StataDateTime,
+    /// Days since 1960-01-01.
+    SasDate,
+    /// Seconds since 1960-01-01.
+    SasDateTime,
 }
 
 /// 1582-10-14 and 1960-01-01, in days from 1970-01-01.
@@ -873,7 +911,15 @@ impl Temporal {
                     (total - day * 86_400_000.0) as i64,
                 )
             }
-            Temporal::StataDate => (x.floor() as i64 + STATA_EPOCH_DAYS, 0),
+            Temporal::StataDate | Temporal::SasDate => (x.floor() as i64 + STATA_EPOCH_DAYS, 0),
+            Temporal::SasDateTime => {
+                let total = (x * 1000.0).round();
+                let day = (total / 86_400_000.0).floor();
+                (
+                    day as i64 + STATA_EPOCH_DAYS,
+                    (total - day * 86_400_000.0) as i64,
+                )
+            }
             Temporal::StataDateTime => {
                 let total = x.round();
                 let day = (total / 86_400_000.0).floor();
@@ -889,8 +935,8 @@ impl Temporal {
         }
         let date = format!("{year:04}-{month:02}-{day:02}");
         match self {
-            Temporal::SpssDate | Temporal::StataDate => Some(date),
-            Temporal::SpssDateTime | Temporal::StataDateTime => {
+            Temporal::SpssDate | Temporal::StataDate | Temporal::SasDate => Some(date),
+            Temporal::SpssDateTime | Temporal::StataDateTime | Temporal::SasDateTime => {
                 let seconds = millis / 1000;
                 let (h, m, sec) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
                 let fraction = millis % 1000;
@@ -925,7 +971,7 @@ fn civil_from_days(days: i64) -> (i64, u32, u32) {
 }
 
 /// Rewrite the columns that hold dates, in place.
-fn apply_temporal(rows: &mut [Vec<Value>], temporal: &[Option<Temporal>]) {
+pub(crate) fn apply_temporal(rows: &mut [Vec<Value>], temporal: &[Option<Temporal>]) {
     if temporal.iter().all(Option::is_none) {
         return;
     }

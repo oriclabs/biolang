@@ -60,6 +60,7 @@ pub mod seq;
 pub mod singlecell;
 pub mod sparse;
 pub mod stat_formats;
+pub mod xport;
 pub mod pzfx;
 pub mod statistics;
 pub mod stats;

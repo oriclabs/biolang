@@ -1,0 +1,61 @@
+label Demographics
+column USUBJID | character |  | 
+  STUDY1-001
+  STUDY1-002
+  STUDY1-003
+  
+  STUDY1-005
+column AGE | numeric | Age at screening (years) | 
+  34
+  <NA>
+  51
+  0
+  28
+column WEIGHT | numeric | Body weight (kg) | 
+  7.02500000000e+01
+  5.55000000000e+01
+  -1.25000000000e-01
+  1.00000000000e-10
+  1.23456789125e+08
+column SITE | character |  | 
+  Zürich
+  São Paulo
+  Łódź
+  x
+  
+column VISITDT | Date | Visit date | 
+  2024-01-15
+  2023-12-31
+  <NA>
+  2000-02-29
+  1959-07-20
+column SEENDTM | POSIXct/POSIXt |  | 
+  2024-01-15 13:45:30
+  <NA>
+  1999-12-31 23:59:59
+  2020-02-29 00:00:00
+  1960-01-01 00:00:00
+column DOSETM | hms/difftime |  | 
+  08:30:00
+  <NA>
+  00:00:00
+  23:59:59
+  12:00:00
+column SCORE | numeric |  | 
+  1.5
+  <NA a>
+  3.0
+  <NA z>
+  <NA>
+column A_VARIABLE_NAME_LONGER_THAN_8 | numeric | A label much longer than the forty characters version 5 allows for a variable | 
+  1
+  2
+  3
+  4
+  5
+column NOTE | character |  | 
+  abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghij
+  short
+  
+  y
+  abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghij
