@@ -61,7 +61,7 @@ transaction. This is much faster than individual INSERT statements.
 
 ```biolang
 # From a Table (e.g., read from TSV)
-let stats = tsv("variant_stats.tsv")
+let stats = read_tsv("variant_stats.tsv")
 sql_insert(db, "variants", stats)
 
 # From a list of records

@@ -514,7 +514,7 @@ print(str(de.n_significant) + " DE genes ("
       + str(de.n_up) + " up, " + str(de.n_down) + " down)")
 
 # Read the results back into BioLang for further analysis
-let results = tsv(de.results_file)
+let results = read_tsv(de.results_file)
   |> filter(|r| r.padj != nil and r.padj < 0.01)
   |> sort_by(|r| r.padj)
 

@@ -97,7 +97,7 @@ pipeline. The returned record contains:
 let sarek = nfcore_info("sarek")
 println("Pipeline: " + sarek.full_name)
 println("License:  " + sarek.license)
-println("Stars:    " + to_string(sarek.stars))
+println("Stars:    " + str(sarek.stars))
 println("Topics:   " + join(sarek.topics, ", "))
 ```
 
@@ -137,7 +137,7 @@ pipeline has had -- a rough proxy for maturity:
 ```biolang
 # Count total releases for sarek
 let release_count = nfcore_releases("sarek") |> len
-println("sarek has " + to_string(release_count) + " releases")
+println("sarek has " + str(release_count) + " releases")
 ```
 
 ```biolang
@@ -204,7 +204,7 @@ candidates
     description: p.description
   }
   |> sort_by |a, b| b.stars - a.stars
-  |>> each |p| println(p.name + " (" + to_string(p.stars) + " stars): " + p.description)
+  |>> each |p| println(p.name + " (" + str(p.stars) + " stars): " + p.description)
 
 # Step 3: Get detailed info on the top candidate
 let top = candidates
@@ -303,7 +303,7 @@ keys(topics)
     let pipelines = topics[t]
       |> sort_by |a, b| b.stars - a.stars
       |> each |p| p.name
-    println(t + " (" + to_string(len(pipelines)) + " pipelines): " + join(pipelines, ", "))
+    println(t + " (" + str(len(pipelines)) + " pipelines): " + join(pipelines, ", "))
   }
 ```
 
@@ -320,7 +320,7 @@ nfcore_list(sort_by: "stars", limit: 20)
     let latest = nfcore_releases(p.name) |> first
     let tag = if latest != nil then latest.tag else "unreleased"
     let topic_str = join(p.topics, ";")
-    println(p.name + "\t" + to_string(p.stars) + "\t" + topic_str + "\t" + tag)
+    println(p.name + "\t" + str(p.stars) + "\t" + topic_str + "\t" + tag)
   }
 ```
 
@@ -365,7 +365,7 @@ let parsed = nf_parse("rnaseq.nf")
 
 keys(parsed.params)
   |> sort
-  |>> each |k| println(k + " = " + to_string(parsed.params[k]))
+  |>> each |k| println(k + " = " + str(parsed.params[k]))
 ```
 
 ## Generating BioLang Code
@@ -400,8 +400,8 @@ features like pipe chains, error handling, and parallel execution.
 let parsed = nf_parse("sarek_main.nf")
 
 # Show what was extracted
-println("Found " + to_string(len(parsed.processes)) + " processes")
-println("Found " + to_string(len(keys(parsed.params))) + " parameters")
+println("Found " + str(len(parsed.processes)) + " processes")
+println("Found " + str(len(keys(parsed.params))) + " parameters")
 
 # Generate BioLang code
 let bl_code = nf_to_bl(parsed)

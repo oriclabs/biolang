@@ -20,7 +20,7 @@ let reads = read_fastq("data/reads.fastq")
 let result = read_fastq("data/reads.fastq")
   |> filter(|r| mean_phred(r.quality) >= 30)
   |> map(|r| {seq: r.sequence, gc: gc_content(r.sequence)})
-  |> sort_by(|a, b| b.gc - a.gc)
+  |> sort_by(|r| -r.gc)
 
 println("Top GC: " + str(result[0].gc))
 ```
@@ -424,7 +424,7 @@ println(str(len(passed)) + " of " + str(len(results)) + " samples passed QC")
 # Write summary table
 let summary = results
   |> map(|s| {sample: s.id, depth: round(s.mean_depth, 1), pass: s.mean_depth >= 20.0})
-write_tsv(summary, "cohort_qc_summary.csv")
+write_tsv(summary, "cohort_qc_summary.tsv")
 
 # Notify the team
 slack("Cohort processing complete: " + str(len(passed)) + "/" + str(len(results)) + " passed QC")
