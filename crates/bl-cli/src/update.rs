@@ -407,7 +407,11 @@ pub fn check_for_updates_background() {
 
 fn print_update_warning(latest: &str) {
     eprintln!(
-        "\x1b[33mA new version of BioLang is available: v{latest} (current: v{CURRENT_VERSION}). Run 'bl upgrade' to update.\x1b[0m"
+        "{}",
+        bl_core::term::err(
+            bl_core::term::YELLOW,
+            &format!("A new version of BioLang is available: v{latest} (current: v{CURRENT_VERSION}). Run 'bl upgrade' to update.")
+        )
     );
 }
 
@@ -709,7 +713,7 @@ pub fn cmd_upgrade() {
         eprintln!("Also updated: {}", companions.updated.join(", "));
     }
     for warning in &companions.warnings {
-        eprintln!("\x1b[33mWarning: {warning}\x1b[0m");
+        eprintln!("{} {warning}", bl_core::term::warning_label());
     }
 
     // Clean up
@@ -725,7 +729,10 @@ pub fn cmd_upgrade() {
     };
     write_cache(&cache);
 
-    eprintln!("\x1b[32mUpgraded to BioLang v{latest}!\x1b[0m");
+    eprintln!(
+        "{}",
+        bl_core::term::err(bl_core::term::GREEN, &format!("Upgraded to BioLang v{latest}!"))
+    );
     eprintln!("Release notes: {}", release.html_url);
     eprintln!();
     eprintln!("Please restart your terminal for the new version to take effect.");

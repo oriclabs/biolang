@@ -369,9 +369,8 @@ impl Interpreter {
             if self.verbose {
                 let label = verbose_stmt_label(&stmt.node);
                 eprintln!(
-                    "\x1b[2m  [{}/{}] {label}\x1b[0m",
-                    i + 1,
-                    program.stmts.len()
+                    "{}",
+                    bl_core::term::err(bl_core::term::DIM, &format!("  [{}/{}] {label}", i + 1, program.stmts.len()))
                 );
             }
             last = self.exec_stmt(stmt)?;
@@ -5291,7 +5290,7 @@ impl Interpreter {
                 }
                 // If first arg is a Stream, collect it into a List with a warning
                 if let Value::Stream(ref stream) = args[0] {
-                    eprintln!("\x1b[33mWarning:\x1b[0m sort_by() must collect the entire stream into memory to sort.");
+                    eprintln!("{} sort_by() must collect the entire stream into memory to sort.", bl_core::term::warning_label());
                     eprintln!(
                         "  Tip: kmer_count() already returns results sorted by count (descending)."
                     );
@@ -5302,7 +5301,7 @@ impl Interpreter {
                     loop {
                         match stream.next() {
                             Some(v) => {
-                                if items.len() % 100_000 == 0 && !items.is_empty() {
+                                if items.len() % 100_000 == 0 && !items.is_empty() && bl_core::term::live_progress() {
                                     eprint!("\r\x1b[2K  Collected {} items...", items.len());
                                 }
                                 items.push(v);
@@ -5311,7 +5310,7 @@ impl Interpreter {
                         }
                     }
                     if items.len() >= 100_000 {
-                        eprintln!("\r\x1b[2K  Collected {} items — sorting...", items.len());
+                        eprintln!("{}  Collected {} items — sorting...", if bl_core::term::live_progress() { "\r\x1b[2K" } else { "" }, items.len());
                     }
                     args[0] = Value::List((items).into());
                 }

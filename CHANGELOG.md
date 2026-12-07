@@ -64,6 +64,15 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   shows each capability on one line with ✓, ! or ✗ in colour on a terminal, and ends with
   a "To set up" list. Piped output stays plain text.
 
+- **Colour only where a person is looking, and `--color` to choose.** `bl run`, `bl test`,
+  notebooks, `bl upgrade` and the runtime's own warnings wrote colour codes even into a
+  pipe or a log file. Colour is now on only when the output is a terminal and `NO_COLOR`
+  is unset; `FORCE_COLOR` turns it on, and `--color auto|always|never` overrides both.
+  Live progress lines (`read_fastq`, `kmer_count`, sorting a stream) appear only on a
+  terminal. On a terminal, errors show their kind in bold red with a red caret under the
+  source, and a printed table gets a bold header, a dim type row and rules, and grey
+  missing values. Text a script prints is never coloured, and piped output is plain.
+
 ### Fixed
 
 - **The `clustering` package's `leiden` finds the communities that are there.** It moved

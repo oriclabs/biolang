@@ -69,15 +69,7 @@ pub fn warn_once(message: &str) {
     match context.sink {
         Some(sink) => sink(message),
         None => {
-            // Colour only for a person at a terminal: escape codes in a log
-            // file or another program's input are noise.
-            use std::io::IsTerminal;
-            let colour = std::io::stderr().is_terminal() && std::env::var_os("NO_COLOR").is_none();
-            if colour {
-                eprintln!("\x1b[33mWarning:\x1b[0m {message}");
-            } else {
-                eprintln!("Warning: {message}");
-            }
+            eprintln!("{} {message}", crate::term::warning_label());
         }
     }
 }

@@ -441,12 +441,12 @@ pub fn read_fastq_table(path: &str) -> Result<Value> {
         _ => unreachable!(),
     };
     let total = items.len();
-    let show_progress = total >= 10000;
+    let show_progress = total >= 10000 && bl_core::term::live_progress();
     if total >= 50000 {
         eprintln!(
-            "\x1b[33mWarning:\x1b[0m read_fastq() is loading {} reads into memory. \
+            "{} read_fastq() is loading {} reads into memory. \
             For large files, use fastq() for streaming: \
-            fastq(\"file.fq.gz\") |> filter(...) |> kmer_count(k)",
+            fastq(\"file.fq.gz\") |> filter(...) |> kmer_count(k)", bl_core::term::warning_label(),
             total
         );
     }

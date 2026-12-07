@@ -10,6 +10,8 @@ use std::sync::{Arc, Mutex};
 thread_local! {
     static OUTPUT_BUFFER: std::cell::RefCell<Option<Arc<Mutex<String>>>> =
         const { std::cell::RefCell::new(None) };
+    /// The output sink, if any, forwards to the process's stdout.
+    static SINK_IS_STDOUT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static OUTPUT_SINK: std::cell::RefCell<Option<Arc<dyn Fn(&str) + Send + Sync>>> =
         std::cell::RefCell::new(None);
     static DISPLAY_SINK: std::cell::RefCell<Option<Arc<dyn Fn(&Value, Option<usize>) + Send + Sync>>> =
@@ -64,6 +66,12 @@ pub(crate) fn install_output(targets: OutputTargets) {
 
 /// Set a live thread-local output sink. The sink takes precedence over buffered
 /// capture and is used by structured CLI integrations to stream print output.
+/// Say whether the output sink just forwards to stdout, as the CLI's does.
+/// A table printed through such a sink to a terminal can then be styled.
+pub fn set_output_sink_is_stdout(is_stdout: bool) {
+    SINK_IS_STDOUT.with(|cell| cell.set(is_stdout));
+}
+
 pub fn set_output_sink(sink: Option<Arc<dyn Fn(&str) + Send + Sync>>) {
     OUTPUT_SINK.with(|cell| *cell.borrow_mut() = sink);
 }
@@ -544,6 +552,27 @@ pub fn suggest_builtin(name: &str) -> Option<String> {
 }
 
 /// Format a value for print/println — human-readable, unwrapped bio types, truncated long data.
+/// What `print` shows for a value. A table going straight to a terminal gets
+/// a bold header and quiet scaffolding (`bl_core::term::style_table`); to a
+/// file, a pipe or a captured notebook cell it is the plain text.
+fn format_for_display(val: &Value) -> String {
+    let text = format_for_print(val);
+    if matches!(val, Value::Table(_)) && writes_to_stdout_directly() {
+        bl_core::term::style_table(&text)
+    } else {
+        text
+    }
+}
+
+/// True when `write_output` would print to the process's stdout rather than
+/// to a sink or a capture buffer.
+fn writes_to_stdout_directly() -> bool {
+    let sink = OUTPUT_SINK.with(|cell| cell.borrow().is_some());
+    let buffer = OUTPUT_BUFFER.with(|cell| cell.borrow().is_some());
+    let forwards = SINK_IS_STDOUT.with(|cell| cell.get());
+    !buffer && (!sink || forwards)
+}
+
 fn format_for_print(val: &Value) -> String {
     const MAX_SEQ: usize = 80;
     match val {
@@ -611,13 +640,13 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
     crate::policy::check(name, &args)?;
     match name {
         "print" => {
-            let parts: Vec<String> = args.iter().map(format_for_print).collect();
+            let parts: Vec<String> = args.iter().map(format_for_display).collect();
             write_output(&parts.join(" "));
             observe_display(&args);
             Ok(Value::Nil)
         }
         "println" => {
-            let parts: Vec<String> = args.iter().map(format_for_print).collect();
+            let parts: Vec<String> = args.iter().map(format_for_display).collect();
             write_output(&format!("{}\n", parts.join(" ")));
             observe_display(&args);
             Ok(Value::Nil)
@@ -1270,7 +1299,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                 let items = s.collect_all();
                 if items.len() > 1_000_000 {
                     eprintln!(
-                        "\x1b[33mWarning:\x1b[0m collect() materialized {} items into memory.",
+                        "{} collect() materialized {} items into memory.", bl_core::term::warning_label(),
                         items.len()
                     );
                     eprintln!(
@@ -1452,7 +1481,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                         }
                         if recs.len() > 1_000_000 {
                             eprintln!(
-                                "\x1b[33mWarning:\x1b[0m table() materialized {} records from stream.",
+                                "{} table() materialized {} records from stream.", bl_core::term::warning_label(),
                                 recs.len()
                             );
                             eprintln!("  Tip: Use head(n) before table() to limit memory usage.");
@@ -1936,7 +1965,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                         v.push(item);
                         if v.len() == 1_000_001 {
                             eprintln!(
-                                "\x1b[33mWarning:\x1b[0m frequencies() is consuming a large stream into memory."
+                                "{} frequencies() is consuming a large stream into memory.", bl_core::term::warning_label()
                             );
                             eprintln!(
                                 "  Tip: Use head(n) before frequencies() to limit memory usage."
@@ -5037,7 +5066,7 @@ fn builtin_kmer_count(args: Vec<Value>) -> Result<Value> {
                 Kmer::count_into(&seq, k, &mut fast_counts);
             }
             seq_count += 1;
-            if seq_count >= 1000 && seq_count.is_multiple_of(10000) {
+            if seq_count >= 1000 && seq_count.is_multiple_of(10000) && bl_core::term::live_progress() {
                 eprint!(
                     "\r\x1b[2Kkmer_count: {} sequences, {} unique k-mers...",
                     seq_count,
@@ -5045,7 +5074,7 @@ fn builtin_kmer_count(args: Vec<Value>) -> Result<Value> {
                 );
             }
         }
-        if seq_count >= 1000 {
+        if seq_count >= 1000 && bl_core::term::live_progress() {
             eprint!("\r\x1b[2K");
         }
         return fast_counts_to_value(fast_counts, k, top_n);
@@ -5122,7 +5151,7 @@ fn builtin_kmer_count(args: Vec<Value>) -> Result<Value> {
 
     // Fast path: count directly into FxHashMap<u64, i64> (no String allocation per kmer)
     let total = seqs.len();
-    let show_progress = total >= 1000;
+    let show_progress = total >= 1000 && bl_core::term::live_progress();
     let mut fast_counts: rustc_hash::FxHashMap<u64, i64> = rustc_hash::FxHashMap::default();
     for (i, seq) in seqs.iter().enumerate() {
         if show_progress && (i % 10000 == 0 || i == total - 1) {
@@ -5169,7 +5198,7 @@ fn builtin_kmer_distinct(args: Vec<Value>) -> Result<Value> {
                 Kmer::count_into(&seq, k, &mut fast_counts);
             }
             seq_count += 1;
-            if seq_count >= 1000 && seq_count.is_multiple_of(10000) {
+            if seq_count >= 1000 && seq_count.is_multiple_of(10000) && bl_core::term::live_progress() {
                 eprint!(
                     "\r\x1b[2Kkmer_distinct: {} sequences, {} unique k-mers...",
                     seq_count,
@@ -5177,7 +5206,7 @@ fn builtin_kmer_distinct(args: Vec<Value>) -> Result<Value> {
                 );
             }
         }
-        if seq_count >= 1000 {
+        if seq_count >= 1000 && bl_core::term::live_progress() {
             eprint!("\r\x1b[2K");
         }
         return Ok(Value::Int(fast_counts.len() as i64));
@@ -5235,7 +5264,7 @@ fn builtin_kmer_distinct(args: Vec<Value>) -> Result<Value> {
     };
 
     let total = seqs.len();
-    let show_progress = total >= 1000;
+    let show_progress = total >= 1000 && bl_core::term::live_progress();
     let mut fast_counts: rustc_hash::FxHashMap<u64, i64> = rustc_hash::FxHashMap::default();
     for (i, seq) in seqs.iter().enumerate() {
         if show_progress && (i % 10000 == 0 || i == total - 1) {
@@ -5387,7 +5416,7 @@ impl KmerCounter {
                     let db = self.db.as_mut().unwrap();
                     if let Err(e) = db.flush_map(mem) {
                         // Disk full mid-operation — switch to top-N pruning
-                        eprintln!("\x1b[33mWarning:\x1b[0m disk write failed ({e}), switching to top-{KMER_DISK_FALLBACK_TOP_N} pruning mode.");
+                        eprintln!("{} disk write failed ({e}), switching to top-{KMER_DISK_FALLBACK_TOP_N} pruning mode.", bl_core::term::warning_label());
                         // Drop the DB (cleans up temp file)
                         self.db = None;
                         self.spilled = false;
@@ -5413,7 +5442,7 @@ impl KmerCounter {
 
             // Check threshold — spill to disk if exceeded
             if mem.len() > KMER_SPILL_THRESHOLD {
-                eprintln!("\r\x1b[2K\x1b[33mNote:\x1b[0m {} unique k-mers exceed memory threshold — switching to disk-backed counting...", mem.len());
+                eprintln!("{}{} {} unique k-mers exceed memory threshold — switching to disk-backed counting...", if bl_core::term::live_progress() { "\r\x1b[2K" } else { "" }, bl_core::term::err(bl_core::term::YELLOW, "Note:"), mem.len());
                 match Self::try_spill_to_disk(mem) {
                     Ok(db) => {
                         self.db = Some(db);
@@ -5421,7 +5450,7 @@ impl KmerCounter {
                     }
                     Err(reason) => {
                         // Disk spill failed — fall back to top-N pruning
-                        eprintln!("\x1b[33mWarning:\x1b[0m disk spill failed ({reason}), falling back to top-{KMER_DISK_FALLBACK_TOP_N} pruning mode.");
+                        eprintln!("{} disk spill failed ({reason}), falling back to top-{KMER_DISK_FALLBACK_TOP_N} pruning mode.", bl_core::term::warning_label());
                         eprintln!("  Results will be approximate — only the highest-count k-mers are retained.");
                         self.top_n = Some(KMER_DISK_FALLBACK_TOP_N);
                         // Immediately prune the current map
@@ -5473,8 +5502,8 @@ impl KmerCounter {
             let rows = db.query_sorted_compact(limit)?;
             let n = rows.len();
             eprintln!(
-                "\x1b[2m  {} unique k-mers → streaming result (use head(n) or collect)\x1b[0m",
-                n
+                "{}", bl_core::term::err(bl_core::term::DIM, &format!("  {} unique k-mers → streaming result (use head(n) or collect)",
+                n))
             );
             drop(self); // drops KmerDiskStore → temp file cleaned up
             let iter = rows.into_iter().map(|(km, cnt)| {
@@ -5498,7 +5527,7 @@ impl KmerCounter {
         const STREAM_THRESHOLD: usize = 50_000;
         if limit >= merged.len() && merged.len() > STREAM_THRESHOLD {
             let n = merged.len();
-            eprintln!("\x1b[2m  {} unique k-mers → streaming result (use head(n) or collect to materialize)\x1b[0m", n);
+            eprintln!("{}", bl_core::term::err(bl_core::term::DIM, &format!("  {} unique k-mers → streaming result (use head(n) or collect to materialize)", n)));
             // Sort into Vec<(count, kmer)> descending by count
             let mut sorted: Vec<(i64, String)> = merged.into_iter().map(|(k, c)| (c, k)).collect();
             sorted.sort_unstable_by(|a, b| b.0.cmp(&a.0));
@@ -5737,7 +5766,7 @@ fn fast_counts_to_value<S: std::hash::BuildHasher>(
     const STREAM_THRESHOLD: usize = 50_000;
     if limit >= counts.len() && counts.len() > STREAM_THRESHOLD {
         let n = counts.len();
-        eprintln!("\x1b[2m  {} unique k-mers → streaming result (use head(n) or collect to materialize)\x1b[0m", n);
+        eprintln!("{}", bl_core::term::err(bl_core::term::DIM, &format!("  {} unique k-mers → streaming result (use head(n) or collect to materialize)", n)));
         let heap: std::collections::BinaryHeap<(i64, u64)> =
             counts.into_iter().map(|(enc, c)| (c, enc)).collect();
         // Lazy iterator: pops from max-heap one at a time
