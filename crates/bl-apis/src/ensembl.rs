@@ -5,7 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::client::BaseClient;
+use crate::client::{require, BaseClient};
 use crate::config;
 use crate::error::{ApiError, Result};
 
@@ -139,6 +139,7 @@ impl EnsemblClient {
     /// Fetch sequence by Ensembl ID. `seq_type`: "genomic", "cdna", "cds", "protein".
     pub fn sequence_by_id(&self, id: &str, seq_type: &str) -> Result<Sequence> {
         let json = self.get_json(&format!("/sequence/id/{id}?type={seq_type}"))?;
+        require(&json, "Ensembl", "a sequence", &["seq"])?;
         Ok(Sequence {
             id: json["id"].as_str().unwrap_or(id).to_string(),
             seq: json["seq"].as_str().unwrap_or_default().to_string(),
@@ -149,6 +150,7 @@ impl EnsemblClient {
     /// Fetch sequence by genomic region.
     pub fn sequence_by_region(&self, species: &str, region: &str) -> Result<Sequence> {
         let json = self.get_json(&format!("/sequence/region/{species}/{region}"))?;
+        require(&json, "Ensembl", "a sequence", &["seq"])?;
         Ok(Sequence {
             id: json["id"].as_str().unwrap_or(region).to_string(),
             seq: json["seq"].as_str().unwrap_or_default().to_string(),
@@ -170,7 +172,11 @@ impl EnsemblClient {
 
     /// Fetch orthologs for a gene.
     pub fn orthologs(&self, id: &str) -> Result<Vec<Ortholog>> {
-        let json = self.get_json(&format!("/homology/id/{id}?type=orthologues"))?;
+        // Ensembl moved homology lookups under the species
+        // (/homology/id/{species}/{id}); the old path answers 404.
+        let species = self.gene_by_id(id)?.species;
+        let json = self.get_json(&homology_path(&species, id))?;
+        require(&json, "Ensembl", "orthologs", &["data"])?;
 
         let mut results = Vec::new();
         if let Some(data) = json["data"].as_array() {
@@ -213,7 +219,13 @@ impl Default for EnsemblClient {
     }
 }
 
+/// The orthologue lookup for a gene of a species.
+fn homology_path(species: &str, id: &str) -> String {
+    format!("/homology/id/{species}/{id}?type=orthologues")
+}
+
 fn parse_gene(json: &serde_json::Value) -> Result<Gene> {
+    require(json, "Ensembl", "a gene", &["id"])?;
     Ok(Gene {
         id: json["id"].as_str().unwrap_or_default().to_string(),
         symbol: json["display_name"]
@@ -273,6 +285,21 @@ fn parse_vep_array(json: &serde_json::Value) -> Result<Vec<VepResult>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn orthologs_are_looked_up_under_the_species() {
+        assert_eq!(
+            homology_path("homo_sapiens", "ENSG00000141510"),
+            "/homology/id/homo_sapiens/ENSG00000141510?type=orthologues"
+        );
+    }
+
+    #[test]
+    fn a_gene_answer_without_an_id_is_an_error() {
+        let changed = serde_json::json!({"gene_id": "ENSG00000141510", "display_name": "TP53"});
+        let error = parse_gene(&changed).unwrap_err().to_string();
+        assert!(error.contains("Ensembl") && error.contains("id"), "{error}");
+    }
 
     #[test]
     fn canonical_transcript_drops_the_version_suffix() {
@@ -394,9 +421,11 @@ mod tests {
 
     #[test]
     fn test_parse_gene_null_fields() {
+        // Optional fields that are null read as empty; a null id is an
+        // error (see a_gene_answer_without_an_id_is_an_error).
         let json: serde_json::Value = serde_json::from_str(
             r#"{
-                "id": null,
+                "id": "ENSG00000141510",
                 "display_name": null,
                 "description": null,
                 "species": null,
@@ -409,7 +438,7 @@ mod tests {
         )
         .unwrap();
         let gene = parse_gene(&json).unwrap();
-        assert_eq!(gene.id, "");
+        assert_eq!(gene.id, "ENSG00000141510");
         assert_eq!(gene.symbol, "");
         assert_eq!(gene.start, 0);
         assert_eq!(gene.end, 0);

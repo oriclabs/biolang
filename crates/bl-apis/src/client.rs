@@ -368,6 +368,62 @@ pub(crate) fn resolve_location(base: &str, location: &str) -> String {
 /// runaway response cannot exhaust memory silently.
 const MAX_BODY_BYTES: u64 = 512 * 1024 * 1024;
 
+/// A service's own explanation in a JSON answer, if it gave one: GraphQL
+/// `errors[].message`, or an `error` / `ERROR` / `message` / `detail` field
+/// at the top level or one level down (NCBI puts its ERROR inside
+/// `esearchresult`).
+pub(crate) fn service_message(json: &serde_json::Value) -> Option<String> {
+    fn text(value: &serde_json::Value) -> Option<String> {
+        match value {
+            serde_json::Value::String(s) if !s.trim().is_empty() => Some(s.trim().to_string()),
+            serde_json::Value::Object(map) => map.get("message").and_then(text),
+            serde_json::Value::Array(items) => {
+                let all: Vec<String> = items.iter().filter_map(text).collect();
+                (!all.is_empty()).then(|| all.join("; "))
+            }
+            _ => None,
+        }
+    }
+    fn own(map: &serde_json::Map<String, serde_json::Value>) -> Option<String> {
+        ["errors", "error", "ERROR", "message", "detail"]
+            .iter()
+            .find_map(|key| map.get(*key).and_then(text))
+    }
+    let map = json.as_object()?;
+    own(map)
+        .or_else(|| map.values().filter_map(|v| v.as_object()).find_map(own))
+        .map(|said| said.chars().take(300).collect())
+}
+
+/// Fail loudly when an answer lacks the fields a client reads, instead of
+/// letting them become empty values. Paths are dotted (`esearchresult.idlist`);
+/// a null counts as missing, an empty list does not.
+pub(crate) fn require(
+    json: &serde_json::Value,
+    service: &str,
+    what: &str,
+    paths: &[&str],
+) -> Result<()> {
+    let missing: Vec<String> = paths
+        .iter()
+        .filter(|path| {
+            path.split('.')
+                .try_fold(json, |at, key| at.get(key))
+                .is_none_or(|v| v.is_null())
+        })
+        .map(|path| path.to_string())
+        .collect();
+    if missing.is_empty() {
+        return Ok(());
+    }
+    Err(ApiError::Format {
+        service: service.to_string(),
+        what: what.to_string(),
+        missing,
+        said: service_message(json),
+    })
+}
+
 /// What a text answer should look like.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TextKind {
@@ -606,15 +662,45 @@ impl BaseClient {
 
     /// HTTP POST with JSON body, returning parsed JSON.
     pub fn post_json(&self, url: &str, body: &serde_json::Value) -> Result<serde_json::Value> {
+        self.post_json_inner(url, body, false)
+    }
+
+    /// HTTP POST with JSON body, for services that answer "nothing found"
+    /// with an empty body (RCSB search gives 204): that is `Null`, not an
+    /// error.
+    pub fn post_json_allow_empty(
+        &self,
+        url: &str,
+        body: &serde_json::Value,
+    ) -> Result<serde_json::Value> {
+        self.post_json_inner(url, body, true)
+    }
+
+    fn post_json_inner(
+        &self,
+        url: &str,
+        body: &serde_json::Value,
+        allow_empty: bool,
+    ) -> Result<serde_json::Value> {
         permit(url)?;
         let request = self.agent.post(url).set("Content-Type", "application/json");
         let payload = body.to_string();
         let resp = send_with_retries(url, || request.clone().send_string(&payload))
             .map_err(|e| map_ureq_error(e, url))?;
+        let content_type = resp.header("Content-Type").map(str::to_string);
         let text = read_body(resp, url)?;
-        serde_json::from_str(&text).map_err(|e| ApiError::Parse {
-            context: url.to_string(),
-            source: e.to_string(),
+        if allow_empty && text.trim().is_empty() {
+            return Ok(serde_json::Value::Null);
+        }
+        serde_json::from_str(&text).map_err(|e| {
+            let source = match judge_text(&text, content_type.as_deref(), TextKind::Any) {
+                TextVerdict::Reject(what) => what,
+                _ => e.to_string(),
+            };
+            ApiError::Parse {
+                context: redact_keys(url),
+                source,
+            }
         })
     }
 
@@ -1171,6 +1257,61 @@ mod redirect_chain_tests {
 }
 
 #[cfg(test)]
+mod field_check_tests {
+    use super::{require, service_message};
+    use serde_json::json;
+
+    #[test]
+    fn present_fields_pass_and_empty_lists_count_as_present() {
+        let answer = json!({"esearchresult": {"idlist": [], "count": "0"}});
+        assert!(require(&answer, "NCBI", "search results", &["esearchresult.idlist"]).is_ok());
+    }
+
+    #[test]
+    fn missing_fields_are_named_with_a_hint_about_format_changes() {
+        let answer = json!({"result": {"renamed": 1}});
+        let error = require(
+            &answer,
+            "UniProt",
+            "an entry",
+            &["primaryAccession", "result.uids"],
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(error.contains("UniProt"), "{error}");
+        assert!(error.contains("primaryAccession"), "{error}");
+        assert!(error.contains("result.uids"), "{error}");
+        assert!(error.contains("changed"), "{error}");
+        // A null counts as missing.
+        assert!(require(&json!({"id": null}), "Ensembl", "a gene", &["id"]).is_err());
+    }
+
+    #[test]
+    fn a_service_that_explains_itself_is_quoted() {
+        let graphql =
+            json!({"errors": [{"message": "Variant not found"}], "data": {"variant": null}});
+        assert_eq!(
+            service_message(&graphql).as_deref(),
+            Some("Variant not found")
+        );
+        let error = require(&graphql, "gnomAD", "a variant", &["data.variant"])
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("Variant not found"), "{error}");
+        assert!(!error.contains("changed"), "{error}");
+        assert_eq!(
+            service_message(&json!({"error": "Invalid uid"})).as_deref(),
+            Some("Invalid uid")
+        );
+        assert_eq!(
+            service_message(&json!({"error": {"message": "quota exceeded"}})).as_deref(),
+            Some("quota exceeded")
+        );
+        assert_eq!(service_message(&json!({"id": "ENSG1"})), None);
+    }
+}
+
+#[cfg(test)]
 mod review_fix_tests {
     use super::BaseClient;
     use std::io::{Read, Write};
@@ -1322,6 +1463,22 @@ mod review_fix_tests {
             judge_text("  \n", None, TextKind::Fasta),
             TextVerdict::DontCache
         );
+    }
+
+    #[test]
+    fn an_empty_answer_to_a_search_post_is_nothing_found() {
+        let port = serve(vec![
+            (Duration::ZERO, answer("204 No Content", "", "")),
+            (Duration::ZERO, answer("204 No Content", "", "")),
+        ]);
+        let url = format!("http://127.0.0.1:{port}/query");
+        let client = BaseClient::new();
+        let body = serde_json::json!({"query": "nothing"});
+        assert_eq!(
+            client.post_json_allow_empty(&url, &body).unwrap(),
+            serde_json::Value::Null
+        );
+        assert!(client.post_json(&url, &body).is_err());
     }
 
     #[test]

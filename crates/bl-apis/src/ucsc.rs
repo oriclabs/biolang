@@ -5,7 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::client::BaseClient;
+use crate::client::{require, BaseClient};
 use crate::config;
 use crate::error::Result;
 
@@ -109,6 +109,7 @@ impl UcscClient {
             "{base}/getData/sequence?genome={genome};chrom={chrom};start={start};end={end}"
         );
         let json = self.base.get_json(&url)?;
+        require(&json, "UCSC", "a sequence", &["dna"])?;
         Ok(json["dna"].as_str().unwrap_or_default().to_string())
     }
 

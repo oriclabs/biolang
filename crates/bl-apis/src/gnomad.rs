@@ -4,7 +4,7 @@
 
 use serde_json;
 
-use crate::client::BaseClient;
+use crate::client::{service_message, BaseClient};
 use crate::config;
 use crate::error::{ApiError, Result};
 
@@ -57,6 +57,15 @@ pub struct PopulationFreq {
 // Implementation
 // ---------------------------------------------------------------------------
 
+/// "Not found", unless gnomAD said why there is no answer (a GraphQL error
+/// such as a renamed field or an unknown dataset), which is more useful.
+fn not_found(resp: &serde_json::Value, otherwise: &str) -> String {
+    match service_message(resp) {
+        Some(said) => format!("{otherwise}; gnomAD said: {said}"),
+        None => otherwise.to_string(),
+    }
+}
+
 impl GnomadClient {
     pub fn new() -> Self {
         GnomadClient {
@@ -81,7 +90,10 @@ impl GnomadClient {
         if v.is_null() {
             return Err(ApiError::Parse {
                 context: "gnomAD variant".into(),
-                source: format!("variant {} not found in dataset {}", variant_id, dataset),
+                source: not_found(
+                    &resp,
+                    &format!("variant {variant_id} not found in dataset {dataset}"),
+                ),
             });
         }
         Ok(parse_variant(v, "", dataset))
@@ -113,7 +125,7 @@ impl GnomadClient {
         if gene.is_null() {
             return Err(ApiError::Parse {
                 context: "gnomAD gene".into(),
-                source: format!("gene {} not found", gene_symbol),
+                source: not_found(&resp, &format!("gene {gene_symbol} not found")),
             });
         }
         let gene_id = gene["gene_id"].as_str().unwrap_or("").to_string();
@@ -296,6 +308,18 @@ fn gene_symbol(v: &serde_json::Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn not_found_quotes_what_gnomad_said() {
+        let answer = serde_json::json!({
+            "errors": [{"message": "Unknown dataset: gnomad_r9"}],
+            "data": {"variant": null}
+        });
+        let said = not_found(&answer, "variant 1-55516888-G-GA not found");
+        assert!(said.contains("Unknown dataset: gnomad_r9"), "{said}");
+        let plain = not_found(&serde_json::json!({"data": {"variant": null}}), "not found");
+        assert_eq!(plain, "not found");
+    }
 
     fn mock_variant_json() -> serde_json::Value {
         serde_json::json!({

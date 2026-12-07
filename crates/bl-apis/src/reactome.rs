@@ -5,7 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::client::BaseClient;
+use crate::client::{require, BaseClient};
 use crate::config;
 use crate::error::{ApiError, Result};
 
@@ -113,6 +113,7 @@ impl ReactomeClient {
         let json = self
             .base
             .get_json_with_headers(&pw_url, &[("Accept", "application/json")])?;
+        require(&json, "Reactome", "a pathway", &["stId"])?;
 
         Ok(Pathway {
             id: json["stId"].as_str().unwrap_or(id).to_string(),

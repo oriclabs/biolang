@@ -5,7 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::client::BaseClient;
+use crate::client::{require, BaseClient};
 use crate::config;
 use crate::error::{ApiError, Result};
 
@@ -152,7 +152,12 @@ impl PdbClient {
             }
         });
         let search_base = search_base_url();
-        let json = self.base.post_json(&search_base, &body)?;
+        // RCSB answers a search with no hits with 204 and no body.
+        let json = self.base.post_json_allow_empty(&search_base, &body)?;
+        if json.is_null() {
+            return Ok(Vec::new());
+        }
+        require(&json, "RCSB PDB", "search results", &["result_set"])?;
 
         let ids: Vec<String> = json["result_set"]
             .as_array()
