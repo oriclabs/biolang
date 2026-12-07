@@ -567,3 +567,17 @@ fn a_printed_table_is_styled_only_when_colour_is_on() {
     // A string the script prints is its own data and stays plain.
     assert!(styled.ends_with("\nplain\n") || styled.ends_with("\r\nplain\r\n"), "{styled:?}");
 }
+
+#[test]
+fn an_error_inside_an_f_string_points_at_its_own_line() {
+    let directory = tempfile::tempdir().unwrap();
+    fs::write(
+        directory.path().join("f.bl"),
+        "let a = 1\nlet s = \"x\"\nprintln(f\"value: {s.message}\")\n",
+    )
+    .unwrap();
+    let output = bl(directory.path()).args(["run", "f.bl"]).output().unwrap();
+    let all = text(&output);
+    assert!(all.contains("at line 3, column 19"), "{all}");
+    assert!(all.contains("| println(f\"value: {s.message}\")"), "{all}");
+}

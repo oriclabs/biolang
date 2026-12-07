@@ -246,3 +246,10 @@ fn the_list_of_all_builtins_matches_the_native_registrations() {
         );
     }
 }
+
+#[test]
+fn a_one_letter_name_gets_no_guess() {
+    let found = findings("let x = 1\nprintln(y)\n");
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(!found[0].message.contains("did you mean"), "{}", found[0].message);
+}

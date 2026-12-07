@@ -75,6 +75,19 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **`not` binds as it does in Python.** `not a == b` was parsed as `(not a) == b`, which is
+  false for any string or number, with no error: `not line[0..1] == "#"` dropped every
+  line of a GMT file. It now means `not (a == b)`, and `and`/`or` stay outside it. `!` is
+  still a tight prefix.
+- **An error inside an f-string points at its own line.** `f"{s.message}"` failing on
+  line 40 was reported at line 1, column 1.
+- **No "did you mean" for one-letter names.** Every one-letter name is one edit from every
+  other, so `y` was offered `r` (and `py` by `bl check`). Two-letter names now allow one
+  edit; longer names are unchanged.
+- **The error-handling chapter matches the language.** It used `e.message` and `e.kind`, but
+  the name after `catch` holds the message as a string; the examples now use `e`, and
+  the "specific errors" example branches on the message.
+
 - **The `clustering` package's `leiden` finds the communities that are there.** It moved
   a node to any neighbouring community with more than half a unit of edge weight, even
   out of a better one, and nothing held a large community back, so two cliques joined by

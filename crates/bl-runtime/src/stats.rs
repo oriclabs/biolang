@@ -1524,7 +1524,7 @@ fn inference_options<'a>(
 
 /// The accepted option closest to what was written, if one is close enough.
 fn nearest_option(given: &str, known: &[&str]) -> Option<String> {
-    let limit = (given.len() / 3).max(2);
+    let limit = bl_core::hints::suggestion_limit(given);
     known
         .iter()
         .map(|candidate| (candidate, crate::builtins::levenshtein(given, candidate)))

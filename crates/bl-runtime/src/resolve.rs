@@ -563,7 +563,7 @@ impl Checker<'_> {
     }
 
     fn suggestion(&self, name: &str) -> Option<String> {
-        let limit = (name.len() / 3).max(2);
+        let limit = bl_core::hints::suggestion_limit(name);
         let mut best: Option<(usize, &str)> = None;
         let candidates = self
             .scopes

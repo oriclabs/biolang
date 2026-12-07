@@ -9,13 +9,13 @@ gracefully instead of crashing mid-pipeline.
 
 Wrap any code that might fail in `try`. If an error occurs, control transfers
 to the `catch` block, where you can inspect the error and decide how to
-proceed.
+proceed. The name after `catch` holds the error's message, as a string.
 
 ```biolang
 let records = try {
     read_vcf("data/variants.vcf")
 } catch e {
-    println("Failed to parse VCF: " + e.message)
+    println("Failed to parse VCF: " + e)
     []
 }
 ```
@@ -34,7 +34,7 @@ let depth = try {
 
 ### Catching Specific Errors
 
-You can pattern-match on error types inside `catch`:
+Because the error is its message, you branch on what the message says:
 
 ```biolang
 # requires: internet connection
@@ -42,19 +42,12 @@ try {
     let result = fetch_uniprot(accession)
     process_protein(result)
 } catch e {
-    match e.kind {
-        "network_error" => {
-            println("Network unreachable, using cached data")
-            load_cache("uniprot", accession)
-        }
-        "parse_error" => {
-            println("Malformed response for " + accession + ", skipping")
-            nil
-        }
-        _ => {
-            println("Unexpected error: " + e.message)
-            nil
-        }
+    if contains(e, "HTTP") or contains(e, "connect") {
+        println("Network unreachable, using cached data")
+        load_cache("uniprot", accession)
+    } else {
+        println("Unexpected error: " + e)
+        nil
     }
 }
 ```
@@ -81,7 +74,7 @@ try {
     let ref_seqs = load_reference("hg38.fa")
     run_alignment(reads, ref_seqs)
 } catch e {
-    println("Pipeline aborted: " + e.message)
+    println("Pipeline aborted: " + e)
 }
 ```
 
@@ -103,7 +96,7 @@ while attempts < 3 {
         break
     } catch e {
         attempts = attempts + 1
-        if attempts >= 3 { error("All attempts failed: " + e.message) }
+        if attempts >= 3 { error("All attempts failed: " + e) }
         sleep(2000)
     }
 }
@@ -123,13 +116,13 @@ let annotation = try {
             break
         } catch e {
             attempts = attempts + 1
-            if attempts >= 5 { error("All attempts failed: " + e.message) }
+            if attempts >= 5 { error("All attempts failed: " + e) }
             sleep(1000)
         }
     }
     result
 } catch e {
-    println("Ensembl unavailable after 5 attempts: " + e.message)
+    println("Ensembl unavailable after 5 attempts: " + e)
     {gene_name: "BRCA2", source: "fallback_cache"}
 }
 ```
@@ -151,7 +144,7 @@ fn fetch_with_backoff(url, max_attempts: 5) {
         } catch e {
             attempt = attempt + 1
             if attempt >= max_attempts {
-                error("All " + str(max_attempts) + " attempts failed: " + e.message)
+                error("All " + str(max_attempts) + " attempts failed: " + e)
             }
             let wait = 1000 * pow(2, attempt - 1)  # 1s, 2s, 4s, 8s, 16s
             print("Attempt " + str(attempt) + " failed, retrying in " + str(wait) + "ms")
@@ -245,7 +238,7 @@ fn robust_parse(lines, parser) {
             good = good + [parser(line)]
         } catch e {
             bad = bad + 1
-            println("Skipped line " + str(i + 1) + ": " + e.message)
+            println("Skipped line " + str(i + 1) + ": " + e)
         }
     }
 
@@ -294,7 +287,7 @@ fn parse_fasta_robust(path) {
                     }
                     records = records + [{header: current_header, seq: current_seq}]
                 } catch e {
-                    errors = errors + [{header: current_header, reason: e.message}]
+                    errors = errors + [{header: current_header, reason: e}]
                 }
             }
             current_header = slice(line, 1, len(line)) |> trim()
@@ -311,7 +304,7 @@ fn parse_fasta_robust(path) {
             guard is_dna(current_seq) else { error("Invalid characters") }
             records = records + [{header: current_header, seq: current_seq}]
         } catch e {
-            errors = errors + [{header: current_header, reason: e.message}]
+            errors = errors + [{header: current_header, reason: e}]
         }
     }
 
@@ -354,13 +347,13 @@ fn fetch_gene_summaries(gene_ids) {
                     break
                 } catch e {
                     attempts = attempts + 1
-                    if attempts >= 3 { error("All attempts failed: " + e.message) }
+                    if attempts >= 3 { error("All attempts failed: " + e) }
                     sleep(1500)
                 }
             }
             result
         } catch e {
-            print("Failed to fetch gene " + str(id) + ": " + e.message)
+            print("Failed to fetch gene " + str(id) + ": " + e)
             {gene_id: id, name: "unknown", description: "fetch_failed"}
         }
 

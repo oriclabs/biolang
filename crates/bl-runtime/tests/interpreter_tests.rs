@@ -3821,3 +3821,19 @@ total
 "#;
     assert_eq!(eval(code), Value::Int(55));
 }
+
+// `not` binds looser than comparisons and `in`, as in Python: `not a == b`
+// is `not (a == b)`. It used to be `(not a) == b`, which is false for any
+// string or number `a`, silently.
+#[test]
+fn test_not_negates_the_whole_comparison() {
+    assert_eq!(eval(r##"not "#abc" == "#""##), Value::Bool(true));
+    assert_eq!(eval("not 1 == 2"), Value::Bool(true));
+    assert_eq!(eval("not 2 > 1"), Value::Bool(false));
+    assert_eq!(eval("not 3 in [1, 2]"), Value::Bool(true));
+    // ... but not across `and` / `or`.
+    assert_eq!(eval("not false and false"), Value::Bool(false));
+    assert_eq!(eval("not true or true"), Value::Bool(true));
+    // `!` stays a tight prefix.
+    assert_eq!(eval("!false == false"), Value::Bool(false));
+}

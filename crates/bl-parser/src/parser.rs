@@ -1404,8 +1404,18 @@ impl Parser {
             }
             TokenKind::Bang | TokenKind::Not => {
                 let start = self.current_span();
+                // `!` is a tight prefix, as in C. The word `not` reads as
+                // English and binds as in Python: `not a == b` is
+                // `not (a == b)`, and `and`/`or` stay outside it. Taken as
+                // tight, `not line[0..1] == "#"` meant `(not line[0..1]) == "#"`,
+                // false for every line, with no error.
+                let operand = if matches!(self.current_kind(), TokenKind::Not) {
+                    Precedence::And
+                } else {
+                    Precedence::Unary
+                };
                 self.advance();
-                let expr = self.parse_precedence(Precedence::Unary)?;
+                let expr = self.parse_precedence(operand)?;
                 let span = start.merge(expr.span);
                 Ok(Spanned::new(
                     Expr::Unary {
@@ -2061,6 +2071,7 @@ impl Parser {
                 }
                 // Collect expression text until matching }
                 i += 1;
+                let expr_start = i;
                 let mut expr_text = String::new();
                 let mut depth = 1;
                 while i < chars.len() && depth > 0 {
@@ -2084,9 +2095,17 @@ impl Parser {
                 let (expr_text, spec_text) = split_format_spec(&expr_text);
 
                 // Parse the sub-expression
-                let tokens = bl_lexer::Lexer::new(&expr_text).tokenize().map_err(|e| {
+                let mut tokens = bl_lexer::Lexer::new(&expr_text).tokenize().map_err(|e| {
                     BioLangError::parser(format!("in f-string interpolation: {}", e.message), span)
                 })?;
+                // The expression was lexed on its own, so its spans count from
+                // 0. Move them to where it sits in the file (past `f"` and the
+                // text before it), or an error inside it is reported at line 1.
+                let shift = span.start + 2 + expr_start;
+                for token in &mut tokens {
+                    token.span.start += shift;
+                    token.span.end += shift;
+                }
                 let expr = Parser::new(tokens).parse_single_expr().map_err(|e| {
                     BioLangError::parser(format!("in f-string interpolation: {}", e.message), span)
                 })?;

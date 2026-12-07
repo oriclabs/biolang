@@ -540,7 +540,7 @@ pub(crate) fn levenshtein(a: &str, b: &str) -> usize {
 
 /// Find the most similar builtin name using Levenshtein distance.
 pub fn suggest_builtin(name: &str) -> Option<String> {
-    let max_dist = (name.len() / 3).max(2);
+    let max_dist = bl_core::hints::suggestion_limit(name);
     let mut best: Option<(String, usize)> = None;
     for builtin_name in all_builtin_names() {
         let dist = levenshtein(name, builtin_name);
@@ -551,7 +551,6 @@ pub fn suggest_builtin(name: &str) -> Option<String> {
     best.map(|(s, _)| s)
 }
 
-/// Format a value for print/println — human-readable, unwrapped bio types, truncated long data.
 /// What `print` shows for a value. A table going straight to a terminal gets
 /// a bold header and quiet scaffolding (`bl_core::term::style_table`); to a
 /// file, a pipe or a captured notebook cell it is the plain text.
@@ -573,6 +572,7 @@ fn writes_to_stdout_directly() -> bool {
     !buffer && (!sink || forwards)
 }
 
+/// Format a value for print/println — human-readable, unwrapped bio types, truncated long data.
 fn format_for_print(val: &Value) -> String {
     const MAX_SEQ: usize = 80;
     match val {
