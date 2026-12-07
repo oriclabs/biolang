@@ -963,7 +963,7 @@ fn main() {
                         }
                     }
                 }
-                Some(Commands::Doctor) => print!("{}", bl_runtime::capabilities::doctor_report()),
+                Some(Commands::Doctor) => run_doctor(),
                 Some(Commands::Completions { shell }) => {
                     let mut cmd = <Cli as clap::CommandFactory>::command();
                     let name = cmd.get_name().to_string();
@@ -1743,6 +1743,45 @@ fn run_tests(files: &[String], structured_events: bool) {
     if failed > 0 {
         process::exit(1);
     }
+}
+
+/// `bl doctor`: a live line on stderr while the checks run, then the report,
+/// coloured on a terminal and plain in a pipe.
+fn run_doctor() {
+    use bl_runtime::capabilities::{doctor_report_with, DoctorStyle, ProbeProgress};
+    use std::io::{IsTerminal, Write};
+    let live = std::io::stderr().is_terminal();
+    let style = if std::io::stdout().is_terminal() && std::env::var_os("NO_COLOR").is_none() {
+        DoctorStyle::terminal()
+    } else {
+        DoctorStyle::plain()
+    };
+    let progress = |progress: &ProbeProgress| {
+        if !live {
+            return;
+        }
+        let mut line = format!(
+            "Checking your setup: {} of {} done",
+            progress.done, progress.total
+        );
+        if !progress.waiting.is_empty() {
+            let shown: Vec<&str> = progress.waiting.iter().take(3).map(String::as_str).collect();
+            line.push_str(&format!(", waiting on {}", shown.join(", ")));
+            if progress.waiting.len() > shown.len() {
+                line.push_str(&format!(" and {} more", progress.waiting.len() - shown.len()));
+            }
+        }
+        // One line, rewritten in place; cut to fit a narrow terminal.
+        let line: String = line.chars().take(110).collect();
+        let mut err = std::io::stderr().lock();
+        let _ = write!(err, "\r\x1b[2K\x1b[2m{line}\x1b[0m");
+        let _ = err.flush();
+    };
+    let report = doctor_report_with(style, &progress);
+    if live {
+        eprint!("\r\x1b[2K");
+    }
+    print!("{report}");
 }
 
 /// The 1-based line a byte offset falls on.

@@ -55,6 +55,14 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `age, condition, sample_id`. They now come out as written, as R's `data.frame()` does,
   and the order is still the same on every run. Scripts that relied on alphabetical
   order can pass the result through `select()` with the order they want.
+- **`bl doctor` is faster, can't hang, and is easier to read.** Its checks ran one after
+  another with no time limit, so it sat silent for ten seconds or more, and indefinitely
+  if `docker info` or a Python import stalled. They now run together, each stopped after
+  15 seconds and reported as not answering, so the check takes as long as its slowest
+  probe (about 4 s instead of 11 here). A live line on a terminal says what it is still
+  waiting on. The report opens with a summary (ready, on a fallback, needing setup),
+  shows each capability on one line with ✓, ! or ✗ in colour on a terminal, and ends with
+  a "To set up" list. Piped output stays plain text.
 
 ### Fixed
 
