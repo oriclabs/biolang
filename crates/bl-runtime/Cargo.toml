@@ -10,7 +10,7 @@ description = "Tree-walking interpreter with 1000+ builtins for BioLang"
 [features]
 default = ["native", "gpu"]
 zlib = ["dep:flate2"]
-excel = ["dep:calamine"]
+excel = ["dep:calamine", "dep:rust_xlsxwriter"]
 native = ["zlib", "excel", "dep:bl-refs", "dep:zip", "dep:glob", "dep:ureq", "dep:bl-bio", "dep:bl-apis", "dep:suppaftp", "dep:toml", "dep:dirs", "dep:rusqlite", "dep:parquet", "dep:pdf-extract", "dep:lz4_flex", "dep:ruzstd", "dep:resvg"]
 gpu = ["dep:wgpu", "dep:pollster", "dep:bytemuck"]
 bytecode = ["dep:bl-compiler", "dep:bl-jit"]
@@ -76,6 +76,7 @@ smartcore = { version = "=0.5.2", default-features = false, features = ["std_ran
 wgpu = { version = "0.19.4", optional = true }
 pollster = { version = "0.3.0", optional = true }
 bytemuck = { version = "1", features = ["derive"], optional = true }
+rust_xlsxwriter = { version = "0.105.0", default-features = false, optional = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 bl-seurat-compat = { workspace = true }

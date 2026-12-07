@@ -180,3 +180,90 @@ fn an_unknown_option_is_an_error() {
         "{message}"
     );
 }
+
+// ── write_excel ─────────────────────────────────────────────────────────────
+//
+// Each test writes a workbook and reads it back with read_excel, which is held
+// to readxl above, so a pass means another program reads what was written.
+
+fn scratch(name: &str) -> String {
+    let dir = std::env::temp_dir().join(format!("bl-write-excel-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    dir.join(name).to_string_lossy().replace('\\', "/")
+}
+
+#[test]
+fn a_table_written_to_xlsx_reads_back_the_same() {
+    let path = scratch("one.xlsx");
+    let code = format!(
+        r#"let t = table({{id: [1, 2, 3], dose: [0.5, 1.25, nil], arm: ["A & B", "<ctrl>", "x"], ok: [true, false, true]}})
+write_excel(t, "{path}")
+read_excel("{path}")"#
+    );
+    let Value::Table(back) = run(&code) else {
+        panic!("not a table")
+    };
+    let mut names = back.columns.clone();
+    names.sort();
+    assert_eq!(names, ["arm", "dose", "id", "ok"]);
+    let cell = |r: usize, name: &str| {
+        let c = back.columns.iter().position(|n| n == name).unwrap();
+        back.rows[r][c].clone()
+    };
+    assert_eq!(cell(0, "id"), Value::Int(1));
+    assert_eq!(cell(1, "dose"), Value::Float(1.25));
+    assert_eq!(cell(2, "dose"), Value::Nil);
+    assert_eq!(cell(0, "arm"), text("A & B"));
+    assert_eq!(cell(1, "arm"), text("<ctrl>"));
+    assert_eq!(cell(1, "ok"), Value::Bool(false));
+}
+
+#[test]
+fn a_record_of_tables_becomes_one_sheet_each_in_order() {
+    let path = scratch("many.xlsx");
+    let code = format!(
+        r#"let results = table({{gene: ["TP53", "MYC"], log2fc: [2.1, -1.4]}})
+let samples = table({{sample: ["s1"], group: ["ctrl"]}})
+write_excel({{Samples: samples, Results: results}}, "{path}")
+[excel_sheets("{path}"), nrow(read_excel("{path}", {{sheet: "Samples"}}))]"#
+    );
+    // The order they were written in, not alphabetical: "Table S2" belongs
+    // before "Table S10".
+    assert_eq!(run(&code).to_string(), "[[Samples, Results], 1]");
+}
+
+#[test]
+fn a_single_table_can_name_its_sheet() {
+    let path = scratch("named.xlsx");
+    let code = format!(
+        r#"write_excel(table({{a: [1]}}), "{path}", {{sheet: "Table S1"}})
+excel_sheets("{path}")"#
+    );
+    assert_eq!(run(&code).to_string(), "[Table S1]");
+}
+
+#[test]
+fn write_excel_returns_the_path_and_works_in_a_pipe() {
+    let path = scratch("piped.xlsx");
+    let code = format!(r#"table({{a: [1, 2]}}) |> write_excel("{path}")"#);
+    assert_eq!(run(&code), text(&path));
+}
+
+#[test]
+fn write_excel_says_what_it_needs_when_given_something_else() {
+    let path = scratch("bad.xlsx");
+    let message = error_of(&format!(r#"write_excel([1, 2], "{path}")"#));
+    assert!(message.contains("write_excel()"), "{message}");
+    assert!(message.contains("Table or a record of Tables"), "{message}");
+    let message = error_of(&format!(r#"write_excel({{s: 1}}, "{path}")"#));
+    assert!(message.contains("sheet 's'"), "{message}");
+}
+
+#[test]
+fn a_sheet_name_excel_would_refuse_is_reported() {
+    let path = scratch("badname.xlsx");
+    let message = error_of(&format!(
+        r#"write_excel(table({{a: [1]}}), "{path}", {{sheet: "a/b"}})"#
+    ));
+    assert!(message.contains("sheet name"), "{message}");
+}

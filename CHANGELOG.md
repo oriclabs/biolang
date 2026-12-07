@@ -20,6 +20,12 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   running it. `bl run` prints the same findings as warnings before the script starts,
   and the language server shows them in the editor. The check found 22 real mistakes in
   the repository's own examples, now fixed.
+- **`write_excel` writes `.xlsx` workbooks**, so results go back to collaborators in the
+  format they asked for. `write_excel(t, "out.xlsx")` writes one sheet;
+  `write_excel({"Table S1": a, "Table S2": b}, "supplement.xlsx")` writes one sheet per
+  table, in the order given. Headers are bold and stay in view when scrolling, and
+  columns are sized to fit. R's readxl and openxlsx read the result back with the same
+  values and types, empty cells as `NA`.
 - **A warning when a new list is thrown away.** Lists and records never change in place,
   so `push(xs, 2)` on a line of its own builds a new list and drops it. `bl run` and
   `bl check` now say so, with the line and the fix (`xs = push(xs, ...)`), and editors

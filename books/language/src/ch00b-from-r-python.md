@@ -68,6 +68,8 @@ value to a string — it is not R's structure display; use `glimpse()` for that.
 | `read.csv()` | `pd.read_csv()` | `read_csv()` |
 | `readr::read_tsv()` | `pd.read_table()` | `read_tsv()` |
 | `write.csv()` | `.to_csv()` | `write_csv()` |
+| `readxl::read_excel()` | `pd.read_excel()` | `read_excel()` |
+| `writexl::write_xlsx()` | `.to_excel()` | `write_excel()` |
 | `Biostrings::readDNAStringSet()` | `SeqIO.parse()` | `read_fasta()` |
 | `ShortRead::readFastq()` | `SeqIO.parse(..., "fastq")` | `read_fastq()` |
 | `VariantAnnotation::readVcf()` | `pysam.VariantFile()` | `read_vcf()` |

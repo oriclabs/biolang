@@ -1221,6 +1221,7 @@ write_anndata
 write_bed
 write_bedgraph
 write_csv
+write_excel
 write_fasta
 write_fastq
 write_gff

@@ -2474,6 +2474,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("attack_rates", "The outbreak food-history table: for each yes/no exposure, the attack rate in the exposed and unexposed, the risk ratio with its interval, and Fisher's exact p-value."),
     ("read_excel", "Read a sheet of an .xlsx, .xls, .xlsb or .ods workbook. options: sheet (name, or position from 1), skip (rows above the header) and header (false when there is none). Dates come as ISO text; empty cells and Excel errors are nil."),
     ("excel_sheets", "The names of a workbook's sheets, in order."),
+    ("write_excel", "Write an .xlsx workbook: one Table as one sheet, or a record of Tables as one sheet each, in the order written, named by their keys. The header row is bold and stays in view when scrolling, and columns are sized to fit. options: sheet (the name for a single Table, default Sheet1). Returns the path."),
 ];
 
 const BUILTIN_EXAMPLES: &[(&str, &str, &str)] = &[
@@ -5285,6 +5286,7 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
     ("attack_rates", "attack_rates(table, outcome, exposures, options?) → Table", "stats"),
     ("read_excel", "read_excel(path, options?) → Table", "table"),
     ("excel_sheets", "excel_sheets(path) → List", "table"),
+    ("write_excel", "write_excel(table_or_sheets, path, options?) → Str", "table"),
 ];
 
 const CATEGORIES: &[(&str, &str)] = &[
@@ -7122,6 +7124,7 @@ mod tests {
             "attack_rates",
             "read_excel",
             "excel_sheets",
+            "write_excel",
         ] {
             let builtin = document
                 .builtins

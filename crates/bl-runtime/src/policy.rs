@@ -182,7 +182,7 @@ pub fn required_capabilities(name: &str) -> &'static [Capability] {
         // writes to names the calling script never spelled out.
         "unzip" => &[FsWrite],
         "write_csv" | "write_tsv" | "write_json" | "write_parquet" | "write_anndata"
-        | "write_html" | "write_markdown" => &[FsWrite],
+        | "write_html" | "write_markdown" | "write_excel" => &[FsWrite],
         "write_fasta" | "write_fastq" | "write_bed" | "write_bedgraph" | "write_vcf"
         | "write_gff" => &[FsWrite],
         "save_svg" | "save_png" | "save_plot" => &[FsWrite],
