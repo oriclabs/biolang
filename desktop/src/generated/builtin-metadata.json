@@ -3724,43 +3724,45 @@
     },
     {
       "name": "cummax",
-      "signature": "cummax(table, col) → Table",
+      "signature": "cummax(table, col, {by}?) → Table",
       "category": "table",
-      "summary": "Add a running maximum of a column.",
+      "summary": "Add a running maximum of a column, missing from the first missing value on, as in R. With {by: \"col\"} or {by: [\"a\", \"b\"]}, within each group, rows staying in order.",
       "parameters": [
         "table",
-        "col"
+        "col",
+        "{by}?"
       ],
       "returnType": "Table",
       "example": null,
       "arity": {
-        "kind": "exact",
+        "kind": "range",
         "minimum": 2,
-        "maximum": 2
+        "maximum": 3
       },
       "metadataQuality": "curated"
     },
     {
       "name": "cummin",
-      "signature": "cummin(table, col) → Table",
+      "signature": "cummin(table, col, {by}?) → Table",
       "category": "table",
-      "summary": "Add a running minimum of a column.",
+      "summary": "Add a running minimum of a column, missing from the first missing value on, as in R. With {by: \"col\"} or {by: [\"a\", \"b\"]}, within each group, rows staying in order.",
       "parameters": [
         "table",
-        "col"
+        "col",
+        "{by}?"
       ],
       "returnType": "Table",
       "example": null,
       "arity": {
-        "kind": "exact",
+        "kind": "range",
         "minimum": 2,
-        "maximum": 2
+        "maximum": 3
       },
       "metadataQuality": "curated"
     },
     {
       "name": "cumsum",
-      "signature": "cumsum(list) → List",
+      "signature": "cumsum(list) → List | cumsum(table, col, {by}?) → Table",
       "category": "stats",
       "summary": "BioLang stats builtin.",
       "parameters": [
@@ -3771,7 +3773,7 @@
       "arity": {
         "kind": "range",
         "minimum": 1,
-        "maximum": 2
+        "maximum": 3
       },
       "metadataQuality": "curated"
     },
@@ -9946,20 +9948,21 @@
     },
     {
       "name": "lag",
-      "signature": "lag(table, col, n?) → Table",
+      "signature": "lag(table, col, n?, {by}?) → Table",
       "category": "table",
-      "summary": "Add a column holding the value from n rows earlier (1 by default).",
+      "summary": "Add a column holding the value from n rows earlier (1 by default). With {by: \"col\"} or {by: [\"a\", \"b\"]}, within each group, rows staying in order.",
       "parameters": [
         "table",
         "col",
-        "n?"
+        "n?",
+        "{by}?"
       ],
       "returnType": "Table",
       "example": null,
       "arity": {
         "kind": "range",
         "minimum": 2,
-        "maximum": 3
+        "maximum": 4
       },
       "metadataQuality": "curated"
     },
@@ -10125,20 +10128,21 @@
     },
     {
       "name": "lead",
-      "signature": "lead(table, col, n?) → Table",
+      "signature": "lead(table, col, n?, {by}?) → Table",
       "category": "table",
-      "summary": "Add a column holding the value from n rows later (1 by default).",
+      "summary": "Add a column holding the value from n rows later (1 by default). With {by: \"col\"} or {by: [\"a\", \"b\"]}, within each group, rows staying in order.",
       "parameters": [
         "table",
         "col",
-        "n?"
+        "n?",
+        "{by}?"
       ],
       "returnType": "Table",
       "example": null,
       "arity": {
         "kind": "range",
         "minimum": 2,
-        "maximum": 3
+        "maximum": 4
       },
       "metadataQuality": "curated"
     },
@@ -14956,19 +14960,20 @@
     },
     {
       "name": "rank",
-      "signature": "rank(arg1, arg2?)",
+      "signature": "rank(arg1, arg2?, arg3?)",
       "category": "runtime",
       "summary": "Registered BioLang builtin accepting 1 argument(s).",
       "parameters": [
         "arg1",
-        "arg2?"
+        "arg2?",
+        "arg3?"
       ],
       "returnType": null,
       "example": null,
       "arity": {
         "kind": "range",
         "minimum": 1,
-        "maximum": 2
+        "maximum": 3
       },
       "metadataQuality": "runtime"
     },
@@ -16295,39 +16300,41 @@
     },
     {
       "name": "rolling_mean",
-      "signature": "rolling_mean(table, col, window) → Table",
+      "signature": "rolling_mean(table, col, window, {by}?) → Table",
       "category": "table",
-      "summary": "Add the mean of a column over a moving window of rows.",
+      "summary": "Add the mean of a column over a moving window of rows ending at each row; missing when the window is not full or holds a missing value. With {by: \"col\"} or {by: [\"a\", \"b\"]}, within each group, rows staying in order.",
       "parameters": [
         "table",
         "col",
-        "window"
+        "window",
+        "{by}?"
       ],
       "returnType": "Table",
       "example": null,
       "arity": {
-        "kind": "exact",
+        "kind": "range",
         "minimum": 3,
-        "maximum": 3
+        "maximum": 4
       },
       "metadataQuality": "curated"
     },
     {
       "name": "rolling_sum",
-      "signature": "rolling_sum(table, col, window) → Table",
+      "signature": "rolling_sum(table, col, window, {by}?) → Table",
       "category": "table",
-      "summary": "Add the sum of a column over a moving window of rows.",
+      "summary": "Add the sum of a column over a moving window of rows ending at each row; missing when the window is not full or holds a missing value. With {by: \"col\"} or {by: [\"a\", \"b\"]}, within each group, rows staying in order.",
       "parameters": [
         "table",
         "col",
-        "window"
+        "window",
+        "{by}?"
       ],
       "returnType": "Table",
       "example": null,
       "arity": {
-        "kind": "exact",
+        "kind": "range",
         "minimum": 3,
-        "maximum": 3
+        "maximum": 4
       },
       "metadataQuality": "curated"
     },
@@ -16386,18 +16393,19 @@
     },
     {
       "name": "row_number",
-      "signature": "row_number(table) → Table",
+      "signature": "row_number(table, {by}?) → Table",
       "category": "table",
-      "summary": "Add a column numbering the rows from 1.",
+      "summary": "Add a column numbering the rows from 1. With {by: \"col\"} or {by: [\"a\", \"b\"]}, within each group, rows staying in order.",
       "parameters": [
-        "table"
+        "table",
+        "{by}?"
       ],
       "returnType": "Table",
       "example": null,
       "arity": {
-        "kind": "exact",
+        "kind": "range",
         "minimum": 1,
-        "maximum": 1
+        "maximum": 2
       },
       "metadataQuality": "curated"
     },
@@ -21830,6 +21838,25 @@
         "header}?"
       ],
       "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 2,
+        "maximum": 3
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "write_excel",
+      "signature": "write_excel(table_or_sheets, path, options?) → Str",
+      "category": "table",
+      "summary": "Write an .xlsx workbook: one Table as one sheet, or a record of Tables as one sheet each, in the order written, named by their keys. The header row is bold and stays in view when scrolling, and columns are sized to fit. options: sheet (the name for a single Table, default Sheet1). Returns the path.",
+      "parameters": [
+        "table_or_sheets",
+        "path",
+        "options?"
+      ],
+      "returnType": "Str",
       "example": null,
       "arity": {
         "kind": "range",

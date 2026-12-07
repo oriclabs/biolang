@@ -469,7 +469,7 @@ pub fn builtin_registrations() -> Vec<(&'static str, Arity)> {
     // `rank` is overloaded for Matrix (one argument) and Table (two arguments).
     // Register the union arity after both modules so neither registration hides
     // the other.
-    builtins.push(("rank", Arity::Range(1, 2)));
+    builtins.push(("rank", Arity::Range(1, 3)));
     // Native BioLang also supports file-oriented FASTQ trimming in addition to
     // the two-argument Quality-value operation from the statistics module.
     #[cfg(feature = "native")]
@@ -2133,7 +2133,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         },
         "rank" => match (args.first(), args.len()) {
             (Some(Value::Matrix(_)), 1) => crate::matrix::call_matrix_builtin("rank", args),
-            (Some(Value::Table(_)), 2) => crate::table_ops::call_table_builtin("rank", args),
+            (Some(Value::Table(_)), 2 | 3) => crate::table_ops::call_table_builtin("rank", args),
             (Some(Value::Matrix(_)), _) => Err(BioLangError::runtime(
                 ErrorKind::ArityError,
                 "rank(Matrix) expects one argument",
@@ -2141,7 +2141,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             )),
             (Some(Value::Table(_)), _) => Err(BioLangError::runtime(
                 ErrorKind::ArityError,
-                "rank(Table, column) expects two arguments",
+                "rank(Table, column, {by}?) expects two or three arguments",
                 None,
             )),
             _ => Err(BioLangError::type_error(

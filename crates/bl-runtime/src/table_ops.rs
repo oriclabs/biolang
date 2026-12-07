@@ -50,14 +50,14 @@ pub fn table_builtin_list() -> Vec<(&'static str, Arity)> {
         ("pivot_longer", Arity::Exact(4)),
         ("pivot_wider", Arity::Exact(3)),
         // Window functions
-        ("row_number", Arity::Exact(1)),
-        ("lag", Arity::Range(2, 3)),
-        ("lead", Arity::Range(2, 3)),
-        ("cumsum", Arity::Range(1, 2)),
-        ("cummax", Arity::Exact(2)),
-        ("cummin", Arity::Exact(2)),
-        ("rolling_mean", Arity::Exact(3)),
-        ("rolling_sum", Arity::Exact(3)),
+        ("row_number", Arity::Range(1, 2)),
+        ("lag", Arity::Range(2, 4)),
+        ("lead", Arity::Range(2, 4)),
+        ("cumsum", Arity::Range(1, 3)),
+        ("cummax", Arity::Range(2, 3)),
+        ("cummin", Arity::Range(2, 3)),
+        ("rolling_mean", Arity::Range(3, 4)),
+        ("rolling_sum", Arity::Range(3, 4)),
         // Column extraction & aggregation
         ("col_values", Arity::Exact(2)),
         ("col_mean", Arity::Exact(2)),
@@ -1982,307 +1982,367 @@ fn builtin_explode(args: Vec<Value>) -> Result<Value> {
 
 // ── Window functions ────────────────────────────────────────────────
 
-fn builtin_row_number(args: Vec<Value>) -> Result<Value> {
-    let table = require_table(&args[0], "row_number")?;
-    let col: Vec<Value> = (1..=table.num_rows() as i64).map(Value::Int).collect();
+// ── Window functions ────────────────────────────────────────────────
+//
+// Each takes an optional last argument `{by: "col"}` or `{by: ["a", "b"]}`
+// and then works within each group, in row order, the way dplyr's
+// `group_by() |> mutate()` does. Rows keep their order either way.
+//
+// Missing values follow R: a cumulative result is missing from the first
+// missing value on, a rolling window that holds one is missing, and rank
+// leaves a missing value unranked (dplyr's `min_rank`).
+
+/// Rows of each group, in order of first appearance. One group of every row
+/// when there is no `by`.
+fn window_groups(table: &Table, by: &[String], func: &str) -> Result<Vec<Vec<usize>>> {
+    if by.is_empty() {
+        return Ok(vec![(0..table.num_rows()).collect()]);
+    }
+    let mut key_cols = Vec::with_capacity(by.len());
+    for name in by {
+        key_cols.push(table.col_index(name).ok_or_else(|| {
+            BioLangError::runtime(
+                ErrorKind::NameError,
+                format!(
+                    "{func}(): the group column '{name}' is not in the table; its columns are {}",
+                    table.columns.join(", ")
+                ),
+                None,
+            )
+        })?);
+    }
+    let mut index: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    let mut groups: Vec<Vec<usize>> = Vec::new();
+    for (r, row) in table.rows.iter().enumerate() {
+        // Value's text with its type, so 1 and "1" stay apart.
+        let key = key_cols
+            .iter()
+            .map(|&c| format!("{}\u{1f}{}", row[c].type_of(), row[c]))
+            .collect::<Vec<_>>()
+            .join("\u{1e}");
+        let next = groups.len();
+        let g = *index.entry(key).or_insert(next);
+        if g == next {
+            groups.push(Vec::new());
+        }
+        groups[g].push(r);
+    }
+    Ok(groups)
+}
+
+/// Split the arguments after the table into positional ones and the `by`
+/// option, which may only come last.
+fn window_args(args: &[Value], func: &str) -> Result<(Vec<Value>, Vec<String>)> {
+    let mut rest: Vec<Value> = args[1..].to_vec();
+    let mut by = Vec::new();
+    if let Some(Value::Record(map) | Value::Map(map)) = rest.last() {
+        for (key, value) in map.iter() {
+            match (key.as_str(), value) {
+                ("by", Value::Str(name)) => by.push(name.to_string()),
+                ("by", Value::List(names)) => {
+                    for name in names.iter() {
+                        match name {
+                            Value::Str(name) => by.push(name.to_string()),
+                            other => {
+                                return Err(BioLangError::type_error(
+                                    format!(
+                                        "{func}(): by must name columns, got {}",
+                                        other.type_of()
+                                    ),
+                                    None,
+                                ))
+                            }
+                        }
+                    }
+                }
+                ("by", other) => {
+                    return Err(BioLangError::type_error(
+                        format!(
+                            "{func}(): by must be a column name or a list of them, got {}",
+                            other.type_of()
+                        ),
+                        None,
+                    ))
+                }
+                (other, _) => {
+                    return Err(BioLangError::type_error(
+                        format!("{func}(): unknown option '{other}'; the option is by"),
+                        None,
+                    ))
+                }
+            }
+        }
+        rest.pop();
+    }
+    Ok((rest, by))
+}
+
+fn window_column(table: &Table, value: Option<&Value>, func: &str) -> Result<usize> {
+    let Some(value) = value else {
+        return Err(BioLangError::runtime(
+            ErrorKind::ArityError,
+            format!("{func}() needs a column name"),
+            None,
+        ));
+    };
+    let name = require_str(value, func)?;
+    table.col_index(&name).ok_or_else(|| {
+        BioLangError::runtime(
+            ErrorKind::NameError,
+            format!("{func}(): column '{name}' not found"),
+            None,
+        )
+    })
+}
+
+fn window_count(value: Option<&Value>, default: usize, func: &str, what: &str) -> Result<usize> {
+    match value {
+        None => Ok(default),
+        Some(Value::Int(n)) if *n >= 0 => Ok(*n as usize),
+        Some(other) => Err(BioLangError::type_error(
+            format!("{func}(): {what} must be a whole number of rows, got {other}"),
+            None,
+        )),
+    }
+}
+
+/// The table with one more column, filled group by group by `fill`, which
+/// gets each group's row indices and returns that many values.
+fn with_window_column(
+    table: &Table,
+    by: &[String],
+    func: &str,
+    column: String,
+    mut fill: impl FnMut(&[usize]) -> Vec<Value>,
+) -> Result<Value> {
+    let mut values = vec![Value::Nil; table.num_rows()];
+    for group in window_groups(table, by, func)? {
+        for (&r, value) in group.iter().zip(fill(&group)) {
+            values[r] = value;
+        }
+    }
     let mut cols = table.columns.clone();
-    cols.push("row_number".into());
-    let mut rows: Vec<Vec<Value>> = table.rows.to_vec();
-    for (i, row) in rows.iter_mut().enumerate() {
-        row.push(col[i].clone());
+    cols.push(column);
+    let mut rows = table.rows.to_vec();
+    for (row, value) in rows.iter_mut().zip(values) {
+        row.push(value);
     }
     Ok(Value::Table(Table::new(cols, rows)))
+}
+
+fn number(value: &Value) -> Option<f64> {
+    match value {
+        Value::Int(n) => Some(*n as f64),
+        Value::Float(f) => Some(*f),
+        _ => None,
+    }
+}
+
+fn col_to_floats(table: &Table, ci: usize) -> Vec<Option<f64>> {
+    table.rows.iter().map(|r| number(&r[ci])).collect()
+}
+
+fn builtin_row_number(args: Vec<Value>) -> Result<Value> {
+    let table = require_table(&args[0], "row_number")?;
+    let (_, by) = window_args(&args, "row_number")?;
+    with_window_column(table, &by, "row_number", "row_number".into(), |group| {
+        (1..=group.len() as i64).map(Value::Int).collect()
+    })
 }
 
 fn builtin_rank(args: Vec<Value>) -> Result<Value> {
     let table = require_table(&args[0], "rank")?;
-    let col_name = require_str(&args[1], "rank")?;
-    let ci = table.col_index(&col_name).ok_or_else(|| {
-        BioLangError::runtime(
-            ErrorKind::NameError,
-            format!("rank(): column '{col_name}' not found"),
-            None,
-        )
-    })?;
-    // Sort indices by column value
-    let mut indices: Vec<usize> = (0..table.num_rows()).collect();
-    indices.sort_by(|&a, &b| val_cmp(&table.rows[a][ci], &table.rows[b][ci]));
-    let mut ranks = vec![0i64; table.num_rows()];
-    let mut current_rank = 1i64;
-    for (pos, &idx) in indices.iter().enumerate() {
-        if pos > 0
-            && val_cmp(&table.rows[indices[pos - 1]][ci], &table.rows[idx][ci])
-                != std::cmp::Ordering::Equal
-        {
-            current_rank = pos as i64 + 1;
+    let (rest, by) = window_args(&args, "rank")?;
+    let ci = window_column(table, rest.first(), "rank")?;
+    with_window_column(table, &by, "rank", "rank".into(), |group| {
+        // Missing values are left out of the ranking and stay missing.
+        let mut present: Vec<usize> = (0..group.len())
+            .filter(|&i| !matches!(table.rows[group[i]][ci], Value::Nil))
+            .collect();
+        present.sort_by(|&a, &b| val_cmp(&table.rows[group[a]][ci], &table.rows[group[b]][ci]));
+        let mut ranks = vec![Value::Nil; group.len()];
+        let mut current = 1i64;
+        for (pos, &i) in present.iter().enumerate() {
+            if pos > 0
+                && val_cmp(
+                    &table.rows[group[present[pos - 1]]][ci],
+                    &table.rows[group[i]][ci],
+                ) != std::cmp::Ordering::Equal
+            {
+                current = pos as i64 + 1;
+            }
+            ranks[i] = Value::Int(current);
         }
-        ranks[idx] = current_rank;
-    }
-    let mut cols = table.columns.clone();
-    cols.push("rank".into());
-    let mut rows = table.rows.to_vec();
-    for (i, row) in rows.iter_mut().enumerate() {
-        row.push(Value::Int(ranks[i]));
-    }
-    Ok(Value::Table(Table::new(cols, rows)))
-}
-
-fn col_to_floats(table: &Table, ci: usize) -> Vec<Option<f64>> {
-    table
-        .rows
-        .iter()
-        .map(|r| match &r[ci] {
-            Value::Int(n) => Some(*n as f64),
-            Value::Float(f) => Some(*f),
-            _ => None,
-        })
-        .collect()
+        ranks
+    })
 }
 
 fn builtin_lag(args: Vec<Value>) -> Result<Value> {
-    let table = require_table(&args[0], "lag")?;
-    let col_name = require_str(&args[1], "lag")?;
-    let offset = if args.len() > 2 {
-        match &args[2] {
-            Value::Int(n) => *n as usize,
-            _ => 1,
-        }
-    } else {
-        1
-    };
-    let ci = table.col_index(&col_name).ok_or_else(|| {
-        BioLangError::runtime(
-            ErrorKind::NameError,
-            format!("lag(): column '{col_name}' not found"),
-            None,
-        )
-    })?;
-    let mut cols = table.columns.clone();
-    cols.push(format!("{col_name}_lag{offset}"));
-    let mut rows = table.rows.to_vec();
-    for (i, row) in rows.iter_mut().enumerate() {
-        row.push(if i >= offset {
-            table.rows[i - offset][ci].clone()
-        } else {
-            Value::Nil
-        });
-    }
-    Ok(Value::Table(Table::new(cols, rows)))
+    shift(args, "lag")
 }
 
 fn builtin_lead(args: Vec<Value>) -> Result<Value> {
-    let table = require_table(&args[0], "lead")?;
-    let col_name = require_str(&args[1], "lead")?;
-    let offset = if args.len() > 2 {
-        match &args[2] {
-            Value::Int(n) => *n as usize,
-            _ => 1,
-        }
-    } else {
-        1
-    };
-    let ci = table.col_index(&col_name).ok_or_else(|| {
-        BioLangError::runtime(
-            ErrorKind::NameError,
-            format!("lead(): column '{col_name}' not found"),
-            None,
-        )
-    })?;
-    let mut cols = table.columns.clone();
-    cols.push(format!("{col_name}_lead{offset}"));
-    let mut rows = table.rows.to_vec();
-    let n = rows.len();
-    for (i, row) in rows.iter_mut().enumerate() {
-        row.push(if i + offset < n {
-            table.rows[i + offset][ci].clone()
-        } else {
-            Value::Nil
-        });
-    }
-    Ok(Value::Table(Table::new(cols, rows)))
+    shift(args, "lead")
+}
+
+fn shift(args: Vec<Value>, func: &str) -> Result<Value> {
+    let table = require_table(&args[0], func)?;
+    let (rest, by) = window_args(&args, func)?;
+    let ci = window_column(table, rest.first(), func)?;
+    let offset = window_count(rest.get(1), 1, func, "the offset")?;
+    let name = require_str(&rest[0], func)?;
+    let lag = func == "lag";
+    with_window_column(table, &by, func, format!("{name}_{func}{offset}"), |group| {
+        (0..group.len())
+            .map(|i| {
+                let from = if lag {
+                    i.checked_sub(offset)
+                } else {
+                    Some(i + offset).filter(|&j| j < group.len())
+                };
+                match from {
+                    Some(j) => table.rows[group[j]][ci].clone(),
+                    None => Value::Nil,
+                }
+            })
+            .collect()
+    })
 }
 
 fn builtin_cumsum(args: Vec<Value>) -> Result<Value> {
     let table = require_table(&args[0], "cumsum")?;
-    let col_name = require_str(&args[1], "cumsum")?;
-    let ci = table.col_index(&col_name).ok_or_else(|| {
-        BioLangError::runtime(
-            ErrorKind::NameError,
-            format!("cumsum(): column '{col_name}' not found"),
-            None,
-        )
-    })?;
-    let vals = col_to_floats(table, ci);
-    let mut cum = 0.0;
-    let cum_vals: Vec<Value> = vals
+    let (rest, by) = window_args(&args, "cumsum")?;
+    let ci = window_column(table, rest.first(), "cumsum")?;
+    let name = require_str(&rest[0], "cumsum")?;
+    // Whole numbers stay whole, as R's cumsum keeps an integer vector integer.
+    let whole = table
+        .rows
         .iter()
-        .map(|v| match v {
-            Some(f) => {
-                cum += f;
-                Value::Float(cum)
-            }
-            None => Value::Nil,
-        })
-        .collect();
-    let mut cols = table.columns.clone();
-    cols.push(format!("{col_name}_cumsum"));
-    let mut rows = table.rows.to_vec();
-    for (i, row) in rows.iter_mut().enumerate() {
-        row.push(cum_vals[i].clone());
-    }
-    Ok(Value::Table(Table::new(cols, rows)))
+        .all(|row| matches!(row[ci], Value::Int(_) | Value::Nil));
+    with_window_column(table, &by, "cumsum", format!("{name}_cumsum"), |group| {
+        let mut int_total = 0i64;
+        let mut total = 0.0;
+        let mut missing = false;
+        group
+            .iter()
+            .map(|&r| {
+                if missing {
+                    return Value::Nil;
+                }
+                match &table.rows[r][ci] {
+                    Value::Int(n) if whole => {
+                        int_total += n;
+                        Value::Int(int_total)
+                    }
+                    value => match number(value) {
+                        Some(x) => {
+                            total += x;
+                            Value::Float(total)
+                        }
+                        None => {
+                            missing = true;
+                            Value::Nil
+                        }
+                    },
+                }
+            })
+            .collect()
+    })
 }
 
 fn builtin_cummax(args: Vec<Value>) -> Result<Value> {
-    let table = require_table(&args[0], "cummax")?;
-    let col_name = require_str(&args[1], "cummax")?;
-    let ci = table.col_index(&col_name).ok_or_else(|| {
-        BioLangError::runtime(
-            ErrorKind::NameError,
-            format!("cummax(): column '{col_name}' not found"),
-            None,
-        )
-    })?;
-    let vals = col_to_floats(table, ci);
-    let mut max = f64::NEG_INFINITY;
-    let cum_vals: Vec<Value> = vals
-        .iter()
-        .map(|v| match v {
-            Some(f) => {
-                if *f > max {
-                    max = *f;
-                }
-                Value::Float(max)
-            }
-            None => Value::Nil,
-        })
-        .collect();
-    let mut cols = table.columns.clone();
-    cols.push(format!("{col_name}_cummax"));
-    let mut rows = table.rows.to_vec();
-    for (i, row) in rows.iter_mut().enumerate() {
-        row.push(cum_vals[i].clone());
-    }
-    Ok(Value::Table(Table::new(cols, rows)))
+    running_extreme(args, "cummax", |a, b| a > b)
 }
 
 fn builtin_cummin(args: Vec<Value>) -> Result<Value> {
-    let table = require_table(&args[0], "cummin")?;
-    let col_name = require_str(&args[1], "cummin")?;
-    let ci = table.col_index(&col_name).ok_or_else(|| {
-        BioLangError::runtime(
-            ErrorKind::NameError,
-            format!("cummin(): column '{col_name}' not found"),
-            None,
-        )
-    })?;
-    let vals = col_to_floats(table, ci);
-    let mut min = f64::INFINITY;
-    let cum_vals: Vec<Value> = vals
+    running_extreme(args, "cummin", |a, b| a < b)
+}
+
+fn running_extreme(args: Vec<Value>, func: &str, better: fn(f64, f64) -> bool) -> Result<Value> {
+    let table = require_table(&args[0], func)?;
+    let (rest, by) = window_args(&args, func)?;
+    let ci = window_column(table, rest.first(), func)?;
+    let name = require_str(&rest[0], func)?;
+    let whole = table
+        .rows
         .iter()
-        .map(|v| match v {
-            Some(f) => {
-                if *f < min {
-                    min = *f;
+        .all(|row| matches!(row[ci], Value::Int(_) | Value::Nil));
+    with_window_column(table, &by, func, format!("{name}_{func}"), |group| {
+        let mut best: Option<f64> = None;
+        let mut missing = false;
+        group
+            .iter()
+            .map(|&r| {
+                if missing {
+                    return Value::Nil;
                 }
-                Value::Float(min)
-            }
-            None => Value::Nil,
-        })
-        .collect();
-    let mut cols = table.columns.clone();
-    cols.push(format!("{col_name}_cummin"));
-    let mut rows = table.rows.to_vec();
-    for (i, row) in rows.iter_mut().enumerate() {
-        row.push(cum_vals[i].clone());
-    }
-    Ok(Value::Table(Table::new(cols, rows)))
+                match number(&table.rows[r][ci]) {
+                    Some(x) => {
+                        if best.is_none_or(|b| better(x, b)) {
+                            best = Some(x);
+                        }
+                        let b = best.unwrap_or(x);
+                        if whole {
+                            Value::Int(b as i64)
+                        } else {
+                            Value::Float(b)
+                        }
+                    }
+                    None => {
+                        missing = true;
+                        Value::Nil
+                    }
+                }
+            })
+            .collect()
+    })
 }
 
 fn builtin_rolling_mean(args: Vec<Value>) -> Result<Value> {
-    let table = require_table(&args[0], "rolling_mean")?;
-    let col_name = require_str(&args[1], "rolling_mean")?;
-    let window = match &args[2] {
-        Value::Int(n) => *n as usize,
-        _ => {
-            return Err(BioLangError::type_error(
-                "rolling_mean() window must be Int",
-                None,
-            ))
-        }
-    };
-    let ci = table.col_index(&col_name).ok_or_else(|| {
-        BioLangError::runtime(
-            ErrorKind::NameError,
-            format!("rolling_mean(): column '{col_name}' not found"),
-            None,
-        )
-    })?;
-    let vals = col_to_floats(table, ci);
-    let mut result = Vec::with_capacity(vals.len());
-    for i in 0..vals.len() {
-        if i + 1 < window {
-            result.push(Value::Nil);
-        } else {
-            let start = i + 1 - window;
-            let slice: Vec<f64> = vals[start..=i].iter().filter_map(|v| *v).collect();
-            if slice.len() == window {
-                result.push(Value::Float(slice.iter().sum::<f64>() / window as f64));
-            } else {
-                result.push(Value::Nil);
-            }
-        }
-    }
-    let mut cols = table.columns.clone();
-    cols.push(format!("{col_name}_rmean{window}"));
-    let mut rows = table.rows.to_vec();
-    for (i, row) in rows.iter_mut().enumerate() {
-        row.push(result[i].clone());
-    }
-    Ok(Value::Table(Table::new(cols, rows)))
+    rolling(args, "rolling_mean", "rmean", true)
 }
 
 fn builtin_rolling_sum(args: Vec<Value>) -> Result<Value> {
-    let table = require_table(&args[0], "rolling_sum")?;
-    let col_name = require_str(&args[1], "rolling_sum")?;
-    let window = match &args[2] {
-        Value::Int(n) => *n as usize,
-        _ => {
+    rolling(args, "rolling_sum", "rsum", false)
+}
+
+fn rolling(args: Vec<Value>, func: &str, suffix: &str, mean: bool) -> Result<Value> {
+    let table = require_table(&args[0], func)?;
+    let (rest, by) = window_args(&args, func)?;
+    let ci = window_column(table, rest.first(), func)?;
+    let name = require_str(&rest[0], func)?;
+    let window = match rest.get(1) {
+        Some(Value::Int(n)) if *n >= 1 => *n as usize,
+        Some(other) => {
             return Err(BioLangError::type_error(
-                "rolling_sum() window must be Int",
+                format!("{func}(): the window must be a whole number of rows, at least 1, got {other}"),
+                None,
+            ))
+        }
+        None => {
+            return Err(BioLangError::runtime(
+                ErrorKind::ArityError,
+                format!("{func}() needs a window size"),
                 None,
             ))
         }
     };
-    let ci = table.col_index(&col_name).ok_or_else(|| {
-        BioLangError::runtime(
-            ErrorKind::NameError,
-            format!("rolling_sum(): column '{col_name}' not found"),
-            None,
-        )
-    })?;
-    let vals = col_to_floats(table, ci);
-    let mut result = Vec::with_capacity(vals.len());
-    for i in 0..vals.len() {
-        if i + 1 < window {
-            result.push(Value::Nil);
-        } else {
-            let start = i + 1 - window;
-            let slice: Vec<f64> = vals[start..=i].iter().filter_map(|v| *v).collect();
-            if slice.len() == window {
-                result.push(Value::Float(slice.iter().sum::<f64>()));
-            } else {
-                result.push(Value::Nil);
-            }
-        }
-    }
-    let mut cols = table.columns.clone();
-    cols.push(format!("{col_name}_rsum{window}"));
-    let mut rows = table.rows.to_vec();
-    for (i, row) in rows.iter_mut().enumerate() {
-        row.push(result[i].clone());
-    }
-    Ok(Value::Table(Table::new(cols, rows)))
+    with_window_column(table, &by, func, format!("{name}_{suffix}{window}"), |group| {
+        let values: Vec<Option<f64>> = group.iter().map(|&r| number(&table.rows[r][ci])).collect();
+        (0..values.len())
+            .map(|i| {
+                if i + 1 < window {
+                    return Value::Nil;
+                }
+                let slice = &values[i + 1 - window..=i];
+                if slice.iter().any(Option::is_none) {
+                    return Value::Nil;
+                }
+                let sum: f64 = slice.iter().flatten().sum();
+                Value::Float(if mean { sum / window as f64 } else { sum })
+            })
+            .collect()
+    })
 }
 
 // ── Display ─────────────────────────────────────────────────────────

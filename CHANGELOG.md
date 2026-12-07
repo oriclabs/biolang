@@ -26,6 +26,11 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   table, in the order given. Headers are bold and stay in view when scrolling, and
   columns are sized to fit. R's readxl and openxlsx read the result back with the same
   values and types, empty cells as `NA`.
+- **Window functions work within groups.** `lag`, `lead`, `rank`, `row_number`, `cumsum`,
+  `cummax`, `cummin`, `rolling_mean` and `rolling_sum` take a last argument `{by: "patient"}`
+  or `{by: ["site", "arm"]}` and compute within each group in row order, as dplyr's
+  `group_by() |> mutate()` does; rows keep their order. Values match base R's `ave()` on
+  the same data.
 - **A warning when a new list is thrown away.** Lists and records never change in place,
   so `push(xs, 2)` on a line of its own builds a new list and drops it. `bl run` and
   `bl check` now say so, with the line and the fix (`xs = push(xs, ...)`), and editors
@@ -52,6 +57,11 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   order can pass the result through `select()` with the order they want.
 
 ### Fixed
+
+- **Window functions treat missing values as R does.** `cumsum`, `cummax` and `cummin` on a
+  table column are missing from the first missing value on, where they used to skip it and
+  carry on; `rank` leaves a missing value unranked instead of ranking it first (dplyr's
+  `min_rank`); `cumsum` of a whole-number column stays whole-number.
 
 - **`csv` and `read_csv` are now the same function**, as are `tsv` and `read_tsv`, and
   `ncol` and `ncols`. They had drifted apart: `read_csv` ignored `{stream: true}`, `csv`
