@@ -200,6 +200,10 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **`reduce` called directly takes its initial value before or after the function.**
+  `xs |> reduce(0, f)` worked, but the same call written as `reduce(xs, 0, f)` failed with
+  "Int is not callable". Both now take `reduce(xs, f, init)` and `reduce(xs, init, f)`.
+
 - **BioLang converted to JavaScript computes what BioLang computes.** `transpileJavaScript`
   wrote BioLang's operators as JavaScript's, so `"ab" * 3` gave NaN, `if []` took the true
   branch, `true && nil` gave `null` instead of false, dividing by zero gave Infinity and

@@ -5949,11 +5949,21 @@ impl Interpreter {
                     ));
                 }
                 let list = ranges_as_lists(self.eval_expr(&args[0].value)?);
-                let func = self.eval_expr(&args[1].value)?;
+                let second = self.eval_expr(&args[1].value)?;
+                let third = match args.get(2) {
+                    Some(arg) => Some(self.eval_expr(&arg.value)?),
+                    None => None,
+                };
+                // reduce(collection, fn, initial) or reduce(collection, initial, fn),
+                // as the piped form already takes.
+                let (func, initial) = match third {
+                    Some(third) if !second.is_callable() => (third, Some(second)),
+                    third => (second, third),
+                };
                 match list {
                     Value::List(items) => {
-                        let (mut acc, start) = if args.len() == 3 {
-                            (self.eval_expr(&args[2].value)?, 0)
+                        let (mut acc, start) = if let Some(initial) = initial {
+                            (initial, 0)
                         } else {
                             if items.is_empty() {
                                 return Err(BioLangError::runtime(
@@ -5970,8 +5980,8 @@ impl Interpreter {
                         Ok(acc)
                     }
                     Value::Stream(s) => {
-                        let mut acc = if args.len() == 3 {
-                            self.eval_expr(&args[2].value)?
+                        let mut acc = if let Some(initial) = initial {
+                            initial
                         } else {
                             match s.next() {
                                 Some(v) => v,

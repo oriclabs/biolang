@@ -404,3 +404,15 @@ fn a_record_literal_keeps_its_fields_in_written_order() {
     let keys: Vec<&str> = record.keys().map(String::as_str).collect();
     assert_eq!(keys, ["z", "m", "a"]);
 }
+
+// ── reduce takes its initial value either side of the function ──────────
+
+/// `xs |> reduce(0, f)` worked, but the same call written directly,
+/// `reduce(xs, 0, f)`, tried to call 0.
+#[test]
+fn reduce_called_directly_takes_the_initial_value_before_or_after_the_function() {
+    assert_eq!(shown("reduce([1, 2, 3], 0, |acc, n| acc + n)"), "6");
+    assert_eq!(shown("reduce([1, 2, 3], |acc, n| acc + n, 10)"), "16");
+    assert_eq!(shown("[1, 2, 3] |> reduce(0, |acc, n| acc + n)"), "6");
+    assert_eq!(shown("reduce(1..4, 0, |acc, n| acc + n)"), "6");
+}
