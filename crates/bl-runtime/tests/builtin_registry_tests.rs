@@ -36,7 +36,7 @@ fn a_builtin_has_the_arity_of_the_implementation_that_runs() {
         ("variant_summary", "Range(1, 2)"),
         ("vcf_filter", "Range(1, 3)"),
         ("trim_quality", "Range(2, 3)"),
-        ("rank", "Range(1, 2)"),
+        ("rank", "Range(1, 3)"), // rank(table, column, {by}) ranks within groups
         ("concat", "AtLeast(2)"),
         ("kaplan_meier", "Range(1, 3)"),
         ("csv", "Range(1, 2)"),

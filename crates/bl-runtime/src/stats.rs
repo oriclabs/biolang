@@ -135,6 +135,9 @@ pub fn stats_builtin_list() -> Vec<(&'static str, Arity)> {
         ("set_seed", Arity::Exact(1)),
         ("power_t_test", Arity::Range(1, 4)),
         ("power_prop_test", Arity::Exact(3)),
+        ("power_anova", Arity::Exact(3)),
+        ("power_survival", Arity::Exact(2)),
+        ("power_cluster", Arity::Exact(5)),
         // ASCII plotting
         ("hist", Arity::Range(1, 2)),
         ("scatter", Arity::Exact(2)),
@@ -335,6 +338,9 @@ pub fn is_stats_builtin(name: &str) -> bool {
             | "set_seed"
             | "power_t_test"
             | "power_prop_test"
+            | "power_anova"
+            | "power_survival"
+            | "power_cluster"
             | "hist"
             | "scatter"
             | "ttest"
@@ -527,6 +533,9 @@ pub fn call_stats_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         "set_seed" => builtin_set_seed(args),
         "power_t_test" => builtin_power_t_test(args),
         "power_prop_test" => builtin_power_prop_test(args),
+        "power_anova" => builtin_power_anova(args),
+        "power_survival" => builtin_power_survival(args),
+        "power_cluster" => builtin_power_cluster(args),
         "hist" => builtin_hist(args),
         "scatter" => builtin_scatter(args),
         "ttest" => builtin_ttest(args),
@@ -4936,6 +4945,441 @@ fn builtin_power_prop_test(args: Vec<Value>) -> Result<Value> {
         ("n", Value::Int(n_raw.ceil() as i64)),
         ("method", Value::Str("two_sample_proportions_normal".into())),
         ("note", Value::Str("n is per group".into())),
+    ]))
+}
+
+/// The options record of a power function, checked against the names it
+/// accepts, with alpha read and validated.
+fn power_options<'a>(
+    value: &'a Value,
+    func: &str,
+    allowed: &[&str],
+) -> Result<(&'a RecordMap, f64)> {
+    let Value::Record(options) = value else {
+        return Err(BioLangError::type_error(
+            format!("{func}() options must be Record, got {}", value.type_of()),
+            None,
+        ));
+    };
+    for name in options.keys() {
+        if !allowed.contains(&name.as_str()) {
+            return Err(BioLangError::type_error(
+                format!(
+                    "{func}() unknown option '{name}' (expected one of: {})",
+                    allowed.join(", ")
+                ),
+                None,
+            ));
+        }
+    }
+    let alpha = power_option_number(options, "alpha", func)?.unwrap_or(0.05);
+    if !(alpha > 0.0 && alpha < 1.0) {
+        return Err(BioLangError::type_error(
+            format!("{func}() alpha must be in (0, 1)"),
+            None,
+        ));
+    }
+    Ok((options, alpha))
+}
+
+fn power_option_number(options: &RecordMap, name: &str, func: &str) -> Result<Option<f64>> {
+    match options.get(name) {
+        None => Ok(None),
+        Some(value) => value.as_float().map(Some).ok_or_else(|| {
+            BioLangError::type_error(
+                format!("{func}() {name} must be a number, got {}", value.type_of()),
+                None,
+            )
+        }),
+    }
+}
+
+fn power_target(options: &RecordMap, func: &str) -> Result<Option<f64>> {
+    let power = power_option_number(options, "power", func)?;
+    if let Some(power) = power {
+        if !(power > 0.0 && power < 1.0) {
+            return Err(BioLangError::type_error(
+                format!("{func}() power must be in (0, 1)"),
+                None,
+            ));
+        }
+    }
+    Ok(power)
+}
+
+/// The smallest x in [lower, ...) where an increasing `f(x)` reaches `target`,
+/// by doubling an upper bound and then bisecting.
+fn solve_increasing(mut f: impl FnMut(f64) -> f64, target: f64, lower: f64) -> f64 {
+    let mut lo = lower;
+    let mut hi = lower.max(1.0) * 2.0;
+    while f(hi) < target {
+        lo = hi;
+        hi *= 2.0;
+        if hi > 1e12 {
+            return f64::INFINITY;
+        }
+    }
+    for _ in 0..200 {
+        let mid = 0.5 * (lo + hi);
+        if mid <= lo || mid >= hi {
+            break;
+        }
+        if f(mid) < target {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    0.5 * (lo + hi)
+}
+
+/// power_anova(k, f, {n | power, alpha}) — one-way ANOVA with k equal groups
+/// and Cohen's f, as pwr::pwr.anova.test: the power for n per group, or the n
+/// per group that reaches the power. Uses the noncentral F with
+/// noncentrality k * n * f^2.
+fn builtin_power_anova(args: Vec<Value>) -> Result<Value> {
+    use bl_core::bio_core::stats_ops::{f_distribution_quantile, noncentral_f_cdf};
+    let func = "power_anova";
+    let k = require_num(&args[0], func)?;
+    let f = require_num(&args[1], func)?;
+    if k < 2.0 || k.fract() != 0.0 {
+        return Err(BioLangError::type_error(
+            "power_anova() k must be a whole number of groups, at least 2",
+            None,
+        ));
+    }
+    if !(f > 0.0) {
+        return Err(BioLangError::type_error(
+            "power_anova() effect size f must be positive",
+            None,
+        ));
+    }
+    let (options, alpha) = power_options(&args[2], func, &["n", "power", "alpha"])?;
+    let n = power_option_number(options, "n", func)?;
+    let target = power_target(options, func)?;
+    if n.is_some() == target.is_some() {
+        return Err(BioLangError::type_error(
+            "power_anova() provide exactly one of options 'n' or 'power'",
+            None,
+        ));
+    }
+    let power_at = |n: f64| {
+        let df1 = k - 1.0;
+        let df2 = k * (n - 1.0);
+        let critical = f_distribution_quantile(1.0 - alpha, df1, df2);
+        1.0 - noncentral_f_cdf(critical, df1, df2, k * n * f * f)
+    };
+    let (n_raw, power) = match n {
+        Some(n) => {
+            if n < 2.0 {
+                return Err(BioLangError::type_error(
+                    "power_anova() n must be at least 2 per group",
+                    None,
+                ));
+            }
+            (n, power_at(n))
+        }
+        None => {
+            let target = target.expect("exactly one of n or power was checked");
+            (solve_increasing(power_at, target, 2.0), target)
+        }
+    };
+    Ok(make_record(vec![
+        ("k", Value::Int(k as i64)),
+        ("effect_size", Value::Float(f)),
+        ("alpha", Value::Float(alpha)),
+        ("power", Value::Float(power)),
+        ("n_raw", Value::Float(n_raw)),
+        ("n", Value::Int(n_raw.ceil() as i64)),
+        ("method", Value::Str("one_way_anova_noncentral_f".into())),
+        ("note", Value::Str("n is per group".into())),
+    ]))
+}
+
+/// power_survival(hr, {power | events | n_treatment + n_control, ...}) —
+/// planning a two-arm survival comparison by the log-rank test.
+///
+/// method "schoenfeld" (default) needs (z_a/2 + z_b)^2 (1+k)^2 / (k log(HR)^2)
+/// events; "freedman" needs ((k HR + 1)/(HR - 1))^2 (z_a/2 + z_b)^2 / k, as
+/// powerSurvEpi::ssizeCT.default. k is the allocation ratio treatment:control.
+/// With p_event (one probability, or [treatment, control]) the events become
+/// subjects per arm; given subjects per arm, the expected events give the power.
+fn builtin_power_survival(args: Vec<Value>) -> Result<Value> {
+    use bl_core::bio_core::stats_ops::{normal_cdf, normal_quantile};
+    let func = "power_survival";
+    let hr = require_num(&args[0], func)?;
+    if !(hr > 0.0) || hr == 1.0 {
+        return Err(BioLangError::type_error(
+            "power_survival() hazard ratio must be positive and not 1",
+            None,
+        ));
+    }
+    let (options, alpha) = power_options(
+        &args[1],
+        func,
+        &[
+            "power",
+            "events",
+            "n_treatment",
+            "n_control",
+            "p_event",
+            "ratio",
+            "alpha",
+            "method",
+        ],
+    )?;
+    let method = match options.get("method") {
+        None => "schoenfeld",
+        Some(Value::Str(m)) if m == "schoenfeld" || m == "freedman" => m.as_str(),
+        Some(other) => {
+            return Err(BioLangError::type_error(
+                format!("power_survival() method must be \"schoenfeld\" or \"freedman\", got {other}"),
+                None,
+            ))
+        }
+    };
+    let p_event = match options.get("p_event") {
+        None => None,
+        Some(Value::List(pair)) if pair.len() == 2 => {
+            match (pair[0].as_float(), pair[1].as_float()) {
+                (Some(a), Some(b)) => Some((a, b)),
+                _ => None,
+            }
+            .map(Some)
+            .ok_or_else(|| {
+                BioLangError::type_error("power_survival() p_event must hold two numbers", None)
+            })?
+        }
+        Some(value) => match value.as_float() {
+            Some(p) => Some((p, p)),
+            None => {
+                return Err(BioLangError::type_error(
+                    "power_survival() p_event must be a probability or [treatment, control]",
+                    None,
+                ))
+            }
+        },
+    };
+    if let Some((a, b)) = p_event {
+        if !(a > 0.0 && a <= 1.0 && b > 0.0 && b <= 1.0) {
+            return Err(BioLangError::type_error(
+                "power_survival() event probabilities must be in (0, 1]",
+                None,
+            ));
+        }
+    }
+    let target = power_target(options, func)?;
+    let events = power_option_number(options, "events", func)?;
+    let n_treatment = power_option_number(options, "n_treatment", func)?;
+    let n_control = power_option_number(options, "n_control", func)?;
+    let ratio = power_option_number(options, "ratio", func)?;
+    let given = [target.is_some(), events.is_some(), n_treatment.is_some() || n_control.is_some()];
+    if given.iter().filter(|g| **g).count() != 1 {
+        return Err(BioLangError::type_error(
+            "power_survival() provide exactly one of 'power', 'events', or 'n_treatment' with 'n_control'",
+            None,
+        ));
+    }
+
+    let z_alpha = normal_quantile(1.0 - alpha / 2.0);
+    let power_from_events = |k: f64, m: f64| match method {
+        "freedman" => normal_cdf((k * m).sqrt() * (hr - 1.0).abs() / (k * hr + 1.0) - z_alpha),
+        _ => normal_cdf((m * k).sqrt() / (1.0 + k) * hr.ln().abs() - z_alpha),
+    };
+
+    let mut fields: Vec<(&str, Value)> = vec![
+        ("hr", Value::Float(hr)),
+        ("method", Value::Str(method.into())),
+        ("alpha", Value::Float(alpha)),
+    ];
+    if n_treatment.is_some() || n_control.is_some() {
+        let (Some(nt), Some(nc)) = (n_treatment, n_control) else {
+            return Err(BioLangError::type_error(
+                "power_survival() give both 'n_treatment' and 'n_control'",
+                None,
+            ));
+        };
+        let Some((pt, pc)) = p_event else {
+            return Err(BioLangError::type_error(
+                "power_survival() subjects per arm need 'p_event' to turn them into events",
+                None,
+            ));
+        };
+        if ratio.is_some() {
+            return Err(BioLangError::type_error(
+                "power_survival() the ratio follows from n_treatment / n_control; leave 'ratio' out",
+                None,
+            ));
+        }
+        if !(nt > 0.0 && nc > 0.0) {
+            return Err(BioLangError::type_error(
+                "power_survival() subjects per arm must be positive",
+                None,
+            ));
+        }
+        let k = nt / nc;
+        let m = nt * pt + nc * pc;
+        fields.extend([
+            ("ratio", Value::Float(k)),
+            ("power", Value::Float(power_from_events(k, m))),
+            ("events_raw", Value::Float(m)),
+            ("events", Value::Int(m.ceil() as i64)),
+            ("n_treatment", Value::Float(nt)),
+            ("n_control", Value::Float(nc)),
+        ]);
+        return Ok(make_record(fields));
+    }
+
+    let k = ratio.unwrap_or(1.0);
+    if !(k > 0.0) {
+        return Err(BioLangError::type_error(
+            "power_survival() ratio must be positive",
+            None,
+        ));
+    }
+    fields.push(("ratio", Value::Float(k)));
+    if let Some(m) = events {
+        if !(m > 0.0) {
+            return Err(BioLangError::type_error(
+                "power_survival() events must be positive",
+                None,
+            ));
+        }
+        fields.extend([
+            ("power", Value::Float(power_from_events(k, m))),
+            ("events_raw", Value::Float(m)),
+            ("events", Value::Int(m.ceil() as i64)),
+        ]);
+        return Ok(make_record(fields));
+    }
+
+    let power = target.expect("exactly one target was checked");
+    let z = z_alpha + normal_quantile(power);
+    let m = match method {
+        "freedman" => ((k * hr + 1.0) / (hr - 1.0)).powi(2) * z * z / k,
+        _ => z * z * (1.0 + k).powi(2) / (k * hr.ln().powi(2)),
+    };
+    fields.extend([
+        ("power", Value::Float(power)),
+        ("events_raw", Value::Float(m)),
+        ("events", Value::Int(m.ceil() as i64)),
+    ]);
+    if let Some((pt, pc)) = p_event {
+        let denominator = k * pt + pc;
+        let nt = (m * k / denominator).ceil();
+        let nc = (m / denominator).ceil();
+        fields.extend([
+            ("n_treatment", Value::Int(nt as i64)),
+            ("n_control", Value::Int(nc as i64)),
+            ("n", Value::Int((nt + nc) as i64)),
+        ]);
+    }
+    Ok(make_record(fields))
+}
+
+/// power_cluster(delta, sd, m, icc, {power | clusters, alpha, ratio}) — a
+/// cluster randomised trial comparing means, as CRTSize::n4means: clusters
+/// per arm of size m, inflated by the design effect 1 + (m - 1) * icc, with
+/// its t correction when fewer than 30 clusters are needed.
+fn builtin_power_cluster(args: Vec<Value>) -> Result<Value> {
+    use bl_core::bio_core::stats_ops::{
+        normal_cdf, normal_quantile, students_t_cdf, students_t_quantile,
+    };
+    let func = "power_cluster";
+    let delta = require_num(&args[0], func)?.abs();
+    let sd = require_num(&args[1], func)?;
+    let m = require_num(&args[2], func)?;
+    let icc = require_num(&args[3], func)?;
+    if !(delta > 0.0) || !(sd > 0.0) {
+        return Err(BioLangError::type_error(
+            "power_cluster() delta must be non-zero and sd positive",
+            None,
+        ));
+    }
+    if !(m > 1.0) {
+        return Err(BioLangError::type_error(
+            "power_cluster() cluster size m must be greater than 1",
+            None,
+        ));
+    }
+    if !(0.0..1.0).contains(&icc) {
+        return Err(BioLangError::type_error(
+            "power_cluster() icc must be in [0, 1)",
+            None,
+        ));
+    }
+    let (options, alpha) = power_options(&args[4], func, &["power", "clusters", "alpha", "ratio"])?;
+    let target = power_target(options, func)?;
+    let clusters = power_option_number(options, "clusters", func)?;
+    if target.is_some() == clusters.is_some() {
+        return Err(BioLangError::type_error(
+            "power_cluster() provide exactly one of options 'power' or 'clusters'",
+            None,
+        ));
+    }
+    let ratio = power_option_number(options, "ratio", func)?.unwrap_or(1.0);
+    if !(ratio > 0.0) {
+        return Err(BioLangError::type_error(
+            "power_cluster() ratio must be positive",
+            None,
+        ));
+    }
+    // n4means rounds the cluster size up before using it.
+    let m = m.ceil();
+    let design_effect = 1.0 + (m - 1.0) * icc;
+    let scale = 2.0 * sd * sd * design_effect / (m * delta * delta);
+
+    let (n, power) = match clusters {
+        Some(n) => {
+            if !(n > 1.0) {
+                return Err(BioLangError::type_error(
+                    "power_cluster() clusters must be more than 1 per arm",
+                    None,
+                ));
+            }
+            let signal = (n / scale).sqrt();
+            let power = if n < 30.0 {
+                let df = 2.0 * (n - 1.0);
+                students_t_cdf(signal - students_t_quantile(1.0 - alpha / 2.0, df), df)
+            } else {
+                normal_cdf(signal - normal_quantile(1.0 - alpha / 2.0))
+            };
+            (n, power)
+        }
+        None => {
+            let power = target.expect("exactly one of power or clusters was checked");
+            let z = normal_quantile(1.0 - alpha / 2.0) + normal_quantile(power);
+            let mut n = scale * z * z;
+            if n < 30.0 {
+                // The same fixed-point refinement, and the same stopping rule
+                // (a change of at most one cluster), as n4means.
+                let mut previous = 0.0;
+                while (n - previous).abs() > 1.0 {
+                    previous = n;
+                    let df = (2.0 * (previous - 1.0)).max(1.0);
+                    let t = students_t_quantile(1.0 - alpha / 2.0, df)
+                        + students_t_quantile(power, df);
+                    n = scale * t * t;
+                }
+            }
+            (n, power)
+        }
+    };
+    let treatment = 0.5 * n * (1.0 + 1.0 / ratio);
+    let control = 0.5 * n * (1.0 + ratio);
+    Ok(make_record(vec![
+        ("delta", Value::Float(delta)),
+        ("sd", Value::Float(sd)),
+        ("m", Value::Int(m as i64)),
+        ("icc", Value::Float(icc)),
+        ("design_effect", Value::Float(design_effect)),
+        ("alpha", Value::Float(alpha)),
+        ("power", Value::Float(power)),
+        ("clusters_raw", Value::Float(n)),
+        ("clusters", Value::Int(n.ceil() as i64)),
+        ("clusters_treatment", Value::Int(treatment.ceil() as i64)),
+        ("clusters_control", Value::Int(control.ceil() as i64)),
+        ("method", Value::Str("cluster_means_n4means".into())),
     ]))
 }
 

@@ -779,7 +779,10 @@ pnorm
 pop
 pow
 power_analysis
+power_anova
+power_cluster
 power_prop_test
+power_survival
 power_t_test
 ppois
 predictive_compare
@@ -1003,6 +1006,7 @@ sparse_col_sums
 sparse_get
 sparse_matrix
 sparse_row_sums
+spatial_gearysc
 spatial_moransi
 spatial_neighbors
 spearman

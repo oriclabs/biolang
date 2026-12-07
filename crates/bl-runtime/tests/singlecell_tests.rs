@@ -1859,3 +1859,56 @@ fn test_velocity_estimate_basic() {
         "velocity[0][1] should be ~-1.0, got {v01}"
     );
 }
+
+// ─── spatial_gearysc ─────────────────────────────────────────────────────────
+
+// Geary's C against spdep::geary with binary weights. Eight spots in a line,
+// each the neighbour of the next and previous (R: 0.496732026144; Moran's I
+// for the same data, 0.440576230492, confirms the shared weights), then the
+// same with spot 0 also pointing at spot 2, a one-way link (R: 0.470588235294).
+#[test]
+fn test_spatial_gearysc_matches_spdep() {
+    let x = [1.0, 2.0, 3.0, 10.0, 11.0, 12.0, 4.0, 8.0];
+    let mut pairs: Vec<(i64, i64)> = Vec::new();
+    for i in 0..8i64 {
+        if i > 0 {
+            pairs.push((i, i - 1));
+        }
+        if i < 7 {
+            pairs.push((i, i + 1));
+        }
+    }
+    let adjacency = |pairs: &[(i64, i64)]| {
+        Value::Table(Table::new(
+            vec!["cell".to_string(), "neighbor".to_string()],
+            pairs.iter().map(|&(c, n)| vec![Value::Int(c), Value::Int(n)]).collect(),
+        ))
+    };
+    let geary = |pairs: &[(i64, i64)]| {
+        match call_singlecell_builtin("spatial_gearysc", vec![float_list(&x), adjacency(pairs)])
+            .unwrap()
+        {
+            Value::Float(f) => f,
+            other => panic!("{other:?}"),
+        }
+    };
+    assert!((geary(&pairs) - 0.496732026144).abs() < 1e-10, "{}", geary(&pairs));
+    let moran = match call_singlecell_builtin("spatial_moransi", vec![float_list(&x), adjacency(&pairs)])
+        .unwrap()
+    {
+        Value::Float(f) => f,
+        other => panic!("{other:?}"),
+    };
+    assert!((moran - 0.440576230492).abs() < 1e-10, "{moran}");
+    let mut one_way = pairs.clone();
+    one_way.push((0, 2));
+    assert!((geary(&one_way) - 0.470588235294).abs() < 1e-10, "{}", geary(&one_way));
+
+    // No variation, no pattern to measure.
+    let flat = call_singlecell_builtin(
+        "spatial_gearysc",
+        vec![float_list(&[5.0; 8]), adjacency(&pairs)],
+    )
+    .unwrap();
+    assert!(matches!(flat, Value::Float(f) if f.is_nan()));
+}

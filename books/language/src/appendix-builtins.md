@@ -579,6 +579,7 @@ available via the `singlecell`, `cellchat`, `spatial`, `velocity`,
 | `lr_aggregate(lr_scores, pathway_map)` | 2 | Pathway-level aggregation of LR scores |
 | `spatial_neighbors(coords, k)` | 2 | 2-D k-NN adjacency from spatial coordinates |
 | `spatial_moransi(expr_vec, spatial_adj)` | 2 | Moran's I spatial autocorrelation statistic; NaN when the values do not vary |
+| `spatial_gearysc(expr_vec, spatial_adj)` | 2 | Geary's C over the same neighbours: below 1 neighbouring spots are alike, above 1 they differ (`spdep::geary`); NaN when the values do not vary |
 | `reference_classify(query, ref_matrix, ref_labels)` | 3 | Cosine k-NN label transfer from a reference dataset. Both matrices are genes × cells (one column per cell) |
 | `pseudobulk_aggregate(matrix, cell_labels, sample_labels)` | 3 | Sum cells×genes counts per (cluster, sample); rows are genes |
 | `wnn_graph(matrix_a, matrix_b, k)` | 3 | Neighbour graph over two modalities (cells × dims each): k nearest cells by the average of the two distances. A simplification of Seurat WNN, which weights each cell's modalities separately |
@@ -789,6 +790,25 @@ in R's order, and every function is checked against R.
 | `qbinom(p, size, prob)`, `qpois(p, lambda)` | 2-3 | Smallest count whose cumulative probability reaches `p` |
 | `runif(n, min?, max?)`, `rexp(n, rate?)`, `rgamma(n, shape, rate?)`, `rbeta(n, a, b)`, `rchisq(n, df)`, `rlnorm(n, meanlog?, sdlog?)`, `rweibull(n, shape, scale?)` | 1-3 | `n` random draws, from the generator `set_seed` seeds. The stream is BioLang's own, not R's |
 | `fit_distribution(x, name)` | 2 | Maximum-likelihood fit of `"normal"`, `"lognormal"`, `"exponential"`, `"gamma"`, `"weibull"` or `"poisson"`: `{distribution, parameters, log_likelihood, aic, bic, n}` |
+
+### Power and sample size
+
+Each takes an options record holding the quantity you know: give `power` to
+get the size needed, or the size to get the power. `alpha` defaults to 0.05
+(two-sided). Every function is checked against the R package named.
+
+| Builtin | Arity | Description |
+|---|---|---|
+| `power_t_test(d, alpha?, power?, {n})` | 1-4 | Two-sample t-test, n per group (R `power.t.test`) |
+| `power_prop_test(p1, p2, {n \| power})` | 3 | Two proportions, n per group (R `power.prop.test`) |
+| `power_anova(k, f, {n \| power})` | 3 | One-way ANOVA with `k` equal groups and Cohen's `f`, n per group (`pwr::pwr.anova.test`) |
+| `power_survival(hr, {power \| events \| n_treatment, n_control})` | 2 | Log-rank comparison of two arms: the events needed, by Schoenfeld or `method: "freedman"` (`powerSurvEpi`). `p_event` (one probability, or `[treatment, control]`) turns events into subjects per arm; `ratio` is treatment:control |
+| `power_cluster(delta, sd, m, icc, {power \| clusters})` | 5 | Cluster randomised trial comparing means, with clusters of size `m`: clusters per arm after the design effect `1 + (m - 1) * icc`, as `CRTSize::n4means`; `ratio` splits them unequally |
+
+```biolang
+let trial = power_survival(0.7, {power: 0.8, p_event: [0.25, 0.35]})
+println(f"{trial.events} events: {trial.n_treatment} + {trial.n_control} patients")
+```
 
 ### Robust summaries
 

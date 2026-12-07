@@ -707,6 +707,73 @@ pub fn f_distribution_cdf(f: f64, df1: f64, df2: f64) -> f64 {
     regularized_incomplete_beta(x, df1 / 2.0, df2 / 2.0)
 }
 
+/// The p quantile of the F distribution, by bisection on its CDF.
+pub fn f_distribution_quantile(p: f64, df1: f64, df2: f64) -> f64 {
+    if p <= 0.0 {
+        return 0.0;
+    }
+    if p >= 1.0 {
+        return f64::INFINITY;
+    }
+    let mut lower = 0.0;
+    let mut upper = 1.0;
+    while f_distribution_cdf(upper, df1, df2) < p {
+        upper *= 2.0;
+        if !upper.is_finite() {
+            return f64::INFINITY;
+        }
+    }
+    for _ in 0..200 {
+        let midpoint = 0.5 * (lower + upper);
+        if midpoint <= lower || midpoint >= upper {
+            break;
+        }
+        if f_distribution_cdf(midpoint, df1, df2) < p {
+            lower = midpoint;
+        } else {
+            upper = midpoint;
+        }
+    }
+    0.5 * (lower + upper)
+}
+
+/// CDF of the noncentral F distribution: a Poisson(ncp / 2) mixture of
+/// regularized incomplete betas, summed outward from the Poisson mode until
+/// the remaining weight is negligible.
+pub fn noncentral_f_cdf(f: f64, df1: f64, df2: f64, noncentrality: f64) -> f64 {
+    if f <= 0.0 {
+        return 0.0;
+    }
+    if noncentrality <= 0.0 {
+        return f_distribution_cdf(f, df1, df2);
+    }
+    let x = df1 * f / (df1 * f + df2);
+    let half = noncentrality / 2.0;
+    let weight = |j: f64| (-half + j * half.ln() - ln_gamma(j + 1.0)).exp();
+    let term = |j: f64| weight(j) * regularized_incomplete_beta(x, df1 / 2.0 + j, df2 / 2.0);
+    let mode = half.floor();
+    let mut total = term(mode);
+    let mut j = mode + 1.0;
+    loop {
+        let w = weight(j);
+        total += w * regularized_incomplete_beta(x, df1 / 2.0 + j, df2 / 2.0);
+        if w < 1e-17 && j > mode + 10.0 {
+            break;
+        }
+        j += 1.0;
+    }
+    let mut j = mode - 1.0;
+    while j >= 0.0 {
+        let w = weight(j);
+        total += w * regularized_incomplete_beta(x, df1 / 2.0 + j, df2 / 2.0);
+        if w < 1e-17 {
+            break;
+        }
+        j -= 1.0;
+    }
+    total.clamp(0.0, 1.0)
+}
+
 fn simpson_integral<F>(function: F, lower: f64, upper: f64, intervals: usize) -> f64
 where
     F: Fn(f64) -> f64,

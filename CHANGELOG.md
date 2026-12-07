@@ -11,6 +11,16 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **More power and sample-size calculators, each checked against R.** `power_anova(k, f,
+  {power: 0.8})` for a one-way ANOVA (pwr's `pwr.anova.test`, by the noncentral F);
+  `power_survival(hr, {power: 0.8})` for a log-rank trial, giving events by Schoenfeld or
+  Freedman and, with `p_event`, patients per arm (powerSurvEpi); and
+  `power_cluster(delta, sd, m, icc, {power: 0.8})` for cluster randomised trials, with the
+  design effect and n4means' small-sample correction (CRTSize). Each also turns a size
+  into the power it gives.
+- **Geary's C.** `spatial_gearysc(values, neighbours)` takes the same neighbour table as
+  `spatial_moransi` and matches spdep's `geary`, one-way neighbour links included.
+
 - **`bl check` finds misspelled names and wrong argument counts.** It used to stop at
   parsing, so `println(cuont)` or `len(xs, 2)` passed and failed only when the run
   reached it. It now reports names nothing defines, with the closest real name ("did
