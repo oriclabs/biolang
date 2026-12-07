@@ -11,6 +11,13 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Medical coding.** `icd_normalize`, `icd_chapter` and `icd_match` (prefixes and ranges
+  as case definitions) for ICD-10 and ICD-10-CM; `charlson_index` and `elixhauser_index`
+  from one patient's codes or a long diagnosis table, with Charlson, Quan and van Walraven
+  weights; and `atc_level` for drug codes. The comorbidity code lists give the same
+  conditions as R's `comorbidity` on every 3- and 4-character ICD-10 code. No dictionaries
+  are bundled.
+
 - **More power and sample-size calculators, each checked against R.** `power_anova(k, f,
   {power: 0.8})` for a one-way ANOVA (pwr's `pwr.anova.test`, by the noncentral F);
   `power_survival(hr, {power: 0.8})` for a log-rank trial, giving events by Schoenfeld or

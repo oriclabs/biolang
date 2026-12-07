@@ -17,6 +17,7 @@ pub mod deconvolution;
 pub mod drug;
 pub mod env;
 pub mod epi;
+pub mod medcode;
 pub mod excel;
 pub mod glm_fit;
 pub mod gpu;

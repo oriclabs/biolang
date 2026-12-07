@@ -66,6 +66,7 @@ atac_tfidf
 atac_top_features
 atan
 atan2
+atc_level
 attack_rates
 attributable_risk
 auc_response
@@ -114,6 +115,7 @@ cell_qc
 cell_type_correlation
 center_interval
 char_at
+charlson_index
 chars
 chi_square
 chi_square_contingency
@@ -265,6 +267,7 @@ edges
 edit_distance
 eigenvalues
 elbow_plot
+elixhauser_index
 ends_with
 enrich
 enrichment_score
@@ -384,6 +387,9 @@ hmm_viterbi_learning
 hotelling_t2
 hwe_test
 icc
+icd_chapter
+icd_match
+icd_normalize
 ice_normalize
 ideogram
 impute_minvalue

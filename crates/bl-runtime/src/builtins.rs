@@ -6832,6 +6832,12 @@ pub(crate) fn modules() -> Vec<Module> {
             call: crate::epi::call_epi_builtin,
         },
         Module {
+            name: "medcode",
+            list: crate::medcode::medcode_builtin_list,
+            claims: crate::medcode::is_medcode_builtin,
+            call: crate::medcode::call_medcode_builtin,
+        },
+        Module {
             name: "statistics",
             list: crate::statistics::statistics_builtin_list,
             claims: crate::statistics::is_statistics_builtin,

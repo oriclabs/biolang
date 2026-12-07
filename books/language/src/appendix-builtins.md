@@ -862,6 +862,37 @@ stat.permtest(group_a, group_b, 10000)
 
 ---
 
+## Medical Coding
+
+Rules only, nothing to download: the ICD-10 code lists are those of Quan et
+al. (2005), and every 3- and 4-character code gives the same conditions as
+R's `comorbidity` package. Codes are matched on their undotted, upper-case
+form, so ICD-10-CM's longer codes count under the category they extend.
+ICD-9 codes are not handled.
+
+| Builtin | Arity | Description |
+|---|---|---|
+| `icd_normalize(code, {dot}?)` | 1-2 | `"e119 "` becomes `"E11.9"` (`{dot: false}` gives `"E119"`); nil when the code is not ICD-10 |
+| `icd_chapter(code)` | 1 | `{chapter, roman, title, range}` for WHO ICD-10 and ICD-10-CM; nil outside every chapter |
+| `icd_match(code, patterns)` | 2 | True when the code falls under a prefix (`"E11"`) or a range (`"I20-I25"`, `"E11.0-E11.5"`) |
+| `charlson_index(codes \| table, options?)` | 1-2 | Charlson comorbidities and score; `weights` `"charlson"` (default), `"quan"` (2011) or `"none"` |
+| `elixhauser_index(codes \| table, options?)` | 1-2 | The 31 Elixhauser comorbidities, scored with van Walraven weights (`"vw"`, default) or `"none"` |
+| `atc_level(code, level)` | 2 | An ATC code cut to level 1-5: `"N02BE01"` gives `"N"`, `"N02"`, `"N02B"`, `"N02BE"`, `"N02BE01"` |
+
+Each takes one code or a list of codes. The index functions take one
+patient's codes, giving `{score, conditions, ...}`, or a long table with one
+row per diagnosis, giving one row per patient with a 0/1 column for each
+condition (named as in R's `comorbidity`) and the score. The table's columns
+default to `id` and `code`; set them with `{id: "patient", code: "dx"}`. With
+`hierarchy` on (the default), a milder form is dropped when the severe form
+is present: uncomplicated diabetes under complicated, and likewise for liver
+disease, cancer under metastatic cancer, and hypertension.
+
+```biolang
+let dx = table({patient: [1, 1, 2], code: ["I21.4", "E11.22", "C78.00"]})
+charlson_index(dx, {id: "patient"}) |> select("patient", "score")
+```
+
 ## RT-qPCR
 
 Builtins for ΔCt/ΔΔCt analysis, standard-curve efficiency, and geNorm
