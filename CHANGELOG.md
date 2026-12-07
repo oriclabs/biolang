@@ -91,6 +91,11 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   that answers, even with "not found", is never replaced by the cache.
   `BIOLANG_API_STALE=0` switches this off; `BIOLANG_API_STALE_MAX_DAYS` sets the age
   limit. Expired cache entries are now kept until the cache's size limit needs the space.
+- **The live API check runs nightly, and checks refusals too.** It used to run weekly. It
+  now never uses the response cache. New cases check that NCBI's refusal of a bad
+  database name arrives as an error rather than as no results, and that an RCSB search
+  with no hits returns an empty list. The tracking issue gets a new comment only when the
+  failures change.
 - **Table columns keep the order you wrote them in.** `table({sample_id: ..., condition:
   ..., age: ...})` and `table([{...}, ...])` used to sort columns by name, giving
   `age, condition, sample_id`. They now come out as written, as R's `data.frame()` does,

@@ -6,12 +6,16 @@ name: API health
 # something that should block a merge. Parsing is covered offline, on every
 # push, by the unit tests in crates/bl-apis.
 #
+# It runs nightly so a changed service is found before users find it. The
+# checks never use the response cache, and some cases expect an error: a
+# service's refusal has to reach the user as an error, not as no results.
+#
 # A scheduled workflow only runs from the default branch.
 
 on:
   schedule:
-    # Mondays 06:00 UTC.
-    - cron: "0 6 * * 1"
+    # Every day at 06:00 UTC.
+    - cron: "0 6 * * *"
   workflow_dispatch:
 
 permissions:
@@ -57,8 +61,10 @@ jobs:
           if [ -f api-health.md ]; then cat api-health.md >> "$GITHUB_STEP_SUMMARY"; fi
 
       # One open issue, labelled api-health, holds the current state: it is
-      # opened on the first failing run, gets a comment on each later one, and
-      # is closed by the first run that passes.
+      # opened on the first failing run, gets a comment when a later run's
+      # report differs from the last one posted (a run every night would
+      # otherwise repeat the same report daily), and is closed by the first
+      # run that passes.
       - name: Open or update the tracking issue
         if: steps.check.outcome == 'failure'
         env:
@@ -73,7 +79,16 @@ jobs:
           } > issue-body.md
           existing=$(gh issue list --label api-health --state open --json number --jq '.[0].number')
           if [ -n "$existing" ]; then
-            gh issue comment "$existing" --body-file issue-body.md
+            # The failure rows of the last report posted against this one's.
+            gh issue view "$existing" --json body,comments \
+              --jq 'if (.comments | length) > 0 then .comments[-1].body else .body end' \
+              | grep '^| `' > last-failures.txt || true
+            grep '^| `' issue-body.md > failures.txt || true
+            if [ -s failures.txt ] && cmp -s failures.txt last-failures.txt; then
+              echo "Same failures as the last report on #$existing; not commenting again."
+            else
+              gh issue comment "$existing" --body-file issue-body.md
+            fi
           else
             gh issue create --title "API clients failing their live check" \
               --label api-health --body-file issue-body.md
