@@ -361,7 +361,7 @@ fn diff_expr_finds_the_gene_column_wherever_it_is() {
 fn diff_expr_refuses_a_table_with_two_text_columns() {
     let code = "let counts = [{name: \"TP53\", biotype: \"coding\", a1: 10, a2: 12, b1: 50, b2: 48}] |> to_table()\n\
                 diff_expr(counts, [0, 0, 1, 1])";
-    refuses(code, "these columns all hold text: biotype, name");
+    refuses(code, "these columns all hold text: name, biotype");
 }
 
 // ── records keep the order their fields were written in ─────────────────

@@ -2940,3 +2940,27 @@ enrichment_score(values, gene_set)
         panic!("expected Float");
     }
 }
+
+// Table columns come out in the order they were written, as in R's
+// data.frame(), not sorted by name.
+
+#[test]
+fn test_table_from_a_record_of_columns_keeps_their_written_order() {
+    let result = eval(r#"colnames(table({sample_id: ["a"], condition: ["x"], age: [3]}))"#);
+    assert_eq!(result.to_string(), "[sample_id, condition, age]");
+}
+
+#[test]
+fn test_table_from_a_list_of_records_keeps_the_first_records_order() {
+    let result = eval(r#"colnames(table([{zeta: 1, alpha: 2, mid: 3}, {alpha: 5, zeta: 4, mid: 6}]))"#);
+    assert_eq!(result.to_string(), "[zeta, alpha, mid]");
+}
+
+#[test]
+fn test_table_column_order_is_the_same_on_every_run() {
+    let first = eval(r#"colnames(table({wt: [1], ko: [2], oe: [3]}))"#).to_string();
+    for _ in 0..20 {
+        assert_eq!(eval(r#"colnames(table({wt: [1], ko: [2], oe: [3]}))"#).to_string(), first);
+    }
+    assert_eq!(first, "[wt, ko, oe]");
+}

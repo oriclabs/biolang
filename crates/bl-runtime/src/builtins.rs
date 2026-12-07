@@ -921,10 +921,8 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                     Value::List(items) => {
                         // List of Records -> Table
                         if let Some(Value::Record(first)) = items.first() {
-                            // Same reason as `table()` above: sorted, so the
-                            // column order does not change between runs.
-                            let mut columns: Vec<String> = first.keys().cloned().collect();
-                            columns.sort();
+                            // The first record's fields, in written order.
+                            let columns: Vec<String> = first.keys().cloned().collect();
                             let mut rows = Vec::new();
                             for item in items.iter() {
                                 if let Value::Record(map) = item {
@@ -1407,16 +1405,12 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                 }
                 // table({a: [1,2], b: [3,4]}) — Record of Lists (column-oriented, Polars-style)
                 Value::Record(map) | Value::Map(map) => {
-                    // A Record is a HashMap, so its key order varies between
-                    // runs. Taking columns straight from it made the same
-                    // `table({...})` produce a different column order every
-                    // time, and everything downstream inherited it — a violin
-                    // plot drew its groups in a random order, and two runs of
-                    // one script could not be diffed. Sort, as
-                    // `Table::from_records` already does, so the same record
-                    // always builds the same table.
-                    let mut columns: Vec<String> = map.keys().cloned().collect();
-                    columns.sort();
+                    // Columns in the order they were written, as R's
+                    // data.frame() keeps them. A RecordMap keeps insertion
+                    // order, so the same record builds the same table on every
+                    // run. (Columns were sorted by name when records were
+                    // HashMaps, whose order changed between runs.)
+                    let columns: Vec<String> = map.keys().cloned().collect();
                     if columns.is_empty() {
                         return Ok(Value::Table(Table::new(vec![], vec![])));
                     }

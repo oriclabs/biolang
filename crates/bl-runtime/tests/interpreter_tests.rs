@@ -533,7 +533,8 @@ colnames(t)
     );
     assert_eq!(
         result,
-        Value::List((vec![Value::Str("age".into()), Value::Str("name".into())]).into())
+        // The order the fields were written in.
+        Value::List((vec![Value::Str("name".into()), Value::Str("age".into())]).into())
     );
 }
 

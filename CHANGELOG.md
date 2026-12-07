@@ -43,6 +43,14 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `filter`, `push`, `sort_by`, `plot` and about forty more had help that said only
   "BioLang core builtin." or gave argument names `arg1`, `arg2`.
 
+### Changed
+
+- **Table columns keep the order you wrote them in.** `table({sample_id: ..., condition:
+  ..., age: ...})` and `table([{...}, ...])` used to sort columns by name, giving
+  `age, condition, sample_id`. They now come out as written, as R's `data.frame()` does,
+  and the order is still the same on every run. Scripts that relied on alphabetical
+  order can pass the result through `select()` with the order they want.
+
 ### Fixed
 
 - **`csv` and `read_csv` are now the same function**, as are `tsv` and `read_tsv`, and

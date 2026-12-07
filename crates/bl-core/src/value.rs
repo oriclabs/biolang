@@ -665,9 +665,9 @@ impl Table {
         if records.is_empty() {
             return Self::empty();
         }
-        // Collect columns in a stable order from first record
-        let mut columns: Vec<String> = records[0].keys().cloned().collect();
-        columns.sort();
+        // The first record's fields, in the order they were written. A
+        // RecordMap keeps insertion order, so this is the same on every run.
+        let columns: Vec<String> = records[0].keys().cloned().collect();
 
         let rows: Vec<Vec<Value>> = records
             .iter()
