@@ -1559,8 +1559,12 @@ fn run_file(
                     "status": "succeeded",
                     "durationMs": start.elapsed().as_millis(),
                     "recordPath": recorder.as_ref().map(|record| record.destination().to_string_lossy()),
+                    "staleCache": bl_runtime::apis::stale_api_records(),
                 }));
             } else {
+                if let Some(summary) = bl_runtime::apis::stale_api_summary() {
+                    eprintln!("{} {summary}", term::warning_label());
+                }
                 let elapsed = start.elapsed();
                 eprintln!("{}", term::err(term::DIM, &format!("✓ done in {elapsed:.2?}")));
                 if let Some(recorder) = &recorder {
@@ -1585,11 +1589,15 @@ fn run_file(
                     "event": "finished",
                     "status": "failed",
                     "durationMs": start.elapsed().as_millis(),
+                    "staleCache": bl_runtime::apis::stale_api_records(),
                 }));
             } else {
                 bl_runtime::builtins::flush_trailing_newline();
                 bl_runtime::builtins::set_output_sink(None);
                 eprintln!("{}", term::style_error(&e.format_with_source(&source)));
+                if let Some(summary) = bl_runtime::apis::stale_api_summary() {
+                    eprintln!("{} {summary}", term::warning_label());
+                }
             }
             let formatted_error = e.format_with_source(&source);
             if let Some(recorder) = &recorder {

@@ -424,6 +424,80 @@ pub(crate) fn require(
     })
 }
 
+/// Whether an error means the service could not be reached, as opposed to
+/// a service that answered (not found, refused, a bad request).
+fn is_unreachable(error: &ApiError) -> bool {
+    match error {
+        ApiError::Network(_) | ApiError::RateLimit { .. } => true,
+        ApiError::Http { status, .. } => *status >= 500,
+        _ => false,
+    }
+}
+
+/// An answer that came from the cache because its service could not be
+/// reached.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StaleUse {
+    /// The service's host (and port, if not the default).
+    pub service: String,
+    /// The request, with API keys hidden.
+    pub url: String,
+    /// How long ago the answer was stored, in seconds.
+    pub age_secs: u64,
+    /// Why the service could not be reached.
+    pub reason: String,
+}
+
+impl StaleUse {
+    /// A one-line warning: what failed and how old the answer used is.
+    pub fn warning(&self) -> String {
+        format!(
+            "{} could not be reached ({}); using its answer cached {} ago",
+            self.service,
+            self.reason,
+            describe_age(self.age_secs)
+        )
+    }
+}
+
+static STALE_PENDING: std::sync::Mutex<Vec<StaleUse>> = std::sync::Mutex::new(Vec::new());
+static STALE_ALL: std::sync::Mutex<Vec<StaleUse>> = std::sync::Mutex::new(Vec::new());
+
+fn record_stale_use(stale: StaleUse) {
+    if let Ok(mut all) = STALE_ALL.lock() {
+        all.push(stale.clone());
+    }
+    if let Ok(mut pending) = STALE_PENDING.lock() {
+        pending.push(stale);
+    }
+}
+
+/// Answers served from the cache during an outage since the last call, for
+/// a warning where they are used.
+pub fn take_stale_uses() -> Vec<StaleUse> {
+    STALE_PENDING
+        .lock()
+        .map(|mut pending| std::mem::take(&mut *pending))
+        .unwrap_or_default()
+}
+
+/// Every answer served from the cache during an outage in this process,
+/// for a closing summary or an audit log.
+pub fn stale_uses_so_far() -> Vec<StaleUse> {
+    STALE_ALL.lock().map(|all| all.clone()).unwrap_or_default()
+}
+
+/// An age in the largest whole unit: "3 days", "5 hours", "1 minute".
+pub fn describe_age(secs: u64) -> String {
+    let (n, unit) = match secs {
+        0..=59 => return "less than a minute".to_string(),
+        60..=3599 => (secs / 60, "minute"),
+        3600..=86_399 => (secs / 3600, "hour"),
+        _ => (secs / 86_400, "day"),
+    };
+    format!("{n} {unit}{}", if n == 1 { "" } else { "s" })
+}
+
 /// What a text answer should look like.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TextKind {
@@ -589,7 +663,12 @@ impl BaseClient {
             }
             crate::cache::forget(url, headers);
         }
-        let (text, content_type) = self.fetch_typed(url, headers)?;
+        let (text, content_type) = match self.fetch_typed(url, headers) {
+            Ok(fetched) => fetched,
+            Err(error) => {
+                return self.fall_back(url, headers, error, |body| serde_json::from_str(body).ok())
+            }
+        };
         let value = serde_json::from_str(&text).map_err(|e| {
             // Say so plainly when the answer was a web page, not broken JSON.
             let source = match judge_text(&text, content_type.as_deref(), TextKind::Any) {
@@ -634,7 +713,14 @@ impl BaseClient {
             }
             crate::cache::forget(url, headers);
         }
-        let (body, content_type) = self.fetch_typed(url, headers)?;
+        let (body, content_type) = match self.fetch_typed(url, headers) {
+            Ok(fetched) => fetched,
+            Err(error) => {
+                return self.fall_back(url, headers, error, |body| {
+                    (judge_text(body, None, kind) == TextVerdict::Keep).then(|| body.to_string())
+                })
+            }
+        };
         match judge_text(&body, content_type.as_deref(), kind) {
             TextVerdict::Keep => crate::cache::put(url, headers, &body),
             TextVerdict::DontCache => {}
@@ -646,6 +732,35 @@ impl BaseClient {
             }
         }
         Ok(body)
+    }
+
+    /// When a service cannot be reached (no connection, a timeout, still busy
+    /// or down after the retries), its last answer from the cache, expired or
+    /// not, if it passes `usable`; the use is recorded for a warning. Any
+    /// other error, such as "not found", stands.
+    fn fall_back<T>(
+        &self,
+        url: &str,
+        headers: &[(&str, &str)],
+        error: ApiError,
+        usable: impl Fn(&str) -> Option<T>,
+    ) -> Result<T> {
+        if !is_unreachable(&error) {
+            return Err(error);
+        }
+        let Some(stale) = crate::cache::get_stale(url, headers) else {
+            return Err(error);
+        };
+        let Some(value) = usable(&stale.body) else {
+            return Err(error);
+        };
+        record_stale_use(StaleUse {
+            service: authority(url).to_string(),
+            url: redact_keys(url),
+            age_secs: stale.age_secs,
+            reason: error.to_string(),
+        });
+        Ok(value)
     }
 
     /// GET from the network, without the cache: the body and its Content-Type.
@@ -1510,5 +1625,142 @@ mod review_fix_tests {
         assert!(!error.contains("SECRET"), "{error}");
         assert_eq!(empty.unwrap(), "");
         assert_eq!(third.unwrap(), "hsa:7157\tTP53");
+    }
+}
+
+#[cfg(test)]
+mod stale_fallback_tests {
+    use super::{stale_uses_so_far, take_stale_uses, BaseClient};
+    use std::io::{Read, Write};
+
+    fn serve(responses: Vec<String>) -> u16 {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            for response in responses {
+                let Ok((mut stream, _)) = listener.accept() else {
+                    return;
+                };
+                let mut buffer = [0u8; 2048];
+                let _ = stream.read(&mut buffer);
+                let _ = stream.write_all(response.as_bytes());
+            }
+        });
+        port
+    }
+
+    fn answer(status: &str, body: &str) -> String {
+        format!(
+            "HTTP/1.1 {status}\r\nRetry-After: 0\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        )
+    }
+
+    /// A cache directory holding one expired answer for `url`.
+    fn expired_cache(name: &str, url: &str, body: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("bl_apis_stale_{name}_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let key = crate::cache::cache_key(url, &[]);
+        std::fs::write(dir.join(format!("{key}.cache")), format!("1\n{body}")).unwrap();
+        crate::cache::use_dir_in_this_thread(Some(dir.clone()));
+        dir
+    }
+
+    fn finish(dir: std::path::PathBuf) {
+        crate::cache::use_dir_in_this_thread(None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// This test's uses, from the whole record: tests run in parallel, and
+    /// draining the pending list could take another test's entry.
+    fn uses_for(url: &str) -> Vec<super::StaleUse> {
+        stale_uses_so_far()
+            .into_iter()
+            .filter(|u| u.url == url)
+            .collect()
+    }
+
+    #[test]
+    fn pending_uses_are_handed_out_once() {
+        super::record_stale_use(super::StaleUse {
+            service: "drain.example".into(),
+            url: "https://drain.example/once".into(),
+            age_secs: 1,
+            reason: "test".into(),
+        });
+        let mine = |uses: Vec<super::StaleUse>| {
+            uses.into_iter()
+                .filter(|u| u.url == "https://drain.example/once")
+                .count()
+        };
+        assert_eq!(mine(take_stale_uses()), 1);
+        assert_eq!(mine(take_stale_uses()), 0);
+        assert_eq!(mine(stale_uses_so_far()), 1);
+    }
+
+    #[test]
+    fn a_service_that_is_down_gets_yesterdays_answer_with_a_record() {
+        let down = || answer("503 Service Unavailable", "");
+        let port = serve(vec![down(), down(), down()]);
+        let url = format!("http://127.0.0.1:{port}/find/hsa/tp53");
+        let dir = expired_cache("down", &url, "hsa:7157\tTP53");
+        let body = BaseClient::new().get_text(&url);
+        finish(dir);
+        assert_eq!(body.unwrap(), "hsa:7157\tTP53");
+        let uses = uses_for(&url);
+        assert_eq!(uses.len(), 1, "{uses:?}");
+        assert!(uses[0].reason.contains("503"), "{}", uses[0].reason);
+        assert_eq!(uses[0].service, format!("127.0.0.1:{port}"));
+    }
+
+    #[test]
+    fn a_service_that_cannot_be_connected_to_gets_the_cached_json() {
+        // A port nothing listens on: the connection is refused.
+        let port = {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            listener.local_addr().unwrap().port()
+        };
+        let url = format!("http://127.0.0.1:{port}/lookup/id/ENSG00000141510");
+        let dir = expired_cache("refused", &url, r#"{"id":"ENSG00000141510"}"#);
+        let json = BaseClient::new().get_json(&url);
+        finish(dir);
+        assert_eq!(json.unwrap()["id"], "ENSG00000141510");
+        assert_eq!(uses_for(&url).len(), 1);
+    }
+
+    /// A service that answers, even with "no such thing", is reachable: its
+    /// answer stands and nothing old is offered in its place.
+    #[test]
+    fn a_service_that_answers_is_not_replaced_by_the_cache() {
+        let port = serve(vec![answer("404 Not Found", "no such gene")]);
+        let url = format!("http://127.0.0.1:{port}/lookup/id/NOPE");
+        let dir = expired_cache("answers", &url, r#"{"id":"OLD"}"#);
+        let result = BaseClient::new().get_json(&url);
+        finish(dir);
+        assert!(result.is_err());
+        assert!(uses_for(&url).is_empty());
+    }
+
+    #[test]
+    fn a_cached_web_page_is_not_offered_either() {
+        let down = || answer("502 Bad Gateway", "");
+        let port = serve(vec![down(), down(), down()]);
+        let url = format!("http://127.0.0.1:{port}/x");
+        let dir = expired_cache("page", &url, "<html>maintenance</html>");
+        let result = BaseClient::new().get_text(&url);
+        finish(dir);
+        assert!(result.is_err());
+        assert!(uses_for(&url).is_empty());
+    }
+
+    #[test]
+    fn ages_read_plainly() {
+        use super::describe_age;
+        assert_eq!(describe_age(30), "less than a minute");
+        assert_eq!(describe_age(60), "1 minute");
+        assert_eq!(describe_age(5 * 3600 + 10), "5 hours");
+        assert_eq!(describe_age(86_400), "1 day");
+        assert_eq!(describe_age(3 * 86_400 + 7200), "3 days");
     }
 }

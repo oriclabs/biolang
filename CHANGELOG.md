@@ -83,6 +83,14 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **A service that cannot be reached is answered from the cache, with a warning.** When a
+  web API call fails for lack of a connection, a timeout, or a service still busy or down
+  after the retries, its last cached answer is used if one exists (up to 30 days old),
+  and `bl` says so where it happens and again in the run's closing line, with the
+  answer's age. `bl run --events` lists these answers in a `staleCache` field. A service
+  that answers, even with "not found", is never replaced by the cache.
+  `BIOLANG_API_STALE=0` switches this off; `BIOLANG_API_STALE_MAX_DAYS` sets the age
+  limit. Expired cache entries are now kept until the cache's size limit needs the space.
 - **Table columns keep the order you wrote them in.** `table({sample_id: ..., condition:
   ..., age: ...})` and `table([{...}, ...])` used to sort columns by name, giving
   `age, condition, sample_id`. They now come out as written, as R's `data.frame()` does,
@@ -107,6 +115,16 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   missing values. Text a script prints is never coloured, and piped output is plain.
 
 ### Fixed
+
+- **Web pages are no longer cached as API data.** A maintenance or login page served with
+  status 200 (sometimes labelled as plain text by a proxy) was cached and replayed for a
+  day. Such an answer is now an error saying what came back. FASTA from NCBI and UniProt
+  must start with `>`, so an error line is no longer returned as a sequence.
+- **API answers missing what a client reads are errors, not empty values.** The error
+  names the missing fields and quotes the service's own message when it gives one.
+  Found while adding this: an NCBI search with a bad database name returned no results
+  instead of NCBI's error; NCBI database information always had a count of 0; Ensembl's
+  ortholog lookup used a retired path; an RCSB PDB search with no hits failed to parse.
 
 - **JSON keeps the order fields were written in.** `json_stringify`, `write_json` and the
   `r()`/`py()` bridges sorted keys, so a table reached R with its columns alphabetised and
