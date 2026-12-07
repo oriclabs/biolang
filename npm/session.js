@@ -3,6 +3,7 @@ import { matrixValue, sequenceValue, tableFromCsv, tableValue } from "./objects.
 import {
   BioMatrixValue,
   BioQualityValue,
+  BioRangeValue,
   BioSequenceValue,
   BioTableValue,
   BioValueHandle,
@@ -45,20 +46,67 @@ function exactInt(value) {
     : value;
 }
 
+const INT64_MIN = -(2n ** 63n);
+const INT64_MAX = 2n ** 63n - 1n;
+
+/** A BioLang Int: a bigint, or a whole number JavaScript holds exactly. */
+function isInteger(value) {
+  return typeof value === "bigint" || Number.isSafeInteger(value);
+}
+
+function overflow(operator) {
+  return new RangeError(
+    `integer overflow in '${operator}': the result does not fit in a 64-bit Int`,
+  );
+}
+
+/** A bigint result as a BioLang Int, which stops at 64 bits. */
+function int64(value, operator) {
+  if (value < INT64_MIN || value > INT64_MAX) throw overflow(operator);
+  return exactInt(value);
+}
+
 /**
  * Two Ints combined exactly however large, or null if either is not an Int.
  * A whole number past 2^53 must have been a Float: Ints that large arrive
- * as bigints.
+ * as bigints. Past 64 bits it is an error, as in BioLang.
  */
-function integerArithmetic(left, right, combine) {
-  const isInteger = (value) => typeof value === "bigint" || Number.isSafeInteger(value);
+function integerArithmetic(left, right, combine, operator) {
   if (!isInteger(left) || !isInteger(right)) return null;
   if (typeof left === "number" && typeof right === "number") {
     const result = combine(left, right);
     if (Number.isSafeInteger(result)) return result;
   }
-  return exactInt(combine(BigInt(left), BigInt(right)));
+  return int64(combine(BigInt(left), BigInt(right)), operator);
 }
+
+function requireNumbers(operator, left, right) {
+  if (!isNumeric(left) || !isNumeric(right)) {
+    throw new TypeError(
+      `cannot apply '${operator}' to ${directValueType(left)} and ${directValueType(right)}`,
+    );
+  }
+}
+
+/** A record as JavaScript holds it: a plain object. */
+function isPlainObject(value) {
+  if (value === null || typeof value !== "object") return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === null || prototype === Object.prototype;
+}
+
+/** Strings in BioLang's order, by code point (JavaScript's `<` uses UTF-16 units). */
+function compareText(left, right) {
+  const a = Array.from(left);
+  const b = Array.from(right);
+  for (let index = 0; index < Math.min(a.length, b.length); index += 1) {
+    const difference = a[index].codePointAt(0) - b[index].codePointAt(0);
+    if (difference !== 0) return Math.sign(difference);
+  }
+  return Math.sign(a.length - b.length);
+}
+
+const BITWISE_NAMES = { "&": "bitwise AND", "^": "bitwise XOR", "<<": "shift", ">>": "shift" };
 
 function equalDirectValues(left, right) {
   if (left === right) return true;
@@ -363,7 +411,7 @@ export class BioLangSession {
     if (Array.isArray(left) && Array.isArray(right)) return left.concat(right);
     if (typeof left === "string" && typeof right === "string") return left + right;
     if (isNumeric(left) && isNumeric(right)) {
-      return integerArithmetic(left, right, (a, b) => a + b) ?? Number(left) + Number(right);
+      return integerArithmetic(left, right, (a, b) => a + b, "+") ?? Number(left) + Number(right);
     }
     if (left instanceof BioSequenceValue && right instanceof BioSequenceValue && left.kind === right.kind) {
       return new BioSequenceValue(left.kind, left.data + right.data);
@@ -374,7 +422,7 @@ export class BioLangSession {
   /** BioLang's `*`: numbers (Ints stay exact), or a string repeated n times. */
   multiplyValues(left, right) {
     if (isNumeric(left) && isNumeric(right)) {
-      return integerArithmetic(left, right, (a, b) => a * b) ?? Number(left) * Number(right);
+      return integerArithmetic(left, right, (a, b) => a * b, "*") ?? Number(left) * Number(right);
     }
     const [text, times] = typeof left === "string" ? [left, right] : [right, left];
     if (typeof text === "string" && isNumeric(times) && Number.isInteger(Number(times)) && times >= 0) {
@@ -383,14 +431,114 @@ export class BioLangSession {
     throw new TypeError(`cannot apply '*' to ${directValueType(left)} and ${directValueType(right)}`);
   }
 
-  /** BioLang's `/` on two Ints: rounds toward zero (7 / 2 is 3). */
-  divideInts(left, right) {
-    if (Number(right) === 0) throw new RangeError("division by zero");
-    if (typeof left === "bigint" || typeof right === "bigint") {
-      return exactInt(BigInt(left) / BigInt(right));
+  /** BioLang's `/`: JavaScript's, except that dividing by zero is an error, not Infinity. */
+  divide(left, right) {
+    if (!isNumeric(left) || !isNumeric(right)) {
+      throw new TypeError(`cannot apply '/' to ${directValueType(left)} and ${directValueType(right)}`);
     }
-    // Exact for |left| below 2^53: the quotient cannot round up to the next integer.
-    return Math.trunc(left / right);
+    if (Number(right) === 0) throw new RangeError("division by zero");
+    return Number(left) / Number(right);
+  }
+
+  /** BioLang's `-`: numbers only, Ints exact up to 64 bits. */
+  subtractValues(left, right) {
+    requireNumbers("-", left, right);
+    return integerArithmetic(left, right, (a, b) => a - b, "-") ?? Number(left) - Number(right);
+  }
+
+  /** BioLang's `%`: the remainder takes the sign of the left side; `% 0` on Ints is an error. */
+  moduloValues(left, right) {
+    requireNumbers("%", left, right);
+    if (isInteger(left) && isInteger(right)) {
+      if (BigInt(right) === 0n) throw new RangeError("modulo by zero");
+      return exactInt(BigInt(left) % BigInt(right));
+    }
+    return Number(left) % Number(right);
+  }
+
+  /** BioLang's `**`: an Int to a power of 0 or more is an exact Int, else a Float. */
+  powerValues(left, right) {
+    if (!isNumeric(left) || !isNumeric(right)) {
+      throw new TypeError(`cannot exponentiate ${directValueType(left)} and ${directValueType(right)}`);
+    }
+    if (isInteger(left) && isInteger(right) && BigInt(right) >= 0n) {
+      const base = BigInt(left);
+      const exponent = BigInt(right);
+      // BioLang takes the exponent as a 32-bit count; any base past ±1
+      // overflows 64 bits long before 64.
+      if (exponent > 4294967295n) throw overflow("**");
+      if ((base > 1n || base < -1n) && exponent > 63n) throw overflow("**");
+      return int64(base ** exponent, "**");
+    }
+    return Number(left) ** Number(right);
+  }
+
+  /** BioLang's `&`, `^`, `<<` and `>>`: 64-bit Ints (JavaScript's operators use 32 bits). */
+  bitwiseValues(operator, left, right) {
+    if (!isInteger(left) || !isInteger(right)) {
+      throw new TypeError(
+        `cannot ${BITWISE_NAMES[operator]} ${directValueType(left)} and ${directValueType(right)}`,
+      );
+    }
+    const a = BigInt(left);
+    const b = BigInt(right);
+    switch (operator) {
+      case "&": return exactInt(a & b);
+      case "^": return exactInt(a ^ b);
+      case "<<":
+      case ">>":
+        // Shifting by 64 or more, or by a negative amount, is an error;
+        // bits shifted out of 64 are dropped.
+        if (b < 0n || b >= 64n) throw overflow(operator);
+        return exactInt(BigInt.asIntN(64, operator === "<<" ? a << b : a >> b));
+      default: throw new TypeError(`unknown bitwise operator ${operator}`);
+    }
+  }
+
+  /**
+   * BioLang's `<`, `>`, `<=` and `>=`: anything compared with nil is false,
+   * a one-or-more-item list compares as its first item, and only numbers
+   * with numbers or strings with strings can be compared.
+   */
+  compareValues(operator, left, right) {
+    if (left === null || left === undefined || right === null || right === undefined) return false;
+    if (Array.isArray(left) && left.length > 0) left = left[0];
+    if (Array.isArray(right) && right.length > 0) right = right[0];
+    let order;
+    if (isNumeric(left) && isNumeric(right)) {
+      if (left < right) order = -1;
+      else if (left > right) order = 1;
+      else if (left == right) order = 0;
+      else return false; // NaN
+    } else if (typeof left === "string" && typeof right === "string") {
+      order = compareText(left, right);
+    } else {
+      throw new TypeError(`cannot compare ${directValueType(left)} and ${directValueType(right)}`);
+    }
+    switch (operator) {
+      case "<": return order < 0;
+      case ">": return order > 0;
+      case "<=": return order <= 0;
+      case ">=": return order >= 0;
+      default: throw new TypeError(`unknown comparison ${operator}`);
+    }
+  }
+
+  /**
+   * BioLang's `in`: a list or set item by value, a substring, a record or
+   * map key, or an Int in a range.
+   */
+  containsValue(container, item) {
+    if (Array.isArray(container)) return container.some((value) => equalDirectValues(value, item));
+    if (container instanceof Set) return [...container].some((value) => equalDirectValues(value, item));
+    if (typeof container === "string") return typeof item === "string" && container.includes(item);
+    if (container instanceof Map) return typeof item === "string" && container.has(item);
+    if (container instanceof BioRangeValue) {
+      if (!isInteger(item)) return false;
+      return item >= container.start && (container.inclusive ? item <= container.end : item < container.end);
+    }
+    if (isPlainObject(container)) return typeof item === "string" && Object.hasOwn(container, item);
+    throw new TypeError(`'in' not supported for ${directValueType(container)}`);
   }
 
   /**

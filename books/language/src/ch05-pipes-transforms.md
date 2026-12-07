@@ -74,10 +74,9 @@ let per_chrom = read_bam("sample.sorted.bam")
   |> sort_by(|row| -row.mapped_reads)
 
 # The share of all mapped reads needs the total, so it is a second step.
-# float() keeps the division from rounding down to a whole number.
 let total = sum(col(per_chrom, "mapped_reads"))
 per_chrom
-  |> mutate("pct", |row| float(row.mapped_reads) / total * 100.0)
+  |> mutate("pct", |row| row.mapped_reads / total * 100.0)
   |> write_tsv("alignment_stats.tsv")
 ```
 

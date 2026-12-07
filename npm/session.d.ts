@@ -91,8 +91,20 @@ export class BioLangSession {
   equalValues(left: unknown, right: unknown): boolean;
   /** BioLang's `*`: numbers (Ints stay exact), or a string repeated n times. */
   multiplyValues(left: unknown, right: unknown): unknown;
-  /** BioLang's `/` on two Ints: rounds toward zero (7 / 2 is 3). */
-  divideInts(left: number | bigint, right: number | bigint): number | bigint;
+  /** BioLang's `/`: JavaScript's, except that dividing by zero is an error, not Infinity. */
+  divide(left: number | bigint, right: number | bigint): number;
+  /** BioLang's `-`: numbers only; Ints stay exact, and past 64 bits it is an error. */
+  subtractValues(left: number | bigint, right: number | bigint): number | bigint;
+  /** BioLang's `%`: an error for an Int modulo 0, where JavaScript gives NaN. */
+  moduloValues(left: number | bigint, right: number | bigint): number | bigint;
+  /** BioLang's `**`: an Int to a power of 0 or more is an exact Int. */
+  powerValues(left: number | bigint, right: number | bigint): number | bigint;
+  /** BioLang's `&`, `^`, `<<` and `>>` on 64-bit Ints (JavaScript's use 32 bits). */
+  bitwiseValues(operator: "&" | "^" | "<<" | ">>", left: number | bigint, right: number | bigint): number | bigint;
+  /** BioLang's `<`, `>`, `<=` and `>=`: anything compared with nil is false. */
+  compareValues(operator: "<" | ">" | "<=" | ">=", left: unknown, right: unknown): boolean;
+  /** BioLang's `in`: list items by value, substrings, record keys, range members. */
+  containsValue(container: unknown, item: unknown): boolean;
   /** Whether BioLang counts a value as true (an empty list, record or string is false). */
   truthy(value: unknown): boolean;
   indexValue(target: unknown, index: unknown): unknown;

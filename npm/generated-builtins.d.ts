@@ -754,6 +754,8 @@ declare const ice_normalize: BioBuiltin;
 export { ice_normalize };
 declare const ideogram: BioBuiltin;
 export { ideogram };
+declare const idiv: BioBuiltin;
+export { idiv };
 declare const impute_minvalue: BioBuiltin;
 export { impute_minvalue };
 declare const incidence_rate: BioBuiltin;

@@ -141,6 +141,16 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **`/` gives a Float, as in R, Python and JavaScript.** `5 / 2` is 2.5 (it was 2) and
+  `4 / 2` is 2.0: the result no longer depends on whether both operands are Ints, so a
+  proportion of two counts is no longer 0. **This changes results of existing programs.**
+  The new `idiv(a, b)` is the old Int division, rounding toward zero as `/` did, so writing
+  `idiv(a, b)` where a program relied on it keeps its results exactly. A quotient used as an
+  index or a count (`xs[len(xs) / 2]`, `range(0, n / 2)`) now stops with an error that
+  points to `idiv`, rather than giving a wrong number. Of the 673 BioLang programs in this
+  repository, 658 print exactly what they printed before; six Rosalind genome-graph and
+  phylogeny exercises now use `idiv` and match their old output; and one was wrong under
+  the old rule: the single-cell example reported 100% sparsity, where it is 67.5%.
 - **A service that cannot be reached is answered from the cache, with a warning.** When a
   web API call fails for lack of a connection, a timeout, or a service still busy or down
   after the retries, its last cached answer is used if one exists (up to 30 days old),
@@ -180,14 +190,18 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - **BioLang converted to JavaScript computes what BioLang computes.** `transpileJavaScript`
-  wrote BioLang's operators as JavaScript's, so `5 / 2` gave 2.5 instead of 2, `"ab" * 3`
-  gave NaN, `if []` took the true branch, `true && nil` gave `null` instead of false,
-  integers past 2^53 lost their last digits and a missing `r?.a` gave `undefined`. These now
-  go through helpers that keep BioLang's meaning (`bl.divideInts`, `bl.multiplyValues`,
-  `bl.truthy`, bigint literals). A division whose operand types the code does not settle
-  (JavaScript cannot tell 7 from 7.0) makes the program use the builder form, which runs as
-  BioLang; the builder form now gives the program's value rather than a run record, and a
-  pipe used inside `+` or `==` keeps its parentheses (`"> " + (xs |> join(" "))` had run
+  wrote BioLang's operators as JavaScript's, so `"ab" * 3` gave NaN, `if []` took the true
+  branch, `true && nil` gave `null` instead of false, dividing by zero gave Infinity and
+  `7 % 0` NaN rather than an error, `nil - 1` gave -1, `nil < 1` gave true, `1 << 62` gave
+  1073741824 (JavaScript's bitwise operators use 32 bits), `"a" in {a: 1}` threw and
+  `[1, 2] in [[1, 2]]` gave false, integers past 2^53 lost their last digits or threw when
+  mixed with a number, and a missing `r?.a` gave `undefined`. These now go through helpers
+  that keep BioLang's meaning (`bl.divide`, `bl.subtractValues`, `bl.moduloValues`,
+  `bl.powerValues`, `bl.bitwiseValues`, `bl.compareValues`, `bl.containsValue`,
+  `bl.multiplyValues`, `bl.truthy`, bigint literals), and an Int past 64 bits is an
+  overflow error, as in BioLang. The builder form, used for constructs
+  plain JavaScript has no form for, now gives the program's value rather than a run record,
+  and a pipe used inside `+` or `==` keeps its parentheses (`"> " + (xs |> join(" "))` had run
   as `("> " + xs) |> join(" ")`). The equivalence check runs these cases and now compares
   builder-form corpus programs too: 271 corpus programs give the same value both ways,
   up from 199.

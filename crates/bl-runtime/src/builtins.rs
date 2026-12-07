@@ -3277,7 +3277,11 @@ fn require_int(val: &Value, func: &str) -> Result<i64> {
     match val {
         Value::Int(n) => Ok(*n),
         other => Err(BioLangError::type_error(
-            format!("{func}() requires Int, got {}", other.type_of()),
+            format!(
+                "{func}() requires Int, got {}{}",
+                other.type_of(),
+                other.int_hint()
+            ),
             None,
         )),
     }

@@ -233,7 +233,12 @@ fn integer_arithmetic_reports_overflow_instead_of_wrapping() {
 
 #[test]
 fn dividing_the_smallest_integer_by_minus_one_is_an_error_not_a_crash() {
-    overflows(&format!("let low = 0 - {MAX} - 1\nlow / -1"));
+    // `/` gives a Float, which holds 2^63; idiv() is the Int division.
+    overflows(&format!("let low = 0 - {MAX} - 1\nidiv(low, -1)"));
+    assert_eq!(
+        shown(&format!("let low = 0 - {MAX} - 1\nlow / -1")),
+        "9223372036854775808.0"
+    );
     assert_eq!(shown(&format!("let low = 0 - {MAX} - 1\nlow % -1")), "0");
 }
 
@@ -252,7 +257,8 @@ fn arithmetic_within_range_is_unchanged() {
     assert_eq!(shown("2 ** 62"), "4611686018427387904");
     assert_eq!(shown("1 << 62"), "4611686018427387904");
     assert_eq!(shown("-8 >> 1"), "-4");
-    assert_eq!(shown("7 / 2"), "3");
+    assert_eq!(shown("7 / 2"), "3.5");
+    assert_eq!(shown("idiv(7, 2)"), "3");
     assert_eq!(shown("7 % 3"), "1");
     assert_eq!(shown("2 ** -1"), "0.5");
     assert_eq!(shown("2.0 ** 64"), "18446744073709551616.0");

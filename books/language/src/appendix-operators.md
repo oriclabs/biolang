@@ -36,7 +36,7 @@ left-associative unless noted otherwise.
 | Symbol | Name | Description | Example |
 |---|---|---|---|
 | `*` | Multiply | Arithmetic multiplication | `coverage * depth` |
-| `/` | Divide | Arithmetic division | `gc_count / len(seq)` |
+| `/` | Divide | Always gives a Float, as in R and Python: `5 / 2` is 2.5 and `4 / 2` is 2.0. Dividing by zero is an error. For a whole-number quotient use `idiv(a, b)`, which rounds toward zero | `gc_count / len(seq)` |
 | `%` | Modulo | Remainder after division; useful for reading frame math | `pos % 3` |
 
 ### 5. Additive

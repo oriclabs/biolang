@@ -36,21 +36,59 @@ const cases = [
   "true && nil",
   "nil || 5",
   "let r = {a: nil}\nr?.a?.b",
-];
-
-// Programs plain JavaScript cannot express faithfully (a JavaScript number
-// does not say whether BioLang had 7 or 7.0): these must use the builder
-// form and still give BioLang's value.
-const builderCases = [
   "[1, 2, 3] |> map(|x| x / 2)",
   "let x = 5\nx = 2.5\nx / 2",
+  "idiv(7, 2)",
+  "idiv(-7, 2)",
+  "let big = 9007199254740993\nbig / 2",
+  "let big = 9007199254740993\nlet r = 1.5\nr * big",
+  // `-`, `%`, `**`, comparisons, bitwise operators and `in`.
+  "-7 % 2",
+  "7.5 % 2",
+  "let big = 9007199254740993\nbig % 2",
+  "let big = 9007199254740993\nbig - 1",
+  "let x = 2.5\nx - 1",
+  "2 ** 62",
+  "2 ** -1",
+  "let big = 9007199254740993\nbig ** 1",
+  "5 / -2",
+  "nil < 1",
+  "let af = [0.35, 0.1]\naf > 0.3",
+  "let big = 9007199254740993\nbig > 1",
+  '"a" < "b"',
+  "5 & 3",
+  "1 << 62",
+  "-8 >> 1",
+  "let big = 9007199254740993\nbig & 1",
+  '"a" in {a: 1}',
+  "1 in {a: 1}",
+  "[1, 2] in [[1, 2]]",
+  '"bc" in "abc"',
+  "2 not in [1, 3]",
+];
+
+// Programs that use a BioLang construct with no plain JavaScript form: these
+// use the builder form and must still give BioLang's value.
+const builderCases = [
   "typeof(5 / 2)",
 ];
 
 // Errors must stay errors.
 const errorCases = [
   ["let n = 0\n7 / n", /division by zero/],
+  ["let n = 0\nidiv(7, n)", /division by zero/],
+  ['let s = "abc"\ns / 2', /cannot apply '\/'/],
+  ["nil / 2", /cannot apply '\/'/],
   ['"ab" * -1', /cannot apply '\*'/],
+  ["let n = 0\n7 % n", /modulo by zero/],
+  ["nil - 1", /cannot apply '-'/],
+  ['"a" - 1', /cannot apply '-'/],
+  ['"a" < 1', /cannot compare/],
+  ["2 in 5", /'in' not supported/],
+  ["2 ** 63", /integer overflow/],
+  ["1 << 64", /integer overflow/],
+  ["let m = 9223372036854775807\nm + 1", /integer overflow/],
+  ["let m = 9223372036854775807\nm * 2", /integer overflow/],
 ];
 
 // Corpus programs print; only their values are compared.

@@ -53,7 +53,7 @@ fn graph_to_genome(edge_list) {
                 }
             }
             let blocks = cycle |> map(|tail|
-                if tail % 2 == 1 then (tail + 1) / 2 else 0 - tail / 2)
+                if tail % 2 == 1 then idiv(tail + 1, 2) else 0 - idiv(tail, 2))
             let lowest = blocks |> map(|b| abs(b)) |> min()
             let at = (range(0, len(blocks)) |> filter(|i| abs(blocks[i]) == lowest))[0]
             genome = push(genome, range(0, len(blocks)) |> map(|i| blocks[(i + at) % len(blocks)]))

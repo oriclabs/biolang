@@ -8509,6 +8509,24 @@
       "metadataQuality": "curated"
     },
     {
+      "name": "idiv",
+      "signature": "idiv(a, b) → Int",
+      "category": "math",
+      "summary": "Divide two Ints to an Int, rounding toward zero: idiv(7, 2) is 3 and idiv(-7, 2) is -3. `/` always gives a Float (7 / 2 is 3.5); idiv is for a whole-number quotient, such as a middle index. With %, idiv(a, b) * b + a % b == a.",
+      "parameters": [
+        "a",
+        "b"
+      ],
+      "returnType": "Int",
+      "example": "let mid = idiv(len(values), 2)  # → 2 for five values; len(values) / 2 is 2.5",
+      "arity": {
+        "kind": "exact",
+        "minimum": 2,
+        "maximum": 2
+      },
+      "metadataQuality": "curated"
+    },
+    {
       "name": "impute_minvalue",
       "signature": "impute_minvalue(arg1, arg2?)",
       "category": "runtime",

@@ -79,7 +79,7 @@ println(format("Reverse complement: {}", preview |> reverse_complement()))
 println(format("RNA: {}", preview |> transcribe()))
 
 # Translate the first reading frame (multiple of 3)
-let coding = first |> subseq(0, (len(first) / 3) * 3)
+let coding = first |> subseq(0, idiv(len(first), 3) * 3)
 let protein = coding |> translate()
 println(format("Protein (frame 1): {}...", protein |> subseq(0, min(20, len(protein)))))
 

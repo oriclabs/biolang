@@ -38,13 +38,8 @@ fn emit_program(
     comments: &[SourceComment],
     unstable: Rc<HashSet<String>>,
 ) -> Result<String, String> {
-    match emit_direct_program(program, comments, unstable) {
-        Ok(Some(source)) => return Ok(source),
-        Ok(None) => {}
-        // Plain JavaScript would not compute what BioLang does: build the
-        // program instead, which runs as BioLang.
-        Err(error) if error == NEEDS_BIOLANG => {}
-        Err(error) => return Err(error),
+    if let Some(source) = emit_direct_program(program, comments, unstable)? {
+        return Ok(source);
     }
     Ok(format!(
         "// `bl` is the persistent BioLang session; `bio` is the JavaScript SDK.\nconst result = bl.evalValue(bio.program(\n{}\n));\nresult;",
@@ -870,15 +865,17 @@ fn emit_direct_value(expr: &Spanned<Expr>, locals: &Locals) -> Result<String, St
                 emit_direct_value(left, locals)?,
                 emit_direct_value(right, locals)?,
             );
-            match (
-                static_kind(&left.node, locals),
-                static_kind(&right.node, locals),
-            ) {
-                (Kind::Float, Kind::Int | Kind::Float) | (Kind::Int, Kind::Float) => {
-                    format!("({left_source} * {right_source})")
-                }
-                // Repeats a string, and stays exact past 2^53, as BioLang does.
-                _ => format!("bl.multiplyValues({left_source}, {right_source})"),
+            let float = static_kind(&left.node, locals) == Kind::Float
+                || static_kind(&right.node, locals) == Kind::Float;
+            if float
+                && is_javascript_number(&left.node, locals)
+                && is_javascript_number(&right.node, locals)
+            {
+                format!("({left_source} * {right_source})")
+            } else {
+                // Repeats a string, stays exact past 2^53 and takes a bigint,
+                // as BioLang does.
+                format!("bl.multiplyValues({left_source}, {right_source})")
             }
         }
         // BioLang's && and || give true or false, not one of the operands.
@@ -950,33 +947,33 @@ fn emit_direct_value(expr: &Spanned<Expr>, locals: &Locals) -> Result<String, St
             emit_direct_value(left, locals)?,
             emit_direct_value(right, locals)?
         ),
-        Expr::Binary { op, left, right } => format!(
-            "({} {} {})",
-            emit_direct_value(left, locals)?,
-            match op {
-                BinaryOp::Eq => "===",
-                BinaryOp::Neq => "!==",
-                BinaryOp::Concat => "+",
-                _ => binary_name(*op),
-            },
-            emit_direct_value(right, locals)?
-        ),
+        Expr::Binary { op, left, right } => emit_direct_operator(*op, left, right, locals)?,
         Expr::NullCoalesce { left, right } => format!(
             "({} ?? {})",
             emit_direct_value(left, locals)?,
             emit_direct_value(right, locals)?
         ),
+        // A substring test is JavaScript's; otherwise `in` looks up a
+        // record's keys and compares list items by value, which
+        // `.includes` does not.
         Expr::In {
             left,
             right,
             negated,
-        } => format!(
-            "({}{}({}).includes({}))",
-            if *negated { "!" } else { "" },
-            "",
-            emit_direct_value(right, locals)?,
-            emit_direct_value(left, locals)?
-        ),
+        } => {
+            let (item, container) = (
+                emit_direct_value(left, locals)?,
+                emit_direct_value(right, locals)?,
+            );
+            let not = if *negated { "!" } else { "" };
+            if static_kind(&left.node, locals) == Kind::Str
+                && static_kind(&right.node, locals) == Kind::Str
+            {
+                format!("({not}({container}).includes({item}))")
+            } else {
+                format!("{not}bl.containsValue({container}, {item})")
+            }
+        }
         Expr::Pipe { left, right } => emit_direct_pipe(left, right, locals)?,
         Expr::Lambda { params, body } => {
             let mut lambda_locals = locals.clone();
@@ -1164,10 +1161,6 @@ fn emit_direct_value(expr: &Spanned<Expr>, locals: &Locals) -> Result<String, St
     })
 }
 
-/// The error that sends a program to the builder form: plain JavaScript
-/// would not compute what BioLang does.
-const NEEDS_BIOLANG: &str = "needs BioLang semantics";
-
 /// The largest integer a JavaScript number holds exactly (2^53 - 1).
 const MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
 
@@ -1290,7 +1283,11 @@ fn static_kind(expr: &Expr, locals: &Locals) -> Kind {
                 | BinaryOp::Ge
                 | BinaryOp::And
                 | BinaryOp::Or => Kind::Bool,
-                BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div | BinaryOp::Mod => {
+                BinaryOp::Div => match (left, right) {
+                    (Kind::Int | Kind::Float, Kind::Int | Kind::Float) => Kind::Float,
+                    _ => Kind::Unknown,
+                },
+                BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Mod => {
                     match (left, right) {
                         (Kind::Int, Kind::Int) => Kind::Int,
                         (Kind::Int | Kind::Float, Kind::Int | Kind::Float) => Kind::Float,
@@ -1355,9 +1352,123 @@ fn emit_direct_condition(expr: &Spanned<Expr>, locals: &Locals) -> Result<String
     })
 }
 
-/// BioLang divides two Ints to an Int (5 / 2 is 2). A JavaScript number does
-/// not say whether it was 7 or 7.0, so a division of values whose types are
-/// not known needs BioLang itself.
+/// Whether `expr` is certainly a JavaScript number: a Float, or an Int
+/// literal JavaScript holds exactly. Any other Int may arrive as a bigint,
+/// which JavaScript's arithmetic operators will not mix with numbers.
+fn is_javascript_number(expr: &Expr, locals: &Locals) -> bool {
+    match expr {
+        Expr::Int(value) => value.unsigned_abs() <= MAX_SAFE_INTEGER,
+        Expr::Unary {
+            op: UnaryOp::Neg,
+            expr,
+        } => is_javascript_number(&expr.node, locals),
+        _ => static_kind(expr, locals) == Kind::Float,
+    }
+}
+
+/// An Int literal, negated or not.
+fn int_literal(expr: &Expr) -> Option<i64> {
+    match expr {
+        Expr::Int(value) => Some(*value),
+        Expr::Unary {
+            op: UnaryOp::Neg,
+            expr,
+        } => int_literal(&expr.node)?.checked_neg(),
+        _ => None,
+    }
+}
+
+/// A number literal other than 0 that JavaScript holds exactly.
+fn is_nonzero_number(expr: &Expr) -> bool {
+    match expr {
+        Expr::Float(value) => *value != 0.0,
+        Expr::Unary {
+            op: UnaryOp::Neg,
+            expr,
+        } => is_nonzero_number(&expr.node),
+        _ => int_literal(expr)
+            .is_some_and(|value| value != 0 && value.unsigned_abs() <= MAX_SAFE_INTEGER),
+    }
+}
+
+/// `-`, `%`, `**`, the comparisons and the bitwise operators. Each is plain
+/// JavaScript only where that gives BioLang's answer, else the SDK helper
+/// that does: JavaScript's `nil - 1` is -1 and `7 % 0` is NaN where BioLang
+/// reports an error, a bigint will not mix with a number, `2 ** 62` is no
+/// longer exact, `nil < 1` is true where BioLang says false, and the
+/// bitwise operators work on 32 bits.
+fn emit_direct_operator(
+    op: BinaryOp,
+    left: &Spanned<Expr>,
+    right: &Spanned<Expr>,
+    locals: &Locals,
+) -> Result<String, String> {
+    let (left_source, right_source) = (
+        emit_direct_value(left, locals)?,
+        emit_direct_value(right, locals)?,
+    );
+    let numbers =
+        is_javascript_number(&left.node, locals) && is_javascript_number(&right.node, locals);
+    let (left_kind, right_kind) = (
+        static_kind(&left.node, locals),
+        static_kind(&right.node, locals),
+    );
+    let float = left_kind == Kind::Float || right_kind == Kind::Float;
+    // Two Int literals whose result JavaScript holds exactly.
+    let exact_literals = |combine: fn(i64, i64) -> Option<i64>| {
+        int_literal(&left.node)
+            .zip(int_literal(&right.node))
+            .and_then(|(a, b)| combine(a, b))
+            .is_some_and(|value| value.unsigned_abs() <= MAX_SAFE_INTEGER)
+    };
+    let symbol = binary_name(op);
+    let helper = match op {
+        BinaryOp::Sub if numbers && (float || exact_literals(i64::checked_sub)) => None,
+        BinaryOp::Sub => Some("subtractValues"),
+        BinaryOp::Mod if numbers && is_nonzero_number(&right.node) => None,
+        BinaryOp::Mod => Some("moduloValues"),
+        // A negative Int power is a Float in BioLang, as in JavaScript.
+        BinaryOp::Pow
+            if numbers
+                && (float
+                    || exact_literals(|a, b| match u32::try_from(b) {
+                        Ok(exponent) => a.checked_pow(exponent),
+                        Err(_) => Some(0),
+                    })) =>
+        {
+            None
+        }
+        BinaryOp::Pow => Some("powerValues"),
+        BinaryOp::Lt | BinaryOp::Gt | BinaryOp::Le | BinaryOp::Ge => {
+            let ordered = matches!(
+                (left_kind, right_kind),
+                (Kind::Int | Kind::Float, Kind::Int | Kind::Float) | (Kind::Str, Kind::Str)
+            );
+            if ordered {
+                None
+            } else {
+                return Ok(format!(
+                    "bl.compareValues(\"{symbol}\", {left_source}, {right_source})"
+                ));
+            }
+        }
+        BinaryOp::BitAnd | BinaryOp::BitXor | BinaryOp::Shl | BinaryOp::Shr => {
+            return Ok(format!(
+                "bl.bitwiseValues(\"{symbol}\", {left_source}, {right_source})"
+            ));
+        }
+        _ => None,
+    };
+    Ok(match helper {
+        Some(name) => format!("bl.{name}({left_source}, {right_source})"),
+        None => format!("({left_source} {symbol} {right_source})"),
+    })
+}
+
+/// BioLang's `/` divides as JavaScript's does (5 / 2 is 2.5), except that
+/// dividing by zero is an error rather than Infinity, and dividing a
+/// string or nil is a type error rather than NaN: plain `/` only when both
+/// sides are certainly numbers and the divisor is not 0, else bl.divide.
 fn emit_direct_division(
     left: &Spanned<Expr>,
     right: &Spanned<Expr>,
@@ -1367,16 +1478,13 @@ fn emit_direct_division(
         emit_direct_value(left, locals)?,
         emit_direct_value(right, locals)?,
     );
-    match (
-        static_kind(&left.node, locals),
-        static_kind(&right.node, locals),
-    ) {
-        (Kind::Int, Kind::Int) => Ok(format!("bl.divideInts({left_source}, {right_source})")),
-        (Kind::Int | Kind::Float, Kind::Int | Kind::Float) => {
-            Ok(format!("({left_source} / {right_source})"))
-        }
-        _ => Err(NEEDS_BIOLANG.into()),
-    }
+    Ok(
+        if is_nonzero_number(&right.node) && is_javascript_number(&left.node, locals) {
+            format!("({left_source} / {right_source})")
+        } else {
+            format!("bl.divide({left_source}, {right_source})")
+        },
+    )
 }
 
 fn emit_direct_match(
@@ -2352,7 +2460,8 @@ mod tests {
         assert!(js.starts_with("// Direct JavaScript API;"));
         assert!(js.contains("function adult(age)"));
         assert!(js.contains("for (const age of [12, 21])"));
-        assert!(js.contains("(age >= 18) ? true : false"));
+        // `age` may be nil, and `nil >= 18` is false in BioLang.
+        assert!(js.contains("bl.compareValues(\">=\", age, 18) ? true : false"));
         assert!(!js.contains("bio.let_("));
     }
 
@@ -2429,45 +2538,50 @@ mod tests {
         assert!(js.contains("return count;"));
     }
 
-    /// BioLang divides two Ints to an Int (`5 / 2` is 2); JavaScript's `/`
-    /// would give 2.5.
+    /// BioLang's `/` divides as JavaScript's does (`5 / 2` is 2.5), so a
+    /// division by a number other than 0 is plain JavaScript.
     #[test]
-    fn integer_division_truncates_as_biolang_does() {
+    fn division_by_a_number_is_plain_javascript() {
         let js = transpile("5 / 2").unwrap();
-        assert!(js.contains("bl.divideInts(5, 2)"), "{js}");
-        let js = transpile("let n = len([1, 2, 3])\nlet half = n / 2\nhalf").unwrap();
-        assert!(js.contains("bl.divideInts(n, 2)"), "{js}");
-        let js = transpile("for i in 0..3 { print(i / 2) }").unwrap();
-        assert!(js.contains("bl.divideInts(i, 2)"), "{js}");
-        let js = transpile("round(7.5) / 2").unwrap();
-        assert!(js.contains("bl.divideInts(bl.round(7.5), 2)"), "{js}");
-    }
-
-    #[test]
-    fn division_with_a_float_is_plain_javascript() {
-        let js = transpile("let x = 7.0\nx / 2").unwrap();
-        assert!(js.contains("(x / 2)"), "{js}");
+        assert!(js.contains("(5 / 2)"), "{js}");
+        let js = transpile("let x = 7.5\nx / 4").unwrap();
+        assert!(js.contains("(x / 4)"), "{js}");
         let js = transpile("mean([1, 2]) / 2").unwrap();
         assert!(js.contains("(bl.mean([1, 2]) / 2)"), "{js}");
-        let js = transpile("round(7.25, 1) / 2").unwrap();
-        assert!(js.contains("(bl.round(7.25, 1) / 2)"), "{js}");
     }
 
-    /// A JavaScript number does not say whether BioLang had 7 or 7.0, so a
-    /// division whose operand types are not known runs as BioLang.
+    /// Plain `/` is right only for a JavaScript number: a large Int arrives as
+    /// a bigint (`big / 2` throws), and `"abc" / 2` or `nil / 2` give NaN or 0
+    /// where BioLang reports a type error.
     #[test]
-    fn division_of_values_of_unknown_type_runs_as_biolang() {
-        for source in [
-            "[1, 2, 3] |> map(|x| x / 2)",
-            "let x = 5\nx = 2.5\nx / 2",
-            "let x = 5\nfor i in 0..2 { print(x / 2)\nx = 2.5 }",
-            "let x = 5\nfn half() { x / 2 }\nlet x = 2.5\nhalf()",
-            "fn half(v) { v / 2 }\nhalf(3)",
-            "let n = 4\nlet f = |n| n / 2\nf(3.0)",
+    fn division_of_a_value_that_may_not_be_a_number_keeps_biolang_semantics() {
+        for (source, call) in [
+            ("let big = 9007199254740993\nbig / 2", "bl.divide(big, 2)"),
+            ("let n = len([1, 2])\nn / 2", "bl.divide(n, 2)"),
+            ("let s = \"abc\"\ns / 2", "bl.divide(s, 2)"),
+            ("nil / 2", "bl.divide(null, 2)"),
+            ("[1, 2, 3] |> map(|x| x / 2)", "bl.divide(x, 2)"),
+            ("let x = 5\nx = 2.5\nx / 4.0", "bl.divide(x, 4.0)"),
         ] {
             let js = transpile(source).unwrap();
-            assert!(js.contains("bl.evalValue(bio.program("), "{source}\n{js}");
+            assert!(js.contains(call), "{source}\n{js}");
+            assert!(!js.contains("bio.program("), "{js}");
         }
+    }
+
+    /// Dividing by zero is an error in BioLang but Infinity in JavaScript.
+    #[test]
+    fn division_by_a_value_keeps_the_division_by_zero_error() {
+        let js = transpile("let n = 0\n7 / n").unwrap();
+        assert!(js.contains("bl.divide(7, n)"), "{js}");
+        let js = transpile("9007199254740993 / 2").unwrap();
+        assert!(js.contains("bl.divide(9007199254740993n, 2)"), "{js}");
+    }
+
+    #[test]
+    fn idiv_is_a_builtin_call() {
+        let js = transpile("idiv(7, 2)").unwrap();
+        assert!(js.contains("bl.idiv(7, 2)"), "{js}");
     }
 
     /// The builder form gives the program's value, as the direct form does,
@@ -2522,6 +2636,86 @@ mod tests {
         assert!(js.contains("bl.multiplyValues(s, 3)"), "{js}");
         let js = transpile("let r = 1.5\nr * 2").unwrap();
         assert!(js.contains("(r * 2)"), "{js}");
+        // 1.5 * a bigint throws in JavaScript.
+        let js = transpile("let big = 9007199254740993\nlet r = 1.5\nr * big").unwrap();
+        assert!(js.contains("bl.multiplyValues(r, big)"), "{js}");
+    }
+
+    /// `-`, `%` and `**` follow BioLang: a type error for nil or a string,
+    /// an error for `% 0`, Ints exact past 2^53 (a bigint will not mix with a
+    /// number in JavaScript), and an overflow error past 64 bits.
+    #[test]
+    fn arithmetic_on_values_that_may_not_be_numbers_keeps_biolang_semantics() {
+        for (source, call) in [
+            ("nil - 1", "bl.subtractValues(null, 1)"),
+            (
+                "let big = 9007199254740993\nbig - 1",
+                "bl.subtractValues(big, 1)",
+            ),
+            ("let n = 0\n7 % n", "bl.moduloValues(7, n)"),
+            ("7 % 0", "bl.moduloValues(7, 0)"),
+            ("let i = len([1])\ni % 2", "bl.moduloValues(i, 2)"),
+            ("2 ** 62", "bl.powerValues(2, 62)"),
+            (
+                "let big = 9007199254740993\nbig ** 1",
+                "bl.powerValues(big, 1)",
+            ),
+        ] {
+            let js = transpile(source).unwrap();
+            assert!(js.contains(call), "{source}\n{js}");
+        }
+        for (source, plain) in [
+            ("let x = 2.5\nx - 1", "(x - 1)"),
+            ("7 % 2", "(7 % 2)"),
+            ("7.5 % 2", "(7.5 % 2)"),
+            ("2 ** 10", "(2 ** 10)"),
+            ("let x = 1.5\nx ** 2", "(x ** 2)"),
+            ("5 / -2", "(5 / (-2))"),
+        ] {
+            let js = transpile(source).unwrap();
+            assert!(js.contains(plain), "{source}\n{js}");
+        }
+    }
+
+    /// JavaScript's bitwise operators work on 32 bits: `1 << 62` is 1073741824.
+    #[test]
+    fn bitwise_operators_keep_64_bit_ints() {
+        let js = transpile("1 << 62").unwrap();
+        assert!(js.contains("bl.bitwiseValues(\"<<\", 1, 62)"), "{js}");
+        let js = transpile("let big = 9007199254740993\nbig & 1").unwrap();
+        assert!(js.contains("bl.bitwiseValues(\"&\", big, 1)"), "{js}");
+    }
+
+    /// `nil < 1` is false in BioLang (true in JavaScript), and `"a" < 1` is
+    /// an error rather than false.
+    #[test]
+    fn comparisons_keep_biolang_semantics() {
+        let js = transpile("nil < 1").unwrap();
+        assert!(js.contains("bl.compareValues(\"<\", null, 1)"), "{js}");
+        let js = transpile("let s = \"a\"\ns >= 1").unwrap();
+        assert!(js.contains("bl.compareValues(\">=\", s, 1)"), "{js}");
+        for (source, plain) in [
+            ("let x = 2.5\nx < 3", "(x < 3)"),
+            ("let big = 9007199254740993\nbig > 1", "(big > 1)"),
+            ("\"a\" < \"b\"", "(\"a\" < \"b\")"),
+        ] {
+            let js = transpile(source).unwrap();
+            assert!(js.contains(plain), "{source}\n{js}");
+        }
+    }
+
+    /// `in` looks up a record's keys and compares list items by value;
+    /// JavaScript's `.includes` does neither.
+    #[test]
+    fn membership_keeps_biolang_semantics() {
+        let js = transpile("\"a\" in {a: 1}").unwrap();
+        assert!(js.contains("bl.containsValue({ a: 1 }, \"a\")"), "{js}");
+        let js = transpile("[1, 2] in [[1, 2]]").unwrap();
+        assert!(js.contains("bl.containsValue([[1, 2]], [1, 2])"), "{js}");
+        let js = transpile("2 not in [1, 3]").unwrap();
+        assert!(js.contains("!bl.containsValue([1, 3], 2)"), "{js}");
+        let js = transpile("\"bc\" in \"abc\"").unwrap();
+        assert!(js.contains("(\"abc\").includes(\"bc\")"), "{js}");
     }
 
     /// `r?.a` is nil in BioLang when it is missing; JavaScript gives undefined.

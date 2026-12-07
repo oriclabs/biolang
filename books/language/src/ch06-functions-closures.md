@@ -35,7 +35,7 @@ fn median_quality(quals) {
         return 0.0
     }
     let sorted = quals |> sort()
-    let mid = len(sorted) / 2
+    let mid = idiv(len(sorted), 2)  # / would give 2.5 for five values
     if len(sorted) % 2 == 0 then {
         (sorted[mid - 1] + sorted[mid]) / 2.0
     } else {

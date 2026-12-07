@@ -24,7 +24,7 @@ let candidates = range(0, leaf_count)
     |> filter(|i| i != target)
     |> flat_map(|i| range(0, leaf_count)
         |> filter(|k| k != target and k != i)
-        |> map(|k| (distances[i][target] + distances[target][k] - distances[i][k]) / 2))
+        |> map(|k| idiv(distances[i][target] + distances[target][k] - distances[i][k], 2)))
 
 let limb = min(candidates)
 
@@ -46,6 +46,6 @@ fn test_ba7b_limb_length() {
     let for_leaf_zero = range(1, leaf_count)
         |> flat_map(|i| range(1, leaf_count)
             |> filter(|k| k != i)
-            |> map(|k| (distances[i][0] + distances[0][k] - distances[i][k]) / 2))
+            |> map(|k| idiv(distances[i][0] + distances[0][k] - distances[i][k], 2)))
     assert min(for_leaf_zero) == 11, "BA7B: leaf 0 hangs off an 11-long limb"
 }

@@ -396,6 +396,7 @@ icd_match
 icd_normalize
 ice_normalize
 ideogram
+idiv
 impute_minvalue
 incidence_rate
 index_of

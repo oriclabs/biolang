@@ -54,7 +54,7 @@ fn size_factors(count_matrix) {
             1.0
         } else {
             let sorted = ratios |> sort()
-            let mid = len(sorted) / 2
+            let mid = idiv(len(sorted), 2)
             if len(sorted) % 2 == 0 {
                 (sorted[mid - 1] + sorted[mid]) / 2.0
             } else {

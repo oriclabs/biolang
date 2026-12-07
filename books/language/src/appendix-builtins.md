@@ -403,6 +403,7 @@ modeling.
 | `abs(x) -> Num` | Absolute value |
 | `ceil(x) -> Int` | Round up to nearest integer |
 | `floor(x) -> Int` | Round down to nearest integer |
+| `idiv(a, b) -> Int` | Divide two Ints, rounding toward zero: `idiv(7, 2)` is 3. `/` always gives a Float (`7 / 2` is 3.5) |
 | `round(x, digits?) -> Float` | Round to `digits` decimal places (default: 0) |
 | `sqrt(x) -> Float` | Square root |
 | `log(x) -> Float` | Natural logarithm |

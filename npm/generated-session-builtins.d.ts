@@ -2274,6 +2274,13 @@ export interface BioLangSessionBuiltinMethods {
    */
   "ideogram"(table: unknown, opts?: unknown): BioJsValue;
   /**
+   * Divide two Ints to an Int, rounding toward zero: idiv(7, 2) is 3 and idiv(-7, 2) is -3. `/` always gives a Float (7 / 2 is 3.5); idiv is for a whole-number quotient, such as a middle index. With %, idiv(a, b) * b + a % b == a.
+   * BioLang: `idiv(a, b) → Int`
+   * @category math
+   * @example let mid = idiv(len(values), 2)  # → 2 for five values; len(values) / 2 is 2.5
+   */
+  "idiv"(a: unknown, b: unknown): number | bigint;
+  /**
    * Registered BioLang builtin accepting 1 argument(s).
    * BioLang: `impute_minvalue(arg1, arg2?)`
    * @category runtime

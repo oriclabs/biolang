@@ -813,6 +813,17 @@ impl Value {
         }
     }
 
+    /// Added to an error about a Float found where an Int is needed. Since
+    /// `/` gives a Float, that Float is usually a quotient meant as an index
+    /// or a count.
+    pub fn int_hint(&self) -> &'static str {
+        if matches!(self, Value::Float(_)) {
+            ". `/` gives a Float (5 / 2 is 2.5): use idiv(a, b) for a whole-number quotient, or int(x)"
+        } else {
+            ""
+        }
+    }
+
     pub fn is_truthy(&self) -> bool {
         match self {
             Value::Nil => false,

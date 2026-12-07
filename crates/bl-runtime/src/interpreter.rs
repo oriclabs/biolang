@@ -2906,7 +2906,12 @@ impl Interpreter {
                 Ok(Value::Protein(BioSequence { data: slice }))
             }
             _ => Err(BioLangError::type_error(
-                format!("cannot index {} with {}", obj.type_of(), idx.type_of()),
+                format!(
+                    "cannot index {} with {}{}",
+                    obj.type_of(),
+                    idx.type_of(),
+                    idx.int_hint()
+                ),
                 Some(expr.span),
             )),
         }
@@ -6160,6 +6165,11 @@ impl Interpreter {
                         ))
                     }
                     _ => {}
+                }
+                // `/` divides as R, Python 3 and JavaScript do: 5 / 2 is 2.5.
+                // idiv() is the Int division that rounds toward zero.
+                if let (Value::Int(a), Value::Int(b)) = (lhs, rhs) {
+                    return Ok(Value::Float(*a as f64 / *b as f64));
                 }
                 numeric_op(lhs, rhs, i64::checked_div, |a, b| a / b, "/", span)
             }

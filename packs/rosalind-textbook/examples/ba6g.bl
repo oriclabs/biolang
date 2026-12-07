@@ -9,10 +9,10 @@ let cycle_nodes = [1, 2, 4, 3, 6, 5, 7, 8]
 # The inverse of BA6F. Each pair of nodes is one block, and which of the two
 # comes first says which way it reads — so the sign is recovered from the order
 # rather than stored.
-let chromosome = range(0, len(cycle_nodes) / 2) |> map(|j| {
+let chromosome = range(0, idiv(len(cycle_nodes), 2)) |> map(|j| {
     let head = cycle_nodes[2 * j]
     let tail = cycle_nodes[2 * j + 1]
-    if head < tail then tail / 2 else 0 - head / 2
+    if head < tail then idiv(tail, 2) else 0 - idiv(head, 2)
 })
 
 fn written(items) {
@@ -28,5 +28,5 @@ fn test_ba6g_cycle_to_chromosome() {
     let round_trip = chromosome |> flat_map(|block|
         if block > 0 then [2 * block - 1, 2 * block] else [0 - 2 * block, 0 - 2 * block - 1])
     assert round_trip == cycle_nodes, "BA6G: the round trip does not return the cycle_nodes"
-    assert len(chromosome) == len(cycle_nodes) / 2, "BA6G: one block per pair of cycle_nodes"
+    assert len(chromosome) == idiv(len(cycle_nodes), 2), "BA6G: one block per pair of cycle_nodes"
 }

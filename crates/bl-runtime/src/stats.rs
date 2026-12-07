@@ -87,6 +87,7 @@ pub fn stats_builtin_list() -> Vec<(&'static str, Arity)> {
         ("exp", Arity::Exact(1)),
         ("ceil", Arity::Exact(1)),
         ("floor", Arity::Exact(1)),
+        ("idiv", Arity::Exact(2)),
         ("round", Arity::Range(1, 2)),
         // Combinatorics, search and ordering
         ("factorial", Arity::Exact(1)),
@@ -291,6 +292,7 @@ pub fn is_stats_builtin(name: &str) -> bool {
             | "exp"
             | "ceil"
             | "floor"
+            | "idiv"
             | "round"
             | "factorial"
             | "choose"
@@ -486,6 +488,7 @@ pub fn call_stats_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         "exp" => builtin_exp(args),
         "ceil" => builtin_ceil(args),
         "floor" => builtin_floor(args),
+        "idiv" => builtin_idiv(args),
         "factorial" => builtin_factorial(args),
         "choose" => builtin_choose(args),
         "permutations" => builtin_permutations(args),
@@ -700,7 +703,11 @@ fn require_int(val: &Value, func: &str) -> Result<i64> {
     match val {
         Value::Int(n) => Ok(*n),
         other => Err(BioLangError::type_error(
-            format!("{func}() requires Int, got {}", other.type_of()),
+            format!(
+                "{func}() requires Int, got {}{}",
+                other.type_of(),
+                other.int_hint()
+            ),
             None,
         )),
     }
@@ -1130,6 +1137,34 @@ fn builtin_ceil(args: Vec<Value>) -> Result<Value> {
 fn builtin_floor(args: Vec<Value>) -> Result<Value> {
     let n = require_num(&args[0], "floor")?;
     Ok(Value::Int(n.floor() as i64))
+}
+
+/// Int division rounding toward zero: what `/` gave for two Ints before it
+/// divided as R and Python do. With `%`, idiv(a, b) * b + a % b == a.
+fn builtin_idiv(args: Vec<Value>) -> Result<Value> {
+    let (Value::Int(a), Value::Int(b)) = (&args[0], &args[1]) else {
+        return Err(BioLangError::type_error(
+            format!(
+                "idiv() divides two Ints, rounding toward zero; got {} and {}. For Floats use floor(a / b) or int(a / b)",
+                args[0].type_of(),
+                args[1].type_of()
+            ),
+            None,
+        ));
+    };
+    if *b == 0 {
+        return Err(BioLangError::runtime(
+            ErrorKind::DivisionByZero,
+            "idiv(): division by zero",
+            None,
+        ));
+    }
+    a.checked_div(*b).map(Value::Int).ok_or_else(|| {
+        BioLangError::type_error(
+            "integer overflow in 'idiv': the result does not fit in a 64-bit Int",
+            None,
+        )
+    })
 }
 
 fn builtin_round(args: Vec<Value>) -> Result<Value> {

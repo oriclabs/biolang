@@ -2193,6 +2193,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("mean", "Arithmetic mean of a list of numbers."),
     ("median", "Middle value of a list of numbers; the mean of the two middle values when the count is even."),
     ("stdev", "Sample standard deviation of a list of numbers (n - 1 in the denominator)."),
+    ("idiv", "Divide two Ints to an Int, rounding toward zero: idiv(7, 2) is 3 and idiv(-7, 2) is -3. `/` always gives a Float (7 / 2 is 3.5); idiv is for a whole-number quotient, such as a middle index. With %, idiv(a, b) * b + a % b == a."),
     ("round", "Round to digits decimal places. With no digits, round to the nearest whole number and return an Int; halves round away from zero."),
     ("println", "Print values separated by spaces, then a newline."),
     ("str", "The text form of any value, as println shows it."),
@@ -2994,6 +2995,11 @@ const BUILTIN_EXAMPLES: &[(&str, &str, &str)] = &[
         "Table",
     ),
     (
+        "idiv",
+        "let mid = idiv(len(values), 2)  # → 2 for five values; len(values) / 2 is 2.5",
+        "Int",
+    ),
+    (
         "lmer",
         "let m = lmer(\"score ~ arm * visit + (visit | subject)\", trial)  # m.coefficients, m.df, m.p_values",
         "Record",
@@ -3641,6 +3647,7 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
     ("exp", "exp(n) → Float", "math"),
     ("ceil", "ceil(n) → Int", "math"),
     ("floor", "floor(n) → Int", "math"),
+    ("idiv", "idiv(a, b) → Int", "math"),
     ("round", "round(n, digits?) → Float", "math"),
     ("sign", "sign(n) → -1|0|1", "math"),
     ("clamp", "clamp(val, min, max) → Float", "math"),

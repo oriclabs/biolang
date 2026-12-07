@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "count": 1031,
+  "count": 1032,
   "builtins": [
     {
       "name": "abs",
@@ -1505,6 +1505,10 @@
     {
       "name": "ideogram",
       "arity": "Range(1, 2)"
+    },
+    {
+      "name": "idiv",
+      "arity": "Exact(2)"
     },
     {
       "name": "impute_minvalue",
