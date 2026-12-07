@@ -22,6 +22,7 @@ mod raster;
 pub(crate) use raster::*;
 
 mod differential;
+pub(crate) use differential::neg_log10_pvalues;
 pub(crate) use differential::*;
 
 mod distribution;

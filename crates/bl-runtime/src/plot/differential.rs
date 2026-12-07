@@ -6,6 +6,46 @@
 use super::*;
 use bl_core::value::RecordMap;
 
+/// -log10 of each p-value, for the y axis of a volcano plot, and how many
+/// were exactly 0.
+///
+/// A p-value of 0 has underflowed: it is smaller than a double can hold, so
+/// it is the most significant result in the table. It is drawn at the top of
+/// the axis (the largest -log10(p) of the others, and above the threshold
+/// line), never at the bottom, where it used to land and be called not
+/// significant. A negative or NaN "p-value" is not one, and is not drawn.
+pub(crate) fn neg_log10_pvalues(pvals: &[f64], p_threshold: f64) -> (Vec<f64>, usize) {
+    let transformed: Vec<f64> = pvals
+        .iter()
+        .map(|&p| if p > 0.0 { -(p.log10()) } else { f64::NAN })
+        .collect();
+    let zeros = pvals.iter().filter(|&&p| p == 0.0).count();
+    if zeros == 0 {
+        return (transformed, 0);
+    }
+    let highest = transformed
+        .iter()
+        .copied()
+        .filter(|value| value.is_finite())
+        .fold(f64::NEG_INFINITY, f64::max);
+    let above_threshold = if p_threshold > 0.0 { -(p_threshold.log10()) + 1.0 } else { 1.0 };
+    let top = highest.max(above_threshold);
+    let transformed = pvals
+        .iter()
+        .zip(transformed)
+        .map(|(&p, value)| if p == 0.0 { top } else { value })
+        .collect();
+    (transformed, zeros)
+}
+
+fn zero_p_note(zeros: usize) -> String {
+    if zeros == 1 {
+        "1 row has a p-value of 0 (below what a double holds); it is drawn at the top of the axis".into()
+    } else {
+        format!("{zeros} rows have a p-value of 0 (below what a double holds); they are drawn at the top of the axis")
+    }
+}
+
 pub(super) fn render_volcano_svg(
     fcs: &[f64],
     pvals: &[f64],
@@ -17,13 +57,11 @@ pub(super) fn render_volcano_svg(
     let height = get_opt_f64(opts, "height", 600.0);
     let fc_col = get_opt_str(opts, "fc", "log2fc");
     let p_col = get_opt_str(opts, "p", "pvalue");
-    let neg_log_p: Vec<f64> = pvals
-        .iter()
-        .map(|&p| if p > 0.0 { -(p.log10()) } else { 0.0 })
-        .collect();
+    let (neg_log_p, zeros) = neg_log10_pvalues(pvals, p_thresh);
     let (x_min, x_max) = col_range(fcs);
     let x_abs = x_min.abs().max(x_max.abs());
-    let (_, y_max) = col_range(&neg_log_p);
+    let finite_y: Vec<f64> = neg_log_p.iter().copied().filter(|v| v.is_finite()).collect();
+    let (_, y_max) = col_range(&finite_y);
     let mut canvas = SvgCanvas::new(width, height);
     let x_scale = Scale {
         domain: (-x_abs, x_abs),
@@ -97,12 +135,16 @@ pub(super) fn render_volcano_svg(
         },
         &axis_label(opts, "ylabel", &format!("-log10(p) [{p_col}]")),
     );
-    canvas.draw_title("Volcano Plot");
-    canvas.set_accessible_description(format!(
+    canvas.draw_title(get_opt_str(opts, "title", "Volcano Plot"));
+    let mut description = format!(
         "Volcano plot with {} rendered of {} rows; fold-change threshold {fc_thresh} and p-value threshold {p_thresh}.",
         renderable.len(),
         fcs.len().min(pvals.len())
-    ));
+    );
+    if zeros > 0 {
+        description.push_str(&format!(" {}.", zero_p_note(zeros)));
+    }
+    canvas.set_accessible_description(description);
     Ok(canvas.render())
 }
 
@@ -175,7 +217,7 @@ pub(super) fn render_ma_svg(
         },
         &axis_label(opts, "ylabel", &format!("M ({m_col})")),
     );
-    canvas.draw_title("MA Plot");
+    canvas.draw_title(get_opt_str(opts, "title", "MA Plot"));
     canvas.set_accessible_description(format!(
         "MA plot with {} rendered of {} rows; absolute log2 fold-change threshold {m_threshold}.",
         renderable.len(),
@@ -196,13 +238,10 @@ pub(super) fn differential_plot_spec_value(
     opts: &RecordMap,
 ) -> Result<Value> {
     let point_count = raw_x.len().min(raw_y.len());
-    let transformed_y = if plot_kind == "volcano" {
-        raw_y
-            .iter()
-            .map(|&value| if value > 0.0 { -(value.log10()) } else { 0.0 })
-            .collect::<Vec<_>>()
+    let (transformed_y, zero_p_values) = if plot_kind == "volcano" {
+        neg_log10_pvalues(raw_y, p_threshold.unwrap_or(0.05))
     } else {
-        raw_y.to_vec()
+        (raw_y.to_vec(), 0)
     };
     let transformed_x = if plot_kind == "ma" {
         raw_x
@@ -261,11 +300,15 @@ pub(super) fn differential_plot_spec_value(
             ]
         })
         .collect::<Vec<_>>();
-    let title = if plot_kind == "volcano" {
-        "Volcano Plot"
-    } else {
-        "MA Plot"
-    };
+    let title = get_opt_str(
+        opts,
+        "title",
+        if plot_kind == "volcano" {
+            "Volcano Plot"
+        } else {
+            "MA Plot"
+        },
+    );
     let mut spec_options = RecordMap::from([
         ("plot".into(), Value::Str(plot_kind.into())),
         (
@@ -312,13 +355,16 @@ pub(super) fn differential_plot_spec_value(
         Value::Str(y_column.into()),
     );
     let non_finite_coordinates = point_count - rendered_points;
-    let warnings = if non_finite_coordinates == 0 {
+    let mut warnings = if non_finite_coordinates == 0 {
         Vec::new()
     } else {
         vec![Value::Str(format!(
             "{non_finite_coordinates} rows have non-finite plot coordinates"
         ))]
     };
+    if zero_p_values > 0 {
+        warnings.push(Value::Str(zero_p_note(zero_p_values)));
+    }
     Ok(Value::Record(
         RecordMap::from([
             ("schema".into(), Value::Str(PLOT_SPEC_SCHEMA.into())),

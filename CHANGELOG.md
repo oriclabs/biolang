@@ -75,6 +75,16 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Volcano plots draw a p-value of 0 as the top hit, and use your title.** A p-value that
+  underflowed to 0 (the most significant result there is) was drawn at the bottom and
+  classed as not significant by `volcano` and `volcano_plot`. It is now drawn at the top
+  of the axis, and the plot spec notes how many there were. Negative or NaN p-values are
+  no longer drawn at all. `volcano` and `ma_plot` also ignored `title`.
+- **The `differential` package pairs each cell with its own label.** `marker_genes`,
+  `de_wilcoxon`, `pseudo_bulk` and the size-factor functions read the sample columns with
+  `keys()`, which sorts, so `cell_10` came before `cell_2` and labels landed on the wrong
+  cells. They now read columns in the order they were written.
+
 - **`not` binds as it does in Python.** `not a == b` was parsed as `(not a) == b`, which is
   false for any string or number, with no error: `not line[0..1] == "#"` dropped every
   line of a GMT file. It now means `not (a == b)`, and `and`/`or` stay outside it. `!` is

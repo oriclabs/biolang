@@ -355,3 +355,73 @@ fn differential_spec_discloses_and_omits_non_finite_geometry() {
     assert!(!svg.contains("NaN"));
     assert!(!svg.contains("inf"));
 }
+
+fn three_genes(pvalues: [f64; 3]) -> Value {
+    Value::Table(Table::new(
+        vec!["log2fc".into(), "pvalue".into()],
+        vec![
+            vec![Value::Float(2.0), Value::Float(pvalues[0])],
+            vec![Value::Float(-1.5), Value::Float(pvalues[1])],
+            vec![Value::Float(0.3), Value::Float(pvalues[2])],
+        ],
+    ))
+}
+
+#[test]
+fn volcano_and_ma_plots_use_the_title_they_are_given() {
+    let svg = call_plot_builtin(
+        "volcano",
+        vec![three_genes([0.001, 0.02, 0.5]), opts(vec![("title", Value::Str("Nutlin vs DMSO".into()))])],
+    )
+    .unwrap();
+    assert!(matches!(&svg, Value::Str(text) if text.contains("Nutlin vs DMSO")), "{svg:?}");
+    let spec = call_plot_builtin(
+        "volcano",
+        vec![
+            three_genes([0.001, 0.02, 0.5]),
+            opts(vec![("title", Value::Str("Nutlin vs DMSO".into())), ("format", Value::Str("spec".into()))]),
+        ],
+    )
+    .unwrap();
+    assert_eq!(record(&spec).get("title"), Some(&Value::Str("Nutlin vs DMSO".into())));
+}
+
+// A p-value that underflowed to 0 is the most significant result there is.
+// It used to be drawn at y = 0 and called not significant.
+#[test]
+fn a_p_value_of_zero_is_drawn_at_the_top_and_counts_as_significant() {
+    let spec = call_plot_builtin(
+        "volcano",
+        vec![three_genes([0.0, 1e-5, 0.5]), opts(vec![("format", Value::Str("spec".into()))])],
+    )
+    .unwrap();
+    let map = record(&spec);
+    let Some(Value::Table(data)) = map.get("data") else { panic!("no data") };
+    let y = |row: usize| match data.rows[row][4] {
+        Value::Float(value) => value,
+        ref other => panic!("{other:?}"),
+    };
+    assert_eq!(data.rows[0][6], Value::Str("up".into()));
+    assert!(y(0) >= y(1), "p = 0 at {} below p = 1e-5 at {}", y(0), y(1));
+    let Some(Value::List(warnings)) = map.get("warnings") else { panic!("no warnings: {map:?}") };
+    assert!(
+        warnings.iter().any(|w| matches!(w, Value::Str(text) if text.contains("p-value of 0"))),
+        "{warnings:?}"
+    );
+}
+
+#[test]
+fn volcano_plot_draws_a_zero_p_value_as_a_hit() {
+    let table = Value::Table(Table::new(
+        vec!["gene".into(), "log2fc".into(), "pvalue".into()],
+        vec![
+            vec![Value::Str("TP53".into()), Value::Float(2.0), Value::Float(0.0)],
+            vec![Value::Str("MDM2".into()), Value::Float(-1.5), Value::Float(1e-5)],
+            vec![Value::Str("ACTB".into()), Value::Float(0.3), Value::Float(0.5)],
+        ],
+    ));
+    let svg = call_bio_plots_builtin("volcano_plot", vec![table]).unwrap();
+    let Value::Str(svg) = svg else { panic!("{svg:?}") };
+    // The up-regulated colour is used only for a significant, up-regulated gene.
+    assert!(svg.contains("#e15759"), "TP53 (p = 0) was not drawn as a hit");
+}

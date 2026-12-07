@@ -21,7 +21,7 @@ fn size_factors(count_matrix) {
 
     # Infer sample column names by excluding the "gene" field
     let first_row = count_matrix[0]
-    let sample_cols = keys(first_row) |> filter(|k| k != "gene")
+    let sample_cols = columns(first_row) |> filter(|k| k != "gene")
     let n_samples = len(sample_cols)
 
     # For each gene compute the geometric mean across samples (log-space mean)
@@ -77,7 +77,7 @@ fn deseq2_norm(count_matrix) {
     }
 
     let first_row = count_matrix[0]
-    let sample_cols = keys(first_row) |> filter(|k| k != "gene")
+    let sample_cols = columns(first_row) |> filter(|k| k != "gene")
     let sf = size_factors(count_matrix)
 
     count_matrix |> map(|row| {
@@ -111,7 +111,7 @@ fn pseudo_bulk(matrix, cell_labels, sample_labels) {
     }
 
     let first_row = matrix[0]
-    let cell_cols = keys(first_row) |> filter(|k| k != "gene")
+    let cell_cols = columns(first_row) |> filter(|k| k != "gene")
 
     # Unique sample IDs
     let unique_samples = sample_labels |> sort() |> unique()

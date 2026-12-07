@@ -690,15 +690,14 @@ fn builtin_volcano_plot(args: Vec<Value>) -> Result<Value> {
         ));
     }
 
-    let neg_log_p: Vec<f64> = pvals
-        .iter()
-        .map(|&p| if p > 0.0 { -(p.log10()) } else { 0.0 })
-        .collect();
+    // p = 0 goes to the top of the axis, not the bottom; see neg_log10_pvalues.
+    let (neg_log_p, _) = crate::plot::neg_log10_pvalues(&pvals, p_cutoff);
     let neg_log_p_cutoff = -(p_cutoff.log10());
 
     let (x_min, x_max) = col_range(&fcs);
     let x_abs = x_min.abs().max(x_max.abs()) * 1.1;
-    let (_, y_max) = col_range(&neg_log_p);
+    let finite_y: Vec<f64> = neg_log_p.iter().copied().filter(|v| v.is_finite()).collect();
+    let (_, y_max) = col_range(&finite_y);
     let yr = (0.0, y_max * 1.1);
 
     if fmt == "svg" {
@@ -735,6 +734,9 @@ fn builtin_volcano_plot(args: Vec<Value>) -> Result<Value> {
         let mut top_hits: Vec<(usize, f64)> = Vec::new();
         let mut points: Vec<(f64, f64, &str)> = Vec::with_capacity(fcs.len());
         for i in 0..fcs.len() {
+            if !neg_log_p[i].is_finite() || !fcs[i].is_finite() {
+                continue; // not a p-value or fold change: nothing to draw
+            }
             let color = if neg_log_p[i] > neg_log_p_cutoff && fcs[i] > fc_cutoff {
                 "#e15759"
             } else if neg_log_p[i] > neg_log_p_cutoff && fcs[i] < -fc_cutoff {

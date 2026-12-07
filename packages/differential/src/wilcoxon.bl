@@ -24,7 +24,7 @@ fn de_wilcoxon(matrix, group_a_indices, group_b_indices, min_cells = 10) {
     }
 
     let first_row = matrix[0]
-    let all_cell_cols = keys(first_row) |> filter(|k| k != "gene")
+    let all_cell_cols = columns(first_row) |> filter(|k| k != "gene")
 
     let gene_stats = matrix |> map(|row| {
         # Extract values for each group
@@ -161,7 +161,7 @@ fn marker_genes(matrix, cluster_labels, top_n = 50) {
     }
 
     let first_row = matrix[0]
-    let cell_cols = keys(first_row) |> filter(|k| k != "gene")
+    let cell_cols = columns(first_row) |> filter(|k| k != "gene")
     let n_cells = len(cell_cols)
 
     # Unique clusters (preserve order of first appearance)
