@@ -176,6 +176,10 @@ impl NcbiClient {
             "{base}/efetch.fcgi?db={db}&id={id_str}&rettype={rettype}&retmode=text{}",
             self.api_key_param()
         );
+        if rettype.starts_with("fasta") {
+            // An error line where a sequence belongs must not become data.
+            return self.base.get_fasta(&url);
+        }
         self.base.get_text(&url)
     }
 

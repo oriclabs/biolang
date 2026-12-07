@@ -106,7 +106,7 @@ impl UniProtClient {
     pub fn entry_fasta(&self, accession: &str) -> Result<String> {
         let base = base_url();
         let url = format!("{base}/uniprotkb/{accession}.fasta");
-        self.base.get_text(&url)
+        self.base.get_fasta(&url)
     }
 
     /// Get features (domains, binding sites, etc.) for a protein.

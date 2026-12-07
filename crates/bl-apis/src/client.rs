@@ -368,6 +368,59 @@ pub(crate) fn resolve_location(base: &str, location: &str) -> String {
 /// runaway response cannot exhaust memory silently.
 const MAX_BODY_BYTES: u64 = 512 * 1024 * 1024;
 
+/// What a text answer should look like.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TextKind {
+    /// Any text that is not a web page.
+    Any,
+    /// FASTA: the first non-blank character is `>`.
+    Fasta,
+}
+
+/// What to do with a text answer.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum TextVerdict {
+    /// Data: return it and cache it.
+    Keep,
+    /// Return it, but do not cache it (an empty answer).
+    DontCache,
+    /// Not data: an error saying what came back.
+    Reject(String),
+}
+
+/// Whether a 200 answer is data. Services and the proxies in front of them
+/// answer 200 with maintenance and login pages, sometimes labelled as
+/// text/plain, so the start of the body is checked as well as its label.
+pub(crate) fn judge_text(body: &str, content_type: Option<&str>, kind: TextKind) -> TextVerdict {
+    let trimmed = body.trim_start();
+    if trimmed.trim_end().is_empty() {
+        return TextVerdict::DontCache;
+    }
+    let head: String = trimmed
+        .chars()
+        .take(512)
+        .collect::<String>()
+        .to_ascii_lowercase();
+    let labelled_html = content_type
+        .map(|t| t.trim().to_ascii_lowercase().starts_with("text/html"))
+        .unwrap_or(false);
+    let first_line = trimmed.lines().next().unwrap_or("").trim();
+    let shown: String = first_line.chars().take(120).collect();
+    if labelled_html || head.starts_with("<!doctype html") || head.starts_with("<html") {
+        return TextVerdict::Reject(format!(
+            "the service answered with a web page instead of data (often a maintenance \
+             or error page), starting: {shown}"
+        ));
+    }
+    match kind {
+        TextKind::Any => TextVerdict::Keep,
+        TextKind::Fasta if trimmed.starts_with('>') => TextVerdict::Keep,
+        TextKind::Fasta => TextVerdict::Reject(format!(
+            "expected FASTA (a line starting with '>'), but the service answered: {shown}"
+        )),
+    }
+}
+
 fn read_body(resp: ureq::Response, url: &str) -> Result<String> {
     use std::io::Read;
     let mut body = String::new();
@@ -480,10 +533,17 @@ impl BaseClient {
             }
             crate::cache::forget(url, headers);
         }
-        let text = self.fetch_text(url, headers)?;
-        let value = serde_json::from_str(&text).map_err(|e| ApiError::Parse {
-            context: url.to_string(),
-            source: e.to_string(),
+        let (text, content_type) = self.fetch_typed(url, headers)?;
+        let value = serde_json::from_str(&text).map_err(|e| {
+            // Say so plainly when the answer was a web page, not broken JSON.
+            let source = match judge_text(&text, content_type.as_deref(), TextKind::Any) {
+                TextVerdict::Reject(what) => what,
+                _ => e.to_string(),
+            };
+            ApiError::Parse {
+                context: redact_keys(url),
+                source,
+            }
         })?;
         crate::cache::put(url, headers, &text);
         Ok(value)
@@ -492,24 +552,56 @@ impl BaseClient {
     /// HTTP GET with custom headers, returning raw text (disk-cached when enabled
     /// and no credential headers are present).
     pub fn get_text_with_headers(&self, url: &str, headers: &[(&str, &str)]) -> Result<String> {
+        self.get_text_as(url, headers, TextKind::Any)
+    }
+
+    /// HTTP GET of FASTA text: an answer that is not FASTA (an error line, a
+    /// web page) is an error rather than a sequence.
+    pub fn get_fasta(&self, url: &str) -> Result<String> {
+        self.get_text_as(url, &[], TextKind::Fasta)
+    }
+
+    /// HTTP GET of text of the given kind. A web page, or text that is not
+    /// of the expected kind, is an error and is never cached; an empty answer
+    /// ("no results" from some services) is returned but not cached. A cached
+    /// body that fails the same checks is dropped and fetched again.
+    pub fn get_text_as(
+        &self,
+        url: &str,
+        headers: &[(&str, &str)],
+        kind: TextKind,
+    ) -> Result<String> {
         permit(url)?;
         if let Some(cached) = crate::cache::get(url, headers) {
-            return Ok(cached);
+            if judge_text(&cached, None, kind) == TextVerdict::Keep {
+                return Ok(cached);
+            }
+            crate::cache::forget(url, headers);
         }
-        let body = self.fetch_text(url, headers)?;
-        crate::cache::put(url, headers, &body);
+        let (body, content_type) = self.fetch_typed(url, headers)?;
+        match judge_text(&body, content_type.as_deref(), kind) {
+            TextVerdict::Keep => crate::cache::put(url, headers, &body),
+            TextVerdict::DontCache => {}
+            TextVerdict::Reject(what) => {
+                return Err(ApiError::Parse {
+                    context: redact_keys(url),
+                    source: what,
+                })
+            }
+        }
         Ok(body)
     }
 
-    /// GET from the network, without the cache.
-    fn fetch_text(&self, url: &str, headers: &[(&str, &str)]) -> Result<String> {
+    /// GET from the network, without the cache: the body and its Content-Type.
+    fn fetch_typed(&self, url: &str, headers: &[(&str, &str)]) -> Result<(String, Option<String>)> {
         let mut req = self.agent.get(url).set("Accept-Encoding", "identity");
         for (k, v) in headers {
             req = req.set(k, v);
         }
         let resp =
             send_with_retries(url, || req.clone().call()).map_err(|e| map_ureq_error(e, url))?;
-        read_body(resp, url)
+        let content_type = resp.header("Content-Type").map(str::to_string);
+        Ok((read_body(resp, url)?, content_type))
     }
 
     /// HTTP POST with JSON body, returning parsed JSON.
@@ -1184,5 +1276,82 @@ mod review_fix_tests {
         crate::cache::use_dir_in_this_thread(None);
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(second.unwrap()["id"], "ENSG00000141510");
+    }
+
+    /// A web page served with 200 where data was expected: a maintenance or
+    /// login page, often mislabelled as text/plain by a proxy.
+    #[test]
+    fn web_pages_are_never_data() {
+        use super::{judge_text, TextKind, TextVerdict};
+        let page = "\n  <!DOCTYPE html><html><body>Down for maintenance</body></html>";
+        assert!(matches!(
+            judge_text(page, Some("text/plain"), TextKind::Any),
+            TextVerdict::Reject(_)
+        ));
+        assert!(matches!(
+            judge_text(
+                "ID\tname\n",
+                Some("text/html; charset=utf-8"),
+                TextKind::Any
+            ),
+            TextVerdict::Reject(_)
+        ));
+        assert!(matches!(
+            judge_text("<HTML><p>x</p>", None, TextKind::Any),
+            TextVerdict::Reject(_)
+        ));
+        assert_eq!(
+            judge_text("hsa:7157\tTP53\n", Some("text/plain"), TextKind::Any),
+            TextVerdict::Keep
+        );
+        // FASTA must look like FASTA; an error line in its place is refused.
+        assert_eq!(
+            judge_text(">sp|P04637|P53_HUMAN\nMEEP\n", None, TextKind::Fasta),
+            TextVerdict::Keep
+        );
+        let TextVerdict::Reject(what) = judge_text(
+            "Error: ID list is empty!\n",
+            Some("text/plain"),
+            TextKind::Fasta,
+        ) else {
+            panic!("an error line is not FASTA")
+        };
+        assert!(what.contains("Error: ID list is empty!"), "{what}");
+        // "No results" can be an empty 200: an answer, but not one to keep.
+        assert_eq!(
+            judge_text("  \n", None, TextKind::Fasta),
+            TextVerdict::DontCache
+        );
+    }
+
+    #[test]
+    fn a_maintenance_page_is_an_error_and_is_not_cached_for_text_callers() {
+        let dir = std::env::temp_dir().join(format!("bl_apis_text_cache_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        crate::cache::use_dir_in_this_thread(Some(dir.clone()));
+        let port = serve(vec![
+            (
+                Duration::ZERO,
+                answer(
+                    "200 OK",
+                    "Content-Type: text/plain\r\n",
+                    "<!doctype html><title>Maintenance</title>",
+                ),
+            ),
+            (Duration::ZERO, answer("200 OK", "", "")),
+            (Duration::ZERO, answer("200 OK", "", "hsa:7157\tTP53")),
+        ]);
+        let url = format!("http://127.0.0.1:{port}/find/hsa/tp53?api_key=SECRET");
+        let client = BaseClient::new();
+        let error = client.get_text(&url).unwrap_err().to_string();
+        // An empty answer comes back as empty and is not kept either.
+        let empty = client.get_text(&url);
+        let third = client.get_text(&url);
+        crate::cache::use_dir_in_this_thread(None);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(error.contains("web page"), "{error}");
+        assert!(!error.contains("SECRET"), "{error}");
+        assert_eq!(empty.unwrap(), "");
+        assert_eq!(third.unwrap(), "hsa:7157\tTP53");
     }
 }
