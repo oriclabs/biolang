@@ -1485,6 +1485,68 @@ sorted |> to_records |> map(|r| r.name)
     );
 }
 
+fn names(result: Value) -> Vec<String> {
+    match result {
+        Value::List(items) => items
+            .iter()
+            .map(|v| match v {
+                Value::Str(s) => s.to_string(),
+                other => panic!("expected a name, got {other:?}"),
+            })
+            .collect(),
+        other => panic!("expected a list, got {other:?}"),
+    }
+}
+
+#[test]
+fn test_sort_by_list_key_sorts_by_each_element_in_turn() {
+    // A list key sorts by its first element, then the next on ties: the
+    // usual way to order intervals by chromosome and start.
+    let result = eval(
+        r#"
+let peaks = [
+  {id: "c", chrom: "chr2", start: 50},
+  {id: "a", chrom: "chr1", start: 900},
+  {id: "d", chrom: "chr2", start: 10},
+  {id: "b", chrom: "chr1", start: 100}
+]
+peaks |> sort_by(|r| [r.chrom, r.start]) |> map(|r| r.id)
+    "#,
+    );
+    assert_eq!(names(result), ["b", "a", "d", "c"]);
+}
+
+#[test]
+fn test_sort_by_list_key_on_a_table() {
+    let result = eval(
+        r#"
+let t = from_records([{id: "x", g: 2, v: 1.5}, {id: "y", g: 1, v: 9.0}, {id: "z", g: 2, v: 0.5}])
+sort_by(t, |r| [r.g, -r.v]) |> to_records |> map(|r| r.id)
+    "#,
+    );
+    assert_eq!(names(result), ["y", "x", "z"]);
+}
+
+#[test]
+fn test_sort_by_shorter_list_key_comes_first_on_a_tie() {
+    let result = eval(
+        r#"
+[{id: "long", k: [1, 2]}, {id: "short", k: [1]}] |> sort_by(|r| r.k) |> map(|r| r.id)
+    "#,
+    );
+    assert_eq!(names(result), ["short", "long"]);
+}
+
+#[test]
+fn test_sort_by_bool_key_puts_false_first() {
+    let result = eval(
+        r#"
+[{id: "t", ok: true}, {id: "f", ok: false}] |> sort_by(|r| r.ok) |> map(|r| r.id)
+    "#,
+    );
+    assert_eq!(names(result), ["f", "t"]);
+}
+
 // ============================================================================
 // kmer_count on List
 // ============================================================================

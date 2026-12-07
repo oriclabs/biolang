@@ -36,6 +36,10 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Builtin help prefers the runtime's own description to the book's appendix.** Some
   entries had picked up the wrong column of an appendix table and read "2-3" or "1", and
   `len` was described as "Number of rows".
+- **`sort_by` with a list key now sorts.** A key such as `|r| [r.chrom, r.start]`
+  compared equal for every row, so the list came back in its original order. List
+  keys now order by their first element and break ties with the next, and Bool keys
+  put `false` first.
 
 ## [1.8.0] - 2026-12-06
 

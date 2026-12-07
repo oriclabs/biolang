@@ -5405,22 +5405,33 @@ impl Interpreter {
                     }
                 } else {
                     // 1-arg key function mode: sort_by(coll, |r| r.score)
-                    let cmp_keys = |ka: &Value, kb: &Value| -> std::cmp::Ordering {
+                    // A list key, such as [r.chrom, r.start], orders by its first
+                    // element and breaks ties with the next; a shorter list that
+                    // matches so far comes first.
+                    fn cmp_keys(ka: &Value, kb: &Value) -> std::cmp::Ordering {
+                        use std::cmp::Ordering;
                         match (ka, kb) {
                             (Value::Int(a), Value::Int(b)) => a.cmp(b),
                             (Value::Float(a), Value::Float(b)) => {
-                                a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal)
+                                a.partial_cmp(b).unwrap_or(Ordering::Equal)
                             }
-                            (Value::Int(a), Value::Float(b)) => (*a as f64)
-                                .partial_cmp(b)
-                                .unwrap_or(std::cmp::Ordering::Equal),
-                            (Value::Float(a), Value::Int(b)) => a
-                                .partial_cmp(&(*b as f64))
-                                .unwrap_or(std::cmp::Ordering::Equal),
+                            (Value::Int(a), Value::Float(b)) => {
+                                (*a as f64).partial_cmp(b).unwrap_or(Ordering::Equal)
+                            }
+                            (Value::Float(a), Value::Int(b)) => {
+                                a.partial_cmp(&(*b as f64)).unwrap_or(Ordering::Equal)
+                            }
                             (Value::Str(a), Value::Str(b)) => a.cmp(b),
-                            _ => std::cmp::Ordering::Equal,
+                            (Value::Bool(a), Value::Bool(b)) => a.cmp(b),
+                            (Value::List(a), Value::List(b)) => a
+                                .iter()
+                                .zip(b.iter())
+                                .map(|(x, y)| cmp_keys(x, y))
+                                .find(|order| *order != Ordering::Equal)
+                                .unwrap_or_else(|| a.len().cmp(&b.len())),
+                            _ => Ordering::Equal,
                         }
-                    };
+                    }
                     match &args[0] {
                         Value::List(l) => {
                             let items = l.clone();
