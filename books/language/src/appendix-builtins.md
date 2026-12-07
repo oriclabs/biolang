@@ -209,6 +209,8 @@ sample sheets, variant tables, and expression matrices.
 | `pzfx_tables(path) -> List[Str]` | The titles of a `.pzfx` file's tables |
 | `read_xpt(path, dataset?) -> Table` | One dataset of a SAS transport file (`.xpt`, version 5 or 8), by number (default 1) or name, with variable and dataset labels; dates and datetimes as ISO text, SAS missing values (`.`, `.A`-`.Z`, `._`) as nil |
 | `xpt_members(path) -> List[Str]` | The names of the datasets in a `.xpt` file |
+| `read_mzml(path, {ms_level, peaks}?) -> Table` | The spectra of an mzML mass spectrometry file, one row each: `ms_level`, `rt` (seconds), `polarity`, `precursor_mz`, `precursor_charge`, `activation`, ..., and the peaks as `mz` and `intensity` lists (`{peaks: false}` for headers only); zlib, MS-Numpress and `.mzML.gz` |
+| `mzml_chromatograms(path) -> Table` | The chromatograms of an mzML file (TIC, SRM...), times in seconds |
 | `read_sas(path) -> Table` | A SAS dataset (`.sas7bdat`) from any platform, compressed (RLE or RDC) or not, with variable labels; dates and datetimes as ISO text, SAS missing values as nil |
 | `write_csv(tbl, path) -> Nil` | Write a table to CSV |
 | `write_tsv(tbl, path) -> Nil` | Write a table to TSV |

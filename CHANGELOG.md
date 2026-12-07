@@ -16,6 +16,13 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   dataset labels; `xpt_members` lists a file's datasets. Dates and datetimes come as ISO
   text, SAS's missing values (`.`, `.A`-`.Z`, `._`) as nil. Tested against files written
   by R's haven. Works in the browser build too.
+- **mzML mass spectrometry files.** `read_mzml(path, {ms_level, peaks})` reads the spectra
+  of an mzML file, one row each, with the header (MS level, retention time in seconds,
+  polarity, precursor, isolation window, activation, collision energy, scan numbers) and
+  the peaks as `mz` and `intensity` lists; `mzml_chromatograms` reads TIC and SRM
+  chromatograms. 32/64-bit arrays, zlib, every MS-Numpress codec (alone or followed by
+  zlib), shared parameter groups and `.mzML.gz`, in native and browser builds. Tested
+  against pyteomics on ProteoWizard's example file and files written with psims.
 - **SAS datasets.** `read_sas(path)` reads `.sas7bdat` files from any platform: 32- and
   64-bit, either byte order, uncompressed or compressed (`COMPRESS=CHAR` and `BINARY`),
   with variable labels, dates as ISO text and missing values as nil. Tested against files
@@ -138,6 +145,8 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **`.zsav` files in the browser build.** SPSS's zlib-compressed files needed a feature the
+  browser build left out; it now has it (the library was already in the module).
 - **Dates far outside the calendar.** `read_sav` and `read_dta` overflowed (a panic in
   debug builds, a wrong date in release) on a huge number in a date column, such as a
   sentinel value. Such numbers now stay numbers.

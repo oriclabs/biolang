@@ -668,6 +668,7 @@ mutational_signature
 mutual_information
 mvalue_to_beta
 mz_match
+mzml_chromatograms
 n50
 ncbi_fetch
 ncbi_gene
@@ -879,6 +880,7 @@ read_json
 read_length_hist
 read_lines
 read_maf
+read_mzml
 read_parquet
 read_pdf
 read_pzfx

@@ -24,14 +24,23 @@ pub fn stat_formats_builtin_list() -> Vec<(&'static str, Arity)> {
         ("read_xpt", Arity::Range(1, 2)),
         ("xpt_members", Arity::Exact(1)),
         ("read_sas", Arity::Exact(1)),
+        ("read_mzml", Arity::Range(1, 2)),
+        ("mzml_chromatograms", Arity::Exact(1)),
     ]
 }
 
 pub fn is_stat_formats_builtin(name: &str) -> bool {
     matches!(
         name,
-        "read_sav" | "read_dta" | "read_pzfx" | "pzfx_tables" | "read_xpt" | "xpt_members"
+        "read_sav"
+            | "read_dta"
+            | "read_pzfx"
+            | "pzfx_tables"
+            | "read_xpt"
+            | "xpt_members"
             | "read_sas"
+            | "read_mzml"
+            | "mzml_chromatograms"
     )
 }
 
@@ -44,6 +53,8 @@ pub fn call_stat_formats_builtin(name: &str, args: Vec<Value>) -> Result<Value> 
         "read_xpt" => builtin_read_xpt(args),
         "xpt_members" => builtin_xpt_members(args),
         "read_sas" => builtin_read_sas(args),
+        "read_mzml" => builtin_read_mzml(args),
+        "mzml_chromatograms" => builtin_mzml_chromatograms(args),
         _ => Err(BioLangError::runtime(
             ErrorKind::NameError,
             format!("unknown stat format builtin '{name}'"),
@@ -109,14 +120,12 @@ fn builtin_read_pzfx(args: Vec<Value>) -> Result<Value> {
                 ("strike", Value::Str(s)) if s == "exclude" => strike = Strike::Exclude,
                 ("strike", Value::Str(s)) if s == "keep" => strike = Strike::Keep,
                 ("strike", Value::Str(s)) if s == "star" => strike = Strike::Star,
-                ("strike", other) => {
-                    return Err(BioLangError::type_error(
-                        format!(
-                            "{func}(): strike must be \"exclude\", \"keep\" or \"star\", got {other}"
-                        ),
-                        None,
-                    ))
-                }
+                ("strike", other) => return Err(BioLangError::type_error(
+                    format!(
+                        "{func}(): strike must be \"exclude\", \"keep\" or \"star\", got {other}"
+                    ),
+                    None,
+                )),
                 (other, _) => {
                     return Err(BioLangError::type_error(
                         format!("{func}(): unknown option '{other}' (expected: strike)"),
@@ -127,7 +136,9 @@ fn builtin_read_pzfx(args: Vec<Value>) -> Result<Value> {
         }
     }
     let text = crate::pzfx::decode_text(&read_file_bytes(&path, func)?);
-    Ok(Value::Table(crate::pzfx::parse_pzfx(&text, &which, strike)?))
+    Ok(Value::Table(crate::pzfx::parse_pzfx(
+        &text, &which, strike,
+    )?))
 }
 
 /// pzfx_tables(path) — the titles of a .pzfx file's tables.
@@ -135,7 +146,13 @@ fn builtin_pzfx_tables(args: Vec<Value>) -> Result<Value> {
     let path = require_path(&args[0], "pzfx_tables")?;
     let text = crate::pzfx::decode_text(&read_file_bytes(&path, "pzfx_tables")?);
     let titles = crate::pzfx::pzfx_table_titles(&text)?;
-    Ok(Value::List(titles.into_iter().map(Value::Str).collect::<Vec<_>>().into()))
+    Ok(Value::List(
+        titles
+            .into_iter()
+            .map(Value::Str)
+            .collect::<Vec<_>>()
+            .into(),
+    ))
 }
 
 /// read_xpt(path, dataset?) — one dataset of a SAS transport file (version
@@ -165,11 +182,79 @@ fn builtin_read_sas(args: Vec<Value>) -> Result<Value> {
     Ok(Value::Table(crate::sas7bdat::parse_sas7bdat_bytes(&bytes)?))
 }
 
+/// read_mzml(path, {ms_level, peaks}) — the spectra of an mzML file, one row
+/// each, with their peaks as `mz` and `intensity` lists unless `peaks: false`.
+fn builtin_read_mzml(args: Vec<Value>) -> Result<Value> {
+    let func = "read_mzml";
+    let path = require_path(&args[0], func)?;
+    let mut options = crate::mzml::SpectrumOptions {
+        ms_levels: Vec::new(),
+        peaks: true,
+    };
+    match args.get(1) {
+        None => {}
+        Some(Value::Record(r)) => {
+            for (key, value) in r.iter() {
+                match (key.as_str(), value) {
+                    ("ms_level", Value::Int(n)) => options.ms_levels = vec![*n],
+                    ("ms_level", Value::List(items)) => {
+                        for item in items.iter() {
+                            match item {
+                                Value::Int(n) => options.ms_levels.push(*n),
+                                other => {
+                                    return Err(BioLangError::type_error(
+                                        format!("{func}(): ms_level must be Int or a list of Int, got {other}"),
+                                        None,
+                                    ))
+                                }
+                            }
+                        }
+                    }
+                    ("peaks", Value::Bool(b)) => options.peaks = *b,
+                    ("ms_level", other) | ("peaks", other) => {
+                        return Err(BioLangError::type_error(
+                            format!("{func}(): {key} cannot be {other}"),
+                            None,
+                        ))
+                    }
+                    (other, _) => {
+                        return Err(BioLangError::type_error(
+                            format!(
+                                "{func}(): unknown option '{other}' (expected: ms_level, peaks)"
+                            ),
+                            None,
+                        ))
+                    }
+                }
+            }
+        }
+        Some(other) => {
+            return Err(BioLangError::type_error(
+                format!("{func}(): options must be Record, got {}", other.type_of()),
+                None,
+            ))
+        }
+    }
+    let bytes = read_file_bytes(&path, func)?;
+    Ok(Value::Table(crate::mzml::parse_mzml_spectra(
+        &bytes, options,
+    )?))
+}
+
+/// mzml_chromatograms(path) — the chromatograms of an mzML file (TIC, SRM...).
+fn builtin_mzml_chromatograms(args: Vec<Value>) -> Result<Value> {
+    let path = require_path(&args[0], "mzml_chromatograms")?;
+    let bytes = read_file_bytes(&path, "mzml_chromatograms")?;
+    Ok(Value::Table(crate::mzml::parse_mzml_chromatograms(&bytes)?))
+}
+
 /// xpt_members(path) — the names of the datasets in a SAS transport file.
 fn builtin_xpt_members(args: Vec<Value>) -> Result<Value> {
     let path = require_path(&args[0], "xpt_members")?;
     let names = crate::xport::xpt_member_names(&read_file_bytes(&path, "xpt_members")?)?;
-    Ok(Value::List(names.into_iter().map(Value::Str).collect::<Vec<_>>().into()))
+    Ok(Value::List(
+        names.into_iter().map(Value::Str).collect::<Vec<_>>().into(),
+    ))
 }
 
 fn builtin_read_dta(args: Vec<Value>) -> Result<Value> {

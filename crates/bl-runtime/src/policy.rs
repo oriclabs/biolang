@@ -202,7 +202,7 @@ pub fn required_capabilities(name: &str) -> &'static [Capability] {
         // Tables.
         "csv" | "tsv" | "read_csv" | "read_tsv" | "read_json" | "read_parquet" | "read_sav"
         | "read_excel" | "excel_sheets" | "read_dta" | "read_pzfx" | "pzfx_tables"
-        | "read_xpt" | "xpt_members" | "read_sas"
+        | "read_xpt" | "xpt_members" | "read_sas" | "read_mzml" | "mzml_chromatograms"
         | "read_f64_matrix" | "read_gmt"
         | "read_pdf" | "load_maxquant" => &[FsRead],
         // Sequence, interval, variant and alignment files, as streams and as

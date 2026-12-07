@@ -3347,6 +3347,7 @@ export interface BioLangSessionBuiltinMethods {
    * @category runtime
    */
   "mzMatch"(arg1: unknown, arg2: unknown, arg3?: unknown): BioJsValue;
+  "mzmlChromatograms"(arg1: unknown): BioJsValue;
   /**
    * Registered BioLang builtin accepting 1 argument(s).
    * BioLang: `n50(arg1)`
@@ -4376,6 +4377,7 @@ export interface BioLangSessionBuiltinMethods {
    * @category runtime
    */
   "readLengthHist"(arg1: unknown, arg2?: unknown): BioJsValue;
+  "readMzml"(arg1: unknown, arg2?: unknown): BioJsValue;
   /**
    * Registered BioLang builtin accepting 1 argument(s).
    * BioLang: `read_pdf(arg1)`

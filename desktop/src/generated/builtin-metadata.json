@@ -11919,6 +11919,23 @@
       "metadataQuality": "runtime"
     },
     {
+      "name": "mzml_chromatograms",
+      "signature": "mzml_chromatograms(path) → Table",
+      "category": "table",
+      "summary": "Read the chromatograms of an mzML file (TIC, SRM transitions...), with times in seconds and intensities as lists.",
+      "parameters": [
+        "path"
+      ],
+      "returnType": "Table",
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 1,
+        "maximum": 1
+      },
+      "metadataQuality": "curated"
+    },
+    {
       "name": "n50",
       "signature": "n50(arg1)",
       "category": "runtime",
@@ -15713,6 +15730,24 @@
       "metadataQuality": "runtime"
     },
     {
+      "name": "read_mzml",
+      "signature": "read_mzml(path, options?) → Table",
+      "category": "table",
+      "summary": "Read the spectra of an mzML mass spectrometry file, one row each: MS level, retention time (seconds), polarity, precursor m/z and charge, activation, and the peaks as mz and intensity lists. Options: {ms_level: 2} keeps one level, {peaks: false} reads headers only. Handles zlib, MS-Numpress and gzipped files.",
+      "parameters": [
+        "path",
+        "options?"
+      ],
+      "returnType": "Table",
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 1,
+        "maximum": 2
+      },
+      "metadataQuality": "curated"
+    },
+    {
       "name": "read_parquet",
       "signature": "read_parquet(arg1)",
       "category": "runtime",
@@ -15801,6 +15836,23 @@
       "metadataQuality": "runtime"
     },
     {
+      "name": "read_sas",
+      "signature": "read_sas(path) → Table",
+      "category": "table",
+      "summary": "Read a SAS dataset (.sas7bdat) from any platform, compressed or not, with its variable labels. Dates and datetimes come as ISO text; SAS's missing values (., .A-.Z, ._) are nil.",
+      "parameters": [
+        "path"
+      ],
+      "returnType": "Table",
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 1,
+        "maximum": 1
+      },
+      "metadataQuality": "curated"
+    },
+    {
       "name": "read_sav",
       "signature": "read_sav(path) → Table",
       "category": "table",
@@ -15878,6 +15930,24 @@
       ],
       "returnType": "List[Variant]",
       "example": "read_vcf(\"variants.vcf\")  # → List[Variant]",
+      "arity": {
+        "kind": "range",
+        "minimum": 1,
+        "maximum": 2
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "read_xpt",
+      "signature": "read_xpt(path, dataset?) → Table",
+      "category": "table",
+      "summary": "Read one dataset of a SAS transport file (.xpt, version 5 or 8, as in FDA submissions), by number (default 1) or name, with its variable and dataset labels. Dates and datetimes come as ISO text; SAS's missing values (., .A-.Z, ._) are nil.",
+      "parameters": [
+        "path",
+        "dataset?"
+      ],
+      "returnType": "Table",
+      "example": null,
       "arity": {
         "kind": "range",
         "minimum": 1,
@@ -22373,6 +22443,23 @@
         "kind": "exact",
         "minimum": 2,
         "maximum": 2
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "xpt_members",
+      "signature": "xpt_members(path) → List[Str]",
+      "category": "table",
+      "summary": "The names of the datasets in a SAS transport (.xpt) file.",
+      "parameters": [
+        "path"
+      ],
+      "returnType": "List[Str]",
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 1,
+        "maximum": 1
       },
       "metadataQuality": "curated"
     },
