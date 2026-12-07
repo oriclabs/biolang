@@ -61,6 +61,7 @@ pub mod singlecell;
 pub mod sparse;
 pub mod stat_formats;
 pub mod xport;
+pub mod sas7bdat;
 pub mod pzfx;
 pub mod statistics;
 pub mod stats;

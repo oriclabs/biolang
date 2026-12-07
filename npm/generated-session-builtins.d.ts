@@ -4394,6 +4394,7 @@ export interface BioLangSessionBuiltinMethods {
    * @category runtime
    */
   "readQualityDist"(arg1: unknown): BioJsValue;
+  "readSas"(arg1: unknown): BioJsValue;
   /**
    * Read an SPSS .sav or .zsav file with its variable labels, value labels, missing codes and measurement levels. Dates come as ISO text.
    * BioLang: `read_sav(path) → Table`

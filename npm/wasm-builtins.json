@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "count": 1024,
+  "count": 1025,
   "builtins": [
     {
       "name": "abs",
@@ -2904,6 +2904,10 @@
     },
     {
       "name": "read_quality_dist",
+      "arity": "Exact(1)"
+    },
+    {
+      "name": "read_sas",
       "arity": "Exact(1)"
     },
     {

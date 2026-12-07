@@ -23,6 +23,7 @@ pub fn stat_formats_builtin_list() -> Vec<(&'static str, Arity)> {
         ("pzfx_tables", Arity::Exact(1)),
         ("read_xpt", Arity::Range(1, 2)),
         ("xpt_members", Arity::Exact(1)),
+        ("read_sas", Arity::Exact(1)),
     ]
 }
 
@@ -30,6 +31,7 @@ pub fn is_stat_formats_builtin(name: &str) -> bool {
     matches!(
         name,
         "read_sav" | "read_dta" | "read_pzfx" | "pzfx_tables" | "read_xpt" | "xpt_members"
+            | "read_sas"
     )
 }
 
@@ -41,6 +43,7 @@ pub fn call_stat_formats_builtin(name: &str, args: Vec<Value>) -> Result<Value> 
         "pzfx_tables" => builtin_pzfx_tables(args),
         "read_xpt" => builtin_read_xpt(args),
         "xpt_members" => builtin_xpt_members(args),
+        "read_sas" => builtin_read_sas(args),
         _ => Err(BioLangError::runtime(
             ErrorKind::NameError,
             format!("unknown stat format builtin '{name}'"),
@@ -153,6 +156,13 @@ fn builtin_read_xpt(args: Vec<Value>) -> Result<Value> {
     };
     let bytes = read_file_bytes(&path, "read_xpt")?;
     Ok(Value::Table(crate::xport::parse_xpt_bytes(&bytes, &which)?))
+}
+
+/// read_sas(path) — a SAS dataset (.sas7bdat), compressed or not.
+fn builtin_read_sas(args: Vec<Value>) -> Result<Value> {
+    let path = require_path(&args[0], "read_sas")?;
+    let bytes = read_file_bytes(&path, "read_sas")?;
+    Ok(Value::Table(crate::sas7bdat::parse_sas7bdat_bytes(&bytes)?))
 }
 
 /// xpt_members(path) — the names of the datasets in a SAS transport file.
@@ -898,7 +908,10 @@ impl Temporal {
 
     /// The value as text, or `None` to leave a number that is no date alone.
     fn format(self, x: f64) -> Option<String> {
-        if !x.is_finite() {
+        // 1e15 is beyond year 9999 in every unit here (days, seconds,
+        // milliseconds) and small enough to convert to a day count without
+        // overflow.
+        if !x.is_finite() || x.abs() > 1e15 {
             return None;
         }
         // (days from 1970-01-01, milliseconds into the day)
@@ -1760,6 +1773,25 @@ fn build_dta_meta(
 mod tests {
     use super::*;
     use crate::table_ops::call_table_builtin;
+
+    /// A sentinel or damaged value in a date column is no date; converting
+    /// it to a day count must not overflow.
+    #[test]
+    fn numbers_far_outside_the_calendar_stay_numbers() {
+        let kinds = [
+            Temporal::SpssDate,
+            Temporal::SpssDateTime,
+            Temporal::StataDate,
+            Temporal::StataDateTime,
+            Temporal::SasDate,
+            Temporal::SasDateTime,
+        ];
+        for kind in kinds {
+            for x in [f64::MAX, f64::MIN, -9.2e18, 9.2e18, 1e300, -1e17] {
+                assert_eq!(kind.format(x), None, "{kind:?} {x}");
+            }
+        }
+    }
 
     /// Build a genuine binary SPSS `.sav` fixture (bytecode-compressed, with
     /// long variable names, variable labels, value labels, declared missing code 99,

@@ -209,6 +209,7 @@ sample sheets, variant tables, and expression matrices.
 | `pzfx_tables(path) -> List[Str]` | The titles of a `.pzfx` file's tables |
 | `read_xpt(path, dataset?) -> Table` | One dataset of a SAS transport file (`.xpt`, version 5 or 8), by number (default 1) or name, with variable and dataset labels; dates and datetimes as ISO text, SAS missing values (`.`, `.A`-`.Z`, `._`) as nil |
 | `xpt_members(path) -> List[Str]` | The names of the datasets in a `.xpt` file |
+| `read_sas(path) -> Table` | A SAS dataset (`.sas7bdat`) from any platform, compressed (RLE or RDC) or not, with variable labels; dates and datetimes as ISO text, SAS missing values as nil |
 | `write_csv(tbl, path) -> Nil` | Write a table to CSV |
 | `write_tsv(tbl, path) -> Nil` | Write a table to TSV |
 | `len(tbl) -> Int` | Number of rows |

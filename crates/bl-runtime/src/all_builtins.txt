@@ -884,6 +884,7 @@ read_pdf
 read_pzfx
 read_quality_dist
 read_sam
+read_sas
 read_sav
 read_stats
 read_text

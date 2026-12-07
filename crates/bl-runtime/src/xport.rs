@@ -117,7 +117,7 @@ fn u16_at(b: &[u8], at: usize) -> usize {
 
 /// Text as stored: haven and recent SAS write UTF-8, older files Latin-1.
 /// Trailing blanks are padding.
-fn text(b: &[u8]) -> String {
+pub(crate) fn text(b: &[u8]) -> String {
     let end = b
         .iter()
         .rposition(|&c| c != b' ' && c != 0)
@@ -152,7 +152,7 @@ pub(crate) fn ibm_to_f64(b: &[u8]) -> Option<f64> {
 /// The kind of time a SAS display format shows, by its name without width
 /// (`DATE9.` is `DATE`). Times of day (TIME, HHMM, TOD) are durations and
 /// stay numbers, as SPSS's do.
-fn temporal(format: &str) -> Option<Temporal> {
+pub(crate) fn temporal(format: &str) -> Option<Temporal> {
     let name = format
         .split('.')
         .next()
@@ -204,18 +204,23 @@ fn members(bytes: &[u8]) -> Result<Vec<MemberLayout>> {
     let first = bytes
         .get(..RECORD)
         .ok_or_else(|| bad("the file is too short to be a SAS transport file".into()))?;
-    let v8 = match header_kind(first) {
-        Some("LIBRARY") => false,
-        Some("LIBV8") => true,
-        _ if bytes.starts_with(b"**COMPRESSED**") => {
-            return Err(bad(
-                "this is a SAS CPORT file, which only SAS's PROC CIMPORT reads; \
+    let v8 =
+        match header_kind(first) {
+            Some("LIBRARY") => false,
+            Some("LIBV8") => true,
+            _ if bytes.starts_with(b"**COMPRESSED**") => {
+                return Err(bad(
+                    "this is a SAS CPORT file, which only SAS's PROC CIMPORT reads; \
                  export the data with the XPORT engine or %loc2xpt instead"
+                        .into(),
+                ))
+            }
+            _ if crate::sas7bdat::is_sas7bdat(bytes) => return Err(bad(
+                "this is a SAS dataset (.sas7bdat), not a transport file; read it with read_sas"
                     .into(),
-            ))
-        }
-        _ => return Err(bad("not a SAS transport file (no library header)".into())),
-    };
+            )),
+            _ => return Err(bad("not a SAS transport file (no library header)".into())),
+        };
     let mut out = Vec::new();
     let mut at = 3 * RECORD;
     while at < bytes.len() {

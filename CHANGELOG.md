@@ -16,6 +16,11 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   dataset labels; `xpt_members` lists a file's datasets. Dates and datetimes come as ISO
   text, SAS's missing values (`.`, `.A`-`.Z`, `._`) as nil. Tested against files written
   by R's haven. Works in the browser build too.
+- **SAS datasets.** `read_sas(path)` reads `.sas7bdat` files from any platform: 32- and
+  64-bit, either byte order, uncompressed or compressed (`COMPRESS=CHAR` and `BINARY`),
+  with variable labels, dates as ISO text and missing values as nil. Tested against files
+  SAS wrote (pandas' test set, with pandas' expected values) and files haven wrote. Value
+  labels kept in a separate format catalog (`.sas7bcat`) are not read yet.
 - **SPSS, Stata, Excel and Prism files in the browser.** The browser build reads `.sav`,
   `.dta`, `.xlsx`/`.xls`/`.ods` and `.pzfx` files that the page hands over: the JavaScript
   SDK's `registerFile(path, bytes)` (with `unregisterFile` and `clearFiles`), or a bridge
@@ -133,6 +138,9 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Dates far outside the calendar.** `read_sav` and `read_dta` overflowed (a panic in
+  debug builds, a wrong date in release) on a huge number in a date column, such as a
+  sentinel value. Such numbers now stay numbers.
 - **The browser build compiles again.** `write_excel` used the spreadsheet writer in builds
   without it.
 - **`++` in transpiled JavaScript.** `a ++ b` between two variables became JavaScript's

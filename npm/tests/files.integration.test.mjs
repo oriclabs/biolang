@@ -1,6 +1,6 @@
 // Binary formats in the browser build: a page hands over a file's bytes with
 // registerFile (or its bridge answers syncBytes), and read_sav, read_dta,
-// read_excel, read_pzfx and read_xpt read them as the native build reads the disk.
+// read_excel, read_pzfx, read_xpt and read_sas read them as the native build reads the disk.
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -38,6 +38,7 @@ test("registered files are read by the binary-format readers", async () => {
   bl.registerFile("outbreak.xlsx", fixture("excel/outbreak.xlsx"));
   bl.registerFile("assays.pzfx", fixture("pzfx/assays.pzfx"));
   bl.registerFile("dm.xpt", fixture("sas/dm_v8.xpt"));
+  bl.registerFile("rle.sas7bdat", fixture("sas/pandas/test2.sas7bdat"));
 
   assert.equal(value(bl, 'nrow(read_sav("survey.sav"))'), "5");
   assert.equal(value(bl, 'ncol(read_sav("survey.sav"))'), "9");
@@ -47,6 +48,7 @@ test("registered files are read by the binary-format readers", async () => {
   assert.equal(value(bl, 'pzfx_tables("assays.pzfx")'), "[IC50 assay, Cytokine summary, Grades]");
   assert.equal(value(bl, 'xpt_members("dm.xpt")'), "[DEMOGRAPHICS]");
   assert.equal(value(bl, 'col(read_xpt("dm.xpt"), "VISITDT") |> first()'), '"2024-01-15"');
+  assert.equal(value(bl, 'nrow(read_sas("rle.sas7bdat"))'), "10");
 
   // Writing has nowhere to go in the browser, and says so.
   const written = bl.run('write_excel(read_excel("outbreak.xlsx"), "copy.xlsx")');

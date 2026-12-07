@@ -1454,6 +1454,8 @@ declare const read_pzfx: BioBuiltin;
 export { read_pzfx };
 declare const read_quality_dist: BioBuiltin;
 export { read_quality_dist };
+declare const read_sas: BioBuiltin;
+export { read_sas };
 declare const read_sav: BioBuiltin;
 export { read_sav };
 declare const read_text: BioBuiltin;
