@@ -7266,6 +7266,25 @@
       "metadataQuality": "curated"
     },
     {
+      "name": "glmer",
+      "signature": "glmer(formula, table, family_or_options?) → Record",
+      "category": "stats",
+      "summary": "Generalised linear mixed model, fitted as lme4's glmer() fits it (Laplace approximation): family binomial (the default; a 0/1 outcome, or cbind(successes, failures), where the failures may be written trials - successes) or poisson, with random terms written as for lmer(). Gives Wald z tests and intervals, odds or rate ratios, the variance components, conditional modes, log-likelihood, AIC and BIC; deviance is lme4's (the deviance residuals' sum of squares).",
+      "parameters": [
+        "formula",
+        "table",
+        "family_or_options?"
+      ],
+      "returnType": "Record",
+      "example": "let m = glmer(\"infected ~ vaccinated + (1 | household)\", cohort, \"binomial\")  # m.odds_ratios",
+      "arity": {
+        "kind": "range",
+        "minimum": 2,
+        "maximum": 3
+      },
+      "metadataQuality": "curated"
+    },
+    {
       "name": "glob",
       "signature": "glob(pattern) → List[Str]",
       "category": "fs",
@@ -10578,6 +10597,25 @@
         "kind": "exact",
         "minimum": 2,
         "maximum": 2
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "lmer",
+      "signature": "lmer(formula, table, options?) → Record",
+      "category": "stats",
+      "summary": "Linear mixed model, fitted as lme4's lmer() fits it, from a formula as text such as \"score ~ arm * visit + (visit | subject)\": (1 | g) gives each level of g its own intercept, (x | g) correlated intercepts and slopes, (x || g) uncorrelated ones, (1 | site/subject) nested and (1 | a) + (1 | b) crossed groupings. REML by default; {reml: false} for ML. Fixed effects come with Satterthwaite degrees of freedom and p-values as lmerTest computes them, and the record holds the variance components, correlations, conditional modes (random_effects), sigma, log-likelihood, AIC, BIC and whether the fit is singular. Text columns and columns declared nominal are categories, compared with the first unless {reference: {col: level}} names another.",
+      "parameters": [
+        "formula",
+        "table",
+        "options?"
+      ],
+      "returnType": "Record",
+      "example": "let m = lmer(\"score ~ arm * visit + (visit | subject)\", trial)  # m.coefficients, m.df, m.p_values",
+      "arity": {
+        "kind": "range",
+        "minimum": 2,
+        "maximum": 3
       },
       "metadataQuality": "curated"
     },

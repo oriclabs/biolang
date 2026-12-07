@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "count": 1029,
+  "count": 1031,
   "builtins": [
     {
       "name": "abs",
@@ -1307,6 +1307,10 @@
       "arity": "Range(2, 3)"
     },
     {
+      "name": "glmer",
+      "arity": "Range(2, 3)"
+    },
+    {
       "name": "gnomad_freq",
       "arity": "Exact(1)"
     },
@@ -1929,6 +1933,10 @@
     {
       "name": "lm",
       "arity": "Exact(2)"
+    },
+    {
+      "name": "lmer",
+      "arity": "Range(2, 3)"
     },
     {
       "name": "load_maxquant",

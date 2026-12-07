@@ -75,6 +75,32 @@ test("registered files are read by the binary-format readers", async () => {
   bl.clearFiles();
 });
 
+// R's write.csv output as records: quoted fields stay text, the rest are numbers.
+function csvRecords(name) {
+  const [head, ...lines] = fixture(name).toString("utf8").trim().split(/\r?\n/);
+  const columns = head.split(",").map((c) => c.replaceAll('"', ""));
+  return lines.map((line) =>
+    Object.fromEntries(
+      line.split(",").map((cell, i) => [
+        columns[i],
+        cell.startsWith('"') ? cell.replaceAll('"', "") : Number(cell),
+      ]),
+    ),
+  );
+}
+
+test("mixed models fit in the browser build", async () => {
+  const bl = await session({ sync: () => "ERROR:offline test" });
+  bl.setValue("sleep_rows", csvRecords("mixed/sleepstudy.csv"));
+  bl.setValue("cbpp_rows", csvRecords("mixed/cbpp.csv"));
+  // lme4 and lmerTest's values for these models, as mixed_tests.rs checks them.
+  const fit = 'lmer("Reaction ~ Days + (Days | Subject)", table(sleep_rows))';
+  assert.equal(value(bl, `round(first(${fit}.coefficients), 4)`), "251.4051");
+  assert.equal(value(bl, `round(last(${fit}.df), 3)`), "17");
+  const binomial = 'glmer("cbind(incidence, healthy) ~ period + (1 | herd)", table(cbpp_rows))';
+  assert.equal(value(bl, `round(${binomial}.log_likelihood, 4)`), "-92.0263");
+});
+
 test("a bridge that answers syncBytes supplies files on demand", async () => {
   const asked = [];
   const bl = await session({

@@ -2989,7 +2989,7 @@ fn complete_model_rows(
 }
 
 /// `rows_used` and `rows_dropped` for a fitted model's record.
-fn row_counts(used: usize, dropped: usize) -> [(&'static str, Value); 2] {
+pub(crate) fn row_counts(used: usize, dropped: usize) -> [(&'static str, Value); 2] {
     [
         ("rows_used", Value::Int(used as i64)),
         ("rows_dropped", Value::Int(dropped as i64)),
@@ -3573,7 +3573,7 @@ enum PredictorKind {
 }
 
 /// The key a cell has as a category: its text, or its number as text.
-fn category_key(value: &Value) -> Option<String> {
+pub(crate) fn category_key(value: &Value) -> Option<String> {
     match value {
         Value::Str(text) => Some(text.as_str().to_string()),
         Value::Int(n) => Some(n.to_string()),
@@ -3584,7 +3584,7 @@ fn category_key(value: &Value) -> Option<String> {
     }
 }
 
-fn numeric_cell(value: &Value) -> Option<f64> {
+pub(crate) fn numeric_cell(value: &Value) -> Option<f64> {
     match value {
         Value::Int(n) => Some(*n as f64),
         Value::Float(f) => Some(*f),

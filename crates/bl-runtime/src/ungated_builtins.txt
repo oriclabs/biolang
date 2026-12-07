@@ -348,6 +348,7 @@ genorm_stability
 geometric_mean
 glimpse
 glm
+glmer
 go_enrichment
 graph
 group_apply
@@ -504,6 +505,7 @@ linear_fit_data
 linear_spectrum
 lines
 lm
+lmer
 load_ppi
 loewe_synergy
 log

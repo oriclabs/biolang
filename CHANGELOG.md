@@ -11,6 +11,20 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Mixed-effects models.** `lmer(formula, table, options?)` and
+  `glmer(formula, table, family_or_options?)` fit linear and generalised (binomial,
+  Poisson) mixed models as lme4 does, with the formula as text: random intercepts
+  `(1 | g)`, correlated or uncorrelated slopes `(x | g)` and `(x || g)`, nested
+  `(1 | site/subject)` and crossed groupings, `cbind(successes, failures)` outcomes (or `cbind(successes, trials - successes)`).
+  lmer gives Satterthwaite degrees of freedom and p-values as lmerTest does; both give
+  variance components, conditional modes, log-likelihood, AIC and BIC, and flag singular
+  fits. Checked against lme4 2.1 and lmerTest 3.2 on twelve models (lme4's sleepstudy,
+  Penicillin, Pastes, cake, cbpp and grouseticks, and simulated trials), converged
+  tightly in R: estimates, standard errors, degrees of freedom and log-likelihoods agree
+  to about 1e-6 or better. glmer's standard errors come from a Richardson-extrapolated
+  Hessian, closer to the exact value than lme4's own finite differences (which differ
+  from it by up to ~4e-5). The R importer translates `lmer()` and `glmer()` calls.
+  Pure Rust, so it works in the browser build too.
 - **SAS transport files.** `read_xpt(path, dataset?)` reads `.xpt` files, versions 5 (the
   format FDA submissions use) and 8 (long names, labels and strings), with variable and
   dataset labels; `xpt_members` lists a file's datasets. Dates and datetimes come as ISO

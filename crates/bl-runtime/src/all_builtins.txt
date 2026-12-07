@@ -406,6 +406,7 @@ geometric_mean
 gff
 glimpse
 glm
+glmer
 glob
 gnomad_freq
 gnomad_gene
@@ -593,6 +594,7 @@ lines
 list_dir
 llm_models
 lm
+lmer
 load_maxquant
 load_ppi
 loewe_synergy

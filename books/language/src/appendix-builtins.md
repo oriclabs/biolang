@@ -778,6 +778,20 @@ defaults.
 | `genomic_inflation(p_values)` | 1 | Genomic inflation factor λ from GWAS p-values |
 | `pearson_correlation(x, y)` | 2 | Pearson r; NaN when either input does not vary |
 
+### Mixed-effects models
+
+Fitted as lme4 fits them and checked against lme4 and lmerTest on lme4's own
+example data. Write the formula as text: `(1 | g)` is a random intercept for
+each level of `g`, `(x | g)` correlated intercepts and slopes, `(x || g)`
+uncorrelated ones, `(1 | site/subject)` subjects nested in sites, and
+`(1 | a) + (1 | b)` crossed groupings. Coded categories need
+`set_measure(t, col, "nominal")`, as for `glm`.
+
+| Builtin | Arity | Description |
+|---|---|---|
+| `lmer(formula, table, options?)` | 2-3 | Linear mixed model by REML (`{reml: false}` for ML): fixed effects with Satterthwaite degrees of freedom and p-values as lmerTest gives them, variance components, correlations, conditional modes (`random_effects`), `sigma`, log-likelihood, AIC, BIC, `singular` |
+| `glmer(formula, table, family_or_options?)` | 2-3 | Generalised linear mixed model by the Laplace approximation, `binomial` (0/1, or `cbind(successes, failures)`, failures also as `trials - successes`) or `poisson`: Wald z tests, odds or rate ratios, variance components, conditional modes |
+
 ### Distributions
 
 `d` is the density (or probability of a count), `p` the probability of a value

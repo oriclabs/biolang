@@ -1971,6 +1971,7 @@ export interface BioLangSessionBuiltinMethods {
    * @category stats
    */
   "glm"(formula: unknown, table: unknown, family_or_options?: unknown): Record<string, BioJsValue> | BioValueHandle;
+  "glmer"(arg1: unknown, arg2: unknown, arg3?: unknown): BioJsValue;
   /**
    * Registered BioLang builtin accepting 1 argument(s).
    * BioLang: `gnomad_freq(arg1)`
@@ -2916,6 +2917,7 @@ export interface BioLangSessionBuiltinMethods {
    * @example lm([1,2,3], [2,4,6])  # → {slope: 2.0, r2: 1.0, ...}
    */
   "lm"(x: unknown, y: unknown): Record<string, BioJsValue> | BioValueHandle;
+  "lmer"(arg1: unknown, arg2: unknown, arg3?: unknown): BioJsValue;
   /**
    * Registered BioLang builtin accepting 1 argument(s).
    * BioLang: `load_maxquant(arg1, arg2?)`
@@ -4384,7 +4386,7 @@ export interface BioLangSessionBuiltinMethods {
   "readGff"(path: unknown): BioTableValue | BioValueHandle;
   "readGtf"(arg1: unknown): BioJsValue;
   /**
-   * Read an AnnData .h5ad file, as Scanpy and CELLxGENE write it: matrix (X, sparse or dense), genes, barcodes, obs and var tables with every column (categories as their labels, missing values as nil), layers, obsm and raw. {layers: false}, {raw: false} and {obsm: false} leave those out. Files from anndata before 0.7 are refused with how to update them.
+   * Read an AnnData .h5ad file, as Scanpy and CELLxGENE write it: matrix (X, sparse or dense), genes, barcodes, obs and var tables with every column (categories as their labels, missing values as nil), layers, obsm and raw. {layers: false}, {raw: false} and {obsm: false} leave those out. Files anndata wrote before 0.7 (compound obs and var) read too.
    * BioLang: `read_h5ad(path, options?) → Record (matrix, obs, var, layers, obsm, raw)`
    * @category singlecell
    * @example let cells = read_h5ad("pbmc3k.h5ad")  # cells.obs, cells.matrix, cells.layers
