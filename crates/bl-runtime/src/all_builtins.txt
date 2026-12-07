@@ -206,6 +206,7 @@ cox_ph
 cpg_density
 cpg_islands
 cpm
+cram
 crc32
 crispr_qc
 cross_join
@@ -868,6 +869,7 @@ read_bam
 read_bed
 read_bedgraph
 read_bigwig
+read_cram
 read_csv
 read_dta
 read_excel

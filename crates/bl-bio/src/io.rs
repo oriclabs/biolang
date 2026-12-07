@@ -368,6 +368,24 @@ pub(crate) fn check_format_mismatch(path: &str, expected: &str) -> Result<()> {
         Some(b) => b,
         None => return Ok(()), // empty file — let the reader handle it
     };
+    if matches!(expected, "bam" | "sam") && byte == b'C' {
+        let mut magic = [0u8; 4];
+        let is_cram = File::open(path)
+            .and_then(|mut f| std::io::Read::read_exact(&mut f, &mut magic))
+            .is_ok()
+            && &magic == b"CRAM";
+        if is_cram {
+            return Err(BioLangError::runtime(
+                ErrorKind::TypeError,
+                format!(
+                    "{expected}(): file is CRAM, not {}. Use read_cram() or cram(), with \
+                     {{reference: \"genome.fa\"}} for the genome it was compressed against",
+                    expected.to_uppercase()
+                ),
+                None,
+            ));
+        }
+    }
 
     let hint = match (expected, byte) {
         // FASTA expects '>', got '@' (FASTQ)

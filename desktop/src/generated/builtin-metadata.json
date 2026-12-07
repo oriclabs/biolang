@@ -3685,6 +3685,24 @@
       "metadataQuality": "runtime"
     },
     {
+      "name": "cram",
+      "signature": "cram(path, region_or_options?) → Stream",
+      "category": "bio",
+      "summary": "The reads of a CRAM file as a stream of records, decoded a container at a time. Takes what read_cram takes, and {table: true} for a table.",
+      "parameters": [
+        "path",
+        "region_or_options?"
+      ],
+      "returnType": "Stream",
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 1,
+        "maximum": 2
+      },
+      "metadataQuality": "curated"
+    },
+    {
       "name": "crc32",
       "signature": "crc32(str) → Int",
       "category": "hash",
@@ -15519,6 +15537,24 @@
         "maximum": 2
       },
       "metadataQuality": "runtime"
+    },
+    {
+      "name": "read_cram",
+      "signature": "read_cram(path, region_or_options?) → Table",
+      "category": "bio",
+      "summary": "Read a CRAM alignment file as the table read_bam gives (qname, flag, rname, pos, mapq, cigar, rnext, pnext, tlen, seq, qual). Pass {reference: \"genome.fa\"} (indexed, .fai) for the genome it was compressed against, unless the file carries its own bases. A region such as \"chr17:7661779-7687538\" (needs the .crai) reads only the containers that hold it. CRAM 3.0 and 3.1.",
+      "parameters": [
+        "path",
+        "region_or_options?"
+      ],
+      "returnType": "Table",
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 1,
+        "maximum": 2
+      },
+      "metadataQuality": "curated"
     },
     {
       "name": "read_csv",

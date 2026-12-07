@@ -16,6 +16,14 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   dataset labels; `xpt_members` lists a file's datasets. Dates and datetimes come as ISO
   text, SAS's missing values (`.`, `.A`-`.Z`, `._`) as nil. Tested against files written
   by R's haven. Works in the browser build too.
+- **CRAM alignment files.** `read_cram(path, {reference, region})` reads CRAM 3.0 and 3.1
+  (every 3.1 codec: rANS-Nx16, arithmetic, fqzcomp, name tokenizer) into the columns
+  `read_bam` gives, and `cram()` streams them a container at a time. `reference` is the FASTA
+  the file was compressed against; files that carry their own bases need none. A region
+  reads only the containers the `.crai` index points to. A missing, unindexed or wrong
+  reference (checked by MD5) is an error that says which; CRAM 2.x is refused with the
+  samtools command that converts it, and `read_bam` given a CRAM points to `read_cram`.
+  Tested against htslib 1.24 on every field of 470 reads and eight region queries.
 - **mzML mass spectrometry files.** `read_mzml(path, {ms_level, peaks})` reads the spectra
   of an mzML file, one row each, with the header (MS level, retention time in seconds,
   polarity, precursor, isolation window, activation, collision energy, scan numbers) and

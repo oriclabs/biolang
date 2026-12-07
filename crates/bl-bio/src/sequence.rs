@@ -40,11 +40,13 @@ pub fn bio_builtin_list() -> Vec<(&'static str, Arity)> {
         ("read_gff", Arity::Range(1, 2)),
         ("read_sam", Arity::Range(1, 2)),
         ("read_bam", Arity::Range(1, 2)),
+        ("read_cram", Arity::Range(1, 2)),
         ("validate", Arity::Exact(1)),
         ("vcf_filter", Arity::Exact(2)),
         // New format readers
         ("sam", Arity::Range(1, 2)),
         ("bam", Arity::Range(1, 2)),
+        ("cram", Arity::Range(1, 2)),
         ("sam_header", Arity::Exact(1)),
         ("maf", Arity::Range(1, 2)),
         ("read_maf", Arity::Exact(1)),
@@ -465,6 +467,19 @@ pub fn call_bio_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             match region_arg(&args, "read_bam")? {
                 Some(region) => crate::region::read_bam_region(&path, &region),
                 None => crate::io::read_bam(&path),
+            }
+        }
+        "read_cram" => {
+            let path = require_str(&args[0], "read_cram")?;
+            crate::cram::read_cram(&path, &cram_options(&args, "read_cram")?)
+        }
+        "cram" => {
+            let path = require_str(&args[0], "cram")?;
+            let options = cram_options(&args, "cram")?;
+            if wants_no_stream(&args) {
+                crate::cram::read_cram(&path, &options)
+            } else {
+                crate::cram::cram_stream(&path, &options)
             }
         }
         "sam_header" => {
@@ -1938,6 +1953,53 @@ fn region_arg(args: &[Value], func: &str) -> Result<Option<String>> {
             None,
         )),
     }
+}
+
+/// The second argument of `read_cram` and `cram`: a region, or a record of
+/// `reference` (the FASTA the file was compressed against), `region` and,
+/// for `cram`, `stream`/`table`.
+fn cram_options(args: &[Value], func: &str) -> Result<crate::cram::CramOptions> {
+    let mut options = crate::cram::CramOptions::default();
+    let usage = "a region such as \"chr1:100-200\", or {reference: \"genome.fa\", region: \"chr1:100-200\"}";
+    let text = |key: &str, value: &Value| match value {
+        Value::Str(s) => Ok(s.clone()),
+        other => Err(BioLangError::type_error(
+            format!("{func}(): {key} must be a string, got {}", other.type_of()),
+            None,
+        )),
+    };
+    match args.get(1) {
+        None => {}
+        Some(Value::Str(s)) if func == "cram" && is_mode(s) => {}
+        Some(Value::Str(s)) => options.region = Some(s.clone()),
+        Some(Value::Record(fields)) => {
+            for (key, value) in fields.iter() {
+                match key.as_str() {
+                    "reference" => options.reference = Some(text(key, value)?),
+                    "region" => options.region = Some(text(key, value)?),
+                    "stream" | "table" if func == "cram" => mode_flag(func, key, value)?,
+                    other => {
+                        return Err(BioLangError::type_error(
+                            format!(
+                                "{func}() has no option '{other}'. Its second argument is {usage}"
+                            ),
+                            None,
+                        ))
+                    }
+                }
+            }
+        }
+        Some(other) => {
+            return Err(BioLangError::type_error(
+                format!(
+                    "{func}(): the second argument must be {usage}, got {}",
+                    other.type_of()
+                ),
+                None,
+            ))
+        }
+    }
+    Ok(options)
 }
 
 /// `stream` and `table` are switches: anything but true or false is a

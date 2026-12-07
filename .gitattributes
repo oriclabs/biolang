@@ -14,3 +14,7 @@ Dockerfile text eol=lf
 *.ps1 text eol=crlf
 *.cmd text eol=crlf
 *.bat text eol=crlf
+
+# Test fixtures are byte-exact: a FASTA index (.fai) holds byte offsets and a
+# CRAM holds the MD5 of each reference sequence, so CRLF on checkout breaks both.
+crates/bl-bio/tests/fixtures/** -text

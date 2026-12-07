@@ -412,7 +412,9 @@ fn a_region_is_not_mistaken_for_a_path() {
             "read_gff",
             "read_fasta",
             "read_bigwig",
+            "read_cram",
             "bam",
+            "cram",
             "vcf",
             "bed",
             "gff",
@@ -426,6 +428,24 @@ fn a_region_is_not_mistaken_for_a_path() {
     }
     // The file itself is still confined.
     confined_denied(&format!("read_bam(Q{}Q, QC:1-100Q)", outside()).replace('Q', "\""));
+}
+
+#[test]
+fn a_cram_reference_is_a_path_the_policy_confines() {
+    // The reference FASTA is named inside the options record, not as an
+    // argument of its own; it is still a file the script reads.
+    let code = format!("read_cram(QreadsQ, {{reference: Q{}Q}})", outside()).replace('Q', "\"");
+    confined_denied(&code);
+    let code = format!(
+        "cram(QreadsQ, {{reference: Q{}Q, region: Qchr1Q}})",
+        outside()
+    )
+    .replace('Q', "\"");
+    confined_denied(&code);
+    // Inside the run directory it is not refused (it fails as a missing file).
+    let error =
+        confined(&"read_cram(QreadsQ, {reference: Qgenome.faQ})".replace('Q', "\"")).unwrap_err();
+    assert_ne!(error.kind, ErrorKind::PermissionDenied, "{error}");
 }
 
 #[test]

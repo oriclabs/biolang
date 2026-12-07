@@ -242,8 +242,9 @@ streams that integrate with pipes; writers flush on completion.
 | `read_bed(path, region?) -> Table` | Parse BED; columns include `chrom`, `start`, and `end` |
 | `read_gff(path, region?) -> Table` | Parse GFF/GTF; columns include `seqid`, `type`, `start`, `end`, and raw `attributes` text |
 | `read_bam(path, region?) -> Table` | Parse BAM; with a region, only the reads overlapping it (needs an index) |
+| `read_cram(path, region?)`, `read_cram(path, {reference, region}) -> Table` | Parse CRAM 3.0/3.1 into `read_bam`'s columns. `reference` is the FASTA (with `.fai`) the file was compressed against, not needed when it carries its own bases; a region reads only the containers the `.crai` points to |
 | `read_bigwig(path, region?) -> Table` | Signal intervals of a bigWig: `chrom`, `start`, `end`, `value` |
-| `bam`, `vcf`, `bed`, `gff`, `fasta`, `bigwig` `(path, region?) -> Stream` | The same records as a stream, one decoded at a time |
+| `bam`, `cram`, `vcf`, `bed`, `gff`, `fasta`, `bigwig` `(path, region?) -> Stream` | The same records as a stream, one decoded at a time |
 | `index_file(path, {format}?) -> Str` | Write the index a region read needs: `.bai`, `.fai`, `.tbi`, or `.csi` for long sequences |
 | `bgzip(input, output) -> Str` | Compress in blocks, as an index requires |
 | `write_fasta(records, path) -> Nil` | Write records to FASTA format |
