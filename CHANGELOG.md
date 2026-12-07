@@ -9,6 +9,34 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **A warning when a new list is thrown away.** Lists and records never change in place,
+  so `push(xs, 2)` on a line of its own builds a new list and drops it. `bl run` and
+  `bl check` now say so, with the line and the fix (`xs = push(xs, ...)`), and editors
+  show it as a warning through the language server. It covers `push`, `pop`, `sort`,
+  `sort_by`, `reverse`, `concat`, `unique` and `merge`, including the `xs |> push(2)`
+  form, and stays quiet for the last line of a script, block or function, whose value
+  is used.
+- **Canonical names for builtins with two names** (`bl-runtime::aliases`). `typeof`,
+  `to_string`, `to_table`, `ncols`, `inspect`, `csv`, `tsv` and `stats_normal_qq_plot`
+  keep working, and their help now opens with "Alias of `type`." (and so on) followed by
+  the canonical function's description. The canonical name's help lists its aliases,
+  completions offer the canonical name rather than both, and `bl metadata` marks each
+  alias with `aliasOf`.
+- **Real help for the functions a first script uses**: `read_csv`, `len`, `map`,
+  `filter`, `push`, `sort_by`, `plot` and about forty more had help that said only
+  "BioLang core builtin." or gave argument names `arg1`, `arg2`.
+
+### Fixed
+
+- **`csv` and `read_csv` are now the same function**, as are `tsv` and `read_tsv`, and
+  `ncol` and `ncols`. They had drifted apart: `read_csv` ignored `{stream: true}`, `csv`
+  could not read URLs or the browser's in-memory files, and `ncol` refused a matrix.
+- **Builtin help prefers the runtime's own description to the book's appendix.** Some
+  entries had picked up the wrong column of an appendix table and read "2-3" or "1", and
+  `len` was described as "Number of rows".
+
 ## [1.8.0] - 2026-12-06
 
 ### Added

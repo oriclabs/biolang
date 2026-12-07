@@ -121,13 +121,29 @@ async function builtinEntries() {
   }
 
   const metadata = await loadBuiltinMetadata();
+  const aliases = new Map();
+  for (const builtin of metadata.builtins) {
+    if (!builtin.aliasOf) continue;
+    aliases.set(builtin.aliasOf, [...(aliases.get(builtin.aliasOf) ?? []), builtin.name]);
+  }
+  // The runtime's own summary first: it is written as help and covers one
+  // function. The book's appendix is the fallback; its rows are written for
+  // a section (its `len` row, under tables, says "Number of rows"). An alias
+  // keeps its "Alias of `read_csv`." summary whatever the book says.
+  const placeholder = /^(Registered BioLang builtin|BioLang \w+ builtin\.$)/;
   return metadata.builtins.map((builtin) => {
     const { name, signature, category, example } = builtin;
-    const description = descriptions.get(name) ?? builtin.summary;
+    const description = builtin.aliasOf || !placeholder.test(builtin.summary)
+      ? builtin.summary
+      : descriptions.get(name) ?? builtin.summary;
+    const otherNames = aliases.get(name) ?? [];
     const body = [
       `# ${name}`,
       "",
       description,
+      ...(otherNames.length
+        ? ["", `Also callable as ${otherNames.map((other) => `\`${other}\``).join(", ")}.`]
+        : []),
       "",
       "## Signature",
       "",

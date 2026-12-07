@@ -1316,6 +1316,11 @@ fn run_file(
         ) {
             eprintln!("\x1b[33mwarning: {warning}\x1b[0m");
         }
+        // `push(xs, 2)` alone on a line drops the new list; say so before the
+        // script runs on with the old one.
+        for warning in bl_parser::lint::discarded_result_lines(&source) {
+            eprintln!("\x1b[33mwarning: {warning}\x1b[0m");
+        }
         eprintln!("\x1b[2m  compute backend: {}\x1b[0m", compute_backend);
         if let Some(seed) = seed {
             eprintln!("\x1b[2m  random seed: {seed}\x1b[0m");
@@ -1766,6 +1771,11 @@ fn check_files(files: &[String]) {
                     .join("\n")
             );
             failures += 1;
+            continue;
+        }
+        // Warnings, not failures: the file is valid and runs.
+        for warning in bl_parser::lint::discarded_result_lines(&source) {
+            eprintln!("{path}: warning: {warning}");
         }
     }
     if failures > 0 {
