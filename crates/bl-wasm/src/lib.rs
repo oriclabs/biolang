@@ -87,6 +87,9 @@ extern "C" {
     #[wasm_bindgen(js_namespace = ["window", "__blFetch"], js_name = "sync")]
     fn js_fetch_sync(url: &str) -> JsValue;
 
+    #[wasm_bindgen(catch, js_namespace = ["window", "__blFetch"], js_name = "syncBytes")]
+    fn js_fetch_bytes_sync(url: &str) -> Result<JsValue, JsValue>;
+
     #[wasm_bindgen(catch, js_namespace = ["window", "__blCallbacks"], js_name = "call")]
     fn js_host_callback(name: &str, args: &JsValue) -> Result<JsValue, JsValue>;
 }
@@ -113,6 +116,29 @@ fn js_fetch_closure(url: &str) -> std::result::Result<String, String> {
 fn install_fetch_hooks() {
     let hook: Arc<dyn Fn(&str) -> std::result::Result<String, String>> = Arc::new(js_fetch_closure);
     set_fetch_hook(Some(hook));
+}
+
+/// Bridge JS __blFetch.syncBytes (optional: older hosts do not define it) to
+/// the runtime, for readers that need bytes (read_sav, read_dta, read_excel,
+/// read_pzfx). It returns a Uint8Array, or a string starting "ERROR:".
+fn js_fetch_bytes_closure(path: &str) -> std::result::Result<Vec<u8>, String> {
+    let result = js_fetch_bytes_sync(path).map_err(|_| {
+        format!(
+            "'{path}' has not been provided, and this page cannot hand over files by path. \
+             Give the file to the session first (registerFile in the JavaScript API)."
+        )
+    })?;
+    if let Some(text) = result.as_string() {
+        return Err(text.strip_prefix("ERROR:").unwrap_or(&text).to_string());
+    }
+    if result.is_instance_of::<js_sys::Uint8Array>()
+        || result.is_instance_of::<js_sys::ArrayBuffer>()
+    {
+        return Ok(js_sys::Uint8Array::new(&result).to_vec());
+    }
+    Err(format!(
+        "could not read '{path}': the page returned something other than bytes"
+    ))
 }
 
 fn install_host_callback_hooks() {
@@ -159,6 +185,27 @@ pub fn init() {
     // Install fetch hooks for CSV and bio I/O (FASTA, FASTQ, VCF, BED, GFF)
     install_fetch_hooks();
     install_host_callback_hooks();
+    bl_runtime::browser_files::set_bytes_hook(Some(Arc::new(js_fetch_bytes_closure)));
+}
+
+/// Make a file's bytes readable at `path` by read_sav, read_dta, read_excel,
+/// excel_sheets and read_pzfx, replacing any file registered there. Files
+/// are shared by every session in this module.
+#[wasm_bindgen]
+pub fn register_file(path: &str, bytes: &[u8]) {
+    bl_runtime::browser_files::register_file(path, bytes.to_vec());
+}
+
+/// Forget the file registered at `path`.
+#[wasm_bindgen]
+pub fn unregister_file(path: &str) {
+    bl_runtime::browser_files::unregister_file(path);
+}
+
+/// Forget every registered file.
+#[wasm_bindgen]
+pub fn clear_files() {
+    bl_runtime::browser_files::clear_files();
 }
 
 /// Version of the Rust runtime compiled into this WebAssembly module.

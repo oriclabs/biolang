@@ -1,0 +1,83 @@
+// Binary formats in the browser build: a page hands over a file's bytes with
+// registerFile (or its bridge answers syncBytes), and read_sav, read_dta,
+// read_excel and read_pzfx read them as the native build reads the disk.
+
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+import { BioLangSession } from "../session.js";
+
+const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const fixtures = path.resolve(packageRoot, "..", "crates", "bl-runtime", "tests", "fixtures");
+const fixture = (name) => readFileSync(path.join(fixtures, name));
+
+async function session(bridge) {
+  globalThis.window = globalThis;
+  globalThis.__blFetch = bridge;
+  const wasm = await import(pathToFileURL(path.join(packageRoot, "pkg-web", "bl_wasm.js")).href);
+  await wasm.default({
+    module_or_path: readFileSync(path.join(packageRoot, "wasm", "bl_wasm_bg.wasm")),
+  });
+  wasm.init();
+  return new BioLangSession(wasm);
+}
+
+function value(bl, source) {
+  const result = bl.run(source);
+  assert.equal(result.ok, true, result.error ?? `failed: ${source}`);
+  return result.value;
+}
+
+test("registered files are read by the binary-format readers", async () => {
+  const bl = await session({ sync: () => "ERROR:offline test" });
+  bl.registerFile("survey.sav", fixture("stat_formats/survey_none.sav"));
+  bl.registerFile("data/survey.dta", fixture("stat_formats/survey_v15.dta"));
+  bl.registerFile("outbreak.xlsx", fixture("excel/outbreak.xlsx"));
+  bl.registerFile("assays.pzfx", fixture("pzfx/assays.pzfx"));
+
+  assert.equal(value(bl, 'nrow(read_sav("survey.sav"))'), "5");
+  assert.equal(value(bl, 'ncol(read_sav("survey.sav"))'), "9");
+  assert.equal(value(bl, 'nrow(read_dta("./data/survey.dta"))'), "5");
+  assert.equal(value(bl, 'excel_sheets("outbreak.xlsx")'), "[cases, labs]");
+  assert.equal(value(bl, 'nrow(read_excel("outbreak.xlsx"))'), "8");
+  assert.equal(value(bl, 'pzfx_tables("assays.pzfx")'), "[IC50 assay, Cytokine summary, Grades]");
+
+  // Writing has nowhere to go in the browser, and says so.
+  const written = bl.run('write_excel(read_excel("outbreak.xlsx"), "copy.xlsx")');
+  assert.equal(written.ok, false);
+  assert.match(written.error, /cannot write/);
+
+  bl.unregisterFile("survey.sav");
+  const gone = bl.run('read_sav("survey.sav")');
+  assert.equal(gone.ok, false);
+  assert.match(gone.error, /read_sav\(\).*survey\.sav/s);
+  bl.clearFiles();
+});
+
+test("a bridge that answers syncBytes supplies files on demand", async () => {
+  const asked = [];
+  const bl = await session({
+    sync: () => "ERROR:offline test",
+    syncBytes(url) {
+      asked.push(url);
+      return url === "uploads/survey.dta"
+        ? new Uint8Array(fixture("stat_formats/survey_v15.dta"))
+        : `ERROR:no file '${url}' in this workspace`;
+    },
+  });
+  assert.equal(value(bl, 'nrow(read_dta("uploads/survey.dta"))'), "5");
+  const missing = bl.run('read_dta("uploads/other.dta")');
+  assert.equal(missing.ok, false);
+  assert.match(missing.error, /no file 'uploads\/other\.dta' in this workspace/);
+  assert.deepEqual(asked, ["uploads/survey.dta", "uploads/other.dta"]);
+});
+
+test("a page that provides neither says how to hand a file over", async () => {
+  const bl = await session({ sync: () => "ERROR:offline test" });
+  const result = bl.run('read_excel("cohort.xlsx")');
+  assert.equal(result.ok, false);
+  assert.match(result.error, /registerFile/);
+});

@@ -146,13 +146,11 @@ pub(crate) fn read_file_bytes(path: &str, func: &str) -> Result<Vec<u8>> {
     })
 }
 
+/// The browser has no filesystem: the bytes come from the host page (see
+/// `browser_files`).
 #[cfg(target_arch = "wasm32")]
 pub(crate) fn read_file_bytes(path: &str, func: &str) -> Result<Vec<u8>> {
-    Err(BioLangError::runtime(
-        ErrorKind::IOError,
-        format!("{func}(): filesystem read of '{path}' is not available in WASM"),
-        None,
-    ))
+    crate::browser_files::read_registered(path, func)
 }
 
 // ===========================================================================

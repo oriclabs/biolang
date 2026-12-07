@@ -908,6 +908,24 @@
       "metadataQuality": "curated"
     },
     {
+      "name": "atc_level",
+      "signature": "atc_level(code, level) → Str | nil",
+      "category": "clinical",
+      "summary": "Truncate an ATC drug code to a level: 1 \"N\", 2 \"N02\", 3 \"N02B\", 4 \"N02BE\", 5 \"N02BE01\". nil when the code is not ATC or too short.",
+      "parameters": [
+        "code",
+        "level"
+      ],
+      "returnType": "Str | nil",
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 2,
+        "maximum": 2
+      },
+      "metadataQuality": "curated"
+    },
+    {
       "name": "attack_rates",
       "signature": "attack_rates(table, outcome, exposures, options?) → Table",
       "category": "stats",
@@ -980,6 +998,25 @@
         "kind": "exact",
         "minimum": 1,
         "maximum": 1
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "back_calculate",
+      "signature": "back_calculate(fit, responses, options?) → Table",
+      "category": "stats",
+      "summary": "Read unknowns off a fitted standard curve: the concentration giving each response (an ELISA OD, say), with its standard error and interval; nil beyond the plateaus.",
+      "parameters": [
+        "fit",
+        "responses",
+        "options?"
+      ],
+      "returnType": "Table",
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 2,
+        "maximum": 3
       },
       "metadataQuality": "curated"
     },
@@ -2088,6 +2125,24 @@
       "metadataQuality": "curated"
     },
     {
+      "name": "charlson_index",
+      "signature": "charlson_index(codes, options?) → Record | Table",
+      "category": "clinical",
+      "summary": "Charlson comorbidity index from ICD-10 codes (Quan 2005 coding, checked against R's comorbidity). One patient's codes give {score, conditions, ...}; a long table with id and code columns gives one row per patient. weights: \"charlson\" (default), \"quan\" or \"none\".",
+      "parameters": [
+        "codes",
+        "options?"
+      ],
+      "returnType": "Record | Table",
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 1,
+        "maximum": 2
+      },
+      "metadataQuality": "curated"
+    },
+    {
       "name": "chars",
       "signature": "chars(arg1)",
       "category": "runtime",
@@ -2231,14 +2286,14 @@
     },
     {
       "name": "chunk",
-      "signature": "chunk(list, size) → List[List,...]",
+      "signature": "chunk(list, size) → List[List,...] | chunk(seq, size) → List[DNA,...]",
       "category": "list",
       "summary": "BioLang list builtin.",
       "parameters": [
         "list",
         "size"
       ],
-      "returnType": "List[List,...]",
+      "returnType": "List[List,...] | chunk(seq, size) → List[DNA,...]",
       "example": null,
       "arity": {
         "kind": "exact",
@@ -5165,6 +5220,25 @@
       "metadataQuality": "curated"
     },
     {
+      "name": "effective_dose",
+      "signature": "effective_dose(fit, levels, options?) → Table",
+      "category": "stats",
+      "summary": "Doses from a fit_dose_response curve with delta-method standard errors and intervals: ED50, ED90... as percentages of the effect, or {type: \"absolute\"} for response values.",
+      "parameters": [
+        "fit",
+        "levels",
+        "options?"
+      ],
+      "returnType": "Table",
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 2,
+        "maximum": 3
+      },
+      "metadataQuality": "curated"
+    },
+    {
       "name": "eigenvalues",
       "signature": "eigenvalues(arg1)",
       "category": "runtime",
@@ -5191,6 +5265,24 @@
         "opts?"
       ],
       "returnType": "Str (SVG)",
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 1,
+        "maximum": 2
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "elixhauser_index",
+      "signature": "elixhauser_index(codes, options?) → Record | Table",
+      "category": "clinical",
+      "summary": "Elixhauser comorbidities from ICD-10 codes (Quan 2005 coding, checked against R's comorbidity), scored with van Walraven weights (\"vw\", default) or \"none\" to count. Same inputs as charlson_index.",
+      "parameters": [
+        "codes",
+        "options?"
+      ],
+      "returnType": "Record | Table",
       "example": null,
       "arity": {
         "kind": "range",
@@ -6182,6 +6274,25 @@
         "kind": "exact",
         "minimum": 2,
         "maximum": 2
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "fit_dose_response",
+      "signature": "fit_dose_response(doses, responses, options?) → Record",
+      "category": "stats",
+      "summary": "Fit a log-logistic dose-response curve as R's drc does: model \"LL.4\" (default) or \"LL.5\", with {fixed: {c: 0}} to hold parameters. Gives b, c, d, e (the midpoint dose), coefficients with standard errors, rse and ed50.",
+      "parameters": [
+        "doses",
+        "responses",
+        "options?"
+      ],
+      "returnType": "Record",
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 2,
+        "maximum": 3
       },
       "metadataQuality": "curated"
     },
@@ -8264,6 +8375,59 @@
         "options?"
       ],
       "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 1,
+        "maximum": 2
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "icd_chapter",
+      "signature": "icd_chapter(code) → Record | nil",
+      "category": "clinical",
+      "summary": "The ICD-10 chapter of a code: {chapter, roman, title, range}. Covers WHO ICD-10 and ICD-10-CM; nil for codes in no chapter.",
+      "parameters": [
+        "code"
+      ],
+      "returnType": "Record | nil",
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 1,
+        "maximum": 1
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "icd_match",
+      "signature": "icd_match(code, patterns) → Bool",
+      "category": "clinical",
+      "summary": "Case definitions: true when a code falls under any prefix (\"E11\") or range (\"I20-I25\", \"E11.0-E11.5\"). A list of codes gives a list of Bool.",
+      "parameters": [
+        "code",
+        "patterns"
+      ],
+      "returnType": "Bool",
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 2,
+        "maximum": 2
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "icd_normalize",
+      "signature": "icd_normalize(code, options?) → Str | nil",
+      "category": "clinical",
+      "summary": "Clean an ICD-10 code: upper case, no spaces, a dot after the category (\"e119\" becomes \"E11.9\"; {dot: false} gives \"E119\"). nil when it is not ICD-10. Takes a code or a list.",
+      "parameters": [
+        "code",
+        "options?"
+      ],
+      "returnType": "Str | nil",
       "example": null,
       "arity": {
         "kind": "range",
@@ -11120,6 +11284,23 @@
       "metadataQuality": "curated"
     },
     {
+      "name": "max_phred",
+      "signature": "max_phred(arg1)",
+      "category": "runtime",
+      "summary": "Registered BioLang builtin accepting 1 argument(s).",
+      "parameters": [
+        "arg1"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 1,
+        "maximum": 1
+      },
+      "metadataQuality": "runtime"
+    },
+    {
       "name": "mb",
       "signature": "mb(n) → Record{value, unit} (megabases)",
       "category": "bio",
@@ -13881,6 +14062,46 @@
       "metadataQuality": "curated"
     },
     {
+      "name": "power_anova",
+      "signature": "power_anova(k, f, options) → Record",
+      "category": "stats",
+      "summary": "One-way ANOVA with k equal groups and Cohen's f, as R's pwr.anova.test: pass {n: ...} per group for the power, or {power: ...} for n per group.",
+      "parameters": [
+        "k",
+        "f",
+        "options"
+      ],
+      "returnType": "Record",
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 3,
+        "maximum": 3
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "power_cluster",
+      "signature": "power_cluster(delta, sd, cluster_size, icc, options) → Record",
+      "category": "stats",
+      "summary": "Cluster randomised trial comparing means, as CRTSize's n4means: power_cluster(delta, sd, cluster_size, icc, {power: 0.8}) gives clusters per arm, inflated by the design effect; pass {clusters: ...} for the power.",
+      "parameters": [
+        "delta",
+        "sd",
+        "cluster_size",
+        "icc",
+        "options"
+      ],
+      "returnType": "Record",
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 5,
+        "maximum": 5
+      },
+      "metadataQuality": "curated"
+    },
+    {
       "name": "power_prop_test",
       "signature": "power_prop_test(p1, p2, options) → Record",
       "category": "stats",
@@ -13896,6 +14117,24 @@
         "kind": "exact",
         "minimum": 3,
         "maximum": 3
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "power_survival",
+      "signature": "power_survival(hr, options) → Record",
+      "category": "stats",
+      "summary": "Two-arm survival trial by the log-rank test: {power: 0.8} gives the events needed (Schoenfeld, or method: \"freedman\"); add p_event for subjects per arm, or pass events or n_treatment and n_control for the power. ratio is treatment:control.",
+      "parameters": [
+        "hr",
+        "options"
+      ],
+      "returnType": "Record",
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 2,
+        "maximum": 2
       },
       "metadataQuality": "curated"
     },
@@ -13934,6 +14173,25 @@
         "kind": "exact",
         "minimum": 2,
         "maximum": 2
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "predict_dose_response",
+      "signature": "predict_dose_response(fit, doses, options?) → Table",
+      "category": "stats",
+      "summary": "The fitted dose-response curve at given doses, with a confidence interval.",
+      "parameters": [
+        "fit",
+        "doses",
+        "options?"
+      ],
+      "returnType": "Table",
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 2,
+        "maximum": 3
       },
       "metadataQuality": "curated"
     },
@@ -14464,6 +14722,23 @@
         "maximum": null
       },
       "metadataQuality": "runtime"
+    },
+    {
+      "name": "pzfx_tables",
+      "signature": "pzfx_tables(path) → List[Str]",
+      "category": "table",
+      "summary": "The titles of the tables in a GraphPad Prism .pzfx file.",
+      "parameters": [
+        "path"
+      ],
+      "returnType": "List[Str]",
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 1,
+        "maximum": 1
+      },
+      "metadataQuality": "curated"
     },
     {
       "name": "qbeta",
@@ -15470,6 +15745,25 @@
         "maximum": 1
       },
       "metadataQuality": "runtime"
+    },
+    {
+      "name": "read_pzfx",
+      "signature": "read_pzfx(path, table?, options?) → Table",
+      "category": "table",
+      "summary": "Read one table of a GraphPad Prism .pzfx file, by number (default 1) or title, as R's pzfx does: replicate and mean/SD/N subcolumns become Title_1, Title_MEAN, ... Excluded cells are nil; {strike: \"keep\"} keeps them.",
+      "parameters": [
+        "path",
+        "table?",
+        "options?"
+      ],
+      "returnType": "Table",
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 1,
+        "maximum": 3
+      },
+      "metadataQuality": "curated"
     },
     {
       "name": "read_quality_dist",
@@ -17934,6 +18228,24 @@
       "metadataQuality": "curated"
     },
     {
+      "name": "spatial_gearysc",
+      "signature": "spatial_gearysc(expression, edges) → Float",
+      "category": "singlecell",
+      "summary": "Geary's C over the same neighbour table as spatial_moransi: below 1 neighbouring spots are alike, above 1 they differ. NaN when the values do not vary.",
+      "parameters": [
+        "expression",
+        "edges"
+      ],
+      "returnType": "Float",
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 2,
+        "maximum": 2
+      },
+      "metadataQuality": "curated"
+    },
+    {
       "name": "spatial_moransi",
       "signature": "spatial_moransi(expression, edges) → Float",
       "category": "singlecell",
@@ -19517,7 +19829,7 @@
       "name": "table",
       "signature": "table(records) → Table",
       "category": "table",
-      "summary": "Make a table from a list of records, or from a record of columns. Columns are ordered by name, not as written.",
+      "summary": "Make a table from a list of records, or from a record of columns. Columns keep the order they were written in.",
       "parameters": [
         "records"
       ],
@@ -20124,7 +20436,7 @@
       "name": "to_table",
       "signature": "to_table(records) → Table",
       "category": "table",
-      "summary": "Alias of `table`. Make a table from a list of records, or from a record of columns. Columns are ordered by name, not as written.",
+      "summary": "Alias of `table`. Make a table from a list of records, or from a record of columns. Columns keep the order they were written in.",
       "parameters": [
         "records"
       ],

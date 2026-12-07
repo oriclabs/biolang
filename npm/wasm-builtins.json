@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "count": 907,
+  "count": 1022,
   "builtins": [
     {
       "name": "abs",
@@ -21,6 +21,18 @@
     {
       "name": "add_node",
       "arity": "Range(2, 3)"
+    },
+    {
+      "name": "age_group",
+      "arity": "Range(2, 3)"
+    },
+    {
+      "name": "age_standardize",
+      "arity": "Range(3, 5)"
+    },
+    {
+      "name": "aic",
+      "arity": "Exact(2)"
     },
     {
       "name": "align",
@@ -71,12 +83,24 @@
       "arity": "Range(1, 2)"
     },
     {
+      "name": "anova_rm",
+      "arity": "Exact(1)"
+    },
+    {
+      "name": "anova_two_way",
+      "arity": "Range(3, 4)"
+    },
+    {
       "name": "anti_join",
       "arity": "Exact(3)"
     },
     {
       "name": "any",
       "arity": "Exact(2)"
+    },
+    {
+      "name": "apply_missing",
+      "arity": "Exact(1)"
     },
     {
       "name": "argmax",
@@ -159,6 +183,18 @@
       "arity": "Exact(2)"
     },
     {
+      "name": "atc_level",
+      "arity": "Exact(2)"
+    },
+    {
+      "name": "attack_rates",
+      "arity": "Range(3, 4)"
+    },
+    {
+      "name": "attributable_risk",
+      "arity": "Range(4, 5)"
+    },
+    {
       "name": "auc_response",
       "arity": "Exact(2)"
     },
@@ -167,12 +203,20 @@
       "arity": "Exact(1)"
     },
     {
+      "name": "back_calculate",
+      "arity": "Range(2, 3)"
+    },
+    {
       "name": "backbone_angles",
       "arity": "Exact(1)"
     },
     {
       "name": "bar_chart",
       "arity": "Range(1, 2)"
+    },
+    {
+      "name": "bartlett_test",
+      "arity": "Exact(1)"
     },
     {
       "name": "base_counts",
@@ -227,6 +271,10 @@
       "arity": "Exact(1)"
     },
     {
+      "name": "bic",
+      "arity": "Exact(3)"
+    },
+    {
       "name": "binary_search",
       "arity": "Exact(2)"
     },
@@ -237,6 +285,10 @@
     {
       "name": "bio_join",
       "arity": "Range(2, 4)"
+    },
+    {
+      "name": "bland_altman",
+      "arity": "Range(2, 3)"
     },
     {
       "name": "blast",
@@ -331,6 +383,10 @@
       "arity": "Exact(2)"
     },
     {
+      "name": "charlson_index",
+      "arity": "Range(1, 2)"
+    },
+    {
       "name": "chars",
       "arity": "Exact(1)"
     },
@@ -399,6 +455,10 @@
       "arity": "Range(1, 2)"
     },
     {
+      "name": "cmdscale",
+      "arity": "Range(1, 2)"
+    },
+    {
       "name": "cn_call",
       "arity": "Exact(2)"
     },
@@ -415,8 +475,16 @@
       "arity": "Exact(1)"
     },
     {
+      "name": "codebook",
+      "arity": "Exact(1)"
+    },
+    {
       "name": "codon_usage",
       "arity": "Exact(1)"
+    },
+    {
+      "name": "cohen_kappa",
+      "arity": "Range(2, 3)"
     },
     {
       "name": "col",
@@ -433,6 +501,10 @@
     {
       "name": "col_means",
       "arity": "Exact(1)"
+    },
+    {
+      "name": "col_meta",
+      "arity": "Exact(2)"
     },
     {
       "name": "col_min",
@@ -481,6 +553,10 @@
     {
       "name": "concat",
       "arity": "AtLeast(2)"
+    },
+    {
+      "name": "confusion_matrix",
+      "arity": "Exact(2)"
     },
     {
       "name": "connected_components",
@@ -612,15 +688,15 @@
     },
     {
       "name": "cummax",
-      "arity": "Exact(2)"
+      "arity": "Range(2, 3)"
     },
     {
       "name": "cummin",
-      "arity": "Exact(2)"
+      "arity": "Range(2, 3)"
     },
     {
       "name": "cumsum",
-      "arity": "Range(1, 2)"
+      "arity": "Range(1, 3)"
     },
     {
       "name": "cumsum_col",
@@ -629,6 +705,10 @@
     {
       "name": "cut",
       "arity": "Exact(3)"
+    },
+    {
+      "name": "cv",
+      "arity": "Exact(1)"
     },
     {
       "name": "cwd",
@@ -659,8 +739,16 @@
       "arity": "Exact(1)"
     },
     {
+      "name": "dbeta",
+      "arity": "Exact(3)"
+    },
+    {
       "name": "dbinom",
       "arity": "Exact(3)"
+    },
+    {
+      "name": "dchisq",
+      "arity": "Exact(2)"
     },
     {
       "name": "de_bruijn_graph",
@@ -669,6 +757,10 @@
     {
       "name": "debug",
       "arity": "Exact(1)"
+    },
+    {
+      "name": "decode_labels",
+      "arity": "Range(1, 2)"
     },
     {
       "name": "deconvolve",
@@ -715,8 +807,28 @@
       "arity": "Range(1, 2)"
     },
     {
+      "name": "df",
+      "arity": "Exact(3)"
+    },
+    {
+      "name": "dgamma",
+      "arity": "Range(2, 3)"
+    },
+    {
+      "name": "dgeom",
+      "arity": "Exact(2)"
+    },
+    {
+      "name": "dhyper",
+      "arity": "Exact(4)"
+    },
+    {
       "name": "diag",
       "arity": "Exact(1)"
+    },
+    {
+      "name": "diagnostic_accuracy",
+      "arity": "Range(4, 5)"
     },
     {
       "name": "die",
@@ -759,12 +871,20 @@
       "arity": "Range(1, 2)"
     },
     {
+      "name": "dlnorm",
+      "arity": "Range(1, 3)"
+    },
+    {
       "name": "dmr_find",
       "arity": "Range(3, 4)"
     },
     {
       "name": "dna",
       "arity": "Exact(1)"
+    },
+    {
+      "name": "dnbinom",
+      "arity": "Exact(3)"
     },
     {
       "name": "dnorm",
@@ -811,8 +931,20 @@
       "arity": "Range(1, 2)"
     },
     {
+      "name": "dt",
+      "arity": "Exact(2)"
+    },
+    {
       "name": "dunif",
       "arity": "Range(1, 3)"
+    },
+    {
+      "name": "dunn_test",
+      "arity": "Range(1, 2)"
+    },
+    {
+      "name": "dweibull",
+      "arity": "Range(2, 3)"
     },
     {
       "name": "each",
@@ -839,11 +971,19 @@
       "arity": "Exact(2)"
     },
     {
+      "name": "effective_dose",
+      "arity": "Range(2, 3)"
+    },
+    {
       "name": "eigenvalues",
       "arity": "Exact(1)"
     },
     {
       "name": "elbow_plot",
+      "arity": "Range(1, 2)"
+    },
+    {
+      "name": "elixhauser_index",
       "arity": "Range(1, 2)"
     },
     {
@@ -865,6 +1005,14 @@
     {
       "name": "env",
       "arity": "Exact(1)"
+    },
+    {
+      "name": "epi_curve",
+      "arity": "Range(2, 3)"
+    },
+    {
+      "name": "epi_week",
+      "arity": "Range(1, 2)"
     },
     {
       "name": "epigenetic_age",
@@ -901,6 +1049,10 @@
     {
       "name": "event_timeline_plot",
       "arity": "Range(1, 2)"
+    },
+    {
+      "name": "excel_sheets",
+      "arity": "Exact(1)"
     },
     {
       "name": "exit",
@@ -995,6 +1147,14 @@
       "arity": "Range(4, 5)"
     },
     {
+      "name": "fit_distribution",
+      "arity": "Exact(2)"
+    },
+    {
+      "name": "fit_dose_response",
+      "arity": "Range(2, 3)"
+    },
+    {
       "name": "fit_ic50",
       "arity": "Exact(2)"
     },
@@ -1039,6 +1199,10 @@
       "arity": "Exact(1)"
     },
     {
+      "name": "friedman_test",
+      "arity": "Exact(1)"
+    },
+    {
       "name": "frip_score",
       "arity": "Exact(3)"
     },
@@ -1068,7 +1232,7 @@
     },
     {
       "name": "gc_content",
-      "arity": "Exact(1)"
+      "arity": "Range(1, 2)"
     },
     {
       "name": "gc_per_read",
@@ -1129,6 +1293,10 @@
     {
       "name": "genorm_stability",
       "arity": "Exact(2)"
+    },
+    {
+      "name": "geometric_mean",
+      "arity": "Exact(1)"
     },
     {
       "name": "glimpse",
@@ -1201,6 +1369,10 @@
     {
       "name": "hardy_weinberg",
       "arity": "Exact(3)"
+    },
+    {
+      "name": "harmonic_mean",
+      "arity": "Exact(1)"
     },
     {
       "name": "harmony_integrate",
@@ -1299,8 +1471,28 @@
       "arity": "Exact(3)"
     },
     {
+      "name": "hotelling_t2",
+      "arity": "Exact(2)"
+    },
+    {
       "name": "hwe_test",
       "arity": "Exact(3)"
+    },
+    {
+      "name": "icc",
+      "arity": "Range(1, 2)"
+    },
+    {
+      "name": "icd_chapter",
+      "arity": "Exact(1)"
+    },
+    {
+      "name": "icd_match",
+      "arity": "Exact(2)"
+    },
+    {
+      "name": "icd_normalize",
+      "arity": "Range(1, 2)"
     },
     {
       "name": "ice_normalize",
@@ -1313,6 +1505,10 @@
     {
       "name": "impute_minvalue",
       "arity": "Range(1, 2)"
+    },
+    {
+      "name": "incidence_rate",
+      "arity": "Range(2, 4)"
     },
     {
       "name": "index_of",
@@ -1356,6 +1552,10 @@
     },
     {
       "name": "inverse",
+      "arity": "Exact(1)"
+    },
+    {
+      "name": "iqr",
       "arity": "Exact(1)"
     },
     {
@@ -1564,7 +1764,7 @@
     },
     {
       "name": "kaplan_meier",
-      "arity": "Range(1, 2)"
+      "arity": "Range(1, 3)"
     },
     {
       "name": "kb",
@@ -1572,11 +1772,15 @@
     },
     {
       "name": "kendall",
-      "arity": "Exact(2)"
+      "arity": "Range(2, 3)"
     },
     {
       "name": "keys",
       "arity": "Exact(1)"
+    },
+    {
+      "name": "kfold",
+      "arity": "Exact(2)"
     },
     {
       "name": "kmeans",
@@ -1631,8 +1835,12 @@
       "arity": "Exact(2)"
     },
     {
+      "name": "kurtosis",
+      "arity": "Range(1, 2)"
+    },
+    {
       "name": "lag",
-      "arity": "Range(2, 3)"
+      "arity": "Range(2, 4)"
     },
     {
       "name": "lambda_gc",
@@ -1663,8 +1871,16 @@
       "arity": "Exact(2)"
     },
     {
-      "name": "lead",
+      "name": "lda",
       "arity": "Range(2, 3)"
+    },
+    {
+      "name": "lda_predict",
+      "arity": "Exact(2)"
+    },
+    {
+      "name": "lead",
+      "arity": "Range(2, 4)"
     },
     {
       "name": "left_join",
@@ -1685,6 +1901,10 @@
     {
       "name": "len",
       "arity": "Exact(1)"
+    },
+    {
+      "name": "levene_test",
+      "arity": "Range(1, 2)"
     },
     {
       "name": "lfc_guides",
@@ -1748,7 +1968,7 @@
     },
     {
       "name": "log2_ratios",
-      "arity": "Exact(2)"
+      "arity": "Range(2, 3)"
     },
     {
       "name": "log2_transform",
@@ -1787,8 +2007,16 @@
       "arity": "Range(1, 2)"
     },
     {
+      "name": "mad",
+      "arity": "Range(1, 2)"
+    },
+    {
       "name": "mageck_score",
       "arity": "Exact(3)"
+    },
+    {
+      "name": "mahalanobis",
+      "arity": "Range(1, 3)"
     },
     {
       "name": "manhattan",
@@ -1797,6 +2025,10 @@
     {
       "name": "manhattan_data",
       "arity": "Exact(1)"
+    },
+    {
+      "name": "mantel_haenszel",
+      "arity": "Range(1, 2)"
     },
     {
       "name": "map",
@@ -1851,8 +2083,16 @@
       "arity": "AtLeast(1)"
     },
     {
+      "name": "max_phred",
+      "arity": "Exact(1)"
+    },
+    {
       "name": "mb",
       "arity": "Exact(1)"
+    },
+    {
+      "name": "mcnemar_test",
+      "arity": "Range(1, 2)"
     },
     {
       "name": "md5",
@@ -2031,6 +2271,10 @@
       "arity": "Exact(1)"
     },
     {
+      "name": "nls",
+      "arity": "Range(4, 5)"
+    },
+    {
       "name": "nnls",
       "arity": "Exact(2)"
     },
@@ -2113,6 +2357,10 @@
     {
       "name": "nw_to_distance_matrix",
       "arity": "Exact(1)"
+    },
+    {
+      "name": "odds_ratio",
+      "arity": "Range(4, 5)"
     },
     {
       "name": "ode_solve",
@@ -2203,6 +2451,10 @@
       "arity": "Exact(3)"
     },
     {
+      "name": "pbeta",
+      "arity": "Exact(3)"
+    },
+    {
       "name": "pbinom",
       "arity": "Exact(3)"
     },
@@ -2213,6 +2465,10 @@
     {
       "name": "pca_plot",
       "arity": "Range(1, 2)"
+    },
+    {
+      "name": "pchisq",
+      "arity": "Exact(2)"
     },
     {
       "name": "pcr_efficiency",
@@ -2255,8 +2511,24 @@
       "arity": "Range(1, 2)"
     },
     {
+      "name": "pf",
+      "arity": "Exact(3)"
+    },
+    {
+      "name": "pgamma",
+      "arity": "Range(2, 3)"
+    },
+    {
+      "name": "pgeom",
+      "arity": "Exact(2)"
+    },
+    {
       "name": "phylo_tree",
       "arity": "Range(1, 2)"
+    },
+    {
+      "name": "phyper",
+      "arity": "Exact(4)"
     },
     {
       "name": "pi",
@@ -2279,6 +2551,10 @@
       "arity": "Exact(3)"
     },
     {
+      "name": "plnorm",
+      "arity": "Range(1, 3)"
+    },
+    {
       "name": "plot",
       "arity": "Range(1, 2)"
     },
@@ -2289,6 +2565,10 @@
     {
       "name": "plot_spec",
       "arity": "Range(1, 2)"
+    },
+    {
+      "name": "pnbinom",
+      "arity": "Exact(3)"
     },
     {
       "name": "pnorm",
@@ -2307,8 +2587,20 @@
       "arity": "Range(2, 4)"
     },
     {
+      "name": "power_anova",
+      "arity": "Exact(3)"
+    },
+    {
+      "name": "power_cluster",
+      "arity": "Exact(5)"
+    },
+    {
       "name": "power_prop_test",
       "arity": "Exact(3)"
+    },
+    {
+      "name": "power_survival",
+      "arity": "Exact(2)"
     },
     {
       "name": "power_t_test",
@@ -2317,6 +2609,10 @@
     {
       "name": "ppois",
       "arity": "Exact(2)"
+    },
+    {
+      "name": "predict_dose_response",
+      "arity": "Range(2, 3)"
     },
     {
       "name": "predictive_compare",
@@ -2337,6 +2633,10 @@
     {
       "name": "predictive_train",
       "arity": "Range(1, 2)"
+    },
+    {
+      "name": "prevalence",
+      "arity": "Range(2, 4)"
     },
     {
       "name": "primer_design",
@@ -2372,7 +2672,7 @@
     },
     {
       "name": "protein_ttest",
-      "arity": "Exact(3)"
+      "arity": "Range(3, 4)"
     },
     {
       "name": "provenance",
@@ -2387,12 +2687,20 @@
       "arity": "Exact(3)"
     },
     {
+      "name": "pt",
+      "arity": "Exact(2)"
+    },
+    {
       "name": "punif",
       "arity": "Range(1, 3)"
     },
     {
       "name": "push",
       "arity": "Exact(2)"
+    },
+    {
+      "name": "pweibull",
+      "arity": "Range(2, 3)"
     },
     {
       "name": "pwm",
@@ -2407,12 +2715,48 @@
       "arity": "Range(2, 3)"
     },
     {
+      "name": "pzfx_tables",
+      "arity": "Exact(1)"
+    },
+    {
+      "name": "qbeta",
+      "arity": "Exact(3)"
+    },
+    {
+      "name": "qbinom",
+      "arity": "Exact(3)"
+    },
+    {
       "name": "qc_report",
       "arity": "Exact(1)"
     },
     {
+      "name": "qchisq",
+      "arity": "Exact(2)"
+    },
+    {
+      "name": "qexp",
+      "arity": "Range(1, 2)"
+    },
+    {
+      "name": "qf",
+      "arity": "Exact(3)"
+    },
+    {
+      "name": "qgamma",
+      "arity": "Range(2, 3)"
+    },
+    {
+      "name": "qlnorm",
+      "arity": "Range(1, 3)"
+    },
+    {
       "name": "qnorm",
       "arity": "Range(1, 3)"
+    },
+    {
+      "name": "qpois",
+      "arity": "Exact(2)"
     },
     {
       "name": "qq_data",
@@ -2421,6 +2765,10 @@
     {
       "name": "qq_plot",
       "arity": "Range(1, 2)"
+    },
+    {
+      "name": "qt",
+      "arity": "Exact(2)"
     },
     {
       "name": "quality_filter",
@@ -2451,6 +2799,14 @@
       "arity": "Range(4, 4)"
     },
     {
+      "name": "qunif",
+      "arity": "Range(1, 3)"
+    },
+    {
+      "name": "qweibull",
+      "arity": "Range(2, 3)"
+    },
+    {
       "name": "rainfall",
       "arity": "Range(1, 2)"
     },
@@ -2468,7 +2824,7 @@
     },
     {
       "name": "rank",
-      "arity": "Range(1, 2)"
+      "arity": "Range(1, 3)"
     },
     {
       "name": "rank_col",
@@ -2479,8 +2835,16 @@
       "arity": "Exact(2)"
     },
     {
+      "name": "rbeta",
+      "arity": "Exact(3)"
+    },
+    {
       "name": "rbinom",
       "arity": "Exact(3)"
+    },
+    {
+      "name": "rchisq",
+      "arity": "Exact(2)"
     },
     {
       "name": "read_10x",
@@ -2496,6 +2860,14 @@
     },
     {
       "name": "read_csv",
+      "arity": "Range(1, 2)"
+    },
+    {
+      "name": "read_dta",
+      "arity": "Exact(1)"
+    },
+    {
+      "name": "read_excel",
       "arity": "Range(1, 2)"
     },
     {
@@ -2527,7 +2899,15 @@
       "arity": "Exact(1)"
     },
     {
+      "name": "read_pzfx",
+      "arity": "Range(1, 3)"
+    },
+    {
       "name": "read_quality_dist",
+      "arity": "Exact(1)"
+    },
+    {
+      "name": "read_sav",
       "arity": "Exact(1)"
     },
     {
@@ -2639,8 +3019,24 @@
       "arity": "Exact(1)"
     },
     {
+      "name": "rexp",
+      "arity": "Range(1, 2)"
+    },
+    {
+      "name": "rgamma",
+      "arity": "Range(2, 3)"
+    },
+    {
       "name": "right_join",
       "arity": "Exact(3)"
+    },
+    {
+      "name": "risk_ratio",
+      "arity": "Range(4, 5)"
+    },
+    {
+      "name": "rlnorm",
+      "arity": "Range(1, 3)"
     },
     {
       "name": "rmsd",
@@ -2660,11 +3056,11 @@
     },
     {
       "name": "rolling_mean",
-      "arity": "Exact(3)"
+      "arity": "Range(3, 4)"
     },
     {
       "name": "rolling_sum",
-      "arity": "Exact(3)"
+      "arity": "Range(3, 4)"
     },
     {
       "name": "round",
@@ -2680,7 +3076,7 @@
     },
     {
       "name": "row_number",
-      "arity": "Exact(1)"
+      "arity": "Range(1, 2)"
     },
     {
       "name": "row_sums",
@@ -2697,6 +3093,14 @@
     {
       "name": "run_param",
       "arity": "Range(1, 2)"
+    },
+    {
+      "name": "runif",
+      "arity": "Range(1, 3)"
+    },
+    {
+      "name": "rweibull",
+      "arity": "Range(2, 3)"
     },
     {
       "name": "sample",
@@ -2843,8 +3247,28 @@
       "arity": "Exact(1)"
     },
     {
+      "name": "set_dataset_label",
+      "arity": "Exact(2)"
+    },
+    {
+      "name": "set_measure",
+      "arity": "Exact(3)"
+    },
+    {
+      "name": "set_missing",
+      "arity": "Exact(3)"
+    },
+    {
       "name": "set_seed",
       "arity": "Exact(1)"
+    },
+    {
+      "name": "set_value_labels",
+      "arity": "Exact(3)"
+    },
+    {
+      "name": "set_var_label",
+      "arity": "Range(2, 3)"
     },
     {
       "name": "sha1",
@@ -2856,6 +3280,10 @@
     },
     {
       "name": "sha512",
+      "arity": "Exact(1)"
+    },
+    {
+      "name": "shapiro_wilk",
       "arity": "Exact(1)"
     },
     {
@@ -2889,6 +3317,10 @@
     {
       "name": "sketch_dist",
       "arity": "Exact(2)"
+    },
+    {
+      "name": "skewness",
+      "arity": "Range(1, 2)"
     },
     {
       "name": "slice",
@@ -2935,6 +3367,10 @@
       "arity": "Exact(1)"
     },
     {
+      "name": "spatial_gearysc",
+      "arity": "Exact(2)"
+    },
+    {
       "name": "spatial_moransi",
       "arity": "Exact(2)"
     },
@@ -2944,7 +3380,7 @@
     },
     {
       "name": "spearman",
-      "arity": "Exact(2)"
+      "arity": "Range(2, 3)"
     },
     {
       "name": "spectrum_convolution",
@@ -3215,6 +3651,14 @@
       "arity": "Exact(1)"
     },
     {
+      "name": "survey_mean",
+      "arity": "Range(2, 3)"
+    },
+    {
+      "name": "survey_prop",
+      "arity": "Range(2, 3)"
+    },
+    {
       "name": "svd",
       "arity": "Exact(1)"
     },
@@ -3251,6 +3695,10 @@
       "arity": "Exact(1)"
     },
     {
+      "name": "table1",
+      "arity": "Range(2, 3)"
+    },
+    {
       "name": "tad_boundaries",
       "arity": "Exact(2)"
     },
@@ -3280,10 +3728,6 @@
     },
     {
       "name": "taxonomic_collapse",
-      "arity": "Exact(2)"
-    },
-    {
-      "name": "tee",
       "arity": "Exact(2)"
     },
     {
@@ -3320,6 +3764,10 @@
     },
     {
       "name": "to_markdown",
+      "arity": "Exact(1)"
+    },
+    {
+      "name": "to_newick",
       "arity": "Exact(1)"
     },
     {
@@ -3397,6 +3845,10 @@
     {
       "name": "trim_right",
       "arity": "Exact(1)"
+    },
+    {
+      "name": "trimmed_mean",
+      "arity": "Exact(2)"
     },
     {
       "name": "try_call",
@@ -3520,7 +3972,7 @@
     },
     {
       "name": "variant_summary",
-      "arity": "Exact(1)"
+      "arity": "Range(1, 2)"
     },
     {
       "name": "variant_type",
@@ -3560,7 +4012,7 @@
     },
     {
       "name": "vj_usage",
-      "arity": "Exact(1)"
+      "arity": "Range(1, 2)"
     },
     {
       "name": "volcano",
@@ -3603,6 +4055,10 @@
       "arity": "Range(2, 3)"
     },
     {
+      "name": "winsorize",
+      "arity": "Exact(2)"
+    },
+    {
       "name": "with_provenance",
       "arity": "Exact(2)"
     },
@@ -3612,6 +4068,10 @@
     },
     {
       "name": "write_csv",
+      "arity": "Range(2, 3)"
+    },
+    {
+      "name": "write_excel",
       "arity": "Range(2, 3)"
     },
     {

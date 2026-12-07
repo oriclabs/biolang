@@ -19,6 +19,7 @@ pub mod env;
 pub mod epi;
 pub mod medcode;
 pub mod dose_response;
+pub mod browser_files;
 pub mod excel;
 pub mod glm_fit;
 pub mod gpu;

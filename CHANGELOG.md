@@ -11,6 +11,13 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **SPSS, Stata, Excel and Prism files in the browser.** The browser build reads `.sav`,
+  `.dta`, `.xlsx`/`.xls`/`.ods` and `.pzfx` files that the page hands over: the JavaScript
+  SDK's `registerFile(path, bytes)` (with `unregisterFile` and `clearFiles`), or a bridge
+  that answers `syncBytes` (the Node SDK reads the disk; the browser SDK takes
+  `fetchBytesSync`). Reading spreadsheets adds 0.4 MB to the gzipped module; writing them
+  stays native-only and says so.
+
 - **GraphPad Prism files and drc-grade curve fitting.** `read_pzfx` and `pzfx_tables` read
   Prism's `.pzfx` tables as R's pzfx package does (replicates, mean/SD/N columns, row
   titles, excluded cells). `fit_dose_response` fits LL.4 and LL.5 log-logistic curves as
@@ -121,6 +128,13 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **The browser build compiles again.** `write_excel` used the spreadsheet writer in builds
+  without it.
+- **`++` in transpiled JavaScript.** `a ++ b` between two variables became JavaScript's
+  `a + b`, which joins two arrays into a string. It now calls the SDK's `concatValues`,
+  with BioLang's meaning.
+- **`keywords()` in the JavaScript SDK** wraps the browser build's `list_keywords`, which
+  had no SDK method.
 - **Web pages are no longer cached as API data.** A maintenance or login page served with
   status 200 (sometimes labelled as plain text by a proxy) was cached and replayed for a
   day. Such an answer is now an error saying what came back. FASTA from NCBI and UniProt

@@ -11,6 +11,7 @@ import { version } from "./version.js";
 
 function createBridge(options) {
   const custom = options.fetchSync;
+  const customBytes = options.fetchBytesSync;
   globalThis.window ??= globalThis;
   globalThis.__blFiles ??= {};
   const bridge = {
@@ -39,14 +40,49 @@ function createBridge(options) {
         return "ERROR:" + String(error?.message ?? error);
       }
     },
+    // Binary files (.sav, .dta, .xlsx, .pzfx) that were not handed over with
+    // registerFile. A host can supply `fetchBytesSync`; otherwise this is a
+    // synchronous request read as raw bytes.
+    syncBytes(url) {
+      if (customBytes) {
+        try {
+          return customBytes(url);
+        } catch (error) {
+          return "ERROR:" + String(error?.message ?? error);
+        }
+      }
+      try {
+        if (typeof XMLHttpRequest === "undefined") {
+          return "ERROR:'" + url + "' has not been provided; hand it over with registerFile";
+        }
+        const request = new XMLHttpRequest();
+        request.open("GET", url, false);
+        // A synchronous request cannot ask for an ArrayBuffer; this charset
+        // keeps every byte as one character below 0x100.
+        request.overrideMimeType("text/plain; charset=x-user-defined");
+        request.send(null);
+        if (request.status < 200 || request.status >= 300) {
+          return "ERROR:" + request.status + " for " + url;
+        }
+        const text = request.responseText;
+        const bytes = new Uint8Array(text.length);
+        for (let i = 0; i < text.length; i += 1) bytes[i] = text.charCodeAt(i) & 0xff;
+        return bytes;
+      } catch (error) {
+        return "ERROR:" + String(error?.message ?? error);
+      }
+    },
   };
   return () => { globalThis.__blFetch = bridge; };
 }
 
 export class BioLang extends BioLangSession {
   /**
-   * @param {{ fetchSync?: (url: string) => string }} [options]
-   *   fetchSync  synchronous reader for file and URL access
+   * @param {{ fetchSync?: (url: string) => string,
+   *           fetchBytesSync?: (url: string) => Uint8Array | string }} [options]
+   *   fetchSync       synchronous reader for file and URL access
+   *   fetchBytesSync  synchronous reader for binary files (.sav, .dta, .xlsx,
+   *                   .pzfx); or hand them over with registerFile
    */
   static async create(options = {}) {
     const activateBridge = createBridge(options);

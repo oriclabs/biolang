@@ -856,6 +856,17 @@ fn emit_direct_value(expr: &Spanned<Expr>, locals: &HashSet<String>) -> Result<S
             emit_direct_value(left, locals)?,
             emit_direct_value(right, locals)?
         ),
+        // JavaScript's `+` joins two arrays into a string; `++` keeps
+        // BioLang's meaning (lists, strings, same-kind sequences).
+        Expr::Binary {
+            op: BinaryOp::Concat,
+            left,
+            right,
+        } => format!(
+            "bl.concatValues({}, {})",
+            emit_direct_value(left, locals)?,
+            emit_direct_value(right, locals)?
+        ),
         Expr::Binary {
             op: BinaryOp::Eq,
             left,
@@ -1932,6 +1943,18 @@ fn indent_join_with_comments(
 #[cfg(test)]
 mod tests {
     use super::transpile;
+
+    /// JavaScript's `+` on two arrays joins them into a string, so `++`
+    /// between two variables must not become `+`.
+    #[test]
+    fn concatenation_of_two_values_keeps_biolang_semantics() {
+        let js = transpile("let a = [1]\nlet b = [2]\nlet c = a ++ b ++ a").unwrap();
+        assert!(
+            js.contains("bl.concatValues(bl.concatValues(a, b), a)"),
+            "{js}"
+        );
+        assert!(!js.contains("(a + b)"), "{js}");
+    }
 
     #[test]
     fn emits_direct_javascript_without_embedding_source() {

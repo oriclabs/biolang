@@ -45,6 +45,17 @@ function createBridge(options) {
         return "ERROR:" + String(error?.message ?? error);
       }
     },
+    // Binary files (.sav, .dta, .xlsx, .pzfx) from the local disk.
+    syncBytes(url) {
+      if (/^https?:\/\//.test(url)) {
+        return "ERROR:binary files are read from disk; download '" + url + "' first";
+      }
+      try {
+        return new Uint8Array(fs.readFileSync(path.resolve(cwd, url)));
+      } catch (error) {
+        return "ERROR:" + String(error?.message ?? error);
+      }
+    },
   };
   return () => { globalThis.__blFetch = bridge; };
 }

@@ -78,6 +78,11 @@ test("generated JavaScript executes through the shipped WASM interpreter", async
   assert.deepEqual([...directTable].map(row => row.name), ["Alice", "Bob"]);
   assert.deepEqual(directTable.name, ["Alice", "Bob"]);
   assert.deepEqual(session.addValues(["a"], ["b"]), ["a", "b"]);
+  // BioLang's ++: lists, strings and same-kind sequences; nothing else.
+  assert.deepEqual(session.concatValues([1, 2], [3]), [1, 2, 3]);
+  assert.equal(session.concatValues("AT", "GC"), "ATGC");
+  assert.throws(() => session.concatValues(1, 2), /cannot concatenate/);
+  assert.throws(() => session.concatValues([1], "x"), /cannot concatenate/);
   assert.equal(session.equalValues([1, { value: 2 }], [1, { value: 2 }]), true);
   assert.equal(session.indexValue(["a", "b"], -1), "b");
   assert.equal(session.indexValue("ATGC", -1), "C");

@@ -10,7 +10,9 @@ description = "Tree-walking interpreter with 1000+ builtins for BioLang"
 [features]
 default = ["native", "gpu"]
 zlib = ["dep:flate2"]
-excel = ["dep:calamine", "dep:rust_xlsxwriter"]
+# Reading spreadsheets alone (the browser build); `excel` adds writing.
+excel-read = ["dep:calamine"]
+excel = ["excel-read", "dep:rust_xlsxwriter"]
 native = ["zlib", "excel", "dep:bl-refs", "dep:zip", "dep:glob", "dep:ureq", "dep:bl-bio", "dep:bl-apis", "dep:suppaftp", "dep:toml", "dep:dirs", "dep:rusqlite", "dep:parquet", "dep:pdf-extract", "dep:lz4_flex", "dep:ruzstd", "dep:resvg"]
 gpu = ["dep:wgpu", "dep:pollster", "dep:bytemuck"]
 bytecode = ["dep:bl-compiler", "dep:bl-jit"]

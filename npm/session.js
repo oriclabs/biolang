@@ -70,9 +70,13 @@ export const WASM_API_COVERAGE = Object.freeze({
   language_diagnostics: "BioLangSession.diagnostics",
   language_signature: "BioLangSession.signature",
   list_builtins: "BioLangSession.builtins/supports",
+  list_keywords: "BioLangSession.keywords",
   list_variables: "BioLangSession.variables",
   qc_metrics: "BioLangSession.qcMetrics",
   register_module: "BioLangSession.registerModule",
+  register_file: "BioLangSession.registerFile",
+  unregister_file: "BioLangSession.unregisterFile",
+  clear_files: "BioLangSession.clearFiles",
   reset: "BioLangSession.reset",
   runtime_version: "BioLangSession.runtimeVersion",
   tokenize: "BioLangSession.tokenize",
@@ -318,6 +322,18 @@ export class BioLangSession {
     throw new TypeError(`cannot add ${directValueType(left)} and ${directValueType(right)}`);
   }
 
+  /** BioLang's `++`: two lists, two strings, or two sequences of one kind. */
+  concatValues(left, right) {
+    if (Array.isArray(left) && Array.isArray(right)) return left.concat(right);
+    if (typeof left === "string" && typeof right === "string") return left + right;
+    if (left instanceof BioSequenceValue && right instanceof BioSequenceValue && left.kind === right.kind) {
+      return new BioSequenceValue(left.kind, left.data + right.data);
+    }
+    throw new TypeError(
+      `cannot concatenate ${directValueType(left)} and ${directValueType(right)} (++ requires matching types)`,
+    );
+  }
+
   /** Preserve structural BioLang equality rather than JavaScript identity. */
   equalValues(left, right) {
     return equalDirectValues(left, right);
@@ -503,6 +519,25 @@ export class BioLangSession {
     this.#call(() => this.#session.register_module(path, source));
   }
 
+  /**
+   * Make a file readable at `path` by readers that need bytes (read_sav,
+   * read_dta, read_excel, excel_sheets, read_pzfx). There is no filesystem in
+   * the browser; this is how a page hands over an uploaded file. Files are
+   * shared by every session of this module.
+   */
+  registerFile(path, bytes) {
+    const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    this.#call(() => this.#wasm.register_file(path, data));
+  }
+
+  unregisterFile(path) {
+    this.#call(() => this.#wasm.unregister_file(path));
+  }
+
+  clearFiles() {
+    this.#call(() => this.#wasm.clear_files());
+  }
+
   runtimeVersion() {
     return typeof this.#wasm.runtime_version === "function"
       ? this.#call(() => this.#wasm.runtime_version())
@@ -515,6 +550,11 @@ export class BioLangSession {
 
   tokenize(source) {
     return JSON.parse(this.#call(() => this.#wasm.tokenize(source)));
+  }
+
+  /** The language's reserved words, from the lexer. */
+  keywords() {
+    return JSON.parse(this.#call(() => this.#wasm.list_keywords()));
   }
 
   diagnostics(source) {

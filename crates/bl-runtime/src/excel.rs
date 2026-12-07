@@ -67,13 +67,11 @@ fn read_file_bytes(path: &str, func: &str) -> Result<Vec<u8>> {
     })
 }
 
+/// The browser has no filesystem: the bytes come from the host page (see
+/// `browser_files`).
 #[cfg(target_arch = "wasm32")]
 fn read_file_bytes(path: &str, func: &str) -> Result<Vec<u8>> {
-    Err(BioLangError::runtime(
-        ErrorKind::IOError,
-        format!("{func}(): the browser build cannot open '{path}' by path; load the file's bytes instead"),
-        None,
-    ))
+    crate::browser_files::read_registered(path, func)
 }
 
 /// Which sheet to read.
@@ -147,7 +145,7 @@ fn excel_sheets(args: &[Value]) -> Result<Value> {
     ))
 }
 
-#[cfg(feature = "excel")]
+#[cfg(feature = "excel-read")]
 mod reader {
     use super::*;
     use calamine::{open_workbook_auto_from_rs, Data, Reader};
@@ -310,17 +308,17 @@ mod reader {
     }
 }
 
-#[cfg(feature = "excel")]
+#[cfg(feature = "excel-read")]
 pub use reader::{parse_excel_bytes, sheet_names};
 
-#[cfg(not(feature = "excel"))]
+#[cfg(not(feature = "excel-read"))]
 pub fn parse_excel_bytes(_bytes: Vec<u8>, _options: &ReadOptions) -> Result<Table> {
     Err(bad(
         "read_excel(): this build of BioLang was made without Excel support".into(),
     ))
 }
 
-#[cfg(not(feature = "excel"))]
+#[cfg(not(feature = "excel-read"))]
 pub fn sheet_names(_bytes: Vec<u8>) -> Result<Vec<String>> {
     Err(bad(
         "excel_sheets(): this build of BioLang was made without Excel support".into(),
@@ -392,7 +390,17 @@ fn write_excel(args: &[Value]) -> Result<Value> {
     Ok(Value::Str(path.into()))
 }
 
+/// The .xlsx file for these sheets. Writing needs the `excel` feature (the
+/// browser build reads spreadsheets but has nowhere to write one).
+#[cfg(not(feature = "excel"))]
+pub fn workbook_bytes(_sheets: &[(String, &Table)]) -> Result<Vec<u8>> {
+    Err(bad(
+        "write_excel(): this build of BioLang reads spreadsheets but cannot write them".into(),
+    ))
+}
+
 /// The .xlsx file for these sheets.
+#[cfg(feature = "excel")]
 pub fn workbook_bytes(sheets: &[(String, &Table)]) -> Result<Vec<u8>> {
     use rust_xlsxwriter::{Format, Workbook};
     let failed = |error: rust_xlsxwriter::XlsxError| bad(format!("write_excel(): {error}"));

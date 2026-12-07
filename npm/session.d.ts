@@ -87,6 +87,7 @@ export class BioLangSession {
   callNamed(name: string, positional?: unknown[], named?: Record<string, unknown>, options?: BioValueOptions): BioJsValue;
   callNamedFunction(callable: (...args: unknown[]) => unknown, positional?: unknown[], named?: Record<string, unknown>): unknown;
   addValues(left: unknown, right: unknown): unknown;
+  concatValues(left: unknown, right: unknown): unknown;
   equalValues(left: unknown, right: unknown): boolean;
   indexValue(target: unknown, index: unknown): unknown;
   formatValue(value: unknown, spec?: string): string;
@@ -115,9 +116,15 @@ export class BioLangSession {
   inspectVariable(name: string, options?: VariableInspectionOptions): unknown;
   exportVariable(name: string, options?: VariableExportOptions): Uint8Array;
   registerModule(path: string, source: string): void;
+  /** Make a file readable at `path` by read_sav, read_dta, read_excel, excel_sheets and read_pzfx. */
+  registerFile(path: string, bytes: Uint8Array | ArrayBuffer): void;
+  unregisterFile(path: string): void;
+  clearFiles(): void;
   runtimeVersion(): string | null;
   formatSource(source: string, indent?: number): string;
   tokenize(source: string): unknown;
+  /** The language's reserved words, from the lexer. */
+  keywords(): string[];
   diagnostics(source: string): LanguageDiagnostic[];
   completions(prefix?: string): LanguageCompletion[];
   signature(name: string): string | null;
