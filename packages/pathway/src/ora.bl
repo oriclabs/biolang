@@ -89,7 +89,7 @@ fn ora(gene_list, gene_sets, universe_size = 20000) {
         results = push(results, {
             pathway:        r.pathway,
             pvalue:         r.pvalue,
-            padj:           round(padj_vals[i], 6),
+            padj:           padj_vals[i],
             odds_ratio:     r.odds_ratio,
             n_query:        r.n_query,
             n_pathway:      r.n_pathway,

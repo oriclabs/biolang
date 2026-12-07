@@ -66,6 +66,14 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **The `clustering` package's `leiden` finds the communities that are there.** It moved
+  a node to any neighbouring community with more than half a unit of edge weight, even
+  out of a better one, and nothing held a large community back, so two cliques joined by
+  one edge came out as a single cluster. It now uses the modularity gain, which accounts
+  for community size. Reading a community not yet seen also raised an error.
+- **The `pathway` package's `ora` keeps small FDRs.** Adjusted p-values were rounded to
+  six places, so a strongly enriched set was reported with an FDR of exactly 0.
+
 - **Window functions treat missing values as R does.** `cumsum`, `cummax` and `cummin` on a
   table column are missing from the first missing value on, where they used to skip it and
   carry on; `rank` leaves a missing value unranked instead of ranking it first (dplyr's

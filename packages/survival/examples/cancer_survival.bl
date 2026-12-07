@@ -11,7 +11,13 @@
 #     age        — continuous (years)
 #     treatment  — "chemo", "immuno", "combo"
 #
-# Run: bl run examples/cancer_survival.bl
+# The bundled data/clinical.csv is synthetic: 160 invented patients made by
+# make_synthetic_clinical.py, with survival drawn from known hazard ratios
+# (later stage and older age are worse, immuno and combo better than chemo).
+# To use real data (for example a TCGA clinical export), write a CSV with
+# the columns above and change the csv("data/clinical.csv") path below.
+#
+# Run (from this examples folder): bl run cancer_survival.bl
 
 import "survival" as surv
 
@@ -50,7 +56,7 @@ println(f"  Median OS:   {med_overall.median} months")
 if med_overall.lower_ci != nil {
     println(f"  95% CI:      {med_overall.lower_ci} – {med_overall.upper_ci} months")
 }
-println(f"  RMST(24mo):  {rmst_24} months")
+println(f"  RMST(24mo):  {round(rmst_24, 2)} months")
 
 # ── Step 2: KM by Stage with Log-Rank Test ───────────────────────────────────
 println("")
@@ -74,11 +80,11 @@ let late_times   = []
 let late_events  = []
 for i in range(0, n_patients) {
     if stages[i] == "I" or stages[i] == "II" {
-        early_times  = append(early_times,  times[i])
-        early_events = append(early_events, events[i])
+        early_times  = push(early_times,  times[i])
+        early_events = push(early_events, events[i])
     } else {
-        late_times  = append(late_times,  times[i])
-        late_events = append(late_events, events[i])
+        late_times  = push(late_times,  times[i])
+        late_events = push(late_events, events[i])
     }
 }
 
@@ -88,9 +94,9 @@ let lr_test  = surv.km_compare(km_early, km_late)
 
 println("")
 println(f"  Log-rank test (Stage I/II vs III/IV):")
-println(f"    Chi-squared: {round(lr_test.chi_square, 3)}")
+println(f"    Chi-squared: {round(lr_test.chi2, 3)}")
 println(f"    df:          {lr_test.df}")
-println(f"    p-value:     {lr_test.p_value}")
+println(f"    p-value:     {lr_test.p_value:.2e}")
 let sig_str = if lr_test.p_value < 0.05 then "SIGNIFICANT" else "not significant"
 println(f"    Result:      {sig_str} (alpha = 0.05)")
 
@@ -118,7 +124,7 @@ let age_decades = ages |> map(|a| a / 10.0)
 # Build covariate table for univariate helper
 let cov_table = []
 for i in range(0, n_patients) {
-    cov_table = append(cov_table, {
+    cov_table = push(cov_table, {
         stage:    stage_numeric[i],
         age_per10: age_decades[i],
         immuno:   is_immuno[i],
@@ -128,12 +134,17 @@ for i in range(0, n_patients) {
 
 let uni_results = surv.cox_univariate(times, events, cov_table)
 
+# Significance stars (cox_univariate reports p-values but not stars)
+fn stars(p) {
+    if p < 0.001 { "***" } else if p < 0.01 { "**" } else if p < 0.05 { "*" } else { "ns" }
+}
+
 println("")
 println(f"  {\"Covariate\":<14} {\"HR\":>7} {\"95% CI\":>18} {\"p-value\":>10}  Sig")
 println(f"  {\"─\" * 55}")
 for r in uni_results {
-    let ci_str = f"{r.hr_lower_ci} – {r.hr_upper_ci}"
-    println(f"  {r.covariate:<14} {r.hr:>7} {ci_str:>18} {r.pvalue:>10}  {r.stars}")
+    let ci_str = f"{r.hr_lower_ci:.2f} – {r.hr_upper_ci:.2f}"
+    println(f"  {r.covariate:<14} {r.hr:>7.2f} {ci_str:>18} {r.pvalue:>10.2e}  {stars(r.pvalue)}")
 }
 
 # ── Step 4: Multivariate Cox Model ────────────────────────────────────────────
@@ -154,15 +165,20 @@ println("")
 println(f"  {\"Covariate\":<20} {\"HR\":>7} {\"95% CI\":>18} {\"p-value\":>10}  Sig")
 println(f"  {\"─\" * 63}")
 for r in hr_table {
-    let ci_str = f"{r.lower_95ci} – {r.upper_95ci}"
-    println(f"  {r.covariate:<20} {r.hr:>7} {ci_str:>18} {r.pvalue:>10}  {r.stars}")
+    let ci_str = f"{r.lower_95ci:.2f} – {r.upper_95ci:.2f}"
+    println(f"  {r.covariate:<20} {r.hr:>7.2f} {ci_str:>18} {r.pvalue:>10.2e}  {r.stars}")
 }
 
-# Concordance
-let risk_scores = multi_cox.linear_predictors
+# Concordance: the risk score is the linear predictor, sum of coef * value
+let covariate_cols = [stage_numeric, age_decades, is_immuno, is_combo]
+let risk_scores = range(0, n_patients) |> map(|i|
+    range(0, len(covariate_cols))
+        |> map(|k| multi_cox.coefficients[k] * covariate_cols[k][i])
+        |> sum()
+)
 let ci_result = surv.c_index(times, events, risk_scores)
 println("")
-println(f"  C-index (concordance): {ci_result.c_index}")
+println(f"  C-index (concordance): {ci_result.c_index:.3f}")
 println(f"  Concordant pairs: {ci_result.concordant_pairs}")
 println(f"  Discordant pairs: {ci_result.discordant_pairs}")
 
@@ -192,24 +208,25 @@ for r in hr_table {
     let lo_pos   = int((log_lo - log_min) / hr_range * plot_width)
     let hi_pos   = int((log_hi - log_min) / hr_range * plot_width)
 
-    # Build bar string
-    let bar = str(" ") * (plot_width + 2)
+    # Build the bar one character cell at a time
+    let cells = range(0, plot_width + 2) |> map(|p| " ")
     # Draw CI line
     for p in range(lo_pos, hi_pos + 1) {
         if p >= 0 and p < plot_width {
-            bar = str_replace(bar, p, "─")
+            cells[p] = "─"
         }
     }
     # Draw null line (HR=1)
     if null_pos >= 0 and null_pos < plot_width {
-        bar = str_replace(bar, null_pos, "|")
+        cells[null_pos] = "|"
     }
     # Draw point estimate
     if pt_pos >= 0 and pt_pos < plot_width {
-        bar = str_replace(bar, pt_pos, "●")
+        cells[pt_pos] = "●"
     }
+    let bar = join(cells, "")
 
-    let hr_ci = f"{r.hr} ({r.lower_95ci}–{r.upper_95ci})"
+    let hr_ci = f"{r.hr:.2f} ({r.lower_95ci:.2f}–{r.upper_95ci:.2f})"
     println(f"  {r.covariate:<20}  {bar}  {hr_ci}")
 }
 

@@ -6,13 +6,13 @@
 # ── 1. Sample Metadata ──────────────────────────────────────────────
 println("=== Sample Metadata ===")
 
-let metadata = table(
+let metadata = table({
   sample_id: ["IBD01", "IBD02", "IBD03", "IBD04", "HC01", "HC02", "HC03", "HC04"],
   condition:  ["IBD",  "IBD",  "IBD",  "IBD",  "healthy", "healthy", "healthy", "healthy"],
   age:        [34,     52,     28,     45,     31,        48,        33,        41],
   sex:        ["F",    "M",    "F",    "M",    "M",       "F",       "M",       "F"],
   bmi:        [22.1,   27.4,   19.8,   25.6,   24.3,      23.0,      26.1,      22.8]
-)
+})
 
 # ── 2. ASV Abundance Table (raw counts) ─────────────────────────────
 println("=== ASV Abundance Table ===")
@@ -22,7 +22,7 @@ let taxa = ["Bacteroides", "Faecalibacterium", "Prevotella", "Escherichia",
             "Lactobacillus", "Roseburia", "Enterococcus", "Fusobacterium"]
 
 #                    IBD01  IBD02  IBD03  IBD04   HC01   HC02   HC03   HC04
-let counts = matrix(
+let counts = matrix([
   [1842,  1523,  2104,  1677,  3210,  2987,  3455,  3102],  # Bacteroides
   [ 312,   198,   245,   287,  2845,  3120,  2678,  2901],  # Faecalibacterium
   [ 178,   203,   145,   167,  1456,  1234,  1567,  1389],  # Prevotella
@@ -35,21 +35,22 @@ let counts = matrix(
   [  89,    67,   102,    78,  1567,  1423,  1689,  1534],  # Roseburia
   [ 890,  1023,   756,   912,    98,    67,   112,    89],  # Enterococcus
   [ 678,   812,   589,   723,    34,    21,    45,    28]   # Fusobacterium
-)
+])
 
 let n_samples = 8
 let n_taxa = len(taxa)
-println("Loaded " + n_samples + " samples with " + n_taxa + " taxa")
+println(f"Loaded {n_samples} samples with {n_taxa} taxa")
 
 # ── 3. Relative Abundance Normalization ──────────────────────────────
 println("=== Relative Abundance Normalization ===")
 
-let col_totals = range(0, n_samples) |> map(|j|
-  range(0, n_taxa) |> map(|i| counts[i][j]) |> reduce(0, |a, b| a + b)
-)
+# A Matrix is read one cell at a time with matrix_at(m, row, column);
+# col_sums gives the sequencing depth of each sample.
+let col_totals = col_sums(counts)
+println(f"Sequencing depth per sample: {col_totals}")
 
 let rel_abundance = range(0, n_taxa) |> map(|i|
-  range(0, n_samples) |> map(|j| counts[i][j] / col_totals[j])
+  range(0, n_samples) |> map(|j| matrix_at(counts, i, j) / col_totals[j])
 )
 
 println("Relative abundance matrix computed — columns sum to 1.0")
@@ -58,32 +59,32 @@ println("Relative abundance matrix computed — columns sum to 1.0")
 println("=== Alpha Diversity ===")
 
 # Shannon index: H' = -sum(pi * ln(pi)), skip pi == 0
-let shannon = range(0, n_samples) |> map(|j|
+let shannon = range(0, n_samples) |> map(|j| {
   let props = range(0, n_taxa) |> map(|i| rel_abundance[i][j])
   let nonzero = props |> filter(|p| p > 0.0)
-  nonzero |> map(|p| -1.0 * p * log(p)) |> reduce(0.0, |a, b| a + b)
-)
+  nonzero |> map(|p| -1.0 * p * log(p)) |> sum()
+})
 
 # Simpson index: D = 1 - sum(pi^2)
-let simpson = range(0, n_samples) |> map(|j|
+let simpson = range(0, n_samples) |> map(|j| {
   let sum_sq = range(0, n_taxa)
     |> map(|i| pow(rel_abundance[i][j], 2))
-    |> reduce(0.0, |a, b| a + b)
+    |> sum()
   1.0 - sum_sq
-)
+})
 
 # Observed species: count of taxa with abundance > 0
 let observed = range(0, n_samples) |> map(|j|
-  range(0, n_taxa) |> map(|i| counts[i][j]) |> filter(|c| c > 0) |> len()
+  range(0, n_taxa) |> map(|i| matrix_at(counts, i, j)) |> filter(|c| c > 0) |> len()
 )
 
-let diversity = table(
+let diversity = table({
   sample_id: metadata.sample_id,
   condition: metadata.condition,
   shannon:   shannon,
   simpson:   simpson,
   observed:  observed
-)
+})
 
 println("Alpha diversity:")
 println(diversity)
@@ -91,32 +92,48 @@ println(diversity)
 # ── 5. Alpha Diversity — Group Comparison ────────────────────────────
 println("=== Alpha Diversity Group Comparison ===")
 
-let shannon_ibd     = diversity |> filter(|r| r.condition == "IBD")     |> select("shannon")
-let shannon_healthy = diversity |> filter(|r| r.condition == "healthy") |> select("shannon")
+# ttest() compares two lists of numbers, so take the column out of each group.
+let ibd_div     = diversity |> filter(|r| r.condition == "IBD")
+let healthy_div = diversity |> filter(|r| r.condition == "healthy")
+
+let shannon_ibd     = ibd_div.shannon
+let shannon_healthy = healthy_div.shannon
 
 let shannon_test = ttest(shannon_ibd, shannon_healthy)
-println("Shannon IBD vs Healthy — t=" + shannon_test.t_statistic + " p=" + shannon_test.p_value)
+println(f"Shannon IBD vs Healthy — t={round(shannon_test.t_statistic, 3)} p={round(shannon_test.p_value, 5)}")
 
-let simpson_ibd     = diversity |> filter(|r| r.condition == "IBD")     |> select("simpson")
-let simpson_healthy = diversity |> filter(|r| r.condition == "healthy") |> select("simpson")
+let simpson_ibd     = ibd_div.simpson
+let simpson_healthy = healthy_div.simpson
 
 let simpson_test = ttest(simpson_ibd, simpson_healthy)
-println("Simpson IBD vs Healthy — t=" + simpson_test.t_statistic + " p=" + simpson_test.p_value)
+println(f"Simpson IBD vs Healthy — t={round(simpson_test.t_statistic, 3)} p={round(simpson_test.p_value, 5)}")
 
 # ── 6. Beta Diversity — Bray-Curtis Dissimilarity ────────────────────
 println("=== Beta Diversity ===")
 
 # BC(j,k) = 1 - 2*sum(min(x_ij, x_ik)) / (sum(x_ij) + sum(x_ik))
+# Computed on relative abundances, so the IBD samples' lower sequencing depth
+# is not mistaken for a difference in composition. Each column sums to 1, so
+# the denominator is 2 and BC = 1 - sum(min(p_ij, p_ik)).
 let bray_curtis = range(0, n_samples) |> map(|j|
-  range(0, n_samples) |> map(|k|
+  range(0, n_samples) |> map(|k| {
     let shared = range(0, n_taxa)
-      |> map(|i| if counts[i][j] < counts[i][k] then counts[i][j] else counts[i][k])
-      |> reduce(0, |a, b| a + b)
-    1.0 - (2.0 * shared) / (col_totals[j] + col_totals[k])
-  )
+      |> map(|i| min(rel_abundance[i][j], rel_abundance[i][k]))
+      |> sum()
+    1.0 - (2.0 * shared) / 2.0
+  })
 )
 
 println("Bray-Curtis dissimilarity matrix computed (8x8)")
+
+# Mean dissimilarity within each group and between the groups
+let conditions = metadata.condition
+let pairs = range(0, n_samples) |> map(|j|
+  range(j + 1, n_samples) |> map(|k| {same: conditions[j] == conditions[k], bc: bray_curtis[j][k]})
+) |> flatten()
+let within_bc  = mean(pairs |> filter(|p| p.same) |> map(|p| p.bc))
+let between_bc = mean(pairs |> filter(|p| !p.same) |> map(|p| p.bc))
+println(f"Mean Bray-Curtis — within groups: {round(within_bc, 3)}  between groups: {round(between_bc, 3)}")
 
 # ── 7. Differential Abundance — Fold Change + t-test ────────────────
 println("=== Differential Abundance ===")
@@ -124,22 +141,26 @@ println("=== Differential Abundance ===")
 let ibd_cols     = [0, 1, 2, 3]
 let healthy_cols = [4, 5, 6, 7]
 
-let diff_results = range(0, n_taxa) |> map(|i|
+let diff_results = range(0, n_taxa) |> map(|i| {
   let ibd_vals     = ibd_cols     |> map(|j| rel_abundance[i][j])
   let healthy_vals = healthy_cols |> map(|j| rel_abundance[i][j])
   let mean_ibd     = mean(ibd_vals)
   let mean_healthy = mean(healthy_vals)
-  let log2fc       = log(mean_ibd / mean_healthy) / log(2.0)
+  let log2fc       = log2(mean_ibd / mean_healthy)
   let test         = ttest(ibd_vals, healthy_vals)
   { taxon: taxa[i], log2fc: log2fc, p_value: test.p_value, mean_ibd: mean_ibd, mean_healthy: mean_healthy }
-)
+}) |> table()
 
-let diff_table = diff_results
-  |> sort(|a, b| a.p_value - b.p_value)
-  |> filter(|r| r.p_value < 0.05)
+# Twelve taxa are tested at once, so control the false discovery rate
+# (Benjamini-Hochberg) rather than using each raw p-value on its own.
+let diff_adjusted = diff_results |> bind_cols(table({p_adj: p_adjust(diff_results.p_value, "bh")}))
 
-println("Differentially abundant taxa (p < 0.05):")
-println(diff_table)
+let diff_table = diff_adjusted
+  |> arrange("p_value")
+  |> filter(|r| r.p_adj < 0.05)
+
+println("Differentially abundant taxa (BH-adjusted p < 0.05):")
+println(diff_table |> select("taxon", "log2fc", "p_value", "p_adj"))
 
 # Taxa enriched in IBD (positive log2FC) vs depleted (negative)
 let ibd_enriched = diff_table |> filter(|r| r.log2fc > 1.0)
@@ -150,16 +171,36 @@ println(format("IBD-depleted (log2FC < -1): {}", ibd_depleted |> map(|r| r.taxon
 
 # ── 8. Taxonomy & Pathway Lookups ────────────────────────────────────
 println("=== Taxonomy & Pathway Lookups ===")
+# These lookups need the network. Each one is wrapped so that an offline run,
+# or a service that is down, prints a short note and the analysis carries on.
 
-let faecal_info = ncbi_search("taxonomy", "Faecalibacterium prausnitzii")
-println(format("F. prausnitzii - IDs: {} (count: {})", faecal_info, len(faecal_info)))
+fn lookup(label, query) {
+  try {
+    query()
+  } catch e {
+    println(f"  {label} skipped: {e}")
+    nil
+  }
+}
 
-let bacteroides_kegg = kegg_find("organism", "Bacteroides")
-println(format("Bacteroides KEGG organisms: {} entries", len(bacteroides_kegg)))
+let faecal_info = lookup("ncbi_search(taxonomy)", || ncbi_search("taxonomy", "Faecalibacterium prausnitzii"))
+if !is_nil(faecal_info) {
+  println(format("F. prausnitzii - IDs: {} (count: {})", faecal_info, len(faecal_info)))
+}
+
+# KEGG's find operation has no "organism" database; complete genomes are
+# searched in "genome".
+let bacteroides_kegg = lookup("kegg_find(genome)", || kegg_find("genome", "Bacteroides"))
+if !is_nil(bacteroides_kegg) {
+  println(format("Bacteroides KEGG genomes: {} entries", len(bacteroides_kegg)))
+}
 
 # Functional prediction: map top depleted genera to butyrate pathway
 let butyrate_producers = ["Faecalibacterium", "Roseburia", "Ruminococcus"]
-let butyrate_pathway   = kegg_find("pathway", "butanoate metabolism")
+let butyrate_pathway   = lookup("kegg_find(pathway)", || kegg_find("pathway", "butanoate metabolism"))
+if !is_nil(butyrate_pathway) {
+  println(format("KEGG pathways matching butanoate metabolism: {}", butyrate_pathway |> map(|p| p.id)))
+}
 println(format(
   "Butyrate pathway (ko00650): depletion of {} suggests impaired short-chain fatty acid production in IBD",
   butyrate_producers
@@ -168,48 +209,66 @@ println(format(
 # ── 9. Visualizations ───────────────────────────────────────────────
 println("=== Visualizations ===")
 
-violin({
-  data:   diversity,
-  x:      "condition",
-  y:      "shannon",
+# violin() draws one violin per numeric column of a table.
+violin(table({IBD: shannon_ibd, healthy: shannon_healthy}), {
   title:  "Shannon Diversity — IBD vs Healthy Controls",
-  colors: ["#e74c3c", "#2ecc71"]
+  ylab:   "Shannon index (H')"
 }) |> save_svg("shannon_violin.svg")
 
-let bc_table = table(sample_id: metadata.sample_id, matrix: bray_curtis)
-pca_plot({
-  data:     bc_table,
-  group_by: "condition",
-  title:    "PCoA of Bray-Curtis Dissimilarity",
-  colors:   ["#e74c3c", "#2ecc71"]
+# PCoA = classical multidimensional scaling of the dissimilarity matrix.
+let pcoa = cmdscale(bray_curtis, 2)
+let positive_eig = pcoa.eigenvalues |> filter(|e| e > 0.0)
+let eig_total = sum(positive_eig)
+let pcoa_scores = table({
+  PC1:       pcoa.points |> map(|p| p[0]),
+  PC2:       pcoa.points |> map(|p| p[1]),
+  condition: metadata.condition
+})
+pca_plot(pcoa_scores, {
+  precomputed:          true,
+  group_col:            "condition",
+  title:                "PCoA of Bray-Curtis Dissimilarity",
+  pc1_variance_percent: 100.0 * pcoa.eigenvalues[0] / eig_total,
+  pc2_variance_percent: 100.0 * pcoa.eigenvalues[1] / eig_total
 }) |> save_svg("beta_pcoa.svg")
 
-let top_diff = diff_table |> sort(|a, b| a.p_value - b.p_value)
+let top_diff = diff_table |> arrange("p_value")
 let top_taxa_names = top_diff |> map(|r| r.taxon)
-let heatmap_data = top_taxa_names |> map(|t|
-  let i = taxa |> filter(|x| x == t) |> len()  # index lookup
+let heatmap_data = top_taxa_names |> map(|t| {
+  let i = taxa |> find_index(|x| x == t)  # row of this taxon
   range(0, n_samples) |> map(|j| rel_abundance[i][j])
-)
+})
 
-heatmap({
-  data:       matrix(heatmap_data),
+heatmap(matrix(heatmap_data), {
   row_labels: top_taxa_names,
   col_labels: metadata.sample_id,
   title:      "Differential Taxa — Relative Abundance Heatmap",
-  palette:    "viridis"
+  colors:     "viridis"
 }) |> save_svg("diff_taxa_heatmap.svg")
 println("Visualizations saved")
 
 # ── 10. Summary Report ───────────────────────────────────────────────
 println("=== Summary Report ===")
 
+let shannon_direction = if mean(shannon_ibd) < mean(shannon_healthy) { "lower" } else { "higher" }
+let shannon_verdict = if shannon_test.p_value < 0.05 { "significantly " + shannon_direction } else { shannon_direction + ", not significant" }
+let enriched_names = ibd_enriched |> map(|r| r.taxon) |> join(", ")
+let depleted_list  = ibd_depleted |> map(|r| r.taxon)
+let depleted_names = depleted_list |> join(", ")
+let butyrate_depleted = butyrate_producers |> all(|g| contains(depleted_list, g))
+let functional_note = if butyrate_depleted {
+  "Butyrate-producing genera depleted — consistent with SCFA deficiency in IBD"
+} else {
+  "Butyrate-producing genera not consistently depleted in this cohort"
+}
+
 let report = "# 16S Metagenomics — IBD Gut Microbiome Study\n\n" +
   "## Cohort\n\nN=8 (4 IBD, 4 healthy), V3-V4 16S rRNA\n\n" +
-  "## Alpha Diversity\n\nShannon: IBD significantly lower (p=" + shannon_test.p_value + ")\n\n" +
-  "## Beta Diversity\n\nPCoA shows clear IBD vs healthy separation\n\n" +
-  "## Differential Taxa\n\nIBD enriched: Escherichia, Clostridium, Fusobacterium, Enterococcus\n" +
-  "IBD depleted: Faecalibacterium, Roseburia, Ruminococcus, Prevotella\n\n" +
-  "## Functional Implications\n\nButyrate-producing genera depleted — consistent with SCFA deficiency in IBD\n"
+  f"## Alpha Diversity\n\nShannon: IBD {shannon_verdict} (p={round(shannon_test.p_value, 5)})\n\n" +
+  f"## Beta Diversity\n\nPCoA of Bray-Curtis dissimilarity; mean dissimilarity within groups {round(within_bc, 3)}, between groups {round(between_bc, 3)}\n\n" +
+  f"## Differential Taxa\n\nIBD enriched: {enriched_names}\n" +
+  f"IBD depleted: {depleted_names}\n\n" +
+  f"## Functional Implications\n\n{functional_note}\n"
 
 write_text("metagenomics_report.md", report)
 println("Report saved to metagenomics_report.md")
