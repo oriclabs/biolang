@@ -922,6 +922,15 @@ impl Compiler {
                 self.patch_jump(end_jump);
             }
             Expr::List(elements) => {
+                if let Some(spread) = elements
+                    .iter()
+                    .find(|elem| matches!(elem.node, Expr::Spread(_)))
+                {
+                    return Err(CompileError::new(
+                        "list spread (...) is not supported in compiled mode",
+                        Some(spread.span),
+                    ));
+                }
                 for elem in elements {
                     self.compile_expr(elem)?;
                 }
@@ -1250,6 +1259,12 @@ impl Compiler {
                 let val = Value::Quality(scores);
                 let idx = self.add_constant(Constant::Value(val));
                 self.emit(OpCode::Constant(idx));
+            }
+            Expr::Spread(_) => {
+                return Err(CompileError::new(
+                    "list spread (...) is not supported in compiled mode",
+                    Some(expr.span),
+                ));
             }
             // New expression types — fall back to Nil in bytecode compiler (experimental)
             Expr::In { .. }

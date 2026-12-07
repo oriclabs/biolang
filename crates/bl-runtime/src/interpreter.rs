@@ -284,6 +284,30 @@ impl Interpreter {
         checker.check(program)
     }
 
+    /// The items `[...value]` puts in a list: those of a List, Set or Range.
+    fn spread_items(&self, value: &Value, span: bl_core::span::Span) -> Result<Vec<Value>> {
+        match value {
+            Value::List(_) | Value::Range { .. } => self.value_to_iter(value, span),
+            Value::Set(items) => Ok(items.clone()),
+            other => {
+                let hint = match other {
+                    Value::Str(_) => ": use chars(s) for its characters",
+                    Value::Record(_) | Value::Map(_) => {
+                        ": spread a record into a record, {...r}, or use keys(r) or values(r)"
+                    }
+                    _ => "",
+                };
+                Err(BioLangError::type_error(
+                    format!(
+                        "cannot spread {} into a list; `...` takes a List, Set or Range{hint}",
+                        other.type_of()
+                    ),
+                    Some(span),
+                ))
+            }
+        }
+    }
+
     /// Convert a value to an iterable list of items (F1 helper).
     fn value_to_iter(&self, val: &Value, span: bl_core::span::Span) -> Result<Vec<Value>> {
         match val {
@@ -1666,10 +1690,21 @@ impl Interpreter {
             Expr::List(items) => {
                 let mut values = Vec::new();
                 for item in items {
-                    values.push(self.eval_expr(item)?);
+                    if let Expr::Spread(inner) = &item.node {
+                        let collection = self.eval_expr(inner)?;
+                        values.extend(self.spread_items(&collection, item.span)?);
+                    } else {
+                        values.push(self.eval_expr(item)?);
+                    }
                 }
                 Ok(Value::List((values).into()))
             }
+            // The parser makes a spread only as a list item.
+            Expr::Spread(_) => Err(BioLangError::runtime(
+                ErrorKind::TypeError,
+                "`...` spreads a collection into a list, a record or a call's arguments",
+                Some(expr.span),
+            )),
             Expr::Record(entries) => {
                 let mut map = RecordMap::new();
                 for entry in entries {

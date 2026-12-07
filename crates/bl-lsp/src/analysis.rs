@@ -579,6 +579,11 @@ fn infer_expr(expr: &Spanned<Expr>, env: &BTreeMap<String, Symbol>) -> TypeInfo 
                 )))
                 .collect(),
         ),
+        // `[...xs]`: an item of the spread list.
+        Expr::Spread(items) => match infer_expr(items, env) {
+            TypeInfo::List(item) => *item,
+            _ => TypeInfo::Unknown,
+        },
         Expr::List(values) | Expr::TupleLit(values) => {
             let inner = values
                 .iter()
@@ -882,8 +887,8 @@ fn parse_type(value: &str) -> TypeInfo {
 pub fn keywords() -> &'static [&'static str] {
     &[
         "let", "const", "fn", "if", "else", "for", "in", "while", "break", "continue", "return",
-        "match", "import", "as", "true", "false", "nil", "and", "or", "not", "try", "catch",
-        "pipeline", "stage", "assert", "yield", "enum", "struct", "trait", "impl",
+        "match", "import", "as", "true", "false", "nil", "null", "and", "or", "not", "try",
+        "catch", "pipeline", "stage", "assert", "yield", "enum", "struct", "trait", "impl",
     ]
 }
 

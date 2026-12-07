@@ -183,6 +183,8 @@ impl TokenKind {
         "true" => True,
         "false" => False,
         "nil" => Nil,
+        // JavaScript's spelling of nil.
+        "null" => Nil,
         "yield" => Yield,
         "enum" => Enum,
         "struct" => Struct,

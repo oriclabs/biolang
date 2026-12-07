@@ -509,7 +509,13 @@ function expression(value) {
   if (typeof value === "bigint") return new BioExpression(value.toString());
   if (typeof value === "string") return new BioExpression(quote(value));
   if (Array.isArray(value)) {
-    const items = value.map(expression);
+    // bio.spread(xs) in a list is `...xs`, which puts the items of a List,
+    // Set or Range in its place.
+    const items = value.map((item) => {
+      if (!(item instanceof BioCallArgument && item.kind === "spread")) return expression(item);
+      const inner = expression(item.value);
+      return new BioExpression(`...${inner.source}`, [inner]);
+    });
     return new BioExpression(`[${items.map((item) => item.source).join(", ")}]`, items);
   }
   if (isPlainObject(value)) {

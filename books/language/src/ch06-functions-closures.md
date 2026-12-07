@@ -100,6 +100,22 @@ let normalise = |counts, size_factors| {
 }
 ```
 
+JavaScript's arrow functions are another spelling of the same closure:
+`x => x * 2` is `|x| x * 2`, and `(a, b) => a + b` is `|a, b| a + b`. A block
+body goes in braces. To return a record from a one-line arrow, put the record
+in parentheses, as in JavaScript.
+
+```biolang
+let doubled = [1, 2, 3] |> map(x => x * 2)            # => [2, 4, 6]
+let add = (a, b) => a + b
+let label = (gene, score = 0) => {
+    let level = "low" if score < 5 else "high"
+    gene + ": " + level
+}
+let wrap = x => ({value: x})
+println(label("TP53", 8))   # => "TP53: high"
+```
+
 Closures capture variables from the surrounding scope, which makes them ideal
 for building specialised predicates on the fly.
 

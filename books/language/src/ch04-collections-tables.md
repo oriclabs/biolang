@@ -26,6 +26,10 @@ println(len(genes))      # => 5
 # Concatenation
 let more = genes ++ ["PIK3CA", "PTEN"]
 
+# Spread: the items of another List, a Set or a Range, in place
+let panel = ["MYC", ...genes, "ATM"]
+let first_five = [...0..5]   # => [0, 1, 2, 3, 4]
+
 # Nested lists (e.g., paired-end read pairs)
 let pairs = [
   ["sample1_R1.fq.gz", "sample1_R2.fq.gz"],

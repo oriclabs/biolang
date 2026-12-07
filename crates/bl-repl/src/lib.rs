@@ -180,7 +180,7 @@ impl PlotDisplayMode {
 
 const KEYWORDS: &[&str] = &[
     "and", "else", "enum", "false", "fn", "for", "if", "import", "in", "into", "let", "match",
-    "nil", "not", "or", "return", "true", "while", "yield",
+    "nil", "not", "null", "or", "return", "true", "while", "yield",
 ];
 
 // ── Tab Completion Helper ────────────────────────────────────────

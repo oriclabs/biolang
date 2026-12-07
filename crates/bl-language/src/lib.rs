@@ -237,8 +237,9 @@ fn line_column(source: &str, char_offset: usize) -> (u32, u32) {
 
 const KEYWORDS: &[&str] = &[
     "and", "as", "assert", "break", "const", "continue", "defer", "else", "enum", "false", "fn",
-    "for", "from", "guard", "if", "impl", "import", "in", "let", "match", "nil", "not", "or",
-    "parallel", "return", "stage", "struct", "true", "try", "unless", "while", "with", "yield",
+    "for", "from", "guard", "if", "impl", "import", "in", "let", "match", "nil", "not", "null",
+    "or", "parallel", "return", "stage", "struct", "true", "try", "unless", "while", "with",
+    "yield",
 ];
 
 #[cfg(test)]

@@ -77,7 +77,7 @@
   var __BL_KEYWORDS = {
     "if": 1, "for": 1, "while": 1, "fn": 1, "let": 1, "match": 1, "return": 1,
     "and": 1, "or": 1, "not": 1, "in": 1, "else": 1, "import": 1, "yield": 1,
-    "enum": 1, "into": 1, "true": 1, "false": 1, "nil": 1
+    "enum": 1, "into": 1, "true": 1, "false": 1, "nil": 1, "null": 1
   };
 
   // Names the snippet binds itself: let/fn, fn params, for vars, lambda params.

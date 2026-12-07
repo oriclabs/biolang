@@ -524,6 +524,30 @@ export class BioLangSession {
     }
   }
 
+  /** The items `[...value]` puts in a list: those of a List, Set or Range. */
+  spreadItems(value) {
+    if (Array.isArray(value)) return value;
+    if (value instanceof Set) return [...value];
+    if (value instanceof BioRangeValue) {
+      const start = Number(value.start);
+      const end = Number(value.end) + (value.inclusive ? 1 : 0);
+      if (end - start > 10_000_000) {
+        throw new RangeError(
+          `range too large to materialize (${end - start} elements). Use a stream or reduce the range. Max: 10,000,000 elements.`,
+        );
+      }
+      return Array.from({ length: Math.max(0, end - start) }, (_, index) => exactInt(BigInt(start + index)));
+    }
+    const hint = typeof value === "string"
+      ? ": use chars(s) for its characters"
+      : value instanceof Map || isPlainObject(value)
+        ? ": spread a record into a record, {...r}, or use keys(r) or values(r)"
+        : "";
+    throw new TypeError(
+      `cannot spread ${directValueType(value)} into a list; \`...\` takes a List, Set or Range${hint}`,
+    );
+  }
+
   /**
    * BioLang's `in`: a list or set item by value, a substring, a record or
    * map key, or an Int in a range.

@@ -286,7 +286,8 @@ let tp53 = build_locus("chr17", 7668421, 7687490, "TP53")
 ## Nil Handling
 
 Bioinformatics data is full of missing values -- absent annotations, failed QC
-metrics, unmapped reads. BioLang has two operators for nil handling.
+metrics, unmapped reads. BioLang has two operators for nil handling. (`null`
+is another name for `nil`, for readers coming from JavaScript or JSON.)
 
 ### `??` Null Coalesce
 

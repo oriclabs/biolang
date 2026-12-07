@@ -20,6 +20,24 @@ filter(reads, |r| mean_phred(r.quality) >= 30)
 reads |> filter(|r| mean_phred(r.quality) >= 30)
 ```
 
+### Chaining with `.`
+
+`x.f(b)` is a third way to write `f(x, b)`, so a chain can be written with
+dots, as in JavaScript. A line that begins with `.` continues the chain:
+
+```biolang
+let read_lengths = [150, 0, 151, 149, 0]
+let trimmed = read_lengths
+  .filter(|n| n > 0)
+  .map(|n| n - 10)
+println(trimmed)   # => [140, 141, 139]
+```
+
+One difference from JavaScript: `r.count()` calls the function `count(r)`,
+even when the record `r` has a field named `count`. A call after `.` reaches a
+field only when the field holds a function. To read the field, write `r.count`;
+`bl check` warns when a call names a field that holds a value.
+
 ### Why Pipe-First Matters for Bioinformatics
 
 Without pipes, nested function calls read inside-out:

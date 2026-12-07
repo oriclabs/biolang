@@ -103,6 +103,8 @@ export class BioLangSession {
   bitwiseValues(operator: "&" | "^" | "<<" | ">>", left: number | bigint, right: number | bigint): number | bigint;
   /** BioLang's `<`, `>`, `<=` and `>=`: anything compared with nil is false. */
   compareValues(operator: "<" | ">" | "<=" | ">=", left: unknown, right: unknown): boolean;
+  /** The items `[...value]` puts in a list: those of a List, Set or Range. */
+  spreadItems(value: unknown): unknown[];
   /** BioLang's `in`: list items by value, substrings, record keys, range members. */
   containsValue(container: unknown, item: unknown): boolean;
   /** Whether BioLang counts a value as true (an empty list, record or string is false). */

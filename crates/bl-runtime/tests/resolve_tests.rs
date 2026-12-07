@@ -260,3 +260,28 @@ fn a_later_stage_can_use_an_earlier_stage_by_name() {
     assert!(findings("pipeline p {\n  stage a -> 1\n  stage b -> a + 1\n}\nprintln(p)\n").is_empty());
     assert_eq!(errors("pipeline p {\n  stage a -> 1\n  stage b -> c + 1\n}\n").len(), 1);
 }
+
+/// `x.f(a)` calls the function f(x, a); a record's own field is called only
+/// when it holds a function. So with a field named like a function, `r.count()`
+/// calls count(r), not the field, which is easy to misread.
+#[test]
+fn calling_a_record_field_that_holds_a_value_is_reported() {
+    let found = warnings("let r = {count: 5, name: \"a\"}\nr.count()\n");
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(
+        found[0].contains("`r.count()` calls the function count(r)"),
+        "{found:?}"
+    );
+    assert!(found[0].contains("write `r.count`"), "{found:?}");
+}
+
+#[test]
+fn calling_a_field_that_holds_a_function_or_a_plain_method_is_not_reported() {
+    // A field holding a function is called.
+    assert!(warnings("let r = {count: |x| x}\nr.count(1)\n").is_empty());
+    // No field of that name: the usual chain.
+    assert!(warnings("let r = {n: 5}\nr.keys()\n").is_empty());
+    assert!(warnings("[1, 2].map(|x| x * 2)\n").is_empty());
+    // `r` bound more than once: what it holds is not certain.
+    assert!(warnings("let r = {count: 5}\nr = [1, 2]\nr.count()\n").is_empty());
+}

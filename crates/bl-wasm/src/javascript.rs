@@ -535,6 +535,7 @@ fn is_direct_expr(expr: &Expr) -> bool {
         Expr::List(values) | Expr::TupleLit(values) => {
             values.iter().all(|value| is_direct_expr(&value.node))
         }
+        Expr::Spread(value) => is_direct_expr(&value.node),
         Expr::Record(entries) => entries.iter().all(|entry| match entry {
             RecordEntry::Field(_, value) => is_direct_expr(&value.node),
             RecordEntry::Spread(value) => is_direct_expr(&value.node),
@@ -688,6 +689,7 @@ fn is_synchronous_javascript_expr(expr: &Expr) -> bool {
         Expr::List(values) | Expr::TupleLit(values) => values
             .iter()
             .all(|value| is_synchronous_javascript_expr(&value.node)),
+        Expr::Spread(value) => is_synchronous_javascript_expr(&value.node),
         Expr::Record(entries) => entries.iter().all(|entry| match entry {
             RecordEntry::Field(_, value) | RecordEntry::Spread(value) => {
                 is_synchronous_javascript_expr(&value.node)
@@ -1064,7 +1066,16 @@ fn emit_direct_value(expr: &Spanned<Expr>, locals: &Locals) -> Result<String, St
             "[{}]",
             values
                 .iter()
-                .map(|value| emit_direct_value(value, locals))
+                .map(|value| match &value.node {
+                    // JavaScript would also spread a string into characters,
+                    // and a record not at all; spreadItems keeps BioLang's
+                    // rule (a List, Set or Range) and its error.
+                    Expr::Spread(items) => Ok(format!(
+                        "...bl.spreadItems({})",
+                        emit_direct_value(items, locals)?
+                    )),
+                    _ => emit_direct_value(value, locals),
+                })
                 .collect::<Result<Vec<_>, _>>()?
                 .join(", ")
         ),
@@ -2040,6 +2051,8 @@ fn emit_expr(expr: &Spanned<Expr>) -> Result<String, String> {
         Expr::TapPipe { left, right } => {
             format!("bio.tapPipe({}, {})", emit_expr(left)?, emit_expr(right)?)
         }
+        // Only a list item: the builder writes `[a, bio.spread(xs)]` as `[a, ...xs]`.
+        Expr::Spread(value) => format!("bio.spread({})", emit_expr(value)?),
         other => {
             return Err(format!(
                 "JavaScript frontend does not yet support expression {other:?}"
@@ -2716,6 +2729,26 @@ mod tests {
         assert!(js.contains("!bl.containsValue([1, 3], 2)"), "{js}");
         let js = transpile("\"bc\" in \"abc\"").unwrap();
         assert!(js.contains("(\"abc\").includes(\"bc\")"), "{js}");
+    }
+
+    /// `[1, ...xs]` spreads a List, Set or Range; JavaScript would also
+    /// spread a string into characters, where BioLang reports an error.
+    #[test]
+    fn list_spread_keeps_biolang_semantics() {
+        let js = transpile("let xs = [2, 3]\n[1, ...xs, 4]").unwrap();
+        assert!(js.contains("[1, ...bl.spreadItems(xs), 4]"), "{js}");
+        assert!(!js.contains("bio.program("), "{js}");
+    }
+
+    /// Arrow functions and `null` are other spellings of `|x| x` and `nil`.
+    #[test]
+    fn arrow_functions_and_null_convert_like_their_biolang_spellings() {
+        let arrow = transpile("[1, 2] |> map(x => x * 2)").unwrap();
+        let bar = transpile("[1, 2] |> map(|x| x * 2)").unwrap();
+        assert_eq!(arrow, bar);
+        let js = transpile("let add = (a, b) => a + b\nadd(1, 2)").unwrap();
+        assert!(js.contains("(a, b) =>"), "{js}");
+        assert_eq!(transpile("null").unwrap(), transpile("nil").unwrap());
     }
 
     /// `r?.a` is nil in BioLang when it is missing; JavaScript gives undefined.

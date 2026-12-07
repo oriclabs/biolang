@@ -149,7 +149,7 @@ function analyze(source: string): BrowserAnalysis {
   }
 
   for (const match of source.matchAll(
-    /\b(?:let|const)\s+([A-Za-z_]\w*)\s*=\s*(true|false|nil|-?\d+(?:\.\d+)?|"(?:\\.|[^"])*")/g,
+    /\b(?:let|const)\s+([A-Za-z_]\w*)\s*=\s*(true|false|nil|null|-?\d+(?:\.\d+)?|"(?:\\.|[^"])*")/g,
   )) {
     if (symbols.has(match[1])) continue;
     const value = match[2];
@@ -157,7 +157,7 @@ function analyze(source: string): BrowserAnalysis {
       ? "Str"
       : value === "true" || value === "false"
         ? "Bool"
-        : value === "nil"
+        : value === "nil" || value === "null"
           ? "Nil"
           : value.includes(".") ? "Float" : "Int";
     const position = sourcePosition(source, match.index);

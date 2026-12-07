@@ -230,6 +230,10 @@ pub enum Expr {
     /// List literal: `[a, b, c]`
     List(Vec<Spanned<Expr>>),
 
+    /// `...items` inside a list literal: the items of a List, Set or Range,
+    /// in place. The parser makes this only as an item of `Expr::List`.
+    Spread(Box<Spanned<Expr>>),
+
     /// Record literal: `{key: value, ...}` or `{...base, key: value}`
     Record(Vec<RecordEntry>),
 

@@ -65,6 +65,12 @@ const cases = [
   "[1, 2] in [[1, 2]]",
   '"bc" in "abc"',
   "2 not in [1, 3]",
+  // JavaScript spellings: list spread, arrow functions, null.
+  "let xs = [2, 3]\n[1, ...xs, 4]",
+  "[1, 2] |> map(x => x * 2)",
+  "let add = (a, b) => a + b\nadd(1, 2)",
+  "null",
+  "let r = {a: null}\nr.a ?? 5",
 ];
 
 // Programs that use a BioLang construct with no plain JavaScript form: these
@@ -81,6 +87,7 @@ const errorCases = [
   ["nil / 2", /cannot apply '\/'/],
   ['"ab" * -1', /cannot apply '\*'/],
   ["let n = 0\n7 % n", /modulo by zero/],
+  ['let s = "ab"\n[...s]', /cannot spread Str into a list/],
   ["nil - 1", /cannot apply '-'/],
   ['"a" - 1', /cannot apply '-'/],
   ['"a" < 1', /cannot compare/],

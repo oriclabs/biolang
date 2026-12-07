@@ -11,6 +11,17 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **JavaScript spellings.** Arrow functions are another way to write a closure:
+  `xs |> map(x => x * 2)`, `(a, b) => a + b`, `() => 1`, with defaults, `...rest`
+  and a block body in braces. `[1, ...xs, 4]` spreads a List, Set or Range into a list
+  (record and call spread already worked), and spreading a string or a number is an
+  error that says what to use instead. `null` is another name for `nil`. `given`
+  conditions and `match` guards keep their `=>`: there `flag => ...` is still the
+  condition. The JavaScript converter and the SDK builder handle all three.
+- **`bl check` warns when `r.f()` names a field that holds a value.** `x.f(a)` calls
+  the function `f(x, a)`, and a record's field is called only when it holds a function,
+  so `r.count()` on `{count: 5}` called `count(r)` and failed with a confusing error.
+  The warning says to write `r.count`. The book now documents chaining with `.`.
 - **Mixed-effects models.** `lmer(formula, table, options?)` and
   `glmer(formula, table, family_or_options?)` fit linear and generalised (binomial,
   Poisson) mixed models as lme4 does, with the formula as text: random intercepts

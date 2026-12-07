@@ -69,6 +69,7 @@ pub fn check_names(
         scopes: Vec::new(),
         binding_counts: HashMap::new(),
         functions: HashMap::new(),
+        record_value_fields: HashMap::new(),
         findings: Vec::new(),
     };
     checker.count_bindings_in_stmts(&program.stmts);
@@ -97,6 +98,7 @@ pub fn module_exports(
         scopes: Vec::new(),
         binding_counts: HashMap::new(),
         functions: HashMap::new(),
+        record_value_fields: HashMap::new(),
         findings: Vec::new(),
     };
     let mut scope = Scope::default();
@@ -186,6 +188,9 @@ struct Checker<'a> {
     binding_counts: HashMap<String, usize>,
     /// Top-level `fn` definitions.
     functions: HashMap<String, Vec<Param>>,
+    /// For a name bound by `let name = {...}`, the record's fields that hold
+    /// a value rather than a function.
+    record_value_fields: HashMap<String, HashSet<String>>,
     findings: Vec<Finding>,
 }
 
@@ -274,6 +279,20 @@ impl Checker<'_> {
             | Stmt::Assign { name, value }
             | Stmt::NilAssign { name, value } => {
                 self.count(name);
+                if let Expr::Record(entries) = &value.node {
+                    let fields = entries
+                        .iter()
+                        .filter_map(|entry| match entry {
+                            RecordEntry::Field(field, value)
+                                if !matches!(value.node, Expr::Lambda { .. }) =>
+                            {
+                                Some(field.clone())
+                            }
+                            _ => None,
+                        })
+                        .collect();
+                    self.record_value_fields.insert(name.clone(), fields);
+                }
                 self.count_bindings_in_expr(value);
             }
             Stmt::Fn { name, params, body, .. } => {
@@ -637,6 +656,33 @@ impl Checker<'_> {
     /// Check the arguments of a call to `name`. `piped` is true for the
     /// right-hand side of `|>`, where the piped value comes first and every
     /// argument is passed by position.
+    /// `r.count()` where `r` is a record whose `count` field holds a value:
+    /// the call goes to the function count(r), not to the field. A field is
+    /// called only when it holds a function.
+    fn check_field_call(&mut self, object: &Spanned<Expr>, field: &str, span: Span) {
+        let Expr::Ident(name) = &object.node else {
+            return;
+        };
+        if self.binding_counts.get(name).copied() != Some(1) {
+            return;
+        }
+        let holds_value = self
+            .record_value_fields
+            .get(name)
+            .is_some_and(|fields| fields.contains(field));
+        if holds_value {
+            self.warning(
+                format!(
+                    "`{name}.{field}()` calls the function {field}({name}), not the field \
+                     `{field}` of {name}, which holds a value: a call after `.` reaches a \
+                     field only when the field is a function. To read the field, write \
+                     `{name}.{field}`"
+                ),
+                span,
+            );
+        }
+    }
+
     fn check_call(&mut self, name: &str, args: &[Arg], piped: bool, span: Span) {
         if args.iter().any(|arg| arg.spread) || self.in_open_scope() {
             return;
@@ -865,6 +911,9 @@ impl Checker<'_> {
             self.reference(name, callee.span);
             self.check_call(name, args, piped, span);
         } else {
+            if let Expr::Field { object, field, .. } = &callee.node {
+                self.check_field_call(object, field, span);
+            }
             self.expr(callee);
         }
         for arg in args {
@@ -961,6 +1010,7 @@ impl Checker<'_> {
                     self.expr(item);
                 }
             }
+            Expr::Spread(inner) => self.expr(inner),
             Expr::ChainedCmp { operands, .. } => {
                 for operand in operands {
                     self.expr(operand);

@@ -1427,8 +1427,9 @@ fn inline_to_html(text: &str) -> String {
 fn highlight_biolang(code: &str) -> String {
     let keywords = [
         "let", "fn", "if", "else", "then", "for", "in", "while", "return", "match", "import",
-        "true", "false", "nil", "and", "or", "not", "pipeline", "stage", "parallel", "defer",
-        "break", "continue", "try", "catch", "given", "unless", "struct", "enum", "trait", "impl",
+        "true", "false", "nil", "null", "and", "or", "not", "pipeline", "stage", "parallel",
+        "defer", "break", "continue", "try", "catch", "given", "unless", "struct", "enum", "trait",
+        "impl",
     ];
     let mut out = String::new();
 

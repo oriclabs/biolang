@@ -19,6 +19,7 @@ import {
   program,
   ref,
   return_,
+  spread,
   stringFormatted,
   stringInterp,
   stringText,
@@ -49,6 +50,10 @@ test("direct builtins generate BioLang without executing JavaScript algorithms",
   assert.equal(read_csv("data.csv").toBioLang(), 'read_csv("data.csv")');
   assert.equal(WASM_BUILTIN_NAMES.length, new Set(WASM_BUILTIN_NAMES).size);
   assert.ok(WASM_BUILTIN_NAMES.length > 800);
+});
+
+test("a spread in a list builds BioLang list spread", () => {
+  assert.equal(literal([1, spread(ref("xs")), 4]).toBioLang(), "[1, ...xs, 4]");
 });
 
 test("object expressions build readable pipelines", () => {
