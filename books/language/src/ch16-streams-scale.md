@@ -192,7 +192,7 @@ Filter elements in parallel. Useful when the predicate itself is expensive.
 ```text
 # Conceptual or diagnostic example; not directly executable.
 # requires: internet connection
-let variants = tsv("all_variants.tsv")
+let variants = read_tsv("all_variants.tsv")
 
 let pathogenic = par_filter(variants, |v| {
   let vep = ensembl_vep(v.chrom + ":" + str(v.pos) + ":"
@@ -349,7 +349,7 @@ system resources.
 
 ```text
 # Conceptual or diagnostic example; not directly executable.
-let manifest = tsv("sample_manifest.tsv")  # 2,000 samples
+let manifest = read_tsv("sample_manifest.tsv")  # 2,000 samples
 print("Processing " + str(len(manifest)) + " samples")
 
 let batch_size = 16  # process 16 samples at a time

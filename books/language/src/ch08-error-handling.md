@@ -427,7 +427,7 @@ for v in pathogenic |> take(10) {
 }
 
 # Write a clean report
-write_tsv(pathogenic, "pathogenic_report.csv")
+write_tsv(pathogenic, "pathogenic_report.tsv")
 ```
 
 ## Summary

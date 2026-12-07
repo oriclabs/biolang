@@ -224,10 +224,10 @@ Read multiple FASTQ files, compute QC metrics, and build a summary table.
 # fastq_qc_summary.bl
 # Build a QC summary table from raw FASTQ files.
 
-let sample_sheet = csv("samples.csv")
+let sample_sheet = read_csv("samples.csv")
 
 let read_stats = |reads| {
-  let quals = reads |> map(|r| mean(r.quality))
+  let quals = reads |> map(|r| mean_phred(r.quality))
   let lengths = reads |> map(|r| seq_len(r.seq))
   let gc_vals = reads |> map(|r| gc_content(r.seq))
   {
@@ -235,7 +235,7 @@ let read_stats = |reads| {
     total_bases: sum(lengths),
     mean_length: mean(lengths),
     mean_quality: mean(quals),
-    q30_pct: reads |> filter(|r| mean(r.quality) >= 30) |> len() / len(reads) * 100.0,
+    q30_pct: reads |> filter(|r| mean_phred(r.quality) >= 30) |> len() / len(reads) * 100.0,
     gc_pct: mean(gc_vals) * 100.0
   }
 }
@@ -283,7 +283,7 @@ let fail_count = qc_flagged |> filter(|r| !r.qc_pass) |> len()
 println(f"\n{pass_count} passed, {fail_count} failed out of {len(qc_flagged)} samples")
 
 # Write results
-qc_flagged |> write_tsv("qc_summary.csv")
+qc_flagged |> write_tsv("qc_summary.tsv")
 ```
 
 ## Example: Gene Expression Matrix -- Filter and Normalize
@@ -295,8 +295,8 @@ Load a counts matrix, filter low-count genes, and apply TPM normalization.
 # expression_normalize.bl
 # Filter low-count genes and compute TPM from a raw counts matrix.
 
-let counts = csv("gene_counts.csv")   # rows = genes, columns = samples
-let gene_lengths = csv("gene_lengths.csv")  # gene_id, length
+let counts = read_csv("gene_counts.csv")   # rows = genes, columns = samples
+let gene_lengths = read_csv("gene_lengths.csv")  # gene_id, length
 
 # Build a length lookup
 let length_map = gene_lengths |> group_by("gene_id")
@@ -357,7 +357,7 @@ top_variable |> each(|g|
   print(f"  {g.gene_id}: mean TPM={g.mean_tpm:.1f}, CV={g.cv:.2f}")
 )
 
-tpm_table |> write_tsv("tpm_normalized.csv")
+tpm_table |> write_tsv("tpm_normalized.tsv")
 ```
 
 ## Example: Merge Variant Calls from Multiple Samples
@@ -447,7 +447,7 @@ somatic
   |> take(10)
   |> each(|v| print(f"  {v.chrom}:{v.pos} {v.ref_allele}>{v.alt_allele} (in {v.n_samples} sample(s))"))
 
-merged_table |> write_tsv("merged_genotypes.csv")
+merged_table |> write_tsv("merged_genotypes.tsv")
 ```
 
 ## Summary

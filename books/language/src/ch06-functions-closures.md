@@ -52,7 +52,7 @@ Parameters can carry default values. Callers may omit them.
 # Conceptual or diagnostic example; not directly executable.
 fn trim_reads(records, min_qual: 20, min_len: 36) {
     records
-        |> filter(|r| mean(r.quality) >= min_qual)
+        |> filter(|r| mean_phred(r.quality) >= min_qual)
         |> filter(|r| seq_len(r.seq) >= min_len)
 }
 
@@ -270,7 +270,7 @@ fn kmer_gc(kmer_str) {
 
 fn score_sequence_kmers(seq, k: 21) {
     let kmer_list = seq |> kmers(k)
-    let gc_scores = kmer_list |> map(|km| kmer_gc(to_string(km)))
+    let gc_scores = kmer_list |> map(|km| kmer_gc(str(km)))
     {
         n_kmers: len(gc_scores),
         mean_gc: mean(gc_scores),
@@ -291,7 +291,7 @@ thresholds. Different sequencing protocols produce different acceptable ranges.
 # Conceptual or diagnostic example; not directly executable.
 fn make_qc_filter(min_qual: 20, min_len: 50, max_n_frac: 0.05) {
     |read| {
-        let avg_q = mean(read.quality)
+        let avg_q = mean_phred(read.quality)
         let n_frac = (read.seq |> filter(|b| b == "N") |> len()) / seq_len(read.seq)
         avg_q >= min_qual && seq_len(read.seq) >= min_len && n_frac <= max_n_frac
     }
@@ -306,8 +306,8 @@ let amp_filter = make_qc_filter(min_qual: 30, min_len: 100, max_n_frac: 0.01)
 let wgs_reads = read_fastq("data/reads.fastq") |> filter(wgs_filter)
 let amp_reads = read_fastq("data/reads.fastq") |> filter(amp_filter)
 
-print("WGS passing: " + to_string(len(wgs_reads)))
-print("Amplicon passing: " + to_string(len(amp_reads)))
+print("WGS passing: " + str(len(wgs_reads)))
+print("Amplicon passing: " + str(len(amp_reads)))
 ```
 
 ## Example: Recursive Phylogenetic Tree Traversal
@@ -351,7 +351,7 @@ let tree = {
 let fast_evolving = collect_distant_leaves(tree, 0.0, 0.30)
 
 fast_evolving |> each(|taxon|
-    println(taxon.name + " => total branch length " + to_string(taxon.distance))
+    println(taxon.name + " => total branch length " + str(taxon.distance))
 )
 # mouse => total branch length 0.55
 # rat => total branch length 0.53

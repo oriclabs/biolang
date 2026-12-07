@@ -120,10 +120,10 @@ println("Mean gene length: " + str(round(mean(lengths), 0)) + " bp")
 
 ## Reading CSV and TSV
 
-`csv()` and `tsv()` return tables where column headers become field names.
+`read_csv()` and `read_tsv()` return tables where column headers become field names.
 
 ```biolang
-let metadata = csv("sample_metadata.csv")
+let metadata = read_csv("sample_metadata.csv")
 
 # Group samples by condition
 let groups = metadata |> group_by("condition")
@@ -134,7 +134,7 @@ for (condition, samples) in groups {
 }
 
 # DESeq2-style count matrix
-let counts = tsv("gene_counts.tsv")
+let counts = read_tsv("gene_counts.tsv")
 let gene_names = counts |> map(|row| row.gene_id)
 println("Genes in count matrix: " + str(len(gene_names)))
 ```
@@ -160,7 +160,7 @@ let stats_table = samples |> map(|s| {
     pct_mapped: round(s.mapped / s.read_count * 100, 2),
     mean_depth: round(s.depth, 1)
 })
-write_tsv(stats_table, "qc_summary.csv")
+write_tsv(stats_table, "qc_summary.tsv")
 ```
 
 The `.gz` extension triggers gzip compression automatically.
@@ -470,8 +470,8 @@ write_bed(merged, "merged_targets.bed")
 | `read_bam(path, region)` | BAM | reads overlapping the region (needs an index) |
 | `read_bigwig(path, region?)` | bigWig | `[{chrom, start, end, value}]` |
 | `index_file(path)` | BAM, FASTA, bgzipped VCF/BED/GFF | writes `.bai`, `.fai`, `.tbi` or `.csi` |
-| `csv(path)` | CSV | `[{col1: val, col2: val, ...}]` |
-| `tsv(path)` | TSV | `[{col1: val, col2: val, ...}]` |
+| `read_csv(path)` | CSV | `[{col1: val, col2: val, ...}]` |
+| `read_tsv(path)` | TSV | `[{col1: val, col2: val, ...}]` |
 | `write_fasta(records, path)` | FASTA | writes file |
 | `write_fastq(records, path)` | FASTQ | writes file |
 | `write_vcf(records, path)` | VCF | writes file |

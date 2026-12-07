@@ -169,7 +169,7 @@ Saved 12 bindings to my_session.bl
 #### `:time` -- Benchmark an expression
 
 ```
-bl> :time read_fastq("data/reads.fastq") |> filter(|r| mean(r.quality) >= 30) |> len()
+bl> :time read_fastq("data/reads.fastq") |> filter(|r| mean_phred(r.quality) >= 30) |> len()
 Result: 1847293
 Elapsed: 4.38s
 ```
@@ -401,7 +401,7 @@ import "src/qc.bl" as qc
 import "src/alignment.bl" as align
 import "src/variant_calling.bl" as vc
 
-let samples = csv("data/sample_sheet.csv")
+let samples = read_csv("data/sample_sheet.csv")
 
 samples |> each(|sample| {
   let cleaned = qc.run(sample.fastq_r1, sample.fastq_r2)
@@ -413,8 +413,8 @@ samples |> each(|sample| {
 ```biolang
 # src/qc.bl
 let run = |r1, r2| {
-  let filt_r1 = read_fastq(r1) |> filter(|r| mean(r.quality) >= 30) |> write_fastq(f"{r1}.filtered.fq.gz")
-  let filt_r2 = read_fastq(r2) |> filter(|r| mean(r.quality) >= 30) |> write_fastq(f"{r2}.filtered.fq.gz")
+  let filt_r1 = read_fastq(r1) |> filter(|r| mean_phred(r.quality) >= 30) |> write_fastq(f"{r1}.filtered.fq.gz")
+  let filt_r2 = read_fastq(r2) |> filter(|r| mean_phred(r.quality) >= 30) |> write_fastq(f"{r2}.filtered.fq.gz")
   {r1: filt_r1, r2: filt_r2}
 }
 ```

@@ -246,7 +246,7 @@ let cds_records = read_fasta("data/sequences.fasta")
 let codon_list = cds_records
   |> flat_map(|rec| rec.seq |> chunk(3))
   |> filter(|codon| seq_len(codon) == 3)
-  |> map(|codon| {codon: to_string(codon)})
+  |> map(|codon| {codon: str(codon)})
 
 let codon_counts = table(codon_list)
   |> group_by("codon")
@@ -257,7 +257,7 @@ let total = codon_counts |> map(|c| c.count) |> sum()
 let usage_table = codon_counts
   |> map(|c| {
     ...c,
-    amino_acid: into(c.codon, "DNA") |> translate() |> to_string(),
+    amino_acid: into(c.codon, "DNA") |> translate() |> str(),
     frequency: c.count / total,
     per_thousand: (c.count / total) * 1000.0
   })
@@ -305,7 +305,7 @@ println(f"Sequence length: {seq_len(seq)} bp\n")
 let results = enzymes |> map(|enzyme| {
   let sites = seq |> find_motif(enzyme.site)
   let cut_positions = sites |> map(|pos| pos + enzyme.cut_offset)
-  {name: enzyme.name, site: to_string(enzyme.site), n_cuts: len(sites), positions: cut_positions}
+  {name: enzyme.name, site: str(enzyme.site), n_cuts: len(sites), positions: cut_positions}
 })
 
 # Report

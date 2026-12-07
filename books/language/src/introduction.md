@@ -14,7 +14,8 @@ read_vcf("data/variants.vcf")
     |> filter(|v| is_snp(v))
     |> filter(|v| is_transition(v))
     |> map(|v| {chrom: v.chrom, pos: v.pos, ref: v.ref_allele, alt: v.alt_allele, qual: v.qual})
-    |> write_tsv("filtered_transitions.csv")
+    |> table()
+    |> write_tsv("filtered_transitions.tsv")
 ```
 
 No imports. No boilerplate. No framework. DNA, RNA, proteins, intervals, variants, and quality scores are first-class types — not strings pretending to be biology.
@@ -24,11 +25,15 @@ No imports. No boilerplate. No framework. DNA, RNA, proteins, intervals, variant
 **Pipe-first.** The `|>` operator is the backbone of BioLang. Bioinformatics is inherently a series of transformations: raw reads become aligned reads become variant calls become annotated reports. Pipes make this natural:
 
 ```biolang
+let samples = [
+  {id: "S1", path: "data/reads.fastq"},
+  {id: "S2", path: "data/sample.fastq"}
+]
 samples
-    |> par_map(|s| read_fastq(s.path))
-    |> map(|reads| filter(reads, |r| mean(r.quality) > 20))
-    |> map(|reads| gc_content(reads))
-    |> summarize(|key, vals| {mean_gc: mean(vals)})
+    |> par_map(|s| {sample: s.id, reads: read_fastq(s.path)})
+    |> map(|s| {sample: s.sample, good: filter(s.reads, |r| mean_phred(r.quality) > 20)})
+    |> map(|s| {sample: s.sample, mean_gc: mean(map(s.good, |r| gc_content(r.seq)))})
+    |> table()
 ```
 
 **Biology is built in.** DNA, RNA, protein, and quality score literals are part of the syntax. Genomic intervals and variants have dedicated types with domain-specific methods. You do not need to install a package to reverse-complement a sequence:
@@ -43,14 +48,14 @@ let protein = translate(rna)        # protein"IDRS"
 **Tables are native.** Bioinformatics lives in tables — sample sheets, count matrices, variant lists, BED files. BioLang tables support column operations, grouping, summarization, and joins without any library:
 
 ```biolang
-let counts = csv("gene_counts.csv")
+let counts = read_csv("gene_counts.csv")
 counts
     |> mutate("log_count", |row| log2(row.count + 1))
     |> group_by("sample")
-    |> summarize(|sample, rows| {mean_expr: mean(col(rows, "log_count")), n_genes: len(rows)})
+    |> summarize(|sample, rows| {sample: sample, mean_expr: mean(map(rows, |r| r.log_count)), n_genes: len(rows)})
 ```
 
-**Fifteen bio databases at your fingertips.** NCBI, Ensembl, UniProt, UCSC, KEGG, STRING, PDB, Reactome, Gene Ontology, COSMIC, BioMart, NCBI Datasets, nf-core, BioContainers, and Galaxy ToolShed are built-in — no API keys required for most (NCBI key optional for higher rate limits, COSMIC key required):
+**Twenty-one bio databases at your fingertips.** NCBI, NCBI Datasets, Ensembl, UniProt, UCSC, KEGG, STRING, PDB, Reactome, Gene Ontology (QuickGO), ClinVar, gnomAD, GTEx, GEO, cBioPortal, Open Targets, COSMIC, BioMart, nf-core, BioContainers, and Galaxy ToolShed are built-in — no API keys required for most (NCBI key optional for higher rate limits, COSMIC key required):
 
 ```biolang
 # requires: internet connection
@@ -71,15 +76,16 @@ println(f"Passed: {len(passed)}/{len(reads)}")
 println(f"Mean GC: {mean(gc_vals)}")
 ```
 
-**Fast without trying.** BioLang is implemented in Rust with native I/O. On benchmarks against Python (BioPython) and R (Bioconductor) across 30 tasks, BioLang is up to **7.1x** faster on ENCODE peak overlap, **7.0x** on protein k-mers, **6.7x** on FASTA parsing, **3.2x** on k-mer counting — while using 50–70% fewer lines of code. Python wins on text-heavy VCF/CSV parsing. See [Benchmarks & Correctness](./ch19-benchmarks.md) for full results, methodology, and three-way correctness validation.
+**Fast without trying.** BioLang is implemented in Rust with native I/O. On benchmarks against Python (BioPython) and R (Bioconductor) across 32 tasks, BioLang is **17.0x** faster on ENCODE peak overlap, **14.0x** on protein k-mers, **5.8x** on GC content across 51 MB, and **3.3x** on k-mer counting (Linux, whole-script times) — while using 50–70% fewer lines of code. Python wins on text-heavy VCF/CSV parsing. See [Benchmarks & Correctness](./ch19-benchmarks.md) for full results, methodology, and three-way correctness validation.
 
-**Streams handle scale.** File readers return lazy streams. Process a 100 GB FASTQ without loading it into memory. Parallel maps distribute work across cores:
+**Streams handle scale.** `fastq()` and the other stream readers hand over one record at a time, so a 100 GB FASTQ never has to fit in memory. Here only the per-read GC values are collected, never the reads:
 
 ```biolang
-read_fastq("data/reads.fastq")
-    |> filter(|r| mean(r.quality) > 25)
-    |> par_map(|r| gc_content(r.seq))
-    |> summarize(|key, vals| {mean_gc: mean(vals), n_reads: len(vals)})
+fastq("data/reads.fastq")
+    |> filter(|r| mean_phred(r.quality) > 25)
+    |> map(|r| gc_content(r.seq))
+    |> collect()
+    |> mean()
 ```
 
 ## Who This Book Is For
