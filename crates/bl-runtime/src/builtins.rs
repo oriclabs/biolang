@@ -6623,6 +6623,12 @@ pub(crate) fn modules() -> Vec<Module> {
             call: crate::stat_formats::call_stat_formats_builtin,
         },
         Module {
+            name: "h5ad",
+            list: crate::h5ad::h5ad_builtin_list,
+            claims: crate::h5ad::is_h5ad_builtin,
+            call: crate::h5ad::call_h5ad_builtin,
+        },
+        Module {
             name: "csv",
             list: crate::csv::csv_builtin_list,
             claims: crate::csv::is_csv_builtin,

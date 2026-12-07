@@ -54,18 +54,9 @@ fn build_call_maps() -> Vec<CallMap> {
         ),
         // Data loading — specific (extra kwargs) before bare form
         CallMap::new(r"sc\.read_10x_mtx\(([^,)]+)[^)]*\)", "read_10x($1)"),
-        CallMap::new(
-            r"sc\.read_10x_h5\(([^,)]+)[^)]*\)",
-            "read_10x($1)  # H5 format; use read_10x for MEX",
-        ),
-        CallMap::new(
-            r"sc\.read_h5ad\(([^)]+?)\)",
-            "load_h5ad($1)  # TODO: .h5ad not yet supported; use read_10x for MEX",
-        ),
-        CallMap::new(
-            r"(?:anndata|ad)\.read_h5ad\(([^)]+?)\)",
-            "load_h5ad($1)  # TODO: .h5ad not yet supported; use read_10x for MEX",
-        ),
+        CallMap::new(r"sc\.read_10x_h5\(([^,)]+)[^)]*\)", "read_10x_h5($1)"),
+        CallMap::new(r"sc\.read_h5ad\(([^,)]+)[^)]*\)", "read_h5ad($1)"),
+        CallMap::new(r"(?:anndata|ad)\.read_h5ad\(([^,)]+)[^)]*\)", "read_h5ad($1)"),
         // sc.external must come before sc.tl/sc.pp (longer prefix wins)
         CallMap::new(
             r#"sc\.external\.pp\.harmony_integrate\((\w+),\s*key\s*=\s*['"]?(\w+)['"]?[^)]*\)"#,

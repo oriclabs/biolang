@@ -110,7 +110,13 @@ pub fn registry() -> Vec<Capability> {
         },
         Capability {
             name: "read_anndata_h5ad",
-            description: "Read/write AnnData .h5ad (HDF5)",
+            description: "Read AnnData .h5ad (HDF5) and Cell Ranger .h5 (pure-Rust, no C deps)",
+            backends: vec![Native, Python("anndata")],
+            fidelity: ReferenceEquivalent,
+        },
+        Capability {
+            name: "write_anndata_h5ad",
+            description: "Write AnnData .h5ad (HDF5)",
             backends: vec![Python("anndata"), Container("biocontainers/anndata")],
             fidelity: ReferenceEquivalent,
         },
@@ -1114,11 +1120,11 @@ mod tests {
 
     #[test]
     fn falls_back_to_python_when_native_feature_missing() {
-        // read_anndata_h5ad: [NativeFeature(h5ad), Python(anndata), Container]
+        // write_anndata_h5ad: [Python(anndata), Container]
         let env = env_with(true, &[("anndata", true)], false);
         let cap = registry()
             .into_iter()
-            .find(|c| c.name == "read_anndata_h5ad")
+            .find(|c| c.name == "write_anndata_h5ad")
             .unwrap();
         let d = select_backend(&cap, &env, &SelectionContext::default());
         assert_eq!(d.backend, Some(Backend::Python("anndata")));
@@ -1138,11 +1144,11 @@ mod tests {
 
     #[test]
     fn strict_mode_prefers_container() {
-        // read_anndata_h5ad with both python and container available.
+        // write_anndata_h5ad with both python and container available.
         let env = env_with(true, &[("anndata", true)], true);
         let cap = registry()
             .into_iter()
-            .find(|c| c.name == "read_anndata_h5ad")
+            .find(|c| c.name == "write_anndata_h5ad")
             .unwrap();
         let d = select_backend(
             &cap,

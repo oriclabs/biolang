@@ -55,3 +55,17 @@ fn true_and_false_are_lowercased() {
     assert!(out.contains("true"), "expected true in:\n{out}");
     assert!(out.contains("false"), "expected false in:\n{out}");
 }
+
+#[test]
+fn h5ad_and_10x_h5_files_are_read_natively() {
+    // These once became a nonexistent load_h5ad() with a TODO, and read_10x()
+    // on an .h5 path.
+    let out = python(
+        "import scanpy as sc\nimport anndata as ad\na = sc.read_h5ad(\"pbmc.h5ad\")\nb = ad.read_h5ad(\"x.h5ad\")\nc = sc.read_10x_h5(\"filtered.h5\", genome=\"GRCh38\")\n",
+    );
+    assert!(out.contains("read_h5ad(\"pbmc.h5ad\")"), "{out}");
+    assert!(out.contains("read_h5ad(\"x.h5ad\")"), "{out}");
+    assert!(out.contains("read_10x_h5(\"filtered.h5\")"), "{out}");
+    assert!(!out.contains("load_h5ad"), "{out}");
+    assert!(!out.contains("not yet supported"), "{out}");
+}

@@ -863,6 +863,7 @@ rchisq
 reactome_pathways
 reactome_search
 read_10x
+read_10x_h5
 read_10x_sparse
 read_anndata
 read_bam
@@ -878,6 +879,7 @@ read_fasta
 read_fastq
 read_gff
 read_gmt
+read_h5ad
 read_json
 read_length_hist
 read_lines

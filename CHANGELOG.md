@@ -16,6 +16,18 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   dataset labels; `xpt_members` lists a file's datasets. Dates and datetimes come as ISO
   text, SAS's missing values (`.`, `.A`-`.Z`, `._`) as nil. Tested against files written
   by R's haven. Works in the browser build too.
+- **AnnData `.h5ad` and Cell Ranger `.h5` files.** `read_h5ad(path)` reads what Scanpy and
+  CELLxGENE write: X sparse (CSR or CSC) or dense, obs and var with every column
+  (categoricals, nullable integers, booleans and strings, pandas 3 string indexes), layers,
+  obsm and raw. `read_10x_h5(path)` reads Cell Ranger 2 and 3+ matrices, keeping Gene
+  Expression features by default as scanpy does. Pure Rust (the `hdf5-reader` crate, with
+  h5py's LZF filter added), in native and browser builds: both HDF5 layouts, gzip, LZF,
+  shuffle and Fletcher32. `read_anndata` takes a `.h5ad` file and `read_10x` a `.h5` file;
+  Python and R imports of `read_h5ad`/`read_10x_h5`/`Read10X_h5` now translate to these.
+  Files anndata wrote before 0.7 read too, as example datasets such as CELLxGENE's pbmc3k
+  still use that layout. Tested against anndata 0.13 on eight files, and checked against
+  anndata and scanpy on CELLxGENE's pbmc3k, scanpy's pbmc68k_reduced and 10x Genomics'
+  PBMC 1k v3 matrix.
 - **CRAM alignment files.** `read_cram(path, {reference, region})` reads CRAM 3.0 and 3.1
   (every 3.1 codec: rANS-Nx16, arithmetic, fqzcomp, name tokenizer) into the columns
   `read_bam` gives, and `cram()` streams them a container at a time. `reference` is the FASTA

@@ -217,8 +217,9 @@ pub fn required_capabilities(name: &str) -> &'static [Capability] {
         | "detect_adapters" | "depth" | "insert_size" | "mapping_rate" | "coverage_hist"
         | "gc_bias" | "on_target" => &[FsRead],
         // Single-cell and ATAC inputs.
-        "read_10x" | "read_10x_sparse" | "read_anndata" | "atac_fragment_qc" | "atac_tss_qc"
-        | "peak_matrix" | "peak_matrix_sparse" | "gene_activity" => &[FsRead],
+        "read_10x" | "read_10x_sparse" | "read_10x_h5" | "read_anndata" | "read_h5ad"
+        | "atac_fragment_qc" | "atac_tss_qc" | "peak_matrix" | "peak_matrix_sparse"
+        | "gene_activity" => &[FsRead],
         "nf_parse" | "config" | "count_lines" | "stream_lines" | "verify_checksum"
         | "resume_checkpoint" => &[FsRead],
         // Text or a path: see `takes_text_or_path`.

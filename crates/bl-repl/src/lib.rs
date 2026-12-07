@@ -2366,6 +2366,8 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("mzml_chromatograms", "Read the chromatograms of an mzML file (TIC, SRM transitions...), with times in seconds and intensities as lists."),
     ("read_cram", "Read a CRAM alignment file as the table read_bam gives (qname, flag, rname, pos, mapq, cigar, rnext, pnext, tlen, seq, qual). Pass {reference: \"genome.fa\"} (indexed, .fai) for the genome it was compressed against, unless the file carries its own bases. A region such as \"chr17:7661779-7687538\" (needs the .crai) reads only the containers that hold it. CRAM 3.0 and 3.1."),
     ("cram", "The reads of a CRAM file as a stream of records, decoded a container at a time. Takes what read_cram takes, and {table: true} for a table."),
+    ("read_h5ad", "Read an AnnData .h5ad file, as Scanpy and CELLxGENE write it: matrix (X, sparse or dense), genes, barcodes, obs and var tables with every column (categories as their labels, missing values as nil), layers, obsm and raw. {layers: false}, {raw: false} and {obsm: false} leave those out. Files anndata wrote before 0.7 (compound obs and var) read too."),
+    ("read_10x_h5", "Read a Cell Ranger .h5 count matrix (version 2 or 3 and later) as read_10x_sparse reads a matrix folder. Like scanpy, it keeps Gene Expression features and names them by symbol: {gex_only: false} keeps antibody and other features, {gene_column: 1} uses IDs, {genome: \"GRCh38\"} chooses a genome."),
     ("read_sas", "Read a SAS dataset (.sas7bdat) from any platform, compressed or not, with its variable labels. Dates and datetimes come as ISO text; SAS's missing values (., .A-.Z, ._) are nil."),
     ("fit_dose_response", "Fit a log-logistic dose-response curve as R's drc does: model \"LL.4\" (default) or \"LL.5\", with {fixed: {c: 0}} to hold parameters. Gives b, c, d, e (the midpoint dose), coefficients with standard errors, rse and ed50."),
     ("effective_dose", "Doses from a fit_dose_response curve with delta-method standard errors and intervals: ED50, ED90... as percentages of the effect, or {type: \"absolute\"} for response values."),
@@ -2992,6 +2994,16 @@ const BUILTIN_EXAMPLES: &[(&str, &str, &str)] = &[
     (
         "read_10x_sparse",
         "let cells = read_10x_sparse(\"filtered_feature_bc_matrix\")",
+        "Record",
+    ),
+    (
+        "read_h5ad",
+        "let cells = read_h5ad(\"pbmc3k.h5ad\")  # cells.obs, cells.matrix, cells.layers",
+        "Record",
+    ),
+    (
+        "read_10x_h5",
+        "let cells = read_10x_h5(\"filtered_feature_bc_matrix.h5\")",
         "Record",
     ),
     (
@@ -4827,17 +4839,27 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
     // Single-cell RNA-seq
     (
         "read_10x",
-        "read_10x(path, gene_column?) → Record (dense)",
+        "read_10x(folder_or_h5, gene_column?) → Record (dense)",
         "singlecell",
     ),
     (
         "read_10x_sparse",
-        "read_10x_sparse(path, gene_column?) → Record (CSR counts, obs, var, layers)",
+        "read_10x_sparse(folder_or_h5, gene_column?) → Record (CSR counts, obs, var, layers)",
+        "singlecell",
+    ),
+    (
+        "read_10x_h5",
+        "read_10x_h5(path, options?) → Record (CSR counts, obs, var, layers)",
         "singlecell",
     ),
     (
         "read_anndata",
-        "read_anndata(zarr_path) → Record (native dense or CSR AnnData Zarr)",
+        "read_anndata(zarr_or_h5ad) → Record (native dense or CSR AnnData)",
+        "singlecell",
+    ),
+    (
+        "read_h5ad",
+        "read_h5ad(path, options?) → Record (matrix, obs, var, layers, obsm, raw)",
         "singlecell",
     ),
     (
@@ -7001,6 +7023,8 @@ mod tests {
             "mzml_chromatograms",
             "read_cram",
             "cram",
+            "read_h5ad",
+            "read_10x_h5",
             "set_dataset_label",
             "set_var_label",
             "set_value_labels",

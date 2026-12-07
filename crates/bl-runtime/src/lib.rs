@@ -63,6 +63,7 @@ pub mod stat_formats;
 pub mod xport;
 pub mod sas7bdat;
 pub mod mzml;
+pub mod h5ad;
 pub mod pzfx;
 pub mod statistics;
 pub mod stats;

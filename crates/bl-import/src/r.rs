@@ -226,7 +226,7 @@ fn build_call_maps() -> Vec<CallMap> {
         ),
         CallMap::new(
             r"\bRead10X_h5\(([^,)]+)[^)]*\)",
-            "read_10x_h5($1)  # TODO: returns sparse matrix",
+            "read_10x_h5($1)  # a record: the counts are .matrix, cells by genes",
         ),
         // CreateSeuratObject — produces an scRNA object; nearest BioLang equiv is sc.setup()
         CallMap::new(

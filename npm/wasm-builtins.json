@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "count": 1027,
+  "count": 1029,
   "builtins": [
     {
       "name": "abs",
@@ -2855,6 +2855,10 @@
       "arity": "Range(1, 2)"
     },
     {
+      "name": "read_10x_h5",
+      "arity": "Range(1, 2)"
+    },
+    {
       "name": "read_10x_sparse",
       "arity": "Range(1, 2)"
     },
@@ -2893,6 +2897,10 @@
     {
       "name": "read_gtf",
       "arity": "Exact(1)"
+    },
+    {
+      "name": "read_h5ad",
+      "arity": "Range(1, 2)"
     },
     {
       "name": "read_length_hist",

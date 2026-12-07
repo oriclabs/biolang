@@ -8429,6 +8429,27 @@ fn read_10x_impl(args: Vec<Value>, sparse: bool) -> Result<Value> {
         }
     };
     let dir = Path::new(&dir_str);
+    let func = if sparse {
+        "read_10x_sparse"
+    } else {
+        "read_10x"
+    };
+
+    // A Cell Ranger .h5 matrix rather than the matrix folder.
+    if dir.is_file() {
+        let mut options = crate::h5ad::TenxOptions::default();
+        if let Some(Value::Int(n)) = args.get(1) {
+            if *n != 1 && *n != 2 {
+                return Err(BioLangError::runtime(
+                    ErrorKind::TypeError,
+                    format!("{func}(): gene_column must be 1 (ID) or 2 (symbol), got {n}"),
+                    None,
+                ));
+            }
+            options.gene_column = *n as usize;
+        }
+        return crate::h5ad::read_10x_h5_as(&dir_str, &options, func, sparse);
+    }
 
     let find_file = |names: &[&str]| -> Option<std::path::PathBuf> {
         names.iter().find_map(|n| {

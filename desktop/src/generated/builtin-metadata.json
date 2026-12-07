@@ -15417,11 +15417,11 @@
     },
     {
       "name": "read_10x",
-      "signature": "read_10x(path, gene_column?) → Record (dense)",
+      "signature": "read_10x(folder_or_h5, gene_column?) → Record (dense)",
       "category": "singlecell",
       "summary": "BioLang singlecell builtin.",
       "parameters": [
-        "path",
+        "folder_or_h5",
         "gene_column?"
       ],
       "returnType": "Record (dense)",
@@ -15434,12 +15434,30 @@
       "metadataQuality": "curated"
     },
     {
+      "name": "read_10x_h5",
+      "signature": "read_10x_h5(path, options?) → Record (CSR counts, obs, var, layers)",
+      "category": "singlecell",
+      "summary": "Read a Cell Ranger .h5 count matrix (version 2 or 3 and later) as read_10x_sparse reads a matrix folder. Like scanpy, it keeps Gene Expression features and names them by symbol: {gex_only: false} keeps antibody and other features, {gene_column: 1} uses IDs, {genome: \"GRCh38\"} chooses a genome.",
+      "parameters": [
+        "path",
+        "options?"
+      ],
+      "returnType": "Record",
+      "example": "let cells = read_10x_h5(\"filtered_feature_bc_matrix.h5\")",
+      "arity": {
+        "kind": "range",
+        "minimum": 1,
+        "maximum": 2
+      },
+      "metadataQuality": "curated"
+    },
+    {
       "name": "read_10x_sparse",
-      "signature": "read_10x_sparse(path, gene_column?) → Record (CSR counts, obs, var, layers)",
+      "signature": "read_10x_sparse(folder_or_h5, gene_column?) → Record (CSR counts, obs, var, layers)",
       "category": "singlecell",
       "summary": "BioLang singlecell builtin.",
       "parameters": [
-        "path",
+        "folder_or_h5",
         "gene_column?"
       ],
       "returnType": "Record",
@@ -15453,13 +15471,13 @@
     },
     {
       "name": "read_anndata",
-      "signature": "read_anndata(zarr_path) → Record (native dense or CSR AnnData Zarr)",
+      "signature": "read_anndata(zarr_or_h5ad) → Record (native dense or CSR AnnData)",
       "category": "singlecell",
       "summary": "BioLang singlecell builtin.",
       "parameters": [
-        "zarr_path"
+        "zarr_or_h5ad"
       ],
-      "returnType": "Record (native dense or CSR AnnData Zarr)",
+      "returnType": "Record (native dense or CSR AnnData)",
       "example": null,
       "arity": {
         "kind": "exact",
@@ -15693,6 +15711,24 @@
         "kind": "exact",
         "minimum": 1,
         "maximum": 1
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "read_h5ad",
+      "signature": "read_h5ad(path, options?) → Record (matrix, obs, var, layers, obsm, raw)",
+      "category": "singlecell",
+      "summary": "Read an AnnData .h5ad file, as Scanpy and CELLxGENE write it: matrix (X, sparse or dense), genes, barcodes, obs and var tables with every column (categories as their labels, missing values as nil), layers, obsm and raw. {layers: false}, {raw: false} and {obsm: false} leave those out. Files anndata wrote before 0.7 (compound obs and var) read too.",
+      "parameters": [
+        "path",
+        "options?"
+      ],
+      "returnType": "Record",
+      "example": "let cells = read_h5ad(\"pbmc3k.h5ad\")  # cells.obs, cells.matrix, cells.layers",
+      "arity": {
+        "kind": "range",
+        "minimum": 1,
+        "maximum": 2
       },
       "metadataQuality": "curated"
     },

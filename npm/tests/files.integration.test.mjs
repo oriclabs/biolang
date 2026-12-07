@@ -1,6 +1,7 @@
 // Binary formats in the browser build: a page hands over a file's bytes with
 // registerFile (or its bridge answers syncBytes), and read_sav, read_dta,
-// read_excel, read_pzfx, read_xpt, read_sas and read_mzml read them as the native build reads the disk.
+// read_excel, read_pzfx, read_xpt, read_sas, read_mzml, read_h5ad and read_10x_h5 read them as the
+// native build reads the disk.
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -40,6 +41,10 @@ test("registered files are read by the binary-format readers", async () => {
   bl.registerFile("dm.xpt", fixture("sas/dm_v8.xpt"));
   bl.registerFile("rle.sas7bdat", fixture("sas/pandas/test2.sas7bdat"));
   bl.registerFile("run.mzML.gz", fixture("mzml/combos.mzML.gz"));
+  bl.registerFile("lzf.h5ad", fixture("h5ad/lzf.h5ad"));
+  bl.registerFile("latest.h5ad", fixture("h5ad/latest.h5ad"));
+  bl.registerFile("legacy.h5ad", fixture("h5ad/legacy.h5ad"));
+  bl.registerFile("filtered.h5", fixture("h5ad/tenx_v3.h5"));
 
   assert.equal(value(bl, 'nrow(read_sav("survey.sav"))'), "5");
   assert.equal(value(bl, 'ncol(read_sav("survey.sav"))'), "9");
@@ -52,6 +57,11 @@ test("registered files are read by the binary-format readers", async () => {
   assert.equal(value(bl, 'nrow(read_sas("rle.sas7bdat"))'), "10");
   // gzip, zlib and MS-Numpress all decode in the browser build.
   assert.equal(value(bl, 'read_mzml("run.mzML.gz") |> col("mz") |> first() |> len()'), "15");
+  // HDF5: LZF, the newest layout, anndata's pre-0.7 layout, a Cell Ranger matrix.
+  assert.equal(value(bl, 'read_h5ad("lzf.h5ad").n_cells'), "7");
+  assert.equal(value(bl, 'col(read_h5ad("latest.h5ad").obs, "cell_type") |> first()'), '"T"');
+  assert.equal(value(bl, 'col(read_h5ad("legacy.h5ad").obs, "louvain") |> first()'), '"T cells"');
+  assert.equal(value(bl, 'read_10x_h5("filtered.h5").n_genes'), "5");
 
   // Writing has nowhere to go in the browser, and says so.
   const written = bl.run('write_excel(read_excel("outbreak.xlsx"), "copy.xlsx")');

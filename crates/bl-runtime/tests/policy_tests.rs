@@ -469,3 +469,10 @@ fn an_index_is_not_written_outside_the_run_directory() {
     }
     assert!(!data.path().join(format!("{name}.fai")).exists());
 }
+
+#[test]
+fn h5ad_and_cell_ranger_files_are_paths_the_policy_confines() {
+    for func in ["read_h5ad", "read_10x_h5"] {
+        confined_denied(&format!("{func}(Q{}Q)", outside()).replace('Q', "\""));
+    }
+}

@@ -34,6 +34,8 @@ quick-xml = "0.42"
 regex = "1"
 ureq = { version = "2", optional = true }
 flate2 = { version = "1", optional = true }
+# .h5ad and Cell Ranger .h5: a pure-Rust HDF5 reader, so the browser build has it too.
+hdf5-reader = "0.13"
 zip = { version = "2", optional = true }
 # Excel and OpenDocument spreadsheets (read_excel). Pure Rust.
 calamine = { version = "0.39", optional = true }

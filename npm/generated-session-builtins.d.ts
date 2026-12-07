@@ -3347,7 +3347,12 @@ export interface BioLangSessionBuiltinMethods {
    * @category runtime
    */
   "mzMatch"(arg1: unknown, arg2: unknown, arg3?: unknown): BioJsValue;
-  "mzmlChromatograms"(arg1: unknown): BioJsValue;
+  /**
+   * Read the chromatograms of an mzML file (TIC, SRM transitions...), with times in seconds and intensities as lists.
+   * BioLang: `mzml_chromatograms(path) → Table`
+   * @category table
+   */
+  "mzmlChromatograms"(path: unknown): BioTableValue | BioValueHandle;
   /**
    * Registered BioLang builtin accepting 1 argument(s).
    * BioLang: `n50(arg1)`
@@ -4308,17 +4313,24 @@ export interface BioLangSessionBuiltinMethods {
   "rchisq"(n: unknown, df: unknown): BioJsValue;
   /**
    * BioLang singlecell builtin.
-   * BioLang: `read_10x(path, gene_column?) → Record (dense)`
+   * BioLang: `read_10x(folder_or_h5, gene_column?) → Record (dense)`
    * @category singlecell
    */
-  "read10x"(path: unknown, gene_column?: unknown): Record<string, BioJsValue> | BioValueHandle;
+  "read10x"(folder_or_h5: unknown, gene_column?: unknown): Record<string, BioJsValue> | BioValueHandle;
+  /**
+   * Read a Cell Ranger .h5 count matrix (version 2 or 3 and later) as read_10x_sparse reads a matrix folder. Like scanpy, it keeps Gene Expression features and names them by symbol: {gex_only: false} keeps antibody and other features, {gene_column: 1} uses IDs, {genome: "GRCh38"} chooses a genome.
+   * BioLang: `read_10x_h5(path, options?) → Record (CSR counts, obs, var, layers)`
+   * @category singlecell
+   * @example let cells = read_10x_h5("filtered_feature_bc_matrix.h5")
+   */
+  "read10xH5"(path: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * BioLang singlecell builtin.
-   * BioLang: `read_10x_sparse(path, gene_column?) → Record (CSR counts, obs, var, layers)`
+   * BioLang: `read_10x_sparse(folder_or_h5, gene_column?) → Record (CSR counts, obs, var, layers)`
    * @category singlecell
    * @example let cells = read_10x_sparse("filtered_feature_bc_matrix")
    */
-  "read10xSparse"(path: unknown, gene_column?: unknown): Record<string, BioJsValue> | BioValueHandle;
+  "read10xSparse"(folder_or_h5: unknown, gene_column?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * Read a BED file into a table; columns include chrom, start and end.
    * BioLang: `read_bed(path) → Table`
@@ -4372,12 +4384,24 @@ export interface BioLangSessionBuiltinMethods {
   "readGff"(path: unknown): BioTableValue | BioValueHandle;
   "readGtf"(arg1: unknown): BioJsValue;
   /**
+   * Read an AnnData .h5ad file, as Scanpy and CELLxGENE write it: matrix (X, sparse or dense), genes, barcodes, obs and var tables with every column (categories as their labels, missing values as nil), layers, obsm and raw. {layers: false}, {raw: false} and {obsm: false} leave those out. Files from anndata before 0.7 are refused with how to update them.
+   * BioLang: `read_h5ad(path, options?) → Record (matrix, obs, var, layers, obsm, raw)`
+   * @category singlecell
+   * @example let cells = read_h5ad("pbmc3k.h5ad")  # cells.obs, cells.matrix, cells.layers
+   */
+  "readH5ad"(path: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
+  /**
    * Registered BioLang builtin accepting 1 argument(s).
    * BioLang: `read_length_hist(arg1, arg2?)`
    * @category runtime
    */
   "readLengthHist"(arg1: unknown, arg2?: unknown): BioJsValue;
-  "readMzml"(arg1: unknown, arg2?: unknown): BioJsValue;
+  /**
+   * Read the spectra of an mzML mass spectrometry file, one row each: MS level, retention time (seconds), polarity, precursor m/z and charge, activation, and the peaks as mz and intensity lists. Options: {ms_level: 2} keeps one level, {peaks: false} reads headers only. Handles zlib, MS-Numpress and gzipped files.
+   * BioLang: `read_mzml(path, options?) → Table`
+   * @category table
+   */
+  "readMzml"(path: unknown, options?: unknown): BioTableValue | BioValueHandle;
   /**
    * Registered BioLang builtin accepting 1 argument(s).
    * BioLang: `read_pdf(arg1)`
@@ -4396,7 +4420,12 @@ export interface BioLangSessionBuiltinMethods {
    * @category runtime
    */
   "readQualityDist"(arg1: unknown): BioJsValue;
-  "readSas"(arg1: unknown): BioJsValue;
+  /**
+   * Read a SAS dataset (.sas7bdat) from any platform, compressed or not, with its variable labels. Dates and datetimes come as ISO text; SAS's missing values (., .A-.Z, ._) are nil.
+   * BioLang: `read_sas(path) → Table`
+   * @category table
+   */
+  "readSas"(path: unknown): BioTableValue | BioValueHandle;
   /**
    * Read an SPSS .sav or .zsav file with its variable labels, value labels, missing codes and measurement levels. Dates come as ISO text.
    * BioLang: `read_sav(path) → Table`
@@ -4422,7 +4451,12 @@ export interface BioLangSessionBuiltinMethods {
    * @example read_vcf("variants.vcf")  # → List[Variant]
    */
   "readVcf"(path: unknown): BioJsValue[] | BioValueHandle;
-  "readXpt"(arg1: unknown, arg2?: unknown): BioJsValue;
+  /**
+   * Read one dataset of a SAS transport file (.xpt, version 5 or 8, as in FDA submissions), by number (default 1) or name, with its variable and dataset labels. Dates and datetimes come as ISO text; SAS's missing values (., .A-.Z, ._) are nil.
+   * BioLang: `read_xpt(path, dataset?) → Table`
+   * @category table
+   */
+  "readXpt"(path: unknown, dataset?: unknown): BioTableValue | BioValueHandle;
   /**
    * Fold a list into one value. The function takes the running value and the next element; it starts from init, or from the first element when init is left out.
    * BioLang: `reduce(list, fn, init?) → Value`
@@ -6220,7 +6254,12 @@ export interface BioLangSessionBuiltinMethods {
    * @category table
    */
   "writeTsv"(table: unknown, path: unknown): BioJsValue;
-  "xptMembers"(arg1: unknown): BioJsValue;
+  /**
+   * The names of the datasets in a SAS transport (.xpt) file.
+   * BioLang: `xpt_members(path) → List[Str]`
+   * @category table
+   */
+  "xptMembers"(path: unknown): string[] | BioValueHandle;
   /**
    * BioLang datetime builtin.
    * BioLang: `year(date_str) → Int`

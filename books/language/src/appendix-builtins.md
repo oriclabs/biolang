@@ -583,6 +583,8 @@ available via the `singlecell`, `cellchat`, `spatial`, `velocity`,
 
 | Builtin | Arity | Description |
 |---|---|---|
+| `read_h5ad(path, {layers, raw, obsm}?)` | 1-2 | An AnnData `.h5ad` file: `matrix` (X, sparse or dense), `genes`, `barcodes`, `obs` and `var` tables with every column (categories as their labels, missing values as nil), `layers`, `obsm` and `raw`. Files anndata wrote before 0.7 (compound `obs` and `var`, as in CELLxGENE's pbmc3k example) read too. `read_anndata` reads a `.h5ad` file as well as a Zarr store |
+| `read_10x_h5(path, {gene_column, gex_only, genome}?)` | 1-2 | A Cell Ranger `.h5` count matrix (version 2, or 3 and later) as `read_10x_sparse` reads a matrix folder. As scanpy does, Gene Expression features only, named by symbol, unless `gex_only: false` or `gene_column: 1`. `read_10x` and `read_10x_sparse` take a `.h5` file too |
 | `lr_score(matrix, cell_labels, lr_pairs)` | 3 | Pairwise ligand-receptor scoring between clusters; a gene index outside the matrix is an error |
 | `lr_aggregate(lr_scores, pathway_map)` | 2 | Pathway-level aggregation of LR scores |
 | `spatial_neighbors(coords, k)` | 2 | 2-D k-NN adjacency from spatial coordinates |
