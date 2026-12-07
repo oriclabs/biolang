@@ -5261,6 +5261,14 @@ fn builtin_pca(args: Vec<Value>) -> Result<Value> {
         })
         .collect();
 
+    // Total variance over every column, before deflation: each component's
+    // ratio is its share of this (as R's prcomp reports), not of the
+    // components requested.
+    let total_variance: f64 = if n_samples > 1 {
+        x.iter().flatten().map(|v| v * v).sum::<f64>() / (n_samples - 1) as f64
+    } else {
+        0.0
+    };
     let mut loadings: Vec<Vec<f64>> = Vec::with_capacity(n_components);
     let mut variances: Vec<f64> = Vec::with_capacity(n_components);
 
@@ -5363,7 +5371,7 @@ fn builtin_pca(args: Vec<Value>) -> Result<Value> {
         .collect();
 
     // Compute explained variance ratio
-    let total_var: f64 = variances.iter().sum::<f64>().max(1e-15);
+    let total_var: f64 = total_variance.max(1e-15);
     let explained_variance_ratio: Vec<f64> = variances.iter().map(|&v| v / total_var).collect();
 
     // Build output Values

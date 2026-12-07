@@ -75,6 +75,12 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **`pca`'s `explained_variance_ratio` is each component's share of the total variance**, as
+  R's `summary(prcomp())` and scikit-learn report it. It was the share of the components
+  requested, so it always summed to 1: two components of a four-column matrix "explained"
+  100% where R says 93.8%. PCA plot axis percentages change accordingly. (`sc_pca` was
+  already right.)
+
 - **Volcano plots draw a p-value of 0 as the top hit, and use your title.** A p-value that
   underflowed to 0 (the most significant result there is) was drawn at the bottom and
   classed as not significant by `volcano` and `volcano_plot`. It is now drawn at the top

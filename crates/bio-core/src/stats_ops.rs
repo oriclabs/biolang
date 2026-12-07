@@ -2486,6 +2486,10 @@ pub fn principal_component_analysis(
 
     let mut eigenvectors: Vec<Vec<f64>> = Vec::new();
     let mut eigenvalues: Vec<f64> = Vec::new();
+    // Total variance is the trace of the covariance, over every component,
+    // not just the ones asked for: R's prcomp and scikit-learn report each
+    // component's share of it.
+    let total_var: f64 = (0..n_features).map(|i| cov[i][i]).sum();
     let mut deflated_cov = cov;
 
     for _ in 0..n_comp {
@@ -2522,7 +2526,6 @@ pub fn principal_component_analysis(
         }
     }
 
-    let total_var: f64 = eigenvalues.iter().sum();
     let explained_variance_ratio = if total_var > 0.0 {
         eigenvalues.iter().map(|&e| e / total_var).collect()
     } else {
