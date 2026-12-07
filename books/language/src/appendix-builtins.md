@@ -205,6 +205,8 @@ sample sheets, variant tables, and expression matrices.
 | `left_join(a, b, on) -> Table` | Keep every left row and attach matching right columns |
 | `read_csv(path) -> Table` | Read a CSV file into a table |
 | `read_tsv(path) -> Table` | Read a TSV file into a table |
+| `read_pzfx(path, table?, {strike}?) -> Table` | One table of a GraphPad Prism `.pzfx` file, by number (default 1) or title, named as R's pzfx names them (`Dose`, `Compound A_1`, `IL-6_MEAN`); excluded cells are nil, or kept with `{strike: "keep"}` |
+| `pzfx_tables(path) -> List[Str]` | The titles of a `.pzfx` file's tables |
 | `write_csv(tbl, path) -> Nil` | Write a table to CSV |
 | `write_tsv(tbl, path) -> Nil` | Write a table to TSV |
 | `len(tbl) -> Int` | Number of rows |
@@ -1116,6 +1118,26 @@ Builtins for dose-response modelling and combination synergy.
 | `bliss_synergy(viab_a, viab_b, viab_combo)` | 3 | Bliss independence: expected minus observed viability, positive for synergy |
 | `loewe_synergy(ic50_a, ic50_b, conc_a, conc_b, obs)` | 5 | Loewe additivity synergy (1 − CI) at the observed percent inhibition `obs`, positive for synergy |
 | `drug_rank(ic50_table, ascending)` | 2 | Rank drugs by IC50 |
+| `fit_dose_response(doses, responses, {model, fixed}?)` | 2-3 | Log-logistic fit as R's drc: `"LL.4"` (default) or `"LL.5"`, with `{fixed: {c: 0}}` to hold parameters. Returns `b`, `c`, `d`, `e` (the midpoint), `coefficients` with standard errors and p-values, `rse`, `df`, `ed50` |
+| `effective_dose(fit, levels, {type, level}?)` | 2-3 | ED50, ED90...: percentages of the effect, or response values with `{type: "absolute"}`, with delta-method standard errors and t intervals |
+| `back_calculate(fit, responses, {level}?)` | 2-3 | Concentrations of unknowns read off a standard curve (ELISA ODs, say); nil beyond the plateaus |
+| `predict_dose_response(fit, doses, {level}?)` | 2-3 | The fitted curve with confidence intervals |
+
+`fit_dose_response` reaches the least-squares minimum, where drc stops a
+little short at optim's tolerance; the two agree to well within a
+thousandth of a standard error. drc's `ED(type = "absolute")` differentiates
+through the plateaus incorrectly, so its standard errors for
+back-calculated concentrations are wrong; `back_calculate` gives the
+delta-method values that `car::deltaMethod` gives.
+
+```biolang
+let plate = read_pzfx("assay.pzfx", "IC50 assay")
+let long = plate
+  |> pivot_longer(["Compound A_1", "Compound A_2", "Compound A_3"], "replicate", "response")
+  |> filter(|r| r.response != nil)
+let fit = fit_dose_response(col(long, "Dose"), col(long, "response"))
+effective_dose(fit, [50, 90])
+```
 
 ```biolang
 import "drug" as drug

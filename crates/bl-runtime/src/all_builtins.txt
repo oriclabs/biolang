@@ -55,6 +55,7 @@ attack_rates
 attributable_risk
 auc_response
 await_all
+back_calculate
 backbone_angles
 bam
 bar_chart
@@ -290,6 +291,7 @@ ecdf_plot
 edge_count
 edges
 edit_distance
+effective_dose
 eigenvalues
 elbow_plot
 elixhauser_index
@@ -348,6 +350,7 @@ find_pattern
 first
 fisher_exact
 fit_distribution
+fit_dose_response
 fit_ic50
 flagstat
 flank
@@ -791,6 +794,7 @@ power_prop_test
 power_survival
 power_t_test
 ppois
+predict_dose_response
 predictive_compare
 predictive_importance_plot
 predictive_predict
@@ -820,6 +824,7 @@ pwm
 pwm_from_seqs
 pwm_scan
 py
+pzfx_tables
 qbeta
 qbinom
 qc_report
@@ -876,6 +881,7 @@ read_lines
 read_maf
 read_parquet
 read_pdf
+read_pzfx
 read_quality_dist
 read_sam
 read_sav

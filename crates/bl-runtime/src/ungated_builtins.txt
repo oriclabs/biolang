@@ -71,6 +71,7 @@ attack_rates
 attributable_risk
 auc_response
 await_all
+back_calculate
 backbone_angles
 bar_chart
 bartlett_test
@@ -265,6 +266,7 @@ ecdf_plot
 edge_count
 edges
 edit_distance
+effective_dose
 eigenvalues
 elbow_plot
 elixhauser_index
@@ -308,6 +310,7 @@ find_pattern
 first
 fisher_exact
 fit_distribution
+fit_dose_response
 fit_ic50
 flagstat
 flank
@@ -672,6 +675,7 @@ power_prop_test
 power_survival
 power_t_test
 ppois
+predict_dose_response
 predictive_compare
 predictive_importance_plot
 predictive_predict

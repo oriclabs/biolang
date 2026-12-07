@@ -16,17 +16,24 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 pub fn stat_formats_builtin_list() -> Vec<(&'static str, Arity)> {
-    vec![("read_sav", Arity::Exact(1)), ("read_dta", Arity::Exact(1))]
+    vec![
+        ("read_sav", Arity::Exact(1)),
+        ("read_dta", Arity::Exact(1)),
+        ("read_pzfx", Arity::Range(1, 3)),
+        ("pzfx_tables", Arity::Exact(1)),
+    ]
 }
 
 pub fn is_stat_formats_builtin(name: &str) -> bool {
-    matches!(name, "read_sav" | "read_dta")
+    matches!(name, "read_sav" | "read_dta" | "read_pzfx" | "pzfx_tables")
 }
 
 pub fn call_stat_formats_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
     match name {
         "read_sav" => builtin_read_sav(args),
         "read_dta" => builtin_read_dta(args),
+        "read_pzfx" => builtin_read_pzfx(args),
+        "pzfx_tables" => builtin_pzfx_tables(args),
         _ => Err(BioLangError::runtime(
             ErrorKind::NameError,
             format!("unknown stat format builtin '{name}'"),
@@ -52,6 +59,75 @@ fn builtin_read_sav(args: Vec<Value>) -> Result<Value> {
     Ok(Value::Table(table))
 }
 
+/// read_pzfx(path, table?, {strike}) — one table of a GraphPad Prism .pzfx
+/// file, by number (from 1, the default) or title, as R's pzfx::read_pzfx.
+fn builtin_read_pzfx(args: Vec<Value>) -> Result<Value> {
+    use crate::pzfx::{Strike, Which};
+    let func = "read_pzfx";
+    let path = require_path(&args[0], func)?;
+    let mut options = None;
+    let which = match args.get(1) {
+        None => Which::Index(1),
+        Some(Value::Int(i)) if *i >= 1 => Which::Index(*i as usize),
+        Some(Value::Str(title)) => Which::Title(title.clone()),
+        Some(Value::Record(r)) if args.len() == 2 => {
+            options = Some(r.clone());
+            Which::Index(1)
+        }
+        Some(other) => {
+            return Err(BioLangError::type_error(
+                format!("{func}(): table must be a number from 1 or a title, got {other}"),
+                None,
+            ))
+        }
+    };
+    if let Some(value) = args.get(2) {
+        match value {
+            Value::Record(r) => options = Some(r.clone()),
+            other => {
+                return Err(BioLangError::type_error(
+                    format!("{func}(): options must be Record, got {}", other.type_of()),
+                    None,
+                ))
+            }
+        }
+    }
+    let mut strike = Strike::Exclude;
+    if let Some(options) = options {
+        for (key, value) in options.iter() {
+            match (key.as_str(), value) {
+                ("strike", Value::Str(s)) if s == "exclude" => strike = Strike::Exclude,
+                ("strike", Value::Str(s)) if s == "keep" => strike = Strike::Keep,
+                ("strike", Value::Str(s)) if s == "star" => strike = Strike::Star,
+                ("strike", other) => {
+                    return Err(BioLangError::type_error(
+                        format!(
+                            "{func}(): strike must be \"exclude\", \"keep\" or \"star\", got {other}"
+                        ),
+                        None,
+                    ))
+                }
+                (other, _) => {
+                    return Err(BioLangError::type_error(
+                        format!("{func}(): unknown option '{other}' (expected: strike)"),
+                        None,
+                    ))
+                }
+            }
+        }
+    }
+    let text = crate::pzfx::decode_text(&read_file_bytes(&path, func)?);
+    Ok(Value::Table(crate::pzfx::parse_pzfx(&text, &which, strike)?))
+}
+
+/// pzfx_tables(path) — the titles of a .pzfx file's tables.
+fn builtin_pzfx_tables(args: Vec<Value>) -> Result<Value> {
+    let path = require_path(&args[0], "pzfx_tables")?;
+    let text = crate::pzfx::decode_text(&read_file_bytes(&path, "pzfx_tables")?);
+    let titles = crate::pzfx::pzfx_table_titles(&text)?;
+    Ok(Value::List(titles.into_iter().map(Value::Str).collect::<Vec<_>>().into()))
+}
+
 fn builtin_read_dta(args: Vec<Value>) -> Result<Value> {
     let path = require_path(&args[0], "read_dta")?;
     let bytes = read_file_bytes(&path, "read_dta")?;
@@ -60,7 +136,7 @@ fn builtin_read_dta(args: Vec<Value>) -> Result<Value> {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn read_file_bytes(path: &str, func: &str) -> Result<Vec<u8>> {
+pub(crate) fn read_file_bytes(path: &str, func: &str) -> Result<Vec<u8>> {
     std::fs::read(path).map_err(|e| {
         BioLangError::runtime(
             ErrorKind::IOError,
@@ -71,7 +147,7 @@ fn read_file_bytes(path: &str, func: &str) -> Result<Vec<u8>> {
 }
 
 #[cfg(target_arch = "wasm32")]
-fn read_file_bytes(path: &str, func: &str) -> Result<Vec<u8>> {
+pub(crate) fn read_file_bytes(path: &str, func: &str) -> Result<Vec<u8>> {
     Err(BioLangError::runtime(
         ErrorKind::IOError,
         format!("{func}(): filesystem read of '{path}' is not available in WASM"),

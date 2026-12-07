@@ -201,7 +201,8 @@ pub fn required_capabilities(name: &str) -> &'static [Capability] {
         | "is_dir" | "is_file" => &[FsRead],
         // Tables.
         "csv" | "tsv" | "read_csv" | "read_tsv" | "read_json" | "read_parquet" | "read_sav"
-        | "read_excel" | "excel_sheets" | "read_dta" | "read_f64_matrix" | "read_gmt"
+        | "read_excel" | "excel_sheets" | "read_dta" | "read_pzfx" | "pzfx_tables"
+        | "read_f64_matrix" | "read_gmt"
         | "read_pdf" | "load_maxquant" => &[FsRead],
         // Sequence, interval, variant and alignment files, as streams and as
         // tables, and the builtins that open such a file to summarise it.

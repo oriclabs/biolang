@@ -11,6 +11,14 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **GraphPad Prism files and drc-grade curve fitting.** `read_pzfx` and `pzfx_tables` read
+  Prism's `.pzfx` tables as R's pzfx package does (replicates, mean/SD/N columns, row
+  titles, excluded cells). `fit_dose_response` fits LL.4 and LL.5 log-logistic curves as
+  R's drc does, with fixed parameters, standard errors and p-values; `effective_dose`,
+  `back_calculate` (ELISA standard curves) and `predict_dose_response` give delta-method
+  intervals. Back-calculation standard errors match `car::deltaMethod`; drc's own
+  `ED(type = "absolute")` errors are wrong.
+
 - **Medical coding.** `icd_normalize`, `icd_chapter` and `icd_match` (prefixes and ranges
   as case definitions) for ICD-10 and ICD-10-CM; `charlson_index` and `elixhauser_index`
   from one patient's codes or a long diagnosis table, with Charlson, Quan and van Walraven

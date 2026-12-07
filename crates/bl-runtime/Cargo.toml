@@ -26,6 +26,7 @@ bl-compiler = { workspace = true, optional = true }
 bl-jit = { workspace = true, optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
+roxmltree = "0.21"
 regex = "1"
 ureq = { version = "2", optional = true }
 flate2 = { version = "1", optional = true }
