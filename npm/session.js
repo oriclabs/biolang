@@ -13,6 +13,15 @@ import {
 
 const DEFAULT_INLINE_BYTES = 1024 * 1024;
 
+/** Where printed BioLang output goes unless the session is given onOutput. */
+function writeOutput(text) {
+  if (typeof globalThis.process?.stdout?.write === "function") {
+    globalThis.process.stdout.write(text);
+  } else {
+    console.log(text.endsWith("\n") ? text.slice(0, -1) : text);
+  }
+}
+
 function directValueType(value) {
   if (value === null || value === undefined) return "Nil";
   if (Array.isArray(value)) return "List";
@@ -23,6 +32,32 @@ function directValueType(value) {
   if (typeof value === "string") return "Str";
   if (typeof value === "boolean") return "Bool";
   return value?.constructor?.name ?? typeof value;
+}
+
+function isNumeric(value) {
+  return typeof value === "number" || typeof value === "bigint";
+}
+
+/** A BioLang Int as JavaScript holds it: a number while exact, else a bigint. */
+function exactInt(value) {
+  return value >= BigInt(Number.MIN_SAFE_INTEGER) && value <= BigInt(Number.MAX_SAFE_INTEGER)
+    ? Number(value)
+    : value;
+}
+
+/**
+ * Two Ints combined exactly however large, or null if either is not an Int.
+ * A whole number past 2^53 must have been a Float: Ints that large arrive
+ * as bigints.
+ */
+function integerArithmetic(left, right, combine) {
+  const isInteger = (value) => typeof value === "bigint" || Number.isSafeInteger(value);
+  if (!isInteger(left) || !isInteger(right)) return null;
+  if (typeof left === "number" && typeof right === "number") {
+    const result = combine(left, right);
+    if (Number.isSafeInteger(result)) return result;
+  }
+  return exactInt(combine(BigInt(left), BigInt(right)));
 }
 
 function equalDirectValues(left, right) {
@@ -112,9 +147,14 @@ export class BioLangSession {
   #callbackBridge;
   #inCallback;
   #valueHost;
+  #onOutput;
 
-  constructor(wasm, session = null, activateBridge = () => {}) {
+  constructor(wasm, session = null, activateBridge = () => {}, options = {}) {
     this.#wasm = wasm;
+    if (options.onOutput !== undefined && typeof options.onOutput !== "function") {
+      throw new TypeError("onOutput must be a function");
+    }
+    this.#onOutput = options.onOutput ?? writeOutput;
     // The fallback keeps custom/mock embedders using the old module-level API
     // working. Official builds always expose WasmSession and are isolated.
     this.#session = session ?? (
@@ -252,10 +292,20 @@ export class BioLangSession {
   /** Evaluate source and return actual JavaScript data or a large-value handle. */
   evalValue(source, options = {}) {
     const maximumInlineBytes = options.maximumInlineBytes ?? DEFAULT_INLINE_BYTES;
-    const raw = this.#call(
+    const raw = this.#printing(() => this.#call(
       () => this.#session.eval_value(sourceOf(source), maximumInlineBytes),
-    );
+    ));
     return decodeBioValue(raw, this.#valueHost);
+  }
+
+  /** Hand what BioLang printed during `call` to onOutput, even if it failed. */
+  #printing(call) {
+    try {
+      return call();
+    } finally {
+      const text = this.#disposed ? "" : (this.#session.take_output?.() ?? "");
+      if (text) this.#onOutput(text);
+    }
   }
 
   /** Invoke a BioLang function with marshalled JavaScript arguments. */
@@ -263,9 +313,9 @@ export class BioLangSession {
     if (!Array.isArray(args)) throw new TypeError("callValue args must be an array");
     const maximumInlineBytes = options.maximumInlineBytes ?? DEFAULT_INLINE_BYTES;
     const prepared = args.map((value) => this.#prepareArgument(value));
-    const raw = this.#callInterop(
+    const raw = this.#printing(() => this.#callInterop(
       () => this.#session.call_value(name, encodeBioValue(prepared), maximumInlineBytes),
-    );
+    ));
     return decodeBioValue(raw, this.#valueHost);
   }
 
@@ -280,12 +330,12 @@ export class BioLangSession {
     const preparedNamed = Object.fromEntries(
       Object.entries(named).map(([key, value]) => [key, this.#prepareArgument(value)]),
     );
-    const raw = this.#callInterop(() => this.#session.call_value_named(
+    const raw = this.#printing(() => this.#callInterop(() => this.#session.call_value_named(
       name,
       encodeBioValue(preparedPositional),
       encodeBioValue(preparedNamed),
       maximumInlineBytes,
-    ));
+    )));
     return decodeBioValue(raw, this.#valueHost);
   }
 
@@ -312,14 +362,48 @@ export class BioLangSession {
   addValues(left, right) {
     if (Array.isArray(left) && Array.isArray(right)) return left.concat(right);
     if (typeof left === "string" && typeof right === "string") return left + right;
-    if (typeof left === "number" && typeof right === "number") return left + right;
-    if (typeof left === "bigint" && typeof right === "bigint") return left + right;
-    if (typeof left === "bigint" && typeof right === "number") return Number(left) + right;
-    if (typeof left === "number" && typeof right === "bigint") return left + Number(right);
+    if (isNumeric(left) && isNumeric(right)) {
+      return integerArithmetic(left, right, (a, b) => a + b) ?? Number(left) + Number(right);
+    }
     if (left instanceof BioSequenceValue && right instanceof BioSequenceValue && left.kind === right.kind) {
       return new BioSequenceValue(left.kind, left.data + right.data);
     }
     throw new TypeError(`cannot add ${directValueType(left)} and ${directValueType(right)}`);
+  }
+
+  /** BioLang's `*`: numbers (Ints stay exact), or a string repeated n times. */
+  multiplyValues(left, right) {
+    if (isNumeric(left) && isNumeric(right)) {
+      return integerArithmetic(left, right, (a, b) => a * b) ?? Number(left) * Number(right);
+    }
+    const [text, times] = typeof left === "string" ? [left, right] : [right, left];
+    if (typeof text === "string" && isNumeric(times) && Number.isInteger(Number(times)) && times >= 0) {
+      return text.repeat(Number(times));
+    }
+    throw new TypeError(`cannot apply '*' to ${directValueType(left)} and ${directValueType(right)}`);
+  }
+
+  /** BioLang's `/` on two Ints: rounds toward zero (7 / 2 is 3). */
+  divideInts(left, right) {
+    if (Number(right) === 0) throw new RangeError("division by zero");
+    if (typeof left === "bigint" || typeof right === "bigint") {
+      return exactInt(BigInt(left) / BigInt(right));
+    }
+    // Exact for |left| below 2^53: the quotient cannot round up to the next integer.
+    return Math.trunc(left / right);
+  }
+
+  /**
+   * Whether BioLang counts a value as true: nil, false, 0, and an empty
+   * string, list, record or table are false. (JavaScript counts [] and {} as true.)
+   */
+  truthy(value) {
+    if (value === null || value === undefined) return false;
+    if (["boolean", "number", "bigint", "string"].includes(typeof value)) return Boolean(value);
+    if (Array.isArray(value)) return value.length > 0;
+    if (value instanceof Map || value instanceof Set) return value.size > 0;
+    if (Object.getPrototypeOf(value) === Object.prototype) return Object.keys(value).length > 0;
+    return this.callValue("bool", [value]);
   }
 
   /** BioLang's `++`: two lists, two strings, or two sequences of one kind. */

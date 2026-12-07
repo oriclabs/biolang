@@ -69,13 +69,15 @@ export class BioLang extends BioLangSession {
    * @param {{ cwd?: string, network?: boolean }} [options]
    *   cwd      base directory for relative paths (default: process.cwd())
    *   network  allow http(s) reads (default: true)
+   *   onOutput receives what BioLang prints during evalValue, callValue
+   *            and direct calls (default: written to stdout)
    */
   static async create(options = {}) {
     const activateBridge = createBridge(options);
     activateBridge();
     const wasm = await import("./pkg-node/bl_wasm.js");
     wasm.init();
-    return new BioLang(wasm, new wasm.WasmSession(), activateBridge);
+    return new BioLang(wasm, new wasm.WasmSession(), activateBridge, options);
   }
 }
 

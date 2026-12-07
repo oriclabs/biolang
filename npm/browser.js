@@ -83,6 +83,8 @@ export class BioLang extends BioLangSession {
    *   fetchSync       synchronous reader for file and URL access
    *   fetchBytesSync  synchronous reader for binary files (.sav, .dta, .xlsx,
    *                   .pzfx); or hand them over with registerFile
+   *   onOutput        receives what BioLang prints during evalValue,
+   *                   callValue and direct calls (default: console.log)
    */
   static async create(options = {}) {
     const activateBridge = createBridge(options);
@@ -92,7 +94,7 @@ export class BioLang extends BioLangSession {
     const wasm = await import("./pkg-web/bl_wasm.js");
     await wasm.default();
     wasm.init();
-    return new BioLang(wasm, new wasm.WasmSession(), activateBridge);
+    return new BioLang(wasm, new wasm.WasmSession(), activateBridge, options);
   }
 }
 

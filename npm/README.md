@@ -34,6 +34,17 @@ const javascript = bl.transpileJavaScript(
 // result;
 ```
 
+The converted JavaScript computes what the BioLang computes. Where JavaScript's
+operators differ, it calls a helper that keeps BioLang's meaning: `bl.divideInts`
+for `/` on two Ints (`5 / 2` is 2), `bl.multiplyValues` for `*` (`"ab" * 3`
+repeats the string), `bl.truthy` for conditions (an empty list, record or string
+is false), and integers past 2^53 are written as `bigint`. JavaScript has one
+number type, so a BioLang `7.0` and `7` both arrive as `7`: a division whose
+operand types are not known from the code (`|x| x / 2`, a reassigned variable)
+cannot be written as `/` or `bl.divideInts`, and the whole program is converted
+to the builder form instead, which runs as BioLang. For the same reason a
+whole-number Float prints as `7`, not `7.0`, once it is a JavaScript number.
+
 ## JavaScript objects and pipelines
 
 The package root is execution-only: methods on `bl` run immediately and return
@@ -178,6 +189,15 @@ console.log(centre); // 15
 
 const sequence = bl.dna("ATGC");
 console.log(bl.gcContent(sequence)); // 0.5
+```
+
+What BioLang prints during these calls (`bl.print(...)`, `println` inside
+`evalValue`) is written to stdout in Node and to the console in a browser. Pass
+`onOutput` to `BioLang.create` to receive it instead; `run()` keeps returning
+its output in the result.
+
+```js
+const bl = await BioLang.create({ onOutput: (text) => notebookCell.append(text) });
 ```
 
 Integers outside JavaScript's safe-number range become `bigint`. Numeric

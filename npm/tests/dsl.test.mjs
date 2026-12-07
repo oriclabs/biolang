@@ -153,3 +153,16 @@ test("statement helpers cover ordinary program structure", () => {
     /^pipeline qc\(sample\)/,
   );
 });
+
+test("a pipe used as an operand keeps its grouping", async () => {
+  const bio = await import("../dsl.js");
+  const { BioLang } = await import("../index.js");
+  // |> binds more loosely than +, so the pipe must stay one operand.
+  const joined = bio.binary("+", "> ", bio.pipe(["a", "b"], bio.callExpr("join", [" "])));
+  const bl = await BioLang.create({ network: false, onOutput: () => {} });
+  try {
+    assert.equal(bl.evalValue(bio.program(bio.expr_(joined))), "> a b");
+  } finally {
+    bl.dispose();
+  }
+});

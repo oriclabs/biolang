@@ -600,6 +600,40 @@ fn export_variable_in(
     }
 }
 
+impl WasmSession {
+    /// Run `call` with BioLang's printed output and warnings going to this
+    /// session's buffer, so JavaScript can show them (see take_output).
+    ///
+    /// A JavaScript callback may call back into this session while an outer
+    /// call is capturing; only the outermost call installs and removes the
+    /// buffer, so the outer call's later output is not lost.
+    fn capturing_output<T>(&self, call: impl FnOnce() -> T) -> T {
+        let outermost = self.capture_depth.get() == 0;
+        if outermost {
+            set_output_buffer(Some(self.output.clone()));
+            let warnings = self.output.clone();
+            bl_core::warnings::set_sink(Some(Arc::new(move |message: &str| {
+                if let Ok(mut out) = warnings.lock() {
+                    if !out.is_empty() && !out.ends_with('\n') {
+                        out.push('\n');
+                    }
+                    out.push_str("Warning: ");
+                    out.push_str(message);
+                    out.push('\n');
+                }
+            })));
+        }
+        self.capture_depth.set(self.capture_depth.get() + 1);
+        let result = call();
+        self.capture_depth.set(self.capture_depth.get() - 1);
+        if outermost {
+            bl_core::warnings::set_sink(None);
+            set_output_buffer(None);
+        }
+        result
+    }
+}
+
 /// A genuinely isolated browser interpreter owned by one JavaScript SDK
 /// session. Module-level functions remain available for compatibility, but
 /// new SDK sessions use this class so variables and resets never cross session
@@ -611,6 +645,11 @@ pub struct WasmSession {
     session_id: u32,
     generation: Cell<u32>,
     next_handle: Cell<u32>,
+    /// What BioLang printed during direct calls (eval_value, call_value),
+    /// until JavaScript takes it with take_output.
+    output: Arc<Mutex<String>>,
+    /// How many capturing calls are running (see capturing_output).
+    capture_depth: Cell<u32>,
 }
 
 #[wasm_bindgen]
@@ -623,7 +662,18 @@ impl WasmSession {
             session_id: next_session_id(),
             generation: Cell::new(1),
             next_handle: Cell::new(1),
+            output: Arc::new(Mutex::new(String::new())),
+            capture_depth: Cell::new(0),
         }
+    }
+
+    /// What BioLang printed (and warned) during direct calls since the last
+    /// take. `evaluate` returns its output in its result instead.
+    pub fn take_output(&self) -> String {
+        self.output
+            .lock()
+            .map(|mut text| std::mem::take(&mut *text))
+            .unwrap_or_default()
     }
 
     pub fn evaluate(&self, source: &str) -> String {
@@ -665,7 +715,8 @@ impl WasmSession {
         source: &str,
         maximum_inline_bytes: usize,
     ) -> Result<JsValue, JsValue> {
-        let value = execute_value_in(&self.interpreter, source)
+        let value = self
+            .capturing_output(|| execute_value_in(&self.interpreter, source))
             .map_err(|error| JsValue::from_str(&error))?;
         self.marshal_or_store(value, maximum_inline_bytes)
     }
@@ -691,8 +742,8 @@ impl WasmSession {
             return Err(JsValue::from_str("callValue arguments must be an array"));
         };
         let mut interpreter = take_interpreter(&self.interpreter);
-        let result = interpreter
-            .call_named_value(name, arguments.as_ref().clone())
+        let result = self
+            .capturing_output(|| interpreter.call_named_value(name, arguments.as_ref().clone()))
             .map_err(|error| JsValue::from_str(&error.message));
         put_interpreter(&self.interpreter, interpreter);
         self.marshal_or_store(result?, maximum_inline_bytes)
@@ -736,8 +787,10 @@ impl WasmSession {
             }
         };
         let mut interpreter = take_interpreter(&self.interpreter);
-        let result = interpreter
-            .call_named_value_with_named(name, positional.as_ref().clone(), named)
+        let result = self
+            .capturing_output(|| {
+                interpreter.call_named_value_with_named(name, positional.as_ref().clone(), named)
+            })
             .map_err(|error| JsValue::from_str(&error.message));
         put_interpreter(&self.interpreter, interpreter);
         self.marshal_or_store(result?, maximum_inline_bytes)

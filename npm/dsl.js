@@ -282,11 +282,12 @@ export function binary(operator, left, right) {
   const rhs = expression(right);
   return new BioExpression(`(${lhs.source} ${spelling} ${rhs.source})`, [lhs, rhs]);
 }
-export function pipe(left, right) { return new BioExpression(`(${expression(left).source}) |> ${expression(right).source}`); }
-export function tapPipe(left, right) { return new BioExpression(`(${expression(left).source}) |>> ${expression(right).source}`); }
+// The outer parentheses keep a pipe one operand: |> binds more loosely than + or ==.
+export function pipe(left, right) { return new BioExpression(`((${expression(left).source}) |> ${expression(right).source})`); }
+export function tapPipe(left, right) { return new BioExpression(`((${expression(left).source}) |>> ${expression(right).source})`); }
 export function pipeInto(value, name) {
   assertIdentifier(name, "pipe binding");
-  return new BioExpression(`(${expression(value).source}) |> into ${name}`);
+  return new BioExpression(`((${expression(value).source}) |> into ${name})`);
 }
 export function field(object, name, optional = false) {
   assertIdentifier(name, "field");

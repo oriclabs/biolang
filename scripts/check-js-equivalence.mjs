@@ -17,9 +17,44 @@ const cases = [
   "let report = summary([1, 2, 3])\nreport.mean",
   "pipeline qc { stage raw -> [1, 2, 3] stage count -> len(raw) }\nqc",
   "pipeline qc(values) { stage count -> len(values) }\nqc([1, 2, 3])",
+  // Where JavaScript's operators differ from BioLang's.
+  "5 / 2",
+  "-7 / 2",
+  "let x = 5\nlet y = 2\nx / y",
+  "let n = len([1, 2, 3])\nn / 2",
+  "10 / 4.0",
+  "mean([1, 2]) / 2",
+  'f"{5 / 2}"',
+  "9007199254740993",
+  "9007199254740993 + 0",
+  "3 * 1000000000000000000",
+  '"ab" * 3',
+  "if [] { 1 } else { 2 }",
+  "if {} { 1 } else { 2 }",
+  'let s = ""\n1 if s else 2',
+  "let xs = []\n!xs",
+  "true && nil",
+  "nil || 5",
+  "let r = {a: nil}\nr?.a?.b",
 ];
 
-const bl = await BioLang.create({ network: false });
+// Programs plain JavaScript cannot express faithfully (a JavaScript number
+// does not say whether BioLang had 7 or 7.0): these must use the builder
+// form and still give BioLang's value.
+const builderCases = [
+  "[1, 2, 3] |> map(|x| x / 2)",
+  "let x = 5\nx = 2.5\nx / 2",
+  "typeof(5 / 2)",
+];
+
+// Errors must stay errors.
+const errorCases = [
+  ["let n = 0\n7 / n", /division by zero/],
+  ['"ab" * -1', /cannot apply '\*'/],
+];
+
+// Corpus programs print; only their values are compared.
+const bl = await BioLang.create({ network: false, onOutput: () => {} });
 try {
   for (const source of cases) {
     const expected = bl.evalValue(source);
@@ -33,6 +68,24 @@ try {
     assert.deepEqual(actual, expected, `BioLang and JavaScript differ for: ${source}`);
   }
 
+  for (const source of builderCases) {
+    bl.reset();
+    const expected = bl.evalValue(source);
+    const generated = bl.transpileJavaScript(source);
+    assert.match(generated, /bl\.evalValue\(bio\.program\(/, `expected the builder form for: ${source}`);
+    bl.reset();
+    const actual = await evaluateGenerated(generated, bl);
+    assert.deepEqual(actual, expected, `BioLang and JavaScript differ for: ${source}`);
+  }
+
+  for (const [source, message] of errorCases) {
+    bl.reset();
+    assert.throws(() => bl.evalValue(source), message, `BioLang should fail: ${source}`);
+    const generated = bl.transpileJavaScript(source);
+    bl.reset();
+    await assert.rejects(evaluateGenerated(generated, bl), message, `JavaScript should fail: ${source}`);
+  }
+
   const corpus = trackedBioLangFiles();
   const report = await compareCorpus(corpus, bl);
   assert.equal(
@@ -42,7 +95,8 @@ try {
   );
   assert.ok(report.compared >= 100, `only ${report.compared} corpus programs were comparable`);
   console.log(
-    `${report.compared} deterministic corpus programs matched; ` +
+    `${report.compared} deterministic corpus programs matched ` +
+    `(${report.builder} through the builder form); ` +
     `${report.runtimeSkipped} needed unavailable I/O/runtime state, ` +
     `${report.nondeterministic} were non-deterministic, and ` +
     `${report.staticSkipped} were outside the bounded execution set.`,
@@ -51,7 +105,10 @@ try {
   bl.dispose();
 }
 
-console.log(`${cases.length} readable JavaScript equivalence cases matched BioLang.`);
+console.log(
+  `${cases.length} readable JavaScript equivalence cases, ${builderCases.length} builder cases ` +
+  `and ${errorCases.length} error cases matched BioLang.`,
+);
 
 function trackedBioLangFiles() {
   return execFileSync("git", ["ls-files", "-z", "*.bl"], {
@@ -73,6 +130,7 @@ async function compareCorpus(paths, session) {
   const report = {
     compared: 0,
     staticSkipped: 0,
+    builder: 0,
     runtimeSkipped: 0,
     nondeterministic: 0,
     mismatches: [],
@@ -84,10 +142,7 @@ async function compareCorpus(paths, session) {
       continue;
     }
     const generated = session.transpileJavaScript(source);
-    if (!generated.startsWith("// Direct JavaScript API;")) {
-      report.staticSkipped += 1;
-      continue;
-    }
+    const direct = generated.startsWith("// Direct JavaScript API;");
     if (process.env.BIOLANG_EQUIVALENCE_PROGRESS) console.error(`equivalence: ${path}`);
     const first = evaluateBioLang(source, session);
     if (!first.ok) {
@@ -109,6 +164,7 @@ async function compareCorpus(paths, session) {
         });
       } else {
         report.compared += 1;
+        if (!direct) report.builder += 1;
       }
     } catch (error) {
       report.mismatches.push({ path, error: error instanceof Error ? error.message : String(error) });

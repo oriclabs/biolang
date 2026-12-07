@@ -80,7 +80,7 @@ export declare const WASM_API_COVERAGE: Readonly<Record<string, string>>;
 export interface BioLangSession extends BioLangSessionBuiltinMethods {}
 
 export class BioLangSession {
-  constructor(wasm: unknown);
+  constructor(wasm: unknown, session?: unknown, activateBridge?: () => void, options?: { onOutput?: (text: string) => void });
   run(source: BioLangSource): RunResult;
   evalValue(source: BioLangSource, options?: BioValueOptions): BioJsValue;
   callValue(name: string, args?: unknown[], options?: BioValueOptions): BioJsValue;
@@ -89,6 +89,12 @@ export class BioLangSession {
   addValues(left: unknown, right: unknown): unknown;
   concatValues(left: unknown, right: unknown): unknown;
   equalValues(left: unknown, right: unknown): boolean;
+  /** BioLang's `*`: numbers (Ints stay exact), or a string repeated n times. */
+  multiplyValues(left: unknown, right: unknown): unknown;
+  /** BioLang's `/` on two Ints: rounds toward zero (7 / 2 is 3). */
+  divideInts(left: number | bigint, right: number | bigint): number | bigint;
+  /** Whether BioLang counts a value as true (an empty list, record or string is false). */
+  truthy(value: unknown): boolean;
   indexValue(target: unknown, index: unknown): unknown;
   formatValue(value: unknown, spec?: string): string;
   setValue(name: string, value: unknown): BioExpression;

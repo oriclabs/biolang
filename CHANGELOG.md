@@ -179,6 +179,21 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **BioLang converted to JavaScript computes what BioLang computes.** `transpileJavaScript`
+  wrote BioLang's operators as JavaScript's, so `5 / 2` gave 2.5 instead of 2, `"ab" * 3`
+  gave NaN, `if []` took the true branch, `true && nil` gave `null` instead of false,
+  integers past 2^53 lost their last digits and a missing `r?.a` gave `undefined`. These now
+  go through helpers that keep BioLang's meaning (`bl.divideInts`, `bl.multiplyValues`,
+  `bl.truthy`, bigint literals). A division whose operand types the code does not settle
+  (JavaScript cannot tell 7 from 7.0) makes the program use the builder form, which runs as
+  BioLang; the builder form now gives the program's value rather than a run record, and a
+  pipe used inside `+` or `==` keeps its parentheses (`"> " + (xs |> join(" "))` had run
+  as `("> " + xs) |> join(" ")`). The equivalence check runs these cases and now compares
+  builder-form corpus programs too: 271 corpus programs give the same value both ways,
+  up from 199.
+- **Printing from the JavaScript SDK.** What BioLang printed during `evalValue`, `callValue`
+  or a direct call such as `bl.print(...)` was discarded. It now goes to stdout (Node) or
+  the console (browser), or to an `onOutput` function given to `BioLang.create`.
 - **`ora` and `enrich` p-values.** The hypergeometric test was given the background size and
   the number of query genes the wrong way round, so nearly every gene set came out with
   p = 0 however small its overlap. P-values now match R's `phyper` (to 1e-10 in the tests),

@@ -11,14 +11,16 @@ use bl_core::ast::{
     Stmt, StringPart, UnaryOp,
 };
 use bl_core::span::Spanned;
-use bl_lexer::Lexer;
+use bl_lexer::{Lexer, Token, TokenKind};
 use bl_parser::{Parser, SourceComment};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 pub fn transpile(source: &str) -> Result<String, String> {
     let tokens = Lexer::new(source)
         .tokenize()
         .map_err(|error| error.message)?;
+    let unstable = Rc::new(unstable_names(&tokens));
     let parsed = Parser::new(tokens).parse().map_err(|error| error.message)?;
     if parsed.has_errors() {
         return Err(parsed
@@ -28,15 +30,24 @@ pub fn transpile(source: &str) -> Result<String, String> {
             .collect::<Vec<_>>()
             .join("; "));
     }
-    emit_program(&parsed.program, &parsed.comments)
+    emit_program(&parsed.program, &parsed.comments, unstable)
 }
 
-fn emit_program(program: &Program, comments: &[SourceComment]) -> Result<String, String> {
-    if let Some(source) = emit_direct_program(program, comments)? {
-        return Ok(source);
+fn emit_program(
+    program: &Program,
+    comments: &[SourceComment],
+    unstable: Rc<HashSet<String>>,
+) -> Result<String, String> {
+    match emit_direct_program(program, comments, unstable) {
+        Ok(Some(source)) => return Ok(source),
+        Ok(None) => {}
+        // Plain JavaScript would not compute what BioLang does: build the
+        // program instead, which runs as BioLang.
+        Err(error) if error == NEEDS_BIOLANG => {}
+        Err(error) => return Err(error),
     }
     Ok(format!(
-        "// `bl` is the persistent BioLang session; `bio` is the JavaScript SDK.\nconst result = await bio.program(\n{}\n).run(bl);\nresult;",
+        "// `bl` is the persistent BioLang session; `bio` is the JavaScript SDK.\nconst result = bl.evalValue(bio.program(\n{}\n));\nresult;",
         indent_join_with_comments(&program.stmts, comments)?
     ))
 }
@@ -44,6 +55,7 @@ fn emit_program(program: &Program, comments: &[SourceComment]) -> Result<String,
 fn emit_direct_program(
     program: &Program,
     comments: &[SourceComment],
+    unstable: Rc<HashSet<String>>,
 ) -> Result<Option<String>, String> {
     if program.stmts.is_empty() {
         let mut lines =
@@ -59,7 +71,7 @@ fn emit_direct_program(
     }
 
     let last_value = program.stmts.len().checked_sub(1);
-    let mut locals = HashSet::new();
+    let mut locals = Locals::new(unstable);
     let mut lines: Vec<String> =
         vec!["// Direct JavaScript API; computation still runs in BioLang WASM.".into()];
     let mut comment_index = 0;
@@ -83,7 +95,8 @@ fn emit_direct_program(
                 } else {
                     format!("let {name} = {value_source};")
                 });
-                locals.insert(name.clone());
+                let kind = static_kind(&value.node, &locals);
+                locals.insert_kind(name.clone(), kind);
                 if last {
                     lines.push("null;".into());
                 }
@@ -94,7 +107,8 @@ fn emit_direct_program(
                 }
                 let value_source = emit_direct_value(value, &locals)?;
                 lines.push(format!("const {name} = {value_source};"));
-                locals.insert(name.clone());
+                let kind = static_kind(&value.node, &locals);
+                locals.insert_kind(name.clone(), kind);
                 if last {
                     lines.push("null;".into());
                 }
@@ -219,7 +233,7 @@ fn is_direct_for_pattern(pattern: &ForPattern) -> bool {
 
 fn emit_direct_statement(
     stmt: &Stmt,
-    locals: &mut HashSet<String>,
+    locals: &mut Locals,
     depth: usize,
 ) -> Result<Vec<String>, String> {
     let pad = "  ".repeat(depth);
@@ -231,14 +245,16 @@ fn emit_direct_statement(
                 "{pad}{declaration}{name} = {};",
                 emit_direct_value(value, locals)?
             ));
-            locals.insert(name.clone());
+            let kind = static_kind(&value.node, locals);
+            locals.insert_kind(name.clone(), kind);
         }
         Stmt::Const { name, value, .. } => {
             lines.push(format!(
                 "{pad}const {name} = {};",
                 emit_direct_value(value, locals)?
             ));
-            locals.insert(name.clone());
+            let kind = static_kind(&value.node, locals);
+            locals.insert_kind(name.clone(), kind);
         }
         Stmt::Assign { name, value } => lines.push(format!(
             "{pad}{name} = {};",
@@ -258,7 +274,7 @@ fn emit_direct_statement(
             {
                 lines.push(format!(
                     "{pad}if ({}) {{",
-                    emit_direct_value(condition, locals)?
+                    emit_direct_condition(condition, locals)?
                 ));
                 let mut then_locals = locals.clone();
                 for statement in then_body {
@@ -337,11 +353,20 @@ fn emit_direct_statement(
             ));
             let mut loop_locals = locals.clone();
             add_for_pattern_locals(pattern, &mut loop_locals);
+            if let (ForPattern::Single(name), Expr::Range { start, end, .. }) =
+                (pattern, &iter.node)
+            {
+                if static_kind(&start.node, locals) == Kind::Int
+                    && static_kind(&end.node, locals) == Kind::Int
+                {
+                    loop_locals.insert_kind(name.clone(), Kind::Int);
+                }
+            }
             if let Some(guard) = when_guard {
                 lines.push(format!(
                     "{}if (!({})) continue;",
                     "  ".repeat(depth + 1),
-                    emit_direct_value(guard, &loop_locals)?
+                    emit_direct_condition(guard, &loop_locals)?
                 ));
             }
             if else_body.is_some() {
@@ -371,7 +396,7 @@ fn emit_direct_statement(
         Stmt::While { condition, body } => {
             lines.push(format!(
                 "{pad}while ({}) {{",
-                emit_direct_value(condition, locals)?
+                emit_direct_condition(condition, locals)?
             ));
             let mut loop_locals = locals.clone();
             for statement in body {
@@ -393,7 +418,7 @@ fn emit_direct_statement(
                 .unwrap_or_else(|| quote("assertion failed"));
             lines.push(format!(
                 "{pad}if (!({})) throw new Error({message});",
-                emit_direct_value(condition, locals)?
+                emit_direct_condition(condition, locals)?
             ));
         }
         Stmt::Stage { name, expr } => {
@@ -434,8 +459,8 @@ fn emit_direct_statement(
 
 fn emit_direct_parameters(
     params: &[Param],
-    function_locals: &mut HashSet<String>,
-    outer_locals: &HashSet<String>,
+    function_locals: &mut Locals,
+    outer_locals: &Locals,
 ) -> Result<String, String> {
     params
         .iter()
@@ -465,7 +490,7 @@ fn emit_direct_for_binding(pattern: &ForPattern) -> String {
     }
 }
 
-fn add_for_pattern_locals(pattern: &ForPattern, locals: &mut HashSet<String>) {
+fn add_for_pattern_locals(pattern: &ForPattern, locals: &mut Locals) {
     match pattern {
         ForPattern::Single(name) => {
             locals.insert(name.clone());
@@ -473,7 +498,9 @@ fn add_for_pattern_locals(pattern: &ForPattern, locals: &mut HashSet<String>) {
         ForPattern::ListDestr(names)
         | ForPattern::TupleDestr(names)
         | ForPattern::RecordDestr(names) => {
-            locals.extend(names.iter().cloned());
+            for name in names {
+                locals.insert(name.clone());
+            }
         }
     }
 }
@@ -733,7 +760,7 @@ fn direct_block_value(body: &[Spanned<Stmt>]) -> Option<&Spanned<Expr>> {
     }
 }
 
-fn emit_direct_run(expr: &Spanned<Expr>, locals: &HashSet<String>) -> Result<String, String> {
+fn emit_direct_run(expr: &Spanned<Expr>, locals: &Locals) -> Result<String, String> {
     if let Expr::Call { callee, args } = &expr.node {
         if matches!(&callee.node, Expr::Ident(_)) {
             return emit_direct_call_value(callee, args, locals);
@@ -745,7 +772,7 @@ fn emit_direct_run(expr: &Spanned<Expr>, locals: &HashSet<String>) -> Result<Str
 fn emit_direct_call_value(
     callee: &Spanned<Expr>,
     args: &[Arg],
-    locals: &HashSet<String>,
+    locals: &Locals,
 ) -> Result<String, String> {
     let positional = args
         .iter()
@@ -803,7 +830,7 @@ fn emit_direct_call_value(
     }
 }
 
-fn emit_direct_value(expr: &Spanned<Expr>, locals: &HashSet<String>) -> Result<String, String> {
+fn emit_direct_value(expr: &Spanned<Expr>, locals: &Locals) -> Result<String, String> {
     Ok(match &expr.node {
         Expr::Ident(name)
             if !locals.contains(name)
@@ -819,13 +846,51 @@ fn emit_direct_value(expr: &Spanned<Expr>, locals: &HashSet<String>) -> Result<S
             format!("bl.evalValue(bio.quality({}))", quote(value))
         }
         Expr::Call { callee, args } => emit_direct_call_value(callee, args, locals)?,
-        Expr::Unary { op, expr } => format!(
-            "({}{})",
-            match op {
-                UnaryOp::Neg => "-",
-                UnaryOp::Not => "!",
-            },
-            emit_direct_value(expr, locals)?
+        Expr::Unary {
+            op: UnaryOp::Not,
+            expr,
+        } => format!("(!{})", emit_direct_condition(expr, locals)?),
+        Expr::Unary {
+            op: UnaryOp::Neg,
+            expr,
+        } => format!("(-{})", emit_direct_value(expr, locals)?),
+        // Past 2^53 a JavaScript number is no longer exact; a bigint is.
+        Expr::Int(value) if value.unsigned_abs() > MAX_SAFE_INTEGER => format!("{value}n"),
+        Expr::Binary {
+            op: BinaryOp::Div,
+            left,
+            right,
+        } => emit_direct_division(left, right, locals)?,
+        Expr::Binary {
+            op: BinaryOp::Mul,
+            left,
+            right,
+        } => {
+            let (left_source, right_source) = (
+                emit_direct_value(left, locals)?,
+                emit_direct_value(right, locals)?,
+            );
+            match (
+                static_kind(&left.node, locals),
+                static_kind(&right.node, locals),
+            ) {
+                (Kind::Float, Kind::Int | Kind::Float) | (Kind::Int, Kind::Float) => {
+                    format!("({left_source} * {right_source})")
+                }
+                // Repeats a string, and stays exact past 2^53, as BioLang does.
+                _ => format!("bl.multiplyValues({left_source}, {right_source})"),
+            }
+        }
+        // BioLang's && and || give true or false, not one of the operands.
+        Expr::Binary {
+            op: op @ (BinaryOp::And | BinaryOp::Or),
+            left,
+            right,
+        } => format!(
+            "({} {} {})",
+            emit_direct_condition(left, locals)?,
+            if *op == BinaryOp::And { "&&" } else { "||" },
+            emit_direct_condition(right, locals)?
         ),
         Expr::Binary { op, left, right }
             if matches!(op, BinaryOp::Add | BinaryOp::Concat)
@@ -948,7 +1013,7 @@ fn emit_direct_value(expr: &Spanned<Expr>, locals: &HashSet<String>) -> Result<S
             ) {
                 return Ok(format!(
                     "({} ? {} : {})",
-                    emit_direct_value(condition, locals)?,
+                    emit_direct_condition(condition, locals)?,
                     emit_direct_value(then_value, locals)?,
                     emit_direct_value(else_value, locals)?
                 ));
@@ -961,7 +1026,7 @@ fn emit_direct_value(expr: &Spanned<Expr>, locals: &HashSet<String>) -> Result<S
                 .unwrap_or_else(|| "    return null;".into());
             format!(
                 "(() => {{\n  if ({}) {{\n{}\n  }} else {{\n{}\n  }}\n}})()",
-                emit_direct_value(condition, locals)?,
+                emit_direct_condition(condition, locals)?,
                 then_value,
                 else_value
             )
@@ -985,12 +1050,14 @@ fn emit_direct_value(expr: &Spanned<Expr>, locals: &HashSet<String>) -> Result<S
             object,
             field,
             optional,
-        } if is_safe_javascript_binding(field) => format!(
-            "({}){}{}",
-            emit_direct_value(object, locals)?,
-            if *optional { "?." } else { "." },
-            field
-        ),
+        } if is_safe_javascript_binding(field) => {
+            let object = emit_direct_value(object, locals)?;
+            if *optional {
+                format!("(({object})?.{field} ?? null)")
+            } else {
+                format!("({object}).{field}")
+            }
+        }
         Expr::Index { object, index } => format!(
             "bl.indexValue({}, {})",
             emit_direct_value(object, locals)?,
@@ -1057,7 +1124,7 @@ fn emit_direct_value(expr: &Spanned<Expr>, locals: &HashSet<String>) -> Result<S
             else_value,
         } => format!(
             "({} ? {} : {})",
-            emit_direct_value(condition, locals)?,
+            emit_direct_condition(condition, locals)?,
             emit_direct_value(value, locals)?,
             emit_direct_value(else_value, locals)?
         ),
@@ -1097,10 +1164,225 @@ fn emit_direct_value(expr: &Spanned<Expr>, locals: &HashSet<String>) -> Result<S
     })
 }
 
+/// The error that sends a program to the builder form: plain JavaScript
+/// would not compute what BioLang does.
+const NEEDS_BIOLANG: &str = "needs BioLang semantics";
+
+/// The largest integer a JavaScript number holds exactly (2^53 - 1).
+const MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
+
+/// What the converter knows about a value's BioLang type without running it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind {
+    Int,
+    Float,
+    Bool,
+    Str,
+    Unknown,
+}
+
+/// The names in scope, each with its type when that is certain.
+#[derive(Clone)]
+struct Locals {
+    names: HashMap<String, Kind>,
+    /// Names bound more than once or assigned to anywhere in the program.
+    /// Their type depends on what ran before (a loop, a closure called
+    /// later), so it is never treated as known.
+    unstable: Rc<HashSet<String>>,
+}
+
+impl Locals {
+    fn new(unstable: Rc<HashSet<String>>) -> Self {
+        Self {
+            names: HashMap::new(),
+            unstable,
+        }
+    }
+
+    fn contains(&self, name: &str) -> bool {
+        self.names.contains_key(name)
+    }
+
+    /// Bind a name whose type is not known (a parameter, a loop variable).
+    fn insert(&mut self, name: String) {
+        self.names.insert(name, Kind::Unknown);
+    }
+
+    fn insert_kind(&mut self, name: String, kind: Kind) {
+        let kind = if self.unstable.contains(&name) {
+            Kind::Unknown
+        } else {
+            kind
+        };
+        self.names.insert(name, kind);
+    }
+
+    fn kind(&self, name: &str) -> Kind {
+        self.names.get(name).copied().unwrap_or(Kind::Unknown)
+    }
+}
+
+/// Names that are bound by more than one `let`/`const`, or assigned to.
+fn unstable_names(tokens: &[Token]) -> HashSet<String> {
+    let mut bindings: HashMap<&str, usize> = HashMap::new();
+    let mut unstable = HashSet::new();
+    for (index, token) in tokens.iter().enumerate() {
+        let TokenKind::Ident(name) = &token.kind else {
+            continue;
+        };
+        let previous = index.checked_sub(1).map(|at| &tokens[at].kind);
+        let next = tokens.get(index + 1).map(|token| &token.kind);
+        if matches!(previous, Some(TokenKind::Let | TokenKind::Const)) {
+            *bindings.entry(name).or_default() += 1;
+        } else if matches!(
+            next,
+            Some(
+                TokenKind::Eq
+                    | TokenKind::PlusEq
+                    | TokenKind::MinusEq
+                    | TokenKind::StarEq
+                    | TokenKind::SlashEq
+                    | TokenKind::QuestionEq
+            )
+        ) {
+            unstable.insert(name.clone());
+        }
+    }
+    unstable.extend(
+        bindings
+            .into_iter()
+            .filter(|(_, count)| *count > 1)
+            .map(|(name, _)| name.to_string()),
+    );
+    unstable
+}
+
+/// The BioLang type of `expr` when it is certain from the source alone.
+fn static_kind(expr: &Expr, locals: &Locals) -> Kind {
+    match expr {
+        Expr::Int(_) => Kind::Int,
+        Expr::Float(_) => Kind::Float,
+        Expr::Bool(_) => Kind::Bool,
+        Expr::Str(_) | Expr::StringInterp(_) => Kind::Str,
+        Expr::Ident(name) => locals.kind(name),
+        Expr::Unary {
+            op: UnaryOp::Not, ..
+        } => Kind::Bool,
+        Expr::Unary {
+            op: UnaryOp::Neg,
+            expr,
+        } => match static_kind(&expr.node, locals) {
+            kind @ (Kind::Int | Kind::Float) => kind,
+            _ => Kind::Unknown,
+        },
+        Expr::In { .. } => Kind::Bool,
+        Expr::Binary { op, left, right } => {
+            let (left, right) = (
+                static_kind(&left.node, locals),
+                static_kind(&right.node, locals),
+            );
+            match op {
+                BinaryOp::Eq
+                | BinaryOp::Neq
+                | BinaryOp::Lt
+                | BinaryOp::Gt
+                | BinaryOp::Le
+                | BinaryOp::Ge
+                | BinaryOp::And
+                | BinaryOp::Or => Kind::Bool,
+                BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div | BinaryOp::Mod => {
+                    match (left, right) {
+                        (Kind::Int, Kind::Int) => Kind::Int,
+                        (Kind::Int | Kind::Float, Kind::Int | Kind::Float) => Kind::Float,
+                        (Kind::Str, Kind::Str) if *op == BinaryOp::Add => Kind::Str,
+                        _ => Kind::Unknown,
+                    }
+                }
+                // 2 ** -1 is a Float, so an Int power is not certain.
+                BinaryOp::Pow => match (left, right) {
+                    (Kind::Float, Kind::Int | Kind::Float) | (Kind::Int, Kind::Float) => {
+                        Kind::Float
+                    }
+                    _ => Kind::Unknown,
+                },
+                _ => Kind::Unknown,
+            }
+        }
+        Expr::Call { callee, args } => match &callee.node {
+            Expr::Ident(name) if !locals.contains(name) => builtin_kind(name, args.len()),
+            _ => Kind::Unknown,
+        },
+        // `x |> f(a)` is `f(x, a)`.
+        Expr::Pipe { right, .. } => match &right.node {
+            Expr::Call { callee, args } => match &callee.node {
+                Expr::Ident(name) if !locals.contains(name) => builtin_kind(name, args.len() + 1),
+                _ => Kind::Unknown,
+            },
+            Expr::Ident(name) if !locals.contains(name) => builtin_kind(name, 1),
+            _ => Kind::Unknown,
+        },
+        _ => Kind::Unknown,
+    }
+}
+
+/// What a builtin returns, for the few whose type never depends on their
+/// arguments' values.
+fn builtin_kind(name: &str, arguments: usize) -> Kind {
+    match (name, arguments) {
+        ("len" | "count" | "nrow" | "ncol" | "int" | "str_len" | "floor" | "ceil", _) => Kind::Int,
+        ("round", 1) => Kind::Int,
+        (
+            "float" | "mean" | "median" | "stdev" | "variance" | "sqrt" | "exp" | "log" | "log2"
+            | "log10" | "gc_content" | "pow",
+            _,
+        )
+        | ("round", 2) => Kind::Float,
+        ("str" | "upper" | "lower" | "trim", _) => Kind::Str,
+        ("contains" | "starts_with" | "ends_with" | "has_key", _) => Kind::Bool,
+        _ if name.starts_with("is_") => Kind::Bool,
+        _ => Kind::Unknown,
+    }
+}
+
+/// A value used as a condition: BioLang counts an empty list, record or
+/// string, 0 and nil as false, where JavaScript counts [] and {} as true.
+fn emit_direct_condition(expr: &Spanned<Expr>, locals: &Locals) -> Result<String, String> {
+    let value = emit_direct_value(expr, locals)?;
+    Ok(if static_kind(&expr.node, locals) == Kind::Bool {
+        value
+    } else {
+        format!("bl.truthy({value})")
+    })
+}
+
+/// BioLang divides two Ints to an Int (5 / 2 is 2). A JavaScript number does
+/// not say whether it was 7 or 7.0, so a division of values whose types are
+/// not known needs BioLang itself.
+fn emit_direct_division(
+    left: &Spanned<Expr>,
+    right: &Spanned<Expr>,
+    locals: &Locals,
+) -> Result<String, String> {
+    let (left_source, right_source) = (
+        emit_direct_value(left, locals)?,
+        emit_direct_value(right, locals)?,
+    );
+    match (
+        static_kind(&left.node, locals),
+        static_kind(&right.node, locals),
+    ) {
+        (Kind::Int, Kind::Int) => Ok(format!("bl.divideInts({left_source}, {right_source})")),
+        (Kind::Int | Kind::Float, Kind::Int | Kind::Float) => {
+            Ok(format!("({left_source} / {right_source})"))
+        }
+        _ => Err(NEEDS_BIOLANG.into()),
+    }
+}
+
 fn emit_direct_match(
     expr: &Spanned<Expr>,
     arms: &[MatchArm],
-    locals: &HashSet<String>,
+    locals: &Locals,
 ) -> Result<String, String> {
     let match_name = unique_javascript_name("__match", locals);
     let mut lines = vec![format!(
@@ -1114,7 +1396,7 @@ fn emit_direct_match(
         let guard = arm
             .guard
             .as_ref()
-            .map(|guard| emit_direct_value(guard, &arm_locals))
+            .map(|guard| emit_direct_condition(guard, &arm_locals))
             .transpose()?;
         let body = emit_direct_value(&arm.body, &arm_locals)?;
         if let Some(binding) = binding {
@@ -1142,7 +1424,7 @@ fn emit_direct_match(
 fn emit_direct_match_condition(
     pattern: &Pattern,
     value: &str,
-    locals: &mut HashSet<String>,
+    locals: &mut Locals,
 ) -> Result<(Option<String>, Option<String>), String> {
     Ok(match pattern {
         Pattern::Wildcard => (None, None),
@@ -1175,10 +1457,7 @@ fn emit_direct_match_condition(
     })
 }
 
-fn emit_direct_block_expression(
-    body: &[Spanned<Stmt>],
-    locals: &HashSet<String>,
-) -> Result<String, String> {
+fn emit_direct_block_expression(body: &[Spanned<Stmt>], locals: &Locals) -> Result<String, String> {
     Ok(format!(
         "await (async () => {{\n{}\n}})()",
         emit_direct_block_body(body, locals, 1)?
@@ -1187,7 +1466,7 @@ fn emit_direct_block_expression(
 
 fn emit_direct_block_body(
     body: &[Spanned<Stmt>],
-    locals: &HashSet<String>,
+    locals: &Locals,
     depth: usize,
 ) -> Result<String, String> {
     if body.is_empty() {
@@ -1242,7 +1521,7 @@ fn emit_direct_block_body(
 fn emit_direct_pipe(
     left: &Spanned<Expr>,
     right: &Spanned<Expr>,
-    locals: &HashSet<String>,
+    locals: &Locals,
 ) -> Result<String, String> {
     let left = emit_direct_value(left, locals)?;
     match &right.node {
@@ -1385,7 +1664,7 @@ fn is_safe_javascript_binding(value: &str) -> bool {
         )
 }
 
-fn unique_javascript_name(preferred: &str, locals: &HashSet<String>) -> String {
+fn unique_javascript_name(preferred: &str, locals: &Locals) -> String {
     if !locals.contains(preferred) {
         return preferred.into();
     }
@@ -2148,5 +2427,107 @@ mod tests {
         assert!(js.contains("let raw = [1, 2, 3];"));
         assert!(js.contains("let count = bl.len(raw);"));
         assert!(js.contains("return count;"));
+    }
+
+    /// BioLang divides two Ints to an Int (`5 / 2` is 2); JavaScript's `/`
+    /// would give 2.5.
+    #[test]
+    fn integer_division_truncates_as_biolang_does() {
+        let js = transpile("5 / 2").unwrap();
+        assert!(js.contains("bl.divideInts(5, 2)"), "{js}");
+        let js = transpile("let n = len([1, 2, 3])\nlet half = n / 2\nhalf").unwrap();
+        assert!(js.contains("bl.divideInts(n, 2)"), "{js}");
+        let js = transpile("for i in 0..3 { print(i / 2) }").unwrap();
+        assert!(js.contains("bl.divideInts(i, 2)"), "{js}");
+        let js = transpile("round(7.5) / 2").unwrap();
+        assert!(js.contains("bl.divideInts(bl.round(7.5), 2)"), "{js}");
+    }
+
+    #[test]
+    fn division_with_a_float_is_plain_javascript() {
+        let js = transpile("let x = 7.0\nx / 2").unwrap();
+        assert!(js.contains("(x / 2)"), "{js}");
+        let js = transpile("mean([1, 2]) / 2").unwrap();
+        assert!(js.contains("(bl.mean([1, 2]) / 2)"), "{js}");
+        let js = transpile("round(7.25, 1) / 2").unwrap();
+        assert!(js.contains("(bl.round(7.25, 1) / 2)"), "{js}");
+    }
+
+    /// A JavaScript number does not say whether BioLang had 7 or 7.0, so a
+    /// division whose operand types are not known runs as BioLang.
+    #[test]
+    fn division_of_values_of_unknown_type_runs_as_biolang() {
+        for source in [
+            "[1, 2, 3] |> map(|x| x / 2)",
+            "let x = 5\nx = 2.5\nx / 2",
+            "let x = 5\nfor i in 0..2 { print(x / 2)\nx = 2.5 }",
+            "let x = 5\nfn half() { x / 2 }\nlet x = 2.5\nhalf()",
+            "fn half(v) { v / 2 }\nhalf(3)",
+            "let n = 4\nlet f = |n| n / 2\nf(3.0)",
+        ] {
+            let js = transpile(source).unwrap();
+            assert!(js.contains("bl.evalValue(bio.program("), "{source}\n{js}");
+        }
+    }
+
+    /// The builder form gives the program's value, as the direct form does,
+    /// not run()'s result record.
+    #[test]
+    fn the_builder_form_returns_the_value() {
+        let js = transpile("typeof(5)").unwrap();
+        assert!(
+            js.contains("const result = bl.evalValue(bio.program("),
+            "{js}"
+        );
+        assert!(!js.contains(".run(bl)"), "{js}");
+    }
+
+    /// An empty list, record or string is false in BioLang, but an empty
+    /// array or object is true in JavaScript.
+    #[test]
+    fn conditions_use_biolang_truthiness() {
+        let js = transpile("let xs = []\nif xs { 1 } else { 2 }").unwrap();
+        assert!(js.contains("bl.truthy(xs)"), "{js}");
+        let js = transpile("let xs = []\nlet y = 1 if xs else 2").unwrap();
+        assert!(js.contains("bl.truthy(xs)"), "{js}");
+        let js = transpile("let xs = []\nwhile xs { break }").unwrap();
+        assert!(js.contains("while (bl.truthy(xs))"), "{js}");
+        let js = transpile("let xs = []\n!xs").unwrap();
+        assert!(js.contains("(!bl.truthy(xs))"), "{js}");
+        let js = transpile("let n = 3\nif n > 2 { 1 } else { 2 }").unwrap();
+        assert!(!js.contains("bl.truthy"), "{js}");
+    }
+
+    /// BioLang's `&&` and `||` give true or false; JavaScript's give an operand.
+    #[test]
+    fn and_and_or_give_booleans() {
+        let js = transpile("true && nil").unwrap();
+        assert!(js.contains("(true && bl.truthy(null))"), "{js}");
+        let js = transpile("let a = 1 < 2\nlet b = 3 > 4\na || b").unwrap();
+        assert!(js.contains("(a || b)"), "{js}");
+    }
+
+    #[test]
+    fn integers_beyond_javascripts_exact_range_stay_exact() {
+        let js = transpile("9007199254740993").unwrap();
+        assert!(js.contains("9007199254740993n"), "{js}");
+        let js = transpile("9007199254740991").unwrap();
+        assert!(!js.contains("9007199254740991n"), "{js}");
+    }
+
+    /// `"ab" * 3` repeats the string in BioLang; in JavaScript it is NaN.
+    #[test]
+    fn multiplication_keeps_biolang_semantics() {
+        let js = transpile("let s = \"ab\"\ns * 3").unwrap();
+        assert!(js.contains("bl.multiplyValues(s, 3)"), "{js}");
+        let js = transpile("let r = 1.5\nr * 2").unwrap();
+        assert!(js.contains("(r * 2)"), "{js}");
+    }
+
+    /// `r?.a` is nil in BioLang when it is missing; JavaScript gives undefined.
+    #[test]
+    fn a_missing_optional_field_is_null() {
+        let js = transpile("let r = {a: nil}\nr?.a?.b").unwrap();
+        assert!(js.contains("?? null)"), "{js}");
     }
 }
