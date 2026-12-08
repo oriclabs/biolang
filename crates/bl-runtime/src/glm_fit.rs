@@ -484,9 +484,35 @@ fn trigamma(mut x: f64) -> f64 {
 
 /// The inverse of a symmetric positive definite matrix by Gauss-Jordan
 /// elimination with pivoting; `None` when it is singular.
+/// The inverse of a symmetric positive semi-definite matrix, or None when it
+/// is singular: a predictor is a combination of the others.
+///
+/// The matrix is first scaled to a unit diagonal, so each predictor's pivot is
+/// judged against its own size, as R's QR does. Judged against the largest
+/// diagonal instead, a predictor that separates a binomial outcome looked
+/// singular: its rows' weights fall toward zero as their fitted probabilities
+/// reach 0 or 1, though it is no combination of the others.
 fn invert(matrix: &[Vec<f64>]) -> Option<Vec<Vec<f64>>> {
     let p = matrix.len();
-    let scale = (0..p).map(|i| matrix[i][i].abs()).fold(0.0, f64::max);
+    if (0..p).any(|i| !matrix[i][i].is_finite() || matrix[i][i] <= 0.0) {
+        return None;
+    }
+    let root: Vec<f64> = (0..p).map(|i| matrix[i][i].sqrt()).collect();
+    let scaled: Vec<Vec<f64>> = (0..p)
+        .map(|i| (0..p).map(|j| matrix[i][j] / (root[i] * root[j])).collect())
+        .collect();
+    let inverse = invert_scaled(&scaled)?;
+    Some(
+        (0..p)
+            .map(|i| (0..p).map(|j| inverse[i][j] / (root[i] * root[j])).collect())
+            .collect(),
+    )
+}
+
+/// Gauss-Jordan inversion with partial pivoting, for a matrix whose diagonal
+/// is all ones.
+fn invert_scaled(matrix: &[Vec<f64>]) -> Option<Vec<Vec<f64>>> {
+    let p = matrix.len();
     let mut a: Vec<Vec<f64>> = matrix
         .iter()
         .enumerate()
@@ -498,7 +524,7 @@ fn invert(matrix: &[Vec<f64>]) -> Option<Vec<Vec<f64>>> {
         .collect();
     for col in 0..p {
         let pivot = (col..p).max_by(|&i, &j| a[i][col].abs().total_cmp(&a[j][col].abs()))?;
-        if a[pivot][col].abs() <= 1e-12 * scale {
+        if a[pivot][col].abs() <= 1e-12 {
             return None;
         }
         a.swap(col, pivot);

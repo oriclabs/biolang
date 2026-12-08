@@ -104,3 +104,35 @@ fn lm_accepts_a_formula_written_as_text() {
     let from_formula = number(&format!("{data}lm(~y ~ x, d).slope"));
     assert!((from_text - from_formula).abs() < 1e-12);
 }
+
+fn eval_error(code: &str) -> String {
+    let tokens = bl_lexer::Lexer::new(code).tokenize().unwrap();
+    let program = bl_parser::Parser::new(tokens).parse().unwrap().program;
+    format!("{:?}", bl_runtime::Interpreter::new().run(&program).unwrap_err())
+}
+
+// Every row with x = 1 is a case, so x separates the outcomes. R fits it
+// anyway, with a very large estimate and a warning that the fitted
+// probabilities reached 0 or 1. glm stopped instead, calling the predictors
+// collinear, when neither is a combination of the other.
+const SEPARATED: &str =
+    "let d = table({y: [1, 1, 1, 0, 1, 0, 1, 0], x: [1, 1, 1, 0, 0, 0, 0, 0]})\nlet fit = glm(~y ~ x, d, {family: \"binomial\"})\n";
+
+#[test]
+fn glm_fits_separated_outcomes_with_a_warning_as_r_does() {
+    let warnings = eval(&format!("{SEPARATED}fit.warnings |> join(\" \")"));
+    let Value::Str(warnings) = warnings else { panic!("{warnings:?}") };
+    assert!(warnings.contains("separates the outcomes"), "{warnings}");
+    // The intercept is the log odds among x = 0, two cases in five.
+    let intercept = number(&format!("{SEPARATED}fit.coefficients[0]"));
+    assert!((intercept - (2.0f64 / 3.0).ln()).abs() < 1e-6, "{intercept}");
+    assert!(number(&format!("{SEPARATED}fit.coefficients[1]")) > 15.0);
+}
+
+#[test]
+fn glm_still_refuses_predictors_that_are_collinear() {
+    let error = eval_error(
+        "let d = table({y: [1, 0, 1, 0, 1, 0], x: [1, 2, 3, 4, 5, 7], z: [2, 4, 6, 8, 10, 14]})\nglm(~y ~ x + z, d, {family: \"binomial\"})",
+    );
+    assert!(error.contains("collinear"), "{error}");
+}
