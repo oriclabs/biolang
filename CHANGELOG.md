@@ -210,6 +210,16 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   stream is raised.** It ended the stream instead, so
   `read_fastq(p) |> map(|r| r.nope) |> count()` gave 0. An error raised in a generator
   (`fn*`) ended its stream quietly too.
+- **A lazy `map`, `filter`, `flat_map` or `scan` on a stream calls its function only
+  for values that are taken.** The function ran ahead on a worker thread, so one with
+  side effects (printing, say) ran more times than values were taken, and its output
+  could appear after the pipeline's result had been printed.
+- **`count_by` lists keys with the same count in the order they first appear.** They
+  came out in hash order, which changed from run to run.
+- **A CSV or TSV column with any text in it is read as text.** Each cell's type was
+  guessed on its own, so a chromosome column holding 7, 17 and X became two Ints and a
+  Str, and `describe` gave it a mean. Its numbers are now text too, as R and pandas
+  read it; missing cells stay `nil`.
 - **`trim_adapters` and `detect_adapters` find an adapter followed by more bases.** When
   the insert is shorter than the read, the adapter sits inside the read, followed by
   whatever the sequencer read next. Both looked only for an adapter running off the end

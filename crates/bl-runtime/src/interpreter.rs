@@ -37,12 +37,63 @@ fn virtual_module_path(key: &str) -> PathBuf {
 /// Iterator adapter that receives values from a generator thread via mpsc channel.
 struct GeneratorIterator {
     rx: std::sync::mpsc::Receiver<Value>,
+    /// For a lazy stream step: asks the worker for the next value, so the
+    /// function it calls runs only for values someone takes.
+    demand: Option<std::sync::mpsc::SyncSender<()>>,
 }
 
 impl Iterator for GeneratorIterator {
     type Item = Value;
     fn next(&mut self) -> Option<Value> {
+        if let Some(demand) = &self.demand {
+            // A worker that has finished no longer listens; what it sent is
+            // still waiting in `rx`.
+            let _ = demand.send(());
+        }
         self.rx.recv().ok()
+    }
+}
+
+/// The worker's end of a lazy `map`, `filter`, `flat_map` or `scan` on a
+/// stream. The worker produces a value only once one has been asked for, so a
+/// function with side effects runs once per value taken, and not at all after
+/// the consumer stops. Values pass through a channel because the worker runs
+/// the function on its own interpreter, on its own thread.
+struct LazyOutput {
+    tx: std::sync::mpsc::SyncSender<Value>,
+    demand: std::sync::mpsc::Receiver<()>,
+    asked: bool,
+}
+
+impl LazyOutput {
+    fn channel() -> (LazyOutput, GeneratorIterator) {
+        let (tx, rx) = std::sync::mpsc::sync_channel::<Value>(1);
+        let (demand_tx, demand) = std::sync::mpsc::sync_channel::<()>(1);
+        (
+            LazyOutput {
+                tx,
+                demand,
+                asked: false,
+            },
+            GeneratorIterator {
+                rx,
+                demand: Some(demand_tx),
+            },
+        )
+    }
+
+    /// Wait until a value is wanted. False once nobody will ask again.
+    fn wanted(&mut self) -> bool {
+        if !self.asked {
+            self.asked = self.demand.recv().is_ok();
+        }
+        self.asked
+    }
+
+    /// Hand over a value that was asked for. False if the consumer is gone.
+    fn send(&mut self, value: Value) -> bool {
+        self.asked = false;
+        self.tx.send(value).is_ok()
     }
 }
 
@@ -3543,7 +3594,7 @@ impl Interpreter {
                         }
                         // drop sender on return → receiver gets None
                     });
-                    let iter = GeneratorIterator { rx };
+                    let iter = GeneratorIterator { rx, demand: None };
                     Ok(Value::Stream(bl_core::value::StreamValue::with_failure(
                         "generator",
                         Box::new(iter),
@@ -3670,7 +3721,7 @@ impl Interpreter {
                             worker_failure.report_error(error);
                         }
                     });
-                    let iter = GeneratorIterator { rx };
+                    let iter = GeneratorIterator { rx, demand: None };
                     Ok(Value::Stream(bl_core::value::StreamValue::with_failure(
                         "generator",
                         Box::new(iter),
@@ -3895,13 +3946,14 @@ impl Interpreter {
                         let failure = s.failure_handle();
                         let worker_failure = failure.clone();
                         let env_snapshot = self.env.clone();
-                        let (tx, rx) = std::sync::mpsc::sync_channel::<Value>(1);
+                        let (mut out, iter) = LazyOutput::channel();
                         crate::inherit::spawn(move || {
                             let mut interp = Interpreter::with_env(env_snapshot);
-                            while let Some(item) = source.next() {
+                            while out.wanted() {
+                                let Some(item) = source.next() else { break };
                                 match interp.call_value(&func, vec![item], span) {
                                     Ok(val) => {
-                                        if tx.send(val).is_err() {
+                                        if !out.send(val) {
                                             break;
                                         }
                                     }
@@ -3914,7 +3966,7 @@ impl Interpreter {
                         });
                         Ok(Value::Stream(bl_core::value::StreamValue::with_failure(
                             "map",
-                            Box::new(GeneratorIterator { rx }),
+                            Box::new(iter),
                             failure,
                         )))
                     }
@@ -4031,13 +4083,14 @@ impl Interpreter {
                         let failure = s.failure_handle();
                         let worker_failure = failure.clone();
                         let env_snapshot = self.env.clone();
-                        let (tx, rx) = std::sync::mpsc::sync_channel::<Value>(1);
+                        let (mut out, iter) = LazyOutput::channel();
                         crate::inherit::spawn(move || {
                             let mut interp = Interpreter::with_env(env_snapshot);
-                            while let Some(item) = source.next() {
+                            while out.wanted() {
+                                let Some(item) = source.next() else { break };
                                 match interp.call_value(&func, vec![item.clone()], span) {
                                     Ok(keep) => {
-                                        if keep.is_truthy() && tx.send(item).is_err() {
+                                        if keep.is_truthy() && !out.send(item) {
                                             break;
                                         }
                                     }
@@ -4050,7 +4103,7 @@ impl Interpreter {
                         });
                         Ok(Value::Stream(bl_core::value::StreamValue::with_failure(
                             "filter",
-                            Box::new(GeneratorIterator { rx }),
+                            Box::new(iter),
                             failure,
                         )))
                     }
@@ -4114,20 +4167,21 @@ impl Interpreter {
                         let failure = s.failure_handle();
                         let worker_failure = failure.clone();
                         let env_snapshot = self.env.clone();
-                        let (tx, rx) = std::sync::mpsc::sync_channel::<Value>(1);
+                        let (mut out, iter) = LazyOutput::channel();
                         crate::inherit::spawn(move || {
                             let mut interp = Interpreter::with_env(env_snapshot);
-                            while let Some(item) = source.next() {
+                            while out.wanted() {
+                                let Some(item) = source.next() else { break };
                                 match interp.call_value(&func, vec![item], span) {
                                     Ok(Value::List(inner)) => {
                                         for v in inner.iter().cloned() {
-                                            if tx.send(v).is_err() {
+                                            if !out.wanted() || !out.send(v) {
                                                 return;
                                             }
                                         }
                                     }
                                     Ok(val) => {
-                                        if tx.send(val).is_err() {
+                                        if !out.send(val) {
                                             return;
                                         }
                                     }
@@ -4140,7 +4194,7 @@ impl Interpreter {
                         });
                         Ok(Value::Stream(bl_core::value::StreamValue::with_failure(
                             "flat_map",
-                            Box::new(GeneratorIterator { rx }),
+                            Box::new(iter),
                             failure,
                         )))
                     }
@@ -4194,15 +4248,16 @@ impl Interpreter {
                         let failure = s.failure_handle();
                         let worker_failure = failure.clone();
                         let env_snapshot = self.env.clone();
-                        let (tx, rx) = std::sync::mpsc::sync_channel::<Value>(1);
+                        let (mut out, iter) = LazyOutput::channel();
                         crate::inherit::spawn(move || {
                             let mut interp = Interpreter::with_env(env_snapshot);
                             let mut acc = initial;
-                            while let Some(item) = source.next() {
+                            while out.wanted() {
+                                let Some(item) = source.next() else { break };
                                 match interp.call_value(&func, vec![acc.clone(), item], span) {
                                     Ok(val) => {
                                         acc = val.clone();
-                                        if tx.send(val).is_err() {
+                                        if !out.send(val) {
                                             return;
                                         }
                                     }
@@ -4215,7 +4270,7 @@ impl Interpreter {
                         });
                         Ok(Value::Stream(bl_core::value::StreamValue::with_failure(
                             "scan",
-                            Box::new(GeneratorIterator { rx }),
+                            Box::new(iter),
                             failure,
                         )))
                     }

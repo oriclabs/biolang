@@ -514,3 +514,50 @@ fn an_error_in_a_generator_is_raised() {
     let message = failure("fn* gen() {\n  yield 1\n  error(\"broken\")\n}\ncollect(gen())");
     assert!(message.contains("broken"), "{message}");
 }
+
+/// A lazy `map` on a stream ran its function ahead of demand on a worker
+/// thread, so a function with side effects ran more times than values were
+/// taken, and kept running after the pipeline had finished.
+#[test]
+fn a_lazy_map_runs_its_function_once_per_value_taken() {
+    let log = temp_file("calls.txt", "");
+    let code = format!(
+        "let taken = to_stream(range(0, 100))\n\
+           |> map(|x| {{\n append_text({log}, \"x\")\n x\n }})\n\
+           |> filter(|x| x % 2 == 0)\n\
+           |> take(3)\n\
+         sleep(100)\n\
+         [taken, len(read_text({log}))]"
+    );
+    // 0, 2 and 4 are taken: the function ran for 0 through 4.
+    assert_eq!(shown(&code), "[[0, 2, 4], 5]");
+}
+
+/// Keys with the same count came out in hash order, which changed from run
+/// to run. They keep the order they first appear in.
+#[test]
+fn count_by_breaks_ties_by_first_appearance() {
+    assert_eq!(
+        shown(
+            "count_by([\"h\", \"c\", \"f\", \"c\", \"a\", \"g\", \"b\", \"e\", \"d\"], \"x\") \
+             |> map(|r| r.key)"
+        ),
+        "[c, h, f, a, g, b, e, d]"
+    );
+}
+
+/// Each cell's type was guessed on its own, so a chromosome column holding
+/// 7, 17 and X became a "mixed" column of Ints and a Str, with a mean. A
+/// column with any text in it is text, as R and pandas read it.
+#[test]
+fn a_csv_column_with_any_text_in_it_is_text() {
+    let path = temp_file("chr.csv", "gene,chr,n\nA,7,1\nB,17,2\nC,X,\nD,,4\n");
+    let code = format!(
+        "let t = csv({path})\n\
+         [t |> map(|r| type(r.chr)), t |> map(|r| r.chr), t |> map(|r| type(r.n))]"
+    );
+    assert_eq!(
+        shown(&code),
+        "[[Str, Str, Str, Nil], [7, 17, X, nil], [Int, Int, Nil, Int]]"
+    );
+}

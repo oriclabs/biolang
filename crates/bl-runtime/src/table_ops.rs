@@ -597,7 +597,17 @@ fn builtin_group_by(args: Vec<Value>) -> Result<Value> {
 fn builtin_count_by(args: Vec<Value>) -> Result<Value> {
     let col_name = require_str(&args[1], "count_by")?;
 
-    let mut counts: HashMap<String, i64> = HashMap::new();
+    // Counted in the order each key first appears, so that keys with the
+    // same count keep that order after the sort below.
+    let mut counts: Vec<(String, i64)> = Vec::new();
+    let mut slot: HashMap<String, usize> = HashMap::new();
+    let mut tally = |key: String| match slot.get(&key) {
+        Some(&i) => counts[i].1 += 1,
+        None => {
+            slot.insert(key.clone(), counts.len());
+            counts.push((key, 1));
+        }
+    };
 
     match &args[0] {
         Value::Table(table) => {
@@ -610,7 +620,7 @@ fn builtin_count_by(args: Vec<Value>) -> Result<Value> {
             })?;
             for row in table.rows.iter() {
                 let key = format!("{}", row[ci]);
-                *counts.entry(key).or_default() += 1;
+                tally(key);
             }
         }
         Value::List(items) => {
@@ -629,7 +639,7 @@ fn builtin_count_by(args: Vec<Value>) -> Result<Value> {
                     }
                     _ => format!("{item}"),
                 };
-                *counts.entry(key).or_default() += 1;
+                tally(key);
             }
         }
         other => {
@@ -640,7 +650,9 @@ fn builtin_count_by(args: Vec<Value>) -> Result<Value> {
         }
     }
 
-    let mut result: Vec<Value> = counts
+    // Stable: ties stay in order of first appearance.
+    counts.sort_by(|a, b| b.1.cmp(&a.1));
+    let result: Vec<Value> = counts
         .into_iter()
         .map(|(key, count)| {
             let mut rec = RecordMap::new();
@@ -649,19 +661,6 @@ fn builtin_count_by(args: Vec<Value>) -> Result<Value> {
             Value::Record((rec).into())
         })
         .collect();
-    result.sort_by(|a, b| {
-        let ca = if let Value::Record(m) = a {
-            m.get("count").and_then(|v| v.as_int()).unwrap_or(0)
-        } else {
-            0
-        };
-        let cb = if let Value::Record(m) = b {
-            m.get("count").and_then(|v| v.as_int()).unwrap_or(0)
-        } else {
-            0
-        };
-        cb.cmp(&ca) // descending
-    });
     Ok(Value::List((result).into()))
 }
 

@@ -146,6 +146,7 @@ fn read_delimited(path: &str, sep: &str, has_header: bool) -> Result<Value> {
         rows.push(row);
     }
 
+    text_columns_stay_text(&mut rows);
     let table = Table::new(col_names, rows);
     Ok(Value::Table(table))
 }
@@ -264,6 +265,7 @@ fn read_delimited_buffered(path: &str, sep: &str, has_header: bool) -> Result<Va
         }
     }
 
+    text_columns_stay_text(&mut rows);
     let table = Table::new(col_names, rows);
     Ok(Value::Table(table))
 }
@@ -459,7 +461,30 @@ fn parse_csv_text(text: &str, sep: &str, has_header: bool) -> Result<Value> {
         rows.push(row);
     }
 
+    text_columns_stay_text(&mut rows);
     Ok(Value::Table(Table::new(col_names, rows)))
+}
+
+/// Each cell's type is guessed on its own, so a chromosome column holding 7,
+/// 17 and X reads as two Ints and a Str. A column with text in it is a text
+/// column, as R and pandas read it: its numbers and booleans become text too.
+/// Missing cells stay nil. A float is written back in its shortest form.
+fn text_columns_stay_text(rows: &mut [Vec<Value>]) {
+    let ncols = rows.iter().map(|row| row.len()).max().unwrap_or(0);
+    for col in 0..ncols {
+        let cells = || rows.iter().filter_map(|row| row.get(col));
+        let has_text = cells().any(|v| matches!(v, Value::Str(_)));
+        let has_other = cells().any(|v| !matches!(v, Value::Str(_) | Value::Nil));
+        if has_text && has_other {
+            for row in rows.iter_mut() {
+                if let Some(cell) = row.get_mut(col) {
+                    if !matches!(cell, Value::Str(_) | Value::Nil) {
+                        *cell = Value::Str(cell.to_string());
+                    }
+                }
+            }
+        }
+    }
 }
 
 fn infer_value(s: &str) -> Value {
