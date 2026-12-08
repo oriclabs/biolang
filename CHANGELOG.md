@@ -200,6 +200,48 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Joins keep both copies of a column the two tables share.** A column other than the
+  key that both tables have came out twice under one name, so the right table's copy
+  could not be read. It is now named with `_right`, as `bio_join` already did:
+  `score` and `score_right`. This holds for `inner_join`, `left_join`, `right_join`,
+  `outer_join` and `cross_join`.
+- **Join keys match by value.** Keys were compared as printed text, so `1` and `1.0`
+  did not match, and a missing key matched the text `"nil"` and every other missing
+  key. Equal numbers now match, and a row with no key matches nothing. The same holds
+  for `anti_join` and `semi_join`.
+- **`right_join` keeps the left table's columns first**, as the other joins do. It was
+  `left_join` with the tables swapped, so the right table's columns came first.
+- **`glm` fits a binomial model whose outcome a predictor separates, with a warning,
+  as R does.** When every row with some value of a predictor had the same outcome, it
+  stopped with "the predictors are collinear", which they were not. It now gives the
+  (very large) estimates and its existing warning that the fitted probabilities
+  reached 0 or 1, so the estimate and interval for that predictor mean nothing.
+  Predictors that are combinations of each other are still refused as collinear.
+- **An error raised in an imported module is shown at its own line.** Its position was
+  read against the text of the file being run, so an error in `lib/qc.bl` line 4 was
+  shown at some unrelated line of `main.bl`. The message now names the module and
+  shows its line, and a stack frame shows the file its call is written in.
+- **`r["key"] ?? default` gives the default for a key the record does not have**, as
+  `r.key ?? default` already did for a field. It raised "key not found".
+- **`"\x41"` is the character `A`.** `\x` and two hex digits, 00 to 7F, give an ASCII
+  character, as in Rust and Python; any other `\x` is an error. The four characters
+  were kept as written.
+- **`split(s, "")` gives the characters of `s`.** It gave an empty string at each end
+  as well: `["", "A", "B", "C", ""]`.
+- **`base_counts` refuses a protein.** A protein's A, C, G and T are amino acids, and
+  it counted them as bases, with a GC content.
+- **A FASTQ read whose quality line is not as long as its sequence is an error**,
+  naming the record. It was read as it was.
+- **`variant_summary` and `enrich` give ties a fixed order.** Rows with equal values
+  came out of a hash table in a different order on each run. `variant_summary` keeps
+  chromosomes with equal totals in the order first seen, and `enrich` keeps gene sets
+  with equal p-values in the order given. The builtin appendix said
+  `variant_summary` returns a Record; it returns a Table.
+- **`gsea` normalises an enrichment score as GSEA and fgsea do**, by the mean of the
+  null scores of the same sign (Subramanian et al., 2005). It used the mean size of
+  every null score, which mixes in the other tail: 1.976 where GSEA gives 1.898.
+- **`tpm(counts, lengths)` takes a table of gene and count with a table of gene and
+  length**, as documented. The list form answered first and refused the tables.
 - **A FASTQ or FASTA file that cannot be read to the end is an error, not a shorter
   file.** The readers treated a record they could not parse as the end of the data, so
   a truncated FASTQ read as one with fewer reads, and a file that was not FASTQ at all

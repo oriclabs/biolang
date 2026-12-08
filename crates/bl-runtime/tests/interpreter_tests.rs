@@ -3965,3 +3965,13 @@ fn test_split_on_empty_separator_gives_the_characters() {
     assert_eq!(eval(r#"len(split("", ""))"#), Value::Int(0));
     assert_eq!(eval(r#"len(split("a,b", ","))"#), Value::Int(2));
 }
+
+// A protein's A, C, G and T are amino acids, not bases.
+#[test]
+fn test_base_counts_refuses_a_protein() {
+    let tokens = Lexer::new(r#"base_counts(protein"MKVLAT")"#).tokenize().unwrap();
+    let program = Parser::new(tokens).parse().unwrap().program;
+    let error = format!("{:?}", Interpreter::new().run(&program).unwrap_err());
+    assert!(error.contains("a protein has none"), "{error}");
+    assert_eq!(eval(r#"base_counts(dna"ACGTT").T"#), Value::Int(2));
+}

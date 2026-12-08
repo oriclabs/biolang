@@ -73,7 +73,8 @@ fn builtin_read_gmt(args: Vec<Value>) -> Result<Value> {
 /// That is how the tutorials and the enrichment examples all write them, and it
 /// keeps set order readable in source. Shared by `enrich`/`ora` and `gsea` so
 /// the two cannot drift into accepting different shapes.
-fn parse_gene_set_list(value: &Value, func: &str) -> Result<HashMap<String, Vec<String>>> {
+/// The gene sets in the order given: with ties in p-value, results follow it.
+fn parse_gene_set_list(value: &Value, func: &str) -> Result<Vec<(String, Vec<String>)>> {
     let items = match value {
         Value::List(items) => items,
         _ => {
@@ -84,7 +85,7 @@ fn parse_gene_set_list(value: &Value, func: &str) -> Result<HashMap<String, Vec<
         }
     };
 
-    let mut sets = HashMap::new();
+    let mut sets: Vec<(String, Vec<String>)> = Vec::new();
     for item in items.iter() {
         let record = match item {
             Value::Record(fields) | Value::Map(fields) => fields,
@@ -116,12 +117,37 @@ fn parse_gene_set_list(value: &Value, func: &str) -> Result<HashMap<String, Vec<
                 ))
             }
         };
-        sets.insert(name, genes);
+        // A name given twice keeps its place, with the later genes.
+        match sets.iter_mut().find(|(existing, _)| *existing == name) {
+            Some(set) => set.1 = genes,
+            None => sets.push((name, genes)),
+        }
     }
     Ok(sets)
 }
 
 /// Over-Representation Analysis using hypergeometric test.
+/// The normalised enrichment score of Subramanian et al. (2005): `es` over the
+/// mean of the null scores of its own sign, as GSEA and fgsea compute it. The
+/// mean over every null score, which this used, mixes in the other tail and
+/// moves the result: 1.976 where GSEA gives 1.898.
+fn normalized_es(es: f64, null_es: &[f64]) -> f64 {
+    let same_sign: Vec<f64> = null_es
+        .iter()
+        .copied()
+        .filter(|e| if es >= 0.0 { *e >= 0.0 } else { *e < 0.0 })
+        .collect();
+    if same_sign.is_empty() {
+        return 0.0;
+    }
+    let mean = same_sign.iter().sum::<f64>() / same_sign.len() as f64;
+    if mean == 0.0 {
+        0.0
+    } else {
+        es / mean.abs()
+    }
+}
+
 /// enrich(genes: List[Str], gene_sets: Map{name → List[Str]}, bg_size: Int) → Table
 /// Shared by `enrich` and `ora`; `func` is the name the caller used, so an
 /// ora() mistake is not reported against enrich().
@@ -145,19 +171,21 @@ fn builtin_enrich(args: Vec<Value>, func: &str) -> Result<Value> {
         }
     };
 
-    let gene_sets: HashMap<String, Vec<String>> = match &args[1] {
+    // In the order given, so that results tied in p-value keep it: a HashMap
+    // put them in a different order on each run.
+    let gene_sets: Vec<(String, Vec<String>)> = match &args[1] {
         Value::Record(r) => {
-            let mut sets = HashMap::new();
+            let mut sets = Vec::new();
             for (name, val) in r.iter() {
                 match val {
                     Value::List(items) => {
-                        sets.insert(
+                        sets.push((
                             name.clone(),
                             items
                                 .iter()
                                 .filter_map(|v| v.as_str().map(|s| s.to_string()))
                                 .collect(),
-                        );
+                        ));
                     }
                     _ => {
                         return Err(BioLangError::type_error(
@@ -170,7 +198,7 @@ fn builtin_enrich(args: Vec<Value>, func: &str) -> Result<Value> {
             sets
         }
         Value::Map(m) => {
-            let mut sets = HashMap::new();
+            let mut sets = Vec::new();
             for (name, val) in m.iter() {
                 match val {
                     Value::List(items) => {
@@ -178,7 +206,7 @@ fn builtin_enrich(args: Vec<Value>, func: &str) -> Result<Value> {
                             .iter()
                             .filter_map(|v| v.as_str().map(|s| s.to_string()))
                             .collect();
-                        sets.insert(name.clone(), gs);
+                        sets.push((name.clone(), gs));
                     }
                     _ => {
                         return Err(BioLangError::type_error(
@@ -435,12 +463,7 @@ fn builtin_gsea(args: Vec<Value>) -> Result<Value> {
             null_es.push(compute_es(&perm_ranked, &gene_set));
         }
 
-        let mean_null_abs = null_es.iter().map(|e| e.abs()).sum::<f64>() / n_perms as f64;
-        let nes = if mean_null_abs > 0.0 {
-            es / mean_null_abs
-        } else {
-            0.0
-        };
+        let nes = normalized_es(es, &null_es);
 
         // (b + 1) / (m + 1), Phipson and Smyth (2010): the observed ordering
         // is itself one of the possible ones, so a permutation p-value cannot
@@ -563,4 +586,20 @@ fn es_and_peak(
     }
 
     (max_dev, peak)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::normalized_es;
+
+    #[test]
+    fn nes_divides_by_the_mean_null_score_of_the_same_sign() {
+        let nulls = [0.2, 0.4, -0.1, -0.5, 0.6, -0.3];
+        // Positive scores: the mean of 0.2, 0.4 and 0.6.
+        assert!((normalized_es(0.8, &nulls) - 0.8 / 0.4).abs() < 1e-12);
+        // Negative scores: over the mean size of -0.1, -0.5 and -0.3.
+        assert!((normalized_es(-0.6, &nulls) - -0.6 / 0.3).abs() < 1e-12);
+        // No null score of that sign: nothing to scale by.
+        assert_eq!(normalized_es(0.5, &[-0.2, -0.4]), 0.0);
+    }
 }

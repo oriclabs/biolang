@@ -5424,6 +5424,12 @@ fn builtin_power_cluster(args: Vec<Value>) -> Result<Value> {
 /// RPK = count / (length / 1000); TPM = RPK / sum(RPK) * 1e6.
 /// Both lists must be the same length. Returns List<Float>.
 fn builtin_tpm(args: Vec<Value>) -> Result<Value> {
+    // A table of gene and count with a table of gene and length is the bio
+    // library's form. This name answers first, so it has to pass that on: the
+    // form was documented, but asked for lists and failed.
+    if matches!((&args[0], &args[1]), (Value::Table(_), Value::Table(_))) {
+        return bl_bio::call_bio_builtin("tpm", args);
+    }
     let counts = require_num_list(&args[0], "tpm")?;
     let lengths = require_num_list(&args[1], "tpm")?;
     if counts.len() != lengths.len() {

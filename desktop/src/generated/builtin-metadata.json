@@ -16052,7 +16052,7 @@
       "name": "read_vcf",
       "signature": "read_vcf(path) → List[Variant]",
       "category": "bio",
-      "summary": "Read a VCF file into a list of variants, each with chrom, pos, ref, alt, qual and info.",
+      "summary": "Read a VCF file into a list of variants, each with chrom, pos, ref, alt, qual, info and the first sample's genotype.",
       "parameters": [
         "path"
       ],

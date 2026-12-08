@@ -1860,6 +1860,14 @@ fn builtin_parse_qual(val: &Value) -> Result<Value> {
 
 /// Base composition of a DNA/RNA sequence -> Record {A: n, T: n, G: n, C: n, N: n, GC: 0.xx}
 fn builtin_base_counts(val: &Value) -> Result<Value> {
+    // A protein's letters are amino acids: its A, C, G and T are alanine,
+    // cysteine, glycine and threonine, and counting them as bases is wrong.
+    if let Value::Protein(_) = val {
+        return Err(BioLangError::type_error(
+            "base_counts() counts the bases of DNA or RNA, and a protein has none",
+            None,
+        ));
+    }
     let data = get_seq_data(val, "base_counts")?;
     let mut counts: HashMap<char, i64> = HashMap::new();
     for c in data.chars() {

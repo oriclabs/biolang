@@ -1266,7 +1266,10 @@ fn builtin_variant_summary(args: Vec<Value>) -> Result<Value> {
         indels: i64,
         qual_sum: f64,
     }
-    let mut groups: HashMap<String, GroupStats> = HashMap::new();
+    // Groups in the order first seen, so that groups with equal totals keep
+    // it: sorted out of a HashMap, they came in a different order each run.
+    let mut groups: Vec<(String, GroupStats)> = Vec::new();
+    let mut group_of: HashMap<String, usize> = HashMap::new();
 
     for item in items.iter() {
         if let Value::Variant(variant_) = item {
@@ -1281,12 +1284,19 @@ fn builtin_variant_summary(args: Vec<Value>) -> Result<Value> {
                 "chrom" => chrom.clone(),
                 _ => chrom.clone(), // Default to chrom for now
             };
-            let stats = groups.entry(key).or_insert(GroupStats {
-                total: 0,
-                snps: 0,
-                indels: 0,
-                qual_sum: 0.0,
+            let at = *group_of.entry(key.clone()).or_insert_with(|| {
+                groups.push((
+                    key,
+                    GroupStats {
+                        total: 0,
+                        snps: 0,
+                        indels: 0,
+                        qual_sum: 0.0,
+                    },
+                ));
+                groups.len() - 1
             });
+            let stats = &mut groups[at].1;
             stats.total += 1;
             stats.qual_sum += quality;
             let first_alt = alt_allele.split(',').next().unwrap_or("");

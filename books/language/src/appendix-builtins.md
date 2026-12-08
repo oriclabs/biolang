@@ -305,7 +305,7 @@ Builtins for working with genetic variant records. Variant objects carry
 | `is_hom_alt(v) -> Bool` | True if the first sample's genotype is homozygous alternate |
 | `is_multiallelic(v) -> Bool` | True if more than one alt allele |
 | `parse_vcf_info(info_str) -> Record` | Parse a VCF INFO field string into a record |
-| `variant_summary(variants) -> Record` | Aggregate counts of SNPs, indels, Ti/Tv ratio, het/hom ratio |
+| `variant_summary(variants) -> Table` | For a parsed VCF table, a row per variant type (SNP, insertion, deletion, MNV) with its count. For a list of variants, a row per chromosome with its total, SNPs, indels and mean quality, largest first, ties in the order first seen |
 
 ```biolang
 # Example: compute Ti/Tv ratio for a VCF

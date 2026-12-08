@@ -488,13 +488,21 @@ impl Iterator for FastqRecords {
         };
         let mut sequence = sequence.trim().to_string();
         sequence.make_ascii_uppercase();
+        let quality = quality.trim();
+        if quality.len() != sequence.len() {
+            return self.fail(format!(
+                "record '{id}' has {} bases but {} quality scores",
+                sequence.len(),
+                quality.len()
+            ));
+        }
         let length = sequence.len() as i64;
         Some(record(vec![
             ("id", Value::Str(id.to_string())),
             ("description", Value::Str(description.to_string())),
             ("seq", Value::DNA(BioSequence { data: sequence })),
             ("length", Value::Int(length)),
-            ("quality", Value::Str(quality.trim().to_string())),
+            ("quality", Value::Str(quality.to_string())),
         ]))
     }
 }

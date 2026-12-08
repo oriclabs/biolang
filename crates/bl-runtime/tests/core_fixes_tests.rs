@@ -483,6 +483,15 @@ fn a_truncated_fastq_is_an_error_not_a_shorter_file() {
     assert_eq!(shown(&format!("len(collect(read_fastq({good})))")), "2");
 }
 
+/// A read with fewer quality scores than bases was accepted, though every
+/// base needs its score: the record is damaged.
+#[test]
+fn a_fastq_read_whose_quality_and_sequence_lengths_differ_is_an_error() {
+    let path = temp_file("short-quality.fastq", "@r0\nACGT\n+\nIIII\n@r1\nACGT\n+\nII\n");
+    let message = failure(&format!("len(collect(read_fastq({path})))"));
+    assert!(message.contains("record 2 ('r1') has 4 bases but 2 quality scores"), "{message}");
+}
+
 /// A file that is not FASTQ at all read as an empty one.
 #[test]
 fn a_file_that_is_not_fastq_is_an_error_not_an_empty_one() {
@@ -687,4 +696,59 @@ fn an_error_in_an_imported_function_is_shown_in_the_module() {
     // Code the module runs as it loads.
     let shown = error_with_module("let ok = 1\nlet bad = upper(5)\n", "import \"lib/qc.bl\"\n");
     assert!(shown.contains("at line 2, column 11 of "), "{shown}");
+}
+
+// ── ties keep a fixed order ──────────────────────────────────────────────
+
+/// Groups with equal totals came out of a HashMap, in a different order on
+/// each run. They now keep the order first seen.
+#[test]
+fn variant_summary_keeps_tied_groups_in_the_order_first_seen() {
+    let order = shown(
+        r#"let v = ["chr7", "chr2", "chrX", "chr1", "chr12", "chrY"] |> map(|c| variant(c, 100, "A", "G"))
+variant_summary(v) |> map(|r| r.group) |> join(" ")"#,
+    );
+    assert_eq!(order, "chr7 chr2 chrX chr1 chr12 chrY");
+}
+
+/// Gene sets with the same p-value came out of a HashMap, in a different
+/// order on each run. They now keep the order given, as a list or a record.
+#[test]
+fn enrich_keeps_tied_gene_sets_in_the_order_given() {
+    let names = ["zeta", "alpha", "mid", "beta", "omega", "gamma"];
+    let listed: Vec<String> = names
+        .iter()
+        .enumerate()
+        .map(|(i, name)| format!(r#"{{name: "{name}", genes: ["A", "X{i}"]}}"#))
+        .collect();
+    let order = shown(&format!(
+        r#"enrich(["A", "B"], [{}], 100) |> map(|r| r.term) |> join(" ")"#,
+        listed.join(", ")
+    ));
+    assert_eq!(order, names.join(" "));
+
+    let record: Vec<String> = names
+        .iter()
+        .enumerate()
+        .map(|(i, name)| format!(r#"{name}: ["A", "X{i}"]"#))
+        .collect();
+    let code = format!("let sets = {{{}}}\n", record.join(", "));
+    let order = shown(&format!(
+        r#"{code}enrich(["A", "B"], sets, 100) |> map(|r| r.term) |> join(" ")"#
+    ));
+    assert_eq!(order, names.join(" "));
+}
+
+/// `tpm(counts_table, lengths_table)` was documented but never reached: the
+/// list form answered first and refused the tables.
+#[test]
+fn tpm_accepts_a_table_of_counts_and_a_table_of_lengths() {
+    let tpm = shown(
+        r#"let counts = table({gene: ["a", "b"], count: [10, 20]})
+let lengths = table({gene: ["a", "b"], length: [1000, 2000]})
+tpm(counts, lengths) |> map(|r| r.gene + "=" + str(round(r.tpm))) |> join(" ")"#,
+    );
+    // Reads per kilobase are 10 and 10, so each gene has half a million.
+    assert_eq!(tpm, "a=500000 b=500000");
+    assert_eq!(shown("tpm([10, 20], [1000, 2000]) |> len()"), "2");
 }

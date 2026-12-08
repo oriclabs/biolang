@@ -638,6 +638,18 @@ impl<R: std::io::BufRead + Send> Iterator for FastqIter<R> {
             Ok(0) => None, // EOF
             Ok(_) => {
                 let name = self.record_buf.name().to_string();
+                let (bases, scores) = (
+                    self.record_buf.sequence().len(),
+                    self.record_buf.quality_scores().len(),
+                );
+                if bases != scores {
+                    self.failure.report(format!(
+                        "{}: record {} ('{name}') has {bases} bases but {scores} quality scores",
+                        self.label,
+                        self.records + 1
+                    ));
+                    return None;
+                }
                 let description = self.record_buf.description().to_string();
                 let seq_str = String::from_utf8_lossy(self.record_buf.sequence()).to_uppercase();
                 let quality = String::from_utf8_lossy(self.record_buf.quality_scores()).to_string();
