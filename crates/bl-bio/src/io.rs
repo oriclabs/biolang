@@ -1,6 +1,6 @@
 use bl_core::error::{BioLangError, ErrorKind, Result};
 use bl_core::value::RecordMap;
-use bl_core::value::{BioSequence, StreamValue, Table, Value};
+use bl_core::value::{BioSequence, StreamFailure, StreamValue, Table, Value};
 
 use std::collections::HashMap;
 use std::fs::File;
@@ -110,20 +110,14 @@ pub fn read_fasta(path: &str) -> Result<Value> {
         let decoder = flate2::read::MultiGzDecoder::new(file);
         let buf = BufReader::new(decoder);
         let reader = noodles_fasta::io::Reader::new(buf);
-        Ok(Value::Stream(StreamValue::new(
-            label,
-            Box::new(FastaIter::new(reader)),
-        )))
+        Ok(fasta_stream(label, reader))
     } else {
         // A default BufReader holds 8 KiB, so a chromosome is fetched in a
         // hundred-odd round trips. Sequence files are large by nature; a bigger
         // window costs a quarter megabyte and saves most of those.
         let buf = BufReader::with_capacity(256 * 1024, file);
         let reader = noodles_fasta::io::Reader::new(buf);
-        Ok(Value::Stream(StreamValue::new(
-            label,
-            Box::new(FastaIter::new(reader)),
-        )))
+        Ok(fasta_stream(label, reader))
     }
 }
 
@@ -132,10 +126,7 @@ fn read_fasta_from_text(text: &str, path: &str) -> Result<Value> {
     let cursor = std::io::Cursor::new(text.as_bytes().to_vec());
     let reader = noodles_fasta::io::Reader::new(BufReader::new(cursor));
     let label = format!("fasta:{path}");
-    Ok(Value::Stream(StreamValue::new(
-        label,
-        Box::new(FastaIter::new(reader)),
-    )))
+    Ok(fasta_stream(label, reader))
 }
 
 /// Compute aggregate FASTA statistics in a single native pass.
@@ -154,7 +145,7 @@ pub fn fasta_stats(path: &str) -> Result<Value> {
     let mut total_bp: i64 = 0;
     let mut gc_sum: f64 = 0.0;
 
-    while let Some(item) = s.next() {
+    while let Some(item) = s.next_checked()? {
         if let Value::Record(rec) = item {
             let len = match rec.get("length") {
                 Some(Value::Int(n)) => *n,
@@ -254,7 +245,7 @@ pub fn fasta_stats(path: &str) -> Result<Value> {
 pub fn read_fasta_table(path: &str) -> Result<Value> {
     let stream = read_fasta(path)?;
     let items = match stream {
-        Value::Stream(s) => s.collect_all(),
+        Value::Stream(s) => s.try_collect_all()?,
         _ => unreachable!(),
     };
     let columns = vec![
@@ -290,10 +281,7 @@ pub fn read_fastq(path: &str) -> Result<Value> {
                 let cursor = std::io::Cursor::new(text.as_bytes().to_vec());
                 let reader = noodles_fastq::io::Reader::new(BufReader::new(cursor));
                 let label = format!("fastq:{path}");
-                return Ok(Value::Stream(StreamValue::new(
-                    label,
-                    Box::new(FastqIter::new(reader)),
-                )));
+                return Ok(fastq_stream(label, reader));
             }
         }
         return Err(BioLangError::runtime(
@@ -312,17 +300,11 @@ pub fn read_fastq(path: &str) -> Result<Value> {
         let decoder = flate2::read::MultiGzDecoder::new(file);
         let buf = BufReader::new(decoder);
         let reader = noodles_fastq::io::Reader::new(buf);
-        Ok(Value::Stream(StreamValue::new(
-            label,
-            Box::new(FastqIter::new(reader)),
-        )))
+        Ok(fastq_stream(label, reader))
     } else {
         let buf = BufReader::new(file);
         let reader = noodles_fastq::io::Reader::new(buf);
-        Ok(Value::Stream(StreamValue::new(
-            label,
-            Box::new(FastqIter::new(reader)),
-        )))
+        Ok(fastq_stream(label, reader))
     }
 }
 
@@ -455,7 +437,7 @@ pub(crate) fn check_format_mismatch(path: &str, expected: &str) -> Result<()> {
 pub fn read_fastq_table(path: &str) -> Result<Value> {
     let stream = read_fastq(path)?;
     let items = match stream {
-        Value::Stream(s) => s.collect_all(),
+        Value::Stream(s) => s.try_collect_all()?,
         _ => unreachable!(),
     };
     let total = items.len();
@@ -512,15 +494,42 @@ fn open_file(path: &str) -> Result<File> {
 struct FastaIter<R: std::io::BufRead> {
     reader: noodles_fasta::io::Reader<R>,
     line_buf: String,
+    label: String,
+    records: usize,
+    failure: StreamFailure,
 }
 
 impl<R: std::io::BufRead> FastaIter<R> {
-    fn new(reader: noodles_fasta::io::Reader<R>) -> Self {
+    fn new(reader: noodles_fasta::io::Reader<R>, label: String, failure: StreamFailure) -> Self {
         Self {
             reader,
             line_buf: String::new(),
+            label,
+            records: 0,
+            failure,
         }
     }
+
+    /// End the stream, saying which record could not be read and why.
+    fn fail(&self, error: impl std::fmt::Display) -> Option<Value> {
+        self.failure.report(format!(
+            "{}: record {} is not valid FASTA: {error}",
+            self.label,
+            self.records + 1
+        ));
+        None
+    }
+}
+
+/// A stream of FASTA records that ends with an error, not quietly, at a record
+/// it cannot read.
+fn fasta_stream<R: std::io::BufRead + Send + 'static>(
+    label: String,
+    reader: noodles_fasta::io::Reader<R>,
+) -> Value {
+    let failure = StreamFailure::new();
+    let records = FastaIter::new(reader, label.clone(), failure.clone());
+    Value::Stream(StreamValue::with_failure(label, Box::new(records), failure))
 }
 
 impl<R: std::io::BufRead + Send> Iterator for FastaIter<R> {
@@ -533,7 +542,7 @@ impl<R: std::io::BufRead + Send> Iterator for FastaIter<R> {
         match self.reader.read_definition(&mut self.line_buf) {
             Ok(0) => return None, // EOF
             Ok(_) => {}
-            Err(_) => return None,
+            Err(error) => return self.fail(error),
         }
 
         // Parse definition to extract name and description
@@ -573,9 +582,10 @@ impl<R: std::io::BufRead + Send> Iterator for FastaIter<R> {
                 map.insert("seq".to_string(), Value::DNA(BioSequence { data: seq_str }));
                 map.insert("length".to_string(), Value::Int(seq_len));
                 map.insert("gc".to_string(), Value::Float(gc));
+                self.records += 1;
                 Some(Value::Record((map).into()))
             }
-            Err(_) => None,
+            Err(error) => self.fail(error),
         }
     }
 }
@@ -584,15 +594,32 @@ impl<R: std::io::BufRead + Send> Iterator for FastaIter<R> {
 struct FastqIter<R: std::io::BufRead> {
     reader: noodles_fastq::io::Reader<R>,
     record_buf: noodles_fastq::Record,
+    label: String,
+    records: usize,
+    failure: StreamFailure,
 }
 
 impl<R: std::io::BufRead> FastqIter<R> {
-    fn new(reader: noodles_fastq::io::Reader<R>) -> Self {
+    fn new(reader: noodles_fastq::io::Reader<R>, label: String, failure: StreamFailure) -> Self {
         Self {
             reader,
             record_buf: noodles_fastq::Record::default(),
+            label,
+            records: 0,
+            failure,
         }
     }
+}
+
+/// A stream of FASTQ records that ends with an error, not quietly, at a record
+/// it cannot read: a damaged or truncated file must not read as a shorter one.
+fn fastq_stream<R: std::io::BufRead + Send + 'static>(
+    label: String,
+    reader: noodles_fastq::io::Reader<R>,
+) -> Value {
+    let failure = StreamFailure::new();
+    let records = FastqIter::new(reader, label.clone(), failure.clone());
+    Value::Stream(StreamValue::with_failure(label, Box::new(records), failure))
 }
 
 impl<R: std::io::BufRead + Send> Iterator for FastqIter<R> {
@@ -614,9 +641,17 @@ impl<R: std::io::BufRead + Send> Iterator for FastqIter<R> {
                 map.insert("seq".to_string(), Value::DNA(BioSequence { data: seq_str }));
                 map.insert("length".to_string(), Value::Int(seq_len));
                 map.insert("quality".to_string(), Value::Str(quality));
+                self.records += 1;
                 Some(Value::Record((map).into()))
             }
-            Err(_) => None,
+            Err(error) => {
+                self.failure.report(format!(
+                    "{}: record {} is not valid FASTQ: {error}",
+                    self.label,
+                    self.records + 1
+                ));
+                None
+            }
         }
     }
 }

@@ -200,6 +200,16 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A FASTQ or FASTA file that cannot be read to the end is an error, not a shorter
+  file.** The readers treated a record they could not parse as the end of the data, so
+  a truncated FASTQ read as one with fewer reads, and a file that was not FASTQ at all
+  (a zip, say) as an empty one, with nothing said. Draining the stream now raises an
+  error naming the file and the record. The same holds through `map`, `filter`,
+  `take` and the other stream steps.
+- **An error in the function a lazy `map`, `filter`, `flat_map` or `scan` calls on a
+  stream is raised.** It ended the stream instead, so
+  `read_fastq(p) |> map(|r| r.nope) |> count()` gave 0. An error raised in a generator
+  (`fn*`) ended its stream quietly too.
 - **`trim_adapters` and `detect_adapters` find an adapter followed by more bases.** When
   the insert is shorter than the read, the adapter sits inside the read, followed by
   whatever the sequencer read next. Both looked only for an adapter running off the end

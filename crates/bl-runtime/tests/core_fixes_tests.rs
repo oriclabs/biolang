@@ -451,3 +451,66 @@ fn a_zero_before_the_width_pads_with_zeros() {
     // Width 0 alone is still no width at all.
     assert_eq!(s(r#"f"{7:0}""#), "7");
 }
+
+// ── a stream that cannot be read to the end says so ────────────────────
+
+/// A file in a fresh temporary directory, its path quoted for BioLang.
+fn temp_file(name: &str, text: &str) -> String {
+    let dir = std::env::temp_dir().join(format!("bl-stream-{}-{name}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join(name);
+    std::fs::write(&path, text).unwrap();
+    format!("{:?}", path.to_string_lossy().replace('\\', "/"))
+}
+
+fn failure(code: &str) -> String {
+    match run(code) {
+        Ok(value) => panic!("`{code}` gave {value} where it should fail"),
+        Err(error) => error.message,
+    }
+}
+
+/// A FASTQ file cut off part way through a record read as a shorter file:
+/// the reader treated a parse error as the end of the data.
+#[test]
+fn a_truncated_fastq_is_an_error_not_a_shorter_file() {
+    let path = temp_file("cut.fastq", "@r0\nACGT\n+\nIIII\n@r1\nACGT");
+    let message = failure(&format!("len(collect(read_fastq({path})))"));
+    assert!(message.contains("record 2"), "{message}");
+    assert!(message.contains("not valid FASTQ"), "{message}");
+
+    let good = temp_file("good.fastq", "@r0\nACGT\n+\nIIII\n@r1\nTTGA\n+\nIIII\n");
+    assert_eq!(shown(&format!("len(collect(read_fastq({good})))")), "2");
+}
+
+/// A file that is not FASTQ at all read as an empty one.
+#[test]
+fn a_file_that_is_not_fastq_is_an_error_not_an_empty_one() {
+    let path = temp_file("zip.fastq", "PK\u{3}\u{4}not a fastq file\n");
+    let message = failure(&format!("count(read_fastq({path}))"));
+    assert!(message.contains("record 1"), "{message}");
+}
+
+/// An error in the function a lazy `map` or `filter` calls ended the stream
+/// quietly, so `count` gave 0.
+#[test]
+fn an_error_in_a_lazy_map_or_filter_is_raised() {
+    let path = temp_file("map.fastq", "@r0\nACGT\n+\nIIII\n");
+    let message = failure(&format!("read_fastq({path}) |> map(|r| r.nope) |> count()"));
+    assert!(message.contains("nope"), "{message}");
+    let message = failure(&format!(
+        "read_fastq({path}) |> filter(|r| r.nope > 1) |> count()"
+    ));
+    assert!(message.contains("nope"), "{message}");
+    // ...and an error in the source reaches the end of the pipeline.
+    let cut = temp_file("mapcut.fastq", "@r0\nACGT\n+\nIIII\n@r1\nAC");
+    let message = failure(&format!("read_fastq({cut}) |> map(|r| r.id) |> collect()"));
+    assert!(message.contains("not valid FASTQ"), "{message}");
+}
+
+/// An error raised in a generator ended its stream quietly.
+#[test]
+fn an_error_in_a_generator_is_raised() {
+    let message = failure("fn* gen() {\n  yield 1\n  error(\"broken\")\n}\ncollect(gen())");
+    assert!(message.contains("broken"), "{message}");
+}

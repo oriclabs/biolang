@@ -365,7 +365,7 @@ impl Interpreter {
                         Some(span),
                     ));
                 }
-                Ok(s.collect_all())
+                Ok(s.try_collect_all()?)
             }
             Value::Set(items) => Ok(items.clone()),
             other => Err(BioLangError::type_error(
@@ -3071,7 +3071,7 @@ impl Interpreter {
             }
             let mut last = Value::Nil;
             let mut did_break = false;
-            while let Some(item) = s.next() {
+            while let Some(item) = s.next_checked()? {
                 let prev = self.env.push_scope();
                 self.bind_for_pattern(pattern, item);
                 if let Some(guard) = when_guard {
@@ -3526,23 +3526,28 @@ impl Interpreter {
                     let closure_env = *closure_env;
                     let env_snapshot = self.env.clone();
                     let (tx, rx) = std::sync::mpsc::sync_channel::<Value>(1);
+                    let failure = bl_core::value::StreamFailure::new();
+                    let worker_failure = failure.clone();
                     crate::inherit::spawn(move || {
                         let mut interp = Interpreter::with_env(env_snapshot);
                         interp.yield_sender = Some(tx);
-                        let _ = interp.call_function(
+                        if let Err(error) = interp.call_function(
                             &params,
                             &body,
                             &closure_env,
                             positional,
                             named,
                             span,
-                        );
+                        ) {
+                            worker_failure.report_error(error);
+                        }
                         // drop sender on return → receiver gets None
                     });
                     let iter = GeneratorIterator { rx };
-                    Ok(Value::Stream(bl_core::value::StreamValue::new(
+                    Ok(Value::Stream(bl_core::value::StreamValue::with_failure(
                         "generator",
                         Box::new(iter),
+                        failure,
                     )))
                 } else {
                     self.call_user_function(function_, positional, named, span)
@@ -3654,16 +3659,22 @@ impl Interpreter {
                     let closure_env = *closure_env;
                     let env_snapshot = self.env.clone();
                     let (tx, rx) = std::sync::mpsc::sync_channel::<Value>(1);
+                    let failure = bl_core::value::StreamFailure::new();
+                    let worker_failure = failure.clone();
                     crate::inherit::spawn(move || {
                         let mut interp = Interpreter::with_env(env_snapshot);
                         interp.yield_sender = Some(tx);
-                        let _ =
-                            interp.call_function(&params, &body, &closure_env, args, vec![], span);
+                        if let Err(error) =
+                            interp.call_function(&params, &body, &closure_env, args, vec![], span)
+                        {
+                            worker_failure.report_error(error);
+                        }
                     });
                     let iter = GeneratorIterator { rx };
-                    Ok(Value::Stream(bl_core::value::StreamValue::new(
+                    Ok(Value::Stream(bl_core::value::StreamValue::with_failure(
                         "generator",
                         Box::new(iter),
+                        failure,
                     )))
                 } else {
                     // @validate decorator: check argument types against annotations
@@ -3878,6 +3889,11 @@ impl Interpreter {
                             ));
                         }
                         let source = s.clone();
+                        // The callback's error ends the stream and is kept,
+                        // so draining it raises the error rather than stopping
+                        // short as if the data had run out.
+                        let failure = s.failure_handle();
+                        let worker_failure = failure.clone();
                         let env_snapshot = self.env.clone();
                         let (tx, rx) = std::sync::mpsc::sync_channel::<Value>(1);
                         crate::inherit::spawn(move || {
@@ -3889,13 +3905,17 @@ impl Interpreter {
                                             break;
                                         }
                                     }
-                                    Err(_) => break,
+                                    Err(error) => {
+                                        worker_failure.report_error(error);
+                                        break;
+                                    }
                                 }
                             }
                         });
-                        Ok(Value::Stream(bl_core::value::StreamValue::new(
+                        Ok(Value::Stream(bl_core::value::StreamValue::with_failure(
                             "map",
                             Box::new(GeneratorIterator { rx }),
+                            failure,
                         )))
                     }
                     other => Err(BioLangError::type_error(
@@ -3937,7 +3957,7 @@ impl Interpreter {
                                 Some(span),
                             ));
                         }
-                        while let Some(item) = s.next() {
+                        while let Some(item) = s.next_checked()? {
                             self.call_value(&func, vec![item], span)?;
                         }
                         Ok(Value::Nil)
@@ -4005,6 +4025,11 @@ impl Interpreter {
                             ));
                         }
                         let source = s.clone();
+                        // The callback's error ends the stream and is kept,
+                        // so draining it raises the error rather than stopping
+                        // short as if the data had run out.
+                        let failure = s.failure_handle();
+                        let worker_failure = failure.clone();
                         let env_snapshot = self.env.clone();
                         let (tx, rx) = std::sync::mpsc::sync_channel::<Value>(1);
                         crate::inherit::spawn(move || {
@@ -4016,13 +4041,17 @@ impl Interpreter {
                                             break;
                                         }
                                     }
-                                    Err(_) => break,
+                                    Err(error) => {
+                                        worker_failure.report_error(error);
+                                        break;
+                                    }
                                 }
                             }
                         });
-                        Ok(Value::Stream(bl_core::value::StreamValue::new(
+                        Ok(Value::Stream(bl_core::value::StreamValue::with_failure(
                             "filter",
                             Box::new(GeneratorIterator { rx }),
+                            failure,
                         )))
                     }
                     other => Err(BioLangError::type_error(
@@ -4079,6 +4108,11 @@ impl Interpreter {
                             ));
                         }
                         let source = s.clone();
+                        // The callback's error ends the stream and is kept,
+                        // so draining it raises the error rather than stopping
+                        // short as if the data had run out.
+                        let failure = s.failure_handle();
+                        let worker_failure = failure.clone();
                         let env_snapshot = self.env.clone();
                         let (tx, rx) = std::sync::mpsc::sync_channel::<Value>(1);
                         crate::inherit::spawn(move || {
@@ -4097,13 +4131,17 @@ impl Interpreter {
                                             return;
                                         }
                                     }
-                                    Err(_) => return,
+                                    Err(error) => {
+                                        worker_failure.report_error(error);
+                                        return;
+                                    }
                                 }
                             }
                         });
-                        Ok(Value::Stream(bl_core::value::StreamValue::new(
+                        Ok(Value::Stream(bl_core::value::StreamValue::with_failure(
                             "flat_map",
                             Box::new(GeneratorIterator { rx }),
+                            failure,
                         )))
                     }
                     other => Err(BioLangError::type_error(
@@ -4150,6 +4188,11 @@ impl Interpreter {
                             ));
                         }
                         let source = s.clone();
+                        // The callback's error ends the stream and is kept,
+                        // so draining it raises the error rather than stopping
+                        // short as if the data had run out.
+                        let failure = s.failure_handle();
+                        let worker_failure = failure.clone();
                         let env_snapshot = self.env.clone();
                         let (tx, rx) = std::sync::mpsc::sync_channel::<Value>(1);
                         crate::inherit::spawn(move || {
@@ -4163,13 +4206,17 @@ impl Interpreter {
                                             return;
                                         }
                                     }
-                                    Err(_) => return,
+                                    Err(error) => {
+                                        worker_failure.report_error(error);
+                                        return;
+                                    }
                                 }
                             }
                         });
-                        Ok(Value::Stream(bl_core::value::StreamValue::new(
+                        Ok(Value::Stream(bl_core::value::StreamValue::with_failure(
                             "scan",
                             Box::new(GeneratorIterator { rx }),
+                            failure,
                         )))
                     }
                     other => Err(BioLangError::type_error(
@@ -4242,7 +4289,7 @@ impl Interpreter {
                                 args[1].clone()
                             }
                         } else {
-                            match s.next() {
+                            match s.next_checked()? {
                                 Some(v) => v,
                                 None => {
                                     return Err(BioLangError::runtime(
@@ -4253,7 +4300,7 @@ impl Interpreter {
                                 }
                             }
                         };
-                        while let Some(item) = s.next() {
+                        while let Some(item) = s.next_checked()? {
                             acc = self.call_value(&func, vec![acc, item], span)?;
                         }
                         Ok(acc)
@@ -5073,7 +5120,7 @@ impl Interpreter {
                 loop {
                     let mut batch = Vec::with_capacity(n);
                     for _ in 0..n {
-                        match stream.next() {
+                        match stream.next_checked()? {
                             Some(v) => batch.push(v),
                             None => break,
                         }
@@ -5353,7 +5400,7 @@ impl Interpreter {
                     );
                     let mut items = Vec::new();
                     loop {
-                        match stream.next() {
+                        match stream.next_checked()? {
                             Some(v) => {
                                 if items.len() % 100_000 == 0 && !items.is_empty() && bl_core::term::live_progress() {
                                     eprint!("\r\x1b[2K  Collected {} items...", items.len());
@@ -5549,7 +5596,7 @@ impl Interpreter {
                 let mut count = 0i64;
                 // Stream: count in place without materializing
                 if let Value::Stream(s) = &args[0] {
-                    while let Some(item) = s.next() {
+                    while let Some(item) = s.next_checked()? {
                         let result = self.call_value(&func, vec![item], span)?;
                         if result.is_truthy() {
                             count += 1;
@@ -5860,7 +5907,7 @@ impl Interpreter {
                         }
                     }
                     Value::Stream(s) => {
-                        while let Some(item) = s.next() {
+                        while let Some(item) = s.next_checked()? {
                             result.push(self.call_value(&func, vec![item], span)?);
                         }
                     }
@@ -5916,7 +5963,7 @@ impl Interpreter {
                         }
                     }
                     Value::Stream(s) => {
-                        while let Some(item) = s.next() {
+                        while let Some(item) = s.next_checked()? {
                             let keep = self.call_value(&func, vec![item.clone()], span)?;
                             if keep.is_truthy() {
                                 result.push(item);
@@ -5984,7 +6031,7 @@ impl Interpreter {
                         let mut acc = if let Some(initial) = initial {
                             initial
                         } else {
-                            match s.next() {
+                            match s.next_checked()? {
                                 Some(v) => v,
                                 None => {
                                     return Err(BioLangError::runtime(
@@ -5995,7 +6042,7 @@ impl Interpreter {
                                 }
                             }
                         };
-                        while let Some(item) = s.next() {
+                        while let Some(item) = s.next_checked()? {
                             acc = self.call_value(&func, vec![acc, item], span)?;
                         }
                         Ok(acc)

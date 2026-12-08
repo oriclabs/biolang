@@ -1278,7 +1278,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                 Value::Stream(s) => {
                     let mut items = Vec::with_capacity(n);
                     for _ in 0..n {
-                        match s.next() {
+                        match s.next_checked()? {
                             Some(v) => items.push(v),
                             None => break,
                         }
@@ -1332,7 +1332,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                         None,
                     ));
                 }
-                let items = s.collect_all();
+                let items = s.try_collect_all()?;
                 if items.len() > 1_000_000 {
                     eprintln!(
                         "{} collect() materialized {} items into memory.", bl_core::term::warning_label(),
@@ -1376,7 +1376,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             )),
         },
         "next" => match &args[0] {
-            Value::Stream(s) => Ok(s.next().unwrap_or(Value::Nil)),
+            Value::Stream(s) => Ok(s.next_checked()?.unwrap_or(Value::Nil)),
             other => Err(BioLangError::type_error(
                 format!("next() requires Stream, got {}", other.type_of()),
                 None,
@@ -1385,7 +1385,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         "count" => match &args[0] {
             Value::Stream(s) => {
                 let mut n = 0i64;
-                while s.next().is_some() {
+                while s.next_checked()?.is_some() {
                     n += 1;
                 }
                 Ok(Value::Int(n))
@@ -1406,7 +1406,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                 Value::Stream(s) => {
                     let mut items = Vec::with_capacity(n);
                     for _ in 0..n {
-                        match s.next() {
+                        match s.next_checked()? {
                             Some(v) => items.push(v),
                             None => break,
                         }
@@ -1502,7 +1502,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                 }
                 Value::Stream(s) => {
                     let mut recs: Vec<RecordMap> = Vec::new();
-                    while let Some(item) = s.next() {
+                    while let Some(item) = s.next_checked()? {
                         match item {
                             Value::Record(map) => recs.push(map.as_ref().clone()),
                             other => {
@@ -1907,7 +1907,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                     Ok(Value::Record((t.row_to_record(0)).into()))
                 }
             }
-            Value::Stream(s) => Ok(s.next().unwrap_or(Value::Nil)),
+            Value::Stream(s) => Ok(s.next_checked()?.unwrap_or(Value::Nil)),
             other => Err(BioLangError::type_error(
                 format!(
                     "first() requires List, Table, or Stream, got {}",
@@ -1927,7 +1927,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             }
             Value::Stream(s) => {
                 let mut last_val = Value::Nil;
-                while let Some(v) = s.next() {
+                while let Some(v) = s.next_checked()? {
                     last_val = v;
                 }
                 Ok(last_val)
@@ -2024,7 +2024,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                 Value::Table(t) => (table_to_records(&t)).into(),
                 Value::Stream(s) => {
                     let mut v = Vec::new();
-                    while let Some(item) = s.next() {
+                    while let Some(item) = s.next_checked()? {
                         v.push(item);
                         if v.len() == 1_000_001 {
                             eprintln!(
@@ -5125,7 +5125,7 @@ fn builtin_kmer_count(args: Vec<Value>) -> Result<Value> {
         let mut fast_counts: rustc_hash::FxHashMap<u64, i64> = rustc_hash::FxHashMap::default();
         let mut seq_count = 0usize;
         loop {
-            let item = match stream.next() {
+            let item = match stream.next_checked()? {
                 Some(v) => v,
                 None => break,
             };
@@ -5257,7 +5257,7 @@ fn builtin_kmer_distinct(args: Vec<Value>) -> Result<Value> {
         let mut fast_counts: rustc_hash::FxHashMap<u64, i64> = rustc_hash::FxHashMap::default();
         let mut seq_count = 0usize;
         loop {
-            let item = match stream.next() {
+            let item = match stream.next_checked()? {
                 Some(v) => v,
                 None => break,
             };
@@ -6014,6 +6014,7 @@ fn builtin_stream_chunks(args: Vec<Value>) -> Result<Value> {
         ));
     }
 
+    let source = stream.clone();
     let inner = Arc::new(Mutex::new(stream));
     let chunk_iter = std::iter::from_fn(move || {
         let s = inner.lock().unwrap();
@@ -6031,10 +6032,7 @@ fn builtin_stream_chunks(args: Vec<Value>) -> Result<Value> {
         }
     });
 
-    Ok(Value::Stream(StreamValue::new(
-        "chunks",
-        Box::new(chunk_iter),
-    )))
+    Ok(Value::Stream(source.derive("chunks", Box::new(chunk_iter))))
 }
 
 fn builtin_stream_take(args: Vec<Value>) -> Result<Value> {
@@ -6054,7 +6052,7 @@ fn builtin_stream_take(args: Vec<Value>) -> Result<Value> {
     let n = require_int(&args[1], "stream_take")? as usize;
     let mut result = Vec::with_capacity(n);
     for _ in 0..n {
-        match stream.next() {
+        match stream.next_checked()? {
             Some(v) => result.push(v),
             None => break,
         }
@@ -6079,14 +6077,15 @@ fn builtin_stream_skip(args: Vec<Value>) -> Result<Value> {
     let n = require_int(&args[1], "stream_skip")? as usize;
     // Skip n items
     for _ in 0..n {
-        if stream.next().is_none() {
+        if stream.next_checked()?.is_none() {
             break;
         }
     }
     // Return remaining as stream
+    let source = stream.clone();
     let inner = Arc::new(Mutex::new(stream));
     let rest_iter = std::iter::from_fn(move || inner.lock().unwrap().next());
-    Ok(Value::Stream(StreamValue::new("skip", Box::new(rest_iter))))
+    Ok(Value::Stream(source.derive("skip", Box::new(rest_iter))))
 }
 
 fn builtin_memory_usage() -> Result<Value> {

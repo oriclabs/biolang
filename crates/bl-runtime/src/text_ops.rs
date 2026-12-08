@@ -588,7 +588,7 @@ fn builtin_stream_lines(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_stream_concat(args: Vec<Value>) -> Result<Value> {
     let iter_a = match args[0].clone() {
-        Value::Stream(s) => s.collect_all().into_iter(),
+        Value::Stream(s) => s.try_collect_all()?.into_iter(),
         Value::List(l) => l.as_ref().clone().into_iter(),
         other => {
             return Err(BioLangError::type_error(
@@ -601,7 +601,7 @@ fn builtin_stream_concat(args: Vec<Value>) -> Result<Value> {
         }
     };
     let iter_b = match args[1].clone() {
-        Value::Stream(s) => s.collect_all().into_iter(),
+        Value::Stream(s) => s.try_collect_all()?.into_iter(),
         Value::List(l) => l.as_ref().clone().into_iter(),
         other => {
             return Err(BioLangError::type_error(

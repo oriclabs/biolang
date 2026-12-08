@@ -229,7 +229,7 @@ fn builtin_bar_chart(args: Vec<Value>) -> Result<Value> {
             // Consume up to `limit` items from the stream
             let mut entries = Vec::new();
             for _ in 0..limit {
-                match s.next() {
+                match s.next_checked()? {
                     Some(Value::Record(rec)) => {
                         let label = rec
                             .get("kmer")

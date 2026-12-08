@@ -694,6 +694,46 @@ impl PartialEq for Table {
     }
 }
 
+/// Why a stream ended before its data did.
+///
+/// An iterator yields values and has no way to hand back an error, so a reader
+/// that meets a record it cannot parse says why here and then ends. Whoever
+/// drains the stream (`next_checked`, `try_collect_all`) turns that into an
+/// error, rather than a damaged file reading as a shorter one. Streams made
+/// from another stream (`map`, `filter`, `take`...) share its failure, so the
+/// error reaches the end of the pipeline.
+#[derive(Clone, Default)]
+pub struct StreamFailure(Arc<Mutex<Option<crate::error::BioLangError>>>);
+
+impl StreamFailure {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Record that the data could not be read, and why. The first reason is
+    /// kept.
+    pub fn report(&self, message: impl Into<String>) {
+        self.report_error(crate::error::BioLangError::runtime(
+            crate::error::ErrorKind::IOError,
+            message,
+            None,
+        ));
+    }
+
+    /// Record the error that ended the stream, such as one raised by the
+    /// function a lazy `map` calls. The first is kept.
+    pub fn report_error(&self, error: crate::error::BioLangError) {
+        let mut slot = self.0.lock().unwrap();
+        if slot.is_none() {
+            *slot = Some(error);
+        }
+    }
+
+    pub fn error(&self) -> Option<crate::error::BioLangError> {
+        self.0.lock().unwrap().clone()
+    }
+}
+
 /// A lazy stream backed by a shared iterator.
 /// Streams are consumed once — calling next() advances the iterator.
 /// After exhaustion, `is_exhausted()` returns true and subsequent iteration
@@ -702,27 +742,88 @@ impl PartialEq for Table {
 pub struct StreamValue {
     pub label: String,
     inner: Arc<Mutex<Box<dyn Iterator<Item = Value> + Send>>>,
-    exhausted: Arc<std::sync::atomic::AtomicBool>,
-    started: Arc<std::sync::atomic::AtomicBool>,
+    // One allocation for the flags and the failure: a Value holds a stream
+    // inline, and every Value pays for its size.
+    state: Arc<StreamState>,
+}
+
+struct StreamState {
+    exhausted: std::sync::atomic::AtomicBool,
+    started: std::sync::atomic::AtomicBool,
+    failure: StreamFailure,
 }
 
 impl StreamValue {
     pub fn new(label: impl Into<String>, iter: Box<dyn Iterator<Item = Value> + Send>) -> Self {
+        Self::with_failure(label, iter, StreamFailure::new())
+    }
+
+    /// A stream whose iterator reports, through `failure`, why it ended early.
+    pub fn with_failure(
+        label: impl Into<String>,
+        iter: Box<dyn Iterator<Item = Value> + Send>,
+        failure: StreamFailure,
+    ) -> Self {
         Self {
             label: label.into(),
             inner: Arc::new(Mutex::new(iter)),
-            exhausted: Arc::new(std::sync::atomic::AtomicBool::new(false)),
-            started: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            state: Arc::new(StreamState {
+                exhausted: std::sync::atomic::AtomicBool::new(false),
+                started: std::sync::atomic::AtomicBool::new(false),
+                failure,
+            }),
         }
+    }
+
+    /// A stream made from this one (`iter` pulls from it), sharing its failure.
+    pub fn derive(
+        &self,
+        label: impl Into<String>,
+        iter: Box<dyn Iterator<Item = Value> + Send>,
+    ) -> Self {
+        Self::with_failure(label, iter, self.state.failure.clone())
+    }
+
+    /// Why the stream ended early, if it did.
+    pub fn failure(&self) -> Option<crate::error::BioLangError> {
+        self.state.failure.error()
+    }
+
+    /// The slot this stream's failure is kept in, for code that feeds a
+    /// stream from another thread and must say why it stopped.
+    pub fn failure_handle(&self) -> StreamFailure {
+        self.state.failure.clone()
+    }
+
+    /// The next value, or the reason the stream ended early once it has.
+    pub fn next_checked(&self) -> Result<Option<Value>, crate::error::BioLangError> {
+        match self.next() {
+            Some(value) => Ok(Some(value)),
+            None => match self.failure() {
+                Some(error) => Err(error),
+                None => Ok(None),
+            },
+        }
+    }
+
+    /// Everything left in the stream, or the reason it ended early.
+    pub fn try_collect_all(&self) -> Result<Vec<Value>, crate::error::BioLangError> {
+        let mut items = Vec::new();
+        while let Some(value) = self.next_checked()? {
+            items.push(value);
+        }
+        Ok(items)
     }
 
     /// Pull the next value from the stream. Returns None when exhausted.
     pub fn next(&self) -> Option<Value> {
-        self.started
+        self.state
+            .started
             .store(true, std::sync::atomic::Ordering::Relaxed);
         let result = self.inner.lock().unwrap().next();
         if result.is_none() {
-            self.exhausted
+            self.state
+                .exhausted
                 .store(true, std::sync::atomic::Ordering::Relaxed);
         }
         result
@@ -730,12 +831,16 @@ impl StreamValue {
 
     /// Returns true if this stream has been fully consumed.
     pub fn is_exhausted(&self) -> bool {
-        self.exhausted.load(std::sync::atomic::Ordering::Relaxed)
+        self.state
+            .exhausted
+            .load(std::sync::atomic::Ordering::Relaxed)
     }
 
     /// Returns true if iteration has started on this stream.
     pub fn is_started(&self) -> bool {
-        self.started.load(std::sync::atomic::Ordering::Relaxed)
+        self.state
+            .started
+            .load(std::sync::atomic::Ordering::Relaxed)
     }
 
     /// Collect all remaining items into a Vec.
