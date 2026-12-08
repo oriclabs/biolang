@@ -196,6 +196,117 @@ pub struct VariantValue {
     pub quality: f64,
     pub filter: String,
     pub info: RecordMap,
+    /// The first sample's GT, such as `0/1` or `1|1`; empty when the file
+    /// has no sample columns or no GT.
+    pub genotype: String,
+}
+
+/// A sequence read from a file, typed by its letters: Protein when it has a
+/// letter no nucleotide code uses (E, F, I, J, L, O, P, Q, Z, or a `*` stop),
+/// RNA when it has U and no T, DNA otherwise. IUPAC ambiguity codes and X
+/// (often used to mask bases) do not make a sequence a protein.
+pub fn sequence_value(data: String) -> Value {
+    let bytes = data.as_bytes();
+    let protein_only = |b: &u8| {
+        matches!(
+            b.to_ascii_uppercase(),
+            b'E' | b'F' | b'I' | b'J' | b'L' | b'O' | b'P' | b'Q' | b'Z' | b'*'
+        )
+    };
+    if bytes.iter().any(protein_only) {
+        Value::Protein(BioSequence { data })
+    } else if bytes.iter().any(|b| b.eq_ignore_ascii_case(&b'U'))
+        && !bytes.iter().any(|b| b.eq_ignore_ascii_case(&b'T'))
+    {
+        Value::RNA(BioSequence { data })
+    } else {
+        Value::DNA(BioSequence { data })
+    }
+}
+
+/// Which alleles a genotype carries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Zygosity {
+    HomRef,
+    Het,
+    HomAlt,
+}
+
+impl VariantValue {
+    /// The zygosity of the first sample's genotype. `None` when there is no
+    /// genotype, when it is missing (`./.`), or for a single called allele
+    /// other than a lone `0`.
+    pub fn zygosity(&self) -> Option<Zygosity> {
+        zygosity(&self.genotype)
+    }
+
+    /// The INFO column as it appears in a VCF file: `.` when empty.
+    pub fn info_text(&self) -> String {
+        if self.info.is_empty() {
+            return ".".to_string();
+        }
+        self.info
+            .iter()
+            .map(|(key, value)| match value {
+                // INFO as read from a file, not yet parsed.
+                Value::Str(raw) if key == "_raw" => raw.clone(),
+                Value::Bool(true) => key.clone(),
+                _ => format!("{key}={value}"),
+            })
+            .collect::<Vec<_>>()
+            .join(";")
+    }
+
+    /// One table row, with the columns `write_vcf` reads back.
+    pub fn to_record(&self) -> RecordMap {
+        let mut record = RecordMap::with_capacity(9);
+        record.insert("chrom".into(), Value::Str(self.chrom.clone()));
+        record.insert("pos".into(), Value::Int(self.pos));
+        record.insert("id".into(), Value::Str(self.id.clone()));
+        record.insert("ref".into(), Value::Str(self.ref_allele.clone()));
+        record.insert("alt".into(), Value::Str(self.alt_allele.clone()));
+        record.insert("qual".into(), Value::Float(self.quality));
+        record.insert("filter".into(), Value::Str(self.filter.clone()));
+        record.insert("info".into(), Value::Str(self.info_text()));
+        record.insert(
+            "genotype".into(),
+            if self.genotype.is_empty() {
+                Value::Nil
+            } else {
+                Value::Str(self.genotype.clone())
+            },
+        );
+        record
+    }
+}
+
+/// The zygosity of a GT string such as `0/1`, `1|1` or `0/0`. Missing alleles
+/// (`.`) are left out: `./1` has one called allele and no zygosity.
+pub fn zygosity(gt: &str) -> Option<Zygosity> {
+    if gt.is_empty() {
+        return None;
+    }
+    let called: Vec<u32> = gt
+        .split(['/', '|'])
+        .filter(|a| *a != ".")
+        .map(|a| a.parse().ok())
+        .collect::<Option<Vec<u32>>>()?;
+    match called.as_slice() {
+        [] => None,
+        alleles if alleles.iter().all(|&a| a == 0) => Some(Zygosity::HomRef),
+        [_] => None,
+        alleles if alleles.windows(2).any(|w| w[0] != w[1]) => Some(Zygosity::Het),
+        _ => Some(Zygosity::HomAlt),
+    }
+}
+
+/// The GT of one VCF sample column, given the FORMAT column that names its
+/// fields. Empty when FORMAT has no GT.
+pub fn sample_genotype(format: &str, sample: &str) -> String {
+    match format.split(':').position(|key| key == "GT") {
+        Some(i) => sample.split(':').nth(i).unwrap_or("").to_string(),
+        None => String::new(),
+    }
 }
 
 /// The fields of a [`Value::Genome`]. Held behind a pointer so the

@@ -1455,6 +1455,8 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                     for item in items.iter() {
                         match item {
                             Value::Record(map) => recs.push(map.as_ref().clone()),
+                            // What read_vcf returns.
+                            Value::Variant(variant) => recs.push(variant.to_record()),
                             other => {
                                 return Err(BioLangError::type_error(
                                     format!(
@@ -2861,6 +2863,7 @@ fn builtin_variant(args: Vec<Value>) -> Result<Value> {
                 quality: 0.0,
                 filter: String::new(),
                 info: RecordMap::new(),
+                genotype: String::new(),
             },
         )));
     }
@@ -2892,6 +2895,10 @@ fn builtin_variant(args: Vec<Value>) -> Result<Value> {
                     quality: get_float(map, "quality"),
                     filter: get_str(map, "filter"),
                     info: (info).as_ref().clone(),
+                    genotype: match get_str(map, "genotype") {
+                        gt if gt.is_empty() => get_str(map, "gt"),
+                        gt => gt,
+                    },
                 },
             )))
         }
@@ -4218,38 +4225,18 @@ fn builtin_variant_predicate(args: &[Value], op: &str) -> Result<Value> {
                 && !bl_core::bio_core::vcf_ops::is_transition(ref_allele, first_alt)
         }
         "is_multiallelic" => alt_allele.contains(','),
-        "is_het" | "is_hom_ref" | "is_hom_alt" => {
-            // Genotype queries need the full Value
-            if let Value::Variant(variant_) = &args[0] {
-                let bl_core::value::VariantValue { info, .. } = &**variant_;
-                // Try to extract GT from info field
-                let gt_str = info.get("GT").or_else(|| info.get("gt"));
-                match gt_str {
-                    Some(Value::Str(gt)) => {
-                        let sep = if gt.contains('|') { '|' } else { '/' };
-                        let alleles: Vec<Option<u8>> = gt
-                            .split(sep)
-                            .map(|a| if a == "." { None } else { a.parse().ok() })
-                            .collect();
-                        match op {
-                            "is_het" => {
-                                let vals: Vec<u8> = alleles.iter().filter_map(|a| *a).collect();
-                                vals.len() >= 2 && vals.windows(2).any(|w| w[0] != w[1])
-                            }
-                            "is_hom_ref" => alleles.iter().all(|a| *a == Some(0)),
-                            "is_hom_alt" => {
-                                let vals: Vec<u8> = alleles.iter().filter_map(|a| *a).collect();
-                                vals.len() >= 2 && vals[0] > 0 && vals.iter().all(|&a| a == vals[0])
-                            }
-                            _ => false,
-                        }
-                    }
-                    _ => false,
-                }
-            } else {
-                false
+        "is_het" | "is_hom_ref" | "is_hom_alt" => match &args[0] {
+            Value::Variant(variant) => {
+                use bl_core::value::Zygosity;
+                let want = match op {
+                    "is_het" => Zygosity::Het,
+                    "is_hom_ref" => Zygosity::HomRef,
+                    _ => Zygosity::HomAlt,
+                };
+                variant.zygosity() == Some(want)
             }
-        }
+            _ => false,
+        },
         _ => false,
     };
     Ok(Value::Bool(result))
@@ -4320,41 +4307,62 @@ fn builtin_tstv_ratio(args: &[Value]) -> Result<Value> {
 }
 
 fn builtin_het_hom_ratio(args: &[Value]) -> Result<Value> {
-    let items = match &args[0] {
-        Value::List(items) => items,
+    use bl_core::value::{zygosity, Zygosity};
+    let zygosities: Vec<Option<Zygosity>> = match &args[0] {
+        Value::List(items) => items
+            .iter()
+            .map(|item| match item {
+                Value::Variant(variant) => variant.zygosity(),
+                _ => None,
+            })
+            .collect(),
+        // A table from to_table(read_vcf(...)) has a genotype column; one
+        // read as plain text has FORMAT followed by the sample columns.
+        Value::Table(t) => {
+            let text = |v: &Value| v.as_str().unwrap_or("").to_string();
+            if let Some(gt) = t.col_index("genotype").or_else(|| t.col_index("gt")) {
+                t.rows.iter().map(|row| zygosity(&text(&row[gt]))).collect()
+            } else if let Some(format) = t.col_index("format").or_else(|| t.col_index("FORMAT")) {
+                if format + 1 >= t.columns.len() {
+                    return Err(BioLangError::type_error(
+                        "het_hom_ratio(): the table has a FORMAT column but no sample column after it",
+                        None,
+                    ));
+                }
+                t.rows
+                    .iter()
+                    .map(|row| {
+                        zygosity(&bl_core::value::sample_genotype(
+                            &text(&row[format]),
+                            &text(&row[format + 1]),
+                        ))
+                    })
+                    .collect()
+            } else {
+                return Err(BioLangError::type_error(
+                    "het_hom_ratio(): the table needs a genotype column, or FORMAT and a sample column",
+                    None,
+                ));
+            }
+        }
         other => {
             return Err(BioLangError::type_error(
                 format!(
-                    "het_hom_ratio() requires List of Variants, got {}",
+                    "het_hom_ratio() requires a List of Variants or a Table, got {}",
                     other.type_of()
                 ),
                 None,
             ))
         }
     };
-    let mut het = 0u64;
-    let mut hom = 0u64;
-    for item in items.iter() {
-        if let Value::Variant(variant_) = item {
-            let bl_core::value::VariantValue { info, .. } = &**variant_;
-            let gt_str = info.get("GT").or_else(|| info.get("gt"));
-            if let Some(Value::Str(gt)) = gt_str {
-                let sep = if gt.contains('|') { '|' } else { '/' };
-                let alleles: Vec<Option<u8>> = gt
-                    .split(sep)
-                    .map(|a| if a == "." { None } else { a.parse().ok() })
-                    .collect();
-                let vals: Vec<u8> = alleles.iter().filter_map(|a| *a).collect();
-                if vals.len() >= 2 {
-                    if vals.windows(2).any(|w| w[0] != w[1]) {
-                        het += 1;
-                    } else if vals[0] > 0 {
-                        hom += 1;
-                    }
-                }
-            }
-        }
-    }
+    let het = zygosities
+        .iter()
+        .filter(|z| **z == Some(Zygosity::Het))
+        .count();
+    let hom = zygosities
+        .iter()
+        .filter(|z| **z == Some(Zygosity::HomAlt))
+        .count();
     let ratio = if hom > 0 {
         het as f64 / hom as f64
     } else {

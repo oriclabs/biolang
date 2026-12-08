@@ -2164,7 +2164,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     // The functions a first script uses (the Core 30 on biolang.dev).
     ("read_fastq", "Read a FASTQ file into a table, one row per read, with columns id, description, seq, length and quality."),
     ("read_fasta", "Read a FASTA file into a table, one row per record, with columns id, description, seq and length."),
-    ("read_vcf", "Read a VCF file into a list of variants, each with chrom, pos, ref, alt, qual and info."),
+    ("read_vcf", "Read a VCF file into a list of variants, each with chrom, pos, ref, alt, qual, info and the first sample's genotype."),
     ("read_bed", "Read a BED file into a table; columns include chrom, start and end."),
     ("read_csv", "Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs."),
     ("read_tsv", "Read a tab-separated file into a table, taking column names from the first row."),

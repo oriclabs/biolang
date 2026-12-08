@@ -574,14 +574,22 @@ impl<R: std::io::BufRead + Send> Iterator for FastaIter<R> {
                     Err(error) => String::from_utf8_lossy(error.as_bytes()).into_owned(),
                 };
                 let seq_len = seq_str.len() as i64;
-                let gc = bio_core::seq_ops::gc_content(&seq_str);
+                let seq = bl_core::value::sequence_value(seq_str);
+                // A protein has no GC content.
+                let gc = match &seq {
+                    Value::Protein(_) => Value::Nil,
+                    Value::DNA(s) | Value::RNA(s) => {
+                        Value::Float(bio_core::seq_ops::gc_content(&s.data))
+                    }
+                    _ => Value::Nil,
+                };
 
                 let mut map = RecordMap::with_capacity(5);
                 map.insert("id".to_string(), Value::Str(name));
                 map.insert("description".to_string(), Value::Str(description));
-                map.insert("seq".to_string(), Value::DNA(BioSequence { data: seq_str }));
+                map.insert("seq".to_string(), seq);
                 map.insert("length".to_string(), Value::Int(seq_len));
-                map.insert("gc".to_string(), Value::Float(gc));
+                map.insert("gc".to_string(), gc);
                 self.records += 1;
                 Some(Value::Record((map).into()))
             }
@@ -952,7 +960,7 @@ pub(crate) fn vcf_from_reader(reader: Box<dyn std::io::Read>) -> Result<Value> {
             continue;
         }
         // Manual tab-split: avoids Vec<&str> allocation per line
-        let mut tabs = line.splitn(9, '\t');
+        let mut tabs = line.splitn(11, '\t');
         let chrom = match tabs.next() {
             Some(s) => s,
             None => continue,
@@ -986,6 +994,10 @@ pub(crate) fn vcf_from_reader(reader: Box<dyn std::io::Read>) -> Result<Value> {
             None => continue,
         };
 
+        let genotype = match (tabs.next(), tabs.next()) {
+            (Some(format), Some(sample)) => bl_core::value::sample_genotype(format, sample),
+            _ => String::new(),
+        };
         let quality = match qual_s {
             "." => 0.0,
             s => s.parse::<f64>().unwrap_or(0.0),
@@ -1009,6 +1021,7 @@ pub(crate) fn vcf_from_reader(reader: Box<dyn std::io::Read>) -> Result<Value> {
                 quality,
                 filter: intern_str(filt),
                 info,
+                genotype,
             },
         )));
     }
@@ -1425,6 +1438,12 @@ pub fn vcf_filter(path: &str, expr: &str) -> Result<Value> {
                     quality,
                     filter: fields[6].to_string(),
                     info,
+                    genotype: match (fields.get(8), fields.get(9)) {
+                        (Some(format), Some(sample)) => {
+                            bl_core::value::sample_genotype(format, sample)
+                        }
+                        _ => String::new(),
+                    },
                 },
             )));
         }
@@ -2065,7 +2084,7 @@ impl<R: std::io::BufRead + Send> Iterator for VcfIter<R> {
             if line.is_empty() || line.starts_with('#') {
                 continue;
             }
-            let mut tabs = line.splitn(9, '\t');
+            let mut tabs = line.splitn(11, '\t');
             let chrom = match tabs.next() {
                 Some(s) => s,
                 None => continue,
@@ -2099,6 +2118,10 @@ impl<R: std::io::BufRead + Send> Iterator for VcfIter<R> {
                 None => continue,
             };
 
+            let genotype = match (tabs.next(), tabs.next()) {
+                (Some(format), Some(sample)) => bl_core::value::sample_genotype(format, sample),
+                _ => String::new(),
+            };
             let quality = match qual_s {
                 "." => 0.0,
                 s => s.parse::<f64>().unwrap_or(0.0),
@@ -2126,6 +2149,7 @@ impl<R: std::io::BufRead + Send> Iterator for VcfIter<R> {
                     quality,
                     filter: filt_s,
                     info,
+                    genotype,
                 },
             )));
         }
@@ -3139,11 +3163,38 @@ pub fn write_vcf(records: &Value, path: &str) -> Result<Value> {
             None,
         )
     })?;
+    // The first sample's GT, which is all a Variant keeps of the sample
+    // columns. A file is written with a sample column only if some record
+    // has one.
+    let genotype_of = |item: &Value| -> String {
+        match item {
+            Value::Variant(variant) => variant.genotype.clone(),
+            Value::Record(map) => map
+                .get("genotype")
+                .or_else(|| map.get("gt"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string(),
+            _ => String::new(),
+        }
+    };
+    let with_samples = items.iter().any(|item| !genotype_of(item).is_empty());
     // Write minimal VCF header
     writeln!(file, "##fileformat=VCFv4.2")
         .map_err(|e| BioLangError::runtime(ErrorKind::IOError, e.to_string(), None))?;
-    writeln!(file, "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO")
+    if with_samples {
+        writeln!(
+            file,
+            "##FORMAT=<ID=GT,Number=1,Type=String,Description=\"Genotype\">"
+        )
         .map_err(|e| BioLangError::runtime(ErrorKind::IOError, e.to_string(), None))?;
+    }
+    let sample_header = if with_samples { "\tFORMAT\tSAMPLE" } else { "" };
+    writeln!(
+        file,
+        "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO{sample_header}"
+    )
+    .map_err(|e| BioLangError::runtime(ErrorKind::IOError, e.to_string(), None))?;
     let mut count = 0i64;
     for item in items {
         let (chrom, pos, id, ref_a, alt, qual, filt, info_str) = match item {
@@ -3156,19 +3207,9 @@ pub fn write_vcf(records: &Value, path: &str) -> Result<Value> {
                     alt_allele,
                     quality,
                     filter,
-                    info,
+                    ..
                 } = &**variant_;
-                let info_s = if info.is_empty() {
-                    ".".to_string()
-                } else {
-                    info.iter()
-                        .map(|(k, v)| match v {
-                            Value::Bool(true) => k.clone(),
-                            _ => format!("{k}={v}"),
-                        })
-                        .collect::<Vec<_>>()
-                        .join(";")
-                };
+                let info_s = variant_.info_text();
                 (
                     chrom.clone(),
                     format!("{pos}"),
@@ -3206,9 +3247,17 @@ pub fn write_vcf(records: &Value, path: &str) -> Result<Value> {
             }
             _ => continue,
         };
+        let sample = if with_samples {
+            match genotype_of(item) {
+                gt if gt.is_empty() => "\tGT\t.".to_string(),
+                gt => format!("\tGT\t{gt}"),
+            }
+        } else {
+            String::new()
+        };
         writeln!(
             file,
-            "{chrom}\t{pos}\t{id}\t{ref_a}\t{alt}\t{qual}\t{filt}\t{info_str}"
+            "{chrom}\t{pos}\t{id}\t{ref_a}\t{alt}\t{qual}\t{filt}\t{info_str}{sample}"
         )
         .map_err(|e| BioLangError::runtime(ErrorKind::IOError, e.to_string(), None))?;
         count += 1;

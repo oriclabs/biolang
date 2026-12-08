@@ -142,7 +142,7 @@ fn parse_fasta(args: Vec<Value>) -> Result<Value> {
         rows.push(vec![
             Value::Str(id.to_string()),
             Value::Str(description.to_string()),
-            Value::DNA(BioSequence { data: sequence }),
+            bl_core::value::sequence_value(sequence),
             Value::Int(length),
         ]);
     }
@@ -240,6 +240,10 @@ fn parse_vcf(args: Vec<Value>) -> Result<Value> {
                 quality,
                 filter: cols[6].to_string(),
                 info,
+                genotype: match (cols.get(8), cols.get(9)) {
+                    (Some(format), Some(sample)) => bl_core::value::sample_genotype(format, sample),
+                    _ => String::new(),
+                },
             },
         )));
     }

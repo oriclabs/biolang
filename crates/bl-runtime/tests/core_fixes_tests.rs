@@ -561,3 +561,92 @@ fn a_csv_column_with_any_text_in_it_is_text() {
         "[[Str, Str, Str, Nil], [7, 17, X, nil], [Int, Int, Nil, Int]]"
     );
 }
+
+/// `read_vcf` dropped the FORMAT and sample columns, and the genotype
+/// questions looked for GT in INFO, where it never is: `is_het` was always
+/// false and `het_hom_ratio` 0. They read the first sample's GT.
+#[test]
+fn genotype_questions_read_the_first_samples_gt() {
+    let vcf = "##fileformat=VCFv4.2\n\
+               #CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tS1\n\
+               1\t10\t.\tA\tG\t50\tPASS\tDP=10\tGT:DP\t0/1:10\n\
+               1\t20\t.\tC\tT\t50\tPASS\tDP=10\tDP:GT\t9:1|1\n\
+               1\t30\t.\tG\tA\t50\tPASS\t.\tGT\t0/0\n\
+               1\t40\t.\tT\tC\t50\tPASS\tDP=3\tGT\t1/2\n\
+               1\t50\t.\tT\tC\t50\tPASS\tDP=3\n";
+    let path = temp_file("gt.vcf", vcf);
+    let code = format!(
+        "let vs = read_vcf({path})\n\
+         [vs |> map(|v| v.genotype), vs |> map(|v| is_het(v)), vs |> map(|v| v.is_hom_alt), \
+          vs |> map(|v| is_hom_ref(v)), het_hom_ratio(vs), het_hom_ratio(to_table(vs))]"
+    );
+    assert_eq!(
+        shown(&code),
+        "[[0/1, 1|1, 0/0, 1/2, nil], [true, false, false, true, false], \
+         [false, true, false, false, false], [false, false, true, false, false], 2.0, 2.0]"
+    );
+}
+
+/// `write_vcf` wrote a variant read from a file with its INFO as
+/// `_raw=DP=10`, and dropped its genotype.
+#[test]
+fn a_vcf_read_and_written_keeps_its_info_and_genotypes() {
+    let vcf = "##fileformat=VCFv4.2\n\
+               #CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tS1\n\
+               1\t10\trs1\tA\tG\t50\tPASS\tDP=10;DB\tGT:DP\t0/1:10\n\
+               1\t20\t.\tC\tT\t40\tPASS\t.\tGT\t1|1\n";
+    let input = temp_file("in.vcf", vcf);
+    let output = temp_file("out.vcf", "");
+    let code = format!(
+        "write_vcf(read_vcf({input}), {output})\n\
+         split(trim(read_text({output})), \"\\n\") |> filter(|l| !starts_with(l, \"##\"))"
+    );
+    assert_eq!(
+        shown(&code),
+        "[#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tSAMPLE, \
+         1\t10\trs1\tA\tG\t50\tPASS\tDP=10;DB\tGT\t0/1, \
+         1\t20\t.\tC\tT\t40\tPASS\t.\tGT\t1|1]"
+    );
+}
+
+/// `to_table` refused the List of Variants that `read_vcf` returns. A table of
+/// them has the VCF columns, and writes back out as the same VCF.
+#[test]
+fn a_list_of_variants_becomes_a_table_and_back() {
+    let vcf = "##fileformat=VCFv4.2\n\
+               #CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tS1\n\
+               1\t10\trs1\tA\tG\t50\tPASS\tDP=10;DB\tGT\t0/1\n\
+               2\t20\t.\tC\tT\t40\tq10\t.\tGT\t1|1\n";
+    let input = temp_file("table.vcf", vcf);
+    let output = temp_file("table-out.vcf", "");
+    let code = format!(
+        "let t = to_table(read_vcf({input}))\n\
+         write_vcf(t, {output})\n\
+         [columns(t), t |> map(|r| r.info), t |> map(|r| r.genotype), \
+          read_vcf({output}) |> map(|v| [v.pos, v.filter, v.genotype])]"
+    );
+    assert_eq!(
+        shown(&code),
+        "[[chrom, pos, id, ref, alt, qual, filter, info, genotype], [DP=10;DB, .], \
+         [0/1, 1|1], [[10, PASS, 0/1], [20, q10, 1|1]]]"
+    );
+}
+
+/// `read_fasta` made every sequence DNA, so a protein file gave proteins a
+/// GC content. A record is Protein when it has a letter no nucleotide code
+/// uses, RNA when it has U and no T.
+#[test]
+fn read_fasta_types_proteins_and_rna() {
+    let fasta = ">p1 protein\nMEEPQSDPSVEPPLSQETFSDLWKLL\n\
+                 >d1 dna\nACGTNNRYACGT\n\
+                 >r1 rna\nACGUACGU\n\
+                 >x1 masked dna\nACGTXXXXACGT\n";
+    let path = temp_file("mixed.fasta", fasta);
+    let code = format!(
+        "[read_fasta({path}) |> map(|r| type(r.seq)), fasta({path}) |> map(|r| r.gc) |> collect()]"
+    );
+    assert_eq!(
+        shown(&code),
+        "[[Protein, DNA, RNA, DNA], [nil, 0.5, 0.5, 0.5]]"
+    );
+}

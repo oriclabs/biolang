@@ -236,9 +236,9 @@ streams that integrate with pipes; writers flush on completion.
 
 | Builtin | Description |
 |---|---|
-| `read_fasta(path, region?) -> Table` | Parse FASTA; columns are `id`, `description`, `seq`, and `length` |
+| `read_fasta(path, region?) -> Table` | Parse FASTA; columns are `id`, `description`, `seq`, and `length`. Each `seq` is Protein, RNA or DNA by its letters |
 | `read_fastq(path) -> Table` | Parse FASTQ; columns are `id`, `description`, `seq`, `length`, and `quality` |
-| `read_vcf(path, region?) -> Table` | Parse VCF; columns include `chrom`, `pos`, `ref`, `alt`, `qual`, and `info` |
+| `read_vcf(path, region?) -> List[Variant]` | Parse VCF. Each Variant has `chrom`, `pos`, `id`, `ref`, `alt`, `quality`, `filter`, `info`, and `genotype` (the first sample's GT, or nil); `to_table` makes a table of them |
 | `read_bed(path, region?) -> Table` | Parse BED; columns include `chrom`, `start`, and `end` |
 | `read_gff(path, region?) -> Table` | Parse GFF/GTF; columns include `seqid`, `type`, `start`, `end`, and raw `attributes` text |
 | `read_bam(path, region?) -> Table` | Parse BAM; with a region, only the reads overlapping it (needs an index) |
@@ -300,9 +300,9 @@ Builtins for working with genetic variant records. Variant objects carry
 | `is_transition(v) -> Bool` | True if purine-purine or pyrimidine-pyrimidine substitution |
 | `is_transversion(v) -> Bool` | True if purine-pyrimidine substitution |
 | `variant_type(v) -> Str` | Classification string: "snp", "ins", "del", "mnv", "complex" |
-| `is_het(v) -> Bool` | True if heterozygous genotype |
-| `is_hom_ref(v) -> Bool` | True if homozygous reference |
-| `is_hom_alt(v) -> Bool` | True if homozygous alternate |
+| `is_het(v) -> Bool` | True if the first sample's genotype is heterozygous |
+| `is_hom_ref(v) -> Bool` | True if the first sample's genotype is homozygous reference |
+| `is_hom_alt(v) -> Bool` | True if the first sample's genotype is homozygous alternate |
 | `is_multiallelic(v) -> Bool` | True if more than one alt allele |
 | `parse_vcf_info(info_str) -> Record` | Parse a VCF INFO field string into a record |
 | `variant_summary(variants) -> Record` | Aggregate counts of SNPs, indels, Ti/Tv ratio, het/hom ratio |

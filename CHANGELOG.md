@@ -210,6 +210,22 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   stream is raised.** It ended the stream instead, so
   `read_fastq(p) |> map(|r| r.nope) |> count()` gave 0. An error raised in a generator
   (`fn*`) ended its stream quietly too.
+- **`read_fasta` and `fasta` type a protein sequence as Protein and an RNA one as RNA.**
+  Every sequence was DNA, so a protein file gave each protein a GC content. A record is
+  Protein when it has a letter no nucleotide code uses (E, F, I, J, L, O, P, Q, Z or
+  `*`), RNA when it has U and no T, and DNA otherwise; IUPAC codes and X masking stay
+  DNA. A protein's `gc` is nil.
+- **`is_het`, `is_hom_ref`, `is_hom_alt` and `het_hom_ratio` read the genotype.**
+  `read_vcf` dropped the FORMAT and sample columns, and these looked for GT in INFO,
+  where it never is, so `is_het` was always false and `het_hom_ratio` 0. A Variant now
+  keeps the first sample's GT as `v.genotype` (nil when the file has no samples), and
+  all four use it. `het_hom_ratio` on a table no longer counts `0/0` as homozygous
+  alternate.
+- **`to_table` accepts the list `read_vcf` returns**, with the columns `chrom`, `pos`,
+  `id`, `ref`, `alt`, `qual`, `filter`, `info` and `genotype`, and `het_hom_ratio`
+  accepts that table.
+- **`write_vcf` writes a variant's INFO as it was read**, not as `_raw=DP=10`, and
+  writes its genotype in a sample column.
 - **A lazy `map`, `filter`, `flat_map` or `scan` on a stream calls its function only
   for values that are taken.** The function ran ahead on a worker thread, so one with
   side effects (printing, say) ran more times than values were taken, and its output

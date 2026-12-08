@@ -2364,15 +2364,11 @@ fn builtin_het_hom_ratio(args: Vec<Value>) -> Result<Value> {
     for row in t.rows.iter() {
         let format = val_as_str(&row[fmt_ci]);
         let sample = val_as_str(&row[sample_ci]);
-        if let Some(gt) = bio_core::vcf_ops::parse_gt(format, sample) {
-            let non_missing: Vec<u8> = gt.iter().filter_map(|a| *a).collect();
-            if non_missing.len() >= 2 {
-                if non_missing.iter().all(|&a| a == non_missing[0]) {
-                    hom += 1;
-                } else {
-                    het += 1;
-                }
-            }
+        // 0/0 is homozygous reference, which the ratio leaves out.
+        match bl_core::value::zygosity(&bl_core::value::sample_genotype(format, sample)) {
+            Some(bl_core::value::Zygosity::Het) => het += 1,
+            Some(bl_core::value::Zygosity::HomAlt) => hom += 1,
+            _ => {}
         }
     }
 

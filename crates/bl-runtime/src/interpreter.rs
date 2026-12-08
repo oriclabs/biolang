@@ -2585,6 +2585,7 @@ impl Interpreter {
                         quality,
                         filter,
                         info,
+                        genotype,
                     } = &*variant_;
                     let (pos, quality) = (*pos, *quality);
                     match field.as_str() {
@@ -2595,6 +2596,8 @@ impl Interpreter {
                     "alt_allele" | "alt" => Ok(Value::Str(alt_allele.clone())),
                     "quality" | "qual" => Ok(Value::Float(quality)),
                     "filter" => Ok(Value::Str(filter.clone())),
+                    "genotype" | "gt" if genotype.is_empty() => Ok(Value::Nil),
+                    "genotype" | "gt" => Ok(Value::Str(genotype.clone())),
                     "info" => {
                         // Lazy INFO parsing: if _raw key present, parse it now
                         if info.len() == 1 {
@@ -2667,29 +2670,13 @@ impl Interpreter {
                     }
                     "is_multiallelic" => Ok(Value::Bool(alt_allele.contains(','))),
                     "is_het" | "is_hom_ref" | "is_hom_alt" => {
-                        let gt_str = info.get("GT").or_else(|| info.get("gt"));
-                        let result = match gt_str {
-                            Some(Value::Str(gt)) => {
-                                let sep = if gt.contains('|') { '|' } else { '/' };
-                                let alleles: Vec<Option<u8>> = gt.split(sep)
-                                    .map(|a| if a == "." { None } else { a.parse().ok() })
-                                    .collect();
-                                match field.as_str() {
-                                    "is_het" => {
-                                        let vals: Vec<u8> = alleles.iter().filter_map(|a| *a).collect();
-                                        vals.len() >= 2 && vals.windows(2).any(|w| w[0] != w[1])
-                                    }
-                                    "is_hom_ref" => alleles.iter().all(|a| *a == Some(0)),
-                                    "is_hom_alt" => {
-                                        let vals: Vec<u8> = alleles.iter().filter_map(|a| *a).collect();
-                                        vals.len() >= 2 && vals[0] > 0 && vals.iter().all(|&a| a == vals[0])
-                                    }
-                                    _ => false,
-                                }
-                            }
-                            _ => false,
+                        use bl_core::value::Zygosity;
+                        let want = match field.as_str() {
+                            "is_het" => Zygosity::Het,
+                            "is_hom_ref" => Zygosity::HomRef,
+                            _ => Zygosity::HomAlt,
                         };
-                        Ok(Value::Bool(result))
+                        Ok(Value::Bool(variant_.zygosity() == Some(want)))
                     }
                     other => Err(BioLangError::name_error(
                         format!("no field '{other}' on Variant"),

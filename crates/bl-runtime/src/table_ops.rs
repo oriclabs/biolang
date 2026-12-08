@@ -563,6 +563,7 @@ fn builtin_group_by(args: Vec<Value>) -> Result<Value> {
                             quality,
                             filter,
                             info: _,
+                            genotype,
                         } = &**variant_;
                         match col_name.as_str() {
                             "chrom" => chrom.clone(),
@@ -572,6 +573,7 @@ fn builtin_group_by(args: Vec<Value>) -> Result<Value> {
                             "alt_allele" | "alt" => alt_allele.clone(),
                             "quality" | "qual" => format!("{quality}"),
                             "filter" => filter.clone(),
+                            "genotype" | "gt" => genotype.clone(),
                             _ => String::new(),
                         }
                     }
@@ -685,6 +687,7 @@ fn builtin_filter_by(args: Vec<Value>) -> Result<Value> {
                 quality,
                 filter,
                 info,
+                genotype,
             } = &**variant_;
             Some(match field {
                 "chrom" => Value::Str(chrom.clone()),
@@ -694,6 +697,17 @@ fn builtin_filter_by(args: Vec<Value>) -> Result<Value> {
                 "alt_allele" | "alt" => Value::Str(alt_allele.clone()),
                 "quality" | "qual" => Value::Float(*quality),
                 "filter" => Value::Str(filter.clone()),
+                "genotype" | "gt" if genotype.is_empty() => Value::Nil,
+                "genotype" | "gt" => Value::Str(genotype.clone()),
+                "is_het" | "is_hom_ref" | "is_hom_alt" => {
+                    use bl_core::value::Zygosity;
+                    let want = match field {
+                        "is_het" => Zygosity::Het,
+                        "is_hom_ref" => Zygosity::HomRef,
+                        _ => Zygosity::HomAlt,
+                    };
+                    Value::Bool(variant_.zygosity() == Some(want))
+                }
                 "is_snp" => {
                     let first_alt = alt_allele.split(',').next().unwrap_or("");
                     Value::Bool(ref_allele.len() == 1 && first_alt.len() == 1)
@@ -889,6 +903,7 @@ fn builtin_multi_filter_by(args: Vec<Value>) -> Result<Value> {
                 quality,
                 filter,
                 info,
+                genotype,
             } = &**variant_;
             Some(match field {
                 "chrom" => Value::Str(chrom.clone()),
@@ -898,6 +913,17 @@ fn builtin_multi_filter_by(args: Vec<Value>) -> Result<Value> {
                 "alt_allele" | "alt" => Value::Str(alt_allele.clone()),
                 "quality" | "qual" => Value::Float(*quality),
                 "filter" => Value::Str(filter.clone()),
+                "genotype" | "gt" if genotype.is_empty() => Value::Nil,
+                "genotype" | "gt" => Value::Str(genotype.clone()),
+                "is_het" | "is_hom_ref" | "is_hom_alt" => {
+                    use bl_core::value::Zygosity;
+                    let want = match field {
+                        "is_het" => Zygosity::Het,
+                        "is_hom_ref" => Zygosity::HomRef,
+                        _ => Zygosity::HomAlt,
+                    };
+                    Value::Bool(variant_.zygosity() == Some(want))
+                }
                 "is_snp" => {
                     let first_alt = alt_allele.split(',').next().unwrap_or("");
                     Value::Bool(ref_allele.len() == 1 && first_alt.len() == 1)
@@ -1064,6 +1090,7 @@ fn builtin_count_where(args: Vec<Value>) -> Result<Value> {
                 quality,
                 filter,
                 info,
+                genotype,
                 ..
             } = &**variant_;
             Some(match field {
@@ -1071,6 +1098,17 @@ fn builtin_count_where(args: Vec<Value>) -> Result<Value> {
                 "pos" => Value::Int(*pos),
                 "quality" | "qual" => Value::Float(*quality),
                 "filter" => Value::Str(filter.clone()),
+                "genotype" | "gt" if genotype.is_empty() => Value::Nil,
+                "genotype" | "gt" => Value::Str(genotype.clone()),
+                "is_het" | "is_hom_ref" | "is_hom_alt" => {
+                    use bl_core::value::Zygosity;
+                    let want = match field {
+                        "is_het" => Zygosity::Het,
+                        "is_hom_ref" => Zygosity::HomRef,
+                        _ => Zygosity::HomAlt,
+                    };
+                    Value::Bool(variant_.zygosity() == Some(want))
+                }
                 "is_snp" => {
                     let first_alt = alt_allele.split(',').next().unwrap_or("");
                     Value::Bool(ref_allele.len() == 1 && first_alt.len() == 1)
