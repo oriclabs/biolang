@@ -263,6 +263,17 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   window it was in. Text with a letter that is no nucleotide code, such as a protein, is
   an error; it gave an empty table. The help says the k-mers are canonical, as they
   always were, not every k-mer.
+- **`ncbi_gene("MYC")` gives the current gene only.** Its symbol search found records
+  NCBI has retired into another, so it returned three IDs, two of them now 4609. In the
+  browser a symbol was searched as free text, where "BRCA1" matches 38,000 records of
+  every organism; it is now looked up as a human gene symbol there too.
+- **`reactome_pathways` gives the pathways a gene is in**, from Reactome's mapping
+  service. It ran a text search, so `reactome_pathways("MYC")` began with "Infection
+  with Mycobacterium tuberculosis". A species Reactome does not have is an error.
+- **`go_annotations` takes a gene symbol**, looked up as its reviewed human UniProt
+  entry. QuickGO takes only IDs, so a symbol got HTTP 400.
+- **`pdb_entry` finds the organism of an entry that starts with DNA.** Only the first
+  polymer entity was read, so 1TUP, two DNA strands and then p53, had none.
 - **The builtin appendix**: `group_by` takes a field name, not a function, and returns
   a Map; `print` adds no newline, and `println` does. The help gave `boxplot`,
   `heatmap_ascii`, `quality_plot` and `dotplot` as returning a string; they print and

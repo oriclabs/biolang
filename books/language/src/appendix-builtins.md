@@ -501,7 +501,7 @@ async-aware and return structured records.
 | Builtin | Description |
 |---|---|
 | `ncbi_search(db, query, max?) -> List[Str]` | Search NCBI Entrez databases (returns ID list) |
-| `ncbi_gene(symbol, max?) -> Record or List[Str]` | Gene lookup: Record if single match, else ID list |
+| `ncbi_gene(symbol, max?) -> Record or List[Str]` | Gene lookup: Record if single match, else ID list. A bare symbol is looked up as a current human gene symbol first; anything else is searched as written |
 | `ncbi_sequence(acc) -> Str` | Fetch sequence by accession as FASTA text |
 | `ensembl_gene(ensembl_id) -> Record` | Ensembl gene lookup by Ensembl ID |
 | `ensembl_symbol(species, symbol) -> Record` | Ensembl gene lookup by species and symbol |
@@ -512,10 +512,10 @@ async-aware and return structured records.
 | `kegg_get(entry) -> Record` | Retrieve a KEGG database entry |
 | `kegg_find(db, query) -> List[Record]` | Search KEGG databases |
 | `string_network(proteins, species) -> List[Record]` | STRING interactions: {protein_a, protein_b, score} |
-| `pdb_entry(pdb_id) -> Record` | Fetch PDB structure metadata |
-| `reactome_pathways(gene) -> List[Record]` | Reactome pathway memberships for a gene |
+| `pdb_entry(pdb_id) -> Record` | Fetch PDB structure metadata; `organism` is the source organism of the first polymer entity that has one |
+| `reactome_pathways(gene, species?) -> List[Record]` | The lowest-level Reactome pathways a gene (symbol, UniProt accession or Ensembl gene ID) is in; species defaults to Homo sapiens. Empty for a gene with none |
 | `go_term(go_id) -> Record` | Gene Ontology term details |
-| `go_annotations(gene, species?) -> List[Record]` | GO annotations for a gene |
+| `go_annotations(gene, limit?) -> List[Record]` | GO annotations for a UniProt accession, or for a human gene symbol, looked up as its reviewed UniProt entry; limit defaults to 25 |
 | `cosmic_gene(symbol) -> Record` | COSMIC cancer gene census entry |
 | `datasets_gene(symbol, taxon?) -> Record` | NCBI Datasets gene data |
 | `biomart_query(dataset, attributes, filters?) -> Table` | BioMart query returning a table |

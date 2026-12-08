@@ -82,13 +82,10 @@ impl PdbClient {
 
         // The entry record carries no organism; its polymer entities do. An
         // entry without one (or a failed lookup) just has no organism to show.
-        let organism = first_polymer_entity_id(&json)
-            .and_then(|entity_id| {
-                let url = format!("{data_base}/polymer_entity/{id}/{entity_id}");
-                self.base.get_json(&url).ok()
-            })
-            .map(|entity| entity_organism(&entity))
-            .unwrap_or_default();
+        let organism = first_entity_organism(&json, |entity_id| {
+            let url = format!("{data_base}/polymer_entity/{id}/{entity_id}");
+            self.base.get_json(&url).ok()
+        });
 
         Ok(PdbEntry {
             id: id.clone(),
@@ -218,10 +215,23 @@ fn polymer_entity_ids_of(entry: &serde_json::Value) -> Vec<u32> {
 }
 
 /// The first polymer entity of an entry, from the `/entry/{id}` response.
-fn first_polymer_entity_id(entry: &serde_json::Value) -> Option<String> {
-    entry["rcsb_entry_container_identifiers"]["polymer_entity_ids"][0]
-        .as_str()
-        .map(String::from)
+/// The source organism of the first polymer entity that has one, fetching
+/// each entity in turn with `fetch`. Only the first was read, so an entry
+/// that starts with synthetic DNA, as 1TUP does before its p53, had none.
+fn first_entity_organism(
+    entry: &serde_json::Value,
+    mut fetch: impl FnMut(&str) -> Option<serde_json::Value>,
+) -> String {
+    entry["rcsb_entry_container_identifiers"]["polymer_entity_ids"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|id| id.as_str())
+        .find_map(|id| {
+            let organism = entity_organism(&fetch(id)?);
+            (!organism.is_empty()).then_some(organism)
+        })
+        .unwrap_or_default()
 }
 
 /// Source organism of a polymer entity, from the `/polymer_entity/{id}/{n}` response.
@@ -235,13 +245,62 @@ fn entity_organism(entity: &serde_json::Value) -> String {
 }
 
 #[cfg(test)]
+mod organism_tests {
+    use super::*;
+
+    fn entity(json: &str) -> serde_json::Value {
+        serde_json::from_str(json).unwrap()
+    }
+
+    // 1TUP: two synthetic DNA strands, then p53. The first entity has no
+    // source organism, so the organism was "".
+    #[test]
+    fn the_organism_is_the_first_one_an_entity_has() {
+        let entry = entity(
+            r#"{"rcsb_entry_container_identifiers":{"polymer_entity_ids":["1","2","3"]}}"#,
+        );
+        let mut asked = Vec::new();
+        let organism = first_entity_organism(&entry, |id| {
+            asked.push(id.to_string());
+            Some(match id {
+                "3" => entity(
+                    r#"{"rcsb_entity_source_organism":[{"scientific_name":"Homo sapiens"}],
+                        "rcsb_entity_host_organism":[{"scientific_name":"Escherichia coli"}]}"#,
+                ),
+                _ => entity(r#"{"entity_poly":{"rcsb_entity_polymer_type":"DNA"}}"#),
+            })
+        });
+        assert_eq!(organism, "Homo sapiens");
+        assert_eq!(asked, ["1", "2", "3"]);
+    }
+
+    // The walk stops at the first organism, and an entry with none has none.
+    #[test]
+    fn the_walk_stops_at_the_first_organism() {
+        let entry = entity(
+            r#"{"rcsb_entry_container_identifiers":{"polymer_entity_ids":["1","2"]}}"#,
+        );
+        let mut asked = 0;
+        let organism = first_entity_organism(&entry, |_| {
+            asked += 1;
+            Some(entity(
+                r#"{"rcsb_entity_source_organism":[{"scientific_name":"Severe acute respiratory syndrome coronavirus 2"}]}"#,
+            ))
+        });
+        assert_eq!(organism, "Severe acute respiratory syndrome coronavirus 2");
+        assert_eq!(asked, 1);
+        assert_eq!(first_entity_organism(&entry, |_| None), "");
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
     // The entry record names its entities but says nothing about organisms;
     // those live on each polymer entity. Both fixtures are 6LU7, trimmed.
     #[test]
-    fn entry_names_its_first_polymer_entity() {
+    fn the_organism_is_looked_for_in_the_entry_s_polymer_entities() {
         let entry: serde_json::Value = serde_json::from_str(
             r#"{"rcsb_id":"6LU7",
                 "rcsb_entry_container_identifiers":{"assembly_ids":["1"],"entity_ids":["1","2","3"],
@@ -252,8 +311,17 @@ mod tests {
                 "rcsb_accession_info":{"initial_release_date":"2020-02-05T00:00:00.000+00:00"}}"#,
         )
         .unwrap();
-        assert_eq!(first_polymer_entity_id(&entry), Some("1".to_string()));
-        assert_eq!(first_polymer_entity_id(&serde_json::json!({})), None);
+        let mut asked = Vec::new();
+        let organism = first_entity_organism(&entry, |id| {
+            asked.push(id.to_string());
+            serde_json::from_str(
+                r#"{"rcsb_entity_source_organism":[{"scientific_name":"Severe acute respiratory syndrome coronavirus 2"}]}"#,
+            )
+            .ok()
+        });
+        assert_eq!(asked, ["1"]);
+        assert_eq!(organism, "Severe acute respiratory syndrome coronavirus 2");
+        assert_eq!(first_entity_organism(&serde_json::json!({}), |_| None), "");
     }
 
     #[test]

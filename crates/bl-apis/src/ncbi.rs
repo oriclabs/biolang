@@ -320,7 +320,10 @@ impl Default for NcbiClient {
 ///
 /// A symbol is a single word of letters, digits, `-`, `.` or `_` that is not
 /// all digits (that would be a Gene ID). Anything with spaces, field tags or
-/// wildcards is already a query and is searched as written.
+/// wildcards is already a query and is searched as written. Only live
+/// records: a record NCBI has retired into another stays searchable, so MYC
+/// also gave 731404 and 729194, both now 4609. The browser build has a copy
+/// of this in bl-runtime's ncbi_wasm.rs.
 fn gene_symbol_query(term: &str) -> Option<String> {
     let symbol = term.trim();
     let is_symbol = !symbol.is_empty()
@@ -328,7 +331,7 @@ fn gene_symbol_query(term: &str) -> Option<String> {
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | '_'))
         && !symbol.chars().all(|c| c.is_ascii_digit());
-    is_symbol.then(|| format!("{symbol}[sym] AND human[orgn]"))
+    is_symbol.then(|| format!("{symbol}[sym] AND human[orgn] AND alive[prop]"))
 }
 
 /// Minimal URL encoding for query terms.
@@ -403,16 +406,18 @@ mod tests {
     use super::*;
 
     // Searched as free text, "BRCA1" matches 38,000 gene records across every
-    // organism and the first page does not contain human BRCA1 at all.
+    // organism and the first page does not contain human BRCA1 at all. Live
+    // records only: without alive[prop], MYC also gave 731404 and 729194,
+    // records retired into 4609.
     #[test]
     fn a_bare_symbol_is_first_looked_up_as_a_human_gene_symbol() {
         assert_eq!(
             gene_symbol_query("BRCA1").as_deref(),
-            Some("BRCA1[sym] AND human[orgn]")
+            Some("BRCA1[sym] AND human[orgn] AND alive[prop]")
         );
         assert_eq!(
             gene_symbol_query(" HLA-A ").as_deref(),
-            Some("HLA-A[sym] AND human[orgn]")
+            Some("HLA-A[sym] AND human[orgn] AND alive[prop]")
         );
         assert!(gene_symbol_query("C9orf72").is_some());
     }
