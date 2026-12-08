@@ -2170,6 +2170,9 @@ fn format_spec_source(spec: &FormatSpec) -> String {
     if let Some(align) = spec.align {
         value.push(align);
     }
+    if spec.zero {
+        value.push('0');
+    }
     if let Some(width) = spec.width {
         value.push_str(&width.to_string());
     }
@@ -2407,6 +2410,9 @@ mod tests {
         assert!(js.contains("try {"));
         assert!(js.contains("bl.formatValue(mu, \".2f\")"));
         assert!(js.contains("`failed: ${err}`"));
+        // The zero-padding flag survives the trip to JavaScript and back.
+        let padded = transpile("let i = 7\nf\"read_{i:03}\"").unwrap();
+        assert!(padded.contains("bl.formatValue(i, \"03\")"), "{padded}");
         assert!(!js.contains("bio.let_("));
     }
 

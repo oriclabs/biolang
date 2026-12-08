@@ -444,7 +444,8 @@ Text manipulation for parsing identifiers, annotations, and formatted output.
 | `format(template, ...args) -> Str` | Printf-style formatting |
 
 BioLang also supports **f-strings** for inline interpolation. `{expr}` inserts a
-value, `{expr:.3f}` formats it, and `\{` and `\}` are literal braces:
+value, `{expr:.3f}` formats it (`{n:>8}` right-aligns in 8 characters and
+`{n:03}` pads with zeros, as in Python), and `\{` and `\}` are literal braces:
 
 ```biolang
 # Example: parse a FASTA header
@@ -453,6 +454,7 @@ let acc    = split(header, "|")[1]
 println(f"Accession: {acc}")
 println(f"GC: {gc_content(dna\"ATGC\"):.3f}")
 println(f"\{acc\} is {acc}")    # {acc} is P12345
+println(f"read_{7:03}")         # read_007
 ```
 
 ---

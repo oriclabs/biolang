@@ -138,7 +138,8 @@ fn render_with_spec(value: &Value, spec: &bl_core::ast::FormatSpec) -> String {
 /// would. Embedders use this to keep direct JavaScript notebook cells readable
 /// without reimplementing BioLang's formatting rules in JavaScript.
 pub fn format_interpolated_value(value: &Value, spec: &bl_core::ast::FormatSpec) -> String {
-    spec.pad(render_with_spec(value, spec))
+    let number = matches!(value, Value::Int(_) | Value::Float(_));
+    spec.pad(render_with_spec(value, spec), number)
 }
 
 impl Interpreter {

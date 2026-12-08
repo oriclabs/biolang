@@ -430,3 +430,24 @@ fn an_escaped_brace_in_an_f_string_is_text() {
     assert_eq!(s(r#"f"a\\b {1}""#), r"a\b 1");
     assert_eq!(s(r#"f"tab:{join([\"x\", \"y\"], \"\t\")}""#), "tab:x\ty");
 }
+
+/// A `0` before the width pads with zeros, as in Python: `{n:03}` is `007`.
+/// It was read as part of the width and padded with spaces, so a script that
+/// numbered reads `ecoli_lacZ_{i:03}` wrote `ecoli_lacZ_  7`.
+#[test]
+fn a_zero_before_the_width_pads_with_zeros() {
+    let s = |code: &str| match run(code).unwrap() {
+        Value::Str(s) => s,
+        other => panic!("expected a string, got {other:?}"),
+    };
+    assert_eq!(s(r#"f"{7:03}""#), "007");
+    assert_eq!(s(r#"f"{-7:04}""#), "-007");
+    assert_eq!(s(r#"f"{3.14159:08.2f}""#), "00003.14");
+    assert_eq!(s(r#"f"{1234:03}""#), "1234");
+    // A string is filled with zeros on the right, as Python does.
+    assert_eq!(s(r#"f"{"ab":05}""#), "ab000");
+    // An explicit alignment says where the zeros go.
+    assert_eq!(s(r#"f"{7:<03}""#), "700");
+    // Width 0 alone is still no width at all.
+    assert_eq!(s(r#"f"{7:0}""#), "7");
+}

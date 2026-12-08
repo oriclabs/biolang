@@ -200,6 +200,10 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **`{n:03}` in an f-string pads with zeros**, as in Python: `f"{7:03}"` is `007` and
+  `f"{-7:04}"` is `-007`. The `0` was read as part of the width and the value padded
+  with spaces, so a script naming reads `read_{i:03}` wrote `read_  7`; a FASTQ id ends
+  at the first space, so every read got the id `read_`.
 - **A whole-valued Float stays a Float through JavaScript's builder form.** JavaScript has
   one number type, so the `2.0` the converter wrote reached BioLang as the Int `2`, and
   `typeof(2.0 + 3)` converted and run gave "Int". The converter now writes
