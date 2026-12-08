@@ -54,6 +54,8 @@ export class BioStatement {
 export function raw(source: string): BioExpression;
 export function ref(name: string): BioExpression;
 export function literal(value: BioArgument): BioExpression;
+/** The Float `value`, even when it is whole: `floatLiteral(2)` is `2.0`, where `literal(2)` is the Int `2`. */
+export function floatLiteral(value: number): BioExpression;
 export function call(name: string, ...args: BioArgument[]): BioExpression;
 export function lambda(parameter: string, build: (value: BioRow) => BioExpression): BioExpression;
 /** String items are trusted raw BioLang statements; use literal() for data. */
@@ -99,7 +101,8 @@ export function stringValue(value: BioArgument): object;
 export function stringFormatted(value: BioArgument, spec: string): object;
 export function stringInterp(parts: object[]): BioExpression;
 export function wildcardPattern(): object;
-export function literalPattern(value: BioPrimitive): object;
+/** `value` is nil, a boolean, a number, a string, or a `floatLiteral()` literal. */
+export function literalPattern(value: BioPrimitive | BioExpression): object;
 export function identPattern(name: string): object;
 export function enumPattern(name: string, bindings?: string[]): object;
 export function typePattern(name: string, binding?: string | null): object;

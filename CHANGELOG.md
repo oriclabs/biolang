@@ -200,6 +200,11 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A whole-valued Float stays a Float through JavaScript's builder form.** JavaScript has
+  one number type, so the `2.0` the converter wrote reached BioLang as the Int `2`, and
+  `typeof(2.0 + 3)` converted and run gave "Int". The converter now writes
+  `bio.floatLiteral(2)`, a new builder that always renders a Float (and may be a literal
+  pattern).
 - **`\{` and `\}` in an f-string are literal braces.** The lexer dropped the backslash
   before the parser saw it, so `f"\{n\} is {n}"` interpolated both and printed `3 is 3`.
 - **`reduce` called directly takes its initial value before or after the function.**

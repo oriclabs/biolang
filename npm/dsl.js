@@ -129,6 +129,19 @@ export function literal(value) {
   return expression(value);
 }
 
+// A JavaScript number does not say whether it was written 2 or 2.0, and a
+// plain number renders as an Int when it is whole. floatLiteral(2) is the Float 2.0.
+// What it returns is a literal, so it may also be a literal pattern.
+const FLOAT_LITERALS = new WeakSet();
+export function floatLiteral(value) {
+  if (typeof value !== "number") throw new TypeError("floatLiteral() requires a number");
+  if (!Number.isFinite(value)) throw new TypeError("BioLang numeric literals must be finite");
+  const text = Object.is(value, -0) ? "-0.0" : String(value);
+  const literal = new BioExpression(/[.eE]/.test(text) ? text : `${text}.0`);
+  FLOAT_LITERALS.add(literal);
+  return literal;
+}
+
 export function call(name, ...args) {
   assertIdentifier(name, "builtin");
   return invokeSource(name, args);
@@ -361,8 +374,9 @@ export function stringInterp(parts) {
 }
 export function wildcardPattern() { return new BioMatchPattern("wildcard"); }
 export function literalPattern(value) {
+  if (FLOAT_LITERALS.has(value)) return new BioMatchPattern("literal", value);
   if (value !== null && typeof value !== "string" && typeof value !== "boolean" && typeof value !== "number") {
-    throw new TypeError("literalPattern() requires nil, a boolean, a number, or a string");
+    throw new TypeError("literalPattern() requires nil, a boolean, a number, or a string (or floatLiteral())");
   }
   if (typeof value === "number" && !Number.isFinite(value)) {
     throw new TypeError("literalPattern() requires a finite number");

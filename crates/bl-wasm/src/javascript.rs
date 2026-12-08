@@ -1168,6 +1168,15 @@ fn emit_direct_value(expr: &Spanned<Expr>, locals: &Locals) -> Result<String, St
             }
         ),
         Expr::Await(value) => format!("await ({})", emit_direct_value(value, locals)?),
+        // Plain JavaScript: `2.0` reads as the Float it was written as.
+        Expr::Float(value) => {
+            let text = value.to_string();
+            if text.contains(['.', 'e', 'E']) {
+                text
+            } else {
+                format!("{text}.0")
+            }
+        }
         _ => emit_expr(expr)?,
     })
 }
@@ -1912,12 +1921,14 @@ fn emit_expr(expr: &Spanned<Expr>) -> Result<String, String> {
         Expr::Nil => "null".into(),
         Expr::Bool(value) => value.to_string(),
         Expr::Int(value) => value.to_string(),
+        // In JavaScript `2.0` is the number 2, which the SDK renders as the
+        // Int `2`; `bio.floatLiteral(2)` keeps it a Float.
         Expr::Float(value) => {
             let text = value.to_string();
             if text.contains(['.', 'e', 'E']) {
                 text
             } else {
-                format!("{text}.0")
+                format!("bio.floatLiteral({text})")
             }
         }
         Expr::Str(value) => quote(value),
@@ -2607,6 +2618,24 @@ mod tests {
             "{js}"
         );
         assert!(!js.contains(".run(bl)"), "{js}");
+    }
+
+    /// The builder form is JavaScript, where `2.0` is the number 2, which the
+    /// SDK renders as the Int `2`. A whole-valued Float goes through
+    /// `bio.floatLiteral` so it is still a Float when it reaches BioLang.
+    #[test]
+    fn the_builder_form_keeps_a_whole_float_a_float() {
+        let js = transpile("typeof(2.0 + 0.5 + 3)").unwrap();
+        assert!(js.contains("bio.program("), "{js}");
+        assert!(js.contains("bio.floatLiteral(2)"), "{js}");
+        assert!(js.contains("0.5"), "{js}");
+        assert!(!js.contains("bio.floatLiteral(0.5)"), "{js}");
+        assert!(!js.contains("bio.floatLiteral(3)"), "{js}");
+        let js = transpile("typeof(match 2.0 { 2.0 => \"two\", _ => \"other\" })").unwrap();
+        assert!(
+            js.contains("bio.literalPattern(bio.floatLiteral(2))"),
+            "{js}"
+        );
     }
 
     /// An empty list, record or string is false in BioLang, but an empty

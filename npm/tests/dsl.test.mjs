@@ -4,6 +4,7 @@ import test from "node:test";
 
 import {
   call,
+  floatLiteral,
   for_,
   function_,
   if_,
@@ -50,6 +51,22 @@ test("direct builtins generate BioLang without executing JavaScript algorithms",
   assert.equal(read_csv("data.csv").toBioLang(), 'read_csv("data.csv")');
   assert.equal(WASM_BUILTIN_NAMES.length, new Set(WASM_BUILTIN_NAMES).size);
   assert.ok(WASM_BUILTIN_NAMES.length > 800);
+});
+
+// A JavaScript number does not say whether it was written 2 or 2.0, so a
+// whole-valued Float needs floatLiteral() to stay a Float in BioLang.
+test("floatLiteral() builds a Float literal even for a whole number", () => {
+  assert.equal(literal(2).toBioLang(), "2");
+  assert.equal(floatLiteral(2).toBioLang(), "2.0");
+  assert.equal(floatLiteral(-3).toBioLang(), "-3.0");
+  assert.equal(floatLiteral(2.5).toBioLang(), "2.5");
+  assert.equal(floatLiteral(1e21).toBioLang(), "1e+21");
+  assert.equal(floatLiteral(-0).toBioLang(), "-0.0");
+  assert.throws(() => floatLiteral(Number.NaN), /finite/);
+  assert.throws(() => floatLiteral("2"), /number/);
+  // A Float can be matched as a literal pattern.
+  assert.equal(matchExpr(ref("x"), [matchArm(literalPattern(floatLiteral(2)), "two")]).toBioLang().includes("2.0 =>"), true);
+  assert.throws(() => literalPattern(ref("x")), /literalPattern/);
 });
 
 test("a spread in a list builds BioLang list spread", () => {

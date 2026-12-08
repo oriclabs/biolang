@@ -93,6 +93,14 @@ test("generated JavaScript executes through the shipped WASM interpreter", async
   const pipelineResult = await new Function("bio", "bl", `return (async () => { ${pipeline} })()`)(bio, session);
   assert.equal(pipelineResult, 3.5, "Generated pipeline execution failed");
 
+  // The builder form is JavaScript, where 2.0 is the number 2; it still
+  // reaches BioLang as a Float.
+  const floatProgram = session.transpileJavaScript("typeof(2.0 + 3)")
+    .replace(/\nresult;\s*$/, "\nreturn result;");
+  assert.match(floatProgram, /bio\.floatLiteral\(2\)/);
+  const floatType = await new Function("bio", "bl", `return (async () => { ${floatProgram} })()`)(bio, session);
+  assert.equal(floatType, "Float");
+
   const builtinReference = session.transpileJavaScript(
     'filter([dna"ATGC", rna"AUGC", dna"NNNN"], is_dna)',
   ).replace(/\nresult;\s*$/, "\nreturn result;");
