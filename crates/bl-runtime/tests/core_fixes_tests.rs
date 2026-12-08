@@ -416,3 +416,17 @@ fn reduce_called_directly_takes_the_initial_value_before_or_after_the_function()
     assert_eq!(shown("[1, 2, 3] |> reduce(0, |acc, n| acc + n)"), "6");
     assert_eq!(shown("reduce(1..4, 0, |acc, n| acc + n)"), "6");
 }
+
+/// `\{` in an f-string is a literal brace. The lexer turned it into a plain
+/// `{` before the parser saw it, so the parser opened an interpolation there.
+#[test]
+fn an_escaped_brace_in_an_f_string_is_text() {
+    let s = |code: &str| match run(code).unwrap() {
+        Value::Str(s) => s,
+        other => panic!("expected a string, got {other:?}"),
+    };
+    assert_eq!(s("let n = 3\nf\"\\{n\\} is {n}\""), "{n} is 3");
+    assert_eq!(s(r#"f"set: \{{1 + 1}\}""#), "set: {2}");
+    assert_eq!(s(r#"f"a\\b {1}""#), r"a\b 1");
+    assert_eq!(s(r#"f"tab:{join([\"x\", \"y\"], \"\t\")}""#), "tab:x\ty");
+}

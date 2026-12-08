@@ -443,14 +443,16 @@ Text manipulation for parsing identifiers, annotations, and formatted output.
 | `regex_match(s, pattern) -> Bool` | True if regex `pattern` matches |
 | `format(template, ...args) -> Str` | Printf-style formatting |
 
-BioLang also supports **f-strings** for inline interpolation:
+BioLang also supports **f-strings** for inline interpolation. `{expr}` inserts a
+value, `{expr:.3f}` formats it, and `\{` and `\}` are literal braces:
 
 ```biolang
 # Example: parse a FASTA header
 let header = ">sp|P12345|MYG_HUMAN Myoglobin OS=Homo sapiens"
-let parts  = split(header, "|")
-let acc    = parts[1]
-println("Accession: " + acc)
+let acc    = split(header, "|")[1]
+println(f"Accession: {acc}")
+println(f"GC: {gc_content(dna\"ATGC\"):.3f}")
+println(f"\{acc\} is {acc}")    # {acc} is P12345
 ```
 
 ---

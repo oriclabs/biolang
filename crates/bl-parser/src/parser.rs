@@ -2225,6 +2225,11 @@ impl Parser {
                         parts.push(StringPart::Formatted(expr, spec));
                     }
                 }
+            } else if chars[i] == '\\' && matches!(chars.get(i + 1), Some('{' | '}' | '\\')) {
+                // The lexer leaves `\{`, `\}` and a backslash escaped so that
+                // a literal brace is not read as an interpolation.
+                text.push(chars[i + 1]);
+                i += 2;
             } else {
                 text.push(chars[i]);
                 i += 1;

@@ -894,9 +894,22 @@ impl Lexer {
                         Some(Span::new(start, self.pos)),
                     ));
                 }
+                // Outside `{...}` the parser must still tell an escaped brace
+                // from an interpolation, so `\{`, `\}` and a backslash stay
+                // escaped in the token for it to undo. Inside, the text is an
+                // expression lexed again on its own, as before.
                 match self.current() {
+                    '{' if depth == 0 => value.push_str("\\{"),
+                    '}' if depth == 0 => value.push_str("\\}"),
                     '{' => value.push('{'),
                     '}' => value.push('}'),
+                    _ if depth == 0 => {
+                        let from = value.len();
+                        self.parse_escape_char(&mut value, start)?;
+                        let escaped = value[from..].replace('\\', "\\\\");
+                        value.truncate(from);
+                        value.push_str(&escaped);
+                    }
                     _ => self.parse_escape_char(&mut value, start)?,
                 }
             } else if self.current() == '\n' {
