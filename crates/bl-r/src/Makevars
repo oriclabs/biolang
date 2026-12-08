@@ -1,0 +1,24 @@
+# Builds the Rust library and links it into the package's shared library.
+#
+# BIOLANG_PROFILE=dev builds Rust's debug profile, which compiles in a
+# fraction of the time; the default is release. BIOLANG_TARGET_DIR moves
+# Cargo's build directory (default: rust/target here).
+
+PROFILE = $(or $(BIOLANG_PROFILE),release)
+PROFILE_DIR = $(if $(filter dev,$(PROFILE)),debug,$(PROFILE))
+TARGET_DIR = $(or $(BIOLANG_TARGET_DIR),$(CURDIR)/rust/target)
+LIBDIR = $(TARGET_DIR)/$(PROFILE_DIR)
+STATLIB = $(LIBDIR)/libbiolang.a
+# The engine includes a C++ library (Annoy, for nearest neighbours).
+CXX_RUNTIME = $(if $(filter Darwin,$(shell uname -s)),-lc++,-lstdc++)
+PKG_LIBS = -L$(LIBDIR) -lbiolang $(CXX_RUNTIME) -lpthread -ldl -lm
+
+all: $(SHLIB)
+
+$(SHLIB): $(STATLIB)
+
+$(STATLIB):
+	cargo build --lib --profile=$(PROFILE) \
+	  --manifest-path=./rust/Cargo.toml --target-dir=$(TARGET_DIR)
+
+.PHONY: all

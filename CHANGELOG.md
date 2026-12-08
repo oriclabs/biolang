@@ -32,6 +32,13 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   warnings, printing goes to `sys.stdout` as it happens, and Ctrl-C stops a running
   call. One abi3 build serves Python 3.9 and later. The `sdks` CI job runs the shared
   conformance cases through it and through the .NET SDK.
+- **An R package** (`crates/bl-r`, `library(biolang)`), through extendr. `bl$name(...)`
+  calls any builtin with R values, and `bl_eval()` runs BioLang code, with `bindings`
+  for R values it should see. Vectors, named lists, data frames and matrices go in and
+  come back as the same; `NA` is nil, a factor is its labels, `5L` is an Int and `5` a
+  Float. Errors are `biolang_error` conditions with a `$kind`, warnings are R warnings,
+  printing reaches the console as it happens, and Ctrl-C stops a running call. The
+  engine thread never calls R. CI builds it and runs its tests and the shared cases.
 - **JavaScript spellings.** Arrow functions are another way to write a closure:
   `xs |> map(x => x * 2)`, `(a, b) => a + b`, `() => 1`, with defaults, `...rest`
   and a block body in braces. `[1, ...xs, 4]` spreads a List, Set or Range into a list

@@ -1,0 +1,20 @@
+[package]
+name = "biolang-r"
+version = "1.8.0"
+edition = "2021"
+license = "MIT"
+publish = false
+description = "The Rust half of the biolang R package: values between R and BioLang, through extendr"
+
+# Built by R CMD INSTALL (see ../Makevars), not as part of the BioLang
+# workspace: it needs R to build.
+[workspace]
+
+[lib]
+crate-type = ["staticlib"]
+name = "biolang"
+
+[dependencies]
+bl-core = { path = "../../../bl-core" }
+bl-embed = { path = "../../../bl-embed" }
+extendr-api = "0.8"

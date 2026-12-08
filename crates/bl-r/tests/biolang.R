@@ -1,0 +1,104 @@
+# The parts of the R package the shared cases do not reach.
+
+library(biolang)
+
+expect_kind <- function(expr, kind) {
+  got <- tryCatch({
+    force(expr)
+    "no error"
+  }, biolang_error = function(e) e$kind)
+  if (!identical(got, kind)) stop(sprintf("expected a %s, got %s", kind, got), call. = FALSE)
+}
+
+# Builtins as functions, and the shared session.
+stopifnot(identical(bl$gc_content(bl_dna("GGCA")), 0.75))
+stopifnot(identical(bl_call("mean", c(1, 2, 4.5)), 2.5))
+stopifnot("gc_content" %in% bl_builtins())
+stopifnot(grepl("^[0-9]+\\.[0-9]+\\.[0-9]+", bl_version()))
+stopifnot(identical(unclass(bl$reverse_complement(bl_dna("AACG"))), "CGTT"))
+
+# Vectors: R has no scalars, so one value is a value, and I() keeps a list of one.
+stopifnot(identical(bl_eval("[1, 2, 3]"), c(1L, 2L, 3L)))
+stopifnot(identical(bl_eval("[1.5, nil]"), c(1.5, NA)))
+stopifnot(identical(bl_eval('["a", nil]'), c("a", NA)))
+stopifnot(identical(bl_eval("[1, 2.5]"), c(1, 2.5)))
+stopifnot(identical(bl_call("len", c(4, 5, 6)), 3L))
+stopifnot(identical(bl_call("len", I(5)), 1L))
+stopifnot(identical(bl_eval("type(x)", bindings = list(x = 5L)), "Int"))
+stopifnot(identical(bl_eval("type(x)", bindings = list(x = 5)), "Float"))
+stopifnot(isTRUE(bl_eval("x == nil", bindings = list(x = NA))))
+stopifnot(identical(bl_eval("3000000000"), 3e9))   # past R's 32-bit integers
+
+# Records and lists.
+record <- bl_eval('{gene: "TP53", hits: [1, 2]}')
+stopifnot(identical(record$gene, "TP53"), identical(record$hits, c(1L, 2L)))
+stopifnot(identical(bl_eval("[1, \"a\"]"), list(1L, "a")))
+
+# Data frames, with NA as nil and factors as their labels.
+frame <- data.frame(gene = c("TP53", "MYC"), n = c(1L, NA), stringsAsFactors = FALSE)
+bl_assign("frame", frame)
+back <- bl_get("frame")
+stopifnot(inherits(back, "data.frame"), identical(back$gene, frame$gene), identical(back$n, frame$n))
+kept <- bl_eval("frame |> filter(|r| r.n != nil)")
+stopifnot(identical(kept$gene, "TP53"))
+factored <- bl_eval("x", bindings = list(x = data.frame(g = factor(c("b", "a", NA)))))
+stopifnot(identical(factored$g, c("b", "a", NA)))
+
+# Matrices keep their shape and names; R stores them by column, BioLang by row.
+m <- matrix(c(1, 2, 3, 4, 5, 6), nrow = 2, dimnames = list(c("r1", "r2"), c("a", "b", "c")))
+stopifnot(identical(bl_eval("x", bindings = list(x = m)), m))
+
+# Sequences are checked as dna() checks them.
+stopifnot(identical(unclass(bl_eval("x", bindings = list(x = bl_dna("acgt")))), "ACGT"))
+expect_kind(bl_assign("x", bl_dna("ACGZ")), "ArgumentError")
+
+# Values R has no type for are held, and go back unchanged.
+held <- bl_eval("1..4")
+stopifnot(inherits(held, "bl_value"), identical(bl_call("len", held), 3L))
+stopifnot(grepl("Range", format(held)))
+
+# Refusals.
+expect_kind(bl_call("map", list(1, 2), function(x) x), "ArgumentError")
+deep <- list()
+for (i in 1:250) deep <- list(deep)
+expect_kind(bl_assign("x", deep), "ArgumentError")
+expect_kind(bl_eval("undefined_thing"), "NameError")
+
+# Printing goes to the R console (and so to sink() and capture.output()).
+printed <- capture.output(ignored <- bl_eval('println("hello")'))
+stopifnot(identical(printed, "hello"))
+
+# Warnings are R warnings.
+warned <- character()
+invisible(withCallingHandlers(
+  bl_eval('
+    let a = table({chrom: ["chr1"], start: [0], end: [10]})
+    let b = table({chrom: ["1"], start: [0], end: [10]})
+    bed_intersect(a, b)
+  '),
+  warning = function(w) {
+    warned <<- c(warned, conditionMessage(w))
+    invokeRestart("muffleWarning")
+  }
+))
+stopifnot(length(warned) > 0, any(grepl("chr", warned)))
+
+# Sessions are separate, keep their variables, and can be closed.
+a <- bl_session()
+b <- bl_session()
+invisible(bl_eval("let x = 1", session = a))
+stopifnot(identical(bl_eval("x + 1", session = a), 2L))
+expect_kind(bl_eval("x", session = b), "NameError")
+bl_close(a)
+bl_close(a)
+expect_kind(bl_eval("1", session = a), "SessionError")
+bl_close(b)
+
+# A deep recursion is an error, not a crash of R.
+s <- bl_session()
+invisible(bl_eval("fn depth(n) { if n == 0 { 0 } else { 1 + depth(n - 1) } }", session = s))
+stopifnot(identical(bl_eval("depth(590)", session = s), 590L))
+expect_kind(bl_eval("depth(100000)", session = s), "RecursionLimit")
+bl_close(s)
+
+cat("all R package checks passed\n")

@@ -20,6 +20,9 @@ use bl_core::error::{BioLangError, ErrorKind};
 use bl_core::value::Value;
 pub use bl_runtime::Interpreter;
 
+/// The engine's version.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
 /// The stack the interpreter thread gets: the same as `bl run`.
 pub const STACK_SIZE: usize = 256 * 1024 * 1024;
 

@@ -147,12 +147,13 @@ jobs:
         run: node scripts/check-examples-run.mjs
 
   sdks:
-    name: SDK conformance (.NET, Python)
+    name: SDK conformance (.NET, Python, R)
     runs-on: ubuntu-latest
     env:
       CARGO_PROFILE_DEV_DEBUG: "0"
     # Each SDK runs the shared cases in sdk/conformance/cases.json through its
-    # own binding: the C interface from .NET, the PyO3 module from Python.
+    # own binding: the C interface from .NET, the PyO3 module from Python,
+    # the extendr package from R.
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -176,6 +177,21 @@ jobs:
           pip install "maturin>=1.7,<2" numpy pandas
           maturin develop
           python -m unittest discover -s tests -v
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+      - name: R package
+        env:
+          # The debug profile compiles in a fraction of the time, and the
+          # shared target directory reuses what the steps above built.
+          BIOLANG_PROFILE: dev
+          BIOLANG_TARGET_DIR: ${{ github.workspace }}/target
+          BIOLANG_CONFORMANCE: ${{ github.workspace }}/sdk/conformance/cases.json
+        run: |
+          Rscript -e 'install.packages("jsonlite")'
+          R CMD INSTALL crates/bl-r
+          Rscript crates/bl-r/tests/biolang.R
+          Rscript crates/bl-r/tests/conformance.R
 
   network-packs:
     name: Example packs (network)

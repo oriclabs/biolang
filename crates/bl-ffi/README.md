@@ -112,7 +112,7 @@ the cases.
 |---|---|---|
 | .NET (C#, F#; .NET MAUI for iOS and Android) | sessions, eval, call, get/set, output, errors, cancellation | `sdk/dotnet` |
 | Python (PyO3) | Python values in and out, pandas/polars/Arrow tables, NumPy, Ctrl-C | `crates/bl-py` |
-| R (extendr) | next | |
+| R (extendr) | R vectors, lists, data frames and matrices in and out, NA as nil, Ctrl-C | `crates/bl-r` |
 | Dart / Flutter | after .NET, through `dart:ffi` | |
 | Go | last; cgo, or WebAssembly through wazero without cgo | |
 
@@ -125,7 +125,7 @@ dotnet run --project sdk/dotnet/samples/Hello -- target/debug/biolang.dll
 ```
 
 (`libbiolang.so` on Linux, `libbiolang.dylib` on macOS.) CI runs both
-runners and the Python tests in the `sdks` job.
+runners, the Python tests and the R tests in the `sdks` job.
 
 ## Still to do for mobile
 
