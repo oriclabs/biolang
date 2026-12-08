@@ -321,8 +321,8 @@ let filtered = expr_table |> filter(|row| {
   expressed >= 3
 })
 
-print(f"Genes before filter: {len(expr_table)}")
-print(f"Genes after filter: {len(filtered)}")
+println(f"Genes before filter: {len(expr_table)}")
+println(f"Genes after filter: {len(filtered)}")
 
 # RPK: reads per kilobase — transform each row
 let rpk_table = filtered |> map(|gene_row| {
@@ -362,9 +362,9 @@ let top_variable = gene_stats
   |> sort_by(|g| -g.cv)
   |> take(20)
 
-print("\nTop 20 most variable genes (by CV):")
+println("\nTop 20 most variable genes (by CV):")
 top_variable |> each(|g|
-  print(f"  {g.gene_id}: mean TPM={g.mean_tpm:.1f}, CV={g.cv:.2f}")
+  println(f"  {g.gene_id}: mean TPM={g.mean_tpm:.1f}, CV={g.cv:.2f}")
 )
 
 tpm_table |> write_tsv("tpm_normalized.tsv")
@@ -408,8 +408,8 @@ let unique_sites = all_calls
   |> unique()
   |> sort()
 
-print(f"Total calls: {len(all_calls)}")
-print(f"Unique variant sites: {len(unique_sites)}")
+println(f"Total calls: {len(all_calls)}")
+println(f"Unique variant sites: {len(unique_sites)}")
 
 # Build genotype matrix: one row per variant site, one column per sample
 let sample_names = sample_vcfs |> map(|s| s.sample)
@@ -449,9 +449,9 @@ let shared_tumor = merged_table |> filter(|row|
   row.tumor_A_GT != "./." && row.tumor_B_GT != "./."
 )
 
-print(f"\nSomatic candidates: {len(somatic)}")
-print(f"Shared across tumors: {len(shared_tumor)}")
-print(f"\nTop somatic candidates:")
+println(f"\nSomatic candidates: {len(somatic)}")
+println(f"Shared across tumors: {len(shared_tumor)}")
+println(f"\nTop somatic candidates:")
 somatic
   |> sort_by(|v| -v.n_samples)
   |> take(10)

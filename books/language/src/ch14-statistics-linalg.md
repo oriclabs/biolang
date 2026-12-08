@@ -593,7 +593,7 @@ let departures = range(0, len(hwe_results))
   |> map(|i| {...hwe_results[i], q_value: q_vals[i]})
   |> filter(|r| r.q_value < 0.05)
 
-print(str(len(departures)) + " loci depart from HWE (FDR < 0.05):")
+println(str(len(departures)) + " loci depart from HWE (FDR < 0.05):")
 departures |> each(|r| print("  " + r.locus + " chi2=" + str(r.chi2)
                               + " q=" + str(r.q_value)))
 ```

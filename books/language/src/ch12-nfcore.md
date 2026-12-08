@@ -259,17 +259,17 @@ let missing = schema_keys
   |> filter |k| not(contains(config_keys, k))
 
 if len(missing) > 0 then
-  print("WARNING: unset reference genome parameters:")
+  println("WARNING: unset reference genome parameters:")
   missing |>> each |k| print("  - " + k)
 else
-  print("All reference genome parameters are covered.")
+  println("All reference genome parameters are covered.")
 
 # Check for keys in your config that are not in the schema (possibly deprecated)
 let extra = config_keys
   |> filter |k| not(contains(schema_keys, k))
 
 if len(extra) > 0 then
-  print("WARNING: config keys not in current schema (possibly deprecated):")
+  println("WARNING: config keys not in current schema (possibly deprecated):")
   extra |>> each |k| print("  - " + k)
 ```
 

@@ -42,7 +42,7 @@ sql(db, "INSERT INTO qc VALUES (?, ?, ?, ?)",
 
 # Query — returns a Table
 let results = sql(db, "SELECT * FROM qc WHERE pass_rate > ?", [95.0])
-print(results)
+println(results)
 ```
 
 Since `sql()` returns a standard BioLang Table, you can pipe it directly:
@@ -120,8 +120,8 @@ pipeline sample_qc(sample_id, fastq_path) {
 let low_quality = sql(db,
   "SELECT sample, rate FROM qc WHERE rate < ? ORDER BY rate",
   [95.0])
-print("Samples below 95% pass rate:")
-print(low_quality)
+println("Samples below 95% pass rate:")
+println(low_quality)
 ```
 
 ### SQLite Builtins Summary

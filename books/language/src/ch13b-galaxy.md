@@ -153,24 +153,24 @@ that prints details from each registry side by side.
 let tools = ["samtools", "bcftools", "hisat2", "salmon"]
 
 tools |> each(|name| {
-  print("--- " + name + " ---")
+  println("--- " + name + " ---")
 
   let gx = galaxy_search(name, 3)
   let bc = biocontainers_search(name, 3)
 
   if len(gx) > 0 then
-    print("  Galaxy: " + gx[0].name + " by " + gx[0].owner
+    println("  Galaxy: " + gx[0].name + " by " + gx[0].owner
           + " (" + str(gx[0].downloads) + " downloads)")
   else
-    print("  Galaxy: not found")
+    println("  Galaxy: not found")
 
   if len(bc) > 0 then
-    print("  BioContainers: " + bc[0].name
+    println("  BioContainers: " + bc[0].name
           + " (latest: " + bc[0].latest_version + ")")
   else
-    print("  BioContainers: not found")
+    println("  BioContainers: not found")
 
-  print("")
+  println("")
 })
 ```
 

@@ -123,15 +123,15 @@ let info = biocontainers_info("samtools")
 #   ]
 # }
 
-print(info.name + " by " + info.organization)
-print(str(len(info.versions)) + " versions available")
+println(info.name + " by " + info.organization)
+println(str(len(info.versions)) + " versions available")
 
 # List the 5 most recent versions
 info.versions
   |> take(5)
   |> each(|v| {
     let image = v.images |> first()
-    print("  " + v.version + " (" + image.registry + ", "
+    println("  " + v.version + " (" + image.registry + ", "
           + str(image.size / 1000000) + " MB)")
   })
 ```
@@ -246,8 +246,8 @@ Here we explore the methylation analysis landscape.
 # What methylation tools exist in BioContainers?
 let methyl_tools = biocontainers_search("methylation", 50)
 
-print(str(len(methyl_tools)) + " methylation-related tools found")
-print("")
+println(str(len(methyl_tools)) + " methylation-related tools found")
+println("")
 
 # Search hits carry no versions, so fetch the detail for each one
 let methyl_tools = methyl_tools |> map(|t| biocontainers_info(t.name))
@@ -260,32 +260,32 @@ let mature = methyl_tools
 let new_tools = methyl_tools
   |> filter(|t| t.version_count < 3)
 
-print("Mature tools (" + str(len(mature)) + "):")
+println("Mature tools (" + str(len(mature)) + "):")
 mature |> each(|t| {
-  print("  " + t.name + " - " + str(t.version_count) + " versions"
+  println("  " + t.name + " - " + str(t.version_count) + " versions"
         + " (latest: " + t.latest_version + ")")
-  print("    " + t.description)
+  println("    " + t.description)
 })
 
-print("")
-print("Newer tools (" + str(len(new_tools)) + "):")
+println("")
+println("Newer tools (" + str(len(new_tools)) + "):")
 new_tools |> take(10) |> each(|t| {
-  print("  " + t.name + " - " + t.latest_version)
+  println("  " + t.name + " - " + t.latest_version)
 })
 
 # Deep dive into the top candidate
 let bismark = biocontainers_info("bismark")
-print("")
-print("Bismark detail:")
-print("  " + bismark.description)
-print("  " + str(len(bismark.versions)) + " releases")
-print("  Aliases: " + join(bismark.aliases, ", "))
+println("")
+println("Bismark detail:")
+println("  " + bismark.description)
+println("  " + str(len(bismark.versions)) + " releases")
+println("  Aliases: " + join(bismark.aliases, ", "))
 
 # Check image sizes across versions
 bismark.versions |> take(5) |> each(|v| {
   let docker = v.images |> filter(|img| img.type == "Docker") |> first()
   if docker != nil then
-    print("  " + v.version + ": " + str(docker.size / 1000000) + " MB")
+    println("  " + v.version + ": " + str(docker.size / 1000000) + " MB")
 })
 ```
 
@@ -338,36 +338,36 @@ let audit = pinned |> map(|entry| {
 })
 
 # Report
-print("Pipeline Container Audit")
-print("========================")
+println("Pipeline Container Audit")
+println("========================")
 
 let missing = audit |> filter(|a| not a.exists)
 let outdated = audit |> filter(|a| a.exists and not a.is_latest)
 let current = audit |> filter(|a| a.is_latest)
 
 if len(missing) > 0 then {
-  print("")
-  print("MISSING (pinned version no longer in registry):")
+  println("")
+  println("MISSING (pinned version no longer in registry):")
   missing |> each(|a| print("  " + a.tool + " " + a.pinned
                              + " => latest: " + a.latest))
 }
 
 if len(outdated) > 0 then {
-  print("")
-  print("OUTDATED:")
+  println("")
+  println("OUTDATED:")
   outdated |> each(|a| print("  " + a.tool + " " + a.pinned
                               + " => " + a.latest
                               + " (" + str(a.versions_behind) + " versions behind)"))
 }
 
 if len(current) > 0 then {
-  print("")
-  print("CURRENT:")
+  println("")
+  println("CURRENT:")
   current |> each(|a| print("  " + a.tool + " " + a.pinned))
 }
 
-print("")
-print(str(len(current)) + " current, "
+println("")
+println(str(len(current)) + " current, "
       + str(len(outdated)) + " outdated, "
       + str(len(missing)) + " missing")
 

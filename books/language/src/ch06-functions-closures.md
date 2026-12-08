@@ -295,7 +295,7 @@ fn score_sequence_kmers(seq, k: 21) {
 }
 
 let result = score_sequence_kmers(dna"ATCGATCGCCCCGGGGATATATATCGCGCGATCG")
-print(f"K-mers: {result.n_kmers}, Mean GC: {result.mean_gc:.3f}")
+println(f"K-mers: {result.n_kmers}, Mean GC: {result.mean_gc:.3f}")
 ```
 
 ## Example: Reusable QC Filter Factory
@@ -322,8 +322,8 @@ let amp_filter = make_qc_filter(min_qual: 30, min_len: 100, max_n_frac: 0.01)
 let wgs_reads = read_fastq("data/reads.fastq") |> filter(wgs_filter)
 let amp_reads = read_fastq("data/reads.fastq") |> filter(amp_filter)
 
-print("WGS passing: " + str(len(wgs_reads)))
-print("Amplicon passing: " + str(len(amp_reads)))
+println("WGS passing: " + str(len(wgs_reads)))
+println("Amplicon passing: " + str(len(amp_reads)))
 ```
 
 ## Example: Recursive Phylogenetic Tree Traversal

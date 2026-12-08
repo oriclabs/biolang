@@ -348,7 +348,7 @@ for (tx_id, exons) in cds_features {
 }
 
 write_fasta(cds_records, "coding_sequences.fasta")
-print("Extracted " + str(len(cds_records)) + " coding sequences")
+println("Extracted " + str(len(cds_records)) + " coding sequences")
 ```
 
 ## Example: Filter VCF by Quality and Write Passing Variants
@@ -380,19 +380,19 @@ let failing = results |> filter(|v| !v.qc_pass)
 write_vcf(passing, "filtered_PASS.vcf")
 write_vcf(failing, "filtered_FAIL.vcf")
 
-print("Total: " + str(len(results)))
-print("PASS: " + str(len(passing)))
-print("FAIL: " + str(len(failing)))
+println("Total: " + str(len(results)))
+println("PASS: " + str(len(passing)))
+println("FAIL: " + str(len(failing)))
 
 # Summarise failure reasons
 let low_qual = failing |> filter(|v| v.qual < 30.0) |> len()
 let low_depth = failing |> filter(|v| v.depth < 10) |> len()
 let low_mq = failing |> filter(|v| v.map_qual < 40.0) |> len()
 
-print("Reasons (not mutually exclusive):")
-print("  Low QUAL (<30): " + str(low_qual))
-print("  Low depth (<10): " + str(low_depth))
-print("  Low MQ (<40): " + str(low_mq))
+println("Reasons (not mutually exclusive):")
+println("  Low QUAL (<30): " + str(low_qual))
+println("  Low depth (<10): " + str(low_depth))
+println("  Low MQ (<40): " + str(low_mq))
 ```
 
 ## Example: Merge BED Files and Compute Coverage
@@ -412,11 +412,11 @@ let bed_files = [
 let all_regions = bed_files
     |> flat_map(|path| {
         let regions = read_bed(path)
-        print("Loaded " + str(len(regions)) + " regions from " + path)
+        println("Loaded " + str(len(regions)) + " regions from " + path)
         regions
     })
 
-print("Total regions before merge: " + str(len(all_regions)))
+println("Total regions before merge: " + str(len(all_regions)))
 
 # Sort by chromosome and start position
 let sorted = all_regions
@@ -449,16 +449,16 @@ fn merge_intervals(intervals) {
 }
 
 let merged = merge_intervals(sorted)
-print("Regions after merge: " + str(len(merged)))
+println("Regions after merge: " + str(len(merged)))
 
 let total_bp = merged |> map(|r| r.end - r.start) |> reduce(0, |a, b| a + b)
-print("Total coverage: " + str(total_bp) + " bp (" + str(round(total_bp / 1e6, 2)) + " Mb)")
+println("Total coverage: " + str(total_bp) + " bp (" + str(round(total_bp / 1e6, 2)) + " Mb)")
 
 # Per-chromosome summary
 let by_chrom = merged |> group_by("chrom")
 for (chrom, regions) in by_chrom |> sort(|a, b| compare(a.0, b.0)) {
     let bp = regions |> map(|r| r.end - r.start) |> reduce(0, |a, b| a + b)
-    print("  " + chrom + ": " + str(len(regions)) + " regions, " + str(bp) + " bp")
+    println("  " + chrom + ": " + str(len(regions)) + " regions, " + str(bp) + " bp")
 }
 
 # Write merged BED

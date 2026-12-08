@@ -147,7 +147,7 @@ let annotation = {
   chrom: "chr7"
 }
 
-print(annotation."Gene Ontology")   # => "GO:0005524"
+println(annotation."Gene Ontology")   # => "GO:0005524"
 ```
 
 ### Record Spread

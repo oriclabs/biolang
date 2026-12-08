@@ -147,7 +147,7 @@ fn fetch_with_backoff(url, max_attempts: 5) {
                 error("All " + str(max_attempts) + " attempts failed: " + e)
             }
             let wait = 1000 * pow(2, attempt - 1)  # 1s, 2s, 4s, 8s, 16s
-            print("Attempt " + str(attempt) + " failed, retrying in " + str(wait) + "ms")
+            println("Attempt " + str(attempt) + " failed, retrying in " + str(wait) + "ms")
             sleep(wait)
         }
     }
@@ -353,7 +353,7 @@ fn fetch_gene_summaries(gene_ids) {
             }
             result
         } catch e {
-            print("Failed to fetch gene " + str(id) + ": " + e)
+            println("Failed to fetch gene " + str(id) + ": " + e)
             {gene_id: id, name: "unknown", description: "fetch_failed"}
         }
 
@@ -369,7 +369,7 @@ let gene_ids = [672, 675, 7157, 4609]  # BRCA1, BRCA2, TP53, MYC
 let summaries = fetch_gene_summaries(gene_ids)
 
 for s in summaries {
-    print(str(s.gene_id ?? s.uid) + ": " + (s.name ?? "unknown") + " - " + (s.description ?? "N/A"))
+    println(str(s.gene_id ?? s.uid) + ": " + (s.name ?? "unknown") + " - " + (s.description ?? "N/A"))
 }
 ```
 
@@ -411,10 +411,10 @@ let pathogenic = annotated
                || v.clinical_significance == "Likely_pathogenic")
     |> filter(|v| v.review_status != "no_assertion")
 
-print("Pathogenic/likely pathogenic variants: " + str(len(pathogenic)))
+println("Pathogenic/likely pathogenic variants: " + str(len(pathogenic)))
 
 for v in pathogenic |> take(10) {
-    print(v.gene + " " + v.chrom + ":" + str(v.pos)
+    println(v.gene + " " + v.chrom + ":" + str(v.pos)
         + " " + v.ref + ">" + v.alt
         + " AF=" + str(v.allele_frequency))
 }
