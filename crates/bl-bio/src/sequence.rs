@@ -903,9 +903,33 @@ fn builtin_trim_reads(path: &str, output: &str, opts: &RecordMap) -> Result<Valu
 
 // ── Adapter trimming ────────────────────────────────────────────────
 
-/// Find the longest overlap between an adapter prefix and a read suffix.
-/// Returns the position in the read where the adapter match starts, or None.
+/// Where a 3' adapter starts in a read, or None.
+///
+/// The adapter is either all there, followed by more bases when the insert is
+/// shorter than the read (read-through), or cut off by the end of the read,
+/// leaving only its first bases. The whole adapter is looked for first, at
+/// the earliest place it occurs, with about one mismatch in ten (at least
+/// one) allowed; then the longest of its prefixes, at least `min_overlap`
+/// long, that ends the read, with one mismatch. Requiring the whole adapter
+/// anywhere but the end keeps chance matches rare: a 12-base adapter turns up
+/// by chance in about 3 reads in 10,000.
 fn find_adapter_overlap(read: &[u8], adapter: &[u8], min_overlap: usize) -> Option<usize> {
+    let mismatches = |at: usize, len: usize| {
+        read[at..at + len]
+            .iter()
+            .zip(&adapter[..len])
+            .filter(|(a, b)| !a.eq_ignore_ascii_case(b))
+            .count()
+    };
+    if !adapter.is_empty() && read.len() >= adapter.len() {
+        let allowed = (adapter.len() / 10).max(1);
+        if let Some(start) =
+            (0..=read.len() - adapter.len()).find(|&at| mismatches(at, adapter.len()) <= allowed)
+        {
+            return Some(start);
+        }
+    }
+
     let max_overlap = read.len().min(adapter.len());
     if max_overlap < min_overlap {
         return None;
@@ -1021,20 +1045,17 @@ const KNOWN_ADAPTERS: &[(&str, &str)] = &[
 ];
 
 /// detect_adapters(fastq_path)
-/// Auto-detect adapters from overrepresented suffixes.
+/// Count the reads, of the first 100,000, that hold each known adapter, found
+/// as trim_adapters finds it.
 fn builtin_detect_adapters(path: &str) -> Result<Value> {
     let max_reads: usize = 100_000;
-    let suffix_len: usize = 12;
-    let check_tail: usize = 20;
+    let min_overlap: usize = 8;
 
     let reader_buf = open_fastq_reader(path)?;
     let mut reader = noodles_fastq::io::Reader::new(reader_buf);
 
     let mut total_reads: usize = 0;
-    // Count how many reads contain each known adapter in their last `check_tail` bases
     let mut adapter_counts: Vec<usize> = vec![0; KNOWN_ADAPTERS.len()];
-    // Track 12-mer suffix frequencies
-    let mut suffix_counts: HashMap<Vec<u8>, usize> = HashMap::new();
 
     let mut record = noodles_fastq::Record::default();
     loop {
@@ -1050,34 +1071,9 @@ fn builtin_detect_adapters(path: &str) -> Result<Value> {
         let seq = record.sequence();
         total_reads += 1;
 
-        // Extract last `suffix_len` bases
-        if seq.len() >= suffix_len {
-            let suffix = &seq[seq.len() - suffix_len..];
-            *suffix_counts.entry(suffix.to_vec()).or_insert(0) += 1;
-        }
-
-        // Check known adapters in the tail of the read
-        if seq.len() >= check_tail {
-            let tail = &seq[seq.len() - check_tail..];
-            for (i, (adapter_seq, _)) in KNOWN_ADAPTERS.iter().enumerate() {
-                let adapter_bytes = adapter_seq.as_bytes();
-                // Check if adapter prefix appears in tail
-                let min_check = adapter_bytes.len().min(tail.len());
-                for start in 0..tail.len() {
-                    let remaining = tail.len() - start;
-                    let check_len = min_check.min(remaining);
-                    if check_len >= 8 {
-                        let mismatches: usize = tail[start..start + check_len]
-                            .iter()
-                            .zip(&adapter_bytes[..check_len])
-                            .filter(|(a, b)| !a.eq_ignore_ascii_case(b))
-                            .count();
-                        if mismatches <= 1 {
-                            adapter_counts[i] += 1;
-                            break;
-                        }
-                    }
-                }
+        for (i, (adapter_seq, _)) in KNOWN_ADAPTERS.iter().enumerate() {
+            if find_adapter_overlap(seq, adapter_seq.as_bytes(), min_overlap).is_some() {
+                adapter_counts[i] += 1;
             }
         }
     }

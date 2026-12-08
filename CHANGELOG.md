@@ -200,6 +200,12 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **`trim_adapters` and `detect_adapters` find an adapter followed by more bases.** When
+  the insert is shorter than the read, the adapter sits inside the read, followed by
+  whatever the sequencer read next. Both looked only for an adapter running off the end
+  of the read, so they missed these reads entirely. The whole adapter is now looked for
+  anywhere in the read (with about one mismatch in ten), then a partial one at the end
+  as before, and `detect_adapters` finds adapters exactly as `trim_adapters` does.
 - **`{n:03}` in an f-string pads with zeros**, as in Python: `f"{7:03}"` is `007` and
   `f"{-7:04}"` is `-007`. The `0` was read as part of the width and the value padded
   with spaces, so a script naming reads `read_{i:03}` wrote `read_  7`; a FASTQ id ends
