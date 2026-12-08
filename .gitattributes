@@ -20,3 +20,8 @@ Dockerfile text eol=lf
 crates/bl-bio/tests/fixtures/** -text
 *.h5ad binary
 *.h5 binary
+
+# R reads these Makefiles with GNU make, where a line-continuing backslash
+# followed by a carriage return is not a continuation.
+crates/bl-r/src/Makevars text eol=lf
+crates/bl-r/src/Makevars.win text eol=lf
