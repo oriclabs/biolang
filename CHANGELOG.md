@@ -11,6 +11,14 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **A C interface for SDKs** (`crates/bl-ffi`, `include/biolang.h`). Programs in C#,
+  Dart, Go, Swift or any language that calls C can open sessions, run BioLang, call
+  builtins and session functions, read and set variables, and stream what is printed.
+  Values cross as JSON, with tags for sequences, tables, sets, matrices and NaN, so
+  they convert both ways without loss. Sessions are numbers rather than pointers, values
+  are copied, panics stop at the boundary, and bad input is an error rather than a
+  crash. `sdk/conformance/cases.json` holds the cases every SDK must pass. The first
+  SDK is .NET (`sdk/dotnet`), with a conformance runner and a sample.
 - **JavaScript spellings.** Arrow functions are another way to write a closure:
   `xs |> map(x => x * 2)`, `(a, b) => a + b`, `() => 1`, with defaults, `...rest`
   and a block body in braces. `[1, ...xs, 4]` spreads a List, Set or Range into a list

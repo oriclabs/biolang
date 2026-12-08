@@ -1,0 +1,101 @@
+{
+  "about": "Cases every BioLang SDK runs through its own binding to the C interface. Each case opens a session and runs its steps in order. A step is one of eval (source), call (function and args), set (name and value) or get (name), with what the result must show: ok, and when given, value (as wire JSON, compared as JSON), output (exact), error_kind, error_contains.",
+  "interface_version": 1,
+  "cases": [
+    {
+      "name": "an Int stays an Int",
+      "steps": [{"eval": "1 + 2", "expect": {"ok": true, "value": 3}}]
+    },
+    {
+      "name": "division gives a Float",
+      "steps": [{"eval": "10 / 4", "expect": {"ok": true, "value": 2.5}}]
+    },
+    {
+      "name": "a whole Float stays a Float",
+      "steps": [{"eval": "2.0 * 3", "expect": {"ok": true, "value": 6.0}}]
+    },
+    {
+      "name": "printing comes back as output",
+      "steps": [
+        {"eval": "println(\"hello\")\nprint(\"no newline\")", "expect": {"ok": true, "value": null, "output": "hello\nno newline"}}
+      ]
+    },
+    {
+      "name": "a DNA value crosses tagged",
+      "steps": [{"eval": "dna\"ATGC\" |> reverse_complement()", "expect": {"ok": true, "value": {"$dna": "GCAT"}}}]
+    },
+    {
+      "name": "a record crosses as an object",
+      "steps": [{"eval": "{gene: \"TP53\", score: 0.5, hits: [1, 2]}", "expect": {"ok": true, "value": {"gene": "TP53", "score": 0.5, "hits": [1, 2]}}}]
+    },
+    {
+      "name": "a table crosses with its columns and rows",
+      "steps": [
+        {"eval": "table({gene: [\"TP53\", \"MYC\"], n: [1, 2]})", "expect": {"ok": true, "value": {"$table": {"columns": ["gene", "n"], "rows": [["TP53", 1], ["MYC", 2]]}}}}
+      ]
+    },
+    {
+      "name": "a builtin is called with wire arguments",
+      "steps": [
+        {"call": "reverse_complement", "args": [{"$dna": "AACG"}], "expect": {"ok": true, "value": {"$dna": "CGTT"}}},
+        {"call": "gc_content", "args": [{"$dna": "GGCA"}], "expect": {"ok": true, "value": 0.75}},
+        {"call": "mean", "args": [[1, 2, 3, 4]], "expect": {"ok": true, "value": 2.5}}
+      ]
+    },
+    {
+      "name": "a function the session defined can be called",
+      "steps": [
+        {"eval": "fn double(x) { x * 2 }", "expect": {"ok": true}},
+        {"call": "double", "args": [21], "expect": {"ok": true, "value": 42}}
+      ]
+    },
+    {
+      "name": "variables are set and read",
+      "steps": [
+        {"set": "samples", "value": {"$set": ["s1", "s2", "s1"]}, "expect": {"ok": true, "value": null}},
+        {"eval": "len(samples)", "expect": {"ok": true, "value": 2}},
+        {"get": "samples", "expect": {"ok": true, "value": {"$set": ["s1", "s2"]}}}
+      ]
+    },
+    {
+      "name": "a session keeps its variables between calls",
+      "steps": [
+        {"eval": "let total = 10", "expect": {"ok": true}},
+        {"eval": "total + 5", "expect": {"ok": true, "value": 15}}
+      ]
+    },
+    {
+      "name": "an undefined name is an error, not a crash",
+      "steps": [
+        {"eval": "undefined_thing + 1", "expect": {"ok": false, "error_kind": "NameError", "error_contains": "undefined_thing"}},
+        {"eval": "1 + 1", "expect": {"ok": true, "value": 2}}
+      ]
+    },
+    {
+      "name": "a syntax error is an error",
+      "steps": [{"eval": "let = 3", "expect": {"ok": false}}]
+    },
+    {
+      "name": "output printed before an error still comes back",
+      "steps": [
+        {"eval": "println(\"before\")\nnope()", "expect": {"ok": false, "output": "before\n", "error_kind": "NameError"}}
+      ]
+    },
+    {
+      "name": "an unknown function is an error",
+      "steps": [{"call": "no_such_function", "args": [], "expect": {"ok": false, "error_contains": "no_such_function"}}]
+    },
+    {
+      "name": "malformed wire values are refused",
+      "steps": [
+        {"call": "len", "args": [{"$dan": "A"}], "expect": {"ok": false, "error_kind": "ArgumentError", "error_contains": "unknown tag"}},
+        {"set": "x", "value": {"$dna": "ACGT", "extra": 1}, "expect": {"ok": false, "error_kind": "ArgumentError"}},
+        {"set": "not a name", "value": 1, "expect": {"ok": false, "error_kind": "ArgumentError"}}
+      ]
+    },
+    {
+      "name": "an undefined variable cannot be read",
+      "steps": [{"get": "never_set", "expect": {"ok": false, "error_kind": "NameError"}}]
+    }
+  ]
+}
