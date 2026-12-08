@@ -21,6 +21,7 @@ members = [
     "crates/bl-refs",
     "crates/bl-wasm",
     "crates/bl-convert",
+    "crates/bl-embed",
     "crates/bl-ffi",
 ]
 

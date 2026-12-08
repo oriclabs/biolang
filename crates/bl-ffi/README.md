@@ -35,6 +35,7 @@ JavaScript already has `bl-wasm` and the npm package.
 | `bl_call(s, name, args_json)` | call a builtin or a session's function with wire values |
 | `bl_get(s, name)` / `bl_set(s, name, value_json)` | read or define a variable |
 | `bl_session_set_output(s, callback, context)` | stream what the session prints |
+| `bl_session_interrupt(s)` | stop the running call, from any thread |
 | `bl_string_free(text)` | free a string the library returned |
 
 Every call returns JSON:
@@ -71,7 +72,11 @@ behaviour:
   freed memory, and closing twice is harmless.
 - **Values are copied, never shared.** The host never holds a pointer into
   the engine, so nothing it does can corrupt the engine's data.
-- **Each session has a lock.** Threads sharing a session take turns.
+- **Each session runs on its own thread** (`crates/bl-embed`), with the
+  256 MB stack `bl run` gives the interpreter. Calls from several host
+  threads take turns, and a deep recursion is an error rather than an
+  overflow of the host's 1 MB stack that would end the host's process. The
+  host's thread only waits, so another thread can interrupt the call.
 - **Panics stop at the boundary.** Every entry point catches them and returns
   them as errors; unwinding into C would be undefined behaviour.
 - **Inputs are checked.** A null pointer or text that is not UTF-8 is an
@@ -82,7 +87,9 @@ behaviour:
 
 All of the `unsafe` code is in `src/lib.rs`. `tests/c_interface.rs` calls the
 exported functions as C does, including with null pointers, invalid UTF-8,
-closed sessions and eight threads sharing one session.
+closed sessions, eight threads sharing one session, a deep recursion on a
+1 MB thread, and an interrupt from another thread. Sequences sent in are
+checked as `dna()`, `rna()` and `protein()` check them.
 
 The fully safe alternatives each cost something: the engine compiled to
 WebAssembly and run inside the host (wazero for Go, Wasmtime for .NET) is
@@ -103,8 +110,9 @@ the cases.
 
 | SDK | State | Where |
 |---|---|---|
-| .NET (C#, F#; .NET MAUI for iOS and Android) | first one: sessions, eval, call, get/set, output, errors | `sdk/dotnet` |
-| Python (PyO3), R (extendr) | designed, not started | |
+| .NET (C#, F#; .NET MAUI for iOS and Android) | sessions, eval, call, get/set, output, errors, cancellation | `sdk/dotnet` |
+| Python (PyO3) | Python values in and out, pandas/polars/Arrow tables, NumPy, Ctrl-C | `crates/bl-py` |
+| R (extendr) | next | |
 | Dart / Flutter | after .NET, through `dart:ffi` | |
 | Go | last; cgo, or WebAssembly through wazero without cgo | |
 
@@ -116,7 +124,8 @@ dotnet run --project sdk/dotnet/BioLang.Conformance -- sdk/conformance/cases.jso
 dotnet run --project sdk/dotnet/samples/Hello -- target/debug/biolang.dll
 ```
 
-(`libbiolang.so` on Linux, `libbiolang.dylib` on macOS.)
+(`libbiolang.so` on Linux, `libbiolang.dylib` on macOS.) CI runs both
+runners and the Python tests in the `sdks` job.
 
 ## Still to do for mobile
 

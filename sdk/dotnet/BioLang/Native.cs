@@ -29,6 +29,9 @@ internal static partial class Native
     [LibraryImport(Library, EntryPoint = "bl_session_set_output")]
     internal static partial int SessionSetOutput(ulong session, IntPtr callback, IntPtr context);
 
+    [LibraryImport(Library, EntryPoint = "bl_session_interrupt")]
+    internal static partial int SessionInterrupt(ulong session);
+
     [LibraryImport(Library, EntryPoint = "bl_eval", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial IntPtr Eval(ulong session, string source);
 

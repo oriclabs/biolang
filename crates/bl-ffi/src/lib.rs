@@ -9,8 +9,9 @@
 //!   stale or invented session is an error; it cannot reach freed memory.
 //! - Values cross as JSON text (see [`wire`]), copied both ways, so the host
 //!   never holds a pointer into the engine's memory.
-//! - Each session has its own lock: two threads calling one session take
-//!   turns instead of racing.
+//! - Each session's interpreter runs on a thread of its own ([`bl_embed`]),
+//!   with the stack `bl run` has: calls from several host threads take turns,
+//!   and a deep recursion cannot overflow the host's stack.
 //! - Every entry point catches panics, which must not unwind into C, and
 //!   returns them as errors.
 //! - Null pointers and text that is not UTF-8 are errors.
@@ -26,6 +27,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use bl_core::value::Value;
+use bl_embed::{Engine, Failure};
 use bl_runtime::Interpreter;
 use serde_json::{json, Value as Json};
 
@@ -40,8 +42,9 @@ struct OutputCallback {
     context: *mut c_void,
 }
 
-// SAFETY: the callback is only called on the thread that made the call it
-// belongs to, while that call runs; the header asks the host for a context
+// SAFETY: the callback is called on the session's engine thread, only while
+// a call the host made is running and the host waits for it; the header asks
+// the host for a function safe to call from another thread and a context
 // that stays valid while the callback is set.
 unsafe impl Send for OutputCallback {}
 unsafe impl Sync for OutputCallback {}
@@ -57,21 +60,25 @@ impl OutputCallback {
 }
 
 struct Session {
-    interpreter: Interpreter,
-    output: Option<OutputCallback>,
+    engine: Engine,
+    output: Mutex<Option<OutputCallback>>,
 }
 
-type Registry = Mutex<HashMap<u64, Arc<Mutex<Session>>>>;
+type Registry = Mutex<HashMap<u64, Arc<Session>>>;
 
 fn registry() -> &'static Registry {
     static SESSIONS: OnceLock<Registry> = OnceLock::new();
     SESSIONS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-fn session(id: u64) -> Result<Arc<Mutex<Session>>, String> {
-    registry()
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex
         .lock()
-        .map_err(|_| "the session registry is unusable after a panic".to_string())?
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+fn session(id: u64) -> Result<Arc<Session>, String> {
+    lock(registry())
         .get(&id)
         .cloned()
         .ok_or_else(|| format!("there is no open session {id}"))
@@ -103,178 +110,135 @@ fn failure(kind: &str, message: impl Into<String>, output: String) -> Json {
     json!({"ok": false, "error": {"kind": kind, "message": message.into()}, "output": output})
 }
 
-/// Runs `body` with the session's printing captured, and returns the result
-/// JSON. A panic anywhere inside becomes an error.
+/// Runs `body` on the session's engine thread with its printing captured or
+/// streamed, and returns the result JSON. A panic anywhere becomes an error.
 fn with_session(
     id: u64,
-    body: impl FnOnce(&mut Interpreter) -> Result<Value, (String, String)>,
+    body: impl FnOnce(&mut Interpreter) -> Result<Value, Failure> + Send + 'static,
 ) -> Json {
     let outcome = catch_unwind(AssertUnwindSafe(|| {
-        let shared = match session(id) {
-            Ok(shared) => shared,
+        let session = match session(id) {
+            Ok(session) => session,
             Err(message) => return failure("SessionError", message, String::new()),
         };
-        // A panic in an earlier call poisons the lock; the session is still
-        // whole (every call ends here or in the catch below), so carry on.
-        let mut guard = shared
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let session = &mut *guard;
-
-        let collected = Arc::new(Mutex::new(String::new()));
-        match session.output {
-            Some(callback) => {
-                bl_runtime::builtins::set_output_sink(Some(Arc::new(move |text: &str| {
-                    callback.send(text)
-                })))
-            }
-            None => bl_runtime::builtins::set_output_buffer(Some(collected.clone())),
-        }
-        let warnings = collected.clone();
-        let callback = session.output;
-        bl_core::warnings::set_sink(Some(Arc::new(move |message: &str| {
-            let line = format!("Warning: {message}\n");
-            match callback {
-                Some(callback) => callback.send(&line),
+        let callback = *lock(&session.output);
+        let ran = session.engine.run(move |interpreter| {
+            // Every call sets both, so nothing a failed call left behind lasts.
+            let collected = Arc::new(Mutex::new(String::new()));
+            let printed: bl_embed::Sink = match callback {
+                Some(callback) => Arc::new(move |text: &str| callback.send(text)),
                 None => {
-                    if let Ok(mut out) = warnings.lock() {
-                        out.push_str(&line);
-                    }
+                    let collected = collected.clone();
+                    Arc::new(move |text: &str| lock(&collected).push_str(text))
                 }
+            };
+            let warned = printed.clone();
+            bl_runtime::builtins::set_output_sink(Some(printed));
+            bl_core::warnings::set_sink(Some(Arc::new(move |message: &str| {
+                warned(&format!("Warning: {message}\n"))
+            })));
+            let result = body(interpreter);
+            bl_runtime::builtins::set_output_sink(None);
+            bl_core::warnings::set_sink(None);
+            let output = lock(&collected).clone();
+            (result, output)
+        });
+        match ran {
+            Ok((Ok(value), output)) => {
+                json!({"ok": true, "value": wire::encode(&value), "output": output})
             }
-        })));
-
-        let result = body(&mut session.interpreter);
-
-        bl_runtime::builtins::set_output_sink(None);
-        bl_runtime::builtins::set_output_buffer(None);
-        bl_core::warnings::set_sink(None);
-        let output = collected.lock().map(|s| s.clone()).unwrap_or_default();
-        match result {
-            Ok(value) => json!({"ok": true, "value": wire::encode(&value), "output": output}),
-            Err((kind, message)) => failure(&kind, message, output),
+            Ok((Err(error), output)) => failure(&error.kind, error.message, output),
+            Err(error) => failure(&error.kind, error.message, String::new()),
         }
     }));
-    outcome.unwrap_or_else(|panic| {
-        bl_runtime::builtins::set_output_sink(None);
-        bl_runtime::builtins::set_output_buffer(None);
-        bl_core::warnings::set_sink(None);
-        let message = panic
-            .downcast_ref::<&str>()
-            .map(|s| s.to_string())
-            .or_else(|| panic.downcast_ref::<String>().cloned())
-            .unwrap_or_else(|| "the engine panicked".into());
-        failure("Panic", message, String::new())
-    })
-}
-
-fn engine_error(error: bl_core::error::BioLangError, source: Option<&str>) -> (String, String) {
-    let message = match source {
-        Some(source) => error.format_with_source(source),
-        None => error.message.clone(),
-    };
-    (format!("{:?}", error.kind), message)
+    outcome.unwrap_or_else(|_| failure("Panic", "the C interface panicked", String::new()))
 }
 
 /// Runs BioLang source in a session.
 pub fn eval(id: u64, source: &str) -> Json {
-    with_session(id, |interpreter| {
-        let tokens = bl_lexer::Lexer::new(source)
-            .tokenize()
-            .map_err(|e| engine_error(e, Some(source)))?;
-        let parsed = bl_parser::Parser::new(tokens)
-            .parse()
-            .map_err(|e| engine_error(e, Some(source)))?;
-        if let Some(error) = parsed.errors.into_iter().next() {
-            return Err(engine_error(error, Some(source)));
-        }
-        interpreter
-            .run(&parsed.program)
-            .map_err(|e| engine_error(e, Some(source)))
+    let source = source.to_string();
+    with_session(id, move |interpreter| {
+        bl_embed::eval_source(interpreter, &source)
     })
 }
 
 /// Calls a function, a builtin or one the session defined, with arguments
 /// given as a JSON array of wire values.
 pub fn call(id: u64, name: &str, arguments: &str) -> Json {
-    with_session(id, |interpreter| {
-        let arguments = match decode_text(arguments)? {
-            Value::List(items) => items.as_ref().clone(),
-            _ => {
-                return Err((
-                    "ArgumentError".into(),
-                    "the arguments are a JSON array".into(),
-                ))
-            }
-        };
-        interpreter
-            .call_named_value(name, arguments)
-            .map_err(|e| engine_error(e, None))
+    let arguments = match decode_text(arguments) {
+        Ok(Value::List(items)) => items.as_ref().clone(),
+        Ok(_) => {
+            return failure(
+                "ArgumentError",
+                "the arguments are a JSON array",
+                String::new(),
+            )
+        }
+        Err(error) => return failure(&error.kind, error.message, String::new()),
+    };
+    let name = name.to_string();
+    with_session(id, move |interpreter| {
+        bl_embed::call_function(interpreter, &name, arguments)
     })
 }
 
 /// A session variable's value.
 pub fn get(id: u64, name: &str) -> Json {
-    with_session(id, |interpreter| {
-        interpreter
-            .env()
-            .lookup(name)
-            .cloned()
-            .ok_or_else(|| ("NameError".into(), format!("undefined variable '{name}'")))
+    let name = name.to_string();
+    with_session(id, move |interpreter| {
+        bl_embed::get_variable(interpreter, &name)
     })
 }
 
 /// Defines a session variable from a wire value; the result's value is nil.
 pub fn set(id: u64, name: &str, value: &str) -> Json {
-    with_session(id, |interpreter| {
-        if !is_identifier(name) {
-            return Err((
-                "ArgumentError".into(),
-                format!("'{name}' is not a variable name"),
-            ));
-        }
-        let value = decode_text(value)?;
-        interpreter.env_mut().define(name.to_string(), value);
-        Ok(Value::Nil)
+    let value = match decode_text(value) {
+        Ok(value) => value,
+        Err(error) => return failure(&error.kind, error.message, String::new()),
+    };
+    let name = name.to_string();
+    with_session(id, move |interpreter| {
+        bl_embed::set_variable(interpreter, &name, value).map(|()| Value::Nil)
     })
 }
 
-fn decode_text(text: &str) -> Result<Value, (String, String)> {
+fn decode_text(text: &str) -> Result<Value, Failure> {
     let json: Json = serde_json::from_str(text)
-        .map_err(|e| ("ArgumentError".to_string(), format!("not JSON: {e}")))?;
-    wire::decode(&json).map_err(|e| ("ArgumentError".to_string(), e))
+        .map_err(|e| Failure::new("ArgumentError", format!("not JSON: {e}")))?;
+    wire::decode(&json).map_err(|e| Failure::new("ArgumentError", e))
 }
 
-fn is_identifier(name: &str) -> bool {
-    let mut chars = name.chars();
-    chars
-        .next()
-        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
-        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
-}
-
-/// Opens a session.
+/// Opens a session; 0 if its thread could not be started.
 pub fn open() -> u64 {
     static NEXT: AtomicU64 = AtomicU64::new(1);
+    let Ok(engine) = Engine::start() else {
+        return 0;
+    };
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
     let session = Session {
-        interpreter: Interpreter::new(),
-        output: None,
+        engine,
+        output: Mutex::new(None),
     };
-    if let Ok(mut sessions) = registry().lock() {
-        sessions.insert(id, Arc::new(Mutex::new(session)));
-        id
-    } else {
-        0
-    }
+    lock(registry()).insert(id, Arc::new(session));
+    id
 }
 
-/// Closes a session; false when there was none.
+/// Closes a session; false when there was none. A call still running on it
+/// finishes first.
 pub fn close(id: u64) -> bool {
-    registry()
-        .lock()
-        .map(|mut sessions| sessions.remove(&id).is_some())
-        .unwrap_or(false)
+    let removed = lock(registry()).remove(&id);
+    removed.is_some()
+}
+
+/// Asks the session's running call to stop; false when there is no session.
+pub fn interrupt(id: u64) -> bool {
+    match session(id) {
+        Ok(session) => {
+            session.engine.interrupt();
+            true
+        }
+        Err(_) => false,
+    }
 }
 
 // ── The C interface ────────────────────────────────────────────────────────
@@ -314,22 +278,31 @@ pub extern "C" fn bl_session_close(session: u64) -> i32 {
 ///
 /// # Safety
 /// `callback`, when not null, must stay callable, and `context` valid for it,
-/// until the callback is replaced or the session closed. It is called only
-/// on the thread making a call, during that call.
+/// until the callback is replaced or the session closed. It is called on the
+/// session's engine thread, during a call, while the caller waits.
 #[no_mangle]
 pub unsafe extern "C" fn bl_session_set_output(
     session: u64,
     callback: Option<extern "C" fn(*mut c_void, *const c_char)>,
     context: *mut c_void,
 ) -> i32 {
-    let Ok(shared) = self::session(session) else {
+    let Ok(session) = self::session(session) else {
         return -1;
     };
-    let mut guard = shared
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    guard.output = callback.map(|function| OutputCallback { function, context });
+    *lock(&session.output) = callback.map(|function| OutputCallback { function, context });
     0
+}
+
+/// Asks the session's running call to stop: it fails with kind
+/// "Interrupted" at its next statement or call, and the session stays usable.
+/// Callable from any thread while another waits on the call. 0, or -1 for no
+/// session.
+#[no_mangle]
+pub extern "C" fn bl_session_interrupt(session: u64) -> i32 {
+    match catch_unwind(|| interrupt(session)) {
+        Ok(true) => 0,
+        _ => -1,
+    }
 }
 
 /// Runs BioLang source. Returns result JSON for `bl_string_free`:

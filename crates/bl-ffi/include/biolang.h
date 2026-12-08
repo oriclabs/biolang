@@ -9,8 +9,9 @@
  *   {"ok": false, "error": {"kind": "NameError", "message": "..."}, "output": "..."}
  *
  * A session is a number, not a pointer: a closed or unknown session is an
- * error, never a crash. A session may be used from any thread; calls to one
- * session take turns.
+ * error, never a crash. Each session's interpreter runs on a thread of its
+ * own with a large stack; a session may be called from any thread, and calls
+ * to one session take turns.
  */
 #ifndef BIOLANG_H
 #define BIOLANG_H
@@ -39,11 +40,19 @@ typedef void (*bl_output_fn)(void *context, const char *text);
 /*
  * Sends what the session prints to `callback` as it is printed; with a null
  * callback, it comes back in each result's "output" (the default). The
- * callback runs on the calling thread, during the call, and must not call
- * back into the session. `context` must stay valid while the callback is
- * set. 0, or -1 for no session.
+ * callback runs on the session's engine thread, during a call, while the
+ * caller waits; it must not call back into the session. `context` must stay
+ * valid while the callback is set. 0, or -1 for no session.
  */
 int32_t bl_session_set_output(uint64_t session, bl_output_fn callback, void *context);
+
+/*
+ * Asks the session's running call to stop, from any thread: the call fails
+ * with kind "Interrupted" at its next statement or function call, and the
+ * session stays usable. Does nothing when no call is running. 0, or -1 for
+ * no session.
+ */
+int32_t bl_session_interrupt(uint64_t session);
 
 /* Runs BioLang source; the value is the last expression's. */
 char *bl_eval(uint64_t session, const char *source);

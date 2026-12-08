@@ -17,8 +17,12 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Values cross as JSON, with tags for sequences, tables, sets, matrices and NaN, so
   they convert both ways without loss. Sessions are numbers rather than pointers, values
   are copied, panics stop at the boundary, and bad input is an error rather than a
-  crash. `sdk/conformance/cases.json` holds the cases every SDK must pass. The first
-  SDK is .NET (`sdk/dotnet`), with a conformance runner and a sample.
+  crash. Each session runs on a thread of its own with the stack `bl run` has
+  (`crates/bl-embed`), so a deep recursion is an error instead of a crash of the host,
+  and `bl_session_interrupt` stops a running call from another thread. Sequences sent
+  in are checked as `dna()` checks them. `sdk/conformance/cases.json` holds the cases
+  every SDK must pass. The first SDK is .NET (`sdk/dotnet`), with a conformance
+  runner, cancellation, and a sample.
 - **JavaScript spellings.** Arrow functions are another way to write a closure:
   `xs |> map(x => x * 2)`, `(a, b) => a + b`, `() => 1`, with defaults, `...rest`
   and a block body in braces. `[1, ...xs, 4]` spreads a List, Set or Range into a list

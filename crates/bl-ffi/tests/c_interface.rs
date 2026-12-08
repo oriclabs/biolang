@@ -185,3 +185,41 @@ fn printing_can_be_streamed_to_a_callback() {
     );
     bl_session_close(session);
 }
+
+#[test]
+fn a_deep_recursion_does_not_overflow_the_callers_stack() {
+    // Run on a thread with a .NET-sized stack: the engine must not use it.
+    std::thread::Builder::new()
+        .stack_size(1024 * 1024)
+        .spawn(|| {
+            let session = bl_session_open();
+            eval(
+                session,
+                "fn depth(n) { if n == 0 { 0 } else { 1 + depth(n - 1) } }",
+            );
+            let got = eval(session, "depth(590)");
+            assert_eq!(got["value"], 590, "{got}");
+            // Past the interpreter's limit it is an error, not a crash.
+            let got = eval(session, "depth(100000)");
+            assert_eq!(got["error"]["kind"], "RecursionLimit", "{got}");
+            bl_session_close(session);
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn a_running_call_can_be_interrupted() {
+    let session = bl_session_open();
+    std::thread::scope(|scope| {
+        let running = scope.spawn(|| eval(session, "let n = 0\nwhile true { n = n + 1 }"));
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        assert_eq!(biolang::bl_session_interrupt(session), 0);
+        let got = running.join().unwrap();
+        assert_eq!(got["error"]["kind"], "Interrupted", "{got}");
+    });
+    assert_eq!(eval(session, "1 + 1")["value"], 2);
+    assert_eq!(biolang::bl_session_interrupt(987_654_321), -1);
+    bl_session_close(session);
+}

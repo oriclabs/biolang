@@ -47,3 +47,8 @@ catch (BioLangException error)
 {
     Console.WriteLine($"caught {error.Kind}");
 }
+
+// A long run can be cancelled; the session stays usable.
+using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
+var stopped = await session.EvalAsync("let n = 0\nwhile true { n = n + 1 }", cancel.Token);
+Console.WriteLine($"cancelled: {stopped.ErrorKind}; next result: {session.Eval("1 + 1").ValueOrThrow()}");

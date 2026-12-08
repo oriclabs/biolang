@@ -15,11 +15,10 @@ crate-type = ["cdylib", "rlib"]
 [features]
 default = ["native"]
 # Files, network clients, SQLite, Parquet and the rest of the desktop runtime.
-native = ["bl-runtime/native"]
+native = ["bl-runtime/native", "bl-embed/native"]
 
 [dependencies]
 bl-core = { workspace = true }
-bl-lexer = { workspace = true }
-bl-parser = { workspace = true }
+bl-embed = { path = "../bl-embed", default-features = false }
 bl-runtime = { workspace = true, default-features = false, features = ["zlib"] }
 serde_json = "1"

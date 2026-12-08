@@ -1,5 +1,5 @@
 {
-  "about": "Cases every BioLang SDK runs through its own binding to the C interface. Each case opens a session and runs its steps in order. A step is one of eval (source), call (function and args), set (name and value) or get (name), with what the result must show: ok, and when given, value (as wire JSON, compared as JSON), output (exact), error_kind, error_contains.",
+  "about": "Cases every BioLang SDK runs through its own binding to the C interface. Each case opens a session and runs its steps in order. A step is one of eval (source), call (function and args), set (name and value) or get (name), with what the result must show: ok, and when given, value (as wire JSON, compared as JSON), output (exact), error_kind, error_contains. A step marked wire_only tests the JSON wire format itself; an SDK that converts to its own language's values (Python, R) skips it. Such an SDK converts the wire values in a case to its own values and back, and compares sets without regard to order.",
   "interface_version": 1,
   "cases": [
     {
@@ -88,9 +88,18 @@
     {
       "name": "malformed wire values are refused",
       "steps": [
-        {"call": "len", "args": [{"$dan": "A"}], "expect": {"ok": false, "error_kind": "ArgumentError", "error_contains": "unknown tag"}},
-        {"set": "x", "value": {"$dna": "ACGT", "extra": 1}, "expect": {"ok": false, "error_kind": "ArgumentError"}},
+        {"call": "len", "args": [{"$dan": "A"}], "wire_only": true, "expect": {"ok": false, "error_kind": "ArgumentError", "error_contains": "unknown tag"}},
+        {"set": "x", "value": {"$dna": "ACGT", "extra": 1}, "wire_only": true, "expect": {"ok": false, "error_kind": "ArgumentError"}},
         {"set": "not a name", "value": 1, "expect": {"ok": false, "error_kind": "ArgumentError"}}
+      ]
+    },
+    {
+      "name": "a sequence is held to the rules dna() and rna() apply",
+      "steps": [
+        {"call": "len", "args": [{"$dna": "ACGZ"}], "expect": {"ok": false, "error_kind": "ArgumentError", "error_contains": "'Z'"}},
+        {"call": "len", "args": [{"$rna": "ACGT"}], "expect": {"ok": false, "error_kind": "ArgumentError", "error_contains": "'T'"}},
+        {"set": "s", "value": {"$dna": "acgt"}, "expect": {"ok": true}},
+        {"get": "s", "expect": {"ok": true, "value": {"$dna": "ACGT"}}}
       ]
     },
     {

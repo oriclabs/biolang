@@ -29,7 +29,7 @@
 //! one known tag, so a typing mistake is an error rather than a record.
 
 use bl_core::matrix::Matrix;
-use bl_core::value::{BioSequence, RecordMap, Table, Value};
+use bl_core::value::{RecordMap, Table, Value};
 use serde_json::{json, Map, Value as Json};
 
 /// A value as JSON.
@@ -138,15 +138,14 @@ fn decode_tagged(tag: &str, body: &Json) -> Result<Value, String> {
             Some("-Infinity") => Value::Float(f64::NEG_INFINITY),
             _ => return Err("$float is \"NaN\", \"Infinity\" or \"-Infinity\"".into()),
         },
-        "$dna" => Value::DNA(BioSequence {
-            data: text("the bases")?,
-        }),
-        "$rna" => Value::RNA(BioSequence {
-            data: text("the bases")?,
-        }),
-        "$protein" => Value::Protein(BioSequence {
-            data: text("the residues")?,
-        }),
+        "$dna" | "$rna" | "$protein" => {
+            let letters = text(if tag == "$protein" {
+                "the residues"
+            } else {
+                "the bases"
+            })?;
+            bl_embed::sequence(&tag[1..], &letters).map_err(|e| format!("{tag}: {}", e.message))?
+        }
         "$set" => {
             let mut items: Vec<Value> = Vec::new();
             for item in decode_all(array()?)? {
@@ -325,11 +324,19 @@ mod tests {
     }
 
     #[test]
+    fn sequences_are_made_as_the_engine_makes_them() {
+        let made = decode(&json!({"$dna": "acgt"})).unwrap();
+        assert_eq!(encode(&made), json!({"$dna": "ACGT"}));
+    }
+
+    #[test]
     fn malformed_tags_are_errors() {
         for (text, says) in [
             (r#"{"$dna":"ACGT","extra":1}"#, "only that key"),
             (r#"{"$dan":"ACGT"}"#, "unknown tag '$dan'"),
             (r#"{"$dna":5}"#, "as a string"),
+            (r#"{"$dna":"ACGZ"}"#, "invalid DNA base 'Z'"),
+            (r#"{"$rna":"ACGT"}"#, "invalid RNA base 'T'"),
             (r#"{"$float":"nan"}"#, "NaN"),
             (
                 r#"{"$table":{"columns":["a"],"rows":[[1,2]]}}"#,

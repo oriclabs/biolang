@@ -79,8 +79,9 @@ public sealed class Session : IDisposable
 
     /// <summary>
     /// Sends what the session prints to <paramref name="onOutput"/> as it is
-    /// printed, on the calling thread; null puts it back in each result's
-    /// Output. The handler must not call back into this session.
+    /// printed. It runs on the session's engine thread while a call waits;
+    /// null puts printing back in each result's Output. The handler must not
+    /// call back into this session.
     /// </summary>
     public void OnOutput(Action<string>? onOutput)
     {
@@ -93,6 +94,21 @@ public sealed class Session : IDisposable
         var callback = new Native.OutputCallback((_, text) => onOutput(Marshal.PtrToStringUTF8(text) ?? ""));
         Native.SessionSetOutput(Id, Marshal.GetFunctionPointerForDelegate(callback), IntPtr.Zero);
         _callback = callback;
+    }
+
+    /// <summary>
+    /// Asks the running call to stop, from any thread: it returns a failed
+    /// result of kind "Interrupted", and the session stays usable. Does
+    /// nothing when no call is running.
+    /// </summary>
+    public void Interrupt() => Native.SessionInterrupt(Id);
+
+    /// <summary>Runs <see cref="Eval"/> on a worker thread; cancelling the token interrupts it.</summary>
+    public async Task<Result> EvalAsync(string source, CancellationToken cancellation = default)
+    {
+        var id = Id;
+        using var registration = cancellation.Register(() => Native.SessionInterrupt(id));
+        return await Task.Run(() => Eval(source)).ConfigureAwait(false);
     }
 
     private ulong Id => _id != 0 ? _id : throw new ObjectDisposedException(nameof(Session));
