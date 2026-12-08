@@ -23,6 +23,15 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   in are checked as `dna()` checks them. `sdk/conformance/cases.json` holds the cases
   every SDK must pass. The first SDK is .NET (`sdk/dotnet`), with a conformance
   runner, cancellation, and a sample.
+- **A Python package** (`crates/bl-py`, `import biolang`). Every builtin is a function
+  of the module and a method of a sequence (`bl.DNA("ATGC").reverse_complement()`),
+  called with Python values; `bl.Session` runs BioLang code with its own variables.
+  pandas, polars and Arrow tables go in as Tables and come back with `to_pandas()` and
+  the like, NumPy arrays become lists and matrices, and values Python has no type for
+  are held and passed back unchanged. Errors raise `BioLangError`, warnings are Python
+  warnings, printing goes to `sys.stdout` as it happens, and Ctrl-C stops a running
+  call. One abi3 build serves Python 3.9 and later. The `sdks` CI job runs the shared
+  conformance cases through it and through the .NET SDK.
 - **JavaScript spellings.** Arrow functions are another way to write a closure:
   `xs |> map(x => x * 2)`, `(a, b) => a + b`, `() => 1`, with defaults, `...rest`
   and a block body in braces. `[1, ...xs, 4]` spreads a List, Set or Range into a list

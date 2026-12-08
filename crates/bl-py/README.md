@@ -1,0 +1,66 @@
+# biolang for Python
+
+The BioLang engine in Python: call any of BioLang's builtins with Python
+values, or run BioLang code in a session. It's one native module with no
+required dependencies; pandas, polars, pyarrow and NumPy are used when you
+pass their values in or ask for them back.
+
+```python
+import biolang as bl
+
+bl.gc_content(bl.DNA("ATGCGC"))          # 0.666...
+bl.DNA("ATGC").reverse_complement()      # DNA("GCAT"): any builtin is a method of a sequence
+bl.mean([1.0, 2.0, 4.5])                 # 2.5
+
+with bl.Session() as s:
+    s["counts"] = counts_frame           # a pandas, polars or Arrow table
+    s.eval("fn top(t, n) { t |> filter(|r| r.count > n) }")
+    s.call("top", s["counts"], 100).to_pandas()
+```
+
+## Values
+
+| BioLang | Python |
+|---|---|
+| nil, Bool, Int, Float, Str | `None`, `bool`, `int`, `float`, `str` |
+| List, Tuple, Set | `list`, `tuple`, `set` (a list when a member cannot be hashed) |
+| Record, Map | `dict` (a dict sent back becomes a Record) |
+| DNA, RNA, Protein | `bl.DNA`, `bl.RNA`, `bl.Protein` |
+| Table | `bl.Table`: `.to_pandas()`, `.to_polars()`, `.to_arrow()`, `.to_dicts()` |
+| Matrix | `bl.Matrix`: `.to_numpy()`, `.to_pandas()`, row and column names kept |
+| anything else (streams, intervals, functions...) | `bl.Value`, which goes back to BioLang unchanged |
+
+Going in, pandas, polars and Arrow tables become Tables. A pandas missing
+value (NaN, None, NA) becomes nil. NumPy scalars become numbers, a 2-D array
+becomes a Matrix, and other arrays and Series become lists. Sequences are
+checked as BioLang's `dna()` checks them. An Int must fit in 64 bits, record
+keys must be strings, and a Python function cannot be passed in yet (define
+the function in BioLang with `eval` and pass its name).
+
+## Behaviour
+
+- **Errors** raise `bl.BioLangError`; `.kind` names it (`NameError`,
+  `TypeError`, `ArgumentError` for a value BioLang can't take, ...).
+- **Printing** goes to `sys.stdout` as it happens, so it shows in Jupyter.
+  Warnings are Python warnings of category `bl.BioLangWarning`.
+- **Ctrl-C** stops a running call (`KeyboardInterrupt`), and the session
+  stays usable. Another thread can call `session.interrupt()`.
+- **Threads:** a call releases the GIL. Each session runs on an engine
+  thread of its own with the stack `bl run` has, so calls to one session
+  from several threads take turns, and a deep recursion is an error, not a
+  crash.
+- **The module-level functions** (`bl.gc_content(...)`, `bl.eval(...)`)
+  share one session. Use `bl.call("name", ...)` for a builtin whose name the
+  module uses itself (`eval`, `call`, `session`, `version`).
+
+## Building
+
+```sh
+pip install maturin
+cd crates/bl-py
+maturin develop            # into the active virtualenv
+python -m unittest discover -s tests
+```
+
+`tests/test_conformance.py` runs the cases every BioLang SDK runs
+(`sdk/conformance/cases.json`), converting them to Python values and back.

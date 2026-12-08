@@ -1,0 +1,31 @@
+[build-system]
+requires = ["maturin>=1.7,<2"]
+build-backend = "maturin"
+
+[project]
+name = "biolang"
+description = "The BioLang bioinformatics engine in Python: run BioLang, and call its builtins with Python values"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+dynamic = ["version"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Rust",
+    "Topic :: Scientific/Engineering :: Bio-Informatics",
+    "License :: OSI Approved :: MIT License",
+]
+
+[project.optional-dependencies]
+pandas = ["pandas"]
+polars = ["polars"]
+arrow = ["pyarrow"]
+numpy = ["numpy"]
+
+[project.urls]
+Homepage = "https://biolang.dev"
+Repository = "https://github.com/oriclabs/biolang"
+
+[tool.maturin]
+python-source = "python"
+module-name = "biolang._native"

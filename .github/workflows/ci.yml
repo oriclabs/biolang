@@ -146,6 +146,37 @@ jobs:
       - name: Run every example
         run: node scripts/check-examples-run.mjs
 
+  sdks:
+    name: SDK conformance (.NET, Python)
+    runs-on: ubuntu-latest
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    # Each SDK runs the shared cases in sdk/conformance/cases.json through its
+    # own binding: the C interface from .NET, the PyO3 module from Python.
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: cargo build -p bl-ffi
+      - name: .NET SDK against the C interface
+        run: |
+          dotnet run --project sdk/dotnet/BioLang.Conformance -- sdk/conformance/cases.json target/debug/libbiolang.so
+          dotnet run --project sdk/dotnet/samples/Hello -- target/debug/libbiolang.so
+      - name: Python package
+        working-directory: crates/bl-py
+        run: |
+          python -m venv .venv
+          . .venv/bin/activate
+          pip install "maturin>=1.7,<2" numpy pandas
+          maturin develop
+          python -m unittest discover -s tests -v
+
   network-packs:
     name: Example packs (network)
     runs-on: ubuntu-latest

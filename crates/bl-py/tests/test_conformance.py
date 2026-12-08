@@ -1,0 +1,128 @@
+"""The cases every SDK runs (sdk/conformance/cases.json), through Python values.
+
+Wire values in a case become Python values (``{"$dna": "AC"}`` is
+``DNA("AC")``), results become wire values again, and the comparison is
+strict about types: ``6`` and ``6.0`` differ, as they do in BioLang.
+"""
+
+import contextlib
+import io
+import json
+import math
+import pathlib
+import unittest
+
+import biolang as bl
+
+CASES = pathlib.Path(__file__).resolve().parents[3] / "sdk" / "conformance" / "cases.json"
+
+
+def from_wire(value):
+    if isinstance(value, list):
+        return [from_wire(v) for v in value]
+    if isinstance(value, dict):
+        tags = [k for k in value if k.startswith("$")]
+        if not tags:
+            return {k: from_wire(v) for k, v in value.items()}
+        (tag, body), = value.items()
+        if tag == "$dna":
+            return bl.DNA(body)
+        if tag == "$rna":
+            return bl.RNA(body)
+        if tag == "$protein":
+            return bl.Protein(body)
+        if tag == "$set":
+            return set(from_wire(body))
+        if tag == "$tuple":
+            return tuple(from_wire(body))
+        if tag == "$table":
+            return bl.Table(body["columns"], from_wire(body["rows"]))
+        if tag == "$float":
+            return float({"NaN": "nan", "Infinity": "inf", "-Infinity": "-inf"}[body])
+        if tag == "$record":
+            return {k: from_wire(v) for k, v in body.items()}
+        raise ValueError(f"no Python value for the tag {tag}")
+    return value
+
+
+def to_wire(value):
+    if isinstance(value, float) and not math.isfinite(value):
+        return {"$float": "NaN" if value != value else ("Infinity" if value > 0 else "-Infinity")}
+    if isinstance(value, bl.DNA):
+        return {"$dna": value.seq}
+    if isinstance(value, bl.RNA):
+        return {"$rna": value.seq}
+    if isinstance(value, bl.Protein):
+        return {"$protein": value.seq}
+    if isinstance(value, bl.Table):
+        return {"$table": {"columns": value.columns, "rows": [to_wire(r) for r in value.rows]}}
+    if isinstance(value, (set, frozenset)):
+        return {"$set": sorted((to_wire(v) for v in value), key=json.dumps)}
+    if isinstance(value, tuple):
+        return {"$tuple": [to_wire(v) for v in value]}
+    if isinstance(value, list):
+        return [to_wire(v) for v in value]
+    if isinstance(value, dict):
+        return {k: to_wire(v) for k, v in value.items()}
+    return value
+
+
+def same(got, expected):
+    """Equal as JSON, with Int and Float kept apart and sets unordered."""
+    if isinstance(expected, dict) and set(expected) == {"$set"} and isinstance(got, dict):
+        return set(got) == {"$set"} and same(got["$set"], sorted(expected["$set"], key=json.dumps))
+    if type(got) is not type(expected):
+        return False
+    if isinstance(expected, list):
+        return len(got) == len(expected) and all(same(g, e) for g, e in zip(got, expected))
+    if isinstance(expected, dict):
+        return got.keys() == expected.keys() and all(same(got[k], expected[k]) for k in expected)
+    return got == expected
+
+
+class Conformance(unittest.TestCase):
+    def test_the_shared_cases(self):
+        document = json.loads(CASES.read_text(encoding="utf-8"))
+        failures, steps = [], 0
+        for case in document["cases"]:
+            with bl.Session() as session:
+                for index, step in enumerate(case["steps"]):
+                    if step.get("wire_only"):
+                        continue
+                    steps += 1
+                    expect = step["expect"]
+                    printed = io.StringIO()
+                    ok, value, kind, message = True, None, None, ""
+                    with contextlib.redirect_stdout(printed):
+                        try:
+                            if "eval" in step:
+                                value = session.eval(step["eval"])
+                            elif "call" in step:
+                                value = session.call(step["call"], *from_wire(step["args"]))
+                            elif "set" in step:
+                                value = session.set(step["set"], from_wire(step["value"]))
+                            else:
+                                value = session.get(step["get"])
+                        except bl.BioLangError as error:
+                            ok, kind, message = False, error.kind, error.message
+                    wrong = []
+                    if ok != expect["ok"]:
+                        wrong.append("ok")
+                    if "value" in expect and not same(to_wire(value), expect["value"]):
+                        wrong.append("value")
+                    if "output" in expect and printed.getvalue() != expect["output"]:
+                        wrong.append("output")
+                    if "error_kind" in expect and kind != expect["error_kind"]:
+                        wrong.append("error_kind")
+                    if "error_contains" in expect and expect["error_contains"] not in message:
+                        wrong.append("error_contains")
+                    if wrong:
+                        failures.append(
+                            f"{case['name']}, step {index}: {wrong} wrong "
+                            f"(value={to_wire(value)!r}, output={printed.getvalue()!r}, error={kind}: {message})")
+        self.assertEqual(failures, [], "\n".join(failures))
+        self.assertGreater(steps, 20)
+
+
+if __name__ == "__main__":
+    unittest.main()

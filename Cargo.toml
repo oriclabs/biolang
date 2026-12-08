@@ -23,6 +23,7 @@ members = [
     "crates/bl-convert",
     "crates/bl-embed",
     "crates/bl-ffi",
+    "crates/bl-py",
 ]
 
 [workspace.package]

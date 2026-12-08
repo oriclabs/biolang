@@ -1,0 +1,210 @@
+"""The parts of the Python package the shared cases do not reach."""
+
+import contextlib
+import io
+import math
+import threading
+import time
+import unittest
+import warnings
+
+import biolang as bl
+
+try:
+    import numpy
+except ImportError:  # pragma: no cover
+    numpy = None
+try:
+    import pandas
+except ImportError:  # pragma: no cover
+    pandas = None
+
+
+class ModuleFunctions(unittest.TestCase):
+    def test_builtins_are_module_functions(self):
+        self.assertAlmostEqual(bl.gc_content(bl.DNA("GGCA")), 0.75)
+        self.assertEqual(bl.mean([1.0, 2.0, 4.5]), 2.5)
+        self.assertIn("gc_content", dir(bl))
+
+    def test_a_builtin_is_a_method_of_a_sequence(self):
+        self.assertEqual(bl.DNA("AACG").reverse_complement(), bl.DNA("CGTT"))
+        with self.assertRaises(AttributeError):
+            bl.DNA("A").no_such_builtin
+
+    def test_an_unknown_name_is_an_attribute_error(self):
+        with self.assertRaises(AttributeError):
+            bl.no_such_builtin
+        self.assertFalse(hasattr(bl, "no_such_builtin"))
+
+    def test_version(self):
+        self.assertEqual(bl.__version__, bl.version())
+        self.assertRegex(bl.__version__, r"^\d+\.\d+\.\d+")
+
+
+class Values(unittest.TestCase):
+    def setUp(self):
+        self.session = bl.Session()
+
+    def tearDown(self):
+        self.session.close()
+
+    def round_trip(self, value):
+        self.session["x"] = value
+        return self.session["x"]
+
+    def test_plain_values_keep_their_types(self):
+        for value in [None, True, False, 0, -7, 2**62, 1.5, 3.0, "TP53", [1, "a", None],
+                      {"gene": "TP53", "hits": [1, 2]}, (1, "a"), {"s1", "s2"}]:
+            got = self.round_trip(value)
+            self.assertEqual(got, value)
+            self.assertIs(type(got), type(value))
+
+    def test_floats_that_json_cannot_hold(self):
+        self.assertTrue(math.isnan(self.round_trip(float("nan"))))
+        self.assertEqual(self.round_trip(float("-inf")), float("-inf"))
+
+    def test_an_int_too_large_for_64_bits_is_refused(self):
+        with self.assertRaises(bl.BioLangError) as caught:
+            self.session["x"] = 2**70
+        self.assertEqual(caught.exception.kind, "ArgumentError")
+
+    def test_a_list_that_contains_itself_is_refused(self):
+        loop = []
+        loop.append(loop)
+        with self.assertRaises(bl.BioLangError) as caught:
+            self.session["x"] = loop
+        self.assertIn("contain itself", caught.exception.message)
+
+    def test_record_keys_are_strings(self):
+        with self.assertRaises(bl.BioLangError):
+            self.session["x"] = {1: "a"}
+
+    def test_a_python_function_is_refused_with_a_way_forward(self):
+        with self.assertRaises(bl.BioLangError) as caught:
+            self.session.call("map", [1, 2], lambda x: x)
+        self.assertIn("session.eval", caught.exception.message)
+
+    def test_sequences_are_checked_and_uppercased(self):
+        self.assertEqual(self.round_trip(bl.DNA("acgt")), bl.DNA("ACGT"))
+        with self.assertRaises(bl.BioLangError) as caught:
+            self.session["x"] = bl.DNA("ACGZ")
+        self.assertIn("'Z'", caught.exception.message)
+
+    def test_a_table_round_trips(self):
+        table = bl.Table(["gene", "n"], [["TP53", 1], ["MYC", None]])
+        self.assertEqual(self.round_trip(table), table)
+        self.assertEqual(bl.Table.from_dict({"a": [1, 2]}).rows, [[1], [2]])
+
+    def test_a_matrix_keeps_its_names(self):
+        matrix = bl.Matrix(2, 2, [1.0, 2.0, 3.0, float("nan")], ["r1", "r2"], ["c1", "c2"])
+        got = self.round_trip(matrix)
+        self.assertEqual((got.nrow, got.row_names, got.col_names), (2, ["r1", "r2"], ["c1", "c2"]))
+        self.assertEqual(got.data[:3], [1.0, 2.0, 3.0])
+        self.assertTrue(math.isnan(got[1, 1]))
+
+    def test_values_python_has_no_type_for_are_held(self):
+        held = self.session.eval("1..4")
+        self.assertIsInstance(held, bl.Value)
+        self.assertEqual(held.type, "Range")
+        self.assertEqual(self.session.call("len", held), 3)
+
+    @unittest.skipIf(numpy is None, "numpy is not installed")
+    def test_numpy_values(self):
+        self.assertIs(type(self.round_trip(numpy.int64(5))), int)
+        self.assertEqual(self.round_trip(numpy.array([1.5, 2.5])), [1.5, 2.5])
+        got = self.round_trip(numpy.arange(6.0).reshape(2, 3))
+        self.assertIsInstance(got, bl.Matrix)
+        self.assertEqual(got.to_numpy().tolist(), [[0, 1, 2], [3, 4, 5]])
+
+    @unittest.skipIf(pandas is None, "pandas is not installed")
+    def test_a_pandas_frame_is_a_table_and_missing_is_nil(self):
+        frame = pandas.DataFrame({"gene": ["TP53", "MYC"], "score": [0.5, float("nan")]})
+        self.session["df"] = frame
+        self.assertIsNone(self.session.eval('df |> filter(|r| r.gene == "MYC") |> map(|r| r.score) |> first()'))
+        back = self.session["df"].to_pandas()
+        self.assertEqual(list(back.columns), ["gene", "score"])
+        self.assertEqual(back["gene"].tolist(), ["TP53", "MYC"])
+
+
+class Sessions(unittest.TestCase):
+    def test_sessions_are_separate_and_keep_their_variables(self):
+        with bl.Session() as a, bl.Session() as b:
+            a.eval("let x = 1")
+            self.assertEqual(a.eval("x + 1"), 2)
+            with self.assertRaises(bl.BioLangError) as caught:
+                b.eval("x")
+            self.assertEqual(caught.exception.kind, "NameError")
+
+    def test_printing_goes_to_sys_stdout(self):
+        with bl.Session() as s, contextlib.redirect_stdout(io.StringIO()) as out:
+            s.eval('println("hello")\nprint(1)')
+        self.assertEqual(out.getvalue(), "hello\n1")
+
+    def test_warnings_are_python_warnings(self):
+        with bl.Session() as s, warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            # Chromosomes named chr1 on one side and 1 on the other overlap nothing.
+            s.eval("""
+                let a = table({chrom: ["chr1"], start: [0], end: [10]})
+                let b = table({chrom: ["1"], start: [0], end: [10]})
+                bed_intersect(a, b)
+            """)
+        self.assertTrue(any(issubclass(w.category, bl.BioLangWarning) and "chr" in str(w.message)
+                            for w in caught), [str(w.message) for w in caught])
+
+    def test_a_closed_session_is_an_error(self):
+        s = bl.Session()
+        s.close()
+        s.close()
+        self.assertTrue(s.closed)
+        with self.assertRaises(bl.BioLangError) as caught:
+            s.eval("1")
+        self.assertEqual(caught.exception.kind, "SessionError")
+
+    def test_deep_recursion_is_an_error_not_a_crash(self):
+        with bl.Session() as s:
+            s.eval("fn depth(n) { if n == 0 { 0 } else { 1 + depth(n - 1) } }")
+            self.assertEqual(s.eval("depth(590)"), 590)
+            with self.assertRaises(bl.BioLangError) as caught:
+                s.eval("depth(100000)")
+            self.assertEqual(caught.exception.kind, "RecursionLimit")
+
+    def test_another_thread_can_interrupt_a_call(self):
+        with bl.Session() as s:
+            timer = threading.Timer(0.3, s.interrupt)
+            timer.start()
+            started = time.monotonic()
+            with self.assertRaises(bl.BioLangError) as caught:
+                s.eval("let n = 0\nwhile true { n = n + 1 }")
+            self.assertEqual(caught.exception.kind, "Interrupted")
+            self.assertLess(time.monotonic() - started, 10)
+            self.assertEqual(s.eval("1 + 1"), 2)
+
+    def test_ctrl_c_stops_a_call_and_the_session_goes_on(self):
+        import _thread
+
+        with bl.Session() as s:
+            timer = threading.Timer(0.3, _thread.interrupt_main)
+            timer.start()
+            with self.assertRaises(KeyboardInterrupt):
+                s.eval("let n = 0\nwhile true { n = n + 1 }")
+            self.assertEqual(s.eval("1 + 1"), 2)
+
+    def test_threads_sharing_a_session_take_turns(self):
+        with bl.Session() as s:
+            s.eval("let counter = 0")
+
+            def bump():
+                for _ in range(25):
+                    s.eval("counter = counter + 1")
+
+            threads = [threading.Thread(target=bump) for _ in range(8)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+            self.assertEqual(s.eval("counter"), 200)
+
+
+if __name__ == "__main__":
+    unittest.main()
