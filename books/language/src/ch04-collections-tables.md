@@ -199,6 +199,12 @@ let annotations = table([
 let joined = left_join(samples, annotations, "sample_id")
 ```
 
+Keys match by value, so `1` and `1.0` are the same key, and a row with no key
+matches nothing. If both tables have a column of the same name other than the
+key, both are kept: the second table's copy gets `_right` added to its name,
+such as `stage_right`. `right_join` keeps every row of the second table, and
+the first table's columns still come first.
+
 ## Ranges
 
 Ranges generate sequences of integers, useful for genomic coordinate windows:

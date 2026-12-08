@@ -1010,6 +1010,80 @@ joined[1].score
     assert_eq!(result, Value::Nil);
 }
 
+// A column both tables have, other than the key, is kept from each: the right
+// table's copy is renamed with `_right`, as bio_join does, so both can be read.
+#[test]
+fn test_joins_rename_a_shared_column_from_the_right_table() {
+    let code = |join: &str| {
+        format!(
+            r#"
+let a = table({{id: [1, 2, 3], score: [10, 20, 30]}})
+let b = table({{id: [2, 3, 4], score: [200, 300, 400], grade: ["B", "C", "D"]}})
+let j = {join}(a, b, "id")
+[columns(j) |> join(","), j |> map(|r| str(r.score) + "/" + str(r.score_right)) |> join(" ")] |> join(" | ")
+"#
+        )
+    };
+    assert_eq!(
+        eval(&code("inner_join")),
+        Value::Str("id,score,score_right,grade | 20/200 30/300".into())
+    );
+    assert_eq!(
+        eval(&code("left_join")),
+        Value::Str("id,score,score_right,grade | 10/nil 20/200 30/300".into())
+    );
+    assert_eq!(
+        eval(&code("outer_join")),
+        Value::Str("id,score,score_right,grade | 10/nil 20/200 30/300 nil/400".into())
+    );
+    // A right join keeps every row of the right table, and the left table's
+    // columns still come first.
+    assert_eq!(
+        eval(&code("right_join")),
+        Value::Str("id,score,score_right,grade | 20/200 30/300 nil/400".into())
+    );
+}
+
+#[test]
+fn test_cross_join_renames_a_shared_column_from_the_right_table() {
+    let result = eval(
+        r#"
+let a = table({x: [1, 2]})
+let b = table({x: [10, 20, 30]})
+columns(cross_join(a, b)) |> join(",")
+"#,
+    );
+    assert_eq!(result, Value::Str("x,x_right".into()));
+}
+
+// Keys match by value: 1 and 1.0 are the same key, and a missing key matches
+// nothing, not even the text "nil" or another missing key.
+#[test]
+fn test_join_keys_match_by_value() {
+    let result = eval(
+        r#"
+let a = table({id: [1, 2, 3], v: ["a", "b", "c"]})
+let b = table({id: [1.0, 2.0, 3.5], w: [10, 20, 30]})
+nrow(inner_join(a, b, "id"))
+"#,
+    );
+    assert_eq!(result, Value::Int(2));
+
+    let result = eval(
+        r#"
+let a = table({id: [nil, "nil", "x"], v: [1, 2, 3]})
+let b = table({id: ["nil", nil], w: [10, 20]})
+let inner = inner_join(a, b, "id")
+let left = left_join(a, b, "id")
+[nrow(inner), nrow(left), nrow(anti_join(a, b, "id")), nrow(semi_join(a, b, "id"))]
+"#,
+    );
+    assert_eq!(
+        result,
+        Value::List(vec![Value::Int(1), Value::Int(3), Value::Int(2), Value::Int(1)].into())
+    );
+}
+
 #[test]
 fn test_pivot_longer() {
     let result = eval(

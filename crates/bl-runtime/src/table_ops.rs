@@ -1814,85 +1814,11 @@ fn builtin_bind_cols(args: Vec<Value>) -> Result<Value> {
 // ── Additional joins ────────────────────────────────────────────────
 
 fn builtin_right_join(args: Vec<Value>) -> Result<Value> {
-    // right_join(a, b, key) = left_join(b, a, key)
-    let reordered = vec![args[1].clone(), args[0].clone(), args[2].clone()];
-    builtin_left_join(reordered)
+    key_join(args, "right_join", JoinKind::Right)
 }
 
 fn builtin_outer_join(args: Vec<Value>) -> Result<Value> {
-    let left = require_table(&args[0], "outer_join")?;
-    let right = require_table(&args[1], "outer_join")?;
-    let key_col = require_str(&args[2], "outer_join")?;
-    let left_ki = left.col_index(&key_col).ok_or_else(|| {
-        BioLangError::runtime(
-            ErrorKind::NameError,
-            format!("outer_join(): key '{key_col}' not in left"),
-            None,
-        )
-    })?;
-    let right_ki = right.col_index(&key_col).ok_or_else(|| {
-        BioLangError::runtime(
-            ErrorKind::NameError,
-            format!("outer_join(): key '{key_col}' not in right"),
-            None,
-        )
-    })?;
-    let right_extra: Vec<usize> = (0..right.num_cols()).filter(|&i| i != right_ki).collect();
-    let mut out_cols = left.columns.clone();
-    for &i in &right_extra {
-        out_cols.push(right.columns[i].clone());
-    }
-    // Build hash index on right table for O(n+m) join
-    let mut right_index: std::collections::HashMap<String, Vec<usize>> =
-        std::collections::HashMap::with_capacity(right.rows.len());
-    for (i, rrow) in right.rows.iter().enumerate() {
-        let rkey = format!("{}", rrow[right_ki]);
-        right_index.entry(rkey).or_default().push(i);
-    }
-    let mut out_rows: Vec<Vec<Value>> = Vec::new();
-    let mut right_matched = vec![false; right.num_rows()];
-    for lrow in left.rows.iter() {
-        let lkey = format!("{}", lrow[left_ki]);
-        if let Some(indices) = right_index.get(&lkey) {
-            for &ri in indices {
-                let rrow = &right.rows[ri];
-                let mut row = lrow.clone();
-                for &i in &right_extra {
-                    row.push(rrow[i].clone());
-                }
-                out_rows.push(row);
-                right_matched[ri] = true;
-            }
-        } else {
-            let mut row = lrow.clone();
-            for _ in &right_extra {
-                row.push(Value::Nil);
-            }
-            out_rows.push(row);
-        }
-    }
-    // Unmatched right rows
-    for (ri, rrow) in right.rows.iter().enumerate() {
-        if !right_matched[ri] {
-            let mut row: Vec<Value> = left
-                .columns
-                .iter()
-                .enumerate()
-                .map(|(i, _)| {
-                    if i == left_ki {
-                        rrow[right_ki].clone()
-                    } else {
-                        Value::Nil
-                    }
-                })
-                .collect();
-            for &i in &right_extra {
-                row.push(rrow[i].clone());
-            }
-            out_rows.push(row);
-        }
-    }
-    Ok(Value::Table(Table::new(out_cols, out_rows)))
+    key_join(args, "outer_join", JoinKind::Outer)
 }
 
 fn builtin_cross_join(args: Vec<Value>) -> Result<Value> {
@@ -1912,8 +1838,7 @@ fn builtin_cross_join(args: Vec<Value>) -> Result<Value> {
             None,
         ));
     }
-    let mut out_cols = left.columns.clone();
-    out_cols.extend(right.columns.clone());
+    let (out_cols, _) = joined_columns(&left.columns, &right.columns, None);
     let mut out_rows = Vec::with_capacity(product as usize);
     for lrow in left.rows.iter() {
         for rrow in right.rows.iter() {
@@ -1943,15 +1868,12 @@ fn builtin_anti_join(args: Vec<Value>) -> Result<Value> {
             None,
         )
     })?;
-    let right_keys: std::collections::HashSet<String> = right
-        .rows
-        .iter()
-        .map(|r| format!("{}", r[right_ki]))
-        .collect();
+    let right_keys: std::collections::HashSet<String> =
+        right.rows.iter().filter_map(|r| join_key(&r[right_ki])).collect();
     let rows: Vec<Vec<Value>> = left
         .rows
         .iter()
-        .filter(|r| !right_keys.contains(&format!("{}", r[left_ki])))
+        .filter(|r| !join_key(&r[left_ki]).is_some_and(|k| right_keys.contains(&k)))
         .cloned()
         .collect();
     Ok(Value::Table(Table::new(left.columns.clone(), rows)))
@@ -1975,15 +1897,12 @@ fn builtin_semi_join(args: Vec<Value>) -> Result<Value> {
             None,
         )
     })?;
-    let right_keys: std::collections::HashSet<String> = right
-        .rows
-        .iter()
-        .map(|r| format!("{}", r[right_ki]))
-        .collect();
+    let right_keys: std::collections::HashSet<String> =
+        right.rows.iter().filter_map(|r| join_key(&r[right_ki])).collect();
     let rows: Vec<Vec<Value>> = left
         .rows
         .iter()
-        .filter(|r| right_keys.contains(&format!("{}", r[left_ki])))
+        .filter(|r| join_key(&r[left_ki]).is_some_and(|k| right_keys.contains(&k)))
         .cloned()
         .collect();
     Ok(Value::Table(Table::new(left.columns.clone(), rows)))
@@ -2749,110 +2668,144 @@ fn format_csv_value(val: &Value, delim: char) -> String {
 // ── Join operations ─────────────────────────────────────────────────
 
 fn builtin_inner_join(args: Vec<Value>) -> Result<Value> {
-    let left = require_table(&args[0], "inner_join")?;
-    let right = require_table(&args[1], "inner_join")?;
-    let key_col = require_str(&args[2], "inner_join")?;
-
-    let left_ki = left.col_index(&key_col).ok_or_else(|| {
-        BioLangError::runtime(
-            ErrorKind::NameError,
-            format!("inner_join(): key column '{key_col}' not found in left table"),
-            None,
-        )
-    })?;
-    let right_ki = right.col_index(&key_col).ok_or_else(|| {
-        BioLangError::runtime(
-            ErrorKind::NameError,
-            format!("inner_join(): key column '{key_col}' not found in right table"),
-            None,
-        )
-    })?;
-
-    // Build output columns: left columns + right columns (excluding key)
-    let mut out_cols = left.columns.clone();
-    let right_col_indices: Vec<usize> = (0..right.num_cols()).filter(|&i| i != right_ki).collect();
-    for &i in &right_col_indices {
-        out_cols.push(right.columns[i].clone());
-    }
-
-    // Build hash index on right table for O(n+m) join instead of O(n*m)
-    let mut right_index: std::collections::HashMap<String, Vec<usize>> =
-        std::collections::HashMap::with_capacity(right.rows.len());
-    for (i, rrow) in right.rows.iter().enumerate() {
-        let rkey = format!("{}", rrow[right_ki]);
-        right_index.entry(rkey).or_default().push(i);
-    }
-
-    let mut out_rows: Vec<Vec<Value>> = Vec::new();
-    for lrow in left.rows.iter() {
-        let lkey = format!("{}", lrow[left_ki]);
-        if let Some(indices) = right_index.get(&lkey) {
-            for &ri in indices {
-                let rrow = &right.rows[ri];
-                let mut new_row = lrow.clone();
-                for &i in &right_col_indices {
-                    new_row.push(rrow[i].clone());
-                }
-                out_rows.push(new_row);
-            }
-        }
-    }
-
-    Ok(Value::Table(Table::new(out_cols, out_rows)))
+    key_join(args, "inner_join", JoinKind::Inner)
 }
 
 fn builtin_left_join(args: Vec<Value>) -> Result<Value> {
-    let left = require_table(&args[0], "left_join")?;
-    let right = require_table(&args[1], "left_join")?;
-    let key_col = require_str(&args[2], "left_join")?;
+    key_join(args, "left_join", JoinKind::Left)
+}
 
-    let left_ki = left.col_index(&key_col).ok_or_else(|| {
+#[derive(Clone, Copy, PartialEq)]
+enum JoinKind {
+    Inner,
+    Left,
+    Right,
+    Outer,
+}
+
+/// A join key by value. Equal numbers match (1 and 1.0), other values match
+/// by their text, and a missing value matches nothing, not even another
+/// missing value or the text "nil".
+fn join_key(v: &Value) -> Option<String> {
+    match v {
+        Value::Nil => None,
+        Value::Int(i) => Some(i.to_string()),
+        Value::Float(f) if f.is_nan() => None,
+        Value::Float(f) if f.fract() == 0.0 && f.abs() < 9.0e15 => Some((*f as i64).to_string()),
+        other => Some(format!("{other}")),
+    }
+}
+
+/// The columns of `left` joined with those of `right` other than `skip`, and
+/// which columns of `right` they are. A right column whose name is already
+/// taken gets `_right`, as bio_join does, so both copies can be read.
+fn joined_columns(left: &[String], right: &[String], skip: Option<usize>) -> (Vec<String>, Vec<usize>) {
+    let mut out = left.to_vec();
+    let mut picked = Vec::new();
+    for (i, col) in right.iter().enumerate() {
+        if Some(i) == skip {
+            continue;
+        }
+        let mut name = col.clone();
+        let mut n = 1;
+        while out.contains(&name) {
+            name = if n == 1 { format!("{col}_right") } else { format!("{col}_right{n}") };
+            n += 1;
+        }
+        out.push(name);
+        picked.push(i);
+    }
+    (out, picked)
+}
+
+/// The position of the key column `key` in `table`, which is the `side` input.
+fn join_key_index(table: &Table, key: &str, func: &str, side: &str) -> Result<usize> {
+    table.col_index(key).ok_or_else(|| {
         BioLangError::runtime(
             ErrorKind::NameError,
-            format!("left_join(): key column '{key_col}' not found in left table"),
+            format!("{func}(): key column '{key}' not found in {side} table"),
             None,
         )
-    })?;
-    let right_ki = right.col_index(&key_col).ok_or_else(|| {
-        BioLangError::runtime(
-            ErrorKind::NameError,
-            format!("left_join(): key column '{key_col}' not found in right table"),
-            None,
-        )
-    })?;
+    })
+}
 
-    let mut out_cols = left.columns.clone();
-    let right_col_indices: Vec<usize> = (0..right.num_cols()).filter(|&i| i != right_ki).collect();
-    for &i in &right_col_indices {
-        out_cols.push(right.columns[i].clone());
+/// The rows of `table` by join key, leaving out rows with no key.
+fn rows_by_key(table: &Table, ki: usize) -> std::collections::HashMap<String, Vec<usize>> {
+    let mut index: std::collections::HashMap<String, Vec<usize>> =
+        std::collections::HashMap::with_capacity(table.rows.len());
+    for (i, row) in table.rows.iter().enumerate() {
+        if let Some(k) = join_key(&row[ki]) {
+            index.entry(k).or_default().push(i);
+        }
     }
+    index
+}
 
-    // Build hash index on right table for O(n+m) join
-    let mut right_index: std::collections::HashMap<String, Vec<usize>> =
-        std::collections::HashMap::with_capacity(right.rows.len());
-    for (i, rrow) in right.rows.iter().enumerate() {
-        let rkey = format!("{}", rrow[right_ki]);
-        right_index.entry(rkey).or_default().push(i);
-    }
+/// `inner_join`, `left_join`, `right_join` and `outer_join` of
+/// `args = [left, right, key]`. The result has the left table's columns, then
+/// the right table's other columns. Rows follow the left table, except in a
+/// right join, which follows the right table.
+fn key_join(args: Vec<Value>, func: &str, kind: JoinKind) -> Result<Value> {
+    let left = require_table(&args[0], func)?;
+    let right = require_table(&args[1], func)?;
+    let key_col = require_str(&args[2], func)?;
+    let left_ki = join_key_index(&left, &key_col, func, "left")?;
+    let right_ki = join_key_index(&right, &key_col, func, "right")?;
+    let (out_cols, right_cols) = joined_columns(&left.columns, &right.columns, Some(right_ki));
+
+    let joined = |lrow: &[Value], rrow: &[Value]| -> Vec<Value> {
+        let mut row = lrow.to_vec();
+        row.extend(right_cols.iter().map(|&i| rrow[i].clone()));
+        row
+    };
+    // A row of one table with no match in the other: the key goes in the
+    // left key column, and every other missing value is nil.
+    let left_only = |lrow: &[Value]| -> Vec<Value> {
+        let mut row = lrow.to_vec();
+        row.extend(right_cols.iter().map(|_| Value::Nil));
+        row
+    };
+    let right_only = |rrow: &[Value]| -> Vec<Value> {
+        let mut row = vec![Value::Nil; left.num_cols()];
+        row[left_ki] = rrow[right_ki].clone();
+        row.extend(right_cols.iter().map(|&i| rrow[i].clone()));
+        row
+    };
 
     let mut out_rows: Vec<Vec<Value>> = Vec::new();
-    for lrow in left.rows.iter() {
-        let lkey = format!("{}", lrow[left_ki]);
-        if let Some(indices) = right_index.get(&lkey) {
-            for &ri in indices {
-                let rrow = &right.rows[ri];
-                let mut new_row = lrow.clone();
-                for &i in &right_col_indices {
-                    new_row.push(rrow[i].clone());
+    if kind == JoinKind::Right {
+        let left_index = rows_by_key(&left, left_ki);
+        for rrow in right.rows.iter() {
+            match join_key(&rrow[right_ki]).and_then(|k| left_index.get(&k)) {
+                Some(matches) => {
+                    for &li in matches {
+                        out_rows.push(joined(&left.rows[li], rrow));
+                    }
                 }
-                out_rows.push(new_row);
+                None => out_rows.push(right_only(rrow)),
             }
-        } else {
-            let mut new_row = lrow.clone();
-            for _ in &right_col_indices {
-                new_row.push(Value::Nil);
+        }
+    } else {
+        let right_index = rows_by_key(&right, right_ki);
+        let mut right_matched = vec![false; right.num_rows()];
+        for lrow in left.rows.iter() {
+            match join_key(&lrow[left_ki]).and_then(|k| right_index.get(&k)) {
+                Some(matches) => {
+                    for &ri in matches {
+                        out_rows.push(joined(lrow, &right.rows[ri]));
+                        right_matched[ri] = true;
+                    }
+                }
+                None if kind != JoinKind::Inner => out_rows.push(left_only(lrow)),
+                None => {}
             }
-            out_rows.push(new_row);
+        }
+        if kind == JoinKind::Outer {
+            for (ri, rrow) in right.rows.iter().enumerate() {
+                if !right_matched[ri] {
+                    out_rows.push(right_only(rrow));
+                }
+            }
         }
     }
 
