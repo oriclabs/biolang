@@ -814,11 +814,12 @@ impl Value {
     }
 
     /// Added to an error about a Float found where an Int is needed. Since
-    /// `/` gives a Float, that Float is usually a quotient meant as an index
-    /// or a count.
+    /// `/` gives a Float, that Float is often a quotient meant as an index or
+    /// a count; but the value does not say where it came from (`sleep(0.5)`
+    /// divides nothing), so the hint offers `/` as a cause, not a diagnosis.
     pub fn int_hint(&self) -> &'static str {
         if matches!(self, Value::Float(_)) {
-            ". `/` gives a Float (5 / 2 is 2.5): use idiv(a, b) for a whole-number quotient, or int(x)"
+            "; if it came from `/`, which always gives a Float (5 / 2 is 2.5), use idiv(a, b) for a whole-number quotient, otherwise int(x) or round(x)"
         } else {
             ""
         }

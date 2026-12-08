@@ -109,3 +109,12 @@ fn a_float_where_an_int_is_needed_points_to_idiv() {
     // Only a Float gets the hint.
     assert!(!error("[10, 20][\"a\"]").contains("idiv"));
 }
+
+/// The error cannot know where the Float came from, so the hint offers `/`
+/// as a likely cause rather than stating it: `sleep(0.5)` divides nothing.
+#[test]
+fn the_idiv_hint_does_not_claim_a_float_came_from_division() {
+    let message = error("take([1, 2, 3], 1.5)");
+    assert!(message.contains("if it came from `/`"), "{message}");
+    assert!(!message.contains(". `/` gives a Float"), "{message}");
+}
