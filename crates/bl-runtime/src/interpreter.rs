@@ -100,6 +100,63 @@ impl LazyOutput {
 // SAFETY: Receiver is Send (values are Send)
 unsafe impl Send for GeneratorIterator {}
 
+/// What one turn of a lazy stream step gave: values to hand on (none, for a
+/// `filter` that drops an item), the end of the source, or an error.
+enum LazyStep {
+    Values(Vec<Value>),
+    End,
+    Fail(BioLangError),
+}
+
+/// Whether a lazy stream step may run on a worker thread. A browser build
+/// cannot start threads; there the step runs when a value is asked for.
+fn lazy_steps_use_threads() -> bool {
+    #[cfg(test)]
+    if NO_THREADS_IN_TEST.with(|flag| flag.get()) {
+        return false;
+    }
+    cfg!(not(target_arch = "wasm32"))
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Lets a test run lazy steps the way a browser build does.
+    static NO_THREADS_IN_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// A lazy stream step run on the thread that asks for its values: each
+/// `next` runs the step until it gives a value, the source ends, or it fails.
+struct PulledSteps<F> {
+    interp: Interpreter,
+    step: F,
+    pending: std::collections::VecDeque<Value>,
+    failure: bl_core::value::StreamFailure,
+    done: bool,
+}
+
+impl<F: FnMut(&mut Interpreter) -> LazyStep> Iterator for PulledSteps<F> {
+    type Item = Value;
+
+    fn next(&mut self) -> Option<Value> {
+        loop {
+            if let Some(value) = self.pending.pop_front() {
+                return Some(value);
+            }
+            if self.done {
+                return None;
+            }
+            match (self.step)(&mut self.interp) {
+                LazyStep::Values(values) => self.pending.extend(values),
+                LazyStep::End => self.done = true,
+                LazyStep::Fail(error) => {
+                    self.failure.report_error(error);
+                    self.done = true;
+                }
+            }
+        }
+    }
+}
+
 pub struct Interpreter {
     env: Environment,
     /// Whether the program has declared a `const`. Assignment has to refuse to
@@ -3563,6 +3620,25 @@ impl Interpreter {
                     let body = body.clone();
                     let closure_env = *closure_env;
                     let env_snapshot = self.env.clone();
+                    if !lazy_steps_use_threads() {
+                        // No threads to pause a generator on: run it to the
+                        // end now and hand its values on as a stream.
+                        let mut interp = Interpreter::with_env(env_snapshot);
+                        interp.yield_collector = Some(Vec::new());
+                        interp.call_function(
+                            &params,
+                            &body,
+                            &closure_env,
+                            positional,
+                            named,
+                            span,
+                        )?;
+                        let values = interp.yield_collector.take().unwrap_or_default();
+                        return Ok(Value::Stream(bl_core::value::StreamValue::new(
+                            "generator",
+                            Box::new(values.into_iter()),
+                        )));
+                    }
                     let (tx, rx) = std::sync::mpsc::sync_channel::<Value>(1);
                     let failure = bl_core::value::StreamFailure::new();
                     let worker_failure = failure.clone();
@@ -3623,6 +3699,62 @@ impl Interpreter {
                 Some(span),
             )),
         }
+    }
+
+    /// A lazy `map`, `filter`, `flat_map` or `scan` on a stream. `step` pulls
+    /// the next item from the source and runs the function on it. Its error
+    /// ends the stream and is kept in `failure`, so draining the stream
+    /// raises the error rather than stopping short as if the data had run out.
+    fn lazy_stream<F>(
+        &self,
+        label: &'static str,
+        failure: bl_core::value::StreamFailure,
+        mut step: F,
+    ) -> Value
+    where
+        F: FnMut(&mut Interpreter) -> LazyStep + Send + 'static,
+    {
+        let env_snapshot = self.env.clone();
+        if !lazy_steps_use_threads() {
+            let iter = PulledSteps {
+                interp: Interpreter::with_env(env_snapshot),
+                step,
+                pending: std::collections::VecDeque::new(),
+                failure: failure.clone(),
+                done: false,
+            };
+            return Value::Stream(bl_core::value::StreamValue::with_failure(
+                label,
+                Box::new(iter),
+                failure,
+            ));
+        }
+        let worker_failure = failure.clone();
+        let (mut out, iter) = LazyOutput::channel();
+        crate::inherit::spawn(move || {
+            let mut interp = Interpreter::with_env(env_snapshot);
+            while out.wanted() {
+                match step(&mut interp) {
+                    LazyStep::Values(values) => {
+                        for (i, value) in values.into_iter().enumerate() {
+                            if (i > 0 && !out.wanted()) || !out.send(value) {
+                                return;
+                            }
+                        }
+                    }
+                    LazyStep::End => break,
+                    LazyStep::Fail(error) => {
+                        worker_failure.report_error(error);
+                        break;
+                    }
+                }
+            }
+        });
+        Value::Stream(bl_core::value::StreamValue::with_failure(
+            label,
+            Box::new(iter),
+            failure,
+        ))
     }
 
     #[inline(never)]
@@ -3696,6 +3828,18 @@ impl Interpreter {
                     let body = body.clone();
                     let closure_env = *closure_env;
                     let env_snapshot = self.env.clone();
+                    if !lazy_steps_use_threads() {
+                        // No threads to pause a generator on: run it to the
+                        // end now and hand its values on as a stream.
+                        let mut interp = Interpreter::with_env(env_snapshot);
+                        interp.yield_collector = Some(Vec::new());
+                        interp.call_function(&params, &body, &closure_env, args, vec![], span)?;
+                        let values = interp.yield_collector.take().unwrap_or_default();
+                        return Ok(Value::Stream(bl_core::value::StreamValue::new(
+                            "generator",
+                            Box::new(values.into_iter()),
+                        )));
+                    }
                     let (tx, rx) = std::sync::mpsc::sync_channel::<Value>(1);
                     let failure = bl_core::value::StreamFailure::new();
                     let worker_failure = failure.clone();
@@ -3927,35 +4071,17 @@ impl Interpreter {
                             ));
                         }
                         let source = s.clone();
-                        // The callback's error ends the stream and is kept,
-                        // so draining it raises the error rather than stopping
-                        // short as if the data had run out.
                         let failure = s.failure_handle();
-                        let worker_failure = failure.clone();
-                        let env_snapshot = self.env.clone();
-                        let (mut out, iter) = LazyOutput::channel();
-                        crate::inherit::spawn(move || {
-                            let mut interp = Interpreter::with_env(env_snapshot);
-                            while out.wanted() {
-                                let Some(item) = source.next() else { break };
-                                match interp.call_value(&func, vec![item], span) {
-                                    Ok(val) => {
-                                        if !out.send(val) {
-                                            break;
-                                        }
-                                    }
-                                    Err(error) => {
-                                        worker_failure.report_error(error);
-                                        break;
-                                    }
-                                }
+                        let step = move |interp: &mut Interpreter| {
+                            let Some(item) = source.next() else {
+                                return LazyStep::End;
+                            };
+                            match interp.call_value(&func, vec![item], span) {
+                                Ok(val) => LazyStep::Values(vec![val]),
+                                Err(error) => LazyStep::Fail(error),
                             }
-                        });
-                        Ok(Value::Stream(bl_core::value::StreamValue::with_failure(
-                            "map",
-                            Box::new(iter),
-                            failure,
-                        )))
+                        };
+                        Ok(self.lazy_stream("map", failure, step))
                     }
                     other => Err(BioLangError::type_error(
                         format!(
@@ -4064,35 +4190,18 @@ impl Interpreter {
                             ));
                         }
                         let source = s.clone();
-                        // The callback's error ends the stream and is kept,
-                        // so draining it raises the error rather than stopping
-                        // short as if the data had run out.
                         let failure = s.failure_handle();
-                        let worker_failure = failure.clone();
-                        let env_snapshot = self.env.clone();
-                        let (mut out, iter) = LazyOutput::channel();
-                        crate::inherit::spawn(move || {
-                            let mut interp = Interpreter::with_env(env_snapshot);
-                            while out.wanted() {
-                                let Some(item) = source.next() else { break };
-                                match interp.call_value(&func, vec![item.clone()], span) {
-                                    Ok(keep) => {
-                                        if keep.is_truthy() && !out.send(item) {
-                                            break;
-                                        }
-                                    }
-                                    Err(error) => {
-                                        worker_failure.report_error(error);
-                                        break;
-                                    }
-                                }
+                        let step = move |interp: &mut Interpreter| {
+                            let Some(item) = source.next() else {
+                                return LazyStep::End;
+                            };
+                            match interp.call_value(&func, vec![item.clone()], span) {
+                                Ok(keep) if keep.is_truthy() => LazyStep::Values(vec![item]),
+                                Ok(_) => LazyStep::Values(Vec::new()),
+                                Err(error) => LazyStep::Fail(error),
                             }
-                        });
-                        Ok(Value::Stream(bl_core::value::StreamValue::with_failure(
-                            "filter",
-                            Box::new(iter),
-                            failure,
-                        )))
+                        };
+                        Ok(self.lazy_stream("filter", failure, step))
                     }
                     other => Err(BioLangError::type_error(
                         format!(
@@ -4148,42 +4257,18 @@ impl Interpreter {
                             ));
                         }
                         let source = s.clone();
-                        // The callback's error ends the stream and is kept,
-                        // so draining it raises the error rather than stopping
-                        // short as if the data had run out.
                         let failure = s.failure_handle();
-                        let worker_failure = failure.clone();
-                        let env_snapshot = self.env.clone();
-                        let (mut out, iter) = LazyOutput::channel();
-                        crate::inherit::spawn(move || {
-                            let mut interp = Interpreter::with_env(env_snapshot);
-                            while out.wanted() {
-                                let Some(item) = source.next() else { break };
-                                match interp.call_value(&func, vec![item], span) {
-                                    Ok(Value::List(inner)) => {
-                                        for v in inner.iter().cloned() {
-                                            if !out.wanted() || !out.send(v) {
-                                                return;
-                                            }
-                                        }
-                                    }
-                                    Ok(val) => {
-                                        if !out.send(val) {
-                                            return;
-                                        }
-                                    }
-                                    Err(error) => {
-                                        worker_failure.report_error(error);
-                                        return;
-                                    }
-                                }
+                        let step = move |interp: &mut Interpreter| {
+                            let Some(item) = source.next() else {
+                                return LazyStep::End;
+                            };
+                            match interp.call_value(&func, vec![item], span) {
+                                Ok(Value::List(inner)) => LazyStep::Values(inner.to_vec()),
+                                Ok(val) => LazyStep::Values(vec![val]),
+                                Err(error) => LazyStep::Fail(error),
                             }
-                        });
-                        Ok(Value::Stream(bl_core::value::StreamValue::with_failure(
-                            "flat_map",
-                            Box::new(iter),
-                            failure,
-                        )))
+                        };
+                        Ok(self.lazy_stream("flat_map", failure, step))
                     }
                     other => Err(BioLangError::type_error(
                         format!(
@@ -4229,37 +4314,21 @@ impl Interpreter {
                             ));
                         }
                         let source = s.clone();
-                        // The callback's error ends the stream and is kept,
-                        // so draining it raises the error rather than stopping
-                        // short as if the data had run out.
                         let failure = s.failure_handle();
-                        let worker_failure = failure.clone();
-                        let env_snapshot = self.env.clone();
-                        let (mut out, iter) = LazyOutput::channel();
-                        crate::inherit::spawn(move || {
-                            let mut interp = Interpreter::with_env(env_snapshot);
-                            let mut acc = initial;
-                            while out.wanted() {
-                                let Some(item) = source.next() else { break };
-                                match interp.call_value(&func, vec![acc.clone(), item], span) {
-                                    Ok(val) => {
-                                        acc = val.clone();
-                                        if !out.send(val) {
-                                            return;
-                                        }
-                                    }
-                                    Err(error) => {
-                                        worker_failure.report_error(error);
-                                        return;
-                                    }
+                        let mut acc = initial;
+                        let step = move |interp: &mut Interpreter| {
+                            let Some(item) = source.next() else {
+                                return LazyStep::End;
+                            };
+                            match interp.call_value(&func, vec![acc.clone(), item], span) {
+                                Ok(val) => {
+                                    acc = val.clone();
+                                    LazyStep::Values(vec![val])
                                 }
+                                Err(error) => LazyStep::Fail(error),
                             }
-                        });
-                        Ok(Value::Stream(bl_core::value::StreamValue::with_failure(
-                            "scan",
-                            Box::new(iter),
-                            failure,
-                        )))
+                        };
+                        Ok(self.lazy_stream("scan", failure, step))
                     }
                     other => Err(BioLangError::type_error(
                         format!("scan() requires List or Stream, got {}", other.type_of()),
@@ -6736,5 +6805,64 @@ fn ranges_as_lists(value: Value) -> Value {
             Value::List((start..stop).map(Value::Int).collect::<Vec<_>>().into())
         }
         other => other,
+    }
+}
+
+#[cfg(test)]
+mod lazy_steps_without_threads {
+    use super::*;
+
+    /// Runs `code` the way a browser build does, where no thread can start.
+    fn eval(code: &str) -> Result<Value> {
+        NO_THREADS_IN_TEST.with(|flag| flag.set(true));
+        let tokens = bl_lexer::Lexer::new(code).tokenize().unwrap();
+        let program = bl_parser::Parser::new(tokens).parse().unwrap().program;
+        let result = Interpreter::new().run(&program);
+        NO_THREADS_IN_TEST.with(|flag| flag.set(false));
+        result
+    }
+
+    fn ints(values: &[i64]) -> Value {
+        Value::List(
+            values
+                .iter()
+                .map(|v| Value::Int(*v))
+                .collect::<Vec<_>>()
+                .into(),
+        )
+    }
+
+    #[test]
+    fn map_filter_flat_map_and_scan_run_on_a_stream() {
+        let code = "to_stream([1, 2, 3, 4]) |> map(|x| x * 10) |> filter(|x| x > 10)                     |> flat_map(|x| [x, x + 1]) |> scan(0, |a, x| a + x) |> collect()";
+        assert_eq!(eval(code).unwrap(), ints(&[20, 41, 71, 102, 142, 183]));
+    }
+
+    #[test]
+    fn a_step_runs_only_for_values_taken() {
+        // The third value would divide by zero; it is never asked for.
+        let code = "to_stream([1, 2, 0]) |> map(|x| 10 / x) |> take(2) |> collect()";
+        assert_eq!(eval(code).unwrap(), ints(&[10, 5]));
+    }
+
+    #[test]
+    fn a_step_error_is_raised_when_the_stream_is_drained() {
+        let error = eval("to_stream([1, 0]) |> map(|x| 10 / x) |> collect()").unwrap_err();
+        assert!(
+            error.message.to_lowercase().contains("zero"),
+            "{}",
+            error.message
+        );
+    }
+
+    #[test]
+    fn a_generator_yields_its_values() {
+        let code = "fn* nums() {
+ yield 1
+ yield 2
+ yield 3
+}
+nums() |> map(|x| x + 1) |> collect()";
+        assert_eq!(eval(code).unwrap(), ints(&[2, 3, 4]));
     }
 }

@@ -90,6 +90,9 @@ extern "C" {
     #[wasm_bindgen(catch, js_namespace = ["window", "__blFetch"], js_name = "syncBytes")]
     fn js_fetch_bytes_sync(url: &str) -> Result<JsValue, JsValue>;
 
+    #[wasm_bindgen(catch, js_namespace = ["window", "__blFetch"], js_name = "readChunk")]
+    fn js_read_chunk(path: &str, offset: f64, length: u32) -> Result<JsValue, JsValue>;
+
     #[wasm_bindgen(catch, js_namespace = ["window", "__blCallbacks"], js_name = "call")]
     fn js_host_callback(name: &str, args: &JsValue) -> Result<JsValue, JsValue>;
 }
@@ -141,6 +144,37 @@ fn js_fetch_bytes_closure(path: &str) -> std::result::Result<Vec<u8>, String> {
     ))
 }
 
+/// Bridge JS __blFetch.readChunk (optional: older hosts do not define it) to
+/// the runtime, so the bio readers can go through a file the page holds one
+/// piece at a time instead of copying it into memory whole. The page returns
+/// a Uint8Array (empty at the end of the file), null when it does not hold
+/// the file, or a string starting "ERROR:". It must not throw: a throw reads
+/// as "no readChunk here", and the reader falls back to the file's text.
+fn js_read_chunk_closure(
+    path: &str,
+    offset: u64,
+    length: usize,
+) -> std::result::Result<Option<Vec<u8>>, String> {
+    let length = u32::try_from(length).unwrap_or(u32::MAX);
+    let Ok(result) = js_read_chunk(path, offset as f64, length) else {
+        return Ok(None);
+    };
+    if result.is_null() || result.is_undefined() {
+        return Ok(None);
+    }
+    if let Some(text) = result.as_string() {
+        return Err(text.strip_prefix("ERROR:").unwrap_or(&text).to_string());
+    }
+    if result.is_instance_of::<js_sys::Uint8Array>()
+        || result.is_instance_of::<js_sys::ArrayBuffer>()
+    {
+        return Ok(Some(js_sys::Uint8Array::new(&result).to_vec()));
+    }
+    Err(format!(
+        "could not read '{path}': the page returned something other than bytes"
+    ))
+}
+
 fn install_host_callback_hooks() {
     let hook = Arc::new(|name: &str, args: Vec<Value>| {
         let array = js_sys::Array::new_with_length(args.len() as u32);
@@ -186,6 +220,7 @@ pub fn init() {
     install_fetch_hooks();
     install_host_callback_hooks();
     bl_runtime::browser_files::set_bytes_hook(Some(Arc::new(js_fetch_bytes_closure)));
+    bl_runtime::browser_files::set_chunk_hook(Some(Arc::new(js_read_chunk_closure)));
 }
 
 /// Make a file's bytes readable at `path` by read_sav, read_dta, read_excel,
