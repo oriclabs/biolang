@@ -1057,11 +1057,12 @@
     },
     {
       "name": "bar_chart",
-      "signature": "bar_chart(labels_to_values) → Nil (prints ASCII)",
+      "signature": "bar_chart(data, opts?) → Nil (prints ASCII)",
       "category": "plot",
       "summary": "BioLang plot builtin.",
       "parameters": [
-        "labels_to_values"
+        "data",
+        "opts?"
       ],
       "returnType": "Nil (prints ASCII)",
       "example": null,
@@ -1770,14 +1771,14 @@
     },
     {
       "name": "boxplot",
-      "signature": "boxplot(data, opts?) → Str (ASCII)",
+      "signature": "boxplot(data, opts?) → Nil (prints ASCII)",
       "category": "plot",
       "summary": "BioLang plot builtin.",
       "parameters": [
         "data",
         "opts?"
       ],
-      "returnType": "Str (ASCII)",
+      "returnType": "Nil (prints ASCII)",
       "example": null,
       "arity": {
         "kind": "range",
@@ -4915,7 +4916,7 @@
     },
     {
       "name": "dotplot",
-      "signature": "dotplot(seq1, seq2, opts?) → Str (sequence dot-matrix)",
+      "signature": "dotplot(seq1, seq2, opts?) → Nil (prints the sequence dot-matrix), or Str with format: \"svg\"",
       "category": "plot",
       "summary": "BioLang plot builtin.",
       "parameters": [
@@ -4923,7 +4924,7 @@
         "seq2",
         "opts?"
       ],
-      "returnType": "Str (sequence dot-matrix)",
+      "returnType": "Nil (prints the sequence dot-matrix), or Str with format: \"svg\"",
       "example": null,
       "arity": {
         "kind": "range",
@@ -8002,14 +8003,14 @@
     },
     {
       "name": "heatmap_ascii",
-      "signature": "heatmap_ascii(table, opts?) → Str (ASCII)",
+      "signature": "heatmap_ascii(table, opts?) → Nil (prints ASCII; a text column labels the rows)",
       "category": "plot",
       "summary": "BioLang plot builtin.",
       "parameters": [
         "table",
         "opts?"
       ],
-      "returnType": "Str (ASCII)",
+      "returnType": "Nil (prints ASCII; a text column labels the rows)",
       "example": null,
       "arity": {
         "kind": "range",
@@ -9956,7 +9957,7 @@
       "name": "kmer_count",
       "signature": "kmer_count(seq, k, top_n?) → Table|Stream{kmer, count}",
       "category": "kmer",
-      "summary": "Count every k-mer of length k in a sequence, as a table of kmer and count. Pass top_n to keep only the most frequent.",
+      "summary": "Count the canonical k-mers of length k in DNA or RNA, as a table of kmer and count: a k-mer and its reverse complement count together, under whichever sorts first, and U counts as T. Windows with N or another ambiguity code are skipped. Pass top_n to keep only the most frequent.",
       "parameters": [
         "seq",
         "k",
@@ -15090,14 +15091,14 @@
     },
     {
       "name": "quality_plot",
-      "signature": "quality_plot(quality, opts?) → Str (ASCII)",
+      "signature": "quality_plot(quality, opts?) → Nil (prints ASCII), or Str with format: \"svg\"",
       "category": "plot",
       "summary": "BioLang plot builtin.",
       "parameters": [
         "quality",
         "opts?"
       ],
-      "returnType": "Str (ASCII)",
+      "returnType": "Nil (prints ASCII), or Str with format: \"svg\"",
       "example": null,
       "arity": {
         "kind": "range",
