@@ -242,6 +242,31 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   every null score, which mixes in the other tail: 1.976 where GSEA gives 1.898.
 - **`tpm(counts, lengths)` takes a table of gene and count with a table of gene and
   length**, as documented. The list form answered first and refused the tables.
+- **`venn` writes the count of every region where that region is**, for two, three or
+  four sets. It wrote the A∩B count at the centre whatever the number of sets, and no
+  other region had a count. Four sets are drawn as four tilted ellipses, since four
+  circles cannot show all fifteen regions.
+- **`venn` and `upset` count the items of Sets.** A field that was not a List was read as
+  an empty set, so a record of Sets drew every count as 0; a field that is neither is
+  now an error naming it.
+- **`bar_chart` draws a list of records whose field names it does not know**, such as
+  `{category, count}`, from the first text field and the first number, and the `label`
+  and `value` options name the fields. Such records were skipped without a word, as
+  was a list of numbers, which now draws a bar for each, labelled by its index.
+- **`heatmap_ascii` labels the rows of a table with its text column** (or the column the
+  `label` option names). The column was drawn as blank cells and the rows were called
+  row0, row1 and so on.
+- **The text plots refuse an option they do not take**, listing the ones they do, and a
+  format other than ascii or svg. `dotplot(a, b, {title: "x"})` drew the plot as if
+  the title had not been written.
+- **`kmer_count` reads U as T**, so an RNA gives the k-mers of its DNA. Each U broke the
+  window it was in. Text with a letter that is no nucleotide code, such as a protein, is
+  an error; it gave an empty table. The help says the k-mers are canonical, as they
+  always were, not every k-mer.
+- **The builtin appendix**: `group_by` takes a field name, not a function, and returns
+  a Map; `print` adds no newline, and `println` does. The help gave `boxplot`,
+  `heatmap_ascii`, `quality_plot` and `dotplot` as returning a string; they print and
+  return nil, or return the SVG with `format: "svg"`.
 - **A FASTQ or FASTA file that cannot be read to the end is an error, not a shorter
   file.** The readers treated a record they could not parse as the end of the data, so
   a truncated FASTQ read as one with fewer reads, and a file that was not FASTQ at all

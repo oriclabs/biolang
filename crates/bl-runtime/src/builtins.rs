@@ -5114,6 +5114,24 @@ const KMER_MIN_DISK_BYTES: u64 = 500 * 1024 * 1024;
 /// Default top-N to use when disk space is insufficient for spilling.
 const KMER_DISK_FALLBACK_TOP_N: usize = 100_000;
 
+/// kmer_count counts nucleotide k-mers. Text with a letter that is no
+/// nucleotide code, such as a protein's E, F, I, L, P or Q, is an error: each
+/// such letter broke the window it was in, so a protein gave an empty table.
+/// N and the other ambiguity codes, and gaps, are nucleotide text and still
+/// only break windows.
+fn check_nucleotide_text(seq: &str) -> Result<()> {
+    let is_code = |c: &char| "ACGTUNRYSWKMBDHV-.".contains(c.to_ascii_uppercase());
+    match seq.chars().find(|c| !is_code(c)) {
+        None => Ok(()),
+        Some(c) => Err(BioLangError::type_error(
+            format!(
+                "kmer_count() counts DNA or RNA k-mers, and the sequence has '{c}', which is not a nucleotide code; a protein's k-mers are not counted"
+            ),
+            None,
+        )),
+    }
+}
+
 fn builtin_kmer_count(args: Vec<Value>) -> Result<Value> {
     use bl_core::bio_core::Kmer;
     let k = match &args[1] {
@@ -5146,6 +5164,7 @@ fn builtin_kmer_count(args: Vec<Value>) -> Result<Value> {
                 None => break,
             };
             if let Some(seq) = extract_seq_str(&item) {
+                check_nucleotide_text(&seq)?;
                 Kmer::count_into(&seq, k, &mut fast_counts);
             }
             seq_count += 1;
@@ -5231,6 +5250,10 @@ fn builtin_kmer_count(args: Vec<Value>) -> Result<Value> {
             ))
         }
     };
+
+    for seq in &seqs {
+        check_nucleotide_text(seq)?;
+    }
 
     // Fast path: count directly into FxHashMap<u64, i64> (no String allocation per kmer)
     let total = seqs.len();

@@ -752,3 +752,28 @@ tpm(counts, lengths) |> map(|r| r.gene + "=" + str(round(r.tpm))) |> join(" ")"#
     assert_eq!(tpm, "a=500000 b=500000");
     assert_eq!(shown("tpm([10, 20], [1000, 2000]) |> len()"), "2");
 }
+
+// ── kmer_count counts nucleotides ───────────────────────────────────────
+
+#[test]
+fn kmer_count_reads_u_as_t() {
+    // An RNA's k-mers are those of its DNA: GU and UA were dropped, every
+    // window that held a U broken by it.
+    let counts = |seq: &str| {
+        shown(&format!(
+            "kmer_count({seq}, 2) |> map(|r| r.kmer + \"=\" + str(r.count)) |> sort() |> join(\" \")"
+        ))
+    };
+    assert_eq!(counts("rna\"ACGUACGU\""), counts("dna\"ACGTACGT\""));
+    assert_eq!(counts("\"ACGUACGU\""), "AC=4 CG=2 TA=1");
+}
+
+#[test]
+fn kmer_count_refuses_text_that_is_not_nucleotides() {
+    // A protein's letters gave an empty table. M is a nucleotide code (A or
+    // C); E is not.
+    let message = run("kmer_count(\"MEEPQSDPSV\", 2)").unwrap_err().to_string();
+    assert!(message.contains("'E'") && message.contains("protein"), "{message}");
+    // Ambiguity codes and gaps are nucleotide text: they only break windows.
+    assert_eq!(shown("kmer_count(\"ACNGG-TT\", 2) |> len()"), "3");
+}

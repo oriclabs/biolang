@@ -20,7 +20,9 @@ impl Kmer {
             b'A' | b'a' => Some(0b00),
             b'C' | b'c' => Some(0b01),
             b'G' | b'g' => Some(0b10),
-            b'T' | b't' => Some(0b11),
+            // U is RNA's T. It broke every window it was in, so an RNA lost
+            // each k-mer that held a U.
+            b'T' | b't' | b'U' | b'u' => Some(0b11),
             _ => None,
         }
     }

@@ -139,7 +139,7 @@ General-purpose operations on lists, records, and sets.
 | `values(record) -> List` | Field values of a record |
 | `has_key(record, key) -> Bool` | True if the record contains the named field |
 | `sort_by(list, fn) -> List` | Sort by a key function |
-| `group_by(list, fn) -> Record` | Group elements by a key function into a record of lists |
+| `group_by(list, field) -> Map` | Group records or variants by the value of a field, into a map of lists |
 | `partition(list, fn) -> [List, List]` | Split into elements that pass and fail a predicate |
 
 ```biolang
@@ -200,7 +200,7 @@ sample sheets, variant tables, and expression matrices.
 | `select(tbl, ...cols) -> Table` | Pick columns by name |
 | `mutate(tbl, name, fn) -> Table` | Add or transform a column |
 | `summarize(grouped, \|key, rows\| {...}) -> Table` | Aggregate grouped data via closure |
-| `group_by(tbl, col) -> GroupedTable` | Group rows by a column value (table variant) |
+| `group_by(tbl, col) -> Map` | Group rows by the value of a column, into a map of tables |
 | `inner_join(a, b, on) -> Table` | Keep rows whose key occurs in both tables |
 | `left_join(a, b, on) -> Table` | Keep every left row and attach matching right columns |
 | `read_csv(path) -> Table` | Read a CSV file into a table |
@@ -556,7 +556,8 @@ serialization.
 
 | Builtin | Description |
 |---|---|
-| `print(val) -> Nil` | Print a value followed by a newline |
+| `print(values...) -> Nil` | Print values separated by spaces, with no newline after them |
+| `println(values...) -> Nil` | Print values separated by spaces, then a newline |
 | `assert cond, msg?` | Abort with `msg` if `cond` is false |
 | `sleep(ms) -> Nil` | Pause execution for `ms` milliseconds |
 | `now() -> Str` | Current UTC time in ISO 8601 format |

@@ -2175,7 +2175,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("reverse_complement", "Reverse complement of a DNA or RNA sequence: the opposite strand, read in the same direction."),
     ("transcribe", "Transcribe DNA to RNA (T becomes U)."),
     ("translate", "Translate a DNA or RNA coding sequence to protein, three bases per amino acid."),
-    ("kmer_count", "Count every k-mer of length k in a sequence, as a table of kmer and count. Pass top_n to keep only the most frequent."),
+    ("kmer_count", "Count the canonical k-mers of length k in DNA or RNA, as a table of kmer and count: a k-mer and its reverse complement count together, under whichever sorts first, and U counts as T. Windows with N or another ambiguity code are skipped. Pass top_n to keep only the most frequent."),
     ("find_motif", "Every position where a pattern occurs in a sequence, counted from 0."),
     ("mean_phred", "Mean Phred quality score of a quality string."),
     ("map", "Apply a function to every element of a list, or every row of a table, and return the results as a list."),
@@ -4271,27 +4271,27 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
         "plot",
     ),
     ("density", "density(data, opts?) → Str (SVG)", "plot"),
-    ("boxplot", "boxplot(data, opts?) → Str (ASCII)", "plot"),
+    ("boxplot", "boxplot(data, opts?) → Nil (prints ASCII)", "plot"),
     ("sparkline", "sparkline(data) → Str (ASCII)", "plot"),
     (
         "heatmap_ascii",
-        "heatmap_ascii(table, opts?) → Str (ASCII)",
+        "heatmap_ascii(table, opts?) → Nil (prints ASCII; a text column labels the rows)",
         "plot",
     ),
     (
         "quality_plot",
-        "quality_plot(quality, opts?) → Str (ASCII)",
+        "quality_plot(quality, opts?) → Nil (prints ASCII), or Str with format: \"svg\"",
         "plot",
     ),
     (
         "bar_chart",
-        "bar_chart(labels_to_values) → Nil (prints ASCII)",
+        "bar_chart(data, opts?) → Nil (prints ASCII)",
         "plot",
     ),
     // Sequence dot-matrix, NOT the expression dot plot of scanpy/Seurat.
     (
         "dotplot",
-        "dotplot(seq1, seq2, opts?) → Str (sequence dot-matrix)",
+        "dotplot(seq1, seq2, opts?) → Nil (prints the sequence dot-matrix), or Str with format: \"svg\"",
         "plot",
     ),
     // Matrix

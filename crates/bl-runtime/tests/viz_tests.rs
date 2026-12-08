@@ -750,8 +750,11 @@ fn test_bar_chart_list_input() {
         ])
         .into(),
     );
-    let result = call_viz_builtin("bar_chart", vec![list]).unwrap();
-    assert!(matches!(result, Value::Nil));
+    let (result, out) = printed("bar_chart", vec![list]);
+    assert!(matches!(result.unwrap(), Value::Nil));
+    // A bar for each number, labelled by its index; it printed nothing.
+    assert_eq!(out.lines().count(), 4, "{out}");
+    assert!(out.contains("3 |") && out.contains("30"), "{out}");
 }
 
 // ── Boxplot with options ──────────────────────────────────────
@@ -870,4 +873,137 @@ fn test_sparkline_mixed_int_float() {
 fn test_unknown_viz_builtin() {
     let result = call_viz_builtin("nonexistent", vec![]);
     assert!(result.is_err());
+}
+
+// ── What the text plots print, and the options they take ───────
+
+/// Runs a text plot and returns its result with what it printed.
+fn printed(name: &str, args: Vec<Value>) -> (bl_core::error::Result<Value>, String) {
+    let buffer = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+    bl_runtime::builtins::set_output_buffer(Some(buffer.clone()));
+    let result = call_viz_builtin(name, args);
+    bl_runtime::builtins::set_output_buffer(None);
+    let text = buffer.lock().unwrap().clone();
+    (result, text)
+}
+
+fn record(pairs: Vec<(&str, Value)>) -> Value {
+    let mut map = RecordMap::new();
+    for (key, value) in pairs {
+        map.insert(key.to_string(), value);
+    }
+    Value::Record(map.into())
+}
+
+fn text(s: &str) -> Value {
+    Value::Str(s.to_string())
+}
+
+#[test]
+fn bar_chart_draws_records_whose_field_names_it_does_not_know() {
+    let rows = Value::List(
+        vec![
+            record(vec![("category", text("SNV")), ("count", Value::Int(12))]),
+            record(vec![("category", text("indel")), ("count", Value::Int(3))]),
+        ]
+        .into(),
+    );
+    let (result, out) = printed("bar_chart", vec![rows]);
+    result.unwrap();
+    assert!(out.contains("SNV") && out.contains("indel"), "{out}");
+    assert!(out.contains("12"), "{out}");
+}
+
+#[test]
+fn bar_chart_reads_the_fields_it_is_told_to() {
+    let rows = Value::List(
+        vec![record(vec![
+            ("gene", text("TP53")),
+            ("reads", Value::Int(5)),
+            ("length", Value::Int(1179)),
+        ])]
+        .into(),
+    );
+    let opts = record(vec![("label", text("gene")), ("value", text("length"))]);
+    let (result, out) = printed("bar_chart", vec![rows, opts]);
+    result.unwrap();
+    assert!(out.contains("TP53") && out.contains("1179"), "{out}");
+}
+
+#[test]
+fn bar_chart_refuses_a_record_with_nothing_to_draw() {
+    let rows = Value::List(vec![record(vec![("name", text("a")), ("note", text("b"))])].into());
+    let message = call_viz_builtin("bar_chart", vec![rows])
+        .unwrap_err()
+        .to_string();
+    assert!(message.contains("note"), "{message}");
+}
+
+#[test]
+fn heatmap_ascii_labels_the_rows_with_the_text_column() {
+    let table = make_table(
+        vec!["gene", "s1", "s2"],
+        vec![
+            vec![text("TP53"), Value::Float(1.0), Value::Float(3.0)],
+            vec![text("MYC"), Value::Float(5.0), Value::Float(9.0)],
+        ],
+    );
+    let (result, out) = printed("heatmap_ascii", vec![table]);
+    result.unwrap();
+    assert!(out.contains("TP53") && out.contains("MYC"), "{out}");
+    assert!(!out.contains("row0"), "{out}");
+    let header = out.lines().next().unwrap();
+    assert!(!header.contains("ge"), "the label column is not a column of cells: {out}");
+}
+
+#[test]
+fn heatmap_ascii_refuses_a_second_text_column() {
+    let table = make_table(
+        vec!["gene", "kind", "s1"],
+        vec![vec![text("TP53"), text("tumour suppressor"), Value::Float(1.0)]],
+    );
+    let message = call_viz_builtin("heatmap_ascii", vec![table])
+        .unwrap_err()
+        .to_string();
+    assert!(message.contains("kind"), "{message}");
+}
+
+#[test]
+fn text_plots_refuse_an_option_they_do_not_take() {
+    let seq = text("ACGTACGTACGT");
+    let message = call_viz_builtin(
+        "dotplot",
+        vec![seq.clone(), seq, record(vec![("title", text("x"))])],
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(message.contains("title") && message.contains("window"), "{message}");
+
+    let counts = record(vec![("a", Value::Int(1))]);
+    let message = call_viz_builtin("bar_chart", vec![counts, record(vec![("colour", text("red"))])])
+        .unwrap_err()
+        .to_string();
+    assert!(message.contains("colour") && message.contains("width"), "{message}");
+}
+
+#[test]
+fn text_plots_refuse_a_format_they_cannot_draw() {
+    let seq = text("ACGTACGTACGT");
+    let message = call_viz_builtin(
+        "dotplot",
+        vec![seq.clone(), seq, record(vec![("format", text("png"))])],
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(message.contains("png") && message.contains("svg"), "{message}");
+
+    // An ascii-only plot takes format "ascii", and refuses "svg" rather than
+    // drawing ascii.
+    let counts = || record(vec![("a", Value::Int(1))]);
+    let (result, _) = printed("bar_chart", vec![counts(), record(vec![("format", text("ascii"))])]);
+    result.unwrap();
+    let message = call_viz_builtin("bar_chart", vec![counts(), record(vec![("format", text("svg"))])])
+        .unwrap_err()
+        .to_string();
+    assert!(message.contains("\"ascii\", not svg"), "{message}");
 }

@@ -1,7 +1,6 @@
 use bl_core::error::{BioLangError, ErrorKind, Result};
 use bl_core::value::RecordMap;
 use bl_core::value::{Arity, Table, Value};
-use std::collections::HashMap;
 
 pub fn enrich_builtin_list() -> Vec<(&'static str, Arity)> {
     vec![
