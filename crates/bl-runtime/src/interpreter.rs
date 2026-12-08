@@ -1,5 +1,5 @@
 use bl_core::ast::*;
-use bl_core::error::{BioLangError, ErrorKind, Result, StackFrame};
+use bl_core::error::{BioLangError, ErrorKind, ModuleSource, Result, SpanFile, StackFrame};
 use bl_core::span::Spanned;
 use bl_core::value::RecordMap;
 use bl_core::value::{Arity, BioSequence, Value};
@@ -188,6 +188,12 @@ pub struct Interpreter {
     /// While tracing, the file of the function now running, when that is not
     /// the file being run: `current_file` changes only while a module loads.
     trace_file: Option<std::sync::Arc<PathBuf>>,
+    /// Each imported module's path and text, so that an error raised in it is
+    /// shown at its own line and not at a line of the file being run.
+    module_sources: HashMap<PathBuf, (std::sync::Arc<PathBuf>, std::sync::Arc<ModuleSource>)>,
+    /// Set by a call into another file, for the stack frame it pushes next:
+    /// the `trace_file` of the caller, where the call is written.
+    switched_from: Option<Option<std::sync::Arc<PathBuf>>>,
     /// Enable gradual type checking (opt-in)
     pub type_check: bool,
     /// Verbose mode: print each step to stderr as it executes
@@ -268,6 +274,8 @@ impl Interpreter {
             profiling: None,
             pipe_trace: None,
             trace_file: None,
+            module_sources: HashMap::new(),
+            switched_from: None,
             type_check: false,
             verbose: false,
         }
@@ -288,6 +296,8 @@ impl Interpreter {
             profiling: None,
             pipe_trace: None,
             trace_file: None,
+            module_sources: HashMap::new(),
+            switched_from: None,
             type_check: false,
             verbose: false,
         }
@@ -1541,7 +1551,7 @@ impl Interpreter {
         // Read, lex and parse. A module that fails here is no longer being
         // loaded: leaving it in `loading_modules` would report every later
         // import of it, once fixed, as circular for the rest of the session.
-        let parsed = (|| -> Result<bl_core::ast::Program> {
+        let parsed = (|| -> Result<(bl_core::ast::Program, String)> {
             let source = std::fs::read_to_string(resolved).map_err(|e| {
                 BioLangError::import_error(
                     format!("cannot read '{}': {e}", resolved.display()),
@@ -1566,10 +1576,13 @@ impl Interpreter {
                     span,
                 ));
             }
-            Ok(parse_result.program)
+            Ok((parse_result.program, source))
         })();
         let program = match parsed {
-            Ok(program) => program,
+            Ok((program, source)) => {
+                self.remember_module(resolved, source);
+                program
+            }
             Err(error) => {
                 self.loading_modules.remove(resolved);
                 return Err(error);
@@ -1591,7 +1604,7 @@ impl Interpreter {
         self.loading_modules.remove(resolved);
 
         // Propagate runtime errors from the module
-        run_result?;
+        run_result.map_err(|error| self.locate_in_module(resolved, error))?;
 
         // Collect exports (filter out NativeFunctions from builtins that leaked in)
         let exports: RecordMap = exports_vec
@@ -1632,6 +1645,7 @@ impl Interpreter {
         })?;
 
         self.loading_modules.insert(resolved.clone());
+        self.remember_module(&resolved, source.clone());
         let result = (|| -> Result<RecordMap> {
             let tokens = bl_lexer::Lexer::new(&source).tokenize().map_err(|error| {
                 BioLangError::import_error(
@@ -1661,7 +1675,7 @@ impl Interpreter {
             self.env.pop_scope(previous_scope);
             self.current_file = previous_file;
             self.trace_file = previous_trace_file;
-            run_result?;
+            run_result.map_err(|error| self.locate_in_module(&resolved, error))?;
 
             Ok(exports
                 .into_iter()
@@ -1748,7 +1762,7 @@ impl Interpreter {
                 field,
                 optional,
             } => self.eval_field_expr(expr, object, field, optional),
-            Expr::Index { object, index } => self.eval_index_expr(expr, object, index),
+            Expr::Index { object, index } => self.eval_index_expr(expr, object, index, false),
             Expr::Lambda { params, body } => {
                 let closure_env = self.env.current_scope_id();
                 Ok(Value::Function(std::sync::Arc::new(
@@ -1916,14 +1930,18 @@ impl Interpreter {
                 }
             }
             Expr::NullCoalesce { left, right } => {
-                // `record.field ?? default`: a field the record does not have
-                // counts as nil here, as `?.` does, so a default can be given
-                // for an optional field. Only the access directly on the left
-                // is forgiven; anywhere else a missing field stays an error,
-                // which is how a misspelled one gets noticed.
+                // `record.field ?? default` and `record["key"] ?? default`: a
+                // field or key the record does not have counts as nil here, as
+                // `?.` does, so a default can be given for an optional one.
+                // Only the access directly on the left is forgiven; anywhere
+                // else a missing field stays an error, which is how a
+                // misspelled one gets noticed.
                 let lval = match &left.node {
                     Expr::Field { object, field, .. } => {
                         self.eval_field_expr(left, object, field, &true)?
+                    }
+                    Expr::Index { object, index } => {
+                        self.eval_index_expr(left, object, index, true)?
                     }
                     _ => self.eval_expr(left)?,
                 };
@@ -2845,6 +2863,7 @@ impl Interpreter {
         expr: &Spanned<Expr>,
         object: &Spanned<Expr>,
         index: &Spanned<Expr>,
+        missing_key_is_nil: bool,
     ) -> Result<Value> {
         let obj = self.eval_expr(object)?;
         let idx = self.eval_expr(index)?;
@@ -2862,6 +2881,9 @@ impl Interpreter {
                         Some(expr.span),
                     )
                 })
+            }
+            (Value::Map(map) | Value::Record(map), Value::Str(key)) if missing_key_is_nil => {
+                Ok(map.get(key).cloned().unwrap_or(Value::Nil))
             }
             (Value::Map(map) | Value::Record(map), Value::Str(key)) => {
                 map.get(key).cloned().ok_or_else(|| {
@@ -3363,14 +3385,74 @@ impl Interpreter {
         result
     }
 
-    /// The file a function defined now is written in, kept only when tracing.
+    /// The file a function defined now is written in: an imported module's,
+    /// always, and while tracing the file being run's as well.
     fn definition_file(&self) -> Option<std::sync::Arc<PathBuf>> {
-        self.pipe_trace.as_ref()?;
-        match (&self.trace_file, &self.current_file) {
-            (Some(file), _) => Some(file.clone()),
-            (None, Some(file)) => Some(std::sync::Arc::new(file.clone())),
-            (None, None) => None,
+        if let Some(file) = &self.trace_file {
+            return Some(file.clone());
         }
+        let current = self.current_file.as_ref()?;
+        if let Some((path, _)) = self.module_sources.get(current) {
+            return Some(path.clone());
+        }
+        self.pipe_trace.as_ref()?;
+        Some(std::sync::Arc::new(current.clone()))
+    }
+
+    /// Keep an imported module's text for reporting errors raised in it.
+    fn remember_module(&mut self, resolved: &PathBuf, text: String) {
+        // Shown relative to the working directory when it is under it.
+        let shown = std::env::current_dir()
+            .ok()
+            .and_then(|dir| resolved.strip_prefix(dir.canonicalize().unwrap_or(dir)).ok().map(PathBuf::from))
+            .unwrap_or_else(|| resolved.clone());
+        let source = ModuleSource {
+            path: shown.display().to_string().replace('\\', "/"),
+            text,
+        };
+        self.module_sources.insert(
+            resolved.clone(),
+            (std::sync::Arc::new(resolved.clone()), std::sync::Arc::new(source)),
+        );
+    }
+
+    /// Settle which file `error`'s span is in, if no function it left has:
+    /// the module at `path`.
+    fn locate_in_module(&self, path: &PathBuf, error: BioLangError) -> BioLangError {
+        self.locate(self.module_sources.get(path).map(|(_, source)| source.clone()), error)
+    }
+
+    /// Settle which file `error`'s span is in as it leaves `function`, if no
+    /// function it left before has: the file `function` is written in.
+    fn locate_after_call(
+        &self,
+        function: &bl_core::value::FunctionValue,
+        error: BioLangError,
+    ) -> BioLangError {
+        let module = function
+            .file
+            .as_ref()
+            .and_then(|file| self.module_sources.get(&**file))
+            .map(|(_, source)| source.clone());
+        self.locate(module, error)
+    }
+
+    fn locate(
+        &self,
+        module: Option<std::sync::Arc<ModuleSource>>,
+        mut error: BioLangError,
+    ) -> BioLangError {
+        let control = matches!(
+            error.kind,
+            ErrorKind::Return | ErrorKind::Break | ErrorKind::Continue
+        );
+        if matches!(error.span_file, SpanFile::Unknown) && !control {
+            error.span_file = match module {
+                Some(module) => SpanFile::Module(module),
+                None => SpanFile::Run,
+            };
+        }
+        error
     }
 
     /// While tracing, what `trace_file` has to become for a call of
@@ -3383,13 +3465,14 @@ impl Interpreter {
         &self,
         function: &bl_core::value::FunctionValue,
     ) -> Option<Option<std::sync::Arc<PathBuf>>> {
-        self.pipe_trace.as_ref()?;
         match &function.file {
             Some(file) => {
                 let here = self.trace_file.as_deref().or(self.current_file.as_ref());
                 (here != Some(&**file)).then(|| Some(file.clone()))
             }
-            None => (self.current_file.is_none() && self.trace_file.is_some()).then_some(None),
+            // Written in the file being run, or in code with no file: a call
+            // of it from a module's function leaves that module.
+            None => self.trace_file.is_some().then_some(None),
         }
     }
 
@@ -3757,8 +3840,22 @@ impl Interpreter {
         ))
     }
 
-    #[inline(never)]
     fn call_value(
+        &mut self,
+        func: &Value,
+        args: Vec<Value>,
+        span: bl_core::span::Span,
+    ) -> Result<Value> {
+        let result = self.call_value_here(func, args, span);
+        match (result, func) {
+            (Err(error), Value::Function(function)) => Err(self.locate_after_call(function, error)),
+            (result, _) => result,
+        }
+    }
+
+    /// `call_value`, leaving which file an error is in unsettled.
+    #[inline(never)]
+    fn call_value_here(
         &mut self,
         func: &Value,
         args: Vec<Value>,
@@ -3770,7 +3867,9 @@ impl Interpreter {
         if let Value::Function(function) = func {
             if let Some(file) = self.trace_switch(function) {
                 let previous = std::mem::replace(&mut self.trace_file, file);
+                self.switched_from = Some(previous.clone());
                 let result = self.call_value(func, args, span);
+                self.switched_from = None;
                 self.trace_file = previous;
                 return result;
             }
@@ -5755,7 +5854,9 @@ impl Interpreter {
         }
         if let Some(file) = self.trace_switch(function) {
             let previous = std::mem::replace(&mut self.trace_file, file);
+            self.switched_from = Some(previous.clone());
             let result = self.call_user_function(function, positional, named, span);
+            self.switched_from = None;
             self.trace_file = previous;
             return result;
         }
@@ -5767,6 +5868,7 @@ impl Interpreter {
             named,
             span,
         )
+        .map_err(|error| self.locate_after_call(function, error))
     }
 
     /// The enum value `function` builds, when it is the constructor of a
@@ -5859,11 +5961,25 @@ impl Interpreter {
         let func_name_for_stack = "anonymous".to_string();
 
         // Stack trace: push frame
-        let file = self.current_file.as_ref().map(|p| p.display().to_string());
+        // The file the call is written in: the caller's, when the call has
+        // already moved into the file of the function it calls.
+        let caller = match self.switched_from.take() {
+            Some(caller) => caller,
+            None => self.trace_file.clone(),
+        };
+        let here = caller.as_deref().or(self.current_file.as_ref());
+        let module = here
+            .and_then(|path| self.module_sources.get(path))
+            .map(|(_, source)| source.clone());
+        let file = match &module {
+            Some(module) => Some(module.path.clone()),
+            None => self.current_file.as_ref().map(|p| p.display().to_string()),
+        };
         self.call_stack.push(StackFrame {
             function_name: func_name_for_stack.clone(),
             span: Some(span),
             file,
+            module,
         });
 
         // Profiling: record start time

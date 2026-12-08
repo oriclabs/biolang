@@ -1462,6 +1462,23 @@ fn test_null_coalesce() {
     assert_eq!(eval("nil ?? nil ?? 99"), Value::Int(99));
 }
 
+// A key the record does not have takes the default, as a missing field does
+// with `r.b ?? 0`. Without `??`, a missing key is still an error.
+#[test]
+fn test_null_coalesce_defaults_a_missing_key() {
+    let code = r#"
+let r = {a: 1, c: nil}
+[r["b"] ?? 0, r["a"] ?? 0, r["c"] ?? 5, r.b ?? 0]
+"#;
+    assert_eq!(
+        eval(code),
+        Value::List(vec![Value::Int(0), Value::Int(1), Value::Int(5), Value::Int(0)].into())
+    );
+    let tokens = Lexer::new("let r = {a: 1}\nr[\"b\"]").tokenize().unwrap();
+    let program = Parser::new(tokens).parse().unwrap().program;
+    assert!(Interpreter::new().run(&program).is_err());
+}
+
 // ── Try/catch ──────────────────────────────────────────────────────────
 
 #[test]
@@ -3935,4 +3952,16 @@ fn test_higher_order_functions_take_a_range() {
     assert_eq!(eval("str(0..3 |> flat_map(|x| [x, x]))"), Value::Str("[0, 0, 1, 1, 2, 2]".into()));
     assert_eq!(eval("str(filter(0..6, |x| x % 2 == 0))"), Value::Str("[0, 2, 4]".into()));
     assert_eq!(eval("reduce(1..=4, |a, b| a * b)"), Value::Int(24));
+}
+
+// An empty separator splits between characters. It gave an empty string at
+// each end as well: ["", "A", "B", "C", ""].
+#[test]
+fn test_split_on_empty_separator_gives_the_characters() {
+    assert_eq!(
+        eval(r#"split("ABC", "") |> join(",")"#),
+        Value::Str("A,B,C".into())
+    );
+    assert_eq!(eval(r#"len(split("", ""))"#), Value::Int(0));
+    assert_eq!(eval(r#"len(split("a,b", ","))"#), Value::Int(2));
 }

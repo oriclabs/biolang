@@ -710,6 +710,29 @@ impl Lexer {
             '0' => value.push('\0'),
             '\\' => value.push('\\'),
             '"' => value.push('"'),
+            // `\xHH`: an ASCII character by two hex digits, as in Rust.
+            'x' => {
+                let esc_start = self.pos - 1; // position of the backslash
+                let digits: String = self.source[self.pos + 1..]
+                    .iter()
+                    .take(2)
+                    .collect();
+                let code = (digits.len() == 2 && digits.chars().all(|c| c.is_ascii_hexdigit()))
+                    .then(|| u8::from_str_radix(&digits, 16).ok())
+                    .flatten()
+                    .filter(u8::is_ascii)
+                    .ok_or_else(|| {
+                        BioLangError::new(
+                            ErrorKind::InvalidEscape,
+                            "\\x takes two hex digits for an ASCII character, 00 to 7F; use \\u{...} for any other character",
+                            Some(Span::new(esc_start, (self.pos + 3).min(self.source.len()))),
+                        )
+                    })?;
+                value.push(char::from(code));
+                self.advance(); // consume 'x'
+                self.advance(); // consume the first digit
+                // self.pos is now on the second digit, caller will advance past it
+            }
             'u' => {
                 let esc_start = self.pos - 1; // position of the backslash
                 self.advance(); // consume 'u'

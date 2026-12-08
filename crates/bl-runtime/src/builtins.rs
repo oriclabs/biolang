@@ -1175,6 +1175,14 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             }
         }
         "split" => match (&args[0], &args[1]) {
+            // An empty separator splits between characters, as in JavaScript:
+            // Rust's split would also give an empty string at each end.
+            (Value::Str(s), Value::Str(sep)) if sep.is_empty() => Ok(Value::List(
+                s.chars()
+                    .map(|c| Value::Str(c.to_string()))
+                    .collect::<Vec<_>>()
+                    .into(),
+            )),
             (Value::Str(s), Value::Str(sep)) => Ok(Value::List(
                 s.split(sep.as_str())
                     .map(|p| Value::Str(p.to_string()))

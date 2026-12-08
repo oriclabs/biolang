@@ -650,3 +650,41 @@ fn read_fasta_types_proteins_and_rna() {
         "[[Protein, DNA, RNA, DNA], [nil, 0.5, 0.5, 0.5]]"
     );
 }
+
+// ── an error in an imported module is shown at its own line ─────────────
+
+/// Run `main` as the file main.bl beside a module lib/qc.bl holding `module`,
+/// and give its error as a front end shows it.
+fn error_with_module(module: &str, main: &str) -> String {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join("lib")).unwrap();
+    std::fs::write(dir.path().join("lib").join("qc.bl"), module).unwrap();
+    let tokens = Lexer::new(main).tokenize().unwrap();
+    let parsed = Parser::new(tokens).parse().unwrap();
+    let mut interpreter = Interpreter::new();
+    interpreter.set_current_file(Some(dir.path().join("main.bl")));
+    let error = interpreter.run(&parsed.program).unwrap_err();
+    error.format_with_source(main)
+}
+
+const QC: &str = "# qc helpers\n\nfn shout(x) {\n  upper(x)\n}\n\nfn apply_to(g, v) {\n  g(v)\n}\n";
+
+/// The error was placed at the module's byte offsets in the main file's
+/// text: `upper(x)` on line 4 of lib/qc.bl was shown as `let b = 2`.
+#[test]
+fn an_error_in_an_imported_function_is_shown_in_the_module() {
+    let shown = error_with_module(QC, "import \"lib/qc.bl\"\nlet a = 1\nlet b = 2\nshout(5)\n");
+    assert!(shown.contains("at line 4, column 3 of "), "{shown}");
+    assert!(shown.contains("qc.bl\n  |   upper(x)"), "{shown}");
+
+    // A closure from the main file, called by the module, fails in the main file.
+    let shown = error_with_module(
+        QC,
+        "import \"lib/qc.bl\"\nlet f = |x| upper(x)\napply_to(f, 5)\n",
+    );
+    assert!(shown.contains("at line 2, column 13\n  | let f = |x| upper(x)"), "{shown}");
+
+    // Code the module runs as it loads.
+    let shown = error_with_module("let ok = 1\nlet bad = upper(5)\n", "import \"lib/qc.bl\"\n");
+    assert!(shown.contains("at line 2, column 11 of "), "{shown}");
+}
