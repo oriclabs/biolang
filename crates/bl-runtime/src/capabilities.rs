@@ -1089,7 +1089,12 @@ mod tests {
         let first_lines: String = report.lines().take(4).collect::<Vec<_>>().join("\n");
         assert!(first_lines.contains("capabilities ready"), "{report}");
         assert!(!report.contains('\x1b'), "{report}");
-        assert!(report.contains("File transfer and cloud storage"), "{report}");
+        // The transfer functions exist only in the native build.
+        assert_eq!(
+            report.contains("File transfer and cloud storage"),
+            cfg!(feature = "native"),
+            "{report}"
+        );
         assert!(report.contains("To set up"), "{report}");
     }
 

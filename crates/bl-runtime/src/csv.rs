@@ -807,6 +807,9 @@ mod tests {
         assert_eq!(table.rows[1][0], Value::Str("TP53".into()));
     }
 
+    /// Native only: a browser build has no HTTP client of its own, so
+    /// without a hook it never connects and this server would wait forever.
+    #[cfg(feature = "native")]
     #[test]
     fn a_url_is_fetched_directly_when_no_browser_hook_is_installed() {
         use std::io::{Read, Write};

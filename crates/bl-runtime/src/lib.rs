@@ -4,6 +4,7 @@ pub mod annotation;
 pub mod atac;
 pub mod bio_ops;
 pub mod bio_plots;
+pub mod bam_wasm;
 pub mod bio_wasm;
 pub mod biostat;
 pub mod builtins;

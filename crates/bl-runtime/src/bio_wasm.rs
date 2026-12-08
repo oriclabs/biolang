@@ -2,7 +2,8 @@
 //!
 //! `read_text`, `read_fasta`, `read_fastq`, `read_vcf`, `read_bed`,
 //! `read_gff` and `read_gtf` return a whole file as a table or list.
-//! `fasta`, `fastq`, `vcf`, `bed` and `gff` return a stream that reads one
+//! `read_bam` and `read_sam` (in `bam_wasm`) do the same for reads.
+//! `fasta`, `fastq`, `vcf`, `bed`, `gff`, `bam` and `sam` return a stream that reads one
 //! record at a time, with the same fields as the native streams, so a file
 //! larger than memory can be filtered, counted or summarised.
 //!
@@ -34,11 +35,15 @@ pub fn bio_wasm_builtin_list() -> Vec<(&'static str, Arity)> {
         ("read_bed", Arity::Exact(1)),
         ("read_gff", Arity::Exact(1)),
         ("read_gtf", Arity::Exact(1)),
+        ("read_bam", Arity::Exact(1)),
+        ("read_sam", Arity::Exact(1)),
         ("fasta", Arity::Range(1, 2)),
         ("fastq", Arity::Range(1, 2)),
         ("vcf", Arity::Range(1, 2)),
         ("bed", Arity::Range(1, 2)),
         ("gff", Arity::Range(1, 2)),
+        ("bam", Arity::Range(1, 2)),
+        ("sam", Arity::Range(1, 2)),
     ]
 }
 
@@ -52,11 +57,15 @@ pub fn is_bio_wasm_builtin(name: &str) -> bool {
             | "read_bed"
             | "read_gff"
             | "read_gtf"
+            | "read_bam"
+            | "read_sam"
             | "fasta"
             | "fastq"
             | "vcf"
             | "bed"
             | "gff"
+            | "bam"
+            | "sam"
     )
 }
 
@@ -69,7 +78,13 @@ pub fn call_bio_wasm_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         "read_bed" => parse_bed(args),
         "read_gff" => parse_gff(args),
         "read_gtf" => parse_gtf(args),
-        "fasta" | "fastq" | "vcf" | "bed" | "gff" => stream_reader(name, args),
+        "read_bam" => crate::bam_wasm::bam_table(&require_str(&args, name)?),
+        "read_sam" => {
+            let path = require_str(&args, name)?;
+            let lines = Lines::open(&path, "read_sam", StreamFailure::new())?;
+            crate::bam_wasm::sam(&path, lines, false)
+        }
+        "fasta" | "fastq" | "vcf" | "bed" | "gff" | "bam" | "sam" => stream_reader(name, args),
         _ => Err(BioLangError::runtime(
             ErrorKind::NameError,
             format!("unknown bio_wasm builtin: {name}"),
@@ -173,7 +188,7 @@ fn gunzip(
 /// A file's lines, without their line endings. A read error ends the lines
 /// and is kept in `failure`, so a stream can report it and a table reader
 /// can return it.
-struct Lines {
+pub struct Lines {
     reader: Box<dyn BufRead + Send>,
     buf: String,
     failure: StreamFailure,
@@ -190,6 +205,11 @@ impl Lines {
         })
     }
 
+    /// Where a read error that ended the lines is kept.
+    pub fn failure(&self) -> StreamFailure {
+        self.failure.clone()
+    }
+
     fn next_line(&mut self) -> Option<String> {
         self.buf.clear();
         match self.reader.read_line(&mut self.buf) {
@@ -203,6 +223,14 @@ impl Lines {
                 None
             }
         }
+    }
+}
+
+impl Iterator for Lines {
+    type Item = String;
+
+    fn next(&mut self) -> Option<String> {
+        self.next_line()
     }
 }
 
@@ -254,6 +282,13 @@ fn stream_reader(name: &str, args: Vec<Value>) -> Result<Value> {
             let table_reader = format!("read_{name}");
             return call_bio_wasm_builtin(&table_reader, vec![Value::Str(path.into())]);
         }
+    }
+    if name == "bam" {
+        return crate::bam_wasm::bam_stream(&path);
+    }
+    if name == "sam" {
+        let lines = Lines::open(&path, "sam", StreamFailure::new())?;
+        return crate::bam_wasm::sam(&path, lines, true);
     }
     let failure = StreamFailure::new();
     let label = format!("{name}:{path}");
@@ -936,5 +971,129 @@ mod streaming_tests {
         let error =
             call_bio_wasm_builtin("vcf", vec![Value::Str("r.vcf".into()), options]).unwrap_err();
         assert!(error.message.contains("index"), "{}", error.message);
+    }
+
+    // ── BAM and SAM ─────────────────────────────────────────────
+
+    const BAM: &[u8] = include_bytes!("../tests/fixtures/browser_reads.bam");
+    /// What the native reader (noodles) gives for every read of `BAM`, with
+    /// fields over 40 characters as their length and FNV-1a hash.
+    const BAM_EXPECTED: &str = include_str!("../tests/fixtures/browser_reads.expected.tsv");
+
+    fn cell(value: &Value) -> String {
+        let text = match value {
+            Value::Str(s) => s.to_string(),
+            Value::Int(n) => n.to_string(),
+            other => format!("{other:?}"),
+        };
+        if text.len() <= 40 {
+            return text;
+        }
+        let mut hash: u64 = 0xcbf29ce484222325;
+        for byte in text.bytes() {
+            hash ^= byte as u64;
+            hash = hash.wrapping_mul(0x100000001b3);
+        }
+        format!("len={};fnv={hash:016x}", text.len())
+    }
+
+    fn expected_rows() -> (Vec<String>, Vec<String>) {
+        let mut lines = BAM_EXPECTED.lines().map(str::to_string);
+        let header = lines
+            .next()
+            .unwrap()
+            .split('\t')
+            .map(str::to_string)
+            .collect();
+        (header, lines.collect())
+    }
+
+    fn record_line(value: &Value, columns: &[String]) -> String {
+        columns
+            .iter()
+            .map(|c| cell(&field(value, c)))
+            .collect::<Vec<_>>()
+            .join("\t")
+    }
+
+    #[test]
+    fn bam_streams_every_read_as_the_native_reader_does() {
+        browser_files::register_file("fixture1.bam", BAM.to_vec());
+        let (columns, expected) = expected_rows();
+        let reads = drain(call("bam", "fixture1.bam").unwrap()).unwrap();
+        assert_eq!(reads.len(), expected.len());
+        for (read, want) in reads.iter().zip(&expected) {
+            assert_eq!(&record_line(read, &columns), want);
+        }
+    }
+
+    #[test]
+    fn read_bam_gives_the_native_table() {
+        browser_files::register_file("fixture2.bam", BAM.to_vec());
+        let (columns, expected) = expected_rows();
+        let Value::Table(table) = call("read_bam", "fixture2.bam").unwrap() else {
+            panic!("expected a table");
+        };
+        assert_eq!(table.columns, columns);
+        let got: Vec<String> = table
+            .rows
+            .iter()
+            .map(|row| row.iter().map(cell).collect::<Vec<_>>().join("\t"))
+            .collect();
+        assert_eq!(got, expected);
+    }
+
+    #[test]
+    fn bam_read_in_small_pieces_is_the_same() {
+        browser_files::set_chunk_hook(Some(Arc::new(|path: &str, offset: u64, len: usize| {
+            if path != "pieces.bam" {
+                return Ok(None);
+            }
+            let start = (offset as usize).min(BAM.len());
+            let end = (start + len.min(7)).min(BAM.len());
+            Ok(Some(BAM[start..end].to_vec()))
+        })));
+        let reads = drain(call("bam", "pieces.bam").unwrap());
+        browser_files::set_chunk_hook(None);
+        assert_eq!(reads.unwrap().len(), expected_rows().1.len());
+    }
+
+    #[test]
+    fn a_bam_cut_short_is_an_error() {
+        browser_files::register_file("cut.bam", BAM[..BAM.len() / 2].to_vec());
+        let error = drain(call("bam", "cut.bam").unwrap()).unwrap_err();
+        assert!(error.message.starts_with("bam:"), "{}", error.message);
+        assert!(call("read_bam", "cut.bam").is_err());
+    }
+
+    #[test]
+    fn a_file_that_is_not_bam_says_so() {
+        browser_files::register_file("text.bam", b"@HD\tVN:1.6\n".to_vec());
+        let error = call("bam", "text.bam").unwrap_err();
+        assert!(
+            error.message.contains("not a BAM file"),
+            "{}",
+            error.message
+        );
+    }
+
+    const SAM: &str = "@HD\tVN:1.6\n@SQ\tSN:chr1\tLN:1000\nr1\t99\tchr1\t100\t60\t4M\t=\t200\t104\tACGT\tIIII\tNM:i:0\nr2\t4\t*\t0\t0\t*\t*\t0\t0\tGG\t*\n";
+
+    #[test]
+    fn sam_streams_and_reads_as_a_table() {
+        browser_files::register_file("s.sam", SAM.as_bytes().to_vec());
+        let reads = drain(call("sam", "s.sam").unwrap()).unwrap();
+        assert_eq!(reads.len(), 2);
+        assert_eq!(field(&reads[0], "qname"), Value::Str("r1".into()));
+        assert_eq!(field(&reads[0], "flag"), Value::Int(99));
+        assert_eq!(field(&reads[0], "pos"), Value::Int(100));
+        assert_eq!(field(&reads[0], "rnext"), Value::Str("=".into()));
+        assert_eq!(field(&reads[0], "tlen"), Value::Int(104));
+        assert_eq!(field(&reads[1], "qual"), Value::Str("*".into()));
+        let Value::Table(table) = call("read_sam", "s.sam").unwrap() else {
+            panic!("expected a table");
+        };
+        assert_eq!(table.num_rows(), 2);
+        assert_eq!(table.columns[0], "qname");
     }
 }
