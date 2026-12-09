@@ -124,25 +124,6 @@ fn require_matrix(val: &Value, func: &str) -> Result<Vec<Vec<f64>>> {
     }
 }
 
-fn require_str_list(val: &Value, func: &str) -> Result<Vec<String>> {
-    match val {
-        Value::List(items) => items
-            .iter()
-            .map(|v| match v {
-                Value::Str(s) => Ok(s.clone()),
-                _ => Err(BioLangError::type_error(
-                    format!("{func}() label list must contain strings"),
-                    None,
-                )),
-            })
-            .collect(),
-        _ => Err(BioLangError::type_error(
-            format!("{func}() requires a List of strings"),
-            None,
-        )),
-    }
-}
-
 fn require_float(val: &Value, func: &str) -> Result<f64> {
     to_f64(val).ok_or_else(|| BioLangError::type_error(format!("{func}() requires a number"), None))
 }

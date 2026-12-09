@@ -13,7 +13,7 @@ mod histogram;
 pub(crate) use histogram::*;
 
 mod heatmap;
-pub(crate) use heatmap::*;
+use heatmap::*;
 
 mod spec;
 pub(crate) use spec::*;
@@ -22,7 +22,7 @@ mod raster;
 pub(crate) use raster::*;
 
 mod differential;
-pub(crate) use differential::*;
+use differential::*;
 
 mod distribution;
 pub(crate) use distribution::*;

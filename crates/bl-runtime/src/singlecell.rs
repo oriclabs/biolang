@@ -1352,63 +1352,6 @@ impl SingleCellMatrix<'_> {
         }
     }
 
-    fn transpose_multiply_centered(&self, means: &[f64], vector: &[f64]) -> Vec<f64> {
-        let (_, n_columns) = self.dimensions();
-        let mut result = vec![0.0; n_columns];
-        match self {
-            Self::Dense(_) | Self::BorrowedDense(_) | Self::JoinedFlat(_, _) | Self::Flat(_) => {
-                for (index, weight) in vector.iter().enumerate() {
-                    for (column, value) in self.dense_row(index).iter().copied().enumerate() {
-                        result[column] += value * weight;
-                    }
-                }
-            }
-            Self::Sparse(matrix) => {
-                for (row, weight) in vector.iter().copied().enumerate() {
-                    for position in matrix.indptr[row]..matrix.indptr[row + 1] {
-                        result[matrix.indices[position]] += matrix.data[position] * weight;
-                    }
-                }
-            }
-        }
-        let vector_sum: f64 = vector.iter().sum();
-        for (value, mean) in result.iter_mut().zip(means) {
-            *value -= mean * vector_sum;
-        }
-        result
-    }
-
-    fn multiply_centered_rows(&self, means: &[f64], vector: &[f64], rows: &[usize]) -> Vec<f64> {
-        let center: f64 = means
-            .iter()
-            .zip(vector)
-            .map(|(mean, weight)| mean * weight)
-            .sum();
-        match self {
-            Self::Dense(_) | Self::BorrowedDense(_) | Self::JoinedFlat(_, _) | Self::Flat(_) => {
-                rows.iter()
-                    .map(|&row| {
-                        self.dense_row(row)
-                            .iter()
-                            .zip(vector)
-                            .map(|(value, weight)| value * weight)
-                            .sum::<f64>()
-                            - center
-                    })
-                    .collect()
-            }
-            Self::Sparse(matrix) => rows
-                .iter()
-                .map(|&row| {
-                    let value = (matrix.indptr[row]..matrix.indptr[row + 1])
-                        .map(|position| matrix.data[position] * vector[matrix.indices[position]])
-                        .sum::<f64>();
-                    value - center
-                })
-                .collect(),
-        }
-    }
-
     /// `(X - 1 mean^T) B` for a whole block at once.
     ///
     /// `block` is gene-major, `n_genes * width`, so the innermost loop walks a
@@ -1549,37 +1492,6 @@ impl SingleCellMatrix<'_> {
         }
         result
     }
-
-    fn transpose_multiply_centered_rows(
-        &self,
-        means: &[f64],
-        vector: &[f64],
-        rows: &[usize],
-    ) -> Vec<f64> {
-        let (_, n_columns) = self.dimensions();
-        let mut result = vec![0.0; n_columns];
-        match self {
-            Self::Dense(_) | Self::BorrowedDense(_) | Self::JoinedFlat(_, _) | Self::Flat(_) => {
-                for (&row, &weight) in rows.iter().zip(vector) {
-                    for (column, value) in self.dense_row(row).iter().copied().enumerate() {
-                        result[column] += value * weight;
-                    }
-                }
-            }
-            Self::Sparse(matrix) => {
-                for (&row, &weight) in rows.iter().zip(vector) {
-                    for position in matrix.indptr[row]..matrix.indptr[row + 1] {
-                        result[matrix.indices[position]] += matrix.data[position] * weight;
-                    }
-                }
-            }
-        }
-        let vector_sum: f64 = vector.iter().sum();
-        for (value, mean) in result.iter_mut().zip(means) {
-            *value -= mean * vector_sum;
-        }
-        result
-    }
 }
 
 fn singlecell_matrix<'a>(value: &'a Value, func: &str) -> Result<SingleCellMatrix<'a>> {
@@ -1598,19 +1510,6 @@ fn singlecell_matrix<'a>(value: &'a Value, func: &str) -> Result<SingleCellMatri
         ));
     }
     Ok(SingleCellMatrix::Dense(matrix))
-}
-
-fn orthogonalize(vector: &mut [f64], basis: &[Vec<f64>]) {
-    for component in basis {
-        let projection: f64 = vector
-            .iter()
-            .zip(component)
-            .map(|(value, loading)| value * loading)
-            .sum();
-        for (value, loading) in vector.iter_mut().zip(component) {
-            *value -= projection * loading;
-        }
-    }
 }
 
 /// Orthonormalise a block in place by modified Gram-Schmidt, twice.
@@ -4028,7 +3927,7 @@ fn scalable_cross_svd(
         })
         .collect();
     orthonormalise_block(&mut right_basis);
-    let mut left_basis = Vec::new();
+    let mut left_basis: Vec<Vec<f64>>;
     let mut used_gpu = false;
     // Extra block-power passes matter mainly for the trailing CCA components.
     // Twelve passes plus the wider guard subspace converge the full requested
