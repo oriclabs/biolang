@@ -44,6 +44,22 @@ func main() {
 The package loads the library at run time, so programs build without it.
 It needs cgo (a C compiler) to call it.
 
+## Installing
+
+```sh
+go get github.com/oriclabs/biolang/sdk/go@v<version>
+```
+
+The module does not contain the engine. Download the C library for your
+platform from the [latest release](https://github.com/oriclabs/biolang/releases/latest) (`biolang-c-linux-x64.tar.gz`,
+`biolang-c-linux-arm64.tar.gz`, `biolang-c-macos-arm64.tar.gz`,
+`biolang-c-macos-x64.tar.gz` or `biolang-c-windows-x64.zip`), unpack it,
+and give `biolang.Open` the library in its `lib` folder: `libbiolang.so`,
+`libbiolang.dylib` or `biolang.dll`. macOS will not load a library that a
+browser downloaded until you clear its quarantine flag
+(`xattr -dr com.apple.quarantine biolang-c-macos-arm64`); one downloaded
+with `curl` has no flag. The release's `sdk-checksums.sha256` lists each file's SHA-256.
+
 ## Values
 
 | BioLang | Go, coming out | Go, going in |

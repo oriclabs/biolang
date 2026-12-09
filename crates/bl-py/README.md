@@ -18,6 +18,20 @@ with bl.Session() as s:
     s.call("top", s["counts"], 100).to_pandas()
 ```
 
+## Installing
+
+The package is not on PyPI yet. Until it is, download the wheel for your
+platform from the [latest release](https://github.com/oriclabs/biolang/releases/latest) (the one whose name ends with `win_amd64`,
+`macosx_..._arm64` for Apple silicon, `macosx_..._x86_64` for an Intel Mac,
+`manylinux_..._x86_64` or `manylinux_..._aarch64`) and install the file:
+
+```bash
+pip install ./biolang-<version>-cp39-abi3-win_amd64.whl
+```
+
+On any other platform, `pip install ./biolang-<version>.tar.gz` builds it
+from source, which needs Rust. The release's `sdk-checksums.sha256` lists each file's SHA-256.
+
 ## Values
 
 | BioLang | Python |

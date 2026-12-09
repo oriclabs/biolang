@@ -18,7 +18,14 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   scripts run through the .NET, Go and Dart SDKs (`benchmarks/correctness/validate_sdks.py`).
   All 70 agree. The 48 one-liner cases run through the Python and R packages as well
   (`run_oneliners.py --sdk python,r`), and a CI workflow (`correctness.yml`) runs both
-  when the SDKs or the suite change.
+  for each release, or when started by hand.
+
+- **The SDK packages on each release.** Until they are on PyPI, CRAN, NuGet and
+  pub.dev, a `v*` tag attaches the Python wheels and source package, the R binary
+  packages, the NuGet package and the C library for each platform (Android and iOS
+  included) to the tag's GitHub release, with `sdk-checksums.sha256`. Each SDK's
+  README, and a new chapter of the language book, "BioLang from Python, R and
+  Other Languages", say how to install them from those files.
 
 - **A C interface for SDKs** (`crates/bl-ffi`, `include/biolang.h`). Programs in C#,
   Dart, Go, Swift or any language that calls C can open sessions, run BioLang, call

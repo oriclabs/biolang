@@ -83,6 +83,27 @@ The detail, the commands to reproduce it, and what this evidence does not prove:
 
 Examples of each: [A tour of the language](https://github.com/oriclabs/biolang/blob/main/docs/language-tour.md).
 
+## From Python, R and other languages
+
+Packages for Python, R, Go, .NET and Dart, and a C interface, put the same
+engine inside your own program:
+
+```python
+import biolang as bl
+
+bl.gc_content(bl.DNA("ATGCGC"))   # 0.666...
+```
+
+```r
+library(biolang)
+
+bl$gc_content(bl_dna("ATGCGC"))   # 0.666...
+```
+
+They are not on PyPI, CRAN, NuGet or pub.dev yet. Until they are, each
+release carries them as files to download and install:
+[BioLang from Python, R and other languages](https://github.com/oriclabs/biolang/blob/main/books/language/src/ch00c-from-other-languages.md).
+
 ## Running a script someone sent you
 
 A `.bl` file is code. It can read environment variables, send data anywhere, and start

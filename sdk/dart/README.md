@@ -18,6 +18,33 @@ session.interrupt();                                    // stops it, from here
 session.close();
 ```
 
+## Installing
+
+The package is not on pub.dev yet. Until it is, depend on the release's tag
+in Git, download the C library for your platform from the [latest release](https://github.com/oriclabs/biolang/releases/latest)
+(`biolang-c-windows-x64.zip`, `biolang-c-linux-x64.tar.gz`,
+`biolang-c-macos-arm64.tar.gz`, ...), unpack it next to your
+`pubspec.yaml`, and point the build hook at the library in its `lib`
+folder:
+
+```yaml
+dependencies:
+  biolang:
+    git:
+      url: https://github.com/oriclabs/biolang
+      path: sdk/dart
+      ref: v<version>
+
+hooks:
+  user_defines:
+    biolang:
+      prebuilt: biolang-c-windows-x64/lib/biolang.dll   # relative to this pubspec.yaml
+```
+
+`prebuilt` names one library, so it serves one platform. Without it, the
+hook builds the library from the Git checkout, which needs Rust; that is the
+way for a Flutter app on Android and iOS for now (see below). The release's `sdk-checksums.sha256` lists each file's SHA-256.
+
 ## Values
 
 | BioLang | Dart |

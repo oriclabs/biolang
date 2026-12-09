@@ -1,10 +1,11 @@
 name: SDK builds
 
 # Builds the files each SDK is installed from, and installs each one the way
-# a user would to check it. Everything is a workflow artifact only: nothing
-# is attached to a release or uploaded to a registry (that comes later, as
-# separate publishing steps). Run it by hand (Actions > SDK builds > Run
-# workflow), or by pushing a v* tag.
+# a user would to check it. Run by hand (Actions > SDK builds > Run
+# workflow) the files are workflow artifacts only. On a v* tag the last job
+# also attaches them to that tag's GitHub release, where people download
+# them until the packages are on PyPI, CRAN, NuGet and pub.dev. Nothing is
+# uploaded to a registry.
 
 on:
   workflow_dispatch:
@@ -340,3 +341,45 @@ jobs:
         with:
           name: r-source-package
           path: ${{ runner.temp }}/r-package/biolang_*.tar.gz
+
+  # On a v* tag: every file above, attached to the tag's GitHub release
+  # (which release.yml creates) with a checksum list. The C libraries are
+  # folders, so each is packed into one archive. The R source package is
+  # left out: release.yml attaches it.
+  attach-to-release:
+    name: Attach to the release
+    needs: [c-library, c-library-android, c-library-ios, python-wheels, python-sdist, nuget, r-binaries]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: a
+      - name: Collect the files
+        run: |
+          mkdir out
+          for d in a/biolang-c-*; do
+            name=$(basename "$d")
+            if [ "$name" = biolang-c-windows-x64 ]; then
+              (cd a && zip -qr "../out/$name.zip" "$name")
+            else
+              tar -czf "out/$name.tar.gz" -C a "$name"
+            fi
+          done
+          cp a/python-wheel-*/*.whl a/python-sdist/*.tar.gz a/nuget/*.nupkg out/
+          cp a/r-binary-*/biolang_* out/
+          (cd out && sha256sum * | sort -k2 > sdk-checksums.sha256)
+          ls -la out
+          cat out/sdk-checksums.sha256
+      - name: Attach them
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # release.yml creates the release; wait for it, up to an hour.
+          for attempt in $(seq 1 120); do
+            gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1 && break
+            sleep 30
+          done
+          gh release upload "$GITHUB_REF_NAME" out/* --clobber -R "$GITHUB_REPOSITORY"

@@ -22,6 +22,31 @@ Python and R keep their own bindings (PyO3 and extendr), because data frames,
 NumPy arrays and R vectors should cross natively rather than as text.
 JavaScript already has `bl-wasm` and the npm package.
 
+## Downloading
+
+From the first release after 1.8.0, each release carries the library and
+header for every platform (the [latest release](https://github.com/oriclabs/biolang/releases/latest)):
+
+| File | Holds |
+|---|---|
+| `biolang-c-<platform>.tar.gz` (`.zip` for Windows) | `include/biolang.h` and `lib/`, for linux-x64, linux-arm64, macos-x64, macos-arm64 and windows-x64 |
+| `biolang-c-android.tar.gz` | `jniLibs/<abi>/libbiolang.so` for arm64-v8a, armeabi-v7a and x86_64 |
+| `biolang-c-ios.tar.gz` | `Biolang.xcframework` (static, for devices and the simulator) |
+
+Building a C program against it on Linux or macOS:
+
+```sh
+cc app.c -Ibiolang-c-linux-x64/include -Lbiolang-c-linux-x64/lib -lbiolang \
+   -Wl,-rpath,"$PWD/biolang-c-linux-x64/lib" -o app
+```
+
+On Windows with MSVC, compile with `/I biolang-c-windows-x64/include`, link
+`biolang-c-windows-x64/lib/biolang.lib`, and keep `biolang.dll` next to the
+program. For Android, copy `jniLibs` into `app/src/main/`; for iOS, add
+`Biolang.xcframework` to the target and link `libc++`. macOS will not load
+a library that a browser downloaded until you clear its quarantine flag
+(`xattr -dr com.apple.quarantine biolang-c-macos-arm64`). The release's `sdk-checksums.sha256` lists each file's SHA-256.
+
 ## The interface
 
 `include/biolang.h` declares it:
@@ -135,8 +160,10 @@ it. A package of the same name on disk is used first.
 
 `.github/workflows/sdk-builds.yml` builds the files each SDK installs
 from and tests each one as a user would install it; run it from the
-Actions tab, or push a `v*` tag. It keeps them as workflow artifacts and
-publishes nothing.
+Actions tab, or push a `v*` tag. It keeps them as workflow artifacts, and
+on a `v*` tag also attaches them to that tag's GitHub release (the C
+libraries packed into one archive each, as above). It uploads nothing to a
+registry.
 
 | Artifact | Holds |
 |---|---|

@@ -6,6 +6,7 @@
 
 - [Installation & First Steps](./ch01-getting-started.md)
 - [Coming from R or Python](./ch00b-from-r-python.md)
+- [BioLang from Python, R and Other Languages](./ch00c-from-other-languages.md)
 
 # Language Fundamentals
 
