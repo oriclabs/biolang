@@ -10,18 +10,13 @@ name: Correctness through the SDKs
 # Installing Bioconductor takes several minutes, so this runs when the SDKs,
 # the C interface or the suite change, and by hand, not on every change.
 
+# Installs Bioconductor and runs every task through every SDK: for a release
+# (a v* tag) or a run started by hand, not every pull request. SDK conformance
+# in ci.yml still checks the SDKs on each pull request.
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - sdk/**
-      - crates/bl-ffi/**
-      - crates/bl-embed/**
-      - crates/bl-py/**
-      - crates/bl-r/**
-      - benchmarks/correctness/**
-      - benchmarks/generate_data.py
-      - .github/workflows/correctness.yml
+  push:
+    tags: ['v*']
 
 concurrency:
   group: correctness-${{ github.ref }}

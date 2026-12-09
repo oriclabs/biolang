@@ -83,8 +83,8 @@ The one-liners go through the Python and R packages too
 `bl.eval()` or `bl_eval()`, and the Python or R value that comes back is
 compared with the Python or R reference.
 
-CI runs both (`.github/workflows/correctness.yml`) when the SDKs or this suite
-change.
+CI runs both (`.github/workflows/correctness.yml`) for each release (a `v*`
+tag), or when started by hand from the Actions tab.
 
 ## Running
 
