@@ -273,7 +273,9 @@ jobs:
           echo "udid=$udid" >> "$GITHUB_OUTPUT"
       - name: Integration test
         working-directory: sdk/dart/flutter_example
-        run: flutter test integration_test -d ${{ steps.sim.outputs.udid }}
+        # The default reporter on GitHub prints only a summary, which hid why
+        # a run with every test passing still exited with 1.
+        run: flutter test integration_test --reporter expanded -d ${{ steps.sim.outputs.udid }}
 
   network-packs:
     name: Example packs (network)

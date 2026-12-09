@@ -230,6 +230,12 @@ def main() -> int:
                     help="comma-separated SDKs to run the cases through as well: python, r")
     ap.add_argument("--verbose", action="store_true")
     args = ap.parse_args()
+    # Each case runs in a temporary folder, so a program given as a path
+    # (target/debug/bl) has to be made absolute; a bare name is found on PATH.
+    for name in ("bl", "python", "rscript"):
+        value = getattr(args, name)
+        if os.sep in value or "/" in value:
+            setattr(args, name, os.path.abspath(value))
 
     cases = load_cases(CASES)
     has_r = shutil.which(args.rscript) is not None
