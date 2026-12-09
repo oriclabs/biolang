@@ -49,7 +49,8 @@ define the function in BioLang with `bl_eval()` and pass its name.
   take, ...): `tryCatch(..., biolang_error = function(e) e$kind)`.
 - **Printing** goes to the R console as it happens, so `sink()` and
   `capture.output()` see it. BioLang's warnings are R warnings.
-- **Ctrl-C** (Esc in RGui) stops a running call; the session stays usable.
+- **Ctrl-C** (Esc in RGui) stops a running call with a `biolang_error` of
+  kind `Interrupted`; the session stays usable.
 - **Sessions** run on an engine thread of their own with the stack `bl run`
   has, so a deep recursion is an error and not a crash of R. The engine
   thread never calls R: what it prints is written from R's own thread.
@@ -72,5 +73,14 @@ Rscript crates/bl-r/tests/conformance.R
 (`sdk/conformance/cases.json`), converting them to R values and back.
 
 The Rust code is built from the BioLang crates in this repository by
-path, so the package installs from a checkout. A source tarball for CRAN or
-R-universe needs those crates vendored into it; that is still to do.
+path, so the package installs from a checkout. For a source package that
+installs anywhere Rust is, without the repository or network access:
+
+```sh
+node scripts/build-r-package.mjs target/r-package
+R CMD INSTALL target/r-package/biolang_1.8.0.tar.gz
+```
+
+It copies in the engine crates the package needs and every crates.io
+dependency (as `src/rust/vendor.tar.xz`), which makes it about 56 MB: too
+large for CRAN's 5 MB limit, fine for R-universe or a GitHub release.

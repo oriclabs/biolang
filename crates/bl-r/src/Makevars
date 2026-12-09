@@ -11,14 +11,21 @@ LIBDIR = $(TARGET_DIR)/$(PROFILE_DIR)
 STATLIB = $(LIBDIR)/libbiolang.a
 # The engine includes a C++ library (Annoy, for nearest neighbours).
 CXX_RUNTIME = $(if $(filter Darwin,$(shell uname -s)),-lc++,-lstdc++)
-PKG_LIBS = -L$(LIBDIR) -lbiolang $(CXX_RUNTIME) -lpthread -ldl -lm
+# The archive by its full path: bl-ffi's shared library is also named
+# libbiolang, and when both share a target folder -lbiolang would pick it.
+PKG_LIBS = $(STATLIB) $(CXX_RUNTIME) -lpthread -ldl -lm
+
+# A source package made by scripts/build-r-package.mjs carries its
+# crates.io dependencies in rust/vendor.tar.xz: build from those, offline.
+VENDORED = $(if $(wildcard rust/vendor.tar.xz),--offline --config 'source.crates-io.replace-with="vendored"' --config 'source.vendored.directory="rust/vendor"',)
 
 all: $(SHLIB)
 
 $(SHLIB): $(STATLIB)
 
 $(STATLIB):
-	cargo build --lib --profile=$(PROFILE) \
+	if [ -f rust/vendor.tar.xz ] && [ ! -d rust/vendor ]; then tar -xJf rust/vendor.tar.xz -C rust; fi
+	cargo build --lib --profile=$(PROFILE) $(VENDORED) \
 	  --manifest-path=./rust/Cargo.toml --target-dir=$(TARGET_DIR)
 
 .PHONY: all

@@ -43,10 +43,17 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   return their own language's values (`6.0` stays a Float, sequences, sets, tuples,
   tables and matrices have types), throw or return BioLang's errors with their kind and
   what was printed, and pass the shared cases. In Dart, `evalAsync` runs a call on a
-  background isolate and `interrupt()` stops it from the UI isolate; packaging the
-  library for Flutter apps is still to do. In Go, the library is loaded at run time,
-  a session can be shared across goroutines, and `EvalContext` interrupts a call when
-  its context ends.
+  background isolate and `interrupt()` stops it from the UI isolate. A build hook
+  compiles the engine for whatever Dart or Flutter builds, Android and iOS included,
+  and bundles it, so `BioLang.open()` needs no path; `sdk/dart/flutter_example` is an
+  app with an integration test, which passes on an Android emulator. In Go, the
+  library is loaded at run time, a session can be shared across goroutines, and
+  `EvalContext` interrupts a call when its context ends; releases tag the module as
+  `sdk/go/vX.Y.Z`.
+- **An R source package that installs anywhere Rust is.** `scripts/build-r-package.mjs`
+  copies in the engine crates and vendors every crates.io dependency, so
+  `R CMD INSTALL biolang_X.Y.Z.tar.gz` needs neither this repository nor the network.
+  Releases attach it.
 - **JavaScript spellings.** Arrow functions are another way to write a closure:
   `xs |> map(x => x * 2)`, `(a, b) => a + b`, `() => 1`, with defaults, `...rest`
   and a block body in braces. `[1, ...xs, 4]` spreads a List, Set or Range into a list
@@ -235,6 +242,16 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   missing values. Text a script prints is never coloured, and piped output is plain.
 
 ### Fixed
+
+- **`ftps://` URLs are refused instead of fetched without encryption.** `ftp_download`,
+  `ftp_list` and `ftp_upload` accepted `ftps://` but always made a plain FTP
+  connection, so a login meant for an encrypted connection crossed the network in the
+  clear. They now stop with an error that says so. The FTP client no longer pulls in
+  OpenSSL, which it never used, so the engine also cross-compiles for Android and iOS.
+- **xz support is built in.** On Linux and macOS, `bl` and the engine's library linked
+  the build machine's `liblzma` when it had one, so a binary copied to a machine
+  without it could fail to start, and the Python wheel could not be built without
+  bundling it. xz is now compiled in, as zstd and bzip2 already were.
 
 - **Joins keep both copies of a column the two tables share.** A column other than the
   key that both tables have came out twice under one name, so the right table's copy

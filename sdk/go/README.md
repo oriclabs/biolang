@@ -63,3 +63,11 @@ go run ./example/hello ../../target/debug/biolang.dll
 
 The tests run the cases every BioLang SDK runs
 (`sdk/conformance/cases.json`).
+
+## Versions
+
+The module lives in a subfolder, so its versions are tags with that
+prefix: `sdk/go/v1.8.0` is what `go get github.com/oriclabs/biolang/sdk/go@v1.8.0`
+fetches. The release workflow pushes that tag beside each `v1.8.0`. The package
+checks that the library it loads speaks its interface version, so a
+program fails at `Open` rather than later if the two do not match.

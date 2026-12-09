@@ -101,4 +101,24 @@ stopifnot(identical(bl_eval("depth(590)", session = s), 590L))
 expect_kind(bl_eval("depth(100000)", session = s), "RecursionLimit")
 bl_close(s)
 
+# While a call runs, R's thread keeps checking for Ctrl-C with
+# R_CheckUserInterrupt. An elapsed-time limit is raised from that same
+# check, so it stands in for the key: the call stops as Interrupted, R
+# carries on, and the session still works.
+s <- bl_session()
+started <- Sys.time()
+# R reports the limit as an error before handing it back; keep it quiet.
+quiet <- options(show.error.messages = FALSE)
+stopped <- tryCatch({
+  setTimeLimit(elapsed = 1, transient = TRUE)
+  bl_eval("let n = 0\nwhile true { n = n + 1 }", session = s)
+  "not stopped"
+}, biolang_error = function(e) e$kind, error = function(e) conditionMessage(e))
+setTimeLimit()
+options(quiet)
+stopifnot(identical(stopped, "Interrupted"))
+stopifnot(as.numeric(difftime(Sys.time(), started, units = "secs")) < 30)
+stopifnot(identical(bl_eval("1 + 1", session = s), 2L))
+bl_close(s)
+
 cat("all R package checks passed\n")

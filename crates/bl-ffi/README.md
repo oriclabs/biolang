@@ -113,7 +113,7 @@ the cases.
 | .NET (C#, F#; .NET MAUI for iOS and Android) | sessions, eval, call, get/set, output, errors, cancellation | `sdk/dotnet` |
 | Python (PyO3) | Python values in and out, pandas/polars/Arrow tables, NumPy, Ctrl-C | `crates/bl-py` |
 | R (extendr) | R vectors, lists, data frames and matrices in and out, NA as nil, Ctrl-C | `crates/bl-r` |
-| Dart / Flutter (`dart:ffi`) | Dart values in and out, background isolates with interrupt; Flutter bundling still to do | `sdk/dart` |
+| Dart / Flutter (`dart:ffi`) | Dart values in and out, background isolates with interrupt, a build hook that bundles the library (Android tested on an emulator; iOS untested) | `sdk/dart` |
 | Go (cgo, library loaded at run time) | Go values in and out, `EvalContext`, shared across goroutines | `sdk/go` |
 
 To try the .NET SDK:
@@ -130,13 +130,15 @@ dotnet run --project sdk/dotnet/samples/Hello -- target/debug/biolang.dll
 ## Still to do for mobile
 
 - **A slim build.** The default build carries the desktop runtime: SQLite,
-  Parquet, PDF, FTP and native HTTP clients. A mobile feature set leaves them
-  out.
+  Parquet, PDF, FTP and native HTTP clients, about 31 MB per Android ABI
+  once stripped. A mobile feature set leaves them out.
 - **The host does the network.** A request callback, as the browser build
   has, so the library needs no TLS stack and the app's own networking and
   permissions apply.
-- **iOS links statically** (`staticlib`), one library per architecture,
-  packaged as an XCFramework. Android loads one `.so` per ABI.
+- **iOS on a device.** The Dart package's build hook builds a dylib per
+  architecture, which Flutter wraps in a framework; it has not yet run on
+  an iPhone or the simulator. Android (one `.so` per ABI) runs on an
+  emulator.
 - **Files** are reached through the app's own storage.
 - **Larger data** (big tables, matrices) as Arrow buffers rather than JSON,
   where the host has an Arrow library.

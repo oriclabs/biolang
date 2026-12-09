@@ -11,7 +11,12 @@ TARGET_DIR = $(or $(BIOLANG_TARGET_DIR),$(CURDIR)/rust/target)
 LIBDIR = $(TARGET_DIR)/$(TARGET)/$(PROFILE_DIR)
 STATLIB = $(LIBDIR)/libbiolang.a
 # -lstdc++: the engine includes a C++ library (Annoy, for nearest neighbours).
-PKG_LIBS = -L$(LIBDIR) -lbiolang -lstdc++ -lws2_32 -ladvapi32 -luserenv -lbcrypt -lntdll -lole32 -lshell32 -lcrypt32 -lsecur32 -lncrypt -loleaut32 -luuid
+# The archive by its full path: bl-ffi's library is also named biolang.
+PKG_LIBS = $(STATLIB) -lstdc++ -lws2_32 -ladvapi32 -luserenv -lbcrypt -lntdll -lole32 -lshell32 -lcrypt32 -lsecur32 -lncrypt -loleaut32 -luuid
+
+# A source package made by scripts/build-r-package.mjs carries its
+# crates.io dependencies in rust/vendor.tar.xz: build from those, offline.
+VENDORED = $(if $(wildcard rust/vendor.tar.xz),--offline --config 'source.crates-io.replace-with="vendored"' --config 'source.vendored.directory="rust/vendor"',)
 
 all: $(SHLIB)
 
@@ -21,13 +26,14 @@ $(SHLIB): $(STATLIB)
 # empty one satisfies it. C code in dependencies is compiled with the same
 # GCC R uses, and that GCC links.
 $(STATLIB):
+	if [ -f rust/vendor.tar.xz ] && [ ! -d rust/vendor ]; then tar -xJf rust/vendor.tar.xz -C rust; fi
 	mkdir -p $(TARGET_DIR)/libgcc_mock
 	touch $(TARGET_DIR)/libgcc_mock/libgcc_eh.a
 	export LIBRARY_PATH="$${LIBRARY_PATH};$(TARGET_DIR)/libgcc_mock" && \
 	  export CC_x86_64_pc_windows_gnu="$(strip $(CC))" && \
 	  export AR_x86_64_pc_windows_gnu="$(strip $(AR))" && \
 	  export CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER="$(strip $(CC))" && \
-	  cargo build --target=$(TARGET) --lib --profile=$(PROFILE) \
+	  cargo build --target=$(TARGET) --lib --profile=$(PROFILE) $(VENDORED) \
 	    --manifest-path=./rust/Cargo.toml --target-dir=$(TARGET_DIR)
 
 .PHONY: all
