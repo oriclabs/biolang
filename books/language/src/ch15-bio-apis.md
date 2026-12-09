@@ -352,7 +352,7 @@ in COSMIC.
 ```biolang
 # requires: internet connection
 # requires: COSMIC_API_KEY (for cosmic_gene calls)
-let variants = tsv("candidate_variants.tsv")
+let variants = read_tsv("candidate_variants.tsv")
   |> map(|r| r.chrom + ":" + str(r.pos) + ":" + r.ref + ":" + r.alt)
 
 let interpreted = variants |> map(|v| {
@@ -401,7 +401,7 @@ and annotate with Reactome pathways.
 
 ```biolang
 # requires: internet connection
-let de_genes = tsv("de_results.tsv")
+let de_genes = read_tsv("de_results.tsv")
   |> filter(|r| r.q_value < 0.01 and abs(r.log2fc) > 2.0)
   |> map(|r| r.gene)
 

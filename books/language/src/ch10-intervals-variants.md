@@ -293,7 +293,7 @@ for entry in top {
         + entry.peak_chrom + ":" + str(entry.peak_start) + "-" + str(entry.peak_end))
 }
 
-write_tsv(genes_with_peaks, "genes_with_h3k27ac_peaks.csv")
+write_tsv(genes_with_peaks, "genes_with_h3k27ac_peaks.tsv")
 ```
 
 ## Example: Classify Variants and Generate a Ti/Tv Report
@@ -363,8 +363,8 @@ for entry in spectrum {
     print(entry.change + "\t" + str(entry.count) + "\t" + bar)
 }
 
-write_tsv(sorted_report, "titv_per_chromosome.csv")
-write_tsv(spectrum, "substitution_spectrum.csv")
+write_tsv(sorted_report, "titv_per_chromosome.tsv")
+write_tsv(spectrum, "substitution_spectrum.tsv")
 ```
 
 ## Example: Annotate Variants with Overlapping Regulatory Regions
@@ -434,7 +434,7 @@ for v in multi |> take(10) {
         + " elements: " + v.regulatory_elements)
 }
 
-write_tsv(annotated, "variants_regulatory_annotation.csv")
+write_tsv(annotated, "variants_regulatory_annotation.tsv")
 ```
 
 ## Summary

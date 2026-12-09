@@ -37,7 +37,7 @@ write_tsv(
     ),
     |row| -row.n
   ),
-  "chrom_summary.csv"
+  "chrom_summary.tsv"
 )
 ```
 
@@ -50,7 +50,7 @@ read_vcf("data/variants.vcf")
   |> group_by("chrom")
   |> summarize(|chrom, rows| {n: len(rows), mean_qual: mean(col(rows, "qual"))})
   |> sort_by(|row| -row.n)
-  |> write_tsv("chrom_summary.csv")
+  |> write_tsv("chrom_summary.tsv")
 ```
 
 Each line is one transformation step. You can read the pipeline like a protocol.
@@ -72,7 +72,7 @@ read_bam("sample.sorted.bam")
   })
   |> sort_by(|row| -row.mapped_reads)
   |> mutate("pct", |row| row.mapped_reads / sum(col(rows, "mapped_reads")) * 100.0)
-  |> write_tsv("alignment_stats.csv")
+  |> write_tsv("alignment_stats.tsv")
 ```
 
 ## The Tap Pipe `|>>`
@@ -85,7 +85,7 @@ left side through unchanged:
 ```biolang
 read_fastq("data/reads.fastq")
   |>> |reads| println(f"Raw reads: {len(reads)}")
-  |> filter(|r| mean(r.quality) >= 25)
+  |> filter(|r| mean_phred(r.quality) >= 25)
   |>> |reads| println(f"After quality filter: {len(reads)}")
   |> filter(|r| seq_len(r.seq) >= 50)
   |>> |reads| println(f"After length filter: {len(reads)}")
@@ -162,7 +162,7 @@ println(f"Reference genome size: {total_bases / 1e9:.2f} Gb")
 
 ```biolang
 # Rank genes by expression level
-let top_genes = csv("tpm.csv")
+let top_genes = read_csv("tpm.csv")
   |> sort_by(|row| -row.tpm)
   |> take(50)
   |> map(|row| row.gene_name)
@@ -312,7 +312,7 @@ let process_reads = |input_path, label| {
     |>> |reads| println(f"[{label}] After length filter: {len(reads)}")
 
     # Step 2: Filter by mean quality
-    |> filter(|r| mean(r.quality) >= 25)
+    |> filter(|r| mean_phred(r.quality) >= 25)
     |>> |reads| println(f"[{label}] After quality filter: {len(reads)}")
 
     # Step 3: Remove low-complexity reads
@@ -355,11 +355,11 @@ Read VCF, classify variants, annotate against known databases, filter, and repor
 # annotate_variants.bl
 # Variant annotation and classification pipeline.
 
-let known_pathogenic = csv("clinvar_pathogenic.csv")
+let known_pathogenic = read_csv("clinvar_pathogenic.csv")
   |> map(|r| f"{r.chrom}:{r.pos}:{r.ref}>{r.alt}")
   |> set()
 
-let gnomad_af = csv("gnomad_af.csv")
+let gnomad_af = read_csv("gnomad_af.csv")
   |> map(|r| {key: f"{r.chrom}:{r.pos}:{r.ref}>{r.alt}", af: into(r.af, "Float")})
   |> group_by("key")
   |> map(|g| {key: g.key, af: first(g.values).af})
@@ -423,7 +423,7 @@ read_vcf("data/variants.vcf")
     tier: v.tier,
     clinvar: if v.is_known_pathogenic then "Pathogenic" else "."
   })
-  |> write_tsv("annotated_actionable.csv")
+  |> write_tsv("annotated_actionable.tsv")
 ```
 
 ## Example: Multi-Sample Comparison with Zip and Reduce

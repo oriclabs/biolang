@@ -124,7 +124,7 @@ For ranked gene lists (e.g., by fold change or t-statistic):
 
 ```biolang
 # Prepare ranked table with gene and score columns
-let ranked = tsv("de_results.tsv")
+let ranked = read_tsv("de_results.tsv")
   |> select("gene", "log2fc")
   |> rename("log2fc", "score")
   |> sort_by(|r| -r.score)
@@ -160,7 +160,7 @@ Standard sources:
 
 ```biolang
 # 1. Read differential expression results
-let de = tsv("deseq2_results.tsv")
+let de = read_tsv("deseq2_results.tsv")
 
 # 2. Get significant genes
 let sig_genes = de

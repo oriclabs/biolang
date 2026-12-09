@@ -171,6 +171,52 @@ fn run_warns_before_starting_when_a_needed_program_is_missing() {
 }
 
 #[test]
+fn run_warns_when_a_new_list_is_thrown_away() {
+    // `push` returns a new list. On a line of its own the list is dropped and
+    // `xs` stays [1]; the run goes on, but now it says why.
+    let directory = tempfile::tempdir().unwrap();
+    fs::write(
+        directory.path().join("lists.bl"),
+        "let xs = [1]\npush(xs, 2)\nprintln(xs)\n",
+    )
+    .unwrap();
+
+    let output = bl(directory.path())
+        .args(["run", "lists.bl"])
+        .output()
+        .unwrap();
+
+    let shown = text(&output);
+    assert!(output.status.success(), "{shown}");
+    assert!(shown.contains("warning: line 2:"), "{shown}");
+    assert!(shown.contains("xs = push(xs, ...)"), "{shown}");
+    assert!(
+        String::from_utf8_lossy(&output.stdout).contains("[1]"),
+        "{shown}"
+    );
+}
+
+#[test]
+fn check_reports_a_thrown_away_result_without_failing() {
+    let directory = tempfile::tempdir().unwrap();
+    fs::write(
+        directory.path().join("lists.bl"),
+        "let acc = []\nfor x in [1, 2] {\n  push(acc, x)\n}\nprintln(acc)\n",
+    )
+    .unwrap();
+
+    let output = bl(directory.path())
+        .args(["check", "lists.bl"])
+        .output()
+        .unwrap();
+
+    let shown = text(&output);
+    assert!(output.status.success(), "{shown}");
+    assert!(shown.contains("lists.bl: warning: line 3:"), "{shown}");
+    assert!(shown.contains("Checked 1 BioLang file"), "{shown}");
+}
+
+#[test]
 fn trace_shows_where_a_pipeline_ran_out_of_rows() {
     let directory = tempfile::tempdir().unwrap();
     let script = "let kept = [1, 2, 3, 4]\n  |> filter(|x| x > 1)\n  |> filter(|x| x > 10)\n  |> map(|x| x * 2)\nprintln(len(kept))\n";

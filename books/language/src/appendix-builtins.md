@@ -203,21 +203,21 @@ sample sheets, variant tables, and expression matrices.
 | `group_by(tbl, col) -> GroupedTable` | Group rows by a column value (table variant) |
 | `inner_join(a, b, on) -> Table` | Keep rows whose key occurs in both tables |
 | `left_join(a, b, on) -> Table` | Keep every left row and attach matching right columns |
-| `csv(path) -> Table` | Read a CSV file into a table |
-| `tsv(path) -> Table` | Read a TSV file into a table |
-| `write_tsv(tbl, path) -> Nil` | Write a table to CSV |
+| `read_csv(path) -> Table` | Read a CSV file into a table |
+| `read_tsv(path) -> Table` | Read a TSV file into a table |
+| `write_csv(tbl, path) -> Nil` | Write a table to CSV |
 | `write_tsv(tbl, path) -> Nil` | Write a table to TSV |
 | `len(tbl) -> Int` | Number of rows |
-| `ncols(tbl) -> Int` | Number of columns |
+| `ncol(tbl) -> Int` | Number of columns |
 | `columns(tbl) -> List[Str]` | Column name list |
 | `row_names(tbl) -> List[Str]` | Row name list (if set) |
 
 ```biolang
 # Example: summarize variant counts per chromosome
-tsv("variants.tsv")
+read_tsv("variants.tsv")
   |> group_by("chrom")
   |> summarize(|chrom, rows| {count: len(rows), mean_qual: mean(col(rows, "quality"))})
-  |> write_tsv("chrom_summary.csv")
+  |> write_tsv("chrom_summary.tsv")
 ```
 
 ---
@@ -377,7 +377,7 @@ numerical biology.
 
 ```biolang
 # Example: PCA on a gene expression matrix
-let expr = tsv("examples/sample-data/counts.tsv") |> table()
+let expr = read_tsv("examples/sample-data/counts.tsv") |> table()
 let m    = matrix(expr |> select("gene_a", "gene_b", "gene_c"))
 let decomp = svd(m)
 println("Top 3 singular values: " + str(head(decomp.s, 3)))

@@ -469,9 +469,19 @@ fn builtin_rename(args: Vec<Value>) -> Result<Value> {
 
 // ── ncol(table) ─────────────────────────────────────────────────────
 
+/// Also answers for `ncols`, its alias, so it takes what `ncols` took:
+/// tables, matrices and sparse matrices (a matrix is where R users reach for
+/// `ncol`).
 fn builtin_ncol(args: Vec<Value>) -> Result<Value> {
-    let table = require_table(&args[0], "ncol")?;
-    Ok(Value::Int(table.num_cols() as i64))
+    match &args[0] {
+        Value::Table(t) => Ok(Value::Int(t.num_cols() as i64)),
+        Value::Matrix(m) => Ok(Value::Int(m.ncol as i64)),
+        Value::SparseMatrix(sm) => Ok(Value::Int(sm.ncol as i64)),
+        other => Err(BioLangError::type_error(
+            format!("ncol() requires Table or Matrix, got {}", other.type_of()),
+            None,
+        )),
+    }
 }
 
 // ── nrow(table) ─────────────────────────────────────────────────────
