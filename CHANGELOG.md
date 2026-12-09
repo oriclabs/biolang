@@ -54,6 +54,18 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   copies in the engine crates and vendors every crates.io dependency, so
   `R CMD INSTALL biolang_X.Y.Z.tar.gz` needs neither this repository nor the network.
   Releases attach it.
+- **The packages `bl` ships work in every SDK.** A release puts `packages/` beside
+  `bl`, but Python, R, .NET, Go, Dart and phone apps have no such folder, so
+  `import "statistics"` failed in all of them. The engine they embed now carries those
+  packages (about 400 KB of source) and uses them when nothing of the same name is on
+  disk, so a package you install or check out still wins.
+- **SDK builds** (`.github/workflows/sdk-builds.yml`, run by hand or on a `v*` tag).
+  It builds the C library with its header for Linux (glibc 2.28 and later), macOS and
+  Windows, Android (three ABIs) and iOS (an XCFramework); Python wheels for the same
+  desktop platforms; a NuGet package carrying every desktop library; and R binary
+  packages for Windows, macOS and Linux, plus the R source package. Each is installed
+  the way a user would install it and tested, then kept as a workflow artifact.
+  Nothing is uploaded to a registry yet.
 - **JavaScript spellings.** Arrow functions are another way to write a closure:
   `xs |> map(x => x * 2)`, `(a, b) => a + b`, `() => 1`, with defaults, `...rest`
   and a block body in braces. `[1, ...xs, 4]` spreads a List, Set or Range into a list

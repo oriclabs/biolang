@@ -127,6 +127,27 @@ dotnet run --project sdk/dotnet/samples/Hello -- target/debug/biolang.dll
 (`libbiolang.so` on Linux, `libbiolang.dylib` on macOS.) CI runs the
 .NET runners and the Python, R, Dart and Go tests in the `sdks` job.
 
+The packages a release ships beside `bl` (`packages/` here) are compiled
+into the library, so `import "statistics"` works with no folder beside
+it. A package of the same name on disk is used first.
+
+## Builds
+
+`.github/workflows/sdk-builds.yml` builds the files each SDK installs
+from and tests each one as a user would install it; run it from the
+Actions tab, or push a `v*` tag. It keeps them as workflow artifacts and
+publishes nothing.
+
+| Artifact | Holds |
+|---|---|
+| `biolang-c-<platform>` | `lib/` and `include/biolang.h`, for linux-x64 and linux-arm64 (glibc 2.28 and later), macos-x64, macos-arm64, windows-x64 (with `biolang.lib` to link against) |
+| `biolang-c-android` | `jniLibs/<abi>/libbiolang.so` for arm64-v8a, armeabi-v7a, x86_64; API 24 and later |
+| `biolang-c-ios` | `Biolang.xcframework`: device, and simulator for Apple Silicon and Intel |
+| `python-wheel-<platform>` | one abi3 wheel per platform, for Python 3.9 and later |
+| `nuget` | `BioLang.<version>.nupkg`, with the library for every desktop platform |
+| `r-binary-<platform>` | an R binary package: `.zip` for Windows, `.tgz` for macOS, `.tar.gz` for Linux; built for the R version current at build time |
+| `r-source-package` | `biolang_<version>.tar.gz`, which installs offline wherever Rust is |
+
 ## Still to do for mobile
 
 - **A slim build.** The default build carries the desktop runtime: SQLite,

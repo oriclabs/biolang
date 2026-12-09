@@ -7,6 +7,26 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RootNamespace>BioLang</RootNamespace>
     <Description>The BioLang engine for .NET, through its C interface (crates/bl-ffi).</Description>
+
+    <PackageId>BioLang</PackageId>
+    <Version>1.8.0</Version>
+    <Authors>BioLang contributors</Authors>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://biolang.dev</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/oriclabs/biolang</RepositoryUrl>
+    <PackageTags>bioinformatics;genomics;dna;biolang</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="\" />
+    <!--
+      The native library for each platform, placed here by the build (CI's
+      sdk-builds workflow, or by hand) as runtimes/<rid>/native/biolang.dll,
+      libbiolang.so or libbiolang.dylib. .NET loads the one for the machine
+      it runs on, by the name "biolang".
+    -->
+    <None Include="runtimes\**\native\*" Pack="true" PackagePath="runtimes" />
+  </ItemGroup>
 
 </Project>

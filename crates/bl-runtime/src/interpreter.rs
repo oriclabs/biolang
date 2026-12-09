@@ -168,6 +168,9 @@ pub struct Interpreter {
     loaded_modules: HashMap<PathBuf, RecordMap>,
     /// Source modules supplied by an embedding front end without a filesystem.
     virtual_modules: HashMap<String, String>,
+    /// Modules used only when the filesystem has none by that name: the
+    /// packages an embedded engine carries in place of a `packages/` folder.
+    fallback_modules: HashMap<String, String>,
     /// Set of modules currently being loaded (for circular import detection)
     loading_modules: HashSet<PathBuf>,
     /// Path of the currently executing file (for relative import resolution)
@@ -265,6 +268,7 @@ impl Interpreter {
             declared_const: false,
             loaded_modules: HashMap::new(),
             virtual_modules: HashMap::new(),
+            fallback_modules: HashMap::new(),
             loading_modules: HashSet::new(),
             current_file: None,
             output_buffer: None,
@@ -287,6 +291,7 @@ impl Interpreter {
             declared_const: false,
             loaded_modules: HashMap::new(),
             virtual_modules: HashMap::new(),
+            fallback_modules: HashMap::new(),
             loading_modules: HashSet::new(),
             current_file: None,
             output_buffer: None,
@@ -378,6 +383,15 @@ impl Interpreter {
     /// evaluated exports and user variables do not.
     pub fn register_virtual_module(&mut self, path: &str, source: &str) {
         self.virtual_modules
+            .insert(path.replace('\\', "/"), source.to_string());
+    }
+
+    /// Register a module to use only when an import finds nothing by that
+    /// name on disk, so a package the user installed or checked out still
+    /// wins. An embedded engine registers the packages a release ships
+    /// beside `bl` this way.
+    pub fn register_fallback_module(&mut self, path: &str, source: &str) {
+        self.fallback_modules
             .insert(path.replace('\\', "/"), source.to_string());
     }
 
@@ -833,6 +847,14 @@ impl Interpreter {
                     } else {
                         match self.resolve_module_path(path, Some(stmt.span)) {
                             Ok(resolved) => self.load_module(&resolved, Some(stmt.span))?,
+                            Err(_) if self.fallback_modules.contains_key(&virtual_key) => {
+                                // From here on the module is an ordinary
+                                // virtual one, so `from ... import` and
+                                // repeated imports find it the same way.
+                                let source = self.fallback_modules[&virtual_key].clone();
+                                self.virtual_modules.insert(virtual_key.clone(), source);
+                                self.load_virtual_module(path, Some(stmt.span))?
+                            }
                             Err(_) => {
                                 // Fall back to plugin resolution.
                                 let exports = crate::plugins::load_plugin(path)?;

@@ -72,6 +72,23 @@ pub struct Engine {
     worker: Option<thread::JoinHandle<()>>,
 }
 
+include!(concat!(env!("OUT_DIR"), "/bundled_packages.rs"));
+
+/// The packages a release ships beside `bl` (packages/ in the repository),
+/// compiled in by build.rs. An embedded engine has no such folder beside
+/// it, so `import "statistics"` would otherwise fail in every SDK. They are
+/// fallbacks: a package of the same name on disk is used first.
+pub fn register_bundled_packages(interpreter: &mut Interpreter) {
+    for (path, source) in BUNDLED_PACKAGES {
+        interpreter.register_fallback_module(path, source);
+    }
+}
+
+/// How many modules [`register_bundled_packages`] registers.
+pub fn bundled_module_count() -> usize {
+    BUNDLED_PACKAGES.len()
+}
+
 impl Engine {
     /// Starts the interpreter's thread.
     pub fn start() -> std::io::Result<Engine> {
@@ -87,6 +104,7 @@ impl Engine {
             .spawn(move || {
                 bl_runtime::interrupt::set_interrupt_flag(Some(flag));
                 let mut interpreter = Interpreter::new();
+                register_bundled_packages(&mut interpreter);
                 for job in inbox {
                     job(&mut interpreter);
                 }

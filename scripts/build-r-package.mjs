@@ -32,7 +32,19 @@ const run = (cmd, args, opts = {}) =>
 const tracked = (dir) =>
   run('git', ['ls-files', '-z', '--', dir], { cwd: root }).split('\0').filter(Boolean);
 
+// Only tracked files are copied, so a new file that is not yet added to git
+// (a build.rs, say) would be left out without a word, and the package would
+// fail to build. Name any such files.
+function warnUntracked(fromDir, skip) {
+  const others = run('git', ['ls-files', '-z', '--others', '--exclude-standard', '--', fromDir], { cwd: root })
+    .split('\0')
+    .filter(Boolean)
+    .filter((file) => !skip(path.relative(fromDir, file).split(path.sep).join('/')));
+  for (const file of others) console.warn(`warning: ${file} is not tracked by git, so it is left out`);
+}
+
 function copyTracked(fromDir, toDir, skip = () => false) {
+  warnUntracked(fromDir, skip);
   for (const file of tracked(fromDir)) {
     const rel = path.relative(fromDir, file).split(path.sep).join('/');
     if (skip(rel)) continue;
@@ -165,6 +177,9 @@ for (const dir of needed) {
   copyTracked(`crates/${dir}`, dest, (rel) => /^(tests|benches|examples)\//.test(rel));
   fs.writeFileSync(path.join(dest, 'Cargo.toml'), standalone(readManifest(dir)));
 }
+// bl-embed compiles in the packages a release ships beside `bl`, from
+// ../../packages relative to the crate: their manifests and sources only.
+copyTracked('packages', path.join(rust, 'packages'), (rel) => !/^[^/]+\/(biolang\.toml|src\/.*\.bl)$/.test(rel));
 const rToml = path.join(rust, 'Cargo.toml');
 fs.writeFileSync(
   rToml,
