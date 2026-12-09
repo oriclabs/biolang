@@ -223,3 +223,78 @@ fn a_running_call_can_be_interrupted() {
     assert_eq!(biolang::bl_session_interrupt(987_654_321), -1);
     bl_session_close(session);
 }
+
+/// A callback's state: whether it has been called, and whether it was
+/// called after the host was told it no longer would be.
+struct Retired {
+    calls: std::sync::atomic::AtomicUsize,
+    retired: std::sync::atomic::AtomicBool,
+    late: std::sync::atomic::AtomicBool,
+}
+
+extern "C" fn count_call(context: *mut c_void, _text: *const c_char) {
+    use std::sync::atomic::Ordering;
+    let state = unsafe { &*(context as *const Retired) };
+    if state.retired.load(Ordering::SeqCst) {
+        state.late.store(true, Ordering::SeqCst);
+    }
+    state.calls.fetch_add(1, Ordering::SeqCst);
+    // Long enough that a replacement lands while a call is under way.
+    std::thread::sleep(std::time::Duration::from_millis(2));
+}
+
+/// Prints in a loop on `session` while `retire` takes the callback away,
+/// and reports whether the old callback was called after `retire` returned.
+/// A host frees a callback (a .NET delegate, a Dart closure) once it is
+/// replaced or the session closed, so a later call would be a crash.
+fn called_after(retire: impl FnOnce(u64)) -> bool {
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    let state = Box::leak(Box::new(Retired {
+        calls: AtomicUsize::new(0),
+        retired: AtomicBool::new(false),
+        late: AtomicBool::new(false),
+    }));
+    let session = bl_session_open();
+    let context = state as *const Retired as *mut c_void;
+    unsafe { bl_session_set_output(session, Some(count_call), context) };
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            eval(
+                session,
+                "let n = 0\nwhile n < 2000 { print(\".\")\nn = n + 1 }",
+            )
+        });
+        while state.calls.load(Ordering::SeqCst) < 5 {
+            std::thread::yield_now();
+        }
+        retire(session);
+        state.retired.store(true, Ordering::SeqCst);
+        // Let the call go on printing for a while, then stop it.
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        biolang::bl_session_interrupt(session);
+    });
+    bl_session_close(session);
+    state.late.load(Ordering::SeqCst)
+}
+
+#[test]
+fn a_replaced_callback_is_not_called_once_the_replacement_returns() {
+    let late = called_after(|session| unsafe {
+        bl_session_set_output(session, None, std::ptr::null_mut());
+    });
+    assert!(
+        !late,
+        "the old callback was called after bl_session_set_output returned"
+    );
+}
+
+#[test]
+fn a_callback_is_not_called_once_its_session_is_closed() {
+    let late = called_after(|session| {
+        bl_session_close(session);
+    });
+    assert!(
+        !late,
+        "the callback was called after bl_session_close returned"
+    );
+}

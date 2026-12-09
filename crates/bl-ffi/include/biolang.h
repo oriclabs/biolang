@@ -42,7 +42,9 @@ typedef void (*bl_output_fn)(void *context, const char *text);
  * callback, it comes back in each result's "output" (the default). The
  * callback runs on the session's engine thread, during a call, while the
  * caller waits; it must not call back into the session. `context` must stay
- * valid while the callback is set. 0, or -1 for no session.
+ * valid while the callback is set. Once this function or bl_session_close
+ * returns, the old callback is not called again, even by a call still
+ * running, so the caller may free it. 0, or -1 for no session.
  */
 int32_t bl_session_set_output(uint64_t session, bl_output_fn callback, void *context);
 

@@ -56,6 +56,74 @@ foreach (var testCase in document["cases"]!.AsArray())
     }
 }
 
+// What the cases cannot say: cancellation, and the output callback's lifetime.
+var endless = "let n = 0\nwhile true { n = n + 1 }";
+async Task Check(string name, Func<Task<bool>> check)
+{
+    steps++;
+    var run = check();
+    if (await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(10))) != run)
+        failures.Add($"{name}: did not finish in 10 seconds");
+    else if (!await run)
+        failures.Add($"{name}: wrong result");
+}
+await Check("EvalAsync with a token already cancelled", async () =>
+{
+    using var session = new Session();
+    var got = await session.EvalAsync(endless, new CancellationToken(true));
+    return !got.Ok && got.ErrorKind == "Interrupted";
+});
+await Check("EvalAsync cancelled while running", async () =>
+{
+    using var session = new Session();
+    using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
+    var got = await session.EvalAsync(endless, cancel.Token);
+    return !got.Ok && got.ErrorKind == "Interrupted" && session.Eval("1 + 1").Value?.ToString() == "2";
+});
+await Check("EvalAsync cancelled the moment it starts, many times", async () =>
+{
+    using var session = new Session();
+    for (var i = 0; i < 200; i++)
+    {
+        using var cancel = new CancellationTokenSource();
+        var call = session.EvalAsync(endless, cancel.Token);
+        cancel.Cancel();
+        if ((await call).ErrorKind != "Interrupted") return false;
+    }
+    return true;
+});
+await Check("Cancelling a call waiting its turn leaves the running one alone", async () =>
+{
+    using var session = new Session();
+    var first = Task.Run(() => session.Eval("let n = 0\nwhile n < 3000000 { n = n + 1 }\nn"));
+    await Task.Delay(100);
+    using var cancel = new CancellationTokenSource();
+    var second = session.EvalAsync("1", cancel.Token);
+    await Task.Delay(50);
+    cancel.Cancel();
+    var a = await first;
+    var b = await second;
+    if (!a.Ok) Console.WriteLine($"  the running call: {a.ErrorKind}: {a.ErrorMessage}");
+    return a.Ok && b.ErrorKind == "Interrupted";
+});
+await Check("Dispose while a call is printing to OnOutput", async () =>
+{
+    for (var i = 0; i < 10; i++)
+    {
+        var session = new Session();
+        var printed = 0;
+        session.OnOutput(_ => Interlocked.Increment(ref printed));
+        var call = Task.Run(() => session.Eval("let n = 0\nwhile n < 5000 { print(\".\")\nn = n + 1 }"));
+        while (Volatile.Read(ref printed) == 0) await Task.Delay(1);
+        session.Dispose();
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        await call.ContinueWith(_ => { });
+    }
+    return true;
+});
+
 foreach (var failure in failures)
 {
     Console.WriteLine($"FAIL {failure}");

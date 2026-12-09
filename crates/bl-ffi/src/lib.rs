@@ -59,9 +59,17 @@ impl OutputCallback {
     }
 }
 
+/// Where a session's printing goes. The engine thread looks it up under the
+/// lock for every piece of text, and replacing it takes the same lock, so
+/// once `bl_session_set_output` or `bl_session_close` returns, the old
+/// callback is not called again: the host may free it. Shared on its own,
+/// not through the session, so the engine thread never owns its session
+/// (dropping that there would wait on itself).
+type OutputSlot = Arc<Mutex<Option<OutputCallback>>>;
+
 struct Session {
     engine: Engine,
-    output: Mutex<Option<OutputCallback>>,
+    output: OutputSlot,
 }
 
 type Registry = Mutex<HashMap<u64, Arc<Session>>>;
@@ -99,6 +107,15 @@ unsafe fn text_in<'a>(text: *const c_char, what: &str) -> Result<&'a str, String
 }
 
 /// A string for C, which it frees with `bl_string_free`.
+/// Runs an exported function's body and returns its result for C. Nothing
+/// it does can unwind into C: a panic, even in turning the result into a
+/// string, becomes an error result.
+fn respond(body: impl FnOnce() -> Json) -> *mut c_char {
+    catch_unwind(AssertUnwindSafe(|| text_out(body().to_string()))).unwrap_or_else(|_| {
+        text_out(failure("Panic", "the C interface panicked", String::new()).to_string())
+    })
+}
+
 fn text_out(text: String) -> *mut c_char {
     // serde_json escapes a NUL inside a string, so a JSON result has none.
     CString::new(text)
@@ -121,16 +138,17 @@ fn with_session(
             Ok(session) => session,
             Err(message) => return failure("SessionError", message, String::new()),
         };
-        let callback = *lock(&session.output);
+        let slot = session.output.clone();
         let ran = session.engine.run(move |interpreter| {
             // Every call sets both, so nothing a failed call left behind lasts.
             let collected = Arc::new(Mutex::new(String::new()));
-            let printed: bl_embed::Sink = match callback {
-                Some(callback) => Arc::new(move |text: &str| callback.send(text)),
-                None => {
-                    let collected = collected.clone();
-                    Arc::new(move |text: &str| lock(&collected).push_str(text))
-                }
+            let printed: bl_embed::Sink = {
+                let collected = collected.clone();
+                Arc::new(move |text: &str| match &*lock(&slot) {
+                    // Called with the lock held; see OutputSlot.
+                    Some(callback) => callback.send(text),
+                    None => lock(&collected).push_str(text),
+                })
             };
             let warned = printed.clone();
             bl_runtime::builtins::set_output_sink(Some(printed));
@@ -217,7 +235,7 @@ pub fn open() -> u64 {
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
     let session = Session {
         engine,
-        output: Mutex::new(None),
+        output: Arc::new(Mutex::new(None)),
     };
     lock(registry()).insert(id, Arc::new(session));
     id
@@ -227,7 +245,15 @@ pub fn open() -> u64 {
 /// finishes first.
 pub fn close(id: u64) -> bool {
     let removed = lock(registry()).remove(&id);
-    removed.is_some()
+    match removed {
+        Some(session) => {
+            // From here a call still running keeps its printing in its
+            // result, so the host may free the callback.
+            *lock(&session.output) = None;
+            true
+        }
+        None => false,
+    }
 }
 
 /// Asks the session's running call to stop; false when there is no session.
@@ -276,21 +302,29 @@ pub extern "C" fn bl_session_close(session: u64) -> i32 {
 /// Sends what the session prints to `callback` as it is printed, or, with a
 /// null callback, back in each result's "output". 0, or -1 for no session.
 ///
+/// Once this returns, the old callback is not called again, even by a call
+/// that is still running; it waits for one under way to return.
+///
 /// # Safety
 /// `callback`, when not null, must stay callable, and `context` valid for it,
 /// until the callback is replaced or the session closed. It is called on the
-/// session's engine thread, during a call, while the caller waits.
+/// session's engine thread, during a call, while the caller waits, and must
+/// not call this function or `bl_session_close` for its own session.
 #[no_mangle]
 pub unsafe extern "C" fn bl_session_set_output(
     session: u64,
     callback: Option<extern "C" fn(*mut c_void, *const c_char)>,
     context: *mut c_void,
 ) -> i32 {
-    let Ok(session) = self::session(session) else {
-        return -1;
-    };
-    *lock(&session.output) = callback.map(|function| OutputCallback { function, context });
-    0
+    let replaced = catch_unwind(AssertUnwindSafe(|| {
+        let session = self::session(session).ok()?;
+        *lock(&session.output) = callback.map(|function| OutputCallback { function, context });
+        Some(())
+    }));
+    match replaced {
+        Ok(Some(())) => 0,
+        _ => -1,
+    }
 }
 
 /// Asks the session's running call to stop: it fails with kind
@@ -313,11 +347,10 @@ pub extern "C" fn bl_session_interrupt(session: u64) -> i32 {
 /// `source` is null or a NUL-terminated string valid for the call.
 #[no_mangle]
 pub unsafe extern "C" fn bl_eval(session: u64, source: *const c_char) -> *mut c_char {
-    let result = match text_in(source, "the source") {
+    respond(|| match text_in(source, "the source") {
         Ok(source) => eval(session, source),
         Err(message) => failure("ArgumentError", message, String::new()),
-    };
-    text_out(result.to_string())
+    })
 }
 
 /// Calls a function by name with a JSON array of wire values. Returns result
@@ -331,14 +364,17 @@ pub unsafe extern "C" fn bl_call(
     name: *const c_char,
     arguments: *const c_char,
 ) -> *mut c_char {
-    let result = match (
-        text_in(name, "the name"),
-        text_in(arguments, "the arguments"),
-    ) {
-        (Ok(name), Ok(arguments)) => call(session, name, arguments),
-        (Err(message), _) | (_, Err(message)) => failure("ArgumentError", message, String::new()),
-    };
-    text_out(result.to_string())
+    respond(|| {
+        match (
+            text_in(name, "the name"),
+            text_in(arguments, "the arguments"),
+        ) {
+            (Ok(name), Ok(arguments)) => call(session, name, arguments),
+            (Err(message), _) | (_, Err(message)) => {
+                failure("ArgumentError", message, String::new())
+            }
+        }
+    })
 }
 
 /// A session variable, as result JSON.
@@ -347,11 +383,10 @@ pub unsafe extern "C" fn bl_call(
 /// `name` is null or a NUL-terminated string valid for the call.
 #[no_mangle]
 pub unsafe extern "C" fn bl_get(session: u64, name: *const c_char) -> *mut c_char {
-    let result = match text_in(name, "the name") {
+    respond(|| match text_in(name, "the name") {
         Ok(name) => get(session, name),
         Err(message) => failure("ArgumentError", message, String::new()),
-    };
-    text_out(result.to_string())
+    })
 }
 
 /// Defines a session variable from a wire value, as result JSON.
@@ -364,11 +399,14 @@ pub unsafe extern "C" fn bl_set(
     name: *const c_char,
     value: *const c_char,
 ) -> *mut c_char {
-    let result = match (text_in(name, "the name"), text_in(value, "the value")) {
-        (Ok(name), Ok(value)) => set(session, name, value),
-        (Err(message), _) | (_, Err(message)) => failure("ArgumentError", message, String::new()),
-    };
-    text_out(result.to_string())
+    respond(
+        || match (text_in(name, "the name"), text_in(value, "the value")) {
+            (Ok(name), Ok(value)) => set(session, name, value),
+            (Err(message), _) | (_, Err(message)) => {
+                failure("ArgumentError", message, String::new())
+            }
+        },
+    )
 }
 
 /// Frees a string this library returned. Null is ignored.

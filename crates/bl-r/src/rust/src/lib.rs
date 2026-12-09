@@ -325,7 +325,13 @@ fn data_frame(object: &Robj, depth: usize) -> std::result::Result<Value, Failure
 }
 
 fn matrix(object: &Robj, dim: &Integers) -> std::result::Result<Value, Failure> {
-    let (nrow, ncol) = (dim.elt(0).inner() as usize, dim.elt(1).inner() as usize);
+    // R keeps a matrix's dim valid, but C code can set any attribute;
+    // check it before indexing by it. (NA is i32::MIN, so negative too.)
+    let (rows, cols) = (dim.elt(0).inner(), dim.elt(1).inner());
+    if rows < 0 || cols < 0 {
+        return Err(argument_error("a matrix's dimensions are counts"));
+    }
+    let (nrow, ncol) = (rows as usize, cols as usize);
     let column_major: Vec<f64> = match object.rtype() {
         Rtype::Doubles => object.as_real_slice().unwrap_or_default().to_vec(),
         Rtype::Integers => object
@@ -336,6 +342,11 @@ fn matrix(object: &Robj, dim: &Integers) -> std::result::Result<Value, Failure> 
             .collect(),
         _ => return Err(argument_error("a matrix for BioLang holds numbers")),
     };
+    if column_major.len() != nrow * ncol {
+        return Err(argument_error(
+            "a matrix's dimensions do not match its number of values",
+        ));
+    }
     // R stores a matrix column by column; BioLang row by row.
     let mut data = Vec::with_capacity(nrow * ncol);
     for i in 0..nrow {

@@ -335,6 +335,68 @@ func TestContextInterrupts(t *testing.T) {
 	}
 }
 
+// evalWithin is EvalContext that fails the test rather than hang.
+func evalWithin(t *testing.T, s *Session, ctx context.Context, source string) error {
+	t.Helper()
+	done := make(chan error, 1)
+	go func() {
+		_, err := s.EvalContext(ctx, source)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(10 * time.Second):
+		t.Fatal("EvalContext did not return in 10 seconds")
+		return nil
+	}
+}
+
+func TestContextDoneBeforeTheCallStarts(t *testing.T) {
+	s, _ := openSession(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := evalWithin(t, s, ctx, "let n = 0\nwhile true { n = n + 1 }"); kindOf(err) != "Interrupted" {
+		t.Fatal(err)
+	}
+}
+
+func TestContextDoneAsTheCallStarts(t *testing.T) {
+	s, _ := openSession(t)
+	for i := 0; i < 200; i++ {
+		ctx, cancel := context.WithCancel(context.Background())
+		go cancel()
+		if err := evalWithin(t, s, ctx, "let n = 0\nwhile true { n = n + 1 }"); kindOf(err) != "Interrupted" {
+			t.Fatalf("round %d: %v", i, err)
+		}
+	}
+}
+
+func TestCancellingAWaitingCallLeavesTheRunningOneAlone(t *testing.T) {
+	s, _ := openSession(t)
+	// A runs for a while; B waits its turn behind A and is cancelled there.
+	first := make(chan error, 1)
+	go func() {
+		_, err := s.Eval("let n = 0\nwhile n < 3000000 { n = n + 1 }\nn")
+		first <- err
+	}()
+	time.Sleep(100 * time.Millisecond)
+	ctx, cancel := context.WithCancel(context.Background())
+	second := make(chan error, 1)
+	go func() {
+		_, err := s.EvalContext(ctx, "1")
+		second <- err
+	}()
+	time.Sleep(50 * time.Millisecond)
+	cancel()
+	if err := <-first; err != nil {
+		t.Fatalf("the running call was stopped: %v", err)
+	}
+	if err := <-second; kindOf(err) != "Interrupted" {
+		t.Fatalf("the cancelled call: %v", err)
+	}
+}
+
 func TestGoroutinesTakeTurns(t *testing.T) {
 	s, _ := openSession(t)
 	if err := s.Set("n", 0); err != nil {

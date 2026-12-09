@@ -73,6 +73,13 @@ static int bl_load(const char *path, bl_api *api) {
 	if (!api->open || !api->close || !api->interrupt || !api->eval || !api->get ||
 	    !api->call || !api->set || !api->free_string || !api->version ||
 	    !api->interface_version) {
+		// Not the library this package speaks to: let it go again.
+#ifdef _WIN32
+		FreeLibrary((HMODULE)api->handle);
+#else
+		dlclose(api->handle);
+#endif
+		api->handle = NULL;
 		return 2;
 	}
 	return 0;

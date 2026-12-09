@@ -265,11 +265,13 @@ def _coerce(obj: Any) -> Any:
         if isinstance(obj, numpy.ndarray):
             return Matrix.from_numpy(obj) if obj.ndim == 2 else obj.tolist()
     if module == "pandas":
+        import pandas
+
         if name == "DataFrame":
             return Table.from_pandas(obj)
         if name in ("Series", "Index") or hasattr(obj, "tolist"):
-            return [None if _missing(v) else v for v in obj.tolist()]
-        if _missing(obj):
+            return [None if _missing(v, pandas) else v for v in obj.tolist()]
+        if _missing(obj, pandas):
             return None
     if module == "polars":
         if name == "DataFrame":
@@ -290,10 +292,6 @@ def _coerce(obj: Any) -> Any:
     return obj
 
 
-def _missing(value: Any) -> bool:
-    try:
-        import pandas
-
-        return value is pandas.NA or value is pandas.NaT or (isinstance(value, float) and value != value)
-    except ImportError:
-        return False
+def _missing(value: Any, pandas: Any) -> bool:
+    """Whether a value from pandas stands for a missing one: NA, NaT or NaN."""
+    return value is pandas.NA or value is pandas.NaT or (isinstance(value, float) and value != value)

@@ -23,8 +23,19 @@ pub use bl_runtime::Interpreter;
 /// The engine's version.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// The stack the interpreter thread gets: the same as `bl run`.
+/// The stack the interpreter thread gets: on 64-bit desktops, the same as
+/// `bl run`, so what runs there runs here. It is address space reserved,
+/// not memory used.
+#[cfg(not(any(target_pointer_width = "32", target_os = "android", target_os = "ios")))]
 pub const STACK_SIZE: usize = 256 * 1024 * 1024;
+
+/// On 32-bit systems, Android and iOS, 64 MB. A 32-bit process has room for
+/// only about 13 threads of 256 MB, so as many sessions; with 64 MB, about
+/// 60. The deepest recursion the interpreter allows (600 calls, see the
+/// test below) needed at most 8 MB in a 32-bit release build and 16 MB in a
+/// 64-bit one, so this keeps four to eight times that.
+#[cfg(any(target_pointer_width = "32", target_os = "android", target_os = "ios"))]
+pub const STACK_SIZE: usize = 64 * 1024 * 1024;
 
 /// What went wrong in a call, for the host to report in its own way.
 #[derive(Debug, Clone, PartialEq)]

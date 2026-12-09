@@ -59,9 +59,9 @@ void main(List<String> args) async {
           root, target, profile, code, jobs == null ? null : '$jobs');
       library = File.fromUri(root.resolve(
           'target/$target/${profile == 'dev' ? 'debug' : 'release'}/$fileName'));
-      // Rebuild when any engine source changes; cargo itself decides what
-      // to recompile.
-      for (final directory in ['crates', 'packs']) {
+      // Rebuild when any engine source changes, the packages compiled into
+      // it (packages/) included; cargo itself decides what to recompile.
+      for (final directory in ['crates', 'packs', 'packages']) {
         final dir = Directory.fromUri(root.resolve('$directory/'));
         if (dir.existsSync()) _addSources(dir, output);
       }

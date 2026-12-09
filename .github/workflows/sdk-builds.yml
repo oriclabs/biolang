@@ -144,23 +144,26 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios
+      # Static libraries: the App Store refuses a bare .dylib in an app, and
+      # a static library needs no framework bundle of its own. (Flutter apps
+      # do not use this; Flutter wraps the hook's dylib in a framework.)
       - name: Build, and make an XCFramework
         run: |
-          export RUSTFLAGS="-C link-arg=-Wl,-install_name,@rpath/libbiolang.dylib"
           for t in aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios; do
-            cargo build --release -p bl-ffi --target $t
+            cargo rustc --release -p bl-ffi --lib --target $t --crate-type staticlib
           done
           d=biolang-c-ios
-          mkdir -p $d/simulator headers
+          mkdir -p simulator headers $d
           cp crates/bl-ffi/include/biolang.h headers/
-          lipo -create target/aarch64-apple-ios-sim/release/libbiolang.dylib \
-                       target/x86_64-apple-ios/release/libbiolang.dylib \
-               -output $d/simulator/libbiolang.dylib
+          lipo -create target/aarch64-apple-ios-sim/release/libbiolang.a \
+                       target/x86_64-apple-ios/release/libbiolang.a \
+               -output simulator/libbiolang.a
           xcodebuild -create-xcframework \
-            -library target/aarch64-apple-ios/release/libbiolang.dylib -headers headers \
-            -library $d/simulator/libbiolang.dylib -headers headers \
+            -library target/aarch64-apple-ios/release/libbiolang.a -headers headers \
+            -library simulator/libbiolang.a -headers headers \
             -output $d/Biolang.xcframework
-          rm -rf $d/simulator
+          # What an app has to link besides: the C++ runtime (for Annoy).
+          echo "Link with: -lc++ (Xcode: Other Linker Flags)" > $d/LINKING.txt
           cp LICENSE $d/
       - uses: actions/upload-artifact@v4
         with:

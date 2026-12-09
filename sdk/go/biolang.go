@@ -17,7 +17,9 @@ import (
 	"io"
 	"os"
 	"strings"
+	"sync"
 	"sync/atomic"
+	"time"
 )
 
 // InterfaceVersion is the C interface version this package speaks.
@@ -61,6 +63,9 @@ type Session struct {
 	lib    *Library
 	id     uint64
 	closed atomic.Bool
+	// Held for each call, so calls take turns here rather than in the
+	// engine's queue, and EvalContext knows which call its interrupts reach.
+	calls sync.Mutex
 	// Output receives what the session prints; nil discards it.
 	Output io.Writer
 }
@@ -108,28 +113,68 @@ func (s *Session) Eval(source string) (any, error) {
 	if err := s.checked(source); err != nil {
 		return nil, err
 	}
+	s.calls.Lock()
+	defer s.calls.Unlock()
 	return s.result(s.lib.n.eval(s.id, source))
 }
 
 // EvalContext is Eval that interrupts the call when ctx is done; it then
-// returns an *Error of kind Interrupted.
+// returns an *Error of kind Interrupted. A ctx already done when the call's
+// turn comes stops it from starting.
 func (s *Session) EvalContext(ctx context.Context, source string) (any, error) {
+	if err := s.checked(source); err != nil {
+		return nil, err
+	}
 	type outcome struct {
 		value any
 		err   error
 	}
 	done := make(chan outcome, 1)
+	var state sync.Mutex
+	started, finished := false, false
+	mark := func(flag *bool) {
+		state.Lock()
+		*flag = true
+		state.Unlock()
+	}
 	go func() {
-		v, err := s.Eval(source)
-		done <- outcome{v, err}
+		var o outcome
+		func() {
+			s.calls.Lock()
+			defer s.calls.Unlock()
+			// Runs before the unlock: finished while still holding s.calls.
+			defer mark(&finished)
+			mark(&started)
+			if ctx.Err() != nil {
+				o.err = &Error{Kind: "Interrupted", Message: "the call was cancelled before it started"}
+				return
+			}
+			o.value, o.err = s.result(s.lib.n.eval(s.id, source))
+		}()
+		done <- o
 	}()
 	select {
 	case o := <-done:
 		return o.value, o.err
 	case <-ctx.Done():
-		s.Interrupt()
-		o := <-done
-		return o.value, o.err
+	}
+	// An interrupt stops only a call that is running, and ctx can be done
+	// before this call reaches the engine, so it is sent until the call
+	// returns. It is sent only between started and finished, with state
+	// held: then this call holds s.calls, so the engine is running it or no
+	// call at all. Before it starts (waiting behind another call), nothing is
+	// sent; on its turn it sees ctx is done and does not run.
+	for {
+		state.Lock()
+		if started && !finished {
+			s.Interrupt()
+		}
+		state.Unlock()
+		select {
+		case o := <-done:
+			return o.value, o.err
+		case <-time.After(10 * time.Millisecond):
+		}
 	}
 }
 
@@ -145,6 +190,8 @@ func (s *Session) Call(function string, args ...any) (any, error) {
 	if err := s.checked(function, encoded); err != nil {
 		return nil, err
 	}
+	s.calls.Lock()
+	defer s.calls.Unlock()
 	return s.result(s.lib.n.call(s.id, function, encoded))
 }
 
@@ -153,6 +200,8 @@ func (s *Session) Get(name string) (any, error) {
 	if err := s.checked(name); err != nil {
 		return nil, err
 	}
+	s.calls.Lock()
+	defer s.calls.Unlock()
 	return s.result(s.lib.n.get(s.id, name))
 }
 
@@ -165,6 +214,8 @@ func (s *Session) Set(name string, value any) error {
 	if err := s.checked(name, encoded); err != nil {
 		return err
 	}
+	s.calls.Lock()
+	defer s.calls.Unlock()
 	_, err = s.result(s.lib.n.set(s.id, name, encoded))
 	return err
 }
