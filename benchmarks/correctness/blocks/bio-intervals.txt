@@ -1,0 +1,279 @@
+# Python and R beside the BioLang blocks of docs/bio/intervals.html.
+# Checked by run_blocks.py.
+
+@page docs/bio/intervals.html
+=== intervals-basic
+--- biolang
+# Basic interval: chromosome, start, end
+let region = interval("chr1", 1000, 2000)
+
+# With strand information (4th positional argument)
+let exon = interval("chr1", 1000, 2000, "+")
+let antisense = interval("chr1", 1000, 2000, "-")
+
+# Access fields
+println(region.chrom)    # => "chr1"
+println(region.start)    # => 1000
+println(region.end)      # => 2000
+println(exon.strand)     # => "+"
+
+# Width/length
+region |> len()        # => 1000
+--- python
+from Bio.SeqFeature import SimpleLocation
+
+# Basic interval: chromosome, start, end (0-based, end excluded, as in BioLang)
+region = SimpleLocation(1000, 2000, ref="chr1")
+
+# With strand information: +1 or -1
+exon = SimpleLocation(1000, 2000, strand=1, ref="chr1")
+antisense = SimpleLocation(1000, 2000, strand=-1, ref="chr1")
+
+# Access fields
+print(region.ref)
+print(int(region.start))
+print(int(region.end))
+print({1: "+", -1: "-"}[exon.strand])
+
+# Width/length
+len(region)        # =>
+--- r
+library(GenomicRanges)
+
+# Basic interval: GRanges count from 1 and include the end,
+# so BioLang's 0-based start 1000 is position 1001
+region <- GRanges("chr1", IRanges(start = 1001, end = 2000))
+
+# With strand information
+exon <- GRanges("chr1", IRanges(start = 1001, end = 2000), strand = "+")
+antisense <- GRanges("chr1", IRanges(start = 1001, end = 2000), strand = "-")
+
+# Access fields, the start back in BioLang's 0-based form
+print(as.character(seqnames(region)))
+print(start(region) - 1)
+print(end(region))
+print(as.character(strand(exon)))
+
+# Width/length
+width(region)      # =>
+=== intervals-intersect
+--- biolang
+# Intersect two BED tables (tables with chrom, start, end columns)
+let exons = read_bed("data/regions.bed")
+let peaks = read_bed("data/regions.bed")
+
+# Keep the exons that overlap any peak: each exon once, not clipped
+let shared = intersect(exons, peaks)
+println(nrow(shared), "overlapping regions")
+--- python
+def read_bed(path):
+    """chrom, start, end of each BED line (0-based start, end excluded)."""
+    with open(path) as f:
+        return [(chrom, int(start), int(end))
+                for chrom, start, end, *_ in (line.rstrip("\n").split("\t") for line in f if line.strip())]
+
+
+def overlaps(a, b):
+    return a[0] == b[0] and a[1] < b[2] and b[1] < a[2]
+
+
+exons = read_bed("data/regions.bed")
+peaks = read_bed("data/regions.bed")
+
+# The exons that overlap any peak, each once
+shared = [e for e in exons if any(overlaps(e, p) for p in peaks)]
+print(len(shared), "overlapping regions")
+--- r
+library(rtracklayer)
+
+exons <- import("data/regions.bed")
+peaks <- import("data/regions.bed")
+
+# The exons that overlap any peak, each once, on either strand
+shared <- subsetByOverlaps(exons, peaks, ignore.strand = TRUE)
+cat(length(shared), "overlapping regions\n")
+=== intervals-merge
+--- biolang
+# Merge overlapping intervals in a table (collapses overlapping rows)
+# The table must have chrom, start, end columns
+let regions = read_bed("data/regions.bed")
+let merged = merge_intervals(regions)
+println(nrow(merged), "merged regions")
+--- python
+def read_bed(path):
+    """chrom, start, end of each BED line (0-based start, end excluded)."""
+    with open(path) as f:
+        return [(chrom, int(start), int(end))
+                for chrom, start, end, *_ in (line.rstrip("\n").split("\t") for line in f if line.strip())]
+
+
+def overlaps(a, b):
+    return a[0] == b[0] and a[1] < b[2] and b[1] < a[2]
+
+
+regions = read_bed("data/regions.bed")
+
+# Sort, then join each interval that overlaps or touches the one before it
+merged = []
+for chrom, start, end in sorted(regions):
+    if merged and merged[-1][0] == chrom and start <= merged[-1][2]:
+        merged[-1][2] = max(merged[-1][2], end)
+    else:
+        merged.append([chrom, start, end])
+print(len(merged), "merged regions")
+--- r
+library(rtracklayer)
+
+regions <- import("data/regions.bed")
+merged <- reduce(regions, ignore.strand = TRUE)
+cat(length(merged), "merged regions\n")
+=== intervals-subtract
+--- biolang
+# Subtract one table's intervals from another
+let exons = read_bed("data/regions.bed")
+let repeats = read_bed("data/regions.bed")
+
+# Drop the exons that overlap any repeat: whole rows, not clipped
+let clean_exons = subtract(exons, repeats)
+println(nrow(clean_exons), "clean exon regions")
+--- python
+def read_bed(path):
+    """chrom, start, end of each BED line (0-based start, end excluded)."""
+    with open(path) as f:
+        return [(chrom, int(start), int(end))
+                for chrom, start, end, *_ in (line.rstrip("\n").split("\t") for line in f if line.strip())]
+
+
+def overlaps(a, b):
+    return a[0] == b[0] and a[1] < b[2] and b[1] < a[2]
+
+
+exons = read_bed("data/regions.bed")
+repeats = read_bed("data/regions.bed")
+
+# BioLang's subtract keeps the exons that overlap no repeat
+clean_exons = [e for e in exons if not any(overlaps(e, r) for r in repeats)]
+print(len(clean_exons), "clean exon regions")
+--- r
+library(rtracklayer)
+
+exons <- import("data/regions.bed")
+repeats <- import("data/regions.bed")
+
+# BioLang's subtract keeps the exons that overlap no repeat
+clean_exons <- subsetByOverlaps(exons, repeats, invert = TRUE, ignore.strand = TRUE)
+cat(length(clean_exons), "clean exon regions\n")
+=== intervals-closest
+--- biolang
+# Find closest intervals between two tables
+# Returns a table with the closest match for each row in the first table
+let queries = read_bed("data/regions.bed")
+let genes = read_bed("data/regions.bed")
+
+let result = closest(queries, genes)
+println(result)
+--- python
+import pandas as pd
+
+columns = ["chrom", "start", "end", "name", "score", "strand"]
+queries = pd.read_csv("data/regions.bed", sep="\t", header=None, names=columns)
+genes = pd.read_csv("data/regions.bed", sep="\t", header=None, names=columns)
+
+# BioLang's distance: between interval midpoints, to the nearest gene on the
+# same chromosome
+def midpoint(t):
+    return (t["start"] + t["end"]) // 2
+
+gene_mid = midpoint(genes)
+result = queries.copy()
+result["distance"] = [
+    (gene_mid[genes["chrom"] == chrom] - mid).abs().min()
+    for chrom, mid in zip(queries["chrom"], midpoint(queries))
+]
+print(result.to_dict("records"))
+--- r
+library(rtracklayer)
+
+queries <- import("data/regions.bed")
+genes <- import("data/regions.bed")
+
+# BioLang's distance: between interval midpoints (0-based start), to the
+# nearest gene on the same chromosome
+midpoint <- function(g) (start(g) - 1 + end(g)) %/% 2
+gene_mid <- midpoint(genes)
+gene_chrom <- as.character(seqnames(genes))
+distance <- mapply(function(chrom, mid) min(abs(gene_mid[gene_chrom == chrom] - mid)),
+                   as.character(seqnames(queries)), midpoint(queries))
+
+result <- data.frame(chrom = as.character(seqnames(queries)), start = start(queries) - 1,
+                     end = end(queries), name = queries$name, score = queries$score,
+                     strand = as.character(strand(queries)), distance = unname(distance))
+print(result)
+=== intervals-strip-chr
+--- biolang
+let peaks = table({chrom: ["chr1"], start: [100], end: [200]})
+let genes = table({chrom: ["1"], start: [150], end: [400]})
+let hits = intersect(strip_chr(peaks), genes)
+println(nrow(hits))    # => 1
+--- python
+peaks = [{"chrom": "chr1", "start": 100, "end": 200}]
+genes = [{"chrom": "1", "start": 150, "end": 400}]
+
+# Drop the "chr" prefix so both tables name chromosome 1 the same way
+peaks = [dict(p, chrom=p["chrom"].removeprefix("chr")) for p in peaks]
+hits = [p for p in peaks
+        if any(p["chrom"] == g["chrom"] and p["start"] < g["end"] and g["start"] < p["end"] for g in genes)]
+print(len(hits))   # =>
+--- r
+library(GenomicRanges)
+
+# 1-based, end included: BioLang's 100-200 is 101-200
+peaks <- GRanges("chr1", IRanges(start = 101, end = 200))
+genes <- GRanges("1", IRanges(start = 151, end = 400))
+
+# Drop the "chr" prefix so both name chromosome 1 the same way
+seqlevels(peaks) <- sub("^chr", "", seqlevels(peaks))
+hits <- subsetByOverlaps(peaks, genes)
+print(length(hits))   # =>
+=== intervals-total-bp
+--- biolang
+println(read_bed("data/regions.bed") |> map(|r| r.end - r.start) |> sum())
+--- python
+def read_bed(path):
+    """chrom, start, end of each BED line (0-based start, end excluded)."""
+    with open(path) as f:
+        return [(chrom, int(start), int(end))
+                for chrom, start, end, *_ in (line.rstrip("\n").split("\t") for line in f if line.strip())]
+
+
+def overlaps(a, b):
+    return a[0] == b[0] and a[1] < b[2] and b[1] < a[2]
+
+
+print(sum(end - start for _, start, end in read_bed("data/regions.bed")))
+--- r
+library(rtracklayer)
+
+print(sum(width(import("data/regions.bed"))))
+=== intervals-intersect-count
+--- biolang
+println(len(intersect(read_bed("data/regions.bed"), read_bed("data/exons.bed"))))
+--- python
+def read_bed(path):
+    """chrom, start, end of each BED line (0-based start, end excluded)."""
+    with open(path) as f:
+        return [(chrom, int(start), int(end))
+                for chrom, start, end, *_ in (line.rstrip("\n").split("\t") for line in f if line.strip())]
+
+
+def overlaps(a, b):
+    return a[0] == b[0] and a[1] < b[2] and b[1] < a[2]
+
+
+exons = read_bed("data/exons.bed")
+print(len([r for r in read_bed("data/regions.bed") if any(overlaps(r, e) for e in exons)]))
+--- r
+library(rtracklayer)
+
+print(length(subsetByOverlaps(import("data/regions.bed"), import("data/exons.bed"), ignore.strand = TRUE)))
+

@@ -1,0 +1,337 @@
+# Python and R beside the BioLang blocks of docs/bio/motifs.html.
+# Checked by run_blocks.py.
+
+@page docs/bio/motifs.html
+=== motifs-find-count
+--- biolang
+# Exact motif search
+let seq = dna"ATCGATCGAAATCGATCG"
+let hits = motif_find(seq, "ATCG")
+# Returns a list of match records with start, end positions
+
+println(len(hits), "matches found")
+
+# IUPAC degenerate motif
+# R = A|G, Y = C|T, N = any, W = A|T, S = C|G
+hits = motif_find(seq, "RTCG")   # Matches ATCG or GTCG
+
+# Count occurrences of a motif pattern
+let n = motif_count(seq, "ATCG")
+println(n, "occurrences")
+--- python
+from Bio.Seq import Seq
+from Bio.SeqUtils import nt_search
+
+# Exact motif search: nt_search returns the pattern, then each 0-based start
+seq = Seq("ATCGATCGAAATCGATCG")
+hits = nt_search(str(seq), "ATCG")[1:]
+
+print(len(hits), "matches found")
+
+# IUPAC degenerate motif
+# R = A|G, Y = C|T, N = any, W = A|T, S = C|G
+hits = nt_search(str(seq), "RTCG")[1:]   # Matches ATCG or GTCG
+
+# Count occurrences of a motif pattern
+n = len(nt_search(str(seq), "ATCG")) - 1
+print(n, "occurrences")
+--- r
+library(Biostrings)
+
+# Exact motif search
+seq <- DNAString("ATCGATCGAAATCGATCG")
+hits <- matchPattern("ATCG", seq)
+
+cat(length(hits), "matches found\n")
+
+# IUPAC degenerate motif
+# R = A|G, Y = C|T, N = any, W = A|T, S = C|G
+hits <- matchPattern("RTCG", seq, fixed = FALSE)   # Matches ATCG or GTCG
+
+# Count occurrences of a motif pattern
+n <- countPattern("ATCG", seq)
+cat(n, "occurrences\n")
+=== motifs-consensus
+--- biolang
+# Build consensus from aligned sequences
+let aligned = [
+  dna"ATCGATCG",
+  dna"ATCAATCG",
+  dna"ATCGATCG",
+  dna"ATCGATCA",
+  dna"ATCGATCG",
+]
+
+let cons = consensus(aligned)
+println(cons)   # => consensus sequence string
+--- python
+from Bio import motifs
+from Bio.Seq import Seq
+
+# Build consensus from aligned sequences
+aligned = [
+    Seq("ATCGATCG"),
+    Seq("ATCAATCG"),
+    Seq("ATCGATCG"),
+    Seq("ATCGATCA"),
+    Seq("ATCGATCG"),
+]
+
+cons = motifs.create(aligned).consensus
+print(cons)   # =>
+--- r
+library(Biostrings)
+
+# Build consensus from aligned sequences
+aligned <- DNAStringSet(c(
+  "ATCGATCG",
+  "ATCAATCG",
+  "ATCGATCG",
+  "ATCGATCA",
+  "ATCGATCG"
+))
+
+# The most common base at each position
+counts <- consensusMatrix(aligned, baseOnly = TRUE)[c("A", "C", "G", "T"), ]
+cons <- paste(rownames(counts)[apply(counts, 2, which.max)], collapse = "")
+print(cons)   # =>
+=== motifs-pwm
+--- biolang
+# Build a PWM from binding site sequences
+let sites = [
+  dna"ATCGATCG",
+  dna"ATCAATCG",
+  dna"ATCGATCG",
+  dna"ATCGATCA",
+  dna"ATCGATCG",
+]
+
+let matrix = pwm(sites)
+
+# The PWM is a list of per-position frequency records {A, C, G, T}
+matrix |> each(|pos| println(pos))
+# Each entry shows base frequencies at that position
+--- python
+from Bio import motifs
+from Bio.Seq import Seq
+
+# Build a PWM from binding site sequences
+sites = [
+    Seq("ATCGATCG"),
+    Seq("ATCAATCG"),
+    Seq("ATCGATCG"),
+    Seq("ATCGATCA"),
+    Seq("ATCGATCG"),
+]
+
+matrix = motifs.create(sites).counts.normalize()
+
+# Base frequencies at each position, written the way BioLang shows a record
+for i in range(matrix.length):
+    print("{" + ", ".join(f"{base}: {matrix[base][i]}" for base in "ACGT") + "}")
+--- r
+library(Biostrings)
+
+# Build a PWM from binding site sequences
+sites <- DNAStringSet(c(
+  "ATCGATCG",
+  "ATCAATCG",
+  "ATCGATCG",
+  "ATCGATCA",
+  "ATCGATCG"
+))
+
+matrix <- consensusMatrix(sites, as.prob = TRUE, baseOnly = TRUE)[c("A", "C", "G", "T"), ]
+
+# Base frequencies at each position, written the way BioLang shows a record
+num <- function(x) ifelse(x == trunc(x), sprintf("%.1f", x), as.character(x))
+for (i in seq_len(ncol(matrix))) {
+  cat(sprintf("{A: %s, C: %s, G: %s, T: %s}", num(matrix["A", i]), num(matrix["C", i]),
+              num(matrix["G", i]), num(matrix["T", i])), "\n")
+}
+=== motifs-scan
+--- biolang
+# Find motifs, build a PWM, then scan other sequences
+let sites = [
+  dna"TATAAATA",
+  dna"TATAATTA",
+  dna"TATAAATA",
+  dna"TATAAGTA",
+]
+
+let matrix = pwm(sites)
+let cons = consensus(sites)
+println("Consensus:", cons)
+
+# Scan a new sequence
+let target = dna"AAAAATATAAATAGGGGTATAAATACCCC"
+let hits = pwm_scan(target, matrix, 0.7)
+hits |> each(|h| println("Hit at", h.pos, "score:", h.score))
+--- python
+import math
+from Bio import motifs
+from Bio.Seq import Seq
+
+# Find motifs, build a PWM, then scan other sequences
+sites = [
+    Seq("TATAAATA"),
+    Seq("TATAATTA"),
+    Seq("TATAAATA"),
+    Seq("TATAAGTA"),
+]
+
+m = motifs.create(sites)
+matrix = m.counts.normalize()
+cons = m.consensus
+print("Consensus:", cons)
+
+# Scan a new sequence: log2(frequency / 0.25) summed over the window, with a
+# frequency of 0 taken as 0.001 as BioLang does
+target = "AAAAATATAAATAGGGGTATAAATACCCC"
+hits = []
+for i in range(len(target) - matrix.length + 1):
+    score = sum(math.log2(max(matrix[base][j], 0.001) / 0.25)
+                for j, base in enumerate(target[i:i + matrix.length]))
+    if score >= 0.7:
+        hits.append((i, score))
+for pos, score in hits:
+    print("Hit at", pos, "score:", score)
+--- r
+library(Biostrings)
+
+# Find motifs, build a PWM, then scan other sequences
+sites <- DNAStringSet(c(
+  "TATAAATA",
+  "TATAATTA",
+  "TATAAATA",
+  "TATAAGTA"
+))
+
+matrix <- consensusMatrix(sites, as.prob = TRUE, baseOnly = TRUE)[c("A", "C", "G", "T"), ]
+cons <- paste(rownames(matrix)[apply(matrix, 2, which.max)], collapse = "")
+cat("Consensus:", cons, "\n")
+
+# Scan a new sequence: log2(frequency / 0.25) summed over the window, with a
+# frequency of 0 taken as 0.001 as BioLang does
+num <- function(x) ifelse(x == trunc(x), sprintf("%.1f", x), format(x, digits = 17))
+target <- strsplit("AAAAATATAAATAGGGGTATAAATACCCC", "")[[1]]
+width <- ncol(matrix)
+for (i in 1:(length(target) - width + 1)) {
+  bases <- target[i:(i + width - 1)]
+  freqs <- matrix[cbind(match(bases, rownames(matrix)), seq_len(width))]
+  score <- sum(log2(pmax(freqs, 0.001) / 0.25))
+  # positions start at 0, like BioLang's
+  if (score >= 0.7) cat("Hit at", i - 1, "score:", num(score), "\n")
+}
+=== motifs-find-pattern
+--- biolang
+let seq = dna"ATCGATCGTTCGATCG"
+
+# Exact match on both strands, max_mismatches defaults to 0
+let hits = find_pattern(seq, "ATCG")
+
+hits |> each(|h| println(h.pos, h.strand, h.matched))
+# 0 + ATCG
+# 2 - CGAT   (a hit on the reverse strand; matched is the forward-strand text)
+# 4 + ATCG
+# 10 - CGAT
+# 12 + ATCG
+--- python
+from Bio.Seq import Seq, reverse_complement
+from Bio.SeqUtils import nt_search
+
+seq = Seq("ATCGATCGTTCGATCG")
+pattern = "ATCG"
+
+# Exact matches on both strands: the pattern, then its reverse complement
+hits = [(pos, "+") for pos in nt_search(str(seq), pattern)[1:]]
+if reverse_complement(pattern) != pattern:
+    hits += [(pos, "-") for pos in nt_search(str(seq), reverse_complement(pattern))[1:]]
+hits.sort(key=lambda h: h[0])
+
+for pos, strand in hits:
+    print(pos, strand, seq[pos:pos + len(pattern)])
+--- r
+library(Biostrings)
+
+seq <- DNAString("ATCGATCGTTCGATCG")
+pattern <- DNAString("ATCG")
+
+# Exact matches on both strands: the pattern, then its reverse complement
+hits <- data.frame(pos = start(matchPattern(pattern, seq)), strand = "+")
+if (reverseComplement(pattern) != pattern) {
+  rev <- start(matchPattern(reverseComplement(pattern), seq))
+  hits <- rbind(hits, data.frame(pos = rev, strand = rep("-", length(rev))))
+}
+hits <- hits[order(hits$pos, hits$strand == "-"), ]
+
+# positions start at 0, like BioLang's
+for (i in seq_len(nrow(hits))) {
+  p <- hits$pos[i]
+  cat(p - 1, hits$strand[i], as.character(subseq(seq, p, p + length(pattern) - 1)), "\n")
+}
+=== motifs-consensus-short
+--- biolang
+println(consensus([dna"ACGT", dna"ACGA", dna"ACTT"]))
+--- python
+from Bio import motifs
+from Bio.Seq import Seq
+
+print(motifs.create([Seq("ACGT"), Seq("ACGA"), Seq("ACTT")]).consensus)
+--- r
+library(Biostrings)
+
+counts <- consensusMatrix(DNAStringSet(c("ACGT", "ACGA", "ACTT")), baseOnly = TRUE)[c("A", "C", "G", "T"), ]
+print(paste(rownames(counts)[apply(counts, 2, which.max)], collapse = ""))
+=== motifs-iupac-match
+--- biolang
+println(iupac_match(dna"ATGCGT", "ATGNGT"))
+--- python
+from Bio.Data.IUPACData import ambiguous_dna_values
+
+seq, pattern = "ATGCGT", "ATGNGT"
+print(len(seq) == len(pattern) and all(s in ambiguous_dna_values[p] for s, p in zip(seq, pattern)))
+--- r
+library(Biostrings)
+
+seq <- DNAString("ATGCGT")
+print(length(seq) == nchar("ATGNGT") && isMatchingAt("ATGNGT", seq, at = 1, fixed = FALSE))
+=== motifs-iupac-mismatch
+--- biolang
+println(iupac_match(dna"ATGCGA", "ATGNGT"))
+--- python
+from Bio.Data.IUPACData import ambiguous_dna_values
+
+seq, pattern = "ATGCGA", "ATGNGT"
+print(len(seq) == len(pattern) and all(s in ambiguous_dna_values[p] for s, p in zip(seq, pattern)))
+--- r
+library(Biostrings)
+
+seq <- DNAString("ATGCGA")
+print(length(seq) == nchar("ATGNGT") && isMatchingAt("ATGNGT", seq, at = 1, fixed = FALSE))
+=== motifs-count-iupac
+--- biolang
+println(motif_count(dna"ATGCATGGATGT", "ATGN"))
+--- python
+from Bio.SeqUtils import nt_search
+
+# nt_search returns the pattern, then each start
+print(len(nt_search("ATGCATGGATGT", "ATGN")) - 1)
+--- r
+library(Biostrings)
+
+print(countPattern("ATGN", DNAString("ATGCATGGATGT"), fixed = FALSE))
+=== motifs-find-motif
+--- biolang
+println(find_motif(dna"ATGGCCATTGTAATGGGCCGCTGA", "ATG"))
+--- python
+from Bio.SeqUtils import nt_search
+
+# nt_search returns the pattern, then each 0-based start
+print(nt_search("ATGGCCATTGTAATGGGCCGCTGA", "ATG")[1:])
+--- r
+library(Biostrings)
+
+# R positions start at 1; take 1 away for BioLang's 0-based starts
+print(start(matchPattern("ATG", DNAString("ATGGCCATTGTAATGGGCCGCTGA"))) - 1)
+

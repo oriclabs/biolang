@@ -552,15 +552,151 @@
     {
       "name": "fasta_records",
       "category": "files",
+      "biolang": 5,
+      "python": 5,
+      "r": 5,
+      "vs_python": "PASS",
+      "vs_r": "PASS",
+      "code": {
+        "biolang": "len(read_fasta(\"data/sequences.fasta\"))",
+        "python": "len(list(SeqIO.parse(\"data/sequences.fasta\", \"fasta\")))",
+        "r": "length(readDNAStringSet(\"data/sequences.fasta\"))"
+      },
+      "fetch": {
+        "python": "# The example files, from biolang.dev, unless they are already here.\nimport os, urllib.request\nos.makedirs(\"data\", exist_ok=True)\nfor name in [\"sequences.fasta\"]:\n    if not os.path.exists(f\"data/{name}\"):\n        request = urllib.request.Request(f\"https://biolang.dev/books/data/{name}\", headers={\"User-Agent\": \"biolang-docs\"})\n        with urllib.request.urlopen(request) as response, open(f\"data/{name}\", \"wb\") as out:\n            out.write(response.read())",
+        "r": "# The example files, from biolang.dev, unless they are already here.\ndir.create(\"data\", showWarnings = FALSE)\nfor (name in c(\"sequences.fasta\")) {\n  if (!file.exists(file.path(\"data\", name))) {\n    download.file(paste0(\"https://biolang.dev/books/data/\", name), file.path(\"data\", name), mode = \"wb\", quiet = TRUE)\n  }\n}"
+      },
+      "python_sdk": 5,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 5,
+      "r_sdk_vs": "PASS"
+    },
+    {
+      "name": "fasta_total_length",
+      "category": "files",
+      "biolang": 426,
+      "python": 426,
+      "r": 426,
+      "vs_python": "PASS",
+      "vs_r": "PASS",
+      "code": {
+        "biolang": "read_fasta(\"data/sequences.fasta\") |> col(\"length\") |> sum()",
+        "python": "sum(len(r) for r in SeqIO.parse(\"data/sequences.fasta\", \"fasta\"))",
+        "r": "sum(width(readDNAStringSet(\"data/sequences.fasta\")))"
+      },
+      "fetch": {
+        "python": "# The example files, from biolang.dev, unless they are already here.\nimport os, urllib.request\nos.makedirs(\"data\", exist_ok=True)\nfor name in [\"sequences.fasta\"]:\n    if not os.path.exists(f\"data/{name}\"):\n        request = urllib.request.Request(f\"https://biolang.dev/books/data/{name}\", headers={\"User-Agent\": \"biolang-docs\"})\n        with urllib.request.urlopen(request) as response, open(f\"data/{name}\", \"wb\") as out:\n            out.write(response.read())",
+        "r": "# The example files, from biolang.dev, unless they are already here.\ndir.create(\"data\", showWarnings = FALSE)\nfor (name in c(\"sequences.fasta\")) {\n  if (!file.exists(file.path(\"data\", name))) {\n    download.file(paste0(\"https://biolang.dev/books/data/\", name), file.path(\"data\", name), mode = \"wb\", quiet = TRUE)\n  }\n}"
+      },
+      "python_sdk": 426,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 426,
+      "r_sdk_vs": "PASS"
+    },
+    {
+      "name": "fasta_first_gc",
+      "category": "files",
+      "biolang": 0.3023255813953488,
+      "python": 0.3023255813953488,
+      "r": 0.3023255813953,
+      "vs_python": "PASS",
+      "vs_r": "PASS",
+      "code": {
+        "biolang": "gc_content((read_fasta(\"data/sequences.fasta\") |> first()).seq)",
+        "python": "gc_fraction(next(SeqIO.parse(\"data/sequences.fasta\", \"fasta\")).seq)",
+        "r": "as.numeric(letterFrequency(readDNAStringSet(\"data/sequences.fasta\")[[1]], \"GC\", as.prob = TRUE))"
+      },
+      "fetch": {
+        "python": "# The example files, from biolang.dev, unless they are already here.\nimport os, urllib.request\nos.makedirs(\"data\", exist_ok=True)\nfor name in [\"sequences.fasta\"]:\n    if not os.path.exists(f\"data/{name}\"):\n        request = urllib.request.Request(f\"https://biolang.dev/books/data/{name}\", headers={\"User-Agent\": \"biolang-docs\"})\n        with urllib.request.urlopen(request) as response, open(f\"data/{name}\", \"wb\") as out:\n            out.write(response.read())",
+        "r": "# The example files, from biolang.dev, unless they are already here.\ndir.create(\"data\", showWarnings = FALSE)\nfor (name in c(\"sequences.fasta\")) {\n  if (!file.exists(file.path(\"data\", name))) {\n    download.file(paste0(\"https://biolang.dev/books/data/\", name), file.path(\"data\", name), mode = \"wb\", quiet = TRUE)\n  }\n}"
+      },
+      "python_sdk": 0.3023255813953488,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 0.3023255813953,
+      "r_sdk_vs": "PASS"
+    },
+    {
+      "name": "fastq_records",
+      "category": "files",
+      "biolang": 40,
+      "python": 40,
+      "r": 40,
+      "vs_python": "PASS",
+      "vs_r": "PASS",
+      "code": {
+        "biolang": "len(read_fastq(\"data/reads.fastq\"))",
+        "python": "len(list(SeqIO.parse(\"data/reads.fastq\", \"fastq\")))",
+        "r": "length(readQualityScaledDNAStringSet(\"data/reads.fastq\"))"
+      },
+      "fetch": {
+        "python": "# The example files, from biolang.dev, unless they are already here.\nimport os, urllib.request\nos.makedirs(\"data\", exist_ok=True)\nfor name in [\"reads.fastq\"]:\n    if not os.path.exists(f\"data/{name}\"):\n        request = urllib.request.Request(f\"https://biolang.dev/books/data/{name}\", headers={\"User-Agent\": \"biolang-docs\"})\n        with urllib.request.urlopen(request) as response, open(f\"data/{name}\", \"wb\") as out:\n            out.write(response.read())",
+        "r": "# The example files, from biolang.dev, unless they are already here.\ndir.create(\"data\", showWarnings = FALSE)\nfor (name in c(\"reads.fastq\")) {\n  if (!file.exists(file.path(\"data\", name))) {\n    download.file(paste0(\"https://biolang.dev/books/data/\", name), file.path(\"data\", name), mode = \"wb\", quiet = TRUE)\n  }\n}"
+      },
+      "python_sdk": 40,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 40,
+      "r_sdk_vs": "PASS"
+    },
+    {
+      "name": "fastq_first_mean_phred",
+      "category": "files",
+      "biolang": 33.083333333333336,
+      "python": 33.083333333333336,
+      "r": 33.083333333333,
+      "vs_python": "PASS",
+      "vs_r": "PASS",
+      "code": {
+        "biolang": "mean_phred((read_fastq(\"data/reads.fastq\") |> first()).quality)",
+        "python": "statistics.mean(next(SeqIO.parse(\"data/reads.fastq\", \"fastq\")).letter_annotations[\"phred_quality\"])",
+        "r": "mean(as.integer(quality(readQualityScaledDNAStringSet(\"data/reads.fastq\"))[1]))"
+      },
+      "fetch": {
+        "python": "# The example files, from biolang.dev, unless they are already here.\nimport os, urllib.request\nos.makedirs(\"data\", exist_ok=True)\nfor name in [\"reads.fastq\"]:\n    if not os.path.exists(f\"data/{name}\"):\n        request = urllib.request.Request(f\"https://biolang.dev/books/data/{name}\", headers={\"User-Agent\": \"biolang-docs\"})\n        with urllib.request.urlopen(request) as response, open(f\"data/{name}\", \"wb\") as out:\n            out.write(response.read())",
+        "r": "# The example files, from biolang.dev, unless they are already here.\ndir.create(\"data\", showWarnings = FALSE)\nfor (name in c(\"reads.fastq\")) {\n  if (!file.exists(file.path(\"data\", name))) {\n    download.file(paste0(\"https://biolang.dev/books/data/\", name), file.path(\"data\", name), mode = \"wb\", quiet = TRUE)\n  }\n}"
+      },
+      "python_sdk": 33.083333333333336,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 33.083333333333,
+      "r_sdk_vs": "PASS"
+    },
+    {
+      "name": "bed_total_width",
+      "category": "files",
+      "biolang": 1200,
+      "python": 1200,
+      "r": 1200,
+      "vs_python": "PASS",
+      "vs_r": "PASS",
+      "code": {
+        "biolang": "read_bed(\"data/regions.bed\") |> map(|r| r.end - r.start) |> sum()",
+        "python": "sum(int(f[2]) - int(f[1]) for f in (line.split(\"\\t\") for line in open(\"data/regions.bed\")))",
+        "r": "sum(width(rtracklayer::import(\"data/regions.bed\")))"
+      },
+      "fetch": {
+        "python": "# The example files, from biolang.dev, unless they are already here.\nimport os, urllib.request\nos.makedirs(\"data\", exist_ok=True)\nfor name in [\"regions.bed\"]:\n    if not os.path.exists(f\"data/{name}\"):\n        request = urllib.request.Request(f\"https://biolang.dev/books/data/{name}\", headers={\"User-Agent\": \"biolang-docs\"})\n        with urllib.request.urlopen(request) as response, open(f\"data/{name}\", \"wb\") as out:\n            out.write(response.read())",
+        "r": "# The example files, from biolang.dev, unless they are already here.\ndir.create(\"data\", showWarnings = FALSE)\nfor (name in c(\"regions.bed\")) {\n  if (!file.exists(file.path(\"data\", name))) {\n    download.file(paste0(\"https://biolang.dev/books/data/\", name), file.path(\"data\", name), mode = \"wb\", quiet = TRUE)\n  }\n}"
+      },
+      "python_sdk": 1200,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 1200,
+      "r_sdk_vs": "PASS"
+    },
+    {
+      "name": "bed_overlapping",
+      "category": "files",
       "biolang": 4,
       "python": 4,
       "r": 4,
       "vs_python": "PASS",
       "vs_r": "PASS",
       "code": {
-        "biolang": "len(read_fasta(\"data/contigs.fa\"))",
-        "python": "len(list(SeqIO.parse(\"data/contigs.fa\", \"fasta\")))",
-        "r": "length(readDNAStringSet(\"data/contigs.fa\"))"
+        "biolang": "len(intersect(read_bed(\"data/regions.bed\"), read_bed(\"data/exons.bed\")))",
+        "python": "sum(any(p[0] == q[0] and int(p[1]) < int(q[2]) and int(q[1]) < int(p[2]) for q in (line.split(\"\\t\") for line in open(\"data/exons.bed\"))) for p in (line.split(\"\\t\") for line in open(\"data/regions.bed\")))",
+        "r": "length(subsetByOverlaps(rtracklayer::import(\"data/regions.bed\"), rtracklayer::import(\"data/exons.bed\"), ignore.strand = TRUE))"
+      },
+      "fetch": {
+        "python": "# The example files, from biolang.dev, unless they are already here.\nimport os, urllib.request\nos.makedirs(\"data\", exist_ok=True)\nfor name in [\"exons.bed\", \"regions.bed\"]:\n    if not os.path.exists(f\"data/{name}\"):\n        request = urllib.request.Request(f\"https://biolang.dev/books/data/{name}\", headers={\"User-Agent\": \"biolang-docs\"})\n        with urllib.request.urlopen(request) as response, open(f\"data/{name}\", \"wb\") as out:\n            out.write(response.read())",
+        "r": "# The example files, from biolang.dev, unless they are already here.\ndir.create(\"data\", showWarnings = FALSE)\nfor (name in c(\"regions.bed\", \"exons.bed\")) {\n  if (!file.exists(file.path(\"data\", name))) {\n    download.file(paste0(\"https://biolang.dev/books/data/\", name), file.path(\"data\", name), mode = \"wb\", quiet = TRUE)\n  }\n}"
       },
       "python_sdk": 4,
       "python_sdk_vs": "PASS",
@@ -568,151 +704,7 @@
       "r_sdk_vs": "PASS"
     },
     {
-      "name": "fasta_total_length",
-      "category": "files",
-      "biolang": 4385,
-      "python": 4385,
-      "r": 4385,
-      "vs_python": "PASS",
-      "vs_r": "PASS",
-      "code": {
-        "biolang": "read_fasta(\"data/contigs.fa\") |> col(\"length\") |> sum()",
-        "python": "sum(len(r) for r in SeqIO.parse(\"data/contigs.fa\", \"fasta\"))",
-        "r": "sum(width(readDNAStringSet(\"data/contigs.fa\")))"
-      },
-      "python_sdk": 4385,
-      "python_sdk_vs": "PASS",
-      "r_sdk": 4385,
-      "r_sdk_vs": "PASS"
-    },
-    {
-      "name": "fasta_first_gc",
-      "category": "files",
-      "biolang": 0.5004205214465938,
-      "python": 0.5004205214465938,
-      "r": 0.5004205214466,
-      "vs_python": "PASS",
-      "vs_r": "PASS",
-      "code": {
-        "biolang": "gc_content((read_fasta(\"data/contigs.fa\") |> first()).seq)",
-        "python": "gc_fraction(next(SeqIO.parse(\"data/contigs.fa\", \"fasta\")).seq)",
-        "r": "as.numeric(letterFrequency(readDNAStringSet(\"data/contigs.fa\")[[1]], \"GC\", as.prob = TRUE))"
-      },
-      "python_sdk": 0.5004205214465938,
-      "python_sdk_vs": "PASS",
-      "r_sdk": 0.5004205214466,
-      "r_sdk_vs": "PASS"
-    },
-    {
-      "name": "fastq_records",
-      "category": "files",
-      "biolang": 8,
-      "python": 8,
-      "r": 8,
-      "vs_python": "PASS",
-      "vs_r": "PASS",
-      "code": {
-        "biolang": "len(read_fastq(\"data/reads.fq\"))",
-        "python": "len(list(SeqIO.parse(\"data/reads.fq\", \"fastq\")))",
-        "r": "length(readQualityScaledDNAStringSet(\"data/reads.fq\"))"
-      },
-      "python_sdk": 8,
-      "python_sdk_vs": "PASS",
-      "r_sdk": 8,
-      "r_sdk_vs": "PASS"
-    },
-    {
-      "name": "fastq_first_mean_phred",
-      "category": "files",
-      "biolang": 32.76923076923077,
-      "python": 32.76923076923077,
-      "r": 32.769230769231,
-      "vs_python": "PASS",
-      "vs_r": "PASS",
-      "code": {
-        "biolang": "mean_phred((read_fastq(\"data/reads.fq\") |> first()).quality)",
-        "python": "statistics.mean(next(SeqIO.parse(\"data/reads.fq\", \"fastq\")).letter_annotations[\"phred_quality\"])",
-        "r": "mean(as.integer(quality(readQualityScaledDNAStringSet(\"data/reads.fq\"))[1]))"
-      },
-      "python_sdk": 32.76923076923077,
-      "python_sdk_vs": "PASS",
-      "r_sdk": 32.769230769231,
-      "r_sdk_vs": "PASS"
-    },
-    {
-      "name": "bed_total_width",
-      "category": "files",
-      "biolang": 52000,
-      "python": 52000,
-      "r": 52000,
-      "vs_python": "PASS",
-      "vs_r": "PASS",
-      "code": {
-        "biolang": "read_bed(\"data/promoters.bed\") |> map(|r| r.end - r.start) |> sum()",
-        "python": "sum(int(f[2]) - int(f[1]) for f in (line.split(\"\\t\") for line in open(\"data/promoters.bed\")))",
-        "r": "sum(width(rtracklayer::import(\"data/promoters.bed\")))"
-      },
-      "python_sdk": 52000,
-      "python_sdk_vs": "PASS",
-      "r_sdk": 52000,
-      "r_sdk_vs": "PASS"
-    },
-    {
-      "name": "bed_overlapping",
-      "category": "files",
-      "biolang": 7,
-      "python": 7,
-      "r": 7,
-      "vs_python": "PASS",
-      "vs_r": "PASS",
-      "code": {
-        "biolang": "len(intersect(read_bed(\"data/promoters.bed\"), read_bed(\"data/chip_peaks.bed\")))",
-        "python": "sum(any(p[0] == q[0] and int(p[1]) < int(q[2]) and int(q[1]) < int(p[2]) for q in (line.split(\"\\t\") for line in open(\"data/chip_peaks.bed\"))) for p in (line.split(\"\\t\") for line in open(\"data/promoters.bed\")))",
-        "r": "length(subsetByOverlaps(rtracklayer::import(\"data/promoters.bed\"), rtracklayer::import(\"data/chip_peaks.bed\"), ignore.strand = TRUE))"
-      },
-      "python_sdk": 7,
-      "python_sdk_vs": "PASS",
-      "r_sdk": 7,
-      "r_sdk_vs": "PASS"
-    },
-    {
       "name": "vcf_records",
-      "category": "files",
-      "biolang": 12,
-      "python": 12,
-      "r": 12,
-      "vs_python": "PASS",
-      "vs_r": "PASS",
-      "code": {
-        "biolang": "len(read_vcf(\"data/calls.vcf\"))",
-        "python": "sum(not line.startswith(\"#\") for line in open(\"data/calls.vcf\"))",
-        "r": "length(VariantAnnotation::readVcf(\"data/calls.vcf\"))"
-      },
-      "python_sdk": 12,
-      "python_sdk_vs": "PASS",
-      "r_sdk": 12,
-      "r_sdk_vs": "PASS"
-    },
-    {
-      "name": "vcf_snps",
-      "category": "files",
-      "biolang": 9,
-      "python": 9,
-      "r": 9,
-      "vs_python": "PASS",
-      "vs_r": "PASS",
-      "code": {
-        "biolang": "read_vcf(\"data/calls.vcf\") |> filter(|v| is_snp(v)) |> len()",
-        "python": "sum(len(f[3]) == 1 and all(len(a) == 1 for a in f[4].split(\",\")) for f in (line.split(\"\\t\") for line in open(\"data/calls.vcf\") if not line.startswith(\"#\")))",
-        "r": "sum(VariantAnnotation::isSNV(VariantAnnotation::readVcf(\"data/calls.vcf\"), singleAltOnly = FALSE))"
-      },
-      "python_sdk": 9,
-      "python_sdk_vs": "PASS",
-      "r_sdk": 9,
-      "r_sdk_vs": "PASS"
-    },
-    {
-      "name": "gff_genes",
       "category": "files",
       "biolang": 6,
       "python": 6,
@@ -720,9 +712,13 @@
       "vs_python": "PASS",
       "vs_r": "PASS",
       "code": {
-        "biolang": "read_gff(\"data/annotations.gff\") |> filter(|r| r.type == \"gene\") |> len()",
-        "python": "sum(line.split(\"\\t\")[2] == \"gene\" for line in open(\"data/annotations.gff\") if not line.startswith(\"#\"))",
-        "r": "sum(rtracklayer::import(\"data/annotations.gff\")$type == \"gene\")"
+        "biolang": "len(read_vcf(\"data/variants.vcf\"))",
+        "python": "sum(not line.startswith(\"#\") for line in open(\"data/variants.vcf\"))",
+        "r": "length(VariantAnnotation::readVcf(\"data/variants.vcf\"))"
+      },
+      "fetch": {
+        "python": "# The example files, from biolang.dev, unless they are already here.\nimport os, urllib.request\nos.makedirs(\"data\", exist_ok=True)\nfor name in [\"variants.vcf\"]:\n    if not os.path.exists(f\"data/{name}\"):\n        request = urllib.request.Request(f\"https://biolang.dev/books/data/{name}\", headers={\"User-Agent\": \"biolang-docs\"})\n        with urllib.request.urlopen(request) as response, open(f\"data/{name}\", \"wb\") as out:\n            out.write(response.read())",
+        "r": "# The example files, from biolang.dev, unless they are already here.\ndir.create(\"data\", showWarnings = FALSE)\nfor (name in c(\"variants.vcf\")) {\n  if (!file.exists(file.path(\"data\", name))) {\n    download.file(paste0(\"https://biolang.dev/books/data/\", name), file.path(\"data\", name), mode = \"wb\", quiet = TRUE)\n  }\n}"
       },
       "python_sdk": 6,
       "python_sdk_vs": "PASS",
@@ -730,11 +726,55 @@
       "r_sdk_vs": "PASS"
     },
     {
+      "name": "vcf_snps",
+      "category": "files",
+      "biolang": 6,
+      "python": 6,
+      "r": 6,
+      "vs_python": "PASS",
+      "vs_r": "PASS",
+      "code": {
+        "biolang": "read_vcf(\"data/variants.vcf\") |> filter(|v| is_snp(v)) |> len()",
+        "python": "sum(len(f[3]) == 1 and all(len(a) == 1 for a in f[4].split(\",\")) for f in (line.split(\"\\t\") for line in open(\"data/variants.vcf\") if not line.startswith(\"#\")))",
+        "r": "sum(VariantAnnotation::isSNV(VariantAnnotation::readVcf(\"data/variants.vcf\"), singleAltOnly = FALSE))"
+      },
+      "fetch": {
+        "python": "# The example files, from biolang.dev, unless they are already here.\nimport os, urllib.request\nos.makedirs(\"data\", exist_ok=True)\nfor name in [\"variants.vcf\"]:\n    if not os.path.exists(f\"data/{name}\"):\n        request = urllib.request.Request(f\"https://biolang.dev/books/data/{name}\", headers={\"User-Agent\": \"biolang-docs\"})\n        with urllib.request.urlopen(request) as response, open(f\"data/{name}\", \"wb\") as out:\n            out.write(response.read())",
+        "r": "# The example files, from biolang.dev, unless they are already here.\ndir.create(\"data\", showWarnings = FALSE)\nfor (name in c(\"variants.vcf\")) {\n  if (!file.exists(file.path(\"data\", name))) {\n    download.file(paste0(\"https://biolang.dev/books/data/\", name), file.path(\"data\", name), mode = \"wb\", quiet = TRUE)\n  }\n}"
+      },
+      "python_sdk": 6,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 6,
+      "r_sdk_vs": "PASS"
+    },
+    {
+      "name": "gff_genes",
+      "category": "files",
+      "biolang": 4,
+      "python": 4,
+      "r": 4,
+      "vs_python": "PASS",
+      "vs_r": "PASS",
+      "code": {
+        "biolang": "read_gff(\"data/annotations.gff\") |> filter(|r| r.type == \"gene\") |> len()",
+        "python": "sum(line.split(\"\\t\")[2] == \"gene\" for line in open(\"data/annotations.gff\") if not line.startswith(\"#\"))",
+        "r": "sum(rtracklayer::import(\"data/annotations.gff\")$type == \"gene\")"
+      },
+      "fetch": {
+        "python": "# The example files, from biolang.dev, unless they are already here.\nimport os, urllib.request\nos.makedirs(\"data\", exist_ok=True)\nfor name in [\"annotations.gff\"]:\n    if not os.path.exists(f\"data/{name}\"):\n        request = urllib.request.Request(f\"https://biolang.dev/books/data/{name}\", headers={\"User-Agent\": \"biolang-docs\"})\n        with urllib.request.urlopen(request) as response, open(f\"data/{name}\", \"wb\") as out:\n            out.write(response.read())",
+        "r": "# The example files, from biolang.dev, unless they are already here.\ndir.create(\"data\", showWarnings = FALSE)\nfor (name in c(\"annotations.gff\")) {\n  if (!file.exists(file.path(\"data\", name))) {\n    download.file(paste0(\"https://biolang.dev/books/data/\", name), file.path(\"data\", name), mode = \"wb\", quiet = TRUE)\n  }\n}"
+      },
+      "python_sdk": 4,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 4,
+      "r_sdk_vs": "PASS"
+    },
+    {
       "name": "gff_exon_length",
       "category": "files",
-      "biolang": 4542,
-      "python": 4542,
-      "r": 4542,
+      "biolang": 804,
+      "python": 804,
+      "r": 804,
       "vs_python": "PASS",
       "vs_r": "PASS",
       "code": {
@@ -742,9 +782,13 @@
         "python": "sum(int(f[4]) - int(f[3]) + 1 for f in (line.split(\"\\t\") for line in open(\"data/annotations.gff\") if not line.startswith(\"#\")) if f[2] == \"exon\")",
         "r": "{gff <- rtracklayer::import(\"data/annotations.gff\"); sum(width(gff[gff$type == \"exon\"]))}"
       },
-      "python_sdk": 4542,
+      "fetch": {
+        "python": "# The example files, from biolang.dev, unless they are already here.\nimport os, urllib.request\nos.makedirs(\"data\", exist_ok=True)\nfor name in [\"annotations.gff\"]:\n    if not os.path.exists(f\"data/{name}\"):\n        request = urllib.request.Request(f\"https://biolang.dev/books/data/{name}\", headers={\"User-Agent\": \"biolang-docs\"})\n        with urllib.request.urlopen(request) as response, open(f\"data/{name}\", \"wb\") as out:\n            out.write(response.read())",
+        "r": "# The example files, from biolang.dev, unless they are already here.\ndir.create(\"data\", showWarnings = FALSE)\nfor (name in c(\"annotations.gff\")) {\n  if (!file.exists(file.path(\"data\", name))) {\n    download.file(paste0(\"https://biolang.dev/books/data/\", name), file.path(\"data\", name), mode = \"wb\", quiet = TRUE)\n  }\n}"
+      },
+      "python_sdk": 804,
       "python_sdk_vs": "PASS",
-      "r_sdk": 4542,
+      "r_sdk": 804,
       "r_sdk_vs": "PASS"
     },
     {

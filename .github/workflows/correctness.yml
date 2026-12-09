@@ -72,9 +72,15 @@ jobs:
         env:
           BIOLANG_PROFILE: dev
           BIOLANG_TARGET_DIR: ${{ github.workspace }}/target
+        # rtracklayer and VariantAnnotation build Rhtslib, which needs these
+        # headers. BiocManager does not stop when a package fails to build, so
+        # the last line checks that every one of them loads.
         run: |
+          sudo apt-get update
+          sudo apt-get install -y libcurl4-openssl-dev libssl-dev libxml2-dev libbz2-dev liblzma-dev zlib1g-dev
           Rscript -e 'install.packages(c("jsonlite", "BiocManager"))'
           Rscript -e 'BiocManager::install(c("Biostrings", "GenomicRanges", "pwalign", "rtracklayer", "VariantAnnotation"), ask = FALSE, update = FALSE)'
+          Rscript -e 'for (p in c("jsonlite", "Biostrings", "GenomicRanges", "pwalign", "rtracklayer", "VariantAnnotation")) if (!requireNamespace(p, quietly = TRUE)) stop(p, " did not install")'
           R CMD INSTALL crates/bl-r
 
       - name: The tasks through every SDK
@@ -91,6 +97,16 @@ jobs:
             --md benchmarks/correctness/results/oneliners.md \
             --json benchmarks/correctness/results/oneliners.json
 
+      # The Python and R beside the guides' BioLang blocks. They download the
+      # guides' files from biolang.dev, as they do for a reader.
+      - name: The guide blocks against Python and R
+        if: always()
+        run: |
+          "$RUNNER_TEMP/venv/bin/python" benchmarks/correctness/blocks/run_blocks.py \
+            --bl target/debug/bl --python "$RUNNER_TEMP/venv/bin/python" \
+            --md benchmarks/correctness/results/blocks.md \
+            --json benchmarks/correctness/results/blocks.json
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -98,3 +114,4 @@ jobs:
           path: |
             benchmarks/correctness/results/sdks.*
             benchmarks/correctness/results/oneliners.*
+            benchmarks/correctness/results/blocks.*

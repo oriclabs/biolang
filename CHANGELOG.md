@@ -35,8 +35,8 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   - the common tests (Welch's t, Mann-Whitney, chi-square, Fisher, Pearson,
     Spearman, Kendall, Benjamini-Hochberg, quantiles, Kolmogorov-Smirnov,
     Kruskal-Wallis, one-way ANOVA), Hardy-Weinberg and TPM;
-  - reading FASTA, FASTQ, BED, VCF and GFF files from `examples/sample-data`
-    (`SeqIO`, `readDNAStringSet`, `rtracklayer`, `VariantAnnotation`).
+  - reading FASTA, FASTQ, BED, VCF and GFF files, the same example files the
+    guides use (`SeqIO`, `readDNAStringSet`, `rtracklayer`, `VariantAnnotation`).
   The motif, alignment, k-mer, formats, intervals, population and statistics
   guides on the site show them beside BioLang's own examples. The correctness
   workflow installs SciPy, rtracklayer and VariantAnnotation for them.
@@ -44,9 +44,36 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   I/O, intervals and statistics chapters ask for cases the same way the site
   does, and the generator fills them as a labelled code block per language,
   which also reads well in the PDF.
+- **The guides' own examples have Python and R tabs where they were run and
+  matched.** `benchmarks/correctness/blocks/` holds 78 examples from the
+  sequences, formats, k-mers, motifs, alignment, intervals, population and
+  statistics pages, each with a BioPython/SciPy and a Bioconductor/R version.
+  `blocks/run_blocks.py` runs all three and compares every `# =>` value and
+  every printed line; the generator wraps the page's block in tabs only when
+  both matched, and `check-generated.mjs` fails if a page's block was edited
+  since its last run. The correctness workflow runs the blocks too.
+- **Python and R code that reads `data/...` fetches the file itself.** Every
+  compared pane and guide tab that reads an example file starts with a few
+  lines that download it from https://biolang.dev/books/data/ when it is not
+  already there, so the code runs as-is from `python` or `Rscript`. The
+  one-liner and block suites run each language in an empty folder to prove it.
+- **Guide notes that did not match what the code prints.** The checks found
+  wrong values on the site: the sequences guide's translation and GC content,
+  k-mer encodings shown as integers, reverse-strand motif hits, the quantile,
+  correlation and fold-change comments on the statistics page, the TPM, RPKM
+  and FPKM tables on the population page, a bootstrap that resampled without
+  replacement, and filters that kept nothing on the formats page. Each now
+  shows the value BioLang, Python and R all print.
 
 ### Fixed
 
+- **`motif_count` and `motif_find` include overlapping matches.** They resumed
+  the search after each match, so `motif_count(dna"AAAA", "AA")` was 2 where
+  `find_motif`, Biostrings' `countPattern` and BioPython's `nt_search` give 3.
+- **`consensus` breaks ties toward the first base in A, C, G, T order,** as
+  BioPython's `Bio.motifs` does. A tie between A and T gave T.
+- **`query_nearest` no longer returns the first interval twice** when the
+  query lies before every interval on the chromosome and k is 2 or more.
 - **`kendall` handles ties as R and SciPy do.** It divided by every pair
   (tau-a) and used the variance for data without ties. When either side had
   ties, tau was too small and the p-value too large: for `[1, 2, 3, 4, 5]`

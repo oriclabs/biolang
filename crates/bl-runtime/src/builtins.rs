@@ -3919,7 +3919,9 @@ fn builtin_query_nearest(args: &[Value]) -> Result<Value> {
         }
     });
     let mut scored: Vec<(i64, usize)> = Vec::new();
-    let mut left = insert_pt.saturating_sub(1) as isize;
+    // -1 when the query is before every interval: `saturating_sub` gave 0, so
+    // the left and right scans both visited row 0 and returned it twice.
+    let mut left = insert_pt as isize - 1;
     let mut right = insert_pt;
     let n = starts.len();
     let scan_limit = n.min(k * 4 + 20);
@@ -4513,8 +4515,8 @@ fn builtin_motif_find(args: &[Value]) -> Result<Value> {
         )
     })?;
 
-    let results: Vec<Value> = re
-        .find_iter(seq)
+    let results: Vec<Value> = overlapping_matches(&re, seq)
+        .into_iter()
         .map(|m| {
             let mut rec = RecordMap::new();
             rec.insert("start".to_string(), Value::Int(m.start() as i64));
@@ -4524,6 +4526,22 @@ fn builtin_motif_find(args: &[Value]) -> Result<Value> {
         })
         .collect();
     Ok(Value::List((results).into()))
+}
+
+/// Every match of a motif, including ones that overlap: "AA" occurs three
+/// times in "AAAA". `find_iter` resumes after each match and so skipped
+/// overlapping ones, which made `motif_count` disagree with `find_motif`,
+/// Biostrings' `countPattern` and BioPython's `nt_search`.
+fn overlapping_matches<'h>(re: &regex::Regex, seq: &'h str) -> Vec<regex::Match<'h>> {
+    let mut found = Vec::new();
+    let mut at = 0;
+    while at <= seq.len() {
+        let Some(m) = re.find_at(seq, at) else { break };
+        found.push(m);
+        // Step one character past this match's start, staying on a boundary.
+        at = m.start() + seq[m.start()..].chars().next().map_or(1, char::len_utf8);
+    }
+    found
 }
 
 fn builtin_motif_count(args: &[Value]) -> Result<Value> {
@@ -4562,7 +4580,7 @@ fn builtin_motif_count(args: &[Value]) -> Result<Value> {
         )
     })?;
 
-    Ok(Value::Int(re.find_iter(seq).count() as i64))
+    Ok(Value::Int(overlapping_matches(&re, seq).len() as i64))
 }
 
 fn builtin_consensus(args: &[Value]) -> Result<Value> {
@@ -4609,12 +4627,15 @@ fn builtin_consensus(args: &[Value]) -> Result<Value> {
                 }
             }
         }
-        let max_idx = counts
-            .iter()
-            .enumerate()
-            .max_by_key(|(_, &c)| c)
-            .map(|(i, _)| i)
-            .unwrap_or(0);
+        // On a tie the first base in A, C, G, T order wins, as in BioPython's
+        // Bio.motifs consensus. `max_by_key` returns the last maximum, so a
+        // tie between A and T gave T.
+        let mut max_idx = 0;
+        for (i, &c) in counts.iter().enumerate() {
+            if c > counts[max_idx] {
+                max_idx = i;
+            }
+        }
         result.push(['A', 'C', 'G', 'T'][max_idx]);
     }
     Ok(Value::Str(result))

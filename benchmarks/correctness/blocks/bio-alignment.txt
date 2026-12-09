@@ -1,0 +1,257 @@
+# Python and R beside the BioLang blocks of docs/bio/alignment.html.
+# Checked by run_blocks.py.
+
+@page docs/bio/alignment.html
+=== alignment-global
+--- biolang
+let a = dna"ACGTACGT"
+let b = dna"ACGTTACGT"
+
+let r = align(a, b)
+println(r.score)       # alignment score
+println(r.aligned_a)   # "ACG-TACGT"
+println(r.aligned_b)   # "ACGTTACGT"
+println(r.identity)    # 0.888...
+println(r.cigar)       # "3M1I5M"
+--- python
+from itertools import groupby
+from Bio.Align import PairwiseAligner
+
+a = "ACGTACGT"
+b = "ACGTTACGT"
+
+# BioLang's defaults: match 2, mismatch -1, each gap position -2
+aligner = PairwiseAligner(mode="global", match_score=2, mismatch_score=-1,
+                          open_gap_score=-2, extend_gap_score=-2)
+# Of equally good alignments BioLang keeps the one with its gaps furthest left
+# and BioPython lists the furthest right first, so align the reversed sequences.
+r = aligner.align(a[::-1], b[::-1])[0]
+aligned_a, aligned_b = r[0][::-1], r[1][::-1]
+identity = r.counts().identities / r.length
+
+# CIGAR as BioLang writes it: M same letter, X different, I gap in a, D gap in b
+ops = ["I" if x == "-" else "D" if y == "-" else "M" if x == y else "X"
+       for x, y in zip(aligned_a, aligned_b)]
+cigar = "".join(f"{len(list(run))}{op}" for op, run in groupby(ops))
+
+print(r.score)       # alignment score
+print(aligned_a)
+print(aligned_b)
+print(identity)
+print(cigar)
+--- r
+library(Biostrings)
+library(pwalign)
+
+a <- DNAString("ACGTACGT")
+b <- DNAString("ACGTTACGT")
+
+# BioLang's defaults: match 2, mismatch -1, each gap position -2.
+# pwalign charges gapOpening + gapExtension per gap, so opening stays 0.
+sm <- nucleotideSubstitutionMatrix(match = 2, mismatch = -1, baseOnly = TRUE)
+# Of equally good alignments BioLang keeps the one with its gaps furthest left
+# and pwalign the furthest right, so align the reversed sequences.
+r <- pairwiseAlignment(reverse(a), reverse(b), substitutionMatrix = sm,
+                       gapOpening = 0, gapExtension = 2, type = "global")
+aligned_a <- as.character(reverse(alignedPattern(r)))
+aligned_b <- as.character(reverse(alignedSubject(r)))
+identity <- nmatch(r) / nchar(aligned_a)
+
+# CIGAR as BioLang writes it: M same letter, X different, I gap in a, D gap in b
+x <- strsplit(aligned_a, "")[[1]]
+y <- strsplit(aligned_b, "")[[1]]
+runs <- rle(ifelse(x == "-", "I", ifelse(y == "-", "D", ifelse(x == y, "M", "X"))))
+cigar <- paste0(runs$lengths, runs$values, collapse = "")
+
+print(score(r))      # alignment score
+print(aligned_a)
+print(aligned_b)
+print(identity)
+print(cigar)
+=== alignment-local
+--- biolang
+let genome = dna"AAACGTACGTGGGGG"
+let query  = dna"ACGTACGT"
+
+let hit = align(genome, query, "local")
+println(hit.score)          # local best score
+println(hit.aligned_a)      # best local region of genome
+println(hit.aligned_b)      # corresponding query region
+println(hit.identity)       # identity fraction
+--- python
+from Bio.Align import PairwiseAligner
+
+genome = "AAACGTACGTGGGGG"
+query  = "ACGTACGT"
+
+aligner = PairwiseAligner(mode="local", match_score=2, mismatch_score=-1,
+                          open_gap_score=-2, extend_gap_score=-2)
+hit = aligner.align(genome, query)[0]
+print(hit.score)          # local best score
+print(hit[0])             # best local region of genome
+print(hit[1])             # corresponding query region
+print(hit.counts().identities / hit.length)   # identity fraction
+--- r
+library(Biostrings)
+library(pwalign)
+
+genome <- DNAString("AAACGTACGTGGGGG")
+query  <- DNAString("ACGTACGT")
+
+sm <- nucleotideSubstitutionMatrix(match = 2, mismatch = -1, baseOnly = TRUE)
+hit <- pairwiseAlignment(genome, query, substitutionMatrix = sm,
+                         gapOpening = 0, gapExtension = 2, type = "local")
+print(score(hit))                             # local best score
+print(as.character(alignedPattern(hit)))      # best local region of genome
+print(as.character(alignedSubject(hit)))      # corresponding query region
+print(nmatch(hit) / nchar(as.character(alignedPattern(hit))))   # identity fraction
+=== alignment-protein
+--- biolang
+let p1 = protein"MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQAP"
+let p2 = protein"MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQA"
+
+let aln = align(p1, p2, "global", 2, -1, -2)
+println("Identity:", aln.identity)
+println("CIGAR:   ", aln.cigar)
+--- python
+from itertools import groupby
+from Bio.Align import PairwiseAligner
+
+p1 = "MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQAP"
+p2 = "MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQA"
+
+# match 2, mismatch -1, each gap position -2
+aligner = PairwiseAligner(mode="global", match_score=2, mismatch_score=-1,
+                          open_gap_score=-2, extend_gap_score=-2)
+aln = aligner.align(p1, p2)[0]
+
+# CIGAR as BioLang writes it: M same letter, X different, I gap in p1, D gap in p2
+ops = ["I" if x == "-" else "D" if y == "-" else "M" if x == y else "X"
+       for x, y in zip(aln[0], aln[1])]
+cigar = "".join(f"{len(list(run))}{op}" for op, run in groupby(ops))
+
+print("Identity:", aln.counts().identities / aln.length)
+print("CIGAR:   ", cigar)
+--- r
+library(Biostrings)
+library(pwalign)
+
+p1 <- AAString("MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQAP")
+p2 <- AAString("MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQA")
+
+# match 2, mismatch -1 over the 20 amino acids; each gap position -2
+scores <- matrix(-1, 20, 20, dimnames = list(AA_STANDARD, AA_STANDARD))
+diag(scores) <- 2
+aln <- pairwiseAlignment(p1, p2, substitutionMatrix = scores,
+                         gapOpening = 0, gapExtension = 2, type = "global")
+
+# CIGAR as BioLang writes it: M same letter, X different, I gap in p1, D gap in p2
+x <- strsplit(as.character(alignedPattern(aln)), "")[[1]]
+y <- strsplit(as.character(alignedSubject(aln)), "")[[1]]
+runs <- rle(ifelse(x == "-", "I", ifelse(y == "-", "D", ifelse(x == y, "M", "X"))))
+cigar <- paste0(runs$lengths, runs$values, collapse = "")
+
+cat("Identity:", format(nmatch(aln) / length(x), digits = 16), "\n")
+cat("CIGAR:   ", cigar, "\n")
+=== alignment-consensus
+--- biolang
+let aligned = [
+    "ACGT-ACGT",
+    "ACGTTACGT",
+    "ACGT-ACGG",
+]
+
+let result = consensus(aligned)
+println(result)                # "ACGTTACGT" (plurality vote)
+--- python
+from Bio.Align import Alignment
+
+aligned = [
+    "ACGT-ACGT",
+    "ACGTTACGT",
+    "ACGT-ACGG",
+]
+
+sequences, coordinates = Alignment.parse_printed_alignment([s.encode() for s in aligned])
+counts = Alignment(sequences, coordinates).frequencies
+# The most frequent base in each column; gaps do not vote
+result = "".join(max("TGCA", key=lambda base: counts.get(base, [0] * len(aligned[0]))[i])
+                 for i in range(len(aligned[0])))
+print(result)                # plurality vote
+--- r
+library(Biostrings)
+
+aligned <- DNAStringSet(c(
+  "ACGT-ACGT",
+  "ACGTTACGT",
+  "ACGT-ACGG"
+))
+
+# Counts of A, C, G, T in each column; gaps do not vote
+counts <- consensusMatrix(aligned, baseOnly = TRUE)[c("A", "C", "G", "T"), ]
+result <- paste(rownames(counts)[max.col(t(counts), ties.method = "last")], collapse = "")
+print(result)                # plurality vote
+=== alignment-score-gattaca
+--- biolang
+println(align(dna"GATTACA", dna"GCATGCT", "global", 1, -1, -2).score)
+--- python
+from Bio.Align import PairwiseAligner
+
+# match 1, mismatch -1, each gap position -2
+aligner = PairwiseAligner(mode="global", match_score=1, mismatch_score=-1,
+                          open_gap_score=-2, extend_gap_score=-2)
+print(aligner.score("GATTACA", "GCATGCT"))
+--- r
+library(Biostrings)
+library(pwalign)
+
+# match 1, mismatch -1, each gap position -2
+sm <- nucleotideSubstitutionMatrix(match = 1, mismatch = -1, baseOnly = TRUE)
+print(pairwiseAlignment(DNAString("GATTACA"), DNAString("GCATGCT"), substitutionMatrix = sm, gapOpening = 0, gapExtension = 2, type = "global", scoreOnly = TRUE))
+=== alignment-score-indel
+--- biolang
+println(align(dna"GATTACAGATTACA", dna"GATTTACAGTTACA", "global", 2, -1, -2).score)
+--- python
+from Bio.Align import PairwiseAligner
+
+# match 2, mismatch -1, each gap position -2
+aligner = PairwiseAligner(mode="global", match_score=2, mismatch_score=-1,
+                          open_gap_score=-2, extend_gap_score=-2)
+print(aligner.score("GATTACAGATTACA", "GATTTACAGTTACA"))
+--- r
+library(Biostrings)
+library(pwalign)
+
+# match 2, mismatch -1, each gap position -2
+sm <- nucleotideSubstitutionMatrix(match = 2, mismatch = -1, baseOnly = TRUE)
+print(pairwiseAlignment(DNAString("GATTACAGATTACA"), DNAString("GATTTACAGTTACA"), substitutionMatrix = sm, gapOpening = 0, gapExtension = 2, type = "global", scoreOnly = TRUE))
+=== alignment-hamming
+--- biolang
+println(hamming_distance(dna"GAGCCTACTAACGGGAT", dna"CATCGTAATGACGGCCT"))
+--- python
+a = "GAGCCTACTAACGGGAT"
+b = "CATCGTAATGACGGCCT"
+
+# Positions where the two equal-length sequences differ
+print(sum(x != y for x, y in zip(a, b)))
+--- r
+library(Biostrings)
+library(pwalign)
+
+print(as.vector(stringDist(DNAStringSet(c("GAGCCTACTAACGGGAT", "CATCGTAATGACGGCCT")), method = "hamming")))
+=== alignment-edit-distance
+--- biolang
+println(edit_distance("kitten", "sitting"))
+--- python
+from Bio.Align import PairwiseAligner
+
+# Levenshtein distance is a global alignment where a mismatch or a gap
+# position costs 1 and a match nothing
+aligner = PairwiseAligner(mode="global", match_score=0, mismatch_score=-1,
+                          open_gap_score=-1, extend_gap_score=-1)
+print(int(-aligner.score("kitten", "sitting")))
+--- r
+library(pwalign)
+
+print(as.vector(stringDist(c("kitten", "sitting"), method = "levenshtein")))
+

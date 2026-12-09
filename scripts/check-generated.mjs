@@ -25,7 +25,7 @@
  */
 
 import { execFile } from "node:child_process";
-import { access, constants, readFile } from "node:fs/promises";
+import { access, constants, readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -236,6 +236,65 @@ if (!versionOnly) {
   }
 }
 
+// 4. Guide block results.
+//
+// The same rule for benchmarks/correctness/blocks/*.txt, the Python and R
+// written beside the guides' own BioLang blocks: every entry must have a
+// recorded run of its current code in results/blocks.json, and it must have
+// passed. The parse is run_blocks.py's load_entries.
+{
+  const blocksDir = path.join(repositoryRoot, "benchmarks", "correctness", "blocks");
+  const resultsFile = path.join("benchmarks", "correctness", "results", "blocks.json");
+  const names = (await readdir(blocksDir).catch(() => [])).filter((f) => f.endsWith(".txt")).sort();
+  if (names.length) {
+    const entries = [];
+    for (const name of names) {
+      let entry = null;
+      let section = null;
+      for (const raw of (await readFile(path.join(blocksDir, name), "utf8")).split(/\r?\n/)) {
+        if (raw.startsWith("@page ")) {
+          if (entry) section = null;
+          continue;
+        }
+        if (raw.startsWith("=== ")) {
+          entry = { id: raw.slice(4).trim(), biolang: [], python: [], r: [] };
+          entries.push(entry);
+          section = null;
+        } else if (raw.startsWith("--- ") && entry) {
+          section = raw.slice(4).trim();
+        } else if (entry && section) {
+          entry[section].push(raw);
+        }
+      }
+    }
+    const trim = (lines) => lines.join("\n").replace(/^\n+|\n+$/g, "");
+    const resultsText = await readFile(path.join(repositoryRoot, resultsFile), "utf8").catch(() => "{}");
+    const recorded = new Map((JSON.parse(resultsText).blocks ?? []).map((b) => [b.id, b]));
+    const stale = [];
+    for (const entry of entries) {
+      const result = recorded.get(entry.id);
+      const code = { biolang: trim(entry.biolang), python: trim(entry.python), r: trim(entry.r) };
+      const current = result?.code
+        && ["biolang", "python", "r"].every((lang) => result.code[lang] === code[lang]);
+      const passed = result
+        && (code.python ? result.vs_python === "PASS" : true)
+        && (code.r ? result.vs_r === "PASS" : true);
+      if (!current) stale.push(`${entry.id} (not run as written)`);
+      else if (!passed) stale.push(`${entry.id} (did not match)`);
+    }
+    if (stale.length) {
+      failures.push({
+        what: `guide block results: ${stale.join(", ")}`,
+        fix: "fix the entry if it did not match, then rerun from benchmarks/correctness: "
+          + "python blocks/run_blocks.py --json results/blocks.json --md results/blocks.md "
+          + "(needs bl, Python with BioPython, R with Biostrings, and network to fetch biolang.dev/books/data)",
+        files: [resultsFile.replace(/\\/g, "/")],
+        corrected: false,
+      });
+    }
+  }
+}
+
 if (failures.length) {
   console.error("\nGenerated files are out of date with their sources:\n");
   for (const failure of failures) {
@@ -271,5 +330,5 @@ if (failures.length) {
 console.log(
   versionOnly
     ? "npm and SDK versions match the workspace, and every one-liner case has a matching recorded run. Help index not checked: this push touches none of its sources."
-    : "Generated files are current: workbench help index, Python stubs, npm version, SDK versions, and one-liner results.",
+    : "Generated files are current: workbench help index, Python stubs, npm version, SDK versions, one-liner results and guide block results.",
 );

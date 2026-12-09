@@ -448,67 +448,127 @@ BioLang's correctness suite runs each of these in BioLang, in Python and in R, a
 *BioLang*
 
 ```biolang
-println(read_bed("data/promoters.bed") |> map(|r| r.end - r.start) |> sum())
+println(read_bed("data/regions.bed") |> map(|r| r.end - r.start) |> sum())
+```
+
+*JavaScript*
+
+```javascript
+import { BioLang } from "biolang";
+const bl = await BioLang.create();
+
+bl.println(bl.sum(bl.map(bl.readBed("data/regions.bed"), (r) => (bl.subtractValues((r).end, (r).start)))));
 ```
 
 *Python*
 
 ```python
-print(sum(int(f[2]) - int(f[1]) for f in (line.split("\t") for line in open("data/promoters.bed"))))
+# The example files, from biolang.dev, unless they are already here.
+import os, urllib.request
+os.makedirs("data", exist_ok=True)
+for name in ["regions.bed"]:
+    if not os.path.exists(f"data/{name}"):
+        request = urllib.request.Request(f"https://biolang.dev/books/data/{name}", headers={"User-Agent": "biolang-docs"})
+        with urllib.request.urlopen(request) as response, open(f"data/{name}", "wb") as out:
+            out.write(response.read())
+
+print(sum(int(f[2]) - int(f[1]) for f in (line.split("\t") for line in open("data/regions.bed"))))
 ```
 
 *Bioconductor*
 
 ```r
-print(sum(width(rtracklayer::import("data/promoters.bed"))))
+# The example files, from biolang.dev, unless they are already here.
+dir.create("data", showWarnings = FALSE)
+for (name in c("regions.bed")) {
+  if (!file.exists(file.path("data", name))) {
+    download.file(paste0("https://biolang.dev/books/data/", name), file.path("data", name), mode = "wb", quiet = TRUE)
+  }
+}
+
+print(sum(width(rtracklayer::import("data/regions.bed"))))
 ```
 
-Returns `52000` in BioLang, `52000` in Python, `52000` in Bioconductor.
+Returns `1200` in BioLang, `1200` in Python, `1200` in Bioconductor.
 
 #### `intersect`
 
 *BioLang*
 
 ```biolang
-println(len(intersect(read_bed("data/promoters.bed"), read_bed("data/chip_peaks.bed"))))
+println(len(intersect(read_bed("data/regions.bed"), read_bed("data/exons.bed"))))
 ```
 
 *Python*
 
 ```python
-print(sum(any(p[0] == q[0] and int(p[1]) < int(q[2]) and int(q[1]) < int(p[2]) for q in (line.split("\t") for line in open("data/chip_peaks.bed"))) for p in (line.split("\t") for line in open("data/promoters.bed"))))
+# The example files, from biolang.dev, unless they are already here.
+import os, urllib.request
+os.makedirs("data", exist_ok=True)
+for name in ["exons.bed", "regions.bed"]:
+    if not os.path.exists(f"data/{name}"):
+        request = urllib.request.Request(f"https://biolang.dev/books/data/{name}", headers={"User-Agent": "biolang-docs"})
+        with urllib.request.urlopen(request) as response, open(f"data/{name}", "wb") as out:
+            out.write(response.read())
+
+print(sum(any(p[0] == q[0] and int(p[1]) < int(q[2]) and int(q[1]) < int(p[2]) for q in (line.split("\t") for line in open("data/exons.bed"))) for p in (line.split("\t") for line in open("data/regions.bed"))))
 ```
 
 *Bioconductor*
 
 ```r
+# The example files, from biolang.dev, unless they are already here.
+dir.create("data", showWarnings = FALSE)
+for (name in c("regions.bed", "exons.bed")) {
+  if (!file.exists(file.path("data", name))) {
+    download.file(paste0("https://biolang.dev/books/data/", name), file.path("data", name), mode = "wb", quiet = TRUE)
+  }
+}
+
 library(GenomicRanges)
-print(length(subsetByOverlaps(rtracklayer::import("data/promoters.bed"), rtracklayer::import("data/chip_peaks.bed"), ignore.strand = TRUE)))
+print(length(subsetByOverlaps(rtracklayer::import("data/regions.bed"), rtracklayer::import("data/exons.bed"), ignore.strand = TRUE)))
 ```
 
-Returns `7` in BioLang, `7` in Python, `7` in Bioconductor.
+Returns `4` in BioLang, `4` in Python, `4` in Bioconductor.
 
 #### `read_vcf`
 
 *BioLang*
 
 ```biolang
-println(read_vcf("data/calls.vcf") |> filter(|v| is_snp(v)) |> len())
+println(read_vcf("data/variants.vcf") |> filter(|v| is_snp(v)) |> len())
 ```
 
 *Python*
 
 ```python
-print(sum(len(f[3]) == 1 and all(len(a) == 1 for a in f[4].split(",")) for f in (line.split("\t") for line in open("data/calls.vcf") if not line.startswith("#"))))
+# The example files, from biolang.dev, unless they are already here.
+import os, urllib.request
+os.makedirs("data", exist_ok=True)
+for name in ["variants.vcf"]:
+    if not os.path.exists(f"data/{name}"):
+        request = urllib.request.Request(f"https://biolang.dev/books/data/{name}", headers={"User-Agent": "biolang-docs"})
+        with urllib.request.urlopen(request) as response, open(f"data/{name}", "wb") as out:
+            out.write(response.read())
+
+print(sum(len(f[3]) == 1 and all(len(a) == 1 for a in f[4].split(",")) for f in (line.split("\t") for line in open("data/variants.vcf") if not line.startswith("#"))))
 ```
 
 *Bioconductor*
 
 ```r
-print(sum(VariantAnnotation::isSNV(VariantAnnotation::readVcf("data/calls.vcf"), singleAltOnly = FALSE)))
+# The example files, from biolang.dev, unless they are already here.
+dir.create("data", showWarnings = FALSE)
+for (name in c("variants.vcf")) {
+  if (!file.exists(file.path("data", name))) {
+    download.file(paste0("https://biolang.dev/books/data/", name), file.path("data", name), mode = "wb", quiet = TRUE)
+  }
+}
+
+print(sum(VariantAnnotation::isSNV(VariantAnnotation::readVcf("data/variants.vcf"), singleAltOnly = FALSE)))
 ```
 
-Returns `9` in BioLang, `9` in Python, `9` in Bioconductor.
+Returns `6` in BioLang, `6` in Python, `6` in Bioconductor.
 
 <!-- /verified-equivalents -->
 
