@@ -27,8 +27,10 @@ public sealed record Result(bool Ok, JsonNode? Value, string Output, string? Err
 
 /// <summary>A BioLang error, with what was printed before it.</summary>
 public sealed class BioLangException(string kind, string message, string output)
-    : Exception($"{kind}: {message}")
+    : Exception(message.StartsWith(kind + ":", StringComparison.Ordinal) ? message : $"{kind}: {message}")
 {
+    // A message from Eval already starts with its kind and points into the
+    // source, so the kind is not added twice.
     public string Kind { get; } = kind;
     public string Output { get; } = output;
 }

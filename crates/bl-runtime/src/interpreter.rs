@@ -750,6 +750,8 @@ impl Interpreter {
             Stmt::While { condition, body } => {
                 let mut last = Value::Nil;
                 loop {
+                    // A body with no statements never reaches exec_stmt's check.
+                    crate::interrupt::check()?;
                     let cond = self.eval_expr(condition)?;
                     if !cond.is_truthy() {
                         break;
@@ -3214,6 +3216,8 @@ impl Interpreter {
             let mut last = Value::Nil;
             let mut did_break = false;
             while let Some(item) = s.next_checked()? {
+                // A body with no statements never reaches exec_stmt's check.
+                crate::interrupt::check()?;
                 let prev = self.env.push_scope();
                 self.bind_for_pattern(pattern, item);
                 if let Some(guard) = when_guard {
@@ -3254,6 +3258,8 @@ impl Interpreter {
         let mut last = Value::Nil;
         let mut did_break = false;
         for item in items {
+            // A body with no statements never reaches exec_stmt's check.
+            crate::interrupt::check()?;
             let prev = self.env.push_scope();
             self.bind_for_pattern(pattern, item);
             // Evaluate `when` guard — skip iteration if false

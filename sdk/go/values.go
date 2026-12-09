@@ -81,7 +81,14 @@ func (o Opaque) String() string { return "<BioLang " + o.Type + "> " + o.Text }
 // what the call printed before it failed.
 type Error struct{ Kind, Message, Output string }
 
-func (e *Error) Error() string { return e.Kind + ": " + e.Message }
+// Error gives the kind and the message. A message from Eval already starts
+// with its kind and points into the source, so the kind is not added twice.
+func (e *Error) Error() string {
+	if strings.HasPrefix(e.Message, e.Kind+":") {
+		return e.Message
+	}
+	return e.Kind + ": " + e.Message
+}
 
 const maxDepth = 200
 

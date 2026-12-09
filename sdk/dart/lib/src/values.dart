@@ -15,7 +15,11 @@ class BioLangException implements Exception {
   final String output;
 
   @override
-  String toString() => 'BioLangException($kind): $message';
+  // A message from eval already starts with its kind and points into the
+  // source, so the kind is not given twice.
+  String toString() => message.startsWith('$kind:')
+      ? 'BioLangException: $message'
+      : 'BioLangException($kind): $message';
 }
 
 abstract class _Sequence {

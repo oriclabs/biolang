@@ -4,19 +4,41 @@ The BioLang engine in Go, through its C interface (`crates/bl-ffi`): run
 BioLang code, and call its builtins with Go values.
 
 ```go
-import biolang "github.com/oriclabs/biolang/sdk/go"
+package main
 
-lib, err := biolang.Open("path/to/libbiolang.so")
-s, err := lib.Session()
-defer s.Close()
+import (
+	"context"
+	"fmt"
+	"log"
+	"time"
 
-gc, err := s.Call("gc_content", biolang.DNA("ATGCGC"))     // 0.666...
-s.Set("counts", biolang.Table{Columns: []string{"gene", "count"},
-	Rows: [][]any{{"TP53", 120}, {"MYC", 45}}})
-top, err := s.Eval("counts |> filter(|r| r.count > 100)") // a biolang.Table
+	biolang "github.com/oriclabs/biolang/sdk/go"
+)
 
-ctx, cancel := context.WithTimeout(ctx, time.Minute)
-v, err := s.EvalContext(ctx, longScript)                    // interrupted when ctx ends
+func main() {
+	lib, err := biolang.Open("path/to/libbiolang.so")
+	if err != nil {
+		log.Fatal(err)
+	}
+	s, err := lib.Session()
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer s.Close()
+
+	gc, err := s.Call("gc_content", biolang.DNA("ATGCGC"))
+	fmt.Println(gc, err) // 0.6666666666666666 <nil>
+
+	s.Set("counts", biolang.Table{Columns: []string{"gene", "count"},
+		Rows: [][]any{{"TP53", 120}, {"MYC", 45}}})
+	top, err := s.Eval("counts |> filter(|r| r.count > 100)") // a biolang.Table
+	fmt.Println(top, err)
+
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	_, err = s.EvalContext(ctx, "while true { }") // stopped when ctx ends
+	fmt.Println(err)
+}
 ```
 
 The package loads the library at run time, so programs build without it.

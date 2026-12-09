@@ -85,6 +85,18 @@ void main() {
     loop.add(loop);
     expect(() => session['x'] = loop, throwsA(kind('ArgumentError')));
     expect(() => session.eval('undefined_thing'), throwsA(kind('NameError')));
+    for (final run in [
+      () => session.eval('gc_content(42)'),
+      () => session.call('gc_content', [42]),
+    ]) {
+      try {
+        run();
+        fail('no error');
+      } on BioLangException catch (e) {
+        // An eval message already names its kind; toString names it once.
+        expect('TypeError'.allMatches(e.toString()).length, 1, reason: '$e');
+      }
+    }
   });
 
   test('printing reaches onOutput, also before an error', () {

@@ -55,6 +55,21 @@ fn a_closure_with_no_statements_is_still_interruptible() {
 }
 
 #[test]
+fn a_loop_with_an_empty_body_stops_when_asked() {
+    // The check runs once per statement, and this body has none. If the loop
+    // cannot be stopped it spins for ever, so it runs on a thread of its own
+    // and the test fails after five seconds instead of hanging.
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = sender.send(run_and_stop("while true { }").0.map_err(|e| e.kind));
+    });
+    let result = receiver
+        .recv_timeout(Duration::from_secs(5))
+        .expect("an empty loop body did not stop when asked");
+    assert_eq!(result.unwrap_err(), ErrorKind::Interrupted);
+}
+
+#[test]
 fn programs_run_normally_with_no_flag_or_an_unset_one() {
     assert_eq!(format!("{}", run("1 + 2").unwrap()), "3");
 

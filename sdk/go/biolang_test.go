@@ -298,6 +298,21 @@ func TestOutput(t *testing.T) {
 	}
 }
 
+// An error from Eval has a message that already names its kind; Error()
+// must not name it twice.
+func TestErrorTextNamesTheKindOnce(t *testing.T) {
+	s, _ := openSession(t)
+	for _, run := range []func() error{
+		func() error { _, err := s.Eval("gc_content(42)"); return err },
+		func() error { _, err := s.Call("gc_content", 42); return err },
+	} {
+		text := run().Error()
+		if strings.Count(text, "TypeError") != 1 || !strings.HasPrefix(text, "TypeError: ") {
+			t.Fatalf("%q", text)
+		}
+	}
+}
+
 func TestClosedSession(t *testing.T) {
 	s, err := openLibrary(t).Session()
 	if err != nil {

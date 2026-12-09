@@ -110,7 +110,7 @@ the cases.
 
 | SDK | State | Where |
 |---|---|---|
-| .NET (C#, F#; .NET MAUI for iOS and Android) | sessions, eval, call, get/set, output, errors, cancellation | `sdk/dotnet` |
+| .NET (C#, F#) on Windows, Linux and macOS; the package has no Android or iOS libraries yet, so not .NET MAUI on phones | sessions, eval, call, get/set, output, errors, cancellation | `sdk/dotnet` |
 | Python (PyO3) | Python values in and out, pandas/polars/Arrow tables, NumPy, Ctrl-C | `crates/bl-py` |
 | R (extendr) | R vectors, lists, data frames and matrices in and out, NA as nil, Ctrl-C | `crates/bl-r` |
 | Dart / Flutter (`dart:ffi`) | Dart values in and out, background isolates with interrupt, a build hook that bundles the library (Android tested on an emulator; iOS untested) | `sdk/dart` |

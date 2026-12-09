@@ -67,6 +67,17 @@ async Task Check(string name, Func<Task<bool>> check)
     else if (!await run)
         failures.Add($"{name}: wrong result");
 }
+// An eval message already names its kind; the exception's text names it once.
+await Check("An error's message names its kind once", () =>
+{
+    using var session = new Session();
+    var texts = new[]
+    {
+        Assert.Throws(() => session.Eval("gc_content(42)").ValueOrThrow()),
+        Assert.Throws(() => session.Call("gc_content", JsonValue.Create(42)).ValueOrThrow()),
+    };
+    return Task.FromResult(texts.All(t => t.StartsWith("TypeError: ") && t.Split("TypeError").Length == 2));
+});
 await Check("EvalAsync with a token already cancelled", async () =>
 {
     using var session = new Session();
@@ -130,3 +141,12 @@ foreach (var failure in failures)
 }
 Console.WriteLine($"{steps - failures.Count} of {steps} steps passed");
 return failures.Count == 0 ? 0 : 1;
+
+static class Assert
+{
+    public static string Throws(Action run)
+    {
+        try { run(); } catch (BioLangException e) { return e.Message; }
+        return "(no error)";
+    }
+}
