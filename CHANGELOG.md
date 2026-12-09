@@ -39,6 +39,14 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Float. Errors are `biolang_error` conditions with a `$kind`, warnings are R warnings,
   printing reaches the console as it happens, and Ctrl-C stops a running call. The
   engine thread never calls R. CI builds it and runs its tests and the shared cases.
+- **Dart and Go packages** (`sdk/dart`, `sdk/go`) over the C interface. Both take and
+  return their own language's values (`6.0` stays a Float, sequences, sets, tuples,
+  tables and matrices have types), throw or return BioLang's errors with their kind and
+  what was printed, and pass the shared cases. In Dart, `evalAsync` runs a call on a
+  background isolate and `interrupt()` stops it from the UI isolate; packaging the
+  library for Flutter apps is still to do. In Go, the library is loaded at run time,
+  a session can be shared across goroutines, and `EvalContext` interrupts a call when
+  its context ends.
 - **JavaScript spellings.** Arrow functions are another way to write a closure:
   `xs |> map(x => x * 2)`, `(a, b) => a + b`, `() => 1`, with defaults, `...rest`
   and a block body in braces. `[1, ...xs, 4]` spreads a List, Set or Range into a list

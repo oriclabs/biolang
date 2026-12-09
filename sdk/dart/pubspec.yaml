@@ -1,0 +1,14 @@
+name: biolang
+description: The BioLang bioinformatics engine for Dart and Flutter, through its C interface.
+version: 1.8.0
+homepage: https://biolang.dev
+repository: https://github.com/oriclabs/biolang
+
+environment:
+  sdk: ^3.4.0
+
+dependencies:
+  ffi: ^2.1.0
+
+dev_dependencies:
+  test: ^1.25.0

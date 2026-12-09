@@ -1,0 +1,65 @@
+# biolang for Go
+
+The BioLang engine in Go, through its C interface (`crates/bl-ffi`): run
+BioLang code, and call its builtins with Go values.
+
+```go
+import biolang "github.com/oriclabs/biolang/sdk/go"
+
+lib, err := biolang.Open("path/to/libbiolang.so")
+s, err := lib.Session()
+defer s.Close()
+
+gc, err := s.Call("gc_content", biolang.DNA("ATGCGC"))     // 0.666...
+s.Set("counts", biolang.Table{Columns: []string{"gene", "count"},
+	Rows: [][]any{{"TP53", 120}, {"MYC", 45}}})
+top, err := s.Eval("counts |> filter(|r| r.count > 100)") // a biolang.Table
+
+ctx, cancel := context.WithTimeout(ctx, time.Minute)
+v, err := s.EvalContext(ctx, longScript)                    // interrupted when ctx ends
+```
+
+The package loads the library at run time, so programs build without it.
+It needs cgo (a C compiler) to call it.
+
+## Values
+
+| BioLang | Go, coming out | Go, going in |
+|---|---|---|
+| nil, Bool, Str | `nil`, `bool`, `string` | the same, and nil pointers |
+| Int | `int64` | any integer type (a `uint64` over 2^63 is refused) |
+| Float | `float64` | `float64`, `float32` |
+| List | `[]any` | any slice or array |
+| Record, Map | `map[string]any` | any map with string keys |
+| Set, Tuple | `biolang.Set`, `biolang.Tuple` | the same |
+| DNA, RNA, Protein | `biolang.DNA`, `RNA`, `Protein` | the same |
+| Table, Matrix | `biolang.Table`, `biolang.Matrix` | the same |
+| anything else | `biolang.Opaque` (type and text) | refused |
+
+`6.0` stays a Float and `6` an Int. NaN and the infinities cross intact.
+Sequences are checked as BioLang's `dna()` checks them. Structs are
+refused; pass a map.
+
+## Behaviour
+
+- **Errors** are `*biolang.Error` with `Kind`, `Message`, and the `Output`
+  printed before the error. A value BioLang cannot take is an error of
+  kind `ArgumentError`, and so is text containing a NUL character.
+- **Printing** is written to `Session.Output` (by default `os.Stdout`)
+  when each call returns.
+- **Goroutines:** a session may be shared; its calls take turns on its own
+  engine thread, which has a large stack, so a deep recursion is an
+  error and not a crash. `Interrupt` stops the running call from another
+  goroutine; `EvalContext` does it when the context ends.
+
+## Testing
+
+```sh
+cargo build -p bl-ffi
+cd sdk/go
+go test ./...                 # BIOLANG_LIBRARY=... to test another build
+go run ./example/hello ../../target/debug/biolang.dll
+```
+
+The tests run the cases every BioLang SDK runs
+(`sdk/conformance/cases.json`).

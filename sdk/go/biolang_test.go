@@ -1,0 +1,370 @@
+package biolang
+
+// The shared cases every BioLang SDK runs (sdk/conformance/cases.json),
+// through Go values, and the parts of the package they do not reach.
+//
+// BIOLANG_LIBRARY names the library to load; by default the debug build in
+// this checkout's target directory.
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"math"
+	"os"
+	"path/filepath"
+	"reflect"
+	"runtime"
+	"sort"
+	"strings"
+	"testing"
+	"time"
+)
+
+func libraryPath() string {
+	if given := os.Getenv("BIOLANG_LIBRARY"); given != "" {
+		return given
+	}
+	name := "libbiolang.so"
+	switch runtime.GOOS {
+	case "windows":
+		name = "biolang.dll"
+	case "darwin":
+		name = "libbiolang.dylib"
+	}
+	path, _ := filepath.Abs(filepath.Join("..", "..", "target", "debug", name))
+	return path
+}
+
+func openLibrary(t *testing.T) *Library {
+	t.Helper()
+	lib, err := Open(libraryPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return lib
+}
+
+func openSession(t *testing.T) (*Session, *bytes.Buffer) {
+	t.Helper()
+	s, err := openLibrary(t).Session()
+	if err != nil {
+		t.Fatal(err)
+	}
+	printed := &bytes.Buffer{}
+	s.Output = printed
+	t.Cleanup(func() { s.Close() })
+	return s, printed
+}
+
+// decoded parses JSON keeping numbers as json.Number, so Int and Float
+// stay apart when compared.
+func decoded(text []byte) any {
+	d := json.NewDecoder(bytes.NewReader(text))
+	d.UseNumber()
+	var v any
+	if err := d.Decode(&v); err != nil {
+		panic(err)
+	}
+	return v
+}
+
+func isFloat(n json.Number) bool { return strings.ContainsAny(string(n), ".eE") }
+
+func same(got, expected any) bool {
+	switch e := expected.(type) {
+	case json.Number:
+		g, ok := got.(json.Number)
+		if !ok || isFloat(g) != isFloat(e) {
+			return false
+		}
+		a, _ := g.Float64()
+		b, _ := e.Float64()
+		return a == b
+	case []any:
+		g, ok := got.([]any)
+		if !ok || len(g) != len(e) {
+			return false
+		}
+		for i := range e {
+			if !same(g[i], e[i]) {
+				return false
+			}
+		}
+		return true
+	case map[string]any:
+		g, ok := got.(map[string]any)
+		if !ok || len(g) != len(e) {
+			return false
+		}
+		if items, isSet := e["$set"].([]any); isSet && len(e) == 1 {
+			gotItems, ok := g["$set"].([]any)
+			return ok && same(sorted(gotItems), sorted(items))
+		}
+		for key, value := range e {
+			if !same(g[key], value) {
+				return false
+			}
+		}
+		return true
+	}
+	return reflect.DeepEqual(got, expected)
+}
+
+func sorted(items []any) []any {
+	out := append([]any(nil), items...)
+	key := func(v any) string { b, _ := json.Marshal(v); return string(b) }
+	sort.Slice(out, func(i, j int) bool { return key(out[i]) < key(out[j]) })
+	return out
+}
+
+func TestConformance(t *testing.T) {
+	text, err := os.ReadFile(filepath.Join("..", "conformance", "cases.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var document struct {
+		InterfaceVersion int `json:"interface_version"`
+		Cases            []struct {
+			Name  string            `json:"name"`
+			Steps []json.RawMessage `json:"steps"`
+		} `json:"cases"`
+	}
+	if err := json.Unmarshal(text, &document); err != nil {
+		t.Fatal(err)
+	}
+	if document.InterfaceVersion != InterfaceVersion {
+		t.Fatalf("cases are for interface %d", document.InterfaceVersion)
+	}
+	lib := openLibrary(t)
+	steps := 0
+	for _, c := range document.Cases {
+		s, err := lib.Session()
+		if err != nil {
+			t.Fatal(err)
+		}
+		printed := &bytes.Buffer{}
+		s.Output = printed
+		for index, raw := range c.Steps {
+			step := decoded(raw).(map[string]any)
+			if step["wire_only"] == true {
+				continue
+			}
+			steps++
+			printed.Reset()
+			wire := func(key string) any {
+				b, _ := json.Marshal(step[key])
+				v, err := decodeWire(b)
+				if err != nil {
+					t.Fatalf("%s, step %d: %v", c.Name, index, err)
+				}
+				return v
+			}
+			var value any
+			var callErr error
+			switch {
+			case step["eval"] != nil:
+				value, callErr = s.Eval(step["eval"].(string))
+			case step["call"] != nil:
+				args, _ := wire("args").([]any)
+				value, callErr = s.Call(step["call"].(string), args...)
+			case step["set"] != nil:
+				callErr = s.Set(step["set"].(string), wire("value"))
+			default:
+				value, callErr = s.Get(step["get"].(string))
+			}
+			expect := step["expect"].(map[string]any)
+			var wrong []string
+			var bioErr *Error
+			if callErr != nil && !errors.As(callErr, &bioErr) {
+				t.Fatalf("%s, step %d: %v", c.Name, index, callErr)
+			}
+			if (callErr == nil) != expect["ok"].(bool) {
+				wrong = append(wrong, "ok")
+			}
+			if want, has := expect["value"]; has {
+				encoded, err := encodeWire(value)
+				if err != nil || !same(decoded([]byte(encoded)), want) {
+					wrong = append(wrong, "value")
+				}
+			}
+			if want, has := expect["output"]; has && printed.String() != want.(string) {
+				wrong = append(wrong, "output")
+			}
+			if want, has := expect["error_kind"]; has && (bioErr == nil || bioErr.Kind != want.(string)) {
+				wrong = append(wrong, "error_kind")
+			}
+			if want, has := expect["error_contains"]; has && (bioErr == nil || !strings.Contains(bioErr.Message, want.(string))) {
+				wrong = append(wrong, "error_contains")
+			}
+			if len(wrong) > 0 {
+				shown, _ := encodeWire(value)
+				t.Errorf("%s, step %d: %v wrong (value=%s, output=%q, error=%v)", c.Name, index, wrong, shown, printed.String(), callErr)
+			}
+		}
+		s.Close()
+	}
+	if steps < 20 {
+		t.Fatalf("only %d steps ran", steps)
+	}
+	t.Logf("%d steps", steps)
+}
+
+func roundTrip(t *testing.T, s *Session, value any) any {
+	t.Helper()
+	if err := s.Set("x", value); err != nil {
+		t.Fatalf("set %#v: %v", value, err)
+	}
+	got, err := s.Get("x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
+func kindOf(err error) string {
+	var e *Error
+	if errors.As(err, &e) {
+		return e.Kind
+	}
+	return ""
+}
+
+func TestValues(t *testing.T) {
+	s, _ := openSession(t)
+	cases := []struct{ in, out any }{
+		{nil, nil}, {true, true}, {7, int64(7)}, {int32(-7), int64(-7)}, {uint8(200), int64(200)},
+		{int64(1) << 62, int64(1) << 62}, {1.5, 1.5}, {6.0, 6.0}, {float32(0.5), 0.5}, {"TP53", "TP53"},
+		{[]any{1, "a", nil}, []any{int64(1), "a", nil}}, {[]string{"a", "b"}, []any{"a", "b"}},
+		{map[string]any{"gene": "TP53", "hits": []int{1, 2}}, map[string]any{"gene": "TP53", "hits": []any{int64(1), int64(2)}}},
+		{DNA("ACGT"), DNA("ACGT")}, {RNA("ACGU"), RNA("ACGU")}, {Protein("MEEP"), Protein("MEEP")},
+		{Tuple{1, "a"}, Tuple{int64(1), "a"}},
+		{Table{Columns: []string{"gene", "n"}, Rows: [][]any{{"TP53", 1}, {"MYC", nil}}},
+			Table{Columns: []string{"gene", "n"}, Rows: [][]any{{"TP53", int64(1)}, {"MYC", nil}}}},
+		{Matrix{NRow: 2, NCol: 2, Data: []float64{1, 2, 3, 4}, RowNames: []string{"r1", "r2"}},
+			Matrix{NRow: 2, NCol: 2, Data: []float64{1, 2, 3, 4}, RowNames: []string{"r1", "r2"}}},
+		{map[string]any{"$ref": 1}, map[string]any{"$ref": int64(1)}},
+	}
+	for _, c := range cases {
+		if got := roundTrip(t, s, c.in); !reflect.DeepEqual(got, c.out) {
+			t.Errorf("%#v came back as %#v", c.in, got)
+		}
+	}
+	if got, _ := roundTrip(t, s, math.NaN()).(float64); !math.IsNaN(got) {
+		t.Error("NaN did not come back")
+	}
+	set, ok := roundTrip(t, s, Set{Items: []any{"s1", "s2"}}).(Set)
+	if !ok || len(set.Items) != 2 {
+		t.Errorf("set came back as %#v", set)
+	}
+}
+
+func TestOpaqueAndRefusals(t *testing.T) {
+	s, _ := openSession(t)
+	r, err := s.Eval("1..4")
+	if o, ok := r.(Opaque); err != nil || !ok || o.Type != "Range" {
+		t.Fatalf("range came back as %#v, %v", r, err)
+	}
+	cases := []any{r, DNA("ACGZ"), map[int]string{1: "a"}, struct{}{}, uint64(math.MaxUint64), make(chan int)}
+	for _, value := range cases {
+		if err := s.Set("y", value); kindOf(err) != "ArgumentError" {
+			t.Errorf("%#v: %v", value, err)
+		}
+	}
+	loop := []any{nil}
+	loop[0] = loop
+	if err := s.Set("y", loop); kindOf(err) != "ArgumentError" {
+		t.Errorf("a slice holding itself: %v", err)
+	}
+	if _, err := s.Eval("1\x002"); kindOf(err) != "ArgumentError" {
+		t.Errorf("a NUL in source: %v", err)
+	}
+	if _, err := s.Eval("undefined_thing"); kindOf(err) != "NameError" {
+		t.Errorf("undefined name: %v", err)
+	}
+}
+
+func TestOutput(t *testing.T) {
+	s, printed := openSession(t)
+	if _, err := s.Eval(`println("hello")`); err != nil || printed.String() != "hello\n" {
+		t.Fatalf("%q, %v", printed.String(), err)
+	}
+	printed.Reset()
+	_, err := s.Eval("println(\"before\")\nnope()")
+	var e *Error
+	if !errors.As(err, &e) || e.Kind != "NameError" || e.Output != "before\n" || printed.String() != "before\n" {
+		t.Fatalf("%q, %#v", printed.String(), err)
+	}
+}
+
+func TestClosedSession(t *testing.T) {
+	s, err := openLibrary(t).Session()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	s.Close()
+	if _, err := s.Eval("1"); kindOf(err) != "SessionError" {
+		t.Fatal(err)
+	}
+}
+
+func TestDeepRecursionIsAnError(t *testing.T) {
+	s, _ := openSession(t)
+	if _, err := s.Eval("fn depth(n) { if n == 0 { 0 } else { 1 + depth(n - 1) } }"); err != nil {
+		t.Fatal(err)
+	}
+	if v, err := s.Eval("depth(590)"); err != nil || v != int64(590) {
+		t.Fatalf("%v, %v", v, err)
+	}
+	if _, err := s.Eval("depth(100000)"); kindOf(err) != "RecursionLimit" {
+		t.Fatal(err)
+	}
+}
+
+func TestContextInterrupts(t *testing.T) {
+	s, _ := openSession(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	if _, err := s.EvalContext(ctx, "let n = 0\nwhile true { n = n + 1 }"); kindOf(err) != "Interrupted" {
+		t.Fatal(err)
+	}
+	if v, err := s.Eval("1 + 1"); err != nil || v != int64(2) {
+		t.Fatalf("%v, %v", v, err)
+	}
+}
+
+func TestGoroutinesTakeTurns(t *testing.T) {
+	s, _ := openSession(t)
+	if err := s.Set("n", 0); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error)
+	for i := 0; i < 8; i++ {
+		go func() {
+			var err error
+			for j := 0; j < 25 && err == nil; j++ {
+				_, err = s.Eval("n = n + 1")
+			}
+			done <- err
+		}()
+	}
+	for i := 0; i < 8; i++ {
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if v, _ := s.Get("n"); v != int64(200) {
+		t.Fatalf("n is %v", v)
+	}
+}
+
+func TestVersionAndBadLibrary(t *testing.T) {
+	if v := openLibrary(t).Version(); !strings.Contains(v, ".") {
+		t.Fatalf("version %q", v)
+	}
+	if _, err := Open(filepath.Join(t.TempDir(), "missing-library")); err == nil {
+		t.Fatal("a missing library loaded")
+	}
+}
