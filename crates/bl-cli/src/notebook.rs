@@ -316,7 +316,7 @@ pub fn run_notebook(path: &str) {
     eprintln!("\x1b[2m▶ running notebook {filename}\x1b[0m");
     eprintln!(
         "\x1b[2m  compute backend: {}\x1b[0m",
-        bl_runtime::gpu::execution_summary()
+        bl_runtime::gpu::planned_summary()
     );
     let executed = execute_notebook(path);
 

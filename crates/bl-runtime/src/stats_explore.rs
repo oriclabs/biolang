@@ -9745,7 +9745,7 @@ fn dataset_report(args: Vec<Value>) -> Result<Value> {
             ));
         }
     }
-    let backend = crate::gpu::execution_summary();
+    let backend = crate::gpu::current_summary();
     let seed = opts.get("seed").and_then(Value::as_int);
     let mut option_keys = opts.keys().cloned().collect::<Vec<_>>();
     option_keys.sort();

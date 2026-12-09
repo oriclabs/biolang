@@ -39,6 +39,47 @@ pub fn execution_summary() -> String {
     }
 }
 
+/// The compute line for a run header, said without starting a device.
+///
+/// Looking for a GPU (wgpu adapter discovery) takes about half a second, and
+/// only large single-cell block operations use one, so with the GPU allowed
+/// the device is started when one of those first runs, not before every
+/// script. Use `current_summary` afterwards to learn what was used.
+pub fn planned_summary() -> String {
+    let policy = std::env::var("BIOLANG_GPU")
+        .unwrap_or_else(|_| "auto".to_string())
+        .trim()
+        .to_ascii_lowercase();
+    if cfg!(feature = "gpu") && matches!(policy_enabled(), Ok(true)) {
+        format!(
+            "CPU f64; a GPU is looked for when a GPU operation first runs (BIOLANG_GPU={policy})"
+        )
+    } else {
+        // Off, not compiled, or an invalid setting: saying so starts nothing.
+        execution_summary()
+    }
+}
+
+/// The compute backend so far: the GPU's description once one was looked
+/// for, otherwise the plan from `planned_summary`.
+pub fn current_summary() -> String {
+    if started() {
+        execution_summary()
+    } else {
+        planned_summary()
+    }
+}
+
+#[cfg(not(feature = "gpu"))]
+fn started() -> bool {
+    false
+}
+
+#[cfg(feature = "gpu")]
+fn started() -> bool {
+    enabled::started()
+}
+
 fn policy_enabled() -> Result<bool, String> {
     match std::env::var("BIOLANG_GPU")
         .unwrap_or_else(|_| "auto".to_string())
@@ -410,9 +451,14 @@ fn main(
         }
     }
 
+    static STATE: OnceLock<State> = OnceLock::new();
+
     fn state() -> &'static State {
-        static STATE: OnceLock<State> = OnceLock::new();
         STATE.get_or_init(initialise)
+    }
+
+    pub(super) fn started() -> bool {
+        STATE.get().is_some()
     }
 
     pub fn info() -> GpuInfo {

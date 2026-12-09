@@ -30,6 +30,12 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **`bl run` no longer starts a GPU before every script.** The run header
+  looked for one to name it, which took about half a second: a one-line
+  script took 0.6 s with the default `BIOLANG_GPU=auto` and 0.13 s with it
+  off. A GPU is now looked for when a GPU operation first runs, and the run
+  record names the device only if the run used one. `bl doctor` still
+  reports the GPU.
 - **`csv` and `read_csv` are now the same function**, as are `tsv` and `read_tsv`, and
   `ncol` and `ncols`. They had drifted apart: `read_csv` ignored `{stream: true}`, `csv`
   could not read URLs or the browser's in-memory files, and `ncol` refused a matrix.
