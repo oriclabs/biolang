@@ -17303,7 +17303,7 @@
       "name": "set_dataset_label",
       "signature": "set_dataset_label(table, label) → Table",
       "category": "table",
-      "summary": "Give the table a descriptive label, shown by codebook.",
+      "summary": "Give the table a descriptive label, shown in its heading when printed.",
       "parameters": [
         "table",
         "label"

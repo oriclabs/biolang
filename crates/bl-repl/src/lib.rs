@@ -2358,7 +2358,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("table1", "Baseline characteristics by group: mean (SD) for numeric columns, n (%) for categories, with a test p-value per variable."),
     ("read_sav", "Read an SPSS .sav or .zsav file with its variable labels, value labels, missing codes and measurement levels. Dates come as ISO text."),
     ("read_dta", "Read a Stata .dta file (versions 114 to 119) with its variable and value labels. Dates come as ISO text."),
-    ("set_dataset_label", "Give the table a descriptive label, shown by codebook."),
+    ("set_dataset_label", "Give the table a descriptive label, shown in its heading when printed."),
     ("set_var_label", "Label one column, or pass a record of {column: label} in place of col to label several."),
     ("set_value_labels", "Name the codes of a column, as in {\"1\": \"Male\", \"2\": \"Female\"}. Summaries and table1 then show the names."),
     ("set_missing", "Declare codes that mean missing in a column, such as 99 or -1. Column summaries then leave them out."),

@@ -951,7 +951,14 @@ impl fmt::Display for Value {
             Value::Bool(b) => write!(f, "{b}"),
             Value::Int(n) => write!(f, "{n}"),
             Value::Float(v) => {
-                if v.fract() == 0.0 {
+                // Outside [1e-6, 1e16) plain digits are either a long run of
+                // zeros or digits f64 does not hold, so use an exponent, as
+                // JavaScript does at the small end and Python at the large.
+                // `1e-20` and `2.5e16` read back as BioLang literals.
+                let size = v.abs();
+                if v.is_finite() && size != 0.0 && !(1e-6..1e16).contains(&size) {
+                    write!(f, "{v:e}")
+                } else if v.fract() == 0.0 {
                     write!(f, "{v:.1}")
                 } else {
                     write!(f, "{v}")
@@ -1003,7 +1010,19 @@ impl fmt::Display for Value {
             Value::Protein(seq) => write!(f, "Protein({})", seq.data),
             Value::Stream(s) => write!(f, "<stream {}>", s.label),
             Value::Table(t) => {
-                writeln!(f, "Table: {} rows x {} cols", t.num_rows(), t.num_cols())?;
+                write!(f, "Table: {} rows x {} cols", t.num_rows(), t.num_cols())?;
+                // The label set_dataset_label gives, or a .sav/.dta file's own.
+                // Trimmed: either can be padded, and a blank one shows nothing.
+                match t
+                    .meta
+                    .as_ref()
+                    .and_then(|m| m.dataset_label.as_deref())
+                    .map(str::trim)
+                    .filter(|label| !label.is_empty())
+                {
+                    Some(label) => writeln!(f, " — {}", single_line_cell(label))?,
+                    None => writeln!(f)?,
+                }
                 if t.columns.is_empty() {
                     return write!(f, "(empty)");
                 }
@@ -1476,5 +1495,92 @@ mod layout_tests {
         let keep = shared.clone();
         assert_eq!(shared.into_rows().len(), 1000);
         assert_eq!(keep.rows.len(), 1000);
+    }
+}
+
+#[cfg(test)]
+mod float_display_tests {
+    use super::Value;
+
+    fn shown(v: f64) -> String {
+        format!("{}", Value::Float(v))
+    }
+
+    #[test]
+    fn very_small_and_very_large_floats_print_with_an_exponent() {
+        // A p-value of 1e-20 printed as twenty zeros and a one, and 1e300 as
+        // 301 digits, most of them made up: f64 holds about 16.
+        assert_eq!(shown(1e-20), "1e-20");
+        assert_eq!(shown(3.2e-12), "3.2e-12");
+        assert_eq!(shown(-1.5e-7), "-1.5e-7");
+        assert_eq!(shown(1e16), "1e16");
+        assert_eq!(shown(2.5e16), "2.5e16");
+        assert_eq!(shown(1e300), "1e300");
+    }
+
+    #[test]
+    fn floats_in_the_everyday_range_print_as_before() {
+        assert_eq!(shown(0.0), "0.0");
+        assert_eq!(shown(1e-6), "0.000001");
+        assert_eq!(shown(0.000001234), "0.000001234");
+        assert_eq!(shown(0.5), "0.5");
+        assert_eq!(shown(-2.0), "-2.0");
+        assert_eq!(shown(123456789012.5), "123456789012.5");
+        assert_eq!(shown(1e15), "1000000000000000.0");
+        assert_eq!(shown(f64::INFINITY), "inf");
+        assert_eq!(shown(f64::NAN), "NaN");
+    }
+}
+
+#[cfg(test)]
+mod dataset_label_display_tests {
+    use super::{Table, TableMeta, Value};
+    use std::sync::Arc;
+
+    fn table(label: Option<&str>) -> Value {
+        let mut t = Table::new(vec!["id".into()], vec![vec![Value::Int(1)]]);
+        t.meta = label.map(|l| {
+            Arc::new(TableMeta {
+                dataset_label: Some(l.to_string()),
+                ..TableMeta::default()
+            })
+        });
+        Value::Table(t)
+    }
+
+    #[test]
+    fn a_labelled_table_names_its_label_in_the_heading() {
+        // set_dataset_label, and the file label read_sav and read_dta keep,
+        // were stored but shown nowhere a script could see them.
+        let shown = format!("{}", table(Some("Clinic visits, 2025")));
+        assert_eq!(
+            shown.lines().next().unwrap(),
+            "Table: 1 rows x 1 cols — Clinic visits, 2025"
+        );
+    }
+
+    #[test]
+    fn a_blank_label_leaves_the_heading_bare() {
+        // set_dataset_label clears "" but keeps "   ", and a .sav or .dta
+        // header can be padded with spaces; neither should print a lone dash.
+        for blank in ["   ", "\t", " \n "] {
+            let shown = format!("{}", table(Some(blank)));
+            assert_eq!(
+                shown.lines().next().unwrap(),
+                "Table: 1 rows x 1 cols",
+                "label {blank:?}"
+            );
+        }
+        let padded = format!("{}", table(Some("  Clinic visits  ")));
+        assert_eq!(
+            padded.lines().next().unwrap(),
+            "Table: 1 rows x 1 cols — Clinic visits"
+        );
+    }
+
+    #[test]
+    fn an_unlabelled_table_keeps_its_heading() {
+        let shown = format!("{}", table(None));
+        assert_eq!(shown.lines().next().unwrap(), "Table: 1 rows x 1 cols");
     }
 }

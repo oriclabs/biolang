@@ -28,8 +28,18 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `filter`, `push`, `sort_by`, `plot` and about forty more had help that said only
   "BioLang core builtin." or gave argument names `arg1`, `arg2`.
 
+### Changed
+
+- **Very small and very large floats print with an exponent.** Below 1e-6 or from 1e16
+  up, `println`, `str`, f-strings and table cells show `1e-20` or `2.5e16` instead of
+  a long run of zeros or digits f64 does not hold. Everyday values print as before.
+- **A labelled table names its label in its heading** when printed: the label
+  `set_dataset_label` gives, or the one a `.sav` or `.dta` file carries.
+
 ### Fixed
 
+- **Reserved-word errors for `and`, `or` and `not` name the word.** `let or = 1` said
+  "'||' is a reserved word" and suggested the name `||_`.
 - **`csv` and `read_csv` are now the same function**, as are `tsv` and `read_tsv`, and
   `ncol` and `ncols`. They had drifted apart: `read_csv` ignored `{stream: true}`, `csv`
   could not read URLs or the browser's in-memory files, and `ncol` refused a matrix.
