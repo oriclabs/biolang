@@ -19,7 +19,7 @@ invisible to it.
 | Synthetic | 14 vs Python, 12 vs R | `benchmarks/data/`, generated | `validate.sh` / `validate.ps1` |
 | Real data | 9 vs Python, 8 vs R | NCBI, ClinVar, ENCODE | `validate_real.sh` / `validate_real.ps1` |
 | One-liners | 94 vs Python, 92 vs R | literal inputs, and the site's example files (https://biolang.dev/books/data/) for the file cases | `oneliners/run_oneliners.py` |
-| Guide blocks | 130 vs Python, 130 vs R | the guides' own examples and the same example files | `blocks/run_blocks.py` |
+| Guide blocks | 201 vs Python, 201 vs R | the guides' and the language book's own examples, and the same example files | `blocks/run_blocks.py` |
 
 ### Synthetic and real-data tasks
 

@@ -35,10 +35,12 @@ Each record in the result contains:
 | `description` | String | Short summary                      |
 | `downloads`   | Int    | Total download count               |
 | `url`         | String | ToolShed repository URL            |
+| `approved`    | String | ToolShed approval status           |
+| `last_updated`| String | Time of the last update            |
 
-The default result set includes all matches. Pass a second argument to cap the
-number of results, which is useful in exploratory sessions where you want a
-quick overview.
+By default the first 25 matches are returned. Pass a second argument to change
+the cap, which is useful in exploratory sessions where you want a quick
+overview.
 
 ```biolang
 # Top 5 matches for short-read aligners
@@ -50,8 +52,8 @@ Search terms are matched against repository names and descriptions, so broader
 queries work too.
 
 ```biolang
-# Find tools related to RNA-seq
-galaxy_search("rna-seq", 10)
+# Find RNA-related tools
+galaxy_search("rna", 10)
   |> filter(|t| t.downloads > 1000)
   |> each(|t| println(t.name + ": " + str(t.downloads) + " downloads"))
 ```
@@ -111,13 +113,13 @@ println("Last updated: " + tool.last_updated)
 println("Description: " + tool.description)
 ```
 
-The returned record includes fields beyond what the search results provide,
-such as `last_updated` and the full repository URL. Use this to verify that
-a tool is actively maintained before building a workflow around it.
+The returned record has the same fields as a search result plus `created`,
+the repository's creation time. Use `last_updated` to verify that a tool is
+actively maintained before building a workflow around it.
 
 ```biolang
 # Check maintenance status of a tool before adopting it
-let tool = galaxy_tool("iuc", "samtools_sort")
+let tool = galaxy_tool("devteam", "samtools_sort")
 println(tool.name + " last updated: " + tool.last_updated)
 println("Downloads: " + str(tool.downloads))
 ```
@@ -166,7 +168,7 @@ tools |> each(|name| {
 
   if len(bc) > 0 then
     println("  BioContainers: " + bc[0].name
-          + " (latest: " + bc[0].latest_version + ")")
+          + " (latest: " + biocontainers_info(bc[0].name).latest_version + ")")
   else
     println("  BioContainers: not found")
 
@@ -203,9 +205,12 @@ let bl_code = galaxy_to_bl(workflow)
 println(bl_code)
 ```
 
-The generated code maps each Galaxy step to a BioLang function call, preserving
-the data flow between steps. You can write it directly to a file and use it as
-a starting point for further customization.
+The generated code is a `pipeline` block named after the workflow, with one
+stage per Galaxy step: `stage fast_qc -> { tool: ..., inputs: [...],
+outputs: [...] }`, named after the step in snake case. Each stage is a record
+of the step's tool, inputs and outputs, so the data flow between steps stays
+visible, and the code parses and runs as it is. You can write it
+directly to a file and use it as a starting point for further customization.
 
 ```biolang
 # Save the generated code
@@ -214,8 +219,8 @@ write_text("rnaseq.bl", bl_code)
 println("Pipeline written to rnaseq.bl")
 ```
 
-For more complex workflows with branching and multiple outputs, the generated
-code includes comments marking each step and its connections.
+Workflows with branching come out the same way: the stages keep the step
+order, and their `inputs` and `outputs` show which steps connect.
 
 ```biolang
 # A branching QC + alignment workflow
@@ -279,7 +284,7 @@ let inventory = gx_tools |> map(|t| {
   let bc = biocontainers_search(t.name, 1)
 
   let container_status = if len(bc) > 0 then
-    "available (" + bc[0].latest_version + ")"
+    "available (" + biocontainers_info(bc[0].name).latest_version + ")"
   else
     "not found"
 

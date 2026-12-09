@@ -116,6 +116,42 @@ let wrap = x => ({value: x})
 println(label("TP53", 8))   # => "TP53: high"
 ```
 
+<!-- block-equivalents: book-ch06-arrow-functions -->
+<details>
+<summary>The same in Python and R, verified to print the same (<a href="https://github.com/oriclabs/biolang/blob/main/benchmarks/correctness/results/blocks.md">results</a>)</summary>
+
+*Python*
+
+```python
+doubled = list(map(lambda x: x * 2, [1, 2, 3]))
+add = lambda a, b: a + b
+
+
+def label(gene, score=0):
+    level = "low" if score < 5 else "high"
+    return gene + ": " + level
+
+
+wrap = lambda x: {"value": x}
+print(label("TP53", 8))  # => 'TP53: high'
+```
+
+*R*
+
+```r
+doubled <- sapply(c(1, 2, 3), \(x) x * 2)
+add <- \(a, b) a + b
+label <- function(gene, score = 0) {
+  level <- if (score < 5) "low" else "high"
+  paste0(gene, ": ", level)
+}
+wrap <- \(x) list(value = x)
+print(label("TP53", 8))  # => [1] "TP53: high"
+```
+
+</details>
+<!-- /block-equivalents -->
+
 Closures capture variables from the surrounding scope, which makes them ideal
 for building specialised predicates on the fly.
 
@@ -372,6 +408,88 @@ fast_evolving |> each(|taxon|
 # mouse => total branch length 0.55
 # rat => total branch length 0.53
 ```
+
+<!-- block-equivalents: book-ch06-distant-leaves -->
+<details>
+<summary>The same in Python and R, verified to print the same (<a href="https://github.com/oriclabs/biolang/blob/main/benchmarks/correctness/results/blocks.md">results</a>)</summary>
+
+*Python*
+
+```python
+def collect_distant_leaves(node, dist_so_far, threshold):
+    current_dist = dist_so_far + (node.get("branch_length") or 0.0)
+
+    if not node["children"]:
+        # Leaf node
+        if current_dist > threshold:
+            return [{"name": node["name"], "distance": current_dist}]
+        return []
+
+    # Internal node: recurse into children and concatenate results
+    return [leaf for child in node["children"]
+            for leaf in collect_distant_leaves(child, current_dist, threshold)]
+
+
+# Build a simple tree as nested dicts
+tree = {
+    "name": "root", "branch_length": 0.0, "children": [
+        {"name": "primates", "branch_length": 0.08, "children": [
+            {"name": "human", "branch_length": 0.1, "children": []},
+            {"name": "chimp", "branch_length": 0.12, "children": []},
+        ]},
+        {"name": "rodents", "branch_length": 0.20, "children": [
+            {"name": "mouse", "branch_length": 0.35, "children": []},
+            {"name": "rat", "branch_length": 0.33, "children": []},
+        ]},
+    ],
+}
+
+fast_evolving = collect_distant_leaves(tree, 0.0, 0.30)
+
+for taxon in fast_evolving:
+    print(taxon["name"] + " => total branch length " + str(taxon["distance"]))
+# mouse => total branch length 0.55
+# rat => total branch length 0.53
+```
+
+*R*
+
+```r
+collect_distant_leaves <- function(node, dist_so_far, threshold) {
+  current_dist <- dist_so_far + (if (is.null(node$branch_length)) 0.0 else node$branch_length)
+
+  if (length(node$children) == 0) {
+    # Leaf node
+    if (current_dist > threshold) {
+      return(list(list(name = node$name, distance = current_dist)))
+    }
+    return(list())
+  }
+
+  # Internal node: recurse into children and concatenate results
+  do.call(c, lapply(node$children, collect_distant_leaves, current_dist, threshold))
+}
+
+leaf <- function(name, len) list(name = name, branch_length = len, children = list())
+
+# Build a simple tree as nested lists
+tree <- list(name = "root", branch_length = 0.0, children = list(
+  list(name = "primates", branch_length = 0.08, children = list(leaf("human", 0.1), leaf("chimp", 0.12))),
+  list(name = "rodents", branch_length = 0.20, children = list(leaf("mouse", 0.35), leaf("rat", 0.33)))
+))
+
+fast_evolving <- collect_distant_leaves(tree, 0.0, 0.30)
+
+# format(digits = 15) writes 0.55, as BioLang does, not the binary tail
+for (taxon in fast_evolving) {
+  cat(taxon$name, " => total branch length ", format(taxon$distance, digits = 15), "\n", sep = "")
+}
+# mouse => total branch length 0.55
+# rat => total branch length 0.53
+```
+
+</details>
+<!-- /block-equivalents -->
 
 ## Summary
 

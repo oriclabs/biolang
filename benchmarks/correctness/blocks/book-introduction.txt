@@ -1,0 +1,46 @@
+# Python and R beside the BioLang blocks of the language book's introduction.
+# Checked by run_blocks.py.
+
+@page books/language/src/introduction.md
+=== book-intro-qc-pipeline
+--- biolang
+# Complete QC pipeline in 5 lines
+let reads = read_fastq("data/reads.fastq") |> collect()
+let passed = reads |> filter(|r| mean_phred(r.quality) >= 25)
+let gc_vals = passed |> map(|r| gc_content(r.seq))
+println(f"Passed: {len(passed)}/{len(reads)}")
+println(f"Mean GC: {mean(gc_vals)}")
+--- python
+from statistics import fmean
+
+from Bio import SeqIO
+from Bio.SeqUtils import gc_fraction
+
+# Complete QC pipeline
+reads = list(SeqIO.parse("data/reads.fastq", "fastq"))
+passed = [r for r in reads if fmean(r.letter_annotations["phred_quality"]) >= 25]
+gc_vals = [gc_fraction(r.seq) for r in passed]
+print(f"Passed: {len(passed)}/{len(reads)}")
+print(f"Mean GC: {fmean(gc_vals)}")
+--- r
+library(ShortRead)
+
+# A number written as BioLang and Python write it: the shortest digits that
+# read back as the same double
+num <- function(x) {
+  if (x == trunc(x)) return(sprintf("%.1f", x))
+  for (d in 15:17) {
+    s <- sprintf("%.*g", d, x)
+    if (as.numeric(s) == x) return(s)
+  }
+}
+
+# Complete QC pipeline
+reads <- readFastq("data/reads.fastq")
+mean_phred <- rowMeans(as(quality(reads), "matrix"), na.rm = TRUE)
+passed <- reads[mean_phred >= 25]
+gc_vals <- as.numeric(letterFrequency(sread(passed), "GC", as.prob = TRUE))
+print(paste0("Passed: ", length(passed), "/", length(reads)))
+# sum / n, as BioLang and Python do; R's mean() adds a correction pass that
+# can change the last digit
+print(paste0("Mean GC: ", num(sum(gc_vals) / length(gc_vals))))

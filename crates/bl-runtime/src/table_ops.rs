@@ -626,9 +626,17 @@ fn builtin_count_by(args: Vec<Value>) -> Result<Value> {
             }
         }
         Value::List(items) => {
+            // Records that lack the field count under an empty key, but a
+            // name no record has is a mistake, as it is for a table.
+            let mut records = 0;
+            let mut with_field = 0;
             for item in items.iter() {
                 let key = match item {
                     Value::Record(m) | Value::Map(m) => {
+                        records += 1;
+                        if m.contains_key(&col_name) {
+                            with_field += 1;
+                        }
                         m.get(&col_name).map(|v| format!("{v}")).unwrap_or_default()
                     }
                     Value::Variant(variant_) => {
@@ -642,6 +650,13 @@ fn builtin_count_by(args: Vec<Value>) -> Result<Value> {
                     _ => format!("{item}"),
                 };
                 tally(key);
+            }
+            if records > 0 && with_field == 0 {
+                return Err(BioLangError::runtime(
+                    ErrorKind::NameError,
+                    format!("count_by(): no record has a field '{col_name}'"),
+                    None,
+                ));
             }
         }
         other => {

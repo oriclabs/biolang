@@ -435,6 +435,27 @@ function loadBlockEntries() {
   return entries.map((e) => ({ ...e, biolang: trim(e.biolang), python: trim(e.python), r: trim(e.r) }));
 }
 
+// The language book's chapters are Markdown, and mdBook also makes a PDF, so
+// there the Python and R go in a closed <details> after the block rather
+// than in tabs: one line in the chapter until a reader opens it.
+// Exactly what the insertion below adds after a block, so taking it out gives
+// the chapter back unchanged.
+const MD_WRAPPED = /\n\n<!-- block-equivalents: [^ ]+ -->\n[\s\S]*?<!-- \/block-equivalents -->/g;
+const MD_BLOCK = /^```biolang\n([\s\S]*?)\n```$/gm;
+
+function markdownEquivalents(entry, result, shown) {
+  const panes = shown.map((lang) => {
+    const code = result.display[lang];
+    return `*${paneLabel(lang, code)}*\n\n\`\`\`${lang}\n${code}\n\`\`\``;
+  });
+  const names = shown.map((lang) => paneLabel(lang, result.display[lang])).join(" and ");
+  return `<!-- block-equivalents: ${entry.id} -->\n`
+    + `<details>\n<summary>The same in ${names}, verified to print the same `
+    + `(<a href="${BLOCK_EVIDENCE_URL}">results</a>)</summary>\n\n`
+    + `${panes.join("\n\n")}\n\n</details>\n`
+    + `<!-- /block-equivalents -->`;
+}
+
 const unescapeHtml = (s) => s
   .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, "\"")
   .replace(/&#39;/g, "'").replace(/&#x27;/g, "'").replace(/&amp;/g, "&");
@@ -454,7 +475,8 @@ function fillBlockTabs() {
   let pages = 0;
   let blocks = 0;
   for (const [page, pageEntries] of byPage) {
-    const file = path.join(SITE, page);
+    const book = page.endsWith(".md");
+    const file = path.join(book ? ROOT : SITE, page);
     if (!fs.existsSync(file)) {
       problems.push(`${page}: no such page (asked for by ${pageEntries.map((e) => e.id).join(", ")})`);
       continue;
@@ -462,7 +484,9 @@ function fillBlockTabs() {
     const source = fs.readFileSync(file, "utf8");
     const ending = source.includes("\r\n") ? "\r\n" : "\n";
     // Take out the tabs of the last run, leaving each block as the page wrote it.
-    let text = source.replace(/\r\n/g, "\n").replace(WRAPPED, (whole, _id, pre) => pre);
+    let text = book
+      ? source.replace(/\r\n/g, "\n").replace(MD_WRAPPED, "")
+      : source.replace(/\r\n/g, "\n").replace(WRAPPED, (whole, _id, pre) => pre);
     let onPage = 0;
     for (const entry of pageEntries) {
       const result = recorded.get(entry.id);
@@ -480,6 +504,16 @@ function fillBlockTabs() {
         continue;
       }
       let found = false;
+      if (book) {
+        text = text.replace(MD_BLOCK, (whole, body) => {
+          if (found || body.trim() !== entry.biolang) return whole;
+          found = true;
+          return `${whole}\n\n${markdownEquivalents(entry, result, shown)}`;
+        });
+        if (!found) problems.push(`${page}: ${entry.id} is not on the page (was the block changed?)`);
+        else onPage += 1;
+        continue;
+      }
       text = text.replace(PLAIN_BLOCK, (whole, indent, body) => {
         if (found || unescapeHtml(body).trim() !== entry.biolang) return whole;
         found = true;
@@ -503,7 +537,7 @@ function fillBlockTabs() {
       else onPage += 1;
     }
     blocks += onPage;
-    if (onPage && !text.includes("js/code-tabs.js")) {
+    if (onPage && !book && !text.includes("js/code-tabs.js")) {
       // Load the tab script beside copy-code.js, which every docs page has,
       // with the same relative path.
       const copyCode = /^([ \t]*)<script src="([^"]*)js\/copy-code\.js"><\/script>$/m;

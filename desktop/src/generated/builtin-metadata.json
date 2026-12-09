@@ -8585,7 +8585,7 @@
     },
     {
       "name": "index_of",
-      "signature": "index_of(str, sub) → Int (-1 if not found)",
+      "signature": "index_of(str, sub) or index_of(list, item) → Int (-1 if not found)",
       "category": "string",
       "summary": "BioLang string builtin.",
       "parameters": [

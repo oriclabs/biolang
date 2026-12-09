@@ -63,7 +63,8 @@ let treated = [1240, 890, 1560, 2100, 780, 1890, 1345]
 let control = [450, 520, 380, 610, 490, 430, 550]
 
 let result = wilcoxon(treated, control)
-# Default: normal approximation without continuity correction.
+# Default follows R: the exact test for untied groups of under 50 each,
+# otherwise the normal approximation with continuity correction.
 # result includes method, p_value, and rank_biserial effect size.
 
 let small_exact = wilcoxon(treated, control, {method: "exact"})
@@ -87,11 +88,56 @@ let q = 1.0 - p
 let expected = [p * p * n, 2 * p * q * n, q * q * n]
 
 let result = chi_square(observed, expected)
-# result => {statistic: 3.21, pvalue: 0.073, df: 1}
+# result => {statistic: 0.918, pvalue: 0.632, df: 2}
+# df is categories - 1; hardy_weinberg(210, 480, 310) gives the 1-df test
+# that allows for p being estimated from the same counts (p = 0.338)
 
 if result.pvalue > 0.05 then
   println("Population is in Hardy-Weinberg equilibrium")
 ```
+
+<!-- block-equivalents: book-ch14-hwe-chi-square -->
+<details>
+<summary>The same in Python and R, verified to print the same (<a href="https://github.com/oriclabs/biolang/blob/main/benchmarks/correctness/results/blocks.md">results</a>)</summary>
+
+*Python*
+
+```python
+from scipy.stats import chisquare
+
+observed = [210, 480, 310]  # AA, Aa, aa genotypes
+n = sum(observed)
+p = (2.0 * observed[0] + observed[1]) / (2.0 * n)
+q = 1.0 - p
+expected = [p * p * n, 2 * p * q * n, q * q * n]
+
+result = chisquare(observed, expected)
+# statistic=0.918, pvalue=0.632 on 2 df; chisquare(..., ddof=1) gives the
+# Hardy-Weinberg test that allows for estimating p (pvalue=0.338)
+
+if result.pvalue > 0.05:
+    print("Population is in Hardy-Weinberg equilibrium")
+```
+
+*R*
+
+```r
+observed <- c(210, 480, 310)  # AA, Aa, aa genotypes
+n <- sum(observed)
+p <- (2.0 * observed[1] + observed[2]) / (2.0 * n)
+q <- 1.0 - p
+expected <- c(p * p * n, 2 * p * q * n, q * q * n)
+
+result <- chisq.test(observed, p = expected / n)
+# X-squared = 0.918, df = 2, p-value = 0.632
+
+if (result$p.value > 0.05) {
+  cat("Population is in Hardy-Weinberg equilibrium\n")
+}
+```
+
+</details>
+<!-- /block-equivalents -->
 
 ### ANOVA
 
@@ -299,10 +345,10 @@ let gene_a = expr |> col("EGFR")
 let gene_b = expr |> col("ERBB2")
 
 let pearson = cor(gene_a, gene_b)
-# pearson => {r: 0.72, pvalue: 0.00001}
+# pearson => 0.72 (cor gives the coefficient alone)
 
 let spearman = spearman(gene_a, gene_b)
-# spearman => {rho: 0.68, pvalue: 0.00004}
+# spearman => {coefficient: 0.68, p_value: 0.00004, ...}
 ```
 
 ## Linear Models
@@ -379,6 +425,75 @@ println("Rank: " + str(rank(counts)))
 println("Frobenius norm: " + str(norm(counts)))
 ```
 
+<!-- block-equivalents: book-ch14-matrix-ops -->
+<details>
+<summary>The same in Python and R, verified to print the same (<a href="https://github.com/oriclabs/biolang/blob/main/benchmarks/correctness/results/blocks.md">results</a>)</summary>
+
+*Python*
+
+```python
+import numpy as np
+
+# Create a 3x3 count matrix (genes x samples); BioLang's matrices hold floats
+counts = np.array([
+    [120, 340, 250],
+    [890, 1200, 1050],
+    [45, 30, 55],
+], dtype=float)
+
+# Transpose: samples x genes
+transposed = counts.T
+
+# Matrix multiplication
+product = counts.T @ counts  # 3x3 covariance-like
+
+# Element-wise operations
+log_counts = np.log2(counts + 1)
+
+# Basic properties
+print("Trace: " + str(np.trace(product)))
+print("Rank: " + str(np.linalg.matrix_rank(counts)))
+print("Frobenius norm: " + str(np.linalg.norm(counts)))
+```
+
+*R*
+
+```r
+# A number written as BioLang and Python write it: the shortest digits that
+# read back as the same double, and ".0" on a whole float
+num <- function(x) {
+  if (x == trunc(x)) return(sprintf("%.1f", x))
+  for (d in 15:17) {
+    s <- sprintf("%.*g", d, x)
+    if (as.numeric(s) == x) return(s)
+  }
+}
+
+# Create a 3x3 count matrix (genes x samples)
+counts <- matrix(c(
+  120, 340, 250,
+  890, 1200, 1050,
+  45, 30, 55
+), nrow = 3, byrow = TRUE)
+
+# Transpose: samples x genes
+transposed <- t(counts)
+
+# Matrix multiplication
+product <- t(counts) %*% counts  # 3x3 covariance-like
+
+# Element-wise operations
+log_counts <- log2(counts + 1)
+
+# Basic properties
+print(paste0("Trace: ", num(sum(diag(product)))))
+print(paste0("Rank: ", qr(counts)$rank))
+print(paste0("Frobenius norm: ", num(norm(counts, "F"))))
+```
+
+</details>
+<!-- /block-equivalents -->
+
 ## Linear Algebra
 
 ### Determinant and Inverse
@@ -412,7 +527,7 @@ println("PC1 explains " + str(prop[0] * 100) + "% of variance")
 
 ```biolang
 let result = svd(counts)
-# result => {u: matrix, s: [singular values], v: matrix}
+# result => {u: matrix, d: [singular values], vt: matrix}
 ```
 
 ### Solving Linear Systems
@@ -422,7 +537,7 @@ let result = svd(counts)
 let a = matrix([[2, 1], [1, 3]])
 let b = [5, 11]
 let x = solve(a, b)
-# x => [1.0, 3.0]
+# x => [0.8, 3.4]
 ```
 
 ## ODE Solving
@@ -433,8 +548,9 @@ let x = solve(a, b)
 ode_solve(derivative_fn, initial_state, [t_start, t_end, dt])
 ```
 
-It returns `{t: [...], y: [...]}` where `y` is a list of state vectors at
-each time point.
+It returns `{t: [...], y: [...]}`. As in SciPy's `solve_ivp`, `y` holds one
+list per state variable: `y[k][i]` is variable `k` at time `t[i]`. With a
+single variable, `y` is that variable's list.
 
 ## Example: Differential Expression Analysis
 
@@ -466,7 +582,7 @@ let de_genes = range(0, len(results))
 
 println(str(len(de_genes)) + " differentially expressed genes")
 de_genes |> take(20) |> each(|g| println(g.gene + " log2FC=" + str(g.log2fc)))
-de_genes |> write_tsv("de_results.tsv")
+de_genes |> table() |> write_tsv("de_results.tsv")
 ```
 
 ## Example: PCA on Gene Expression
@@ -514,7 +630,7 @@ let pca_coords = range(0, n_samples)
 
 println("PC1: " + str(eigen.values[0] / total_var * 100) + "% variance")
 println("PC2: " + str(eigen.values[1] / total_var * 100) + "% variance")
-pca_coords |> write_tsv("pca_coordinates.tsv")
+pca_coords |> table() |> write_tsv("pca_coordinates.tsv")
 ```
 
 ## Example: Pharmacokinetic Modeling
@@ -538,7 +654,7 @@ let initial = [dose, 0.0]
 let solution = ode_solve(pk_model, initial, [0.0, 24.0, 0.1])
 
 # Find Cmax and Tmax
-let plasma = solution.y |> map(|state| state[1])
+let plasma = solution.y[1]
 let cmax = max(plasma)
 let tmax_idx = index_of(plasma, cmax)
 let tmax = solution.t[tmax_idx]

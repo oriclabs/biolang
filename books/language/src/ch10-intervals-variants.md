@@ -33,6 +33,47 @@ let width = region.end - region.start
 println("Width: " + str(width) + " bp")
 ```
 
+<!-- block-equivalents: book-ch10-interval-fields -->
+<details>
+<summary>The same in Python and Bioconductor, verified to print the same (<a href="https://github.com/oriclabs/biolang/blob/main/benchmarks/correctness/results/blocks.md">results</a>)</summary>
+
+*Python*
+
+```python
+from collections import namedtuple
+
+# A BED-style interval: 0-based start, end excluded, as BioLang's
+Interval = namedtuple("Interval", "chrom start end strand")
+region = Interval("chr7", 55181000, 55182000, "+")
+
+print(region.chrom)
+print(region.start)
+print(region.end)
+print(region.strand)
+
+width = region.end - region.start
+print("Width: " + str(width) + " bp")
+```
+
+*Bioconductor*
+
+```r
+suppressPackageStartupMessages(library(GenomicRanges))
+
+# GRanges starts at 1 and includes the end: BED 55181000-55182000 is 55181001-55182000
+region <- GRanges("chr7", IRanges(55181001, 55182000), strand = "+")
+
+print(as.character(seqnames(region)))
+print(start(region) - 1L)  # the 0-based start BioLang shows
+print(end(region))
+print(as.character(strand(region)))
+
+print(paste0("Width: ", width(region), " bp"))
+```
+
+</details>
+<!-- /block-equivalents -->
+
 BioLang uses 0-based, half-open coordinates (BED convention) throughout.
 
 ### Interval Arithmetic
@@ -50,20 +91,93 @@ println(a.start < c.end and c.start < a.end)   # false
 
 # Containment
 let outer = interval("chr1", 100, 500)
-println(contains(outer, c))  # true
+println(outer.start <= c.start and c.end <= outer.end)  # true
 
 # Distance between non-overlapping intervals
 let dist = if a.end <= c.start then c.start - a.end else a.start - c.end
 println(dist)   # 100
 
-# Merge overlapping intervals into one
-let merged = merge_intervals([a, b])
-# [interval("chr1", 100, 250)]
+# Merge overlapping intervals into one (merge_intervals takes a table)
+let merged = merge_intervals(table([
+    {chrom: a.chrom, start: a.start, end: a.end},
+    {chrom: b.chrom, start: b.start, end: b.end}
+]))
+# one row: chr1, 100, 250
 
 # Intersection
-let common = intersect(a, b)
+let common = interval(a.chrom, max(a.start, b.start), min(a.end, b.end))
 # interval("chr1", 150, 200)
 ```
+
+<!-- block-equivalents: book-ch10-interval-arithmetic -->
+<details>
+<summary>The same in Python and Bioconductor, verified to print the same (<a href="https://github.com/oriclabs/biolang/blob/main/benchmarks/correctness/results/blocks.md">results</a>)</summary>
+
+*Python*
+
+```python
+from collections import namedtuple
+
+# BED-style intervals: 0-based start, end excluded, as BioLang's
+Interval = namedtuple("Interval", "chrom start end")
+a = Interval("chr1", 100, 200)
+b = Interval("chr1", 150, 250)
+c = Interval("chr1", 300, 400)
+
+# Overlap test
+print(a.start < b.end and b.start < a.end)  # Python writes True for BioLang's true
+print(a.start < c.end and c.start < a.end)
+
+# Containment
+outer = Interval("chr1", 100, 500)
+print(outer.start <= c.start and c.end <= outer.end)
+
+# Distance between non-overlapping intervals
+dist = c.start - a.end if a.end <= c.start else a.start - c.end
+print(dist)
+
+# Merge overlapping intervals into one
+merged = Interval(a.chrom, min(a.start, b.start), max(a.end, b.end))
+# Interval(chrom='chr1', start=100, end=250)
+
+# Intersection
+common = Interval(a.chrom, max(a.start, b.start), min(a.end, b.end))
+# Interval(chrom='chr1', start=150, end=200)
+```
+
+*Bioconductor*
+
+```r
+suppressPackageStartupMessages(library(GenomicRanges))
+
+# GRanges starts at 1 and includes the end: BED 100-200 is 101-200
+a <- GRanges("chr1", IRanges(101, 200))
+b <- GRanges("chr1", IRanges(151, 250))
+c <- GRanges("chr1", IRanges(301, 400))
+
+# Overlap test
+print(overlapsAny(a, b))
+print(overlapsAny(a, c))
+
+# Containment
+outer <- GRanges("chr1", IRanges(101, 500))
+print(c %within% outer)
+
+# Distance between non-overlapping intervals: the bases between them
+dist <- distance(a, c)
+print(dist)
+
+# Merge overlapping intervals into one
+merged <- reduce(c(a, b))
+# chr1 101-250, which is BED 100-250
+
+# Intersection
+common <- pintersect(a, b)
+# chr1 151-200, which is BED 150-200
+```
+
+</details>
+<!-- /block-equivalents -->
 
 ### When two files name chromosomes differently
 
@@ -142,6 +256,54 @@ println("Mean segment depth over target: " + str(mean(col(cov, "depth"))))
 println("Segments >= 2x: " + str(cov |> filter(|row| row.depth >= 2) |> len()))
 ```
 
+<!-- block-equivalents: book-ch10-coverage -->
+<details>
+<summary>The same in Python and Bioconductor, verified to print the same (<a href="https://github.com/oriclabs/biolang/blob/main/benchmarks/correctness/results/blocks.md">results</a>)</summary>
+
+*Python*
+
+```python
+from statistics import fmean
+
+# BED-style reads: 0-based start, end excluded
+aligned_reads = [("chr17", 43044000, 43044400), ("chr17", 43044200, 43044600), ("chr17", 43044800, 43045200)]
+target = ("chr17", 43044000, 43045000)
+
+# Coverage as bedtools genomecov -bg reports it: runs of equal depth,
+# leaving out the runs no read covers
+edges = sorted({p for _, s, e in aligned_reads for p in (s, e)})
+cov = []
+for start, end in zip(edges, edges[1:]):
+    depth = sum(1 for _, s, e in aligned_reads if s <= start and end <= e)
+    if depth > 0:
+        cov.append(("chr17", start, end, depth))
+
+cov = [row for row in cov if row[0] == target[0] and row[1] < target[2] and row[2] > target[1]]
+print("Mean segment depth over target: " + str(fmean(row[3] for row in cov)))
+print("Segments >= 2x: " + str(len([row for row in cov if row[3] >= 2])))
+```
+
+*Bioconductor*
+
+```r
+suppressPackageStartupMessages(library(GenomicRanges))
+
+# GRanges starts at 1 and includes the end: BED 43044000-43044400 is 43044001-43044400
+aligned_reads <- GRanges("chr17", IRanges(c(43044001, 43044201, 43044801), c(43044400, 43044600, 43045200)))
+target <- GRanges("chr17", IRanges(43044001, 43045000))
+
+# coverage() gives runs of equal depth; keep the covered ones, as BioLang does
+runs <- as(coverage(aligned_reads), "GRanges")
+cov <- runs[runs$score > 0]
+
+cov <- subsetByOverlaps(cov, target)
+print(paste0("Mean segment depth over target: ", mean(cov$score)))
+print(paste0("Segments >= 2x: ", sum(cov$score >= 2)))
+```
+
+</details>
+<!-- /block-equivalents -->
+
 ## Variants
 
 A variant represents a difference from the reference genome. Create one with
@@ -167,6 +329,57 @@ println(is_transversion(v))  # true
 println(variant_type(v))     # "Snp"
 ```
 
+<!-- block-equivalents: book-ch10-classify-variant -->
+<details>
+<summary>The same in Python and Bioconductor, verified to print the same (<a href="https://github.com/oriclabs/biolang/blob/main/benchmarks/correctness/results/blocks.md">results</a>)</summary>
+
+*Python*
+
+```python
+PURINES = set("AG")
+
+
+def is_snp(ref, alt):
+    return len(ref) == 1 and len(alt) == 1
+
+
+def is_indel(ref, alt):
+    return len(ref) != len(alt)
+
+
+def is_transition(ref, alt):
+    # purine <-> purine or pyrimidine <-> pyrimidine
+    return is_snp(ref, alt) and (ref in PURINES) == (alt in PURINES)
+
+
+ref, alt = "T", "A"
+
+print(is_snp(ref, alt))  # Python writes True for BioLang's true
+print(is_indel(ref, alt))
+print(is_transition(ref, alt))
+print(is_snp(ref, alt) and not is_transition(ref, alt))
+# BioLang names the classes Snp, Indel, Mnp
+print("Snp" if is_snp(ref, alt) else "Indel" if is_indel(ref, alt) else "Mnp")
+```
+
+*Bioconductor*
+
+```r
+suppressPackageStartupMessages(library(VariantAnnotation))
+
+v <- VRanges("chr7", IRanges(55181378, width = 1), ref = "T", alt = "A")
+
+print(as.logical(isSNV(v)))
+print(as.logical(isIndel(v)))
+print(isTransition(v))
+print(as.logical(isSNV(v)) & !isTransition(v))
+# BioLang names the classes Snp, Indel, Mnp
+print(if (as.logical(isSNV(v))) "Snp" else if (as.logical(isIndel(v))) "Indel" else "Mnp")
+```
+
+</details>
+<!-- /block-equivalents -->
+
 The full classification set:
 
 ```biolang
@@ -190,6 +403,61 @@ for v in examples {
 }
 ```
 
+<!-- block-equivalents: book-ch10-classification-set -->
+<details>
+<summary>The same in Python and Bioconductor, verified to print the same (<a href="https://github.com/oriclabs/biolang/blob/main/benchmarks/correctness/results/blocks.md">results</a>)</summary>
+
+*Python*
+
+```python
+PURINES = set("AG")
+
+examples = [
+    ("chr1", 100, "A", "G"),      # transition (purine to purine)
+    ("chr1", 200, "A", "T"),      # transversion
+    ("chr1", 300, "ACG", "A"),    # deletion
+    ("chr1", 400, "A", "ATCG"),   # insertion
+    ("chr1", 500, "ACG", "TGA"),  # MNP (multi-nucleotide polymorphism)
+]
+
+for chrom, pos, ref, alt in examples:
+    snp = len(ref) == 1 and len(alt) == 1
+    indel = len(ref) != len(alt)
+    if snp and (ref in PURINES) == (alt in PURINES):
+        detail = "transition"
+    elif snp:
+        detail = "transversion"
+    elif indel:
+        detail = "indel (" + str(abs(len(alt) - len(ref))) + "bp)"
+    else:
+        detail = "Mnp"  # BioLang's variant_type name for an MNP
+    print(chrom + ":" + str(pos) + " " + ref + ">" + alt + " => " + detail)
+```
+
+*Bioconductor*
+
+```r
+suppressPackageStartupMessages(library(VariantAnnotation))
+
+ref <- c("A", "A", "ACG", "A", "ACG")
+alt <- c("G", "T", "A", "ATCG", "TGA")
+examples <- VRanges("chr1", IRanges(c(100, 200, 300, 400, 500), width = nchar(ref)), ref = ref, alt = alt)
+
+snv <- as.logical(isSNV(examples))
+indel <- as.logical(isIndel(examples))
+transition <- isTransition(examples)
+for (i in seq_along(examples)) {
+  detail <- if (snv[i] && transition[i]) "transition"
+    else if (snv[i]) "transversion"
+    else if (indel[i]) paste0("indel (", abs(nchar(alt[i]) - nchar(ref[i])), "bp)")
+    else "Mnp"  # BioLang's variant_type name for an MNP
+  cat("chr1:", start(examples)[i], " ", ref[i], ">", alt[i], " => ", detail, "\n", sep = "")
+}
+```
+
+</details>
+<!-- /block-equivalents -->
+
 ### Genotype Queries
 
 When a variant carries genotype information (from a VCF), query zygosity.
@@ -208,7 +476,7 @@ println("Homozygous alt calls: " + str(len(hom_alt)))
 
 # Allele balance for heterozygous calls
 let allele_balances = het_snps |> map(|v| {
-    let info = parse_info(v.info_str)
+    let info = v.info
     let ad = info?.AD ?? [0, 0]
     let total = ad |> reduce(0, |a, b| a + b)
     if total > 0 { ad[1] / total } else { 0.0 }
@@ -216,6 +484,89 @@ let allele_balances = het_snps |> map(|v| {
 
 println("Median allele balance (het): " + str(round(median(allele_balances), 3)))
 ```
+
+<!-- block-equivalents: book-ch10-genotype-queries -->
+<details>
+<summary>The same in Python and Bioconductor, verified to print the same (<a href="https://github.com/oriclabs/biolang/blob/main/benchmarks/correctness/results/blocks.md">results</a>)</summary>
+
+*Python*
+
+```python
+# The example files, from biolang.dev, unless they are already here.
+import os, urllib.request
+os.makedirs("data", exist_ok=True)
+for name in ["variants.vcf"]:
+    if not os.path.exists(f"data/{name}"):
+        request = urllib.request.Request(f"https://biolang.dev/books/data/{name}", headers={"User-Agent": "biolang-docs"})
+        with urllib.request.urlopen(request) as response, open(f"data/{name}", "wb") as out:
+            out.write(response.read())
+
+from statistics import median
+
+# BioPython has no VCF reader; read the columns directly
+with open("data/variants.vcf") as f:
+    variants = [line.rstrip("\n").split("\t") for line in f if not line.startswith("#")]
+
+# columns: CHROM POS ID REF ALT QUAL FILTER INFO FORMAT SAMPLE; GT is the first FORMAT field
+def genotype(v):
+    return v[9].split(":")[0].replace("|", "/")
+
+
+het_snps = [v for v in variants if len(v[3]) == 1 and len(v[4]) == 1 and genotype(v) in ("0/1", "1/0")]
+hom_alt = [v for v in variants if genotype(v) == "1/1"]
+
+print("Heterozygous SNPs: " + str(len(het_snps)))
+print("Homozygous alt calls: " + str(len(hom_alt)))
+
+# Allele balance for heterozygous calls, from an AD key in INFO
+allele_balances = []
+for v in het_snps:
+    info = dict(kv.split("=", 1) for kv in v[7].split(";") if "=" in kv)
+    ad = [int(x) for x in info["AD"].split(",")] if "AD" in info else [0, 0]
+    total = sum(ad)
+    allele_balances.append(ad[1] / total if total > 0 else 0.0)
+
+print("Median allele balance (het): " + str(round(float(median(allele_balances)), 3)))
+```
+
+*Bioconductor*
+
+```r
+# The example files, from biolang.dev, unless they are already here.
+dir.create("data", showWarnings = FALSE)
+for (name in c("variants.vcf")) {
+  if (!file.exists(file.path("data", name))) {
+    download.file(paste0("https://biolang.dev/books/data/", name), file.path("data", name), mode = "wb", quiet = TRUE)
+  }
+}
+
+suppressPackageStartupMessages(library(VariantAnnotation))
+
+# Numbers written the way BioLang prints them (a whole float keeps ".0")
+num <- function(x) if (x == trunc(x)) sprintf("%.1f", x) else format(x, digits = 15)
+
+variants <- readVcf("data/variants.vcf")
+gt <- sub("|", "/", geno(variants)$GT[, 1], fixed = TRUE)
+
+het_snps <- variants[isSNV(variants) & gt %in% c("0/1", "1/0")]
+hom_alt <- variants[gt == "1/1"]
+
+print(paste0("Heterozygous SNPs: ", length(het_snps)))
+print(paste0("Homozygous alt calls: ", length(hom_alt)))
+
+# Allele balance for heterozygous calls, from an AD key in INFO
+ad_info <- if ("AD" %in% names(info(het_snps))) info(het_snps)$AD else NULL
+allele_balances <- sapply(seq_along(het_snps), function(i) {
+  ad <- if (is.null(ad_info)) c(0, 0) else as.numeric(ad_info[[i]])
+  total <- sum(ad)
+  if (total > 0) ad[2] / total else 0.0
+})
+
+print(paste0("Median allele balance (het): ", num(round(median(allele_balances), 3))))
+```
+
+</details>
+<!-- /block-equivalents -->
 
 ### parse_vcf_info
 
@@ -231,6 +582,54 @@ println(info.AF)       # 0.48
 println(info.CLNSIG)   # "Pathogenic"
 println(info.GENEINFO) # "BRCA1:672"
 ```
+
+<!-- block-equivalents: book-ch10-parse-info -->
+<details>
+<summary>The same in Python and R, verified to print the same (<a href="https://github.com/oriclabs/biolang/blob/main/benchmarks/correctness/results/blocks.md">results</a>)</summary>
+
+*Python*
+
+```python
+def parse_info(text):
+    """A VCF INFO string as a dict; numbers become int or float."""
+    out = {}
+    for item in text.split(";"):
+        key, _, value = item.partition("=")
+        for kind in (int, float):
+            try:
+                value = kind(value)
+                break
+            except ValueError:
+                pass
+        out[key] = value
+    return out
+
+
+info_str = "DP=42;MQ=60.0;AF=0.48;CLNSIG=Pathogenic;GENEINFO=BRCA1:672"
+info = parse_info(info_str)
+
+print(info["DP"])
+print(info["AF"])
+print(info["CLNSIG"])
+print(info["GENEINFO"])
+```
+
+*R*
+
+```r
+info_str <- "DP=42;MQ=60.0;AF=0.48;CLNSIG=Pathogenic;GENEINFO=BRCA1:672"
+pairs <- strsplit(strsplit(info_str, ";")[[1]], "=")
+# type.convert makes numbers of the numeric values
+info <- setNames(lapply(pairs, function(p) type.convert(p[2], as.is = TRUE)), sapply(pairs, `[`, 1))
+
+print(info$DP)
+print(info$AF)
+print(info$CLNSIG)
+print(info$GENEINFO)
+```
+
+</details>
+<!-- /block-equivalents -->
 
 ## Example: Find Genes Overlapping with ChIP-seq Peaks
 

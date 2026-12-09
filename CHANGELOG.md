@@ -45,12 +45,12 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   does, and the generator fills them as a labelled code block per language,
   which also reads well in the PDF.
 - **The guides' own examples have Python and R tabs where they were run and
-  matched.** `benchmarks/correctness/blocks/` holds 130 examples from the
+  matched.** `benchmarks/correctness/blocks/` holds 201 examples from the
   sequences, formats, k-mers, motifs, alignment, intervals, population and
   statistics guides, the core, string, collections, tables, text,
   epidemiology and math builtins pages, the hello-genomics, FASTQ,
-  streaming and enrichment tutorials, and the patterns and performance
-  cookbooks, each with a BioPython/SciPy and a Bioconductor/R version.
+  streaming and enrichment tutorials, the patterns and performance
+  cookbooks, and 71 from the language book's chapters, each with a BioPython/SciPy and a Bioconductor/R version.
   `blocks/run_blocks.py` runs all three and compares every `# =>` value and
   every printed line; the generator wraps the page's block in tabs only when
   both matched, and `check-generated.mjs` fails if a page's block was edited
@@ -101,6 +101,42 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `cor.test(method = "kendall", exact = FALSE)` gives 0.7379 and 0.0770. It now
   reports tau-b with the tie-corrected variance. Results without ties are
   unchanged, and so is the exact p-value, which already refused ties.
+- **The tap pipe `|>>` runs what it is given.** `xs |>> |v| println(len(v))`
+  never called the lambda, `xs |>> each |v| ...` failed with an ArityError,
+  and `xs |>> println()` printed a blank line: the right side was evaluated
+  on its own and its result called, with any error thrown away. It now
+  applies like `|>` (the value goes in first, or `_` stands for it) and
+  passes the value on; an error in it stops the pipeline. A lambda after
+  `|>>` ends at the next pipe, so the pipeline carries on after the tap.
+- **A trailing lambda ends at a pipe on the next line.** In
+  `xs |> sort_by |a, b| b - a` followed by a line `|> map |x| x * 10`, the
+  `map` became part of the `sort_by` lambda. A pipe on the same line still
+  belongs to the lambda.
+- **`flat_map` adds the rows of a table its function returns,** as it adds
+  a list's items; the table itself was added as one item.
+- **`collect()` takes a Set,** as the hint on `map` over a Set says to.
+- **`++` joins two tables** as `concat` does, instead of an error saying
+  Table and Table do not match.
+- **`trim_quality` takes a FASTQ record's quality string** with a threshold
+  and returns the trimmed string, as `mean_phred` already took it. A string
+  was always read as the three-argument file form.
+- **`nfcore_releases` lists every release.** It read GitHub's first page of
+  30, so rnaseq's history stopped at 3.8.1.
+- **`nf_to_bl` and `galaxy_to_bl` write BioLang that runs.** The pipeline
+  had no name, stages were not `stage name -> ...`, parameters lacked
+  `let`, and a `"` in an input or output ended its string. Each stage is
+  now a record of its tool, container, inputs, outputs and command.
+- **`wilcoxon` runs the exact test it chooses.** It picks R's exact test for
+  untied groups of under 50 each, but the exact test refused more than 50
+  observations in all, so two groups of 30 were an error. It now takes what
+  R takes; for 30 and 45 a group its p-values match R's to 12 digits.
+- **`index_of` finds an item in a list,** as the reference says; it took
+  only text. Both forms give -1 when there is no match.
+- **`count_by` on records says when no record has the field,** as it
+  already did for a table, instead of counting everything under nil.
+- **`kmer_count` lists k-mers with the same count alphabetically.** Ties came
+  out in hash-map order, which changed between runs; a top-N count also
+  chose which tied k-mers to keep at random.
 
 ## [1.9.0] - 2026-12-10
 

@@ -107,6 +107,43 @@ let temp   = tm(primer)
 println("Primer Tm = " + str(temp) + "C, reverse complement = " + str(rc))
 ```
 
+<!-- block-equivalents: book-builtins-tm -->
+<details>
+<summary>The same in BioPython and Bioconductor, verified to print the same (<a href="https://github.com/oriclabs/biolang/blob/main/benchmarks/correctness/results/blocks.md">results</a>)</summary>
+
+*BioPython*
+
+```python
+from Bio.Seq import Seq
+from Bio.SeqUtils import MeltingTemp
+
+# Example: quick primer analysis
+primer = Seq("ATCGATCGATCG")
+rc = primer.reverse_complement()
+# tm() uses the Wallace rule, 2(A+T) + 4(G+C), up to 14 bases
+temp = MeltingTemp.Tm_Wallace(primer)
+print("Primer Tm = " + str(temp) + "C, reverse complement = " + str(rc))
+```
+
+*Bioconductor*
+
+```r
+library(Biostrings)
+
+# Example: quick primer analysis
+primer <- DNAString("ATCGATCGATCG")
+rc <- reverseComplement(primer)
+# tm() uses the Wallace rule, 2(A+T) + 4(G+C), up to 14 bases
+at <- letterFrequency(primer, "AT")[[1]]
+gc <- letterFrequency(primer, "GC")[[1]]
+temp <- 2 * at + 4 * gc
+# BioLang writes a whole float with ".0"
+print(paste0("Primer Tm = ", sprintf("%.1f", temp), "C, reverse complement = ", as.character(rc)))
+```
+
+</details>
+<!-- /block-equivalents -->
+
 ---
 
 ## Collection Operations
@@ -122,7 +159,7 @@ General-purpose operations on lists, records, and sets.
 | `flatten(nested) -> List` | Flatten one level of nesting |
 | `reverse(list) -> List` | Reverse element order |
 | `contains(coll, item) -> Bool` | True if `item` is present |
-| `index_of(list, item) -> Int \| Nil` | First index of `item`, or nil |
+| `index_of(list, item) -> Int` | First index of `item` in a list (or of a substring in a string), or -1 |
 | `last(list) -> Any` | Last element |
 | `first(list) -> Any` | First element |
 | `head(list, n) -> List` | First `n` elements |
@@ -231,8 +268,11 @@ read_tsv("variants.tsv")
 
 ## Bio File I/O
 
-Read and write standard bioinformatics file formats. Readers return lazy
-streams that integrate with pipes; writers flush on completion.
+Read and write standard bioinformatics file formats. The `read_` functions
+load the whole file into a table or list. For files too large for memory,
+`fastq()`, `fasta()`, `vcf()`, `bam()`, `bed()` and `gff()` return lazy
+streams instead (see Streams & Scale). Writers given a path ending in `.gz`
+or `.bgz` write BGZF-compressed output.
 
 | Builtin | Description |
 |---|---|
@@ -272,9 +312,9 @@ Interval arithmetic for coordinate-based genomic analysis. Intervals carry
 | `query_overlaps(tree, chrom, start, end) -> Table` | Rows overlapping a half-open query range |
 | `count_overlaps(tree, chrom, start, end) -> Int` | Number of rows overlapping a query range |
 | `coverage(tree) -> Table` | Coverage segments with `chrom`, `start`, `end`, and `depth` |
-| `merge_intervals(intervals, dist?) -> List[Interval]` | Merge overlapping or nearby intervals |
-| `intersect(a, b) -> List[Interval]` | Pairwise intersection of two interval sets |
-| `subtract(a, b) -> List[Interval]` | Regions in `a` not covered by `b` |
+| `merge_intervals(tbl) -> Table` | Merge overlapping intervals of a table with `chrom`, `start` and `end` columns |
+| `intersect(a, b) -> Table` | The rows of table `a` whose interval overlaps any interval in table `b` |
+| `subtract(a, b) -> Table` | The rows of table `a` whose interval overlaps no interval in table `b` |
 
 ```biolang
 # Example: find promoter-peak overlaps
@@ -299,7 +339,7 @@ Builtins for working with genetic variant records. Variant objects carry
 | `is_indel(v) -> Bool` | True if insertion or deletion |
 | `is_transition(v) -> Bool` | True if purine-purine or pyrimidine-pyrimidine substitution |
 | `is_transversion(v) -> Bool` | True if purine-pyrimidine substitution |
-| `variant_type(v) -> Str` | Classification string: "snp", "ins", "del", "mnv", "complex" |
+| `variant_type(v) -> Str` | Classification string: "Snp", "Indel", "Mnp" or "Other" |
 | `is_het(v) -> Bool` | True if the first sample's genotype is heterozygous |
 | `is_hom_ref(v) -> Bool` | True if the first sample's genotype is homozygous reference |
 | `is_hom_alt(v) -> Bool` | True if the first sample's genotype is homozygous alternate |
@@ -316,6 +356,101 @@ let snp_count = if len(snp_rows) > 0 { snp_rows[0].count } else { 0 }
 println(summary)
 println("Ti/Tv = " + str(titv_ratio(vars)) + ", SNPs = " + str(snp_count))
 ```
+
+<!-- block-equivalents: book-builtins-titv -->
+<details>
+<summary>The same in Python and R, verified to print the same (<a href="https://github.com/oriclabs/biolang/blob/main/benchmarks/correctness/results/blocks.md">results</a>)</summary>
+
+*Python*
+
+```python
+# The example files, from biolang.dev, unless they are already here.
+import os, urllib.request
+os.makedirs("data", exist_ok=True)
+for name in ["variants.vcf"]:
+    if not os.path.exists(f"data/{name}"):
+        request = urllib.request.Request(f"https://biolang.dev/books/data/{name}", headers={"User-Agent": "biolang-docs"})
+        with urllib.request.urlopen(request) as response, open(f"data/{name}", "wb") as out:
+            out.write(response.read())
+
+# Example: compute Ti/Tv ratio for a VCF
+def read_vcf(path):
+    rows = []
+    for line in open(path):
+        if line.startswith("#"):
+            continue
+        f = line.rstrip("\n").split("\t")
+        rows.append({"chrom": f[0], "pos": int(f[1]), "ref": f[3], "alt": f[4],
+                     "qual": float(f[5]), "filter": f[6]})
+    return rows
+
+
+def kind(v):
+    if len(v["ref"]) == 1 and len(v["alt"]) == 1:
+        return "SNP"
+    if len(v["ref"]) < len(v["alt"]):
+        return "insertion"
+    if len(v["ref"]) > len(v["alt"]):
+        return "deletion"
+    return "MNV"
+
+
+# vcf_filter(variants, 30) keeps QUAL >= 30 (the FILTER column only with pass_only)
+vars_ = [v for v in read_vcf("data/variants.vcf") if v["qual"] >= 30]
+# variant_summary: a row per kind present, in the order SNP, insertion, deletion, MNV
+summary = [{"type_": k, "count": n} for k in ("SNP", "insertion", "deletion", "MNV")
+           if (n := sum(1 for v in vars_ if kind(v) == k))]
+snp_rows = [row for row in summary if row["type_"] == "SNP"]
+snp_count = snp_rows[0]["count"] if snp_rows else 0
+print(summary)
+
+purines = {"A", "G"}
+snps = [v for v in vars_ if kind(v) == "SNP"]
+ti = sum(1 for v in snps if ({v["ref"], v["alt"]} <= purines) or not ({v["ref"], v["alt"]} & purines))
+tv = len(snps) - ti
+print("Ti/Tv = " + str(ti / tv) + ", SNPs = " + str(snp_count))
+```
+
+*R*
+
+```r
+# The example files, from biolang.dev, unless they are already here.
+dir.create("data", showWarnings = FALSE)
+for (name in c("variants.vcf")) {
+  if (!file.exists(file.path("data", name))) {
+    download.file(paste0("https://biolang.dev/books/data/", name), file.path("data", name), mode = "wb", quiet = TRUE)
+  }
+}
+
+# Example: compute Ti/Tv ratio for a VCF
+lines <- readLines("data/variants.vcf")
+f <- do.call(rbind, strsplit(lines[!startsWith(lines, "#")], "\t"))
+vcf <- data.frame(ref = f[, 4], alt = f[, 5], qual = as.numeric(f[, 6]))
+
+kind <- ifelse(nchar(vcf$ref) == 1 & nchar(vcf$alt) == 1, "SNP",
+          ifelse(nchar(vcf$ref) < nchar(vcf$alt), "insertion",
+            ifelse(nchar(vcf$ref) > nchar(vcf$alt), "deletion", "MNV")))
+
+# vcf_filter(variants, 30) keeps QUAL >= 30 (the FILTER column only with pass_only)
+keep <- vcf$qual >= 30
+vars <- vcf[keep, ]
+kind <- kind[keep]
+# variant_summary: a row per kind present, in the order SNP, insertion, deletion, MNV
+counts <- table(factor(kind, levels = c("SNP", "insertion", "deletion", "MNV")))
+summary <- data.frame(type_ = names(counts), count = as.integer(counts))[counts > 0, ]
+snp_count <- if (any(summary$type_ == "SNP")) summary$count[summary$type_ == "SNP"] else 0
+print(summary)
+
+snps <- vars[kind == "SNP", ]
+purine <- function(b) b %in% c("A", "G")
+ti <- sum(purine(snps$ref) == purine(snps$alt))
+tv <- nrow(snps) - ti
+# BioLang writes a whole float with ".0"
+print(paste0("Ti/Tv = ", sprintf("%.1f", ti / tv), ", SNPs = ", snp_count))
+```
+
+</details>
+<!-- /block-equivalents -->
 
 ---
 
@@ -371,9 +506,9 @@ numerical biology.
 | `mat_mul(a, b) -> Matrix` | Matrix multiplication |
 | `determinant(m) -> Float` | Determinant of a square matrix |
 | `inverse(m) -> Matrix` | Matrix inverse |
-| `eigenvalues(m) -> List[Float]` | Eigenvalues of a square matrix |
-| `svd(m) -> Record` | Singular value decomposition; returns `{u, s, vt}` |
-| `solve(a, b) -> Matrix` | Solve the linear system Ax = b |
+| `eigenvalues(m) -> Record` | Eigenvalues of a symmetric matrix, largest first, as `{values, vectors}`; the eigenvectors are the columns of `vectors` |
+| `svd(m) -> Record` | Singular value decomposition; returns `{u, d, vt}`, `d` the singular values |
+| `solve(a, b) -> List[Float]` | Solve the linear system Ax = b |
 | `trace(m) -> Float` | Sum of diagonal elements |
 | `norm(m, p?) -> Float` | Matrix or vector norm (default: Frobenius / L2) |
 | `rank(m) -> Int` | Numerical rank |
@@ -385,10 +520,10 @@ numerical biology.
 
 ```biolang
 # Example: PCA on a gene expression matrix
-let expr = read_tsv("examples/sample-data/counts.tsv") |> table()
-let m    = matrix(expr |> select("gene_a", "gene_b", "gene_c"))
+let expr = read_tsv("data/counts.tsv")
+let m    = matrix_from_table(expr, ["ctrl_1", "ctrl_2", "treat_1"])
 let decomp = svd(m)
-println("Top 3 singular values: " + str(head(decomp.s, 3)))
+println("Top 3 singular values: " + str(head(decomp.d, 3)))
 ```
 
 ---
@@ -424,6 +559,36 @@ let lfc = log2(treatment / control)
 println("Log2 fold-change = " + str(lfc))
 ```
 
+<!-- block-equivalents: book-builtins-log2 -->
+<details>
+<summary>The same in Python and R, verified to print the same (<a href="https://github.com/oriclabs/biolang/blob/main/benchmarks/correctness/results/blocks.md">results</a>)</summary>
+
+*Python*
+
+```python
+import math
+
+# Example: log2 fold-change between conditions
+control = 12.5
+treatment = 50.0
+lfc = math.log2(treatment / control)
+print("Log2 fold-change = " + str(lfc))
+```
+
+*R*
+
+```r
+# Example: log2 fold-change between conditions
+control <- 12.5
+treatment <- 50.0
+lfc <- log2(treatment / control)
+# BioLang writes a whole float with ".0"
+print(paste0("Log2 fold-change = ", sprintf("%.1f", lfc)))
+```
+
+</details>
+<!-- /block-equivalents -->
+
 ---
 
 ## String Operations
@@ -456,6 +621,43 @@ println(f"GC: {gc_content(dna\"ATGC\"):.3f}")
 println(f"\{acc\} is {acc}")    # {acc} is P12345
 println(f"read_{7:03}")         # read_007
 ```
+
+<!-- block-equivalents: book-builtins-fstrings -->
+<details>
+<summary>The same in BioPython and Bioconductor, verified to print the same (<a href="https://github.com/oriclabs/biolang/blob/main/benchmarks/correctness/results/blocks.md">results</a>)</summary>
+
+*BioPython*
+
+```python
+from Bio.Seq import Seq
+from Bio.SeqUtils import gc_fraction
+
+# Example: parse a FASTA header
+header = ">sp|P12345|MYG_HUMAN Myoglobin OS=Homo sapiens"
+acc = header.split("|")[1]
+print(f"Accession: {acc}")
+print(f"GC: {gc_fraction(Seq('ATGC')):.3f}")
+print(f"{{acc}} is {acc}")    # {acc} is P12345
+print(f"read_{7:03}")         # read_007
+```
+
+*Bioconductor*
+
+```r
+library(Biostrings)
+
+# Example: parse a FASTA header
+header <- ">sp|P12345|MYG_HUMAN Myoglobin OS=Homo sapiens"
+# R counts from 1: BioLang's [1] is the second field
+acc <- strsplit(header, "|", fixed = TRUE)[[1]][2]
+print(sprintf("Accession: %s", acc))
+print(sprintf("GC: %.3f", letterFrequency(DNAString("ATGC"), "GC", as.prob = TRUE)[[1]]))
+print(sprintf("{acc} is %s", acc))
+print(sprintf("read_%03d", 7L))
+```
+
+</details>
+<!-- /block-equivalents -->
 
 ---
 
@@ -490,6 +692,80 @@ if is_dna(seq) then
 else if is_protein(seq) then
   println("Protein, length = " + str(len(seq)))
 ```
+
+<!-- block-equivalents: book-builtins-route -->
+<details>
+<summary>The same in BioPython and Bioconductor, verified to print the same (<a href="https://github.com/oriclabs/biolang/blob/main/benchmarks/correctness/results/blocks.md">results</a>)</summary>
+
+*BioPython*
+
+```python
+# The example files, from biolang.dev, unless they are already here.
+import os, urllib.request
+os.makedirs("data", exist_ok=True)
+for name in ["sequences.fasta"]:
+    if not os.path.exists(f"data/{name}"):
+        request = urllib.request.Request(f"https://biolang.dev/books/data/{name}", headers={"User-Agent": "biolang-docs"})
+        with urllib.request.urlopen(request) as response, open(f"data/{name}", "wb") as out:
+            out.write(response.read())
+
+from Bio import SeqIO
+from Bio.SeqUtils import gc_fraction
+
+
+# BioPython's Seq carries no alphabet, so tell the kind from the letters
+def molecule_type(s):
+    letters = set(str(s).upper())
+    if letters <= set("ACGTN"):
+        return "DNA"
+    if letters <= set("ACGUN"):
+        return "RNA"
+    return "Protein"
+
+
+# Example: route processing based on sequence type
+seq = next(SeqIO.parse("data/sequences.fasta", "fasta")).seq
+if molecule_type(seq) == "DNA":
+    print("DNA, GC = " + str(gc_fraction(seq)))
+elif molecule_type(seq) == "Protein":
+    print("Protein, length = " + str(len(seq)))
+```
+
+*Bioconductor*
+
+```r
+# The example files, from biolang.dev, unless they are already here.
+dir.create("data", showWarnings = FALSE)
+for (name in c("sequences.fasta")) {
+  if (!file.exists(file.path("data", name))) {
+    download.file(paste0("https://biolang.dev/books/data/", name), file.path("data", name), mode = "wb", quiet = TRUE)
+  }
+}
+
+library(Biostrings)
+
+# A number written as BioLang and Python write it: the shortest digits that
+# read back as the same double
+num <- function(x) {
+  if (x == trunc(x)) return(sprintf("%.1f", x))
+  for (d in 15:17) {
+    s <- sprintf("%.*g", d, x)
+    if (as.numeric(s) == x) return(s)
+  }
+}
+
+# Example: route processing based on sequence type; readDNAStringSet reads
+# DNA, readAAStringSet would read protein
+seq <- readDNAStringSet("data/sequences.fasta")[[1]]
+if (is(seq, "DNAString")) {
+  cat("DNA, GC = ", num(letterFrequency(seq, "GC", as.prob = TRUE)[[1]]), "\n", sep = "")
+} else if (is(seq, "AAString")) {
+  cat("Protein, length = ", length(seq), "\n", sep = "")
+}
+```
+
+</details>
+<!-- /block-equivalents -->
 
 ---
 
@@ -839,6 +1115,48 @@ get the size needed, or the size to get the power. `alpha` defaults to 0.05
 let trial = power_survival(0.7, {power: 0.8, p_event: [0.25, 0.35]})
 println(f"{trial.events} events: {trial.n_treatment} + {trial.n_control} patients")
 ```
+
+<!-- block-equivalents: book-builtins-power-survival -->
+<details>
+<summary>The same in Python and R, verified to print the same (<a href="https://github.com/oriclabs/biolang/blob/main/benchmarks/correctness/results/blocks.md">results</a>)</summary>
+
+*Python*
+
+```python
+import math
+from scipy.stats import norm
+
+# Schoenfeld: events needed for a log-rank test of hazard ratio 0.7, two-sided
+# alpha 0.05, power 0.8, 1:1 allocation
+hr, alpha, power = 0.7, 0.05, 0.8
+p_treatment, p_control = 0.25, 0.35
+z = norm.ppf(1 - alpha / 2) + norm.ppf(power)
+events_raw = z ** 2 * (1 + 1) ** 2 / math.log(hr) ** 2
+events = math.ceil(events_raw)
+# Subjects per arm: the events over the arms' event probabilities
+n_treatment = math.ceil(events_raw / (p_treatment + p_control))
+n_control = math.ceil(events_raw / (p_treatment + p_control))
+print(f"{events} events: {n_treatment} + {n_control} patients")
+```
+
+*R*
+
+```r
+# Schoenfeld: events needed for a log-rank test of hazard ratio 0.7, two-sided
+# alpha 0.05, power 0.8, 1:1 allocation
+hr <- 0.7; alpha <- 0.05; power <- 0.8
+p_treatment <- 0.25; p_control <- 0.35
+z <- qnorm(1 - alpha / 2) + qnorm(power)
+events_raw <- z^2 * (1 + 1)^2 / log(hr)^2
+events <- ceiling(events_raw)
+# Subjects per arm: the events over the arms' event probabilities
+n_treatment <- ceiling(events_raw / (p_treatment + p_control))
+n_control <- ceiling(events_raw / (p_treatment + p_control))
+print(sprintf("%d events: %d + %d patients", events, n_treatment, n_control))
+```
+
+</details>
+<!-- /block-equivalents -->
 
 ### Robust summaries
 

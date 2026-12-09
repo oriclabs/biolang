@@ -5,11 +5,19 @@ use std::fmt;
 pub struct Token {
     pub kind: TokenKind,
     pub span: Span,
+    /// A pipe that began a line. The newline before it is removed, so that
+    /// the pipeline reads as one expression; this keeps the fact that it was
+    /// there, which ends a trailing lambda (`|> map |x| x * 2`) before it.
+    pub starts_line: bool,
 }
 
 impl Token {
     pub fn new(kind: TokenKind, span: Span) -> Self {
-        Self { kind, span }
+        Self {
+            kind,
+            span,
+            starts_line: false,
+        }
     }
 }
 

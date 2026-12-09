@@ -1,0 +1,62 @@
+# Python and R beside the BioLang blocks of the language book's chapter on
+# error handling. Checked by run_blocks.py.
+
+@page books/language/src/ch08-error-handling.md
+=== book-ch08-propagate-error
+--- biolang
+fn load_reference(path) {
+    guard file_exists(path) else {
+        error("Reference file not found: " + path)
+    }
+    let records = read_fasta(path)
+    guard len(records) > 0 else {
+        error("Reference file is empty: " + path)
+    }
+    records
+}
+
+# Caller decides how to handle it
+try {
+    let ref_seqs = load_reference("hg38.fa")
+    run_alignment(reads, ref_seqs)
+} catch e {
+    println("Pipeline aborted: " + e)
+}
+--- python
+import os
+
+from Bio import SeqIO
+
+
+def load_reference(path):
+    if not os.path.exists(path):
+        raise FileNotFoundError("Reference file not found: " + path)
+    records = list(SeqIO.parse(path, "fasta"))
+    if not records:
+        raise ValueError("Reference file is empty: " + path)
+    return records
+
+
+# Caller decides how to handle it; str(e) is the message, like BioLang's e
+try:
+    ref_seqs = load_reference("hg38.fa")
+    run_alignment(reads, ref_seqs)  # noqa: F821 - never reached here
+except Exception as e:
+    print("Pipeline aborted: " + str(e))
+--- r
+library(Biostrings)
+
+load_reference <- function(path) {
+  if (!file.exists(path)) stop("Reference file not found: ", path)
+  records <- readDNAStringSet(path)
+  if (length(records) == 0) stop("Reference file is empty: ", path)
+  records
+}
+
+# Caller decides how to handle it; conditionMessage(e) is the message, like BioLang's e
+tryCatch({
+  ref_seqs <- load_reference("hg38.fa")
+  run_alignment(reads, ref_seqs)
+}, error = function(e) {
+  cat("Pipeline aborted: ", conditionMessage(e), "\n", sep = "")
+})

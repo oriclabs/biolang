@@ -3627,7 +3627,7 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
     ("char_at", "char_at(str, index) → Str|Nil", "string"),
     (
         "index_of",
-        "index_of(str, sub) → Int (-1 if not found)",
+        "index_of(str, sub) or index_of(list, item) → Int (-1 if not found)",
         "string",
     ),
     ("str_repeat", "str_repeat(str, n) → Str", "string"),

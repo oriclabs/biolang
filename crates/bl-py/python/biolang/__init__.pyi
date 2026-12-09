@@ -2508,7 +2508,7 @@ def index_file(arg1: Any, arg2: Any = ..., /) -> Any:
     Registered BioLang builtin accepting 1 argument(s)."""
 
 def index_of(str: Any, sub: Any, /) -> Any:
-    """index_of(str, sub) → Int (-1 if not found)
+    """index_of(str, sub) or index_of(list, item) → Int (-1 if not found)
 
     BioLang string builtin."""
 

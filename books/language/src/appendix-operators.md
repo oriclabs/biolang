@@ -128,6 +128,7 @@ read_fastq("data/reads.fastq")
   |> filter(|r| mean_phred(r.quality) > 25)
   |>> |reads| println("After QC: " + str(len(reads)) + " reads")
   |> map(|r| {id: r.id, gc: gc_content(r.seq)})
+  |> table()
   |> write_tsv("gc_report.tsv")
 ```
 

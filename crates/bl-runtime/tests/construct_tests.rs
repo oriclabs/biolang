@@ -803,6 +803,155 @@ fn test_tap_pipe() {
     assert_eq!(result, Value::Int(42));
 }
 
+fn eval_message(code: &str) -> String {
+    let tokens = Lexer::new(code).tokenize().unwrap();
+    let ast = Parser::new(tokens).parse().unwrap();
+    let mut interp = Interpreter::new();
+    interp.run(&ast.program).unwrap_err().to_string()
+}
+
+#[test]
+fn test_tap_pipe_calls_a_lambda_and_carries_on() {
+    // The lambda runs with the piped value...
+    assert!(eval_message(r#"[1, 2] |>> |v| error(f"tapped {len(v)}")"#).contains("tapped 2"));
+    // ...and its body stops at the next pipe, so the pipeline goes on.
+    assert_eq!(
+        eval("[1, 2, 3] |>> |v| len(v) |> map(|x| x * 10) |> sum()"),
+        Value::Int(60)
+    );
+    // A trailing-lambda call gets the value as its first argument.
+    assert_eq!(eval("[1, 2, 3] |>> each |v| v |> len()"), Value::Int(3));
+}
+
+#[test]
+fn test_tap_pipe_inserts_the_value_like_a_pipe() {
+    let code = |n: i64| {
+        format!(
+            r#"fn check(xs, n) {{ if len(xs) != n {{ error("wrong length") }} }}
+[1, 2] |>> check({n}) |> len()"#
+        )
+    };
+    assert_eq!(eval(&code(2)), Value::Int(2));
+    // An error in the tap is not swallowed.
+    assert!(eval_message(&code(3)).contains("wrong length"));
+}
+
+#[test]
+fn test_tap_pipe_placeholder_is_the_piped_value() {
+    assert!(eval_message(r#"[1, 2, 3] |>> error(f"n = {len(_)}")"#).contains("n = 3"));
+}
+
+#[test]
+fn test_trailing_lambda_ends_at_a_pipe_on_the_next_line() {
+    let code = "[3, 1, 2]\n  |> sort_by |a, b| b - a\n  |> map |x| x * 10";
+    assert_eq!(
+        eval(code),
+        Value::List(vec![Value::Int(30), Value::Int(20), Value::Int(10)].into())
+    );
+    // A pipe on the same line is still part of the lambda.
+    assert_eq!(
+        eval("[[1, 2], [3]] |> map |x| x |> len()"),
+        Value::List(vec![Value::Int(2), Value::Int(1)].into())
+    );
+}
+
+#[test]
+fn test_flat_map_adds_the_rows_of_returned_tables() {
+    assert_eq!(
+        eval("[1, 2] |> flat_map(|i| table([{x: i}, {x: i}])) |> len()"),
+        Value::Int(4)
+    );
+}
+
+#[test]
+fn test_collect_turns_a_set_into_a_list() {
+    assert_eq!(eval(r#"set(["a"]) |> collect() |> len()"#), Value::Int(1));
+}
+
+#[test]
+fn test_concatenating_two_tables() {
+    assert_eq!(
+        eval("table([{x: 1}]) ++ table([{x: 2}]) |> nrow()"),
+        Value::Int(2)
+    );
+}
+
+#[test]
+fn test_trim_quality_takes_a_quality_string() {
+    assert_eq!(
+        // A 5-base window from the end: "III##" (mean 24.8) is the first to
+        // reach 20, so seven characters stay.
+        eval(r#"trim_quality("IIIII#####", 20)"#),
+        Value::Str("IIIII##".to_string())
+    );
+}
+
+#[test]
+fn test_wilcoxon_runs_the_exact_test_it_chooses() {
+    // 30 and 45 a group: R's exact test, which wilcoxon picks for groups
+    // under 50, refused more than 50 observations in all.
+    for (n, r_p) in [(30, 0.831500482872491), (45, 0.859783385323589)] {
+        let code = format!(
+            "let x = range(0, {n}) |> map(|i| float(i))\n\
+             let w = wilcoxon(x, x |> map(|v| v + 0.5))\n\
+             [w.method, w.p_value]"
+        );
+        let Value::List(result) = eval(&code) else {
+            panic!("not a list")
+        };
+        assert_eq!(result[0], Value::Str("mann_whitney_exact".into()));
+        let Value::Float(p) = result[1] else {
+            panic!("p is not a Float")
+        };
+        assert!((p - r_p).abs() < 1e-12, "n = {n}: {p} against R's {r_p}");
+    }
+}
+
+#[test]
+fn test_index_of_finds_an_item_in_a_list() {
+    assert_eq!(eval("index_of([1.0, 2.0, 3.0], 2.0)"), Value::Int(1));
+    assert_eq!(eval("index_of([1, 2], 9)"), Value::Int(-1));
+    assert_eq!(eval(r#"index_of("GATTACA", "TA")"#), Value::Int(3));
+}
+
+#[test]
+fn test_count_by_refuses_a_field_no_record_has() {
+    assert!(eval_message(r#"[{a: 1}] |> count_by("nope")"#).contains("nope"));
+    // A record that only lacks it still counts.
+    assert_eq!(
+        eval(r#"[{a: 1}, {b: 2}] |> count_by("a") |> len()"#),
+        Value::Int(2)
+    );
+}
+
+#[test]
+fn test_kmer_count_orders_ties_alphabetically() {
+    // Tied counts came out in hash-map order, which differs between runs.
+    for code in [
+        r#"let t = kmer_count(dna"ATCGATCGATCGGGCC", 3)"#,
+        r#"let t = kmer_count(dna"ATCGATCGATCGGGCC", 3, 3)"#,
+    ] {
+        let Value::List(pair) = eval(&format!("{code}\n[col(t, \"kmer\"), col(t, \"count\")]"))
+        else {
+            panic!("not a list")
+        };
+        let (Value::List(kmers), Value::List(counts)) = (&pair[0], &pair[1]) else {
+            panic!("columns are not lists")
+        };
+        let rows: Vec<(i64, String)> = kmers
+            .iter()
+            .zip(counts.iter())
+            .map(|(k, c)| match (k, c) {
+                (Value::Str(k), Value::Int(c)) => (*c, k.to_string()),
+                other => panic!("unexpected row {other:?}"),
+            })
+            .collect();
+        let mut sorted = rows.clone();
+        sorted.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+        assert_eq!(rows, sorted, "{code}");
+    }
+}
+
 // ============================================================================
 // Combined constructs (the user's real-world scenario)
 // ============================================================================

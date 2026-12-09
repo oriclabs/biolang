@@ -1,0 +1,72 @@
+# Python and R beside the BioLang blocks of the language book's chapter 5,
+# Pipes and Transforms. Checked by run_blocks.py.
+
+@page books/language/src/ch05-pipes-transforms.md
+=== book-pipes-method-chain
+--- biolang
+let read_lengths = [150, 0, 151, 149, 0]
+let trimmed = read_lengths
+  .filter(|n| n > 0)
+  .map(|n| n - 10)
+println(trimmed)   # => [140, 141, 139]
+--- python
+read_lengths = [150, 0, 151, 149, 0]
+trimmed = [n - 10 for n in read_lengths if n > 0]
+print(trimmed)
+--- r
+read_lengths <- c(150, 0, 151, 149, 0)
+trimmed <- read_lengths |>
+  Filter(f = function(n) n > 0) |>
+  sapply(FUN = function(n) n - 10)
+print(trimmed)
+=== book-pipes-reduce
+--- biolang
+# Total bases across all chromosomes
+let total_bases = read_fasta("data/sequences.fasta")
+  |> map(|s| seq_len(s.seq))
+  |> reduce(0, |acc, n| acc + n)
+
+println(f"Reference genome size: {total_bases / 1e9:.2f} Gb")
+--- python
+from functools import reduce
+from Bio import SeqIO
+
+# Total bases across all chromosomes
+total_bases = reduce(lambda acc, n: acc + n,
+                     (len(s.seq) for s in SeqIO.parse("data/sequences.fasta", "fasta")), 0)
+
+print(f"Reference genome size: {total_bases / 1e9:.2f} Gb")
+--- r
+library(Biostrings)
+
+# Total bases across all chromosomes
+total_bases <- Reduce(`+`, width(readDNAStringSet("data/sequences.fasta")), 0)
+
+print(sprintf("Reference genome size: %.2f Gb", total_bases / 1e9))
+=== book-pipes-enumerate
+--- biolang
+# Number contigs by size rank
+read_fasta("data/sequences.fasta")
+  |> sort_by(|s| -seq_len(s.seq))
+  |> enumerate()
+  |> map(|pair| {rank: pair[0] + 1, id: pair[1].id, length: seq_len(pair[1].seq)})
+  |> take(10)
+  |> each(|row| println(f"#{row.rank}: {row.id} ({row.length} bp)"))
+--- python
+from Bio import SeqIO
+
+# Number contigs by size rank; sorted() keeps ties in file order, as sort_by does
+records = sorted(SeqIO.parse("data/sequences.fasta", "fasta"), key=lambda s: -len(s.seq))
+rows = [{"rank": i + 1, "id": s.id, "length": len(s.seq)} for i, s in enumerate(records)]
+for row in rows[:10]:
+    print(f"#{row['rank']}: {row['id']} ({row['length']} bp)")
+--- r
+library(Biostrings)
+
+# Number contigs by size rank; order() keeps ties in file order, as sort_by does
+seqs <- readDNAStringSet("data/sequences.fasta")
+seqs <- seqs[order(-width(seqs))]
+ids <- sub(" .*", "", names(seqs))
+for (i in seq_len(min(10, length(seqs)))) {
+  cat(sprintf("#%d: %s (%d bp)\n", i, ids[i], width(seqs)[i]))
+}

@@ -2292,23 +2292,22 @@ impl Interpreter {
                 self.eval_slice(obj, start_val, end_val, step_val, expr.span)
             }
             Expr::TapPipe { left, right } => {
+                // `x |>> f(a)` runs `f(x, a)` the way `|>` would, and `x |>> f`
+                // or `x |>> |v| ...` calls it with `x`; a call that names the
+                // placeholder `_` is run as written, with `_` bound to `x`.
+                // Either way the result is dropped and `x` goes on, but an
+                // error stops the pipeline like any other.
                 let lhs = self.eval_expr(left)?;
-                // Evaluate right side as a function call with lhs as argument,
-                // or just evaluate it for side effects
                 let prev = self.env.push_scope();
                 self.env.define("_".to_string(), lhs.clone());
-                match &right.node {
-                    Expr::Call { .. } | Expr::Ident(_) => {
-                        // If it's a function, call it with lhs as argument
-                        let func = self.eval_expr(right)?;
-                        let _ = self.call_value(&func, vec![lhs.clone()], expr.span);
-                    }
-                    _ => {
-                        let _ = self.eval_expr(right);
-                    }
-                }
+                let result = if mentions_placeholder(right) {
+                    self.eval_expr(right)
+                } else {
+                    self.apply_pipe(lhs.clone(), right)
+                };
                 self.env.pop_scope(prev);
-                Ok(lhs) // Pass through the original value
+                result?;
+                Ok(lhs)
             }
             Expr::Given { arms, otherwise } => {
                 for (condition, body) in arms {
@@ -4369,10 +4368,7 @@ impl Interpreter {
                         let mut result = Vec::new();
                         for item in l.iter().cloned() {
                             let mapped = self.call_value(&func, vec![item], span)?;
-                            match mapped {
-                                Value::List(inner) => result.extend(inner.iter().cloned()),
-                                other => result.push(other),
-                            }
+                            flatten_into(&mut result, mapped);
                         }
                         Ok(Value::List((result).into()))
                     }
@@ -4381,10 +4377,7 @@ impl Interpreter {
                         for i in 0..t.num_rows() {
                             let row_rec = Value::Record((t.row_to_record(i)).into());
                             let mapped = self.call_value(&func, vec![row_rec], span)?;
-                            match mapped {
-                                Value::List(inner) => result.extend(inner.iter().cloned()),
-                                other => result.push(other),
-                            }
+                            flatten_into(&mut result, mapped);
                         }
                         Ok(Value::List((result).into()))
                     }
@@ -4406,8 +4399,11 @@ impl Interpreter {
                                 return LazyStep::End;
                             };
                             match interp.call_value(&func, vec![item], span) {
-                                Ok(Value::List(inner)) => LazyStep::Values(inner.to_vec()),
-                                Ok(val) => LazyStep::Values(vec![val]),
+                                Ok(val) => {
+                                    let mut values = Vec::new();
+                                    flatten_into(&mut values, val);
+                                    LazyStep::Values(values)
+                                }
                                 Err(error) => LazyStep::Fail(error),
                             }
                         };
@@ -6628,6 +6624,10 @@ impl Interpreter {
                         data: format!("{}{}", a.data, b.data),
                     }))
                 }
+                // Rows of one table then the other, as concat() does.
+                (Value::Table(_), Value::Table(_)) => {
+                    crate::table_ops::call_table_builtin("concat", vec![lhs.clone(), rhs.clone()])
+                }
                 _ => Err(BioLangError::type_error(
                     format!(
                         "cannot concatenate {} and {} (++ requires matching types)",
@@ -7038,5 +7038,81 @@ mod lazy_steps_without_threads {
 }
 nums() |> map(|x| x + 1) |> collect()";
         assert_eq!(eval(code).unwrap(), ints(&[2, 3, 4]));
+    }
+}
+
+/// Whether `expr` uses the tap pipe's placeholder `_` outside any lambda
+/// (a lambda's own `_` is its parameter, not the piped value).
+fn mentions_placeholder(expr: &Spanned<Expr>) -> bool {
+    let any = |items: &[Spanned<Expr>]| items.iter().any(mentions_placeholder);
+    match &expr.node {
+        Expr::Ident(name) => name == "_",
+        Expr::Unary { expr, .. }
+        | Expr::Spread(expr)
+        | Expr::Await(expr)
+        | Expr::TypeCast { expr, .. }
+        | Expr::Field { object: expr, .. } => mentions_placeholder(expr),
+        Expr::Binary { left, right, .. }
+        | Expr::Pipe { left, right }
+        | Expr::NullCoalesce { left, right }
+        | Expr::In { left, right, .. }
+        | Expr::Index {
+            object: left,
+            index: right,
+        }
+        | Expr::Range {
+            start: left,
+            end: right,
+            ..
+        } => mentions_placeholder(left) || mentions_placeholder(right),
+        Expr::Call { callee, args } => {
+            mentions_placeholder(callee) || args.iter().any(|arg| mentions_placeholder(&arg.value))
+        }
+        Expr::List(items) | Expr::SetLiteral(items) | Expr::TupleLit(items) => any(items),
+        Expr::ChainedCmp { operands, .. } => any(operands),
+        Expr::Record(entries) => entries.iter().any(|entry| match entry {
+            RecordEntry::Field(_, value) | RecordEntry::Spread(value) => {
+                mentions_placeholder(value)
+            }
+        }),
+        Expr::StringInterp(parts) => parts.iter().any(|part| match part {
+            StringPart::Lit(_) => false,
+            StringPart::Expr(value) | StringPart::Formatted(value, _) => {
+                mentions_placeholder(value)
+            }
+        }),
+        Expr::Ternary {
+            value,
+            condition,
+            else_value,
+        } => {
+            mentions_placeholder(value)
+                || mentions_placeholder(condition)
+                || mentions_placeholder(else_value)
+        }
+        Expr::Slice {
+            object,
+            start,
+            end,
+            step,
+        } => {
+            mentions_placeholder(object)
+                || [start, end, step]
+                    .into_iter()
+                    .flatten()
+                    .any(|part| mentions_placeholder(part))
+        }
+        _ => false,
+    }
+}
+
+/// Add what a flat_map function returned: a list's items, a table's rows
+/// (as records), or the value itself.
+fn flatten_into(result: &mut Vec<Value>, mapped: Value) {
+    match mapped {
+        Value::List(inner) => result.extend(inner.iter().cloned()),
+        Value::Table(table) => result
+            .extend((0..table.num_rows()).map(|i| Value::Record(table.row_to_record(i).into()))),
+        other => result.push(other),
     }
 }

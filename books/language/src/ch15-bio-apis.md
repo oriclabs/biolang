@@ -121,7 +121,7 @@ let kinases = uniprot_search("kinase AND organism_id:9606", 50)
 # Returns list of records: {accession, name, organism, sequence_length, gene_names, function}
 
 println(str(len(kinases)) + " human kinases found")
-kinases |> take(5) |> each(|k| println(k.accession + " " + k.gene_names))
+kinases |> take(5) |> each(|k| println(k.accession + " " + join(k.gene_names, ", ")))
 ```
 
 ### uniprot_entry
@@ -134,7 +134,7 @@ let entry = uniprot_entry("P04637")  # TP53
 # Returns: {accession, name, organism, sequence_length, gene_names, function}
 
 println(entry.name + ": " + str(entry.sequence_length) + " aa")
-println("Genes: " + entry.gene_names)
+println("Genes: " + join(entry.gene_names, ", "))
 println("Function: " + entry.function)
 
 # Get protein features separately
@@ -171,7 +171,7 @@ Search KEGG databases (pathway, enzyme, compound, etc.).
 ```biolang
 # requires: internet connection
 # kegg_find(db, query) — search KEGG databases
-let pathways = kegg_find("pathway", "apoptosis human")
+let pathways = kegg_find("pathway", "apoptosis")
 # Returns list of: {id, description}
 ```
 
@@ -214,11 +214,11 @@ Retrieve protein structure metadata from the Protein Data Bank.
 let structure = pdb_entry("1TUP")  # TP53 DNA-binding domain
 # structure => {
 #   id: "1TUP",
-#   title: "Crystal structure of the p53 core domain...",
+#   title: "TUMOR SUPPRESSOR P53 COMPLEXED WITH DNA",
 #   resolution: 2.2,
 #   method: "X-RAY DIFFRACTION",
-#   chains: [{id: "A", entity: "Tumor suppressor p53", length: 195}, ...],
-#   ligands: [...],
+#   organism: "Homo sapiens",
+#   release_date: "1995-07-11T00:00:00.000+00:00",
 # }
 
 println(structure.title)
@@ -229,13 +229,13 @@ println("Resolution: " + str(structure.resolution) + " A")
 
 ### reactome_pathways
 
-Find pathways associated with a gene or set of genes.
+Find the pathways a gene takes part in.
 
 ```biolang
 # requires: internet connection
-# reactome_pathways(gene_or_genes)
+# reactome_pathways(gene, species?) — species defaults to "Homo sapiens"
 let pathways = reactome_pathways("BRCA1")
-# Returns pathway records
+# Returns list of: {id, name, species}
 
 pathways |> each(|p| println(p))
 ```
@@ -250,8 +250,9 @@ Look up a GO term by its identifier.
 # requires: internet connection
 let term = go_term("GO:0006915")
 # term => {id: "GO:0006915", name: "apoptotic process",
-#           namespace: "biological_process",
-#           definition: "A programmed cell death process..."}
+#           aspect: "biological_process",
+#           definition: "A programmed cell death process...",
+#           is_obsolete: false}
 ```
 
 ### go_annotations
@@ -262,9 +263,9 @@ Get GO annotations for a gene.
 # requires: internet connection
 # go_annotations(gene_or_accession)
 let annotations = go_annotations("TP53")
-# Returns list of: {go_id, term, aspect}
+# Returns list of: {go_id, go_name, aspect, evidence, gene_product_id}
 
-annotations |> take(10) |> each(|a| println("  " + a.go_id + " [" + a.aspect + "]: " + a.term))
+annotations |> take(10) |> each(|a| println("  " + a.go_id + " [" + a.aspect + "]: " + a.go_name))
 ```
 
 ## COSMIC
@@ -278,7 +279,7 @@ Query the Catalogue Of Somatic Mutations In Cancer. Requires `COSMIC_API_KEY`.
 # requires: COSMIC_API_KEY
 # cosmic_gene(gene) — requires COSMIC_API_KEY env var
 let cosmic = cosmic_gene("BRAF")
-# Returns mutation data for the gene
+# Returns list of: {id, gene, cds, aa, primary_site, mutation_type, count}
 
 println(cosmic)
 ```
@@ -319,19 +320,20 @@ let gene_list = ["TP53", "BRCA1", "EGFR", "KRAS", "PIK3CA"]
 
 let annotated = gene_list |> map(|symbol| {
   let ncbi = ncbi_gene(symbol)
-  let up_hits = uniprot_search("gene:" + symbol + " AND organism_id:9606", 1)
+  let up_hits = uniprot_search("gene:" + symbol + " AND organism_id:9606 AND reviewed:true", 1)
   let prot_len = if len(up_hits) > 0 then up_hits[0].sequence_length else 0
 
-  let pathways = kegg_find("pathway", symbol + " human")
+  # KEGG gene IDs for human are the NCBI Gene IDs
+  let pathways = kegg_link("pathway", "hsa:" + ncbi.id)
     |> take(3)
 
   {
     symbol:         symbol,
-    name:           ncbi.name,
+    name:           ncbi.description,
     chromosome:     ncbi.chromosome,
     location:       ncbi.location,
     protein_length: prot_len,
-    pathways:       pathways |> map(|p| p.description),
+    pathways:       pathways |> map(|p| p.target),
   }
 })
 
@@ -353,35 +355,34 @@ in COSMIC.
 # requires: internet connection
 # requires: COSMIC_API_KEY (for cosmic_gene calls)
 let variants = read_tsv("candidate_variants.tsv")
-  |> map(|r| r.chrom + ":" + str(r.pos) + ":" + r.ref + ":" + r.alt)
+  |> map(|r| str(r.chrom) + ":g." + str(r.pos) + r.ref + ">" + r.alt)
+
+let impact_rank = {HIGH: 0, MODERATE: 1, LOW: 2, MODIFIER: 3}
 
 let interpreted = variants |> map(|v| {
-  let vep = ensembl_vep(v)
+  let vep = ensembl_vep(v) |> first()
 
-  let worst = vep.consequences
-    |> sort_by(|c| c.impact_rank)
+  # The transcript consequence with the highest impact
+  let worst = vep.transcript_consequences
+    |> sort_by(|c| impact_rank[c.impact])
     |> first()
 
-  let gene = worst.gene_symbol
+  let gene = ensembl_gene(worst.gene_id).symbol
 
   # Check COSMIC if it is a missense or nonsense variant
-  let cosmic_info = if worst.consequence == "missense_variant" or
-                       worst.consequence == "stop_gained" then
+  let cosmic_hits = if vep.most_severe_consequence == "missense_variant" or
+                       vep.most_severe_consequence == "stop_gained" then
     cosmic_gene(gene)
-      |> |cg| cg.mutations
-      |> find(|m| m.aa_change == worst.amino_acid_change)
   else
-    nil
+    []
 
   {
     variant: v,
     gene: gene,
-    consequence: worst.consequence,
+    consequence: vep.most_severe_consequence,
     impact: worst.impact,
-    sift: worst.sift_prediction,
-    polyphen: worst.polyphen_prediction,
-    cosmic_count: if cosmic_info != nil then cosmic_info.count else 0,
-    cosmic_known: cosmic_info != nil,
+    cosmic_count: len(cosmic_hits),
+    cosmic_known: len(cosmic_hits) > 0,
   }
 })
 
@@ -391,7 +392,7 @@ let flagged = interpreted
   |> sort_by(|v| -v.cosmic_count)
 
 println(str(len(flagged)) + " variants flagged for review")
-flagged |> write_tsv("flagged_variants.tsv")
+flagged |> table() |> write_tsv("flagged_variants.tsv")
 ```
 
 ## Example: Protein Interaction Network
@@ -413,7 +414,7 @@ let network = string_network(top_genes, 9606)
 println(str(len(network)) + " interactions")
 
 # Find hub genes (most connections)
-let all_proteins = network |> map(|i| i.protein_a) + network |> map(|i| i.protein_b)
+let all_proteins = (network |> map(|i| i.protein_a)) + (network |> map(|i| i.protein_b))
 let unique_proteins = all_proteins |> unique()
 let degree = unique_proteins |> map(|p| {
   let edges = network |> filter(|i| i.protein_a == p || i.protein_b == p)
@@ -424,14 +425,14 @@ let degree = unique_proteins |> map(|p| {
 println("Hub genes:")
 degree |> take(10) |> each(|d| println("  " + d.gene + ": " + str(d.degree) + " interactions"))
 
-# Pathway enrichment for hub genes
+# Reactome pathway enrichment for hub genes (STRING's RCTM category)
 let hub_genes = degree |> take(10) |> map(|d| d.gene)
-let pathways = reactome_pathways(hub_genes)
-  |> filter(|p| p.p_value < 0.05)
+let pathways = string_enrichment(hub_genes, 9606)
+  |> filter(|p| p.category == "RCTM" and p.p_value < 0.05)
   |> sort_by(|p| p.p_value)
 
 println("Enriched pathways:")
-pathways |> take(10) |> each(|p| println("  " + p.name + " (p=" + str(p.p_value) + ")"))
+pathways |> take(10) |> each(|p| println("  " + p.description + " (p=" + str(p.p_value) + ")"))
 ```
 
 ## Summary

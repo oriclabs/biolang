@@ -35,6 +35,14 @@ pub struct Parser {
     /// guard. A name or a parenthesised list just before one of these is
     /// the condition, not an arrow function's parameters.
     arm_arrows: Vec<usize>,
+    /// Set while reading a lambda written straight after `|>>`: its body
+    /// stops at the next pipe, so `xs |>> |v| println(len(v)) |> f()`
+    /// taps and then carries on with `f`.
+    tap_lambda: bool,
+    /// Set while reading a trailing lambda after `|>` (`|> map |x| ...`):
+    /// a pipe on the same line stays in its body, but one that starts a new
+    /// line is the next stage of the outer pipeline.
+    pipe_lambda: bool,
 }
 
 /// Operator precedence levels (higher = tighter binding).
@@ -82,6 +90,8 @@ impl Parser {
             errors: Vec::new(),
             comments,
             arm_arrows: Vec::new(),
+            tap_lambda: false,
+            pipe_lambda: false,
         }
     }
 
@@ -1932,6 +1942,10 @@ impl Parser {
     /// Parse a lambda body once its parameter list has been consumed, shared by
     /// the `|a, b|` and `||` forms.
     fn finish_lambda(&mut self, start: Span, params: Vec<Param>) -> Result<Spanned<Expr>> {
+        // Taken here so that it applies to this lambda only, not to ones
+        // nested inside it.
+        let tap = std::mem::take(&mut self.tap_lambda);
+        let piped = std::mem::take(&mut self.pipe_lambda);
         let body = if self.check(&TokenKind::FatArrow) {
             // `|x| => { ... }` — multi-line lambda with fat arrow
             self.advance(); // consume =>
@@ -1945,6 +1959,17 @@ impl Parser {
         } else if self.is_lambda_block_start() {
             // Multi-statement lambda body without braces (e.g. |x| let y = ...\n y + 1)
             self.parse_implicit_lambda_block()?
+        } else if tap {
+            let body = self.parse_precedence(Precedence::Pipe)?;
+            self.maybe_ternary(body)?
+        } else if piped {
+            let mut body = self.parse_precedence(Precedence::Pipe)?;
+            while matches!(self.current_kind(), TokenKind::PipeOp | TokenKind::TapPipe)
+                && !self.current_starts_line()
+            {
+                body = self.parse_infix(body, Precedence::Pipe)?;
+            }
+            self.maybe_ternary(body)?
         } else {
             self.parse_expr()?
         };
@@ -2489,7 +2514,10 @@ impl Parser {
                 let right = self.parse_precedence(Precedence::Multiply)?;
                 // Trailing lambda: `|> each |p| expr` → `|> each(|p| expr)`
                 let right = if matches!(right.node, Expr::Ident(_)) && self.check(&TokenKind::Bar) {
-                    let lambda = self.parse_lambda()?;
+                    self.pipe_lambda = true;
+                    let lambda = self.parse_lambda();
+                    self.pipe_lambda = false;
+                    let lambda = lambda?;
                     let call_span = right.span.merge(lambda.span);
                     Spanned::new(
                         Expr::Call {
@@ -2517,10 +2545,21 @@ impl Parser {
             TokenKind::TapPipe => {
                 self.advance();
                 self.skip_newlines();
-                let right = self.parse_precedence(prec)?;
-                // Trailing lambda: `|>> each |p| expr` → `|>> each(|p| expr)`
+                let right = if self.check(&TokenKind::Bar) || self.check(&TokenKind::Or) {
+                    self.tap_lambda = true;
+                    let lambda = self.parse_lambda();
+                    self.tap_lambda = false;
+                    lambda?
+                } else {
+                    self.parse_precedence(prec)?
+                };
+                // Trailing lambda: `|>> each |p| expr` → `|>> each(|p| expr)`,
+                // again ending at the next pipe.
                 let right = if matches!(right.node, Expr::Ident(_)) && self.check(&TokenKind::Bar) {
-                    let lambda = self.parse_lambda()?;
+                    self.tap_lambda = true;
+                    let lambda = self.parse_lambda();
+                    self.tap_lambda = false;
+                    let lambda = lambda?;
                     let call_span = right.span.merge(lambda.span);
                     Spanned::new(
                         Expr::Call {
@@ -3104,6 +3143,13 @@ impl Parser {
             i += 1;
         }
         i < self.tokens.len() && matches!(self.tokens[i].kind, TokenKind::PipeOp)
+    }
+
+    /// Whether the current token is a pipe that began its line.
+    fn current_starts_line(&self) -> bool {
+        self.tokens
+            .get(self.pos)
+            .is_some_and(|token| token.starts_line)
     }
 
     fn current_kind(&self) -> &TokenKind {

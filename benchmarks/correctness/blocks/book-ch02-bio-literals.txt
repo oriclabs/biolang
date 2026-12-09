@@ -1,0 +1,246 @@
+# Python and R beside the BioLang blocks of the language book's chapter 2,
+# Biological Literals. Checked by run_blocks.py.
+
+@page books/language/src/ch02-bio-literals.md
+=== book-literals-case
+--- biolang
+# Ambiguous positions are valid
+let probe = dna"ATCNNGATCG"
+
+# Case is normalized to uppercase
+let lower = dna"atcgatcg"
+println(lower)   # => dna"ATCGATCG"
+--- python
+from Bio.Seq import Seq
+
+# Ambiguous positions are valid
+probe = Seq("ATCNNGATCG")
+
+# BioPython keeps the case it is given, so upper() normalizes it
+lower = Seq("atcgatcg").upper()
+print(lower)
+--- r
+library(Biostrings)
+
+# Ambiguous positions are valid
+probe <- DNAString("ATCNNGATCG")
+
+# Biostrings stores DNA in upper case
+lower <- DNAString("atcgatcg")
+print(lower)
+=== book-literals-complement
+--- biolang
+let forward = dna"ATCGATCG"
+
+let comp = forward |> complement()
+println(comp)   # => dna"TAGCTAGC"
+
+let rc = forward |> reverse_complement()
+println(rc)     # => dna"CGATCGAT"
+--- python
+from Bio.Seq import Seq
+
+forward = Seq("ATCGATCG")
+
+comp = forward.complement()
+print(comp)
+
+rc = forward.reverse_complement()
+print(rc)
+--- r
+library(Biostrings)
+
+forward <- DNAString("ATCGATCG")
+
+comp <- complement(forward)
+print(comp)
+
+rc <- reverseComplement(forward)
+print(rc)
+=== book-literals-primer-strands
+--- biolang
+# Check if a primer binds to either strand
+let template = dna"ATCGATCGAATTCGCTAGC"
+let primer = dna"GCTAGC"
+
+let fwd_match = template |> find_motif(primer)
+let rev_match = template |> find_motif(primer |> reverse_complement())
+
+println(f"Forward hits: {len(fwd_match)}, Reverse hits: {len(rev_match)}")
+--- python
+from Bio.Seq import Seq
+from Bio.SeqUtils import nt_search
+
+# Check if a primer binds to either strand
+template = Seq("ATCGATCGAATTCGCTAGC")
+primer = Seq("GCTAGC")
+
+# nt_search returns the pattern followed by each start position
+fwd_match = nt_search(str(template), str(primer))[1:]
+rev_match = nt_search(str(template), str(primer.reverse_complement()))[1:]
+
+print(f"Forward hits: {len(fwd_match)}, Reverse hits: {len(rev_match)}")
+--- r
+library(Biostrings)
+
+# Check if a primer binds to either strand
+template <- DNAString("ATCGATCGAATTCGCTAGC")
+primer <- DNAString("GCTAGC")
+
+fwd_match <- matchPattern(primer, template)
+rev_match <- matchPattern(reverseComplement(primer), template)
+
+print(sprintf("Forward hits: %d, Reverse hits: %d", length(fwd_match), length(rev_match)))
+=== book-literals-transcribe-translate
+--- biolang
+let gene = dna"ATGAAAGCTTTTCGATAG"
+
+# Transcribe DNA to RNA (T -> U)
+let mrna = gene |> transcribe()
+println(mrna)   # => rna"AUGAAAGCUUUUCGAUAG"
+
+# Translate RNA (or DNA) to protein; translation ends at the stop codon
+let protein_seq = gene |> translate()
+println(protein_seq)   # => protein"MKAFR"
+
+let mito_protein = gene |> translate()
+println(mito_protein)  # standard genetic code (table 1)
+--- python
+from Bio.Seq import Seq
+
+gene = Seq("ATGAAAGCTTTTCGATAG")
+
+# Transcribe DNA to RNA (T -> U)
+mrna = gene.transcribe()
+print(mrna)
+
+# Translate to protein; BioLang stops at the stop codon, as to_stop=True does
+protein_seq = gene.translate(to_stop=True)
+print(protein_seq)
+
+mito_protein = gene.translate(table=1, to_stop=True)
+print(mito_protein)
+--- r
+library(Biostrings)
+
+gene <- DNAString("ATGAAAGCTTTTCGATAG")
+
+# Transcribe DNA to RNA (T -> U)
+mrna <- RNAString(gene)
+print(mrna)
+
+# Translate to protein; BioLang stops at the stop codon, so drop "*" and after
+protein_seq <- sub("[*].*$", "", as.character(translate(gene)))
+print(protein_seq)
+
+mito_protein <- sub("[*].*$", "", as.character(translate(gene, genetic.code = getGeneticCode("1"))))
+print(mito_protein)
+=== book-literals-gc-windows
+--- biolang
+let contig = dna"ATCGATCGGGCCCATATATGCGCGC"
+
+let gc = contig |> gc_content()
+println(f"GC: {gc:.2%}")   # => GC: 60.00%
+
+# Sliding window GC content for detecting isochores
+let gc_windows = contig |> window(10) |> map(|w| gc_content(w))
+println(gc_windows)
+--- python
+from Bio.Seq import Seq
+from Bio.SeqUtils import gc_fraction
+
+contig = Seq("ATCGATCGGGCCCATATATGCGCGC")
+
+gc = gc_fraction(contig)
+print(f"GC: {gc:.2%}")
+
+# Sliding window GC content: every window of 10 bases, one base apart
+gc_windows = [gc_fraction(contig[i:i + 10]) for i in range(len(contig) - 10 + 1)]
+print(gc_windows)
+--- r
+library(Biostrings)
+
+contig <- DNAString("ATCGATCGGGCCCATATATGCGCGC")
+
+gc <- as.numeric(letterFrequency(contig, "GC", as.prob = TRUE))
+print(sprintf("GC: %.2f%%", gc * 100))
+
+# Sliding window GC content: every window of 10 bases, one base apart
+windows <- Views(contig, start = 1:(length(contig) - 10 + 1), width = 10)
+gc_windows <- as.numeric(letterFrequency(windows, "GC", as.prob = TRUE))
+print(gc_windows)
+=== book-literals-slice
+--- biolang
+let genome_fragment = dna"ATCGATCGATCGATCGATCG"
+
+println(seq_len(genome_fragment))           # => 20
+println(genome_fragment |> slice(0, 6)) # => dna"ATCGAT"
+
+# Extract a coding region by coordinates
+let cds_start = 3
+let cds_end = 15
+let cds = genome_fragment |> slice(cds_start, cds_end)
+--- python
+from Bio.Seq import Seq
+
+genome_fragment = Seq("ATCGATCGATCGATCGATCG")
+
+print(len(genome_fragment))
+print(genome_fragment[0:6])
+
+# Extract a coding region by coordinates (0-based, end excluded, like BioLang)
+cds_start = 3
+cds_end = 15
+cds = genome_fragment[cds_start:cds_end]
+--- r
+library(Biostrings)
+
+genome_fragment <- DNAString("ATCGATCGATCGATCGATCG")
+
+print(length(genome_fragment))
+# Biostrings counts from 1 and includes the end: BioLang's slice(0, 6)
+print(subseq(genome_fragment, start = 1, end = 6))
+
+# Extract a coding region by coordinates: BioLang's 3..15 is 4..15 here
+cds_start <- 3
+cds_end <- 15
+cds <- subseq(genome_fragment, start = cds_start + 1, end = cds_end)
+=== book-literals-motifs
+--- biolang
+let seq = dna"ATCGAATTCGATCGAATTCG"
+
+# Find EcoRI recognition site
+let ecori_sites = seq |> find_motif(dna"GAATTC")
+println(ecori_sites)   # => [3, 13]
+
+# Regex search on sequences (returns the matched text)
+let matches = seq |> regex_find("GA[AT]TTC")
+matches |> each(|m| println(f"Match: {m}"))
+--- python
+import re
+from Bio.Seq import Seq
+from Bio.SeqUtils import nt_search
+
+seq = Seq("ATCGAATTCGATCGAATTCG")
+
+# Find EcoRI recognition site; nt_search gives the pattern, then 0-based starts
+ecori_sites = nt_search(str(seq), "GAATTC")[1:]
+print(ecori_sites)
+
+# Regex search on sequences (returns the matched text)
+matches = re.findall("GA[AT]TTC", str(seq))
+for m in matches:
+    print(f"Match: {m}")
+--- r
+library(Biostrings)
+
+seq <- DNAString("ATCGAATTCGATCGAATTCG")
+
+# Find EcoRI recognition site; Biostrings counts from 1, BioLang from 0
+ecori_sites <- start(matchPattern("GAATTC", seq)) - 1
+print(ecori_sites)
+
+# Regex search on sequences (returns the matched text)
+text <- as.character(seq)
+matches <- regmatches(text, gregexpr("GA[AT]TTC", text))[[1]]
+for (m in matches) cat("Match:", m, "\n")

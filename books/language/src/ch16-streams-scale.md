@@ -9,23 +9,27 @@ record without materializing the entire dataset.
 ## What Is a Stream?
 
 A stream is a `StreamValue` -- a lazy sequence of items produced on demand.
-File readers in BioLang return streams by default. Streams are consumed once:
-after you iterate through a stream, it is exhausted.
+The readers named after a format -- `fastq()`, `fasta()`, `vcf()`, `bam()`,
+`bed()`, `gff()` -- return streams; the `read_` functions load the whole file
+into a table. Streams are consumed once: after you iterate through a stream, it
+is exhausted.
 
 ```biolang
-# read_fastq returns a stream, not a list
-let reads = read_fastq("data/reads.fastq")
+# fastq returns a stream, not a table
+let reads = fastq("data/reads.fastq")
 
-# This processes one record at a time -- constant memory
+# filter and map take one record at a time
 let high_quality = reads
   |> filter(|r| mean_phred(r.quality) >= 30)
   |> map(|r| {id: r.id, length: r.length, gc: gc_content(r.seq)})
+  |> collect()
+  |> table()
   |> write_tsv("read_stats.tsv")
 ```
 
-No matter how large the FASTQ file is, this script uses the same amount of
-memory. Each record flows through `filter`, then `map`, then is written out
-before the next record is read.
+However large the FASTQ file is, only the rows that pass are held, not the
+file: each record flows through `filter` and `map` before the next is read.
+`write_tsv` takes a table, so `collect()` gathers those rows first.
 
 ## Stream Operations
 
@@ -39,6 +43,7 @@ Transform each element.
 ```biolang
 read_vcf("data/variants.vcf")
   |> map(|v| {chrom: v.chrom, pos: v.pos, qual: v.qual, af: v.info.AF})
+  |> table()
   |> write_tsv("variant_summary.tsv")
 ```
 
@@ -47,24 +52,78 @@ read_vcf("data/variants.vcf")
 Keep only elements matching a predicate.
 
 ```biolang
-read_bam("aligned.bam")
-  |> filter(|r| r.mapping_quality >= 30 and not r.is_duplicate)
+bam("aligned.bam")
+  |> filter(|r| r.mapq >= 30 and (r.flag & 1024) == 0)  # flag 1024: duplicate
   |> count()
   |> |n| println(str(n) + " high-quality unique alignments")
 ```
 
-### take_while
+### take
 
-Consume from a stream while a condition holds, then stop.
+Consume the first items of a stream, then stop reading.
 
 ```biolang
 # Read the first million reads from a FASTQ for quick QC
-let sample = read_fastq("data/reads.fastq")
-  |> take_while(|r, i| i < 1000000)
+let sample = fastq("data/reads.fastq")
+  |> take(1000000)
 
-let quals = sample |> map(|r| mean_phred(r.quality))
+let quals = sample |> map(|r| mean_phred(r.quality)) |> collect()
 println("Sampled stats: " + str(mean(quals)) + " mean Q")
 ```
+
+<!-- block-equivalents: book-ch16-take -->
+<details>
+<summary>The same in BioPython and R, verified to print the same (<a href="https://github.com/oriclabs/biolang/blob/main/benchmarks/correctness/results/blocks.md">results</a>)</summary>
+
+*BioPython*
+
+```python
+# The example files, from biolang.dev, unless they are already here.
+import os, urllib.request
+os.makedirs("data", exist_ok=True)
+for name in ["reads.fastq"]:
+    if not os.path.exists(f"data/{name}"):
+        request = urllib.request.Request(f"https://biolang.dev/books/data/{name}", headers={"User-Agent": "biolang-docs"})
+        with urllib.request.urlopen(request) as response, open(f"data/{name}", "wb") as out:
+            out.write(response.read())
+
+from itertools import islice
+from statistics import fmean
+
+from Bio import SeqIO
+
+# Read the first million reads from a FASTQ for quick QC; SeqIO.parse is lazy
+sample = islice(SeqIO.parse("data/reads.fastq", "fastq"), 1000000)
+
+quals = [fmean(r.letter_annotations["phred_quality"]) for r in sample]
+print("Sampled stats: " + str(fmean(quals)) + " mean Q")
+```
+
+*R*
+
+```r
+# The example files, from biolang.dev, unless they are already here.
+dir.create("data", showWarnings = FALSE)
+for (name in c("reads.fastq")) {
+  if (!file.exists(file.path("data", name))) {
+    download.file(paste0("https://biolang.dev/books/data/", name), file.path("data", name), mode = "wb", quiet = TRUE)
+  }
+}
+
+library(ShortRead)
+
+# Read the first million reads from a FASTQ for quick QC; FastqSampler would
+# draw them at random instead
+stream <- FastqStreamer("data/reads.fastq", n = 1000000)
+sample <- yield(stream)
+close(stream)
+
+quals <- rowMeans(as(quality(sample), "matrix"), na.rm = TRUE)
+print(paste0("Sampled stats: ", format(mean(quals), digits = 15), " mean Q"))
+```
+
+</details>
+<!-- /block-equivalents -->
 
 ### each
 
@@ -80,6 +139,57 @@ read_fastq("data/reads.fastq")
 println(str(bad_count) + " low-quality reads")
 ```
 
+<!-- block-equivalents: book-ch16-each -->
+<details>
+<summary>The same in BioPython and Bioconductor, verified to print the same (<a href="https://github.com/oriclabs/biolang/blob/main/benchmarks/correctness/results/blocks.md">results</a>)</summary>
+
+*BioPython*
+
+```python
+# The example files, from biolang.dev, unless they are already here.
+import os, urllib.request
+os.makedirs("data", exist_ok=True)
+for name in ["reads.fastq"]:
+    if not os.path.exists(f"data/{name}"):
+        request = urllib.request.Request(f"https://biolang.dev/books/data/{name}", headers={"User-Agent": "biolang-docs"})
+        with urllib.request.urlopen(request) as response, open(f"data/{name}", "wb") as out:
+            out.write(response.read())
+
+from statistics import fmean
+
+from Bio import SeqIO
+
+bad_count = 0
+for r in SeqIO.parse("data/reads.fastq", "fastq"):
+    if fmean(r.letter_annotations["phred_quality"]) < 20:
+        bad_count = bad_count + 1
+print(str(bad_count) + " low-quality reads")
+```
+
+*Bioconductor*
+
+```r
+# The example files, from biolang.dev, unless they are already here.
+dir.create("data", showWarnings = FALSE)
+for (name in c("reads.fastq")) {
+  if (!file.exists(file.path("data", name))) {
+    download.file(paste0("https://biolang.dev/books/data/", name), file.path("data", name), mode = "wb", quiet = TRUE)
+  }
+}
+
+library(Biostrings)
+
+reads <- readQualityScaledDNAStringSet("data/reads.fastq")
+bad_count <- 0
+for (q in as.list(as(quality(reads), "IntegerList"))) {
+  if (mean(q) < 20) bad_count <- bad_count + 1
+}
+print(paste0(bad_count, " low-quality reads"))
+```
+
+</details>
+<!-- /block-equivalents -->
+
 ### fold / reduce
 
 Accumulate a value across the entire stream.
@@ -90,6 +200,48 @@ let total_bases = read_fastq("data/reads.fastq")
   |> sum()
 println("Total bases: " + str(total_bases))
 ```
+
+<!-- block-equivalents: book-ch16-sum -->
+<details>
+<summary>The same in BioPython and Bioconductor, verified to print the same (<a href="https://github.com/oriclabs/biolang/blob/main/benchmarks/correctness/results/blocks.md">results</a>)</summary>
+
+*BioPython*
+
+```python
+# The example files, from biolang.dev, unless they are already here.
+import os, urllib.request
+os.makedirs("data", exist_ok=True)
+for name in ["reads.fastq"]:
+    if not os.path.exists(f"data/{name}"):
+        request = urllib.request.Request(f"https://biolang.dev/books/data/{name}", headers={"User-Agent": "biolang-docs"})
+        with urllib.request.urlopen(request) as response, open(f"data/{name}", "wb") as out:
+            out.write(response.read())
+
+from Bio import SeqIO
+
+total_bases = sum(len(r) for r in SeqIO.parse("data/reads.fastq", "fastq"))
+print("Total bases: " + str(total_bases))
+```
+
+*Bioconductor*
+
+```r
+# The example files, from biolang.dev, unless they are already here.
+dir.create("data", showWarnings = FALSE)
+for (name in c("reads.fastq")) {
+  if (!file.exists(file.path("data", name))) {
+    download.file(paste0("https://biolang.dev/books/data/", name), file.path("data", name), mode = "wb", quiet = TRUE)
+  }
+}
+
+library(Biostrings)
+
+total_bases <- sum(width(readQualityScaledDNAStringSet("data/reads.fastq")))
+print(paste0("Total bases: ", total_bases))
+```
+
+</details>
+<!-- /block-equivalents -->
 
 ## Chunked Processing
 
@@ -113,6 +265,7 @@ Chunking is also useful for writing to multiple output files.
 
 ```biolang
 # Split a FASTQ into files of 1 million reads each
+mkdir("split")
 let file_num = 0
 read_fastq("data/reads.fastq")
   |> chunk(1000000)
@@ -123,6 +276,69 @@ read_fastq("data/reads.fastq")
      })
 println("Wrote " + str(file_num) + " chunk files")
 ```
+
+<!-- block-equivalents: book-ch16-chunk -->
+<details>
+<summary>The same in BioPython and R, verified to print the same (<a href="https://github.com/oriclabs/biolang/blob/main/benchmarks/correctness/results/blocks.md">results</a>)</summary>
+
+*BioPython*
+
+```python
+# The example files, from biolang.dev, unless they are already here.
+import os, urllib.request
+os.makedirs("data", exist_ok=True)
+for name in ["reads.fastq"]:
+    if not os.path.exists(f"data/{name}"):
+        request = urllib.request.Request(f"https://biolang.dev/books/data/{name}", headers={"User-Agent": "biolang-docs"})
+        with urllib.request.urlopen(request) as response, open(f"data/{name}", "wb") as out:
+            out.write(response.read())
+
+import gzip
+import os
+from itertools import islice
+
+from Bio import SeqIO
+
+# Split a FASTQ into files of 1 million reads each
+os.makedirs("split", exist_ok=True)
+file_num = 0
+reads = SeqIO.parse("data/reads.fastq", "fastq")
+while batch := list(islice(reads, 1000000)):
+    path = "split/chunk_" + str(file_num) + ".fastq.gz"
+    with gzip.open(path, "wt") as out:
+        SeqIO.write(batch, out, "fastq")
+    file_num = file_num + 1
+print("Wrote " + str(file_num) + " chunk files")
+```
+
+*R*
+
+```r
+# The example files, from biolang.dev, unless they are already here.
+dir.create("data", showWarnings = FALSE)
+for (name in c("reads.fastq")) {
+  if (!file.exists(file.path("data", name))) {
+    download.file(paste0("https://biolang.dev/books/data/", name), file.path("data", name), mode = "wb", quiet = TRUE)
+  }
+}
+
+library(ShortRead)
+
+# Split a FASTQ into files of 1 million reads each
+dir.create("split", showWarnings = FALSE)
+file_num <- 0
+stream <- FastqStreamer("data/reads.fastq", n = 1000000)
+while (length(batch <- yield(stream))) {
+  path <- paste0("split/chunk_", file_num, ".fastq.gz")
+  writeFastq(batch, path, compress = TRUE)
+  file_num <- file_num + 1
+}
+close(stream)
+print(paste0("Wrote ", file_num, " chunk files"))
+```
+
+</details>
+<!-- /block-equivalents -->
 
 ## Window Operations
 
@@ -149,15 +365,16 @@ For windowed operations on streams (where you cannot look back), use
 `window` which maintains a buffer.
 
 ```biolang
-# Compute rolling average base quality across a BAM
+# Compute rolling average mapping quality across a BAM
 read_bam("sample.bam")
-  |> filter(|r| r.chrom == "chr17")
+  |> filter(|r| r.rname == "chr17")
   |> sort_by(|r| r.pos)
   |> window(100)
   |> map(|win| {
        pos: win[50].pos,
-       mean_mapq: mean(win |> map(|r| r.mapping_quality)),
+       mean_mapq: mean(win |> map(|r| r.mapq)),
      })
+  |> table()
   |> write_tsv("chr17_mapq_rolling.tsv")
 ```
 
@@ -175,14 +392,14 @@ let chromosomes = ["chr1", "chr2", "chr3", "chr4", "chr5", "chr6",
                    "chr19", "chr20", "chr21", "chr22", "chrX", "chrY"]
 
 let per_chrom_stats = par_map(chromosomes, |chrom| {
-  let reads = read_bam("sample.bam") |> filter(|r| r.chrom == chrom)
+  let reads = read_bam("sample.bam") |> filter(|r| r.rname == chrom)
   let count = reads |> count()
   let depth_table = tool("samtools", "depth -r " + chrom + " sample.bam")
   let depth = depth_table["depth"] |> mean()
   {chrom: chrom, reads: count, mean_depth: depth}
 })
 
-per_chrom_stats |> sort_by(|s| s.chrom) |> write_tsv("chrom_stats.tsv")
+per_chrom_stats |> sort_by(|s| s.chrom) |> table() |> write_tsv("chrom_stats.tsv")
 ```
 
 ### par_filter
@@ -220,10 +437,81 @@ println("Coverage: " + str(coverage) + "x")
 
 # Filter regions by size
 let large_svs = read_vcf("data/variants.vcf")
-  |> filter(|v| v.info.SVLEN != nil and abs(v.info.SVLEN) > mb(1))
+  |> filter(|v| v.info?.SVLEN != nil and abs(v.info.SVLEN) > mb(1))
 
 println(str(large_svs |> count()) + " SVs larger than 1 Mb")
 ```
+
+<!-- block-equivalents: book-ch16-unit-helpers -->
+<details>
+<summary>The same in Python and Bioconductor, verified to print the same (<a href="https://github.com/oriclabs/biolang/blob/main/benchmarks/correctness/results/blocks.md">results</a>)</summary>
+
+*Python*
+
+```python
+# The example files, from biolang.dev, unless they are already here.
+import os, urllib.request
+os.makedirs("data", exist_ok=True)
+for name in ["variants.vcf"]:
+    if not os.path.exists(f"data/{name}"):
+        request = urllib.request.Request(f"https://biolang.dev/books/data/{name}", headers={"User-Agent": "biolang-docs"})
+        with urllib.request.urlopen(request) as response, open(f"data/{name}", "wb") as out:
+            out.write(response.read())
+
+region_size = 3 * 10**6          # 3,000,000
+read_length = 150                # 150
+window = 50 * 10**3              # 50,000
+genome_size = 3 * 10**9          # 3,000,000,000
+
+# Use in calculations
+coverage = 1800000000 / genome_size  # ~0.6x
+print("Coverage: " + str(coverage) + "x")
+
+# Filter regions by size; BioPython has no VCF reader, so read INFO (column 7) directly
+large_svs = []
+with open("data/variants.vcf") as f:
+    for line in f:
+        if line.startswith("#"):
+            continue
+        info = dict(kv.split("=", 1) for kv in line.split("\t")[7].split(";") if "=" in kv)
+        if "SVLEN" in info and abs(int(info["SVLEN"])) > 10**6:
+            large_svs.append(line)
+
+print(str(len(large_svs)) + " SVs larger than 1 Mb")
+```
+
+*Bioconductor*
+
+```r
+# The example files, from biolang.dev, unless they are already here.
+dir.create("data", showWarnings = FALSE)
+for (name in c("variants.vcf")) {
+  if (!file.exists(file.path("data", name))) {
+    download.file(paste0("https://biolang.dev/books/data/", name), file.path("data", name), mode = "wb", quiet = TRUE)
+  }
+}
+
+suppressPackageStartupMessages(library(VariantAnnotation))
+
+region_size <- 3e6          # 3,000,000
+read_length <- 150          # 150
+window <- 50e3              # 50,000
+genome_size <- 3e9          # 3,000,000,000
+
+# Use in calculations
+coverage <- 1800000000 / genome_size  # ~0.6x
+print(paste0("Coverage: ", coverage, "x"))
+
+# Filter regions by size; this file's header declares no SVLEN, so none qualify
+variants <- readVcf("data/variants.vcf")
+svlen <- if ("SVLEN" %in% names(info(variants))) unlist(info(variants)$SVLEN) else rep(NA, length(variants))
+large_svs <- variants[!is.na(svlen) & abs(svlen) > 1e6]
+
+print(paste0(length(large_svs), " SVs larger than 1 Mb"))
+```
+
+</details>
+<!-- /block-equivalents -->
 
 These helpers are simple multipliers but they prevent off-by-three-zeros bugs
 that plague genomics scripts.
@@ -324,12 +612,11 @@ let step = bp(500)
 println("Chromosome 22: " + str(chr_len) + " bp")
 println("Computing GC in " + str(win) + " bp windows, step " + str(step))
 
-let gc_profile = window(chr_seq, win)
-  |> enumerate()
-  |> map(|pair| {
-       start: pair[0] * step,
-       end: pair[0] * step + win,
-       gc: gc_content(pair[1]),
+let gc_profile = windows(chr_seq, win, step)
+  |> map(|w| {
+       start: w.pos,
+       end: w.end,
+       gc: gc_content(w.seq),
      })
 
 # Identify GC-rich and GC-poor regions
@@ -339,8 +626,96 @@ let gc_poor = gc_profile |> filter(|w| w.gc < 0.35)
 println("GC-rich windows (>60%): " + str(len(gc_rich)))
 println("GC-poor windows (<35%): " + str(len(gc_poor)))
 
-gc_profile |> write_tsv("chr22_gc_profile.tsv")
+gc_profile |> table() |> write_tsv("chr22_gc_profile.tsv")
 ```
+
+<!-- block-equivalents: book-ch16-gc-windows -->
+<details>
+<summary>The same in BioPython and Bioconductor, verified to print the same (<a href="https://github.com/oriclabs/biolang/blob/main/benchmarks/correctness/results/blocks.md">results</a>)</summary>
+
+*BioPython*
+
+```python
+# The example files, from biolang.dev, unless they are already here.
+import os, urllib.request
+os.makedirs("data", exist_ok=True)
+for name in ["sequences.fasta"]:
+    if not os.path.exists(f"data/{name}"):
+        request = urllib.request.Request(f"https://biolang.dev/books/data/{name}", headers={"User-Agent": "biolang-docs"})
+        with urllib.request.urlopen(request) as response, open(f"data/{name}", "wb") as out:
+            out.write(response.read())
+
+import csv
+
+from Bio import SeqIO
+from Bio.SeqUtils import gc_fraction
+
+chr_seq = next(SeqIO.parse("data/sequences.fasta", "fasta")).seq
+chr_len = len(chr_seq)
+win = 1000
+step = 500
+
+print("Chromosome 22: " + str(chr_len) + " bp")
+print("Computing GC in " + str(win) + " bp windows, step " + str(step))
+
+# Whole windows only, 0-based starts: a sequence shorter than one window has none
+gc_profile = [
+    {"start": start, "end": start + win, "gc": gc_fraction(chr_seq[start:start + win])}
+    for start in range(0, chr_len - win + 1, step)
+]
+
+# Identify GC-rich and GC-poor regions
+gc_rich = [w for w in gc_profile if w["gc"] > 0.60]
+gc_poor = [w for w in gc_profile if w["gc"] < 0.35]
+
+print("GC-rich windows (>60%): " + str(len(gc_rich)))
+print("GC-poor windows (<35%): " + str(len(gc_poor)))
+
+with open("chr22_gc_profile.tsv", "w", newline="") as out:
+    writer = csv.DictWriter(out, ["start", "end", "gc"], delimiter="\t")
+    writer.writeheader()
+    writer.writerows(gc_profile)
+```
+
+*Bioconductor*
+
+```r
+# The example files, from biolang.dev, unless they are already here.
+dir.create("data", showWarnings = FALSE)
+for (name in c("sequences.fasta")) {
+  if (!file.exists(file.path("data", name))) {
+    download.file(paste0("https://biolang.dev/books/data/", name), file.path("data", name), mode = "wb", quiet = TRUE)
+  }
+}
+
+library(Biostrings)
+
+chr_seq <- readDNAStringSet("data/sequences.fasta")[[1]]
+chr_len <- length(chr_seq)
+win <- 1000
+step <- 500
+
+print(paste0("Chromosome 22: ", chr_len, " bp"))
+print(paste0("Computing GC in ", win, " bp windows, step ", step))
+
+# Whole windows only: a sequence shorter than one window has none
+starts <- if (chr_len >= win) seq(1, chr_len - win + 1, by = step) else integer(0)
+views <- Views(chr_seq, start = starts, width = rep(win, length(starts)))
+gc_profile <- data.frame(start = starts - 1, end = starts - 1 + win,
+                         gc = as.numeric(letterFrequency(views, "GC", as.prob = TRUE)))
+
+# Identify GC-rich and GC-poor regions
+gc_rich <- gc_profile[gc_profile$gc > 0.60, ]
+gc_poor <- gc_profile[gc_profile$gc < 0.35, ]
+
+print(paste0("GC-rich windows (>60%): ", nrow(gc_rich)))
+print(paste0("GC-poor windows (<35%): ", nrow(gc_poor)))
+
+write.table(gc_profile, "chr22_gc_profile.tsv", sep = "\t", quote = FALSE, row.names = FALSE)
+```
+
+</details>
+<!-- /block-equivalents -->
 
 ## Example: Batch Processing Thousands of Samples
 

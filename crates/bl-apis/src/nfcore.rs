@@ -239,26 +239,36 @@ impl NfCoreClient {
         })
     }
 
-    /// Fetch releases for a pipeline from GitHub API.
+    /// Fetch every release of a pipeline from the GitHub API, newest first.
+    ///
+    /// GitHub returns 30 releases a page unless asked for more, so a
+    /// pipeline with a long history (rnaseq has over 30) was cut short. Pages
+    /// of 100 are read until one comes back short, up to 1,000 releases.
     pub fn pipeline_releases(&self, name: &str) -> Result<Vec<Release>> {
+        const PER_PAGE: usize = 100;
         let github_api = github_api_url();
-        let url = format!("{github_api}/repos/nf-core/{name}/releases");
-        let json = self.github_get_json(&url)?;
-
-        let arr = json.as_array().ok_or_else(|| ApiError::Parse {
-            context: format!("nf-core {name} releases"),
-            source: "expected array".into(),
-        })?;
-
         let mut releases = Vec::new();
-        for item in arr {
-            releases.push(Release {
-                tag_name: item["tag_name"].as_str().unwrap_or_default().to_string(),
-                published_at: item["published_at"]
-                    .as_str()
-                    .unwrap_or_default()
-                    .to_string(),
-            });
+        for page in 1..=10 {
+            let url = format!(
+                "{github_api}/repos/nf-core/{name}/releases?per_page={PER_PAGE}&page={page}"
+            );
+            let json = self.github_get_json(&url)?;
+            let arr = json.as_array().ok_or_else(|| ApiError::Parse {
+                context: format!("nf-core {name} releases"),
+                source: "expected array".into(),
+            })?;
+            for item in arr {
+                releases.push(Release {
+                    tag_name: item["tag_name"].as_str().unwrap_or_default().to_string(),
+                    published_at: item["published_at"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .to_string(),
+                });
+            }
+            if arr.len() < PER_PAGE {
+                break;
+            }
         }
         Ok(releases)
     }

@@ -1359,9 +1359,12 @@ pub fn mann_whitney_exact_test(
         return Err("groups must have at least 1 observation".into());
     }
     let total = n_a + n_b;
-    if total > 50 {
+    // R's limit for its exact test, and the rule wilcoxon() uses to choose
+    // it; the counts are f64, as in R, so they stay accurate this far.
+    if n_a >= 50 || n_b >= 50 {
         return Err(
-            "exact Mann-Whitney is limited to 50 total observations; use method='normal'".into(),
+            "exact Mann-Whitney needs fewer than 50 observations in each group; use method='normal'"
+                .into(),
         );
     }
 

@@ -57,14 +57,17 @@ sql(db, "SELECT symbol, chrom, start, end FROM genes WHERE chrom = ?", ["chr17"]
 ### Bulk Insert
 
 `sql_insert()` inserts an entire Table or list of records in a single
-transaction. This is much faster than individual INSERT statements.
+transaction. This is much faster than individual INSERT statements. The target
+table must already exist, with a column for each field; create it with `sql()`
+first.
 
 ```biolang
-# From a Table (e.g., read from TSV)
+# From a Table (e.g., read from TSV) into an existing "variants" table
 let stats = read_tsv("variant_stats.tsv")
 sql_insert(db, "variants", stats)
 
 # From a list of records
+sql(db, "CREATE TABLE IF NOT EXISTS qc_results (id TEXT, depth REAL, mapped_pct REAL)")
 let samples = [
   {id: "S1", depth: 42.3, mapped_pct: 98.1},
   {id: "S2", depth: 38.7, mapped_pct: 97.5},
@@ -78,7 +81,7 @@ println(str(inserted) + " rows inserted")
 ```biolang
 # List all tables
 sql_tables(db)
-# ["qc", "variants", "qc_results"]
+# ["qc", "qc_results", "variants"]
 
 # Inspect a table's schema
 sql_schema(db, "qc")

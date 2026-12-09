@@ -1,0 +1,534 @@
+# Python and R beside the BioLang blocks of the language book's chapter 3,
+# Variables and Types. Checked by run_blocks.py.
+
+@page books/language/src/ch03-variables-types.md
+=== book-types-interval
+--- biolang
+let region = interval("chr1", 1000000, 2000000)
+println(region.chrom)   # => "chr1"
+println(region.start)   # => 1000000
+println(region.end)     # => 2000000
+println(region.end - region.start)  # => 1000000
+
+# Interval arithmetic
+let exon1 = interval("chr1", 1000, 1500)
+let exon2 = interval("chr1", 1400, 2000)
+println(exon1.end > exon2.start && exon2.end > exon1.start)  # => true
+println(interval("chr1", max(exon1.start, exon2.start), min(exon1.end, exon2.end)))  # => interval("chr1", 1400, 1500)
+--- python
+# An interval as BioLang keeps one: 0-based start, end excluded
+region = {"chrom": "chr1", "start": 1000000, "end": 2000000}
+print(region["chrom"])
+print(region["start"])
+print(region["end"])
+print(region["end"] - region["start"])
+
+# Interval arithmetic
+exon1 = {"chrom": "chr1", "start": 1000, "end": 1500}
+exon2 = {"chrom": "chr1", "start": 1400, "end": 2000}
+print(exon1["end"] > exon2["start"] and exon2["end"] > exon1["start"])
+# BioLang writes an interval as chrom:start-end(strand), "." for no strand
+start, end = max(exon1["start"], exon2["start"]), min(exon1["end"], exon2["end"])
+print(f"chr1:{start}-{end}(.)")
+--- r
+suppressPackageStartupMessages(library(GenomicRanges))
+
+# GRanges counts from 1 and includes the end; BioLang's [1000000, 2000000)
+# is 1000001..2000000 here
+region <- GRanges("chr1", IRanges(start = 1000000 + 1, end = 2000000))
+print(as.character(seqnames(region)))
+print(start(region) - 1)
+print(end(region))
+print(width(region))
+
+# Interval arithmetic
+exon1 <- GRanges("chr1", IRanges(start = 1000 + 1, end = 1500))
+exon2 <- GRanges("chr1", IRanges(start = 1400 + 1, end = 2000))
+print(overlapsAny(exon1, exon2))
+# BioLang writes an interval as chrom:start-end(strand), 0-based start
+common <- pintersect(exon1, exon2)
+print(sprintf("%s:%d-%d(.)", as.character(seqnames(common)), start(common) - 1, end(common)))
+=== book-types-variant
+--- biolang
+let snv = variant("chr7", 55249071, "C", "T")
+println(snv.chrom)    # => "chr7"
+println(snv.pos)      # => 55249071
+println(snv.ref_allele)  # => "C"
+println(snv.alt_allele)  # => "T"
+
+# Classify variant type
+println(variant_type(snv))   # => "Snp"
+
+let indel = variant("chr7", 55249071, "CT", "C")
+println(variant_type(indel)) # => "Indel"
+--- python
+# BioLang's variant_type() labels: "Snp", "Indel", "Mnp" or "Other"
+def variant_type(ref, alt):
+    if len(ref) == 1 and len(alt) == 1:
+        return "Snp"
+    if len(ref) != len(alt):
+        return "Indel"
+    return "Mnp"
+
+
+snv = {"chrom": "chr7", "pos": 55249071, "ref": "C", "alt": "T"}
+print(snv["chrom"])
+print(snv["pos"])
+print(snv["ref"])
+print(snv["alt"])
+
+# Classify variant type
+print(variant_type(snv["ref"], snv["alt"]))
+
+indel = {"chrom": "chr7", "pos": 55249071, "ref": "CT", "alt": "C"}
+print(variant_type(indel["ref"], indel["alt"]))
+--- r
+# BioLang's variant_type() labels: "Snp", "Indel", "Mnp" or "Other"
+variant_type <- function(ref, alt) {
+  if (nchar(ref) == 1 && nchar(alt) == 1) return("Snp")
+  if (nchar(ref) != nchar(alt)) return("Indel")
+  "Mnp"
+}
+
+snv <- list(chrom = "chr7", pos = 55249071L, ref = "C", alt = "T")
+print(snv$chrom)
+print(snv$pos)
+print(snv$ref)
+print(snv$alt)
+
+# Classify variant type
+print(variant_type(snv$ref, snv$alt))
+
+indel <- list(chrom = "chr7", pos = 55249071L, ref = "CT", alt = "C")
+print(variant_type(indel$ref, indel$alt))
+=== book-types-records
+--- biolang
+let sample = {
+  sample_id: "S001",
+  patient: "P-4821",
+  tissue: "tumor",
+  reads: 45_000_000,
+  mean_coverage: 32.5,
+  contamination: 0.02
+}
+
+println(sample.sample_id)       # => "S001"
+println(sample.mean_coverage)   # => 32.5
+--- python
+sample = {
+    "sample_id": "S001",
+    "patient": "P-4821",
+    "tissue": "tumor",
+    "reads": 45_000_000,
+    "mean_coverage": 32.5,
+    "contamination": 0.02,
+}
+
+print(sample["sample_id"])
+print(sample["mean_coverage"])
+--- r
+sample <- list(
+  sample_id = "S001",
+  patient = "P-4821",
+  tissue = "tumor",
+  reads = 45000000,
+  mean_coverage = 32.5,
+  contamination = 0.02
+)
+
+print(sample$sample_id)
+print(sample$mean_coverage)
+=== book-types-spread
+--- biolang
+let defaults = {
+  aligner: "bwa-mem2",
+  min_mapq: 30,
+  mark_duplicates: true,
+  reference: "GRCh38"
+}
+
+let sample_config = {
+  ...defaults,
+  sample_id: "S001",
+  min_mapq: 20   # override the default
+}
+
+println(sample_config.aligner)   # => "bwa-mem2"
+println(sample_config.min_mapq)  # => 20
+--- python
+defaults = {
+    "aligner": "bwa-mem2",
+    "min_mapq": 30,
+    "mark_duplicates": True,
+    "reference": "GRCh38",
+}
+
+sample_config = {
+    **defaults,
+    "sample_id": "S001",
+    "min_mapq": 20,  # override the default
+}
+
+print(sample_config["aligner"])
+print(sample_config["min_mapq"])
+--- r
+defaults <- list(
+  aligner = "bwa-mem2",
+  min_mapq = 30L,
+  mark_duplicates = TRUE,
+  reference = "GRCh38"
+)
+
+# modifyList keeps the defaults and overrides what the second list names
+sample_config <- modifyList(defaults, list(
+  sample_id = "S001",
+  min_mapq = 20L
+))
+
+print(sample_config$aligner)
+print(sample_config$min_mapq)
+=== book-types-nested
+--- biolang
+let variant_annotation = {
+  variant: variant("chr17", 7674220, "C", "T"),
+  gene: {
+    name: "TP53",
+    transcript: "NM_000546.6",
+    exon: 7,
+    consequence: "missense_variant"
+  },
+  population: {
+    gnomad_af: 0.00003,
+    clinvar: "Pathogenic",
+    cosmic_count: 4521
+  },
+  prediction: {
+    sift: {score: 0.001, label: "deleterious"},
+    polyphen: {score: 0.998, label: "probably_damaging"}
+  }
+}
+
+println(variant_annotation.gene.consequence)
+println(variant_annotation.prediction.sift.score)
+--- python
+variant_annotation = {
+    "variant": {"chrom": "chr17", "pos": 7674220, "ref": "C", "alt": "T"},
+    "gene": {
+        "name": "TP53",
+        "transcript": "NM_000546.6",
+        "exon": 7,
+        "consequence": "missense_variant",
+    },
+    "population": {
+        "gnomad_af": 0.00003,
+        "clinvar": "Pathogenic",
+        "cosmic_count": 4521,
+    },
+    "prediction": {
+        "sift": {"score": 0.001, "label": "deleterious"},
+        "polyphen": {"score": 0.998, "label": "probably_damaging"},
+    },
+}
+
+print(variant_annotation["gene"]["consequence"])
+print(variant_annotation["prediction"]["sift"]["score"])
+--- r
+variant_annotation <- list(
+  variant = list(chrom = "chr17", pos = 7674220L, ref = "C", alt = "T"),
+  gene = list(
+    name = "TP53",
+    transcript = "NM_000546.6",
+    exon = 7L,
+    consequence = "missense_variant"
+  ),
+  population = list(
+    gnomad_af = 0.00003,
+    clinvar = "Pathogenic",
+    cosmic_count = 4521L
+  ),
+  prediction = list(
+    sift = list(score = 0.001, label = "deleterious"),
+    polyphen = list(score = 0.998, label = "probably_damaging")
+  )
+)
+
+print(variant_annotation$gene$consequence)
+print(variant_annotation$prediction$sift$score)
+=== book-types-checks
+--- biolang
+let seq = dna"ATCG"
+println(type(seq))       # => "DNA"
+println(is_dna(seq))     # => true
+println(is_rna(seq))     # => false
+
+let rec = {name: "BRCA1", chrom: "chr17"}
+println(type(rec))       # => "Record"
+println(is_record(rec))  # => true
+println(is_str(rec))     # => false
+--- python
+from Bio.Seq import Seq
+
+
+# BioPython's Seq carries no alphabet, so tell the kind from the letters
+def molecule_type(s):
+    letters = set(str(s).upper())
+    if letters <= set("ACGTN"):
+        return "DNA"
+    if letters <= set("ACGUN"):
+        return "RNA"
+    return "Protein"
+
+
+seq = Seq("ATCG")
+print(molecule_type(seq))
+print(molecule_type(seq) == "DNA")
+print(molecule_type(seq) == "RNA")
+
+# A dict plays the part of a BioLang record
+rec = {"name": "BRCA1", "chrom": "chr17"}
+print("Record" if isinstance(rec, dict) else type(rec).__name__)
+print(isinstance(rec, dict))
+print(isinstance(rec, str))
+--- r
+library(Biostrings)
+
+# Biostrings keeps the kind in the class: DNAString, RNAString or AAString
+molecule_type <- function(s) {
+  unname(c(DNAString = "DNA", RNAString = "RNA", AAString = "Protein")[class(s)[1]])
+}
+
+seq <- DNAString("ATCG")
+print(molecule_type(seq))
+print(is(seq, "DNAString"))
+print(is(seq, "RNAString"))
+
+# A named list plays the part of a BioLang record
+rec <- list(name = "BRCA1", chrom = "chr17")
+print(if (is.list(rec)) "Record" else class(rec))
+print(is.list(rec))
+print(is.character(rec))
+=== book-types-validate-variants
+--- biolang
+# validate_variants.bl
+# Read a VCF file, parse variants into typed records, validate, classify.
+
+let raw_variants = read_vcf("data/variants.vcf")
+
+# Build typed variant records with full annotation
+let typed_variants = raw_variants |> map(|v| {
+  var: variant(v.chrom, v.pos, v.ref, v.alt),
+  qual: into(v.qual ?? "0", "Float"),
+  depth: into(v.info?.DP ?? "0", "Int"),
+  allele_freq: into(v.info?.AF ?? "0.0", "Float"),
+  genotype: v.gt ?? "./.",
+  filter_status: v.filter
+})
+
+# Validate variant quality
+let validate = |v| {
+  let issues = []
+  if v.qual < 30.0 then issues = issues ++ ["low_qual"]
+  if v.depth < 10 then issues = issues ++ ["low_depth"]
+  if v.allele_freq < 0.05 then issues = issues ++ ["low_af"]
+  if v.genotype == "./." then issues = issues ++ ["missing_gt"]
+  {...v, issues: issues, is_valid: len(issues) == 0}
+}
+
+let validated = typed_variants |> map(validate)
+
+# Classify variants
+let classify = |v| {
+  let vtype = variant_type(v.var)
+  let size = if vtype == "Snp" then 1
+    else abs(len(v.var.alt_allele) - len(v.var.ref_allele))
+  {...v, variant_type: vtype, size: size}
+}
+
+let classified = validated |> map(classify)
+
+# Report summary
+let total = len(classified)
+let valid = classified |> filter(|v| v.is_valid) |> len()
+let by_type = classified |> group_by("variant_type")
+
+println(f"Total variants: {total}")
+println(f"Passing filters: {valid} ({valid * 100.0 / total:.1f}%)")
+println(f"\nBy type:")
+by_type |> keys() |> each(|vtype| println(f"  {vtype}: {len(by_type[vtype])}"))
+
+# Flag high-impact variants
+let high_impact = classified
+  |> filter(|v| v.is_valid && v.variant_type != "Snp" && v.size > 50)
+  |> sort_by(|v| -v.size)
+
+println(f"\nHigh-impact structural variants (>50bp): {len(high_impact)}")
+high_impact |> take(10) |> each(|v| {
+  println(f"  {v.var.chrom}:{v.var.pos} {v.variant_type} size={v.size} AF={v.allele_freq:.3f}")
+})
+--- python
+# validate_variants.py
+# Read a VCF file, parse variants into typed records, validate, classify.
+
+def read_vcf(path):
+    variants = []
+    for line in open(path):
+        if line.startswith("#"):
+            continue
+        chrom, pos, vid, ref, alt, qual, filt, info, fmt, sample = line.rstrip("\n").split("\t")[:10]
+        info = dict(kv.split("=", 1) for kv in info.split(";") if "=" in kv)
+        # The first sample's GT, as BioLang's v.gt
+        gt = dict(zip(fmt.split(":"), sample.split(":"))).get("GT")
+        variants.append({"chrom": chrom, "pos": int(pos), "ref": ref, "alt": alt,
+                         "qual": float(qual), "filter": filt, "info": info, "gt": gt})
+    return variants
+
+
+# BioLang's variant_type() labels: "Snp", "Indel", "Mnp" or "Other"
+def variant_type(ref, alt):
+    if len(ref) == 1 and len(alt) == 1:
+        return "Snp"
+    if len(ref) != len(alt):
+        return "Indel"
+    return "Mnp"
+
+
+raw_variants = read_vcf("data/variants.vcf")
+
+# Build typed variant records with full annotation
+typed_variants = [{
+    "var": {"chrom": v["chrom"], "pos": v["pos"], "ref": v["ref"], "alt": v["alt"]},
+    "qual": float(v["qual"] or 0),
+    "depth": int(v["info"].get("DP", "0")),
+    "allele_freq": float(v["info"].get("AF", "0.0")),
+    "genotype": v["gt"] or "./.",
+    "filter_status": v["filter"],
+} for v in raw_variants]
+
+
+# Validate variant quality
+def validate(v):
+    issues = []
+    if v["qual"] < 30.0:
+        issues.append("low_qual")
+    if v["depth"] < 10:
+        issues.append("low_depth")
+    if v["allele_freq"] < 0.05:
+        issues.append("low_af")
+    if v["genotype"] == "./.":
+        issues.append("missing_gt")
+    return {**v, "issues": issues, "is_valid": len(issues) == 0}
+
+
+validated = [validate(v) for v in typed_variants]
+
+
+# Classify variants
+def classify(v):
+    vtype = variant_type(v["var"]["ref"], v["var"]["alt"])
+    size = 1 if vtype == "Snp" else abs(len(v["var"]["alt"]) - len(v["var"]["ref"]))
+    return {**v, "variant_type": vtype, "size": size}
+
+
+classified = [classify(v) for v in validated]
+
+# Report summary
+total = len(classified)
+valid = sum(1 for v in classified if v["is_valid"])
+by_type = {}
+for v in classified:
+    by_type.setdefault(v["variant_type"], []).append(v)
+
+print(f"Total variants: {total}")
+print(f"Passing filters: {valid} ({valid * 100.0 / total:.1f}%)")
+print(f"\nBy type:")
+# BioLang lists a group_by map's keys in sorted order
+for vtype in sorted(by_type):
+    print(f"  {vtype}: {len(by_type[vtype])}")
+
+# Flag high-impact variants
+high_impact = sorted(
+    (v for v in classified if v["is_valid"] and v["variant_type"] != "Snp" and v["size"] > 50),
+    key=lambda v: -v["size"],
+)
+
+print(f"\nHigh-impact structural variants (>50bp): {len(high_impact)}")
+for v in high_impact[:10]:
+    print(f"  {v['var']['chrom']}:{v['var']['pos']} {v['variant_type']} size={v['size']} AF={v['allele_freq']:.3f}")
+--- r
+# validate_variants.R
+# Read a VCF file, parse variants into typed records, validate, classify.
+
+read_vcf <- function(path) {
+  lines <- readLines(path)
+  lines <- lines[!startsWith(lines, "#")]
+  lapply(strsplit(lines, "\t"), function(f) {
+    kv <- strsplit(strsplit(f[8], ";")[[1]], "=")
+    info <- setNames(lapply(kv, `[`, 2), sapply(kv, `[`, 1))
+    # The first sample's GT, as BioLang's v.gt
+    sample <- setNames(strsplit(f[10], ":")[[1]], strsplit(f[9], ":")[[1]])
+    list(chrom = f[1], pos = as.integer(f[2]), ref = f[4], alt = f[5],
+         qual = as.numeric(f[6]), filter = f[7], info = info, gt = sample[["GT"]])
+  })
+}
+
+# BioLang's variant_type() labels: "Snp", "Indel", "Mnp" or "Other"
+variant_type <- function(ref, alt) {
+  if (nchar(ref) == 1 && nchar(alt) == 1) return("Snp")
+  if (nchar(ref) != nchar(alt)) return("Indel")
+  "Mnp"
+}
+
+`%||%` <- function(a, b) if (is.null(a)) b else a
+
+raw_variants <- read_vcf("data/variants.vcf")
+
+# Build typed variant records with full annotation
+typed_variants <- lapply(raw_variants, function(v) list(
+  var = list(chrom = v$chrom, pos = v$pos, ref = v$ref, alt = v$alt),
+  qual = as.numeric(v$qual %||% 0),
+  depth = as.integer(v$info$DP %||% "0"),
+  allele_freq = as.numeric(v$info$AF %||% "0.0"),
+  genotype = v$gt %||% "./.",
+  filter_status = v$filter
+))
+
+# Validate variant quality
+validate <- function(v) {
+  issues <- character(0)
+  if (v$qual < 30) issues <- c(issues, "low_qual")
+  if (v$depth < 10) issues <- c(issues, "low_depth")
+  if (v$allele_freq < 0.05) issues <- c(issues, "low_af")
+  if (v$genotype == "./.") issues <- c(issues, "missing_gt")
+  c(v, list(issues = issues, is_valid = length(issues) == 0))
+}
+
+validated <- lapply(typed_variants, validate)
+
+# Classify variants
+classify <- function(v) {
+  vtype <- variant_type(v$var$ref, v$var$alt)
+  size <- if (vtype == "Snp") 1 else abs(nchar(v$var$alt) - nchar(v$var$ref))
+  c(v, list(variant_type = vtype, size = size))
+}
+
+classified <- lapply(validated, classify)
+
+# Report summary
+total <- length(classified)
+valid <- sum(sapply(classified, function(v) v$is_valid))
+by_type <- split(classified, sapply(classified, function(v) v$variant_type))
+
+print(sprintf("Total variants: %d", total))
+print(sprintf("Passing filters: %d (%.1f%%)", valid, valid * 100 / total))
+print("\nBy type:")
+# BioLang lists a group_by map's keys in sorted order
+for (vtype in sort(names(by_type))) cat(sprintf("  %s: %d\n", vtype, length(by_type[[vtype]])))
+
+# Flag high-impact variants
+high_impact <- Filter(function(v) v$is_valid && v$variant_type != "Snp" && v$size > 50, classified)
+high_impact <- high_impact[order(-vapply(high_impact, function(v) v$size, numeric(1)))]
+
+print(sprintf("\nHigh-impact structural variants (>50bp): %d", length(high_impact)))
+for (v in head(high_impact, 10)) {
+  cat(sprintf("  %s:%d %s size=%d AF=%.3f\n", v$var$chrom, v$var$pos, v$variant_type, v$size, v$allele_freq))
+}

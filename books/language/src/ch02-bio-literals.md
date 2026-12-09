@@ -25,6 +25,39 @@ let lower = dna"atcgatcg"
 println(lower)   # => dna"ATCGATCG"
 ```
 
+<!-- block-equivalents: book-literals-case -->
+<details>
+<summary>The same in BioPython and Bioconductor, verified to print the same (<a href="https://github.com/oriclabs/biolang/blob/main/benchmarks/correctness/results/blocks.md">results</a>)</summary>
+
+*BioPython*
+
+```python
+from Bio.Seq import Seq
+
+# Ambiguous positions are valid
+probe = Seq("ATCNNGATCG")
+
+# BioPython keeps the case it is given, so upper() normalizes it
+lower = Seq("atcgatcg").upper()
+print(lower)
+```
+
+*Bioconductor*
+
+```r
+library(Biostrings)
+
+# Ambiguous positions are valid
+probe <- DNAString("ATCNNGATCG")
+
+# Biostrings stores DNA in upper case
+lower <- DNAString("atcgatcg")
+print(lower)
+```
+
+</details>
+<!-- /block-equivalents -->
+
 Invalid bases cause a compile-time error:
 
 ```text
@@ -92,6 +125,41 @@ let rc = forward |> reverse_complement()
 println(rc)     # => dna"CGATCGAT"
 ```
 
+<!-- block-equivalents: book-literals-complement -->
+<details>
+<summary>The same in BioPython and Bioconductor, verified to print the same (<a href="https://github.com/oriclabs/biolang/blob/main/benchmarks/correctness/results/blocks.md">results</a>)</summary>
+
+*BioPython*
+
+```python
+from Bio.Seq import Seq
+
+forward = Seq("ATCGATCG")
+
+comp = forward.complement()
+print(comp)
+
+rc = forward.reverse_complement()
+print(rc)
+```
+
+*Bioconductor*
+
+```r
+library(Biostrings)
+
+forward <- DNAString("ATCGATCG")
+
+comp <- complement(forward)
+print(comp)
+
+rc <- reverseComplement(forward)
+print(rc)
+```
+
+</details>
+<!-- /block-equivalents -->
+
 Reverse complement is the workhorse of strand-aware bioinformatics:
 
 ```biolang
@@ -105,6 +173,45 @@ let rev_match = template |> find_motif(primer |> reverse_complement())
 println(f"Forward hits: {len(fwd_match)}, Reverse hits: {len(rev_match)}")
 ```
 
+<!-- block-equivalents: book-literals-primer-strands -->
+<details>
+<summary>The same in BioPython and Bioconductor, verified to print the same (<a href="https://github.com/oriclabs/biolang/blob/main/benchmarks/correctness/results/blocks.md">results</a>)</summary>
+
+*BioPython*
+
+```python
+from Bio.Seq import Seq
+from Bio.SeqUtils import nt_search
+
+# Check if a primer binds to either strand
+template = Seq("ATCGATCGAATTCGCTAGC")
+primer = Seq("GCTAGC")
+
+# nt_search returns the pattern followed by each start position
+fwd_match = nt_search(str(template), str(primer))[1:]
+rev_match = nt_search(str(template), str(primer.reverse_complement()))[1:]
+
+print(f"Forward hits: {len(fwd_match)}, Reverse hits: {len(rev_match)}")
+```
+
+*Bioconductor*
+
+```r
+library(Biostrings)
+
+# Check if a primer binds to either strand
+template <- DNAString("ATCGATCGAATTCGCTAGC")
+primer <- DNAString("GCTAGC")
+
+fwd_match <- matchPattern(primer, template)
+rev_match <- matchPattern(reverseComplement(primer), template)
+
+print(sprintf("Forward hits: %d, Reverse hits: %d", length(fwd_match), length(rev_match)))
+```
+
+</details>
+<!-- /block-equivalents -->
+
 ### Transcription and Translation
 
 ```biolang
@@ -114,13 +221,58 @@ let gene = dna"ATGAAAGCTTTTCGATAG"
 let mrna = gene |> transcribe()
 println(mrna)   # => rna"AUGAAAGCUUUUCGAUAG"
 
-# Translate RNA (or DNA) to protein
+# Translate RNA (or DNA) to protein; translation ends at the stop codon
 let protein_seq = gene |> translate()
-println(protein_seq)   # => protein"MKAFR*"
+println(protein_seq)   # => protein"MKAFR"
 
 let mito_protein = gene |> translate()
 println(mito_protein)  # standard genetic code (table 1)
 ```
+
+<!-- block-equivalents: book-literals-transcribe-translate -->
+<details>
+<summary>The same in BioPython and Bioconductor, verified to print the same (<a href="https://github.com/oriclabs/biolang/blob/main/benchmarks/correctness/results/blocks.md">results</a>)</summary>
+
+*BioPython*
+
+```python
+from Bio.Seq import Seq
+
+gene = Seq("ATGAAAGCTTTTCGATAG")
+
+# Transcribe DNA to RNA (T -> U)
+mrna = gene.transcribe()
+print(mrna)
+
+# Translate to protein; BioLang stops at the stop codon, as to_stop=True does
+protein_seq = gene.translate(to_stop=True)
+print(protein_seq)
+
+mito_protein = gene.translate(table=1, to_stop=True)
+print(mito_protein)
+```
+
+*Bioconductor*
+
+```r
+library(Biostrings)
+
+gene <- DNAString("ATGAAAGCTTTTCGATAG")
+
+# Transcribe DNA to RNA (T -> U)
+mrna <- RNAString(gene)
+print(mrna)
+
+# Translate to protein; BioLang stops at the stop codon, so drop "*" and after
+protein_seq <- sub("[*].*$", "", as.character(translate(gene)))
+print(protein_seq)
+
+mito_protein <- sub("[*].*$", "", as.character(translate(gene, genetic.code = getGeneticCode("1"))))
+print(mito_protein)
+```
+
+</details>
+<!-- /block-equivalents -->
 
 ### GC Content
 
@@ -128,12 +280,51 @@ println(mito_protein)  # standard genetic code (table 1)
 let contig = dna"ATCGATCGGGCCCATATATGCGCGC"
 
 let gc = contig |> gc_content()
-println(f"GC: {gc:.2%}")   # => GC: 56.00%
+println(f"GC: {gc:.2%}")   # => GC: 60.00%
 
 # Sliding window GC content for detecting isochores
 let gc_windows = contig |> window(10) |> map(|w| gc_content(w))
 println(gc_windows)
 ```
+
+<!-- block-equivalents: book-literals-gc-windows -->
+<details>
+<summary>The same in BioPython and Bioconductor, verified to print the same (<a href="https://github.com/oriclabs/biolang/blob/main/benchmarks/correctness/results/blocks.md">results</a>)</summary>
+
+*BioPython*
+
+```python
+from Bio.Seq import Seq
+from Bio.SeqUtils import gc_fraction
+
+contig = Seq("ATCGATCGGGCCCATATATGCGCGC")
+
+gc = gc_fraction(contig)
+print(f"GC: {gc:.2%}")
+
+# Sliding window GC content: every window of 10 bases, one base apart
+gc_windows = [gc_fraction(contig[i:i + 10]) for i in range(len(contig) - 10 + 1)]
+print(gc_windows)
+```
+
+*Bioconductor*
+
+```r
+library(Biostrings)
+
+contig <- DNAString("ATCGATCGGGCCCATATATGCGCGC")
+
+gc <- as.numeric(letterFrequency(contig, "GC", as.prob = TRUE))
+print(sprintf("GC: %.2f%%", gc * 100))
+
+# Sliding window GC content: every window of 10 bases, one base apart
+windows <- Views(contig, start = 1:(length(contig) - 10 + 1), width = 10)
+gc_windows <- as.numeric(letterFrequency(windows, "GC", as.prob = TRUE))
+print(gc_windows)
+```
+
+</details>
+<!-- /block-equivalents -->
 
 ### Subsequences with `slice` and `len`
 
@@ -149,6 +340,46 @@ let cds_end = 15
 let cds = genome_fragment |> slice(cds_start, cds_end)
 ```
 
+<!-- block-equivalents: book-literals-slice -->
+<details>
+<summary>The same in BioPython and Bioconductor, verified to print the same (<a href="https://github.com/oriclabs/biolang/blob/main/benchmarks/correctness/results/blocks.md">results</a>)</summary>
+
+*BioPython*
+
+```python
+from Bio.Seq import Seq
+
+genome_fragment = Seq("ATCGATCGATCGATCGATCG")
+
+print(len(genome_fragment))
+print(genome_fragment[0:6])
+
+# Extract a coding region by coordinates (0-based, end excluded, like BioLang)
+cds_start = 3
+cds_end = 15
+cds = genome_fragment[cds_start:cds_end]
+```
+
+*Bioconductor*
+
+```r
+library(Biostrings)
+
+genome_fragment <- DNAString("ATCGATCGATCGATCGATCG")
+
+print(length(genome_fragment))
+# Biostrings counts from 1 and includes the end: BioLang's slice(0, 6)
+print(subseq(genome_fragment, start = 1, end = 6))
+
+# Extract a coding region by coordinates: BioLang's 3..15 is 4..15 here
+cds_start <- 3
+cds_end <- 15
+cds <- subseq(genome_fragment, start = cds_start + 1, end = cds_end)
+```
+
+</details>
+<!-- /block-equivalents -->
+
 ### Motif Searching
 
 `find_motif` returns a list of match positions:
@@ -160,10 +391,53 @@ let seq = dna"ATCGAATTCGATCGAATTCG"
 let ecori_sites = seq |> find_motif(dna"GAATTC")
 println(ecori_sites)   # => [3, 13]
 
-# Regex search on sequences (returns match records)
+# Regex search on sequences (returns the matched text)
 let matches = seq |> regex_find("GA[AT]TTC")
-matches |> each(|m| println(f"Match at {m.start}: {m.text}"))
+matches |> each(|m| println(f"Match: {m}"))
 ```
+
+<!-- block-equivalents: book-literals-motifs -->
+<details>
+<summary>The same in BioPython and Bioconductor, verified to print the same (<a href="https://github.com/oriclabs/biolang/blob/main/benchmarks/correctness/results/blocks.md">results</a>)</summary>
+
+*BioPython*
+
+```python
+import re
+from Bio.Seq import Seq
+from Bio.SeqUtils import nt_search
+
+seq = Seq("ATCGAATTCGATCGAATTCG")
+
+# Find EcoRI recognition site; nt_search gives the pattern, then 0-based starts
+ecori_sites = nt_search(str(seq), "GAATTC")[1:]
+print(ecori_sites)
+
+# Regex search on sequences (returns the matched text)
+matches = re.findall("GA[AT]TTC", str(seq))
+for m in matches:
+    print(f"Match: {m}")
+```
+
+*Bioconductor*
+
+```r
+library(Biostrings)
+
+seq <- DNAString("ATCGAATTCGATCGAATTCG")
+
+# Find EcoRI recognition site; Biostrings counts from 1, BioLang from 0
+ecori_sites <- start(matchPattern("GAATTC", seq)) - 1
+print(ecori_sites)
+
+# Regex search on sequences (returns the matched text)
+text <- as.character(seq)
+matches <- regmatches(text, gregexpr("GA[AT]TTC", text))[[1]]
+for (m in matches) cat("Match:", m, "\n")
+```
+
+</details>
+<!-- /block-equivalents -->
 
 ## Example: Find All ORFs in a DNA Sequence
 
@@ -341,7 +615,7 @@ println(f"\nEcoRI + BamHI double digest: {len(fragments)} fragments")
 fragments
   |> sort() |> reverse()
   |> enumerate()
-  |> each(|i, size| println(f"  Fragment {i + 1}: {size} bp"))
+  |> each(|pair| println(f"  Fragment {pair[0] + 1}: {pair[1]} bp"))
 ```
 
 ## The Same in BioPython and Bioconductor

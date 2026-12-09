@@ -27,6 +27,63 @@ contigs |> sort_by(|c| -c.length) |> first() |> into longest
 println("Longest: " + longest.id + " (" + str(longest.length) + " bp)")
 ```
 
+<!-- block-equivalents: book-ch09-read-fasta -->
+<details>
+<summary>The same in BioPython and Bioconductor, verified to print the same (<a href="https://github.com/oriclabs/biolang/blob/main/benchmarks/correctness/results/blocks.md">results</a>)</summary>
+
+*BioPython*
+
+```python
+# The example files, from biolang.dev, unless they are already here.
+import os, urllib.request
+os.makedirs("data", exist_ok=True)
+for name in ["sequences.fasta"]:
+    if not os.path.exists(f"data/{name}"):
+        request = urllib.request.Request(f"https://biolang.dev/books/data/{name}", headers={"User-Agent": "biolang-docs"})
+        with urllib.request.urlopen(request) as response, open(f"data/{name}", "wb") as out:
+            out.write(response.read())
+
+from Bio import SeqIO
+
+contigs = list(SeqIO.parse("data/sequences.fasta", "fasta"))
+
+for c in contigs:
+    print(c.id + ": " + str(len(c)) + " bp")
+
+# Find the longest contig
+longest = sorted(contigs, key=lambda c: -len(c))[0]
+print("Longest: " + longest.id + " (" + str(len(longest)) + " bp)")
+```
+
+*Bioconductor*
+
+```r
+# The example files, from biolang.dev, unless they are already here.
+dir.create("data", showWarnings = FALSE)
+for (name in c("sequences.fasta")) {
+  if (!file.exists(file.path("data", name))) {
+    download.file(paste0("https://biolang.dev/books/data/", name), file.path("data", name), mode = "wb", quiet = TRUE)
+  }
+}
+
+library(Biostrings)
+
+contigs <- readDNAStringSet("data/sequences.fasta")
+# The id is the name up to the first space
+ids <- sub(" .*", "", names(contigs))
+
+for (i in seq_along(contigs)) {
+  cat(ids[i], ": ", width(contigs)[i], " bp\n", sep = "")
+}
+
+# Find the longest contig
+longest <- order(-width(contigs))[1]
+print(paste0("Longest: ", ids[longest], " (", width(contigs)[longest], " bp)"))
+```
+
+</details>
+<!-- /block-equivalents -->
+
 FASTA records carry the raw sequence as a string. Use bio literals for
 compile-time validated sequences, and `read_fasta` for runtime file data.
 
@@ -53,6 +110,79 @@ println("Mean quality: " + str(round(summary.mean_qual, 1)))
 println("GC%: " + str(round(summary.gc_pct, 1)))
 ```
 
+<!-- block-equivalents: book-ch09-read-fastq -->
+<details>
+<summary>The same in BioPython and Bioconductor, verified to print the same (<a href="https://github.com/oriclabs/biolang/blob/main/benchmarks/correctness/results/blocks.md">results</a>)</summary>
+
+*BioPython*
+
+```python
+# The example files, from biolang.dev, unless they are already here.
+import os, urllib.request
+os.makedirs("data", exist_ok=True)
+for name in ["reads.fastq"]:
+    if not os.path.exists(f"data/{name}"):
+        request = urllib.request.Request(f"https://biolang.dev/books/data/{name}", headers={"User-Agent": "biolang-docs"})
+        with urllib.request.urlopen(request) as response, open(f"data/{name}", "wb") as out:
+            out.write(response.read())
+
+from statistics import fmean
+
+from Bio import SeqIO
+from Bio.SeqUtils import gc_fraction
+
+reads = list(SeqIO.parse("data/reads.fastq", "fastq"))
+
+gc_mean = fmean(gc_fraction(r.seq) for r in reads)
+summary = {
+    "total": len(reads),
+    "mean_length": fmean(len(r.seq) for r in reads),
+    "mean_qual": fmean(fmean(r.letter_annotations["phred_quality"]) for r in reads),
+    "gc_pct": gc_mean * 100,
+}
+
+print("Reads: " + str(summary["total"]))
+print("Mean length: " + str(round(summary["mean_length"], 1)))
+print("Mean quality: " + str(round(summary["mean_qual"], 1)))
+print("GC%: " + str(round(summary["gc_pct"], 1)))
+```
+
+*Bioconductor*
+
+```r
+# The example files, from biolang.dev, unless they are already here.
+dir.create("data", showWarnings = FALSE)
+for (name in c("reads.fastq")) {
+  if (!file.exists(file.path("data", name))) {
+    download.file(paste0("https://biolang.dev/books/data/", name), file.path("data", name), mode = "wb", quiet = TRUE)
+  }
+}
+
+library(Biostrings)
+
+# Numbers written the way BioLang prints them (a whole float keeps ".0")
+num <- function(x) if (x == trunc(x)) sprintf("%.1f", x) else format(x, digits = 15)
+
+reads <- readQualityScaledDNAStringSet("data/reads.fastq")
+
+gc_mean <- mean(letterFrequency(reads, "GC", as.prob = TRUE))
+quals <- as(quality(reads), "IntegerList")
+summary <- list(
+  total = length(reads),
+  mean_length = mean(width(reads)),
+  mean_qual = mean(sapply(quals, mean)),
+  gc_pct = gc_mean * 100
+)
+
+print(paste0("Reads: ", summary$total))
+print(paste0("Mean length: ", num(round(summary$mean_length, 1))))
+print(paste0("Mean quality: ", num(round(summary$mean_qual, 1))))
+print(paste0("GC%: ", num(round(summary$gc_pct, 1))))
+```
+
+</details>
+<!-- /block-equivalents -->
+
 Compressed files (`.gz`) are decompressed transparently.
 
 ## Reading VCF
@@ -71,6 +201,63 @@ println("PASS variants: " + str(len(passing)))
 println("  SNPs: " + str(len(snps)))
 println("  Indels: " + str(len(indels)))
 ```
+
+<!-- block-equivalents: book-ch09-read-vcf -->
+<details>
+<summary>The same in Python and Bioconductor, verified to print the same (<a href="https://github.com/oriclabs/biolang/blob/main/benchmarks/correctness/results/blocks.md">results</a>)</summary>
+
+*Python*
+
+```python
+# The example files, from biolang.dev, unless they are already here.
+import os, urllib.request
+os.makedirs("data", exist_ok=True)
+for name in ["variants.vcf"]:
+    if not os.path.exists(f"data/{name}"):
+        request = urllib.request.Request(f"https://biolang.dev/books/data/{name}", headers={"User-Agent": "biolang-docs"})
+        with urllib.request.urlopen(request) as response, open(f"data/{name}", "wb") as out:
+            out.write(response.read())
+
+# BioPython has no VCF reader; read the eight fixed columns directly
+with open("data/variants.vcf") as f:
+    variants = [line.rstrip("\n").split("\t") for line in f if not line.startswith("#")]
+
+# columns: CHROM POS ID REF ALT QUAL FILTER INFO
+passing = [v for v in variants if v[6] == "PASS"]
+snps = [v for v in passing if len(v[3]) == 1 and len(v[4]) == 1]
+indels = [v for v in passing if len(v[3]) != len(v[4])]
+
+print("PASS variants: " + str(len(passing)))
+print("  SNPs: " + str(len(snps)))
+print("  Indels: " + str(len(indels)))
+```
+
+*Bioconductor*
+
+```r
+# The example files, from biolang.dev, unless they are already here.
+dir.create("data", showWarnings = FALSE)
+for (name in c("variants.vcf")) {
+  if (!file.exists(file.path("data", name))) {
+    download.file(paste0("https://biolang.dev/books/data/", name), file.path("data", name), mode = "wb", quiet = TRUE)
+  }
+}
+
+suppressPackageStartupMessages(library(VariantAnnotation))
+
+variants <- readVcf("data/variants.vcf")
+
+passing <- variants[fixed(variants)$FILTER == "PASS"]
+snps <- passing[isSNV(passing)]
+indels <- passing[isIndel(passing)]
+
+print(paste0("PASS variants: ", length(passing)))
+print(paste0("  SNPs: ", length(snps)))
+print(paste0("  Indels: ", length(indels)))
+```
+
+</details>
+<!-- /block-equivalents -->
 
 ## Reading BED
 
@@ -97,6 +284,73 @@ by_chrom |> each(|row|
 )
 ```
 
+<!-- block-equivalents: book-ch09-read-bed -->
+<details>
+<summary>The same in Python and Bioconductor, verified to print the same (<a href="https://github.com/oriclabs/biolang/blob/main/benchmarks/correctness/results/blocks.md">results</a>)</summary>
+
+*Python*
+
+```python
+# The example files, from biolang.dev, unless they are already here.
+import os, urllib.request
+os.makedirs("data", exist_ok=True)
+for name in ["exons.bed"]:
+    if not os.path.exists(f"data/{name}"):
+        request = urllib.request.Request(f"https://biolang.dev/books/data/{name}", headers={"User-Agent": "biolang-docs"})
+        with urllib.request.urlopen(request) as response, open(f"data/{name}", "wb") as out:
+            out.write(response.read())
+
+from collections import defaultdict
+
+# BioPython has no BED reader; BED starts are 0-based and ends excluded,
+# so end - start is the length
+with open("data/exons.bed") as f:
+    targets = [(chrom, int(start), int(end)) for chrom, start, end, *_ in
+               (line.split("\t") for line in f if line.strip())]
+
+total_bp = sum(end - start for _, start, end in targets)
+print("Total target region: " + str(total_bp) + " bp")
+print("Number of targets: " + str(len(targets)))
+
+# Group by chromosome; group_by lists the groups in sorted order
+by_chrom = defaultdict(list)
+for chrom, start, end in targets:
+    by_chrom[chrom].append(end - start)
+for chrom in sorted(by_chrom):
+    print(chrom + ": " + str(len(by_chrom[chrom])) + " targets, " + str(sum(by_chrom[chrom])) + " bp")
+```
+
+*Bioconductor*
+
+```r
+# The example files, from biolang.dev, unless they are already here.
+dir.create("data", showWarnings = FALSE)
+for (name in c("exons.bed")) {
+  if (!file.exists(file.path("data", name))) {
+    download.file(paste0("https://biolang.dev/books/data/", name), file.path("data", name), mode = "wb", quiet = TRUE)
+  }
+}
+
+library(rtracklayer)
+
+targets <- import("data/exons.bed")
+
+# width() is the length, whatever the coordinate convention
+total_bp <- sum(width(targets))
+print(paste0("Total target region: ", total_bp, " bp"))
+print(paste0("Number of targets: ", length(targets)))
+
+# Group by chromosome; group_by lists the groups in sorted order
+chroms <- as.character(seqnames(targets))
+for (chrom in sort(unique(chroms))) {
+  regions <- targets[chroms == chrom]
+  cat(chrom, ": ", length(regions), " targets, ", sum(width(regions)), " bp\n", sep = "")
+}
+```
+
+</details>
+<!-- /block-equivalents -->
+
 ## Reading GFF/GTF
 
 `read_gff()` parses GFF3 into a table with `seqid`, `source`, `type`, `start`,
@@ -113,10 +367,77 @@ println("Total genes: " + str(len(genes)))
 println("Protein-coding: " + str(len(protein_coding)))
 
 # Gene length distribution
-let lengths = protein_coding |> map(|g| g.end - g.start)
+let lengths = protein_coding |> map(|g| g.end - g.start + 1)  # GFF ends are inclusive
 println("Median gene length: " + str(median(lengths)) + " bp")
 println("Mean gene length: " + str(round(mean(lengths), 0)) + " bp")
 ```
+
+<!-- block-equivalents: book-ch09-read-gff -->
+<details>
+<summary>The same in Python and Bioconductor, verified to print the same (<a href="https://github.com/oriclabs/biolang/blob/main/benchmarks/correctness/results/blocks.md">results</a>)</summary>
+
+*Python*
+
+```python
+# The example files, from biolang.dev, unless they are already here.
+import os, urllib.request
+os.makedirs("data", exist_ok=True)
+for name in ["annotations.gff"]:
+    if not os.path.exists(f"data/{name}"):
+        request = urllib.request.Request(f"https://biolang.dev/books/data/{name}", headers={"User-Agent": "biolang-docs"})
+        with urllib.request.urlopen(request) as response, open(f"data/{name}", "wb") as out:
+            out.write(response.read())
+
+from statistics import fmean, median
+
+# BioPython has no GFF reader; read the nine columns directly
+with open("data/annotations.gff") as f:
+    features = [line.rstrip("\n").split("\t") for line in f if line.strip() and not line.startswith("#")]
+
+genes = [f for f in features if f[2] == "gene"]
+protein_coding = [g for g in genes if "protein_coding" in g[8]]
+
+print("Total genes: " + str(len(genes)))
+print("Protein-coding: " + str(len(protein_coding)))
+
+# Gene length distribution; GFF is 1-based with the end included
+lengths = [int(g[4]) - int(g[3]) + 1 for g in protein_coding]
+print("Median gene length: " + str(float(median(lengths))) + " bp")
+print("Mean gene length: " + str(round(fmean(lengths), 0)) + " bp")
+```
+
+*Bioconductor*
+
+```r
+# The example files, from biolang.dev, unless they are already here.
+dir.create("data", showWarnings = FALSE)
+for (name in c("annotations.gff")) {
+  if (!file.exists(file.path("data", name))) {
+    download.file(paste0("https://biolang.dev/books/data/", name), file.path("data", name), mode = "wb", quiet = TRUE)
+  }
+}
+
+library(rtracklayer)
+
+# Numbers written the way BioLang prints them (a whole float keeps ".0")
+num <- function(x) if (x == trunc(x)) sprintf("%.1f", x) else format(x, digits = 15)
+
+features <- import("data/annotations.gff")
+
+genes <- features[features$type == "gene"]
+protein_coding <- genes[genes$biotype == "protein_coding"]
+
+print(paste0("Total genes: ", length(genes)))
+print(paste0("Protein-coding: ", length(protein_coding)))
+
+# Gene length distribution; width() counts both ends
+lengths <- width(protein_coding)
+print(paste0("Median gene length: ", num(median(lengths)), " bp"))
+print(paste0("Mean gene length: ", num(round(mean(lengths), 0)), " bp"))
+```
+
+</details>
+<!-- /block-equivalents -->
 
 ## Reading CSV and TSV
 
@@ -180,16 +501,76 @@ return a lazy sequence that is consumed once, record by record.
 
 ```biolang
 # Stream a large FASTQ without loading it all
-let stream = read_fastq("data/reads.fastq")
+let stream = fastq("data/reads.fastq")
 
-# Streams work with all HOFs -- processing is lazy
+# filter and count work on the stream -- processing is lazy
 let high_qual_count = stream
     |> filter(|r| mean_phred(r.quality) >= 30)
     |> filter(|r| len(r.seq) >= 100)
-    |> len()
+    |> count()
 
 println("High-quality long reads: " + str(high_qual_count))
 ```
+
+<!-- block-equivalents: book-ch09-stream-fastq -->
+<details>
+<summary>The same in BioPython and R, verified to print the same (<a href="https://github.com/oriclabs/biolang/blob/main/benchmarks/correctness/results/blocks.md">results</a>)</summary>
+
+*BioPython*
+
+```python
+# The example files, from biolang.dev, unless they are already here.
+import os, urllib.request
+os.makedirs("data", exist_ok=True)
+for name in ["reads.fastq"]:
+    if not os.path.exists(f"data/{name}"):
+        request = urllib.request.Request(f"https://biolang.dev/books/data/{name}", headers={"User-Agent": "biolang-docs"})
+        with urllib.request.urlopen(request) as response, open(f"data/{name}", "wb") as out:
+            out.write(response.read())
+
+from statistics import fmean
+
+from Bio import SeqIO
+
+# SeqIO.parse is lazy: one record at a time
+stream = SeqIO.parse("data/reads.fastq", "fastq")
+
+high_qual_count = sum(
+    1 for r in stream
+    if fmean(r.letter_annotations["phred_quality"]) >= 30 and len(r.seq) >= 100
+)
+
+print("High-quality long reads: " + str(high_qual_count))
+```
+
+*R*
+
+```r
+# The example files, from biolang.dev, unless they are already here.
+dir.create("data", showWarnings = FALSE)
+for (name in c("reads.fastq")) {
+  if (!file.exists(file.path("data", name))) {
+    download.file(paste0("https://biolang.dev/books/data/", name), file.path("data", name), mode = "wb", quiet = TRUE)
+  }
+}
+
+library(ShortRead)
+
+# FastqStreamer reads the file in chunks
+stream <- FastqStreamer("data/reads.fastq", n = 10000)
+high_qual_count <- 0
+while (length(chunk <- yield(stream))) {
+  quals <- as(quality(chunk), "matrix")
+  keep <- rowMeans(quals, na.rm = TRUE) >= 30 & width(chunk) >= 100
+  high_qual_count <- high_qual_count + sum(keep)
+}
+close(stream)
+
+print(paste0("High-quality long reads: ", high_qual_count))
+```
+
+</details>
+<!-- /block-equivalents -->
 
 Streams are consumed once. If you need multiple passes, collect into a list
 or read the file again:
@@ -203,6 +584,61 @@ let passing = read_fastq("data/reads.fastq")
 
 println("Pass rate: " + str(round(passing / total * 100, 2)) + "%")
 ```
+
+<!-- block-equivalents: book-ch09-two-pass -->
+<details>
+<summary>The same in BioPython and Bioconductor, verified to print the same (<a href="https://github.com/oriclabs/biolang/blob/main/benchmarks/correctness/results/blocks.md">results</a>)</summary>
+
+*BioPython*
+
+```python
+# The example files, from biolang.dev, unless they are already here.
+import os, urllib.request
+os.makedirs("data", exist_ok=True)
+for name in ["reads.fastq"]:
+    if not os.path.exists(f"data/{name}"):
+        request = urllib.request.Request(f"https://biolang.dev/books/data/{name}", headers={"User-Agent": "biolang-docs"})
+        with urllib.request.urlopen(request) as response, open(f"data/{name}", "wb") as out:
+            out.write(response.read())
+
+from statistics import fmean
+
+from Bio import SeqIO
+
+# Two-pass: first pass counts, second pass filters
+total = sum(1 for _ in SeqIO.parse("data/reads.fastq", "fastq"))
+passing = sum(1 for r in SeqIO.parse("data/reads.fastq", "fastq")
+              if fmean(r.letter_annotations["phred_quality"]) >= 20)
+
+print("Pass rate: " + str(round(passing / total * 100, 2)) + "%")
+```
+
+*Bioconductor*
+
+```r
+# The example files, from biolang.dev, unless they are already here.
+dir.create("data", showWarnings = FALSE)
+for (name in c("reads.fastq")) {
+  if (!file.exists(file.path("data", name))) {
+    download.file(paste0("https://biolang.dev/books/data/", name), file.path("data", name), mode = "wb", quiet = TRUE)
+  }
+}
+
+library(Biostrings)
+
+# Numbers written the way BioLang prints them (a whole float keeps ".0")
+num <- function(x) if (x == trunc(x)) sprintf("%.1f", x) else format(x, digits = 15)
+
+# Two-pass: first pass counts, second pass filters
+total <- length(readQualityScaledDNAStringSet("data/reads.fastq"))
+reads <- readQualityScaledDNAStringSet("data/reads.fastq")
+passing <- sum(sapply(as(quality(reads), "IntegerList"), mean) >= 20)
+
+print(paste0("Pass rate: ", num(round(passing / total * 100, 2)), "%"))
+```
+
+</details>
+<!-- /block-equivalents -->
 
 ## Reading One Region of a Large File
 
@@ -300,6 +736,54 @@ let fasta_records = reads |> map(|r| {
 write_fasta(fasta_records, "nanopore_reads.fasta")
 println("Converted " + str(len(fasta_records)) + " reads to FASTA")
 ```
+
+<!-- block-equivalents: book-ch09-fastq-to-fasta -->
+<details>
+<summary>The same in BioPython and Bioconductor, verified to print the same (<a href="https://github.com/oriclabs/biolang/blob/main/benchmarks/correctness/results/blocks.md">results</a>)</summary>
+
+*BioPython*
+
+```python
+# The example files, from biolang.dev, unless they are already here.
+import os, urllib.request
+os.makedirs("data", exist_ok=True)
+for name in ["reads.fastq"]:
+    if not os.path.exists(f"data/{name}"):
+        request = urllib.request.Request(f"https://biolang.dev/books/data/{name}", headers={"User-Agent": "biolang-docs"})
+        with urllib.request.urlopen(request) as response, open(f"data/{name}", "wb") as out:
+            out.write(response.read())
+
+from Bio import SeqIO
+
+reads = SeqIO.parse("data/reads.fastq", "fastq")
+
+# SeqIO.write drops the quality scores when it writes FASTA
+count = SeqIO.write(reads, "nanopore_reads.fasta", "fasta")
+print("Converted " + str(count) + " reads to FASTA")
+```
+
+*Bioconductor*
+
+```r
+# The example files, from biolang.dev, unless they are already here.
+dir.create("data", showWarnings = FALSE)
+for (name in c("reads.fastq")) {
+  if (!file.exists(file.path("data", name))) {
+    download.file(paste0("https://biolang.dev/books/data/", name), file.path("data", name), mode = "wb", quiet = TRUE)
+  }
+}
+
+library(Biostrings)
+
+reads <- readQualityScaledDNAStringSet("data/reads.fastq")
+
+# writeXStringSet writes FASTA by default, without the qualities
+writeXStringSet(DNAStringSet(reads), "nanopore_reads.fasta")
+print(paste0("Converted ", length(reads), " reads to FASTA"))
+```
+
+</details>
+<!-- /block-equivalents -->
 
 For large files, this streams through without holding everything in memory
 because `map` on a stream produces a stream.

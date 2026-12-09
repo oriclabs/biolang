@@ -30,7 +30,7 @@ The result is a list of records. You can pipe it through any BioLang operation:
 ```biolang
 # Show names and star counts, sorted by popularity
 nfcore_list("stars")
-  |> each |p| { name: p.name, stars: p.stars }
+  |> map |p| { name: p.name, stars: p.stars }
 ```
 
 To limit the result set, pass `limit`. This is useful in exploratory sessions
@@ -39,7 +39,7 @@ where you want a quick overview rather than the full catalog:
 ```biolang
 # Top 10 pipelines by most recent release date
 nfcore_list("release", 10)
-  |> each |p| { name: p.name, updated: p.updated }
+  |> map |p| { name: p.name, release: p.latest_release }
 ```
 
 Sorting accepts three values:
@@ -71,7 +71,7 @@ chain the same downstream operations:
 ```biolang
 # Search for methylation pipelines and extract their topics
 nfcore_search("methylation")
-  |> each |p| { name: p.name, topics: p.topics }
+  |> map |p| { name: p.name, topics: p.topics }
 ```
 
 ## Pipeline Details
@@ -143,8 +143,8 @@ println("sarek has " + str(release_count) + " releases")
 ```biolang
 # Find all 3.x releases of rnaseq
 nfcore_releases("rnaseq")
-  |> filter |r| starts_with(r.tag, "3.")
-  |> each |r| r.tag
+  |> filter(|r| starts_with(r.tag, "3."))
+  |> map(|r| r.tag)
 ```
 
 ## Parameter Schemas
@@ -152,8 +152,8 @@ nfcore_releases("rnaseq")
 Every nf-core pipeline publishes a JSON schema describing its configurable
 parameters -- input paths, reference genomes, trimming options, resource limits,
 and more. `nfcore_params` fetches and parses this schema, returning a record
-whose keys are parameter group names and whose values are records of individual
-parameters.
+whose keys are parameter group names and whose values are lists of parameter
+records, each with `name`, `type`, `description`, and `default`.
 
 ```biolang
 # Fetch the full parameter schema for rnaseq
@@ -161,8 +161,8 @@ let params = nfcore_params("rnaseq")
 ```
 
 The top-level keys are group names such as `"input_output_options"`,
-`"reference_genome_options"`, or `"trimming_options"`. Each group is a record
-of parameter entries:
+`"reference_genome_options"`, or `"read_trimming_options"`. Each group is a list
+of parameter records:
 
 ```biolang
 # List all parameter groups
@@ -173,7 +173,7 @@ nfcore_params("rnaseq")
 ```biolang
 # Inspect the reference genome options
 nfcore_params("rnaseq").reference_genome_options
-  |> keys
+  |> map(|p| p.name)
 ```
 
 This is particularly useful for validating that your configuration covers the
@@ -183,7 +183,7 @@ required parameters before submitting a long-running pipeline:
 # Check whether a specific parameter exists
 let params = nfcore_params("sarek")
 let genome_opts = params.reference_genome_options
-println(keys(genome_opts))
+println(map(genome_opts, |p| p.name))
 ```
 
 ## Example: Finding the Right Pipeline
@@ -198,17 +198,17 @@ let candidates = nfcore_search("single-cell")
 
 # Step 2: Show names, stars, and descriptions side by side
 candidates
-  |> each |p| {
+  |> map(|p| {
     name: p.name,
     stars: p.stars,
     description: p.description
-  }
-  |> sort_by |a, b| b.stars - a.stars
+  })
+  |> sort_by(|a, b| b.stars - a.stars)
   |>> each |p| println(p.name + " (" + str(p.stars) + " stars): " + p.description)
 
 # Step 3: Get detailed info on the top candidate
 let top = candidates
-  |> sort_by |a, b| b.stars - a.stars
+  |> sort_by(|a, b| b.stars - a.stars)
   |> first
 
 let info = nfcore_info(top.name)
@@ -252,7 +252,7 @@ let my_config = {
 }
 
 # Check for parameters in the schema that you have not configured
-let schema_keys = keys(ref_params)
+let schema_keys = ref_params |> map(|p| p.name)
 let config_keys = keys(my_config)
 
 let missing = schema_keys
@@ -289,20 +289,20 @@ let all_pipelines = nfcore_list("stars")
 # Build a topic-to-pipeline mapping
 # Flatten: for each pipeline, emit one record per topic tag
 let entries = all_pipelines
-  |> flat_map |p| p.topics |> each |t| { topic: t, name: p.name, stars: p.stars }
+  |> flat_map(|p| p.topics |> map(|t| { topic: t, name: p.name, stars: p.stars }))
 
 # Group by topic
 let topics = entries
-  |> group_by |e| e.topic
+  |> group_by("topic")
 
 # Print a summary: topics with 3 or more pipelines
 keys(topics)
-  |> filter |t| len(topics[t]) >= 3
+  |> filter(|t| len(topics[t]) >= 3)
   |> sort
   |>> each |t| {
     let pipelines = topics[t]
-      |> sort_by |a, b| b.stars - a.stars
-      |> each |p| p.name
+      |> sort_by(|a, b| b.stars - a.stars)
+      |> map(|p| p.name)
     println(t + " (" + str(len(pipelines)) + " pipelines): " + join(pipelines, ", "))
   }
 ```
@@ -342,8 +342,8 @@ The result is a record with five fields:
 | Field       | Type         | Content                                    |
 |-------------|-------------|---------------------------------------------|
 | `params`    | Record       | Parameter name-value pairs                  |
-| `processes` | List[Record] | Process name, inputs, outputs, script, container, cpus, memory |
-| `includes`  | List[Record] | Include name, alias, source path            |
+| `processes` | List[Record] | Process name, inputs, outputs, script, container, cpus, memory, time |
+| `includes`  | List[Record] | Include `name`, `alias`, source path `from` |
 | `workflow`  | List[String] | Workflow block lines                        |
 | `dsl`       | String       | DSL version ("DSL1" or "DSL2")              |
 
@@ -387,10 +387,14 @@ write_text("rnaseq.bl", bl_code)
 
 The generated code maps Nextflow constructs to BioLang equivalents:
 
-- `params.*` become top-level variables
-- `process` blocks become function definitions with `shell()` calls
-- Container, CPU, and memory directives are preserved as comments
-- Workflow call ordering maps to sequential pipe chains
+- `params.*` become `let` bindings at the top
+- each `process` becomes a stage, `stage name -> { ... }`, inside a
+  `pipeline` block; the stage is a record of the process's container, CPU
+  and memory directives, its inputs and outputs, and its script as `run`
+- workflow block lines are kept, in order, as comments
+
+The result is BioLang that parses and runs: running it gives the stage
+records, so `bl check` passes before you start editing.
 
 This is a starting point -- edit the generated skeleton to add BioLang-specific
 features like pipe chains, error handling, and parallel execution.

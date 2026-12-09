@@ -188,6 +188,7 @@ read_fasta("data/sequences.fasta")
 blastn(query: "long_contigs.fa", db: "nt", evalue: 1e-30, threads: 8)
   |> filter(|h| h.identity > 95.0)
   |> sort_by(|h| -h.bitscore)
+  |> table()
   |> write_tsv("blast_hits.tsv")
 ```
 
