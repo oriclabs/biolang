@@ -516,19 +516,9 @@ function fillBlockTabs() {
 async function main() {
   const rows = loadCases();
   const results = loadResults();
-  // Cases that read files name them as data/<file>, the files the site serves
-  // from books/data. The JavaScript is checked in a folder holding a copy of
-  // them, so it never reads whatever else is lying about.
-  const home = process.cwd();
-  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "bl-equivalents-"));
-  fs.cpSync(path.join(SITE, "books", "data"), path.join(scratch, "data"), { recursive: true });
-  process.chdir(scratch);
-  try {
-    for (const row of rows) row.javascript = await javascriptPane(row.biolang);
-  } finally {
-    process.chdir(home);
-    fs.rmSync(scratch, { recursive: true, force: true });
-  }
+  // File cases read data/<file> relative to SCRATCH, the instance's cwd (see
+  // below), which holds a copy of the files the site serves.
+  for (const row of rows) row.javascript = await javascriptPane(row.biolang);
   const withJavaScript = rows.filter((row) => row.javascript).length;
   const byCategory = new Map();
   for (const row of rows) {
@@ -661,9 +651,17 @@ ${conventions}
     + `${path.relative(ROOT, OUT).replace(/\\/g, "/")}`);
 }
 
-const bl = await BioLang.create({ network: false });
+// Cases that read files name them as data/<file>, the files the site serves
+// from books/data. BioLang and the JavaScript panes both read them from a
+// folder holding a copy, so neither reads whatever else is lying about. The
+// instance resolves relative paths against the cwd it was created with, not
+// the process's current folder, so the folder is given here.
+const SCRATCH = fs.mkdtempSync(path.join(os.tmpdir(), "bl-equivalents-"));
+fs.cpSync(path.join(SITE, "books", "data"), path.join(SCRATCH, "data"), { recursive: true });
+const bl = await BioLang.create({ network: false, cwd: SCRATCH });
 try {
   await main();
 } finally {
   bl.dispose();
+  fs.rmSync(SCRATCH, { recursive: true, force: true });
 }

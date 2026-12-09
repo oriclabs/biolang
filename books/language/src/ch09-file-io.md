@@ -479,6 +479,15 @@ BioLang's correctness suite runs each of these in BioLang, in Python and in R, a
 println(len(read_fasta("data/sequences.fasta")))
 ```
 
+*JavaScript*
+
+```javascript
+import { BioLang } from "biolang";
+const bl = await BioLang.create();
+
+bl.println(bl.len(bl.readFasta("data/sequences.fasta")));
+```
+
 *BioPython*
 
 ```python
@@ -516,6 +525,15 @@ Returns `5` in BioLang, `5` in BioPython, `5` in Bioconductor.
 
 ```biolang
 println(read_fasta("data/sequences.fasta") |> col("length") |> sum())
+```
+
+*JavaScript*
+
+```javascript
+import { BioLang } from "biolang";
+const bl = await BioLang.create();
+
+bl.println(bl.sum(bl.col(bl.readFasta("data/sequences.fasta"), "length")));
 ```
 
 *BioPython*
@@ -557,6 +575,15 @@ Returns `426` in BioLang, `426` in BioPython, `426` in Bioconductor.
 
 ```biolang
 println(gc_content((read_fasta("data/sequences.fasta") |> first()).seq))
+```
+
+*JavaScript*
+
+```javascript
+import { BioLang } from "biolang";
+const bl = await BioLang.create();
+
+bl.println(bl.gcContent((bl.first(bl.readFasta("data/sequences.fasta"))).seq));
 ```
 
 *BioPython*
@@ -601,6 +628,15 @@ Returns `0.3023255813953488` in BioLang, `0.3023255813953488` in BioPython, `0.3
 println(len(read_fastq("data/reads.fastq")))
 ```
 
+*JavaScript*
+
+```javascript
+import { BioLang } from "biolang";
+const bl = await BioLang.create();
+
+bl.println(bl.len(bl.readFastq("data/reads.fastq")));
+```
+
 *BioPython*
 
 ```python
@@ -640,6 +676,15 @@ Returns `40` in BioLang, `40` in BioPython, `40` in Bioconductor.
 
 ```biolang
 println(mean_phred((read_fastq("data/reads.fastq") |> first()).quality))
+```
+
+*JavaScript*
+
+```javascript
+import { BioLang } from "biolang";
+const bl = await BioLang.create();
+
+bl.println(bl.meanPhred((bl.first(bl.readFastq("data/reads.fastq"))).quality));
 ```
 
 *BioPython*
@@ -769,6 +814,15 @@ Returns `6` in BioLang, `6` in Python, `6` in Bioconductor.
 println(read_gff("data/annotations.gff") |> filter(|r| r.type == "gene") |> len())
 ```
 
+*JavaScript*
+
+```javascript
+import { BioLang } from "biolang";
+const bl = await BioLang.create();
+
+bl.println(bl.len(bl.filter(bl.readGff("data/annotations.gff"), (r) => (bl.equalValues((r).type, "gene")))));
+```
+
 *Python*
 
 ```python
@@ -804,6 +858,15 @@ Returns `4` in BioLang, `4` in Python, `4` in Bioconductor.
 
 ```biolang
 println(read_gff("data/annotations.gff") |> filter(|r| r.type == "exon") |> map(|r| r.end - r.start + 1) |> sum())
+```
+
+*JavaScript*
+
+```javascript
+import { BioLang } from "biolang";
+const bl = await BioLang.create();
+
+bl.println(bl.sum(bl.map(bl.filter(bl.readGff("data/annotations.gff"), (r) => (bl.equalValues((r).type, "exon"))), (r) => (bl.addValues(bl.subtractValues((r).end, (r).start), 1)))));
 ```
 
 *Python*
