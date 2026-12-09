@@ -192,12 +192,14 @@ fn tenx_options(value: Option<&Value>, func: &str) -> Result<TenxOptions> {
                         ))
                     }
                 },
-                other => return Err(BioLangError::type_error(
-                    format!(
+                other => {
+                    return Err(BioLangError::type_error(
+                        format!(
                         "{func}(): no option '{other}' (expected: gene_column, gex_only, genome)"
                     ),
-                    None,
-                )),
+                        None,
+                    ))
+                }
             }
         }
     }

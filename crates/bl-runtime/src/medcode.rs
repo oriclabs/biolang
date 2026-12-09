@@ -100,7 +100,10 @@ fn map_codes(value: &Value, func: &str, f: &dyn Fn(&str) -> Result<Value>) -> Re
             Ok(Value::List(out.into()))
         }
         other => Err(BioLangError::type_error(
-            format!("{func}() takes a code (Str) or a List of codes, got {}", other.type_of()),
+            format!(
+                "{func}() takes a code (Str) or a List of codes, got {}",
+                other.type_of()
+            ),
             None,
         )),
     }
@@ -133,7 +136,10 @@ fn builtin_icd_normalize(args: Vec<Value>) -> Result<Value> {
         }
         Some(other) => {
             return Err(BioLangError::type_error(
-                format!("icd_normalize() options must be Record, got {}", other.type_of()),
+                format!(
+                    "icd_normalize() options must be Record, got {}",
+                    other.type_of()
+                ),
                 None,
             ))
         }
@@ -245,7 +251,10 @@ fn clean_patterns(value: &Value, func: &str) -> Result<Vec<String>> {
     for item in raw {
         let Value::Str(text) = item else {
             return Err(BioLangError::type_error(
-                format!("{func}() patterns must be Str or List of Str, got {}", item.type_of()),
+                format!(
+                    "{func}() patterns must be Str or List of Str, got {}",
+                    item.type_of()
+                ),
                 None,
             ));
         };
@@ -303,7 +312,13 @@ fn builtin_icd_match(args: Vec<Value>) -> Result<Value> {
         Value::List(items) => Value::List(
             items
                 .iter()
-                .map(|v| if matches!(v, Value::Nil) { Value::Bool(false) } else { v.clone() })
+                .map(|v| {
+                    if matches!(v, Value::Nil) {
+                        Value::Bool(false)
+                    } else {
+                        v.clone()
+                    }
+                })
                 .collect::<Vec<_>>()
                 .into(),
         ),
@@ -328,7 +343,16 @@ struct Index {
 }
 
 const CHF: &[&str] = &[
-    "I099", "I110", "I130", "I132", "I255", "I420", "I425-I429", "I43", "I50", "P290",
+    "I099",
+    "I110",
+    "I130",
+    "I132",
+    "I255",
+    "I420",
+    "I425-I429",
+    "I43",
+    "I50",
+    "P290",
 ];
 const PVD: &[&str] = &[
     "I70", "I71", "I731", "I738", "I739", "I771", "I790", "I792", "K551", "K558", "K559", "Z958",
@@ -336,7 +360,14 @@ const PVD: &[&str] = &[
 ];
 const CPD: &[&str] = &["I278", "I279", "J40-J47", "J60-J67", "J684", "J701", "J703"];
 const PARALYSIS: &[&str] = &[
-    "G041", "G114", "G801", "G802", "G81", "G82", "G830-G834", "G839",
+    "G041",
+    "G114",
+    "G801",
+    "G802",
+    "G81",
+    "G82",
+    "G830-G834",
+    "G839",
 ];
 const AIDS: &[&str] = &["B20-B22", "B24"];
 const METASTATIC: &[&str] = &["C77-C80"];
@@ -344,22 +375,53 @@ const METASTATIC: &[&str] = &["C77-C80"];
 const CHARLSON: Index = Index {
     func: "charlson_index",
     conditions: &[
-        Condition { name: "mi", patterns: &["I21", "I22", "I252"] },
-        Condition { name: "chf", patterns: CHF },
-        Condition { name: "pvd", patterns: PVD },
-        Condition { name: "cevd", patterns: &["G45", "G46", "H340", "I60-I69"] },
-        Condition { name: "dementia", patterns: &["F00-F03", "F051", "G30", "G311"] },
-        Condition { name: "cpd", patterns: CPD },
+        Condition {
+            name: "mi",
+            patterns: &["I21", "I22", "I252"],
+        },
+        Condition {
+            name: "chf",
+            patterns: CHF,
+        },
+        Condition {
+            name: "pvd",
+            patterns: PVD,
+        },
+        Condition {
+            name: "cevd",
+            patterns: &["G45", "G46", "H340", "I60-I69"],
+        },
+        Condition {
+            name: "dementia",
+            patterns: &["F00-F03", "F051", "G30", "G311"],
+        },
+        Condition {
+            name: "cpd",
+            patterns: CPD,
+        },
         Condition {
             name: "rheumd",
             patterns: &["M05", "M06", "M315", "M32-M34", "M351", "M353", "M360"],
         },
-        Condition { name: "pud", patterns: &["K25-K28"] },
+        Condition {
+            name: "pud",
+            patterns: &["K25-K28"],
+        },
         Condition {
             name: "mld",
             patterns: &[
-                "B18", "K700-K703", "K709", "K713-K715", "K717", "K73", "K74", "K760",
-                "K762-K764", "K768", "K769", "Z944",
+                "B18",
+                "K700-K703",
+                "K709",
+                "K713-K715",
+                "K717",
+                "K73",
+                "K74",
+                "K760",
+                "K762-K764",
+                "K768",
+                "K769",
+                "Z944",
             ],
         },
         Condition {
@@ -373,16 +435,35 @@ const CHARLSON: Index = Index {
         Condition {
             name: "diabwc",
             patterns: &[
-                "E102-E105", "E107", "E112-E115", "E117", "E122-E125", "E127", "E132-E135",
-                "E137", "E142-E145", "E147",
+                "E102-E105",
+                "E107",
+                "E112-E115",
+                "E117",
+                "E122-E125",
+                "E127",
+                "E132-E135",
+                "E137",
+                "E142-E145",
+                "E147",
             ],
         },
-        Condition { name: "hp", patterns: PARALYSIS },
+        Condition {
+            name: "hp",
+            patterns: PARALYSIS,
+        },
         Condition {
             name: "rend",
             patterns: &[
-                "I120", "I131", "N032-N037", "N052-N057", "N18", "N19", "N250", "Z490-Z492",
-                "Z940", "Z992",
+                "I120",
+                "I131",
+                "N032-N037",
+                "N052-N057",
+                "N18",
+                "N19",
+                "N250",
+                "Z490-Z492",
+                "Z940",
+                "Z992",
             ],
         },
         Condition {
@@ -399,11 +480,20 @@ const CHARLSON: Index = Index {
                 "K767",
             ],
         },
-        Condition { name: "metacanc", patterns: METASTATIC },
-        Condition { name: "aids", patterns: AIDS },
+        Condition {
+            name: "metacanc",
+            patterns: METASTATIC,
+        },
+        Condition {
+            name: "aids",
+            patterns: AIDS,
+        },
     ],
     weights: &[
-        ("charlson", &[1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 3, 6, 6]),
+        (
+            "charlson",
+            &[1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 3, 6, 6],
+        ),
         ("quan", &[0, 2, 0, 0, 2, 1, 1, 0, 2, 0, 1, 2, 1, 2, 4, 6, 4]),
         ("none", &[1; 17]),
     ],
@@ -413,25 +503,57 @@ const CHARLSON: Index = Index {
 const ELIXHAUSER: Index = Index {
     func: "elixhauser_index",
     conditions: &[
-        Condition { name: "chf", patterns: CHF },
+        Condition {
+            name: "chf",
+            patterns: CHF,
+        },
         Condition {
             name: "carit",
             patterns: &[
-                "I441-I443", "I456", "I459", "I47-I49", "R000", "R001", "R008", "T821", "Z450",
+                "I441-I443",
+                "I456",
+                "I459",
+                "I47-I49",
+                "R000",
+                "R001",
+                "R008",
+                "T821",
+                "Z450",
                 "Z950",
             ],
         },
         Condition {
             name: "valv",
             patterns: &[
-                "A520", "I05-I08", "I091", "I098", "I34-I39", "Q230-Q233", "Z952-Z954",
+                "A520",
+                "I05-I08",
+                "I091",
+                "I098",
+                "I34-I39",
+                "Q230-Q233",
+                "Z952-Z954",
             ],
         },
-        Condition { name: "pcd", patterns: &["I26", "I27", "I280", "I288", "I289"] },
-        Condition { name: "pvd", patterns: PVD },
-        Condition { name: "hypunc", patterns: &["I10"] },
-        Condition { name: "hypc", patterns: &["I11-I13", "I15"] },
-        Condition { name: "para", patterns: PARALYSIS },
+        Condition {
+            name: "pcd",
+            patterns: &["I26", "I27", "I280", "I288", "I289"],
+        },
+        Condition {
+            name: "pvd",
+            patterns: PVD,
+        },
+        Condition {
+            name: "hypunc",
+            patterns: &["I10"],
+        },
+        Condition {
+            name: "hypc",
+            patterns: &["I11-I13", "I15"],
+        },
+        Condition {
+            name: "para",
+            patterns: PARALYSIS,
+        },
         Condition {
             name: "ond",
             patterns: &[
@@ -439,7 +561,10 @@ const ELIXHAUSER: Index = Index {
                 "G40", "G41", "G931", "G934", "R470", "R56",
             ],
         },
-        Condition { name: "cpd", patterns: CPD },
+        Condition {
+            name: "cpd",
+            patterns: CPD,
+        },
         Condition {
             name: "diabunc",
             patterns: &[
@@ -449,27 +574,66 @@ const ELIXHAUSER: Index = Index {
         },
         Condition {
             name: "diabc",
-            patterns: &["E102-E108", "E112-E118", "E122-E128", "E132-E138", "E142-E148"],
+            patterns: &[
+                "E102-E108",
+                "E112-E118",
+                "E122-E128",
+                "E132-E138",
+                "E142-E148",
+            ],
         },
-        Condition { name: "hypothy", patterns: &["E00-E03", "E890"] },
+        Condition {
+            name: "hypothy",
+            patterns: &["E00-E03", "E890"],
+        },
         Condition {
             name: "rf",
-            patterns: &["I120", "I131", "N18", "N19", "N250", "Z490-Z492", "Z940", "Z992"],
+            patterns: &[
+                "I120",
+                "I131",
+                "N18",
+                "N19",
+                "N250",
+                "Z490-Z492",
+                "Z940",
+                "Z992",
+            ],
         },
         Condition {
             name: "ld",
             patterns: &[
-                "B18", "I85", "I864", "I982", "K70", "K711", "K713-K715", "K717", "K72-K74",
-                "K760", "K762-K769", "Z944",
+                "B18",
+                "I85",
+                "I864",
+                "I982",
+                "K70",
+                "K711",
+                "K713-K715",
+                "K717",
+                "K72-K74",
+                "K760",
+                "K762-K769",
+                "Z944",
             ],
         },
         Condition {
             name: "pud",
-            patterns: &["K257", "K259", "K267", "K269", "K277", "K279", "K287", "K289"],
+            patterns: &[
+                "K257", "K259", "K267", "K269", "K277", "K279", "K287", "K289",
+            ],
         },
-        Condition { name: "aids", patterns: AIDS },
-        Condition { name: "lymph", patterns: &["C81-C85", "C88", "C96", "C900", "C902"] },
-        Condition { name: "metacanc", patterns: METASTATIC },
+        Condition {
+            name: "aids",
+            patterns: AIDS,
+        },
+        Condition {
+            name: "lymph",
+            patterns: &["C81-C85", "C88", "C96", "C900", "C902"],
+        },
+        Condition {
+            name: "metacanc",
+            patterns: METASTATIC,
+        },
         Condition {
             name: "solidtum",
             patterns: &[
@@ -479,16 +643,47 @@ const ELIXHAUSER: Index = Index {
         Condition {
             name: "rheumd",
             patterns: &[
-                "L940", "L941", "L943", "M05", "M06", "M08", "M120", "M123", "M30", "M310-M313",
-                "M32-M35", "M45", "M461", "M468", "M469",
+                "L940",
+                "L941",
+                "L943",
+                "M05",
+                "M06",
+                "M08",
+                "M120",
+                "M123",
+                "M30",
+                "M310-M313",
+                "M32-M35",
+                "M45",
+                "M461",
+                "M468",
+                "M469",
             ],
         },
-        Condition { name: "coag", patterns: &["D65-D68", "D691", "D693-D696"] },
-        Condition { name: "obes", patterns: &["E66"] },
-        Condition { name: "wloss", patterns: &["E40-E46", "R634", "R64"] },
-        Condition { name: "fed", patterns: &["E222", "E86", "E87"] },
-        Condition { name: "blane", patterns: &["D500"] },
-        Condition { name: "dane", patterns: &["D508", "D509", "D51-D53"] },
+        Condition {
+            name: "coag",
+            patterns: &["D65-D68", "D691", "D693-D696"],
+        },
+        Condition {
+            name: "obes",
+            patterns: &["E66"],
+        },
+        Condition {
+            name: "wloss",
+            patterns: &["E40-E46", "R634", "R64"],
+        },
+        Condition {
+            name: "fed",
+            patterns: &["E222", "E86", "E87"],
+        },
+        Condition {
+            name: "blane",
+            patterns: &["D500"],
+        },
+        Condition {
+            name: "dane",
+            patterns: &["D508", "D509", "D51-D53"],
+        },
         Condition {
             name: "alcohol",
             patterns: &[
@@ -496,7 +691,10 @@ const ELIXHAUSER: Index = Index {
                 "Z714", "Z721",
             ],
         },
-        Condition { name: "drug", patterns: &["F11-F16", "F18", "F19", "Z715", "Z722"] },
+        Condition {
+            name: "drug",
+            patterns: &["F11-F16", "F18", "F19", "Z715", "Z722"],
+        },
         Condition {
             name: "psycho",
             patterns: &["F20", "F22-F25", "F28", "F29", "F302", "F312", "F315"],
@@ -516,7 +714,11 @@ const ELIXHAUSER: Index = Index {
         ),
         ("none", &[1; 31]),
     ],
-    hierarchy: &[("hypunc", "hypc"), ("diabunc", "diabc"), ("solidtum", "metacanc")],
+    hierarchy: &[
+        ("hypunc", "hypc"),
+        ("diabunc", "diabc"),
+        ("solidtum", "metacanc"),
+    ],
 };
 
 /// Which conditions one code falls under.
@@ -542,7 +744,12 @@ fn apply_hierarchy(index: &Index, flags: &mut [bool]) {
 }
 
 fn score(weights: &[i64], flags: &[bool]) -> i64 {
-    weights.iter().zip(flags).filter(|(_, f)| **f).map(|(w, _)| *w).sum()
+    weights
+        .iter()
+        .zip(flags)
+        .filter(|(_, f)| **f)
+        .map(|(w, _)| *w)
+        .sum()
 }
 
 /// charlson_index / elixhauser_index.

@@ -239,8 +239,14 @@ mod tests {
     fn an_error_gets_a_red_kind_and_caret_and_nothing_else_changes() {
         let text = "NameError: undefined variable 'x'\n  at line 1, column 9\n  | println(x)\n  |         ^";
         let styled = style_error_lines(text);
-        assert!(styled.starts_with("\x1b[1;31mNameError\x1b[0m: undefined"), "{styled:?}");
-        assert!(styled.ends_with("  |         \x1b[31m^\x1b[0m"), "{styled:?}");
+        assert!(
+            styled.starts_with("\x1b[1;31mNameError\x1b[0m: undefined"),
+            "{styled:?}"
+        );
+        assert!(
+            styled.ends_with("  |         \x1b[31m^\x1b[0m"),
+            "{styled:?}"
+        );
         assert_eq!(strip_ansi(&styled), text);
     }
 
@@ -260,6 +266,9 @@ mod tests {
 
     #[test]
     fn strip_ansi_removes_only_escape_sequences() {
-        assert_eq!(strip_ansi("\x1b[1;4mTitle\x1b[0m and `x` [y]"), "Title and `x` [y]");
+        assert_eq!(
+            strip_ansi("\x1b[1;4mTitle\x1b[0m and `x` [y]"),
+            "Title and `x` [y]"
+        );
     }
 }

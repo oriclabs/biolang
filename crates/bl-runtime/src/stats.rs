@@ -5168,7 +5168,9 @@ fn builtin_power_survival(args: Vec<Value>) -> Result<Value> {
         Some(Value::Str(m)) if m == "schoenfeld" || m == "freedman" => m.as_str(),
         Some(other) => {
             return Err(BioLangError::type_error(
-                format!("power_survival() method must be \"schoenfeld\" or \"freedman\", got {other}"),
+                format!(
+                    "power_survival() method must be \"schoenfeld\" or \"freedman\", got {other}"
+                ),
                 None,
             ))
         }
@@ -5208,7 +5210,11 @@ fn builtin_power_survival(args: Vec<Value>) -> Result<Value> {
     let n_treatment = power_option_number(options, "n_treatment", func)?;
     let n_control = power_option_number(options, "n_control", func)?;
     let ratio = power_option_number(options, "ratio", func)?;
-    let given = [target.is_some(), events.is_some(), n_treatment.is_some() || n_control.is_some()];
+    let given = [
+        target.is_some(),
+        events.is_some(),
+        n_treatment.is_some() || n_control.is_some(),
+    ];
     if given.iter().filter(|g| **g).count() != 1 {
         return Err(BioLangError::type_error(
             "power_survival() provide exactly one of 'power', 'events', or 'n_treatment' with 'n_control'",
@@ -5392,8 +5398,8 @@ fn builtin_power_cluster(args: Vec<Value>) -> Result<Value> {
                 while (n - previous).abs() > 1.0 {
                     previous = n;
                     let df = (2.0 * (previous - 1.0)).max(1.0);
-                    let t = students_t_quantile(1.0 - alpha / 2.0, df)
-                        + students_t_quantile(power, df);
+                    let t =
+                        students_t_quantile(1.0 - alpha / 2.0, df) + students_t_quantile(power, df);
                     n = scale * t * t;
                 }
             }
@@ -5428,7 +5434,16 @@ fn builtin_tpm(args: Vec<Value>) -> Result<Value> {
     // library's form. This name answers first, so it has to pass that on: the
     // form was documented, but asked for lists and failed.
     if matches!((&args[0], &args[1]), (Value::Table(_), Value::Table(_))) {
+        // The bio library is not in the browser build.
+        #[cfg(feature = "native")]
         return bl_bio::call_bio_builtin("tpm", args);
+        #[cfg(not(feature = "native"))]
+        return Err(BioLangError::runtime(
+            ErrorKind::TypeError,
+            "tpm(): two tables of gene, count and gene, length need the CLI; \
+             in the browser, pass a list of counts and a list of lengths",
+            None,
+        ));
     }
     let counts = require_num_list(&args[0], "tpm")?;
     let lengths = require_num_list(&args[1], "tpm")?;

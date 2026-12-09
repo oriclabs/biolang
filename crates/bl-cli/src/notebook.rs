@@ -314,12 +314,18 @@ pub fn run_notebook(path: &str) {
         .file_name()
         .map(|name| name.to_string_lossy().to_string())
         .unwrap_or_else(|| path.to_string());
-    eprintln!("{}", term::err(term::DIM, &format!("▶ running notebook {filename}")));
+    eprintln!(
+        "{}",
+        term::err(term::DIM, &format!("▶ running notebook {filename}"))
+    );
     eprintln!(
         "{}",
         term::err(
             term::DIM,
-            &format!("  compute backend: {}", bl_runtime::gpu::execution_summary())
+            &format!(
+                "  compute backend: {}",
+                bl_runtime::gpu::execution_summary()
+            )
         )
     );
     let prose_color = term::stdout_color();
@@ -373,7 +379,10 @@ pub fn run_notebook(path: &str) {
         let plural = if cells == 1 { "" } else { "s" };
         eprintln!(
             "{}",
-            term::err(term::RED, &format!("{failed} of {cells} cell{plural} failed"))
+            term::err(
+                term::RED,
+                &format!("{failed} of {cells} cell{plural} failed")
+            )
         );
         std::process::exit(1);
     }

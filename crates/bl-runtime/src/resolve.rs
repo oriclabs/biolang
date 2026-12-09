@@ -49,10 +49,39 @@ pub const ALL_BUILTINS: &str = include_str!("all_builtins.txt");
 /// Builtins that check their own arguments instead of using their registered
 /// arity, because they take functions. Kept in step with `eval_call`.
 const CHECK_THEIR_OWN_ARGUMENTS: &[&str] = &[
-    "map", "filter", "reduce", "sort", "mutate", "summarize", "flat_map", "scan", "mat_map",
-    "any", "all", "none", "find", "find_index", "try_call", "take_while", "ode_solve", "nls",
-    "par_map", "par_filter", "prop_test", "await_all", "stream_batch", "scatter_by", "bench",
-    "each", "tap", "inspect", "group_apply", "partition", "sort_by", "case_when", "count_if",
+    "map",
+    "filter",
+    "reduce",
+    "sort",
+    "mutate",
+    "summarize",
+    "flat_map",
+    "scan",
+    "mat_map",
+    "any",
+    "all",
+    "none",
+    "find",
+    "find_index",
+    "try_call",
+    "take_while",
+    "ode_solve",
+    "nls",
+    "par_map",
+    "par_filter",
+    "prop_test",
+    "await_all",
+    "stream_batch",
+    "scatter_by",
+    "bench",
+    "each",
+    "tap",
+    "inspect",
+    "group_apply",
+    "partition",
+    "sort_by",
+    "case_when",
+    "count_if",
 ];
 
 /// Check a program. `imports` gives the names an `import "path"` without
@@ -61,8 +90,9 @@ pub fn check_names(
     program: &Program,
     imports: &dyn Fn(&str) -> Option<Vec<String>>,
 ) -> Vec<Finding> {
-    let builtins: HashMap<&'static str, Arity> =
-        crate::builtins::builtin_registrations().into_iter().collect();
+    let builtins: HashMap<&'static str, Arity> = crate::builtins::builtin_registrations()
+        .into_iter()
+        .collect();
     let mut checker = Checker {
         builtins,
         imports,
@@ -139,7 +169,11 @@ impl ImportResolver {
     }
 
     /// The names `import "path"` brings into a file at `from`.
-    pub fn exports(&self, import_path: &str, from: Option<&std::path::Path>) -> Option<Vec<String>> {
+    pub fn exports(
+        &self,
+        import_path: &str,
+        from: Option<&std::path::Path>,
+    ) -> Option<Vec<String>> {
         let resolved = {
             let mut interpreter = self.interpreter.borrow_mut();
             interpreter.set_current_file(from.map(std::path::Path::to_path_buf));
@@ -197,7 +231,10 @@ struct Checker<'a> {
 fn destructured(pattern: &DestructPattern) -> Vec<String> {
     match pattern {
         DestructPattern::List(names) | DestructPattern::Record(names) => names.clone(),
-        DestructPattern::ListWithRest { elements, rest_name } => {
+        DestructPattern::ListWithRest {
+            elements,
+            rest_name,
+        } => {
             let mut all = elements.clone();
             all.push(rest_name.clone());
             all
@@ -295,7 +332,9 @@ impl Checker<'_> {
                 }
                 self.count_bindings_in_expr(value);
             }
-            Stmt::Fn { name, params, body, .. } => {
+            Stmt::Fn {
+                name, params, body, ..
+            } => {
                 self.count(name);
                 self.count_params(params);
                 self.count_bindings_in_stmts(body);
@@ -311,7 +350,13 @@ impl Checker<'_> {
                 }
                 self.count_bindings_in_expr(value);
             }
-            Stmt::For { pattern, iter, body, else_body, .. } => {
+            Stmt::For {
+                pattern,
+                iter,
+                body,
+                else_body,
+                ..
+            } => {
                 for name in for_names(pattern) {
                     self.count(&name);
                 }
@@ -321,14 +366,20 @@ impl Checker<'_> {
                     self.count_bindings_in_stmts(else_body);
                 }
             }
-            Stmt::ParallelFor { pattern, iter, body } => {
+            Stmt::ParallelFor {
+                pattern,
+                iter,
+                body,
+            } => {
                 for name in for_names(pattern) {
                     self.count(&name);
                 }
                 self.count_bindings_in_expr(iter);
                 self.count_bindings_in_stmts(body);
             }
-            Stmt::Import { alias: Some(alias), .. } => self.count(alias),
+            Stmt::Import {
+                alias: Some(alias), ..
+            } => self.count(alias),
             Stmt::FromImport { names, .. } => {
                 for name in names {
                     self.count(name);
@@ -348,7 +399,10 @@ impl Checker<'_> {
                 self.count_bindings_in_expr(condition);
                 self.count_bindings_in_stmts(body);
             }
-            Stmt::Guard { condition, else_body } => {
+            Stmt::Guard {
+                condition,
+                else_body,
+            } => {
                 self.count_bindings_in_expr(condition);
                 self.count_bindings_in_stmts(else_body);
             }
@@ -356,10 +410,9 @@ impl Checker<'_> {
                 self.count_bindings_in_expr(expr);
                 self.count_bindings_in_stmts(body);
             }
-            Stmt::Expr(expr)
-            | Stmt::Yield(expr)
-            | Stmt::Defer(expr)
-            | Stmt::Return(Some(expr)) => self.count_bindings_in_expr(expr),
+            Stmt::Expr(expr) | Stmt::Yield(expr) | Stmt::Defer(expr) | Stmt::Return(Some(expr)) => {
+                self.count_bindings_in_expr(expr)
+            }
             // A stage's name holds its result for the stages after it.
             Stmt::Stage { name, expr } => {
                 self.count(name);
@@ -388,14 +441,20 @@ impl Checker<'_> {
                 self.count_bindings_in_stmts(body);
             }
             Expr::Block(stmts) => self.count_bindings_in_stmts(stmts),
-            Expr::If { condition, then_body, else_body } => {
+            Expr::If {
+                condition,
+                then_body,
+                else_body,
+            } => {
                 self.count_bindings_in_expr(condition);
                 self.count_bindings_in_stmts(then_body);
                 if let Some(else_body) = else_body {
                     self.count_bindings_in_stmts(else_body);
                 }
             }
-            Expr::TryCatch { body, catch_body, .. } => {
+            Expr::TryCatch {
+                body, catch_body, ..
+            } => {
                 self.count_bindings_in_stmts(body);
                 self.count_bindings_in_stmts(catch_body);
             }
@@ -444,7 +503,13 @@ impl Checker<'_> {
                 }
                 self.collect_expr(value, scope);
             }
-            Stmt::For { pattern, iter, when_guard, body, else_body } => {
+            Stmt::For {
+                pattern,
+                iter,
+                when_guard,
+                body,
+                else_body,
+            } => {
                 for name in for_names(pattern) {
                     add(&name, scope);
                 }
@@ -457,7 +522,11 @@ impl Checker<'_> {
                     self.collect_stmts(else_body, scope);
                 }
             }
-            Stmt::ParallelFor { pattern, iter, body } => {
+            Stmt::ParallelFor {
+                pattern,
+                iter,
+                body,
+            } => {
                 for name in for_names(pattern) {
                     add(&name, scope);
                 }
@@ -468,11 +537,16 @@ impl Checker<'_> {
                 self.collect_expr(condition, scope);
                 self.collect_stmts(body, scope);
             }
-            Stmt::Guard { condition, else_body } => {
+            Stmt::Guard {
+                condition,
+                else_body,
+            } => {
                 self.collect_expr(condition, scope);
                 self.collect_stmts(else_body, scope);
             }
-            Stmt::Import { alias: Some(alias), .. } => add(alias, scope),
+            Stmt::Import {
+                alias: Some(alias), ..
+            } => add(alias, scope),
             Stmt::Import { path, alias: None } => match (self.imports)(path) {
                 Some(names) => {
                     for name in names {
@@ -495,10 +569,9 @@ impl Checker<'_> {
             Stmt::Struct { name, .. } | Stmt::Trait { name, .. } | Stmt::TypeAlias { name, .. } => {
                 add(name, scope)
             }
-            Stmt::Expr(expr)
-            | Stmt::Yield(expr)
-            | Stmt::Defer(expr)
-            | Stmt::Return(Some(expr)) => self.collect_expr(expr, scope),
+            Stmt::Expr(expr) | Stmt::Yield(expr) | Stmt::Defer(expr) | Stmt::Return(Some(expr)) => {
+                self.collect_expr(expr, scope)
+            }
             Stmt::Stage { name, expr } => {
                 add(name, scope);
                 self.collect_expr(expr, scope);
@@ -524,14 +597,20 @@ impl Checker<'_> {
                 self.collect_expr(value, scope);
             }
             Expr::Block(stmts) => self.collect_stmts(stmts, scope),
-            Expr::If { condition, then_body, else_body } => {
+            Expr::If {
+                condition,
+                then_body,
+                else_body,
+            } => {
                 self.collect_expr(condition, scope);
                 self.collect_stmts(then_body, scope);
                 if let Some(else_body) = else_body {
                     self.collect_stmts(else_body, scope);
                 }
             }
-            Expr::TryCatch { body, catch_body, .. } => {
+            Expr::TryCatch {
+                body, catch_body, ..
+            } => {
                 self.collect_stmts(body, scope);
                 self.collect_stmts(catch_body, scope);
             }
@@ -556,7 +635,10 @@ impl Checker<'_> {
                 self.collect_expr(left, scope);
                 self.collect_expr(right, scope);
             }
-            Expr::Match { expr: subject, arms } => {
+            Expr::Match {
+                expr: subject,
+                arms,
+            } => {
                 self.collect_expr(subject, scope);
                 for arm in arms {
                     self.collect_expr(&arm.body, scope);
@@ -703,9 +785,7 @@ impl Checker<'_> {
             if !piped {
                 if let Some(arg_name) = args.iter().find_map(|arg| arg.name.as_deref()) {
                     self.error(
-                        format!(
-                            "{name}() takes positional arguments only, but got `{arg_name}:`"
-                        ),
+                        format!("{name}() takes positional arguments only, but got `{arg_name}:`"),
                         span,
                     );
                     return;
@@ -830,11 +910,20 @@ impl Checker<'_> {
             | Stmt::Defer(expr)
             | Stmt::Return(Some(expr))
             | Stmt::Stage { expr, .. } => self.expr(expr),
-            Stmt::Fn { params, body, where_clause, .. } => {
-                self.function(params, body, where_clause.as_ref())
-            }
+            Stmt::Fn {
+                params,
+                body,
+                where_clause,
+                ..
+            } => self.function(params, body, where_clause.as_ref()),
             Stmt::Pipeline { params, body, .. } => self.function(params, body, None),
-            Stmt::For { pattern, iter, when_guard, body, else_body } => {
+            Stmt::For {
+                pattern,
+                iter,
+                when_guard,
+                body,
+                else_body,
+            } => {
                 self.expr(iter);
                 self.push(for_names(pattern));
                 if let Some(guard) = when_guard {
@@ -846,7 +935,11 @@ impl Checker<'_> {
                     self.stmts(else_body);
                 }
             }
-            Stmt::ParallelFor { pattern, iter, body } => {
+            Stmt::ParallelFor {
+                pattern,
+                iter,
+                body,
+            } => {
                 self.expr(iter);
                 self.push(for_names(pattern));
                 self.stmts(body);
@@ -856,7 +949,10 @@ impl Checker<'_> {
                 self.expr(condition);
                 self.stmts(body);
             }
-            Stmt::Guard { condition, else_body } => {
+            Stmt::Guard {
+                condition,
+                else_body,
+            } => {
                 self.expr(condition);
                 self.stmts(else_body);
             }
@@ -975,7 +1071,12 @@ impl Checker<'_> {
                 self.expr(object);
                 self.expr(index);
             }
-            Expr::Slice { object, start, end, step } => {
+            Expr::Slice {
+                object,
+                start,
+                end,
+                step,
+            } => {
                 self.expr(object);
                 for part in [start, end, step].into_iter().flatten() {
                     self.expr(part);
@@ -998,7 +1099,11 @@ impl Checker<'_> {
             }
             Expr::DoBlock { params, body } => self.function(params, body, None),
             Expr::Block(stmts) => self.stmts(stmts),
-            Expr::If { condition, then_body, else_body } => {
+            Expr::If {
+                condition,
+                then_body,
+                else_body,
+            } => {
                 self.expr(condition);
                 self.stmts(then_body);
                 if let Some(else_body) = else_body {
@@ -1030,7 +1135,10 @@ impl Checker<'_> {
                     self.expr(value);
                 }
             }
-            Expr::Match { expr: subject, arms } => {
+            Expr::Match {
+                expr: subject,
+                arms,
+            } => {
                 self.expr(subject);
                 for arm in arms {
                     let mut names = Vec::new();
@@ -1043,7 +1151,11 @@ impl Checker<'_> {
                     self.pop();
                 }
             }
-            Expr::TryCatch { body, error_var, catch_body } => {
+            Expr::TryCatch {
+                body,
+                error_var,
+                catch_body,
+            } => {
                 self.stmts(body);
                 self.push(error_var.clone());
                 self.stmts(catch_body);
@@ -1063,7 +1175,12 @@ impl Checker<'_> {
                 self.expr(start);
                 self.expr(end);
             }
-            Expr::ListComp { expr: item, var, iter, condition } => {
+            Expr::ListComp {
+                expr: item,
+                var,
+                iter,
+                condition,
+            } => {
                 self.expr(iter);
                 self.push([var.clone()]);
                 self.expr(item);
@@ -1072,7 +1189,13 @@ impl Checker<'_> {
                 }
                 self.pop();
             }
-            Expr::MapComp { key, value, var, iter, condition } => {
+            Expr::MapComp {
+                key,
+                value,
+                var,
+                iter,
+                condition,
+            } => {
                 self.expr(iter);
                 self.push([var.clone()]);
                 self.expr(key);
@@ -1082,7 +1205,11 @@ impl Checker<'_> {
                 }
                 self.pop();
             }
-            Expr::Ternary { value, condition, else_value } => {
+            Expr::Ternary {
+                value,
+                condition,
+                else_value,
+            } => {
                 self.expr(value);
                 self.expr(condition);
                 self.expr(else_value);

@@ -28,7 +28,11 @@ pub(crate) fn neg_log10_pvalues(pvals: &[f64], p_threshold: f64) -> (Vec<f64>, u
         .copied()
         .filter(|value| value.is_finite())
         .fold(f64::NEG_INFINITY, f64::max);
-    let above_threshold = if p_threshold > 0.0 { -(p_threshold.log10()) + 1.0 } else { 1.0 };
+    let above_threshold = if p_threshold > 0.0 {
+        -(p_threshold.log10()) + 1.0
+    } else {
+        1.0
+    };
     let top = highest.max(above_threshold);
     let transformed = pvals
         .iter()
@@ -40,7 +44,8 @@ pub(crate) fn neg_log10_pvalues(pvals: &[f64], p_threshold: f64) -> (Vec<f64>, u
 
 fn zero_p_note(zeros: usize) -> String {
     if zeros == 1 {
-        "1 row has a p-value of 0 (below what a double holds); it is drawn at the top of the axis".into()
+        "1 row has a p-value of 0 (below what a double holds); it is drawn at the top of the axis"
+            .into()
     } else {
         format!("{zeros} rows have a p-value of 0 (below what a double holds); they are drawn at the top of the axis")
     }
@@ -60,7 +65,11 @@ pub(super) fn render_volcano_svg(
     let (neg_log_p, zeros) = neg_log10_pvalues(pvals, p_thresh);
     let (x_min, x_max) = col_range(fcs);
     let x_abs = x_min.abs().max(x_max.abs());
-    let finite_y: Vec<f64> = neg_log_p.iter().copied().filter(|v| v.is_finite()).collect();
+    let finite_y: Vec<f64> = neg_log_p
+        .iter()
+        .copied()
+        .filter(|v| v.is_finite())
+        .collect();
     let (_, y_max) = col_range(&finite_y);
     let mut canvas = SvgCanvas::new(width, height);
     let x_scale = Scale {

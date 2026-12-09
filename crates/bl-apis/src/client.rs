@@ -1442,13 +1442,37 @@ mod review_fix_tests {
                 let Ok((mut stream, _)) = listener.accept() else {
                     return;
                 };
-                let mut buffer = [0u8; 2048];
-                let _ = stream.read(&mut buffer);
+                read_request(&mut stream);
                 std::thread::sleep(delay);
                 let _ = stream.write_all(response.as_bytes());
             }
         });
         port
+    }
+
+    /// Reads one whole request, its body included. Closing a connection with
+    /// part of a POST body unread makes Windows reset it, and the client then
+    /// sees a network error rather than the answer.
+    fn read_request(stream: &mut std::net::TcpStream) {
+        let mut request = Vec::new();
+        let mut buffer = [0u8; 2048];
+        loop {
+            if let Some(end) = request.windows(4).position(|w| w == b"\r\n\r\n") {
+                let head = String::from_utf8_lossy(&request[..end]).to_ascii_lowercase();
+                let length = head
+                    .lines()
+                    .find_map(|line| line.strip_prefix("content-length:"))
+                    .and_then(|value| value.trim().parse::<usize>().ok())
+                    .unwrap_or(0);
+                if request.len() >= end + 4 + length {
+                    return;
+                }
+            }
+            match stream.read(&mut buffer) {
+                Ok(0) | Err(_) => return,
+                Ok(read) => request.extend_from_slice(&buffer[..read]),
+            }
+        }
     }
 
     fn answer(status: &str, extra: &str, body: &str) -> String {

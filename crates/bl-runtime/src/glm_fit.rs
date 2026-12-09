@@ -504,7 +504,11 @@ fn invert(matrix: &[Vec<f64>]) -> Option<Vec<Vec<f64>>> {
     let inverse = invert_scaled(&scaled)?;
     Some(
         (0..p)
-            .map(|i| (0..p).map(|j| inverse[i][j] / (root[i] * root[j])).collect())
+            .map(|i| {
+                (0..p)
+                    .map(|j| inverse[i][j] / (root[i] * root[j]))
+                    .collect()
+            })
             .collect(),
     )
 }

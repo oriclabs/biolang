@@ -527,7 +527,10 @@ impl Interpreter {
                 let label = verbose_stmt_label(&stmt.node);
                 eprintln!(
                     "{}",
-                    bl_core::term::err(bl_core::term::DIM, &format!("  [{}/{}] {label}", i + 1, program.stmts.len()))
+                    bl_core::term::err(
+                        bl_core::term::DIM,
+                        &format!("  [{}/{}] {label}", i + 1, program.stmts.len())
+                    )
                 );
             }
             last = self.exec_stmt(stmt)?;
@@ -3426,7 +3429,12 @@ impl Interpreter {
         // Shown relative to the working directory when it is under it.
         let shown = std::env::current_dir()
             .ok()
-            .and_then(|dir| resolved.strip_prefix(dir.canonicalize().unwrap_or(dir)).ok().map(PathBuf::from))
+            .and_then(|dir| {
+                resolved
+                    .strip_prefix(dir.canonicalize().unwrap_or(dir))
+                    .ok()
+                    .map(PathBuf::from)
+            })
             .unwrap_or_else(|| resolved.clone());
         let source = ModuleSource {
             path: shown.display().to_string().replace('\\', "/"),
@@ -3434,14 +3442,22 @@ impl Interpreter {
         };
         self.module_sources.insert(
             resolved.clone(),
-            (std::sync::Arc::new(resolved.clone()), std::sync::Arc::new(source)),
+            (
+                std::sync::Arc::new(resolved.clone()),
+                std::sync::Arc::new(source),
+            ),
         );
     }
 
     /// Settle which file `error`'s span is in, if no function it left has:
     /// the module at `path`.
     fn locate_in_module(&self, path: &PathBuf, error: BioLangError) -> BioLangError {
-        self.locate(self.module_sources.get(path).map(|(_, source)| source.clone()), error)
+        self.locate(
+            self.module_sources
+                .get(path)
+                .map(|(_, source)| source.clone()),
+            error,
+        )
     }
 
     /// Settle which file `error`'s span is in as it leaves `function`, if no
@@ -5623,7 +5639,10 @@ impl Interpreter {
                 }
                 // If first arg is a Stream, collect it into a List with a warning
                 if let Value::Stream(ref stream) = args[0] {
-                    eprintln!("{} sort_by() must collect the entire stream into memory to sort.", bl_core::term::warning_label());
+                    eprintln!(
+                        "{} sort_by() must collect the entire stream into memory to sort.",
+                        bl_core::term::warning_label()
+                    );
                     eprintln!(
                         "  Tip: kmer_count() already returns results sorted by count (descending)."
                     );
@@ -5634,7 +5653,10 @@ impl Interpreter {
                     loop {
                         match stream.next_checked()? {
                             Some(v) => {
-                                if items.len() % 100_000 == 0 && !items.is_empty() && bl_core::term::live_progress() {
+                                if items.len() % 100_000 == 0
+                                    && !items.is_empty()
+                                    && bl_core::term::live_progress()
+                                {
                                     eprint!("\r\x1b[2K  Collected {} items...", items.len());
                                 }
                                 items.push(v);
@@ -5643,7 +5665,15 @@ impl Interpreter {
                         }
                     }
                     if items.len() >= 100_000 {
-                        eprintln!("{}  Collected {} items — sorting...", if bl_core::term::live_progress() { "\r\x1b[2K" } else { "" }, items.len());
+                        eprintln!(
+                            "{}  Collected {} items — sorting...",
+                            if bl_core::term::live_progress() {
+                                "\r\x1b[2K"
+                            } else {
+                                ""
+                            },
+                            items.len()
+                        );
                     }
                     args[0] = Value::List((items).into());
                 }

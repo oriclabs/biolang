@@ -731,7 +731,10 @@ pub fn cmd_upgrade() {
 
     eprintln!(
         "{}",
-        bl_core::term::err(bl_core::term::GREEN, &format!("Upgraded to BioLang v{latest}!"))
+        bl_core::term::err(
+            bl_core::term::GREEN,
+            &format!("Upgraded to BioLang v{latest}!")
+        )
     );
     eprintln!("Release notes: {}", release.html_url);
     eprintln!();

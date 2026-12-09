@@ -62,11 +62,19 @@ fn text_plot_options(
     const ASCII: &[&str] = &["ascii"];
     const BOTH: &[&str] = &["ascii", "svg"];
     Some(match name {
-        "bar_chart" => (1, &["format", "width", "sort", "limit", "label", "value"], ASCII),
+        "bar_chart" => (
+            1,
+            &["format", "width", "sort", "limit", "label", "value"],
+            ASCII,
+        ),
         "boxplot" => (1, &["format", "width"], ASCII),
         "heatmap_ascii" => (1, &["format", "chars", "label"], ASCII),
         "coverage" => (1, &["format", "width", "chrom"], ASCII),
-        "dotplot" => (2, &["format", "window", "threshold", "width", "height"], BOTH),
+        "dotplot" => (
+            2,
+            &["format", "window", "threshold", "width", "height"],
+            BOTH,
+        ),
         "alignment_view" => (
             1,
             &["format", "width", "max_lanes", "region", "height"],
@@ -341,7 +349,12 @@ fn record_bar(item: &Value, opts: &RecordMap) -> Result<(String, f64)> {
             None,
         ));
     };
-    let fields = || rec.keys().map(String::as_str).collect::<Vec<_>>().join(", ");
+    let fields = || {
+        rec.keys()
+            .map(String::as_str)
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
     let missing = |what: &str, option: &str| {
         BioLangError::type_error(
             format!(
@@ -351,8 +364,7 @@ fn record_bar(item: &Value, opts: &RecordMap) -> Result<(String, f64)> {
             None,
         )
     };
-    let field = |option: &str, usual: &[&str], fits: fn(&Value) -> bool| match opts.get(option)
-    {
+    let field = |option: &str, usual: &[&str], fits: fn(&Value) -> bool| match opts.get(option) {
         Some(Value::Str(name)) => rec.get(name.as_str()),
         _ => usual
             .iter()
@@ -631,9 +643,10 @@ fn heatmap_table(
     opts: &RecordMap,
 ) -> Result<(Vec<String>, Vec<String>, Vec<Vec<f64>>)> {
     let is_text = |ci: usize| {
-        table.rows.iter().any(
-            |row| matches!(&row[ci], Value::Str(s) if s.trim().parse::<f64>().is_err()),
-        )
+        table
+            .rows
+            .iter()
+            .any(|row| matches!(&row[ci], Value::Str(s) if s.trim().parse::<f64>().is_err()))
     };
     let text_columns: Vec<usize> = (0..table.num_cols()).filter(|&ci| is_text(ci)).collect();
     let label = match opts.get("label") {
@@ -645,7 +658,10 @@ fn heatmap_table(
         })?),
         Some(other) => {
             return Err(BioLangError::type_error(
-                format!("heatmap_ascii(): label names a column, got {}", other.type_of()),
+                format!(
+                    "heatmap_ascii(): label names a column, got {}",
+                    other.type_of()
+                ),
                 None,
             ))
         }
@@ -671,7 +687,9 @@ fn heatmap_table(
             .collect(),
         None => (0..table.num_rows()).map(|i| format!("row{i}")).collect(),
     };
-    let cells: Vec<usize> = (0..table.num_cols()).filter(|&ci| Some(ci) != label).collect();
+    let cells: Vec<usize> = (0..table.num_cols())
+        .filter(|&ci| Some(ci) != label)
+        .collect();
     let col_names = cells.iter().map(|&ci| table.columns[ci].clone()).collect();
     let data = table
         .rows

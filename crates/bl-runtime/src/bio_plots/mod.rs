@@ -696,7 +696,11 @@ fn builtin_volcano_plot(args: Vec<Value>) -> Result<Value> {
 
     let (x_min, x_max) = col_range(&fcs);
     let x_abs = x_min.abs().max(x_max.abs()) * 1.1;
-    let finite_y: Vec<f64> = neg_log_p.iter().copied().filter(|v| v.is_finite()).collect();
+    let finite_y: Vec<f64> = neg_log_p
+        .iter()
+        .copied()
+        .filter(|v| v.is_finite())
+        .collect();
     let (_, y_max) = col_range(&finite_y);
     let yr = (0.0, y_max * 1.1);
 

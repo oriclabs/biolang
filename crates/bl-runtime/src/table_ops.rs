@@ -1878,8 +1878,11 @@ fn builtin_anti_join(args: Vec<Value>) -> Result<Value> {
             None,
         )
     })?;
-    let right_keys: std::collections::HashSet<String> =
-        right.rows.iter().filter_map(|r| join_key(&r[right_ki])).collect();
+    let right_keys: std::collections::HashSet<String> = right
+        .rows
+        .iter()
+        .filter_map(|r| join_key(&r[right_ki]))
+        .collect();
     let rows: Vec<Vec<Value>> = left
         .rows
         .iter()
@@ -1907,8 +1910,11 @@ fn builtin_semi_join(args: Vec<Value>) -> Result<Value> {
             None,
         )
     })?;
-    let right_keys: std::collections::HashSet<String> =
-        right.rows.iter().filter_map(|r| join_key(&r[right_ki])).collect();
+    let right_keys: std::collections::HashSet<String> = right
+        .rows
+        .iter()
+        .filter_map(|r| join_key(&r[right_ki]))
+        .collect();
     let rows: Vec<Vec<Value>> = left
         .rows
         .iter()
@@ -2158,21 +2164,27 @@ fn shift(args: Vec<Value>, func: &str) -> Result<Value> {
     let offset = window_count(rest.get(1), 1, func, "the offset")?;
     let name = require_str(&rest[0], func)?;
     let lag = func == "lag";
-    with_window_column(table, &by, func, format!("{name}_{func}{offset}"), |group| {
-        (0..group.len())
-            .map(|i| {
-                let from = if lag {
-                    i.checked_sub(offset)
-                } else {
-                    Some(i + offset).filter(|&j| j < group.len())
-                };
-                match from {
-                    Some(j) => table.rows[group[j]][ci].clone(),
-                    None => Value::Nil,
-                }
-            })
-            .collect()
-    })
+    with_window_column(
+        table,
+        &by,
+        func,
+        format!("{name}_{func}{offset}"),
+        |group| {
+            (0..group.len())
+                .map(|i| {
+                    let from = if lag {
+                        i.checked_sub(offset)
+                    } else {
+                        Some(i + offset).filter(|&j| j < group.len())
+                    };
+                    match from {
+                        Some(j) => table.rows[group[j]][ci].clone(),
+                        None => Value::Nil,
+                    }
+                })
+                .collect()
+        },
+    )
 }
 
 fn builtin_cumsum(args: Vec<Value>) -> Result<Value> {
@@ -2281,7 +2293,9 @@ fn rolling(args: Vec<Value>, func: &str, suffix: &str, mean: bool) -> Result<Val
         Some(Value::Int(n)) if *n >= 1 => *n as usize,
         Some(other) => {
             return Err(BioLangError::type_error(
-                format!("{func}(): the window must be a whole number of rows, at least 1, got {other}"),
+                format!(
+                    "{func}(): the window must be a whole number of rows, at least 1, got {other}"
+                ),
                 None,
             ))
         }
@@ -2293,22 +2307,29 @@ fn rolling(args: Vec<Value>, func: &str, suffix: &str, mean: bool) -> Result<Val
             ))
         }
     };
-    with_window_column(table, &by, func, format!("{name}_{suffix}{window}"), |group| {
-        let values: Vec<Option<f64>> = group.iter().map(|&r| number(&table.rows[r][ci])).collect();
-        (0..values.len())
-            .map(|i| {
-                if i + 1 < window {
-                    return Value::Nil;
-                }
-                let slice = &values[i + 1 - window..=i];
-                if slice.iter().any(Option::is_none) {
-                    return Value::Nil;
-                }
-                let sum: f64 = slice.iter().flatten().sum();
-                Value::Float(if mean { sum / window as f64 } else { sum })
-            })
-            .collect()
-    })
+    with_window_column(
+        table,
+        &by,
+        func,
+        format!("{name}_{suffix}{window}"),
+        |group| {
+            let values: Vec<Option<f64>> =
+                group.iter().map(|&r| number(&table.rows[r][ci])).collect();
+            (0..values.len())
+                .map(|i| {
+                    if i + 1 < window {
+                        return Value::Nil;
+                    }
+                    let slice = &values[i + 1 - window..=i];
+                    if slice.iter().any(Option::is_none) {
+                        return Value::Nil;
+                    }
+                    let sum: f64 = slice.iter().flatten().sum();
+                    Value::Float(if mean { sum / window as f64 } else { sum })
+                })
+                .collect()
+        },
+    )
 }
 
 // ── Display ─────────────────────────────────────────────────────────
@@ -2709,7 +2730,11 @@ fn join_key(v: &Value) -> Option<String> {
 /// The columns of `left` joined with those of `right` other than `skip`, and
 /// which columns of `right` they are. A right column whose name is already
 /// taken gets `_right`, as bio_join does, so both copies can be read.
-fn joined_columns(left: &[String], right: &[String], skip: Option<usize>) -> (Vec<String>, Vec<usize>) {
+fn joined_columns(
+    left: &[String],
+    right: &[String],
+    skip: Option<usize>,
+) -> (Vec<String>, Vec<usize>) {
     let mut out = left.to_vec();
     let mut picked = Vec::new();
     for (i, col) in right.iter().enumerate() {
@@ -2719,7 +2744,11 @@ fn joined_columns(left: &[String], right: &[String], skip: Option<usize>) -> (Ve
         let mut name = col.clone();
         let mut n = 1;
         while out.contains(&name) {
-            name = if n == 1 { format!("{col}_right") } else { format!("{col}_right{n}") };
+            name = if n == 1 {
+                format!("{col}_right")
+            } else {
+                format!("{col}_right{n}")
+            };
             n += 1;
         }
         out.push(name);

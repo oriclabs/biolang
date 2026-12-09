@@ -416,7 +416,10 @@ fn with_progress<T>(message: &str, f: impl FnOnce() -> T) -> T {
     use std::io::Write;
     let is_tty = std::io::IsTerminal::is_terminal(&std::io::stderr());
     if is_tty {
-        eprint!("{}", bl_core::term::err(bl_core::term::GREY, &format!("{message}...")));
+        eprint!(
+            "{}",
+            bl_core::term::err(bl_core::term::GREY, &format!("{message}..."))
+        );
         let _ = std::io::stderr().flush();
     }
     let result = f();

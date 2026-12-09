@@ -108,7 +108,10 @@ fn lm_accepts_a_formula_written_as_text() {
 fn eval_error(code: &str) -> String {
     let tokens = bl_lexer::Lexer::new(code).tokenize().unwrap();
     let program = bl_parser::Parser::new(tokens).parse().unwrap().program;
-    format!("{:?}", bl_runtime::Interpreter::new().run(&program).unwrap_err())
+    format!(
+        "{:?}",
+        bl_runtime::Interpreter::new().run(&program).unwrap_err()
+    )
 }
 
 // Every row with x = 1 is a case, so x separates the outcomes. R fits it
@@ -121,11 +124,16 @@ const SEPARATED: &str =
 #[test]
 fn glm_fits_separated_outcomes_with_a_warning_as_r_does() {
     let warnings = eval(&format!("{SEPARATED}fit.warnings |> join(\" \")"));
-    let Value::Str(warnings) = warnings else { panic!("{warnings:?}") };
+    let Value::Str(warnings) = warnings else {
+        panic!("{warnings:?}")
+    };
     assert!(warnings.contains("separates the outcomes"), "{warnings}");
     // The intercept is the log odds among x = 0, two cases in five.
     let intercept = number(&format!("{SEPARATED}fit.coefficients[0]"));
-    assert!((intercept - (2.0f64 / 3.0).ln()).abs() < 1e-6, "{intercept}");
+    assert!(
+        (intercept - (2.0f64 / 3.0).ln()).abs() < 1e-6,
+        "{intercept}"
+    );
     assert!(number(&format!("{SEPARATED}fit.coefficients[1]")) > 15.0);
 }
 

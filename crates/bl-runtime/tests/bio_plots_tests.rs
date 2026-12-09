@@ -2787,7 +2787,9 @@ fn venn_shapes(svg: &str) -> Vec<Box<dyn Fn(f64, f64) -> bool>> {
                 attr(element, "cy").unwrap(),
                 attr(element, "r").unwrap(),
             );
-            shapes.push(Box::new(move |x, y| (x - cx).powi(2) + (y - cy).powi(2) < r * r));
+            shapes.push(Box::new(move |x, y| {
+                (x - cx).powi(2) + (y - cy).powi(2) < r * r
+            }));
         } else if element.starts_with("ellipse ") {
             let (cx, cy, rx, ry) = (
                 attr(element, "cx").unwrap(),
@@ -2828,7 +2830,9 @@ fn venn_counts(svg: &str) -> Vec<(usize, f64, f64)> {
 
 fn assert_each_region_counted_in_place(n: usize) {
     let r = call_bio_plots_builtin("venn", vec![sets_sized_by_region(n)]).unwrap();
-    let Value::Str(svg) = r else { panic!("expected SVG") };
+    let Value::Str(svg) = r else {
+        panic!("expected SVG")
+    };
     let shapes = venn_shapes(&svg);
     assert_eq!(shapes.len(), n, "{svg}");
     let counts = venn_counts(&svg);
@@ -2840,7 +2844,10 @@ fn assert_each_region_counted_in_place(n: usize) {
             .filter(|&i| shapes[i](x, y))
             .map(|i| 1usize << i)
             .sum();
-        assert_eq!(inside, count, "the count {count} is written in region {inside}: {svg}");
+        assert_eq!(
+            inside, count,
+            "the count {count} is written in region {inside}: {svg}"
+        );
     }
 }
 
@@ -2875,8 +2882,13 @@ fn venn_and_upset_count_the_items_of_sets() {
 #[test]
 fn venn_and_upset_refuse_a_field_that_is_not_a_collection() {
     for name in ["venn", "upset"] {
-        let sets = named(vec![("A", Value::List(ints(&[1]).into())), ("B", Value::Int(5))]);
-        let message = call_bio_plots_builtin(name, vec![sets]).unwrap_err().to_string();
+        let sets = named(vec![
+            ("A", Value::List(ints(&[1]).into())),
+            ("B", Value::Int(5)),
+        ]);
+        let message = call_bio_plots_builtin(name, vec![sets])
+            .unwrap_err()
+            .to_string();
         assert!(message.contains("'B'"), "{name}: {message}");
     }
 }

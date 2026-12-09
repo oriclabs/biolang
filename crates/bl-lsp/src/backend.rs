@@ -28,9 +28,7 @@ impl BioLangBackend {
 
     async fn publish_diagnostics(&self, uri: Url, source: &str) {
         // A Studio workspace path, or an ordinary file on disk.
-        let path = self
-            .source_path(&uri)
-            .or_else(|| uri.to_file_path().ok());
+        let path = self.source_path(&uri).or_else(|| uri.to_file_path().ok());
         let diags = diagnostics::diagnose(source, path.as_deref());
         self.client.publish_diagnostics(uri, diags, None).await;
     }

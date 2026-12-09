@@ -134,7 +134,10 @@ fn a_name_from_an_import_without_as_is_known_when_its_exports_are() {
         "qc.bl" => Some(vec!["trim_reads".to_string()]),
         _ => None,
     };
-    let found = findings_with("import \"qc.bl\"\ntrim_reads([])\ntrim_read([])\n", &imports);
+    let found = findings_with(
+        "import \"qc.bl\"\ntrim_reads([])\ntrim_read([])\n",
+        &imports,
+    );
     assert_eq!(found.len(), 1, "{found:?}");
     assert!(found[0].message.contains("'trim_read' is not defined"));
     assert!(found[0].message.contains("did you mean 'trim_reads'?"));
@@ -157,7 +160,10 @@ fn a_with_block_over_a_computed_record_can_define_any_name() {
 fn a_builtin_called_with_the_wrong_number_of_arguments_is_reported() {
     let found = errors("println(len([1], 2))\n");
     assert_eq!(found.len(), 1, "{found:?}");
-    assert!(found[0].contains("len() takes 1 argument, but 2 are given"), "{found:?}");
+    assert!(
+        found[0].contains("len() takes 1 argument, but 2 are given"),
+        "{found:?}"
+    );
 }
 
 #[test]
@@ -165,14 +171,20 @@ fn a_piped_value_counts_as_the_first_argument() {
     assert!(errors("[1, 2] |> len()\n").is_empty());
     let found = errors("[1, 2] |> len(3)\n");
     assert_eq!(found.len(), 1, "{found:?}");
-    assert!(found[0].contains("len() takes 1 argument, but 2 are given"), "{found:?}");
+    assert!(
+        found[0].contains("len() takes 1 argument, but 2 are given"),
+        "{found:?}"
+    );
 }
 
 #[test]
 fn a_named_argument_to_a_builtin_is_reported() {
     let found = errors("round(3.14159, digits: 2)\n");
     assert_eq!(found.len(), 1, "{found:?}");
-    assert!(found[0].contains("round() takes positional arguments only"), "{found:?}");
+    assert!(
+        found[0].contains("round() takes positional arguments only"),
+        "{found:?}"
+    );
 }
 
 #[test]
@@ -184,7 +196,10 @@ fn higher_order_builtins_are_left_to_check_their_own_arguments() {
 fn a_missing_argument_to_a_user_function_is_reported() {
     let found = errors("fn area(w, h) { w * h }\narea(3)\n");
     assert_eq!(found.len(), 1, "{found:?}");
-    assert!(found[0].contains("area() is missing an argument for 'h'"), "{found:?}");
+    assert!(
+        found[0].contains("area() is missing an argument for 'h'"),
+        "{found:?}"
+    );
 }
 
 #[test]
@@ -192,13 +207,17 @@ fn extra_arguments_to_a_user_function_are_a_warning() {
     // The interpreter ignores them, which hides the mistake.
     let found = warnings("fn area(w, h) { w * h }\narea(3, 4, 5)\n");
     assert_eq!(found.len(), 1, "{found:?}");
-    assert!(found[0].contains("area() takes 2 arguments, but 3 are given"), "{found:?}");
+    assert!(
+        found[0].contains("area() takes 2 arguments, but 3 are given"),
+        "{found:?}"
+    );
     assert!(errors("fn area(w, h) { w * h }\narea(3, 4, 5)\n").is_empty());
 }
 
 #[test]
 fn defaults_rest_parameters_and_named_arguments_satisfy_a_user_function() {
-    let source = "fn f(a, b = 2, ...rest) { a }\nf(1)\nf(1, 2, 3, 4)\nfn g(x, y) { x }\ng(y: 1, x: 2)\n";
+    let source =
+        "fn f(a, b = 2, ...rest) { a }\nf(1)\nf(1, 2, 3, 4)\nfn g(x, y) { x }\ng(y: 1, x: 2)\n";
     assert!(findings(source).is_empty(), "{:?}", findings(source));
 }
 
@@ -251,14 +270,23 @@ fn the_list_of_all_builtins_matches_the_native_registrations() {
 fn a_one_letter_name_gets_no_guess() {
     let found = findings("let x = 1\nprintln(y)\n");
     assert_eq!(found.len(), 1, "{found:?}");
-    assert!(!found[0].message.contains("did you mean"), "{}", found[0].message);
+    assert!(
+        !found[0].message.contains("did you mean"),
+        "{}",
+        found[0].message
+    );
 }
 
 // A stage's name is bound to its result for the stages after it.
 #[test]
 fn a_later_stage_can_use_an_earlier_stage_by_name() {
-    assert!(findings("pipeline p {\n  stage a -> 1\n  stage b -> a + 1\n}\nprintln(p)\n").is_empty());
-    assert_eq!(errors("pipeline p {\n  stage a -> 1\n  stage b -> c + 1\n}\n").len(), 1);
+    assert!(
+        findings("pipeline p {\n  stage a -> 1\n  stage b -> a + 1\n}\nprintln(p)\n").is_empty()
+    );
+    assert_eq!(
+        errors("pipeline p {\n  stage a -> 1\n  stage b -> c + 1\n}\n").len(),
+        1
+    );
 }
 
 /// `x.f(a)` calls the function f(x, a); a record's own field is called only

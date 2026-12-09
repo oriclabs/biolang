@@ -374,7 +374,9 @@ fn write_excel(args: &[Value]) -> Result<Value> {
                 }
             }
             if sheets.is_empty() {
-                return Err(bad("write_excel(): the record has no tables to write".into()));
+                return Err(bad(
+                    "write_excel(): the record has no tables to write".into()
+                ));
             }
             sheets
         }

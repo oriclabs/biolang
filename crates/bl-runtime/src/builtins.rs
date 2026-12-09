@@ -1343,7 +1343,8 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                 let items = s.try_collect_all()?;
                 if items.len() > 1_000_000 {
                     eprintln!(
-                        "{} collect() materialized {} items into memory.", bl_core::term::warning_label(),
+                        "{} collect() materialized {} items into memory.",
+                        bl_core::term::warning_label(),
                         items.len()
                     );
                     eprintln!(
@@ -1527,7 +1528,8 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                         }
                         if recs.len() > 1_000_000 {
                             eprintln!(
-                                "{} table() materialized {} records from stream.", bl_core::term::warning_label(),
+                                "{} table() materialized {} records from stream.",
+                                bl_core::term::warning_label(),
                                 recs.len()
                             );
                             eprintln!("  Tip: Use head(n) before table() to limit memory usage.");
@@ -1865,15 +1867,31 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                     ));
                 }
                 let chars: Vec<char> = text.chars().collect();
-                Ok(chars.chunks(size as usize).map(|c| c.iter().collect()).collect())
+                Ok(chars
+                    .chunks(size as usize)
+                    .map(|c| c.iter().collect())
+                    .collect())
             };
             let sequence = |data: String| bl_core::value::BioSequence { data };
             let split: Option<Vec<Value>> = match &args[0] {
-                Value::DNA(s) => Some(pieces(&s.data)?.into_iter().map(|p| Value::DNA(sequence(p))).collect()),
-                Value::RNA(s) => Some(pieces(&s.data)?.into_iter().map(|p| Value::RNA(sequence(p))).collect()),
-                Value::Protein(s) => {
-                    Some(pieces(&s.data)?.into_iter().map(|p| Value::Protein(sequence(p))).collect())
-                }
+                Value::DNA(s) => Some(
+                    pieces(&s.data)?
+                        .into_iter()
+                        .map(|p| Value::DNA(sequence(p)))
+                        .collect(),
+                ),
+                Value::RNA(s) => Some(
+                    pieces(&s.data)?
+                        .into_iter()
+                        .map(|p| Value::RNA(sequence(p)))
+                        .collect(),
+                ),
+                Value::Protein(s) => Some(
+                    pieces(&s.data)?
+                        .into_iter()
+                        .map(|p| Value::Protein(sequence(p)))
+                        .collect(),
+                ),
                 Value::Str(s) => Some(pieces(s)?.into_iter().map(Value::Str).collect()),
                 _ => None,
             };
@@ -1889,7 +1907,10 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                 }
                 other => {
                     return Err(BioLangError::type_error(
-                        format!("chunk() requires a List, Table, sequence or Str, got {}", other.type_of()),
+                        format!(
+                            "chunk() requires a List, Table, sequence or Str, got {}",
+                            other.type_of()
+                        ),
                         None,
                     ))
                 }
@@ -2038,7 +2059,8 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                         v.push(item);
                         if v.len() == 1_000_001 {
                             eprintln!(
-                                "{} frequencies() is consuming a large stream into memory.", bl_core::term::warning_label()
+                                "{} frequencies() is consuming a large stream into memory.",
+                                bl_core::term::warning_label()
                             );
                             eprintln!(
                                 "  Tip: Use head(n) before frequencies() to limit memory usage."
@@ -5168,7 +5190,10 @@ fn builtin_kmer_count(args: Vec<Value>) -> Result<Value> {
                 Kmer::count_into(&seq, k, &mut fast_counts);
             }
             seq_count += 1;
-            if seq_count >= 1000 && seq_count.is_multiple_of(10000) && bl_core::term::live_progress() {
+            if seq_count >= 1000
+                && seq_count.is_multiple_of(10000)
+                && bl_core::term::live_progress()
+            {
                 eprint!(
                     "\r\x1b[2Kkmer_count: {} sequences, {} unique k-mers...",
                     seq_count,
@@ -5304,7 +5329,10 @@ fn builtin_kmer_distinct(args: Vec<Value>) -> Result<Value> {
                 Kmer::count_into(&seq, k, &mut fast_counts);
             }
             seq_count += 1;
-            if seq_count >= 1000 && seq_count.is_multiple_of(10000) && bl_core::term::live_progress() {
+            if seq_count >= 1000
+                && seq_count.is_multiple_of(10000)
+                && bl_core::term::live_progress()
+            {
                 eprint!(
                     "\r\x1b[2Kkmer_distinct: {} sequences, {} unique k-mers...",
                     seq_count,
@@ -5608,8 +5636,14 @@ impl KmerCounter {
             let rows = db.query_sorted_compact(limit)?;
             let n = rows.len();
             eprintln!(
-                "{}", bl_core::term::err(bl_core::term::DIM, &format!("  {} unique k-mers → streaming result (use head(n) or collect)",
-                n))
+                "{}",
+                bl_core::term::err(
+                    bl_core::term::DIM,
+                    &format!(
+                        "  {} unique k-mers → streaming result (use head(n) or collect)",
+                        n
+                    )
+                )
             );
             drop(self); // drops KmerDiskStore → temp file cleaned up
             let iter = rows.into_iter().map(|(km, cnt)| {
@@ -5872,7 +5906,16 @@ fn fast_counts_to_value<S: std::hash::BuildHasher>(
     const STREAM_THRESHOLD: usize = 50_000;
     if limit >= counts.len() && counts.len() > STREAM_THRESHOLD {
         let n = counts.len();
-        eprintln!("{}", bl_core::term::err(bl_core::term::DIM, &format!("  {} unique k-mers → streaming result (use head(n) or collect to materialize)", n)));
+        eprintln!(
+            "{}",
+            bl_core::term::err(
+                bl_core::term::DIM,
+                &format!(
+                    "  {} unique k-mers → streaming result (use head(n) or collect to materialize)",
+                    n
+                )
+            )
+        );
         let heap: std::collections::BinaryHeap<(i64, u64)> =
             counts.into_iter().map(|(enc, c)| (c, enc)).collect();
         // Lazy iterator: pops from max-heap one at a time

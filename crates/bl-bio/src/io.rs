@@ -446,7 +446,8 @@ pub fn read_fastq_table(path: &str) -> Result<Value> {
         eprintln!(
             "{} read_fastq() is loading {} reads into memory. \
             For large files, use fastq() for streaming: \
-            fastq(\"file.fq.gz\") |> filter(...) |> kmer_count(k)", bl_core::term::warning_label(),
+            fastq(\"file.fq.gz\") |> filter(...) |> kmer_count(k)",
+            bl_core::term::warning_label(),
             total
         );
     }

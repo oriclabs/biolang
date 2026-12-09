@@ -54,8 +54,12 @@ fn tables<'a, 'input>(doc: &'a roxmltree::Document<'input>) -> Vec<roxmltree::No
         .collect()
 }
 
-fn child<'a, 'input>(node: roxmltree::Node<'a, 'input>, tag: &str) -> Option<roxmltree::Node<'a, 'input>> {
-    node.children().find(|n| n.is_element() && n.tag_name().name() == tag)
+fn child<'a, 'input>(
+    node: roxmltree::Node<'a, 'input>,
+    tag: &str,
+) -> Option<roxmltree::Node<'a, 'input>> {
+    node.children()
+        .find(|n| n.is_element() && n.tag_name().name() == tag)
 }
 
 fn text_of(node: roxmltree::Node<'_, '_>) -> String {
@@ -72,7 +76,10 @@ fn title(node: roxmltree::Node<'_, '_>) -> Option<String> {
 /// The titles of a file's tables, in order.
 pub fn pzfx_table_titles(xml: &str) -> Result<Vec<String>> {
     let doc = parse(xml)?;
-    Ok(tables(&doc).into_iter().map(|t| title(t).unwrap_or_default()).collect())
+    Ok(tables(&doc)
+        .into_iter()
+        .map(|t| title(t).unwrap_or_default())
+        .collect())
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -114,9 +121,16 @@ fn typed(cells: Vec<Option<String>>, strike: Strike) -> Vec<Value> {
     if strike != Strike::Star {
         let parsed: Vec<Option<f64>> = cells
             .iter()
-            .map(|c| c.as_ref().and_then(|t| t.replace(',', ".").parse::<f64>().ok()))
+            .map(|c| {
+                c.as_ref()
+                    .and_then(|t| t.replace(',', ".").parse::<f64>().ok())
+            })
             .collect();
-        if cells.iter().zip(&parsed).all(|(c, p)| c.is_some() == p.is_some()) {
+        if cells
+            .iter()
+            .zip(&parsed)
+            .all(|(c, p)| c.is_some() == p.is_some())
+        {
             return parsed
                 .into_iter()
                 .map(|p| p.map(Value::Float).unwrap_or(Value::Nil))

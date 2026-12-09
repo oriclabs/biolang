@@ -38,7 +38,10 @@ fn icd_normalize_cleans_and_dots_codes() {
     assert_eq!(call("icd_normalize", vec![s("i10")]), s("I10"));
     assert_eq!(call("icd_normalize", vec![s("S72.001A")]), s("S72.001A"));
     assert_eq!(
-        call("icd_normalize", vec![s("E11.9"), options(&[("dot", Value::Bool(false))])]),
+        call(
+            "icd_normalize",
+            vec![s("E11.9"), options(&[("dot", Value::Bool(false))])]
+        ),
         s("E119")
     );
     // Not ICD-10: nil, so the bad codes can be found and counted.
@@ -55,33 +58,78 @@ fn icd_chapter_names_the_chapter() {
     let chapter = call("icd_chapter", vec![s("E11.9")]);
     assert_eq!(field(&chapter, "chapter"), Value::Int(4));
     assert_eq!(field(&chapter, "roman"), s("IV"));
-    assert_eq!(field(&chapter, "title"), s("Endocrine, nutritional and metabolic diseases"));
+    assert_eq!(
+        field(&chapter, "title"),
+        s("Endocrine, nutritional and metabolic diseases")
+    );
     // Boundaries that split a letter.
-    assert_eq!(field(&call("icd_chapter", vec![s("D48.1")]), "chapter"), Value::Int(2));
-    assert_eq!(field(&call("icd_chapter", vec![s("D50.0")]), "chapter"), Value::Int(3));
-    assert_eq!(field(&call("icd_chapter", vec![s("H59")]), "chapter"), Value::Int(7));
-    assert_eq!(field(&call("icd_chapter", vec![s("H60")]), "chapter"), Value::Int(8));
-    assert_eq!(field(&call("icd_chapter", vec![s("O9A.1")]), "chapter"), Value::Int(15));
-    assert_eq!(field(&call("icd_chapter", vec![s("T81.4")]), "chapter"), Value::Int(19));
-    assert_eq!(field(&call("icd_chapter", vec![s("U07.1")]), "chapter"), Value::Int(22));
+    assert_eq!(
+        field(&call("icd_chapter", vec![s("D48.1")]), "chapter"),
+        Value::Int(2)
+    );
+    assert_eq!(
+        field(&call("icd_chapter", vec![s("D50.0")]), "chapter"),
+        Value::Int(3)
+    );
+    assert_eq!(
+        field(&call("icd_chapter", vec![s("H59")]), "chapter"),
+        Value::Int(7)
+    );
+    assert_eq!(
+        field(&call("icd_chapter", vec![s("H60")]), "chapter"),
+        Value::Int(8)
+    );
+    assert_eq!(
+        field(&call("icd_chapter", vec![s("O9A.1")]), "chapter"),
+        Value::Int(15)
+    );
+    assert_eq!(
+        field(&call("icd_chapter", vec![s("T81.4")]), "chapter"),
+        Value::Int(19)
+    );
+    assert_eq!(
+        field(&call("icd_chapter", vec![s("U07.1")]), "chapter"),
+        Value::Int(22)
+    );
     assert_eq!(call("icd_chapter", vec![s("nonsense")]), Value::Nil);
 }
 
 #[test]
 fn icd_match_takes_prefixes_and_ranges() {
     let diabetes = list(&["E10", "E11"]);
-    assert_eq!(call("icd_match", vec![s("E11.65"), diabetes.clone()]), Value::Bool(true));
-    assert_eq!(call("icd_match", vec![s("E12.0"), diabetes]), Value::Bool(false));
+    assert_eq!(
+        call("icd_match", vec![s("E11.65"), diabetes.clone()]),
+        Value::Bool(true)
+    );
+    assert_eq!(
+        call("icd_match", vec![s("E12.0"), diabetes]),
+        Value::Bool(false)
+    );
     let ihd = s("I20-I25");
-    assert_eq!(call("icd_match", vec![s("I25.10"), ihd.clone()]), Value::Bool(true));
-    assert_eq!(call("icd_match", vec![s("I26.0"), ihd.clone()]), Value::Bool(false));
+    assert_eq!(
+        call("icd_match", vec![s("I25.10"), ihd.clone()]),
+        Value::Bool(true)
+    );
+    assert_eq!(
+        call("icd_match", vec![s("I26.0"), ihd.clone()]),
+        Value::Bool(false)
+    );
     // Ranges on subcodes compare at the bounds' length.
     let some = s("E11.0-E11.5");
-    assert_eq!(call("icd_match", vec![s("E11.52"), some.clone()]), Value::Bool(true));
-    assert_eq!(call("icd_match", vec![s("E11.6"), some.clone()]), Value::Bool(false));
+    assert_eq!(
+        call("icd_match", vec![s("E11.52"), some.clone()]),
+        Value::Bool(true)
+    );
+    assert_eq!(
+        call("icd_match", vec![s("E11.6"), some.clone()]),
+        Value::Bool(false)
+    );
     assert_eq!(call("icd_match", vec![s("E11"), some]), Value::Bool(false));
     assert_eq!(
-        call("icd_match", vec![list(&["I21.0", "J45", "bad"]), list(&["I21*", "J4"])]),
+        call(
+            "icd_match",
+            vec![list(&["I21.0", "J45", "bad"]), list(&["I21*", "J4"])]
+        ),
         Value::List(vec![Value::Bool(true), Value::Bool(true), Value::Bool(false)].into())
     );
     assert!(call_medcode_builtin("icd_match", vec![s("I21"), s("I25-I20")]).is_err());
@@ -93,8 +141,14 @@ fn icd_match_takes_prefixes_and_ranges() {
 #[test]
 fn comorbidity_maps_match_r_on_every_code() {
     for (func, fixture) in [
-        ("charlson_index", include_str!("fixtures/comorbidity/charlson_icd10_quan.txt")),
-        ("elixhauser_index", include_str!("fixtures/comorbidity/elixhauser_icd10_quan.txt")),
+        (
+            "charlson_index",
+            include_str!("fixtures/comorbidity/charlson_icd10_quan.txt"),
+        ),
+        (
+            "elixhauser_index",
+            include_str!("fixtures/comorbidity/elixhauser_icd10_quan.txt"),
+        ),
     ] {
         let expected: std::collections::HashMap<&str, &str> = fixture
             .lines()
@@ -109,7 +163,10 @@ fn comorbidity_maps_match_r_on_every_code() {
                 for code in codes {
                     let result = call(
                         func,
-                        vec![list(&[code.as_str()]), options(&[("hierarchy", Value::Bool(false))])],
+                        vec![
+                            list(&[code.as_str()]),
+                            options(&[("hierarchy", Value::Bool(false))]),
+                        ],
                     );
                     let Value::List(found) = field(&result, "conditions") else {
                         panic!("conditions is a List")
@@ -126,7 +183,12 @@ fn comorbidity_maps_match_r_on_every_code() {
             mismatches.is_empty(),
             "{func}: {} codes differ from R:\n{}",
             mismatches.len(),
-            mismatches.iter().take(40).cloned().collect::<Vec<_>>().join("\n")
+            mismatches
+                .iter()
+                .take(40)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join("\n")
         );
     }
 }
@@ -152,7 +214,9 @@ fn patients() -> Value {
     ];
     Value::Table(Table::new(
         vec!["patient".into(), "dx".into()],
-        rows.iter().map(|(id, code)| vec![Value::Int(*id), s(code)]).collect(),
+        rows.iter()
+            .map(|(id, code)| vec![Value::Int(*id), s(code)])
+            .collect(),
     ))
 }
 
@@ -169,7 +233,9 @@ fn scores(func: &str, weights: &str, hierarchy: bool) -> Vec<i64> {
             ]),
         ],
     );
-    let Value::Table(table) = result else { panic!("expected Table") };
+    let Value::Table(table) = result else {
+        panic!("expected Table")
+    };
     let col = table.col_index("score").unwrap();
     table
         .rows
@@ -208,7 +274,13 @@ fn one_patients_codes_give_a_record() {
     assert_eq!(field(&result, "diab"), Value::Bool(false));
     assert_eq!(field(&result, "diabwc"), Value::Bool(true));
     assert_eq!(field(&result, "conditions"), list(&["mi", "diabwc"]));
-    let table = call("charlson_index", vec![patients(), options(&[("id", s("patient")), ("code", s("dx"))])]);
+    let table = call(
+        "charlson_index",
+        vec![
+            patients(),
+            options(&[("id", s("patient")), ("code", s("dx"))]),
+        ],
+    );
     let Value::Table(table) = table else { panic!() };
     assert_eq!(table.columns[0], "patient");
     assert_eq!(table.columns.last().unwrap(), "score");
@@ -233,6 +305,9 @@ fn atc_level_truncates_to_a_level() {
     assert_eq!(call("atc_level", vec![s("n02b"), Value::Int(3)]), s("N02B"));
     // Too short for the level, or not ATC: nil.
     assert_eq!(call("atc_level", vec![s("N02"), Value::Int(4)]), Value::Nil);
-    assert_eq!(call("atc_level", vec![s("E11.9"), Value::Int(1)]), Value::Nil);
+    assert_eq!(
+        call("atc_level", vec![s("E11.9"), Value::Int(1)]),
+        Value::Nil
+    );
     assert!(call_medcode_builtin("atc_level", vec![code, Value::Int(6)]).is_err());
 }

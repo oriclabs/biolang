@@ -3947,10 +3947,22 @@ fn test_null_coalesce_supplies_a_default_for_a_missing_field() {
 // loop does.
 #[test]
 fn test_higher_order_functions_take_a_range() {
-    assert_eq!(eval("str(0..3 |> map(|x| x * 2))"), Value::Str("[0, 2, 4]".into()));
-    assert_eq!(eval("str(map(1..=3, |x| x + 1))"), Value::Str("[2, 3, 4]".into()));
-    assert_eq!(eval("str(0..3 |> flat_map(|x| [x, x]))"), Value::Str("[0, 0, 1, 1, 2, 2]".into()));
-    assert_eq!(eval("str(filter(0..6, |x| x % 2 == 0))"), Value::Str("[0, 2, 4]".into()));
+    assert_eq!(
+        eval("str(0..3 |> map(|x| x * 2))"),
+        Value::Str("[0, 2, 4]".into())
+    );
+    assert_eq!(
+        eval("str(map(1..=3, |x| x + 1))"),
+        Value::Str("[2, 3, 4]".into())
+    );
+    assert_eq!(
+        eval("str(0..3 |> flat_map(|x| [x, x]))"),
+        Value::Str("[0, 0, 1, 1, 2, 2]".into())
+    );
+    assert_eq!(
+        eval("str(filter(0..6, |x| x % 2 == 0))"),
+        Value::Str("[0, 2, 4]".into())
+    );
     assert_eq!(eval("reduce(1..=4, |a, b| a * b)"), Value::Int(24));
 }
 
@@ -3969,7 +3981,9 @@ fn test_split_on_empty_separator_gives_the_characters() {
 // A protein's A, C, G and T are amino acids, not bases.
 #[test]
 fn test_base_counts_refuses_a_protein() {
-    let tokens = Lexer::new(r#"base_counts(protein"MKVLAT")"#).tokenize().unwrap();
+    let tokens = Lexer::new(r#"base_counts(protein"MKVLAT")"#)
+        .tokenize()
+        .unwrap();
     let program = Parser::new(tokens).parse().unwrap().program;
     let error = format!("{:?}", Interpreter::new().run(&program).unwrap_err());
     assert!(error.contains("a protein has none"), "{error}");

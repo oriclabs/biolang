@@ -112,6 +112,9 @@ fn test_hex_escape() {
 #[test]
 fn test_hex_escape_must_be_two_digits_of_ascii() {
     for bad in [r#""\x4""#, r#""\xZZ""#, r#""\x80""#, r#""\x""#] {
-        assert!(Lexer::new(bad).tokenize().is_err(), "{bad} should be refused");
+        assert!(
+            Lexer::new(bad).tokenize().is_err(),
+            "{bad} should be refused"
+        );
     }
 }

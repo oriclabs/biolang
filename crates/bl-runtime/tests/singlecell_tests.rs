@@ -1881,28 +1881,41 @@ fn test_spatial_gearysc_matches_spdep() {
     let adjacency = |pairs: &[(i64, i64)]| {
         Value::Table(Table::new(
             vec!["cell".to_string(), "neighbor".to_string()],
-            pairs.iter().map(|&(c, n)| vec![Value::Int(c), Value::Int(n)]).collect(),
+            pairs
+                .iter()
+                .map(|&(c, n)| vec![Value::Int(c), Value::Int(n)])
+                .collect(),
         ))
     };
-    let geary = |pairs: &[(i64, i64)]| {
-        match call_singlecell_builtin("spatial_gearysc", vec![float_list(&x), adjacency(pairs)])
-            .unwrap()
-        {
-            Value::Float(f) => f,
-            other => panic!("{other:?}"),
-        }
-    };
-    assert!((geary(&pairs) - 0.496732026144).abs() < 1e-10, "{}", geary(&pairs));
-    let moran = match call_singlecell_builtin("spatial_moransi", vec![float_list(&x), adjacency(&pairs)])
-        .unwrap()
+    let geary = |pairs: &[(i64, i64)]| match call_singlecell_builtin(
+        "spatial_gearysc",
+        vec![float_list(&x), adjacency(pairs)],
+    )
+    .unwrap()
     {
         Value::Float(f) => f,
         other => panic!("{other:?}"),
     };
+    assert!(
+        (geary(&pairs) - 0.496732026144).abs() < 1e-10,
+        "{}",
+        geary(&pairs)
+    );
+    let moran =
+        match call_singlecell_builtin("spatial_moransi", vec![float_list(&x), adjacency(&pairs)])
+            .unwrap()
+        {
+            Value::Float(f) => f,
+            other => panic!("{other:?}"),
+        };
     assert!((moran - 0.440576230492).abs() < 1e-10, "{moran}");
     let mut one_way = pairs.clone();
     one_way.push((0, 2));
-    assert!((geary(&one_way) - 0.470588235294).abs() < 1e-10, "{}", geary(&one_way));
+    assert!(
+        (geary(&one_way) - 0.470588235294).abs() < 1e-10,
+        "{}",
+        geary(&one_way)
+    );
 
     // No variation, no pattern to measure.
     let flat = call_singlecell_builtin(

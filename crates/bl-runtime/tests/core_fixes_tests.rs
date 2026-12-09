@@ -487,9 +487,15 @@ fn a_truncated_fastq_is_an_error_not_a_shorter_file() {
 /// base needs its score: the record is damaged.
 #[test]
 fn a_fastq_read_whose_quality_and_sequence_lengths_differ_is_an_error() {
-    let path = temp_file("short-quality.fastq", "@r0\nACGT\n+\nIIII\n@r1\nACGT\n+\nII\n");
+    let path = temp_file(
+        "short-quality.fastq",
+        "@r0\nACGT\n+\nIIII\n@r1\nACGT\n+\nII\n",
+    );
     let message = failure(&format!("len(collect(read_fastq({path})))"));
-    assert!(message.contains("record 2 ('r1') has 4 bases but 2 quality scores"), "{message}");
+    assert!(
+        message.contains("record 2 ('r1') has 4 bases but 2 quality scores"),
+        "{message}"
+    );
 }
 
 /// A file that is not FASTQ at all read as an empty one.
@@ -691,7 +697,10 @@ fn an_error_in_an_imported_function_is_shown_in_the_module() {
         QC,
         "import \"lib/qc.bl\"\nlet f = |x| upper(x)\napply_to(f, 5)\n",
     );
-    assert!(shown.contains("at line 2, column 13\n  | let f = |x| upper(x)"), "{shown}");
+    assert!(
+        shown.contains("at line 2, column 13\n  | let f = |x| upper(x)"),
+        "{shown}"
+    );
 
     // Code the module runs as it loads.
     let shown = error_with_module("let ok = 1\nlet bad = upper(5)\n", "import \"lib/qc.bl\"\n");
@@ -772,8 +781,13 @@ fn kmer_count_reads_u_as_t() {
 fn kmer_count_refuses_text_that_is_not_nucleotides() {
     // A protein's letters gave an empty table. M is a nucleotide code (A or
     // C); E is not.
-    let message = run("kmer_count(\"MEEPQSDPSV\", 2)").unwrap_err().to_string();
-    assert!(message.contains("'E'") && message.contains("protein"), "{message}");
+    let message = run("kmer_count(\"MEEPQSDPSV\", 2)")
+        .unwrap_err()
+        .to_string();
+    assert!(
+        message.contains("'E'") && message.contains("protein"),
+        "{message}"
+    );
     // Ambiguity codes and gaps are nucleotide text: they only break windows.
     assert_eq!(shown("kmer_count(\"ACNGG-TT\", 2) |> len()"), "3");
 }

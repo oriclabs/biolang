@@ -323,7 +323,13 @@ struct Cli {
     plot_dir: Option<PathBuf>,
     /// Colour BioLang's own messages: auto (on a terminal, unless NO_COLOR is
     /// set), always, or never. What a script prints is never coloured.
-    #[arg(long, global = true, value_enum, default_value = "auto", value_name = "WHEN")]
+    #[arg(
+        long,
+        global = true,
+        value_enum,
+        default_value = "auto",
+        value_name = "WHEN"
+    )]
     color: ColorArg,
     #[command(subcommand)]
     command: Option<Commands>,
@@ -1337,19 +1343,28 @@ fn run_file(
             &source,
             &bl_runtime::transfer::program_on_path,
         ) {
-            eprintln!("{}", term::err(term::YELLOW, &format!("warning: {warning}")));
+            eprintln!(
+                "{}",
+                term::err(term::YELLOW, &format!("warning: {warning}"))
+            );
         }
         // `push(xs, 2)` alone on a line drops the new list; say so before the
         // script runs on with the old one.
         for warning in bl_parser::lint::discarded_result_lines(&source) {
-            eprintln!("{}", term::err(term::YELLOW, &format!("warning: {warning}")));
+            eprintln!(
+                "{}",
+                term::err(term::YELLOW, &format!("warning: {warning}"))
+            );
         }
         eprintln!(
             "{}",
             term::err(term::DIM, &format!("  compute backend: {compute_backend}"))
         );
         if let Some(seed) = seed {
-            eprintln!("{}", term::err(term::DIM, &format!("  random seed: {seed}")));
+            eprintln!(
+                "{}",
+                term::err(term::DIM, &format!("  random seed: {seed}"))
+            );
         }
     }
 
@@ -1397,7 +1412,10 @@ fn run_file(
             let line = line_of(&source, finding.span.start);
             eprintln!(
                 "{}",
-                term::err(term::YELLOW, &format!("warning: line {line}: {}", finding.message))
+                term::err(
+                    term::YELLOW,
+                    &format!("warning: line {line}: {}", finding.message)
+                )
             );
         }
     }
@@ -1566,7 +1584,10 @@ fn run_file(
                     eprintln!("{} {summary}", term::warning_label());
                 }
                 let elapsed = start.elapsed();
-                eprintln!("{}", term::err(term::DIM, &format!("✓ done in {elapsed:.2?}")));
+                eprintln!(
+                    "{}",
+                    term::err(term::DIM, &format!("✓ done in {elapsed:.2?}"))
+                );
                 if let Some(recorder) = &recorder {
                     eprintln!("  run record: {}", recorder.destination().display());
                 }
@@ -1750,7 +1771,11 @@ fn run_tests(files: &[String], structured_events: bool) {
                     "message": outcome.message,
                 }));
             } else if outcome.passed {
-                println!("  {}   {label} ({} ms)", term::out(term::GREEN, "ok"), outcome.duration_ms);
+                println!(
+                    "  {}   {label} ({} ms)",
+                    term::out(term::GREEN, "ok"),
+                    outcome.duration_ms
+                );
             } else {
                 println!("  {} {label}", term::out(term::RED, "FAIL"));
                 if let Some(message) = &outcome.message {
@@ -1803,10 +1828,18 @@ fn run_doctor() {
             progress.done, progress.total
         );
         if !progress.waiting.is_empty() {
-            let shown: Vec<&str> = progress.waiting.iter().take(3).map(String::as_str).collect();
+            let shown: Vec<&str> = progress
+                .waiting
+                .iter()
+                .take(3)
+                .map(String::as_str)
+                .collect();
             line.push_str(&format!(", waiting on {}", shown.join(", ")));
             if progress.waiting.len() > shown.len() {
-                line.push_str(&format!(" and {} more", progress.waiting.len() - shown.len()));
+                line.push_str(&format!(
+                    " and {} more",
+                    progress.waiting.len() - shown.len()
+                ));
             }
         }
         // One line, rewritten in place; cut to fit a narrow terminal.
@@ -1846,7 +1879,10 @@ fn check_files(files: &[String]) {
         let tokens = match bl_lexer::Lexer::new(&source).tokenize() {
             Ok(tokens) => tokens,
             Err(error) => {
-                eprintln!("{path}:\n{}", term::style_error(&error.format_with_source(&source)));
+                eprintln!(
+                    "{path}:\n{}",
+                    term::style_error(&error.format_with_source(&source))
+                );
                 failures += 1;
                 continue;
             }
@@ -1854,7 +1890,10 @@ fn check_files(files: &[String]) {
         let parsed = match bl_parser::Parser::new(tokens).parse() {
             Ok(parsed) => parsed,
             Err(error) => {
-                eprintln!("{path}:\n{}", term::style_error(&error.format_with_source(&source)));
+                eprintln!(
+                    "{path}:\n{}",
+                    term::style_error(&error.format_with_source(&source))
+                );
                 failures += 1;
                 continue;
             }
@@ -1876,7 +1915,10 @@ fn check_files(files: &[String]) {
         }
         // Warnings, not failures: the file is valid and runs.
         for warning in bl_parser::lint::discarded_result_lines(&source) {
-            eprintln!("{path}: {}", term::err(term::YELLOW, &format!("warning: {warning}")));
+            eprintln!(
+                "{path}: {}",
+                term::err(term::YELLOW, &format!("warning: {warning}"))
+            );
         }
         let file = std::path::Path::new(path);
         let exports = |import_path: &str| resolver.exports(import_path, Some(file));
@@ -1896,14 +1938,20 @@ fn check_files(files: &[String]) {
                         finding.message,
                         Some(finding.span),
                     );
-                    eprintln!("{path}:\n{}", term::style_error(&error.format_with_source(&source)));
+                    eprintln!(
+                        "{path}:\n{}",
+                        term::style_error(&error.format_with_source(&source))
+                    );
                     file_failed = true;
                 }
                 bl_runtime::resolve::Severity::Warning => {
                     let line = line_of(&source, finding.span.start);
                     eprintln!(
                         "{path}: {}",
-                        term::err(term::YELLOW, &format!("warning: line {line}: {}", finding.message))
+                        term::err(
+                            term::YELLOW,
+                            &format!("warning: line {line}: {}", finding.message)
+                        )
                     );
                 }
             }

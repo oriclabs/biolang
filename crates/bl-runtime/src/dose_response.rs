@@ -194,7 +194,11 @@ fn invert(a: &[Vec<f64>]) -> Option<Vec<Vec<f64>>> {
         unit[j] = 1.0;
         columns.push(solve(a.to_vec(), unit)?);
     }
-    Some((0..n).map(|i| (0..n).map(|j| columns[j][i]).collect()).collect())
+    Some(
+        (0..n)
+            .map(|i| (0..n).map(|j| columns[j][i]).collect())
+            .collect(),
+    )
 }
 
 /// Levenberg-Marquardt from one start. Returns the parameters and the RSS.
@@ -220,7 +224,13 @@ fn levenberg_marquardt(data: &Data, spec: &Spec, start: &[f64; 5]) -> Option<([f
             let row: Vec<f64> = spec
                 .free
                 .iter()
-                .map(|&i| if i >= 3 { gradient[i] * p[i] } else { gradient[i] })
+                .map(|&i| {
+                    if i >= 3 {
+                        gradient[i] * p[i]
+                    } else {
+                        gradient[i]
+                    }
+                })
                 .collect();
             let r = y - model_value(*x, &p);
             for a in 0..k {
@@ -391,7 +401,10 @@ fn numbers(value: &Value, func: &str, what: &str) -> Result<Vec<Option<f64>>> {
                     .filter(|f| f.is_finite())
                     .map(Some)
                     .ok_or_else(|| {
-                        error(format!("{func}() {what} must be numbers, got {}", other.type_of()))
+                        error(format!(
+                            "{func}() {what} must be numbers, got {}",
+                            other.type_of()
+                        ))
                     }),
             })
             .collect(),
@@ -422,19 +435,26 @@ fn builtin_fit(args: Vec<Value>) -> Result<Value> {
         None => &empty,
         Some(Value::Record(r)) => r.as_ref(),
         Some(other) => {
-            return Err(error(format!("{func}() options must be Record, got {}", other.type_of())))
+            return Err(error(format!(
+                "{func}() options must be Record, got {}",
+                other.type_of()
+            )))
         }
     };
     for key in opts.keys() {
         if !matches!(key.as_str(), "model" | "fixed") {
-            return Err(error(format!("{func}() unknown option '{key}' (expected: model, fixed)")));
+            return Err(error(format!(
+                "{func}() unknown option '{key}' (expected: model, fixed)"
+            )));
         }
     }
     let model = match opts.get("model") {
         None => "LL.4",
         Some(Value::Str(m)) if m == "LL.4" || m == "LL.5" => m.as_str(),
         Some(other) => {
-            return Err(error(format!("{func}() model must be \"LL.4\" or \"LL.5\", got {other}")))
+            return Err(error(format!(
+                "{func}() model must be \"LL.4\" or \"LL.5\", got {other}"
+            )))
         }
     };
     let mut fixed: [Option<f64>; 5] = [None; 5];
@@ -463,7 +483,10 @@ fn builtin_fit(args: Vec<Value>) -> Result<Value> {
             }
         }
         Some(other) => {
-            return Err(error(format!("{func}() fixed must be Record, got {}", other.type_of())))
+            return Err(error(format!(
+                "{func}() fixed must be Record, got {}",
+                other.type_of()
+            )))
         }
     }
     let spec = Spec {
@@ -511,8 +534,8 @@ fn builtin_fit(args: Vec<Value>) -> Result<Value> {
             starts.push(s);
         }
     }
-    let (mut p, mut rss) =
-        best_fit(&data, &four, starts).ok_or_else(|| error(format!("{func}() the fit failed to start")))?;
+    let (mut p, mut rss) = best_fit(&data, &four, starts)
+        .ok_or_else(|| error(format!("{func}() the fit failed to start")))?;
     // LL.4 gives the same curve with b negated and c and d swapped. drc
     // reports the one with d above c, so a rising curve has b < 0.
     if p[1] > p[2] && fixed[1].is_none() && fixed[2].is_none() {
@@ -526,8 +549,8 @@ fn builtin_fit(args: Vec<Value>) -> Result<Value> {
             s[4] = fixed[4].unwrap_or(f0);
             starts.push(s);
         }
-        let (p5, rss5) =
-            best_fit(&data, &spec, starts).ok_or_else(|| error(format!("{func}() the LL.5 fit failed")))?;
+        let (p5, rss5) = best_fit(&data, &spec, starts)
+            .ok_or_else(|| error(format!("{func}() the LL.5 fit failed")))?;
         p = p5;
         rss = rss5;
     }
@@ -603,7 +626,11 @@ struct Fitted {
 }
 
 fn fitted(value: &Value, func: &str) -> Result<Fitted> {
-    let not_a_fit = || error(format!("{func}() takes the record fit_dose_response() returns"));
+    let not_a_fit = || {
+        error(format!(
+            "{func}() takes the record fit_dose_response() returns"
+        ))
+    };
     let Value::Record(record) = value else {
         return Err(not_a_fit());
     };
@@ -673,12 +700,20 @@ fn delta_se(fit: &Fitted, g: &dyn Fn(&[f64; 5]) -> f64) -> f64 {
     variance.max(0.0).sqrt()
 }
 
-fn level_option(args: &[Value], index: usize, func: &str, allowed: &[&str]) -> Result<(f64, RecordMap)> {
+fn level_option(
+    args: &[Value],
+    index: usize,
+    func: &str,
+    allowed: &[&str],
+) -> Result<(f64, RecordMap)> {
     let opts = match args.get(index) {
         None => RecordMap::new(),
         Some(Value::Record(r)) => r.as_ref().clone(),
         Some(other) => {
-            return Err(error(format!("{func}() options must be Record, got {}", other.type_of())))
+            return Err(error(format!(
+                "{func}() options must be Record, got {}",
+                other.type_of()
+            )))
         }
     };
     for key in opts.keys() {
@@ -711,7 +746,13 @@ fn interval_rows(
         .map(|&input| {
             let estimate = value(&fit.p, input);
             if !estimate.is_finite() {
-                return vec![Value::Float(input), Value::Nil, Value::Nil, Value::Nil, Value::Nil];
+                return vec![
+                    Value::Float(input),
+                    Value::Nil,
+                    Value::Nil,
+                    Value::Nil,
+                    Value::Nil,
+                ];
             }
             let se = delta_se(fit, &|p| value(p, input));
             vec![
@@ -760,7 +801,9 @@ fn builtin_effective_dose(args: Vec<Value>) -> Result<Value> {
         }
     };
     if !absolute && levels.iter().any(|p| !(*p > 0.0 && *p < 100.0)) {
-        return Err(error(format!("{func}() relative levels are percentages between 0 and 100")));
+        return Err(error(format!(
+            "{func}() relative levels are percentages between 0 and 100"
+        )));
     }
     let rows = if absolute {
         interval_rows(&fit, &levels, level, &absolute_ed)

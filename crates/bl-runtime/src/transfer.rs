@@ -368,11 +368,7 @@ fn parse_ftp_url(url: &str) -> Result<(String, u16, String, String, String)> {
         ));
     }
     let stripped = url.strip_prefix("ftp://").ok_or_else(|| {
-        BioLangError::runtime(
-            ErrorKind::TypeError,
-            "ftp URL must start with ftp://",
-            None,
-        )
+        BioLangError::runtime(ErrorKind::TypeError, "ftp URL must start with ftp://", None)
     })?;
 
     let (auth, rest) = if let Some(at_pos) = stripped.find('@') {

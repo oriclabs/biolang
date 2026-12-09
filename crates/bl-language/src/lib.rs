@@ -252,8 +252,14 @@ mod tests {
         assert_eq!(found.len(), 2, "{found:?}");
         assert_eq!(found[0].severity, "error");
         assert_eq!((found[0].line, found[0].column), (1, 8));
-        assert!(found[0].message.contains("did you mean 'count'?"), "{found:?}");
-        assert!(found[1].message.contains("len() takes 1 argument"), "{found:?}");
+        assert!(
+            found[0].message.contains("did you mean 'count'?"),
+            "{found:?}"
+        );
+        assert!(
+            found[1].message.contains("len() takes 1 argument"),
+            "{found:?}"
+        );
     }
 
     #[test]

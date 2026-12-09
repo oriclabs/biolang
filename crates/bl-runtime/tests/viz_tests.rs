@@ -953,14 +953,21 @@ fn heatmap_ascii_labels_the_rows_with_the_text_column() {
     assert!(out.contains("TP53") && out.contains("MYC"), "{out}");
     assert!(!out.contains("row0"), "{out}");
     let header = out.lines().next().unwrap();
-    assert!(!header.contains("ge"), "the label column is not a column of cells: {out}");
+    assert!(
+        !header.contains("ge"),
+        "the label column is not a column of cells: {out}"
+    );
 }
 
 #[test]
 fn heatmap_ascii_refuses_a_second_text_column() {
     let table = make_table(
         vec!["gene", "kind", "s1"],
-        vec![vec![text("TP53"), text("tumour suppressor"), Value::Float(1.0)]],
+        vec![vec![
+            text("TP53"),
+            text("tumour suppressor"),
+            Value::Float(1.0),
+        ]],
     );
     let message = call_viz_builtin("heatmap_ascii", vec![table])
         .unwrap_err()
@@ -977,13 +984,22 @@ fn text_plots_refuse_an_option_they_do_not_take() {
     )
     .unwrap_err()
     .to_string();
-    assert!(message.contains("title") && message.contains("window"), "{message}");
+    assert!(
+        message.contains("title") && message.contains("window"),
+        "{message}"
+    );
 
     let counts = record(vec![("a", Value::Int(1))]);
-    let message = call_viz_builtin("bar_chart", vec![counts, record(vec![("colour", text("red"))])])
-        .unwrap_err()
-        .to_string();
-    assert!(message.contains("colour") && message.contains("width"), "{message}");
+    let message = call_viz_builtin(
+        "bar_chart",
+        vec![counts, record(vec![("colour", text("red"))])],
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(
+        message.contains("colour") && message.contains("width"),
+        "{message}"
+    );
 }
 
 #[test]
@@ -995,15 +1011,24 @@ fn text_plots_refuse_a_format_they_cannot_draw() {
     )
     .unwrap_err()
     .to_string();
-    assert!(message.contains("png") && message.contains("svg"), "{message}");
+    assert!(
+        message.contains("png") && message.contains("svg"),
+        "{message}"
+    );
 
     // An ascii-only plot takes format "ascii", and refuses "svg" rather than
     // drawing ascii.
     let counts = || record(vec![("a", Value::Int(1))]);
-    let (result, _) = printed("bar_chart", vec![counts(), record(vec![("format", text("ascii"))])]);
+    let (result, _) = printed(
+        "bar_chart",
+        vec![counts(), record(vec![("format", text("ascii"))])],
+    );
     result.unwrap();
-    let message = call_viz_builtin("bar_chart", vec![counts(), record(vec![("format", text("svg"))])])
-        .unwrap_err()
-        .to_string();
+    let message = call_viz_builtin(
+        "bar_chart",
+        vec![counts(), record(vec![("format", text("svg"))])],
+    )
+    .unwrap_err()
+    .to_string();
     assert!(message.contains("\"ascii\", not svg"), "{message}");
 }

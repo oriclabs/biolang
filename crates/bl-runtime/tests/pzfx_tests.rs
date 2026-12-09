@@ -4,7 +4,10 @@
 use bl_core::value::{RecordMap, Table, Value};
 use bl_runtime::stat_formats::call_stat_formats_builtin;
 
-const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/pzfx/assays.pzfx");
+const FIXTURE: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/fixtures/pzfx/assays.pzfx"
+);
 
 fn read(args: Vec<Value>) -> Table {
     let mut all = vec![Value::Str(FIXTURE.into())];
@@ -27,7 +30,8 @@ fn f(v: f64) -> Value {
 
 #[test]
 fn lists_the_tables() {
-    let titles = call_stat_formats_builtin("pzfx_tables", vec![Value::Str(FIXTURE.into())]).unwrap();
+    let titles =
+        call_stat_formats_builtin("pzfx_tables", vec![Value::Str(FIXTURE.into())]).unwrap();
     assert_eq!(
         titles,
         Value::List(
@@ -46,10 +50,29 @@ fn reads_replicates_with_excluded_cells_and_decimal_commas() {
     let t = read(vec![]);
     assert_eq!(
         t.columns,
-        ["Dose", "Compound A_1", "Compound A_2", "Compound A_3", "Compound B_1", "Compound B_2", "Compound B_3"]
+        [
+            "Dose",
+            "Compound A_1",
+            "Compound A_2",
+            "Compound A_3",
+            "Compound B_1",
+            "Compound B_2",
+            "Compound B_3"
+        ]
     );
     assert_eq!(t.rows.len(), 6);
-    assert_eq!(t.rows[0], vec![f(0.001), f(99.1), f(98.4), f(100.2), f(97.5), f(99.0), f(98.2)]);
+    assert_eq!(
+        t.rows[0],
+        vec![
+            f(0.001),
+            f(99.1),
+            f(98.4),
+            f(100.2),
+            f(97.5),
+            f(99.0),
+            f(98.2)
+        ]
+    );
     // Excluded in Prism, so missing; an empty cell, missing.
     assert_eq!(t.rows[1][2], Value::Nil);
     assert_eq!(t.rows[3][3], Value::Nil);
@@ -72,7 +95,10 @@ fn excluded_cells_can_be_kept_or_starred() {
 fn reads_summary_columns_row_titles_and_text() {
     let t = read(vec![Value::Int(2)]);
     assert_eq!(t.columns, ["ROWTITLE", "IL-6_MEAN", "IL-6_SD", "IL-6_N"]);
-    assert_eq!(t.rows[0], vec![Value::Str("Day 1".into()), f(12.5), f(2.1), f(6.0)]);
+    assert_eq!(
+        t.rows[0],
+        vec![Value::Str("Day 1".into()), f(12.5), f(2.1), f(6.0)]
+    );
     assert_eq!(t.rows[1][1], f(30.25));
     // A HugeTable, holding text.
     let grades = read(vec![Value::Int(3)]);

@@ -713,10 +713,7 @@ impl Lexer {
             // `\xHH`: an ASCII character by two hex digits, as in Rust.
             'x' => {
                 let esc_start = self.pos - 1; // position of the backslash
-                let digits: String = self.source[self.pos + 1..]
-                    .iter()
-                    .take(2)
-                    .collect();
+                let digits: String = self.source[self.pos + 1..].iter().take(2).collect();
                 let code = (digits.len() == 2 && digits.chars().all(|c| c.is_ascii_hexdigit()))
                     .then(|| u8::from_str_radix(&digits, 16).ok())
                     .flatten()
@@ -731,7 +728,7 @@ impl Lexer {
                 value.push(char::from(code));
                 self.advance(); // consume 'x'
                 self.advance(); // consume the first digit
-                // self.pos is now on the second digit, caller will advance past it
+                                // self.pos is now on the second digit, caller will advance past it
             }
             'u' => {
                 let esc_start = self.pos - 1; // position of the backslash

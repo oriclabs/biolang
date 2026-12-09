@@ -256,9 +256,8 @@ mod organism_tests {
     // source organism, so the organism was "".
     #[test]
     fn the_organism_is_the_first_one_an_entity_has() {
-        let entry = entity(
-            r#"{"rcsb_entry_container_identifiers":{"polymer_entity_ids":["1","2","3"]}}"#,
-        );
+        let entry =
+            entity(r#"{"rcsb_entry_container_identifiers":{"polymer_entity_ids":["1","2","3"]}}"#);
         let mut asked = Vec::new();
         let organism = first_entity_organism(&entry, |id| {
             asked.push(id.to_string());
@@ -277,9 +276,8 @@ mod organism_tests {
     // The walk stops at the first organism, and an entry with none has none.
     #[test]
     fn the_walk_stops_at_the_first_organism() {
-        let entry = entity(
-            r#"{"rcsb_entry_container_identifiers":{"polymer_entity_ids":["1","2"]}}"#,
-        );
+        let entry =
+            entity(r#"{"rcsb_entry_container_identifiers":{"polymer_entity_ids":["1","2"]}}"#);
         let mut asked = 0;
         let organism = first_entity_organism(&entry, |_| {
             asked += 1;

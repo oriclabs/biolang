@@ -454,7 +454,11 @@ pub fn probe_env_with_progress(progress: &(dyn Fn(&ProbeProgress) + Sync)) -> En
 
     let seurat_provider = std::env::var("BIOLANG_SEURAT_PROVIDER").ok();
     if let Some(path) = &seurat_provider {
-        specs.push(ProbeSpec::new("bl-seurat-provider (configured)", path, &["--version"]));
+        specs.push(ProbeSpec::new(
+            "bl-seurat-provider (configured)",
+            path,
+            &["--version"],
+        ));
     }
 
     let first_round = specs.len();
@@ -786,7 +790,10 @@ pub fn render_doctor(
         Some(chosen) => cap.backends.iter().position(|b| b == chosen).unwrap_or(0) > 0,
         None => false,
     };
-    let ready = decisions.iter().filter(|(_, d)| d.backend.is_some()).count();
+    let ready = decisions
+        .iter()
+        .filter(|(_, d)| d.backend.is_some())
+        .count();
     let fallbacks = decisions.iter().filter(|(c, d)| is_fallback(c, d)).count();
     let unavailable = decisions.len() - ready;
 
@@ -815,10 +822,7 @@ pub fn render_doctor(
         ));
     }
     if unavailable > 0 {
-        summary.push_str(&format!(
-            "    {} {unavailable} need setup",
-            style.missing()
-        ));
+        summary.push_str(&format!("    {} {unavailable} need setup", style.missing()));
     }
     line(summary);
     if !env.timed_out.is_empty() {
@@ -912,7 +916,12 @@ pub fn render_doctor(
     // ── Capabilities ────────────────────────────────────────────────────
     line(String::new());
     line(style.heading("Capabilities"));
-    let name_width = decisions.iter().map(|(c, _)| c.name.len()).max().unwrap_or(0) + 2;
+    let name_width = decisions
+        .iter()
+        .map(|(c, _)| c.name.len())
+        .max()
+        .unwrap_or(0)
+        + 2;
     let label_width = decisions
         .iter()
         .map(|(_, d)| d.backend.as_ref().map(|b| b.label().len()).unwrap_or(13))
@@ -1004,7 +1013,10 @@ pub fn render_doctor(
             if !found {
                 line(format!(
                     "      {}",
-                    style.dim(&format!("not found: install {} and put it on PATH", tool.package))
+                    style.dim(&format!(
+                        "not found: install {} and put it on PATH",
+                        tool.package
+                    ))
                 ));
                 fixes.push(format!(
                     "{}: install {} and put it on PATH",
@@ -1019,7 +1031,10 @@ pub fn render_doctor(
     line(String::new());
     line(style.heading("To set up"));
     if fixes.is_empty() {
-        line(format!("  {} nothing: everything listed above is ready", style.ok()));
+        line(format!(
+            "  {} nothing: everything listed above is ready",
+            style.ok()
+        ));
     } else {
         for fix in &fixes {
             line(format!("  - {fix}"));
@@ -1061,12 +1076,20 @@ mod tests {
         let started = std::time::Instant::now();
         let result = run_probe(cmd, &args, std::time::Duration::from_millis(300));
         assert_eq!(result, Probe::TimedOut);
-        assert!(started.elapsed() < std::time::Duration::from_secs(3), "{:?}", started.elapsed());
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(3),
+            "{:?}",
+            started.elapsed()
+        );
     }
 
     #[test]
     fn a_missing_program_is_missing_not_failed() {
-        let result = run_probe("bl-no-such-program-xyz", &[], std::time::Duration::from_secs(5));
+        let result = run_probe(
+            "bl-no-such-program-xyz",
+            &[],
+            std::time::Duration::from_secs(5),
+        );
         assert_eq!(result, Probe::Missing);
     }
 
@@ -1074,7 +1097,9 @@ mod tests {
     fn probing_reports_progress_until_everything_is_done() {
         let seen = std::sync::Mutex::new(Vec::new());
         let _ = probe_env_with_progress(&|progress: &ProbeProgress| {
-            seen.lock().unwrap().push((progress.done, progress.total, progress.waiting.len()));
+            seen.lock()
+                .unwrap()
+                .push((progress.done, progress.total, progress.waiting.len()));
         });
         let seen = seen.into_inner().unwrap();
         let &(done, total, waiting) = seen.last().expect("progress was reported");

@@ -53,6 +53,9 @@ mod tests {
         let found = diagnose("import \"helpers\"\ntidy(1)\ntidyy(1)\n", Some(&file));
         assert_eq!(found.len(), 1, "{found:?}");
         assert_eq!(found[0].severity, Some(DiagnosticSeverity::ERROR));
-        assert!(found[0].message.contains("'tidyy' is not defined"), "{found:?}");
+        assert!(
+            found[0].message.contains("'tidyy' is not defined"),
+            "{found:?}"
+        );
     }
 }

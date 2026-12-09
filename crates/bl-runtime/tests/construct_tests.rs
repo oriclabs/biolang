@@ -2952,7 +2952,8 @@ fn test_table_from_a_record_of_columns_keeps_their_written_order() {
 
 #[test]
 fn test_table_from_a_list_of_records_keeps_the_first_records_order() {
-    let result = eval(r#"colnames(table([{zeta: 1, alpha: 2, mid: 3}, {alpha: 5, zeta: 4, mid: 6}]))"#);
+    let result =
+        eval(r#"colnames(table([{zeta: 1, alpha: 2, mid: 3}, {alpha: 5, zeta: 4, mid: 6}]))"#);
     assert_eq!(result.to_string(), "[zeta, alpha, mid]");
 }
 
@@ -2960,7 +2961,10 @@ fn test_table_from_a_list_of_records_keeps_the_first_records_order() {
 fn test_table_column_order_is_the_same_on_every_run() {
     let first = eval(r#"colnames(table({wt: [1], ko: [2], oe: [3]}))"#).to_string();
     for _ in 0..20 {
-        assert_eq!(eval(r#"colnames(table({wt: [1], ko: [2], oe: [3]}))"#).to_string(), first);
+        assert_eq!(
+            eval(r#"colnames(table({wt: [1], ko: [2], oe: [3]}))"#).to_string(),
+            first
+        );
     }
     assert_eq!(first, "[wt, ko, oe]");
 }
@@ -2969,18 +2973,24 @@ fn test_table_column_order_is_the_same_on_every_run() {
 // to R or Python, or written with write_json, has its columns in order.
 #[test]
 fn json_keeps_written_field_and_column_order() {
-    let source = r#"json_stringify(table({gene: ["TP53"], b: [1], a: [2]})) + json_stringify({z: 1, y: 2})"#;
+    let source =
+        r#"json_stringify(table({gene: ["TP53"], b: [1], a: [2]})) + json_stringify({z: 1, y: 2})"#;
     let tokens = bl_lexer::Lexer::new(source).tokenize().unwrap();
     let program = bl_parser::Parser::new(tokens).parse().unwrap().program;
     let value = bl_runtime::Interpreter::new().run(&program).unwrap();
-    let bl_core::value::Value::Str(text) = value else { panic!("{value:?}") };
+    let bl_core::value::Value::Str(text) = value else {
+        panic!("{value:?}")
+    };
     let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
     assert_eq!(compact, r#"[{"gene":"TP53","b":1,"a":2}]{"z":1,"y":2}"#);
 }
 
 #[test]
 fn test_max_phred_is_the_best_base() {
-    assert_eq!(eval("max_phred(qual\"IIIIIHHHGG\")"), bl_core::value::Value::Int(40));
+    assert_eq!(
+        eval("max_phred(qual\"IIIIIHHHGG\")"),
+        bl_core::value::Value::Int(40)
+    );
     assert_eq!(eval("max_phred(\"I!I\")"), bl_core::value::Value::Int(40));
 }
 
@@ -3005,12 +3015,26 @@ fn test_chunk_splits_a_sequence_into_codons() {
 // into() converts to the sequence types, as the type-coercion section shows.
 #[test]
 fn test_into_converts_to_sequence_types() {
-    assert_eq!(eval("type(into(\"ATCG\", \"DNA\"))"), Value::Str("DNA".into()));
-    assert_eq!(eval("str(into(dna\"ATCGATCG\", \"RNA\"))"), Value::Str("AUCGAUCG".into()));
-    assert_eq!(eval("str(into(rna\"AUCG\", \"DNA\"))"), Value::Str("ATCG".into()));
-    assert_eq!(eval("type(into(\"MKVL\", \"Protein\"))"), Value::Str("Protein".into()));
+    assert_eq!(
+        eval("type(into(\"ATCG\", \"DNA\"))"),
+        Value::Str("DNA".into())
+    );
+    assert_eq!(
+        eval("str(into(dna\"ATCGATCG\", \"RNA\"))"),
+        Value::Str("AUCGAUCG".into())
+    );
+    assert_eq!(
+        eval("str(into(rna\"AUCG\", \"DNA\"))"),
+        Value::Str("ATCG".into())
+    );
+    assert_eq!(
+        eval("type(into(\"MKVL\", \"Protein\"))"),
+        Value::Str("Protein".into())
+    );
     // DNA to protein is translation, not a conversion: say so.
-    let tokens = Lexer::new("into(dna\"ATG\", \"Protein\")").tokenize().unwrap();
+    let tokens = Lexer::new("into(dna\"ATG\", \"Protein\")")
+        .tokenize()
+        .unwrap();
     let program = Parser::new(tokens).parse().unwrap().program;
     let message = Interpreter::new().run(&program).unwrap_err().message;
     assert!(message.contains("translate"), "{message}");

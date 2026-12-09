@@ -61,17 +61,38 @@ fn expect(code: &str, r: &str) {
 
 #[test]
 fn lag_and_lead_within_each_group() {
-    expect(r#"lag(t, "v", {by: "p"})"#, "nil, nil, 5, nil, 10, nil, 3, 10");
-    expect(r#"lag(t, "v", 2, {by: "p"})"#, "nil, nil, nil, 5, nil, nil, nil, 10");
-    expect(r#"lead(t, "v", {by: "p"})"#, "nil, 10, 3, 3, 20, nil, nil, nil");
+    expect(
+        r#"lag(t, "v", {by: "p"})"#,
+        "nil, nil, 5, nil, 10, nil, 3, 10",
+    );
+    expect(
+        r#"lag(t, "v", 2, {by: "p"})"#,
+        "nil, nil, nil, 5, nil, nil, nil, 10",
+    );
+    expect(
+        r#"lead(t, "v", {by: "p"})"#,
+        "nil, 10, 3, 3, 20, nil, nil, nil",
+    );
 }
 
 #[test]
 fn cumulative_functions_within_each_group_stop_at_a_missing_value() {
-    expect(r#"cumsum(t, "v", {by: "p"})"#, "5, 10, nil, nil, 20, 7, nil, 40");
-    expect(r#"cumsum(t, "w", {by: "p"})"#, "1.5, 2, 5.5, 8, 5, 1, 14, 10");
-    expect(r#"cummax(t, "v", {by: "p"})"#, "5, 10, nil, nil, 10, 7, nil, 20");
-    expect(r#"cummin(t, "w", {by: "p"})"#, "1.5, 2, 1.5, 1.5, 2, 1, 1.5, 2");
+    expect(
+        r#"cumsum(t, "v", {by: "p"})"#,
+        "5, 10, nil, nil, 20, 7, nil, 40",
+    );
+    expect(
+        r#"cumsum(t, "w", {by: "p"})"#,
+        "1.5, 2, 5.5, 8, 5, 1, 14, 10",
+    );
+    expect(
+        r#"cummax(t, "v", {by: "p"})"#,
+        "5, 10, nil, nil, 10, 7, nil, 20",
+    );
+    expect(
+        r#"cummin(t, "w", {by: "p"})"#,
+        "1.5, 2, 1.5, 1.5, 2, 1, 1.5, 2",
+    );
 }
 
 #[test]

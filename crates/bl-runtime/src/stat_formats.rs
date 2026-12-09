@@ -120,12 +120,14 @@ fn builtin_read_pzfx(args: Vec<Value>) -> Result<Value> {
                 ("strike", Value::Str(s)) if s == "exclude" => strike = Strike::Exclude,
                 ("strike", Value::Str(s)) if s == "keep" => strike = Strike::Keep,
                 ("strike", Value::Str(s)) if s == "star" => strike = Strike::Star,
-                ("strike", other) => return Err(BioLangError::type_error(
-                    format!(
+                ("strike", other) => {
+                    return Err(BioLangError::type_error(
+                        format!(
                         "{func}(): strike must be \"exclude\", \"keep\" or \"star\", got {other}"
                     ),
-                    None,
-                )),
+                        None,
+                    ))
+                }
                 (other, _) => {
                     return Err(BioLangError::type_error(
                         format!("{func}(): unknown option '{other}' (expected: strike)"),

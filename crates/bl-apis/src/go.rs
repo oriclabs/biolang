@@ -381,7 +381,13 @@ mod gene_product_tests {
     // QuickGO takes gene product IDs; a symbol was refused with HTTP 400.
     #[test]
     fn accessions_and_prefixed_ids_go_to_quickgo_as_they_are() {
-        for id in ["P04637", "A0A024R161", "P04637-2", "UniProtKB:P04637", "ComplexPortal:CPX-1"] {
+        for id in [
+            "P04637",
+            "A0A024R161",
+            "P04637-2",
+            "UniProtKB:P04637",
+            "ComplexPortal:CPX-1",
+        ] {
             assert!(is_gene_product_id(id), "{id}");
         }
         for symbol in ["TP53", "A1BG", "BRCA1", "MYC", "C9orf72", "Trp53"] {

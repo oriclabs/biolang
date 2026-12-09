@@ -409,7 +409,10 @@ fn builtin_ncbi_gene(args: Vec<Value>) -> Result<Value> {
     // Step 1: Search the gene database, as a human gene symbol first and
     // then as written.
     let mut ids = Vec::new();
-    for query in gene_symbol_query(term).into_iter().chain([term.to_string()]) {
+    for query in gene_symbol_query(term)
+        .into_iter()
+        .chain([term.to_string()])
+    {
         ids = gene_search_ids(&query, max)?;
         if !ids.is_empty() {
             break;

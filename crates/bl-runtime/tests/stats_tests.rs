@@ -2867,7 +2867,11 @@ fn power_anova_matches_pwr() {
     assert_eq!(get_record_float(&r, "n"), 45.0);
     let r = call(3, 0.4, &[("n", Value::Int(20))]);
     assert!((get_record_float(&r, "power") - 0.7757304353).abs() < 1e-8);
-    let r = call(2, 0.5, &[("power", Value::Float(0.9)), ("alpha", Value::Float(0.01))]);
+    let r = call(
+        2,
+        0.5,
+        &[("power", Value::Float(0.9)), ("alpha", Value::Float(0.01))],
+    );
     assert!((get_record_float(&r, "n_raw") - 31.4624516496).abs() < 1e-3);
 }
 
@@ -2875,8 +2879,11 @@ fn power_anova_matches_pwr() {
 #[test]
 fn power_survival_matches_power_surv_epi_and_schoenfeld() {
     let call = |hr: f64, options: &[(&str, Value)]| {
-        call_stats_builtin("power_survival", vec![Value::Float(hr), option_record(options)])
-            .unwrap()
+        call_stats_builtin(
+            "power_survival",
+            vec![Value::Float(hr), option_record(options)],
+        )
+        .unwrap()
     };
     let pair = |a: f64, b: f64| Value::List(vec![Value::Float(a), Value::Float(b)].into());
     // ssizeCT.default(power=0.8, k=1, pE=0.3, pC=0.4, RR=0.6) = 180, 180
@@ -2917,7 +2924,10 @@ fn power_survival_matches_power_surv_epi_and_schoenfeld() {
     let r = call(0.6, &[("power", Value::Float(0.8))]);
     assert!((get_record_float(&r, "events_raw") - 120.3157043775).abs() < 1e-6);
     assert_eq!(get_record_float(&r, "events"), 121.0);
-    let r = call(0.7, &[("power", Value::Float(0.9)), ("ratio", Value::Int(2))]);
+    let r = call(
+        0.7,
+        &[("power", Value::Float(0.9)), ("ratio", Value::Int(2))],
+    );
     assert!((get_record_float(&r, "events_raw") - 371.6751532093).abs() < 1e-6);
     // And back: that many events gives the power asked for.
     let r = call(0.6, &[("events", Value::Float(120.3157043775))]);
@@ -2946,7 +2956,13 @@ fn power_cluster_matches_crtsize() {
     assert_eq!(get_record_float(&r, "clusters"), 8.0);
     let r = call(2.0, 10.0, 10, 0.02, &[("power", Value::Float(0.9))]);
     assert!((get_record_float(&r, "clusters_raw") - 61.9937960625).abs() < 1e-8);
-    let r = call(3.0, 8.0, 15, 0.1, &[("power", Value::Float(0.8)), ("alpha", Value::Float(0.01))]);
+    let r = call(
+        3.0,
+        8.0,
+        15,
+        0.1,
+        &[("power", Value::Float(0.8)), ("alpha", Value::Float(0.01))],
+    );
     assert!((get_record_float(&r, "clusters_raw") - 28.1520697833).abs() < 1e-8);
     // The design effect is reported, so the inflation can be checked by eye.
     let r = call(5.0, 10.0, 20, 0.05, &[("power", Value::Float(0.8))]);
