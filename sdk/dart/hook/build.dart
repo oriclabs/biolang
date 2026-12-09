@@ -21,11 +21,17 @@
 //     user_defines:
 //       biolang:
 //         prebuilt: path/to/libbiolang.so
+//
+// Outside the source tree (installed from pub.dev), and with no `prebuilt`,
+// it fetches the library its release lists in hook/prebuilt.json and checks
+// its SHA-256 before bundling it (hook/prebuilt.dart), so no Rust is needed.
 
 import 'dart:io';
 
 import 'package:code_assets/code_assets.dart';
 import 'package:hooks/hooks.dart';
+
+import 'prebuilt.dart';
 
 void main(List<String> args) async {
   await build(args, (input, output) async {
@@ -43,16 +49,34 @@ void main(List<String> args) async {
             message: 'biolang: no prebuilt library at ${library.path}');
       }
       output.dependencies.add(library.uri);
-    } else {
-      final root = input.packageRoot.resolve('../../');
-      if (!File.fromUri(root.resolve('crates/bl-ffi/Cargo.toml'))
-          .existsSync()) {
+    } else if (!File.fromUri(
+            input.packageRoot.resolve('../../crates/bl-ffi/Cargo.toml'))
+        .existsSync()) {
+      // Installed on its own: the library its release lists.
+      final manifest =
+          File.fromUri(input.packageRoot.resolve('hook/prebuilt.json'));
+      output.dependencies.add(manifest.uri);
+      final entry = prebuiltFor(manifest, target);
+      if (entry == null) {
         throw BuildError(
-          message: 'biolang: this package builds its library from the BioLang '
-              'source tree it belongs to, which is not at ${root.toFilePath()}. '
-              'Set the user define `prebuilt` to a built library instead.',
+          message:
+              'biolang: this release lists no prebuilt library for $target '
+              '(hook/prebuilt.json), and the package is not inside the BioLang '
+              'source tree to build one. Set the user define `prebuilt` to a '
+              'built library, or use the package from a checkout of '
+              'https://github.com/oriclabs/biolang.',
         );
       }
+      try {
+        library = await fetchPrebuilt(
+            entry,
+            Directory.fromUri(
+                input.outputDirectoryShared.resolve('prebuilt/')));
+      } on PrebuiltError catch (e) {
+        throw BuildError(message: e.message);
+      }
+    } else {
+      final root = input.packageRoot.resolve('../../');
       final profile = input.userDefines['profile'] == 'dev' ? 'dev' : 'release';
       final jobs = input.userDefines['jobs'];
       await _cargoBuild(

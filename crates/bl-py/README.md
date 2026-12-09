@@ -65,6 +65,11 @@ python -m unittest discover -s tests
 `tests/test_conformance.py` runs the cases every BioLang SDK runs
 (`sdk/conformance/cases.json`), converting them to Python values and back.
 
+The source distribution, for platforms with no wheel (pip compiles it, which
+needs Rust), comes from `node scripts/build-python-sdist.mjs`, not from
+`maturin sdist` alone: the script adds the packages the engine compiles in
+(`packages/`), which lie outside every crate.
+
 ## Versions and where it runs
 
 The package's version is the engine's. One wheel per platform serves Python 3.9 and

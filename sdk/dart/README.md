@@ -49,12 +49,21 @@ Sequences are checked as BioLang's `dna()` checks them.
 ## The library
 
 `BioLang.open()` opens the library the package's build hook
-(`hook/build.dart`) built and bundled with the program or app;
-`BioLang.open(path)` opens one at a path instead. The hook runs cargo in
-the BioLang source tree, for whatever Dart or Flutter is building:
-Windows, Linux, macOS, Android (arm64, armv7, x86_64) and iOS. It needs
-Rust and the target's standard library, for example
-`rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android`.
+(`hook/build.dart`) bundled with the program or app;
+`BioLang.open(path)` opens one at a path instead. The hook gets the library
+for whatever Dart or Flutter is building (Windows, Linux, macOS, Android
+arm64, armv7 and x86_64, and iOS) in the first of these ways that applies:
+
+1. **`prebuilt` is set** (below): it bundles that file.
+2. **The package is inside the BioLang source tree** (a checkout of this
+   repository): it runs cargo. That needs Rust and the target's standard
+   library, for example
+   `rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android`.
+3. **Otherwise** (installed on its own, as from pub.dev): it downloads the
+   library its release lists in `hook/prebuilt.json`, checks it against the
+   SHA-256 recorded there, refusing any other file, and keeps it so the
+   download happens once. No Rust needed. Until releases carry the
+   libraries, that list is empty and the hook says to use 1 or 2.
 
 An app's `pubspec.yaml` can set:
 

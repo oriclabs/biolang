@@ -31,7 +31,8 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   are held and passed back unchanged. Errors raise `BioLangError`, warnings are Python
   warnings, printing goes to `sys.stdout` as it happens, and Ctrl-C stops a running
   call. One abi3 build serves Python 3.9 and later. Generated stubs list every builtin
-  with its parameters, so editors complete them. The `sdks` CI job runs the shared
+  with its parameters, so editors complete them. A source distribution
+  (`scripts/build-python-sdist.mjs`) installs with pip wherever Rust is. The `sdks` CI job runs the shared
   conformance cases through it and through the .NET SDK.
 - **An R package** (`crates/bl-r`, `library(biolang)`), through extendr. `bl$name(...)`
   calls any builtin with R values, and `bl_eval()` runs BioLang code, with `bindings`
@@ -46,7 +47,9 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   what was printed, and pass the shared cases. In Dart, `evalAsync` runs a call on a
   background isolate and `interrupt()` stops it from the UI isolate. A build hook
   compiles the engine for whatever Dart or Flutter builds, Android and iOS included,
-  and bundles it, so `BioLang.open()` needs no path; `sdk/dart/flutter_example` is an
+  and bundles it, so `BioLang.open()` needs no path. Installed on its own (as from
+  pub.dev) it instead downloads the library its release lists, checked against a
+  recorded SHA-256, so no Rust is needed; `sdk/dart/flutter_example` is an
   app with an integration test, which passes on an Android emulator. In Go, the
   library is loaded at run time, a session can be shared across goroutines, and
   `EvalContext` interrupts a call when its context ends; releases tag the module as
@@ -60,6 +63,10 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `import "statistics"` failed in all of them. The engine they embed now carries those
   packages (about 400 KB of source) and uses them when nothing of the same name is on
   disk, so a package you install or check out still wins.
+- **A licence check.** CI's `licences` job runs `cargo deny check licenses` against
+  `deny.toml`: every dependency of everything the workspace builds is under a
+  permissive licence, none GPL, and a new one under any other licence fails the
+  build. `bl-wasm` had no licence field; it is MIT like the rest.
 - **SDK builds** (`.github/workflows/sdk-builds.yml`, run by hand or on a `v*` tag).
   It builds the C library with its header for Linux (glibc 2.28 and later), macOS and
   Windows, Android (three ABIs) and iOS (an XCFramework); Python wheels for the same

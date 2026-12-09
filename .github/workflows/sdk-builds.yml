@@ -211,6 +211,39 @@ jobs:
           name: python-wheel-${{ matrix.name }}
           path: crates/bl-py/dist/*.whl
 
+  # For platforms with no wheel: pip compiles this, with Rust. Installed
+  # here the way pip would on such a platform, in a clean environment.
+  python-sdist:
+    name: Python source package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build it
+        run: |
+          pip install "maturin>=1.7,<2"
+          node scripts/build-python-sdist.mjs dist
+      - name: Install it in a clean environment and run the tests
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install dist/biolang-*.tar.gz numpy pandas
+          cd "$RUNNER_TEMP"
+          cat > check.py <<'EOF'
+          import biolang as bl
+          adjusted = bl.eval('import "statistics" as stat\nstat.bonferroni([0.01, 0.02])')
+          assert adjusted == [0.02, 0.04], adjusted
+          print("bundled packages:", adjusted)
+          EOF
+          "$RUNNER_TEMP/venv/bin/python" check.py
+          "$RUNNER_TEMP/venv/bin/python" -m unittest discover -s "$GITHUB_WORKSPACE/crates/bl-py/tests"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: python-sdist
+          path: dist/biolang-*.tar.gz
+
   nuget:
     name: NuGet package
     needs: c-library
