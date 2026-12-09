@@ -344,6 +344,314 @@ fragments
   |> each(|i, size| println(f"  Fragment {i + 1}: {size} bp"))
 ```
 
+## The Same in BioPython and Bioconductor
+
+BioLang's correctness suite runs each of these in BioLang, in Python and in R, and they appear here only because the values matched on the last run; the suite also runs them through BioLang's Python and R packages. A block is labelled BioPython or Bioconductor when it uses them, and plain Python or R otherwise. The full set is on the [equivalents page](https://biolang.dev/docs/examples/equivalents.html).
+
+<!-- verified-equivalents: gc_content_gene subseq reverse_complement transcribe translate_gene codon_count find_motif gc_skew mean_phred -->
+
+#### `gc_content`
+
+*BioLang*
+
+```biolang
+println(gc_content(dna"ATGGCCATTGTAATGGGCCGCTGA"))
+```
+
+*JavaScript*
+
+```javascript
+import { BioLang } from "biolang";
+const bl = await BioLang.create();
+
+bl.println(bl.gcContent(bl.dna("ATGGCCATTGTAATGGGCCGCTGA")));
+```
+
+*BioPython*
+
+```python
+from Bio.Seq import Seq
+from Bio.SeqUtils import gc_fraction
+print(gc_fraction(Seq("ATGGCCATTGTAATGGGCCGCTGA")))
+```
+
+*Bioconductor*
+
+```r
+library(Biostrings)
+print(as.numeric(letterFrequency(DNAString("ATGGCCATTGTAATGGGCCGCTGA"), "GC", as.prob = TRUE)))
+```
+
+Returns `0.5416666666666666` in BioLang, `0.5416666666666666` in BioPython, `0.5416666666667` in Bioconductor.
+
+#### `subseq`
+
+*BioLang*
+
+```biolang
+println(str(subseq(dna"ATGGCCATTGTAATGGGCCGCTGA", 0, 6)))
+```
+
+*JavaScript*
+
+```javascript
+import { BioLang } from "biolang";
+const bl = await BioLang.create();
+
+bl.println(bl.str(bl.subseq(bl.dna("ATGGCCATTGTAATGGGCCGCTGA"), 0, 6)));
+```
+
+*BioPython*
+
+```python
+from Bio.Seq import Seq
+print(str(Seq("ATGGCCATTGTAATGGGCCGCTGA")[0:6]))
+```
+
+*Bioconductor*
+
+```r
+library(Biostrings)
+print(as.character(subseq(DNAString("ATGGCCATTGTAATGGGCCGCTGA"), start = 1, end = 6)))
+```
+
+Returns `"ATGGCC"` in BioLang, `"ATGGCC"` in BioPython, `"ATGGCC"` in Bioconductor.
+
+#### `reverse_complement`
+
+*BioLang*
+
+```biolang
+println(str(reverse_complement(dna"ATGGCCATTGTAATGGGCCGCTGA")))
+```
+
+*JavaScript*
+
+```javascript
+import { BioLang } from "biolang";
+const bl = await BioLang.create();
+
+bl.println(bl.str(bl.reverseComplement(bl.dna("ATGGCCATTGTAATGGGCCGCTGA"))));
+```
+
+*BioPython*
+
+```python
+from Bio.Seq import Seq
+print(str(Seq("ATGGCCATTGTAATGGGCCGCTGA").reverse_complement()))
+```
+
+*Bioconductor*
+
+```r
+library(Biostrings)
+print(as.character(reverseComplement(DNAString("ATGGCCATTGTAATGGGCCGCTGA"))))
+```
+
+Returns `"TCAGCGGCCCATTACAATGGCCAT"` in BioLang, `"TCAGCGGCCCATTACAATGGCCAT"` in BioPython, `"TCAGCGGCCCATTACAATGGCCAT"` in Bioconductor.
+
+#### `transcribe`
+
+*BioLang*
+
+```biolang
+println(str(transcribe(dna"ATGGCCATTGTAATGGGCCGCTGA")))
+```
+
+*JavaScript*
+
+```javascript
+import { BioLang } from "biolang";
+const bl = await BioLang.create();
+
+bl.println(bl.str(bl.transcribe(bl.dna("ATGGCCATTGTAATGGGCCGCTGA"))));
+```
+
+*BioPython*
+
+```python
+from Bio.Seq import Seq
+print(str(Seq("ATGGCCATTGTAATGGGCCGCTGA").transcribe()))
+```
+
+*Bioconductor*
+
+```r
+library(Biostrings)
+print(as.character(RNAString(DNAString("ATGGCCATTGTAATGGGCCGCTGA"))))
+```
+
+Returns `"AUGGCCAUUGUAAUGGGCCGCUGA"` in BioLang, `"AUGGCCAUUGUAAUGGGCCGCUGA"` in BioPython, `"AUGGCCAUUGUAAUGGGCCGCUGA"` in Bioconductor.
+
+#### `translate`
+
+*BioLang*
+
+```biolang
+println(str(translate(dna"ATGGCCATTGTAATGGGCCGCTGA")))
+```
+
+*JavaScript*
+
+```javascript
+import { BioLang } from "biolang";
+const bl = await BioLang.create();
+
+bl.println(bl.str(bl.translate(bl.dna("ATGGCCATTGTAATGGGCCGCTGA"))));
+```
+
+*BioPython*
+
+```python
+from Bio.Seq import Seq
+print(str(Seq("ATGGCCATTGTAATGGGCCGCTGA").translate(to_stop=True)))
+```
+
+*Bioconductor*
+
+```r
+library(Biostrings)
+print(sub("[*].*$", "", as.character(translate(DNAString("ATGGCCATTGTAATGGGCCGCTGA")))))
+```
+
+Returns `"MAIVMGR"` in BioLang, `"MAIVMGR"` in BioPython, `"MAIVMGR"` in Bioconductor.
+
+#### `codon_usage`
+
+*BioLang*
+
+```biolang
+println(codon_usage(dna"ATGGCCATTGTAATGGGCCGCTGA").ATG)
+```
+
+*JavaScript*
+
+```javascript
+import { BioLang } from "biolang";
+const bl = await BioLang.create();
+
+bl.println((bl.codonUsage(bl.dna("ATGGCCATTGTAATGGGCCGCTGA"))).ATG);
+```
+
+*Python*
+
+```python
+print(["ATGGCCATTGTAATGGGCCGCTGA"[i:i + 3] for i in range(0, 24, 3)].count("ATG"))
+```
+
+*Bioconductor*
+
+```r
+library(Biostrings)
+print(as.integer(trinucleotideFrequency(DNAString("ATGGCCATTGTAATGGGCCGCTGA"), step = 3)[["ATG"]]))
+```
+
+Returns `2` in BioLang, `2` in Python, `2` in Bioconductor.
+
+#### `find_motif`
+
+*BioLang*
+
+```biolang
+println(find_motif(dna"ATGGCCATTGTAATGGGCCGCTGA", "ATG"))
+```
+
+*JavaScript*
+
+```javascript
+import { BioLang } from "biolang";
+const bl = await BioLang.create();
+
+bl.println(bl.findMotif(bl.dna("ATGGCCATTGTAATGGGCCGCTGA"), "ATG"));
+```
+
+*BioPython*
+
+```python
+from Bio.SeqUtils import nt_search
+print(nt_search("ATGGCCATTGTAATGGGCCGCTGA", "ATG")[1:])
+```
+
+*Bioconductor*
+
+```r
+library(Biostrings)
+print(start(matchPattern("ATG", DNAString("ATGGCCATTGTAATGGGCCGCTGA"))) - 1L)
+```
+
+Returns `[0,12]` in BioLang, `[0,12]` in BioPython, `[0,12]` in Bioconductor.
+
+#### `gc_skew`
+
+*BioLang*
+
+```biolang
+println(gc_skew(dna"ATGGCCATTGTAATGGGCCGCTGA")[0].skew)
+```
+
+*JavaScript*
+
+```javascript
+import { BioLang } from "biolang";
+const bl = await BioLang.create();
+
+bl.println((bl.indexValue(bl.gcSkew(bl.dna("ATGGCCATTGTAATGGGCCGCTGA")), 0)).skew);
+```
+
+*BioPython*
+
+```python
+from Bio.Seq import Seq
+from Bio.SeqUtils import GC_skew
+print(GC_skew(Seq("ATGGCCATTGTAATGGGCCGCTGA"))[0])
+```
+
+*Bioconductor*
+
+```r
+library(Biostrings)
+print(with(as.list(letterFrequency(DNAString("ATGGCCATTGTAATGGGCCGCTGA"), c("G", "C"))), (G - C) / (G + C)))
+```
+
+Returns `0.23076923076923078` in BioLang, `0.23076923076923078` in BioPython, `0.2307692307692` in Bioconductor.
+
+#### `mean_phred`
+
+*BioLang*
+
+```biolang
+println(mean_phred("IIIII#####"))
+```
+
+*JavaScript*
+
+```javascript
+import { BioLang } from "biolang";
+const bl = await BioLang.create();
+
+bl.println(bl.meanPhred("IIIII#####"));
+```
+
+*BioPython*
+
+```python
+import io
+import statistics
+from Bio import SeqIO
+print(statistics.mean(SeqIO.read(io.StringIO("@r\nACGTACGTAC\n+\nIIIII#####\n"), "fastq").letter_annotations["phred_quality"]))
+```
+
+*Bioconductor*
+
+```r
+library(Biostrings)
+print(mean(as.integer(PhredQuality("IIIII#####"))))
+```
+
+Returns `21` in BioLang, `21` in BioPython, `21` in Bioconductor.
+
+<!-- /verified-equivalents -->
+
 ## Summary
 
 Bio literals are the foundation of BioLang. They carry biological meaning, enforce

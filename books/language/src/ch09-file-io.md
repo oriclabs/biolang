@@ -465,6 +465,236 @@ for (chrom, regions) in by_chrom |> sort(|a, b| compare(a.0, b.0)) {
 write_bed(merged, "merged_targets.bed")
 ```
 
+## The Same in BioPython and Bioconductor
+
+BioLang's correctness suite runs each of these in BioLang, in Python and in R, and they appear here only because the values matched on the last run; the suite also runs them through BioLang's Python and R packages. The files are BioLang's sample data (`examples/sample-data` in the repository), read from a `data` folder. BioPython has no BED, VCF or GFF reader, so those Python blocks read the text directly. The full set is on the [equivalents page](https://biolang.dev/docs/examples/equivalents.html).
+
+<!-- verified-equivalents: fasta_records fasta_total_length fasta_first_gc fastq_records fastq_first_mean_phred vcf_records vcf_snps gff_genes gff_exon_length -->
+
+#### `read_fasta`
+
+*BioLang*
+
+```biolang
+println(len(read_fasta("data/contigs.fa")))
+```
+
+*BioPython*
+
+```python
+from Bio import SeqIO
+print(len(list(SeqIO.parse("data/contigs.fa", "fasta"))))
+```
+
+*Bioconductor*
+
+```r
+library(Biostrings)
+print(length(readDNAStringSet("data/contigs.fa")))
+```
+
+Returns `4` in BioLang, `4` in BioPython, `4` in Bioconductor.
+
+*BioLang*
+
+```biolang
+println(read_fasta("data/contigs.fa") |> col("length") |> sum())
+```
+
+*BioPython*
+
+```python
+from Bio import SeqIO
+print(sum(len(r) for r in SeqIO.parse("data/contigs.fa", "fasta")))
+```
+
+*Bioconductor*
+
+```r
+library(Biostrings)
+print(sum(width(readDNAStringSet("data/contigs.fa"))))
+```
+
+Returns `4385` in BioLang, `4385` in BioPython, `4385` in Bioconductor.
+
+#### `gc_content`
+
+*BioLang*
+
+```biolang
+println(gc_content((read_fasta("data/contigs.fa") |> first()).seq))
+```
+
+*BioPython*
+
+```python
+from Bio import SeqIO
+from Bio.SeqUtils import gc_fraction
+print(gc_fraction(next(SeqIO.parse("data/contigs.fa", "fasta")).seq))
+```
+
+*Bioconductor*
+
+```r
+library(Biostrings)
+print(as.numeric(letterFrequency(readDNAStringSet("data/contigs.fa")[[1]], "GC", as.prob = TRUE)))
+```
+
+Returns `0.5004205214465938` in BioLang, `0.5004205214465938` in BioPython, `0.5004205214466` in Bioconductor.
+
+#### `read_fastq`
+
+*BioLang*
+
+```biolang
+println(len(read_fastq("data/reads.fq")))
+```
+
+*JavaScript*
+
+```javascript
+import { BioLang } from "biolang";
+const bl = await BioLang.create();
+
+bl.println(bl.len(bl.readFastq("data/reads.fq")));
+```
+
+*BioPython*
+
+```python
+from Bio import SeqIO
+print(len(list(SeqIO.parse("data/reads.fq", "fastq"))))
+```
+
+*Bioconductor*
+
+```r
+library(Biostrings)
+print(length(readQualityScaledDNAStringSet("data/reads.fq")))
+```
+
+Returns `8` in BioLang, `8` in BioPython, `8` in Bioconductor.
+
+#### `mean_phred`
+
+*BioLang*
+
+```biolang
+println(mean_phred((read_fastq("data/reads.fq") |> first()).quality))
+```
+
+*JavaScript*
+
+```javascript
+import { BioLang } from "biolang";
+const bl = await BioLang.create();
+
+bl.println(bl.meanPhred((bl.first(bl.readFastq("data/reads.fq"))).quality));
+```
+
+*BioPython*
+
+```python
+import statistics
+from Bio import SeqIO
+print(statistics.mean(next(SeqIO.parse("data/reads.fq", "fastq")).letter_annotations["phred_quality"]))
+```
+
+*Bioconductor*
+
+```r
+library(Biostrings)
+print(mean(as.integer(quality(readQualityScaledDNAStringSet("data/reads.fq"))[1])))
+```
+
+Returns `32.76923076923077` in BioLang, `32.76923076923077` in BioPython, `32.769230769231` in Bioconductor.
+
+#### `read_vcf`
+
+*BioLang*
+
+```biolang
+println(len(read_vcf("data/calls.vcf")))
+```
+
+*Python*
+
+```python
+print(sum(not line.startswith("#") for line in open("data/calls.vcf")))
+```
+
+*Bioconductor*
+
+```r
+print(length(VariantAnnotation::readVcf("data/calls.vcf")))
+```
+
+Returns `12` in BioLang, `12` in Python, `12` in Bioconductor.
+
+*BioLang*
+
+```biolang
+println(read_vcf("data/calls.vcf") |> filter(|v| is_snp(v)) |> len())
+```
+
+*Python*
+
+```python
+print(sum(len(f[3]) == 1 and all(len(a) == 1 for a in f[4].split(",")) for f in (line.split("\t") for line in open("data/calls.vcf") if not line.startswith("#"))))
+```
+
+*Bioconductor*
+
+```r
+print(sum(VariantAnnotation::isSNV(VariantAnnotation::readVcf("data/calls.vcf"), singleAltOnly = FALSE)))
+```
+
+Returns `9` in BioLang, `9` in Python, `9` in Bioconductor.
+
+#### `read_gff`
+
+*BioLang*
+
+```biolang
+println(read_gff("data/annotations.gff") |> filter(|r| r.type == "gene") |> len())
+```
+
+*Python*
+
+```python
+print(sum(line.split("\t")[2] == "gene" for line in open("data/annotations.gff") if not line.startswith("#")))
+```
+
+*Bioconductor*
+
+```r
+print(sum(rtracklayer::import("data/annotations.gff")$type == "gene"))
+```
+
+Returns `6` in BioLang, `6` in Python, `6` in Bioconductor.
+
+*BioLang*
+
+```biolang
+println(read_gff("data/annotations.gff") |> filter(|r| r.type == "exon") |> map(|r| r.end - r.start + 1) |> sum())
+```
+
+*Python*
+
+```python
+print(sum(int(f[4]) - int(f[3]) + 1 for f in (line.split("\t") for line in open("data/annotations.gff") if not line.startswith("#")) if f[2] == "exon"))
+```
+
+*Bioconductor*
+
+```r
+print({gff <- rtracklayer::import("data/annotations.gff"); sum(width(gff[gff$type == "exon"]))})
+```
+
+Returns `4542` in BioLang, `4542` in Python, `4542` in Bioconductor.
+
+<!-- /verified-equivalents -->
+
 ## Format Reference
 
 | Function | Format | Returns |

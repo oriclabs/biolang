@@ -289,6 +289,67 @@ function htmlFiles(dir) {
   return out;
 }
 
+// The language book asks for cases the same way, but mdBook also makes a PDF,
+// so there a case is a labelled code block per language rather than tabs.
+// Python and R appear only where the last run matched, as on the site.
+function markdownBlock(row, verdict) {
+  const shown = {
+    python: Boolean(row.python?.trim()) && verified(row, verdict, "python"),
+    r: Boolean(row.r?.trim()) && verified(row, verdict, "r"),
+  };
+  for (const lang of ["python", "r"]) {
+    if ((row[lang] || "").trim() && !shown[lang]) unverified.push(`${row.name}: ${lang}`);
+  }
+  const fence = { biolang: "biolang", javascript: "javascript", python: "python", r: "r" };
+  const panes = [["biolang", row.biolang], ["javascript", row.javascript], ["python", row.python], ["r", row.r]]
+    .filter(([lang, code]) => code && code.trim() && (lang === "biolang" || lang === "javascript" || shown[lang]));
+  const out = panes.map(([lang, code]) =>
+    `*${paneLabel(lang, code)}*\n\n\`\`\`${fence[lang]}\n${paneCode(lang, code)}\n\`\`\``);
+  const parts = [`\`${JSON.stringify(verdict.biolang)}\` in BioLang`];
+  if (shown.python) parts.push(`\`${JSON.stringify(verdict.python)}\` in ${paneLabel("python", row.python)}`);
+  if (shown.r) parts.push(`\`${JSON.stringify(verdict.r)}\` in ${paneLabel("r", row.r)}`);
+  if (shown.python || shown.r) out.push(`Returns ${parts.join(", ")}.`);
+  return out.join("\n\n");
+}
+
+function fillMarkedChapters(rows, results) {
+  const byName = new Map(rows.map((row) => [row.name, row]));
+  const problems = [];
+  let pages = 0;
+  const dir = path.join(ROOT, "books", "language", "src");
+  for (const name of fs.readdirSync(dir).filter((file) => file.endsWith(".md"))) {
+    const file = path.join(dir, name);
+    const source = fs.readFileSync(file, "utf8");
+    if (!source.includes("<!-- verified-equivalents:")) continue;
+    const relative = `books/language/src/${name}`;
+    const filled = source.replace(MARKED, (whole, open, list, close) => {
+      let previous = null;
+      const blocks = list.trim().split(/\s+/).map((caseName) => {
+        const row = byName.get(caseName);
+        if (!row) {
+          problems.push(`${relative}: no case named ${caseName}`);
+          return "";
+        }
+        const before = unverified.length;
+        const block = markdownBlock(row, results?.get(caseName) ?? {});
+        if (unverified.length > before) {
+          problems.push(`${relative}: ${unverified.slice(before).join(", ")} did not match on the last run`);
+        }
+        const builtin = builtinOf(row.biolang);
+        const heading = builtin === previous ? "" : `#### \`${builtin}\`\n\n`;
+        previous = builtin;
+        return heading + block;
+      });
+      return `${open}\n\n${blocks.join("\n\n")}\n\n${close}`;
+    });
+    const ending = source.includes("\r\n") ? "\r\n" : "\n";
+    const normalised = filled.replace(/\r?\n/g, ending);
+    if (normalised !== source) fs.writeFileSync(file, normalised, "utf8");
+    pages += 1;
+  }
+  return { pages, problems };
+}
+
 function fillMarkedPages(rows, results) {
   const byName = new Map(rows.map((row) => [row.name, row]));
   const problems = [];
@@ -455,6 +516,8 @@ ${conventions}
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   fs.writeFileSync(OUT, html, "utf8");
   const marked = fillMarkedPages(rows, results);
+  const chapters = fillMarkedChapters(rows, results);
+  marked.problems.push(...chapters.problems);
   if (unverified.length) {
     console.log(`equivalents: no Python or R pane for ${new Set(unverified).size} `
       + `(not run, or no match on the last run): ${[...new Set(unverified)].join("; ")}`);
@@ -465,7 +528,8 @@ ${conventions}
     console.error("Run benchmarks/correctness/oneliners/run_oneliners.py with --json, or fix the case.");
     process.exitCode = 1;
   }
-  console.log(`equivalents: filled ${marked.pages} other page(s) that ask for cases`);
+  console.log(`equivalents: filled ${marked.pages} other page(s) and ${chapters.pages} book chapter(s) `
+    + "that ask for cases");
   const differCount = differing.length;
   console.log(`equivalents: ${counted} cases across ${byCategory.size} categories `
     + `(${differCount} recorded as convention differences, `

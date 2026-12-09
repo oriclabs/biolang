@@ -40,6 +40,10 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   The motif, alignment, k-mer, formats, intervals, population and statistics
   guides on the site show them beside BioLang's own examples. The correctness
   workflow installs SciPy, rtracklayer and VariantAnnotation for them.
+- **The language book shows verified equivalents too.** The sequences, file
+  I/O, intervals and statistics chapters ask for cases the same way the site
+  does, and the generator fills them as a labelled code block per language,
+  which also reads well in the PDF.
 
 ### Fixed
 

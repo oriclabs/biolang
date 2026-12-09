@@ -598,6 +598,460 @@ departures |> each(|r| print("  " + r.locus + " chi2=" + str(r.chi2)
                               + " q=" + str(r.q_value)))
 ```
 
+## The Same in SciPy and R
+
+BioLang's correctness suite runs each of these in BioLang, in Python (SciPy) and in R, and they appear here only because the values matched on the last run; the suite also runs them through BioLang's Python and R packages. The full set is on the [equivalents page](https://biolang.dev/docs/examples/equivalents.html).
+
+<!-- verified-equivalents: ttest_welch mann_whitney chi_square_fit fisher_exact pearson spearman_rho kendall_tau kendall_p p_adjust_bh quantile_q1 ks_two_sample kruskal_wallis anova_oneway hardy_weinberg -->
+
+#### `ttest`
+
+*BioLang*
+
+```biolang
+println(ttest([5.1, 4.9, 5.6, 5.8, 6.0], [6.2, 6.8, 7.1, 6.9, 7.4]).p_value)
+```
+
+*JavaScript*
+
+```javascript
+import { BioLang } from "biolang";
+const bl = await BioLang.create();
+
+bl.println((bl.ttest([5.1, 4.9, 5.6, 5.8, 6.0], [6.2, 6.8, 7.1, 6.9, 7.4])).p_value);
+```
+
+*SciPy*
+
+```python
+from scipy import stats
+print(stats.ttest_ind([5.1, 4.9, 5.6, 5.8, 6.0], [6.2, 6.8, 7.1, 6.9, 7.4], equal_var=False).pvalue)
+```
+
+*R*
+
+```r
+print(t.test(c(5.1, 4.9, 5.6, 5.8, 6.0), c(6.2, 6.8, 7.1, 6.9, 7.4))$p.value)
+```
+
+Returns `0.001255678311914527` in BioLang, `0.0012556783119145821` in SciPy, `0.001255678311915` in R.
+
+#### `wilcoxon`
+
+*BioLang*
+
+```biolang
+println(wilcoxon([1.1, 2.2, 3.3, 4.4, 5.5], [6.1, 7.2, 8.3, 9.4, 10.5]).p_value)
+```
+
+*JavaScript*
+
+```javascript
+import { BioLang } from "biolang";
+const bl = await BioLang.create();
+
+bl.println((bl.wilcoxon([1.1, 2.2, 3.3, 4.4, 5.5], [6.1, 7.2, 8.3, 9.4, 10.5])).p_value);
+```
+
+*SciPy*
+
+```python
+from scipy import stats
+print(stats.mannwhitneyu([1.1, 2.2, 3.3, 4.4, 5.5], [6.1, 7.2, 8.3, 9.4, 10.5], alternative="two-sided", method="exact").pvalue)
+```
+
+*R*
+
+```r
+print(wilcox.test(c(1.1, 2.2, 3.3, 4.4, 5.5), c(6.1, 7.2, 8.3, 9.4, 10.5))$p.value)
+```
+
+Returns `0.007936507936507936` in BioLang, `0.007936507936507936` in SciPy, `0.007936507936508` in R.
+
+#### `chi_square`
+
+*BioLang*
+
+```biolang
+println(chi_square([20, 30, 50], [30, 30, 40]).p_value)
+```
+
+*JavaScript*
+
+```javascript
+import { BioLang } from "biolang";
+const bl = await BioLang.create();
+
+bl.println((bl.chiSquare([20, 30, 50], [30, 30, 40])).p_value);
+```
+
+*SciPy*
+
+```python
+from scipy import stats
+print(stats.chisquare([20, 30, 50], [30, 30, 40]).pvalue)
+```
+
+*R*
+
+```r
+print(chisq.test(c(20, 30, 50), p = c(30, 30, 40) / 100)$p.value)
+```
+
+Returns `0.054113766222821574` in BioLang, `0.05411376622282158` in SciPy, `0.05411376622282` in R.
+
+#### `fisher_exact`
+
+*BioLang*
+
+```biolang
+println(fisher_exact(8, 2, 1, 5).p_value)
+```
+
+*JavaScript*
+
+```javascript
+import { BioLang } from "biolang";
+const bl = await BioLang.create();
+
+bl.println((bl.fisherExact(8, 2, 1, 5)).p_value);
+```
+
+*SciPy*
+
+```python
+from scipy import stats
+print(stats.fisher_exact([[8, 2], [1, 5]]).pvalue)
+```
+
+*R*
+
+```r
+print(fisher.test(matrix(c(8, 1, 2, 5), nrow = 2))$p.value)
+```
+
+Returns `0.03496503496503493` in BioLang, `0.034965034965034975` in SciPy, `0.03496503496503` in R.
+
+#### `cor`
+
+*BioLang*
+
+```biolang
+println(cor([1.0, 2.0, 3.0, 4.0, 5.0], [2.0, 4.1, 5.9, 8.2, 9.9]))
+```
+
+*JavaScript*
+
+```javascript
+import { BioLang } from "biolang";
+const bl = await BioLang.create();
+
+bl.println(bl.cor([1.0, 2.0, 3.0, 4.0, 5.0], [2.0, 4.1, 5.9, 8.2, 9.9]));
+```
+
+*SciPy*
+
+```python
+from scipy import stats
+print(stats.pearsonr([1.0, 2.0, 3.0, 4.0, 5.0], [2.0, 4.1, 5.9, 8.2, 9.9]).statistic)
+```
+
+*R*
+
+```r
+print(cor(c(1.0, 2.0, 3.0, 4.0, 5.0), c(2.0, 4.1, 5.9, 8.2, 9.9)))
+```
+
+Returns `0.9991551336721894` in BioLang, `0.9991551336721898` in SciPy, `0.9991551336722` in R.
+
+#### `spearman`
+
+*BioLang*
+
+```biolang
+println(spearman([1.0, 2.0, 3.0, 4.0, 5.0], [5.0, 6.0, 7.0, 8.0, 7.0]).coefficient)
+```
+
+*JavaScript*
+
+```javascript
+import { BioLang } from "biolang";
+const bl = await BioLang.create();
+
+bl.println((bl.spearman([1.0, 2.0, 3.0, 4.0, 5.0], [5.0, 6.0, 7.0, 8.0, 7.0])).coefficient);
+```
+
+*SciPy*
+
+```python
+from scipy import stats
+print(stats.spearmanr([1.0, 2.0, 3.0, 4.0, 5.0], [5.0, 6.0, 7.0, 8.0, 7.0]).statistic)
+```
+
+*R*
+
+```r
+print(cor(c(1.0, 2.0, 3.0, 4.0, 5.0), c(5.0, 6.0, 7.0, 8.0, 7.0), method = "spearman"))
+```
+
+Returns `0.8207826816681233` in BioLang, `0.8207826816681233` in SciPy, `0.8207826816681` in R.
+
+#### `kendall`
+
+*BioLang*
+
+```biolang
+println(kendall([1.0, 2.0, 3.0, 4.0, 5.0], [5.0, 6.0, 7.0, 8.0, 7.0]).coefficient)
+```
+
+*JavaScript*
+
+```javascript
+import { BioLang } from "biolang";
+const bl = await BioLang.create();
+
+bl.println((bl.kendall([1.0, 2.0, 3.0, 4.0, 5.0], [5.0, 6.0, 7.0, 8.0, 7.0])).coefficient);
+```
+
+*SciPy*
+
+```python
+from scipy import stats
+print(stats.kendalltau([1.0, 2.0, 3.0, 4.0, 5.0], [5.0, 6.0, 7.0, 8.0, 7.0]).statistic)
+```
+
+*R*
+
+```r
+print(cor(c(1.0, 2.0, 3.0, 4.0, 5.0), c(5.0, 6.0, 7.0, 8.0, 7.0), method = "kendall"))
+```
+
+Returns `0.7378647873726218` in BioLang, `0.7378647873726218` in SciPy, `0.7378647873726` in R.
+
+*BioLang*
+
+```biolang
+println(kendall([1.0, 2.0, 3.0, 4.0, 5.0], [5.0, 6.0, 7.0, 8.0, 7.0]).p_value)
+```
+
+*JavaScript*
+
+```javascript
+import { BioLang } from "biolang";
+const bl = await BioLang.create();
+
+bl.println((bl.kendall([1.0, 2.0, 3.0, 4.0, 5.0], [5.0, 6.0, 7.0, 8.0, 7.0])).p_value);
+```
+
+*SciPy*
+
+```python
+from scipy import stats
+print(stats.kendalltau([1.0, 2.0, 3.0, 4.0, 5.0], [5.0, 6.0, 7.0, 8.0, 7.0]).pvalue)
+```
+
+*R*
+
+```r
+print(suppressWarnings(cor.test(c(1.0, 2.0, 3.0, 4.0, 5.0), c(5.0, 6.0, 7.0, 8.0, 7.0), method = "kendall", exact = FALSE))$p.value)
+```
+
+Returns `0.07697417298126316` in BioLang, `0.07697417298126674` in SciPy, `0.07697417298127` in R.
+
+#### `p_adjust`
+
+*BioLang*
+
+```biolang
+println(p_adjust([0.01, 0.02, 0.03, 0.04, 0.05], "BH"))
+```
+
+*JavaScript*
+
+```javascript
+import { BioLang } from "biolang";
+const bl = await BioLang.create();
+
+bl.println(bl.pAdjust([0.01, 0.02, 0.03, 0.04, 0.05], "BH"));
+```
+
+*SciPy*
+
+```python
+from scipy import stats
+print(list(stats.false_discovery_control([0.01, 0.02, 0.03, 0.04, 0.05])))
+```
+
+*R*
+
+```r
+print(p.adjust(c(0.01, 0.02, 0.03, 0.04, 0.05), "BH"))
+```
+
+Returns `[0.049999999999999996,0.049999999999999996,0.049999999999999996,0.05,0.05]` in BioLang, `[0.05,0.05,0.05,0.05,0.05]` in SciPy, `[0.05,0.05,0.05,0.05,0.05]` in R.
+
+#### `quantile`
+
+*BioLang*
+
+```biolang
+println(quantile([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0], 0.25))
+```
+
+*JavaScript*
+
+```javascript
+import { BioLang } from "biolang";
+const bl = await BioLang.create();
+
+bl.println(bl.quantile([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0], 0.25));
+```
+
+*Python*
+
+```python
+import statistics
+print(statistics.quantiles([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0], n=4, method="inclusive")[0])
+```
+
+*R*
+
+```r
+print(quantile(c(1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0), 0.25, names = FALSE))
+```
+
+Returns `3.25` in BioLang, `3.25` in Python, `3.25` in R.
+
+#### `ks_test`
+
+*BioLang*
+
+```biolang
+println(ks_test([0.1, 0.4, 0.7, 0.2, 0.9], [0.3, 0.5, 0.6, 0.8, 1.2]).p_value)
+```
+
+*JavaScript*
+
+```javascript
+import { BioLang } from "biolang";
+const bl = await BioLang.create();
+
+bl.println((bl.ksTest([0.1, 0.4, 0.7, 0.2, 0.9], [0.3, 0.5, 0.6, 0.8, 1.2])).p_value);
+```
+
+*SciPy*
+
+```python
+from scipy import stats
+print(stats.ks_2samp([0.1, 0.4, 0.7, 0.2, 0.9], [0.3, 0.5, 0.6, 0.8, 1.2]).pvalue)
+```
+
+*R*
+
+```r
+print(ks.test(c(0.1, 0.4, 0.7, 0.2, 0.9), c(0.3, 0.5, 0.6, 0.8, 1.2))$p.value)
+```
+
+Returns `0.873015873015873` in BioLang, `0.873015873015873` in SciPy, `0.8730158730159` in R.
+
+#### `kruskal_wallis`
+
+*BioLang*
+
+```biolang
+println(kruskal_wallis([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.0, 9.0]]).p_value)
+```
+
+*JavaScript*
+
+```javascript
+import { BioLang } from "biolang";
+const bl = await BioLang.create();
+
+bl.println((bl.kruskalWallis([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.0, 9.0]])).p_value);
+```
+
+*SciPy*
+
+```python
+from scipy import stats
+print(stats.kruskal([1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.0, 9.0]).pvalue)
+```
+
+*R*
+
+```r
+print(kruskal.test(list(c(1, 2, 3), c(4, 5, 6), c(7, 8, 9)))$p.value)
+```
+
+Returns `0.027323722447292562` in BioLang, `0.02732372244729252` in SciPy, `0.02732372244729` in R.
+
+#### `anova`
+
+*BioLang*
+
+```biolang
+println(anova([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.5, 9.0]]).p_value)
+```
+
+*JavaScript*
+
+```javascript
+import { BioLang } from "biolang";
+const bl = await BioLang.create();
+
+bl.println((bl.anova([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.5, 9.0]])).p_value);
+```
+
+*SciPy*
+
+```python
+from scipy import stats
+print(stats.f_oneway([1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.5, 9.0]).pvalue)
+```
+
+*R*
+
+```r
+print(oneway.test(v ~ g, data.frame(v = c(1, 2, 3, 4, 5, 6, 7, 8.5, 9), g = factor(rep(1:3, each = 3))), var.equal = TRUE)$p.value)
+```
+
+Returns `0.000927987551015752` in BioLang, `0.0009279875510157005` in SciPy, `0.0009279875510157` in R.
+
+#### `hardy_weinberg`
+
+*BioLang*
+
+```biolang
+println(hardy_weinberg(50, 40, 10).p_value)
+```
+
+*JavaScript*
+
+```javascript
+import { BioLang } from "biolang";
+const bl = await BioLang.create();
+
+bl.println((bl.hardyWeinberg(50, 40, 10)).p_value);
+```
+
+*SciPy*
+
+```python
+from scipy import stats
+print(stats.chisquare([50, 40, 10], [49, 42, 9], ddof=1).pvalue)
+```
+
+*R*
+
+```r
+print(pchisq(sum((c(50, 40, 10) - c(49, 42, 9))^2 / c(49, 42, 9)), df = 1, lower.tail = FALSE))
+```
+
+Returns `0.6339386838813608` in BioLang, `0.6339386838813456` in SciPy, `0.6339386838813` in R.
+
+<!-- /verified-equivalents -->
+
 ## Summary
 
 BioLang's numerical toolbox covers the statistical tests and linear algebra

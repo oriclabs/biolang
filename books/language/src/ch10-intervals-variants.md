@@ -437,6 +437,81 @@ for v in multi |> take(10) {
 write_tsv(annotated, "variants_regulatory_annotation.tsv")
 ```
 
+## The Same in Bioconductor
+
+BioLang's correctness suite runs each of these in BioLang, in Python and in R, and they appear here only because the values matched on the last run; the suite also runs them through BioLang's Python and R packages. BED coordinates start at 0 and GenomicRanges' at 1; the widths and overlaps agree. The full set is on the [equivalents page](https://biolang.dev/docs/examples/equivalents.html).
+
+<!-- verified-equivalents: bed_total_width bed_overlapping vcf_snps -->
+
+#### `read_bed`
+
+*BioLang*
+
+```biolang
+println(read_bed("data/promoters.bed") |> map(|r| r.end - r.start) |> sum())
+```
+
+*Python*
+
+```python
+print(sum(int(f[2]) - int(f[1]) for f in (line.split("\t") for line in open("data/promoters.bed"))))
+```
+
+*Bioconductor*
+
+```r
+print(sum(width(rtracklayer::import("data/promoters.bed"))))
+```
+
+Returns `52000` in BioLang, `52000` in Python, `52000` in Bioconductor.
+
+#### `intersect`
+
+*BioLang*
+
+```biolang
+println(len(intersect(read_bed("data/promoters.bed"), read_bed("data/chip_peaks.bed"))))
+```
+
+*Python*
+
+```python
+print(sum(any(p[0] == q[0] and int(p[1]) < int(q[2]) and int(q[1]) < int(p[2]) for q in (line.split("\t") for line in open("data/chip_peaks.bed"))) for p in (line.split("\t") for line in open("data/promoters.bed"))))
+```
+
+*Bioconductor*
+
+```r
+library(GenomicRanges)
+print(length(subsetByOverlaps(rtracklayer::import("data/promoters.bed"), rtracklayer::import("data/chip_peaks.bed"), ignore.strand = TRUE)))
+```
+
+Returns `7` in BioLang, `7` in Python, `7` in Bioconductor.
+
+#### `read_vcf`
+
+*BioLang*
+
+```biolang
+println(read_vcf("data/calls.vcf") |> filter(|v| is_snp(v)) |> len())
+```
+
+*Python*
+
+```python
+print(sum(len(f[3]) == 1 and all(len(a) == 1 for a in f[4].split(",")) for f in (line.split("\t") for line in open("data/calls.vcf") if not line.startswith("#"))))
+```
+
+*Bioconductor*
+
+```r
+print(sum(VariantAnnotation::isSNV(VariantAnnotation::readVcf("data/calls.vcf"), singleAltOnly = FALSE)))
+```
+
+Returns `9` in BioLang, `9` in Python, `9` in Bioconductor.
+
+<!-- /verified-equivalents -->
+
 ## Summary
 
 ### Interval Operations
