@@ -3791,7 +3791,7 @@ def nw_to_distance_matrix(arg1: Any, /) -> Any:
 def odds_ratio(a: Any, b: Any, c: Any, d: Any, conf_level: Any = ..., /) -> Any:
     """odds_ratio(a, b, c, d, conf_level?) → Record
 
-    Odds ratio of a 2x2 table with a Wald interval and Fisher's exact p-value. a and b are exposed with and without the outcome; c and d the unexposed."""
+    Odds ratio of a 2x2 table with a Wald interval and a Wald test p-value on the log odds ratio; fisher_exact gives Fisher's exact test. a and b are exposed with and without the outcome; c and d the unexposed."""
 
 def ode_solve(arg1: Any, arg2: Any, arg3: Any, /) -> Any:
     """ode_solve(arg1, arg2, arg3)

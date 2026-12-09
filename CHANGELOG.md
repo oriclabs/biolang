@@ -77,6 +77,22 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   BioPython's `Bio.motifs` does. A tie between A and T gave T.
 - **`query_nearest` no longer returns the first interval twice** when the
   query lies before every interval on the chromosome and k is 2 or more.
+- **`eigenvalues`, `svd` and matrix `pca` give correct results.** The
+  eigen solver's QR iteration shifted by the bottom-right entry, which could
+  stall or make the shifted matrix singular: `eigenvalues` of
+  `[[2, 1], [1, 2]]` gave `[2, 2]` for 3 and 1, and `svd` inherited the error.
+  It is now a Jacobi solver for symmetric matrices, with eigenvalues largest
+  first, and a non-symmetric matrix is an error instead of a wrong answer.
+  Matrix `pca` started every component's power iteration from the same
+  vector, so `pca(matrix([[1, 2], [2, 1], [3, 4], [4, 3]]), 2)` reported
+  variance ratios `[0.8, 0.0]` where NumPy and R give `[0.8, 0.2]`. It now
+  uses the same solver.
+- **`write_fasta`, `write_fastq`, `write_bed`, `write_bedgraph`, `write_vcf`
+  and `write_gff` compress a `.gz` or `.bgz` file.** They wrote plain text
+  under the compressed name, which the readers then refused as an invalid
+  gzip header. The output is BGZF, so gzip, samtools and tabix read it too.
+- **`float(true)` is 1.0 and `float(false)` 0.0,** as `int` already gave 1
+  and 0. It was a type error.
 - **`kendall` handles ties as R and SciPy do.** It divided by every pair
   (tau-a) and used the variance for data without ties. When either side had
   ties, tau was too small and the p-value too large: for `[1, 2, 3, 4, 5]`

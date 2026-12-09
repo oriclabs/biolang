@@ -2503,6 +2503,103 @@ pub fn kruskal_wallis_test(groups: &[Vec<f64>]) -> Result<KruskalWallisResult, S
 
 // ── Multivariate Analysis ────────────────────────────────────────────────────
 
+/// Eigenvalues and eigenvectors of a real symmetric matrix, by cyclic Jacobi
+/// rotations, which converge for every symmetric matrix, repeated eigenvalues
+/// included. Only the upper triangle is read.
+///
+/// Eigenvalues come largest first, and `vectors[k]` is the unit eigenvector
+/// of `values[k]`. An eigenvector's sign is arbitrary, so each is turned to
+/// make its components sum to a positive number (or, when they sum to about
+/// zero, to make its largest component positive). That keeps results the same
+/// from run to run.
+// Rows p and q of `a` are updated together, which reads best by index.
+#[allow(clippy::needless_range_loop)]
+pub fn symmetric_eigen(matrix: &[Vec<f64>]) -> (Vec<f64>, Vec<Vec<f64>>) {
+    let n = matrix.len();
+    let mut a: Vec<Vec<f64>> = (0..n)
+        .map(|i| {
+            (0..n)
+                .map(|j| if j >= i { matrix[i][j] } else { matrix[j][i] })
+                .collect()
+        })
+        .collect();
+    let mut v: Vec<Vec<f64>> = (0..n)
+        .map(|i| (0..n).map(|j| if i == j { 1.0 } else { 0.0 }).collect())
+        .collect();
+
+    let scale: f64 = a.iter().flatten().map(|x| x * x).sum::<f64>().sqrt();
+    if scale > 0.0 {
+        for _sweep in 0..100 {
+            let off: f64 = (0..n)
+                .flat_map(|i| ((i + 1)..n).map(move |j| (i, j)))
+                .map(|(i, j)| a[i][j] * a[i][j])
+                .sum::<f64>()
+                .sqrt();
+            if off <= 1e-15 * scale {
+                break;
+            }
+            for p in 0..n {
+                for q in (p + 1)..n {
+                    let apq = a[p][q];
+                    if apq.abs() <= f64::MIN_POSITIVE {
+                        continue;
+                    }
+                    // The rotation that zeroes a[p][q] (Numerical Recipes, 11.1).
+                    let theta = (a[q][q] - a[p][p]) / (2.0 * apq);
+                    let t = theta.signum() / (theta.abs() + (theta * theta + 1.0).sqrt());
+                    let c = 1.0 / (t * t + 1.0).sqrt();
+                    let s = t * c;
+                    for row in a.iter_mut() {
+                        let (akp, akq) = (row[p], row[q]);
+                        row[p] = c * akp - s * akq;
+                        row[q] = s * akp + c * akq;
+                    }
+                    for k in 0..n {
+                        let (apk, aqk) = (a[p][k], a[q][k]);
+                        a[p][k] = c * apk - s * aqk;
+                        a[q][k] = s * apk + c * aqk;
+                    }
+                    a[p][q] = 0.0;
+                    a[q][p] = 0.0;
+                    for row in v.iter_mut() {
+                        let (vkp, vkq) = (row[p], row[q]);
+                        row[p] = c * vkp - s * vkq;
+                        row[q] = s * vkp + c * vkq;
+                    }
+                }
+            }
+        }
+    }
+
+    let mut order: Vec<usize> = (0..n).collect();
+    order.sort_by(|&i, &j| a[j][j].total_cmp(&a[i][i]));
+    let values = order.iter().map(|&k| a[k][k]).collect();
+    let vectors = order
+        .iter()
+        .map(|&k| {
+            let mut column: Vec<f64> = v.iter().map(|row| row[k]).collect();
+            let sum: f64 = column.iter().sum();
+            let flip = if sum.abs() > 1e-8 {
+                sum < 0.0
+            } else {
+                let largest =
+                    column
+                        .iter()
+                        .copied()
+                        .fold(0.0_f64, |m, x| if x.abs() > m.abs() { x } else { m });
+                largest < 0.0
+            };
+            if flip {
+                for x in &mut column {
+                    *x = -*x;
+                }
+            }
+            column
+        })
+        .collect();
+    (values, vectors)
+}
+
 pub fn principal_component_analysis(
     matrix: &[Vec<f64>],
     n_components: usize,
@@ -2551,46 +2648,19 @@ pub fn principal_component_analysis(
         }
     }
 
-    let mut eigenvectors: Vec<Vec<f64>> = Vec::new();
-    let mut eigenvalues: Vec<f64> = Vec::new();
     // Total variance is the trace of the covariance, over every component,
     // not just the ones asked for: R's prcomp and scikit-learn report each
     // component's share of it.
     let total_var: f64 = (0..n_features).map(|i| cov[i][i]).sum();
-    let mut deflated_cov = cov;
 
-    for _ in 0..n_comp {
-        let mut v = vec![1.0 / (n_features as f64).sqrt(); n_features];
-        let mut eigenvalue = 0.0;
-        for _ in 0..200 {
-            let mut w = vec![0.0; n_features];
-            for i in 0..n_features {
-                for j in 0..n_features {
-                    w[i] += deflated_cov[i][j] * v[j];
-                }
-            }
-            eigenvalue = 0.0;
-            for i in 0..n_features {
-                eigenvalue += v[i] * w[i];
-            }
-            let norm: f64 = w.iter().map(|x| x * x).sum::<f64>().sqrt();
-            if norm < 1e-15 {
-                break;
-            }
-            let new_v: Vec<f64> = w.iter().map(|x| x / norm).collect();
-            let diff: f64 = v.iter().zip(&new_v).map(|(a, b)| (a - b).powi(2)).sum();
-            v = new_v;
-            if diff < 1e-12 {
-                break;
-            }
-        }
-        eigenvalues.push(eigenvalue.max(0.0));
-        eigenvectors.push(v.clone());
-        for i in 0..n_features {
-            for j in 0..n_features {
-                deflated_cov[i][j] -= eigenvalue * v[i] * v[j];
-            }
-        }
+    // The components are the covariance's eigenvectors, largest variance
+    // first. A covariance can't have negative eigenvalues; any below zero are
+    // rounding error.
+    let (mut eigenvalues, mut eigenvectors) = symmetric_eigen(&cov);
+    eigenvalues.truncate(n_comp);
+    eigenvectors.truncate(n_comp);
+    for value in &mut eigenvalues {
+        *value = value.max(0.0);
     }
 
     let explained_variance_ratio = if total_var > 0.0 {

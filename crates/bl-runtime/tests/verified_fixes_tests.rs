@@ -1,0 +1,99 @@
+//! Bugs found by checking the guides' examples against NumPy, BioPython and
+//! R: wrong eigenvalues (and so wrong `svd` and matrix `pca`), `float(true)`
+//! failing where `int(true)` works, and `.gz` output written uncompressed.
+
+use bl_core::value::Value;
+
+fn try_run(code: &str) -> Result<Value, String> {
+    let tokens = bl_lexer::Lexer::new(code).tokenize().expect("lex");
+    let parsed = bl_parser::Parser::new(tokens).parse().expect("parse");
+    bl_runtime::Interpreter::new()
+        .run(&parsed.program)
+        .map_err(|e| e.message)
+}
+
+fn run(code: &str) -> Value {
+    try_run(code).unwrap_or_else(|e| panic!("{code}: {e}"))
+}
+
+fn floats(code: &str) -> Vec<f64> {
+    match run(code) {
+        Value::List(items) => items
+            .iter()
+            .map(|v| match v {
+                Value::Float(f) => *f,
+                Value::Int(n) => *n as f64,
+                other => panic!("{code}: expected numbers, got {other:?}"),
+            })
+            .collect(),
+        other => panic!("{code}: expected List, got {other:?}"),
+    }
+}
+
+fn assert_close(got: &[f64], want: &[f64]) {
+    assert_eq!(got.len(), want.len(), "{got:?} vs {want:?}");
+    for (g, w) in got.iter().zip(want) {
+        assert!((g - w).abs() < 1e-9, "{got:?} vs {want:?}");
+    }
+}
+
+#[test]
+fn eigenvalues_svd_and_pca_of_a_symmetric_matrix() {
+    assert_close(
+        &floats("eigenvalues(matrix([[2.0, 1.0], [1.0, 2.0]])).values"),
+        &[3.0, 1.0],
+    );
+    assert_close(
+        &floats("svd(matrix([[2.0, 1.0], [1.0, 2.0]])).d"),
+        &[3.0, 1.0],
+    );
+    assert_close(
+        &floats("pca(matrix([[1.0, 2.0], [2.0, 1.0], [3.0, 4.0], [4.0, 3.0]]), 2).explained_variance_ratio"),
+        &[0.8, 0.2],
+    );
+    // Largest first, so first() is the largest eigenvalue.
+    let values =
+        floats("eigenvalues(matrix([[1.0, 0.0, 0.0], [0.0, 5.0, 0.0], [0.0, 0.0, 3.0]])).values");
+    assert_close(&values, &[5.0, 3.0, 1.0]);
+}
+
+#[test]
+fn eigenvalues_rejects_a_non_symmetric_matrix() {
+    let err = try_run("eigenvalues(matrix([[1.0, 2.0], [0.0, 1.0]]))").unwrap_err();
+    assert!(err.contains("symmetric"), "{err}");
+}
+
+#[test]
+fn float_converts_booleans_like_int() {
+    assert!(matches!(run("float(true)"), Value::Float(f) if f == 1.0));
+    assert!(matches!(run("float(false)"), Value::Float(f) if f == 0.0));
+    assert!(matches!(run(r#"into(true, "Float")"#), Value::Float(f) if f == 1.0));
+}
+
+#[test]
+fn gz_output_is_compressed_and_reads_back() {
+    let dir = std::env::temp_dir().join(format!("bl-gz-output-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = |name: &str| dir.join(name).to_string_lossy().replace('\\', "/");
+    let (gz, plain, bed) = (path("out.fq.gz"), path("out.fq"), path("out.bed.gz"));
+    let code = format!(
+        r#"let reads = [{{id: "r1", seq: "ACGT", quality: "IIII"}}, {{id: "r2", seq: "GGCC", quality: "IIII"}}]
+write_fastq(reads, "{gz}")
+write_fastq(reads, "{plain}")
+write_bed([{{chrom: "chr1", start: 10, end: 20}}], "{bed}")
+len(read_fastq("{gz}"))"#
+    );
+    assert!(matches!(run(&code), Value::Int(2)));
+
+    let magic = |p: &str| std::fs::read(p).unwrap()[..2].to_vec();
+    assert_eq!(magic(&gz), [0x1f, 0x8b], "out.fq.gz is not gzip");
+    assert_eq!(magic(&bed), [0x1f, 0x8b], "out.bed.gz is not gzip");
+    assert_eq!(&magic(&plain), b"@r", "out.fq should stay plain text");
+
+    let bed_code = format!(
+        r#"let t = read_bed("{bed}")
+[nrow(t), col(t, "start")[0]]"#
+    );
+    assert_close(&floats(&bed_code), &[1.0, 10.0]);
+    std::fs::remove_dir_all(&dir).ok();
+}

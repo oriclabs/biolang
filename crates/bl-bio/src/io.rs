@@ -2843,10 +2843,62 @@ fn check_file_exists(path: &str) -> Result<String> {
 
 // ── Bio Format Writers ─────────────────────────────────────────
 
+/// A file a format writer writes to. A name ending in `.gz` or `.bgz` is
+/// written BGZF-compressed: valid gzip that every reader here (and gzip,
+/// samtools and tabix) reads, and that tabix can index. Any other name is
+/// written as plain text. Call `finish` once everything is written.
+enum OutputFile {
+    Plain(std::io::BufWriter<File>),
+    Bgzf(noodles_bgzf::io::Writer<File>),
+}
+
+impl OutputFile {
+    fn create(path: &str) -> Result<Self> {
+        let file = File::create(path).map_err(|e| {
+            BioLangError::runtime(
+                ErrorKind::IOError,
+                format!("cannot create '{path}': {e}"),
+                None,
+            )
+        })?;
+        let lower = path.to_ascii_lowercase();
+        Ok(if lower.ends_with(".gz") || lower.ends_with(".bgz") {
+            OutputFile::Bgzf(noodles_bgzf::io::Writer::new(file))
+        } else {
+            OutputFile::Plain(std::io::BufWriter::with_capacity(256 * 1024, file))
+        })
+    }
+
+    fn finish(self) -> Result<()> {
+        use std::io::Write;
+        let done = match self {
+            OutputFile::Plain(mut writer) => writer.flush(),
+            OutputFile::Bgzf(writer) => writer.finish().map(|_| ()),
+        };
+        done.map_err(|e| BioLangError::runtime(ErrorKind::IOError, e.to_string(), None))
+    }
+}
+
+impl std::io::Write for OutputFile {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        match self {
+            OutputFile::Plain(writer) => writer.write(buf),
+            OutputFile::Bgzf(writer) => writer.write(buf),
+        }
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        match self {
+            OutputFile::Plain(writer) => writer.flush(),
+            OutputFile::Bgzf(writer) => writer.flush(),
+        }
+    }
+}
+
 /// Write records to a FASTA file.
 /// Takes a List of Records with `id` and `seq` fields, and a path.
 pub fn write_fasta(records: &Value, path: &str) -> Result<Value> {
-    use std::io::{BufWriter, Write};
+    use std::io::Write;
     let path = resolve_write_path(path);
     let table_records;
     let items = match records {
@@ -2864,14 +2916,7 @@ pub fn write_fasta(records: &Value, path: &str) -> Result<Value> {
             ))
         }
     };
-    let file = File::create(&path).map_err(|e| {
-        BioLangError::runtime(
-            ErrorKind::IOError,
-            format!("cannot create '{path}': {e}"),
-            None,
-        )
-    })?;
-    let mut writer = BufWriter::with_capacity(256 * 1024, file);
+    let mut writer = OutputFile::create(&path)?;
     let mut count = 0i64;
     for item in items {
         if let Value::Record(map) = item {
@@ -2906,16 +2951,14 @@ pub fn write_fasta(records: &Value, path: &str) -> Result<Value> {
             count += 1;
         }
     }
-    writer
-        .flush()
-        .map_err(|e| BioLangError::runtime(ErrorKind::IOError, e.to_string(), None))?;
+    writer.finish()?;
     Ok(Value::Int(count))
 }
 
 /// Write records to a FASTQ file.
 /// Takes a List of Records with `id`, `seq`, `quality` fields, and a path.
 pub fn write_fastq(records: &Value, path: &str) -> Result<Value> {
-    use std::io::{BufWriter, Write};
+    use std::io::Write;
     let path = resolve_write_path(path);
     let table_records;
     let items = match records {
@@ -2933,14 +2976,7 @@ pub fn write_fastq(records: &Value, path: &str) -> Result<Value> {
             ))
         }
     };
-    let file = File::create(&path).map_err(|e| {
-        BioLangError::runtime(
-            ErrorKind::IOError,
-            format!("cannot create '{path}': {e}"),
-            None,
-        )
-    })?;
-    let mut writer = BufWriter::with_capacity(256 * 1024, file);
+    let mut writer = OutputFile::create(&path)?;
     let mut count = 0i64;
     for item in items {
         if let Value::Record(map) = item {
@@ -2972,9 +3008,7 @@ pub fn write_fastq(records: &Value, path: &str) -> Result<Value> {
             count += 1;
         }
     }
-    writer
-        .flush()
-        .map_err(|e| BioLangError::runtime(ErrorKind::IOError, e.to_string(), None))?;
+    writer.finish()?;
     Ok(Value::Int(count))
 }
 
@@ -2999,13 +3033,7 @@ pub fn write_bed(records: &Value, path: &str) -> Result<Value> {
             ))
         }
     };
-    let mut file = File::create(&path).map_err(|e| {
-        BioLangError::runtime(
-            ErrorKind::IOError,
-            format!("cannot create '{path}': {e}"),
-            None,
-        )
-    })?;
+    let mut file = OutputFile::create(&path)?;
     let mut count = 0i64;
     for item in items.iter() {
         if let Value::Record(map) = item {
@@ -3029,20 +3057,14 @@ pub fn write_bed(records: &Value, path: &str) -> Result<Value> {
             count += 1;
         }
     }
+    file.finish()?;
     Ok(Value::Int(count))
 }
 
 /// Write a BedGraph file (chrom, start, end, value) from a Table or List<Record>.
 pub fn write_bedgraph(records: &Value, path: &str) -> Result<Value> {
     use std::io::Write;
-    let file = std::fs::File::create(path).map_err(|e| {
-        BioLangError::runtime(
-            bl_core::error::ErrorKind::IOError,
-            format!("write_bedgraph: {e}"),
-            None,
-        )
-    })?;
-    let mut writer = std::io::BufWriter::new(file);
+    let mut writer = OutputFile::create(path)?;
     let mut count = 0i64;
     let rows: Vec<&bl_core::value::Value> = match records {
         bl_core::value::Value::List(items) => items.iter().collect(),
@@ -3145,6 +3167,7 @@ pub fn write_bedgraph(records: &Value, path: &str) -> Result<Value> {
             count += 1;
         }
     }
+    writer.finish()?;
     Ok(bl_core::value::Value::Int(count))
 }
 
@@ -3169,13 +3192,7 @@ pub fn write_vcf(records: &Value, path: &str) -> Result<Value> {
             ))
         }
     };
-    let mut file = File::create(&path).map_err(|e| {
-        BioLangError::runtime(
-            ErrorKind::IOError,
-            format!("cannot create '{path}': {e}"),
-            None,
-        )
-    })?;
+    let mut file = OutputFile::create(&path)?;
     // The first sample's GT, which is all a Variant keeps of the sample
     // columns. A file is written with a sample column only if some record
     // has one.
@@ -3275,6 +3292,7 @@ pub fn write_vcf(records: &Value, path: &str) -> Result<Value> {
         .map_err(|e| BioLangError::runtime(ErrorKind::IOError, e.to_string(), None))?;
         count += 1;
     }
+    file.finish()?;
     Ok(Value::Int(count))
 }
 
@@ -3299,13 +3317,7 @@ pub fn write_gff(records: &Value, path: &str) -> Result<Value> {
             ))
         }
     };
-    let mut file = File::create(&path).map_err(|e| {
-        BioLangError::runtime(
-            ErrorKind::IOError,
-            format!("cannot create '{path}': {e}"),
-            None,
-        )
-    })?;
+    let mut file = OutputFile::create(&path)?;
     writeln!(file, "##gff-version 3")
         .map_err(|e| BioLangError::runtime(ErrorKind::IOError, e.to_string(), None))?;
     let mut count = 0i64;
@@ -3354,5 +3366,6 @@ pub fn write_gff(records: &Value, path: &str) -> Result<Value> {
             count += 1;
         }
     }
+    file.finish()?;
     Ok(Value::Int(count))
 }

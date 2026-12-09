@@ -800,6 +800,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             Value::Str(s) => s.parse::<f64>().map(Value::Float).map_err(|_| {
                 BioLangError::type_error(format!("cannot convert '{s}' to Float"), None)
             }),
+            Value::Bool(b) => Ok(Value::Float(if *b { 1.0 } else { 0.0 })),
             other => Err(BioLangError::type_error(
                 format!("cannot convert {} to Float", other.type_of()),
                 None,
@@ -1030,6 +1031,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                     Value::Str(s) => s.parse::<f64>().map(Value::Float).map_err(|_| {
                         BioLangError::type_error(format!("cannot convert '{s}' to Float"), None)
                     }),
+                    Value::Bool(b) => Ok(Value::Float(if *b { 1.0 } else { 0.0 })),
                     other => Err(BioLangError::type_error(
                         format!("cannot convert {} to Float", other.type_of()),
                         None,

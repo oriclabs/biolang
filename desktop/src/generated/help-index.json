@@ -10420,13 +10420,13 @@
       "title": "odds_ratio",
       "category": "stats",
       "collection": "Runtime builtins",
-      "summary": "Odds ratio of a 2x2 table with a Wald interval and Fisher's exact p-value. a and b are exposed with and without the outcome; c and d the unexposed.",
-      "body": "# odds_ratio\n\nOdds ratio of a 2x2 table with a Wald interval and Fisher's exact p-value. a and b are exposed with and without the outcome; c and d the unexposed.\n\n## Signature\n\n```biolang\nodds_ratio(a, b, c, d, conf_level?) → Record\n```\n\n**Returns:** `Record`\n\n**Arity:** range, minimum 4, maximum 5",
+      "summary": "Odds ratio of a 2x2 table with a Wald interval and a Wald test p-value on the log odds ratio; fisher_exact gives Fisher's exact test. a and b are exposed with and without the outcome; c and d the unexposed.",
+      "body": "# odds_ratio\n\nOdds ratio of a 2x2 table with a Wald interval and a Wald test p-value on the log odds ratio; fisher_exact gives Fisher's exact test. a and b are exposed with and without the outcome; c and d the unexposed.\n\n## Signature\n\n```biolang\nodds_ratio(a, b, c, d, conf_level?) → Record\n```\n\n**Returns:** `Record`\n\n**Arity:** range, minimum 4, maximum 5",
       "signature": "odds_ratio(a, b, c, d, conf_level?) → Record",
       "example": null,
       "returnType": "Record",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "odds_ratio odds_ratio(a, b, c, d, conf_level?) → record stats odds ratio of a 2x2 table with a wald interval and fisher's exact p-value. a and b are exposed with and without the outcome; c and d the unexposed."
+      "keywords": "odds_ratio odds_ratio(a, b, c, d, conf_level?) → record stats odds ratio of a 2x2 table with a wald interval and a wald test p-value on the log odds ratio; fisher_exact gives fisher's exact test. a and b are exposed with and without the outcome; c and d the unexposed."
     },
     {
       "id": "builtin:ode_solve",
