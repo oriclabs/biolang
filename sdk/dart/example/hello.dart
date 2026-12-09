@@ -18,7 +18,7 @@ Future<void> main(List<String> args) async {
         [2.5, 3.5, 6.0]
       ])}');
 
-  session['counts'] = Table([
+  session['counts'] = BlTable([
     'gene',
     'count'
   ], [
@@ -26,8 +26,9 @@ Future<void> main(List<String> args) async {
     ['MYC', 45],
     ['EGFR', 300]
   ]);
-  final top = session.eval(
-      'counts |> filter(|r| r.count > 100) |> sort_by(|r| -r.count)') as Table;
+  final top = session
+          .eval('counts |> filter(|r| r.count > 100) |> sort_by(|r| -r.count)')
+      as BlTable;
   for (final row in top.toRecords()) {
     print('  ${row['gene']}: ${row['count']}');
   }

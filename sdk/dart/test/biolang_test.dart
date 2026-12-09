@@ -57,7 +57,7 @@ void main() {
   test('sets, tuples, tables and matrices', () {
     expect(roundTrip(<Object?>{'s1', 's2'}), {'s1', 's2'});
     expect(roundTrip(BlTuple([1, 'a'])), BlTuple([1, 'a']));
-    final table = Table([
+    final table = BlTable([
       'gene',
       'n'
     ], [
@@ -116,6 +116,15 @@ void main() {
     session.interrupt();
     await expectLater(running, throwsA(kind('Interrupted')));
     expect(await session.evalAsync('1 + 1'), 2);
+  });
+
+  test('the library the build hook bundles opens without a path', () {
+    final bundled = BioLang.open();
+    expect(bundled.path, isNull);
+    final s = bundled.session();
+    expect(s.call('reverse_complement', [const Dna('ATGCCA')]),
+        const Dna('TGGCAT'));
+    s.close();
   });
 
   test('the version', () {

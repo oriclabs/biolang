@@ -76,8 +76,8 @@ class BlTuple {
 }
 
 /// A BioLang table: column names and rows of values.
-class Table {
-  Table(List<String> columns, [List<List<Object?>> rows = const []])
+class BlTable {
+  BlTable(List<String> columns, [List<List<Object?>> rows = const []])
       : columns = List.unmodifiable(columns),
         rows = [for (final row in rows) List<Object?>.of(row)] {
     for (var i = 0; i < this.rows.length; i++) {
@@ -89,9 +89,9 @@ class Table {
   }
 
   /// From `[{"gene": ..., "count": ...}, ...]`; the first record names the columns.
-  factory Table.fromRecords(List<Map<String, Object?>> records) {
+  factory BlTable.fromRecords(List<Map<String, Object?>> records) {
     final columns = records.isEmpty ? <String>[] : records.first.keys.toList();
-    return Table(columns, [
+    return BlTable(columns, [
       for (final r in records) [for (final c in columns) r[c]]
     ]);
   }
@@ -116,7 +116,7 @@ class Table {
 
   @override
   bool operator ==(Object other) =>
-      other is Table &&
+      other is BlTable &&
       _sameList(other.columns, columns) &&
       other.rows.length == rows.length &&
       Iterable<int>.generate(rows.length)
@@ -126,7 +126,7 @@ class Table {
   int get hashCode => Object.hash(Object.hashAll(columns), rows.length);
 
   @override
-  String toString() => 'Table(${rows.length} x ${columns.length}: $columns)';
+  String toString() => 'BlTable(${rows.length} x ${columns.length}: $columns)';
 }
 
 /// A BioLang matrix of doubles, stored row by row.
@@ -229,7 +229,7 @@ abstract final class Wire {
         };
       case r'$table':
         final table = (body as Map).cast<String, Object?>();
-        return Table(
+        return BlTable(
           (table['columns'] as List).cast<String>(),
           [
             for (final row in table['rows'] as List)
@@ -271,7 +271,7 @@ abstract final class Wire {
       BlTuple() => {
           r'$tuple': [for (final item in value.items) _toWire(item, next)]
         },
-      Table() => {
+      BlTable() => {
           r'$table': {
             'columns': value.columns,
             'rows': [

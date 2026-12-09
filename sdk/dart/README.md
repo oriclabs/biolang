@@ -10,8 +10,8 @@ final bioLang = BioLang.open('path/to/biolang.dll');
 final session = bioLang.session();
 
 session.call('gc_content', [const Dna('ATGCGC')]);       // 0.666...
-session['counts'] = Table(['gene', 'count'], [['TP53', 120], ['MYC', 45]]);
-final top = session.eval('counts |> filter(|r| r.count > 100)') as Table;
+session['counts'] = BlTable(['gene', 'count'], [['TP53', 120], ['MYC', 45]]);
+final top = session.eval('counts |> filter(|r| r.count > 100)') as BlTable;
 
 final result = await session.evalAsync(longScript);     // off the UI isolate
 session.interrupt();                                    // stops it, from here
@@ -27,7 +27,7 @@ session.close();
 | Set, Tuple | `Set`, `BlTuple` |
 | Map | `Map` (sent back, it becomes a Record) |
 | DNA, RNA, Protein | `Dna`, `Rna`, `Protein` |
-| Table, Matrix | `Table`, `Matrix` (row by row, names kept) |
+| Table, Matrix | `BlTable` (not `Table`, which is a Flutter widget), `Matrix` (row by row, names kept) |
 | anything else | `Opaque` (its type and text; it cannot be sent back) |
 
 `6.0` stays a Float and `6` an Int. NaN and the infinities cross intact.
@@ -46,6 +46,31 @@ Sequences are checked as BioLang's `dna()` checks them.
   runs on an engine thread with a large stack; a deep recursion is an
   error, not a crash of the app.
 
+## The library
+
+`BioLang.open()` opens the library the package's build hook
+(`hook/build.dart`) built and bundled with the program or app;
+`BioLang.open(path)` opens one at a path instead. The hook runs cargo in
+the BioLang source tree, for whatever Dart or Flutter is building:
+Windows, Linux, macOS, Android (arm64, armv7, x86_64) and iOS. It needs
+Rust and the target's standard library, for example
+`rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android`.
+
+An app's `pubspec.yaml` can set:
+
+```yaml
+hooks:
+  user_defines:
+    biolang:
+      profile: dev          # debug build of the engine: much faster to compile
+      jobs: 2               # how many compilers cargo runs at once
+      prebuilt: libbiolang.so   # bundle a library built elsewhere instead
+```
+
+The release library is large: about 31 MB per Android ABI once stripped
+(13 MB compressed in an APK or app bundle download), because it is the
+whole runtime, files and databases and network clients included.
+
 ## Testing
 
 ```sh
@@ -61,8 +86,17 @@ dart run example/hello.dart ../../target/debug/biolang.dll
 
 ## Flutter
 
-The package is pure Dart over `dart:ffi`, so a Flutter app can use it
-today with a library it ships itself. Building that library per platform
-(an `.so` per Android ABI, a static library in an XCFramework for iOS) and
-bundling it through Dart's native-assets build hooks is still to do; so is
-the slim mobile build without the desktop-only parts of the runtime.
+`flutter_example` is a small app (BioLang code in, Run and Stop) with an
+integration test that runs on a device or emulator:
+
+```sh
+cd sdk/dart/flutter_example
+flutter test integration_test -d <device>
+```
+
+It checks that the bundled library loads and runs, that values cross,
+that a deep recursion is an error rather than a crash, that a run on a
+background isolate stops when interrupted, and that the app's buttons
+work. It passes on an Android emulator (x86_64, API 34); the arm64 and
+armv7 libraries build and link with nothing missing. iOS and macOS are
+untested: the hook builds for them, but that needs a Mac.

@@ -5,11 +5,12 @@
 
 import 'dart:convert';
 import 'dart:ffi';
-import 'dart:io' show Platform, stdout;
+import 'dart:io' show stdout;
 import 'dart:isolate';
 
 import 'package:ffi/ffi.dart';
 
+import 'bundled.dart' as bundled;
 import 'values.dart';
 
 typedef _OpenC = Uint64 Function();
@@ -30,7 +31,7 @@ typedef _InterfaceD = int Function();
 
 /// The BioLang library: open it once, then open sessions from it.
 class BioLang {
-  BioLang._(this.path, DynamicLibrary library)
+  BioLang._fromLibrary(this.path, DynamicLibrary library)
       : _open = library.lookupFunction<_OpenC, _OpenD>('bl_session_open'),
         _close =
             library.lookupFunction<_SessionC, _SessionD>('bl_session_close'),
@@ -45,20 +46,25 @@ class BioLang {
         _interfaceVersion = library
             .lookupFunction<_InterfaceC, _InterfaceD>('bl_interface_version');
 
-  /// Loads the library from [path], or by its usual name for this platform
-  /// (`biolang.dll`, `libbiolang.so`, `libbiolang.dylib`). On iOS, where it
-  /// is linked into the app, it is found in the process itself.
+  BioLang._bundled()
+      : path = null,
+        _open = bundled.blSessionOpen,
+        _close = bundled.blSessionClose,
+        _interrupt = bundled.blSessionInterrupt,
+        _eval = bundled.blEval,
+        _get = bundled.blGet,
+        _call = bundled.blCall,
+        _set = bundled.blSet,
+        _free = bundled.blStringFree,
+        _version = bundled.blVersion,
+        _interfaceVersion = bundled.blInterfaceVersion;
+
+  /// Opens the library the package's build hook built and bundled with the
+  /// program or app, or, given a [path], the library at that path.
   factory BioLang.open([String? path]) {
-    final library = path != null
-        ? DynamicLibrary.open(path)
-        : Platform.isIOS
-            ? DynamicLibrary.process()
-            : DynamicLibrary.open(Platform.isWindows
-                ? 'biolang.dll'
-                : Platform.isMacOS
-                    ? 'libbiolang.dylib'
-                    : 'libbiolang.so');
-    final opened = BioLang._(path, library);
+    final opened = path == null
+        ? BioLang._bundled()
+        : BioLang._fromLibrary(path, DynamicLibrary.open(path));
     if (opened.interfaceVersion != interfaceVersionSpoken) {
       throw StateError(
           'the library speaks interface ${opened.interfaceVersion}; this package speaks $interfaceVersionSpoken');
@@ -69,7 +75,7 @@ class BioLang {
   /// The C interface version this package speaks.
   static const interfaceVersionSpoken = 1;
 
-  /// Where the library was loaded from; null when found by name.
+  /// Where the library was loaded from; null for the bundled one.
   final String? path;
 
   final _OpenD _open;
