@@ -407,6 +407,11 @@ impl Matrix {
             return Ok((vec![], Self::zeros(0, 0)));
         }
         let rows: Vec<Vec<f64>> = (0..n).map(|i| self.row(i)).collect();
+        // NaN compares false with everything, so it would pass the symmetry
+        // test below and come back as an "eigenvalue".
+        if rows.iter().flatten().any(|x| !x.is_finite()) {
+            return Err("eigen requires finite values; the matrix has NaN or infinity".to_string());
+        }
         let scale = rows.iter().flatten().fold(0.0_f64, |m, x| m.max(x.abs()));
         for i in 0..n {
             for j in (i + 1)..n {

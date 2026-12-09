@@ -2505,7 +2505,9 @@ pub fn kruskal_wallis_test(groups: &[Vec<f64>]) -> Result<KruskalWallisResult, S
 
 /// Eigenvalues and eigenvectors of a real symmetric matrix, by cyclic Jacobi
 /// rotations, which converge for every symmetric matrix, repeated eigenvalues
-/// included. Only the upper triangle is read.
+/// included. Only the upper triangle is read, and its entries must be finite:
+/// callers check, since a NaN would stop the rotations and come back as an
+/// eigenvalue.
 ///
 /// Eigenvalues come largest first, and `vectors[k]` is the unit eigenvector
 /// of `values[k]`. An eigenvector's sign is arbitrary, so each is turned to
@@ -2545,7 +2547,8 @@ pub fn symmetric_eigen(matrix: &[Vec<f64>]) -> (Vec<f64>, Vec<Vec<f64>>) {
                         continue;
                     }
                     // The rotation that zeroes a[p][q] (Numerical Recipes, 11.1).
-                    let theta = (a[q][q] - a[p][p]) / (2.0 * apq);
+                    let (app, aqq) = (a[p][p], a[q][q]);
+                    let theta = (aqq - app) / (2.0 * apq);
                     let t = theta.signum() / (theta.abs() + (theta * theta + 1.0).sqrt());
                     let c = 1.0 / (t * t + 1.0).sqrt();
                     let s = t * c;
@@ -2559,6 +2562,11 @@ pub fn symmetric_eigen(matrix: &[Vec<f64>]) -> (Vec<f64>, Vec<Vec<f64>>) {
                         a[p][k] = c * apk - s * aqk;
                         a[q][k] = s * apk + c * aqk;
                     }
+                    // The new diagonal, written directly as Numerical Recipes
+                    // does: rounding in the rotation leaves [[2, 1], [1, 2]]
+                    // with 2.9999999999999996 where this gives 3.
+                    a[p][p] = app - t * apq;
+                    a[q][q] = aqq + t * apq;
                     a[p][q] = 0.0;
                     a[q][p] = 0.0;
                     for row in v.iter_mut() {
@@ -2652,6 +2660,9 @@ pub fn principal_component_analysis(
     // not just the ones asked for: R's prcomp and scikit-learn report each
     // component's share of it.
     let total_var: f64 = (0..n_features).map(|i| cov[i][i]).sum();
+    if cov.iter().flatten().any(|x| !x.is_finite()) {
+        return Err("PCA needs finite values; the data has NaN or infinity".into());
+    }
 
     // The components are the covariance's eigenvectors, largest variance
     // first. A covariance can't have negative eigenvalues; any below zero are

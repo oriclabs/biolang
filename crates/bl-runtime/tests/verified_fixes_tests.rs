@@ -97,3 +97,35 @@ len(read_fastq("{gz}"))"#
     assert_close(&floats(&bed_code), &[1.0, 10.0]);
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[test]
+fn eigenvalues_rejects_nan() {
+    let err = try_run(
+        r#"let n = float("nan")
+eigenvalues(matrix([[1.0, n], [n, 1.0]]))"#,
+    )
+    .unwrap_err();
+    assert!(err.contains("finite"), "{err}");
+}
+
+#[test]
+fn a_bedgraph_table_written_to_gz_is_complete() {
+    let dir = std::env::temp_dir().join(format!("bl-bedgraph-gz-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir
+        .join("signal.bedgraph.gz")
+        .to_string_lossy()
+        .replace('\\', "/");
+    let code = format!(
+        r#"let t = table({{chrom: ["chr1", "chr1"], start: [0, 100], end: [100, 200], value: [1.5, 2.5]}})
+write_bedgraph(t, "{path}")"#
+    );
+    assert!(matches!(run(&code), Value::Int(2)));
+    let bytes = std::fs::read(&path).unwrap();
+    assert_eq!(bytes[..2], [0x1f, 0x8b], "not gzip");
+    // A finished BGZF file ends with the 28-byte empty block.
+    assert!(
+        bytes.len() > 28 && bytes[bytes.len() - 28..bytes.len() - 24] == [0x1f, 0x8b, 0x08, 0x04]
+    );
+    std::fs::remove_dir_all(&dir).ok();
+}

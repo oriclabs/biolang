@@ -82,7 +82,8 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   stall or make the shifted matrix singular: `eigenvalues` of
   `[[2, 1], [1, 2]]` gave `[2, 2]` for 3 and 1, and `svd` inherited the error.
   It is now a Jacobi solver for symmetric matrices, with eigenvalues largest
-  first, and a non-symmetric matrix is an error instead of a wrong answer.
+  first, and a non-symmetric matrix, or one holding NaN or infinity, is an
+  error instead of a wrong answer.
   Matrix `pca` started every component's power iteration from the same
   vector, so `pca(matrix([[1, 2], [2, 1], [3, 4], [4, 3]]), 2)` reported
   variance ratios `[0.8, 0.0]` where NumPy and R give `[0.8, 0.2]`. It now

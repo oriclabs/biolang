@@ -3064,7 +3064,8 @@ pub fn write_bed(records: &Value, path: &str) -> Result<Value> {
 /// Write a BedGraph file (chrom, start, end, value) from a Table or List<Record>.
 pub fn write_bedgraph(records: &Value, path: &str) -> Result<Value> {
     use std::io::Write;
-    let mut writer = OutputFile::create(path)?;
+    let path = resolve_write_path(path);
+    let mut writer = OutputFile::create(&path)?;
     let mut count = 0i64;
     let rows: Vec<&bl_core::value::Value> = match records {
         bl_core::value::Value::List(items) => items.iter().collect(),
@@ -3109,6 +3110,7 @@ pub fn write_bedgraph(records: &Value, path: &str) -> Result<Value> {
                 })?;
                 count += 1;
             }
+            writer.finish()?;
             return Ok(bl_core::value::Value::Int(count));
         }
         _ => {
