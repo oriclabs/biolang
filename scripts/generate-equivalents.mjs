@@ -504,7 +504,15 @@ function fillBlockTabs() {
     }
     blocks += onPage;
     if (onPage && !text.includes("js/code-tabs.js")) {
-      problems.push(`${page}: has tabbed blocks but does not load js/code-tabs.js`);
+      // Load the tab script beside copy-code.js, which every docs page has,
+      // with the same relative path.
+      const copyCode = /^([ \t]*)<script src="([^"]*)js\/copy-code\.js"><\/script>$/m;
+      if (copyCode.test(text)) {
+        text = text.replace(copyCode, (line, indent, base) =>
+          `${line}\n${indent}<script src="${base}js/code-tabs.js"></script>`);
+      } else {
+        problems.push(`${page}: has tabbed blocks but does not load js/code-tabs.js`);
+      }
     }
     const normalised = text.replace(/\n/g, ending);
     if (normalised !== source) fs.writeFileSync(file, normalised, "utf8");
