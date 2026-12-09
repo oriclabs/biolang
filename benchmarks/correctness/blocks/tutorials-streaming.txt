@@ -1,0 +1,483 @@
+# Python and R beside the BioLang blocks of docs/tutorials/streaming.html.
+# Checked by run_blocks.py.
+
+@page docs/tutorials/streaming.html
+=== streaming-count
+--- biolang
+# Count reads without loading them all
+let n = fastq("data/reads.fastq")
+  |> count()
+
+println(f"Total reads: {n}")  # counted one by one, constant memory
+
+# Take the first N records
+let first_100 = fastq("data/reads.fastq")
+  |> take(100)
+  |> collect()  # materializes into a List
+
+println(f"First 100 reads loaded, {len(first_100)} records")
+
+# `drop` works on a materialized collection. Bound memory with `take` first.
+let slice = fastq("data/reads.fastq")
+  |> take(1100)
+  |> collect()
+  |> drop(1000)
+  |> take(100)
+
+# Iterate manually with for
+let total_bases = 0
+for read in fastq("data/reads.fastq") {
+  total_bases = total_bases + read.length
+}
+println(f"Total bases: {total_bases}")
+--- python
+from itertools import islice
+
+from Bio import SeqIO
+
+# SeqIO.parse reads one record at a time, so memory stays constant
+n = sum(1 for _ in SeqIO.parse("data/reads.fastq", "fastq"))
+
+print(f"Total reads: {n}")
+
+# Take the first N records
+first_100 = list(islice(SeqIO.parse("data/reads.fastq", "fastq"), 100))
+
+print(f"First 100 reads loaded, {len(first_100)} records")
+
+# Skip 1000 records and keep the next 100
+batch = list(islice(SeqIO.parse("data/reads.fastq", "fastq"), 1000, 1100))
+
+# Iterate manually with for
+total_bases = 0
+for read in SeqIO.parse("data/reads.fastq", "fastq"):
+    total_bases = total_bases + len(read)
+print(f"Total bases: {total_bases}")
+--- r
+library(Biostrings)
+
+# fastq.geometry() scans the file without keeping the reads: c(records, width)
+n <- fastq.geometry("data/reads.fastq")[1]
+
+print(paste0("Total reads: ", n))
+
+# Take the first N records
+first_100 <- readQualityScaledDNAStringSet("data/reads.fastq", nrec = 100)
+
+print(paste0("First 100 reads loaded, ", length(first_100), " records"))
+
+# Skip 1000 records and keep the next 100
+batch <- readQualityScaledDNAStringSet("data/reads.fastq", nrec = 100, skip = 1000)
+
+# The read lengths, scanned the same way
+total_bases <- sum(fastq.seqlengths("data/reads.fastq"))
+print(paste0("Total bases: ", total_bases))
+=== streaming-filter
+--- biolang
+# Filter and transform in a single pass through the file
+let gc_values = fastq("data/reads.fastq")
+  |> filter(|r| r.length >= 50)
+  |> map(|r| gc_content(r.seq))
+  |> collect()
+
+println(f"GC values for long reads: {len(gc_values)}")
+println(f"Mean GC: {round(mean(gc_values), 4)}")
+
+# Chain multiple filters
+let clean = fastq("data/reads.fastq")
+  |> filter(|r| r.length >= 50)             # minimum length
+  |> filter(|r| gc_content(r.seq) > 0.2)    # GC content check
+  |> filter(|r| gc_content(r.seq) < 0.8)    # not too GC-rich
+  |> collect()
+
+println(f"Clean reads: {len(clean)}")
+
+# For full quality trimming and filtering, use the file-level builtins:
+# trim_quality(input_path, output_path, threshold)
+# filter_reads(input_path, output_path, {min_len: 50, min_quality: 25})
+# trim_reads(input_path, output_path, {quality: 20, min_len: 36, cut_front: true, cut_tail: true})
+--- python
+from Bio import SeqIO
+from Bio.SeqUtils import gc_fraction
+
+# Filter and transform in a single pass through the file
+gc_values = [
+    gc_fraction(r.seq)
+    for r in SeqIO.parse("data/reads.fastq", "fastq")
+    if len(r) >= 50
+]
+
+print(f"GC values for long reads: {len(gc_values)}")
+print(f"Mean GC: {round(sum(gc_values) / len(gc_values), 4)}")
+
+# Chain multiple filters
+clean = [
+    r for r in SeqIO.parse("data/reads.fastq", "fastq")
+    if len(r) >= 50                      # minimum length
+    and gc_fraction(r.seq) > 0.2         # GC content check
+    and gc_fraction(r.seq) < 0.8         # not too GC-rich
+]
+
+print(f"Clean reads: {len(clean)}")
+--- r
+library(Biostrings)
+
+# GC over the known bases, as gc_content() and gc_fraction() count it
+gc_of <- function(reads) as.numeric(letterFrequency(reads, "GC") / letterFrequency(reads, "ACGT"))
+
+reads <- readQualityScaledDNAStringSet("data/reads.fastq")
+
+long <- reads[width(reads) >= 50]
+gc_values <- gc_of(long)
+
+print(paste0("GC values for long reads: ", length(gc_values)))
+print(paste0("Mean GC: ", round(mean(gc_values), 4)))
+
+# Chain multiple filters
+gc <- gc_of(reads)
+clean <- reads[width(reads) >= 50 & gc > 0.2 & gc < 0.8]
+
+print(paste0("Clean reads: ", length(clean)))
+=== streaming-reduce
+--- biolang
+# Compute statistics in a single pass using reduce with initial value
+let stats = fastq("data/reads.fastq")
+  |> reduce(|acc, read| {
+    {
+      n:           acc.n + 1,
+      total_bases: acc.total_bases + read.length,
+      total_gc:    acc.total_gc + gc_content(read.seq),
+    }
+  }, { n: 0, total_bases: 0, total_gc: 0.0 })
+
+println(f"Reads:       {stats.n}")
+println(f"Total bases: {stats.total_bases}")
+println(f"Mean GC:     {round(stats.total_gc / stats.n, 4)}")
+
+# Collect GC values and summarize
+let gc_list = fastq("data/reads.fastq")
+  |> map(|r| gc_content(r.seq))
+  |> collect()
+
+println(f"Mean GC: {round(mean(gc_list), 4)}")
+println(f"GC range: {min(gc_list)} - {max(gc_list)}")
+--- python
+from functools import reduce
+
+from Bio import SeqIO
+from Bio.SeqUtils import gc_fraction
+
+# Compute statistics in a single pass using reduce with an initial value
+stats = reduce(
+    lambda acc, read: {
+        "n": acc["n"] + 1,
+        "total_bases": acc["total_bases"] + len(read),
+        "total_gc": acc["total_gc"] + gc_fraction(read.seq),
+    },
+    SeqIO.parse("data/reads.fastq", "fastq"),
+    {"n": 0, "total_bases": 0, "total_gc": 0.0},
+)
+
+print(f"Reads:       {stats['n']}")
+print(f"Total bases: {stats['total_bases']}")
+print(f"Mean GC:     {round(stats['total_gc'] / stats['n'], 4)}")
+
+# Collect GC values and summarize
+gc_list = [gc_fraction(r.seq) for r in SeqIO.parse("data/reads.fastq", "fastq")]
+
+print(f"Mean GC: {round(sum(gc_list) / len(gc_list), 4)}")
+print(f"GC range: {min(gc_list)} - {max(gc_list)}")
+--- r
+library(Biostrings)
+
+# A number written as BioLang and Python write it: the shortest digits that
+# read back as the same double
+num <- function(x) {
+  if (x == trunc(x)) return(sprintf("%.1f", x))
+  for (d in 15:17) {
+    s <- sprintf("%.*g", d, x)
+    if (as.numeric(s) == x) return(s)
+  }
+}
+
+# GC over the known bases, as gc_content() and gc_fraction() count it
+gc_of <- function(reads) as.numeric(letterFrequency(reads, "GC") / letterFrequency(reads, "ACGT"))
+
+reads <- readQualityScaledDNAStringSet("data/reads.fastq")
+
+# Compute statistics in one pass using Reduce with an initial value
+stats <- Reduce(
+  function(acc, read) list(
+    n           = acc$n + 1,
+    total_bases = acc$total_bases + length(read),
+    total_gc    = acc$total_gc + gc_of(read)
+  ),
+  as.list(reads),
+  list(n = 0, total_bases = 0, total_gc = 0.0)
+)
+
+print(paste0("Reads:       ", stats$n))
+print(paste0("Total bases: ", stats$total_bases))
+print(paste0("Mean GC:     ", round(stats$total_gc / stats$n, 4)))
+
+# Collect GC values and summarize
+gc_list <- gc_of(reads)
+
+print(paste0("Mean GC: ", round(mean(gc_list), 4)))
+print(paste0("GC range: ", num(min(gc_list)), " - ", num(max(gc_list))))
+=== streaming-par-map
+--- biolang
+# Process a bounded batch in parallel (default: number of CPU cores)
+let results = fastq("data/reads.fastq")
+  |> take(10_000)
+  |> collect()
+  |> par_map(|read| {
+    # Each read is processed independently on a worker thread
+    let gc = gc_content(read.seq)
+    let k = kmers(read.seq, 5)
+    { id: read.id, gc: gc, len: read.length, kmer_count: len(k) }
+  })
+  |> filter(|r| r.gc > 0.3)
+  |> collect()
+
+println(f"Processed {len(results)} reads in parallel")
+--- python
+from concurrent.futures import ThreadPoolExecutor
+from itertools import islice
+
+from Bio import SeqIO
+from Bio.SeqUtils import gc_fraction
+
+
+def process(read):
+    # Each read is processed independently on a worker thread
+    gc = gc_fraction(read.seq)
+    seq = str(read.seq)
+    k = [seq[i:i + 5] for i in range(len(seq) - 5 + 1)]
+    return {"id": read.id, "gc": gc, "len": len(read), "kmer_count": len(k)}
+
+
+# Process a bounded batch in parallel (default: a worker per CPU core, and some)
+batch = list(islice(SeqIO.parse("data/reads.fastq", "fastq"), 10_000))
+with ThreadPoolExecutor() as pool:
+    results = [r for r in pool.map(process, batch) if r["gc"] > 0.3]
+
+print(f"Processed {len(results)} reads in parallel")
+--- r
+library(Biostrings)
+
+# Process a bounded batch. On Linux and macOS parallel::mclapply() runs this
+# on several cores; it cannot fork on Windows, so this uses lapply().
+reads <- readQualityScaledDNAStringSet("data/reads.fastq", nrec = 10000)
+
+results <- lapply(seq_along(reads), function(i) {
+  read <- reads[[i]]
+  gc <- as.numeric(letterFrequency(read, "GC") / letterFrequency(read, "ACGT"))
+  s <- as.character(read)
+  k <- substring(s, 1:(nchar(s) - 4), 5:nchar(s))
+  list(id = names(reads)[i], gc = gc, len = length(read), kmer_count = length(k))
+})
+results <- Filter(function(r) r$gc > 0.3, results)
+
+print(paste0("Processed ", length(results), " reads in parallel"))
+=== streaming-chunks
+--- biolang
+# Process in chunks of 10,000 records
+let chunks = fastq("data/reads.fastq")
+  |> stream_chunks(10_000)
+  |> collect()
+
+for chunk in chunks {
+  let gc_vals = chunk |> map(|r| gc_content(r.seq))
+  println(f"Chunk: {len(chunk)} reads, mean GC {round(mean(gc_vals), 3)}")
+}
+
+# Count with periodic progress
+let total = 0
+let chunks = fastq("data/reads.fastq")
+  |> stream_chunks(50_000)
+  |> collect()
+
+for chunk in chunks {
+  total = total + len(chunk)
+  println(f"Processed {total} reads...")
+}
+println(f"Done. Total: {total} reads")
+--- python
+from itertools import batched
+
+from Bio import SeqIO
+from Bio.SeqUtils import gc_fraction
+
+# Process in chunks of 10,000 records
+chunks = list(batched(SeqIO.parse("data/reads.fastq", "fastq"), 10_000))
+
+for chunk in chunks:
+    gc_vals = [gc_fraction(r.seq) for r in chunk]
+    print(f"Chunk: {len(chunk)} reads, mean GC {round(sum(gc_vals) / len(gc_vals), 3)}")
+
+# Count with periodic progress
+total = 0
+chunks = list(batched(SeqIO.parse("data/reads.fastq", "fastq"), 50_000))
+
+for chunk in chunks:
+    total = total + len(chunk)
+    print(f"Processed {total} reads...")
+print(f"Done. Total: {total} reads")
+--- r
+library(Biostrings)
+
+# GC over the known bases, as gc_content() and gc_fraction() count it
+gc_of <- function(reads) as.numeric(letterFrequency(reads, "GC") / letterFrequency(reads, "ACGT"))
+
+# Read a FASTQ file a chunk of records at a time
+read_chunks <- function(path, size) {
+  chunks <- list()
+  repeat {
+    chunk <- readQualityScaledDNAStringSet(path, nrec = size, skip = size * length(chunks))
+    if (length(chunk) == 0) break
+    chunks[[length(chunks) + 1]] <- chunk
+  }
+  chunks
+}
+
+# Process in chunks of 10,000 records
+chunks <- read_chunks("data/reads.fastq", 10000)
+
+for (chunk in chunks) {
+  gc_vals <- gc_of(chunk)
+  cat(paste0("Chunk: ", length(chunk), " reads, mean GC ", round(mean(gc_vals), 3)), "\n", sep = "")
+}
+
+# Count with periodic progress
+total <- 0
+chunks <- read_chunks("data/reads.fastq", 50000)
+
+for (chunk in chunks) {
+  total <- total + length(chunk)
+  cat(paste0("Processed ", total, " reads..."), "\n", sep = "")
+}
+print(paste0("Done. Total: ", total, " reads"))
+=== streaming-log
+--- biolang
+# Log and forward each read
+let results = fastq("data/reads.fastq")
+  |> filter(|r| r.length >= 100)
+  |> map(|r| {
+    println(f"Processing read {r.id}")
+    r
+  })
+  |> map(|r| gc_content(r.seq))
+  |> collect()
+
+println(f"Computed GC for {len(results)} reads")
+--- python
+from Bio import SeqIO
+from Bio.SeqUtils import gc_fraction
+
+
+# Log and forward each read
+def log(read):
+    print(f"Processing read {read.id}")
+    return read
+
+
+long_reads = (r for r in SeqIO.parse("data/reads.fastq", "fastq") if len(r) >= 100)
+results = [gc_fraction(r.seq) for r in map(log, long_reads)]
+
+print(f"Computed GC for {len(results)} reads")
+--- r
+library(Biostrings)
+
+reads <- readQualityScaledDNAStringSet("data/reads.fastq")
+long_reads <- reads[width(reads) >= 100]
+
+# Log and forward each read
+for (id in names(long_reads)) cat("Processing read ", id, "\n", sep = "")
+results <- as.numeric(letterFrequency(long_reads, "GC") / letterFrequency(long_reads, "ACGT"))
+
+print(paste0("Computed GC for ", length(results), " reads"))
+=== streaming-formats
+--- biolang
+# requires: data/variants.vcf, data/sequences.fasta, data/regions.bed
+# Stream VCF files
+# VCF records have fields: chrom, pos, id, ref, alt, qual, filter, info
+let pass_count = vcf("data/variants.vcf")
+  |> filter(|v| v.filter == "PASS")
+  |> count()
+
+println(f"PASS variants: {pass_count}")
+
+# Stream FASTA files (for large reference genomes)
+let gc_per_chrom = fasta("data/sequences.fasta")
+  |> map(|record| {
+    { name: record.id, gc: gc_content(record.seq) }
+  })
+  |> collect()
+
+for entry in gc_per_chrom {
+  println(f"{entry.name}: GC = {round(entry.gc, 4)}")
+}
+
+# Stream a BED file
+# BED records have fields: chrom, start, end, name, score, strand
+let total_bases_covered = bed("data/regions.bed")
+  |> map(|r| r.end - r.start)
+  |> collect()
+  |> sum()
+
+println(f"Total bases in BED regions: {total_bases_covered}")
+--- python
+from Bio import SeqIO
+from Bio.SeqUtils import gc_fraction
+
+# Stream VCF files. BioPython has no VCF reader: FILTER is the 7th column.
+with open("data/variants.vcf") as vcf:
+    pass_count = sum(
+        1 for line in vcf
+        if not line.startswith("#") and line.rstrip("\n").split("\t")[6] == "PASS"
+    )
+
+print(f"PASS variants: {pass_count}")
+
+# Stream FASTA files (for large reference genomes)
+gc_per_chrom = [
+    {"name": record.id, "gc": gc_fraction(record.seq)}
+    for record in SeqIO.parse("data/sequences.fasta", "fasta")
+]
+
+for entry in gc_per_chrom:
+    print(f"{entry['name']}: GC = {round(entry['gc'], 4)}")
+
+# Stream a BED file: 0-based starts and exclusive ends, so end - start is the length
+with open("data/regions.bed") as bed:
+    rows = [line.split("\t") for line in bed if line.strip() and not line.startswith(("#", "track"))]
+total_bases_covered = sum(int(row[2]) - int(row[1]) for row in rows)
+
+print(f"Total bases in BED regions: {total_bases_covered}")
+--- r
+suppressPackageStartupMessages({
+  library(VariantAnnotation)
+  library(rtracklayer)
+})
+
+# Count the PASS variants
+vcf <- readVcf("data/variants.vcf")
+pass_count <- sum(fixed(vcf)$FILTER == "PASS")
+
+print(paste0("PASS variants: ", pass_count))
+
+# GC content of each FASTA record, over the known bases
+records <- readDNAStringSet("data/sequences.fasta")
+names <- sub(" .*", "", names(records))
+gc <- as.numeric(letterFrequency(records, "GC") / letterFrequency(records, "ACGT"))
+
+for (i in seq_along(records)) {
+  cat(names[i], ": GC = ", round(gc[i], 4), "\n", sep = "")
+}
+
+# rtracklayer reads BED as 1-based ranges, so width() is the length
+total_bases_covered <- sum(width(import("data/regions.bed", format = "bed")))
+
+print(paste0("Total bases in BED regions: ", total_bases_covered))
+

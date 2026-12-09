@@ -1,0 +1,65 @@
+# Python and R beside the BioLang blocks of docs/tutorials/enrichment.html.
+# Checked by run_blocks.py.
+
+@page docs/tutorials/enrichment.html
+=== enrichment-de-genes
+--- biolang
+# Upregulated genes from a differential expression analysis
+let de_genes = [
+  "TP53", "CDKN1A", "BAX", "GADD45A", "MDM2",
+  "CCND1", "CDK4", "RB1", "E2F1", "BRCA1",
+  "CHEK2", "ATM", "ATR", "RAD51", "XRCC5"
+]
+println(f"DE genes: {len(de_genes)}")
+--- python
+# Upregulated genes from a differential expression analysis
+de_genes = [
+    "TP53", "CDKN1A", "BAX", "GADD45A", "MDM2",
+    "CCND1", "CDK4", "RB1", "E2F1", "BRCA1",
+    "CHEK2", "ATM", "ATR", "RAD51", "XRCC5",
+]
+print(f"DE genes: {len(de_genes)}")
+--- r
+# Upregulated genes from a differential expression analysis
+de_genes <- c(
+  "TP53", "CDKN1A", "BAX", "GADD45A", "MDM2",
+  "CCND1", "CDK4", "RB1", "E2F1", "BRCA1",
+  "CHEK2", "ATM", "ATR", "RAD51", "XRCC5"
+)
+print(paste0("DE genes: ", length(de_genes)))
+=== enrichment-bh-correction
+--- biolang
+# Manual BH correction
+let raw_pvalues = [0.001, 0.013, 0.039, 0.052, 0.11, 0.23, 0.45]
+let adjusted = p_adjust(raw_pvalues, "bh")
+println("Raw → Adjusted:")
+range(0, len(raw_pvalues)) |> each(|i| {
+  println(f"  {raw_pvalues[i]} → {adjusted[i]}")
+})
+--- python
+from scipy.stats import false_discovery_control
+
+# Manual BH correction (false_discovery_control is Benjamini-Hochberg by default)
+raw_pvalues = [0.001, 0.013, 0.039, 0.052, 0.11, 0.23, 0.45]
+adjusted = false_discovery_control(raw_pvalues).tolist()
+print("Raw → Adjusted:")
+for raw, adj in zip(raw_pvalues, adjusted):
+    print(f"  {raw} → {adj}")
+--- r
+# Manual BH correction
+raw_pvalues <- c(0.001, 0.013, 0.039, 0.052, 0.11, 0.23, 0.45)
+adjusted <- p.adjust(raw_pvalues, method = "BH")
+
+# The shortest decimal that reads back as the same number, as BioLang prints it
+shortest <- function(x) {
+  for (d in 1:17) {
+    s <- sprintf("%.*g", d, x)
+    if (as.numeric(s) == x) return(s)
+  }
+  sprintf("%.17g", x)
+}
+print("Raw \u2192 Adjusted:")
+for (i in seq_along(raw_pvalues)) {
+  cat("  ", shortest(raw_pvalues[i]), " \u2192 ", shortest(adjusted[i]), "\n", sep = "")
+}
+

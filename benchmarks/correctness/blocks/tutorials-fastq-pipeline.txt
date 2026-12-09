@@ -1,0 +1,304 @@
+# Python and R beside the BioLang blocks of docs/tutorials/fastq-pipeline.html.
+# Checked by run_blocks.py.
+
+@page docs/tutorials/fastq-pipeline.html
+=== fastq-pipeline-filter-reads
+--- biolang
+# filter_reads(input_path, output_path, options)
+let result = filter_reads(
+  "data/reads.fastq",
+  "data/reads.filtered.fastq",
+  {
+    min_quality: 20,
+    min_len: 50,
+    max_n: 5,
+    complexity: 0.3
+  }
+)
+
+println(f"Passed filters: {result.passed} of {result.total} reads")
+let clean = read_fastq("data/reads.filtered.fastq")
+--- python
+import math
+import os
+from collections import Counter
+
+from Bio import SeqIO
+
+
+def dinucleotide_entropy(seq):
+    """Shannon entropy of the dinucleotides, over log2(16) = 4, so 0..1."""
+    if len(seq) < 2:
+        return 0.0
+    total = len(seq) - 1
+    pairs = Counter(seq[i:i + 2] for i in range(total))
+    entropy = -sum(n / total * math.log2(n / total) for n in pairs.values())
+    return min(entropy / 4.0, 1.0)
+
+
+def filter_reads(path, output, min_quality=20, min_len=36, max_len=500, max_n=5, complexity=0.3):
+    """Keep reads by length, N count, mean Phred quality and complexity."""
+    total = 0
+    kept = []
+    for read in SeqIO.parse(path, "fastq"):
+        total += 1
+        seq = str(read.seq)
+        qual = read.letter_annotations["phred_quality"]
+        if not min_len <= len(seq) <= max_len:
+            continue
+        if seq.upper().count("N") > max_n:
+            continue
+        if sum(qual) / len(qual) < min_quality:
+            continue
+        if dinucleotide_entropy(seq) < complexity:
+            continue
+        kept.append(read)
+    SeqIO.write(kept, output, "fastq")
+    return {"total": total, "passed": len(kept)}
+
+
+result = filter_reads(
+    "data/reads.fastq",
+    os.path.join("data", "reads.filtered.fastq"),
+    min_quality=20,
+    min_len=50,
+    max_n=5,
+    complexity=0.3,
+)
+
+print(f"Passed filters: {result['passed']} of {result['total']} reads")
+clean = list(SeqIO.parse(os.path.join("data", "reads.filtered.fastq"), "fastq"))
+--- r
+library(Biostrings)
+
+# Shannon entropy of the dinucleotides, over log2(16) = 4, so 0..1.
+# Every pair is counted, N included, so this does not use dinucleotideFrequency().
+dinucleotide_entropy <- function(seq) {
+  n <- nchar(seq)
+  if (n < 2) return(0)
+  p <- as.numeric(table(substring(seq, 1:(n - 1), 2:n))) / (n - 1)
+  min(-sum(p * log2(p)) / 4, 1)
+}
+
+# Keep reads by length, N count, mean Phred quality and complexity.
+filter_reads <- function(path, output, min_quality = 20, min_len = 36, max_len = 500,
+                         max_n = 5, complexity = 0.3) {
+  reads <- readQualityScaledDNAStringSet(path)
+  mean_q <- mean(as(quality(reads), "IntegerList"))
+  n_count <- as.numeric(letterFrequency(reads, "N"))
+  entropy <- vapply(as.character(reads), dinucleotide_entropy, numeric(1))
+  keep <- width(reads) >= min_len & width(reads) <= max_len & n_count <= max_n &
+    mean_q >= min_quality & entropy >= complexity
+  writeQualityScaledXStringSet(reads[keep], output)
+  list(total = length(reads), passed = sum(keep))
+}
+
+result <- filter_reads(
+  "data/reads.fastq",
+  file.path("data", "reads.filtered.fastq"),
+  min_quality = 20,
+  min_len = 50,
+  max_n = 5,
+  complexity = 0.3
+)
+
+print(paste0("Passed filters: ", result$passed, " of ", result$total, " reads"))
+clean <- readQualityScaledDNAStringSet(file.path("data", "reads.filtered.fastq"))
+=== fastq-pipeline-trim
+--- biolang
+# trim_quality(input_path, output_path, threshold) trims the 3' end
+let trim_result = trim_quality(
+  "data/reads.fastq",
+  "data/reads.trimmed.fastq",
+  20
+)
+let trimmed_list = read_fastq(trim_result.output)
+println(f"After trimming: {trim_result.passed_reads} reads")
+
+# Compare stats before and after
+let raw_stats = read_stats("data/reads.fastq")
+let trim_stats = read_stats(trim_result.output)
+println(f"Mean length before: {round(raw_stats.length.mean, 1)}")
+println(f"Mean length after:  {round(trim_stats.length.mean, 1)}")
+
+# Sliding-window trimming can also enforce a minimum length
+let window_result = trim_reads(
+  "data/reads.fastq",
+  "data/reads.window-trimmed.fastq",
+  {quality: 20, min_len: 30, window: 4, cut_front: true, cut_tail: true}
+)
+println(f"After window trimming: {window_result.passed_reads} reads")
+--- python
+import os
+
+from Bio import SeqIO
+
+
+def trim_quality(path, output, threshold):
+    """Cut each read's 3' end back to the last base with quality >= threshold."""
+    kept = []
+    for read in SeqIO.parse(path, "fastq"):
+        qual = read.letter_annotations["phred_quality"]
+        end = len(qual)
+        while end > 0 and qual[end - 1] < threshold:
+            end -= 1
+        if end > 0:
+            kept.append(read[:end])
+    SeqIO.write(kept, output, "fastq")
+    return {"passed_reads": len(kept), "output": output}
+
+
+def sliding_window(qual, window, threshold, cut_front, cut_tail):
+    """Where to cut, fastp-style: windows whose mean quality is below threshold go."""
+    n = len(qual)
+    if n == 0:
+        return 0, 0
+
+    def mean_of(a, b):
+        return sum(qual[a:b]) / (b - a)
+
+    start, end = 0, n
+    if cut_tail:
+        cut = n
+        if n >= window:
+            for i in range(n - window, -1, -1):
+                if mean_of(i, i + window) >= threshold:
+                    cut = i + window
+                    break
+                cut = i
+        elif mean_of(0, n) < threshold:
+            cut = 0
+        end = cut
+    if cut_front and end > 0:
+        if end >= window:
+            start = next((i for i in range(end - window + 1) if mean_of(i, i + window) >= threshold), end)
+        elif mean_of(0, end) < threshold:
+            start = end
+    return start, end
+
+
+def trim_reads(path, output, quality=20.0, min_len=36, window=4, cut_front=False, cut_tail=True,
+               n_base_limit=5):
+    kept = []
+    for read in SeqIO.parse(path, "fastq"):
+        start, end = sliding_window(read.letter_annotations["phred_quality"], window, quality,
+                                    cut_front, cut_tail)
+        trimmed = read[start:end]
+        if len(trimmed) < min_len or str(trimmed.seq).upper().count("N") > n_base_limit:
+            continue
+        kept.append(trimmed)
+    SeqIO.write(kept, output, "fastq")
+    return {"passed_reads": len(kept), "output": output}
+
+
+def mean_length(path):
+    lengths = [len(read) for read in SeqIO.parse(path, "fastq")]
+    return sum(lengths) / len(lengths)
+
+
+# trim_quality(input_path, output_path, threshold) trims the 3' end
+trim_result = trim_quality("data/reads.fastq", os.path.join("data", "reads.trimmed.fastq"), 20)
+trimmed_list = list(SeqIO.parse(trim_result["output"], "fastq"))
+print(f"After trimming: {trim_result['passed_reads']} reads")
+
+# Compare stats before and after
+print(f"Mean length before: {round(mean_length('data/reads.fastq'), 1)}")
+print(f"Mean length after:  {round(mean_length(trim_result['output']), 1)}")
+
+# Sliding-window trimming can also enforce a minimum length
+window_result = trim_reads(
+    "data/reads.fastq",
+    os.path.join("data", "reads.window-trimmed.fastq"),
+    quality=20, min_len=30, window=4, cut_front=True, cut_tail=True,
+)
+print(f"After window trimming: {window_result['passed_reads']} reads")
+--- r
+library(Biostrings)
+
+# A number written as BioLang writes one: 60.0, not 60
+num <- function(x) if (x == trunc(x)) sprintf("%.1f", x) else as.character(x)
+
+phred <- function(reads) as(quality(reads), "IntegerList")
+
+# Cut each read's 3' end back to the last base with quality >= threshold.
+trim_quality <- function(path, output, threshold) {
+  reads <- readQualityScaledDNAStringSet(path)
+  ends <- vapply(phred(reads), function(q) {
+    good <- which(q >= threshold)
+    if (length(good)) max(good) else 0L
+  }, integer(1))
+  kept <- subseq(reads[ends > 0], start = 1, end = ends[ends > 0])
+  writeQualityScaledXStringSet(kept, output)
+  list(passed_reads = length(kept), output = output)
+}
+
+# Where to cut, fastp-style: windows whose mean quality is below threshold go.
+# Returns 1-based start and end; end < start means nothing is left.
+sliding_window <- function(q, window, threshold, cut_front, cut_tail) {
+  n <- length(q)
+  if (n == 0) return(c(1, 0))
+  mean_of <- function(a, b) mean(q[a:b])
+  start <- 1
+  end <- n
+  if (cut_tail) {
+    cut <- n
+    if (n >= window) {
+      for (i in seq(n - window + 1, 1)) {
+        if (mean_of(i, i + window - 1) >= threshold) {
+          cut <- i + window - 1
+          break
+        }
+        cut <- i - 1
+      }
+    } else if (mean_of(1, n) < threshold) {
+      cut <- 0
+    }
+    end <- cut
+  }
+  if (cut_front && end > 0) {
+    if (end >= window) {
+      start <- end + 1
+      for (i in seq_len(end - window + 1)) {
+        if (mean_of(i, i + window - 1) >= threshold) {
+          start <- i
+          break
+        }
+      }
+    } else if (mean_of(1, end) < threshold) {
+      start <- end + 1
+    }
+  }
+  c(start, end)
+}
+
+trim_reads <- function(path, output, quality = 20, min_len = 36, window = 4,
+                       cut_front = FALSE, cut_tail = TRUE, n_base_limit = 5) {
+  reads <- readQualityScaledDNAStringSet(path)
+  cuts <- vapply(phred(reads), sliding_window, numeric(2), window = window,
+                 threshold = quality, cut_front = cut_front, cut_tail = cut_tail)
+  width <- pmax(cuts[2, ] - cuts[1, ] + 1, 0)
+  trimmed <- subseq(reads, start = cuts[1, ], width = width)
+  keep <- width >= min_len & as.numeric(letterFrequency(trimmed, "N")) <= n_base_limit
+  writeQualityScaledXStringSet(trimmed[keep], output)
+  list(passed_reads = sum(keep), output = output)
+}
+
+mean_length <- function(path) mean(fastq.seqlengths(path))
+
+# trim_quality(input_path, output_path, threshold) trims the 3' end
+trim_result <- trim_quality("data/reads.fastq", file.path("data", "reads.trimmed.fastq"), 20)
+trimmed_list <- readQualityScaledDNAStringSet(trim_result$output)
+print(paste0("After trimming: ", trim_result$passed_reads, " reads"))
+
+# Compare stats before and after
+print(paste0("Mean length before: ", num(round(mean_length("data/reads.fastq"), 1))))
+print(paste0("Mean length after:  ", num(round(mean_length(trim_result$output), 1))))
+
+# Sliding-window trimming can also enforce a minimum length
+window_result <- trim_reads(
+  "data/reads.fastq",
+  file.path("data", "reads.window-trimmed.fastq"),
+  quality = 20, min_len = 30, window = 4, cut_front = TRUE, cut_tail = TRUE
+)
+print(paste0("After window trimming: ", window_result$passed_reads, " reads"))
+

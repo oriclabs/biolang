@@ -1,0 +1,65 @@
+# Python and R beside the BioLang blocks of docs/builtins/string.html.
+# Checked by run_blocks.py.
+
+@page docs/builtins/string.html
+=== string-split-sam-fields
+--- biolang
+split("A,T,C,G", ",")     # ["A", "T", "C", "G"]
+split("ATCG", "")          # ["A", "T", "C", "G"]
+split("chr1:1000-2000", ":") # ["chr1", "1000-2000"]
+
+# Parse SAM fields
+let sam_line = "read1\t0\tchr1\t100\t60\t50M\t*\t0\t0\tATCG\tFFFF"
+let fields = split(sam_line, "\t")
+println("RNAME:", fields[2])   # RNAME: chr1
+--- python
+"A,T,C,G".split(",")
+list("ATCG")   # Python's split() refuses an empty separator; list() splits into letters
+"chr1:1000-2000".split(":")
+
+# Parse SAM fields
+sam_line = "read1\t0\tchr1\t100\t60\t50M\t*\t0\t0\tATCG\tFFFF"
+fields = sam_line.split("\t")
+print("RNAME:", fields[2])   # counted from 0, as in BioLang
+--- r
+bases <- strsplit("A,T,C,G", ",", fixed = TRUE)[[1]]
+letters_split <- strsplit("ATCG", "")[[1]]
+parts <- strsplit("chr1:1000-2000", ":", fixed = TRUE)[[1]]
+
+# Parse SAM fields
+sam_line <- "read1\t0\tchr1\t100\t60\t50M\t*\t0\t0\tATCG\tFFFF"
+fields <- strsplit(sam_line, "\t", fixed = TRUE)[[1]]
+cat("RNAME:", fields[3], "\n")   # R counts from 1, so BioLang's fields[2] is fields[3]
+=== string-pad-columns
+--- biolang
+pad_left("42", 5, "0")    # "00042"
+pad_right("BRCA1", 10, " ")    # "BRCA1     "
+
+# Align output columns
+let genes = ["TP53", "BRCA1", "EGFR"]
+let pvals = [0.001, 0.05, 0.003]
+let lines = zip(genes, pvals) |> map(|pair| {
+  pad_right(pair[0], 8, " ") + str(pair[1])
+})
+println(join(lines, "\n"))
+--- python
+"42".rjust(5, "0")
+"BRCA1".ljust(10, " ")
+
+# Align output columns
+genes = ["TP53", "BRCA1", "EGFR"]
+pvals = [0.001, 0.05, 0.003]
+lines = [gene.ljust(8, " ") + str(p) for gene, p in zip(genes, pvals)]
+print("\n".join(lines))
+--- r
+pad_left <- function(s, width, fill) paste0(strrep(fill, max(0, width - nchar(s))), s)
+pad_right <- function(s, width, fill) paste0(s, strrep(fill, pmax(0, width - nchar(s))))
+zeros <- pad_left("42", 5, "0")
+spaced <- pad_right("BRCA1", 10, " ")
+
+# Align output columns
+genes <- c("TP53", "BRCA1", "EGFR")
+pvals <- c(0.001, 0.05, 0.003)
+lines <- paste0(pad_right(genes, 8, " "), as.character(pvals))
+print(paste(lines, collapse = "\n"))
+

@@ -45,9 +45,12 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   does, and the generator fills them as a labelled code block per language,
   which also reads well in the PDF.
 - **The guides' own examples have Python and R tabs where they were run and
-  matched.** `benchmarks/correctness/blocks/` holds 78 examples from the
+  matched.** `benchmarks/correctness/blocks/` holds 130 examples from the
   sequences, formats, k-mers, motifs, alignment, intervals, population and
-  statistics pages, each with a BioPython/SciPy and a Bioconductor/R version.
+  statistics guides, the core, string, collections, tables, text,
+  epidemiology and math builtins pages, the hello-genomics, FASTQ,
+  streaming and enrichment tutorials, and the patterns and performance
+  cookbooks, each with a BioPython/SciPy and a Bioconductor/R version.
   `blocks/run_blocks.py` runs all three and compares every `# =>` value and
   every printed line; the generator wraps the page's block in tabs only when
   both matched, and `check-generated.mjs` fails if a page's block was edited

@@ -1,0 +1,25 @@
+# Python and R beside the BioLang blocks of docs/builtins/tables.html.
+# Checked by run_blocks.py.
+
+@page docs/builtins/tables.html
+=== tables-read-csv-shape
+--- biolang
+let de = read_csv("data/expression.csv")
+println("Rows:", nrow(de), "Cols:", ncol(de))
+println("Columns:", colnames(de))
+de |> head(5)   # preview first 5 rows
+--- python
+import csv
+
+with open("data/expression.csv", newline="") as fh:
+    de = list(csv.DictReader(fh))
+columns = list(de[0].keys())
+print("Rows:", len(de), "Cols:", len(columns))
+print("Columns:", "[" + ", ".join(columns) + "]")
+preview = de[:5]   # preview first 5 rows
+--- r
+de <- read.csv("data/expression.csv")
+cat("Rows:", nrow(de), "Cols:", ncol(de), "\n")
+cat("Columns:", paste0("[", paste(colnames(de), collapse = ", "), "]"), "\n")
+preview <- head(de, 5)   # preview first 5 rows
+

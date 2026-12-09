@@ -1684,6 +1684,546 @@
       "vs_r": "PASS"
     },
     {
+      "id": "collections-push-last-pop",
+      "page": "docs/builtins/collections.html",
+      "file": "builtins-collections.txt",
+      "code": {
+        "biolang": "let samples = [\"S1\", \"S2\"]\nlet updated = push(samples, \"S3\")\nprintln(updated)   # [\"S1\", \"S2\", \"S3\"]\n\nlet final_sample = last(updated)\nprintln(final_sample)   # S3\nprintln(pop(updated))   # [\"S1\", \"S2\"]",
+        "python": "samples = [\"S1\", \"S2\"]\nupdated = samples + [\"S3\"]   # a new list, as BioLang's push returns; samples is unchanged\nprint(updated)\n\nfinal_sample = updated[-1]\nprint(final_sample)\nprint(updated[:-1])   # BioLang's pop returns the list without its last item",
+        "r": "samples <- c(\"S1\", \"S2\")\nupdated <- c(samples, \"S3\")\nprint(updated)\n\nfinal_sample <- updated[length(updated)]\nprint(final_sample)\nprint(head(updated, -1))   # BioLang's pop returns the list without its last item"
+      },
+      "display": {
+        "python": "samples = [\"S1\", \"S2\"]\nupdated = samples + [\"S3\"]   # a new list, as BioLang's push returns; samples is unchanged\nprint(updated)\n\nfinal_sample = updated[-1]\nprint(final_sample)\nprint(updated[:-1])   # BioLang's pop returns the list without its last item",
+        "r": "samples <- c(\"S1\", \"S2\")\nupdated <- c(samples, \"S3\")\nprint(updated)\n\nfinal_sample <- updated[length(updated)]\nprint(final_sample)\nprint(head(updated, -1))   # BioLang's pop returns the list without its last item"
+      },
+      "values": {
+        "biolang": [
+          [
+            "S1",
+            "S2",
+            "S3"
+          ],
+          "S3",
+          [
+            "S1",
+            "S2"
+          ]
+        ],
+        "python": [
+          [
+            "S1",
+            "S2",
+            "S3"
+          ],
+          "S3",
+          [
+            "S1",
+            "S2"
+          ]
+        ],
+        "r": [
+          [
+            "S1",
+            "S2",
+            "S3"
+          ],
+          "S3",
+          [
+            "S1",
+            "S2"
+          ]
+        ]
+      },
+      "vs_python": "PASS",
+      "vs_r": "PASS"
+    },
+    {
+      "id": "collections-enumerate-find",
+      "page": "docs/builtins/collections.html",
+      "file": "builtins-collections.txt",
+      "code": {
+        "biolang": "enumerate([\"A\", \"B\", \"C\"])\n# [[0, \"A\"], [1, \"B\"], [2, \"C\"]]\n\n# Find position of first 'N' base\nlet seq = split(\"ATCNGATCG\", \"\")\nlet n_pos = enumerate(seq) |> find(|pair| pair[1] == \"N\")\nprintln(\"N at position:\", n_pos[0])   # N at position: 3",
+        "python": "pairs = list(enumerate([\"A\", \"B\", \"C\"]))\n\n# Find position of first 'N' base\nseq = list(\"ATCNGATCG\")\nn_pos = next(pair for pair in enumerate(seq) if pair[1] == \"N\")\nprint(\"N at position:\", n_pos[0])   # counted from 0, as in BioLang",
+        "r": "items <- c(\"A\", \"B\", \"C\")\npairs <- Map(function(i, x) list(i, x), seq_along(items) - 1, items)   # from 0, as BioLang counts\n\n# Find position of first 'N' base\nseq <- strsplit(\"ATCNGATCG\", \"\")[[1]]\nn_pos <- which(seq == \"N\")[1] - 1   # which() counts from 1; BioLang's enumerate counts from 0\ncat(\"N at position:\", n_pos, \"\\n\")"
+      },
+      "display": {
+        "python": "pairs = list(enumerate([\"A\", \"B\", \"C\"]))\n\n# Find position of first 'N' base\nseq = list(\"ATCNGATCG\")\nn_pos = next(pair for pair in enumerate(seq) if pair[1] == \"N\")\nprint(\"N at position:\", n_pos[0])   # counted from 0, as in BioLang",
+        "r": "items <- c(\"A\", \"B\", \"C\")\npairs <- Map(function(i, x) list(i, x), seq_along(items) - 1, items)   # from 0, as BioLang counts\n\n# Find position of first 'N' base\nseq <- strsplit(\"ATCNGATCG\", \"\")[[1]]\nn_pos <- which(seq == \"N\")[1] - 1   # which() counts from 1; BioLang's enumerate counts from 0\ncat(\"N at position:\", n_pos, \"\\n\")"
+      },
+      "values": {
+        "biolang": [],
+        "python": [],
+        "r": []
+      },
+      "vs_python": "PASS",
+      "vs_r": "PASS"
+    },
+    {
+      "id": "collections-any-all-qc",
+      "page": "docs/builtins/collections.html",
+      "file": "builtins-collections.txt",
+      "code": {
+        "biolang": "any([10, 20, 30], |x| x > 25)    # true\nall([10, 20, 30], |x| x > 5)     # true\nall([10, 20, 30], |x| x > 15)    # false\n\nlet quality_scores = [30, 28, 35, 22, 31]\nif all(quality_scores, |q| q >= 20) {\n  println(\"All reads pass QC\")\n}",
+        "python": "any(x > 25 for x in [10, 20, 30])\nall(x > 5 for x in [10, 20, 30])\nall(x > 15 for x in [10, 20, 30])\n\nquality_scores = [30, 28, 35, 22, 31]\nif all(q >= 20 for q in quality_scores):\n    print(\"All reads pass QC\")",
+        "r": "some_high <- any(c(10, 20, 30) > 25)\nall_above_5 <- all(c(10, 20, 30) > 5)\nall_above_15 <- all(c(10, 20, 30) > 15)\n\nquality_scores <- c(30, 28, 35, 22, 31)\nif (all(quality_scores >= 20)) {\n  cat(\"All reads pass QC\\n\")\n}"
+      },
+      "display": {
+        "python": "any(x > 25 for x in [10, 20, 30])\nall(x > 5 for x in [10, 20, 30])\nall(x > 15 for x in [10, 20, 30])\n\nquality_scores = [30, 28, 35, 22, 31]\nif all(q >= 20 for q in quality_scores):\n    print(\"All reads pass QC\")",
+        "r": "some_high <- any(c(10, 20, 30) > 25)\nall_above_5 <- all(c(10, 20, 30) > 5)\nall_above_15 <- all(c(10, 20, 30) > 15)\n\nquality_scores <- c(30, 28, 35, 22, 31)\nif (all(quality_scores >= 20)) {\n  cat(\"All reads pass QC\\n\")\n}"
+      },
+      "values": {
+        "biolang": [],
+        "python": [],
+        "r": []
+      },
+      "vs_python": "PASS",
+      "vs_r": "PASS"
+    },
+    {
+      "id": "core-println",
+      "page": "docs/builtins/core.html",
+      "file": "builtins-core.txt",
+      "code": {
+        "biolang": "println(\"Hello, BioLang!\")           # Hello, BioLang!\nprintln(\"Reads:\", 1_000_000)          # Reads: 1000000\nprintln([1, 2, 3])                    # [1, 2, 3]",
+        "python": "print(\"Hello, BioLang!\")\nprint(\"Reads:\", 1_000_000)\nprint([1, 2, 3])",
+        "r": "print(\"Hello, BioLang!\")\ncat(\"Reads:\", 1000000L, \"\\n\")   # an integer, so cat() does not write 1e+06\nprint(c(1, 2, 3))"
+      },
+      "display": {
+        "python": "print(\"Hello, BioLang!\")\nprint(\"Reads:\", 1_000_000)\nprint([1, 2, 3])",
+        "r": "print(\"Hello, BioLang!\")\ncat(\"Reads:\", 1000000L, \"\\n\")   # an integer, so cat() does not write 1e+06\nprint(c(1, 2, 3))"
+      },
+      "values": {
+        "biolang": [
+          "Hello, BioLang!",
+          [
+            1,
+            2,
+            3
+          ]
+        ],
+        "python": [
+          "Hello, BioLang!",
+          [
+            1,
+            2,
+            3
+          ]
+        ],
+        "r": [
+          "Hello, BioLang!",
+          [
+            1,
+            2,
+            3
+          ]
+        ]
+      },
+      "vs_python": "PASS",
+      "vs_r": "PASS"
+    },
+    {
+      "id": "core-abs",
+      "page": "docs/builtins/core.html",
+      "file": "builtins-core.txt",
+      "code": {
+        "biolang": "abs(-42)      # 42\nabs(3.14)     # 3.14\nabs(-2.5)     # 2.5\n\n# Common use: fold-change magnitude\nlet fc = -3.2\nprintln(\"Magnitude:\", abs(fc))   # Magnitude: 3.2",
+        "python": "abs(-42)\nabs(3.14)\nabs(-2.5)\n\n# Common use: fold-change magnitude\nfc = -3.2\nprint(\"Magnitude:\", abs(fc))",
+        "r": "int_abs <- abs(-42)\npos_abs <- abs(3.14)\nneg_abs <- abs(-2.5)\n\n# Common use: fold-change magnitude\nfc <- -3.2\ncat(\"Magnitude:\", abs(fc), \"\\n\")"
+      },
+      "display": {
+        "python": "abs(-42)\nabs(3.14)\nabs(-2.5)\n\n# Common use: fold-change magnitude\nfc = -3.2\nprint(\"Magnitude:\", abs(fc))",
+        "r": "int_abs <- abs(-42)\npos_abs <- abs(3.14)\nneg_abs <- abs(-2.5)\n\n# Common use: fold-change magnitude\nfc <- -3.2\ncat(\"Magnitude:\", abs(fc), \"\\n\")"
+      },
+      "values": {
+        "biolang": [],
+        "python": [],
+        "r": []
+      },
+      "vs_python": "PASS",
+      "vs_r": "PASS"
+    },
+    {
+      "id": "core-min",
+      "page": "docs/builtins/core.html",
+      "file": "builtins-core.txt",
+      "code": {
+        "biolang": "min(3, 7)              # 3\nmin([28, 15, 42, 3])   # 3\n\nlet quality_scores = [30, 28, 35, 22, 31]\nprintln(\"Min Q:\", min(quality_scores))   # Min Q: 22",
+        "python": "min(3, 7)\nmin([28, 15, 42, 3])\n\nquality_scores = [30, 28, 35, 22, 31]\nprint(\"Min Q:\", min(quality_scores))",
+        "r": "smaller <- min(3, 7)\nlowest <- min(c(28, 15, 42, 3))\n\nquality_scores <- c(30, 28, 35, 22, 31)\ncat(\"Min Q:\", min(quality_scores), \"\\n\")"
+      },
+      "display": {
+        "python": "min(3, 7)\nmin([28, 15, 42, 3])\n\nquality_scores = [30, 28, 35, 22, 31]\nprint(\"Min Q:\", min(quality_scores))",
+        "r": "smaller <- min(3, 7)\nlowest <- min(c(28, 15, 42, 3))\n\nquality_scores <- c(30, 28, 35, 22, 31)\ncat(\"Min Q:\", min(quality_scores), \"\\n\")"
+      },
+      "values": {
+        "biolang": [],
+        "python": [],
+        "r": []
+      },
+      "vs_python": "PASS",
+      "vs_r": "PASS"
+    },
+    {
+      "id": "core-max",
+      "page": "docs/builtins/core.html",
+      "file": "builtins-core.txt",
+      "code": {
+        "biolang": "max(3, 7)              # 7\nmax([28, 15, 42, 3])   # 42\n\nlet coverage = [12, 45, 89, 102, 67]\nprintln(\"Peak coverage:\", max(coverage))   # Peak coverage: 102",
+        "python": "max(3, 7)\nmax([28, 15, 42, 3])\n\ncoverage = [12, 45, 89, 102, 67]\nprint(\"Peak coverage:\", max(coverage))",
+        "r": "larger <- max(3, 7)\nhighest <- max(c(28, 15, 42, 3))\n\ncoverage <- c(12, 45, 89, 102, 67)\ncat(\"Peak coverage:\", max(coverage), \"\\n\")"
+      },
+      "display": {
+        "python": "max(3, 7)\nmax([28, 15, 42, 3])\n\ncoverage = [12, 45, 89, 102, 67]\nprint(\"Peak coverage:\", max(coverage))",
+        "r": "larger <- max(3, 7)\nhighest <- max(c(28, 15, 42, 3))\n\ncoverage <- c(12, 45, 89, 102, 67)\ncat(\"Peak coverage:\", max(coverage), \"\\n\")"
+      },
+      "values": {
+        "biolang": [],
+        "python": [],
+        "r": []
+      },
+      "vs_python": "PASS",
+      "vs_r": "PASS"
+    },
+    {
+      "id": "core-is-nil",
+      "page": "docs/builtins/core.html",
+      "file": "builtins-core.txt",
+      "code": {
+        "biolang": "is_nil(nil)      # true\nis_nil(0)        # false\nis_nil(\"\")       # false\nis_nil(false)    # false\n\nlet result = find([1, 2, 3], |x| x > 10)\nif is_nil(result) {\n  println(\"Not found\")\n}",
+        "python": "None is None\n0 is None\n\"\" is None\nFalse is None\n\nresult = next((x for x in [1, 2, 3] if x > 10), None)\nif result is None:\n    print(\"Not found\")",
+        "r": "nil_null <- is.null(NULL)\nzero_null <- is.null(0)\nempty_null <- is.null(\"\")\nfalse_null <- is.null(FALSE)\n\nresult <- Find(function(x) x > 10, c(1, 2, 3))   # NULL when nothing matches\nif (is.null(result)) {\n  cat(\"Not found\\n\")\n}"
+      },
+      "display": {
+        "python": "None is None\n0 is None\n\"\" is None\nFalse is None\n\nresult = next((x for x in [1, 2, 3] if x > 10), None)\nif result is None:\n    print(\"Not found\")",
+        "r": "nil_null <- is.null(NULL)\nzero_null <- is.null(0)\nempty_null <- is.null(\"\")\nfalse_null <- is.null(FALSE)\n\nresult <- Find(function(x) x > 10, c(1, 2, 3))   # NULL when nothing matches\nif (is.null(result)) {\n  cat(\"Not found\\n\")\n}"
+      },
+      "values": {
+        "biolang": [],
+        "python": [],
+        "r": []
+      },
+      "vs_python": "PASS",
+      "vs_r": "PASS"
+    },
+    {
+      "id": "core-tap",
+      "page": "docs/builtins/core.html",
+      "file": "builtins-core.txt",
+      "code": {
+        "biolang": "# Debug a pipeline without breaking the chain\nlet reads = [\n  {seq: dna\"ATCG\", quality: \"IIII\"},\n  {seq: dna\"GGCC\", quality: \"!!!!\"}\n]\nreads\n  |> filter(|r| mean_phred(r.quality) > 20)\n  |> tap(|x| println(\"After filter:\", len(x), \"reads\"))\n  |> map(|r| r.seq)\n  |> tap(|x| println(\"Sequences:\", len(x)))\n\n# Inspect intermediate value\nlet data = table({val: [1, 2, 3]})\nlet result = data\n  |> tap(|d| println(\"Input rows:\", nrow(d)))\n  |> mutate(\"score\", |r| r.val * 2)",
+        "python": "from Bio.Seq import Seq\n\nreads = [\n    {\"seq\": Seq(\"ATCG\"), \"quality\": \"IIII\"},\n    {\"seq\": Seq(\"GGCC\"), \"quality\": \"!!!!\"},\n]\n\n\ndef mean_phred(quality):\n    return sum(ord(c) - 33 for c in quality) / len(quality)   # Phred+33 letters\n\n\npassed = [r for r in reads if mean_phred(r[\"quality\"]) > 20]\nprint(\"After filter:\", len(passed), \"reads\")\nseqs = [r[\"seq\"] for r in passed]\nprint(\"Sequences:\", len(seqs))\n\n# Inspect intermediate value\ndata = {\"val\": [1, 2, 3]}\nprint(\"Input rows:\", len(data[\"val\"]))\ndata[\"score\"] = [v * 2 for v in data[\"val\"]]",
+        "r": "suppressPackageStartupMessages(library(Biostrings))\n\nreads <- list(\n  list(seq = DNAString(\"ATCG\"), quality = PhredQuality(\"IIII\")),\n  list(seq = DNAString(\"GGCC\"), quality = PhredQuality(\"!!!!\"))\n)\nmean_phred <- function(q) mean(as.integer(q))   # Phred+33 letters to scores\n\npassed <- Filter(function(r) mean_phred(r$quality) > 20, reads)\ncat(\"After filter:\", length(passed), \"reads\\n\")\nseqs <- lapply(passed, function(r) r$seq)\ncat(\"Sequences:\", length(seqs), \"\\n\")\n\n# Inspect intermediate value\ndata <- data.frame(val = c(1, 2, 3))\ncat(\"Input rows:\", nrow(data), \"\\n\")\ndata$score <- data$val * 2"
+      },
+      "display": {
+        "python": "from Bio.Seq import Seq\n\nreads = [\n    {\"seq\": Seq(\"ATCG\"), \"quality\": \"IIII\"},\n    {\"seq\": Seq(\"GGCC\"), \"quality\": \"!!!!\"},\n]\n\n\ndef mean_phred(quality):\n    return sum(ord(c) - 33 for c in quality) / len(quality)   # Phred+33 letters\n\n\npassed = [r for r in reads if mean_phred(r[\"quality\"]) > 20]\nprint(\"After filter:\", len(passed), \"reads\")\nseqs = [r[\"seq\"] for r in passed]\nprint(\"Sequences:\", len(seqs))\n\n# Inspect intermediate value\ndata = {\"val\": [1, 2, 3]}\nprint(\"Input rows:\", len(data[\"val\"]))\ndata[\"score\"] = [v * 2 for v in data[\"val\"]]",
+        "r": "suppressPackageStartupMessages(library(Biostrings))\n\nreads <- list(\n  list(seq = DNAString(\"ATCG\"), quality = PhredQuality(\"IIII\")),\n  list(seq = DNAString(\"GGCC\"), quality = PhredQuality(\"!!!!\"))\n)\nmean_phred <- function(q) mean(as.integer(q))   # Phred+33 letters to scores\n\npassed <- Filter(function(r) mean_phred(r$quality) > 20, reads)\ncat(\"After filter:\", length(passed), \"reads\\n\")\nseqs <- lapply(passed, function(r) r$seq)\ncat(\"Sequences:\", length(seqs), \"\\n\")\n\n# Inspect intermediate value\ndata <- data.frame(val = c(1, 2, 3))\ncat(\"Input rows:\", nrow(data), \"\\n\")\ndata$score <- data$val * 2"
+      },
+      "values": {
+        "biolang": [],
+        "python": [],
+        "r": []
+      },
+      "vs_python": "PASS",
+      "vs_r": "PASS"
+    },
+    {
+      "id": "epidemiology-odds-ratio",
+      "page": "docs/builtins/epidemiology.html",
+      "file": "builtins-epidemiology.txt",
+      "code": {
+        "biolang": "#            ill   not ill\n# exposed       30      70\n# unexposed     10      90\nlet odds = odds_ratio(30, 70, 10, 90)\nprintln(\"OR\", round(odds.odds_ratio, 2), \"95% CI\", round(odds.ci_lower, 2), \"to\", round(odds.ci_upper, 2))\nprintln(\"Wald p\", round(odds.p_value, 4))",
+        "python": "import math\nfrom scipy.stats import norm\n\n#            ill   not ill\n# exposed       30      70\n# unexposed     10      90\na, b, c, d = 30, 70, 10, 90\nodds_ratio = (a * d) / (b * c)\n# Wald interval on the log scale\nse = math.sqrt(1 / a + 1 / b + 1 / c + 1 / d)\nz = norm.ppf(0.975)\nci_lower = math.exp(math.log(odds_ratio) - z * se)\nci_upper = math.exp(math.log(odds_ratio) + z * se)\n# odds_ratio reports the two-sided Wald z-test on log(OR); fisher_exact gives Fisher's test\n# (scipy.stats.fisher_exact gives 0.00065 here)\np_value = 2 * norm.sf(abs(math.log(odds_ratio) / se))\nprint(\"OR\", round(odds_ratio, 2), \"95% CI\", round(ci_lower, 2), \"to\", round(ci_upper, 2))\nprint(\"Wald p\", round(p_value, 4))",
+        "r": "# Numbers written the way BioLang prints them (a whole float keeps \".0\")\nnum <- function(x) if (x == trunc(x)) sprintf(\"%.1f\", x) else format(x, digits = 15, scientific = FALSE)\n\n#            ill   not ill\n# exposed       30      70\n# unexposed     10      90\na <- 30; b <- 70; c <- 10; d <- 90\nodds_ratio <- (a * d) / (b * c)\n# Wald interval on the log scale\nse <- sqrt(1 / a + 1 / b + 1 / c + 1 / d)\nz <- qnorm(0.975)\nci <- exp(log(odds_ratio) + c(-1, 1) * z * se)\n# odds_ratio reports the two-sided Wald z-test on log(OR); fisher_exact gives Fisher's test\n# (fisher.test gives 0.00065 here)\np_value <- 2 * pnorm(-abs(log(odds_ratio) / se))\ncat(\"OR\", num(round(odds_ratio, 2)), \"95% CI\", num(round(ci[1], 2)), \"to\", num(round(ci[2], 2)), \"\\n\")\ncat(\"Wald p\", num(round(p_value, 4)), \"\\n\")"
+      },
+      "display": {
+        "python": "import math\nfrom scipy.stats import norm\n\n#            ill   not ill\n# exposed       30      70\n# unexposed     10      90\na, b, c, d = 30, 70, 10, 90\nodds_ratio = (a * d) / (b * c)\n# Wald interval on the log scale\nse = math.sqrt(1 / a + 1 / b + 1 / c + 1 / d)\nz = norm.ppf(0.975)\nci_lower = math.exp(math.log(odds_ratio) - z * se)\nci_upper = math.exp(math.log(odds_ratio) + z * se)\n# odds_ratio reports the two-sided Wald z-test on log(OR); fisher_exact gives Fisher's test\n# (scipy.stats.fisher_exact gives 0.00065 here)\np_value = 2 * norm.sf(abs(math.log(odds_ratio) / se))\nprint(\"OR\", round(odds_ratio, 2), \"95% CI\", round(ci_lower, 2), \"to\", round(ci_upper, 2))\nprint(\"Wald p\", round(p_value, 4))",
+        "r": "# Numbers written the way BioLang prints them (a whole float keeps \".0\")\nnum <- function(x) if (x == trunc(x)) sprintf(\"%.1f\", x) else format(x, digits = 15, scientific = FALSE)\n\n#            ill   not ill\n# exposed       30      70\n# unexposed     10      90\na <- 30; b <- 70; c <- 10; d <- 90\nodds_ratio <- (a * d) / (b * c)\n# Wald interval on the log scale\nse <- sqrt(1 / a + 1 / b + 1 / c + 1 / d)\nz <- qnorm(0.975)\nci <- exp(log(odds_ratio) + c(-1, 1) * z * se)\n# odds_ratio reports the two-sided Wald z-test on log(OR); fisher_exact gives Fisher's test\n# (fisher.test gives 0.00065 here)\np_value <- 2 * pnorm(-abs(log(odds_ratio) / se))\ncat(\"OR\", num(round(odds_ratio, 2)), \"95% CI\", num(round(ci[1], 2)), \"to\", num(round(ci[2], 2)), \"\\n\")\ncat(\"Wald p\", num(round(p_value, 4)), \"\\n\")"
+      },
+      "values": {
+        "biolang": [],
+        "python": [],
+        "r": []
+      },
+      "vs_python": "PASS",
+      "vs_r": "PASS"
+    },
+    {
+      "id": "epidemiology-risk-ratio",
+      "page": "docs/builtins/epidemiology.html",
+      "file": "builtins-epidemiology.txt",
+      "code": {
+        "biolang": "let rr = risk_ratio(30, 70, 10, 90)\nprintln(\"risk\", rr.risk_exposed, \"vs\", rr.risk_unexposed, \"RR\", round(rr.risk_ratio, 2))",
+        "python": "a, b, c, d = 30, 70, 10, 90\nrisk_exposed = a / (a + b)\nrisk_unexposed = c / (c + d)\nprint(\"risk\", risk_exposed, \"vs\", risk_unexposed, \"RR\", round(risk_exposed / risk_unexposed, 2))",
+        "r": "# Numbers written the way BioLang prints them (a whole float keeps \".0\")\nnum <- function(x) if (x == trunc(x)) sprintf(\"%.1f\", x) else format(x, digits = 15, scientific = FALSE)\n\na <- 30; b <- 70; c <- 10; d <- 90\nrisk_exposed <- a / (a + b)\nrisk_unexposed <- c / (c + d)\ncat(\"risk\", num(risk_exposed), \"vs\", num(risk_unexposed), \"RR\", num(round(risk_exposed / risk_unexposed, 2)), \"\\n\")"
+      },
+      "display": {
+        "python": "a, b, c, d = 30, 70, 10, 90\nrisk_exposed = a / (a + b)\nrisk_unexposed = c / (c + d)\nprint(\"risk\", risk_exposed, \"vs\", risk_unexposed, \"RR\", round(risk_exposed / risk_unexposed, 2))",
+        "r": "# Numbers written the way BioLang prints them (a whole float keeps \".0\")\nnum <- function(x) if (x == trunc(x)) sprintf(\"%.1f\", x) else format(x, digits = 15, scientific = FALSE)\n\na <- 30; b <- 70; c <- 10; d <- 90\nrisk_exposed <- a / (a + b)\nrisk_unexposed <- c / (c + d)\ncat(\"risk\", num(risk_exposed), \"vs\", num(risk_unexposed), \"RR\", num(round(risk_exposed / risk_unexposed, 2)), \"\\n\")"
+      },
+      "values": {
+        "biolang": [],
+        "python": [],
+        "r": []
+      },
+      "vs_python": "PASS",
+      "vs_r": "PASS"
+    },
+    {
+      "id": "epidemiology-attributable-risk",
+      "page": "docs/builtins/epidemiology.html",
+      "file": "builtins-epidemiology.txt",
+      "code": {
+        "biolang": "let ar = attributable_risk(30, 70, 10, 90)\nprintln(\"risk difference\", round(ar.risk_diff, 2), \"PAF\", ar.paf, \"NNT\", ar.nnt)",
+        "python": "a, b, c, d = 30, 70, 10, 90\nr1 = a / (a + b)\nr0 = c / (c + d)\nr_total = (a + c) / (a + b + c + d)\nrisk_diff = r1 - r0\npaf = (r_total - r0) / r_total     # population attributable fraction\nnnt = 1 / abs(risk_diff)           # number needed to treat (or harm)\nprint(\"risk difference\", round(risk_diff, 2), \"PAF\", paf, \"NNT\", nnt)",
+        "r": "# Numbers written the way BioLang prints them (a whole float keeps \".0\")\nnum <- function(x) if (x == trunc(x)) sprintf(\"%.1f\", x) else format(x, digits = 15, scientific = FALSE)\n\na <- 30; b <- 70; c <- 10; d <- 90\nr1 <- a / (a + b)\nr0 <- c / (c + d)\nr_total <- (a + c) / (a + b + c + d)\nrisk_diff <- r1 - r0\npaf <- (r_total - r0) / r_total     # population attributable fraction\nnnt <- 1 / abs(risk_diff)           # number needed to treat (or harm)\ncat(\"risk difference\", num(round(risk_diff, 2)), \"PAF\", num(paf), \"NNT\", num(nnt), \"\\n\")"
+      },
+      "display": {
+        "python": "a, b, c, d = 30, 70, 10, 90\nr1 = a / (a + b)\nr0 = c / (c + d)\nr_total = (a + c) / (a + b + c + d)\nrisk_diff = r1 - r0\npaf = (r_total - r0) / r_total     # population attributable fraction\nnnt = 1 / abs(risk_diff)           # number needed to treat (or harm)\nprint(\"risk difference\", round(risk_diff, 2), \"PAF\", paf, \"NNT\", nnt)",
+        "r": "# Numbers written the way BioLang prints them (a whole float keeps \".0\")\nnum <- function(x) if (x == trunc(x)) sprintf(\"%.1f\", x) else format(x, digits = 15, scientific = FALSE)\n\na <- 30; b <- 70; c <- 10; d <- 90\nr1 <- a / (a + b)\nr0 <- c / (c + d)\nr_total <- (a + c) / (a + b + c + d)\nrisk_diff <- r1 - r0\npaf <- (r_total - r0) / r_total     # population attributable fraction\nnnt <- 1 / abs(risk_diff)           # number needed to treat (or harm)\ncat(\"risk difference\", num(round(risk_diff, 2)), \"PAF\", num(paf), \"NNT\", num(nnt), \"\\n\")"
+      },
+      "values": {
+        "biolang": [],
+        "python": [],
+        "r": []
+      },
+      "vs_python": "PASS",
+      "vs_r": "PASS"
+    },
+    {
+      "id": "epidemiology-mantel-haenszel",
+      "page": "docs/builtins/epidemiology.html",
+      "file": "builtins-epidemiology.txt",
+      "code": {
+        "biolang": "let pooled = mantel_haenszel([[12, 38, 5, 45], [18, 32, 6, 44]])\nprintln(\"MH OR\", round(pooled.mh_or, 2), \"p\", round(pooled.p_value, 4))\nprintln(\"strata agree? Woolf p\", round(pooled.woolf_p_value, 2))",
+        "python": "import numpy as np\nfrom scipy.stats import chi2\n\nstrata = np.array([[12, 38, 5, 45], [18, 32, 6, 44]], dtype=float)\na, b, c, d = strata.T\nn = strata.sum(axis=1)\nmh_or = np.sum(a * d / n) / np.sum(b * c / n)\n\n# Cochran-Mantel-Haenszel test with continuity correction, as R's mantelhaen.test\nexpected = (a + b) * (a + c) / n\nvariance = (a + b) * (c + d) * (a + c) * (b + d) / (n ** 2 * (n - 1))\nstat = (abs(np.sum(a - expected)) - 0.5) ** 2 / np.sum(variance)\np_value = chi2.sf(stat, 1)\n\n# Woolf's test that the strata share one odds ratio\nlog_or = np.log(a * d / (b * c))\nw = 1 / (1 / a + 1 / b + 1 / c + 1 / d)\npooled = np.sum(w * log_or) / np.sum(w)\nwoolf_p = chi2.sf(np.sum(w * (log_or - pooled) ** 2), len(strata) - 1)\n\nprint(\"MH OR\", round(float(mh_or), 2), \"p\", round(float(p_value), 4))\nprint(\"strata agree? Woolf p\", round(float(woolf_p), 2))",
+        "r": "# Numbers written the way BioLang prints them (a whole float keeps \".0\")\nnum <- function(x) if (x == trunc(x)) sprintf(\"%.1f\", x) else format(x, digits = 15, scientific = FALSE)\n\nstrata <- list(c(12, 38, 5, 45), c(18, 32, 6, 44))\n# Each stratum as a 2x2 table: rows exposed/unexposed, columns ill/not ill\ntables <- array(unlist(lapply(strata, function(s) matrix(s, 2, byrow = TRUE))), c(2, 2, length(strata)))\nmh <- mantelhaen.test(tables)   # continuity-corrected, as BioLang\n\n# Woolf's test that the strata share one odds ratio\nm <- do.call(rbind, strata)\nlog_or <- log(m[, 1] * m[, 4] / (m[, 2] * m[, 3]))\nw <- 1 / rowSums(1 / m)\npooled <- sum(w * log_or) / sum(w)\nwoolf_p <- pchisq(sum(w * (log_or - pooled)^2), length(strata) - 1, lower.tail = FALSE)\n\ncat(\"MH OR\", num(round(unname(mh$estimate), 2)), \"p\", num(round(mh$p.value, 4)), \"\\n\")\ncat(\"strata agree? Woolf p\", num(round(woolf_p, 2)), \"\\n\")"
+      },
+      "display": {
+        "python": "import numpy as np\nfrom scipy.stats import chi2\n\nstrata = np.array([[12, 38, 5, 45], [18, 32, 6, 44]], dtype=float)\na, b, c, d = strata.T\nn = strata.sum(axis=1)\nmh_or = np.sum(a * d / n) / np.sum(b * c / n)\n\n# Cochran-Mantel-Haenszel test with continuity correction, as R's mantelhaen.test\nexpected = (a + b) * (a + c) / n\nvariance = (a + b) * (c + d) * (a + c) * (b + d) / (n ** 2 * (n - 1))\nstat = (abs(np.sum(a - expected)) - 0.5) ** 2 / np.sum(variance)\np_value = chi2.sf(stat, 1)\n\n# Woolf's test that the strata share one odds ratio\nlog_or = np.log(a * d / (b * c))\nw = 1 / (1 / a + 1 / b + 1 / c + 1 / d)\npooled = np.sum(w * log_or) / np.sum(w)\nwoolf_p = chi2.sf(np.sum(w * (log_or - pooled) ** 2), len(strata) - 1)\n\nprint(\"MH OR\", round(float(mh_or), 2), \"p\", round(float(p_value), 4))\nprint(\"strata agree? Woolf p\", round(float(woolf_p), 2))",
+        "r": "# Numbers written the way BioLang prints them (a whole float keeps \".0\")\nnum <- function(x) if (x == trunc(x)) sprintf(\"%.1f\", x) else format(x, digits = 15, scientific = FALSE)\n\nstrata <- list(c(12, 38, 5, 45), c(18, 32, 6, 44))\n# Each stratum as a 2x2 table: rows exposed/unexposed, columns ill/not ill\ntables <- array(unlist(lapply(strata, function(s) matrix(s, 2, byrow = TRUE))), c(2, 2, length(strata)))\nmh <- mantelhaen.test(tables)   # continuity-corrected, as BioLang\n\n# Woolf's test that the strata share one odds ratio\nm <- do.call(rbind, strata)\nlog_or <- log(m[, 1] * m[, 4] / (m[, 2] * m[, 3]))\nw <- 1 / rowSums(1 / m)\npooled <- sum(w * log_or) / sum(w)\nwoolf_p <- pchisq(sum(w * (log_or - pooled)^2), length(strata) - 1, lower.tail = FALSE)\n\ncat(\"MH OR\", num(round(unname(mh$estimate), 2)), \"p\", num(round(mh$p.value, 4)), \"\\n\")\ncat(\"strata agree? Woolf p\", num(round(woolf_p, 2)), \"\\n\")"
+      },
+      "values": {
+        "biolang": [],
+        "python": [],
+        "r": []
+      },
+      "vs_python": "PASS",
+      "vs_r": "PASS"
+    },
+    {
+      "id": "epidemiology-diagnostic-accuracy",
+      "page": "docs/builtins/epidemiology.html",
+      "file": "builtins-epidemiology.txt",
+      "code": {
+        "biolang": "let dx = diagnostic_accuracy(90, 15, 10, 185)\nprintln(\"sensitivity\", dx.sensitivity, \"specificity\", dx.specificity)\nprintln(\"PPV\", round(dx.ppv, 3), \"NPV\", round(dx.npv, 3), \"LR+\", round(dx.lr_pos, 1))",
+        "python": "tp, fp, fn, tn = 90, 15, 10, 185\nsensitivity = tp / (tp + fn)\nspecificity = tn / (tn + fp)\nppv = tp / (tp + fp)\nnpv = tn / (tn + fn)\nlr_pos = sensitivity / (1 - specificity)\nprint(\"sensitivity\", sensitivity, \"specificity\", specificity)\nprint(\"PPV\", round(ppv, 3), \"NPV\", round(npv, 3), \"LR+\", round(lr_pos, 1))",
+        "r": "# Numbers written the way BioLang prints them (a whole float keeps \".0\")\nnum <- function(x) if (x == trunc(x)) sprintf(\"%.1f\", x) else format(x, digits = 15, scientific = FALSE)\n\ntp <- 90; fp <- 15; fn <- 10; tn <- 185\nsensitivity <- tp / (tp + fn)\nspecificity <- tn / (tn + fp)\nppv <- tp / (tp + fp)\nnpv <- tn / (tn + fn)\nlr_pos <- sensitivity / (1 - specificity)\ncat(\"sensitivity\", num(sensitivity), \"specificity\", num(specificity), \"\\n\")\ncat(\"PPV\", num(round(ppv, 3)), \"NPV\", num(round(npv, 3)), \"LR+\", num(round(lr_pos, 1)), \"\\n\")"
+      },
+      "display": {
+        "python": "tp, fp, fn, tn = 90, 15, 10, 185\nsensitivity = tp / (tp + fn)\nspecificity = tn / (tn + fp)\nppv = tp / (tp + fp)\nnpv = tn / (tn + fn)\nlr_pos = sensitivity / (1 - specificity)\nprint(\"sensitivity\", sensitivity, \"specificity\", specificity)\nprint(\"PPV\", round(ppv, 3), \"NPV\", round(npv, 3), \"LR+\", round(lr_pos, 1))",
+        "r": "# Numbers written the way BioLang prints them (a whole float keeps \".0\")\nnum <- function(x) if (x == trunc(x)) sprintf(\"%.1f\", x) else format(x, digits = 15, scientific = FALSE)\n\ntp <- 90; fp <- 15; fn <- 10; tn <- 185\nsensitivity <- tp / (tp + fn)\nspecificity <- tn / (tn + fp)\nppv <- tp / (tp + fp)\nnpv <- tn / (tn + fn)\nlr_pos <- sensitivity / (1 - specificity)\ncat(\"sensitivity\", num(sensitivity), \"specificity\", num(specificity), \"\\n\")\ncat(\"PPV\", num(round(ppv, 3)), \"NPV\", num(round(npv, 3)), \"LR+\", num(round(lr_pos, 1)), \"\\n\")"
+      },
+      "values": {
+        "biolang": [],
+        "python": [],
+        "r": []
+      },
+      "vs_python": "PASS",
+      "vs_r": "PASS"
+    },
+    {
+      "id": "epidemiology-incidence-rate",
+      "page": "docs/builtins/epidemiology.html",
+      "file": "builtins-epidemiology.txt",
+      "code": {
+        "biolang": "let ir = incidence_rate(24, 3150.5, 1000)\nprintln(round(ir.rate, 2), \"per 1,000 person-years, 95% CI\", round(ir.ci_lower, 2), \"to\", round(ir.ci_upper, 2))",
+        "python": "from scipy.stats import chi2\n\nevents, person_time, per = 24, 3150.5, 1000\nrate = events / person_time * per\n# Exact Poisson interval for the count, from chi-squared quantiles\nci_lower = chi2.ppf(0.025, 2 * events) / 2 / person_time * per\nci_upper = chi2.ppf(0.975, 2 * (events + 1)) / 2 / person_time * per\nprint(round(rate, 2), \"per 1,000 person-years, 95% CI\", round(ci_lower, 2), \"to\", round(ci_upper, 2))",
+        "r": "# Numbers written the way BioLang prints them (a whole float keeps \".0\")\nnum <- function(x) if (x == trunc(x)) sprintf(\"%.1f\", x) else format(x, digits = 15, scientific = FALSE)\n\nevents <- 24; person_time <- 3150.5; per <- 1000\ntest <- poisson.test(events, person_time)   # exact Poisson interval\nrate <- unname(test$estimate) * per\nci <- test$conf.int * per\ncat(num(round(rate, 2)), \"per 1,000 person-years, 95% CI\", num(round(ci[1], 2)), \"to\", num(round(ci[2], 2)), \"\\n\")"
+      },
+      "display": {
+        "python": "from scipy.stats import chi2\n\nevents, person_time, per = 24, 3150.5, 1000\nrate = events / person_time * per\n# Exact Poisson interval for the count, from chi-squared quantiles\nci_lower = chi2.ppf(0.025, 2 * events) / 2 / person_time * per\nci_upper = chi2.ppf(0.975, 2 * (events + 1)) / 2 / person_time * per\nprint(round(rate, 2), \"per 1,000 person-years, 95% CI\", round(ci_lower, 2), \"to\", round(ci_upper, 2))",
+        "r": "# Numbers written the way BioLang prints them (a whole float keeps \".0\")\nnum <- function(x) if (x == trunc(x)) sprintf(\"%.1f\", x) else format(x, digits = 15, scientific = FALSE)\n\nevents <- 24; person_time <- 3150.5; per <- 1000\ntest <- poisson.test(events, person_time)   # exact Poisson interval\nrate <- unname(test$estimate) * per\nci <- test$conf.int * per\ncat(num(round(rate, 2)), \"per 1,000 person-years, 95% CI\", num(round(ci[1], 2)), \"to\", num(round(ci[2], 2)), \"\\n\")"
+      },
+      "values": {
+        "biolang": [],
+        "python": [],
+        "r": []
+      },
+      "vs_python": "PASS",
+      "vs_r": "PASS"
+    },
+    {
+      "id": "epidemiology-prevalence",
+      "page": "docs/builtins/epidemiology.html",
+      "file": "builtins-epidemiology.txt",
+      "code": {
+        "biolang": "let p = prevalence(42, 1200, 100)\nprintln(round(p.prevalence, 1), \"%, 95% CI\", round(p.ci_lower, 1), \"to\", round(p.ci_upper, 1))",
+        "python": "import math\nfrom scipy.stats import norm\n\ncases, total = 42, 1200\np = cases / total\n# Wilson score interval\nz = norm.ppf(0.975)\ncentre = (p + z ** 2 / (2 * total)) / (1 + z ** 2 / total)\nhalf = z / (1 + z ** 2 / total) * math.sqrt(p * (1 - p) / total + z ** 2 / (4 * total ** 2))\nprint(round(p * 100, 1), \"%, 95% CI\", round((centre - half) * 100, 1), \"to\", round((centre + half) * 100, 1))",
+        "r": "# Numbers written the way BioLang prints them (a whole float keeps \".0\")\nnum <- function(x) if (x == trunc(x)) sprintf(\"%.1f\", x) else format(x, digits = 15, scientific = FALSE)\n\ncases <- 42; total <- 1200\n# prop.test without continuity correction gives the Wilson score interval\nci <- prop.test(cases, total, correct = FALSE)$conf.int * 100\ncat(num(round(cases / total * 100, 1)), \"%, 95% CI\", num(round(ci[1], 1)), \"to\", num(round(ci[2], 1)), \"\\n\")"
+      },
+      "display": {
+        "python": "import math\nfrom scipy.stats import norm\n\ncases, total = 42, 1200\np = cases / total\n# Wilson score interval\nz = norm.ppf(0.975)\ncentre = (p + z ** 2 / (2 * total)) / (1 + z ** 2 / total)\nhalf = z / (1 + z ** 2 / total) * math.sqrt(p * (1 - p) / total + z ** 2 / (4 * total ** 2))\nprint(round(p * 100, 1), \"%, 95% CI\", round((centre - half) * 100, 1), \"to\", round((centre + half) * 100, 1))",
+        "r": "# Numbers written the way BioLang prints them (a whole float keeps \".0\")\nnum <- function(x) if (x == trunc(x)) sprintf(\"%.1f\", x) else format(x, digits = 15, scientific = FALSE)\n\ncases <- 42; total <- 1200\n# prop.test without continuity correction gives the Wilson score interval\nci <- prop.test(cases, total, correct = FALSE)$conf.int * 100\ncat(num(round(cases / total * 100, 1)), \"%, 95% CI\", num(round(ci[1], 1)), \"to\", num(round(ci[2], 1)), \"\\n\")"
+      },
+      "values": {
+        "biolang": [],
+        "python": [],
+        "r": []
+      },
+      "vs_python": "PASS",
+      "vs_r": "PASS"
+    },
+    {
+      "id": "epidemiology-age-standardize",
+      "page": "docs/builtins/epidemiology.html",
+      "file": "builtins-epidemiology.txt",
+      "code": {
+        "biolang": "let std = age_standardize([5, 20, 60], [10000, 8000, 4000], [30000, 25000, 15000], 100000)\nprintln(\"crude\", round(std.crude_rate, 1), \"standardised\", round(std.adj_rate, 1), \"per 100,000\")",
+        "python": "import numpy as np\n\ncases = np.array([5, 20, 60])\npop = np.array([10000, 8000, 4000])\nstd_pop = np.array([30000, 25000, 15000])\nper = 100000\ncrude = cases.sum() / pop.sum() * per\n# Direct standardisation: the age-specific rates weighted by the standard population\nadjusted = np.sum(std_pop / std_pop.sum() * cases / pop) * per\nprint(\"crude\", round(float(crude), 1), \"standardised\", round(float(adjusted), 1), \"per 100,000\")",
+        "r": "# Numbers written the way BioLang prints them (a whole float keeps \".0\")\nnum <- function(x) if (x == trunc(x)) sprintf(\"%.1f\", x) else format(x, digits = 15, scientific = FALSE)\n\ncases <- c(5, 20, 60)\npop <- c(10000, 8000, 4000)\nstd_pop <- c(30000, 25000, 15000)\nper <- 100000\ncrude <- sum(cases) / sum(pop) * per\n# Direct standardisation: the age-specific rates weighted by the standard population\nadjusted <- weighted.mean(cases / pop, std_pop) * per\ncat(\"crude\", num(round(crude, 1)), \"standardised\", num(round(adjusted, 1)), \"per 100,000\", \"\\n\")"
+      },
+      "display": {
+        "python": "import numpy as np\n\ncases = np.array([5, 20, 60])\npop = np.array([10000, 8000, 4000])\nstd_pop = np.array([30000, 25000, 15000])\nper = 100000\ncrude = cases.sum() / pop.sum() * per\n# Direct standardisation: the age-specific rates weighted by the standard population\nadjusted = np.sum(std_pop / std_pop.sum() * cases / pop) * per\nprint(\"crude\", round(float(crude), 1), \"standardised\", round(float(adjusted), 1), \"per 100,000\")",
+        "r": "# Numbers written the way BioLang prints them (a whole float keeps \".0\")\nnum <- function(x) if (x == trunc(x)) sprintf(\"%.1f\", x) else format(x, digits = 15, scientific = FALSE)\n\ncases <- c(5, 20, 60)\npop <- c(10000, 8000, 4000)\nstd_pop <- c(30000, 25000, 15000)\nper <- 100000\ncrude <- sum(cases) / sum(pop) * per\n# Direct standardisation: the age-specific rates weighted by the standard population\nadjusted <- weighted.mean(cases / pop, std_pop) * per\ncat(\"crude\", num(round(crude, 1)), \"standardised\", num(round(adjusted, 1)), \"per 100,000\", \"\\n\")"
+      },
+      "values": {
+        "biolang": [],
+        "python": [],
+        "r": []
+      },
+      "vs_python": "PASS",
+      "vs_r": "PASS"
+    },
+    {
+      "id": "epidemiology-survey-mean",
+      "page": "docs/builtins/epidemiology.html",
+      "file": "builtins-epidemiology.txt",
+      "code": {
+        "biolang": "let m = survey_mean([3.2, 4.1, 5.0, 2.8], [1.5, 2.0, 1.0, 0.5])\nprintln(\"weighted mean\", m.mean, \"SE\", round(m.se, 3))",
+        "python": "import numpy as np\n\nvalues = np.array([3.2, 4.1, 5.0, 2.8])\nweights = np.array([1.5, 2.0, 1.0, 0.5])\nmean = float(np.dot(values, weights) / weights.sum())\n# Linearisation SE of the weighted (Hajek) mean, weights only, as survey::svymean\n# with ids = ~1\nn = len(values)\nu = weights * (values - mean) / weights.sum()\nse = np.sqrt(n / (n - 1) * np.sum(u ** 2))\nprint(\"weighted mean\", mean, \"SE\", round(float(se), 3))",
+        "r": "# Numbers written the way BioLang prints them (a whole float keeps \".0\")\nnum <- function(x) if (x == trunc(x)) sprintf(\"%.1f\", x) else format(x, digits = 15, scientific = FALSE)\n\nvalues <- c(3.2, 4.1, 5.0, 2.8)\nweights <- c(1.5, 2.0, 1.0, 0.5)\nmean_w <- weighted.mean(values, weights)\n# Linearisation SE of the weighted (Hajek) mean, weights only, as survey::svymean\n# with ids = ~1\nn <- length(values)\nu <- weights * (values - mean_w) / sum(weights)\nse <- sqrt(n / (n - 1) * sum(u^2))\ncat(\"weighted mean\", num(mean_w), \"SE\", num(round(se, 3)), \"\\n\")"
+      },
+      "display": {
+        "python": "import numpy as np\n\nvalues = np.array([3.2, 4.1, 5.0, 2.8])\nweights = np.array([1.5, 2.0, 1.0, 0.5])\nmean = float(np.dot(values, weights) / weights.sum())\n# Linearisation SE of the weighted (Hajek) mean, weights only, as survey::svymean\n# with ids = ~1\nn = len(values)\nu = weights * (values - mean) / weights.sum()\nse = np.sqrt(n / (n - 1) * np.sum(u ** 2))\nprint(\"weighted mean\", mean, \"SE\", round(float(se), 3))",
+        "r": "# Numbers written the way BioLang prints them (a whole float keeps \".0\")\nnum <- function(x) if (x == trunc(x)) sprintf(\"%.1f\", x) else format(x, digits = 15, scientific = FALSE)\n\nvalues <- c(3.2, 4.1, 5.0, 2.8)\nweights <- c(1.5, 2.0, 1.0, 0.5)\nmean_w <- weighted.mean(values, weights)\n# Linearisation SE of the weighted (Hajek) mean, weights only, as survey::svymean\n# with ids = ~1\nn <- length(values)\nu <- weights * (values - mean_w) / sum(weights)\nse <- sqrt(n / (n - 1) * sum(u^2))\ncat(\"weighted mean\", num(mean_w), \"SE\", num(round(se, 3)), \"\\n\")"
+      },
+      "values": {
+        "biolang": [],
+        "python": [],
+        "r": []
+      },
+      "vs_python": "PASS",
+      "vs_r": "PASS"
+    },
+    {
+      "id": "epidemiology-survey-prop",
+      "page": "docs/builtins/epidemiology.html",
+      "file": "builtins-epidemiology.txt",
+      "code": {
+        "biolang": "let share = survey_prop([1, 0, 1, 1, 0], [2.0, 1.0, 1.5, 1.0, 0.5])\nprintln(\"weighted proportion\", share.proportion)",
+        "python": "import numpy as np\n\nhas_it = np.array([1, 0, 1, 1, 0])\nweights = np.array([2.0, 1.0, 1.5, 1.0, 0.5])\nprint(\"weighted proportion\", float(np.average(has_it, weights=weights)))",
+        "r": "# Numbers written the way BioLang prints them (a whole float keeps \".0\")\nnum <- function(x) if (x == trunc(x)) sprintf(\"%.1f\", x) else format(x, digits = 15, scientific = FALSE)\n\nhas_it <- c(1, 0, 1, 1, 0)\nweights <- c(2.0, 1.0, 1.5, 1.0, 0.5)\ncat(\"weighted proportion\", num(weighted.mean(has_it, weights)), \"\\n\")"
+      },
+      "display": {
+        "python": "import numpy as np\n\nhas_it = np.array([1, 0, 1, 1, 0])\nweights = np.array([2.0, 1.0, 1.5, 1.0, 0.5])\nprint(\"weighted proportion\", float(np.average(has_it, weights=weights)))",
+        "r": "# Numbers written the way BioLang prints them (a whole float keeps \".0\")\nnum <- function(x) if (x == trunc(x)) sprintf(\"%.1f\", x) else format(x, digits = 15, scientific = FALSE)\n\nhas_it <- c(1, 0, 1, 1, 0)\nweights <- c(2.0, 1.0, 1.5, 1.0, 0.5)\ncat(\"weighted proportion\", num(weighted.mean(has_it, weights)), \"\\n\")"
+      },
+      "values": {
+        "biolang": [],
+        "python": [],
+        "r": []
+      },
+      "vs_python": "PASS",
+      "vs_r": "PASS"
+    },
+    {
+      "id": "epidemiology-epi-week",
+      "page": "docs/builtins/epidemiology.html",
+      "file": "builtins-epidemiology.txt",
+      "code": {
+        "biolang": "println(epi_week(\"2025-12-29\"))\nprintln(epi_week(\"2025-12-29\", \"mmwr\").label)",
+        "python": "from datetime import date, timedelta\n\n\ndef epi_week(day, system=\"iso\"):\n    \"\"\"Year and week of a date. iso weeks start on Monday, mmwr weeks on Sunday;\n    week 1 is the first week with four or more days in the new year.\"\"\"\n    d = date.fromisoformat(day)\n    if system == \"iso\":\n        year, week, _ = d.isocalendar()\n        start = d - timedelta(days=d.weekday())\n    else:\n        start = d - timedelta(days=(d.weekday() + 1) % 7)\n        year = (start + timedelta(days=3)).year\n        jan4 = date(year, 1, 4)\n        week1 = jan4 - timedelta(days=(jan4.weekday() + 1) % 7)\n        week = (start - week1).days // 7 + 1\n    return {\"year\": year, \"week\": week, \"start\": start.isoformat(), \"label\": f\"{year}-W{week:02d}\"}\n\n\nprint(epi_week(\"2025-12-29\"))\nprint(epi_week(\"2025-12-29\", \"mmwr\")[\"label\"])",
+        "r": "# Year and week of a date. iso weeks start on Monday, mmwr weeks on Sunday;\n# week 1 is the first week with four or more days in the new year.\nepi_week <- function(day, system = \"iso\") {\n  d <- as.Date(day)\n  if (system == \"iso\") {\n    year <- as.integer(format(d, \"%G\"))\n    week <- as.integer(format(d, \"%V\"))\n    start <- d - (as.integer(format(d, \"%u\")) - 1)\n  } else {\n    start <- d - as.integer(format(d, \"%w\"))\n    year <- as.integer(format(start + 3, \"%Y\"))\n    jan4 <- as.Date(sprintf(\"%d-01-04\", year))\n    week1 <- jan4 - as.integer(format(jan4, \"%w\"))\n    week <- as.integer(start - week1) %/% 7 + 1\n  }\n  list(year = year, week = week, start = format(start), label = sprintf(\"%d-W%02d\", year, week))\n}\n\nprint(epi_week(\"2025-12-29\"))\nprint(epi_week(\"2025-12-29\", \"mmwr\")$label)"
+      },
+      "display": {
+        "python": "from datetime import date, timedelta\n\n\ndef epi_week(day, system=\"iso\"):\n    \"\"\"Year and week of a date. iso weeks start on Monday, mmwr weeks on Sunday;\n    week 1 is the first week with four or more days in the new year.\"\"\"\n    d = date.fromisoformat(day)\n    if system == \"iso\":\n        year, week, _ = d.isocalendar()\n        start = d - timedelta(days=d.weekday())\n    else:\n        start = d - timedelta(days=(d.weekday() + 1) % 7)\n        year = (start + timedelta(days=3)).year\n        jan4 = date(year, 1, 4)\n        week1 = jan4 - timedelta(days=(jan4.weekday() + 1) % 7)\n        week = (start - week1).days // 7 + 1\n    return {\"year\": year, \"week\": week, \"start\": start.isoformat(), \"label\": f\"{year}-W{week:02d}\"}\n\n\nprint(epi_week(\"2025-12-29\"))\nprint(epi_week(\"2025-12-29\", \"mmwr\")[\"label\"])",
+        "r": "# Year and week of a date. iso weeks start on Monday, mmwr weeks on Sunday;\n# week 1 is the first week with four or more days in the new year.\nepi_week <- function(day, system = \"iso\") {\n  d <- as.Date(day)\n  if (system == \"iso\") {\n    year <- as.integer(format(d, \"%G\"))\n    week <- as.integer(format(d, \"%V\"))\n    start <- d - (as.integer(format(d, \"%u\")) - 1)\n  } else {\n    start <- d - as.integer(format(d, \"%w\"))\n    year <- as.integer(format(start + 3, \"%Y\"))\n    jan4 <- as.Date(sprintf(\"%d-01-04\", year))\n    week1 <- jan4 - as.integer(format(jan4, \"%w\"))\n    week <- as.integer(start - week1) %/% 7 + 1\n  }\n  list(year = year, week = week, start = format(start), label = sprintf(\"%d-W%02d\", year, week))\n}\n\nprint(epi_week(\"2025-12-29\"))\nprint(epi_week(\"2025-12-29\", \"mmwr\")$label)"
+      },
+      "values": {
+        "biolang": [
+          {
+            "year": 2026,
+            "week": 1,
+            "start": "2025-12-29",
+            "label": "2026-W01"
+          },
+          "2025-W53"
+        ],
+        "python": [
+          {
+            "year": 2026,
+            "week": 1,
+            "start": "2025-12-29",
+            "label": "2026-W01"
+          },
+          "2025-W53"
+        ],
+        "r": [
+          {
+            "year": 2026,
+            "week": 1,
+            "start": "2025-12-29",
+            "label": "2026-W01"
+          },
+          "2025-W53"
+        ]
+      },
+      "vs_python": "PASS",
+      "vs_r": "PASS"
+    },
+    {
+      "id": "epidemiology-age-group",
+      "page": "docs/builtins/epidemiology.html",
+      "file": "builtins-epidemiology.txt",
+      "code": {
+        "biolang": "println(age_group([3, 17, 44, 70], [0, 5, 15, 45, 65]))",
+        "python": "import bisect\n\n\ndef age_group(ages, lower_bounds):\n    \"\"\"Band of each age from the lower bounds: [0, 5, 15] gives 0-4, 5-14, 15+.\"\"\"\n    labels = [f\"{lo}-{hi - 1}\" for lo, hi in zip(lower_bounds, lower_bounds[1:])]\n    labels.append(f\"{lower_bounds[-1]}+\")\n    return [labels[bisect.bisect_right(lower_bounds, age) - 1] if age >= lower_bounds[0] else None\n            for age in ages]\n\n\nprint(age_group([3, 17, 44, 70], [0, 5, 15, 45, 65]))",
+        "r": "bounds <- c(0, 5, 15, 45, 65)\nlabels <- c(paste0(head(bounds, -1), \"-\", tail(bounds, -1) - 1), paste0(tail(bounds, 1), \"+\"))\nprint(cut(c(3, 17, 44, 70), c(bounds, Inf), labels = labels, right = FALSE))"
+      },
+      "display": {
+        "python": "import bisect\n\n\ndef age_group(ages, lower_bounds):\n    \"\"\"Band of each age from the lower bounds: [0, 5, 15] gives 0-4, 5-14, 15+.\"\"\"\n    labels = [f\"{lo}-{hi - 1}\" for lo, hi in zip(lower_bounds, lower_bounds[1:])]\n    labels.append(f\"{lower_bounds[-1]}+\")\n    return [labels[bisect.bisect_right(lower_bounds, age) - 1] if age >= lower_bounds[0] else None\n            for age in ages]\n\n\nprint(age_group([3, 17, 44, 70], [0, 5, 15, 45, 65]))",
+        "r": "bounds <- c(0, 5, 15, 45, 65)\nlabels <- c(paste0(head(bounds, -1), \"-\", tail(bounds, -1) - 1), paste0(tail(bounds, 1), \"+\"))\nprint(cut(c(3, 17, 44, 70), c(bounds, Inf), labels = labels, right = FALSE))"
+      },
+      "values": {
+        "biolang": [
+          [
+            "0-4",
+            "15-44",
+            "15-44",
+            "65+"
+          ]
+        ],
+        "python": [
+          [
+            "0-4",
+            "15-44",
+            "15-44",
+            "65+"
+          ]
+        ],
+        "r": [
+          [
+            "0-4",
+            "15-44",
+            "15-44",
+            "65+"
+          ]
+        ]
+      },
+      "vs_python": "PASS",
+      "vs_r": "PASS"
+    },
+    {
       "id": "stats-mean-coverage",
       "page": "docs/builtins/math-stats.html",
       "file": "builtins-math-stats.txt",
@@ -2383,6 +2923,951 @@
         ],
         "r": [
           0.0009279875510157
+        ]
+      },
+      "vs_python": "PASS",
+      "vs_r": "PASS"
+    },
+    {
+      "id": "string-split-sam-fields",
+      "page": "docs/builtins/string.html",
+      "file": "builtins-string.txt",
+      "code": {
+        "biolang": "split(\"A,T,C,G\", \",\")     # [\"A\", \"T\", \"C\", \"G\"]\nsplit(\"ATCG\", \"\")          # [\"A\", \"T\", \"C\", \"G\"]\nsplit(\"chr1:1000-2000\", \":\") # [\"chr1\", \"1000-2000\"]\n\n# Parse SAM fields\nlet sam_line = \"read1\\t0\\tchr1\\t100\\t60\\t50M\\t*\\t0\\t0\\tATCG\\tFFFF\"\nlet fields = split(sam_line, \"\\t\")\nprintln(\"RNAME:\", fields[2])   # RNAME: chr1",
+        "python": "\"A,T,C,G\".split(\",\")\nlist(\"ATCG\")   # Python's split() refuses an empty separator; list() splits into letters\n\"chr1:1000-2000\".split(\":\")\n\n# Parse SAM fields\nsam_line = \"read1\\t0\\tchr1\\t100\\t60\\t50M\\t*\\t0\\t0\\tATCG\\tFFFF\"\nfields = sam_line.split(\"\\t\")\nprint(\"RNAME:\", fields[2])   # counted from 0, as in BioLang",
+        "r": "bases <- strsplit(\"A,T,C,G\", \",\", fixed = TRUE)[[1]]\nletters_split <- strsplit(\"ATCG\", \"\")[[1]]\nparts <- strsplit(\"chr1:1000-2000\", \":\", fixed = TRUE)[[1]]\n\n# Parse SAM fields\nsam_line <- \"read1\\t0\\tchr1\\t100\\t60\\t50M\\t*\\t0\\t0\\tATCG\\tFFFF\"\nfields <- strsplit(sam_line, \"\\t\", fixed = TRUE)[[1]]\ncat(\"RNAME:\", fields[3], \"\\n\")   # R counts from 1, so BioLang's fields[2] is fields[3]"
+      },
+      "display": {
+        "python": "\"A,T,C,G\".split(\",\")\nlist(\"ATCG\")   # Python's split() refuses an empty separator; list() splits into letters\n\"chr1:1000-2000\".split(\":\")\n\n# Parse SAM fields\nsam_line = \"read1\\t0\\tchr1\\t100\\t60\\t50M\\t*\\t0\\t0\\tATCG\\tFFFF\"\nfields = sam_line.split(\"\\t\")\nprint(\"RNAME:\", fields[2])   # counted from 0, as in BioLang",
+        "r": "bases <- strsplit(\"A,T,C,G\", \",\", fixed = TRUE)[[1]]\nletters_split <- strsplit(\"ATCG\", \"\")[[1]]\nparts <- strsplit(\"chr1:1000-2000\", \":\", fixed = TRUE)[[1]]\n\n# Parse SAM fields\nsam_line <- \"read1\\t0\\tchr1\\t100\\t60\\t50M\\t*\\t0\\t0\\tATCG\\tFFFF\"\nfields <- strsplit(sam_line, \"\\t\", fixed = TRUE)[[1]]\ncat(\"RNAME:\", fields[3], \"\\n\")   # R counts from 1, so BioLang's fields[2] is fields[3]"
+      },
+      "values": {
+        "biolang": [],
+        "python": [],
+        "r": []
+      },
+      "vs_python": "PASS",
+      "vs_r": "PASS"
+    },
+    {
+      "id": "string-pad-columns",
+      "page": "docs/builtins/string.html",
+      "file": "builtins-string.txt",
+      "code": {
+        "biolang": "pad_left(\"42\", 5, \"0\")    # \"00042\"\npad_right(\"BRCA1\", 10, \" \")    # \"BRCA1     \"\n\n# Align output columns\nlet genes = [\"TP53\", \"BRCA1\", \"EGFR\"]\nlet pvals = [0.001, 0.05, 0.003]\nlet lines = zip(genes, pvals) |> map(|pair| {\n  pad_right(pair[0], 8, \" \") + str(pair[1])\n})\nprintln(join(lines, \"\\n\"))",
+        "python": "\"42\".rjust(5, \"0\")\n\"BRCA1\".ljust(10, \" \")\n\n# Align output columns\ngenes = [\"TP53\", \"BRCA1\", \"EGFR\"]\npvals = [0.001, 0.05, 0.003]\nlines = [gene.ljust(8, \" \") + str(p) for gene, p in zip(genes, pvals)]\nprint(\"\\n\".join(lines))",
+        "r": "pad_left <- function(s, width, fill) paste0(strrep(fill, max(0, width - nchar(s))), s)\npad_right <- function(s, width, fill) paste0(s, strrep(fill, pmax(0, width - nchar(s))))\nzeros <- pad_left(\"42\", 5, \"0\")\nspaced <- pad_right(\"BRCA1\", 10, \" \")\n\n# Align output columns\ngenes <- c(\"TP53\", \"BRCA1\", \"EGFR\")\npvals <- c(0.001, 0.05, 0.003)\nlines <- paste0(pad_right(genes, 8, \" \"), as.character(pvals))\nprint(paste(lines, collapse = \"\\n\"))"
+      },
+      "display": {
+        "python": "\"42\".rjust(5, \"0\")\n\"BRCA1\".ljust(10, \" \")\n\n# Align output columns\ngenes = [\"TP53\", \"BRCA1\", \"EGFR\"]\npvals = [0.001, 0.05, 0.003]\nlines = [gene.ljust(8, \" \") + str(p) for gene, p in zip(genes, pvals)]\nprint(\"\\n\".join(lines))",
+        "r": "pad_left <- function(s, width, fill) paste0(strrep(fill, max(0, width - nchar(s))), s)\npad_right <- function(s, width, fill) paste0(s, strrep(fill, pmax(0, width - nchar(s))))\nzeros <- pad_left(\"42\", 5, \"0\")\nspaced <- pad_right(\"BRCA1\", 10, \" \")\n\n# Align output columns\ngenes <- c(\"TP53\", \"BRCA1\", \"EGFR\")\npvals <- c(0.001, 0.05, 0.003)\nlines <- paste0(pad_right(genes, 8, \" \"), as.character(pvals))\nprint(paste(lines, collapse = \"\\n\"))"
+      },
+      "values": {
+        "biolang": [
+          "TP53    0.001\nBRCA1   0.05\nEGFR    0.003"
+        ],
+        "python": [
+          "TP53    0.001\nBRCA1   0.05\nEGFR    0.003"
+        ],
+        "r": [
+          "TP53    0.001\nBRCA1   0.05\nEGFR    0.003"
+        ]
+      },
+      "vs_python": "PASS",
+      "vs_r": "PASS"
+    },
+    {
+      "id": "tables-read-csv-shape",
+      "page": "docs/builtins/tables.html",
+      "file": "builtins-tables.txt",
+      "code": {
+        "biolang": "let de = read_csv(\"data/expression.csv\")\nprintln(\"Rows:\", nrow(de), \"Cols:\", ncol(de))\nprintln(\"Columns:\", colnames(de))\nde |> head(5)   # preview first 5 rows",
+        "python": "import csv\n\nwith open(\"data/expression.csv\", newline=\"\") as fh:\n    de = list(csv.DictReader(fh))\ncolumns = list(de[0].keys())\nprint(\"Rows:\", len(de), \"Cols:\", len(columns))\nprint(\"Columns:\", \"[\" + \", \".join(columns) + \"]\")\npreview = de[:5]   # preview first 5 rows",
+        "r": "de <- read.csv(\"data/expression.csv\")\ncat(\"Rows:\", nrow(de), \"Cols:\", ncol(de), \"\\n\")\ncat(\"Columns:\", paste0(\"[\", paste(colnames(de), collapse = \", \"), \"]\"), \"\\n\")\npreview <- head(de, 5)   # preview first 5 rows"
+      },
+      "display": {
+        "python": "# The example files, from biolang.dev, unless they are already here.\nimport os, urllib.request\nos.makedirs(\"data\", exist_ok=True)\nfor name in [\"expression.csv\"]:\n    if not os.path.exists(f\"data/{name}\"):\n        request = urllib.request.Request(f\"https://biolang.dev/books/data/{name}\", headers={\"User-Agent\": \"biolang-docs\"})\n        with urllib.request.urlopen(request) as response, open(f\"data/{name}\", \"wb\") as out:\n            out.write(response.read())\n\nimport csv\n\nwith open(\"data/expression.csv\", newline=\"\") as fh:\n    de = list(csv.DictReader(fh))\ncolumns = list(de[0].keys())\nprint(\"Rows:\", len(de), \"Cols:\", len(columns))\nprint(\"Columns:\", \"[\" + \", \".join(columns) + \"]\")\npreview = de[:5]   # preview first 5 rows",
+        "r": "# The example files, from biolang.dev, unless they are already here.\ndir.create(\"data\", showWarnings = FALSE)\nfor (name in c(\"expression.csv\")) {\n  if (!file.exists(file.path(\"data\", name))) {\n    download.file(paste0(\"https://biolang.dev/books/data/\", name), file.path(\"data\", name), mode = \"wb\", quiet = TRUE)\n  }\n}\n\nde <- read.csv(\"data/expression.csv\")\ncat(\"Rows:\", nrow(de), \"Cols:\", ncol(de), \"\\n\")\ncat(\"Columns:\", paste0(\"[\", paste(colnames(de), collapse = \", \"), \"]\"), \"\\n\")\npreview <- head(de, 5)   # preview first 5 rows"
+      },
+      "values": {
+        "biolang": [],
+        "python": [],
+        "r": []
+      },
+      "vs_python": "PASS",
+      "vs_r": "PASS"
+    },
+    {
+      "id": "textops-lines-count",
+      "page": "docs/builtins/text-ops.html",
+      "file": "builtins-text-ops.txt",
+      "code": {
+        "biolang": "let text = \"chr1\\t100\\t200\\nchr2\\t300\\t400\\nchr3\\t500\\t600\"\nlet rows = lines(text)\nprintln(\"Rows:\", len(rows))   # 3",
+        "python": "text = \"chr1\\t100\\t200\\nchr2\\t300\\t400\\nchr3\\t500\\t600\"\nrows = text.splitlines()\nprint(\"Rows:\", len(rows))",
+        "r": "text <- \"chr1\\t100\\t200\\nchr2\\t300\\t400\\nchr3\\t500\\t600\"\nrows <- strsplit(text, \"\\n\", fixed = TRUE)[[1]]\ncat(\"Rows:\", length(rows), \"\\n\")"
+      },
+      "display": {
+        "python": "text = \"chr1\\t100\\t200\\nchr2\\t300\\t400\\nchr3\\t500\\t600\"\nrows = text.splitlines()\nprint(\"Rows:\", len(rows))",
+        "r": "text <- \"chr1\\t100\\t200\\nchr2\\t300\\t400\\nchr3\\t500\\t600\"\nrows <- strsplit(text, \"\\n\", fixed = TRUE)[[1]]\ncat(\"Rows:\", length(rows), \"\\n\")"
+      },
+      "values": {
+        "biolang": [],
+        "python": [],
+        "r": []
+      },
+      "vs_python": "PASS",
+      "vs_r": "PASS"
+    },
+    {
+      "id": "textops-cut-fields",
+      "page": "docs/builtins/text-ops.html",
+      "file": "builtins-text-ops.txt",
+      "code": {
+        "biolang": "# Extract chrom and end columns from a BED line\nlet bed_line = \"chr1\\t1000\\t2000\\tpeak_1\\t500\"\nlet result = cut(bed_line, \"\\t\", [0, 2]) |> first() |> join(\"\\t\")\nprintln(result)   # \"chr1\\t2000\"\n\n# Extract sample names from a header\nlet header = \"chrom,start,end,sample_A,sample_B\"\nlet samples = cut(header, \",\", [3, 4]) |> first() |> join(\",\")\nprintln(samples)  # \"sample_A,sample_B\"",
+        "python": "def cut(text, sep, fields):\n    \"\"\"The chosen fields (counted from 0) of each line, as BioLang's cut() gives them.\"\"\"\n    return [[line.split(sep)[i] for i in fields] for line in text.split(\"\\n\")]\n\n\n# Extract chrom and end columns from a BED line\nbed_line = \"chr1\\t1000\\t2000\\tpeak_1\\t500\"\nresult = \"\\t\".join(cut(bed_line, \"\\t\", [0, 2])[0])\nprint(result)\n\n# Extract sample names from a header\nheader = \"chrom,start,end,sample_A,sample_B\"\nsamples = \",\".join(cut(header, \",\", [3, 4])[0])\nprint(samples)",
+        "r": "cut_fields <- function(text, sep, fields) {\n  # The chosen fields of each line; BioLang counts them from 0, R from 1\n  lapply(strsplit(strsplit(text, \"\\n\", fixed = TRUE)[[1]], sep, fixed = TRUE),\n         function(f) f[fields + 1])\n}\n\n# Extract chrom and end columns from a BED line\nbed_line <- \"chr1\\t1000\\t2000\\tpeak_1\\t500\"\nresult <- paste(cut_fields(bed_line, \"\\t\", c(0, 2))[[1]], collapse = \"\\t\")\nprint(result)\n\n# Extract sample names from a header\nheader <- \"chrom,start,end,sample_A,sample_B\"\nsamples <- paste(cut_fields(header, \",\", c(3, 4))[[1]], collapse = \",\")\nprint(samples)"
+      },
+      "display": {
+        "python": "def cut(text, sep, fields):\n    \"\"\"The chosen fields (counted from 0) of each line, as BioLang's cut() gives them.\"\"\"\n    return [[line.split(sep)[i] for i in fields] for line in text.split(\"\\n\")]\n\n\n# Extract chrom and end columns from a BED line\nbed_line = \"chr1\\t1000\\t2000\\tpeak_1\\t500\"\nresult = \"\\t\".join(cut(bed_line, \"\\t\", [0, 2])[0])\nprint(result)\n\n# Extract sample names from a header\nheader = \"chrom,start,end,sample_A,sample_B\"\nsamples = \",\".join(cut(header, \",\", [3, 4])[0])\nprint(samples)",
+        "r": "cut_fields <- function(text, sep, fields) {\n  # The chosen fields of each line; BioLang counts them from 0, R from 1\n  lapply(strsplit(strsplit(text, \"\\n\", fixed = TRUE)[[1]], sep, fixed = TRUE),\n         function(f) f[fields + 1])\n}\n\n# Extract chrom and end columns from a BED line\nbed_line <- \"chr1\\t1000\\t2000\\tpeak_1\\t500\"\nresult <- paste(cut_fields(bed_line, \"\\t\", c(0, 2))[[1]], collapse = \"\\t\")\nprint(result)\n\n# Extract sample names from a header\nheader <- \"chrom,start,end,sample_A,sample_B\"\nsamples <- paste(cut_fields(header, \",\", c(3, 4))[[1]], collapse = \",\")\nprint(samples)"
+      },
+      "values": {
+        "biolang": [
+          "chr1\t2000",
+          "sample_A,sample_B"
+        ],
+        "python": [
+          "chr1\t2000",
+          "sample_A,sample_B"
+        ],
+        "r": [
+          "chr1\t2000",
+          "sample_A,sample_B"
+        ]
+      },
+      "vs_python": "PASS",
+      "vs_r": "PASS"
+    },
+    {
+      "id": "patterns-inspect-mid-pipeline",
+      "page": "docs/cookbook/patterns.html",
+      "file": "cookbook-patterns.txt",
+      "code": {
+        "biolang": "# Use each to inspect data mid-pipeline\nlet n_pass = 0\n\nlet variants = read_vcf(\"data/variants.vcf\")\n  |> filter(|v| v.filter == \"PASS\")\n  |> collect\n\neach(variants, |v| { n_pass = n_pass + 1 })\nprintln(f\"Total PASS variants: {n_pass}\")\n\n# Filter to SNPs and write\nlet snps = filter(variants, |v| len(v.ref) == 1 && len(v.alt) == 1)\nwrite_vcf(snps, \"snps.vcf\")",
+        "python": "# Read the VCF records, keeping the PASS ones\nheader, variants = [], []\nwith open(\"data/variants.vcf\") as handle:\n    for line in handle:\n        if line.startswith(\"#\"):\n            header.append(line)\n            continue\n        chrom, pos, vid, ref, alt, qual, filt = line.rstrip(\"\\n\").split(\"\\t\")[:7]\n        if filt == \"PASS\":\n            variants.append({\"line\": line, \"ref\": ref, \"alt\": alt})\n\nn_pass = 0\nfor v in variants:\n    n_pass += 1\nprint(f\"Total PASS variants: {n_pass}\")\n\n# Filter to SNPs and write\nsnps = [v for v in variants if len(v[\"ref\"]) == 1 and len(v[\"alt\"]) == 1]\nwith open(\"snps.vcf\", \"w\") as out:\n    out.writelines(header + [v[\"line\"] for v in snps])",
+        "r": "suppressPackageStartupMessages(library(VariantAnnotation))\n\nvcf <- readVcf(\"data/variants.vcf\")\nvariants <- vcf[fixed(vcf)$FILTER == \"PASS\"]\n\nn_pass <- 0\nfor (i in seq_len(nrow(variants))) n_pass <- n_pass + 1\nprint(sprintf(\"Total PASS variants: %d\", n_pass))\n\n# Filter to SNPs (one base in REF and ALT) and write\nsnps <- variants[isSNV(variants)]\nwriteVcf(snps, \"snps.vcf\")"
+      },
+      "display": {
+        "python": "# The example files, from biolang.dev, unless they are already here.\nimport os, urllib.request\nos.makedirs(\"data\", exist_ok=True)\nfor name in [\"variants.vcf\"]:\n    if not os.path.exists(f\"data/{name}\"):\n        request = urllib.request.Request(f\"https://biolang.dev/books/data/{name}\", headers={\"User-Agent\": \"biolang-docs\"})\n        with urllib.request.urlopen(request) as response, open(f\"data/{name}\", \"wb\") as out:\n            out.write(response.read())\n\n# Read the VCF records, keeping the PASS ones\nheader, variants = [], []\nwith open(\"data/variants.vcf\") as handle:\n    for line in handle:\n        if line.startswith(\"#\"):\n            header.append(line)\n            continue\n        chrom, pos, vid, ref, alt, qual, filt = line.rstrip(\"\\n\").split(\"\\t\")[:7]\n        if filt == \"PASS\":\n            variants.append({\"line\": line, \"ref\": ref, \"alt\": alt})\n\nn_pass = 0\nfor v in variants:\n    n_pass += 1\nprint(f\"Total PASS variants: {n_pass}\")\n\n# Filter to SNPs and write\nsnps = [v for v in variants if len(v[\"ref\"]) == 1 and len(v[\"alt\"]) == 1]\nwith open(\"snps.vcf\", \"w\") as out:\n    out.writelines(header + [v[\"line\"] for v in snps])",
+        "r": "# The example files, from biolang.dev, unless they are already here.\ndir.create(\"data\", showWarnings = FALSE)\nfor (name in c(\"variants.vcf\")) {\n  if (!file.exists(file.path(\"data\", name))) {\n    download.file(paste0(\"https://biolang.dev/books/data/\", name), file.path(\"data\", name), mode = \"wb\", quiet = TRUE)\n  }\n}\n\nsuppressPackageStartupMessages(library(VariantAnnotation))\n\nvcf <- readVcf(\"data/variants.vcf\")\nvariants <- vcf[fixed(vcf)$FILTER == \"PASS\"]\n\nn_pass <- 0\nfor (i in seq_len(nrow(variants))) n_pass <- n_pass + 1\nprint(sprintf(\"Total PASS variants: %d\", n_pass))\n\n# Filter to SNPs (one base in REF and ALT) and write\nsnps <- variants[isSNV(variants)]\nwriteVcf(snps, \"snps.vcf\")"
+      },
+      "values": {
+        "biolang": [
+          "Total PASS variants: 5"
+        ],
+        "python": [
+          "Total PASS variants: 5"
+        ],
+        "r": [
+          "Total PASS variants: 5"
+        ]
+      },
+      "vs_python": "PASS",
+      "vs_r": "PASS"
+    },
+    {
+      "id": "patterns-config-defaults",
+      "page": "docs/cookbook/patterns.html",
+      "file": "cookbook-patterns.txt",
+      "code": {
+        "biolang": "# Load configuration from JSON with sensible defaults\nlet defaults = {\n  min_quality: 30,\n  min_length: 50,\n  max_n_fraction: 0.1,\n  adapter: \"AGATCGGAAGAG\",\n  threads: 4,\n  output_dir: \"results\"\n}\n\nlet config = if file_exists(\"config.json\") {\n  let user_config = read_json(\"config.json\")\n  merge(defaults, user_config)  # User values override defaults\n} else {\n  defaults\n}\n\nprintln(\"Configuration:\")\nfor key in keys(config) {\n  println(f\"  {key}: {config[key]}\")\n}\n\n# Use config values\nmkdir(config.output_dir)\nread_fastq(\"data/reads.fastq\")\n  |> filter(|r| mean_phred(r.quality) >= config.min_quality)\n  |> filter(|r| len(r.seq) >= config.min_length)\n  |> write_fastq(f\"{config.output_dir}/filtered.fq.gz\")",
+        "python": "import gzip\nimport json\nimport os\n\nfrom Bio import SeqIO\n\ndefaults = {\n    \"min_quality\": 30,\n    \"min_length\": 50,\n    \"max_n_fraction\": 0.1,\n    \"adapter\": \"AGATCGGAAGAG\",\n    \"threads\": 4,\n    \"output_dir\": \"results\",\n}\n\nif os.path.exists(\"config.json\"):\n    with open(\"config.json\") as handle:\n        config = {**defaults, **json.load(handle)}  # User values override defaults\nelse:\n    config = defaults\n\n# BioLang lists a record's keys in alphabetical order\nprint(\"Configuration:\")\nfor key in sorted(config):\n    print(f\"  {key}: {config[key]}\")\n\n# Use config values\nos.makedirs(config[\"output_dir\"], exist_ok=True)\nreads = SeqIO.parse(\"data/reads.fastq\", \"fastq\")\nkept = (r for r in reads\n        if sum(r.letter_annotations[\"phred_quality\"]) / len(r) >= config[\"min_quality\"]\n        and len(r) >= config[\"min_length\"])\nwith gzip.open(os.path.join(config[\"output_dir\"], \"filtered.fq.gz\"), \"wt\") as out:\n    SeqIO.write(kept, out, \"fastq\")",
+        "r": "library(Biostrings)\n\ndefaults <- list(\n  min_quality = 30,\n  min_length = 50,\n  max_n_fraction = 0.1,\n  adapter = \"AGATCGGAAGAG\",\n  threads = 4,\n  output_dir = \"results\"\n)\n\nconfig <- if (file.exists(\"config.json\")) {\n  modifyList(defaults, jsonlite::read_json(\"config.json\"))  # User values override defaults\n} else {\n  defaults\n}\n\n# BioLang lists a record's keys in alphabetical order\nprint(\"Configuration:\")\nfor (key in sort(names(config))) {\n  cat(sprintf(\"  %s: %s\\n\", key, format(config[[key]])))\n}\n\n# Use config values\ndir.create(config$output_dir, showWarnings = FALSE)\nreads <- readQualityScaledDNAStringSet(\"data/reads.fastq\")\nmean_q <- sapply(as(quality(reads), \"IntegerList\"), mean)\nkept <- reads[mean_q >= config$min_quality & width(reads) >= config$min_length]\nwriteQualityScaledXStringSet(kept, file.path(config$output_dir, \"filtered.fq.gz\"), compress = TRUE)"
+      },
+      "display": {
+        "python": "# The example files, from biolang.dev, unless they are already here.\nimport os, urllib.request\nos.makedirs(\"data\", exist_ok=True)\nfor name in [\"reads.fastq\"]:\n    if not os.path.exists(f\"data/{name}\"):\n        request = urllib.request.Request(f\"https://biolang.dev/books/data/{name}\", headers={\"User-Agent\": \"biolang-docs\"})\n        with urllib.request.urlopen(request) as response, open(f\"data/{name}\", \"wb\") as out:\n            out.write(response.read())\n\nimport gzip\nimport json\nimport os\n\nfrom Bio import SeqIO\n\ndefaults = {\n    \"min_quality\": 30,\n    \"min_length\": 50,\n    \"max_n_fraction\": 0.1,\n    \"adapter\": \"AGATCGGAAGAG\",\n    \"threads\": 4,\n    \"output_dir\": \"results\",\n}\n\nif os.path.exists(\"config.json\"):\n    with open(\"config.json\") as handle:\n        config = {**defaults, **json.load(handle)}  # User values override defaults\nelse:\n    config = defaults\n\n# BioLang lists a record's keys in alphabetical order\nprint(\"Configuration:\")\nfor key in sorted(config):\n    print(f\"  {key}: {config[key]}\")\n\n# Use config values\nos.makedirs(config[\"output_dir\"], exist_ok=True)\nreads = SeqIO.parse(\"data/reads.fastq\", \"fastq\")\nkept = (r for r in reads\n        if sum(r.letter_annotations[\"phred_quality\"]) / len(r) >= config[\"min_quality\"]\n        and len(r) >= config[\"min_length\"])\nwith gzip.open(os.path.join(config[\"output_dir\"], \"filtered.fq.gz\"), \"wt\") as out:\n    SeqIO.write(kept, out, \"fastq\")",
+        "r": "# The example files, from biolang.dev, unless they are already here.\ndir.create(\"data\", showWarnings = FALSE)\nfor (name in c(\"reads.fastq\")) {\n  if (!file.exists(file.path(\"data\", name))) {\n    download.file(paste0(\"https://biolang.dev/books/data/\", name), file.path(\"data\", name), mode = \"wb\", quiet = TRUE)\n  }\n}\n\nlibrary(Biostrings)\n\ndefaults <- list(\n  min_quality = 30,\n  min_length = 50,\n  max_n_fraction = 0.1,\n  adapter = \"AGATCGGAAGAG\",\n  threads = 4,\n  output_dir = \"results\"\n)\n\nconfig <- if (file.exists(\"config.json\")) {\n  modifyList(defaults, jsonlite::read_json(\"config.json\"))  # User values override defaults\n} else {\n  defaults\n}\n\n# BioLang lists a record's keys in alphabetical order\nprint(\"Configuration:\")\nfor (key in sort(names(config))) {\n  cat(sprintf(\"  %s: %s\\n\", key, format(config[[key]])))\n}\n\n# Use config values\ndir.create(config$output_dir, showWarnings = FALSE)\nreads <- readQualityScaledDNAStringSet(\"data/reads.fastq\")\nmean_q <- sapply(as(quality(reads), \"IntegerList\"), mean)\nkept <- reads[mean_q >= config$min_quality & width(reads) >= config$min_length]\nwriteQualityScaledXStringSet(kept, file.path(config$output_dir, \"filtered.fq.gz\"), compress = TRUE)"
+      },
+      "values": {
+        "biolang": [
+          "Configuration:"
+        ],
+        "python": [
+          "Configuration:"
+        ],
+        "r": [
+          "Configuration:"
+        ]
+      },
+      "vs_python": "PASS",
+      "vs_r": "PASS"
+    },
+    {
+      "id": "patterns-config-records",
+      "page": "docs/cookbook/patterns.html",
+      "file": "cookbook-patterns.txt",
+      "code": {
+        "biolang": "# Build analysis configurations using records\nlet analysis = {\n  r1: \"sample_R1.fq.gz\",\n  r2: \"sample_R2.fq.gz\",\n  reference: \"/refs/GRCh38.fa\",\n  output_dir: \"results/sample_001\",\n  dedup: true,\n  min_mapq: 30,\n  threads: 8\n}\n\n# Use the config in processing\nmkdir(analysis.output_dir)\nprintln(f\"Analysis configured for: {analysis.output_dir}\")",
+        "python": "import os\n\nanalysis = {\n    \"r1\": \"sample_R1.fq.gz\",\n    \"r2\": \"sample_R2.fq.gz\",\n    \"reference\": \"/refs/GRCh38.fa\",\n    \"output_dir\": \"results/sample_001\",\n    \"dedup\": True,\n    \"min_mapq\": 30,\n    \"threads\": 8,\n}\n\n# Use the config in processing\nos.makedirs(analysis[\"output_dir\"], exist_ok=True)\nprint(f\"Analysis configured for: {analysis['output_dir']}\")",
+        "r": "analysis <- list(\n  r1 = \"sample_R1.fq.gz\",\n  r2 = \"sample_R2.fq.gz\",\n  reference = \"/refs/GRCh38.fa\",\n  output_dir = \"results/sample_001\",\n  dedup = TRUE,\n  min_mapq = 30,\n  threads = 8\n)\n\n# Use the config in processing\ndir.create(analysis$output_dir, recursive = TRUE, showWarnings = FALSE)\nprint(sprintf(\"Analysis configured for: %s\", analysis$output_dir))"
+      },
+      "display": {
+        "python": "import os\n\nanalysis = {\n    \"r1\": \"sample_R1.fq.gz\",\n    \"r2\": \"sample_R2.fq.gz\",\n    \"reference\": \"/refs/GRCh38.fa\",\n    \"output_dir\": \"results/sample_001\",\n    \"dedup\": True,\n    \"min_mapq\": 30,\n    \"threads\": 8,\n}\n\n# Use the config in processing\nos.makedirs(analysis[\"output_dir\"], exist_ok=True)\nprint(f\"Analysis configured for: {analysis['output_dir']}\")",
+        "r": "analysis <- list(\n  r1 = \"sample_R1.fq.gz\",\n  r2 = \"sample_R2.fq.gz\",\n  reference = \"/refs/GRCh38.fa\",\n  output_dir = \"results/sample_001\",\n  dedup = TRUE,\n  min_mapq = 30,\n  threads = 8\n)\n\n# Use the config in processing\ndir.create(analysis$output_dir, recursive = TRUE, showWarnings = FALSE)\nprint(sprintf(\"Analysis configured for: %s\", analysis$output_dir))"
+      },
+      "values": {
+        "biolang": [
+          "Analysis configured for: results/sample_001"
+        ],
+        "python": [
+          "Analysis configured for: results/sample_001"
+        ],
+        "r": [
+          "Analysis configured for: results/sample_001"
+        ]
+      },
+      "vs_python": "PASS",
+      "vs_r": "PASS"
+    },
+    {
+      "id": "performance-streaming-stats",
+      "page": "docs/cookbook/performance.html",
+      "file": "cookbook-performance.txt",
+      "code": {
+        "biolang": "# Compute stats in a single streaming pass using reduce\nlet lengths = read_fastq(\"data/reads.fastq\")\n  |> map(|r| len(r.seq))\n  |> collect\n\nprintln(f\"Read count: {len(lengths)}\")\nprintln(f\"Mean length: {round(mean(lengths), 1)}\")\nprintln(f\"Min: {min(lengths)}, Max: {max(lengths)}\")\n\n# Multiple aggregations in a single pass using reduce\nlet result = read_fastq(\"data/reads.fastq\")\n  |> to_records()\n  |> reduce({ total: 0, gc_sum: 0.0, n: 0 }, |acc, r| {\n    {\n      total: acc.total + len(r.seq),\n      gc_sum: acc.gc_sum + (gc_content(r.seq) ?? 0.0),\n      n: acc.n + 1\n    }\n  })\n\nprintln(f\"Total bases: {result.total}\")\nprintln(f\"Mean GC: {round(result.gc_sum / result.n, 3)}\")",
+        "python": "from Bio import SeqIO\nfrom Bio.SeqUtils import gc_fraction\n\nlengths = [len(r.seq) for r in SeqIO.parse(\"data/reads.fastq\", \"fastq\")]\n\nprint(f\"Read count: {len(lengths)}\")\nprint(f\"Mean length: {round(sum(lengths) / len(lengths), 1)}\")\nprint(f\"Min: {min(lengths)}, Max: {max(lengths)}\")\n\n# Several totals in one pass over the reads\ntotal = gc_sum = n = 0\nfor r in SeqIO.parse(\"data/reads.fastq\", \"fastq\"):\n    total += len(r.seq)\n    gc_sum += gc_fraction(r.seq)\n    n += 1\n\nprint(f\"Total bases: {total}\")\nprint(f\"Mean GC: {round(gc_sum / n, 3)}\")",
+        "r": "library(Biostrings)\n\n# Numbers written the way BioLang prints them (a whole float keeps \".0\")\nnum <- function(x) if (x == trunc(x)) sprintf(\"%.1f\", x) else format(x, digits = 15)\n\nreads <- readDNAStringSet(\"data/reads.fastq\", format = \"fastq\")\nlengths <- width(reads)\n\nprint(sprintf(\"Read count: %d\", length(lengths)))\nprint(sprintf(\"Mean length: %s\", num(round(mean(lengths), 1))))\nprint(sprintf(\"Min: %d, Max: %d\", min(lengths), max(lengths)))\n\ntotal <- sum(lengths)\ngc <- letterFrequency(reads, \"GC\", as.prob = TRUE)[, 1]\n\nprint(sprintf(\"Total bases: %d\", total))\nprint(sprintf(\"Mean GC: %s\", num(round(mean(gc), 3))))"
+      },
+      "display": {
+        "python": "# The example files, from biolang.dev, unless they are already here.\nimport os, urllib.request\nos.makedirs(\"data\", exist_ok=True)\nfor name in [\"reads.fastq\"]:\n    if not os.path.exists(f\"data/{name}\"):\n        request = urllib.request.Request(f\"https://biolang.dev/books/data/{name}\", headers={\"User-Agent\": \"biolang-docs\"})\n        with urllib.request.urlopen(request) as response, open(f\"data/{name}\", \"wb\") as out:\n            out.write(response.read())\n\nfrom Bio import SeqIO\nfrom Bio.SeqUtils import gc_fraction\n\nlengths = [len(r.seq) for r in SeqIO.parse(\"data/reads.fastq\", \"fastq\")]\n\nprint(f\"Read count: {len(lengths)}\")\nprint(f\"Mean length: {round(sum(lengths) / len(lengths), 1)}\")\nprint(f\"Min: {min(lengths)}, Max: {max(lengths)}\")\n\n# Several totals in one pass over the reads\ntotal = gc_sum = n = 0\nfor r in SeqIO.parse(\"data/reads.fastq\", \"fastq\"):\n    total += len(r.seq)\n    gc_sum += gc_fraction(r.seq)\n    n += 1\n\nprint(f\"Total bases: {total}\")\nprint(f\"Mean GC: {round(gc_sum / n, 3)}\")",
+        "r": "# The example files, from biolang.dev, unless they are already here.\ndir.create(\"data\", showWarnings = FALSE)\nfor (name in c(\"reads.fastq\")) {\n  if (!file.exists(file.path(\"data\", name))) {\n    download.file(paste0(\"https://biolang.dev/books/data/\", name), file.path(\"data\", name), mode = \"wb\", quiet = TRUE)\n  }\n}\n\nlibrary(Biostrings)\n\n# Numbers written the way BioLang prints them (a whole float keeps \".0\")\nnum <- function(x) if (x == trunc(x)) sprintf(\"%.1f\", x) else format(x, digits = 15)\n\nreads <- readDNAStringSet(\"data/reads.fastq\", format = \"fastq\")\nlengths <- width(reads)\n\nprint(sprintf(\"Read count: %d\", length(lengths)))\nprint(sprintf(\"Mean length: %s\", num(round(mean(lengths), 1))))\nprint(sprintf(\"Min: %d, Max: %d\", min(lengths), max(lengths)))\n\ntotal <- sum(lengths)\ngc <- letterFrequency(reads, \"GC\", as.prob = TRUE)[, 1]\n\nprint(sprintf(\"Total bases: %d\", total))\nprint(sprintf(\"Mean GC: %s\", num(round(mean(gc), 3))))"
+      },
+      "values": {
+        "biolang": [
+          "Read count: 40",
+          "Mean length: 60.0",
+          "Min: 60, Max: 60",
+          "Total bases: 2400",
+          "Mean GC: 0.494"
+        ],
+        "python": [
+          "Read count: 40",
+          "Mean length: 60.0",
+          "Min: 60, Max: 60",
+          "Total bases: 2400",
+          "Mean GC: 0.494"
+        ],
+        "r": [
+          "Read count: 40",
+          "Mean length: 60.0",
+          "Min: 60, Max: 60",
+          "Total bases: 2400",
+          "Mean GC: 0.494"
+        ]
+      },
+      "vs_python": "PASS",
+      "vs_r": "PASS"
+    },
+    {
+      "id": "performance-genome-memory",
+      "page": "docs/cookbook/performance.html",
+      "file": "cookbook-performance.txt",
+      "code": {
+        "biolang": "# Reading a whole genome into memory is sometimes necessary\n# but be aware of the cost (~3 GB for human genome)\n\n# Option 1: Stream and process without full load\nread_fasta(\"data/sequences.fasta\")\n  |> each(|record| {\n    let gc = gc_content(record.seq)\n    println(f\"{record.id}: GC={round(gc, 3)}\")\n  })\n\n# Option 2: Load only what you need\nlet seqs = read_fasta(\"data/sequences.fasta\")\n  |> filter(|r| r.id == \"chr1\")\n  |> collect\n\n# Option 3: Process in chunks to limit memory\nread_fasta(\"data/sequences.fasta\")\n  |> chunk(100)\n  |> each(|batch| {\n    println(f\"Processing batch of {len(batch)} sequences\")\n  })",
+        "python": "from Bio import SeqIO\nfrom Bio.SeqUtils import gc_fraction\n\n# Option 1: Stream and process without full load\nfor record in SeqIO.parse(\"data/sequences.fasta\", \"fasta\"):\n    gc = gc_fraction(record.seq)\n    print(f\"{record.id}: GC={round(gc, 3)}\")\n\n# Option 2: Load only what you need\nseqs = [r for r in SeqIO.parse(\"data/sequences.fasta\", \"fasta\") if r.id == \"chr1\"]\n\n# Option 3: Process in chunks to limit memory\nrecords = list(SeqIO.parse(\"data/sequences.fasta\", \"fasta\"))\nfor start in range(0, len(records), 100):\n    batch = records[start:start + 100]\n    print(f\"Processing batch of {len(batch)} sequences\")",
+        "r": "library(Biostrings)\n\n# Option 1: Read the sequences and report each one's GC content\nseqs <- readDNAStringSet(\"data/sequences.fasta\")\nids <- sub(\" .*\", \"\", names(seqs))   # the id is the first word of the header\ngc <- letterFrequency(seqs, \"GC\", as.prob = TRUE)[, 1]\nfor (i in seq_along(seqs)) cat(sprintf(\"%s: GC=%s\\n\", ids[i], format(round(gc[i], 3))))\n\n# Option 2: Keep only what you need\nchr1 <- seqs[ids == \"chr1\"]\n\n# Option 3: Process in chunks to limit memory\nfor (batch in split(seq_along(seqs), ceiling(seq_along(seqs) / 100))) {\n  cat(sprintf(\"Processing batch of %d sequences\\n\", length(batch)))\n}"
+      },
+      "display": {
+        "python": "# The example files, from biolang.dev, unless they are already here.\nimport os, urllib.request\nos.makedirs(\"data\", exist_ok=True)\nfor name in [\"sequences.fasta\"]:\n    if not os.path.exists(f\"data/{name}\"):\n        request = urllib.request.Request(f\"https://biolang.dev/books/data/{name}\", headers={\"User-Agent\": \"biolang-docs\"})\n        with urllib.request.urlopen(request) as response, open(f\"data/{name}\", \"wb\") as out:\n            out.write(response.read())\n\nfrom Bio import SeqIO\nfrom Bio.SeqUtils import gc_fraction\n\n# Option 1: Stream and process without full load\nfor record in SeqIO.parse(\"data/sequences.fasta\", \"fasta\"):\n    gc = gc_fraction(record.seq)\n    print(f\"{record.id}: GC={round(gc, 3)}\")\n\n# Option 2: Load only what you need\nseqs = [r for r in SeqIO.parse(\"data/sequences.fasta\", \"fasta\") if r.id == \"chr1\"]\n\n# Option 3: Process in chunks to limit memory\nrecords = list(SeqIO.parse(\"data/sequences.fasta\", \"fasta\"))\nfor start in range(0, len(records), 100):\n    batch = records[start:start + 100]\n    print(f\"Processing batch of {len(batch)} sequences\")",
+        "r": "# The example files, from biolang.dev, unless they are already here.\ndir.create(\"data\", showWarnings = FALSE)\nfor (name in c(\"sequences.fasta\")) {\n  if (!file.exists(file.path(\"data\", name))) {\n    download.file(paste0(\"https://biolang.dev/books/data/\", name), file.path(\"data\", name), mode = \"wb\", quiet = TRUE)\n  }\n}\n\nlibrary(Biostrings)\n\n# Option 1: Read the sequences and report each one's GC content\nseqs <- readDNAStringSet(\"data/sequences.fasta\")\nids <- sub(\" .*\", \"\", names(seqs))   # the id is the first word of the header\ngc <- letterFrequency(seqs, \"GC\", as.prob = TRUE)[, 1]\nfor (i in seq_along(seqs)) cat(sprintf(\"%s: GC=%s\\n\", ids[i], format(round(gc[i], 3))))\n\n# Option 2: Keep only what you need\nchr1 <- seqs[ids == \"chr1\"]\n\n# Option 3: Process in chunks to limit memory\nfor (batch in split(seq_along(seqs), ceiling(seq_along(seqs) / 100))) {\n  cat(sprintf(\"Processing batch of %d sequences\\n\", length(batch)))\n}"
+      },
+      "values": {
+        "biolang": [],
+        "python": [],
+        "r": []
+      },
+      "vs_python": "PASS",
+      "vs_r": "PASS"
+    },
+    {
+      "id": "enrichment-de-genes",
+      "page": "docs/tutorials/enrichment.html",
+      "file": "tutorials-enrichment.txt",
+      "code": {
+        "biolang": "# Upregulated genes from a differential expression analysis\nlet de_genes = [\n  \"TP53\", \"CDKN1A\", \"BAX\", \"GADD45A\", \"MDM2\",\n  \"CCND1\", \"CDK4\", \"RB1\", \"E2F1\", \"BRCA1\",\n  \"CHEK2\", \"ATM\", \"ATR\", \"RAD51\", \"XRCC5\"\n]\nprintln(f\"DE genes: {len(de_genes)}\")",
+        "python": "# Upregulated genes from a differential expression analysis\nde_genes = [\n    \"TP53\", \"CDKN1A\", \"BAX\", \"GADD45A\", \"MDM2\",\n    \"CCND1\", \"CDK4\", \"RB1\", \"E2F1\", \"BRCA1\",\n    \"CHEK2\", \"ATM\", \"ATR\", \"RAD51\", \"XRCC5\",\n]\nprint(f\"DE genes: {len(de_genes)}\")",
+        "r": "# Upregulated genes from a differential expression analysis\nde_genes <- c(\n  \"TP53\", \"CDKN1A\", \"BAX\", \"GADD45A\", \"MDM2\",\n  \"CCND1\", \"CDK4\", \"RB1\", \"E2F1\", \"BRCA1\",\n  \"CHEK2\", \"ATM\", \"ATR\", \"RAD51\", \"XRCC5\"\n)\nprint(paste0(\"DE genes: \", length(de_genes)))"
+      },
+      "display": {
+        "python": "# Upregulated genes from a differential expression analysis\nde_genes = [\n    \"TP53\", \"CDKN1A\", \"BAX\", \"GADD45A\", \"MDM2\",\n    \"CCND1\", \"CDK4\", \"RB1\", \"E2F1\", \"BRCA1\",\n    \"CHEK2\", \"ATM\", \"ATR\", \"RAD51\", \"XRCC5\",\n]\nprint(f\"DE genes: {len(de_genes)}\")",
+        "r": "# Upregulated genes from a differential expression analysis\nde_genes <- c(\n  \"TP53\", \"CDKN1A\", \"BAX\", \"GADD45A\", \"MDM2\",\n  \"CCND1\", \"CDK4\", \"RB1\", \"E2F1\", \"BRCA1\",\n  \"CHEK2\", \"ATM\", \"ATR\", \"RAD51\", \"XRCC5\"\n)\nprint(paste0(\"DE genes: \", length(de_genes)))"
+      },
+      "values": {
+        "biolang": [
+          "DE genes: 15"
+        ],
+        "python": [
+          "DE genes: 15"
+        ],
+        "r": [
+          "DE genes: 15"
+        ]
+      },
+      "vs_python": "PASS",
+      "vs_r": "PASS"
+    },
+    {
+      "id": "enrichment-bh-correction",
+      "page": "docs/tutorials/enrichment.html",
+      "file": "tutorials-enrichment.txt",
+      "code": {
+        "biolang": "# Manual BH correction\nlet raw_pvalues = [0.001, 0.013, 0.039, 0.052, 0.11, 0.23, 0.45]\nlet adjusted = p_adjust(raw_pvalues, \"bh\")\nprintln(\"Raw \u2192 Adjusted:\")\nrange(0, len(raw_pvalues)) |> each(|i| {\n  println(f\"  {raw_pvalues[i]} \u2192 {adjusted[i]}\")\n})",
+        "python": "from scipy.stats import false_discovery_control\n\n# Manual BH correction (false_discovery_control is Benjamini-Hochberg by default)\nraw_pvalues = [0.001, 0.013, 0.039, 0.052, 0.11, 0.23, 0.45]\nadjusted = false_discovery_control(raw_pvalues).tolist()\nprint(\"Raw \u2192 Adjusted:\")\nfor raw, adj in zip(raw_pvalues, adjusted):\n    print(f\"  {raw} \u2192 {adj}\")",
+        "r": "# Manual BH correction\nraw_pvalues <- c(0.001, 0.013, 0.039, 0.052, 0.11, 0.23, 0.45)\nadjusted <- p.adjust(raw_pvalues, method = \"BH\")\n\n# The shortest decimal that reads back as the same number, as BioLang prints it\nshortest <- function(x) {\n  for (d in 1:17) {\n    s <- sprintf(\"%.*g\", d, x)\n    if (as.numeric(s) == x) return(s)\n  }\n  sprintf(\"%.17g\", x)\n}\nprint(\"Raw \\u2192 Adjusted:\")\nfor (i in seq_along(raw_pvalues)) {\n  cat(\"  \", shortest(raw_pvalues[i]), \" \\u2192 \", shortest(adjusted[i]), \"\\n\", sep = \"\")\n}"
+      },
+      "display": {
+        "python": "from scipy.stats import false_discovery_control\n\n# Manual BH correction (false_discovery_control is Benjamini-Hochberg by default)\nraw_pvalues = [0.001, 0.013, 0.039, 0.052, 0.11, 0.23, 0.45]\nadjusted = false_discovery_control(raw_pvalues).tolist()\nprint(\"Raw \u2192 Adjusted:\")\nfor raw, adj in zip(raw_pvalues, adjusted):\n    print(f\"  {raw} \u2192 {adj}\")",
+        "r": "# Manual BH correction\nraw_pvalues <- c(0.001, 0.013, 0.039, 0.052, 0.11, 0.23, 0.45)\nadjusted <- p.adjust(raw_pvalues, method = \"BH\")\n\n# The shortest decimal that reads back as the same number, as BioLang prints it\nshortest <- function(x) {\n  for (d in 1:17) {\n    s <- sprintf(\"%.*g\", d, x)\n    if (as.numeric(s) == x) return(s)\n  }\n  sprintf(\"%.17g\", x)\n}\nprint(\"Raw \\u2192 Adjusted:\")\nfor (i in seq_along(raw_pvalues)) {\n  cat(\"  \", shortest(raw_pvalues[i]), \" \\u2192 \", shortest(adjusted[i]), \"\\n\", sep = \"\")\n}"
+      },
+      "values": {
+        "biolang": [
+          "Raw \u2192 Adjusted:"
+        ],
+        "python": [
+          "Raw \u2192 Adjusted:"
+        ],
+        "r": [
+          "Raw \u2192 Adjusted:"
+        ]
+      },
+      "vs_python": "PASS",
+      "vs_r": "PASS"
+    },
+    {
+      "id": "fastq-pipeline-filter-reads",
+      "page": "docs/tutorials/fastq-pipeline.html",
+      "file": "tutorials-fastq-pipeline.txt",
+      "code": {
+        "biolang": "# filter_reads(input_path, output_path, options)\nlet result = filter_reads(\n  \"data/reads.fastq\",\n  \"data/reads.filtered.fastq\",\n  {\n    min_quality: 20,\n    min_len: 50,\n    max_n: 5,\n    complexity: 0.3\n  }\n)\n\nprintln(f\"Passed filters: {result.passed} of {result.total} reads\")\nlet clean = read_fastq(\"data/reads.filtered.fastq\")",
+        "python": "import math\nimport os\nfrom collections import Counter\n\nfrom Bio import SeqIO\n\n\ndef dinucleotide_entropy(seq):\n    \"\"\"Shannon entropy of the dinucleotides, over log2(16) = 4, so 0..1.\"\"\"\n    if len(seq) < 2:\n        return 0.0\n    total = len(seq) - 1\n    pairs = Counter(seq[i:i + 2] for i in range(total))\n    entropy = -sum(n / total * math.log2(n / total) for n in pairs.values())\n    return min(entropy / 4.0, 1.0)\n\n\ndef filter_reads(path, output, min_quality=20, min_len=36, max_len=500, max_n=5, complexity=0.3):\n    \"\"\"Keep reads by length, N count, mean Phred quality and complexity.\"\"\"\n    total = 0\n    kept = []\n    for read in SeqIO.parse(path, \"fastq\"):\n        total += 1\n        seq = str(read.seq)\n        qual = read.letter_annotations[\"phred_quality\"]\n        if not min_len <= len(seq) <= max_len:\n            continue\n        if seq.upper().count(\"N\") > max_n:\n            continue\n        if sum(qual) / len(qual) < min_quality:\n            continue\n        if dinucleotide_entropy(seq) < complexity:\n            continue\n        kept.append(read)\n    SeqIO.write(kept, output, \"fastq\")\n    return {\"total\": total, \"passed\": len(kept)}\n\n\nresult = filter_reads(\n    \"data/reads.fastq\",\n    os.path.join(\"data\", \"reads.filtered.fastq\"),\n    min_quality=20,\n    min_len=50,\n    max_n=5,\n    complexity=0.3,\n)\n\nprint(f\"Passed filters: {result['passed']} of {result['total']} reads\")\nclean = list(SeqIO.parse(os.path.join(\"data\", \"reads.filtered.fastq\"), \"fastq\"))",
+        "r": "library(Biostrings)\n\n# Shannon entropy of the dinucleotides, over log2(16) = 4, so 0..1.\n# Every pair is counted, N included, so this does not use dinucleotideFrequency().\ndinucleotide_entropy <- function(seq) {\n  n <- nchar(seq)\n  if (n < 2) return(0)\n  p <- as.numeric(table(substring(seq, 1:(n - 1), 2:n))) / (n - 1)\n  min(-sum(p * log2(p)) / 4, 1)\n}\n\n# Keep reads by length, N count, mean Phred quality and complexity.\nfilter_reads <- function(path, output, min_quality = 20, min_len = 36, max_len = 500,\n                         max_n = 5, complexity = 0.3) {\n  reads <- readQualityScaledDNAStringSet(path)\n  mean_q <- mean(as(quality(reads), \"IntegerList\"))\n  n_count <- as.numeric(letterFrequency(reads, \"N\"))\n  entropy <- vapply(as.character(reads), dinucleotide_entropy, numeric(1))\n  keep <- width(reads) >= min_len & width(reads) <= max_len & n_count <= max_n &\n    mean_q >= min_quality & entropy >= complexity\n  writeQualityScaledXStringSet(reads[keep], output)\n  list(total = length(reads), passed = sum(keep))\n}\n\nresult <- filter_reads(\n  \"data/reads.fastq\",\n  file.path(\"data\", \"reads.filtered.fastq\"),\n  min_quality = 20,\n  min_len = 50,\n  max_n = 5,\n  complexity = 0.3\n)\n\nprint(paste0(\"Passed filters: \", result$passed, \" of \", result$total, \" reads\"))\nclean <- readQualityScaledDNAStringSet(file.path(\"data\", \"reads.filtered.fastq\"))"
+      },
+      "display": {
+        "python": "# The example files, from biolang.dev, unless they are already here.\nimport os, urllib.request\nos.makedirs(\"data\", exist_ok=True)\nfor name in [\"reads.fastq\"]:\n    if not os.path.exists(f\"data/{name}\"):\n        request = urllib.request.Request(f\"https://biolang.dev/books/data/{name}\", headers={\"User-Agent\": \"biolang-docs\"})\n        with urllib.request.urlopen(request) as response, open(f\"data/{name}\", \"wb\") as out:\n            out.write(response.read())\n\nimport math\nimport os\nfrom collections import Counter\n\nfrom Bio import SeqIO\n\n\ndef dinucleotide_entropy(seq):\n    \"\"\"Shannon entropy of the dinucleotides, over log2(16) = 4, so 0..1.\"\"\"\n    if len(seq) < 2:\n        return 0.0\n    total = len(seq) - 1\n    pairs = Counter(seq[i:i + 2] for i in range(total))\n    entropy = -sum(n / total * math.log2(n / total) for n in pairs.values())\n    return min(entropy / 4.0, 1.0)\n\n\ndef filter_reads(path, output, min_quality=20, min_len=36, max_len=500, max_n=5, complexity=0.3):\n    \"\"\"Keep reads by length, N count, mean Phred quality and complexity.\"\"\"\n    total = 0\n    kept = []\n    for read in SeqIO.parse(path, \"fastq\"):\n        total += 1\n        seq = str(read.seq)\n        qual = read.letter_annotations[\"phred_quality\"]\n        if not min_len <= len(seq) <= max_len:\n            continue\n        if seq.upper().count(\"N\") > max_n:\n            continue\n        if sum(qual) / len(qual) < min_quality:\n            continue\n        if dinucleotide_entropy(seq) < complexity:\n            continue\n        kept.append(read)\n    SeqIO.write(kept, output, \"fastq\")\n    return {\"total\": total, \"passed\": len(kept)}\n\n\nresult = filter_reads(\n    \"data/reads.fastq\",\n    os.path.join(\"data\", \"reads.filtered.fastq\"),\n    min_quality=20,\n    min_len=50,\n    max_n=5,\n    complexity=0.3,\n)\n\nprint(f\"Passed filters: {result['passed']} of {result['total']} reads\")\nclean = list(SeqIO.parse(os.path.join(\"data\", \"reads.filtered.fastq\"), \"fastq\"))",
+        "r": "# The example files, from biolang.dev, unless they are already here.\ndir.create(\"data\", showWarnings = FALSE)\nfor (name in c(\"reads.fastq\")) {\n  if (!file.exists(file.path(\"data\", name))) {\n    download.file(paste0(\"https://biolang.dev/books/data/\", name), file.path(\"data\", name), mode = \"wb\", quiet = TRUE)\n  }\n}\n\nlibrary(Biostrings)\n\n# Shannon entropy of the dinucleotides, over log2(16) = 4, so 0..1.\n# Every pair is counted, N included, so this does not use dinucleotideFrequency().\ndinucleotide_entropy <- function(seq) {\n  n <- nchar(seq)\n  if (n < 2) return(0)\n  p <- as.numeric(table(substring(seq, 1:(n - 1), 2:n))) / (n - 1)\n  min(-sum(p * log2(p)) / 4, 1)\n}\n\n# Keep reads by length, N count, mean Phred quality and complexity.\nfilter_reads <- function(path, output, min_quality = 20, min_len = 36, max_len = 500,\n                         max_n = 5, complexity = 0.3) {\n  reads <- readQualityScaledDNAStringSet(path)\n  mean_q <- mean(as(quality(reads), \"IntegerList\"))\n  n_count <- as.numeric(letterFrequency(reads, \"N\"))\n  entropy <- vapply(as.character(reads), dinucleotide_entropy, numeric(1))\n  keep <- width(reads) >= min_len & width(reads) <= max_len & n_count <= max_n &\n    mean_q >= min_quality & entropy >= complexity\n  writeQualityScaledXStringSet(reads[keep], output)\n  list(total = length(reads), passed = sum(keep))\n}\n\nresult <- filter_reads(\n  \"data/reads.fastq\",\n  file.path(\"data\", \"reads.filtered.fastq\"),\n  min_quality = 20,\n  min_len = 50,\n  max_n = 5,\n  complexity = 0.3\n)\n\nprint(paste0(\"Passed filters: \", result$passed, \" of \", result$total, \" reads\"))\nclean <- readQualityScaledDNAStringSet(file.path(\"data\", \"reads.filtered.fastq\"))"
+      },
+      "values": {
+        "biolang": [
+          "Passed filters: 40 of 40 reads"
+        ],
+        "python": [
+          "Passed filters: 40 of 40 reads"
+        ],
+        "r": [
+          "Passed filters: 40 of 40 reads"
+        ]
+      },
+      "vs_python": "PASS",
+      "vs_r": "PASS"
+    },
+    {
+      "id": "fastq-pipeline-trim",
+      "page": "docs/tutorials/fastq-pipeline.html",
+      "file": "tutorials-fastq-pipeline.txt",
+      "code": {
+        "biolang": "# trim_quality(input_path, output_path, threshold) trims the 3' end\nlet trim_result = trim_quality(\n  \"data/reads.fastq\",\n  \"data/reads.trimmed.fastq\",\n  20\n)\nlet trimmed_list = read_fastq(trim_result.output)\nprintln(f\"After trimming: {trim_result.passed_reads} reads\")\n\n# Compare stats before and after\nlet raw_stats = read_stats(\"data/reads.fastq\")\nlet trim_stats = read_stats(trim_result.output)\nprintln(f\"Mean length before: {round(raw_stats.length.mean, 1)}\")\nprintln(f\"Mean length after:  {round(trim_stats.length.mean, 1)}\")\n\n# Sliding-window trimming can also enforce a minimum length\nlet window_result = trim_reads(\n  \"data/reads.fastq\",\n  \"data/reads.window-trimmed.fastq\",\n  {quality: 20, min_len: 30, window: 4, cut_front: true, cut_tail: true}\n)\nprintln(f\"After window trimming: {window_result.passed_reads} reads\")",
+        "python": "import os\n\nfrom Bio import SeqIO\n\n\ndef trim_quality(path, output, threshold):\n    \"\"\"Cut each read's 3' end back to the last base with quality >= threshold.\"\"\"\n    kept = []\n    for read in SeqIO.parse(path, \"fastq\"):\n        qual = read.letter_annotations[\"phred_quality\"]\n        end = len(qual)\n        while end > 0 and qual[end - 1] < threshold:\n            end -= 1\n        if end > 0:\n            kept.append(read[:end])\n    SeqIO.write(kept, output, \"fastq\")\n    return {\"passed_reads\": len(kept), \"output\": output}\n\n\ndef sliding_window(qual, window, threshold, cut_front, cut_tail):\n    \"\"\"Where to cut, fastp-style: windows whose mean quality is below threshold go.\"\"\"\n    n = len(qual)\n    if n == 0:\n        return 0, 0\n\n    def mean_of(a, b):\n        return sum(qual[a:b]) / (b - a)\n\n    start, end = 0, n\n    if cut_tail:\n        cut = n\n        if n >= window:\n            for i in range(n - window, -1, -1):\n                if mean_of(i, i + window) >= threshold:\n                    cut = i + window\n                    break\n                cut = i\n        elif mean_of(0, n) < threshold:\n            cut = 0\n        end = cut\n    if cut_front and end > 0:\n        if end >= window:\n            start = next((i for i in range(end - window + 1) if mean_of(i, i + window) >= threshold), end)\n        elif mean_of(0, end) < threshold:\n            start = end\n    return start, end\n\n\ndef trim_reads(path, output, quality=20.0, min_len=36, window=4, cut_front=False, cut_tail=True,\n               n_base_limit=5):\n    kept = []\n    for read in SeqIO.parse(path, \"fastq\"):\n        start, end = sliding_window(read.letter_annotations[\"phred_quality\"], window, quality,\n                                    cut_front, cut_tail)\n        trimmed = read[start:end]\n        if len(trimmed) < min_len or str(trimmed.seq).upper().count(\"N\") > n_base_limit:\n            continue\n        kept.append(trimmed)\n    SeqIO.write(kept, output, \"fastq\")\n    return {\"passed_reads\": len(kept), \"output\": output}\n\n\ndef mean_length(path):\n    lengths = [len(read) for read in SeqIO.parse(path, \"fastq\")]\n    return sum(lengths) / len(lengths)\n\n\n# trim_quality(input_path, output_path, threshold) trims the 3' end\ntrim_result = trim_quality(\"data/reads.fastq\", os.path.join(\"data\", \"reads.trimmed.fastq\"), 20)\ntrimmed_list = list(SeqIO.parse(trim_result[\"output\"], \"fastq\"))\nprint(f\"After trimming: {trim_result['passed_reads']} reads\")\n\n# Compare stats before and after\nprint(f\"Mean length before: {round(mean_length('data/reads.fastq'), 1)}\")\nprint(f\"Mean length after:  {round(mean_length(trim_result['output']), 1)}\")\n\n# Sliding-window trimming can also enforce a minimum length\nwindow_result = trim_reads(\n    \"data/reads.fastq\",\n    os.path.join(\"data\", \"reads.window-trimmed.fastq\"),\n    quality=20, min_len=30, window=4, cut_front=True, cut_tail=True,\n)\nprint(f\"After window trimming: {window_result['passed_reads']} reads\")",
+        "r": "library(Biostrings)\n\n# A number written as BioLang writes one: 60.0, not 60\nnum <- function(x) if (x == trunc(x)) sprintf(\"%.1f\", x) else as.character(x)\n\nphred <- function(reads) as(quality(reads), \"IntegerList\")\n\n# Cut each read's 3' end back to the last base with quality >= threshold.\ntrim_quality <- function(path, output, threshold) {\n  reads <- readQualityScaledDNAStringSet(path)\n  ends <- vapply(phred(reads), function(q) {\n    good <- which(q >= threshold)\n    if (length(good)) max(good) else 0L\n  }, integer(1))\n  kept <- subseq(reads[ends > 0], start = 1, end = ends[ends > 0])\n  writeQualityScaledXStringSet(kept, output)\n  list(passed_reads = length(kept), output = output)\n}\n\n# Where to cut, fastp-style: windows whose mean quality is below threshold go.\n# Returns 1-based start and end; end < start means nothing is left.\nsliding_window <- function(q, window, threshold, cut_front, cut_tail) {\n  n <- length(q)\n  if (n == 0) return(c(1, 0))\n  mean_of <- function(a, b) mean(q[a:b])\n  start <- 1\n  end <- n\n  if (cut_tail) {\n    cut <- n\n    if (n >= window) {\n      for (i in seq(n - window + 1, 1)) {\n        if (mean_of(i, i + window - 1) >= threshold) {\n          cut <- i + window - 1\n          break\n        }\n        cut <- i - 1\n      }\n    } else if (mean_of(1, n) < threshold) {\n      cut <- 0\n    }\n    end <- cut\n  }\n  if (cut_front && end > 0) {\n    if (end >= window) {\n      start <- end + 1\n      for (i in seq_len(end - window + 1)) {\n        if (mean_of(i, i + window - 1) >= threshold) {\n          start <- i\n          break\n        }\n      }\n    } else if (mean_of(1, end) < threshold) {\n      start <- end + 1\n    }\n  }\n  c(start, end)\n}\n\ntrim_reads <- function(path, output, quality = 20, min_len = 36, window = 4,\n                       cut_front = FALSE, cut_tail = TRUE, n_base_limit = 5) {\n  reads <- readQualityScaledDNAStringSet(path)\n  cuts <- vapply(phred(reads), sliding_window, numeric(2), window = window,\n                 threshold = quality, cut_front = cut_front, cut_tail = cut_tail)\n  width <- pmax(cuts[2, ] - cuts[1, ] + 1, 0)\n  trimmed <- subseq(reads, start = cuts[1, ], width = width)\n  keep <- width >= min_len & as.numeric(letterFrequency(trimmed, \"N\")) <= n_base_limit\n  writeQualityScaledXStringSet(trimmed[keep], output)\n  list(passed_reads = sum(keep), output = output)\n}\n\nmean_length <- function(path) mean(fastq.seqlengths(path))\n\n# trim_quality(input_path, output_path, threshold) trims the 3' end\ntrim_result <- trim_quality(\"data/reads.fastq\", file.path(\"data\", \"reads.trimmed.fastq\"), 20)\ntrimmed_list <- readQualityScaledDNAStringSet(trim_result$output)\nprint(paste0(\"After trimming: \", trim_result$passed_reads, \" reads\"))\n\n# Compare stats before and after\nprint(paste0(\"Mean length before: \", num(round(mean_length(\"data/reads.fastq\"), 1))))\nprint(paste0(\"Mean length after:  \", num(round(mean_length(trim_result$output), 1))))\n\n# Sliding-window trimming can also enforce a minimum length\nwindow_result <- trim_reads(\n  \"data/reads.fastq\",\n  file.path(\"data\", \"reads.window-trimmed.fastq\"),\n  quality = 20, min_len = 30, window = 4, cut_front = TRUE, cut_tail = TRUE\n)\nprint(paste0(\"After window trimming: \", window_result$passed_reads, \" reads\"))"
+      },
+      "display": {
+        "python": "# The example files, from biolang.dev, unless they are already here.\nimport os, urllib.request\nos.makedirs(\"data\", exist_ok=True)\nfor name in [\"reads.fastq\"]:\n    if not os.path.exists(f\"data/{name}\"):\n        request = urllib.request.Request(f\"https://biolang.dev/books/data/{name}\", headers={\"User-Agent\": \"biolang-docs\"})\n        with urllib.request.urlopen(request) as response, open(f\"data/{name}\", \"wb\") as out:\n            out.write(response.read())\n\nimport os\n\nfrom Bio import SeqIO\n\n\ndef trim_quality(path, output, threshold):\n    \"\"\"Cut each read's 3' end back to the last base with quality >= threshold.\"\"\"\n    kept = []\n    for read in SeqIO.parse(path, \"fastq\"):\n        qual = read.letter_annotations[\"phred_quality\"]\n        end = len(qual)\n        while end > 0 and qual[end - 1] < threshold:\n            end -= 1\n        if end > 0:\n            kept.append(read[:end])\n    SeqIO.write(kept, output, \"fastq\")\n    return {\"passed_reads\": len(kept), \"output\": output}\n\n\ndef sliding_window(qual, window, threshold, cut_front, cut_tail):\n    \"\"\"Where to cut, fastp-style: windows whose mean quality is below threshold go.\"\"\"\n    n = len(qual)\n    if n == 0:\n        return 0, 0\n\n    def mean_of(a, b):\n        return sum(qual[a:b]) / (b - a)\n\n    start, end = 0, n\n    if cut_tail:\n        cut = n\n        if n >= window:\n            for i in range(n - window, -1, -1):\n                if mean_of(i, i + window) >= threshold:\n                    cut = i + window\n                    break\n                cut = i\n        elif mean_of(0, n) < threshold:\n            cut = 0\n        end = cut\n    if cut_front and end > 0:\n        if end >= window:\n            start = next((i for i in range(end - window + 1) if mean_of(i, i + window) >= threshold), end)\n        elif mean_of(0, end) < threshold:\n            start = end\n    return start, end\n\n\ndef trim_reads(path, output, quality=20.0, min_len=36, window=4, cut_front=False, cut_tail=True,\n               n_base_limit=5):\n    kept = []\n    for read in SeqIO.parse(path, \"fastq\"):\n        start, end = sliding_window(read.letter_annotations[\"phred_quality\"], window, quality,\n                                    cut_front, cut_tail)\n        trimmed = read[start:end]\n        if len(trimmed) < min_len or str(trimmed.seq).upper().count(\"N\") > n_base_limit:\n            continue\n        kept.append(trimmed)\n    SeqIO.write(kept, output, \"fastq\")\n    return {\"passed_reads\": len(kept), \"output\": output}\n\n\ndef mean_length(path):\n    lengths = [len(read) for read in SeqIO.parse(path, \"fastq\")]\n    return sum(lengths) / len(lengths)\n\n\n# trim_quality(input_path, output_path, threshold) trims the 3' end\ntrim_result = trim_quality(\"data/reads.fastq\", os.path.join(\"data\", \"reads.trimmed.fastq\"), 20)\ntrimmed_list = list(SeqIO.parse(trim_result[\"output\"], \"fastq\"))\nprint(f\"After trimming: {trim_result['passed_reads']} reads\")\n\n# Compare stats before and after\nprint(f\"Mean length before: {round(mean_length('data/reads.fastq'), 1)}\")\nprint(f\"Mean length after:  {round(mean_length(trim_result['output']), 1)}\")\n\n# Sliding-window trimming can also enforce a minimum length\nwindow_result = trim_reads(\n    \"data/reads.fastq\",\n    os.path.join(\"data\", \"reads.window-trimmed.fastq\"),\n    quality=20, min_len=30, window=4, cut_front=True, cut_tail=True,\n)\nprint(f\"After window trimming: {window_result['passed_reads']} reads\")",
+        "r": "# The example files, from biolang.dev, unless they are already here.\ndir.create(\"data\", showWarnings = FALSE)\nfor (name in c(\"reads.fastq\")) {\n  if (!file.exists(file.path(\"data\", name))) {\n    download.file(paste0(\"https://biolang.dev/books/data/\", name), file.path(\"data\", name), mode = \"wb\", quiet = TRUE)\n  }\n}\n\nlibrary(Biostrings)\n\n# A number written as BioLang writes one: 60.0, not 60\nnum <- function(x) if (x == trunc(x)) sprintf(\"%.1f\", x) else as.character(x)\n\nphred <- function(reads) as(quality(reads), \"IntegerList\")\n\n# Cut each read's 3' end back to the last base with quality >= threshold.\ntrim_quality <- function(path, output, threshold) {\n  reads <- readQualityScaledDNAStringSet(path)\n  ends <- vapply(phred(reads), function(q) {\n    good <- which(q >= threshold)\n    if (length(good)) max(good) else 0L\n  }, integer(1))\n  kept <- subseq(reads[ends > 0], start = 1, end = ends[ends > 0])\n  writeQualityScaledXStringSet(kept, output)\n  list(passed_reads = length(kept), output = output)\n}\n\n# Where to cut, fastp-style: windows whose mean quality is below threshold go.\n# Returns 1-based start and end; end < start means nothing is left.\nsliding_window <- function(q, window, threshold, cut_front, cut_tail) {\n  n <- length(q)\n  if (n == 0) return(c(1, 0))\n  mean_of <- function(a, b) mean(q[a:b])\n  start <- 1\n  end <- n\n  if (cut_tail) {\n    cut <- n\n    if (n >= window) {\n      for (i in seq(n - window + 1, 1)) {\n        if (mean_of(i, i + window - 1) >= threshold) {\n          cut <- i + window - 1\n          break\n        }\n        cut <- i - 1\n      }\n    } else if (mean_of(1, n) < threshold) {\n      cut <- 0\n    }\n    end <- cut\n  }\n  if (cut_front && end > 0) {\n    if (end >= window) {\n      start <- end + 1\n      for (i in seq_len(end - window + 1)) {\n        if (mean_of(i, i + window - 1) >= threshold) {\n          start <- i\n          break\n        }\n      }\n    } else if (mean_of(1, end) < threshold) {\n      start <- end + 1\n    }\n  }\n  c(start, end)\n}\n\ntrim_reads <- function(path, output, quality = 20, min_len = 36, window = 4,\n                       cut_front = FALSE, cut_tail = TRUE, n_base_limit = 5) {\n  reads <- readQualityScaledDNAStringSet(path)\n  cuts <- vapply(phred(reads), sliding_window, numeric(2), window = window,\n                 threshold = quality, cut_front = cut_front, cut_tail = cut_tail)\n  width <- pmax(cuts[2, ] - cuts[1, ] + 1, 0)\n  trimmed <- subseq(reads, start = cuts[1, ], width = width)\n  keep <- width >= min_len & as.numeric(letterFrequency(trimmed, \"N\")) <= n_base_limit\n  writeQualityScaledXStringSet(trimmed[keep], output)\n  list(passed_reads = sum(keep), output = output)\n}\n\nmean_length <- function(path) mean(fastq.seqlengths(path))\n\n# trim_quality(input_path, output_path, threshold) trims the 3' end\ntrim_result <- trim_quality(\"data/reads.fastq\", file.path(\"data\", \"reads.trimmed.fastq\"), 20)\ntrimmed_list <- readQualityScaledDNAStringSet(trim_result$output)\nprint(paste0(\"After trimming: \", trim_result$passed_reads, \" reads\"))\n\n# Compare stats before and after\nprint(paste0(\"Mean length before: \", num(round(mean_length(\"data/reads.fastq\"), 1))))\nprint(paste0(\"Mean length after:  \", num(round(mean_length(trim_result$output), 1))))\n\n# Sliding-window trimming can also enforce a minimum length\nwindow_result <- trim_reads(\n  \"data/reads.fastq\",\n  file.path(\"data\", \"reads.window-trimmed.fastq\"),\n  quality = 20, min_len = 30, window = 4, cut_front = TRUE, cut_tail = TRUE\n)\nprint(paste0(\"After window trimming: \", window_result$passed_reads, \" reads\"))"
+      },
+      "values": {
+        "biolang": [
+          "After trimming: 40 reads",
+          "Mean length before: 60.0",
+          "Mean length after:  60.0",
+          "After window trimming: 40 reads"
+        ],
+        "python": [
+          "After trimming: 40 reads",
+          "Mean length before: 60.0",
+          "Mean length after:  60.0",
+          "After window trimming: 40 reads"
+        ],
+        "r": [
+          "After trimming: 40 reads",
+          "Mean length before: 60.0",
+          "Mean length after:  60.0",
+          "After window trimming: 40 reads"
+        ]
+      },
+      "vs_python": "PASS",
+      "vs_r": "PASS"
+    },
+    {
+      "id": "hello-genomics-first-program",
+      "page": "docs/tutorials/hello-genomics.html",
+      "file": "tutorials-hello-genomics.txt",
+      "code": {
+        "biolang": "# hello.bl \u2014 your first BioLang program\n\nlet seq = dna\"ATGCGATCGATCGATCG\"\nprintln(seq)               # ATGCGATCGATCGATCG\nprintln(len(seq))          # 17\nprintln(type(seq))         # DNA",
+        "python": "from Bio.Seq import Seq\n\n\n# BioPython's Seq carries no alphabet, so tell the kind from the letters\ndef molecule_type(s):\n    letters = set(str(s).upper())\n    if letters <= set(\"ACGTN\"):\n        return \"DNA\"\n    if letters <= set(\"ACGUN\"):\n        return \"RNA\"\n    return \"Protein\"\n\n\n# hello.py - a first BioPython program\nseq = Seq(\"ATGCGATCGATCGATCG\")\nprint(seq)\nprint(len(seq))\nprint(molecule_type(seq))",
+        "r": "library(Biostrings)\n\n# Biostrings keeps the kind in the class: DNAString, RNAString or AAString\nmolecule_type <- function(s) {\n  unname(c(DNAString = \"DNA\", RNAString = \"RNA\", AAString = \"Protein\")[class(s)[1]])\n}\n\n# hello.R - a first Biostrings program\nseq <- DNAString(\"ATGCGATCGATCGATCG\")\nprint(seq)\nprint(length(seq))\nprint(molecule_type(seq))"
+      },
+      "display": {
+        "python": "from Bio.Seq import Seq\n\n\n# BioPython's Seq carries no alphabet, so tell the kind from the letters\ndef molecule_type(s):\n    letters = set(str(s).upper())\n    if letters <= set(\"ACGTN\"):\n        return \"DNA\"\n    if letters <= set(\"ACGUN\"):\n        return \"RNA\"\n    return \"Protein\"\n\n\n# hello.py - a first BioPython program\nseq = Seq(\"ATGCGATCGATCGATCG\")\nprint(seq)\nprint(len(seq))\nprint(molecule_type(seq))",
+        "r": "library(Biostrings)\n\n# Biostrings keeps the kind in the class: DNAString, RNAString or AAString\nmolecule_type <- function(s) {\n  unname(c(DNAString = \"DNA\", RNAString = \"RNA\", AAString = \"Protein\")[class(s)[1]])\n}\n\n# hello.R - a first Biostrings program\nseq <- DNAString(\"ATGCGATCGATCGATCG\")\nprint(seq)\nprint(length(seq))\nprint(molecule_type(seq))"
+      },
+      "values": {
+        "biolang": [
+          "ATGCGATCGATCGATCG",
+          17,
+          "DNA"
+        ],
+        "python": [
+          "ATGCGATCGATCGATCG",
+          17,
+          "DNA"
+        ],
+        "r": [
+          "ATGCGATCGATCGATCG",
+          17,
+          "DNA"
+        ]
+      },
+      "vs_python": "PASS",
+      "vs_r": "PASS"
+    },
+    {
+      "id": "hello-genomics-gc-content",
+      "page": "docs/tutorials/hello-genomics.html",
+      "file": "tutorials-hello-genomics.txt",
+      "code": {
+        "biolang": "let seq = dna\"ATGCGATCGATCGATCG\"\n\n# Base counts\nlet counts = base_counts(seq)\nprintln(counts)\n# {A: 4, C: 4, G: 5, GC: 0.5294117647058824, N: 0, T: 4, total: 17}\n\n# GC content as a fraction 0..1\nlet gc = gc_content(seq)\nprintln(gc)          # 0.5294117647058824\nprintln(gc * 100.0)  # 52.94117647058824\n\n# AT content is the complement\nlet at = 1.0 - gc\nprintln(f\"AT content: {at * 100.0}%\")  # AT content: 47.05882352941176%",
+        "python": "from Bio.Seq import Seq\nfrom Bio.SeqUtils import gc_fraction\n\nseq = Seq(\"ATGCGATCGATCGATCG\")\n\n# Base counts, with the same summary fields as base_counts()\ncounts = {base: seq.count(base) for base in \"ACGTN\"} | {\"GC\": gc_fraction(seq), \"total\": len(seq)}\nprint(counts)\n\n# GC content as a fraction 0..1\ngc = gc_fraction(seq)\nprint(gc)\nprint(gc * 100.0)\n\n# AT content is the complement\nat = 1.0 - gc\nprint(f\"AT content: {at * 100.0}%\")",
+        "r": "library(Biostrings)\n\n# A number written as BioLang and Python write it: the shortest digits that\n# read back as the same double\nnum <- function(x) {\n  if (x == trunc(x)) return(sprintf(\"%.1f\", x))\n  for (d in 15:17) {\n    s <- sprintf(\"%.*g\", d, x)\n    if (as.numeric(s) == x) return(s)\n  }\n}\n\nseq <- DNAString(\"ATGCGATCGATCGATCG\")\n\n# GC content as a fraction 0..1, over the known bases\ngc <- as.numeric(letterFrequency(seq, \"GC\") / letterFrequency(seq, \"ACGT\"))\n\n# Base counts, with the same summary fields as base_counts()\ncounts <- c(as.list(letterFrequency(seq, c(\"A\", \"C\", \"G\", \"T\", \"N\"))), GC = gc, total = length(seq))\nprint(counts)\n\nprint(gc)\nprint(gc * 100.0)\n\n# AT content is the complement\nat <- 1.0 - gc\nprint(paste0(\"AT content: \", num(at * 100.0), \"%\"))"
+      },
+      "display": {
+        "python": "from Bio.Seq import Seq\nfrom Bio.SeqUtils import gc_fraction\n\nseq = Seq(\"ATGCGATCGATCGATCG\")\n\n# Base counts, with the same summary fields as base_counts()\ncounts = {base: seq.count(base) for base in \"ACGTN\"} | {\"GC\": gc_fraction(seq), \"total\": len(seq)}\nprint(counts)\n\n# GC content as a fraction 0..1\ngc = gc_fraction(seq)\nprint(gc)\nprint(gc * 100.0)\n\n# AT content is the complement\nat = 1.0 - gc\nprint(f\"AT content: {at * 100.0}%\")",
+        "r": "library(Biostrings)\n\n# A number written as BioLang and Python write it: the shortest digits that\n# read back as the same double\nnum <- function(x) {\n  if (x == trunc(x)) return(sprintf(\"%.1f\", x))\n  for (d in 15:17) {\n    s <- sprintf(\"%.*g\", d, x)\n    if (as.numeric(s) == x) return(s)\n  }\n}\n\nseq <- DNAString(\"ATGCGATCGATCGATCG\")\n\n# GC content as a fraction 0..1, over the known bases\ngc <- as.numeric(letterFrequency(seq, \"GC\") / letterFrequency(seq, \"ACGT\"))\n\n# Base counts, with the same summary fields as base_counts()\ncounts <- c(as.list(letterFrequency(seq, c(\"A\", \"C\", \"G\", \"T\", \"N\"))), GC = gc, total = length(seq))\nprint(counts)\n\nprint(gc)\nprint(gc * 100.0)\n\n# AT content is the complement\nat <- 1.0 - gc\nprint(paste0(\"AT content: \", num(at * 100.0), \"%\"))"
+      },
+      "values": {
+        "biolang": [
+          {
+            "A": 4,
+            "T": 4,
+            "G": 5,
+            "C": 4,
+            "N": 0,
+            "GC": 0.5294117647058824,
+            "total": 17
+          },
+          0.5294117647058824,
+          52.94117647058824,
+          "AT content: 47.05882352941176%"
+        ],
+        "python": [
+          {
+            "A": 4,
+            "C": 4,
+            "G": 5,
+            "T": 4,
+            "N": 0,
+            "GC": 0.5294117647058824,
+            "total": 17
+          },
+          0.5294117647058824,
+          52.94117647058824,
+          "AT content: 47.05882352941176%"
+        ],
+        "r": [
+          {
+            "A": 4,
+            "C": 4,
+            "G": 5,
+            "T": 4,
+            "N": 0,
+            "GC": 0.529411764705882,
+            "total": 17
+          },
+          0.529411764705882,
+          52.9411764705882,
+          "AT content: 47.05882352941176%"
+        ]
+      },
+      "vs_python": "PASS",
+      "vs_r": "PASS"
+    },
+    {
+      "id": "hello-genomics-revcomp",
+      "page": "docs/tutorials/hello-genomics.html",
+      "file": "tutorials-hello-genomics.txt",
+      "code": {
+        "biolang": "let forward = dna\"ATGCGATCG\"\nlet revcomp = reverse_complement(forward)\n\nprintln(forward)  # ATGCGATCG\nprintln(revcomp)  # CGATCGCAT\n\n# Verify: reverse complement of reverse complement is the original\nassert reverse_complement(revcomp) == forward",
+        "python": "from Bio.Seq import Seq\n\nforward = Seq(\"ATGCGATCG\")\nrevcomp = forward.reverse_complement()\n\nprint(forward)\nprint(revcomp)\n\n# Verify: reverse complement of reverse complement is the original\nassert revcomp.reverse_complement() == forward",
+        "r": "library(Biostrings)\n\nforward <- DNAString(\"ATGCGATCG\")\nrevcomp <- reverseComplement(forward)\n\nprint(forward)\nprint(revcomp)\n\n# Verify: reverse complement of reverse complement is the original\nstopifnot(reverseComplement(revcomp) == forward)"
+      },
+      "display": {
+        "python": "from Bio.Seq import Seq\n\nforward = Seq(\"ATGCGATCG\")\nrevcomp = forward.reverse_complement()\n\nprint(forward)\nprint(revcomp)\n\n# Verify: reverse complement of reverse complement is the original\nassert revcomp.reverse_complement() == forward",
+        "r": "library(Biostrings)\n\nforward <- DNAString(\"ATGCGATCG\")\nrevcomp <- reverseComplement(forward)\n\nprint(forward)\nprint(revcomp)\n\n# Verify: reverse complement of reverse complement is the original\nstopifnot(reverseComplement(revcomp) == forward)"
+      },
+      "values": {
+        "biolang": [
+          "ATGCGATCG",
+          "CGATCGCAT"
+        ],
+        "python": [
+          "ATGCGATCG",
+          "CGATCGCAT"
+        ],
+        "r": [
+          "ATGCGATCG",
+          "CGATCGCAT"
+        ]
+      },
+      "vs_python": "PASS",
+      "vs_r": "PASS"
+    },
+    {
+      "id": "hello-genomics-transcribe",
+      "page": "docs/tutorials/hello-genomics.html",
+      "file": "tutorials-hello-genomics.txt",
+      "code": {
+        "biolang": "let dna_seq = dna\"ATGCGATCG\"\n\n# Transcribe DNA -> RNA\nlet rna_seq = transcribe(dna_seq)\nprintln(rna_seq)          # AUGCGAUCG\nprintln(type(rna_seq))    # RNA\n\n# You can also create RNA directly\nlet direct_rna = rna\"AUGCGAUCG\"\nassert rna_seq == direct_rna",
+        "python": "from Bio.Seq import Seq\n\n\n# BioPython's Seq carries no alphabet, so tell the kind from the letters\ndef molecule_type(s):\n    letters = set(str(s).upper())\n    if letters <= set(\"ACGTN\"):\n        return \"DNA\"\n    if letters <= set(\"ACGUN\"):\n        return \"RNA\"\n    return \"Protein\"\n\n\ndna_seq = Seq(\"ATGCGATCG\")\n\n# Transcribe DNA -> RNA\nrna_seq = dna_seq.transcribe()\nprint(rna_seq)\nprint(molecule_type(rna_seq))\n\n# You can also create RNA directly\ndirect_rna = Seq(\"AUGCGAUCG\")\nassert rna_seq == direct_rna",
+        "r": "library(Biostrings)\n\n# Biostrings keeps the kind in the class: DNAString, RNAString or AAString\nmolecule_type <- function(s) {\n  unname(c(DNAString = \"DNA\", RNAString = \"RNA\", AAString = \"Protein\")[class(s)[1]])\n}\n\ndna_seq <- DNAString(\"ATGCGATCG\")\n\n# Transcribe DNA -> RNA\nrna_seq <- RNAString(dna_seq)\nprint(rna_seq)\nprint(molecule_type(rna_seq))\n\n# You can also create RNA directly\ndirect_rna <- RNAString(\"AUGCGAUCG\")\nstopifnot(rna_seq == direct_rna)"
+      },
+      "display": {
+        "python": "from Bio.Seq import Seq\n\n\n# BioPython's Seq carries no alphabet, so tell the kind from the letters\ndef molecule_type(s):\n    letters = set(str(s).upper())\n    if letters <= set(\"ACGTN\"):\n        return \"DNA\"\n    if letters <= set(\"ACGUN\"):\n        return \"RNA\"\n    return \"Protein\"\n\n\ndna_seq = Seq(\"ATGCGATCG\")\n\n# Transcribe DNA -> RNA\nrna_seq = dna_seq.transcribe()\nprint(rna_seq)\nprint(molecule_type(rna_seq))\n\n# You can also create RNA directly\ndirect_rna = Seq(\"AUGCGAUCG\")\nassert rna_seq == direct_rna",
+        "r": "library(Biostrings)\n\n# Biostrings keeps the kind in the class: DNAString, RNAString or AAString\nmolecule_type <- function(s) {\n  unname(c(DNAString = \"DNA\", RNAString = \"RNA\", AAString = \"Protein\")[class(s)[1]])\n}\n\ndna_seq <- DNAString(\"ATGCGATCG\")\n\n# Transcribe DNA -> RNA\nrna_seq <- RNAString(dna_seq)\nprint(rna_seq)\nprint(molecule_type(rna_seq))\n\n# You can also create RNA directly\ndirect_rna <- RNAString(\"AUGCGAUCG\")\nstopifnot(rna_seq == direct_rna)"
+      },
+      "values": {
+        "biolang": [
+          "AUGCGAUCG",
+          "RNA"
+        ],
+        "python": [
+          "AUGCGAUCG",
+          "RNA"
+        ],
+        "r": [
+          "AUGCGAUCG",
+          "RNA"
+        ]
+      },
+      "vs_python": "PASS",
+      "vs_r": "PASS"
+    },
+    {
+      "id": "hello-genomics-translate",
+      "page": "docs/tutorials/hello-genomics.html",
+      "file": "tutorials-hello-genomics.txt",
+      "code": {
+        "biolang": "# A classic ORF: ATG ... stop\nlet gene = dna\"ATGGCTAGCAAATGA\"\n\n# Transcribe then translate\nlet protein = gene\n  |> transcribe()\n  |> translate()\n\nprintln(protein)          # MASK (translation ends at the TGA stop codon)\nprintln(type(protein))    # Protein",
+        "python": "from Bio.Seq import Seq\n\n\n# BioPython's Seq carries no alphabet, so tell the kind from the letters\ndef molecule_type(s):\n    letters = set(str(s).upper())\n    if letters <= set(\"ACGTN\"):\n        return \"DNA\"\n    if letters <= set(\"ACGUN\"):\n        return \"RNA\"\n    return \"Protein\"\n\n\n# A classic ORF: ATG ... stop\ngene = Seq(\"ATGGCTAGCAAATGA\")\n\n# Transcribe then translate. BioLang stops at the first stop codon;\n# BioPython writes it as * unless to_stop=True.\nprotein = gene.transcribe().translate(to_stop=True)\n\nprint(protein)\nprint(molecule_type(protein))",
+        "r": "library(Biostrings)\n\n# Biostrings keeps the kind in the class: DNAString, RNAString or AAString\nmolecule_type <- function(s) {\n  unname(c(DNAString = \"DNA\", RNAString = \"RNA\", AAString = \"Protein\")[class(s)[1]])\n}\n\n# A classic ORF: ATG ... stop\ngene <- DNAString(\"ATGGCTAGCAAATGA\")\n\n# Transcribe then translate. BioLang stops at the first stop codon;\n# Biostrings writes it as *, so cut the protein there.\naa <- translate(RNAString(gene))\nprotein <- AAString(sub(\"[*].*$\", \"\", as.character(aa)))\n\nprint(protein)\nprint(molecule_type(protein))"
+      },
+      "display": {
+        "python": "from Bio.Seq import Seq\n\n\n# BioPython's Seq carries no alphabet, so tell the kind from the letters\ndef molecule_type(s):\n    letters = set(str(s).upper())\n    if letters <= set(\"ACGTN\"):\n        return \"DNA\"\n    if letters <= set(\"ACGUN\"):\n        return \"RNA\"\n    return \"Protein\"\n\n\n# A classic ORF: ATG ... stop\ngene = Seq(\"ATGGCTAGCAAATGA\")\n\n# Transcribe then translate. BioLang stops at the first stop codon;\n# BioPython writes it as * unless to_stop=True.\nprotein = gene.transcribe().translate(to_stop=True)\n\nprint(protein)\nprint(molecule_type(protein))",
+        "r": "library(Biostrings)\n\n# Biostrings keeps the kind in the class: DNAString, RNAString or AAString\nmolecule_type <- function(s) {\n  unname(c(DNAString = \"DNA\", RNAString = \"RNA\", AAString = \"Protein\")[class(s)[1]])\n}\n\n# A classic ORF: ATG ... stop\ngene <- DNAString(\"ATGGCTAGCAAATGA\")\n\n# Transcribe then translate. BioLang stops at the first stop codon;\n# Biostrings writes it as *, so cut the protein there.\naa <- translate(RNAString(gene))\nprotein <- AAString(sub(\"[*].*$\", \"\", as.character(aa)))\n\nprint(protein)\nprint(molecule_type(protein))"
+      },
+      "values": {
+        "biolang": [
+          "MASK",
+          "Protein"
+        ],
+        "python": [
+          "MASK",
+          "Protein"
+        ],
+        "r": [
+          "MASK",
+          "Protein"
+        ]
+      },
+      "vs_python": "PASS",
+      "vs_r": "PASS"
+    },
+    {
+      "id": "hello-genomics-slice",
+      "page": "docs/tutorials/hello-genomics.html",
+      "file": "tutorials-hello-genomics.txt",
+      "code": {
+        "biolang": "let seq = dna\"ATGCGATCGATCGATCG\"\n\n# slice(sequence, start, end)\nlet first_five = slice(seq, 0, 5)\nprintln(first_five)  # ATGCG\n\n# From position 5 to the end\nlet rest = slice(seq, 5, seq_len(seq))\nprintln(rest)        # ATCGATCGATCG\n\n# First codon\nlet codon = slice(seq, 0, 3)\nprintln(codon)       # ATG\n\nprintln(f\"Length: {seq_len(seq)}\")",
+        "python": "from Bio.Seq import Seq\n\nseq = Seq(\"ATGCGATCGATCGATCG\")\n\n# seq[start:end], 0-based and end-exclusive like BioLang's slice()\nfirst_five = seq[0:5]\nprint(first_five)\n\n# From position 5 to the end\nrest = seq[5:len(seq)]\nprint(rest)\n\n# First codon\ncodon = seq[0:3]\nprint(codon)\n\nprint(f\"Length: {len(seq)}\")",
+        "r": "library(Biostrings)\n\nseq <- DNAString(\"ATGCGATCGATCGATCG\")\n\n# R positions start at 1 and include the end\nfirst_five <- subseq(seq, start = 1, end = 5)\nprint(first_five)\n\n# From position 6 (BioLang's 5) to the end\nrest <- subseq(seq, start = 6, end = length(seq))\nprint(rest)\n\n# First codon\ncodon <- subseq(seq, start = 1, end = 3)\nprint(codon)\n\nprint(paste0(\"Length: \", length(seq)))"
+      },
+      "display": {
+        "python": "from Bio.Seq import Seq\n\nseq = Seq(\"ATGCGATCGATCGATCG\")\n\n# seq[start:end], 0-based and end-exclusive like BioLang's slice()\nfirst_five = seq[0:5]\nprint(first_five)\n\n# From position 5 to the end\nrest = seq[5:len(seq)]\nprint(rest)\n\n# First codon\ncodon = seq[0:3]\nprint(codon)\n\nprint(f\"Length: {len(seq)}\")",
+        "r": "library(Biostrings)\n\nseq <- DNAString(\"ATGCGATCGATCGATCG\")\n\n# R positions start at 1 and include the end\nfirst_five <- subseq(seq, start = 1, end = 5)\nprint(first_five)\n\n# From position 6 (BioLang's 5) to the end\nrest <- subseq(seq, start = 6, end = length(seq))\nprint(rest)\n\n# First codon\ncodon <- subseq(seq, start = 1, end = 3)\nprint(codon)\n\nprint(paste0(\"Length: \", length(seq)))"
+      },
+      "values": {
+        "biolang": [
+          "ATGCG",
+          "ATCGATCGATCG",
+          "ATG",
+          "Length: 17"
+        ],
+        "python": [
+          "ATGCG",
+          "ATCGATCGATCG",
+          "ATG",
+          "Length: 17"
+        ],
+        "r": [
+          "ATGCG",
+          "ATCGATCGATCG",
+          "ATG",
+          "Length: 17"
+        ]
+      },
+      "vs_python": "PASS",
+      "vs_r": "PASS"
+    },
+    {
+      "id": "hello-genomics-classify",
+      "page": "docs/tutorials/hello-genomics.html",
+      "file": "tutorials-hello-genomics.txt",
+      "code": {
+        "biolang": "let seq = dna\"ATGCGATCG\"\n\n# Classify by GC content\nlet gc = gc_content(seq)\nlet gc_class = if gc > 0.6 then \"high GC\"\n  else if gc > 0.4 then \"medium GC\"\n  else \"low GC\"\nprintln(gc_class)  # medium GC\n\n# Check for a start codon\nlet first_three = slice(seq, 0, 3)\nlet has_start = first_three == dna\"ATG\"\nprintln(f\"Starts with ATG: {has_start}\")  # true",
+        "python": "from Bio.Seq import Seq\nfrom Bio.SeqUtils import gc_fraction\n\nseq = Seq(\"ATGCGATCG\")\n\n# Classify by GC content\ngc = gc_fraction(seq)\ngc_class = \"high GC\" if gc > 0.6 else \"medium GC\" if gc > 0.4 else \"low GC\"\nprint(gc_class)\n\n# Check for a start codon (BioLang writes booleans in lower case)\nfirst_three = seq[0:3]\nhas_start = first_three == Seq(\"ATG\")\nprint(f\"Starts with ATG: {str(has_start).lower()}\")",
+        "r": "library(Biostrings)\n\nseq <- DNAString(\"ATGCGATCG\")\n\n# Classify by GC content\ngc <- as.numeric(letterFrequency(seq, \"GC\") / letterFrequency(seq, \"ACGT\"))\ngc_class <- if (gc > 0.6) \"high GC\" else if (gc > 0.4) \"medium GC\" else \"low GC\"\nprint(gc_class)\n\n# Check for a start codon (BioLang writes booleans in lower case)\nfirst_three <- subseq(seq, start = 1, end = 3)\nhas_start <- first_three == DNAString(\"ATG\")\nprint(paste0(\"Starts with ATG: \", tolower(has_start)))"
+      },
+      "display": {
+        "python": "from Bio.Seq import Seq\nfrom Bio.SeqUtils import gc_fraction\n\nseq = Seq(\"ATGCGATCG\")\n\n# Classify by GC content\ngc = gc_fraction(seq)\ngc_class = \"high GC\" if gc > 0.6 else \"medium GC\" if gc > 0.4 else \"low GC\"\nprint(gc_class)\n\n# Check for a start codon (BioLang writes booleans in lower case)\nfirst_three = seq[0:3]\nhas_start = first_three == Seq(\"ATG\")\nprint(f\"Starts with ATG: {str(has_start).lower()}\")",
+        "r": "library(Biostrings)\n\nseq <- DNAString(\"ATGCGATCG\")\n\n# Classify by GC content\ngc <- as.numeric(letterFrequency(seq, \"GC\") / letterFrequency(seq, \"ACGT\"))\ngc_class <- if (gc > 0.6) \"high GC\" else if (gc > 0.4) \"medium GC\" else \"low GC\"\nprint(gc_class)\n\n# Check for a start codon (BioLang writes booleans in lower case)\nfirst_three <- subseq(seq, start = 1, end = 3)\nhas_start <- first_three == DNAString(\"ATG\")\nprint(paste0(\"Starts with ATG: \", tolower(has_start)))"
+      },
+      "values": {
+        "biolang": [
+          "medium GC",
+          "Starts with ATG: true"
+        ],
+        "python": [
+          "medium GC",
+          "Starts with ATG: true"
+        ],
+        "r": [
+          "medium GC",
+          "Starts with ATG: true"
+        ]
+      },
+      "vs_python": "PASS",
+      "vs_r": "PASS"
+    },
+    {
+      "id": "hello-genomics-report",
+      "page": "docs/tutorials/hello-genomics.html",
+      "file": "tutorials-hello-genomics.txt",
+      "code": {
+        "biolang": "# analysis.bl \u2014 basic sequence analysis report\n\nlet seq = dna\"ATGGCTAGCAAATTTCCCGGGATCGATCGATCGATGA\"\n\n# Compute properties using pipes\nlet gc      = seq |> gc_content()\nlet length  = seq |> len()\nlet protein = seq |> transcribe() |> translate()\n\n# Find all ATG positions (potential start codons)\nlet starts = find_motif(seq, dna\"ATG\")\n\n# Print report\nprintln(\"=== Sequence Analysis Report ===\")\nprintln(f\"Length:      {length} bp\")\nprintln(f\"GC content:  {round(gc * 100.0, 2)}%\")\nprintln(f\"Protein:     {protein}\")\nprintln(f\"Protein len: {len(protein)} aa\")\nprintln(f\"ATG sites:   {starts}\")\nprintln(\"\")\n\n# Base composition bar chart\nlet counts = base_counts(seq)\nfor base in [\"A\", \"T\", \"G\", \"C\"] {\n  let count = counts[base]\n  let bar = repeat(\"#\", count)\n  println(f\"{base}: {bar} ({count})\")\n}",
+        "python": "from Bio.Seq import Seq\nfrom Bio.SeqUtils import gc_fraction, nt_search\n\nseq = Seq(\"ATGGCTAGCAAATTTCCCGGGATCGATCGATCGATGA\")\n\ngc = gc_fraction(seq)\nlength = len(seq)\n# BioLang translates the whole codons and stops at the first stop codon\nprotein = seq[: length // 3 * 3].transcribe().translate(to_stop=True)\n\n# Find all ATG positions (0-based; nt_search lists the pattern first)\nstarts = nt_search(str(seq), \"ATG\")[1:]\n\n# Print report\nprint(\"=== Sequence Analysis Report ===\")\nprint(f\"Length:      {length} bp\")\nprint(f\"GC content:  {round(gc * 100.0, 2)}%\")\n# BioLang's f-strings write a protein as Protein(...)\nprint(f\"Protein:     Protein({protein})\")\nprint(f\"Protein len: {len(protein)} aa\")\nprint(f\"ATG sites:   {starts}\")\nprint(\"\")\n\n# Base composition bar chart\ncounts = {base: seq.count(base) for base in \"ATGC\"}\nfor base in [\"A\", \"T\", \"G\", \"C\"]:\n    count = counts[base]\n    bar = \"#\" * count\n    print(f\"{base}: {bar} ({count})\")",
+        "r": "library(Biostrings)\n\nseq <- DNAString(\"ATGGCTAGCAAATTTCCCGGGATCGATCGATCGATGA\")\n\ngc <- as.numeric(letterFrequency(seq, \"GC\") / letterFrequency(seq, \"ACGT\"))\nseq_length <- length(seq)\n# BioLang translates the whole codons and stops at the first stop codon\ncodons <- subseq(seq, start = 1, end = seq_length %/% 3 * 3)\nprotein <- AAString(sub(\"[*].*$\", \"\", as.character(translate(RNAString(codons)))))\n\n# Find all ATG positions, 0-based like BioLang\nstarts <- start(matchPattern(\"ATG\", seq)) - 1\n\n# Print report\nprint(\"=== Sequence Analysis Report ===\")\nprint(paste0(\"Length:      \", seq_length, \" bp\"))\nprint(paste0(\"GC content:  \", round(gc * 100.0, 2), \"%\"))\n# BioLang's f-strings write a protein as Protein(...)\nprint(paste0(\"Protein:     Protein(\", as.character(protein), \")\"))\nprint(paste0(\"Protein len: \", length(protein), \" aa\"))\nprint(paste0(\"ATG sites:   [\", paste(starts, collapse = \", \"), \"]\"))\nprint(\"\")\n\n# Base composition bar chart\ncounts <- letterFrequency(seq, c(\"A\", \"T\", \"G\", \"C\"))\nfor (base in c(\"A\", \"T\", \"G\", \"C\")) {\n  count <- counts[[base]]\n  bar <- strrep(\"#\", count)\n  cat(base, \": \", bar, \" (\", count, \")\\n\", sep = \"\")\n}"
+      },
+      "display": {
+        "python": "from Bio.Seq import Seq\nfrom Bio.SeqUtils import gc_fraction, nt_search\n\nseq = Seq(\"ATGGCTAGCAAATTTCCCGGGATCGATCGATCGATGA\")\n\ngc = gc_fraction(seq)\nlength = len(seq)\n# BioLang translates the whole codons and stops at the first stop codon\nprotein = seq[: length // 3 * 3].transcribe().translate(to_stop=True)\n\n# Find all ATG positions (0-based; nt_search lists the pattern first)\nstarts = nt_search(str(seq), \"ATG\")[1:]\n\n# Print report\nprint(\"=== Sequence Analysis Report ===\")\nprint(f\"Length:      {length} bp\")\nprint(f\"GC content:  {round(gc * 100.0, 2)}%\")\n# BioLang's f-strings write a protein as Protein(...)\nprint(f\"Protein:     Protein({protein})\")\nprint(f\"Protein len: {len(protein)} aa\")\nprint(f\"ATG sites:   {starts}\")\nprint(\"\")\n\n# Base composition bar chart\ncounts = {base: seq.count(base) for base in \"ATGC\"}\nfor base in [\"A\", \"T\", \"G\", \"C\"]:\n    count = counts[base]\n    bar = \"#\" * count\n    print(f\"{base}: {bar} ({count})\")",
+        "r": "library(Biostrings)\n\nseq <- DNAString(\"ATGGCTAGCAAATTTCCCGGGATCGATCGATCGATGA\")\n\ngc <- as.numeric(letterFrequency(seq, \"GC\") / letterFrequency(seq, \"ACGT\"))\nseq_length <- length(seq)\n# BioLang translates the whole codons and stops at the first stop codon\ncodons <- subseq(seq, start = 1, end = seq_length %/% 3 * 3)\nprotein <- AAString(sub(\"[*].*$\", \"\", as.character(translate(RNAString(codons)))))\n\n# Find all ATG positions, 0-based like BioLang\nstarts <- start(matchPattern(\"ATG\", seq)) - 1\n\n# Print report\nprint(\"=== Sequence Analysis Report ===\")\nprint(paste0(\"Length:      \", seq_length, \" bp\"))\nprint(paste0(\"GC content:  \", round(gc * 100.0, 2), \"%\"))\n# BioLang's f-strings write a protein as Protein(...)\nprint(paste0(\"Protein:     Protein(\", as.character(protein), \")\"))\nprint(paste0(\"Protein len: \", length(protein), \" aa\"))\nprint(paste0(\"ATG sites:   [\", paste(starts, collapse = \", \"), \"]\"))\nprint(\"\")\n\n# Base composition bar chart\ncounts <- letterFrequency(seq, c(\"A\", \"T\", \"G\", \"C\"))\nfor (base in c(\"A\", \"T\", \"G\", \"C\")) {\n  count <- counts[[base]]\n  bar <- strrep(\"#\", count)\n  cat(base, \": \", bar, \" (\", count, \")\\n\", sep = \"\")\n}"
+      },
+      "values": {
+        "biolang": [
+          "=== Sequence Analysis Report ===",
+          "Length:      37 bp",
+          "GC content:  48.65%",
+          "Protein:     Protein(MASKFPGIDRSM)",
+          "Protein len: 12 aa",
+          "ATG sites:   [0, 33]",
+          ""
+        ],
+        "python": [
+          "=== Sequence Analysis Report ===",
+          "Length:      37 bp",
+          "GC content:  48.65%",
+          "Protein:     Protein(MASKFPGIDRSM)",
+          "Protein len: 12 aa",
+          "ATG sites:   [0, 33]",
+          ""
+        ],
+        "r": [
+          "=== Sequence Analysis Report ===",
+          "Length:      37 bp",
+          "GC content:  48.65%",
+          "Protein:     Protein(MASKFPGIDRSM)",
+          "Protein len: 12 aa",
+          "ATG sites:   [0, 33]",
+          ""
+        ]
+      },
+      "vs_python": "PASS",
+      "vs_r": "PASS"
+    },
+    {
+      "id": "hello-genomics-concat",
+      "page": "docs/tutorials/hello-genomics.html",
+      "file": "tutorials-hello-genomics.txt",
+      "code": {
+        "biolang": "let seq = dna\"ATG\"\nprintln(seq)  # ATG\n\nseq = seq ++ dna\"CCC\"\nprintln(seq)  # ATGCCC\n\nseq = seq ++ dna\"GGG\"\nprintln(seq)  # ATGCCCGGG\n\n# Build a sequence in a loop\nlet result = dna\"ATG\"\nresult = result ++ dna\"GCT\"\nresult = result ++ dna\"TAA\"\nprintln(result)  # ATGGCTTAA",
+        "python": "from Bio.Seq import Seq\n\nseq = Seq(\"ATG\")\nprint(seq)\n\nseq = seq + Seq(\"CCC\")\nprint(seq)\n\nseq = seq + Seq(\"GGG\")\nprint(seq)\n\n# Build a sequence step by step\nresult = Seq(\"ATG\")\nresult = result + Seq(\"GCT\")\nresult = result + Seq(\"TAA\")\nprint(result)",
+        "r": "library(Biostrings)\n\nseq <- DNAString(\"ATG\")\nprint(seq)\n\nseq <- xscat(seq, DNAString(\"CCC\"))\nprint(seq)\n\nseq <- xscat(seq, DNAString(\"GGG\"))\nprint(seq)\n\n# Build a sequence step by step\nresult <- DNAString(\"ATG\")\nresult <- xscat(result, DNAString(\"GCT\"))\nresult <- xscat(result, DNAString(\"TAA\"))\nprint(result)"
+      },
+      "display": {
+        "python": "from Bio.Seq import Seq\n\nseq = Seq(\"ATG\")\nprint(seq)\n\nseq = seq + Seq(\"CCC\")\nprint(seq)\n\nseq = seq + Seq(\"GGG\")\nprint(seq)\n\n# Build a sequence step by step\nresult = Seq(\"ATG\")\nresult = result + Seq(\"GCT\")\nresult = result + Seq(\"TAA\")\nprint(result)",
+        "r": "library(Biostrings)\n\nseq <- DNAString(\"ATG\")\nprint(seq)\n\nseq <- xscat(seq, DNAString(\"CCC\"))\nprint(seq)\n\nseq <- xscat(seq, DNAString(\"GGG\"))\nprint(seq)\n\n# Build a sequence step by step\nresult <- DNAString(\"ATG\")\nresult <- xscat(result, DNAString(\"GCT\"))\nresult <- xscat(result, DNAString(\"TAA\"))\nprint(result)"
+      },
+      "values": {
+        "biolang": [
+          "ATG",
+          "ATGCCC",
+          "ATGCCCGGG",
+          "ATGGCTTAA"
+        ],
+        "python": [
+          "ATG",
+          "ATGCCC",
+          "ATGCCCGGG",
+          "ATGGCTTAA"
+        ],
+        "r": [
+          "ATG",
+          "ATGCCC",
+          "ATGCCCGGG",
+          "ATGGCTTAA"
+        ]
+      },
+      "vs_python": "PASS",
+      "vs_r": "PASS"
+    },
+    {
+      "id": "hello-genomics-functions",
+      "page": "docs/tutorials/hello-genomics.html",
+      "file": "tutorials-hello-genomics.txt",
+      "code": {
+        "biolang": "# Define a function to classify GC content\nfn classify_gc(seq: Dna) -> String {\n  let gc = gc_content(seq)\n  match gc {\n    g if g >= 0.6  => \"high\",\n    g if g >= 0.4  => \"medium\",\n    _ => \"low\",\n  }\n}\n\n# Define a function to summarize a sequence\nfn summarize(seq: Dna) -> Map {\n  {\n    length:     len(seq),\n    gc_content: gc_content(seq),\n    gc_class:   classify_gc(seq),\n    has_start:  slice(seq, 0, 3) == dna\"ATG\",\n  }\n}\n\n# Use the functions\nlet sequences = [\n  dna\"ATGCCCGGGAAATTT\",\n  dna\"GGCGCGCGCGCGCGC\",\n  dna\"AAATTTAAATTTAAAT\",\n]\n\nfor seq in sequences {\n  let info = summarize(seq)\n  println(f\"len={info.length}, GC={info.gc_class}, start={info.has_start}\")\n}",
+        "python": "from Bio.Seq import Seq\nfrom Bio.SeqUtils import gc_fraction\n\n\n# Define a function to classify GC content\ndef classify_gc(seq):\n    gc = gc_fraction(seq)\n    if gc >= 0.6:\n        return \"high\"\n    if gc >= 0.4:\n        return \"medium\"\n    return \"low\"\n\n\n# Define a function to summarize a sequence\ndef summarize(seq):\n    return {\n        \"length\": len(seq),\n        \"gc_content\": gc_fraction(seq),\n        \"gc_class\": classify_gc(seq),\n        \"has_start\": seq[0:3] == Seq(\"ATG\"),\n    }\n\n\n# Use the functions\nsequences = [\n    Seq(\"ATGCCCGGGAAATTT\"),\n    Seq(\"GGCGCGCGCGCGCGC\"),\n    Seq(\"AAATTTAAATTTAAAT\"),\n]\n\n# BioLang writes booleans in lower case\nfor seq in sequences:\n    info = summarize(seq)\n    print(f\"len={info['length']}, GC={info['gc_class']}, start={str(info['has_start']).lower()}\")",
+        "r": "library(Biostrings)\n\ngc_of <- function(seq) as.numeric(letterFrequency(seq, \"GC\") / letterFrequency(seq, \"ACGT\"))\n\n# Define a function to classify GC content\nclassify_gc <- function(seq) {\n  gc <- gc_of(seq)\n  if (gc >= 0.6) \"high\" else if (gc >= 0.4) \"medium\" else \"low\"\n}\n\n# Define a function to summarize a sequence\nsummarize <- function(seq) {\n  list(\n    length     = length(seq),\n    gc_content = gc_of(seq),\n    gc_class   = classify_gc(seq),\n    has_start  = subseq(seq, start = 1, end = 3) == DNAString(\"ATG\")\n  )\n}\n\n# Use the functions\nsequences <- DNAStringSet(c(\n  \"ATGCCCGGGAAATTT\",\n  \"GGCGCGCGCGCGCGC\",\n  \"AAATTTAAATTTAAAT\"\n))\n\n# BioLang writes booleans in lower case\nfor (i in seq_along(sequences)) {\n  info <- summarize(sequences[[i]])\n  cat(sprintf(\"len=%d, GC=%s, start=%s\\n\", info$length, info$gc_class, tolower(info$has_start)))\n}"
+      },
+      "display": {
+        "python": "from Bio.Seq import Seq\nfrom Bio.SeqUtils import gc_fraction\n\n\n# Define a function to classify GC content\ndef classify_gc(seq):\n    gc = gc_fraction(seq)\n    if gc >= 0.6:\n        return \"high\"\n    if gc >= 0.4:\n        return \"medium\"\n    return \"low\"\n\n\n# Define a function to summarize a sequence\ndef summarize(seq):\n    return {\n        \"length\": len(seq),\n        \"gc_content\": gc_fraction(seq),\n        \"gc_class\": classify_gc(seq),\n        \"has_start\": seq[0:3] == Seq(\"ATG\"),\n    }\n\n\n# Use the functions\nsequences = [\n    Seq(\"ATGCCCGGGAAATTT\"),\n    Seq(\"GGCGCGCGCGCGCGC\"),\n    Seq(\"AAATTTAAATTTAAAT\"),\n]\n\n# BioLang writes booleans in lower case\nfor seq in sequences:\n    info = summarize(seq)\n    print(f\"len={info['length']}, GC={info['gc_class']}, start={str(info['has_start']).lower()}\")",
+        "r": "library(Biostrings)\n\ngc_of <- function(seq) as.numeric(letterFrequency(seq, \"GC\") / letterFrequency(seq, \"ACGT\"))\n\n# Define a function to classify GC content\nclassify_gc <- function(seq) {\n  gc <- gc_of(seq)\n  if (gc >= 0.6) \"high\" else if (gc >= 0.4) \"medium\" else \"low\"\n}\n\n# Define a function to summarize a sequence\nsummarize <- function(seq) {\n  list(\n    length     = length(seq),\n    gc_content = gc_of(seq),\n    gc_class   = classify_gc(seq),\n    has_start  = subseq(seq, start = 1, end = 3) == DNAString(\"ATG\")\n  )\n}\n\n# Use the functions\nsequences <- DNAStringSet(c(\n  \"ATGCCCGGGAAATTT\",\n  \"GGCGCGCGCGCGCGC\",\n  \"AAATTTAAATTTAAAT\"\n))\n\n# BioLang writes booleans in lower case\nfor (i in seq_along(sequences)) {\n  info <- summarize(sequences[[i]])\n  cat(sprintf(\"len=%d, GC=%s, start=%s\\n\", info$length, info$gc_class, tolower(info$has_start)))\n}"
+      },
+      "values": {
+        "biolang": [],
+        "python": [],
+        "r": []
+      },
+      "vs_python": "PASS",
+      "vs_r": "PASS"
+    },
+    {
+      "id": "streaming-count",
+      "page": "docs/tutorials/streaming.html",
+      "file": "tutorials-streaming.txt",
+      "code": {
+        "biolang": "# Count reads without loading them all\nlet n = fastq(\"data/reads.fastq\")\n  |> count()\n\nprintln(f\"Total reads: {n}\")  # counted one by one, constant memory\n\n# Take the first N records\nlet first_100 = fastq(\"data/reads.fastq\")\n  |> take(100)\n  |> collect()  # materializes into a List\n\nprintln(f\"First 100 reads loaded, {len(first_100)} records\")\n\n# `drop` works on a materialized collection. Bound memory with `take` first.\nlet slice = fastq(\"data/reads.fastq\")\n  |> take(1100)\n  |> collect()\n  |> drop(1000)\n  |> take(100)\n\n# Iterate manually with for\nlet total_bases = 0\nfor read in fastq(\"data/reads.fastq\") {\n  total_bases = total_bases + read.length\n}\nprintln(f\"Total bases: {total_bases}\")",
+        "python": "from itertools import islice\n\nfrom Bio import SeqIO\n\n# SeqIO.parse reads one record at a time, so memory stays constant\nn = sum(1 for _ in SeqIO.parse(\"data/reads.fastq\", \"fastq\"))\n\nprint(f\"Total reads: {n}\")\n\n# Take the first N records\nfirst_100 = list(islice(SeqIO.parse(\"data/reads.fastq\", \"fastq\"), 100))\n\nprint(f\"First 100 reads loaded, {len(first_100)} records\")\n\n# Skip 1000 records and keep the next 100\nbatch = list(islice(SeqIO.parse(\"data/reads.fastq\", \"fastq\"), 1000, 1100))\n\n# Iterate manually with for\ntotal_bases = 0\nfor read in SeqIO.parse(\"data/reads.fastq\", \"fastq\"):\n    total_bases = total_bases + len(read)\nprint(f\"Total bases: {total_bases}\")",
+        "r": "library(Biostrings)\n\n# fastq.geometry() scans the file without keeping the reads: c(records, width)\nn <- fastq.geometry(\"data/reads.fastq\")[1]\n\nprint(paste0(\"Total reads: \", n))\n\n# Take the first N records\nfirst_100 <- readQualityScaledDNAStringSet(\"data/reads.fastq\", nrec = 100)\n\nprint(paste0(\"First 100 reads loaded, \", length(first_100), \" records\"))\n\n# Skip 1000 records and keep the next 100\nbatch <- readQualityScaledDNAStringSet(\"data/reads.fastq\", nrec = 100, skip = 1000)\n\n# The read lengths, scanned the same way\ntotal_bases <- sum(fastq.seqlengths(\"data/reads.fastq\"))\nprint(paste0(\"Total bases: \", total_bases))"
+      },
+      "display": {
+        "python": "# The example files, from biolang.dev, unless they are already here.\nimport os, urllib.request\nos.makedirs(\"data\", exist_ok=True)\nfor name in [\"reads.fastq\"]:\n    if not os.path.exists(f\"data/{name}\"):\n        request = urllib.request.Request(f\"https://biolang.dev/books/data/{name}\", headers={\"User-Agent\": \"biolang-docs\"})\n        with urllib.request.urlopen(request) as response, open(f\"data/{name}\", \"wb\") as out:\n            out.write(response.read())\n\nfrom itertools import islice\n\nfrom Bio import SeqIO\n\n# SeqIO.parse reads one record at a time, so memory stays constant\nn = sum(1 for _ in SeqIO.parse(\"data/reads.fastq\", \"fastq\"))\n\nprint(f\"Total reads: {n}\")\n\n# Take the first N records\nfirst_100 = list(islice(SeqIO.parse(\"data/reads.fastq\", \"fastq\"), 100))\n\nprint(f\"First 100 reads loaded, {len(first_100)} records\")\n\n# Skip 1000 records and keep the next 100\nbatch = list(islice(SeqIO.parse(\"data/reads.fastq\", \"fastq\"), 1000, 1100))\n\n# Iterate manually with for\ntotal_bases = 0\nfor read in SeqIO.parse(\"data/reads.fastq\", \"fastq\"):\n    total_bases = total_bases + len(read)\nprint(f\"Total bases: {total_bases}\")",
+        "r": "# The example files, from biolang.dev, unless they are already here.\ndir.create(\"data\", showWarnings = FALSE)\nfor (name in c(\"reads.fastq\")) {\n  if (!file.exists(file.path(\"data\", name))) {\n    download.file(paste0(\"https://biolang.dev/books/data/\", name), file.path(\"data\", name), mode = \"wb\", quiet = TRUE)\n  }\n}\n\nlibrary(Biostrings)\n\n# fastq.geometry() scans the file without keeping the reads: c(records, width)\nn <- fastq.geometry(\"data/reads.fastq\")[1]\n\nprint(paste0(\"Total reads: \", n))\n\n# Take the first N records\nfirst_100 <- readQualityScaledDNAStringSet(\"data/reads.fastq\", nrec = 100)\n\nprint(paste0(\"First 100 reads loaded, \", length(first_100), \" records\"))\n\n# Skip 1000 records and keep the next 100\nbatch <- readQualityScaledDNAStringSet(\"data/reads.fastq\", nrec = 100, skip = 1000)\n\n# The read lengths, scanned the same way\ntotal_bases <- sum(fastq.seqlengths(\"data/reads.fastq\"))\nprint(paste0(\"Total bases: \", total_bases))"
+      },
+      "values": {
+        "biolang": [
+          "Total reads: 40",
+          "First 100 reads loaded, 40 records",
+          "Total bases: 2400"
+        ],
+        "python": [
+          "Total reads: 40",
+          "First 100 reads loaded, 40 records",
+          "Total bases: 2400"
+        ],
+        "r": [
+          "Total reads: 40",
+          "First 100 reads loaded, 40 records",
+          "Total bases: 2400"
+        ]
+      },
+      "vs_python": "PASS",
+      "vs_r": "PASS"
+    },
+    {
+      "id": "streaming-filter",
+      "page": "docs/tutorials/streaming.html",
+      "file": "tutorials-streaming.txt",
+      "code": {
+        "biolang": "# Filter and transform in a single pass through the file\nlet gc_values = fastq(\"data/reads.fastq\")\n  |> filter(|r| r.length >= 50)\n  |> map(|r| gc_content(r.seq))\n  |> collect()\n\nprintln(f\"GC values for long reads: {len(gc_values)}\")\nprintln(f\"Mean GC: {round(mean(gc_values), 4)}\")\n\n# Chain multiple filters\nlet clean = fastq(\"data/reads.fastq\")\n  |> filter(|r| r.length >= 50)             # minimum length\n  |> filter(|r| gc_content(r.seq) > 0.2)    # GC content check\n  |> filter(|r| gc_content(r.seq) < 0.8)    # not too GC-rich\n  |> collect()\n\nprintln(f\"Clean reads: {len(clean)}\")\n\n# For full quality trimming and filtering, use the file-level builtins:\n# trim_quality(input_path, output_path, threshold)\n# filter_reads(input_path, output_path, {min_len: 50, min_quality: 25})\n# trim_reads(input_path, output_path, {quality: 20, min_len: 36, cut_front: true, cut_tail: true})",
+        "python": "from Bio import SeqIO\nfrom Bio.SeqUtils import gc_fraction\n\n# Filter and transform in a single pass through the file\ngc_values = [\n    gc_fraction(r.seq)\n    for r in SeqIO.parse(\"data/reads.fastq\", \"fastq\")\n    if len(r) >= 50\n]\n\nprint(f\"GC values for long reads: {len(gc_values)}\")\nprint(f\"Mean GC: {round(sum(gc_values) / len(gc_values), 4)}\")\n\n# Chain multiple filters\nclean = [\n    r for r in SeqIO.parse(\"data/reads.fastq\", \"fastq\")\n    if len(r) >= 50                      # minimum length\n    and gc_fraction(r.seq) > 0.2         # GC content check\n    and gc_fraction(r.seq) < 0.8         # not too GC-rich\n]\n\nprint(f\"Clean reads: {len(clean)}\")",
+        "r": "library(Biostrings)\n\n# GC over the known bases, as gc_content() and gc_fraction() count it\ngc_of <- function(reads) as.numeric(letterFrequency(reads, \"GC\") / letterFrequency(reads, \"ACGT\"))\n\nreads <- readQualityScaledDNAStringSet(\"data/reads.fastq\")\n\nlong <- reads[width(reads) >= 50]\ngc_values <- gc_of(long)\n\nprint(paste0(\"GC values for long reads: \", length(gc_values)))\nprint(paste0(\"Mean GC: \", round(mean(gc_values), 4)))\n\n# Chain multiple filters\ngc <- gc_of(reads)\nclean <- reads[width(reads) >= 50 & gc > 0.2 & gc < 0.8]\n\nprint(paste0(\"Clean reads: \", length(clean)))"
+      },
+      "display": {
+        "python": "# The example files, from biolang.dev, unless they are already here.\nimport os, urllib.request\nos.makedirs(\"data\", exist_ok=True)\nfor name in [\"reads.fastq\"]:\n    if not os.path.exists(f\"data/{name}\"):\n        request = urllib.request.Request(f\"https://biolang.dev/books/data/{name}\", headers={\"User-Agent\": \"biolang-docs\"})\n        with urllib.request.urlopen(request) as response, open(f\"data/{name}\", \"wb\") as out:\n            out.write(response.read())\n\nfrom Bio import SeqIO\nfrom Bio.SeqUtils import gc_fraction\n\n# Filter and transform in a single pass through the file\ngc_values = [\n    gc_fraction(r.seq)\n    for r in SeqIO.parse(\"data/reads.fastq\", \"fastq\")\n    if len(r) >= 50\n]\n\nprint(f\"GC values for long reads: {len(gc_values)}\")\nprint(f\"Mean GC: {round(sum(gc_values) / len(gc_values), 4)}\")\n\n# Chain multiple filters\nclean = [\n    r for r in SeqIO.parse(\"data/reads.fastq\", \"fastq\")\n    if len(r) >= 50                      # minimum length\n    and gc_fraction(r.seq) > 0.2         # GC content check\n    and gc_fraction(r.seq) < 0.8         # not too GC-rich\n]\n\nprint(f\"Clean reads: {len(clean)}\")",
+        "r": "# The example files, from biolang.dev, unless they are already here.\ndir.create(\"data\", showWarnings = FALSE)\nfor (name in c(\"reads.fastq\")) {\n  if (!file.exists(file.path(\"data\", name))) {\n    download.file(paste0(\"https://biolang.dev/books/data/\", name), file.path(\"data\", name), mode = \"wb\", quiet = TRUE)\n  }\n}\n\nlibrary(Biostrings)\n\n# GC over the known bases, as gc_content() and gc_fraction() count it\ngc_of <- function(reads) as.numeric(letterFrequency(reads, \"GC\") / letterFrequency(reads, \"ACGT\"))\n\nreads <- readQualityScaledDNAStringSet(\"data/reads.fastq\")\n\nlong <- reads[width(reads) >= 50]\ngc_values <- gc_of(long)\n\nprint(paste0(\"GC values for long reads: \", length(gc_values)))\nprint(paste0(\"Mean GC: \", round(mean(gc_values), 4)))\n\n# Chain multiple filters\ngc <- gc_of(reads)\nclean <- reads[width(reads) >= 50 & gc > 0.2 & gc < 0.8]\n\nprint(paste0(\"Clean reads: \", length(clean)))"
+      },
+      "values": {
+        "biolang": [
+          "GC values for long reads: 40",
+          "Mean GC: 0.4942",
+          "Clean reads: 40"
+        ],
+        "python": [
+          "GC values for long reads: 40",
+          "Mean GC: 0.4942",
+          "Clean reads: 40"
+        ],
+        "r": [
+          "GC values for long reads: 40",
+          "Mean GC: 0.4942",
+          "Clean reads: 40"
+        ]
+      },
+      "vs_python": "PASS",
+      "vs_r": "PASS"
+    },
+    {
+      "id": "streaming-reduce",
+      "page": "docs/tutorials/streaming.html",
+      "file": "tutorials-streaming.txt",
+      "code": {
+        "biolang": "# Compute statistics in a single pass using reduce with initial value\nlet stats = fastq(\"data/reads.fastq\")\n  |> reduce(|acc, read| {\n    {\n      n:           acc.n + 1,\n      total_bases: acc.total_bases + read.length,\n      total_gc:    acc.total_gc + gc_content(read.seq),\n    }\n  }, { n: 0, total_bases: 0, total_gc: 0.0 })\n\nprintln(f\"Reads:       {stats.n}\")\nprintln(f\"Total bases: {stats.total_bases}\")\nprintln(f\"Mean GC:     {round(stats.total_gc / stats.n, 4)}\")\n\n# Collect GC values and summarize\nlet gc_list = fastq(\"data/reads.fastq\")\n  |> map(|r| gc_content(r.seq))\n  |> collect()\n\nprintln(f\"Mean GC: {round(mean(gc_list), 4)}\")\nprintln(f\"GC range: {min(gc_list)} - {max(gc_list)}\")",
+        "python": "from functools import reduce\n\nfrom Bio import SeqIO\nfrom Bio.SeqUtils import gc_fraction\n\n# Compute statistics in a single pass using reduce with an initial value\nstats = reduce(\n    lambda acc, read: {\n        \"n\": acc[\"n\"] + 1,\n        \"total_bases\": acc[\"total_bases\"] + len(read),\n        \"total_gc\": acc[\"total_gc\"] + gc_fraction(read.seq),\n    },\n    SeqIO.parse(\"data/reads.fastq\", \"fastq\"),\n    {\"n\": 0, \"total_bases\": 0, \"total_gc\": 0.0},\n)\n\nprint(f\"Reads:       {stats['n']}\")\nprint(f\"Total bases: {stats['total_bases']}\")\nprint(f\"Mean GC:     {round(stats['total_gc'] / stats['n'], 4)}\")\n\n# Collect GC values and summarize\ngc_list = [gc_fraction(r.seq) for r in SeqIO.parse(\"data/reads.fastq\", \"fastq\")]\n\nprint(f\"Mean GC: {round(sum(gc_list) / len(gc_list), 4)}\")\nprint(f\"GC range: {min(gc_list)} - {max(gc_list)}\")",
+        "r": "library(Biostrings)\n\n# A number written as BioLang and Python write it: the shortest digits that\n# read back as the same double\nnum <- function(x) {\n  if (x == trunc(x)) return(sprintf(\"%.1f\", x))\n  for (d in 15:17) {\n    s <- sprintf(\"%.*g\", d, x)\n    if (as.numeric(s) == x) return(s)\n  }\n}\n\n# GC over the known bases, as gc_content() and gc_fraction() count it\ngc_of <- function(reads) as.numeric(letterFrequency(reads, \"GC\") / letterFrequency(reads, \"ACGT\"))\n\nreads <- readQualityScaledDNAStringSet(\"data/reads.fastq\")\n\n# Compute statistics in one pass using Reduce with an initial value\nstats <- Reduce(\n  function(acc, read) list(\n    n           = acc$n + 1,\n    total_bases = acc$total_bases + length(read),\n    total_gc    = acc$total_gc + gc_of(read)\n  ),\n  as.list(reads),\n  list(n = 0, total_bases = 0, total_gc = 0.0)\n)\n\nprint(paste0(\"Reads:       \", stats$n))\nprint(paste0(\"Total bases: \", stats$total_bases))\nprint(paste0(\"Mean GC:     \", round(stats$total_gc / stats$n, 4)))\n\n# Collect GC values and summarize\ngc_list <- gc_of(reads)\n\nprint(paste0(\"Mean GC: \", round(mean(gc_list), 4)))\nprint(paste0(\"GC range: \", num(min(gc_list)), \" - \", num(max(gc_list))))"
+      },
+      "display": {
+        "python": "# The example files, from biolang.dev, unless they are already here.\nimport os, urllib.request\nos.makedirs(\"data\", exist_ok=True)\nfor name in [\"reads.fastq\"]:\n    if not os.path.exists(f\"data/{name}\"):\n        request = urllib.request.Request(f\"https://biolang.dev/books/data/{name}\", headers={\"User-Agent\": \"biolang-docs\"})\n        with urllib.request.urlopen(request) as response, open(f\"data/{name}\", \"wb\") as out:\n            out.write(response.read())\n\nfrom functools import reduce\n\nfrom Bio import SeqIO\nfrom Bio.SeqUtils import gc_fraction\n\n# Compute statistics in a single pass using reduce with an initial value\nstats = reduce(\n    lambda acc, read: {\n        \"n\": acc[\"n\"] + 1,\n        \"total_bases\": acc[\"total_bases\"] + len(read),\n        \"total_gc\": acc[\"total_gc\"] + gc_fraction(read.seq),\n    },\n    SeqIO.parse(\"data/reads.fastq\", \"fastq\"),\n    {\"n\": 0, \"total_bases\": 0, \"total_gc\": 0.0},\n)\n\nprint(f\"Reads:       {stats['n']}\")\nprint(f\"Total bases: {stats['total_bases']}\")\nprint(f\"Mean GC:     {round(stats['total_gc'] / stats['n'], 4)}\")\n\n# Collect GC values and summarize\ngc_list = [gc_fraction(r.seq) for r in SeqIO.parse(\"data/reads.fastq\", \"fastq\")]\n\nprint(f\"Mean GC: {round(sum(gc_list) / len(gc_list), 4)}\")\nprint(f\"GC range: {min(gc_list)} - {max(gc_list)}\")",
+        "r": "# The example files, from biolang.dev, unless they are already here.\ndir.create(\"data\", showWarnings = FALSE)\nfor (name in c(\"reads.fastq\")) {\n  if (!file.exists(file.path(\"data\", name))) {\n    download.file(paste0(\"https://biolang.dev/books/data/\", name), file.path(\"data\", name), mode = \"wb\", quiet = TRUE)\n  }\n}\n\nlibrary(Biostrings)\n\n# A number written as BioLang and Python write it: the shortest digits that\n# read back as the same double\nnum <- function(x) {\n  if (x == trunc(x)) return(sprintf(\"%.1f\", x))\n  for (d in 15:17) {\n    s <- sprintf(\"%.*g\", d, x)\n    if (as.numeric(s) == x) return(s)\n  }\n}\n\n# GC over the known bases, as gc_content() and gc_fraction() count it\ngc_of <- function(reads) as.numeric(letterFrequency(reads, \"GC\") / letterFrequency(reads, \"ACGT\"))\n\nreads <- readQualityScaledDNAStringSet(\"data/reads.fastq\")\n\n# Compute statistics in one pass using Reduce with an initial value\nstats <- Reduce(\n  function(acc, read) list(\n    n           = acc$n + 1,\n    total_bases = acc$total_bases + length(read),\n    total_gc    = acc$total_gc + gc_of(read)\n  ),\n  as.list(reads),\n  list(n = 0, total_bases = 0, total_gc = 0.0)\n)\n\nprint(paste0(\"Reads:       \", stats$n))\nprint(paste0(\"Total bases: \", stats$total_bases))\nprint(paste0(\"Mean GC:     \", round(stats$total_gc / stats$n, 4)))\n\n# Collect GC values and summarize\ngc_list <- gc_of(reads)\n\nprint(paste0(\"Mean GC: \", round(mean(gc_list), 4)))\nprint(paste0(\"GC range: \", num(min(gc_list)), \" - \", num(max(gc_list))))"
+      },
+      "values": {
+        "biolang": [
+          "Reads:       40",
+          "Total bases: 2400",
+          "Mean GC:     0.4942",
+          "Mean GC: 0.4942",
+          "GC range: 0.35 - 0.7166666666666667"
+        ],
+        "python": [
+          "Reads:       40",
+          "Total bases: 2400",
+          "Mean GC:     0.4942",
+          "Mean GC: 0.4942",
+          "GC range: 0.35 - 0.7166666666666667"
+        ],
+        "r": [
+          "Reads:       40",
+          "Total bases: 2400",
+          "Mean GC:     0.4942",
+          "Mean GC: 0.4942",
+          "GC range: 0.35 - 0.7166666666666667"
+        ]
+      },
+      "vs_python": "PASS",
+      "vs_r": "PASS"
+    },
+    {
+      "id": "streaming-par-map",
+      "page": "docs/tutorials/streaming.html",
+      "file": "tutorials-streaming.txt",
+      "code": {
+        "biolang": "# Process a bounded batch in parallel (default: number of CPU cores)\nlet results = fastq(\"data/reads.fastq\")\n  |> take(10_000)\n  |> collect()\n  |> par_map(|read| {\n    # Each read is processed independently on a worker thread\n    let gc = gc_content(read.seq)\n    let k = kmers(read.seq, 5)\n    { id: read.id, gc: gc, len: read.length, kmer_count: len(k) }\n  })\n  |> filter(|r| r.gc > 0.3)\n  |> collect()\n\nprintln(f\"Processed {len(results)} reads in parallel\")",
+        "python": "from concurrent.futures import ThreadPoolExecutor\nfrom itertools import islice\n\nfrom Bio import SeqIO\nfrom Bio.SeqUtils import gc_fraction\n\n\ndef process(read):\n    # Each read is processed independently on a worker thread\n    gc = gc_fraction(read.seq)\n    seq = str(read.seq)\n    k = [seq[i:i + 5] for i in range(len(seq) - 5 + 1)]\n    return {\"id\": read.id, \"gc\": gc, \"len\": len(read), \"kmer_count\": len(k)}\n\n\n# Process a bounded batch in parallel (default: a worker per CPU core, and some)\nbatch = list(islice(SeqIO.parse(\"data/reads.fastq\", \"fastq\"), 10_000))\nwith ThreadPoolExecutor() as pool:\n    results = [r for r in pool.map(process, batch) if r[\"gc\"] > 0.3]\n\nprint(f\"Processed {len(results)} reads in parallel\")",
+        "r": "library(Biostrings)\n\n# Process a bounded batch. On Linux and macOS parallel::mclapply() runs this\n# on several cores; it cannot fork on Windows, so this uses lapply().\nreads <- readQualityScaledDNAStringSet(\"data/reads.fastq\", nrec = 10000)\n\nresults <- lapply(seq_along(reads), function(i) {\n  read <- reads[[i]]\n  gc <- as.numeric(letterFrequency(read, \"GC\") / letterFrequency(read, \"ACGT\"))\n  s <- as.character(read)\n  k <- substring(s, 1:(nchar(s) - 4), 5:nchar(s))\n  list(id = names(reads)[i], gc = gc, len = length(read), kmer_count = length(k))\n})\nresults <- Filter(function(r) r$gc > 0.3, results)\n\nprint(paste0(\"Processed \", length(results), \" reads in parallel\"))"
+      },
+      "display": {
+        "python": "# The example files, from biolang.dev, unless they are already here.\nimport os, urllib.request\nos.makedirs(\"data\", exist_ok=True)\nfor name in [\"reads.fastq\"]:\n    if not os.path.exists(f\"data/{name}\"):\n        request = urllib.request.Request(f\"https://biolang.dev/books/data/{name}\", headers={\"User-Agent\": \"biolang-docs\"})\n        with urllib.request.urlopen(request) as response, open(f\"data/{name}\", \"wb\") as out:\n            out.write(response.read())\n\nfrom concurrent.futures import ThreadPoolExecutor\nfrom itertools import islice\n\nfrom Bio import SeqIO\nfrom Bio.SeqUtils import gc_fraction\n\n\ndef process(read):\n    # Each read is processed independently on a worker thread\n    gc = gc_fraction(read.seq)\n    seq = str(read.seq)\n    k = [seq[i:i + 5] for i in range(len(seq) - 5 + 1)]\n    return {\"id\": read.id, \"gc\": gc, \"len\": len(read), \"kmer_count\": len(k)}\n\n\n# Process a bounded batch in parallel (default: a worker per CPU core, and some)\nbatch = list(islice(SeqIO.parse(\"data/reads.fastq\", \"fastq\"), 10_000))\nwith ThreadPoolExecutor() as pool:\n    results = [r for r in pool.map(process, batch) if r[\"gc\"] > 0.3]\n\nprint(f\"Processed {len(results)} reads in parallel\")",
+        "r": "# The example files, from biolang.dev, unless they are already here.\ndir.create(\"data\", showWarnings = FALSE)\nfor (name in c(\"reads.fastq\")) {\n  if (!file.exists(file.path(\"data\", name))) {\n    download.file(paste0(\"https://biolang.dev/books/data/\", name), file.path(\"data\", name), mode = \"wb\", quiet = TRUE)\n  }\n}\n\nlibrary(Biostrings)\n\n# Process a bounded batch. On Linux and macOS parallel::mclapply() runs this\n# on several cores; it cannot fork on Windows, so this uses lapply().\nreads <- readQualityScaledDNAStringSet(\"data/reads.fastq\", nrec = 10000)\n\nresults <- lapply(seq_along(reads), function(i) {\n  read <- reads[[i]]\n  gc <- as.numeric(letterFrequency(read, \"GC\") / letterFrequency(read, \"ACGT\"))\n  s <- as.character(read)\n  k <- substring(s, 1:(nchar(s) - 4), 5:nchar(s))\n  list(id = names(reads)[i], gc = gc, len = length(read), kmer_count = length(k))\n})\nresults <- Filter(function(r) r$gc > 0.3, results)\n\nprint(paste0(\"Processed \", length(results), \" reads in parallel\"))"
+      },
+      "values": {
+        "biolang": [
+          "Processed 40 reads in parallel"
+        ],
+        "python": [
+          "Processed 40 reads in parallel"
+        ],
+        "r": [
+          "Processed 40 reads in parallel"
+        ]
+      },
+      "vs_python": "PASS",
+      "vs_r": "PASS"
+    },
+    {
+      "id": "streaming-chunks",
+      "page": "docs/tutorials/streaming.html",
+      "file": "tutorials-streaming.txt",
+      "code": {
+        "biolang": "# Process in chunks of 10,000 records\nlet chunks = fastq(\"data/reads.fastq\")\n  |> stream_chunks(10_000)\n  |> collect()\n\nfor chunk in chunks {\n  let gc_vals = chunk |> map(|r| gc_content(r.seq))\n  println(f\"Chunk: {len(chunk)} reads, mean GC {round(mean(gc_vals), 3)}\")\n}\n\n# Count with periodic progress\nlet total = 0\nlet chunks = fastq(\"data/reads.fastq\")\n  |> stream_chunks(50_000)\n  |> collect()\n\nfor chunk in chunks {\n  total = total + len(chunk)\n  println(f\"Processed {total} reads...\")\n}\nprintln(f\"Done. Total: {total} reads\")",
+        "python": "from itertools import batched\n\nfrom Bio import SeqIO\nfrom Bio.SeqUtils import gc_fraction\n\n# Process in chunks of 10,000 records\nchunks = list(batched(SeqIO.parse(\"data/reads.fastq\", \"fastq\"), 10_000))\n\nfor chunk in chunks:\n    gc_vals = [gc_fraction(r.seq) for r in chunk]\n    print(f\"Chunk: {len(chunk)} reads, mean GC {round(sum(gc_vals) / len(gc_vals), 3)}\")\n\n# Count with periodic progress\ntotal = 0\nchunks = list(batched(SeqIO.parse(\"data/reads.fastq\", \"fastq\"), 50_000))\n\nfor chunk in chunks:\n    total = total + len(chunk)\n    print(f\"Processed {total} reads...\")\nprint(f\"Done. Total: {total} reads\")",
+        "r": "library(Biostrings)\n\n# GC over the known bases, as gc_content() and gc_fraction() count it\ngc_of <- function(reads) as.numeric(letterFrequency(reads, \"GC\") / letterFrequency(reads, \"ACGT\"))\n\n# Read a FASTQ file a chunk of records at a time\nread_chunks <- function(path, size) {\n  chunks <- list()\n  repeat {\n    chunk <- readQualityScaledDNAStringSet(path, nrec = size, skip = size * length(chunks))\n    if (length(chunk) == 0) break\n    chunks[[length(chunks) + 1]] <- chunk\n  }\n  chunks\n}\n\n# Process in chunks of 10,000 records\nchunks <- read_chunks(\"data/reads.fastq\", 10000)\n\nfor (chunk in chunks) {\n  gc_vals <- gc_of(chunk)\n  cat(paste0(\"Chunk: \", length(chunk), \" reads, mean GC \", round(mean(gc_vals), 3)), \"\\n\", sep = \"\")\n}\n\n# Count with periodic progress\ntotal <- 0\nchunks <- read_chunks(\"data/reads.fastq\", 50000)\n\nfor (chunk in chunks) {\n  total <- total + length(chunk)\n  cat(paste0(\"Processed \", total, \" reads...\"), \"\\n\", sep = \"\")\n}\nprint(paste0(\"Done. Total: \", total, \" reads\"))"
+      },
+      "display": {
+        "python": "# The example files, from biolang.dev, unless they are already here.\nimport os, urllib.request\nos.makedirs(\"data\", exist_ok=True)\nfor name in [\"reads.fastq\"]:\n    if not os.path.exists(f\"data/{name}\"):\n        request = urllib.request.Request(f\"https://biolang.dev/books/data/{name}\", headers={\"User-Agent\": \"biolang-docs\"})\n        with urllib.request.urlopen(request) as response, open(f\"data/{name}\", \"wb\") as out:\n            out.write(response.read())\n\nfrom itertools import batched\n\nfrom Bio import SeqIO\nfrom Bio.SeqUtils import gc_fraction\n\n# Process in chunks of 10,000 records\nchunks = list(batched(SeqIO.parse(\"data/reads.fastq\", \"fastq\"), 10_000))\n\nfor chunk in chunks:\n    gc_vals = [gc_fraction(r.seq) for r in chunk]\n    print(f\"Chunk: {len(chunk)} reads, mean GC {round(sum(gc_vals) / len(gc_vals), 3)}\")\n\n# Count with periodic progress\ntotal = 0\nchunks = list(batched(SeqIO.parse(\"data/reads.fastq\", \"fastq\"), 50_000))\n\nfor chunk in chunks:\n    total = total + len(chunk)\n    print(f\"Processed {total} reads...\")\nprint(f\"Done. Total: {total} reads\")",
+        "r": "# The example files, from biolang.dev, unless they are already here.\ndir.create(\"data\", showWarnings = FALSE)\nfor (name in c(\"reads.fastq\")) {\n  if (!file.exists(file.path(\"data\", name))) {\n    download.file(paste0(\"https://biolang.dev/books/data/\", name), file.path(\"data\", name), mode = \"wb\", quiet = TRUE)\n  }\n}\n\nlibrary(Biostrings)\n\n# GC over the known bases, as gc_content() and gc_fraction() count it\ngc_of <- function(reads) as.numeric(letterFrequency(reads, \"GC\") / letterFrequency(reads, \"ACGT\"))\n\n# Read a FASTQ file a chunk of records at a time\nread_chunks <- function(path, size) {\n  chunks <- list()\n  repeat {\n    chunk <- readQualityScaledDNAStringSet(path, nrec = size, skip = size * length(chunks))\n    if (length(chunk) == 0) break\n    chunks[[length(chunks) + 1]] <- chunk\n  }\n  chunks\n}\n\n# Process in chunks of 10,000 records\nchunks <- read_chunks(\"data/reads.fastq\", 10000)\n\nfor (chunk in chunks) {\n  gc_vals <- gc_of(chunk)\n  cat(paste0(\"Chunk: \", length(chunk), \" reads, mean GC \", round(mean(gc_vals), 3)), \"\\n\", sep = \"\")\n}\n\n# Count with periodic progress\ntotal <- 0\nchunks <- read_chunks(\"data/reads.fastq\", 50000)\n\nfor (chunk in chunks) {\n  total <- total + length(chunk)\n  cat(paste0(\"Processed \", total, \" reads...\"), \"\\n\", sep = \"\")\n}\nprint(paste0(\"Done. Total: \", total, \" reads\"))"
+      },
+      "values": {
+        "biolang": [
+          "Done. Total: 40 reads"
+        ],
+        "python": [
+          "Done. Total: 40 reads"
+        ],
+        "r": [
+          "Done. Total: 40 reads"
+        ]
+      },
+      "vs_python": "PASS",
+      "vs_r": "PASS"
+    },
+    {
+      "id": "streaming-log",
+      "page": "docs/tutorials/streaming.html",
+      "file": "tutorials-streaming.txt",
+      "code": {
+        "biolang": "# Log and forward each read\nlet results = fastq(\"data/reads.fastq\")\n  |> filter(|r| r.length >= 100)\n  |> map(|r| {\n    println(f\"Processing read {r.id}\")\n    r\n  })\n  |> map(|r| gc_content(r.seq))\n  |> collect()\n\nprintln(f\"Computed GC for {len(results)} reads\")",
+        "python": "from Bio import SeqIO\nfrom Bio.SeqUtils import gc_fraction\n\n\n# Log and forward each read\ndef log(read):\n    print(f\"Processing read {read.id}\")\n    return read\n\n\nlong_reads = (r for r in SeqIO.parse(\"data/reads.fastq\", \"fastq\") if len(r) >= 100)\nresults = [gc_fraction(r.seq) for r in map(log, long_reads)]\n\nprint(f\"Computed GC for {len(results)} reads\")",
+        "r": "library(Biostrings)\n\nreads <- readQualityScaledDNAStringSet(\"data/reads.fastq\")\nlong_reads <- reads[width(reads) >= 100]\n\n# Log and forward each read\nfor (id in names(long_reads)) cat(\"Processing read \", id, \"\\n\", sep = \"\")\nresults <- as.numeric(letterFrequency(long_reads, \"GC\") / letterFrequency(long_reads, \"ACGT\"))\n\nprint(paste0(\"Computed GC for \", length(results), \" reads\"))"
+      },
+      "display": {
+        "python": "# The example files, from biolang.dev, unless they are already here.\nimport os, urllib.request\nos.makedirs(\"data\", exist_ok=True)\nfor name in [\"reads.fastq\"]:\n    if not os.path.exists(f\"data/{name}\"):\n        request = urllib.request.Request(f\"https://biolang.dev/books/data/{name}\", headers={\"User-Agent\": \"biolang-docs\"})\n        with urllib.request.urlopen(request) as response, open(f\"data/{name}\", \"wb\") as out:\n            out.write(response.read())\n\nfrom Bio import SeqIO\nfrom Bio.SeqUtils import gc_fraction\n\n\n# Log and forward each read\ndef log(read):\n    print(f\"Processing read {read.id}\")\n    return read\n\n\nlong_reads = (r for r in SeqIO.parse(\"data/reads.fastq\", \"fastq\") if len(r) >= 100)\nresults = [gc_fraction(r.seq) for r in map(log, long_reads)]\n\nprint(f\"Computed GC for {len(results)} reads\")",
+        "r": "# The example files, from biolang.dev, unless they are already here.\ndir.create(\"data\", showWarnings = FALSE)\nfor (name in c(\"reads.fastq\")) {\n  if (!file.exists(file.path(\"data\", name))) {\n    download.file(paste0(\"https://biolang.dev/books/data/\", name), file.path(\"data\", name), mode = \"wb\", quiet = TRUE)\n  }\n}\n\nlibrary(Biostrings)\n\nreads <- readQualityScaledDNAStringSet(\"data/reads.fastq\")\nlong_reads <- reads[width(reads) >= 100]\n\n# Log and forward each read\nfor (id in names(long_reads)) cat(\"Processing read \", id, \"\\n\", sep = \"\")\nresults <- as.numeric(letterFrequency(long_reads, \"GC\") / letterFrequency(long_reads, \"ACGT\"))\n\nprint(paste0(\"Computed GC for \", length(results), \" reads\"))"
+      },
+      "values": {
+        "biolang": [
+          "Computed GC for 0 reads"
+        ],
+        "python": [
+          "Computed GC for 0 reads"
+        ],
+        "r": [
+          "Computed GC for 0 reads"
+        ]
+      },
+      "vs_python": "PASS",
+      "vs_r": "PASS"
+    },
+    {
+      "id": "streaming-formats",
+      "page": "docs/tutorials/streaming.html",
+      "file": "tutorials-streaming.txt",
+      "code": {
+        "biolang": "# requires: data/variants.vcf, data/sequences.fasta, data/regions.bed\n# Stream VCF files\n# VCF records have fields: chrom, pos, id, ref, alt, qual, filter, info\nlet pass_count = vcf(\"data/variants.vcf\")\n  |> filter(|v| v.filter == \"PASS\")\n  |> count()\n\nprintln(f\"PASS variants: {pass_count}\")\n\n# Stream FASTA files (for large reference genomes)\nlet gc_per_chrom = fasta(\"data/sequences.fasta\")\n  |> map(|record| {\n    { name: record.id, gc: gc_content(record.seq) }\n  })\n  |> collect()\n\nfor entry in gc_per_chrom {\n  println(f\"{entry.name}: GC = {round(entry.gc, 4)}\")\n}\n\n# Stream a BED file\n# BED records have fields: chrom, start, end, name, score, strand\nlet total_bases_covered = bed(\"data/regions.bed\")\n  |> map(|r| r.end - r.start)\n  |> collect()\n  |> sum()\n\nprintln(f\"Total bases in BED regions: {total_bases_covered}\")",
+        "python": "from Bio import SeqIO\nfrom Bio.SeqUtils import gc_fraction\n\n# Stream VCF files. BioPython has no VCF reader: FILTER is the 7th column.\nwith open(\"data/variants.vcf\") as vcf:\n    pass_count = sum(\n        1 for line in vcf\n        if not line.startswith(\"#\") and line.rstrip(\"\\n\").split(\"\\t\")[6] == \"PASS\"\n    )\n\nprint(f\"PASS variants: {pass_count}\")\n\n# Stream FASTA files (for large reference genomes)\ngc_per_chrom = [\n    {\"name\": record.id, \"gc\": gc_fraction(record.seq)}\n    for record in SeqIO.parse(\"data/sequences.fasta\", \"fasta\")\n]\n\nfor entry in gc_per_chrom:\n    print(f\"{entry['name']}: GC = {round(entry['gc'], 4)}\")\n\n# Stream a BED file: 0-based starts and exclusive ends, so end - start is the length\nwith open(\"data/regions.bed\") as bed:\n    rows = [line.split(\"\\t\") for line in bed if line.strip() and not line.startswith((\"#\", \"track\"))]\ntotal_bases_covered = sum(int(row[2]) - int(row[1]) for row in rows)\n\nprint(f\"Total bases in BED regions: {total_bases_covered}\")",
+        "r": "suppressPackageStartupMessages({\n  library(VariantAnnotation)\n  library(rtracklayer)\n})\n\n# Count the PASS variants\nvcf <- readVcf(\"data/variants.vcf\")\npass_count <- sum(fixed(vcf)$FILTER == \"PASS\")\n\nprint(paste0(\"PASS variants: \", pass_count))\n\n# GC content of each FASTA record, over the known bases\nrecords <- readDNAStringSet(\"data/sequences.fasta\")\nnames <- sub(\" .*\", \"\", names(records))\ngc <- as.numeric(letterFrequency(records, \"GC\") / letterFrequency(records, \"ACGT\"))\n\nfor (i in seq_along(records)) {\n  cat(names[i], \": GC = \", round(gc[i], 4), \"\\n\", sep = \"\")\n}\n\n# rtracklayer reads BED as 1-based ranges, so width() is the length\ntotal_bases_covered <- sum(width(import(\"data/regions.bed\", format = \"bed\")))\n\nprint(paste0(\"Total bases in BED regions: \", total_bases_covered))"
+      },
+      "display": {
+        "python": "# The example files, from biolang.dev, unless they are already here.\nimport os, urllib.request\nos.makedirs(\"data\", exist_ok=True)\nfor name in [\"variants.vcf\", \"sequences.fasta\", \"regions.bed\"]:\n    if not os.path.exists(f\"data/{name}\"):\n        request = urllib.request.Request(f\"https://biolang.dev/books/data/{name}\", headers={\"User-Agent\": \"biolang-docs\"})\n        with urllib.request.urlopen(request) as response, open(f\"data/{name}\", \"wb\") as out:\n            out.write(response.read())\n\nfrom Bio import SeqIO\nfrom Bio.SeqUtils import gc_fraction\n\n# Stream VCF files. BioPython has no VCF reader: FILTER is the 7th column.\nwith open(\"data/variants.vcf\") as vcf:\n    pass_count = sum(\n        1 for line in vcf\n        if not line.startswith(\"#\") and line.rstrip(\"\\n\").split(\"\\t\")[6] == \"PASS\"\n    )\n\nprint(f\"PASS variants: {pass_count}\")\n\n# Stream FASTA files (for large reference genomes)\ngc_per_chrom = [\n    {\"name\": record.id, \"gc\": gc_fraction(record.seq)}\n    for record in SeqIO.parse(\"data/sequences.fasta\", \"fasta\")\n]\n\nfor entry in gc_per_chrom:\n    print(f\"{entry['name']}: GC = {round(entry['gc'], 4)}\")\n\n# Stream a BED file: 0-based starts and exclusive ends, so end - start is the length\nwith open(\"data/regions.bed\") as bed:\n    rows = [line.split(\"\\t\") for line in bed if line.strip() and not line.startswith((\"#\", \"track\"))]\ntotal_bases_covered = sum(int(row[2]) - int(row[1]) for row in rows)\n\nprint(f\"Total bases in BED regions: {total_bases_covered}\")",
+        "r": "# The example files, from biolang.dev, unless they are already here.\ndir.create(\"data\", showWarnings = FALSE)\nfor (name in c(\"variants.vcf\", \"sequences.fasta\", \"regions.bed\")) {\n  if (!file.exists(file.path(\"data\", name))) {\n    download.file(paste0(\"https://biolang.dev/books/data/\", name), file.path(\"data\", name), mode = \"wb\", quiet = TRUE)\n  }\n}\n\nsuppressPackageStartupMessages({\n  library(VariantAnnotation)\n  library(rtracklayer)\n})\n\n# Count the PASS variants\nvcf <- readVcf(\"data/variants.vcf\")\npass_count <- sum(fixed(vcf)$FILTER == \"PASS\")\n\nprint(paste0(\"PASS variants: \", pass_count))\n\n# GC content of each FASTA record, over the known bases\nrecords <- readDNAStringSet(\"data/sequences.fasta\")\nnames <- sub(\" .*\", \"\", names(records))\ngc <- as.numeric(letterFrequency(records, \"GC\") / letterFrequency(records, \"ACGT\"))\n\nfor (i in seq_along(records)) {\n  cat(names[i], \": GC = \", round(gc[i], 4), \"\\n\", sep = \"\")\n}\n\n# rtracklayer reads BED as 1-based ranges, so width() is the length\ntotal_bases_covered <- sum(width(import(\"data/regions.bed\", format = \"bed\")))\n\nprint(paste0(\"Total bases in BED regions: \", total_bases_covered))"
+      },
+      "values": {
+        "biolang": [
+          "PASS variants: 5",
+          "Total bases in BED regions: 1200"
+        ],
+        "python": [
+          "PASS variants: 5",
+          "Total bases in BED regions: 1200"
+        ],
+        "r": [
+          "PASS variants: 5",
+          "Total bases in BED regions: 1200"
         ]
       },
       "vs_python": "PASS",

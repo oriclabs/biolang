@@ -1,0 +1,349 @@
+# Python and R beside the BioLang blocks of docs/builtins/epidemiology.html.
+# Checked by run_blocks.py.
+
+@page docs/builtins/epidemiology.html
+=== epidemiology-odds-ratio
+--- biolang
+#            ill   not ill
+# exposed       30      70
+# unexposed     10      90
+let odds = odds_ratio(30, 70, 10, 90)
+println("OR", round(odds.odds_ratio, 2), "95% CI", round(odds.ci_lower, 2), "to", round(odds.ci_upper, 2))
+println("Wald p", round(odds.p_value, 4))
+--- python
+import math
+from scipy.stats import norm
+
+#            ill   not ill
+# exposed       30      70
+# unexposed     10      90
+a, b, c, d = 30, 70, 10, 90
+odds_ratio = (a * d) / (b * c)
+# Wald interval on the log scale
+se = math.sqrt(1 / a + 1 / b + 1 / c + 1 / d)
+z = norm.ppf(0.975)
+ci_lower = math.exp(math.log(odds_ratio) - z * se)
+ci_upper = math.exp(math.log(odds_ratio) + z * se)
+# odds_ratio reports the two-sided Wald z-test on log(OR); fisher_exact gives Fisher's test
+# (scipy.stats.fisher_exact gives 0.00065 here)
+p_value = 2 * norm.sf(abs(math.log(odds_ratio) / se))
+print("OR", round(odds_ratio, 2), "95% CI", round(ci_lower, 2), "to", round(ci_upper, 2))
+print("Wald p", round(p_value, 4))
+--- r
+# Numbers written the way BioLang prints them (a whole float keeps ".0")
+num <- function(x) if (x == trunc(x)) sprintf("%.1f", x) else format(x, digits = 15, scientific = FALSE)
+
+#            ill   not ill
+# exposed       30      70
+# unexposed     10      90
+a <- 30; b <- 70; c <- 10; d <- 90
+odds_ratio <- (a * d) / (b * c)
+# Wald interval on the log scale
+se <- sqrt(1 / a + 1 / b + 1 / c + 1 / d)
+z <- qnorm(0.975)
+ci <- exp(log(odds_ratio) + c(-1, 1) * z * se)
+# odds_ratio reports the two-sided Wald z-test on log(OR); fisher_exact gives Fisher's test
+# (fisher.test gives 0.00065 here)
+p_value <- 2 * pnorm(-abs(log(odds_ratio) / se))
+cat("OR", num(round(odds_ratio, 2)), "95% CI", num(round(ci[1], 2)), "to", num(round(ci[2], 2)), "\n")
+cat("Wald p", num(round(p_value, 4)), "\n")
+=== epidemiology-risk-ratio
+--- biolang
+let rr = risk_ratio(30, 70, 10, 90)
+println("risk", rr.risk_exposed, "vs", rr.risk_unexposed, "RR", round(rr.risk_ratio, 2))
+--- python
+a, b, c, d = 30, 70, 10, 90
+risk_exposed = a / (a + b)
+risk_unexposed = c / (c + d)
+print("risk", risk_exposed, "vs", risk_unexposed, "RR", round(risk_exposed / risk_unexposed, 2))
+--- r
+# Numbers written the way BioLang prints them (a whole float keeps ".0")
+num <- function(x) if (x == trunc(x)) sprintf("%.1f", x) else format(x, digits = 15, scientific = FALSE)
+
+a <- 30; b <- 70; c <- 10; d <- 90
+risk_exposed <- a / (a + b)
+risk_unexposed <- c / (c + d)
+cat("risk", num(risk_exposed), "vs", num(risk_unexposed), "RR", num(round(risk_exposed / risk_unexposed, 2)), "\n")
+=== epidemiology-attributable-risk
+--- biolang
+let ar = attributable_risk(30, 70, 10, 90)
+println("risk difference", round(ar.risk_diff, 2), "PAF", ar.paf, "NNT", ar.nnt)
+--- python
+a, b, c, d = 30, 70, 10, 90
+r1 = a / (a + b)
+r0 = c / (c + d)
+r_total = (a + c) / (a + b + c + d)
+risk_diff = r1 - r0
+paf = (r_total - r0) / r_total     # population attributable fraction
+nnt = 1 / abs(risk_diff)           # number needed to treat (or harm)
+print("risk difference", round(risk_diff, 2), "PAF", paf, "NNT", nnt)
+--- r
+# Numbers written the way BioLang prints them (a whole float keeps ".0")
+num <- function(x) if (x == trunc(x)) sprintf("%.1f", x) else format(x, digits = 15, scientific = FALSE)
+
+a <- 30; b <- 70; c <- 10; d <- 90
+r1 <- a / (a + b)
+r0 <- c / (c + d)
+r_total <- (a + c) / (a + b + c + d)
+risk_diff <- r1 - r0
+paf <- (r_total - r0) / r_total     # population attributable fraction
+nnt <- 1 / abs(risk_diff)           # number needed to treat (or harm)
+cat("risk difference", num(round(risk_diff, 2)), "PAF", num(paf), "NNT", num(nnt), "\n")
+=== epidemiology-mantel-haenszel
+--- biolang
+let pooled = mantel_haenszel([[12, 38, 5, 45], [18, 32, 6, 44]])
+println("MH OR", round(pooled.mh_or, 2), "p", round(pooled.p_value, 4))
+println("strata agree? Woolf p", round(pooled.woolf_p_value, 2))
+--- python
+import numpy as np
+from scipy.stats import chi2
+
+strata = np.array([[12, 38, 5, 45], [18, 32, 6, 44]], dtype=float)
+a, b, c, d = strata.T
+n = strata.sum(axis=1)
+mh_or = np.sum(a * d / n) / np.sum(b * c / n)
+
+# Cochran-Mantel-Haenszel test with continuity correction, as R's mantelhaen.test
+expected = (a + b) * (a + c) / n
+variance = (a + b) * (c + d) * (a + c) * (b + d) / (n ** 2 * (n - 1))
+stat = (abs(np.sum(a - expected)) - 0.5) ** 2 / np.sum(variance)
+p_value = chi2.sf(stat, 1)
+
+# Woolf's test that the strata share one odds ratio
+log_or = np.log(a * d / (b * c))
+w = 1 / (1 / a + 1 / b + 1 / c + 1 / d)
+pooled = np.sum(w * log_or) / np.sum(w)
+woolf_p = chi2.sf(np.sum(w * (log_or - pooled) ** 2), len(strata) - 1)
+
+print("MH OR", round(float(mh_or), 2), "p", round(float(p_value), 4))
+print("strata agree? Woolf p", round(float(woolf_p), 2))
+--- r
+# Numbers written the way BioLang prints them (a whole float keeps ".0")
+num <- function(x) if (x == trunc(x)) sprintf("%.1f", x) else format(x, digits = 15, scientific = FALSE)
+
+strata <- list(c(12, 38, 5, 45), c(18, 32, 6, 44))
+# Each stratum as a 2x2 table: rows exposed/unexposed, columns ill/not ill
+tables <- array(unlist(lapply(strata, function(s) matrix(s, 2, byrow = TRUE))), c(2, 2, length(strata)))
+mh <- mantelhaen.test(tables)   # continuity-corrected, as BioLang
+
+# Woolf's test that the strata share one odds ratio
+m <- do.call(rbind, strata)
+log_or <- log(m[, 1] * m[, 4] / (m[, 2] * m[, 3]))
+w <- 1 / rowSums(1 / m)
+pooled <- sum(w * log_or) / sum(w)
+woolf_p <- pchisq(sum(w * (log_or - pooled)^2), length(strata) - 1, lower.tail = FALSE)
+
+cat("MH OR", num(round(unname(mh$estimate), 2)), "p", num(round(mh$p.value, 4)), "\n")
+cat("strata agree? Woolf p", num(round(woolf_p, 2)), "\n")
+=== epidemiology-diagnostic-accuracy
+--- biolang
+let dx = diagnostic_accuracy(90, 15, 10, 185)
+println("sensitivity", dx.sensitivity, "specificity", dx.specificity)
+println("PPV", round(dx.ppv, 3), "NPV", round(dx.npv, 3), "LR+", round(dx.lr_pos, 1))
+--- python
+tp, fp, fn, tn = 90, 15, 10, 185
+sensitivity = tp / (tp + fn)
+specificity = tn / (tn + fp)
+ppv = tp / (tp + fp)
+npv = tn / (tn + fn)
+lr_pos = sensitivity / (1 - specificity)
+print("sensitivity", sensitivity, "specificity", specificity)
+print("PPV", round(ppv, 3), "NPV", round(npv, 3), "LR+", round(lr_pos, 1))
+--- r
+# Numbers written the way BioLang prints them (a whole float keeps ".0")
+num <- function(x) if (x == trunc(x)) sprintf("%.1f", x) else format(x, digits = 15, scientific = FALSE)
+
+tp <- 90; fp <- 15; fn <- 10; tn <- 185
+sensitivity <- tp / (tp + fn)
+specificity <- tn / (tn + fp)
+ppv <- tp / (tp + fp)
+npv <- tn / (tn + fn)
+lr_pos <- sensitivity / (1 - specificity)
+cat("sensitivity", num(sensitivity), "specificity", num(specificity), "\n")
+cat("PPV", num(round(ppv, 3)), "NPV", num(round(npv, 3)), "LR+", num(round(lr_pos, 1)), "\n")
+=== epidemiology-incidence-rate
+--- biolang
+let ir = incidence_rate(24, 3150.5, 1000)
+println(round(ir.rate, 2), "per 1,000 person-years, 95% CI", round(ir.ci_lower, 2), "to", round(ir.ci_upper, 2))
+--- python
+from scipy.stats import chi2
+
+events, person_time, per = 24, 3150.5, 1000
+rate = events / person_time * per
+# Exact Poisson interval for the count, from chi-squared quantiles
+ci_lower = chi2.ppf(0.025, 2 * events) / 2 / person_time * per
+ci_upper = chi2.ppf(0.975, 2 * (events + 1)) / 2 / person_time * per
+print(round(rate, 2), "per 1,000 person-years, 95% CI", round(ci_lower, 2), "to", round(ci_upper, 2))
+--- r
+# Numbers written the way BioLang prints them (a whole float keeps ".0")
+num <- function(x) if (x == trunc(x)) sprintf("%.1f", x) else format(x, digits = 15, scientific = FALSE)
+
+events <- 24; person_time <- 3150.5; per <- 1000
+test <- poisson.test(events, person_time)   # exact Poisson interval
+rate <- unname(test$estimate) * per
+ci <- test$conf.int * per
+cat(num(round(rate, 2)), "per 1,000 person-years, 95% CI", num(round(ci[1], 2)), "to", num(round(ci[2], 2)), "\n")
+=== epidemiology-prevalence
+--- biolang
+let p = prevalence(42, 1200, 100)
+println(round(p.prevalence, 1), "%, 95% CI", round(p.ci_lower, 1), "to", round(p.ci_upper, 1))
+--- python
+import math
+from scipy.stats import norm
+
+cases, total = 42, 1200
+p = cases / total
+# Wilson score interval
+z = norm.ppf(0.975)
+centre = (p + z ** 2 / (2 * total)) / (1 + z ** 2 / total)
+half = z / (1 + z ** 2 / total) * math.sqrt(p * (1 - p) / total + z ** 2 / (4 * total ** 2))
+print(round(p * 100, 1), "%, 95% CI", round((centre - half) * 100, 1), "to", round((centre + half) * 100, 1))
+--- r
+# Numbers written the way BioLang prints them (a whole float keeps ".0")
+num <- function(x) if (x == trunc(x)) sprintf("%.1f", x) else format(x, digits = 15, scientific = FALSE)
+
+cases <- 42; total <- 1200
+# prop.test without continuity correction gives the Wilson score interval
+ci <- prop.test(cases, total, correct = FALSE)$conf.int * 100
+cat(num(round(cases / total * 100, 1)), "%, 95% CI", num(round(ci[1], 1)), "to", num(round(ci[2], 1)), "\n")
+=== epidemiology-age-standardize
+--- biolang
+let std = age_standardize([5, 20, 60], [10000, 8000, 4000], [30000, 25000, 15000], 100000)
+println("crude", round(std.crude_rate, 1), "standardised", round(std.adj_rate, 1), "per 100,000")
+--- python
+import numpy as np
+
+cases = np.array([5, 20, 60])
+pop = np.array([10000, 8000, 4000])
+std_pop = np.array([30000, 25000, 15000])
+per = 100000
+crude = cases.sum() / pop.sum() * per
+# Direct standardisation: the age-specific rates weighted by the standard population
+adjusted = np.sum(std_pop / std_pop.sum() * cases / pop) * per
+print("crude", round(float(crude), 1), "standardised", round(float(adjusted), 1), "per 100,000")
+--- r
+# Numbers written the way BioLang prints them (a whole float keeps ".0")
+num <- function(x) if (x == trunc(x)) sprintf("%.1f", x) else format(x, digits = 15, scientific = FALSE)
+
+cases <- c(5, 20, 60)
+pop <- c(10000, 8000, 4000)
+std_pop <- c(30000, 25000, 15000)
+per <- 100000
+crude <- sum(cases) / sum(pop) * per
+# Direct standardisation: the age-specific rates weighted by the standard population
+adjusted <- weighted.mean(cases / pop, std_pop) * per
+cat("crude", num(round(crude, 1)), "standardised", num(round(adjusted, 1)), "per 100,000", "\n")
+=== epidemiology-survey-mean
+--- biolang
+let m = survey_mean([3.2, 4.1, 5.0, 2.8], [1.5, 2.0, 1.0, 0.5])
+println("weighted mean", m.mean, "SE", round(m.se, 3))
+--- python
+import numpy as np
+
+values = np.array([3.2, 4.1, 5.0, 2.8])
+weights = np.array([1.5, 2.0, 1.0, 0.5])
+mean = float(np.dot(values, weights) / weights.sum())
+# Linearisation SE of the weighted (Hajek) mean, weights only, as survey::svymean
+# with ids = ~1
+n = len(values)
+u = weights * (values - mean) / weights.sum()
+se = np.sqrt(n / (n - 1) * np.sum(u ** 2))
+print("weighted mean", mean, "SE", round(float(se), 3))
+--- r
+# Numbers written the way BioLang prints them (a whole float keeps ".0")
+num <- function(x) if (x == trunc(x)) sprintf("%.1f", x) else format(x, digits = 15, scientific = FALSE)
+
+values <- c(3.2, 4.1, 5.0, 2.8)
+weights <- c(1.5, 2.0, 1.0, 0.5)
+mean_w <- weighted.mean(values, weights)
+# Linearisation SE of the weighted (Hajek) mean, weights only, as survey::svymean
+# with ids = ~1
+n <- length(values)
+u <- weights * (values - mean_w) / sum(weights)
+se <- sqrt(n / (n - 1) * sum(u^2))
+cat("weighted mean", num(mean_w), "SE", num(round(se, 3)), "\n")
+=== epidemiology-survey-prop
+--- biolang
+let share = survey_prop([1, 0, 1, 1, 0], [2.0, 1.0, 1.5, 1.0, 0.5])
+println("weighted proportion", share.proportion)
+--- python
+import numpy as np
+
+has_it = np.array([1, 0, 1, 1, 0])
+weights = np.array([2.0, 1.0, 1.5, 1.0, 0.5])
+print("weighted proportion", float(np.average(has_it, weights=weights)))
+--- r
+# Numbers written the way BioLang prints them (a whole float keeps ".0")
+num <- function(x) if (x == trunc(x)) sprintf("%.1f", x) else format(x, digits = 15, scientific = FALSE)
+
+has_it <- c(1, 0, 1, 1, 0)
+weights <- c(2.0, 1.0, 1.5, 1.0, 0.5)
+cat("weighted proportion", num(weighted.mean(has_it, weights)), "\n")
+=== epidemiology-epi-week
+--- biolang
+println(epi_week("2025-12-29"))
+println(epi_week("2025-12-29", "mmwr").label)
+--- python
+from datetime import date, timedelta
+
+
+def epi_week(day, system="iso"):
+    """Year and week of a date. iso weeks start on Monday, mmwr weeks on Sunday;
+    week 1 is the first week with four or more days in the new year."""
+    d = date.fromisoformat(day)
+    if system == "iso":
+        year, week, _ = d.isocalendar()
+        start = d - timedelta(days=d.weekday())
+    else:
+        start = d - timedelta(days=(d.weekday() + 1) % 7)
+        year = (start + timedelta(days=3)).year
+        jan4 = date(year, 1, 4)
+        week1 = jan4 - timedelta(days=(jan4.weekday() + 1) % 7)
+        week = (start - week1).days // 7 + 1
+    return {"year": year, "week": week, "start": start.isoformat(), "label": f"{year}-W{week:02d}"}
+
+
+print(epi_week("2025-12-29"))
+print(epi_week("2025-12-29", "mmwr")["label"])
+--- r
+# Year and week of a date. iso weeks start on Monday, mmwr weeks on Sunday;
+# week 1 is the first week with four or more days in the new year.
+epi_week <- function(day, system = "iso") {
+  d <- as.Date(day)
+  if (system == "iso") {
+    year <- as.integer(format(d, "%G"))
+    week <- as.integer(format(d, "%V"))
+    start <- d - (as.integer(format(d, "%u")) - 1)
+  } else {
+    start <- d - as.integer(format(d, "%w"))
+    year <- as.integer(format(start + 3, "%Y"))
+    jan4 <- as.Date(sprintf("%d-01-04", year))
+    week1 <- jan4 - as.integer(format(jan4, "%w"))
+    week <- as.integer(start - week1) %/% 7 + 1
+  }
+  list(year = year, week = week, start = format(start), label = sprintf("%d-W%02d", year, week))
+}
+
+print(epi_week("2025-12-29"))
+print(epi_week("2025-12-29", "mmwr")$label)
+=== epidemiology-age-group
+--- biolang
+println(age_group([3, 17, 44, 70], [0, 5, 15, 45, 65]))
+--- python
+import bisect
+
+
+def age_group(ages, lower_bounds):
+    """Band of each age from the lower bounds: [0, 5, 15] gives 0-4, 5-14, 15+."""
+    labels = [f"{lo}-{hi - 1}" for lo, hi in zip(lower_bounds, lower_bounds[1:])]
+    labels.append(f"{lower_bounds[-1]}+")
+    return [labels[bisect.bisect_right(lower_bounds, age) - 1] if age >= lower_bounds[0] else None
+            for age in ages]
+
+
+print(age_group([3, 17, 44, 70], [0, 5, 15, 45, 65]))
+--- r
+bounds <- c(0, 5, 15, 45, 65)
+labels <- c(paste0(head(bounds, -1), "-", tail(bounds, -1) - 1), paste0(tail(bounds, 1), "+"))
+print(cut(c(3, 17, 44, 70), c(bounds, Inf), labels = labels, right = FALSE))
+

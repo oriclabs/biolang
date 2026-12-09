@@ -1,0 +1,195 @@
+# Python and R beside the BioLang blocks of docs/cookbook/patterns.html.
+# Checked by run_blocks.py.
+
+@page docs/cookbook/patterns.html
+=== patterns-inspect-mid-pipeline
+--- biolang
+# Use each to inspect data mid-pipeline
+let n_pass = 0
+
+let variants = read_vcf("data/variants.vcf")
+  |> filter(|v| v.filter == "PASS")
+  |> collect
+
+each(variants, |v| { n_pass = n_pass + 1 })
+println(f"Total PASS variants: {n_pass}")
+
+# Filter to SNPs and write
+let snps = filter(variants, |v| len(v.ref) == 1 && len(v.alt) == 1)
+write_vcf(snps, "snps.vcf")
+--- python
+# Read the VCF records, keeping the PASS ones
+header, variants = [], []
+with open("data/variants.vcf") as handle:
+    for line in handle:
+        if line.startswith("#"):
+            header.append(line)
+            continue
+        chrom, pos, vid, ref, alt, qual, filt = line.rstrip("\n").split("\t")[:7]
+        if filt == "PASS":
+            variants.append({"line": line, "ref": ref, "alt": alt})
+
+n_pass = 0
+for v in variants:
+    n_pass += 1
+print(f"Total PASS variants: {n_pass}")
+
+# Filter to SNPs and write
+snps = [v for v in variants if len(v["ref"]) == 1 and len(v["alt"]) == 1]
+with open("snps.vcf", "w") as out:
+    out.writelines(header + [v["line"] for v in snps])
+--- r
+suppressPackageStartupMessages(library(VariantAnnotation))
+
+vcf <- readVcf("data/variants.vcf")
+variants <- vcf[fixed(vcf)$FILTER == "PASS"]
+
+n_pass <- 0
+for (i in seq_len(nrow(variants))) n_pass <- n_pass + 1
+print(sprintf("Total PASS variants: %d", n_pass))
+
+# Filter to SNPs (one base in REF and ALT) and write
+snps <- variants[isSNV(variants)]
+writeVcf(snps, "snps.vcf")
+=== patterns-config-defaults
+--- biolang
+# Load configuration from JSON with sensible defaults
+let defaults = {
+  min_quality: 30,
+  min_length: 50,
+  max_n_fraction: 0.1,
+  adapter: "AGATCGGAAGAG",
+  threads: 4,
+  output_dir: "results"
+}
+
+let config = if file_exists("config.json") {
+  let user_config = read_json("config.json")
+  merge(defaults, user_config)  # User values override defaults
+} else {
+  defaults
+}
+
+println("Configuration:")
+for key in keys(config) {
+  println(f"  {key}: {config[key]}")
+}
+
+# Use config values
+mkdir(config.output_dir)
+read_fastq("data/reads.fastq")
+  |> filter(|r| mean_phred(r.quality) >= config.min_quality)
+  |> filter(|r| len(r.seq) >= config.min_length)
+  |> write_fastq(f"{config.output_dir}/filtered.fq.gz")
+--- python
+import gzip
+import json
+import os
+
+from Bio import SeqIO
+
+defaults = {
+    "min_quality": 30,
+    "min_length": 50,
+    "max_n_fraction": 0.1,
+    "adapter": "AGATCGGAAGAG",
+    "threads": 4,
+    "output_dir": "results",
+}
+
+if os.path.exists("config.json"):
+    with open("config.json") as handle:
+        config = {**defaults, **json.load(handle)}  # User values override defaults
+else:
+    config = defaults
+
+# BioLang lists a record's keys in alphabetical order
+print("Configuration:")
+for key in sorted(config):
+    print(f"  {key}: {config[key]}")
+
+# Use config values
+os.makedirs(config["output_dir"], exist_ok=True)
+reads = SeqIO.parse("data/reads.fastq", "fastq")
+kept = (r for r in reads
+        if sum(r.letter_annotations["phred_quality"]) / len(r) >= config["min_quality"]
+        and len(r) >= config["min_length"])
+with gzip.open(os.path.join(config["output_dir"], "filtered.fq.gz"), "wt") as out:
+    SeqIO.write(kept, out, "fastq")
+--- r
+library(Biostrings)
+
+defaults <- list(
+  min_quality = 30,
+  min_length = 50,
+  max_n_fraction = 0.1,
+  adapter = "AGATCGGAAGAG",
+  threads = 4,
+  output_dir = "results"
+)
+
+config <- if (file.exists("config.json")) {
+  modifyList(defaults, jsonlite::read_json("config.json"))  # User values override defaults
+} else {
+  defaults
+}
+
+# BioLang lists a record's keys in alphabetical order
+print("Configuration:")
+for (key in sort(names(config))) {
+  cat(sprintf("  %s: %s\n", key, format(config[[key]])))
+}
+
+# Use config values
+dir.create(config$output_dir, showWarnings = FALSE)
+reads <- readQualityScaledDNAStringSet("data/reads.fastq")
+mean_q <- sapply(as(quality(reads), "IntegerList"), mean)
+kept <- reads[mean_q >= config$min_quality & width(reads) >= config$min_length]
+writeQualityScaledXStringSet(kept, file.path(config$output_dir, "filtered.fq.gz"), compress = TRUE)
+=== patterns-config-records
+--- biolang
+# Build analysis configurations using records
+let analysis = {
+  r1: "sample_R1.fq.gz",
+  r2: "sample_R2.fq.gz",
+  reference: "/refs/GRCh38.fa",
+  output_dir: "results/sample_001",
+  dedup: true,
+  min_mapq: 30,
+  threads: 8
+}
+
+# Use the config in processing
+mkdir(analysis.output_dir)
+println(f"Analysis configured for: {analysis.output_dir}")
+--- python
+import os
+
+analysis = {
+    "r1": "sample_R1.fq.gz",
+    "r2": "sample_R2.fq.gz",
+    "reference": "/refs/GRCh38.fa",
+    "output_dir": "results/sample_001",
+    "dedup": True,
+    "min_mapq": 30,
+    "threads": 8,
+}
+
+# Use the config in processing
+os.makedirs(analysis["output_dir"], exist_ok=True)
+print(f"Analysis configured for: {analysis['output_dir']}")
+--- r
+analysis <- list(
+  r1 = "sample_R1.fq.gz",
+  r2 = "sample_R2.fq.gz",
+  reference = "/refs/GRCh38.fa",
+  output_dir = "results/sample_001",
+  dedup = TRUE,
+  min_mapq = 30,
+  threads = 8
+)
+
+# Use the config in processing
+dir.create(analysis$output_dir, recursive = TRUE, showWarnings = FALSE)
+print(sprintf("Analysis configured for: %s", analysis$output_dir))
+

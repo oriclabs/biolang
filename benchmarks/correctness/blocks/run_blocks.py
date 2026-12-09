@@ -296,7 +296,12 @@ def with_notes(code: str, lang: str, shown: dict, values: dict) -> str:
 
 
 def run(cmd: list[str], cwd: str) -> subprocess.CompletedProcess:
-    return subprocess.run(cmd, capture_output=True, text=True, cwd=cwd, encoding="utf-8", errors="replace")
+    # Python on Windows writes stdout in the console code page unless told
+    # otherwise, and fails on characters such as an arrow; output is read as
+    # UTF-8 here, so ask every child for UTF-8.
+    env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
+    return subprocess.run(cmd, capture_output=True, text=True, cwd=cwd, env=env,
+                          encoding="utf-8", errors="replace")
 
 
 def main() -> int:

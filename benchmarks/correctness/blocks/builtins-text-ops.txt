@@ -1,0 +1,60 @@
+# Python and R beside the BioLang blocks of docs/builtins/text-ops.html.
+# Checked by run_blocks.py.
+
+@page docs/builtins/text-ops.html
+=== textops-lines-count
+--- biolang
+let text = "chr1\t100\t200\nchr2\t300\t400\nchr3\t500\t600"
+let rows = lines(text)
+println("Rows:", len(rows))   # 3
+--- python
+text = "chr1\t100\t200\nchr2\t300\t400\nchr3\t500\t600"
+rows = text.splitlines()
+print("Rows:", len(rows))
+--- r
+text <- "chr1\t100\t200\nchr2\t300\t400\nchr3\t500\t600"
+rows <- strsplit(text, "\n", fixed = TRUE)[[1]]
+cat("Rows:", length(rows), "\n")
+=== textops-cut-fields
+--- biolang
+# Extract chrom and end columns from a BED line
+let bed_line = "chr1\t1000\t2000\tpeak_1\t500"
+let result = cut(bed_line, "\t", [0, 2]) |> first() |> join("\t")
+println(result)   # "chr1\t2000"
+
+# Extract sample names from a header
+let header = "chrom,start,end,sample_A,sample_B"
+let samples = cut(header, ",", [3, 4]) |> first() |> join(",")
+println(samples)  # "sample_A,sample_B"
+--- python
+def cut(text, sep, fields):
+    """The chosen fields (counted from 0) of each line, as BioLang's cut() gives them."""
+    return [[line.split(sep)[i] for i in fields] for line in text.split("\n")]
+
+
+# Extract chrom and end columns from a BED line
+bed_line = "chr1\t1000\t2000\tpeak_1\t500"
+result = "\t".join(cut(bed_line, "\t", [0, 2])[0])
+print(result)
+
+# Extract sample names from a header
+header = "chrom,start,end,sample_A,sample_B"
+samples = ",".join(cut(header, ",", [3, 4])[0])
+print(samples)
+--- r
+cut_fields <- function(text, sep, fields) {
+  # The chosen fields of each line; BioLang counts them from 0, R from 1
+  lapply(strsplit(strsplit(text, "\n", fixed = TRUE)[[1]], sep, fixed = TRUE),
+         function(f) f[fields + 1])
+}
+
+# Extract chrom and end columns from a BED line
+bed_line <- "chr1\t1000\t2000\tpeak_1\t500"
+result <- paste(cut_fields(bed_line, "\t", c(0, 2))[[1]], collapse = "\t")
+print(result)
+
+# Extract sample names from a header
+header <- "chrom,start,end,sample_A,sample_B"
+samples <- paste(cut_fields(header, ",", c(3, 4))[[1]], collapse = ",")
+print(samples)
+

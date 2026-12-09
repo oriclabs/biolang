@@ -1,0 +1,122 @@
+# Python and R beside the BioLang blocks of docs/cookbook/performance.html.
+# Checked by run_blocks.py.
+
+@page docs/cookbook/performance.html
+=== performance-streaming-stats
+--- biolang
+# Compute stats in a single streaming pass using reduce
+let lengths = read_fastq("data/reads.fastq")
+  |> map(|r| len(r.seq))
+  |> collect
+
+println(f"Read count: {len(lengths)}")
+println(f"Mean length: {round(mean(lengths), 1)}")
+println(f"Min: {min(lengths)}, Max: {max(lengths)}")
+
+# Multiple aggregations in a single pass using reduce
+let result = read_fastq("data/reads.fastq")
+  |> to_records()
+  |> reduce({ total: 0, gc_sum: 0.0, n: 0 }, |acc, r| {
+    {
+      total: acc.total + len(r.seq),
+      gc_sum: acc.gc_sum + (gc_content(r.seq) ?? 0.0),
+      n: acc.n + 1
+    }
+  })
+
+println(f"Total bases: {result.total}")
+println(f"Mean GC: {round(result.gc_sum / result.n, 3)}")
+--- python
+from Bio import SeqIO
+from Bio.SeqUtils import gc_fraction
+
+lengths = [len(r.seq) for r in SeqIO.parse("data/reads.fastq", "fastq")]
+
+print(f"Read count: {len(lengths)}")
+print(f"Mean length: {round(sum(lengths) / len(lengths), 1)}")
+print(f"Min: {min(lengths)}, Max: {max(lengths)}")
+
+# Several totals in one pass over the reads
+total = gc_sum = n = 0
+for r in SeqIO.parse("data/reads.fastq", "fastq"):
+    total += len(r.seq)
+    gc_sum += gc_fraction(r.seq)
+    n += 1
+
+print(f"Total bases: {total}")
+print(f"Mean GC: {round(gc_sum / n, 3)}")
+--- r
+library(Biostrings)
+
+# Numbers written the way BioLang prints them (a whole float keeps ".0")
+num <- function(x) if (x == trunc(x)) sprintf("%.1f", x) else format(x, digits = 15)
+
+reads <- readDNAStringSet("data/reads.fastq", format = "fastq")
+lengths <- width(reads)
+
+print(sprintf("Read count: %d", length(lengths)))
+print(sprintf("Mean length: %s", num(round(mean(lengths), 1))))
+print(sprintf("Min: %d, Max: %d", min(lengths), max(lengths)))
+
+total <- sum(lengths)
+gc <- letterFrequency(reads, "GC", as.prob = TRUE)[, 1]
+
+print(sprintf("Total bases: %d", total))
+print(sprintf("Mean GC: %s", num(round(mean(gc), 3))))
+=== performance-genome-memory
+--- biolang
+# Reading a whole genome into memory is sometimes necessary
+# but be aware of the cost (~3 GB for human genome)
+
+# Option 1: Stream and process without full load
+read_fasta("data/sequences.fasta")
+  |> each(|record| {
+    let gc = gc_content(record.seq)
+    println(f"{record.id}: GC={round(gc, 3)}")
+  })
+
+# Option 2: Load only what you need
+let seqs = read_fasta("data/sequences.fasta")
+  |> filter(|r| r.id == "chr1")
+  |> collect
+
+# Option 3: Process in chunks to limit memory
+read_fasta("data/sequences.fasta")
+  |> chunk(100)
+  |> each(|batch| {
+    println(f"Processing batch of {len(batch)} sequences")
+  })
+--- python
+from Bio import SeqIO
+from Bio.SeqUtils import gc_fraction
+
+# Option 1: Stream and process without full load
+for record in SeqIO.parse("data/sequences.fasta", "fasta"):
+    gc = gc_fraction(record.seq)
+    print(f"{record.id}: GC={round(gc, 3)}")
+
+# Option 2: Load only what you need
+seqs = [r for r in SeqIO.parse("data/sequences.fasta", "fasta") if r.id == "chr1"]
+
+# Option 3: Process in chunks to limit memory
+records = list(SeqIO.parse("data/sequences.fasta", "fasta"))
+for start in range(0, len(records), 100):
+    batch = records[start:start + 100]
+    print(f"Processing batch of {len(batch)} sequences")
+--- r
+library(Biostrings)
+
+# Option 1: Read the sequences and report each one's GC content
+seqs <- readDNAStringSet("data/sequences.fasta")
+ids <- sub(" .*", "", names(seqs))   # the id is the first word of the header
+gc <- letterFrequency(seqs, "GC", as.prob = TRUE)[, 1]
+for (i in seq_along(seqs)) cat(sprintf("%s: GC=%s\n", ids[i], format(round(gc[i], 3))))
+
+# Option 2: Keep only what you need
+chr1 <- seqs[ids == "chr1"]
+
+# Option 3: Process in chunks to limit memory
+for (batch in split(seq_along(seqs), ceiling(seq_along(seqs) / 100))) {
+  cat(sprintf("Processing batch of %d sequences\n", length(batch)))
+}
+
