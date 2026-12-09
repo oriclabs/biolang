@@ -9,7 +9,7 @@
     <Description>The BioLang engine for .NET, through its C interface (crates/bl-ffi).</Description>
 
     <PackageId>BioLang</PackageId>
-    <Version>1.8.0</Version>
+    <Version>1.9.0</Version>
     <Authors>BioLang contributors</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://biolang.dev</PackageProjectUrl>

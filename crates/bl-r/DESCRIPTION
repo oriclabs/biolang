@@ -1,7 +1,7 @@
 Package: biolang
 Type: Package
 Title: The 'BioLang' Bioinformatics Engine
-Version: 1.8.0
+Version: 1.9.0
 Authors@R: person("Raj", "Bandi", role = c("aut", "cre"), email = "raj@oriclabs.com")
 Description: Runs 'BioLang' code and calls its builtin functions with R
     values: vectors, lists, data frames and matrices go in, and come back

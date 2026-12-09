@@ -6,7 +6,7 @@
 // prebuilt.json:
 //
 //   {
-//     "base_url": "https://github.com/oriclabs/biolang/releases/download/v1.8.0/",
+//     "base_url": "https://github.com/oriclabs/biolang/releases/download/v1.9.0/",
 //     "files": {
 //       "aarch64-linux-android": {"name": "libbiolang-aarch64-linux-android.so", "sha256": "..."},
 //       ...

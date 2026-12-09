@@ -9,6 +9,8 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-10
+
 ### Added
 
 - **Correctness through the SDKs.** The correctness suite's 14 tasks now also run
