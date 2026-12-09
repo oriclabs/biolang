@@ -13,7 +13,7 @@ zlib = ["dep:flate2"]
 # Reading spreadsheets alone (the browser build); `excel` adds writing.
 excel-read = ["dep:calamine"]
 excel = ["excel-read", "dep:rust_xlsxwriter"]
-native = ["zlib", "excel", "dep:bl-refs", "dep:zip", "dep:glob", "dep:ureq", "dep:bl-bio", "dep:bl-apis", "dep:suppaftp", "dep:toml", "dep:dirs", "dep:rusqlite", "dep:parquet", "dep:pdf-extract", "dep:lz4_flex", "dep:ruzstd", "dep:resvg"]
+native = ["zlib", "excel", "dep:bl-refs", "dep:zip", "dep:lzma-sys", "dep:glob", "dep:ureq", "dep:bl-bio", "dep:bl-apis", "dep:suppaftp", "dep:toml", "dep:dirs", "dep:rusqlite", "dep:parquet", "dep:pdf-extract", "dep:lz4_flex", "dep:ruzstd", "dep:resvg"]
 gpu = ["dep:wgpu", "dep:pollster", "dep:bytemuck"]
 bytecode = ["dep:bl-compiler", "dep:bl-jit"]
 jit = ["bytecode", "bl-jit/jit"]
@@ -37,6 +37,10 @@ flate2 = { version = "1", optional = true }
 # .h5ad and Cell Ranger .h5: a pure-Rust HDF5 reader, so the browser build has it too.
 hdf5-reader = "0.13"
 zip = { version = "2", optional = true }
+# zip reads .xz members through lzma-sys, which links the system's liblzma
+# when it finds one. Build it in instead, so the C interface, the Python
+# wheel and the R package need no liblzma on the machine they run on.
+lzma-sys = { version = "0.1", optional = true, features = ["static"] }
 # Excel and OpenDocument spreadsheets (read_excel). Pure Rust.
 calamine = { version = "0.39", optional = true }
 # Blosc inner codecs (zarr chunks). Both are pure Rust, so the AnnData reader
@@ -45,7 +49,9 @@ lz4_flex = { version = "0.11", optional = true, default-features = false, featur
 ruzstd = { version = "0.7", optional = true }
 chrono = "0.4"
 glob = { version = "0.3", optional = true }
-suppaftp = { version = "6", optional = true, features = ["native-tls"] }
+# Plain FTP only; ftps:// is refused (see parse_ftp_url). Without a TLS
+# feature there is no OpenSSL, so the engine cross-compiles for mobile.
+suppaftp = { version = "6", optional = true }
 md-5 = "0.10"
 sha1 = "0.10"
 sha2 = "0.10"
