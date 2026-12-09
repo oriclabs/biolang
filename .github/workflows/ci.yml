@@ -213,6 +213,7 @@ jobs:
           R CMD INSTALL crates/bl-r
           Rscript crates/bl-r/tests/biolang.R
           Rscript crates/bl-r/tests/conformance.R
+          Rscript crates/bl-r/tests/gc.R
       - uses: dart-lang/setup-dart@v1
       - name: Dart package against the C interface
         working-directory: sdk/dart

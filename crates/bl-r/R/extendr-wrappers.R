@@ -23,3 +23,5 @@ value_describe <- function(value) .Call(wrap__value_describe, value)
 engine_version <- function() .Call(wrap__engine_version)
 
 builtin_names <- function() .Call(wrap__builtin_names)
+
+prepare <- function() .Call(wrap__prepare)

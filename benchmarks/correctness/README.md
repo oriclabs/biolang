@@ -60,6 +60,32 @@ standard deviation, variance, sum, min, max, abs, sqrt, log, pow, floor, ceil,
 string case and trimming, substring, prefix and substring tests, split, join,
 replace, list length, sort, reverse, unique, and k-mer counts.
 
+## Through the SDKs
+
+The same tasks again, with BioLang reached from another language instead of
+through `bl`, so the SDKs' conversions are checked along with the engine:
+
+| SDK | What runs | Compared with |
+|---|---|---|
+| Python | `python_sdk/<task>.py`: BioPython, pandas and plain Python doing part of the work, the biolang package the rest | `python/<task>.py` |
+| R | `r_sdk/<task>.R`: Biostrings and base R with the biolang package | `r/<task>.R`, or the Python reference where there is no R one |
+| C#, Go, Dart | `biolang/<task>.bl`, run in a session of that SDK by the programs in `sdk_runners/` | `python/<task>.py` |
+
+The Python and R versions are written as someone using both would write them:
+a file read by BioPython or Biostrings and its sequences handed to BioLang,
+or a table read by BioLang and grouped in pandas or base R, and BioLang's
+variants passed from one call to the next through Python and R unchanged.
+`validate_sdks.py` runs them, with the same tolerance as the rest of the
+suite, and writes `results/sdks.{md,json}`.
+
+The one-liners go through the Python and R packages too
+(`run_oneliners.py --sdk python,r`): each case's BioLang expression is run by
+`bl.eval()` or `bl_eval()`, and the Python or R value that comes back is
+compared with the Python or R reference.
+
+CI runs both (`.github/workflows/correctness.yml`) when the SDKs or this suite
+change.
+
 ## Running
 
 ```bash
@@ -71,6 +97,12 @@ replace, list length, sort, reverse, unique, and k-mer counts.
 
 # One-liners, either platform
 python oneliners/run_oneliners.py --md results/oneliners.md
+
+# Through the SDKs: the Python and R packages installed for --python and
+# --rscript, BIOLANG_LIBRARY naming the C library (cargo build -p bl-ffi),
+# and dotnet, go and dart on PATH
+python validate_sdks.py --python PATH --sdk python,r,dotnet,go,dart
+python oneliners/run_oneliners.py --sdk python,r --md results/oneliners.md
 ```
 
 If R/Bioconductor is not installed, R comparisons are skipped automatically.

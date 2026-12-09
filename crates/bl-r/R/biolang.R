@@ -4,6 +4,11 @@
 
 .bl_state <- new.env(parent = emptyenv())
 
+# Before anything else reaches the Rust half: see prepare() in
+# src/rust/src/lib.rs. Without it, the package's first native call could
+# lose its result to R's garbage collector.
+.onLoad <- function(libname, pkgname) prepare()
+
 .bl_result <- function(result) {
   for (message in result$warnings) {
     warning(message, call. = FALSE)

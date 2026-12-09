@@ -1,0 +1,18 @@
+name: run_bl
+description: Runs a BioLang script through the Dart SDK, for the correctness tasks.
+publish_to: none
+
+environment:
+  sdk: ^3.4.0
+
+dependencies:
+  biolang:
+    path: ../../../../sdk/dart
+
+# The debug profile builds in a fraction of the time and shares the build the
+# SDK's own tests make; BIOLANG_LIBRARY, when set, is used instead.
+hooks:
+  user_defines:
+    biolang:
+      profile: dev
+      jobs: 2

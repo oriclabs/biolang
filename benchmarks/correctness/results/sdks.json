@@ -1,0 +1,635 @@
+{
+  "tolerance": 1e-06,
+  "results": [
+    {
+      "sdk": "python",
+      "task": "gc_content",
+      "reference": "python/gc_content",
+      "seconds": 0.75,
+      "sha256": "30c9ff191b8e6e1d",
+      "reference_sha256": "30c9ff191b8e6e1d",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "python",
+      "task": "kmer_count",
+      "reference": "python/kmer_count",
+      "seconds": 0.33,
+      "sha256": "d626ba5b4c2574de",
+      "reference_sha256": "d626ba5b4c2574de",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "python",
+      "task": "vcf_filter",
+      "reference": "python/vcf_filter",
+      "seconds": 0.14,
+      "sha256": "89a0cbef746800f9",
+      "reference_sha256": "89a0cbef746800f9",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "python",
+      "task": "reverse_complement",
+      "reference": "python/reverse_complement",
+      "seconds": 0.87,
+      "sha256": "493bc487aae9f935",
+      "reference_sha256": "493bc487aae9f935",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "python",
+      "task": "translate",
+      "reference": "python/translate",
+      "seconds": 0.29,
+      "sha256": "75179d0bc78f21b2",
+      "reference_sha256": "75179d0bc78f21b2",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "python",
+      "task": "csv_groupby",
+      "reference": "python/csv_groupby",
+      "seconds": 0.65,
+      "sha256": "641dfd5262446937",
+      "reference_sha256": "641dfd5262446937",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "python",
+      "task": "gff_features",
+      "reference": "python/gff_features",
+      "seconds": 0.63,
+      "sha256": "0335ed9e510acab2",
+      "reference_sha256": "0335ed9e510acab2",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "python",
+      "task": "sequence_stats",
+      "reference": "python/sequence_stats",
+      "seconds": 0.71,
+      "sha256": "26996df82c7978f2",
+      "reference_sha256": "26996df82c7978f2",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "python",
+      "task": "bed_intervals",
+      "reference": "python/bed_intervals",
+      "seconds": 0.64,
+      "sha256": "6c299b5800b06f8d",
+      "reference_sha256": "6c299b5800b06f8d",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "python",
+      "task": "edit_distance",
+      "reference": "python/edit_distance",
+      "seconds": 0.29,
+      "sha256": "b3b6fbb04c11c5fd",
+      "reference_sha256": "b3b6fbb04c11c5fd",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "python",
+      "task": "alignment",
+      "reference": "python/alignment",
+      "seconds": 0.3,
+      "sha256": "08257dca318136f4",
+      "reference_sha256": "08257dca318136f4",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "python",
+      "task": "diversity",
+      "reference": "python/diversity",
+      "seconds": 0.13,
+      "sha256": "0a001efe8ea044ca",
+      "reference_sha256": "0a001efe8ea044ca",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "python",
+      "task": "hardy_weinberg",
+      "reference": "python/hardy_weinberg",
+      "seconds": 0.09,
+      "sha256": "46d5afbfbd338942",
+      "reference_sha256": "46d5afbfbd338942",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "python",
+      "task": "peptide_mass",
+      "reference": "python/peptide_mass",
+      "seconds": 0.11,
+      "sha256": "0f1b4187a8cb20b7",
+      "reference_sha256": "0f1b4187a8cb20b7",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "r",
+      "task": "gc_content",
+      "reference": "r/gc_content",
+      "seconds": 3.12,
+      "sha256": "30c9ff191b8e6e1d",
+      "reference_sha256": "30c9ff191b8e6e1d",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "r",
+      "task": "kmer_count",
+      "reference": "python/kmer_count",
+      "seconds": 1.48,
+      "sha256": "d626ba5b4c2574de",
+      "reference_sha256": "d626ba5b4c2574de",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "r",
+      "task": "vcf_filter",
+      "reference": "r/vcf_filter",
+      "seconds": 1.2,
+      "sha256": "89a0cbef746800f9",
+      "reference_sha256": "89a0cbef746800f9",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "r",
+      "task": "reverse_complement",
+      "reference": "r/reverse_complement",
+      "seconds": 3.72,
+      "sha256": "493bc487aae9f935",
+      "reference_sha256": "493bc487aae9f935",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "r",
+      "task": "translate",
+      "reference": "r/translate",
+      "seconds": 1.48,
+      "sha256": "75179d0bc78f21b2",
+      "reference_sha256": "75179d0bc78f21b2",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "r",
+      "task": "csv_groupby",
+      "reference": "r/csv_groupby",
+      "seconds": 0.37,
+      "sha256": "641dfd5262446937",
+      "reference_sha256": "641dfd5262446937",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "r",
+      "task": "gff_features",
+      "reference": "r/gff_features",
+      "seconds": 0.44,
+      "sha256": "0335ed9e510acab2",
+      "reference_sha256": "0335ed9e510acab2",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "r",
+      "task": "sequence_stats",
+      "reference": "r/sequence_stats",
+      "seconds": 2.77,
+      "sha256": "26996df82c7978f2",
+      "reference_sha256": "26996df82c7978f2",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "r",
+      "task": "bed_intervals",
+      "reference": "r/bed_intervals",
+      "seconds": 0.35,
+      "sha256": "6c299b5800b06f8d",
+      "reference_sha256": "6c299b5800b06f8d",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "r",
+      "task": "edit_distance",
+      "reference": "r/edit_distance",
+      "seconds": 1.48,
+      "sha256": "b3b6fbb04c11c5fd",
+      "reference_sha256": "b3b6fbb04c11c5fd",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "r",
+      "task": "alignment",
+      "reference": "r/alignment",
+      "seconds": 1.49,
+      "sha256": "08257dca318136f4",
+      "reference_sha256": "08257dca318136f4",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "r",
+      "task": "diversity",
+      "reference": "r/diversity",
+      "seconds": 0.35,
+      "sha256": "0a001efe8ea044ca",
+      "reference_sha256": "0a001efe8ea044ca",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "r",
+      "task": "hardy_weinberg",
+      "reference": "r/hardy_weinberg",
+      "seconds": 0.54,
+      "sha256": "46d5afbfbd338942",
+      "reference_sha256": "46d5afbfbd338942",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "r",
+      "task": "peptide_mass",
+      "reference": "python/peptide_mass",
+      "seconds": 0.31,
+      "sha256": "0f1b4187a8cb20b7",
+      "reference_sha256": "0f1b4187a8cb20b7",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "dotnet",
+      "task": "gc_content",
+      "reference": "python/gc_content",
+      "seconds": 1.42,
+      "sha256": "30c9ff191b8e6e1d",
+      "reference_sha256": "30c9ff191b8e6e1d",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "dotnet",
+      "task": "kmer_count",
+      "reference": "python/kmer_count",
+      "seconds": 0.94,
+      "sha256": "d626ba5b4c2574de",
+      "reference_sha256": "d626ba5b4c2574de",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "dotnet",
+      "task": "vcf_filter",
+      "reference": "python/vcf_filter",
+      "seconds": 0.26,
+      "sha256": "89a0cbef746800f9",
+      "reference_sha256": "89a0cbef746800f9",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "dotnet",
+      "task": "reverse_complement",
+      "reference": "python/reverse_complement",
+      "seconds": 1.88,
+      "sha256": "493bc487aae9f935",
+      "reference_sha256": "493bc487aae9f935",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "dotnet",
+      "task": "translate",
+      "reference": "python/translate",
+      "seconds": 0.96,
+      "sha256": "75179d0bc78f21b2",
+      "reference_sha256": "75179d0bc78f21b2",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "dotnet",
+      "task": "csv_groupby",
+      "reference": "python/csv_groupby",
+      "seconds": 0.15,
+      "sha256": "641dfd5262446937",
+      "reference_sha256": "641dfd5262446937",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "dotnet",
+      "task": "gff_features",
+      "reference": "python/gff_features",
+      "seconds": 0.25,
+      "sha256": "0335ed9e510acab2",
+      "reference_sha256": "0335ed9e510acab2",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "dotnet",
+      "task": "sequence_stats",
+      "reference": "python/sequence_stats",
+      "seconds": 1.42,
+      "sha256": "26996df82c7978f2",
+      "reference_sha256": "26996df82c7978f2",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "dotnet",
+      "task": "bed_intervals",
+      "reference": "python/bed_intervals",
+      "seconds": 0.2,
+      "sha256": "6c299b5800b06f8d",
+      "reference_sha256": "6c299b5800b06f8d",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "dotnet",
+      "task": "edit_distance",
+      "reference": "python/edit_distance",
+      "seconds": 0.94,
+      "sha256": "b3b6fbb04c11c5fd",
+      "reference_sha256": "b3b6fbb04c11c5fd",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "dotnet",
+      "task": "alignment",
+      "reference": "python/alignment",
+      "seconds": 0.95,
+      "sha256": "08257dca318136f4",
+      "reference_sha256": "08257dca318136f4",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "dotnet",
+      "task": "diversity",
+      "reference": "python/diversity",
+      "seconds": 0.22,
+      "sha256": "0a001efe8ea044ca",
+      "reference_sha256": "0a001efe8ea044ca",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "dotnet",
+      "task": "hardy_weinberg",
+      "reference": "python/hardy_weinberg",
+      "seconds": 0.09,
+      "sha256": "46d5afbfbd338942",
+      "reference_sha256": "46d5afbfbd338942",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "dotnet",
+      "task": "peptide_mass",
+      "reference": "python/peptide_mass",
+      "seconds": 0.08,
+      "sha256": "0f1b4187a8cb20b7",
+      "reference_sha256": "0f1b4187a8cb20b7",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "go",
+      "task": "gc_content",
+      "reference": "python/gc_content",
+      "seconds": 1.53,
+      "sha256": "30c9ff191b8e6e1d",
+      "reference_sha256": "30c9ff191b8e6e1d",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "go",
+      "task": "kmer_count",
+      "reference": "python/kmer_count",
+      "seconds": 0.88,
+      "sha256": "d626ba5b4c2574de",
+      "reference_sha256": "d626ba5b4c2574de",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "go",
+      "task": "vcf_filter",
+      "reference": "python/vcf_filter",
+      "seconds": 0.18,
+      "sha256": "89a0cbef746800f9",
+      "reference_sha256": "89a0cbef746800f9",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "go",
+      "task": "reverse_complement",
+      "reference": "python/reverse_complement",
+      "seconds": 2.19,
+      "sha256": "493bc487aae9f935",
+      "reference_sha256": "493bc487aae9f935",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "go",
+      "task": "translate",
+      "reference": "python/translate",
+      "seconds": 0.89,
+      "sha256": "75179d0bc78f21b2",
+      "reference_sha256": "75179d0bc78f21b2",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "go",
+      "task": "csv_groupby",
+      "reference": "python/csv_groupby",
+      "seconds": 0.07,
+      "sha256": "641dfd5262446937",
+      "reference_sha256": "641dfd5262446937",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "go",
+      "task": "gff_features",
+      "reference": "python/gff_features",
+      "seconds": 0.16,
+      "sha256": "0335ed9e510acab2",
+      "reference_sha256": "0335ed9e510acab2",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "go",
+      "task": "sequence_stats",
+      "reference": "python/sequence_stats",
+      "seconds": 1.38,
+      "sha256": "26996df82c7978f2",
+      "reference_sha256": "26996df82c7978f2",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "go",
+      "task": "bed_intervals",
+      "reference": "python/bed_intervals",
+      "seconds": 0.12,
+      "sha256": "6c299b5800b06f8d",
+      "reference_sha256": "6c299b5800b06f8d",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "go",
+      "task": "edit_distance",
+      "reference": "python/edit_distance",
+      "seconds": 0.87,
+      "sha256": "b3b6fbb04c11c5fd",
+      "reference_sha256": "b3b6fbb04c11c5fd",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "go",
+      "task": "alignment",
+      "reference": "python/alignment",
+      "seconds": 0.89,
+      "sha256": "08257dca318136f4",
+      "reference_sha256": "08257dca318136f4",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "go",
+      "task": "diversity",
+      "reference": "python/diversity",
+      "seconds": 0.16,
+      "sha256": "0a001efe8ea044ca",
+      "reference_sha256": "0a001efe8ea044ca",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "go",
+      "task": "hardy_weinberg",
+      "reference": "python/hardy_weinberg",
+      "seconds": 0.05,
+      "sha256": "46d5afbfbd338942",
+      "reference_sha256": "46d5afbfbd338942",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "go",
+      "task": "peptide_mass",
+      "reference": "python/peptide_mass",
+      "seconds": 0.05,
+      "sha256": "0f1b4187a8cb20b7",
+      "reference_sha256": "0f1b4187a8cb20b7",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "dart",
+      "task": "gc_content",
+      "reference": "python/gc_content",
+      "seconds": 1.5,
+      "sha256": "30c9ff191b8e6e1d",
+      "reference_sha256": "30c9ff191b8e6e1d",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "dart",
+      "task": "kmer_count",
+      "reference": "python/kmer_count",
+      "seconds": 0.9,
+      "sha256": "d626ba5b4c2574de",
+      "reference_sha256": "d626ba5b4c2574de",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "dart",
+      "task": "vcf_filter",
+      "reference": "python/vcf_filter",
+      "seconds": 0.19,
+      "sha256": "89a0cbef746800f9",
+      "reference_sha256": "89a0cbef746800f9",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "dart",
+      "task": "reverse_complement",
+      "reference": "python/reverse_complement",
+      "seconds": 2.25,
+      "sha256": "493bc487aae9f935",
+      "reference_sha256": "493bc487aae9f935",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "dart",
+      "task": "translate",
+      "reference": "python/translate",
+      "seconds": 0.87,
+      "sha256": "75179d0bc78f21b2",
+      "reference_sha256": "75179d0bc78f21b2",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "dart",
+      "task": "csv_groupby",
+      "reference": "python/csv_groupby",
+      "seconds": 0.07,
+      "sha256": "641dfd5262446937",
+      "reference_sha256": "641dfd5262446937",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "dart",
+      "task": "gff_features",
+      "reference": "python/gff_features",
+      "seconds": 0.18,
+      "sha256": "0335ed9e510acab2",
+      "reference_sha256": "0335ed9e510acab2",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "dart",
+      "task": "sequence_stats",
+      "reference": "python/sequence_stats",
+      "seconds": 1.36,
+      "sha256": "26996df82c7978f2",
+      "reference_sha256": "26996df82c7978f2",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "dart",
+      "task": "bed_intervals",
+      "reference": "python/bed_intervals",
+      "seconds": 0.11,
+      "sha256": "6c299b5800b06f8d",
+      "reference_sha256": "6c299b5800b06f8d",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "dart",
+      "task": "edit_distance",
+      "reference": "python/edit_distance",
+      "seconds": 0.88,
+      "sha256": "b3b6fbb04c11c5fd",
+      "reference_sha256": "b3b6fbb04c11c5fd",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "dart",
+      "task": "alignment",
+      "reference": "python/alignment",
+      "seconds": 0.9,
+      "sha256": "08257dca318136f4",
+      "reference_sha256": "08257dca318136f4",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "dart",
+      "task": "diversity",
+      "reference": "python/diversity",
+      "seconds": 0.16,
+      "sha256": "0a001efe8ea044ca",
+      "reference_sha256": "0a001efe8ea044ca",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "dart",
+      "task": "hardy_weinberg",
+      "reference": "python/hardy_weinberg",
+      "seconds": 0.05,
+      "sha256": "46d5afbfbd338942",
+      "reference_sha256": "46d5afbfbd338942",
+      "verdict": "PASS"
+    },
+    {
+      "sdk": "dart",
+      "task": "peptide_mass",
+      "reference": "python/peptide_mass",
+      "seconds": 0.05,
+      "sha256": "0f1b4187a8cb20b7",
+      "reference_sha256": "0f1b4187a8cb20b7",
+      "verdict": "PASS"
+    }
+  ]
+}

@@ -11,6 +11,15 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Correctness through the SDKs.** The correctness suite's 14 tasks now also run
+  with BioLang reached from Python, R, C#, Go and Dart, compared with references that
+  use no BioLang (BioPython, Bioconductor): Python and R versions that mix BioPython,
+  pandas, Biostrings and base R with the biolang packages, and the BioLang task
+  scripts run through the .NET, Go and Dart SDKs (`benchmarks/correctness/validate_sdks.py`).
+  All 70 agree. The 48 one-liner cases run through the Python and R packages as well
+  (`run_oneliners.py --sdk python,r`), and a CI workflow (`correctness.yml`) runs both
+  when the SDKs or the suite change.
+
 - **A C interface for SDKs** (`crates/bl-ffi`, `include/biolang.h`). Programs in C#,
   Dart, Go, Swift or any language that calls C can open sessions, run BioLang, call
   builtins and session functions, read and set variables, and stream what is printed.
@@ -262,6 +271,18 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   missing values. Text a script prints is never coloured, and piped output is plain.
 
 ### Fixed
+
+- **The R package could lose a value to R's garbage collector on its first native
+  call.** extendr sets up its bookkeeping the first time a native call hands it an R
+  value, and that setup allocates while the value is not yet protected, so a
+  collection at that moment freed it while it was being filled. It showed as
+  `bl$gc_content(...)` failing with "SET_STRING_ELT() can only be applied to a
+  'character vector'", or R crashing, after Biostrings had read a large FASTA file.
+  The package now lets extendr set up when it loads, before any value exists
+  (`tests/gc.R` runs the first calls under `gctorture()`).
+- **The correctness suite's `translate` task** divided with `/`, which now always gives
+  a Float, and then passed the result to `subseq()`, which needs an Int. It uses
+  `idiv()`.
 
 - **`ftps://` URLs are refused instead of fetched without encryption.** `ftp_download`,
   `ftp_list` and `ftp_upload` accepted `ftps://` but always made a plain FTP

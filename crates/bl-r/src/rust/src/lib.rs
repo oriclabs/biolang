@@ -619,6 +619,19 @@ fn value_describe(value: Robj) -> Vec<String> {
     }
 }
 
+/// Called once, when the package loads (`.onLoad`), and does nothing.
+///
+/// extendr keeps the R values Rust holds alive in a list it allocates the
+/// first time any native call hands it one. That allocation can run R's
+/// garbage collector while the value that triggered it is still unprotected:
+/// a vector freed while it was being filled, seen as `bl$gc_content(...)`
+/// failing with "SET_STRING_ELT() can only be applied to a 'character
+/// vector'" or as a crash (tests/gc.R). Returning nothing hands extendr only
+/// R's NULL, which is never collected, so its setup happens here, safely.
+/// @noRd
+#[extendr]
+fn prepare() {}
+
 /// @noRd
 #[extendr]
 fn engine_version() -> &'static str {
@@ -643,4 +656,5 @@ extendr_module! {
     fn value_describe;
     fn engine_version;
     fn builtin_names;
+    fn prepare;
 }
