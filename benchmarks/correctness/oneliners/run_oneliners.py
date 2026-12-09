@@ -38,6 +38,9 @@ from Bio import SeqIO
 from Bio.Seq import Seq
 from Bio.SeqUtils import GC_skew, gc_fraction, nt_search
 from Bio.SeqUtils import MeltingTemp as mt
+from Bio import motifs
+from Bio.Align import PairwiseAligner
+from scipy import stats
 
 
 def levenshtein(a, b):
@@ -59,6 +62,7 @@ def levenshtein(a, b):
 '''
 
 R_PREAMBLE = """suppressPackageStartupMessages(library(Biostrings))
+suppressPackageStartupMessages(library(GenomicRanges))
 suppressPackageStartupMessages(library(jsonlite))
 """
 
@@ -249,6 +253,10 @@ def main() -> int:
         ap.error("--sdk r needs Rscript")
 
     tmp = tempfile.mkdtemp(prefix="bl-oneliners-")
+    # Cases that read files name them as data/<file>: the repository's sample
+    # data, copied in so every language reads the same bytes by the same path.
+    shutil.copytree(os.path.join(HERE, "..", "..", "..", "examples", "sample-data"),
+                    os.path.join(tmp, "data"))
     bl_file = os.path.join(tmp, "cases.bl")
     py_file = os.path.join(tmp, "cases.py")
     r_file = os.path.join(tmp, "cases.R")

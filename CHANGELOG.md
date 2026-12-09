@@ -27,6 +27,29 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (`letterFrequency`, `pwalign::stringDist`, `MeltingTemp.Tm_Wallace`), and the
   reverse-complement and complement cases use a sequence that is not its own
   reverse complement.
+- **Thirty-six more one-liner cases** (94 in all), each checked against BioPython
+  and Bioconductor or, for statistics, SciPy and R:
+  - motifs (consensus, IUPAC matching and counting);
+  - alignment scores (`PairwiseAligner`, `pwalign::pairwiseAlignment`);
+  - melting temperature, maximum Phred quality and canonical k-mer counts;
+  - the common tests (Welch's t, Mann-Whitney, chi-square, Fisher, Pearson,
+    Spearman, Kendall, Benjamini-Hochberg, quantiles, Kolmogorov-Smirnov,
+    Kruskal-Wallis, one-way ANOVA), Hardy-Weinberg and TPM;
+  - reading FASTA, FASTQ, BED, VCF and GFF files from `examples/sample-data`
+    (`SeqIO`, `readDNAStringSet`, `rtracklayer`, `VariantAnnotation`).
+  The motif, alignment, k-mer, formats, intervals, population and statistics
+  guides on the site show them beside BioLang's own examples. The correctness
+  workflow installs SciPy, rtracklayer and VariantAnnotation for them.
+
+### Fixed
+
+- **`kendall` handles ties as R and SciPy do.** It divided by every pair
+  (tau-a) and used the variance for data without ties. When either side had
+  ties, tau was too small and the p-value too large: for `[1, 2, 3, 4, 5]`
+  against `[5, 6, 7, 8, 7]` it gave tau 0.7 and p 0.0864 where R's
+  `cor.test(method = "kendall", exact = FALSE)` gives 0.7379 and 0.0770. It now
+  reports tau-b with the tie-corrected variance. Results without ties are
+  unchanged, and so is the exact p-value, which already refused ties.
 
 ## [1.9.0] - 2026-12-10
 

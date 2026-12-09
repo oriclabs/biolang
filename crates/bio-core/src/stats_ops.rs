@@ -2895,12 +2895,59 @@ pub fn kendall_tau(x: &[f64], y: &[f64]) -> Result<CorrelationResult, String> {
             }
         }
     }
-    let total_pairs = (n * (n - 1)) as f64 / 2.0;
-    let tau = (concordant - discordant) as f64 / total_pairs;
-    // Normal approximation for p-value
-    let var = (2.0 * (2.0 * n as f64 + 5.0)) / (9.0 * n as f64 * (n as f64 - 1.0));
-    let z = tau / var.sqrt();
-    let p_value = 2.0 * normal_sf(z.abs());
+    // Tau-b, and the variance of S corrected for ties (Kendall 1970), which is
+    // what R's cor.test(method = "kendall", exact = FALSE) and SciPy's
+    // kendalltau report. Dividing by all pairs (tau-a) and using the no-ties
+    // variance understated tau and overstated p whenever either side had ties;
+    // without ties the two agree.
+    let tie_groups = |values: &[f64]| -> Vec<f64> {
+        let mut sorted = values.to_vec();
+        sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        let mut groups = Vec::new();
+        let mut run = 1.0;
+        for pair in sorted.windows(2) {
+            if pair[0] == pair[1] {
+                run += 1.0;
+            } else {
+                if run > 1.0 {
+                    groups.push(run);
+                }
+                run = 1.0;
+            }
+        }
+        if run > 1.0 {
+            groups.push(run);
+        }
+        groups
+    };
+    let (ties_x, ties_y) = (tie_groups(x), tie_groups(y));
+    let nf = n as f64;
+    let n0 = nf * (nf - 1.0) / 2.0;
+    let pairs = |t: &[f64]| t.iter().map(|t| t * (t - 1.0) / 2.0).sum::<f64>();
+    let (n1, n2) = (pairs(&ties_x), pairs(&ties_y));
+    let s = (concordant - discordant) as f64;
+    let denominator = ((n0 - n1) * (n0 - n2)).sqrt();
+    let tau = if denominator > 0.0 {
+        s / denominator
+    } else {
+        f64::NAN
+    };
+    let sum = |t: &[f64], f: &dyn Fn(f64) -> f64| t.iter().map(|&t| f(t)).sum::<f64>();
+    let v0 = nf * (nf - 1.0) * (2.0 * nf + 5.0);
+    let vt = sum(&ties_x, &|t| t * (t - 1.0) * (2.0 * t + 5.0));
+    let vu = sum(&ties_y, &|t| t * (t - 1.0) * (2.0 * t + 5.0));
+    let v1 = sum(&ties_x, &|t| t * (t - 1.0)) * sum(&ties_y, &|t| t * (t - 1.0));
+    let v2 =
+        sum(&ties_x, &|t| t * (t - 1.0) * (t - 2.0)) * sum(&ties_y, &|t| t * (t - 1.0) * (t - 2.0));
+    let mut var_s = (v0 - vt - vu) / 18.0 + v1 / (2.0 * nf * (nf - 1.0));
+    if n > 2 {
+        var_s += v2 / (9.0 * nf * (nf - 1.0) * (nf - 2.0));
+    }
+    let p_value = if var_s > 0.0 {
+        2.0 * normal_sf((s / var_s.sqrt()).abs())
+    } else {
+        f64::NAN
+    };
     Ok(CorrelationResult {
         correlation: tau,
         p_value,
@@ -3942,6 +3989,45 @@ pub fn spearman_exact_p_value(x: &[f64], y: &[f64]) -> Result<f64, String> {
         1.0 - spearman_upper_tail(n, q + 2.0)
     };
     Ok((2.0 * tail).min(1.0))
+}
+
+#[cfg(test)]
+mod kendall_tests {
+    use super::*;
+
+    #[test]
+    fn ties_give_tau_b_and_the_tie_corrected_p_value() {
+        // R: cor.test(1:5, c(5, 6, 7, 8, 7), method = "kendall", exact = FALSE)
+        // gives tau 0.7378647873726218 and p 0.07697417298126674, as does
+        // SciPy's kendalltau.
+        let r = kendall_tau(&[1.0, 2.0, 3.0, 4.0, 5.0], &[5.0, 6.0, 7.0, 8.0, 7.0]).unwrap();
+        assert!(
+            (r.correlation - 0.7378647873726218).abs() < 1e-12,
+            "{}",
+            r.correlation
+        );
+        assert!(
+            (r.p_value - 0.07697417298126674).abs() < 1e-12,
+            "{}",
+            r.p_value
+        );
+    }
+
+    #[test]
+    fn without_ties_nothing_changes() {
+        // R: cor.test(1:6, c(2, 1, 4, 3, 6, 5), method = "kendall", exact = FALSE)
+        let r = kendall_tau(
+            &[1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+            &[2.0, 1.0, 4.0, 3.0, 6.0, 5.0],
+        )
+        .unwrap();
+        assert!((r.correlation - 0.6).abs() < 1e-12, "{}", r.correlation);
+        assert!(
+            (r.p_value - 0.090873939986249).abs() < 1e-12,
+            "{}",
+            r.p_value
+        );
+    }
 }
 
 #[cfg(test)]

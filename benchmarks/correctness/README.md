@@ -18,7 +18,7 @@ invisible to it.
 |---|---|---|---|
 | Synthetic | 14 vs Python, 12 vs R | `benchmarks/data/`, generated | `validate.sh` / `validate.ps1` |
 | Real data | 9 vs Python, 8 vs R | NCBI, ClinVar, ENCODE | `validate_real.sh` / `validate_real.ps1` |
-| One-liners | 58 vs Python, 57 vs R | none, literal inputs | `oneliners/run_oneliners.py` |
+| One-liners | 94 vs Python, 92 vs R | literal inputs, and `examples/sample-data` for the file cases | `oneliners/run_oneliners.py` |
 
 ### Synthetic and real-data tasks
 

@@ -65,7 +65,7 @@ jobs:
         run: |
           python -m venv "$RUNNER_TEMP/venv"
           . "$RUNNER_TEMP/venv/bin/activate"
-          pip install "maturin>=1.7,<2" biopython numpy pandas
+          pip install "maturin>=1.7,<2" biopython numpy pandas scipy
           cd crates/bl-py && maturin develop
 
       - name: R with Bioconductor and the biolang package
@@ -74,7 +74,7 @@ jobs:
           BIOLANG_TARGET_DIR: ${{ github.workspace }}/target
         run: |
           Rscript -e 'install.packages(c("jsonlite", "BiocManager"))'
-          Rscript -e 'BiocManager::install(c("Biostrings", "GenomicRanges", "pwalign"), ask = FALSE, update = FALSE)'
+          Rscript -e 'BiocManager::install(c("Biostrings", "GenomicRanges", "pwalign", "rtracklayer", "VariantAnnotation"), ask = FALSE, update = FALSE)'
           R CMD INSTALL crates/bl-r
 
       - name: The tasks through every SDK

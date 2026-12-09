@@ -1,6 +1,6 @@
 # One-liner correctness
 
-58 cases. Values are compared as JSON: floats to 1e-9, integers and strings exactly.
+94 cases. Values are compared as JSON: floats to 1e-9, integers and strings exactly.
 
 `DIFFER` marks a known convention difference, recorded on purpose; such a case fails if it ever starts agreeing.
 
@@ -26,6 +26,26 @@
 | codon_count | bio | `2` | `2` | `2` | PASS | PASS | `2` | PASS | `2` | PASS |
 | mean_phred | bio | `21.0` | `21` | `21` | PASS | PASS | `21.0` | PASS | `21` | PASS |
 | min_phred | bio | `2` | `2` | `2` | PASS | PASS | `2` | PASS | `2` | PASS |
+| consensus | bio | `"ACGT"` | `"ACGT"` | `"ACGT"` | PASS | PASS | `"ACGT"` | PASS | `"ACGT"` | PASS |
+| iupac_match | bio | `true` | `true` | `true` | PASS | PASS | `true` | PASS | `true` | PASS |
+| iupac_mismatch | bio | `false` | `false` | `false` | PASS | PASS | `false` | PASS | `false` | PASS |
+| motif_count_iupac | bio | `3` | `3` | `3` | PASS | PASS | `3` | PASS | `3` | PASS |
+| melting_temp_gc | bio | `50.402902` | `50.402902` | - | PASS | SKIP | `50.402902` | PASS | - | SKIP |
+| align_global | bio | `-1` | `-1.0` | `-1` | PASS | PASS | `-1` | PASS | `-1` | PASS |
+| align_global_gapped | bio | `22` | `22.0` | `22` | PASS | PASS | `22` | PASS | `22` | PASS |
+| max_phred | bio | `40` | `40` | `40` | PASS | PASS | `40` | PASS | `40` | PASS |
+| kmer_count_canonical | bio | `2` | `2` | `2` | PASS | PASS | `2` | PASS | `2` | PASS |
+| fasta_records | files | `4` | `4` | `4` | PASS | PASS | `4` | PASS | `4` | PASS |
+| fasta_total_length | files | `4385` | `4385` | `4385` | PASS | PASS | `4385` | PASS | `4385` | PASS |
+| fasta_first_gc | files | `0.5004205214465938` | `0.5004205214465938` | `0.5004205214466` | PASS | PASS | `0.5004205214465938` | PASS | `0.5004205214466` | PASS |
+| fastq_records | files | `8` | `8` | `8` | PASS | PASS | `8` | PASS | `8` | PASS |
+| fastq_first_mean_phred | files | `32.76923076923077` | `32.76923076923077` | `32.769230769231` | PASS | PASS | `32.76923076923077` | PASS | `32.769230769231` | PASS |
+| bed_total_width | files | `52000` | `52000` | `52000` | PASS | PASS | `52000` | PASS | `52000` | PASS |
+| bed_overlapping | files | `7` | `7` | `7` | PASS | PASS | `7` | PASS | `7` | PASS |
+| vcf_records | files | `12` | `12` | `12` | PASS | PASS | `12` | PASS | `12` | PASS |
+| vcf_snps | files | `9` | `9` | `9` | PASS | PASS | `9` | PASS | `9` | PASS |
+| gff_genes | files | `6` | `6` | `6` | PASS | PASS | `6` | PASS | `6` | PASS |
+| gff_exon_length | files | `4542` | `4542` | `4542` | PASS | PASS | `4542` | PASS | `4542` | PASS |
 | hamming_zero | bio | `0` | `0` | `0` | PASS | PASS | `0` | PASS | `0` | PASS |
 | hamming_three | bio | `7` | `7` | `7` | PASS | PASS | `7` | PASS | `7` | PASS |
 | edit_distance_classic | bio | `3` | `3` | `3` | PASS | PASS | `3` | PASS | `3` | PASS |
@@ -38,6 +58,22 @@
 | median_even | stats | `2.5` | `2.5` | `2.5` | PASS | PASS | `2.5` | PASS | `2.5` | PASS |
 | stdev_sample | stats | `2.138089935` | `2.138089935` | `2.138089935` | PASS | PASS | `2.138089935` | PASS | `2.138089935` | PASS |
 | variance_sample | stats | `4.571428571` | `4.571428571` | `4.571428571` | PASS | PASS | `4.571428571` | PASS | `4.571428571` | PASS |
+| ttest_welch | stats | `0.001255678311914527` | `0.0012556783119145821` | `0.001255678311915` | PASS | PASS | `0.001255678311914527` | PASS | `0.001255678311915` | PASS |
+| mann_whitney | stats | `0.007936507936507936` | `0.007936507936507936` | `0.007936507936508` | PASS | PASS | `0.007936507936507936` | PASS | `0.007936507936508` | PASS |
+| chi_square_fit | stats | `0.054113766222821574` | `0.05411376622282158` | `0.05411376622282` | PASS | PASS | `0.054113766222821574` | PASS | `0.05411376622282` | PASS |
+| fisher_exact | stats | `0.03496503496503493` | `0.034965034965034975` | `0.03496503496503` | PASS | PASS | `0.03496503496503493` | PASS | `0.03496503496503` | PASS |
+| pearson | stats | `0.9991551336721894` | `0.9991551336721898` | `0.9991551336722` | PASS | PASS | `0.9991551336721894` | PASS | `0.9991551336722` | PASS |
+| spearman_rho | stats | `0.8207826816681233` | `0.8207826816681233` | `0.8207826816681` | PASS | PASS | `0.8207826816681233` | PASS | `0.8207826816681` | PASS |
+| spearman_p | stats | `0.08858700531354044` | `0.08858700531354384` | `0.08858700531354` | PASS | PASS | `0.08858700531354044` | PASS | `0.08858700531354` | PASS |
+| kendall_tau | stats | `0.7378647873726218` | `0.7378647873726218` | `0.7378647873726` | PASS | PASS | `0.7378647873726218` | PASS | `0.7378647873726` | PASS |
+| kendall_p | stats | `0.07697417298126316` | `0.07697417298126674` | `0.07697417298127` | PASS | PASS | `0.07697417298126316` | PASS | `0.07697417298126` | PASS |
+| p_adjust_bh | stats | `[0.049999999999999996, 0.049999999999999996, 0.0499999999999...` | `[0.05, 0.05, 0.05, 0.05, 0.05]` | `[0.05, 0.05, 0.05, 0.05, 0.05]` | PASS | PASS | `[0.049999999999999996, 0.049999999999999996, 0.0499999999999...` | PASS | `[0.05, 0.05, 0.05, 0.05, 0.05]` | PASS |
+| quantile_q1 | stats | `3.25` | `3.25` | `3.25` | PASS | PASS | `3.25` | PASS | `3.25` | PASS |
+| ks_two_sample | stats | `0.873015873015873` | `0.873015873015873` | `0.8730158730159` | PASS | PASS | `0.873015873015873` | PASS | `0.8730158730159` | PASS |
+| kruskal_wallis | stats | `0.027323722447292562` | `0.02732372244729252` | `0.02732372244729` | PASS | PASS | `0.027323722447292562` | PASS | `0.02732372244729` | PASS |
+| anova_oneway | stats | `0.000927987551015752` | `0.0009279875510157005` | `0.0009279875510157` | PASS | PASS | `0.000927987551015752` | PASS | `0.0009279875510158` | PASS |
+| hardy_weinberg | stats | `0.6339386838813608` | `0.6339386838813456` | `0.6339386838813` | PASS | PASS | `0.6339386838813608` | PASS | `0.6339386838814` | PASS |
+| tpm | stats | `[153846.15384615384, 615384.6153846154, 230769.23076923078]` | `[153846.15384615384, 615384.6153846154, 230769.23076923075]` | `[153846.15384615384, 615384.6153846154, 230769.23076923075]` | PASS | PASS | `[153846.15384615384, 615384.6153846154, 230769.23076923078]` | PASS | `[153846.15384615384, 615384.6153846154, 230769.23076923078]` | PASS |
 | sum_floats | math | `7.0` | `7.0` | `7` | PASS | PASS | `7.0` | PASS | `7` | PASS |
 | min_list | math | `2.0` | `2` | `2` | PASS | PASS | `2.0` | PASS | `2` | PASS |
 | max_list | math | `9.0` | `9` | `9` | PASS | PASS | `9.0` | PASS | `9` | PASS |
@@ -65,10 +101,10 @@
 | kmers_count | kmer | `6` | `6` | `6` | PASS | PASS | `6` | PASS | `6` | PASS |
 | kmer_distinct_count | kmer | `1` | `1` | `1` | PASS | PASS | `1` | PASS | `1` | PASS |
 
-vs Python: 58 passed, 0 failed
+vs Python: 94 passed, 0 failed
 
-vs R: 57 passed, 0 failed, 1 skipped
+vs R: 92 passed, 0 failed, 2 skipped
 
-python SDK: 58 passed, 0 failed
+python SDK: 94 passed, 0 failed
 
-r SDK: 57 passed, 0 failed
+r SDK: 92 passed, 0 failed

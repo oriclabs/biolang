@@ -22,6 +22,7 @@
  *   node scripts/generate-equivalents.mjs
  */
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
@@ -85,6 +86,9 @@ function pythonSetup(expr) {
   const seqUtils = ["GC_skew", "gc_fraction", "nt_search"].filter((name) => expr.includes(`${name}(`));
   if (seqUtils.length) lines.push(`from Bio.SeqUtils import ${seqUtils.join(", ")}`);
   if (/\bmt\./.test(expr)) lines.push("from Bio.SeqUtils import MeltingTemp as mt");
+  if (/\bmotifs\./.test(expr)) lines.push("from Bio import motifs");
+  if (/PairwiseAligner\(/.test(expr)) lines.push("from Bio.Align import PairwiseAligner");
+  if (/\bstats\./.test(expr)) lines.push("from scipy import stats");
   // Python has no Levenshtein in the standard library. The reference is a plain
   // DP table, and the pane has to carry it or the snippet is uncopyable — these
   // three cases previously used the expected number as the "reference", which
@@ -155,11 +159,12 @@ async function javascriptPane(expr) {
 
 // Biostrings' functions, as the R panes use them. pwalign:: calls name their
 // package, so they need no library() line, but they are Bioconductor too.
-const BIOSTRINGS = /DNAString|RNAString|reverseComplement|translate\(|complement\(|letterFrequency|matchPattern|PhredQuality|trinucleotideFrequency|subseq\(/;
+const BIOSTRINGS = /DNAString|RNAString|reverseComplement|translate\(|complement\(|letterFrequency|matchPattern|countPattern|consensusString|oligonucleotideFrequency|PhredQuality|trinucleotideFrequency|subseq\(/;
 
 function rSetup(expr) {
   const lines = [];
   if (BIOSTRINGS.test(expr)) lines.push("library(Biostrings)");
+  if (/subsetByOverlaps|GRanges/.test(expr)) lines.push("library(GenomicRanges)");
   return lines;
 }
 
@@ -168,9 +173,10 @@ function rSetup(expr) {
 // page never claims a library comparison it does not make.
 function paneLabel(lang, expr) {
   if (lang === "python") {
-    return /Seq\(|SeqIO\.|gc_fraction\(|GC_skew\(|nt_search\(|\bmt\./.test(expr) ? "BioPython" : "Python";
+    if (/Seq\(|SeqIO\.|gc_fraction\(|GC_skew\(|nt_search\(|\bmt\.|\bmotifs\.|PairwiseAligner\(/.test(expr)) return "BioPython";
+    return /\bstats\./.test(expr) ? "SciPy" : "Python";
   }
-  if (lang === "r") return BIOSTRINGS.test(expr) || /pwalign::/.test(expr) ? "Bioconductor" : "R";
+  if (lang === "r") return BIOSTRINGS.test(expr) || /pwalign::|rtracklayer::|VariantAnnotation::|subsetByOverlaps/.test(expr) ? "Bioconductor" : "R";
   return lang === "biolang" ? "BioLang" : "JavaScript";
 }
 
@@ -205,6 +211,7 @@ const CATEGORY_TITLES = {
   string: "Strings",
   list: "Lists",
   kmer: "K-mers",
+  files: "Files and intervals",
 };
 
 // Python and R panes a row has code for but cannot show, as "name: python".
@@ -326,7 +333,19 @@ function fillMarkedPages(rows, results) {
 async function main() {
   const rows = loadCases();
   const results = loadResults();
-  for (const row of rows) row.javascript = await javascriptPane(row.biolang);
+  // Cases that read files name them as data/<file>, the repository's sample
+  // data, just as the suite runs them. The JavaScript is checked in a folder
+  // holding that copy, so it never reads whatever else is lying about.
+  const home = process.cwd();
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "bl-equivalents-"));
+  fs.cpSync(path.join(ROOT, "examples", "sample-data"), path.join(scratch, "data"), { recursive: true });
+  process.chdir(scratch);
+  try {
+    for (const row of rows) row.javascript = await javascriptPane(row.biolang);
+  } finally {
+    process.chdir(home);
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
   const withJavaScript = rows.filter((row) => row.javascript).length;
   const byCategory = new Map();
   for (const row of rows) {
