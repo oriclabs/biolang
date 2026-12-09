@@ -252,6 +252,8 @@ jobs:
   # test there. The only check of iOS that does not need a Mac at hand.
   flutter-ios:
     name: Flutter example on the iOS simulator
+    # A hang fails here rather than running for GitHub's six hours.
+    timeout-minutes: 30
     runs-on: macos-latest
     env:
       CARGO_PROFILE_DEV_DEBUG: "0"
@@ -270,6 +272,9 @@ jobs:
           udid=$(xcrun simctl list devices available -j |
             python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for r,v in d.items() if 'iOS' in r for x in v if x['name'].startswith('iPhone')))")
           xcrun simctl boot "$udid"
+          # boot returns before the simulator is up; launching the app then
+          # can hang after the Xcode build.
+          xcrun simctl bootstatus "$udid" -b
           echo "udid=$udid" >> "$GITHUB_OUTPUT"
       - name: Integration test
         working-directory: sdk/dart/flutter_example
