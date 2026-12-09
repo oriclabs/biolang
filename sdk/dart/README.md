@@ -100,3 +100,13 @@ background isolate stops when interrupted, and that the app's buttons
 work. It passes on an Android emulator (x86_64, API 34); the arm64 and
 armv7 libraries build and link with nothing missing. iOS and macOS are
 untested: the hook builds for them, but that needs a Mac.
+
+## Versions and where it runs
+
+The package's version is the engine's. The build hook compiles the engine for the
+app's target: Android API 24 or later (arm64-v8a, armeabi-v7a, x86_64; run on an
+emulator), Windows and Linux. macOS and iOS should build the same way but
+have not yet been run. `BioLang.open()` fails if the library speaks a different
+interface version.
+
+**Only run scripts you trust.** A BioLang script can read and write files and use the network, as `bl run` can, and there is not yet a way to switch that off for one session. More in [the C interface's notes](https://github.com/oriclabs/biolang/blob/main/crates/bl-ffi/README.md#versions).

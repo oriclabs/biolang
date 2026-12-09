@@ -64,3 +64,11 @@ python -m unittest discover -s tests
 
 `tests/test_conformance.py` runs the cases every BioLang SDK runs
 (`sdk/conformance/cases.json`), converting them to Python values and back.
+
+## Versions and where it runs
+
+The package's version is the engine's. One wheel per platform serves Python 3.9 and
+later: Linux x86_64 and arm64 (glibc 2.28 or later), macOS Intel and Apple Silicon,
+and Windows x86_64. Building from source needs Rust.
+
+**Only run scripts you trust.** A BioLang script can read and write files and use the network, as `bl run` can, and there is not yet a way to switch that off for one session. More in [the C interface's notes](https://github.com/oriclabs/biolang/blob/main/crates/bl-ffi/README.md#versions).

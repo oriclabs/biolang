@@ -30,7 +30,8 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the like, NumPy arrays become lists and matrices, and values Python has no type for
   are held and passed back unchanged. Errors raise `BioLangError`, warnings are Python
   warnings, printing goes to `sys.stdout` as it happens, and Ctrl-C stops a running
-  call. One abi3 build serves Python 3.9 and later. The `sdks` CI job runs the shared
+  call. One abi3 build serves Python 3.9 and later. Generated stubs list every builtin
+  with its parameters, so editors complete them. The `sdks` CI job runs the shared
   conformance cases through it and through the .NET SDK.
 - **An R package** (`crates/bl-r`, `library(biolang)`), through extendr. `bl$name(...)`
   calls any builtin with R values, and `bl_eval()` runs BioLang code, with `bindings`

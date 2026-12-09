@@ -142,11 +142,51 @@ publishes nothing.
 |---|---|
 | `biolang-c-<platform>` | `lib/` and `include/biolang.h`, for linux-x64 and linux-arm64 (glibc 2.28 and later), macos-x64, macos-arm64, windows-x64 (with `biolang.lib` to link against) |
 | `biolang-c-android` | `jniLibs/<abi>/libbiolang.so` for arm64-v8a, armeabi-v7a, x86_64; API 24 and later |
-| `biolang-c-ios` | `Biolang.xcframework`: device, and simulator for Apple Silicon and Intel |
+| `biolang-c-ios` | `Biolang.xcframework` of static libraries (the App Store refuses a bare dylib): device, and simulator for Apple Silicon and Intel; link with `-lc++` |
 | `python-wheel-<platform>` | one abi3 wheel per platform, for Python 3.9 and later |
 | `nuget` | `BioLang.<version>.nupkg`, with the library for every desktop platform |
 | `r-binary-<platform>` | an R binary package: `.zip` for Windows, `.tgz` for macOS, `.tar.gz` for Linux; built for the R version current at build time |
 | `r-source-package` | `biolang_<version>.tar.gz`, which installs offline wherever Rust is |
+
+## Versions
+
+Every SDK carries the engine's version: `biolang` 1.8.0 on PyPI, NuGet,
+R-universe or pub.dev holds engine 1.8.0, and the Go module's tag is `sdk/go/v1.8.0`.
+
+`bl_interface_version()` is a separate number, 1 today. It goes up only when
+a C function or the wire format changes in a way an older SDK would misread.
+Adding a function does not change it. Every SDK that loads the library checks it before the first call
+(Go and Dart when the library is opened, .NET when a `Session` is created) and
+fails with a clear message if it differs, rather than misreading results.
+Python and R compile the engine in, so their versions cannot disagree.
+
+A minor engine release (1.9) may add builtins and fix wrong results; a
+script that worked keeps working unless it relied on a result that was wrong.
+A major release (2.0) may change behaviour, and says how in the changelog.
+
+## Where it runs
+
+| | |
+|---|---|
+| Linux | x86_64 and arm64, glibc 2.28 or later (built in manylinux_2_28: RHEL 8, Debian 10, Ubuntu 18.10 and later) |
+| macOS | 10.12 or later on Intel, 11 or later on Apple Silicon |
+| Windows | x86_64 |
+| Android | API 24 (7.0) or later; arm64-v8a, armeabi-v7a, x86_64 |
+| iOS | device and simulator; **not yet run anywhere** |
+| Python | 3.9 or later, one abi3 wheel per platform |
+| .NET | 8 or later |
+| R | a binary package is for the R minor version it was built with (4.5 today); the source package needs Rust, and has been tested on R 4.3 and 4.5 |
+
+macOS, Linux on arm64, Android and iOS are built and tested in CI only.
+
+## Only run scripts you trust
+
+An embedded engine can do what `bl run` can: read and write files the
+program can reach, and use the network (the bio APIs, `download`, FTP and
+HTTP). There is not yet a way to switch those off for one session. A program
+that runs scripts written by its users, such as a web service, should run
+them only where that is acceptable (a container, a sandboxed account), until
+a per-session policy is part of the interface.
 
 ## Still to do for mobile
 

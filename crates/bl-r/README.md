@@ -84,3 +84,12 @@ R CMD INSTALL target/r-package/biolang_1.8.0.tar.gz
 It copies in the engine crates the package needs and every crates.io
 dependency (as `src/rust/vendor.tar.xz`), which makes it about 56 MB: too
 large for CRAN's 5 MB limit, fine for R-universe or a GitHub release.
+
+## Versions and where it runs
+
+The package's version is the engine's. A binary package (`.zip` for Windows, `.tgz`
+for macOS) is for the R minor version it was built with, 4.5 today. The source
+package installs without network access wherever Rust is, and has been tested on
+R 4.3 and 4.5.
+
+**Only run scripts you trust.** A BioLang script can read and write files and use the network, as `bl run` can, and there is not yet a way to switch that off for one session. More in [the C interface's notes](https://github.com/oriclabs/biolang/blob/main/crates/bl-ffi/README.md#versions).

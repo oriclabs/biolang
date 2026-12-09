@@ -19,3 +19,12 @@ what it printed, and the error if it failed); `ValueOrThrow()` throws a
 `CancellationToken`, and `Interrupt()` stops a running call.
 
 https://biolang.dev
+
+## Versions and where it runs
+
+The package's version is the engine's. It carries the native library for Windows
+x64, Linux x64 and arm64 (glibc 2.28 or later), and macOS Intel and Apple Silicon,
+and needs .NET 8 or later. `new Session()` throws if the library it loads speaks a
+different interface version.
+
+**Only run scripts you trust.** A BioLang script can read and write files and use the network, as `bl run` can, and there is not yet a way to switch that off for one session. More in [the C interface's notes](https://github.com/oriclabs/biolang/blob/main/crates/bl-ffi/README.md#versions).

@@ -71,3 +71,6 @@ prefix: `sdk/go/v1.8.0` is what `go get github.com/oriclabs/biolang/sdk/go@v1.8.
 fetches. The release workflow pushes that tag beside each `v1.8.0`. The package
 checks that the library it loads speaks its interface version, so a
 program fails at `Open` rather than later if the two do not match.
+
+**Only run scripts you trust.** A BioLang script can read and write files and use the network, as `bl run` can, and there is not yet a way to switch that off for one session. Where the library runs, and how its versions work: [the C interface's
+notes](https://github.com/oriclabs/biolang/blob/main/crates/bl-ffi/README.md#versions).
