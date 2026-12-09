@@ -182,6 +182,60 @@ if (!versionOnly) {
   }
 }
 
+// 3. One-liner results.
+//
+// The site shows a case's Python and R only where results/oneliners.json says
+// the correctness suite ran exactly that code and got BioLang's value
+// (scripts/generate-equivalents.mjs). An edited or added row in cases.tsv
+// without a fresh run would quietly lose its tabs, or, if the generator were
+// ever less careful, show code nobody ran. So every row must have a recorded
+// run of its current code, and that run must have matched. Two file reads, so
+// it always runs.
+{
+  const casesFile = path.join("benchmarks", "correctness", "oneliners", "cases.tsv");
+  const resultsFile = path.join("benchmarks", "correctness", "results", "oneliners.json");
+  const [casesText, resultsText] = await Promise.all([
+    readFile(path.join(repositoryRoot, casesFile), "utf8"),
+    readFile(path.join(repositoryRoot, resultsFile), "utf8"),
+  ]);
+  let header = null;
+  const cases = [];
+  for (const line of casesText.split(/\r?\n/)) {
+    if (!line.trim() || line.trimStart().startsWith("#")) continue;
+    const parts = line.split("\t");
+    if (!header) {
+      header = parts;
+      continue;
+    }
+    const row = Object.fromEntries(header.map((name, i) => [name, parts[i] ?? ""]));
+    if (row.name && row.biolang) cases.push(row);
+  }
+  const recorded = new Map((JSON.parse(resultsText).results ?? []).map((r) => [r.name, r]));
+  const matched = (verdict) => verdict === "PASS" || verdict === "DIFFER";
+  const stale = [];
+  for (const row of cases) {
+    const result = recorded.get(row.name);
+    const r = (row.r ?? "").trim();
+    const current = result?.code
+      && result.code.biolang === row.biolang
+      && result.code.python === row.python
+      && result.code.r === r;
+    const passed = result && matched(result.vs_python) && (r ? matched(result.vs_r) : true);
+    if (!current) stale.push(`${row.name} (not run as written)`);
+    else if (!passed) stale.push(`${row.name} (did not match)`);
+  }
+  if (stale.length) {
+    failures.push({
+      what: `one-liner results: ${stale.join(", ")}`,
+      fix: "fix the case if it did not match, then rerun the suite from benchmarks/correctness/oneliners: "
+        + "python run_oneliners.py --sdk python,r --json ../results/oneliners.json --md ../results/oneliners.md "
+        + "(needs bl, Python with BioPython and the biolang package, R with Biostrings, pwalign and the biolang package)",
+      files: [resultsFile.replace(/\\/g, "/")],
+      corrected: false,
+    });
+  }
+}
+
 if (failures.length) {
   console.error("\nGenerated files are out of date with their sources:\n");
   for (const failure of failures) {
@@ -216,6 +270,6 @@ if (failures.length) {
 // was skipped would be the same kind of false pass this script exists to catch.
 console.log(
   versionOnly
-    ? "npm and SDK versions match the workspace. Help index not checked: this push touches none of its sources."
-    : "Generated files are current: workbench help index, Python stubs, npm version, and SDK versions.",
+    ? "npm and SDK versions match the workspace, and every one-liner case has a matching recorded run. Help index not checked: this push touches none of its sources."
+    : "Generated files are current: workbench help index, Python stubs, npm version, SDK versions, and one-liner results.",
 );

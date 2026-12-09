@@ -33,9 +33,11 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 CASES = os.path.join(HERE, "cases.tsv")
 
-PY_PREAMBLE = '''import json, math, statistics
+PY_PREAMBLE = '''import io, json, math, statistics
+from Bio import SeqIO
 from Bio.Seq import Seq
-from Bio.SeqUtils import gc_fraction
+from Bio.SeqUtils import GC_skew, gc_fraction, nt_search
+from Bio.SeqUtils import MeltingTemp as mt
 
 
 def levenshtein(a, b):
@@ -314,7 +316,11 @@ def main() -> int:
         row = {"name": name, "category": c.get("category", ""),
                "biolang": b, "python": p,
                "r": r["values"].get(name) if rv and has_r else None,
-               "vs_python": verdict_py, "vs_r": verdict_r}
+               "vs_python": verdict_py, "vs_r": verdict_r,
+               # The code these verdicts are for. The site shows a case's
+               # Python and R only while this still matches cases.tsv, so an
+               # edited row is not shown under an older row's verdict.
+               "code": {"biolang": c["biolang"], "python": c["python"], "r": rv}}
 
         # Through an SDK: the Python package against the Python reference,
         # the R package against the R reference.

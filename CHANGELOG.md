@@ -9,6 +9,25 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **The site's Python and R equivalents are shown only where they were run and
+  matched.** The one-liner suite now records the code each verdict is for, and
+  `scripts/generate-equivalents.mjs` shows a Python or R pane only if the suite
+  last ran exactly that code and got BioLang's value. A tab says BioPython or
+  Bioconductor when it uses them, and plain Python or R otherwise. Any page can ask
+  for cases by name (`<!-- verified-equivalents: ... -->`), and the generator stops
+  if one cannot be shown; the sequences guide now has 17 such blocks.
+  `scripts/check-generated.mjs` fails when a row of `cases.tsv` has no matching
+  recorded run.
+- **Ten new one-liner cases** (58 in all): GC content of a gene and with ambiguous
+  bases, subsequences, base counts, translating a gene, codon counts, motif
+  positions, GC skew, and mean and minimum Phred quality. Existing sequence cases
+  now use BioPython and Bioconductor where those libraries have the function
+  (`letterFrequency`, `pwalign::stringDist`, `MeltingTemp.Tm_Wallace`), and the
+  reverse-complement and complement cases use a sequence that is not its own
+  reverse complement.
+
 ## [1.9.0] - 2026-12-10
 
 ### Added
