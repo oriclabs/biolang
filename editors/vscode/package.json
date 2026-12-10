@@ -1,0 +1,103 @@
+{
+  "name": "biolang",
+  "displayName": "BioLang",
+  "description": "BioLang for VS Code: highlighting, and through the BioLang language server, completion, hover, diagnostics, go to definition, rename and formatting; run a file or selection.",
+  "version": "0.1.0",
+  "publisher": "oriclabs",
+  "license": "MIT",
+  "icon": "images/icon.png",
+  "homepage": "https://biolang.dev",
+  "repository": { "type": "git", "url": "https://github.com/oriclabs/biolang", "directory": "editors/vscode" },
+  "bugs": { "url": "https://github.com/oriclabs/biolang/issues" },
+  "engines": { "vscode": "^1.91.0" },
+  "categories": ["Programming Languages", "Data Science"],
+  "keywords": ["bioinformatics", "biolang", "genomics", "lsp"],
+  "main": "./src/extension.js",
+  "activationEvents": [],
+  "contributes": {
+    "languages": [
+      {
+        "id": "biolang",
+        "aliases": ["BioLang", "bl"],
+        "extensions": [".bl"],
+        "configuration": "./language-configuration.json",
+        "icon": { "light": "./images/icon.png", "dark": "./images/icon.png" }
+      }
+    ],
+    "grammars": [
+      {
+        "language": "biolang",
+        "scopeName": "source.biolang",
+        "path": "./syntaxes/biolang.tmLanguage.json"
+      },
+      {
+        "scopeName": "markdown.biolang.codeblock",
+        "path": "./syntaxes/biolang.markdown.tmLanguage.json",
+        "injectTo": ["text.html.markdown"],
+        "embeddedLanguages": { "meta.embedded.block.biolang": "biolang" }
+      }
+    ],
+    "commands": [
+      { "command": "biolang.runFile", "title": "Run File", "category": "BioLang", "icon": "$(play)" },
+      { "command": "biolang.runSelection", "title": "Run Selection", "category": "BioLang" },
+      { "command": "biolang.restartServer", "title": "Restart Language Server", "category": "BioLang" }
+    ],
+    "menus": {
+      "editor/title/run": [
+        { "command": "biolang.runFile", "when": "editorLangId == biolang", "group": "navigation" }
+      ],
+      "editor/context": [
+        { "command": "biolang.runSelection", "when": "editorLangId == biolang && editorHasSelection", "group": "biolang@1" },
+        { "command": "biolang.runFile", "when": "editorLangId == biolang", "group": "biolang@2" }
+      ],
+      "commandPalette": [
+        { "command": "biolang.runFile", "when": "editorLangId == biolang" },
+        { "command": "biolang.runSelection", "when": "editorLangId == biolang && editorHasSelection" }
+      ]
+    },
+    "keybindings": [
+      { "command": "biolang.runFile", "key": "ctrl+shift+enter", "mac": "cmd+shift+enter", "when": "editorTextFocus && editorLangId == biolang && !editorHasSelection" },
+      { "command": "biolang.runSelection", "key": "ctrl+shift+enter", "mac": "cmd+shift+enter", "when": "editorTextFocus && editorLangId == biolang && editorHasSelection" }
+    ],
+    "configuration": {
+      "title": "BioLang",
+      "properties": {
+        "biolang.path": {
+          "type": "string",
+          "default": "bl",
+          "scope": "machine-overridable",
+          "markdownDescription": "The `bl` executable: a name on your `PATH`, or a full path. Install BioLang from [biolang.dev](https://biolang.dev/docs/getting-started/installation)."
+        },
+        "biolang.languageServer.enabled": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Run `bl lsp` for completion, hover, diagnostics, go to definition, rename and formatting. Highlighting works without it."
+        },
+        "biolang.run.workingDirectory": {
+          "type": "string",
+          "enum": ["file", "workspace"],
+          "default": "file",
+          "enumDescriptions": [
+            "The folder of the file being run, so paths like data/reads.fq resolve as they would with bl run in that folder.",
+            "The workspace folder containing the file."
+          ],
+          "description": "Where Run File and Run Selection start bl."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "test:vscode": "node test/run-vscode.mjs",
+    "package": "vsce package --out biolang.vsix"
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  },
+  "devDependencies": {
+    "@vscode/test-electron": "^2.4.1",
+    "@vscode/vsce": "^3.2.1",
+    "vscode-oniguruma": "^2.0.1",
+    "vscode-textmate": "^9.1.0"
+  }
+}

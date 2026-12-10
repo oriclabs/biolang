@@ -1,0 +1,4 @@
+# Counts GC in a few sequences.
+let seqs = [dna"ATGCGC", dna"ATATTA", dna"GGCCAT"]
+let gcs = seqs |> map(|s| gc_content(s))
+println(f"mean GC {round(mean(gcs), 3)}")
