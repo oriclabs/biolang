@@ -96,6 +96,11 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Editor completion offered nothing after any earlier `.` in a file (a full
+  stop in a comment, a decimal, an earlier `x.len()`): the language server
+  took the last dot anywhere before the cursor as a member access. Only a
+  dot directly before the word being typed counts now.
+- `bl lsp` accepts `--stdio`, which many editors' language clients pass.
 - **`motif_count` and `motif_find` include overlapping matches.** They resumed
   the search after each match, so `motif_count(dna"AAAA", "AA")` was 2 where
   `find_motif`, Biostrings' `countPattern` and BioPython's `nt_search` give 3.
