@@ -7,6 +7,10 @@ const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 const GITHUB_REPO_OWNER: &str = "oriclabs";
 const GITHUB_REPO_NAME: &str = "biolang";
 const CHECK_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60); // 24 hours
+/// Answers the daily check with the latest release, and counts it: one more
+/// for this version, OS, processor and CI flag on today's date, nothing else.
+/// See https://biolang.dev/privacy.html#bl.
+const UPDATE_CHECK_URL: &str = "https://biolang.dev/api/bl/latest";
 
 #[derive(Deserialize)]
 struct GitHubRelease {
@@ -79,6 +83,42 @@ fn is_update_disabled() -> bool {
     std::env::var("BIOLANG_NO_UPDATE_CHECK")
         .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
         .unwrap_or(false)
+}
+
+/// Whether an environment flag is on: set to anything but an empty string,
+/// "0" or "false". DO_NOT_TRACK (consoledonottrack.com) and the CI variables
+/// below are read this way.
+fn flag_is_set(value: Option<&str>) -> bool {
+    match value.map(str::trim) {
+        None | Some("") | Some("0") => false,
+        Some(v) => !v.eq_ignore_ascii_case("false"),
+    }
+}
+
+/// Whether a CI service is running bl, so those runs can be told apart from
+/// people's machines in the counts.
+fn running_on_ci() -> bool {
+    [
+        "CI",
+        "GITHUB_ACTIONS",
+        "GITLAB_CI",
+        "TF_BUILD",
+        "BUILDKITE",
+        "JENKINS_URL",
+    ]
+    .iter()
+    .any(|name| flag_is_set(std::env::var(name).ok().as_deref()))
+}
+
+/// The address of the daily check. It carries only what the counts are
+/// made of; the version, OS and processor come from the build itself.
+fn update_check_url(ci: bool) -> String {
+    format!(
+        "{UPDATE_CHECK_URL}?v={CURRENT_VERSION}&os={}&arch={}&ci={}",
+        std::env::consts::OS,
+        std::env::consts::ARCH,
+        u8::from(ci)
+    )
 }
 
 fn parse_semver(s: &str) -> Option<(u32, u32, u32)> {
@@ -329,10 +369,24 @@ fn download(url: &str) -> Result<Vec<u8>, String> {
 }
 
 fn fetch_latest_release() -> Result<GitHubRelease, String> {
-    let url = format!(
+    fetch_release_from(&format!(
         "https://api.github.com/repos/{GITHUB_REPO_OWNER}/{GITHUB_REPO_NAME}/releases/latest"
-    );
-    let resp = ureq::get(&url)
+    ))
+}
+
+/// The daily background check: asks biolang.dev, which counts it, unless
+/// DO_NOT_TRACK is set; asks GitHub when that is set or biolang.dev fails.
+fn fetch_latest_release_for_daily_check() -> Result<GitHubRelease, String> {
+    if !flag_is_set(std::env::var("DO_NOT_TRACK").ok().as_deref()) {
+        if let Ok(release) = fetch_release_from(&update_check_url(running_on_ci())) {
+            return Ok(release);
+        }
+    }
+    fetch_latest_release()
+}
+
+fn fetch_release_from(url: &str) -> Result<GitHubRelease, String> {
+    let resp = ureq::get(url)
         .set("User-Agent", &format!("biolang-cli/{CURRENT_VERSION}"))
         .set("Accept", "application/vnd.github+json")
         .timeout(Duration::from_secs(5))
@@ -369,7 +423,7 @@ pub fn check_for_updates_background() {
 
     // Cache is stale or missing — check in background
     std::thread::spawn(|| {
-        if let Ok(release) = fetch_latest_release() {
+        if let Ok(release) = fetch_latest_release_for_daily_check() {
             let version = release
                 .tag_name
                 .strip_prefix('v')
@@ -735,6 +789,42 @@ pub fn cmd_upgrade() {
 #[cfg(test)]
 mod verification_tests {
     use super::*;
+
+    #[test]
+    fn flags_are_on_for_any_value_that_means_yes() {
+        for yes in ["1", "true", "TRUE", "yes", " 1 "] {
+            assert!(flag_is_set(Some(yes)), "{yes:?}");
+        }
+        for no in [
+            None,
+            Some(""),
+            Some("0"),
+            Some("false"),
+            Some("False"),
+            Some("  "),
+        ] {
+            assert!(!flag_is_set(no), "{no:?}");
+        }
+    }
+
+    #[test]
+    fn the_daily_check_sends_only_version_os_processor_and_ci() {
+        let url = update_check_url(true);
+        let (base, query) = url.split_once('?').unwrap();
+        assert_eq!(base, "https://biolang.dev/api/bl/latest");
+        let names: Vec<&str> = query
+            .split('&')
+            .map(|kv| kv.split('=').next().unwrap())
+            .collect();
+        assert_eq!(names, ["v", "os", "arch", "ci"]);
+        assert!(query.contains(&format!("v={CURRENT_VERSION}")));
+        assert!(query.ends_with("&ci=1"));
+        assert!(update_check_url(false).ends_with("&ci=0"));
+        // The endpoint counts these OS and processor names; anything else
+        // lands in "other" (biolang-website functions/api/bl/latest.js).
+        assert!(["linux", "macos", "windows", "freebsd"].contains(&std::env::consts::OS));
+        assert!(["x86_64", "aarch64", "arm", "x86"].contains(&std::env::consts::ARCH));
+    }
 
     const EMPTY_SHA256: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
