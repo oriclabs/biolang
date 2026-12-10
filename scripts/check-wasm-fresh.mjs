@@ -12,8 +12,9 @@
  * So this compares the shipped module against the source instead:
  *
  *   source   cargo run --example builtin-names --no-default-features
- *            (`native` is the only feature separating the browser build from
- *            the CLI, so no-default-features is the browser's registry)
+ *            --features full-builtins (the full browser build: everything
+ *            but `native`; the slim core build leaves builtin groups out and
+ *            is not what this checks)
  *   shipped  the module's own list_builtins(), read by running it in node -
  *            directly through its generated JavaScript loader
  *
@@ -68,6 +69,8 @@ async function builtinsInSource() {
       "--package",
       "bl-runtime",
       "--no-default-features",
+      "--features",
+      "full-builtins",
     ],
     { cwd: repositoryRoot, maxBuffer: 8 * 1024 * 1024 },
   );

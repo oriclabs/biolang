@@ -64,6 +64,22 @@ serde = { version = "1", features = ["derive"] }
 # still point at the line, and no debug info for dependencies. Full debug info
 # made each of the ~180 test binaries (every one links the whole runtime) carry
 # hundreds of MB of PDB, about 90 GB in all. Tests inherit this profile.
+# WASM builds (scripts/build-wasm.mjs, build-npm.mjs). Measured on the full
+# module against the plain release profile (13.3 MB, 4.6 MB gzipped):
+# - wasm-release, link-time optimised at full speed: 13.0 MB (4.45 MB
+#   gzipped) and about 5% faster. The website, books, notebooks and npm.
+# - wasm-small, optimised for size: 9.4 MB (3.5 MB gzipped) but about 35%
+#   slower. For an embedded build whose download matters more than its speed,
+#   such as the core build BioPeek bundles (5.5 MB, 2.0 MB gzipped).
+[profile.wasm-release]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
+
+[profile.wasm-small]
+inherits = "wasm-release"
+opt-level = "s"
+
 [profile.dev]
 debug = "line-tables-only"
 

@@ -28,7 +28,8 @@ for (const [target, directory] of [["nodejs", "pkg-node"], ["web", "pkg-web"]]) 
     "wasm-pack",
     [
       "build", "crates/bl-wasm", "--target", target,
-      "--out-dir", `../../npm/${directory}`, "--release",
+      // The link-time optimised profile the full browser build uses (Cargo.toml).
+      "--out-dir", `../../npm/${directory}`, "--profile", "wasm-release",
     ],
     { cwd: root, stdio: "inherit" },
   );

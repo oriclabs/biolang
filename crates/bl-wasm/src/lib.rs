@@ -252,6 +252,35 @@ pub fn runtime_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
 }
 
+/// What this module was built with, as JSON: the runtime version, the builtin
+/// groups and extras compiled in, and how many builtins it has. The same
+/// description, with the build's target name, is in the module's
+/// `biolang-build` custom section, readable before the module is run with
+/// `WebAssembly.Module.customSections(module, "biolang-build")`.
+#[wasm_bindgen]
+pub fn build_info() -> String {
+    let mut extras = Vec::new();
+    if cfg!(feature = "import") {
+        extras.push("import");
+    }
+    if cfg!(feature = "format") {
+        extras.push("format");
+    }
+    if cfg!(feature = "qc") {
+        extras.push("qc");
+    }
+    if cfg!(feature = "language") {
+        extras.push("language");
+    }
+    serde_json::json!({
+        "version": env!("CARGO_PKG_VERSION"),
+        "groups": bl_runtime::builtins::enabled_builtin_groups(),
+        "extras": extras,
+        "builtins": bl_runtime::builtins::all_builtin_names().len(),
+    })
+    .to_string()
+}
+
 /// Convert BioLang source into readable direct JavaScript SDK calls.
 ///
 /// Ordinary code uses native JavaScript syntax and direct `bl.*` calls. Rare
@@ -1591,6 +1620,7 @@ pub fn tokenize(source: &str) -> String {
 
 /// Return parser diagnostics with byte offsets and line/column locations.
 /// This is intentionally filesystem-free so browser and native editors agree.
+#[cfg(feature = "language")]
 #[wasm_bindgen]
 pub fn language_diagnostics(source: &str) -> String {
     serde_json::to_string(&bl_language::diagnose(source)).unwrap_or_else(|error| {
@@ -1609,18 +1639,21 @@ pub fn language_diagnostics(source: &str) -> String {
 }
 
 /// Return builtin and keyword completions matching a prefix.
+#[cfg(feature = "language")]
 #[wasm_bindgen]
 pub fn language_completions(prefix: &str) -> String {
     serde_json::to_string(&bl_language::completions(prefix)).unwrap_or_else(|_| "[]".into())
 }
 
 /// Return a compact builtin signature, or JSON null when the name is unknown.
+#[cfg(feature = "language")]
 #[wasm_bindgen]
 pub fn language_signature(name: &str) -> String {
     serde_json::to_string(&bl_language::builtin_signature(name)).unwrap_or_else(|_| "null".into())
 }
 
 /// Convert Python, R, Jupyter, or R Markdown and return a structured validation result.
+#[cfg(feature = "import")]
 #[wasm_bindgen]
 pub fn import_source(source: &str, format: &str, filename: &str) -> String {
     match bl_import::import_source(source, format, filename) {
@@ -1630,6 +1663,7 @@ pub fn import_source(source: &str, format: &str, filename: &str) -> String {
 }
 
 /// Validate a BioLang script or BioLang notebook without executing it.
+#[cfg(feature = "import")]
 #[wasm_bindgen]
 pub fn validate_import(source: &str, notebook: bool) -> String {
     serde_json::to_string(&bl_import::validate_biolang(source, notebook)).unwrap_or_else(|error| {
@@ -1879,6 +1913,7 @@ fn token_kind_class(kind: &bl_lexer::TokenKind) -> &'static str {
 /// The browser build has no language server, so without this the web workbench
 /// would be the one place `bl fmt` cannot reach — and a formatter people cannot
 /// rely on everywhere is one they stop running.
+#[cfg(feature = "format")]
 #[wasm_bindgen]
 pub fn format(source: &str, indent: usize) -> String {
     let options = bl_fmt::FormatOptions {
@@ -1903,6 +1938,7 @@ pub fn list_keywords() -> String {
 /// Returns `null` when the format has no metrics or the sample is unusable.
 /// Shared with the Desktop build through `bl-qc` so both report the same
 /// numbers rather than two implementations quietly disagreeing.
+#[cfg(feature = "qc")]
 #[wasm_bindgen]
 pub fn qc_metrics(kind: &str, text: &str) -> String {
     match bl_qc::metrics_for(kind, text) {

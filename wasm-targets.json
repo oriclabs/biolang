@@ -1,0 +1,20 @@
+{
+  "comment": "Named WASM builds for scripts/build-wasm.mjs --target <name>. Features are bl-wasm's (full, import, format, qc, language) or bl-runtime's builtin groups, written bl-runtime/builtins-<group> (omics, genetics, clinical, plots, excel, docs, ncbi); excel also needs bl-runtime/excel-read. Without full, a build has the core language, tables, statistics and sequences. Only full and core are published; build any other set with --features. profile is a Cargo profile: wasm-release (speed) or wasm-small (size); see Cargo.toml.",
+  "targets": {
+    "full": {
+      "description": "Everything: the website, books, notebooks and workbench",
+      "features": [
+        "full"
+      ],
+      "out": "desktop/public/wasm",
+      "fingerprint": true,
+      "profile": "wasm-release"
+    },
+    "core": {
+      "description": "The core language, tables, statistics and sequences, with init, evaluate and reset: for embedding in a tool, such as BioPeek's console",
+      "features": [],
+      "out": "target/wasm-targets/core",
+      "profile": "wasm-small"
+    }
+  }
+}

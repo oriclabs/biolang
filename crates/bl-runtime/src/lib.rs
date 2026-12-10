@@ -1,3 +1,10 @@
+// A slim WASM build leaves builtin groups out of the registry (see the
+// builtins-* features), and their code is then unused rather than wrong.
+#![cfg_attr(
+    not(feature = "full-builtins"),
+    allow(dead_code, unused_imports, unused_variables)
+)]
+
 // Always available (WASM-safe)
 pub mod aliases;
 pub mod annotation;

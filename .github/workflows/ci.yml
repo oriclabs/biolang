@@ -112,6 +112,10 @@ jobs:
       # defines for the browser.
       - name: Check the browser runtime matches the source
         run: node scripts/check-wasm-fresh.mjs
+      # The core build (wasm-targets.json) leaves builtin groups out; a check is
+      # enough to catch code that only compiles with all of them.
+      - name: Check the core browser build compiles
+        run: cargo check -p bl-wasm --target wasm32-unknown-unknown --no-default-features --features console_error_panic_hook
 
       - name: Build the CLI
         run: cargo build -p bl-cli
