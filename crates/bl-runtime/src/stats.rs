@@ -3052,28 +3052,6 @@ fn matrix_cell(value: &Value, func: &str) -> Result<f64> {
     }
 }
 
-fn extract_column_floats(table: &Table, col: &str, func: &str) -> Result<Vec<f64>> {
-    let ci = table.col_index(col).ok_or_else(|| {
-        BioLangError::runtime(
-            ErrorKind::TypeError,
-            format!("{func}(): column '{col}' not found"),
-            None,
-        )
-    })?;
-    table
-        .rows
-        .iter()
-        .map(|row| {
-            to_f64(&row[ci]).ok_or_else(|| {
-                BioLangError::type_error(
-                    format!("{func}(): non-numeric value in column '{col}'"),
-                    None,
-                )
-            })
-        })
-        .collect()
-}
-
 fn builtin_ks_test(args: Vec<Value>) -> Result<Value> {
     let s1 = require_num_list(&args[0], "ks_test")?;
     let s2 = require_num_list(&args[1], "ks_test")?;
@@ -3976,10 +3954,6 @@ fn glm_model(
 /// Returns (coefficients, p_values, log_likelihood, aic).
 /// Outcome of an IRLS generalized-linear fit.
 ///
-/// `family_statistic` carries the goodness-of-fit number each family already
-/// reported through this slot: the log likelihood for
-/// `logistic_regression_multi`, the deviance for `poisson_regression`.
-///
 /// `converged` says whether the largest coefficient update fell below the
 /// tolerance before the iteration cap was reached. IRLS previously returned
 /// the final iterate either way, so a fit that had not settled was
@@ -3988,9 +3962,7 @@ fn glm_model(
 /// presenting an unconverged fit as final.
 pub(crate) struct GlmFit {
     pub(crate) coefficients: Vec<f64>,
-    pub(crate) standard_errors: Vec<f64>,
     pub(crate) p_values: Vec<f64>,
-    pub(crate) family_statistic: f64,
     pub(crate) aic: f64,
     pub(crate) converged: bool,
     pub(crate) iterations: usize,
@@ -4149,13 +4121,9 @@ pub(crate) fn logistic_regression_multi(
         })
         .collect();
 
-    let standard_errors: Vec<f64> = (0..p).map(|j| inv[j][j].abs().sqrt()).collect();
-
     Ok(GlmFit {
         coefficients: beta,
-        standard_errors,
         p_values,
-        family_statistic: ll,
         aic,
         converged,
         iterations,
@@ -4163,7 +4131,6 @@ pub(crate) fn logistic_regression_multi(
 }
 
 /// Poisson regression via IRLS.
-/// `GlmFit::family_statistic` carries the deviance.
 pub(crate) fn poisson_regression(y: &[f64], x: &[Vec<f64>]) -> std::result::Result<GlmFit, String> {
     let n = y.len();
     if n < 2 || x.is_empty() || x[0].is_empty() {
@@ -4230,24 +4197,6 @@ pub(crate) fn poisson_regression(y: &[f64], x: &[Vec<f64>]) -> std::result::Resu
         }
     }
 
-    // Deviance
-    let deviance: f64 = (0..n)
-        .map(|i| {
-            let eta = beta[0]
-                + x[i]
-                    .iter()
-                    .zip(&beta[1..])
-                    .map(|(xi, bi)| xi * bi)
-                    .sum::<f64>();
-            let mu = eta.exp().max(1e-15);
-            if y[i] > 0.0 {
-                2.0 * (y[i] * (y[i] / mu).ln() - (y[i] - mu))
-            } else {
-                2.0 * mu
-            }
-        })
-        .sum();
-
     // Log-likelihood for AIC
     let ll: f64 = (0..n)
         .map(|i| {
@@ -4301,13 +4250,9 @@ pub(crate) fn poisson_regression(y: &[f64], x: &[Vec<f64>]) -> std::result::Resu
         })
         .collect();
 
-    let standard_errors: Vec<f64> = (0..p).map(|j| inv[j][j].abs().sqrt()).collect();
-
     Ok(GlmFit {
         coefficients: beta,
-        standard_errors,
         p_values,
-        family_statistic: deviance,
         aic,
         converged,
         iterations,
@@ -4728,7 +4673,7 @@ fn builtin_rpois(args: Vec<Value>) -> Result<Value> {
     Ok(Value::List((result).into()))
 }
 
-/// Thread-local xorshift64 PRNG state, accessible by set_seed().
+// Thread-local xorshift64 PRNG state, accessible by set_seed().
 thread_local! {
     static XORSHIFT_STATE: std::cell::Cell<u64> = const { std::cell::Cell::new(0x12345678_9abcdef0) };
 }

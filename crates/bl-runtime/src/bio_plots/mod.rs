@@ -35,7 +35,7 @@ mod embedding;
 pub(crate) use embedding::*;
 
 mod sets;
-pub(crate) use sets::*;
+use sets::*;
 
 /// Start a legacy biological plot on the same presentation layer used by the
 /// frozen plot specifications.  Several older renderers accepted `theme` but

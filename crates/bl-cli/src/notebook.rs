@@ -322,10 +322,7 @@ pub fn run_notebook(path: &str) {
         "{}",
         term::err(
             term::DIM,
-            &format!(
-                "  compute backend: {}",
-                bl_runtime::gpu::execution_summary()
-            )
+            &format!("  compute backend: {}", bl_runtime::gpu::planned_summary())
         )
     );
     let prose_color = term::stdout_color();

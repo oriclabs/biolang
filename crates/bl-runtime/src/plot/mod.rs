@@ -13,7 +13,7 @@ mod histogram;
 pub(crate) use histogram::*;
 
 mod heatmap;
-pub(crate) use heatmap::*;
+use heatmap::*;
 
 mod spec;
 pub(crate) use spec::*;

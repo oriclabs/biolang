@@ -275,12 +275,13 @@ let all_exons = features
   |> filter(|f| f.type == "gene")
   |> flat_map(|gene| features |> filter(|c| c.type == "exon" && c.seqid == gene.seqid && c.start >= gene.start && c.end <= gene.end))
 
-# Count k-mers across multiple sequences (auto-spills to disk for large data)
+# Count k-mers across multiple sequences, reading the file one record at a time
 let top_kmers = fasta("contigs.fa")
   |> kmer_count(21)        # Table sorted by count descending
   |> head(20)
 
-# For bounded memory, use the top-N parameter:
+# The top-N parameter returns only the most frequent k-mers. Counting still
+# holds every distinct k-mer in memory; it is the result that is small.
 # fasta("contigs.fa") |> kmer_count(21, 100)  # only top 100
 ```
 
