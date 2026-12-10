@@ -1,0 +1,84 @@
+"""BioLang in Python.
+
+Every BioLang builtin is a function of this module, called with Python
+values::
+
+    import biolang as bl
+
+    bl.gc_content(bl.DNA("ATGCGC"))            # 0.6666...
+    bl.DNA("ATGC").reverse_complement()        # DNA("GCAT"), a builtin as a method
+    bl.mean([1.0, 2.0, 4.5])                   # 2.5
+
+Those calls share one session. For your own variables and functions, open a
+``Session``::
+
+    with bl.Session() as s:
+        s["counts"] = pandas_frame             # a pandas, polars or Arrow table
+        top = s.eval("counts |> filter(|r| r.count > 100)")
+        top.to_pandas()
+
+Errors raise ``BioLangError``; ``.kind`` names the error. Ctrl-C stops a
+running call. What BioLang prints goes to ``sys.stdout`` as it is printed.
+"""
+
+from __future__ import annotations
+
+import threading
+from typing import Any, Callable, Optional
+
+from ._native import Session, Value, builtins as _builtin_names, version
+from ._values import DNA, RNA, BioLangError, BioLangWarning, Matrix, Protein, Table
+
+__all__ = [
+    "Session", "Value", "DNA", "RNA", "Protein", "Table", "Matrix",
+    "BioLangError", "BioLangWarning", "eval", "call", "session", "version",
+]
+__version__ = version()
+
+_BUILTINS = frozenset(_builtin_names())
+_default: Optional[Session] = None
+_default_lock = threading.Lock()
+
+
+def session() -> Session:
+    """The session the module-level functions use, opened on first use."""
+    global _default
+    with _default_lock:
+        if _default is None or _default.closed:
+            _default = Session()
+        return _default
+
+
+def eval(source: str) -> Any:  # noqa: A001 - BioLang's eval, by name
+    """Runs BioLang source in the shared session."""
+    return session().eval(source)
+
+
+def call(function: str, *args: Any) -> Any:
+    """Calls a builtin by name in the shared session, for names this module
+    uses itself (``eval``, ``call``, ``session``, ``version``)."""
+    return session().call(function, *args)
+
+
+def _builtin(name: str) -> Optional[Callable[..., Any]]:
+    if name not in _BUILTINS:
+        return None
+
+    def function(*args: Any) -> Any:
+        return session().call(name, *args)
+
+    function.__name__ = name
+    function.__qualname__ = name
+    function.__doc__ = f"BioLang's {name}(); see https://biolang.dev for what it takes."
+    return function
+
+
+def __getattr__(name: str) -> Callable[..., Any]:
+    function = _builtin(name)
+    if function is None:
+        raise AttributeError(f"module 'biolang' has no attribute {name!r}, and BioLang has no builtin of that name")
+    return function
+
+
+def __dir__():
+    return sorted(set(globals()) | _BUILTINS)

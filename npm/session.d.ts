@@ -80,14 +80,35 @@ export declare const WASM_API_COVERAGE: Readonly<Record<string, string>>;
 export interface BioLangSession extends BioLangSessionBuiltinMethods {}
 
 export class BioLangSession {
-  constructor(wasm: unknown);
+  constructor(wasm: unknown, session?: unknown, activateBridge?: () => void, options?: { onOutput?: (text: string) => void });
   run(source: BioLangSource): RunResult;
   evalValue(source: BioLangSource, options?: BioValueOptions): BioJsValue;
   callValue(name: string, args?: unknown[], options?: BioValueOptions): BioJsValue;
   callNamed(name: string, positional?: unknown[], named?: Record<string, unknown>, options?: BioValueOptions): BioJsValue;
   callNamedFunction(callable: (...args: unknown[]) => unknown, positional?: unknown[], named?: Record<string, unknown>): unknown;
   addValues(left: unknown, right: unknown): unknown;
+  concatValues(left: unknown, right: unknown): unknown;
   equalValues(left: unknown, right: unknown): boolean;
+  /** BioLang's `*`: numbers (Ints stay exact), or a string repeated n times. */
+  multiplyValues(left: unknown, right: unknown): unknown;
+  /** BioLang's `/`: JavaScript's, except that dividing by zero is an error, not Infinity. */
+  divide(left: number | bigint, right: number | bigint): number;
+  /** BioLang's `-`: numbers only; Ints stay exact, and past 64 bits it is an error. */
+  subtractValues(left: number | bigint, right: number | bigint): number | bigint;
+  /** BioLang's `%`: an error for an Int modulo 0, where JavaScript gives NaN. */
+  moduloValues(left: number | bigint, right: number | bigint): number | bigint;
+  /** BioLang's `**`: an Int to a power of 0 or more is an exact Int. */
+  powerValues(left: number | bigint, right: number | bigint): number | bigint;
+  /** BioLang's `&`, `^`, `<<` and `>>` on 64-bit Ints (JavaScript's use 32 bits). */
+  bitwiseValues(operator: "&" | "^" | "<<" | ">>", left: number | bigint, right: number | bigint): number | bigint;
+  /** BioLang's `<`, `>`, `<=` and `>=`: anything compared with nil is false. */
+  compareValues(operator: "<" | ">" | "<=" | ">=", left: unknown, right: unknown): boolean;
+  /** The items `[...value]` puts in a list: those of a List, Set or Range. */
+  spreadItems(value: unknown): unknown[];
+  /** BioLang's `in`: list items by value, substrings, record keys, range members. */
+  containsValue(container: unknown, item: unknown): boolean;
+  /** Whether BioLang counts a value as true (an empty list, record or string is false). */
+  truthy(value: unknown): boolean;
   indexValue(target: unknown, index: unknown): unknown;
   formatValue(value: unknown, spec?: string): string;
   setValue(name: string, value: unknown): BioExpression;
@@ -115,9 +136,15 @@ export class BioLangSession {
   inspectVariable(name: string, options?: VariableInspectionOptions): unknown;
   exportVariable(name: string, options?: VariableExportOptions): Uint8Array;
   registerModule(path: string, source: string): void;
+  /** Make a file readable at `path` by read_sav, read_dta, read_excel, excel_sheets and read_pzfx. */
+  registerFile(path: string, bytes: Uint8Array | ArrayBuffer): void;
+  unregisterFile(path: string): void;
+  clearFiles(): void;
   runtimeVersion(): string | null;
   formatSource(source: string, indent?: number): string;
   tokenize(source: string): unknown;
+  /** The language's reserved words, from the lexer. */
+  keywords(): string[];
   diagnostics(source: string): LanguageDiagnostic[];
   completions(prefix?: string): LanguageCompletion[];
   signature(name: string): string | null;

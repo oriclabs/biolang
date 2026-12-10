@@ -139,7 +139,7 @@ General-purpose operations on lists, records, and sets.
 | `values(record) -> List` | Field values of a record |
 | `has_key(record, key) -> Bool` | True if the record contains the named field |
 | `sort_by(list, fn) -> List` | Sort by a key function |
-| `group_by(list, fn) -> Record` | Group elements by a key function into a record of lists |
+| `group_by(list, field) -> Map` | Group records or variants by the value of a field, into a map of lists |
 | `partition(list, fn) -> [List, List]` | Split into elements that pass and fail a predicate |
 
 ```biolang
@@ -196,15 +196,22 @@ sample sheets, variant tables, and expression matrices.
 
 | Builtin | Description |
 |---|---|
-| `table(data) -> Table` | Create a table from a list of records, or from a record of columns. Columns are ordered by name, not as written |
+| `table(data) -> Table` | Create a table from a list of records, or from a record of columns. Columns keep the order they were written in |
 | `select(tbl, ...cols) -> Table` | Pick columns by name |
 | `mutate(tbl, name, fn) -> Table` | Add or transform a column |
 | `summarize(grouped, \|key, rows\| {...}) -> Table` | Aggregate grouped data via closure |
-| `group_by(tbl, col) -> GroupedTable` | Group rows by a column value (table variant) |
+| `group_by(tbl, col) -> Map` | Group rows by the value of a column, into a map of tables |
 | `inner_join(a, b, on) -> Table` | Keep rows whose key occurs in both tables |
 | `left_join(a, b, on) -> Table` | Keep every left row and attach matching right columns |
 | `read_csv(path) -> Table` | Read a CSV file into a table |
 | `read_tsv(path) -> Table` | Read a TSV file into a table |
+| `read_pzfx(path, table?, {strike}?) -> Table` | One table of a GraphPad Prism `.pzfx` file, by number (default 1) or title, named as R's pzfx names them (`Dose`, `Compound A_1`, `IL-6_MEAN`); excluded cells are nil, or kept with `{strike: "keep"}` |
+| `pzfx_tables(path) -> List[Str]` | The titles of a `.pzfx` file's tables |
+| `read_xpt(path, dataset?) -> Table` | One dataset of a SAS transport file (`.xpt`, version 5 or 8), by number (default 1) or name, with variable and dataset labels; dates and datetimes as ISO text, SAS missing values (`.`, `.A`-`.Z`, `._`) as nil |
+| `xpt_members(path) -> List[Str]` | The names of the datasets in a `.xpt` file |
+| `read_mzml(path, {ms_level, peaks}?) -> Table` | The spectra of an mzML mass spectrometry file, one row each: `ms_level`, `rt` (seconds), `polarity`, `precursor_mz`, `precursor_charge`, `activation`, ..., and the peaks as `mz` and `intensity` lists (`{peaks: false}` for headers only); zlib, MS-Numpress and `.mzML.gz` |
+| `mzml_chromatograms(path) -> Table` | The chromatograms of an mzML file (TIC, SRM...), times in seconds |
+| `read_sas(path) -> Table` | A SAS dataset (`.sas7bdat`) from any platform, compressed (RLE or RDC) or not, with variable labels; dates and datetimes as ISO text, SAS missing values as nil |
 | `write_csv(tbl, path) -> Nil` | Write a table to CSV |
 | `write_tsv(tbl, path) -> Nil` | Write a table to TSV |
 | `len(tbl) -> Int` | Number of rows |
@@ -216,7 +223,7 @@ sample sheets, variant tables, and expression matrices.
 # Example: summarize variant counts per chromosome
 read_tsv("variants.tsv")
   |> group_by("chrom")
-  |> summarize(|chrom, rows| {count: len(rows), mean_qual: mean(col(rows, "quality"))})
+  |> summarize(|chrom, rows| {chrom: chrom, count: len(rows), mean_qual: mean(col(rows, "quality"))})
   |> write_tsv("chrom_summary.tsv")
 ```
 
@@ -229,14 +236,15 @@ streams that integrate with pipes; writers flush on completion.
 
 | Builtin | Description |
 |---|---|
-| `read_fasta(path, region?) -> Table` | Parse FASTA; columns are `id`, `description`, `seq`, and `length` |
+| `read_fasta(path, region?) -> Table` | Parse FASTA; columns are `id`, `description`, `seq`, and `length`. Each `seq` is Protein, RNA or DNA by its letters |
 | `read_fastq(path) -> Table` | Parse FASTQ; columns are `id`, `description`, `seq`, `length`, and `quality` |
-| `read_vcf(path, region?) -> Table` | Parse VCF; columns include `chrom`, `pos`, `ref`, `alt`, `qual`, and `info` |
+| `read_vcf(path, region?) -> List[Variant]` | Parse VCF. Each Variant has `chrom`, `pos`, `id`, `ref`, `alt`, `quality`, `filter`, `info`, and `genotype` (the first sample's GT, or nil); `to_table` makes a table of them |
 | `read_bed(path, region?) -> Table` | Parse BED; columns include `chrom`, `start`, and `end` |
 | `read_gff(path, region?) -> Table` | Parse GFF/GTF; columns include `seqid`, `type`, `start`, `end`, and raw `attributes` text |
 | `read_bam(path, region?) -> Table` | Parse BAM; with a region, only the reads overlapping it (needs an index) |
+| `read_cram(path, region?)`, `read_cram(path, {reference, region}) -> Table` | Parse CRAM 3.0/3.1 into `read_bam`'s columns. `reference` is the FASTA (with `.fai`) the file was compressed against, not needed when it carries its own bases; a region reads only the containers the `.crai` points to |
 | `read_bigwig(path, region?) -> Table` | Signal intervals of a bigWig: `chrom`, `start`, `end`, `value` |
-| `bam`, `vcf`, `bed`, `gff`, `fasta`, `bigwig` `(path, region?) -> Stream` | The same records as a stream, one decoded at a time |
+| `bam`, `cram`, `vcf`, `bed`, `gff`, `fasta`, `bigwig` `(path, region?) -> Stream` | The same records as a stream, one decoded at a time |
 | `index_file(path, {format}?) -> Str` | Write the index a region read needs: `.bai`, `.fai`, `.tbi`, or `.csi` for long sequences |
 | `bgzip(input, output) -> Str` | Compress in blocks, as an index requires |
 | `write_fasta(records, path) -> Nil` | Write records to FASTA format |
@@ -292,12 +300,12 @@ Builtins for working with genetic variant records. Variant objects carry
 | `is_transition(v) -> Bool` | True if purine-purine or pyrimidine-pyrimidine substitution |
 | `is_transversion(v) -> Bool` | True if purine-pyrimidine substitution |
 | `variant_type(v) -> Str` | Classification string: "snp", "ins", "del", "mnv", "complex" |
-| `is_het(v) -> Bool` | True if heterozygous genotype |
-| `is_hom_ref(v) -> Bool` | True if homozygous reference |
-| `is_hom_alt(v) -> Bool` | True if homozygous alternate |
+| `is_het(v) -> Bool` | True if the first sample's genotype is heterozygous |
+| `is_hom_ref(v) -> Bool` | True if the first sample's genotype is homozygous reference |
+| `is_hom_alt(v) -> Bool` | True if the first sample's genotype is homozygous alternate |
 | `is_multiallelic(v) -> Bool` | True if more than one alt allele |
 | `parse_vcf_info(info_str) -> Record` | Parse a VCF INFO field string into a record |
-| `variant_summary(variants) -> Record` | Aggregate counts of SNPs, indels, Ti/Tv ratio, het/hom ratio |
+| `variant_summary(variants) -> Table` | For a parsed VCF table, a row per variant type (SNP, insertion, deletion, MNV) with its count. For a list of variants, a row per chromosome with its total, SNPs, indels and mean quality, largest first, ties in the order first seen |
 
 ```biolang
 # Example: compute Ti/Tv ratio for a VCF
@@ -395,6 +403,7 @@ modeling.
 | `abs(x) -> Num` | Absolute value |
 | `ceil(x) -> Int` | Round up to nearest integer |
 | `floor(x) -> Int` | Round down to nearest integer |
+| `idiv(a, b) -> Int` | Divide two Ints, rounding toward zero: `idiv(7, 2)` is 3. `/` always gives a Float (`7 / 2` is 3.5) |
 | `round(x, digits?) -> Float` | Round to `digits` decimal places (default: 0) |
 | `sqrt(x) -> Float` | Square root |
 | `log(x) -> Float` | Natural logarithm |
@@ -434,14 +443,18 @@ Text manipulation for parsing identifiers, annotations, and formatted output.
 | `regex_match(s, pattern) -> Bool` | True if regex `pattern` matches |
 | `format(template, ...args) -> Str` | Printf-style formatting |
 
-BioLang also supports **f-strings** for inline interpolation:
+BioLang also supports **f-strings** for inline interpolation. `{expr}` inserts a
+value, `{expr:.3f}` formats it (`{n:>8}` right-aligns in 8 characters and
+`{n:03}` pads with zeros, as in Python), and `\{` and `\}` are literal braces:
 
 ```biolang
 # Example: parse a FASTA header
 let header = ">sp|P12345|MYG_HUMAN Myoglobin OS=Homo sapiens"
-let parts  = split(header, "|")
-let acc    = parts[1]
-println("Accession: " + acc)
+let acc    = split(header, "|")[1]
+println(f"Accession: {acc}")
+println(f"GC: {gc_content(dna\"ATGC\"):.3f}")
+println(f"\{acc\} is {acc}")    # {acc} is P12345
+println(f"read_{7:03}")         # read_007
 ```
 
 ---
@@ -488,7 +501,7 @@ async-aware and return structured records.
 | Builtin | Description |
 |---|---|
 | `ncbi_search(db, query, max?) -> List[Str]` | Search NCBI Entrez databases (returns ID list) |
-| `ncbi_gene(symbol, max?) -> Record or List[Str]` | Gene lookup: Record if single match, else ID list |
+| `ncbi_gene(symbol, max?) -> Record or List[Str]` | Gene lookup: Record if single match, else ID list. A bare symbol is looked up as a current human gene symbol first; anything else is searched as written |
 | `ncbi_sequence(acc) -> Str` | Fetch sequence by accession as FASTA text |
 | `ensembl_gene(ensembl_id) -> Record` | Ensembl gene lookup by Ensembl ID |
 | `ensembl_symbol(species, symbol) -> Record` | Ensembl gene lookup by species and symbol |
@@ -499,10 +512,10 @@ async-aware and return structured records.
 | `kegg_get(entry) -> Record` | Retrieve a KEGG database entry |
 | `kegg_find(db, query) -> List[Record]` | Search KEGG databases |
 | `string_network(proteins, species) -> List[Record]` | STRING interactions: {protein_a, protein_b, score} |
-| `pdb_entry(pdb_id) -> Record` | Fetch PDB structure metadata |
-| `reactome_pathways(gene) -> List[Record]` | Reactome pathway memberships for a gene |
+| `pdb_entry(pdb_id) -> Record` | Fetch PDB structure metadata; `organism` is the source organism of the first polymer entity that has one |
+| `reactome_pathways(gene, species?) -> List[Record]` | The lowest-level Reactome pathways a gene (symbol, UniProt accession or Ensembl gene ID) is in; species defaults to Homo sapiens. Empty for a gene with none |
 | `go_term(go_id) -> Record` | Gene Ontology term details |
-| `go_annotations(gene, species?) -> List[Record]` | GO annotations for a gene |
+| `go_annotations(gene, limit?) -> List[Record]` | GO annotations for a UniProt accession, or for a human gene symbol, looked up as its reviewed UniProt entry; limit defaults to 25 |
 | `cosmic_gene(symbol) -> Record` | COSMIC cancer gene census entry |
 | `datasets_gene(symbol, taxon?) -> Record` | NCBI Datasets gene data |
 | `biomart_query(dataset, attributes, filters?) -> Table` | BioMart query returning a table |
@@ -543,7 +556,8 @@ serialization.
 
 | Builtin | Description |
 |---|---|
-| `print(val) -> Nil` | Print a value followed by a newline |
+| `print(values...) -> Nil` | Print values separated by spaces, with no newline after them |
+| `println(values...) -> Nil` | Print values separated by spaces, then a newline |
 | `assert cond, msg?` | Abort with `msg` if `cond` is false |
 | `sleep(ms) -> Nil` | Pause execution for `ms` milliseconds |
 | `now() -> Str` | Current UTC time in ISO 8601 format |
@@ -575,10 +589,13 @@ available via the `singlecell`, `cellchat`, `spatial`, `velocity`,
 
 | Builtin | Arity | Description |
 |---|---|---|
+| `read_h5ad(path, {layers, raw, obsm}?)` | 1-2 | An AnnData `.h5ad` file: `matrix` (X, sparse or dense), `genes`, `barcodes`, `obs` and `var` tables with every column (categories as their labels, missing values as nil), `layers`, `obsm` and `raw`. Files anndata wrote before 0.7 (compound `obs` and `var`, as in CELLxGENE's pbmc3k example) read too. `read_anndata` reads a `.h5ad` file as well as a Zarr store |
+| `read_10x_h5(path, {gene_column, gex_only, genome}?)` | 1-2 | A Cell Ranger `.h5` count matrix (version 2, or 3 and later) as `read_10x_sparse` reads a matrix folder. As scanpy does, Gene Expression features only, named by symbol, unless `gex_only: false` or `gene_column: 1`. `read_10x` and `read_10x_sparse` take a `.h5` file too |
 | `lr_score(matrix, cell_labels, lr_pairs)` | 3 | Pairwise ligand-receptor scoring between clusters; a gene index outside the matrix is an error |
 | `lr_aggregate(lr_scores, pathway_map)` | 2 | Pathway-level aggregation of LR scores |
 | `spatial_neighbors(coords, k)` | 2 | 2-D k-NN adjacency from spatial coordinates |
 | `spatial_moransi(expr_vec, spatial_adj)` | 2 | Moran's I spatial autocorrelation statistic; NaN when the values do not vary |
+| `spatial_gearysc(expr_vec, spatial_adj)` | 2 | Geary's C over the same neighbours: below 1 neighbouring spots are alike, above 1 they differ (`spdep::geary`); NaN when the values do not vary |
 | `reference_classify(query, ref_matrix, ref_labels)` | 3 | Cosine k-NN label transfer from a reference dataset. Both matrices are genes × cells (one column per cell) |
 | `pseudobulk_aggregate(matrix, cell_labels, sample_labels)` | 3 | Sum cells×genes counts per (cluster, sample); rows are genes |
 | `wnn_graph(matrix_a, matrix_b, k)` | 3 | Neighbour graph over two modalities (cells × dims each): k nearest cells by the average of the two distances. A simplification of Seurat WNN, which weights each cell's modalities separately |
@@ -767,6 +784,20 @@ defaults.
 | `genomic_inflation(p_values)` | 1 | Genomic inflation factor λ from GWAS p-values |
 | `pearson_correlation(x, y)` | 2 | Pearson r; NaN when either input does not vary |
 
+### Mixed-effects models
+
+Fitted as lme4 fits them and checked against lme4 and lmerTest on lme4's own
+example data. Write the formula as text: `(1 | g)` is a random intercept for
+each level of `g`, `(x | g)` correlated intercepts and slopes, `(x || g)`
+uncorrelated ones, `(1 | site/subject)` subjects nested in sites, and
+`(1 | a) + (1 | b)` crossed groupings. Coded categories need
+`set_measure(t, col, "nominal")`, as for `glm`.
+
+| Builtin | Arity | Description |
+|---|---|---|
+| `lmer(formula, table, options?)` | 2-3 | Linear mixed model by REML (`{reml: false}` for ML): fixed effects with Satterthwaite degrees of freedom and p-values as lmerTest gives them, variance components, correlations, conditional modes (`random_effects`), `sigma`, log-likelihood, AIC, BIC, `singular` |
+| `glmer(formula, table, family_or_options?)` | 2-3 | Generalised linear mixed model by the Laplace approximation, `binomial` (0/1, or `cbind(successes, failures)`, failures also as `trials - successes`) or `poisson`: Wald z tests, odds or rate ratios, variance components, conditional modes |
+
 ### Distributions
 
 `d` is the density (or probability of a count), `p` the probability of a value
@@ -789,6 +820,25 @@ in R's order, and every function is checked against R.
 | `qbinom(p, size, prob)`, `qpois(p, lambda)` | 2-3 | Smallest count whose cumulative probability reaches `p` |
 | `runif(n, min?, max?)`, `rexp(n, rate?)`, `rgamma(n, shape, rate?)`, `rbeta(n, a, b)`, `rchisq(n, df)`, `rlnorm(n, meanlog?, sdlog?)`, `rweibull(n, shape, scale?)` | 1-3 | `n` random draws, from the generator `set_seed` seeds. The stream is BioLang's own, not R's |
 | `fit_distribution(x, name)` | 2 | Maximum-likelihood fit of `"normal"`, `"lognormal"`, `"exponential"`, `"gamma"`, `"weibull"` or `"poisson"`: `{distribution, parameters, log_likelihood, aic, bic, n}` |
+
+### Power and sample size
+
+Each takes an options record holding the quantity you know: give `power` to
+get the size needed, or the size to get the power. `alpha` defaults to 0.05
+(two-sided). Every function is checked against the R package named.
+
+| Builtin | Arity | Description |
+|---|---|---|
+| `power_t_test(d, alpha?, power?, {n})` | 1-4 | Two-sample t-test, n per group (R `power.t.test`) |
+| `power_prop_test(p1, p2, {n \| power})` | 3 | Two proportions, n per group (R `power.prop.test`) |
+| `power_anova(k, f, {n \| power})` | 3 | One-way ANOVA with `k` equal groups and Cohen's `f`, n per group (`pwr::pwr.anova.test`) |
+| `power_survival(hr, {power \| events \| n_treatment, n_control})` | 2 | Log-rank comparison of two arms: the events needed, by Schoenfeld or `method: "freedman"` (`powerSurvEpi`). `p_event` (one probability, or `[treatment, control]`) turns events into subjects per arm; `ratio` is treatment:control |
+| `power_cluster(delta, sd, m, icc, {power \| clusters})` | 5 | Cluster randomised trial comparing means, with clusters of size `m`: clusters per arm after the design effect `1 + (m - 1) * icc`, as `CRTSize::n4means`; `ratio` splits them unequally |
+
+```biolang
+let trial = power_survival(0.7, {power: 0.8, p_event: [0.25, 0.35]})
+println(f"{trial.events} events: {trial.n_treatment} + {trial.n_control} patients")
+```
 
 ### Robust summaries
 
@@ -841,6 +891,37 @@ stat.permtest(group_a, group_b, 10000)
 ```
 
 ---
+
+## Medical Coding
+
+Rules only, nothing to download: the ICD-10 code lists are those of Quan et
+al. (2005), and every 3- and 4-character code gives the same conditions as
+R's `comorbidity` package. Codes are matched on their undotted, upper-case
+form, so ICD-10-CM's longer codes count under the category they extend.
+ICD-9 codes are not handled.
+
+| Builtin | Arity | Description |
+|---|---|---|
+| `icd_normalize(code, {dot}?)` | 1-2 | `"e119 "` becomes `"E11.9"` (`{dot: false}` gives `"E119"`); nil when the code is not ICD-10 |
+| `icd_chapter(code)` | 1 | `{chapter, roman, title, range}` for WHO ICD-10 and ICD-10-CM; nil outside every chapter |
+| `icd_match(code, patterns)` | 2 | True when the code falls under a prefix (`"E11"`) or a range (`"I20-I25"`, `"E11.0-E11.5"`) |
+| `charlson_index(codes \| table, options?)` | 1-2 | Charlson comorbidities and score; `weights` `"charlson"` (default), `"quan"` (2011) or `"none"` |
+| `elixhauser_index(codes \| table, options?)` | 1-2 | The 31 Elixhauser comorbidities, scored with van Walraven weights (`"vw"`, default) or `"none"` |
+| `atc_level(code, level)` | 2 | An ATC code cut to level 1-5: `"N02BE01"` gives `"N"`, `"N02"`, `"N02B"`, `"N02BE"`, `"N02BE01"` |
+
+Each takes one code or a list of codes. The index functions take one
+patient's codes, giving `{score, conditions, ...}`, or a long table with one
+row per diagnosis, giving one row per patient with a 0/1 column for each
+condition (named as in R's `comorbidity`) and the score. The table's columns
+default to `id` and `code`; set them with `{id: "patient", code: "dx"}`. With
+`hierarchy` on (the default), a milder form is dropped when the severe form
+is present: uncomplicated diabetes under complicated, and likewise for liver
+disease, cancer under metastatic cancer, and hypertension.
+
+```biolang
+let dx = table({patient: [1, 1, 2], code: ["I21.4", "E11.22", "C78.00"]})
+charlson_index(dx, {id: "patient"}) |> select("patient", "score")
+```
 
 ## RT-qPCR
 
@@ -1065,6 +1146,26 @@ Builtins for dose-response modelling and combination synergy.
 | `bliss_synergy(viab_a, viab_b, viab_combo)` | 3 | Bliss independence: expected minus observed viability, positive for synergy |
 | `loewe_synergy(ic50_a, ic50_b, conc_a, conc_b, obs)` | 5 | Loewe additivity synergy (1 − CI) at the observed percent inhibition `obs`, positive for synergy |
 | `drug_rank(ic50_table, ascending)` | 2 | Rank drugs by IC50 |
+| `fit_dose_response(doses, responses, {model, fixed}?)` | 2-3 | Log-logistic fit as R's drc: `"LL.4"` (default) or `"LL.5"`, with `{fixed: {c: 0}}` to hold parameters. Returns `b`, `c`, `d`, `e` (the midpoint), `coefficients` with standard errors and p-values, `rse`, `df`, `ed50` |
+| `effective_dose(fit, levels, {type, level}?)` | 2-3 | ED50, ED90...: percentages of the effect, or response values with `{type: "absolute"}`, with delta-method standard errors and t intervals |
+| `back_calculate(fit, responses, {level}?)` | 2-3 | Concentrations of unknowns read off a standard curve (ELISA ODs, say); nil beyond the plateaus |
+| `predict_dose_response(fit, doses, {level}?)` | 2-3 | The fitted curve with confidence intervals |
+
+`fit_dose_response` reaches the least-squares minimum, where drc stops a
+little short at optim's tolerance; the two agree to well within a
+thousandth of a standard error. drc's `ED(type = "absolute")` differentiates
+through the plateaus incorrectly, so its standard errors for
+back-calculated concentrations are wrong; `back_calculate` gives the
+delta-method values that `car::deltaMethod` gives.
+
+```biolang
+let plate = read_pzfx("assay.pzfx", "IC50 assay")
+let long = plate
+  |> pivot_longer(["Compound A_1", "Compound A_2", "Compound A_3"], "replicate", "response")
+  |> filter(|r| r.response != nil)
+let fit = fit_dose_response(col(long, "Dose"), col(long, "response"))
+effective_dose(fit, [50, 90])
+```
 
 ```biolang
 import "drug" as drug

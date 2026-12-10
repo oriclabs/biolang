@@ -182,7 +182,7 @@ pub fn required_capabilities(name: &str) -> &'static [Capability] {
         // writes to names the calling script never spelled out.
         "unzip" => &[FsWrite],
         "write_csv" | "write_tsv" | "write_json" | "write_parquet" | "write_anndata"
-        | "write_html" | "write_markdown" => &[FsWrite],
+        | "write_html" | "write_markdown" | "write_excel" => &[FsWrite],
         "write_fasta" | "write_fastq" | "write_bed" | "write_bedgraph" | "write_vcf"
         | "write_gff" => &[FsWrite],
         "save_svg" | "save_png" | "save_plot" => &[FsWrite],
@@ -201,19 +201,25 @@ pub fn required_capabilities(name: &str) -> &'static [Capability] {
         | "is_dir" | "is_file" => &[FsRead],
         // Tables.
         "csv" | "tsv" | "read_csv" | "read_tsv" | "read_json" | "read_parquet" | "read_sav"
-        | "read_excel" | "excel_sheets" | "read_dta" | "read_f64_matrix" | "read_gmt"
-        | "read_pdf" | "load_maxquant" => &[FsRead],
+        | "read_excel" | "excel_sheets" | "read_dta" | "read_pzfx" | "pzfx_tables" | "read_xpt"
+        | "xpt_members" | "read_sas" | "read_mzml" | "mzml_chromatograms" | "read_f64_matrix"
+        | "read_gmt" | "read_pdf" | "load_maxquant" => &[FsRead],
         // Sequence, interval, variant and alignment files, as streams and as
         // tables, and the builtins that open such a file to summarise it.
-        "fasta" | "fastq" | "bed" | "gff" | "vcf" | "sam" | "bam" | "maf" | "bedgraph" => &[FsRead],
+        "fasta" | "fastq" | "bed" | "gff" | "vcf" | "sam" | "bam" | "cram" | "maf" | "bedgraph" => {
+            &[FsRead]
+        }
         "read_fasta" | "read_fastq" | "read_bed" | "read_gff" | "read_vcf" | "read_sam"
-        | "read_bam" | "read_maf" | "read_bedgraph" | "read_bigwig" | "bigwig" => &[FsRead],
+        | "read_bam" | "read_cram" | "read_maf" | "read_bedgraph" | "read_bigwig" | "bigwig" => {
+            &[FsRead]
+        }
         "fasta_stats" | "sam_header" | "validate" | "vcf_filter" | "read_stats"
         | "detect_adapters" | "depth" | "insert_size" | "mapping_rate" | "coverage_hist"
         | "gc_bias" | "on_target" => &[FsRead],
         // Single-cell and ATAC inputs.
-        "read_10x" | "read_10x_sparse" | "read_anndata" | "atac_fragment_qc" | "atac_tss_qc"
-        | "peak_matrix" | "peak_matrix_sparse" | "gene_activity" => &[FsRead],
+        "read_10x" | "read_10x_sparse" | "read_10x_h5" | "read_anndata" | "read_h5ad"
+        | "atac_fragment_qc" | "atac_tss_qc" | "peak_matrix" | "peak_matrix_sparse"
+        | "gene_activity" => &[FsRead],
         "nf_parse" | "config" | "count_lines" | "stream_lines" | "verify_checksum"
         | "resume_checkpoint" => &[FsRead],
         // Text or a path: see `takes_text_or_path`.
@@ -545,19 +551,37 @@ impl Policy {
                 | "read_gff"
                 | "read_fasta"
                 | "read_bigwig"
+                | "read_cram"
                 | "bam"
                 | "vcf"
                 | "bed"
                 | "gff"
                 | "fasta"
                 | "bigwig"
+                | "cram"
         )
         .then_some(1);
+        // Files a builtin is given inside its options record rather than as
+        // an argument: the reference genome a CRAM is decoded against.
+        let record_paths: &[&str] = match name {
+            "read_cram" | "cram" => &["reference"],
+            _ => &[],
+        };
+        let mut strings: Vec<&String> = Vec::new();
         for (position, arg) in args.iter().enumerate() {
-            if region_at == Some(position) {
-                continue;
+            match arg {
+                Value::Str(raw) if region_at != Some(position) => strings.push(raw),
+                Value::Record(fields) => {
+                    for key in record_paths {
+                        if let Some(Value::Str(raw)) = fields.get(*key) {
+                            strings.push(raw);
+                        }
+                    }
+                }
+                _ => {}
             }
-            let Value::Str(raw) = arg else { continue };
+        }
+        for raw in strings {
             // `file:` names a local file in address form. SQLite and some
             // readers accept it, the host check has no host to look at, and
             // read as a path it looks like a harmless relative name. Under

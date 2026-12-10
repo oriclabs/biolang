@@ -39,7 +39,7 @@ fn limb_length_of(matrix, leaf, size) {
         |> filter(|i| i != leaf)
         |> flat_map(|i| range(0, size)
             |> filter(|k| k != leaf and k != i)
-            |> map(|k| (matrix[i][leaf] + matrix[leaf][k] - matrix[i][k]) / 2))
+            |> map(|k| idiv(matrix[i][leaf] + matrix[leaf][k] - matrix[i][k], 2)))
         |> min()
 }
 

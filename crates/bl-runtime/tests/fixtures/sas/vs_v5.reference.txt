@@ -1,0 +1,7 @@
+label 
+column USUBJID | character |  | 
+  STUDY1-001
+  STUDY1-002
+column SYSBP | numeric |  | 
+  120
+  135

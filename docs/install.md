@@ -100,10 +100,26 @@ git push origin v0.1.0
 # CI builds the binaries for all 5 platforms and creates a GitHub Release
 ```
 
+### Packages for other languages
+
+From the first release after 1.8.0, releases also carry the packages for
+other languages, until they are on PyPI, CRAN, NuGet and pub.dev:
+
+| For | Files |
+|---|---|
+| Python 3.9+ | `biolang-<version>-cp39-abi3-<platform>.whl`, and the source package `biolang-<version>.tar.gz` |
+| R | `biolang_<version>.zip` (Windows), `biolang_<version>.tgz` (macOS, Apple silicon), `biolang_<version>_R_x86_64-pc-linux-gnu.tar.gz` (Linux), and the source package `biolang_<version>.tar.gz` |
+| .NET 8+ | `BioLang.<version>.nupkg` |
+| Go, Dart, C | `biolang-c-<platform>.tar.gz` (`.zip` for Windows), `biolang-c-android.tar.gz`, `biolang-c-ios.tar.gz`: the C library and header |
+
+`sdk-checksums.sha256` lists their checksums. How to install each:
+[BioLang from Python, R and other languages](../books/language/src/ch00c-from-other-languages.md).
+
 ### Verify downloads
 
 ```bash
 sha256sum -c checksums.sha256
+sha256sum -c --ignore-missing sdk-checksums.sha256   # for the packages you downloaded
 ```
 
 ---

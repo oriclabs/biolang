@@ -1,5 +1,5 @@
 use bl_core::ast::*;
-use bl_core::error::{BioLangError, ErrorKind, Result, StackFrame};
+use bl_core::error::{BioLangError, ErrorKind, ModuleSource, Result, SpanFile, StackFrame};
 use bl_core::span::Spanned;
 use bl_core::value::RecordMap;
 use bl_core::value::{Arity, BioSequence, Value};
@@ -37,17 +37,125 @@ fn virtual_module_path(key: &str) -> PathBuf {
 /// Iterator adapter that receives values from a generator thread via mpsc channel.
 struct GeneratorIterator {
     rx: std::sync::mpsc::Receiver<Value>,
+    /// For a lazy stream step: asks the worker for the next value, so the
+    /// function it calls runs only for values someone takes.
+    demand: Option<std::sync::mpsc::SyncSender<()>>,
 }
 
 impl Iterator for GeneratorIterator {
     type Item = Value;
     fn next(&mut self) -> Option<Value> {
+        if let Some(demand) = &self.demand {
+            // A worker that has finished no longer listens; what it sent is
+            // still waiting in `rx`.
+            let _ = demand.send(());
+        }
         self.rx.recv().ok()
+    }
+}
+
+/// The worker's end of a lazy `map`, `filter`, `flat_map` or `scan` on a
+/// stream. The worker produces a value only once one has been asked for, so a
+/// function with side effects runs once per value taken, and not at all after
+/// the consumer stops. Values pass through a channel because the worker runs
+/// the function on its own interpreter, on its own thread.
+struct LazyOutput {
+    tx: std::sync::mpsc::SyncSender<Value>,
+    demand: std::sync::mpsc::Receiver<()>,
+    asked: bool,
+}
+
+impl LazyOutput {
+    fn channel() -> (LazyOutput, GeneratorIterator) {
+        let (tx, rx) = std::sync::mpsc::sync_channel::<Value>(1);
+        let (demand_tx, demand) = std::sync::mpsc::sync_channel::<()>(1);
+        (
+            LazyOutput {
+                tx,
+                demand,
+                asked: false,
+            },
+            GeneratorIterator {
+                rx,
+                demand: Some(demand_tx),
+            },
+        )
+    }
+
+    /// Wait until a value is wanted. False once nobody will ask again.
+    fn wanted(&mut self) -> bool {
+        if !self.asked {
+            self.asked = self.demand.recv().is_ok();
+        }
+        self.asked
+    }
+
+    /// Hand over a value that was asked for. False if the consumer is gone.
+    fn send(&mut self, value: Value) -> bool {
+        self.asked = false;
+        self.tx.send(value).is_ok()
     }
 }
 
 // SAFETY: Receiver is Send (values are Send)
 unsafe impl Send for GeneratorIterator {}
+
+/// What one turn of a lazy stream step gave: values to hand on (none, for a
+/// `filter` that drops an item), the end of the source, or an error.
+enum LazyStep {
+    Values(Vec<Value>),
+    End,
+    Fail(BioLangError),
+}
+
+/// Whether a lazy stream step may run on a worker thread. A browser build
+/// cannot start threads; there the step runs when a value is asked for.
+fn lazy_steps_use_threads() -> bool {
+    #[cfg(test)]
+    if NO_THREADS_IN_TEST.with(|flag| flag.get()) {
+        return false;
+    }
+    cfg!(not(target_arch = "wasm32"))
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Lets a test run lazy steps the way a browser build does.
+    static NO_THREADS_IN_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// A lazy stream step run on the thread that asks for its values: each
+/// `next` runs the step until it gives a value, the source ends, or it fails.
+struct PulledSteps<F> {
+    interp: Interpreter,
+    step: F,
+    pending: std::collections::VecDeque<Value>,
+    failure: bl_core::value::StreamFailure,
+    done: bool,
+}
+
+impl<F: FnMut(&mut Interpreter) -> LazyStep> Iterator for PulledSteps<F> {
+    type Item = Value;
+
+    fn next(&mut self) -> Option<Value> {
+        loop {
+            if let Some(value) = self.pending.pop_front() {
+                return Some(value);
+            }
+            if self.done {
+                return None;
+            }
+            match (self.step)(&mut self.interp) {
+                LazyStep::Values(values) => self.pending.extend(values),
+                LazyStep::End => self.done = true,
+                LazyStep::Fail(error) => {
+                    self.failure.report_error(error);
+                    self.done = true;
+                }
+            }
+        }
+    }
+}
 
 pub struct Interpreter {
     env: Environment,
@@ -60,6 +168,9 @@ pub struct Interpreter {
     loaded_modules: HashMap<PathBuf, RecordMap>,
     /// Source modules supplied by an embedding front end without a filesystem.
     virtual_modules: HashMap<String, String>,
+    /// Modules used only when the filesystem has none by that name: the
+    /// packages an embedded engine carries in place of a `packages/` folder.
+    fallback_modules: HashMap<String, String>,
     /// Set of modules currently being loaded (for circular import detection)
     loading_modules: HashSet<PathBuf>,
     /// Path of the currently executing file (for relative import resolution)
@@ -80,6 +191,12 @@ pub struct Interpreter {
     /// While tracing, the file of the function now running, when that is not
     /// the file being run: `current_file` changes only while a module loads.
     trace_file: Option<std::sync::Arc<PathBuf>>,
+    /// Each imported module's path and text, so that an error raised in it is
+    /// shown at its own line and not at a line of the file being run.
+    module_sources: HashMap<PathBuf, (std::sync::Arc<PathBuf>, std::sync::Arc<ModuleSource>)>,
+    /// Set by a call into another file, for the stack frame it pushes next:
+    /// the `trace_file` of the caller, where the call is written.
+    switched_from: Option<Option<std::sync::Arc<PathBuf>>>,
     /// Enable gradual type checking (opt-in)
     pub type_check: bool,
     /// Verbose mode: print each step to stderr as it executes
@@ -138,7 +255,8 @@ fn render_with_spec(value: &Value, spec: &bl_core::ast::FormatSpec) -> String {
 /// would. Embedders use this to keep direct JavaScript notebook cells readable
 /// without reimplementing BioLang's formatting rules in JavaScript.
 pub fn format_interpolated_value(value: &Value, spec: &bl_core::ast::FormatSpec) -> String {
-    spec.pad(render_with_spec(value, spec))
+    let number = matches!(value, Value::Int(_) | Value::Float(_));
+    spec.pad(render_with_spec(value, spec), number)
 }
 
 impl Interpreter {
@@ -150,6 +268,7 @@ impl Interpreter {
             declared_const: false,
             loaded_modules: HashMap::new(),
             virtual_modules: HashMap::new(),
+            fallback_modules: HashMap::new(),
             loading_modules: HashSet::new(),
             current_file: None,
             output_buffer: None,
@@ -159,6 +278,8 @@ impl Interpreter {
             profiling: None,
             pipe_trace: None,
             trace_file: None,
+            module_sources: HashMap::new(),
+            switched_from: None,
             type_check: false,
             verbose: false,
         }
@@ -170,6 +291,7 @@ impl Interpreter {
             declared_const: false,
             loaded_modules: HashMap::new(),
             virtual_modules: HashMap::new(),
+            fallback_modules: HashMap::new(),
             loading_modules: HashSet::new(),
             current_file: None,
             output_buffer: None,
@@ -179,6 +301,8 @@ impl Interpreter {
             profiling: None,
             pipe_trace: None,
             trace_file: None,
+            module_sources: HashMap::new(),
+            switched_from: None,
             type_check: false,
             verbose: false,
         }
@@ -262,6 +386,15 @@ impl Interpreter {
             .insert(path.replace('\\', "/"), source.to_string());
     }
 
+    /// Register a module to use only when an import finds nothing by that
+    /// name on disk, so a package the user installed or checked out still
+    /// wins. An embedded engine registers the packages a release ships
+    /// beside `bl` this way.
+    pub fn register_fallback_module(&mut self, path: &str, source: &str) {
+        self.fallback_modules
+            .insert(path.replace('\\', "/"), source.to_string());
+    }
+
     /// Reset the interpreter to a fresh state (re-register builtins, clear user vars).
     pub fn reset(&mut self) {
         self.env = Environment::new();
@@ -282,6 +415,30 @@ impl Interpreter {
     pub fn check_program(&self, program: &Program) -> Vec<crate::checker::TypeWarning> {
         let mut checker = crate::checker::Checker::new();
         checker.check(program)
+    }
+
+    /// The items `[...value]` puts in a list: those of a List, Set or Range.
+    fn spread_items(&self, value: &Value, span: bl_core::span::Span) -> Result<Vec<Value>> {
+        match value {
+            Value::List(_) | Value::Range { .. } => self.value_to_iter(value, span),
+            Value::Set(items) => Ok(items.clone()),
+            other => {
+                let hint = match other {
+                    Value::Str(_) => ": use chars(s) for its characters",
+                    Value::Record(_) | Value::Map(_) => {
+                        ": spread a record into a record, {...r}, or use keys(r) or values(r)"
+                    }
+                    _ => "",
+                };
+                Err(BioLangError::type_error(
+                    format!(
+                        "cannot spread {} into a list; `...` takes a List, Set or Range{hint}",
+                        other.type_of()
+                    ),
+                    Some(span),
+                ))
+            }
+        }
     }
 
     /// Convert a value to an iterable list of items (F1 helper).
@@ -340,7 +497,7 @@ impl Interpreter {
                         Some(span),
                     ));
                 }
-                Ok(s.collect_all())
+                Ok(s.try_collect_all()?)
             }
             Value::Set(items) => Ok(items.clone()),
             other => Err(BioLangError::type_error(
@@ -369,9 +526,11 @@ impl Interpreter {
             if self.verbose {
                 let label = verbose_stmt_label(&stmt.node);
                 eprintln!(
-                    "\x1b[2m  [{}/{}] {label}\x1b[0m",
-                    i + 1,
-                    program.stmts.len()
+                    "{}",
+                    bl_core::term::err(
+                        bl_core::term::DIM,
+                        &format!("  [{}/{}] {label}", i + 1, program.stmts.len())
+                    )
                 );
             }
             last = self.exec_stmt(stmt)?;
@@ -591,6 +750,8 @@ impl Interpreter {
             Stmt::While { condition, body } => {
                 let mut last = Value::Nil;
                 loop {
+                    // A body with no statements never reaches exec_stmt's check.
+                    crate::interrupt::check()?;
                     let cond = self.eval_expr(condition)?;
                     if !cond.is_truthy() {
                         break;
@@ -691,6 +852,14 @@ impl Interpreter {
                     } else {
                         match self.resolve_module_path(path, Some(stmt.span)) {
                             Ok(resolved) => self.load_module(&resolved, Some(stmt.span))?,
+                            Err(_) if self.fallback_modules.contains_key(&virtual_key) => {
+                                // From here on the module is an ordinary
+                                // virtual one, so `from ... import` and
+                                // repeated imports find it the same way.
+                                let source = self.fallback_modules[&virtual_key].clone();
+                                self.virtual_modules.insert(virtual_key.clone(), source);
+                                self.load_virtual_module(path, Some(stmt.span))?
+                            }
                             Err(_) => {
                                 // Fall back to plugin resolution.
                                 let exports = crate::plugins::load_plugin(path)?;
@@ -1145,6 +1314,13 @@ impl Interpreter {
     // ── Module loading (native only) ─────────────────────────────
 
     /// Resolve an import path to a canonical filesystem path.
+    /// Where `import "path"` would load a module from, if it is a module
+    /// (rather than a plugin) that exists. Used by static checks.
+    #[cfg(feature = "native")]
+    pub fn resolve_import(&self, import_path: &str) -> Option<PathBuf> {
+        self.resolve_module_path(import_path, None).ok()
+    }
+
     #[cfg(feature = "native")]
     fn resolve_module_path(
         &self,
@@ -1402,7 +1578,7 @@ impl Interpreter {
         // Read, lex and parse. A module that fails here is no longer being
         // loaded: leaving it in `loading_modules` would report every later
         // import of it, once fixed, as circular for the rest of the session.
-        let parsed = (|| -> Result<bl_core::ast::Program> {
+        let parsed = (|| -> Result<(bl_core::ast::Program, String)> {
             let source = std::fs::read_to_string(resolved).map_err(|e| {
                 BioLangError::import_error(
                     format!("cannot read '{}': {e}", resolved.display()),
@@ -1427,10 +1603,13 @@ impl Interpreter {
                     span,
                 ));
             }
-            Ok(parse_result.program)
+            Ok((parse_result.program, source))
         })();
         let program = match parsed {
-            Ok(program) => program,
+            Ok((program, source)) => {
+                self.remember_module(resolved, source);
+                program
+            }
             Err(error) => {
                 self.loading_modules.remove(resolved);
                 return Err(error);
@@ -1452,7 +1631,7 @@ impl Interpreter {
         self.loading_modules.remove(resolved);
 
         // Propagate runtime errors from the module
-        run_result?;
+        run_result.map_err(|error| self.locate_in_module(resolved, error))?;
 
         // Collect exports (filter out NativeFunctions from builtins that leaked in)
         let exports: RecordMap = exports_vec
@@ -1493,6 +1672,7 @@ impl Interpreter {
         })?;
 
         self.loading_modules.insert(resolved.clone());
+        self.remember_module(&resolved, source.clone());
         let result = (|| -> Result<RecordMap> {
             let tokens = bl_lexer::Lexer::new(&source).tokenize().map_err(|error| {
                 BioLangError::import_error(
@@ -1522,7 +1702,7 @@ impl Interpreter {
             self.env.pop_scope(previous_scope);
             self.current_file = previous_file;
             self.trace_file = previous_trace_file;
-            run_result?;
+            run_result.map_err(|error| self.locate_in_module(&resolved, error))?;
 
             Ok(exports
                 .into_iter()
@@ -1609,7 +1789,7 @@ impl Interpreter {
                 field,
                 optional,
             } => self.eval_field_expr(expr, object, field, optional),
-            Expr::Index { object, index } => self.eval_index_expr(expr, object, index),
+            Expr::Index { object, index } => self.eval_index_expr(expr, object, index, false),
             Expr::Lambda { params, body } => {
                 let closure_env = self.env.current_scope_id();
                 Ok(Value::Function(std::sync::Arc::new(
@@ -1660,10 +1840,21 @@ impl Interpreter {
             Expr::List(items) => {
                 let mut values = Vec::new();
                 for item in items {
-                    values.push(self.eval_expr(item)?);
+                    if let Expr::Spread(inner) = &item.node {
+                        let collection = self.eval_expr(inner)?;
+                        values.extend(self.spread_items(&collection, item.span)?);
+                    } else {
+                        values.push(self.eval_expr(item)?);
+                    }
                 }
                 Ok(Value::List((values).into()))
             }
+            // The parser makes a spread only as a list item.
+            Expr::Spread(_) => Err(BioLangError::runtime(
+                ErrorKind::TypeError,
+                "`...` spreads a collection into a list, a record or a call's arguments",
+                Some(expr.span),
+            )),
             Expr::Record(entries) => {
                 let mut map = RecordMap::new();
                 for entry in entries {
@@ -1766,7 +1957,21 @@ impl Interpreter {
                 }
             }
             Expr::NullCoalesce { left, right } => {
-                let lval = self.eval_expr(left)?;
+                // `record.field ?? default` and `record["key"] ?? default`: a
+                // field or key the record does not have counts as nil here, as
+                // `?.` does, so a default can be given for an optional one.
+                // Only the access directly on the left is forgiven; anywhere
+                // else a missing field stays an error, which is how a
+                // misspelled one gets noticed.
+                let lval = match &left.node {
+                    Expr::Field { object, field, .. } => {
+                        self.eval_field_expr(left, object, field, &true)?
+                    }
+                    Expr::Index { object, index } => {
+                        self.eval_index_expr(left, object, index, true)?
+                    }
+                    _ => self.eval_expr(left)?,
+                };
                 if matches!(lval, Value::Nil) {
                     self.eval_expr(right)
                 } else {
@@ -2482,6 +2687,7 @@ impl Interpreter {
                         quality,
                         filter,
                         info,
+                        genotype,
                     } = &*variant_;
                     let (pos, quality) = (*pos, *quality);
                     match field.as_str() {
@@ -2492,6 +2698,8 @@ impl Interpreter {
                     "alt_allele" | "alt" => Ok(Value::Str(alt_allele.clone())),
                     "quality" | "qual" => Ok(Value::Float(quality)),
                     "filter" => Ok(Value::Str(filter.clone())),
+                    "genotype" | "gt" if genotype.is_empty() => Ok(Value::Nil),
+                    "genotype" | "gt" => Ok(Value::Str(genotype.clone())),
                     "info" => {
                         // Lazy INFO parsing: if _raw key present, parse it now
                         if info.len() == 1 {
@@ -2564,29 +2772,13 @@ impl Interpreter {
                     }
                     "is_multiallelic" => Ok(Value::Bool(alt_allele.contains(','))),
                     "is_het" | "is_hom_ref" | "is_hom_alt" => {
-                        let gt_str = info.get("GT").or_else(|| info.get("gt"));
-                        let result = match gt_str {
-                            Some(Value::Str(gt)) => {
-                                let sep = if gt.contains('|') { '|' } else { '/' };
-                                let alleles: Vec<Option<u8>> = gt.split(sep)
-                                    .map(|a| if a == "." { None } else { a.parse().ok() })
-                                    .collect();
-                                match field.as_str() {
-                                    "is_het" => {
-                                        let vals: Vec<u8> = alleles.iter().filter_map(|a| *a).collect();
-                                        vals.len() >= 2 && vals.windows(2).any(|w| w[0] != w[1])
-                                    }
-                                    "is_hom_ref" => alleles.iter().all(|a| *a == Some(0)),
-                                    "is_hom_alt" => {
-                                        let vals: Vec<u8> = alleles.iter().filter_map(|a| *a).collect();
-                                        vals.len() >= 2 && vals[0] > 0 && vals.iter().all(|&a| a == vals[0])
-                                    }
-                                    _ => false,
-                                }
-                            }
-                            _ => false,
+                        use bl_core::value::Zygosity;
+                        let want = match field.as_str() {
+                            "is_het" => Zygosity::Het,
+                            "is_hom_ref" => Zygosity::HomRef,
+                            _ => Zygosity::HomAlt,
                         };
-                        Ok(Value::Bool(result))
+                        Ok(Value::Bool(variant_.zygosity() == Some(want)))
                     }
                     other => Err(BioLangError::name_error(
                         format!("no field '{other}' on Variant"),
@@ -2698,6 +2890,7 @@ impl Interpreter {
         expr: &Spanned<Expr>,
         object: &Spanned<Expr>,
         index: &Spanned<Expr>,
+        missing_key_is_nil: bool,
     ) -> Result<Value> {
         let obj = self.eval_expr(object)?;
         let idx = self.eval_expr(index)?;
@@ -2715,6 +2908,9 @@ impl Interpreter {
                         Some(expr.span),
                     )
                 })
+            }
+            (Value::Map(map) | Value::Record(map), Value::Str(key)) if missing_key_is_nil => {
+                Ok(map.get(key).cloned().unwrap_or(Value::Nil))
             }
             (Value::Map(map) | Value::Record(map), Value::Str(key)) => {
                 map.get(key).cloned().ok_or_else(|| {
@@ -2890,7 +3086,12 @@ impl Interpreter {
                 Ok(Value::Protein(BioSequence { data: slice }))
             }
             _ => Err(BioLangError::type_error(
-                format!("cannot index {} with {}", obj.type_of(), idx.type_of()),
+                format!(
+                    "cannot index {} with {}{}",
+                    obj.type_of(),
+                    idx.type_of(),
+                    idx.int_hint()
+                ),
                 Some(expr.span),
             )),
         }
@@ -3014,7 +3215,9 @@ impl Interpreter {
             }
             let mut last = Value::Nil;
             let mut did_break = false;
-            while let Some(item) = s.next() {
+            while let Some(item) = s.next_checked()? {
+                // A body with no statements never reaches exec_stmt's check.
+                crate::interrupt::check()?;
                 let prev = self.env.push_scope();
                 self.bind_for_pattern(pattern, item);
                 if let Some(guard) = when_guard {
@@ -3055,6 +3258,8 @@ impl Interpreter {
         let mut last = Value::Nil;
         let mut did_break = false;
         for item in items {
+            // A body with no statements never reaches exec_stmt's check.
+            crate::interrupt::check()?;
             let prev = self.env.push_scope();
             self.bind_for_pattern(pattern, item);
             // Evaluate `when` guard — skip iteration if false
@@ -3211,14 +3416,87 @@ impl Interpreter {
         result
     }
 
-    /// The file a function defined now is written in, kept only when tracing.
+    /// The file a function defined now is written in: an imported module's,
+    /// always, and while tracing the file being run's as well.
     fn definition_file(&self) -> Option<std::sync::Arc<PathBuf>> {
-        self.pipe_trace.as_ref()?;
-        match (&self.trace_file, &self.current_file) {
-            (Some(file), _) => Some(file.clone()),
-            (None, Some(file)) => Some(std::sync::Arc::new(file.clone())),
-            (None, None) => None,
+        if let Some(file) = &self.trace_file {
+            return Some(file.clone());
         }
+        let current = self.current_file.as_ref()?;
+        if let Some((path, _)) = self.module_sources.get(current) {
+            return Some(path.clone());
+        }
+        self.pipe_trace.as_ref()?;
+        Some(std::sync::Arc::new(current.clone()))
+    }
+
+    /// Keep an imported module's text for reporting errors raised in it.
+    fn remember_module(&mut self, resolved: &PathBuf, text: String) {
+        // Shown relative to the working directory when it is under it.
+        let shown = std::env::current_dir()
+            .ok()
+            .and_then(|dir| {
+                resolved
+                    .strip_prefix(dir.canonicalize().unwrap_or(dir))
+                    .ok()
+                    .map(PathBuf::from)
+            })
+            .unwrap_or_else(|| resolved.clone());
+        let source = ModuleSource {
+            path: shown.display().to_string().replace('\\', "/"),
+            text,
+        };
+        self.module_sources.insert(
+            resolved.clone(),
+            (
+                std::sync::Arc::new(resolved.clone()),
+                std::sync::Arc::new(source),
+            ),
+        );
+    }
+
+    /// Settle which file `error`'s span is in, if no function it left has:
+    /// the module at `path`.
+    fn locate_in_module(&self, path: &PathBuf, error: BioLangError) -> BioLangError {
+        self.locate(
+            self.module_sources
+                .get(path)
+                .map(|(_, source)| source.clone()),
+            error,
+        )
+    }
+
+    /// Settle which file `error`'s span is in as it leaves `function`, if no
+    /// function it left before has: the file `function` is written in.
+    fn locate_after_call(
+        &self,
+        function: &bl_core::value::FunctionValue,
+        error: BioLangError,
+    ) -> BioLangError {
+        let module = function
+            .file
+            .as_ref()
+            .and_then(|file| self.module_sources.get(&**file))
+            .map(|(_, source)| source.clone());
+        self.locate(module, error)
+    }
+
+    fn locate(
+        &self,
+        module: Option<std::sync::Arc<ModuleSource>>,
+        mut error: BioLangError,
+    ) -> BioLangError {
+        let control = matches!(
+            error.kind,
+            ErrorKind::Return | ErrorKind::Break | ErrorKind::Continue
+        );
+        if matches!(error.span_file, SpanFile::Unknown) && !control {
+            error.span_file = match module {
+                Some(module) => SpanFile::Module(module),
+                None => SpanFile::Run,
+            };
+        }
+        error
     }
 
     /// While tracing, what `trace_file` has to become for a call of
@@ -3231,13 +3509,14 @@ impl Interpreter {
         &self,
         function: &bl_core::value::FunctionValue,
     ) -> Option<Option<std::sync::Arc<PathBuf>>> {
-        self.pipe_trace.as_ref()?;
         match &function.file {
             Some(file) => {
                 let here = self.trace_file.as_deref().or(self.current_file.as_ref());
                 (here != Some(&**file)).then(|| Some(file.clone()))
             }
-            None => (self.current_file.is_none() && self.trace_file.is_some()).then_some(None),
+            // Written in the file being run, or in code with no file: a call
+            // of it from a module's function leaves that module.
+            None => self.trace_file.is_some().then_some(None),
         }
     }
 
@@ -3468,24 +3747,48 @@ impl Interpreter {
                     let body = body.clone();
                     let closure_env = *closure_env;
                     let env_snapshot = self.env.clone();
-                    let (tx, rx) = std::sync::mpsc::sync_channel::<Value>(1);
-                    crate::inherit::spawn(move || {
+                    if !lazy_steps_use_threads() {
+                        // No threads to pause a generator on: run it to the
+                        // end now and hand its values on as a stream.
                         let mut interp = Interpreter::with_env(env_snapshot);
-                        interp.yield_sender = Some(tx);
-                        let _ = interp.call_function(
+                        interp.yield_collector = Some(Vec::new());
+                        interp.call_function(
                             &params,
                             &body,
                             &closure_env,
                             positional,
                             named,
                             span,
-                        );
+                        )?;
+                        let values = interp.yield_collector.take().unwrap_or_default();
+                        return Ok(Value::Stream(bl_core::value::StreamValue::new(
+                            "generator",
+                            Box::new(values.into_iter()),
+                        )));
+                    }
+                    let (tx, rx) = std::sync::mpsc::sync_channel::<Value>(1);
+                    let failure = bl_core::value::StreamFailure::new();
+                    let worker_failure = failure.clone();
+                    crate::inherit::spawn(move || {
+                        let mut interp = Interpreter::with_env(env_snapshot);
+                        interp.yield_sender = Some(tx);
+                        if let Err(error) = interp.call_function(
+                            &params,
+                            &body,
+                            &closure_env,
+                            positional,
+                            named,
+                            span,
+                        ) {
+                            worker_failure.report_error(error);
+                        }
                         // drop sender on return → receiver gets None
                     });
-                    let iter = GeneratorIterator { rx };
-                    Ok(Value::Stream(bl_core::value::StreamValue::new(
+                    let iter = GeneratorIterator { rx, demand: None };
+                    Ok(Value::Stream(bl_core::value::StreamValue::with_failure(
                         "generator",
                         Box::new(iter),
+                        failure,
                     )))
                 } else {
                     self.call_user_function(function_, positional, named, span)
@@ -3525,8 +3828,78 @@ impl Interpreter {
         }
     }
 
-    #[inline(never)]
+    /// A lazy `map`, `filter`, `flat_map` or `scan` on a stream. `step` pulls
+    /// the next item from the source and runs the function on it. Its error
+    /// ends the stream and is kept in `failure`, so draining the stream
+    /// raises the error rather than stopping short as if the data had run out.
+    fn lazy_stream<F>(
+        &self,
+        label: &'static str,
+        failure: bl_core::value::StreamFailure,
+        mut step: F,
+    ) -> Value
+    where
+        F: FnMut(&mut Interpreter) -> LazyStep + Send + 'static,
+    {
+        let env_snapshot = self.env.clone();
+        if !lazy_steps_use_threads() {
+            let iter = PulledSteps {
+                interp: Interpreter::with_env(env_snapshot),
+                step,
+                pending: std::collections::VecDeque::new(),
+                failure: failure.clone(),
+                done: false,
+            };
+            return Value::Stream(bl_core::value::StreamValue::with_failure(
+                label,
+                Box::new(iter),
+                failure,
+            ));
+        }
+        let worker_failure = failure.clone();
+        let (mut out, iter) = LazyOutput::channel();
+        crate::inherit::spawn(move || {
+            let mut interp = Interpreter::with_env(env_snapshot);
+            while out.wanted() {
+                match step(&mut interp) {
+                    LazyStep::Values(values) => {
+                        for (i, value) in values.into_iter().enumerate() {
+                            if (i > 0 && !out.wanted()) || !out.send(value) {
+                                return;
+                            }
+                        }
+                    }
+                    LazyStep::End => break,
+                    LazyStep::Fail(error) => {
+                        worker_failure.report_error(error);
+                        break;
+                    }
+                }
+            }
+        });
+        Value::Stream(bl_core::value::StreamValue::with_failure(
+            label,
+            Box::new(iter),
+            failure,
+        ))
+    }
+
     fn call_value(
+        &mut self,
+        func: &Value,
+        args: Vec<Value>,
+        span: bl_core::span::Span,
+    ) -> Result<Value> {
+        let result = self.call_value_here(func, args, span);
+        match (result, func) {
+            (Err(error), Value::Function(function)) => Err(self.locate_after_call(function, error)),
+            (result, _) => result,
+        }
+    }
+
+    /// `call_value`, leaving which file an error is in unsettled.
+    #[inline(never)]
+    fn call_value_here(
         &mut self,
         func: &Value,
         args: Vec<Value>,
@@ -3538,7 +3911,9 @@ impl Interpreter {
         if let Value::Function(function) = func {
             if let Some(file) = self.trace_switch(function) {
                 let previous = std::mem::replace(&mut self.trace_file, file);
+                self.switched_from = Some(previous.clone());
                 let result = self.call_value(func, args, span);
+                self.switched_from = None;
                 self.trace_file = previous;
                 return result;
             }
@@ -3596,17 +3971,35 @@ impl Interpreter {
                     let body = body.clone();
                     let closure_env = *closure_env;
                     let env_snapshot = self.env.clone();
+                    if !lazy_steps_use_threads() {
+                        // No threads to pause a generator on: run it to the
+                        // end now and hand its values on as a stream.
+                        let mut interp = Interpreter::with_env(env_snapshot);
+                        interp.yield_collector = Some(Vec::new());
+                        interp.call_function(&params, &body, &closure_env, args, vec![], span)?;
+                        let values = interp.yield_collector.take().unwrap_or_default();
+                        return Ok(Value::Stream(bl_core::value::StreamValue::new(
+                            "generator",
+                            Box::new(values.into_iter()),
+                        )));
+                    }
                     let (tx, rx) = std::sync::mpsc::sync_channel::<Value>(1);
+                    let failure = bl_core::value::StreamFailure::new();
+                    let worker_failure = failure.clone();
                     crate::inherit::spawn(move || {
                         let mut interp = Interpreter::with_env(env_snapshot);
                         interp.yield_sender = Some(tx);
-                        let _ =
-                            interp.call_function(&params, &body, &closure_env, args, vec![], span);
+                        if let Err(error) =
+                            interp.call_function(&params, &body, &closure_env, args, vec![], span)
+                        {
+                            worker_failure.report_error(error);
+                        }
                     });
-                    let iter = GeneratorIterator { rx };
-                    Ok(Value::Stream(bl_core::value::StreamValue::new(
+                    let iter = GeneratorIterator { rx, demand: None };
+                    Ok(Value::Stream(bl_core::value::StreamValue::with_failure(
                         "generator",
                         Box::new(iter),
+                        failure,
                     )))
                 } else {
                     // @validate decorator: check argument types against annotations
@@ -3737,6 +4130,9 @@ impl Interpreter {
         mut args: Vec<Value>,
         span: bl_core::span::Span,
     ) -> Result<Value> {
+        if let Some(first) = args.first_mut() {
+            *first = ranges_as_lists(std::mem::replace(first, Value::Nil));
+        }
         match name {
             // The value-taking twin of the arm in `call_hof`. The pipe and UFCS
             // paths land here with everything already evaluated, and this match
@@ -3818,25 +4214,17 @@ impl Interpreter {
                             ));
                         }
                         let source = s.clone();
-                        let env_snapshot = self.env.clone();
-                        let (tx, rx) = std::sync::mpsc::sync_channel::<Value>(1);
-                        crate::inherit::spawn(move || {
-                            let mut interp = Interpreter::with_env(env_snapshot);
-                            while let Some(item) = source.next() {
-                                match interp.call_value(&func, vec![item], span) {
-                                    Ok(val) => {
-                                        if tx.send(val).is_err() {
-                                            break;
-                                        }
-                                    }
-                                    Err(_) => break,
-                                }
+                        let failure = s.failure_handle();
+                        let step = move |interp: &mut Interpreter| {
+                            let Some(item) = source.next() else {
+                                return LazyStep::End;
+                            };
+                            match interp.call_value(&func, vec![item], span) {
+                                Ok(val) => LazyStep::Values(vec![val]),
+                                Err(error) => LazyStep::Fail(error),
                             }
-                        });
-                        Ok(Value::Stream(bl_core::value::StreamValue::new(
-                            "map",
-                            Box::new(GeneratorIterator { rx }),
-                        )))
+                        };
+                        Ok(self.lazy_stream("map", failure, step))
                     }
                     other => Err(BioLangError::type_error(
                         format!(
@@ -3877,7 +4265,7 @@ impl Interpreter {
                                 Some(span),
                             ));
                         }
-                        while let Some(item) = s.next() {
+                        while let Some(item) = s.next_checked()? {
                             self.call_value(&func, vec![item], span)?;
                         }
                         Ok(Value::Nil)
@@ -3945,25 +4333,18 @@ impl Interpreter {
                             ));
                         }
                         let source = s.clone();
-                        let env_snapshot = self.env.clone();
-                        let (tx, rx) = std::sync::mpsc::sync_channel::<Value>(1);
-                        crate::inherit::spawn(move || {
-                            let mut interp = Interpreter::with_env(env_snapshot);
-                            while let Some(item) = source.next() {
-                                match interp.call_value(&func, vec![item.clone()], span) {
-                                    Ok(keep) => {
-                                        if keep.is_truthy() && tx.send(item).is_err() {
-                                            break;
-                                        }
-                                    }
-                                    Err(_) => break,
-                                }
+                        let failure = s.failure_handle();
+                        let step = move |interp: &mut Interpreter| {
+                            let Some(item) = source.next() else {
+                                return LazyStep::End;
+                            };
+                            match interp.call_value(&func, vec![item.clone()], span) {
+                                Ok(keep) if keep.is_truthy() => LazyStep::Values(vec![item]),
+                                Ok(_) => LazyStep::Values(Vec::new()),
+                                Err(error) => LazyStep::Fail(error),
                             }
-                        });
-                        Ok(Value::Stream(bl_core::value::StreamValue::new(
-                            "filter",
-                            Box::new(GeneratorIterator { rx }),
-                        )))
+                        };
+                        Ok(self.lazy_stream("filter", failure, step))
                     }
                     other => Err(BioLangError::type_error(
                         format!(
@@ -4019,32 +4400,18 @@ impl Interpreter {
                             ));
                         }
                         let source = s.clone();
-                        let env_snapshot = self.env.clone();
-                        let (tx, rx) = std::sync::mpsc::sync_channel::<Value>(1);
-                        crate::inherit::spawn(move || {
-                            let mut interp = Interpreter::with_env(env_snapshot);
-                            while let Some(item) = source.next() {
-                                match interp.call_value(&func, vec![item], span) {
-                                    Ok(Value::List(inner)) => {
-                                        for v in inner.iter().cloned() {
-                                            if tx.send(v).is_err() {
-                                                return;
-                                            }
-                                        }
-                                    }
-                                    Ok(val) => {
-                                        if tx.send(val).is_err() {
-                                            return;
-                                        }
-                                    }
-                                    Err(_) => return,
-                                }
+                        let failure = s.failure_handle();
+                        let step = move |interp: &mut Interpreter| {
+                            let Some(item) = source.next() else {
+                                return LazyStep::End;
+                            };
+                            match interp.call_value(&func, vec![item], span) {
+                                Ok(Value::List(inner)) => LazyStep::Values(inner.to_vec()),
+                                Ok(val) => LazyStep::Values(vec![val]),
+                                Err(error) => LazyStep::Fail(error),
                             }
-                        });
-                        Ok(Value::Stream(bl_core::value::StreamValue::new(
-                            "flat_map",
-                            Box::new(GeneratorIterator { rx }),
-                        )))
+                        };
+                        Ok(self.lazy_stream("flat_map", failure, step))
                     }
                     other => Err(BioLangError::type_error(
                         format!(
@@ -4090,27 +4457,21 @@ impl Interpreter {
                             ));
                         }
                         let source = s.clone();
-                        let env_snapshot = self.env.clone();
-                        let (tx, rx) = std::sync::mpsc::sync_channel::<Value>(1);
-                        crate::inherit::spawn(move || {
-                            let mut interp = Interpreter::with_env(env_snapshot);
-                            let mut acc = initial;
-                            while let Some(item) = source.next() {
-                                match interp.call_value(&func, vec![acc.clone(), item], span) {
-                                    Ok(val) => {
-                                        acc = val.clone();
-                                        if tx.send(val).is_err() {
-                                            return;
-                                        }
-                                    }
-                                    Err(_) => return,
+                        let failure = s.failure_handle();
+                        let mut acc = initial;
+                        let step = move |interp: &mut Interpreter| {
+                            let Some(item) = source.next() else {
+                                return LazyStep::End;
+                            };
+                            match interp.call_value(&func, vec![acc.clone(), item], span) {
+                                Ok(val) => {
+                                    acc = val.clone();
+                                    LazyStep::Values(vec![val])
                                 }
+                                Err(error) => LazyStep::Fail(error),
                             }
-                        });
-                        Ok(Value::Stream(bl_core::value::StreamValue::new(
-                            "scan",
-                            Box::new(GeneratorIterator { rx }),
-                        )))
+                        };
+                        Ok(self.lazy_stream("scan", failure, step))
                     }
                     other => Err(BioLangError::type_error(
                         format!("scan() requires List or Stream, got {}", other.type_of()),
@@ -4182,7 +4543,7 @@ impl Interpreter {
                                 args[1].clone()
                             }
                         } else {
-                            match s.next() {
+                            match s.next_checked()? {
                                 Some(v) => v,
                                 None => {
                                     return Err(BioLangError::runtime(
@@ -4193,7 +4554,7 @@ impl Interpreter {
                                 }
                             }
                         };
-                        while let Some(item) = s.next() {
+                        while let Some(item) = s.next_checked()? {
                             acc = self.call_value(&func, vec![acc, item], span)?;
                         }
                         Ok(acc)
@@ -5013,7 +5374,7 @@ impl Interpreter {
                 loop {
                     let mut batch = Vec::with_capacity(n);
                     for _ in 0..n {
-                        match stream.next() {
+                        match stream.next_checked()? {
                             Some(v) => batch.push(v),
                             None => break,
                         }
@@ -5284,7 +5645,10 @@ impl Interpreter {
                 }
                 // If first arg is a Stream, collect it into a List with a warning
                 if let Value::Stream(ref stream) = args[0] {
-                    eprintln!("\x1b[33mWarning:\x1b[0m sort_by() must collect the entire stream into memory to sort.");
+                    eprintln!(
+                        "{} sort_by() must collect the entire stream into memory to sort.",
+                        bl_core::term::warning_label()
+                    );
                     eprintln!(
                         "  Tip: kmer_count() already returns results sorted by count (descending)."
                     );
@@ -5293,9 +5657,12 @@ impl Interpreter {
                     );
                     let mut items = Vec::new();
                     loop {
-                        match stream.next() {
+                        match stream.next_checked()? {
                             Some(v) => {
-                                if items.len() % 100_000 == 0 && !items.is_empty() {
+                                if items.len() % 100_000 == 0
+                                    && !items.is_empty()
+                                    && bl_core::term::live_progress()
+                                {
                                     eprint!("\r\x1b[2K  Collected {} items...", items.len());
                                 }
                                 items.push(v);
@@ -5304,7 +5671,15 @@ impl Interpreter {
                         }
                     }
                     if items.len() >= 100_000 {
-                        eprintln!("\r\x1b[2K  Collected {} items — sorting...", items.len());
+                        eprintln!(
+                            "{}  Collected {} items — sorting...",
+                            if bl_core::term::live_progress() {
+                                "\r\x1b[2K"
+                            } else {
+                                ""
+                            },
+                            items.len()
+                        );
                     }
                     args[0] = Value::List((items).into());
                 }
@@ -5405,22 +5780,33 @@ impl Interpreter {
                     }
                 } else {
                     // 1-arg key function mode: sort_by(coll, |r| r.score)
-                    let cmp_keys = |ka: &Value, kb: &Value| -> std::cmp::Ordering {
+                    // A list key, such as [r.chrom, r.start], orders by its first
+                    // element and breaks ties with the next; a shorter list that
+                    // matches so far comes first.
+                    fn cmp_keys(ka: &Value, kb: &Value) -> std::cmp::Ordering {
+                        use std::cmp::Ordering;
                         match (ka, kb) {
                             (Value::Int(a), Value::Int(b)) => a.cmp(b),
                             (Value::Float(a), Value::Float(b)) => {
-                                a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal)
+                                a.partial_cmp(b).unwrap_or(Ordering::Equal)
                             }
-                            (Value::Int(a), Value::Float(b)) => (*a as f64)
-                                .partial_cmp(b)
-                                .unwrap_or(std::cmp::Ordering::Equal),
-                            (Value::Float(a), Value::Int(b)) => a
-                                .partial_cmp(&(*b as f64))
-                                .unwrap_or(std::cmp::Ordering::Equal),
+                            (Value::Int(a), Value::Float(b)) => {
+                                (*a as f64).partial_cmp(b).unwrap_or(Ordering::Equal)
+                            }
+                            (Value::Float(a), Value::Int(b)) => {
+                                a.partial_cmp(&(*b as f64)).unwrap_or(Ordering::Equal)
+                            }
                             (Value::Str(a), Value::Str(b)) => a.cmp(b),
-                            _ => std::cmp::Ordering::Equal,
+                            (Value::Bool(a), Value::Bool(b)) => a.cmp(b),
+                            (Value::List(a), Value::List(b)) => a
+                                .iter()
+                                .zip(b.iter())
+                                .map(|(x, y)| cmp_keys(x, y))
+                                .find(|order| *order != Ordering::Equal)
+                                .unwrap_or_else(|| a.len().cmp(&b.len())),
+                            _ => Ordering::Equal,
                         }
-                    };
+                    }
                     match &args[0] {
                         Value::List(l) => {
                             let items = l.clone();
@@ -5478,7 +5864,7 @@ impl Interpreter {
                 let mut count = 0i64;
                 // Stream: count in place without materializing
                 if let Value::Stream(s) = &args[0] {
-                    while let Some(item) = s.next() {
+                    while let Some(item) = s.next_checked()? {
                         let result = self.call_value(&func, vec![item], span)?;
                         if result.is_truthy() {
                             count += 1;
@@ -5526,7 +5912,9 @@ impl Interpreter {
         }
         if let Some(file) = self.trace_switch(function) {
             let previous = std::mem::replace(&mut self.trace_file, file);
+            self.switched_from = Some(previous.clone());
             let result = self.call_user_function(function, positional, named, span);
+            self.switched_from = None;
             self.trace_file = previous;
             return result;
         }
@@ -5538,6 +5926,7 @@ impl Interpreter {
             named,
             span,
         )
+        .map_err(|error| self.locate_after_call(function, error))
     }
 
     /// The enum value `function` builds, when it is the constructor of a
@@ -5630,11 +6019,25 @@ impl Interpreter {
         let func_name_for_stack = "anonymous".to_string();
 
         // Stack trace: push frame
-        let file = self.current_file.as_ref().map(|p| p.display().to_string());
+        // The file the call is written in: the caller's, when the call has
+        // already moved into the file of the function it calls.
+        let caller = match self.switched_from.take() {
+            Some(caller) => caller,
+            None => self.trace_file.clone(),
+        };
+        let here = caller.as_deref().or(self.current_file.as_ref());
+        let module = here
+            .and_then(|path| self.module_sources.get(path))
+            .map(|(_, source)| source.clone());
+        let file = match &module {
+            Some(module) => Some(module.path.clone()),
+            None => self.current_file.as_ref().map(|p| p.display().to_string()),
+        };
         self.call_stack.push(StackFrame {
             function_name: func_name_for_stack.clone(),
             span: Some(span),
             file,
+            module,
         });
 
         // Profiling: record start time
@@ -5770,7 +6173,7 @@ impl Interpreter {
                         Some(span),
                     ));
                 }
-                let list = self.eval_expr(&args[0].value)?;
+                let list = ranges_as_lists(self.eval_expr(&args[0].value)?);
                 let func = self.eval_expr(&args[1].value)?;
                 if let Value::Table(t) = &list {
                     let mut result = Vec::new();
@@ -5789,7 +6192,7 @@ impl Interpreter {
                         }
                     }
                     Value::Stream(s) => {
-                        while let Some(item) = s.next() {
+                        while let Some(item) = s.next_checked()? {
                             result.push(self.call_value(&func, vec![item], span)?);
                         }
                     }
@@ -5819,7 +6222,7 @@ impl Interpreter {
                         Some(span),
                     ));
                 }
-                let list = self.eval_expr(&args[0].value)?;
+                let list = ranges_as_lists(self.eval_expr(&args[0].value)?);
                 let func = self.eval_expr(&args[1].value)?;
                 if let Value::Table(t) = &list {
                     let columns = t.columns.clone();
@@ -5845,7 +6248,7 @@ impl Interpreter {
                         }
                     }
                     Value::Stream(s) => {
-                        while let Some(item) = s.next() {
+                        while let Some(item) = s.next_checked()? {
                             let keep = self.call_value(&func, vec![item.clone()], span)?;
                             if keep.is_truthy() {
                                 result.push(item);
@@ -5878,12 +6281,22 @@ impl Interpreter {
                         Some(span),
                     ));
                 }
-                let list = self.eval_expr(&args[0].value)?;
-                let func = self.eval_expr(&args[1].value)?;
+                let list = ranges_as_lists(self.eval_expr(&args[0].value)?);
+                let second = self.eval_expr(&args[1].value)?;
+                let third = match args.get(2) {
+                    Some(arg) => Some(self.eval_expr(&arg.value)?),
+                    None => None,
+                };
+                // reduce(collection, fn, initial) or reduce(collection, initial, fn),
+                // as the piped form already takes.
+                let (func, initial) = match third {
+                    Some(third) if !second.is_callable() => (third, Some(second)),
+                    third => (second, third),
+                };
                 match list {
                     Value::List(items) => {
-                        let (mut acc, start) = if args.len() == 3 {
-                            (self.eval_expr(&args[2].value)?, 0)
+                        let (mut acc, start) = if let Some(initial) = initial {
+                            (initial, 0)
                         } else {
                             if items.is_empty() {
                                 return Err(BioLangError::runtime(
@@ -5900,10 +6313,10 @@ impl Interpreter {
                         Ok(acc)
                     }
                     Value::Stream(s) => {
-                        let mut acc = if args.len() == 3 {
-                            self.eval_expr(&args[2].value)?
+                        let mut acc = if let Some(initial) = initial {
+                            initial
                         } else {
-                            match s.next() {
+                            match s.next_checked()? {
                                 Some(v) => v,
                                 None => {
                                     return Err(BioLangError::runtime(
@@ -5914,7 +6327,7 @@ impl Interpreter {
                                 }
                             }
                         };
-                        while let Some(item) = s.next() {
+                        while let Some(item) = s.next_checked()? {
                             acc = self.call_value(&func, vec![acc, item], span)?;
                         }
                         Ok(acc)
@@ -5936,7 +6349,7 @@ impl Interpreter {
                         Some(span),
                     ));
                 }
-                let list = self.eval_expr(&args[0].value)?;
+                let list = ranges_as_lists(self.eval_expr(&args[0].value)?);
                 let mut items = match list {
                     Value::List(l) => l,
                     other => {
@@ -6130,6 +6543,11 @@ impl Interpreter {
                         ))
                     }
                     _ => {}
+                }
+                // `/` divides as R, Python 3 and JavaScript do: 5 / 2 is 2.5.
+                // idiv() is the Int division that rounds toward zero.
+                if let (Value::Int(a), Value::Int(b)) = (lhs, rhs) {
+                    return Ok(Value::Float(*a as f64 / *b as f64));
                 }
                 numeric_op(lhs, rhs, i64::checked_div, |a, b| a / b, "/", span)
             }
@@ -6544,5 +6962,81 @@ fn self_appending_push<'a>(name: &str, value: &'a Spanned<Expr>) -> Option<&'a S
     match &args[0].value.node {
         Expr::Ident(first) if first == name => Some(&args[1].value),
         _ => None,
+    }
+}
+
+/// A range given to `map`, `filter`, `each`, `flat_map` and the other
+/// higher-order functions is the list of its numbers, as it is in a `for`
+/// loop. `0..3 |> map(f)` used to fail with "requires List".
+fn ranges_as_lists(value: Value) -> Value {
+    match value {
+        Value::Range {
+            start,
+            end,
+            inclusive,
+        } => {
+            let stop = if inclusive { end + 1 } else { end };
+            Value::List((start..stop).map(Value::Int).collect::<Vec<_>>().into())
+        }
+        other => other,
+    }
+}
+
+#[cfg(test)]
+mod lazy_steps_without_threads {
+    use super::*;
+
+    /// Runs `code` the way a browser build does, where no thread can start.
+    fn eval(code: &str) -> Result<Value> {
+        NO_THREADS_IN_TEST.with(|flag| flag.set(true));
+        let tokens = bl_lexer::Lexer::new(code).tokenize().unwrap();
+        let program = bl_parser::Parser::new(tokens).parse().unwrap().program;
+        let result = Interpreter::new().run(&program);
+        NO_THREADS_IN_TEST.with(|flag| flag.set(false));
+        result
+    }
+
+    fn ints(values: &[i64]) -> Value {
+        Value::List(
+            values
+                .iter()
+                .map(|v| Value::Int(*v))
+                .collect::<Vec<_>>()
+                .into(),
+        )
+    }
+
+    #[test]
+    fn map_filter_flat_map_and_scan_run_on_a_stream() {
+        let code = "to_stream([1, 2, 3, 4]) |> map(|x| x * 10) |> filter(|x| x > 10)                     |> flat_map(|x| [x, x + 1]) |> scan(0, |a, x| a + x) |> collect()";
+        assert_eq!(eval(code).unwrap(), ints(&[20, 41, 71, 102, 142, 183]));
+    }
+
+    #[test]
+    fn a_step_runs_only_for_values_taken() {
+        // The third value would divide by zero; it is never asked for.
+        let code = "to_stream([1, 2, 0]) |> map(|x| 10 / x) |> take(2) |> collect()";
+        assert_eq!(eval(code).unwrap(), ints(&[10, 5]));
+    }
+
+    #[test]
+    fn a_step_error_is_raised_when_the_stream_is_drained() {
+        let error = eval("to_stream([1, 0]) |> map(|x| 10 / x) |> collect()").unwrap_err();
+        assert!(
+            error.message.to_lowercase().contains("zero"),
+            "{}",
+            error.message
+        );
+    }
+
+    #[test]
+    fn a_generator_yields_its_values() {
+        let code = "fn* nums() {
+ yield 1
+ yield 2
+ yield 3
+}
+nums() |> map(|x| x + 1) |> collect()";
+        assert_eq!(eval(code).unwrap(), ints(&[2, 3, 4]));
     }
 }

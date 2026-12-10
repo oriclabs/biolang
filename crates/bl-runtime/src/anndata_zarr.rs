@@ -35,6 +35,14 @@ pub fn call_anndata_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
     match name {
         "read_anndata" => {
             let path = str_arg(&args[0], "read_anndata")?;
+            // A file is an .h5ad; a Zarr store is a folder.
+            if Path::new(&path).is_file() {
+                return crate::h5ad::read_h5ad(
+                    &path,
+                    &crate::h5ad::H5adOptions::default(),
+                    "read_anndata",
+                );
+            }
             read_anndata_dir(Path::new(&path))
         }
         "write_anndata" => {

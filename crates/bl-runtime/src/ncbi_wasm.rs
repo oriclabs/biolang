@@ -70,7 +70,11 @@ fn require_int(val: &Value, func: &str) -> Result<i64> {
     match val {
         Value::Int(n) => Ok(*n),
         other => Err(BioLangError::type_error(
-            format!("{func}() requires Int, got {}", other.type_of()),
+            format!(
+                "{func}() requires Int, got {}{}",
+                other.type_of(),
+                other.int_hint()
+            ),
             None,
         )),
     }
@@ -334,6 +338,64 @@ fn builtin_ncbi_fetch(args: Vec<Value>) -> Result<Value> {
     Ok(Value::Str(text))
 }
 
+#[cfg(test)]
+mod gene_symbol_tests {
+    use super::gene_symbol_query;
+
+    // The browser searched what was typed as free text, where "BRCA1"
+    // matches 38,000 records of every organism. The native client's query,
+    // live records included.
+    #[test]
+    fn a_bare_symbol_is_looked_up_as_a_live_human_gene_symbol() {
+        assert_eq!(
+            gene_symbol_query("MYC").as_deref(),
+            Some("MYC[sym] AND human[orgn] AND alive[prop]")
+        );
+        assert_eq!(gene_symbol_query("BRCA1[sym] AND mouse[orgn]"), None);
+        assert_eq!(gene_symbol_query("breast cancer"), None);
+        assert_eq!(gene_symbol_query("672"), None);
+    }
+}
+
+/// The query to try first for a bare gene symbol, as bl-apis's NCBI client
+/// builds it: a live human gene with that symbol. The browser searched what
+/// was typed as free text.
+fn gene_symbol_query(term: &str) -> Option<String> {
+    let symbol = term.trim();
+    let is_symbol = !symbol.is_empty()
+        && symbol
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | '_'))
+        && !symbol.chars().all(|c| c.is_ascii_digit());
+    is_symbol.then(|| format!("{symbol}[sym] AND human[orgn] AND alive[prop]"))
+}
+
+/// The Gene IDs an esearch of the gene database finds for `query`.
+fn gene_search_ids(query: &str, max: usize) -> Result<Vec<String>> {
+    let search_url = format!(
+        "{EUTILS_BASE}/esearch.fcgi?db=gene&term={}&retmax={max}&retmode=json",
+        url_encode(query),
+    );
+    let search_text = fetch_url(&search_url)?;
+    let search_json: serde_json::Value = serde_json::from_str(&search_text).map_err(|e| {
+        BioLangError::runtime(
+            ErrorKind::IOError,
+            format!("ncbi_gene: invalid JSON from esearch: {e}"),
+            None,
+        )
+    })?;
+    Ok(search_json
+        .get("esearchresult")
+        .and_then(|r| r.get("idlist"))
+        .and_then(|l| l.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                .collect()
+        })
+        .unwrap_or_default())
+}
+
 /// `ncbi_gene(query, [max])` — Convenience: search gene db, return summary for top result.
 /// Returns a Record with gene info if a single result, or a List of IDs.
 fn builtin_ncbi_gene(args: Vec<Value>) -> Result<Value> {
@@ -344,31 +406,18 @@ fn builtin_ncbi_gene(args: Vec<Value>) -> Result<Value> {
         10
     };
 
-    // Step 1: Search the gene database
-    let search_url = format!(
-        "{EUTILS_BASE}/esearch.fcgi?db=gene&term={}&retmax={max}&retmode=json",
-        url_encode(term),
-    );
-
-    let search_text = fetch_url(&search_url)?;
-    let search_json: serde_json::Value = serde_json::from_str(&search_text).map_err(|e| {
-        BioLangError::runtime(
-            ErrorKind::IOError,
-            format!("ncbi_gene: invalid JSON from esearch: {e}"),
-            None,
-        )
-    })?;
-
-    let ids: Vec<String> = search_json
-        .get("esearchresult")
-        .and_then(|r| r.get("idlist"))
-        .and_then(|l| l.as_array())
-        .map(|arr| {
-            arr.iter()
-                .filter_map(|v| v.as_str().map(|s| s.to_string()))
-                .collect()
-        })
-        .unwrap_or_default();
+    // Step 1: Search the gene database, as a human gene symbol first and
+    // then as written.
+    let mut ids = Vec::new();
+    for query in gene_symbol_query(term)
+        .into_iter()
+        .chain([term.to_string()])
+    {
+        ids = gene_search_ids(&query, max)?;
+        if !ids.is_empty() {
+            break;
+        }
+    }
 
     if ids.is_empty() {
         return Ok(Value::List((Vec::new()).into()));

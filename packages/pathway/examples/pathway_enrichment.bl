@@ -10,10 +10,18 @@
 #
 # Input files:
 #   data/de_results.csv     — DE results (gene, log2fc, pvalue, padj, significant)
-#   data/hallmarks.gmt      — MSigDB Hallmark gene sets in GMT format
-#   data/c2_kegg.gmt        — KEGG gene sets in GMT format (optional ORA background)
+#   data/hallmarks.gmt      — gene sets in GMT format (e.g. MSigDB Hallmarks)
 #
-# Run: bl run examples/pathway_enrichment.bl
+# The bundled data is synthetic, made by make_synthetic_pathway.py: ~770
+# invented DE results and ten invented gene sets (SYNTH_*). The sets use
+# real gene symbols but are NOT MSigDB or KEGG sets, whose licences do not
+# allow redistribution. Interferon, mitotic and antigen-presentation sets
+# are planted as up, respiration and lipid synthesis as down. To use real
+# data, point the csv() path at your DE table (for example the differential
+# package's output) and the read_lines() path at a GMT file downloaded from
+# MSigDB (h.all.v*.symbols.gmt) or another gene-set source.
+#
+# Run (from this examples folder): bl run pathway_enrichment.bl
 
 import "pathway" as pw
 
@@ -60,11 +68,11 @@ println("Step 3: Loading Hallmark gene sets (GMT)...")
 # GMT format: tab-delimited, each line = pathway_name\tURL\tgene1\tgene2...
 let gmt_lines = read_lines("data/hallmarks.gmt")
 let gene_sets = gmt_lines
-    |> filter(|line| len(line) > 0 and not line[0..1] == "#")
+    |> filter(|line| len(line) > 0 and not starts_with(line, "#"))
     |> map(|line| {
         let parts = split(line, "\t")
         let name  = parts[0]
-        let genes = parts |> skip(2)   # skip name and URL columns
+        let genes = parts |> drop(2)   # skip name and URL columns
         {name: name, genes: genes}
     })
 
@@ -90,7 +98,8 @@ println("")
 println("Step 5: ORA on significantly upregulated genes...")
 
 let up_gene_names = up_genes |> map(|r| r.gene)
-let ora_results = pw.ora(up_gene_names, gene_sets, 20000)
+# The universe is every gene that was tested: the rows of the DE table
+let ora_results = pw.ora(up_gene_names, gene_sets, n_genes)
 let ora_sig     = pw.fdr_filter(ora_results, 0.05)
 
 println(f"  Query gene list:     {len(up_gene_names)} upregulated genes")
@@ -108,7 +117,7 @@ let top20_gsea = pw.top_pathways(gsea_results, 20)
 for r in top20_gsea {
     let name = if len(r.pathway) > 40 then r.pathway[0..40] + "…" else r.pathway
     let sig_marker = if r.significant then "*" else " "
-    println(f"  {sig_marker}{name:<42} {r.nes:>7} {r.padj:>8} {r.n_overlap:>8}/{r.n_genes}")
+    println(f"  {sig_marker}{name:<42} {r.nes:>7.3f} {r.padj:>8.2e} {r.n_overlap:>8}/{r.n_genes}")
 }
 println(f"  (* = FDR < 0.25)")
 
@@ -122,7 +131,7 @@ let top20_ora = pw.top_pathways(ora_results, 20)
 for r in top20_ora {
     let name = if len(r.pathway) > 40 then r.pathway[0..40] + "…" else r.pathway
     let sig_marker = if r.significant then "*" else " "
-    println(f"  {sig_marker}{name:<42} {r.odds_ratio:>7} {r.padj:>8} {r.n_overlap:>8}/{r.n_pathway}")
+    println(f"  {sig_marker}{name:<42} {r.odds_ratio:>7.2f} {r.padj:>8.2e} {r.n_overlap:>8}/{r.n_pathway}")
 }
 println(f"  (* = FDR < 0.05)")
 
@@ -152,8 +161,15 @@ println("")
 println("Writing results...")
 mkdir("results")
 
-write_csv(gsea_results, "results/gsea_results.csv")
-write_csv(ora_results,  "results/ora_results.csv")
+# write_csv takes a table; gene-list columns are joined into one cell each
+let gsea_table = gsea_results
+    |> map(|r| {...r, leading_edge_genes: join(r.leading_edge_genes, ",")})
+    |> table()
+let ora_table = ora_results
+    |> map(|r| {...r, overlap_genes: join(r.overlap_genes, ",")})
+    |> table()
+write_csv(gsea_table, "results/gsea_results.csv")
+write_csv(ora_table,  "results/ora_results.csv")
 println(f"  Wrote {len(gsea_results)} GSEA results → results/gsea_results.csv")
 println(f"  Wrote {len(ora_results)} ORA results   → results/ora_results.csv")
 

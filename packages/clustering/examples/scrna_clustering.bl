@@ -9,7 +9,15 @@
 #                         "cell_id" column)
 #   (Compatible with CSV-exported 10x Genomics Cell Ranger output)
 #
-# Run: bl run examples/scrna_clustering.bl
+# The bundled data/counts_10x.csv is synthetic: 133 invented cells x 386
+# genes made by make_synthetic_counts.py, with three planted populations
+# (T cells, B cells, monocytes, each with fifteen marker genes) plus a few
+# low-quality cells for QC to remove. To use real data, export a Cell Ranger
+# matrix to CSV with cells as rows (a cell_id column, then one column per
+# gene) and change the csv("data/counts_10x.csv") path below. The HVG and
+# PCA sizes shrink to fit small inputs; on real data they are 2000 and 50.
+#
+# Run (from this examples folder): bl run scrna_clustering.bl
 
 import "clustering" as cl
 import "differential" as de
@@ -52,8 +60,8 @@ for i in range(0, n_cells) {
     let stats = qc_stats[i]
     let pass  = stats.n_genes >= 200 and stats.pct_mito <= 20.0
     if pass {
-        filtered_cells  = append(filtered_cells,  cell_ids[i])
-        filtered_matrix = append(filtered_matrix, dense_matrix[i])
+        filtered_cells  = push(filtered_cells,  cell_ids[i])
+        filtered_matrix = push(filtered_matrix, dense_matrix[i])
     }
 }
 
@@ -78,34 +86,33 @@ println("  Applied log1p transform: log(count + 1)")
 println("")
 println("Step 4: Selecting highly variable genes (HVGs)...")
 
-let hvg_result = highly_variable_genes(log_matrix, 2000)
-let hvg_genes  = hvg_result.genes
-let hvg_mask   = hvg_result.mask
+# 2000 HVGs on a real dataset; at most half the genes on a small one
+let n_hvg_target = min(2000, int(n_genes / 2))
+# highly_variable_genes returns gene column indices, most variable first
+let hvg_idx    = highly_variable_genes(log_matrix, n_hvg_target)
+let hvg_genes  = hvg_idx |> map(|g_idx| gene_cols[g_idx])
 let n_hvgs     = len(hvg_genes)
 
 println(f"  HVGs selected: {n_hvgs} out of {n_genes} total genes")
 println(f"  Top HVGs: {join(hvg_genes |> take(10), \", \")}...")
 
 # Subset log-normalized matrix to HVGs only
-let hvg_matrix = log_matrix |> map(|cell_vec| {
-    let hvg_vals = []
-    for g_idx in range(0, n_genes) {
-        if hvg_mask[g_idx] {
-            hvg_vals = append(hvg_vals, cell_vec[g_idx])
-        }
-    }
-    hvg_vals
-})
+let hvg_matrix = log_matrix |> map(|cell_vec| hvg_idx |> map(|g_idx| cell_vec[g_idx]))
 
 # ── Step 5: PCA ─────────────────────────────────────────────────────────────
+# 50 PCs on a real dataset; fewer when there are fewer cells than that
+let n_pcs    = min(50, n_filtered - 1)
 println("")
-println("Step 5: PCA (top 50 principal components)...")
+println(f"Step 5: PCA (top {n_pcs} principal components)...")
 
-let n_pcs    = 50
 let pca_result = pca(hvg_matrix, n_pcs)
 let pca_scores = pca_result.scores    # List<List<Float>> — cells × n_pcs
 
-let var_explained = pca_result.explained_variance
+# Share of the total variance carried by each PC. explained_variance_ratio
+# is relative to the PCs computed only, so divide by the variance summed
+# over all HVGs instead.
+let total_var = range(0, n_hvgs) |> map(|j| variance(hvg_matrix |> map(|cell| cell[j]))) |> sum()
+let var_explained = pca_result.explained_variance |> map(|v| v / total_var)
 let cumvar_50 = var_explained |> reduce(|a, b| a + b)
 println(f"  PCs computed:   {n_pcs}")
 println(f"  Variance explained by {n_pcs} PCs: {round(cumvar_50 * 100, 1)}%")
@@ -127,7 +134,11 @@ println(f"  k:             {k_neighbors}")
 println("")
 println("Step 7: Leiden community detection (resolution=1.0)...")
 
-let cluster_labels = cl.leiden(knn_result, 1.0, 42)
+# knn_graph gives edge distances; cl.leiden wants edge weights. Treat the
+# graph as unweighted (every kNN edge has weight 1), as Seurat's SNN does
+# before pruning.
+let knn_edges = knn_result |> map(|e| {source: e.source, target: e.target, weight: 1.0})
+let cluster_labels = cl.leiden(knn_edges, 1.0, 42)
 let unique_clusters = cluster_labels |> sort() |> unique()
 let n_clusters = len(unique_clusters)
 
@@ -138,7 +149,7 @@ println("")
 println("  Cluster sizes:")
 for clust in unique_clusters {
     let size = cluster_labels |> filter(|lbl| lbl == clust) |> len()
-    let pct  = round(size / n_filtered * 100, 1)
+    let pct  = round(float(size) / n_filtered * 100, 1)
     let bar  = str("█") * int(pct / 2)
     println(f"    Cluster {clust:>2}: {size:>5} cells ({pct}%)  {bar}")
 }
@@ -158,7 +169,7 @@ for clust in unique_clusters {
     let clust_sils = []
     for i in range(0, n_filtered) {
         if cluster_labels[i] == clust {
-            clust_sils = append(clust_sils, sil.per_sample[i])
+            clust_sils = push(clust_sils, sil.per_sample[i])
         }
     }
     println(f"    Cluster {clust}: mean sil = {round(mean(clust_sils), 3)}")
@@ -169,26 +180,18 @@ println("")
 println("Step 9: Finding top marker genes per cluster (Wilcoxon test)...")
 
 # Build per-gene matrix (genes × cells) for marker analysis
-# de.marker_genes expects gene-major format
-let gene_matrix = gene_cols |> map(|gene| {
-    let cell_vals = filtered_matrix |> map(|cell_vec| {
-        let g_idx = gene_cols |> index_of(gene)
-        log_matrix[g_idx][0]   # placeholder — real indexing below
-    })
-    {gene: gene}
-})
-
-# Build proper gene-major matrix from log_matrix
+# de.marker_genes expects gene-major format: {gene, cell_0000, cell_0001, ...}.
+# It pairs cell columns with labels by column order, and record fields are
+# kept in name order, so the cell numbers are zero-padded to sort correctly.
 let gene_major = []
 for g_idx in range(0, n_genes) {
     let row = {gene: gene_cols[g_idx]}
     for c_idx in range(0, n_filtered) {
-        row = row |> set_field(f"cell_{c_idx}", log_matrix[c_idx][g_idx])
+        row["cell_" + pad_left(str(c_idx), 5, "0")] = log_matrix[c_idx][g_idx]
     }
-    gene_major = append(gene_major, row)
+    gene_major = push(gene_major, row)
 }
 
-let cell_col_names = range(0, n_filtered) |> map(|i| f"cell_{i}")
 let markers = de.marker_genes(gene_major, cluster_labels |> map(|l| str(l)), 10)
 
 # Print top 5 markers per cluster

@@ -87,6 +87,12 @@ extern "C" {
     #[wasm_bindgen(js_namespace = ["window", "__blFetch"], js_name = "sync")]
     fn js_fetch_sync(url: &str) -> JsValue;
 
+    #[wasm_bindgen(catch, js_namespace = ["window", "__blFetch"], js_name = "syncBytes")]
+    fn js_fetch_bytes_sync(url: &str) -> Result<JsValue, JsValue>;
+
+    #[wasm_bindgen(catch, js_namespace = ["window", "__blFetch"], js_name = "readChunk")]
+    fn js_read_chunk(path: &str, offset: f64, length: u32) -> Result<JsValue, JsValue>;
+
     #[wasm_bindgen(catch, js_namespace = ["window", "__blCallbacks"], js_name = "call")]
     fn js_host_callback(name: &str, args: &JsValue) -> Result<JsValue, JsValue>;
 }
@@ -113,6 +119,60 @@ fn js_fetch_closure(url: &str) -> std::result::Result<String, String> {
 fn install_fetch_hooks() {
     let hook: Arc<dyn Fn(&str) -> std::result::Result<String, String>> = Arc::new(js_fetch_closure);
     set_fetch_hook(Some(hook));
+}
+
+/// Bridge JS __blFetch.syncBytes (optional: older hosts do not define it) to
+/// the runtime, for readers that need bytes (read_sav, read_dta, read_excel,
+/// read_pzfx). It returns a Uint8Array, or a string starting "ERROR:".
+fn js_fetch_bytes_closure(path: &str) -> std::result::Result<Vec<u8>, String> {
+    let result = js_fetch_bytes_sync(path).map_err(|_| {
+        format!(
+            "'{path}' has not been provided, and this page cannot hand over files by path. \
+             Give the file to the session first (registerFile in the JavaScript API)."
+        )
+    })?;
+    if let Some(text) = result.as_string() {
+        return Err(text.strip_prefix("ERROR:").unwrap_or(&text).to_string());
+    }
+    if result.is_instance_of::<js_sys::Uint8Array>()
+        || result.is_instance_of::<js_sys::ArrayBuffer>()
+    {
+        return Ok(js_sys::Uint8Array::new(&result).to_vec());
+    }
+    Err(format!(
+        "could not read '{path}': the page returned something other than bytes"
+    ))
+}
+
+/// Bridge JS __blFetch.readChunk (optional: older hosts do not define it) to
+/// the runtime, so the bio readers can go through a file the page holds one
+/// piece at a time instead of copying it into memory whole. The page returns
+/// a Uint8Array (empty at the end of the file), null when it does not hold
+/// the file, or a string starting "ERROR:". It must not throw: a throw reads
+/// as "no readChunk here", and the reader falls back to the file's text.
+fn js_read_chunk_closure(
+    path: &str,
+    offset: u64,
+    length: usize,
+) -> std::result::Result<Option<Vec<u8>>, String> {
+    let length = u32::try_from(length).unwrap_or(u32::MAX);
+    let Ok(result) = js_read_chunk(path, offset as f64, length) else {
+        return Ok(None);
+    };
+    if result.is_null() || result.is_undefined() {
+        return Ok(None);
+    }
+    if let Some(text) = result.as_string() {
+        return Err(text.strip_prefix("ERROR:").unwrap_or(&text).to_string());
+    }
+    if result.is_instance_of::<js_sys::Uint8Array>()
+        || result.is_instance_of::<js_sys::ArrayBuffer>()
+    {
+        return Ok(Some(js_sys::Uint8Array::new(&result).to_vec()));
+    }
+    Err(format!(
+        "could not read '{path}': the page returned something other than bytes"
+    ))
 }
 
 fn install_host_callback_hooks() {
@@ -159,6 +219,28 @@ pub fn init() {
     // Install fetch hooks for CSV and bio I/O (FASTA, FASTQ, VCF, BED, GFF)
     install_fetch_hooks();
     install_host_callback_hooks();
+    bl_runtime::browser_files::set_bytes_hook(Some(Arc::new(js_fetch_bytes_closure)));
+    bl_runtime::browser_files::set_chunk_hook(Some(Arc::new(js_read_chunk_closure)));
+}
+
+/// Make a file's bytes readable at `path` by read_sav, read_dta, read_excel,
+/// excel_sheets and read_pzfx, replacing any file registered there. Files
+/// are shared by every session in this module.
+#[wasm_bindgen]
+pub fn register_file(path: &str, bytes: &[u8]) {
+    bl_runtime::browser_files::register_file(path, bytes.to_vec());
+}
+
+/// Forget the file registered at `path`.
+#[wasm_bindgen]
+pub fn unregister_file(path: &str) {
+    bl_runtime::browser_files::unregister_file(path);
+}
+
+/// Forget every registered file.
+#[wasm_bindgen]
+pub fn clear_files() {
+    bl_runtime::browser_files::clear_files();
 }
 
 /// Version of the Rust runtime compiled into this WebAssembly module.
@@ -553,6 +635,40 @@ fn export_variable_in(
     }
 }
 
+impl WasmSession {
+    /// Run `call` with BioLang's printed output and warnings going to this
+    /// session's buffer, so JavaScript can show them (see take_output).
+    ///
+    /// A JavaScript callback may call back into this session while an outer
+    /// call is capturing; only the outermost call installs and removes the
+    /// buffer, so the outer call's later output is not lost.
+    fn capturing_output<T>(&self, call: impl FnOnce() -> T) -> T {
+        let outermost = self.capture_depth.get() == 0;
+        if outermost {
+            set_output_buffer(Some(self.output.clone()));
+            let warnings = self.output.clone();
+            bl_core::warnings::set_sink(Some(Arc::new(move |message: &str| {
+                if let Ok(mut out) = warnings.lock() {
+                    if !out.is_empty() && !out.ends_with('\n') {
+                        out.push('\n');
+                    }
+                    out.push_str("Warning: ");
+                    out.push_str(message);
+                    out.push('\n');
+                }
+            })));
+        }
+        self.capture_depth.set(self.capture_depth.get() + 1);
+        let result = call();
+        self.capture_depth.set(self.capture_depth.get() - 1);
+        if outermost {
+            bl_core::warnings::set_sink(None);
+            set_output_buffer(None);
+        }
+        result
+    }
+}
+
 /// A genuinely isolated browser interpreter owned by one JavaScript SDK
 /// session. Module-level functions remain available for compatibility, but
 /// new SDK sessions use this class so variables and resets never cross session
@@ -564,6 +680,11 @@ pub struct WasmSession {
     session_id: u32,
     generation: Cell<u32>,
     next_handle: Cell<u32>,
+    /// What BioLang printed during direct calls (eval_value, call_value),
+    /// until JavaScript takes it with take_output.
+    output: Arc<Mutex<String>>,
+    /// How many capturing calls are running (see capturing_output).
+    capture_depth: Cell<u32>,
 }
 
 #[wasm_bindgen]
@@ -576,7 +697,18 @@ impl WasmSession {
             session_id: next_session_id(),
             generation: Cell::new(1),
             next_handle: Cell::new(1),
+            output: Arc::new(Mutex::new(String::new())),
+            capture_depth: Cell::new(0),
         }
+    }
+
+    /// What BioLang printed (and warned) during direct calls since the last
+    /// take. `evaluate` returns its output in its result instead.
+    pub fn take_output(&self) -> String {
+        self.output
+            .lock()
+            .map(|mut text| std::mem::take(&mut *text))
+            .unwrap_or_default()
     }
 
     pub fn evaluate(&self, source: &str) -> String {
@@ -618,7 +750,8 @@ impl WasmSession {
         source: &str,
         maximum_inline_bytes: usize,
     ) -> Result<JsValue, JsValue> {
-        let value = execute_value_in(&self.interpreter, source)
+        let value = self
+            .capturing_output(|| execute_value_in(&self.interpreter, source))
             .map_err(|error| JsValue::from_str(&error))?;
         self.marshal_or_store(value, maximum_inline_bytes)
     }
@@ -644,8 +777,8 @@ impl WasmSession {
             return Err(JsValue::from_str("callValue arguments must be an array"));
         };
         let mut interpreter = take_interpreter(&self.interpreter);
-        let result = interpreter
-            .call_named_value(name, arguments.as_ref().clone())
+        let result = self
+            .capturing_output(|| interpreter.call_named_value(name, arguments.as_ref().clone()))
             .map_err(|error| JsValue::from_str(&error.message));
         put_interpreter(&self.interpreter, interpreter);
         self.marshal_or_store(result?, maximum_inline_bytes)
@@ -689,8 +822,10 @@ impl WasmSession {
             }
         };
         let mut interpreter = take_interpreter(&self.interpreter);
-        let result = interpreter
-            .call_named_value_with_named(name, positional.as_ref().clone(), named)
+        let result = self
+            .capturing_output(|| {
+                interpreter.call_named_value_with_named(name, positional.as_ref().clone(), named)
+            })
             .map_err(|error| JsValue::from_str(&error.message));
         put_interpreter(&self.interpreter, interpreter);
         self.marshal_or_store(result?, maximum_inline_bytes)

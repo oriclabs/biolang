@@ -26,6 +26,10 @@ println(len(genes))      # => 5
 # Concatenation
 let more = genes ++ ["PIK3CA", "PTEN"]
 
+# Spread: the items of another List, a Set or a Range, in place
+let panel = ["MYC", ...genes, "ATM"]
+let first_five = [...0..5]   # => [0, 1, 2, 3, 4]
+
 # Nested lists (e.g., paired-end read pairs)
 let pairs = [
   ["sample1_R1.fq.gz", "sample1_R2.fq.gz"],
@@ -195,6 +199,12 @@ let annotations = table([
 let joined = left_join(samples, annotations, "sample_id")
 ```
 
+Keys match by value, so `1` and `1.0` are the same key, and a row with no key
+matches nothing. If both tables have a column of the same name other than the
+key, both are kept: the second table's copy gets `_right` added to its name,
+such as `stage_right`. `right_join` keeps every row of the second table, and
+the first table's columns still come first.
+
 ## Ranges
 
 Ranges generate sequences of integers, useful for genomic coordinate windows:
@@ -311,8 +321,8 @@ let filtered = expr_table |> filter(|row| {
   expressed >= 3
 })
 
-print(f"Genes before filter: {len(expr_table)}")
-print(f"Genes after filter: {len(filtered)}")
+println(f"Genes before filter: {len(expr_table)}")
+println(f"Genes after filter: {len(filtered)}")
 
 # RPK: reads per kilobase — transform each row
 let rpk_table = filtered |> map(|gene_row| {
@@ -352,9 +362,9 @@ let top_variable = gene_stats
   |> sort_by(|g| -g.cv)
   |> take(20)
 
-print("\nTop 20 most variable genes (by CV):")
+println("\nTop 20 most variable genes (by CV):")
 top_variable |> each(|g|
-  print(f"  {g.gene_id}: mean TPM={g.mean_tpm:.1f}, CV={g.cv:.2f}")
+  println(f"  {g.gene_id}: mean TPM={g.mean_tpm:.1f}, CV={g.cv:.2f}")
 )
 
 tpm_table |> write_tsv("tpm_normalized.tsv")
@@ -398,8 +408,8 @@ let unique_sites = all_calls
   |> unique()
   |> sort()
 
-print(f"Total calls: {len(all_calls)}")
-print(f"Unique variant sites: {len(unique_sites)}")
+println(f"Total calls: {len(all_calls)}")
+println(f"Unique variant sites: {len(unique_sites)}")
 
 # Build genotype matrix: one row per variant site, one column per sample
 let sample_names = sample_vcfs |> map(|s| s.sample)
@@ -439,9 +449,9 @@ let shared_tumor = merged_table |> filter(|row|
   row.tumor_A_GT != "./." && row.tumor_B_GT != "./."
 )
 
-print(f"\nSomatic candidates: {len(somatic)}")
-print(f"Shared across tumors: {len(shared_tumor)}")
-print(f"\nTop somatic candidates:")
+println(f"\nSomatic candidates: {len(somatic)}")
+println(f"Shared across tumors: {len(shared_tumor)}")
+println(f"\nTop somatic candidates:")
 somatic
   |> sort_by(|v| -v.n_samples)
   |> take(10)

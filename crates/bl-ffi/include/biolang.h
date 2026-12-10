@@ -1,0 +1,79 @@
+/*
+ * biolang.h: the BioLang engine's C interface, version 1.
+ *
+ * Values cross as JSON text in the wire format described in
+ * crates/bl-ffi/README.md. Every function that returns `char *` returns a
+ * string the caller frees with bl_string_free, once. Results are JSON:
+ *
+ *   {"ok": true,  "value": <wire value>, "output": "what was printed"}
+ *   {"ok": false, "error": {"kind": "NameError", "message": "..."}, "output": "..."}
+ *
+ * A session is a number, not a pointer: a closed or unknown session is an
+ * error, never a crash. Each session's interpreter runs on a thread of its
+ * own with a large stack; a session may be called from any thread, and calls
+ * to one session take turns.
+ */
+#ifndef BIOLANG_H
+#define BIOLANG_H
+
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* The engine's version, e.g. "1.8.0". Static: do not free. */
+const char *bl_version(void);
+
+/* The version of this interface and its wire format: 1. */
+uint32_t bl_interface_version(void);
+
+/* Opens a session; 0 if it could not be opened. */
+uint64_t bl_session_open(void);
+
+/* Closes a session: 0 when it was open, -1 when there was none. */
+int32_t bl_session_close(uint64_t session);
+
+/* Called with what a session prints, as it is printed. */
+typedef void (*bl_output_fn)(void *context, const char *text);
+
+/*
+ * Sends what the session prints to `callback` as it is printed; with a null
+ * callback, it comes back in each result's "output" (the default). The
+ * callback runs on the session's engine thread, during a call, while the
+ * caller waits; it must not call back into the session. `context` must stay
+ * valid while the callback is set. Once this function or bl_session_close
+ * returns, the old callback is not called again, even by a call still
+ * running, so the caller may free it. 0, or -1 for no session.
+ */
+int32_t bl_session_set_output(uint64_t session, bl_output_fn callback, void *context);
+
+/*
+ * Asks the session's running call to stop, from any thread: the call fails
+ * with kind "Interrupted" at its next statement or function call, and the
+ * session stays usable. Does nothing when no call is running. 0, or -1 for
+ * no session.
+ */
+int32_t bl_session_interrupt(uint64_t session);
+
+/* Runs BioLang source; the value is the last expression's. */
+char *bl_eval(uint64_t session, const char *source);
+
+/* Calls a function by name: a builtin or one the session defined. `arguments`
+ * is a JSON array of wire values. */
+char *bl_call(uint64_t session, const char *name, const char *arguments);
+
+/* A session variable's value. */
+char *bl_get(uint64_t session, const char *name);
+
+/* Defines a session variable from a wire value. */
+char *bl_set(uint64_t session, const char *name, const char *value);
+
+/* Frees a string returned above. Null is ignored. */
+void bl_string_free(char *text);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* BIOLANG_H */

@@ -19,6 +19,15 @@ pub enum ApiError {
     RateLimit { retry_after: Option<u64> },
     /// The host program refused the request before it was made.
     Denied(String),
+    /// An answer that parsed but lacks what the client reads: the service
+    /// refused the request (its own message is in `said`) or changed its
+    /// format.
+    Format {
+        service: String,
+        what: String,
+        missing: Vec<String>,
+        said: Option<String>,
+    },
 }
 
 impl fmt::Display for ApiError {
@@ -33,6 +42,23 @@ impl fmt::Display for ApiError {
             }
             ApiError::Auth(msg) => write!(f, "auth error: {msg}"),
             ApiError::Denied(msg) => write!(f, "{msg}"),
+            ApiError::Format {
+                service,
+                what,
+                said: Some(said),
+                ..
+            } => write!(f, "{service} returned no {what}: {said}"),
+            ApiError::Format {
+                service,
+                what,
+                missing,
+                said: None,
+            } => write!(
+                f,
+                "{service}'s answer for {what} has no {}. The service may have changed \
+                 its format; a newer BioLang may read it.",
+                missing.join(", ")
+            ),
             ApiError::RateLimit { retry_after } => {
                 if let Some(secs) = retry_after {
                     write!(f, "rate limited, retry after {secs}s")

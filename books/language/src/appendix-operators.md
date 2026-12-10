@@ -12,7 +12,7 @@ left-associative unless noted otherwise.
 
 | Symbol | Name | Description | Example |
 |---|---|---|---|
-| `.` | Field access | Access a record field or method | `variant.chrom` |
+| `.` | Field access | Read a record field, or call a function method-style: `x.f(a)` is `f(x, a)` (a field is called only when it holds a function) | `variant.chrom`, `xs.map(x => x * 2)` |
 | `()` | Call | Invoke a function or builtin | `gc_content(seq)` |
 | `[]` | Index | Index into a list, string, or sequence | `reads[0]` |
 
@@ -36,7 +36,7 @@ left-associative unless noted otherwise.
 | Symbol | Name | Description | Example |
 |---|---|---|---|
 | `*` | Multiply | Arithmetic multiplication | `coverage * depth` |
-| `/` | Divide | Arithmetic division | `gc_count / len(seq)` |
+| `/` | Divide | Always gives a Float, as in R and Python: `5 / 2` is 2.5 and `4 / 2` is 2.0. Dividing by zero is an error. For a whole-number quotient use `idiv(a, b)`, which rounds toward zero | `gc_count / len(seq)` |
 | `%` | Modulo | Remainder after division; useful for reading frame math | `pos % 3` |
 
 ### 5. Additive
@@ -149,7 +149,8 @@ in general expression precedence.
 
 | Symbol | Name | Description | Example |
 |---|---|---|---|
-| `=>` | Fat arrow | Separates patterns from bodies in `match` and `given` arms | `match v { "snp" => handle_snp() }` |
+| `=>` | Fat arrow | Separates patterns from bodies in `match` and `given` arms, and parameters from the body of an arrow function | `match v { "snp" => handle_snp() }`, `x => x * 2` |
+| `...` | Spread | The items of a List, Set or Range in a list; the fields of a record in a record; a list's items as a call's arguments | `[1, ...xs]`, `{...defaults, a: 1}`, `f(...args)` |
 | `->` | Arrow | Return type annotation in function signatures | `fn gc(seq: Dna) -> Float` |
 
 ---

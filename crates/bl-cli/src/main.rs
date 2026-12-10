@@ -13,6 +13,7 @@ mod stats_guide;
 mod testing;
 mod update;
 
+use bl_core::term;
 use bl_import as import;
 use clap::{Parser, Subcommand, ValueEnum};
 use std::ffi::OsString;
@@ -20,6 +21,23 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process;
 use std::time::Instant;
+
+#[derive(Clone, Copy, Debug, ValueEnum)]
+enum ColorArg {
+    Auto,
+    Always,
+    Never,
+}
+
+impl From<ColorArg> for term::ColorChoice {
+    fn from(arg: ColorArg) -> Self {
+        match arg {
+            ColorArg::Auto => term::ColorChoice::Auto,
+            ColorArg::Always => term::ColorChoice::Always,
+            ColorArg::Never => term::ColorChoice::Never,
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, ValueEnum)]
 enum PlotModeArg {
@@ -303,6 +321,16 @@ struct Cli {
     /// Directory used by --plot file and --plot open
     #[arg(long, global = true, value_name = "DIR")]
     plot_dir: Option<PathBuf>,
+    /// Colour BioLang's own messages: auto (on a terminal, unless NO_COLOR is
+    /// set), always, or never. What a script prints is never coloured.
+    #[arg(
+        long,
+        global = true,
+        value_enum,
+        default_value = "auto",
+        value_name = "WHEN"
+    )]
+    color: ColorArg,
     #[command(subcommand)]
     command: Option<Commands>,
 }
@@ -419,7 +447,7 @@ stored as remote.bl rather than being rewritten."
         #[arg(long)]
         force: bool,
     },
-    /// Parse BioLang files without executing them
+    /// Check BioLang files for syntax errors, undefined names and wrong argument counts, without executing them
     Check {
         /// Paths to one or more .bl files
         #[arg(required = true)]
@@ -659,6 +687,7 @@ fn main() {
     let handler = builder
         .spawn(|| {
             let cli = Cli::parse();
+            term::set_color_choice(cli.color.into());
 
             // Set the policy before either `doctor` or an analysis can cause
             // the lazy adapter probe to be cached. The environment variable is
@@ -963,7 +992,7 @@ fn main() {
                         }
                     }
                 }
-                Some(Commands::Doctor) => print!("{}", bl_runtime::capabilities::doctor_report()),
+                Some(Commands::Doctor) => run_doctor(),
                 Some(Commands::Completions { shell }) => {
                     let mut cmd = <Cli as clap::CommandFactory>::command();
                     let name = cmd.get_name().to_string();
@@ -1089,7 +1118,7 @@ fn fail_run(
             "durationMs": start.elapsed().as_millis(),
         }));
     } else {
-        eprintln!("{message}");
+        eprintln!("{}", term::style_error(&message));
     }
     if let Some(recorder) = recorder {
         if let Err(error) = recorder.finish("failed", start.elapsed().as_millis(), Some(&message)) {
@@ -1302,23 +1331,35 @@ fn run_file(
             "recordPath": recorder.as_ref().map(|record| record.destination().to_string_lossy()),
         }));
     } else {
-        eprintln!("\x1b[2m▶ running {filename}\x1b[0m");
+        eprintln!("{}", term::err(term::DIM, &format!("▶ running {filename}")));
         // Said before the run, not three hours into it: a transfer function
         // whose helper program is absent fails only when it is reached.
         for warning in bl_runtime::transfer::missing_tool_warnings(
             &source,
             &bl_runtime::transfer::program_on_path,
         ) {
-            eprintln!("\x1b[33mwarning: {warning}\x1b[0m");
+            eprintln!(
+                "{}",
+                term::err(term::YELLOW, &format!("warning: {warning}"))
+            );
         }
         // `push(xs, 2)` alone on a line drops the new list; say so before the
         // script runs on with the old one.
         for warning in bl_parser::lint::discarded_result_lines(&source) {
-            eprintln!("\x1b[33mwarning: {warning}\x1b[0m");
+            eprintln!(
+                "{}",
+                term::err(term::YELLOW, &format!("warning: {warning}"))
+            );
         }
-        eprintln!("\x1b[2m  compute backend: {}\x1b[0m", compute_backend);
+        eprintln!(
+            "{}",
+            term::err(term::DIM, &format!("  compute backend: {compute_backend}"))
+        );
         if let Some(seed) = seed {
-            eprintln!("\x1b[2m  random seed: {seed}\x1b[0m");
+            eprintln!(
+                "{}",
+                term::err(term::DIM, &format!("  random seed: {seed}"))
+            );
         }
     }
 
@@ -1355,6 +1396,24 @@ fn run_file(
         );
     }
     let program = parse_result.program;
+    if !structured_events {
+        // A misspelled name otherwise surfaces only when the run reaches it,
+        // which in a long pipeline can be hours in. Warn, not refuse: the
+        // interpreter has the last word on what runs.
+        let resolver = bl_runtime::resolve::ImportResolver::new();
+        let file = std::path::Path::new(path);
+        let exports = |import_path: &str| resolver.exports(import_path, Some(file));
+        for finding in bl_runtime::resolve::check_names(&program, &exports) {
+            let line = line_of(&source, finding.span.start);
+            eprintln!(
+                "{}",
+                term::err(
+                    term::YELLOW,
+                    &format!("warning: line {line}: {}", finding.message)
+                )
+            );
+        }
+    }
 
     let mut interpreter = bl_runtime::Interpreter::new();
     interpreter.verbose = verbose;
@@ -1411,6 +1470,7 @@ fn run_file(
         // A script may either return an SVG or explicitly print one. Both
         // should obey the same CLI plot policy; normal text is unchanged.
         bl_runtime::builtins::set_output_sink(Some(std::sync::Arc::new(bl_repl::write_cli_output)));
+        bl_runtime::builtins::set_output_sink_is_stdout(true);
     }
     let outcome = interpreter.run(&program);
     // Shown whether the run finished or failed: a failed run is when the last
@@ -1470,7 +1530,7 @@ fn run_file(
                             "recordPath": recorder.destination().to_string_lossy(),
                         }));
                     } else {
-                        eprintln!("{message}");
+                        eprintln!("{}", term::style_error(&message));
                     }
                     bl_runtime::builtins::clear_run_parameters();
                     bl_runtime::tempfiles::cleanup_all();
@@ -1512,10 +1572,17 @@ fn run_file(
                     "status": "succeeded",
                     "durationMs": start.elapsed().as_millis(),
                     "recordPath": recorder.as_ref().map(|record| record.destination().to_string_lossy()),
+                    "staleCache": bl_runtime::apis::stale_api_records(),
                 }));
             } else {
+                if let Some(summary) = bl_runtime::apis::stale_api_summary() {
+                    eprintln!("{} {summary}", term::warning_label());
+                }
                 let elapsed = start.elapsed();
-                eprintln!("\x1b[2m✓ done in {elapsed:.2?}\x1b[0m");
+                eprintln!(
+                    "{}",
+                    term::err(term::DIM, &format!("✓ done in {elapsed:.2?}"))
+                );
                 if let Some(recorder) = &recorder {
                     eprintln!("  run record: {}", recorder.destination().display());
                 }
@@ -1538,11 +1605,15 @@ fn run_file(
                     "event": "finished",
                     "status": "failed",
                     "durationMs": start.elapsed().as_millis(),
+                    "staleCache": bl_runtime::apis::stale_api_records(),
                 }));
             } else {
                 bl_runtime::builtins::flush_trailing_newline();
                 bl_runtime::builtins::set_output_sink(None);
-                eprintln!("{}", e.format_with_source(&source));
+                eprintln!("{}", term::style_error(&e.format_with_source(&source)));
+                if let Some(summary) = bl_runtime::apis::stale_api_summary() {
+                    eprintln!("{} {summary}", term::warning_label());
+                }
             }
             let formatted_error = e.format_with_source(&source);
             if let Some(recorder) = &recorder {
@@ -1695,9 +1766,13 @@ fn run_tests(files: &[String], structured_events: bool) {
                     "message": outcome.message,
                 }));
             } else if outcome.passed {
-                println!("  \x1b[32mok\x1b[0m   {label} ({} ms)", outcome.duration_ms);
+                println!(
+                    "  {}   {label} ({} ms)",
+                    term::out(term::GREEN, "ok"),
+                    outcome.duration_ms
+                );
             } else {
-                println!("  \x1b[31mFAIL\x1b[0m {label}");
+                println!("  {} {label}", term::out(term::RED, "FAIL"));
                 if let Some(message) = &outcome.message {
                     println!("       {message}");
                 }
@@ -1728,8 +1803,65 @@ fn run_tests(files: &[String], structured_events: bool) {
     }
 }
 
+/// `bl doctor`: a live line on stderr while the checks run, then the report,
+/// coloured on a terminal and plain in a pipe.
+fn run_doctor() {
+    use bl_runtime::capabilities::{doctor_report_with, DoctorStyle, ProbeProgress};
+    use std::io::Write;
+    let live = term::live_progress();
+    let style = if term::stdout_color() {
+        DoctorStyle::terminal()
+    } else {
+        DoctorStyle::plain()
+    };
+    let progress = |progress: &ProbeProgress| {
+        if !live {
+            return;
+        }
+        let mut line = format!(
+            "Checking your setup: {} of {} done",
+            progress.done, progress.total
+        );
+        if !progress.waiting.is_empty() {
+            let shown: Vec<&str> = progress
+                .waiting
+                .iter()
+                .take(3)
+                .map(String::as_str)
+                .collect();
+            line.push_str(&format!(", waiting on {}", shown.join(", ")));
+            if progress.waiting.len() > shown.len() {
+                line.push_str(&format!(
+                    " and {} more",
+                    progress.waiting.len() - shown.len()
+                ));
+            }
+        }
+        // One line, rewritten in place; cut to fit a narrow terminal.
+        let line: String = line.chars().take(110).collect();
+        let mut err = std::io::stderr().lock();
+        let _ = write!(err, "\r\x1b[2K{}", term::err(term::DIM, &line));
+        let _ = err.flush();
+    };
+    let report = doctor_report_with(style, &progress);
+    if live {
+        eprint!("\r\x1b[2K");
+    }
+    print!("{report}");
+}
+
+/// The 1-based line a byte offset falls on.
+fn line_of(source: &str, offset: usize) -> usize {
+    source.as_bytes()[..offset.min(source.len())]
+        .iter()
+        .filter(|&&byte| byte == b'\n')
+        .count()
+        + 1
+}
+
 fn check_files(files: &[String]) {
     let mut failures = 0usize;
+    let resolver = bl_runtime::resolve::ImportResolver::new();
     for path in files {
         let source = match std::fs::read_to_string(path) {
             Ok(source) => source,
@@ -1742,7 +1874,10 @@ fn check_files(files: &[String]) {
         let tokens = match bl_lexer::Lexer::new(&source).tokenize() {
             Ok(tokens) => tokens,
             Err(error) => {
-                eprintln!("{path}:\n{}", error.format_with_source(&source));
+                eprintln!(
+                    "{path}:\n{}",
+                    term::style_error(&error.format_with_source(&source))
+                );
                 failures += 1;
                 continue;
             }
@@ -1750,7 +1885,10 @@ fn check_files(files: &[String]) {
         let parsed = match bl_parser::Parser::new(tokens).parse() {
             Ok(parsed) => parsed,
             Err(error) => {
-                eprintln!("{path}:\n{}", error.format_with_source(&source));
+                eprintln!(
+                    "{path}:\n{}",
+                    term::style_error(&error.format_with_source(&source))
+                );
                 failures += 1;
                 continue;
             }
@@ -1758,24 +1896,68 @@ fn check_files(files: &[String]) {
         if parsed.has_errors() {
             eprintln!(
                 "{path}:\n{}",
-                parsed
-                    .errors
-                    .iter()
-                    .map(|error| error.format_with_source(&source))
-                    .collect::<Vec<_>>()
-                    .join("\n")
+                term::style_error(
+                    &parsed
+                        .errors
+                        .iter()
+                        .map(|error| error.format_with_source(&source))
+                        .collect::<Vec<_>>()
+                        .join("\n")
+                )
             );
             failures += 1;
             continue;
         }
         // Warnings, not failures: the file is valid and runs.
         for warning in bl_parser::lint::discarded_result_lines(&source) {
-            eprintln!("{path}: warning: {warning}");
+            eprintln!(
+                "{path}: {}",
+                term::err(term::YELLOW, &format!("warning: {warning}"))
+            );
+        }
+        let file = std::path::Path::new(path);
+        let exports = |import_path: &str| resolver.exports(import_path, Some(file));
+        let findings = bl_runtime::resolve::check_names(&parsed.program, &exports);
+        let mut file_failed = false;
+        for finding in findings {
+            match finding.severity {
+                bl_runtime::resolve::Severity::Error => {
+                    let kind = match finding.kind {
+                        bl_runtime::resolve::Kind::Name => bl_core::error::ErrorKind::NameError,
+                        bl_runtime::resolve::Kind::Arguments => {
+                            bl_core::error::ErrorKind::ArityError
+                        }
+                    };
+                    let error = bl_core::error::BioLangError::new(
+                        kind,
+                        finding.message,
+                        Some(finding.span),
+                    );
+                    eprintln!(
+                        "{path}:\n{}",
+                        term::style_error(&error.format_with_source(&source))
+                    );
+                    file_failed = true;
+                }
+                bl_runtime::resolve::Severity::Warning => {
+                    let line = line_of(&source, finding.span.start);
+                    eprintln!(
+                        "{path}: {}",
+                        term::err(
+                            term::YELLOW,
+                            &format!("warning: line {line}: {}", finding.message)
+                        )
+                    );
+                }
+            }
+        }
+        if file_failed {
+            failures += 1;
         }
     }
     if failures > 0 {
         eprintln!(
-            "{failures} of {} BioLang file{} failed syntax validation",
+            "{failures} of {} BioLang file{} failed checking",
             files.len(),
             if files.len() == 1 { "" } else { "s" }
         );

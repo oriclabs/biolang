@@ -36,6 +36,7 @@ pub fn is_viz_builtin(name: &str) -> bool {
 }
 
 pub fn call_viz_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
+    check_text_plot_options(name, &args)?;
     match name {
         "sparkline" => builtin_sparkline(args),
         "bar_chart" => builtin_bar_chart(args),
@@ -48,6 +49,74 @@ pub fn call_viz_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         _ => Err(BioLangError::runtime(
             ErrorKind::NameError,
             format!("unknown viz builtin '{name}'"),
+            None,
+        )),
+    }
+}
+
+/// Where each text plot takes its options, the options it reads, and the
+/// formats it draws. Every one takes `format`, as the other plots do.
+fn text_plot_options(
+    name: &str,
+) -> Option<(usize, &'static [&'static str], &'static [&'static str])> {
+    const ASCII: &[&str] = &["ascii"];
+    const BOTH: &[&str] = &["ascii", "svg"];
+    Some(match name {
+        "bar_chart" => (
+            1,
+            &["format", "width", "sort", "limit", "label", "value"],
+            ASCII,
+        ),
+        "boxplot" => (1, &["format", "width"], ASCII),
+        "heatmap_ascii" => (1, &["format", "chars", "label"], ASCII),
+        "coverage" => (1, &["format", "width", "chrom"], ASCII),
+        "dotplot" => (
+            2,
+            &["format", "window", "threshold", "width", "height"],
+            BOTH,
+        ),
+        "alignment_view" => (
+            1,
+            &["format", "width", "max_lanes", "region", "height"],
+            BOTH,
+        ),
+        "quality_plot" => (1, &["format", "width", "height"], BOTH),
+        _ => return None,
+    })
+}
+
+/// An option a text plot does not read is an error that lists the ones it
+/// does. It was ignored, so a misspelt `widht`, or a `title` the plot never
+/// draws, gave the plot as if it had not been written. A format the plot
+/// does not draw, svg for an ascii-only plot included, drew ascii.
+fn check_text_plot_options(name: &str, args: &[Value]) -> Result<()> {
+    let Some((at, known, formats)) = text_plot_options(name) else {
+        return Ok(());
+    };
+    let Some(Value::Record(opts)) = args.get(at) else {
+        return Ok(());
+    };
+    if let Some(unknown) = opts.keys().find(|key| !known.contains(&key.as_str())) {
+        return Err(BioLangError::type_error(
+            format!(
+                "{name}() has no option '{unknown}'; its options are {}",
+                known.join(", ")
+            ),
+            None,
+        ));
+    }
+    match opts.get("format") {
+        None => Ok(()),
+        Some(Value::Str(format)) if formats.contains(&format.as_str()) => Ok(()),
+        Some(other) => Err(BioLangError::type_error(
+            format!(
+                "{name}() draws format {}, not {other}",
+                formats
+                    .iter()
+                    .map(|f| format!("\"{f}\""))
+                    .collect::<Vec<_>>()
+                    .join(" or ")
+            ),
             None,
         )),
     }
@@ -195,58 +264,30 @@ fn builtin_bar_chart(args: Vec<Value>) -> Result<Value> {
                 })
                 .collect::<Result<Vec<_>>>()?
         }
-        Value::List(items) => {
-            // List of Records with label/value-like fields (e.g., from head() on a kmer stream)
+        // A list of numbers draws a bar for each, labelled by its index. It
+        // drew nothing.
+        Value::List(items)
+            if items
+                .iter()
+                .all(|item| matches!(item, Value::Int(_) | Value::Float(_) | Value::Nil)) =>
+        {
             items
                 .iter()
-                .filter_map(|item| {
-                    if let Value::Record(rec) = item {
-                        // Try common label/value field patterns
-                        let label = rec
-                            .get("kmer")
-                            .or_else(|| rec.get("name"))
-                            .or_else(|| rec.get("label"))
-                            .or_else(|| rec.get("key"))
-                            .or_else(|| rec.get("id"));
-                        let value = rec
-                            .get("count")
-                            .or_else(|| rec.get("value"))
-                            .or_else(|| rec.get("score"))
-                            .or_else(|| rec.get("n"));
-                        match (label, value) {
-                            (Some(l), Some(v)) => {
-                                Some(plotted_number(v, "bar_chart").map(|n| (format!("{l}"), n)))
-                            }
-                            _ => None,
-                        }
-                    } else {
-                        None
-                    }
-                })
+                .enumerate()
+                .map(|(i, item)| Ok((i.to_string(), plotted_number(item, "bar_chart")?)))
                 .collect::<Result<Vec<_>>>()?
         }
+        // A list of records, such as head() of a k-mer stream.
+        Value::List(items) => items
+            .iter()
+            .map(|item| record_bar(item, &opts))
+            .collect::<Result<Vec<_>>>()?,
         Value::Stream(s) => {
             // Consume up to `limit` items from the stream
             let mut entries = Vec::new();
             for _ in 0..limit {
-                match s.next() {
-                    Some(Value::Record(rec)) => {
-                        let label = rec
-                            .get("kmer")
-                            .or_else(|| rec.get("name"))
-                            .or_else(|| rec.get("label"))
-                            .or_else(|| rec.get("key"))
-                            .or_else(|| rec.get("id"));
-                        let value = rec
-                            .get("count")
-                            .or_else(|| rec.get("value"))
-                            .or_else(|| rec.get("score"))
-                            .or_else(|| rec.get("n"));
-                        if let (Some(l), Some(v)) = (label, value) {
-                            entries.push((format!("{l}"), plotted_number(v, "bar_chart")?));
-                        }
-                    }
-                    Some(_) => {}
+                match s.next_checked()? {
+                    Some(item) => entries.push(record_bar(&item, &opts)?),
                     None => break,
                 }
             }
@@ -291,6 +332,58 @@ fn builtin_bar_chart(args: Vec<Value>) -> Result<Value> {
     }
     write_output(&out);
     Ok(Value::Nil)
+}
+
+/// The label and value of the bar a record draws. The `label` and `value`
+/// options name the fields; otherwise the usual names are tried, then the
+/// first text field and the first number, so `{category, count}` draws as it
+/// reads. A record with nothing to draw is an error naming its fields: it was
+/// skipped, which drew a chart without it, or nothing at all.
+fn record_bar(item: &Value, opts: &RecordMap) -> Result<(String, f64)> {
+    let Value::Record(rec) = item else {
+        return Err(BioLangError::type_error(
+            format!(
+                "bar_chart() draws a list of records, got {}",
+                item.type_of()
+            ),
+            None,
+        ));
+    };
+    let fields = || {
+        rec.keys()
+            .map(String::as_str)
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let missing = |what: &str, option: &str| {
+        BioLangError::type_error(
+            format!(
+                "bar_chart(): a record has no {what} (its fields: {}); name one with {{{option}: \"field\"}}",
+                fields()
+            ),
+            None,
+        )
+    };
+    let field = |option: &str, usual: &[&str], fits: fn(&Value) -> bool| match opts.get(option) {
+        Some(Value::Str(name)) => rec.get(name.as_str()),
+        _ => usual
+            .iter()
+            .find_map(|key| rec.get(*key))
+            .or_else(|| rec.values().find(|value| fits(value))),
+    };
+    let value = field("value", &["count", "value", "score", "n"], |v| {
+        matches!(v, Value::Int(_) | Value::Float(_))
+    })
+    .ok_or_else(|| missing("number to draw", "value"))?;
+    let label = field("label", &["kmer", "name", "label", "key", "id"], |v| {
+        matches!(v, Value::Str(_))
+    })
+    .ok_or_else(|| missing("text to label its bar", "label"))?;
+    let label = match label {
+        Value::Str(s) => s.clone(),
+        other => format!("{other}"),
+    };
+    Ok((label, plotted_number(value, "bar_chart")?))
 }
 
 // ── 3. boxplot ──────────────────────────────────────────────────
@@ -440,24 +533,7 @@ fn builtin_heatmap_ascii(args: Vec<Value>) -> Result<Value> {
     let heat_chars: Vec<char> = get_opt_str(&opts, "chars", " ░▒▓█").chars().collect();
 
     let (row_names, col_names, data) = match &args[0] {
-        Value::Table(table) => {
-            let mut data: Vec<Vec<f64>> = Vec::new();
-            let row_names: Vec<String> = (0..table.num_rows()).map(|i| format!("row{i}")).collect();
-            let col_names: Vec<String> = table.columns.clone();
-            for col in &table.columns {
-                data.push(extract_table_col(table, col)?);
-            }
-            // Transpose so data[row][col]
-            let nrows = table.num_rows();
-            let ncols = table.num_cols();
-            let mut transposed = vec![vec![0.0; ncols]; nrows];
-            for c in 0..ncols {
-                for r in 0..nrows {
-                    transposed[r][c] = data[c][r];
-                }
-            }
-            (row_names, col_names, transposed)
-        }
+        Value::Table(table) => heatmap_table(table, &opts)?,
         Value::Matrix(m) => {
             let row_names: Vec<String> = m
                 .row_names
@@ -554,6 +630,83 @@ fn builtin_heatmap_ascii(args: Vec<Value>) -> Result<Value> {
 
     write_output(&out);
     Ok(Value::Nil)
+}
+
+/// The row labels, column names and cells of a table drawn as a heatmap.
+///
+/// A text column labels the rows (the `label` option names one), as a gene
+/// column does in an expression table. It was drawn as a column of blank
+/// cells, and the rows were labelled row0, row1 and so on. A second text
+/// column is an error: it has no cells to draw.
+fn heatmap_table(
+    table: &bl_core::value::Table,
+    opts: &RecordMap,
+) -> Result<(Vec<String>, Vec<String>, Vec<Vec<f64>>)> {
+    let is_text = |ci: usize| {
+        table
+            .rows
+            .iter()
+            .any(|row| matches!(&row[ci], Value::Str(s) if s.trim().parse::<f64>().is_err()))
+    };
+    let text_columns: Vec<usize> = (0..table.num_cols()).filter(|&ci| is_text(ci)).collect();
+    let label = match opts.get("label") {
+        Some(Value::Str(name)) => Some(table.col_index(name).ok_or_else(|| {
+            BioLangError::type_error(
+                format!("heatmap_ascii(): there is no column '{name}' to label the rows"),
+                None,
+            )
+        })?),
+        Some(other) => {
+            return Err(BioLangError::type_error(
+                format!(
+                    "heatmap_ascii(): label names a column, got {}",
+                    other.type_of()
+                ),
+                None,
+            ))
+        }
+        None => text_columns.first().copied(),
+    };
+    if let Some(&ci) = text_columns.iter().find(|&&ci| Some(ci) != label) {
+        return Err(BioLangError::type_error(
+            format!(
+                "heatmap_ascii(): column '{}' is text, and only one column labels the rows; select() the columns to draw",
+                table.columns[ci]
+            ),
+            None,
+        ));
+    }
+    let row_names: Vec<String> = match label {
+        Some(ci) => table
+            .rows
+            .iter()
+            .map(|row| match &row[ci] {
+                Value::Str(s) => s.clone(),
+                other => format!("{other}"),
+            })
+            .collect(),
+        None => (0..table.num_rows()).map(|i| format!("row{i}")).collect(),
+    };
+    let cells: Vec<usize> = (0..table.num_cols())
+        .filter(|&ci| Some(ci) != label)
+        .collect();
+    let col_names = cells.iter().map(|&ci| table.columns[ci].clone()).collect();
+    let data = table
+        .rows
+        .iter()
+        .map(|row| {
+            cells
+                .iter()
+                .map(|&ci| match &row[ci] {
+                    Value::Int(n) => *n as f64,
+                    Value::Float(f) => *f,
+                    Value::Str(s) => s.trim().parse::<f64>().unwrap_or(f64::NAN),
+                    _ => f64::NAN,
+                })
+                .collect()
+        })
+        .collect();
+    Ok((row_names, col_names, data))
 }
 
 // ── 5. coverage ─────────────────────────────────────────────────

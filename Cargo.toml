@@ -21,10 +21,13 @@ members = [
     "crates/bl-refs",
     "crates/bl-wasm",
     "crates/bl-convert",
+    "crates/bl-embed",
+    "crates/bl-ffi",
+    "crates/bl-py",
 ]
 
 [workspace.package]
-version = "1.8.0"
+version = "1.9.0"
 edition = "2021"
 license = "MIT"
 authors = ["Raj Bandi <raj@oriclabs.com>"]

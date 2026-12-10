@@ -423,3 +423,60 @@ fn test_unknown_enrich_builtin() {
     let r = call_enrich_builtin("nonexistent", vec![]);
     assert!(r.is_err());
 }
+
+// ── ora p-values against R ──────────────────────────────────────
+
+/// ora() p-values are the hypergeometric upper tail P(X >= overlap), as R's
+/// phyper(overlap - 1, set_size, background - set_size, n_query,
+/// lower.tail = FALSE) gives them.
+#[test]
+fn ora_p_values_match_r_phyper() {
+    // (set size, query size, background, overlap, R's p-value)
+    let cases = [
+        (2, 7, 12, 1, 0.848484848484849),
+        (6, 40, 500, 4, 0.000472728295802612),
+        (15, 50, 1000, 2, 0.170126927918227),
+    ];
+    for (set_size, n_query, background, overlap, expected) in cases {
+        let set: Vec<String> = (0..set_size).map(|i| format!("S{i}")).collect();
+        let mut query: Vec<String> = set[..overlap].to_vec();
+        query.extend((0..n_query - overlap).map(|i| format!("Q{i}")));
+        let query: Vec<&str> = query.iter().map(String::as_str).collect();
+        let set: Vec<&str> = set.iter().map(String::as_str).collect();
+        let result = call_enrich_builtin(
+            "ora",
+            vec![
+                gene_list(&query),
+                gene_sets(vec![("SET", set)]),
+                Value::Int(background),
+            ],
+        )
+        .unwrap();
+        let Value::Table(t) = result else {
+            panic!("ora() should return a Table")
+        };
+        let p = match &t.rows[0][t.col_index("p_value").unwrap()] {
+            Value::Float(p) => *p,
+            other => panic!("{other:?}"),
+        };
+        assert!(
+            (p - expected).abs() <= 1e-10 * expected.max(1e-300),
+            "set {set_size}, query {n_query}, background {background}, overlap {overlap}: {p} vs R {expected}"
+        );
+    }
+}
+
+#[test]
+fn ora_refuses_a_background_smaller_than_a_gene_set() {
+    let err = call_enrich_builtin(
+        "ora",
+        vec![
+            gene_list(&["A"]),
+            gene_sets(vec![("BIG", vec!["A", "B", "C", "D"])]),
+            Value::Int(3),
+        ],
+    )
+    .unwrap_err();
+    assert!(err.message.contains("background size 3"), "{}", err.message);
+    assert!(err.message.contains("BIG"), "{}", err.message);
+}

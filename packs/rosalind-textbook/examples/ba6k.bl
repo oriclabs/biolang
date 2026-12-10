@@ -54,7 +54,7 @@ for edge in broken {
             if contains(keys(visited), str(next_node)) { walking = false } else { node = next_node }
         }
         let blocks = cycle |> map(|tail|
-            if tail % 2 == 1 then (tail + 1) / 2 else 0 - tail / 2)
+            if tail % 2 == 1 then idiv(tail + 1, 2) else 0 - idiv(tail, 2))
         # Circular, so rotate to the lowest-numbered block for a stable listing.
         let lowest = blocks |> map(|b| abs(b)) |> min()
         let at = (range(0, len(blocks)) |> filter(|i| abs(blocks[i]) == lowest))[0]

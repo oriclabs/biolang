@@ -33,7 +33,7 @@ pub mod uniprot;
 pub use biocontainers::BioContainersClient;
 pub use biomart::BioMartClient;
 pub use cbioportal::CbioPortalClient;
-pub use client::BaseClient;
+pub use client::{describe_age, stale_uses_so_far, take_stale_uses, BaseClient, StaleUse};
 pub use clinvar::ClinVarClient;
 pub use cosmic::CosmicClient;
 pub use ensembl::EnsemblClient;

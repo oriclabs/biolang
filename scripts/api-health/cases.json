@@ -352,5 +352,17 @@
   {
     "name": "paper_score",
     "call": "paper_score(\"17284678\")"
+  },
+  {
+    "name": "ncbi_search_refused",
+    "call": "ncbi_search(\"nosuchdb\", \"BRCA1\", 1)",
+    "expectError": "Invalid db name",
+    "expects": "NCBI's refusal of a bad database name is reported as an error, not as an empty result"
+  },
+  {
+    "name": "pdb_search_no_hits",
+    "call": "pdb_search(\"zzqqxx no such structure anywhere\")",
+    "check": "len(r) == 0",
+    "expects": "a search with no hits returns an empty list, not an error"
   }
 ]

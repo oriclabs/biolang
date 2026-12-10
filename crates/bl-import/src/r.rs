@@ -226,7 +226,7 @@ fn build_call_maps() -> Vec<CallMap> {
         ),
         CallMap::new(
             r"\bRead10X_h5\(([^,)]+)[^)]*\)",
-            "read_10x_h5($1)  # TODO: returns sparse matrix",
+            "read_10x_h5($1)  # a record: the counts are .matrix, cells by genes",
         ),
         // CreateSeuratObject — produces an scRNA object; nearest BioLang equiv is sc.setup()
         CallMap::new(
@@ -1325,7 +1325,72 @@ fn leading_spaces(line: &str) -> usize {
     count
 }
 
+/// lme4/lmerTest model calls as lmer()/glmer() with the formula as text. A
+/// BioLang `~` formula cannot hold a random term's `( | )`, and the formula's
+/// own parentheses and commas would be taken apart by the general rules, so
+/// each converted call is returned separately and the expression holds a
+/// placeholder for it.
+fn take_mixed_models(expr: &str) -> (String, Vec<String>) {
+    const FORMULA: &str = r"((?:[^(),]|\((?:[^()]|\([^()]*\))*\))+?)";
+    const DATA: &str = r"([A-Za-z_.][\w.]*)";
+    const FAMILY: &str = r#""?(binomial|poisson)"?(?:\s*\([^()]*\))?"#;
+    static LMER: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(&format!(
+            r"\b(?:lme4::|lmerTest::)?lmer\(\s*{FORMULA}\s*,\s*(?:data\s*=\s*)?{DATA}\s*(?:,\s*REML\s*=\s*(TRUE|FALSE|T|F)\s*)?\)"
+        ))
+        .unwrap()
+    });
+    static GLMER_DATA_FIRST: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(&format!(
+            r"\b(?:lme4::)?glmer\(\s*{FORMULA}\s*,\s*(?:data\s*=\s*)?{DATA}\s*,\s*family\s*=\s*{FAMILY}\s*\)"
+        ))
+        .unwrap()
+    });
+    static GLMER_FAMILY_FIRST: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(&format!(
+            r"\b(?:lme4::)?glmer\(\s*{FORMULA}\s*,\s*family\s*=\s*{FAMILY}\s*,\s*data\s*=\s*{DATA}\s*\)"
+        ))
+        .unwrap()
+    });
+    let mut saved = Vec::new();
+    let mut keep = |text: String, saved: &mut Vec<String>| {
+        saved.push(text);
+        format!("__BL_MIXED_{}__", saved.len() - 1)
+    };
+    let out = LMER
+        .replace_all(expr, |c: &regex::Captures| {
+            let ml = matches!(c.get(3).map(|m| m.as_str()), Some("FALSE" | "F"));
+            let text = format!(
+                "lmer(\"{}\", {}{})",
+                c[1].trim(),
+                &c[2],
+                if ml { ", {reml: false}" } else { "" }
+            );
+            keep(text, &mut saved)
+        })
+        .into_owned();
+    let out = GLMER_DATA_FIRST
+        .replace_all(&out, |c: &regex::Captures| {
+            keep(
+                format!("glmer(\"{}\", {}, \"{}\")", c[1].trim(), &c[2], &c[3]),
+                &mut saved,
+            )
+        })
+        .into_owned();
+    let out = GLMER_FAMILY_FIRST
+        .replace_all(&out, |c: &regex::Captures| {
+            keep(
+                format!("glmer(\"{}\", {}, \"{}\")", c[1].trim(), &c[3], &c[2]),
+                &mut saved,
+            )
+        })
+        .into_owned();
+    (out, saved)
+}
+
 fn transform_r_expr(expr: &str, maps: &[CallMap]) -> String {
+    let (expr, mixed_models) = take_mixed_models(expr);
+    let expr = expr.as_str();
     let mut result = expr
         .replace("TRUE", "true")
         .replace("FALSE", "false")
@@ -1346,6 +1411,9 @@ fn transform_r_expr(expr: &str, maps: &[CallMap]) -> String {
 
     for map in maps {
         result = map.apply(&result);
+    }
+    for (index, call) in mixed_models.iter().enumerate() {
+        result = result.replace(&format!("__BL_MIXED_{index}__"), call);
     }
     result
 }
@@ -1389,6 +1457,7 @@ fn r_package_import(pkg: &str, todos: &mut usize) -> String {
             *todos += 1;
             "# TODO: AnnotationDbi not yet in BioLang — use ncbi_gene(), ensembl_gene() for annotation".to_string()
         }
+        "lme4" | "lmerTest" => "# lme4/lmerTest: lmer() and glmer() are builtins; the formula is text, and lmer() gives Satterthwaite p-values as lmerTest does".to_string(),
         "glmnet" => { *todos += 1; "# TODO: glmnet (lasso/ridge) not yet in BioLang".to_string() }
         "MAST" => "# MAST: single-cell DE — use diff_expr() builtin or import \"differential\" as de".to_string(),
         "monocle3" | "monocle" => "# monocle3: use trajectory builtins + import \"singlecell\" as sc".to_string(),

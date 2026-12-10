@@ -510,7 +510,7 @@ let de = deseq2_de(
   lfc_threshold: 1.0
 )
 
-print(str(de.n_significant) + " DE genes ("
+println(str(de.n_significant) + " DE genes ("
       + str(de.n_up) + " up, " + str(de.n_down) + " down)")
 
 # Read the results back into BioLang for further analysis
@@ -521,7 +521,7 @@ let results = read_tsv(de.results_file)
 # Cross-reference top hits with bio APIs
 results |> take(10) |> each(|r| {
   let gene_info = ncbi_gene(r.gene)
-  print(r.gene + " log2FC=" + str(r.log2FoldChange)
+  println(r.gene + " log2FC=" + str(r.log2FoldChange)
         + " padj=" + str(r.padj)
         + " — " + gene_info.name)
 })
@@ -531,7 +531,7 @@ let norm = deseq2_normalize(
   counts_file: "raw_counts.tsv",
   metadata_file: "sample_metadata.tsv"
 )
-print("Normalized counts: " + norm.normalized_file)
+println("Normalized counts: " + norm.normalized_file)
 ```
 
 ## Writing a TypeScript/Deno Plugin

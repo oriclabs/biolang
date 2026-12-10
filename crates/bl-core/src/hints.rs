@@ -58,6 +58,20 @@ fn index_and_length(message: &str) -> Option<(i64, i64)> {
 ///
 /// Deliberately conservative: a wrong hint sends someone down a blind alley and
 /// costs more than the silence it replaced.
+/// How many edits away a name may be and still be offered as "did you
+/// mean". About a third of the name and at least two, so a swapped pair of
+/// letters (`lne` for `len`) is still caught, but never most of a very short
+/// name: a one-letter name gets no suggestion (every other one-letter name is
+/// one edit away, so `y` used to be offered `r`), and a two-letter name allows
+/// one edit.
+pub fn suggestion_limit(name: &str) -> usize {
+    match name.chars().count() {
+        0 | 1 => 0,
+        2 => 1,
+        n => (n / 3).max(2),
+    }
+}
+
 pub fn suggest(kind: &ErrorKind, message: &str) -> Vec<Hint> {
     let lower = message.to_lowercase();
 
@@ -201,6 +215,15 @@ pub fn suggest(kind: &ErrorKind, message: &str) -> Vec<Hint> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn short_names_get_few_or_no_suggestions() {
+        assert_eq!(suggestion_limit("y"), 0);
+        assert_eq!(suggestion_limit("xs"), 1);
+        assert_eq!(suggestion_limit("lne"), 2);
+        assert_eq!(suggestion_limit("filter"), 2);
+        assert_eq!(suggestion_limit("read_fastq_file"), 5);
+    }
+
     use super::*;
 
     fn texts(kind: ErrorKind, message: &str) -> Vec<String> {

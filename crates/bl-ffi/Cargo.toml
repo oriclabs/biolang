@@ -1,0 +1,24 @@
+[package]
+name = "bl-ffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "The BioLang engine behind a C interface, for SDKs in C#, Dart, Go and other languages that call C"
+
+[lib]
+name = "biolang"
+# cdylib: the shared library the SDKs load. rlib: the crate's own tests.
+# staticlib (iOS) comes with the mobile build.
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = ["native"]
+# Files, network clients, SQLite, Parquet and the rest of the desktop runtime.
+native = ["bl-runtime/native", "bl-embed/native"]
+
+[dependencies]
+bl-core = { workspace = true }
+bl-embed = { path = "../bl-embed", default-features = false }
+bl-runtime = { workspace = true, default-features = false, features = ["zlib"] }
+serde_json = "1"

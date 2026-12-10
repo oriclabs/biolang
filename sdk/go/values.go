@@ -1,0 +1,408 @@
+package biolang
+
+// BioLang values in Go, and the wire format they cross the C interface in
+// (crates/bl-ffi/src/wire.rs describes it).
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"math"
+	"reflect"
+	"strconv"
+	"strings"
+)
+
+// DNA, RNA and Protein are sequences. BioLang checks the letters when it
+// receives one.
+type (
+	DNA     string
+	RNA     string
+	Protein string
+)
+
+// Set is a BioLang set: distinct values, in order.
+type Set struct{ Items []any }
+
+// Tuple is a BioLang tuple.
+type Tuple []any
+
+// Table is a BioLang table: column names and rows of values.
+type Table struct {
+	Columns []string
+	Rows    [][]any
+}
+
+// Column returns one column's values.
+func (t Table) Column(name string) ([]any, bool) {
+	for j, c := range t.Columns {
+		if c == name {
+			values := make([]any, len(t.Rows))
+			for i, row := range t.Rows {
+				values[i] = row[j]
+			}
+			return values, true
+		}
+	}
+	return nil, false
+}
+
+// Records returns the rows as maps.
+func (t Table) Records() []map[string]any {
+	records := make([]map[string]any, len(t.Rows))
+	for i, row := range t.Rows {
+		record := make(map[string]any, len(t.Columns))
+		for j, c := range t.Columns {
+			record[c] = row[j]
+		}
+		records[i] = record
+	}
+	return records
+}
+
+// Matrix is a BioLang matrix of float64s, stored row by row.
+type Matrix struct {
+	NRow, NCol         int
+	Data               []float64
+	RowNames, ColNames []string
+}
+
+// At returns the value at a row and column.
+func (m Matrix) At(row, column int) float64 { return m.Data[row*m.NCol+column] }
+
+// Opaque is a BioLang value with no Go form (a stream, an interval, a
+// function...): its type and how BioLang displays it. It cannot be sent back.
+type Opaque struct{ Type, Text string }
+
+func (o Opaque) String() string { return "<BioLang " + o.Type + "> " + o.Text }
+
+// Error is an error from BioLang. Kind names it: NameError, TypeError,
+// Interrupted, or ArgumentError for a value BioLang cannot take. Output is
+// what the call printed before it failed.
+type Error struct{ Kind, Message, Output string }
+
+// Error gives the kind and the message. A message from Eval already starts
+// with its kind and points into the source, so the kind is not added twice.
+func (e *Error) Error() string {
+	if strings.HasPrefix(e.Message, e.Kind+":") {
+		return e.Message
+	}
+	return e.Kind + ": " + e.Message
+}
+
+const maxDepth = 200
+
+// float is a float64 that JSON writes with a fraction or exponent, so that
+// BioLang reads it as a Float: encoding/json writes 6.0 as 6, an Int.
+type float float64
+
+func (f float) MarshalJSON() ([]byte, error) {
+	text := strconv.FormatFloat(float64(f), 'g', -1, 64)
+	if !strings.ContainsAny(text, ".e") {
+		text += ".0"
+	}
+	return []byte(text), nil
+}
+
+func nonFinite(f float64) map[string]any {
+	switch {
+	case math.IsNaN(f):
+		return map[string]any{"$float": "NaN"}
+	case f > 0:
+		return map[string]any{"$float": "Infinity"}
+	default:
+		return map[string]any{"$float": "-Infinity"}
+	}
+}
+
+func encodeFloat(f float64) any {
+	if math.IsNaN(f) || math.IsInf(f, 0) {
+		return nonFinite(f)
+	}
+	return float(f)
+}
+
+// encodeWire turns a Go value into wire JSON text.
+func encodeWire(value any) (string, error) {
+	tree, err := toWire(value, 0)
+	if err != nil {
+		return "", err
+	}
+	text, err := json.Marshal(tree)
+	return string(text), err
+}
+
+func argumentError(format string, args ...any) error {
+	return &Error{Kind: "ArgumentError", Message: fmt.Sprintf(format, args...)}
+}
+
+func toWire(value any, depth int) (any, error) {
+	if depth > maxDepth {
+		return nil, argumentError("the value nests more than %d deep; does a slice or map contain itself?", maxDepth)
+	}
+	next := depth + 1
+	list := func(items []any) ([]any, error) {
+		out := make([]any, len(items))
+		for i, item := range items {
+			w, err := toWire(item, next)
+			if err != nil {
+				return nil, err
+			}
+			out[i] = w
+		}
+		return out, nil
+	}
+	switch v := value.(type) {
+	case nil:
+		return nil, nil
+	case bool, string:
+		return v, nil
+	case float64:
+		return encodeFloat(v), nil
+	case float32:
+		return encodeFloat(float64(v)), nil
+	case DNA:
+		return map[string]any{"$dna": string(v)}, nil
+	case RNA:
+		return map[string]any{"$rna": string(v)}, nil
+	case Protein:
+		return map[string]any{"$protein": string(v)}, nil
+	case Set:
+		items, err := list(v.Items)
+		return map[string]any{"$set": items}, err
+	case Tuple:
+		items, err := list(v)
+		return map[string]any{"$tuple": items}, err
+	case Table:
+		rows := make([]any, len(v.Rows))
+		for i, row := range v.Rows {
+			if len(row) != len(v.Columns) {
+				return nil, argumentError("table row %d has %d values for %d columns", i, len(row), len(v.Columns))
+			}
+			cells, err := list(row)
+			if err != nil {
+				return nil, err
+			}
+			rows[i] = cells
+		}
+		columns := v.Columns
+		if columns == nil {
+			columns = []string{}
+		}
+		return map[string]any{"$table": map[string]any{"columns": columns, "rows": rows}}, nil
+	case Matrix:
+		if len(v.Data) != v.NRow*v.NCol {
+			return nil, argumentError("%d values do not fill %d x %d", len(v.Data), v.NRow, v.NCol)
+		}
+		data := make([]any, len(v.Data))
+		for i, x := range v.Data {
+			data[i] = encodeFloat(x)
+		}
+		body := map[string]any{"nrow": v.NRow, "ncol": v.NCol, "data": data}
+		if v.RowNames != nil {
+			body["row_names"] = v.RowNames
+		}
+		if v.ColNames != nil {
+			body["col_names"] = v.ColNames
+		}
+		return map[string]any{"$matrix": body}, nil
+	case Opaque:
+		return nil, argumentError("a %s came out of BioLang without a Go form and cannot be sent back", v.Type)
+	}
+	// Other numbers, slices and maps, by kind.
+	r := reflect.ValueOf(value)
+	switch r.Kind() {
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		return r.Int(), nil
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+		if r.Uint() > math.MaxInt64 {
+			return nil, argumentError("%d is too large for a BioLang Int (64 bits)", r.Uint())
+		}
+		return int64(r.Uint()), nil
+	case reflect.Float32, reflect.Float64:
+		return encodeFloat(r.Float()), nil
+	case reflect.Slice, reflect.Array:
+		if r.Kind() == reflect.Slice && r.IsNil() {
+			return []any{}, nil
+		}
+		items := make([]any, r.Len())
+		for i := range items {
+			items[i] = r.Index(i).Interface()
+		}
+		return list(items)
+	case reflect.Map:
+		if r.Type().Key().Kind() != reflect.String {
+			return nil, argumentError("a record's keys are strings; this map's keys are %s", r.Type().Key())
+		}
+		fields := make(map[string]any, r.Len())
+		tagged := false
+		for _, key := range r.MapKeys() {
+			w, err := toWire(r.MapIndex(key).Interface(), next)
+			if err != nil {
+				return nil, err
+			}
+			name := key.String()
+			tagged = tagged || strings.HasPrefix(name, "$")
+			fields[name] = w
+		}
+		if tagged {
+			return map[string]any{"$record": fields}, nil
+		}
+		return fields, nil
+	case reflect.Pointer, reflect.Interface:
+		if r.IsNil() {
+			return nil, nil
+		}
+		return toWire(r.Elem().Interface(), next)
+	}
+	return nil, argumentError("BioLang has no value for a Go %T", value)
+}
+
+// decodeWire turns wire JSON text into a Go value.
+func decodeWire(text []byte) (any, error) {
+	decoder := json.NewDecoder(bytes.NewReader(text))
+	decoder.UseNumber()
+	var tree any
+	if err := decoder.Decode(&tree); err != nil {
+		return nil, err
+	}
+	return fromWire(tree)
+}
+
+func number(n json.Number) (any, error) {
+	if strings.ContainsAny(string(n), ".eE") {
+		return n.Float64()
+	}
+	return n.Int64()
+}
+
+func fromWire(tree any) (any, error) {
+	switch v := tree.(type) {
+	case json.Number:
+		return number(v)
+	case []any:
+		out := make([]any, len(v))
+		for i, item := range v {
+			d, err := fromWire(item)
+			if err != nil {
+				return nil, err
+			}
+			out[i] = d
+		}
+		return out, nil
+	case map[string]any:
+		tag := ""
+		for key := range v {
+			if strings.HasPrefix(key, "$") {
+				tag = key
+			}
+		}
+		if tag == "" {
+			return fields(v)
+		}
+		if len(v) != 1 {
+			return nil, fmt.Errorf("a wire tag object has one key; got %d", len(v))
+		}
+		return tagged(tag, v[tag])
+	}
+	return tree, nil
+}
+
+func fields(object map[string]any) (map[string]any, error) {
+	out := make(map[string]any, len(object))
+	for key, field := range object {
+		d, err := fromWire(field)
+		if err != nil {
+			return nil, err
+		}
+		out[key] = d
+	}
+	return out, nil
+}
+
+func strs(v any) []string {
+	items, _ := v.([]any)
+	if items == nil {
+		return nil
+	}
+	out := make([]string, len(items))
+	for i, item := range items {
+		out[i], _ = item.(string)
+	}
+	return out
+}
+
+func tagged(tag string, body any) (any, error) {
+	text, _ := body.(string)
+	switch tag {
+	case "$float":
+		switch text {
+		case "NaN":
+			return math.NaN(), nil
+		case "Infinity":
+			return math.Inf(1), nil
+		case "-Infinity":
+			return math.Inf(-1), nil
+		}
+		return nil, fmt.Errorf("unknown $float %v", body)
+	case "$dna":
+		return DNA(text), nil
+	case "$rna":
+		return RNA(text), nil
+	case "$protein":
+		return Protein(text), nil
+	case "$set", "$tuple":
+		items, err := fromWire(body)
+		if err != nil {
+			return nil, err
+		}
+		list, _ := items.([]any)
+		if tag == "$set" {
+			return Set{Items: list}, nil
+		}
+		return Tuple(list), nil
+	case "$map", "$record":
+		object, _ := body.(map[string]any)
+		return fields(object)
+	case "$table":
+		object, _ := body.(map[string]any)
+		rows, _ := object["rows"].([]any)
+		table := Table{Columns: strs(object["columns"]), Rows: make([][]any, len(rows))}
+		for i, row := range rows {
+			cells, err := fromWire(row)
+			if err != nil {
+				return nil, err
+			}
+			table.Rows[i], _ = cells.([]any)
+		}
+		return table, nil
+	case "$matrix":
+		object, _ := body.(map[string]any)
+		size := func(key string) int {
+			n, _ := object[key].(json.Number).Int64()
+			return int(n)
+		}
+		data, _ := object["data"].([]any)
+		matrix := Matrix{NRow: size("nrow"), NCol: size("ncol"), Data: make([]float64, len(data)),
+			RowNames: strs(object["row_names"]), ColNames: strs(object["col_names"])}
+		for i, x := range data {
+			d, err := fromWire(x)
+			if err != nil {
+				return nil, err
+			}
+			switch n := d.(type) {
+			case float64:
+				matrix.Data[i] = n
+			case int64:
+				matrix.Data[i] = float64(n)
+			}
+		}
+		return matrix, nil
+	case "$opaque":
+		object, _ := body.(map[string]any)
+		kind, _ := object["type"].(string)
+		shown, _ := object["text"].(string)
+		return Opaque{Type: kind, Text: shown}, nil
+	}
+	return nil, fmt.Errorf("unknown wire tag %s", tag)
+}

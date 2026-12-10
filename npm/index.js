@@ -45,6 +45,17 @@ function createBridge(options) {
         return "ERROR:" + String(error?.message ?? error);
       }
     },
+    // Binary files (.sav, .dta, .xlsx, .pzfx) from the local disk.
+    syncBytes(url) {
+      if (/^https?:\/\//.test(url)) {
+        return "ERROR:binary files are read from disk; download '" + url + "' first";
+      }
+      try {
+        return new Uint8Array(fs.readFileSync(path.resolve(cwd, url)));
+      } catch (error) {
+        return "ERROR:" + String(error?.message ?? error);
+      }
+    },
   };
   return () => { globalThis.__blFetch = bridge; };
 }
@@ -58,13 +69,15 @@ export class BioLang extends BioLangSession {
    * @param {{ cwd?: string, network?: boolean }} [options]
    *   cwd      base directory for relative paths (default: process.cwd())
    *   network  allow http(s) reads (default: true)
+   *   onOutput receives what BioLang prints during evalValue, callValue
+   *            and direct calls (default: written to stdout)
    */
   static async create(options = {}) {
     const activateBridge = createBridge(options);
     activateBridge();
     const wasm = await import("./pkg-node/bl_wasm.js");
     wasm.init();
-    return new BioLang(wasm, new wasm.WasmSession(), activateBridge);
+    return new BioLang(wasm, new wasm.WasmSession(), activateBridge, options);
   }
 }
 

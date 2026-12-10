@@ -1,0 +1,100 @@
+name: Correctness through the SDKs
+
+# The correctness tasks (benchmarks/correctness) with BioLang reached from
+# each SDK, compared with references that use no BioLang: Python with the
+# biolang package against BioPython, R with the biolang package against
+# Bioconductor, and C#, Go and Dart running the BioLang task scripts against
+# the Python references. Then the one-liner cases, through `bl` and through
+# the Python and R packages.
+#
+# Installing Bioconductor takes several minutes, so this runs when the SDKs,
+# the C interface or the suite change, and by hand, not on every change.
+
+# Installs Bioconductor and runs every task through every SDK: for a release
+# (a v* tag) or a run started by hand, not every pull request. SDK conformance
+# in ci.yml still checks the SDKs on each pull request.
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+concurrency:
+  group: correctness-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  BIOLANG_NO_UPDATE_CHECK: "1"
+
+jobs:
+  sdks:
+    name: Correctness through the SDKs
+    runs-on: ubuntu-latest
+    env:
+      BIOLANG_LIBRARY: ${{ github.workspace }}/target/debug/libbiolang.so
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - uses: dart-lang/setup-dart@v1
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+
+      - name: Data
+        run: python benchmarks/generate_data.py
+
+      - name: The C library and bl
+        run: cargo build -p bl-ffi -p bl-cli
+
+      - name: Python with BioPython and the biolang package
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          . "$RUNNER_TEMP/venv/bin/activate"
+          pip install "maturin>=1.7,<2" biopython numpy pandas
+          cd crates/bl-py && maturin develop
+
+      - name: R with Bioconductor and the biolang package
+        env:
+          BIOLANG_PROFILE: dev
+          BIOLANG_TARGET_DIR: ${{ github.workspace }}/target
+        run: |
+          Rscript -e 'install.packages(c("jsonlite", "BiocManager"))'
+          Rscript -e 'BiocManager::install(c("Biostrings", "GenomicRanges", "pwalign"), ask = FALSE, update = FALSE)'
+          R CMD INSTALL crates/bl-r
+
+      - name: The tasks through every SDK
+        run: |
+          python benchmarks/correctness/validate_sdks.py \
+            --python "$RUNNER_TEMP/venv/bin/python" \
+            --md benchmarks/correctness/results/sdks.md \
+            --json benchmarks/correctness/results/sdks.json
+
+      - name: The one-liners through bl and the Python and R packages
+        run: |
+          "$RUNNER_TEMP/venv/bin/python" benchmarks/correctness/oneliners/run_oneliners.py \
+            --bl target/debug/bl --python "$RUNNER_TEMP/venv/bin/python" --sdk python,r \
+            --md benchmarks/correctness/results/oneliners.md \
+            --json benchmarks/correctness/results/oneliners.json
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: correctness-results
+          path: |
+            benchmarks/correctness/results/sdks.*
+            benchmarks/correctness/results/oneliners.*

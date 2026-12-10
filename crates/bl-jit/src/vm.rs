@@ -588,7 +588,7 @@ impl Vm {
                     Value::Set(items) => VmIterator::Set { items, index: 0 },
                     Value::Stream(s) => {
                         // Collect stream into list iterator
-                        let items = s.collect_all();
+                        let items = s.try_collect_all()?;
                         VmIterator::List { items, index: 0 }
                     }
                     Value::Str(s) => {

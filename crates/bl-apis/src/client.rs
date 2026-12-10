@@ -368,6 +368,189 @@ pub(crate) fn resolve_location(base: &str, location: &str) -> String {
 /// runaway response cannot exhaust memory silently.
 const MAX_BODY_BYTES: u64 = 512 * 1024 * 1024;
 
+/// A service's own explanation in a JSON answer, if it gave one: GraphQL
+/// `errors[].message`, or an `error` / `ERROR` / `message` / `detail` field
+/// at the top level or one level down (NCBI puts its ERROR inside
+/// `esearchresult`).
+pub(crate) fn service_message(json: &serde_json::Value) -> Option<String> {
+    fn text(value: &serde_json::Value) -> Option<String> {
+        match value {
+            serde_json::Value::String(s) if !s.trim().is_empty() => Some(s.trim().to_string()),
+            serde_json::Value::Object(map) => map.get("message").and_then(text),
+            serde_json::Value::Array(items) => {
+                let all: Vec<String> = items.iter().filter_map(text).collect();
+                (!all.is_empty()).then(|| all.join("; "))
+            }
+            _ => None,
+        }
+    }
+    fn own(map: &serde_json::Map<String, serde_json::Value>) -> Option<String> {
+        ["errors", "error", "ERROR", "message", "detail"]
+            .iter()
+            .find_map(|key| map.get(*key).and_then(text))
+    }
+    let map = json.as_object()?;
+    own(map)
+        .or_else(|| map.values().filter_map(|v| v.as_object()).find_map(own))
+        .map(|said| said.chars().take(300).collect())
+}
+
+/// Fail loudly when an answer lacks the fields a client reads, instead of
+/// letting them become empty values. Paths are dotted (`esearchresult.idlist`);
+/// a null counts as missing, an empty list does not.
+pub(crate) fn require(
+    json: &serde_json::Value,
+    service: &str,
+    what: &str,
+    paths: &[&str],
+) -> Result<()> {
+    let missing: Vec<String> = paths
+        .iter()
+        .filter(|path| {
+            path.split('.')
+                .try_fold(json, |at, key| at.get(key))
+                .is_none_or(|v| v.is_null())
+        })
+        .map(|path| path.to_string())
+        .collect();
+    if missing.is_empty() {
+        return Ok(());
+    }
+    Err(ApiError::Format {
+        service: service.to_string(),
+        what: what.to_string(),
+        missing,
+        said: service_message(json),
+    })
+}
+
+/// Whether an error means the service could not be reached, as opposed to
+/// a service that answered (not found, refused, a bad request).
+fn is_unreachable(error: &ApiError) -> bool {
+    match error {
+        ApiError::Network(_) | ApiError::RateLimit { .. } => true,
+        ApiError::Http { status, .. } => *status >= 500,
+        _ => false,
+    }
+}
+
+/// An answer that came from the cache because its service could not be
+/// reached.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StaleUse {
+    /// The service's host (and port, if not the default).
+    pub service: String,
+    /// The request, with API keys hidden.
+    pub url: String,
+    /// How long ago the answer was stored, in seconds.
+    pub age_secs: u64,
+    /// Why the service could not be reached.
+    pub reason: String,
+}
+
+impl StaleUse {
+    /// A one-line warning: what failed and how old the answer used is.
+    pub fn warning(&self) -> String {
+        format!(
+            "{} could not be reached ({}); using its answer cached {} ago",
+            self.service,
+            self.reason,
+            describe_age(self.age_secs)
+        )
+    }
+}
+
+static STALE_PENDING: std::sync::Mutex<Vec<StaleUse>> = std::sync::Mutex::new(Vec::new());
+static STALE_ALL: std::sync::Mutex<Vec<StaleUse>> = std::sync::Mutex::new(Vec::new());
+
+fn record_stale_use(stale: StaleUse) {
+    if let Ok(mut all) = STALE_ALL.lock() {
+        all.push(stale.clone());
+    }
+    if let Ok(mut pending) = STALE_PENDING.lock() {
+        pending.push(stale);
+    }
+}
+
+/// Answers served from the cache during an outage since the last call, for
+/// a warning where they are used.
+pub fn take_stale_uses() -> Vec<StaleUse> {
+    STALE_PENDING
+        .lock()
+        .map(|mut pending| std::mem::take(&mut *pending))
+        .unwrap_or_default()
+}
+
+/// Every answer served from the cache during an outage in this process,
+/// for a closing summary or an audit log.
+pub fn stale_uses_so_far() -> Vec<StaleUse> {
+    STALE_ALL.lock().map(|all| all.clone()).unwrap_or_default()
+}
+
+/// An age in the largest whole unit: "3 days", "5 hours", "1 minute".
+pub fn describe_age(secs: u64) -> String {
+    let (n, unit) = match secs {
+        0..=59 => return "less than a minute".to_string(),
+        60..=3599 => (secs / 60, "minute"),
+        3600..=86_399 => (secs / 3600, "hour"),
+        _ => (secs / 86_400, "day"),
+    };
+    format!("{n} {unit}{}", if n == 1 { "" } else { "s" })
+}
+
+/// What a text answer should look like.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TextKind {
+    /// Any text that is not a web page.
+    Any,
+    /// FASTA: the first non-blank character is `>`.
+    Fasta,
+}
+
+/// What to do with a text answer.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum TextVerdict {
+    /// Data: return it and cache it.
+    Keep,
+    /// Return it, but do not cache it (an empty answer).
+    DontCache,
+    /// Not data: an error saying what came back.
+    Reject(String),
+}
+
+/// Whether a 200 answer is data. Services and the proxies in front of them
+/// answer 200 with maintenance and login pages, sometimes labelled as
+/// text/plain, so the start of the body is checked as well as its label.
+pub(crate) fn judge_text(body: &str, content_type: Option<&str>, kind: TextKind) -> TextVerdict {
+    let trimmed = body.trim_start();
+    if trimmed.trim_end().is_empty() {
+        return TextVerdict::DontCache;
+    }
+    let head: String = trimmed
+        .chars()
+        .take(512)
+        .collect::<String>()
+        .to_ascii_lowercase();
+    let labelled_html = content_type
+        .map(|t| t.trim().to_ascii_lowercase().starts_with("text/html"))
+        .unwrap_or(false);
+    let first_line = trimmed.lines().next().unwrap_or("").trim();
+    let shown: String = first_line.chars().take(120).collect();
+    if labelled_html || head.starts_with("<!doctype html") || head.starts_with("<html") {
+        return TextVerdict::Reject(format!(
+            "the service answered with a web page instead of data (often a maintenance \
+             or error page), starting: {shown}"
+        ));
+    }
+    match kind {
+        TextKind::Any => TextVerdict::Keep,
+        TextKind::Fasta if trimmed.starts_with('>') => TextVerdict::Keep,
+        TextKind::Fasta => TextVerdict::Reject(format!(
+            "expected FASTA (a line starting with '>'), but the service answered: {shown}"
+        )),
+    }
+}
+
 fn read_body(resp: ureq::Response, url: &str) -> Result<String> {
     use std::io::Read;
     let mut body = String::new();
@@ -480,10 +663,22 @@ impl BaseClient {
             }
             crate::cache::forget(url, headers);
         }
-        let text = self.fetch_text(url, headers)?;
-        let value = serde_json::from_str(&text).map_err(|e| ApiError::Parse {
-            context: url.to_string(),
-            source: e.to_string(),
+        let (text, content_type) = match self.fetch_typed(url, headers) {
+            Ok(fetched) => fetched,
+            Err(error) => {
+                return self.fall_back(url, headers, error, |body| serde_json::from_str(body).ok())
+            }
+        };
+        let value = serde_json::from_str(&text).map_err(|e| {
+            // Say so plainly when the answer was a web page, not broken JSON.
+            let source = match judge_text(&text, content_type.as_deref(), TextKind::Any) {
+                TextVerdict::Reject(what) => what,
+                _ => e.to_string(),
+            };
+            ApiError::Parse {
+                context: redact_keys(url),
+                source,
+            }
         })?;
         crate::cache::put(url, headers, &text);
         Ok(value)
@@ -492,37 +687,135 @@ impl BaseClient {
     /// HTTP GET with custom headers, returning raw text (disk-cached when enabled
     /// and no credential headers are present).
     pub fn get_text_with_headers(&self, url: &str, headers: &[(&str, &str)]) -> Result<String> {
+        self.get_text_as(url, headers, TextKind::Any)
+    }
+
+    /// HTTP GET of FASTA text: an answer that is not FASTA (an error line, a
+    /// web page) is an error rather than a sequence.
+    pub fn get_fasta(&self, url: &str) -> Result<String> {
+        self.get_text_as(url, &[], TextKind::Fasta)
+    }
+
+    /// HTTP GET of text of the given kind. A web page, or text that is not
+    /// of the expected kind, is an error and is never cached; an empty answer
+    /// ("no results" from some services) is returned but not cached. A cached
+    /// body that fails the same checks is dropped and fetched again.
+    pub fn get_text_as(
+        &self,
+        url: &str,
+        headers: &[(&str, &str)],
+        kind: TextKind,
+    ) -> Result<String> {
         permit(url)?;
         if let Some(cached) = crate::cache::get(url, headers) {
-            return Ok(cached);
+            if judge_text(&cached, None, kind) == TextVerdict::Keep {
+                return Ok(cached);
+            }
+            crate::cache::forget(url, headers);
         }
-        let body = self.fetch_text(url, headers)?;
-        crate::cache::put(url, headers, &body);
+        let (body, content_type) = match self.fetch_typed(url, headers) {
+            Ok(fetched) => fetched,
+            Err(error) => {
+                return self.fall_back(url, headers, error, |body| {
+                    (judge_text(body, None, kind) == TextVerdict::Keep).then(|| body.to_string())
+                })
+            }
+        };
+        match judge_text(&body, content_type.as_deref(), kind) {
+            TextVerdict::Keep => crate::cache::put(url, headers, &body),
+            TextVerdict::DontCache => {}
+            TextVerdict::Reject(what) => {
+                return Err(ApiError::Parse {
+                    context: redact_keys(url),
+                    source: what,
+                })
+            }
+        }
         Ok(body)
     }
 
-    /// GET from the network, without the cache.
-    fn fetch_text(&self, url: &str, headers: &[(&str, &str)]) -> Result<String> {
+    /// When a service cannot be reached (no connection, a timeout, still busy
+    /// or down after the retries), its last answer from the cache, expired or
+    /// not, if it passes `usable`; the use is recorded for a warning. Any
+    /// other error, such as "not found", stands.
+    fn fall_back<T>(
+        &self,
+        url: &str,
+        headers: &[(&str, &str)],
+        error: ApiError,
+        usable: impl Fn(&str) -> Option<T>,
+    ) -> Result<T> {
+        if !is_unreachable(&error) {
+            return Err(error);
+        }
+        let Some(stale) = crate::cache::get_stale(url, headers) else {
+            return Err(error);
+        };
+        let Some(value) = usable(&stale.body) else {
+            return Err(error);
+        };
+        record_stale_use(StaleUse {
+            service: authority(url).to_string(),
+            url: redact_keys(url),
+            age_secs: stale.age_secs,
+            reason: error.to_string(),
+        });
+        Ok(value)
+    }
+
+    /// GET from the network, without the cache: the body and its Content-Type.
+    fn fetch_typed(&self, url: &str, headers: &[(&str, &str)]) -> Result<(String, Option<String>)> {
         let mut req = self.agent.get(url).set("Accept-Encoding", "identity");
         for (k, v) in headers {
             req = req.set(k, v);
         }
         let resp =
             send_with_retries(url, || req.clone().call()).map_err(|e| map_ureq_error(e, url))?;
-        read_body(resp, url)
+        let content_type = resp.header("Content-Type").map(str::to_string);
+        Ok((read_body(resp, url)?, content_type))
     }
 
     /// HTTP POST with JSON body, returning parsed JSON.
     pub fn post_json(&self, url: &str, body: &serde_json::Value) -> Result<serde_json::Value> {
+        self.post_json_inner(url, body, false)
+    }
+
+    /// HTTP POST with JSON body, for services that answer "nothing found"
+    /// with an empty body (RCSB search gives 204): that is `Null`, not an
+    /// error.
+    pub fn post_json_allow_empty(
+        &self,
+        url: &str,
+        body: &serde_json::Value,
+    ) -> Result<serde_json::Value> {
+        self.post_json_inner(url, body, true)
+    }
+
+    fn post_json_inner(
+        &self,
+        url: &str,
+        body: &serde_json::Value,
+        allow_empty: bool,
+    ) -> Result<serde_json::Value> {
         permit(url)?;
         let request = self.agent.post(url).set("Content-Type", "application/json");
         let payload = body.to_string();
         let resp = send_with_retries(url, || request.clone().send_string(&payload))
             .map_err(|e| map_ureq_error(e, url))?;
+        let content_type = resp.header("Content-Type").map(str::to_string);
         let text = read_body(resp, url)?;
-        serde_json::from_str(&text).map_err(|e| ApiError::Parse {
-            context: url.to_string(),
-            source: e.to_string(),
+        if allow_empty && text.trim().is_empty() {
+            return Ok(serde_json::Value::Null);
+        }
+        serde_json::from_str(&text).map_err(|e| {
+            let source = match judge_text(&text, content_type.as_deref(), TextKind::Any) {
+                TextVerdict::Reject(what) => what,
+                _ => e.to_string(),
+            };
+            ApiError::Parse {
+                context: redact_keys(url),
+                source,
+            }
         })
     }
 
@@ -1079,6 +1372,61 @@ mod redirect_chain_tests {
 }
 
 #[cfg(test)]
+mod field_check_tests {
+    use super::{require, service_message};
+    use serde_json::json;
+
+    #[test]
+    fn present_fields_pass_and_empty_lists_count_as_present() {
+        let answer = json!({"esearchresult": {"idlist": [], "count": "0"}});
+        assert!(require(&answer, "NCBI", "search results", &["esearchresult.idlist"]).is_ok());
+    }
+
+    #[test]
+    fn missing_fields_are_named_with_a_hint_about_format_changes() {
+        let answer = json!({"result": {"renamed": 1}});
+        let error = require(
+            &answer,
+            "UniProt",
+            "an entry",
+            &["primaryAccession", "result.uids"],
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(error.contains("UniProt"), "{error}");
+        assert!(error.contains("primaryAccession"), "{error}");
+        assert!(error.contains("result.uids"), "{error}");
+        assert!(error.contains("changed"), "{error}");
+        // A null counts as missing.
+        assert!(require(&json!({"id": null}), "Ensembl", "a gene", &["id"]).is_err());
+    }
+
+    #[test]
+    fn a_service_that_explains_itself_is_quoted() {
+        let graphql =
+            json!({"errors": [{"message": "Variant not found"}], "data": {"variant": null}});
+        assert_eq!(
+            service_message(&graphql).as_deref(),
+            Some("Variant not found")
+        );
+        let error = require(&graphql, "gnomAD", "a variant", &["data.variant"])
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("Variant not found"), "{error}");
+        assert!(!error.contains("changed"), "{error}");
+        assert_eq!(
+            service_message(&json!({"error": "Invalid uid"})).as_deref(),
+            Some("Invalid uid")
+        );
+        assert_eq!(
+            service_message(&json!({"error": {"message": "quota exceeded"}})).as_deref(),
+            Some("quota exceeded")
+        );
+        assert_eq!(service_message(&json!({"id": "ENSG1"})), None);
+    }
+}
+
+#[cfg(test)]
 mod review_fix_tests {
     use super::BaseClient;
     use std::io::{Read, Write};
@@ -1094,13 +1442,37 @@ mod review_fix_tests {
                 let Ok((mut stream, _)) = listener.accept() else {
                     return;
                 };
-                let mut buffer = [0u8; 2048];
-                let _ = stream.read(&mut buffer);
+                read_request(&mut stream);
                 std::thread::sleep(delay);
                 let _ = stream.write_all(response.as_bytes());
             }
         });
         port
+    }
+
+    /// Reads one whole request, its body included. Closing a connection with
+    /// part of a POST body unread makes Windows reset it, and the client then
+    /// sees a network error rather than the answer.
+    fn read_request(stream: &mut std::net::TcpStream) {
+        let mut request = Vec::new();
+        let mut buffer = [0u8; 2048];
+        loop {
+            if let Some(end) = request.windows(4).position(|w| w == b"\r\n\r\n") {
+                let head = String::from_utf8_lossy(&request[..end]).to_ascii_lowercase();
+                let length = head
+                    .lines()
+                    .find_map(|line| line.strip_prefix("content-length:"))
+                    .and_then(|value| value.trim().parse::<usize>().ok())
+                    .unwrap_or(0);
+                if request.len() >= end + 4 + length {
+                    return;
+                }
+            }
+            match stream.read(&mut buffer) {
+                Ok(0) | Err(_) => return,
+                Ok(read) => request.extend_from_slice(&buffer[..read]),
+            }
+        }
     }
 
     fn answer(status: &str, extra: &str, body: &str) -> String {
@@ -1184,5 +1556,235 @@ mod review_fix_tests {
         crate::cache::use_dir_in_this_thread(None);
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(second.unwrap()["id"], "ENSG00000141510");
+    }
+
+    /// A web page served with 200 where data was expected: a maintenance or
+    /// login page, often mislabelled as text/plain by a proxy.
+    #[test]
+    fn web_pages_are_never_data() {
+        use super::{judge_text, TextKind, TextVerdict};
+        let page = "\n  <!DOCTYPE html><html><body>Down for maintenance</body></html>";
+        assert!(matches!(
+            judge_text(page, Some("text/plain"), TextKind::Any),
+            TextVerdict::Reject(_)
+        ));
+        assert!(matches!(
+            judge_text(
+                "ID\tname\n",
+                Some("text/html; charset=utf-8"),
+                TextKind::Any
+            ),
+            TextVerdict::Reject(_)
+        ));
+        assert!(matches!(
+            judge_text("<HTML><p>x</p>", None, TextKind::Any),
+            TextVerdict::Reject(_)
+        ));
+        assert_eq!(
+            judge_text("hsa:7157\tTP53\n", Some("text/plain"), TextKind::Any),
+            TextVerdict::Keep
+        );
+        // FASTA must look like FASTA; an error line in its place is refused.
+        assert_eq!(
+            judge_text(">sp|P04637|P53_HUMAN\nMEEP\n", None, TextKind::Fasta),
+            TextVerdict::Keep
+        );
+        let TextVerdict::Reject(what) = judge_text(
+            "Error: ID list is empty!\n",
+            Some("text/plain"),
+            TextKind::Fasta,
+        ) else {
+            panic!("an error line is not FASTA")
+        };
+        assert!(what.contains("Error: ID list is empty!"), "{what}");
+        // "No results" can be an empty 200: an answer, but not one to keep.
+        assert_eq!(
+            judge_text("  \n", None, TextKind::Fasta),
+            TextVerdict::DontCache
+        );
+    }
+
+    #[test]
+    fn an_empty_answer_to_a_search_post_is_nothing_found() {
+        let port = serve(vec![
+            (Duration::ZERO, answer("204 No Content", "", "")),
+            (Duration::ZERO, answer("204 No Content", "", "")),
+        ]);
+        let url = format!("http://127.0.0.1:{port}/query");
+        let client = BaseClient::new();
+        let body = serde_json::json!({"query": "nothing"});
+        assert_eq!(
+            client.post_json_allow_empty(&url, &body).unwrap(),
+            serde_json::Value::Null
+        );
+        assert!(client.post_json(&url, &body).is_err());
+    }
+
+    #[test]
+    fn a_maintenance_page_is_an_error_and_is_not_cached_for_text_callers() {
+        let dir = std::env::temp_dir().join(format!("bl_apis_text_cache_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        crate::cache::use_dir_in_this_thread(Some(dir.clone()));
+        let port = serve(vec![
+            (
+                Duration::ZERO,
+                answer(
+                    "200 OK",
+                    "Content-Type: text/plain\r\n",
+                    "<!doctype html><title>Maintenance</title>",
+                ),
+            ),
+            (Duration::ZERO, answer("200 OK", "", "")),
+            (Duration::ZERO, answer("200 OK", "", "hsa:7157\tTP53")),
+        ]);
+        let url = format!("http://127.0.0.1:{port}/find/hsa/tp53?api_key=SECRET");
+        let client = BaseClient::new();
+        let error = client.get_text(&url).unwrap_err().to_string();
+        // An empty answer comes back as empty and is not kept either.
+        let empty = client.get_text(&url);
+        let third = client.get_text(&url);
+        crate::cache::use_dir_in_this_thread(None);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(error.contains("web page"), "{error}");
+        assert!(!error.contains("SECRET"), "{error}");
+        assert_eq!(empty.unwrap(), "");
+        assert_eq!(third.unwrap(), "hsa:7157\tTP53");
+    }
+}
+
+#[cfg(test)]
+mod stale_fallback_tests {
+    use super::{stale_uses_so_far, take_stale_uses, BaseClient};
+    use std::io::{Read, Write};
+
+    fn serve(responses: Vec<String>) -> u16 {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            for response in responses {
+                let Ok((mut stream, _)) = listener.accept() else {
+                    return;
+                };
+                let mut buffer = [0u8; 2048];
+                let _ = stream.read(&mut buffer);
+                let _ = stream.write_all(response.as_bytes());
+            }
+        });
+        port
+    }
+
+    fn answer(status: &str, body: &str) -> String {
+        format!(
+            "HTTP/1.1 {status}\r\nRetry-After: 0\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        )
+    }
+
+    /// A cache directory holding one expired answer for `url`.
+    fn expired_cache(name: &str, url: &str, body: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("bl_apis_stale_{name}_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let key = crate::cache::cache_key(url, &[]);
+        std::fs::write(dir.join(format!("{key}.cache")), format!("1\n{body}")).unwrap();
+        crate::cache::use_dir_in_this_thread(Some(dir.clone()));
+        dir
+    }
+
+    fn finish(dir: std::path::PathBuf) {
+        crate::cache::use_dir_in_this_thread(None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// This test's uses, from the whole record: tests run in parallel, and
+    /// draining the pending list could take another test's entry.
+    fn uses_for(url: &str) -> Vec<super::StaleUse> {
+        stale_uses_so_far()
+            .into_iter()
+            .filter(|u| u.url == url)
+            .collect()
+    }
+
+    #[test]
+    fn pending_uses_are_handed_out_once() {
+        super::record_stale_use(super::StaleUse {
+            service: "drain.example".into(),
+            url: "https://drain.example/once".into(),
+            age_secs: 1,
+            reason: "test".into(),
+        });
+        let mine = |uses: Vec<super::StaleUse>| {
+            uses.into_iter()
+                .filter(|u| u.url == "https://drain.example/once")
+                .count()
+        };
+        assert_eq!(mine(take_stale_uses()), 1);
+        assert_eq!(mine(take_stale_uses()), 0);
+        assert_eq!(mine(stale_uses_so_far()), 1);
+    }
+
+    #[test]
+    fn a_service_that_is_down_gets_yesterdays_answer_with_a_record() {
+        let down = || answer("503 Service Unavailable", "");
+        let port = serve(vec![down(), down(), down()]);
+        let url = format!("http://127.0.0.1:{port}/find/hsa/tp53");
+        let dir = expired_cache("down", &url, "hsa:7157\tTP53");
+        let body = BaseClient::new().get_text(&url);
+        finish(dir);
+        assert_eq!(body.unwrap(), "hsa:7157\tTP53");
+        let uses = uses_for(&url);
+        assert_eq!(uses.len(), 1, "{uses:?}");
+        assert!(uses[0].reason.contains("503"), "{}", uses[0].reason);
+        assert_eq!(uses[0].service, format!("127.0.0.1:{port}"));
+    }
+
+    #[test]
+    fn a_service_that_cannot_be_connected_to_gets_the_cached_json() {
+        // A port nothing listens on: the connection is refused.
+        let port = {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            listener.local_addr().unwrap().port()
+        };
+        let url = format!("http://127.0.0.1:{port}/lookup/id/ENSG00000141510");
+        let dir = expired_cache("refused", &url, r#"{"id":"ENSG00000141510"}"#);
+        let json = BaseClient::new().get_json(&url);
+        finish(dir);
+        assert_eq!(json.unwrap()["id"], "ENSG00000141510");
+        assert_eq!(uses_for(&url).len(), 1);
+    }
+
+    /// A service that answers, even with "no such thing", is reachable: its
+    /// answer stands and nothing old is offered in its place.
+    #[test]
+    fn a_service_that_answers_is_not_replaced_by_the_cache() {
+        let port = serve(vec![answer("404 Not Found", "no such gene")]);
+        let url = format!("http://127.0.0.1:{port}/lookup/id/NOPE");
+        let dir = expired_cache("answers", &url, r#"{"id":"OLD"}"#);
+        let result = BaseClient::new().get_json(&url);
+        finish(dir);
+        assert!(result.is_err());
+        assert!(uses_for(&url).is_empty());
+    }
+
+    #[test]
+    fn a_cached_web_page_is_not_offered_either() {
+        let down = || answer("502 Bad Gateway", "");
+        let port = serve(vec![down(), down(), down()]);
+        let url = format!("http://127.0.0.1:{port}/x");
+        let dir = expired_cache("page", &url, "<html>maintenance</html>");
+        let result = BaseClient::new().get_text(&url);
+        finish(dir);
+        assert!(result.is_err());
+        assert!(uses_for(&url).is_empty());
+    }
+
+    #[test]
+    fn ages_read_plainly() {
+        use super::describe_age;
+        assert_eq!(describe_age(30), "less than a minute");
+        assert_eq!(describe_age(60), "1 minute");
+        assert_eq!(describe_age(5 * 3600 + 10), "5 hours");
+        assert_eq!(describe_age(86_400), "1 day");
+        assert_eq!(describe_age(3 * 86_400 + 7200), "3 days");
     }
 }

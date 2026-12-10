@@ -70,6 +70,7 @@ pub fn singlecell_builtin_list() -> Vec<(&'static str, Arity)> {
         // Spatial transcriptomics
         ("spatial_neighbors", Arity::Range(1, 2)),
         ("spatial_moransi", Arity::Exact(2)),
+        ("spatial_gearysc", Arity::Exact(2)),
         // Cell type annotation
         ("reference_classify", Arity::Exact(3)),
         // Pseudobulk aggregation
@@ -130,6 +131,7 @@ pub fn is_singlecell_builtin(name: &str) -> bool {
             | "lr_aggregate"
             | "spatial_neighbors"
             | "spatial_moransi"
+            | "spatial_gearysc"
             | "reference_classify"
             | "pseudobulk_aggregate"
             | "wnn_graph"
@@ -184,6 +186,7 @@ pub fn call_singlecell_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         "lr_aggregate" => builtin_lr_aggregate(args),
         "spatial_neighbors" => builtin_spatial_neighbors(args),
         "spatial_moransi" => builtin_spatial_moransi(args),
+        "spatial_gearysc" => builtin_spatial_gearysc(args),
         "reference_classify" => builtin_reference_classify(args),
         "pseudobulk_aggregate" => builtin_pseudobulk_aggregate(args),
         "wnn_graph" => builtin_wnn_graph(args),
@@ -8325,6 +8328,27 @@ fn read_10x_impl(args: Vec<Value>, sparse: bool) -> Result<Value> {
         }
     };
     let dir = Path::new(&dir_str);
+    let func = if sparse {
+        "read_10x_sparse"
+    } else {
+        "read_10x"
+    };
+
+    // A Cell Ranger .h5 matrix rather than the matrix folder.
+    if dir.is_file() {
+        let mut options = crate::h5ad::TenxOptions::default();
+        if let Some(Value::Int(n)) = args.get(1) {
+            if *n != 1 && *n != 2 {
+                return Err(BioLangError::runtime(
+                    ErrorKind::TypeError,
+                    format!("{func}(): gene_column must be 1 (ID) or 2 (symbol), got {n}"),
+                    None,
+                ));
+            }
+            options.gene_column = *n as usize;
+        }
+        return crate::h5ad::read_10x_h5_as(&dir_str, &options, func, sparse);
+    }
 
     let find_file = |names: &[&str]| -> Option<std::path::PathBuf> {
         names.iter().find_map(|n| {
@@ -9513,6 +9537,66 @@ fn builtin_spatial_neighbors(args: Vec<Value>) -> Result<Value> {
 // expr_vec: List<Float> â€” gene expression across spots
 // spatial_adj: Table with columns cell, neighbor (from spatial_neighbors)
 // Returns Float in [-1, 1]: Moran's I spatial autocorrelation
+
+/// spatial_gearysc(expr_vec, spatial_adj) — Geary's C with binary weights over
+/// the same `cell`/`neighbor` table as spatial_moransi, as spdep::geary:
+/// C = (n - 1) * sum w_ij (x_i - x_j)^2 / (2 * W * sum (x_i - mean)^2).
+/// Below 1 neighbours are alike, above 1 they differ; NaN when the values do
+/// not vary. Moran's I weighs global deviations, C local differences.
+fn builtin_spatial_gearysc(args: Vec<Value>) -> Result<Value> {
+    let func = "spatial_gearysc";
+    let expr: Vec<f64> = match &args[0] {
+        Value::List(list) => measured_values(list, func)?,
+        _ => {
+            return Err(BioLangError::type_error(
+                "spatial_gearysc() expr_vec must be List<Float>",
+                None,
+            ))
+        }
+    };
+    let n = expr.len();
+    let Value::Table(t) = &args[1] else {
+        return Err(BioLangError::type_error(
+            "spatial_gearysc() spatial_adj must be Table from spatial_neighbors()",
+            None,
+        ));
+    };
+    let column = |name: &str| {
+        t.col_index(name).ok_or_else(|| {
+            BioLangError::type_error(
+                format!("spatial_gearysc() spatial_adj missing '{name}' column"),
+                None,
+            )
+        })
+    };
+    let (c_col, nb_col) = (column("cell")?, column("neighbor")?);
+    let index = |value: Option<&Value>| match value {
+        Some(Value::Int(i)) if *i >= 0 => Some(*i as usize),
+        Some(Value::Float(f)) if *f >= 0.0 => Some(*f as usize),
+        _ => None,
+    };
+    let mut total_w = 0usize;
+    let mut numer = 0.0f64;
+    for row in t.rows.iter() {
+        if let (Some(i), Some(j)) = (index(row.get(c_col)), index(row.get(nb_col))) {
+            if i < n && j < n {
+                numer += (expr[i] - expr[j]).powi(2);
+                total_w += 1;
+            }
+        }
+    }
+    if n < 2 || total_w == 0 {
+        return Ok(Value::Float(f64::NAN));
+    }
+    let mean = expr.iter().sum::<f64>() / n as f64;
+    let denom: f64 = expr.iter().map(|&x| (x - mean).powi(2)).sum();
+    if denom < 1e-12 {
+        return Ok(Value::Float(f64::NAN));
+    }
+    Ok(Value::Float(
+        (n as f64 - 1.0) * numer / (2.0 * total_w as f64 * denom),
+    ))
+}
 
 fn builtin_spatial_moransi(args: Vec<Value>) -> Result<Value> {
     let expr: Vec<f64> = match &args[0] {

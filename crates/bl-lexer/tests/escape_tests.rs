@@ -97,3 +97,24 @@ fn test_unicode_in_fstring() {
         other => panic!("expected FStr, got {other:?}"),
     }
 }
+
+// `\x` takes two hex digits for an ASCII character, as in Rust and Python.
+// It was kept as the four characters `\x41`.
+#[test]
+fn test_hex_escape() {
+    let tokens = Lexer::new(r#""\x41\x03a\x7F""#).tokenize().unwrap();
+    match &tokens[0].kind {
+        TokenKind::Str(s) => assert_eq!(s, "A\u{3}a\u{7F}"),
+        other => panic!("expected Str, got {other:?}"),
+    }
+}
+
+#[test]
+fn test_hex_escape_must_be_two_digits_of_ascii() {
+    for bad in [r#""\x4""#, r#""\xZZ""#, r#""\x80""#, r#""\x""#] {
+        assert!(
+            Lexer::new(bad).tokenize().is_err(),
+            "{bad} should be refused"
+        );
+    }
+}

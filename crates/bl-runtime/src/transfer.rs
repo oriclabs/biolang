@@ -360,16 +360,16 @@ fn run_checked(cmd: &str, args: &[&str], func: &str) -> Result<String> {
 /// Parse an FTP URL into (host, port, path, user, pass).
 fn parse_ftp_url(url: &str) -> Result<(String, u16, String, String, String)> {
     // ftp://[user:pass@]host[:port]/path
-    let stripped = url
-        .strip_prefix("ftp://")
-        .or_else(|| url.strip_prefix("ftps://"))
-        .ok_or_else(|| {
-            BioLangError::runtime(
-                ErrorKind::TypeError,
-                "ftp URL must start with ftp:// or ftps://",
-                None,
-            )
-        })?;
+    if url.starts_with("ftps://") {
+        return Err(BioLangError::runtime(
+            ErrorKind::TypeError,
+            "ftps:// (FTP over TLS) is not supported: the FTP functions make plain, unencrypted connections, and sending an ftps:// login that way would expose it. Use an https:// URL with download() if the server has one",
+            None,
+        ));
+    }
+    let stripped = url.strip_prefix("ftp://").ok_or_else(|| {
+        BioLangError::runtime(ErrorKind::TypeError, "ftp URL must start with ftp://", None)
+    })?;
 
     let (auth, rest) = if let Some(at_pos) = stripped.find('@') {
         (Some(&stripped[..at_pos]), &stripped[at_pos + 1..])
@@ -1109,13 +1109,14 @@ mod tests {
         assert_eq!(path, "/");
     }
 
-    // Edge case: parse_ftp_url with ftps:// scheme
+    // ftps:// asks for an encrypted connection, and the FTP functions only
+    // make plain ones: refuse it rather than send the password in the clear.
     #[test]
-    fn test_parse_ftp_url_ftps() {
-        let (host, _port, path, _user, _pass) =
-            parse_ftp_url("ftps://secure.host.com/files/data.gz").unwrap();
-        assert_eq!(host, "secure.host.com");
-        assert_eq!(path, "/files/data.gz");
+    fn test_parse_ftp_url_ftps_is_refused() {
+        let error = parse_ftp_url("ftps://user:secret@secure.host.com/files/data.gz")
+            .err()
+            .expect("an ftps:// URL must not be fetched over plain FTP");
+        assert!(error.to_string().contains("ftps://"), "{error}");
     }
 
     // Edge case: parse_ftp_url with invalid scheme

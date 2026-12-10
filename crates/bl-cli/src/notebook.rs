@@ -21,6 +21,7 @@
 //! Export formats: `--export html`, `--export typst` (`.typ` + SVG figures),
 //! `--export pdf` (compiles the Typst via the `typst` binary / `TYPST_BIN`).
 
+use bl_core::term;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
@@ -313,17 +314,29 @@ pub fn run_notebook(path: &str) {
         .file_name()
         .map(|name| name.to_string_lossy().to_string())
         .unwrap_or_else(|| path.to_string());
-    eprintln!("\x1b[2m▶ running notebook {filename}\x1b[0m");
     eprintln!(
-        "\x1b[2m  compute backend: {}\x1b[0m",
-        bl_runtime::gpu::planned_summary()
+        "{}",
+        term::err(term::DIM, &format!("▶ running notebook {filename}"))
     );
+    eprintln!(
+        "{}",
+        term::err(
+            term::DIM,
+            &format!("  compute backend: {}", bl_runtime::gpu::planned_summary())
+        )
+    );
+    let prose_color = term::stdout_color();
     let executed = execute_notebook(path);
 
     for eb in &executed {
         match &eb.block {
             Block::Prose(text) => {
-                println!("{}", render_prose_ansi(text));
+                let rendered = render_prose_ansi(text);
+                if prose_color {
+                    println!("{rendered}");
+                } else {
+                    println!("{}", term::strip_ansi(&rendered));
+                }
             }
             Block::Code(cb) => {
                 if cb.directives.contains(&CellDirective::Skip) {
@@ -333,7 +346,7 @@ pub fn run_notebook(path: &str) {
                     && !cb.directives.contains(&CellDirective::Hide)
                 {
                     for line in cb.code.lines() {
-                        eprintln!("\x1b[2m  {line}\x1b[0m");
+                        eprintln!("{}", term::err(term::DIM, &format!("  {line}")));
                     }
                 }
                 if let Some(output) = &eb.output {
@@ -360,9 +373,13 @@ pub fn run_notebook(path: &str) {
         .count();
     let failed = executed.iter().filter(|eb| eb.failed).count();
     if failed > 0 {
+        let plural = if cells == 1 { "" } else { "s" };
         eprintln!(
-            "\x1b[31m{failed} of {cells} cell{} failed\x1b[0m",
-            if cells == 1 { "" } else { "s" }
+            "{}",
+            term::err(
+                term::RED,
+                &format!("{failed} of {cells} cell{plural} failed")
+            )
         );
         std::process::exit(1);
     }
@@ -1416,8 +1433,9 @@ fn inline_to_html(text: &str) -> String {
 fn highlight_biolang(code: &str) -> String {
     let keywords = [
         "let", "fn", "if", "else", "then", "for", "in", "while", "return", "match", "import",
-        "true", "false", "nil", "and", "or", "not", "pipeline", "stage", "parallel", "defer",
-        "break", "continue", "try", "catch", "given", "unless", "struct", "enum", "trait", "impl",
+        "true", "false", "nil", "null", "and", "or", "not", "pipeline", "stage", "parallel",
+        "defer", "break", "continue", "try", "catch", "given", "unless", "struct", "enum", "trait",
+        "impl",
     ];
     let mut out = String::new();
 

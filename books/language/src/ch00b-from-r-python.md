@@ -68,6 +68,8 @@ value to a string — it is not R's structure display; use `glimpse()` for that.
 | `read.csv()` | `pd.read_csv()` | `read_csv()` |
 | `readr::read_tsv()` | `pd.read_table()` | `read_tsv()` |
 | `write.csv()` | `.to_csv()` | `write_csv()` |
+| `readxl::read_excel()` | `pd.read_excel()` | `read_excel()` |
+| `writexl::write_xlsx()` | `.to_excel()` | `write_excel()` |
 | `Biostrings::readDNAStringSet()` | `SeqIO.parse()` | `read_fasta()` |
 | `ShortRead::readFastq()` | `SeqIO.parse(..., "fastq")` | `read_fastq()` |
 | `VariantAnnotation::readVcf()` | `pysam.VariantFile()` | `read_vcf()` |
@@ -116,12 +118,12 @@ You do not have to move everything at once. `py()` and `r()` evaluate a snippet
 in a real Python or R process and bring the result back:
 
 ```biolang
-let counts = read_csv("counts.csv")
-let shrunk = r("DESeq2::lfcShrink(dds, coef=2, type='apeglm')", {dds: counts})
-let embedding = py("import scanpy as sc; sc.tl.umap(adata)", {adata: cells})
+let counts = read_csv("examples/sample-data/gene_counts.csv")
+let factors = r("DESeq2::estimateSizeFactorsForMatrix(as.matrix(counts[, -(1:2)]))", {counts: counts})
+let top = py("max(rows, key=lambda r: r['TREAT_1'])['gene_name']", {rows: counts})
 ```
 
-Bindings are a record — `{dds: counts}` — and each key becomes a variable in the
+Bindings are a record — `{counts: counts}` — and each key becomes a variable in the
 other runtime. The value of the last expression comes back, which is what a
 notebook cell does in Python and what `eval` does in R.
 

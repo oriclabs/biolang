@@ -3,6 +3,8 @@
 //!
 //! - `read_excel(path, {sheet, skip, header}?)` -> Table
 //! - `excel_sheets(path)` -> List of sheet names
+//! - `write_excel(table_or_sheets, path, {sheet}?)` -> the path, written with
+//!   the pure-Rust `rust_xlsxwriter` crate
 //!
 //! A column of whole numbers becomes Int and other numbers Float, as
 //! `read_csv` types them. Dates become ISO text, `2025-12-20`, or
@@ -19,17 +21,19 @@ pub fn excel_builtin_list() -> Vec<(&'static str, Arity)> {
     vec![
         ("read_excel", Arity::Range(1, 2)),
         ("excel_sheets", Arity::Exact(1)),
+        ("write_excel", Arity::Range(2, 3)),
     ]
 }
 
 pub fn is_excel_builtin(name: &str) -> bool {
-    matches!(name, "read_excel" | "excel_sheets")
+    matches!(name, "read_excel" | "excel_sheets" | "write_excel")
 }
 
 pub fn call_excel_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
     match name {
         "read_excel" => read_excel(&args),
         "excel_sheets" => excel_sheets(&args),
+        "write_excel" => write_excel(&args),
         _ => Err(BioLangError::runtime(
             ErrorKind::NameError,
             format!("unknown Excel builtin '{name}'"),
@@ -63,13 +67,11 @@ fn read_file_bytes(path: &str, func: &str) -> Result<Vec<u8>> {
     })
 }
 
+/// The browser has no filesystem: the bytes come from the host page (see
+/// `browser_files`).
 #[cfg(target_arch = "wasm32")]
 fn read_file_bytes(path: &str, func: &str) -> Result<Vec<u8>> {
-    Err(BioLangError::runtime(
-        ErrorKind::IOError,
-        format!("{func}(): the browser build cannot open '{path}' by path; load the file's bytes instead"),
-        None,
-    ))
+    crate::browser_files::read_registered(path, func)
 }
 
 /// Which sheet to read.
@@ -143,7 +145,7 @@ fn excel_sheets(args: &[Value]) -> Result<Value> {
     ))
 }
 
-#[cfg(feature = "excel")]
+#[cfg(feature = "excel-read")]
 mod reader {
     use super::*;
     use calamine::{open_workbook_auto_from_rs, Data, Reader};
@@ -306,19 +308,179 @@ mod reader {
     }
 }
 
-#[cfg(feature = "excel")]
+#[cfg(feature = "excel-read")]
 pub use reader::{parse_excel_bytes, sheet_names};
 
-#[cfg(not(feature = "excel"))]
+#[cfg(not(feature = "excel-read"))]
 pub fn parse_excel_bytes(_bytes: Vec<u8>, _options: &ReadOptions) -> Result<Table> {
     Err(bad(
         "read_excel(): this build of BioLang was made without Excel support".into(),
     ))
 }
 
-#[cfg(not(feature = "excel"))]
+#[cfg(not(feature = "excel-read"))]
 pub fn sheet_names(_bytes: Vec<u8>) -> Result<Vec<String>> {
     Err(bad(
         "excel_sheets(): this build of BioLang was made without Excel support".into(),
+    ))
+}
+
+// ── Writing ─────────────────────────────────────────────────────────────────
+
+fn write_excel(args: &[Value]) -> Result<Value> {
+    let path = require_path(&args[1], "write_excel")?;
+    let mut single_name = "Sheet1".to_string();
+    if let Some(options) = args.get(2) {
+        match options {
+            Value::Record(map) | Value::Map(map) => {
+                for (key, value) in map.iter() {
+                    match (key.as_str(), value) {
+                        ("sheet", Value::Str(name)) => single_name = name.to_string(),
+                        ("sheet", other) => {
+                            return Err(bad(format!(
+                                "write_excel(): sheet must be text, got {}",
+                                other.type_of()
+                            )))
+                        }
+                        (other, _) => {
+                            return Err(bad(format!(
+                                "write_excel(): unknown option '{other}'; the option is sheet"
+                            )))
+                        }
+                    }
+                }
+            }
+            other => {
+                return Err(bad(format!(
+                    "write_excel(): options must be a record, got {}",
+                    other.type_of()
+                )))
+            }
+        }
+    }
+    let sheets: Vec<(String, &Table)> = match &args[0] {
+        Value::Table(table) => vec![(single_name, table)],
+        Value::Record(map) | Value::Map(map) => {
+            let mut sheets = Vec::new();
+            for (name, value) in map.iter() {
+                match value {
+                    Value::Table(table) => sheets.push((name.to_string(), table)),
+                    other => {
+                        return Err(bad(format!(
+                            "write_excel(): sheet '{name}' must be a Table, got {}",
+                            other.type_of()
+                        )))
+                    }
+                }
+            }
+            if sheets.is_empty() {
+                return Err(bad(
+                    "write_excel(): the record has no tables to write".into()
+                ));
+            }
+            sheets
+        }
+        other => {
+            return Err(bad(format!(
+                "write_excel(): expected a Table or a record of Tables (one per sheet), got {}",
+                other.type_of()
+            )))
+        }
+    };
+    let bytes = workbook_bytes(&sheets)?;
+    save_bytes(&path, &bytes)?;
+    Ok(Value::Str(path.into()))
+}
+
+/// The .xlsx file for these sheets. Writing needs the `excel` feature (the
+/// browser build reads spreadsheets but has nowhere to write one).
+#[cfg(not(feature = "excel"))]
+pub fn workbook_bytes(_sheets: &[(String, &Table)]) -> Result<Vec<u8>> {
+    Err(bad(
+        "write_excel(): this build of BioLang reads spreadsheets but cannot write them".into(),
+    ))
+}
+
+/// The .xlsx file for these sheets.
+#[cfg(feature = "excel")]
+pub fn workbook_bytes(sheets: &[(String, &Table)]) -> Result<Vec<u8>> {
+    use rust_xlsxwriter::{Format, Workbook};
+    let failed = |error: rust_xlsxwriter::XlsxError| bad(format!("write_excel(): {error}"));
+    let mut workbook = Workbook::new();
+    let header = Format::new().set_bold();
+    for (name, table) in sheets {
+        let sheet = workbook.add_worksheet();
+        sheet.set_name(name.as_str()).map_err(|error| {
+            bad(format!(
+                "write_excel(): '{name}' cannot be a sheet name: {error}. A sheet name has at \
+                 most 31 characters and none of [ ] : * ? / \\"
+            ))
+        })?;
+        if table.rows.len() + 1 > 1_048_576 || table.columns.len() > 16_384 {
+            return Err(bad(format!(
+                "write_excel(): sheet '{name}' has {} rows and {} columns, more than one \
+                 Excel sheet holds (1,048,575 rows below the header, 16,384 columns); \
+                 write it with write_csv or write_parquet instead",
+                table.rows.len(),
+                table.columns.len()
+            )));
+        }
+        for (c, column) in table.columns.iter().enumerate() {
+            sheet
+                .write_string_with_format(0, c as u16, column.as_str(), &header)
+                .map_err(failed)?;
+        }
+        for (r, row) in table.rows.iter().enumerate() {
+            let r = (r + 1) as u32;
+            for (c, value) in row.iter().enumerate() {
+                let c = c as u16;
+                match value {
+                    Value::Nil => {}
+                    Value::Int(n) => {
+                        sheet.write_number(r, c, *n as f64).map_err(failed)?;
+                    }
+                    Value::Float(x) if x.is_finite() => {
+                        sheet.write_number(r, c, *x).map_err(failed)?;
+                    }
+                    // Excel has no NaN or infinity; leave the cell empty, as
+                    // writexl does.
+                    Value::Float(_) => {}
+                    Value::Bool(b) => {
+                        sheet.write_boolean(r, c, *b).map_err(failed)?;
+                    }
+                    Value::Str(text) => {
+                        sheet.write_string(r, c, text.as_str()).map_err(failed)?;
+                    }
+                    other => {
+                        sheet
+                            .write_string(r, c, other.to_string())
+                            .map_err(failed)?;
+                    }
+                }
+            }
+        }
+        sheet.set_freeze_panes(1, 0).map_err(failed)?;
+        sheet.autofit();
+    }
+    workbook.save_to_buffer().map_err(failed)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn save_bytes(path: &str, bytes: &[u8]) -> Result<()> {
+    std::fs::write(path, bytes).map_err(|e| {
+        BioLangError::runtime(
+            ErrorKind::IOError,
+            format!("write_excel(): cannot write '{path}': {e}"),
+            None,
+        )
+    })
+}
+
+#[cfg(target_arch = "wasm32")]
+fn save_bytes(path: &str, _bytes: &[u8]) -> Result<()> {
+    Err(BioLangError::runtime(
+        ErrorKind::IOError,
+        format!("write_excel(): the browser build cannot write '{path}' by path"),
+        None,
     ))
 }

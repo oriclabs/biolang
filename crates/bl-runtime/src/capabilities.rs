@@ -16,6 +16,7 @@
 use std::collections::BTreeMap;
 use std::process::{Command, Stdio};
 use std::sync::OnceLock;
+use std::time::{Duration, Instant};
 
 // ── Model ────────────────────────────────────────────────────────────────────
 
@@ -109,7 +110,13 @@ pub fn registry() -> Vec<Capability> {
         },
         Capability {
             name: "read_anndata_h5ad",
-            description: "Read/write AnnData .h5ad (HDF5)",
+            description: "Read AnnData .h5ad (HDF5) and Cell Ranger .h5 (pure-Rust, no C deps)",
+            backends: vec![Native, Python("anndata")],
+            fidelity: ReferenceEquivalent,
+        },
+        Capability {
+            name: "write_anndata_h5ad",
+            description: "Write AnnData .h5ad (HDF5)",
             backends: vec![Python("anndata"), Container("biocontainers/anndata")],
             fidelity: ReferenceEquivalent,
         },
@@ -218,29 +225,132 @@ pub struct EnvReport {
     pub compiled_features: Vec<&'static str>,
     pub tools_on_path: BTreeMap<String, bool>,
     pub ram_gb: Option<f64>,
+    /// Probes stopped at their deadline, by label.
+    pub timed_out: Vec<String>,
 }
 
-/// True if the binary runs at all (found on PATH), regardless of exit code.
-fn tool_present(cmd: &str, args: &[&str]) -> bool {
-    Command::new(cmd)
+/// How long one probe may run before it counts as not answering. A
+/// container daemon that is starting, or a first Python import building its
+/// caches, can otherwise hold `bl doctor` with nothing on screen.
+pub const PROBE_TIMEOUT: Duration = Duration::from_secs(15);
+
+/// What running one program told us.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Probe {
+    /// It could not be started: not on PATH.
+    Missing,
+    /// It ran and exited with a failure.
+    Failed,
+    /// It ran and exited 0.
+    Succeeded,
+    /// It was still running at the deadline and was stopped.
+    TimedOut,
+}
+
+/// Run a program with no input and its output discarded, stopping it at
+/// `timeout`.
+pub fn run_probe(cmd: &str, args: &[&str], timeout: Duration) -> Probe {
+    let child = Command::new(cmd)
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
-        .status()
-        .is_ok()
+        .spawn();
+    let Ok(mut child) = child else {
+        return Probe::Missing;
+    };
+    let deadline = Instant::now() + timeout;
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) if status.success() => return Probe::Succeeded,
+            Ok(Some(_)) => return Probe::Failed,
+            Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(15)),
+            Ok(None) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Probe::TimedOut;
+            }
+            Err(_) => return Probe::Failed,
+        }
+    }
 }
 
-/// True if the command runs *and* exits 0.
-fn tool_succeeds(cmd: &str, args: &[&str]) -> bool {
-    Command::new(cmd)
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .map(|s| s.success())
-        .unwrap_or(false)
+/// How far `bl doctor` has got, for a progress line.
+#[derive(Debug, Clone)]
+pub struct ProbeProgress {
+    pub done: usize,
+    pub total: usize,
+    /// What is still running, in the order it was started.
+    pub waiting: Vec<String>,
+}
+
+/// One program to run, under a label for progress and the report.
+struct ProbeSpec {
+    label: String,
+    cmd: String,
+    args: Vec<String>,
+}
+
+impl ProbeSpec {
+    fn new(label: impl Into<String>, cmd: &str, args: &[&str]) -> Self {
+        Self {
+            label: label.into(),
+            cmd: cmd.to_string(),
+            args: args.iter().map(|a| a.to_string()).collect(),
+        }
+    }
+}
+
+const PYTHON_MODULES: [&str; 4] = ["anndata", "scanpy", "scvi", "h5py"];
+
+fn python_module_probes(python: &str) -> Vec<ProbeSpec> {
+    PYTHON_MODULES
+        .iter()
+        .map(|module| {
+            ProbeSpec::new(
+                format!("{python}: import {module}"),
+                python,
+                &["-c", &format!("import {module}")],
+            )
+        })
+        .collect()
+}
+
+/// Run every probe at once, each on its own thread, reporting progress as
+/// each one finishes. They are independent programs, so the whole check
+/// takes as long as the slowest one rather than the sum of them all.
+fn run_probes(
+    specs: Vec<ProbeSpec>,
+    progress: &(dyn Fn(&ProbeProgress) + Sync),
+    done_before: usize,
+    total: usize,
+) -> BTreeMap<String, Probe> {
+    use std::sync::Mutex;
+    let waiting = Mutex::new(specs.iter().map(|s| s.label.clone()).collect::<Vec<_>>());
+    let results = Mutex::new(BTreeMap::new());
+    let report = |waiting: &Vec<String>, results: &BTreeMap<String, Probe>| {
+        progress(&ProbeProgress {
+            done: done_before + results.len(),
+            total,
+            waiting: waiting.clone(),
+        });
+    };
+    report(&waiting.lock().unwrap(), &results.lock().unwrap());
+    std::thread::scope(|scope| {
+        for spec in &specs {
+            let (waiting, results, report) = (&waiting, &results, &report);
+            scope.spawn(move || {
+                let args: Vec<&str> = spec.args.iter().map(String::as_str).collect();
+                let outcome = run_probe(&spec.cmd, &args, PROBE_TIMEOUT);
+                let mut waiting = waiting.lock().unwrap();
+                let mut results = results.lock().unwrap();
+                waiting.retain(|label| label != &spec.label);
+                results.insert(spec.label.clone(), outcome);
+                report(&waiting, &results);
+            });
+        }
+    });
+    results.into_inner().unwrap()
 }
 
 /// Cargo features compiled into this build that gate native capabilities.
@@ -293,84 +403,132 @@ fn total_ram_gb() -> Option<f64> {
     }
 }
 
-/// Probe the live environment. Runs a handful of quick subprocesses.
+/// Probe the machine: compilers, Python and its modules, container
+/// runtimes, and every tool a capability names.
 pub fn probe_env() -> EnvReport {
-    let c_compiler = if tool_present("cl", &[]) {
-        Some("cl (MSVC)".into())
-    } else if tool_succeeds("gcc", &["--version"]) {
-        Some("gcc".into())
-    } else if tool_succeeds("clang", &["--version"]) {
-        Some("clang".into())
-    } else {
-        None
-    };
+    probe_env_with_progress(&|_| {})
+}
 
-    let python: Option<String> = if tool_succeeds("python", &["--version"]) {
-        Some("python".into())
-    } else if tool_succeeds("python3", &["--version"]) {
-        Some("python3".into())
-    } else {
-        None
-    };
-
-    let py = python.clone().unwrap_or_else(|| "python".into());
-    let mut python_modules = BTreeMap::new();
-    if python.is_some() {
-        for module in ["anndata", "scanpy", "scvi", "h5py"] {
-            python_modules.insert(
-                module.to_string(),
-                tool_succeeds(&py, &["-c", &format!("import {module}")]),
-            );
-        }
-    }
-
-    let container_runtime = ["docker", "podman", "singularity", "apptainer"]
-        .into_iter()
-        .find(|rt| tool_present(rt, &["--version"]))
-        .map(String::from);
-
-    // Daemon check only meaningful for docker/podman.
-    let container_daemon_up = match container_runtime.as_deref() {
-        Some(rt @ ("docker" | "podman")) => tool_succeeds(rt, &["info"]),
-        Some(_) => true, // singularity/apptainer are daemonless
-        None => false,
-    };
-
+/// [`probe_env`], calling `progress` as each probe finishes.
+pub fn probe_env_with_progress(progress: &(dyn Fn(&ProbeProgress) + Sync)) -> EnvReport {
     // Probe every tool the registry actually declares, not a hand-kept list.
     // The two used to be separate, so adding a `LocalTool` backend left it
     // permanently undetected: `select_backend` looks the name up in this map
     // and an absent key reads as "not installed". The capability would report
     // a working fallback and never mention the preferred backend, even with
-    // the tool sitting on PATH.
-    let declared_tools = registry().into_iter().flat_map(|capability| {
-        capability
-            .backends
-            .into_iter()
-            .filter_map(|backend| match backend {
-                Backend::LocalTool(tool) => Some(tool),
-                _ => None,
-            })
-    });
-    let mut tools_on_path = BTreeMap::new();
-    // `samtools` and `cmake` are probed for the environment section rather than
-    // for a backend, so they are named here in addition to the registry.
-    for tool in declared_tools.chain(["samtools", "cmake"]) {
-        let configured = if tool == "bl-seurat-provider" {
-            std::env::var("BIOLANG_SEURAT_PROVIDER")
-                .ok()
-                .filter(|path| tool_present(path, &["--version"]))
-        } else {
-            None
-        };
-        tools_on_path
-            .entry(tool.to_string())
-            .or_insert_with(|| configured.is_some() || tool_present(tool, &["--version"]));
+    // the tool sitting on PATH. `samtools` and `cmake` are probed for the
+    // environment section rather than for a backend.
+    let mut tools: Vec<&'static str> = registry()
+        .into_iter()
+        .flat_map(|capability| capability.backends.into_iter())
+        .filter_map(|backend| match backend {
+            Backend::LocalTool(tool) => Some(tool),
+            _ => None,
+        })
+        .chain(["samtools", "cmake"])
+        .collect();
+    tools.sort_unstable();
+    tools.dedup();
+
+    let mut specs = vec![
+        ProbeSpec::new("cl", "cl", &[]),
+        ProbeSpec::new("gcc", "gcc", &["--version"]),
+        ProbeSpec::new("clang", "clang", &["--version"]),
+        ProbeSpec::new("python", "python", &["--version"]),
+        ProbeSpec::new("python3", "python3", &["--version"]),
+    ];
+    for runtime in ["docker", "podman", "singularity", "apptainer"] {
+        specs.push(ProbeSpec::new(runtime, runtime, &["--version"]));
     }
+    // Daemon checks only mean something for docker and podman.
+    specs.push(ProbeSpec::new("docker info", "docker", &["info"]));
+    specs.push(ProbeSpec::new("podman info", "podman", &["info"]));
+    for tool in &tools {
+        if !specs.iter().any(|s| s.label == *tool) {
+            specs.push(ProbeSpec::new(*tool, tool, &["--version"]));
+        }
+    }
+    // Most machines call it `python`, so its modules are checked in the same
+    // round; only a machine with just `python3` needs a second one.
+    specs.extend(python_module_probes("python"));
+
+    let seurat_provider = std::env::var("BIOLANG_SEURAT_PROVIDER").ok();
+    if let Some(path) = &seurat_provider {
+        specs.push(ProbeSpec::new(
+            "bl-seurat-provider (configured)",
+            path,
+            &["--version"],
+        ));
+    }
+
+    let first_round = specs.len();
+    let mut results = run_probes(specs, progress, 0, first_round);
+    let ran = |results: &BTreeMap<String, Probe>, label: &str| {
+        !matches!(results.get(label), None | Some(Probe::Missing))
+    };
+    let succeeded = |results: &BTreeMap<String, Probe>, label: &str| {
+        results.get(label) == Some(&Probe::Succeeded)
+    };
+
+    let python = if succeeded(&results, "python") {
+        Some("python".to_string())
+    } else if succeeded(&results, "python3") {
+        let second = python_module_probes("python3");
+        let total = first_round + second.len();
+        results.extend(run_probes(second, progress, first_round, total));
+        Some("python3".to_string())
+    } else {
+        None
+    };
+    let mut python_modules = BTreeMap::new();
+    if let Some(py) = &python {
+        for module in PYTHON_MODULES {
+            python_modules.insert(
+                module.to_string(),
+                succeeded(&results, &format!("{py}: import {module}")),
+            );
+        }
+    }
+
+    let c_compiler = if ran(&results, "cl") {
+        Some("cl (MSVC)".into())
+    } else if succeeded(&results, "gcc") {
+        Some("gcc".into())
+    } else if succeeded(&results, "clang") {
+        Some("clang".into())
+    } else {
+        None
+    };
+
+    let container_runtime = ["docker", "podman", "singularity", "apptainer"]
+        .into_iter()
+        .find(|runtime| ran(&results, runtime))
+        .map(String::from);
+    let container_daemon_up = match container_runtime.as_deref() {
+        Some(runtime @ ("docker" | "podman")) => succeeded(&results, &format!("{runtime} info")),
+        Some(_) => true, // singularity/apptainer are daemonless
+        None => false,
+    };
+
+    let mut tools_on_path = BTreeMap::new();
+    for tool in &tools {
+        let configured =
+            *tool == "bl-seurat-provider" && ran(&results, "bl-seurat-provider (configured)");
+        tools_on_path.insert(tool.to_string(), configured || ran(&results, tool));
+    }
+
+    // Every probe that hit its deadline, so the report can say which answers
+    // are guesses.
+    let timed_out = results
+        .iter()
+        .filter(|(_, outcome)| **outcome == Probe::TimedOut)
+        .map(|(label, _)| label.clone())
+        .collect();
 
     EnvReport {
         os: std::env::consts::OS.to_string(),
         c_compiler,
-        cmake: tool_succeeds("cmake", &["--version"]),
+        cmake: succeeded(&results, "cmake"),
         python,
         python_modules,
         container_runtime,
@@ -378,6 +536,7 @@ pub fn probe_env() -> EnvReport {
         compiled_features: compiled_features(),
         tools_on_path,
         ram_gb: total_ram_gb(),
+        timed_out,
     }
 }
 
@@ -518,155 +677,372 @@ fn yes_no(b: bool) -> &'static str {
 }
 
 /// Render the full `bl doctor` report as text.
-pub fn doctor_report() -> String {
-    let env = probe_env();
-    let mut out = String::new();
+/// How `bl doctor` draws its report.
+#[derive(Debug, Clone, Copy)]
+pub struct DoctorStyle {
+    /// ANSI colour and bold.
+    pub color: bool,
+    /// ✓ ! ✗ rather than [ok] [!!] [--].
+    pub unicode: bool,
+}
 
-    out.push_str("BioLang environment check (bl doctor)\n");
-    out.push_str("=====================================\n\n");
-
-    out.push_str("Environment\n-----------\n");
-    out.push_str(&format!("  os                : {}\n", env.os));
-    out.push_str(&format!(
-        "  ram               : {}\n",
-        env.ram_gb
-            .map(|r| format!("{r:.0} GB"))
-            .unwrap_or_else(|| "unknown".into())
-    ));
-    out.push_str(&format!(
-        "  c compiler        : {}\n",
-        env.c_compiler.clone().unwrap_or_else(|| "none".into())
-    ));
-    out.push_str(&format!("  cmake             : {}\n", yes_no(env.cmake)));
-    out.push_str(&format!(
-        "  python            : {}\n",
-        env.python.clone().unwrap_or_else(|| "none".into())
-    ));
-    if !env.python_modules.is_empty() {
-        let mods: Vec<String> = env
-            .python_modules
-            .iter()
-            .map(|(m, ok)| format!("{m}={}", yes_no(*ok)))
-            .collect();
-        out.push_str(&format!("  python modules    : {}\n", mods.join(", ")));
-    }
-    out.push_str(&format!(
-        "  container runtime : {}{}\n",
-        env.container_runtime
-            .clone()
-            .unwrap_or_else(|| "none".into()),
-        match env.container_runtime {
-            Some(_) if env.container_daemon_up => " (running)",
-            Some(_) => " (not running)",
-            None => "",
+impl DoctorStyle {
+    /// For a pipe or a file: ASCII, no escape codes.
+    pub fn plain() -> Self {
+        Self {
+            color: false,
+            unicode: false,
         }
+    }
+
+    /// For a terminal.
+    pub fn terminal() -> Self {
+        Self {
+            color: true,
+            unicode: true,
+        }
+    }
+
+    fn paint(&self, code: &str, text: &str) -> String {
+        if self.color {
+            format!("\x1b[{code}m{text}\x1b[0m")
+        } else {
+            text.to_string()
+        }
+    }
+
+    fn heading(&self, text: &str) -> String {
+        if self.color {
+            self.paint("1", text)
+        } else {
+            format!("{text}\n{}", "-".repeat(text.chars().count()))
+        }
+    }
+
+    fn dim(&self, text: &str) -> String {
+        self.paint("2", text)
+    }
+
+    fn ok(&self) -> String {
+        self.paint("32", if self.unicode { "✓" } else { "[ok]" })
+    }
+
+    fn fallback(&self) -> String {
+        self.paint("33", if self.unicode { "!" } else { "[!!]" })
+    }
+
+    fn missing(&self) -> String {
+        self.paint("31", if self.unicode { "✗" } else { "[--]" })
+    }
+
+    fn mark(&self, good: bool) -> String {
+        if good {
+            self.ok()
+        } else {
+            self.missing()
+        }
+    }
+}
+
+/// Text padded to `width` columns, counting characters rather than bytes.
+fn pad(text: &str, width: usize) -> String {
+    let n = text.chars().count();
+    format!("{text}{}", " ".repeat(width.saturating_sub(n)))
+}
+
+/// The `bl doctor` report, plain, as a pipe or a test wants it.
+pub fn doctor_report() -> String {
+    doctor_report_with(DoctorStyle::plain(), &|_| {})
+}
+
+/// The `bl doctor` report: probe the machine (calling `progress` as each
+/// check finishes) and draw the result in `style`.
+pub fn doctor_report_with(
+    style: DoctorStyle,
+    progress: &(dyn Fn(&ProbeProgress) + Sync),
+) -> String {
+    let started = Instant::now();
+    // Opening a GPU adapter takes a moment too, so it runs beside the probes.
+    let (env, gpu) = std::thread::scope(|scope| {
+        let gpu = scope.spawn(crate::gpu::info);
+        let env = probe_env_with_progress(progress);
+        (env, gpu.join().unwrap_or_else(|_| crate::gpu::info()))
+    });
+    render_doctor(&env, &gpu, style, Some(started.elapsed()))
+}
+
+/// Draw the report for what was found.
+pub fn render_doctor(
+    env: &EnvReport,
+    gpu: &crate::gpu::GpuInfo,
+    style: DoctorStyle,
+    elapsed: Option<Duration>,
+) -> String {
+    let ctx = SelectionContext::default();
+    let decisions: Vec<(Capability, Decision)> = registry()
+        .into_iter()
+        .map(|cap| {
+            let decision = select_backend(&cap, env, &ctx);
+            (cap, decision)
+        })
+        .collect();
+    let is_fallback = |cap: &Capability, decision: &Decision| match &decision.backend {
+        Some(chosen) => cap.backends.iter().position(|b| b == chosen).unwrap_or(0) > 0,
+        None => false,
+    };
+    let ready = decisions
+        .iter()
+        .filter(|(_, d)| d.backend.is_some())
+        .count();
+    let fallbacks = decisions.iter().filter(|(c, d)| is_fallback(c, d)).count();
+    let unavailable = decisions.len() - ready;
+
+    let mut out = String::new();
+    let mut line = |text: String| {
+        out.push_str(&text);
+        out.push('\n');
+    };
+
+    // ── Summary ─────────────────────────────────────────────────────────
+    let title = match elapsed {
+        Some(time) => format!("BioLang doctor (checked in {:.1} s)", time.as_secs_f64()),
+        None => "BioLang doctor".to_string(),
+    };
+    line(style.paint("1", &title));
+    line(String::new());
+    let mut summary = format!(
+        "  {} {ready} of {} capabilities ready",
+        style.ok(),
+        decisions.len()
+    );
+    if fallbacks > 0 {
+        summary.push_str(&format!(
+            "    {} {fallbacks} on a fallback",
+            style.fallback()
+        ));
+    }
+    if unavailable > 0 {
+        summary.push_str(&format!("    {} {unavailable} need setup", style.missing()));
+    }
+    line(summary);
+    if !env.timed_out.is_empty() {
+        line(format!(
+            "  {} these did not answer within {} s and count as unavailable: {}",
+            style.fallback(),
+            PROBE_TIMEOUT.as_secs(),
+            env.timed_out.join(", ")
+        ));
+    }
+
+    // ── Environment ─────────────────────────────────────────────────────
+    line(String::new());
+    line(style.heading("Environment"));
+    let row = |name: &str, value: String| format!("  {} {value}", style.dim(&pad(name, 18)));
+    line(row("OS", env.os.clone()));
+    if let Some(ram) = env.ram_gb {
+        line(row(
+            "Memory",
+            format!(
+                "{ram:.0} GB {}",
+                style.dim(&format!(
+                    "(about {} cells fit densely, at ~20k genes)",
+                    native_cell_ceiling(ram)
+                ))
+            ),
+        ));
+    } else {
+        line(row("Memory", "unknown".into()));
+    }
+    line(row(
+        "C compiler",
+        env.c_compiler.clone().unwrap_or_else(|| "none".into()),
     ));
-    out.push_str(&format!(
-        "  build features    : {}\n",
+    line(row("CMake", yes_no(env.cmake).into()));
+    match &env.python {
+        Some(python) => {
+            let modules: Vec<String> = env
+                .python_modules
+                .iter()
+                .map(|(module, ok)| format!("{} {module}", style.mark(*ok)))
+                .collect();
+            line(row("Python", format!("{python}   {}", modules.join("  "))));
+        }
+        None => line(row("Python", "none".into())),
+    }
+    line(row(
+        "Containers",
+        match (&env.container_runtime, env.container_daemon_up) {
+            (Some(runtime), true) => format!("{runtime}, running"),
+            (Some(runtime), false) => format!("{runtime}, not running"),
+            (None, _) => "none".into(),
+        },
+    ));
+    line(row(
+        "Build features",
         if env.compiled_features.is_empty() {
             "none".to_string()
         } else {
             env.compiled_features.join(", ")
+        },
+    ));
+
+    // ── GPU ─────────────────────────────────────────────────────────────
+    line(String::new());
+    line(style.heading("GPU acceleration"));
+    let usable = gpu.compiled && gpu.enabled && gpu.available;
+    let device = match &gpu.adapter {
+        Some(adapter) => {
+            let details: Vec<&str> = [&gpu.backend, &gpu.device_type, &gpu.driver]
+                .into_iter()
+                .filter_map(|d| d.as_deref().filter(|d| !d.is_empty()))
+                .collect();
+            if details.is_empty() {
+                adapter.clone()
+            } else {
+                format!("{adapter} ({})", details.join(", "))
+            }
         }
+        None if !gpu.compiled => "not compiled into this build".into(),
+        None if !gpu.enabled => "turned off".into(),
+        None => "no usable adapter".into(),
+    };
+    line(format!("  {} {device}", style.mark(usable)));
+    line(format!("    {}", style.dim(&gpu.reason)));
+    line(format!(
+        "    {}",
+        style.dim("BIOLANG_GPU=off selects the CPU fallback")
     ));
-    if let Some(ram) = env.ram_gb {
-        out.push_str(&format!(
-            "  native cell limit : ~{} cells (dense, ~20k genes)\n",
-            native_cell_ceiling(ram)
-        ));
-    }
 
-    let gpu = crate::gpu::info();
-    out.push_str("\nGPU acceleration\n----------------\n");
-    out.push_str(&format!("  compiled          : {}\n", yes_no(gpu.compiled)));
-    out.push_str(&format!("  enabled           : {}\n", yes_no(gpu.enabled)));
-    out.push_str(&format!(
-        "  available         : {}\n",
-        yes_no(gpu.available)
-    ));
-    if let Some(adapter) = gpu.adapter {
-        out.push_str(&format!("  adapter           : {adapter}\n"));
-    }
-    if let Some(backend) = gpu.backend {
-        out.push_str(&format!("  graphics backend  : {backend}\n"));
-    }
-    if let Some(device_type) = gpu.device_type {
-        out.push_str(&format!("  device type       : {device_type}\n"));
-    }
-    if let Some(driver) = gpu.driver.filter(|driver| !driver.is_empty()) {
-        out.push_str(&format!("  driver            : {driver}\n"));
-    }
-    out.push_str(&format!("  selection         : {}\n", gpu.reason));
-    out.push_str("  override          : BIOLANG_GPU=off selects the CPU fallback\n");
-
-    out.push_str("\nCapabilities\n------------\n");
-    let ctx = SelectionContext::default();
-    for cap in registry() {
-        let decision = select_backend(&cap, &env, &ctx);
-        let (mark, detail) = match &decision.backend {
-            Some(b) => ("[ok]  ", b.label()),
-            None => ("[--]  ", decision.reason.clone()),
-        };
-        out.push_str(&format!("  {mark}{:<26} {}\n", cap.name, detail));
+    // ── Capabilities ────────────────────────────────────────────────────
+    line(String::new());
+    line(style.heading("Capabilities"));
+    let name_width = decisions
+        .iter()
+        .map(|(c, _)| c.name.len())
+        .max()
+        .unwrap_or(0)
+        + 2;
+    let label_width = decisions
+        .iter()
+        .map(|(_, d)| d.backend.as_ref().map(|b| b.label().len()).unwrap_or(13))
+        .max()
+        .unwrap_or(0)
+        + 2;
+    let mut fixes: Vec<String> = Vec::new();
+    for (cap, decision) in &decisions {
         // `fidelity` grades the *native* path, so printing it bare beside a
         // chosen external backend reads as a claim about the run that just
-        // happened. When the reference tool is what will execute, say which
-        // path the grade describes.
+        // happened. When something else will execute, say which path the
+        // grade describes.
         let grade = match &decision.backend {
-            Some(Backend::Native) | None => format!("({})", cap.fidelity.label()),
-            Some(_) => format!("(native path: {})", cap.fidelity.label()),
+            Some(Backend::Native) | None => cap.fidelity.label().to_string(),
+            Some(_) => format!("native path: {}", cap.fidelity.label()),
         };
-        out.push_str(&format!("        {:<26} {}\n", "", grade));
         match &decision.backend {
-            // Nothing runs: list how to enable each declared backend.
-            None => {
-                for b in &cap.backends {
-                    out.push_str(&format!("          - {}: {}\n", b.label(), b.fix_hint()));
-                }
-            }
-            // Something runs, but not the author's first choice. Say so: a
-            // capability reporting `[ok]` while silently running a fallback is
-            // how a user publishes exploration-grade numbers believing they
-            // used the reference tool.
             Some(chosen) => {
+                let mark = if is_fallback(cap, decision) {
+                    style.fallback()
+                } else {
+                    style.ok()
+                };
+                line(format!(
+                    "  {mark} {}{}{}",
+                    pad(cap.name, name_width),
+                    pad(&chosen.label(), label_width),
+                    style.dim(&grade)
+                ));
+                // Something runs, but not the author's first choice. Say so:
+                // a capability reporting ready while silently running a
+                // fallback is how a user publishes exploration-grade numbers
+                // believing they used the reference tool.
                 if let Some(index) = cap.backends.iter().position(|b| b == chosen) {
                     for preferred in &cap.backends[..index] {
-                        out.push_str(&format!(
-                            "          - preferred, unavailable: {}: {}\n",
-                            preferred.label(),
-                            preferred.fix_hint()
+                        line(format!(
+                            "      {}",
+                            style.dim(&format!(
+                                "preferred, unavailable: {}: {}",
+                                preferred.label(),
+                                preferred.fix_hint()
+                            ))
                         ));
                     }
                 }
             }
+            None => {
+                line(format!(
+                    "  {} {}{}{}",
+                    style.missing(),
+                    pad(cap.name, name_width),
+                    pad("not available", label_width),
+                    style.dim(&grade)
+                ));
+                for backend in &cap.backends {
+                    line(format!(
+                        "      - {}: {}",
+                        backend.label(),
+                        backend.fix_hint()
+                    ));
+                }
+                if let Some(first) = cap.backends.first() {
+                    fixes.push(format!("{}: {}", cap.name, first.fix_hint()));
+                }
+            }
         }
     }
 
-    out.push('\n');
-
+    // ── Programs the transfer functions run ─────────────────────────────
     #[cfg(feature = "native")]
     {
-        // Programs BioLang runs but does not ship. A function whose program is
-        // missing fails when it is called, so say which ones before that.
-        out.push_str("\nFile transfer and cloud storage\n-------------------------------\n");
-        out.push_str(
-            "  Built in, nothing to install: download, upload, http_get, http_post, ftp_*\n",
-        );
+        // Programs BioLang runs but does not ship. A function whose program
+        // is missing fails when it is called, so say which ones before that.
+        line(String::new());
+        line(style.heading("File transfer and cloud storage"));
+        line(format!(
+            "  {} {}",
+            style.ok(),
+            "built in, nothing to install: download, upload, http_get, http_post, ftp_*"
+        ));
         for tool in crate::transfer::EXTERNAL_TOOLS {
             let found = crate::transfer::program_on_path(tool.program);
-            out.push_str(&format!(
-                "  [{}]  {:<13} {}\n",
-                if found { "ok" } else { "--" },
-                tool.program,
+            line(format!(
+                "  {} {}{}",
+                style.mark(found),
+                pad(tool.program, 13),
                 tool.functions.join(", ")
             ));
             if !found {
-                out.push_str(&format!(
-                    "          - not found: install {} and put it on PATH\n",
+                line(format!(
+                    "      {}",
+                    style.dim(&format!(
+                        "not found: install {} and put it on PATH",
+                        tool.package
+                    ))
+                ));
+                fixes.push(format!(
+                    "{}: install {} and put it on PATH",
+                    tool.functions.join(", "),
                     tool.package
                 ));
             }
         }
+    }
+
+    // ── What to do ──────────────────────────────────────────────────────
+    line(String::new());
+    line(style.heading("To set up"));
+    if fixes.is_empty() {
+        line(format!(
+            "  {} nothing: everything listed above is ready",
+            style.ok()
+        ));
+    } else {
+        for fix in &fixes {
+            line(format!("  - {fix}"));
+        }
+        line(format!(
+            "  {}",
+            style.dim("Only what you use needs setting up; the rest runs natively.")
+        ));
     }
     out
 }
@@ -692,6 +1068,79 @@ mod tests {
     }
 
     #[test]
+    fn a_probe_that_does_not_answer_is_stopped_at_its_deadline() {
+        #[cfg(windows)]
+        let (cmd, args) = ("ping", ["-n", "6", "127.0.0.1"]);
+        #[cfg(not(windows))]
+        let (cmd, args) = ("sleep", ["5", "5"]);
+        let started = std::time::Instant::now();
+        let result = run_probe(cmd, &args, std::time::Duration::from_millis(300));
+        assert_eq!(result, Probe::TimedOut);
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(3),
+            "{:?}",
+            started.elapsed()
+        );
+    }
+
+    #[test]
+    fn a_missing_program_is_missing_not_failed() {
+        let result = run_probe(
+            "bl-no-such-program-xyz",
+            &[],
+            std::time::Duration::from_secs(5),
+        );
+        assert_eq!(result, Probe::Missing);
+    }
+
+    #[test]
+    fn probing_reports_progress_until_everything_is_done() {
+        let seen = std::sync::Mutex::new(Vec::new());
+        let _ = probe_env_with_progress(&|progress: &ProbeProgress| {
+            seen.lock()
+                .unwrap()
+                .push((progress.done, progress.total, progress.waiting.len()));
+        });
+        let seen = seen.into_inner().unwrap();
+        let &(done, total, waiting) = seen.last().expect("progress was reported");
+        assert!(total > 5, "{seen:?}");
+        assert_eq!((done, waiting), (total, 0), "{seen:?}");
+    }
+
+    #[test]
+    fn the_plain_report_opens_with_a_summary_and_has_no_escape_codes() {
+        let env = env_with(true, &[("anndata", true)], false);
+        let report = render_doctor(&env, &crate::gpu::info(), DoctorStyle::plain(), None);
+        let first_lines: String = report.lines().take(4).collect::<Vec<_>>().join("\n");
+        assert!(first_lines.contains("capabilities ready"), "{report}");
+        assert!(!report.contains('\x1b'), "{report}");
+        // The transfer functions exist only in the native build.
+        assert_eq!(
+            report.contains("File transfer and cloud storage"),
+            cfg!(feature = "native"),
+            "{report}"
+        );
+        assert!(report.contains("To set up"), "{report}");
+    }
+
+    #[test]
+    fn the_styled_report_uses_colour_and_marks() {
+        let env = env_with(true, &[("anndata", true)], false);
+        let report = render_doctor(&env, &crate::gpu::info(), DoctorStyle::terminal(), None);
+        assert!(report.contains("\x1b["), "{report}");
+        assert!(report.contains('✓'), "{report}");
+    }
+
+    #[test]
+    fn a_probe_that_timed_out_is_named_in_the_report() {
+        let mut env = env_with(false, &[], false);
+        env.timed_out = vec!["docker info".to_string()];
+        let report = render_doctor(&env, &crate::gpu::info(), DoctorStyle::plain(), None);
+        assert!(report.contains("docker info"), "{report}");
+        assert!(report.contains("did not answer"), "{report}");
+    }
+
+    #[test]
     fn native_always_available() {
         let env = env_with(false, &[], false);
         let cap = &registry()[0]; // read_10x, native
@@ -701,11 +1150,11 @@ mod tests {
 
     #[test]
     fn falls_back_to_python_when_native_feature_missing() {
-        // read_anndata_h5ad: [NativeFeature(h5ad), Python(anndata), Container]
+        // write_anndata_h5ad: [Python(anndata), Container]
         let env = env_with(true, &[("anndata", true)], false);
         let cap = registry()
             .into_iter()
-            .find(|c| c.name == "read_anndata_h5ad")
+            .find(|c| c.name == "write_anndata_h5ad")
             .unwrap();
         let d = select_backend(&cap, &env, &SelectionContext::default());
         assert_eq!(d.backend, Some(Backend::Python("anndata")));
@@ -725,11 +1174,11 @@ mod tests {
 
     #[test]
     fn strict_mode_prefers_container() {
-        // read_anndata_h5ad with both python and container available.
+        // write_anndata_h5ad with both python and container available.
         let env = env_with(true, &[("anndata", true)], true);
         let cap = registry()
             .into_iter()
-            .find(|c| c.name == "read_anndata_h5ad")
+            .find(|c| c.name == "write_anndata_h5ad")
             .unwrap();
         let d = select_backend(
             &cap,

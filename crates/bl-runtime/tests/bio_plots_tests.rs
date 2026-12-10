@@ -2720,3 +2720,175 @@ fn manhattan_rejects_a_thin_option_it_cannot_read() {
         "expected a message naming the option; got {err}"
     );
 }
+
+// ── venn and upset: Sets, and a count in each region ────────────
+
+/// Runs a plot and returns its result with what it printed.
+fn printed_plot(name: &str, args: Vec<Value>) -> (bl_core::error::Result<Value>, String) {
+    let buffer = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+    bl_runtime::builtins::set_output_buffer(Some(buffer.clone()));
+    let result = call_bio_plots_builtin(name, args);
+    bl_runtime::builtins::set_output_buffer(None);
+    let text = buffer.lock().unwrap().clone();
+    (result, text)
+}
+
+fn ints(values: &[i64]) -> Vec<Value> {
+    values.iter().map(|v| Value::Int(*v)).collect()
+}
+
+fn named(pairs: Vec<(&str, Value)>) -> Value {
+    let mut map = RecordMap::new();
+    for (key, value) in pairs {
+        map.insert(key.to_string(), value);
+    }
+    Value::Record(map.into())
+}
+
+/// Sets whose regions each hold a different number of items: the region of
+/// items in exactly the sets of mask `m` holds `m` of them.
+fn sets_sized_by_region(n: usize) -> Value {
+    let mut members: Vec<Vec<i64>> = vec![Vec::new(); n];
+    let mut next = 0;
+    for mask in 1..(1usize << n) {
+        for _ in 0..mask {
+            for (i, set) in members.iter_mut().enumerate() {
+                if mask & (1 << i) != 0 {
+                    set.push(next);
+                }
+            }
+            next += 1;
+        }
+    }
+    let names = ["A", "B", "C", "D"];
+    named(
+        members
+            .iter()
+            .enumerate()
+            .map(|(i, items)| (names[i], Value::List(ints(items).into())))
+            .collect(),
+    )
+}
+
+fn attr(element: &str, name: &str) -> Option<f64> {
+    let start = element.find(&format!(" {name}=\""))? + name.len() + 3;
+    let end = start + element[start..].find('"')?;
+    element[start..end].parse().ok()
+}
+
+/// The circles and ellipses of a Venn diagram, as tests of whether a point is
+/// inside each, in the order drawn.
+fn venn_shapes(svg: &str) -> Vec<Box<dyn Fn(f64, f64) -> bool>> {
+    let mut shapes: Vec<Box<dyn Fn(f64, f64) -> bool>> = Vec::new();
+    for element in svg.split('<') {
+        if element.starts_with("circle ") {
+            let (cx, cy, r) = (
+                attr(element, "cx").unwrap(),
+                attr(element, "cy").unwrap(),
+                attr(element, "r").unwrap(),
+            );
+            shapes.push(Box::new(move |x, y| {
+                (x - cx).powi(2) + (y - cy).powi(2) < r * r
+            }));
+        } else if element.starts_with("ellipse ") {
+            let (cx, cy, rx, ry) = (
+                attr(element, "cx").unwrap(),
+                attr(element, "cy").unwrap(),
+                attr(element, "rx").unwrap(),
+                attr(element, "ry").unwrap(),
+            );
+            let angle = element
+                .split("rotate(")
+                .nth(1)
+                .and_then(|rest| rest.split([' ', ',', ')']).next())
+                .and_then(|a| a.parse::<f64>().ok())
+                .unwrap_or(0.0)
+                .to_radians();
+            shapes.push(Box::new(move |x, y| {
+                let (dx, dy) = (x - cx, y - cy);
+                let u = dx * angle.cos() + dy * angle.sin();
+                let v = -dx * angle.sin() + dy * angle.cos();
+                (u / rx).powi(2) + (v / ry).powi(2) < 1.0
+            }));
+        }
+    }
+    shapes
+}
+
+/// The numbers written on the diagram, with where they are written.
+fn venn_counts(svg: &str) -> Vec<(usize, f64, f64)> {
+    svg.split("<text ")
+        .skip(1)
+        .filter_map(|element| {
+            let body = element.split('>').nth(1)?.split('<').next()?;
+            let count = body.trim().parse::<usize>().ok()?;
+            let element = format!(" {element}");
+            Some((count, attr(&element, "x")?, attr(&element, "y")?))
+        })
+        .collect()
+}
+
+fn assert_each_region_counted_in_place(n: usize) {
+    let r = call_bio_plots_builtin("venn", vec![sets_sized_by_region(n)]).unwrap();
+    let Value::Str(svg) = r else {
+        panic!("expected SVG")
+    };
+    let shapes = venn_shapes(&svg);
+    assert_eq!(shapes.len(), n, "{svg}");
+    let counts = venn_counts(&svg);
+    let mut written: Vec<usize> = counts.iter().map(|(c, _, _)| *c).collect();
+    written.sort_unstable();
+    assert_eq!(written, (1..(1usize << n)).collect::<Vec<_>>(), "{svg}");
+    for (count, x, y) in counts {
+        let inside: usize = (0..n)
+            .filter(|&i| shapes[i](x, y))
+            .map(|i| 1usize << i)
+            .sum();
+        assert_eq!(
+            inside, count,
+            "the count {count} is written in region {inside}: {svg}"
+        );
+    }
+}
+
+#[test]
+fn venn_writes_each_region_count_inside_its_region() {
+    assert_each_region_counted_in_place(2);
+    assert_each_region_counted_in_place(3);
+    assert_each_region_counted_in_place(4);
+}
+
+#[test]
+fn venn_and_upset_count_the_items_of_sets() {
+    for name in ["venn", "upset"] {
+        let as_lists = named(vec![
+            ("A", Value::List(ints(&[1, 2, 3]).into())),
+            ("B", Value::List(ints(&[2, 3, 4]).into())),
+        ]);
+        let as_sets = named(vec![
+            ("A", Value::Set(ints(&[1, 2, 3]))),
+            ("B", Value::Set(ints(&[2, 3, 4]))),
+        ]);
+        let ascii = || named(vec![("format", Value::Str("ascii".into()))]);
+        let (result, from_lists) = printed_plot(name, vec![as_lists, ascii()]);
+        result.unwrap();
+        let (result, from_sets) = printed_plot(name, vec![as_sets, ascii()]);
+        result.unwrap();
+        assert_eq!(from_sets, from_lists, "{name}");
+        assert!(from_sets.contains('2'), "{name}: {from_sets}");
+    }
+}
+
+#[test]
+fn venn_and_upset_refuse_a_field_that_is_not_a_collection() {
+    for name in ["venn", "upset"] {
+        let sets = named(vec![
+            ("A", Value::List(ints(&[1]).into())),
+            ("B", Value::Int(5)),
+        ]);
+        let message = call_bio_plots_builtin(name, vec![sets])
+            .unwrap_err()
+            .to_string();
+        assert!(message.contains("'B'"), "{name}: {message}");
+    }
+}

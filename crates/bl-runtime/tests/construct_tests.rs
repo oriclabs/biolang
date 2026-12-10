@@ -1485,6 +1485,68 @@ sorted |> to_records |> map(|r| r.name)
     );
 }
 
+fn names(result: Value) -> Vec<String> {
+    match result {
+        Value::List(items) => items
+            .iter()
+            .map(|v| match v {
+                Value::Str(s) => s.to_string(),
+                other => panic!("expected a name, got {other:?}"),
+            })
+            .collect(),
+        other => panic!("expected a list, got {other:?}"),
+    }
+}
+
+#[test]
+fn test_sort_by_list_key_sorts_by_each_element_in_turn() {
+    // A list key sorts by its first element, then the next on ties: the
+    // usual way to order intervals by chromosome and start.
+    let result = eval(
+        r#"
+let peaks = [
+  {id: "c", chrom: "chr2", start: 50},
+  {id: "a", chrom: "chr1", start: 900},
+  {id: "d", chrom: "chr2", start: 10},
+  {id: "b", chrom: "chr1", start: 100}
+]
+peaks |> sort_by(|r| [r.chrom, r.start]) |> map(|r| r.id)
+    "#,
+    );
+    assert_eq!(names(result), ["b", "a", "d", "c"]);
+}
+
+#[test]
+fn test_sort_by_list_key_on_a_table() {
+    let result = eval(
+        r#"
+let t = from_records([{id: "x", g: 2, v: 1.5}, {id: "y", g: 1, v: 9.0}, {id: "z", g: 2, v: 0.5}])
+sort_by(t, |r| [r.g, -r.v]) |> to_records |> map(|r| r.id)
+    "#,
+    );
+    assert_eq!(names(result), ["y", "x", "z"]);
+}
+
+#[test]
+fn test_sort_by_shorter_list_key_comes_first_on_a_tie() {
+    let result = eval(
+        r#"
+[{id: "long", k: [1, 2]}, {id: "short", k: [1]}] |> sort_by(|r| r.k) |> map(|r| r.id)
+    "#,
+    );
+    assert_eq!(names(result), ["short", "long"]);
+}
+
+#[test]
+fn test_sort_by_bool_key_puts_false_first() {
+    let result = eval(
+        r#"
+[{id: "t", ok: true}, {id: "f", ok: false}] |> sort_by(|r| r.ok) |> map(|r| r.id)
+    "#,
+    );
+    assert_eq!(names(result), ["f", "t"]);
+}
+
 // ============================================================================
 // kmer_count on List
 // ============================================================================
@@ -2877,4 +2939,103 @@ enrichment_score(values, gene_set)
     } else {
         panic!("expected Float");
     }
+}
+
+// Table columns come out in the order they were written, as in R's
+// data.frame(), not sorted by name.
+
+#[test]
+fn test_table_from_a_record_of_columns_keeps_their_written_order() {
+    let result = eval(r#"colnames(table({sample_id: ["a"], condition: ["x"], age: [3]}))"#);
+    assert_eq!(result.to_string(), "[sample_id, condition, age]");
+}
+
+#[test]
+fn test_table_from_a_list_of_records_keeps_the_first_records_order() {
+    let result =
+        eval(r#"colnames(table([{zeta: 1, alpha: 2, mid: 3}, {alpha: 5, zeta: 4, mid: 6}]))"#);
+    assert_eq!(result.to_string(), "[zeta, alpha, mid]");
+}
+
+#[test]
+fn test_table_column_order_is_the_same_on_every_run() {
+    let first = eval(r#"colnames(table({wt: [1], ko: [2], oe: [3]}))"#).to_string();
+    for _ in 0..20 {
+        assert_eq!(
+            eval(r#"colnames(table({wt: [1], ko: [2], oe: [3]}))"#).to_string(),
+            first
+        );
+    }
+    assert_eq!(first, "[wt, ko, oe]");
+}
+
+// JSON keeps the order fields and columns were written in, so a table sent
+// to R or Python, or written with write_json, has its columns in order.
+#[test]
+fn json_keeps_written_field_and_column_order() {
+    let source =
+        r#"json_stringify(table({gene: ["TP53"], b: [1], a: [2]})) + json_stringify({z: 1, y: 2})"#;
+    let tokens = bl_lexer::Lexer::new(source).tokenize().unwrap();
+    let program = bl_parser::Parser::new(tokens).parse().unwrap().program;
+    let value = bl_runtime::Interpreter::new().run(&program).unwrap();
+    let bl_core::value::Value::Str(text) = value else {
+        panic!("{value:?}")
+    };
+    let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+    assert_eq!(compact, r#"[{"gene":"TP53","b":1,"a":2}]{"z":1,"y":2}"#);
+}
+
+#[test]
+fn test_max_phred_is_the_best_base() {
+    assert_eq!(
+        eval("max_phred(qual\"IIIIIHHHGG\")"),
+        bl_core::value::Value::Int(40)
+    );
+    assert_eq!(eval("max_phred(\"I!I\")"), bl_core::value::Value::Int(40));
+}
+
+// chunk() on a sequence splits it into pieces of the same kind: codons from
+// DNA, with a short last piece when the length is not a multiple.
+#[test]
+fn test_chunk_splits_a_sequence_into_codons() {
+    assert_eq!(
+        eval("str(dna\"ATGCGCATAG\" |> chunk(3))"),
+        bl_core::value::Value::Str("[DNA(ATG), DNA(CGC), DNA(ATA), DNA(G)]".into())
+    );
+    assert_eq!(
+        eval("len(\"ABCDEFG\" |> chunk(2))"),
+        bl_core::value::Value::Int(4)
+    );
+    assert_eq!(
+        eval("type((protein\"MKVL\" |> chunk(2))[0])"),
+        bl_core::value::Value::Str("Protein".into())
+    );
+}
+
+// into() converts to the sequence types, as the type-coercion section shows.
+#[test]
+fn test_into_converts_to_sequence_types() {
+    assert_eq!(
+        eval("type(into(\"ATCG\", \"DNA\"))"),
+        Value::Str("DNA".into())
+    );
+    assert_eq!(
+        eval("str(into(dna\"ATCGATCG\", \"RNA\"))"),
+        Value::Str("AUCGAUCG".into())
+    );
+    assert_eq!(
+        eval("str(into(rna\"AUCG\", \"DNA\"))"),
+        Value::Str("ATCG".into())
+    );
+    assert_eq!(
+        eval("type(into(\"MKVL\", \"Protein\"))"),
+        Value::Str("Protein".into())
+    );
+    // DNA to protein is translation, not a conversion: say so.
+    let tokens = Lexer::new("into(dna\"ATG\", \"Protein\")")
+        .tokenize()
+        .unwrap();
+    let program = Parser::new(tokens).parse().unwrap().program;
+    let message = Interpreter::new().run(&program).unwrap_err().message;
+    assert!(message.contains("translate"), "{message}");
 }

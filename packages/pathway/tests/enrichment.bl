@@ -35,3 +35,13 @@ fn test_ora_finds_the_overlapping_set() {
     assert top.n_overlap == 8
     assert top.pvalue < 0.001
 }
+
+# A strongly enriched set has an FDR far below 1e-6; it used to be rounded
+# to six places, which reported it as exactly 0.
+fn test_ora_keeps_a_tiny_fdr_above_zero() {
+    let universe = map(range(0, 2000), |i| "u" + str(i))
+    let hits = slice(universe, 0, 30)
+    let result = pw.ora(hits, [{name: "all_hits", genes: hits}], 2000)
+    assert result[0].padj > 0.0
+    assert result[0].padj < 0.000001
+}

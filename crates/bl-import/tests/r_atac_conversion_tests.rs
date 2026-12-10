@@ -24,3 +24,14 @@ DepthCor(object)
     );
     assert!(!converted.contains("pca(object)"), "{converted}");
 }
+
+#[test]
+fn read10x_h5_reads_the_counts_natively() {
+    let converted = convert("counts <- Read10X_h5(\"filtered.h5\")\n", "r", "analysis.R");
+    assert!(
+        converted.contains("read_10x_h5(\"filtered.h5\")"),
+        "{converted}"
+    );
+    assert!(!converted.contains("h5\")  # TODO"), "{converted}");
+    assert!(converted.contains("no TODO items"), "{converted}");
+}

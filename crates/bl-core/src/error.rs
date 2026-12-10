@@ -8,6 +8,30 @@ pub struct StackFrame {
     pub function_name: String,
     pub span: Option<Span>,
     pub file: Option<String>,
+    /// The imported module the call is written in, when it is not the file
+    /// being run: `span` counts from the start of this text.
+    pub module: Option<std::sync::Arc<ModuleSource>>,
+}
+
+/// An imported module's path and text, so that a location in it can be
+/// shown from its own lines and not the lines of the file being run.
+#[derive(Debug)]
+pub struct ModuleSource {
+    pub path: String,
+    pub text: String,
+}
+
+/// Which file an error's span counts in.
+#[derive(Debug, Clone, Default)]
+pub enum SpanFile {
+    /// Not settled yet: until it leaves a function, an error's span is in
+    /// the code being run.
+    #[default]
+    Unknown,
+    /// The file being run, whose text the front end has.
+    Run,
+    /// An imported module.
+    Module(std::sync::Arc<ModuleSource>),
 }
 
 /// All errors in BioLang.
@@ -22,6 +46,8 @@ pub struct BioLangError {
     pub call_stack: Vec<StackFrame>,
     /// Optional suggestions for fixing the error.
     pub suggestions: Vec<String>,
+    /// The file `span` counts in.
+    pub span_file: SpanFile,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -73,6 +99,7 @@ impl BioLangError {
             return_value: None,
             call_stack: Vec::new(),
             suggestions: Vec::new(),
+            span_file: SpanFile::Unknown,
         }
     }
 
@@ -105,6 +132,7 @@ impl BioLangError {
             return_value: Some(Box::new(value)),
             call_stack: Vec::new(),
             suggestions: Vec::new(),
+            span_file: SpanFile::Unknown,
         }
     }
 
@@ -137,8 +165,13 @@ impl BioLangError {
     pub fn format_with_source(&self, source: &str) -> String {
         let mut result = format!("{}: {}", self.kind_label(), self.message);
         if let Some(span) = self.span {
+            // A span in an imported module counts in that module's text.
+            let (source, in_file) = match &self.span_file {
+                SpanFile::Module(module) => (module.text.as_str(), format!(" of {}", module.path)),
+                _ => (source, String::new()),
+            };
             let (line, col) = offset_to_line_col(source, span.start);
-            result.push_str(&format!("\n  at line {line}, column {col}"));
+            result.push_str(&format!("\n  at line {line}, column {col}{in_file}"));
 
             // Show the source line
             if let Some(source_line) = source.lines().nth(line - 1) {
@@ -163,7 +196,8 @@ impl BioLangError {
             let mut render = |i: usize, frame: &StackFrame, out: &mut String| {
                 let file = frame.file.as_deref().unwrap_or("<repl>");
                 if let Some(span) = frame.span {
-                    let (line, _col) = offset_to_line_col(source, span.start);
+                    let text = frame.module.as_ref().map_or(source, |m| m.text.as_str());
+                    let (line, _col) = offset_to_line_col(text, span.start);
                     out.push_str(&format!(
                         "\n  #{} {} ({}:{})",
                         i, frame.function_name, file, line

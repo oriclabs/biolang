@@ -2850,3 +2850,121 @@ fn a_t_test_on_a_large_sample_uses_the_t_distribution() {
         "expected the t tail, got {p}"
     );
 }
+
+// power_anova against pwr::pwr.anova.test. n is per group; pwr solves it with
+// uniroot (tolerance about 1e-4), so n is compared to 1e-3 and power exactly.
+#[test]
+fn power_anova_matches_pwr() {
+    let call = |k: i64, f: f64, options: &[(&str, Value)]| {
+        call_stats_builtin(
+            "power_anova",
+            vec![Value::Int(k), Value::Float(f), option_record(options)],
+        )
+        .unwrap()
+    };
+    let r = call(4, 0.25, &[("power", Value::Float(0.8))]);
+    assert!((get_record_float(&r, "n_raw") - 44.5992742990).abs() < 1e-3);
+    assert_eq!(get_record_float(&r, "n"), 45.0);
+    let r = call(3, 0.4, &[("n", Value::Int(20))]);
+    assert!((get_record_float(&r, "power") - 0.7757304353).abs() < 1e-8);
+    let r = call(
+        2,
+        0.5,
+        &[("power", Value::Float(0.9)), ("alpha", Value::Float(0.01))],
+    );
+    assert!((get_record_float(&r, "n_raw") - 31.4624516496).abs() < 1e-3);
+}
+
+// power_survival against powerSurvEpi (Freedman) and the Schoenfeld formula.
+#[test]
+fn power_survival_matches_power_surv_epi_and_schoenfeld() {
+    let call = |hr: f64, options: &[(&str, Value)]| {
+        call_stats_builtin(
+            "power_survival",
+            vec![Value::Float(hr), option_record(options)],
+        )
+        .unwrap()
+    };
+    let pair = |a: f64, b: f64| Value::List(vec![Value::Float(a), Value::Float(b)].into());
+    // ssizeCT.default(power=0.8, k=1, pE=0.3, pC=0.4, RR=0.6) = 180, 180
+    let r = call(
+        0.6,
+        &[
+            ("power", Value::Float(0.8)),
+            ("p_event", pair(0.3, 0.4)),
+            ("method", Value::Str("freedman".into())),
+        ],
+    );
+    assert_eq!(get_record_float(&r, "n_treatment"), 180.0);
+    assert_eq!(get_record_float(&r, "n_control"), 180.0);
+    // ssizeCT.default(power=0.9, k=2, pE=0.25, pC=0.35, RR=0.7) = 792, 396
+    let r = call(
+        0.7,
+        &[
+            ("power", Value::Float(0.9)),
+            ("ratio", Value::Int(2)),
+            ("p_event", pair(0.25, 0.35)),
+            ("method", Value::Str("freedman".into())),
+        ],
+    );
+    assert_eq!(get_record_float(&r, "n_treatment"), 792.0);
+    assert_eq!(get_record_float(&r, "n_control"), 396.0);
+    // powerCT.default(nE=200, nC=200, pE=0.3, pC=0.4, RR=0.6) = 0.8408787240
+    let r = call(
+        0.6,
+        &[
+            ("n_treatment", Value::Int(200)),
+            ("n_control", Value::Int(200)),
+            ("p_event", pair(0.3, 0.4)),
+            ("method", Value::Str("freedman".into())),
+        ],
+    );
+    assert!((get_record_float(&r, "power") - 0.8408787240).abs() < 1e-8);
+    // Schoenfeld (the default): events (z_a/2 + z_b)^2 / (p(1-p) log(HR)^2)
+    let r = call(0.6, &[("power", Value::Float(0.8))]);
+    assert!((get_record_float(&r, "events_raw") - 120.3157043775).abs() < 1e-6);
+    assert_eq!(get_record_float(&r, "events"), 121.0);
+    let r = call(
+        0.7,
+        &[("power", Value::Float(0.9)), ("ratio", Value::Int(2))],
+    );
+    assert!((get_record_float(&r, "events_raw") - 371.6751532093).abs() < 1e-6);
+    // And back: that many events gives the power asked for.
+    let r = call(0.6, &[("events", Value::Float(120.3157043775))]);
+    assert!((get_record_float(&r, "power") - 0.8).abs() < 1e-8);
+}
+
+// power_cluster against CRTSize::n4means: clusters per arm for a cluster
+// randomised trial comparing means, with its small-sample t correction.
+#[test]
+fn power_cluster_matches_crtsize() {
+    let call = |delta: f64, sd: f64, m: i64, icc: f64, options: &[(&str, Value)]| {
+        call_stats_builtin(
+            "power_cluster",
+            vec![
+                Value::Float(delta),
+                Value::Float(sd),
+                Value::Int(m),
+                Value::Float(icc),
+                option_record(options),
+            ],
+        )
+        .unwrap()
+    };
+    let r = call(5.0, 10.0, 20, 0.05, &[("power", Value::Float(0.8))]);
+    assert!((get_record_float(&r, "clusters_raw") - 7.1651220223).abs() < 1e-8);
+    assert_eq!(get_record_float(&r, "clusters"), 8.0);
+    let r = call(2.0, 10.0, 10, 0.02, &[("power", Value::Float(0.9))]);
+    assert!((get_record_float(&r, "clusters_raw") - 61.9937960625).abs() < 1e-8);
+    let r = call(
+        3.0,
+        8.0,
+        15,
+        0.1,
+        &[("power", Value::Float(0.8)), ("alpha", Value::Float(0.01))],
+    );
+    assert!((get_record_float(&r, "clusters_raw") - 28.1520697833).abs() < 1e-8);
+    // The design effect is reported, so the inflation can be checked by eye.
+    let r = call(5.0, 10.0, 20, 0.05, &[("power", Value::Float(0.8))]);
+    assert!((get_record_float(&r, "design_effect") - 1.95).abs() < 1e-12);
+}

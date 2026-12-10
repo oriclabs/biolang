@@ -5,7 +5,11 @@
     "py_fail": 0,
     "r_pass": 47,
     "r_fail": 0,
-    "r_skip": 1
+    "r_skip": 1,
+    "python_sdk_pass": 48,
+    "python_sdk_fail": 0,
+    "r_sdk_pass": 47,
+    "r_sdk_fail": 0
   },
   "results": [
     {
@@ -15,7 +19,11 @@
       "python": 0.5,
       "r": 0.5,
       "vs_python": "PASS",
-      "vs_r": "PASS"
+      "vs_r": "PASS",
+      "python_sdk": 0.5,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 0.5,
+      "r_sdk_vs": "PASS"
     },
     {
       "name": "gc_content_gc_rich",
@@ -24,7 +32,11 @@
       "python": 1.0,
       "r": 1,
       "vs_python": "PASS",
-      "vs_r": "PASS"
+      "vs_r": "PASS",
+      "python_sdk": 1.0,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 1,
+      "r_sdk_vs": "PASS"
     },
     {
       "name": "gc_content_at_only",
@@ -33,7 +45,11 @@
       "python": 0.0,
       "r": 0,
       "vs_python": "PASS",
-      "vs_r": "PASS"
+      "vs_r": "PASS",
+      "python_sdk": 0.0,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 0,
+      "r_sdk_vs": "PASS"
     },
     {
       "name": "reverse_complement",
@@ -42,7 +58,11 @@
       "python": "ACGTACGT",
       "r": "ACGTACGT",
       "vs_python": "PASS",
-      "vs_r": "PASS"
+      "vs_r": "PASS",
+      "python_sdk": "ACGTACGT",
+      "python_sdk_vs": "PASS",
+      "r_sdk": "ACGTACGT",
+      "r_sdk_vs": "PASS"
     },
     {
       "name": "reverse_complement_palindrome",
@@ -51,7 +71,11 @@
       "python": "GAATTC",
       "r": "GAATTC",
       "vs_python": "PASS",
-      "vs_r": "PASS"
+      "vs_r": "PASS",
+      "python_sdk": "GAATTC",
+      "python_sdk_vs": "PASS",
+      "r_sdk": "GAATTC",
+      "r_sdk_vs": "PASS"
     },
     {
       "name": "complement",
@@ -60,7 +84,11 @@
       "python": "TGCATGCA",
       "r": "TGCATGCA",
       "vs_python": "PASS",
-      "vs_r": "PASS"
+      "vs_r": "PASS",
+      "python_sdk": "TGCATGCA",
+      "python_sdk_vs": "PASS",
+      "r_sdk": "TGCATGCA",
+      "r_sdk_vs": "PASS"
     },
     {
       "name": "transcribe",
@@ -69,7 +97,11 @@
       "python": "ACGUACGU",
       "r": "ACGUACGU",
       "vs_python": "PASS",
-      "vs_r": "PASS"
+      "vs_r": "PASS",
+      "python_sdk": "ACGUACGU",
+      "python_sdk_vs": "PASS",
+      "r_sdk": "ACGUACGU",
+      "r_sdk_vs": "PASS"
     },
     {
       "name": "translate_simple",
@@ -78,7 +110,11 @@
       "python": "MAIV",
       "r": "MAIV",
       "vs_python": "PASS",
-      "vs_r": "PASS"
+      "vs_r": "PASS",
+      "python_sdk": "MAIV",
+      "python_sdk_vs": "PASS",
+      "r_sdk": "MAIV",
+      "r_sdk_vs": "PASS"
     },
     {
       "name": "translate_start",
@@ -87,7 +123,11 @@
       "python": "MF",
       "r": "MF",
       "vs_python": "PASS",
-      "vs_r": "PASS"
+      "vs_r": "PASS",
+      "python_sdk": "MF",
+      "python_sdk_vs": "PASS",
+      "r_sdk": "MF",
+      "r_sdk_vs": "PASS"
     },
     {
       "name": "seq_len",
@@ -96,7 +136,11 @@
       "python": 10,
       "r": 10,
       "vs_python": "PASS",
-      "vs_r": "PASS"
+      "vs_r": "PASS",
+      "python_sdk": 10,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 10,
+      "r_sdk_vs": "PASS"
     },
     {
       "name": "hamming_zero",
@@ -105,7 +149,11 @@
       "python": 0,
       "r": 0,
       "vs_python": "PASS",
-      "vs_r": "PASS"
+      "vs_r": "PASS",
+      "python_sdk": 0,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 0,
+      "r_sdk_vs": "PASS"
     },
     {
       "name": "hamming_three",
@@ -114,7 +162,11 @@
       "python": 7,
       "r": 7,
       "vs_python": "PASS",
-      "vs_r": "PASS"
+      "vs_r": "PASS",
+      "python_sdk": 7,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 7,
+      "r_sdk_vs": "PASS"
     },
     {
       "name": "edit_distance_classic",
@@ -123,7 +175,11 @@
       "python": 3,
       "r": 3,
       "vs_python": "PASS",
-      "vs_r": "PASS"
+      "vs_r": "PASS",
+      "python_sdk": 3,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 3,
+      "r_sdk_vs": "PASS"
     },
     {
       "name": "edit_distance_identical",
@@ -132,7 +188,11 @@
       "python": 0,
       "r": 0,
       "vs_python": "PASS",
-      "vs_r": "PASS"
+      "vs_r": "PASS",
+      "python_sdk": 0,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 0,
+      "r_sdk_vs": "PASS"
     },
     {
       "name": "edit_distance_empty",
@@ -141,7 +201,11 @@
       "python": 3,
       "r": 3,
       "vs_python": "PASS",
-      "vs_r": "PASS"
+      "vs_r": "PASS",
+      "python_sdk": 3,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 3,
+      "r_sdk_vs": "PASS"
     },
     {
       "name": "melting_temp_wallace",
@@ -150,7 +214,11 @@
       "python": 36,
       "r": null,
       "vs_python": "PASS",
-      "vs_r": "SKIP"
+      "vs_r": "SKIP",
+      "python_sdk": 36.0,
+      "python_sdk_vs": "PASS",
+      "r_sdk": null,
+      "r_sdk_vs": "SKIP"
     },
     {
       "name": "mean_ints",
@@ -159,7 +227,11 @@
       "python": 2.5,
       "r": 2.5,
       "vs_python": "PASS",
-      "vs_r": "PASS"
+      "vs_r": "PASS",
+      "python_sdk": 2.5,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 2.5,
+      "r_sdk_vs": "PASS"
     },
     {
       "name": "mean_negative",
@@ -168,7 +240,11 @@
       "python": 0,
       "r": 0,
       "vs_python": "PASS",
-      "vs_r": "PASS"
+      "vs_r": "PASS",
+      "python_sdk": 0.0,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 0,
+      "r_sdk_vs": "PASS"
     },
     {
       "name": "median_odd",
@@ -177,7 +253,11 @@
       "python": 2,
       "r": 2,
       "vs_python": "PASS",
-      "vs_r": "PASS"
+      "vs_r": "PASS",
+      "python_sdk": 2.0,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 2,
+      "r_sdk_vs": "PASS"
     },
     {
       "name": "median_even",
@@ -186,7 +266,11 @@
       "python": 2.5,
       "r": 2.5,
       "vs_python": "PASS",
-      "vs_r": "PASS"
+      "vs_r": "PASS",
+      "python_sdk": 2.5,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 2.5,
+      "r_sdk_vs": "PASS"
     },
     {
       "name": "stdev_sample",
@@ -195,7 +279,11 @@
       "python": 2.138089935,
       "r": 2.138089935,
       "vs_python": "PASS",
-      "vs_r": "PASS"
+      "vs_r": "PASS",
+      "python_sdk": 2.138089935,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 2.138089935,
+      "r_sdk_vs": "PASS"
     },
     {
       "name": "variance_sample",
@@ -204,7 +292,11 @@
       "python": 4.571428571,
       "r": 4.571428571,
       "vs_python": "PASS",
-      "vs_r": "PASS"
+      "vs_r": "PASS",
+      "python_sdk": 4.571428571,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 4.571428571,
+      "r_sdk_vs": "PASS"
     },
     {
       "name": "sum_floats",
@@ -213,7 +305,11 @@
       "python": 7.0,
       "r": 7,
       "vs_python": "PASS",
-      "vs_r": "PASS"
+      "vs_r": "PASS",
+      "python_sdk": 7.0,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 7,
+      "r_sdk_vs": "PASS"
     },
     {
       "name": "min_list",
@@ -222,7 +318,11 @@
       "python": 2,
       "r": 2,
       "vs_python": "PASS",
-      "vs_r": "PASS"
+      "vs_r": "PASS",
+      "python_sdk": 2.0,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 2,
+      "r_sdk_vs": "PASS"
     },
     {
       "name": "max_list",
@@ -231,7 +331,11 @@
       "python": 9,
       "r": 9,
       "vs_python": "PASS",
-      "vs_r": "PASS"
+      "vs_r": "PASS",
+      "python_sdk": 9.0,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 9,
+      "r_sdk_vs": "PASS"
     },
     {
       "name": "abs_negative",
@@ -240,7 +344,11 @@
       "python": 7.5,
       "r": 7.5,
       "vs_python": "PASS",
-      "vs_r": "PASS"
+      "vs_r": "PASS",
+      "python_sdk": 7.5,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 7.5,
+      "r_sdk_vs": "PASS"
     },
     {
       "name": "sqrt_two",
@@ -249,7 +357,11 @@
       "python": 1.414213562,
       "r": 1.414213562,
       "vs_python": "PASS",
-      "vs_r": "PASS"
+      "vs_r": "PASS",
+      "python_sdk": 1.414213562,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 1.414213562,
+      "r_sdk_vs": "PASS"
     },
     {
       "name": "log_natural",
@@ -258,7 +370,11 @@
       "python": 2.302585093,
       "r": 2.302585093,
       "vs_python": "PASS",
-      "vs_r": "PASS"
+      "vs_r": "PASS",
+      "python_sdk": 2.302585093,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 2.302585093,
+      "r_sdk_vs": "PASS"
     },
     {
       "name": "pow_int",
@@ -267,7 +383,11 @@
       "python": 1024,
       "r": 1024,
       "vs_python": "PASS",
-      "vs_r": "PASS"
+      "vs_r": "PASS",
+      "python_sdk": 1024.0,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 1024,
+      "r_sdk_vs": "PASS"
     },
     {
       "name": "round_half_tie",
@@ -276,7 +396,11 @@
       "python": 2,
       "r": 2,
       "vs_python": "DIFFER",
-      "vs_r": "DIFFER"
+      "vs_r": "DIFFER",
+      "python_sdk": 3.0,
+      "python_sdk_vs": "DIFFER",
+      "r_sdk": 3,
+      "r_sdk_vs": "DIFFER"
     },
     {
       "name": "round_binary_repr",
@@ -285,7 +409,11 @@
       "python": 2.67,
       "r": 2.67,
       "vs_python": "DIFFER",
-      "vs_r": "DIFFER"
+      "vs_r": "DIFFER",
+      "python_sdk": 2.68,
+      "python_sdk_vs": "DIFFER",
+      "r_sdk": 2.68,
+      "r_sdk_vs": "DIFFER"
     },
     {
       "name": "floor_value",
@@ -294,7 +422,11 @@
       "python": 3,
       "r": 3,
       "vs_python": "PASS",
-      "vs_r": "PASS"
+      "vs_r": "PASS",
+      "python_sdk": 3,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 3,
+      "r_sdk_vs": "PASS"
     },
     {
       "name": "ceil_value",
@@ -303,7 +435,11 @@
       "python": 4,
       "r": 4,
       "vs_python": "PASS",
-      "vs_r": "PASS"
+      "vs_r": "PASS",
+      "python_sdk": 4,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 4,
+      "r_sdk_vs": "PASS"
     },
     {
       "name": "upper_case",
@@ -312,7 +448,11 @@
       "python": "ACGT",
       "r": "ACGT",
       "vs_python": "PASS",
-      "vs_r": "PASS"
+      "vs_r": "PASS",
+      "python_sdk": "ACGT",
+      "python_sdk_vs": "PASS",
+      "r_sdk": "ACGT",
+      "r_sdk_vs": "PASS"
     },
     {
       "name": "lower_case",
@@ -321,7 +461,11 @@
       "python": "acgt",
       "r": "acgt",
       "vs_python": "PASS",
-      "vs_r": "PASS"
+      "vs_r": "PASS",
+      "python_sdk": "acgt",
+      "python_sdk_vs": "PASS",
+      "r_sdk": "acgt",
+      "r_sdk_vs": "PASS"
     },
     {
       "name": "trim_spaces",
@@ -330,7 +474,11 @@
       "python": "hello",
       "r": "hello",
       "vs_python": "PASS",
-      "vs_r": "PASS"
+      "vs_r": "PASS",
+      "python_sdk": "hello",
+      "python_sdk_vs": "PASS",
+      "r_sdk": "hello",
+      "r_sdk_vs": "PASS"
     },
     {
       "name": "substr_mid",
@@ -339,7 +487,11 @@
       "python": "CDE",
       "r": "CDE",
       "vs_python": "PASS",
-      "vs_r": "PASS"
+      "vs_r": "PASS",
+      "python_sdk": "CDE",
+      "python_sdk_vs": "PASS",
+      "r_sdk": "CDE",
+      "r_sdk_vs": "PASS"
     },
     {
       "name": "starts_with_true",
@@ -348,7 +500,11 @@
       "python": true,
       "r": true,
       "vs_python": "PASS",
-      "vs_r": "PASS"
+      "vs_r": "PASS",
+      "python_sdk": true,
+      "python_sdk_vs": "PASS",
+      "r_sdk": true,
+      "r_sdk_vs": "PASS"
     },
     {
       "name": "contains_substr",
@@ -357,7 +513,11 @@
       "python": true,
       "r": true,
       "vs_python": "PASS",
-      "vs_r": "PASS"
+      "vs_r": "PASS",
+      "python_sdk": true,
+      "python_sdk_vs": "PASS",
+      "r_sdk": true,
+      "r_sdk_vs": "PASS"
     },
     {
       "name": "split_count",
@@ -366,7 +526,11 @@
       "python": 4,
       "r": 4,
       "vs_python": "PASS",
-      "vs_r": "PASS"
+      "vs_r": "PASS",
+      "python_sdk": 4,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 4,
+      "r_sdk_vs": "PASS"
     },
     {
       "name": "join_strings",
@@ -375,7 +539,11 @@
       "python": "a-b-c",
       "r": "a-b-c",
       "vs_python": "PASS",
-      "vs_r": "PASS"
+      "vs_r": "PASS",
+      "python_sdk": "a-b-c",
+      "python_sdk_vs": "PASS",
+      "r_sdk": "a-b-c",
+      "r_sdk_vs": "PASS"
     },
     {
       "name": "replace_all",
@@ -384,7 +552,11 @@
       "python": "bonono",
       "r": "bonono",
       "vs_python": "PASS",
-      "vs_r": "PASS"
+      "vs_r": "PASS",
+      "python_sdk": "bonono",
+      "python_sdk_vs": "PASS",
+      "r_sdk": "bonono",
+      "r_sdk_vs": "PASS"
     },
     {
       "name": "list_len",
@@ -393,7 +565,11 @@
       "python": 5,
       "r": 5,
       "vs_python": "PASS",
-      "vs_r": "PASS"
+      "vs_r": "PASS",
+      "python_sdk": 5,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 5,
+      "r_sdk_vs": "PASS"
     },
     {
       "name": "list_sorted",
@@ -414,7 +590,19 @@
         3
       ],
       "vs_python": "PASS",
-      "vs_r": "PASS"
+      "vs_r": "PASS",
+      "python_sdk": [
+        1,
+        2,
+        3
+      ],
+      "python_sdk_vs": "PASS",
+      "r_sdk": [
+        1,
+        2,
+        3
+      ],
+      "r_sdk_vs": "PASS"
     },
     {
       "name": "list_reversed",
@@ -435,7 +623,19 @@
         1
       ],
       "vs_python": "PASS",
-      "vs_r": "PASS"
+      "vs_r": "PASS",
+      "python_sdk": [
+        3,
+        2,
+        1
+      ],
+      "python_sdk_vs": "PASS",
+      "r_sdk": [
+        3,
+        2,
+        1
+      ],
+      "r_sdk_vs": "PASS"
     },
     {
       "name": "list_unique",
@@ -444,7 +644,11 @@
       "python": 3,
       "r": 3,
       "vs_python": "PASS",
-      "vs_r": "PASS"
+      "vs_r": "PASS",
+      "python_sdk": 3,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 3,
+      "r_sdk_vs": "PASS"
     },
     {
       "name": "kmers_count",
@@ -453,7 +657,11 @@
       "python": 6,
       "r": 6,
       "vs_python": "PASS",
-      "vs_r": "PASS"
+      "vs_r": "PASS",
+      "python_sdk": 6,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 6,
+      "r_sdk_vs": "PASS"
     },
     {
       "name": "kmer_distinct_count",
@@ -462,7 +670,11 @@
       "python": 1,
       "r": 1,
       "vs_python": "PASS",
-      "vs_r": "PASS"
+      "vs_r": "PASS",
+      "python_sdk": 1,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 1,
+      "r_sdk_vs": "PASS"
     }
   ]
 }

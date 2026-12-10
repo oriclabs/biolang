@@ -29,7 +29,7 @@ The result is a list of records. You can pipe it through any BioLang operation:
 
 ```biolang
 # Show names and star counts, sorted by popularity
-nfcore_list(sort_by: "stars")
+nfcore_list("stars")
   |> each |p| { name: p.name, stars: p.stars }
 ```
 
@@ -38,7 +38,7 @@ where you want a quick overview rather than the full catalog:
 
 ```biolang
 # Top 10 pipelines by most recent release date
-nfcore_list(sort_by: "release", limit: 10)
+nfcore_list("release", 10)
   |> each |p| { name: p.name, updated: p.updated }
 ```
 
@@ -259,17 +259,17 @@ let missing = schema_keys
   |> filter |k| not(contains(config_keys, k))
 
 if len(missing) > 0 then
-  print("WARNING: unset reference genome parameters:")
+  println("WARNING: unset reference genome parameters:")
   missing |>> each |k| print("  - " + k)
 else
-  print("All reference genome parameters are covered.")
+  println("All reference genome parameters are covered.")
 
 # Check for keys in your config that are not in the schema (possibly deprecated)
 let extra = config_keys
   |> filter |k| not(contains(schema_keys, k))
 
 if len(extra) > 0 then
-  print("WARNING: config keys not in current schema (possibly deprecated):")
+  println("WARNING: config keys not in current schema (possibly deprecated):")
   extra |>> each |k| print("  - " + k)
 ```
 
@@ -284,7 +284,7 @@ index from the full nf-core catalog.
 
 ```biolang
 # Fetch all pipelines
-let all_pipelines = nfcore_list(sort_by: "stars")
+let all_pipelines = nfcore_list("stars")
 
 # Build a topic-to-pipeline mapping
 # Flatten: for each pipeline, emit one record per topic tag
@@ -315,7 +315,7 @@ feed into a lab notebook:
 let header = "name\tstars\ttopics\tlatest_release"
 println(header)
 
-nfcore_list(sort_by: "stars", limit: 20)
+nfcore_list("stars", 20)
   |>> each |p| {
     let latest = nfcore_releases(p.name) |> first
     let tag = if latest != nil then latest.tag else "unreleased"

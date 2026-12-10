@@ -66,10 +66,12 @@ atac_tfidf
 atac_top_features
 atan
 atan2
+atc_level
 attack_rates
 attributable_risk
 auc_response
 await_all
+back_calculate
 backbone_angles
 bar_chart
 bartlett_test
@@ -114,6 +116,7 @@ cell_qc
 cell_type_correlation
 center_interval
 char_at
+charlson_index
 chars
 chi_square
 chi_square_contingency
@@ -263,8 +266,10 @@ ecdf_plot
 edge_count
 edges
 edit_distance
+effective_dose
 eigenvalues
 elbow_plot
+elixhauser_index
 ends_with
 enrich
 enrichment_score
@@ -305,6 +310,7 @@ find_pattern
 first
 fisher_exact
 fit_distribution
+fit_dose_response
 fit_ic50
 flagstat
 flank
@@ -342,6 +348,7 @@ genorm_stability
 geometric_mean
 glimpse
 glm
+glmer
 go_enrichment
 graph
 group_apply
@@ -384,8 +391,12 @@ hmm_viterbi_learning
 hotelling_t2
 hwe_test
 icc
+icd_chapter
+icd_match
+icd_normalize
 ice_normalize
 ideogram
+idiv
 impute_minvalue
 incidence_rate
 index_of
@@ -495,6 +506,7 @@ linear_fit_data
 linear_spectrum
 lines
 lm
+lmer
 load_ppi
 loewe_synergy
 log
@@ -532,6 +544,7 @@ matrix_at
 matrix_from_table
 matrix_to_table
 max
+max_phred
 mb
 mcnemar_test
 md5
@@ -659,9 +672,13 @@ pnorm
 pop
 pow
 power_analysis
+power_anova
+power_cluster
 power_prop_test
+power_survival
 power_t_test
 ppois
+predict_dose_response
 predictive_compare
 predictive_importance_plot
 predictive_predict
@@ -830,6 +847,7 @@ sparse_col_sums
 sparse_get
 sparse_matrix
 sparse_row_sums
+spatial_gearysc
 spatial_moransi
 spatial_neighbors
 spearman

@@ -1,0 +1,114 @@
+# biolang for Go
+
+The BioLang engine in Go, through its C interface (`crates/bl-ffi`): run
+BioLang code, and call its builtins with Go values.
+
+```go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"time"
+
+	biolang "github.com/oriclabs/biolang/sdk/go"
+)
+
+func main() {
+	lib, err := biolang.Open("path/to/libbiolang.so")
+	if err != nil {
+		log.Fatal(err)
+	}
+	s, err := lib.Session()
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer s.Close()
+
+	gc, err := s.Call("gc_content", biolang.DNA("ATGCGC"))
+	fmt.Println(gc, err) // 0.6666666666666666 <nil>
+
+	s.Set("counts", biolang.Table{Columns: []string{"gene", "count"},
+		Rows: [][]any{{"TP53", 120}, {"MYC", 45}}})
+	top, err := s.Eval("counts |> filter(|r| r.count > 100)") // a biolang.Table
+	fmt.Println(top, err)
+
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	_, err = s.EvalContext(ctx, "while true { }") // stopped when ctx ends
+	fmt.Println(err)
+}
+```
+
+The package loads the library at run time, so programs build without it.
+It needs cgo (a C compiler) to call it.
+
+## Installing
+
+```sh
+go get github.com/oriclabs/biolang/sdk/go@v<version>
+```
+
+The module does not contain the engine. Download the C library for your
+platform from the [latest release](https://github.com/oriclabs/biolang/releases/latest) (`biolang-c-linux-x64.tar.gz`,
+`biolang-c-linux-arm64.tar.gz`, `biolang-c-macos-arm64.tar.gz`,
+`biolang-c-macos-x64.tar.gz` or `biolang-c-windows-x64.zip`), unpack it,
+and give `biolang.Open` the library in its `lib` folder: `libbiolang.so`,
+`libbiolang.dylib` or `biolang.dll`. macOS will not load a library that a
+browser downloaded until you clear its quarantine flag
+(`xattr -dr com.apple.quarantine biolang-c-macos-arm64`); one downloaded
+with `curl` has no flag. The release's `sdk-checksums.sha256` lists each file's SHA-256.
+
+## Values
+
+| BioLang | Go, coming out | Go, going in |
+|---|---|---|
+| nil, Bool, Str | `nil`, `bool`, `string` | the same, and nil pointers |
+| Int | `int64` | any integer type (a `uint64` over 2^63 is refused) |
+| Float | `float64` | `float64`, `float32` |
+| List | `[]any` | any slice or array |
+| Record, Map | `map[string]any` | any map with string keys |
+| Set, Tuple | `biolang.Set`, `biolang.Tuple` | the same |
+| DNA, RNA, Protein | `biolang.DNA`, `RNA`, `Protein` | the same |
+| Table, Matrix | `biolang.Table`, `biolang.Matrix` | the same |
+| anything else | `biolang.Opaque` (type and text) | refused |
+
+`6.0` stays a Float and `6` an Int. NaN and the infinities cross intact.
+Sequences are checked as BioLang's `dna()` checks them. Structs are
+refused; pass a map.
+
+## Behaviour
+
+- **Errors** are `*biolang.Error` with `Kind`, `Message`, and the `Output`
+  printed before the error. A value BioLang cannot take is an error of
+  kind `ArgumentError`, and so is text containing a NUL character.
+- **Printing** is written to `Session.Output` (by default `os.Stdout`)
+  when each call returns.
+- **Goroutines:** a session may be shared; its calls take turns on its own
+  engine thread, which has a large stack, so a deep recursion is an
+  error and not a crash. `Interrupt` stops the running call from another
+  goroutine; `EvalContext` does it when the context ends.
+
+## Testing
+
+```sh
+cargo build -p bl-ffi
+cd sdk/go
+go test ./...                 # BIOLANG_LIBRARY=... to test another build
+go run ./example/hello ../../target/debug/biolang.dll
+```
+
+The tests run the cases every BioLang SDK runs
+(`sdk/conformance/cases.json`).
+
+## Versions
+
+The module lives in a subfolder, so its versions are tags with that
+prefix: `sdk/go/v1.8.0` is what `go get github.com/oriclabs/biolang/sdk/go@v1.8.0`
+fetches. The release workflow pushes that tag beside each `v1.8.0`. The package
+checks that the library it loads speaks its interface version, so a
+program fails at `Open` rather than later if the two do not match.
+
+**Only run scripts you trust.** A BioLang script can read and write files and use the network, as `bl run` can, and there is not yet a way to switch that off for one session. Where the library runs, and how its versions work: [the C interface's
+notes](https://github.com/oriclabs/biolang/blob/main/crates/bl-ffi/README.md#versions).

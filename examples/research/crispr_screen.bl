@@ -6,7 +6,7 @@
 # ── 1. sgRNA Library Definition ──
 println("=== sgRNA Library Definition ===")
 
-let sgrna_library = table(
+let sgrna_library = table({
   sgRNA:          ["BRAF_g1",  "BRAF_g2",  "NRAS_g1",  "MAP2K1_g1", "MAP2K1_g2",
                    "PTEN_g1",  "PTEN_g2",  "RB1_g1",   "TP53_g1",   "TP53_g2",
                    "CDKN2A_g1","NF1_g1",   "NF1_g2",   "APC_g1",    "STK11_g1",
@@ -15,16 +15,16 @@ let sgrna_library = table(
                    "PTEN",     "PTEN",     "RB1",      "TP53",      "TP53",
                    "CDKN2A",   "NF1",      "NF1",      "APC",       "STK11",
                    "NT_ctrl",  "NT_ctrl",  "NT_ctrl"]
-)
+})
 
-println("Library size: " + len(sgrna_library) + " guides targeting " +
-        len(unique(sgrna_library.gene)) + " gene groups")
+let n_gene_groups = len(unique(sgrna_library.gene))
+println(f"Library size: {len(sgrna_library)} guides targeting {n_gene_groups} gene groups")
 
 # ── 2. Simulated Read Counts ──
 println("=== Simulated Read Counts ===")
 # Plasmid (T0) ~uniform, treated (T1) shows selection, untreated (T1) shows fitness
 
-let counts = table(
+let counts = table({
   sgRNA:           sgrna_library.sgRNA,
   gene:            sgrna_library.gene,
   plasmid_count:   [5200, 4800, 4950, 5100, 5300, 4700, 5050, 4900, 5150, 4850,
@@ -33,7 +33,7 @@ let counts = table(
                     150,  62000, 58000, 4200, 3800, 4800, 5200, 4950],
   untreated_count: [4100, 3900, 5200,  4800, 5000, 4500, 4700, 3200, 5300, 5100,
                     3000, 4600, 4900, 4400, 4200, 5100, 4800, 5000]
-)
+})
 
 # ── 3. Quality Control ──
 println("=== Quality Control ===")
@@ -42,47 +42,66 @@ let total_plasmid  = sum(counts.plasmid_count)
 let total_treated  = sum(counts.treated_count)
 let total_untreated = sum(counts.untreated_count)
 
-println("Total reads — Plasmid: " + total_plasmid +
-        "  Treated: " + total_treated +
-        "  Untreated: " + total_untreated)
+println(f"Total reads — Plasmid: {total_plasmid}  Treated: {total_treated}  Untreated: {total_untreated}")
 
 let zero_treated  = counts |> filter(|r| r.treated_count == 0) |> len()
 let zero_untreated = counts |> filter(|r| r.untreated_count == 0) |> len()
-println("Zero-count guides — Treated: " + zero_treated + "  Untreated: " + zero_untreated)
+println(f"Zero-count guides — Treated: {zero_treated}  Untreated: {zero_untreated}")
 
-let cv_plasmid = stdev(counts.plasmid_count) / mean(counts.plasmid_count)
-println("Plasmid library CV: " + cv_plasmid)
+let cv_plasmid = round(stdev(counts.plasmid_count) / mean(counts.plasmid_count), 4)
+println(f"Plasmid library CV: {cv_plasmid}")
 
 # ── 4. Normalize to Reads Per Million ──
 println("=== Normalize to RPM ===")
 
+# Counts and totals are integers, and Int / Int divides whole numbers in
+# BioLang (5 / 2 is 2), so convert to Float before dividing.
+fn rpm(count, total) {
+  float(count) / float(total) * 1e6
+}
+
 let norm = counts
-  |> mutate("plasmid_rpm", |r| r.plasmid_count / total_plasmid * 1e6)
-  |> mutate("treated_rpm", |r| r.treated_count / total_treated * 1e6)
-  |> mutate("untreated_rpm", |r| r.untreated_count / total_untreated * 1e6)
+  |> mutate("plasmid_rpm", |r| rpm(r.plasmid_count, total_plasmid))
+  |> mutate("treated_rpm", |r| rpm(r.treated_count, total_treated))
+  |> mutate("untreated_rpm", |r| rpm(r.untreated_count, total_untreated))
 
 # ── 5. Log2 Fold Changes ──
 println("=== Log2 Fold Changes ===")
 
-let lfc = norm
-  |> mutate("lfc_treat_vs_plasmid", |r| log2((r.treated_rpm + 0.5) / (r.plasmid_rpm + 0.5)))
-  |> mutate("lfc_untreat_vs_plasmid", |r| log2((r.untreated_rpm + 0.5) / (r.plasmid_rpm + 0.5)))
+let raw_lfc = norm
+  |> mutate("raw_lfc_treat", |r| log2((r.treated_rpm + 0.5) / (r.plasmid_rpm + 0.5)))
+  |> mutate("raw_lfc_untreat", |r| log2((r.untreated_rpm + 0.5) / (r.plasmid_rpm + 0.5)))
 
-println("Guide-level LFC range (treated/plasmid): " +
-        min(lfc.lfc_treat_vs_plasmid) + " to " + max(lfc.lfc_treat_vs_plasmid))
+# A few strongly enriched guides take a large share of the treated library, so
+# RPM pushes every other guide down -- even the non-targeting controls, which
+# should not change. Center each comparison on the median control LFC so that
+# 0 means "behaves like a non-targeting guide".
+let raw_ctrl = raw_lfc |> filter(|r| r.gene == "NT_ctrl")
+let ctrl_shift_treat   = median(raw_ctrl.raw_lfc_treat)
+let ctrl_shift_untreat = median(raw_ctrl.raw_lfc_untreat)
+println(f"Non-targeting control median LFC before centering — treated: {round(ctrl_shift_treat, 3)}  untreated: {round(ctrl_shift_untreat, 3)}")
+
+let lfc = raw_lfc
+  |> mutate("lfc_treat_vs_plasmid", |r| r.raw_lfc_treat - ctrl_shift_treat)
+  |> mutate("lfc_untreat_vs_plasmid", |r| r.raw_lfc_untreat - ctrl_shift_untreat)
+
+let lfc_min = round(min(lfc.lfc_treat_vs_plasmid), 3)
+let lfc_max = round(max(lfc.lfc_treat_vs_plasmid), 3)
+println(f"Guide-level LFC range (treated/plasmid, control-centered): {lfc_min} to {lfc_max}")
 
 # ── 6. Gene-Level Aggregation ──
 println("=== Gene-Level Aggregation ===")
 
-let gene_names = lfc.gene |> unique()
-let gene_stats = table(gene_names |> map(|g| {
-  let guides = lfc |> filter(|r| r.gene == g)
-  {gene: g, n_guides: len(guides),
-   mean_lfc: mean(guides.lfc_treat_vs_plasmid),
-   median_lfc: median(guides.lfc_treat_vs_plasmid),
-   fitness_lfc: mean(guides.lfc_untreat_vs_plasmid)}
-}))
-let gene_stats = gene_stats |> sort(|a, b| b.median_lfc - a.median_lfc)
+let gene_stats = lfc
+  |> group_by("gene")
+  |> summarize(|g, guides| {
+    gene: g,
+    n_guides: len(guides),
+    mean_lfc: mean(guides.lfc_treat_vs_plasmid),
+    median_lfc: median(guides.lfc_treat_vs_plasmid),
+    fitness_lfc: mean(guides.lfc_untreat_vs_plasmid)
+  })
+  |> arrange("-median_lfc")
 
 println("Gene-level results (ranked by median LFC):")
 gene_stats |> select("gene", "n_guides", "median_lfc", "fitness_lfc") |> println()
@@ -90,32 +109,43 @@ gene_stats |> select("gene", "n_guides", "median_lfc", "fitness_lfc") |> println
 # ── 7. Statistical Testing ──
 println("=== Statistical Testing ===")
 
-let ctrl_lfcs = lfc
-  |> filter(|r| r.gene == "NT_ctrl")
-  |> select("lfc_treat_vs_plasmid")
+let ctrl_guides = lfc |> filter(|r| r.gene == "NT_ctrl")
+let ctrl_lfcs = ctrl_guides.lfc_treat_vs_plasmid
+let n_ctrl = len(ctrl_lfcs)
+
+# Genes with two or more guides: Welch t-test of their guide LFCs against the
+# non-targeting controls. A t-test needs at least two values per group, so a
+# single-guide gene is tested as one new observation against the control
+# sample instead: t = (x - mean) / (sd * sqrt(1 + 1/n)), with n - 1 df.
+fn guide_p_value(guide_lfcs) {
+  if len(guide_lfcs) >= 2 {
+    ttest(guide_lfcs, ctrl_lfcs).p_value
+  } else {
+    let t = (guide_lfcs[0] - mean(ctrl_lfcs)) / (stdev(ctrl_lfcs) * sqrt(1.0 + 1.0 / n_ctrl))
+    2.0 * pt(-abs(t), n_ctrl - 1)
+  }
+}
 
 let gene_pvals = gene_stats
   |> filter(|r| r.gene != "NT_ctrl")
   |> mutate("p_value", |r| {
-    let guide_lfcs = lfc
-      |> filter(|g| g.gene == r.gene)
-      |> select("lfc_treat_vs_plasmid")
-    ttest(guide_lfcs, ctrl_lfcs)
+    let guides = lfc |> filter(|g| g.gene == r.gene)
+    guide_p_value(guides.lfc_treat_vs_plasmid)
   })
 
 let adj_pvals = p_adjust(gene_pvals.p_value, "bh")
-let gene_results = gene_pvals |> mutate("p_adj", |r, i| adj_pvals[i])
+let gene_results = gene_pvals |> bind_cols(table({p_adj: adj_pvals}))
 
 # ── 8. Hit Identification ──
 println("=== Hit Identification ===")
 
 let resistance_hits = gene_results
   |> filter(|r| r.median_lfc > 1.0 && r.p_adj < 0.05)
-  |> sort(|a, b| b.median_lfc - a.median_lfc)
+  |> arrange("-median_lfc")
 
 let sensitizer_hits = gene_results
   |> filter(|r| r.median_lfc < -1.0 && r.p_adj < 0.05)
-  |> sort("median_lfc")
+  |> arrange("median_lfc")
 
 println("Resistance genes (enriched under drug): ")
 resistance_hits |> select("gene", "median_lfc", "p_adj") |> println()
@@ -125,57 +155,78 @@ sensitizer_hits |> select("gene", "median_lfc", "p_adj") |> println()
 
 # ── 9. Database Annotation of Top Hits ──
 println("=== Database Annotation of Top Hits ===")
+# These lookups need the network. Each one is wrapped so that an offline run,
+# or a service that is down, prints a short note and the analysis carries on.
 
-let braf_info    = ncbi_gene("BRAF")
-let pten_info    = ncbi_gene("PTEN")
-let mapk_pathway = kegg_find("pathway", "MAPK signaling")
-let braf_paths   = reactome_pathways("BRAF")
-let braf_network = string_network(["BRAF"], 9606)
-let braf_protein = uniprot_entry("P15056")
+fn lookup(label, query) {
+  try {
+    query()
+  } catch e {
+    println(f"  {label} skipped: {e}")
+    nil
+  }
+}
 
-if is_record(braf_info) then println("BRAF summary: " + braf_info.summary) else println("BRAF IDs: " + str(braf_info))
-if is_record(pten_info) then println("PTEN summary: " + pten_info.summary) else println("PTEN IDs: " + str(pten_info))
-println("MAPK pathway hits: " + str(len(mapk_pathway)))
-println("BRAF interaction partners: " + str(len(braf_network)))
+let braf_info    = lookup("ncbi_gene(BRAF)", || ncbi_gene("BRAF"))
+let pten_info    = lookup("ncbi_gene(PTEN)", || ncbi_gene("PTEN"))
+let mapk_pathway = lookup("kegg_find(MAPK signaling)", || kegg_find("pathway", "MAPK signaling"))
+let braf_paths   = lookup("reactome_pathways(BRAF)", || reactome_pathways("BRAF"))
+let braf_network = lookup("string_network(BRAF)", || string_network(["BRAF"], 9606))
+let braf_protein = lookup("uniprot_entry(P15056)", || uniprot_entry("P15056"))
+
+if is_record(braf_info) { println(f"BRAF summary: {braf_info.summary}") }
+if is_record(pten_info) { println(f"PTEN summary: {pten_info.summary}") }
+if !is_nil(mapk_pathway) { println(f"MAPK pathway hits: {len(mapk_pathway)}") }
+if !is_nil(braf_paths) { println(f"Reactome pathways involving BRAF: {len(braf_paths)}") }
+if !is_nil(braf_network) { println(f"BRAF interaction partners: {len(braf_network)}") }
+if is_record(braf_protein) { println(f"UniProt P15056: {braf_protein.name} ({braf_protein.sequence_length} aa)") }
 
 # ── 10. Visualizations ──
 println("=== Visualizations ===")
 
-volcano({
-  data:  gene_results |> mutate("neg_log10p", |r| -log10(r.p_adj)),
-  x:     "median_lfc",
-  y:     "neg_log10p",
-  label: "gene",
+# volcano() reads the fold-change and raw p-value columns named by fc and p,
+# and draws -log10(p) itself.
+volcano(gene_results, {
+  fc:    "median_lfc",
+  p:     "p_adj",
   title: "CRISPR Screen: Gene-Level Volcano Plot (Vemurafenib Resistance)"
 }) |> save_svg("volcano_crispr_screen.svg")
 
-let ranked = gene_results |> sort("median_lfc") |> mutate("rank", |r, i| i + 1)
-plot({
-  x:     ranked.rank,
-  y:     ranked.median_lfc,
-  label: ranked.gene,
-  kind:  "bar",
+let ranked = gene_results |> arrange("median_lfc") |> row_number()
+plot(ranked, {
+  type:  "bar",
+  x:     "row_number",
+  y:     "median_lfc",
   title: "Gene Rank Plot (Waterfall) — Vemurafenib Screen"
 }) |> save_svg("rank_plot_crispr.svg")
 
-let guide_matrix = lfc
-  |> filter(|r| r.gene != "NT_ctrl")
-  |> select("sgRNA", "lfc_treat_vs_plasmid", "lfc_untreat_vs_plasmid")
+let guide_matrix = lfc |> filter(|r| r.gene != "NT_ctrl")
 
-heatmap({
-  data:   guide_matrix,
-  title:  "Guide-Level Log2 Fold Changes",
-  colors: "RdBu_r"
+heatmap(guide_matrix |> select("lfc_treat_vs_plasmid", "lfc_untreat_vs_plasmid"), {
+  title:      "Guide-Level Log2 Fold Changes",
+  row_labels: guide_matrix.sgRNA,
+  colors:     "RdBu"
 }) |> save_svg("heatmap_guides.svg")
 
 # ── 11. Summary Report ──
 println("=== Summary Report ===")
 
+let braf_line = if is_record(braf_info) {
+  f"## Top Annotation: BRAF — {braf_info.description}"
+} else {
+  "## Top Annotation: BRAF — not available (database lookup skipped)"
+}
+let reactome_line = if is_nil(braf_paths) {
+  "## Reactome pathways involving BRAF: not available (database lookup skipped)"
+} else {
+  f"## Reactome pathways involving BRAF: {len(braf_paths)}"
+}
+
 let report_text = [
   "# CRISPR Screen Report: Vemurafenib Resistance in A375 Melanoma",
   "",
-  "## Library: " + len(sgrna_library) + " sgRNAs, " + len(unique(sgrna_library.gene)) + " gene groups",
-  "## Plasmid CV: " + cv_plasmid,
+  f"## Library: {len(sgrna_library)} sgRNAs, {n_gene_groups} gene groups",
+  f"## Plasmid CV: {cv_plasmid}",
   "",
   "## Resistance Hits (LFC > 1, padj < 0.05):",
   resistance_hits |> select("gene", "median_lfc", "p_adj") |> to_markdown(),
@@ -183,8 +234,8 @@ let report_text = [
   "## Sensitizer Hits (LFC < -1, padj < 0.05):",
   sensitizer_hits |> select("gene", "median_lfc", "p_adj") |> to_markdown(),
   "",
-  "## Top Annotation: BRAF — " + braf_info.description,
-  "## Reactome pathways involving BRAF: " + len(braf_paths)
+  braf_line,
+  reactome_line
 ] |> join("\n")
 
 write_text("crispr_screen_report.md", report_text)

@@ -50,7 +50,7 @@ The original `.bln` syntax uses `---` on its own line:
 ## Load Data
 ---
 let reads = read_fastq("data/reads.fastq")
-print(f"Loaded {len(reads)} reads")
+println(f"Loaded {len(reads)} reads")
 ---
 ## Results
 The output above shows the read count.

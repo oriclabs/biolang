@@ -230,6 +230,10 @@ pub enum Expr {
     /// List literal: `[a, b, c]`
     List(Vec<Spanned<Expr>>),
 
+    /// `...items` inside a list literal: the items of a List, Set or Range,
+    /// in place. The parser makes this only as an item of `Expr::List`.
+    Spread(Box<Spanned<Expr>>),
+
     /// Record literal: `{key: value, ...}` or `{...base, key: value}`
     Record(Vec<RecordEntry>),
 
@@ -465,8 +469,8 @@ pub enum StringPart {
 
 /// A format spec from an f-string, as in `{value:>10.3f}`.
 ///
-/// Deliberately a small subset of Python's mini-language: alignment, width and
-/// precision, plus `f`, `e` and `%` types. Everything appearing in this
+/// Deliberately a small subset of Python's mini-language: alignment, zero
+/// padding, width and precision, plus `f`, `e` and `%` types. Everything appearing in this
 /// project's own documentation is covered, and anything else is rejected at
 /// parse time rather than silently ignored - which is how `{mu:.3f}` came to
 /// print seventeen decimal places in the tutorials.
@@ -474,7 +478,9 @@ pub enum StringPart {
 pub struct FormatSpec {
     /// `<` left, `>` right, `^` centre.
     pub align: Option<char>,
-    /// Minimum field width, padded with spaces.
+    /// A `0` before the width: pad with zeros rather than spaces.
+    pub zero: bool,
+    /// Minimum field width.
     pub width: Option<usize>,
     /// Digits after the decimal point.
     pub precision: Option<usize>,
@@ -492,6 +498,7 @@ impl FormatSpec {
         let mut i = 0;
         let mut out = FormatSpec {
             align: None,
+            zero: false,
             width: None,
             precision: None,
             kind: None,
@@ -499,6 +506,13 @@ impl FormatSpec {
 
         if i < chars.len() && matches!(chars[i], '<' | '>' | '^') {
             out.align = Some(chars[i]);
+            i += 1;
+        }
+
+        // As in Python, a leading 0 is the zero-padding flag, not a digit of
+        // the width: `03` is width 3 padded with zeros.
+        if i < chars.len() && chars[i] == '0' {
+            out.zero = true;
             i += 1;
         }
 
@@ -552,6 +566,7 @@ impl FormatSpec {
             return Err(format!("trailing characters in format spec '{spec}'"));
         }
         if out.align.is_none()
+            && !out.zero
             && out.width.is_none()
             && out.precision.is_none()
             && out.kind.is_none()
@@ -565,22 +580,33 @@ impl FormatSpec {
     ///
     /// Rendering the number itself needs the runtime's Value, so it happens in
     /// the interpreter; alignment is pure string work and lives here with the
-    /// spec it belongs to.
-    pub fn pad(&self, body: String) -> String {
-        match self.width {
-            None => body,
-            Some(width) if body.chars().count() < width => {
-                let fill = width - body.chars().count();
-                match self.align.unwrap_or('>') {
-                    '<' => body + &" ".repeat(fill),
-                    '^' => {
-                        let left = fill / 2;
-                        " ".repeat(left) + &body + &" ".repeat(fill - left)
-                    }
-                    _ => " ".repeat(fill) + &body,
-                }
+    /// spec it belongs to. `number` says whether the body is a rendered
+    /// number, which is where zero padding goes after the sign (`-007`).
+    pub fn pad(&self, body: String, number: bool) -> String {
+        let Some(width) = self.width else {
+            return body;
+        };
+        let length = body.chars().count();
+        if length >= width {
+            return body;
+        }
+        let fill = width - length;
+        if self.zero && self.align.is_none() && number {
+            let digits = body.trim_start_matches(['-', '+']);
+            let sign = &body[..body.len() - digits.len()];
+            return format!("{sign}{}{digits}", "0".repeat(fill));
+        }
+        let pad = if self.zero { "0" } else { " " };
+        // Python fills anything that is not a number from the right when
+        // asked for zeros; without them BioLang right-aligns everything.
+        let default = if self.zero { '<' } else { '>' };
+        match self.align.unwrap_or(default) {
+            '<' => body + &pad.repeat(fill),
+            '^' => {
+                let left = fill / 2;
+                pad.repeat(left) + &body + &pad.repeat(fill - left)
             }
-            _ => body,
+            _ => pad.repeat(fill) + &body,
         }
     }
 }

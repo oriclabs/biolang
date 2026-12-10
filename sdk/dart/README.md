@@ -1,0 +1,148 @@
+# biolang for Dart and Flutter
+
+The BioLang engine in Dart, through its C interface (`crates/bl-ffi`): run
+BioLang code, and call its builtins with Dart values.
+
+```dart
+import 'package:biolang/biolang.dart';
+
+final bioLang = BioLang.open('path/to/biolang.dll');
+final session = bioLang.session();
+
+session.call('gc_content', [const Dna('ATGCGC')]);       // 0.666...
+session['counts'] = BlTable(['gene', 'count'], [['TP53', 120], ['MYC', 45]]);
+final top = session.eval('counts |> filter(|r| r.count > 100)') as BlTable;
+
+final result = await session.evalAsync(longScript);     // off the UI isolate
+session.interrupt();                                    // stops it, from here
+session.close();
+```
+
+## Installing
+
+The package is not on pub.dev yet. Until it is, depend on the release's tag
+in Git, download the C library for your platform from the [latest release](https://github.com/oriclabs/biolang/releases/latest)
+(`biolang-c-windows-x64.zip`, `biolang-c-linux-x64.tar.gz`,
+`biolang-c-macos-arm64.tar.gz`, ...), unpack it next to your
+`pubspec.yaml`, and point the build hook at the library in its `lib`
+folder:
+
+```yaml
+dependencies:
+  biolang:
+    git:
+      url: https://github.com/oriclabs/biolang
+      path: sdk/dart
+      ref: v<version>
+
+hooks:
+  user_defines:
+    biolang:
+      prebuilt: biolang-c-windows-x64/lib/biolang.dll   # relative to this pubspec.yaml
+```
+
+`prebuilt` names one library, so it serves one platform. Without it, the
+hook builds the library from the Git checkout, which needs Rust; that is the
+way for a Flutter app on Android and iOS for now (see below). The release's `sdk-checksums.sha256` lists each file's SHA-256.
+
+## Values
+
+| BioLang | Dart |
+|---|---|
+| nil, Bool, Int, Float, Str | `null`, `bool`, `int`, `double`, `String` |
+| List, Record | `List`, `Map<String, Object?>` |
+| Set, Tuple | `Set`, `BlTuple` |
+| Map | `Map` (sent back, it becomes a Record) |
+| DNA, RNA, Protein | `Dna`, `Rna`, `Protein` |
+| Table, Matrix | `BlTable` (not `Table`, which is a Flutter widget), `Matrix` (row by row, names kept) |
+| anything else | `Opaque` (its type and text; it cannot be sent back) |
+
+`6.0` stays a Float and `6` an Int. NaN and the infinities cross intact.
+Sequences are checked as BioLang's `dna()` checks them.
+
+## Behaviour
+
+- **Errors** throw `BioLangException` with `kind` and the `output` printed
+  before the error.
+- **Printing** goes to `onOutput` (by default stdout) when each call
+  returns. Dart receives a callback from another thread only after the
+  callback has returned, and by then the text it points to is freed, so
+  the package does not stream printing as it happens.
+- **Isolates:** a session is a number, so `evalAsync` runs a call on a
+  background isolate and `interrupt()` stops it from this one. Each session
+  runs on an engine thread with a large stack; a deep recursion is an
+  error, not a crash of the app.
+
+## The library
+
+`BioLang.open()` opens the library the package's build hook
+(`hook/build.dart`) bundled with the program or app;
+`BioLang.open(path)` opens one at a path instead. The hook gets the library
+for whatever Dart or Flutter is building (Windows, Linux, macOS, Android
+arm64, armv7 and x86_64, and iOS) in the first of these ways that applies:
+
+1. **`prebuilt` is set** (below): it bundles that file.
+2. **The package is inside the BioLang source tree** (a checkout of this
+   repository): it runs cargo. That needs Rust and the target's standard
+   library, for example
+   `rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android`.
+3. **Otherwise** (installed on its own, as from pub.dev): it downloads the
+   library its release lists in `hook/prebuilt.json`, checks it against the
+   SHA-256 recorded there, refusing any other file, and keeps it so the
+   download happens once. No Rust needed. Until releases carry the
+   libraries, that list is empty and the hook says to use 1 or 2.
+
+An app's `pubspec.yaml` can set:
+
+```yaml
+hooks:
+  user_defines:
+    biolang:
+      profile: dev          # debug build of the engine: much faster to compile
+      jobs: 2               # how many compilers cargo runs at once
+      prebuilt: libbiolang.so   # bundle a library built elsewhere instead
+```
+
+The release library is large: about 31 MB per Android ABI once stripped
+(13 MB compressed in an APK or app bundle download), because it is the
+whole runtime, files and databases and network clients included.
+
+## Testing
+
+```sh
+cargo build -p bl-ffi
+cd sdk/dart
+dart pub get
+dart test                      # BIOLANG_LIBRARY=... to test another build
+dart run example/hello.dart ../../target/debug/biolang.dll
+```
+
+`test/conformance_test.dart` runs the cases every BioLang SDK runs
+(`sdk/conformance/cases.json`).
+
+## Flutter
+
+`flutter_example` is a small app (BioLang code in, Run and Stop) with an
+integration test that runs on a device or emulator:
+
+```sh
+cd sdk/dart/flutter_example
+flutter test integration_test -d <device>
+```
+
+It checks that the bundled library loads and runs, that values cross,
+that a deep recursion is an error rather than a crash, that a run on a
+background isolate stops when interrupted, and that the app's buttons
+work. It passes on an Android emulator (x86_64, API 34); the arm64 and
+armv7 libraries build and link with nothing missing. iOS and macOS are
+untested: the hook builds for them, but that needs a Mac.
+
+## Versions and where it runs
+
+The package's version is the engine's. The build hook compiles the engine for the
+app's target: Android API 24 or later (arm64-v8a, armeabi-v7a, x86_64; run on an
+emulator), Windows and Linux. macOS and iOS should build the same way but
+have not yet been run. `BioLang.open()` fails if the library speaks a different
+interface version.
+
+**Only run scripts you trust.** A BioLang script can read and write files and use the network, as `bl run` can, and there is not yet a way to switch that off for one session. More in [the C interface's notes](https://github.com/oriclabs/biolang/blob/main/crates/bl-ffi/README.md#versions).

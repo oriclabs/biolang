@@ -34,6 +34,25 @@ const javascript = bl.transpileJavaScript(
 // result;
 ```
 
+The converted JavaScript computes what the BioLang computes. An operator is
+plain JavaScript where that gives BioLang's answer, as for `x / 2` when `x` is a
+Float. Elsewhere it calls a helper that keeps BioLang's meaning:
+
+- `bl.divide`, `bl.subtractValues`, `bl.moduloValues` and `bl.powerValues`:
+  `nil - 1` and `7 % 0` are errors in BioLang (-1 and NaN in JavaScript), and
+  an Int past 2^53 is a `bigint`, which JavaScript will not mix with a number.
+- `bl.addValues` and `bl.multiplyValues`: `"ab" * 3` repeats the string, and
+  Ints stay exact up to 64 bits, past which it is an overflow error.
+- `bl.bitwiseValues`: 64-bit Ints (JavaScript's bitwise operators use 32).
+- `bl.compareValues`: anything compared with nil is false (`nil < 1` is true
+  in JavaScript).
+- `bl.containsValue` for `in`: record keys, and list items compared by value.
+- `bl.truthy` for conditions: an empty list, record or string is false.
+
+An Int variable may hold a `bigint`, so arithmetic on one goes through a helper:
+`i % 2` becomes `bl.moduloValues(i, 2)`. JavaScript has one number type, so a
+whole-number Float prints as `7`, not `7.0`, once it is a JavaScript number.
+
 ## JavaScript objects and pipelines
 
 The package root is execution-only: methods on `bl` run immediately and return
@@ -178,6 +197,15 @@ console.log(centre); // 15
 
 const sequence = bl.dna("ATGC");
 console.log(bl.gcContent(sequence)); // 0.5
+```
+
+What BioLang prints during these calls (`bl.print(...)`, `println` inside
+`evalValue`) is written to stdout in Node and to the console in a browser. Pass
+`onOutput` to `BioLang.create` to receive it instead; `run()` keeps returning
+its output in the result.
+
+```js
+const bl = await BioLang.create({ onOutput: (text) => notebookCell.append(text) });
 ```
 
 Integers outside JavaScript's safe-number range become `bigint`. Numeric

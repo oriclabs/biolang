@@ -65,6 +65,26 @@ test("direct values cross the JavaScript and BioLang boundary", async (context) 
   assert.deepEqual(completeAdults.toRows(), [{ age: 31, group: "B", height: 180 }]);
 });
 
+test("what BioLang prints from direct calls reaches onOutput", async (context) => {
+  const printed = [];
+  const bl = await BioLang.create({ network: false, onOutput: (text) => printed.push(text) });
+  context.after(() => bl.dispose());
+
+  bl.print("from a direct call");
+  assert.equal(bl.evalValue('println("from evalValue")\n5'), 5);
+  bl.callValue("println", ["from callValue"]);
+  assert.throws(() => bl.evalValue('println("before the error")\nerror("stop")'), /stop/);
+  assert.deepEqual(printed, [
+    "from a direct call",
+    "from evalValue\n",
+    "from callValue\n",
+    "before the error\n",
+  ]);
+  // run() keeps returning its output in the result, as before.
+  assert.equal(bl.run('println("in run")').output, "in run\n");
+  assert.equal(printed.length, 4);
+});
+
 test("typed interop throws Error objects and builtins are not shadowed", async (context) => {
   const bl = await BioLang.create({ network: false });
   context.after(() => bl.dispose());

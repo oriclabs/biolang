@@ -118,7 +118,7 @@ let snp_pos = interval("chr7", 55181378, 55181379)
 let nearest = query_nearest(tree, snp_pos)
 
 let d = if snp_pos.end <= nearest.start then nearest.start - snp_pos.end else snp_pos.start - nearest.end
-print("Nearest feature: " + nearest.name
+println("Nearest feature: " + nearest.name
     + " at distance " + str(d) + " bp")
 ```
 
@@ -280,8 +280,8 @@ let unique_genes = genes_with_peaks
     |> map(|g| g.gene)
     |> unique()
 
-print("ChIP-seq peaks: " + str(len(peaks)))
-print("Genes with H3K27ac at promoter: " + str(len(unique_genes)))
+println("ChIP-seq peaks: " + str(len(peaks)))
+println("Genes with H3K27ac at promoter: " + str(len(unique_genes)))
 
 # Top genes by peak overlap size
 let top = genes_with_peaks
@@ -289,7 +289,7 @@ let top = genes_with_peaks
     |> take(20)
 
 for entry in top {
-    print(entry.gene + ": " + str(entry.overlap_bp) + " bp overlap at "
+    println(entry.gene + ": " + str(entry.overlap_bp) + " bp overlap at "
         + entry.peak_chrom + ":" + str(entry.peak_start) + "-" + str(entry.peak_end))
 }
 
@@ -321,9 +321,9 @@ classified |> filter(|v| v.class == "Ti") |> len() |> into ti_count
 classified |> filter(|v| v.class == "Tv") |> len() |> into tv_count
 let ratio = if tv_count > 0 { ti_count / tv_count } else { 0.0 }
 
-print("Transitions: " + str(ti_count))
-print("Transversions: " + str(tv_count))
-print("Ti/Tv ratio: " + str(round(ratio, 3)))
+println("Transitions: " + str(ti_count))
+println("Transversions: " + str(tv_count))
+println("Ti/Tv ratio: " + str(round(ratio, 3)))
 
 # Per-chromosome Ti/Tv
 let by_chrom = classified |> group_by("chrom")
@@ -344,10 +344,10 @@ let chrom_report = by_chrom |> map(|group| {
 
 chrom_report |> sort(|a, b| compare(a.chrom, b.chrom)) |> into sorted_report
 
-print("\nPer-chromosome Ti/Tv:")
-print("Chrom\tTi\tTv\tRatio\tTotal")
+println("\nPer-chromosome Ti/Tv:")
+println("Chrom\tTi\tTv\tRatio\tTotal")
 for row in sorted_report {
-    print(row.chrom + "\t" + str(row.ti) + "\t" + str(row.tv)
+    println(row.chrom + "\t" + str(row.ti) + "\t" + str(row.tv)
         + "\t" + str(row.ratio) + "\t" + str(row.total))
 }
 
@@ -357,10 +357,10 @@ let spectrum = classified
     |> map(|g| {change: g.0, count: len(g.1)})
     |> sort(|a, b| b.count - a.count)
 
-print("\nSubstitution spectrum:")
+println("\nSubstitution spectrum:")
 for entry in spectrum {
     let bar = str_repeat("*", entry.count / 100)
-    print(entry.change + "\t" + str(entry.count) + "\t" + bar)
+    println(entry.change + "\t" + str(entry.count) + "\t" + bar)
 }
 
 write_tsv(sorted_report, "titv_per_chromosome.tsv")
@@ -413,7 +413,7 @@ let annotated = variants |> map(|v| {
 # Summary statistics
 let in_reg = annotated |> filter(|v| v.in_regulatory) |> len()
 let total = len(annotated)
-print("Variants in regulatory regions: " + str(in_reg) + "/" + str(total)
+println("Variants in regulatory regions: " + str(in_reg) + "/" + str(total)
     + " (" + str(round(in_reg / total * 100, 1)) + "%)")
 
 # Distribution of distance to nearest regulatory element
@@ -421,16 +421,16 @@ let distances = annotated
     |> filter(|v| !v.in_regulatory)
     |> map(|v| v.distance_to_nearest)
 
-print("Non-regulatory variants:")
-print("  Median distance to nearest cCRE: " + str(median(distances)) + " bp")
-print("  Within 1kb of cCRE: " + str(distances |> filter(|d| d <= 1000) |> len()))
-print("  Within 10kb of cCRE: " + str(distances |> filter(|d| d <= 10000) |> len()))
+println("Non-regulatory variants:")
+println("  Median distance to nearest cCRE: " + str(median(distances)) + " bp")
+println("  Within 1kb of cCRE: " + str(distances |> filter(|d| d <= 1000) |> len()))
+println("  Within 10kb of cCRE: " + str(distances |> filter(|d| d <= 10000) |> len()))
 
 # Variants overlapping multiple regulatory elements
 let multi = annotated |> filter(|v| v.num_overlapping > 1)
-print("\nVariants in multiple regulatory regions: " + str(len(multi)))
+println("\nVariants in multiple regulatory regions: " + str(len(multi)))
 for v in multi |> take(10) {
-    print("  " + v.chrom + ":" + str(v.pos) + " overlaps " + str(v.num_overlapping)
+    println("  " + v.chrom + ":" + str(v.pos) + " overlaps " + str(v.num_overlapping)
         + " elements: " + v.regulatory_elements)
 }
 

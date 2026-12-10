@@ -444,22 +444,36 @@ fn leiden(adjacency, resolution = 1.0, seed = 42) {
     }
     let n_nodes = max_node + 1
 
-    # Build adjacency lists
+    # Build adjacency lists and weighted degrees
     let adj_list = range(0, n_nodes) |> map(|_| [])
+    let degree   = range(0, n_nodes) |> map(|_| 0.0)
+    let two_m    = 0.0
     for edge in adjacency {
         adj_list[edge.source] = push(adj_list[edge.source],
             {neighbor: edge.target, weight: edge.weight})
         adj_list[edge.target] = push(adj_list[edge.target],
             {neighbor: edge.source, weight: edge.weight})
+        degree[edge.source] = degree[edge.source] + edge.weight
+        degree[edge.target] = degree[edge.target] + edge.weight
+        two_m = two_m + 2.0 * edge.weight
+    }
+    if two_m <= 0.0 {
+        return range(0, n_nodes) |> map(|i| i)
     }
 
-    # Initialize: each node in its own community
-    let labels = range(0, n_nodes) |> map(|i| i)
-    let rng    = seed
+    # Initialize: each node in its own community. comm_total[c] is the sum
+    # of the degrees of the nodes in community c.
+    let labels     = range(0, n_nodes) |> map(|i| i)
+    let comm_total = degree
 
-    # Simplified modularity-based greedy pass (Louvain-style for BioLang)
-    # Full Leiden requires SCC refinement — this approximates it with
-    # iterative greedy moves until convergence.
+    # Louvain local moving: move each node to the neighbouring community with
+    # the largest modularity gain, until no node moves. The gain of putting
+    # node i into community c is, up to a constant factor,
+    #     k_i,c - resolution * total_c * k_i / 2m
+    # where k_i,c is the weight from i to c and total_c the degree sum of c
+    # without i. The second term is what keeps one large community from
+    # swallowing every node with a single link into it. (Full Leiden adds a
+    # refinement step; this is the moving phase it starts from.)
     let improved = true
     let max_passes = 20
 
@@ -469,10 +483,7 @@ fn leiden(adjacency, resolution = 1.0, seed = 42) {
         }
         improved = false
 
-        # Shuffle node order for this pass (seeded)
-        let node_order = range(0, n_nodes) |> map(|i| i)
-
-        for node in node_order {
+        for node in range(0, n_nodes) {
             let current_label = labels[node]
             let neighbors     = adj_list[node]
 
@@ -480,33 +491,35 @@ fn leiden(adjacency, resolution = 1.0, seed = 42) {
                 continue
             }
 
-            # Count weighted degree to each neighboring community
+            # Weight from this node to each neighbouring community
             let comm_weights = {}
-            let total_weight = 0.0
             for nb in neighbors {
-                let nb_label = str(labels[nb.neighbor])
-                let w_existing = if comm_weights[nb_label] != nil then comm_weights[nb_label] else 0.0
-                comm_weights[nb_label] = w_existing + nb.weight
-                total_weight = total_weight + nb.weight
+                if nb.neighbor != node {
+                    let nb_label = str(labels[nb.neighbor])
+                    let w_existing = if has_key(comm_weights, nb_label) then comm_weights[nb_label] else 0.0
+                    comm_weights[nb_label] = w_existing + nb.weight
+                }
             }
 
-            # Find the community with the highest weight gain
-            let best_label  = current_label
-            let best_gain   = 0.0
+            # Take the node out of its community, then compare staying with
+            # every move.
+            let k = degree[node]
+            comm_total[current_label] = comm_total[current_label] - k
+            let current_key = str(current_label)
+            let w_current = if has_key(comm_weights, current_key) then comm_weights[current_key] else 0.0
+            let best_label = current_label
+            let best_gain  = w_current - resolution * comm_total[current_label] * k / two_m
 
             for nb_label_str in keys(comm_weights) {
-                let nb_label     = int(nb_label_str)
-                let edge_weight  = comm_weights[nb_label_str]
-
-                # Simplified modularity gain (resolution × edge weight to community)
-                let gain = edge_weight * resolution - 0.5
-
-                if gain > best_gain and nb_label != current_label {
+                let nb_label = int(nb_label_str)
+                let gain = comm_weights[nb_label_str] - resolution * comm_total[nb_label] * k / two_m
+                if gain > best_gain + 0.000000001 {
                     best_gain  = gain
                     best_label = nb_label
                 }
             }
 
+            comm_total[best_label] = comm_total[best_label] + k
             if best_label != current_label {
                 labels[node] = best_label
                 improved     = true

@@ -5,7 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::client::BaseClient;
+use crate::client::{require, BaseClient};
 use crate::config;
 use crate::error::{ApiError, Result};
 
@@ -99,6 +99,7 @@ impl UniProtClient {
         let base = base_url();
         let url = format!("{base}/uniprotkb/{accession}.json");
         let json = self.base.get_json(&url)?;
+        require(&json, "UniProt", "an entry", &["primaryAccession"])?;
         Ok(parse_entry(&json))
     }
 
@@ -106,7 +107,7 @@ impl UniProtClient {
     pub fn entry_fasta(&self, accession: &str) -> Result<String> {
         let base = base_url();
         let url = format!("{base}/uniprotkb/{accession}.fasta");
-        self.base.get_text(&url)
+        self.base.get_fasta(&url)
     }
 
     /// Get features (domains, binding sites, etc.) for a protein.
@@ -114,6 +115,7 @@ impl UniProtClient {
         let base = base_url();
         let url = format!("{base}/uniprotkb/{accession}.json");
         let json = self.base.get_json(&url)?;
+        require(&json, "UniProt", "an entry", &["primaryAccession"])?;
 
         let feats = json["features"]
             .as_array()
@@ -135,6 +137,7 @@ impl UniProtClient {
         let base = base_url();
         let url = format!("{base}/uniprotkb/{accession}.json");
         let json = self.base.get_json(&url)?;
+        require(&json, "UniProt", "an entry", &["primaryAccession"])?;
 
         let mut terms = Vec::new();
         if let Some(refs) = json["uniProtKBCrossReferences"].as_array() {

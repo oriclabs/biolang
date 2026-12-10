@@ -1,0 +1,37 @@
+# What `cargo deny check licenses` accepts, for everything this workspace
+# builds: `bl`, the C library, the Python and R packages, and the browser
+# build. BioLang is MIT; nothing it links may require more of the people
+# who ship it. CI runs the check (ci.yml, "licences").
+#
+# The list is what the dependencies actually use (December 2026), all
+# permissive. MPL-2.0 is copyleft per file only, and reaches us unmodified
+# through option-ext (a dependency of dirs); CDLA-Permissive-2.0 is the
+# licence of webpki-roots' certificate list, which is data.
+#
+# A new dependency under a licence not listed here fails the check. Add the
+# licence only after reading it; never add GPL, LGPL or AGPL.
+
+[graph]
+all-features = false
+
+[licenses]
+version = 2
+confidence-threshold = 0.9
+allow = [
+    "MIT",
+    "MIT-0",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "ISC",
+    "Zlib",
+    "0BSD",
+    "CC0-1.0",
+    "Unlicense",
+    "Unicode-3.0",
+    "bzip2-1.0.6",
+    "MPL-2.0",
+    "CDLA-Permissive-2.0",
+]

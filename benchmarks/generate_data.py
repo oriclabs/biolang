@@ -8,6 +8,8 @@ import random
 import os
 
 random.seed(42)
+# data/ is beside this file, wherever it is run from.
+os.chdir(os.path.dirname(os.path.abspath(__file__)))
 os.makedirs("data", exist_ok=True)
 
 BASES = "ACGT"

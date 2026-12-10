@@ -922,6 +922,15 @@ impl Compiler {
                 self.patch_jump(end_jump);
             }
             Expr::List(elements) => {
+                if let Some(spread) = elements
+                    .iter()
+                    .find(|elem| matches!(elem.node, Expr::Spread(_)))
+                {
+                    return Err(CompileError::new(
+                        "list spread (...) is not supported in compiled mode",
+                        Some(spread.span),
+                    ));
+                }
                 for elem in elements {
                     self.compile_expr(elem)?;
                 }
@@ -1062,7 +1071,16 @@ impl Compiler {
                 self.patch_jump(end_jump);
             }
             Expr::NullCoalesce { left, right } => {
-                self.compile_expr(left)?;
+                // As in the interpreter: the field access directly on the left
+                // of `??` reads a missing field as nil, so `r.x ?? d` is `d`.
+                match &left.node {
+                    Expr::Field { object, field, .. } => {
+                        self.compile_expr(object)?;
+                        let idx = self.add_name(field.clone());
+                        self.emit_span(OpCode::GetFieldOpt(idx), left.span);
+                    }
+                    _ => self.compile_expr(left)?,
+                }
                 let jump = self.emit(OpCode::NullCoalesce(0));
                 self.emit(OpCode::Pop); // pop nil
                 self.compile_expr(right)?;
@@ -1241,6 +1259,12 @@ impl Compiler {
                 let val = Value::Quality(scores);
                 let idx = self.add_constant(Constant::Value(val));
                 self.emit(OpCode::Constant(idx));
+            }
+            Expr::Spread(_) => {
+                return Err(CompileError::new(
+                    "list spread (...) is not supported in compiled mode",
+                    Some(expr.span),
+                ));
             }
             // New expression types — fall back to Nil in bytecode compiler (experimental)
             Expr::In { .. }

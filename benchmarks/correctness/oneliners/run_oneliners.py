@@ -10,9 +10,15 @@ So the cases live in cases.tsv, one row per behaviour, and this generates a
 single script per language. Each case is wrapped so one failure reports itself
 without taking the rest of the batch down.
 
+With --sdk python,r it also runs every case's BioLang expression through the
+Python and R packages (`bl.eval(...)`, `bl_eval(...)`), so the value comes
+back as a Python or R value, and compares that with the same reference. That
+checks the SDKs' conversions as well as the engine. The Python package must be
+installed for --python, and the R package for --rscript.
+
 Usage:
     python run_oneliners.py [--bl PATH] [--python PATH] [--rscript PATH]
-                            [--json OUT] [--verbose]
+                            [--sdk python,r] [--json OUT] [--verbose]
 """
 from __future__ import annotations
 
@@ -118,6 +124,68 @@ def gen_r(cases: list[dict]) -> str:
     return "\n".join(out) + "\n"
 
 
+PY_SDK_PREAMBLE = '''import json
+import biolang as bl
+
+
+def plain(value):
+    """A BioLang value as JSON-ready Python: sequences as their letters."""
+    if isinstance(value, (bl.DNA, bl.RNA, bl.Protein)):
+        return str(value)
+    if isinstance(value, (list, tuple)):
+        return [plain(v) for v in value]
+    if isinstance(value, dict):
+        return {k: plain(v) for k, v in value.items()}
+    if isinstance(value, bl.Table):
+        return value.to_dicts()
+    return value
+'''
+
+R_SDK_PREAMBLE = """suppressPackageStartupMessages(library(biolang))
+suppressPackageStartupMessages(library(jsonlite))
+plain <- function(x) {
+  if (inherits(x, c("bl_dna", "bl_rna", "bl_protein"))) return(as.character(unclass(x)))
+  if (inherits(x, c("bl_set", "bl_tuple"))) x <- unclass(x)
+  if (is.list(x) && !is.data.frame(x)) return(lapply(x, plain))
+  x
+}
+"""
+
+
+def gen_python_sdk(cases: list[dict]) -> str:
+    out = [PY_SDK_PREAMBLE]
+    for c in cases:
+        out.append("try:")
+        out.append(f"    v = plain(bl.eval({json.dumps(c['biolang'])}))")
+        out.append(f"    print('<<' + {json.dumps(c['name'])}); print(json.dumps(v)); print('>>')")
+        out.append("except Exception:")
+        out.append(f"    print('<<' + {json.dumps(c['name'])}); print('\"__ERROR__\"'); print('>>')")
+    return "\n".join(out) + "\n"
+
+
+def gen_r_sdk(cases: list[dict]) -> str:
+    out = [R_SDK_PREAMBLE]
+    for c in cases:
+        if not (c.get("r") or "").strip():
+            continue
+        out.append("tryCatch({")
+        out.append(f"  v <- plain(bl_eval({json.dumps(c['biolang'])}))")
+        out.append(f'  cat("<<{c["name"]}\\n"); cat(toJSON(v, auto_unbox = TRUE, digits = 12)); cat("\\n>>\\n")')
+        out.append("}, error = function(e) {")
+        out.append(f'  cat("<<{c["name"]}\\n\\"__ERROR__\\"\\n>>\\n")')
+        out.append("})")
+    return "\n".join(out) + "\n"
+
+
+def verdict(value, reference, expect_differ: bool) -> str:
+    """PASS when the two agree; for a case recorded as a known convention
+    difference, DIFFER while they disagree and FAIL once they agree."""
+    agrees = equal(value, reference) and value != "__ERROR__"
+    if expect_differ:
+        return "DIFFER" if not agrees else "FAIL"
+    return "PASS" if agrees else "FAIL"
+
+
 def run(cmd: list[str], cwd: str) -> dict[str, object]:
     proc = subprocess.run(cmd, capture_output=True, text=True, cwd=cwd)
     values: dict[str, object] = {}
@@ -158,11 +226,25 @@ def main() -> int:
     ap.add_argument("--rscript", default="Rscript")
     ap.add_argument("--json", dest="json_out")
     ap.add_argument("--md", dest="md_out")
+    ap.add_argument("--sdk", default="",
+                    help="comma-separated SDKs to run the cases through as well: python, r")
     ap.add_argument("--verbose", action="store_true")
     args = ap.parse_args()
+    # Each case runs in a temporary folder, so a program given as a path
+    # (target/debug/bl) has to be made absolute; a bare name is found on PATH.
+    for name in ("bl", "python", "rscript"):
+        value = getattr(args, name)
+        if os.sep in value or "/" in value:
+            setattr(args, name, os.path.abspath(value))
 
     cases = load_cases(CASES)
     has_r = shutil.which(args.rscript) is not None
+    sdks = {s.strip() for s in args.sdk.split(",") if s.strip()}
+    unknown = sdks - {"python", "r"}
+    if unknown:
+        ap.error(f"unknown SDK: {', '.join(sorted(unknown))}")
+    if "r" in sdks and not has_r:
+        ap.error("--sdk r needs Rscript")
 
     tmp = tempfile.mkdtemp(prefix="bl-oneliners-")
     bl_file = os.path.join(tmp, "cases.bl")
@@ -178,10 +260,28 @@ def main() -> int:
     bl = run([args.bl, "run", bl_file], tmp)
     py = run([args.python, py_file], tmp)
     r = run([args.rscript, r_file], tmp) if has_r else {"values": {}, "stderr": "", "code": 0}
+    sdk_runs = {}
+    if "python" in sdks:
+        path = os.path.join(tmp, "cases_sdk.py")
+        with open(path, "w", encoding="utf-8", newline="\n") as h:
+            h.write(gen_python_sdk(cases))
+        sdk_runs["python"] = run([args.python, path], tmp)
+    if "r" in sdks:
+        path = os.path.join(tmp, "cases_sdk.R")
+        with open(path, "w", encoding="utf-8", newline="\n") as h:
+            h.write(gen_r_sdk(cases))
+        sdk_runs["r"] = run([args.rscript, path], tmp)
+    for name, got in sdk_runs.items():
+        if not got["values"]:
+            print(f"The {name} SDK produced nothing. stderr:\n{got['stderr']}")
+            return 1
 
     print(f"=== One-liner correctness ({len(cases)} cases) ===\n")
     results = []
     counts = {"py_pass": 0, "py_fail": 0, "r_pass": 0, "r_fail": 0, "r_skip": 0}
+    for name in sdk_runs:
+        counts[f"{name}_sdk_pass"] = 0
+        counts[f"{name}_sdk_fail"] = 0
 
     for c in cases:
         name = c["name"]
@@ -211,20 +311,39 @@ def main() -> int:
                 verdict_r = "PASS" if r_agrees else "FAIL"
             counts["r_pass" if verdict_r in ("PASS", "DIFFER") else "r_fail"] += 1
 
-        results.append({"name": name, "category": c.get("category", ""),
-                        "biolang": b, "python": p,
-                        "r": r["values"].get(name) if rv and has_r else None,
-                        "vs_python": verdict_py, "vs_r": verdict_r})
+        row = {"name": name, "category": c.get("category", ""),
+               "biolang": b, "python": p,
+               "r": r["values"].get(name) if rv and has_r else None,
+               "vs_python": verdict_py, "vs_r": verdict_r}
 
-        ok = verdict_py in ("PASS", "DIFFER") and verdict_r in ("PASS", "SKIP", "DIFFER")
+        # Through an SDK: the Python package against the Python reference,
+        # the R package against the R reference.
+        sdk_ok = True
+        for sdk, got in sdk_runs.items():
+            reference = p if sdk == "python" else r["values"].get(name, "__MISSING__")
+            if sdk == "r" and not rv:
+                row[f"{sdk}_sdk"], row[f"{sdk}_sdk_vs"] = None, "SKIP"
+                continue
+            value = got["values"].get(name, "__MISSING__")
+            v = verdict(value, reference, expect_differ)
+            row[f"{sdk}_sdk"], row[f"{sdk}_sdk_vs"] = value, v
+            ok_here = v in ("PASS", "DIFFER")
+            counts[f"{sdk}_sdk_pass" if ok_here else f"{sdk}_sdk_fail"] += 1
+            sdk_ok = sdk_ok and ok_here
+        results.append(row)
+
+        ok = verdict_py in ("PASS", "DIFFER") and verdict_r in ("PASS", "SKIP", "DIFFER") and sdk_ok
         flag = "" if ok else "  <-"
         if args.verbose or flag:
-            print(f"  {name:30} py:{verdict_py:4} r:{verdict_r:4}{flag}")
+            through = "".join(f" {s}-sdk:{row[f'{s}_sdk_vs']:4}" for s in sdk_runs)
+            print(f"  {name:30} py:{verdict_py:4} r:{verdict_r:4}{through}{flag}")
             if flag:
                 print(f"      bl={b!r}")
                 print(f"      py={p!r}")
                 if rv and has_r:
                     print(f"      r ={r['values'].get(name)!r}")
+                for s in sdk_runs:
+                    print(f"      {s}-sdk={row[f'{s}_sdk']!r}")
 
     print()
     print(f"  vs Python: {counts['py_pass']} passed, {counts['py_fail']} failed")
@@ -232,6 +351,9 @@ def main() -> int:
         print(f"  vs R:      {counts['r_pass']} passed, {counts['r_fail']} failed, {counts['r_skip']} skipped")
     else:
         print("  vs R:      Rscript not found, skipped")
+    for s in sdk_runs:
+        label = "Python" if s == "python" else "R"
+        print(f"  {label} SDK vs {label}: {counts[f'{s}_sdk_pass']} passed, {counts[f'{s}_sdk_fail']} failed")
 
     if args.json_out:
         with open(args.json_out, "w", encoding="utf-8") as h:
@@ -250,20 +372,25 @@ def main() -> int:
                  "integers and strings exactly.", "",
                  "`DIFFER` marks a known convention difference, recorded on purpose; "
                  "such a case fails if it ever starts agreeing.", "",
-                 "| Case | Category | BioLang | Python | R | vs Py | vs R |",
-                 "|---|---|---|---|---|---|---|"]
+                 "| Case | Category | BioLang | Python | R | vs Py | vs R |"
+                 + "".join(f" {s} SDK | vs |" for s in sdk_runs),
+                 "|---|---|---|---|---|---|---|" + "---|---|" * len(sdk_runs)]
         for r in results:
             lines.append(f"| {r['name']} | {r['category']} | {fmt(r['biolang'])} | "
-                         f"{fmt(r['python'])} | {fmt(r['r'])} | {r['vs_python']} | {r['vs_r']} |")
+                         f"{fmt(r['python'])} | {fmt(r['r'])} | {r['vs_python']} | {r['vs_r']} |"
+                         + "".join(f" {fmt(r[f'{s}_sdk'])} | {r[f'{s}_sdk_vs']} |" for s in sdk_runs))
         lines += ["", f"vs Python: {counts['py_pass']} passed, {counts['py_fail']} failed",
                   "", f"vs R: {counts['r_pass']} passed, {counts['r_fail']} failed, "
                   f"{counts['r_skip']} skipped", ""]
+        for s in sdk_runs:
+            lines += [f"{s} SDK: {counts[f'{s}_sdk_pass']} passed, {counts[f'{s}_sdk_fail']} failed", ""]
         with open(args.md_out, "w", encoding="utf-8", newline=chr(10)) as h:
             h.write(chr(10).join(lines))
 
     if bl["code"] != 0 and not bl["values"]:
         print(f"\nBioLang produced nothing. stderr:\n{bl['stderr']}")
-    return 1 if counts["py_fail"] or counts["r_fail"] else 0
+    sdk_failed = any(counts[f"{s}_sdk_fail"] for s in sdk_runs)
+    return 1 if counts["py_fail"] or counts["r_fail"] or sdk_failed else 0
 
 
 if __name__ == "__main__":

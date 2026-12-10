@@ -6,14 +6,22 @@ diagnostics, and machine-readable API discovery.
 
 ## Check Before You Run
 
-`bl check` parses one or more scripts without executing them:
+`bl check` reads one or more scripts without executing them:
 
 ```bash
 bl check main.bl src/qc.bl src/report.bl
 ```
 
+It reports syntax errors, names nothing defines (with the closest real name,
+so `lenn` gets "did you mean 'len'?"), and calls with the wrong number of
+arguments. Names from `import "helpers"` are read from that module without
+running it. Any of these makes `bl check` exit with status 1, so a typo on line
+400 fails in seconds instead of after the first 399 lines have run.
+
 Use it in continuous integration and before running a workflow against large
-inputs. `bl run --verbose` shows execution steps, while `bl run --events`
+inputs. `bl run` performs the same checks and prints what they find as
+warnings before the script starts, and the language server shows them in the
+editor. `bl run --verbose` shows execution steps, while `bl run --events`
 emits versioned JSON Lines events for desktop clients and automation:
 
 ```bash

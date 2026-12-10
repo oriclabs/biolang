@@ -3,6 +3,8 @@ name: CI
 on:
   push:
     branches: [main]
+    # A release tag also runs the slow SDK checks (macOS, the iOS simulator).
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -45,6 +47,18 @@ jobs:
         with:
           components: rustfmt
       - run: cargo fmt --all -- --check
+
+  licences:
+    name: Dependency licences
+    runs-on: ubuntu-latest
+    # Every dependency of everything the workspace builds must be under a
+    # licence deny.toml allows: all permissive, none GPL. A new dependency
+    # under another licence fails here, before it ships in a release.
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check licenses
 
   lint:
     name: Rust lint (advisory)
@@ -145,6 +159,131 @@ jobs:
       # rather than a plain pass/fail gate.
       - name: Run every example
         run: node scripts/check-examples-run.mjs
+
+  sdks:
+    name: SDK conformance (.NET, Python, R, Dart, Go) on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      # Linux on every pull request; macOS too for a release (a v* tag) or a
+      # run started by hand, as it is slower and rarely differs.
+      matrix:
+        include: ${{ fromJSON((startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') && '[{"os":"ubuntu-latest","lib":"target/debug/libbiolang.so"},{"os":"macos-latest","lib":"target/debug/libbiolang.dylib"}]' || '[{"os":"ubuntu-latest","lib":"target/debug/libbiolang.so"}]') }}
+    runs-on: ${{ matrix.os }}
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      BIOLANG_LIBRARY: ${{ github.workspace }}/${{ matrix.lib }}
+    # Each SDK runs the shared cases in sdk/conformance/cases.json through its
+    # own binding: the C interface from .NET, Dart and Go, the PyO3 module
+    # from Python, the extendr package from R.
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: cargo build -p bl-ffi
+      - name: .NET SDK against the C interface
+        run: |
+          dotnet run --project sdk/dotnet/BioLang.Conformance -- sdk/conformance/cases.json ${{ github.workspace }}/${{ matrix.lib }}
+          dotnet run --project sdk/dotnet/samples/Hello -- ${{ github.workspace }}/${{ matrix.lib }}
+      - name: Python package
+        working-directory: crates/bl-py
+        run: |
+          python -m venv .venv
+          . .venv/bin/activate
+          pip install "maturin>=1.7,<2" numpy pandas
+          maturin develop
+          python -m unittest discover -s tests -v
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+      - name: R package
+        env:
+          # The debug profile compiles in a fraction of the time, and the
+          # shared target directory reuses what the steps above built.
+          BIOLANG_PROFILE: dev
+          BIOLANG_TARGET_DIR: ${{ github.workspace }}/target
+          BIOLANG_CONFORMANCE: ${{ github.workspace }}/sdk/conformance/cases.json
+        run: |
+          Rscript -e 'install.packages("jsonlite")'
+          R CMD INSTALL crates/bl-r
+          Rscript crates/bl-r/tests/biolang.R
+          Rscript crates/bl-r/tests/conformance.R
+          Rscript crates/bl-r/tests/gc.R
+      - uses: dart-lang/setup-dart@v1
+      - name: Dart package against the C interface
+        working-directory: sdk/dart
+        run: |
+          dart pub get
+          dart analyze --fatal-infos
+          dart test
+          dart run example/hello.dart ${{ github.workspace }}/${{ matrix.lib }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - name: Go package against the C interface
+        working-directory: sdk/go
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go test -count=1 ./...
+          go run ./example/hello ${{ github.workspace }}/${{ matrix.lib }}
+      - name: R source package, installed offline
+        if: runner.os == 'Linux'
+        env:
+          BIOLANG_PROFILE: dev
+          BIOLANG_CONFORMANCE: ${{ github.workspace }}/sdk/conformance/cases.json
+        run: |
+          node scripts/build-r-package.mjs "$RUNNER_TEMP/r-package"
+          mkdir -p "$RUNNER_TEMP/rlib"
+          # A fresh target folder, so every crate comes from the package, and
+          # cargo offline (the Makevars pass --offline too): a crate missing
+          # from the package fails the install.
+          CARGO_NET_OFFLINE=true R CMD INSTALL --library="$RUNNER_TEMP/rlib" "$RUNNER_TEMP"/r-package/biolang_*.tar.gz
+          R_LIBS="$RUNNER_TEMP/rlib" Rscript crates/bl-r/tests/conformance.R
+
+  # The Dart package's build hook on iOS: builds the engine for the
+  # simulator, bundles it into the example app, and runs its integration
+  # test there. The only check of iOS that does not need a Mac at hand.
+  flutter-ios:
+    name: Flutter example on the iOS simulator
+    # About 25 minutes on macOS: for a release (a v* tag) or a run started by
+    # hand, not every pull request.
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    # A hang fails here rather than running for GitHub's six hours.
+    timeout-minutes: 30
+    runs-on: macos-latest
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios-sim
+      - uses: Swatinem/rust-cache@v2
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Boot a simulator
+        id: sim
+        run: |
+          udid=$(xcrun simctl list devices available -j |
+            python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for r,v in d.items() if 'iOS' in r for x in v if x['name'].startswith('iPhone')))")
+          xcrun simctl boot "$udid"
+          # boot returns before the simulator is up; launching the app then
+          # can hang after the Xcode build.
+          xcrun simctl bootstatus "$udid" -b
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+      - name: Integration test
+        working-directory: sdk/dart/flutter_example
+        # The default reporter on GitHub prints only a summary, which hid why
+        # a run with every test passing still exited with 1.
+        run: flutter test integration_test --reporter expanded -d ${{ steps.sim.outputs.udid }}
 
   network-packs:
     name: Example packs (network)

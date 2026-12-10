@@ -44,7 +44,7 @@ test("generated JavaScript executes through the shipped WASM interpreter", async
   rawSession.free();
 
   const session = new BioLangSession(wasm);
-  assert.equal(session.runtimeVersion(), "1.8.0");
+  assert.equal(session.runtimeVersion(), "1.9.0");
   const result = session.run(mean([1, 2, 3]));
   assert.equal(result.ok, true, result.error ?? "WASM execution failed");
   assert.equal(result.type, "Float");
@@ -78,6 +78,11 @@ test("generated JavaScript executes through the shipped WASM interpreter", async
   assert.deepEqual([...directTable].map(row => row.name), ["Alice", "Bob"]);
   assert.deepEqual(directTable.name, ["Alice", "Bob"]);
   assert.deepEqual(session.addValues(["a"], ["b"]), ["a", "b"]);
+  // BioLang's ++: lists, strings and same-kind sequences; nothing else.
+  assert.deepEqual(session.concatValues([1, 2], [3]), [1, 2, 3]);
+  assert.equal(session.concatValues("AT", "GC"), "ATGC");
+  assert.throws(() => session.concatValues(1, 2), /cannot concatenate/);
+  assert.throws(() => session.concatValues([1], "x"), /cannot concatenate/);
   assert.equal(session.equalValues([1, { value: 2 }], [1, { value: 2 }]), true);
   assert.equal(session.indexValue(["a", "b"], -1), "b");
   assert.equal(session.indexValue("ATGC", -1), "C");
@@ -87,6 +92,14 @@ test("generated JavaScript executes through the shipped WASM interpreter", async
   ).replace(/\nresult;\s*$/, "\nreturn result;");
   const pipelineResult = await new Function("bio", "bl", `return (async () => { ${pipeline} })()`)(bio, session);
   assert.equal(pipelineResult, 3.5, "Generated pipeline execution failed");
+
+  // The builder form is JavaScript, where 2.0 is the number 2; it still
+  // reaches BioLang as a Float.
+  const floatProgram = session.transpileJavaScript("typeof(2.0 + 3)")
+    .replace(/\nresult;\s*$/, "\nreturn result;");
+  assert.match(floatProgram, /bio\.floatLiteral\(2\)/);
+  const floatType = await new Function("bio", "bl", `return (async () => { ${floatProgram} })()`)(bio, session);
+  assert.equal(floatType, "Float");
 
   const builtinReference = session.transpileJavaScript(
     'filter([dna"ATGC", rna"AUGC", dna"NNNN"], is_dna)',

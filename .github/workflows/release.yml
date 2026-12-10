@@ -147,3 +147,36 @@ jobs:
             artifacts/**/*.tar.gz
             artifacts/**/*.zip
             checksums.sha256
+
+  # The Go module lives in sdk/go, so Go fetches its versions by tags with
+  # that prefix. Tags pushed with this job's token start no workflows.
+  go-module-tag:
+    needs: release
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tag sdk/go/${{ github.ref_name }}
+        run: |
+          git tag "sdk/go/${GITHUB_REF_NAME}" "${GITHUB_SHA}"
+          git push origin "sdk/go/${GITHUB_REF_NAME}"
+
+  # A source package of the R package that installs with R CMD INSTALL and
+  # Rust alone, its crates vendored in (scripts/build-r-package.mjs).
+  r-source-package:
+    needs: release
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/')
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: r-lib/actions/setup-r@v2
+      - name: Build the source package
+        run: node scripts/build-r-package.mjs r-package
+      - name: Attach it to the release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: r-package/biolang_*.tar.gz

@@ -147,7 +147,7 @@ let annotation = {
   chrom: "chr7"
 }
 
-print(annotation."Gene Ontology")   # => "GO:0005524"
+println(annotation."Gene Ontology")   # => "GO:0005524"
 ```
 
 ### Record Spread
@@ -286,7 +286,8 @@ let tp53 = build_locus("chr17", 7668421, 7687490, "TP53")
 ## Nil Handling
 
 Bioinformatics data is full of missing values -- absent annotations, failed QC
-metrics, unmapped reads. BioLang has two operators for nil handling.
+metrics, unmapped reads. BioLang has two operators for nil handling. (`null`
+is another name for `nil`, for readers coming from JavaScript or JSON.)
 
 ### `??` Null Coalesce
 
@@ -296,9 +297,10 @@ Returns the left side if non-nil, otherwise the right:
 let depth = sample.coverage ?? 0
 let gene_name = annotation.symbol ?? annotation.id ?? "unknown"
 
-# Useful for setting defaults in pipeline parameters
-let min_qual = args.min_quality ?? 30
-let threads = args.threads ?? 4
+# Useful for optional settings in a config record
+let config = {min_quality: 30}
+let min_qual = config.min_quality ?? 20
+let threads = config.threads ?? 4
 ```
 
 ### `?.` Optional Chain

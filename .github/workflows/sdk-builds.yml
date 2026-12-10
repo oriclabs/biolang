@@ -1,0 +1,385 @@
+name: SDK builds
+
+# Builds the files each SDK is installed from, and installs each one the way
+# a user would to check it. Run by hand (Actions > SDK builds > Run
+# workflow) the files are workflow artifacts only. On a v* tag the last job
+# also attaches them to that tag's GitHub release, where people download
+# them until the packages are on PyPI, CRAN, NuGet and pub.dev. Nothing is
+# uploaded to a registry.
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # The C interface (crates/bl-ffi) with its header: what .NET, Go, Dart
+  # and C programs load.
+  c-library:
+    name: C library (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Linux builds run in manylinux_2_28 (glibc 2.28), so the library
+          # loads on distributions from 2018 on, not only on the runner's.
+          - { name: linux-x64, os: ubuntu-latest, container: "quay.io/pypa/manylinux_2_28_x86_64", target: x86_64-unknown-linux-gnu, file: libbiolang.so }
+          - { name: linux-arm64, os: ubuntu-24.04-arm, container: "quay.io/pypa/manylinux_2_28_aarch64", target: aarch64-unknown-linux-gnu, file: libbiolang.so }
+          - { name: macos-x64, os: macos-latest, target: x86_64-apple-darwin, file: libbiolang.dylib }
+          - { name: macos-arm64, os: macos-latest, target: aarch64-apple-darwin, file: libbiolang.dylib }
+          - { name: windows-x64, os: windows-latest, target: x86_64-pc-windows-msvc, file: biolang.dll }
+    runs-on: ${{ matrix.os }}
+    container: ${{ matrix.container }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust
+        shell: bash
+        run: |
+          # The manylinux containers have no Rust; the other runners do.
+          if ! command -v rustup >/dev/null; then
+            curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          fi
+          export PATH="$HOME/.cargo/bin:$PATH"
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          rustup target add ${{ matrix.target }}
+      - name: Build
+        shell: bash
+        run: |
+          if [[ "${{ matrix.target }}" == *apple* ]]; then
+            # Found by rpath wherever the program puts it.
+            export RUSTFLAGS="-C link-arg=-Wl,-install_name,@rpath/libbiolang.dylib"
+          fi
+          cargo build --release -p bl-ffi --target ${{ matrix.target }}
+      - name: Package
+        shell: bash
+        run: |
+          d=biolang-c-${{ matrix.name }}
+          mkdir -p $d/lib $d/include
+          cp target/${{ matrix.target }}/release/${{ matrix.file }} $d/lib/
+          if [ -f target/${{ matrix.target }}/release/biolang.dll.lib ]; then
+            cp target/${{ matrix.target }}/release/biolang.dll.lib $d/lib/biolang.lib
+          fi
+          cp crates/bl-ffi/include/biolang.h $d/include/
+          cp LICENSE $d/
+          cp crates/bl-ffi/README.md $d/
+      - name: Check it from C
+        # (An Intel macOS library cannot run on the Apple Silicon runner.)
+        if: runner.os != 'Windows' && matrix.name != 'macos-x64'
+        shell: bash
+        run: |
+          d=biolang-c-${{ matrix.name }}
+          cat > check.c <<'EOF'
+          #include <stdio.h>
+          #include <string.h>
+          #include "biolang.h"
+          int main(void) {
+            uint64_t s = bl_session_open();
+            char *r = bl_eval(s, "import \"statistics\" as stat\nstat.bonferroni([0.01, 0.02])");
+            printf("%s %s\n", bl_version(), r);
+            int ok = strstr(r, "\"ok\":true") != NULL;
+            bl_string_free(r);
+            bl_session_close(s);
+            return ok ? 0 : 1;
+          }
+          EOF
+          cc check.c -I$d/include -L$d/lib -lbiolang -Wl,-rpath,$PWD/$d/lib -o check
+          ./check
+      - uses: actions/upload-artifact@v4
+        with:
+          name: biolang-c-${{ matrix.name }}
+          path: biolang-c-${{ matrix.name }}
+
+  c-library-android:
+    name: C library (Android)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+      - name: Build each ABI
+        run: |
+          # API 24 (Android 7.0), Flutter's default minimum.
+          bin="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          d=biolang-c-android
+          mkdir -p $d/include
+          for pair in aarch64-linux-android:aarch64-linux-android:arm64-v8a \
+                      armv7-linux-androideabi:armv7a-linux-androideabi:armeabi-v7a \
+                      x86_64-linux-android:x86_64-linux-android:x86_64; do
+            IFS=: read -r target clang abi <<< "$pair"
+            env_target=${target//-/_}
+            upper=$(echo "$env_target" | tr a-z A-Z)
+            # The C++ runtime (for Annoy) linked in statically, with
+            # libc++abi, which the static runtime leaves out.
+            env "CARGO_TARGET_${upper}_LINKER=$bin/${clang}24-clang" \
+                "CC_${env_target}=$bin/${clang}24-clang" \
+                "CXX_${env_target}=$bin/${clang}24-clang++" \
+                "AR_${env_target}=$bin/llvm-ar" \
+                "CXXSTDLIB_${env_target}=c++_static" \
+                "CARGO_TARGET_${upper}_RUSTFLAGS=-Clink-arg=-lc++abi" \
+              cargo build --release -p bl-ffi --target "$target"
+            mkdir -p "$d/jniLibs/$abi"
+            "$bin/llvm-strip" -o "$d/jniLibs/$abi/libbiolang.so" "target/$target/release/libbiolang.so"
+            # Only Android's own libraries may be needed, and no C++ symbol may be missing.
+            "$bin/llvm-readelf" -d "$d/jniLibs/$abi/libbiolang.so" | grep NEEDED
+            ! "$bin/llvm-nm" -D --undefined-only "$d/jniLibs/$abi/libbiolang.so" | grep -E '_Z|__cxa' | grep -v '@LIBC'
+          done
+          cp crates/bl-ffi/include/biolang.h $d/include/
+          cp LICENSE $d/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: biolang-c-android
+          path: biolang-c-android
+
+  c-library-ios:
+    name: C library (iOS)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios
+      # Static libraries: the App Store refuses a bare .dylib in an app, and
+      # a static library needs no framework bundle of its own. (Flutter apps
+      # do not use this; Flutter wraps the hook's dylib in a framework.)
+      - name: Build, and make an XCFramework
+        run: |
+          for t in aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios; do
+            cargo rustc --release -p bl-ffi --lib --target $t --crate-type staticlib
+          done
+          d=biolang-c-ios
+          mkdir -p simulator headers $d
+          cp crates/bl-ffi/include/biolang.h headers/
+          lipo -create target/aarch64-apple-ios-sim/release/libbiolang.a \
+                       target/x86_64-apple-ios/release/libbiolang.a \
+               -output simulator/libbiolang.a
+          xcodebuild -create-xcframework \
+            -library target/aarch64-apple-ios/release/libbiolang.a -headers headers \
+            -library simulator/libbiolang.a -headers headers \
+            -output $d/Biolang.xcframework
+          # What an app has to link besides: the C++ runtime (for Annoy).
+          echo "Link with: -lc++ (Xcode: Other Linker Flags)" > $d/LINKING.txt
+          cp LICENSE $d/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: biolang-c-ios
+          path: biolang-c-ios
+
+  python-wheels:
+    name: Python wheel (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-x64, os: ubuntu-latest, target: x86_64 }
+          - { name: linux-arm64, os: ubuntu-24.04-arm, target: aarch64 }
+          - { name: macos-x64, os: macos-latest, target: x86_64-apple-darwin }
+          - { name: macos-arm64, os: macos-latest, target: aarch64-apple-darwin }
+          - { name: windows-x64, os: windows-latest, target: x64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # One abi3 wheel per platform serves Python 3.9 and later. Linux
+      # wheels are built in manylinux_2_28.
+      - uses: PyO3/maturin-action@v1
+        with:
+          working-directory: crates/bl-py
+          target: ${{ matrix.target }}
+          manylinux: "2_28"
+          args: --release --out dist
+      - name: Install it in a clean environment and run the tests
+        if: matrix.name != 'macos-x64'
+        shell: bash
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          if [ -f "$RUNNER_TEMP/venv/Scripts/python.exe" ]; then py="$RUNNER_TEMP/venv/Scripts/python.exe"; else py="$RUNNER_TEMP/venv/bin/python"; fi
+          "$py" -m pip install crates/bl-py/dist/*.whl numpy pandas
+          # From outside the source tree, so the installed wheel is what imports.
+          cd "$RUNNER_TEMP"
+          "$py" -c "import biolang; print(biolang.__file__)"
+          "$py" -m unittest discover -s "$GITHUB_WORKSPACE/crates/bl-py/tests"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: python-wheel-${{ matrix.name }}
+          path: crates/bl-py/dist/*.whl
+
+  # For platforms with no wheel: pip compiles this, with Rust. Installed
+  # here the way pip would on such a platform, in a clean environment.
+  python-sdist:
+    name: Python source package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build it
+        run: |
+          pip install "maturin>=1.7,<2"
+          node scripts/build-python-sdist.mjs dist
+      - name: Install it in a clean environment and run the tests
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install dist/biolang-*.tar.gz numpy pandas
+          cd "$RUNNER_TEMP"
+          cat > check.py <<'EOF'
+          import biolang as bl
+          adjusted = bl.eval('import "statistics" as stat\nstat.bonferroni([0.01, 0.02])')
+          assert adjusted == [0.02, 0.04], adjusted
+          print("bundled packages:", adjusted)
+          EOF
+          "$RUNNER_TEMP/venv/bin/python" check.py
+          "$RUNNER_TEMP/venv/bin/python" -m unittest discover -s "$GITHUB_WORKSPACE/crates/bl-py/tests"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: python-sdist
+          path: dist/biolang-*.tar.gz
+
+  nuget:
+    name: NuGet package
+    needs: c-library
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: biolang-c-*
+          path: c
+      - name: Native libraries into runtimes/<rid>/native
+        run: |
+          r=sdk/dotnet/BioLang/runtimes
+          # A missing library fails the job rather than packing without it.
+          for entry in linux-x64:linux-x64:libbiolang.so linux-arm64:linux-arm64:libbiolang.so \
+                       macos-x64:osx-x64:libbiolang.dylib macos-arm64:osx-arm64:libbiolang.dylib \
+                       windows-x64:win-x64:biolang.dll; do
+            IFS=: read -r name rid file <<< "$entry"
+            mkdir -p "$r/$rid/native"
+            cp "c/biolang-c-$name/lib/$file" "$r/$rid/native/"
+          done
+          find "$r" -type f
+      - run: dotnet pack sdk/dotnet/BioLang -c Release -o nupkg
+      - name: Use it from a new console app
+        run: |
+          dotnet new console -o "$RUNNER_TEMP/app"
+          cd "$RUNNER_TEMP/app"
+          dotnet add package BioLang --source "$GITHUB_WORKSPACE/nupkg"
+          cat > Program.cs <<'EOF'
+          using BioLang;
+          using var session = new Session();
+          Console.WriteLine($"BioLang {Session.EngineVersion}");
+          var gc = session.Call("gc_content", Wire.Dna("ATGCGC")).ValueOrThrow();
+          var adjusted = session.Eval("import \"statistics\" as stat\nstat.bonferroni([0.01, 0.02])").ValueOrThrow();
+          Console.WriteLine($"{gc} {adjusted?.ToJsonString()}");
+          if (adjusted?.ToJsonString() != "[0.02,0.04]") return 1;
+          return 0;
+          EOF
+          dotnet run
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nuget
+          path: nupkg/*.nupkg
+
+  r-binaries:
+    name: R binary package (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows-x64, os: windows-latest }
+          - { name: macos-arm64, os: macos-latest }
+          - { name: linux-x64, os: ubuntu-latest }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ runner.os == 'Windows' && 'x86_64-pc-windows-gnu' || '' }}
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+      # From the source package, offline, so the binary is built from
+      # exactly what a source install gets.
+      - name: Build the binary package
+        shell: bash
+        run: |
+          node scripts/build-r-package.mjs "$RUNNER_TEMP/r-package"
+          mkdir -p r-binary && cd r-binary
+          CARGO_NET_OFFLINE=true R CMD INSTALL --build "$RUNNER_TEMP"/r-package/biolang_*.tar.gz
+          ls -la
+      - name: Install it in a fresh library and run the tests
+        shell: bash
+        env:
+          BIOLANG_CONFORMANCE: ${{ github.workspace }}/sdk/conformance/cases.json
+        run: |
+          Rscript -e 'install.packages("jsonlite")'
+          mkdir -p "$RUNNER_TEMP/rlib"
+          R CMD INSTALL --library="$RUNNER_TEMP/rlib" r-binary/biolang_*
+          cd crates/bl-r/tests
+          R_LIBS="$RUNNER_TEMP/rlib" Rscript biolang.R
+          R_LIBS="$RUNNER_TEMP/rlib" Rscript conformance.R
+          R_LIBS="$RUNNER_TEMP/rlib" Rscript gc.R
+          R_LIBS="$RUNNER_TEMP/rlib" Rscript -e 'library(biolang); stopifnot(identical(bl_eval("import \"statistics\" as stat\nstat.bonferroni([0.01, 0.02])"), c(0.02, 0.04)))'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r-binary-${{ matrix.name }}
+          path: r-binary/biolang_*
+      - uses: actions/upload-artifact@v4
+        if: matrix.name == 'linux-x64'
+        with:
+          name: r-source-package
+          path: ${{ runner.temp }}/r-package/biolang_*.tar.gz
+
+  # On a v* tag: every file above, attached to the tag's GitHub release
+  # (which release.yml creates) with a checksum list. The C libraries are
+  # folders, so each is packed into one archive. The R source package is
+  # left out: release.yml attaches it.
+  attach-to-release:
+    name: Attach to the release
+    needs: [c-library, c-library-android, c-library-ios, python-wheels, python-sdist, nuget, r-binaries]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: a
+      - name: Collect the files
+        run: |
+          mkdir out
+          for d in a/biolang-c-*; do
+            name=$(basename "$d")
+            if [ "$name" = biolang-c-windows-x64 ]; then
+              (cd a && zip -qr "../out/$name.zip" "$name")
+            else
+              tar -czf "out/$name.tar.gz" -C a "$name"
+            fi
+          done
+          cp a/python-wheel-*/*.whl a/python-sdist/*.tar.gz a/nuget/*.nupkg out/
+          cp a/r-binary-*/biolang_* out/
+          (cd out && sha256sum * | sort -k2 > sdk-checksums.sha256)
+          ls -la out
+          cat out/sdk-checksums.sha256
+      - name: Attach them
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # release.yml creates the release; wait for it, up to an hour.
+          for attempt in $(seq 1 120); do
+            gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1 && break
+            sleep 30
+          done
+          gh release upload "$GITHUB_REF_NAME" out/* --clobber -R "$GITHUB_REPOSITORY"

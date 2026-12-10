@@ -35,7 +35,7 @@ fn median_quality(quals) {
         return 0.0
     }
     let sorted = quals |> sort()
-    let mid = len(sorted) / 2
+    let mid = idiv(len(sorted), 2)  # / would give 2.5 for five values
     if len(sorted) % 2 == 0 then {
         (sorted[mid - 1] + sorted[mid]) / 2.0
     } else {
@@ -98,6 +98,22 @@ let normalise = |counts, size_factors| {
     let total = counts |> reduce(0, |a, b| a + b)
     counts |> map(|c| (c / total) * 1e6 / size_factors)
 }
+```
+
+JavaScript's arrow functions are another spelling of the same closure:
+`x => x * 2` is `|x| x * 2`, and `(a, b) => a + b` is `|a, b| a + b`. A block
+body goes in braces. To return a record from a one-line arrow, put the record
+in parentheses, as in JavaScript.
+
+```biolang
+let doubled = [1, 2, 3] |> map(x => x * 2)            # => [2, 4, 6]
+let add = (a, b) => a + b
+let label = (gene, score = 0) => {
+    let level = "low" if score < 5 else "high"
+    gene + ": " + level
+}
+let wrap = x => ({value: x})
+println(label("TP53", 8))   # => "TP53: high"
 ```
 
 Closures capture variables from the surrounding scope, which makes them ideal
@@ -279,7 +295,7 @@ fn score_sequence_kmers(seq, k: 21) {
 }
 
 let result = score_sequence_kmers(dna"ATCGATCGCCCCGGGGATATATATCGCGCGATCG")
-print(f"K-mers: {result.n_kmers}, Mean GC: {result.mean_gc:.3f}")
+println(f"K-mers: {result.n_kmers}, Mean GC: {result.mean_gc:.3f}")
 ```
 
 ## Example: Reusable QC Filter Factory
@@ -306,8 +322,8 @@ let amp_filter = make_qc_filter(min_qual: 30, min_len: 100, max_n_frac: 0.01)
 let wgs_reads = read_fastq("data/reads.fastq") |> filter(wgs_filter)
 let amp_reads = read_fastq("data/reads.fastq") |> filter(amp_filter)
 
-print("WGS passing: " + str(len(wgs_reads)))
-print("Amplicon passing: " + str(len(amp_reads)))
+println("WGS passing: " + str(len(wgs_reads)))
+println("Amplicon passing: " + str(len(amp_reads)))
 ```
 
 ## Example: Recursive Phylogenetic Tree Traversal

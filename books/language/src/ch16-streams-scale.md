@@ -104,7 +104,7 @@ read_fastq("data/reads.fastq")
   |> chunk(10000)
   |> each(|batch| {
        let mean_q = batch |> map(|r| mean_phred(r.quality)) |> mean()
-       print("Batch: " + str(len(batch)) + " reads, "
+       println("Batch: " + str(len(batch)) + " reads, "
              + "mean Q=" + str(mean_q))
      })
 ```
@@ -126,23 +126,23 @@ println("Wrote " + str(file_num) + " chunk files")
 
 ## Window Operations
 
-`window` creates a sliding window over a list (or materialized portion of a
-stream). This is essential for computing positional statistics across a genome.
+`window(list, size)` slides over a list (or a materialized portion of a
+stream) one item at a time. For positional statistics across a sequence,
+`windows(seq, size, step)` steps through it and gives one record per window,
+with its `pos`, `end` and `seq`:
 
 ```biolang
 # Sliding window GC content
-read_fasta("data/sequences.fasta") |> first() |> |r| r.seq |> into sequence
-let win_size = 1000
-let step = 500
+let contig = read_fasta("examples/sample-data/contigs.fa") |> first()
+let win_size = 200
+let step = 100
 
-let gc_track = window(sequence, win_size)
-  |> enumerate()
-  |> map(|pair| {
-       pos: pair[0] * step,
-       gc: gc_content(pair[1]),
-     })
+let gc_track = windows(contig.seq, win_size, step)
+  |> table()
+  |> mutate("gc", |w| gc_content(w.seq))
+  |> select("pos", "end", "gc")
 
-gc_track |> write_tsv("chr1_gc_content.tsv")
+gc_track |> write_tsv("contig_gc_content.tsv")
 ```
 
 For windowed operations on streams (where you cannot look back), use
@@ -201,7 +201,7 @@ let pathogenic = par_filter(variants, |v| {
   worst.impact == "HIGH"
 })
 
-print(str(len(pathogenic)) + " high-impact variants")
+println(str(len(pathogenic)) + " high-impact variants")
 ```
 
 ## Unit Helpers
@@ -263,10 +263,10 @@ let pct_pass = stats.passed / stats.total * 100
 let gc = stats.gc_sum / stats.passed * 100
 let mean_q = stats.qual_sum / stats.passed
 
-print("Total reads:  " + str(stats.total))
-print("Passed Q>=30: " + str(stats.passed) + " (" + str(pct_pass) + "%)")
-print("Mean quality: " + str(mean_q))
-print("GC content:   " + str(gc) + "%")
+println("Total reads:  " + str(stats.total))
+println("Passed Q>=30: " + str(stats.passed) + " (" + str(pct_pass) + "%)")
+println("Mean quality: " + str(mean_q))
+println("GC content:   " + str(gc) + "%")
 ```
 
 This script processes the entire file in a single pass. Memory usage stays
@@ -301,13 +301,13 @@ let annotated = par_map(chromosomes, |chrom| {
     }
   })
 
-  print(chrom + ": " + str(len(results)) + " variants annotated")
+  println(chrom + ": " + str(len(results)) + " variants annotated")
   results
 })
   |> flatten()
 
 annotated |> write_tsv("annotated_variants.tsv")
-print("Annotated " + str(len(annotated)) + " variants across "
+println("Annotated " + str(len(annotated)) + " variants across "
       + str(len(chromosomes)) + " chromosomes")
 ```
 
@@ -350,7 +350,7 @@ system resources.
 ```text
 # Conceptual or diagnostic example; not directly executable.
 let manifest = read_tsv("sample_manifest.tsv")  # 2,000 samples
-print("Processing " + str(len(manifest)) + " samples")
+println("Processing " + str(len(manifest)) + " samples")
 
 let batch_size = 16  # process 16 samples at a time
 
@@ -360,7 +360,7 @@ let all_results = manifest
   |> map(|pair| {
        let batch_idx = pair[0]
        let batch = pair[1]
-       print("Batch " + str(batch_idx + 1) + "/"
+       println("Batch " + str(batch_idx + 1) + "/"
              + str(ceil(len(manifest) / batch_size)))
 
        par_map(batch, |sample| {
@@ -388,11 +388,11 @@ let all_results = manifest
 let passed = all_results |> filter(|r| r.status == "PASS")
 let failed = all_results |> filter(|r| r.status == "FAIL")
 
-print("Results: " + str(len(passed)) + " PASS, "
+println("Results: " + str(len(passed)) + " PASS, "
       + str(len(failed)) + " FAIL")
 
 if len(failed) > 0 then {
-  print("Failed samples:")
+  println("Failed samples:")
   failed |> each(|r| print("  " + r.id + " depth=" + str(r.mean_depth)
                            + " mapped=" + str(r.mapped_pct) + "%"))
 }

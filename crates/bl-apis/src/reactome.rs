@@ -5,7 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::client::BaseClient;
+use crate::client::{require, BaseClient};
 use crate::config;
 use crate::error::{ApiError, Result};
 
@@ -113,6 +113,7 @@ impl ReactomeClient {
         let json = self
             .base
             .get_json_with_headers(&pw_url, &[("Accept", "application/json")])?;
+        require(&json, "Reactome", "a pathway", &["stId"])?;
 
         Ok(Pathway {
             id: json["stId"].as_str().unwrap_or(id).to_string(),
@@ -124,13 +125,42 @@ impl ReactomeClient {
     }
 
     /// Find pathways associated with a gene (by gene name).
+    ///
+    /// The lowest-level pathways Reactome maps the gene to, by symbol, UniProt
+    /// accession or Ensembl gene ID. It ran a text search, which gave the
+    /// pathways whose text mentions the name: for MYC, "Infection with
+    /// Mycobacterium tuberculosis" first. A gene Reactome has no pathways for
+    /// gives an empty list; a species it does not have is an error.
     pub fn pathways_for_gene(&self, gene: &str, species: &str) -> Result<Vec<Pathway>> {
-        // Use the search endpoint filtered to pathways
-        let url = gene_pathways_url(&base_url(), gene, species);
-        let json = self
+        let base = base_url();
+        let url = gene_pathways_url(&base, gene, species);
+        match self
             .base
-            .get_json_with_headers(&url, &[("Accept", "application/json")])?;
-        Ok(parse_gene_pathways(&json))
+            .get_json_with_headers(&url, &[("Accept", "application/json")])
+        {
+            Ok(json) => Ok(parse_gene_pathways(&json)),
+            // Reactome says 404 for a gene with no pathways and for a species
+            // it does not have alike.
+            Err(ApiError::Http { status: 404, .. }) => {
+                let all = self.base.get_json_with_headers(
+                    &format!("{base}/data/species/all"),
+                    &[("Accept", "application/json")],
+                )?;
+                if species_listed(&all, species) {
+                    Ok(Vec::new())
+                } else {
+                    Err(ApiError::Format {
+                        service: "Reactome".into(),
+                        what: "pathways".into(),
+                        missing: Vec::new(),
+                        said: Some(format!(
+                            "it has no species '{species}'; give a species name such as \"Homo sapiens\" or a taxon ID such as 9606"
+                        )),
+                    })
+                }
+            }
+            Err(error) => Err(error),
+        }
     }
 
     /// Get events contained in a pathway.
@@ -197,39 +227,45 @@ fn parse_search_entries(json: &serde_json::Value) -> Vec<ReactomeEntry> {
 
 /// How many pathways to ask for. The search returns 10 unless told
 /// otherwise, and a well-studied gene is in several times that: TP53 is in 55.
-const GENE_PATHWAY_ROWS: usize = 250;
-
+/// The mapping service's address for a gene's pathways: an Ensembl gene ID
+/// through Ensembl, anything else (a symbol or a UniProt accession) through
+/// UniProt, which takes both.
 fn gene_pathways_url(base: &str, gene: &str, species: &str) -> String {
+    let resource = if gene.starts_with("ENS") && gene.contains('G') {
+        "ENSEMBL"
+    } else {
+        "UniProt"
+    };
     format!(
-        "{base}/search/query?query={}&species={}&types=Pathway&cluster=true&rows={GENE_PATHWAY_ROWS}",
+        "{base}/data/mapping/{resource}/{}/pathways?species={}",
         crate::client::percent_encode(gene),
         crate::client::percent_encode(species)
     )
 }
 
 fn parse_gene_pathways(json: &serde_json::Value) -> Vec<Pathway> {
-    let mut pathways = Vec::new();
-    if let Some(groups) = json["results"].as_array() {
-        for group in groups {
-            if let Some(items) = group["entries"].as_array() {
-                for item in items {
-                    pathways.push(Pathway {
-                        id: item["stId"].as_str().unwrap_or_default().to_string(),
-                        name: strip_highlight(item["name"].as_str().unwrap_or_default()),
-                        species: item["species"]
-                            .as_array()
-                            .and_then(|a| a.first())
-                            .and_then(|s| s.as_str())
-                            .unwrap_or_default()
-                            .to_string(),
-                        is_disease: item["isDisease"].as_bool().unwrap_or(false),
-                        is_inferred: false,
-                    });
-                }
-            }
-        }
-    }
-    pathways
+    json.as_array()
+        .into_iter()
+        .flatten()
+        .map(|item| Pathway {
+            id: item["stId"].as_str().unwrap_or_default().to_string(),
+            name: item["displayName"].as_str().unwrap_or_default().to_string(),
+            species: item["speciesName"].as_str().unwrap_or_default().to_string(),
+            is_disease: item["isInDisease"].as_bool().unwrap_or(false),
+            is_inferred: item["isInferred"].as_bool().unwrap_or(false),
+        })
+        .collect()
+}
+
+/// Whether Reactome's species list (`/data/species/all`) has `species`, by
+/// name, in any case, or by taxon ID.
+fn species_listed(all: &serde_json::Value, species: &str) -> bool {
+    all.as_array().into_iter().flatten().any(|s| {
+        s["displayName"]
+            .as_str()
+            .is_some_and(|name| name.eq_ignore_ascii_case(species.trim()))
+            || s["taxId"].as_str() == Some(species.trim())
+    })
 }
 
 #[cfg(test)]
@@ -258,14 +294,6 @@ mod tests {
     }
 
     #[test]
-    fn gene_pathway_names_are_free_of_search_highlighting() {
-        let pathways = parse_gene_pathways(&live_search_json());
-        assert_eq!(pathways[0].id, "R-HSA-5633007");
-        assert_eq!(pathways[0].name, "Regulation of TP53 Activity");
-        assert_eq!(pathways[0].species, "Homo sapiens");
-    }
-
-    #[test]
     fn search_entries_report_their_type() {
         let entries = parse_search_entries(&live_search_json());
         assert_eq!(entries[0].name, "Regulation of TP53 Activity");
@@ -287,31 +315,73 @@ mod tests {
 }
 
 #[cfg(test)]
-mod audit_tests {
+mod gene_pathway_tests {
     use super::*;
 
+    // A gene's pathways are the ones Reactome maps it to. A text search for
+    // "MYC" gave pathways whose text mentions it, the first of them
+    // "Infection with Mycobacterium tuberculosis".
     #[test]
-    fn a_gene_search_asks_for_more_than_the_first_ten_pathways() {
-        let url = gene_pathways_url(
-            "https://reactome.org/ContentService",
-            "TP53",
-            "Homo sapiens",
+    fn a_gene_is_looked_up_in_the_mapping_service() {
+        assert_eq!(
+            gene_pathways_url("https://r", "MYC", "Homo sapiens"),
+            "https://r/data/mapping/UniProt/MYC/pathways?species=Homo%20sapiens"
         );
-        assert!(url.contains("&rows=250"), "{url}");
-        assert!(url.contains("types=Pathway"), "{url}");
+        assert_eq!(
+            gene_pathways_url("https://r", "P01106", "9606"),
+            "https://r/data/mapping/UniProt/P01106/pathways?species=9606"
+        );
+        // An Ensembl gene is mapped through Ensembl.
+        assert_eq!(
+            gene_pathways_url("https://r", "ENSG00000141510", "Homo sapiens"),
+            "https://r/data/mapping/ENSEMBL/ENSG00000141510/pathways?species=Homo%20sapiens"
+        );
     }
-}
-
-#[cfg(test)]
-mod encoding_tests {
-    use super::*;
 
     #[test]
     fn a_gene_or_species_cannot_add_its_own_parameters() {
-        let url = gene_pathways_url("https://r", "TP53&rows=1", "Homo sapiens");
-        assert!(
-            url.contains("query=TP53%26rows%3D1&species=Homo%20sapiens&"),
-            "{url}"
+        let url = gene_pathways_url("https://r", "TP53/x?a=1", "Homo sapiens&b=2");
+        assert_eq!(
+            url,
+            "https://r/data/mapping/UniProt/TP53%2Fx%3Fa%3D1/pathways?species=Homo%20sapiens%26b%3D2"
         );
+    }
+
+    // `/data/mapping/UniProt/MYC/pathways?species=Homo sapiens`, trimmed.
+    #[test]
+    fn mapped_pathways_are_read_with_their_species() {
+        let json: serde_json::Value = serde_json::from_str(
+            r#"[{"dbId":1362277,"displayName":"Transcription of E2F targets under negative control by DREAM complex",
+                 "stId":"R-HSA-1362277","isInDisease":false,"isInferred":false,"speciesName":"Homo sapiens",
+                 "schemaClass":"Pathway","className":"Pathway"},
+                {"dbId":2644606,"displayName":"Constitutive Signaling by NOTCH1 PEST Domain Mutants",
+                 "stId":"R-HSA-2644606","isInDisease":true,"isInferred":false,"speciesName":"Homo sapiens",
+                 "schemaClass":"Pathway","className":"Pathway"}]"#,
+        )
+        .unwrap();
+        let pathways = parse_gene_pathways(&json);
+        assert_eq!(pathways.len(), 2);
+        assert_eq!(pathways[0].id, "R-HSA-1362277");
+        assert_eq!(
+            pathways[0].name,
+            "Transcription of E2F targets under negative control by DREAM complex"
+        );
+        assert_eq!(pathways[0].species, "Homo sapiens");
+        assert!(!pathways[0].is_disease && pathways[1].is_disease);
+    }
+
+    // Reactome answers 404 both for a gene with no pathways and for a species
+    // it does not have; the species list tells them apart.
+    #[test]
+    fn a_species_is_known_by_name_or_taxon() {
+        let species: serde_json::Value = serde_json::from_str(
+            r#"[{"displayName":"Homo sapiens","taxId":"9606"},
+                {"displayName":"Mus musculus","taxId":"10090"}]"#,
+        )
+        .unwrap();
+        assert!(species_listed(&species, "Homo sapiens"));
+        assert!(species_listed(&species, "homo sapiens"));
+        assert!(species_listed(&species, "10090"));
+        assert!(!species_listed(&species, "Homo sapien"));
     }
 }

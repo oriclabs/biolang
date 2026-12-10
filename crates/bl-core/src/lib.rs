@@ -5,6 +5,7 @@ pub mod hints;
 pub mod matrix;
 pub mod span;
 pub mod sparse_matrix;
+pub mod term;
 pub mod types;
 pub mod value;
 pub mod warnings;

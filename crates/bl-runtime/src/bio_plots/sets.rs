@@ -112,28 +112,176 @@ pub(super) fn builtin_oncoprint(args: Vec<Value>) -> Result<Value> {
 
 // ── 14. venn ────────────────────────────────────────────────────
 
+/// The named sets of a record, each field a List or a Set. Any other field
+/// was read as an empty set, so a record of Sets drew every count as 0.
+fn named_sets(value: &Value, func: &str) -> Result<Vec<(String, HashSet<String>)>> {
+    let Value::Record(map) = value else {
+        return Err(BioLangError::type_error(
+            format!(
+                "{func}() requires a Record of Lists or Sets, got {}",
+                value.type_of()
+            ),
+            None,
+        ));
+    };
+    map.iter()
+        .map(|(name, field)| {
+            let items: &[Value] = match field {
+                Value::List(items) => items,
+                Value::Set(items) => items,
+                other => {
+                    return Err(BioLangError::type_error(
+                        format!(
+                            "{func}(): field '{name}' is {}, not a List or Set",
+                            other.type_of()
+                        ),
+                        None,
+                    ))
+                }
+            };
+            Ok((name.clone(), items.iter().map(|v| format!("{v}")).collect()))
+        })
+        .collect()
+}
+
+/// A circle or ellipse of a Venn diagram, in units of a circle's radius: its
+/// centre, its semi-axes, and its tilt in degrees as SVG turns it.
+struct VennShape {
+    x: f64,
+    y: f64,
+    rx: f64,
+    ry: f64,
+    tilt: f64,
+}
+
+impl VennShape {
+    /// How far out a point is, in the shape's own axes: 1 on the edge.
+    fn reach(&self, px: f64, py: f64) -> f64 {
+        let (sin, cos) = self.tilt.to_radians().sin_cos();
+        let (dx, dy) = (px - self.x, py - self.y);
+        let u = dx * cos + dy * sin;
+        let v = -dx * sin + dy * cos;
+        ((u / self.rx).powi(2) + (v / self.ry).powi(2)).sqrt()
+    }
+
+    fn contains(&self, px: f64, py: f64) -> bool {
+        self.reach(px, py) < 1.0
+    }
+
+    /// About how far a point is from the edge.
+    fn depth(&self, px: f64, py: f64) -> f64 {
+        (self.reach(px, py) - 1.0).abs() * self.rx.min(self.ry)
+    }
+
+    /// Half the width and half the height of the box around the shape.
+    fn half_extent(&self) -> (f64, f64) {
+        let (sin, cos) = self.tilt.to_radians().sin_cos();
+        (
+            (self.rx * cos).hypot(self.ry * sin),
+            (self.rx * sin).hypot(self.ry * cos),
+        )
+    }
+}
+
+/// The shapes for two, three or four sets, placed so that every region of
+/// the diagram exists. Four circles cannot do that, so four sets are drawn
+/// as four tilted ellipses.
+fn venn_layout(n: usize) -> Vec<VennShape> {
+    let circle = |x: f64, y: f64| VennShape {
+        x,
+        y,
+        rx: 1.0,
+        ry: 1.0,
+        tilt: 0.0,
+    };
+    match n {
+        2 => vec![circle(-0.55, 0.0), circle(0.55, 0.0)],
+        3 => vec![circle(-0.52, -0.3), circle(0.52, -0.3), circle(0.0, 0.6)],
+        _ => [
+            (-0.6, 0.12, -135.0),
+            (0.0, -0.28, -135.0),
+            (0.0, -0.28, -45.0),
+            (0.6, 0.12, -45.0),
+        ]
+        .into_iter()
+        .map(|(x, y, tilt)| VennShape {
+            x,
+            y,
+            rx: 1.44,
+            ry: 0.9,
+            tilt,
+        })
+        .collect(),
+    }
+}
+
+/// Where a set's name goes: outside its shape, away from the others.
+fn venn_name_point(shape: &VennShape, n: usize) -> (f64, f64) {
+    match n {
+        2 => (shape.x + shape.x.signum() * 0.5, shape.y - 1.12),
+        3 => {
+            let length = shape.x.hypot(shape.y);
+            let (ux, uy) = (shape.x / length, shape.y / length);
+            let below = if uy > 0.0 { 0.15 } else { 0.0 };
+            (shape.x + ux * 1.15, shape.y + uy * 1.15 + below)
+        }
+        // Past the upper end of the ellipse's long axis.
+        _ => {
+            let (sin, cos) = shape.tilt.to_radians().sin_cos();
+            let (dx, dy) = if sin > 0.0 { (-cos, -sin) } else { (cos, sin) };
+            let reach = shape.rx + 0.12;
+            (shape.x + dx * reach, shape.y + dy * reach)
+        }
+    }
+}
+
+/// Where to write each region's count, indexed by which sets the region is
+/// in (bit i for set i): the point of the region furthest from any edge,
+/// found on a grid. The A∩B count was written at the centre whatever the
+/// number of sets, and no other region had one.
+fn venn_label_points(shapes: &[VennShape]) -> Vec<Option<(f64, f64)>> {
+    let (mut x0, mut x1, mut y0, mut y1) = (f64::MAX, f64::MIN, f64::MAX, f64::MIN);
+    for shape in shapes {
+        let (ex, ey) = shape.half_extent();
+        x0 = x0.min(shape.x - ex);
+        x1 = x1.max(shape.x + ex);
+        y0 = y0.min(shape.y - ey);
+        y1 = y1.max(shape.y + ey);
+    }
+    let steps = 240;
+    let mut best: Vec<Option<(f64, f64, f64)>> = vec![None; 1 << shapes.len()];
+    for i in 0..=steps {
+        for j in 0..=steps {
+            let x = x0 + (x1 - x0) * i as f64 / steps as f64;
+            let y = y0 + (y1 - y0) * j as f64 / steps as f64;
+            let mask: usize = shapes
+                .iter()
+                .enumerate()
+                .filter(|(_, shape)| shape.contains(x, y))
+                .map(|(k, _)| 1 << k)
+                .sum();
+            if mask == 0 {
+                continue;
+            }
+            let depth = shapes
+                .iter()
+                .map(|shape| shape.depth(x, y))
+                .fold(f64::INFINITY, f64::min);
+            if best[mask].is_none_or(|(deepest, _, _)| depth > deepest) {
+                best[mask] = Some((depth, x, y));
+            }
+        }
+    }
+    best.into_iter()
+        .map(|point| point.map(|(_, x, y)| (x, y)))
+        .collect()
+}
+
 pub(super) fn builtin_venn(args: Vec<Value>) -> Result<Value> {
     let opts = parse_options(&args);
     let fmt = get_opt_str(&opts, "format", "svg").to_string();
 
-    let sets: Vec<(String, HashSet<String>)> = match &args[0] {
-        Value::Record(map) => map
-            .iter()
-            .map(|(name, val)| {
-                let items: HashSet<String> = match val {
-                    Value::List(items) => items.iter().map(|v| format!("{v}")).collect(),
-                    _ => HashSet::new(),
-                };
-                (name.clone(), items)
-            })
-            .collect(),
-        _ => {
-            return Err(BioLangError::type_error(
-                "venn() requires Record of Lists",
-                None,
-            ))
-        }
-    };
+    let sets = named_sets(&args[0], "venn")?;
     if sets.len() < 2 || sets.len() > 4 {
         return Err(BioLangError::runtime(
             ErrorKind::TypeError,
@@ -148,29 +296,71 @@ pub(super) fn builtin_venn(args: Vec<Value>) -> Result<Value> {
         let w = get_opt_f64(&opts, "width", 500.0);
         let h = get_opt_f64(&opts, "height", 400.0);
         let mut c = themed_canvas(w, h, &opts);
-        let (cx, cy) = (w / 2.0, h / 2.0);
-        let r = w.min(h) * 0.25;
         let colors = ["#4e79a7", "#e15759", "#59a14f", "#edc948"];
-        let offsets: Vec<(f64, f64)> = match sets.len() {
-            2 => vec![(-r * 0.35, 0.0), (r * 0.35, 0.0)],
-            3 => vec![(-r * 0.3, -r * 0.2), (r * 0.3, -r * 0.2), (0.0, r * 0.3)],
-            _ => vec![
-                (-r * 0.3, -r * 0.3),
-                (r * 0.3, -r * 0.3),
-                (-r * 0.3, r * 0.3),
-                (r * 0.3, r * 0.3),
-            ],
-        };
-        for (j, (dx, dy)) in offsets.iter().enumerate() {
-            c.elements.push(format!(
-                r#"<circle cx="{:.1}" cy="{:.1}" r="{r:.1}" fill="{}" opacity="0.25" stroke="{}" stroke-width="2" />"#,
-                cx + dx, cy + dy, colors[j], colors[j]
-            ));
-            c.add_text(cx + dx * 2.5, cy + dy * 2.5, names[j], "middle", 12.0);
+        let shapes = venn_layout(sets.len());
+        let name_points: Vec<(f64, f64)> = shapes
+            .iter()
+            .map(|shape| venn_name_point(shape, sets.len()))
+            .collect();
+
+        // Fit the shapes and their names to the plot area.
+        let (mut x0, mut x1, mut y0, mut y1) = (f64::MAX, f64::MIN, f64::MAX, f64::MIN);
+        for shape in &shapes {
+            let (ex, ey) = shape.half_extent();
+            x0 = x0.min(shape.x - ex);
+            x1 = x1.max(shape.x + ex);
+            y0 = y0.min(shape.y - ey);
+            y1 = y1.max(shape.y + ey);
         }
-        if sets.len() >= 2 {
-            let inter: usize = set_refs[0].intersection(set_refs[1]).count();
-            c.add_text(cx, cy, &inter.to_string(), "middle", 14.0);
+        for &(x, y) in &name_points {
+            x0 = x0.min(x - 0.3);
+            x1 = x1.max(x + 0.3);
+            y0 = y0.min(y - 0.2);
+            y1 = y1.max(y + 0.05);
+        }
+        let scale = (c.plot_width() / (x1 - x0)).min(c.plot_height() / (y1 - y0));
+        let left = c.margin.left + (c.plot_width() - (x1 - x0) * scale) / 2.0;
+        let top = c.margin.top + (c.plot_height() - (y1 - y0) * scale) / 2.0;
+        let at = |x: f64, y: f64| (left + (x - x0) * scale, top + (y - y0) * scale);
+
+        for (j, shape) in shapes.iter().enumerate() {
+            let (cx, cy) = at(shape.x, shape.y);
+            let style = format!(
+                r#"fill="{0}" opacity="0.25" stroke="{0}" stroke-width="2""#,
+                colors[j]
+            );
+            c.elements.push(if shape.tilt == 0.0 && shape.rx == shape.ry {
+                format!(
+                    r#"<circle cx="{cx:.1}" cy="{cy:.1}" r="{:.1}" {style} />"#,
+                    shape.rx * scale
+                )
+            } else {
+                format!(
+                    r#"<ellipse cx="{cx:.1}" cy="{cy:.1}" rx="{:.1}" ry="{:.1}" transform="rotate({:.1} {cx:.1} {cy:.1})" {style} />"#,
+                    shape.rx * scale,
+                    shape.ry * scale,
+                    shape.tilt
+                )
+            });
+            let (nx, ny) = at(name_points[j].0, name_points[j].1);
+            c.add_text(nx, ny, names[j], "middle", 12.0);
+        }
+
+        // The count of each region: the items in exactly those sets.
+        let mut region_counts = vec![0usize; 1 << sets.len()];
+        let all_items: HashSet<&String> = set_refs.iter().flat_map(|s| s.iter()).collect();
+        for item in all_items {
+            let mask: usize = (0..sets.len())
+                .filter(|&i| set_refs[i].contains(item))
+                .map(|i| 1 << i)
+                .sum();
+            region_counts[mask] += 1;
+        }
+        for (mask, point) in venn_label_points(&shapes).into_iter().enumerate() {
+            if let Some((x, y)) = point {
+                let (x, y) = at(x, y);
+                c.add_text(x, y + 4.0, &region_counts[mask].to_string(), "middle", 14.0);
+            }
         }
         finish_themed_canvas(&mut c, &opts, "Venn Diagram");
         return Ok(Value::Str(c.render()));
@@ -202,24 +392,7 @@ pub(super) fn builtin_upset(args: Vec<Value>) -> Result<Value> {
     let opts = parse_options(&args);
     let fmt = get_opt_str(&opts, "format", "svg").to_string();
 
-    let sets: Vec<(String, HashSet<String>)> = match &args[0] {
-        Value::Record(map) => map
-            .iter()
-            .map(|(n, v)| {
-                let items: HashSet<String> = match v {
-                    Value::List(l) => l.iter().map(|x| format!("{x}")).collect(),
-                    _ => HashSet::new(),
-                };
-                (n.clone(), items)
-            })
-            .collect(),
-        _ => {
-            return Err(BioLangError::type_error(
-                "upset() requires Record of Lists",
-                None,
-            ))
-        }
-    };
+    let sets = named_sets(&args[0], "upset")?;
     let n = sets.len();
     if n < 2 {
         return Err(BioLangError::runtime(

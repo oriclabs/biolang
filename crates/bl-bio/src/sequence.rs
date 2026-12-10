@@ -40,11 +40,13 @@ pub fn bio_builtin_list() -> Vec<(&'static str, Arity)> {
         ("read_gff", Arity::Range(1, 2)),
         ("read_sam", Arity::Range(1, 2)),
         ("read_bam", Arity::Range(1, 2)),
+        ("read_cram", Arity::Range(1, 2)),
         ("validate", Arity::Exact(1)),
         ("vcf_filter", Arity::Exact(2)),
         // New format readers
         ("sam", Arity::Range(1, 2)),
         ("bam", Arity::Range(1, 2)),
+        ("cram", Arity::Range(1, 2)),
         ("sam_header", Arity::Exact(1)),
         ("maf", Arity::Range(1, 2)),
         ("read_maf", Arity::Exact(1)),
@@ -465,6 +467,19 @@ pub fn call_bio_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             match region_arg(&args, "read_bam")? {
                 Some(region) => crate::region::read_bam_region(&path, &region),
                 None => crate::io::read_bam(&path),
+            }
+        }
+        "read_cram" => {
+            let path = require_str(&args[0], "read_cram")?;
+            crate::cram::read_cram(&path, &cram_options(&args, "read_cram")?)
+        }
+        "cram" => {
+            let path = require_str(&args[0], "cram")?;
+            let options = cram_options(&args, "cram")?;
+            if wants_no_stream(&args) {
+                crate::cram::read_cram(&path, &options)
+            } else {
+                crate::cram::cram_stream(&path, &options)
             }
         }
         "sam_header" => {
@@ -888,9 +903,33 @@ fn builtin_trim_reads(path: &str, output: &str, opts: &RecordMap) -> Result<Valu
 
 // ── Adapter trimming ────────────────────────────────────────────────
 
-/// Find the longest overlap between an adapter prefix and a read suffix.
-/// Returns the position in the read where the adapter match starts, or None.
+/// Where a 3' adapter starts in a read, or None.
+///
+/// The adapter is either all there, followed by more bases when the insert is
+/// shorter than the read (read-through), or cut off by the end of the read,
+/// leaving only its first bases. The whole adapter is looked for first, at
+/// the earliest place it occurs, with about one mismatch in ten (at least
+/// one) allowed; then the longest of its prefixes, at least `min_overlap`
+/// long, that ends the read, with one mismatch. Requiring the whole adapter
+/// anywhere but the end keeps chance matches rare: a 12-base adapter turns up
+/// by chance in about 3 reads in 10,000.
 fn find_adapter_overlap(read: &[u8], adapter: &[u8], min_overlap: usize) -> Option<usize> {
+    let mismatches = |at: usize, len: usize| {
+        read[at..at + len]
+            .iter()
+            .zip(&adapter[..len])
+            .filter(|(a, b)| !a.eq_ignore_ascii_case(b))
+            .count()
+    };
+    if !adapter.is_empty() && read.len() >= adapter.len() {
+        let allowed = (adapter.len() / 10).max(1);
+        if let Some(start) =
+            (0..=read.len() - adapter.len()).find(|&at| mismatches(at, adapter.len()) <= allowed)
+        {
+            return Some(start);
+        }
+    }
+
     let max_overlap = read.len().min(adapter.len());
     if max_overlap < min_overlap {
         return None;
@@ -1006,20 +1045,17 @@ const KNOWN_ADAPTERS: &[(&str, &str)] = &[
 ];
 
 /// detect_adapters(fastq_path)
-/// Auto-detect adapters from overrepresented suffixes.
+/// Count the reads, of the first 100,000, that hold each known adapter, found
+/// as trim_adapters finds it.
 fn builtin_detect_adapters(path: &str) -> Result<Value> {
     let max_reads: usize = 100_000;
-    let suffix_len: usize = 12;
-    let check_tail: usize = 20;
+    let min_overlap: usize = 8;
 
     let reader_buf = open_fastq_reader(path)?;
     let mut reader = noodles_fastq::io::Reader::new(reader_buf);
 
     let mut total_reads: usize = 0;
-    // Count how many reads contain each known adapter in their last `check_tail` bases
     let mut adapter_counts: Vec<usize> = vec![0; KNOWN_ADAPTERS.len()];
-    // Track 12-mer suffix frequencies
-    let mut suffix_counts: HashMap<Vec<u8>, usize> = HashMap::new();
 
     let mut record = noodles_fastq::Record::default();
     loop {
@@ -1035,34 +1071,9 @@ fn builtin_detect_adapters(path: &str) -> Result<Value> {
         let seq = record.sequence();
         total_reads += 1;
 
-        // Extract last `suffix_len` bases
-        if seq.len() >= suffix_len {
-            let suffix = &seq[seq.len() - suffix_len..];
-            *suffix_counts.entry(suffix.to_vec()).or_insert(0) += 1;
-        }
-
-        // Check known adapters in the tail of the read
-        if seq.len() >= check_tail {
-            let tail = &seq[seq.len() - check_tail..];
-            for (i, (adapter_seq, _)) in KNOWN_ADAPTERS.iter().enumerate() {
-                let adapter_bytes = adapter_seq.as_bytes();
-                // Check if adapter prefix appears in tail
-                let min_check = adapter_bytes.len().min(tail.len());
-                for start in 0..tail.len() {
-                    let remaining = tail.len() - start;
-                    let check_len = min_check.min(remaining);
-                    if check_len >= 8 {
-                        let mismatches: usize = tail[start..start + check_len]
-                            .iter()
-                            .zip(&adapter_bytes[..check_len])
-                            .filter(|(a, b)| !a.eq_ignore_ascii_case(b))
-                            .count();
-                        if mismatches <= 1 {
-                            adapter_counts[i] += 1;
-                            break;
-                        }
-                    }
-                }
+        for (i, (adapter_seq, _)) in KNOWN_ADAPTERS.iter().enumerate() {
+            if find_adapter_overlap(seq, adapter_seq.as_bytes(), min_overlap).is_some() {
+                adapter_counts[i] += 1;
             }
         }
     }
@@ -1849,6 +1860,14 @@ fn builtin_parse_qual(val: &Value) -> Result<Value> {
 
 /// Base composition of a DNA/RNA sequence -> Record {A: n, T: n, G: n, C: n, N: n, GC: 0.xx}
 fn builtin_base_counts(val: &Value) -> Result<Value> {
+    // A protein's letters are amino acids: its A, C, G and T are alanine,
+    // cysteine, glycine and threonine, and counting them as bases is wrong.
+    if let Value::Protein(_) = val {
+        return Err(BioLangError::type_error(
+            "base_counts() counts the bases of DNA or RNA, and a protein has none",
+            None,
+        ));
+    }
     let data = get_seq_data(val, "base_counts")?;
     let mut counts: HashMap<char, i64> = HashMap::new();
     for c in data.chars() {
@@ -1938,6 +1957,53 @@ fn region_arg(args: &[Value], func: &str) -> Result<Option<String>> {
             None,
         )),
     }
+}
+
+/// The second argument of `read_cram` and `cram`: a region, or a record of
+/// `reference` (the FASTA the file was compressed against), `region` and,
+/// for `cram`, `stream`/`table`.
+fn cram_options(args: &[Value], func: &str) -> Result<crate::cram::CramOptions> {
+    let mut options = crate::cram::CramOptions::default();
+    let usage = "a region such as \"chr1:100-200\", or {reference: \"genome.fa\", region: \"chr1:100-200\"}";
+    let text = |key: &str, value: &Value| match value {
+        Value::Str(s) => Ok(s.clone()),
+        other => Err(BioLangError::type_error(
+            format!("{func}(): {key} must be a string, got {}", other.type_of()),
+            None,
+        )),
+    };
+    match args.get(1) {
+        None => {}
+        Some(Value::Str(s)) if func == "cram" && is_mode(s) => {}
+        Some(Value::Str(s)) => options.region = Some(s.clone()),
+        Some(Value::Record(fields)) => {
+            for (key, value) in fields.iter() {
+                match key.as_str() {
+                    "reference" => options.reference = Some(text(key, value)?),
+                    "region" => options.region = Some(text(key, value)?),
+                    "stream" | "table" if func == "cram" => mode_flag(func, key, value)?,
+                    other => {
+                        return Err(BioLangError::type_error(
+                            format!(
+                                "{func}() has no option '{other}'. Its second argument is {usage}"
+                            ),
+                            None,
+                        ))
+                    }
+                }
+            }
+        }
+        Some(other) => {
+            return Err(BioLangError::type_error(
+                format!(
+                    "{func}(): the second argument must be {usage}, got {}",
+                    other.type_of()
+                ),
+                None,
+            ))
+        }
+    }
+    Ok(options)
 }
 
 /// `stream` and `table` are switches: anything but true or false is a
@@ -2306,15 +2372,11 @@ fn builtin_het_hom_ratio(args: Vec<Value>) -> Result<Value> {
     for row in t.rows.iter() {
         let format = val_as_str(&row[fmt_ci]);
         let sample = val_as_str(&row[sample_ci]);
-        if let Some(gt) = bio_core::vcf_ops::parse_gt(format, sample) {
-            let non_missing: Vec<u8> = gt.iter().filter_map(|a| *a).collect();
-            if non_missing.len() >= 2 {
-                if non_missing.iter().all(|&a| a == non_missing[0]) {
-                    hom += 1;
-                } else {
-                    het += 1;
-                }
-            }
+        // 0/0 is homozygous reference, which the ratio leaves out.
+        match bl_core::value::zygosity(&bl_core::value::sample_genotype(format, sample)) {
+            Some(bl_core::value::Zygosity::Het) => het += 1,
+            Some(bl_core::value::Zygosity::HomAlt) => hom += 1,
+            _ => {}
         }
     }
 

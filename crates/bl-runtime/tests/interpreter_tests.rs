@@ -533,7 +533,8 @@ colnames(t)
     );
     assert_eq!(
         result,
-        Value::List((vec![Value::Str("age".into()), Value::Str("name".into())]).into())
+        // The order the fields were written in.
+        Value::List((vec![Value::Str("name".into()), Value::Str("age".into())]).into())
     );
 }
 
@@ -1009,6 +1010,80 @@ joined[1].score
     assert_eq!(result, Value::Nil);
 }
 
+// A column both tables have, other than the key, is kept from each: the right
+// table's copy is renamed with `_right`, as bio_join does, so both can be read.
+#[test]
+fn test_joins_rename_a_shared_column_from_the_right_table() {
+    let code = |join: &str| {
+        format!(
+            r#"
+let a = table({{id: [1, 2, 3], score: [10, 20, 30]}})
+let b = table({{id: [2, 3, 4], score: [200, 300, 400], grade: ["B", "C", "D"]}})
+let j = {join}(a, b, "id")
+[columns(j) |> join(","), j |> map(|r| str(r.score) + "/" + str(r.score_right)) |> join(" ")] |> join(" | ")
+"#
+        )
+    };
+    assert_eq!(
+        eval(&code("inner_join")),
+        Value::Str("id,score,score_right,grade | 20/200 30/300".into())
+    );
+    assert_eq!(
+        eval(&code("left_join")),
+        Value::Str("id,score,score_right,grade | 10/nil 20/200 30/300".into())
+    );
+    assert_eq!(
+        eval(&code("outer_join")),
+        Value::Str("id,score,score_right,grade | 10/nil 20/200 30/300 nil/400".into())
+    );
+    // A right join keeps every row of the right table, and the left table's
+    // columns still come first.
+    assert_eq!(
+        eval(&code("right_join")),
+        Value::Str("id,score,score_right,grade | 20/200 30/300 nil/400".into())
+    );
+}
+
+#[test]
+fn test_cross_join_renames_a_shared_column_from_the_right_table() {
+    let result = eval(
+        r#"
+let a = table({x: [1, 2]})
+let b = table({x: [10, 20, 30]})
+columns(cross_join(a, b)) |> join(",")
+"#,
+    );
+    assert_eq!(result, Value::Str("x,x_right".into()));
+}
+
+// Keys match by value: 1 and 1.0 are the same key, and a missing key matches
+// nothing, not even the text "nil" or another missing key.
+#[test]
+fn test_join_keys_match_by_value() {
+    let result = eval(
+        r#"
+let a = table({id: [1, 2, 3], v: ["a", "b", "c"]})
+let b = table({id: [1.0, 2.0, 3.5], w: [10, 20, 30]})
+nrow(inner_join(a, b, "id"))
+"#,
+    );
+    assert_eq!(result, Value::Int(2));
+
+    let result = eval(
+        r#"
+let a = table({id: [nil, "nil", "x"], v: [1, 2, 3]})
+let b = table({id: ["nil", nil], w: [10, 20]})
+let inner = inner_join(a, b, "id")
+let left = left_join(a, b, "id")
+[nrow(inner), nrow(left), nrow(anti_join(a, b, "id")), nrow(semi_join(a, b, "id"))]
+"#,
+    );
+    assert_eq!(
+        result,
+        Value::List(vec![Value::Int(1), Value::Int(3), Value::Int(2), Value::Int(1)].into())
+    );
+}
+
 #[test]
 fn test_pivot_longer() {
     let result = eval(
@@ -1385,6 +1460,23 @@ fn test_null_coalesce() {
     assert_eq!(eval("10 ?? 42"), Value::Int(10));
     assert_eq!(eval(r#""hello" ?? "default""#), Value::Str("hello".into()));
     assert_eq!(eval("nil ?? nil ?? 99"), Value::Int(99));
+}
+
+// A key the record does not have takes the default, as a missing field does
+// with `r.b ?? 0`. Without `??`, a missing key is still an error.
+#[test]
+fn test_null_coalesce_defaults_a_missing_key() {
+    let code = r#"
+let r = {a: 1, c: nil}
+[r["b"] ?? 0, r["a"] ?? 0, r["c"] ?? 5, r.b ?? 0]
+"#;
+    assert_eq!(
+        eval(code),
+        Value::List(vec![Value::Int(0), Value::Int(1), Value::Int(5), Value::Int(0)].into())
+    );
+    let tokens = Lexer::new("let r = {a: 1}\nr[\"b\"]").tokenize().unwrap();
+    let program = Parser::new(tokens).parse().unwrap().program;
+    assert!(Interpreter::new().run(&program).is_err());
 }
 
 // ── Try/catch ──────────────────────────────────────────────────────────
@@ -3819,4 +3911,81 @@ for x in s {
 total
 "#;
     assert_eq!(eval(code), Value::Int(55));
+}
+
+// `not` binds looser than comparisons and `in`, as in Python: `not a == b`
+// is `not (a == b)`. It used to be `(not a) == b`, which is false for any
+// string or number `a`, silently.
+#[test]
+fn test_not_negates_the_whole_comparison() {
+    assert_eq!(eval(r##"not "#abc" == "#""##), Value::Bool(true));
+    assert_eq!(eval("not 1 == 2"), Value::Bool(true));
+    assert_eq!(eval("not 2 > 1"), Value::Bool(false));
+    assert_eq!(eval("not 3 in [1, 2]"), Value::Bool(true));
+    // ... but not across `and` / `or`.
+    assert_eq!(eval("not false and false"), Value::Bool(false));
+    assert_eq!(eval("not true or true"), Value::Bool(true));
+    // `!` stays a tight prefix.
+    assert_eq!(eval("!false == false"), Value::Bool(false));
+}
+
+// `record.field ?? default` gives the default when the record has no such
+// field, as the book's `??` section shows (`sample.coverage ?? 0`). Only the
+// access directly on the left of `??` is forgiven: a missing field anywhere
+// else is still an error, so typos are still caught.
+#[test]
+fn test_null_coalesce_supplies_a_default_for_a_missing_field() {
+    assert_eq!(eval("let r = {a: 1}\nr.b ?? 2"), Value::Int(2));
+    assert_eq!(eval("let r = {a: 1}\nr.a ?? 2"), Value::Int(1));
+    assert_eq!(eval("let r = {a: nil}\nr.a ?? 3"), Value::Int(3));
+    assert_eq!(eval("let r = {a: {}}\nr.a.b ?? 4"), Value::Int(4));
+    assert!(eval_err("let r = {a: 1}\nr.b"));
+    assert!(eval_err("let r = {a: 1}\nr.b + 1 ?? 2"));
+}
+
+// Higher-order functions take a range as the list of its numbers, as a for
+// loop does.
+#[test]
+fn test_higher_order_functions_take_a_range() {
+    assert_eq!(
+        eval("str(0..3 |> map(|x| x * 2))"),
+        Value::Str("[0, 2, 4]".into())
+    );
+    assert_eq!(
+        eval("str(map(1..=3, |x| x + 1))"),
+        Value::Str("[2, 3, 4]".into())
+    );
+    assert_eq!(
+        eval("str(0..3 |> flat_map(|x| [x, x]))"),
+        Value::Str("[0, 0, 1, 1, 2, 2]".into())
+    );
+    assert_eq!(
+        eval("str(filter(0..6, |x| x % 2 == 0))"),
+        Value::Str("[0, 2, 4]".into())
+    );
+    assert_eq!(eval("reduce(1..=4, |a, b| a * b)"), Value::Int(24));
+}
+
+// An empty separator splits between characters. It gave an empty string at
+// each end as well: ["", "A", "B", "C", ""].
+#[test]
+fn test_split_on_empty_separator_gives_the_characters() {
+    assert_eq!(
+        eval(r#"split("ABC", "") |> join(",")"#),
+        Value::Str("A,B,C".into())
+    );
+    assert_eq!(eval(r#"len(split("", ""))"#), Value::Int(0));
+    assert_eq!(eval(r#"len(split("a,b", ","))"#), Value::Int(2));
+}
+
+// A protein's A, C, G and T are amino acids, not bases.
+#[test]
+fn test_base_counts_refuses_a_protein() {
+    let tokens = Lexer::new(r#"base_counts(protein"MKVLAT")"#)
+        .tokenize()
+        .unwrap();
+    let program = Parser::new(tokens).parse().unwrap().program;
+    let error = format!("{:?}", Interpreter::new().run(&program).unwrap_err());
+    assert!(error.contains("a protein has none"), "{error}");
+    assert_eq!(eval(r#"base_counts(dna"ACGTT").T"#), Value::Int(2));
 }

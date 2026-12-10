@@ -193,7 +193,7 @@ impl Environment {
     /// Find the most similar variable name using Levenshtein distance.
     fn find_similar(&self, name: &str) -> Option<String> {
         let mut best: Option<(String, usize)> = None;
-        let max_dist = (name.len() / 3).max(2); // Allow ~33% edit distance
+        let max_dist = bl_core::hints::suggestion_limit(name);
         let mut scope_id = self.current;
         loop {
             for key in self.scopes[scope_id].vars.keys() {

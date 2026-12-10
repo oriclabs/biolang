@@ -5,7 +5,13 @@
 //! - `BIOLANG_API_CACHE_TTL_SECS`: entry lifetime in seconds (default: `86400` = 24h; `0` disables).
 //! - `BIOLANG_API_CACHE_DIR`: override cache directory (default: `~/.biolang/cache/apis`).
 //! - `BIOLANG_API_CACHE_MAX_MB`: total size the directory is kept under (default: `512`).
-//!   Every 64th write drops expired entries, then the oldest until it fits.
+//!   Every 64th write drops entries too old to offer, then expired entries and
+//!   after them live ones, oldest first, until it fits.
+//! - `BIOLANG_API_STALE`: set to `0` / `false` / `off` / `no` to never answer from an
+//!   expired entry. By default, when a service cannot be reached (no connection, a
+//!   timeout, still busy or down after the retries), its last cached answer is used
+//!   and the use is recorded so the caller can warn (see `client::take_stale_uses`).
+//! - `BIOLANG_API_STALE_MAX_DAYS`: the oldest answer offered that way (default: `30`).
 //!
 //! Safety guarantees:
 //! - Loopback hosts (`localhost`, `127.0.0.1`, `::1`) are never cached.
@@ -122,16 +128,80 @@ pub(crate) fn cache_key(url: &str, headers: &[(&str, &str)]) -> String {
 }
 
 /// Look up a fresh cached response body in `dir` for `(url, headers)`.
+/// An expired entry misses but stays on disk: when the service cannot be
+/// reached, [`get_stale_in`] offers it.
 pub(crate) fn get_in(dir: &Path, url: &str, headers: &[(&str, &str)]) -> Option<String> {
     let path = dir.join(format!("{}.cache", cache_key(url, headers)));
     let raw = fs::read_to_string(&path).ok()?;
     let (header, body) = raw.split_once('\n')?;
     let expires: u64 = header.trim().parse().ok()?;
     if now_unix() >= expires {
-        let _ = fs::remove_file(&path);
         return None;
     }
     Some(body.to_string())
+}
+
+/// A cached answer offered when the service could not be reached.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Stale {
+    pub body: String,
+    /// Seconds since the answer was stored.
+    pub age_secs: u64,
+}
+
+/// Default limit on the age of an answer offered during an outage: 30 days.
+pub const DEFAULT_STALE_MAX_DAYS: u64 = 30;
+
+/// Whether expired answers may be offered when a service cannot be
+/// reached: on unless `BIOLANG_API_STALE` is 0 / false / off / no.
+pub fn stale_allowed() -> bool {
+    stale_allowed_from(std::env::var("BIOLANG_API_STALE").ok().as_deref())
+}
+
+fn stale_allowed_from(value: Option<&str>) -> bool {
+    !matches!(
+        value.map(|v| v.trim().to_ascii_lowercase()).as_deref(),
+        Some("0" | "false" | "off" | "no")
+    )
+}
+
+/// The oldest answer offered during an outage, in seconds
+/// (`BIOLANG_API_STALE_MAX_DAYS`, default 30 days).
+pub(crate) fn stale_max_secs() -> u64 {
+    std::env::var("BIOLANG_API_STALE_MAX_DAYS")
+        .ok()
+        .and_then(|v| v.trim().parse::<u64>().ok())
+        .unwrap_or(DEFAULT_STALE_MAX_DAYS)
+        .saturating_mul(24 * 60 * 60)
+}
+
+fn age_of(meta: &fs::Metadata) -> u64 {
+    SystemTime::now()
+        .duration_since(meta.modified().unwrap_or(UNIX_EPOCH))
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+/// Any cached answer for `(url, headers)`, fresh or expired, no older than
+/// `max_age_secs`. One older than that is removed.
+pub(crate) fn get_stale_in(
+    dir: &Path,
+    url: &str,
+    headers: &[(&str, &str)],
+    max_age_secs: u64,
+) -> Option<Stale> {
+    let path = dir.join(format!("{}.cache", cache_key(url, headers)));
+    let age_secs = age_of(&fs::metadata(&path).ok()?);
+    if age_secs >= max_age_secs {
+        let _ = fs::remove_file(&path);
+        return None;
+    }
+    let raw = fs::read_to_string(&path).ok()?;
+    let (_, body) = raw.split_once('\n')?;
+    Some(Stale {
+        body: body.to_string(),
+        age_secs,
+    })
 }
 
 /// Store a response body in `dir` with `ttl` seconds lifetime using atomic rename.
@@ -229,6 +299,18 @@ pub(crate) fn forget(url: &str, headers: &[(&str, &str)]) {
     forget_in(&cache_dir(), url, headers);
 }
 
+/// An expired answer to offer when the service cannot be reached, using
+/// default environment settings; `None` when falling back is switched off.
+pub(crate) fn get_stale(url: &str, headers: &[(&str, &str)]) -> Option<Stale> {
+    if let Some(dir) = test_dir() {
+        return get_stale_in(&dir, url, headers, DEFAULT_STALE_MAX_DAYS * 24 * 60 * 60);
+    }
+    if !stale_allowed() || !is_cacheable(url, headers) {
+        return None;
+    }
+    get_stale_in(&cache_dir(), url, headers, stale_max_secs())
+}
+
 /// Store a response using default environment settings.
 pub(crate) fn put(url: &str, headers: &[(&str, &str)], body: &str) {
     if let Some(dir) = test_dir() {
@@ -245,22 +327,26 @@ pub fn clear() -> std::io::Result<usize> {
     clear_in(&cache_dir())
 }
 
-/// Remove expired entries and temporary files abandoned over an hour ago,
-/// then the least recently written entries until the rest fit in `max_bytes`.
+/// Remove temporary files abandoned over an hour ago and entries too old to
+/// offer even during an outage, then, until the rest fit in `max_bytes`,
+/// expired entries and after them live ones, oldest first.
 pub(crate) fn prune_in(dir: &Path, max_bytes: u64) {
+    prune_in_with(dir, max_bytes, stale_max_secs());
+}
+
+pub(crate) fn prune_in_with(dir: &Path, max_bytes: u64, stale_max_secs: u64) {
     let Ok(read) = fs::read_dir(dir) else { return };
     let now = now_unix();
-    let mut live: Vec<(SystemTime, u64, PathBuf)> = Vec::new();
+    // (expired, written, size, path): sorting puts expired entries first,
+    // each group oldest first.
+    let mut kept: Vec<(bool, SystemTime, u64, PathBuf)> = Vec::new();
     for entry in read.filter_map(|e| e.ok()) {
         let path = entry.path();
         let Ok(meta) = entry.metadata() else { continue };
         let modified = meta.modified().unwrap_or(UNIX_EPOCH);
         match path.extension().and_then(|e| e.to_str()) {
             Some("tmp") => {
-                let age = SystemTime::now()
-                    .duration_since(modified)
-                    .unwrap_or_default();
-                if age.as_secs() > 3600 {
+                if age_of(&meta) > 3600 {
                     let _ = fs::remove_file(&path);
                 }
             }
@@ -271,7 +357,12 @@ pub(crate) fn prune_in(dir: &Path, max_bytes: u64) {
                     header.trim().parse::<u64>().ok()
                 });
                 match expires {
-                    Some(expires) if expires > now => live.push((modified, meta.len(), path)),
+                    Some(expires) if expires > now => {
+                        kept.push((false, modified, meta.len(), path))
+                    }
+                    Some(_) if age_of(&meta) < stale_max_secs => {
+                        kept.push((true, modified, meta.len(), path))
+                    }
                     _ => {
                         let _ = fs::remove_file(&path);
                     }
@@ -280,9 +371,9 @@ pub(crate) fn prune_in(dir: &Path, max_bytes: u64) {
             _ => {}
         }
     }
-    let mut total: u64 = live.iter().map(|(_, len, _)| len).sum();
-    live.sort_by_key(|(modified, _, _)| *modified);
-    for (_, len, path) in live {
+    let mut total: u64 = kept.iter().map(|(_, _, len, _)| len).sum();
+    kept.sort_by_key(|(expired, modified, _, _)| (!*expired, *modified));
+    for (_, _, len, path) in kept {
         if total <= max_bytes {
             break;
         }
@@ -319,7 +410,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn stores_hits_and_evicts_expired_entries() {
+    fn stores_hits_and_keeps_expired_entries_for_outages() {
         let dir = std::env::temp_dir().join(format!("bl_apis_cache_test_{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
 
@@ -333,10 +424,17 @@ mod tests {
             Some(r#"{"id":"ENSG00000141510"}"#)
         );
 
-        // Manually expire the entry and verify it misses and cleans up.
+        // An expired entry misses, but is kept: when the service cannot be
+        // reached it is the best answer there is.
         let path = dir.join(format!("{}.cache", cache_key(url, &headers)));
         fs::write(&path, "1\nstale").unwrap();
         assert!(get_in(&dir, url, &headers).is_none());
+        assert!(path.exists());
+        let stale = get_stale_in(&dir, url, &headers, 3600).unwrap();
+        assert_eq!(stale.body, "stale");
+        assert!(stale.age_secs < 60, "{}", stale.age_secs);
+        // Too old to offer: dropped.
+        assert!(get_stale_in(&dir, url, &headers, 0).is_none());
         assert!(!path.exists());
 
         let _ = fs::remove_dir_all(&dir);
@@ -456,5 +554,34 @@ mod review_fix_tests {
         );
         let _ = fs::remove_dir_all(&dir);
         assert_eq!(kept, (false, true, false));
+    }
+
+    #[test]
+    fn pruning_keeps_recent_expired_entries_and_drops_ones_too_old_to_offer() {
+        let dir = scratch("prune_stale");
+        let recent = dir.join(format!(
+            "{}.cache",
+            cache_key("https://example.org/recent", &[])
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(&recent, "1\nexpired yesterday").unwrap();
+        // Under the size limit, an expired entry still young enough to offer
+        // stays...
+        prune_in_with(&dir, 1 << 20, 3600);
+        assert!(recent.exists());
+        // ...and one older than the stale limit goes.
+        prune_in_with(&dir, 1 << 20, 0);
+        let gone = !recent.exists();
+        let _ = fs::remove_dir_all(&dir);
+        assert!(gone);
+    }
+
+    #[test]
+    fn falling_back_can_be_switched_off() {
+        assert!(stale_allowed_from(None));
+        assert!(stale_allowed_from(Some("1")));
+        for off in ["0", "false", "off", "NO"] {
+            assert!(!stale_allowed_from(Some(off)), "{off}");
+        }
     }
 }

@@ -381,3 +381,85 @@ fn test_base_counts() {
         panic!("expected Record");
     }
 }
+
+/// A FASTQ file of the given reads in a fresh temporary directory.
+fn fastq_of(name: &str, reads: &[&str]) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("bl-adapters-{}-{name}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("reads.fastq");
+    let mut text = String::new();
+    for (i, read) in reads.iter().enumerate() {
+        text.push_str(&format!("@r{i}\n{read}\n+\n{}\n", "I".repeat(read.len())));
+    }
+    std::fs::write(&path, text).unwrap();
+    path
+}
+
+fn field(value: &Value, name: &str) -> Value {
+    match value {
+        Value::Record(r) => r.get(name).cloned().unwrap_or(Value::Nil),
+        other => panic!("expected a record, got {other:?}"),
+    }
+}
+
+/// Read-through: the insert is shorter than the read, so the adapter is
+/// followed by more bases. Both functions only looked for an adapter that
+/// ran off the end of the read, and found nothing here.
+#[test]
+fn adapters_followed_by_more_bases_are_found_and_trimmed() {
+    let insert = "ACGTTGCAAGCTTGACCTGATCGGTACCATGGCAAGTTCGATCCGTAGGCTAACGTTAGC";
+    let through = format!("{insert}AGATCGGAAGAGCACACGTCTGAACTCCAGTCACATCTCGTATG");
+    let clean = "TTGACCGATAGCTAGGCATCGATCGGCTAGCTAGGATCCGATTGCAGCTAGCATGCATGCAATCG";
+    let path = fastq_of("through", &[&through, clean]);
+    let path_str = path.to_string_lossy().to_string();
+
+    let found = call_bio_builtin("detect_adapters", vec![Value::Str(path_str.clone())]).unwrap();
+    let Value::List(found) = found else {
+        panic!("expected a list")
+    };
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(
+        field(&found[0], "name"),
+        Value::Str("Illumina Universal".into())
+    );
+    assert_eq!(field(&found[0], "count"), Value::Int(1));
+
+    let out = path.with_file_name("trimmed.fastq");
+    let trimmed = call_bio_builtin(
+        "trim_adapters",
+        vec![
+            Value::Str(path_str),
+            Value::Str(out.to_string_lossy().to_string()),
+            Value::List(vec![Value::Str("AGATCGGAAGAG".into())].into()),
+        ],
+    )
+    .unwrap();
+    assert_eq!(field(&trimmed, "trimmed_reads"), Value::Int(1));
+    assert_eq!(field(&trimmed, "untrimmed_reads"), Value::Int(1));
+    let written = std::fs::read_to_string(&out).unwrap();
+    // The read is cut where the adapter starts, keeping the whole insert.
+    assert_eq!(written.lines().nth(1), Some(insert));
+    assert_eq!(written.lines().nth(5), Some(clean));
+}
+
+/// An adapter that runs off the end of the read is still found.
+#[test]
+fn an_adapter_cut_off_by_the_end_of_the_read_is_still_trimmed() {
+    let insert = "ACGTTGCAAGCTTGACCTGATCGGTACCATGGCAAGTTCGATCCGTAGGCTAACGTTAGC";
+    let path = fastq_of("partial", &[&format!("{insert}AGATCGGA")]);
+    let out = path.with_file_name("trimmed.fastq");
+    let trimmed = call_bio_builtin(
+        "trim_adapters",
+        vec![
+            Value::Str(path.to_string_lossy().to_string()),
+            Value::Str(out.to_string_lossy().to_string()),
+            Value::List(vec![Value::Str("AGATCGGAAGAG".into())].into()),
+        ],
+    )
+    .unwrap();
+    assert_eq!(field(&trimmed, "trimmed_reads"), Value::Int(1));
+    assert_eq!(
+        std::fs::read_to_string(&out).unwrap().lines().nth(1),
+        Some(insert)
+    );
+}

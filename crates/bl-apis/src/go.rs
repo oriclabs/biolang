@@ -97,7 +97,32 @@ impl GoClient {
     }
 
     /// Get GO annotations for a gene product.
+    ///
+    /// `gene` is a gene product ID (a UniProt accession such as P04637, or an
+    /// ID with its database, such as UniProtKB:P04637), or a human gene
+    /// symbol, which is looked up as the reviewed human UniProt entry with
+    /// that gene name. QuickGO takes only IDs: a symbol got HTTP 400.
     pub fn annotations(&self, gene: &str, limit: usize) -> Result<Vec<Annotation>> {
+        let gene = gene.trim();
+        let accession;
+        let gene = if is_gene_product_id(gene) {
+            gene
+        } else {
+            let uniprot = config::resolve_url("uniprot", "https://rest.uniprot.org");
+            let found = self.base.get_json(&symbol_lookup_url(&uniprot, gene))?;
+            accession = found["results"][0]["primaryAccession"]
+                .as_str()
+                .map(String::from)
+                .ok_or_else(|| ApiError::Format {
+                    service: "UniProt".into(),
+                    what: "entry for that gene".into(),
+                    missing: Vec::new(),
+                    said: Some(format!(
+                        "no reviewed human entry has the gene name '{gene}'; give a UniProt accession such as P04637"
+                    )),
+                })?;
+            accession.as_str()
+        };
         let base = base_url();
         let url = annotations_url(&base, gene, limit);
         let json = self
@@ -257,6 +282,46 @@ impl Default for GoClient {
 
 const TERMS_PER_REQUEST: usize = 100;
 
+/// A UniProt accession (P04637, A0A024R161, with or without an isoform
+/// suffix such as -2), or any ID with its database prefix, which QuickGO
+/// takes as written. Anything else is a gene symbol.
+fn is_gene_product_id(id: &str) -> bool {
+    if id.contains(':') {
+        return true;
+    }
+    let accession = id.split_once('-').map_or(id, |(head, _)| head).as_bytes();
+    let upper_or_digit = |b: &u8| b.is_ascii_uppercase() || b.is_ascii_digit();
+    match accession {
+        // [OPQ][0-9][A-Z0-9]{3}[0-9]
+        [first, second, middle @ .., last] if accession.len() == 6 && b"OPQ".contains(first) => {
+            second.is_ascii_digit() && middle.iter().all(upper_or_digit) && last.is_ascii_digit()
+        }
+        // [A-NR-Z][0-9]([A-Z][A-Z0-9]{2}[0-9]){1,2}
+        [first, second, rest @ ..]
+            if (rest.len() == 4 || rest.len() == 8)
+                && first.is_ascii_uppercase()
+                && !b"OPQ".contains(first)
+                && second.is_ascii_digit() =>
+        {
+            rest.chunks(4).all(|block| {
+                block[0].is_ascii_uppercase()
+                    && block[1..3].iter().all(upper_or_digit)
+                    && block[3].is_ascii_digit()
+            })
+        }
+        _ => false,
+    }
+}
+
+/// The UniProt search for the reviewed human entry with gene name `symbol`.
+fn symbol_lookup_url(uniprot: &str, symbol: &str) -> String {
+    let query = format!("gene_exact:{symbol} AND organism_id:9606 AND reviewed:true");
+    format!(
+        "{uniprot}/uniprotkb/search?query={}&fields=accession&format=json&size=1",
+        crate::client::percent_encode(&query)
+    )
+}
+
 fn annotations_url(base: &str, gene: &str, limit: usize) -> String {
     // QuickGO leaves goName null unless it is asked for.
     format!("{base}/annotation/search?geneProductId={gene}&limit={limit}&includeFields=goName")
@@ -306,6 +371,37 @@ fn parse_term(item: &serde_json::Value) -> GoTermInfo {
             .unwrap_or_default()
             .to_string(),
         is_obsolete: item["isObsolete"].as_bool().unwrap_or(false),
+    }
+}
+
+#[cfg(test)]
+mod gene_product_tests {
+    use super::*;
+
+    // QuickGO takes gene product IDs; a symbol was refused with HTTP 400.
+    #[test]
+    fn accessions_and_prefixed_ids_go_to_quickgo_as_they_are() {
+        for id in [
+            "P04637",
+            "A0A024R161",
+            "P04637-2",
+            "UniProtKB:P04637",
+            "ComplexPortal:CPX-1",
+        ] {
+            assert!(is_gene_product_id(id), "{id}");
+        }
+        for symbol in ["TP53", "A1BG", "BRCA1", "MYC", "C9orf72", "Trp53"] {
+            assert!(!is_gene_product_id(symbol), "{symbol}");
+        }
+    }
+
+    #[test]
+    fn a_symbol_is_looked_up_as_a_reviewed_human_uniprot_entry() {
+        let url = symbol_lookup_url("https://u", "TP53");
+        assert_eq!(
+            url,
+            "https://u/uniprotkb/search?query=gene_exact%3ATP53%20AND%20organism_id%3A9606%20AND%20reviewed%3Atrue&fields=accession&format=json&size=1"
+        );
     }
 }
 

@@ -1,0 +1,31 @@
+[package]
+name = "bl-py"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "The BioLang engine as a Python package (`import biolang`), through PyO3"
+
+[lib]
+name = "_native"
+crate-type = ["cdylib"]
+# Tested from Python (tests/), where the extension can be imported.
+test = false
+doctest = false
+
+[features]
+# On by default so the workspace builds without Python's own libraries:
+# an extension module leaves Python's symbols to the interpreter that loads it.
+default = ["extension-module", "native"]
+extension-module = ["pyo3/extension-module"]
+native = ["bl-embed/native"]
+
+[dependencies]
+bl-core = { workspace = true }
+bl-embed = { path = "../bl-embed", default-features = false }
+# abi3: one build serves Python 3.9 and later. generate-import-lib: Windows
+# links without a Python installation's import library.
+pyo3 = { version = "0.25", features = ["abi3-py39", "generate-import-lib"] }
+
+[build-dependencies]
+pyo3-build-config = "0.25"

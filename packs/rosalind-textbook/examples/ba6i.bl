@@ -44,7 +44,7 @@ for edge in coloured {
         # Each collected pair (tail of one block, head of the next) becomes a
         # block once shifted round by one.
         let blocks = cycle |> map(|pair|
-            if pair.tail % 2 == 1 then (pair.tail + 1) / 2 else 0 - pair.tail / 2)
+            if pair.tail % 2 == 1 then idiv(pair.tail + 1, 2) else 0 - idiv(pair.tail, 2))
 
         # A circular chromosome has no distinguished starting block, so the walk
         # can begin anywhere and every rotation is the same chromosome. Rotated

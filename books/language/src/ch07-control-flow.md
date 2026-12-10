@@ -286,7 +286,7 @@ let summary = classified
     |> sort(|a, b| b.count - a.count)
 
 for row in summary {
-    print(row.type + ": " + str(row.count))
+    println(row.type + ": " + str(row.count))
 }
 # transition: 45231
 # transversion: 22890

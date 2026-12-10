@@ -5,7 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::client::BaseClient;
+use crate::client::{require, BaseClient};
 use crate::config;
 use crate::error::Result;
 
@@ -111,29 +111,7 @@ impl NcbiClient {
             self.api_key_param()
         );
         let json = self.base.get_json(&url)?;
-
-        let result = &json["esearchresult"];
-        let ids: Vec<String> = result["idlist"]
-            .as_array()
-            .map(|arr| {
-                arr.iter()
-                    .filter_map(|v| v.as_str().map(String::from))
-                    .collect()
-            })
-            .unwrap_or_default();
-        let count = result["count"]
-            .as_str()
-            .and_then(|s| s.parse().ok())
-            .unwrap_or(0);
-        let webenv = result["webenv"].as_str().map(String::from);
-        let query_key = result["querykey"].as_str().map(String::from);
-
-        Ok(SearchResult {
-            ids,
-            count,
-            webenv,
-            query_key,
-        })
+        parse_esearch(&json)
     }
 
     /// Fetch document summaries by IDs.
@@ -145,6 +123,7 @@ impl NcbiClient {
             self.api_key_param()
         );
         let json = self.base.get_json(&url)?;
+        require(&json, "NCBI", "summaries", &["result"])?;
 
         let result = &json["result"];
         let uids: Vec<String> = result["uids"]
@@ -176,6 +155,10 @@ impl NcbiClient {
             "{base}/efetch.fcgi?db={db}&id={id_str}&rettype={rettype}&retmode=text{}",
             self.api_key_param()
         );
+        if rettype.starts_with("fasta") {
+            // An error line where a sequence belongs must not become data.
+            return self.base.get_fasta(&url);
+        }
         self.base.get_text(&url)
     }
 
@@ -192,15 +175,7 @@ impl NcbiClient {
             self.api_key_param()
         );
         let json = self.base.get_json(&url)?;
-        let info = &json["einforesult"]["dbinfo"];
-        Ok(DbInfo {
-            db_name: info["dbname"].as_str().unwrap_or(db).to_string(),
-            count: info["count"]
-                .as_str()
-                .and_then(|s| s.parse().ok())
-                .unwrap_or(0),
-            description: info["description"].as_str().unwrap_or_default().to_string(),
-        })
+        parse_einfo(&json, db)
     }
 
     /// Link records across databases.
@@ -212,6 +187,7 @@ impl NcbiClient {
             self.api_key_param()
         );
         let json = self.base.get_json(&url)?;
+        require(&json, "NCBI", "links", &["linksets"])?;
 
         let mut link_sets = Vec::new();
         if let Some(sets) = json["linksets"].as_array() {
@@ -344,7 +320,10 @@ impl Default for NcbiClient {
 ///
 /// A symbol is a single word of letters, digits, `-`, `.` or `_` that is not
 /// all digits (that would be a Gene ID). Anything with spaces, field tags or
-/// wildcards is already a query and is searched as written.
+/// wildcards is already a query and is searched as written. Only live
+/// records: a record NCBI has retired into another stays searchable, so MYC
+/// also gave 731404 and 729194, both now 4609. The browser build has a copy
+/// of this in bl-runtime's ncbi_wasm.rs.
 fn gene_symbol_query(term: &str) -> Option<String> {
     let symbol = term.trim();
     let is_symbol = !symbol.is_empty()
@@ -352,10 +331,59 @@ fn gene_symbol_query(term: &str) -> Option<String> {
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | '_'))
         && !symbol.chars().all(|c| c.is_ascii_digit());
-    is_symbol.then(|| format!("{symbol}[sym] AND human[orgn]"))
+    is_symbol.then(|| format!("{symbol}[sym] AND human[orgn] AND alive[prop]"))
 }
 
 /// Minimal URL encoding for query terms.
+/// An esearch answer. NCBI answers a refused search (a bad database name,
+/// a malformed term) with 200 and an ERROR field instead of a list of IDs.
+fn parse_esearch(json: &serde_json::Value) -> Result<SearchResult> {
+    require(json, "NCBI", "search results", &["esearchresult.idlist"])?;
+    let result = &json["esearchresult"];
+    let ids: Vec<String> = result["idlist"]
+        .as_array()
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect()
+        })
+        .unwrap_or_default();
+    let count = result["count"]
+        .as_str()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0);
+    let webenv = result["webenv"].as_str().map(String::from);
+    let query_key = result["querykey"].as_str().map(String::from);
+    Ok(SearchResult {
+        ids,
+        count,
+        webenv,
+        query_key,
+    })
+}
+
+/// An einfo answer: `einforesult.dbinfo` is a list with one entry (older
+/// answers gave the object itself).
+fn parse_einfo(json: &serde_json::Value, db: &str) -> Result<DbInfo> {
+    require(
+        json,
+        "NCBI",
+        "database information",
+        &["einforesult.dbinfo"],
+    )?;
+    let dbinfo = &json["einforesult"]["dbinfo"];
+    let info = dbinfo.get(0).unwrap_or(dbinfo);
+    require(info, "NCBI", "database information", &["dbname", "count"])?;
+    Ok(DbInfo {
+        db_name: info["dbname"].as_str().unwrap_or(db).to_string(),
+        count: info["count"]
+            .as_str()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(0),
+        description: info["description"].as_str().unwrap_or_default().to_string(),
+    })
+}
+
 fn urlencod(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for b in s.bytes() {
@@ -378,16 +406,18 @@ mod tests {
     use super::*;
 
     // Searched as free text, "BRCA1" matches 38,000 gene records across every
-    // organism and the first page does not contain human BRCA1 at all.
+    // organism and the first page does not contain human BRCA1 at all. Live
+    // records only: without alive[prop], MYC also gave 731404 and 729194,
+    // records retired into 4609.
     #[test]
     fn a_bare_symbol_is_first_looked_up_as_a_human_gene_symbol() {
         assert_eq!(
             gene_symbol_query("BRCA1").as_deref(),
-            Some("BRCA1[sym] AND human[orgn]")
+            Some("BRCA1[sym] AND human[orgn] AND alive[prop]")
         );
         assert_eq!(
             gene_symbol_query(" HLA-A ").as_deref(),
-            Some("HLA-A[sym] AND human[orgn]")
+            Some("HLA-A[sym] AND human[orgn] AND alive[prop]")
         );
         assert!(gene_symbol_query("C9orf72").is_some());
     }
@@ -546,5 +576,51 @@ mod tests {
     #[test]
     fn test_urlencod_empty() {
         assert_eq!(urlencod(""), "");
+    }
+
+    // Answers recorded from eutils in December 2026.
+
+    #[test]
+    fn a_search_with_no_hits_is_empty_not_an_error() {
+        let json: serde_json::Value = serde_json::from_str(
+            r#"{"header":{"type":"esearch","version":"0.3"},"esearchresult":{"count":"0","retmax":"0","retstart":"0","idlist":[],"translationset":[],"querytranslation":"(zzzqqqnothing[All Fields])"}}"#,
+        )
+        .unwrap();
+        let result = parse_esearch(&json).unwrap();
+        assert_eq!(result.count, 0);
+        assert!(result.ids.is_empty());
+    }
+
+    /// NCBI answers a bad database name with 200 and an ERROR field; that
+    /// was read as "no results".
+    #[test]
+    fn a_search_ncbi_refused_is_an_error_saying_why() {
+        let json: serde_json::Value = serde_json::from_str(
+            r#"{"header":{"type":"esearch","version":"0.3"},"esearchresult":{"ERROR":"Invalid db name specified: nosuchdb"}}"#,
+        )
+        .unwrap();
+        let error = parse_esearch(&json).unwrap_err().to_string();
+        assert!(
+            error.contains("Invalid db name specified: nosuchdb"),
+            "{error}"
+        );
+    }
+
+    /// einfo gives dbinfo as a list; reading it as an object gave a count
+    /// of 0 and no description.
+    #[test]
+    fn database_information_is_read_from_the_list_einfo_gives() {
+        let json: serde_json::Value = serde_json::from_str(
+            r#"{"header":{"type":"einfo","version":"0.3"},"einforesult":{"dbinfo":[{"dbname":"gene","menuname":"Gene","description":"Gene database","count":"102761533"}]}}"#,
+        )
+        .unwrap();
+        let info = parse_einfo(&json, "gene").unwrap();
+        assert_eq!(info.db_name, "gene");
+        assert_eq!(info.count, 102761533);
+        assert_eq!(info.description, "Gene database");
+        let changed: serde_json::Value =
+            serde_json::from_str(r#"{"header":{"type":"einfo"},"result":{}}"#).unwrap();
+        let error = parse_einfo(&changed, "gene").unwrap_err().to_string();
+        assert!(error.contains("einforesult.dbinfo"), "{error}");
     }
 }

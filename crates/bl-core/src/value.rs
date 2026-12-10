@@ -196,6 +196,117 @@ pub struct VariantValue {
     pub quality: f64,
     pub filter: String,
     pub info: RecordMap,
+    /// The first sample's GT, such as `0/1` or `1|1`; empty when the file
+    /// has no sample columns or no GT.
+    pub genotype: String,
+}
+
+/// A sequence read from a file, typed by its letters: Protein when it has a
+/// letter no nucleotide code uses (E, F, I, J, L, O, P, Q, Z, or a `*` stop),
+/// RNA when it has U and no T, DNA otherwise. IUPAC ambiguity codes and X
+/// (often used to mask bases) do not make a sequence a protein.
+pub fn sequence_value(data: String) -> Value {
+    let bytes = data.as_bytes();
+    let protein_only = |b: &u8| {
+        matches!(
+            b.to_ascii_uppercase(),
+            b'E' | b'F' | b'I' | b'J' | b'L' | b'O' | b'P' | b'Q' | b'Z' | b'*'
+        )
+    };
+    if bytes.iter().any(protein_only) {
+        Value::Protein(BioSequence { data })
+    } else if bytes.iter().any(|b| b.eq_ignore_ascii_case(&b'U'))
+        && !bytes.iter().any(|b| b.eq_ignore_ascii_case(&b'T'))
+    {
+        Value::RNA(BioSequence { data })
+    } else {
+        Value::DNA(BioSequence { data })
+    }
+}
+
+/// Which alleles a genotype carries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Zygosity {
+    HomRef,
+    Het,
+    HomAlt,
+}
+
+impl VariantValue {
+    /// The zygosity of the first sample's genotype. `None` when there is no
+    /// genotype, when it is missing (`./.`), or for a single called allele
+    /// other than a lone `0`.
+    pub fn zygosity(&self) -> Option<Zygosity> {
+        zygosity(&self.genotype)
+    }
+
+    /// The INFO column as it appears in a VCF file: `.` when empty.
+    pub fn info_text(&self) -> String {
+        if self.info.is_empty() {
+            return ".".to_string();
+        }
+        self.info
+            .iter()
+            .map(|(key, value)| match value {
+                // INFO as read from a file, not yet parsed.
+                Value::Str(raw) if key == "_raw" => raw.clone(),
+                Value::Bool(true) => key.clone(),
+                _ => format!("{key}={value}"),
+            })
+            .collect::<Vec<_>>()
+            .join(";")
+    }
+
+    /// One table row, with the columns `write_vcf` reads back.
+    pub fn to_record(&self) -> RecordMap {
+        let mut record = RecordMap::with_capacity(9);
+        record.insert("chrom".into(), Value::Str(self.chrom.clone()));
+        record.insert("pos".into(), Value::Int(self.pos));
+        record.insert("id".into(), Value::Str(self.id.clone()));
+        record.insert("ref".into(), Value::Str(self.ref_allele.clone()));
+        record.insert("alt".into(), Value::Str(self.alt_allele.clone()));
+        record.insert("qual".into(), Value::Float(self.quality));
+        record.insert("filter".into(), Value::Str(self.filter.clone()));
+        record.insert("info".into(), Value::Str(self.info_text()));
+        record.insert(
+            "genotype".into(),
+            if self.genotype.is_empty() {
+                Value::Nil
+            } else {
+                Value::Str(self.genotype.clone())
+            },
+        );
+        record
+    }
+}
+
+/// The zygosity of a GT string such as `0/1`, `1|1` or `0/0`. Missing alleles
+/// (`.`) are left out: `./1` has one called allele and no zygosity.
+pub fn zygosity(gt: &str) -> Option<Zygosity> {
+    if gt.is_empty() {
+        return None;
+    }
+    let called: Vec<u32> = gt
+        .split(['/', '|'])
+        .filter(|a| *a != ".")
+        .map(|a| a.parse().ok())
+        .collect::<Option<Vec<u32>>>()?;
+    match called.as_slice() {
+        [] => None,
+        alleles if alleles.iter().all(|&a| a == 0) => Some(Zygosity::HomRef),
+        [_] => None,
+        alleles if alleles.windows(2).any(|w| w[0] != w[1]) => Some(Zygosity::Het),
+        _ => Some(Zygosity::HomAlt),
+    }
+}
+
+/// The GT of one VCF sample column, given the FORMAT column that names its
+/// fields. Empty when FORMAT has no GT.
+pub fn sample_genotype(format: &str, sample: &str) -> String {
+    match format.split(':').position(|key| key == "GT") {
+        Some(i) => sample.split(':').nth(i).unwrap_or("").to_string(),
+        None => String::new(),
+    }
 }
 
 /// The fields of a [`Value::Genome`]. Held behind a pointer so the
@@ -665,9 +776,9 @@ impl Table {
         if records.is_empty() {
             return Self::empty();
         }
-        // Collect columns in a stable order from first record
-        let mut columns: Vec<String> = records[0].keys().cloned().collect();
-        columns.sort();
+        // The first record's fields, in the order they were written. A
+        // RecordMap keeps insertion order, so this is the same on every run.
+        let columns: Vec<String> = records[0].keys().cloned().collect();
 
         let rows: Vec<Vec<Value>> = records
             .iter()
@@ -694,6 +805,46 @@ impl PartialEq for Table {
     }
 }
 
+/// Why a stream ended before its data did.
+///
+/// An iterator yields values and has no way to hand back an error, so a reader
+/// that meets a record it cannot parse says why here and then ends. Whoever
+/// drains the stream (`next_checked`, `try_collect_all`) turns that into an
+/// error, rather than a damaged file reading as a shorter one. Streams made
+/// from another stream (`map`, `filter`, `take`...) share its failure, so the
+/// error reaches the end of the pipeline.
+#[derive(Clone, Default)]
+pub struct StreamFailure(Arc<Mutex<Option<crate::error::BioLangError>>>);
+
+impl StreamFailure {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Record that the data could not be read, and why. The first reason is
+    /// kept.
+    pub fn report(&self, message: impl Into<String>) {
+        self.report_error(crate::error::BioLangError::runtime(
+            crate::error::ErrorKind::IOError,
+            message,
+            None,
+        ));
+    }
+
+    /// Record the error that ended the stream, such as one raised by the
+    /// function a lazy `map` calls. The first is kept.
+    pub fn report_error(&self, error: crate::error::BioLangError) {
+        let mut slot = self.0.lock().unwrap();
+        if slot.is_none() {
+            *slot = Some(error);
+        }
+    }
+
+    pub fn error(&self) -> Option<crate::error::BioLangError> {
+        self.0.lock().unwrap().clone()
+    }
+}
+
 /// A lazy stream backed by a shared iterator.
 /// Streams are consumed once — calling next() advances the iterator.
 /// After exhaustion, `is_exhausted()` returns true and subsequent iteration
@@ -702,27 +853,88 @@ impl PartialEq for Table {
 pub struct StreamValue {
     pub label: String,
     inner: Arc<Mutex<Box<dyn Iterator<Item = Value> + Send>>>,
-    exhausted: Arc<std::sync::atomic::AtomicBool>,
-    started: Arc<std::sync::atomic::AtomicBool>,
+    // One allocation for the flags and the failure: a Value holds a stream
+    // inline, and every Value pays for its size.
+    state: Arc<StreamState>,
+}
+
+struct StreamState {
+    exhausted: std::sync::atomic::AtomicBool,
+    started: std::sync::atomic::AtomicBool,
+    failure: StreamFailure,
 }
 
 impl StreamValue {
     pub fn new(label: impl Into<String>, iter: Box<dyn Iterator<Item = Value> + Send>) -> Self {
+        Self::with_failure(label, iter, StreamFailure::new())
+    }
+
+    /// A stream whose iterator reports, through `failure`, why it ended early.
+    pub fn with_failure(
+        label: impl Into<String>,
+        iter: Box<dyn Iterator<Item = Value> + Send>,
+        failure: StreamFailure,
+    ) -> Self {
         Self {
             label: label.into(),
             inner: Arc::new(Mutex::new(iter)),
-            exhausted: Arc::new(std::sync::atomic::AtomicBool::new(false)),
-            started: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            state: Arc::new(StreamState {
+                exhausted: std::sync::atomic::AtomicBool::new(false),
+                started: std::sync::atomic::AtomicBool::new(false),
+                failure,
+            }),
         }
+    }
+
+    /// A stream made from this one (`iter` pulls from it), sharing its failure.
+    pub fn derive(
+        &self,
+        label: impl Into<String>,
+        iter: Box<dyn Iterator<Item = Value> + Send>,
+    ) -> Self {
+        Self::with_failure(label, iter, self.state.failure.clone())
+    }
+
+    /// Why the stream ended early, if it did.
+    pub fn failure(&self) -> Option<crate::error::BioLangError> {
+        self.state.failure.error()
+    }
+
+    /// The slot this stream's failure is kept in, for code that feeds a
+    /// stream from another thread and must say why it stopped.
+    pub fn failure_handle(&self) -> StreamFailure {
+        self.state.failure.clone()
+    }
+
+    /// The next value, or the reason the stream ended early once it has.
+    pub fn next_checked(&self) -> Result<Option<Value>, crate::error::BioLangError> {
+        match self.next() {
+            Some(value) => Ok(Some(value)),
+            None => match self.failure() {
+                Some(error) => Err(error),
+                None => Ok(None),
+            },
+        }
+    }
+
+    /// Everything left in the stream, or the reason it ended early.
+    pub fn try_collect_all(&self) -> Result<Vec<Value>, crate::error::BioLangError> {
+        let mut items = Vec::new();
+        while let Some(value) = self.next_checked()? {
+            items.push(value);
+        }
+        Ok(items)
     }
 
     /// Pull the next value from the stream. Returns None when exhausted.
     pub fn next(&self) -> Option<Value> {
-        self.started
+        self.state
+            .started
             .store(true, std::sync::atomic::Ordering::Relaxed);
         let result = self.inner.lock().unwrap().next();
         if result.is_none() {
-            self.exhausted
+            self.state
+                .exhausted
                 .store(true, std::sync::atomic::Ordering::Relaxed);
         }
         result
@@ -730,12 +942,16 @@ impl StreamValue {
 
     /// Returns true if this stream has been fully consumed.
     pub fn is_exhausted(&self) -> bool {
-        self.exhausted.load(std::sync::atomic::Ordering::Relaxed)
+        self.state
+            .exhausted
+            .load(std::sync::atomic::Ordering::Relaxed)
     }
 
     /// Returns true if iteration has started on this stream.
     pub fn is_started(&self) -> bool {
-        self.started.load(std::sync::atomic::Ordering::Relaxed)
+        self.state
+            .started
+            .load(std::sync::atomic::Ordering::Relaxed)
     }
 
     /// Collect all remaining items into a Vec.
@@ -810,6 +1026,18 @@ impl Value {
             Value::Genome(_) => Type::Genome,
             Value::Quality(_) => Type::Quality,
             Value::AlignedRead(_) => Type::AlignedRead,
+        }
+    }
+
+    /// Added to an error about a Float found where an Int is needed. Since
+    /// `/` gives a Float, that Float is often a quotient meant as an index or
+    /// a count; but the value does not say where it came from (`sleep(0.5)`
+    /// divides nothing), so the hint offers `/` as a cause, not a diagnosis.
+    pub fn int_hint(&self) -> &'static str {
+        if matches!(self, Value::Float(_)) {
+            "; if it came from `/`, which always gives a Float (5 / 2 is 2.5), use idiv(a, b) for a whole-number quotient, otherwise int(x) or round(x)"
+        } else {
+            ""
         }
     }
 

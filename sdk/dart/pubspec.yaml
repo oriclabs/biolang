@@ -1,0 +1,26 @@
+name: biolang
+description: The BioLang bioinformatics engine for Dart and Flutter, through its C interface.
+version: 1.9.0
+homepage: https://biolang.dev
+repository: https://github.com/oriclabs/biolang
+
+environment:
+  sdk: ^3.4.0
+
+dependencies:
+  code_assets: ">=1.0.0 <3.0.0"
+  crypto: ^3.0.0
+  ffi: ^2.1.0
+  hooks: ">=1.0.2 <3.0.0"
+
+dev_dependencies:
+  test: ^1.25.0
+
+# For this package's own tests: the hook builds the debug profile, which
+# compiles in a fraction of the time. Apps get the release profile unless
+# they ask otherwise (see hook/build.dart).
+hooks:
+  user_defines:
+    biolang:
+      profile: dev
+      jobs: 2

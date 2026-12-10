@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "language": "BioLang",
-  "languageVersion": "1.8.0",
+  "languageVersion": "1.9.0",
   "builtins": [
     {
       "name": "abs",
@@ -908,6 +908,24 @@
       "metadataQuality": "curated"
     },
     {
+      "name": "atc_level",
+      "signature": "atc_level(code, level) → Str | nil",
+      "category": "clinical",
+      "summary": "Truncate an ATC drug code to a level: 1 \"N\", 2 \"N02\", 3 \"N02B\", 4 \"N02BE\", 5 \"N02BE01\". nil when the code is not ATC or too short.",
+      "parameters": [
+        "code",
+        "level"
+      ],
+      "returnType": "Str | nil",
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 2,
+        "maximum": 2
+      },
+      "metadataQuality": "curated"
+    },
+    {
       "name": "attack_rates",
       "signature": "attack_rates(table, outcome, exposures, options?) → Table",
       "category": "stats",
@@ -984,6 +1002,25 @@
       "metadataQuality": "curated"
     },
     {
+      "name": "back_calculate",
+      "signature": "back_calculate(fit, responses, options?) → Table",
+      "category": "stats",
+      "summary": "Read unknowns off a fitted standard curve: the concentration giving each response (an ELISA OD, say), with its standard error and interval; nil beyond the plateaus.",
+      "parameters": [
+        "fit",
+        "responses",
+        "options?"
+      ],
+      "returnType": "Table",
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 2,
+        "maximum": 3
+      },
+      "metadataQuality": "curated"
+    },
+    {
       "name": "backbone_angles",
       "signature": "backbone_angles(arg1)",
       "category": "runtime",
@@ -1020,11 +1057,12 @@
     },
     {
       "name": "bar_chart",
-      "signature": "bar_chart(labels_to_values) → Nil (prints ASCII)",
+      "signature": "bar_chart(data, opts?) → Nil (prints ASCII)",
       "category": "plot",
       "summary": "BioLang plot builtin.",
       "parameters": [
-        "labels_to_values"
+        "data",
+        "opts?"
       ],
       "returnType": "Nil (prints ASCII)",
       "example": null,
@@ -1733,14 +1771,14 @@
     },
     {
       "name": "boxplot",
-      "signature": "boxplot(data, opts?) → Str (ASCII)",
+      "signature": "boxplot(data, opts?) → Nil (prints ASCII)",
       "category": "plot",
       "summary": "BioLang plot builtin.",
       "parameters": [
         "data",
         "opts?"
       ],
-      "returnType": "Str (ASCII)",
+      "returnType": "Nil (prints ASCII)",
       "example": null,
       "arity": {
         "kind": "range",
@@ -2088,6 +2126,24 @@
       "metadataQuality": "curated"
     },
     {
+      "name": "charlson_index",
+      "signature": "charlson_index(codes, options?) → Record | Table",
+      "category": "clinical",
+      "summary": "Charlson comorbidity index from ICD-10 codes (Quan 2005 coding, checked against R's comorbidity). One patient's codes give {score, conditions, ...}; a long table with id and code columns gives one row per patient. weights: \"charlson\" (default), \"quan\" or \"none\".",
+      "parameters": [
+        "codes",
+        "options?"
+      ],
+      "returnType": "Record | Table",
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 1,
+        "maximum": 2
+      },
+      "metadataQuality": "curated"
+    },
+    {
       "name": "chars",
       "signature": "chars(arg1)",
       "category": "runtime",
@@ -2231,14 +2287,14 @@
     },
     {
       "name": "chunk",
-      "signature": "chunk(list, size) → List[List,...]",
+      "signature": "chunk(list, size) → List[List,...] | chunk(seq, size) → List[DNA,...]",
       "category": "list",
       "summary": "BioLang list builtin.",
       "parameters": [
         "list",
         "size"
       ],
-      "returnType": "List[List,...]",
+      "returnType": "List[List,...] | chunk(seq, size) → List[DNA,...]",
       "example": null,
       "arity": {
         "kind": "exact",
@@ -3630,6 +3686,24 @@
       "metadataQuality": "runtime"
     },
     {
+      "name": "cram",
+      "signature": "cram(path, region_or_options?) → Stream",
+      "category": "bio",
+      "summary": "The reads of a CRAM file as a stream of records, decoded a container at a time. Takes what read_cram takes, and {table: true} for a table.",
+      "parameters": [
+        "path",
+        "region_or_options?"
+      ],
+      "returnType": "Stream",
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 1,
+        "maximum": 2
+      },
+      "metadataQuality": "curated"
+    },
+    {
       "name": "crc32",
       "signature": "crc32(str) → Int",
       "category": "hash",
@@ -3724,43 +3798,45 @@
     },
     {
       "name": "cummax",
-      "signature": "cummax(table, col) → Table",
+      "signature": "cummax(table, col, {by}?) → Table",
       "category": "table",
-      "summary": "Add a running maximum of a column.",
+      "summary": "Add a running maximum of a column, missing from the first missing value on, as in R. With {by: \"col\"} or {by: [\"a\", \"b\"]}, within each group, rows staying in order.",
       "parameters": [
         "table",
-        "col"
+        "col",
+        "{by}?"
       ],
       "returnType": "Table",
       "example": null,
       "arity": {
-        "kind": "exact",
+        "kind": "range",
         "minimum": 2,
-        "maximum": 2
+        "maximum": 3
       },
       "metadataQuality": "curated"
     },
     {
       "name": "cummin",
-      "signature": "cummin(table, col) → Table",
+      "signature": "cummin(table, col, {by}?) → Table",
       "category": "table",
-      "summary": "Add a running minimum of a column.",
+      "summary": "Add a running minimum of a column, missing from the first missing value on, as in R. With {by: \"col\"} or {by: [\"a\", \"b\"]}, within each group, rows staying in order.",
       "parameters": [
         "table",
-        "col"
+        "col",
+        "{by}?"
       ],
       "returnType": "Table",
       "example": null,
       "arity": {
-        "kind": "exact",
+        "kind": "range",
         "minimum": 2,
-        "maximum": 2
+        "maximum": 3
       },
       "metadataQuality": "curated"
     },
     {
       "name": "cumsum",
-      "signature": "cumsum(list) → List",
+      "signature": "cumsum(list) → List | cumsum(table, col, {by}?) → Table",
       "category": "stats",
       "summary": "BioLang stats builtin.",
       "parameters": [
@@ -3771,7 +3847,7 @@
       "arity": {
         "kind": "range",
         "minimum": 1,
-        "maximum": 2
+        "maximum": 3
       },
       "metadataQuality": "curated"
     },
@@ -4840,7 +4916,7 @@
     },
     {
       "name": "dotplot",
-      "signature": "dotplot(seq1, seq2, opts?) → Str (sequence dot-matrix)",
+      "signature": "dotplot(seq1, seq2, opts?) → Nil (prints the sequence dot-matrix), or Str with format: \"svg\"",
       "category": "plot",
       "summary": "BioLang plot builtin.",
       "parameters": [
@@ -4848,7 +4924,7 @@
         "seq2",
         "opts?"
       ],
-      "returnType": "Str (sequence dot-matrix)",
+      "returnType": "Nil (prints the sequence dot-matrix), or Str with format: \"svg\"",
       "example": null,
       "arity": {
         "kind": "range",
@@ -5163,6 +5239,25 @@
       "metadataQuality": "curated"
     },
     {
+      "name": "effective_dose",
+      "signature": "effective_dose(fit, levels, options?) → Table",
+      "category": "stats",
+      "summary": "Doses from a fit_dose_response curve with delta-method standard errors and intervals: ED50, ED90... as percentages of the effect, or {type: \"absolute\"} for response values.",
+      "parameters": [
+        "fit",
+        "levels",
+        "options?"
+      ],
+      "returnType": "Table",
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 2,
+        "maximum": 3
+      },
+      "metadataQuality": "curated"
+    },
+    {
       "name": "eigenvalues",
       "signature": "eigenvalues(arg1)",
       "category": "runtime",
@@ -5189,6 +5284,24 @@
         "opts?"
       ],
       "returnType": "Str (SVG)",
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 1,
+        "maximum": 2
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "elixhauser_index",
+      "signature": "elixhauser_index(codes, options?) → Record | Table",
+      "category": "clinical",
+      "summary": "Elixhauser comorbidities from ICD-10 codes (Quan 2005 coding, checked against R's comorbidity), scored with van Walraven weights (\"vw\", default) or \"none\" to count. Same inputs as charlson_index.",
+      "parameters": [
+        "codes",
+        "options?"
+      ],
+      "returnType": "Record | Table",
       "example": null,
       "arity": {
         "kind": "range",
@@ -6184,6 +6297,25 @@
       "metadataQuality": "curated"
     },
     {
+      "name": "fit_dose_response",
+      "signature": "fit_dose_response(doses, responses, options?) → Record",
+      "category": "stats",
+      "summary": "Fit a log-logistic dose-response curve as R's drc does: model \"LL.4\" (default) or \"LL.5\", with {fixed: {c: 0}} to hold parameters. Gives b, c, d, e (the midpoint dose), coefficients with standard errors, rse and ed50.",
+      "parameters": [
+        "doses",
+        "responses",
+        "options?"
+      ],
+      "returnType": "Record",
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 2,
+        "maximum": 3
+      },
+      "metadataQuality": "curated"
+    },
+    {
       "name": "fit_ic50",
       "signature": "fit_ic50(arg1, arg2)",
       "category": "runtime",
@@ -7135,6 +7267,25 @@
       "metadataQuality": "curated"
     },
     {
+      "name": "glmer",
+      "signature": "glmer(formula, table, family_or_options?) → Record",
+      "category": "stats",
+      "summary": "Generalised linear mixed model, fitted as lme4's glmer() fits it (Laplace approximation): family binomial (the default; a 0/1 outcome, or cbind(successes, failures), where the failures may be written trials - successes) or poisson, with random terms written as for lmer(). Gives Wald z tests and intervals, odds or rate ratios, the variance components, conditional modes, log-likelihood, AIC and BIC; deviance is lme4's (the deviance residuals' sum of squares).",
+      "parameters": [
+        "formula",
+        "table",
+        "family_or_options?"
+      ],
+      "returnType": "Record",
+      "example": "let m = glmer(\"infected ~ vaccinated + (1 | household)\", cohort, \"binomial\")  # m.odds_ratios",
+      "arity": {
+        "kind": "range",
+        "minimum": 2,
+        "maximum": 3
+      },
+      "metadataQuality": "curated"
+    },
+    {
       "name": "glob",
       "signature": "glob(pattern) → List[Str]",
       "category": "fs",
@@ -7852,14 +8003,14 @@
     },
     {
       "name": "heatmap_ascii",
-      "signature": "heatmap_ascii(table, opts?) → Str (ASCII)",
+      "signature": "heatmap_ascii(table, opts?) → Nil (prints ASCII; a text column labels the rows)",
       "category": "plot",
       "summary": "BioLang plot builtin.",
       "parameters": [
         "table",
         "opts?"
       ],
-      "returnType": "Str (ASCII)",
+      "returnType": "Nil (prints ASCII; a text column labels the rows)",
       "example": null,
       "arity": {
         "kind": "range",
@@ -8271,6 +8422,59 @@
       "metadataQuality": "curated"
     },
     {
+      "name": "icd_chapter",
+      "signature": "icd_chapter(code) → Record | nil",
+      "category": "clinical",
+      "summary": "The ICD-10 chapter of a code: {chapter, roman, title, range}. Covers WHO ICD-10 and ICD-10-CM; nil for codes in no chapter.",
+      "parameters": [
+        "code"
+      ],
+      "returnType": "Record | nil",
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 1,
+        "maximum": 1
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "icd_match",
+      "signature": "icd_match(code, patterns) → Bool",
+      "category": "clinical",
+      "summary": "Case definitions: true when a code falls under any prefix (\"E11\") or range (\"I20-I25\", \"E11.0-E11.5\"). A list of codes gives a list of Bool.",
+      "parameters": [
+        "code",
+        "patterns"
+      ],
+      "returnType": "Bool",
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 2,
+        "maximum": 2
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "icd_normalize",
+      "signature": "icd_normalize(code, options?) → Str | nil",
+      "category": "clinical",
+      "summary": "Clean an ICD-10 code: upper case, no spaces, a dot after the category (\"e119\" becomes \"E11.9\"; {dot: false} gives \"E119\"). nil when it is not ICD-10. Takes a code or a list.",
+      "parameters": [
+        "code",
+        "options?"
+      ],
+      "returnType": "Str | nil",
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 1,
+        "maximum": 2
+      },
+      "metadataQuality": "curated"
+    },
+    {
       "name": "ice_normalize",
       "signature": "ice_normalize(arg1)",
       "category": "runtime",
@@ -8301,6 +8505,24 @@
       "arity": {
         "kind": "range",
         "minimum": 1,
+        "maximum": 2
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "idiv",
+      "signature": "idiv(a, b) → Int",
+      "category": "math",
+      "summary": "Divide two Ints to an Int, rounding toward zero: idiv(7, 2) is 3 and idiv(-7, 2) is -3. `/` always gives a Float (7 / 2 is 3.5); idiv is for a whole-number quotient, such as a middle index. With %, idiv(a, b) * b + a % b == a.",
+      "parameters": [
+        "a",
+        "b"
+      ],
+      "returnType": "Int",
+      "example": "let mid = idiv(len(values), 2)  # → 2 for five values; len(values) / 2 is 2.5",
+      "arity": {
+        "kind": "exact",
+        "minimum": 2,
         "maximum": 2
       },
       "metadataQuality": "curated"
@@ -9735,7 +9957,7 @@
       "name": "kmer_count",
       "signature": "kmer_count(seq, k, top_n?) → Table|Stream{kmer, count}",
       "category": "kmer",
-      "summary": "Count every k-mer of length k in a sequence, as a table of kmer and count. Pass top_n to keep only the most frequent.",
+      "summary": "Count the canonical k-mers of length k in DNA or RNA, as a table of kmer and count: a k-mer and its reverse complement count together, under whichever sorts first, and U counts as T. Windows with N or another ambiguity code are skipped. Pass top_n to keep only the most frequent.",
       "parameters": [
         "seq",
         "k",
@@ -9946,20 +10168,21 @@
     },
     {
       "name": "lag",
-      "signature": "lag(table, col, n?) → Table",
+      "signature": "lag(table, col, n?, {by}?) → Table",
       "category": "table",
-      "summary": "Add a column holding the value from n rows earlier (1 by default).",
+      "summary": "Add a column holding the value from n rows earlier (1 by default). With {by: \"col\"} or {by: [\"a\", \"b\"]}, within each group, rows staying in order.",
       "parameters": [
         "table",
         "col",
-        "n?"
+        "n?",
+        "{by}?"
       ],
       "returnType": "Table",
       "example": null,
       "arity": {
         "kind": "range",
         "minimum": 2,
-        "maximum": 3
+        "maximum": 4
       },
       "metadataQuality": "curated"
     },
@@ -10125,20 +10348,21 @@
     },
     {
       "name": "lead",
-      "signature": "lead(table, col, n?) → Table",
+      "signature": "lead(table, col, n?, {by}?) → Table",
       "category": "table",
-      "summary": "Add a column holding the value from n rows later (1 by default).",
+      "summary": "Add a column holding the value from n rows later (1 by default). With {by: \"col\"} or {by: [\"a\", \"b\"]}, within each group, rows staying in order.",
       "parameters": [
         "table",
         "col",
-        "n?"
+        "n?",
+        "{by}?"
       ],
       "returnType": "Table",
       "example": null,
       "arity": {
         "kind": "range",
         "minimum": 2,
-        "maximum": 3
+        "maximum": 4
       },
       "metadataQuality": "curated"
     },
@@ -10392,6 +10616,25 @@
         "kind": "exact",
         "minimum": 2,
         "maximum": 2
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "lmer",
+      "signature": "lmer(formula, table, options?) → Record",
+      "category": "stats",
+      "summary": "Linear mixed model, fitted as lme4's lmer() fits it, from a formula as text such as \"score ~ arm * visit + (visit | subject)\": (1 | g) gives each level of g its own intercept, (x | g) correlated intercepts and slopes, (x || g) uncorrelated ones, (1 | site/subject) nested and (1 | a) + (1 | b) crossed groupings. REML by default; {reml: false} for ML. Fixed effects come with Satterthwaite degrees of freedom and p-values as lmerTest computes them, and the record holds the variance components, correlations, conditional modes (random_effects), sigma, log-likelihood, AIC, BIC and whether the fit is singular. Text columns and columns declared nominal are categories, compared with the first unless {reference: {col: level}} names another.",
+      "parameters": [
+        "formula",
+        "table",
+        "options?"
+      ],
+      "returnType": "Record",
+      "example": "let m = lmer(\"score ~ arm * visit + (visit | subject)\", trial)  # m.coefficients, m.df, m.p_values",
+      "arity": {
+        "kind": "range",
+        "minimum": 2,
+        "maximum": 3
       },
       "metadataQuality": "curated"
     },
@@ -11116,6 +11359,23 @@
       "metadataQuality": "curated"
     },
     {
+      "name": "max_phred",
+      "signature": "max_phred(arg1)",
+      "category": "runtime",
+      "summary": "Registered BioLang builtin accepting 1 argument(s).",
+      "parameters": [
+        "arg1"
+      ],
+      "returnType": null,
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 1,
+        "maximum": 1
+      },
+      "metadataQuality": "runtime"
+    },
+    {
       "name": "mb",
       "signature": "mb(n) → Record{value, unit} (megabases)",
       "category": "bio",
@@ -11732,6 +11992,23 @@
         "maximum": 3
       },
       "metadataQuality": "runtime"
+    },
+    {
+      "name": "mzml_chromatograms",
+      "signature": "mzml_chromatograms(path) → Table",
+      "category": "table",
+      "summary": "Read the chromatograms of an mzML file (TIC, SRM transitions...), with times in seconds and intensities as lists.",
+      "parameters": [
+        "path"
+      ],
+      "returnType": "Table",
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 1,
+        "maximum": 1
+      },
+      "metadataQuality": "curated"
     },
     {
       "name": "n50",
@@ -13877,6 +14154,46 @@
       "metadataQuality": "curated"
     },
     {
+      "name": "power_anova",
+      "signature": "power_anova(k, f, options) → Record",
+      "category": "stats",
+      "summary": "One-way ANOVA with k equal groups and Cohen's f, as R's pwr.anova.test: pass {n: ...} per group for the power, or {power: ...} for n per group.",
+      "parameters": [
+        "k",
+        "f",
+        "options"
+      ],
+      "returnType": "Record",
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 3,
+        "maximum": 3
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "power_cluster",
+      "signature": "power_cluster(delta, sd, cluster_size, icc, options) → Record",
+      "category": "stats",
+      "summary": "Cluster randomised trial comparing means, as CRTSize's n4means: power_cluster(delta, sd, cluster_size, icc, {power: 0.8}) gives clusters per arm, inflated by the design effect; pass {clusters: ...} for the power.",
+      "parameters": [
+        "delta",
+        "sd",
+        "cluster_size",
+        "icc",
+        "options"
+      ],
+      "returnType": "Record",
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 5,
+        "maximum": 5
+      },
+      "metadataQuality": "curated"
+    },
+    {
       "name": "power_prop_test",
       "signature": "power_prop_test(p1, p2, options) → Record",
       "category": "stats",
@@ -13892,6 +14209,24 @@
         "kind": "exact",
         "minimum": 3,
         "maximum": 3
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "power_survival",
+      "signature": "power_survival(hr, options) → Record",
+      "category": "stats",
+      "summary": "Two-arm survival trial by the log-rank test: {power: 0.8} gives the events needed (Schoenfeld, or method: \"freedman\"); add p_event for subjects per arm, or pass events or n_treatment and n_control for the power. ratio is treatment:control.",
+      "parameters": [
+        "hr",
+        "options"
+      ],
+      "returnType": "Record",
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 2,
+        "maximum": 2
       },
       "metadataQuality": "curated"
     },
@@ -13930,6 +14265,25 @@
         "kind": "exact",
         "minimum": 2,
         "maximum": 2
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "predict_dose_response",
+      "signature": "predict_dose_response(fit, doses, options?) → Table",
+      "category": "stats",
+      "summary": "The fitted dose-response curve at given doses, with a confidence interval.",
+      "parameters": [
+        "fit",
+        "doses",
+        "options?"
+      ],
+      "returnType": "Table",
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 2,
+        "maximum": 3
       },
       "metadataQuality": "curated"
     },
@@ -14462,6 +14816,23 @@
       "metadataQuality": "runtime"
     },
     {
+      "name": "pzfx_tables",
+      "signature": "pzfx_tables(path) → List[Str]",
+      "category": "table",
+      "summary": "The titles of the tables in a GraphPad Prism .pzfx file.",
+      "parameters": [
+        "path"
+      ],
+      "returnType": "List[Str]",
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 1,
+        "maximum": 1
+      },
+      "metadataQuality": "curated"
+    },
+    {
       "name": "qbeta",
       "signature": "qbeta(p, a, b)",
       "category": "stats",
@@ -14720,14 +15091,14 @@
     },
     {
       "name": "quality_plot",
-      "signature": "quality_plot(quality, opts?) → Str (ASCII)",
+      "signature": "quality_plot(quality, opts?) → Nil (prints ASCII), or Str with format: \"svg\"",
       "category": "plot",
       "summary": "BioLang plot builtin.",
       "parameters": [
         "quality",
         "opts?"
       ],
-      "returnType": "Str (ASCII)",
+      "returnType": "Nil (prints ASCII), or Str with format: \"svg\"",
       "example": null,
       "arity": {
         "kind": "range",
@@ -14956,19 +15327,20 @@
     },
     {
       "name": "rank",
-      "signature": "rank(arg1, arg2?)",
+      "signature": "rank(arg1, arg2?, arg3?)",
       "category": "runtime",
       "summary": "Registered BioLang builtin accepting 1 argument(s).",
       "parameters": [
         "arg1",
-        "arg2?"
+        "arg2?",
+        "arg3?"
       ],
       "returnType": null,
       "example": null,
       "arity": {
         "kind": "range",
         "minimum": 1,
-        "maximum": 2
+        "maximum": 3
       },
       "metadataQuality": "runtime"
     },
@@ -15102,11 +15474,11 @@
     },
     {
       "name": "read_10x",
-      "signature": "read_10x(path, gene_column?) → Record (dense)",
+      "signature": "read_10x(folder_or_h5, gene_column?) → Record (dense)",
       "category": "singlecell",
       "summary": "BioLang singlecell builtin.",
       "parameters": [
-        "path",
+        "folder_or_h5",
         "gene_column?"
       ],
       "returnType": "Record (dense)",
@@ -15119,12 +15491,30 @@
       "metadataQuality": "curated"
     },
     {
+      "name": "read_10x_h5",
+      "signature": "read_10x_h5(path, options?) → Record (CSR counts, obs, var, layers)",
+      "category": "singlecell",
+      "summary": "Read a Cell Ranger .h5 count matrix (version 2 or 3 and later) as read_10x_sparse reads a matrix folder. Like scanpy, it keeps Gene Expression features and names them by symbol: {gex_only: false} keeps antibody and other features, {gene_column: 1} uses IDs, {genome: \"GRCh38\"} chooses a genome.",
+      "parameters": [
+        "path",
+        "options?"
+      ],
+      "returnType": "Record",
+      "example": "let cells = read_10x_h5(\"filtered_feature_bc_matrix.h5\")",
+      "arity": {
+        "kind": "range",
+        "minimum": 1,
+        "maximum": 2
+      },
+      "metadataQuality": "curated"
+    },
+    {
       "name": "read_10x_sparse",
-      "signature": "read_10x_sparse(path, gene_column?) → Record (CSR counts, obs, var, layers)",
+      "signature": "read_10x_sparse(folder_or_h5, gene_column?) → Record (CSR counts, obs, var, layers)",
       "category": "singlecell",
       "summary": "BioLang singlecell builtin.",
       "parameters": [
-        "path",
+        "folder_or_h5",
         "gene_column?"
       ],
       "returnType": "Record",
@@ -15138,13 +15528,13 @@
     },
     {
       "name": "read_anndata",
-      "signature": "read_anndata(zarr_path) → Record (native dense or CSR AnnData Zarr)",
+      "signature": "read_anndata(zarr_or_h5ad) → Record (native dense or CSR AnnData)",
       "category": "singlecell",
       "summary": "BioLang singlecell builtin.",
       "parameters": [
-        "zarr_path"
+        "zarr_or_h5ad"
       ],
-      "returnType": "Record (native dense or CSR AnnData Zarr)",
+      "returnType": "Record (native dense or CSR AnnData)",
       "example": null,
       "arity": {
         "kind": "exact",
@@ -15222,6 +15612,24 @@
         "maximum": 2
       },
       "metadataQuality": "runtime"
+    },
+    {
+      "name": "read_cram",
+      "signature": "read_cram(path, region_or_options?) → Table",
+      "category": "bio",
+      "summary": "Read a CRAM alignment file as the table read_bam gives (qname, flag, rname, pos, mapq, cigar, rnext, pnext, tlen, seq, qual). Pass {reference: \"genome.fa\"} (indexed, .fai) for the genome it was compressed against, unless the file carries its own bases. A region such as \"chr17:7661779-7687538\" (needs the .crai) reads only the containers that hold it. CRAM 3.0 and 3.1.",
+      "parameters": [
+        "path",
+        "region_or_options?"
+      ],
+      "returnType": "Table",
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 1,
+        "maximum": 2
+      },
+      "metadataQuality": "curated"
     },
     {
       "name": "read_csv",
@@ -15364,6 +15772,24 @@
       "metadataQuality": "curated"
     },
     {
+      "name": "read_h5ad",
+      "signature": "read_h5ad(path, options?) → Record (matrix, obs, var, layers, obsm, raw)",
+      "category": "singlecell",
+      "summary": "Read an AnnData .h5ad file, as Scanpy and CELLxGENE write it: matrix (X, sparse or dense), genes, barcodes, obs and var tables with every column (categories as their labels, missing values as nil), layers, obsm and raw. {layers: false}, {raw: false} and {obsm: false} leave those out. Files anndata wrote before 0.7 (compound obs and var) read too.",
+      "parameters": [
+        "path",
+        "options?"
+      ],
+      "returnType": "Record",
+      "example": "let cells = read_h5ad(\"pbmc3k.h5ad\")  # cells.obs, cells.matrix, cells.layers",
+      "arity": {
+        "kind": "range",
+        "minimum": 1,
+        "maximum": 2
+      },
+      "metadataQuality": "curated"
+    },
+    {
       "name": "read_json",
       "signature": "read_json(arg1)",
       "category": "runtime",
@@ -15433,6 +15859,24 @@
       "metadataQuality": "runtime"
     },
     {
+      "name": "read_mzml",
+      "signature": "read_mzml(path, options?) → Table",
+      "category": "table",
+      "summary": "Read the spectra of an mzML mass spectrometry file, one row each: MS level, retention time (seconds), polarity, precursor m/z and charge, activation, and the peaks as mz and intensity lists. Options: {ms_level: 2} keeps one level, {peaks: false} reads headers only. Handles zlib, MS-Numpress and gzipped files.",
+      "parameters": [
+        "path",
+        "options?"
+      ],
+      "returnType": "Table",
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 1,
+        "maximum": 2
+      },
+      "metadataQuality": "curated"
+    },
+    {
       "name": "read_parquet",
       "signature": "read_parquet(arg1)",
       "category": "runtime",
@@ -15465,6 +15909,25 @@
         "maximum": 1
       },
       "metadataQuality": "runtime"
+    },
+    {
+      "name": "read_pzfx",
+      "signature": "read_pzfx(path, table?, options?) → Table",
+      "category": "table",
+      "summary": "Read one table of a GraphPad Prism .pzfx file, by number (default 1) or title, as R's pzfx does: replicate and mean/SD/N subcolumns become Title_1, Title_MEAN, ... Excluded cells are nil; {strike: \"keep\"} keeps them.",
+      "parameters": [
+        "path",
+        "table?",
+        "options?"
+      ],
+      "returnType": "Table",
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 1,
+        "maximum": 3
+      },
+      "metadataQuality": "curated"
     },
     {
       "name": "read_quality_dist",
@@ -15500,6 +15963,23 @@
         "maximum": 2
       },
       "metadataQuality": "runtime"
+    },
+    {
+      "name": "read_sas",
+      "signature": "read_sas(path) → Table",
+      "category": "table",
+      "summary": "Read a SAS dataset (.sas7bdat) from any platform, compressed or not, with its variable labels. Dates and datetimes come as ISO text; SAS's missing values (., .A-.Z, ._) are nil.",
+      "parameters": [
+        "path"
+      ],
+      "returnType": "Table",
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 1,
+        "maximum": 1
+      },
+      "metadataQuality": "curated"
     },
     {
       "name": "read_sav",
@@ -15573,12 +16053,30 @@
       "name": "read_vcf",
       "signature": "read_vcf(path) → List[Variant]",
       "category": "bio",
-      "summary": "Read a VCF file into a list of variants, each with chrom, pos, ref, alt, qual and info.",
+      "summary": "Read a VCF file into a list of variants, each with chrom, pos, ref, alt, qual, info and the first sample's genotype.",
       "parameters": [
         "path"
       ],
       "returnType": "List[Variant]",
       "example": "read_vcf(\"variants.vcf\")  # → List[Variant]",
+      "arity": {
+        "kind": "range",
+        "minimum": 1,
+        "maximum": 2
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "read_xpt",
+      "signature": "read_xpt(path, dataset?) → Table",
+      "category": "table",
+      "summary": "Read one dataset of a SAS transport file (.xpt, version 5 or 8, as in FDA submissions), by number (default 1) or name, with its variable and dataset labels. Dates and datetimes come as ISO text; SAS's missing values (., .A-.Z, ._) are nil.",
+      "parameters": [
+        "path",
+        "dataset?"
+      ],
+      "returnType": "Table",
+      "example": null,
       "arity": {
         "kind": "range",
         "minimum": 1,
@@ -16295,39 +16793,41 @@
     },
     {
       "name": "rolling_mean",
-      "signature": "rolling_mean(table, col, window) → Table",
+      "signature": "rolling_mean(table, col, window, {by}?) → Table",
       "category": "table",
-      "summary": "Add the mean of a column over a moving window of rows.",
+      "summary": "Add the mean of a column over a moving window of rows ending at each row; missing when the window is not full or holds a missing value. With {by: \"col\"} or {by: [\"a\", \"b\"]}, within each group, rows staying in order.",
       "parameters": [
         "table",
         "col",
-        "window"
+        "window",
+        "{by}?"
       ],
       "returnType": "Table",
       "example": null,
       "arity": {
-        "kind": "exact",
+        "kind": "range",
         "minimum": 3,
-        "maximum": 3
+        "maximum": 4
       },
       "metadataQuality": "curated"
     },
     {
       "name": "rolling_sum",
-      "signature": "rolling_sum(table, col, window) → Table",
+      "signature": "rolling_sum(table, col, window, {by}?) → Table",
       "category": "table",
-      "summary": "Add the sum of a column over a moving window of rows.",
+      "summary": "Add the sum of a column over a moving window of rows ending at each row; missing when the window is not full or holds a missing value. With {by: \"col\"} or {by: [\"a\", \"b\"]}, within each group, rows staying in order.",
       "parameters": [
         "table",
         "col",
-        "window"
+        "window",
+        "{by}?"
       ],
       "returnType": "Table",
       "example": null,
       "arity": {
-        "kind": "exact",
+        "kind": "range",
         "minimum": 3,
-        "maximum": 3
+        "maximum": 4
       },
       "metadataQuality": "curated"
     },
@@ -16386,18 +16886,19 @@
     },
     {
       "name": "row_number",
-      "signature": "row_number(table) → Table",
+      "signature": "row_number(table, {by}?) → Table",
       "category": "table",
-      "summary": "Add a column numbering the rows from 1.",
+      "summary": "Add a column numbering the rows from 1. With {by: \"col\"} or {by: [\"a\", \"b\"]}, within each group, rows staying in order.",
       "parameters": [
-        "table"
+        "table",
+        "{by}?"
       ],
       "returnType": "Table",
       "example": null,
       "arity": {
-        "kind": "exact",
+        "kind": "range",
         "minimum": 1,
-        "maximum": 1
+        "maximum": 2
       },
       "metadataQuality": "curated"
     },
@@ -17922,6 +18423,24 @@
         "kind": "exact",
         "minimum": 1,
         "maximum": 1
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "spatial_gearysc",
+      "signature": "spatial_gearysc(expression, edges) → Float",
+      "category": "singlecell",
+      "summary": "Geary's C over the same neighbour table as spatial_moransi: below 1 neighbouring spots are alike, above 1 they differ. NaN when the values do not vary.",
+      "parameters": [
+        "expression",
+        "edges"
+      ],
+      "returnType": "Float",
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 2,
+        "maximum": 2
       },
       "metadataQuality": "curated"
     },
@@ -19509,7 +20028,7 @@
       "name": "table",
       "signature": "table(records) → Table",
       "category": "table",
-      "summary": "Make a table from a list of records, or from a record of columns. Columns are ordered by name, not as written.",
+      "summary": "Make a table from a list of records, or from a record of columns. Columns keep the order they were written in.",
       "parameters": [
         "records"
       ],
@@ -20116,7 +20635,7 @@
       "name": "to_table",
       "signature": "to_table(records) → Table",
       "category": "table",
-      "summary": "Alias of `table`. Make a table from a list of records, or from a record of columns. Columns are ordered by name, not as written.",
+      "summary": "Alias of `table`. Make a table from a list of records, or from a record of columns. Columns keep the order they were written in.",
       "parameters": [
         "records"
       ],
@@ -21839,6 +22358,25 @@
       "metadataQuality": "curated"
     },
     {
+      "name": "write_excel",
+      "signature": "write_excel(table_or_sheets, path, options?) → Str",
+      "category": "table",
+      "summary": "Write an .xlsx workbook: one Table as one sheet, or a record of Tables as one sheet each, in the order written, named by their keys. The header row is bold and stays in view when scrolling, and columns are sized to fit. options: sheet (the name for a single Table, default Sheet1). Returns the path.",
+      "parameters": [
+        "table_or_sheets",
+        "path",
+        "options?"
+      ],
+      "returnType": "Str",
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 2,
+        "maximum": 3
+      },
+      "metadataQuality": "curated"
+    },
+    {
       "name": "write_fasta",
       "signature": "write_fasta(records, path) → Int (count)",
       "category": "bio",
@@ -22034,6 +22572,23 @@
         "kind": "exact",
         "minimum": 2,
         "maximum": 2
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "xpt_members",
+      "signature": "xpt_members(path) → List[Str]",
+      "category": "table",
+      "summary": "The names of the datasets in a SAS transport (.xpt) file.",
+      "parameters": [
+        "path"
+      ],
+      "returnType": "List[Str]",
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 1,
+        "maximum": 1
       },
       "metadataQuality": "curated"
     },

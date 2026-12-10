@@ -31,6 +31,10 @@ pub struct Parser {
     pos: usize,
     errors: Vec<BioLangError>,
     comments: Vec<SourceComment>,
+    /// Positions of `=>` tokens that end a `given` condition or a match
+    /// guard. A name or a parenthesised list just before one of these is
+    /// the condition, not an arrow function's parameters.
+    arm_arrows: Vec<usize>,
 }
 
 /// Operator precedence levels (higher = tighter binding).
@@ -77,6 +81,7 @@ impl Parser {
             pos: 0,
             errors: Vec::new(),
             comments,
+            arm_arrows: Vec::new(),
         }
     }
 
@@ -1199,7 +1204,7 @@ impl Parser {
                 }
                 break;
             }
-            let condition = self.parse_expr()?;
+            let condition = self.parse_arm_condition()?;
             self.expect(TokenKind::FatArrow)?;
             let body = self.parse_expr()?;
             arms.push((condition, body));
@@ -1379,6 +1384,8 @@ impl Parser {
                 self.advance();
                 Ok(Spanned::new(Expr::QualLit(s), span))
             }
+            // `x => x * 2`: an arrow function taking one parameter.
+            TokenKind::Ident(_) if self.is_free_arrow(self.pos + 1) => self.parse_arrow_function(),
             TokenKind::Ident(_) => self.parse_ident_expr(),
             // `into` is a keyword after `|>`, but also a builtin function name.
             // In prefix position (start of expression), treat it as an identifier.
@@ -1404,8 +1411,18 @@ impl Parser {
             }
             TokenKind::Bang | TokenKind::Not => {
                 let start = self.current_span();
+                // `!` is a tight prefix, as in C. The word `not` reads as
+                // English and binds as in Python: `not a == b` is
+                // `not (a == b)`, and `and`/`or` stay outside it. Taken as
+                // tight, `not line[0..1] == "#"` meant `(not line[0..1]) == "#"`,
+                // false for every line, with no error.
+                let operand = if matches!(self.current_kind(), TokenKind::Not) {
+                    Precedence::And
+                } else {
+                    Precedence::Unary
+                };
                 self.advance();
-                let expr = self.parse_precedence(Precedence::Unary)?;
+                let expr = self.parse_precedence(operand)?;
                 let span = start.merge(expr.span);
                 Ok(Spanned::new(
                     Expr::Unary {
@@ -1415,6 +1432,8 @@ impl Parser {
                     span,
                 ))
             }
+            // `(a, b) => a + b`, `() => 1`
+            TokenKind::LParen if self.is_arrow_parameter_list() => self.parse_arrow_function(),
             TokenKind::LParen => self.parse_grouped(),
             TokenKind::LBracket => self.parse_list(),
             TokenKind::LBrace => self.parse_block_or_record(),
@@ -1519,11 +1538,11 @@ impl Parser {
         }
 
         // Parse first expression
-        let first = self.parse_expr()?;
+        let first = self.parse_list_item()?;
         self.skip_newlines();
 
         // Check for list comprehension: [expr for x in iter if cond]
-        if self.check(&TokenKind::For) {
+        if self.check(&TokenKind::For) && !matches!(first.node, Expr::Spread(_)) {
             self.advance();
             let var = self.expect_ident()?;
             self.expect(TokenKind::In)?;
@@ -1558,7 +1577,7 @@ impl Parser {
             self.advance();
             self.skip_newlines();
             while !self.check(&TokenKind::RBracket) && !self.is_at_end() {
-                items.push(self.parse_expr()?);
+                items.push(self.parse_list_item()?);
                 self.skip_newlines();
                 if self.check(&TokenKind::Comma) {
                     self.advance();
@@ -1750,6 +1769,100 @@ impl Parser {
         let end = self.current_span();
         self.expect(TokenKind::RBrace)?;
         Ok(Spanned::new(Expr::Block(body), start.merge(end)))
+    }
+
+    /// A list item: an expression, or `...expr` to put a collection's items
+    /// in its place.
+    fn parse_list_item(&mut self) -> Result<Spanned<Expr>> {
+        if !self.check(&TokenKind::DotDotDot) {
+            return self.parse_expr();
+        }
+        let start = self.current_span();
+        self.advance();
+        let items = self.parse_expr()?;
+        let span = start.merge(items.span);
+        Ok(Spanned::new(Expr::Spread(Box::new(items)), span))
+    }
+
+    /// Parse a `given` condition or a match guard, the `=>` after which ends
+    /// the condition rather than making an arrow function.
+    fn parse_arm_condition(&mut self) -> Result<Spanned<Expr>> {
+        let Some(arrow) = self.arm_arrow_from(self.pos) else {
+            return self.parse_expr();
+        };
+        self.arm_arrows.push(arrow);
+        let condition = self.parse_expr();
+        self.arm_arrows.pop();
+        condition
+    }
+
+    /// The first `=>` from `start` not inside brackets of its own, if any
+    /// comes before the enclosing bracket closes.
+    fn arm_arrow_from(&self, start: usize) -> Option<usize> {
+        let mut depth = 0usize;
+        for (index, token) in self.tokens.iter().enumerate().skip(start) {
+            match token.kind {
+                TokenKind::LParen | TokenKind::LBracket | TokenKind::LBrace => depth += 1,
+                TokenKind::RParen | TokenKind::RBracket | TokenKind::RBrace => {
+                    depth = depth.checked_sub(1)?;
+                }
+                TokenKind::FatArrow if depth == 0 => return Some(index),
+                TokenKind::Eof => return None,
+                _ => {}
+            }
+        }
+        None
+    }
+
+    /// Whether the token at `index` is a `=>` that may start an arrow
+    /// function's body.
+    fn is_free_arrow(&self, index: usize) -> bool {
+        matches!(
+            self.tokens.get(index).map(|token| &token.kind),
+            Some(TokenKind::FatArrow)
+        ) && !self.arm_arrows.contains(&index)
+    }
+
+    /// Whether the `(` here opens an arrow function's parameter list: its
+    /// matching `)` is followed by `=>`.
+    fn is_arrow_parameter_list(&self) -> bool {
+        let mut depth = 0usize;
+        for (index, token) in self.tokens.iter().enumerate().skip(self.pos) {
+            match token.kind {
+                TokenKind::LParen | TokenKind::LBracket | TokenKind::LBrace => depth += 1,
+                TokenKind::RParen | TokenKind::RBracket | TokenKind::RBrace => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return matches!(token.kind, TokenKind::RParen)
+                            && self.is_free_arrow(index + 1);
+                    }
+                }
+                TokenKind::Eof => return false,
+                _ => {}
+            }
+        }
+        false
+    }
+
+    /// `x => body` or `(a, b = 1, ...rest) => body`, the JavaScript spelling
+    /// of `|x| body`. The body is an expression, or a block in braces.
+    fn parse_arrow_function(&mut self) -> Result<Spanned<Expr>> {
+        let start = self.current_span();
+        let params = if self.check(&TokenKind::LParen) {
+            self.advance();
+            let params = self.parse_params()?;
+            self.expect(TokenKind::RParen)?;
+            params
+        } else {
+            vec![Param {
+                name: self.expect_ident()?,
+                type_ann: None,
+                default: None,
+                rest: false,
+            }]
+        };
+        // finish_lambda reads the `=>` and the body after it.
+        self.finish_lambda(start, params)
     }
 
     fn parse_lambda(&mut self) -> Result<Spanned<Expr>> {
@@ -2061,6 +2174,7 @@ impl Parser {
                 }
                 // Collect expression text until matching }
                 i += 1;
+                let expr_start = i;
                 let mut expr_text = String::new();
                 let mut depth = 1;
                 while i < chars.len() && depth > 0 {
@@ -2084,9 +2198,17 @@ impl Parser {
                 let (expr_text, spec_text) = split_format_spec(&expr_text);
 
                 // Parse the sub-expression
-                let tokens = bl_lexer::Lexer::new(&expr_text).tokenize().map_err(|e| {
+                let mut tokens = bl_lexer::Lexer::new(&expr_text).tokenize().map_err(|e| {
                     BioLangError::parser(format!("in f-string interpolation: {}", e.message), span)
                 })?;
+                // The expression was lexed on its own, so its spans count from
+                // 0. Move them to where it sits in the file (past `f"` and the
+                // text before it), or an error inside it is reported at line 1.
+                let shift = span.start + 2 + expr_start;
+                for token in &mut tokens {
+                    token.span.start += shift;
+                    token.span.end += shift;
+                }
                 let expr = Parser::new(tokens).parse_single_expr().map_err(|e| {
                     BioLangError::parser(format!("in f-string interpolation: {}", e.message), span)
                 })?;
@@ -2103,6 +2225,11 @@ impl Parser {
                         parts.push(StringPart::Formatted(expr, spec));
                     }
                 }
+            } else if chars[i] == '\\' && matches!(chars.get(i + 1), Some('{' | '}' | '\\')) {
+                // The lexer leaves `\{`, `\}` and a backslash escaped so that
+                // a literal brace is not read as an interpolation.
+                text.push(chars[i + 1]);
+                i += 2;
             } else {
                 text.push(chars[i]);
                 i += 1;
@@ -2138,7 +2265,7 @@ impl Parser {
             // Parse optional guard: `if condition`
             let guard = if self.check(&TokenKind::If) {
                 self.advance();
-                Some(Box::new(self.parse_expr()?))
+                Some(Box::new(self.parse_arm_condition()?))
             } else {
                 None
             };

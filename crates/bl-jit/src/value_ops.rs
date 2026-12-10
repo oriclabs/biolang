@@ -56,7 +56,8 @@ pub fn div(a: Value, b: Value, span: Option<Span>) -> Result<Value> {
         (Value::Int(_), Value::Int(0)) | (Value::Float(_), Value::Int(0)) => Err(
             BioLangError::runtime(ErrorKind::DivisionByZero, "division by zero", span),
         ),
-        (Value::Int(x), Value::Int(y)) => Ok(Value::Int(x / y)),
+        // As in the interpreter: 5 / 2 is 2.5; idiv() divides Ints.
+        (Value::Int(x), Value::Int(y)) => Ok(Value::Float(*x as f64 / *y as f64)),
         (Value::Float(x), Value::Float(y)) => {
             if *y == 0.0 {
                 Err(BioLangError::runtime(
@@ -221,7 +222,12 @@ pub fn get_index(object: &Value, index: &Value, span: Option<Span>) -> Result<Va
                 })
         }
         _ => Err(BioLangError::type_error(
-            format!("cannot index {} with {}", object.type_of(), index.type_of()),
+            format!(
+                "cannot index {} with {}{}",
+                object.type_of(),
+                index.type_of(),
+                index.int_hint()
+            ),
             span,
         )),
     }

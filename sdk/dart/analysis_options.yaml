@@ -1,0 +1,5 @@
+# The Flutter example is a package of its own that needs Flutter; CI
+# builds and tests it on the iOS simulator in a separate job.
+analyzer:
+  exclude:
+    - flutter_example/**

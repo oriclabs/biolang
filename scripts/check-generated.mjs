@@ -90,6 +90,27 @@ if (!versionOnly) {
   }
 }
 
+// 1b. Python stubs (crates/bl-py/python/biolang/__init__.pyi), built from the
+// same metadata as the help index, so editors list every builtin. Regenerated
+// after the index, from what it just wrote. Skipped under --version-only.
+if (!versionOnly) {
+  const stubs = ["crates/bl-py/python/biolang/__init__.pyi"];
+  const dirtyBefore = await dirtyPaths(stubs);
+  await run("node", ["scripts/generate-python-stubs.mjs"], repositoryRoot);
+  const dirty = await dirtyPaths(stubs);
+  if (dirty.length) {
+    failures.push({
+      what: "Python stubs",
+      fix: dirtyBefore.length
+        ? "the stubs are regenerated from your working tree, which has uncommitted changes; commit them with their sources"
+        : "node scripts/generate-python-stubs.mjs",
+      files: dirty,
+      corrected: true,
+      fromWorkingTree: dirtyBefore.length > 0,
+    });
+  }
+}
+
 // 2. npm package and shared SDK versions.
 //
 // npm/package.json wraps the WASM module built from this workspace, so a
@@ -135,6 +156,30 @@ if (!versionOnly) {
       corrected: false,
     });
   }
+
+  // Every SDK carries the engine's version (crates/bl-ffi/README.md,
+  // "Versions"). Python's comes from Cargo and Go's is its tag; these four are
+  // written by hand.
+  if (workspaceVersion) {
+    const declared = [
+      ["sdk/dotnet/BioLang/BioLang.csproj", /<Version>([^<]+)<\/Version>/],
+      ["sdk/dart/pubspec.yaml", /^version:\s*(\S+)/m],
+      ["crates/bl-r/DESCRIPTION", /^Version:\s*(\S+)/m],
+      ["crates/bl-r/src/rust/Cargo.toml", /^version\s*=\s*"([^"]+)"/m],
+    ];
+    for (const [file, pattern] of declared) {
+      const text = await readFile(path.join(repositoryRoot, file), "utf8");
+      const found = text.match(pattern)?.[1];
+      if (found !== workspaceVersion) {
+        failures.push({
+          what: `${file} version (${found ?? "missing"}) does not match the workspace (${workspaceVersion})`,
+          fix: `set it to ${workspaceVersion}`,
+          files: [file],
+          corrected: false,
+        });
+      }
+    }
+  }
 }
 
 if (failures.length) {
@@ -172,5 +217,5 @@ if (failures.length) {
 console.log(
   versionOnly
     ? "npm and SDK versions match the workspace. Help index not checked: this push touches none of its sources."
-    : "Generated files are current: workbench help index, npm version, and SDK version.",
+    : "Generated files are current: workbench help index, Python stubs, npm version, and SDK versions.",
 );

@@ -7,6 +7,8 @@ export * from "./values.js";
 export interface BioLangOptions {
   cwd?: string;
   network?: boolean;
+  /** Receives what BioLang prints during evalValue, callValue and direct calls; run() returns its output instead. */
+  onOutput?: (text: string) => void;
 }
 
 export class BioLang extends BioLangSession {

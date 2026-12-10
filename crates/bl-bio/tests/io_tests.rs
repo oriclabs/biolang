@@ -1643,7 +1643,9 @@ fn test_generated_large_fastq_stream() {
             writeln!(f, "@read_{i}").unwrap();
             writeln!(f, "ATCGATCGATCGATCGATCGATCGATCG").unwrap();
             writeln!(f, "+").unwrap();
-            writeln!(f, "IIIIIIIIIIIIIIIIIIIIIIIIIIIII").unwrap();
+            // One quality score per base: 28 of each. This had 29 scores,
+            // which a reader now refuses.
+            writeln!(f, "IIIIIIIIIIIIIIIIIIIIIIIIIIII").unwrap();
         }
     }
 

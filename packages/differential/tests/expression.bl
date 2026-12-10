@@ -54,3 +54,32 @@ fn test_de_wilcoxon_uses_the_rank_sum_test() {
     let g1 = filter(rows, |r| r.gene == "g1")[0]
     assert near(g1.pvalue, 0.02857142857, 0.0000001)
 }
+
+# Cells named cell_0 .. cell_11: sorted by name they run cell_0, cell_1,
+# cell_10, cell_11, cell_2, ... Column i has to be the i-th cell as written,
+# or every label lands on the wrong cell.
+fn twelve_cells(name, high_from, high_to) {
+    let row = {gene: name}
+    for i in range(0, 12) {
+        row[f"cell_{i}"] = if i >= high_from and i < high_to then 50 + i else 1 + (i % 3)
+    }
+    row
+}
+
+fn test_marker_genes_pairs_each_cell_with_its_own_label() {
+    let matrix = [twelve_cells("a_marker", 0, 6), twelve_cells("b_marker", 6, 12)]
+    let labels = [0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1]
+    let markers = de.marker_genes(matrix, labels, 5)
+    let top_a = markers |> filter(|m| m.cluster == 0) |> first()
+    let top_b = markers |> filter(|m| m.cluster == 1) |> first()
+    assert top_a.gene == "a_marker"
+    assert top_b.gene == "b_marker"
+    assert top_a.auroc == 1.0
+}
+
+fn test_de_wilcoxon_reads_columns_in_written_order() {
+    let matrix = [twelve_cells("g", 0, 6), twelve_cells("h", 6, 12)]
+    let result = de.de_wilcoxon(matrix, [6, 7, 8, 9, 10, 11], [0, 1, 2, 3, 4, 5], 1)
+    let g = result |> filter(|r| r.gene == "g") |> first()
+    assert g.log2fc > 3.0
+}

@@ -382,7 +382,11 @@ fn require_int(val: &Value, func: &str) -> Result<i64> {
     match val {
         Value::Int(n) => Ok(*n),
         other => Err(BioLangError::type_error(
-            format!("{func}() requires Int, got {}", other.type_of()),
+            format!(
+                "{func}() requires Int, got {}{}",
+                other.type_of(),
+                other.int_hint()
+            ),
             None,
         )),
     }
@@ -412,7 +416,10 @@ fn with_progress<T>(message: &str, f: impl FnOnce() -> T) -> T {
     use std::io::Write;
     let is_tty = std::io::IsTerminal::is_terminal(&std::io::stderr());
     if is_tty {
-        eprint!("\x1b[90m{message}...\x1b[0m");
+        eprint!(
+            "{}",
+            bl_core::term::err(bl_core::term::GREY, &format!("{message}..."))
+        );
         let _ = std::io::stderr().flush();
     }
     let result = f();
@@ -420,7 +427,60 @@ fn with_progress<T>(message: &str, f: impl FnOnce() -> T) -> T {
         eprint!("\r\x1b[K");
         let _ = std::io::stderr().flush();
     }
+    // A service that could not be reached may have been answered from the
+    // cache: say so where it happens, with the answer's age.
+    for stale in bl_apis::take_stale_uses() {
+        eprintln!("{} {}", bl_core::term::warning_label(), stale.warning());
+    }
     result
+}
+
+/// A closing line for a run in which answers came from the cache because
+/// their services could not be reached; `None` when none did.
+pub fn stale_api_summary() -> Option<String> {
+    summarize_stale(&bl_apis::stale_uses_so_far())
+}
+
+/// The same uses as JSON records, for structured run events and audit logs:
+/// `{source: "stale_cache", service, url, age_secs, reason}`.
+pub fn stale_api_records() -> serde_json::Value {
+    serde_json::Value::Array(
+        bl_apis::stale_uses_so_far()
+            .into_iter()
+            .map(|stale| {
+                serde_json::json!({
+                    "source": "stale_cache",
+                    "service": stale.service,
+                    "url": stale.url,
+                    "age_secs": stale.age_secs,
+                    "reason": stale.reason,
+                })
+            })
+            .collect(),
+    )
+}
+
+fn summarize_stale(uses: &[bl_apis::StaleUse]) -> Option<String> {
+    if uses.is_empty() {
+        return None;
+    }
+    let mut services: Vec<String> = Vec::new();
+    for stale in uses {
+        let entry = format!(
+            "{}, {} old",
+            stale.service,
+            bl_apis::describe_age(stale.age_secs)
+        );
+        if !services.contains(&entry) {
+            services.push(entry);
+        }
+    }
+    let count = uses.len();
+    Some(format!(
+        "{count} {} came from an expired cache because the service could not be reached: {}",
+        if count == 1 { "answer" } else { "answers" },
+        services.join("; ")
+    ))
 }
 
 /// Convenience: run an API call with progress, then map_err.
@@ -2923,5 +2983,43 @@ mod audit_tests {
             polymer_sequence("NA-hybrid", "ACGU"),
             Value::Str(_)
         ));
+    }
+}
+
+#[cfg(test)]
+mod stale_summary_tests {
+    use super::summarize_stale;
+
+    fn stale(service: &str, age_secs: u64) -> bl_apis::StaleUse {
+        bl_apis::StaleUse {
+            service: service.into(),
+            url: format!("https://{service}/x"),
+            age_secs,
+            reason: "network error: timed out".into(),
+        }
+    }
+
+    #[test]
+    fn a_run_with_no_cached_answers_says_nothing() {
+        assert_eq!(summarize_stale(&[]), None);
+    }
+
+    #[test]
+    fn the_closing_line_counts_answers_and_names_each_service_once() {
+        let line = summarize_stale(&[
+            stale("eutils.ncbi.nlm.nih.gov", 3 * 86_400),
+            stale("eutils.ncbi.nlm.nih.gov", 3 * 86_400),
+            stale("rest.uniprot.org", 7200),
+        ])
+        .unwrap();
+        assert_eq!(
+            line,
+            concat!(
+                "3 answers came from an expired cache because the service could not be reached: ",
+                "eutils.ncbi.nlm.nih.gov, 3 days old; rest.uniprot.org, 2 hours old"
+            )
+        );
+        let one = summarize_stale(&[stale("rest.ensembl.org", 120)]).unwrap();
+        assert!(one.starts_with("1 answer came"), "{one}");
     }
 }

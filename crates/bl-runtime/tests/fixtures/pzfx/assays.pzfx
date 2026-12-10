@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<GraphPadPrismFile xmlns="http://graphpad.com/prism/Prism.htm" PrismXMLVersion="5.00">
+<Created><OriginalVersion CreatedByProgram="BioLang test" CreatedByVersion="1"/></Created>
+<TableSequence><Ref ID="Table0"/><Ref ID="Table1"/><Ref ID="Table2"/></TableSequence>
+<Table ID="Table0" XFormat="numbers" YFormat="replicates" Replicates="3" TableType="XY" EVFormat="AsteriskAfterNumber">
+<Title>IC50 assay</Title>
+<XColumn Width="81" Subcolumns="1" Decimals="3">
+<Title>Dose</Title>
+<Subcolumn><d>0.001</d><d>0.01</d><d>0.1</d><d>1</d><d>10</d><d>100</d></Subcolumn>
+</XColumn>
+<YColumn Width="243" Decimals="1" Subcolumns="3">
+<Title>Compound A</Title>
+<Subcolumn><d>99.1</d><d>97.0</d><d>84.2</d><d>51.3</d><d>14.8</d><d>4.1</d></Subcolumn>
+<Subcolumn><d>98.4</d><d Excluded="1">250</d><d>86.0</d><d>48.9</d><d>16.2</d><d>3.5</d></Subcolumn>
+<Subcolumn><d>100.2</d><d>95.8</d><d>82.7</d><d/><d>13.9</d><d>5.0</d></Subcolumn>
+</YColumn>
+<YColumn Width="243" Decimals="1" Subcolumns="3">
+<Title>Compound B</Title>
+<Subcolumn><d>97,5</d><d>96,1</d><d>90,4</d><d>70,2</d><d>35,8</d></Subcolumn>
+<Subcolumn><d>99,0</d><d>95,0</d><d>89,9</d><d>72,4</d><d>33,1</d></Subcolumn>
+<Subcolumn><d>98,2</d><d>94,7</d><d>91,3</d><d>69,0</d><d>36,6</d></Subcolumn>
+</YColumn>
+</Table>
+<Table ID="Table1" YFormat="SDN" TableType="OneWay">
+<Title>Cytokine summary</Title>
+<RowTitlesColumn Width="81"><Subcolumn><d>Day 1</d><d>Day 7</d></Subcolumn></RowTitlesColumn>
+<YColumn Width="243" Decimals="2" Subcolumns="3">
+<Title>IL-6</Title>
+<Subcolumn><d>12.5</d><d>30.25</d></Subcolumn>
+<Subcolumn><d>2.1</d><d>4.75</d></Subcolumn>
+<Subcolumn><d>6</d><d>6</d></Subcolumn>
+</YColumn>
+</Table>
+<HugeTable ID="Table2" YFormat="replicates" Replicates="1" TableType="OneWay">
+<Title>Grades</Title>
+<YColumn Width="81" Subcolumns="1">
+<Title>Grade</Title>
+<Subcolumn><d>low</d><d>high</d><d>mid</d></Subcolumn>
+</YColumn>
+</HugeTable>
+</GraphPadPrismFile>

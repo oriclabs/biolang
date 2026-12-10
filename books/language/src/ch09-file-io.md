@@ -141,25 +141,32 @@ println("Genes in count matrix: " + str(len(gene_names)))
 
 ## Writing Files
 
-Writer functions take a list of records and an output path. The format is
-determined by the function name.
+Writer functions take the data and an output path, and the function name says
+the format. Sequence writers take the records a reader gave you; table writers
+take a table, so a list of records goes through `table()` first.
 
 ```biolang
 # Write FASTA
+let contigs = read_fasta("examples/sample-data/contigs.fa")
 let filtered = contigs |> filter(|c| len(c.seq) >= 500)
 write_fasta(filtered, "assembly_filtered.fasta")
 
 # Write FASTQ
-let trimmed = reads |> map(|r| trim_quality(r, 20, 0))
-write_fastq(trimmed, "trimmed_R1.fastq.gz")
+let reads = read_fastq("examples/sample-data/reads.fq")
+let passing = reads |> filter(|r| mean_phred(r.quality) >= 20)
+write_fastq(passing, "passing_R1.fastq.gz")
 
-# Write CSV
-let stats_table = samples |> map(|s| {
-    sample: s.id,
-    total_reads: s.read_count,
-    pct_mapped: round(s.mapped / s.read_count * 100, 2),
+# Write TSV
+let qc = [
+    {sample: "CTRL_1", total_reads: 1200000, mapped: 1110000, depth: 31.24},
+    {sample: "TREAT_1", total_reads: 980000, mapped: 902000, depth: 27.81}
+]
+let stats_table = qc |> map(|s| {
+    sample: s.sample,
+    total_reads: s.total_reads,
+    pct_mapped: round(float(s.mapped) / s.total_reads * 100, 2),
     mean_depth: round(s.depth, 1)
-})
+}) |> table()
 write_tsv(stats_table, "qc_summary.tsv")
 ```
 
@@ -341,7 +348,7 @@ for (tx_id, exons) in cds_features {
 }
 
 write_fasta(cds_records, "coding_sequences.fasta")
-print("Extracted " + str(len(cds_records)) + " coding sequences")
+println("Extracted " + str(len(cds_records)) + " coding sequences")
 ```
 
 ## Example: Filter VCF by Quality and Write Passing Variants
@@ -373,19 +380,19 @@ let failing = results |> filter(|v| !v.qc_pass)
 write_vcf(passing, "filtered_PASS.vcf")
 write_vcf(failing, "filtered_FAIL.vcf")
 
-print("Total: " + str(len(results)))
-print("PASS: " + str(len(passing)))
-print("FAIL: " + str(len(failing)))
+println("Total: " + str(len(results)))
+println("PASS: " + str(len(passing)))
+println("FAIL: " + str(len(failing)))
 
 # Summarise failure reasons
 let low_qual = failing |> filter(|v| v.qual < 30.0) |> len()
 let low_depth = failing |> filter(|v| v.depth < 10) |> len()
 let low_mq = failing |> filter(|v| v.map_qual < 40.0) |> len()
 
-print("Reasons (not mutually exclusive):")
-print("  Low QUAL (<30): " + str(low_qual))
-print("  Low depth (<10): " + str(low_depth))
-print("  Low MQ (<40): " + str(low_mq))
+println("Reasons (not mutually exclusive):")
+println("  Low QUAL (<30): " + str(low_qual))
+println("  Low depth (<10): " + str(low_depth))
+println("  Low MQ (<40): " + str(low_mq))
 ```
 
 ## Example: Merge BED Files and Compute Coverage
@@ -405,11 +412,11 @@ let bed_files = [
 let all_regions = bed_files
     |> flat_map(|path| {
         let regions = read_bed(path)
-        print("Loaded " + str(len(regions)) + " regions from " + path)
+        println("Loaded " + str(len(regions)) + " regions from " + path)
         regions
     })
 
-print("Total regions before merge: " + str(len(all_regions)))
+println("Total regions before merge: " + str(len(all_regions)))
 
 # Sort by chromosome and start position
 let sorted = all_regions
@@ -442,16 +449,16 @@ fn merge_intervals(intervals) {
 }
 
 let merged = merge_intervals(sorted)
-print("Regions after merge: " + str(len(merged)))
+println("Regions after merge: " + str(len(merged)))
 
 let total_bp = merged |> map(|r| r.end - r.start) |> reduce(0, |a, b| a + b)
-print("Total coverage: " + str(total_bp) + " bp (" + str(round(total_bp / 1e6, 2)) + " Mb)")
+println("Total coverage: " + str(total_bp) + " bp (" + str(round(total_bp / 1e6, 2)) + " Mb)")
 
 # Per-chromosome summary
 let by_chrom = merged |> group_by("chrom")
 for (chrom, regions) in by_chrom |> sort(|a, b| compare(a.0, b.0)) {
     let bp = regions |> map(|r| r.end - r.start) |> reduce(0, |a, b| a + b)
-    print("  " + chrom + ": " + str(len(regions)) + " regions, " + str(bp) + " bp")
+    println("  " + chrom + ": " + str(len(regions)) + " regions, " + str(bp) + " bp")
 }
 
 # Write merged BED

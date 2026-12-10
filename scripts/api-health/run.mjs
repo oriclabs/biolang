@@ -47,7 +47,13 @@ const DEFAULT_CHECK =
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+// A case with `expectError` passes only when the call fails and the error
+// contains that text: a service's refusal must reach the user as an error,
+// never as an empty result.
 function script(entry) {
+  if (entry.expectError) {
+    return `let r = ${entry.call}\nprintln("api-health-unexpected-success")\n`;
+  }
   const check = entry.check ?? DEFAULT_CHECK;
   const expects = (entry.expects ?? "the call returns data").replaceAll('"', "'");
   return `let r = ${entry.call}\nassert ${check}, "expected: ${expects}"\nprintln("api-health-ok")\n`;
@@ -60,7 +66,16 @@ function attempt(entry) {
   const result = spawnSync(bl, ["--no-gpu", "run", file], {
     encoding: "utf8",
     timeout: timeoutSeconds * 1000,
-    env: { ...process.env, HOME: home, USERPROFILE: home, NO_COLOR: "1" },
+    env: {
+      ...process.env,
+      HOME: home,
+      USERPROFILE: home,
+      NO_COLOR: "1",
+      // Every answer must come from the service: no cache, and no falling
+      // back to an expired answer when the service cannot be reached.
+      BIOLANG_API_CACHE: "0",
+      BIOLANG_API_STALE: "0",
+    },
   });
   const seconds = (Date.now() - started) / 1000;
   const output = `${result.stdout ?? ""}${result.stderr ?? ""}`.replace(/\x1b\[[0-9;]*m/g, "");
@@ -69,6 +84,24 @@ function attempt(entry) {
   }
   if (result.error) {
     return { ok: false, seconds, reason: `could not start ${bl}: ${result.error.message}` };
+  }
+  if (entry.expectError) {
+    if (result.status !== 0 && output.includes(entry.expectError)) {
+      return { ok: true, seconds };
+    }
+    const said = output
+      .split(/\r?\n/)
+      .find((line) => /Error/.test(line))
+      ?.trim()
+      .slice(0, 300);
+    return {
+      ok: false,
+      seconds,
+      reason:
+        result.status === 0
+          ? `expected an error mentioning "${entry.expectError}", but the call succeeded`
+          : `the error did not mention "${entry.expectError}": ${said ?? `exit status ${result.status}`}`,
+    };
   }
   if (result.status === 0 && output.includes("api-health-ok")) {
     return { ok: true, seconds };

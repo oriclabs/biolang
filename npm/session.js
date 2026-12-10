@@ -3,6 +3,7 @@ import { matrixValue, sequenceValue, tableFromCsv, tableValue } from "./objects.
 import {
   BioMatrixValue,
   BioQualityValue,
+  BioRangeValue,
   BioSequenceValue,
   BioTableValue,
   BioValueHandle,
@@ -12,6 +13,15 @@ import {
 } from "./values.js";
 
 const DEFAULT_INLINE_BYTES = 1024 * 1024;
+
+/** Where printed BioLang output goes unless the session is given onOutput. */
+function writeOutput(text) {
+  if (typeof globalThis.process?.stdout?.write === "function") {
+    globalThis.process.stdout.write(text);
+  } else {
+    console.log(text.endsWith("\n") ? text.slice(0, -1) : text);
+  }
+}
 
 function directValueType(value) {
   if (value === null || value === undefined) return "Nil";
@@ -24,6 +34,79 @@ function directValueType(value) {
   if (typeof value === "boolean") return "Bool";
   return value?.constructor?.name ?? typeof value;
 }
+
+function isNumeric(value) {
+  return typeof value === "number" || typeof value === "bigint";
+}
+
+/** A BioLang Int as JavaScript holds it: a number while exact, else a bigint. */
+function exactInt(value) {
+  return value >= BigInt(Number.MIN_SAFE_INTEGER) && value <= BigInt(Number.MAX_SAFE_INTEGER)
+    ? Number(value)
+    : value;
+}
+
+const INT64_MIN = -(2n ** 63n);
+const INT64_MAX = 2n ** 63n - 1n;
+
+/** A BioLang Int: a bigint, or a whole number JavaScript holds exactly. */
+function isInteger(value) {
+  return typeof value === "bigint" || Number.isSafeInteger(value);
+}
+
+function overflow(operator) {
+  return new RangeError(
+    `integer overflow in '${operator}': the result does not fit in a 64-bit Int`,
+  );
+}
+
+/** A bigint result as a BioLang Int, which stops at 64 bits. */
+function int64(value, operator) {
+  if (value < INT64_MIN || value > INT64_MAX) throw overflow(operator);
+  return exactInt(value);
+}
+
+/**
+ * Two Ints combined exactly however large, or null if either is not an Int.
+ * A whole number past 2^53 must have been a Float: Ints that large arrive
+ * as bigints. Past 64 bits it is an error, as in BioLang.
+ */
+function integerArithmetic(left, right, combine, operator) {
+  if (!isInteger(left) || !isInteger(right)) return null;
+  if (typeof left === "number" && typeof right === "number") {
+    const result = combine(left, right);
+    if (Number.isSafeInteger(result)) return result;
+  }
+  return int64(combine(BigInt(left), BigInt(right)), operator);
+}
+
+function requireNumbers(operator, left, right) {
+  if (!isNumeric(left) || !isNumeric(right)) {
+    throw new TypeError(
+      `cannot apply '${operator}' to ${directValueType(left)} and ${directValueType(right)}`,
+    );
+  }
+}
+
+/** A record as JavaScript holds it: a plain object. */
+function isPlainObject(value) {
+  if (value === null || typeof value !== "object") return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === null || prototype === Object.prototype;
+}
+
+/** Strings in BioLang's order, by code point (JavaScript's `<` uses UTF-16 units). */
+function compareText(left, right) {
+  const a = Array.from(left);
+  const b = Array.from(right);
+  for (let index = 0; index < Math.min(a.length, b.length); index += 1) {
+    const difference = a[index].codePointAt(0) - b[index].codePointAt(0);
+    if (difference !== 0) return Math.sign(difference);
+  }
+  return Math.sign(a.length - b.length);
+}
+
+const BITWISE_NAMES = { "&": "bitwise AND", "^": "bitwise XOR", "<<": "shift", ">>": "shift" };
 
 function equalDirectValues(left, right) {
   if (left === right) return true;
@@ -70,9 +153,13 @@ export const WASM_API_COVERAGE = Object.freeze({
   language_diagnostics: "BioLangSession.diagnostics",
   language_signature: "BioLangSession.signature",
   list_builtins: "BioLangSession.builtins/supports",
+  list_keywords: "BioLangSession.keywords",
   list_variables: "BioLangSession.variables",
   qc_metrics: "BioLangSession.qcMetrics",
   register_module: "BioLangSession.registerModule",
+  register_file: "BioLangSession.registerFile",
+  unregister_file: "BioLangSession.unregisterFile",
+  clear_files: "BioLangSession.clearFiles",
   reset: "BioLangSession.reset",
   runtime_version: "BioLangSession.runtimeVersion",
   tokenize: "BioLangSession.tokenize",
@@ -108,9 +195,14 @@ export class BioLangSession {
   #callbackBridge;
   #inCallback;
   #valueHost;
+  #onOutput;
 
-  constructor(wasm, session = null, activateBridge = () => {}) {
+  constructor(wasm, session = null, activateBridge = () => {}, options = {}) {
     this.#wasm = wasm;
+    if (options.onOutput !== undefined && typeof options.onOutput !== "function") {
+      throw new TypeError("onOutput must be a function");
+    }
+    this.#onOutput = options.onOutput ?? writeOutput;
     // The fallback keeps custom/mock embedders using the old module-level API
     // working. Official builds always expose WasmSession and are isolated.
     this.#session = session ?? (
@@ -248,10 +340,20 @@ export class BioLangSession {
   /** Evaluate source and return actual JavaScript data or a large-value handle. */
   evalValue(source, options = {}) {
     const maximumInlineBytes = options.maximumInlineBytes ?? DEFAULT_INLINE_BYTES;
-    const raw = this.#call(
+    const raw = this.#printing(() => this.#call(
       () => this.#session.eval_value(sourceOf(source), maximumInlineBytes),
-    );
+    ));
     return decodeBioValue(raw, this.#valueHost);
+  }
+
+  /** Hand what BioLang printed during `call` to onOutput, even if it failed. */
+  #printing(call) {
+    try {
+      return call();
+    } finally {
+      const text = this.#disposed ? "" : (this.#session.take_output?.() ?? "");
+      if (text) this.#onOutput(text);
+    }
   }
 
   /** Invoke a BioLang function with marshalled JavaScript arguments. */
@@ -259,9 +361,9 @@ export class BioLangSession {
     if (!Array.isArray(args)) throw new TypeError("callValue args must be an array");
     const maximumInlineBytes = options.maximumInlineBytes ?? DEFAULT_INLINE_BYTES;
     const prepared = args.map((value) => this.#prepareArgument(value));
-    const raw = this.#callInterop(
+    const raw = this.#printing(() => this.#callInterop(
       () => this.#session.call_value(name, encodeBioValue(prepared), maximumInlineBytes),
-    );
+    ));
     return decodeBioValue(raw, this.#valueHost);
   }
 
@@ -276,12 +378,12 @@ export class BioLangSession {
     const preparedNamed = Object.fromEntries(
       Object.entries(named).map(([key, value]) => [key, this.#prepareArgument(value)]),
     );
-    const raw = this.#callInterop(() => this.#session.call_value_named(
+    const raw = this.#printing(() => this.#callInterop(() => this.#session.call_value_named(
       name,
       encodeBioValue(preparedPositional),
       encodeBioValue(preparedNamed),
       maximumInlineBytes,
-    ));
+    )));
     return decodeBioValue(raw, this.#valueHost);
   }
 
@@ -308,14 +410,184 @@ export class BioLangSession {
   addValues(left, right) {
     if (Array.isArray(left) && Array.isArray(right)) return left.concat(right);
     if (typeof left === "string" && typeof right === "string") return left + right;
-    if (typeof left === "number" && typeof right === "number") return left + right;
-    if (typeof left === "bigint" && typeof right === "bigint") return left + right;
-    if (typeof left === "bigint" && typeof right === "number") return Number(left) + right;
-    if (typeof left === "number" && typeof right === "bigint") return left + Number(right);
+    if (isNumeric(left) && isNumeric(right)) {
+      return integerArithmetic(left, right, (a, b) => a + b, "+") ?? Number(left) + Number(right);
+    }
     if (left instanceof BioSequenceValue && right instanceof BioSequenceValue && left.kind === right.kind) {
       return new BioSequenceValue(left.kind, left.data + right.data);
     }
     throw new TypeError(`cannot add ${directValueType(left)} and ${directValueType(right)}`);
+  }
+
+  /** BioLang's `*`: numbers (Ints stay exact), or a string repeated n times. */
+  multiplyValues(left, right) {
+    if (isNumeric(left) && isNumeric(right)) {
+      return integerArithmetic(left, right, (a, b) => a * b, "*") ?? Number(left) * Number(right);
+    }
+    const [text, times] = typeof left === "string" ? [left, right] : [right, left];
+    if (typeof text === "string" && isNumeric(times) && Number.isInteger(Number(times)) && times >= 0) {
+      return text.repeat(Number(times));
+    }
+    throw new TypeError(`cannot apply '*' to ${directValueType(left)} and ${directValueType(right)}`);
+  }
+
+  /** BioLang's `/`: JavaScript's, except that dividing by zero is an error, not Infinity. */
+  divide(left, right) {
+    if (!isNumeric(left) || !isNumeric(right)) {
+      throw new TypeError(`cannot apply '/' to ${directValueType(left)} and ${directValueType(right)}`);
+    }
+    if (Number(right) === 0) throw new RangeError("division by zero");
+    return Number(left) / Number(right);
+  }
+
+  /** BioLang's `-`: numbers only, Ints exact up to 64 bits. */
+  subtractValues(left, right) {
+    requireNumbers("-", left, right);
+    return integerArithmetic(left, right, (a, b) => a - b, "-") ?? Number(left) - Number(right);
+  }
+
+  /** BioLang's `%`: the remainder takes the sign of the left side; `% 0` on Ints is an error. */
+  moduloValues(left, right) {
+    requireNumbers("%", left, right);
+    if (isInteger(left) && isInteger(right)) {
+      if (BigInt(right) === 0n) throw new RangeError("modulo by zero");
+      return exactInt(BigInt(left) % BigInt(right));
+    }
+    return Number(left) % Number(right);
+  }
+
+  /** BioLang's `**`: an Int to a power of 0 or more is an exact Int, else a Float. */
+  powerValues(left, right) {
+    if (!isNumeric(left) || !isNumeric(right)) {
+      throw new TypeError(`cannot exponentiate ${directValueType(left)} and ${directValueType(right)}`);
+    }
+    if (isInteger(left) && isInteger(right) && BigInt(right) >= 0n) {
+      const base = BigInt(left);
+      const exponent = BigInt(right);
+      // BioLang takes the exponent as a 32-bit count; any base past ±1
+      // overflows 64 bits long before 64.
+      if (exponent > 4294967295n) throw overflow("**");
+      if ((base > 1n || base < -1n) && exponent > 63n) throw overflow("**");
+      return int64(base ** exponent, "**");
+    }
+    return Number(left) ** Number(right);
+  }
+
+  /** BioLang's `&`, `^`, `<<` and `>>`: 64-bit Ints (JavaScript's operators use 32 bits). */
+  bitwiseValues(operator, left, right) {
+    if (!isInteger(left) || !isInteger(right)) {
+      throw new TypeError(
+        `cannot ${BITWISE_NAMES[operator]} ${directValueType(left)} and ${directValueType(right)}`,
+      );
+    }
+    const a = BigInt(left);
+    const b = BigInt(right);
+    switch (operator) {
+      case "&": return exactInt(a & b);
+      case "^": return exactInt(a ^ b);
+      case "<<":
+      case ">>":
+        // Shifting by 64 or more, or by a negative amount, is an error;
+        // bits shifted out of 64 are dropped.
+        if (b < 0n || b >= 64n) throw overflow(operator);
+        return exactInt(BigInt.asIntN(64, operator === "<<" ? a << b : a >> b));
+      default: throw new TypeError(`unknown bitwise operator ${operator}`);
+    }
+  }
+
+  /**
+   * BioLang's `<`, `>`, `<=` and `>=`: anything compared with nil is false,
+   * a one-or-more-item list compares as its first item, and only numbers
+   * with numbers or strings with strings can be compared.
+   */
+  compareValues(operator, left, right) {
+    if (left === null || left === undefined || right === null || right === undefined) return false;
+    if (Array.isArray(left) && left.length > 0) left = left[0];
+    if (Array.isArray(right) && right.length > 0) right = right[0];
+    let order;
+    if (isNumeric(left) && isNumeric(right)) {
+      if (left < right) order = -1;
+      else if (left > right) order = 1;
+      else if (left == right) order = 0;
+      else return false; // NaN
+    } else if (typeof left === "string" && typeof right === "string") {
+      order = compareText(left, right);
+    } else {
+      throw new TypeError(`cannot compare ${directValueType(left)} and ${directValueType(right)}`);
+    }
+    switch (operator) {
+      case "<": return order < 0;
+      case ">": return order > 0;
+      case "<=": return order <= 0;
+      case ">=": return order >= 0;
+      default: throw new TypeError(`unknown comparison ${operator}`);
+    }
+  }
+
+  /** The items `[...value]` puts in a list: those of a List, Set or Range. */
+  spreadItems(value) {
+    if (Array.isArray(value)) return value;
+    if (value instanceof Set) return [...value];
+    if (value instanceof BioRangeValue) {
+      const start = Number(value.start);
+      const end = Number(value.end) + (value.inclusive ? 1 : 0);
+      if (end - start > 10_000_000) {
+        throw new RangeError(
+          `range too large to materialize (${end - start} elements). Use a stream or reduce the range. Max: 10,000,000 elements.`,
+        );
+      }
+      return Array.from({ length: Math.max(0, end - start) }, (_, index) => exactInt(BigInt(start + index)));
+    }
+    const hint = typeof value === "string"
+      ? ": use chars(s) for its characters"
+      : value instanceof Map || isPlainObject(value)
+        ? ": spread a record into a record, {...r}, or use keys(r) or values(r)"
+        : "";
+    throw new TypeError(
+      `cannot spread ${directValueType(value)} into a list; \`...\` takes a List, Set or Range${hint}`,
+    );
+  }
+
+  /**
+   * BioLang's `in`: a list or set item by value, a substring, a record or
+   * map key, or an Int in a range.
+   */
+  containsValue(container, item) {
+    if (Array.isArray(container)) return container.some((value) => equalDirectValues(value, item));
+    if (container instanceof Set) return [...container].some((value) => equalDirectValues(value, item));
+    if (typeof container === "string") return typeof item === "string" && container.includes(item);
+    if (container instanceof Map) return typeof item === "string" && container.has(item);
+    if (container instanceof BioRangeValue) {
+      if (!isInteger(item)) return false;
+      return item >= container.start && (container.inclusive ? item <= container.end : item < container.end);
+    }
+    if (isPlainObject(container)) return typeof item === "string" && Object.hasOwn(container, item);
+    throw new TypeError(`'in' not supported for ${directValueType(container)}`);
+  }
+
+  /**
+   * Whether BioLang counts a value as true: nil, false, 0, and an empty
+   * string, list, record or table are false. (JavaScript counts [] and {} as true.)
+   */
+  truthy(value) {
+    if (value === null || value === undefined) return false;
+    if (["boolean", "number", "bigint", "string"].includes(typeof value)) return Boolean(value);
+    if (Array.isArray(value)) return value.length > 0;
+    if (value instanceof Map || value instanceof Set) return value.size > 0;
+    if (Object.getPrototypeOf(value) === Object.prototype) return Object.keys(value).length > 0;
+    return this.callValue("bool", [value]);
+  }
+
+  /** BioLang's `++`: two lists, two strings, or two sequences of one kind. */
+  concatValues(left, right) {
+    if (Array.isArray(left) && Array.isArray(right)) return left.concat(right);
+    if (typeof left === "string" && typeof right === "string") return left + right;
+    if (left instanceof BioSequenceValue && right instanceof BioSequenceValue && left.kind === right.kind) {
+      return new BioSequenceValue(left.kind, left.data + right.data);
+    }
+    throw new TypeError(
+      `cannot concatenate ${directValueType(left)} and ${directValueType(right)} (++ requires matching types)`,
+    );
   }
 
   /** Preserve structural BioLang equality rather than JavaScript identity. */
@@ -503,6 +775,25 @@ export class BioLangSession {
     this.#call(() => this.#session.register_module(path, source));
   }
 
+  /**
+   * Make a file readable at `path` by readers that need bytes (read_sav,
+   * read_dta, read_excel, excel_sheets, read_pzfx). There is no filesystem in
+   * the browser; this is how a page hands over an uploaded file. Files are
+   * shared by every session of this module.
+   */
+  registerFile(path, bytes) {
+    const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    this.#call(() => this.#wasm.register_file(path, data));
+  }
+
+  unregisterFile(path) {
+    this.#call(() => this.#wasm.unregister_file(path));
+  }
+
+  clearFiles() {
+    this.#call(() => this.#wasm.clear_files());
+  }
+
   runtimeVersion() {
     return typeof this.#wasm.runtime_version === "function"
       ? this.#call(() => this.#wasm.runtime_version())
@@ -515,6 +806,11 @@ export class BioLangSession {
 
   tokenize(source) {
     return JSON.parse(this.#call(() => this.#wasm.tokenize(source)));
+  }
+
+  /** The language's reserved words, from the lexer. */
+  keywords() {
+    return JSON.parse(this.#call(() => this.#wasm.list_keywords()));
   }
 
   diagnostics(source) {

@@ -20,6 +20,7 @@ export const biolangKeywords = [
   "true",
   "false",
   "nil",
+  "null",
   "and",
   "or",
   "not",

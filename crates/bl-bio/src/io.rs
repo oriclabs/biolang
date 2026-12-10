@@ -1,6 +1,6 @@
 use bl_core::error::{BioLangError, ErrorKind, Result};
 use bl_core::value::RecordMap;
-use bl_core::value::{BioSequence, StreamValue, Table, Value};
+use bl_core::value::{BioSequence, StreamFailure, StreamValue, Table, Value};
 
 use std::collections::HashMap;
 use std::fs::File;
@@ -110,20 +110,14 @@ pub fn read_fasta(path: &str) -> Result<Value> {
         let decoder = flate2::read::MultiGzDecoder::new(file);
         let buf = BufReader::new(decoder);
         let reader = noodles_fasta::io::Reader::new(buf);
-        Ok(Value::Stream(StreamValue::new(
-            label,
-            Box::new(FastaIter::new(reader)),
-        )))
+        Ok(fasta_stream(label, reader))
     } else {
         // A default BufReader holds 8 KiB, so a chromosome is fetched in a
         // hundred-odd round trips. Sequence files are large by nature; a bigger
         // window costs a quarter megabyte and saves most of those.
         let buf = BufReader::with_capacity(256 * 1024, file);
         let reader = noodles_fasta::io::Reader::new(buf);
-        Ok(Value::Stream(StreamValue::new(
-            label,
-            Box::new(FastaIter::new(reader)),
-        )))
+        Ok(fasta_stream(label, reader))
     }
 }
 
@@ -132,10 +126,7 @@ fn read_fasta_from_text(text: &str, path: &str) -> Result<Value> {
     let cursor = std::io::Cursor::new(text.as_bytes().to_vec());
     let reader = noodles_fasta::io::Reader::new(BufReader::new(cursor));
     let label = format!("fasta:{path}");
-    Ok(Value::Stream(StreamValue::new(
-        label,
-        Box::new(FastaIter::new(reader)),
-    )))
+    Ok(fasta_stream(label, reader))
 }
 
 /// Compute aggregate FASTA statistics in a single native pass.
@@ -154,7 +145,7 @@ pub fn fasta_stats(path: &str) -> Result<Value> {
     let mut total_bp: i64 = 0;
     let mut gc_sum: f64 = 0.0;
 
-    while let Some(item) = s.next() {
+    while let Some(item) = s.next_checked()? {
         if let Value::Record(rec) = item {
             let len = match rec.get("length") {
                 Some(Value::Int(n)) => *n,
@@ -254,7 +245,7 @@ pub fn fasta_stats(path: &str) -> Result<Value> {
 pub fn read_fasta_table(path: &str) -> Result<Value> {
     let stream = read_fasta(path)?;
     let items = match stream {
-        Value::Stream(s) => s.collect_all(),
+        Value::Stream(s) => s.try_collect_all()?,
         _ => unreachable!(),
     };
     let columns = vec![
@@ -290,10 +281,7 @@ pub fn read_fastq(path: &str) -> Result<Value> {
                 let cursor = std::io::Cursor::new(text.as_bytes().to_vec());
                 let reader = noodles_fastq::io::Reader::new(BufReader::new(cursor));
                 let label = format!("fastq:{path}");
-                return Ok(Value::Stream(StreamValue::new(
-                    label,
-                    Box::new(FastqIter::new(reader)),
-                )));
+                return Ok(fastq_stream(label, reader));
             }
         }
         return Err(BioLangError::runtime(
@@ -312,17 +300,11 @@ pub fn read_fastq(path: &str) -> Result<Value> {
         let decoder = flate2::read::MultiGzDecoder::new(file);
         let buf = BufReader::new(decoder);
         let reader = noodles_fastq::io::Reader::new(buf);
-        Ok(Value::Stream(StreamValue::new(
-            label,
-            Box::new(FastqIter::new(reader)),
-        )))
+        Ok(fastq_stream(label, reader))
     } else {
         let buf = BufReader::new(file);
         let reader = noodles_fastq::io::Reader::new(buf);
-        Ok(Value::Stream(StreamValue::new(
-            label,
-            Box::new(FastqIter::new(reader)),
-        )))
+        Ok(fastq_stream(label, reader))
     }
 }
 
@@ -368,6 +350,24 @@ pub(crate) fn check_format_mismatch(path: &str, expected: &str) -> Result<()> {
         Some(b) => b,
         None => return Ok(()), // empty file — let the reader handle it
     };
+    if matches!(expected, "bam" | "sam") && byte == b'C' {
+        let mut magic = [0u8; 4];
+        let is_cram = File::open(path)
+            .and_then(|mut f| std::io::Read::read_exact(&mut f, &mut magic))
+            .is_ok()
+            && &magic == b"CRAM";
+        if is_cram {
+            return Err(BioLangError::runtime(
+                ErrorKind::TypeError,
+                format!(
+                    "{expected}(): file is CRAM, not {}. Use read_cram() or cram(), with \
+                     {{reference: \"genome.fa\"}} for the genome it was compressed against",
+                    expected.to_uppercase()
+                ),
+                None,
+            ));
+        }
+    }
 
     let hint = match (expected, byte) {
         // FASTA expects '>', got '@' (FASTQ)
@@ -437,16 +437,17 @@ pub(crate) fn check_format_mismatch(path: &str, expected: &str) -> Result<()> {
 pub fn read_fastq_table(path: &str) -> Result<Value> {
     let stream = read_fastq(path)?;
     let items = match stream {
-        Value::Stream(s) => s.collect_all(),
+        Value::Stream(s) => s.try_collect_all()?,
         _ => unreachable!(),
     };
     let total = items.len();
-    let show_progress = total >= 10000;
+    let show_progress = total >= 10000 && bl_core::term::live_progress();
     if total >= 50000 {
         eprintln!(
-            "\x1b[33mWarning:\x1b[0m read_fastq() is loading {} reads into memory. \
+            "{} read_fastq() is loading {} reads into memory. \
             For large files, use fastq() for streaming: \
             fastq(\"file.fq.gz\") |> filter(...) |> kmer_count(k)",
+            bl_core::term::warning_label(),
             total
         );
     }
@@ -494,15 +495,42 @@ fn open_file(path: &str) -> Result<File> {
 struct FastaIter<R: std::io::BufRead> {
     reader: noodles_fasta::io::Reader<R>,
     line_buf: String,
+    label: String,
+    records: usize,
+    failure: StreamFailure,
 }
 
 impl<R: std::io::BufRead> FastaIter<R> {
-    fn new(reader: noodles_fasta::io::Reader<R>) -> Self {
+    fn new(reader: noodles_fasta::io::Reader<R>, label: String, failure: StreamFailure) -> Self {
         Self {
             reader,
             line_buf: String::new(),
+            label,
+            records: 0,
+            failure,
         }
     }
+
+    /// End the stream, saying which record could not be read and why.
+    fn fail(&self, error: impl std::fmt::Display) -> Option<Value> {
+        self.failure.report(format!(
+            "{}: record {} is not valid FASTA: {error}",
+            self.label,
+            self.records + 1
+        ));
+        None
+    }
+}
+
+/// A stream of FASTA records that ends with an error, not quietly, at a record
+/// it cannot read.
+fn fasta_stream<R: std::io::BufRead + Send + 'static>(
+    label: String,
+    reader: noodles_fasta::io::Reader<R>,
+) -> Value {
+    let failure = StreamFailure::new();
+    let records = FastaIter::new(reader, label.clone(), failure.clone());
+    Value::Stream(StreamValue::with_failure(label, Box::new(records), failure))
 }
 
 impl<R: std::io::BufRead + Send> Iterator for FastaIter<R> {
@@ -515,7 +543,7 @@ impl<R: std::io::BufRead + Send> Iterator for FastaIter<R> {
         match self.reader.read_definition(&mut self.line_buf) {
             Ok(0) => return None, // EOF
             Ok(_) => {}
-            Err(_) => return None,
+            Err(error) => return self.fail(error),
         }
 
         // Parse definition to extract name and description
@@ -547,17 +575,26 @@ impl<R: std::io::BufRead + Send> Iterator for FastaIter<R> {
                     Err(error) => String::from_utf8_lossy(error.as_bytes()).into_owned(),
                 };
                 let seq_len = seq_str.len() as i64;
-                let gc = bio_core::seq_ops::gc_content(&seq_str);
+                let seq = bl_core::value::sequence_value(seq_str);
+                // A protein has no GC content.
+                let gc = match &seq {
+                    Value::Protein(_) => Value::Nil,
+                    Value::DNA(s) | Value::RNA(s) => {
+                        Value::Float(bio_core::seq_ops::gc_content(&s.data))
+                    }
+                    _ => Value::Nil,
+                };
 
                 let mut map = RecordMap::with_capacity(5);
                 map.insert("id".to_string(), Value::Str(name));
                 map.insert("description".to_string(), Value::Str(description));
-                map.insert("seq".to_string(), Value::DNA(BioSequence { data: seq_str }));
+                map.insert("seq".to_string(), seq);
                 map.insert("length".to_string(), Value::Int(seq_len));
-                map.insert("gc".to_string(), Value::Float(gc));
+                map.insert("gc".to_string(), gc);
+                self.records += 1;
                 Some(Value::Record((map).into()))
             }
-            Err(_) => None,
+            Err(error) => self.fail(error),
         }
     }
 }
@@ -566,15 +603,32 @@ impl<R: std::io::BufRead + Send> Iterator for FastaIter<R> {
 struct FastqIter<R: std::io::BufRead> {
     reader: noodles_fastq::io::Reader<R>,
     record_buf: noodles_fastq::Record,
+    label: String,
+    records: usize,
+    failure: StreamFailure,
 }
 
 impl<R: std::io::BufRead> FastqIter<R> {
-    fn new(reader: noodles_fastq::io::Reader<R>) -> Self {
+    fn new(reader: noodles_fastq::io::Reader<R>, label: String, failure: StreamFailure) -> Self {
         Self {
             reader,
             record_buf: noodles_fastq::Record::default(),
+            label,
+            records: 0,
+            failure,
         }
     }
+}
+
+/// A stream of FASTQ records that ends with an error, not quietly, at a record
+/// it cannot read: a damaged or truncated file must not read as a shorter one.
+fn fastq_stream<R: std::io::BufRead + Send + 'static>(
+    label: String,
+    reader: noodles_fastq::io::Reader<R>,
+) -> Value {
+    let failure = StreamFailure::new();
+    let records = FastqIter::new(reader, label.clone(), failure.clone());
+    Value::Stream(StreamValue::with_failure(label, Box::new(records), failure))
 }
 
 impl<R: std::io::BufRead + Send> Iterator for FastqIter<R> {
@@ -585,6 +639,18 @@ impl<R: std::io::BufRead + Send> Iterator for FastqIter<R> {
             Ok(0) => None, // EOF
             Ok(_) => {
                 let name = self.record_buf.name().to_string();
+                let (bases, scores) = (
+                    self.record_buf.sequence().len(),
+                    self.record_buf.quality_scores().len(),
+                );
+                if bases != scores {
+                    self.failure.report(format!(
+                        "{}: record {} ('{name}') has {bases} bases but {scores} quality scores",
+                        self.label,
+                        self.records + 1
+                    ));
+                    return None;
+                }
                 let description = self.record_buf.description().to_string();
                 let seq_str = String::from_utf8_lossy(self.record_buf.sequence()).to_uppercase();
                 let quality = String::from_utf8_lossy(self.record_buf.quality_scores()).to_string();
@@ -596,9 +662,17 @@ impl<R: std::io::BufRead + Send> Iterator for FastqIter<R> {
                 map.insert("seq".to_string(), Value::DNA(BioSequence { data: seq_str }));
                 map.insert("length".to_string(), Value::Int(seq_len));
                 map.insert("quality".to_string(), Value::Str(quality));
+                self.records += 1;
                 Some(Value::Record((map).into()))
             }
-            Err(_) => None,
+            Err(error) => {
+                self.failure.report(format!(
+                    "{}: record {} is not valid FASTQ: {error}",
+                    self.label,
+                    self.records + 1
+                ));
+                None
+            }
         }
     }
 }
@@ -899,7 +973,7 @@ pub(crate) fn vcf_from_reader(reader: Box<dyn std::io::Read>) -> Result<Value> {
             continue;
         }
         // Manual tab-split: avoids Vec<&str> allocation per line
-        let mut tabs = line.splitn(9, '\t');
+        let mut tabs = line.splitn(11, '\t');
         let chrom = match tabs.next() {
             Some(s) => s,
             None => continue,
@@ -933,6 +1007,10 @@ pub(crate) fn vcf_from_reader(reader: Box<dyn std::io::Read>) -> Result<Value> {
             None => continue,
         };
 
+        let genotype = match (tabs.next(), tabs.next()) {
+            (Some(format), Some(sample)) => bl_core::value::sample_genotype(format, sample),
+            _ => String::new(),
+        };
         let quality = match qual_s {
             "." => 0.0,
             s => s.parse::<f64>().unwrap_or(0.0),
@@ -956,6 +1034,7 @@ pub(crate) fn vcf_from_reader(reader: Box<dyn std::io::Read>) -> Result<Value> {
                 quality,
                 filter: intern_str(filt),
                 info,
+                genotype,
             },
         )));
     }
@@ -1372,6 +1451,12 @@ pub fn vcf_filter(path: &str, expr: &str) -> Result<Value> {
                     quality,
                     filter: fields[6].to_string(),
                     info,
+                    genotype: match (fields.get(8), fields.get(9)) {
+                        (Some(format), Some(sample)) => {
+                            bl_core::value::sample_genotype(format, sample)
+                        }
+                        _ => String::new(),
+                    },
                 },
             )));
         }
@@ -2012,7 +2097,7 @@ impl<R: std::io::BufRead + Send> Iterator for VcfIter<R> {
             if line.is_empty() || line.starts_with('#') {
                 continue;
             }
-            let mut tabs = line.splitn(9, '\t');
+            let mut tabs = line.splitn(11, '\t');
             let chrom = match tabs.next() {
                 Some(s) => s,
                 None => continue,
@@ -2046,6 +2131,10 @@ impl<R: std::io::BufRead + Send> Iterator for VcfIter<R> {
                 None => continue,
             };
 
+            let genotype = match (tabs.next(), tabs.next()) {
+                (Some(format), Some(sample)) => bl_core::value::sample_genotype(format, sample),
+                _ => String::new(),
+            };
             let quality = match qual_s {
                 "." => 0.0,
                 s => s.parse::<f64>().unwrap_or(0.0),
@@ -2073,6 +2162,7 @@ impl<R: std::io::BufRead + Send> Iterator for VcfIter<R> {
                     quality,
                     filter: filt_s,
                     info,
+                    genotype,
                 },
             )));
         }
@@ -3086,11 +3176,38 @@ pub fn write_vcf(records: &Value, path: &str) -> Result<Value> {
             None,
         )
     })?;
+    // The first sample's GT, which is all a Variant keeps of the sample
+    // columns. A file is written with a sample column only if some record
+    // has one.
+    let genotype_of = |item: &Value| -> String {
+        match item {
+            Value::Variant(variant) => variant.genotype.clone(),
+            Value::Record(map) => map
+                .get("genotype")
+                .or_else(|| map.get("gt"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string(),
+            _ => String::new(),
+        }
+    };
+    let with_samples = items.iter().any(|item| !genotype_of(item).is_empty());
     // Write minimal VCF header
     writeln!(file, "##fileformat=VCFv4.2")
         .map_err(|e| BioLangError::runtime(ErrorKind::IOError, e.to_string(), None))?;
-    writeln!(file, "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO")
+    if with_samples {
+        writeln!(
+            file,
+            "##FORMAT=<ID=GT,Number=1,Type=String,Description=\"Genotype\">"
+        )
         .map_err(|e| BioLangError::runtime(ErrorKind::IOError, e.to_string(), None))?;
+    }
+    let sample_header = if with_samples { "\tFORMAT\tSAMPLE" } else { "" };
+    writeln!(
+        file,
+        "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO{sample_header}"
+    )
+    .map_err(|e| BioLangError::runtime(ErrorKind::IOError, e.to_string(), None))?;
     let mut count = 0i64;
     for item in items {
         let (chrom, pos, id, ref_a, alt, qual, filt, info_str) = match item {
@@ -3103,19 +3220,9 @@ pub fn write_vcf(records: &Value, path: &str) -> Result<Value> {
                     alt_allele,
                     quality,
                     filter,
-                    info,
+                    ..
                 } = &**variant_;
-                let info_s = if info.is_empty() {
-                    ".".to_string()
-                } else {
-                    info.iter()
-                        .map(|(k, v)| match v {
-                            Value::Bool(true) => k.clone(),
-                            _ => format!("{k}={v}"),
-                        })
-                        .collect::<Vec<_>>()
-                        .join(";")
-                };
+                let info_s = variant_.info_text();
                 (
                     chrom.clone(),
                     format!("{pos}"),
@@ -3153,9 +3260,17 @@ pub fn write_vcf(records: &Value, path: &str) -> Result<Value> {
             }
             _ => continue,
         };
+        let sample = if with_samples {
+            match genotype_of(item) {
+                gt if gt.is_empty() => "\tGT\t.".to_string(),
+                gt => format!("\tGT\t{gt}"),
+            }
+        } else {
+            String::new()
+        };
         writeln!(
             file,
-            "{chrom}\t{pos}\t{id}\t{ref_a}\t{alt}\t{qual}\t{filt}\t{info_str}"
+            "{chrom}\t{pos}\t{id}\t{ref_a}\t{alt}\t{qual}\t{filt}\t{info_str}{sample}"
         )
         .map_err(|e| BioLangError::runtime(ErrorKind::IOError, e.to_string(), None))?;
         count += 1;

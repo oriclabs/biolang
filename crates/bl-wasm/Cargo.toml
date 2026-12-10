@@ -2,6 +2,7 @@
 name = "bl-wasm"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 
 [lib]
 crate-type = ["cdylib"]
@@ -14,7 +15,7 @@ bl-lexer = { workspace = true }
 bl-fmt = { workspace = true }
 bl-qc = { workspace = true }
 bl-parser = { workspace = true }
-bl-runtime = { path = "../bl-runtime", default-features = false }
+bl-runtime = { path = "../bl-runtime", default-features = false, features = ["excel-read", "zlib"] }
 wasm-bindgen = "0.2"
 js-sys = "0.3"
 serde = { version = "1", features = ["derive"] }

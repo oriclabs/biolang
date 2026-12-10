@@ -4,6 +4,7 @@ import test from "node:test";
 
 import {
   call,
+  floatLiteral,
   for_,
   function_,
   if_,
@@ -19,6 +20,7 @@ import {
   program,
   ref,
   return_,
+  spread,
   stringFormatted,
   stringInterp,
   stringText,
@@ -49,6 +51,26 @@ test("direct builtins generate BioLang without executing JavaScript algorithms",
   assert.equal(read_csv("data.csv").toBioLang(), 'read_csv("data.csv")');
   assert.equal(WASM_BUILTIN_NAMES.length, new Set(WASM_BUILTIN_NAMES).size);
   assert.ok(WASM_BUILTIN_NAMES.length > 800);
+});
+
+// A JavaScript number does not say whether it was written 2 or 2.0, so a
+// whole-valued Float needs floatLiteral() to stay a Float in BioLang.
+test("floatLiteral() builds a Float literal even for a whole number", () => {
+  assert.equal(literal(2).toBioLang(), "2");
+  assert.equal(floatLiteral(2).toBioLang(), "2.0");
+  assert.equal(floatLiteral(-3).toBioLang(), "-3.0");
+  assert.equal(floatLiteral(2.5).toBioLang(), "2.5");
+  assert.equal(floatLiteral(1e21).toBioLang(), "1e+21");
+  assert.equal(floatLiteral(-0).toBioLang(), "-0.0");
+  assert.throws(() => floatLiteral(Number.NaN), /finite/);
+  assert.throws(() => floatLiteral("2"), /number/);
+  // A Float can be matched as a literal pattern.
+  assert.equal(matchExpr(ref("x"), [matchArm(literalPattern(floatLiteral(2)), "two")]).toBioLang().includes("2.0 =>"), true);
+  assert.throws(() => literalPattern(ref("x")), /literalPattern/);
+});
+
+test("a spread in a list builds BioLang list spread", () => {
+  assert.equal(literal([1, spread(ref("xs")), 4]).toBioLang(), "[1, ...xs, 4]");
 });
 
 test("object expressions build readable pipelines", () => {
@@ -152,4 +174,17 @@ test("statement helpers cover ordinary program structure", () => {
     pipeline_("qc", ["sample"], return_(call("len", ref("sample")))).toBioLang(),
     /^pipeline qc\(sample\)/,
   );
+});
+
+test("a pipe used as an operand keeps its grouping", async () => {
+  const bio = await import("../dsl.js");
+  const { BioLang } = await import("../index.js");
+  // |> binds more loosely than +, so the pipe must stay one operand.
+  const joined = bio.binary("+", "> ", bio.pipe(["a", "b"], bio.callExpr("join", [" "])));
+  const bl = await BioLang.create({ network: false, onOutput: () => {} });
+  try {
+    assert.equal(bl.evalValue(bio.program(bio.expr_(joined))), "> a b");
+  } finally {
+    bl.dispose();
+  }
 });

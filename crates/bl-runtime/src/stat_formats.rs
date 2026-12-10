@@ -16,17 +16,45 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 pub fn stat_formats_builtin_list() -> Vec<(&'static str, Arity)> {
-    vec![("read_sav", Arity::Exact(1)), ("read_dta", Arity::Exact(1))]
+    vec![
+        ("read_sav", Arity::Exact(1)),
+        ("read_dta", Arity::Exact(1)),
+        ("read_pzfx", Arity::Range(1, 3)),
+        ("pzfx_tables", Arity::Exact(1)),
+        ("read_xpt", Arity::Range(1, 2)),
+        ("xpt_members", Arity::Exact(1)),
+        ("read_sas", Arity::Exact(1)),
+        ("read_mzml", Arity::Range(1, 2)),
+        ("mzml_chromatograms", Arity::Exact(1)),
+    ]
 }
 
 pub fn is_stat_formats_builtin(name: &str) -> bool {
-    matches!(name, "read_sav" | "read_dta")
+    matches!(
+        name,
+        "read_sav"
+            | "read_dta"
+            | "read_pzfx"
+            | "pzfx_tables"
+            | "read_xpt"
+            | "xpt_members"
+            | "read_sas"
+            | "read_mzml"
+            | "mzml_chromatograms"
+    )
 }
 
 pub fn call_stat_formats_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
     match name {
         "read_sav" => builtin_read_sav(args),
         "read_dta" => builtin_read_dta(args),
+        "read_pzfx" => builtin_read_pzfx(args),
+        "pzfx_tables" => builtin_pzfx_tables(args),
+        "read_xpt" => builtin_read_xpt(args),
+        "xpt_members" => builtin_xpt_members(args),
+        "read_sas" => builtin_read_sas(args),
+        "read_mzml" => builtin_read_mzml(args),
+        "mzml_chromatograms" => builtin_mzml_chromatograms(args),
         _ => Err(BioLangError::runtime(
             ErrorKind::NameError,
             format!("unknown stat format builtin '{name}'"),
@@ -52,6 +80,185 @@ fn builtin_read_sav(args: Vec<Value>) -> Result<Value> {
     Ok(Value::Table(table))
 }
 
+/// read_pzfx(path, table?, {strike}) — one table of a GraphPad Prism .pzfx
+/// file, by number (from 1, the default) or title, as R's pzfx::read_pzfx.
+fn builtin_read_pzfx(args: Vec<Value>) -> Result<Value> {
+    use crate::pzfx::{Strike, Which};
+    let func = "read_pzfx";
+    let path = require_path(&args[0], func)?;
+    let mut options = None;
+    let which = match args.get(1) {
+        None => Which::Index(1),
+        Some(Value::Int(i)) if *i >= 1 => Which::Index(*i as usize),
+        Some(Value::Str(title)) => Which::Title(title.clone()),
+        Some(Value::Record(r)) if args.len() == 2 => {
+            options = Some(r.clone());
+            Which::Index(1)
+        }
+        Some(other) => {
+            return Err(BioLangError::type_error(
+                format!("{func}(): table must be a number from 1 or a title, got {other}"),
+                None,
+            ))
+        }
+    };
+    if let Some(value) = args.get(2) {
+        match value {
+            Value::Record(r) => options = Some(r.clone()),
+            other => {
+                return Err(BioLangError::type_error(
+                    format!("{func}(): options must be Record, got {}", other.type_of()),
+                    None,
+                ))
+            }
+        }
+    }
+    let mut strike = Strike::Exclude;
+    if let Some(options) = options {
+        for (key, value) in options.iter() {
+            match (key.as_str(), value) {
+                ("strike", Value::Str(s)) if s == "exclude" => strike = Strike::Exclude,
+                ("strike", Value::Str(s)) if s == "keep" => strike = Strike::Keep,
+                ("strike", Value::Str(s)) if s == "star" => strike = Strike::Star,
+                ("strike", other) => {
+                    return Err(BioLangError::type_error(
+                        format!(
+                        "{func}(): strike must be \"exclude\", \"keep\" or \"star\", got {other}"
+                    ),
+                        None,
+                    ))
+                }
+                (other, _) => {
+                    return Err(BioLangError::type_error(
+                        format!("{func}(): unknown option '{other}' (expected: strike)"),
+                        None,
+                    ))
+                }
+            }
+        }
+    }
+    let text = crate::pzfx::decode_text(&read_file_bytes(&path, func)?);
+    Ok(Value::Table(crate::pzfx::parse_pzfx(
+        &text, &which, strike,
+    )?))
+}
+
+/// pzfx_tables(path) — the titles of a .pzfx file's tables.
+fn builtin_pzfx_tables(args: Vec<Value>) -> Result<Value> {
+    let path = require_path(&args[0], "pzfx_tables")?;
+    let text = crate::pzfx::decode_text(&read_file_bytes(&path, "pzfx_tables")?);
+    let titles = crate::pzfx::pzfx_table_titles(&text)?;
+    Ok(Value::List(
+        titles
+            .into_iter()
+            .map(Value::Str)
+            .collect::<Vec<_>>()
+            .into(),
+    ))
+}
+
+/// read_xpt(path, dataset?) — one dataset of a SAS transport file (version
+/// 5 or 8), by number (from 1, the default) or name.
+fn builtin_read_xpt(args: Vec<Value>) -> Result<Value> {
+    use crate::xport::Member;
+    let path = require_path(&args[0], "read_xpt")?;
+    let which = match args.get(1) {
+        None => Member::Index(1),
+        Some(Value::Int(i)) if *i >= 1 => Member::Index(*i as usize),
+        Some(Value::Str(name)) => Member::Name(name.clone()),
+        Some(other) => {
+            return Err(BioLangError::type_error(
+                format!("read_xpt(): dataset must be a number from 1 or a name, got {other}"),
+                None,
+            ))
+        }
+    };
+    let bytes = read_file_bytes(&path, "read_xpt")?;
+    Ok(Value::Table(crate::xport::parse_xpt_bytes(&bytes, &which)?))
+}
+
+/// read_sas(path) — a SAS dataset (.sas7bdat), compressed or not.
+fn builtin_read_sas(args: Vec<Value>) -> Result<Value> {
+    let path = require_path(&args[0], "read_sas")?;
+    let bytes = read_file_bytes(&path, "read_sas")?;
+    Ok(Value::Table(crate::sas7bdat::parse_sas7bdat_bytes(&bytes)?))
+}
+
+/// read_mzml(path, {ms_level, peaks}) — the spectra of an mzML file, one row
+/// each, with their peaks as `mz` and `intensity` lists unless `peaks: false`.
+fn builtin_read_mzml(args: Vec<Value>) -> Result<Value> {
+    let func = "read_mzml";
+    let path = require_path(&args[0], func)?;
+    let mut options = crate::mzml::SpectrumOptions {
+        ms_levels: Vec::new(),
+        peaks: true,
+    };
+    match args.get(1) {
+        None => {}
+        Some(Value::Record(r)) => {
+            for (key, value) in r.iter() {
+                match (key.as_str(), value) {
+                    ("ms_level", Value::Int(n)) => options.ms_levels = vec![*n],
+                    ("ms_level", Value::List(items)) => {
+                        for item in items.iter() {
+                            match item {
+                                Value::Int(n) => options.ms_levels.push(*n),
+                                other => {
+                                    return Err(BioLangError::type_error(
+                                        format!("{func}(): ms_level must be Int or a list of Int, got {other}"),
+                                        None,
+                                    ))
+                                }
+                            }
+                        }
+                    }
+                    ("peaks", Value::Bool(b)) => options.peaks = *b,
+                    ("ms_level", other) | ("peaks", other) => {
+                        return Err(BioLangError::type_error(
+                            format!("{func}(): {key} cannot be {other}"),
+                            None,
+                        ))
+                    }
+                    (other, _) => {
+                        return Err(BioLangError::type_error(
+                            format!(
+                                "{func}(): unknown option '{other}' (expected: ms_level, peaks)"
+                            ),
+                            None,
+                        ))
+                    }
+                }
+            }
+        }
+        Some(other) => {
+            return Err(BioLangError::type_error(
+                format!("{func}(): options must be Record, got {}", other.type_of()),
+                None,
+            ))
+        }
+    }
+    let bytes = read_file_bytes(&path, func)?;
+    Ok(Value::Table(crate::mzml::parse_mzml_spectra(
+        &bytes, options,
+    )?))
+}
+
+/// mzml_chromatograms(path) — the chromatograms of an mzML file (TIC, SRM...).
+fn builtin_mzml_chromatograms(args: Vec<Value>) -> Result<Value> {
+    let path = require_path(&args[0], "mzml_chromatograms")?;
+    let bytes = read_file_bytes(&path, "mzml_chromatograms")?;
+    Ok(Value::Table(crate::mzml::parse_mzml_chromatograms(&bytes)?))
+}
+
+/// xpt_members(path) — the names of the datasets in a SAS transport file.
+fn builtin_xpt_members(args: Vec<Value>) -> Result<Value> {
+    let path = require_path(&args[0], "xpt_members")?;
+    let names = crate::xport::xpt_member_names(&read_file_bytes(&path, "xpt_members")?)?;
+    Ok(Value::List(
+        names.into_iter().map(Value::Str).collect::<Vec<_>>().into(),
+    ))
+}
+
 fn builtin_read_dta(args: Vec<Value>) -> Result<Value> {
     let path = require_path(&args[0], "read_dta")?;
     let bytes = read_file_bytes(&path, "read_dta")?;
@@ -60,7 +267,7 @@ fn builtin_read_dta(args: Vec<Value>) -> Result<Value> {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn read_file_bytes(path: &str, func: &str) -> Result<Vec<u8>> {
+pub(crate) fn read_file_bytes(path: &str, func: &str) -> Result<Vec<u8>> {
     std::fs::read(path).map_err(|e| {
         BioLangError::runtime(
             ErrorKind::IOError,
@@ -70,13 +277,11 @@ fn read_file_bytes(path: &str, func: &str) -> Result<Vec<u8>> {
     })
 }
 
+/// The browser has no filesystem: the bytes come from the host page (see
+/// `browser_files`).
 #[cfg(target_arch = "wasm32")]
-fn read_file_bytes(path: &str, func: &str) -> Result<Vec<u8>> {
-    Err(BioLangError::runtime(
-        ErrorKind::IOError,
-        format!("{func}(): filesystem read of '{path}' is not available in WASM"),
-        None,
-    ))
+pub(crate) fn read_file_bytes(path: &str, func: &str) -> Result<Vec<u8>> {
+    crate::browser_files::read_registered(path, func)
 }
 
 // ===========================================================================
@@ -201,7 +406,7 @@ fn decode_text(bytes: &[u8]) -> String {
     }
 }
 
-fn number_to_value(x: f64) -> Value {
+pub(crate) fn number_to_value(x: f64) -> Value {
     if !x.is_finite() {
         return Value::Nil;
     }
@@ -740,7 +945,7 @@ enum SavSlotCell {
 /// 13924656000 in one file and 23390 in the other. BioLang's date functions
 /// work on ISO 8601 text, so that is what such a column becomes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Temporal {
+pub(crate) enum Temporal {
     /// Seconds since 1582-10-14, shown as a date.
     SpssDate,
     /// Seconds since 1582-10-14, shown with the time of day.
@@ -749,6 +954,10 @@ enum Temporal {
     StataDate,
     /// Milliseconds since 1960-01-01.
     StataDateTime,
+    /// Days since 1960-01-01.
+    SasDate,
+    /// Seconds since 1960-01-01.
+    SasDateTime,
 }
 
 /// 1582-10-14 and 1960-01-01, in days from 1970-01-01.
@@ -786,7 +995,10 @@ impl Temporal {
 
     /// The value as text, or `None` to leave a number that is no date alone.
     fn format(self, x: f64) -> Option<String> {
-        if !x.is_finite() {
+        // 1e15 is beyond year 9999 in every unit here (days, seconds,
+        // milliseconds) and small enough to convert to a day count without
+        // overflow.
+        if !x.is_finite() || x.abs() > 1e15 {
             return None;
         }
         // (days from 1970-01-01, milliseconds into the day)
@@ -799,7 +1011,15 @@ impl Temporal {
                     (total - day * 86_400_000.0) as i64,
                 )
             }
-            Temporal::StataDate => (x.floor() as i64 + STATA_EPOCH_DAYS, 0),
+            Temporal::StataDate | Temporal::SasDate => (x.floor() as i64 + STATA_EPOCH_DAYS, 0),
+            Temporal::SasDateTime => {
+                let total = (x * 1000.0).round();
+                let day = (total / 86_400_000.0).floor();
+                (
+                    day as i64 + STATA_EPOCH_DAYS,
+                    (total - day * 86_400_000.0) as i64,
+                )
+            }
             Temporal::StataDateTime => {
                 let total = x.round();
                 let day = (total / 86_400_000.0).floor();
@@ -815,8 +1035,8 @@ impl Temporal {
         }
         let date = format!("{year:04}-{month:02}-{day:02}");
         match self {
-            Temporal::SpssDate | Temporal::StataDate => Some(date),
-            Temporal::SpssDateTime | Temporal::StataDateTime => {
+            Temporal::SpssDate | Temporal::StataDate | Temporal::SasDate => Some(date),
+            Temporal::SpssDateTime | Temporal::StataDateTime | Temporal::SasDateTime => {
                 let seconds = millis / 1000;
                 let (h, m, sec) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
                 let fraction = millis % 1000;
@@ -851,7 +1071,7 @@ fn civil_from_days(days: i64) -> (i64, u32, u32) {
 }
 
 /// Rewrite the columns that hold dates, in place.
-fn apply_temporal(rows: &mut [Vec<Value>], temporal: &[Option<Temporal>]) {
+pub(crate) fn apply_temporal(rows: &mut [Vec<Value>], temporal: &[Option<Temporal>]) {
     if temporal.iter().all(Option::is_none) {
         return;
     }
@@ -1640,6 +1860,25 @@ fn build_dta_meta(
 mod tests {
     use super::*;
     use crate::table_ops::call_table_builtin;
+
+    /// A sentinel or damaged value in a date column is no date; converting
+    /// it to a day count must not overflow.
+    #[test]
+    fn numbers_far_outside_the_calendar_stay_numbers() {
+        let kinds = [
+            Temporal::SpssDate,
+            Temporal::SpssDateTime,
+            Temporal::StataDate,
+            Temporal::StataDateTime,
+            Temporal::SasDate,
+            Temporal::SasDateTime,
+        ];
+        for kind in kinds {
+            for x in [f64::MAX, f64::MIN, -9.2e18, 9.2e18, 1e300, -1e17] {
+                assert_eq!(kind.format(x), None, "{kind:?} {x}");
+            }
+        }
+    }
 
     /// Build a genuine binary SPSS `.sav` fixture (bytecode-compressed, with
     /// long variable names, variable labels, value labels, declared missing code 99,

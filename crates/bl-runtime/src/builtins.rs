@@ -10,6 +10,8 @@ use std::sync::{Arc, Mutex};
 thread_local! {
     static OUTPUT_BUFFER: std::cell::RefCell<Option<Arc<Mutex<String>>>> =
         const { std::cell::RefCell::new(None) };
+    /// The output sink, if any, forwards to the process's stdout.
+    static SINK_IS_STDOUT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static OUTPUT_SINK: std::cell::RefCell<Option<Arc<dyn Fn(&str) + Send + Sync>>> =
         std::cell::RefCell::new(None);
     static DISPLAY_SINK: std::cell::RefCell<Option<Arc<dyn Fn(&Value, Option<usize>) + Send + Sync>>> =
@@ -64,6 +66,12 @@ pub(crate) fn install_output(targets: OutputTargets) {
 
 /// Set a live thread-local output sink. The sink takes precedence over buffered
 /// capture and is used by structured CLI integrations to stream print output.
+/// Say whether the output sink just forwards to stdout, as the CLI's does.
+/// A table printed through such a sink to a terminal can then be styled.
+pub fn set_output_sink_is_stdout(is_stdout: bool) {
+    SINK_IS_STDOUT.with(|cell| cell.set(is_stdout));
+}
+
 pub fn set_output_sink(sink: Option<Arc<dyn Fn(&str) + Send + Sync>>) {
     OUTPUT_SINK.with(|cell| *cell.borrow_mut() = sink);
 }
@@ -469,7 +477,7 @@ pub fn builtin_registrations() -> Vec<(&'static str, Arity)> {
     // `rank` is overloaded for Matrix (one argument) and Table (two arguments).
     // Register the union arity after both modules so neither registration hides
     // the other.
-    builtins.push(("rank", Arity::Range(1, 2)));
+    builtins.push(("rank", Arity::Range(1, 3)));
     // Native BioLang also supports file-oriented FASTQ trimming in addition to
     // the two-argument Quality-value operation from the statistics module.
     #[cfg(feature = "native")]
@@ -532,7 +540,7 @@ pub(crate) fn levenshtein(a: &str, b: &str) -> usize {
 
 /// Find the most similar builtin name using Levenshtein distance.
 pub fn suggest_builtin(name: &str) -> Option<String> {
-    let max_dist = (name.len() / 3).max(2);
+    let max_dist = bl_core::hints::suggestion_limit(name);
     let mut best: Option<(String, usize)> = None;
     for builtin_name in all_builtin_names() {
         let dist = levenshtein(name, builtin_name);
@@ -541,6 +549,27 @@ pub fn suggest_builtin(name: &str) -> Option<String> {
         }
     }
     best.map(|(s, _)| s)
+}
+
+/// What `print` shows for a value. A table going straight to a terminal gets
+/// a bold header and quiet scaffolding (`bl_core::term::style_table`); to a
+/// file, a pipe or a captured notebook cell it is the plain text.
+fn format_for_display(val: &Value) -> String {
+    let text = format_for_print(val);
+    if matches!(val, Value::Table(_)) && writes_to_stdout_directly() {
+        bl_core::term::style_table(&text)
+    } else {
+        text
+    }
+}
+
+/// True when `write_output` would print to the process's stdout rather than
+/// to a sink or a capture buffer.
+fn writes_to_stdout_directly() -> bool {
+    let sink = OUTPUT_SINK.with(|cell| cell.borrow().is_some());
+    let buffer = OUTPUT_BUFFER.with(|cell| cell.borrow().is_some());
+    let forwards = SINK_IS_STDOUT.with(|cell| cell.get());
+    !buffer && (!sink || forwards)
 }
 
 /// Format a value for print/println — human-readable, unwrapped bio types, truncated long data.
@@ -611,13 +640,13 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
     crate::policy::check(name, &args)?;
     match name {
         "print" => {
-            let parts: Vec<String> = args.iter().map(format_for_print).collect();
+            let parts: Vec<String> = args.iter().map(format_for_display).collect();
             write_output(&parts.join(" "));
             observe_display(&args);
             Ok(Value::Nil)
         }
         "println" => {
-            let parts: Vec<String> = args.iter().map(format_for_print).collect();
+            let parts: Vec<String> = args.iter().map(format_for_display).collect();
             write_output(&format!("{}\n", parts.join(" ")));
             observe_display(&args);
             Ok(Value::Nil)
@@ -921,10 +950,8 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                     Value::List(items) => {
                         // List of Records -> Table
                         if let Some(Value::Record(first)) = items.first() {
-                            // Same reason as `table()` above: sorted, so the
-                            // column order does not change between runs.
-                            let mut columns: Vec<String> = first.keys().cloned().collect();
-                            columns.sort();
+                            // The first record's fields, in written order.
+                            let columns: Vec<String> = first.keys().cloned().collect();
                             let mut rows = Vec::new();
                             for item in items.iter() {
                                 if let Value::Record(map) = item {
@@ -945,6 +972,42 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                     }
                     other => Err(BioLangError::type_error(
                         format!("cannot convert {} into Table", other.type_of()),
+                        None,
+                    )),
+                },
+                // Sequences: text goes through the checking constructor, and
+                // DNA and RNA convert by transcription (T <-> U).
+                "DNA" | "dna" => match &args[0] {
+                    Value::DNA(_) => Ok(args[0].clone()),
+                    Value::RNA(s) => Ok(Value::DNA(bl_core::value::BioSequence {
+                        data: s.data.replace('U', "T").replace('u', "t"),
+                    })),
+                    Value::Str(s) => call_builtin("dna", vec![Value::Str(s.clone())]),
+                    other => Err(BioLangError::type_error(
+                        format!("cannot convert {} into DNA", other.type_of()),
+                        None,
+                    )),
+                },
+                "RNA" | "rna" => match &args[0] {
+                    Value::RNA(_) => Ok(args[0].clone()),
+                    Value::DNA(s) => Ok(Value::RNA(bl_core::value::BioSequence {
+                        data: s.data.replace('T', "U").replace('t', "u"),
+                    })),
+                    Value::Str(s) => call_builtin("rna", vec![Value::Str(s.clone())]),
+                    other => Err(BioLangError::type_error(
+                        format!("cannot convert {} into RNA", other.type_of()),
+                        None,
+                    )),
+                },
+                "Protein" | "protein" => match &args[0] {
+                    Value::Protein(_) => Ok(args[0].clone()),
+                    Value::Str(s) => call_builtin("protein", vec![Value::Str(s.clone())]),
+                    Value::DNA(_) | Value::RNA(_) => Err(BioLangError::type_error(
+                        "a nucleotide sequence becomes a protein by translation: use translate()",
+                        None,
+                    )),
+                    other => Err(BioLangError::type_error(
+                        format!("cannot convert {} into Protein", other.type_of()),
                         None,
                     )),
                 },
@@ -1112,6 +1175,14 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             }
         }
         "split" => match (&args[0], &args[1]) {
+            // An empty separator splits between characters, as in JavaScript:
+            // Rust's split would also give an empty string at each end.
+            (Value::Str(s), Value::Str(sep)) if sep.is_empty() => Ok(Value::List(
+                s.chars()
+                    .map(|c| Value::Str(c.to_string()))
+                    .collect::<Vec<_>>()
+                    .into(),
+            )),
             (Value::Str(s), Value::Str(sep)) => Ok(Value::List(
                 s.split(sep.as_str())
                     .map(|p| Value::Str(p.to_string()))
@@ -1215,7 +1286,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                 Value::Stream(s) => {
                     let mut items = Vec::with_capacity(n);
                     for _ in 0..n {
-                        match s.next() {
+                        match s.next_checked()? {
                             Some(v) => items.push(v),
                             None => break,
                         }
@@ -1269,10 +1340,11 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                         None,
                     ));
                 }
-                let items = s.collect_all();
+                let items = s.try_collect_all()?;
                 if items.len() > 1_000_000 {
                     eprintln!(
-                        "\x1b[33mWarning:\x1b[0m collect() materialized {} items into memory.",
+                        "{} collect() materialized {} items into memory.",
+                        bl_core::term::warning_label(),
                         items.len()
                     );
                     eprintln!(
@@ -1313,7 +1385,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             )),
         },
         "next" => match &args[0] {
-            Value::Stream(s) => Ok(s.next().unwrap_or(Value::Nil)),
+            Value::Stream(s) => Ok(s.next_checked()?.unwrap_or(Value::Nil)),
             other => Err(BioLangError::type_error(
                 format!("next() requires Stream, got {}", other.type_of()),
                 None,
@@ -1322,7 +1394,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         "count" => match &args[0] {
             Value::Stream(s) => {
                 let mut n = 0i64;
-                while s.next().is_some() {
+                while s.next_checked()?.is_some() {
                     n += 1;
                 }
                 Ok(Value::Int(n))
@@ -1343,7 +1415,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                 Value::Stream(s) => {
                     let mut items = Vec::with_capacity(n);
                     for _ in 0..n {
-                        match s.next() {
+                        match s.next_checked()? {
                             Some(v) => items.push(v),
                             None => break,
                         }
@@ -1392,6 +1464,8 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                     for item in items.iter() {
                         match item {
                             Value::Record(map) => recs.push(map.as_ref().clone()),
+                            // What read_vcf returns.
+                            Value::Variant(variant) => recs.push(variant.to_record()),
                             other => {
                                 return Err(BioLangError::type_error(
                                     format!(
@@ -1407,16 +1481,12 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                 }
                 // table({a: [1,2], b: [3,4]}) — Record of Lists (column-oriented, Polars-style)
                 Value::Record(map) | Value::Map(map) => {
-                    // A Record is a HashMap, so its key order varies between
-                    // runs. Taking columns straight from it made the same
-                    // `table({...})` produce a different column order every
-                    // time, and everything downstream inherited it — a violin
-                    // plot drew its groups in a random order, and two runs of
-                    // one script could not be diffed. Sort, as
-                    // `Table::from_records` already does, so the same record
-                    // always builds the same table.
-                    let mut columns: Vec<String> = map.keys().cloned().collect();
-                    columns.sort();
+                    // Columns in the order they were written, as R's
+                    // data.frame() keeps them. A RecordMap keeps insertion
+                    // order, so the same record builds the same table on every
+                    // run. (Columns were sorted by name when records were
+                    // HashMaps, whose order changed between runs.)
+                    let columns: Vec<String> = map.keys().cloned().collect();
                     if columns.is_empty() {
                         return Ok(Value::Table(Table::new(vec![], vec![])));
                     }
@@ -1443,7 +1513,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                 }
                 Value::Stream(s) => {
                     let mut recs: Vec<RecordMap> = Vec::new();
-                    while let Some(item) = s.next() {
+                    while let Some(item) = s.next_checked()? {
                         match item {
                             Value::Record(map) => recs.push(map.as_ref().clone()),
                             other => {
@@ -1458,7 +1528,8 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                         }
                         if recs.len() > 1_000_000 {
                             eprintln!(
-                                "\x1b[33mWarning:\x1b[0m table() materialized {} records from stream.",
+                                "{} table() materialized {} records from stream.",
+                                bl_core::term::warning_label(),
                                 recs.len()
                             );
                             eprintln!("  Tip: Use head(n) before table() to limit memory usage.");
@@ -1784,6 +1855,49 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             Ok(Value::List((result).into()))
         }
         "chunk" => {
+            // A sequence splits into pieces of the same kind (codons from DNA),
+            // the last one short when the length is not a multiple of size.
+            let pieces = |text: &str| -> Result<Vec<String>> {
+                let size = require_int(&args[1], "chunk")?;
+                if size <= 0 {
+                    return Err(BioLangError::runtime(
+                        ErrorKind::TypeError,
+                        "chunk() size must be > 0",
+                        None,
+                    ));
+                }
+                let chars: Vec<char> = text.chars().collect();
+                Ok(chars
+                    .chunks(size as usize)
+                    .map(|c| c.iter().collect())
+                    .collect())
+            };
+            let sequence = |data: String| bl_core::value::BioSequence { data };
+            let split: Option<Vec<Value>> = match &args[0] {
+                Value::DNA(s) => Some(
+                    pieces(&s.data)?
+                        .into_iter()
+                        .map(|p| Value::DNA(sequence(p)))
+                        .collect(),
+                ),
+                Value::RNA(s) => Some(
+                    pieces(&s.data)?
+                        .into_iter()
+                        .map(|p| Value::RNA(sequence(p)))
+                        .collect(),
+                ),
+                Value::Protein(s) => Some(
+                    pieces(&s.data)?
+                        .into_iter()
+                        .map(|p| Value::Protein(sequence(p)))
+                        .collect(),
+                ),
+                Value::Str(s) => Some(pieces(s)?.into_iter().map(Value::Str).collect()),
+                _ => None,
+            };
+            if let Some(split) = split {
+                return Ok(Value::List(split.into()));
+            }
             let owned;
             let items = match &args[0] {
                 Value::List(l) => l,
@@ -1793,7 +1907,10 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                 }
                 other => {
                     return Err(BioLangError::type_error(
-                        format!("chunk() requires List or Table, got {}", other.type_of()),
+                        format!(
+                            "chunk() requires a List, Table, sequence or Str, got {}",
+                            other.type_of()
+                        ),
                         None,
                     ))
                 }
@@ -1821,7 +1938,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                     Ok(Value::Record((t.row_to_record(0)).into()))
                 }
             }
-            Value::Stream(s) => Ok(s.next().unwrap_or(Value::Nil)),
+            Value::Stream(s) => Ok(s.next_checked()?.unwrap_or(Value::Nil)),
             other => Err(BioLangError::type_error(
                 format!(
                     "first() requires List, Table, or Stream, got {}",
@@ -1841,7 +1958,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             }
             Value::Stream(s) => {
                 let mut last_val = Value::Nil;
-                while let Some(v) = s.next() {
+                while let Some(v) = s.next_checked()? {
                     last_val = v;
                 }
                 Ok(last_val)
@@ -1938,11 +2055,12 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                 Value::Table(t) => (table_to_records(&t)).into(),
                 Value::Stream(s) => {
                     let mut v = Vec::new();
-                    while let Some(item) = s.next() {
+                    while let Some(item) = s.next_checked()? {
                         v.push(item);
                         if v.len() == 1_000_001 {
                             eprintln!(
-                                "\x1b[33mWarning:\x1b[0m frequencies() is consuming a large stream into memory."
+                                "{} frequencies() is consuming a large stream into memory.",
+                                bl_core::term::warning_label()
                             );
                             eprintln!(
                                 "  Tip: Use head(n) before frequencies() to limit memory usage."
@@ -2139,7 +2257,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         },
         "rank" => match (args.first(), args.len()) {
             (Some(Value::Matrix(_)), 1) => crate::matrix::call_matrix_builtin("rank", args),
-            (Some(Value::Table(_)), 2) => crate::table_ops::call_table_builtin("rank", args),
+            (Some(Value::Table(_)), 2 | 3) => crate::table_ops::call_table_builtin("rank", args),
             (Some(Value::Matrix(_)), _) => Err(BioLangError::runtime(
                 ErrorKind::ArityError,
                 "rank(Matrix) expects one argument",
@@ -2147,7 +2265,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             )),
             (Some(Value::Table(_)), _) => Err(BioLangError::runtime(
                 ErrorKind::ArityError,
-                "rank(Table, column) expects two arguments",
+                "rank(Table, column, {by}?) expects two or three arguments",
                 None,
             )),
             _ => Err(BioLangError::type_error(
@@ -2775,6 +2893,7 @@ fn builtin_variant(args: Vec<Value>) -> Result<Value> {
                 quality: 0.0,
                 filter: String::new(),
                 info: RecordMap::new(),
+                genotype: String::new(),
             },
         )));
     }
@@ -2806,6 +2925,10 @@ fn builtin_variant(args: Vec<Value>) -> Result<Value> {
                     quality: get_float(map, "quality"),
                     filter: get_str(map, "filter"),
                     info: (info).as_ref().clone(),
+                    genotype: match get_str(map, "genotype") {
+                        gt if gt.is_empty() => get_str(map, "gt"),
+                        gt => gt,
+                    },
                 },
             )))
         }
@@ -3191,7 +3314,11 @@ fn require_int(val: &Value, func: &str) -> Result<i64> {
     match val {
         Value::Int(n) => Ok(*n),
         other => Err(BioLangError::type_error(
-            format!("{func}() requires Int, got {}", other.type_of()),
+            format!(
+                "{func}() requires Int, got {}{}",
+                other.type_of(),
+                other.int_hint()
+            ),
             None,
         )),
     }
@@ -4128,38 +4255,18 @@ fn builtin_variant_predicate(args: &[Value], op: &str) -> Result<Value> {
                 && !bl_core::bio_core::vcf_ops::is_transition(ref_allele, first_alt)
         }
         "is_multiallelic" => alt_allele.contains(','),
-        "is_het" | "is_hom_ref" | "is_hom_alt" => {
-            // Genotype queries need the full Value
-            if let Value::Variant(variant_) = &args[0] {
-                let bl_core::value::VariantValue { info, .. } = &**variant_;
-                // Try to extract GT from info field
-                let gt_str = info.get("GT").or_else(|| info.get("gt"));
-                match gt_str {
-                    Some(Value::Str(gt)) => {
-                        let sep = if gt.contains('|') { '|' } else { '/' };
-                        let alleles: Vec<Option<u8>> = gt
-                            .split(sep)
-                            .map(|a| if a == "." { None } else { a.parse().ok() })
-                            .collect();
-                        match op {
-                            "is_het" => {
-                                let vals: Vec<u8> = alleles.iter().filter_map(|a| *a).collect();
-                                vals.len() >= 2 && vals.windows(2).any(|w| w[0] != w[1])
-                            }
-                            "is_hom_ref" => alleles.iter().all(|a| *a == Some(0)),
-                            "is_hom_alt" => {
-                                let vals: Vec<u8> = alleles.iter().filter_map(|a| *a).collect();
-                                vals.len() >= 2 && vals[0] > 0 && vals.iter().all(|&a| a == vals[0])
-                            }
-                            _ => false,
-                        }
-                    }
-                    _ => false,
-                }
-            } else {
-                false
+        "is_het" | "is_hom_ref" | "is_hom_alt" => match &args[0] {
+            Value::Variant(variant) => {
+                use bl_core::value::Zygosity;
+                let want = match op {
+                    "is_het" => Zygosity::Het,
+                    "is_hom_ref" => Zygosity::HomRef,
+                    _ => Zygosity::HomAlt,
+                };
+                variant.zygosity() == Some(want)
             }
-        }
+            _ => false,
+        },
         _ => false,
     };
     Ok(Value::Bool(result))
@@ -4230,41 +4337,62 @@ fn builtin_tstv_ratio(args: &[Value]) -> Result<Value> {
 }
 
 fn builtin_het_hom_ratio(args: &[Value]) -> Result<Value> {
-    let items = match &args[0] {
-        Value::List(items) => items,
+    use bl_core::value::{zygosity, Zygosity};
+    let zygosities: Vec<Option<Zygosity>> = match &args[0] {
+        Value::List(items) => items
+            .iter()
+            .map(|item| match item {
+                Value::Variant(variant) => variant.zygosity(),
+                _ => None,
+            })
+            .collect(),
+        // A table from to_table(read_vcf(...)) has a genotype column; one
+        // read as plain text has FORMAT followed by the sample columns.
+        Value::Table(t) => {
+            let text = |v: &Value| v.as_str().unwrap_or("").to_string();
+            if let Some(gt) = t.col_index("genotype").or_else(|| t.col_index("gt")) {
+                t.rows.iter().map(|row| zygosity(&text(&row[gt]))).collect()
+            } else if let Some(format) = t.col_index("format").or_else(|| t.col_index("FORMAT")) {
+                if format + 1 >= t.columns.len() {
+                    return Err(BioLangError::type_error(
+                        "het_hom_ratio(): the table has a FORMAT column but no sample column after it",
+                        None,
+                    ));
+                }
+                t.rows
+                    .iter()
+                    .map(|row| {
+                        zygosity(&bl_core::value::sample_genotype(
+                            &text(&row[format]),
+                            &text(&row[format + 1]),
+                        ))
+                    })
+                    .collect()
+            } else {
+                return Err(BioLangError::type_error(
+                    "het_hom_ratio(): the table needs a genotype column, or FORMAT and a sample column",
+                    None,
+                ));
+            }
+        }
         other => {
             return Err(BioLangError::type_error(
                 format!(
-                    "het_hom_ratio() requires List of Variants, got {}",
+                    "het_hom_ratio() requires a List of Variants or a Table, got {}",
                     other.type_of()
                 ),
                 None,
             ))
         }
     };
-    let mut het = 0u64;
-    let mut hom = 0u64;
-    for item in items.iter() {
-        if let Value::Variant(variant_) = item {
-            let bl_core::value::VariantValue { info, .. } = &**variant_;
-            let gt_str = info.get("GT").or_else(|| info.get("gt"));
-            if let Some(Value::Str(gt)) = gt_str {
-                let sep = if gt.contains('|') { '|' } else { '/' };
-                let alleles: Vec<Option<u8>> = gt
-                    .split(sep)
-                    .map(|a| if a == "." { None } else { a.parse().ok() })
-                    .collect();
-                let vals: Vec<u8> = alleles.iter().filter_map(|a| *a).collect();
-                if vals.len() >= 2 {
-                    if vals.windows(2).any(|w| w[0] != w[1]) {
-                        het += 1;
-                    } else if vals[0] > 0 {
-                        hom += 1;
-                    }
-                }
-            }
-        }
-    }
+    let het = zygosities
+        .iter()
+        .filter(|z| **z == Some(Zygosity::Het))
+        .count();
+    let hom = zygosities
+        .iter()
+        .filter(|z| **z == Some(Zygosity::HomAlt))
+        .count();
     let ratio = if hom > 0 {
         het as f64 / hom as f64
     } else {
@@ -4995,6 +5123,24 @@ fn extract_seq_str(val: &Value) -> Option<String> {
     }
 }
 
+/// kmer_count counts nucleotide k-mers. Text with a letter that is no
+/// nucleotide code, such as a protein's E, F, I, L, P or Q, is an error: each
+/// such letter broke the window it was in, so a protein gave an empty table.
+/// N and the other ambiguity codes, and gaps, are nucleotide text and still
+/// only break windows.
+fn check_nucleotide_text(seq: &str) -> Result<()> {
+    let is_code = |c: &char| "ACGTUNRYSWKMBDHV-.".contains(c.to_ascii_uppercase());
+    match seq.chars().find(|c| !is_code(c)) {
+        None => Ok(()),
+        Some(c) => Err(BioLangError::type_error(
+            format!(
+                "kmer_count() counts DNA or RNA k-mers, and the sequence has '{c}', which is not a nucleotide code; a protein's k-mers are not counted"
+            ),
+            None,
+        )),
+    }
+}
+
 fn builtin_kmer_count(args: Vec<Value>) -> Result<Value> {
     use bl_core::bio_core::Kmer;
     let k = match &args[1] {
@@ -5022,15 +5168,19 @@ fn builtin_kmer_count(args: Vec<Value>) -> Result<Value> {
         let mut fast_counts: rustc_hash::FxHashMap<u64, i64> = rustc_hash::FxHashMap::default();
         let mut seq_count = 0usize;
         loop {
-            let item = match stream.next() {
+            let item = match stream.next_checked()? {
                 Some(v) => v,
                 None => break,
             };
             if let Some(seq) = extract_seq_str(&item) {
+                check_nucleotide_text(&seq)?;
                 Kmer::count_into(&seq, k, &mut fast_counts);
             }
             seq_count += 1;
-            if seq_count >= 1000 && seq_count.is_multiple_of(10000) {
+            if seq_count >= 1000
+                && seq_count.is_multiple_of(10000)
+                && bl_core::term::live_progress()
+            {
                 eprint!(
                     "\r\x1b[2Kkmer_count: {} sequences, {} unique k-mers...",
                     seq_count,
@@ -5038,7 +5188,7 @@ fn builtin_kmer_count(args: Vec<Value>) -> Result<Value> {
                 );
             }
         }
-        if seq_count >= 1000 {
+        if seq_count >= 1000 && bl_core::term::live_progress() {
             eprint!("\r\x1b[2K");
         }
         return fast_counts_to_value(fast_counts, k, top_n);
@@ -5113,9 +5263,13 @@ fn builtin_kmer_count(args: Vec<Value>) -> Result<Value> {
         }
     };
 
+    for seq in &seqs {
+        check_nucleotide_text(seq)?;
+    }
+
     // Fast path: count directly into FxHashMap<u64, i64> (no String allocation per kmer)
     let total = seqs.len();
-    let show_progress = total >= 1000;
+    let show_progress = total >= 1000 && bl_core::term::live_progress();
     let mut fast_counts: rustc_hash::FxHashMap<u64, i64> = rustc_hash::FxHashMap::default();
     for (i, seq) in seqs.iter().enumerate() {
         if show_progress && (i % 10000 == 0 || i == total - 1) {
@@ -5154,7 +5308,7 @@ fn builtin_kmer_distinct(args: Vec<Value>) -> Result<Value> {
         let mut fast_counts: rustc_hash::FxHashMap<u64, i64> = rustc_hash::FxHashMap::default();
         let mut seq_count = 0usize;
         loop {
-            let item = match stream.next() {
+            let item = match stream.next_checked()? {
                 Some(v) => v,
                 None => break,
             };
@@ -5162,7 +5316,10 @@ fn builtin_kmer_distinct(args: Vec<Value>) -> Result<Value> {
                 Kmer::count_into(&seq, k, &mut fast_counts);
             }
             seq_count += 1;
-            if seq_count >= 1000 && seq_count.is_multiple_of(10000) {
+            if seq_count >= 1000
+                && seq_count.is_multiple_of(10000)
+                && bl_core::term::live_progress()
+            {
                 eprint!(
                     "\r\x1b[2Kkmer_distinct: {} sequences, {} unique k-mers...",
                     seq_count,
@@ -5170,7 +5327,7 @@ fn builtin_kmer_distinct(args: Vec<Value>) -> Result<Value> {
                 );
             }
         }
-        if seq_count >= 1000 {
+        if seq_count >= 1000 && bl_core::term::live_progress() {
             eprint!("\r\x1b[2K");
         }
         return Ok(Value::Int(fast_counts.len() as i64));
@@ -5228,7 +5385,7 @@ fn builtin_kmer_distinct(args: Vec<Value>) -> Result<Value> {
     };
 
     let total = seqs.len();
-    let show_progress = total >= 1000;
+    let show_progress = total >= 1000 && bl_core::term::live_progress();
     let mut fast_counts: rustc_hash::FxHashMap<u64, i64> = rustc_hash::FxHashMap::default();
     for (i, seq) in seqs.iter().enumerate() {
         if show_progress && (i % 10000 == 0 || i == total - 1) {
@@ -5262,7 +5419,16 @@ fn fast_counts_to_value<S: std::hash::BuildHasher>(
     const STREAM_THRESHOLD: usize = 50_000;
     if limit >= counts.len() && counts.len() > STREAM_THRESHOLD {
         let n = counts.len();
-        eprintln!("\x1b[2m  {} unique k-mers → streaming result (use head(n) or collect to materialize)\x1b[0m", n);
+        eprintln!(
+            "{}",
+            bl_core::term::err(
+                bl_core::term::DIM,
+                &format!(
+                    "  {} unique k-mers → streaming result (use head(n) or collect to materialize)",
+                    n
+                )
+            )
+        );
         let heap: std::collections::BinaryHeap<(i64, u64)> =
             counts.into_iter().map(|(enc, c)| (c, enc)).collect();
         // Lazy iterator: pops from max-heap one at a time
@@ -5443,6 +5609,7 @@ fn builtin_stream_chunks(args: Vec<Value>) -> Result<Value> {
         ));
     }
 
+    let source = stream.clone();
     let inner = Arc::new(Mutex::new(stream));
     let chunk_iter = std::iter::from_fn(move || {
         let s = inner.lock().unwrap();
@@ -5460,10 +5627,7 @@ fn builtin_stream_chunks(args: Vec<Value>) -> Result<Value> {
         }
     });
 
-    Ok(Value::Stream(StreamValue::new(
-        "chunks",
-        Box::new(chunk_iter),
-    )))
+    Ok(Value::Stream(source.derive("chunks", Box::new(chunk_iter))))
 }
 
 fn builtin_stream_take(args: Vec<Value>) -> Result<Value> {
@@ -5483,7 +5647,7 @@ fn builtin_stream_take(args: Vec<Value>) -> Result<Value> {
     let n = require_int(&args[1], "stream_take")? as usize;
     let mut result = Vec::with_capacity(n);
     for _ in 0..n {
-        match stream.next() {
+        match stream.next_checked()? {
             Some(v) => result.push(v),
             None => break,
         }
@@ -5508,14 +5672,15 @@ fn builtin_stream_skip(args: Vec<Value>) -> Result<Value> {
     let n = require_int(&args[1], "stream_skip")? as usize;
     // Skip n items
     for _ in 0..n {
-        if stream.next().is_none() {
+        if stream.next_checked()?.is_none() {
             break;
         }
     }
     // Return remaining as stream
+    let source = stream.clone();
     let inner = Arc::new(Mutex::new(stream));
     let rest_iter = std::iter::from_fn(move || inner.lock().unwrap().next());
-    Ok(Value::Stream(StreamValue::new("skip", Box::new(rest_iter))))
+    Ok(Value::Stream(source.derive("skip", Box::new(rest_iter))))
 }
 
 fn builtin_memory_usage() -> Result<Value> {
@@ -6059,6 +6224,18 @@ pub(crate) fn modules() -> Vec<Module> {
             call: crate::stat_formats::call_stat_formats_builtin,
         },
         Module {
+            name: "h5ad",
+            list: crate::h5ad::h5ad_builtin_list,
+            claims: crate::h5ad::is_h5ad_builtin,
+            call: crate::h5ad::call_h5ad_builtin,
+        },
+        Module {
+            name: "mixed",
+            list: crate::mixed::mixed_builtin_list,
+            claims: crate::mixed::is_mixed_builtin,
+            call: crate::mixed::call_mixed_builtin,
+        },
+        Module {
             name: "csv",
             list: crate::csv::csv_builtin_list,
             claims: crate::csv::is_csv_builtin,
@@ -6266,6 +6443,18 @@ pub(crate) fn modules() -> Vec<Module> {
             list: crate::epi::epi_builtin_list,
             claims: crate::epi::is_epi_builtin,
             call: crate::epi::call_epi_builtin,
+        },
+        Module {
+            name: "medcode",
+            list: crate::medcode::medcode_builtin_list,
+            claims: crate::medcode::is_medcode_builtin,
+            call: crate::medcode::call_medcode_builtin,
+        },
+        Module {
+            name: "dose_response",
+            list: crate::dose_response::dose_response_builtin_list,
+            claims: crate::dose_response::is_dose_response_builtin,
+            call: crate::dose_response::call_dose_response_builtin,
         },
         Module {
             name: "statistics",

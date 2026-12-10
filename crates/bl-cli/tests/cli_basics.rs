@@ -437,3 +437,189 @@ fn a_table_that_is_not_intervals_is_refused_without_a_warning_first() {
     assert_ne!(output.status.code(), Some(0), "{errors}");
     assert!(!errors.contains("Warning"), "{errors}");
 }
+
+#[test]
+fn check_fails_on_a_misspelled_name_before_anything_runs() {
+    let directory = tempfile::tempdir().unwrap();
+    fs::write(
+        directory.path().join("typo.bl"),
+        "let reads = [1, 2]\nwrite_text(\"ran.txt\", \"yes\")\nprintln(lenn(reads))\n",
+    )
+    .unwrap();
+
+    let output = bl(directory.path())
+        .args(["check", "typo.bl"])
+        .output()
+        .unwrap();
+
+    let shown = text(&output);
+    assert_eq!(output.status.code(), Some(1), "{shown}");
+    assert!(
+        shown.contains("'lenn' is not defined; did you mean 'len'?"),
+        "{shown}"
+    );
+    assert!(shown.contains("at line 3, column 9"), "{shown}");
+    assert!(
+        !directory.path().join("ran.txt").exists(),
+        "check ran the script"
+    );
+}
+
+#[test]
+fn check_knows_the_names_a_module_beside_the_script_exports() {
+    let directory = tempfile::tempdir().unwrap();
+    fs::write(
+        directory.path().join("helpers.bl"),
+        "fn tidy(x) { x }\nlet LIMIT = 3\n",
+    )
+    .unwrap();
+    fs::write(
+        directory.path().join("main.bl"),
+        "import \"helpers\"\nprintln(tidy(LIMIT))\nprintln(tidyy(1))\n",
+    )
+    .unwrap();
+
+    let output = bl(directory.path())
+        .args(["check", "main.bl"])
+        .output()
+        .unwrap();
+
+    let shown = text(&output);
+    assert_eq!(output.status.code(), Some(1), "{shown}");
+    assert!(
+        shown.contains("'tidyy' is not defined; did you mean 'tidy'?"),
+        "{shown}"
+    );
+    assert!(!shown.contains("'LIMIT'"), "{shown}");
+}
+
+#[test]
+fn run_warns_about_a_misspelled_name_before_it_starts() {
+    let directory = tempfile::tempdir().unwrap();
+    fs::write(
+        directory.path().join("late.bl"),
+        "println(\"step one\")\nprintln(cuont)\n",
+    )
+    .unwrap();
+
+    let output = bl(directory.path())
+        .args(["run", "late.bl"])
+        .output()
+        .unwrap();
+
+    let errors = String::from_utf8_lossy(&output.stderr);
+    let warning = errors
+        .find("warning: line 2: 'cuont' is not defined")
+        .unwrap_or_else(|| panic!("no warning: {}", text(&output)));
+    let failure = errors
+        .find("NameError")
+        .unwrap_or_else(|| panic!("the run did not fail: {}", text(&output)));
+    assert!(warning < failure, "{}", text(&output));
+    // A warning, not a refusal: the script still ran up to the mistake.
+    assert!(String::from_utf8_lossy(&output.stdout).contains("step one"));
+}
+
+fn has_escape(output: &Output) -> bool {
+    text(output).contains('\u{1b}')
+}
+
+#[test]
+fn piped_output_carries_no_colour_codes() {
+    let directory = tempfile::tempdir().unwrap();
+    fs::write(
+        directory.path().join("ok.bl"),
+        "let x = [1, 2]\nprintln(len(x))\n",
+    )
+    .unwrap();
+    fs::write(
+        directory.path().join("ok_test.bl"),
+        "fn test_one() { assert 1 == 1 }\nfn test_two() { assert 1 == 2 }\n",
+    )
+    .unwrap();
+
+    let run = bl(directory.path())
+        .env_remove("FORCE_COLOR")
+        .args(["run", "ok.bl"])
+        .output()
+        .unwrap();
+    assert!(!has_escape(&run), "{:?}", text(&run));
+    let test = bl(directory.path())
+        .env_remove("FORCE_COLOR")
+        .args(["test", "ok_test.bl"])
+        .output()
+        .unwrap();
+    assert!(!has_escape(&test), "{:?}", text(&test));
+    assert!(text(&test).contains("FAIL"), "{}", text(&test));
+}
+
+#[test]
+fn colour_can_be_forced_and_refused() {
+    let directory = tempfile::tempdir().unwrap();
+    fs::write(directory.path().join("ok.bl"), "println(1)\n").unwrap();
+
+    let always = bl(directory.path())
+        .args(["--color", "always", "run", "ok.bl"])
+        .output()
+        .unwrap();
+    assert!(has_escape(&always), "{:?}", text(&always));
+    let forced = bl(directory.path())
+        .env("FORCE_COLOR", "1")
+        .args(["run", "ok.bl"])
+        .output()
+        .unwrap();
+    assert!(has_escape(&forced), "{:?}", text(&forced));
+    let never = bl(directory.path())
+        .env("FORCE_COLOR", "1")
+        .args(["--color", "never", "run", "ok.bl"])
+        .output()
+        .unwrap();
+    assert!(!has_escape(&never), "{:?}", text(&never));
+    // What the script itself prints is data: never coloured.
+    assert!(
+        String::from_utf8_lossy(&always.stdout).trim() == "1",
+        "{:?}",
+        text(&always)
+    );
+}
+
+#[test]
+fn a_printed_table_is_styled_only_when_colour_is_on() {
+    let directory = tempfile::tempdir().unwrap();
+    fs::write(
+        directory.path().join("t.bl"),
+        "println(table({gene: [\"TP53\", \"BRCA1\"], score: [1.5, nil]}))\nprintln(\"plain\")\n",
+    )
+    .unwrap();
+    let piped = bl(directory.path())
+        .env_remove("FORCE_COLOR")
+        .args(["run", "t.bl"])
+        .output()
+        .unwrap();
+    let plain = String::from_utf8_lossy(&piped.stdout).to_string();
+    assert!(!plain.contains('\u{1b}'), "{plain:?}");
+    let always = bl(directory.path())
+        .args(["--color", "always", "run", "t.bl"])
+        .output()
+        .unwrap();
+    let styled = String::from_utf8_lossy(&always.stdout).to_string();
+    assert!(styled.contains("\u{1b}[1m gene"), "{styled:?}");
+    // A string the script prints is its own data and stays plain.
+    assert!(
+        styled.ends_with("\nplain\n") || styled.ends_with("\r\nplain\r\n"),
+        "{styled:?}"
+    );
+}
+
+#[test]
+fn an_error_inside_an_f_string_points_at_its_own_line() {
+    let directory = tempfile::tempdir().unwrap();
+    fs::write(
+        directory.path().join("f.bl"),
+        "let a = 1\nlet s = \"x\"\nprintln(f\"value: {s.message}\")\n",
+    )
+    .unwrap();
+    let output = bl(directory.path()).args(["run", "f.bl"]).output().unwrap();
+    let all = text(&output);
+    assert!(all.contains("at line 3, column 19"), "{all}");
+    assert!(all.contains("| println(f\"value: {s.message}\")"), "{all}");
+}
