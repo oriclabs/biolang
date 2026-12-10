@@ -12,7 +12,9 @@ LIBDIR = $(TARGET_DIR)/$(TARGET)/$(PROFILE_DIR)
 STATLIB = $(LIBDIR)/libbiolang.a
 # -lstdc++: the engine includes a C++ library (Annoy, for nearest neighbours).
 # The archive by its full path: bl-ffi's library is also named biolang.
-PKG_LIBS = $(STATLIB) -lstdc++ -lws2_32 -ladvapi32 -luserenv -lbcrypt -lntdll -lole32 -lshell32 -lcrypt32 -lsecur32 -lncrypt -loleaut32 -luuid
+# -lsynchronization: Rust's standard library waits on locks with
+# WaitOnAddress and WakeByAddress*, which are in that Windows library.
+PKG_LIBS = $(STATLIB) -lstdc++ -lsynchronization -lws2_32 -ladvapi32 -luserenv -lbcrypt -lntdll -lole32 -lshell32 -lcrypt32 -lsecur32 -lncrypt -loleaut32 -luuid
 
 # A source package made by scripts/build-r-package.mjs carries its
 # crates.io dependencies in rust/vendor.tar.xz: build from those, offline.
