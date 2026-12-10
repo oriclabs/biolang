@@ -56,7 +56,6 @@ pub struct RunRecorder {
     inputs: Vec<Artifact>,
     declared_outputs: Vec<PathBuf>,
     options: RunOptions,
-    compute_backend: String,
     working_directory: String,
     package_manifest: Option<Artifact>,
     provenance_start: usize,
@@ -71,7 +70,6 @@ impl RunRecorder {
         inputs: &[PathBuf],
         outputs: &[PathBuf],
         options: RunOptions,
-        compute_backend: String,
     ) -> Self {
         let working_directory = std::env::current_dir().unwrap_or_default();
         let script_artifact = inspect_artifact(script);
@@ -118,7 +116,6 @@ impl RunRecorder {
             inputs: input_artifacts,
             declared_outputs: outputs.to_vec(),
             options,
-            compute_backend,
             working_directory: slash_path(&working_directory),
             package_manifest,
             provenance_start,
@@ -232,7 +229,8 @@ impl RunRecorder {
             "parameters": self.options.parameters,
             "options": self.options,
             "compute": {
-                "backend": self.compute_backend,
+                // Read at the end, so it names the GPU if the run used one.
+                "backend": bl_runtime::gpu::current_summary(),
                 "gpuPolicy": std::env::var("BIOLANG_GPU").unwrap_or_else(|_| "auto".to_string()),
                 "backendDecisions": decisions,
             },

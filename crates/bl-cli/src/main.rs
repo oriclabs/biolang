@@ -1262,7 +1262,9 @@ fn run_file(
     if let Some(seed) = seed {
         bl_runtime::stats::set_random_seed(seed);
     }
-    let compute_backend = bl_runtime::gpu::execution_summary();
+    // Said without starting a GPU: most scripts never use one, and looking
+    // for one takes about half a second. The run record reports what ran.
+    let compute_backend = bl_runtime::gpu::planned_summary();
     let run_options = run_manifest::RunOptions {
         verbose,
         events: structured_events,
@@ -1272,14 +1274,7 @@ fn run_file(
         plot_mode: std::env::var("BIOLANG_PLOT").unwrap_or_else(|_| "auto".to_string()),
     };
     let recorder = record_path.map(|destination| {
-        run_manifest::RunRecorder::new(
-            destination,
-            Path::new(path),
-            &inputs,
-            &outputs,
-            run_options,
-            compute_backend.clone(),
-        )
+        run_manifest::RunRecorder::new(destination, Path::new(path), &inputs, &outputs, run_options)
     });
     if let Some(error) = recorder
         .as_ref()

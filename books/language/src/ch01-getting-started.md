@@ -83,11 +83,16 @@ replaces the current `bl` executable.
 BioLang also checks for updates automatically in the background when you run
 `bl run` or `bl repl`. If a newer version is available, a one-line notice
 appears on stderr. This check runs at most once per 24 hours and never blocks
-startup. Disable it with:
+startup. It asks biolang.dev, sending only the `bl` version, operating system,
+processor type and whether it runs on a CI service, which are counted and kept
+as daily totals; nothing identifies you. Set `DO_NOT_TRACK=1` to ask GitHub
+instead, or disable the check with:
 
 ```bash
 export BIOLANG_NO_UPDATE_CHECK=1
 ```
+
+See the [privacy policy](https://biolang.dev/privacy.html#bl) for details.
 
 ## The REPL
 

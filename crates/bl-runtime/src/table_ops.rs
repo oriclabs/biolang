@@ -1456,52 +1456,6 @@ fn builtin_from_records(args: Vec<Value>) -> Result<Value> {
 
 // ── table({col1: [...], col2: [...]}) → Table ──────────────────────
 
-fn builtin_table(args: Vec<Value>) -> Result<Value> {
-    let map = match &args[0] {
-        Value::Record(m) | Value::Map(m) => m,
-        other => {
-            return Err(BioLangError::type_error(
-                format!("table() requires Record, got {}", other.type_of()),
-                None,
-            ))
-        }
-    };
-    let columns: Vec<String> = map.keys().cloned().collect();
-    if columns.is_empty() {
-        return Ok(Value::Table(Table::new(vec![], vec![])));
-    }
-    // Get column lengths
-    let first_col = match map.values().next() {
-        Some(Value::List(items)) => items,
-        _ => {
-            return Err(BioLangError::type_error(
-                "table() column values must be Lists",
-                None,
-            ))
-        }
-    };
-    let n = first_col.len();
-    let col_data: Vec<&Vec<Value>> = columns
-        .iter()
-        .map(|c| match map.get(c).unwrap() {
-            Value::List(items) => Ok(items.as_ref()),
-            _ => Err(BioLangError::type_error(
-                "table() column values must be Lists",
-                None,
-            )),
-        })
-        .collect::<Result<Vec<_>>>()?;
-    let mut rows = Vec::with_capacity(n);
-    for i in 0..n {
-        let row: Vec<Value> = col_data
-            .iter()
-            .map(|col| col.get(i).cloned().unwrap_or(Value::Nil))
-            .collect();
-        rows.push(row);
-    }
-    Ok(Value::Table(Table::new(columns, rows)))
-}
-
 // ── head(table, n?) / tail(table, n?) ───────────────────────────────
 
 fn builtin_head(args: Vec<Value>) -> Result<Value> {

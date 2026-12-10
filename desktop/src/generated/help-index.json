@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "counts": {
     "language": 31,
-    "builtin": 1265,
+    "builtin": 1235,
     "tutorial": 0,
     "example": 392
   },
@@ -25,7 +25,7 @@
       "category": "Getting Started",
       "collection": "BioLang Language Guide",
       "summary": "Chapter 1: Getting Started",
-      "body": "# Chapter 1: Getting Started\n\nBioLang is a pipe-first domain-specific language built for bioinformatics workflows.\nThis chapter walks you through installation, the interactive REPL, running scripts,\nand writing your first real analysis.\n\n## Installation\n\nThe quickest route needs nothing installed beforehand — not even Rust.\n\n### Linux and macOS\n\n```bash\ncurl -fsSL https://biolang.dev/install.sh | sh\n```\n\n### Windows\n\n```powershell\niwr -useb https://biolang.dev/install.ps1 | iex\n```\n\nEither one works out your platform and architecture, downloads that build from\nthe latest GitHub release, checks it against the `checksums.sha256` published\nalongside it, and installs two binaries: `bl`, which is both the REPL and the\nscript runner, and `bl-lsp`, the language server your editor talks to.\n\nThey install to `/usr/local/bin` on Linux and macOS, and to\n`%LOCALAPPDATA%\\Programs\\BioLang\\bin` on Windows — the Windows location needs no\nadministrator rights and is added to your user `PATH` for you. Set\n`BIOLANG_INSTALL_DIR` to put them somewhere else.\n\n### With Cargo\n\nIf you already have Rust 1.82 or newer:\n\n```bash\ncargo install --git https://github.com/oriclabs/biolang bl-cli\n```\n\nThis builds from source, so it takes a few minutes where the installers take\nseconds. BioLang is not published to crates.io yet, which is why this is a\n`--git` install rather than `cargo install biolang`.\n\n### From a clone\n\nWhat you want if you intend to change anything:\n\n```bash\ngit clone https://github.com/oriclabs/biolang.git\ncd biolang\ncargo build --release\ncp target/release/bl ~/.local/bin/\n```\n\n### Verify installation\n\n```bash\nbl --version\n```\n\n### Updating\n\nBioLang has built-in update checking. Run `bl version` to see the current version\nand check if a newer release is available:\n\n```bash\nbl version\n# BioLang v1.2.0\n#\n# Checking for updates... up to date.\n```\n\nTo upgrade to the latest release:\n\n```bash\nbl upgrade\n```\n\nThis downloads the correct binary for your platform from GitHub Releases and\nreplaces the current `bl` executable.\n\nBioLang also checks for updates automatically in the background when you run\n`bl run` or `bl repl`. If a newer version is available, a one-line notice\nappears on stderr. This check runs at most once per 24 hours and never blocks\nstartup. Disable it with:\n\n```bash\nexport BIOLANG_NO_UPDATE_CHECK=1\n```\n\n## The REPL\n\nLaunch the interactive REPL:\n\n```bash\nbl\n```\n\nYou will see the BioLang prompt:\n\n```\n  ____  _       _\n | __ )(_) ___ | |    __ _ _ __   __ _\n |  _ \\| |/ _ \\| |   / _` | '_ \\ / _` |\n | |_) | | (_) | |__| (_| | | | | (_| |\n |____/|_|\\___/|_____\\__,_|_| |_|\\__, |\n                                  |___/\n BioLang — pipe-first bioinformatics DSL\n v1.7.1  •  1201 builtins  •  NCBI[-] LLM[+]  Cache: 0B\n\n Commands:  :help  :builtins  :quit  ?name  Tab for completion  •  Paste DNA/FASTA auto-detected\n\nbl>\n```\n\n`NCBI[-]` means no `NCBI_API_KEY` is set, and `LLM[+]` that an LLM provider is\nconfigured. Both reflect your environment, so your banner may differ.\n\nTo leave, type `quit` or `exit`, with or without the colon. Ctrl+C does not\nclose the session: while a statement is running it stops that statement and\nkeeps everything you have defined, and at an empty prompt it tells you how to\nleave, with a second press leaving.\n\nTry evaluating a bio literal directly:\n\n```\nbl> dna\"ATCGATCG\" |> gc_content()\n0.5\n```\n\n### REPL Commands\n\nThe REPL supports several meta-commands, all prefixed with `:`.\n\n#### `:env` -- Inspect current bindings\n\n```\nbl> let ref_genome = \"GRCh38\"\nbl> let min_mapq = 30\nbl> :env\nref_genome : Str = \"GRCh38\"\nmin_mapq   : Int = 30\n```\n\n#### `:reset` -- Clear all bindings\n\n```\nbl> :reset\nEnvironment cleared.\n```\n\n#### `:load` and `:save` -- Session persistence\n\nLoad a script into the current session, executing every statement:\n\n```\nbl> :load preprocessing.bl\nLoaded 42 bindings from preprocessing.bl\n```\n\nSave the current session bindings to a file:\n\n```\nbl> :save my_session.bl\nSaved 12 bindings to my_session.bl\n```\n\n#### `:time` -- Benchmark an expression\n\n```\nbl> :time read_fastq(\"data/reads.fastq\") |> filter(|r| mean_phred(r.quality) >= 30) |> len()\nResult: 1847293\nElapsed: 4.38s\n```\n\n#### `:type` -- Check the type of an expression\n\n```\nbl> :type dna\"ATCG\"\nDNA\nbl> :type {chrom: \"chr1\", start: 100, end: 200}\nRecord{chrom: Str, start: Int, end: Int}\n```\n\n#### `:plot` -- Choose how plots appear\n\nA plot expression keeps its full SVG value, but the REPL previews it as a\ncompact Unicode chart instead of printing the SVG markup:\n\n```text\nbl> histogram([2, 3, 3, 4, 7, 8, 8, 9])\nHistogram\n  ⠀⠀⠀⠀⠀⢀⣀⠀⠀⠀⠀\n  ⠀⢀⣀⣀⣸⣿⣀⣀⡀⠀\nSVG kept in `_`; use save_plot(_, \"plot.svg\").\n```\n\nUse `:plot` with a mode to change later plots and redraw the last plot:\n\n```text\n:plot auto       # Unicode in a terminal; original SVG when output is redirected\n:plot unicode    # high-resolution Braille preview\n:plot ascii      # portable ASCII preview\n:plot file       # write biolang-plots/plot-NNN.svg\n:plot open       # write the SVG and open it with the platform viewer\n:plot raw        # print the original SVG markup explicitly\n:plot none       # suppress the plot (a note goes to standard error)\n:plot status     # show the current mode and output directory\n```\n\nWith no argument, `:plot` redraws the last SVG plot. For compatibility,\n`:plot 20` draws a 20-bin ASCII histogram when the last result is a numeric\nlist or quality vector. The same display policy can be selected before starting\nBioLang:\n\n```bash\nbl --plot ascii\nbl --plot file --plot-dir results\nbl run analysis.bl --print-result --plot unicode\n```\n\nWhen standard output is redirected, `auto` writes the original SVG, exactly as\nearlier versions did, so `bl run figure.bl --print-result > figure.svg` keeps\nworking unchanged. Terminal graphics appear only when standard output is a\nterminal, which is the only place they can be read.\n\nStatus lines -- where `:plot file` wrote a figure, why a preview could not be\ndrawn, that `:plot none` suppressed one -- go to standard error, so they never\nmix into redirected output. Choosing `unicode` or `ascii` explicitly does draw\ninto a redirected stream, on the grounds that you asked for it.\n\n#### `:plugins` -- List available plugins\n\n```\nbl> :plugins\nfastq      read_fastq, write_fastq\nfasta      read_fasta, write_fasta\nsam        read_sam, read_bam\nvcf        read_vcf, write_vcf\nbed        read_bed, write_bed\ntable      csv, tsv, write_tsv\n```\n\n#### `:profile` -- Profile an expression\n\n```\nbl> :profile read_fasta(\"data/sequences.fasta\") |> filter(|r| seq_len(r.seq) > 1000) |> len()\nTotal:     2.14s\n  read:    1.87s (87.4%)\n  filter:  0.26s (12.1%)\n  len:     0.01s (0.5%)\nResult: 24891\n```\n\n## Running Scripts\n\nBioLang scripts use the `.bl` extension. Run a script with:\n\n```bash\nbl run gc_analysis.bl\n```\n\nPass arguments to a script:\n\n```bash\nbl run qc_report.bl --param input=sample.fastq.gz --param min_quality=20\n```\n\nInside the script, `run_param(name, default)` reads each one, or gives the\ndefault when it was not passed. Values arrive typed: `20` is an Int, `true` a\nBool, and anything else a string. With `--record`, the parameters are written\ninto the run record, so the run can be repeated exactly.\n\n```biolang\n# qc_report.bl\nlet input_file = run_param(\"input\", \"examples/sample-data/reads.fq\")\nlet min_qual = run_param(\"min_quality\", 20)\n\nlet reads = read_fastq(input_file)\n  |> filter(|r| mean_phred(r.quality) >= min_qual)\n\nprintln(f\"Passing reads: {len(reads)}\")\nprintln(f\"Mean quality: {reads |> map(|r| mean_phred(r.quality)) |> mean()}\")\n```\n\n## Your First Script: FASTA GC Content Analyzer\n\nBioLang includes sample data in `examples/sample-data/` — see the\n[Introduction](./introduction.md#sample-data) for the full list. The script\nbelow uses `examples/sample-data/contigs.fa`.\n\nCreate a file called `gc_scan.bl`:\n\n```biolang\n# gc_scan.bl\n# Read a FASTA file, compute per-sequence GC content, report statistics.\n\nlet sequences = read_fasta(\"examples/sample-data/contigs.fa\")\n\n# Compute GC content for each sequence\nlet gc_table = sequences\n  |> map(|seq| {\n    name: seq.id,\n    length: seq_len(seq.seq),\n    gc: gc_content(seq.seq)\n  })\n  |> table()\n\n# Summary statistics\nlet gc_vals = col(gc_table, \"gc\")\nlet mean_gc = mean(gc_vals)\nlet std_gc = stdev(gc_vals)\nlet min_gc = min(gc_vals)\nlet max_gc = max(gc_vals)\nlet n_seqs = len(gc_vals)\n\nprintln(f\"Analyzed {n_seqs} sequences\")\nprintln(f\"GC content: {mean_gc:.3f} (range: {min_gc:.3f} - {max_gc:.3f})\")\nprintln(f\"Standard deviation: {std_gc:.4f}\")\n\n# Flag outlier contigs (GC > 2 std devs from mean)\n# |> into binds the pipe result to a variable (like let, but reads left-to-right)\ngc_table\n  |> filter(|row| abs(row.gc - mean_gc) > 2.0 * std_gc)\n  |> sort_by(|row| -row.gc)\n  |> into outliers\n\nprintln(f\"\\nOutlier contigs ({len(outliers)}):\")\noutliers |> each(|row| println(f\"  {row.name}: GC={row.gc:.3f}, length={row.length}\"))\n```\n\nRun it:\n\n```bash\nbl run gc_scan.bl\n```\n\nExample output:\n\n```\nAnalyzed 847 sequences\nGC content: 0.412 (range: 0.198 - 0.687)\nStandard deviation: 0.0531\n\nOutlier contigs (12):\n  contig_441: GC=0.687, length=3421\n  contig_002: GC=0.621, length=15789\n  ...\n```\n\n## Project Structure\n\nInitialize a BioLang project:\n\n```bash\nmkdir my-rnaseq-pipeline\ncd my-rnaseq-pipeline\nbl init --name my-rnaseq-pipeline\n```\n\nThis creates the following structure:\n\n```\nmy-rnaseq-pipeline/\n  biolang.toml       # package metadata and dependencies\n  main.bl            # entry point\n```\n\nCreate project-specific directories and modules when the analysis needs them:\n\n```text\nmy-rnaseq-pipeline/\n  biolang.toml\n  main.bl\n  src/\n    paths.bl\n    qc.bl\n  data/\n  results/\n```\n\nThe manifest records package metadata and optional path or Git dependencies:\n\n```toml\n[package]\nname = \"my-rnaseq-pipeline\"\nversion = \"0.1.0\"\n\n[dependencies]\nshared-qc = { path = \"../shared-qc\" }\nvariants = { git = \"https://github.com/example/variants.git\", branch = \"main\" }\n```\n\nRun `bl install` in the project directory to install the declared dependencies.\n\n### Multi-file projects\n\nUse `import` to split your pipeline across files:\n\n```biolang\n# src/main.bl\nimport \"src/qc.bl\" as qc\nimport \"src/alignment.bl\" as align\nimport \"src/variant_calling.bl\" as vc\n\nlet samples = read_csv(\"data/sample_sheet.csv\")\n\nsamples |> each(|sample| {\n  let cleaned = qc.run(sample.fastq_r1, sample.fastq_r2)\n  let bam = align.run(cleaned.r1, cleaned.r2, sample.reference)\n  vc.run(bam, sample.reference, sample.sample_id)\n})\n```\n\n```biolang\n# src/qc.bl\nlet run = |r1, r2| {\n  let filt_r1 = read_fastq(r1) |> filter(|r| mean_phred(r.quality) >= 30) |> write_fastq(f\"{r1}.filtered.fq.gz\")\n  let filt_r2 = read_fastq(r2) |> filter(|r| mean_phred(r.quality) >= 30) |> write_fastq(f\"{r2}.filtered.fq.gz\")\n  {r1: filt_r1, r2: filt_r2}\n}\n```\n\n## BIOLANG_PATH\n\nThe `BIOLANG_PATH` environment variable controls where BioLang searches for imported\nmodules and plugins. It accepts a colon-separated (or semicolon on Windows) list of\ndirectories:\n\n```bash\nexport BIOLANG_PATH=\"/home/user/biolang-libs:/shared/team-modules\"\n```\n\nResolution order for `import \"module.bl\"`:\n\n1. Relative to the importing file\n2. The current working directory\n3. Each directory in `BIOLANG_PATH`\n4. `~/.biolang/stdlib/`\n5. `~/.biolang/packages/`\n\nThis is useful for sharing utility modules across projects:\n\n```biolang\n# This resolves via BIOLANG_PATH if not found locally\nimport \"genomics_utils.bl\" as gutils\n\nlet kmers = dna\"ATCGATCGATCG\" |> gutils.kmer_frequencies(k: 3)\nprintln(kmers)\n```\n\n## What's Next\n\nYou now have BioLang installed, know how to use the REPL for interactive exploration,\nand can write and run scripts. In the next chapter, we will explore bio literals --\nthe first-class DNA, RNA, protein, and quality score types that make BioLang unique\nfor bioinformatics work.\n",
+      "body": "# Chapter 1: Getting Started\n\nBioLang is a pipe-first domain-specific language built for bioinformatics workflows.\nThis chapter walks you through installation, the interactive REPL, running scripts,\nand writing your first real analysis.\n\n## Installation\n\nThe quickest route needs nothing installed beforehand — not even Rust.\n\n### Linux and macOS\n\n```bash\ncurl -fsSL https://biolang.dev/install.sh | sh\n```\n\n### Windows\n\n```powershell\niwr -useb https://biolang.dev/install.ps1 | iex\n```\n\nEither one works out your platform and architecture, downloads that build from\nthe latest GitHub release, checks it against the `checksums.sha256` published\nalongside it, and installs two binaries: `bl`, which is both the REPL and the\nscript runner, and `bl-lsp`, the language server your editor talks to.\n\nThey install to `/usr/local/bin` on Linux and macOS, and to\n`%LOCALAPPDATA%\\Programs\\BioLang\\bin` on Windows — the Windows location needs no\nadministrator rights and is added to your user `PATH` for you. Set\n`BIOLANG_INSTALL_DIR` to put them somewhere else.\n\n### With Cargo\n\nIf you already have Rust 1.82 or newer:\n\n```bash\ncargo install --git https://github.com/oriclabs/biolang bl-cli\n```\n\nThis builds from source, so it takes a few minutes where the installers take\nseconds. BioLang is not published to crates.io yet, which is why this is a\n`--git` install rather than `cargo install biolang`.\n\n### From a clone\n\nWhat you want if you intend to change anything:\n\n```bash\ngit clone https://github.com/oriclabs/biolang.git\ncd biolang\ncargo build --release\ncp target/release/bl ~/.local/bin/\n```\n\n### Verify installation\n\n```bash\nbl --version\n```\n\n### Updating\n\nBioLang has built-in update checking. Run `bl version` to see the current version\nand check if a newer release is available:\n\n```bash\nbl version\n# BioLang v1.2.0\n#\n# Checking for updates... up to date.\n```\n\nTo upgrade to the latest release:\n\n```bash\nbl upgrade\n```\n\nThis downloads the correct binary for your platform from GitHub Releases and\nreplaces the current `bl` executable.\n\nBioLang also checks for updates automatically in the background when you run\n`bl run` or `bl repl`. If a newer version is available, a one-line notice\nappears on stderr. This check runs at most once per 24 hours and never blocks\nstartup. It asks biolang.dev, sending only the `bl` version, operating system,\nprocessor type and whether it runs on a CI service, which are counted and kept\nas daily totals; nothing identifies you. Set `DO_NOT_TRACK=1` to ask GitHub\ninstead, or disable the check with:\n\n```bash\nexport BIOLANG_NO_UPDATE_CHECK=1\n```\n\nSee the [privacy policy](https://biolang.dev/privacy.html#bl) for details.\n\n## The REPL\n\nLaunch the interactive REPL:\n\n```bash\nbl\n```\n\nYou will see the BioLang prompt:\n\n```\n  ____  _       _\n | __ )(_) ___ | |    __ _ _ __   __ _\n |  _ \\| |/ _ \\| |   / _` | '_ \\ / _` |\n | |_) | | (_) | |__| (_| | | | | (_| |\n |____/|_|\\___/|_____\\__,_|_| |_|\\__, |\n                                  |___/\n BioLang — pipe-first bioinformatics DSL\n v1.7.1  •  1201 builtins  •  NCBI[-] LLM[+]  Cache: 0B\n\n Commands:  :help  :builtins  :quit  ?name  Tab for completion  •  Paste DNA/FASTA auto-detected\n\nbl>\n```\n\n`NCBI[-]` means no `NCBI_API_KEY` is set, and `LLM[+]` that an LLM provider is\nconfigured. Both reflect your environment, so your banner may differ.\n\nTo leave, type `quit` or `exit`, with or without the colon. Ctrl+C does not\nclose the session: while a statement is running it stops that statement and\nkeeps everything you have defined, and at an empty prompt it tells you how to\nleave, with a second press leaving.\n\nTry evaluating a bio literal directly:\n\n```\nbl> dna\"ATCGATCG\" |> gc_content()\n0.5\n```\n\n### REPL Commands\n\nThe REPL supports several meta-commands, all prefixed with `:`.\n\n#### `:env` -- Inspect current bindings\n\n```\nbl> let ref_genome = \"GRCh38\"\nbl> let min_mapq = 30\nbl> :env\nref_genome : Str = \"GRCh38\"\nmin_mapq   : Int = 30\n```\n\n#### `:reset` -- Clear all bindings\n\n```\nbl> :reset\nEnvironment cleared.\n```\n\n#### `:load` and `:save` -- Session persistence\n\nLoad a script into the current session, executing every statement:\n\n```\nbl> :load preprocessing.bl\nLoaded 42 bindings from preprocessing.bl\n```\n\nSave the current session bindings to a file:\n\n```\nbl> :save my_session.bl\nSaved 12 bindings to my_session.bl\n```\n\n#### `:time` -- Benchmark an expression\n\n```\nbl> :time read_fastq(\"data/reads.fastq\") |> filter(|r| mean_phred(r.quality) >= 30) |> len()\nResult: 1847293\nElapsed: 4.38s\n```\n\n#### `:type` -- Check the type of an expression\n\n```\nbl> :type dna\"ATCG\"\nDNA\nbl> :type {chrom: \"chr1\", start: 100, end: 200}\nRecord{chrom: Str, start: Int, end: Int}\n```\n\n#### `:plot` -- Choose how plots appear\n\nA plot expression keeps its full SVG value, but the REPL previews it as a\ncompact Unicode chart instead of printing the SVG markup:\n\n```text\nbl> histogram([2, 3, 3, 4, 7, 8, 8, 9])\nHistogram\n  ⠀⠀⠀⠀⠀⢀⣀⠀⠀⠀⠀\n  ⠀⢀⣀⣀⣸⣿⣀⣀⡀⠀\nSVG kept in `_`; use save_plot(_, \"plot.svg\").\n```\n\nUse `:plot` with a mode to change later plots and redraw the last plot:\n\n```text\n:plot auto       # Unicode in a terminal; original SVG when output is redirected\n:plot unicode    # high-resolution Braille preview\n:plot ascii      # portable ASCII preview\n:plot file       # write biolang-plots/plot-NNN.svg\n:plot open       # write the SVG and open it with the platform viewer\n:plot raw        # print the original SVG markup explicitly\n:plot none       # suppress the plot (a note goes to standard error)\n:plot status     # show the current mode and output directory\n```\n\nWith no argument, `:plot` redraws the last SVG plot. For compatibility,\n`:plot 20` draws a 20-bin ASCII histogram when the last result is a numeric\nlist or quality vector. The same display policy can be selected before starting\nBioLang:\n\n```bash\nbl --plot ascii\nbl --plot file --plot-dir results\nbl run analysis.bl --print-result --plot unicode\n```\n\nWhen standard output is redirected, `auto` writes the original SVG, exactly as\nearlier versions did, so `bl run figure.bl --print-result > figure.svg` keeps\nworking unchanged. Terminal graphics appear only when standard output is a\nterminal, which is the only place they can be read.\n\nStatus lines -- where `:plot file` wrote a figure, why a preview could not be\ndrawn, that `:plot none` suppressed one -- go to standard error, so they never\nmix into redirected output. Choosing `unicode` or `ascii` explicitly does draw\ninto a redirected stream, on the grounds that you asked for it.\n\n#### `:plugins` -- List available plugins\n\n```\nbl> :plugins\nfastq      read_fastq, write_fastq\nfasta      read_fasta, write_fasta\nsam        read_sam, read_bam\nvcf        read_vcf, write_vcf\nbed        read_bed, write_bed\ntable      csv, tsv, write_tsv\n```\n\n#### `:profile` -- Profile an expression\n\n```\nbl> :profile read_fasta(\"data/sequences.fasta\") |> filter(|r| seq_len(r.seq) > 1000) |> len()\nTotal:     2.14s\n  read:    1.87s (87.4%)\n  filter:  0.26s (12.1%)\n  len:     0.01s (0.5%)\nResult: 24891\n```\n\n## Running Scripts\n\nBioLang scripts use the `.bl` extension. Run a script with:\n\n```bash\nbl run gc_analysis.bl\n```\n\nPass arguments to a script:\n\n```bash\nbl run qc_report.bl --param input=sample.fastq.gz --param min_quality=20\n```\n\nInside the script, `run_param(name, default)` reads each one, or gives the\ndefault when it was not passed. Values arrive typed: `20` is an Int, `true` a\nBool, and anything else a string. With `--record`, the parameters are written\ninto the run record, so the run can be repeated exactly.\n\n```biolang\n# qc_report.bl\nlet input_file = run_param(\"input\", \"examples/sample-data/reads.fq\")\nlet min_qual = run_param(\"min_quality\", 20)\n\nlet reads = read_fastq(input_file)\n  |> filter(|r| mean_phred(r.quality) >= min_qual)\n\nprintln(f\"Passing reads: {len(reads)}\")\nprintln(f\"Mean quality: {reads |> map(|r| mean_phred(r.quality)) |> mean()}\")\n```\n\n## Your First Script: FASTA GC Content Analyzer\n\nBioLang includes sample data in `examples/sample-data/` — see the\n[Introduction](./introduction.md#sample-data) for the full list. The script\nbelow uses `examples/sample-data/contigs.fa`.\n\nCreate a file called `gc_scan.bl`:\n\n```biolang\n# gc_scan.bl\n# Read a FASTA file, compute per-sequence GC content, report statistics.\n\nlet sequences = read_fasta(\"examples/sample-data/contigs.fa\")\n\n# Compute GC content for each sequence\nlet gc_table = sequences\n  |> map(|seq| {\n    name: seq.id,\n    length: seq_len(seq.seq),\n    gc: gc_content(seq.seq)\n  })\n  |> table()\n\n# Summary statistics\nlet gc_vals = col(gc_table, \"gc\")\nlet mean_gc = mean(gc_vals)\nlet std_gc = stdev(gc_vals)\nlet min_gc = min(gc_vals)\nlet max_gc = max(gc_vals)\nlet n_seqs = len(gc_vals)\n\nprintln(f\"Analyzed {n_seqs} sequences\")\nprintln(f\"GC content: {mean_gc:.3f} (range: {min_gc:.3f} - {max_gc:.3f})\")\nprintln(f\"Standard deviation: {std_gc:.4f}\")\n\n# Flag outlier contigs (GC > 2 std devs from mean)\n# |> into binds the pipe result to a variable (like let, but reads left-to-right)\ngc_table\n  |> filter(|row| abs(row.gc - mean_gc) > 2.0 * std_gc)\n  |> sort_by(|row| -row.gc)\n  |> into outliers\n\nprintln(f\"\\nOutlier contigs ({len(outliers)}):\")\noutliers |> each(|row| println(f\"  {row.name}: GC={row.gc:.3f}, length={row.length}\"))\n```\n\nRun it:\n\n```bash\nbl run gc_scan.bl\n```\n\nExample output:\n\n```\nAnalyzed 847 sequences\nGC content: 0.412 (range: 0.198 - 0.687)\nStandard deviation: 0.0531\n\nOutlier contigs (12):\n  contig_441: GC=0.687, length=3421\n  contig_002: GC=0.621, length=15789\n  ...\n```\n\n## Project Structure\n\nInitialize a BioLang project:\n\n```bash\nmkdir my-rnaseq-pipeline\ncd my-rnaseq-pipeline\nbl init --name my-rnaseq-pipeline\n```\n\nThis creates the following structure:\n\n```\nmy-rnaseq-pipeline/\n  biolang.toml       # package metadata and dependencies\n  main.bl            # entry point\n```\n\nCreate project-specific directories and modules when the analysis needs them:\n\n```text\nmy-rnaseq-pipeline/\n  biolang.toml\n  main.bl\n  src/\n    paths.bl\n    qc.bl\n  data/\n  results/\n```\n\nThe manifest records package metadata and optional path or Git dependencies:\n\n```toml\n[package]\nname = \"my-rnaseq-pipeline\"\nversion = \"0.1.0\"\n\n[dependencies]\nshared-qc = { path = \"../shared-qc\" }\nvariants = { git = \"https://github.com/example/variants.git\", branch = \"main\" }\n```\n\nRun `bl install` in the project directory to install the declared dependencies.\n\n### Multi-file projects\n\nUse `import` to split your pipeline across files:\n\n```biolang\n# src/main.bl\nimport \"src/qc.bl\" as qc\nimport \"src/alignment.bl\" as align\nimport \"src/variant_calling.bl\" as vc\n\nlet samples = read_csv(\"data/sample_sheet.csv\")\n\nsamples |> each(|sample| {\n  let cleaned = qc.run(sample.fastq_r1, sample.fastq_r2)\n  let bam = align.run(cleaned.r1, cleaned.r2, sample.reference)\n  vc.run(bam, sample.reference, sample.sample_id)\n})\n```\n\n```biolang\n# src/qc.bl\nlet run = |r1, r2| {\n  let filt_r1 = read_fastq(r1) |> filter(|r| mean_phred(r.quality) >= 30) |> write_fastq(f\"{r1}.filtered.fq.gz\")\n  let filt_r2 = read_fastq(r2) |> filter(|r| mean_phred(r.quality) >= 30) |> write_fastq(f\"{r2}.filtered.fq.gz\")\n  {r1: filt_r1, r2: filt_r2}\n}\n```\n\n## BIOLANG_PATH\n\nThe `BIOLANG_PATH` environment variable controls where BioLang searches for imported\nmodules and plugins. It accepts a colon-separated (or semicolon on Windows) list of\ndirectories:\n\n```bash\nexport BIOLANG_PATH=\"/home/user/biolang-libs:/shared/team-modules\"\n```\n\nResolution order for `import \"module.bl\"`:\n\n1. Relative to the importing file\n2. The current working directory\n3. Each directory in `BIOLANG_PATH`\n4. `~/.biolang/stdlib/`\n5. `~/.biolang/packages/`\n\nThis is useful for sharing utility modules across projects:\n\n```biolang\n# This resolves via BIOLANG_PATH if not found locally\nimport \"genomics_utils.bl\" as gutils\n\nlet kmers = dna\"ATCGATCGATCG\" |> gutils.kmer_frequencies(k: 3)\nprintln(kmers)\n```\n\n## What's Next\n\nYou now have BioLang installed, know how to use the REPL for interactive exploration,\nand can write and run scripts. In the next chapter, we will explore bio literals --\nthe first-class DNA, RNA, protein, and quality score types that make BioLang unique\nfor bioinformatics work.\n",
       "sourcePath": "books/language/src/ch01-getting-started.md",
       "keywords": "chapter 1: getting started getting started biolang language guide"
     },
@@ -91,7 +91,7 @@
       "category": "Language Fundamentals",
       "collection": "BioLang Language Guide",
       "summary": "Chapter 5: Pipes and Transforms",
-      "body": "# Chapter 5: Pipes and Transforms\n\nThe pipe operator is the defining feature of BioLang. Every bioinformatics workflow\nis a chain of transformations: read data, filter, transform, summarize, output. Pipes\nmake these chains explicit, readable, and composable.\n\n## The Pipe Operator `|>`\n\nThe pipe `a |> f(b)` desugars to `f(a, b)`. The left-hand value becomes the first\nargument of the right-hand function:\n\n```biolang\n# These are equivalent:\ngc_content(dna\"ATCGATCGATCG\")\ndna\"ATCGATCGATCG\" |> gc_content()\n\n# And these:\nlet reads = read_fastq(\"data/reads.fastq\")\nfilter(reads, |r| mean_phred(r.quality) >= 30)\nreads |> filter(|r| mean_phred(r.quality) >= 30)\n```\n\n### Chaining with `.`\n\n`x.f(b)` is a third way to write `f(x, b)`, so a chain can be written with\ndots, as in JavaScript. A line that begins with `.` continues the chain:\n\n```biolang\nlet read_lengths = [150, 0, 151, 149, 0]\nlet trimmed = read_lengths\n  .filter(|n| n > 0)\n  .map(|n| n - 10)\nprintln(trimmed)   # => [140, 141, 139]\n```\n\nOne difference from JavaScript: `r.count()` calls the function `count(r)`,\neven when the record `r` has a field named `count`. A call after `.` reaches a\nfield only when the field holds a function. To read the field, write `r.count`;\n`bl check` warns when a call names a field that holds a value.\n\n### Why Pipe-First Matters for Bioinformatics\n\nWithout pipes, nested function calls read inside-out:\n\n```biolang\n# Hard to follow -- you read from the innermost call outward\nwrite_tsv(\n  sort_by(\n    summarize(\n      group_by(\n        filter(read_vcf(\"data/variants.vcf\"), |v| v.qual >= 30),\n        \"chrom\"\n      ),\n      |chrom, rows| {n: len(rows), mean_qual: mean(col(rows, \"qual\"))}\n    ),\n    |row| -row.n\n  ),\n  \"chrom_summary.tsv\"\n)\n```\n\nWith pipes, the same workflow reads top-to-bottom, matching how you think about\nthe analysis:\n\n```biolang\nread_vcf(\"data/variants.vcf\")\n  |> filter(|v| v.qual >= 30)\n  |> group_by(\"chrom\")\n  |> summarize(|chrom, rows| {chrom: chrom, n: len(rows), mean_qual: mean(col(rows, \"qual\"))})\n  |> sort_by(|row| -row.n)\n  |> write_tsv(\"chrom_summary.tsv\")\n```\n\nEach line is one transformation step. You can read the pipeline like a protocol.\n\n## Chaining Transforms\n\nThe real power emerges when you chain multiple operations. Here is a complete\nread-to-report workflow:\n\n```biolang\n# Read a BAM file, compute per-chromosome alignment statistics\nlet per_chrom = read_bam(\"sample.sorted.bam\")\n  |> filter(|r| r.mapq >= 30 && !r.is_duplicate && !r.is_unmapped)\n  |> group_by(\"chrom\")\n  |> summarize(|chrom, rows| {\n    chrom: chrom,\n    mapped_reads: len(rows),\n    mean_mapq: mean(col(rows, \"mapq\")),\n    mean_insert: mean(col(rows, \"insert_size\"))\n  })\n  |> sort_by(|row| -row.mapped_reads)\n\n# The share of all mapped reads needs the total, so it is a second step.\nlet total = sum(col(per_chrom, \"mapped_reads\"))\nper_chrom\n  |> mutate(\"pct\", |row| row.mapped_reads / total * 100.0)\n  |> write_tsv(\"alignment_stats.tsv\")\n```\n\n## The Tap Pipe `|>>`\n\nSometimes you need a side effect in the middle of a chain -- logging, writing\nan intermediate file, printing a progress message -- without disrupting the data\nflow. The tap pipe `|>>` evaluates the right side for its effect but passes the\nleft side through unchanged:\n\n```biolang\nread_fastq(\"data/reads.fastq\")\n  |>> |reads| println(f\"Raw reads: {len(reads)}\")\n  |> filter(|r| mean_phred(r.quality) >= 25)\n  |>> |reads| println(f\"After quality filter: {len(reads)}\")\n  |> filter(|r| seq_len(r.seq) >= 50)\n  |>> |reads| println(f\"After length filter: {len(reads)}\")\n  |> write_fastq(\"filtered_R1.fastq.gz\")\n```\n\nOutput:\n\n```\nRaw reads: 2847291\nAfter quality filter: 2541083\nAfter length filter: 2539847\n```\n\nThe tap pipe is invaluable for debugging pipelines:\n\n```biolang\nread_vcf(\"data/variants.vcf\")\n  |>> |vs| println(f\"Step 0 - Raw: {len(vs)} variants\")\n  |> filter(|v| v.filter == \"PASS\")\n  |>> |vs| println(f\"Step 1 - PASS only: {len(vs)}\")\n  |> filter(|v| v.qual >= 30)\n  |>> |vs| println(f\"Step 2 - Qual >= 30: {len(vs)}\")\n  |> filter(|v| into(v.info?.DP ?? \"0\", \"Int\") >= 10)\n  |>> |vs| println(f\"Step 3 - Depth >= 10: {len(vs)}\")\n  |> write_vcf(\"filtered_calls.vcf.gz\")\n```\n\nYou can also use tap to write intermediate checkpoints:\n\n```biolang\nread_fasta(\"data/sequences.fasta\")\n  |> filter(|s| seq_len(s.seq) >= 1000)\n  |>> |seqs| write_fasta(seqs, \"contigs_gt1kb.fa\")\n  |> filter(|s| gc_content(s.seq) >= 0.3 && gc_content(s.seq) <= 0.7)\n  |>> |seqs| write_fasta(seqs, \"contigs_normal_gc.fa\")\n  |> sort_by(|s| -seq_len(s.seq))\n  |> take(100)\n  |> write_fasta(\"top100_contigs.fa\")\n```\n\n## Higher-Order Functions in Pipe Chains\n\n### `map` -- Transform Each Element\n\n```biolang\n# Extract GC content per contig\nlet gc_profile = read_fasta(\"data/sequences.fasta\")\n  |> map(|seq| {id: seq.id, gc: gc_content(seq.seq), length: seq_len(seq.seq)})\n```\n\n### `filter` -- Select Elements by Predicate\n\n```biolang\n# Keep only high-quality mapped reads\nlet good_reads = read_bam(\"aligned.bam\")\n  |> filter(|r| r.mapq >= 30)\n  |> filter(|r| !r.is_duplicate)\n  |> filter(|r| r.is_proper_pair)\n```\n\n### `reduce` -- Accumulate a Single Value\n\n```biolang\n# Total bases across all chromosomes\nlet total_bases = read_fasta(\"data/sequences.fasta\")\n  |> map(|s| seq_len(s.seq))\n  |> reduce(0, |acc, n| acc + n)\n\nprintln(f\"Reference genome size: {total_bases / 1e9:.2f} Gb\")\n```\n\n### `sort` -- Order Elements\n\n```biolang\n# Rank genes by expression level\nlet top_genes = read_csv(\"tpm.csv\")\n  |> sort_by(|row| -row.tpm)\n  |> take(50)\n  |> map(|row| row.gene_name)\n```\n\n### `flat_map` -- Map and Flatten\n\nEssential when each input produces multiple outputs:\n\n```biolang\n# Extract all exons from a gene annotation\nlet all_exons = read_gff(\"data/annotations.gff\")\n  |> filter(|f| f.type == \"gene\")\n  |> flat_map(|gene| gene.children |> filter(|c| c.type == \"exon\"))\n\n# Count k-mers across multiple sequences (auto-spills to disk for large data)\nlet top_kmers = fasta(\"contigs.fa\")\n  |> kmer_count(21)        # Table sorted by count descending\n  |> head(20)\n\n# For bounded memory, use the top-N parameter:\n# fasta(\"contigs.fa\") |> kmer_count(21, 100)  # only top 100\n```\n\n### `take_while` -- Stream Until Condition Fails\n\n```biolang\n# Read sorted variants until we pass a genomic position\nlet nearby_variants = read_vcf(\"data/variants.vcf\")\n  |> filter(|v| v.chrom == \"chr17\")\n  |> take_while(|v| v.pos <= 7700000)\n  |> filter(|v| v.pos >= 7660000)\n```\n\n### `scan` -- Running Accumulation\n\nLike `reduce`, but emits every intermediate value:\n\n```biolang\n# Cumulative read count across sorted BAM regions\nlet cumulative = read_bam(\"sorted.bam\")\n  |> group_by(\"chrom\")\n  |> map(|g| {chrom: g.key, count: len(g.values)})\n  |> sort(\"chrom\")\n  |> scan(0, |acc, row| acc + row.count)\n```\n\n### `window` and `chunk` -- Sliding and Fixed Blocks\n\n```biolang\n# Sliding window GC content\nlet gc_track = dna\"ATCGATCGATCGATCGCCCCGGGG\"\n  |> window(10)\n  |> map(|w| gc_content(w))\n\n# Chunk reads into batches for parallel processing\nlet batches = read_fastq(\"data/reads.fastq\")\n  |> chunk(100_000)\n  |> map(|batch| {n_reads: len(batch), mean_gc: batch |> map(|r| gc_content(r.seq)) |> mean()})\n```\n\n### `zip` -- Pair Two Collections\n\n```biolang\n# Pair forward and reverse reads\nlet r1 = read_fastq(\"data/reads.fastq\")\nlet r2 = read_fastq(\"data/reads.fastq\")\n\nlet paired = zip(r1, r2) |> map(|pair| {\n  id: pair[0].id,\n  r1_qual: mean_phred(pair[0].quality),\n  r2_qual: mean_phred(pair[1].quality),\n  combined_length: seq_len(pair[0].seq) + seq_len(pair[1].seq)\n})\n```\n\n### `enumerate` -- Track Position\n\n```biolang\n# Number contigs by size rank\nread_fasta(\"data/sequences.fasta\")\n  |> sort_by(|s| -seq_len(s.seq))\n  |> enumerate()\n  |> map(|pair| {rank: pair[0] + 1, id: pair[1].id, length: seq_len(pair[1].seq)})\n  |> take(10)\n  |> each(|row| println(f\"#{row.rank}: {row.id} ({row.length} bp)\"))\n```\n\n## Pipe Binding with `|> into`\n\nWhen you want to capture an intermediate result from a pipe chain, the usual\napproach is `let name = expr`. But this reads right-to-left, breaking the flow.\nThe `|> into` operator binds the result of a pipe chain to a name while\npreserving left-to-right reading order:\n\n```biolang\n# Traditional style — reads right-to-left:\nlet variants = read_vcf(\"data/variants.vcf\")\nlet passed = variants |> filter(|v| v.qual >= 30)\n\n# With |> into — reads left-to-right:\nvariants |> filter(|v| v.qual >= 30) |> into passed_again\n```\n\nThe syntax `expr |> into name` is equivalent to `let name = expr`. It evaluates\nthe expression, binds the result to `name` (creating or shadowing), and returns\nthe value.\n\nThis is especially useful in multi-step workflows where you need to reference\nintermediate results:\n\n```biolang\n# Multi-step pipeline with into\nread_fastq(\"data/reads.fastq\")\n  |> filter(|r| mean_phred(r.quality) >= 30)\n  |> into high_quality\n\nhigh_quality\n  |> map(|r| {...r, trim_end: trim_quality(r.quality, 20)})\n  |> into trimmed\n\nprintln(f\"Kept {len(high_quality)} reads, trimmed to {len(trimmed)}\")\n```\n\nEach `|> into` step saves the result under a name so it can be reused later,\nwithout wrapping the whole chain in `let x = (...)`. The pipeline reads\ntop-to-bottom, matching the conceptual flow of the analysis.\n\n## Example: FASTQ Quality Filtering Pipeline\n\nA complete quality filtering workflow with logging at each step.\n\n```biolang\n# quality_filter.bl\n# Multi-step FASTQ quality filtering pipeline.\n\nlet input_r1 = \"raw_data/sample_R1.fastq.gz\"\nlet input_r2 = \"raw_data/sample_R2.fastq.gz\"\n\n# Process R1 and R2 in parallel-style\nlet process_reads = |input_path, label| {\n  read_fastq(input_path)\n    |>> |reads| println(f\"[{label}] Input: {len(reads)} reads\")\n\n    # Step 1: Remove short reads\n    |> filter(|r| seq_len(r.seq) >= 50)\n    |>> |reads| println(f\"[{label}] After length filter: {len(reads)}\")\n\n    # Step 2: Filter by mean quality\n    |> filter(|r| mean_phred(r.quality) >= 25)\n    |>> |reads| println(f\"[{label}] After quality filter: {len(reads)}\")\n\n    # Step 3: Remove low-complexity reads\n    |> filter(|r| {\n      let gc = gc_content(r.seq)\n      gc > 0.1 && gc < 0.9\n    })\n    |>> |reads| println(f\"[{label}] After complexity filter: {len(reads)}\")\n}\n\nlet filtered_r1 = process_reads(input_r1, \"R1\")\nlet filtered_r2 = process_reads(input_r2, \"R2\")\n\n# Keep only concordant pairs (both mates survived)\nlet r1_ids = filtered_r1 |> map(|r| r.id) |> set()\nlet r2_ids = filtered_r2 |> map(|r| r.id) |> set()\nlet shared_ids = intersection(r1_ids, r2_ids)\n\nlet paired_r1 = filtered_r1 |> filter(|r| contains(shared_ids, r.id))\nlet paired_r2 = filtered_r2 |> filter(|r| contains(shared_ids, r.id))\n\nprintln(f\"\\nFinal paired reads: {len(paired_r1)} pairs\")\n\npaired_r1 |> write_fastq(\"filtered/sample_R1.fastq.gz\")\npaired_r2 |> write_fastq(\"filtered/sample_R2.fastq.gz\")\n\n# Orphan reads (mate was filtered out)\nlet orphan_r1 = filtered_r1 |> filter(|r| !contains(shared_ids, r.id))\nlet orphan_r2 = filtered_r2 |> filter(|r| !contains(shared_ids, r.id))\nlet orphans = orphan_r1 ++ orphan_r2\nprintln(f\"Orphan reads: {len(orphans)}\")\norphans |> write_fastq(\"filtered/sample_orphans.fastq.gz\")\n```\n\n## Example: Variant Annotation Pipeline\n\nRead VCF, classify variants, annotate against known databases, filter, and report.\n\n```biolang\n# annotate_variants.bl\n# Variant annotation and classification pipeline.\n\nlet known_pathogenic = read_csv(\"clinvar_pathogenic.csv\")\n  |> map(|r| f\"{r.chrom}:{r.pos}:{r.ref}>{r.alt}\")\n  |> set()\n\nlet gnomad_af = read_csv(\"gnomad_af.csv\")\n  |> map(|r| {key: f\"{r.chrom}:{r.pos}:{r.ref}>{r.alt}\", af: into(r.af, \"Float\")})\n  |> group_by(\"key\")\n  |> map(|g| {key: g.key, af: first(g.values).af})\n\nread_vcf(\"data/variants.vcf\")\n\n  # Step 1: Basic quality filter\n  |> filter(|v| v.qual >= 30 && v.filter == \"PASS\")\n  |>> |vs| println(f\"After quality filter: {len(vs)}\")\n\n  # Step 2: Classify variant type\n  |> map(|v| {\n    ...v,\n    key: f\"{v.chrom}:{v.pos}:{v.ref}>{v.alt}\",\n    vtype: variant_type(variant(v.chrom, v.pos, v.ref, v.alt))\n  })\n\n  # Step 3: Annotate with population frequency\n  |> map(|v| {\n    let gnomad = gnomad_af |> find(|g| g.key == v.key)\n    {...v, gnomad_af: gnomad?.af ?? 0.0}\n  })\n\n  # Step 4: Annotate with ClinVar pathogenicity\n  |> map(|v| {\n    ...v,\n    is_known_pathogenic: contains(known_pathogenic, v.key)\n  })\n\n  # Step 5: Assign priority tier\n  |> map(|v| {\n    let tier = if v.is_known_pathogenic then \"Tier1_Known\"\n      else if v.gnomad_af < 0.001 && v.vtype != \"SNV\" then \"Tier2_RareIndel\"\n      else if v.gnomad_af < 0.01 then \"Tier3_Rare\"\n      else \"Tier4_Common\"\n    {...v, tier: tier}\n  })\n  |>> |vs| {\n    let tier_counts = vs |> group_by(\"tier\") |> map(|g| f\"{g.key}: {len(g.values)}\")\n    println(f\"Tier distribution: {tier_counts}\")\n  }\n\n  # Step 6: Filter to actionable variants\n  |> filter(|v| v.tier == \"Tier1_Known\" || v.tier == \"Tier2_RareIndel\")\n  |>> |vs| println(f\"Actionable variants: {len(vs)}\")\n\n  # Step 7: Sort by priority and position\n  |> sort_by(|v| v.pos)\n  |> sort_by(|v| v.chrom)\n  |> sort_by(|v| v.tier)\n\n  # Step 8: Generate report\n  |> map(|v| {\n    chrom: v.chrom,\n    pos: v.pos,\n    ref_allele: v.ref,\n    alt_allele: v.alt,\n    type: v.vtype,\n    qual: v.qual,\n    gnomad_af: v.gnomad_af,\n    tier: v.tier,\n    clinvar: if v.is_known_pathogenic then \"Pathogenic\" else \".\"\n  })\n  |> write_tsv(\"annotated_actionable.tsv\")\n```\n\n## Example: Multi-Sample Comparison with Zip and Reduce\n\nCompare variant calls across matched tumor-normal pairs and compute concordance.\n\n```biolang\n# multi_sample_compare.bl\n# Compare variant calls across tumor-normal pairs.\n\nlet pairs = [\n  {tumor: \"patient1_tumor.vcf.gz\", normal: \"patient1_normal.vcf.gz\", patient: \"P001\"},\n  {tumor: \"patient2_tumor.vcf.gz\", normal: \"patient2_normal.vcf.gz\", patient: \"P002\"},\n  {tumor: \"patient3_tumor.vcf.gz\", normal: \"patient3_normal.vcf.gz\", patient: \"P003\"}\n]\n\n# Process each pair\nlet pair_results = pairs |> map(|pair| {\n  let tumor_vars = read_vcf(pair.tumor)\n    |> filter(|v| v.qual >= 30)\n    |> map(|v| f\"{v.chrom}:{v.pos}:{v.ref}>{v.alt}\")\n    |> set()\n\n  let normal_vars = read_vcf(pair.normal)\n    |> filter(|v| v.qual >= 30)\n    |> map(|v| f\"{v.chrom}:{v.pos}:{v.ref}>{v.alt}\")\n    |> set()\n\n  let somatic = difference(tumor_vars, normal_vars)\n  let germline = intersection(tumor_vars, normal_vars)\n  let normal_only = difference(normal_vars, tumor_vars)\n\n  {\n    patient: pair.patient,\n    tumor_total: len(tumor_vars),\n    normal_total: len(normal_vars),\n    somatic: len(somatic),\n    germline: len(germline),\n    normal_only: len(normal_only),\n    somatic_variants: somatic\n  }\n})\n\n# Summary table\nlet summary = table(pair_results |> map(|r| {\n  patient: r.patient,\n  tumor_total: r.tumor_total,\n  normal_total: r.normal_total,\n  somatic: r.somatic,\n  germline: r.germline,\n  somatic_rate: r.somatic / r.tumor_total * 100.0\n}))\n\nprintln(\"Patient Variant Comparison\")\nprintln(\"=\" * 70)\nsummary |> each(|row|\n  println(f\"  {row.patient}: tumor={row.tumor_total}, somatic={row.somatic} ({row.somatic_rate:.1f}%), germline={row.germline}\")\n)\n\n# Find recurrent somatic variants (present in 2+ patients)\nlet all_somatic = pair_results\n  |> flat_map(|r| r.somatic_variants |> collect() |> map(|v| {variant: v, patient: r.patient}))\n  |> group_by(\"variant\")\n  |> filter(|g| len(g.values) >= 2)\n  |> map(|g| {\n    variant: g.key,\n    n_patients: len(g.values),\n    patients: g.values |> map(|v| v.patient)\n  })\n  |> sort_by(|row| -row.n_patients)\n\nprintln(f\"\\nRecurrent somatic variants (in >= 2 patients): {len(all_somatic)}\")\nall_somatic |> take(20) |> each(|v|\n  println(f\"  {v.variant} -- found in {v.n_patients} patients: {v.patients}\")\n)\n\n# Cross-patient aggregates via reduce\nlet totals = pair_results |> reduce(\n  {total_somatic: 0, total_germline: 0, patients: 0},\n  |acc, r| {\n    total_somatic: acc.total_somatic + r.somatic,\n    total_germline: acc.total_germline + r.germline,\n    patients: acc.patients + 1\n  }\n)\n\nprintln(f\"\\nCohort totals across {totals.patients} patients:\")\nprintln(f\"  Mean somatic variants: {totals.total_somatic / totals.patients:.0f}\")\nprintln(f\"  Mean germline variants: {totals.total_germline / totals.patients:.0f}\")\n\n# Zip tumor-normal read depths for concordance check\nlet p1_tumor_depths = read_vcf(pairs[0].tumor) |> map(|v| into(v.info?.DP ?? \"0\", \"Int\"))\nlet p1_normal_depths = read_vcf(pairs[0].normal) |> map(|v| into(v.info?.DP ?? \"0\", \"Int\"))\n\nlet depth_comparison = zip(p1_tumor_depths, p1_normal_depths)\n  |> map(|pair| {tumor_dp: pair[0], normal_dp: pair[1], ratio: pair[0] / (pair[1] + 1.0)})\n  |> filter(|d| d.ratio > 3.0)   # flag positions with 3x tumor vs normal depth\n\nprintln(f\"\\nPatient 1 depth outliers (tumor/normal > 3x): {len(depth_comparison)}\")\n```\n\n## Summary\n\nPipes and transforms are the backbone of BioLang. The `|>` operator turns nested\nfunction calls into linear, readable workflows. The tap pipe `|>>` lets you\nobserve and debug without disrupting the data flow. The `|> into` operator\ncaptures intermediate results without breaking left-to-right reading order.\nHigher-order functions like `map`, `filter`, `reduce`, `flat_map`, `zip`, and\n`window` cover the full range of data transformation patterns you encounter in\nbioinformatics pipelines.\n\nEvery example in this chapter represents a real analysis pattern: quality filtering,\nvariant annotation, multi-sample comparison. As your pipelines grow more complex,\npipes keep them readable and composable.\n",
+      "body": "# Chapter 5: Pipes and Transforms\n\nThe pipe operator is the defining feature of BioLang. Every bioinformatics workflow\nis a chain of transformations: read data, filter, transform, summarize, output. Pipes\nmake these chains explicit, readable, and composable.\n\n## The Pipe Operator `|>`\n\nThe pipe `a |> f(b)` desugars to `f(a, b)`. The left-hand value becomes the first\nargument of the right-hand function:\n\n```biolang\n# These are equivalent:\ngc_content(dna\"ATCGATCGATCG\")\ndna\"ATCGATCGATCG\" |> gc_content()\n\n# And these:\nlet reads = read_fastq(\"data/reads.fastq\")\nfilter(reads, |r| mean_phred(r.quality) >= 30)\nreads |> filter(|r| mean_phred(r.quality) >= 30)\n```\n\n### Chaining with `.`\n\n`x.f(b)` is a third way to write `f(x, b)`, so a chain can be written with\ndots, as in JavaScript. A line that begins with `.` continues the chain:\n\n```biolang\nlet read_lengths = [150, 0, 151, 149, 0]\nlet trimmed = read_lengths\n  .filter(|n| n > 0)\n  .map(|n| n - 10)\nprintln(trimmed)   # => [140, 141, 139]\n```\n\nOne difference from JavaScript: `r.count()` calls the function `count(r)`,\neven when the record `r` has a field named `count`. A call after `.` reaches a\nfield only when the field holds a function. To read the field, write `r.count`;\n`bl check` warns when a call names a field that holds a value.\n\n### Why Pipe-First Matters for Bioinformatics\n\nWithout pipes, nested function calls read inside-out:\n\n```biolang\n# Hard to follow -- you read from the innermost call outward\nwrite_tsv(\n  sort_by(\n    summarize(\n      group_by(\n        filter(read_vcf(\"data/variants.vcf\"), |v| v.qual >= 30),\n        \"chrom\"\n      ),\n      |chrom, rows| {n: len(rows), mean_qual: mean(col(rows, \"qual\"))}\n    ),\n    |row| -row.n\n  ),\n  \"chrom_summary.tsv\"\n)\n```\n\nWith pipes, the same workflow reads top-to-bottom, matching how you think about\nthe analysis:\n\n```biolang\nread_vcf(\"data/variants.vcf\")\n  |> filter(|v| v.qual >= 30)\n  |> group_by(\"chrom\")\n  |> summarize(|chrom, rows| {chrom: chrom, n: len(rows), mean_qual: mean(col(rows, \"qual\"))})\n  |> sort_by(|row| -row.n)\n  |> write_tsv(\"chrom_summary.tsv\")\n```\n\nEach line is one transformation step. You can read the pipeline like a protocol.\n\n## Chaining Transforms\n\nThe real power emerges when you chain multiple operations. Here is a complete\nread-to-report workflow:\n\n```biolang\n# Read a BAM file, compute per-chromosome alignment statistics\nlet per_chrom = read_bam(\"sample.sorted.bam\")\n  |> filter(|r| r.mapq >= 30 && !r.is_duplicate && !r.is_unmapped)\n  |> group_by(\"chrom\")\n  |> summarize(|chrom, rows| {\n    chrom: chrom,\n    mapped_reads: len(rows),\n    mean_mapq: mean(col(rows, \"mapq\")),\n    mean_insert: mean(col(rows, \"insert_size\"))\n  })\n  |> sort_by(|row| -row.mapped_reads)\n\n# The share of all mapped reads needs the total, so it is a second step.\nlet total = sum(col(per_chrom, \"mapped_reads\"))\nper_chrom\n  |> mutate(\"pct\", |row| row.mapped_reads / total * 100.0)\n  |> write_tsv(\"alignment_stats.tsv\")\n```\n\n## The Tap Pipe `|>>`\n\nSometimes you need a side effect in the middle of a chain -- logging, writing\nan intermediate file, printing a progress message -- without disrupting the data\nflow. The tap pipe `|>>` evaluates the right side for its effect but passes the\nleft side through unchanged:\n\n```biolang\nread_fastq(\"data/reads.fastq\")\n  |>> |reads| println(f\"Raw reads: {len(reads)}\")\n  |> filter(|r| mean_phred(r.quality) >= 25)\n  |>> |reads| println(f\"After quality filter: {len(reads)}\")\n  |> filter(|r| seq_len(r.seq) >= 50)\n  |>> |reads| println(f\"After length filter: {len(reads)}\")\n  |> write_fastq(\"filtered_R1.fastq.gz\")\n```\n\nOutput:\n\n```\nRaw reads: 2847291\nAfter quality filter: 2541083\nAfter length filter: 2539847\n```\n\nThe tap pipe is invaluable for debugging pipelines:\n\n```biolang\nread_vcf(\"data/variants.vcf\")\n  |>> |vs| println(f\"Step 0 - Raw: {len(vs)} variants\")\n  |> filter(|v| v.filter == \"PASS\")\n  |>> |vs| println(f\"Step 1 - PASS only: {len(vs)}\")\n  |> filter(|v| v.qual >= 30)\n  |>> |vs| println(f\"Step 2 - Qual >= 30: {len(vs)}\")\n  |> filter(|v| into(v.info?.DP ?? \"0\", \"Int\") >= 10)\n  |>> |vs| println(f\"Step 3 - Depth >= 10: {len(vs)}\")\n  |> write_vcf(\"filtered_calls.vcf.gz\")\n```\n\nYou can also use tap to write intermediate checkpoints:\n\n```biolang\nread_fasta(\"data/sequences.fasta\")\n  |> filter(|s| seq_len(s.seq) >= 1000)\n  |>> |seqs| write_fasta(seqs, \"contigs_gt1kb.fa\")\n  |> filter(|s| gc_content(s.seq) >= 0.3 && gc_content(s.seq) <= 0.7)\n  |>> |seqs| write_fasta(seqs, \"contigs_normal_gc.fa\")\n  |> sort_by(|s| -seq_len(s.seq))\n  |> take(100)\n  |> write_fasta(\"top100_contigs.fa\")\n```\n\n## Higher-Order Functions in Pipe Chains\n\n### `map` -- Transform Each Element\n\n```biolang\n# Extract GC content per contig\nlet gc_profile = read_fasta(\"data/sequences.fasta\")\n  |> map(|seq| {id: seq.id, gc: gc_content(seq.seq), length: seq_len(seq.seq)})\n```\n\n### `filter` -- Select Elements by Predicate\n\n```biolang\n# Keep only high-quality mapped reads\nlet good_reads = read_bam(\"aligned.bam\")\n  |> filter(|r| r.mapq >= 30)\n  |> filter(|r| !r.is_duplicate)\n  |> filter(|r| r.is_proper_pair)\n```\n\n### `reduce` -- Accumulate a Single Value\n\n```biolang\n# Total bases across all chromosomes\nlet total_bases = read_fasta(\"data/sequences.fasta\")\n  |> map(|s| seq_len(s.seq))\n  |> reduce(0, |acc, n| acc + n)\n\nprintln(f\"Reference genome size: {total_bases / 1e9:.2f} Gb\")\n```\n\n### `sort` -- Order Elements\n\n```biolang\n# Rank genes by expression level\nlet top_genes = read_csv(\"tpm.csv\")\n  |> sort_by(|row| -row.tpm)\n  |> take(50)\n  |> map(|row| row.gene_name)\n```\n\n### `flat_map` -- Map and Flatten\n\nEssential when each input produces multiple outputs:\n\n```biolang\n# Extract all exons from a gene annotation\nlet all_exons = read_gff(\"data/annotations.gff\")\n  |> filter(|f| f.type == \"gene\")\n  |> flat_map(|gene| gene.children |> filter(|c| c.type == \"exon\"))\n\n# Count k-mers across multiple sequences, reading the file one record at a time\nlet top_kmers = fasta(\"contigs.fa\")\n  |> kmer_count(21)        # Table sorted by count descending\n  |> head(20)\n\n# The top-N parameter returns only the most frequent k-mers. Counting still\n# holds every distinct k-mer in memory; it is the result that is small.\n# fasta(\"contigs.fa\") |> kmer_count(21, 100)  # only top 100\n```\n\n### `take_while` -- Stream Until Condition Fails\n\n```biolang\n# Read sorted variants until we pass a genomic position\nlet nearby_variants = read_vcf(\"data/variants.vcf\")\n  |> filter(|v| v.chrom == \"chr17\")\n  |> take_while(|v| v.pos <= 7700000)\n  |> filter(|v| v.pos >= 7660000)\n```\n\n### `scan` -- Running Accumulation\n\nLike `reduce`, but emits every intermediate value:\n\n```biolang\n# Cumulative read count across sorted BAM regions\nlet cumulative = read_bam(\"sorted.bam\")\n  |> group_by(\"chrom\")\n  |> map(|g| {chrom: g.key, count: len(g.values)})\n  |> sort(\"chrom\")\n  |> scan(0, |acc, row| acc + row.count)\n```\n\n### `window` and `chunk` -- Sliding and Fixed Blocks\n\n```biolang\n# Sliding window GC content\nlet gc_track = dna\"ATCGATCGATCGATCGCCCCGGGG\"\n  |> window(10)\n  |> map(|w| gc_content(w))\n\n# Chunk reads into batches for parallel processing\nlet batches = read_fastq(\"data/reads.fastq\")\n  |> chunk(100_000)\n  |> map(|batch| {n_reads: len(batch), mean_gc: batch |> map(|r| gc_content(r.seq)) |> mean()})\n```\n\n### `zip` -- Pair Two Collections\n\n```biolang\n# Pair forward and reverse reads\nlet r1 = read_fastq(\"data/reads.fastq\")\nlet r2 = read_fastq(\"data/reads.fastq\")\n\nlet paired = zip(r1, r2) |> map(|pair| {\n  id: pair[0].id,\n  r1_qual: mean_phred(pair[0].quality),\n  r2_qual: mean_phred(pair[1].quality),\n  combined_length: seq_len(pair[0].seq) + seq_len(pair[1].seq)\n})\n```\n\n### `enumerate` -- Track Position\n\n```biolang\n# Number contigs by size rank\nread_fasta(\"data/sequences.fasta\")\n  |> sort_by(|s| -seq_len(s.seq))\n  |> enumerate()\n  |> map(|pair| {rank: pair[0] + 1, id: pair[1].id, length: seq_len(pair[1].seq)})\n  |> take(10)\n  |> each(|row| println(f\"#{row.rank}: {row.id} ({row.length} bp)\"))\n```\n\n## Pipe Binding with `|> into`\n\nWhen you want to capture an intermediate result from a pipe chain, the usual\napproach is `let name = expr`. But this reads right-to-left, breaking the flow.\nThe `|> into` operator binds the result of a pipe chain to a name while\npreserving left-to-right reading order:\n\n```biolang\n# Traditional style — reads right-to-left:\nlet variants = read_vcf(\"data/variants.vcf\")\nlet passed = variants |> filter(|v| v.qual >= 30)\n\n# With |> into — reads left-to-right:\nvariants |> filter(|v| v.qual >= 30) |> into passed_again\n```\n\nThe syntax `expr |> into name` is equivalent to `let name = expr`. It evaluates\nthe expression, binds the result to `name` (creating or shadowing), and returns\nthe value.\n\nThis is especially useful in multi-step workflows where you need to reference\nintermediate results:\n\n```biolang\n# Multi-step pipeline with into\nread_fastq(\"data/reads.fastq\")\n  |> filter(|r| mean_phred(r.quality) >= 30)\n  |> into high_quality\n\nhigh_quality\n  |> map(|r| {...r, trim_end: trim_quality(r.quality, 20)})\n  |> into trimmed\n\nprintln(f\"Kept {len(high_quality)} reads, trimmed to {len(trimmed)}\")\n```\n\nEach `|> into` step saves the result under a name so it can be reused later,\nwithout wrapping the whole chain in `let x = (...)`. The pipeline reads\ntop-to-bottom, matching the conceptual flow of the analysis.\n\n## Example: FASTQ Quality Filtering Pipeline\n\nA complete quality filtering workflow with logging at each step.\n\n```biolang\n# quality_filter.bl\n# Multi-step FASTQ quality filtering pipeline.\n\nlet input_r1 = \"raw_data/sample_R1.fastq.gz\"\nlet input_r2 = \"raw_data/sample_R2.fastq.gz\"\n\n# Process R1 and R2 in parallel-style\nlet process_reads = |input_path, label| {\n  read_fastq(input_path)\n    |>> |reads| println(f\"[{label}] Input: {len(reads)} reads\")\n\n    # Step 1: Remove short reads\n    |> filter(|r| seq_len(r.seq) >= 50)\n    |>> |reads| println(f\"[{label}] After length filter: {len(reads)}\")\n\n    # Step 2: Filter by mean quality\n    |> filter(|r| mean_phred(r.quality) >= 25)\n    |>> |reads| println(f\"[{label}] After quality filter: {len(reads)}\")\n\n    # Step 3: Remove low-complexity reads\n    |> filter(|r| {\n      let gc = gc_content(r.seq)\n      gc > 0.1 && gc < 0.9\n    })\n    |>> |reads| println(f\"[{label}] After complexity filter: {len(reads)}\")\n}\n\nlet filtered_r1 = process_reads(input_r1, \"R1\")\nlet filtered_r2 = process_reads(input_r2, \"R2\")\n\n# Keep only concordant pairs (both mates survived)\nlet r1_ids = filtered_r1 |> map(|r| r.id) |> set()\nlet r2_ids = filtered_r2 |> map(|r| r.id) |> set()\nlet shared_ids = intersection(r1_ids, r2_ids)\n\nlet paired_r1 = filtered_r1 |> filter(|r| contains(shared_ids, r.id))\nlet paired_r2 = filtered_r2 |> filter(|r| contains(shared_ids, r.id))\n\nprintln(f\"\\nFinal paired reads: {len(paired_r1)} pairs\")\n\npaired_r1 |> write_fastq(\"filtered/sample_R1.fastq.gz\")\npaired_r2 |> write_fastq(\"filtered/sample_R2.fastq.gz\")\n\n# Orphan reads (mate was filtered out)\nlet orphan_r1 = filtered_r1 |> filter(|r| !contains(shared_ids, r.id))\nlet orphan_r2 = filtered_r2 |> filter(|r| !contains(shared_ids, r.id))\nlet orphans = orphan_r1 ++ orphan_r2\nprintln(f\"Orphan reads: {len(orphans)}\")\norphans |> write_fastq(\"filtered/sample_orphans.fastq.gz\")\n```\n\n## Example: Variant Annotation Pipeline\n\nRead VCF, classify variants, annotate against known databases, filter, and report.\n\n```biolang\n# annotate_variants.bl\n# Variant annotation and classification pipeline.\n\nlet known_pathogenic = read_csv(\"clinvar_pathogenic.csv\")\n  |> map(|r| f\"{r.chrom}:{r.pos}:{r.ref}>{r.alt}\")\n  |> set()\n\nlet gnomad_af = read_csv(\"gnomad_af.csv\")\n  |> map(|r| {key: f\"{r.chrom}:{r.pos}:{r.ref}>{r.alt}\", af: into(r.af, \"Float\")})\n  |> group_by(\"key\")\n  |> map(|g| {key: g.key, af: first(g.values).af})\n\nread_vcf(\"data/variants.vcf\")\n\n  # Step 1: Basic quality filter\n  |> filter(|v| v.qual >= 30 && v.filter == \"PASS\")\n  |>> |vs| println(f\"After quality filter: {len(vs)}\")\n\n  # Step 2: Classify variant type\n  |> map(|v| {\n    ...v,\n    key: f\"{v.chrom}:{v.pos}:{v.ref}>{v.alt}\",\n    vtype: variant_type(variant(v.chrom, v.pos, v.ref, v.alt))\n  })\n\n  # Step 3: Annotate with population frequency\n  |> map(|v| {\n    let gnomad = gnomad_af |> find(|g| g.key == v.key)\n    {...v, gnomad_af: gnomad?.af ?? 0.0}\n  })\n\n  # Step 4: Annotate with ClinVar pathogenicity\n  |> map(|v| {\n    ...v,\n    is_known_pathogenic: contains(known_pathogenic, v.key)\n  })\n\n  # Step 5: Assign priority tier\n  |> map(|v| {\n    let tier = if v.is_known_pathogenic then \"Tier1_Known\"\n      else if v.gnomad_af < 0.001 && v.vtype != \"SNV\" then \"Tier2_RareIndel\"\n      else if v.gnomad_af < 0.01 then \"Tier3_Rare\"\n      else \"Tier4_Common\"\n    {...v, tier: tier}\n  })\n  |>> |vs| {\n    let tier_counts = vs |> group_by(\"tier\") |> map(|g| f\"{g.key}: {len(g.values)}\")\n    println(f\"Tier distribution: {tier_counts}\")\n  }\n\n  # Step 6: Filter to actionable variants\n  |> filter(|v| v.tier == \"Tier1_Known\" || v.tier == \"Tier2_RareIndel\")\n  |>> |vs| println(f\"Actionable variants: {len(vs)}\")\n\n  # Step 7: Sort by priority and position\n  |> sort_by(|v| v.pos)\n  |> sort_by(|v| v.chrom)\n  |> sort_by(|v| v.tier)\n\n  # Step 8: Generate report\n  |> map(|v| {\n    chrom: v.chrom,\n    pos: v.pos,\n    ref_allele: v.ref,\n    alt_allele: v.alt,\n    type: v.vtype,\n    qual: v.qual,\n    gnomad_af: v.gnomad_af,\n    tier: v.tier,\n    clinvar: if v.is_known_pathogenic then \"Pathogenic\" else \".\"\n  })\n  |> write_tsv(\"annotated_actionable.tsv\")\n```\n\n## Example: Multi-Sample Comparison with Zip and Reduce\n\nCompare variant calls across matched tumor-normal pairs and compute concordance.\n\n```biolang\n# multi_sample_compare.bl\n# Compare variant calls across tumor-normal pairs.\n\nlet pairs = [\n  {tumor: \"patient1_tumor.vcf.gz\", normal: \"patient1_normal.vcf.gz\", patient: \"P001\"},\n  {tumor: \"patient2_tumor.vcf.gz\", normal: \"patient2_normal.vcf.gz\", patient: \"P002\"},\n  {tumor: \"patient3_tumor.vcf.gz\", normal: \"patient3_normal.vcf.gz\", patient: \"P003\"}\n]\n\n# Process each pair\nlet pair_results = pairs |> map(|pair| {\n  let tumor_vars = read_vcf(pair.tumor)\n    |> filter(|v| v.qual >= 30)\n    |> map(|v| f\"{v.chrom}:{v.pos}:{v.ref}>{v.alt}\")\n    |> set()\n\n  let normal_vars = read_vcf(pair.normal)\n    |> filter(|v| v.qual >= 30)\n    |> map(|v| f\"{v.chrom}:{v.pos}:{v.ref}>{v.alt}\")\n    |> set()\n\n  let somatic = difference(tumor_vars, normal_vars)\n  let germline = intersection(tumor_vars, normal_vars)\n  let normal_only = difference(normal_vars, tumor_vars)\n\n  {\n    patient: pair.patient,\n    tumor_total: len(tumor_vars),\n    normal_total: len(normal_vars),\n    somatic: len(somatic),\n    germline: len(germline),\n    normal_only: len(normal_only),\n    somatic_variants: somatic\n  }\n})\n\n# Summary table\nlet summary = table(pair_results |> map(|r| {\n  patient: r.patient,\n  tumor_total: r.tumor_total,\n  normal_total: r.normal_total,\n  somatic: r.somatic,\n  germline: r.germline,\n  somatic_rate: r.somatic / r.tumor_total * 100.0\n}))\n\nprintln(\"Patient Variant Comparison\")\nprintln(\"=\" * 70)\nsummary |> each(|row|\n  println(f\"  {row.patient}: tumor={row.tumor_total}, somatic={row.somatic} ({row.somatic_rate:.1f}%), germline={row.germline}\")\n)\n\n# Find recurrent somatic variants (present in 2+ patients)\nlet all_somatic = pair_results\n  |> flat_map(|r| r.somatic_variants |> collect() |> map(|v| {variant: v, patient: r.patient}))\n  |> group_by(\"variant\")\n  |> filter(|g| len(g.values) >= 2)\n  |> map(|g| {\n    variant: g.key,\n    n_patients: len(g.values),\n    patients: g.values |> map(|v| v.patient)\n  })\n  |> sort_by(|row| -row.n_patients)\n\nprintln(f\"\\nRecurrent somatic variants (in >= 2 patients): {len(all_somatic)}\")\nall_somatic |> take(20) |> each(|v|\n  println(f\"  {v.variant} -- found in {v.n_patients} patients: {v.patients}\")\n)\n\n# Cross-patient aggregates via reduce\nlet totals = pair_results |> reduce(\n  {total_somatic: 0, total_germline: 0, patients: 0},\n  |acc, r| {\n    total_somatic: acc.total_somatic + r.somatic,\n    total_germline: acc.total_germline + r.germline,\n    patients: acc.patients + 1\n  }\n)\n\nprintln(f\"\\nCohort totals across {totals.patients} patients:\")\nprintln(f\"  Mean somatic variants: {totals.total_somatic / totals.patients:.0f}\")\nprintln(f\"  Mean germline variants: {totals.total_germline / totals.patients:.0f}\")\n\n# Zip tumor-normal read depths for concordance check\nlet p1_tumor_depths = read_vcf(pairs[0].tumor) |> map(|v| into(v.info?.DP ?? \"0\", \"Int\"))\nlet p1_normal_depths = read_vcf(pairs[0].normal) |> map(|v| into(v.info?.DP ?? \"0\", \"Int\"))\n\nlet depth_comparison = zip(p1_tumor_depths, p1_normal_depths)\n  |> map(|pair| {tumor_dp: pair[0], normal_dp: pair[1], ratio: pair[0] / (pair[1] + 1.0)})\n  |> filter(|d| d.ratio > 3.0)   # flag positions with 3x tumor vs normal depth\n\nprintln(f\"\\nPatient 1 depth outliers (tumor/normal > 3x): {len(depth_comparison)}\")\n```\n\n## Summary\n\nPipes and transforms are the backbone of BioLang. The `|>` operator turns nested\nfunction calls into linear, readable workflows. The tap pipe `|>>` lets you\nobserve and debug without disrupting the data flow. The `|> into` operator\ncaptures intermediate results without breaking left-to-right reading order.\nHigher-order functions like `map`, `filter`, `reduce`, `flat_map`, `zip`, and\n`window` cover the full range of data transformation patterns you encounter in\nbioinformatics pipelines.\n\nEvery example in this chapter represents a real analysis pattern: quality filtering,\nvariant annotation, multi-sample comparison. As your pipelines grow more complex,\npipes keep them readable and composable.\n",
       "sourcePath": "books/language/src/ch05-pipes-transforms.md",
       "keywords": "chapter 5: pipes and transforms language fundamentals biolang language guide"
     },
@@ -1049,20 +1049,6 @@
       "keywords": "atan2 atan2(y, x) → float math biolang math builtin."
     },
     {
-      "id": "builtin:atc_level",
-      "kind": "builtin",
-      "title": "atc_level",
-      "category": "clinical",
-      "collection": "Runtime builtins",
-      "summary": "Truncate an ATC drug code to a level: 1 \"N\", 2 \"N02\", 3 \"N02B\", 4 \"N02BE\", 5 \"N02BE01\". nil when the code is not ATC or too short.",
-      "body": "# atc_level\n\nTruncate an ATC drug code to a level: 1 \"N\", 2 \"N02\", 3 \"N02B\", 4 \"N02BE\", 5 \"N02BE01\". nil when the code is not ATC or too short.\n\n## Signature\n\n```biolang\natc_level(code, level) → Str | nil\n```\n\n**Returns:** `Str | nil`\n\n**Arity:** exact, minimum 2, maximum 2",
-      "signature": "atc_level(code, level) → Str | nil",
-      "example": null,
-      "returnType": "Str | nil",
-      "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "atc_level atc_level(code, level) → str | nil clinical truncate an atc drug code to a level: 1 \"n\", 2 \"n02\", 3 \"n02b\", 4 \"n02be\", 5 \"n02be01\". nil when the code is not atc or too short."
-    },
-    {
       "id": "builtin:attack_rates",
       "kind": "builtin",
       "title": "attack_rates",
@@ -1119,20 +1105,6 @@
       "keywords": "await_all await_all(futures) → list (resolve all) hof biolang hof builtin."
     },
     {
-      "id": "builtin:back_calculate",
-      "kind": "builtin",
-      "title": "back_calculate",
-      "category": "stats",
-      "collection": "Runtime builtins",
-      "summary": "Read unknowns off a fitted standard curve: the concentration giving each response (an ELISA OD, say), with its standard error and interval; nil beyond the plateaus.",
-      "body": "# back_calculate\n\nRead unknowns off a fitted standard curve: the concentration giving each response (an ELISA OD, say), with its standard error and interval; nil beyond the plateaus.\n\n## Signature\n\n```biolang\nback_calculate(fit, responses, options?) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** range, minimum 2, maximum 3",
-      "signature": "back_calculate(fit, responses, options?) → Table",
-      "example": null,
-      "returnType": "Table",
-      "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "back_calculate back_calculate(fit, responses, options?) → table stats read unknowns off a fitted standard curve: the concentration giving each response (an elisa od, say), with its standard error and interval; nil beyond the plateaus."
-    },
-    {
       "id": "builtin:backbone_angles",
       "kind": "builtin",
       "title": "backbone_angles",
@@ -1167,12 +1139,12 @@
       "category": "plot",
       "collection": "Runtime builtins",
       "summary": "BioLang plot builtin.",
-      "body": "# bar_chart\n\nBioLang plot builtin.\n\n## Signature\n\n```biolang\nbar_chart(data, opts?) → Nil (prints ASCII)\n```\n\n**Returns:** `Nil (prints ASCII)`\n\n**Arity:** range, minimum 1, maximum 2",
-      "signature": "bar_chart(data, opts?) → Nil (prints ASCII)",
+      "body": "# bar_chart\n\nBioLang plot builtin.\n\n## Signature\n\n```biolang\nbar_chart(labels_to_values) → Nil (prints ASCII)\n```\n\n**Returns:** `Nil (prints ASCII)`\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "bar_chart(labels_to_values) → Nil (prints ASCII)",
       "example": null,
       "returnType": "Nil (prints ASCII)",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "bar_chart bar_chart(data, opts?) → nil (prints ascii) plot biolang plot builtin."
+      "keywords": "bar_chart bar_chart(labels_to_values) → nil (prints ascii) plot biolang plot builtin."
     },
     {
       "id": "builtin:bartlett_test",
@@ -1727,12 +1699,12 @@
       "category": "plot",
       "collection": "Runtime builtins",
       "summary": "BioLang plot builtin.",
-      "body": "# boxplot\n\nBioLang plot builtin.\n\n## Signature\n\n```biolang\nboxplot(data, opts?) → Nil (prints ASCII)\n```\n\n**Returns:** `Nil (prints ASCII)`\n\n**Arity:** range, minimum 1, maximum 2",
-      "signature": "boxplot(data, opts?) → Nil (prints ASCII)",
+      "body": "# boxplot\n\nBioLang plot builtin.\n\n## Signature\n\n```biolang\nboxplot(data, opts?) → Str (ASCII)\n```\n\n**Returns:** `Str (ASCII)`\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "boxplot(data, opts?) → Str (ASCII)",
       "example": null,
-      "returnType": "Nil (prints ASCII)",
+      "returnType": "Str (ASCII)",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "boxplot boxplot(data, opts?) → nil (prints ascii) plot biolang plot builtin."
+      "keywords": "boxplot boxplot(data, opts?) → str (ascii) plot biolang plot builtin."
     },
     {
       "id": "builtin:boxplot_data",
@@ -2001,20 +1973,6 @@
       "keywords": "char_at char_at(str, index) → str|nil string biolang string builtin."
     },
     {
-      "id": "builtin:charlson_index",
-      "kind": "builtin",
-      "title": "charlson_index",
-      "category": "clinical",
-      "collection": "Runtime builtins",
-      "summary": "Charlson comorbidity index from ICD-10 codes (Quan 2005 coding, checked against R's comorbidity). One patient's codes give {score, conditions, ...}; a long table with id and code columns gives one row per patient. weights: \"charlson\" (default), \"quan\" or \"none\".",
-      "body": "# charlson_index\n\nCharlson comorbidity index from ICD-10 codes (Quan 2005 coding, checked against R's comorbidity). One patient's codes give {score, conditions, ...}; a long table with id and code columns gives one row per patient. weights: \"charlson\" (default), \"quan\" or \"none\".\n\n## Signature\n\n```biolang\ncharlson_index(codes, options?) → Record | Table\n```\n\n**Returns:** `Record | Table`\n\n**Arity:** range, minimum 1, maximum 2",
-      "signature": "charlson_index(codes, options?) → Record | Table",
-      "example": null,
-      "returnType": "Record | Table",
-      "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "charlson_index charlson_index(codes, options?) → record | table clinical charlson comorbidity index from icd-10 codes (quan 2005 coding, checked against r's comorbidity). one patient's codes give {score, conditions, ...}; a long table with id and code columns gives one row per patient. weights: \"charlson\" (default), \"quan\" or \"none\"."
-    },
-    {
       "id": "builtin:chars",
       "kind": "builtin",
       "title": "chars",
@@ -2133,12 +2091,12 @@
       "category": "list",
       "collection": "Runtime builtins",
       "summary": "Split into fixed-size sublists",
-      "body": "# chunk\n\nSplit into fixed-size sublists\n\n## Signature\n\n```biolang\nchunk(list, size) → List[List,...] | chunk(seq, size) → List[DNA,...]\n```\n\n**Returns:** `List[List,...] | chunk(seq, size) → List[DNA,...]`\n\n**Arity:** exact, minimum 2, maximum 2",
-      "signature": "chunk(list, size) → List[List,...] | chunk(seq, size) → List[DNA,...]",
+      "body": "# chunk\n\nSplit into fixed-size sublists\n\n## Signature\n\n```biolang\nchunk(list, size) → List[List,...]\n```\n\n**Returns:** `List[List,...]`\n\n**Arity:** exact, minimum 2, maximum 2",
+      "signature": "chunk(list, size) → List[List,...]",
       "example": null,
-      "returnType": "List[List,...] | chunk(seq, size) → List[DNA,...]",
+      "returnType": "List[List,...]",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "chunk chunk(list, size) → list[list,...] | chunk(seq, size) → list[dna,...] list split into fixed-size sublists"
+      "keywords": "chunk chunk(list, size) → list[list,...] list split into fixed-size sublists"
     },
     {
       "id": "builtin:circos",
@@ -3233,20 +3191,6 @@
       "keywords": "cpm cpm(arg1) runtime registered biolang builtin accepting 1 argument(s)."
     },
     {
-      "id": "builtin:cram",
-      "kind": "builtin",
-      "title": "cram",
-      "category": "bio",
-      "collection": "Runtime builtins",
-      "summary": "The reads of a CRAM file as a stream of records, decoded a container at a time. Takes what read_cram takes, and {table: true} for a table.",
-      "body": "# cram\n\nThe reads of a CRAM file as a stream of records, decoded a container at a time. Takes what read_cram takes, and {table: true} for a table.\n\n## Signature\n\n```biolang\ncram(path, region_or_options?) → Stream\n```\n\n**Returns:** `Stream`\n\n**Arity:** range, minimum 1, maximum 2",
-      "signature": "cram(path, region_or_options?) → Stream",
-      "example": null,
-      "returnType": "Stream",
-      "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "cram cram(path, region_or_options?) → stream bio the reads of a cram file as a stream of records, decoded a container at a time. takes what read_cram takes, and {table: true} for a table."
-    },
-    {
       "id": "builtin:crc32",
       "kind": "builtin",
       "title": "crc32",
@@ -3322,13 +3266,13 @@
       "title": "cummax",
       "category": "table",
       "collection": "Runtime builtins",
-      "summary": "Add a running maximum of a column, missing from the first missing value on, as in R. With {by: \"col\"} or {by: [\"a\", \"b\"]}, within each group, rows staying in order.",
-      "body": "# cummax\n\nAdd a running maximum of a column, missing from the first missing value on, as in R. With {by: \"col\"} or {by: [\"a\", \"b\"]}, within each group, rows staying in order.\n\n## Signature\n\n```biolang\ncummax(table, col, {by}?) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** range, minimum 2, maximum 3",
-      "signature": "cummax(table, col, {by}?) → Table",
+      "summary": "Add a running maximum of a column.",
+      "body": "# cummax\n\nAdd a running maximum of a column.\n\n## Signature\n\n```biolang\ncummax(table, col) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 2, maximum 2",
+      "signature": "cummax(table, col) → Table",
       "example": null,
       "returnType": "Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "cummax cummax(table, col, {by}?) → table table add a running maximum of a column, missing from the first missing value on, as in r. with {by: \"col\"} or {by: [\"a\", \"b\"]}, within each group, rows staying in order."
+      "keywords": "cummax cummax(table, col) → table table add a running maximum of a column."
     },
     {
       "id": "builtin:cummin",
@@ -3336,13 +3280,13 @@
       "title": "cummin",
       "category": "table",
       "collection": "Runtime builtins",
-      "summary": "Add a running minimum of a column, missing from the first missing value on, as in R. With {by: \"col\"} or {by: [\"a\", \"b\"]}, within each group, rows staying in order.",
-      "body": "# cummin\n\nAdd a running minimum of a column, missing from the first missing value on, as in R. With {by: \"col\"} or {by: [\"a\", \"b\"]}, within each group, rows staying in order.\n\n## Signature\n\n```biolang\ncummin(table, col, {by}?) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** range, minimum 2, maximum 3",
-      "signature": "cummin(table, col, {by}?) → Table",
+      "summary": "Add a running minimum of a column.",
+      "body": "# cummin\n\nAdd a running minimum of a column.\n\n## Signature\n\n```biolang\ncummin(table, col) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 2, maximum 2",
+      "signature": "cummin(table, col) → Table",
       "example": null,
       "returnType": "Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "cummin cummin(table, col, {by}?) → table table add a running minimum of a column, missing from the first missing value on, as in r. with {by: \"col\"} or {by: [\"a\", \"b\"]}, within each group, rows staying in order."
+      "keywords": "cummin cummin(table, col) → table table add a running minimum of a column."
     },
     {
       "id": "builtin:cumsum",
@@ -3351,12 +3295,12 @@
       "category": "stats",
       "collection": "Runtime builtins",
       "summary": "BioLang stats builtin.",
-      "body": "# cumsum\n\nBioLang stats builtin.\n\n## Signature\n\n```biolang\ncumsum(list) → List | cumsum(table, col, {by}?) → Table\n```\n\n## Example\n\n```biolang\ncumsum([1, 2, 3])  # → [1, 3, 6]\n```\n\n**Returns:** `List`\n\n**Arity:** range, minimum 1, maximum 3",
-      "signature": "cumsum(list) → List | cumsum(table, col, {by}?) → Table",
+      "body": "# cumsum\n\nBioLang stats builtin.\n\n## Signature\n\n```biolang\ncumsum(list) → List\n```\n\n## Example\n\n```biolang\ncumsum([1, 2, 3])  # → [1, 3, 6]\n```\n\n**Returns:** `List`\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "cumsum(list) → List",
       "example": "cumsum([1, 2, 3])  # → [1, 3, 6]",
       "returnType": "List",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "cumsum cumsum(list) → list | cumsum(table, col, {by}?) → table stats biolang stats builtin."
+      "keywords": "cumsum cumsum(list) → list stats biolang stats builtin."
     },
     {
       "id": "builtin:cumsum_col",
@@ -4191,12 +4135,12 @@
       "category": "plot",
       "collection": "Runtime builtins",
       "summary": "BioLang plot builtin.",
-      "body": "# dotplot\n\nBioLang plot builtin.\n\n## Signature\n\n```biolang\ndotplot(seq1, seq2, opts?) → Nil (prints the sequence dot-matrix), or Str with format: \"svg\"\n```\n\n**Returns:** `Nil (prints the sequence dot-matrix), or Str with format: \"svg\"`\n\n**Arity:** range, minimum 2, maximum 3",
-      "signature": "dotplot(seq1, seq2, opts?) → Nil (prints the sequence dot-matrix), or Str with format: \"svg\"",
+      "body": "# dotplot\n\nBioLang plot builtin.\n\n## Signature\n\n```biolang\ndotplot(seq1, seq2, opts?) → Str (sequence dot-matrix)\n```\n\n**Returns:** `Str (sequence dot-matrix)`\n\n**Arity:** range, minimum 2, maximum 3",
+      "signature": "dotplot(seq1, seq2, opts?) → Str (sequence dot-matrix)",
       "example": null,
-      "returnType": "Nil (prints the sequence dot-matrix), or Str with format: \"svg\"",
+      "returnType": "Str (sequence dot-matrix)",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "dotplot dotplot(seq1, seq2, opts?) → nil (prints the sequence dot-matrix), or str with format: \"svg\" plot biolang plot builtin."
+      "keywords": "dotplot dotplot(seq1, seq2, opts?) → str (sequence dot-matrix) plot biolang plot builtin."
     },
     {
       "id": "builtin:doublet_score",
@@ -4437,20 +4381,6 @@
       "keywords": "edit_distance edit_distance(s1, s2) → int bio edit distance between two sequences"
     },
     {
-      "id": "builtin:effective_dose",
-      "kind": "builtin",
-      "title": "effective_dose",
-      "category": "stats",
-      "collection": "Runtime builtins",
-      "summary": "Doses from a fit_dose_response curve with delta-method standard errors and intervals: ED50, ED90... as percentages of the effect, or {type: \"absolute\"} for response values.",
-      "body": "# effective_dose\n\nDoses from a fit_dose_response curve with delta-method standard errors and intervals: ED50, ED90... as percentages of the effect, or {type: \"absolute\"} for response values.\n\n## Signature\n\n```biolang\neffective_dose(fit, levels, options?) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** range, minimum 2, maximum 3",
-      "signature": "effective_dose(fit, levels, options?) → Table",
-      "example": null,
-      "returnType": "Table",
-      "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "effective_dose effective_dose(fit, levels, options?) → table stats doses from a fit_dose_response curve with delta-method standard errors and intervals: ed50, ed90... as percentages of the effect, or {type: \"absolute\"} for response values."
-    },
-    {
       "id": "builtin:eigenvalues",
       "kind": "builtin",
       "title": "eigenvalues",
@@ -4477,20 +4407,6 @@
       "returnType": "Str (SVG)",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
       "keywords": "elbow_plot elbow_plot(variance_ratios, opts?) → str (svg) plot biolang plot builtin."
-    },
-    {
-      "id": "builtin:elixhauser_index",
-      "kind": "builtin",
-      "title": "elixhauser_index",
-      "category": "clinical",
-      "collection": "Runtime builtins",
-      "summary": "Elixhauser comorbidities from ICD-10 codes (Quan 2005 coding, checked against R's comorbidity), scored with van Walraven weights (\"vw\", default) or \"none\" to count. Same inputs as charlson_index.",
-      "body": "# elixhauser_index\n\nElixhauser comorbidities from ICD-10 codes (Quan 2005 coding, checked against R's comorbidity), scored with van Walraven weights (\"vw\", default) or \"none\" to count. Same inputs as charlson_index.\n\n## Signature\n\n```biolang\nelixhauser_index(codes, options?) → Record | Table\n```\n\n**Returns:** `Record | Table`\n\n**Arity:** range, minimum 1, maximum 2",
-      "signature": "elixhauser_index(codes, options?) → Record | Table",
-      "example": null,
-      "returnType": "Record | Table",
-      "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "elixhauser_index elixhauser_index(codes, options?) → record | table clinical elixhauser comorbidities from icd-10 codes (quan 2005 coding, checked against r's comorbidity), scored with van walraven weights (\"vw\", default) or \"none\" to count. same inputs as charlson_index."
     },
     {
       "id": "builtin:email",
@@ -5263,20 +5179,6 @@
       "keywords": "fit_distribution fit_distribution(x, name) stats fit_distribution(x, name): maximum-likelihood fit of normal, lognormal, exponential, gamma, weibull or poisson, with log-likelihood, aic and bic for comparing candidates."
     },
     {
-      "id": "builtin:fit_dose_response",
-      "kind": "builtin",
-      "title": "fit_dose_response",
-      "category": "stats",
-      "collection": "Runtime builtins",
-      "summary": "Fit a log-logistic dose-response curve as R's drc does: model \"LL.4\" (default) or \"LL.5\", with {fixed: {c: 0}} to hold parameters. Gives b, c, d, e (the midpoint dose), coefficients with standard errors, rse and ed50.",
-      "body": "# fit_dose_response\n\nFit a log-logistic dose-response curve as R's drc does: model \"LL.4\" (default) or \"LL.5\", with {fixed: {c: 0}} to hold parameters. Gives b, c, d, e (the midpoint dose), coefficients with standard errors, rse and ed50.\n\n## Signature\n\n```biolang\nfit_dose_response(doses, responses, options?) → Record\n```\n\n**Returns:** `Record`\n\n**Arity:** range, minimum 2, maximum 3",
-      "signature": "fit_dose_response(doses, responses, options?) → Record",
-      "example": null,
-      "returnType": "Record",
-      "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "fit_dose_response fit_dose_response(doses, responses, options?) → record stats fit a log-logistic dose-response curve as r's drc does: model \"ll.4\" (default) or \"ll.5\", with {fixed: {c: 0}} to hold parameters. gives b, c, d, e (the midpoint dose), coefficients with standard errors, rse and ed50."
-    },
-    {
       "id": "builtin:fit_ic50",
       "kind": "builtin",
       "title": "fit_ic50",
@@ -6033,20 +5935,6 @@
       "keywords": "glm glm(formula, table, family_or_options?) → record stats generalised linear model from a formula such as \"y ~ x1 + x2\". family is binomial (default, logistic regression), gaussian, poisson, quasipoisson or negative_binomial. text columns and columns declared nominal are categories, compared with the first unless {reference: {col: level}} names another. for rates pass {family: \"poisson\", exposure: \"person_years\"}. logistic models report odds ratios and count models rate ratios, with wald intervals."
     },
     {
-      "id": "builtin:glmer",
-      "kind": "builtin",
-      "title": "glmer",
-      "category": "stats",
-      "collection": "Runtime builtins",
-      "summary": "Generalised linear mixed model, fitted as lme4's glmer() fits it (Laplace approximation): family binomial (the default; a 0/1 outcome, or cbind(successes, failures), where the failures may be written trials - successes) or poisson, with random terms written as for lmer(). Gives Wald z tests and intervals, odds or rate ratios, the variance components, conditional modes, log-likelihood, AIC and BIC; deviance is lme4's (the deviance residuals' sum of squares).",
-      "body": "# glmer\n\nGeneralised linear mixed model, fitted as lme4's glmer() fits it (Laplace approximation): family binomial (the default; a 0/1 outcome, or cbind(successes, failures), where the failures may be written trials - successes) or poisson, with random terms written as for lmer(). Gives Wald z tests and intervals, odds or rate ratios, the variance components, conditional modes, log-likelihood, AIC and BIC; deviance is lme4's (the deviance residuals' sum of squares).\n\n## Signature\n\n```biolang\nglmer(formula, table, family_or_options?) → Record\n```\n\n## Example\n\n```biolang\nlet m = glmer(\"infected ~ vaccinated + (1 | household)\", cohort, \"binomial\")  # m.odds_ratios\n```\n\n**Returns:** `Record`\n\n**Arity:** range, minimum 2, maximum 3",
-      "signature": "glmer(formula, table, family_or_options?) → Record",
-      "example": "let m = glmer(\"infected ~ vaccinated + (1 | household)\", cohort, \"binomial\")  # m.odds_ratios",
-      "returnType": "Record",
-      "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "glmer glmer(formula, table, family_or_options?) → record stats generalised linear mixed model, fitted as lme4's glmer() fits it (laplace approximation): family binomial (the default; a 0/1 outcome, or cbind(successes, failures), where the failures may be written trials - successes) or poisson, with random terms written as for lmer(). gives wald z tests and intervals, odds or rate ratios, the variance components, conditional modes, log-likelihood, aic and bic; deviance is lme4's (the deviance residuals' sum of squares)."
-    },
-    {
       "id": "builtin:glob",
       "kind": "builtin",
       "title": "glob",
@@ -6613,12 +6501,12 @@
       "category": "plot",
       "collection": "Runtime builtins",
       "summary": "BioLang plot builtin.",
-      "body": "# heatmap_ascii\n\nBioLang plot builtin.\n\n## Signature\n\n```biolang\nheatmap_ascii(table, opts?) → Nil (prints ASCII; a text column labels the rows)\n```\n\n**Returns:** `Nil (prints ASCII; a text column labels the rows)`\n\n**Arity:** range, minimum 1, maximum 2",
-      "signature": "heatmap_ascii(table, opts?) → Nil (prints ASCII; a text column labels the rows)",
+      "body": "# heatmap_ascii\n\nBioLang plot builtin.\n\n## Signature\n\n```biolang\nheatmap_ascii(table, opts?) → Str (ASCII)\n```\n\n**Returns:** `Str (ASCII)`\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "heatmap_ascii(table, opts?) → Str (ASCII)",
       "example": null,
-      "returnType": "Nil (prints ASCII; a text column labels the rows)",
+      "returnType": "Str (ASCII)",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "heatmap_ascii heatmap_ascii(table, opts?) → nil (prints ascii; a text column labels the rows) plot biolang plot builtin."
+      "keywords": "heatmap_ascii heatmap_ascii(table, opts?) → str (ascii) plot biolang plot builtin."
     },
     {
       "id": "builtin:help",
@@ -6929,48 +6817,6 @@
       "keywords": "icc icc(matrix, options?) stats icc(matrix, {model, type, unit, conf_level}?): intraclass correlation. rows are subjects, columns raters. defaults to two-way, absolute agreement, single rater: icc(a,1)."
     },
     {
-      "id": "builtin:icd_chapter",
-      "kind": "builtin",
-      "title": "icd_chapter",
-      "category": "clinical",
-      "collection": "Runtime builtins",
-      "summary": "The ICD-10 chapter of a code: {chapter, roman, title, range}. Covers WHO ICD-10 and ICD-10-CM; nil for codes in no chapter.",
-      "body": "# icd_chapter\n\nThe ICD-10 chapter of a code: {chapter, roman, title, range}. Covers WHO ICD-10 and ICD-10-CM; nil for codes in no chapter.\n\n## Signature\n\n```biolang\nicd_chapter(code) → Record | nil\n```\n\n**Returns:** `Record | nil`\n\n**Arity:** exact, minimum 1, maximum 1",
-      "signature": "icd_chapter(code) → Record | nil",
-      "example": null,
-      "returnType": "Record | nil",
-      "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "icd_chapter icd_chapter(code) → record | nil clinical the icd-10 chapter of a code: {chapter, roman, title, range}. covers who icd-10 and icd-10-cm; nil for codes in no chapter."
-    },
-    {
-      "id": "builtin:icd_match",
-      "kind": "builtin",
-      "title": "icd_match",
-      "category": "clinical",
-      "collection": "Runtime builtins",
-      "summary": "Case definitions: true when a code falls under any prefix (\"E11\") or range (\"I20-I25\", \"E11.0-E11.5\"). A list of codes gives a list of Bool.",
-      "body": "# icd_match\n\nCase definitions: true when a code falls under any prefix (\"E11\") or range (\"I20-I25\", \"E11.0-E11.5\"). A list of codes gives a list of Bool.\n\n## Signature\n\n```biolang\nicd_match(code, patterns) → Bool\n```\n\n**Returns:** `Bool`\n\n**Arity:** exact, minimum 2, maximum 2",
-      "signature": "icd_match(code, patterns) → Bool",
-      "example": null,
-      "returnType": "Bool",
-      "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "icd_match icd_match(code, patterns) → bool clinical case definitions: true when a code falls under any prefix (\"e11\") or range (\"i20-i25\", \"e11.0-e11.5\"). a list of codes gives a list of bool."
-    },
-    {
-      "id": "builtin:icd_normalize",
-      "kind": "builtin",
-      "title": "icd_normalize",
-      "category": "clinical",
-      "collection": "Runtime builtins",
-      "summary": "Clean an ICD-10 code: upper case, no spaces, a dot after the category (\"e119\" becomes \"E11.9\"; {dot: false} gives \"E119\"). nil when it is not ICD-10. Takes a code or a list.",
-      "body": "# icd_normalize\n\nClean an ICD-10 code: upper case, no spaces, a dot after the category (\"e119\" becomes \"E11.9\"; {dot: false} gives \"E119\"). nil when it is not ICD-10. Takes a code or a list.\n\n## Signature\n\n```biolang\nicd_normalize(code, options?) → Str | nil\n```\n\n**Returns:** `Str | nil`\n\n**Arity:** range, minimum 1, maximum 2",
-      "signature": "icd_normalize(code, options?) → Str | nil",
-      "example": null,
-      "returnType": "Str | nil",
-      "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "icd_normalize icd_normalize(code, options?) → str | nil clinical clean an icd-10 code: upper case, no spaces, a dot after the category (\"e119\" becomes \"e11.9\"; {dot: false} gives \"e119\"). nil when it is not icd-10. takes a code or a list."
-    },
-    {
       "id": "builtin:ice_normalize",
       "kind": "builtin",
       "title": "ice_normalize",
@@ -6997,20 +6843,6 @@
       "returnType": "SVG/PlotSpec; shared chromosome scale with frozen cytoband intervals and stains",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
       "keywords": "ideogram ideogram(table, opts?) → svg/plotspec; shared chromosome scale with frozen cytoband intervals and stains plot biolang plot builtin."
-    },
-    {
-      "id": "builtin:idiv",
-      "kind": "builtin",
-      "title": "idiv",
-      "category": "math",
-      "collection": "Runtime builtins",
-      "summary": "Divide two Ints to an Int, rounding toward zero: idiv(7, 2) is 3 and idiv(-7, 2) is -3. `/` always gives a Float (7 / 2 is 3.5); idiv is for a whole-number quotient, such as a middle index. With %, idiv(a, b) * b + a % b == a.",
-      "body": "# idiv\n\nDivide two Ints to an Int, rounding toward zero: idiv(7, 2) is 3 and idiv(-7, 2) is -3. `/` always gives a Float (7 / 2 is 3.5); idiv is for a whole-number quotient, such as a middle index. With %, idiv(a, b) * b + a % b == a.\n\n## Signature\n\n```biolang\nidiv(a, b) → Int\n```\n\n## Example\n\n```biolang\nlet mid = idiv(len(values), 2)  # → 2 for five values; len(values) / 2 is 2.5\n```\n\n**Returns:** `Int`\n\n**Arity:** exact, minimum 2, maximum 2",
-      "signature": "idiv(a, b) → Int",
-      "example": "let mid = idiv(len(values), 2)  # → 2 for five values; len(values) / 2 is 2.5",
-      "returnType": "Int",
-      "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "idiv idiv(a, b) → int math divide two ints to an int, rounding toward zero: idiv(7, 2) is 3 and idiv(-7, 2) is -3. `/` always gives a float (7 / 2 is 3.5); idiv is for a whole-number quotient, such as a middle index. with %, idiv(a, b) * b + a % b == a."
     },
     {
       "id": "builtin:impute_minvalue",
@@ -8166,13 +7998,13 @@
       "title": "kmer_count",
       "category": "kmer",
       "collection": "Runtime builtins",
-      "summary": "Count the canonical k-mers of length k in DNA or RNA, as a table of kmer and count: a k-mer and its reverse complement count together, under whichever sorts first, and U counts as T. Windows with N or another ambiguity code are skipped. Pass top_n to keep only the most frequent.",
-      "body": "# kmer_count\n\nCount the canonical k-mers of length k in DNA or RNA, as a table of kmer and count: a k-mer and its reverse complement count together, under whichever sorts first, and U counts as T. Windows with N or another ambiguity code are skipped. Pass top_n to keep only the most frequent.\n\n## Signature\n\n```biolang\nkmer_count(seq, k, top_n?) → Table|Stream{kmer, count}\n```\n\n## Example\n\n```biolang\ndna\"ATCGATCG\" |> kmer_count(3)  # → k-mer frequency table\n```\n\n**Returns:** `Table`\n\n**Arity:** range, minimum 2, maximum 3",
+      "summary": "Count every k-mer of length k in a sequence, as a table of kmer and count. Pass top_n to keep only the most frequent.",
+      "body": "# kmer_count\n\nCount every k-mer of length k in a sequence, as a table of kmer and count. Pass top_n to keep only the most frequent.\n\n## Signature\n\n```biolang\nkmer_count(seq, k, top_n?) → Table|Stream{kmer, count}\n```\n\n## Example\n\n```biolang\ndna\"ATCGATCG\" |> kmer_count(3)  # → k-mer frequency table\n```\n\n**Returns:** `Table`\n\n**Arity:** range, minimum 2, maximum 3",
       "signature": "kmer_count(seq, k, top_n?) → Table|Stream{kmer, count}",
       "example": "dna\"ATCGATCG\" |> kmer_count(3)  # → k-mer frequency table",
       "returnType": "Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "kmer_count kmer_count(seq, k, top_n?) → table|stream{kmer, count} kmer count the canonical k-mers of length k in dna or rna, as a table of kmer and count: a k-mer and its reverse complement count together, under whichever sorts first, and u counts as t. windows with n or another ambiguity code are skipped. pass top_n to keep only the most frequent."
+      "keywords": "kmer_count kmer_count(seq, k, top_n?) → table|stream{kmer, count} kmer count every k-mer of length k in a sequence, as a table of kmer and count. pass top_n to keep only the most frequent."
     },
     {
       "id": "builtin:kmer_decode",
@@ -8334,13 +8166,13 @@
       "title": "lag",
       "category": "table",
       "collection": "Runtime builtins",
-      "summary": "Add a column holding the value from n rows earlier (1 by default). With {by: \"col\"} or {by: [\"a\", \"b\"]}, within each group, rows staying in order.",
-      "body": "# lag\n\nAdd a column holding the value from n rows earlier (1 by default). With {by: \"col\"} or {by: [\"a\", \"b\"]}, within each group, rows staying in order.\n\n## Signature\n\n```biolang\nlag(table, col, n?, {by}?) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** range, minimum 2, maximum 4",
-      "signature": "lag(table, col, n?, {by}?) → Table",
+      "summary": "Add a column holding the value from n rows earlier (1 by default).",
+      "body": "# lag\n\nAdd a column holding the value from n rows earlier (1 by default).\n\n## Signature\n\n```biolang\nlag(table, col, n?) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** range, minimum 2, maximum 3",
+      "signature": "lag(table, col, n?) → Table",
       "example": null,
       "returnType": "Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "lag lag(table, col, n?, {by}?) → table table add a column holding the value from n rows earlier (1 by default). with {by: \"col\"} or {by: [\"a\", \"b\"]}, within each group, rows staying in order."
+      "keywords": "lag lag(table, col, n?) → table table add a column holding the value from n rows earlier (1 by default)."
     },
     {
       "id": "builtin:lambda_gc",
@@ -8474,13 +8306,13 @@
       "title": "lead",
       "category": "table",
       "collection": "Runtime builtins",
-      "summary": "Add a column holding the value from n rows later (1 by default). With {by: \"col\"} or {by: [\"a\", \"b\"]}, within each group, rows staying in order.",
-      "body": "# lead\n\nAdd a column holding the value from n rows later (1 by default). With {by: \"col\"} or {by: [\"a\", \"b\"]}, within each group, rows staying in order.\n\n## Signature\n\n```biolang\nlead(table, col, n?, {by}?) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** range, minimum 2, maximum 4",
-      "signature": "lead(table, col, n?, {by}?) → Table",
+      "summary": "Add a column holding the value from n rows later (1 by default).",
+      "body": "# lead\n\nAdd a column holding the value from n rows later (1 by default).\n\n## Signature\n\n```biolang\nlead(table, col, n?) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** range, minimum 2, maximum 3",
+      "signature": "lead(table, col, n?) → Table",
       "example": null,
       "returnType": "Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "lead lead(table, col, n?, {by}?) → table table add a column holding the value from n rows later (1 by default). with {by: \"col\"} or {by: [\"a\", \"b\"]}, within each group, rows staying in order."
+      "keywords": "lead lead(table, col, n?) → table table add a column holding the value from n rows later (1 by default)."
     },
     {
       "id": "builtin:left_join",
@@ -8677,20 +8509,6 @@
       "returnType": "Record",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
       "keywords": "lm lm(x, y) → record{slope,intercept,r_squared,p_value,std_error} stats simple linear regression; returns {slope, intercept, rsquared}"
-    },
-    {
-      "id": "builtin:lmer",
-      "kind": "builtin",
-      "title": "lmer",
-      "category": "stats",
-      "collection": "Runtime builtins",
-      "summary": "Linear mixed model, fitted as lme4's lmer() fits it, from a formula as text such as \"score ~ arm * visit + (visit | subject)\": (1 | g) gives each level of g its own intercept, (x | g) correlated intercepts and slopes, (x || g) uncorrelated ones, (1 | site/subject) nested and (1 | a) + (1 | b) crossed groupings. REML by default; {reml: false} for ML. Fixed effects come with Satterthwaite degrees of freedom and p-values as lmerTest computes them, and the record holds the variance components, correlations, conditional modes (random_effects), sigma, log-likelihood, AIC, BIC and whether the fit is singular. Text columns and columns declared nominal are categories, compared with the first unless {reference: {col: level}} names another.",
-      "body": "# lmer\n\nLinear mixed model, fitted as lme4's lmer() fits it, from a formula as text such as \"score ~ arm * visit + (visit | subject)\": (1 | g) gives each level of g its own intercept, (x | g) correlated intercepts and slopes, (x || g) uncorrelated ones, (1 | site/subject) nested and (1 | a) + (1 | b) crossed groupings. REML by default; {reml: false} for ML. Fixed effects come with Satterthwaite degrees of freedom and p-values as lmerTest computes them, and the record holds the variance components, correlations, conditional modes (random_effects), sigma, log-likelihood, AIC, BIC and whether the fit is singular. Text columns and columns declared nominal are categories, compared with the first unless {reference: {col: level}} names another.\n\n## Signature\n\n```biolang\nlmer(formula, table, options?) → Record\n```\n\n## Example\n\n```biolang\nlet m = lmer(\"score ~ arm * visit + (visit | subject)\", trial)  # m.coefficients, m.df, m.p_values\n```\n\n**Returns:** `Record`\n\n**Arity:** range, minimum 2, maximum 3",
-      "signature": "lmer(formula, table, options?) → Record",
-      "example": "let m = lmer(\"score ~ arm * visit + (visit | subject)\", trial)  # m.coefficients, m.df, m.p_values",
-      "returnType": "Record",
-      "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "lmer lmer(formula, table, options?) → record stats linear mixed model, fitted as lme4's lmer() fits it, from a formula as text such as \"score ~ arm * visit + (visit | subject)\": (1 | g) gives each level of g its own intercept, (x | g) correlated intercepts and slopes, (x || g) uncorrelated ones, (1 | site/subject) nested and (1 | a) + (1 | b) crossed groupings. reml by default; {reml: false} for ml. fixed effects come with satterthwaite degrees of freedom and p-values as lmertest computes them, and the record holds the variance components, correlations, conditional modes (random_effects), sigma, log-likelihood, aic, bic and whether the fit is singular. text columns and columns declared nominal are categories, compared with the first unless {reference: {col: level}} names another."
     },
     {
       "id": "builtin:load_maxquant",
@@ -9253,20 +9071,6 @@
       "keywords": "max max(list|args...) → number math maximum value"
     },
     {
-      "id": "builtin:max_phred",
-      "kind": "builtin",
-      "title": "max_phred",
-      "category": "runtime",
-      "collection": "Runtime builtins",
-      "summary": "Registered BioLang builtin accepting 1 argument(s).",
-      "body": "# max_phred\n\nRegistered BioLang builtin accepting 1 argument(s).\n\n## Signature\n\n```biolang\nmax_phred(arg1)\n```\n\n**Arity:** exact, minimum 1, maximum 1",
-      "signature": "max_phred(arg1)",
-      "example": null,
-      "returnType": null,
-      "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "max_phred max_phred(arg1) runtime registered biolang builtin accepting 1 argument(s)."
-    },
-    {
       "id": "builtin:mb",
       "kind": "builtin",
       "title": "mb",
@@ -9755,20 +9559,6 @@
       "returnType": null,
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
       "keywords": "mz_match mz_match(arg1, arg2, arg3?) runtime registered biolang builtin accepting 2 argument(s)."
-    },
-    {
-      "id": "builtin:mzml_chromatograms",
-      "kind": "builtin",
-      "title": "mzml_chromatograms",
-      "category": "table",
-      "collection": "Runtime builtins",
-      "summary": "Read the chromatograms of an mzML file (TIC, SRM transitions...), with times in seconds and intensities as lists.",
-      "body": "# mzml_chromatograms\n\nRead the chromatograms of an mzML file (TIC, SRM transitions...), with times in seconds and intensities as lists.\n\n## Signature\n\n```biolang\nmzml_chromatograms(path) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 1, maximum 1",
-      "signature": "mzml_chromatograms(path) → Table",
-      "example": null,
-      "returnType": "Table",
-      "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "mzml_chromatograms mzml_chromatograms(path) → table table read the chromatograms of an mzml file (tic, srm transitions...), with times in seconds and intensities as lists."
     },
     {
       "id": "builtin:n50",
@@ -11451,34 +11241,6 @@
       "keywords": "power_analysis power_analysis(effect_size, alpha, power?, n?) → record stats two-sample t-test planning from a standardised effect size: give power to get n per group, or n to get power."
     },
     {
-      "id": "builtin:power_anova",
-      "kind": "builtin",
-      "title": "power_anova",
-      "category": "stats",
-      "collection": "Runtime builtins",
-      "summary": "One-way ANOVA with k equal groups and Cohen's f, as R's pwr.anova.test: pass {n: ...} per group for the power, or {power: ...} for n per group.",
-      "body": "# power_anova\n\nOne-way ANOVA with k equal groups and Cohen's f, as R's pwr.anova.test: pass {n: ...} per group for the power, or {power: ...} for n per group.\n\n## Signature\n\n```biolang\npower_anova(k, f, options) → Record\n```\n\n**Returns:** `Record`\n\n**Arity:** exact, minimum 3, maximum 3",
-      "signature": "power_anova(k, f, options) → Record",
-      "example": null,
-      "returnType": "Record",
-      "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "power_anova power_anova(k, f, options) → record stats one-way anova with k equal groups and cohen's f, as r's pwr.anova.test: pass {n: ...} per group for the power, or {power: ...} for n per group."
-    },
-    {
-      "id": "builtin:power_cluster",
-      "kind": "builtin",
-      "title": "power_cluster",
-      "category": "stats",
-      "collection": "Runtime builtins",
-      "summary": "Cluster randomised trial comparing means, as CRTSize's n4means: power_cluster(delta, sd, cluster_size, icc, {power: 0.8}) gives clusters per arm, inflated by the design effect; pass {clusters: ...} for the power.",
-      "body": "# power_cluster\n\nCluster randomised trial comparing means, as CRTSize's n4means: power_cluster(delta, sd, cluster_size, icc, {power: 0.8}) gives clusters per arm, inflated by the design effect; pass {clusters: ...} for the power.\n\n## Signature\n\n```biolang\npower_cluster(delta, sd, cluster_size, icc, options) → Record\n```\n\n**Returns:** `Record`\n\n**Arity:** exact, minimum 5, maximum 5",
-      "signature": "power_cluster(delta, sd, cluster_size, icc, options) → Record",
-      "example": null,
-      "returnType": "Record",
-      "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "power_cluster power_cluster(delta, sd, cluster_size, icc, options) → record stats cluster randomised trial comparing means, as crtsize's n4means: power_cluster(delta, sd, cluster_size, icc, {power: 0.8}) gives clusters per arm, inflated by the design effect; pass {clusters: ...} for the power."
-    },
-    {
       "id": "builtin:power_prop_test",
       "kind": "builtin",
       "title": "power_prop_test",
@@ -11491,20 +11253,6 @@
       "returnType": "Record",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
       "keywords": "power_prop_test power_prop_test(p1, p2, options) → record stats comparing two proportions: pass {n: ...} for the power, or {power: ...} for the sample size per group. alpha defaults to 0.05."
-    },
-    {
-      "id": "builtin:power_survival",
-      "kind": "builtin",
-      "title": "power_survival",
-      "category": "stats",
-      "collection": "Runtime builtins",
-      "summary": "Two-arm survival trial by the log-rank test: {power: 0.8} gives the events needed (Schoenfeld, or method: \"freedman\"); add p_event for subjects per arm, or pass events or n_treatment and n_control for the power. ratio is treatment:control.",
-      "body": "# power_survival\n\nTwo-arm survival trial by the log-rank test: {power: 0.8} gives the events needed (Schoenfeld, or method: \"freedman\"); add p_event for subjects per arm, or pass events or n_treatment and n_control for the power. ratio is treatment:control.\n\n## Signature\n\n```biolang\npower_survival(hr, options) → Record\n```\n\n**Returns:** `Record`\n\n**Arity:** exact, minimum 2, maximum 2",
-      "signature": "power_survival(hr, options) → Record",
-      "example": null,
-      "returnType": "Record",
-      "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "power_survival power_survival(hr, options) → record stats two-arm survival trial by the log-rank test: {power: 0.8} gives the events needed (schoenfeld, or method: \"freedman\"); add p_event for subjects per arm, or pass events or n_treatment and n_control for the power. ratio is treatment:control."
     },
     {
       "id": "builtin:power_t_test",
@@ -11533,20 +11281,6 @@
       "returnType": "Float",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
       "keywords": "ppois ppois(k, lambda) → float stats probability of at most k events when lambda are expected."
-    },
-    {
-      "id": "builtin:predict_dose_response",
-      "kind": "builtin",
-      "title": "predict_dose_response",
-      "category": "stats",
-      "collection": "Runtime builtins",
-      "summary": "The fitted dose-response curve at given doses, with a confidence interval.",
-      "body": "# predict_dose_response\n\nThe fitted dose-response curve at given doses, with a confidence interval.\n\n## Signature\n\n```biolang\npredict_dose_response(fit, doses, options?) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** range, minimum 2, maximum 3",
-      "signature": "predict_dose_response(fit, doses, options?) → Table",
-      "example": null,
-      "returnType": "Table",
-      "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "predict_dose_response predict_dose_response(fit, doses, options?) → table stats the fitted dose-response curve at given doses, with a confidence interval."
     },
     {
       "id": "builtin:predictive_compare",
@@ -11955,20 +11689,6 @@
       "keywords": "py py(arg1, ...) runtime registered biolang builtin accepting 1 argument(s)."
     },
     {
-      "id": "builtin:pzfx_tables",
-      "kind": "builtin",
-      "title": "pzfx_tables",
-      "category": "table",
-      "collection": "Runtime builtins",
-      "summary": "The titles of the tables in a GraphPad Prism .pzfx file.",
-      "body": "# pzfx_tables\n\nThe titles of the tables in a GraphPad Prism .pzfx file.\n\n## Signature\n\n```biolang\npzfx_tables(path) → List[Str]\n```\n\n**Returns:** `List[Str]`\n\n**Arity:** exact, minimum 1, maximum 1",
-      "signature": "pzfx_tables(path) → List[Str]",
-      "example": null,
-      "returnType": "List[Str]",
-      "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "pzfx_tables pzfx_tables(path) → list[str] table the titles of the tables in a graphpad prism .pzfx file."
-    },
-    {
       "id": "builtin:qbeta",
       "kind": "builtin",
       "title": "qbeta",
@@ -12171,12 +11891,12 @@
       "category": "plot",
       "collection": "Runtime builtins",
       "summary": "BioLang plot builtin.",
-      "body": "# quality_plot\n\nBioLang plot builtin.\n\n## Signature\n\n```biolang\nquality_plot(quality, opts?) → Nil (prints ASCII), or Str with format: \"svg\"\n```\n\n**Returns:** `Nil (prints ASCII), or Str with format: \"svg\"`\n\n**Arity:** range, minimum 1, maximum 2",
-      "signature": "quality_plot(quality, opts?) → Nil (prints ASCII), or Str with format: \"svg\"",
+      "body": "# quality_plot\n\nBioLang plot builtin.\n\n## Signature\n\n```biolang\nquality_plot(quality, opts?) → Str (ASCII)\n```\n\n**Returns:** `Str (ASCII)`\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "quality_plot(quality, opts?) → Str (ASCII)",
       "example": null,
-      "returnType": "Nil (prints ASCII), or Str with format: \"svg\"",
+      "returnType": "Str (ASCII)",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "quality_plot quality_plot(quality, opts?) → nil (prints ascii), or str with format: \"svg\" plot biolang plot builtin."
+      "keywords": "quality_plot quality_plot(quality, opts?) → str (ascii) plot biolang plot builtin."
     },
     {
       "id": "builtin:quantile",
@@ -12353,12 +12073,12 @@
       "category": "runtime",
       "collection": "Runtime builtins",
       "summary": "Numerical rank",
-      "body": "# rank\n\nNumerical rank\n\n## Signature\n\n```biolang\nrank(arg1, arg2?, arg3?)\n```\n\n**Arity:** range, minimum 1, maximum 3",
-      "signature": "rank(arg1, arg2?, arg3?)",
+      "body": "# rank\n\nNumerical rank\n\n## Signature\n\n```biolang\nrank(arg1, arg2?)\n```\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "rank(arg1, arg2?)",
       "example": null,
       "returnType": null,
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "rank rank(arg1, arg2?, arg3?) runtime numerical rank"
+      "keywords": "rank rank(arg1, arg2?) runtime numerical rank"
     },
     {
       "id": "builtin:rank_col",
@@ -12465,26 +12185,12 @@
       "category": "singlecell",
       "collection": "Runtime builtins",
       "summary": "BioLang singlecell builtin.",
-      "body": "# read_10x\n\nBioLang singlecell builtin.\n\n## Signature\n\n```biolang\nread_10x(folder_or_h5, gene_column?) → Record (dense)\n```\n\n**Returns:** `Record (dense)`\n\n**Arity:** range, minimum 1, maximum 2",
-      "signature": "read_10x(folder_or_h5, gene_column?) → Record (dense)",
+      "body": "# read_10x\n\nBioLang singlecell builtin.\n\n## Signature\n\n```biolang\nread_10x(path, gene_column?) → Record (dense)\n```\n\n**Returns:** `Record (dense)`\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "read_10x(path, gene_column?) → Record (dense)",
       "example": null,
       "returnType": "Record (dense)",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "read_10x read_10x(folder_or_h5, gene_column?) → record (dense) singlecell biolang singlecell builtin."
-    },
-    {
-      "id": "builtin:read_10x_h5",
-      "kind": "builtin",
-      "title": "read_10x_h5",
-      "category": "singlecell",
-      "collection": "Runtime builtins",
-      "summary": "Read a Cell Ranger .h5 count matrix (version 2 or 3 and later) as read_10x_sparse reads a matrix folder. Like scanpy, it keeps Gene Expression features and names them by symbol: {gex_only: false} keeps antibody and other features, {gene_column: 1} uses IDs, {genome: \"GRCh38\"} chooses a genome.",
-      "body": "# read_10x_h5\n\nRead a Cell Ranger .h5 count matrix (version 2 or 3 and later) as read_10x_sparse reads a matrix folder. Like scanpy, it keeps Gene Expression features and names them by symbol: {gex_only: false} keeps antibody and other features, {gene_column: 1} uses IDs, {genome: \"GRCh38\"} chooses a genome.\n\n## Signature\n\n```biolang\nread_10x_h5(path, options?) → Record (CSR counts, obs, var, layers)\n```\n\n## Example\n\n```biolang\nlet cells = read_10x_h5(\"filtered_feature_bc_matrix.h5\")\n```\n\n**Returns:** `Record`\n\n**Arity:** range, minimum 1, maximum 2",
-      "signature": "read_10x_h5(path, options?) → Record (CSR counts, obs, var, layers)",
-      "example": "let cells = read_10x_h5(\"filtered_feature_bc_matrix.h5\")",
-      "returnType": "Record",
-      "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "read_10x_h5 read_10x_h5(path, options?) → record (csr counts, obs, var, layers) singlecell read a cell ranger .h5 count matrix (version 2 or 3 and later) as read_10x_sparse reads a matrix folder. like scanpy, it keeps gene expression features and names them by symbol: {gex_only: false} keeps antibody and other features, {gene_column: 1} uses ids, {genome: \"grch38\"} chooses a genome."
+      "keywords": "read_10x read_10x(path, gene_column?) → record (dense) singlecell biolang singlecell builtin."
     },
     {
       "id": "builtin:read_10x_sparse",
@@ -12493,12 +12199,12 @@
       "category": "singlecell",
       "collection": "Runtime builtins",
       "summary": "BioLang singlecell builtin.",
-      "body": "# read_10x_sparse\n\nBioLang singlecell builtin.\n\n## Signature\n\n```biolang\nread_10x_sparse(folder_or_h5, gene_column?) → Record (CSR counts, obs, var, layers)\n```\n\n## Example\n\n```biolang\nlet cells = read_10x_sparse(\"filtered_feature_bc_matrix\")\n```\n\n**Returns:** `Record`\n\n**Arity:** range, minimum 1, maximum 2",
-      "signature": "read_10x_sparse(folder_or_h5, gene_column?) → Record (CSR counts, obs, var, layers)",
+      "body": "# read_10x_sparse\n\nBioLang singlecell builtin.\n\n## Signature\n\n```biolang\nread_10x_sparse(path, gene_column?) → Record (CSR counts, obs, var, layers)\n```\n\n## Example\n\n```biolang\nlet cells = read_10x_sparse(\"filtered_feature_bc_matrix\")\n```\n\n**Returns:** `Record`\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "read_10x_sparse(path, gene_column?) → Record (CSR counts, obs, var, layers)",
       "example": "let cells = read_10x_sparse(\"filtered_feature_bc_matrix\")",
       "returnType": "Record",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "read_10x_sparse read_10x_sparse(folder_or_h5, gene_column?) → record (csr counts, obs, var, layers) singlecell biolang singlecell builtin."
+      "keywords": "read_10x_sparse read_10x_sparse(path, gene_column?) → record (csr counts, obs, var, layers) singlecell biolang singlecell builtin."
     },
     {
       "id": "builtin:read_anndata",
@@ -12507,12 +12213,12 @@
       "category": "singlecell",
       "collection": "Runtime builtins",
       "summary": "BioLang singlecell builtin.",
-      "body": "# read_anndata\n\nBioLang singlecell builtin.\n\n## Signature\n\n```biolang\nread_anndata(zarr_or_h5ad) → Record (native dense or CSR AnnData)\n```\n\n**Returns:** `Record (native dense or CSR AnnData)`\n\n**Arity:** exact, minimum 1, maximum 1",
-      "signature": "read_anndata(zarr_or_h5ad) → Record (native dense or CSR AnnData)",
+      "body": "# read_anndata\n\nBioLang singlecell builtin.\n\n## Signature\n\n```biolang\nread_anndata(zarr_path) → Record (native dense or CSR AnnData Zarr)\n```\n\n**Returns:** `Record (native dense or CSR AnnData Zarr)`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "signature": "read_anndata(zarr_path) → Record (native dense or CSR AnnData Zarr)",
       "example": null,
-      "returnType": "Record (native dense or CSR AnnData)",
+      "returnType": "Record (native dense or CSR AnnData Zarr)",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "read_anndata read_anndata(zarr_or_h5ad) → record (native dense or csr anndata) singlecell biolang singlecell builtin."
+      "keywords": "read_anndata read_anndata(zarr_path) → record (native dense or csr anndata zarr) singlecell biolang singlecell builtin."
     },
     {
       "id": "builtin:read_bam",
@@ -12569,20 +12275,6 @@
       "returnType": null,
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
       "keywords": "read_bigwig read_bigwig(arg1, arg2?) runtime signal intervals of a bigwig: chrom, start, end, value"
-    },
-    {
-      "id": "builtin:read_cram",
-      "kind": "builtin",
-      "title": "read_cram",
-      "category": "bio",
-      "collection": "Runtime builtins",
-      "summary": "Read a CRAM alignment file as the table read_bam gives (qname, flag, rname, pos, mapq, cigar, rnext, pnext, tlen, seq, qual). Pass {reference: \"genome.fa\"} (indexed, .fai) for the genome it was compressed against, unless the file carries its own bases. A region such as \"chr17:7661779-7687538\" (needs the .crai) reads only the containers that hold it. CRAM 3.0 and 3.1.",
-      "body": "# read_cram\n\nRead a CRAM alignment file as the table read_bam gives (qname, flag, rname, pos, mapq, cigar, rnext, pnext, tlen, seq, qual). Pass {reference: \"genome.fa\"} (indexed, .fai) for the genome it was compressed against, unless the file carries its own bases. A region such as \"chr17:7661779-7687538\" (needs the .crai) reads only the containers that hold it. CRAM 3.0 and 3.1.\n\n## Signature\n\n```biolang\nread_cram(path, region_or_options?) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** range, minimum 1, maximum 2",
-      "signature": "read_cram(path, region_or_options?) → Table",
-      "example": null,
-      "returnType": "Table",
-      "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "read_cram read_cram(path, region_or_options?) → table bio read a cram alignment file as the table read_bam gives (qname, flag, rname, pos, mapq, cigar, rnext, pnext, tlen, seq, qual). pass {reference: \"genome.fa\"} (indexed, .fai) for the genome it was compressed against, unless the file carries its own bases. a region such as \"chr17:7661779-7687538\" (needs the .crai) reads only the containers that hold it. cram 3.0 and 3.1."
     },
     {
       "id": "builtin:read_csv",
@@ -12697,20 +12389,6 @@
       "keywords": "read_gmt read_gmt(path) → map{set→genes} enrich biolang enrich builtin."
     },
     {
-      "id": "builtin:read_h5ad",
-      "kind": "builtin",
-      "title": "read_h5ad",
-      "category": "singlecell",
-      "collection": "Runtime builtins",
-      "summary": "Read an AnnData .h5ad file, as Scanpy and CELLxGENE write it: matrix (X, sparse or dense), genes, barcodes, obs and var tables with every column (categories as their labels, missing values as nil), layers, obsm and raw. {layers: false}, {raw: false} and {obsm: false} leave those out. Files anndata wrote before 0.7 (compound obs and var) read too.",
-      "body": "# read_h5ad\n\nRead an AnnData .h5ad file, as Scanpy and CELLxGENE write it: matrix (X, sparse or dense), genes, barcodes, obs and var tables with every column (categories as their labels, missing values as nil), layers, obsm and raw. {layers: false}, {raw: false} and {obsm: false} leave those out. Files anndata wrote before 0.7 (compound obs and var) read too.\n\n## Signature\n\n```biolang\nread_h5ad(path, options?) → Record (matrix, obs, var, layers, obsm, raw)\n```\n\n## Example\n\n```biolang\nlet cells = read_h5ad(\"pbmc3k.h5ad\")  # cells.obs, cells.matrix, cells.layers\n```\n\n**Returns:** `Record`\n\n**Arity:** range, minimum 1, maximum 2",
-      "signature": "read_h5ad(path, options?) → Record (matrix, obs, var, layers, obsm, raw)",
-      "example": "let cells = read_h5ad(\"pbmc3k.h5ad\")  # cells.obs, cells.matrix, cells.layers",
-      "returnType": "Record",
-      "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "read_h5ad read_h5ad(path, options?) → record (matrix, obs, var, layers, obsm, raw) singlecell read an anndata .h5ad file, as scanpy and cellxgene write it: matrix (x, sparse or dense), genes, barcodes, obs and var tables with every column (categories as their labels, missing values as nil), layers, obsm and raw. {layers: false}, {raw: false} and {obsm: false} leave those out. files anndata wrote before 0.7 (compound obs and var) read too."
-    },
-    {
       "id": "builtin:read_json",
       "kind": "builtin",
       "title": "read_json",
@@ -12767,20 +12445,6 @@
       "keywords": "read_maf read_maf(arg1) runtime registered biolang builtin accepting 1 argument(s)."
     },
     {
-      "id": "builtin:read_mzml",
-      "kind": "builtin",
-      "title": "read_mzml",
-      "category": "table",
-      "collection": "Runtime builtins",
-      "summary": "Read the spectra of an mzML mass spectrometry file, one row each: MS level, retention time (seconds), polarity, precursor m/z and charge, activation, and the peaks as mz and intensity lists. Options: {ms_level: 2} keeps one level, {peaks: false} reads headers only. Handles zlib, MS-Numpress and gzipped files.",
-      "body": "# read_mzml\n\nRead the spectra of an mzML mass spectrometry file, one row each: MS level, retention time (seconds), polarity, precursor m/z and charge, activation, and the peaks as mz and intensity lists. Options: {ms_level: 2} keeps one level, {peaks: false} reads headers only. Handles zlib, MS-Numpress and gzipped files.\n\n## Signature\n\n```biolang\nread_mzml(path, options?) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** range, minimum 1, maximum 2",
-      "signature": "read_mzml(path, options?) → Table",
-      "example": null,
-      "returnType": "Table",
-      "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "read_mzml read_mzml(path, options?) → table table read the spectra of an mzml mass spectrometry file, one row each: ms level, retention time (seconds), polarity, precursor m/z and charge, activation, and the peaks as mz and intensity lists. options: {ms_level: 2} keeps one level, {peaks: false} reads headers only. handles zlib, ms-numpress and gzipped files."
-    },
-    {
       "id": "builtin:read_parquet",
       "kind": "builtin",
       "title": "read_parquet",
@@ -12809,20 +12473,6 @@
       "keywords": "read_pdf read_pdf(arg1) runtime registered biolang builtin accepting 1 argument(s)."
     },
     {
-      "id": "builtin:read_pzfx",
-      "kind": "builtin",
-      "title": "read_pzfx",
-      "category": "table",
-      "collection": "Runtime builtins",
-      "summary": "Read one table of a GraphPad Prism .pzfx file, by number (default 1) or title, as R's pzfx does: replicate and mean/SD/N subcolumns become Title_1, Title_MEAN, ... Excluded cells are nil; {strike: \"keep\"} keeps them.",
-      "body": "# read_pzfx\n\nRead one table of a GraphPad Prism .pzfx file, by number (default 1) or title, as R's pzfx does: replicate and mean/SD/N subcolumns become Title_1, Title_MEAN, ... Excluded cells are nil; {strike: \"keep\"} keeps them.\n\n## Signature\n\n```biolang\nread_pzfx(path, table?, options?) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** range, minimum 1, maximum 3",
-      "signature": "read_pzfx(path, table?, options?) → Table",
-      "example": null,
-      "returnType": "Table",
-      "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "read_pzfx read_pzfx(path, table?, options?) → table table read one table of a graphpad prism .pzfx file, by number (default 1) or title, as r's pzfx does: replicate and mean/sd/n subcolumns become title_1, title_mean, ... excluded cells are nil; {strike: \"keep\"} keeps them."
-    },
-    {
       "id": "builtin:read_quality_dist",
       "kind": "builtin",
       "title": "read_quality_dist",
@@ -12849,20 +12499,6 @@
       "returnType": null,
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
       "keywords": "read_sam read_sam(arg1, arg2?) runtime registered biolang builtin accepting 1 argument(s)."
-    },
-    {
-      "id": "builtin:read_sas",
-      "kind": "builtin",
-      "title": "read_sas",
-      "category": "table",
-      "collection": "Runtime builtins",
-      "summary": "Read a SAS dataset (.sas7bdat) from any platform, compressed or not, with its variable labels. Dates and datetimes come as ISO text; SAS's missing values (., .A-.Z, ._) are nil.",
-      "body": "# read_sas\n\nRead a SAS dataset (.sas7bdat) from any platform, compressed or not, with its variable labels. Dates and datetimes come as ISO text; SAS's missing values (., .A-.Z, ._) are nil.\n\n## Signature\n\n```biolang\nread_sas(path) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 1, maximum 1",
-      "signature": "read_sas(path) → Table",
-      "example": null,
-      "returnType": "Table",
-      "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "read_sas read_sas(path) → table table read a sas dataset (.sas7bdat) from any platform, compressed or not, with its variable labels. dates and datetimes come as iso text; sas's missing values (., .a-.z, ._) are nil."
     },
     {
       "id": "builtin:read_sav",
@@ -12926,27 +12562,13 @@
       "title": "read_vcf",
       "category": "bio",
       "collection": "Runtime builtins",
-      "summary": "Read a VCF file into a list of variants, each with chrom, pos, ref, alt, qual, info and the first sample's genotype.",
-      "body": "# read_vcf\n\nRead a VCF file into a list of variants, each with chrom, pos, ref, alt, qual, info and the first sample's genotype.\n\n## Signature\n\n```biolang\nread_vcf(path) → List[Variant]\n```\n\n## Example\n\n```biolang\nread_vcf(\"variants.vcf\")  # → List[Variant]\n```\n\n**Returns:** `List[Variant]`\n\n**Arity:** range, minimum 1, maximum 2",
+      "summary": "Read a VCF file into a list of variants, each with chrom, pos, ref, alt, qual and info.",
+      "body": "# read_vcf\n\nRead a VCF file into a list of variants, each with chrom, pos, ref, alt, qual and info.\n\n## Signature\n\n```biolang\nread_vcf(path) → List[Variant]\n```\n\n## Example\n\n```biolang\nread_vcf(\"variants.vcf\")  # → List[Variant]\n```\n\n**Returns:** `List[Variant]`\n\n**Arity:** range, minimum 1, maximum 2",
       "signature": "read_vcf(path) → List[Variant]",
       "example": "read_vcf(\"variants.vcf\")  # → List[Variant]",
       "returnType": "List[Variant]",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "read_vcf read_vcf(path) → list[variant] bio read a vcf file into a list of variants, each with chrom, pos, ref, alt, qual, info and the first sample's genotype."
-    },
-    {
-      "id": "builtin:read_xpt",
-      "kind": "builtin",
-      "title": "read_xpt",
-      "category": "table",
-      "collection": "Runtime builtins",
-      "summary": "Read one dataset of a SAS transport file (.xpt, version 5 or 8, as in FDA submissions), by number (default 1) or name, with its variable and dataset labels. Dates and datetimes come as ISO text; SAS's missing values (., .A-.Z, ._) are nil.",
-      "body": "# read_xpt\n\nRead one dataset of a SAS transport file (.xpt, version 5 or 8, as in FDA submissions), by number (default 1) or name, with its variable and dataset labels. Dates and datetimes come as ISO text; SAS's missing values (., .A-.Z, ._) are nil.\n\n## Signature\n\n```biolang\nread_xpt(path, dataset?) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** range, minimum 1, maximum 2",
-      "signature": "read_xpt(path, dataset?) → Table",
-      "example": null,
-      "returnType": "Table",
-      "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "read_xpt read_xpt(path, dataset?) → table table read one dataset of a sas transport file (.xpt, version 5 or 8, as in fda submissions), by number (default 1) or name, with its variable and dataset labels. dates and datetimes come as iso text; sas's missing values (., .a-.z, ._) are nil."
+      "keywords": "read_vcf read_vcf(path) → list[variant] bio read a vcf file into a list of variants, each with chrom, pos, ref, alt, qual and info."
     },
     {
       "id": "builtin:reduce",
@@ -13500,13 +13122,13 @@
       "title": "rolling_mean",
       "category": "table",
       "collection": "Runtime builtins",
-      "summary": "Add the mean of a column over a moving window of rows ending at each row; missing when the window is not full or holds a missing value. With {by: \"col\"} or {by: [\"a\", \"b\"]}, within each group, rows staying in order.",
-      "body": "# rolling_mean\n\nAdd the mean of a column over a moving window of rows ending at each row; missing when the window is not full or holds a missing value. With {by: \"col\"} or {by: [\"a\", \"b\"]}, within each group, rows staying in order.\n\n## Signature\n\n```biolang\nrolling_mean(table, col, window, {by}?) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** range, minimum 3, maximum 4",
-      "signature": "rolling_mean(table, col, window, {by}?) → Table",
+      "summary": "Add the mean of a column over a moving window of rows.",
+      "body": "# rolling_mean\n\nAdd the mean of a column over a moving window of rows.\n\n## Signature\n\n```biolang\nrolling_mean(table, col, window) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 3, maximum 3",
+      "signature": "rolling_mean(table, col, window) → Table",
       "example": null,
       "returnType": "Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "rolling_mean rolling_mean(table, col, window, {by}?) → table table add the mean of a column over a moving window of rows ending at each row; missing when the window is not full or holds a missing value. with {by: \"col\"} or {by: [\"a\", \"b\"]}, within each group, rows staying in order."
+      "keywords": "rolling_mean rolling_mean(table, col, window) → table table add the mean of a column over a moving window of rows."
     },
     {
       "id": "builtin:rolling_sum",
@@ -13514,13 +13136,13 @@
       "title": "rolling_sum",
       "category": "table",
       "collection": "Runtime builtins",
-      "summary": "Add the sum of a column over a moving window of rows ending at each row; missing when the window is not full or holds a missing value. With {by: \"col\"} or {by: [\"a\", \"b\"]}, within each group, rows staying in order.",
-      "body": "# rolling_sum\n\nAdd the sum of a column over a moving window of rows ending at each row; missing when the window is not full or holds a missing value. With {by: \"col\"} or {by: [\"a\", \"b\"]}, within each group, rows staying in order.\n\n## Signature\n\n```biolang\nrolling_sum(table, col, window, {by}?) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** range, minimum 3, maximum 4",
-      "signature": "rolling_sum(table, col, window, {by}?) → Table",
+      "summary": "Add the sum of a column over a moving window of rows.",
+      "body": "# rolling_sum\n\nAdd the sum of a column over a moving window of rows.\n\n## Signature\n\n```biolang\nrolling_sum(table, col, window) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 3, maximum 3",
+      "signature": "rolling_sum(table, col, window) → Table",
       "example": null,
       "returnType": "Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "rolling_sum rolling_sum(table, col, window, {by}?) → table table add the sum of a column over a moving window of rows ending at each row; missing when the window is not full or holds a missing value. with {by: \"col\"} or {by: [\"a\", \"b\"]}, within each group, rows staying in order."
+      "keywords": "rolling_sum rolling_sum(table, col, window) → table table add the sum of a column over a moving window of rows."
     },
     {
       "id": "builtin:round",
@@ -13570,13 +13192,13 @@
       "title": "row_number",
       "category": "table",
       "collection": "Runtime builtins",
-      "summary": "Add a column numbering the rows from 1. With {by: \"col\"} or {by: [\"a\", \"b\"]}, within each group, rows staying in order.",
-      "body": "# row_number\n\nAdd a column numbering the rows from 1. With {by: \"col\"} or {by: [\"a\", \"b\"]}, within each group, rows staying in order.\n\n## Signature\n\n```biolang\nrow_number(table, {by}?) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** range, minimum 1, maximum 2",
-      "signature": "row_number(table, {by}?) → Table",
+      "summary": "Add a column numbering the rows from 1.",
+      "body": "# row_number\n\nAdd a column numbering the rows from 1.\n\n## Signature\n\n```biolang\nrow_number(table) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "signature": "row_number(table) → Table",
       "example": null,
       "returnType": "Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "row_number row_number(table, {by}?) → table table add a column numbering the rows from 1. with {by: \"col\"} or {by: [\"a\", \"b\"]}, within each group, rows staying in order."
+      "keywords": "row_number row_number(table) → table table add a column numbering the rows from 1."
     },
     {
       "id": "builtin:row_sums",
@@ -14753,20 +14375,6 @@
       "returnType": "List[Float]",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
       "keywords": "sparse_row_sums sparse_row_sums(m) → list[float] sparse biolang sparse builtin."
-    },
-    {
-      "id": "builtin:spatial_gearysc",
-      "kind": "builtin",
-      "title": "spatial_gearysc",
-      "category": "singlecell",
-      "collection": "Runtime builtins",
-      "summary": "Geary's C over the same neighbour table as spatial_moransi: below 1 neighbouring spots are alike, above 1 they differ. NaN when the values do not vary.",
-      "body": "# spatial_gearysc\n\nGeary's C over the same neighbour table as spatial_moransi: below 1 neighbouring spots are alike, above 1 they differ. NaN when the values do not vary.\n\n## Signature\n\n```biolang\nspatial_gearysc(expression, edges) → Float\n```\n\n**Returns:** `Float`\n\n**Arity:** exact, minimum 2, maximum 2",
-      "signature": "spatial_gearysc(expression, edges) → Float",
-      "example": null,
-      "returnType": "Float",
-      "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "spatial_gearysc spatial_gearysc(expression, edges) → float singlecell geary's c over the same neighbour table as spatial_moransi: below 1 neighbouring spots are alike, above 1 they differ. nan when the values do not vary."
     },
     {
       "id": "builtin:spatial_moransi",
@@ -15992,13 +15600,13 @@
       "title": "table",
       "category": "table",
       "collection": "Runtime builtins",
-      "summary": "Make a table from a list of records, or from a record of columns. Columns keep the order they were written in.",
-      "body": "# table\n\nMake a table from a list of records, or from a record of columns. Columns keep the order they were written in.\n\nAlso callable as `to_table`.\n\n## Signature\n\n```biolang\ntable(records) → Table\n```\n\n## Example\n\n```biolang\ntable([{a: 1, b: 2}, {a: 3, b: 4}])  # → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "Make a table from a list of records, or from a record of columns. Columns are ordered by name, not as written.",
+      "body": "# table\n\nMake a table from a list of records, or from a record of columns. Columns are ordered by name, not as written.\n\nAlso callable as `to_table`.\n\n## Signature\n\n```biolang\ntable(records) → Table\n```\n\n## Example\n\n```biolang\ntable([{a: 1, b: 2}, {a: 3, b: 4}])  # → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "table(records) → Table",
       "example": "table([{a: 1, b: 2}, {a: 3, b: 4}])  # → Table",
       "returnType": "Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "table table(records) → table table make a table from a list of records, or from a record of columns. columns keep the order they were written in."
+      "keywords": "table table(records) → table table make a table from a list of records, or from a record of columns. columns are ordered by name, not as written."
     },
     {
       "id": "builtin:table1",
@@ -16482,13 +16090,13 @@
       "title": "to_table",
       "category": "table",
       "collection": "Runtime builtins",
-      "summary": "Alias of `table`. Make a table from a list of records, or from a record of columns. Columns keep the order they were written in.",
-      "body": "# to_table\n\nAlias of `table`. Make a table from a list of records, or from a record of columns. Columns keep the order they were written in.\n\n## Signature\n\n```biolang\nto_table(records) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "Alias of `table`. Make a table from a list of records, or from a record of columns. Columns are ordered by name, not as written.",
+      "body": "# to_table\n\nAlias of `table`. Make a table from a list of records, or from a record of columns. Columns are ordered by name, not as written.\n\n## Signature\n\n```biolang\nto_table(records) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "to_table(records) → Table",
       "example": null,
       "returnType": "Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "to_table to_table(records) → table table alias of `table`. make a table from a list of records, or from a record of columns. columns keep the order they were written in."
+      "keywords": "to_table to_table(records) → table table alias of `table`. make a table from a list of records, or from a record of columns. columns are ordered by name, not as written."
     },
     {
       "id": "builtin:tool",
@@ -17835,20 +17443,6 @@
       "keywords": "write_csv write_csv(table, path, {sep, header}?) table write a table to a comma-separated file. options: sep, header."
     },
     {
-      "id": "builtin:write_excel",
-      "kind": "builtin",
-      "title": "write_excel",
-      "category": "table",
-      "collection": "Runtime builtins",
-      "summary": "Write an .xlsx workbook: one Table as one sheet, or a record of Tables as one sheet each, in the order written, named by their keys. The header row is bold and stays in view when scrolling, and columns are sized to fit. options: sheet (the name for a single Table, default Sheet1). Returns the path.",
-      "body": "# write_excel\n\nWrite an .xlsx workbook: one Table as one sheet, or a record of Tables as one sheet each, in the order written, named by their keys. The header row is bold and stays in view when scrolling, and columns are sized to fit. options: sheet (the name for a single Table, default Sheet1). Returns the path.\n\n## Signature\n\n```biolang\nwrite_excel(table_or_sheets, path, options?) → Str\n```\n\n**Returns:** `Str`\n\n**Arity:** range, minimum 2, maximum 3",
-      "signature": "write_excel(table_or_sheets, path, options?) → Str",
-      "example": null,
-      "returnType": "Str",
-      "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "write_excel write_excel(table_or_sheets, path, options?) → str table write an .xlsx workbook: one table as one sheet, or a record of tables as one sheet each, in the order written, named by their keys. the header row is bold and stays in view when scrolling, and columns are sized to fit. options: sheet (the name for a single table, default sheet1). returns the path."
-    },
-    {
       "id": "builtin:write_fasta",
       "kind": "builtin",
       "title": "write_fasta",
@@ -18001,20 +17595,6 @@
       "returnType": "Int (count)",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
       "keywords": "write_vcf write_vcf(records, path) → int (count) bio biolang bio builtin."
-    },
-    {
-      "id": "builtin:xpt_members",
-      "kind": "builtin",
-      "title": "xpt_members",
-      "category": "table",
-      "collection": "Runtime builtins",
-      "summary": "The names of the datasets in a SAS transport (.xpt) file.",
-      "body": "# xpt_members\n\nThe names of the datasets in a SAS transport (.xpt) file.\n\n## Signature\n\n```biolang\nxpt_members(path) → List[Str]\n```\n\n**Returns:** `List[Str]`\n\n**Arity:** exact, minimum 1, maximum 1",
-      "signature": "xpt_members(path) → List[Str]",
-      "example": null,
-      "returnType": "List[Str]",
-      "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "xpt_members xpt_members(path) → list[str] table the names of the datasets in a sas transport (.xpt) file."
     },
     {
       "id": "builtin:year",
