@@ -8,7 +8,7 @@
 
 use crate::plot::{
     box_geometry, categorical_geometry, estimate_text_width, gaussian_kde_between,
-    histogram_geometry, linear_fit_geometry, missingness_geometry, normal_qq_geometry, plot_theme,
+    histogram_geometry, linear_fit_geometry, missingness_geometry, normal_qq_geometry,
     silverman_bandwidth, LinearFitGeometry, Scale, SvgCanvas,
 };
 use bl_core::error::{BioLangError, ErrorKind, Result};
@@ -12089,7 +12089,6 @@ fn multiple_linear_diagnostics(args: Vec<Value>) -> Result<Value> {
         .and_then(Value::as_int)
         .unwrap_or(5)
         .clamp(0, 20) as usize;
-    let folds = requested_folds.min(n);
     let seed = opts
         .get("seed")
         .and_then(Value::as_int)

@@ -49,36 +49,11 @@ pub fn call_popgen_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
 
 // ── Helpers ───────────────────────────────────────────────────────────
 
-fn val_to_f64(v: &Value) -> Option<f64> {
-    match v {
-        Value::Float(f) => Some(*f),
-        Value::Int(n) => Some(*n as f64),
-        _ => None,
-    }
-}
-
 fn val_to_i64(v: &Value) -> Option<i64> {
     match v {
         Value::Int(n) => Some(*n),
         Value::Float(f) => Some(*f as i64),
         _ => None,
-    }
-}
-
-fn require_f64_list(val: &Value, func: &str) -> Result<Vec<f64>> {
-    match val {
-        Value::List(l) => l
-            .iter()
-            .map(|v| {
-                val_to_f64(v).ok_or_else(|| {
-                    BioLangError::type_error(format!("{func}() list must contain numbers"), None)
-                })
-            })
-            .collect(),
-        _ => Err(BioLangError::type_error(
-            format!("{func}() requires List of numbers"),
-            None,
-        )),
     }
 }
 

@@ -88,20 +88,6 @@ fn require_table<'a>(val: &'a Value, func: &str) -> Result<&'a Table> {
     }
 }
 
-fn median_f64(vals: &[f64]) -> f64 {
-    if vals.is_empty() {
-        return 0.0;
-    }
-    let mut s = vals.to_vec();
-    s.sort_by(|a, b| a.partial_cmp(b).unwrap());
-    let n = s.len();
-    if n.is_multiple_of(2) {
-        (s[n / 2 - 1] + s[n / 2]) / 2.0
-    } else {
-        s[n / 2]
-    }
-}
-
 /// The four-parameter logistic curve. `top` is the response with no drug and
 /// `bottom` the response at saturating dose, so with viability data (top 100,
 /// bottom 0) the curve falls as the dose rises and passes halfway at `ic50`.

@@ -4,8 +4,8 @@ use bl_core::value::{Arity, StreamValue, Table, Value};
 use std::io::BufRead;
 use std::sync::Arc;
 
-/// Hook for fetching URL content (used by WASM to load CSV from same-origin HTTP).
-/// Set via `set_fetch_hook()` from the WASM bridge.
+// Hook for fetching URL content (used by WASM to load CSV from same-origin HTTP).
+// Set via `set_fetch_hook()` from the WASM bridge.
 thread_local! {
     static FETCH_HOOK: std::cell::RefCell<Option<Arc<dyn Fn(&str) -> std::result::Result<String, String>>>> =
         const { std::cell::RefCell::new(None) };
@@ -93,61 +93,6 @@ fn require_str<'a>(val: &'a Value, func: &str) -> Result<&'a str> {
             None,
         )),
     }
-}
-
-/// Read a delimited file into a Table (legacy: reads entire file into string).
-fn read_delimited(path: &str, sep: &str, has_header: bool) -> Result<Value> {
-    let content = std::fs::read_to_string(path).map_err(|e| {
-        BioLangError::runtime(
-            ErrorKind::IOError,
-            format!("csv: cannot read '{path}': {e}"),
-            None,
-        )
-    })?;
-
-    let mut lines: Vec<&str> = content.lines().collect();
-    if lines.is_empty() {
-        return Ok(Value::Table(Table::empty()));
-    }
-
-    // Remove BOM if present
-    if let Some(first) = lines.first_mut() {
-        if first.starts_with('\u{feff}') {
-            *first = &first[3..];
-        }
-    }
-
-    let col_names: Vec<String>;
-    let data_start;
-
-    if has_header {
-        col_names = parse_csv_line(lines[0], sep);
-        data_start = 1;
-    } else {
-        // Auto-generate column names
-        let ncols = parse_csv_line(lines[0], sep).len();
-        col_names = (0..ncols).map(|i| format!("col{}", i + 1)).collect();
-        data_start = 0;
-    }
-
-    let ncols = col_names.len();
-    let mut rows: Vec<Vec<Value>> = Vec::new();
-
-    for line in &lines[data_start..] {
-        if line.is_empty() {
-            continue;
-        }
-        let fields = parse_csv_line(line, sep);
-        let mut row = Vec::with_capacity(ncols);
-        for i in 0..ncols {
-            let val = fields.get(i).map(|s| s.as_str()).unwrap_or("");
-            row.push(parse_field(val));
-        }
-        rows.push(row);
-    }
-
-    let table = Table::new(col_names, rows);
-    Ok(Value::Table(table))
 }
 
 /// Optimized buffered CSV reader: single-pass line-by-line, no full-file string allocation.
@@ -266,17 +211,6 @@ fn read_delimited_buffered(path: &str, sep: &str, has_header: bool) -> Result<Va
 
     let table = Table::new(col_names, rows);
     Ok(Value::Table(table))
-}
-
-/// Parse a single CSV line, handling quoted fields.
-fn parse_csv_line(line: &str, sep: &str) -> Vec<String> {
-    if sep.len() == 1 {
-        let sep_char = sep.chars().next().unwrap();
-        parse_csv_line_char(line, sep_char)
-    } else {
-        // Simple split for multi-char separators
-        line.split(sep).map(|s| s.trim().to_string()).collect()
-    }
 }
 
 fn parse_csv_line_char(line: &str, sep: char) -> Vec<String> {
