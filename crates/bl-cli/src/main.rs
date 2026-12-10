@@ -483,7 +483,12 @@ stored as remote.bl rather than being rewritten."
         json: bool,
     },
     /// Start the LSP server (for editor integration)
-    Lsp,
+    Lsp {
+        /// Accepted and ignored: the server always speaks over stdio, and many
+        /// editors' clients pass this flag.
+        #[arg(long, hide = true)]
+        stdio: bool,
+    },
     /// Add a plugin (local path)
     Add {
         /// Plugin name (e.g. somer.align)
@@ -870,7 +875,7 @@ fn main() {
                         notebook::run_notebook(&file);
                     }
                 }
-                Some(Commands::Lsp) => cmd_lsp(),
+                Some(Commands::Lsp { .. }) => cmd_lsp(),
                 Some(Commands::Add { name, path }) => cmd_add(&name, path.as_deref()),
                 Some(Commands::Remove { name }) => cmd_remove(&name),
                 Some(Commands::Plugins) => cmd_plugins(),

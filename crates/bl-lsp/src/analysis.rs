@@ -892,17 +892,24 @@ pub fn keywords() -> &'static [&'static str] {
     ]
 }
 
+/// The value whose members are being completed: `seqs` in `seqs.le|`.
+///
+/// Only a dot directly before the word being typed counts. Any earlier dot (a
+/// full stop in a comment, a float, an earlier `x.len()`) is not a member
+/// access at the cursor.
 pub fn member_target(source: &str, offset: usize) -> Option<String> {
     let before = source.get(..offset)?;
-    let trimmed = before.trim_end();
-    let dot = trimmed.rfind('.')?;
-    let target = trimmed[..dot].trim_end();
+    let typed =
+        before.trim_end_matches(|character: char| character.is_alphanumeric() || character == '_');
+    let target = typed.trim_end().strip_suffix('.')?.trim_end();
     let start = target
         .rfind(|character: char| !character.is_alphanumeric() && character != '_')
         .map(|index| index + 1)
         .unwrap_or(0);
     let value = &target[start..];
-    (!value.is_empty()).then(|| value.to_string())
+    // `1.` is a number, not a value with members.
+    (!value.is_empty() && !value.starts_with(|character: char| character.is_ascii_digit()))
+        .then(|| value.to_string())
 }
 
 pub fn word_at(source: &str, offset: usize) -> Option<(String, Option<String>)> {
@@ -1070,6 +1077,13 @@ let stats = summary([1, 2, 3])
     #[test]
     fn detects_member_and_signature_context() {
         assert_eq!(member_target("sc.sum", 6).as_deref(), Some("sc"));
+        assert_eq!(member_target("seqs.", 5).as_deref(), Some("seqs"));
+        // An earlier dot is not a member access at the cursor.
+        let source = "# A few sequences.\nlet n = gc_c";
+        assert_eq!(member_target(source, source.len()), None);
+        let source = "let x = seqs.len()\nlet y = ";
+        assert_eq!(member_target(source, source.len()), None);
+        assert_eq!(member_target("let x = 1.", 10), None);
         assert_eq!(
             call_at("sc.summary(cells, ", 18),
             Some(("sc.summary".into(), 1))
