@@ -11,6 +11,17 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **A VS Code extension** in `editors/vscode`, which also works in Cursor and
+  Positron. It provides:
+  - highlighting for `.bl` files and for `biolang` blocks in Markdown;
+  - the language server (`bl lsp`): completion, hover, diagnostics, definitions,
+    references, rename, symbols, formatting and quick fixes;
+  - Run File and Run Selection, which run `bl run` in a terminal that keeps the
+    output.
+
+  Its tests run the grammar through VS Code's own TextMate engine, including a
+  check that every lexer keyword is highlighted, and drive the extension in a
+  real VS Code.
 - **A warning when a new list is thrown away.** Lists and records never change in place,
   so `push(xs, 2)` on a line of its own builds a new list and drops it. `bl run` and
   `bl check` now say so, with the line and the fix (`xs = push(xs, ...)`), and editors

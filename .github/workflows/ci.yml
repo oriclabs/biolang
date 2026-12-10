@@ -175,6 +175,36 @@ jobs:
           done
           exit $status
 
+  vscode:
+    name: VS Code extension
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build -p bl-cli -p bl-lsp
+      - name: Install extension dependencies
+        working-directory: editors/vscode
+        run: npm ci
+      # The grammar through VS Code's own TextMate engine, including a check
+      # that it highlights every keyword the lexer knows.
+      - name: Grammar tests
+        working-directory: editors/vscode
+        run: npm test
+      # The extension in a real VS Code: the language server, completion,
+      # hover, diagnostics and both run commands.
+      - name: Integration tests
+        working-directory: editors/vscode
+        env:
+          BIOLANG_CLI: ${{ github.workspace }}/target/debug/bl
+        run: xvfb-run -a npm run test:vscode
+      - name: Package
+        working-directory: editors/vscode
+        run: npm run package
+
   desktop:
     name: Workbench checks
     runs-on: ubuntu-latest
