@@ -6175,6 +6175,34 @@ pub(crate) fn module_for(name: &str) -> Option<&'static Module> {
     }
 }
 
+/// The builtin groups compiled into this build (the builtins-* features). A
+/// slim WASM build reports what it can run through this.
+pub fn enabled_builtin_groups() -> Vec<&'static str> {
+    let mut groups = Vec::new();
+    if cfg!(feature = "builtins-omics") {
+        groups.push("omics");
+    }
+    if cfg!(feature = "builtins-genetics") {
+        groups.push("genetics");
+    }
+    if cfg!(feature = "builtins-clinical") {
+        groups.push("clinical");
+    }
+    if cfg!(feature = "builtins-plots") {
+        groups.push("plots");
+    }
+    if cfg!(feature = "builtins-excel") {
+        groups.push("excel");
+    }
+    if cfg!(feature = "builtins-docs") {
+        groups.push("docs");
+    }
+    if cfg!(feature = "builtins-ncbi") {
+        groups.push("ncbi");
+    }
+    groups
+}
+
 /// Every builtin module, in the order a call is offered to them. The first
 /// module that claims a name runs it.
 pub(crate) fn modules() -> Vec<Module> {
@@ -6243,6 +6271,7 @@ pub(crate) fn modules() -> Vec<Module> {
             claims: crate::table_meta::is_table_meta_builtin,
             call: crate::table_meta::call_table_meta_builtin,
         },
+        #[cfg(feature = "builtins-excel")]
         Module {
             name: "excel",
             list: crate::excel::excel_builtin_list,
@@ -6255,6 +6284,7 @@ pub(crate) fn modules() -> Vec<Module> {
             claims: crate::stat_formats::is_stat_formats_builtin,
             call: crate::stat_formats::call_stat_formats_builtin,
         },
+        #[cfg(feature = "builtins-omics")]
         Module {
             name: "h5ad",
             list: crate::h5ad::h5ad_builtin_list,
@@ -6286,6 +6316,7 @@ pub(crate) fn modules() -> Vec<Module> {
             claims: crate::table_ops::is_table_builtin,
             call: crate::table_ops::call_table_builtin,
         },
+        #[cfg(feature = "builtins-genetics")]
         Module {
             name: "hmm",
             list: crate::hmm::hmm_builtin_list,
@@ -6298,6 +6329,7 @@ pub(crate) fn modules() -> Vec<Module> {
             claims: crate::stats::is_stats_builtin,
             call: crate::stats::call_stats_builtin,
         },
+        #[cfg(feature = "builtins-plots")]
         Module {
             name: "plot",
             list: crate::plot::plot_builtin_list,
@@ -6310,6 +6342,7 @@ pub(crate) fn modules() -> Vec<Module> {
             claims: crate::matrix::is_matrix_builtin,
             call: crate::matrix::call_matrix_builtin,
         },
+        #[cfg(feature = "builtins-plots")]
         Module {
             name: "bio_plots",
             list: crate::bio_plots::bio_plots_builtin_list,
@@ -6404,18 +6437,21 @@ pub(crate) fn modules() -> Vec<Module> {
             claims: crate::sqlite::is_sqlite_builtin,
             call: crate::sqlite::call_sqlite_builtin,
         },
+        #[cfg(feature = "builtins-docs")]
         Module {
             name: "markdown",
             list: crate::markdown::markdown_builtin_list,
             claims: crate::markdown::is_markdown_builtin,
             call: crate::markdown::call_markdown_builtin,
         },
+        #[cfg(feature = "builtins-docs")]
         Module {
             name: "graph",
             list: crate::graph::graph_builtin_list,
             claims: crate::graph::is_graph_builtin,
             call: crate::graph::call_graph_builtin,
         },
+        #[cfg(feature = "builtins-omics")]
         Module {
             name: "singlecell",
             list: crate::singlecell::singlecell_builtin_list,
@@ -6428,24 +6464,28 @@ pub(crate) fn modules() -> Vec<Module> {
             claims: crate::variants::is_variants_builtin,
             call: crate::variants::call_variants_builtin,
         },
+        #[cfg(feature = "builtins-omics")]
         Module {
             name: "rnaseq",
             list: crate::rnaseq::rnaseq_builtin_list,
             claims: crate::rnaseq::is_rnaseq_builtin,
             call: crate::rnaseq::call_rnaseq_builtin,
         },
+        #[cfg(feature = "builtins-genetics")]
         Module {
             name: "phylo",
             list: crate::phylo::phylo_builtin_list,
             claims: crate::phylo::is_phylo_builtin,
             call: crate::phylo::call_phylo_builtin,
         },
+        #[cfg(feature = "builtins-omics")]
         Module {
             name: "chipseq",
             list: crate::chipseq::chipseq_builtin_list,
             claims: crate::chipseq::is_chipseq_builtin,
             call: crate::chipseq::call_chipseq_builtin,
         },
+        #[cfg(feature = "builtins-omics")]
         Module {
             name: "microbiome",
             list: crate::microbiome::microbiome_builtin_list,
@@ -6458,30 +6498,35 @@ pub(crate) fn modules() -> Vec<Module> {
             claims: crate::stats_extra::is_stats_extra_builtin,
             call: crate::stats_extra::call_stats_extra_builtin,
         },
+        #[cfg(feature = "builtins-clinical")]
         Module {
             name: "biostat",
             list: crate::biostat::biostat_builtin_list,
             claims: crate::biostat::is_biostat_builtin,
             call: crate::biostat::call_biostat_builtin,
         },
+        #[cfg(feature = "builtins-clinical")]
         Module {
             name: "outbreak",
             list: crate::outbreak::outbreak_builtin_list,
             claims: crate::outbreak::is_outbreak_builtin,
             call: crate::outbreak::call_outbreak_builtin,
         },
+        #[cfg(feature = "builtins-clinical")]
         Module {
             name: "epi",
             list: crate::epi::epi_builtin_list,
             claims: crate::epi::is_epi_builtin,
             call: crate::epi::call_epi_builtin,
         },
+        #[cfg(feature = "builtins-clinical")]
         Module {
             name: "medcode",
             list: crate::medcode::medcode_builtin_list,
             claims: crate::medcode::is_medcode_builtin,
             call: crate::medcode::call_medcode_builtin,
         },
+        #[cfg(feature = "builtins-clinical")]
         Module {
             name: "dose_response",
             list: crate::dose_response::dose_response_builtin_list,
@@ -6494,66 +6539,77 @@ pub(crate) fn modules() -> Vec<Module> {
             claims: crate::statistics::is_statistics_builtin,
             call: crate::statistics::call_statistics_builtin,
         },
+        #[cfg(feature = "builtins-omics")]
         Module {
             name: "qpcr",
             list: crate::qpcr::qpcr_builtin_list,
             claims: crate::qpcr::is_qpcr_builtin,
             call: crate::qpcr::call_qpcr_builtin,
         },
+        #[cfg(feature = "builtins-omics")]
         Module {
             name: "proteomics",
             list: crate::proteomics::proteomics_builtin_list,
             claims: crate::proteomics::is_proteomics_builtin,
             call: crate::proteomics::call_proteomics_builtin,
         },
+        #[cfg(feature = "builtins-omics")]
         Module {
             name: "methylation",
             list: crate::methylation::methylation_builtin_list,
             claims: crate::methylation::is_methylation_builtin,
             call: crate::methylation::call_methylation_builtin,
         },
+        #[cfg(feature = "builtins-genetics")]
         Module {
             name: "structure",
             list: crate::structure::structure_builtin_list,
             claims: crate::structure::is_structure_builtin,
             call: crate::structure::call_structure_builtin,
         },
+        #[cfg(feature = "builtins-genetics")]
         Module {
             name: "network",
             list: crate::network::network_builtin_list,
             claims: crate::network::is_network_builtin,
             call: crate::network::call_network_builtin,
         },
+        #[cfg(feature = "builtins-genetics")]
         Module {
             name: "popgen",
             list: crate::popgen::popgen_builtin_list,
             claims: crate::popgen::is_popgen_builtin,
             call: crate::popgen::call_popgen_builtin,
         },
+        #[cfg(feature = "builtins-omics")]
         Module {
             name: "crispr",
             list: crate::crispr::crispr_builtin_list,
             claims: crate::crispr::is_crispr_builtin,
             call: crate::crispr::call_crispr_builtin,
         },
+        #[cfg(feature = "builtins-omics")]
         Module {
             name: "immune",
             list: crate::immune::immune_builtin_list,
             claims: crate::immune::is_immune_builtin,
             call: crate::immune::call_immune_builtin,
         },
+        #[cfg(feature = "builtins-omics")]
         Module {
             name: "deconvolution",
             list: crate::deconvolution::deconvolution_builtin_list,
             claims: crate::deconvolution::is_deconvolution_builtin,
             call: crate::deconvolution::call_deconvolution_builtin,
         },
+        #[cfg(feature = "builtins-omics")]
         Module {
             name: "metabolomics",
             list: crate::metabolomics::metabolomics_builtin_list,
             claims: crate::metabolomics::is_metabolomics_builtin,
             call: crate::metabolomics::call_metabolomics_builtin,
         },
+        #[cfg(feature = "builtins-omics")]
         Module {
             name: "longread",
             list: crate::longread::longread_builtin_list,
@@ -6566,30 +6622,35 @@ pub(crate) fn modules() -> Vec<Module> {
             claims: crate::motif::is_motif_builtin,
             call: crate::motif::call_motif_builtin,
         },
+        #[cfg(feature = "builtins-omics")]
         Module {
             name: "cnv",
             list: crate::cnv::cnv_builtin_list,
             claims: crate::cnv::is_cnv_builtin,
             call: crate::cnv::call_cnv_builtin,
         },
+        #[cfg(feature = "builtins-omics")]
         Module {
             name: "hic",
             list: crate::hic::hic_builtin_list,
             claims: crate::hic::is_hic_builtin,
             call: crate::hic::call_hic_builtin,
         },
+        #[cfg(feature = "builtins-omics")]
         Module {
             name: "atac",
             list: crate::atac::atac_builtin_list,
             claims: crate::atac::is_atac_builtin,
             call: crate::atac::call_atac_builtin,
         },
+        #[cfg(feature = "builtins-clinical")]
         Module {
             name: "drug",
             list: crate::drug::drug_builtin_list,
             claims: crate::drug::is_drug_builtin,
             call: crate::drug::call_drug_builtin,
         },
+        #[cfg(feature = "builtins-genetics")]
         Module {
             name: "gwas",
             list: crate::gwas::gwas_builtin_list,
@@ -6608,7 +6669,7 @@ pub(crate) fn modules() -> Vec<Module> {
             claims: crate::seq::is_seq_builtin,
             call: crate::seq::call_seq_builtin,
         },
-        #[cfg(not(feature = "native"))]
+        #[cfg(all(not(feature = "native"), feature = "builtins-ncbi"))]
         Module {
             name: "ncbi_wasm",
             list: crate::ncbi_wasm::ncbi_wasm_builtin_list,

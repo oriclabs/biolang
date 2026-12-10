@@ -9,11 +9,23 @@ description = "Tree-walking interpreter with 1000+ builtins for BioLang"
 
 [features]
 default = ["native", "gpu"]
+# Groups of domain builtins, so a WASM build can leave out what it does not
+# need (see wasm-targets.json). A module left out of the registry is
+# unreachable, and the linker drops its code. Every build but a slim WASM
+# one has them all, through full-builtins.
+builtins-omics = []  # singlecell, rnaseq, chipseq, atac, hic, methylation, proteomics, metabolomics, deconvolution, cnv, longread, microbiome, immune, crispr, qpcr, h5ad
+builtins-genetics = []  # popgen, gwas, phylo, structure, network, hmm
+builtins-clinical = []  # epi, outbreak, biostat, medcode, dose_response, drug
+builtins-plots = []  # plot, bio_plots
+builtins-excel = []  # excel
+builtins-docs = []  # markdown, graph
+builtins-ncbi = []  # ncbi_wasm
+full-builtins = ["builtins-omics", "builtins-genetics", "builtins-clinical", "builtins-plots", "builtins-excel", "builtins-docs", "builtins-ncbi"]
 zlib = ["dep:flate2"]
 # Reading spreadsheets alone (the browser build); `excel` adds writing.
 excel-read = ["dep:calamine"]
 excel = ["excel-read", "dep:rust_xlsxwriter"]
-native = ["zlib", "excel", "dep:bl-refs", "dep:zip", "dep:lzma-sys", "dep:glob", "dep:ureq", "dep:bl-bio", "dep:bl-apis", "dep:suppaftp", "dep:toml", "dep:dirs", "dep:rusqlite", "dep:parquet", "dep:pdf-extract", "dep:lz4_flex", "dep:ruzstd", "dep:resvg"]
+native = ["full-builtins", "zlib", "excel", "dep:bl-refs", "dep:zip", "dep:lzma-sys", "dep:glob", "dep:ureq", "dep:bl-bio", "dep:bl-apis", "dep:suppaftp", "dep:toml", "dep:dirs", "dep:rusqlite", "dep:parquet", "dep:pdf-extract", "dep:lz4_flex", "dep:ruzstd", "dep:resvg"]
 gpu = ["dep:wgpu", "dep:pollster", "dep:bytemuck"]
 bytecode = ["dep:bl-compiler", "dep:bl-jit"]
 jit = ["bytecode", "bl-jit/jit"]

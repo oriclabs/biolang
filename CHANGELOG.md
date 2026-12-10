@@ -9,8 +9,34 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **WASM builds are configurable, and a slim core build is published.**
+  `wasm-targets.json` names each build and its features, and
+  `node scripts/build-wasm.mjs --target <name>` (or `--all`, or `--features`
+  with `--out` for a one-off set) builds it. The runtime's domain builtins
+  are in groups: omics, genetics, clinical, plots, Excel, docs and NCBI.
+  `bl-wasm`'s extras are features too: import, format, QC and language
+  services. A group left out of the registry is unreachable, so the linker
+  drops its code. Every existing build keeps everything.
+  - **full:** what the website, books and notebooks use, as before.
+  - **core:** the language, tables, statistics and sequences, 731 builtins,
+    5.5 MB (2.0 MB gzipped). For embedding, as in BioPeek.
+- **A module says what it is.** The build script puts a `biolang-build`
+  custom section in each module, holding the target, features and version.
+  `WebAssembly.Module.customSections` reads it before the module runs, and
+  `build-info.json` beside the module says the same. A new export,
+  `build_info()`, reports the builtin groups, extras and builtin count the
+  module was compiled with.
+
 ### Changed
 
+- **WASM builds are link-time optimised.** Each build target picks a Cargo
+  profile:
+  - **wasm-release** (fat LTO, one codegen unit): for the full browser
+    module and npm. It is 13.0 MB against 13.3 MB, and about 5% faster.
+  - **wasm-small** (optimised for size): for the core build. It costs about
+    35% in speed, a fair trade for an embedded console's small queries.
 - **The site's Python and R equivalents are shown only where they were run and
   matched.** The one-liner suite now records the code each verdict is for, and
   `scripts/generate-equivalents.mjs` shows a Python or R pane only if the suite

@@ -10,7 +10,7 @@ description = "Running the BioLang engine inside another program: an interpreter
 bl-core = { workspace = true }
 bl-lexer = { workspace = true }
 bl-parser = { workspace = true }
-bl-runtime = { workspace = true, default-features = false, features = ["zlib"] }
+bl-runtime = { workspace = true, default-features = false, features = ["zlib", "full-builtins"] }
 
 [features]
 default = ["native"]

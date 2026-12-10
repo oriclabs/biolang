@@ -48,6 +48,10 @@ export const WASM_EMBEDDED_FILES = [
   "packages/statistics/src/tasks.bl",
   "packages/statistics/src/intervals.bl",
   "packages/statistics/src/bayes.bl",
+  // How the module is built: the wasm-release profile in the workspace
+  // manifest, and each named build's features.
+  "Cargo.toml",
+  "wasm-targets.json",
 ];
 
 function walk(directory, out) {
