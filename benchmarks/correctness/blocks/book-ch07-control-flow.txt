@@ -1,0 +1,171 @@
+# Python and R beside the BioLang blocks of the language book's chapter on
+# control flow. Checked by run_blocks.py.
+
+@page books/language/src/ch07-control-flow.md
+=== book-ch07-for-total-bases
+--- biolang
+let reads = read_fastq("data/reads.fastq")
+let total_bases = 0
+
+for read in reads {
+    total_bases = total_bases + len(read.seq)
+}
+
+println("Total bases: " + str(total_bases))
+--- python
+from Bio import SeqIO
+
+reads = SeqIO.parse("data/reads.fastq", "fastq")
+total_bases = 0
+
+for read in reads:
+    total_bases = total_bases + len(read.seq)
+
+print("Total bases: " + str(total_bases))
+--- r
+library(Biostrings)
+
+reads <- readQualityScaledDNAStringSet("data/reads.fastq")
+total_bases <- 0
+
+for (i in seq_along(reads)) {
+  total_bases <- total_bases + length(reads[[i]])
+}
+
+print(paste0("Total bases: ", total_bases))
+=== book-ch07-enumerate-exons
+--- biolang
+let exons = read_bed("data/exons.bed")
+
+for (i, exon) in enumerate(exons) {
+    println("Exon " + str(i + 1) + ": " + exon.chrom + ":" + str(exon.start) + "-" + str(exon.end))
+}
+--- python
+import csv
+
+# BED columns as written: start is 0-based, end excluded
+with open("data/exons.bed") as f:
+    exons = [row for row in csv.reader(f, delimiter="\t") if row]
+
+for i, (chrom, start, end, *_) in enumerate(exons):
+    print("Exon " + str(i + 1) + ": " + chrom + ":" + start + "-" + end)
+--- r
+library(rtracklayer)
+
+exons <- import("data/exons.bed")
+
+# import() makes starts 1-based; subtract 1 to print the BED start BioLang keeps
+for (i in seq_along(exons)) {
+  exon <- exons[i]
+  cat("Exon ", i, ": ", as.character(seqnames(exon)), ":", start(exon) - 1, "-", end(exon), "\n", sep = "")
+}
+=== book-ch07-qc-disposition
+--- biolang
+fn qc_disposition(stats) {
+    given {
+        stats.total_reads < 1_000_000 =>
+            {pass: false, reason: "insufficient_reads", reads: stats.total_reads}
+
+        stats.pct_mapped < 70.0 =>
+            {pass: false, reason: "low_mapping_rate", pct: stats.pct_mapped}
+
+        stats.mean_depth < 10.0 =>
+            {pass: false, reason: "low_depth", depth: stats.mean_depth}
+
+        stats.pct_duplicate > 40.0 =>
+            {pass: false, reason: "high_duplication", pct: stats.pct_duplicate}
+
+        stats.contamination > 0.03 =>
+            {pass: false, reason: "contamination", frac: stats.contamination}
+
+        otherwise =>
+            {pass: true, reason: "all_checks_passed"}
+    }
+}
+
+# Per-sample metrics, as collected from samtools stats and a contamination check
+let samples = [
+    {id: "S001", total_reads: 24_500_000, pct_mapped: 97.2, mean_depth: 35.1, pct_duplicate: 12.4, contamination: 0.004},
+    {id: "S002", total_reads: 850_000, pct_mapped: 95.0, mean_depth: 4.2, pct_duplicate: 9.8, contamination: 0.002},
+    {id: "S003", total_reads: 18_200_000, pct_mapped: 64.3, mean_depth: 22.7, pct_duplicate: 15.1, contamination: 0.006},
+    {id: "S004", total_reads: 21_000_000, pct_mapped: 96.4, mean_depth: 30.8, pct_duplicate: 18.0, contamination: 0.051}
+]
+
+for stats in samples {
+    let result = qc_disposition(stats)
+
+    if result.pass {
+        println(stats.id + ": PASS")
+    } else {
+        println(stats.id + ": FAIL (" + result.reason + ")")
+    }
+}
+--- python
+def qc_disposition(stats):
+    # The first failing check decides, as in an if/elif chain
+    if stats["total_reads"] < 1_000_000:
+        return {"pass": False, "reason": "insufficient_reads", "reads": stats["total_reads"]}
+    if stats["pct_mapped"] < 70.0:
+        return {"pass": False, "reason": "low_mapping_rate", "pct": stats["pct_mapped"]}
+    if stats["mean_depth"] < 10.0:
+        return {"pass": False, "reason": "low_depth", "depth": stats["mean_depth"]}
+    if stats["pct_duplicate"] > 40.0:
+        return {"pass": False, "reason": "high_duplication", "pct": stats["pct_duplicate"]}
+    if stats["contamination"] > 0.03:
+        return {"pass": False, "reason": "contamination", "frac": stats["contamination"]}
+    return {"pass": True, "reason": "all_checks_passed"}
+
+
+# Per-sample metrics, as collected from samtools stats and a contamination check
+samples = [
+    {"id": "S001", "total_reads": 24_500_000, "pct_mapped": 97.2, "mean_depth": 35.1, "pct_duplicate": 12.4, "contamination": 0.004},
+    {"id": "S002", "total_reads": 850_000, "pct_mapped": 95.0, "mean_depth": 4.2, "pct_duplicate": 9.8, "contamination": 0.002},
+    {"id": "S003", "total_reads": 18_200_000, "pct_mapped": 64.3, "mean_depth": 22.7, "pct_duplicate": 15.1, "contamination": 0.006},
+    {"id": "S004", "total_reads": 21_000_000, "pct_mapped": 96.4, "mean_depth": 30.8, "pct_duplicate": 18.0, "contamination": 0.051},
+]
+
+for stats in samples:
+    result = qc_disposition(stats)
+
+    if result["pass"]:
+        print(stats["id"] + ": PASS")
+    else:
+        print(stats["id"] + ": FAIL (" + result["reason"] + ")")
+--- r
+qc_disposition <- function(stats) {
+  # The first failing check decides, as in an if/else chain
+  if (stats$total_reads < 1e6) {
+    list(pass = FALSE, reason = "insufficient_reads", reads = stats$total_reads)
+  } else if (stats$pct_mapped < 70.0) {
+    list(pass = FALSE, reason = "low_mapping_rate", pct = stats$pct_mapped)
+  } else if (stats$mean_depth < 10.0) {
+    list(pass = FALSE, reason = "low_depth", depth = stats$mean_depth)
+  } else if (stats$pct_duplicate > 40.0) {
+    list(pass = FALSE, reason = "high_duplication", pct = stats$pct_duplicate)
+  } else if (stats$contamination > 0.03) {
+    list(pass = FALSE, reason = "contamination", frac = stats$contamination)
+  } else {
+    list(pass = TRUE, reason = "all_checks_passed")
+  }
+}
+
+# Per-sample metrics, as collected from samtools stats and a contamination check
+samples <- data.frame(
+  id = c("S001", "S002", "S003", "S004"),
+  total_reads = c(24500000, 850000, 18200000, 21000000),
+  pct_mapped = c(97.2, 95.0, 64.3, 96.4),
+  mean_depth = c(35.1, 4.2, 22.7, 30.8),
+  pct_duplicate = c(12.4, 9.8, 15.1, 18.0),
+  contamination = c(0.004, 0.002, 0.006, 0.051)
+)
+
+for (i in seq_len(nrow(samples))) {
+  stats <- samples[i, ]
+  result <- qc_disposition(stats)
+
+  if (result$pass) {
+    cat(stats$id, ": PASS\n", sep = "")
+  } else {
+    cat(stats$id, ": FAIL (", result$reason, ")\n", sep = "")
+  }
+}

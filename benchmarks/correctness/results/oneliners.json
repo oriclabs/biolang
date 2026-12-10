@@ -1,14 +1,14 @@
 {
-  "cases": 48,
+  "cases": 94,
   "counts": {
-    "py_pass": 48,
+    "py_pass": 94,
     "py_fail": 0,
-    "r_pass": 47,
+    "r_pass": 92,
     "r_fail": 0,
-    "r_skip": 1,
-    "python_sdk_pass": 48,
+    "r_skip": 2,
+    "python_sdk_pass": 94,
     "python_sdk_fail": 0,
-    "r_sdk_pass": 47,
+    "r_sdk_pass": 92,
     "r_sdk_fail": 0
   },
   "results": [
@@ -20,6 +20,11 @@
       "r": 0.5,
       "vs_python": "PASS",
       "vs_r": "PASS",
+      "code": {
+        "biolang": "gc_content(dna\"ACGTACGT\")",
+        "python": "gc_fraction(Seq(\"ACGTACGT\"))",
+        "r": "as.numeric(letterFrequency(DNAString(\"ACGTACGT\"), \"GC\", as.prob = TRUE))"
+      },
       "python_sdk": 0.5,
       "python_sdk_vs": "PASS",
       "r_sdk": 0.5,
@@ -33,6 +38,11 @@
       "r": 1,
       "vs_python": "PASS",
       "vs_r": "PASS",
+      "code": {
+        "biolang": "gc_content(dna\"GGGGCCCC\")",
+        "python": "gc_fraction(Seq(\"GGGGCCCC\"))",
+        "r": "as.numeric(letterFrequency(DNAString(\"GGGGCCCC\"), \"GC\", as.prob = TRUE))"
+      },
       "python_sdk": 1.0,
       "python_sdk_vs": "PASS",
       "r_sdk": 1,
@@ -46,6 +56,11 @@
       "r": 0,
       "vs_python": "PASS",
       "vs_r": "PASS",
+      "code": {
+        "biolang": "gc_content(dna\"AAATTT\")",
+        "python": "gc_fraction(Seq(\"AAATTT\"))",
+        "r": "as.numeric(letterFrequency(DNAString(\"AAATTT\"), \"GC\", as.prob = TRUE))"
+      },
       "python_sdk": 0.0,
       "python_sdk_vs": "PASS",
       "r_sdk": 0,
@@ -54,14 +69,19 @@
     {
       "name": "reverse_complement",
       "category": "bio",
-      "biolang": "ACGTACGT",
-      "python": "ACGTACGT",
-      "r": "ACGTACGT",
+      "biolang": "TCAGCGGCCCATTACAATGGCCAT",
+      "python": "TCAGCGGCCCATTACAATGGCCAT",
+      "r": "TCAGCGGCCCATTACAATGGCCAT",
       "vs_python": "PASS",
       "vs_r": "PASS",
-      "python_sdk": "ACGTACGT",
+      "code": {
+        "biolang": "str(reverse_complement(dna\"ATGGCCATTGTAATGGGCCGCTGA\"))",
+        "python": "str(Seq(\"ATGGCCATTGTAATGGGCCGCTGA\").reverse_complement())",
+        "r": "as.character(reverseComplement(DNAString(\"ATGGCCATTGTAATGGGCCGCTGA\")))"
+      },
+      "python_sdk": "TCAGCGGCCCATTACAATGGCCAT",
       "python_sdk_vs": "PASS",
-      "r_sdk": "ACGTACGT",
+      "r_sdk": "TCAGCGGCCCATTACAATGGCCAT",
       "r_sdk_vs": "PASS"
     },
     {
@@ -72,6 +92,11 @@
       "r": "GAATTC",
       "vs_python": "PASS",
       "vs_r": "PASS",
+      "code": {
+        "biolang": "str(reverse_complement(dna\"GAATTC\"))",
+        "python": "str(Seq(\"GAATTC\").reverse_complement())",
+        "r": "as.character(reverseComplement(DNAString(\"GAATTC\")))"
+      },
       "python_sdk": "GAATTC",
       "python_sdk_vs": "PASS",
       "r_sdk": "GAATTC",
@@ -80,27 +105,37 @@
     {
       "name": "complement",
       "category": "bio",
-      "biolang": "TGCATGCA",
-      "python": "TGCATGCA",
-      "r": "TGCATGCA",
+      "biolang": "TACCGGTAACATTACCCGGCGACT",
+      "python": "TACCGGTAACATTACCCGGCGACT",
+      "r": "TACCGGTAACATTACCCGGCGACT",
       "vs_python": "PASS",
       "vs_r": "PASS",
-      "python_sdk": "TGCATGCA",
+      "code": {
+        "biolang": "str(complement(dna\"ATGGCCATTGTAATGGGCCGCTGA\"))",
+        "python": "str(Seq(\"ATGGCCATTGTAATGGGCCGCTGA\").complement())",
+        "r": "as.character(complement(DNAString(\"ATGGCCATTGTAATGGGCCGCTGA\")))"
+      },
+      "python_sdk": "TACCGGTAACATTACCCGGCGACT",
       "python_sdk_vs": "PASS",
-      "r_sdk": "TGCATGCA",
+      "r_sdk": "TACCGGTAACATTACCCGGCGACT",
       "r_sdk_vs": "PASS"
     },
     {
       "name": "transcribe",
       "category": "bio",
-      "biolang": "ACGUACGU",
-      "python": "ACGUACGU",
-      "r": "ACGUACGU",
+      "biolang": "AUGGCCAUUGUAAUGGGCCGCUGA",
+      "python": "AUGGCCAUUGUAAUGGGCCGCUGA",
+      "r": "AUGGCCAUUGUAAUGGGCCGCUGA",
       "vs_python": "PASS",
       "vs_r": "PASS",
-      "python_sdk": "ACGUACGU",
+      "code": {
+        "biolang": "str(transcribe(dna\"ATGGCCATTGTAATGGGCCGCTGA\"))",
+        "python": "str(Seq(\"ATGGCCATTGTAATGGGCCGCTGA\").transcribe())",
+        "r": "as.character(RNAString(DNAString(\"ATGGCCATTGTAATGGGCCGCTGA\")))"
+      },
+      "python_sdk": "AUGGCCAUUGUAAUGGGCCGCUGA",
       "python_sdk_vs": "PASS",
-      "r_sdk": "ACGUACGU",
+      "r_sdk": "AUGGCCAUUGUAAUGGGCCGCUGA",
       "r_sdk_vs": "PASS"
     },
     {
@@ -111,6 +146,11 @@
       "r": "MAIV",
       "vs_python": "PASS",
       "vs_r": "PASS",
+      "code": {
+        "biolang": "str(translate(rna\"AUGGCCAUUGUA\"))",
+        "python": "str(Seq(\"AUGGCCAUUGUA\").back_transcribe().translate())",
+        "r": "as.character(translate(RNAString(\"AUGGCCAUUGUA\")))"
+      },
       "python_sdk": "MAIV",
       "python_sdk_vs": "PASS",
       "r_sdk": "MAIV",
@@ -124,6 +164,11 @@
       "r": "MF",
       "vs_python": "PASS",
       "vs_r": "PASS",
+      "code": {
+        "biolang": "str(translate(rna\"AUGUUUUAA\"))",
+        "python": "str(Seq(\"AUGUUUUAA\").back_transcribe().translate(to_stop=True))",
+        "r": "sub(\"[*].*$\",\"\",as.character(translate(RNAString(\"AUGUUUUAA\"))))"
+      },
       "python_sdk": "MF",
       "python_sdk_vs": "PASS",
       "r_sdk": "MF",
@@ -137,9 +182,613 @@
       "r": 10,
       "vs_python": "PASS",
       "vs_r": "PASS",
+      "code": {
+        "biolang": "seq_len(dna\"ACGTACGTAA\")",
+        "python": "len(Seq(\"ACGTACGTAA\"))",
+        "r": "length(DNAString(\"ACGTACGTAA\"))"
+      },
       "python_sdk": 10,
       "python_sdk_vs": "PASS",
       "r_sdk": 10,
+      "r_sdk_vs": "PASS"
+    },
+    {
+      "name": "gc_content_gene",
+      "category": "bio",
+      "biolang": 0.5416666666666666,
+      "python": 0.5416666666666666,
+      "r": 0.5416666666667,
+      "vs_python": "PASS",
+      "vs_r": "PASS",
+      "code": {
+        "biolang": "gc_content(dna\"ATGGCCATTGTAATGGGCCGCTGA\")",
+        "python": "gc_fraction(Seq(\"ATGGCCATTGTAATGGGCCGCTGA\"))",
+        "r": "as.numeric(letterFrequency(DNAString(\"ATGGCCATTGTAATGGGCCGCTGA\"), \"GC\", as.prob = TRUE))"
+      },
+      "python_sdk": 0.5416666666666666,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 0.5416666666667,
+      "r_sdk_vs": "PASS"
+    },
+    {
+      "name": "gc_content_ambiguous",
+      "category": "bio",
+      "biolang": 1.0,
+      "python": 1.0,
+      "r": 1,
+      "vs_python": "PASS",
+      "vs_r": "PASS",
+      "code": {
+        "biolang": "gc_content(dna\"GGNN\")",
+        "python": "gc_fraction(Seq(\"GGNN\"))",
+        "r": "as.numeric(letterFrequency(DNAString(\"GGNN\"), \"GC\") / letterFrequency(DNAString(\"GGNN\"), \"ACGT\"))"
+      },
+      "python_sdk": 1.0,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 1,
+      "r_sdk_vs": "PASS"
+    },
+    {
+      "name": "subseq",
+      "category": "bio",
+      "biolang": "ATGGCC",
+      "python": "ATGGCC",
+      "r": "ATGGCC",
+      "vs_python": "PASS",
+      "vs_r": "PASS",
+      "code": {
+        "biolang": "str(subseq(dna\"ATGGCCATTGTAATGGGCCGCTGA\", 0, 6))",
+        "python": "str(Seq(\"ATGGCCATTGTAATGGGCCGCTGA\")[0:6])",
+        "r": "as.character(subseq(DNAString(\"ATGGCCATTGTAATGGGCCGCTGA\"), start = 1, end = 6))"
+      },
+      "python_sdk": "ATGGCC",
+      "python_sdk_vs": "PASS",
+      "r_sdk": "ATGGCC",
+      "r_sdk_vs": "PASS"
+    },
+    {
+      "name": "base_count",
+      "category": "bio",
+      "biolang": 8,
+      "python": 8,
+      "r": 8,
+      "vs_python": "PASS",
+      "vs_r": "PASS",
+      "code": {
+        "biolang": "base_counts(dna\"ATGGCCATTGTAATGGGCCGCTGA\").G",
+        "python": "Seq(\"ATGGCCATTGTAATGGGCCGCTGA\").count(\"G\")",
+        "r": "as.integer(letterFrequency(DNAString(\"ATGGCCATTGTAATGGGCCGCTGA\"), \"G\"))"
+      },
+      "python_sdk": 8,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 8,
+      "r_sdk_vs": "PASS"
+    },
+    {
+      "name": "translate_gene",
+      "category": "bio",
+      "biolang": "MAIVMGR",
+      "python": "MAIVMGR",
+      "r": "MAIVMGR",
+      "vs_python": "PASS",
+      "vs_r": "PASS",
+      "code": {
+        "biolang": "str(translate(dna\"ATGGCCATTGTAATGGGCCGCTGA\"))",
+        "python": "str(Seq(\"ATGGCCATTGTAATGGGCCGCTGA\").translate(to_stop=True))",
+        "r": "sub(\"[*].*$\", \"\", as.character(translate(DNAString(\"ATGGCCATTGTAATGGGCCGCTGA\"))))"
+      },
+      "python_sdk": "MAIVMGR",
+      "python_sdk_vs": "PASS",
+      "r_sdk": "MAIVMGR",
+      "r_sdk_vs": "PASS"
+    },
+    {
+      "name": "find_motif",
+      "category": "bio",
+      "biolang": [
+        0,
+        12
+      ],
+      "python": [
+        0,
+        12
+      ],
+      "r": [
+        0,
+        12
+      ],
+      "vs_python": "PASS",
+      "vs_r": "PASS",
+      "code": {
+        "biolang": "find_motif(dna\"ATGGCCATTGTAATGGGCCGCTGA\", \"ATG\")",
+        "python": "nt_search(\"ATGGCCATTGTAATGGGCCGCTGA\", \"ATG\")[1:]",
+        "r": "start(matchPattern(\"ATG\", DNAString(\"ATGGCCATTGTAATGGGCCGCTGA\"))) - 1L"
+      },
+      "python_sdk": [
+        0,
+        12
+      ],
+      "python_sdk_vs": "PASS",
+      "r_sdk": [
+        0,
+        12
+      ],
+      "r_sdk_vs": "PASS"
+    },
+    {
+      "name": "gc_skew",
+      "category": "bio",
+      "biolang": 0.23076923076923078,
+      "python": 0.23076923076923078,
+      "r": 0.2307692307692,
+      "vs_python": "PASS",
+      "vs_r": "PASS",
+      "code": {
+        "biolang": "gc_skew(dna\"ATGGCCATTGTAATGGGCCGCTGA\")[0].skew",
+        "python": "GC_skew(Seq(\"ATGGCCATTGTAATGGGCCGCTGA\"))[0]",
+        "r": "with(as.list(letterFrequency(DNAString(\"ATGGCCATTGTAATGGGCCGCTGA\"), c(\"G\", \"C\"))), (G - C) / (G + C))"
+      },
+      "python_sdk": 0.23076923076923078,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 0.2307692307692,
+      "r_sdk_vs": "PASS"
+    },
+    {
+      "name": "codon_count",
+      "category": "bio",
+      "biolang": 2,
+      "python": 2,
+      "r": 2,
+      "vs_python": "PASS",
+      "vs_r": "PASS",
+      "code": {
+        "biolang": "codon_usage(dna\"ATGGCCATTGTAATGGGCCGCTGA\").ATG",
+        "python": "[\"ATGGCCATTGTAATGGGCCGCTGA\"[i:i + 3] for i in range(0, 24, 3)].count(\"ATG\")",
+        "r": "as.integer(trinucleotideFrequency(DNAString(\"ATGGCCATTGTAATGGGCCGCTGA\"), step = 3)[[\"ATG\"]])"
+      },
+      "python_sdk": 2,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 2,
+      "r_sdk_vs": "PASS"
+    },
+    {
+      "name": "mean_phred",
+      "category": "bio",
+      "biolang": 21.0,
+      "python": 21,
+      "r": 21,
+      "vs_python": "PASS",
+      "vs_r": "PASS",
+      "code": {
+        "biolang": "mean_phred(\"IIIII#####\")",
+        "python": "statistics.mean(SeqIO.read(io.StringIO(\"@r\\nACGTACGTAC\\n+\\nIIIII#####\\n\"), \"fastq\").letter_annotations[\"phred_quality\"])",
+        "r": "mean(as.integer(PhredQuality(\"IIIII#####\")))"
+      },
+      "python_sdk": 21.0,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 21,
+      "r_sdk_vs": "PASS"
+    },
+    {
+      "name": "min_phred",
+      "category": "bio",
+      "biolang": 2,
+      "python": 2,
+      "r": 2,
+      "vs_python": "PASS",
+      "vs_r": "PASS",
+      "code": {
+        "biolang": "min_phred(\"IIIII#####\")",
+        "python": "min(SeqIO.read(io.StringIO(\"@r\\nACGTACGTAC\\n+\\nIIIII#####\\n\"), \"fastq\").letter_annotations[\"phred_quality\"])",
+        "r": "min(as.integer(PhredQuality(\"IIIII#####\")))"
+      },
+      "python_sdk": 2,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 2,
+      "r_sdk_vs": "PASS"
+    },
+    {
+      "name": "consensus",
+      "category": "bio",
+      "biolang": "ACGT",
+      "python": "ACGT",
+      "r": "ACGT",
+      "vs_python": "PASS",
+      "vs_r": "PASS",
+      "code": {
+        "biolang": "consensus([dna\"ACGT\", dna\"ACGA\", dna\"ACTT\"])",
+        "python": "str(motifs.create([Seq(\"ACGT\"), Seq(\"ACGA\"), Seq(\"ACTT\")]).consensus)",
+        "r": "consensusString(DNAStringSet(c(\"ACGT\", \"ACGA\", \"ACTT\")), ambiguityMap = \"?\", threshold = 0.5)"
+      },
+      "python_sdk": "ACGT",
+      "python_sdk_vs": "PASS",
+      "r_sdk": "ACGT",
+      "r_sdk_vs": "PASS"
+    },
+    {
+      "name": "iupac_match",
+      "category": "bio",
+      "biolang": true,
+      "python": true,
+      "r": true,
+      "vs_python": "PASS",
+      "vs_r": "PASS",
+      "code": {
+        "biolang": "iupac_match(dna\"ATGCGT\", \"ATGNGT\")",
+        "python": "nt_search(\"ATGCGT\", \"ATGNGT\")[1:] == [0]",
+        "r": "countPattern(\"ATGNGT\", DNAString(\"ATGCGT\"), fixed = FALSE) == 1"
+      },
+      "python_sdk": true,
+      "python_sdk_vs": "PASS",
+      "r_sdk": true,
+      "r_sdk_vs": "PASS"
+    },
+    {
+      "name": "iupac_mismatch",
+      "category": "bio",
+      "biolang": false,
+      "python": false,
+      "r": false,
+      "vs_python": "PASS",
+      "vs_r": "PASS",
+      "code": {
+        "biolang": "iupac_match(dna\"ATGCGA\", \"ATGNGT\")",
+        "python": "nt_search(\"ATGCGA\", \"ATGNGT\")[1:] == [0]",
+        "r": "countPattern(\"ATGNGT\", DNAString(\"ATGCGA\"), fixed = FALSE) == 1"
+      },
+      "python_sdk": false,
+      "python_sdk_vs": "PASS",
+      "r_sdk": false,
+      "r_sdk_vs": "PASS"
+    },
+    {
+      "name": "motif_count_iupac",
+      "category": "bio",
+      "biolang": 3,
+      "python": 3,
+      "r": 3,
+      "vs_python": "PASS",
+      "vs_r": "PASS",
+      "code": {
+        "biolang": "motif_count(dna\"ATGCATGGATGT\", \"ATGN\")",
+        "python": "len(nt_search(\"ATGCATGGATGT\", \"ATGN\")) - 1",
+        "r": "countPattern(\"ATGN\", DNAString(\"ATGCATGGATGT\"), fixed = FALSE)"
+      },
+      "python_sdk": 3,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 3,
+      "r_sdk_vs": "PASS"
+    },
+    {
+      "name": "melting_temp_gc",
+      "category": "bio",
+      "biolang": 50.402902,
+      "python": 50.402902,
+      "r": null,
+      "vs_python": "PASS",
+      "vs_r": "SKIP",
+      "code": {
+        "biolang": "round(tm(dna\"ACGTACGTACGTACGTACGT\"), 6)",
+        "python": "round(mt.Tm_GC(\"ACGTACGTACGTACGTACGT\"), 6)",
+        "r": ""
+      },
+      "python_sdk": 50.402902,
+      "python_sdk_vs": "PASS",
+      "r_sdk": null,
+      "r_sdk_vs": "SKIP"
+    },
+    {
+      "name": "align_global",
+      "category": "bio",
+      "biolang": -1,
+      "python": -1.0,
+      "r": -1,
+      "vs_python": "PASS",
+      "vs_r": "PASS",
+      "code": {
+        "biolang": "align(dna\"GATTACA\", dna\"GCATGCT\", \"global\", 1, -1, -2).score",
+        "python": "PairwiseAligner(mode=\"global\", match_score=1, mismatch_score=-1, gap_score=-2).score(\"GATTACA\", \"GCATGCT\")",
+        "r": "pwalign::score(pwalign::pairwiseAlignment(DNAString(\"GATTACA\"), DNAString(\"GCATGCT\"), type = \"global\", substitutionMatrix = pwalign::nucleotideSubstitutionMatrix(match = 1, mismatch = -1), gapOpening = 0, gapExtension = 2))"
+      },
+      "python_sdk": -1,
+      "python_sdk_vs": "PASS",
+      "r_sdk": -1,
+      "r_sdk_vs": "PASS"
+    },
+    {
+      "name": "align_global_gapped",
+      "category": "bio",
+      "biolang": 22,
+      "python": 22.0,
+      "r": 22,
+      "vs_python": "PASS",
+      "vs_r": "PASS",
+      "code": {
+        "biolang": "align(dna\"GATTACAGATTACA\", dna\"GATTTACAGTTACA\", \"global\", 2, -1, -2).score",
+        "python": "PairwiseAligner(mode=\"global\", match_score=2, mismatch_score=-1, gap_score=-2).score(\"GATTACAGATTACA\", \"GATTTACAGTTACA\")",
+        "r": "pwalign::score(pwalign::pairwiseAlignment(DNAString(\"GATTACAGATTACA\"), DNAString(\"GATTTACAGTTACA\"), type = \"global\", substitutionMatrix = pwalign::nucleotideSubstitutionMatrix(match = 2, mismatch = -1), gapOpening = 0, gapExtension = 2))"
+      },
+      "python_sdk": 22,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 22,
+      "r_sdk_vs": "PASS"
+    },
+    {
+      "name": "max_phred",
+      "category": "bio",
+      "biolang": 40,
+      "python": 40,
+      "r": 40,
+      "vs_python": "PASS",
+      "vs_r": "PASS",
+      "code": {
+        "biolang": "max_phred(\"IIIII#####\")",
+        "python": "max(SeqIO.read(io.StringIO(\"@r\\nACGTACGTAC\\n+\\nIIIII#####\\n\"), \"fastq\").letter_annotations[\"phred_quality\"])",
+        "r": "max(as.integer(PhredQuality(\"IIIII#####\")))"
+      },
+      "python_sdk": 40,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 40,
+      "r_sdk_vs": "PASS"
+    },
+    {
+      "name": "kmer_count_canonical",
+      "category": "bio",
+      "biolang": 2,
+      "python": 2,
+      "r": 2,
+      "vs_python": "PASS",
+      "vs_r": "PASS",
+      "code": {
+        "biolang": "kmer_count(dna\"ACGTTGCA\", 2) |> filter(|r| r.kmer == \"AC\") |> col(\"count\") |> first()",
+        "python": "sum(\"ACGTTGCA\"[i:i + 2] in (\"AC\", \"GT\") for i in range(7))",
+        "r": "sum(oligonucleotideFrequency(DNAString(\"ACGTTGCA\"), 2)[c(\"AC\", \"GT\")])"
+      },
+      "python_sdk": 2,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 2,
+      "r_sdk_vs": "PASS"
+    },
+    {
+      "name": "fasta_records",
+      "category": "files",
+      "biolang": 5,
+      "python": 5,
+      "r": 5,
+      "vs_python": "PASS",
+      "vs_r": "PASS",
+      "code": {
+        "biolang": "len(read_fasta(\"data/sequences.fasta\"))",
+        "python": "len(list(SeqIO.parse(\"data/sequences.fasta\", \"fasta\")))",
+        "r": "length(readDNAStringSet(\"data/sequences.fasta\"))"
+      },
+      "fetch": {
+        "python": "# The example files, from biolang.dev, unless they are already here.\nimport os, urllib.request\nos.makedirs(\"data\", exist_ok=True)\nfor name in [\"sequences.fasta\"]:\n    if not os.path.exists(f\"data/{name}\"):\n        request = urllib.request.Request(f\"https://biolang.dev/books/data/{name}\", headers={\"User-Agent\": \"biolang-docs\"})\n        with urllib.request.urlopen(request) as response, open(f\"data/{name}\", \"wb\") as out:\n            out.write(response.read())",
+        "r": "# The example files, from biolang.dev, unless they are already here.\ndir.create(\"data\", showWarnings = FALSE)\nfor (name in c(\"sequences.fasta\")) {\n  if (!file.exists(file.path(\"data\", name))) {\n    download.file(paste0(\"https://biolang.dev/books/data/\", name), file.path(\"data\", name), mode = \"wb\", quiet = TRUE)\n  }\n}"
+      },
+      "python_sdk": 5,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 5,
+      "r_sdk_vs": "PASS"
+    },
+    {
+      "name": "fasta_total_length",
+      "category": "files",
+      "biolang": 426,
+      "python": 426,
+      "r": 426,
+      "vs_python": "PASS",
+      "vs_r": "PASS",
+      "code": {
+        "biolang": "read_fasta(\"data/sequences.fasta\") |> col(\"length\") |> sum()",
+        "python": "sum(len(r) for r in SeqIO.parse(\"data/sequences.fasta\", \"fasta\"))",
+        "r": "sum(width(readDNAStringSet(\"data/sequences.fasta\")))"
+      },
+      "fetch": {
+        "python": "# The example files, from biolang.dev, unless they are already here.\nimport os, urllib.request\nos.makedirs(\"data\", exist_ok=True)\nfor name in [\"sequences.fasta\"]:\n    if not os.path.exists(f\"data/{name}\"):\n        request = urllib.request.Request(f\"https://biolang.dev/books/data/{name}\", headers={\"User-Agent\": \"biolang-docs\"})\n        with urllib.request.urlopen(request) as response, open(f\"data/{name}\", \"wb\") as out:\n            out.write(response.read())",
+        "r": "# The example files, from biolang.dev, unless they are already here.\ndir.create(\"data\", showWarnings = FALSE)\nfor (name in c(\"sequences.fasta\")) {\n  if (!file.exists(file.path(\"data\", name))) {\n    download.file(paste0(\"https://biolang.dev/books/data/\", name), file.path(\"data\", name), mode = \"wb\", quiet = TRUE)\n  }\n}"
+      },
+      "python_sdk": 426,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 426,
+      "r_sdk_vs": "PASS"
+    },
+    {
+      "name": "fasta_first_gc",
+      "category": "files",
+      "biolang": 0.3023255813953488,
+      "python": 0.3023255813953488,
+      "r": 0.3023255813953,
+      "vs_python": "PASS",
+      "vs_r": "PASS",
+      "code": {
+        "biolang": "gc_content((read_fasta(\"data/sequences.fasta\") |> first()).seq)",
+        "python": "gc_fraction(next(SeqIO.parse(\"data/sequences.fasta\", \"fasta\")).seq)",
+        "r": "as.numeric(letterFrequency(readDNAStringSet(\"data/sequences.fasta\")[[1]], \"GC\", as.prob = TRUE))"
+      },
+      "fetch": {
+        "python": "# The example files, from biolang.dev, unless they are already here.\nimport os, urllib.request\nos.makedirs(\"data\", exist_ok=True)\nfor name in [\"sequences.fasta\"]:\n    if not os.path.exists(f\"data/{name}\"):\n        request = urllib.request.Request(f\"https://biolang.dev/books/data/{name}\", headers={\"User-Agent\": \"biolang-docs\"})\n        with urllib.request.urlopen(request) as response, open(f\"data/{name}\", \"wb\") as out:\n            out.write(response.read())",
+        "r": "# The example files, from biolang.dev, unless they are already here.\ndir.create(\"data\", showWarnings = FALSE)\nfor (name in c(\"sequences.fasta\")) {\n  if (!file.exists(file.path(\"data\", name))) {\n    download.file(paste0(\"https://biolang.dev/books/data/\", name), file.path(\"data\", name), mode = \"wb\", quiet = TRUE)\n  }\n}"
+      },
+      "python_sdk": 0.3023255813953488,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 0.3023255813953,
+      "r_sdk_vs": "PASS"
+    },
+    {
+      "name": "fastq_records",
+      "category": "files",
+      "biolang": 40,
+      "python": 40,
+      "r": 40,
+      "vs_python": "PASS",
+      "vs_r": "PASS",
+      "code": {
+        "biolang": "len(read_fastq(\"data/reads.fastq\"))",
+        "python": "len(list(SeqIO.parse(\"data/reads.fastq\", \"fastq\")))",
+        "r": "length(readQualityScaledDNAStringSet(\"data/reads.fastq\"))"
+      },
+      "fetch": {
+        "python": "# The example files, from biolang.dev, unless they are already here.\nimport os, urllib.request\nos.makedirs(\"data\", exist_ok=True)\nfor name in [\"reads.fastq\"]:\n    if not os.path.exists(f\"data/{name}\"):\n        request = urllib.request.Request(f\"https://biolang.dev/books/data/{name}\", headers={\"User-Agent\": \"biolang-docs\"})\n        with urllib.request.urlopen(request) as response, open(f\"data/{name}\", \"wb\") as out:\n            out.write(response.read())",
+        "r": "# The example files, from biolang.dev, unless they are already here.\ndir.create(\"data\", showWarnings = FALSE)\nfor (name in c(\"reads.fastq\")) {\n  if (!file.exists(file.path(\"data\", name))) {\n    download.file(paste0(\"https://biolang.dev/books/data/\", name), file.path(\"data\", name), mode = \"wb\", quiet = TRUE)\n  }\n}"
+      },
+      "python_sdk": 40,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 40,
+      "r_sdk_vs": "PASS"
+    },
+    {
+      "name": "fastq_first_mean_phred",
+      "category": "files",
+      "biolang": 33.083333333333336,
+      "python": 33.083333333333336,
+      "r": 33.083333333333,
+      "vs_python": "PASS",
+      "vs_r": "PASS",
+      "code": {
+        "biolang": "mean_phred((read_fastq(\"data/reads.fastq\") |> first()).quality)",
+        "python": "statistics.mean(next(SeqIO.parse(\"data/reads.fastq\", \"fastq\")).letter_annotations[\"phred_quality\"])",
+        "r": "mean(as.integer(quality(readQualityScaledDNAStringSet(\"data/reads.fastq\"))[1]))"
+      },
+      "fetch": {
+        "python": "# The example files, from biolang.dev, unless they are already here.\nimport os, urllib.request\nos.makedirs(\"data\", exist_ok=True)\nfor name in [\"reads.fastq\"]:\n    if not os.path.exists(f\"data/{name}\"):\n        request = urllib.request.Request(f\"https://biolang.dev/books/data/{name}\", headers={\"User-Agent\": \"biolang-docs\"})\n        with urllib.request.urlopen(request) as response, open(f\"data/{name}\", \"wb\") as out:\n            out.write(response.read())",
+        "r": "# The example files, from biolang.dev, unless they are already here.\ndir.create(\"data\", showWarnings = FALSE)\nfor (name in c(\"reads.fastq\")) {\n  if (!file.exists(file.path(\"data\", name))) {\n    download.file(paste0(\"https://biolang.dev/books/data/\", name), file.path(\"data\", name), mode = \"wb\", quiet = TRUE)\n  }\n}"
+      },
+      "python_sdk": 33.083333333333336,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 33.083333333333,
+      "r_sdk_vs": "PASS"
+    },
+    {
+      "name": "bed_total_width",
+      "category": "files",
+      "biolang": 1200,
+      "python": 1200,
+      "r": 1200,
+      "vs_python": "PASS",
+      "vs_r": "PASS",
+      "code": {
+        "biolang": "read_bed(\"data/regions.bed\") |> map(|r| r.end - r.start) |> sum()",
+        "python": "sum(int(f[2]) - int(f[1]) for f in (line.split(\"\\t\") for line in open(\"data/regions.bed\")))",
+        "r": "sum(width(rtracklayer::import(\"data/regions.bed\")))"
+      },
+      "fetch": {
+        "python": "# The example files, from biolang.dev, unless they are already here.\nimport os, urllib.request\nos.makedirs(\"data\", exist_ok=True)\nfor name in [\"regions.bed\"]:\n    if not os.path.exists(f\"data/{name}\"):\n        request = urllib.request.Request(f\"https://biolang.dev/books/data/{name}\", headers={\"User-Agent\": \"biolang-docs\"})\n        with urllib.request.urlopen(request) as response, open(f\"data/{name}\", \"wb\") as out:\n            out.write(response.read())",
+        "r": "# The example files, from biolang.dev, unless they are already here.\ndir.create(\"data\", showWarnings = FALSE)\nfor (name in c(\"regions.bed\")) {\n  if (!file.exists(file.path(\"data\", name))) {\n    download.file(paste0(\"https://biolang.dev/books/data/\", name), file.path(\"data\", name), mode = \"wb\", quiet = TRUE)\n  }\n}"
+      },
+      "python_sdk": 1200,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 1200,
+      "r_sdk_vs": "PASS"
+    },
+    {
+      "name": "bed_overlapping",
+      "category": "files",
+      "biolang": 4,
+      "python": 4,
+      "r": 4,
+      "vs_python": "PASS",
+      "vs_r": "PASS",
+      "code": {
+        "biolang": "len(intersect(read_bed(\"data/regions.bed\"), read_bed(\"data/exons.bed\")))",
+        "python": "sum(any(p[0] == q[0] and int(p[1]) < int(q[2]) and int(q[1]) < int(p[2]) for q in (line.split(\"\\t\") for line in open(\"data/exons.bed\"))) for p in (line.split(\"\\t\") for line in open(\"data/regions.bed\")))",
+        "r": "length(subsetByOverlaps(rtracklayer::import(\"data/regions.bed\"), rtracklayer::import(\"data/exons.bed\"), ignore.strand = TRUE))"
+      },
+      "fetch": {
+        "python": "# The example files, from biolang.dev, unless they are already here.\nimport os, urllib.request\nos.makedirs(\"data\", exist_ok=True)\nfor name in [\"exons.bed\", \"regions.bed\"]:\n    if not os.path.exists(f\"data/{name}\"):\n        request = urllib.request.Request(f\"https://biolang.dev/books/data/{name}\", headers={\"User-Agent\": \"biolang-docs\"})\n        with urllib.request.urlopen(request) as response, open(f\"data/{name}\", \"wb\") as out:\n            out.write(response.read())",
+        "r": "# The example files, from biolang.dev, unless they are already here.\ndir.create(\"data\", showWarnings = FALSE)\nfor (name in c(\"regions.bed\", \"exons.bed\")) {\n  if (!file.exists(file.path(\"data\", name))) {\n    download.file(paste0(\"https://biolang.dev/books/data/\", name), file.path(\"data\", name), mode = \"wb\", quiet = TRUE)\n  }\n}"
+      },
+      "python_sdk": 4,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 4,
+      "r_sdk_vs": "PASS"
+    },
+    {
+      "name": "vcf_records",
+      "category": "files",
+      "biolang": 6,
+      "python": 6,
+      "r": 6,
+      "vs_python": "PASS",
+      "vs_r": "PASS",
+      "code": {
+        "biolang": "len(read_vcf(\"data/variants.vcf\"))",
+        "python": "sum(not line.startswith(\"#\") for line in open(\"data/variants.vcf\"))",
+        "r": "length(VariantAnnotation::readVcf(\"data/variants.vcf\"))"
+      },
+      "fetch": {
+        "python": "# The example files, from biolang.dev, unless they are already here.\nimport os, urllib.request\nos.makedirs(\"data\", exist_ok=True)\nfor name in [\"variants.vcf\"]:\n    if not os.path.exists(f\"data/{name}\"):\n        request = urllib.request.Request(f\"https://biolang.dev/books/data/{name}\", headers={\"User-Agent\": \"biolang-docs\"})\n        with urllib.request.urlopen(request) as response, open(f\"data/{name}\", \"wb\") as out:\n            out.write(response.read())",
+        "r": "# The example files, from biolang.dev, unless they are already here.\ndir.create(\"data\", showWarnings = FALSE)\nfor (name in c(\"variants.vcf\")) {\n  if (!file.exists(file.path(\"data\", name))) {\n    download.file(paste0(\"https://biolang.dev/books/data/\", name), file.path(\"data\", name), mode = \"wb\", quiet = TRUE)\n  }\n}"
+      },
+      "python_sdk": 6,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 6,
+      "r_sdk_vs": "PASS"
+    },
+    {
+      "name": "vcf_snps",
+      "category": "files",
+      "biolang": 6,
+      "python": 6,
+      "r": 6,
+      "vs_python": "PASS",
+      "vs_r": "PASS",
+      "code": {
+        "biolang": "read_vcf(\"data/variants.vcf\") |> filter(|v| is_snp(v)) |> len()",
+        "python": "sum(len(f[3]) == 1 and all(len(a) == 1 for a in f[4].split(\",\")) for f in (line.split(\"\\t\") for line in open(\"data/variants.vcf\") if not line.startswith(\"#\")))",
+        "r": "sum(VariantAnnotation::isSNV(VariantAnnotation::readVcf(\"data/variants.vcf\"), singleAltOnly = FALSE))"
+      },
+      "fetch": {
+        "python": "# The example files, from biolang.dev, unless they are already here.\nimport os, urllib.request\nos.makedirs(\"data\", exist_ok=True)\nfor name in [\"variants.vcf\"]:\n    if not os.path.exists(f\"data/{name}\"):\n        request = urllib.request.Request(f\"https://biolang.dev/books/data/{name}\", headers={\"User-Agent\": \"biolang-docs\"})\n        with urllib.request.urlopen(request) as response, open(f\"data/{name}\", \"wb\") as out:\n            out.write(response.read())",
+        "r": "# The example files, from biolang.dev, unless they are already here.\ndir.create(\"data\", showWarnings = FALSE)\nfor (name in c(\"variants.vcf\")) {\n  if (!file.exists(file.path(\"data\", name))) {\n    download.file(paste0(\"https://biolang.dev/books/data/\", name), file.path(\"data\", name), mode = \"wb\", quiet = TRUE)\n  }\n}"
+      },
+      "python_sdk": 6,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 6,
+      "r_sdk_vs": "PASS"
+    },
+    {
+      "name": "gff_genes",
+      "category": "files",
+      "biolang": 4,
+      "python": 4,
+      "r": 4,
+      "vs_python": "PASS",
+      "vs_r": "PASS",
+      "code": {
+        "biolang": "read_gff(\"data/annotations.gff\") |> filter(|r| r.type == \"gene\") |> len()",
+        "python": "sum(line.split(\"\\t\")[2] == \"gene\" for line in open(\"data/annotations.gff\") if not line.startswith(\"#\"))",
+        "r": "sum(rtracklayer::import(\"data/annotations.gff\")$type == \"gene\")"
+      },
+      "fetch": {
+        "python": "# The example files, from biolang.dev, unless they are already here.\nimport os, urllib.request\nos.makedirs(\"data\", exist_ok=True)\nfor name in [\"annotations.gff\"]:\n    if not os.path.exists(f\"data/{name}\"):\n        request = urllib.request.Request(f\"https://biolang.dev/books/data/{name}\", headers={\"User-Agent\": \"biolang-docs\"})\n        with urllib.request.urlopen(request) as response, open(f\"data/{name}\", \"wb\") as out:\n            out.write(response.read())",
+        "r": "# The example files, from biolang.dev, unless they are already here.\ndir.create(\"data\", showWarnings = FALSE)\nfor (name in c(\"annotations.gff\")) {\n  if (!file.exists(file.path(\"data\", name))) {\n    download.file(paste0(\"https://biolang.dev/books/data/\", name), file.path(\"data\", name), mode = \"wb\", quiet = TRUE)\n  }\n}"
+      },
+      "python_sdk": 4,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 4,
+      "r_sdk_vs": "PASS"
+    },
+    {
+      "name": "gff_exon_length",
+      "category": "files",
+      "biolang": 804,
+      "python": 804,
+      "r": 804,
+      "vs_python": "PASS",
+      "vs_r": "PASS",
+      "code": {
+        "biolang": "read_gff(\"data/annotations.gff\") |> filter(|r| r.type == \"exon\") |> map(|r| r.end - r.start + 1) |> sum()",
+        "python": "sum(int(f[4]) - int(f[3]) + 1 for f in (line.split(\"\\t\") for line in open(\"data/annotations.gff\") if not line.startswith(\"#\")) if f[2] == \"exon\")",
+        "r": "{gff <- rtracklayer::import(\"data/annotations.gff\"); sum(width(gff[gff$type == \"exon\"]))}"
+      },
+      "fetch": {
+        "python": "# The example files, from biolang.dev, unless they are already here.\nimport os, urllib.request\nos.makedirs(\"data\", exist_ok=True)\nfor name in [\"annotations.gff\"]:\n    if not os.path.exists(f\"data/{name}\"):\n        request = urllib.request.Request(f\"https://biolang.dev/books/data/{name}\", headers={\"User-Agent\": \"biolang-docs\"})\n        with urllib.request.urlopen(request) as response, open(f\"data/{name}\", \"wb\") as out:\n            out.write(response.read())",
+        "r": "# The example files, from biolang.dev, unless they are already here.\ndir.create(\"data\", showWarnings = FALSE)\nfor (name in c(\"annotations.gff\")) {\n  if (!file.exists(file.path(\"data\", name))) {\n    download.file(paste0(\"https://biolang.dev/books/data/\", name), file.path(\"data\", name), mode = \"wb\", quiet = TRUE)\n  }\n}"
+      },
+      "python_sdk": 804,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 804,
       "r_sdk_vs": "PASS"
     },
     {
@@ -150,6 +799,11 @@
       "r": 0,
       "vs_python": "PASS",
       "vs_r": "PASS",
+      "code": {
+        "biolang": "hamming_distance(dna\"ACGT\", dna\"ACGT\")",
+        "python": "sum(a != b for a, b in zip(\"ACGT\", \"ACGT\"))",
+        "r": "sum(strsplit(\"ACGT\",\"\")[[1]] != strsplit(\"ACGT\",\"\")[[1]])"
+      },
       "python_sdk": 0,
       "python_sdk_vs": "PASS",
       "r_sdk": 0,
@@ -163,6 +817,11 @@
       "r": 7,
       "vs_python": "PASS",
       "vs_r": "PASS",
+      "code": {
+        "biolang": "hamming_distance(dna\"GAGCCTACTAACGGGAT\", dna\"CATCGTAATGACGGCCT\")",
+        "python": "sum(a != b for a, b in zip(\"GAGCCTACTAACGGGAT\", \"CATCGTAATGACGGCCT\"))",
+        "r": "as.integer(pwalign::stringDist(c(\"GAGCCTACTAACGGGAT\", \"CATCGTAATGACGGCCT\"), method = \"hamming\"))"
+      },
       "python_sdk": 7,
       "python_sdk_vs": "PASS",
       "r_sdk": 7,
@@ -176,6 +835,11 @@
       "r": 3,
       "vs_python": "PASS",
       "vs_r": "PASS",
+      "code": {
+        "biolang": "edit_distance(\"kitten\", \"sitting\")",
+        "python": "levenshtein(\"kitten\", \"sitting\")",
+        "r": "as.integer(pwalign::stringDist(c(\"kitten\", \"sitting\")))"
+      },
       "python_sdk": 3,
       "python_sdk_vs": "PASS",
       "r_sdk": 3,
@@ -189,6 +853,11 @@
       "r": 0,
       "vs_python": "PASS",
       "vs_r": "PASS",
+      "code": {
+        "biolang": "edit_distance(\"abcdef\", \"abcdef\")",
+        "python": "levenshtein(\"abcdef\", \"abcdef\")",
+        "r": "as.integer(pwalign::stringDist(c(\"abcdef\", \"abcdef\")))"
+      },
       "python_sdk": 0,
       "python_sdk_vs": "PASS",
       "r_sdk": 0,
@@ -202,6 +871,11 @@
       "r": 3,
       "vs_python": "PASS",
       "vs_r": "PASS",
+      "code": {
+        "biolang": "edit_distance(\"\", \"abc\")",
+        "python": "levenshtein(\"\", \"abc\")",
+        "r": "as.integer(adist(\"\",\"abc\")[1,1])"
+      },
       "python_sdk": 3,
       "python_sdk_vs": "PASS",
       "r_sdk": 3,
@@ -211,10 +885,15 @@
       "name": "melting_temp_wallace",
       "category": "bio",
       "biolang": 36.0,
-      "python": 36,
+      "python": 36.0,
       "r": null,
       "vs_python": "PASS",
       "vs_r": "SKIP",
+      "code": {
+        "biolang": "round(tm(dna\"ACGTACGTACGT\"), 6)",
+        "python": "round(mt.Tm_Wallace(\"ACGTACGTACGT\"), 6)",
+        "r": ""
+      },
       "python_sdk": 36.0,
       "python_sdk_vs": "PASS",
       "r_sdk": null,
@@ -228,6 +907,11 @@
       "r": 2.5,
       "vs_python": "PASS",
       "vs_r": "PASS",
+      "code": {
+        "biolang": "mean([1.0, 2.0, 3.0, 4.0])",
+        "python": "statistics.mean([1,2,3,4])",
+        "r": "mean(c(1,2,3,4))"
+      },
       "python_sdk": 2.5,
       "python_sdk_vs": "PASS",
       "r_sdk": 2.5,
@@ -241,6 +925,11 @@
       "r": 0,
       "vs_python": "PASS",
       "vs_r": "PASS",
+      "code": {
+        "biolang": "mean([-5.0, 0.0, 5.0])",
+        "python": "statistics.mean([-5,0,5])",
+        "r": "mean(c(-5,0,5))"
+      },
       "python_sdk": 0.0,
       "python_sdk_vs": "PASS",
       "r_sdk": 0,
@@ -254,6 +943,11 @@
       "r": 2,
       "vs_python": "PASS",
       "vs_r": "PASS",
+      "code": {
+        "biolang": "median([3.0, 1.0, 2.0])",
+        "python": "statistics.median([3,1,2])",
+        "r": "median(c(3,1,2))"
+      },
       "python_sdk": 2.0,
       "python_sdk_vs": "PASS",
       "r_sdk": 2,
@@ -267,6 +961,11 @@
       "r": 2.5,
       "vs_python": "PASS",
       "vs_r": "PASS",
+      "code": {
+        "biolang": "median([4.0, 1.0, 3.0, 2.0])",
+        "python": "statistics.median([4,1,3,2])",
+        "r": "median(c(4,1,3,2))"
+      },
       "python_sdk": 2.5,
       "python_sdk_vs": "PASS",
       "r_sdk": 2.5,
@@ -280,6 +979,11 @@
       "r": 2.138089935,
       "vs_python": "PASS",
       "vs_r": "PASS",
+      "code": {
+        "biolang": "round(stdev([2.0, 4.0, 4.0, 4.0, 5.0, 5.0, 7.0, 9.0]), 9)",
+        "python": "round(statistics.stdev([2,4,4,4,5,5,7,9]), 9)",
+        "r": "round(sd(c(2,4,4,4,5,5,7,9)), 9)"
+      },
       "python_sdk": 2.138089935,
       "python_sdk_vs": "PASS",
       "r_sdk": 2.138089935,
@@ -293,9 +997,352 @@
       "r": 4.571428571,
       "vs_python": "PASS",
       "vs_r": "PASS",
+      "code": {
+        "biolang": "round(variance([2.0, 4.0, 4.0, 4.0, 5.0, 5.0, 7.0, 9.0]), 9)",
+        "python": "round(statistics.variance([2,4,4,4,5,5,7,9]), 9)",
+        "r": "round(var(c(2,4,4,4,5,5,7,9)), 9)"
+      },
       "python_sdk": 4.571428571,
       "python_sdk_vs": "PASS",
       "r_sdk": 4.571428571,
+      "r_sdk_vs": "PASS"
+    },
+    {
+      "name": "ttest_welch",
+      "category": "stats",
+      "biolang": 0.001255678311914527,
+      "python": 0.0012556783119145821,
+      "r": 0.001255678311915,
+      "vs_python": "PASS",
+      "vs_r": "PASS",
+      "code": {
+        "biolang": "ttest([5.1, 4.9, 5.6, 5.8, 6.0], [6.2, 6.8, 7.1, 6.9, 7.4]).p_value",
+        "python": "stats.ttest_ind([5.1, 4.9, 5.6, 5.8, 6.0], [6.2, 6.8, 7.1, 6.9, 7.4], equal_var=False).pvalue",
+        "r": "t.test(c(5.1, 4.9, 5.6, 5.8, 6.0), c(6.2, 6.8, 7.1, 6.9, 7.4))$p.value"
+      },
+      "python_sdk": 0.001255678311914527,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 0.001255678311915,
+      "r_sdk_vs": "PASS"
+    },
+    {
+      "name": "mann_whitney",
+      "category": "stats",
+      "biolang": 0.007936507936507936,
+      "python": 0.007936507936507936,
+      "r": 0.007936507936508,
+      "vs_python": "PASS",
+      "vs_r": "PASS",
+      "code": {
+        "biolang": "wilcoxon([1.1, 2.2, 3.3, 4.4, 5.5], [6.1, 7.2, 8.3, 9.4, 10.5]).p_value",
+        "python": "stats.mannwhitneyu([1.1, 2.2, 3.3, 4.4, 5.5], [6.1, 7.2, 8.3, 9.4, 10.5], alternative=\"two-sided\", method=\"exact\").pvalue",
+        "r": "wilcox.test(c(1.1, 2.2, 3.3, 4.4, 5.5), c(6.1, 7.2, 8.3, 9.4, 10.5))$p.value"
+      },
+      "python_sdk": 0.007936507936507936,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 0.007936507936508,
+      "r_sdk_vs": "PASS"
+    },
+    {
+      "name": "chi_square_fit",
+      "category": "stats",
+      "biolang": 0.054113766222821574,
+      "python": 0.05411376622282158,
+      "r": 0.05411376622282,
+      "vs_python": "PASS",
+      "vs_r": "PASS",
+      "code": {
+        "biolang": "chi_square([20, 30, 50], [30, 30, 40]).p_value",
+        "python": "stats.chisquare([20, 30, 50], [30, 30, 40]).pvalue",
+        "r": "chisq.test(c(20, 30, 50), p = c(30, 30, 40) / 100)$p.value"
+      },
+      "python_sdk": 0.054113766222821574,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 0.05411376622282,
+      "r_sdk_vs": "PASS"
+    },
+    {
+      "name": "fisher_exact",
+      "category": "stats",
+      "biolang": 0.03496503496503493,
+      "python": 0.034965034965034975,
+      "r": 0.03496503496503,
+      "vs_python": "PASS",
+      "vs_r": "PASS",
+      "code": {
+        "biolang": "fisher_exact(8, 2, 1, 5).p_value",
+        "python": "stats.fisher_exact([[8, 2], [1, 5]]).pvalue",
+        "r": "fisher.test(matrix(c(8, 1, 2, 5), nrow = 2))$p.value"
+      },
+      "python_sdk": 0.03496503496503493,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 0.03496503496503,
+      "r_sdk_vs": "PASS"
+    },
+    {
+      "name": "pearson",
+      "category": "stats",
+      "biolang": 0.9991551336721894,
+      "python": 0.9991551336721898,
+      "r": 0.9991551336722,
+      "vs_python": "PASS",
+      "vs_r": "PASS",
+      "code": {
+        "biolang": "cor([1.0, 2.0, 3.0, 4.0, 5.0], [2.0, 4.1, 5.9, 8.2, 9.9])",
+        "python": "stats.pearsonr([1.0, 2.0, 3.0, 4.0, 5.0], [2.0, 4.1, 5.9, 8.2, 9.9]).statistic",
+        "r": "cor(c(1.0, 2.0, 3.0, 4.0, 5.0), c(2.0, 4.1, 5.9, 8.2, 9.9))"
+      },
+      "python_sdk": 0.9991551336721894,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 0.9991551336722,
+      "r_sdk_vs": "PASS"
+    },
+    {
+      "name": "spearman_rho",
+      "category": "stats",
+      "biolang": 0.8207826816681233,
+      "python": 0.8207826816681233,
+      "r": 0.8207826816681,
+      "vs_python": "PASS",
+      "vs_r": "PASS",
+      "code": {
+        "biolang": "spearman([1.0, 2.0, 3.0, 4.0, 5.0], [5.0, 6.0, 7.0, 8.0, 7.0]).coefficient",
+        "python": "stats.spearmanr([1.0, 2.0, 3.0, 4.0, 5.0], [5.0, 6.0, 7.0, 8.0, 7.0]).statistic",
+        "r": "cor(c(1.0, 2.0, 3.0, 4.0, 5.0), c(5.0, 6.0, 7.0, 8.0, 7.0), method = \"spearman\")"
+      },
+      "python_sdk": 0.8207826816681233,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 0.8207826816681,
+      "r_sdk_vs": "PASS"
+    },
+    {
+      "name": "spearman_p",
+      "category": "stats",
+      "biolang": 0.08858700531354044,
+      "python": 0.08858700531354384,
+      "r": 0.08858700531354,
+      "vs_python": "PASS",
+      "vs_r": "PASS",
+      "code": {
+        "biolang": "spearman([1.0, 2.0, 3.0, 4.0, 5.0], [5.0, 6.0, 7.0, 8.0, 7.0]).p_value",
+        "python": "stats.spearmanr([1.0, 2.0, 3.0, 4.0, 5.0], [5.0, 6.0, 7.0, 8.0, 7.0]).pvalue",
+        "r": "suppressWarnings(cor.test(c(1.0, 2.0, 3.0, 4.0, 5.0), c(5.0, 6.0, 7.0, 8.0, 7.0), method = \"spearman\", exact = FALSE))$p.value"
+      },
+      "python_sdk": 0.08858700531354044,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 0.08858700531354,
+      "r_sdk_vs": "PASS"
+    },
+    {
+      "name": "kendall_tau",
+      "category": "stats",
+      "biolang": 0.7378647873726218,
+      "python": 0.7378647873726218,
+      "r": 0.7378647873726,
+      "vs_python": "PASS",
+      "vs_r": "PASS",
+      "code": {
+        "biolang": "kendall([1.0, 2.0, 3.0, 4.0, 5.0], [5.0, 6.0, 7.0, 8.0, 7.0]).coefficient",
+        "python": "stats.kendalltau([1.0, 2.0, 3.0, 4.0, 5.0], [5.0, 6.0, 7.0, 8.0, 7.0]).statistic",
+        "r": "cor(c(1.0, 2.0, 3.0, 4.0, 5.0), c(5.0, 6.0, 7.0, 8.0, 7.0), method = \"kendall\")"
+      },
+      "python_sdk": 0.7378647873726218,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 0.7378647873726,
+      "r_sdk_vs": "PASS"
+    },
+    {
+      "name": "kendall_p",
+      "category": "stats",
+      "biolang": 0.07697417298126316,
+      "python": 0.07697417298126674,
+      "r": 0.07697417298127,
+      "vs_python": "PASS",
+      "vs_r": "PASS",
+      "code": {
+        "biolang": "kendall([1.0, 2.0, 3.0, 4.0, 5.0], [5.0, 6.0, 7.0, 8.0, 7.0]).p_value",
+        "python": "stats.kendalltau([1.0, 2.0, 3.0, 4.0, 5.0], [5.0, 6.0, 7.0, 8.0, 7.0]).pvalue",
+        "r": "suppressWarnings(cor.test(c(1.0, 2.0, 3.0, 4.0, 5.0), c(5.0, 6.0, 7.0, 8.0, 7.0), method = \"kendall\", exact = FALSE))$p.value"
+      },
+      "python_sdk": 0.07697417298126316,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 0.07697417298126,
+      "r_sdk_vs": "PASS"
+    },
+    {
+      "name": "p_adjust_bh",
+      "category": "stats",
+      "biolang": [
+        0.049999999999999996,
+        0.049999999999999996,
+        0.049999999999999996,
+        0.05,
+        0.05
+      ],
+      "python": [
+        0.05,
+        0.05,
+        0.05,
+        0.05,
+        0.05
+      ],
+      "r": [
+        0.05,
+        0.05,
+        0.05,
+        0.05,
+        0.05
+      ],
+      "vs_python": "PASS",
+      "vs_r": "PASS",
+      "code": {
+        "biolang": "p_adjust([0.01, 0.02, 0.03, 0.04, 0.05], \"BH\")",
+        "python": "list(stats.false_discovery_control([0.01, 0.02, 0.03, 0.04, 0.05]))",
+        "r": "p.adjust(c(0.01, 0.02, 0.03, 0.04, 0.05), \"BH\")"
+      },
+      "python_sdk": [
+        0.049999999999999996,
+        0.049999999999999996,
+        0.049999999999999996,
+        0.05,
+        0.05
+      ],
+      "python_sdk_vs": "PASS",
+      "r_sdk": [
+        0.05,
+        0.05,
+        0.05,
+        0.05,
+        0.05
+      ],
+      "r_sdk_vs": "PASS"
+    },
+    {
+      "name": "quantile_q1",
+      "category": "stats",
+      "biolang": 3.25,
+      "python": 3.25,
+      "r": 3.25,
+      "vs_python": "PASS",
+      "vs_r": "PASS",
+      "code": {
+        "biolang": "quantile([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0], 0.25)",
+        "python": "statistics.quantiles([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0], n=4, method=\"inclusive\")[0]",
+        "r": "quantile(c(1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0), 0.25, names = FALSE)"
+      },
+      "python_sdk": 3.25,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 3.25,
+      "r_sdk_vs": "PASS"
+    },
+    {
+      "name": "ks_two_sample",
+      "category": "stats",
+      "biolang": 0.873015873015873,
+      "python": 0.873015873015873,
+      "r": 0.8730158730159,
+      "vs_python": "PASS",
+      "vs_r": "PASS",
+      "code": {
+        "biolang": "ks_test([0.1, 0.4, 0.7, 0.2, 0.9], [0.3, 0.5, 0.6, 0.8, 1.2]).p_value",
+        "python": "stats.ks_2samp([0.1, 0.4, 0.7, 0.2, 0.9], [0.3, 0.5, 0.6, 0.8, 1.2]).pvalue",
+        "r": "ks.test(c(0.1, 0.4, 0.7, 0.2, 0.9), c(0.3, 0.5, 0.6, 0.8, 1.2))$p.value"
+      },
+      "python_sdk": 0.873015873015873,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 0.8730158730159,
+      "r_sdk_vs": "PASS"
+    },
+    {
+      "name": "kruskal_wallis",
+      "category": "stats",
+      "biolang": 0.027323722447292562,
+      "python": 0.02732372244729252,
+      "r": 0.02732372244729,
+      "vs_python": "PASS",
+      "vs_r": "PASS",
+      "code": {
+        "biolang": "kruskal_wallis([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.0, 9.0]]).p_value",
+        "python": "stats.kruskal([1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.0, 9.0]).pvalue",
+        "r": "kruskal.test(list(c(1, 2, 3), c(4, 5, 6), c(7, 8, 9)))$p.value"
+      },
+      "python_sdk": 0.027323722447292562,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 0.02732372244729,
+      "r_sdk_vs": "PASS"
+    },
+    {
+      "name": "anova_oneway",
+      "category": "stats",
+      "biolang": 0.000927987551015752,
+      "python": 0.0009279875510157005,
+      "r": 0.0009279875510157,
+      "vs_python": "PASS",
+      "vs_r": "PASS",
+      "code": {
+        "biolang": "anova([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.5, 9.0]]).p_value",
+        "python": "stats.f_oneway([1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.5, 9.0]).pvalue",
+        "r": "oneway.test(v ~ g, data.frame(v = c(1, 2, 3, 4, 5, 6, 7, 8.5, 9), g = factor(rep(1:3, each = 3))), var.equal = TRUE)$p.value"
+      },
+      "python_sdk": 0.000927987551015752,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 0.0009279875510158,
+      "r_sdk_vs": "PASS"
+    },
+    {
+      "name": "hardy_weinberg",
+      "category": "stats",
+      "biolang": 0.6339386838813608,
+      "python": 0.6339386838813456,
+      "r": 0.6339386838813,
+      "vs_python": "PASS",
+      "vs_r": "PASS",
+      "code": {
+        "biolang": "hardy_weinberg(50, 40, 10).p_value",
+        "python": "stats.chisquare([50, 40, 10], [49, 42, 9], ddof=1).pvalue",
+        "r": "pchisq(sum((c(50, 40, 10) - c(49, 42, 9))^2 / c(49, 42, 9)), df = 1, lower.tail = FALSE)"
+      },
+      "python_sdk": 0.6339386838813608,
+      "python_sdk_vs": "PASS",
+      "r_sdk": 0.6339386838814,
+      "r_sdk_vs": "PASS"
+    },
+    {
+      "name": "tpm",
+      "category": "stats",
+      "biolang": [
+        153846.15384615384,
+        615384.6153846154,
+        230769.23076923078
+      ],
+      "python": [
+        153846.15384615384,
+        615384.6153846154,
+        230769.23076923075
+      ],
+      "r": [
+        153846.15384615384,
+        615384.6153846154,
+        230769.23076923075
+      ],
+      "vs_python": "PASS",
+      "vs_r": "PASS",
+      "code": {
+        "biolang": "tpm([10, 20, 30], [1000, 500, 2000])",
+        "python": "[x / sum([10 / 1000, 20 / 500, 30 / 2000]) * 1e6 for x in [10 / 1000, 20 / 500, 30 / 2000]]",
+        "r": "{rate <- c(10, 20, 30) / c(1000, 500, 2000); rate / sum(rate) * 1e6}"
+      },
+      "python_sdk": [
+        153846.15384615384,
+        615384.6153846154,
+        230769.23076923078
+      ],
+      "python_sdk_vs": "PASS",
+      "r_sdk": [
+        153846.15384615384,
+        615384.6153846154,
+        230769.23076923078
+      ],
       "r_sdk_vs": "PASS"
     },
     {
@@ -306,6 +1353,11 @@
       "r": 7,
       "vs_python": "PASS",
       "vs_r": "PASS",
+      "code": {
+        "biolang": "sum([1.5, 2.5, 3.0])",
+        "python": "sum([1.5,2.5,3.0])",
+        "r": "sum(c(1.5,2.5,3.0))"
+      },
       "python_sdk": 7.0,
       "python_sdk_vs": "PASS",
       "r_sdk": 7,
@@ -319,6 +1371,11 @@
       "r": 2,
       "vs_python": "PASS",
       "vs_r": "PASS",
+      "code": {
+        "biolang": "min([4.0, 2.0, 9.0])",
+        "python": "min([4,2,9])",
+        "r": "min(c(4,2,9))"
+      },
       "python_sdk": 2.0,
       "python_sdk_vs": "PASS",
       "r_sdk": 2,
@@ -332,6 +1389,11 @@
       "r": 9,
       "vs_python": "PASS",
       "vs_r": "PASS",
+      "code": {
+        "biolang": "max([4.0, 2.0, 9.0])",
+        "python": "max([4,2,9])",
+        "r": "max(c(4,2,9))"
+      },
       "python_sdk": 9.0,
       "python_sdk_vs": "PASS",
       "r_sdk": 9,
@@ -345,6 +1407,11 @@
       "r": 7.5,
       "vs_python": "PASS",
       "vs_r": "PASS",
+      "code": {
+        "biolang": "abs(-7.5)",
+        "python": "abs(-7.5)",
+        "r": "abs(-7.5)"
+      },
       "python_sdk": 7.5,
       "python_sdk_vs": "PASS",
       "r_sdk": 7.5,
@@ -358,6 +1425,11 @@
       "r": 1.414213562,
       "vs_python": "PASS",
       "vs_r": "PASS",
+      "code": {
+        "biolang": "round(sqrt(2.0), 9)",
+        "python": "round(math.sqrt(2), 9)",
+        "r": "round(sqrt(2), 9)"
+      },
       "python_sdk": 1.414213562,
       "python_sdk_vs": "PASS",
       "r_sdk": 1.414213562,
@@ -371,6 +1443,11 @@
       "r": 2.302585093,
       "vs_python": "PASS",
       "vs_r": "PASS",
+      "code": {
+        "biolang": "round(log(10.0), 9)",
+        "python": "round(math.log(10), 9)",
+        "r": "round(log(10), 9)"
+      },
       "python_sdk": 2.302585093,
       "python_sdk_vs": "PASS",
       "r_sdk": 2.302585093,
@@ -384,6 +1461,11 @@
       "r": 1024,
       "vs_python": "PASS",
       "vs_r": "PASS",
+      "code": {
+        "biolang": "round(pow(2.0, 10.0), 6)",
+        "python": "round(2**10, 6)",
+        "r": "round(2^10, 6)"
+      },
       "python_sdk": 1024.0,
       "python_sdk_vs": "PASS",
       "r_sdk": 1024,
@@ -397,6 +1479,11 @@
       "r": 2,
       "vs_python": "DIFFER",
       "vs_r": "DIFFER",
+      "code": {
+        "biolang": "round(2.5, 0)",
+        "python": "round(2.5)",
+        "r": "round(2.5)"
+      },
       "python_sdk": 3.0,
       "python_sdk_vs": "DIFFER",
       "r_sdk": 3,
@@ -410,6 +1497,11 @@
       "r": 2.67,
       "vs_python": "DIFFER",
       "vs_r": "DIFFER",
+      "code": {
+        "biolang": "round(2.675, 2)",
+        "python": "round(2.675, 2)",
+        "r": "round(2.675, 2)"
+      },
       "python_sdk": 2.68,
       "python_sdk_vs": "DIFFER",
       "r_sdk": 2.68,
@@ -423,6 +1515,11 @@
       "r": 3,
       "vs_python": "PASS",
       "vs_r": "PASS",
+      "code": {
+        "biolang": "floor(3.7)",
+        "python": "math.floor(3.7)",
+        "r": "floor(3.7)"
+      },
       "python_sdk": 3,
       "python_sdk_vs": "PASS",
       "r_sdk": 3,
@@ -436,6 +1533,11 @@
       "r": 4,
       "vs_python": "PASS",
       "vs_r": "PASS",
+      "code": {
+        "biolang": "ceil(3.2)",
+        "python": "math.ceil(3.2)",
+        "r": "ceiling(3.2)"
+      },
       "python_sdk": 4,
       "python_sdk_vs": "PASS",
       "r_sdk": 4,
@@ -449,6 +1551,11 @@
       "r": "ACGT",
       "vs_python": "PASS",
       "vs_r": "PASS",
+      "code": {
+        "biolang": "upper(\"acgt\")",
+        "python": "\"acgt\".upper()",
+        "r": "toupper(\"acgt\")"
+      },
       "python_sdk": "ACGT",
       "python_sdk_vs": "PASS",
       "r_sdk": "ACGT",
@@ -462,6 +1569,11 @@
       "r": "acgt",
       "vs_python": "PASS",
       "vs_r": "PASS",
+      "code": {
+        "biolang": "lower(\"ACGT\")",
+        "python": "\"ACGT\".lower()",
+        "r": "tolower(\"ACGT\")"
+      },
       "python_sdk": "acgt",
       "python_sdk_vs": "PASS",
       "r_sdk": "acgt",
@@ -475,6 +1587,11 @@
       "r": "hello",
       "vs_python": "PASS",
       "vs_r": "PASS",
+      "code": {
+        "biolang": "trim(\"  hello  \")",
+        "python": "\"  hello  \".strip()",
+        "r": "trimws(\"  hello  \")"
+      },
       "python_sdk": "hello",
       "python_sdk_vs": "PASS",
       "r_sdk": "hello",
@@ -488,6 +1605,11 @@
       "r": "CDE",
       "vs_python": "PASS",
       "vs_r": "PASS",
+      "code": {
+        "biolang": "substr(\"ABCDEFGH\", 2, 3)",
+        "python": "\"ABCDEFGH\"[2:5]",
+        "r": "substr(\"ABCDEFGH\", 3, 5)"
+      },
       "python_sdk": "CDE",
       "python_sdk_vs": "PASS",
       "r_sdk": "CDE",
@@ -501,6 +1623,11 @@
       "r": true,
       "vs_python": "PASS",
       "vs_r": "PASS",
+      "code": {
+        "biolang": "starts_with(\"ACGTACGT\", \"ACG\")",
+        "python": "\"ACGTACGT\".startswith(\"ACG\")",
+        "r": "startsWith(\"ACGTACGT\", \"ACG\")"
+      },
       "python_sdk": true,
       "python_sdk_vs": "PASS",
       "r_sdk": true,
@@ -514,6 +1641,11 @@
       "r": true,
       "vs_python": "PASS",
       "vs_r": "PASS",
+      "code": {
+        "biolang": "contains(\"ACGTACGT\", \"GTA\")",
+        "python": "\"GTA\" in \"ACGTACGT\"",
+        "r": "grepl(\"GTA\", \"ACGTACGT\", fixed=TRUE)"
+      },
       "python_sdk": true,
       "python_sdk_vs": "PASS",
       "r_sdk": true,
@@ -527,6 +1659,11 @@
       "r": 4,
       "vs_python": "PASS",
       "vs_r": "PASS",
+      "code": {
+        "biolang": "len(split(\"a,b,c,d\", \",\"))",
+        "python": "len(\"a,b,c,d\".split(\",\"))",
+        "r": "length(strsplit(\"a,b,c,d\", \",\", fixed=TRUE)[[1]])"
+      },
       "python_sdk": 4,
       "python_sdk_vs": "PASS",
       "r_sdk": 4,
@@ -540,6 +1677,11 @@
       "r": "a-b-c",
       "vs_python": "PASS",
       "vs_r": "PASS",
+      "code": {
+        "biolang": "join([\"a\", \"b\", \"c\"], \"-\")",
+        "python": "\"-\".join([\"a\",\"b\",\"c\"])",
+        "r": "paste(c(\"a\",\"b\",\"c\"), collapse=\"-\")"
+      },
       "python_sdk": "a-b-c",
       "python_sdk_vs": "PASS",
       "r_sdk": "a-b-c",
@@ -553,6 +1695,11 @@
       "r": "bonono",
       "vs_python": "PASS",
       "vs_r": "PASS",
+      "code": {
+        "biolang": "replace(\"banana\", \"a\", \"o\")",
+        "python": "\"banana\".replace(\"a\",\"o\")",
+        "r": "gsub(\"a\",\"o\",\"banana\",fixed=TRUE)"
+      },
       "python_sdk": "bonono",
       "python_sdk_vs": "PASS",
       "r_sdk": "bonono",
@@ -566,6 +1713,11 @@
       "r": 5,
       "vs_python": "PASS",
       "vs_r": "PASS",
+      "code": {
+        "biolang": "len([1, 2, 3, 4, 5])",
+        "python": "len([1,2,3,4,5])",
+        "r": "length(c(1,2,3,4,5))"
+      },
       "python_sdk": 5,
       "python_sdk_vs": "PASS",
       "r_sdk": 5,
@@ -591,6 +1743,11 @@
       ],
       "vs_python": "PASS",
       "vs_r": "PASS",
+      "code": {
+        "biolang": "sort([3, 1, 2])",
+        "python": "sorted([3,1,2])",
+        "r": "sort(c(3,1,2))"
+      },
       "python_sdk": [
         1,
         2,
@@ -624,6 +1781,11 @@
       ],
       "vs_python": "PASS",
       "vs_r": "PASS",
+      "code": {
+        "biolang": "reverse([1, 2, 3])",
+        "python": "list(reversed([1,2,3]))",
+        "r": "rev(c(1,2,3))"
+      },
       "python_sdk": [
         3,
         2,
@@ -645,6 +1807,11 @@
       "r": 3,
       "vs_python": "PASS",
       "vs_r": "PASS",
+      "code": {
+        "biolang": "len(unique([1, 1, 2, 2, 3]))",
+        "python": "len(set([1,1,2,2,3]))",
+        "r": "length(unique(c(1,1,2,2,3)))"
+      },
       "python_sdk": 3,
       "python_sdk_vs": "PASS",
       "r_sdk": 3,
@@ -658,6 +1825,11 @@
       "r": 6,
       "vs_python": "PASS",
       "vs_r": "PASS",
+      "code": {
+        "biolang": "len(kmers(dna\"ACGTACGT\", 3))",
+        "python": "len([(\"ACGTACGT\")[i:i+3] for i in range(len(\"ACGTACGT\")-3+1)])",
+        "r": "length(substring(\"ACGTACGT\", 1:(nchar(\"ACGTACGT\")-3+1), 3:nchar(\"ACGTACGT\")))"
+      },
       "python_sdk": 6,
       "python_sdk_vs": "PASS",
       "r_sdk": 6,
@@ -671,6 +1843,11 @@
       "r": 1,
       "vs_python": "PASS",
       "vs_r": "PASS",
+      "code": {
+        "biolang": "kmer_distinct(dna\"AAAAAA\", 3)",
+        "python": "len(set(\"AAAAAA\"[i:i+3] for i in range(len(\"AAAAAA\")-2)))",
+        "r": "length(unique(substring(\"AAAAAA\", 1:4, 3:6)))"
+      },
       "python_sdk": 1,
       "python_sdk_vs": "PASS",
       "r_sdk": 1,

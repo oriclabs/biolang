@@ -38,6 +38,62 @@ let pairs = [
 println(pairs[0][1])   # => "sample1_R2.fq.gz"
 ```
 
+<!-- block-equivalents: book-collections-lists -->
+<details>
+<summary>The same in Python and R, verified to print the same (<a href="https://github.com/oriclabs/biolang/blob/main/benchmarks/correctness/results/blocks.md">results</a>)</summary>
+
+*Python*
+
+```python
+genes = ["BRCA1", "TP53", "EGFR", "KRAS", "BRAF"]
+
+print(genes[0])
+print(genes[-1])
+print(len(genes))
+
+# Concatenation
+more = genes + ["PIK3CA", "PTEN"]
+
+# Unpacking: the items of another list, a set or a range, in place
+panel = ["MYC", *genes, "ATM"]
+first_five = [*range(0, 5)]   # [0, 1, 2, 3, 4]
+
+# Nested lists (e.g., paired-end read pairs)
+pairs = [
+    ["sample1_R1.fq.gz", "sample1_R2.fq.gz"],
+    ["sample2_R1.fq.gz", "sample2_R2.fq.gz"],
+]
+print(pairs[0][1])
+```
+
+*R*
+
+```r
+genes <- c("BRCA1", "TP53", "EGFR", "KRAS", "BRAF")
+
+# R counts from 1: BioLang's genes[0] is genes[1], genes[-1] the last one
+print(genes[1])
+print(genes[length(genes)])
+print(length(genes))
+
+# Concatenation
+more <- c(genes, "PIK3CA", "PTEN")
+
+# c() splices the items of another vector in place
+panel <- c("MYC", genes, "ATM")
+first_five <- 0:4   # 0 1 2 3 4
+
+# Nested lists (e.g., paired-end read pairs)
+pairs <- list(
+  c("sample1_R1.fq.gz", "sample1_R2.fq.gz"),
+  c("sample2_R1.fq.gz", "sample2_R2.fq.gz")
+)
+print(pairs[[1]][2])
+```
+
+</details>
+<!-- /block-equivalents -->
+
 ## Sets
 
 Sets are unordered collections of unique elements. They are the right tool for
@@ -62,6 +118,58 @@ println(f"Mutated, not on panel: {len(mutated_only)}")
 println(contains(panel_genes, "TP53"))   # => true
 ```
 
+<!-- block-equivalents: book-collections-sets -->
+<details>
+<summary>The same in Python and R, verified to print the same (<a href="https://github.com/oriclabs/biolang/blob/main/benchmarks/correctness/results/blocks.md">results</a>)</summary>
+
+*Python*
+
+```python
+# Python's set has no order; dict keys keep insertion order, as BioLang's sets do
+panel_genes = dict.fromkeys(["BRCA1", "BRCA2", "TP53", "EGFR", "KRAS", "BRAF"])
+mutated_genes = dict.fromkeys(["TP53", "KRAS", "APC", "PIK3CA"])
+
+# Set operations
+overlap = [g for g in panel_genes if g in mutated_genes]
+# BioLang prints a set as #{...}
+print("#{" + ", ".join(overlap) + "}")
+
+all_genes = list(panel_genes) + [g for g in mutated_genes if g not in panel_genes]
+panel_only = [g for g in panel_genes if g not in mutated_genes]
+mutated_only = [g for g in mutated_genes if g not in panel_genes]
+
+print(f"On panel and mutated: {len(overlap)}")
+print(f"Mutated, not on panel: {len(mutated_only)}")
+
+# Membership
+print("TP53" in panel_genes)
+```
+
+*R*
+
+```r
+panel_genes <- c("BRCA1", "BRCA2", "TP53", "EGFR", "KRAS", "BRAF")
+mutated_genes <- c("TP53", "KRAS", "APC", "PIK3CA")
+
+# Set operations; R's keep the order of the first vector, as BioLang's do
+overlap <- intersect(panel_genes, mutated_genes)
+# BioLang prints a set as #{...}
+print(paste0("#{", paste(overlap, collapse = ", "), "}"))
+
+all_genes <- union(panel_genes, mutated_genes)
+panel_only <- setdiff(panel_genes, mutated_genes)
+mutated_only <- setdiff(mutated_genes, panel_genes)
+
+print(sprintf("On panel and mutated: %d", length(overlap)))
+print(sprintf("Mutated, not on panel: %d", length(mutated_only)))
+
+# Membership
+print("TP53" %in% panel_genes)
+```
+
+</details>
+<!-- /block-equivalents -->
+
 A real use case -- finding shared variants between tumor and normal:
 
 ```biolang
@@ -77,6 +185,68 @@ let somatic = difference(tumor_variants, normal_variants)
 let germline = intersection(tumor_variants, normal_variants)
 println(f"Somatic: {len(somatic)}, Germline: {len(germline)}")
 ```
+
+<!-- block-equivalents: book-collections-somatic -->
+<details>
+<summary>The same in Python and R, verified to print the same (<a href="https://github.com/oriclabs/biolang/blob/main/benchmarks/correctness/results/blocks.md">results</a>)</summary>
+
+*Python*
+
+```python
+# The example files, from biolang.dev, unless they are already here.
+import os, urllib.request
+os.makedirs("data", exist_ok=True)
+for name in ["variants.vcf"]:
+    if not os.path.exists(f"data/{name}"):
+        request = urllib.request.Request(f"https://biolang.dev/books/data/{name}", headers={"User-Agent": "biolang-docs"})
+        with urllib.request.urlopen(request) as response, open(f"data/{name}", "wb") as out:
+            out.write(response.read())
+
+def variant_keys(path):
+    keys = set()
+    for line in open(path):
+        if line.startswith("#"):
+            continue
+        chrom, pos, _id, ref, alt = line.split("\t")[:5]
+        keys.add(f"{chrom}:{pos}:{ref}>{alt}")
+    return keys
+
+
+tumor_variants = variant_keys("data/variants.vcf")
+normal_variants = variant_keys("data/variants.vcf")
+
+somatic = tumor_variants - normal_variants
+germline = tumor_variants & normal_variants
+print(f"Somatic: {len(somatic)}, Germline: {len(germline)}")
+```
+
+*R*
+
+```r
+# The example files, from biolang.dev, unless they are already here.
+dir.create("data", showWarnings = FALSE)
+for (name in c("variants.vcf")) {
+  if (!file.exists(file.path("data", name))) {
+    download.file(paste0("https://biolang.dev/books/data/", name), file.path("data", name), mode = "wb", quiet = TRUE)
+  }
+}
+
+variant_keys <- function(path) {
+  lines <- readLines(path)
+  fields <- strsplit(lines[!startsWith(lines, "#")], "\t")
+  unique(sapply(fields, function(f) sprintf("%s:%s:%s>%s", f[1], f[2], f[4], f[5])))
+}
+
+tumor_variants <- variant_keys("data/variants.vcf")
+normal_variants <- variant_keys("data/variants.vcf")
+
+somatic <- setdiff(tumor_variants, normal_variants)
+germline <- intersect(tumor_variants, normal_variants)
+print(sprintf("Somatic: %d, Germline: %d", length(somatic), length(germline)))
+```
+
+</details>
+<!-- /block-equivalents -->
 
 ## Tables
 
@@ -226,6 +396,45 @@ let windows = range(0, chrom_length, 1_000_000)
 println(f"Generated {len(windows)} windows for chr1")
 ```
 
+<!-- block-equivalents: book-collections-ranges -->
+<details>
+<summary>The same in Python and R, verified to print the same (<a href="https://github.com/oriclabs/biolang/blob/main/benchmarks/correctness/results/blocks.md">results</a>)</summary>
+
+*Python*
+
+```python
+indices = range(0, 10)          # 0, 1, 2, ..., 9
+inclusive = range(0, 11)        # 0, 1, 2, ..., 10
+stepped = range(0, 100, 10)     # 0, 10, 20, ..., 90
+
+# Chromosome positions in 1 Mb windows
+chrom_length = 248_956_422   # chr1
+windows = [
+    {"chrom": "chr1", "start": start, "end": min(start + 1_000_000, chrom_length)}
+    for start in range(0, chrom_length, 1_000_000)
+]
+
+print(f"Generated {len(windows)} windows for chr1")
+```
+
+*R*
+
+```r
+indices <- seq(0, 9)            # 0, 1, 2, ..., 9
+inclusive <- seq(0, 10)         # 0, 1, 2, ..., 10
+stepped <- seq(0, 90, by = 10)  # 0, 10, 20, ..., 90
+
+# Chromosome positions in 1 Mb windows
+chrom_length <- 248956422   # chr1
+starts <- seq(0, chrom_length - 1, by = 1000000)
+windows <- data.frame(chrom = "chr1", start = starts, end = pmin(starts + 1000000, chrom_length))
+
+print(sprintf("Generated %d windows for chr1", nrow(windows)))
+```
+
+</details>
+<!-- /block-equivalents -->
+
 ## Example: Sample QC Summary Table from FASTQ Stats
 
 Read multiple FASTQ files, compute QC metrics, and build a summary table.
@@ -277,8 +486,8 @@ let qc_flagged = qc_table |> mutate("qc_pass", |row| row.mean_quality >= 30.0 &&
 let summary = qc_flagged |> group_by("qc_pass") |> summarize(|pass, group| {
   qc_pass: pass,
   count: len(group),
-  mean_reads: mean(group |> select("total_reads")),
-  mean_q: mean(group |> select("mean_quality")),
+  mean_reads: mean(col(group, "total_reads")),
+  mean_q: mean(col(group, "mean_quality")),
 })
 
 println("QC Summary:")

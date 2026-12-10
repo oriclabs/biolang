@@ -9,11 +9,11 @@ BioLang provides direct access to the RCSB Protein Data Bank and built-in gene s
 ```biolang
 # requires: internet connection
 let entry = pdb_entry("4HHB")
-println(entry.title)          # "THE CRYSTAL STRUCTURE OF HUMAN DEOXYHAEMOGLOBIN"
+println(entry.title)          # "THE CRYSTAL STRUCTURE OF HUMAN DEOXYHAEMOGLOBIN AT 1.74 ANGSTROMS RESOLUTION"
 println(entry.method)         # "X-RAY DIFFRACTION"
 println(entry.resolution)     # 1.74
 println(entry.organism)       # "Homo sapiens"
-println(entry.release_date)   # "1984-07-17"
+println(entry.release_date)   # "1984-07-17T00:00:00.000+00:00"
 ```
 
 ### Searching
@@ -68,7 +68,7 @@ let results = pubmed_search("CRISPR Cas9 therapy", 5)
 println("Total results: " + str(results.count))
 
 # Fetch abstract for a specific paper
-let abstract = pubmed_abstract(results[0])
+let abstract = pubmed_abstract(results.ids[0])
 println(abstract)
 ```
 
@@ -197,7 +197,7 @@ k_results |> filter(|r| r.fdr < 0.05) |> each(|r|
 | Function | Args | Returns | Description |
 |---|---|---|---|
 | `pdb_entry(id)` | Str | Record | Fetch PDB entry metadata |
-| `pdb_search(query)` | Str | List[Str] | Full-text search, returns PDB IDs |
+| `pdb_search(query)` | Str | List[Str] | Full-text search, returns up to 25 PDB IDs |
 | `pdb_entity(id, entity_id)` | Str, Int | Record | Get specific polymer entity |
 | `pdb_sequence(id, entity_id)` | Str, Int | Protein | Get entity sequence as Protein value |
 | `pdb_chains(id)` | Str | List[Record] | Get all polymer entities for a structure |

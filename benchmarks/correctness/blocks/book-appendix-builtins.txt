@@ -1,0 +1,239 @@
+# Python and R beside the BioLang blocks of the language book's Appendix A,
+# Builtin Reference. Checked by run_blocks.py.
+
+@page books/language/src/appendix-builtins.md
+=== book-builtins-tm
+--- biolang
+# Example: quick primer analysis
+let primer = dna"ATCGATCGATCG"
+let rc     = reverse_complement(primer)
+let temp   = tm(primer)
+println("Primer Tm = " + str(temp) + "C, reverse complement = " + str(rc))
+--- python
+from Bio.Seq import Seq
+from Bio.SeqUtils import MeltingTemp
+
+# Example: quick primer analysis
+primer = Seq("ATCGATCGATCG")
+rc = primer.reverse_complement()
+# tm() uses the Wallace rule, 2(A+T) + 4(G+C), up to 14 bases
+temp = MeltingTemp.Tm_Wallace(primer)
+print("Primer Tm = " + str(temp) + "C, reverse complement = " + str(rc))
+--- r
+library(Biostrings)
+
+# Example: quick primer analysis
+primer <- DNAString("ATCGATCGATCG")
+rc <- reverseComplement(primer)
+# tm() uses the Wallace rule, 2(A+T) + 4(G+C), up to 14 bases
+at <- letterFrequency(primer, "AT")[[1]]
+gc <- letterFrequency(primer, "GC")[[1]]
+temp <- 2 * at + 4 * gc
+# BioLang writes a whole float with ".0"
+print(paste0("Primer Tm = ", sprintf("%.1f", temp), "C, reverse complement = ", as.character(rc)))
+=== book-builtins-titv
+--- biolang
+# Example: compute Ti/Tv ratio for a VCF
+let vars = vcf_filter(vcf_parse(read_text("data/variants.vcf")), 30)
+let summary = variant_summary(vars)
+let snp_rows = summary |> filter(|row| row.type_ == "SNP")
+let snp_count = if len(snp_rows) > 0 { snp_rows[0].count } else { 0 }
+println(summary)
+println("Ti/Tv = " + str(titv_ratio(vars)) + ", SNPs = " + str(snp_count))
+--- python
+# Example: compute Ti/Tv ratio for a VCF
+def read_vcf(path):
+    rows = []
+    for line in open(path):
+        if line.startswith("#"):
+            continue
+        f = line.rstrip("\n").split("\t")
+        rows.append({"chrom": f[0], "pos": int(f[1]), "ref": f[3], "alt": f[4],
+                     "qual": float(f[5]), "filter": f[6]})
+    return rows
+
+
+def kind(v):
+    if len(v["ref"]) == 1 and len(v["alt"]) == 1:
+        return "SNP"
+    if len(v["ref"]) < len(v["alt"]):
+        return "insertion"
+    if len(v["ref"]) > len(v["alt"]):
+        return "deletion"
+    return "MNV"
+
+
+# vcf_filter(variants, 30) keeps QUAL >= 30 (the FILTER column only with pass_only)
+vars_ = [v for v in read_vcf("data/variants.vcf") if v["qual"] >= 30]
+# variant_summary: a row per kind present, in the order SNP, insertion, deletion, MNV
+summary = [{"type_": k, "count": n} for k in ("SNP", "insertion", "deletion", "MNV")
+           if (n := sum(1 for v in vars_ if kind(v) == k))]
+snp_rows = [row for row in summary if row["type_"] == "SNP"]
+snp_count = snp_rows[0]["count"] if snp_rows else 0
+print(summary)
+
+purines = {"A", "G"}
+snps = [v for v in vars_ if kind(v) == "SNP"]
+ti = sum(1 for v in snps if ({v["ref"], v["alt"]} <= purines) or not ({v["ref"], v["alt"]} & purines))
+tv = len(snps) - ti
+print("Ti/Tv = " + str(ti / tv) + ", SNPs = " + str(snp_count))
+--- r
+# Example: compute Ti/Tv ratio for a VCF
+lines <- readLines("data/variants.vcf")
+f <- do.call(rbind, strsplit(lines[!startsWith(lines, "#")], "\t"))
+vcf <- data.frame(ref = f[, 4], alt = f[, 5], qual = as.numeric(f[, 6]))
+
+kind <- ifelse(nchar(vcf$ref) == 1 & nchar(vcf$alt) == 1, "SNP",
+          ifelse(nchar(vcf$ref) < nchar(vcf$alt), "insertion",
+            ifelse(nchar(vcf$ref) > nchar(vcf$alt), "deletion", "MNV")))
+
+# vcf_filter(variants, 30) keeps QUAL >= 30 (the FILTER column only with pass_only)
+keep <- vcf$qual >= 30
+vars <- vcf[keep, ]
+kind <- kind[keep]
+# variant_summary: a row per kind present, in the order SNP, insertion, deletion, MNV
+counts <- table(factor(kind, levels = c("SNP", "insertion", "deletion", "MNV")))
+summary <- data.frame(type_ = names(counts), count = as.integer(counts))[counts > 0, ]
+snp_count <- if (any(summary$type_ == "SNP")) summary$count[summary$type_ == "SNP"] else 0
+print(summary)
+
+snps <- vars[kind == "SNP", ]
+purine <- function(b) b %in% c("A", "G")
+ti <- sum(purine(snps$ref) == purine(snps$alt))
+tv <- nrow(snps) - ti
+# BioLang writes a whole float with ".0"
+print(paste0("Ti/Tv = ", sprintf("%.1f", ti / tv), ", SNPs = ", snp_count))
+=== book-builtins-log2
+--- biolang
+# Example: log2 fold-change between conditions
+let control   = 12.5
+let treatment = 50.0
+let lfc = log2(treatment / control)
+println("Log2 fold-change = " + str(lfc))
+--- python
+import math
+
+# Example: log2 fold-change between conditions
+control = 12.5
+treatment = 50.0
+lfc = math.log2(treatment / control)
+print("Log2 fold-change = " + str(lfc))
+--- r
+# Example: log2 fold-change between conditions
+control <- 12.5
+treatment <- 50.0
+lfc <- log2(treatment / control)
+# BioLang writes a whole float with ".0"
+print(paste0("Log2 fold-change = ", sprintf("%.1f", lfc)))
+=== book-builtins-fstrings
+--- biolang
+# Example: parse a FASTA header
+let header = ">sp|P12345|MYG_HUMAN Myoglobin OS=Homo sapiens"
+let acc    = split(header, "|")[1]
+println(f"Accession: {acc}")
+println(f"GC: {gc_content(dna\"ATGC\"):.3f}")
+println(f"\{acc\} is {acc}")    # {acc} is P12345
+println(f"read_{7:03}")         # read_007
+--- python
+from Bio.Seq import Seq
+from Bio.SeqUtils import gc_fraction
+
+# Example: parse a FASTA header
+header = ">sp|P12345|MYG_HUMAN Myoglobin OS=Homo sapiens"
+acc = header.split("|")[1]
+print(f"Accession: {acc}")
+print(f"GC: {gc_fraction(Seq('ATGC')):.3f}")
+print(f"{{acc}} is {acc}")    # {acc} is P12345
+print(f"read_{7:03}")         # read_007
+--- r
+library(Biostrings)
+
+# Example: parse a FASTA header
+header <- ">sp|P12345|MYG_HUMAN Myoglobin OS=Homo sapiens"
+# R counts from 1: BioLang's [1] is the second field
+acc <- strsplit(header, "|", fixed = TRUE)[[1]][2]
+print(sprintf("Accession: %s", acc))
+print(sprintf("GC: %.3f", letterFrequency(DNAString("ATGC"), "GC", as.prob = TRUE)[[1]]))
+print(sprintf("{acc} is %s", acc))
+print(sprintf("read_%03d", 7L))
+=== book-builtins-route
+--- biolang
+# Example: route processing based on sequence type
+let seq = read_fasta("data/sequences.fasta") |> first() |> |r| r.seq
+if is_dna(seq) then
+  println("DNA, GC = " + str(gc_content(seq)))
+else if is_protein(seq) then
+  println("Protein, length = " + str(len(seq)))
+--- python
+from Bio import SeqIO
+from Bio.SeqUtils import gc_fraction
+
+
+# BioPython's Seq carries no alphabet, so tell the kind from the letters
+def molecule_type(s):
+    letters = set(str(s).upper())
+    if letters <= set("ACGTN"):
+        return "DNA"
+    if letters <= set("ACGUN"):
+        return "RNA"
+    return "Protein"
+
+
+# Example: route processing based on sequence type
+seq = next(SeqIO.parse("data/sequences.fasta", "fasta")).seq
+if molecule_type(seq) == "DNA":
+    print("DNA, GC = " + str(gc_fraction(seq)))
+elif molecule_type(seq) == "Protein":
+    print("Protein, length = " + str(len(seq)))
+--- r
+library(Biostrings)
+
+# A number written as BioLang and Python write it: the shortest digits that
+# read back as the same double
+num <- function(x) {
+  if (x == trunc(x)) return(sprintf("%.1f", x))
+  for (d in 15:17) {
+    s <- sprintf("%.*g", d, x)
+    if (as.numeric(s) == x) return(s)
+  }
+}
+
+# Example: route processing based on sequence type; readDNAStringSet reads
+# DNA, readAAStringSet would read protein
+seq <- readDNAStringSet("data/sequences.fasta")[[1]]
+if (is(seq, "DNAString")) {
+  cat("DNA, GC = ", num(letterFrequency(seq, "GC", as.prob = TRUE)[[1]]), "\n", sep = "")
+} else if (is(seq, "AAString")) {
+  cat("Protein, length = ", length(seq), "\n", sep = "")
+}
+=== book-builtins-power-survival
+--- biolang
+let trial = power_survival(0.7, {power: 0.8, p_event: [0.25, 0.35]})
+println(f"{trial.events} events: {trial.n_treatment} + {trial.n_control} patients")
+--- python
+import math
+from scipy.stats import norm
+
+# Schoenfeld: events needed for a log-rank test of hazard ratio 0.7, two-sided
+# alpha 0.05, power 0.8, 1:1 allocation
+hr, alpha, power = 0.7, 0.05, 0.8
+p_treatment, p_control = 0.25, 0.35
+z = norm.ppf(1 - alpha / 2) + norm.ppf(power)
+events_raw = z ** 2 * (1 + 1) ** 2 / math.log(hr) ** 2
+events = math.ceil(events_raw)
+# Subjects per arm: the events over the arms' event probabilities
+n_treatment = math.ceil(events_raw / (p_treatment + p_control))
+n_control = math.ceil(events_raw / (p_treatment + p_control))
+print(f"{events} events: {n_treatment} + {n_control} patients")
+--- r
+# Schoenfeld: events needed for a log-rank test of hazard ratio 0.7, two-sided
+# alpha 0.05, power 0.8, 1:1 allocation
+hr <- 0.7; alpha <- 0.05; power <- 0.8
+p_treatment <- 0.25; p_control <- 0.35
+z <- qnorm(1 - alpha / 2) + qnorm(power)
+events_raw <- z^2 * (1 + 1)^2 / log(hr)^2
+events <- ceiling(events_raw)
+# Subjects per arm: the events over the arms' event probabilities
+n_treatment <- ceiling(events_raw / (p_treatment + p_control))
+n_control <- ceiling(events_raw / (p_treatment + p_control))
+print(sprintf("%d events: %d + %d patients", events, n_treatment, n_control))

@@ -1,0 +1,258 @@
+# Python and R beside the BioLang blocks of the language book's chapter on
+# streams and scale. Checked by run_blocks.py.
+
+@page books/language/src/ch16-streams-scale.md
+=== book-ch16-take
+--- biolang
+# Read the first million reads from a FASTQ for quick QC
+let sample = fastq("data/reads.fastq")
+  |> take(1000000)
+
+let quals = sample |> map(|r| mean_phred(r.quality)) |> collect()
+println("Sampled stats: " + str(mean(quals)) + " mean Q")
+--- python
+from itertools import islice
+from statistics import fmean
+
+from Bio import SeqIO
+
+# Read the first million reads from a FASTQ for quick QC; SeqIO.parse is lazy
+sample = islice(SeqIO.parse("data/reads.fastq", "fastq"), 1000000)
+
+quals = [fmean(r.letter_annotations["phred_quality"]) for r in sample]
+print("Sampled stats: " + str(fmean(quals)) + " mean Q")
+--- r
+library(ShortRead)
+
+# Read the first million reads from a FASTQ for quick QC; FastqSampler would
+# draw them at random instead
+stream <- FastqStreamer("data/reads.fastq", n = 1000000)
+sample <- yield(stream)
+close(stream)
+
+quals <- rowMeans(as(quality(sample), "matrix"), na.rm = TRUE)
+print(paste0("Sampled stats: ", format(mean(quals), digits = 15), " mean Q"))
+=== book-ch16-each
+--- biolang
+let bad_count = 0
+read_fastq("data/reads.fastq")
+  |> each(|r| {
+       if mean_phred(r.quality) < 20 then
+         bad_count = bad_count + 1
+     })
+println(str(bad_count) + " low-quality reads")
+--- python
+from statistics import fmean
+
+from Bio import SeqIO
+
+bad_count = 0
+for r in SeqIO.parse("data/reads.fastq", "fastq"):
+    if fmean(r.letter_annotations["phred_quality"]) < 20:
+        bad_count = bad_count + 1
+print(str(bad_count) + " low-quality reads")
+--- r
+library(Biostrings)
+
+reads <- readQualityScaledDNAStringSet("data/reads.fastq")
+bad_count <- 0
+for (q in as.list(as(quality(reads), "IntegerList"))) {
+  if (mean(q) < 20) bad_count <- bad_count + 1
+}
+print(paste0(bad_count, " low-quality reads"))
+=== book-ch16-sum
+--- biolang
+let total_bases = read_fastq("data/reads.fastq")
+  |> map(|r| r.length)
+  |> sum()
+println("Total bases: " + str(total_bases))
+--- python
+from Bio import SeqIO
+
+total_bases = sum(len(r) for r in SeqIO.parse("data/reads.fastq", "fastq"))
+print("Total bases: " + str(total_bases))
+--- r
+library(Biostrings)
+
+total_bases <- sum(width(readQualityScaledDNAStringSet("data/reads.fastq")))
+print(paste0("Total bases: ", total_bases))
+=== book-ch16-chunk
+--- biolang
+# Split a FASTQ into files of 1 million reads each
+mkdir("split")
+let file_num = 0
+read_fastq("data/reads.fastq")
+  |> chunk(1000000)
+  |> each(|batch| {
+       let path = "split/chunk_" + str(file_num) + ".fastq.gz"
+       batch |> write_fastq(path)
+       file_num = file_num + 1
+     })
+println("Wrote " + str(file_num) + " chunk files")
+--- python
+import gzip
+import os
+from itertools import islice
+
+from Bio import SeqIO
+
+# Split a FASTQ into files of 1 million reads each
+os.makedirs("split", exist_ok=True)
+file_num = 0
+reads = SeqIO.parse("data/reads.fastq", "fastq")
+while batch := list(islice(reads, 1000000)):
+    path = "split/chunk_" + str(file_num) + ".fastq.gz"
+    with gzip.open(path, "wt") as out:
+        SeqIO.write(batch, out, "fastq")
+    file_num = file_num + 1
+print("Wrote " + str(file_num) + " chunk files")
+--- r
+library(ShortRead)
+
+# Split a FASTQ into files of 1 million reads each
+dir.create("split", showWarnings = FALSE)
+file_num <- 0
+stream <- FastqStreamer("data/reads.fastq", n = 1000000)
+while (length(batch <- yield(stream))) {
+  path <- paste0("split/chunk_", file_num, ".fastq.gz")
+  writeFastq(batch, path, compress = TRUE)
+  file_num <- file_num + 1
+}
+close(stream)
+print(paste0("Wrote ", file_num, " chunk files"))
+=== book-ch16-unit-helpers
+--- biolang
+let region_size = mb(3)          # 3,000,000
+let read_length = bp(150)        # 150
+let window = kb(50)              # 50,000
+let genome_size = gb(3)          # 3,000,000,000
+
+# Use in calculations
+let coverage = 1800000000 / genome_size  # ~0.6x
+println("Coverage: " + str(coverage) + "x")
+
+# Filter regions by size
+let large_svs = read_vcf("data/variants.vcf")
+  |> filter(|v| v.info?.SVLEN != nil and abs(v.info.SVLEN) > mb(1))
+
+println(str(large_svs |> count()) + " SVs larger than 1 Mb")
+--- python
+region_size = 3 * 10**6          # 3,000,000
+read_length = 150                # 150
+window = 50 * 10**3              # 50,000
+genome_size = 3 * 10**9          # 3,000,000,000
+
+# Use in calculations
+coverage = 1800000000 / genome_size  # ~0.6x
+print("Coverage: " + str(coverage) + "x")
+
+# Filter regions by size; BioPython has no VCF reader, so read INFO (column 7) directly
+large_svs = []
+with open("data/variants.vcf") as f:
+    for line in f:
+        if line.startswith("#"):
+            continue
+        info = dict(kv.split("=", 1) for kv in line.split("\t")[7].split(";") if "=" in kv)
+        if "SVLEN" in info and abs(int(info["SVLEN"])) > 10**6:
+            large_svs.append(line)
+
+print(str(len(large_svs)) + " SVs larger than 1 Mb")
+--- r
+suppressPackageStartupMessages(library(VariantAnnotation))
+
+region_size <- 3e6          # 3,000,000
+read_length <- 150          # 150
+window <- 50e3              # 50,000
+genome_size <- 3e9          # 3,000,000,000
+
+# Use in calculations
+coverage <- 1800000000 / genome_size  # ~0.6x
+print(paste0("Coverage: ", coverage, "x"))
+
+# Filter regions by size; this file's header declares no SVLEN, so none qualify
+variants <- readVcf("data/variants.vcf")
+svlen <- if ("SVLEN" %in% names(info(variants))) unlist(info(variants)$SVLEN) else rep(NA, length(variants))
+large_svs <- variants[!is.na(svlen) & abs(svlen) > 1e6]
+
+print(paste0(length(large_svs), " SVs larger than 1 Mb"))
+=== book-ch16-gc-windows
+--- biolang
+let chr_seq = read_fasta("data/sequences.fasta") |> first() |> |r| r.seq
+let chr_len = len(chr_seq)
+let win = kb(1)
+let step = bp(500)
+
+println("Chromosome 22: " + str(chr_len) + " bp")
+println("Computing GC in " + str(win) + " bp windows, step " + str(step))
+
+let gc_profile = windows(chr_seq, win, step)
+  |> map(|w| {
+       start: w.pos,
+       end: w.end,
+       gc: gc_content(w.seq),
+     })
+
+# Identify GC-rich and GC-poor regions
+let gc_rich = gc_profile |> filter(|w| w.gc > 0.60)
+let gc_poor = gc_profile |> filter(|w| w.gc < 0.35)
+
+println("GC-rich windows (>60%): " + str(len(gc_rich)))
+println("GC-poor windows (<35%): " + str(len(gc_poor)))
+
+gc_profile |> table() |> write_tsv("chr22_gc_profile.tsv")
+--- python
+import csv
+
+from Bio import SeqIO
+from Bio.SeqUtils import gc_fraction
+
+chr_seq = next(SeqIO.parse("data/sequences.fasta", "fasta")).seq
+chr_len = len(chr_seq)
+win = 1000
+step = 500
+
+print("Chromosome 22: " + str(chr_len) + " bp")
+print("Computing GC in " + str(win) + " bp windows, step " + str(step))
+
+# Whole windows only, 0-based starts: a sequence shorter than one window has none
+gc_profile = [
+    {"start": start, "end": start + win, "gc": gc_fraction(chr_seq[start:start + win])}
+    for start in range(0, chr_len - win + 1, step)
+]
+
+# Identify GC-rich and GC-poor regions
+gc_rich = [w for w in gc_profile if w["gc"] > 0.60]
+gc_poor = [w for w in gc_profile if w["gc"] < 0.35]
+
+print("GC-rich windows (>60%): " + str(len(gc_rich)))
+print("GC-poor windows (<35%): " + str(len(gc_poor)))
+
+with open("chr22_gc_profile.tsv", "w", newline="") as out:
+    writer = csv.DictWriter(out, ["start", "end", "gc"], delimiter="\t")
+    writer.writeheader()
+    writer.writerows(gc_profile)
+--- r
+library(Biostrings)
+
+chr_seq <- readDNAStringSet("data/sequences.fasta")[[1]]
+chr_len <- length(chr_seq)
+win <- 1000
+step <- 500
+
+print(paste0("Chromosome 22: ", chr_len, " bp"))
+print(paste0("Computing GC in ", win, " bp windows, step ", step))
+
+# Whole windows only: a sequence shorter than one window has none
+starts <- if (chr_len >= win) seq(1, chr_len - win + 1, by = step) else integer(0)
+views <- Views(chr_seq, start = starts, width = rep(win, length(starts)))
+gc_profile <- data.frame(start = starts - 1, end = starts - 1 + win,
+                         gc = as.numeric(letterFrequency(views, "GC", as.prob = TRUE)))
+
+# Identify GC-rich and GC-poor regions
+gc_rich <- gc_profile[gc_profile$gc > 0.60, ]
+gc_poor <- gc_profile[gc_profile$gc < 0.35, ]
+
+print(paste0("GC-rich windows (>60%): ", nrow(gc_rich)))
+print(paste0("GC-poor windows (<35%): ", nrow(gc_poor)))
+
+write.table(gc_profile, "chr22_gc_profile.tsv", sep = "\t", quote = FALSE, row.names = FALSE)

@@ -1359,9 +1359,12 @@ pub fn mann_whitney_exact_test(
         return Err("groups must have at least 1 observation".into());
     }
     let total = n_a + n_b;
-    if total > 50 {
+    // R's limit for its exact test, and the rule wilcoxon() uses to choose
+    // it; the counts are f64, as in R, so they stay accurate this far.
+    if n_a >= 50 || n_b >= 50 {
         return Err(
-            "exact Mann-Whitney is limited to 50 total observations; use method='normal'".into(),
+            "exact Mann-Whitney needs fewer than 50 observations in each group; use method='normal'"
+                .into(),
         );
     }
 
@@ -2503,6 +2506,111 @@ pub fn kruskal_wallis_test(groups: &[Vec<f64>]) -> Result<KruskalWallisResult, S
 
 // ── Multivariate Analysis ────────────────────────────────────────────────────
 
+/// Eigenvalues and eigenvectors of a real symmetric matrix, by cyclic Jacobi
+/// rotations, which converge for every symmetric matrix, repeated eigenvalues
+/// included. Only the upper triangle is read, and its entries must be finite:
+/// callers check, since a NaN would stop the rotations and come back as an
+/// eigenvalue.
+///
+/// Eigenvalues come largest first, and `vectors[k]` is the unit eigenvector
+/// of `values[k]`. An eigenvector's sign is arbitrary, so each is turned to
+/// make its components sum to a positive number (or, when they sum to about
+/// zero, to make its largest component positive). That keeps results the same
+/// from run to run.
+// Rows p and q of `a` are updated together, which reads best by index.
+#[allow(clippy::needless_range_loop)]
+pub fn symmetric_eigen(matrix: &[Vec<f64>]) -> (Vec<f64>, Vec<Vec<f64>>) {
+    let n = matrix.len();
+    let mut a: Vec<Vec<f64>> = (0..n)
+        .map(|i| {
+            (0..n)
+                .map(|j| if j >= i { matrix[i][j] } else { matrix[j][i] })
+                .collect()
+        })
+        .collect();
+    let mut v: Vec<Vec<f64>> = (0..n)
+        .map(|i| (0..n).map(|j| if i == j { 1.0 } else { 0.0 }).collect())
+        .collect();
+
+    let scale: f64 = a.iter().flatten().map(|x| x * x).sum::<f64>().sqrt();
+    if scale > 0.0 {
+        for _sweep in 0..100 {
+            let off: f64 = (0..n)
+                .flat_map(|i| ((i + 1)..n).map(move |j| (i, j)))
+                .map(|(i, j)| a[i][j] * a[i][j])
+                .sum::<f64>()
+                .sqrt();
+            if off <= 1e-15 * scale {
+                break;
+            }
+            for p in 0..n {
+                for q in (p + 1)..n {
+                    let apq = a[p][q];
+                    if apq.abs() <= f64::MIN_POSITIVE {
+                        continue;
+                    }
+                    // The rotation that zeroes a[p][q] (Numerical Recipes, 11.1).
+                    let (app, aqq) = (a[p][p], a[q][q]);
+                    let theta = (aqq - app) / (2.0 * apq);
+                    let t = theta.signum() / (theta.abs() + (theta * theta + 1.0).sqrt());
+                    let c = 1.0 / (t * t + 1.0).sqrt();
+                    let s = t * c;
+                    for row in a.iter_mut() {
+                        let (akp, akq) = (row[p], row[q]);
+                        row[p] = c * akp - s * akq;
+                        row[q] = s * akp + c * akq;
+                    }
+                    for k in 0..n {
+                        let (apk, aqk) = (a[p][k], a[q][k]);
+                        a[p][k] = c * apk - s * aqk;
+                        a[q][k] = s * apk + c * aqk;
+                    }
+                    // The new diagonal, written directly as Numerical Recipes
+                    // does: rounding in the rotation leaves [[2, 1], [1, 2]]
+                    // with 2.9999999999999996 where this gives 3.
+                    a[p][p] = app - t * apq;
+                    a[q][q] = aqq + t * apq;
+                    a[p][q] = 0.0;
+                    a[q][p] = 0.0;
+                    for row in v.iter_mut() {
+                        let (vkp, vkq) = (row[p], row[q]);
+                        row[p] = c * vkp - s * vkq;
+                        row[q] = s * vkp + c * vkq;
+                    }
+                }
+            }
+        }
+    }
+
+    let mut order: Vec<usize> = (0..n).collect();
+    order.sort_by(|&i, &j| a[j][j].total_cmp(&a[i][i]));
+    let values = order.iter().map(|&k| a[k][k]).collect();
+    let vectors = order
+        .iter()
+        .map(|&k| {
+            let mut column: Vec<f64> = v.iter().map(|row| row[k]).collect();
+            let sum: f64 = column.iter().sum();
+            let flip = if sum.abs() > 1e-8 {
+                sum < 0.0
+            } else {
+                let largest =
+                    column
+                        .iter()
+                        .copied()
+                        .fold(0.0_f64, |m, x| if x.abs() > m.abs() { x } else { m });
+                largest < 0.0
+            };
+            if flip {
+                for x in &mut column {
+                    *x = -*x;
+                }
+            }
+            column
+        })
+        .collect();
+    (values, vectors)
+}
+
 pub fn principal_component_analysis(
     matrix: &[Vec<f64>],
     n_components: usize,
@@ -2551,46 +2659,22 @@ pub fn principal_component_analysis(
         }
     }
 
-    let mut eigenvectors: Vec<Vec<f64>> = Vec::new();
-    let mut eigenvalues: Vec<f64> = Vec::new();
     // Total variance is the trace of the covariance, over every component,
     // not just the ones asked for: R's prcomp and scikit-learn report each
     // component's share of it.
     let total_var: f64 = (0..n_features).map(|i| cov[i][i]).sum();
-    let mut deflated_cov = cov;
+    if cov.iter().flatten().any(|x| !x.is_finite()) {
+        return Err("PCA needs finite values; the data has NaN or infinity".into());
+    }
 
-    for _ in 0..n_comp {
-        let mut v = vec![1.0 / (n_features as f64).sqrt(); n_features];
-        let mut eigenvalue = 0.0;
-        for _ in 0..200 {
-            let mut w = vec![0.0; n_features];
-            for i in 0..n_features {
-                for j in 0..n_features {
-                    w[i] += deflated_cov[i][j] * v[j];
-                }
-            }
-            eigenvalue = 0.0;
-            for i in 0..n_features {
-                eigenvalue += v[i] * w[i];
-            }
-            let norm: f64 = w.iter().map(|x| x * x).sum::<f64>().sqrt();
-            if norm < 1e-15 {
-                break;
-            }
-            let new_v: Vec<f64> = w.iter().map(|x| x / norm).collect();
-            let diff: f64 = v.iter().zip(&new_v).map(|(a, b)| (a - b).powi(2)).sum();
-            v = new_v;
-            if diff < 1e-12 {
-                break;
-            }
-        }
-        eigenvalues.push(eigenvalue.max(0.0));
-        eigenvectors.push(v.clone());
-        for i in 0..n_features {
-            for j in 0..n_features {
-                deflated_cov[i][j] -= eigenvalue * v[i] * v[j];
-            }
-        }
+    // The components are the covariance's eigenvectors, largest variance
+    // first. A covariance can't have negative eigenvalues; any below zero are
+    // rounding error.
+    let (mut eigenvalues, mut eigenvectors) = symmetric_eigen(&cov);
+    eigenvalues.truncate(n_comp);
+    eigenvectors.truncate(n_comp);
+    for value in &mut eigenvalues {
+        *value = value.max(0.0);
     }
 
     let explained_variance_ratio = if total_var > 0.0 {
@@ -2895,12 +2979,59 @@ pub fn kendall_tau(x: &[f64], y: &[f64]) -> Result<CorrelationResult, String> {
             }
         }
     }
-    let total_pairs = (n * (n - 1)) as f64 / 2.0;
-    let tau = (concordant - discordant) as f64 / total_pairs;
-    // Normal approximation for p-value
-    let var = (2.0 * (2.0 * n as f64 + 5.0)) / (9.0 * n as f64 * (n as f64 - 1.0));
-    let z = tau / var.sqrt();
-    let p_value = 2.0 * normal_sf(z.abs());
+    // Tau-b, and the variance of S corrected for ties (Kendall 1970), which is
+    // what R's cor.test(method = "kendall", exact = FALSE) and SciPy's
+    // kendalltau report. Dividing by all pairs (tau-a) and using the no-ties
+    // variance understated tau and overstated p whenever either side had ties;
+    // without ties the two agree.
+    let tie_groups = |values: &[f64]| -> Vec<f64> {
+        let mut sorted = values.to_vec();
+        sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        let mut groups = Vec::new();
+        let mut run = 1.0;
+        for pair in sorted.windows(2) {
+            if pair[0] == pair[1] {
+                run += 1.0;
+            } else {
+                if run > 1.0 {
+                    groups.push(run);
+                }
+                run = 1.0;
+            }
+        }
+        if run > 1.0 {
+            groups.push(run);
+        }
+        groups
+    };
+    let (ties_x, ties_y) = (tie_groups(x), tie_groups(y));
+    let nf = n as f64;
+    let n0 = nf * (nf - 1.0) / 2.0;
+    let pairs = |t: &[f64]| t.iter().map(|t| t * (t - 1.0) / 2.0).sum::<f64>();
+    let (n1, n2) = (pairs(&ties_x), pairs(&ties_y));
+    let s = (concordant - discordant) as f64;
+    let denominator = ((n0 - n1) * (n0 - n2)).sqrt();
+    let tau = if denominator > 0.0 {
+        s / denominator
+    } else {
+        f64::NAN
+    };
+    let sum = |t: &[f64], f: &dyn Fn(f64) -> f64| t.iter().map(|&t| f(t)).sum::<f64>();
+    let v0 = nf * (nf - 1.0) * (2.0 * nf + 5.0);
+    let vt = sum(&ties_x, &|t| t * (t - 1.0) * (2.0 * t + 5.0));
+    let vu = sum(&ties_y, &|t| t * (t - 1.0) * (2.0 * t + 5.0));
+    let v1 = sum(&ties_x, &|t| t * (t - 1.0)) * sum(&ties_y, &|t| t * (t - 1.0));
+    let v2 =
+        sum(&ties_x, &|t| t * (t - 1.0) * (t - 2.0)) * sum(&ties_y, &|t| t * (t - 1.0) * (t - 2.0));
+    let mut var_s = (v0 - vt - vu) / 18.0 + v1 / (2.0 * nf * (nf - 1.0));
+    if n > 2 {
+        var_s += v2 / (9.0 * nf * (nf - 1.0) * (nf - 2.0));
+    }
+    let p_value = if var_s > 0.0 {
+        2.0 * normal_sf((s / var_s.sqrt()).abs())
+    } else {
+        f64::NAN
+    };
     Ok(CorrelationResult {
         correlation: tau,
         p_value,
@@ -3942,6 +4073,45 @@ pub fn spearman_exact_p_value(x: &[f64], y: &[f64]) -> Result<f64, String> {
         1.0 - spearman_upper_tail(n, q + 2.0)
     };
     Ok((2.0 * tail).min(1.0))
+}
+
+#[cfg(test)]
+mod kendall_tests {
+    use super::*;
+
+    #[test]
+    fn ties_give_tau_b_and_the_tie_corrected_p_value() {
+        // R: cor.test(1:5, c(5, 6, 7, 8, 7), method = "kendall", exact = FALSE)
+        // gives tau 0.7378647873726218 and p 0.07697417298126674, as does
+        // SciPy's kendalltau.
+        let r = kendall_tau(&[1.0, 2.0, 3.0, 4.0, 5.0], &[5.0, 6.0, 7.0, 8.0, 7.0]).unwrap();
+        assert!(
+            (r.correlation - 0.7378647873726218).abs() < 1e-12,
+            "{}",
+            r.correlation
+        );
+        assert!(
+            (r.p_value - 0.07697417298126674).abs() < 1e-12,
+            "{}",
+            r.p_value
+        );
+    }
+
+    #[test]
+    fn without_ties_nothing_changes() {
+        // R: cor.test(1:6, c(2, 1, 4, 3, 6, 5), method = "kendall", exact = FALSE)
+        let r = kendall_tau(
+            &[1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+            &[2.0, 1.0, 4.0, 3.0, 6.0, 5.0],
+        )
+        .unwrap();
+        assert!((r.correlation - 0.6).abs() < 1e-12, "{}", r.correlation);
+        assert!(
+            (r.p_value - 0.090873939986249).abs() < 1e-12,
+            "{}",
+            r.p_value
+        );
+    }
 }
 
 #[cfg(test)]

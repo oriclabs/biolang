@@ -17,6 +17,13 @@ const metadataPath = path.join(desktopRoot, "src", "generated", "builtin-metadat
 const packageMetadataPath = path.join(desktopRoot, "src", "generated", "package-metadata.json");
 const execFileAsync = promisify(execFile);
 
+// A checkout with core.autocrlf has CRLF files; the generated text has LF.
+// Comparing them as they are rewrote unchanged files on every run, leaving
+// them modified in git status.
+function sameText(current, generated) {
+  return current.replace(/\r\n/g, "\n") === generated;
+}
+
 // The index embeds source files verbatim, and this file is committed and checked
 // for staleness. Git hands a Windows checkout CRLF and a Linux one LF for the
 // same blob, so without this the artifact records the checkout rather than the
@@ -193,7 +200,7 @@ async function loadBuiltinMetadata() {
     } catch {
       // First generation creates the metadata snapshot.
     }
-    if (current !== serialized) await writeFile(metadataPath, serialized, "utf8");
+    if (!sameText(current, serialized)) await writeFile(metadataPath, serialized, "utf8");
     return metadata;
   } catch (error) {
     try {
@@ -467,7 +474,7 @@ try {
 } catch {
   // The first generation creates the output file.
 }
-if (current !== output) {
+if (!sameText(current, output)) {
   await writeFile(outputPath, output, "utf8");
   console.log(`Generated ${entries.length} help entries at ${path.relative(desktopRoot, outputPath)}`);
 } else {
@@ -481,7 +488,7 @@ try {
 } catch {
   // The first generation creates the package API snapshot.
 }
-if (currentPackages !== serializedPackages) {
+if (!sameText(currentPackages, serializedPackages)) {
   await writeFile(packageMetadataPath, serializedPackages, "utf8");
   console.log(`Generated ${packages.packages.length} package API catalogs`);
 }

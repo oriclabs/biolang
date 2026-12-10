@@ -9,6 +9,135 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **The site's Python and R equivalents are shown only where they were run and
+  matched.** The one-liner suite now records the code each verdict is for, and
+  `scripts/generate-equivalents.mjs` shows a Python or R pane only if the suite
+  last ran exactly that code and got BioLang's value. A tab says BioPython or
+  Bioconductor when it uses them, and plain Python or R otherwise. Any page can ask
+  for cases by name (`<!-- verified-equivalents: ... -->`), and the generator stops
+  if one cannot be shown; the sequences guide now has 17 such blocks.
+  `scripts/check-generated.mjs` fails when a row of `cases.tsv` has no matching
+  recorded run.
+- **Ten new one-liner cases** (58 in all): GC content of a gene and with ambiguous
+  bases, subsequences, base counts, translating a gene, codon counts, motif
+  positions, GC skew, and mean and minimum Phred quality. Existing sequence cases
+  now use BioPython and Bioconductor where those libraries have the function
+  (`letterFrequency`, `pwalign::stringDist`, `MeltingTemp.Tm_Wallace`), and the
+  reverse-complement and complement cases use a sequence that is not its own
+  reverse complement.
+- **Thirty-six more one-liner cases** (94 in all), each checked against BioPython
+  and Bioconductor or, for statistics, SciPy and R:
+  - motifs (consensus, IUPAC matching and counting);
+  - alignment scores (`PairwiseAligner`, `pwalign::pairwiseAlignment`);
+  - melting temperature, maximum Phred quality and canonical k-mer counts;
+  - the common tests (Welch's t, Mann-Whitney, chi-square, Fisher, Pearson,
+    Spearman, Kendall, Benjamini-Hochberg, quantiles, Kolmogorov-Smirnov,
+    Kruskal-Wallis, one-way ANOVA), Hardy-Weinberg and TPM;
+  - reading FASTA, FASTQ, BED, VCF and GFF files, the same example files the
+    guides use (`SeqIO`, `readDNAStringSet`, `rtracklayer`, `VariantAnnotation`).
+  The motif, alignment, k-mer, formats, intervals, population and statistics
+  guides on the site show them beside BioLang's own examples. The correctness
+  workflow installs SciPy, rtracklayer and VariantAnnotation for them.
+- **The language book shows verified equivalents too.** The sequences, file
+  I/O, intervals and statistics chapters ask for cases the same way the site
+  does, and the generator fills them as a labelled code block per language,
+  which also reads well in the PDF.
+- **The guides' own examples have Python and R tabs where they were run and
+  matched.** `benchmarks/correctness/blocks/` holds 201 examples from the
+  sequences, formats, k-mers, motifs, alignment, intervals, population and
+  statistics guides, the core, string, collections, tables, text,
+  epidemiology and math builtins pages, the hello-genomics, FASTQ,
+  streaming and enrichment tutorials, the patterns and performance
+  cookbooks, and 71 from the language book's chapters, each with a BioPython/SciPy and a Bioconductor/R version.
+  `blocks/run_blocks.py` runs all three and compares every `# =>` value and
+  every printed line; the generator wraps the page's block in tabs only when
+  both matched, and `check-generated.mjs` fails if a page's block was edited
+  since its last run. The correctness workflow runs the blocks too.
+- **Python and R code that reads `data/...` fetches the file itself.** Every
+  compared pane and guide tab that reads an example file starts with a few
+  lines that download it from https://biolang.dev/books/data/ when it is not
+  already there, so the code runs as-is from `python` or `Rscript`. The
+  one-liner and block suites run each language in an empty folder to prove it.
+- **Guide notes that did not match what the code prints.** The checks found
+  wrong values on the site: the sequences guide's translation and GC content,
+  k-mer encodings shown as integers, reverse-strand motif hits, the quantile,
+  correlation and fold-change comments on the statistics page, the TPM, RPKM
+  and FPKM tables on the population page, a bootstrap that resampled without
+  replacement, and filters that kept nothing on the formats page. Each now
+  shows the value BioLang, Python and R all print.
+
+### Fixed
+
+- **`motif_count` and `motif_find` include overlapping matches.** They resumed
+  the search after each match, so `motif_count(dna"AAAA", "AA")` was 2 where
+  `find_motif`, Biostrings' `countPattern` and BioPython's `nt_search` give 3.
+- **`consensus` breaks ties toward the first base in A, C, G, T order,** as
+  BioPython's `Bio.motifs` does. A tie between A and T gave T.
+- **`query_nearest` no longer returns the first interval twice** when the
+  query lies before every interval on the chromosome and k is 2 or more.
+- **`eigenvalues`, `svd` and matrix `pca` give correct results.** The
+  eigen solver's QR iteration shifted by the bottom-right entry, which could
+  stall or make the shifted matrix singular: `eigenvalues` of
+  `[[2, 1], [1, 2]]` gave `[2, 2]` for 3 and 1, and `svd` inherited the error.
+  It is now a Jacobi solver for symmetric matrices, with eigenvalues largest
+  first, and a non-symmetric matrix, or one holding NaN or infinity, is an
+  error instead of a wrong answer.
+  Matrix `pca` started every component's power iteration from the same
+  vector, so `pca(matrix([[1, 2], [2, 1], [3, 4], [4, 3]]), 2)` reported
+  variance ratios `[0.8, 0.0]` where NumPy and R give `[0.8, 0.2]`. It now
+  uses the same solver.
+- **`write_fasta`, `write_fastq`, `write_bed`, `write_bedgraph`, `write_vcf`
+  and `write_gff` compress a `.gz` or `.bgz` file.** They wrote plain text
+  under the compressed name, which the readers then refused as an invalid
+  gzip header. The output is BGZF, so gzip, samtools and tabix read it too.
+- **`float(true)` is 1.0 and `float(false)` 0.0,** as `int` already gave 1
+  and 0. It was a type error.
+- **`kendall` handles ties as R and SciPy do.** It divided by every pair
+  (tau-a) and used the variance for data without ties. When either side had
+  ties, tau was too small and the p-value too large: for `[1, 2, 3, 4, 5]`
+  against `[5, 6, 7, 8, 7]` it gave tau 0.7 and p 0.0864 where R's
+  `cor.test(method = "kendall", exact = FALSE)` gives 0.7379 and 0.0770. It now
+  reports tau-b with the tie-corrected variance. Results without ties are
+  unchanged, and so is the exact p-value, which already refused ties.
+- **The tap pipe `|>>` runs what it is given.** `xs |>> |v| println(len(v))`
+  never called the lambda, `xs |>> each |v| ...` failed with an ArityError,
+  and `xs |>> println()` printed a blank line: the right side was evaluated
+  on its own and its result called, with any error thrown away. It now
+  applies like `|>` (the value goes in first, or `_` stands for it) and
+  passes the value on; an error in it stops the pipeline. A lambda after
+  `|>>` ends at the next pipe, so the pipeline carries on after the tap.
+- **A trailing lambda ends at a pipe on the next line.** In
+  `xs |> sort_by |a, b| b - a` followed by a line `|> map |x| x * 10`, the
+  `map` became part of the `sort_by` lambda. A pipe on the same line still
+  belongs to the lambda.
+- **`flat_map` adds the rows of a table its function returns,** as it adds
+  a list's items; the table itself was added as one item.
+- **`collect()` takes a Set,** as the hint on `map` over a Set says to.
+- **`++` joins two tables** as `concat` does, instead of an error saying
+  Table and Table do not match.
+- **`trim_quality` takes a FASTQ record's quality string** with a threshold
+  and returns the trimmed string, as `mean_phred` already took it. A string
+  was always read as the three-argument file form.
+- **`nfcore_releases` lists every release.** It read GitHub's first page of
+  30, so rnaseq's history stopped at 3.8.1.
+- **`nf_to_bl` and `galaxy_to_bl` write BioLang that runs.** The pipeline
+  had no name, stages were not `stage name -> ...`, parameters lacked
+  `let`, and a `"` in an input or output ended its string. Each stage is
+  now a record of its tool, container, inputs, outputs and command.
+- **`wilcoxon` runs the exact test it chooses.** It picks R's exact test for
+  untied groups of under 50 each, but the exact test refused more than 50
+  observations in all, so two groups of 30 were an error. It now takes what
+  R takes; for 30 and 45 a group its p-values match R's to 12 digits.
+- **`index_of` finds an item in a list,** as the reference says; it took
+  only text. Both forms give -1 when there is no match.
+- **`count_by` on records says when no record has the field,** as it
+  already did for a table, instead of counting everything under nil.
+- **`kmer_count` lists k-mers with the same count alphabetically.** Ties came
+  out in hash-map order, which changed between runs; a top-N count also
+  chose which tied k-mers to keep at random.
+
 ## [1.9.0] - 2026-12-10
 
 ### Added

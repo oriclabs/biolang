@@ -25,7 +25,7 @@ executes:
 
 ```biolang
 let depth = try {
-    let info = parse_info(variant.info_str)
+    let info = variant.info
     int(info["DP"])
 } catch e {
     0  # default when DP is absent or unparseable
@@ -39,7 +39,7 @@ Because the error is its message, you branch on what the message says:
 ```biolang
 # requires: internet connection
 try {
-    let result = fetch_uniprot(accession)
+    let result = uniprot_entry(accession)
     process_protein(result)
 } catch e {
     if contains(e, "HTTP") or contains(e, "connect") {
@@ -77,6 +77,59 @@ try {
     println("Pipeline aborted: " + e)
 }
 ```
+
+<!-- block-equivalents: book-ch08-propagate-error -->
+<details>
+<summary>The same in BioPython and Bioconductor, verified to print the same (<a href="https://github.com/oriclabs/biolang/blob/main/benchmarks/correctness/results/blocks.md">results</a>)</summary>
+
+*BioPython*
+
+```python
+import os
+
+from Bio import SeqIO
+
+
+def load_reference(path):
+    if not os.path.exists(path):
+        raise FileNotFoundError("Reference file not found: " + path)
+    records = list(SeqIO.parse(path, "fasta"))
+    if not records:
+        raise ValueError("Reference file is empty: " + path)
+    return records
+
+
+# Caller decides how to handle it; str(e) is the message, like BioLang's e
+try:
+    ref_seqs = load_reference("hg38.fa")
+    run_alignment(reads, ref_seqs)  # noqa: F821 - never reached here
+except Exception as e:
+    print("Pipeline aborted: " + str(e))
+```
+
+*Bioconductor*
+
+```r
+library(Biostrings)
+
+load_reference <- function(path) {
+  if (!file.exists(path)) stop("Reference file not found: ", path)
+  records <- readDNAStringSet(path)
+  if (length(records) == 0) stop("Reference file is empty: ", path)
+  records
+}
+
+# Caller decides how to handle it; conditionMessage(e) is the message, like BioLang's e
+tryCatch({
+  ref_seqs <- load_reference("hg38.fa")
+  run_alignment(reads, ref_seqs)
+}, error = function(e) {
+  cat("Pipeline aborted: ", conditionMessage(e), "\n", sep = "")
+})
+```
+
+</details>
+<!-- /block-equivalents -->
 
 The `error()` function raises an exception that unwinds to the nearest `catch`.
 
@@ -173,10 +226,7 @@ let af = variant.info?.AF ?? variant.info?.MAF ?? 0.0
 
 ```biolang
 let record = {gene_id: "ENSG00000141510"}
-let symbol = if has_key(record, "hugo_symbol") then record.hugo_symbol
-    else if has_key(record, "gene_id") then record.gene_id
-    else if has_key(record, "locus_tag") then record.locus_tag
-    else "uncharacterised"
+let symbol = record?.hugo_symbol ?? record?.gene_id ?? record?.locus_tag ?? "uncharacterised"
 ```
 
 ## Optional Chaining: ?.
@@ -282,7 +332,7 @@ fn parse_fasta_robust(path) {
                     guard len(current_seq) > 0 else {
                         error("Empty sequence for " + current_header)
                     }
-                    guard is_dna(current_seq) else {
+                    guard regex_match(current_seq, "^[ACGTNacgtn]+$") else {
                         error("Invalid characters in " + current_header)
                     }
                     records = records + [{header: current_header, seq: current_seq}]
@@ -301,7 +351,7 @@ fn parse_fasta_robust(path) {
     if current_header != nil {
         try {
             guard len(current_seq) > 0 else { error("Empty sequence") }
-            guard is_dna(current_seq) else { error("Invalid characters") }
+            guard regex_match(current_seq, "^[ACGTNacgtn]+$") else { error("Invalid characters") }
             records = records + [{header: current_header, seq: current_seq}]
         } catch e {
             errors = errors + [{header: current_header, reason: e}]

@@ -1,0 +1,336 @@
+# Python and R beside the BioLang blocks of the language book's chapter on
+# file I/O. Checked by run_blocks.py. The chapter's own "The Same in BioPython
+# and Bioconductor" section is checked by the equivalents suite instead.
+
+@page books/language/src/ch09-file-io.md
+=== book-ch09-read-fasta
+--- biolang
+let contigs = read_fasta("data/sequences.fasta")
+
+for c in contigs {
+    println(c.id + ": " + str(c.length) + " bp")
+}
+
+# Find the longest contig
+contigs |> sort_by(|c| -c.length) |> first() |> into longest
+println("Longest: " + longest.id + " (" + str(longest.length) + " bp)")
+--- python
+from Bio import SeqIO
+
+contigs = list(SeqIO.parse("data/sequences.fasta", "fasta"))
+
+for c in contigs:
+    print(c.id + ": " + str(len(c)) + " bp")
+
+# Find the longest contig
+longest = sorted(contigs, key=lambda c: -len(c))[0]
+print("Longest: " + longest.id + " (" + str(len(longest)) + " bp)")
+--- r
+library(Biostrings)
+
+contigs <- readDNAStringSet("data/sequences.fasta")
+# The id is the name up to the first space
+ids <- sub(" .*", "", names(contigs))
+
+for (i in seq_along(contigs)) {
+  cat(ids[i], ": ", width(contigs)[i], " bp\n", sep = "")
+}
+
+# Find the longest contig
+longest <- order(-width(contigs))[1]
+print(paste0("Longest: ", ids[longest], " (", width(contigs)[longest], " bp)"))
+=== book-ch09-read-fastq
+--- biolang
+let reads = read_fastq("data/reads.fastq")
+
+reads |> map(|r| gc_content(r.seq)) |> mean() |> into gc_mean
+let summary = {
+    total: len(reads),
+    mean_length: reads |> map(|r| len(r.seq)) |> mean(),
+    mean_qual: reads |> map(|r| mean_phred(r.quality)) |> mean(),
+    gc_pct: gc_mean * 100
+}
+
+println("Reads: " + str(summary.total))
+println("Mean length: " + str(round(summary.mean_length, 1)))
+println("Mean quality: " + str(round(summary.mean_qual, 1)))
+println("GC%: " + str(round(summary.gc_pct, 1)))
+--- python
+from statistics import fmean
+
+from Bio import SeqIO
+from Bio.SeqUtils import gc_fraction
+
+reads = list(SeqIO.parse("data/reads.fastq", "fastq"))
+
+gc_mean = fmean(gc_fraction(r.seq) for r in reads)
+summary = {
+    "total": len(reads),
+    "mean_length": fmean(len(r.seq) for r in reads),
+    "mean_qual": fmean(fmean(r.letter_annotations["phred_quality"]) for r in reads),
+    "gc_pct": gc_mean * 100,
+}
+
+print("Reads: " + str(summary["total"]))
+print("Mean length: " + str(round(summary["mean_length"], 1)))
+print("Mean quality: " + str(round(summary["mean_qual"], 1)))
+print("GC%: " + str(round(summary["gc_pct"], 1)))
+--- r
+library(Biostrings)
+
+# Numbers written the way BioLang prints them (a whole float keeps ".0")
+num <- function(x) if (x == trunc(x)) sprintf("%.1f", x) else format(x, digits = 15)
+
+reads <- readQualityScaledDNAStringSet("data/reads.fastq")
+
+gc_mean <- mean(letterFrequency(reads, "GC", as.prob = TRUE))
+quals <- as(quality(reads), "IntegerList")
+summary <- list(
+  total = length(reads),
+  mean_length = mean(width(reads)),
+  mean_qual = mean(sapply(quals, mean)),
+  gc_pct = gc_mean * 100
+)
+
+print(paste0("Reads: ", summary$total))
+print(paste0("Mean length: ", num(round(summary$mean_length, 1))))
+print(paste0("Mean quality: ", num(round(summary$mean_qual, 1))))
+print(paste0("GC%: ", num(round(summary$gc_pct, 1))))
+=== book-ch09-read-vcf
+--- biolang
+let variants = read_vcf("data/variants.vcf")
+
+let passing = variants |> filter(|v| v.filter == "PASS")
+let snps = passing |> filter(|v| is_snp(v))
+let indels = passing |> filter(|v| is_indel(v))
+
+println("PASS variants: " + str(len(passing)))
+println("  SNPs: " + str(len(snps)))
+println("  Indels: " + str(len(indels)))
+--- python
+# BioPython has no VCF reader; read the eight fixed columns directly
+with open("data/variants.vcf") as f:
+    variants = [line.rstrip("\n").split("\t") for line in f if not line.startswith("#")]
+
+# columns: CHROM POS ID REF ALT QUAL FILTER INFO
+passing = [v for v in variants if v[6] == "PASS"]
+snps = [v for v in passing if len(v[3]) == 1 and len(v[4]) == 1]
+indels = [v for v in passing if len(v[3]) != len(v[4])]
+
+print("PASS variants: " + str(len(passing)))
+print("  SNPs: " + str(len(snps)))
+print("  Indels: " + str(len(indels)))
+--- r
+suppressPackageStartupMessages(library(VariantAnnotation))
+
+variants <- readVcf("data/variants.vcf")
+
+passing <- variants[fixed(variants)$FILTER == "PASS"]
+snps <- passing[isSNV(passing)]
+indels <- passing[isIndel(passing)]
+
+print(paste0("PASS variants: ", length(passing)))
+print(paste0("  SNPs: ", length(snps)))
+print(paste0("  Indels: ", length(indels)))
+=== book-ch09-read-bed
+--- biolang
+let targets = read_bed("data/exons.bed")
+
+let total_bp = targets |> map(|t| t.end - t.start) |> reduce(0, |a, b| a + b)
+println("Total target region: " + str(total_bp) + " bp")
+println("Number of targets: " + str(len(targets)))
+
+# Group by chromosome
+let by_chrom = targets
+    |> group_by("chrom")
+    |> summarize(|chrom, regions| {
+        chrom: chrom,
+        targets: len(regions),
+        bp: regions |> map(|r| r.end - r.start) |> reduce(0, |a, b| a + b)
+    })
+by_chrom |> each(|row|
+    println(row.chrom + ": " + str(row.targets) + " targets, " + str(row.bp) + " bp")
+)
+--- python
+from collections import defaultdict
+
+# BioPython has no BED reader; BED starts are 0-based and ends excluded,
+# so end - start is the length
+with open("data/exons.bed") as f:
+    targets = [(chrom, int(start), int(end)) for chrom, start, end, *_ in
+               (line.split("\t") for line in f if line.strip())]
+
+total_bp = sum(end - start for _, start, end in targets)
+print("Total target region: " + str(total_bp) + " bp")
+print("Number of targets: " + str(len(targets)))
+
+# Group by chromosome; group_by lists the groups in sorted order
+by_chrom = defaultdict(list)
+for chrom, start, end in targets:
+    by_chrom[chrom].append(end - start)
+for chrom in sorted(by_chrom):
+    print(chrom + ": " + str(len(by_chrom[chrom])) + " targets, " + str(sum(by_chrom[chrom])) + " bp")
+--- r
+library(rtracklayer)
+
+targets <- import("data/exons.bed")
+
+# width() is the length, whatever the coordinate convention
+total_bp <- sum(width(targets))
+print(paste0("Total target region: ", total_bp, " bp"))
+print(paste0("Number of targets: ", length(targets)))
+
+# Group by chromosome; group_by lists the groups in sorted order
+chroms <- as.character(seqnames(targets))
+for (chrom in sort(unique(chroms))) {
+  regions <- targets[chroms == chrom]
+  cat(chrom, ": ", length(regions), " targets, ", sum(width(regions)), " bp\n", sep = "")
+}
+=== book-ch09-read-gff
+--- biolang
+let features = read_gff("data/annotations.gff")
+
+let genes = features |> filter(|f| f.type == "gene")
+let protein_coding = genes |> filter(|g| contains(g.attributes, "protein_coding"))
+
+println("Total genes: " + str(len(genes)))
+println("Protein-coding: " + str(len(protein_coding)))
+
+# Gene length distribution
+let lengths = protein_coding |> map(|g| g.end - g.start + 1)  # GFF ends are inclusive
+println("Median gene length: " + str(median(lengths)) + " bp")
+println("Mean gene length: " + str(round(mean(lengths), 0)) + " bp")
+--- python
+from statistics import fmean, median
+
+# BioPython has no GFF reader; read the nine columns directly
+with open("data/annotations.gff") as f:
+    features = [line.rstrip("\n").split("\t") for line in f if line.strip() and not line.startswith("#")]
+
+genes = [f for f in features if f[2] == "gene"]
+protein_coding = [g for g in genes if "protein_coding" in g[8]]
+
+print("Total genes: " + str(len(genes)))
+print("Protein-coding: " + str(len(protein_coding)))
+
+# Gene length distribution; GFF is 1-based with the end included
+lengths = [int(g[4]) - int(g[3]) + 1 for g in protein_coding]
+print("Median gene length: " + str(float(median(lengths))) + " bp")
+print("Mean gene length: " + str(round(fmean(lengths), 0)) + " bp")
+--- r
+library(rtracklayer)
+
+# Numbers written the way BioLang prints them (a whole float keeps ".0")
+num <- function(x) if (x == trunc(x)) sprintf("%.1f", x) else format(x, digits = 15)
+
+features <- import("data/annotations.gff")
+
+genes <- features[features$type == "gene"]
+protein_coding <- genes[genes$biotype == "protein_coding"]
+
+print(paste0("Total genes: ", length(genes)))
+print(paste0("Protein-coding: ", length(protein_coding)))
+
+# Gene length distribution; width() counts both ends
+lengths <- width(protein_coding)
+print(paste0("Median gene length: ", num(median(lengths)), " bp"))
+print(paste0("Mean gene length: ", num(round(mean(lengths), 0)), " bp"))
+=== book-ch09-stream-fastq
+--- biolang
+# Stream a large FASTQ without loading it all
+let stream = fastq("data/reads.fastq")
+
+# filter and count work on the stream -- processing is lazy
+let high_qual_count = stream
+    |> filter(|r| mean_phred(r.quality) >= 30)
+    |> filter(|r| len(r.seq) >= 100)
+    |> count()
+
+println("High-quality long reads: " + str(high_qual_count))
+--- python
+from statistics import fmean
+
+from Bio import SeqIO
+
+# SeqIO.parse is lazy: one record at a time
+stream = SeqIO.parse("data/reads.fastq", "fastq")
+
+high_qual_count = sum(
+    1 for r in stream
+    if fmean(r.letter_annotations["phred_quality"]) >= 30 and len(r.seq) >= 100
+)
+
+print("High-quality long reads: " + str(high_qual_count))
+--- r
+library(ShortRead)
+
+# FastqStreamer reads the file in chunks
+stream <- FastqStreamer("data/reads.fastq", n = 10000)
+high_qual_count <- 0
+while (length(chunk <- yield(stream))) {
+  quals <- as(quality(chunk), "matrix")
+  keep <- rowMeans(quals, na.rm = TRUE) >= 30 & width(chunk) >= 100
+  high_qual_count <- high_qual_count + sum(keep)
+}
+close(stream)
+
+print(paste0("High-quality long reads: ", high_qual_count))
+=== book-ch09-two-pass
+--- biolang
+# Two-pass: first pass counts, second pass filters
+let total = read_fastq("data/reads.fastq") |> len()
+let passing = read_fastq("data/reads.fastq")
+    |> filter(|r| mean_phred(r.quality) >= 20)
+    |> len()
+
+println("Pass rate: " + str(round(passing / total * 100, 2)) + "%")
+--- python
+from statistics import fmean
+
+from Bio import SeqIO
+
+# Two-pass: first pass counts, second pass filters
+total = sum(1 for _ in SeqIO.parse("data/reads.fastq", "fastq"))
+passing = sum(1 for r in SeqIO.parse("data/reads.fastq", "fastq")
+              if fmean(r.letter_annotations["phred_quality"]) >= 20)
+
+print("Pass rate: " + str(round(passing / total * 100, 2)) + "%")
+--- r
+library(Biostrings)
+
+# Numbers written the way BioLang prints them (a whole float keeps ".0")
+num <- function(x) if (x == trunc(x)) sprintf("%.1f", x) else format(x, digits = 15)
+
+# Two-pass: first pass counts, second pass filters
+total <- length(readQualityScaledDNAStringSet("data/reads.fastq"))
+reads <- readQualityScaledDNAStringSet("data/reads.fastq")
+passing <- sum(sapply(as(quality(reads), "IntegerList"), mean) >= 20)
+
+print(paste0("Pass rate: ", num(round(passing / total * 100, 2)), "%"))
+=== book-ch09-fastq-to-fasta
+--- biolang
+let reads = read_fastq("data/reads.fastq")
+
+let fasta_records = reads |> map(|r| {
+    header: r.id + " " + (r.description ?? ""),
+    seq: r.seq
+})
+
+write_fasta(fasta_records, "nanopore_reads.fasta")
+println("Converted " + str(len(fasta_records)) + " reads to FASTA")
+--- python
+from Bio import SeqIO
+
+reads = SeqIO.parse("data/reads.fastq", "fastq")
+
+# SeqIO.write drops the quality scores when it writes FASTA
+count = SeqIO.write(reads, "nanopore_reads.fasta", "fasta")
+print("Converted " + str(count) + " reads to FASTA")
+--- r
+library(Biostrings)
+
+reads <- readQualityScaledDNAStringSet("data/reads.fastq")
+
+# writeXStringSet writes FASTA by default, without the qualities
+writeXStringSet(DNAStringSet(reads), "nanopore_reads.fasta")
+print(paste0("Converted ", length(reads), " reads to FASTA"))

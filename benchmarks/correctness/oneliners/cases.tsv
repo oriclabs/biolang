@@ -8,34 +8,84 @@
 # Columns are tab-separated: name, category, biolang, python, r
 # An empty r column skips R for that row.
 #
-# Python runs with: from Bio.Seq import Seq; from Bio.SeqUtils import gc_fraction
-#                   import math, statistics, json
+# Python runs with: from Bio import SeqIO; from Bio.Seq import Seq
+#                   from Bio.SeqUtils import GC_skew, gc_fraction, nt_search
+#                   from Bio.SeqUtils import MeltingTemp as mt
+#                   from Bio import motifs; from Bio.Align import PairwiseAligner
+#                   from scipy import stats
+#                   import io, math, statistics, json
 # R runs with:      library(Biostrings); library(jsonlite)
 #
 # Values are compared as JSON: floats to 1e-9, integers and strings exactly.
 name	category	biolang	python	r	expect
-gc_content_even	bio	gc_content(dna"ACGTACGT")	gc_fraction("ACGTACGT")	sum(strsplit("ACGTACGT","")[[1]] %in% c("G","C"))/8
-gc_content_gc_rich	bio	gc_content(dna"GGGGCCCC")	gc_fraction("GGGGCCCC")	sum(strsplit("GGGGCCCC","")[[1]] %in% c("G","C"))/8
-gc_content_at_only	bio	gc_content(dna"AAATTT")	gc_fraction("AAATTT")	sum(strsplit("AAATTT","")[[1]] %in% c("G","C"))/6
-reverse_complement	bio	str(reverse_complement(dna"ACGTACGT"))	str(Seq("ACGTACGT").reverse_complement())	as.character(reverseComplement(DNAString("ACGTACGT")))
+gc_content_even	bio	gc_content(dna"ACGTACGT")	gc_fraction(Seq("ACGTACGT"))	as.numeric(letterFrequency(DNAString("ACGTACGT"), "GC", as.prob = TRUE))
+gc_content_gc_rich	bio	gc_content(dna"GGGGCCCC")	gc_fraction(Seq("GGGGCCCC"))	as.numeric(letterFrequency(DNAString("GGGGCCCC"), "GC", as.prob = TRUE))
+gc_content_at_only	bio	gc_content(dna"AAATTT")	gc_fraction(Seq("AAATTT"))	as.numeric(letterFrequency(DNAString("AAATTT"), "GC", as.prob = TRUE))
+reverse_complement	bio	str(reverse_complement(dna"ATGGCCATTGTAATGGGCCGCTGA"))	str(Seq("ATGGCCATTGTAATGGGCCGCTGA").reverse_complement())	as.character(reverseComplement(DNAString("ATGGCCATTGTAATGGGCCGCTGA")))
 reverse_complement_palindrome	bio	str(reverse_complement(dna"GAATTC"))	str(Seq("GAATTC").reverse_complement())	as.character(reverseComplement(DNAString("GAATTC")))
-complement	bio	str(complement(dna"ACGTACGT"))	str(Seq("ACGTACGT").complement())	as.character(complement(DNAString("ACGTACGT")))
-transcribe	bio	str(transcribe(dna"ACGTACGT"))	str(Seq("ACGTACGT").transcribe())	gsub("T","U","ACGTACGT")
+complement	bio	str(complement(dna"ATGGCCATTGTAATGGGCCGCTGA"))	str(Seq("ATGGCCATTGTAATGGGCCGCTGA").complement())	as.character(complement(DNAString("ATGGCCATTGTAATGGGCCGCTGA")))
+transcribe	bio	str(transcribe(dna"ATGGCCATTGTAATGGGCCGCTGA"))	str(Seq("ATGGCCATTGTAATGGGCCGCTGA").transcribe())	as.character(RNAString(DNAString("ATGGCCATTGTAATGGGCCGCTGA")))
 translate_simple	bio	str(translate(rna"AUGGCCAUUGUA"))	str(Seq("AUGGCCAUUGUA").back_transcribe().translate())	as.character(translate(RNAString("AUGGCCAUUGUA")))
 translate_start	bio	str(translate(rna"AUGUUUUAA"))	str(Seq("AUGUUUUAA").back_transcribe().translate(to_stop=True))	sub("[*].*$","",as.character(translate(RNAString("AUGUUUUAA"))))
-seq_len	bio	seq_len(dna"ACGTACGTAA")	len("ACGTACGTAA")	nchar("ACGTACGTAA")
+seq_len	bio	seq_len(dna"ACGTACGTAA")	len(Seq("ACGTACGTAA"))	length(DNAString("ACGTACGTAA"))
+gc_content_gene	bio	gc_content(dna"ATGGCCATTGTAATGGGCCGCTGA")	gc_fraction(Seq("ATGGCCATTGTAATGGGCCGCTGA"))	as.numeric(letterFrequency(DNAString("ATGGCCATTGTAATGGGCCGCTGA"), "GC", as.prob = TRUE))
+gc_content_ambiguous	bio	gc_content(dna"GGNN")	gc_fraction(Seq("GGNN"))	as.numeric(letterFrequency(DNAString("GGNN"), "GC") / letterFrequency(DNAString("GGNN"), "ACGT"))
+subseq	bio	str(subseq(dna"ATGGCCATTGTAATGGGCCGCTGA", 0, 6))	str(Seq("ATGGCCATTGTAATGGGCCGCTGA")[0:6])	as.character(subseq(DNAString("ATGGCCATTGTAATGGGCCGCTGA"), start = 1, end = 6))
+base_count	bio	base_counts(dna"ATGGCCATTGTAATGGGCCGCTGA").G	Seq("ATGGCCATTGTAATGGGCCGCTGA").count("G")	as.integer(letterFrequency(DNAString("ATGGCCATTGTAATGGGCCGCTGA"), "G"))
+translate_gene	bio	str(translate(dna"ATGGCCATTGTAATGGGCCGCTGA"))	str(Seq("ATGGCCATTGTAATGGGCCGCTGA").translate(to_stop=True))	sub("[*].*$", "", as.character(translate(DNAString("ATGGCCATTGTAATGGGCCGCTGA"))))
+find_motif	bio	find_motif(dna"ATGGCCATTGTAATGGGCCGCTGA", "ATG")	nt_search("ATGGCCATTGTAATGGGCCGCTGA", "ATG")[1:]	start(matchPattern("ATG", DNAString("ATGGCCATTGTAATGGGCCGCTGA"))) - 1L
+gc_skew	bio	gc_skew(dna"ATGGCCATTGTAATGGGCCGCTGA")[0].skew	GC_skew(Seq("ATGGCCATTGTAATGGGCCGCTGA"))[0]	with(as.list(letterFrequency(DNAString("ATGGCCATTGTAATGGGCCGCTGA"), c("G", "C"))), (G - C) / (G + C))
+codon_count	bio	codon_usage(dna"ATGGCCATTGTAATGGGCCGCTGA").ATG	["ATGGCCATTGTAATGGGCCGCTGA"[i:i + 3] for i in range(0, 24, 3)].count("ATG")	as.integer(trinucleotideFrequency(DNAString("ATGGCCATTGTAATGGGCCGCTGA"), step = 3)[["ATG"]])
+mean_phred	bio	mean_phred("IIIII#####")	statistics.mean(SeqIO.read(io.StringIO("@r\nACGTACGTAC\n+\nIIIII#####\n"), "fastq").letter_annotations["phred_quality"])	mean(as.integer(PhredQuality("IIIII#####")))
+min_phred	bio	min_phred("IIIII#####")	min(SeqIO.read(io.StringIO("@r\nACGTACGTAC\n+\nIIIII#####\n"), "fastq").letter_annotations["phred_quality"])	min(as.integer(PhredQuality("IIIII#####")))
+consensus	bio	consensus([dna"ACGT", dna"ACGA", dna"ACTT"])	str(motifs.create([Seq("ACGT"), Seq("ACGA"), Seq("ACTT")]).consensus)	consensusString(DNAStringSet(c("ACGT", "ACGA", "ACTT")), ambiguityMap = "?", threshold = 0.5)
+iupac_match	bio	iupac_match(dna"ATGCGT", "ATGNGT")	nt_search("ATGCGT", "ATGNGT")[1:] == [0]	countPattern("ATGNGT", DNAString("ATGCGT"), fixed = FALSE) == 1
+iupac_mismatch	bio	iupac_match(dna"ATGCGA", "ATGNGT")	nt_search("ATGCGA", "ATGNGT")[1:] == [0]	countPattern("ATGNGT", DNAString("ATGCGA"), fixed = FALSE) == 1
+motif_count_iupac	bio	motif_count(dna"ATGCATGGATGT", "ATGN")	len(nt_search("ATGCATGGATGT", "ATGN")) - 1	countPattern("ATGN", DNAString("ATGCATGGATGT"), fixed = FALSE)
+melting_temp_gc	bio	round(tm(dna"ACGTACGTACGTACGTACGT"), 6)	round(mt.Tm_GC("ACGTACGTACGTACGTACGT"), 6)
+align_global	bio	align(dna"GATTACA", dna"GCATGCT", "global", 1, -1, -2).score	PairwiseAligner(mode="global", match_score=1, mismatch_score=-1, gap_score=-2).score("GATTACA", "GCATGCT")	pwalign::score(pwalign::pairwiseAlignment(DNAString("GATTACA"), DNAString("GCATGCT"), type = "global", substitutionMatrix = pwalign::nucleotideSubstitutionMatrix(match = 1, mismatch = -1), gapOpening = 0, gapExtension = 2))
+align_global_gapped	bio	align(dna"GATTACAGATTACA", dna"GATTTACAGTTACA", "global", 2, -1, -2).score	PairwiseAligner(mode="global", match_score=2, mismatch_score=-1, gap_score=-2).score("GATTACAGATTACA", "GATTTACAGTTACA")	pwalign::score(pwalign::pairwiseAlignment(DNAString("GATTACAGATTACA"), DNAString("GATTTACAGTTACA"), type = "global", substitutionMatrix = pwalign::nucleotideSubstitutionMatrix(match = 2, mismatch = -1), gapOpening = 0, gapExtension = 2))
+max_phred	bio	max_phred("IIIII#####")	max(SeqIO.read(io.StringIO("@r\nACGTACGTAC\n+\nIIIII#####\n"), "fastq").letter_annotations["phred_quality"])	max(as.integer(PhredQuality("IIIII#####")))
+kmer_count_canonical	bio	kmer_count(dna"ACGTTGCA", 2) |> filter(|r| r.kmer == "AC") |> col("count") |> first()	sum("ACGTTGCA"[i:i + 2] in ("AC", "GT") for i in range(7))	sum(oligonucleotideFrequency(DNAString("ACGTTGCA"), 2)[c("AC", "GT")])
+fasta_records	files	len(read_fasta("data/sequences.fasta"))	len(list(SeqIO.parse("data/sequences.fasta", "fasta")))	length(readDNAStringSet("data/sequences.fasta"))
+fasta_total_length	files	read_fasta("data/sequences.fasta") |> col("length") |> sum()	sum(len(r) for r in SeqIO.parse("data/sequences.fasta", "fasta"))	sum(width(readDNAStringSet("data/sequences.fasta")))
+fasta_first_gc	files	gc_content((read_fasta("data/sequences.fasta") |> first()).seq)	gc_fraction(next(SeqIO.parse("data/sequences.fasta", "fasta")).seq)	as.numeric(letterFrequency(readDNAStringSet("data/sequences.fasta")[[1]], "GC", as.prob = TRUE))
+fastq_records	files	len(read_fastq("data/reads.fastq"))	len(list(SeqIO.parse("data/reads.fastq", "fastq")))	length(readQualityScaledDNAStringSet("data/reads.fastq"))
+fastq_first_mean_phred	files	mean_phred((read_fastq("data/reads.fastq") |> first()).quality)	statistics.mean(next(SeqIO.parse("data/reads.fastq", "fastq")).letter_annotations["phred_quality"])	mean(as.integer(quality(readQualityScaledDNAStringSet("data/reads.fastq"))[1]))
+bed_total_width	files	read_bed("data/regions.bed") |> map(|r| r.end - r.start) |> sum()	sum(int(f[2]) - int(f[1]) for f in (line.split("\t") for line in open("data/regions.bed")))	sum(width(rtracklayer::import("data/regions.bed")))
+bed_overlapping	files	len(intersect(read_bed("data/regions.bed"), read_bed("data/exons.bed")))	sum(any(p[0] == q[0] and int(p[1]) < int(q[2]) and int(q[1]) < int(p[2]) for q in (line.split("\t") for line in open("data/exons.bed"))) for p in (line.split("\t") for line in open("data/regions.bed")))	length(subsetByOverlaps(rtracklayer::import("data/regions.bed"), rtracklayer::import("data/exons.bed"), ignore.strand = TRUE))
+vcf_records	files	len(read_vcf("data/variants.vcf"))	sum(not line.startswith("#") for line in open("data/variants.vcf"))	length(VariantAnnotation::readVcf("data/variants.vcf"))
+vcf_snps	files	read_vcf("data/variants.vcf") |> filter(|v| is_snp(v)) |> len()	sum(len(f[3]) == 1 and all(len(a) == 1 for a in f[4].split(",")) for f in (line.split("\t") for line in open("data/variants.vcf") if not line.startswith("#")))	sum(VariantAnnotation::isSNV(VariantAnnotation::readVcf("data/variants.vcf"), singleAltOnly = FALSE))
+gff_genes	files	read_gff("data/annotations.gff") |> filter(|r| r.type == "gene") |> len()	sum(line.split("\t")[2] == "gene" for line in open("data/annotations.gff") if not line.startswith("#"))	sum(rtracklayer::import("data/annotations.gff")$type == "gene")
+gff_exon_length	files	read_gff("data/annotations.gff") |> filter(|r| r.type == "exon") |> map(|r| r.end - r.start + 1) |> sum()	sum(int(f[4]) - int(f[3]) + 1 for f in (line.split("\t") for line in open("data/annotations.gff") if not line.startswith("#")) if f[2] == "exon")	{gff <- rtracklayer::import("data/annotations.gff"); sum(width(gff[gff$type == "exon"]))}
 hamming_zero	bio	hamming_distance(dna"ACGT", dna"ACGT")	sum(a != b for a, b in zip("ACGT", "ACGT"))	sum(strsplit("ACGT","")[[1]] != strsplit("ACGT","")[[1]])
-hamming_three	bio	hamming_distance(dna"GAGCCTACTAACGGGAT", dna"CATCGTAATGACGGCCT")	sum(a != b for a, b in zip("GAGCCTACTAACGGGAT", "CATCGTAATGACGGCCT"))	sum(strsplit("GAGCCTACTAACGGGAT","")[[1]] != strsplit("CATCGTAATGACGGCCT","")[[1]])
-edit_distance_classic	bio	edit_distance("kitten", "sitting")	levenshtein("kitten", "sitting")	as.integer(adist("kitten","sitting")[1,1])
-edit_distance_identical	bio	edit_distance("abcdef", "abcdef")	levenshtein("abcdef", "abcdef")	as.integer(adist("abcdef","abcdef")[1,1])
+hamming_three	bio	hamming_distance(dna"GAGCCTACTAACGGGAT", dna"CATCGTAATGACGGCCT")	sum(a != b for a, b in zip("GAGCCTACTAACGGGAT", "CATCGTAATGACGGCCT"))	as.integer(pwalign::stringDist(c("GAGCCTACTAACGGGAT", "CATCGTAATGACGGCCT"), method = "hamming"))
+edit_distance_classic	bio	edit_distance("kitten", "sitting")	levenshtein("kitten", "sitting")	as.integer(pwalign::stringDist(c("kitten", "sitting")))
+edit_distance_identical	bio	edit_distance("abcdef", "abcdef")	levenshtein("abcdef", "abcdef")	as.integer(pwalign::stringDist(c("abcdef", "abcdef")))
 edit_distance_empty	bio	edit_distance("", "abc")	levenshtein("", "abc")	as.integer(adist("","abc")[1,1])
-melting_temp_wallace	bio	round(tm(dna"ACGTACGTACGT"), 6)	round(2*("ACGTACGTACGT".count("A")+"ACGTACGTACGT".count("T")) + 4*("ACGTACGTACGT".count("G")+"ACGTACGTACGT".count("C")), 6)
+melting_temp_wallace	bio	round(tm(dna"ACGTACGTACGT"), 6)	round(mt.Tm_Wallace("ACGTACGTACGT"), 6)
 mean_ints	stats	mean([1.0, 2.0, 3.0, 4.0])	statistics.mean([1,2,3,4])	mean(c(1,2,3,4))
 mean_negative	stats	mean([-5.0, 0.0, 5.0])	statistics.mean([-5,0,5])	mean(c(-5,0,5))
 median_odd	stats	median([3.0, 1.0, 2.0])	statistics.median([3,1,2])	median(c(3,1,2))
 median_even	stats	median([4.0, 1.0, 3.0, 2.0])	statistics.median([4,1,3,2])	median(c(4,1,3,2))
 stdev_sample	stats	round(stdev([2.0, 4.0, 4.0, 4.0, 5.0, 5.0, 7.0, 9.0]), 9)	round(statistics.stdev([2,4,4,4,5,5,7,9]), 9)	round(sd(c(2,4,4,4,5,5,7,9)), 9)
 variance_sample	stats	round(variance([2.0, 4.0, 4.0, 4.0, 5.0, 5.0, 7.0, 9.0]), 9)	round(statistics.variance([2,4,4,4,5,5,7,9]), 9)	round(var(c(2,4,4,4,5,5,7,9)), 9)
+ttest_welch	stats	ttest([5.1, 4.9, 5.6, 5.8, 6.0], [6.2, 6.8, 7.1, 6.9, 7.4]).p_value	stats.ttest_ind([5.1, 4.9, 5.6, 5.8, 6.0], [6.2, 6.8, 7.1, 6.9, 7.4], equal_var=False).pvalue	t.test(c(5.1, 4.9, 5.6, 5.8, 6.0), c(6.2, 6.8, 7.1, 6.9, 7.4))$p.value
+mann_whitney	stats	wilcoxon([1.1, 2.2, 3.3, 4.4, 5.5], [6.1, 7.2, 8.3, 9.4, 10.5]).p_value	stats.mannwhitneyu([1.1, 2.2, 3.3, 4.4, 5.5], [6.1, 7.2, 8.3, 9.4, 10.5], alternative="two-sided", method="exact").pvalue	wilcox.test(c(1.1, 2.2, 3.3, 4.4, 5.5), c(6.1, 7.2, 8.3, 9.4, 10.5))$p.value
+chi_square_fit	stats	chi_square([20, 30, 50], [30, 30, 40]).p_value	stats.chisquare([20, 30, 50], [30, 30, 40]).pvalue	chisq.test(c(20, 30, 50), p = c(30, 30, 40) / 100)$p.value
+fisher_exact	stats	fisher_exact(8, 2, 1, 5).p_value	stats.fisher_exact([[8, 2], [1, 5]]).pvalue	fisher.test(matrix(c(8, 1, 2, 5), nrow = 2))$p.value
+pearson	stats	cor([1.0, 2.0, 3.0, 4.0, 5.0], [2.0, 4.1, 5.9, 8.2, 9.9])	stats.pearsonr([1.0, 2.0, 3.0, 4.0, 5.0], [2.0, 4.1, 5.9, 8.2, 9.9]).statistic	cor(c(1.0, 2.0, 3.0, 4.0, 5.0), c(2.0, 4.1, 5.9, 8.2, 9.9))
+spearman_rho	stats	spearman([1.0, 2.0, 3.0, 4.0, 5.0], [5.0, 6.0, 7.0, 8.0, 7.0]).coefficient	stats.spearmanr([1.0, 2.0, 3.0, 4.0, 5.0], [5.0, 6.0, 7.0, 8.0, 7.0]).statistic	cor(c(1.0, 2.0, 3.0, 4.0, 5.0), c(5.0, 6.0, 7.0, 8.0, 7.0), method = "spearman")
+spearman_p	stats	spearman([1.0, 2.0, 3.0, 4.0, 5.0], [5.0, 6.0, 7.0, 8.0, 7.0]).p_value	stats.spearmanr([1.0, 2.0, 3.0, 4.0, 5.0], [5.0, 6.0, 7.0, 8.0, 7.0]).pvalue	suppressWarnings(cor.test(c(1.0, 2.0, 3.0, 4.0, 5.0), c(5.0, 6.0, 7.0, 8.0, 7.0), method = "spearman", exact = FALSE))$p.value
+kendall_tau	stats	kendall([1.0, 2.0, 3.0, 4.0, 5.0], [5.0, 6.0, 7.0, 8.0, 7.0]).coefficient	stats.kendalltau([1.0, 2.0, 3.0, 4.0, 5.0], [5.0, 6.0, 7.0, 8.0, 7.0]).statistic	cor(c(1.0, 2.0, 3.0, 4.0, 5.0), c(5.0, 6.0, 7.0, 8.0, 7.0), method = "kendall")
+kendall_p	stats	kendall([1.0, 2.0, 3.0, 4.0, 5.0], [5.0, 6.0, 7.0, 8.0, 7.0]).p_value	stats.kendalltau([1.0, 2.0, 3.0, 4.0, 5.0], [5.0, 6.0, 7.0, 8.0, 7.0]).pvalue	suppressWarnings(cor.test(c(1.0, 2.0, 3.0, 4.0, 5.0), c(5.0, 6.0, 7.0, 8.0, 7.0), method = "kendall", exact = FALSE))$p.value
+p_adjust_bh	stats	p_adjust([0.01, 0.02, 0.03, 0.04, 0.05], "BH")	list(stats.false_discovery_control([0.01, 0.02, 0.03, 0.04, 0.05]))	p.adjust(c(0.01, 0.02, 0.03, 0.04, 0.05), "BH")
+quantile_q1	stats	quantile([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0], 0.25)	statistics.quantiles([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0], n=4, method="inclusive")[0]	quantile(c(1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0), 0.25, names = FALSE)
+ks_two_sample	stats	ks_test([0.1, 0.4, 0.7, 0.2, 0.9], [0.3, 0.5, 0.6, 0.8, 1.2]).p_value	stats.ks_2samp([0.1, 0.4, 0.7, 0.2, 0.9], [0.3, 0.5, 0.6, 0.8, 1.2]).pvalue	ks.test(c(0.1, 0.4, 0.7, 0.2, 0.9), c(0.3, 0.5, 0.6, 0.8, 1.2))$p.value
+kruskal_wallis	stats	kruskal_wallis([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.0, 9.0]]).p_value	stats.kruskal([1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.0, 9.0]).pvalue	kruskal.test(list(c(1, 2, 3), c(4, 5, 6), c(7, 8, 9)))$p.value
+anova_oneway	stats	anova([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.5, 9.0]]).p_value	stats.f_oneway([1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.5, 9.0]).pvalue	oneway.test(v ~ g, data.frame(v = c(1, 2, 3, 4, 5, 6, 7, 8.5, 9), g = factor(rep(1:3, each = 3))), var.equal = TRUE)$p.value
+hardy_weinberg	stats	hardy_weinberg(50, 40, 10).p_value	stats.chisquare([50, 40, 10], [49, 42, 9], ddof=1).pvalue	pchisq(sum((c(50, 40, 10) - c(49, 42, 9))^2 / c(49, 42, 9)), df = 1, lower.tail = FALSE)
+tpm	stats	tpm([10, 20, 30], [1000, 500, 2000])	[x / sum([10 / 1000, 20 / 500, 30 / 2000]) * 1e6 for x in [10 / 1000, 20 / 500, 30 / 2000]]	{rate <- c(10, 20, 30) / c(1000, 500, 2000); rate / sum(rate) * 1e6}
 sum_floats	math	sum([1.5, 2.5, 3.0])	sum([1.5,2.5,3.0])	sum(c(1.5,2.5,3.0))
 min_list	math	min([4.0, 2.0, 9.0])	min([4,2,9])	min(c(4,2,9))
 max_list	math	max([4.0, 2.0, 9.0])	max([4,2,9])	max(c(4,2,9))

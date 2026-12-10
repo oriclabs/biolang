@@ -22,6 +22,7 @@
  *   node scripts/generate-equivalents.mjs
  */
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
@@ -31,7 +32,8 @@ import { requireSiteRoot } from "./lib/site-root.mjs";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CASES = path.join(ROOT, "benchmarks", "correctness", "oneliners", "cases.tsv");
 const RESULTS = path.join(ROOT, "benchmarks", "correctness", "results", "oneliners.json");
-const OUT = path.join(requireSiteRoot(ROOT), "docs", "examples", "equivalents.html");
+const SITE = requireSiteRoot(ROOT);
+const OUT = path.join(SITE, "docs", "examples", "equivalents.html");
 const EVIDENCE_URL =
   "https://github.com/oriclabs/biolang/blob/main/benchmarks/correctness/results/oneliners.md";
 
@@ -76,10 +78,17 @@ function loadResults() {
 // something you can paste and run where it belongs.
 function pythonSetup(expr) {
   const lines = [];
+  if (/\bio\./.test(expr)) lines.push("import io");
   if (/statistics\./.test(expr)) lines.push("import statistics");
   if (/math\./.test(expr)) lines.push("import math");
+  if (/SeqIO\./.test(expr)) lines.push("from Bio import SeqIO");
   if (/Seq\(/.test(expr)) lines.push("from Bio.Seq import Seq");
-  if (/gc_fraction\(/.test(expr)) lines.push("from Bio.SeqUtils import gc_fraction");
+  const seqUtils = ["GC_skew", "gc_fraction", "nt_search"].filter((name) => expr.includes(`${name}(`));
+  if (seqUtils.length) lines.push(`from Bio.SeqUtils import ${seqUtils.join(", ")}`);
+  if (/\bmt\./.test(expr)) lines.push("from Bio.SeqUtils import MeltingTemp as mt");
+  if (/\bmotifs\./.test(expr)) lines.push("from Bio import motifs");
+  if (/PairwiseAligner\(/.test(expr)) lines.push("from Bio.Align import PairwiseAligner");
+  if (/\bstats\./.test(expr)) lines.push("from scipy import stats");
   // Python has no Levenshtein in the standard library. The reference is a plain
   // DP table, and the pane has to carry it or the snippet is uncopyable — these
   // three cases previously used the expected number as the "reference", which
@@ -148,17 +157,48 @@ async function javascriptPane(expr) {
   return JS_PREAMBLE.concat(statements).join(NL);
 }
 
+// Biostrings' functions, as the R panes use them. pwalign:: calls name their
+// package, so they need no library() line, but they are Bioconductor too.
+const BIOSTRINGS = /DNAString|RNAString|reverseComplement|translate\(|complement\(|letterFrequency|matchPattern|countPattern|consensusString|oligonucleotideFrequency|PhredQuality|trinucleotideFrequency|subseq\(/;
+
 function rSetup(expr) {
   const lines = [];
-  if (/DNAString|RNAString|reverseComplement|translate\(|complement\(/.test(expr)) {
-    lines.push("library(Biostrings)");
-  }
+  if (BIOSTRINGS.test(expr)) lines.push("library(Biostrings)");
+  if (/subsetByOverlaps|GRanges/.test(expr)) lines.push("library(GenomicRanges)");
   return lines;
 }
 
+// A tab says which library it uses. "BioPython" and "Bioconductor" only where
+// the pane calls them; a pane in plain Python or R is labelled as such, so the
+// page never claims a library comparison it does not make.
+function paneLabel(lang, expr) {
+  if (lang === "python") {
+    if (/Seq\(|SeqIO\.|gc_fraction\(|GC_skew\(|nt_search\(|\bmt\.|\bmotifs\.|PairwiseAligner\(|^from Bio\b/m.test(expr)) return "BioPython";
+    return /\bstats\./.test(expr) ? "SciPy" : "Python";
+  }
+  if (lang === "r") return BIOSTRINGS.test(expr) || /pwalign::|rtracklayer::|VariantAnnotation::|subsetByOverlaps|library\((Biostrings|GenomicRanges|rtracklayer|VariantAnnotation)\)/.test(expr) ? "Bioconductor" : "R";
+  return lang === "biolang" ? "BioLang" : "JavaScript";
+}
 
-function paneCode(lang, expr) {
+// A pane is shown only if the correctness suite ran exactly this code and the
+// values matched. The suite's results record the code each verdict is for, so a
+// row edited since the last run shows no Python or R until the suite is rerun.
+function verified(row, verdict, lang) {
+  if (!verdict || !verdict.code) return false;
+  const code = verdict.code;
+  if (code.biolang !== row.biolang) return false;
+  if (lang === "python") {
+    return code.python === row.python && ["PASS", "DIFFER"].includes(verdict.vs_python);
+  }
+  return code.r === (row.r || "").trim() && ["PASS", "DIFFER"].includes(verdict.vs_r);
+}
+
+
+function paneCode(lang, expr, fetch = "") {
   const body = expr.trim();
+  // A pane that reads data/ files starts with the lines that download them,
+  // recorded by the suite, which ran them before its own scripts.
+  if (fetch && (lang === "python" || lang === "r")) return `${fetch}\n\n${paneCode(lang, expr)}`;
   if (lang === "biolang") return `println(${body})`;
   // The JavaScript pane arrives ready to render: it was generated and executed
   // before it got here, so there is nothing left to wrap.
@@ -174,47 +214,352 @@ const CATEGORY_TITLES = {
   string: "Strings",
   list: "Lists",
   kmer: "K-mers",
+  files: "Files and intervals",
 };
 
-function tabs(row, verdict) {
+// Python and R panes a row has code for but cannot show, as "name: python".
+const unverified = [];
+
+function tabs(row, verdict, indent = "      ") {
+  const shown = { python: false, r: false };
   const panes = [
-    ["BioLang", "biolang", row.biolang],
-    ["JavaScript", "javascript", row.javascript],
-    ["Python", "python", row.python],
-    ["R", "r", row.r],
-  ].filter(([, , code]) => code && code.trim());
+    ["biolang", row.biolang],
+    ["javascript", row.javascript],
+    ["python", row.python],
+    ["r", row.r],
+  ].filter(([lang, code]) => {
+    if (!code || !code.trim()) return false;
+    if (lang !== "python" && lang !== "r") return true;
+    shown[lang] = verified(row, verdict, lang);
+    if (!shown[lang]) unverified.push(`${row.name}: ${lang}`);
+    return shown[lang];
+  });
 
   const differ = (row.expect || "").trim() === "differ";
-  const note = differ ? "conventions differ - see note" : "verified identical";
+  const checked = shown.python || shown.r;
+  const note = !checked ? "" : differ ? "conventions differ - see note" : "verified identical";
   // The evidence file lives in this repository and the page lives in another,
   // so the link has to leave the site rather than climb out of it.
   const href = differ ? "#conventions" : EVIDENCE_URL;
 
-  const body = panes.map(([label, lang, code]) =>
-    `        <div class="code-tab-pane" data-lang="${escape(label)}">
-          <pre><code class="language-${lang}">${escape(paneCode(lang, code))}</code></pre>
-        </div>`).join("\n");
+  const body = panes.map(([lang, code]) =>
+    `${indent}  <div class="code-tab-pane" data-lang="${escape(paneLabel(lang, code))}">
+${indent}    <pre><code class="language-${lang}">${escape(paneCode(lang, code, verdict?.fetch?.[lang]))}</code></pre>
+${indent}  </div>`).join("\n");
 
-  const values = verdict
-    ? `        <p class="text-xs text-slate-500 mt-2">Returns <code>${escape(JSON.stringify(verdict.biolang))}</code>`
-      + (verdict.python !== undefined
-          ? ` in BioLang, <code>${escape(JSON.stringify(verdict.python))}</code> in Python`
-          : "")
-      + (verdict.r !== null && verdict.r !== undefined
-          ? `, <code>${escape(JSON.stringify(verdict.r))}</code> in R`
-          : "")
-      + ".</p>"
+  const parts = [];
+  if (checked) parts.push(`<code>${escape(JSON.stringify(verdict.biolang))}</code> in BioLang`);
+  if (shown.python) {
+    parts.push(`<code>${escape(JSON.stringify(verdict.python))}</code> in ${paneLabel("python", row.python)}`);
+  }
+  if (shown.r) parts.push(`<code>${escape(JSON.stringify(verdict.r))}</code> in ${paneLabel("r", row.r)}`);
+  const values = parts.length
+    ? `${indent}<p class="text-xs text-slate-500 mt-2">Returns ${parts.join(", ")}.</p>`
     : "";
 
-  return `      <div class="code-tabs" data-verified-note="${escape(note)}" data-verified-href="${escape(href)}">
+  const attributes = note
+    ? ` data-verified-note="${escape(note)}" data-verified-href="${escape(href)}"`
+    : "";
+  return `${indent}<div class="code-tabs"${attributes}>
 ${body}
-      </div>
+${indent}</div>
 ${values}`;
+}
+
+// The builtin a case is about, for a heading: the first call that is not a
+// wrapper such as str() or round().
+function builtinOf(expr) {
+  const names = [...expr.matchAll(/([a-z_][a-z0-9_]*)\(/g)].map((m) => m[1]);
+  return names.find((name) => !["str", "round", "len"].includes(name)) ?? names[0] ?? expr;
+}
+
+// Any page on the site can show verified cases: it marks the place with
+//   <!-- verified-equivalents: case_a case_b -->
+//   <!-- /verified-equivalents -->
+// and this fills the space between with the cases' tabs. A page asks for these
+// by name, so a listed case that is missing, or whose Python or R did not
+// match on the last run, stops the generator rather than quietly showing less.
+const MARKED = /(<!-- verified-equivalents:([^>]*?)-->)[\s\S]*?(<!-- \/verified-equivalents -->)/g;
+
+function htmlFiles(dir) {
+  const out = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name.startsWith(".") || ["node_modules", "dist", "books"].includes(entry.name)) continue;
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...htmlFiles(full));
+    else if (entry.name.endsWith(".html")) out.push(full);
+  }
+  return out;
+}
+
+// The language book asks for cases the same way, but mdBook also makes a PDF,
+// so there a case is a labelled code block per language rather than tabs.
+// Python and R appear only where the last run matched, as on the site.
+function markdownBlock(row, verdict) {
+  const shown = {
+    python: Boolean(row.python?.trim()) && verified(row, verdict, "python"),
+    r: Boolean(row.r?.trim()) && verified(row, verdict, "r"),
+  };
+  for (const lang of ["python", "r"]) {
+    if ((row[lang] || "").trim() && !shown[lang]) unverified.push(`${row.name}: ${lang}`);
+  }
+  const fence = { biolang: "biolang", javascript: "javascript", python: "python", r: "r" };
+  const panes = [["biolang", row.biolang], ["javascript", row.javascript], ["python", row.python], ["r", row.r]]
+    .filter(([lang, code]) => code && code.trim() && (lang === "biolang" || lang === "javascript" || shown[lang]));
+  const out = panes.map(([lang, code]) =>
+    `*${paneLabel(lang, code)}*\n\n\`\`\`${fence[lang]}\n${paneCode(lang, code, verdict?.fetch?.[lang])}\n\`\`\``);
+  const parts = [`\`${JSON.stringify(verdict.biolang)}\` in BioLang`];
+  if (shown.python) parts.push(`\`${JSON.stringify(verdict.python)}\` in ${paneLabel("python", row.python)}`);
+  if (shown.r) parts.push(`\`${JSON.stringify(verdict.r)}\` in ${paneLabel("r", row.r)}`);
+  if (shown.python || shown.r) out.push(`Returns ${parts.join(", ")}.`);
+  return out.join("\n\n");
+}
+
+function fillMarkedChapters(rows, results) {
+  const byName = new Map(rows.map((row) => [row.name, row]));
+  const problems = [];
+  let pages = 0;
+  const dir = path.join(ROOT, "books", "language", "src");
+  for (const name of fs.readdirSync(dir).filter((file) => file.endsWith(".md"))) {
+    const file = path.join(dir, name);
+    const source = fs.readFileSync(file, "utf8");
+    if (!source.includes("<!-- verified-equivalents:")) continue;
+    const relative = `books/language/src/${name}`;
+    const filled = source.replace(MARKED, (whole, open, list, close) => {
+      let previous = null;
+      const blocks = list.trim().split(/\s+/).map((caseName) => {
+        const row = byName.get(caseName);
+        if (!row) {
+          problems.push(`${relative}: no case named ${caseName}`);
+          return "";
+        }
+        const before = unverified.length;
+        const block = markdownBlock(row, results?.get(caseName) ?? {});
+        if (unverified.length > before) {
+          problems.push(`${relative}: ${unverified.slice(before).join(", ")} did not match on the last run`);
+        }
+        const builtin = builtinOf(row.biolang);
+        const heading = builtin === previous ? "" : `#### \`${builtin}\`\n\n`;
+        previous = builtin;
+        return heading + block;
+      });
+      return `${open}\n\n${blocks.join("\n\n")}\n\n${close}`;
+    });
+    const ending = source.includes("\r\n") ? "\r\n" : "\n";
+    const normalised = filled.replace(/\r?\n/g, ending);
+    if (normalised !== source) fs.writeFileSync(file, normalised, "utf8");
+    pages += 1;
+  }
+  return { pages, problems };
+}
+
+function fillMarkedPages(rows, results) {
+  const byName = new Map(rows.map((row) => [row.name, row]));
+  const problems = [];
+  let pages = 0;
+  for (const file of htmlFiles(SITE)) {
+    if (path.resolve(file) === path.resolve(OUT)) continue;
+    const source = fs.readFileSync(file, "utf8");
+    if (!source.includes("<!-- verified-equivalents:")) continue;
+    const relative = path.relative(SITE, file).replace(/\\/g, "/");
+    const filled = source.replace(MARKED, (whole, open, list, close) => {
+      const indent = (source.slice(0, source.indexOf(whole)).match(/([ \t]*)$/) || ["", ""])[1];
+      // Cases of one builtin in a row share its heading.
+      let previous = null;
+      const blocks = list.trim().split(/\s+/).map((name) => {
+        const row = byName.get(name);
+        if (!row) {
+          problems.push(`${relative}: no case named ${name}`);
+          return "";
+        }
+        const before = unverified.length;
+        const block = tabs(row, results?.get(name) ?? null, indent);
+        if (unverified.length > before) {
+          problems.push(`${relative}: ${unverified.slice(before).join(", ")} did not match on the last run`);
+        }
+        const builtin = builtinOf(row.biolang);
+        const heading = builtin === previous ? ""
+          : `${indent}<h3 class="text-base font-semibold text-white mt-6 mb-2"><code>${escape(builtin)}</code></h3>\n`;
+        previous = builtin;
+        return heading + block;
+      });
+      return `${open}\n${blocks.join("\n")}\n${indent}${close}`;
+    });
+    // Keep the page's own line endings.
+    const ending = source.includes("\r\n") ? "\r\n" : "\n";
+    const normalised = filled.replace(/\r?\n/g, ending);
+    if (normalised !== source) fs.writeFileSync(file, normalised, "utf8");
+    pages += 1;
+  }
+  return { pages, problems };
+}
+
+// ── Tabs on the guides' own blocks ──────────────────────────────────────────
+// benchmarks/correctness/blocks/*.txt pair a guide's BioLang block, copied
+// exactly from the page, with Python and R; run_blocks.py runs all three and
+// records the result. A block whose Python or R passed gets tabs in place, in
+// markers so the next run can take them out again:
+//   <!-- block-equivalents: id --> <div class="code-tabs">...</div> <!-- /block-equivalents -->
+// The panes show the code as it ran, download lines and filled-in notes
+// included. A block that cannot be found on its page, did not pass, or was
+// edited since the last run stops the generator.
+const BLOCKS_DIR = path.join(ROOT, "benchmarks", "correctness", "blocks");
+const BLOCK_RESULTS = path.join(ROOT, "benchmarks", "correctness", "results", "blocks.json");
+const BLOCK_EVIDENCE_URL =
+  "https://github.com/oriclabs/biolang/blob/main/benchmarks/correctness/results/blocks.md";
+const WRAPPED = /<!-- block-equivalents: ([^ ]+) -->[\s\S]*?(<pre><code class="language-biolang">[\s\S]*?<\/code><\/pre>)[\s\S]*?<!-- \/block-equivalents -->/g;
+const PLAIN_BLOCK = /([ \t]*)<pre><code class="language-biolang">([\s\S]*?)<\/code><\/pre>/g;
+
+// The same parse as run_blocks.py's load_entries.
+function loadBlockEntries() {
+  if (!fs.existsSync(BLOCKS_DIR)) return [];
+  const entries = [];
+  for (const name of fs.readdirSync(BLOCKS_DIR).filter((f) => f.endsWith(".txt")).sort()) {
+    let page = null;
+    let entry = null;
+    let section = null;
+    for (const raw of fs.readFileSync(path.join(BLOCKS_DIR, name), "utf8").split(/\r?\n/)) {
+      if (raw.startsWith("@page ") && section === null) { page = raw.slice(6).trim(); continue; }
+      if (raw.startsWith("=== ")) {
+        entry = { id: raw.slice(4).trim(), page, biolang: [], python: [], r: [] };
+        entries.push(entry);
+        section = null;
+        continue;
+      }
+      if (raw.startsWith("--- ") && entry) { section = raw.slice(4).trim(); continue; }
+      if (raw.startsWith("@page ") && entry) { page = raw.slice(6).trim(); section = null; continue; }
+      if (entry && section) entry[section].push(raw);
+    }
+  }
+  const trim = (lines) => lines.join("\n").replace(/^\n+|\n+$/g, "");
+  return entries.map((e) => ({ ...e, biolang: trim(e.biolang), python: trim(e.python), r: trim(e.r) }));
+}
+
+// The language book's chapters are Markdown, and mdBook also makes a PDF, so
+// there the Python and R go in a closed <details> after the block rather
+// than in tabs: one line in the chapter until a reader opens it.
+// Exactly what the insertion below adds after a block, so taking it out gives
+// the chapter back unchanged.
+const MD_WRAPPED = /\n\n<!-- block-equivalents: [^ ]+ -->\n[\s\S]*?<!-- \/block-equivalents -->/g;
+const MD_BLOCK = /^```biolang\n([\s\S]*?)\n```$/gm;
+
+function markdownEquivalents(entry, result, shown) {
+  const panes = shown.map((lang) => {
+    const code = result.display[lang];
+    return `*${paneLabel(lang, code)}*\n\n\`\`\`${lang}\n${code}\n\`\`\``;
+  });
+  const names = shown.map((lang) => paneLabel(lang, result.display[lang])).join(" and ");
+  return `<!-- block-equivalents: ${entry.id} -->\n`
+    + `<details>\n<summary>The same in ${names}, verified to print the same `
+    + `(<a href="${BLOCK_EVIDENCE_URL}">results</a>)</summary>\n\n`
+    + `${panes.join("\n\n")}\n\n</details>\n`
+    + `<!-- /block-equivalents -->`;
+}
+
+const unescapeHtml = (s) => s
+  .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, "\"")
+  .replace(/&#39;/g, "'").replace(/&#x27;/g, "'").replace(/&amp;/g, "&");
+
+function fillBlockTabs() {
+  const entries = loadBlockEntries();
+  const problems = [];
+  if (!entries.length) return { pages: 0, blocks: 0, problems };
+  const recorded = fs.existsSync(BLOCK_RESULTS)
+    ? new Map(JSON.parse(fs.readFileSync(BLOCK_RESULTS, "utf8")).blocks.map((b) => [b.id, b]))
+    : new Map();
+  const byPage = new Map();
+  for (const entry of entries) {
+    if (!byPage.has(entry.page)) byPage.set(entry.page, []);
+    byPage.get(entry.page).push(entry);
+  }
+  let pages = 0;
+  let blocks = 0;
+  for (const [page, pageEntries] of byPage) {
+    const book = page.endsWith(".md");
+    const file = path.join(book ? ROOT : SITE, page);
+    if (!fs.existsSync(file)) {
+      problems.push(`${page}: no such page (asked for by ${pageEntries.map((e) => e.id).join(", ")})`);
+      continue;
+    }
+    const source = fs.readFileSync(file, "utf8");
+    const ending = source.includes("\r\n") ? "\r\n" : "\n";
+    // Take out the tabs of the last run, leaving each block as the page wrote it.
+    let text = book
+      ? source.replace(/\r\n/g, "\n").replace(MD_WRAPPED, "")
+      : source.replace(/\r\n/g, "\n").replace(WRAPPED, (whole, _id, pre) => pre);
+    let onPage = 0;
+    for (const entry of pageEntries) {
+      const result = recorded.get(entry.id);
+      const shown = ["python", "r"].filter((lang) => entry[lang] && result
+        && result.code?.biolang === entry.biolang && result.code?.[lang] === entry[lang]
+        && result[`vs_${lang}`] === "PASS");
+      if (!result || result.code?.biolang !== entry.biolang
+        || ["python", "r"].some((lang) => entry[lang] !== (result.code?.[lang] ?? ""))) {
+        problems.push(`${page}: ${entry.id} was edited since the last run of run_blocks.py`);
+        continue;
+      }
+      const failed = ["python", "r"].filter((lang) => entry[lang] && !shown.includes(lang));
+      if (failed.length) {
+        problems.push(`${page}: ${entry.id} did not match in ${failed.join(" and ")} on the last run`);
+        continue;
+      }
+      let found = false;
+      if (book) {
+        text = text.replace(MD_BLOCK, (whole, body) => {
+          if (found || body.trim() !== entry.biolang) return whole;
+          found = true;
+          return `${whole}\n\n${markdownEquivalents(entry, result, shown)}`;
+        });
+        if (!found) problems.push(`${page}: ${entry.id} is not on the page (was the block changed?)`);
+        else onPage += 1;
+        continue;
+      }
+      text = text.replace(PLAIN_BLOCK, (whole, indent, body) => {
+        if (found || unescapeHtml(body).trim() !== entry.biolang) return whole;
+        found = true;
+        const panes = shown.map((lang) => {
+          const code = result.display[lang];
+          return `${indent}  <div class="code-tab-pane" data-lang="${escape(paneLabel(lang, code))}">\n`
+            + `${indent}    <pre><code class="language-${lang}">${escape(code)}</code></pre>\n`
+            + `${indent}  </div>`;
+        });
+        return `${indent}<!-- block-equivalents: ${entry.id} -->\n`
+          + `${indent}<div class="code-tabs" data-verified-note="verified identical" `
+          + `data-verified-href="${escape(BLOCK_EVIDENCE_URL)}">\n`
+          + `${indent}  <div class="code-tab-pane" data-lang="BioLang">\n`
+          + `${indent}    <pre><code class="language-biolang">${body}</code></pre>\n`
+          + `${indent}  </div>\n`
+          + `${panes.join("\n")}\n`
+          + `${indent}</div>\n`
+          + `${indent}<!-- /block-equivalents -->`;
+      });
+      if (!found) problems.push(`${page}: ${entry.id} is not on the page (was the block changed?)`);
+      else onPage += 1;
+    }
+    blocks += onPage;
+    if (onPage && !book && !text.includes("js/code-tabs.js")) {
+      // Load the tab script beside copy-code.js, which every docs page has,
+      // with the same relative path.
+      const copyCode = /^([ \t]*)<script src="([^"]*)js\/copy-code\.js"><\/script>$/m;
+      if (copyCode.test(text)) {
+        text = text.replace(copyCode, (line, indent, base) =>
+          `${line}\n${indent}<script src="${base}js/code-tabs.js"></script>`);
+      } else {
+        problems.push(`${page}: has tabbed blocks but does not load js/code-tabs.js`);
+      }
+    }
+    const normalised = text.replace(/\n/g, ending);
+    if (normalised !== source) fs.writeFileSync(file, normalised, "utf8");
+    pages += 1;
+  }
+  return { pages, blocks, problems };
 }
 
 async function main() {
   const rows = loadCases();
   const results = loadResults();
+  // File cases read data/<file> relative to SCRATCH, the instance's cwd (see
+  // below), which holds a copy of the files the site serves.
   for (const row of rows) row.javascript = await javascriptPane(row.biolang);
   const withJavaScript = rows.filter((row) => row.javascript).length;
   const byCategory = new Map();
@@ -277,19 +622,6 @@ ${differing.map((r) => {
   <link id="hljs-theme" rel="stylesheet" href="../../assets/vendor/highlight/github-dark.min.css">
   <script src="../../assets/vendor/highlight/highlight.min.js"></script>
   <script src="../../js/biolang-highlight.js"></script>
-  <style>
-    .code-tab-strip { display: flex; align-items: center; gap: 0.25rem; margin-bottom: -1px; flex-wrap: wrap; }
-    .code-tab { padding: 0.3rem 0.85rem; font-size: 0.8rem; font-weight: 600; color: rgb(148,163,184);
-                background: rgba(30,41,59,0.6); border: 1px solid rgba(51,65,85,0.6); border-bottom: none;
-                border-radius: 0.4rem 0.4rem 0 0; cursor: pointer; }
-    .code-tab:hover { color: rgb(226,232,240); }
-    .code-tab-active { color: rgb(167,139,250); background: rgb(15,23,42); border-color: rgba(139,92,246,0.4); }
-    .code-tab-note { margin-left: auto; font-size: 0.7rem; color: rgb(100,116,139); text-decoration: none; }
-    a.code-tab-note:hover { color: rgb(167,139,250); text-decoration: underline; }
-    .code-tabs pre { margin-top: 0; border-top-left-radius: 0; }
-    /* Without JavaScript every pane shows, stacked. Nothing is lost. */
-    .code-tab-pane[hidden] { display: none; }
-  </style>
 </head>
 <body class="bg-slate-950 text-slate-300">
   <!-- Generated by scripts/generate-equivalents.mjs from
@@ -306,8 +638,12 @@ ${differing.map((r) => {
         translations rather than plausible ones.
       </p>
       <p class="text-slate-400 mb-8">
-        ${counted} cases. The Python and R panes are written by hand and checked
-        by the correctness suite. The JavaScript panes are not written at all:
+        ${counted} cases. The Python and R panes are written by hand, and a pane
+        appears only if the correctness suite last ran exactly that code and got
+        the same value BioLang did. A tab says <em>BioPython</em> or
+        <em>Bioconductor</em> when it uses them, and plain <em>Python</em> or
+        <em>R</em> when those libraries have no such function. The JavaScript
+        panes are not written at all:
         the shipped transpiler generates each one from the BioLang beside it, and
         a pane only appears if running it through the
         <a href="../tools/javascript.html" class="text-violet-400 hover:text-violet-300">JavaScript SDK</a>
@@ -333,6 +669,23 @@ ${conventions}
 
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   fs.writeFileSync(OUT, html, "utf8");
+  const marked = fillMarkedPages(rows, results);
+  const chapters = fillMarkedChapters(rows, results);
+  const tabbed = fillBlockTabs();
+  marked.problems.push(...chapters.problems, ...tabbed.problems);
+  if (unverified.length) {
+    console.log(`equivalents: no Python or R pane for ${new Set(unverified).size} `
+      + `(not run, or no match on the last run): ${[...new Set(unverified)].join("; ")}`);
+  }
+  if (marked.problems.length) {
+    console.error("Pages ask for cases that cannot be shown:");
+    for (const problem of marked.problems) console.error(`  ${problem}`);
+    console.error("Run benchmarks/correctness/oneliners/run_oneliners.py with --json, or fix the case.");
+    process.exitCode = 1;
+  }
+  console.log(`equivalents: filled ${marked.pages} other page(s) and ${chapters.pages} book chapter(s) `
+    + "that ask for cases");
+  console.log(`equivalents: ${tabbed.blocks} guide block(s) on ${tabbed.pages} page(s) given Python and R tabs`);
   const differCount = differing.length;
   console.log(`equivalents: ${counted} cases across ${byCategory.size} categories `
     + `(${differCount} recorded as convention differences, `
@@ -340,9 +693,17 @@ ${conventions}
     + `${path.relative(ROOT, OUT).replace(/\\/g, "/")}`);
 }
 
-const bl = await BioLang.create({ network: false });
+// Cases that read files name them as data/<file>, the files the site serves
+// from books/data. BioLang and the JavaScript panes both read them from a
+// folder holding a copy, so neither reads whatever else is lying about. The
+// instance resolves relative paths against the cwd it was created with, not
+// the process's current folder, so the folder is given here.
+const SCRATCH = fs.mkdtempSync(path.join(os.tmpdir(), "bl-equivalents-"));
+fs.cpSync(path.join(SITE, "books", "data"), path.join(SCRATCH, "data"), { recursive: true });
+const bl = await BioLang.create({ network: false, cwd: SCRATCH });
 try {
   await main();
 } finally {
   bl.dispose();
+  fs.rmSync(SCRATCH, { recursive: true, force: true });
 }

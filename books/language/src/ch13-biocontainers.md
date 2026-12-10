@@ -21,10 +21,10 @@ It returns a list of records, each describing a matching tool.
 # Find all samtools-related containers
 let results = biocontainers_search("samtools")
 # results => [
-#   {name: "samtools", description: "Tools for manipulating NGS alignments...",
+#   {name: "samtools", description: "# Samtools\n\n> Tools for dealing with sam, bam and cram files...",
 #    organization: "biocontainers", version_count: nil,
 #    latest_version: nil, latest_image: nil},
-#   {name: "htslib", description: "C library for high-throughput sequencing...", ...},
+#   {name: "bcftools", description: "# Bcftools\n\n> Bcftools is a set of utilities...", ...},
 #   ...
 # ]
 
@@ -57,11 +57,11 @@ aligners
 ```
 
 Search terms are matched against tool names and descriptions, so broader
-queries work too.
+queries work too. Give one keyword: a query of several words finds nothing.
 
 ```biolang
 # Find tools related to RNA-seq quantification
-let quant_tools = biocontainers_search("salmon rna-seq")
+let quant_tools = biocontainers_search("quantification")
 
 quant_tools
   |> map(|t| biocontainers_info(t.name))
@@ -116,7 +116,7 @@ let info = biocontainers_info("samtools")
 #   aliases: ["samtools"],
 #   versions: [
 #     {version: "1.19--h50ea8bc_0",
-#      images: [{registry: "quay.io", image: "quay.io/biocontainers/samtools:1.19--h50ea8bc_0",
+#      images: [{registry: "quay.io", image: "biocontainers/samtools:1.19--h50ea8bc_0",
 #                type: "Docker", size: 14250000}]},
 #     {version: "1.18--h50ea8bc_0", images: [...]},
 #     ...
@@ -136,18 +136,17 @@ info.versions
   })
 ```
 
-The `images` list for each version may contain entries from multiple registries
-or image types (Docker, Singularity). Filter by registry or type if your
-infrastructure requires a specific format.
+The registry behind these functions is quay.io, so each version's `images`
+list holds its quay.io Docker image (`type: "Docker"`). Singularity images of
+the same builds are served by the Galaxy depot under the same tag, so a
+Singularity path can be built from the version string.
 
 ```biolang
-# Find Singularity images for deepvariant
+# Singularity images for the 3 newest deepvariant builds
 let dv = biocontainers_info("deepvariant")
 
-dv.versions |> each(|v| {
-  let singularity = v.images |> filter(|img| img.type == "Singularity")
-  if len(singularity) > 0 then
-    println(v.version + " has Singularity image")
+dv.versions |> take(3) |> each(|v| {
+  println("https://depot.galaxyproject.org/singularity/deepvariant:" + v.version)
 })
 ```
 
@@ -207,12 +206,12 @@ let required = [
 let manifest = required |> map(|req| {
   let versions = biocontainers_versions(req.name)
 
-  # Find the newest version that satisfies the minimum
+  # Find the newest build in the min_version series (a prefix match)
   let matching = versions
     |> filter(|v| starts_with(v.version, req.min_version))
 
   if len(matching) == 0 then {
-    println("WARNING: no " + req.name + " >= " + req.min_version + " found")
+    println("WARNING: no " + req.name + " " + req.min_version + ".x found")
     {tool: req.name, version: "MISSING", image: "MISSING"}
   } else {
     let chosen = matching |> first()

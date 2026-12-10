@@ -92,7 +92,16 @@ BioLang scripts average 50-70% fewer lines of code than equivalent Python for th
 
 ## Correctness Validation
 
-Performance without correctness is meaningless. BioLang includes two correctness validation suites — synthetic and real-world — that compare outputs against Python (BioPython) and R (Bioconductor) as independent gold standards.
+A fast wrong answer is no use. `benchmarks/correctness/` checks BioLang's answers against Python (BioPython, SciPy, pandas) and R (Bioconductor and base R), each written independently, in four suites:
+
+| Suite | Cases | What it compares |
+|---|---|---|
+| Synthetic | 14 vs Python, 12 vs R | whole tasks on generated files |
+| Real data | 9 vs Python, 8 vs R | the same tasks on NCBI, ClinVar and ENCODE files |
+| One-liners | 94 vs Python, 92 vs R | single expressions from the reference, on literal inputs and the example files |
+| Guide blocks | 201 vs Python, 201 vs R | the guides' examples and 71 from this book, every printed line |
+
+The examples in this book with a "The same in BioPython and Bioconductor" panel are among the guide blocks: the panel is only added when all three printed the same, and the check fails if the example is edited afterwards without running it again. The one-liners and the synthetic tasks also run through the Python and R packages, so their conversions are checked along with the engine. The two R one-liners without an R case are differences of convention, recorded as such.
 
 ### Synthetic Data Validation
 
@@ -182,4 +191,4 @@ Results are saved to `benchmarks/results/latest/{linux,windows}/` with per-categ
 - **Data**: Mix of synthetic (generated) and real-world (NCBI, ClinVar, ENCODE, Ensembl)
 - **K-mers**: BioLang uses canonical (strand-agnostic) 21-mers; Python uses forward-only — BioLang does strictly more work
 - **Fair comparison**: Same input files, same output format, same machine, cold cache between runs
-- **Correctness**: Two independent validation suites (synthetic + real-world) ensure identical biological answers
+- **Correctness**: four suites (synthetic, real-world, one-liners, guide blocks) check that BioLang, Python and R give the same answers

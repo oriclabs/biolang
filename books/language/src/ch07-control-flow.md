@@ -74,6 +74,59 @@ for read in reads {
 println("Total bases: " + str(total_bases))
 ```
 
+<!-- block-equivalents: book-ch07-for-total-bases -->
+<details>
+<summary>The same in BioPython and Bioconductor, verified to print the same (<a href="https://github.com/oriclabs/biolang/blob/main/benchmarks/correctness/results/blocks.md">results</a>)</summary>
+
+*BioPython*
+
+```python
+# The example files, from biolang.dev, unless they are already here.
+import os, urllib.request
+os.makedirs("data", exist_ok=True)
+for name in ["reads.fastq"]:
+    if not os.path.exists(f"data/{name}"):
+        request = urllib.request.Request(f"https://biolang.dev/books/data/{name}", headers={"User-Agent": "biolang-docs"})
+        with urllib.request.urlopen(request) as response, open(f"data/{name}", "wb") as out:
+            out.write(response.read())
+
+from Bio import SeqIO
+
+reads = SeqIO.parse("data/reads.fastq", "fastq")
+total_bases = 0
+
+for read in reads:
+    total_bases = total_bases + len(read.seq)
+
+print("Total bases: " + str(total_bases))
+```
+
+*Bioconductor*
+
+```r
+# The example files, from biolang.dev, unless they are already here.
+dir.create("data", showWarnings = FALSE)
+for (name in c("reads.fastq")) {
+  if (!file.exists(file.path("data", name))) {
+    download.file(paste0("https://biolang.dev/books/data/", name), file.path("data", name), mode = "wb", quiet = TRUE)
+  }
+}
+
+library(Biostrings)
+
+reads <- readQualityScaledDNAStringSet("data/reads.fastq")
+total_bases <- 0
+
+for (i in seq_along(reads)) {
+  total_bases <- total_bases + length(reads[[i]])
+}
+
+print(paste0("Total bases: ", total_bases))
+```
+
+</details>
+<!-- /block-equivalents -->
+
 ### Tuple Destructuring
 
 When iterating over paired data, destructure directly in the loop header.
@@ -102,6 +155,57 @@ for (i, exon) in enumerate(exons) {
 }
 ```
 
+<!-- block-equivalents: book-ch07-enumerate-exons -->
+<details>
+<summary>The same in Python and Bioconductor, verified to print the same (<a href="https://github.com/oriclabs/biolang/blob/main/benchmarks/correctness/results/blocks.md">results</a>)</summary>
+
+*Python*
+
+```python
+# The example files, from biolang.dev, unless they are already here.
+import os, urllib.request
+os.makedirs("data", exist_ok=True)
+for name in ["exons.bed"]:
+    if not os.path.exists(f"data/{name}"):
+        request = urllib.request.Request(f"https://biolang.dev/books/data/{name}", headers={"User-Agent": "biolang-docs"})
+        with urllib.request.urlopen(request) as response, open(f"data/{name}", "wb") as out:
+            out.write(response.read())
+
+import csv
+
+# BED columns as written: start is 0-based, end excluded
+with open("data/exons.bed") as f:
+    exons = [row for row in csv.reader(f, delimiter="\t") if row]
+
+for i, (chrom, start, end, *_) in enumerate(exons):
+    print("Exon " + str(i + 1) + ": " + chrom + ":" + start + "-" + end)
+```
+
+*Bioconductor*
+
+```r
+# The example files, from biolang.dev, unless they are already here.
+dir.create("data", showWarnings = FALSE)
+for (name in c("exons.bed")) {
+  if (!file.exists(file.path("data", name))) {
+    download.file(paste0("https://biolang.dev/books/data/", name), file.path("data", name), mode = "wb", quiet = TRUE)
+  }
+}
+
+library(rtracklayer)
+
+exons <- import("data/exons.bed")
+
+# import() makes starts 1-based; subtract 1 to print the BED start BioLang keeps
+for (i in seq_along(exons)) {
+  exon <- exons[i]
+  cat("Exon ", i, ": ", as.character(seqnames(exon)), ":", start(exon) - 1, "-", end(exon), "\n", sep = "")
+}
+```
+
+</details>
+<!-- /block-equivalents -->
+
 ### for/else
 
 The `else` block executes only when the loop completes without hitting a
@@ -114,7 +218,7 @@ let promoters = read_bed("data/regions.bed")
 
 for region in promoters {
     let seq = ucsc_sequence("hg38", region.chrom, region.start, region.end)
-    if contains(seq, target) {
+    if contains(seq, str(target)) {
         println("TATA box found in " + region.name)
         break
     }
@@ -167,7 +271,7 @@ for v in variants {
         continue
     }
 
-    let info = parse_info(v.info_str)
+    let info = v.info
     if info?.CLNSIG == "Pathogenic" {
         first_pathogenic = v
         break
@@ -304,15 +408,15 @@ first hit or state that none was found.
 # requires: internet connection
 let motif = dna"CANNTG"  # E-box motif (N = any base)
 let genes = read_gff("data/annotations.gff")
-    |> filter(|f| f.type == "gene" && f.biotype == "protein_coding")
+    |> filter(|f| f.type == "gene" && parse_attr(f.attributes, "biotype") == "protein_coding")
 
 for gene in genes {
-    let upstream = interval(gene.chrom, gene.start - 2000, gene.start)
-    let seq = ucsc_sequence("hg38", gene.chrom, gene.start - 2000, gene.start)
-    let hits = find_motif(seq, motif)
+    let upstream = interval(gene.seqid, gene.start - 2000, gene.start)
+    let seq = ucsc_sequence("hg38", gene.seqid, gene.start - 2000, gene.start)
+    let hits = motif_find(seq, str(motif))
 
     if len(hits) > 0 {
-        println("E-box found upstream of " + gene.name + " at offset " + str(hits[0].position))
+        println("E-box found upstream of " + parse_attr(gene.attributes, "Name") + " at offset " + str(hits[0].start))
         break
     }
 } else {
@@ -347,20 +451,108 @@ fn qc_disposition(stats) {
     }
 }
 
-let samples = ["S001", "S002", "S003", "S004"]
-let bam_dir = "data/aligned"
+# Per-sample metrics, as collected from samtools stats and a contamination check
+let samples = [
+    {id: "S001", total_reads: 24_500_000, pct_mapped: 97.2, mean_depth: 35.1, pct_duplicate: 12.4, contamination: 0.004},
+    {id: "S002", total_reads: 850_000, pct_mapped: 95.0, mean_depth: 4.2, pct_duplicate: 9.8, contamination: 0.002},
+    {id: "S003", total_reads: 18_200_000, pct_mapped: 64.3, mean_depth: 22.7, pct_duplicate: 15.1, contamination: 0.006},
+    {id: "S004", total_reads: 21_000_000, pct_mapped: 96.4, mean_depth: 30.8, pct_duplicate: 18.0, contamination: 0.051}
+]
 
-for sample in samples {
-    let stats = flagstat(bam_dir + "/" + sample + ".bam")
+for stats in samples {
     let result = qc_disposition(stats)
 
     if result.pass {
-        println(sample + ": PASS")
+        println(stats.id + ": PASS")
     } else {
-        println(sample + ": FAIL (" + result.reason + ")")
+        println(stats.id + ": FAIL (" + result.reason + ")")
     }
 }
 ```
+
+<!-- block-equivalents: book-ch07-qc-disposition -->
+<details>
+<summary>The same in Python and R, verified to print the same (<a href="https://github.com/oriclabs/biolang/blob/main/benchmarks/correctness/results/blocks.md">results</a>)</summary>
+
+*Python*
+
+```python
+def qc_disposition(stats):
+    # The first failing check decides, as in an if/elif chain
+    if stats["total_reads"] < 1_000_000:
+        return {"pass": False, "reason": "insufficient_reads", "reads": stats["total_reads"]}
+    if stats["pct_mapped"] < 70.0:
+        return {"pass": False, "reason": "low_mapping_rate", "pct": stats["pct_mapped"]}
+    if stats["mean_depth"] < 10.0:
+        return {"pass": False, "reason": "low_depth", "depth": stats["mean_depth"]}
+    if stats["pct_duplicate"] > 40.0:
+        return {"pass": False, "reason": "high_duplication", "pct": stats["pct_duplicate"]}
+    if stats["contamination"] > 0.03:
+        return {"pass": False, "reason": "contamination", "frac": stats["contamination"]}
+    return {"pass": True, "reason": "all_checks_passed"}
+
+
+# Per-sample metrics, as collected from samtools stats and a contamination check
+samples = [
+    {"id": "S001", "total_reads": 24_500_000, "pct_mapped": 97.2, "mean_depth": 35.1, "pct_duplicate": 12.4, "contamination": 0.004},
+    {"id": "S002", "total_reads": 850_000, "pct_mapped": 95.0, "mean_depth": 4.2, "pct_duplicate": 9.8, "contamination": 0.002},
+    {"id": "S003", "total_reads": 18_200_000, "pct_mapped": 64.3, "mean_depth": 22.7, "pct_duplicate": 15.1, "contamination": 0.006},
+    {"id": "S004", "total_reads": 21_000_000, "pct_mapped": 96.4, "mean_depth": 30.8, "pct_duplicate": 18.0, "contamination": 0.051},
+]
+
+for stats in samples:
+    result = qc_disposition(stats)
+
+    if result["pass"]:
+        print(stats["id"] + ": PASS")
+    else:
+        print(stats["id"] + ": FAIL (" + result["reason"] + ")")
+```
+
+*R*
+
+```r
+qc_disposition <- function(stats) {
+  # The first failing check decides, as in an if/else chain
+  if (stats$total_reads < 1e6) {
+    list(pass = FALSE, reason = "insufficient_reads", reads = stats$total_reads)
+  } else if (stats$pct_mapped < 70.0) {
+    list(pass = FALSE, reason = "low_mapping_rate", pct = stats$pct_mapped)
+  } else if (stats$mean_depth < 10.0) {
+    list(pass = FALSE, reason = "low_depth", depth = stats$mean_depth)
+  } else if (stats$pct_duplicate > 40.0) {
+    list(pass = FALSE, reason = "high_duplication", pct = stats$pct_duplicate)
+  } else if (stats$contamination > 0.03) {
+    list(pass = FALSE, reason = "contamination", frac = stats$contamination)
+  } else {
+    list(pass = TRUE, reason = "all_checks_passed")
+  }
+}
+
+# Per-sample metrics, as collected from samtools stats and a contamination check
+samples <- data.frame(
+  id = c("S001", "S002", "S003", "S004"),
+  total_reads = c(24500000, 850000, 18200000, 21000000),
+  pct_mapped = c(97.2, 95.0, 64.3, 96.4),
+  mean_depth = c(35.1, 4.2, 22.7, 30.8),
+  pct_duplicate = c(12.4, 9.8, 15.1, 18.0),
+  contamination = c(0.004, 0.002, 0.006, 0.051)
+)
+
+for (i in seq_len(nrow(samples))) {
+  stats <- samples[i, ]
+  result <- qc_disposition(stats)
+
+  if (result$pass) {
+    cat(stats$id, ": PASS\n", sep = "")
+  } else {
+    cat(stats$id, ": FAIL (", result$reason, ")\n", sep = "")
+  }
+}
+```
+
+</details>
+<!-- /block-equivalents -->
 
 ## Example: Input Validation with guard
 

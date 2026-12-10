@@ -12,13 +12,14 @@ Agreement is strong evidence, not proof. It adopts BioPython's and Bioconductor'
 conventions as the reference, and a shared misreading of a file format would be
 invisible to it.
 
-## Three suites
+## Four suites
 
 | Suite | Cases | Data | Runner |
 |---|---|---|---|
 | Synthetic | 14 vs Python, 12 vs R | `benchmarks/data/`, generated | `validate.sh` / `validate.ps1` |
 | Real data | 9 vs Python, 8 vs R | NCBI, ClinVar, ENCODE | `validate_real.sh` / `validate_real.ps1` |
-| One-liners | 48 vs Python, 47 vs R | none, literal inputs | `oneliners/run_oneliners.py` |
+| One-liners | 94 vs Python, 92 vs R | literal inputs, and the site's example files (https://biolang.dev/books/data/) for the file cases | `oneliners/run_oneliners.py` |
+| Guide blocks | 201 vs Python, 201 vs R | the guides' and the language book's own examples, and the same example files | `blocks/run_blocks.py` |
 
 ### Synthetic and real-data tasks
 
@@ -98,6 +99,9 @@ tag), or when started by hand from the Actions tab.
 # One-liners, either platform
 python oneliners/run_oneliners.py --md results/oneliners.md
 
+# The guides' examples beside their Python and R versions
+python blocks/run_blocks.py --json results/blocks.json --md results/blocks.md
+
 # Through the SDKs: the Python and R packages installed for --python and
 # --rscript, BIOLANG_LIBRARY naming the C library (cargo build -p bl-ffi),
 # and dotnet, go and dart on PATH
@@ -135,7 +139,7 @@ See [`real_world/README.md`](real_world/README.md) for the data sources.
 ## Evidence
 
 Every run writes to `results/`: `synthetic.{md,json}`, `real-world.{md,json}`
-and `oneliners.{md,json}`.
+`oneliners.{md,json}` and `blocks.{md,json}`.
 
 Each records the three tool versions, the data source, the tolerance, and for
 every task both a SHA-256 over the canonicalised output and an excerpt of it.
@@ -183,6 +187,17 @@ by recording a divergence:
   opinion about.
 
 ## Adding a case
+
+The Python and R code for a file case or block starts by downloading the files
+it reads from https://biolang.dev/books/data/ unless they are already in `data/`,
+and each language runs in its own empty folder, so the code shown on the site runs
+as-is. `--data-from DIR` copies local files in instead of downloading them.
+
+A guide block is one entry in `blocks/<page>.txt`: the BioLang code exactly as the
+page shows it, a Python version and an R version. Every `# =>` value and every
+printed line must match. The generator adds Python and R tabs to the page's block
+only after both passed, and `scripts/check-generated.mjs` fails if the page's code
+changed since.
 
 For a one-liner, add a row to `oneliners/cases.tsv`. For anything needing data
 or setup:

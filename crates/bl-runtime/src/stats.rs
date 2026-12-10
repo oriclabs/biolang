@@ -1348,6 +1348,11 @@ fn builtin_char_at(args: Vec<Value>) -> Result<Value> {
 }
 
 fn builtin_index_of(args: Vec<Value>) -> Result<Value> {
+    // The position of an item in a list, -1 when it is absent, as for text.
+    if let Value::List(items) = &args[0] {
+        let found = items.iter().position(|item| *item == args[1]);
+        return Ok(Value::Int(found.map_or(-1, |i| i as i64)));
+    }
     let s = require_str(&args[0], "index_of")?;
     let sub = require_str(&args[1], "index_of")?;
     match s.find(sub) {
@@ -3448,8 +3453,17 @@ fn builtin_trim_quality(args: Vec<Value>) -> Result<Value> {
             let trim_pos = bl_core::bio_core::QualityOps::trim_quality(scores, threshold);
             Ok(Value::Quality(scores[..trim_pos].to_vec()))
         }
+        // A FASTQ record's quality string (Phred+33), as mean_phred takes
+        // it; the trimmed string comes back, so `len()` of it is how much of
+        // the sequence to keep.
+        Value::Str(s) => {
+            let threshold = require_int(&args[1], "trim_quality")? as u8;
+            let scores = str_to_phred(s);
+            let trim_pos = bl_core::bio_core::QualityOps::trim_quality(&scores, threshold);
+            Ok(Value::Str(s[..trim_pos].to_string()))
+        }
         _ => Err(BioLangError::type_error(
-            "trim_quality() requires Quality value",
+            "trim_quality() requires Quality value or a quality string",
             None,
         )),
     }

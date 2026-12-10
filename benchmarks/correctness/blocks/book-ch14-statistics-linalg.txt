@@ -1,0 +1,124 @@
+# Python and R beside the BioLang blocks of the language book's chapter on
+# statistics and linear algebra. Checked by run_blocks.py. The chapter's own
+# "The Same in SciPy and R" section is checked by the equivalents suite instead.
+
+@page books/language/src/ch14-statistics-linalg.md
+=== book-ch14-hwe-chi-square
+--- biolang
+let observed = [210, 480, 310]  # AA, Aa, aa genotypes
+let n = sum(observed)
+let p = (2.0 * observed[0] + observed[1]) / (2.0 * n)
+let q = 1.0 - p
+let expected = [p * p * n, 2 * p * q * n, q * q * n]
+
+let result = chi_square(observed, expected)
+# result => {statistic: 0.918, pvalue: 0.632, df: 2}
+# df is categories - 1; hardy_weinberg(210, 480, 310) gives the 1-df test
+# that allows for p being estimated from the same counts (p = 0.338)
+
+if result.pvalue > 0.05 then
+  println("Population is in Hardy-Weinberg equilibrium")
+--- python
+from scipy.stats import chisquare
+
+observed = [210, 480, 310]  # AA, Aa, aa genotypes
+n = sum(observed)
+p = (2.0 * observed[0] + observed[1]) / (2.0 * n)
+q = 1.0 - p
+expected = [p * p * n, 2 * p * q * n, q * q * n]
+
+result = chisquare(observed, expected)
+# statistic=0.918, pvalue=0.632 on 2 df; chisquare(..., ddof=1) gives the
+# Hardy-Weinberg test that allows for estimating p (pvalue=0.338)
+
+if result.pvalue > 0.05:
+    print("Population is in Hardy-Weinberg equilibrium")
+--- r
+observed <- c(210, 480, 310)  # AA, Aa, aa genotypes
+n <- sum(observed)
+p <- (2.0 * observed[1] + observed[2]) / (2.0 * n)
+q <- 1.0 - p
+expected <- c(p * p * n, 2 * p * q * n, q * q * n)
+
+result <- chisq.test(observed, p = expected / n)
+# X-squared = 0.918, df = 2, p-value = 0.632
+
+if (result$p.value > 0.05) {
+  cat("Population is in Hardy-Weinberg equilibrium\n")
+}
+=== book-ch14-matrix-ops
+--- biolang
+# Create a 3x3 count matrix (genes x samples)
+let counts = matrix([
+  [120, 340, 250],
+  [890, 1200, 1050],
+  [45, 30, 55]
+])
+
+# Transpose: samples x genes
+let transposed = transpose(counts)
+
+# Matrix multiplication
+let product = mat_mul(transpose(counts), counts)  # 3x3 covariance-like
+
+# Element-wise operations with mat_map
+let log_counts = mat_map(counts, |x| log2(x + 1))
+
+# Basic properties
+println("Trace: " + str(trace(product)))
+println("Rank: " + str(rank(counts)))
+println("Frobenius norm: " + str(norm(counts)))
+--- python
+import numpy as np
+
+# Create a 3x3 count matrix (genes x samples); BioLang's matrices hold floats
+counts = np.array([
+    [120, 340, 250],
+    [890, 1200, 1050],
+    [45, 30, 55],
+], dtype=float)
+
+# Transpose: samples x genes
+transposed = counts.T
+
+# Matrix multiplication
+product = counts.T @ counts  # 3x3 covariance-like
+
+# Element-wise operations
+log_counts = np.log2(counts + 1)
+
+# Basic properties
+print("Trace: " + str(np.trace(product)))
+print("Rank: " + str(np.linalg.matrix_rank(counts)))
+print("Frobenius norm: " + str(np.linalg.norm(counts)))
+--- r
+# A number written as BioLang and Python write it: the shortest digits that
+# read back as the same double, and ".0" on a whole float
+num <- function(x) {
+  if (x == trunc(x)) return(sprintf("%.1f", x))
+  for (d in 15:17) {
+    s <- sprintf("%.*g", d, x)
+    if (as.numeric(s) == x) return(s)
+  }
+}
+
+# Create a 3x3 count matrix (genes x samples)
+counts <- matrix(c(
+  120, 340, 250,
+  890, 1200, 1050,
+  45, 30, 55
+), nrow = 3, byrow = TRUE)
+
+# Transpose: samples x genes
+transposed <- t(counts)
+
+# Matrix multiplication
+product <- t(counts) %*% counts  # 3x3 covariance-like
+
+# Element-wise operations
+log_counts <- log2(counts + 1)
+
+# Basic properties
+print(paste0("Trace: ", num(sum(diag(product)))))
+print(paste0("Rank: ", qr(counts)$rank))
+print(paste0("Frobenius norm: ", num(norm(counts, "F"))))

@@ -1,0 +1,81 @@
+# Python and R beside the BioLang blocks of docs/builtins/collections.html.
+# Checked by run_blocks.py.
+
+@page docs/builtins/collections.html
+=== collections-push-last-pop
+--- biolang
+let samples = ["S1", "S2"]
+let updated = push(samples, "S3")
+println(updated)   # ["S1", "S2", "S3"]
+
+let final_sample = last(updated)
+println(final_sample)   # S3
+println(pop(updated))   # ["S1", "S2"]
+--- python
+samples = ["S1", "S2"]
+updated = samples + ["S3"]   # a new list, as BioLang's push returns; samples is unchanged
+print(updated)
+
+final_sample = updated[-1]
+print(final_sample)
+print(updated[:-1])   # BioLang's pop returns the list without its last item
+--- r
+samples <- c("S1", "S2")
+updated <- c(samples, "S3")
+print(updated)
+
+final_sample <- updated[length(updated)]
+print(final_sample)
+print(head(updated, -1))   # BioLang's pop returns the list without its last item
+=== collections-enumerate-find
+--- biolang
+enumerate(["A", "B", "C"])
+# [[0, "A"], [1, "B"], [2, "C"]]
+
+# Find position of first 'N' base
+let seq = split("ATCNGATCG", "")
+let n_pos = enumerate(seq) |> find(|pair| pair[1] == "N")
+println("N at position:", n_pos[0])   # N at position: 3
+--- python
+pairs = list(enumerate(["A", "B", "C"]))
+
+# Find position of first 'N' base
+seq = list("ATCNGATCG")
+n_pos = next(pair for pair in enumerate(seq) if pair[1] == "N")
+print("N at position:", n_pos[0])   # counted from 0, as in BioLang
+--- r
+items <- c("A", "B", "C")
+pairs <- Map(function(i, x) list(i, x), seq_along(items) - 1, items)   # from 0, as BioLang counts
+
+# Find position of first 'N' base
+seq <- strsplit("ATCNGATCG", "")[[1]]
+n_pos <- which(seq == "N")[1] - 1   # which() counts from 1; BioLang's enumerate counts from 0
+cat("N at position:", n_pos, "\n")
+=== collections-any-all-qc
+--- biolang
+any([10, 20, 30], |x| x > 25)    # true
+all([10, 20, 30], |x| x > 5)     # true
+all([10, 20, 30], |x| x > 15)    # false
+
+let quality_scores = [30, 28, 35, 22, 31]
+if all(quality_scores, |q| q >= 20) {
+  println("All reads pass QC")
+}
+--- python
+any(x > 25 for x in [10, 20, 30])
+all(x > 5 for x in [10, 20, 30])
+all(x > 15 for x in [10, 20, 30])
+
+quality_scores = [30, 28, 35, 22, 31]
+if all(q >= 20 for q in quality_scores):
+    print("All reads pass QC")
+--- r
+some_high <- any(c(10, 20, 30) > 25)
+all_above_5 <- all(c(10, 20, 30) > 5)
+all_above_15 <- all(c(10, 20, 30) > 15)
+
+quality_scores <- c(30, 28, 35, 22, 31)
+if (all(quality_scores >= 20)) {
+  cat("All reads pass QC\n")
+}
+

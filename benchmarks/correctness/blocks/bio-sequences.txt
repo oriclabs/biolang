@@ -1,0 +1,310 @@
+# Python and R beside the BioLang blocks of docs/bio/sequences.html.
+# Checked by run_blocks.py.
+
+@page docs/bio/sequences.html
+=== sequences-dna
+--- biolang
+# Create a DNA sequence
+let seq = dna"ATCGATCGATCG"
+
+# Length
+seq_len(seq)              # => 12
+
+# GC content as a fraction between 0.0 and 1.0, over the bases that are known.
+# N, the other ambiguity codes and gaps are left out; S (G or C) counts as GC.
+gc_content(seq)           # => 0.5
+gc_content(dna"GGNN")     # => 1.0
+# G and C over the full length, as a count of letters gives
+gc_content(dna"GGNN", {ambiguous: "count"})   # => 0.5
+
+# Reverse complement
+reverse_complement(seq)   # => dna"CGATCGATCGAT"
+
+# Complement (without reversing)
+complement(seq)           # => dna"TAGCTAGCTAGC"
+
+# Transcribe DNA to RNA (T → U)
+transcribe(seq)           # => rna"AUCGAUCGAUCG"
+
+# Base counts
+base_counts(seq)          # => {A: 3, T: 3, G: 3, C: 3, N: 0, GC: 0.5, total: 12}
+--- python
+from Bio.Seq import Seq
+from Bio.SeqUtils import gc_fraction
+
+# Create a DNA sequence
+seq = Seq("ATCGATCGATCG")
+
+# Length
+len(seq)                  # =>
+
+# GC content over the known bases: BioPython's default removes ambiguous ones.
+gc_fraction(seq)          # =>
+gc_fraction("GGNN")       # =>
+# G and C over the full length
+gc_fraction("GGNN", ambiguous="ignore")   # =>
+
+# Reverse complement
+seq.reverse_complement()  # =>
+
+# Complement (without reversing)
+seq.complement()          # =>
+
+# Transcribe DNA to RNA (T -> U)
+seq.transcribe()          # =>
+
+# Base counts, with the same summary fields
+{base: seq.count(base) for base in "ATGCN"} | {"GC": gc_fraction(seq), "total": len(seq)}   # =>
+--- r
+library(Biostrings)
+
+# Create a DNA sequence
+seq <- DNAString("ATCGATCGATCG")
+
+# Length
+length(seq)               # =>
+
+# GC content over the known bases
+as.numeric(letterFrequency(seq, "GC") / letterFrequency(seq, "ACGT"))   # =>
+ggnn <- DNAString("GGNN")
+as.numeric(letterFrequency(ggnn, "GC") / letterFrequency(ggnn, "ACGT"))  # =>
+# G and C over the full length
+as.numeric(letterFrequency(ggnn, "GC", as.prob = TRUE))   # =>
+
+# Reverse complement
+reverseComplement(seq)    # =>
+
+# Complement (without reversing)
+complement(seq)           # =>
+
+# Transcribe DNA to RNA (T -> U)
+RNAString(seq)            # =>
+
+# Base counts, with the same summary fields
+gc <- as.numeric(letterFrequency(seq, "GC", as.prob = TRUE))
+c(as.list(letterFrequency(seq, c("A", "T", "G", "C", "N"))), GC = gc, total = length(seq))   # =>
+=== sequences-subseq
+--- biolang
+let seq = dna"ATCGATCGATCG"
+
+subseq(seq, 0, 4)     # => dna"ATCG"
+subseq(seq, 4, 8)     # => dna"ATCG"
+--- python
+from Bio.Seq import Seq
+
+seq = Seq("ATCGATCGATCG")
+
+seq[0:4]     # =>
+seq[4:8]     # =>
+--- r
+library(Biostrings)
+
+seq <- DNAString("ATCGATCGATCG")
+
+# R positions start at 1 and include the end
+subseq(seq, start = 1, end = 4)     # =>
+subseq(seq, start = 5, end = 8)     # =>
+=== sequences-rna
+--- biolang
+# Create an RNA sequence
+let mrna = rna"AUGAAACUGUUGGUCUUU"
+
+# Translate to protein (standard genetic code)
+let prot = translate(mrna)        # => protein"MKLLVF"
+
+# RNA also supports reverse complement
+reverse_complement(mrna)       # => rna"AAAGACCAACAGUUUCAU"
+
+# Length and subsequence work identically to DNA
+seq_len(mrna)              # => 18
+subseq(mrna, 0, 3)        # => rna"AUG"
+--- python
+from Bio.Seq import Seq
+
+# Create an RNA sequence
+mrna = Seq("AUGAAACUGUUGGUCUUU")
+
+# Translate to protein (standard genetic code)
+prot = mrna.translate()
+
+# RNA also supports reverse complement
+mrna.reverse_complement_rna()  # =>
+
+# Length and subsequence work identically to DNA
+len(mrna)              # =>
+mrna[0:3]              # =>
+--- r
+library(Biostrings)
+
+# Create an RNA sequence
+mrna <- RNAString("AUGAAACUGUUGGUCUUU")
+
+# Translate to protein (standard genetic code)
+prot <- translate(mrna)
+
+# RNA also supports reverse complement
+reverseComplement(mrna)        # =>
+
+# Length and subsequence work identically to DNA
+length(mrna)                   # =>
+subseq(mrna, start = 1, end = 3)   # =>
+=== sequences-stop-codon
+--- biolang
+# Stop codon terminates translation
+translate(rna"AUGAAAUAAGGGUUU")   # => protein"MK"
+
+# Trailing bases after last complete codon are ignored
+translate(rna"AUGAAAC")           # => protein"MK"  (trailing C ignored)
+--- python
+from Bio.Seq import Seq
+
+# Stop codon terminates translation
+Seq("AUGAAAUAAGGGUUU").translate(to_stop=True)   # =>
+
+# Trailing bases after the last complete codon are left out
+Seq("AUGAAAC")[:6].translate()                   # =>
+--- r
+library(Biostrings)
+
+# Stop codon terminates translation
+sub("\\*.*", "", as.character(translate(RNAString("AUGAAAUAAGGGUUU"))))   # =>
+
+# Trailing bases after the last complete codon are left out
+translate(subseq(RNAString("AUGAAAC"), 1, 6))   # =>
+=== sequences-protein
+--- biolang
+# Create a protein sequence
+let prot = protein"MKTLVFGADRHWYCNQEIPS"
+
+# Length
+seq_len(prot)                 # => 20
+
+# Subsequence
+subseq(prot, 0, 5)           # => protein"MKTLV"
+
+# Convert to string
+prot |> str()           # => "MKTLVFGADRHWYCNQEIPS"
+--- python
+from Bio.Seq import Seq
+
+# Create a protein sequence
+prot = Seq("MKTLVFGADRHWYCNQEIPS")
+
+# Length
+len(prot)                 # =>
+
+# Subsequence
+prot[0:5]                 # =>
+
+# Convert to string
+str(prot)                 # =>
+--- r
+library(Biostrings)
+
+# Create a protein sequence
+prot <- AAString("MKTLVFGADRHWYCNQEIPS")
+
+# Length
+length(prot)              # =>
+
+# Subsequence
+subseq(prot, start = 1, end = 5)   # =>
+
+# Convert to string
+as.character(prot)        # =>
+=== sequences-pipeline
+--- biolang
+# DNA → RNA → Protein in one pipeline
+let gene = dna"ATGAAACTGTTGGTCTTT"
+
+let peptide = gene
+  |> transcribe()       # DNA → RNA
+  |> translate()        # RNA → Protein
+  # => protein"MKLLVF"
+
+# GC content check
+gc_content(gene) |> println()   # => 0.3333333333333333
+--- python
+from Bio.Seq import Seq
+from Bio.SeqUtils import gc_fraction
+
+# DNA -> RNA -> Protein
+gene = Seq("ATGAAACTGTTGGTCTTT")
+
+peptide = gene.transcribe().translate()
+
+# GC content check
+print(gc_fraction(gene))   # =>
+--- r
+library(Biostrings)
+
+# DNA -> RNA -> Protein
+gene <- DNAString("ATGAAACTGTTGGTCTTT")
+
+peptide <- translate(RNAString(gene))
+
+# GC content check
+print(as.numeric(letterFrequency(gene, "GC", as.prob = TRUE)))   # =>
+=== sequences-quality
+--- biolang
+# Quality literal (Phred+33 ASCII encoding)
+let q = qual"FFFFFFFF"
+
+# Quality analysis functions
+println("Mean Phred:", mean_phred(q))
+println("Min Phred:", min_phred(q))
+println("Error rate:", error_rate(q))
+
+# Quality-value overload: the scores up to the last one at Q20 or above
+let trimmed = trim_quality(q, 20)
+println("Trimmed:", trimmed)
+
+# FASTQ records include quality scores
+let reads = read_fastq("data/reads.fastq")
+for read in reads {
+  if mean_phred(read.quality) < 25 {
+    println("Low quality read:", read.id)
+  }
+}
+--- python
+from Bio import SeqIO
+
+# Phred+33 quality letters as scores
+q = [ord(c) - 33 for c in "FFFFFFFF"]
+
+print("Mean Phred:", sum(q) / len(q))
+print("Min Phred:", min(q))
+print("Error rate:", sum(10 ** (-s / 10) for s in q) / len(q))
+
+# The scores up to the last one at Q20 or above
+keep = max((i + 1 for i, s in enumerate(q) if s >= 20), default=0)
+trimmed = "FFFFFFFF"[:keep]
+print("Trimmed:", trimmed)
+
+# FASTQ records include quality scores
+for read in SeqIO.parse("data/reads.fastq", "fastq"):
+    scores = read.letter_annotations["phred_quality"]
+    if sum(scores) / len(scores) < 25:
+        print("Low quality read:", read.id)
+--- r
+library(Biostrings)
+
+# Phred+33 quality letters as scores
+q <- as.integer(PhredQuality("FFFFFFFF"))
+
+cat("Mean Phred:", sprintf("%.1f", mean(q)), "\n")
+cat("Min Phred:", min(q), "\n")
+cat("Error rate:", format(mean(10^(-q / 10)), digits = 17), "\n")
+
+# The scores up to the last one at Q20 or above
+keep <- max(c(0, which(q >= 20)))
+trimmed <- substr("FFFFFFFF", 1, keep)
+cat("Trimmed:", trimmed, "\n")
+
+# FASTQ records include quality scores
+reads <- readQualityScaledDNAStringSet("data/reads.fastq")
+scores <- as(quality(reads), "IntegerList")
+for (i in seq_along(reads)) {
+  if (mean(scores[[i]]) < 25) cat("Low quality read:", sub(" .*", "", names(reads)[i]), "\n")
+}
+

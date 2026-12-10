@@ -363,6 +363,7 @@ impl Lexer {
                     && matches!(self.tokens[j].kind, TokenKind::PipeOp | TokenKind::TapPipe)
                 {
                     // Remove all newlines from i..j
+                    self.tokens[j].starts_line = true;
                     self.tokens.drain(i..j);
                     continue; // re-check at same index
                 }

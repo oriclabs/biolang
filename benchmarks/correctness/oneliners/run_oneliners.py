@@ -31,11 +31,18 @@ import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
+from site_data import files_in, python_fetch, r_fetch  # noqa: E402
 CASES = os.path.join(HERE, "cases.tsv")
 
-PY_PREAMBLE = '''import json, math, statistics
+PY_PREAMBLE = '''import io, json, math, statistics
+from Bio import SeqIO
 from Bio.Seq import Seq
-from Bio.SeqUtils import gc_fraction
+from Bio.SeqUtils import GC_skew, gc_fraction, nt_search
+from Bio.SeqUtils import MeltingTemp as mt
+from Bio import motifs
+from Bio.Align import PairwiseAligner
+from scipy import stats
 
 
 def levenshtein(a, b):
@@ -57,6 +64,7 @@ def levenshtein(a, b):
 '''
 
 R_PREAMBLE = """suppressPackageStartupMessages(library(Biostrings))
+suppressPackageStartupMessages(library(GenomicRanges))
 suppressPackageStartupMessages(library(jsonlite))
 """
 
@@ -99,7 +107,7 @@ def gen_biolang(cases: list[dict]) -> str:
 
 
 def gen_python(cases: list[dict]) -> str:
-    out = [PY_PREAMBLE]
+    out = [PY_PREAMBLE, python_fetch(files_in(*(c["python"] for c in cases)))]
     for c in cases:
         out.append("try:")
         out.append(f"    print('<<' + {json.dumps(c['name'])}); print(json.dumps({c['python']})); print('>>')")
@@ -109,7 +117,7 @@ def gen_python(cases: list[dict]) -> str:
 
 
 def gen_r(cases: list[dict]) -> str:
-    out = [R_PREAMBLE]
+    out = [R_PREAMBLE, r_fetch(files_in(*(c.get("r") or "" for c in cases)))]
     for c in cases:
         expr = (c.get("r") or "").strip()
         if not expr:
@@ -229,6 +237,9 @@ def main() -> int:
     ap.add_argument("--sdk", default="",
                     help="comma-separated SDKs to run the cases through as well: python, r")
     ap.add_argument("--verbose", action="store_true")
+    ap.add_argument("--data-from", metavar="DIR",
+                    help="put these files in data/ first instead of downloading them "
+                         "(a website checkout's books/data, before it is deployed)")
     args = ap.parse_args()
     # Each case runs in a temporary folder, so a program given as a path
     # (target/debug/bl) has to be made absolute; a bare name is found on PATH.
@@ -247,9 +258,17 @@ def main() -> int:
         ap.error("--sdk r needs Rscript")
 
     tmp = tempfile.mkdtemp(prefix="bl-oneliners-")
+    # Cases that read files name them as data/<file>, as the guides do. The
+    # Python and R scripts start by downloading them from biolang.dev, the code
+    # the site shows, and each runs in its own empty folder so that download
+    # really happens. BioLang and the packages then read Python's copy.
+    r_tmp = tempfile.mkdtemp(prefix="bl-oneliners-r-")
+    if args.data_from:
+        for folder in (tmp, r_tmp):
+            shutil.copytree(args.data_from, os.path.join(folder, "data"))
     bl_file = os.path.join(tmp, "cases.bl")
     py_file = os.path.join(tmp, "cases.py")
-    r_file = os.path.join(tmp, "cases.R")
+    r_file = os.path.join(r_tmp, "cases.R")
     with open(bl_file, "w", encoding="utf-8", newline="\n") as h:
         h.write(gen_biolang(cases))
     with open(py_file, "w", encoding="utf-8", newline="\n") as h:
@@ -257,9 +276,9 @@ def main() -> int:
     with open(r_file, "w", encoding="utf-8", newline="\n") as h:
         h.write(gen_r(cases))
 
-    bl = run([args.bl, "run", bl_file], tmp)
     py = run([args.python, py_file], tmp)
-    r = run([args.rscript, r_file], tmp) if has_r else {"values": {}, "stderr": "", "code": 0}
+    r = run([args.rscript, r_file], r_tmp) if has_r else {"values": {}, "stderr": "", "code": 0}
+    bl = run([args.bl, "run", bl_file], tmp)
     sdk_runs = {}
     if "python" in sdks:
         path = os.path.join(tmp, "cases_sdk.py")
@@ -314,7 +333,16 @@ def main() -> int:
         row = {"name": name, "category": c.get("category", ""),
                "biolang": b, "python": p,
                "r": r["values"].get(name) if rv and has_r else None,
-               "vs_python": verdict_py, "vs_r": verdict_r}
+               "vs_python": verdict_py, "vs_r": verdict_r,
+               # The code these verdicts are for. The site shows a case's
+               # Python and R only while this still matches cases.tsv, so an
+               # edited row is not shown under an older row's verdict.
+               "code": {"biolang": c["biolang"], "python": c["python"], "r": rv}}
+        # The download lines the site puts above a pane that reads files: the
+        # same code the scripts above began with.
+        fetch = {"python": python_fetch(files_in(c["python"])), "r": r_fetch(files_in(rv))}
+        if any(fetch.values()):
+            row["fetch"] = fetch
 
         # Through an SDK: the Python package against the Python reference,
         # the R package against the R reference.

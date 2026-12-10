@@ -1,0 +1,169 @@
+# Python and R beside the BioLang blocks of docs/builtins/core.html.
+# Checked by run_blocks.py.
+
+@page docs/builtins/core.html
+=== core-println
+--- biolang
+println("Hello, BioLang!")           # Hello, BioLang!
+println("Reads:", 1_000_000)          # Reads: 1000000
+println([1, 2, 3])                    # [1, 2, 3]
+--- python
+print("Hello, BioLang!")
+print("Reads:", 1_000_000)
+print([1, 2, 3])
+--- r
+print("Hello, BioLang!")
+cat("Reads:", 1000000L, "\n")   # an integer, so cat() does not write 1e+06
+print(c(1, 2, 3))
+=== core-abs
+--- biolang
+abs(-42)      # 42
+abs(3.14)     # 3.14
+abs(-2.5)     # 2.5
+
+# Common use: fold-change magnitude
+let fc = -3.2
+println("Magnitude:", abs(fc))   # Magnitude: 3.2
+--- python
+abs(-42)
+abs(3.14)
+abs(-2.5)
+
+# Common use: fold-change magnitude
+fc = -3.2
+print("Magnitude:", abs(fc))
+--- r
+int_abs <- abs(-42)
+pos_abs <- abs(3.14)
+neg_abs <- abs(-2.5)
+
+# Common use: fold-change magnitude
+fc <- -3.2
+cat("Magnitude:", abs(fc), "\n")
+=== core-min
+--- biolang
+min(3, 7)              # 3
+min([28, 15, 42, 3])   # 3
+
+let quality_scores = [30, 28, 35, 22, 31]
+println("Min Q:", min(quality_scores))   # Min Q: 22
+--- python
+min(3, 7)
+min([28, 15, 42, 3])
+
+quality_scores = [30, 28, 35, 22, 31]
+print("Min Q:", min(quality_scores))
+--- r
+smaller <- min(3, 7)
+lowest <- min(c(28, 15, 42, 3))
+
+quality_scores <- c(30, 28, 35, 22, 31)
+cat("Min Q:", min(quality_scores), "\n")
+=== core-max
+--- biolang
+max(3, 7)              # 7
+max([28, 15, 42, 3])   # 42
+
+let coverage = [12, 45, 89, 102, 67]
+println("Peak coverage:", max(coverage))   # Peak coverage: 102
+--- python
+max(3, 7)
+max([28, 15, 42, 3])
+
+coverage = [12, 45, 89, 102, 67]
+print("Peak coverage:", max(coverage))
+--- r
+larger <- max(3, 7)
+highest <- max(c(28, 15, 42, 3))
+
+coverage <- c(12, 45, 89, 102, 67)
+cat("Peak coverage:", max(coverage), "\n")
+=== core-is-nil
+--- biolang
+is_nil(nil)      # true
+is_nil(0)        # false
+is_nil("")       # false
+is_nil(false)    # false
+
+let result = find([1, 2, 3], |x| x > 10)
+if is_nil(result) {
+  println("Not found")
+}
+--- python
+None is None
+0 is None
+"" is None
+False is None
+
+result = next((x for x in [1, 2, 3] if x > 10), None)
+if result is None:
+    print("Not found")
+--- r
+nil_null <- is.null(NULL)
+zero_null <- is.null(0)
+empty_null <- is.null("")
+false_null <- is.null(FALSE)
+
+result <- Find(function(x) x > 10, c(1, 2, 3))   # NULL when nothing matches
+if (is.null(result)) {
+  cat("Not found\n")
+}
+=== core-tap
+--- biolang
+# Debug a pipeline without breaking the chain
+let reads = [
+  {seq: dna"ATCG", quality: "IIII"},
+  {seq: dna"GGCC", quality: "!!!!"}
+]
+reads
+  |> filter(|r| mean_phred(r.quality) > 20)
+  |> tap(|x| println("After filter:", len(x), "reads"))
+  |> map(|r| r.seq)
+  |> tap(|x| println("Sequences:", len(x)))
+
+# Inspect intermediate value
+let data = table({val: [1, 2, 3]})
+let result = data
+  |> tap(|d| println("Input rows:", nrow(d)))
+  |> mutate("score", |r| r.val * 2)
+--- python
+from Bio.Seq import Seq
+
+reads = [
+    {"seq": Seq("ATCG"), "quality": "IIII"},
+    {"seq": Seq("GGCC"), "quality": "!!!!"},
+]
+
+
+def mean_phred(quality):
+    return sum(ord(c) - 33 for c in quality) / len(quality)   # Phred+33 letters
+
+
+passed = [r for r in reads if mean_phred(r["quality"]) > 20]
+print("After filter:", len(passed), "reads")
+seqs = [r["seq"] for r in passed]
+print("Sequences:", len(seqs))
+
+# Inspect intermediate value
+data = {"val": [1, 2, 3]}
+print("Input rows:", len(data["val"]))
+data["score"] = [v * 2 for v in data["val"]]
+--- r
+suppressPackageStartupMessages(library(Biostrings))
+
+reads <- list(
+  list(seq = DNAString("ATCG"), quality = PhredQuality("IIII")),
+  list(seq = DNAString("GGCC"), quality = PhredQuality("!!!!"))
+)
+mean_phred <- function(q) mean(as.integer(q))   # Phred+33 letters to scores
+
+passed <- Filter(function(r) mean_phred(r$quality) > 20, reads)
+cat("After filter:", length(passed), "reads\n")
+seqs <- lapply(passed, function(r) r$seq)
+cat("Sequences:", length(seqs), "\n")
+
+# Inspect intermediate value
+data <- data.frame(val = c(1, 2, 3))
+cat("Input rows:", nrow(data), "\n")
+data$score <- data$val * 2
+

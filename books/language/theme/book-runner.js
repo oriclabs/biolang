@@ -27,10 +27,7 @@
       var fetchUrl = url;
       var isRelative = !/^https?:\/\//.test(url) && !/^\//.test(url);
 
-      // Try locations in order: page-relative, then shared /books/data/
-      var tryPaths = isRelative
-        ? [_bookBasePath + url, "/books/data/" + url.replace(/^data\//, "")]
-        : [fetchUrl];
+      var tryPaths = isRelative ? candidateUrls(url) : [fetchUrl];
 
       for (var pi = 0; pi < tryPaths.length; pi++) {
         try {
@@ -48,6 +45,79 @@
       return "ERROR:404 File not found (" + url + ")";
     }
   };
+
+  // Where a relative path is looked for, in order: beside the page; the
+  // shared /books/data/ (less a leading data/), where the repository's
+  // examples/sample-data/ is mirrored under the same path; and a folder named
+  // after the page, where a book publishes the files one page's examples
+  // read (the practical book's day-15/data/, written by that day's init.bl).
+  var _pageFolder = (function() {
+    var name = window.location.pathname.split("/").pop().replace(/\.html$/, "");
+    return name ? _bookBasePath + name + "/" : null;
+  })();
+
+  function candidateUrls(url) {
+    var urls = [_bookBasePath + url, "/books/data/" + url.replace(/^data\//, "")];
+    if (_pageFolder) urls.push(_pageFolder + url);
+    return urls;
+  }
+
+  // ── Files a block reads that the site does not host ──
+  //
+  // Many examples read the reader's own data (a genome, a BAM, a cohort VCF).
+  // Running one here could only end in "file not found", so its button says
+  // so before anyone presses it. A block that reads a missing file on
+  // purpose, to show error handling, keeps its button.
+  var DATA_PATH = /"([^"\s{}]+\.(?:csv|tsv|txt|fa|fasta|fna|faa|fq|fastq|vcf|bed|bedgraph|gff|gff3|gtf|json|gmt|mtx|h5|h5ad|zarr|gz|bgz|xlsx|parquet|tab|pzfx|nwk|newick|pdb|aln|sto|bw|bigwig))"/gi;
+  var hosted = {};
+
+  function readPaths(text) {
+    if (/\b(try|catch|file_exists|is_file)\b/.test(text)) return [];
+    var paths = [];
+    text.split("\n").forEach(function(line) {
+      if (/\bwrite_[a-z_]+\s*\(/.test(line)) return;
+      var m;
+      DATA_PATH.lastIndex = 0;
+      while ((m = DATA_PATH.exec(line))) {
+        if (!/^https?:\/\//.test(m[1]) && paths.indexOf(m[1]) < 0) paths.push(m[1]);
+      }
+    });
+    return paths;
+  }
+
+  function isHosted(path) {
+    if (!hosted[path]) {
+      var urls = /^\//.test(path) ? [path] : candidateUrls(path);
+      hosted[path] = urls.reduce(function(found, url) {
+        return found.then(function(yes) {
+          if (yes) return true;
+          return fetch(url, { method: "HEAD" }).then(function(res) {
+            // A missing file can come back as the site's HTML 404 page.
+            var type = res.headers.get("content-type") || "";
+            return res.ok && type.indexOf("text/html") < 0;
+          }, function() { return false; });
+        });
+      }, Promise.resolve(false));
+    }
+    return hosted[path];
+  }
+
+  function markNeedsFiles(entry, bar, missing) {
+    entry.cliRequired = true;
+    var btn = bar.querySelector(".bl-run-btn");
+    var runAll = bar.querySelector(".bl-run-all-btn");
+    var status = bar.querySelector(".bl-run-status");
+    if (runAll) runAll.remove();
+    btn.disabled = true;
+    btn.textContent = "\u25B6 Needs your files";
+    btn.title = "This example reads files that this site does not host. Run it with: bl run";
+    btn.style.background = "#475569";
+    btn.style.color = "#94a3b8";
+    btn.style.cursor = "not-allowed";
+    btn.style.opacity = "0.7";
+    btn.onmouseenter = btn.onmouseleave = null;
+    status.textContent = "Reads " + missing.join(", ") + ", not hosted here \u2014 run with bl run on your own copy";
+  }
 
   // WASM module state
   var wasm = null;
@@ -532,6 +602,14 @@
       if (bar && bar.className === "bl-run-bar") {
         var badgeEl = bar.querySelector(".bl-block-num");
         allBlocks[currentIdx].badge = badgeEl;
+        var entry = allBlocks[currentIdx];
+        var paths = cliReq ? [] : readPaths(text);
+        if (paths.length) {
+          Promise.all(paths.map(isHosted)).then(function(found) {
+            var missing = paths.filter(function(_, i) { return !found[i]; });
+            if (missing.length) markNeedsFiles(entry, bar, missing);
+          });
+        }
       }
     });
 

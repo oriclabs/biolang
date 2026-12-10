@@ -8585,7 +8585,7 @@
     },
     {
       "name": "index_of",
-      "signature": "index_of(str, sub) → Int (-1 if not found)",
+      "signature": "index_of(str, sub) or index_of(list, item) → Int (-1 if not found)",
       "category": "string",
       "summary": "BioLang string builtin.",
       "parameters": [
@@ -12820,7 +12820,7 @@
       "name": "odds_ratio",
       "signature": "odds_ratio(a, b, c, d, conf_level?) → Record",
       "category": "stats",
-      "summary": "Odds ratio of a 2x2 table with a Wald interval and Fisher's exact p-value. a and b are exposed with and without the outcome; c and d the unexposed.",
+      "summary": "Odds ratio of a 2x2 table with a Wald interval and a Wald test p-value on the log odds ratio; fisher_exact gives Fisher's exact test. a and b are exposed with and without the outcome; c and d the unexposed.",
       "parameters": [
         "a",
         "b",

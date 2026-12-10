@@ -446,7 +446,7 @@ fn generate_bl_from_nf(rec: &RecordMap) -> Result<String> {
             keys.sort();
             for key in keys {
                 let val = &params[key];
-                out.push_str(&format!("{} = {}\n", key, value_to_bl_literal(val)));
+                out.push_str(&format!("let {} = {}\n", key, value_to_bl_literal(val)));
             }
             out.push('\n');
         }
@@ -465,7 +465,11 @@ fn generate_bl_from_nf(rec: &RecordMap) -> Result<String> {
     };
 
     if !processes.is_empty() {
-        out.push_str("pipeline {\n");
+        let pipeline_name = match rec.get("name") {
+            Some(Value::Str(s)) if !s.is_empty() => to_snake_case(s),
+            _ => "nextflow_pipeline".to_string(),
+        };
+        out.push_str(&format!("pipeline {pipeline_name} {{\n"));
 
         for proc_val in processes.iter() {
             if let Value::Record(proc) = proc_val {
@@ -475,19 +479,23 @@ fn generate_bl_from_nf(rec: &RecordMap) -> Result<String> {
                 };
                 let snake = to_snake_case(&name);
 
-                out.push_str(&format!("  stage {} {{\n", snake));
+                out.push_str(&format!("  stage {} -> {{\n", snake));
 
                 // Container
                 if let Some(Value::Str(img)) = proc.get("container") {
-                    out.push_str(&format!("    container: \"{}\"\n", img));
+                    out.push_str(&format!("    container: {},\n", quote_bl(img)));
                 }
 
                 // Resources
                 if let Some(Value::Str(cpus)) = proc.get("cpus") {
-                    out.push_str(&format!("    cpus: {}\n", cpus));
+                    let cpus = match cpus.trim().parse::<i64>() {
+                        Ok(n) => n.to_string(),
+                        Err(_) => quote_bl(cpus),
+                    };
+                    out.push_str(&format!("    cpus: {},\n", cpus));
                 }
                 if let Some(Value::Str(mem)) = proc.get("memory") {
-                    out.push_str(&format!("    memory: \"{}\"\n", mem));
+                    out.push_str(&format!("    memory: {},\n", quote_bl(mem)));
                 }
 
                 // Inputs
@@ -497,12 +505,12 @@ fn generate_bl_from_nf(rec: &RecordMap) -> Result<String> {
                         let strs: Vec<String> = inputs
                             .iter()
                             .filter_map(|v| match v {
-                                Value::Str(s) => Some(format!("\"{}\"", s)),
+                                Value::Str(s) => Some(quote_bl(s)),
                                 _ => None,
                             })
                             .collect();
                         out.push_str(&strs.join(", "));
-                        out.push_str("]\n");
+                        out.push_str("],\n");
                     }
                 }
 
@@ -513,19 +521,19 @@ fn generate_bl_from_nf(rec: &RecordMap) -> Result<String> {
                         let strs: Vec<String> = outputs
                             .iter()
                             .filter_map(|v| match v {
-                                Value::Str(s) => Some(format!("\"{}\"", s)),
+                                Value::Str(s) => Some(quote_bl(s)),
                                 _ => None,
                             })
                             .collect();
                         out.push_str(&strs.join(", "));
-                        out.push_str("]\n");
+                        out.push_str("],\n");
                     }
                 }
 
                 // Script as a run block
                 if let Some(Value::Str(script)) = proc.get("script") {
                     out.push_str(&format!(
-                        "    run: \"{}\"\n",
+                        "    run: \"{}\",\n",
                         script
                             .replace('\\', "\\\\")
                             .replace('"', "\\\"")
@@ -589,7 +597,7 @@ fn generate_bl_from_galaxy(rec: &RecordMap) -> Result<String> {
             keys.sort();
             for key in keys {
                 let val = &params[key];
-                out.push_str(&format!("{} = {}\n", key, value_to_bl_literal(val)));
+                out.push_str(&format!("let {} = {}\n", key, value_to_bl_literal(val)));
             }
             out.push('\n');
         }
@@ -601,7 +609,7 @@ fn generate_bl_from_galaxy(rec: &RecordMap) -> Result<String> {
     };
 
     if !steps.is_empty() {
-        out.push_str("pipeline {\n");
+        out.push_str(&format!("pipeline {} {{\n", to_snake_case(&wf_name)));
 
         for step_val in steps.iter() {
             if let Value::Record(step) = step_val {
@@ -614,10 +622,10 @@ fn generate_bl_from_galaxy(rec: &RecordMap) -> Result<String> {
                     _ => None,
                 };
 
-                out.push_str(&format!("  stage {} {{\n", name));
+                out.push_str(&format!("  stage {} -> {{\n", name));
 
                 if let Some(tid) = &tool_id {
-                    out.push_str(&format!("    tool: \"{}\"\n", tid));
+                    out.push_str(&format!("    tool: {},\n", quote_bl(tid)));
                 }
 
                 // Inputs
@@ -627,12 +635,12 @@ fn generate_bl_from_galaxy(rec: &RecordMap) -> Result<String> {
                         let strs: Vec<String> = inputs
                             .iter()
                             .filter_map(|v| match v {
-                                Value::Str(s) => Some(format!("\"{}\"", s)),
+                                Value::Str(s) => Some(quote_bl(s)),
                                 _ => None,
                             })
                             .collect();
                         out.push_str(&strs.join(", "));
-                        out.push_str("]\n");
+                        out.push_str("],\n");
                     }
                 }
 
@@ -643,12 +651,12 @@ fn generate_bl_from_galaxy(rec: &RecordMap) -> Result<String> {
                         let strs: Vec<String> = outputs
                             .iter()
                             .filter_map(|v| match v {
-                                Value::Str(s) => Some(format!("\"{}\"", s)),
+                                Value::Str(s) => Some(quote_bl(s)),
                                 _ => None,
                             })
                             .collect();
                         out.push_str(&strs.join(", "));
-                        out.push_str("]\n");
+                        out.push_str("],\n");
                     }
                 }
 
@@ -659,7 +667,11 @@ fn generate_bl_from_galaxy(rec: &RecordMap) -> Result<String> {
                         keys.sort();
                         for key in keys {
                             let val = &tool_params[key];
-                            out.push_str(&format!("    {}: {}\n", key, value_to_bl_literal(val)));
+                            out.push_str(&format!(
+                                "    {}: {},\n",
+                                quote_bl(key),
+                                value_to_bl_literal(val)
+                            ));
                         }
                     }
                 }
@@ -678,9 +690,19 @@ fn generate_bl_from_galaxy(rec: &RecordMap) -> Result<String> {
 // Codegen helpers
 // ---------------------------------------------------------------------------
 
+/// `s` as a BioLang string literal.
+fn quote_bl(s: &str) -> String {
+    format!(
+        "\"{}\"",
+        s.replace('\\', "\\\\")
+            .replace('"', "\\\"")
+            .replace('\n', "\\n")
+    )
+}
+
 fn value_to_bl_literal(val: &Value) -> String {
     match val {
-        Value::Str(s) => format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\"")),
+        Value::Str(s) => quote_bl(s),
         Value::Int(n) => n.to_string(),
         Value::Float(f) => format!("{f}"),
         Value::Bool(b) => b.to_string(),
@@ -725,7 +747,22 @@ fn to_snake_case(s: &str) -> String {
             result.push(ch);
         }
     }
-    result
+    // A name in generated code: anything else (a dot, a bracket) becomes an
+    // underscore, and a leading digit gets one in front.
+    let mut name: String = result
+        .chars()
+        .map(|c| {
+            if c.is_alphanumeric() || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    if name.is_empty() || name.starts_with(|c: char| c.is_ascii_digit()) {
+        name.insert(0, '_');
+    }
+    name
 }
 
 // ---------------------------------------------------------------------------
@@ -736,6 +773,34 @@ fn to_snake_case(s: &str) -> String {
 mod tests {
     use super::*;
     use std::io::Write;
+
+    /// Generated code must be BioLang that parses.
+    fn assert_parses(code: &str) {
+        let tokens = bl_lexer::Lexer::new(code).tokenize().unwrap();
+        let result = bl_parser::Parser::new(tokens).parse().unwrap();
+        assert!(result.errors.is_empty(), "{:?}\n{code}", result.errors);
+    }
+
+    #[test]
+    fn generated_strings_are_escaped() {
+        let mut proc = RecordMap::new();
+        proc.insert("name".into(), Value::Str("TRIM".into()));
+        proc.insert(
+            "outputs".into(),
+            Value::List(vec![Value::Str("path(\"*.trim.fq.gz\")".into())].into()),
+        );
+        let mut rec = RecordMap::new();
+        rec.insert(
+            "processes".into(),
+            Value::List(vec![Value::Record(proc.into())].into()),
+        );
+        let bl = generate_bl_from_nf(&rec).unwrap();
+        assert!(
+            bl.contains(r#"outputs: ["path(\"*.trim.fq.gz\")"],"#),
+            "{bl}"
+        );
+        assert_parses(&bl);
+    }
 
     fn write_temp_nf(content: &str) -> tempfile::NamedTempFile {
         let mut f = tempfile::NamedTempFile::with_suffix(".nf").unwrap();
@@ -1079,12 +1144,13 @@ workflow {
         };
         let bl = generate_bl_from_nf(rec).unwrap();
         assert!(bl.contains("# Generated from Nextflow pipeline"));
-        assert!(bl.contains("reads = \"data/*.fastq.gz\""));
-        assert!(bl.contains("genome = \"GRCh38\""));
-        assert!(bl.contains("pipeline {"));
-        assert!(bl.contains("stage fastqc"));
-        assert!(bl.contains("container: \"quay.io/biocontainers/fastqc:0.12.1\""));
-        assert!(bl.contains("cpus: 2"));
+        assert!(bl.contains("let reads = \"data/*.fastq.gz\""));
+        assert!(bl.contains("let genome = \"GRCh38\""));
+        assert!(bl.contains("pipeline nextflow_pipeline {"));
+        assert!(bl.contains("stage fastqc -> {"));
+        assert!(bl.contains("container: \"quay.io/biocontainers/fastqc:0.12.1\","));
+        assert!(bl.contains("cpus: 2,"));
+        assert_parses(&bl);
     }
 
     #[test]
@@ -1189,14 +1255,18 @@ workflow {
         let bl = generate_bl_from_galaxy(&wf).unwrap();
         assert!(bl.contains("# Generated from Galaxy workflow: RNA-seq Analysis"));
         assert!(bl.contains("# Basic RNA-seq pipeline"));
-        assert!(bl.contains("pipeline {"));
+        assert!(
+            bl.contains("pipeline rna_seq_analysis {") || bl.contains("pipeline rna-seq"),
+            "{bl}"
+        );
+        assert_parses(&bl);
         assert!(
             bl.contains("stage fast_qc") || bl.contains("stage fastqc"),
             "expected stage name, got:\n{}",
             bl
         );
         assert!(bl.contains("stage hisat2"));
-        assert!(bl.contains("tool: \"toolshed.g2.bx.psu.edu/repos/devteam/fastqc/fastqc/0.74\""));
+        assert!(bl.contains("tool: \"toolshed.g2.bx.psu.edu/repos/devteam/fastqc/fastqc/0.74\","));
     }
 
     #[test]

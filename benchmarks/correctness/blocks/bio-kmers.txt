@@ -1,0 +1,115 @@
+# Python and R beside the BioLang blocks of docs/bio/kmers.html.
+# Checked by run_blocks.py.
+
+@page docs/bio/kmers.html
+=== kmers-minimizers
+--- biolang
+let seq = dna"ATCGATCGATCGATCGATCGATCG"
+
+# Extract minimizers: minimizers(seq, k, window)
+let mins = minimizers(seq, 7, 11)
+# Returns a list of { kmer, pos } records
+
+mins |> each(|m| println(m.pos, m.kmer))
+
+# Minimizer density (minimizers per base)
+let density = float(len(mins)) / float(seq_len(seq))
+println("Minimizer density:", density)
+--- python
+from Bio.Seq import reverse_complement
+
+seq = "ATCGATCGATCGATCGATCGATCG"
+
+# Minimizers: in each window of 11 consecutive 7-mers, the smallest canonical
+# k-mer (the k-mer or its reverse complement, whichever sorts first); the first
+# one wins a tie, and a position is listed once while it stays the minimum.
+k, w = 7, 11
+canon = [min(seq[i:i + k], reverse_complement(seq[i:i + k])) for i in range(len(seq) - k + 1)]
+mins = []
+for start in range(len(canon) - w + 1):
+    window = canon[start:start + w]
+    pos = start + window.index(min(window))
+    if not mins or mins[-1][0] != pos:
+        mins.append((pos, canon[pos]))
+
+# BioLang shows a k-mer as Kmer(...)
+for pos, kmer in mins:
+    print(pos, f"Kmer({kmer})")
+
+# Minimizer density (minimizers per base)
+density = len(mins) / len(seq)
+print("Minimizer density:", density)
+--- r
+library(Biostrings)
+
+seq <- DNAString("ATCGATCGATCGATCGATCGATCG")
+
+# Minimizers: in each window of 11 consecutive 7-mers, the smallest canonical
+# k-mer (the k-mer or its reverse complement, whichever sorts first); the first
+# one wins a tie, and a position is listed once while it stays the minimum.
+k <- 7
+w <- 11
+kmers <- as.character(Views(seq, start = 1:(length(seq) - k + 1), width = k))
+rc <- as.character(reverseComplement(DNAStringSet(kmers)))
+canon <- ifelse(kmers <= rc, kmers, rc)
+pos <- integer(0)
+for (s in 1:(length(canon) - w + 1)) {
+  window <- canon[s:(s + w - 1)]
+  p <- s + match(min(window), window) - 1
+  if (length(pos) == 0 || pos[length(pos)] != p) pos <- c(pos, p)
+}
+
+# BioLang shows a k-mer as Kmer(...); positions here start at 0 like BioLang's
+for (p in pos) cat(p - 1, sprintf("Kmer(%s)", canon[p]), "\n")
+
+# Minimizer density (minimizers per base)
+density <- length(pos) / length(seq)
+cat("Minimizer density:", format(density, digits = 17), "\n")
+=== kmers-count-all
+--- biolang
+println(len(kmers(dna"ACGTACGT", 3)))
+--- python
+seq = "ACGTACGT"
+print(len([seq[i:i + 3] for i in range(len(seq) - 3 + 1)]))
+--- r
+library(Biostrings)
+
+seq <- DNAString("ACGTACGT")
+print(length(Views(seq, start = 1:(length(seq) - 3 + 1), width = 3)))
+=== kmers-distinct
+--- biolang
+println(kmer_distinct(dna"AAAAAA", 3))
+--- python
+from Bio.Seq import reverse_complement
+
+# Distinct canonical 3-mers: a k-mer and its reverse complement count as one
+seq = "AAAAAA"
+print(len({min(seq[i:i + 3], reverse_complement(seq[i:i + 3])) for i in range(len(seq) - 3 + 1)}))
+--- r
+library(Biostrings)
+
+# Distinct canonical 3-mers: a k-mer and its reverse complement count as one
+freq <- oligonucleotideFrequency(DNAString("AAAAAA"), 3)
+seen <- names(freq)[freq > 0]
+rc <- as.character(reverseComplement(DNAStringSet(seen)))
+print(length(unique(ifelse(seen <= rc, seen, rc))))
+=== kmers-canonical-count
+--- biolang
+println(kmer_count(dna"ACGTTGCA", 2) |> filter(|r| r.kmer == "AC") |> col("count") |> first())
+--- python
+from collections import Counter
+from Bio.Seq import reverse_complement
+
+# Canonical 2-mer counts: AC and its reverse complement GT count together
+seq = "ACGTTGCA"
+counts = Counter(min(seq[i:i + 2], reverse_complement(seq[i:i + 2])) for i in range(len(seq) - 2 + 1))
+print(counts["AC"])
+--- r
+library(Biostrings)
+
+# Canonical 2-mer counts: AC and its reverse complement GT count together
+freq <- oligonucleotideFrequency(DNAString("ACGTTGCA"), 2)
+rc <- as.character(reverseComplement(DNAStringSet(names(freq))))
+canonical <- tapply(freq, ifelse(names(freq) <= rc, names(freq), rc), sum)
+print(canonical[["AC"]])
+

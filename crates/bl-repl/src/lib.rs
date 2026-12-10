@@ -2346,7 +2346,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("tukey_hsd", "Tukey-Kramer all-pairs comparison using the studentized-range distribution and simultaneous family-wise confidence intervals."),
     ("pairwise_ttest", "Explicit pairwise t-tests. Defaults to Welch tests with Holm correction; options select variance and adjustment."),
     ("cor", "Pearson correlation. Undefined when either input is constant, and NaN is returned; stats_relationship reports the same case as absent."),
-    ("odds_ratio", "Odds ratio of a 2x2 table with a Wald interval and Fisher's exact p-value. a and b are exposed with and without the outcome; c and d the unexposed."),
+    ("odds_ratio", "Odds ratio of a 2x2 table with a Wald interval and a Wald test p-value on the log odds ratio; fisher_exact gives Fisher's exact test. a and b are exposed with and without the outcome; c and d the unexposed."),
     ("risk_ratio", "Risk ratio (relative risk) of a 2x2 cohort table with its interval. a and b are exposed with and without the outcome; c and d the unexposed."),
     ("attributable_risk", "Risk difference between exposed and unexposed, with the attributable fractions and number needed to treat or harm."),
     ("mantel_haenszel", "Odds ratio pooled over strata, each a [a, b, c, d] table, with the Cochran-Mantel-Haenszel test and Woolf's test that the strata agree."),
@@ -3627,7 +3627,7 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
     ("char_at", "char_at(str, index) → Str|Nil", "string"),
     (
         "index_of",
-        "index_of(str, sub) → Int (-1 if not found)",
+        "index_of(str, sub) or index_of(list, item) → Int (-1 if not found)",
         "string",
     ),
     ("str_repeat", "str_repeat(str, n) → Str", "string"),

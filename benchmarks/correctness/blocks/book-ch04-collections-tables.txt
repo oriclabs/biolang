@@ -1,0 +1,204 @@
+# Python and R beside the BioLang blocks of the language book's chapter 4,
+# Collections and Tables. Checked by run_blocks.py.
+
+@page books/language/src/ch04-collections-tables.md
+=== book-collections-lists
+--- biolang
+let genes = ["BRCA1", "TP53", "EGFR", "KRAS", "BRAF"]
+
+println(genes[0])        # => "BRCA1"
+println(genes[-1])       # => "BRAF"
+println(len(genes))      # => 5
+
+# Concatenation
+let more = genes ++ ["PIK3CA", "PTEN"]
+
+# Spread: the items of another List, a Set or a Range, in place
+let panel = ["MYC", ...genes, "ATM"]
+let first_five = [...0..5]   # => [0, 1, 2, 3, 4]
+
+# Nested lists (e.g., paired-end read pairs)
+let pairs = [
+  ["sample1_R1.fq.gz", "sample1_R2.fq.gz"],
+  ["sample2_R1.fq.gz", "sample2_R2.fq.gz"]
+]
+println(pairs[0][1])   # => "sample1_R2.fq.gz"
+--- python
+genes = ["BRCA1", "TP53", "EGFR", "KRAS", "BRAF"]
+
+print(genes[0])
+print(genes[-1])
+print(len(genes))
+
+# Concatenation
+more = genes + ["PIK3CA", "PTEN"]
+
+# Unpacking: the items of another list, a set or a range, in place
+panel = ["MYC", *genes, "ATM"]
+first_five = [*range(0, 5)]   # [0, 1, 2, 3, 4]
+
+# Nested lists (e.g., paired-end read pairs)
+pairs = [
+    ["sample1_R1.fq.gz", "sample1_R2.fq.gz"],
+    ["sample2_R1.fq.gz", "sample2_R2.fq.gz"],
+]
+print(pairs[0][1])
+--- r
+genes <- c("BRCA1", "TP53", "EGFR", "KRAS", "BRAF")
+
+# R counts from 1: BioLang's genes[0] is genes[1], genes[-1] the last one
+print(genes[1])
+print(genes[length(genes)])
+print(length(genes))
+
+# Concatenation
+more <- c(genes, "PIK3CA", "PTEN")
+
+# c() splices the items of another vector in place
+panel <- c("MYC", genes, "ATM")
+first_five <- 0:4   # 0 1 2 3 4
+
+# Nested lists (e.g., paired-end read pairs)
+pairs <- list(
+  c("sample1_R1.fq.gz", "sample1_R2.fq.gz"),
+  c("sample2_R1.fq.gz", "sample2_R2.fq.gz")
+)
+print(pairs[[1]][2])
+=== book-collections-sets
+--- biolang
+let panel_genes = set(["BRCA1", "BRCA2", "TP53", "EGFR", "KRAS", "BRAF"])
+let mutated_genes = set(["TP53", "KRAS", "APC", "PIK3CA"])
+
+# Set operations
+let overlap = intersection(panel_genes, mutated_genes)
+println(overlap)   # => set(["TP53", "KRAS"])
+
+let all_genes = union(panel_genes, mutated_genes)
+let panel_only = difference(panel_genes, mutated_genes)
+let mutated_only = difference(mutated_genes, panel_genes)
+
+println(f"On panel and mutated: {len(overlap)}")
+println(f"Mutated, not on panel: {len(mutated_only)}")
+
+# Membership
+println(contains(panel_genes, "TP53"))   # => true
+--- python
+# Python's set has no order; dict keys keep insertion order, as BioLang's sets do
+panel_genes = dict.fromkeys(["BRCA1", "BRCA2", "TP53", "EGFR", "KRAS", "BRAF"])
+mutated_genes = dict.fromkeys(["TP53", "KRAS", "APC", "PIK3CA"])
+
+# Set operations
+overlap = [g for g in panel_genes if g in mutated_genes]
+# BioLang prints a set as #{...}
+print("#{" + ", ".join(overlap) + "}")
+
+all_genes = list(panel_genes) + [g for g in mutated_genes if g not in panel_genes]
+panel_only = [g for g in panel_genes if g not in mutated_genes]
+mutated_only = [g for g in mutated_genes if g not in panel_genes]
+
+print(f"On panel and mutated: {len(overlap)}")
+print(f"Mutated, not on panel: {len(mutated_only)}")
+
+# Membership
+print("TP53" in panel_genes)
+--- r
+panel_genes <- c("BRCA1", "BRCA2", "TP53", "EGFR", "KRAS", "BRAF")
+mutated_genes <- c("TP53", "KRAS", "APC", "PIK3CA")
+
+# Set operations; R's keep the order of the first vector, as BioLang's do
+overlap <- intersect(panel_genes, mutated_genes)
+# BioLang prints a set as #{...}
+print(paste0("#{", paste(overlap, collapse = ", "), "}"))
+
+all_genes <- union(panel_genes, mutated_genes)
+panel_only <- setdiff(panel_genes, mutated_genes)
+mutated_only <- setdiff(mutated_genes, panel_genes)
+
+print(sprintf("On panel and mutated: %d", length(overlap)))
+print(sprintf("Mutated, not on panel: %d", length(mutated_only)))
+
+# Membership
+print("TP53" %in% panel_genes)
+=== book-collections-somatic
+--- biolang
+let tumor_variants = read_vcf("data/variants.vcf")
+  |> map(|v| f"{v.chrom}:{v.pos}:{v.ref}>{v.alt}")
+  |> set()
+
+let normal_variants = read_vcf("data/variants.vcf")
+  |> map(|v| f"{v.chrom}:{v.pos}:{v.ref}>{v.alt}")
+  |> set()
+
+let somatic = difference(tumor_variants, normal_variants)
+let germline = intersection(tumor_variants, normal_variants)
+println(f"Somatic: {len(somatic)}, Germline: {len(germline)}")
+--- python
+def variant_keys(path):
+    keys = set()
+    for line in open(path):
+        if line.startswith("#"):
+            continue
+        chrom, pos, _id, ref, alt = line.split("\t")[:5]
+        keys.add(f"{chrom}:{pos}:{ref}>{alt}")
+    return keys
+
+
+tumor_variants = variant_keys("data/variants.vcf")
+normal_variants = variant_keys("data/variants.vcf")
+
+somatic = tumor_variants - normal_variants
+germline = tumor_variants & normal_variants
+print(f"Somatic: {len(somatic)}, Germline: {len(germline)}")
+--- r
+variant_keys <- function(path) {
+  lines <- readLines(path)
+  fields <- strsplit(lines[!startsWith(lines, "#")], "\t")
+  unique(sapply(fields, function(f) sprintf("%s:%s:%s>%s", f[1], f[2], f[4], f[5])))
+}
+
+tumor_variants <- variant_keys("data/variants.vcf")
+normal_variants <- variant_keys("data/variants.vcf")
+
+somatic <- setdiff(tumor_variants, normal_variants)
+germline <- intersect(tumor_variants, normal_variants)
+print(sprintf("Somatic: %d, Germline: %d", length(somatic), length(germline)))
+=== book-collections-ranges
+--- biolang
+let indices = range(0, 10)          # [0, 1, 2, ..., 9]
+let inclusive = range(0, 11)        # [0, 1, 2, ..., 10]
+let stepped = range(0, 100, 10)     # [0, 10, 20, ..., 90]
+
+# Chromosome positions in 1 Mb windows
+let chrom_length = 248_956_422   # chr1
+let windows = range(0, chrom_length, 1_000_000)
+  |> map(|start| {
+    chrom: "chr1",
+    start: start,
+    end: min(start + 1_000_000, chrom_length)
+  })
+
+println(f"Generated {len(windows)} windows for chr1")
+--- python
+indices = range(0, 10)          # 0, 1, 2, ..., 9
+inclusive = range(0, 11)        # 0, 1, 2, ..., 10
+stepped = range(0, 100, 10)     # 0, 10, 20, ..., 90
+
+# Chromosome positions in 1 Mb windows
+chrom_length = 248_956_422   # chr1
+windows = [
+    {"chrom": "chr1", "start": start, "end": min(start + 1_000_000, chrom_length)}
+    for start in range(0, chrom_length, 1_000_000)
+]
+
+print(f"Generated {len(windows)} windows for chr1")
+--- r
+indices <- seq(0, 9)            # 0, 1, 2, ..., 9
+inclusive <- seq(0, 10)         # 0, 1, 2, ..., 10
+stepped <- seq(0, 90, by = 10)  # 0, 10, 20, ..., 90
+
+# Chromosome positions in 1 Mb windows
+chrom_length <- 248956422   # chr1
+starts <- seq(0, chrom_length - 1, by = 1000000)
+windows <- data.frame(chrom = "chr1", start = starts, end = pmin(starts + 1000000, chrom_length))
+
+print(sprintf("Generated %d windows for chr1", nrow(windows)))

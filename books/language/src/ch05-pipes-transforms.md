@@ -33,6 +33,31 @@ let trimmed = read_lengths
 println(trimmed)   # => [140, 141, 139]
 ```
 
+<!-- block-equivalents: book-pipes-method-chain -->
+<details>
+<summary>The same in Python and R, verified to print the same (<a href="https://github.com/oriclabs/biolang/blob/main/benchmarks/correctness/results/blocks.md">results</a>)</summary>
+
+*Python*
+
+```python
+read_lengths = [150, 0, 151, 149, 0]
+trimmed = [n - 10 for n in read_lengths if n > 0]
+print(trimmed)
+```
+
+*R*
+
+```r
+read_lengths <- c(150, 0, 151, 149, 0)
+trimmed <- read_lengths |>
+  Filter(f = function(n) n > 0) |>
+  sapply(FUN = function(n) n - 10)
+print(trimmed)
+```
+
+</details>
+<!-- /block-equivalents -->
+
 One difference from JavaScript: `r.count()` calls the function `count(r)`,
 even when the record `r` has a field named `count`. A call after `.` reaches a
 field only when the field holds a function. To read the field, write `r.count`;
@@ -51,7 +76,7 @@ write_tsv(
         filter(read_vcf("data/variants.vcf"), |v| v.qual >= 30),
         "chrom"
       ),
-      |chrom, rows| {n: len(rows), mean_qual: mean(col(rows, "qual"))}
+      |chrom, rows| {n: len(rows), mean_qual: mean(map(rows, |v| v.qual))}
     ),
     |row| -row.n
   ),
@@ -66,7 +91,7 @@ the analysis:
 read_vcf("data/variants.vcf")
   |> filter(|v| v.qual >= 30)
   |> group_by("chrom")
-  |> summarize(|chrom, rows| {chrom: chrom, n: len(rows), mean_qual: mean(col(rows, "qual"))})
+  |> summarize(|chrom, rows| {chrom: chrom, n: len(rows), mean_qual: mean(rows |> map(|v| v.qual))})
   |> sort_by(|row| -row.n)
   |> write_tsv("chrom_summary.tsv")
 ```
@@ -181,6 +206,54 @@ let total_bases = read_fasta("data/sequences.fasta")
 println(f"Reference genome size: {total_bases / 1e9:.2f} Gb")
 ```
 
+<!-- block-equivalents: book-pipes-reduce -->
+<details>
+<summary>The same in BioPython and Bioconductor, verified to print the same (<a href="https://github.com/oriclabs/biolang/blob/main/benchmarks/correctness/results/blocks.md">results</a>)</summary>
+
+*BioPython*
+
+```python
+# The example files, from biolang.dev, unless they are already here.
+import os, urllib.request
+os.makedirs("data", exist_ok=True)
+for name in ["sequences.fasta"]:
+    if not os.path.exists(f"data/{name}"):
+        request = urllib.request.Request(f"https://biolang.dev/books/data/{name}", headers={"User-Agent": "biolang-docs"})
+        with urllib.request.urlopen(request) as response, open(f"data/{name}", "wb") as out:
+            out.write(response.read())
+
+from functools import reduce
+from Bio import SeqIO
+
+# Total bases across all chromosomes
+total_bases = reduce(lambda acc, n: acc + n,
+                     (len(s.seq) for s in SeqIO.parse("data/sequences.fasta", "fasta")), 0)
+
+print(f"Reference genome size: {total_bases / 1e9:.2f} Gb")
+```
+
+*Bioconductor*
+
+```r
+# The example files, from biolang.dev, unless they are already here.
+dir.create("data", showWarnings = FALSE)
+for (name in c("sequences.fasta")) {
+  if (!file.exists(file.path("data", name))) {
+    download.file(paste0("https://biolang.dev/books/data/", name), file.path("data", name), mode = "wb", quiet = TRUE)
+  }
+}
+
+library(Biostrings)
+
+# Total bases across all chromosomes
+total_bases <- Reduce(`+`, width(readDNAStringSet("data/sequences.fasta")), 0)
+
+print(sprintf("Reference genome size: %.2f Gb", total_bases / 1e9))
+```
+
+</details>
+<!-- /block-equivalents -->
+
 ### `sort` -- Order Elements
 
 ```biolang
@@ -196,10 +269,11 @@ let top_genes = read_csv("tpm.csv")
 Essential when each input produces multiple outputs:
 
 ```biolang
-# Extract all exons from a gene annotation
-let all_exons = read_gff("data/annotations.gff")
+# Extract all exons from a gene annotation, gene by gene
+let features = read_gff("data/annotations.gff")
+let all_exons = features
   |> filter(|f| f.type == "gene")
-  |> flat_map(|gene| gene.children |> filter(|c| c.type == "exon"))
+  |> flat_map(|gene| features |> filter(|c| c.type == "exon" && c.seqid == gene.seqid && c.start >= gene.start && c.end <= gene.end))
 
 # Count k-mers across multiple sequences, reading the file one record at a time
 let top_kmers = fasta("contigs.fa")
@@ -229,9 +303,10 @@ Like `reduce`, but emits every intermediate value:
 # Cumulative read count across sorted BAM regions
 let cumulative = read_bam("sorted.bam")
   |> group_by("chrom")
-  |> map(|g| {chrom: g.key, count: len(g.values)})
-  |> sort("chrom")
-  |> scan(0, |acc, row| acc + row.count)
+  |> summarize(|chrom, rows| {chrom: chrom, count: len(rows)})
+  |> sort_by(|row| row.chrom)
+  |> col("count")
+  |> scan(0, |acc, n| acc + n)
 ```
 
 ### `window` and `chunk` -- Sliding and Fixed Blocks
@@ -274,6 +349,56 @@ read_fasta("data/sequences.fasta")
   |> take(10)
   |> each(|row| println(f"#{row.rank}: {row.id} ({row.length} bp)"))
 ```
+
+<!-- block-equivalents: book-pipes-enumerate -->
+<details>
+<summary>The same in BioPython and Bioconductor, verified to print the same (<a href="https://github.com/oriclabs/biolang/blob/main/benchmarks/correctness/results/blocks.md">results</a>)</summary>
+
+*BioPython*
+
+```python
+# The example files, from biolang.dev, unless they are already here.
+import os, urllib.request
+os.makedirs("data", exist_ok=True)
+for name in ["sequences.fasta"]:
+    if not os.path.exists(f"data/{name}"):
+        request = urllib.request.Request(f"https://biolang.dev/books/data/{name}", headers={"User-Agent": "biolang-docs"})
+        with urllib.request.urlopen(request) as response, open(f"data/{name}", "wb") as out:
+            out.write(response.read())
+
+from Bio import SeqIO
+
+# Number contigs by size rank; sorted() keeps ties in file order, as sort_by does
+records = sorted(SeqIO.parse("data/sequences.fasta", "fasta"), key=lambda s: -len(s.seq))
+rows = [{"rank": i + 1, "id": s.id, "length": len(s.seq)} for i, s in enumerate(records)]
+for row in rows[:10]:
+    print(f"#{row['rank']}: {row['id']} ({row['length']} bp)")
+```
+
+*Bioconductor*
+
+```r
+# The example files, from biolang.dev, unless they are already here.
+dir.create("data", showWarnings = FALSE)
+for (name in c("sequences.fasta")) {
+  if (!file.exists(file.path("data", name))) {
+    download.file(paste0("https://biolang.dev/books/data/", name), file.path("data", name), mode = "wb", quiet = TRUE)
+  }
+}
+
+library(Biostrings)
+
+# Number contigs by size rank; order() keeps ties in file order, as sort_by does
+seqs <- readDNAStringSet("data/sequences.fasta")
+seqs <- seqs[order(-width(seqs))]
+ids <- sub(" .*", "", names(seqs))
+for (i in seq_len(min(10, length(seqs)))) {
+  cat(sprintf("#%d: %s (%d bp)\n", i, ids[i], width(seqs)[i]))
+}
+```
+
+</details>
+<!-- /block-equivalents -->
 
 ## Pipe Binding with `|> into`
 
@@ -366,7 +491,7 @@ paired_r2 |> write_fastq("filtered/sample_R2.fastq.gz")
 # Orphan reads (mate was filtered out)
 let orphan_r1 = filtered_r1 |> filter(|r| !contains(shared_ids, r.id))
 let orphan_r2 = filtered_r2 |> filter(|r| !contains(shared_ids, r.id))
-let orphans = orphan_r1 ++ orphan_r2
+let orphans = concat(orphan_r1, orphan_r2)
 println(f"Orphan reads: {len(orphans)}")
 orphans |> write_fastq("filtered/sample_orphans.fastq.gz")
 ```
@@ -386,9 +511,9 @@ let known_pathogenic = read_csv("clinvar_pathogenic.csv")
 let gnomad_af = read_csv("gnomad_af.csv")
   |> map(|r| {key: f"{r.chrom}:{r.pos}:{r.ref}>{r.alt}", af: into(r.af, "Float")})
   |> group_by("key")
-  |> map(|g| {key: g.key, af: first(g.values).af})
+  |> summarize(|key, rows| {key: key, af: first(rows).af})
 
-read_vcf("data/variants.vcf")
+read_vcf("data/variants.vcf") |> to_table()
 
   # Step 1: Basic quality filter
   |> filter(|v| v.qual >= 30 && v.filter == "PASS")
@@ -403,7 +528,7 @@ read_vcf("data/variants.vcf")
 
   # Step 3: Annotate with population frequency
   |> map(|v| {
-    let gnomad = gnomad_af |> find(|g| g.key == v.key)
+    let gnomad = gnomad_af |> filter(|g| g.key == v.key) |> first()
     {...v, gnomad_af: gnomad?.af ?? 0.0}
   })
 
@@ -416,13 +541,14 @@ read_vcf("data/variants.vcf")
   # Step 5: Assign priority tier
   |> map(|v| {
     let tier = if v.is_known_pathogenic then "Tier1_Known"
-      else if v.gnomad_af < 0.001 && v.vtype != "SNV" then "Tier2_RareIndel"
+      else if v.gnomad_af < 0.001 && v.vtype != "Snp" then "Tier2_RareIndel"
       else if v.gnomad_af < 0.01 then "Tier3_Rare"
       else "Tier4_Common"
     {...v, tier: tier}
   })
   |>> |vs| {
-    let tier_counts = vs |> group_by("tier") |> map(|g| f"{g.key}: {len(g.values)}")
+    let by_tier = vs |> group_by("tier")
+    let tier_counts = keys(by_tier) |> map(|tier| f"{tier}: {len(by_tier[tier])}")
     println(f"Tier distribution: {tier_counts}")
   }
 
@@ -447,6 +573,7 @@ read_vcf("data/variants.vcf")
     tier: v.tier,
     clinvar: if v.is_known_pathogenic then "Pathogenic" else "."
   })
+  |> table()
   |> write_tsv("annotated_actionable.tsv")
 ```
 
@@ -509,14 +636,14 @@ summary |> each(|row|
 
 # Find recurrent somatic variants (present in 2+ patients)
 let all_somatic = pair_results
-  |> flat_map(|r| r.somatic_variants |> collect() |> map(|v| {variant: v, patient: r.patient}))
+  |> flat_map(|r| into(r.somatic_variants, "List") |> map(|v| {variant: v, patient: r.patient}))
   |> group_by("variant")
-  |> filter(|g| len(g.values) >= 2)
-  |> map(|g| {
-    variant: g.key,
-    n_patients: len(g.values),
-    patients: g.values |> map(|v| v.patient)
+  |> summarize(|variant, rows| {
+    variant: variant,
+    n_patients: len(rows),
+    patients: rows |> map(|v| v.patient)
   })
+  |> filter(|row| row.n_patients >= 2)
   |> sort_by(|row| -row.n_patients)
 
 println(f"\nRecurrent somatic variants (in >= 2 patients): {len(all_somatic)}")

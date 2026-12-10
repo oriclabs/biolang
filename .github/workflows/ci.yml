@@ -185,6 +185,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      # R's setup installs libbz2-dev later in this job, so the cached
+      # bzip2-sys build links the system library. Install it first, or the
+      # first relink of bl-ffi after an engine change fails with -lbz2.
+      - name: libbz2 for the cached bzip2-sys build
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libbz2-dev
       - run: cargo build -p bl-ffi
       - name: .NET SDK against the C interface
         run: |

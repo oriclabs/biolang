@@ -49,6 +49,7 @@ let protein = translate(rna)        # protein"IDRS"
 
 ```biolang
 let counts = read_csv("gene_counts.csv")
+    |> pivot_longer(["CTRL_1", "CTRL_2", "CTRL_3", "TREAT_1", "TREAT_2", "TREAT_3"], "sample", "count")
 counts
     |> mutate("log_count", |row| log2(row.count + 1))
     |> group_by("sample")
@@ -75,6 +76,72 @@ let gc_vals = passed |> map(|r| gc_content(r.seq))
 println(f"Passed: {len(passed)}/{len(reads)}")
 println(f"Mean GC: {mean(gc_vals)}")
 ```
+
+<!-- block-equivalents: book-intro-qc-pipeline -->
+<details>
+<summary>The same in BioPython and Bioconductor, verified to print the same (<a href="https://github.com/oriclabs/biolang/blob/main/benchmarks/correctness/results/blocks.md">results</a>)</summary>
+
+*BioPython*
+
+```python
+# The example files, from biolang.dev, unless they are already here.
+import os, urllib.request
+os.makedirs("data", exist_ok=True)
+for name in ["reads.fastq"]:
+    if not os.path.exists(f"data/{name}"):
+        request = urllib.request.Request(f"https://biolang.dev/books/data/{name}", headers={"User-Agent": "biolang-docs"})
+        with urllib.request.urlopen(request) as response, open(f"data/{name}", "wb") as out:
+            out.write(response.read())
+
+from statistics import fmean
+
+from Bio import SeqIO
+from Bio.SeqUtils import gc_fraction
+
+# Complete QC pipeline
+reads = list(SeqIO.parse("data/reads.fastq", "fastq"))
+passed = [r for r in reads if fmean(r.letter_annotations["phred_quality"]) >= 25]
+gc_vals = [gc_fraction(r.seq) for r in passed]
+print(f"Passed: {len(passed)}/{len(reads)}")
+print(f"Mean GC: {fmean(gc_vals)}")
+```
+
+*Bioconductor*
+
+```r
+# The example files, from biolang.dev, unless they are already here.
+dir.create("data", showWarnings = FALSE)
+for (name in c("reads.fastq")) {
+  if (!file.exists(file.path("data", name))) {
+    download.file(paste0("https://biolang.dev/books/data/", name), file.path("data", name), mode = "wb", quiet = TRUE)
+  }
+}
+
+library(ShortRead)
+
+# A number written as BioLang and Python write it: the shortest digits that
+# read back as the same double
+num <- function(x) {
+  if (x == trunc(x)) return(sprintf("%.1f", x))
+  for (d in 15:17) {
+    s <- sprintf("%.*g", d, x)
+    if (as.numeric(s) == x) return(s)
+  }
+}
+
+# Complete QC pipeline
+reads <- readFastq("data/reads.fastq")
+mean_phred <- rowMeans(as(quality(reads), "matrix"), na.rm = TRUE)
+passed <- reads[mean_phred >= 25]
+gc_vals <- as.numeric(letterFrequency(sread(passed), "GC", as.prob = TRUE))
+print(paste0("Passed: ", length(passed), "/", length(reads)))
+# sum / n, as BioLang and Python do; R's mean() adds a correction pass that
+# can change the last digit
+print(paste0("Mean GC: ", num(sum(gc_vals) / length(gc_vals))))
+```
+
+</details>
+<!-- /block-equivalents -->
 
 **Fast without trying.** BioLang is implemented in Rust with native I/O. On benchmarks against Python (BioPython) and R (Bioconductor) across 32 tasks, BioLang is **17.0x** faster on ENCODE peak overlap, **14.0x** on protein k-mers, **5.8x** on GC content across 51 MB, and **3.3x** on k-mer counting (Linux, whole-script times) — while using 50–70% fewer lines of code. Python wins on text-heavy VCF/CSV parsing. See [Benchmarks & Correctness](./ch19-benchmarks.md) for full results, methodology, and three-way correctness validation.
 

@@ -1,0 +1,282 @@
+# Python and R beside the BioLang blocks of docs/bio/formats.html.
+# Checked by run_blocks.py.
+
+@page docs/bio/formats.html
+=== formats-fasta
+--- biolang
+# Table mode (eager, reusable) — best for small/medium files
+let records = read_fasta("data/sequences.fasta")
+records |> filter(|r| r.length > 100)    # works
+records |> map(|r| r.id)                 # still works — it's a Table
+
+# Stream mode (lazy, one-time) — best for large files
+records = fasta("data/sequences.fasta")
+records |> map(|r| r.id) |> collect()    # works
+
+# Each record has: id, description, seq, length
+read_fasta("data/sequences.fasta")
+  |> each(|r| println(r.id, seq_len(r.seq)))
+
+# Filter and write to a new file
+read_fasta("data/sequences.fasta")
+  |> filter(|r| seq_len(r.seq) > 10000)
+  |> write_fasta("long_contigs.fa")
+
+# Read gzipped FASTA (auto-detected by extension)
+read_fasta("data/sequences.fasta")
+  |> map(|r| gc_content(r.seq))
+  |> collect()
+--- python
+from Bio import SeqIO
+from Bio.SeqUtils import gc_fraction
+
+# A list of records (eager, reusable)
+records = list(SeqIO.parse("data/sequences.fasta", "fasta"))
+long_records = [r for r in records if len(r.seq) > 100]
+ids = [r.id for r in records]
+
+# SeqIO.parse on its own is an iterator (lazy, one pass)
+records = SeqIO.parse("data/sequences.fasta", "fasta")
+ids = [r.id for r in records]
+
+# Each record has: id, description, seq
+for r in SeqIO.parse("data/sequences.fasta", "fasta"):
+    print(r.id, len(r.seq))
+
+# Filter and write to a new file
+long_contigs = (r for r in SeqIO.parse("data/sequences.fasta", "fasta") if len(r.seq) > 10000)
+SeqIO.write(long_contigs, "long_contigs.fa", "fasta")
+
+# GC content of each record
+gc = [gc_fraction(r.seq) for r in SeqIO.parse("data/sequences.fasta", "fasta")]
+--- r
+library(Biostrings)
+
+# Read every record (eager, reusable)
+records <- readDNAStringSet("data/sequences.fasta")
+long_records <- records[width(records) > 100]
+ids <- sub(" .*", "", names(records))
+
+# Each record has a name (id and description) and a sequence
+cat(sprintf("%s %d\n", ids, width(records)), sep = "")
+
+# Filter and write to a new file
+writeXStringSet(records[width(records) > 10000], "long_contigs.fa")
+
+# GC content of each record, over the known bases
+gc <- as.numeric(letterFrequency(records, "GC") / letterFrequency(records, "ACGT"))
+=== formats-variant
+--- biolang
+# Construct a variant: variant(chrom, pos, ref, alt)
+let v = variant("chr17", 7674220, "G", "A")
+
+# Access variant fields
+println(v.chrom, ":", v.pos, v.ref, ">", v.alt)
+
+# VCF reader returns Variant values
+let variants = read_vcf("data/variants.vcf")
+for v in variants {
+  if v.filter == "PASS" && v.qual > 30 {
+    println(v.chrom, v.pos, v.ref, ">", v.alt)
+  }
+}
+
+# Type checking
+println(type(v))            # "Variant"
+println(is_snp(v))          # true
+println(variant_type(v))    # "Snp"
+--- python
+from dataclasses import dataclass
+
+
+@dataclass
+class Variant:
+    chrom: str
+    pos: int
+    ref: str
+    alt: str
+    qual: float | None = None
+    filter: str | None = None
+
+
+# Construct a variant
+v = Variant("chr17", 7674220, "G", "A")
+
+# Access variant fields
+print(v.chrom, ":", v.pos, v.ref, ">", v.alt)
+
+# BioPython has no VCF reader: read the data lines as text
+variants = []
+with open("data/variants.vcf") as fh:
+    for line in fh:
+        if line.startswith("#"):
+            continue
+        f = line.rstrip("\n").split("\t")
+        qual = None if f[5] == "." else float(f[5])
+        variants.append(Variant(f[0], int(f[1]), f[3], f[4], qual, f[6]))
+for row in variants:
+    if row.filter == "PASS" and row.qual > 30:
+        print(row.chrom, row.pos, row.ref, ">", row.alt)
+
+
+def variant_type(v):
+    alt = v.alt.split(",")[0]
+    if alt in ("*", "."):
+        return "Other"
+    if len(v.ref) == 1 and len(alt) == 1:
+        return "Snp"
+    if len(v.ref) == len(alt):
+        return "Mnp"
+    return "Indel"
+
+
+def is_snp(v):
+    return variant_type(v) == "Snp"
+
+
+# Type checking
+print(type(v).__name__)
+print(is_snp(v))
+print(variant_type(v))
+--- r
+library(VariantAnnotation)
+
+# Construct a variant: a record with class "Variant"
+v <- structure(list(chrom = "chr17", pos = 7674220L, ref = "G", alt = "A"), class = "Variant")
+
+# Access variant fields
+cat(v$chrom, ":", v$pos, v$ref, ">", v$alt, "\n")
+
+# Read the VCF
+vcf <- readVcf("data/variants.vcf")
+rr <- rowRanges(vcf)
+chrom <- as.character(seqnames(rr))
+pos <- start(rr)
+ref <- as.character(ref(vcf))
+alt <- unstrsplit(CharacterList(alt(vcf)), ",")
+keep <- which(filt(vcf) == "PASS" & qual(vcf) > 30)
+for (i in keep) cat(chrom[i], pos[i], ref[i], ">", alt[i], "\n")
+
+variant_type <- function(v) {
+  alt <- strsplit(v$alt, ",")[[1]][1]
+  if (alt %in% c("*", ".")) return("Other")
+  if (nchar(v$ref) == 1 && nchar(alt) == 1) return("Snp")
+  if (nchar(v$ref) == nchar(alt)) return("Mnp")
+  "Indel"
+}
+is_snp <- function(v) variant_type(v) == "Snp"
+
+# Type checking
+print(class(v))
+print(is_snp(v))
+print(variant_type(v))
+=== formats-fasta-count
+--- biolang
+println(len(read_fasta("data/sequences.fasta")))
+--- python
+from Bio import SeqIO
+
+print(len(list(SeqIO.parse("data/sequences.fasta", "fasta"))))
+--- r
+library(Biostrings)
+
+print(length(readDNAStringSet("data/sequences.fasta")))
+=== formats-fasta-total
+--- biolang
+println(read_fasta("data/sequences.fasta") |> col("length") |> sum())
+--- python
+from Bio import SeqIO
+
+print(sum(len(r.seq) for r in SeqIO.parse("data/sequences.fasta", "fasta")))
+--- r
+library(Biostrings)
+
+print(sum(width(readDNAStringSet("data/sequences.fasta"))))
+=== formats-fasta-gc
+--- biolang
+println(gc_content((read_fasta("data/sequences.fasta") |> first()).seq))
+--- python
+from Bio import SeqIO
+from Bio.SeqUtils import gc_fraction
+
+print(gc_fraction(next(SeqIO.parse("data/sequences.fasta", "fasta")).seq))
+--- r
+library(Biostrings)
+
+first <- readDNAStringSet("data/sequences.fasta")[[1]]
+print(as.numeric(letterFrequency(first, "GC") / letterFrequency(first, "ACGT")))
+=== formats-fastq-count
+--- biolang
+println(len(read_fastq("data/reads.fastq")))
+--- python
+from Bio import SeqIO
+
+print(len(list(SeqIO.parse("data/reads.fastq", "fastq"))))
+--- r
+library(Biostrings)
+
+print(length(readQualityScaledDNAStringSet("data/reads.fastq")))
+=== formats-fastq-phred
+--- biolang
+println(mean_phred((read_fastq("data/reads.fastq") |> first()).quality))
+--- python
+from Bio import SeqIO
+
+scores = next(SeqIO.parse("data/reads.fastq", "fastq")).letter_annotations["phred_quality"]
+print(sum(scores) / len(scores))
+--- r
+library(Biostrings)
+
+reads <- readQualityScaledDNAStringSet("data/reads.fastq")
+print(mean(as(quality(reads), "IntegerList")[[1]]))
+=== formats-vcf-count
+--- biolang
+println(len(read_vcf("data/variants.vcf")))
+--- python
+# BioPython has no VCF reader: count the data lines
+with open("data/variants.vcf") as fh:
+    records = [line for line in fh if not line.startswith("#")]
+print(len(records))
+--- r
+library(VariantAnnotation)
+
+print(length(readVcf("data/variants.vcf")))
+=== formats-vcf-snps
+--- biolang
+println(read_vcf("data/variants.vcf") |> filter(|v| is_snp(v)) |> len())
+--- python
+# BioPython has no VCF reader: REF and the first ALT are columns 4 and 5
+with open("data/variants.vcf") as fh:
+    rows = [line.rstrip("\n").split("\t") for line in fh if not line.startswith("#")]
+print(sum(1 for f in rows if len(f[3]) == 1 and len(f[4].split(",")[0]) == 1))
+--- r
+library(VariantAnnotation)
+
+print(sum(isSNV(readVcf("data/variants.vcf"))))
+=== formats-gff-genes
+--- biolang
+println(read_gff("data/annotations.gff") |> filter(|r| r.type == "gene") |> len())
+--- python
+# BioPython has no GFF reader: the feature type is column 3
+with open("data/annotations.gff") as fh:
+    rows = [line.rstrip("\n").split("\t") for line in fh if line.strip() and not line.startswith("#")]
+print(sum(1 for f in rows if f[2] == "gene"))
+--- r
+library(rtracklayer)
+
+gff <- import("data/annotations.gff", format = "gff3")
+print(sum(gff$type == "gene"))
+=== formats-gff-exon-bp
+--- biolang
+println(read_gff("data/annotations.gff") |> filter(|r| r.type == "exon") |> map(|r| r.end - r.start + 1) |> sum())
+--- python
+# BioPython has no GFF reader: GFF start and end are 1-based and inclusive
+with open("data/annotations.gff") as fh:
+    rows = [line.rstrip("\n").split("\t") for line in fh if line.strip() and not line.startswith("#")]
+print(sum(int(f[4]) - int(f[3]) + 1 for f in rows if f[2] == "exon"))
+--- r
+library(rtracklayer)
+
+gff <- import("data/annotations.gff", format = "gff3")
+print(sum(width(gff[gff$type == "exon"])))
+

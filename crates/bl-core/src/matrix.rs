@@ -392,9 +392,9 @@ impl Matrix {
         Ok(aug.iter().map(|row| row[n]).collect())
     }
 
-    /// Eigenvalues and eigenvectors via QR algorithm (for real symmetric matrices).
-    /// Returns (eigenvalues, eigenvector_matrix) where columns are eigenvectors.
-    #[allow(clippy::needless_range_loop)]
+    /// Eigenvalues and eigenvectors of a real symmetric matrix, largest
+    /// eigenvalue first. Returns (eigenvalues, eigenvector_matrix), where
+    /// column k is the unit eigenvector of eigenvalue k.
     pub fn eigen(&self) -> Result<(Vec<f64>, Self), String> {
         if self.nrow != self.ncol {
             return Err(format!(
@@ -406,56 +406,30 @@ impl Matrix {
         if n == 0 {
             return Ok((vec![], Self::zeros(0, 0)));
         }
-
-        // QR iteration with shifts
-        let mut a: Vec<Vec<f64>> = (0..n).map(|i| self.row(i)).collect();
-        // Accumulate eigenvectors
-        let mut v: Vec<Vec<f64>> = (0..n)
-            .map(|i| {
-                let mut row = vec![0.0; n];
-                row[i] = 1.0;
-                row
-            })
-            .collect();
-
-        let max_iter = 200 * n;
-        for _ in 0..max_iter {
-            // Wilkinson shift
-            let shift = a[n - 1][n - 1];
-            for i in 0..n {
-                a[i][i] -= shift;
-            }
-
-            // QR decomposition via Gram-Schmidt
-            let (q, r) = qr_decompose(&a, n);
-
-            // A = R * Q + shift * I
-            a = mat_mul_vv(&r, &q, n);
-            for i in 0..n {
-                a[i][i] += shift;
-            }
-
-            // V = V * Q
-            v = mat_mul_vv(&v, &q, n);
-
-            // Check convergence (off-diagonal elements)
-            let mut off_diag = 0.0;
-            for i in 0..n {
-                for j in 0..n {
-                    if i != j {
-                        off_diag += a[i][j] * a[i][j];
-                    }
+        let rows: Vec<Vec<f64>> = (0..n).map(|i| self.row(i)).collect();
+        // NaN compares false with everything, so it would pass the symmetry
+        // test below and come back as an "eigenvalue".
+        if rows.iter().flatten().any(|x| !x.is_finite()) {
+            return Err("eigen requires finite values; the matrix has NaN or infinity".to_string());
+        }
+        let scale = rows.iter().flatten().fold(0.0_f64, |m, x| m.max(x.abs()));
+        for i in 0..n {
+            for j in (i + 1)..n {
+                if (rows[i][j] - rows[j][i]).abs() > 1e-9 * scale.max(1.0) {
+                    return Err(format!(
+                        "eigen requires a symmetric matrix; entries [{i}, {j}] and [{j}, {i}] differ"
+                    ));
                 }
             }
-            if off_diag.sqrt() < 1e-10 {
-                break;
+        }
+        let (values, vectors) = bio_core::stats_ops::symmetric_eigen(&rows);
+        let mut data = vec![0.0; n * n];
+        for (k, vector) in vectors.iter().enumerate() {
+            for (i, x) in vector.iter().enumerate() {
+                data[i * n + k] = *x;
             }
         }
-
-        let eigenvalues: Vec<f64> = (0..n).map(|i| a[i][i]).collect();
-        let data: Vec<f64> = v.into_iter().flatten().collect();
-        let eigenvectors = Self::new(data, n, n)?;
-        Ok((eigenvalues, eigenvectors))
+        Ok((values, Self::new(data, n, n)?))
     }
 
     /// Singular Value Decomposition: A = U * S * V^T
@@ -517,51 +491,6 @@ impl Matrix {
         let threshold = singular.first().copied().unwrap_or(0.0) * 1e-10;
         Ok(singular.iter().filter(|&&s| s > threshold).count())
     }
-}
-
-// Helper: QR decomposition via modified Gram-Schmidt
-fn qr_decompose(a: &[Vec<f64>], n: usize) -> (Vec<Vec<f64>>, Vec<Vec<f64>>) {
-    let mut q = vec![vec![0.0; n]; n];
-    let mut r = vec![vec![0.0; n]; n];
-
-    // Get columns of A
-    let cols: Vec<Vec<f64>> = (0..n).map(|j| (0..n).map(|i| a[i][j]).collect()).collect();
-
-    for j in 0..n {
-        let mut u = cols[j].clone();
-        for k in 0..j {
-            let dot: f64 = (0..n).map(|i| cols[j][i] * q[i][k]).sum();
-            r[k][j] = dot;
-            for i in 0..n {
-                u[i] -= dot * q[i][k];
-            }
-        }
-        let norm: f64 = u.iter().map(|x| x * x).sum::<f64>().sqrt();
-        r[j][j] = norm;
-        if norm > 1e-15 {
-            for i in 0..n {
-                q[i][j] = u[i] / norm;
-            }
-        }
-    }
-
-    // Convert Q from column-storage to row-storage
-    let q_rows: Vec<Vec<f64>> = (0..n).map(|i| (0..n).map(|j| q[i][j]).collect()).collect();
-    (q_rows, r)
-}
-
-// Helper: multiply two n×n matrices stored as Vec<Vec<f64>>
-fn mat_mul_vv(a: &[Vec<f64>], b: &[Vec<f64>], n: usize) -> Vec<Vec<f64>> {
-    let mut c = vec![vec![0.0; n]; n];
-    for i in 0..n {
-        for k in 0..n {
-            let a_ik = a[i][k];
-            for j in 0..n {
-                c[i][j] += a_ik * b[k][j];
-            }
-        }
-    }
-    c
 }
 
 impl fmt::Display for Matrix {

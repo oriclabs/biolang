@@ -800,6 +800,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             Value::Str(s) => s.parse::<f64>().map(Value::Float).map_err(|_| {
                 BioLangError::type_error(format!("cannot convert '{s}' to Float"), None)
             }),
+            Value::Bool(b) => Ok(Value::Float(if *b { 1.0 } else { 0.0 })),
             other => Err(BioLangError::type_error(
                 format!("cannot convert {} to Float", other.type_of()),
                 None,
@@ -1030,6 +1031,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                     Value::Str(s) => s.parse::<f64>().map(Value::Float).map_err(|_| {
                         BioLangError::type_error(format!("cannot convert '{s}' to Float"), None)
                     }),
+                    Value::Bool(b) => Ok(Value::Float(if *b { 1.0 } else { 0.0 })),
                     other => Err(BioLangError::type_error(
                         format!("cannot convert {} to Float", other.type_of()),
                         None,
@@ -1354,6 +1356,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                 Ok(Value::List((items).into()))
             }
             Value::List(l) => Ok(Value::List(l)),
+            Value::Set(items) => Ok(Value::List(items.into())),
             Value::Table(t) => Ok(Value::Table(t)), // pass through
             Value::Range {
                 start,
@@ -1378,7 +1381,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             }
             other => Err(BioLangError::type_error(
                 format!(
-                    "collect() requires Stream, List, Table, or Range, got {}",
+                    "collect() requires Stream, List, Set, Table, or Range, got {}",
                     other.type_of()
                 ),
                 None,
@@ -2275,6 +2278,11 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         },
         "trim_quality" => match args.first() {
             Some(Value::Quality(_)) => crate::stats::call_stats_builtin("trim_quality", args),
+            // Two arguments: a FASTQ record's quality string and a threshold.
+            // The file form takes three (input, output, threshold).
+            Some(Value::Str(_)) if args.len() == 2 => {
+                crate::stats::call_stats_builtin("trim_quality", args)
+            }
             #[cfg(feature = "native")]
             Some(Value::Str(_)) => bl_bio::call_bio_builtin("trim_quality", args),
             _ => Err(BioLangError::type_error(
@@ -3919,7 +3927,9 @@ fn builtin_query_nearest(args: &[Value]) -> Result<Value> {
         }
     });
     let mut scored: Vec<(i64, usize)> = Vec::new();
-    let mut left = insert_pt.saturating_sub(1) as isize;
+    // -1 when the query is before every interval: `saturating_sub` gave 0, so
+    // the left and right scans both visited row 0 and returned it twice.
+    let mut left = insert_pt as isize - 1;
     let mut right = insert_pt;
     let n = starts.len();
     let scan_limit = n.min(k * 4 + 20);
@@ -4513,8 +4523,8 @@ fn builtin_motif_find(args: &[Value]) -> Result<Value> {
         )
     })?;
 
-    let results: Vec<Value> = re
-        .find_iter(seq)
+    let results: Vec<Value> = overlapping_matches(&re, seq)
+        .into_iter()
         .map(|m| {
             let mut rec = RecordMap::new();
             rec.insert("start".to_string(), Value::Int(m.start() as i64));
@@ -4524,6 +4534,22 @@ fn builtin_motif_find(args: &[Value]) -> Result<Value> {
         })
         .collect();
     Ok(Value::List((results).into()))
+}
+
+/// Every match of a motif, including ones that overlap: "AA" occurs three
+/// times in "AAAA". `find_iter` resumes after each match and so skipped
+/// overlapping ones, which made `motif_count` disagree with `find_motif`,
+/// Biostrings' `countPattern` and BioPython's `nt_search`.
+fn overlapping_matches<'h>(re: &regex::Regex, seq: &'h str) -> Vec<regex::Match<'h>> {
+    let mut found = Vec::new();
+    let mut at = 0;
+    while at <= seq.len() {
+        let Some(m) = re.find_at(seq, at) else { break };
+        found.push(m);
+        // Step one character past this match's start, staying on a boundary.
+        at = m.start() + seq[m.start()..].chars().next().map_or(1, char::len_utf8);
+    }
+    found
 }
 
 fn builtin_motif_count(args: &[Value]) -> Result<Value> {
@@ -4562,7 +4588,7 @@ fn builtin_motif_count(args: &[Value]) -> Result<Value> {
         )
     })?;
 
-    Ok(Value::Int(re.find_iter(seq).count() as i64))
+    Ok(Value::Int(overlapping_matches(&re, seq).len() as i64))
 }
 
 fn builtin_consensus(args: &[Value]) -> Result<Value> {
@@ -4609,12 +4635,15 @@ fn builtin_consensus(args: &[Value]) -> Result<Value> {
                 }
             }
         }
-        let max_idx = counts
-            .iter()
-            .enumerate()
-            .max_by_key(|(_, &c)| c)
-            .map(|(i, _)| i)
-            .unwrap_or(0);
+        // On a tie the first base in A, C, G, T order wins, as in BioPython's
+        // Bio.motifs consensus. `max_by_key` returns the last maximum, so a
+        // tie between A and T gave T.
+        let mut max_idx = 0;
+        for (i, &c) in counts.iter().enumerate() {
+            if c > counts[max_idx] {
+                max_idx = i;
+            }
+        }
         result.push(['A', 'C', 'G', 'T'][max_idx]);
     }
     Ok(Value::Str(result))
@@ -5429,10 +5458,12 @@ fn fast_counts_to_value<S: std::hash::BuildHasher>(
                 )
             )
         );
-        let heap: std::collections::BinaryHeap<(i64, u64)> =
-            counts.into_iter().map(|(enc, c)| (c, enc)).collect();
+        let heap: std::collections::BinaryHeap<(i64, std::cmp::Reverse<u64>)> = counts
+            .into_iter()
+            .map(|(enc, c)| (c, std::cmp::Reverse(enc)))
+            .collect();
         // Lazy iterator: pops from max-heap one at a time
-        let iter = HeapPopIter { heap }.map(move |(cnt, enc)| {
+        let iter = HeapPopIter { heap }.map(move |(cnt, std::cmp::Reverse(enc))| {
             let kmer_str = (bl_core::bio_core::Kmer { encoded: enc, k }).decode();
             let mut rec = RecordMap::new();
             rec.insert("kmer".to_string(), Value::Str(kmer_str));
@@ -5449,27 +5480,22 @@ fn fast_counts_to_value<S: std::hash::BuildHasher>(
     if limit < counts.len() {
         use std::cmp::Reverse;
         use std::collections::BinaryHeap;
-        let mut heap: BinaryHeap<Reverse<(i64, u64)>> = BinaryHeap::with_capacity(limit + 1);
+        let mut heap: BinaryHeap<Reverse<(i64, Reverse<u64>)>> =
+            BinaryHeap::with_capacity(limit + 1);
         for (enc, cnt) in &counts {
-            heap.push(Reverse((*cnt, *enc)));
+            heap.push(Reverse((*cnt, Reverse(*enc))));
             if heap.len() > limit {
                 heap.pop();
             }
         }
         let mut rows: Vec<Vec<Value>> = heap
             .into_iter()
-            .map(|Reverse((cnt, enc))| {
+            .map(|Reverse((cnt, Reverse(enc)))| {
                 let kmer_str = (bl_core::bio_core::Kmer { encoded: enc, k }).decode();
                 vec![Value::Str(kmer_str), Value::Int(cnt)]
             })
             .collect();
-        rows.sort_by(|a, b| {
-            if let (Value::Int(ca), Value::Int(cb)) = (&a[1], &b[1]) {
-                cb.cmp(ca)
-            } else {
-                std::cmp::Ordering::Equal
-            }
-        });
+        sort_kmer_rows(&mut rows);
         Ok(Value::Table(Table::new(
             vec!["kmer".into(), "count".into()],
             rows,
@@ -5482,18 +5508,24 @@ fn fast_counts_to_value<S: std::hash::BuildHasher>(
                 vec![Value::Str(kmer_str), Value::Int(cnt)]
             })
             .collect();
-        rows.sort_by(|a, b| {
-            if let (Value::Int(ca), Value::Int(cb)) = (&a[1], &b[1]) {
-                cb.cmp(ca)
-            } else {
-                std::cmp::Ordering::Equal
-            }
-        });
+        sort_kmer_rows(&mut rows);
         Ok(Value::Table(Table::new(
             vec!["kmer".into(), "count".into()],
             rows,
         )))
     }
+}
+
+/// Most frequent first; k-mers with the same count in alphabetical order,
+/// so the result does not depend on hash-map order. The heaps above keep
+/// the same order: among tied counts they drop the alphabetically last.
+fn sort_kmer_rows(rows: &mut [Vec<Value>]) {
+    rows.sort_by(|a, b| match (&a[0], &a[1], &b[0], &b[1]) {
+        (Value::Str(ka), Value::Int(ca), Value::Str(kb), Value::Int(cb)) => {
+            cb.cmp(ca).then_with(|| ka.cmp(kb))
+        }
+        _ => std::cmp::Ordering::Equal,
+    });
 }
 
 /// Lazy iterator that pops from a BinaryHeap one item at a time (max first).

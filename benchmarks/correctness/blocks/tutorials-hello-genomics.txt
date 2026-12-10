@@ -1,0 +1,587 @@
+# Python and R beside the BioLang blocks of docs/tutorials/hello-genomics.html.
+# Checked by run_blocks.py.
+
+@page docs/tutorials/hello-genomics.html
+=== hello-genomics-first-program
+--- biolang
+# hello.bl — your first BioLang program
+
+let seq = dna"ATGCGATCGATCGATCG"
+println(seq)               # ATGCGATCGATCGATCG
+println(len(seq))          # 17
+println(type(seq))         # DNA
+--- python
+from Bio.Seq import Seq
+
+
+# BioPython's Seq carries no alphabet, so tell the kind from the letters
+def molecule_type(s):
+    letters = set(str(s).upper())
+    if letters <= set("ACGTN"):
+        return "DNA"
+    if letters <= set("ACGUN"):
+        return "RNA"
+    return "Protein"
+
+
+# hello.py - a first BioPython program
+seq = Seq("ATGCGATCGATCGATCG")
+print(seq)
+print(len(seq))
+print(molecule_type(seq))
+--- r
+library(Biostrings)
+
+# Biostrings keeps the kind in the class: DNAString, RNAString or AAString
+molecule_type <- function(s) {
+  unname(c(DNAString = "DNA", RNAString = "RNA", AAString = "Protein")[class(s)[1]])
+}
+
+# hello.R - a first Biostrings program
+seq <- DNAString("ATGCGATCGATCGATCG")
+print(seq)
+print(length(seq))
+print(molecule_type(seq))
+=== hello-genomics-gc-content
+--- biolang
+let seq = dna"ATGCGATCGATCGATCG"
+
+# Base counts
+let counts = base_counts(seq)
+println(counts)
+# {A: 4, C: 4, G: 5, GC: 0.5294117647058824, N: 0, T: 4, total: 17}
+
+# GC content as a fraction 0..1
+let gc = gc_content(seq)
+println(gc)          # 0.5294117647058824
+println(gc * 100.0)  # 52.94117647058824
+
+# AT content is the complement
+let at = 1.0 - gc
+println(f"AT content: {at * 100.0}%")  # AT content: 47.05882352941176%
+--- python
+from Bio.Seq import Seq
+from Bio.SeqUtils import gc_fraction
+
+seq = Seq("ATGCGATCGATCGATCG")
+
+# Base counts, with the same summary fields as base_counts()
+counts = {base: seq.count(base) for base in "ACGTN"} | {"GC": gc_fraction(seq), "total": len(seq)}
+print(counts)
+
+# GC content as a fraction 0..1
+gc = gc_fraction(seq)
+print(gc)
+print(gc * 100.0)
+
+# AT content is the complement
+at = 1.0 - gc
+print(f"AT content: {at * 100.0}%")
+--- r
+library(Biostrings)
+
+# A number written as BioLang and Python write it: the shortest digits that
+# read back as the same double
+num <- function(x) {
+  if (x == trunc(x)) return(sprintf("%.1f", x))
+  for (d in 15:17) {
+    s <- sprintf("%.*g", d, x)
+    if (as.numeric(s) == x) return(s)
+  }
+}
+
+seq <- DNAString("ATGCGATCGATCGATCG")
+
+# GC content as a fraction 0..1, over the known bases
+gc <- as.numeric(letterFrequency(seq, "GC") / letterFrequency(seq, "ACGT"))
+
+# Base counts, with the same summary fields as base_counts()
+counts <- c(as.list(letterFrequency(seq, c("A", "C", "G", "T", "N"))), GC = gc, total = length(seq))
+print(counts)
+
+print(gc)
+print(gc * 100.0)
+
+# AT content is the complement
+at <- 1.0 - gc
+print(paste0("AT content: ", num(at * 100.0), "%"))
+=== hello-genomics-revcomp
+--- biolang
+let forward = dna"ATGCGATCG"
+let revcomp = reverse_complement(forward)
+
+println(forward)  # ATGCGATCG
+println(revcomp)  # CGATCGCAT
+
+# Verify: reverse complement of reverse complement is the original
+assert reverse_complement(revcomp) == forward
+--- python
+from Bio.Seq import Seq
+
+forward = Seq("ATGCGATCG")
+revcomp = forward.reverse_complement()
+
+print(forward)
+print(revcomp)
+
+# Verify: reverse complement of reverse complement is the original
+assert revcomp.reverse_complement() == forward
+--- r
+library(Biostrings)
+
+forward <- DNAString("ATGCGATCG")
+revcomp <- reverseComplement(forward)
+
+print(forward)
+print(revcomp)
+
+# Verify: reverse complement of reverse complement is the original
+stopifnot(reverseComplement(revcomp) == forward)
+=== hello-genomics-transcribe
+--- biolang
+let dna_seq = dna"ATGCGATCG"
+
+# Transcribe DNA -> RNA
+let rna_seq = transcribe(dna_seq)
+println(rna_seq)          # AUGCGAUCG
+println(type(rna_seq))    # RNA
+
+# You can also create RNA directly
+let direct_rna = rna"AUGCGAUCG"
+assert rna_seq == direct_rna
+--- python
+from Bio.Seq import Seq
+
+
+# BioPython's Seq carries no alphabet, so tell the kind from the letters
+def molecule_type(s):
+    letters = set(str(s).upper())
+    if letters <= set("ACGTN"):
+        return "DNA"
+    if letters <= set("ACGUN"):
+        return "RNA"
+    return "Protein"
+
+
+dna_seq = Seq("ATGCGATCG")
+
+# Transcribe DNA -> RNA
+rna_seq = dna_seq.transcribe()
+print(rna_seq)
+print(molecule_type(rna_seq))
+
+# You can also create RNA directly
+direct_rna = Seq("AUGCGAUCG")
+assert rna_seq == direct_rna
+--- r
+library(Biostrings)
+
+# Biostrings keeps the kind in the class: DNAString, RNAString or AAString
+molecule_type <- function(s) {
+  unname(c(DNAString = "DNA", RNAString = "RNA", AAString = "Protein")[class(s)[1]])
+}
+
+dna_seq <- DNAString("ATGCGATCG")
+
+# Transcribe DNA -> RNA
+rna_seq <- RNAString(dna_seq)
+print(rna_seq)
+print(molecule_type(rna_seq))
+
+# You can also create RNA directly
+direct_rna <- RNAString("AUGCGAUCG")
+stopifnot(rna_seq == direct_rna)
+=== hello-genomics-translate
+--- biolang
+# A classic ORF: ATG ... stop
+let gene = dna"ATGGCTAGCAAATGA"
+
+# Transcribe then translate
+let protein = gene
+  |> transcribe()
+  |> translate()
+
+println(protein)          # MASK (translation ends at the TGA stop codon)
+println(type(protein))    # Protein
+--- python
+from Bio.Seq import Seq
+
+
+# BioPython's Seq carries no alphabet, so tell the kind from the letters
+def molecule_type(s):
+    letters = set(str(s).upper())
+    if letters <= set("ACGTN"):
+        return "DNA"
+    if letters <= set("ACGUN"):
+        return "RNA"
+    return "Protein"
+
+
+# A classic ORF: ATG ... stop
+gene = Seq("ATGGCTAGCAAATGA")
+
+# Transcribe then translate. BioLang stops at the first stop codon;
+# BioPython writes it as * unless to_stop=True.
+protein = gene.transcribe().translate(to_stop=True)
+
+print(protein)
+print(molecule_type(protein))
+--- r
+library(Biostrings)
+
+# Biostrings keeps the kind in the class: DNAString, RNAString or AAString
+molecule_type <- function(s) {
+  unname(c(DNAString = "DNA", RNAString = "RNA", AAString = "Protein")[class(s)[1]])
+}
+
+# A classic ORF: ATG ... stop
+gene <- DNAString("ATGGCTAGCAAATGA")
+
+# Transcribe then translate. BioLang stops at the first stop codon;
+# Biostrings writes it as *, so cut the protein there.
+aa <- translate(RNAString(gene))
+protein <- AAString(sub("[*].*$", "", as.character(aa)))
+
+print(protein)
+print(molecule_type(protein))
+=== hello-genomics-slice
+--- biolang
+let seq = dna"ATGCGATCGATCGATCG"
+
+# slice(sequence, start, end)
+let first_five = slice(seq, 0, 5)
+println(first_five)  # ATGCG
+
+# From position 5 to the end
+let rest = slice(seq, 5, seq_len(seq))
+println(rest)        # ATCGATCGATCG
+
+# First codon
+let codon = slice(seq, 0, 3)
+println(codon)       # ATG
+
+println(f"Length: {seq_len(seq)}")
+--- python
+from Bio.Seq import Seq
+
+seq = Seq("ATGCGATCGATCGATCG")
+
+# seq[start:end], 0-based and end-exclusive like BioLang's slice()
+first_five = seq[0:5]
+print(first_five)
+
+# From position 5 to the end
+rest = seq[5:len(seq)]
+print(rest)
+
+# First codon
+codon = seq[0:3]
+print(codon)
+
+print(f"Length: {len(seq)}")
+--- r
+library(Biostrings)
+
+seq <- DNAString("ATGCGATCGATCGATCG")
+
+# R positions start at 1 and include the end
+first_five <- subseq(seq, start = 1, end = 5)
+print(first_five)
+
+# From position 6 (BioLang's 5) to the end
+rest <- subseq(seq, start = 6, end = length(seq))
+print(rest)
+
+# First codon
+codon <- subseq(seq, start = 1, end = 3)
+print(codon)
+
+print(paste0("Length: ", length(seq)))
+=== hello-genomics-classify
+--- biolang
+let seq = dna"ATGCGATCG"
+
+# Classify by GC content
+let gc = gc_content(seq)
+let gc_class = if gc > 0.6 then "high GC"
+  else if gc > 0.4 then "medium GC"
+  else "low GC"
+println(gc_class)  # medium GC
+
+# Check for a start codon
+let first_three = slice(seq, 0, 3)
+let has_start = first_three == dna"ATG"
+println(f"Starts with ATG: {has_start}")  # true
+--- python
+from Bio.Seq import Seq
+from Bio.SeqUtils import gc_fraction
+
+seq = Seq("ATGCGATCG")
+
+# Classify by GC content
+gc = gc_fraction(seq)
+gc_class = "high GC" if gc > 0.6 else "medium GC" if gc > 0.4 else "low GC"
+print(gc_class)
+
+# Check for a start codon (BioLang writes booleans in lower case)
+first_three = seq[0:3]
+has_start = first_three == Seq("ATG")
+print(f"Starts with ATG: {str(has_start).lower()}")
+--- r
+library(Biostrings)
+
+seq <- DNAString("ATGCGATCG")
+
+# Classify by GC content
+gc <- as.numeric(letterFrequency(seq, "GC") / letterFrequency(seq, "ACGT"))
+gc_class <- if (gc > 0.6) "high GC" else if (gc > 0.4) "medium GC" else "low GC"
+print(gc_class)
+
+# Check for a start codon (BioLang writes booleans in lower case)
+first_three <- subseq(seq, start = 1, end = 3)
+has_start <- first_three == DNAString("ATG")
+print(paste0("Starts with ATG: ", tolower(has_start)))
+=== hello-genomics-report
+--- biolang
+# analysis.bl — basic sequence analysis report
+
+let seq = dna"ATGGCTAGCAAATTTCCCGGGATCGATCGATCGATGA"
+
+# Compute properties using pipes
+let gc      = seq |> gc_content()
+let length  = seq |> len()
+let protein = seq |> transcribe() |> translate()
+
+# Find all ATG positions (potential start codons)
+let starts = find_motif(seq, dna"ATG")
+
+# Print report
+println("=== Sequence Analysis Report ===")
+println(f"Length:      {length} bp")
+println(f"GC content:  {round(gc * 100.0, 2)}%")
+println(f"Protein:     {protein}")
+println(f"Protein len: {len(protein)} aa")
+println(f"ATG sites:   {starts}")
+println("")
+
+# Base composition bar chart
+let counts = base_counts(seq)
+for base in ["A", "T", "G", "C"] {
+  let count = counts[base]
+  let bar = repeat("#", count)
+  println(f"{base}: {bar} ({count})")
+}
+--- python
+from Bio.Seq import Seq
+from Bio.SeqUtils import gc_fraction, nt_search
+
+seq = Seq("ATGGCTAGCAAATTTCCCGGGATCGATCGATCGATGA")
+
+gc = gc_fraction(seq)
+length = len(seq)
+# BioLang translates the whole codons and stops at the first stop codon
+protein = seq[: length // 3 * 3].transcribe().translate(to_stop=True)
+
+# Find all ATG positions (0-based; nt_search lists the pattern first)
+starts = nt_search(str(seq), "ATG")[1:]
+
+# Print report
+print("=== Sequence Analysis Report ===")
+print(f"Length:      {length} bp")
+print(f"GC content:  {round(gc * 100.0, 2)}%")
+# BioLang's f-strings write a protein as Protein(...)
+print(f"Protein:     Protein({protein})")
+print(f"Protein len: {len(protein)} aa")
+print(f"ATG sites:   {starts}")
+print("")
+
+# Base composition bar chart
+counts = {base: seq.count(base) for base in "ATGC"}
+for base in ["A", "T", "G", "C"]:
+    count = counts[base]
+    bar = "#" * count
+    print(f"{base}: {bar} ({count})")
+--- r
+library(Biostrings)
+
+seq <- DNAString("ATGGCTAGCAAATTTCCCGGGATCGATCGATCGATGA")
+
+gc <- as.numeric(letterFrequency(seq, "GC") / letterFrequency(seq, "ACGT"))
+seq_length <- length(seq)
+# BioLang translates the whole codons and stops at the first stop codon
+codons <- subseq(seq, start = 1, end = seq_length %/% 3 * 3)
+protein <- AAString(sub("[*].*$", "", as.character(translate(RNAString(codons)))))
+
+# Find all ATG positions, 0-based like BioLang
+starts <- start(matchPattern("ATG", seq)) - 1
+
+# Print report
+print("=== Sequence Analysis Report ===")
+print(paste0("Length:      ", seq_length, " bp"))
+print(paste0("GC content:  ", round(gc * 100.0, 2), "%"))
+# BioLang's f-strings write a protein as Protein(...)
+print(paste0("Protein:     Protein(", as.character(protein), ")"))
+print(paste0("Protein len: ", length(protein), " aa"))
+print(paste0("ATG sites:   [", paste(starts, collapse = ", "), "]"))
+print("")
+
+# Base composition bar chart
+counts <- letterFrequency(seq, c("A", "T", "G", "C"))
+for (base in c("A", "T", "G", "C")) {
+  count <- counts[[base]]
+  bar <- strrep("#", count)
+  cat(base, ": ", bar, " (", count, ")\n", sep = "")
+}
+=== hello-genomics-concat
+--- biolang
+let seq = dna"ATG"
+println(seq)  # ATG
+
+seq = seq ++ dna"CCC"
+println(seq)  # ATGCCC
+
+seq = seq ++ dna"GGG"
+println(seq)  # ATGCCCGGG
+
+# Build a sequence in a loop
+let result = dna"ATG"
+result = result ++ dna"GCT"
+result = result ++ dna"TAA"
+println(result)  # ATGGCTTAA
+--- python
+from Bio.Seq import Seq
+
+seq = Seq("ATG")
+print(seq)
+
+seq = seq + Seq("CCC")
+print(seq)
+
+seq = seq + Seq("GGG")
+print(seq)
+
+# Build a sequence step by step
+result = Seq("ATG")
+result = result + Seq("GCT")
+result = result + Seq("TAA")
+print(result)
+--- r
+library(Biostrings)
+
+seq <- DNAString("ATG")
+print(seq)
+
+seq <- xscat(seq, DNAString("CCC"))
+print(seq)
+
+seq <- xscat(seq, DNAString("GGG"))
+print(seq)
+
+# Build a sequence step by step
+result <- DNAString("ATG")
+result <- xscat(result, DNAString("GCT"))
+result <- xscat(result, DNAString("TAA"))
+print(result)
+=== hello-genomics-functions
+--- biolang
+# Define a function to classify GC content
+fn classify_gc(seq: Dna) -> String {
+  let gc = gc_content(seq)
+  match gc {
+    g if g >= 0.6  => "high",
+    g if g >= 0.4  => "medium",
+    _ => "low",
+  }
+}
+
+# Define a function to summarize a sequence
+fn summarize(seq: Dna) -> Map {
+  {
+    length:     len(seq),
+    gc_content: gc_content(seq),
+    gc_class:   classify_gc(seq),
+    has_start:  slice(seq, 0, 3) == dna"ATG",
+  }
+}
+
+# Use the functions
+let sequences = [
+  dna"ATGCCCGGGAAATTT",
+  dna"GGCGCGCGCGCGCGC",
+  dna"AAATTTAAATTTAAAT",
+]
+
+for seq in sequences {
+  let info = summarize(seq)
+  println(f"len={info.length}, GC={info.gc_class}, start={info.has_start}")
+}
+--- python
+from Bio.Seq import Seq
+from Bio.SeqUtils import gc_fraction
+
+
+# Define a function to classify GC content
+def classify_gc(seq):
+    gc = gc_fraction(seq)
+    if gc >= 0.6:
+        return "high"
+    if gc >= 0.4:
+        return "medium"
+    return "low"
+
+
+# Define a function to summarize a sequence
+def summarize(seq):
+    return {
+        "length": len(seq),
+        "gc_content": gc_fraction(seq),
+        "gc_class": classify_gc(seq),
+        "has_start": seq[0:3] == Seq("ATG"),
+    }
+
+
+# Use the functions
+sequences = [
+    Seq("ATGCCCGGGAAATTT"),
+    Seq("GGCGCGCGCGCGCGC"),
+    Seq("AAATTTAAATTTAAAT"),
+]
+
+# BioLang writes booleans in lower case
+for seq in sequences:
+    info = summarize(seq)
+    print(f"len={info['length']}, GC={info['gc_class']}, start={str(info['has_start']).lower()}")
+--- r
+library(Biostrings)
+
+gc_of <- function(seq) as.numeric(letterFrequency(seq, "GC") / letterFrequency(seq, "ACGT"))
+
+# Define a function to classify GC content
+classify_gc <- function(seq) {
+  gc <- gc_of(seq)
+  if (gc >= 0.6) "high" else if (gc >= 0.4) "medium" else "low"
+}
+
+# Define a function to summarize a sequence
+summarize <- function(seq) {
+  list(
+    length     = length(seq),
+    gc_content = gc_of(seq),
+    gc_class   = classify_gc(seq),
+    has_start  = subseq(seq, start = 1, end = 3) == DNAString("ATG")
+  )
+}
+
+# Use the functions
+sequences <- DNAStringSet(c(
+  "ATGCCCGGGAAATTT",
+  "GGCGCGCGCGCGCGC",
+  "AAATTTAAATTTAAAT"
+))
+
+# BioLang writes booleans in lower case
+for (i in seq_along(sequences)) {
+  info <- summarize(sequences[[i]])
+  cat(sprintf("len=%d, GC=%s, start=%s\n", info$length, info$gc_class, tolower(info$has_start)))
+}
+

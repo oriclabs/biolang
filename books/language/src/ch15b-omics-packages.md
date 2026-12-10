@@ -1,6 +1,6 @@
 # Omics Packages
 
-The BioLang source tree includes 37 importable packages spanning common omics
+The BioLang source tree includes 38 importable packages spanning common omics
 and bioinformatics domains. Each package provides a curated, pipe-friendly API.
 Most operations use BioLang's native runtime; individual workflows may still
 call files, services, or external tools documented by that package.
@@ -50,7 +50,7 @@ current source tree:
 | `singlecell` | Single-cell QC, normalization, and clustering | `spatial` | Spatial transcriptomics analysis |
 | `statistics` | Reusable statistical helpers | `structure` | PDB and protein-structure analysis |
 | `survival` | Kaplan-Meier and survival workflows | `variants` | VCF filtering and variant summaries |
-| `velocity` | RNA-velocity workflows |  |  |
+| `velocity` | RNA-velocity workflows | `rstats` | Optional R-style names for statistics |
 
 Use `bl metadata --format json` for core builtin signatures. Package APIs live
 in each package's `src/mod.bl`, which is the authoritative public surface.
@@ -220,7 +220,7 @@ mb.top_taxa(taxonomy, 15, "genus")
 mb.top_taxa(taxonomy, 10, "phylum")
 ```
 
-Key functions: `alpha_table`, `beta`, `rarefy_matrix`, `top_taxa`, `relative_abundance`
+Key functions: `alpha_table`, `beta`, `rarefy_matrix`, `top_taxa`, `rel_abundance`
 
 ---
 
@@ -400,8 +400,8 @@ let ac_eur = [45, 12, 89, 3, 67]
 let ac_afr = [78,  5, 92, 8, 34]
 pg.fst(ac_eur, ac_afr, 200, 200)
 
-# Tajima's D neutrality test
-pg.tajima(15, 20, 1000)
+# Tajima's D neutrality test (pairwise differences per site, 20 sequences)
+pg.tajima([19, 36, 0, 51, 19, 0], 20)
 
 # LD between two variants
 let geno_a = [0, 1, 1, 2, 0, 1, 2, 0]
