@@ -5182,12 +5182,11 @@
     },
     {
       "name": "ecdf_data",
-      "signature": "ecdf_data(values, opts?) → Record{schema, kind, n, dropped_non_finite, data}",
+      "signature": "ecdf_data(values) → Record{schema, kind, n, dropped_non_finite, data}",
       "category": "plot",
       "summary": "Computes the empirical CDF of a List of numbers with ties merged; the data Table has row, x, count, cumulative, fraction_before and fraction.",
       "parameters": [
-        "values",
-        "opts?"
+        "values"
       ],
       "returnType": "Record{schema, kind, n, dropped_non_finite, data}",
       "example": null,
@@ -6572,12 +6571,13 @@
     },
     {
       "name": "frip_score",
-      "signature": "frip_score(reads_in_peaks, total_reads) → Float",
+      "signature": "frip_score(reads_in_peaks, total_reads, old_peaks?) → Float",
       "category": "bio",
-      "summary": "Fraction of reads in peaks: reads_in_peaks divided by total_reads.",
+      "summary": "Fraction of reads in peaks: reads_in_peaks divided by total_reads. A third argument (the peaks table the old form took first, and never read) is an error.",
       "parameters": [
         "reads_in_peaks",
-        "total_reads"
+        "total_reads",
+        "old_peaks?"
       ],
       "returnType": "Float",
       "example": null,
@@ -12568,12 +12568,11 @@
     },
     {
       "name": "normal_qq_data",
-      "signature": "normal_qq_data(values, opts?) → Record{schema, kind, plotting_position, n, line_intercept, line_slope, data}",
+      "signature": "normal_qq_data(values) → Record{schema, kind, plotting_position, n, line_intercept, line_slope, data}",
       "category": "plot",
       "summary": "Computes normal Q-Q geometry for a List of numbers: a data Table of probability (R ppoints), theoretical quantile and sorted sample, plus the quartile reference line intercept and slope.",
       "parameters": [
-        "values",
-        "opts?"
+        "values"
       ],
       "returnType": "Record{schema, kind, plotting_position, n, line_intercept, line_slope, data}",
       "example": null,

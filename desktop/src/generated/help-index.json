@@ -4387,12 +4387,12 @@
       "category": "plot",
       "collection": "Runtime builtins",
       "summary": "Computes the empirical CDF of a List of numbers with ties merged; the data Table has row, x, count, cumulative, fraction_before and fraction.",
-      "body": "# ecdf_data\n\nComputes the empirical CDF of a List of numbers with ties merged; the data Table has row, x, count, cumulative, fraction_before and fraction.\n\n## Signature\n\n```biolang\necdf_data(values, opts?) → Record{schema, kind, n, dropped_non_finite, data}\n```\n\n**Returns:** `Record{schema, kind, n, dropped_non_finite, data}`\n\n**Arity:** exact, minimum 1, maximum 1",
-      "signature": "ecdf_data(values, opts?) → Record{schema, kind, n, dropped_non_finite, data}",
+      "body": "# ecdf_data\n\nComputes the empirical CDF of a List of numbers with ties merged; the data Table has row, x, count, cumulative, fraction_before and fraction.\n\n## Signature\n\n```biolang\necdf_data(values) → Record{schema, kind, n, dropped_non_finite, data}\n```\n\n**Returns:** `Record{schema, kind, n, dropped_non_finite, data}`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "signature": "ecdf_data(values) → Record{schema, kind, n, dropped_non_finite, data}",
       "example": null,
       "returnType": "Record{schema, kind, n, dropped_non_finite, data}",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "ecdf_data ecdf_data(values, opts?) → record{schema, kind, n, dropped_non_finite, data} plot computes the empirical cdf of a list of numbers with ties merged; the data table has row, x, count, cumulative, fraction_before and fraction."
+      "keywords": "ecdf_data ecdf_data(values) → record{schema, kind, n, dropped_non_finite, data} plot computes the empirical cdf of a list of numbers with ties merged; the data table has row, x, count, cumulative, fraction_before and fraction."
     },
     {
       "id": "builtin:ecdf_plot",
@@ -5478,13 +5478,13 @@
       "title": "frip_score",
       "category": "bio",
       "collection": "Runtime builtins",
-      "summary": "Fraction of reads in peaks: reads_in_peaks divided by total_reads.",
-      "body": "# frip_score\n\nFraction of reads in peaks: reads_in_peaks divided by total_reads.\n\n## Signature\n\n```biolang\nfrip_score(reads_in_peaks, total_reads) → Float\n```\n\n**Returns:** `Float`\n\n**Arity:** range, minimum 2, maximum 3",
-      "signature": "frip_score(reads_in_peaks, total_reads) → Float",
+      "summary": "Fraction of reads in peaks: reads_in_peaks divided by total_reads. A third argument (the peaks table the old form took first, and never read) is an error.",
+      "body": "# frip_score\n\nFraction of reads in peaks: reads_in_peaks divided by total_reads. A third argument (the peaks table the old form took first, and never read) is an error.\n\n## Signature\n\n```biolang\nfrip_score(reads_in_peaks, total_reads, old_peaks?) → Float\n```\n\n**Returns:** `Float`\n\n**Arity:** range, minimum 2, maximum 3",
+      "signature": "frip_score(reads_in_peaks, total_reads, old_peaks?) → Float",
       "example": null,
       "returnType": "Float",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "frip_score frip_score(reads_in_peaks, total_reads) → float bio fraction of reads in peaks: reads_in_peaks divided by total_reads."
+      "keywords": "frip_score frip_score(reads_in_peaks, total_reads, old_peaks?) → float bio fraction of reads in peaks: reads_in_peaks divided by total_reads. a third argument (the peaks table the old form took first, and never read) is an error."
     },
     {
       "id": "builtin:from_records",
@@ -10211,12 +10211,12 @@
       "category": "plot",
       "collection": "Runtime builtins",
       "summary": "Computes normal Q-Q geometry for a List of numbers: a data Table of probability (R ppoints), theoretical quantile and sorted sample, plus the quartile reference line intercept and slope.",
-      "body": "# normal_qq_data\n\nComputes normal Q-Q geometry for a List of numbers: a data Table of probability (R ppoints), theoretical quantile and sorted sample, plus the quartile reference line intercept and slope.\n\n## Signature\n\n```biolang\nnormal_qq_data(values, opts?) → Record{schema, kind, plotting_position, n, line_intercept, line_slope, data}\n```\n\n**Returns:** `Record{schema, kind, plotting_position, n, line_intercept, line_slope, data}`\n\n**Arity:** exact, minimum 1, maximum 1",
-      "signature": "normal_qq_data(values, opts?) → Record{schema, kind, plotting_position, n, line_intercept, line_slope, data}",
+      "body": "# normal_qq_data\n\nComputes normal Q-Q geometry for a List of numbers: a data Table of probability (R ppoints), theoretical quantile and sorted sample, plus the quartile reference line intercept and slope.\n\n## Signature\n\n```biolang\nnormal_qq_data(values) → Record{schema, kind, plotting_position, n, line_intercept, line_slope, data}\n```\n\n**Returns:** `Record{schema, kind, plotting_position, n, line_intercept, line_slope, data}`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "signature": "normal_qq_data(values) → Record{schema, kind, plotting_position, n, line_intercept, line_slope, data}",
       "example": null,
       "returnType": "Record{schema, kind, plotting_position, n, line_intercept, line_slope, data}",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "normal_qq_data normal_qq_data(values, opts?) → record{schema, kind, plotting_position, n, line_intercept, line_slope, data} plot computes normal q-q geometry for a list of numbers: a data table of probability (r ppoints), theoretical quantile and sorted sample, plus the quartile reference line intercept and slope."
+      "keywords": "normal_qq_data normal_qq_data(values) → record{schema, kind, plotting_position, n, line_intercept, line_slope, data} plot computes normal q-q geometry for a list of numbers: a data table of probability (r ppoints), theoretical quantile and sorted sample, plus the quartile reference line intercept and slope."
     },
     {
       "id": "builtin:normal_qq_plot",

@@ -2756,7 +2756,7 @@ extension SessionBuiltins on Session {
 
   /// Computes the empirical CDF of a List of numbers with ties merged; the data Table has row, x, count, cumulative, fraction_before and fraction.
   ///
-  /// BioLang: `ecdf_data(values, opts?) → Record{schema, kind, n, dropped_non_finite, data}`
+  /// BioLang: `ecdf_data(values) → Record{schema, kind, n, dropped_non_finite, data}`
   ///
   /// Returns the BioLang Record (Record{schema, kind, n, dropped_non_finite, data}) as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   Map<String, Object?> ecdfData(Object? values) =>
@@ -3442,15 +3442,19 @@ extension SessionBuiltins on Session {
   Map<String, Object?> friedmanTest(Object? matrix) =>
       _record(this, 'friedman_test', 1, [matrix]);
 
-  /// Fraction of reads in peaks: reads_in_peaks divided by total_reads.
+  /// Fraction of reads in peaks: reads_in_peaks divided by total_reads. A third argument (the peaks table the old form took first, and never read) is an error.
   ///
-  /// BioLang: `frip_score(reads_in_peaks, total_reads) → Float`
+  /// BioLang: `frip_score(reads_in_peaks, total_reads, old_peaks?) → Float`
   ///
-  /// - `arg3`: Optional.
+  /// - `oldPeaks`: Optional.
   ///
   /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
-  double fripScore(Object? readsInPeaks, Object? totalReads, [Object? arg3]) =>
-      _float(this, 'frip_score', 2, [readsInPeaks, totalReads, arg3]);
+  double fripScore(
+    Object? readsInPeaks,
+    Object? totalReads, [
+    Object? oldPeaks,
+  ]) =>
+      _float(this, 'frip_score', 2, [readsInPeaks, totalReads, oldPeaks]);
 
   /// Build a table from a list of records; the fields become columns.
   ///
@@ -6414,7 +6418,7 @@ extension SessionBuiltins on Session {
 
   /// Computes normal Q-Q geometry for a List of numbers: a data Table of probability (R ppoints), theoretical quantile and sorted sample, plus the quartile reference line intercept and slope.
   ///
-  /// BioLang: `normal_qq_data(values, opts?) → Record{schema, kind, plotting_position, n, line_intercept, line_slope, data}`
+  /// BioLang: `normal_qq_data(values) → Record{schema, kind, plotting_position, n, line_intercept, line_slope, data}`
   ///
   /// Returns the BioLang Record (Record{schema, kind, plotting_position, n, line_intercept, line_slope, data}) as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   Map<String, Object?> normalQqData(Object? values) =>

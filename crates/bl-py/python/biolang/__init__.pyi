@@ -1523,7 +1523,7 @@ def each(collection: Any, fn: Any, /) -> Any:
     Call a function on every element for its effect, such as printing or writing. Returns nil; use map to collect results."""
 
 def ecdf_data(values: Any, /) -> Any:
-    """ecdf_data(values, opts?) → Record{schema, kind, n, dropped_non_finite, data}
+    """ecdf_data(values) → Record{schema, kind, n, dropped_non_finite, data}
 
     Computes the empirical CDF of a List of numbers with ties merged; the data Table has row, x, count, cumulative, fraction_before and fraction."""
 
@@ -1936,10 +1936,10 @@ def friedman_test(matrix: Any, /) -> Any:
 
     friedman_test(matrix): rank test for three or more repeated conditions. Rows are subjects, columns conditions."""
 
-def frip_score(reads_in_peaks: Any, total_reads: Any, arg3: Any = ..., /) -> Any:
-    """frip_score(reads_in_peaks, total_reads) → Float
+def frip_score(reads_in_peaks: Any, total_reads: Any, old_peaks: Any = ..., /) -> Any:
+    """frip_score(reads_in_peaks, total_reads, old_peaks?) → Float
 
-    Fraction of reads in peaks: reads_in_peaks divided by total_reads."""
+    Fraction of reads in peaks: reads_in_peaks divided by total_reads. A third argument (the peaks table the old form took first, and never read) is an error."""
 
 def from_records(records: Any, /) -> Any:
     """from_records(records) → Table
@@ -3728,7 +3728,7 @@ def norm(matrix: Any, /) -> Any:
     Returns the Frobenius norm of a Matrix (square root of the sum of squared elements)."""
 
 def normal_qq_data(values: Any, /) -> Any:
-    """normal_qq_data(values, opts?) → Record{schema, kind, plotting_position, n, line_intercept, line_slope, data}
+    """normal_qq_data(values) → Record{schema, kind, plotting_position, n, line_intercept, line_slope, data}
 
     Computes normal Q-Q geometry for a List of numbers: a data Table of probability (R ppoints), theoretical quantile and sorted sample, plus the quartile reference line intercept and slope."""
 

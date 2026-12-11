@@ -2777,7 +2777,7 @@ func (s *Session) Each(collection any, fn any) (any, error) {
 
 // EcdfData calls the BioLang builtin ecdf_data. Computes the empirical CDF of a List of numbers with ties merged; the data Table has row, x, count, cumulative, fraction_before and fraction.
 //
-//	ecdf_data(values, opts?) → Record{schema, kind, n, dropped_non_finite, data}
+//	ecdf_data(values) → Record{schema, kind, n, dropped_non_finite, data}
 //
 // Returns the BioLang Record (Record{schema, kind, n, dropped_non_finite, data}) as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) EcdfData(values any) (map[string]any, error) {
@@ -3517,15 +3517,15 @@ func (s *Session) FriedmanTest(matrix any) (map[string]any, error) {
 	return asRecord("friedman_test")(s.Call("friedman_test", matrix))
 }
 
-// FripScore calls the BioLang builtin frip_score. Fraction of reads in peaks: reads_in_peaks divided by total_reads.
+// FripScore calls the BioLang builtin frip_score. Fraction of reads in peaks: reads_in_peaks divided by total_reads. A third argument (the peaks table the old form took first, and never read) is an error.
 //
-//	frip_score(reads_in_peaks, total_reads) → Float
+//	frip_score(reads_in_peaks, total_reads, old_peaks?) → Float
 //
-// arg3 is optional: pass one value or none.
+// oldPeaks is optional: pass one value or none.
 //
 // Returns the BioLang Float as float64; an Int result is widened. A value of another type is an *Error of kind ReturnTypeError.
-func (s *Session) FripScore(readsInPeaks any, totalReads any, arg3 ...any) (float64, error) {
-	return asFloat("frip_score")(s.Call("frip_score", append([]any{readsInPeaks, totalReads}, arg3...)...))
+func (s *Session) FripScore(readsInPeaks any, totalReads any, oldPeaks ...any) (float64, error) {
+	return asFloat("frip_score")(s.Call("frip_score", append([]any{readsInPeaks, totalReads}, oldPeaks...)...))
 }
 
 // FromRecords calls the BioLang builtin from_records. Build a table from a list of records; the fields become columns.
@@ -6742,7 +6742,7 @@ func (s *Session) Norm(matrix any) (float64, error) {
 
 // NormalQqData calls the BioLang builtin normal_qq_data. Computes normal Q-Q geometry for a List of numbers: a data Table of probability (R ppoints), theoretical quantile and sorted sample, plus the quartile reference line intercept and slope.
 //
-//	normal_qq_data(values, opts?) → Record{schema, kind, plotting_position, n, line_intercept, line_slope, data}
+//	normal_qq_data(values) → Record{schema, kind, plotting_position, n, line_intercept, line_slope, data}
 //
 // Returns the BioLang Record (Record{schema, kind, plotting_position, n, line_intercept, line_slope, data}) as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) NormalQqData(values any) (map[string]any, error) {

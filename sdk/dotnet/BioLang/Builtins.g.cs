@@ -3183,7 +3183,7 @@ public sealed partial class Session
 
     /// <summary>Computes the empirical CDF of a List of numbers with ties merged; the data Table has row, x, count, cumulative, fraction_before and fraction.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>ecdf_data(values, opts?) → Record{schema, kind, n, dropped_non_finite, data}</c></para>
+    /// <para>BioLang: <c>ecdf_data(values) → Record{schema, kind, n, dropped_non_finite, data}</c></para>
     /// </remarks>
     /// <param name="values">Required.</param>
     /// <returns>Returns the BioLang Record (Record{schema, kind, n, dropped_non_finite, data}) as <c>JsonObject</c>.</returns>
@@ -4025,17 +4025,17 @@ public sealed partial class Session
     public JsonObject FriedmanTest(JsonNode? matrix) =>
         ReturnType.Record("friedman_test", InvokeBuiltin("friedman_test", 1, [matrix]));
 
-    /// <summary>Fraction of reads in peaks: reads_in_peaks divided by total_reads.</summary>
+    /// <summary>Fraction of reads in peaks: reads_in_peaks divided by total_reads. A third argument (the peaks table the old form took first, and never read) is an error.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>frip_score(reads_in_peaks, total_reads) → Float</c></para>
+    /// <para>BioLang: <c>frip_score(reads_in_peaks, total_reads, old_peaks?) → Float</c></para>
     /// </remarks>
     /// <param name="readsInPeaks">Required.</param>
     /// <param name="totalReads">Required.</param>
-    /// <param name="arg3">Optional.</param>
+    /// <param name="oldPeaks">Optional.</param>
     /// <returns>Returns the BioLang Float as <c>double</c>; an Int result is widened.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
-    public double FripScore(JsonNode? readsInPeaks, JsonNode? totalReads, JsonNode? arg3 = null) =>
-        ReturnType.Float("frip_score", InvokeBuiltin("frip_score", 2, [readsInPeaks, totalReads, arg3]));
+    public double FripScore(JsonNode? readsInPeaks, JsonNode? totalReads, JsonNode? oldPeaks = null) =>
+        ReturnType.Float("frip_score", InvokeBuiltin("frip_score", 2, [readsInPeaks, totalReads, oldPeaks]));
 
     /// <summary>Build a table from a list of records; the fields become columns.</summary>
     /// <remarks>
@@ -7682,7 +7682,7 @@ public sealed partial class Session
 
     /// <summary>Computes normal Q-Q geometry for a List of numbers: a data Table of probability (R ppoints), theoretical quantile and sorted sample, plus the quartile reference line intercept and slope.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>normal_qq_data(values, opts?) → Record{schema, kind, plotting_position, n, line_intercept, line_slope, data}</c></para>
+    /// <para>BioLang: <c>normal_qq_data(values) → Record{schema, kind, plotting_position, n, line_intercept, line_slope, data}</c></para>
     /// </remarks>
     /// <param name="values">Required.</param>
     /// <returns>Returns the BioLang Record (Record{schema, kind, plotting_position, n, line_intercept, line_slope, data}) as <c>JsonObject</c>.</returns>
