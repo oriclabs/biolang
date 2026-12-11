@@ -4,7 +4,7 @@
 // speaks the same spec.
 
 import { BUILTIN_METHODS, type BioLangBuiltins } from './builtins.g';
-import type { BioJsValue } from './values';
+import { BioOpaqueValue, type BioJsValue } from './values';
 import { decodeResult, encode, type WireResult } from './wire';
 
 /** The C interface version this package speaks. */
@@ -23,6 +23,7 @@ export interface BioLangNative {
   evaluateAsync(session: number, source: string): Promise<string>;
   callFunctionAsync(session: number, name: string, args: string): Promise<string>;
   interrupt(session: number): number;
+  releaseHandle(session: number, handle: number): number;
 }
 
 export interface BioLangOptions {
@@ -170,6 +171,19 @@ export class BioLang {
   setValue(name: string, value: unknown): void {
     const encoded = encode(value);
     this._value(decodeResult(this._native.setVariable(this._current(), name, encoded)));
+  }
+
+  /**
+   * Lets the session forget a value it gave out as a BioOpaqueValue, freeing
+   * it before dispose() would. Using the value afterwards, or releasing it
+   * again, fails with kind "ArgumentError".
+   */
+  release(value: BioOpaqueValue): void {
+    const session = this._current();
+    if (!(value instanceof BioOpaqueValue)) throw new TypeError('BioLang: release takes a BioOpaqueValue');
+    if (value.handle === null || value.handle <= 0 || this._native.releaseHandle(session, value.handle) !== 0) {
+      throw new BioLangError('ArgumentError', `no value with handle ${value.handle} in this session`);
+    }
   }
 
   /** Closes the session and frees its engine state. Disposing again does nothing. */

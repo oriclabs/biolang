@@ -23,6 +23,7 @@ function fake(answers = {}) {
     evaluateAsync: async (s, source) => (calls.push(['evaluateAsync', s, source]), answer(source)),
     callFunctionAsync: async (s, name, args) => (calls.push(['callAsync', s, name, args]), answer(name)),
     interrupt: (s) => (calls.push(['interrupt', s]), 0),
+    releaseHandle: (s, handle) => (calls.push(['releaseHandle', s, handle]), 0),
   };
   return native;
 }

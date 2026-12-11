@@ -28,6 +28,8 @@ export interface Spec extends TurboModule {
   callFunctionAsync(session: number, name: string, args: string): Promise<string>;
   /** bl_session_interrupt: 0, or -1 when there is no session. */
   interrupt(session: number): number;
+  /** bl_handle_release: 0, or -1 when there is no such session or handle. */
+  releaseHandle(session: number, handle: number): number;
 }
 
 export default TurboModuleRegistry.getEnforcing<Spec>('BioLang');

@@ -165,6 +165,15 @@ export function decode(json: Json): BioJsValue {
   if (json === null || typeof json === 'boolean' || typeof json === 'string' || typeof json === 'number') return json;
   if (json instanceof Integer) return integer(json.text);
   if (Array.isArray(json)) return json.map(decode);
+  // A value the session keeps. (A record with a key of this name comes as $record.)
+  if (json.$handle instanceof Integer) {
+    return new BioOpaqueValue(
+      String(json.type ?? ''),
+      String(json.text ?? ''),
+      Number(json.$handle.text),
+      isRecord(json.fields ?? null) ? fields(json.fields as { [key: string]: Json }) : null,
+    );
+  }
   const keys = Object.keys(json);
   const tag = keys.length === 1 && keys[0]!.startsWith('$') ? keys[0]! : null;
   if (tag === null) return fields(json);
@@ -278,6 +287,7 @@ export function encode(value: unknown, seen: Set<object> = new Set()): string {
   if (object instanceof BioFloat) return floatText(object.value);
   if (object instanceof BioSequenceValue) return `{${JSON.stringify(`$${object.kind}`)}:${JSON.stringify(object.data)}}`;
   if (object instanceof BioOpaqueValue) {
+    if (object.handle !== null) return `{"$handle":${object.handle}}`;
     throw new TypeError(`BioLang: a ${object.type} has no wire form and cannot be sent back`);
   }
   if (seen.has(object)) throw new TypeError('BioLang: a value that contains itself cannot be sent');

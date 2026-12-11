@@ -9,6 +9,7 @@ import { ScrollView, StatusBar, StyleSheet, Text, View } from 'react-native';
 import {
   BioLang,
   BioLangError,
+  type BioOpaqueValue,
   BioSequenceValue,
   dna,
   table,
@@ -45,6 +46,21 @@ async function runChecks(): Promise<Check[]> {
     );
     await check('a 64-bit Int stays exact', () => bl.evalValue('2 ** 62'), (v) => v === 2n ** 62n);
     await check('a table goes in', () => bl.nrow(table(['gene', 'n'], [['TP53', 1], ['MYC', 2]])), (v) => v === 2);
+    await check(
+      'a variant goes back by its handle, until it is released',
+      () => {
+        const variant = bl.evalValue('variant("chr1", 100, "A", "G")') as BioOpaqueValue;
+        const snp = bl.isSnp(variant);
+        bl.release(variant);
+        try {
+          bl.isSnp(variant);
+          return 'not released';
+        } catch (e) {
+          return `${snp} ${e instanceof BioLangError ? e.kind : String(e)}`;
+        }
+      },
+      (v) => v === 'true ArgumentError',
+    );
     await check(
       'printing reaches onOutput',
       () => {

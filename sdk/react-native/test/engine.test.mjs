@@ -8,7 +8,7 @@ import { test } from 'node:test';
 // lib/index.js needs React Native; its parts do not.
 import { BUILTIN_METHODS } from '../lib/builtins.g.js';
 import { BioLang, BioLangError } from '../lib/session.js';
-import { dna } from '../lib/values.js';
+import { BioOpaqueValue, dna } from '../lib/values.js';
 import { decode, parseJson } from '../lib/wire.js';
 import { loadNative } from './native-library.mjs';
 
@@ -55,6 +55,8 @@ for (const testCase of cases.cases) {
             if (method) outcomes.push(attempt(() => bl[method](...args)));
           } else if (step.set !== undefined) {
             outcomes.push(attempt(() => (bl.setValue(step.set, wire(step.value)), null)));
+          } else if (step.release !== undefined) {
+            outcomes.push(attempt(() => (bl.release(new BioOpaqueValue('', '', step.release)), null)));
           } else if (step.get !== undefined) {
             outcomes.push(attempt(() => bl.getValue(step.get)));
           }
@@ -87,6 +89,25 @@ test('builtin methods and values against the engine', { skip: why ?? false }, ()
     bl.println('hello', 1);
     assert.deepEqual(printed, ['hello 1\n']);
     assert.throws(() => bl.mean('not a list'), (e) => e instanceof BioLangError && e.kind === 'TypeError');
+  } finally {
+    bl.dispose();
+  }
+});
+
+test('a value with no JavaScript form keeps its fields and goes back', { skip: why ?? false }, () => {
+  const bl = new BioLang(native, { onOutput: () => {} });
+  try {
+    const variant = bl.evalValue('variant("chr1", 100, "A", "G")');
+    assert.ok(variant instanceof BioOpaqueValue);
+    assert.equal(variant.type, 'Variant');
+    assert.equal(variant.fields.pos, 100);
+    assert.equal(bl.isSnp(variant), true);
+    const inList = bl.callValue('len', [[variant, variant]]);
+    assert.equal(inList, 2);
+    bl.release(variant);
+    const gone = (e) => e instanceof BioLangError && e.kind === 'ArgumentError';
+    assert.throws(() => bl.isSnp(variant), gone);
+    assert.throws(() => bl.release(variant), gone);
   } finally {
     bl.dispose();
   }

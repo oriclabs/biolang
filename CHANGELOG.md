@@ -212,7 +212,9 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`concat` joins any number of arguments.**
 - **C interface SDKs: `bl_handle_release`.** Go `Session.Release(o)`, Dart
   `session.release(o)` and .NET `session.Release(handle)` let a session forget
-  a value it sent out by handle; a conformance case covers it.
+  a value it sent out by handle; a conformance case covers it. The React Native
+  package does the same: a `BioOpaqueValue` carries its handle and fields, goes
+  back to its session as the value itself, and `bl.release(value)` frees it.
 - **The bytecode VM matches the interpreter on a missing key:** `r["k"]` is
   an error and `r["k"] ?? d` is `d`; the VM read any missing key as nil.
 

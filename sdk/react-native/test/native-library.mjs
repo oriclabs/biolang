@@ -27,6 +27,7 @@ export function loadNative() {
   const open = fn('uint64_t bl_session_open()');
   const close = fn('int32_t bl_session_close(uint64_t)');
   const interrupt = fn('int32_t bl_session_interrupt(uint64_t)');
+  const release = fn('int32_t bl_handle_release(uint64_t, uint64_t)');
   const evalRaw = fn('void *bl_eval(uint64_t, const char *)');
   const callRaw = fn('void *bl_call(uint64_t, const char *, const char *)');
   const getRaw = fn('void *bl_get(uint64_t, const char *)');
@@ -55,6 +56,7 @@ export function loadNative() {
       evaluateAsync: (s, source) => later(evalRaw, id(s), source),
       callFunctionAsync: (s, name, args) => later(callRaw, id(s), name, args),
       interrupt: (s) => interrupt(id(s)),
+      releaseHandle: (s, handle) => release(id(s), BigInt(handle)),
     },
     why: null,
   };

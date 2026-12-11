@@ -144,4 +144,13 @@ double BioLangModule::interrupt(jsi::Runtime &, double session) {
 #endif
 }
 
+double BioLangModule::releaseHandle(jsi::Runtime &, double session, double handle) {
+#ifdef BIOLANG_UNAVAILABLE
+  return -1;
+#else
+  // Handles count up from 1 in each session, as session numbers do.
+  return handle > 0 ? bl_handle_release(sessionId(session), static_cast<uint64_t>(handle)) : -1;
+#endif
+}
+
 } // namespace facebook::react

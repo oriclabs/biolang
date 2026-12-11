@@ -25,6 +25,7 @@ class BioLangModule : public NativeBioLangCxxSpec<BioLangModule> {
   AsyncPromise<std::string> evaluateAsync(jsi::Runtime &rt, double session, std::string source);
   AsyncPromise<std::string> callFunctionAsync(jsi::Runtime &rt, double session, std::string name, std::string args);
   double interrupt(jsi::Runtime &rt, double session);
+  double releaseHandle(jsi::Runtime &rt, double session, double handle);
 };
 
 } // namespace facebook::react

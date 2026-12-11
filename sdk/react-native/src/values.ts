@@ -113,16 +113,32 @@ export class BioMatrixValue {
 }
 
 /**
- * A value with no wire form, such as a stream or a function: its type and
- * how BioLang prints it. It cannot be sent back.
+ * A value with no JavaScript form, such as a variant, an interval, a stream
+ * or a function: its type, how BioLang prints it, and its fields when it has
+ * them. The session keeps the value under `handle`, so passing this back to
+ * the same session (in a call or setValue) gives BioLang the value itself.
+ * Handles last until the session's release() or dispose().
  */
 export class BioOpaqueValue {
+  /** The value's BioLang type: `Variant`, `Stream`, `Function`... */
   readonly type: string;
+  /** How BioLang prints the value. */
   readonly text: string;
+  /** The session's number for the value; null for one that cannot go back. */
+  readonly handle: number | null;
+  /** The value's fields, for reading; null when it has none. */
+  readonly fields: { readonly [key: string]: BioJsValue } | null;
 
-  constructor(type: string, text: string) {
+  constructor(
+    type: string,
+    text: string,
+    handle: number | null = null,
+    fields: { readonly [key: string]: BioJsValue } | null = null,
+  ) {
     this.type = type;
     this.text = text;
+    this.handle = handle;
+    this.fields = fields;
   }
 
   toString(): string {
