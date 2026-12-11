@@ -11,6 +11,19 @@ internal static partial class Native
 {
     private const string Library = "biolang";
 
+    static Native()
+    {
+        // On iOS the engine is a static library linked into the app itself
+        // (the package's buildTransitive/BioLang.targets links it), so the
+        // library "biolang" is the app's own executable. Mac Catalyst reports
+        // IsIOS too, but the package carries nothing for it.
+        if (OperatingSystem.IsIOS() && !OperatingSystem.IsMacCatalyst())
+        {
+            NativeLibrary.SetDllImportResolver(typeof(Native).Assembly, (name, _, _) =>
+                name == Library ? NativeLibrary.GetMainProgramHandle() : IntPtr.Zero);
+        }
+    }
+
     [LibraryImport(Library, EntryPoint = "bl_version")]
     internal static partial IntPtr Version();
 
@@ -22,9 +35,6 @@ internal static partial class Native
 
     [LibraryImport(Library, EntryPoint = "bl_session_close")]
     internal static partial int SessionClose(ulong session);
-
-    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    internal delegate void OutputCallback(IntPtr context, IntPtr text);
 
     [LibraryImport(Library, EntryPoint = "bl_session_set_output")]
     internal static partial int SessionSetOutput(ulong session, IntPtr callback, IntPtr context);

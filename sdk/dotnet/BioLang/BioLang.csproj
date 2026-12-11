@@ -29,6 +29,14 @@
       it runs on, by the name "biolang".
     -->
     <None Include="runtimes\**\native\*" Pack="true" PackagePath="runtimes" />
+    <!--
+      iOS: the engine as a static XCFramework, placed by the build as
+      native/ios/BioLang.xcframework, which buildTransitive/BioLang.targets
+      links into an iOS app (iOS apps take static native code, not a
+      library loaded at run time).
+    -->
+    <None Include="native\**\*" Pack="true" PackagePath="native" />
+    <None Include="buildTransitive\BioLang.targets" Pack="true" PackagePath="buildTransitive;build" />
   </ItemGroup>
 
 </Project>

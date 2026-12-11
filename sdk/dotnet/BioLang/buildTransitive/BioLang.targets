@@ -1,0 +1,31 @@
+<Project>
+  <!--
+    iOS, for .NET for iOS and MAUI apps: the engine as a static library,
+    linked into the app's executable, as iOS wants native code. The package
+    carries it as native/ios/BioLang.xcframework (device arm64; simulator
+    arm64 and x86_64), and the iOS build picks the slice for the app's
+    runtime identifier. The P/Invokes then find "biolang" in the app itself
+    (Native.cs). Other platforms load runtimes/<rid>/native as usual.
+  -->
+  <PropertyGroup>
+    <_BioLangXCFramework>$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)', '..', 'native', 'ios', 'BioLang.xcframework'))</_BioLangXCFramework>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'ios' And Exists('$(_BioLangXCFramework)')">
+    <NativeReference Include="$(_BioLangXCFramework)">
+      <Kind>Static</Kind>
+      <!-- The whole library, and kept: the calls into it are looked up when they run. -->
+      <ForceLoad>true</ForceLoad>
+      <SmartLink>false</SmartLink>
+      <!-- The engine has some C++ (Annoy), and chrono reads the time zone through CoreFoundation. -->
+      <IsCxx>true</IsCxx>
+      <Frameworks>CoreFoundation</Frameworks>
+    </NativeReference>
+
+    <!-- Kept by the native linker however it strips the app. -->
+    <ReferenceNativeSymbol Include="bl_version;bl_interface_version;bl_session_open;bl_session_close;bl_session_set_output;bl_session_interrupt;bl_eval;bl_call;bl_get;bl_set;bl_string_free" SymbolType="Function" />
+
+    <!-- Native AOT: bind the calls at link time rather than look them up. -->
+    <DirectPInvoke Include="biolang" Condition="'$(PublishAot)' == 'true'" />
+  </ItemGroup>
+</Project>
