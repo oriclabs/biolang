@@ -15,6 +15,7 @@ from ._values import (
 )
 
 __version__: str
+"""The engine's version, as ``"1.9.0"``: the same as ``version()``."""
 
 def session() -> Session:
     """The session the module-level functions use, opened on first use."""
@@ -371,10 +372,10 @@ def bed_closest(a: Any, b: Any, /) -> Any:
 
     For each interval of a, the nearest interval of b on the same chromosome and the distance to it."""
 
-def bed_intersect(a: Any, b: Any, /) -> Any:
-    """bed_intersect(a, b) → Table
+def bed_intersect(a: Any, b: Any, options: Any = ..., /) -> Any:
+    """bed_intersect(a, b, options?) → Table
 
-    One row for each overlap between an interval of a and an interval of b. Tables need chrom, start and end."""
+    One row for each overlap between an interval of a and an interval of b. Tables need chrom, start and end. Pass {keep_b: true} to add b's columns, named b_chrom, b_start and so on."""
 
 def bed_merge(a: Any, gap: Any = ..., /) -> Any:
     """bed_merge(a, gap?) → Table
@@ -661,7 +662,7 @@ def chat_code(description: Any, context: Any = ..., /) -> Any:
 def checkpoint(name: Any, value: Any, /) -> Any:
     """checkpoint(name, value) → Value
 
-    Saves the value's display text to ~/.biolang/checkpoints/name.json (write errors are ignored) and returns the value unchanged."""
+    Saves the value as JSON to ~/.biolang/checkpoints/name.json, for resume_checkpoint to read back, and returns it unchanged. A name is letters, digits, -, _ and .; a write that fails is an error."""
 
 def chi_square(observed: Any, expected: Any, /) -> Any:
     """chi_square(observed, expected) → Record{chi2, statistic, p_value, df}
@@ -899,7 +900,7 @@ def complement(seq: Any, /) -> Any:
 def concat(a: Any, b: Any, /, *rest: Any) -> Any:
     """concat(a, b, more...) → List|Str|Table|DNA|RNA|Protein
 
-    Joins two lists, two strings or two sequences of the same kind end to end, or stacks two or more tables with the same columns, and returns the result; inputs are unchanged."""
+    Lists joined end to end, or strings, tables or sequences of one kind, as many as are given. No input changes."""
 
 def config(key: Any = ..., /) -> Any:
     """config(key?) → Record|Value
@@ -919,7 +920,7 @@ def connected_components(graph: Any, /) -> Any:
 def consensus(sequences: Any, /) -> Any:
     """consensus(sequences) → Str
 
-    Returns the majority-base consensus of a list of DNA, RNA or string sequences over the longest length; ties go to the first of A, C, G, T, U counts as T, and other letters are ignored."""
+    The most common letter in each column of aligned sequences (DNA, RNA, protein or strings). Gaps (- and .) do not vote, a column of gaps gives -, and a tie goes to the letter that sorts first."""
 
 def consensus_peaks(peak_tables: Any, min_samples: Any = ..., /) -> Any:
     """consensus_peaks(peak_tables, min_samples=2) → Table
@@ -1015,6 +1016,11 @@ def cor_matrix(matrix: Any, /) -> Any:
 
     Returns the ncol x ncol Pearson correlation matrix between the columns of a Matrix."""
 
+def cor_test(x: Any, y: Any, options: Any = ..., /) -> Any:
+    """cor_test(x, y, options?) → Record
+
+    Test a correlation as R's cor.test() does: the estimate, t statistic, degrees of freedom, p-value and confidence interval (Fisher z) for Pearson. Options: method (pearson, spearman, kendall), alternative (two.sided, less, greater), conf_level (0.95)."""
+
 def cos(radians: Any, /) -> Any:
     """cos(radians) → Float
 
@@ -1068,7 +1074,7 @@ def coverage(tree_or_intervals: Any, chrom: Any = ..., start: Any = ..., end: An
 def coverage_hist(bam_path: Any, bin_size: Any = ..., /) -> Any:
     """coverage_hist(bam_path, bin_size?) → Table
 
-    Returns one row per reference sequence of a BAM file with chrom, length, reads, bases (aligned bases of primary mapped reads) and mean_coverage (bases / length)."""
+    Reads, aligned bases and mean coverage from a BAM file, per sequence, or per bin of bin_size bases."""
 
 def coverage_track(data: Any, arg2: Any = ..., /) -> Any:
     """coverage_track(data, {chromosome, region_start, region_end, color, title, theme, format}?) → Str (SVG) | Record
@@ -1177,7 +1183,7 @@ def datasets_gene(symbol: Any, taxon: Any = ..., /) -> Any:
 def date_add(date: Any, amount: Any, unit: Any, /) -> Any:
     """date_add(date, amount, unit) → Str
 
-    Adds an integer amount of "days", "hours", "minutes" or "seconds" (negative to subtract) to an ISO 8601 / RFC 3339 date or YYYY-MM-DD string and returns the result as an RFC 3339 UTC string."""
+    Add an amount of a unit to a date. Years and months move along the calendar, so 2024-01-31 plus one month is 2024-02-29; weeks, days, hours, minutes and seconds add exact time."""
 
 def date_diff(date1: Any, date2: Any, unit: Any, /) -> Any:
     """date_diff(date1, date2, unit) → Int
@@ -1272,7 +1278,7 @@ def density_plot(values: Any, arg2: Any = ..., /) -> Any:
 def depth(bam_path: Any, region: Any = ..., /) -> Any:
     """depth(bam_path, region?) → Record{total_reads, mapped_reads, total_aligned_bases, genome_size, mean_depth}
 
-    Returns whole-file depth for a BAM: aligned bases of primary mapped reads divided by the summed reference lengths in the header, with read counts."""
+    Read counts, aligned bases and mean depth from a BAM file, over the whole genome or over a region such as "chr1:1-1000" (1-based, both ends included)."""
 
 def dereplicate(sequences: Any, threshold: Any, /) -> Any:
     """dereplicate(sequences, threshold) → List[Record]
@@ -1516,7 +1522,7 @@ def each(collection: Any, fn: Any, /) -> Any:
 
     Call a function on every element for its effect, such as printing or writing. Returns nil; use map to collect results."""
 
-def ecdf_data(values: Any, opts: Any = ..., /) -> Any:
+def ecdf_data(values: Any, /) -> Any:
     """ecdf_data(values, opts?) → Record{schema, kind, n, dropped_non_finite, data}
 
     Computes the empirical CDF of a List of numbers with ties merged; the data Table has row, x, count, cumulative, fraction_before and fraction."""
@@ -1561,10 +1567,10 @@ def elixhauser_index(codes: Any, options: Any = ..., /) -> Any:
 
     Elixhauser comorbidities from ICD-10 codes (Quan 2005 coding, checked against R's comorbidity), scored with van Walraven weights ("vw", default) or "none" to count. Same inputs as charlson_index."""
 
-def email(to: Any, subject: Any, body: Any, extra: Any = ..., /) -> Any:
-    """email(to, subject, body, extra?) → Nil
+def email(to: Any, subject: Any, body: Any, arg4: Any = ..., /) -> Any:
+    """email(to, subject, body, {cc}?) → Nil
 
-    Sends an email over SMTP using SMTP_HOST, SMTP_PORT (default 587), SMTP_USER, SMTP_PASS and SMTP_FROM, with a Str or record body, and returns nil."""
+    Sends an email over SMTP using SMTP_HOST, SMTP_PORT (default 587), SMTP_USER, SMTP_PASS and SMTP_FROM, with a Str or record body, and returns nil; options {cc} (a Str or list) sends copies."""
 
 def ends_with(str: Any, suffix: Any, /) -> Any:
     """ends_with(str, suffix) → Bool
@@ -1635,9 +1641,9 @@ def epi_week(date: Any, system: Any = ..., /) -> Any:
     Epidemiological year and week of a date, with the week's first day and a label such as 2025-W52. system is iso (default; Monday start, as WHO and ECDC count) or mmwr (CDC, Sunday start)."""
 
 def epigenetic_age(beta_matrix: Any, cpg_ids: Any, /) -> Any:
-    """epigenetic_age(beta_matrix, cpg_ids) → List[Float]
+    """epigenetic_age(beta_matrix, cpg_ids) → error (no clock ships with BioLang)
 
-    Returns one age per sample column from a CpG-by-sample beta matrix using the Horvath age transform over placeholder weights, not the published clock coefficients; cpg_ids is checked but not used."""
+    Not available: BioLang ships no epigenetic clock's coefficients, and this raises an error rather than return an age from made-up weights."""
 
 def error(message: Any, /) -> Any:
     """error(message) → Nil
@@ -1876,7 +1882,7 @@ def flagstat(reads: Any, /) -> Any:
     Counts SAM flag categories over a list of AlignedRead values, like samtools flagstat; mapped_pct and duplicate_pct (percent) appear only when there are reads, and other items are skipped."""
 
 def flank(intervals: Any, size: Any, side: Any = ..., /) -> Any:
-    """flank(intervals, size, side="both") → Record|List
+    """flank(intervals, size, side="both") → Record|List|Table
 
     Returns flanking intervals of size bases for an interval record or list of records: side "left", "right", "5'" or "3'" (strand-aware) gives one, "both" two; start is clamped at 0 and other fields are kept."""
 
@@ -1930,10 +1936,10 @@ def friedman_test(matrix: Any, /) -> Any:
 
     friedman_test(matrix): rank test for three or more repeated conditions. Rows are subjects, columns conditions."""
 
-def frip_score(peaks: Any, total_reads: Any, reads_in_peaks: Any, /) -> Any:
-    """frip_score(peaks, total_reads, reads_in_peaks) → Float
+def frip_score(reads_in_peaks: Any, total_reads: Any, arg3: Any = ..., /) -> Any:
+    """frip_score(reads_in_peaks, total_reads) → Float
 
-    Returns reads_in_peaks / total_reads as a fraction (0-1); the peaks table is accepted but not used, and a total of 0 is an error."""
+    Fraction of reads in peaks: reads_in_peaks divided by total_reads."""
 
 def from_records(records: Any, /) -> Any:
     """from_records(records) → Table
@@ -2000,10 +2006,10 @@ def gb(n: Any, /) -> Any:
 
     Returns n gigabases as a whole number of bases (n times 1,000,000,000); a Float is truncated."""
 
-def gc_bias(seq: Any, window: Any = ..., /) -> Any:
-    """gc_bias(seq, window=100) → Table
+def gc_bias(seq_or_path: Any, window: Any = ..., /) -> Any:
+    """gc_bias(seq_or_path, window=100) → Table
 
-    Returns a Table {start, end, gc_fraction} of GC fraction in sliding windows of `window` bases stepped by half a window (0-based half-open, called bases only) over a sequence string."""
+    GC fraction in sliding windows along a sequence, or, given the path of a BAM, SAM or CRAM file, how many reads fall in each GC percentage."""
 
 def gc_content(seq: Any, arg2: Any = ..., /) -> Any:
     """gc_content(seq, {ambiguous}?) → Float
@@ -2240,10 +2246,10 @@ def group_apply(data: Any, key: Any, fn: Any, /) -> Any:
 
     Groups table rows, or a list of records, by the key column and returns a list of fn(key, rows) results, one per group; key is passed as text and group order is not fixed."""
 
-def group_by(collection: Any, col: Any, /) -> Any:
-    """group_by(collection, col) → Map
+def group_by(collection: Any, key: Any, /) -> Any:
+    """group_by(collection, key) → Map
 
-    Split a table, or a list of records or variants, into groups by the value of one column."""
+    Split a table, a list or a stream into groups: by the value of one column (or field), or by what a function gives for each item, for a table each row as a record."""
 
 def group_stats(groups: Any, col: Any, stat: Any, /) -> Any:
     """group_stats(groups, col, stat) → Table
@@ -2934,7 +2940,7 @@ def kmer_canonical(kmer: Any, /) -> Any:
 def kmer_count(seq: Any, k: Any, top_n: Any = ..., /) -> Any:
     """kmer_count(seq, k, top_n?) → Table|Stream{kmer, count}
 
-    Count the canonical k-mers of length k in DNA or RNA, as a table of kmer and count: a k-mer and its reverse complement count together, under whichever sorts first, and U counts as T. Windows with N or another ambiguity code are skipped. Pass top_n to keep only the most frequent.
+    Count the canonical k-mers of length k in DNA or RNA, as a table of kmer and count: a k-mer and its reverse complement count together, under whichever sorts first, and U counts as T. Windows with N or another ambiguity code are skipped. Pass top_n to keep only the most frequent. k is 1 to 32.
 
     Example (BioLang):
 
@@ -3416,12 +3422,12 @@ def median(list: Any, /) -> Any:
 def memoize(fn: Any, /) -> Any:
     """memoize(fn) → Function
 
-    Returns the function unchanged when called directly; caching only happens with the @memoize decorator on a fn definition, which reuses results for repeated arguments."""
+    A copy of a function that remembers its result for each set of arguments and returns it instead of running again."""
 
 def memory_usage() -> Any:
-    """memory_usage() → Record{heap_bytes, note}
+    """memory_usage() → Record{rss_bytes, peak_rss_bytes}
 
-    Returns a record {heap_bytes, note}; heap use is not measured, so heap_bytes is always 0 and note suggests OS tools."""
+    This process's resident memory now and at its peak, in bytes, as the operating system counts it (the working set on Windows); nil where there is no process to ask, as in the browser."""
 
 def merge(a: Any, b: Any, /) -> Any:
     """merge(a, b) → Map|Record
@@ -3523,8 +3529,8 @@ def motif_score(motifs: Any, /) -> Any:
 
     Returns the number of letters across equal-length motifs that differ from their column's most common base (0 when all motifs are identical)."""
 
-def msa(sequences: Any, options: Any = ..., /) -> Any:
-    """msa(sequences, options?) → Record{sequences, names, n_seqs, length}
+def msa(sequences: Any, /) -> Any:
+    """msa(sequences) → Record{sequences, names, n_seqs, length}
 
     Aligns two or more sequences with MAFFT or MUSCLE when installed, else by progressive alignment to a consensus, and returns the gapped sequences, names (seq1, seq2, ...), count and alignment length."""
 
@@ -3721,7 +3727,7 @@ def norm(matrix: Any, /) -> Any:
 
     Returns the Frobenius norm of a Matrix (square root of the sum of squared elements)."""
 
-def normal_qq_data(values: Any, opts: Any = ..., /) -> Any:
+def normal_qq_data(values: Any, /) -> Any:
     """normal_qq_data(values, opts?) → Record{schema, kind, plotting_position, n, line_intercept, line_slope, data}
 
     Computes normal Q-Q geometry for a List of numbers: a data Table of probability (R ppoints), theoretical quantile and sorted sample, plus the quartile reference line intercept and slope."""
@@ -3831,7 +3837,7 @@ def on_target(bam_path: Any, bed_path: Any, /) -> Any:
 def once(fn: Any, /) -> Any:
     """once(fn) → Function
 
-    Returns the function unchanged; it does not yet limit the function to a single call, directly or as the @once decorator."""
+    A copy of a function that runs on its first call and returns that first result on every later call."""
 
 def oncoprint(table: Any, arg2: Any = ..., /) -> Any:
     """oncoprint(table, {sample, gene, width, height, format}?) → Str (SVG) | Nil
@@ -4136,7 +4142,7 @@ def pi() -> Any:
 def pipe_fuse(list: Any, arg2: Any, /, *rest: Any) -> Any:
     """pipe_fuse(list, ops...) → List
 
-    Returns the list unchanged; the ops are not applied (fusion of map/filter steps happens only in |> chains)."""
+    Each item of a list through every function given, in turn, in one pass: the same as mapping with each, without the lists between."""
 
 def pipeline_steps(pipeline: Any, /) -> Any:
     """pipeline_steps(pipeline) → Table{step, name, plugin, params, depends_on}
@@ -4463,10 +4469,10 @@ def quality_plot(quality: Any, arg2: Any = ..., /) -> Any:
 
     Prints per-position base quality as a sparkline with n/min/max/mean for a Phred+33 string or List of scores (or per-position medians for a List of reads) and returns nil; format "svg" returns SVG text instead."""
 
-def quantile(values: Any, q: Any, /) -> Any:
-    """quantile(values, q) → Float
+def quantile(values: Any, q: Any, options: Any = ..., /) -> Any:
+    """quantile(values, q, options?) → Float|List
 
-    Returns the q-th quantile (q from 0 to 1) of a numeric list, interpolating linearly between order statistics as R's default type 7 does.
+    The value below which a fraction q of the data lies, as R's quantile(): q may be one probability or a list, and {type: 1..9} picks one of R's nine definitions (default 7, also numpy's default).
 
     Example (BioLang):
 
@@ -4726,10 +4732,10 @@ def read_quality_dist(fastq_text: Any, /) -> Any:
 
     Returns a table with columns quality_bin (0-40) and count giving how many reads in FASTQ text have each rounded mean Phred+33 quality; means above 40 go in bin 40."""
 
-def read_sam(path: Any, options: Any = ..., /) -> Any:
-    """read_sam(path, options?) → Table
+def read_sam(path: Any, region: Any = ..., /) -> Any:
+    """read_sam(path, region?) → Table
 
-    Reads a SAM file into a Table with columns qname, flag, rname, pos (1-based), mapq, cigar, rnext, pnext, tlen, seq, qual."""
+    Reads a SAM file into a Table with columns qname, flag, rname, pos (1-based), mapq, cigar, rnext, pnext, tlen, seq, qual and the aligned-read fields; a region such as "chr1:1-1000" keeps only the reads overlapping it."""
 
 def read_sas(path: Any, /) -> Any:
     """read_sas(path) → Table
@@ -4751,10 +4757,10 @@ def read_text(path: Any, /) -> Any:
 
     Returns the whole contents of a text file as a string."""
 
-def read_tsv(path: Any, /) -> Any:
-    """read_tsv(path) → Table
+def read_tsv(path: Any, options: Any = ..., /) -> Any:
+    """read_tsv(path, options?) → Table
 
-    Read a tab-separated file into a table, taking column names from the first row."""
+    Read a tab-separated file into a table, taking column names from the first row. It takes read_csv's options, such as {header: false} and {stream: true}."""
 
 def read_vcf(path: Any, region: Any = ..., /) -> Any:
     """read_vcf(path, region?) → List[Variant]
@@ -4906,7 +4912,7 @@ def resolve(id: Any, database: Any = ..., /) -> Any:
 def restriction_sites(seq: Any, enzyme: Any, /) -> Any:
     """restriction_sites(seq, enzyme) → List[Record]
 
-    Returns {pos, end, strand, enzyme, site} for each recognition site (0-based half-open) of a named enzyme (EcoRI, BamHI, ...), an IUPAC pattern, or "all" known enzymes, searching both strands."""
+    Where an enzyme cuts a DNA sequence. Name the enzyme (EcoRI), say "all", or give its recognition site in IUPAC letters (GAATTC, GANTC); a name that is neither is an error, listing the known enzymes."""
 
 def resume_checkpoint(name: Any, /) -> Any:
     """resume_checkpoint(name) → Str|Nil
@@ -4990,7 +4996,7 @@ def rolling_sum(table: Any, col: Any, window: Any, arg4: Any = ..., /) -> Any:
 def round(n: Any, digits: Any = ..., /) -> Any:
     """round(n, digits?) → Int|Float
 
-    Round to digits decimal places. With no digits, round to the nearest whole number and return an Int; halves round away from zero.
+    Round to digits decimal places. With no digits, round to the nearest whole number and return an Int; halves round away from zero. The exact stored value decides: 2.675 is stored as 2.67499..., so round(2.675, 2) is 2.67.
 
     Example (BioLang):
 
@@ -5075,7 +5081,7 @@ def sam_header(path: Any, /) -> Any:
 def sample(list_or_table: Any, n: Any = ..., /) -> Any:
     """sample(list_or_table, n?) → List|Table
 
-    Returns n random items of a list without replacement, or for a table n rows (5 by default) taken at an even stride from the top, in order."""
+    A random draw without replacement: n items of a list or n rows of a table, five when n is not given (the whole list when it is shorter). set_seed makes it repeatable."""
 
 def sample_correlation(counts: Any, /) -> Any:
     """sample_correlation(counts) → Table
@@ -6188,7 +6194,7 @@ def tile_genome(chrom_sizes: Any, tile_size: Any, overlap: Any = ..., /) -> Any:
 def time_it(fn: Any, /) -> Any:
     """time_it(fn) → Function
 
-    Returns the function unchanged; it does not yet time or print anything, directly or as the @time_it decorator."""
+    A copy of a function that reports how long each call took, on stderr, and returns the result unchanged."""
 
 def timestamp() -> Any:
     """timestamp() → Int
@@ -6234,6 +6240,11 @@ def to_newick(tree: Any, /) -> Any:
     """to_newick(tree) → Str
 
     Returns the Newick text of a neighbor_joining tree, with branch lengths and unnamed inner nodes, ending in a semicolon."""
+
+def to_record(value: Any, /) -> Any:
+    """to_record(value) → Record
+
+    The fields of a value as a record: a Variant, Interval, aligned read, Gene, Quality, Matrix and other values with fields, giving what field access gives."""
 
 def to_records(table: Any, /) -> Any:
     """to_records(table) → List
@@ -6291,9 +6302,9 @@ def tool_pull(name: Any, version: Any = ..., /) -> Any:
     Pulls quay.io/biocontainers/<name>:<version> (or the resolved image when no version is given) with the detected runtime and returns {image, storage, hint}."""
 
 def tool_search(query: Any, arg2: Any = ..., /) -> Any:
-    """tool_search(query, {limit, offset}?) → List[Record]
+    """tool_search(query, {limit, offset, sort, order}?) → List[Record]
 
-    Searches the BioContainers namespace on Quay and returns up to `limit` (default 10) records after skipping `offset`: {name, description, url, organization, pulls, versions}."""
+    Searches the BioContainers namespace on Quay and returns up to `limit` (default 10) records after skipping `offset`: {name, description, url, organization, pulls, versions}, ordered by sort (name, pulls or popularity) and order."""
 
 def top_loci(sumstats: Any, p_threshold: Any = ..., /) -> Any:
     """top_loci(sumstats, p_threshold=5e-8) → Table
@@ -6313,7 +6324,7 @@ def tpm(counts: Any, lengths: Any, /) -> Any:
 def tpm_matrix(counts: Any, lengths: Any, /) -> Any:
     """tpm_matrix(counts, lengths) → Table
 
-    Converts a genes-by-samples count table to TPM using one gene length in bases per row (lengths below 1 count as 1); every column is treated as a sample."""
+    Converts a genes-by-samples count table to TPM using one gene length in bases per row (lengths below 1 count as 1); identifier columns such as gene_id are kept, not treated as samples."""
 
 def trace(matrix: Any, /) -> Any:
     """trace(matrix) → Float
@@ -6329,10 +6340,10 @@ def transcribe(dna: Any, /) -> Any:
 
         dna"ATCG" |> transcribe()  # → RNA(AUCG)"""
 
-def translate(arg1: Any, /) -> Any:
-    """translate(rna|dna) → Protein
+def translate(arg1: Any, options: Any = ..., /) -> Any:
+    """translate(rna|dna, options?) → Protein
 
-    Translate a DNA or RNA coding sequence to protein, three bases per amino acid.
+    Translate a DNA or RNA coding sequence to protein, three bases per amino acid. It stops at the first stop codon unless {to_stop: false}; {table: n} picks an NCBI genetic code (default 1, the standard code; 2 is vertebrate mitochondrial, 11 bacterial), and {cds: true} checks a whole coding sequence, as Biopython does: a start codon (read as M), whole codons, and one stop at the end.
 
     Example (BioLang):
 
@@ -6417,10 +6428,10 @@ def tstv_ratio(variants: Any, /) -> Any:
 
         vcf("calls.vcf") |> collect() |> tstv_ratio()  # → 2.0 for A>G, T>C and C>A"""
 
-def tsv(path: Any, /) -> Any:
-    """tsv(path) → Table
+def tsv(path: Any, options: Any = ..., /) -> Any:
+    """tsv(path, options?) → Table
 
-    Alias of `read_tsv`. Read a tab-separated file into a table, taking column names from the first row."""
+    Alias of `read_tsv`. Read a tab-separated file into a table, taking column names from the first row. It takes read_csv's options, such as {header: false} and {stream: true}."""
 
 def ttest(a: Any, b: Any, arg3: Any = ..., /) -> Any:
     """ttest(a, b, {alternative, confidence, variance}?) → Record{statistic, p_value, df, mean_diff, confidence_interval, effect_size, method}
@@ -6585,10 +6596,10 @@ def upset_plot(sets: Any, arg2: Any = ..., /) -> Any:
 
     Draws an UpSet plot with set-size bars and exclusive intersection sizes, largest first, from a Record of named Lists; `min_size` (default 1) hides smaller intersections. Returns SVG text."""
 
-def vaf_to_ccf(vaf: Any, purity: Any, cn_total: Any = ..., cn_minor: Any = ..., /) -> Any:
-    """vaf_to_ccf(vaf, purity, cn_total?, cn_minor?) → Float
+def vaf_to_ccf(vaf: Any, purity: Any, cn_total: Any = ..., multiplicity: Any = ..., /) -> Any:
+    """vaf_to_ccf(vaf, purity, cn_total?, multiplicity?) → Float
 
-    Converts a variant allele frequency to cancer cell fraction as vaf x (2(1 - purity) + purity x cn_total) / purity, clamped to 0-1 (cn_total default 2); returns 0 when purity is 0 or less."""
+    Converts a variant allele frequency to cancer cell fraction as vaf x (2(1 - purity) + purity x cn_total) / (purity x multiplicity), clamped to 0-1 (cn_total default 2, multiplicity default 1); returns 0 when purity is 0 or less."""
 
 def validate(path: Any, /) -> Any:
     """validate(path) → Record{valid, format, errors, lines_checked}
@@ -6843,7 +6854,7 @@ def write_markdown(value: Any, path: Any, /) -> Any:
 def write_parquet(data: Any, path: Any, arg3: Any = ..., /) -> Any:
     """write_parquet(data, path, {compression}?) → Record{rows, cols, output}
 
-    Writes a table or list of records to a Parquet file and returns {rows, cols, output}; compression is snappy (default) or none."""
+    Writes a table or list of records to a Parquet file and returns {rows, cols, output}; compression is snappy (default), gzip, zstd, lz4 or none."""
 
 def write_text(path: Any, text: Any, /) -> Any:
     """write_text(path, text) → Nil

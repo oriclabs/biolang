@@ -17,6 +17,11 @@ var methodCases = map[string]methodCase{
 		2,
 		func(s *Session, a []any) (any, error) { return s.GcContent(a[0], a[1:]...) },
 	},
+	"is_snp": {
+		1,
+		1,
+		func(s *Session, a []any) (any, error) { return s.IsSnp(a[0]) },
+	},
 	"len": {
 		1,
 		1,
