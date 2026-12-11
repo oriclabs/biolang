@@ -75,6 +75,7 @@ func (m Matrix) At(row, column int) float64 { return m.Data[row*m.NCol+column] }
 // function...): its type and how BioLang displays it. It cannot be sent back.
 type Opaque struct{ Type, Text string }
 
+// String gives the type and the text, as "<BioLang Range> 1..4".
 func (o Opaque) String() string { return "<BioLang " + o.Type + "> " + o.Text }
 
 // Error is an error from BioLang. Kind names it: NameError, TypeError,

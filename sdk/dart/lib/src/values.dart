@@ -6,9 +6,18 @@ import 'dart:convert';
 /// An error from BioLang. [kind] names it: `NameError`, `TypeError`,
 /// `Interrupted`, or `ArgumentError` for a value BioLang cannot take.
 class BioLangException implements Exception {
+  /// An error of [kind] with [message], and what the call printed before it
+  /// ([output]). The package throws these; a program rarely makes one.
   BioLangException(this.kind, this.message, [this.output = '']);
 
+  /// The error's kind: `NameError`, `TypeError`, `Interrupted`,
+  /// `ArgumentError`, `SessionError` for a closed session, or
+  /// `ReturnTypeError` when a typed builtin method got a value of another
+  /// type.
   final String kind;
+
+  /// BioLang's message. One from [Session.eval] starts with the kind and
+  /// points into the source, with the line and column.
   final String message;
 
   /// What the call printed before it failed.
@@ -25,6 +34,7 @@ class BioLangException implements Exception {
 abstract class _Sequence {
   const _Sequence(this.seq);
 
+  /// The letters, as given or, in a value from BioLang, upper case.
   final String seq;
   String get _tag;
 
@@ -38,11 +48,13 @@ abstract class _Sequence {
   @override
   int get hashCode => Object.hash(runtimeType, seq);
 
+  /// The number of bases or residues.
   int get length => seq.length;
 }
 
 /// A DNA sequence. BioLang checks the letters when it receives it.
 class Dna extends _Sequence {
+  /// A DNA sequence of [seq]'s bases: `const Dna('ATGC')`.
   const Dna(super.seq);
   @override
   String get _tag => r'$dna';
@@ -50,6 +62,7 @@ class Dna extends _Sequence {
 
 /// An RNA sequence.
 class Rna extends _Sequence {
+  /// An RNA sequence of [seq]'s bases: `const Rna('AUGC')`.
   const Rna(super.seq);
   @override
   String get _tag => r'$rna';
@@ -57,6 +70,8 @@ class Rna extends _Sequence {
 
 /// A protein sequence.
 class Protein extends _Sequence {
+  /// A protein sequence of [seq]'s residues, one letter each:
+  /// `const Protein('MKV')`.
   const Protein(super.seq);
   @override
   String get _tag => r'$protein';
@@ -64,8 +79,10 @@ class Protein extends _Sequence {
 
 /// A BioLang tuple: a fixed list of values.
 class BlTuple {
+  /// A tuple of [items], in order; the list is copied.
   BlTuple(List<Object?> items) : items = List.unmodifiable(items);
 
+  /// The values, in order; the list cannot be changed.
   final List<Object?> items;
 
   @override
@@ -81,6 +98,15 @@ class BlTuple {
 
 /// A BioLang table: column names and rows of values.
 class BlTable {
+  /// A table with [columns], and [rows] each holding one value per column
+  /// (the rows are copied):
+  ///
+  /// ```dart
+  /// BlTable(['gene', 'count'], [['TP53', 120], ['MYC', 45]]);
+  /// ```
+  ///
+  /// Throws an [ArgumentError] if a row has more or fewer values than there
+  /// are columns.
   BlTable(List<String> columns, [List<List<Object?>> rows = const []])
       : columns = List.unmodifiable(columns),
         rows = [for (final row in rows) List<Object?>.of(row)] {
@@ -100,10 +126,15 @@ class BlTable {
     ]);
   }
 
+  /// The column names, in order; the list cannot be changed.
   final List<String> columns;
+
+  /// The rows, each one value per column, in column order.
   final List<List<Object?>> rows;
 
   /// The values of one column.
+  ///
+  /// Throws an [ArgumentError] if the table has no column [name].
   List<Object?> column(String name) {
     final index = columns.indexOf(name);
     if (index < 0) throw ArgumentError('no column $name');
@@ -116,6 +147,7 @@ class BlTable {
           {for (var j = 0; j < columns.length; j++) columns[j]: row[j]}
       ];
 
+  /// The number of rows.
   int get length => rows.length;
 
   @override
@@ -135,6 +167,15 @@ class BlTable {
 
 /// A BioLang matrix of doubles, stored row by row.
 class Matrix {
+  /// A matrix of [nrow] rows and [ncol] columns from [data], row by row,
+  /// with optional row and column names:
+  ///
+  /// ```dart
+  /// Matrix(2, 2, [1, 2, 3, 4], colNames: ['a', 'b']);
+  /// ```
+  ///
+  /// Throws an [ArgumentError] if [data] does not hold `nrow * ncol`
+  /// values.
   Matrix(this.nrow, this.ncol, List<double> data,
       {this.rowNames, this.colNames})
       : data = List.unmodifiable(data) {
@@ -143,12 +184,23 @@ class Matrix {
     }
   }
 
+  /// The number of rows.
   final int nrow;
+
+  /// The number of columns.
   final int ncol;
+
+  /// The values, row by row: `nrow * ncol` of them. The list cannot be
+  /// changed.
   final List<double> data;
+
+  /// The row names, or null when the rows have none.
   final List<String>? rowNames;
+
+  /// The column names, or null when the columns have none.
   final List<String>? colNames;
 
+  /// The value at [row] and [column], both counted from 0.
   double at(int row, int column) => data[row * ncol + column];
 
   @override
@@ -170,9 +222,14 @@ class Matrix {
 /// A BioLang value with no Dart form (a stream, an interval, a function...):
 /// its type and how BioLang displays it. It cannot be sent back.
 class Opaque {
+  /// A value of BioLang [type] that BioLang displays as [text]. The package
+  /// makes these from results; it cannot send one back.
   const Opaque(this.type, this.text);
 
+  /// The value's BioLang type: `Range`, `Stream`, `Function`...
   final String type;
+
+  /// How BioLang displays the value: `1..4`.
   final String text;
 
   @override

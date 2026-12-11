@@ -11,9 +11,27 @@ from typing import Any, Iterable, Iterator, List, Optional
 class BioLangError(Exception):
     """An error from BioLang. ``kind`` names it: ``NameError``, ``TypeError``,
     ``Interrupted``, or ``ArgumentError`` for a Python value BioLang cannot
-    take."""
+    take.
+
+    ::
+
+        try:
+            s.eval("undefined_thing + 1")
+        except bl.BioLangError as e:
+            print(e.kind)      # NameError
+    """
+
+    kind: str
+    """The error's kind: ``NameError``, ``TypeError``, ``Interrupted``,
+    ``ArgumentError``, ``SessionError`` for a closed session..."""
+
+    message: str
+    """BioLang's message, also ``str(error)``. One from ``eval`` starts with
+    the kind and points into the source, with the line and column."""
 
     def __init__(self, kind: str, message: str):
+        """An error of ``kind`` with ``message``. The package raises these;
+        a program rarely makes one."""
         super().__init__(message)
         self.kind = kind
         self.message = message
@@ -30,6 +48,9 @@ class _Sequence:
 
     __slots__ = ("seq",)
 
+    seq: str
+    """The letters: as given, or upper case in a value from BioLang."""
+
     def __init__(self, seq: Any):
         if isinstance(seq, _Sequence):
             seq = seq.seq
@@ -45,6 +66,7 @@ class _Sequence:
         return f'{type(self).__name__}("{shown}")'
 
     def __len__(self) -> int:
+        """The number of bases or residues."""
         return len(self.seq)
 
     def __eq__(self, other: object) -> bool:
@@ -54,6 +76,8 @@ class _Sequence:
         return hash((type(self).__name__, self.seq))
 
     def __getitem__(self, index):
+        """A letter or a slice, as a sequence of the same class:
+        ``DNA("ATGC")[1:3]`` is ``DNA("TG")``."""
         return type(self)(self.seq[index])
 
     def __getattr__(self, name: str):
@@ -93,7 +117,20 @@ class Table:
 
     __slots__ = ("columns", "rows")
 
+    columns: List[str]
+    """The column names, in order."""
+
+    rows: List[list]
+    """The rows, each a list of one value per column."""
+
     def __init__(self, columns: Iterable[str], rows: Iterable[Iterable[Any]] = ()):
+        """A table with ``columns`` and ``rows``, each row one value per
+        column::
+
+            bl.Table(["gene", "count"], [["TP53", 120], ["MYC", 45]])
+
+        Raises ``ValueError`` if a row has more or fewer values than there are
+        columns."""
         self.columns: List[str] = [str(c) for c in columns]
         self.rows: List[list] = [list(r) for r in rows]
         for i, row in enumerate(self.rows):
@@ -124,44 +161,58 @@ class Table:
 
     @classmethod
     def from_polars(cls, frame) -> "Table":
+        """From a polars DataFrame; nulls become nil."""
         return cls(frame.columns, frame.rows())
 
     @classmethod
     def from_arrow(cls, table) -> "Table":
+        """From a pyarrow Table (or RecordBatch); nulls become nil."""
         names = list(table.column_names)
         columns = [table.column(n).to_pylist() for n in names]
         return cls(names, zip(*columns))
 
     def to_dicts(self) -> List[dict]:
+        """The rows as dicts of column name to value, in order."""
         return [dict(zip(self.columns, row)) for row in self.rows]
 
     def column(self, name: str) -> list:
+        """One column's values, top to bottom. Raises ``ValueError`` if the
+        table has no column ``name``."""
         index = self.columns.index(name)
         return [row[index] for row in self.rows]
 
     def to_pandas(self):
+        """A pandas DataFrame with the same columns; nil is ``None``, or NaN in
+        a numeric column. Needs pandas installed."""
         import pandas
 
         return pandas.DataFrame(self.rows, columns=self.columns)
 
     def to_polars(self):
+        """A polars DataFrame with the same columns; nil is null. Needs
+        polars installed."""
         import polars
 
         return polars.DataFrame(self.rows, schema=self.columns, orient="row")
 
     def to_arrow(self):
+        """A pyarrow Table with the same columns; nil is null. Needs pyarrow
+        installed."""
         import pyarrow
 
         return pyarrow.table({c: self.column(c) for c in self.columns})
 
     @property
     def shape(self):
+        """``(rows, columns)``, as pandas gives it."""
         return (len(self.rows), len(self.columns))
 
     def __len__(self) -> int:
+        """The number of rows."""
         return len(self.rows)
 
     def __iter__(self) -> Iterator[dict]:
+        """The rows, each a dict of column name to value."""
         return iter(self.to_dicts())
 
     def __eq__(self, other: object) -> bool:
@@ -192,8 +243,29 @@ class Matrix:
 
     __slots__ = ("nrow", "ncol", "data", "row_names", "col_names")
 
+    nrow: int
+    """The number of rows."""
+
+    ncol: int
+    """The number of columns."""
+
+    data: List[float]
+    """The values, row by row: ``nrow * ncol`` floats."""
+
+    row_names: Optional[List[str]]
+    """The row names, or ``None`` when the rows have none."""
+
+    col_names: Optional[List[str]]
+    """The column names, or ``None`` when the columns have none."""
+
     def __init__(self, nrow: int, ncol: int, data: Iterable[float],
                  row_names: Optional[List[str]] = None, col_names: Optional[List[str]] = None):
+        """A matrix of ``nrow`` rows and ``ncol`` columns from ``data``, row by
+        row, with optional names::
+
+            bl.Matrix(2, 2, [1, 2, 3, 4], col_names=["a", "b"])
+
+        Raises ``ValueError`` if ``data`` does not hold ``nrow * ncol`` values."""
         self.nrow, self.ncol = int(nrow), int(ncol)
         self.data = [float(x) for x in data]
         if len(self.data) != self.nrow * self.ncol:
@@ -203,11 +275,14 @@ class Matrix:
 
     @classmethod
     def from_rows(cls, rows: Sequence[Sequence[float]], row_names=None, col_names=None) -> "Matrix":
+        """From a list of rows, each a list of numbers: ``[[1, 2], [3, 4]]``."""
         ncol = len(rows[0]) if rows else 0
         return cls(len(rows), ncol, [x for row in rows for x in row], row_names, col_names)
 
     @classmethod
     def from_numpy(cls, array, row_names=None, col_names=None) -> "Matrix":
+        """From a 2-D NumPy array, as floats. Raises ``ValueError`` for an
+        array of another number of dimensions."""
         if array.ndim != 2:
             raise ValueError(f"a matrix is 2-D; this array has {array.ndim} dimensions")
         return cls(array.shape[0], array.shape[1], array.astype(float).ravel(order="C").tolist(),
@@ -215,27 +290,37 @@ class Matrix:
 
     @classmethod
     def from_pandas(cls, frame) -> "Matrix":
+        """From a pandas DataFrame of numbers; its index and columns become
+        the row and column names."""
         return cls.from_numpy(frame.to_numpy(dtype=float), [str(i) for i in frame.index],
                               [str(c) for c in frame.columns])
 
     def rows(self) -> List[List[float]]:
+        """The values as a list of rows."""
         return [self.data[i * self.ncol:(i + 1) * self.ncol] for i in range(self.nrow)]
 
     def to_numpy(self):
+        """A 2-D NumPy array of floats (the names are not kept). Needs NumPy
+        installed."""
         import numpy
 
         return numpy.array(self.data, dtype=float).reshape(self.nrow, self.ncol)
 
     def to_pandas(self):
+        """A pandas DataFrame, with the row and column names as its index and
+        columns. Needs pandas installed."""
         import pandas
 
         return pandas.DataFrame(self.rows(), index=self.row_names, columns=self.col_names)
 
     @property
     def shape(self):
+        """``(nrow, ncol)``, as NumPy gives it."""
         return (self.nrow, self.ncol)
 
     def __getitem__(self, at):
+        """The value at a row and a column, both counted from 0:
+        ``matrix[1, 0]``."""
         i, j = at
         return self.data[i * self.ncol + j]
 

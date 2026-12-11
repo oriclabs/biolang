@@ -36,6 +36,12 @@
 #' A session keeps its variables and functions from one call to the next.
 #' It runs on an engine thread of its own; close it with bl_close(), or let
 #' R's garbage collector end it.
+#' @return A session (class `bl_session`) to pass as `session =`.
+#' @examples
+#' s <- bl_session()
+#' bl_eval("let total = 10", session = s)
+#' bl_eval("total + 5", session = s)  # 15
+#' bl_close(s)
 #' @export
 bl_session <- function() {
   session <- new.env(parent = emptyenv())
@@ -45,12 +51,21 @@ bl_session <- function() {
 }
 
 #' Close a session
+#'
+#' Ends the session's engine thread and frees its variables. Closing again
+#' does nothing; a call to a closed session is an error.
+#' @param session A session from bl_session().
+#' @return NULL, invisibly.
 #' @export
 bl_close <- function(session) {
   invisible(session_close(.bl_pointer(session)))
 }
 
 #' The session the functions use when not given one, opened on first use
+#'
+#' bl_eval(), bl_call(), bl_get(), bl_assign() and `bl$name()` use it when
+#' no `session` is given. If it was closed, a new one is opened.
+#' @return The shared session (class `bl_session`).
 #' @export
 bl_default_session <- function() {
   current <- .bl_state$default
@@ -66,6 +81,11 @@ bl_default_session <- function() {
 #' @param code BioLang source; the value of its last expression is returned.
 #' @param bindings A named list of R values to define as variables first.
 #' @param session A session from bl_session(); by default the shared one.
+#' @return The value of the last expression, as an R value: a number,
+#'   string, list, data frame for a table, and so on.
+#' @examples
+#' bl_eval("1 + 2")                                   # 3
+#' bl_eval("gc_content(seq)", bindings = list(seq = bl_dna("ATGC")))  # 0.5
 #' @export
 bl_eval <- function(code, bindings = NULL, session = NULL) {
   pointer <- .bl_pointer(session)
@@ -76,30 +96,64 @@ bl_eval <- function(code, bindings = NULL, session = NULL) {
 }
 
 #' Call a BioLang builtin, or a function a session defined, with R values
+#'
+#' @param function_name The builtin's or function's name, as a string.
+#' @param ... The arguments, as R values.
+#' @param session A session from bl_session(); by default the shared one.
+#' @return What the function returned, as an R value.
+#' @examples
+#' bl_call("gc_content", bl_dna("ATGCGC"))  # 0.667
 #' @export
 bl_call <- function(function_name, ..., session = NULL) {
   .bl_result(session_call(.bl_pointer(session), function_name, list(...)))
 }
 
 #' Read a session variable
+#'
+#' @param name The variable's name.
+#' @param session A session from bl_session(); by default the shared one.
+#' @return The variable's value, as an R value. An undefined name is an
+#'   error of kind NameError.
 #' @export
 bl_get <- function(name, session = NULL) {
   .bl_result(session_get(.bl_pointer(session), name))
 }
 
 #' Define a session variable from an R value
+#'
+#' @param name The variable's name; it must be a BioLang name.
+#' @param value An R value: a number, string, vector, list, data frame...
+#' @param session A session from bl_session(); by default the shared one.
+#' @return NULL, invisibly.
 #' @export
 bl_assign <- function(name, value, session = NULL) {
   invisible(.bl_result(session_assign(.bl_pointer(session), name, value)))
 }
 
-#' Sequences, sets and tuples
+#' A DNA sequence
 #'
 #' BioLang checks a sequence's letters when it receives it.
+#' @param x One string of bases.
+#' @return The string, of class `bl_dna`, which BioLang receives as DNA.
+#' @examples
+#' bl_call("reverse_complement", bl_dna("ATGC"))
 #' @export
 bl_dna <- function(x) .bl_sequence(x, "bl_dna")
+
+#' An RNA sequence
+#'
+#' BioLang checks the letters when it receives it: U, not T.
+#' @param x One string of bases.
+#' @return The string, of class `bl_rna`, which BioLang receives as RNA.
 #' @export
 bl_rna <- function(x) .bl_sequence(x, "bl_rna")
+
+#' A protein sequence
+#'
+#' One letter for each residue; BioLang checks them when it receives it.
+#' @param x One string of residues.
+#' @return The string, of class `bl_protein`, which BioLang receives as a
+#'   Protein.
 #' @export
 bl_protein <- function(x) .bl_sequence(x, "bl_protein")
 
@@ -110,24 +164,53 @@ bl_protein <- function(x) .bl_sequence(x, "bl_protein")
   structure(as.character(x), class = class)
 }
 
+#' A BioLang set
+#'
+#' Distinct values, in the order they first appear.
+#' @param x A vector or list.
+#' @return `unique(x)`, of class `bl_set`, which BioLang receives as a Set.
+#' @examples
+#' bl_call("len", bl_as_set(c("s1", "s2", "s1")))  # 2
 #' @export
 bl_as_set <- function(x) structure(unique(x), class = "bl_set")
 
+#' A BioLang tuple
+#'
+#' A fixed list of values, which BioLang receives as a Tuple.
+#' @param ... The values, in order.
+#' @return A list of class `bl_tuple`.
 #' @export
 bl_tuple <- function(...) structure(list(...), class = "bl_tuple")
 
 #' The engine's version
+#' @return The version, as a string such as "1.9.0".
 #' @export
 bl_version <- function() engine_version()
 
 #' The names of BioLang's builtin functions
+#' @return A character vector of the names.
 #' @export
 bl_builtins <- function() builtin_names()
 
-#' Every builtin as a function: bl$gc_content(bl_dna("ATGC"))
+#' Every BioLang builtin as an R function
+#'
+#' `bl$name` is the builtin `name` as a function, called with R values in
+#' the shared session: `bl$gc_content(x)` is `bl_call("gc_content", x)`.
+#' Typing `bl$` completes the names.
+#' @format An empty list of class `bl_builtins`.
+#' @examples
+#' bl$gc_content(bl_dna("ATGC"))      # 0.5
+#' bl$mean(c(1, 2, 4.5))              # 2.5
 #' @export
 bl <- structure(list(), class = "bl_builtins")
 
+#' A builtin as an R function: `bl$gc_content`
+#'
+#' An unknown name is an error.
+#' @param x `bl`.
+#' @param name The builtin's name.
+#' @return A function that calls the builtin with its arguments in the
+#'   shared session.
 #' @export
 `$.bl_builtins` <- function(x, name) {
   if (!name %in% .bl_builtin_set()) {
@@ -136,6 +219,10 @@ bl <- structure(list(), class = "bl_builtins")
   function(...) bl_call(name, ...)
 }
 
+#' Completes `bl$` to the builtins' names in RStudio and the R console
+#' @param x `bl`.
+#' @param pattern The text typed so far, as a regular expression.
+#' @return The builtin names that match.
 #' @export
 .DollarNames.bl_builtins <- function(x, pattern = "") {
   grep(pattern, .bl_builtin_set(), value = TRUE)
@@ -146,12 +233,20 @@ bl <- structure(list(), class = "bl_builtins")
   .bl_state$builtins
 }
 
+#' Prints how many builtins `bl` has, and how to call one
+#' @param x `bl`.
+#' @param ... Not used.
+#' @return `x`, invisibly.
 #' @export
 print.bl_builtins <- function(x, ...) {
   cat(sprintf("BioLang's %d builtins: bl$name(...) calls one.\n", length(.bl_builtin_set())))
   invisible(x)
 }
 
+#' Prints a session, and whether it is closed
+#' @param x A session from bl_session().
+#' @param ... Not used.
+#' @return `x`, invisibly.
 #' @export
 print.bl_session <- function(x, ...) {
   cat(if (session_is_open(x$pointer)) "<BioLang session>\n" else "<BioLang session, closed>\n")
@@ -165,13 +260,31 @@ print.bl_session <- function(x, ...) {
   invisible(x)
 }
 
+#' Prints a DNA sequence, cut to 60 letters
+#' @param x A sequence from bl_dna() or BioLang.
+#' @param ... Not used.
+#' @return `x`, invisibly.
 #' @export
 print.bl_dna <- function(x, ...) .bl_print_sequence(x, "DNA")
+
+#' Prints an RNA sequence, cut to 60 letters
+#' @param x A sequence from bl_rna() or BioLang.
+#' @param ... Not used.
+#' @return `x`, invisibly.
 #' @export
 print.bl_rna <- function(x, ...) .bl_print_sequence(x, "RNA")
+
+#' Prints a protein sequence, cut to 60 letters
+#' @param x A sequence from bl_protein() or BioLang.
+#' @param ... Not used.
+#' @return `x`, invisibly.
 #' @export
 print.bl_protein <- function(x, ...) .bl_print_sequence(x, "Protein")
 
+#' Prints a set's values under "BioLang set:"
+#' @param x A set from bl_as_set() or BioLang.
+#' @param ... Passed to print() for the values.
+#' @return `x`, invisibly.
 #' @export
 print.bl_set <- function(x, ...) {
   cat("BioLang set:\n")
@@ -179,6 +292,10 @@ print.bl_set <- function(x, ...) {
   invisible(x)
 }
 
+#' Prints a tuple's values under "BioLang tuple:"
+#' @param x A tuple from bl_tuple() or BioLang.
+#' @param ... Passed to print() for the values.
+#' @return `x`, invisibly.
 #' @export
 print.bl_tuple <- function(x, ...) {
   cat("BioLang tuple:\n")
@@ -186,12 +303,23 @@ print.bl_tuple <- function(x, ...) {
   invisible(x)
 }
 
+#' A BioLang value with no R form, as text: its type and how BioLang shows it
+#'
+#' A stream, a range or a function comes back as a `bl_value`, which can be
+#' passed back to BioLang but not read in R.
+#' @param x A `bl_value`.
+#' @param ... Not used.
+#' @return A string such as "<BioLang Range> 1..4".
 #' @export
 format.bl_value <- function(x, ...) {
   described <- value_describe(x)
   sprintf("<BioLang %s> %s", described[1], described[2])
 }
 
+#' Prints a BioLang value with no R form, as format() gives it
+#' @param x A `bl_value`.
+#' @param ... Not used.
+#' @return `x`, invisibly.
 #' @export
 print.bl_value <- function(x, ...) {
   cat(format(x), "\n", sep = "")

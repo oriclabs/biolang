@@ -10,6 +10,15 @@ namespace BioLang;
 
 /// <summary>What a call gave back: whether it worked, its value in the wire
 /// format, what it printed, and the error if it failed.</summary>
+/// <param name="Ok">True when the call worked; false when it raised an error.</param>
+/// <param name="Value">The value in BioLang's JSON wire format: the last
+/// expression's for <see cref="Session.Eval"/>, the function's for
+/// <see cref="Session.Call"/>. Null for nil, and when the call failed.</param>
+/// <param name="Output">What the call printed, or "" when an
+/// <see cref="Session.OnOutput"/> handler took it.</param>
+/// <param name="ErrorKind">The error's kind (NameError, TypeError, Interrupted,
+/// ArgumentError...), or null when the call worked.</param>
+/// <param name="ErrorMessage">The error's message, or null when the call worked.</param>
 public sealed record Result(bool Ok, JsonNode? Value, string Output, string? ErrorKind, string? ErrorMessage)
 {
     internal static Result Parse(string json)

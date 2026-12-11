@@ -1,4 +1,3 @@
-^README\.md$
 ^src/rust/target$
 ^\.gitignore$
 ^src/rust/vendor$

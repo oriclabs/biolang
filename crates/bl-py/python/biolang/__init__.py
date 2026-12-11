@@ -34,6 +34,7 @@ __all__ = [
     "BioLangError", "BioLangWarning", "eval", "call", "session", "version",
 ]
 __version__ = version()
+"""The engine's version, as ``"1.9.0"``: the same as ``version()``."""
 
 _BUILTINS = frozenset(_builtin_names())
 _default: Optional[Session] = None

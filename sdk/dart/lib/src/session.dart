@@ -92,6 +92,9 @@ class BioLang {
   /// The engine's version.
   String get version => _version().toDartString();
 
+  /// The C interface version the loaded library speaks.
+  /// [BioLang.open] refuses a library whose version is not
+  /// [interfaceVersionSpoken].
   int get interfaceVersion => _interfaceVersion();
 
   /// Opens a session. What it prints goes to [onOutput] after each call,
@@ -221,6 +224,8 @@ class Session {
     }
   }
 
+  /// Whether [close] has been called. A closed session throws a
+  /// [BioLangException] of kind `SessionError` from every call.
   bool get isClosed => _closed;
 
   // UTF-8 has no form for a lone surrogate: toNativeUtf8 would send U+FFFD.

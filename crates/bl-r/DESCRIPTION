@@ -14,3 +14,5 @@ Depends: R (>= 4.2)
 Suggests: jsonlite
 SystemRequirements: Cargo (Rust's package manager), rustc, GNU make
 Config/rextendr/version: 0.4.0
+Roxygen: list(markdown = TRUE)
+Config/roxygen2/version: 8.1.2
