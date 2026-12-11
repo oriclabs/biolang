@@ -31,7 +31,9 @@ public sealed class BioLangException(string kind, string message, string output)
 {
     // A message from Eval already starts with its kind and points into the
     // source, so the kind is not added twice.
+    /// <summary>The error's kind: NameError, TypeError, Interrupted...</summary>
     public string Kind { get; } = kind;
+    /// <summary>What the call printed before the error.</summary>
     public string Output { get; } = output;
 }
 
@@ -40,7 +42,11 @@ public sealed class BioLangException(string kind, string message, string output)
 /// one session from several threads take turns. Dispose it to free the engine
 /// state it holds.
 /// </summary>
-public sealed class Session : IDisposable
+/// <remarks>
+/// Every builtin is also a method (Builtins.g.cs): <c>session.GcContent(Wire.Dna("ATGC"))</c>
+/// is <c>session.Call("gc_content", Wire.Dna("ATGC")).ValueOrThrow()</c>.
+/// </remarks>
+public sealed partial class Session : IDisposable
 {
     private ulong _id;
     // Kept here so the garbage collector cannot free the delegate while the
@@ -58,6 +64,7 @@ public sealed class Session : IDisposable
         }
     }
 
+    /// <summary>Opens a session; throws if the library speaks another interface version.</summary>
     public Session()
     {
         // A library built for another interface would misread every call, so
@@ -90,8 +97,33 @@ public sealed class Session : IDisposable
     /// <summary>Calls a builtin, or a function the session defined, with wire values.</summary>
     public Result Call(string function, params JsonNode?[] arguments)
     {
-        var json = new JsonArray(arguments).ToJsonString();
+        // Written out rather than put in a JsonArray, which would make each
+        // node its child: a node passed to a second call would then throw
+        // "the node already has a parent".
+        var json = "[" + string.Join(",", arguments.Select(a => a?.ToJsonString() ?? "null")) + "]";
         return Run(id => Native.Call(id, function, json));
+    }
+
+    // The generated methods (Builtins.g.cs) call through these two. Optional
+    // arguments not given are trailing nulls, left off the call.
+    private JsonNode? InvokeBuiltin(string function, int required, JsonNode?[] arguments)
+    {
+        var count = arguments.Length;
+        while (count > required && arguments[count - 1] is null) count--;
+        return Returned(Call(function, arguments[..count]));
+    }
+
+    // `params` gives null for a lone null argument; that is one nil.
+    private JsonNode? InvokeVariadic(string function, JsonNode?[] fixedArguments, JsonNode?[]? rest) =>
+        Returned(Call(function, [.. fixedArguments, .. rest ?? [null]]));
+
+    // A method returns only the value, so what the call printed goes to the
+    // console, as it does from the Go and Dart packages; with OnOutput set,
+    // the handler has had it already and there is nothing here.
+    private static JsonNode? Returned(Result result)
+    {
+        if (result.Output.Length > 0) Console.Out.Write(result.Output);
+        return result.ValueOrThrow();
     }
 
     /// <summary>A session variable.</summary>
@@ -184,6 +216,7 @@ public sealed class Session : IDisposable
 
     private ulong Id => _id != 0 ? _id : throw new ObjectDisposedException(nameof(Session));
 
+    /// <summary>Closes the session and frees its engine state. Disposing again does nothing.</summary>
     public void Dispose()
     {
         // Once closing returns, the library no longer calls the callback, even
@@ -197,6 +230,7 @@ public sealed class Session : IDisposable
         GC.SuppressFinalize(this);
     }
 
+    /// <summary>Closes a session that was not disposed.</summary>
     ~Session()
     {
         if (_id != 0)
@@ -209,9 +243,13 @@ public sealed class Session : IDisposable
 /// <summary>Wire values for the BioLang types JSON has no word for.</summary>
 public static class Wire
 {
+    /// <summary>A DNA sequence; BioLang checks its letters.</summary>
     public static JsonNode Dna(string bases) => new JsonObject { ["$dna"] = bases };
+    /// <summary>An RNA sequence; BioLang checks its letters.</summary>
     public static JsonNode Rna(string bases) => new JsonObject { ["$rna"] = bases };
+    /// <summary>A protein sequence; BioLang checks its letters.</summary>
     public static JsonNode Protein(string residues) => new JsonObject { ["$protein"] = residues };
+    /// <summary>A set: distinct values, in order.</summary>
     public static JsonNode Set(params JsonNode?[] items) => new JsonObject { ["$set"] = new JsonArray(items) };
 
     /// <summary>A table from column names and rows of values.</summary>

@@ -51,6 +51,28 @@ foreach (var testCase in document["cases"]!.AsArray())
         {
             failures.Add($"{name}, step {index}: {string.Join(", ", wrong)} wrong (ok={got.Ok}, value={got.Value?.ToJsonString()}, output={got.Output}, error={got.ErrorKind}: {got.ErrorMessage})");
         }
+        // A builtin's call step again, through its generated method (Methods.g.cs).
+        if (step["call"] is { } builtin
+            && Methods.ByBuiltin.TryGetValue(builtin.GetValue<string>(), out var method)
+            && step["args"]!.AsArray() is var given
+            && given.Count >= method.Minimum && (method.Maximum < 0 || given.Count <= method.Maximum))
+        {
+            var viaMethod = new List<string>();
+            try
+            {
+                var value = method.Call(session, given.Select(a => a?.DeepClone()).ToArray());
+                if (!expect["ok"]!.GetValue<bool>()) viaMethod.Add("ok");
+                if (expect.ContainsKey("value") && !JsonNode.DeepEquals(value, expect["value"])) viaMethod.Add("value");
+            }
+            catch (BioLangException e)
+            {
+                if (expect["ok"]!.GetValue<bool>()) viaMethod.Add("ok");
+                if (expect["error_kind"] is { } wantKind && e.Kind != wantKind.GetValue<string>()) viaMethod.Add("error_kind");
+                if (expect["error_contains"] is { } wantPart && !e.Message.Contains(wantPart.GetValue<string>())) viaMethod.Add("error_contains");
+            }
+            steps++;
+            if (viaMethod.Count > 0) failures.Add($"{name}, step {index}, through the method: {string.Join(", ", viaMethod)} wrong");
+        }
         index++;
         steps++;
     }
@@ -77,6 +99,43 @@ await Check("An error's message names its kind once", () =>
         Assert.Throws(() => session.Call("gc_content", JsonValue.Create(42)).ValueOrThrow()),
     };
     return Task.FromResult(texts.All(t => t.StartsWith("TypeError: ") && t.Split("TypeError").Length == 2));
+});
+// The generated methods (Builtins.g.cs) give what Call gives.
+await Check("Generated methods give what Call gives", () =>
+{
+    using var session = new Session();
+    var printed = new List<string>();
+    session.OnOutput(printed.Add);
+    var counts = () => Wire.Table(["gene", "count"], ["TP53", 120], ["MYC", 45]);
+    var same = new (string What, JsonNode? Method, Result Call)[]
+    {
+        ("GcContent", session.GcContent(Wire.Dna("ATGCGC")), session.Call("gc_content", Wire.Dna("ATGCGC"))),
+        ("GcContent with options", session.GcContent(Wire.Dna("GCNN"), new JsonObject { ["ambiguous"] = "count" }),
+            session.Call("gc_content", Wire.Dna("GCNN"), new JsonObject { ["ambiguous"] = "count" })),
+        ("Mean", session.Mean(new JsonArray(1, 2, 3, 4)), session.Call("mean", new JsonArray(1, 2, 3, 4))),
+        ("Nrow", session.Nrow(counts()), session.Call("nrow", counts())),
+        ("Select, variadic", session.Select(counts(), "gene"), session.Call("select", counts(), "gene")),
+        ("Max, variadic", session.Max(3, 7, 5), session.Call("max", 3, 7, 5)),
+        ("Head, optional left out", session.Head(new JsonArray(1, 2, 3, 4, 5, 6)), session.Call("head", new JsonArray(1, 2, 3, 4, 5, 6))),
+        ("Head, optional given", session.Head(new JsonArray(1, 2, 3), 2), session.Call("head", new JsonArray(1, 2, 3), 2)),
+        ("SetBuiltin, renamed", session.SetBuiltin(new JsonArray("a", "b", "a")), session.Call("set", new JsonArray("a", "b", "a"))),
+    };
+    var wrong = same.Where(s => !s.Call.Ok || !JsonNode.DeepEquals(s.Method, s.Call.Value)).Select(s => s.What).ToList();
+    if (session.GcContent(Wire.Dna("GCNN"))?.GetValue<double>() != 1.0) wrong.Add("GcContent without options");
+    if (session.GcContent(Wire.Dna("GCNN"), new JsonObject { ["ambiguous"] = "count" })?.GetValue<double>() != 0.5) wrong.Add("GcContent with options");
+    // A node passed to two calls: Call must not keep it.
+    var reused = Wire.Dna("ATGC");
+    if (session.Len(reused)?.GetValue<long>() != 4 || session.Len(reused)?.GetValue<long>() != 4) wrong.Add("reused node");
+    // Printing reaches OnOutput, and a lone null to a variadic method is one nil.
+    session.Println("hello", 1);
+    session.Println(null);
+    if (string.Concat(printed) != "hello 1\nnil\n") wrong.Add($"Println printed {JsonValue.Create(string.Concat(printed))}");
+    // A failure throws, with the kind Call reports.
+    var thrown = Assert.Throws(() => session.Mean("not a list"));
+    var called = session.Call("mean", "not a list");
+    if (called.Ok || !thrown.StartsWith(called.ErrorKind + ": ")) wrong.Add($"Mean of a string threw {thrown}");
+    foreach (var w in wrong) Console.WriteLine($"  {w}");
+    return Task.FromResult(wrong.Count == 0);
 });
 await Check("EvalAsync with a token already cancelled", async () =>
 {

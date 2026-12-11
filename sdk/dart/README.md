@@ -9,7 +9,8 @@ import 'package:biolang/biolang.dart';
 final bioLang = BioLang.open('path/to/biolang.dll');
 final session = bioLang.session();
 
-session.call('gc_content', [const Dna('ATGCGC')]);       // 0.666...
+session.gcContent(const Dna('ATGCGC'));                  // 0.666...
+session.head([5, 3, 9], 2);                              // [5, 3]
 session['counts'] = BlTable(['gene', 'count'], [['TP53', 120], ['MYC', 45]]);
 final top = session.eval('counts |> filter(|r| r.count > 100)') as BlTable;
 
@@ -17,6 +18,32 @@ final result = await session.evalAsync(longScript);     // off the UI isolate
 session.interrupt();                                    // stops it, from here
 session.close();
 ```
+
+## Builtins as methods
+
+Every builtin is a method of `Session`, documented with the builtin's
+help: `session.gcContent(seq)` is `gc_content(seq)`. A method returns the
+value as Dart values (below) and throws a `BioLangException` when the call
+fails. The methods come from the `SessionBuiltins` extension, which
+`package:biolang/biolang.dart` exports.
+
+- **Names** are the builtin's in lowerCamelCase: `gc_content` is
+  `gcContent`, `read_fasta` is `readFasta`. A name `Session` or `Object`
+  already has, or a reserved word, gets `Builtin` added: `assert` is
+  `assertBuiltin`, `set` is `setBuiltin`, `to_string` is `toStringBuiltin`.
+- **Arguments** are `Object?`, taking what `call` takes. Required
+  parameters come first; optional ones are optional positional, where
+  `null` means not given, and a record of options such as `{ambiguous}?` is
+  a parameter named `options`:
+  `session.gcContent(const Dna('GCNN'), {'ambiguous': 'count'})`. A builtin
+  taking any number of values takes the rest as a list:
+  `session.max(3, [7, 5])`, `session.println(['hello', 1])`.
+
+The methods are generated from the builtins the library has
+(`scripts/generate-sdk-methods.mjs`); each one calls its builtin by name.
+`call` does the same for any builtin, or a function the session defined, by
+name (pass `null` in its list to give a builtin an explicit nil), and `eval`
+runs BioLang source.
 
 ## Installing
 

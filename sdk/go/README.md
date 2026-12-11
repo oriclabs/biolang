@@ -26,8 +26,10 @@ func main() {
 	}
 	defer s.Close()
 
-	gc, err := s.Call("gc_content", biolang.DNA("ATGCGC"))
+	gc, err := s.GcContent(biolang.DNA("ATGCGC"))
 	fmt.Println(gc, err) // 0.6666666666666666 <nil>
+	first, err := s.Head([]int{5, 3, 9}, 2)
+	fmt.Println(first, err) // [5 3] <nil>
 
 	s.Set("counts", biolang.Table{Columns: []string{"gene", "count"},
 		Rows: [][]any{{"TP53", 120}, {"MYC", 45}}})
@@ -43,6 +45,30 @@ func main() {
 
 The package loads the library at run time, so programs build without it.
 It needs cgo (a C compiler) to call it.
+
+## Builtins as methods
+
+Every builtin is a method of `*Session`, documented with the builtin's
+help: `s.GcContent(seq)` is `gc_content(seq)`. Each returns `(any, error)`,
+the value as Go values (below) or an `*biolang.Error`.
+
+- **Names** are the builtin's in CamelCase: `gc_content` is `GcContent`,
+  `read_fasta` is `ReadFasta`. A name `Session` already has (`Set`), one
+  `go vet` expects a standard signature for (`Format`, `Scan`), and
+  `String` and `Error` get `Builtin` added: `SetBuiltin`, `FormatBuiltin`,
+  `ScanBuiltin`, `ErrorBuiltin`.
+- **Arguments** are `any`, taking what `Call` takes. Required parameters
+  come first. Go has no optional parameters, so a builtin's optional ones
+  are a final `...any`, in the signature's order, as is the rest of a
+  builtin that takes any number: `s.GcContent(seq, map[string]any{"ambiguous": "count"})`,
+  `s.Head(list, 2)`, `s.Max(3, 7, 5)`. This keeps each method one call,
+  as in BioLang, where a struct of options or functional options would need
+  a type per builtin; the doc comment names the optional parameters.
+
+The methods are generated from the builtins the library has
+(`scripts/generate-sdk-methods.mjs`); each one calls its builtin by name.
+`Call` does the same for any builtin, or a function the session defined,
+by name, and `Eval` runs BioLang source.
 
 ## Installing
 

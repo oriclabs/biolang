@@ -108,6 +108,43 @@ void main() {
     expect(printed.toString(), 'before\n');
   });
 
+  test('the generated methods give what call gives', () {
+    final counts = BlTable([
+      'gene',
+      'count'
+    ], [
+      ['TP53', 120],
+      ['MYC', 45]
+    ]);
+    const ambiguous = {'ambiguous': 'count'};
+    expect(session.gcContent(const Dna('ATGCGC')),
+        session.call('gc_content', [const Dna('ATGCGC')]));
+    expect(session.gcContent(const Dna('GCNN')), 1.0);
+    expect(session.gcContent(const Dna('GCNN'), ambiguous), 0.5);
+    expect(
+        session.mean([1, 2, 3, 4]),
+        session.call('mean', [
+          [1, 2, 3, 4]
+        ]));
+    expect(session.nrow(counts), 2);
+    expect(session.select(counts, 'gene', ['count']),
+        session.call('select', [counts, 'gene', 'count']));
+    expect(session.max(3, [7, 5]), session.call('max', [3, 7, 5]));
+    expect(
+        session.head([1, 2, 3, 4, 5, 6]),
+        session.call('head', [
+          [1, 2, 3, 4, 5, 6]
+        ]));
+    expect(session.head([1, 2, 3], 2), [1, 2]);
+    // Renamed: `set` begins a setter, and every object has toString.
+    expect(session.setBuiltin(['a', 'b', 'a']), {'a', 'b'});
+    expect(session.toStringBuiltin(42), '42');
+    printed.clear();
+    session.println(['hello', 1]);
+    expect(printed.toString(), 'hello 1\n');
+    expect(() => session.mean('not a list'), throwsA(kind('TypeError')));
+  });
+
   test('a closed session is an error', () {
     final other = bioLang.session();
     other.close();

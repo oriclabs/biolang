@@ -5,17 +5,47 @@ carries the engine's native library for Windows (x64), Linux (x64, arm64)
 and macOS (x64, arm64).
 
 ```csharp
+using System.Text.Json.Nodes;
 using BioLang;
 
 using var session = new Session();
-var gc = session.Call("gc_content", Wire.Dna("ATGCGC")).ValueOrThrow();  // 0.666...
+var gc = session.GcContent(Wire.Dna("ATGCGC"));                      // 0.666...
+var first = session.Head(new JsonArray(5, 3, 9), 2);                 // [5, 3]
 session.Eval("fn double(x) { x * 2 }");
-var answer = session.Call("double", 21).ValueOrThrow();                  // 42
+var answer = session.Call("double", 21).ValueOrThrow();              // 42
 ```
 
-Each call returns a `Result` (its value in BioLang's JSON wire format,
-what it printed, and the error if it failed); `ValueOrThrow()` throws a
-`BioLangException` with the error's kind instead. `EvalAsync` takes a
+## Builtins as methods
+
+Every builtin is a method of `Session`, with the builtin's help in
+IntelliSense: `session.GcContent(seq)` is `gc_content(seq)`. A method
+returns the value in BioLang's JSON wire format (a `JsonNode`) and throws
+a `BioLangException`, carrying the error's kind, when the call fails.
+
+- **Names** are the builtin's in PascalCase: `gc_content` is `GcContent`,
+  `read_fasta` is `ReadFasta`. A name `Session` already has gets `Builtin`
+  added: `set` is `SetBuiltin`, `to_string` is `ToStringBuiltin`.
+- **Arguments** are `JsonNode?`, so strings, numbers and booleans convert
+  on their own, and `Wire.Dna`, `Wire.Table`, `Wire.From` and the rest
+  give the other types. Required parameters come first. Optional ones
+  default to `null`, meaning not given; a record of options such as
+  `{ambiguous}?` is a parameter named `options` (a `JsonObject`):
+  `session.GcContent(Wire.Dna("GCNN"), new JsonObject { ["ambiguous"] = "count" })`.
+  A builtin taking any number of values takes them as `params`:
+  `session.Max(3, 7, 5)`.
+- **Printing** goes to the `OnOutput` handler if one is set, and otherwise
+  to `Console.Out`, since a method returns only the value.
+
+The methods are generated from the builtins the library has
+(`scripts/generate-sdk-methods.mjs`); each one calls its builtin by name.
+
+## Calling by name, and running code
+
+`Call` calls a builtin, or a function the session defined, by name, and
+`Eval` runs BioLang source. Each returns a `Result` (its value in the wire
+format, what it printed, and the error if it failed); `ValueOrThrow()`
+throws a `BioLangException` with the error's kind instead. Pass `null` to
+`Call` to give a builtin an explicit nil. `EvalAsync` takes a
 `CancellationToken`, and `Interrupt()` stops a running call.
 
 ## Installing

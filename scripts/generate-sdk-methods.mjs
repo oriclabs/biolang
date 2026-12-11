@@ -1,0 +1,663 @@
+#!/usr/bin/env node
+/**
+ * Writes one method per builtin into the .NET, Go and Dart SDKs, so
+ * `session.GcContent(Wire.Dna("ATGC"))` (.NET), `s.GcContent(biolang.DNA("ATGC"))`
+ * (Go) and `session.gcContent(Dna('ATGC'))` (Dart) work, with the builtin's
+ * help on hover, beside the by-name `Call`.
+ *
+ * Built from desktop/src/generated/builtin-metadata.json (`bl metadata`, the
+ * native build's builtins, which are the C library's), as the Python stubs
+ * are; check-generated.mjs fails when the output is out of date. Each method
+ * only calls the builtin by name, so a builtin's behaviour stays in the
+ * engine and the SDKs carry no second copy of it.
+ *
+ * Also writes, for each SDK's conformance run, a table that sends the
+ * `call` steps of sdk/conformance/cases.json through these methods.
+ *
+ *   node scripts/generate-sdk-methods.mjs
+ *
+ * Naming (also written in each generated file's header):
+ *   - The builtin's snake_case name in the language's case: GcContent (.NET,
+ *     Go), gcContent (Dart).
+ *   - A name the session already uses (Eval, Call, Close...), that the
+ *     language reserves, or that go vet expects to have a standard signature
+ *     (Format, Scan...) gets "Builtin" added: EvalBuiltin, assertBuiltin.
+ *   - Two builtins that would get the same name: the one first in name order
+ *     keeps it, the next gets "Builtin" added (and so on).
+ *   - Parameter names come from the builtin's signature, in camelCase;
+ *     a reserved one gets "Arg" added, a missing or repeated one is argN,
+ *     a record of options ({ambiguous}?) is "options".
+ */
+
+import { readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const metadataFile = path.join(root, "desktop", "src", "generated", "builtin-metadata.json");
+const casesFile = path.join(root, "sdk", "conformance", "cases.json");
+const outputs = {
+  dotnet: path.join(root, "sdk", "dotnet", "BioLang", "Builtins.g.cs"),
+  dotnetCases: path.join(root, "sdk", "dotnet", "BioLang.Conformance", "Methods.g.cs"),
+  go: path.join(root, "sdk", "go", "builtins_gen.go"),
+  goCases: path.join(root, "sdk", "go", "methods_gen_test.go"),
+  dart: path.join(root, "sdk", "dart", "lib", "src", "builtins.g.dart"),
+  dartCases: path.join(root, "sdk", "dart", "test", "methods.g.dart"),
+};
+const COMMAND = "node scripts/generate-sdk-methods.mjs";
+
+// ---------------------------------------------------------------------------
+// Reserved names
+
+const CSHARP_KEYWORDS = new Set(`abstract as base bool break byte case catch char checked class const
+  continue decimal default delegate do double else enum event explicit extern false finally fixed float
+  for foreach goto if implicit in int interface internal is lock long namespace new null object operator
+  out override params private protected public readonly ref return sbyte sealed short sizeof stackalloc
+  static string struct switch this throw true try typeof uint ulong unchecked unsafe ushort using virtual
+  void volatile while`.split(/\s+/));
+// Session's own members (Session.cs), object's, and the helpers below.
+const CSHARP_MEMBERS = new Set(`Session Eval EvalAsync Call Get Set OnOutput Interrupt Dispose EngineVersion
+  InterfaceVersion LibraryMatches Equals GetHashCode GetType ToString MemberwiseClone ReferenceEquals
+  Finalize Run Id CallState InterruptUntilFinished InvokeBuiltin InvokeVariadic Returned`.split(/\s+/));
+
+const GO_KEYWORDS = new Set(`break case chan const continue default defer else fallthrough for func go goto
+  if import interface map package range return select struct switch type var any append bool byte cap
+  clear close complex complex64 complex128 copy delete error false float32 float64 imag int int8 int16
+  int32 int64 iota len make max min new nil panic print println real recover rune string true uint uint8
+  uint16 uint32 uint64 uintptr comparable s`.split(/\s+/));
+// Session's exported methods and field (biolang.go); the method names go vet's
+// stdmethods check holds to a standard signature; and String and Error, which
+// would read as fmt.Stringer and error.
+const GO_MEMBERS = new Set(`Eval EvalContext Call Get Set Interrupt Close Output Format GobDecode GobEncode
+  MarshalJSON MarshalXML Peek ReadByte ReadFrom ReadRune Scan Seek UnmarshalJSON UnmarshalXML UnreadByte
+  UnreadRune WriteByte WriteTo Is As Unwrap String Error`.split(/\s+/));
+
+const DART_KEYWORDS = new Set(`abstract as assert async await base break case catch class const continue
+  covariant default deferred do dynamic else enum export extends extension external factory false final
+  finally for Function get hide if implements import in interface is late library mixin new null of on
+  operator part required rethrow return sealed set show static super switch sync this throw true try type
+  typedef var void when while with yield`.split(/\s+/));
+// What a method may not be named: the reserved words, await and yield, and
+// get, set and operator, which begin a member declaration. (DART_KEYWORDS,
+// every keyword, is for parameters, which nobody types.)
+const DART_RESERVED = new Set(`assert break case catch class const continue default do else enum extends
+  false final finally for if in is new null rethrow return super switch this throw true try var void
+  while with await yield get set operator`.split(/\s+/));
+// Session's members (session.dart) and Object's: an extension cannot replace them.
+const DART_MEMBERS = new Set(`eval call evalAsync interrupt close isClosed hashCode runtimeType toString
+  noSuchMethod`.split(/\s+/));
+
+const words = (snake) => snake.split("_").filter(Boolean);
+const capital = (word) => word.charAt(0).toUpperCase() + word.slice(1);
+const pascal = (snake) => words(snake).map(capital).join("");
+const camel = (snake) => {
+  const name = pascal(snake);
+  return name.charAt(0).toLowerCase() + name.slice(1);
+};
+const isIdentifier = (name) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(name);
+
+// ---------------------------------------------------------------------------
+// Parameters, from the signature, reconciled with the runtime's arity
+
+/** The text between the signature's outer parentheses, split at top-level commas. */
+function signatureParameters(signature) {
+  const open = signature.indexOf("(");
+  if (open < 0) return [];
+  const parts = [];
+  let depth = 0;
+  let quote = null;
+  let current = "";
+  for (let i = open + 1; i < signature.length; i++) {
+    const c = signature[i];
+    if (quote) {
+      if (c === quote) quote = null;
+      current += c;
+      continue;
+    }
+    if (c === '"' || c === "'") {
+      quote = c;
+      current += c;
+      continue;
+    }
+    if (c === "(" || c === "{" || c === "[") depth++;
+    if (c === ")" || c === "}" || c === "]") {
+      if (depth === 0) break;
+      depth--;
+    }
+    if (c === "," && depth === 0) {
+      parts.push(current.trim());
+      current = "";
+      continue;
+    }
+    current += c;
+  }
+  if (current.trim()) parts.push(current.trim());
+  return parts;
+}
+
+/** What one parameter's text says: its name, and whether it is optional, a record or the rest. */
+function describeParameter(text) {
+  const parameter = { text, record: false, variadic: false, base: "", first: "" };
+  if (text.startsWith("{")) {
+    parameter.record = true;
+    parameter.base = "options";
+    parameter.first = "options";
+    return parameter;
+  }
+  let body = text.replace(/^\[(.*)\]$/, "$1");
+  if (body.includes("...")) {
+    parameter.variadic = true;
+    body = body.replace(/\.\.\./g, "");
+  }
+  body = body.split("=")[0].replace(/\?/g, "").trim();
+  const names = body.split("|").map((name) => name.trim()).filter(isIdentifier);
+  // "list|args..." is one list or the values themselves: the fixed slot is
+  // the list, the rest are the args.
+  parameter.first = names[0] ?? "";
+  parameter.base = parameter.variadic ? (names.at(-1) ?? "") : names.join("_or_");
+  return parameter;
+}
+
+/**
+ * The slots a method has: `required` ones, then optional ones, then for an
+ * unbounded builtin a rest parameter. The runtime's arity decides how many;
+ * the signature only names them, since it is written by hand and sometimes
+ * lists fewer or more.
+ */
+function slotsOf(builtin) {
+  const { kind, minimum } = builtin.arity;
+  const fixed = kind === "atLeast" ? minimum : builtin.arity.maximum;
+  const parsed = signatureParameters(builtin.signature).map(describeParameter);
+  const variadicAt = parsed.findIndex((parameter) => parameter.variadic);
+  const slots = [];
+  for (let i = 0; i < fixed; i++) {
+    const parameter = parsed[i];
+    let base;
+    let text = parameter?.text ?? null;
+    if (!parameter) base = "";
+    else if (parameter.variadic) {
+      // A fixed slot the signature writes as variadic: "list|args..." is the
+      // list, "values..." the first value.
+      text = null;
+      const k = i - variadicAt;
+      if (k === 0) base = parameter.first;
+      else base = parameter.base ? `${parameter.base}${k + 1}` : "";
+    } else base = parameter.base;
+    slots.push({ base, text, record: parameter?.record ?? false, required: i < minimum });
+  }
+  // Past the parsed ones, after a variadic one: more of the same.
+  for (let i = parsed.length; i < fixed; i++) {
+    if (variadicAt >= 0 && parsed[variadicAt].base && !slots[i].base) {
+      slots[i].base = `${parsed[variadicAt].base}${i - variadicAt + 1}`;
+    }
+  }
+  let rest = null;
+  if (kind === "atLeast") {
+    const variadic = variadicAt >= 0 ? parsed[variadicAt] : null;
+    // When fixed slots already took the variadic's name (select(table,
+    // cols...) needs one column), the rest are "more".
+    const taken = variadic && variadicAt < fixed && variadic.first === variadic.base;
+    rest = {
+      base: taken ? "more" : variadic?.base || "rest",
+      text: variadic?.text ?? null,
+    };
+  }
+  return { slots, rest };
+}
+
+/** Parameter names in one language: from the base, unique, not reserved. */
+function parameterNames(shape, convert, reserved) {
+  const taken = new Set();
+  const name = (base, index) => {
+    let candidate = base ? convert(base) : "";
+    if (candidate && reserved.has(candidate)) candidate += "Arg";
+    if (!candidate || !isIdentifier(candidate) || taken.has(candidate)) candidate = `arg${index + 1}`;
+    while (taken.has(candidate) || reserved.has(candidate)) candidate += "_";
+    taken.add(candidate);
+    return candidate;
+  };
+  const slots = shape.slots.map((slot, i) => name(slot.base, i));
+  const rest = shape.rest ? name(shape.rest.base, shape.slots.length) : null;
+  return { slots, rest };
+}
+
+/** Method names for every builtin in one language, collisions resolved in name order. */
+function methodNames(builtins, convert, reserved) {
+  const taken = new Set();
+  const names = new Map();
+  for (const builtin of builtins) {
+    let candidate = convert(builtin.name);
+    if (!isIdentifier(candidate)) throw new Error(`builtin '${builtin.name}' has no method name`);
+    while (reserved.has(candidate) || taken.has(candidate)) candidate += "Builtin";
+    taken.add(candidate);
+    names.set(builtin.name, candidate);
+  }
+  return names;
+}
+
+// ---------------------------------------------------------------------------
+// Text for doc comments
+
+const oneLine = (text) => (text ?? "").replace(/\s+/g, " ").trim();
+const xml = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const markdown = (text) => text.replace(/([\\`*\[\]<>])/g, "\\$1");
+// The summary, or null where it only names the builtin's group, which says
+// nothing a reader needs.
+const summaryOf = (builtin) => {
+  const summary = oneLine(builtin.summary);
+  return !summary || /^(BioLang \w+ builtin|Registered BioLang builtin.*)\.$/.test(summary)
+    ? null
+    : summary;
+};
+const exampleLines = (builtin) => (builtin.example ? builtin.example.split(/\r?\n/) : []);
+
+/** What the signature says of one parameter beyond its bare name, or "". */
+function slotNote(slot) {
+  const shown = (slot.text ?? "").replace(/\?$/, "").trim();
+  if (slot.record) return `a record of options, ${shown}`;
+  if (shown.includes("=")) return `default ${shown.split("=").slice(1).join("=").trim()}`;
+  return shown && !isIdentifier(shown) ? shown : "";
+}
+
+/** A line on one parameter: whether it is needed, and its note. */
+function slotHelp(slot) {
+  const note = slotNote(slot);
+  return `${slot.required ? "Required" : "Optional"}${note ? `: ${note}` : ""}.`;
+}
+
+// ---------------------------------------------------------------------------
+// .NET
+
+function dotnet(builtins) {
+  const names = methodNames(builtins, pascal, CSHARP_MEMBERS);
+  const out = [
+    `// <auto-generated>`,
+    `// Generated by scripts/generate-sdk-methods.mjs from \`bl metadata\`; do not edit.`,
+    `// Regenerate with: ${COMMAND}`,
+    `//`,
+    `// One method per builtin of the C library, each calling it by name, as`,
+    `// Session.Call does, and returning its value or throwing BioLangException.`,
+    `// Names: the builtin's name in PascalCase (gc_content is GcContent). A name`,
+    `// Session already has (Eval, Call, Get, Set...) or that another builtin took`,
+    `// first, in name order, gets "Builtin" added (EvalBuiltin). Parameters: the`,
+    `// signature's names in camelCase; a C# keyword gets "Arg" added; a missing`,
+    `// one is argN; a record of options ({ambiguous}?) is "options".`,
+    `// Required parameters come first; optional ones default to null, which means`,
+    `// "not given" (trailing nulls are left off the call); an unbounded builtin`,
+    `// takes the rest as params.`,
+    `// </auto-generated>`,
+    ``,
+    `#nullable enable`,
+    ``,
+    `using System.Text.Json.Nodes;`,
+    ``,
+    `namespace BioLang;`,
+    ``,
+    `public sealed partial class Session`,
+    `{`,
+  ];
+  for (const builtin of builtins) {
+    const shape = slotsOf(builtin);
+    const params = parameterNames(shape, camel, CSHARP_KEYWORDS);
+    const method = names.get(builtin.name);
+    const declared = shape.slots.map((slot, i) => (slot.required
+      ? `JsonNode? ${params.slots[i]}`
+      : `JsonNode? ${params.slots[i]} = null`));
+    if (shape.rest) declared.push(`params JsonNode?[]? ${params.rest}`);
+    const fixed = params.slots.join(", ");
+    const body = shape.rest
+      ? `InvokeVariadic(${JSON.stringify(builtin.name)}, [${fixed}], ${params.rest})`
+      : `InvokeBuiltin(${JSON.stringify(builtin.name)}, ${builtin.arity.minimum}, [${fixed}])`;
+    out.push(`    /// <summary>${xml(summaryOf(builtin) ?? `Calls the BioLang builtin ${builtin.name}.`)}</summary>`);
+    out.push(`    /// <remarks>`);
+    out.push(`    /// <para>BioLang: <c>${xml(oneLine(builtin.signature))}</c></para>`);
+    const example = exampleLines(builtin);
+    if (example.length) {
+      out.push(`    /// <code>`);
+      for (const line of example) out.push(`    /// ${xml(line)}`);
+      out.push(`    /// </code>`);
+    }
+    out.push(`    /// </remarks>`);
+    shape.slots.forEach((slot, i) => {
+      out.push(`    /// <param name="${params.slots[i]}">${xml(slotHelp(slot))}</param>`);
+    });
+    if (shape.rest) {
+      out.push(`    /// <param name="${params.rest}">Any number more.</param>`);
+    }
+    out.push(`    /// <returns>The value${builtin.returnType ? ` (${xml(oneLine(builtin.returnType))})` : ""}, in the wire format.</returns>`);
+    out.push(`    public JsonNode? ${method}(${declared.join(", ")}) =>`);
+    out.push(`        ${body};`);
+    out.push(``);
+  }
+  out.push(`}`, ``);
+  return { text: out.join("\n"), names };
+}
+
+function dotnetCases(builtins, names, used) {
+  const out = [
+    `// <auto-generated>`,
+    `// Generated by scripts/generate-sdk-methods.mjs; do not edit.`,
+    `// Regenerate with: ${COMMAND}`,
+    `// The generated methods for the builtins sdk/conformance/cases.json calls,`,
+    `// so Program.cs can run each call step through them as well as through Call.`,
+    `// </auto-generated>`,
+    ``,
+    `#nullable enable`,
+    ``,
+    `using System.Text.Json.Nodes;`,
+    `using BioLang;`,
+    ``,
+    `static class Methods`,
+    `{`,
+    `    /// <summary>For each builtin: the fewest and most arguments (-1: no limit), and its method.</summary>`,
+    `    public static readonly Dictionary<string, (int Minimum, int Maximum, Func<Session, JsonNode?[], JsonNode?> Call)> ByBuiltin = new()`,
+    `    {`,
+  ];
+  for (const builtin of builtins.filter((b) => used.has(b.name))) {
+    const shape = slotsOf(builtin);
+    const args = shape.slots.map((slot, i) => (slot.required ? `a[${i}]` : `a.Length > ${i} ? a[${i}] : null`));
+    if (shape.rest) args.push(`a[${shape.slots.length}..]`);
+    const maximum = shape.rest ? -1 : shape.slots.length;
+    out.push(`        [${JSON.stringify(builtin.name)}] = (${builtin.arity.minimum}, ${maximum}, (s, a) => s.${names.get(builtin.name)}(${args.join(", ")})),`);
+  }
+  out.push(`    };`, `}`, ``);
+  return out.join("\n");
+}
+
+// ---------------------------------------------------------------------------
+// Go
+
+function go(builtins) {
+  const names = methodNames(builtins, pascal, GO_MEMBERS);
+  const out = [
+    `// Code generated by scripts/generate-sdk-methods.mjs from bl metadata. DO NOT EDIT.`,
+    ``,
+    `// Regenerate with: ${COMMAND}`,
+    `//`,
+    `// One method per builtin of the C library, each calling it by name, as`,
+    `// Session.Call does. Names: the builtin's name in CamelCase (gc_content is`,
+    `// GcContent). A name Session already has (Eval, Call, Close, Output...),`,
+    `// one go vet expects a standard signature for (Format, Scan...), String,`,
+    `// Error, or one another builtin took first, in name order, gets "Builtin"`,
+    `// added (FormatBuiltin). Parameters: the signature's names in camelCase; a`,
+    `// Go keyword or predeclared name gets "Arg" added; a missing one is argN.`,
+    `// Required parameters come first. Go has no optional parameters, so the`,
+    `// optional ones, and the rest of an unbounded builtin, are a final ...any,`,
+    `// in the signature's order.`,
+    ``,
+    `package biolang`,
+    ``,
+  ];
+  for (const builtin of builtins) {
+    const shape = slotsOf(builtin);
+    const method = names.get(builtin.name);
+    const required = shape.slots.filter((slot) => slot.required);
+    const optional = shape.slots.filter((slot) => !slot.required);
+    const params = parameterNames(shape, camel, GO_KEYWORDS);
+    const requiredNames = params.slots.slice(0, required.length);
+    const optionalNames = params.slots.slice(required.length);
+    let tail = null;
+    if (shape.rest) tail = required.length === shape.slots.length ? params.rest : "rest";
+    if (optional.length) tail = optional.length === 1 && !shape.rest ? optionalNames[0] : "optional";
+    // The tail's name must not repeat a required one.
+    if (tail && requiredNames.includes(tail)) tail += "Arg";
+    const declared = requiredNames.map((name) => `${name} any`);
+    if (tail) declared.push(`${tail} ...any`);
+    let call;
+    if (!tail) call = [JSON.stringify(builtin.name), ...requiredNames].join(", ");
+    else if (!requiredNames.length) call = `${JSON.stringify(builtin.name)}, ${tail}...`;
+    else call = `${JSON.stringify(builtin.name)}, append([]any{${requiredNames.join(", ")}}, ${tail}...)...`;
+    const summary = summaryOf(builtin);
+    out.push(`// ${method} calls the BioLang builtin ${builtin.name}.${summary ? ` ${summary}` : ""}`);
+    out.push(`//`);
+    out.push(`//\t${oneLine(builtin.signature)}`);
+    const example = exampleLines(builtin);
+    if (example.length) {
+      out.push(`//`, `// Example, in BioLang:`, `//`);
+      for (const line of example) out.push(line.trim() ? `//\t${line}` : `//`);
+    }
+    if (shape.rest) {
+      out.push(`//`, `// ${tail} is any number more arguments.`);
+    } else if (optional.length === 1) {
+      const note = slotNote(optional[0]);
+      out.push(`//`, `// ${tail} is optional${note ? ` (${note})` : ""}: pass one value or none.`);
+    } else if (optional.length) {
+      const listed = optional.map((slot, i) => {
+        const note = slotNote(slot);
+        return note ? `${optionalNames[i]} (${note})` : optionalNames[i];
+      });
+      out.push(`//`, `// optional is up to ${optional.length} more arguments, in this order: ${listed.join(", ")}.`);
+    }
+    out.push(`func (s *Session) ${method}(${declared.join(", ")}) (any, error) {`);
+    out.push(`\treturn s.Call(${call})`);
+    out.push(`}`, ``);
+  }
+  return { text: out.join("\n"), names };
+}
+
+function goCases(builtins, names, used) {
+  const out = [
+    `// Code generated by scripts/generate-sdk-methods.mjs. DO NOT EDIT.`,
+    ``,
+    `// Regenerate with: ${COMMAND}`,
+    `// The generated methods for the builtins sdk/conformance/cases.json calls,`,
+    `// so TestConformance can run each call step through them as well as Call.`,
+    ``,
+    `package biolang`,
+    ``,
+    `type methodCase struct {`,
+    `\tminimum, maximum int // maximum -1: no limit`,
+    `\tcall             func(s *Session, a []any) (any, error)`,
+    `}`,
+    ``,
+    `var methodCases = map[string]methodCase{`,
+  ];
+  for (const builtin of builtins.filter((b) => used.has(b.name))) {
+    const shape = slotsOf(builtin);
+    const required = shape.slots.filter((slot) => slot.required).length;
+    const tail = shape.rest || required < shape.slots.length;
+    const args = Array.from({ length: required }, (_, i) => `a[${i}]`);
+    if (tail) args.push(`a[${required}:]...`);
+    const maximum = shape.rest ? -1 : shape.slots.length;
+    // One field a line, so gofmt has nothing to align.
+    out.push(
+      `\t${JSON.stringify(builtin.name)}: {`,
+      `\t\t${builtin.arity.minimum},`,
+      `\t\t${maximum},`,
+      `\t\tfunc(s *Session, a []any) (any, error) { return s.${names.get(builtin.name)}(${args.join(", ")}) },`,
+      `\t},`,
+    );
+  }
+  out.push(`}`, ``);
+  return out.join("\n");
+}
+
+// ---------------------------------------------------------------------------
+// Dart
+
+/** Dart parameters and the list built from them, split one per line when long. */
+function dartMethod(header, required, optional, rest, invoke, items) {
+  const parameters = [
+    ...required.map((name) => `Object? ${name}`),
+  ];
+  const optionals = [
+    ...optional.map((name) => `Object? ${name}`),
+    ...(rest ? [`List<Object?> ${rest} = const []`] : []),
+  ];
+  const flat = `${parameters.join(", ")}${optionals.length ? `${parameters.length ? ", " : ""}[${optionals.join(", ")}]` : ""}`;
+  const lines = [];
+  // Laid out as `dart format` lays it out (the package's language version
+  // takes the short style), so the file passes pub.dev's format check.
+  const whole = `  ${header}(${flat}) => ${invoke}[${items.join(", ")}]);`;
+  if (whole.length <= 80) return [whole];
+  if (`  ${header}(${flat}) =>`.length <= 80) {
+    lines.push(`  ${header}(${flat}) =>`);
+  } else {
+    lines.push(`  ${header}(`);
+    parameters.forEach((p, i) => {
+      const last = i === parameters.length - 1;
+      lines.push(`    ${p}${last && optionals.length ? ", [" : ","}`);
+    });
+    if (optionals.length) {
+      if (!parameters.length) lines[lines.length - 1] += "[";
+      optionals.forEach((p) => lines.push(`    ${p},`));
+      lines.push(`  ]) =>`);
+    } else {
+      lines.push(`  ) =>`);
+    }
+  }
+  const call = `      ${invoke}[${items.join(", ")}]);`;
+  if (call.length <= 80) lines.push(call);
+  else {
+    lines.push(`      ${invoke}[`);
+    for (const item of items) lines.push(`        ${item},`);
+    lines.push(`      ]);`);
+  }
+  return lines;
+}
+
+function dart(builtins) {
+  const names = methodNames(builtins, camel, new Set([...DART_RESERVED, ...DART_MEMBERS]));
+  const reserved = new Set([...DART_KEYWORDS, ...DART_MEMBERS]);
+  const out = [
+    `// Generated by scripts/generate-sdk-methods.mjs from \`bl metadata\`; do not edit.`,
+    `// Regenerate with: ${COMMAND}`,
+    `//`,
+    `// One method per builtin of the C library, each calling it by name, as`,
+    `// Session.call does. Names: the builtin's name in lowerCamelCase (gc_content`,
+    `// is gcContent). A name Session or Object already has (eval, call, close...),`,
+    `// a Dart keyword, or one another builtin took first, in name order, gets`,
+    `// "Builtin" added (assertBuiltin). Parameters: the signature's names in`,
+    `// camelCase; a keyword gets "Arg" added; a missing one is argN; a record`,
+    `// of options ({ambiguous}?) is "options". Required parameters come first;`,
+    `// optional ones are optional positional, where null means "not given"`,
+    `// (trailing nulls are left off the call); an unbounded builtin takes the`,
+    `// rest as a list.`,
+    ``,
+    `import 'session.dart';`,
+    ``,
+    `Object? _invoke(`,
+    `    Session session, String name, int required, List<Object?> arguments) {`,
+    `  var count = arguments.length;`,
+    `  while (count > required && arguments[count - 1] == null) {`,
+    `    count--;`,
+    `  }`,
+    `  return session.call(name, arguments.sublist(0, count));`,
+    `}`,
+    ``,
+    `Object? _invokeRest(Session session, String name, List<Object?> arguments) =>`,
+    `    session.call(name, arguments);`,
+    ``,
+    `/// Every BioLang builtin as a method of [Session]: \`session.gcContent(dna)\``,
+    `/// is \`session.call('gc_content', [dna])\`.`,
+    `extension SessionBuiltins on Session {`,
+  ];
+  for (const builtin of builtins) {
+    const shape = slotsOf(builtin);
+    const params = parameterNames(shape, camel, reserved);
+    const method = names.get(builtin.name);
+    const requiredCount = shape.slots.filter((slot) => slot.required).length;
+    const required = params.slots.slice(0, requiredCount);
+    const optional = params.slots.slice(requiredCount);
+    const summary = summaryOf(builtin);
+    out.push(`  /// ${summary ? markdown(summary) : `Calls the BioLang builtin \`${builtin.name}\`.`}`);
+    out.push(`  ///`);
+    out.push(`  /// BioLang: \`${oneLine(builtin.signature).replace(/`/g, "'")}\``);
+    const example = exampleLines(builtin);
+    if (example.length) {
+      out.push(`  ///`, `  /// \`\`\`biolang`);
+      for (const line of example) out.push(line ? `  /// ${line}` : `  ///`);
+      out.push(`  /// \`\`\``);
+    }
+    const helped = shape.slots
+      .map((slot, i) => (!slot.required || slotNote(slot) ? `\`${params.slots[i]}\`: ${markdown(slotHelp(slot))}` : null))
+      .filter(Boolean);
+    if (shape.rest) helped.push(`\`${params.rest}\`: any number more, as a list.`);
+    if (helped.length) {
+      out.push(`  ///`);
+      for (const line of helped) out.push(`  /// - ${line}`);
+    }
+    const name = JSON.stringify(builtin.name).replace(/^"|"$/g, "'");
+    const invoke = shape.rest
+      ? `_invokeRest(this, ${name}, `
+      : `_invoke(this, ${name}, ${requiredCount}, `;
+    const items = shape.rest ? [...params.slots, `...${params.rest}`] : params.slots;
+    out.push(...dartMethod(`Object? ${method}`, required, optional, shape.rest ? params.rest : null, invoke, items));
+    out.push(``);
+  }
+  out[out.length - 1] = `}`;
+  out.push(``);
+  return { text: out.join("\n"), names };
+}
+
+function dartCases(builtins, names, used) {
+  const out = [
+    `// Generated by scripts/generate-sdk-methods.mjs; do not edit.`,
+    `// Regenerate with: ${COMMAND}`,
+    `// The generated methods for the builtins sdk/conformance/cases.json calls,`,
+    `// so conformance_test.dart can run each call step through them as well as`,
+    `// through call.`,
+    ``,
+    `import 'package:biolang/biolang.dart';`,
+    ``,
+    `/// Argument [i], or null (not given) past the end.`,
+    `Object? _at(List<Object?> a, int i) => i < a.length ? a[i] : null;`,
+    ``,
+    `/// For each builtin: the fewest and most arguments (-1: no limit), and its`,
+    `/// method.`,
+    `final methodCases =`,
+    `    <String, (int, int, Object? Function(Session, List<Object?>))>{`,
+  ];
+  for (const builtin of builtins.filter((b) => used.has(b.name))) {
+    const shape = slotsOf(builtin);
+    const args = shape.slots.map((slot, i) => (slot.required ? `a[${i}]` : `_at(a, ${i})`));
+    if (shape.rest) args.push(`a.sublist(${shape.slots.length})`);
+    const maximum = shape.rest ? -1 : shape.slots.length;
+    const method = `(s, a) => s.${names.get(builtin.name)}(${args.join(", ")})`;
+    const line = `  '${builtin.name}': (${builtin.arity.minimum}, ${maximum}, ${method}),`;
+    if (line.length <= 80) out.push(line);
+    else out.push(`  '${builtin.name}': (`, `    ${builtin.arity.minimum},`, `    ${maximum},`, `    ${method}`, `  ),`);
+  }
+  out.push(`};`, ``);
+  return out.join("\n");
+}
+
+// ---------------------------------------------------------------------------
+
+const metadata = JSON.parse(await readFile(metadataFile, "utf8"));
+const builtins = [...metadata.builtins].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+const cases = JSON.parse(await readFile(casesFile, "utf8"));
+const known = new Set(builtins.map((b) => b.name));
+const used = new Set();
+for (const testCase of cases.cases) {
+  for (const step of testCase.steps) {
+    if (step.call && known.has(step.call)) used.add(step.call);
+  }
+}
+
+const net = dotnet(builtins);
+const golang = go(builtins);
+const dartLang = dart(builtins);
+const files = [
+  [outputs.dotnet, net.text],
+  [outputs.dotnetCases, dotnetCases(builtins, net.names, used)],
+  [outputs.go, golang.text],
+  [outputs.goCases, goCases(builtins, golang.names, used)],
+  [outputs.dart, dartLang.text],
+  [outputs.dartCases, dartCases(builtins, dartLang.names, used)],
+];
+for (const [file, text] of files) {
+  await writeFile(file, text, "utf8");
+}
+console.log(`${builtins.length} builtins: ${files.map(([file]) => path.relative(root, file).replace(/\\/g, "/")).join(", ")}`);
+// Name the renamed ones, so a new collision is seen when it appears.
+for (const [language, names, convert] of [
+  [".NET", net.names, pascal],
+  ["Go", golang.names, pascal],
+  ["Dart", dartLang.names, camel],
+]) {
+  const renamed = builtins
+    .filter((b) => names.get(b.name) !== convert(b.name))
+    .map((b) => `${b.name} -> ${names.get(b.name)}`);
+  console.log(`${language}: ${renamed.length ? renamed.join(", ") : "nothing renamed"}`);
+}

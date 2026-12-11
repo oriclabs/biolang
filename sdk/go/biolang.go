@@ -6,9 +6,14 @@
 //	lib, err := biolang.Open("path/to/libbiolang.so")
 //	s, err := lib.Session()
 //	defer s.Close()
-//	gc, err := s.Call("gc_content", biolang.DNA("ATGCGC"))   // 0.666...
+//	gc, err := s.GcContent(biolang.DNA("ATGCGC"))            // 0.666...
+//	gc, err = s.Call("gc_content", biolang.DNA("ATGCGC"))    // the same, by name
 //	s.Eval("fn double(x) { x * 2 }")
 //	v, err := s.Call("double", 21)                           // int64(42)
+//
+// Every builtin is a method of [Session] (builtins_gen.go): required
+// parameters first, then the optional ones, or the rest of a builtin that
+// takes any number, as a final ...any.
 package biolang
 
 import (

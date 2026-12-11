@@ -30,7 +30,8 @@ func main() {
 	fmt.Println("BioLang", lib.Version())
 
 	s.Eval(`println(f"GC content: {gc_content(dna\"ATGCGTACGTTAGC\")}")`)
-	rc, _ := s.Call("reverse_complement", biolang.DNA("ATGCCA"))
+	// Every builtin is a method; Call reaches the same builtins by name.
+	rc, _ := s.ReverseComplement(biolang.DNA("ATGCCA"))
 	fmt.Println("reverse complement:", rc)
 	mean, _ := s.Call("mean", []float64{2.5, 3.5, 6.0})
 	fmt.Println("mean:", mean)

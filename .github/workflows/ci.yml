@@ -344,6 +344,13 @@ jobs:
           npm run generate:help
           git diff --exit-code -- src/generated \
             || (echo "help index is stale — run 'npm run generate:help' and commit"; exit 1)
+      # The .NET, Go and Dart SDKs' one-method-per-builtin files, from the
+      # metadata just regenerated and sdk/conformance/cases.json.
+      - name: Check the SDKs' builtin methods are committed
+        run: |
+          node scripts/generate-sdk-methods.mjs
+          git diff --exit-code -- sdk \
+            || (echo "SDK builtin methods are stale — run 'node scripts/generate-sdk-methods.mjs' and commit"; exit 1)
       - name: Verify documented examples
         working-directory: desktop
         run: npm run check:examples

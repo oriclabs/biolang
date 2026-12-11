@@ -6,6 +6,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RootNamespace>BioLang</RootNamespace>
+    <!-- Ships BioLang.xml in the package, so editors show each builtin's help. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <Description>The BioLang engine for .NET, through its C interface (crates/bl-ffi).</Description>
 
     <PackageId>BioLang</PackageId>

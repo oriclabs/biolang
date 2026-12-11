@@ -11,6 +11,15 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Every builtin is a method in the .NET, Go and Dart SDKs.**
+  `session.GcContent(Wire.Dna("ATGC"))` (.NET), `s.GcContent(biolang.DNA("ATGC"))`
+  (Go) and `session.gcContent(const Dna('ATGC'))` (Dart) call `gc_content`,
+  with the builtin's summary, signature and example in the editor's help,
+  as Python, R and JavaScript already could. Generated for all 1,265
+  builtins by `scripts/generate-sdk-methods.mjs` from `bl metadata`;
+  `Call` and `Eval` are unchanged. The .NET package now ships its XML
+  documentation, and its `Call` no longer fails when one `JsonNode` is
+  passed to a second call.
 - **WASM builds are configurable, and a slim core build is published.**
   `wasm-targets.json` names each build and its features, and
   `node scripts/build-wasm.mjs --target <name>` (or `--all`, or `--features`
