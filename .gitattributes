@@ -25,3 +25,9 @@ crates/bl-bio/tests/fixtures/** -text
 # followed by a carriage return is not a continuation.
 crates/bl-r/src/Makevars text eol=lf
 crates/bl-r/src/Makevars.win text eol=lf
+
+# One method per builtin, from scripts/generate-sdk-methods.mjs: shown
+# collapsed in pull request diffs.
+sdk/dotnet/BioLang/Builtins.g.cs linguist-generated
+sdk/go/builtins_gen.go linguist-generated
+sdk/dart/lib/src/builtins.g.dart linguist-generated
