@@ -224,6 +224,32 @@ fn a_running_call_can_be_interrupted() {
     bl_session_close(session);
 }
 
+#[test]
+fn closing_a_session_stops_the_call_running_on_it() {
+    // Closing used to return at once while the running call went on for
+    // ever (and interrupt then said there was no session).
+    let session = bl_session_open();
+    std::thread::scope(|scope| {
+        let running = scope.spawn(|| eval(session, "let n = 0\nwhile true { n = n + 1 }"));
+        // A call queued behind it fails without starting.
+        let queued = scope.spawn(|| {
+            std::thread::sleep(std::time::Duration::from_millis(150));
+            eval(session, "1 + 1")
+        });
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        let started = std::time::Instant::now();
+        assert_eq!(bl_session_close(session), 0);
+        let got = running.join().unwrap();
+        assert_eq!(got["error"]["kind"], "Interrupted", "{got}");
+        let got = queued.join().unwrap();
+        assert_eq!(got["ok"], false, "{got}");
+        assert!(started.elapsed() < std::time::Duration::from_secs(10));
+    });
+    assert_eq!(biolang::bl_session_interrupt(session), -1);
+    assert_eq!(bl_session_close(session), -1);
+    assert_eq!(eval(session, "1")["error"]["kind"], "SessionError");
+}
+
 /// A callback's state: whether it has been called, and whether it was
 /// called after the host was told it no longer would be.
 struct Retired {

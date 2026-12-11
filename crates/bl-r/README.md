@@ -46,7 +46,7 @@ install.packages("biolang_<version>.tar.gz", repos = NULL, type = "source")     
 |---|---|
 | nil | `NULL`; inside a vector or data frame, `NA` |
 | Bool, Int, Float, Str | a logical, integer, double or character of length one |
-| List | a vector when every element is the same kind of scalar, otherwise a list |
+| List | a vector when every element is the same kind of scalar, otherwise a list; a list of one scalar is `I(x)` |
 | Record, Map | a named list |
 | Table | a data frame |
 | Matrix | a numeric matrix, with dimnames |
@@ -55,10 +55,14 @@ install.packages("biolang_<version>.tar.gz", repos = NULL, type = "source")     
 | anything else (streams, intervals, functions...) | a `bl_value`, which goes back to BioLang unchanged |
 
 R has no scalars, so a vector of length one is sent as a single value; wrap
-it in `I()` to send a list of one. An R integer (`5L`) is a BioLang Int and
+it in `I()` to send a list of one. A list of one comes back wrapped in `I()`
+the same way, so it goes back as a list: a record holding a list of one
+keeps it. An R integer (`5L`) is a BioLang Int and
 a double (`5`) a Float. An Int outside R's 32-bit integers comes back as a
 double. `NA` is nil, a factor is sent as its labels, and the names of an
-atomic vector are dropped (a named list is a record). Sequences are checked
+atomic vector are dropped (a named list is a record). BioLang has no date
+type, so a `Date`, `POSIXct`, `POSIXlt` or `difftime` is refused with an
+`ArgumentError`; send dates as text with `format(x)`. Sequences are checked
 as BioLang's `dna()` checks them. An R function cannot be passed in yet:
 define the function in BioLang with `bl_eval()` and pass its name.
 

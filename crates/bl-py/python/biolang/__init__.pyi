@@ -4962,7 +4962,7 @@ def rolling_sum(table: Any, col: Any, window: Any, arg4: Any = ..., /) -> Any:
 def round(n: Any, digits: Any = ..., /) -> Any:
     """round(n, digits?) → Float
 
-    Round to digits decimal places. With no digits, round to the nearest whole number and return an Int; halves round away from zero."""
+    Round to digits decimal places. With no digits, round to the nearest whole number and return an Int; halves round away from zero. The exact stored value decides: 2.675 is stored as 2.67499..., so round(2.675, 2) is 2.67."""
 
 def row(arg1: Any, arg2: Any, /) -> Any:
     """row(arg1, arg2)

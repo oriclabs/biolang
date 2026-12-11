@@ -614,7 +614,11 @@ fn format_for_print(val: &Value) -> String {
                 quality,
                 ..
             } = &**variant_;
-            format!("{chrom}:{pos} {ref_allele}>{alt_allele} Q={quality:.0}")
+            let quality = match quality {
+                Some(q) => format!("{q:.0}"),
+                None => ".".to_string(),
+            };
+            format!("{chrom}:{pos} {ref_allele}>{alt_allele} Q={quality}")
         }
         Value::Genome(genome_) => {
             let bl_core::value::GenomeValue { name, assembly, .. } = &**genome_;
@@ -2898,7 +2902,8 @@ fn builtin_variant(args: Vec<Value>) -> Result<Value> {
                 id: String::new(),
                 ref_allele,
                 alt_allele,
-                quality: 0.0,
+                // No QUAL given: missing, as `.` in a file.
+                quality: None,
                 filter: String::new(),
                 info: RecordMap::new(),
                 genotype: String::new(),
@@ -2913,9 +2918,8 @@ fn builtin_variant(args: Vec<Value>) -> Result<Value> {
             };
             let get_int =
                 |m: &RecordMap, k: &str| -> i64 { m.get(k).and_then(|v| v.as_int()).unwrap_or(0) };
-            let get_float = |m: &RecordMap, k: &str| -> f64 {
-                m.get(k).and_then(|v| v.as_float()).unwrap_or(0.0)
-            };
+            let get_float =
+                |m: &RecordMap, k: &str| -> Option<f64> { m.get(k).and_then(|v| v.as_float()) };
             let info = map
                 .get("info")
                 .and_then(|v| match v {
@@ -2930,7 +2934,7 @@ fn builtin_variant(args: Vec<Value>) -> Result<Value> {
                     id: get_str(map, "id"),
                     ref_allele: get_str(map, "ref"),
                     alt_allele: get_str(map, "alt"),
-                    quality: get_float(map, "quality"),
+                    quality: get_float(map, "quality").or_else(|| get_float(map, "qual")),
                     filter: get_str(map, "filter"),
                     info: (info).as_ref().clone(),
                     genotype: match get_str(map, "genotype") {
@@ -4104,7 +4108,11 @@ fn builtin_aligned_read(args: Vec<Value>) -> Result<Value> {
                 ));
             }
             let seq = get_str(map, "seq");
-            let qual = get_str(map, "qual");
+            // SAM writes "*" for a read with no base qualities: none, as "".
+            let qual = match get_str(map, "qual") {
+                star if star == "*" => String::new(),
+                qual => qual,
+            };
             if !seq.is_empty() && !qual.is_empty() && seq.len() != qual.len() {
                 return Err(BioLangError::runtime(
                     ErrorKind::TypeError,
@@ -4139,13 +4147,60 @@ fn builtin_aligned_read(args: Vec<Value>) -> Result<Value> {
     }
 }
 
+/// The SAM FLAG of one alignment: an AlignedRead, or a record (a row of
+/// `read_sam`, a record streamed by `sam`) with an Int `flag` field.
+fn flagstat_flag(item: &Value) -> Result<u16> {
+    let flag = match item {
+        Value::AlignedRead(r) => return Ok(r.flag),
+        Value::Record(map) | Value::Map(map) => map.get("flag").and_then(|v| v.as_int()),
+        _ => None,
+    };
+    flag.map(|f| f as u16).ok_or_else(|| {
+        BioLangError::type_error(
+            format!(
+                "flagstat() requires AlignedRead values or records with an Int `flag`, got {}",
+                item.type_of()
+            ),
+            None,
+        )
+    })
+}
+
+/// Counts as `samtools flagstat` makes them. Every record counts towards
+/// total, mapped, duplicates, secondary and supplementary; the pair counts
+/// (paired, proper_pair, read1, read2) are over primary records only, since a
+/// secondary or supplementary alignment is a second line for a read already
+/// counted.
 fn builtin_flagstat(args: &[Value]) -> Result<Value> {
-    let reads = match &args[0] {
-        Value::List(items) => items,
+    let flags: Vec<u16> = match &args[0] {
+        Value::List(items) => items.iter().map(flagstat_flag).collect::<Result<_>>()?,
+        Value::Table(table) => {
+            let Some(col) = table.col_index("flag") else {
+                return Err(BioLangError::type_error(
+                    "flagstat() table needs a `flag` column",
+                    None,
+                ));
+            };
+            table
+                .rows
+                .iter()
+                .map(|row| {
+                    row.get(col)
+                        .and_then(|v| v.as_int())
+                        .map(|f| f as u16)
+                        .ok_or_else(|| {
+                            BioLangError::type_error(
+                                "flagstat() `flag` column must hold Int values",
+                                None,
+                            )
+                        })
+                })
+                .collect::<Result<_>>()?
+        }
         other => {
             return Err(BioLangError::type_error(
                 format!(
-                    "flagstat() requires List of AlignedRead, got {}",
+                    "flagstat() requires a List of AlignedRead or a SAM table, got {}",
                     other.type_of()
                 ),
                 None,
@@ -4153,7 +4208,9 @@ fn builtin_flagstat(args: &[Value]) -> Result<Value> {
         }
     };
     let mut total = 0i64;
+    let mut primary = 0i64;
     let mut mapped = 0i64;
+    let mut primary_mapped = 0i64;
     let mut paired = 0i64;
     let mut proper_pair = 0i64;
     let mut duplicates = 0i64;
@@ -4161,38 +4218,48 @@ fn builtin_flagstat(args: &[Value]) -> Result<Value> {
     let mut supplementary = 0i64;
     let mut read1 = 0i64;
     let mut read2 = 0i64;
-    for item in reads.iter() {
-        if let Value::AlignedRead(r) = item {
-            total += 1;
-            if r.is_mapped() {
-                mapped += 1;
-            }
-            if r.is_paired() {
-                paired += 1;
-            }
-            if r.is_proper_pair() {
+    for flag in flags {
+        let has = |bit: u16| flag & bit != 0;
+        let is_mapped = !has(0x4);
+        let is_primary = !has(0x100) && !has(0x800);
+        total += 1;
+        if is_mapped {
+            mapped += 1;
+        }
+        if has(0x400) {
+            duplicates += 1;
+        }
+        if has(0x100) {
+            secondary += 1;
+        }
+        if has(0x800) {
+            supplementary += 1;
+        }
+        if !is_primary {
+            continue;
+        }
+        primary += 1;
+        if is_mapped {
+            primary_mapped += 1;
+        }
+        if has(0x1) {
+            paired += 1;
+            if has(0x2) {
                 proper_pair += 1;
             }
-            if r.is_duplicate() {
-                duplicates += 1;
-            }
-            if r.is_secondary() {
-                secondary += 1;
-            }
-            if r.is_supplementary() {
-                supplementary += 1;
-            }
-            if r.is_read1() {
+            if has(0x40) {
                 read1 += 1;
             }
-            if r.is_read2() {
+            if has(0x80) {
                 read2 += 1;
             }
         }
     }
     let mut rec = RecordMap::new();
     rec.insert("total".to_string(), Value::Int(total));
+    rec.insert("primary".to_string(), Value::Int(primary));
     rec.insert("mapped".to_string(), Value::Int(mapped));
+    rec.insert("primary_mapped".to_string(), Value::Int(primary_mapped));
     rec.insert("paired".to_string(), Value::Int(paired));
     rec.insert("proper_pair".to_string(), Value::Int(proper_pair));
     rec.insert("duplicates".to_string(), Value::Int(duplicates));
@@ -4886,8 +4953,33 @@ fn builtin_coord_convert(args: Vec<Value>) -> Result<Value> {
     let from_sys = CoordSystem::from_str_lossy(&from);
     let to_sys = CoordSystem::from_str_lossy(to_system);
 
-    let start = rec.get("start").and_then(|v| v.as_int()).unwrap_or(0);
-    let end = rec.get("end").and_then(|v| v.as_int()).unwrap_or(0);
+    // A record with start (and end) is converted as an interval. A VCF-style
+    // record with only `pos` is a site: it spans its REF allele (one base
+    // when there is no `ref`), so `pos: 1001` in VCF is BED 1000..1001.
+    let int_field = |key: &str| rec.get(key).and_then(|v| v.as_int());
+    let (start, end) = match (int_field("start"), int_field("end"), int_field("pos")) {
+        (Some(start), Some(end), _) => (start, end),
+        (Some(start), None, _) => (start, start + if from_sys.is_zero_based() { 1 } else { 0 }),
+        (None, _, Some(pos)) => {
+            let span = rec
+                .get("ref")
+                .and_then(|v| v.as_str())
+                .map(|r| r.len().max(1) as i64)
+                .unwrap_or(1);
+            let end = if from_sys.is_zero_based() {
+                pos + span
+            } else {
+                pos + span - 1
+            };
+            (pos, end)
+        }
+        _ => {
+            return Err(BioLangError::type_error(
+                "coord_convert() needs a record with Int `start` and `end`, or `pos`",
+                None,
+            ))
+        }
+    };
 
     let (new_start, new_end) = CoordSystem::convert(from_sys, to_sys, start, end);
     let rec_mut = Arc::make_mut(&mut rec);
@@ -6073,61 +6165,113 @@ fn builtin_provenance_chain(args: Vec<Value>) -> Result<Value> {
     Ok(Value::List((chain).into()))
 }
 
-fn builtin_checkpoint(args: Vec<Value>) -> Result<Value> {
-    let name = match &args[0] {
+/// A checkpoint name as a file name: letters, digits, `-`, `_` and `.`, not
+/// starting with `.`. Anything else (a path separator, `..`, a drive letter)
+/// could write outside the checkpoint folder, so it is refused.
+fn checkpoint_name(value: &Value, func: &str) -> Result<String> {
+    let name = match value {
         Value::Str(s) => s.clone(),
         other => {
             return Err(BioLangError::type_error(
-                format!("checkpoint() name must be Str, got {}", other.type_of()),
+                format!("{func}() name must be Str, got {}", other.type_of()),
                 None,
             ))
         }
     };
-    let value = &args[1];
+    let allowed = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.');
+    if name.is_empty() || name.starts_with('.') || !name.chars().all(allowed) {
+        return Err(BioLangError::runtime(
+            ErrorKind::TypeError,
+            format!(
+                "{func}(): checkpoint name {name:?} must be letters, digits, '-', '_' or '.', and not start with '.'"
+            ),
+            None,
+        ));
+    }
+    Ok(name)
+}
 
-    // Save to ~/.biolang/checkpoints/{name}.json
+/// Where a checkpoint lives: `~/.biolang/checkpoints/<name>.json`.
+#[cfg(feature = "native")]
+fn checkpoint_path(name: &str, func: &str) -> Result<std::path::PathBuf> {
+    let home = dirs::home_dir().ok_or_else(|| {
+        BioLangError::runtime(
+            ErrorKind::IOError,
+            format!("{func}(): no home folder to keep checkpoints in"),
+            None,
+        )
+    })?;
+    Ok(home
+        .join(".biolang")
+        .join("checkpoints")
+        .join(format!("{name}.json")))
+}
+
+/// `checkpoint(name, value)` saves `value` as JSON and returns it.
+/// `resume_checkpoint(name)` reads it back as a value (nil when there is
+/// none). JSON keeps records, lists, strings, numbers, booleans and nil; a
+/// sequence is kept as its letters and a table as a list of records.
+fn builtin_checkpoint(args: Vec<Value>) -> Result<Value> {
+    let name = checkpoint_name(&args[0], "checkpoint")?;
     #[cfg(feature = "native")]
     {
-        if let Some(home) = dirs::home_dir() {
-            let dir = home.join(".biolang").join("checkpoints");
-            let _ = std::fs::create_dir_all(&dir);
-            let path = dir.join(format!("{name}.json"));
-            let json = format!("{value}");
-            let _ = std::fs::write(path, json);
+        let path = checkpoint_path(&name, "checkpoint")?;
+        let io_error = |e: std::io::Error| {
+            BioLangError::runtime(
+                ErrorKind::IOError,
+                format!("checkpoint(): cannot write '{}': {e}", path.display()),
+                None,
+            )
+        };
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(io_error)?;
         }
+        let json = serde_json::to_string(&crate::json::value_to_json(&args[1])).map_err(|e| {
+            BioLangError::runtime(
+                ErrorKind::IOError,
+                format!("checkpoint(): cannot save the value as JSON: {e}"),
+                None,
+            )
+        })?;
+        std::fs::write(&path, json).map_err(io_error)?;
     }
+    #[cfg(not(feature = "native"))]
+    let _ = name;
     Ok(args[1].clone())
 }
 
 fn builtin_resume_checkpoint(args: Vec<Value>) -> Result<Value> {
-    let name = match &args[0] {
-        Value::Str(s) => s.clone(),
-        other => {
-            return Err(BioLangError::type_error(
-                format!(
-                    "resume_checkpoint() name must be Str, got {}",
-                    other.type_of()
-                ),
-                None,
-            ))
-        }
-    };
-
+    let name = checkpoint_name(&args[0], "resume_checkpoint")?;
     #[cfg(feature = "native")]
     {
-        if let Some(home) = dirs::home_dir() {
-            let path = home
-                .join(".biolang")
-                .join("checkpoints")
-                .join(format!("{name}.json"));
-            if path.exists() {
-                if let Ok(contents) = std::fs::read_to_string(&path) {
-                    return Ok(Value::Str(contents));
-                }
-            }
+        let path = checkpoint_path(&name, "resume_checkpoint")?;
+        if !path.exists() {
+            return Ok(Value::Nil);
         }
+        let contents = std::fs::read_to_string(&path).map_err(|e| {
+            BioLangError::runtime(
+                ErrorKind::IOError,
+                format!("resume_checkpoint(): cannot read '{}': {e}", path.display()),
+                None,
+            )
+        })?;
+        let json: serde_json::Value = serde_json::from_str(&contents).map_err(|e| {
+            BioLangError::runtime(
+                ErrorKind::IOError,
+                format!(
+                    "resume_checkpoint(): '{}' is not a saved checkpoint: {e}",
+                    path.display()
+                ),
+                None,
+            )
+        })?;
+        return Ok(crate::json::json_to_value(json));
     }
-    Ok(Value::Nil)
+    #[cfg(not(feature = "native"))]
+    {
+        let _ = name;
+        Ok(Value::Nil)
+    }
 }
 
 // ── Builtin modules ─────────────────────────────────────────────────────

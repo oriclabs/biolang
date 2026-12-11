@@ -92,6 +92,12 @@ pub fn decode(json: &Json) -> Result<Value, String> {
     Ok(match json {
         Json::Null => Value::Nil,
         Json::Bool(b) => Value::Bool(*b),
+        // serde_json keeps an integer above i64::MAX as a u64; it used to
+        // become a Float without a word. An integer past u64 is a float to
+        // serde_json already, which `check_integers` catches in the text.
+        Json::Number(n) if n.is_u64() && n.as_i64().is_none() => {
+            return Err(integer_out_of_range(&n.to_string()));
+        }
         Json::Number(n) => match n.as_i64() {
             Some(i) if !n.is_f64() => Value::Int(i),
             _ => Value::Float(
@@ -115,6 +121,52 @@ pub fn decode(json: &Json) -> Result<Value, String> {
             decode_tagged(tag, body)?
         }
     })
+}
+
+fn integer_out_of_range(text: &str) -> String {
+    format!(
+        "the integer {text} is out of range for an Int (-2^63 to 2^63 - 1); send a float or a string"
+    )
+}
+
+/// Refuses JSON text holding an integer literal outside i64. serde_json
+/// reads one past u64 as a float, so only the text can tell `2e19` (a float)
+/// from `20000000000000000000` (an integer that does not fit).
+pub fn check_integers(text: &str) -> Result<(), String> {
+    let bytes = text.as_bytes();
+    let mut in_string = false;
+    let mut escaped = false;
+    let mut start = None;
+    for (index, &byte) in bytes.iter().chain(std::iter::once(&b' ')).enumerate() {
+        if in_string {
+            match byte {
+                _ if escaped => escaped = false,
+                b'\\' => escaped = true,
+                b'"' => in_string = false,
+                _ => {}
+            }
+            continue;
+        }
+        let in_number =
+            byte == b'-' || byte == b'+' || byte == b'.' || byte.is_ascii_alphanumeric();
+        match (start, in_number) {
+            (None, true) => start = Some(index),
+            (Some(from), false) => {
+                let token = &text[from..index];
+                let integer = token.bytes().all(|b| b == b'-' || b.is_ascii_digit())
+                    && token.bytes().any(|b| b.is_ascii_digit());
+                if integer && token.parse::<i64>().is_err() {
+                    return Err(integer_out_of_range(token));
+                }
+                start = None;
+            }
+            _ => {}
+        }
+        if byte == b'"' {
+            in_string = true;
+        }
+    }
+    Ok(())
 }
 
 fn decode_tagged(tag: &str, body: &Json) -> Result<Value, String> {
@@ -361,5 +413,40 @@ mod tests {
             inclusive: false,
         });
         assert_eq!(encoded["$opaque"]["type"], "Range", "{encoded}");
+    }
+
+    #[test]
+    fn integers_past_i64_are_errors_not_floats() {
+        // 2^63 and u64::MAX: serde_json keeps them as u64.
+        for text in ["9223372036854775808", "[1, 18446744073709551615]"] {
+            let error = decode(&serde_json::from_str(text).unwrap()).unwrap_err();
+            assert!(error.contains("out of range for an Int"), "{text}: {error}");
+            assert!(check_integers(text).is_err(), "{text}");
+        }
+        // 2^64 and beyond are floats to serde_json; the text says otherwise.
+        for text in [
+            "18446744073709551616",
+            "-9223372036854775809",
+            r#"{"a": [100000000000000000000000]}"#,
+        ] {
+            let error = check_integers(text).unwrap_err();
+            assert!(error.contains("out of range for an Int"), "{text}: {error}");
+        }
+        // The ends of the range, floats, and digits inside strings are fine.
+        for text in [
+            "9223372036854775807",
+            "-9223372036854775808",
+            "1.8446744073709552e19",
+            "1e300",
+            r#"["99999999999999999999999", "a\"9999999999999999999999"]"#,
+            r#"{"$float":"NaN"}"#,
+            "[true, null, -0, 0.5]",
+        ] {
+            assert!(check_integers(text).is_ok(), "{text}");
+        }
+        assert!(matches!(
+            decode(&serde_json::from_str("-9223372036854775808").unwrap()).unwrap(),
+            Value::Int(i64::MIN)
+        ));
     }
 }

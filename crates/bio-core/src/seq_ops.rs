@@ -25,6 +25,62 @@ pub fn is_valid_dna(seq: &str) -> bool {
         .all(|b| matches!(b.to_ascii_uppercase(), b'A' | b'T' | b'G' | b'C' | b'N'))
 }
 
+/// Returns `true` if every character is an IUPAC DNA code (A, C, G, T and the
+/// ambiguity codes R, Y, S, W, K, M, B, D, H, V, N), case-insensitive. The
+/// alphabet `dna()` accepts.
+pub fn is_iupac_dna(seq: &str) -> bool {
+    seq.bytes().all(|b| {
+        matches!(
+            b.to_ascii_uppercase(),
+            b'A' | b'C'
+                | b'G'
+                | b'T'
+                | b'R'
+                | b'Y'
+                | b'S'
+                | b'W'
+                | b'K'
+                | b'M'
+                | b'B'
+                | b'D'
+                | b'H'
+                | b'V'
+                | b'N'
+        )
+    })
+}
+
+/// Returns `true` if every character is an IUPAC RNA code (A, C, G, U and the
+/// ambiguity codes), case-insensitive. The alphabet `rna()` accepts.
+pub fn is_iupac_rna(seq: &str) -> bool {
+    seq.bytes().all(|b| {
+        matches!(
+            b.to_ascii_uppercase(),
+            b'A' | b'C'
+                | b'G'
+                | b'U'
+                | b'R'
+                | b'Y'
+                | b'S'
+                | b'W'
+                | b'K'
+                | b'M'
+                | b'B'
+                | b'D'
+                | b'H'
+                | b'V'
+                | b'N'
+        )
+    })
+}
+
+/// Returns `true` if every character is an IUPAC amino-acid code (the 20
+/// standard residues with B, Z, J, X, U and O: every letter) or a `*` stop,
+/// case-insensitive.
+pub fn is_iupac_protein(seq: &str) -> bool {
+    seq.bytes().all(|b| b == b'*' || b.is_ascii_alphabetic())
+}
+
 /// Returns `true` if every character is a valid RNA base (A, U, G, C, N), case-insensitive.
 pub fn is_valid_rna(seq: &str) -> bool {
     seq.bytes()
@@ -192,6 +248,25 @@ pub fn reverse_complement(seq: &str) -> String {
 // ── Metrics ──────────────────────────────────────────────────────────
 
 /// GC content as a fraction in [0.0, 1.0] over bases whose GC state is known:
+/// N50 of a set of sequence lengths: the smallest length L such that the
+/// sequences of length L or more cover at least half of the total. `[3, 2, 2]`
+/// has total 7; 3 alone covers 3 (under half), 3 + 2 covers 5, so N50 is 2.
+/// Zero for no lengths.
+pub fn n50(lengths: &[i64]) -> i64 {
+    let mut sorted = lengths.to_vec();
+    sorted.sort_unstable_by(|a, b| b.cmp(a));
+    let total: i128 = sorted.iter().map(|&l| l as i128).sum();
+    let mut covered: i128 = 0;
+    for &l in &sorted {
+        covered += l as i128;
+        // covered >= total / 2, without rounding total / 2 down.
+        if covered * 2 >= total {
+            return l;
+        }
+    }
+    0
+}
+
 /// `(G + C + S) / (A + T + U + G + C + S + W)`, case-insensitive.
 ///
 /// Ambiguity codes with unknown GC state (`N`, `R`, `Y`, `K`, `M`, `B`, `D`,

@@ -571,7 +571,10 @@ fn builtin_group_by(args: Vec<Value>) -> Result<Value> {
                             "id" => id.clone(),
                             "ref_allele" | "ref" => ref_allele.clone(),
                             "alt_allele" | "alt" => alt_allele.clone(),
-                            "quality" | "qual" => format!("{quality}"),
+                            "quality" | "qual" => match quality {
+                                Some(q) => format!("{q}"),
+                                None => String::new(),
+                            },
                             "filter" => filter.clone(),
                             "genotype" | "gt" => genotype.clone(),
                             _ => String::new(),
@@ -699,10 +702,10 @@ fn builtin_filter_by(args: Vec<Value>) -> Result<Value> {
                 id,
                 ref_allele,
                 alt_allele,
-                quality,
                 filter,
                 info,
                 genotype,
+                ..
             } = &**variant_;
             Some(match field {
                 "chrom" => Value::Str(chrom.clone()),
@@ -710,7 +713,7 @@ fn builtin_filter_by(args: Vec<Value>) -> Result<Value> {
                 "id" => Value::Str(id.clone()),
                 "ref_allele" | "ref" => Value::Str(ref_allele.clone()),
                 "alt_allele" | "alt" => Value::Str(alt_allele.clone()),
-                "quality" | "qual" => Value::Float(*quality),
+                "quality" | "qual" => variant_.quality_value(),
                 "filter" => Value::Str(filter.clone()),
                 "genotype" | "gt" if genotype.is_empty() => Value::Nil,
                 "genotype" | "gt" => Value::Str(genotype.clone()),
@@ -915,10 +918,10 @@ fn builtin_multi_filter_by(args: Vec<Value>) -> Result<Value> {
                 id,
                 ref_allele,
                 alt_allele,
-                quality,
                 filter,
                 info,
                 genotype,
+                ..
             } = &**variant_;
             Some(match field {
                 "chrom" => Value::Str(chrom.clone()),
@@ -926,7 +929,7 @@ fn builtin_multi_filter_by(args: Vec<Value>) -> Result<Value> {
                 "id" => Value::Str(id.clone()),
                 "ref_allele" | "ref" => Value::Str(ref_allele.clone()),
                 "alt_allele" | "alt" => Value::Str(alt_allele.clone()),
-                "quality" | "qual" => Value::Float(*quality),
+                "quality" | "qual" => variant_.quality_value(),
                 "filter" => Value::Str(filter.clone()),
                 "genotype" | "gt" if genotype.is_empty() => Value::Nil,
                 "genotype" | "gt" => Value::Str(genotype.clone()),
@@ -1102,7 +1105,6 @@ fn builtin_count_where(args: Vec<Value>) -> Result<Value> {
                 pos,
                 ref_allele,
                 alt_allele,
-                quality,
                 filter,
                 info,
                 genotype,
@@ -1111,7 +1113,7 @@ fn builtin_count_where(args: Vec<Value>) -> Result<Value> {
             Some(match field {
                 "chrom" => Value::Str(chrom.clone()),
                 "pos" => Value::Int(*pos),
-                "quality" | "qual" => Value::Float(*quality),
+                "quality" | "qual" => variant_.quality_value(),
                 "filter" => Value::Str(filter.clone()),
                 "genotype" | "gt" if genotype.is_empty() => Value::Nil,
                 "genotype" | "gt" => Value::Str(genotype.clone()),
@@ -1280,6 +1282,8 @@ fn builtin_variant_summary(args: Vec<Value>) -> Result<Value> {
         snps: i64,
         indels: i64,
         qual_sum: f64,
+        // Variants with a QUAL; a missing QUAL (`.`) is left out of the mean.
+        qual_count: i64,
     }
     // Groups in the order first seen, so that groups with equal totals keep
     // it: sorted out of a HashMap, they came in a different order each run.
@@ -1307,13 +1311,17 @@ fn builtin_variant_summary(args: Vec<Value>) -> Result<Value> {
                         snps: 0,
                         indels: 0,
                         qual_sum: 0.0,
+                        qual_count: 0,
                     },
                 ));
                 groups.len() - 1
             });
             let stats = &mut groups[at].1;
             stats.total += 1;
-            stats.qual_sum += quality;
+            if let Some(q) = quality {
+                stats.qual_sum += q;
+                stats.qual_count += 1;
+            }
             let first_alt = alt_allele.split(',').next().unwrap_or("");
             if ref_allele.len() == 1 && first_alt.len() == 1 {
                 stats.snps += 1;
@@ -1339,11 +1347,11 @@ fn builtin_variant_summary(args: Vec<Value>) -> Result<Value> {
                 Value::Int(stats.total),
                 Value::Int(stats.snps),
                 Value::Int(stats.indels),
-                Value::Float(if stats.total > 0 {
-                    stats.qual_sum / stats.total as f64
+                if stats.qual_count > 0 {
+                    Value::Float(stats.qual_sum / stats.qual_count as f64)
                 } else {
-                    0.0
-                }),
+                    Value::Nil
+                },
             ]
         })
         .collect();

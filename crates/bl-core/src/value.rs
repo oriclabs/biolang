@@ -193,7 +193,8 @@ pub struct VariantValue {
     pub id: String,
     pub ref_allele: String,
     pub alt_allele: String,
-    pub quality: f64,
+    /// QUAL; `None` when the file has `.` (missing).
+    pub quality: Option<f64>,
     pub filter: String,
     pub info: RecordMap,
     /// The first sample's GT, such as `0/1` or `1|1`; empty when the file
@@ -257,6 +258,22 @@ impl VariantValue {
             .join(";")
     }
 
+    /// QUAL as a value: Float, or nil when missing (`.` in the file).
+    pub fn quality_value(&self) -> Value {
+        match self.quality {
+            Some(q) => Value::Float(q),
+            None => Value::Nil,
+        }
+    }
+
+    /// QUAL as VCF text: `.` when missing.
+    pub fn quality_text(&self) -> String {
+        match self.quality {
+            Some(q) => format!("{q:.0}"),
+            None => ".".to_string(),
+        }
+    }
+
     /// One table row, with the columns `write_vcf` reads back.
     pub fn to_record(&self) -> RecordMap {
         let mut record = RecordMap::with_capacity(9);
@@ -265,7 +282,7 @@ impl VariantValue {
         record.insert("id".into(), Value::Str(self.id.clone()));
         record.insert("ref".into(), Value::Str(self.ref_allele.clone()));
         record.insert("alt".into(), Value::Str(self.alt_allele.clone()));
-        record.insert("qual".into(), Value::Float(self.quality));
+        record.insert("qual".into(), self.quality_value());
         record.insert("filter".into(), Value::Str(self.filter.clone()));
         record.insert("info".into(), Value::Str(self.info_text()));
         record.insert(
@@ -1407,12 +1424,12 @@ impl fmt::Display for Value {
                     pos,
                     ref_allele,
                     alt_allele,
-                    quality,
                     ..
                 } = &**variant_;
+                let quality = variant_.quality_text();
                 write!(
                     f,
-                    "Variant({chrom}:{pos} {ref_allele}>{alt_allele} Q={quality:.0})"
+                    "Variant({chrom}:{pos} {ref_allele}>{alt_allele} Q={quality})"
                 )
             }
             Value::Genome(genome_) => {

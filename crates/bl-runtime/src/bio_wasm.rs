@@ -541,8 +541,8 @@ fn vcf_line(line: &str) -> Option<Value> {
         RecordMap::from([("_raw".to_string(), Value::Str(cols[7].to_string()))])
     };
     let quality = match cols[5] {
-        "." => 0.0,
-        value => value.parse::<f64>().unwrap_or(0.0),
+        "." => None,
+        value => value.parse::<f64>().ok(),
     };
     Some(Value::Variant(std::sync::Arc::new(
         bl_core::value::VariantValue {

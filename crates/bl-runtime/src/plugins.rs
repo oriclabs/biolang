@@ -165,12 +165,11 @@ pub fn call_plugin(
     // Determine command based on kind
     let (program, mut base_args) = match kind {
         "python" => {
-            // Try python3 first, fall back to python
-            if which_exists("python3") {
-                ("python3".to_string(), vec![])
-            } else {
-                ("python".to_string(), vec![])
-            }
+            let (program, args) = python_command();
+            (
+                program.to_string(),
+                args.iter().map(|a| a.to_string()).collect(),
+            )
         }
         "deno" => (
             "deno".to_string(),
@@ -295,17 +294,42 @@ pub fn list_installed_plugins() -> Vec<PluginManifest> {
 }
 
 /// Check if a command exists on PATH.
-fn which_exists(cmd: &str) -> bool {
+/// Whether `cmd args --version` runs and succeeds. Starting is not enough:
+/// on Windows, `python3` is often the Microsoft Store's alias, which starts,
+/// prints "Python was not found" and exits with 9009.
+fn runs(cmd: &str, args: &[&str]) -> bool {
     Command::new(cmd)
+        .args(args)
         .arg("--version")
+        .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status()
-        .is_ok()
+        .map(|status| status.success())
+        .unwrap_or(false)
+}
+
+/// The command that runs a Python plugin: the first of `python3`, `python`
+/// and (on Windows) the `py -3` launcher that works, looked for once.
+/// `python` when none does, so the error names it.
+fn python_command() -> (&'static str, &'static [&'static str]) {
+    static FOUND: std::sync::OnceLock<(&'static str, &'static [&'static str])> =
+        std::sync::OnceLock::new();
+    *FOUND.get_or_init(|| {
+        let mut candidates: Vec<(&'static str, &'static [&'static str])> =
+            vec![("python3", &[]), ("python", &[])];
+        if cfg!(windows) {
+            candidates.push(("py", &["-3"]));
+        }
+        candidates
+            .into_iter()
+            .find(|(program, args)| runs(program, args))
+            .unwrap_or(("python", &[]))
+    })
 }
 
 // Tests are inline because they exercise private helpers (normalize_plugin_name,
-// value_to_json, json_to_value from re-export, which_exists) and filesystem-dependent
+// value_to_json, json_to_value from re-export, runs) and filesystem-dependent
 // plugin resolution that requires temp directory setup.
 
 #[cfg(test)]
@@ -511,6 +535,15 @@ mod tests {
             panic!("expected PluginFunction");
         }
         // tmp dir auto-cleaned on drop
+    }
+
+    #[test]
+    fn a_command_that_starts_but_fails_is_not_found() {
+        // The Store's python3 alias starts and exits 9009; it counted as
+        // Python, so plugins ran nothing.
+        assert!(runs("rustc", &[]));
+        assert!(!runs("rustc", &["--no-such-flag"]));
+        assert!(!runs("no-such-program-for-biolang", &[]));
     }
 
     #[test]

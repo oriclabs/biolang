@@ -884,6 +884,16 @@ fn test_trim_quality_takes_a_quality_string() {
         eval(r#"trim_quality("IIIII#####", 20)"#),
         Value::Str("IIIII##".to_string())
     );
+    // No 5-base window reaches 20: the read is trimmed to nothing (it kept
+    // four bases).
+    assert_eq!(
+        eval("trim_quality(\"#####\", 20)"),
+        Value::Str(String::new())
+    );
+    assert_eq!(
+        eval("trim_quality(qual\"#####\", 20)"),
+        Value::Quality(vec![])
+    );
 }
 
 #[test]

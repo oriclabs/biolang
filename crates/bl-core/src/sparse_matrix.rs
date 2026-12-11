@@ -129,7 +129,9 @@ impl SparseMatrix {
         for i in 0..self.nrow {
             let start = self.indptr[i];
             let end = self.indptr[i + 1];
-            sums[i] = self.data[start..end].iter().sum();
+            // Folded from +0.0: Rust's `sum()` of f64 starts at -0.0, so an
+            // empty row summed to -0.0.
+            sums[i] = self.data[start..end].iter().fold(0.0, |a, &b| a + b);
         }
         sums
     }
