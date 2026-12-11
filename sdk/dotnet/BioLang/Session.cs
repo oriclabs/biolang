@@ -111,6 +111,26 @@ public sealed class Session : IDisposable
         Run(id => Native.Set(id, name, value?.ToJsonString() ?? "null"));
 
     /// <summary>
+    /// Lets the session forget a value it sent out as
+    /// <c>{"$handle": n, ...}</c>, so its memory can go before the session
+    /// closes. Sending <c>{"$handle": n}</c> afterwards fails, and so does
+    /// releasing it again: the result is a failure of kind "ArgumentError".
+    /// </summary>
+    public Result Release(ulong handle) =>
+        Native.HandleRelease(Id, handle) == 0
+            ? new Result(true, null, "", null, null)
+            : new Result(false, null, "", "ArgumentError", $"no value with handle {handle} in this session");
+
+    /// <summary>
+    /// <see cref="Release(ulong)"/> for the value a call gave back: an object
+    /// with a <c>$handle</c>.
+    /// </summary>
+    public Result Release(JsonNode? value) =>
+        value is JsonObject held && held["$handle"] is JsonValue handle && handle.TryGetValue(out ulong n)
+            ? Release(n)
+            : new Result(false, null, "", "ArgumentError", "only a value sent out by handle can be released");
+
+    /// <summary>
     /// Sends what the session prints to <paramref name="onOutput"/> as it is
     /// printed. It runs on the session's engine thread while a call waits;
     /// null puts printing back in each result's Output. The handler must not
@@ -450,4 +470,12 @@ public static class Wire
         public override void Write(Utf8JsonWriter writer, float value, JsonSerializerOptions options) =>
             FloatConverter.WriteFloat(writer, value);
     }
+}
+
+// bl_handle_release is declared here rather than with the rest of the C
+// interface in Native.cs; the class is partial, so it is the same Native.
+internal static partial class Native
+{
+    [LibraryImport(Library, EntryPoint = "bl_handle_release")]
+    internal static partial int HandleRelease(ulong session, ulong handle);
 }

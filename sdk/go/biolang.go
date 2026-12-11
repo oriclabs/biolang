@@ -228,6 +228,23 @@ func (s *Session) Interrupt() {
 	}
 }
 
+// Release lets the session forget a value it sent out as an Opaque, so its
+// memory can go before the session closes. Sending that Opaque back
+// afterwards is an error, as is releasing it twice (an *Error of kind
+// ArgumentError).
+func (s *Session) Release(value Opaque) error {
+	if err := s.checked(); err != nil {
+		return err
+	}
+	if !s.lib.n.canRelease() {
+		return argumentError("this BioLang library has no bl_handle_release")
+	}
+	if value.Handle <= 0 || !s.lib.n.release(s.id, uint64(value.Handle)) {
+		return argumentError("no value with handle %d in this session", value.Handle)
+	}
+	return nil
+}
+
 // Close ends the session's engine thread. Closing again does nothing.
 func (s *Session) Close() error {
 	if s.closed.CompareAndSwap(false, true) {

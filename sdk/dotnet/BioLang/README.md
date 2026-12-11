@@ -23,6 +23,11 @@ even when it is whole. An array or list of numbers, strings or booleans,
 and a table from `Wire.Columns(("gene", genes), ("score", scores))`, are
 written to JSON in one pass when sent, with no `JsonNode` for each element.
 
+A value with no wire form (a Variant, an Interval, a Stream...) comes back
+as `{"$handle": n, "type", "text", "fields"}`; sending `{"$handle": n}` back
+to the same session gives it the value itself. The session keeps it until
+`session.Release(value)` or the session closes.
+
 ## Installing
 
 The package is not on NuGet yet. Until it is, download

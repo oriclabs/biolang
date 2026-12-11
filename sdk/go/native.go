@@ -23,6 +23,7 @@ typedef char *(*bl_two_fn)(uint64_t, const char *, const char *);
 typedef void (*bl_free_fn)(char *);
 typedef const char *(*bl_version_fn)(void);
 typedef uint32_t (*bl_interface_fn)(void);
+typedef int32_t (*bl_release_fn)(uint64_t, uint64_t);
 
 typedef struct {
 	void *handle;
@@ -36,6 +37,8 @@ typedef struct {
 	bl_free_fn free_string;
 	bl_version_fn version;
 	bl_interface_fn interface_version;
+	// Optional: a library from before handles has none, and sends none out.
+	bl_release_fn release;
 } bl_api;
 
 static void *bl_symbol(void *handle, const char *name) {
@@ -70,6 +73,7 @@ static int bl_load(const char *path, bl_api *api) {
 	api->free_string = (bl_free_fn)bl_symbol(api->handle, "bl_string_free");
 	api->version = (bl_version_fn)bl_symbol(api->handle, "bl_version");
 	api->interface_version = (bl_interface_fn)bl_symbol(api->handle, "bl_interface_version");
+	api->release = (bl_release_fn)bl_symbol(api->handle, "bl_handle_release");
 	if (!api->open || !api->close || !api->interrupt || !api->eval || !api->get ||
 	    !api->call || !api->set || !api->free_string || !api->version ||
 	    !api->interface_version) {
@@ -96,6 +100,11 @@ static char *bl_c_set(bl_api *a, uint64_t s, const char *x, const char *y) { ret
 static void bl_c_free(bl_api *a, char *x) { a->free_string(x); }
 static const char *bl_c_version(bl_api *a) { return a->version(); }
 static uint32_t bl_c_interface_version(bl_api *a) { return a->interface_version(); }
+// -1, as for a handle the session does not have, when the library has no
+// bl_handle_release.
+static int32_t bl_c_release(bl_api *a, uint64_t s, uint64_t h) {
+	return a->release ? a->release(s, h) : -1;
+}
 */
 import "C"
 
@@ -142,6 +151,10 @@ func (n *native) close(id uint64) bool     { return C.bl_c_close(n.api, C.uint64
 func (n *native) interrupt(id uint64) bool { return C.bl_c_interrupt(n.api, C.uint64_t(id)) == 0 }
 func (n *native) version() string          { return C.GoString(C.bl_c_version(n.api)) }
 func (n *native) interfaceVersion() int    { return int(C.bl_c_interface_version(n.api)) }
+func (n *native) canRelease() bool         { return n.api.release != nil }
+func (n *native) release(id, handle uint64) bool {
+	return C.bl_c_release(n.api, C.uint64_t(id), C.uint64_t(handle)) == 0
+}
 
 func (n *native) eval(id uint64, source string) (string, error) {
 	text := C.CString(source)

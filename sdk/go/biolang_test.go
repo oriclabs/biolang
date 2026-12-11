@@ -171,6 +171,9 @@ func TestConformance(t *testing.T) {
 				value, callErr = s.Call(step["call"].(string), args...)
 			case step["set"] != nil:
 				callErr = s.Set(step["set"].(string), wire("value"))
+			case step["release"] != nil:
+				handle, _ := wire("release").(int64)
+				callErr = s.Release(Opaque{Handle: handle})
 			default:
 				value, callErr = s.Get(step["get"].(string))
 			}

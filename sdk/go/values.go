@@ -74,7 +74,7 @@ func (m Matrix) At(row, column int) float64 { return m.Data[row*m.NCol+column] }
 // stream, a function...): its type, how BioLang displays it, and its fields
 // when it has them. The session keeps the value under Handle, so passing an
 // Opaque back to the same session (in Call or Set) gives BioLang the value
-// itself. Handles last until the session closes.
+// itself. Handles last until Session.Release or the session closes.
 type Opaque struct {
 	Handle     int64
 	Type, Text string

@@ -52,6 +52,8 @@ fn the_conformance_cases_pass() {
                 result(unsafe { bl_set(session, c(variable).as_ptr(), value.as_ptr()) })
             } else if let Some(variable) = step["get"].as_str() {
                 result(unsafe { bl_get(session, c(variable).as_ptr()) })
+            } else if let Some(handle) = step["release"].as_u64() {
+                serde_json::json!({"ok": bl_handle_release(session, handle) == 0})
             } else {
                 panic!("{name}: step {i} has no operation");
             };

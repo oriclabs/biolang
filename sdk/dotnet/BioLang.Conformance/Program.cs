@@ -39,6 +39,7 @@ foreach (var testCase in document["cases"]!.AsArray())
                 step["args"]!.AsArray().Select(a => a?.DeepClone()).ToArray())
             : step["set"] is { } variable ? session.Set(variable.GetValue<string>(), step["value"]?.DeepClone())
             : step["get"] is { } read ? session.Get(read.GetValue<string>())
+            : step["release"] is { } handle ? session.Release(handle.GetValue<ulong>())
             : throw new InvalidDataException($"{name}: step {index} has no operation");
         var expect = step["expect"]!.AsObject();
         var wrong = new List<string>();

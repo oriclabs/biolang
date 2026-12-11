@@ -171,7 +171,7 @@ class Matrix {
 /// function...): its type, how BioLang displays it, and its fields when it
 /// has them. The session keeps the value under [handle], so passing an
 /// Opaque back to the same session (in a call or a set) gives BioLang the
-/// value itself. Handles last until the session closes.
+/// value itself. Handles last until [Session.release] or the session closes.
 class Opaque {
   const Opaque(this.type, this.text, {this.handle, this.fields});
 
