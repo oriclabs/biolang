@@ -66,6 +66,59 @@ the function in BioLang with `eval` and pass its name).
   share one session. Use `bl.call("name", ...)` for a builtin whose name the
   module uses itself (`eval`, `call`, `session`, `version`).
 
+## Giving an AI assistant your session
+
+`bl mcp` lets an assistant run BioLang in a session of its own.
+`biolang.mcp` offers the same tools over the session your program is
+using, so the assistant can work with the tables you loaded:
+
+```python
+import pandas as pd
+import biolang as bl
+from biolang.mcp import serve
+
+s = bl.Session()
+s["samples"] = pd.read_csv("samples.csv")
+serve(s, variables=["samples"])          # MCP over stdin and stdout
+```
+
+`serve` needs the MCP SDK (Python 3.10 or later): `pip install "biolang[mcp]"`.
+Register the script with your MCP client as you would `bl mcp`, for example
+`claude mcp add biolang -- python analysis.py`.
+
+For a model API you call yourself, `tools()` gives the definitions and runs
+the calls, with no MCP SDK:
+
+```python
+from biolang.mcp import tools
+
+kit = tools(s, variables=["samples"])
+kit.definitions          # [{"name", "description", "input_schema"}, ...]
+
+# In the tool-use loop, for each tool call the model makes:
+result = kit.call(call.name, call.input)
+reply = {"type": "tool_result", "tool_use_id": call.id,
+         "content": result.text, "is_error": result.is_error}
+```
+
+`result.text` is what `bl mcp` would answer (usually JSON), `result.is_error`
+says whether the call failed, and `result.images` holds a plot the code
+returned, as base64 PNG.
+
+The tools, their descriptions and their schemas are `bl mcp`'s, with these
+differences:
+
+- `reset_session` is refused, since the session is your program's.
+- `list_variables` lists the names in `variables` (a list of names, or a
+  dict of names to values, which are set first) and the variables the
+  assistant's code defined. Anything else in the session can be used but is
+  not listed.
+- `run_file` paths are relative to the current directory, and a table's
+  `dataset_label` is reported as null.
+- The code runs with your program's permissions: `bl mcp`'s limits on files,
+  network and processes do not apply. Serve only to an assistant you would
+  let run code as you.
+
 ## Building
 
 ```sh

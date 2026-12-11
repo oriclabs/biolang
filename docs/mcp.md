@@ -116,3 +116,52 @@ This stops accidents and careless requests. It is not isolation: the server
 runs as you. Even a plain web request can carry data in its address, so for
 data that must not leave the machine, name the only hosts it may reach with
 `--allow-host`.
+
+## From Python or JavaScript, with your live session
+
+`bl mcp` starts a session of its own. When your data is already loaded in a
+Python or JavaScript program, the `biolang` packages can offer the same tools
+over that program's session instead, so the assistant works with the tables
+you set:
+
+```python
+# analysis.py; pip install "biolang[mcp]"
+import pandas as pd
+import biolang as bl
+from biolang.mcp import serve
+
+s = bl.Session()
+s["samples"] = pd.read_csv("samples.csv")
+serve(s, variables=["samples"])
+```
+
+```js
+// analysis.mjs; npm install biolang @modelcontextprotocol/sdk
+import { BioLang } from "biolang";
+import { serve } from "biolang/mcp";
+
+const session = await BioLang.create();
+session.setValue("samples", samplesTable);
+await serve(session);
+```
+
+Add the script to your assistant in place of `bl mcp`, for example
+`claude mcp add biolang -- python analysis.py`.
+
+For a model API you call yourself, `tools()` in either package gives the tool
+definitions (`name`, `description`, `input_schema`) and a `call(name, input)`
+that runs one and returns the text `bl mcp` would send, with no MCP SDK
+needed. The Python and npm package READMEs show it in a tool-use loop.
+
+The tools and their arguments are the ones above. What differs:
+
+- `reset_session` is refused, because the session belongs to your program and
+  holds its variables. In JavaScript, `{ allowReset: true }` lets it reset.
+- In Python, `list_variables` lists the names given in `variables` and the
+  variables the assistant's own code defined.
+- In JavaScript, a plot is described but not attached as an image.
+- `run_file` paths are relative to the program's current folder.
+- The confinement described in the previous section does not apply. The
+  assistant's code runs with your program's permissions (in JavaScript, those
+  of the session: its `cwd`, and the network unless `network: false`). Serve
+  your session only to an assistant you would let run code as you.
