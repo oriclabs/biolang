@@ -41,9 +41,23 @@ test("generated JavaScript executes through the shipped WASM interpreter", async
     }),
     /matrix data contains a non-finite JavaScript number/,
   );
+  // A BioLang error crosses as an Error carrying its kind and hint, with
+  // the message BioLang gave.
+  let thrown;
+  try {
+    rawSession.eval_value("10 / 0", 1 << 20);
+  } catch (error) {
+    thrown = error;
+  }
+  assert.ok(thrown instanceof Error, `threw ${typeof thrown}: ${thrown}`);
+  assert.equal(thrown.kind, "DivisionByZero");
+  assert.match(thrown.message, /division by zero/);
+  assert.ok("hint" in thrown);
+  assert.throws(() => rawSession.eval_value("undefined_name_here", 1 << 20), { kind: "NameError" });
   rawSession.free();
 
   const session = new BioLangSession(wasm);
+  assert.throws(() => session.evalValue("10 / 0"), { kind: "DivisionByZero" });
   assert.equal(session.runtimeVersion(), "1.9.0");
   const result = session.run(mean([1, 2, 3]));
   assert.equal(result.ok, true, result.error ?? "WASM execution failed");
