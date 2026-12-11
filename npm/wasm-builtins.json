@@ -964,7 +964,7 @@
     },
     {
       "name": "ecdf_data",
-      "arity": "Range(1, 2)"
+      "arity": "Exact(1)"
     },
     {
       "name": "ecdf_plot",
@@ -1224,7 +1224,7 @@
     },
     {
       "name": "frip_score",
-      "arity": "Exact(3)"
+      "arity": "Range(2, 3)"
     },
     {
       "name": "from_records",
@@ -2344,7 +2344,7 @@
     },
     {
       "name": "normal_qq_data",
-      "arity": "Range(1, 2)"
+      "arity": "Exact(1)"
     },
     {
       "name": "normal_qq_plot",

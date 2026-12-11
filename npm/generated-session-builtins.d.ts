@@ -843,8 +843,8 @@ export interface BioLangSessionBuiltinMethods {
    */
   "complement"(arg1: unknown): BioJsValue;
   /**
-   * Two lists joined end to end, or two strings joined into one. Neither input changes.
-   * BioLang: `concat(a, b) → List|Str`
+   * Lists joined end to end, or strings, tables or sequences of one kind, as many as are given. No input changes.
+   * BioLang: `concat(a, b, ...) → List|Str|Table|DNA`
    * @category list
    */
   "concat"(a: unknown, b: unknown, ...rest: unknown[]): BioJsValue[] | BioValueHandle;
@@ -1457,7 +1457,7 @@ export interface BioLangSessionBuiltinMethods {
    * BioLang: `ecdf_data(list) -> tie-aware empirical CDF geometry Record`
    * @category plot
    */
-  "ecdfData"(list: unknown, arg2?: unknown): BioJsValue;
+  "ecdfData"(list: unknown): BioJsValue;
   /**
    * BioLang plot builtin.
    * BioLang: `ecdf_plot(list, opts?) → Str (SVG)`
@@ -1549,11 +1549,11 @@ export interface BioLangSessionBuiltinMethods {
    */
   "epiWeek"(date: unknown, system?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `epigenetic_age(arg1, arg2)`
-   * @category runtime
+   * Not available: BioLang ships no epigenetic clock's coefficients, and this raises an error rather than return an age from made-up weights.
+   * BioLang: `epigenetic_age(betas, cpg_ids) → error (no clock ships with BioLang)`
+   * @category methylation
    */
-  "epigeneticAge"(arg1: unknown, arg2: unknown): BioJsValue;
+  "epigeneticAge"(betas: unknown, cpg_ids: unknown): BioJsValue;
   /**
    * BioLang core builtin.
    * BioLang: `error(message) → raises error`
@@ -1785,11 +1785,11 @@ export interface BioLangSessionBuiltinMethods {
    */
   "flagstat"(arg1: unknown): BioJsValue;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `flank(arg1, arg2, arg3?)`
-   * @category runtime
+   * BioLang bio builtin.
+   * BioLang: `flank(intervals, size, side?) → Record|List|Table`
+   * @category bio
    */
-  "flank"(arg1: unknown, arg2: unknown, arg3?: unknown): BioJsValue;
+  "flank"(intervals: unknown, size: unknown, side?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * Registered BioLang builtin accepting 2 argument(s).
    * BioLang: `flat_map(arg1, arg2)`
@@ -1845,11 +1845,11 @@ export interface BioLangSessionBuiltinMethods {
    */
   "friedmanTest"(matrix: unknown): BioJsValue;
   /**
-   * Registered BioLang builtin accepting 3 argument(s).
-   * BioLang: `frip_score(arg1, arg2, arg3)`
-   * @category runtime
+   * Fraction of reads in peaks: reads_in_peaks divided by total_reads.
+   * BioLang: `frip_score(reads_in_peaks, total_reads) → Float`
+   * @category chipseq
    */
-  "fripScore"(arg1: unknown, arg2: unknown, arg3: unknown): BioJsValue;
+  "fripScore"(reads_in_peaks: unknown, total_reads: unknown, arg3?: unknown): number;
   /**
    * Build a table from a list of records; the fields become columns.
    * BioLang: `from_records(records) → Table`
@@ -1881,11 +1881,11 @@ export interface BioLangSessionBuiltinMethods {
    */
   "gb"(n: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `gc_bias(arg1, arg2?)`
-   * @category runtime
+   * GC fraction in sliding windows along a sequence, or, given the path of a BAM, SAM or CRAM file, how many reads fall in each GC percentage.
+   * BioLang: `gc_bias(seq, window?) | gc_bias(bam_path) → Table`
+   * @category bio
    */
-  "gcBias"(arg1: unknown, arg2?: unknown): BioJsValue;
+  "gcBias"(seq: unknown, window?: unknown): BioTableValue | BioValueHandle;
   /**
    * Fraction of known bases that are G or C, from 0.0 to 1.0. S counts as GC and W as not; N, other ambiguity codes and gaps are left out. {ambiguous: "count"} divides by the full length instead.
    * BioLang: `gc_content(seq, {ambiguous}?) → Float`
@@ -3249,14 +3249,14 @@ export interface BioLangSessionBuiltinMethods {
    */
   "median"(list: unknown): number;
   /**
-   * BioLang hof builtin.
+   * A copy of a function that remembers its result for each set of arguments and returns it instead of running again.
    * BioLang: `memoize(fn) → fn (cached results)`
    * @category hof
    */
   "memoize"(fn: unknown): BioJsValue;
   /**
-   * BioLang stream builtin.
-   * BioLang: `memory_usage() → Record{heap_bytes, ...}`
+   * This process's resident memory now and at its peak, in bytes, as the operating system counts it (the working set on Windows); nil where there is no process to ask, as in the browser.
+   * BioLang: `memory_usage() → Record{rss_bytes, peak_rss_bytes}`
    * @category stream
    */
   "memoryUsage"(): Record<string, BioJsValue> | BioValueHandle;
@@ -3549,7 +3549,7 @@ export interface BioLangSessionBuiltinMethods {
    * BioLang: `normal_qq_data(list) -> R-compatible normal Q-Q geometry Record`
    * @category plot
    */
-  "normalQqData"(list: unknown, arg2?: unknown): BioJsValue;
+  "normalQqData"(list: unknown): BioJsValue;
   /**
    * Normal-distribution Q-Q diagnostic, distinct from the genomic qq_plot().
    * BioLang: `normal_qq_plot(values, opts?) → Str (SVG)`
@@ -3644,8 +3644,8 @@ export interface BioLangSessionBuiltinMethods {
    */
   "odeSolve"(arg1: unknown, arg2: unknown, arg3: unknown): BioJsValue;
   /**
-   * BioLang hof builtin.
-   * BioLang: `once(fn) → fn (execute only first call)`
+   * A copy of a function that runs on its first call and returns that first result on every later call.
+   * BioLang: `once(fn) → fn (runs on the first call, then returns that result)`
    * @category hof
    */
   "once"(fn: unknown): BioJsValue;
@@ -3900,8 +3900,8 @@ export interface BioLangSessionBuiltinMethods {
    */
   "pi"(): BioJsValue;
   /**
-   * BioLang hof builtin.
-   * BioLang: `pipe_fuse(list, ops...) → List (explicit fused pipeline)`
+   * Each item of a list through every function given, in turn, in one pass: the same as mapping with each, without the lists between.
+   * BioLang: `pipe_fuse(list, fns...) → List (each item through every fn in one pass)`
    * @category hof
    */
   "pipeFuse"(list: unknown, arg2: unknown, ...rest: unknown[]): BioJsValue[] | BioValueHandle;
@@ -4484,11 +4484,11 @@ export interface BioLangSessionBuiltinMethods {
    */
   "readQualityDist"(arg1: unknown): BioJsValue;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `read_sam(arg1, arg2?)`
-   * @category runtime
+   * BioLang bio builtin.
+   * BioLang: `read_sam(path, region?) → Table`
+   * @category bio
    */
-  "readSam"(arg1: unknown): BioJsValue;
+  "readSam"(path: unknown): BioTableValue | BioValueHandle;
   /**
    * Read a SAS dataset (.sas7bdat) from any platform, compressed or not, with its variable labels. Dates and datetimes come as ISO text; SAS's missing values (., .A-.Z, ._) are nil.
    * BioLang: `read_sas(path) → Table`
@@ -4805,11 +4805,11 @@ export interface BioLangSessionBuiltinMethods {
    */
   "sam"(arg1: unknown, arg2?: unknown): BioJsValue;
   /**
-   * BioLang list builtin.
-   * BioLang: `sample(list, n) → List`
+   * A random draw without replacement: n items of a list or n rows of a table, five when n is not given (the whole list when it is shorter). set_seed makes it repeatable.
+   * BioLang: `sample(items, n?) → List|Table (a list or table; random, 5 by default)`
    * @category list
    */
-  "sample"(list: unknown, n?: unknown): BioJsValue[] | BioValueHandle;
+  "sample"(items: unknown, n?: unknown): BioJsValue[] | BioValueHandle;
   /**
    * Registered BioLang builtin accepting 1 argument(s).
    * BioLang: `sample_correlation(arg1)`
@@ -5194,7 +5194,7 @@ export interface BioLangSessionBuiltinMethods {
   "sparseGet"(m: unknown, i: unknown, j: unknown): number;
   /**
    * BioLang sparse builtin.
-   * BioLang: `sparse_matrix(data | table | nrow, ncol, entries) → SparseMatrix`
+   * BioLang: `sparse_matrix(rows | nrow, ncol, entries) → SparseMatrix`
    * @category sparse
    */
   "sparseMatrix"(arg1: unknown, ncol?: unknown, entries?: unknown): BioMatrixValue | BioValueHandle;
@@ -5804,8 +5804,8 @@ export interface BioLangSessionBuiltinMethods {
    */
   "tileGenome"(arg1: unknown, arg2: unknown, arg3?: unknown): BioJsValue;
   /**
-   * BioLang hof builtin.
-   * BioLang: `time_it(fn) → fn (prints elapsed time)`
+   * A copy of a function that reports how long each call took, on stderr, and returns the result unchanged.
+   * BioLang: `time_it(fn) → fn (prints each call's time to stderr)`
    * @category hof
    */
   "timeIt"(fn: unknown): BioJsValue;
@@ -6129,11 +6129,11 @@ export interface BioLangSessionBuiltinMethods {
    */
   "upsetPlot"(arg1: unknown, arg2?: unknown): BioJsValue;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `vaf_to_ccf(arg1, arg2, arg3?, arg4?)`
-   * @category runtime
+   * BioLang singlecell builtin.
+   * BioLang: `vaf_to_ccf(vaf, purity, cn_total?, multiplicity?) → Float`
+   * @category singlecell
    */
-  "vafToCcf"(arg1: unknown, arg2: unknown, arg3?: unknown, arg4?: unknown): BioJsValue;
+  "vafToCcf"(vaf: unknown, purity: unknown, cn_total?: unknown, multiplicity?: unknown): number;
   /**
    * Registered BioLang builtin accepting 1 argument(s).
    * BioLang: `validate_seq(arg1)`
