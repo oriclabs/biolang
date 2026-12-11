@@ -17,77 +17,83 @@ require "uri"
 
 package = JSON.parse(File.read(File.join(__dir__, "package.json")))
 
-def biolang_fetch(url, to, redirects = 5)
-  raise "BioLang: too many redirects fetching #{url}" if redirects.zero?
-  uri = URI(url)
-  Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https") do |http|
-    http.request(Net::HTTP::Get.new(uri)) do |response|
-      case response
-      when Net::HTTPRedirection
-        return biolang_fetch(URI.join(url, response["location"]).to_s, to, redirects - 1)
-      when Net::HTTPSuccess
-        File.open(to, "wb") { |file| response.read_body { |chunk| file.write(chunk) } }
-      else
-        raise "BioLang: downloading #{url} failed: HTTP #{response.code}"
+# CocoaPods evaluates a podspec inside its own module, where a plain top-level
+# `def` is not callable afterwards; a module of helpers is.
+module BioLangPodHelpers
+  module_function
+
+  def biolang_fetch(url, to, redirects = 5)
+    raise "BioLang: too many redirects fetching #{url}" if redirects.zero?
+    uri = URI(url)
+    Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https") do |http|
+      http.request(Net::HTTP::Get.new(uri)) do |response|
+        case response
+        when Net::HTTPRedirection
+          return biolang_fetch(URI.join(url, response["location"]).to_s, to, redirects - 1)
+        when Net::HTTPSuccess
+          File.open(to, "wb") { |file| response.read_body { |chunk| file.write(chunk) } }
+        else
+          raise "BioLang: downloading #{url} failed: HTTP #{response.code}"
+        end
       end
     end
   end
-end
 
-def biolang_xcframework(root)
-  frameworks = File.join(root, "ios", "Frameworks")
-  target = File.join(frameworks, "BioLang.xcframework")
-  stamp = File.join(frameworks, ".source")
+  def biolang_xcframework(root)
+    frameworks = File.join(root, "ios", "Frameworks")
+    target = File.join(frameworks, "BioLang.xcframework")
+    stamp = File.join(frameworks, ".source")
 
-  local = ENV["BIOLANG_IOS_XCFRAMEWORK"]
-  if local && !local.empty?
-    source = File.expand_path(local)
-    raise "BioLang: BIOLANG_IOS_XCFRAMEWORK is not a folder: #{source}" unless File.directory?(source)
+    local = ENV["BIOLANG_IOS_XCFRAMEWORK"]
+    if local && !local.empty?
+      source = File.expand_path(local)
+      raise "BioLang: BIOLANG_IOS_XCFRAMEWORK is not a folder: #{source}" unless File.directory?(source)
+      FileUtils.rm_rf(target)
+      FileUtils.mkdir_p(frameworks)
+      FileUtils.cp_r(source, target)
+      File.write(stamp, "local #{source}\n")
+      return
+    end
+
+    native = JSON.parse(File.read(File.join(root, "native.json")))
+    entry = native["ios"]
+    if entry.nil?
+      return if File.directory?(target) # put there earlier, from a local build
+      raise "BioLang: native.json lists no iOS library. In a checkout of the BioLang repository, " \
+            "set BIOLANG_IOS_XCFRAMEWORK to a BioLang.xcframework when running pod install."
+    end
+    sha256 = entry["sha256"].downcase
+    return if File.directory?(target) && File.exist?(stamp) && File.read(stamp).strip == sha256
+
+    cache = File.join(Dir.home, "Library", "Caches", "BioLang")
+    FileUtils.mkdir_p(cache)
+    zip = File.join(cache, "#{sha256}-#{entry['name']}")
+    unless File.exist?(zip) && Digest::SHA256.file(zip).hexdigest == sha256
+      url = URI.join(native["base_url"], entry["name"]).to_s
+      Pod::UI.puts "BioLang: downloading #{url}" if defined?(Pod::UI)
+      partial = "#{zip}.part"
+      if url.start_with?("file:")
+        FileUtils.cp(URI(url).path, partial) # a mirror on disk
+      else
+        biolang_fetch(url, partial)
+      end
+      got = Digest::SHA256.file(partial).hexdigest
+      if got != sha256
+        File.delete(partial)
+        raise "BioLang: #{url} is not the library this package was released with " \
+              "(SHA-256 #{got}, expected #{sha256}); it was not used"
+      end
+      File.rename(partial, zip)
+    end
     FileUtils.rm_rf(target)
     FileUtils.mkdir_p(frameworks)
-    FileUtils.cp_r(source, target)
-    File.write(stamp, "local #{source}\n")
-    return
+    system("/usr/bin/unzip", "-q", "-o", zip, "-d", frameworks) or raise "BioLang: could not unzip #{zip}"
+    raise "BioLang: #{zip} holds no BioLang.xcframework" unless File.directory?(target)
+    File.write(stamp, "#{sha256}\n")
   end
-
-  native = JSON.parse(File.read(File.join(root, "native.json")))
-  entry = native["ios"]
-  if entry.nil?
-    return if File.directory?(target) # put there earlier, from a local build
-    raise "BioLang: native.json lists no iOS library. In a checkout of the BioLang repository, " \
-          "set BIOLANG_IOS_XCFRAMEWORK to a BioLang.xcframework when running pod install."
-  end
-  sha256 = entry["sha256"].downcase
-  return if File.directory?(target) && File.exist?(stamp) && File.read(stamp).strip == sha256
-
-  cache = File.join(Dir.home, "Library", "Caches", "BioLang")
-  FileUtils.mkdir_p(cache)
-  zip = File.join(cache, "#{sha256}-#{entry['name']}")
-  unless File.exist?(zip) && Digest::SHA256.file(zip).hexdigest == sha256
-    url = URI.join(native["base_url"], entry["name"]).to_s
-    Pod::UI.puts "BioLang: downloading #{url}" if defined?(Pod::UI)
-    partial = "#{zip}.part"
-    if url.start_with?("file:")
-      FileUtils.cp(URI(url).path, partial) # a mirror on disk
-    else
-      biolang_fetch(url, partial)
-    end
-    got = Digest::SHA256.file(partial).hexdigest
-    if got != sha256
-      File.delete(partial)
-      raise "BioLang: #{url} is not the library this package was released with " \
-            "(SHA-256 #{got}, expected #{sha256}); it was not used"
-    end
-    File.rename(partial, zip)
-  end
-  FileUtils.rm_rf(target)
-  FileUtils.mkdir_p(frameworks)
-  system("/usr/bin/unzip", "-q", "-o", zip, "-d", frameworks) or raise "BioLang: could not unzip #{zip}"
-  raise "BioLang: #{zip} holds no BioLang.xcframework" unless File.directory?(target)
-  File.write(stamp, "#{sha256}\n")
 end
 
-biolang_xcframework(__dir__)
+BioLangPodHelpers.biolang_xcframework(__dir__)
 
 Pod::Spec.new do |s|
   s.name         = "BioLangReactNative"
