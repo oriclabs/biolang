@@ -163,6 +163,14 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   straight from them, so a large table or list is no longer held as a
   `serde_json` tree as well. (Numbers in the 1.9.0 notes: see
   `crates/bl-ffi/README.md`.)
+- **The .NET package writes a list or table to JSON in one pass.**
+  `Wire.From` built a `JsonNode` for each element first; an array or list
+  of numbers, strings or booleans is now written straight to the
+  `Utf8JsonWriter` when it is sent, and the new `Wire.Columns(("gene",
+  genes), ("score", scores))` does the same for a table. A 1M-row
+  two-column table went from 844 ms and 335 MB allocated to 246 ms and
+  57 MB (Windows, Debug). A .NET double is sent as a Float even when it is
+  whole: `1.0` arrived as the Int 1.
 - **`&`, `|` and `^` bind tighter than `==` and the other comparisons,** as
   the language book already said: `flags & 0x4 == 0` is
   `(flags & 0x4) == 0`. It was read as `flags & (0x4 == 0)`.

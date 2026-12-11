@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "count": 1041,
+  "count": 1043,
   "builtins": [
     {
       "name": "abs",
@@ -248,7 +248,7 @@
     },
     {
       "name": "bed_intersect",
-      "arity": "Exact(2)"
+      "arity": "Range(2, 3)"
     },
     {
       "name": "bed_merge",
@@ -625,6 +625,10 @@
     {
       "name": "cor_matrix",
       "arity": "Exact(1)"
+    },
+    {
+      "name": "cor_test",
+      "arity": "Range(2, 3)"
     },
     {
       "name": "cos",
@@ -2816,7 +2820,7 @@
     },
     {
       "name": "quantile",
-      "arity": "Exact(2)"
+      "arity": "Range(2, 3)"
     },
     {
       "name": "quantile_norm",
@@ -2976,7 +2980,7 @@
     },
     {
       "name": "read_tsv",
-      "arity": "Exact(1)"
+      "arity": "Range(1, 2)"
     },
     {
       "name": "read_vcf",
@@ -3839,6 +3843,10 @@
       "arity": "Exact(1)"
     },
     {
+      "name": "to_record",
+      "arity": "Exact(1)"
+    },
+    {
       "name": "to_records",
       "arity": "Exact(1)"
     },
@@ -3884,7 +3892,7 @@
     },
     {
       "name": "translate",
-      "arity": "Exact(1)"
+      "arity": "Range(1, 2)"
     },
     {
       "name": "transpose",
@@ -3940,7 +3948,7 @@
     },
     {
       "name": "tsv",
-      "arity": "Exact(1)"
+      "arity": "Range(1, 2)"
     },
     {
       "name": "ttest",
