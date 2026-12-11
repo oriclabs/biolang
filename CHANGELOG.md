@@ -83,6 +83,36 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Builtin arguments that were read and dropped are implemented or gone**
+  (engine round 3). Implemented: `depth(bam, region)` counts only the
+  region; `coverage_hist(bam, bin_size)` gives a row per bin; `read_sam(path,
+  region)` keeps only reads overlapping the region; `vaf_to_ccf`'s fourth
+  argument is the mutation's multiplicity (CCF = vaf * (2(1-p) + p*cn) /
+  (p*m)); `gene_qc` adds a `gene` column from its names; `email`'s fourth
+  argument `{cc}` sends copies; `tool_search` sorts by `sort` ("name",
+  "pulls", "popularity") and `order`. Removed, so passing them is an error:
+  `msa`'s, `ecdf_data`'s and `normal_qq_data`'s options record;
+  `frip_score` takes `(reads_in_peaks, total_reads)`, the two counts it
+  used, not the peaks table it ignored; `tool_search`'s `all_fields`,
+  `toolclass`, `organization`, `registry` and `author`, which Quay cannot
+  filter by; `sparse_matrix` with two arguments.
+- **`epigenetic_age` raises an error.** Its ages came from made-up weights on
+  the first CpGs given; no published clock's coefficients ship with BioLang.
+- **`memory_usage()` reports `{rss_bytes, peak_rss_bytes}`**, the process's
+  resident memory from the operating system (Linux, macOS, Windows; nil
+  elsewhere), in place of a `heap_bytes` that was always 0.
+- **Plots drawn only as SVG** (`volcano_plot`, `density`, `venn` and eight
+  more) give an HTML page for `format: "html"` or `"canvas"`, and refuse
+  `"spec"` and `"data"`, which they have no form for.
+- **`sample(list)` takes n as optional** (five by default) and `sample(table,
+  n)` draws rows at random; it took every other row.
+- **`concat` joins any number of arguments.**
+- **C interface SDKs: `bl_handle_release`.** Go `Session.Release(o)`, Dart
+  `session.release(o)` and .NET `session.Release(handle)` let a session forget
+  a value it sent out by handle; a conformance case covers it.
+- **The bytecode VM matches the interpreter on a missing key:** `r["k"]` is
+  an error and `r["k"] ?? d` is `d`; the VM read any missing key as nil.
+
 - **HTTPS trusts the operating system's certificates too.** Beside the
   Mozilla roots compiled into `bl`, connections now trust the system store, so
   a network whose TLS-inspecting proxy has its certificate installed in the
@@ -191,6 +221,29 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   leaves it as it was (with `--stdout`, `--check` and in place).
 
 ### Fixed
+
+- **Builtins fixed in engine round 3.** `kaplan_meier` with no events list
+  and `sample(list)` with no count panicked. `kmer_encode` and `minimizers`
+  gave nothing for a sequence of 256 bases or more. `write_parquet` refused
+  gzip, zstd and lz4, and wrote text as bytes that came back as lists of
+  numbers. A seeded `gen_int` could fall outside its range. `memoize`,
+  `once` and `time_it` called directly returned the function unchanged, and
+  the `@once` and `@time_it` decorators did nothing; all three wrap now.
+  `pipe_fuse` returned its list untouched. `index_of`, `pad_left` and
+  `pad_right` counted bytes. `lambda_gc` counted a missing p-value as 0.
+  `betweenness_centrality` was double what networkx gives and counted an edge
+  listed both ways twice; the network builtins take a record of neighbours.
+  `has_edge` and `remove_edge` on an undirected graph missed an edge named
+  the other way round. `size_factors`, `tpm_matrix` and `sample_correlation`
+  treated the gene id column as a sample. `normalize_sparse(m, "scale")` left
+  zeros unscaled. `cnv_segment` split at the start of a step, not at it.
+  `gc_bias(path)` measured the path's letters. `flank` refused a table of
+  intervals. `write_gff` wrote a missing score as `nil`. `write_anndata`
+  refused a dense matrix. `heatmap` drew a gene-name column as data.
+  `abs_path` on Windows gave a `\\?\` path. `biocontainers` resolved the
+  tag "latest", which most images lack, and sorted versions as text.
+  `gen_str` derived every letter after the first from it. `guide_gc` refused
+  a DNA value. `sparse_get` outside the matrix gave 0.0.
 
 - **`defer` runs when its block exits.** It ran at once, where it was
   written. A deferred expression now runs as the enclosing block (a function
