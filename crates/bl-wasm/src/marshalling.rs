@@ -435,6 +435,30 @@ pub fn js_to_value(
     js_to_value_inner(value, handle_lookup, 0)
 }
 
+/// A JavaScript number as a BioLang value. JavaScript has one number type,
+/// so a whole number that is a safe integer is an Int and anything else a
+/// Float: -0 stays -0.0, NaN and the infinities are Floats as they are in
+/// BioLang and the other SDKs, and a whole number past i64 (1e308) can only
+/// be a Float. A whole number between 2^53 and 2^63 is refused: it fits an
+/// Int, but JavaScript may already have rounded it, so a bigint must carry it.
+pub(crate) fn js_number(value: f64) -> Result<Value, &'static str> {
+    const SAFE: f64 = 9_007_199_254_740_991.0; // 2^53 - 1
+    const I64_END: f64 = 9_223_372_036_854_775_808.0; // 2^63
+    if !value.is_finite() || value.fract() != 0.0 {
+        return Ok(Value::Float(value));
+    }
+    if value == 0.0 && value.is_sign_negative() {
+        return Ok(Value::Float(value));
+    }
+    if value.abs() <= SAFE {
+        return Ok(Value::Int(value as i64));
+    }
+    if value >= I64_END || value < -I64_END {
+        return Ok(Value::Float(value));
+    }
+    Err("unsafe JavaScript integer; pass a bigint to preserve it exactly")
+}
+
 fn js_to_value_inner(
     value: &JsValue,
     handle_lookup: &dyn Fn(u32, u32, u32) -> Option<Value>,
@@ -450,20 +474,7 @@ fn js_to_value_inner(
         return Ok(Value::Bool(value));
     }
     if let Some(value) = value.as_f64() {
-        if !value.is_finite() {
-            return Err(error(
-                "non-finite JavaScript numbers are not supported; BioLang Float values must be finite",
-            ));
-        }
-        if value.fract() == 0.0 && value.abs() <= 9_007_199_254_740_991.0 {
-            return Ok(Value::Int(value as i64));
-        }
-        if value.fract() == 0.0 {
-            return Err(error(
-                "unsafe JavaScript integer; pass a bigint to preserve it exactly",
-            ));
-        }
-        return Ok(Value::Float(value));
+        return js_number(value).map_err(error);
     }
     if let Some(value) = value.as_string() {
         return Ok(Value::Str(value));
@@ -635,12 +646,8 @@ fn js_matrix_to_value(value: &JsValue) -> Result<Value, JsValue> {
     if !data.is_instance_of::<Float64Array>() {
         return Err(error("matrix data must be Float64Array"));
     }
+    // NaN and the infinities are Floats in a BioLang matrix too.
     let values = Float64Array::new(&data).to_vec();
-    if values.iter().any(|value| !value.is_finite()) {
-        return Err(error(
-            "matrix data contains a non-finite JavaScript number; BioLang Float values must be finite",
-        ));
-    }
     let mut matrix = Matrix::new(values, nrow, ncol).map_err(error)?;
     let row_names = Reflect::get(value, &JsValue::from_str("rowNames"))?;
     if !row_names.is_undefined() && !row_names.is_null() {
@@ -721,4 +728,41 @@ fn property_i64(value: &JsValue, key: &str) -> Result<i64, JsValue> {
         Value::Int(value) => Ok(value),
         _ => Err(error(format!("{key} must be an integer"))),
     })
+}
+
+#[cfg(test)]
+mod number_tests {
+    use super::js_number;
+    use bl_core::value::Value;
+
+    #[test]
+    fn javascript_numbers_become_the_values_the_other_sdks_give() {
+        assert_eq!(js_number(4.0), Ok(Value::Int(4)));
+        assert_eq!(js_number(-7.0), Ok(Value::Int(-7)));
+        assert_eq!(js_number(0.0), Ok(Value::Int(0)));
+        assert_eq!(js_number(0.5), Ok(Value::Float(0.5)));
+        assert_eq!(
+            js_number(9_007_199_254_740_991.0),
+            Ok(Value::Int(9_007_199_254_740_991))
+        );
+        // -0 keeps its sign; it was Int 0.
+        assert!(matches!(js_number(-0.0), Ok(Value::Float(z)) if z == 0.0 && z.is_sign_negative()));
+        // NaN and the infinities are Floats; they were refused.
+        assert!(matches!(js_number(f64::NAN), Ok(Value::Float(x)) if x.is_nan()));
+        assert_eq!(js_number(f64::INFINITY), Ok(Value::Float(f64::INFINITY)));
+        assert_eq!(
+            js_number(f64::NEG_INFINITY),
+            Ok(Value::Float(f64::NEG_INFINITY))
+        );
+        // Whole numbers past i64 can only be Floats; they were refused.
+        assert_eq!(js_number(1e308), Ok(Value::Float(1e308)));
+        assert_eq!(js_number(-1e20), Ok(Value::Float(-1e20)));
+        assert_eq!(
+            js_number(9_223_372_036_854_775_808.0),
+            Ok(Value::Float(9_223_372_036_854_775_808.0))
+        );
+        // Between 2^53 and 2^63 a bigint must carry it.
+        assert!(js_number(9_007_199_254_740_992.0).is_err());
+        assert!(js_number(-1e18).is_err());
+    }
 }

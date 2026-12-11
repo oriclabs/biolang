@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "count": 1032,
+  "count": 1041,
   "builtins": [
     {
       "name": "abs",
@@ -211,6 +211,10 @@
       "arity": "Exact(1)"
     },
     {
+      "name": "bam",
+      "arity": "Range(1, 2)"
+    },
+    {
       "name": "bar_chart",
       "arity": "Range(1, 2)"
     },
@@ -233,6 +237,10 @@
     {
       "name": "batch_correct",
       "arity": "Exact(2)"
+    },
+    {
+      "name": "bed",
+      "arity": "Range(1, 2)"
     },
     {
       "name": "bed_closest",
@@ -1083,6 +1091,14 @@
       "arity": "Exact(1)"
     },
     {
+      "name": "fasta",
+      "arity": "Range(1, 2)"
+    },
+    {
+      "name": "fastq",
+      "arity": "Range(1, 2)"
+    },
+    {
       "name": "fastq_stats",
       "arity": "Exact(1)"
     },
@@ -1297,6 +1313,10 @@
     {
       "name": "geometric_mean",
       "arity": "Exact(1)"
+    },
+    {
+      "name": "gff",
+      "arity": "Range(1, 2)"
     },
     {
       "name": "glimpse",
@@ -2875,6 +2895,10 @@
       "arity": "Range(1, 2)"
     },
     {
+      "name": "read_bam",
+      "arity": "Exact(1)"
+    },
+    {
       "name": "read_bed",
       "arity": "Exact(1)"
     },
@@ -2932,6 +2956,10 @@
     },
     {
       "name": "read_quality_dist",
+      "arity": "Exact(1)"
+    },
+    {
+      "name": "read_sam",
       "arity": "Exact(1)"
     },
     {
@@ -3137,6 +3165,10 @@
     {
       "name": "rweibull",
       "arity": "Range(2, 3)"
+    },
+    {
+      "name": "sam",
+      "arity": "Range(1, 2)"
     },
     {
       "name": "sample",
@@ -4013,6 +4045,10 @@
     {
       "name": "variant_type",
       "arity": "Exact(1)"
+    },
+    {
+      "name": "vcf",
+      "arity": "Range(1, 2)"
     },
     {
       "name": "vcf_filter",

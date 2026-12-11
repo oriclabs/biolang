@@ -249,14 +249,9 @@ export function decodeBioValue(value, host = null) {
 /** Convert supported JavaScript data into the explicit WASM interop schema. */
 export function encodeBioValue(value, seen = new WeakSet()) {
   if (value === null || value === undefined) return null;
-  if (typeof value === "number") {
-    if (!Number.isFinite(value)) {
-      throw new TypeError(
-        `Cannot marshal non-finite JavaScript number ${String(value)}; BioLang Float values must be finite`,
-      );
-    }
-    return value;
-  }
+  // NaN, the infinities and -0 are BioLang Floats, as in the other SDKs;
+  // the engine decides Int or Float (see bl-wasm's js_number).
+  if (typeof value === "number") return value;
   if (["string", "boolean"].includes(typeof value)) return value;
   if (typeof value === "bigint") return { [TYPE_KEY]: "int64", value: value.toString() };
   if (typeof value === "function" || typeof value === "symbol") {
@@ -307,11 +302,6 @@ export function encodeBioValue(value, seen = new WeakSet()) {
     return encoded;
   }
   if (value instanceof BioMatrixValue) {
-    if (value.data.some(item => !Number.isFinite(item))) {
-      throw new TypeError(
-        "Cannot marshal matrix data containing a non-finite JavaScript number; BioLang Float values must be finite",
-      );
-    }
     return {
       [TYPE_KEY]: "matrix", nrow: value.nrow, ncol: value.ncol,
       data: value.data, rowNames: value.rowNames, columnNames: value.columnNames,

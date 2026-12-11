@@ -23,24 +23,22 @@ test("generated JavaScript executes through the shipped WASM interpreter", async
 
   // Keep the Rust boundary defensive even when a caller bypasses the public
   // JavaScript encoder and invokes the generated WASM class directly.
+  // NaN, the infinities and -0 are Floats there too; a whole number the
+  // JavaScript side may already have rounded is refused.
   const rawSession = new wasm.WasmSession();
-  for (const value of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
-    assert.throws(
-      () => rawSession.set_value("nonfinite", value),
-      /non-finite JavaScript numbers are not supported/,
-    );
+  for (const value of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, -0, 1e308]) {
+    rawSession.set_value("number", value);
+    assert.ok(Object.is(rawSession.get_value("number", 1 << 20), value), String(value));
   }
-  assert.throws(
-    () => rawSession.set_value("matrix", {
-      __biolangType: "matrix",
-      nrow: 1,
-      ncol: 2,
-      data: new Float64Array([1, Number.NaN]),
-      rowNames: null,
-      columnNames: null,
-    }),
-    /matrix data contains a non-finite JavaScript number/,
-  );
+  assert.throws(() => rawSession.set_value("unsafe", 2 ** 60), /pass a bigint/);
+  rawSession.set_value("matrix", {
+    __biolangType: "matrix",
+    nrow: 1,
+    ncol: 2,
+    data: new Float64Array([1, Number.NaN]),
+    rowNames: null,
+    columnNames: null,
+  });
   rawSession.free();
 
   const session = new BioLangSession(wasm);
