@@ -18,6 +18,11 @@ what it printed, and the error if it failed); `ValueOrThrow()` throws a
 `BioLangException` with the error's kind instead. `EvalAsync` takes a
 `CancellationToken`, and `Interrupt()` stops a running call.
 
+`Wire.From` turns .NET data into a wire value; a double is a BioLang Float
+even when it is whole. An array or list of numbers, strings or booleans,
+and a table from `Wire.Columns(("gene", genes), ("score", scores))`, are
+written to JSON in one pass when sent, with no `JsonNode` for each element.
+
 ## Installing
 
 The package is not on NuGet yet. Until it is, download

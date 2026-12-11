@@ -1,6 +1,11 @@
+using System.Buffers;
+using System.Collections;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 
 namespace BioLang;
 
@@ -12,9 +17,13 @@ public sealed record Result(bool Ok, JsonNode? Value, string Output, string? Err
     {
         var node = JsonNode.Parse(json)!.AsObject();
         var error = node["error"] as JsonObject;
+        // Taken out of the reply rather than copied: a parsed list is read
+        // into nodes only when something looks inside it.
+        var value = node["value"];
+        node.Remove("value");
         return new Result(
             node["ok"]!.GetValue<bool>(),
-            node["value"]?.DeepClone(),
+            value,
             node["output"]?.GetValue<string>() ?? "",
             error?["kind"]?.GetValue<string>(),
             error?["message"]?.GetValue<string>());
@@ -207,6 +216,11 @@ public sealed class Session : IDisposable
 }
 
 /// <summary>Wire values for the BioLang types JSON has no word for.</summary>
+/// <remarks>
+/// A .NET double or float is a BioLang Float even when it is whole: 1.0 goes
+/// as <c>1.0</c>, not <c>1</c>, and NaN and the infinities as
+/// <c>{"$float": "NaN"}</c> and so on.
+/// </remarks>
 public static class Wire
 {
     public static JsonNode Dna(string bases) => new JsonObject { ["$dna"] = bases };
@@ -224,6 +238,216 @@ public static class Wire
         },
     };
 
-    /// <summary>Plain .NET data (numbers, strings, lists, dictionaries) as a wire value.</summary>
-    public static JsonNode? From<T>(T value) => JsonSerializer.SerializeToNode(value);
+    /// <summary>
+    /// A table from named columns of plain .NET values (a <c>double[]</c>, a
+    /// <c>List&lt;string&gt;</c>...), all the same length. Like a list from
+    /// <see cref="From{T}"/>, it is copied now and written to JSON in one pass
+    /// when it is sent, with no node for each cell; it is a value to send, and
+    /// reads as an array or object only through its JSON text.
+    /// </summary>
+    public static JsonNode Columns(params (string Name, IEnumerable Values)[] columns)
+    {
+        var copies = columns.Select(c => Column.Of(c.Values)).ToArray();
+        for (var i = 1; i < copies.Length; i++)
+        {
+            if (copies[i].Count != copies[0].Count)
+            {
+                throw new ArgumentException(
+                    $"column {columns[i].Name} has {copies[i].Count} values; {columns[0].Name} has {copies[0].Count}");
+            }
+        }
+        return Deferred(new ColumnTable(columns.Select(c => c.Name).ToArray(), copies));
+    }
+
+    /// <summary>
+    /// Plain .NET data (numbers, strings, lists, dictionaries) as a wire value.
+    /// An array or list of numbers, strings or booleans is copied and written to
+    /// JSON in one pass when it is sent, with no node for each element.
+    /// </summary>
+    public static JsonNode? From<T>(T value)
+    {
+        if (value is null) return null;
+        if (value is JsonNode node) return node;
+        if (value is IEnumerable sequence and not string and not IDictionary && Column.TryOf(sequence) is { } column)
+        {
+            return Deferred(new ColumnList(column));
+        }
+        var buffer = new ArrayBufferWriter<byte>();
+        using (var writer = new Utf8JsonWriter(buffer))
+        {
+            JsonSerializer.Serialize(writer, value, Options);
+        }
+        return JsonNode.Parse(buffer.WrittenSpan);
+    }
+
+    private static JsonNode Deferred<TValue>(TValue value) =>
+        JsonValue.Create(value, (JsonTypeInfo<TValue>)Options.GetTypeInfo(typeof(TValue)))!;
+
+    private static readonly JsonSerializerOptions Options = new()
+    {
+        TypeInfoResolver = new DefaultJsonTypeInfoResolver(),
+        Converters = { new FloatConverter(), new SingleConverter(), new ColumnListConverter(), new ColumnTableConverter() },
+    };
+
+    // A column copied into a typed array, so writing it boxes nothing.
+    private abstract class Column
+    {
+        public abstract int Count { get; }
+        public abstract void Write(Utf8JsonWriter writer, int index);
+
+        public static Column Of(IEnumerable values) => TryOf(values) ?? new Objects(values.Cast<object?>().ToArray());
+
+        public static Column? TryOf(IEnumerable values) => values switch
+        {
+            IEnumerable<double> doubles => new Doubles(doubles.ToArray()),
+            IEnumerable<float> floats => new Doubles(floats.Select(f => (double)f).ToArray()),
+            IEnumerable<long> longs => new Longs(longs.ToArray()),
+            IEnumerable<int> ints => new Longs(ints.Select(i => (long)i).ToArray()),
+            IEnumerable<string?> strings => new Strings(strings.ToArray()),
+            IEnumerable<bool> bools => new Bools(bools.ToArray()),
+            _ => null,
+        };
+
+        private sealed class Doubles(double[] values) : Column
+        {
+            public override int Count => values.Length;
+            public override void Write(Utf8JsonWriter writer, int index) => FloatConverter.WriteFloat(writer, values[index]);
+        }
+
+        private sealed class Longs(long[] values) : Column
+        {
+            public override int Count => values.Length;
+            public override void Write(Utf8JsonWriter writer, int index) => writer.WriteNumberValue(values[index]);
+        }
+
+        private sealed class Strings(string?[] values) : Column
+        {
+            public override int Count => values.Length;
+            public override void Write(Utf8JsonWriter writer, int index)
+            {
+                if (values[index] is { } text) writer.WriteStringValue(text);
+                else writer.WriteNullValue();
+            }
+        }
+
+        private sealed class Bools(bool[] values) : Column
+        {
+            public override int Count => values.Length;
+            public override void Write(Utf8JsonWriter writer, int index) => writer.WriteBooleanValue(values[index]);
+        }
+
+        private sealed class Objects(object?[] values) : Column
+        {
+            public override int Count => values.Length;
+            public override void Write(Utf8JsonWriter writer, int index)
+            {
+                switch (values[index])
+                {
+                    case null: writer.WriteNullValue(); break;
+                    case JsonNode node: node.WriteTo(writer); break;
+                    case var value: JsonSerializer.Serialize(writer, value, value.GetType(), Options); break;
+                }
+            }
+        }
+    }
+
+    private sealed record ColumnList(Column Values);
+
+    private sealed record ColumnTable(string[] Names, Column[] Columns);
+
+    private sealed class ColumnListConverter : JsonConverter<ColumnList>
+    {
+        public override ColumnList Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            throw new NotSupportedException("a wire list is written, not read");
+
+        public override void Write(Utf8JsonWriter writer, ColumnList list, JsonSerializerOptions options)
+        {
+            writer.WriteStartArray();
+            for (var i = 0; i < list.Values.Count; i++) list.Values.Write(writer, i);
+            writer.WriteEndArray();
+        }
+    }
+
+    private sealed class ColumnTableConverter : JsonConverter<ColumnTable>
+    {
+        public override ColumnTable Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            throw new NotSupportedException("a wire table is written, not read");
+
+        public override void Write(Utf8JsonWriter writer, ColumnTable table, JsonSerializerOptions options)
+        {
+            writer.WriteStartObject();
+            writer.WritePropertyName("$table");
+            writer.WriteStartObject();
+            writer.WriteStartArray("columns");
+            foreach (var name in table.Names) writer.WriteStringValue(name);
+            writer.WriteEndArray();
+            writer.WriteStartArray("rows");
+            var rows = table.Columns.Length == 0 ? 0 : table.Columns[0].Count;
+            for (var row = 0; row < rows; row++)
+            {
+                writer.WriteStartArray();
+                foreach (var column in table.Columns) column.Write(writer, row);
+                writer.WriteEndArray();
+            }
+            writer.WriteEndArray();
+            writer.WriteEndObject();
+            writer.WriteEndObject();
+        }
+    }
+
+    private sealed class FloatConverter : JsonConverter<double>
+    {
+        public override double Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            reader.GetDouble();
+
+        public override void Write(Utf8JsonWriter writer, double value, JsonSerializerOptions options) =>
+            WriteFloat(writer, value);
+
+        // Shortest round-trip text, with ".0" added when that has neither a
+        // fraction nor an exponent, so the engine reads a Float.
+        internal static void WriteFloat(Utf8JsonWriter writer, double value)
+        {
+            if (!double.IsFinite(value))
+            {
+                writer.WriteStartObject();
+                writer.WriteString("$float", double.IsNaN(value) ? "NaN" : value > 0 ? "Infinity" : "-Infinity");
+                writer.WriteEndObject();
+                return;
+            }
+            Span<byte> text = stackalloc byte[40];
+            value.TryFormat(text, out var length, "R", CultureInfo.InvariantCulture);
+            WriteNumber(writer, text, length);
+        }
+
+        internal static void WriteFloat(Utf8JsonWriter writer, float value)
+        {
+            if (!float.IsFinite(value))
+            {
+                WriteFloat(writer, (double)value);
+                return;
+            }
+            Span<byte> text = stackalloc byte[40];
+            value.TryFormat(text, out var length, "R", CultureInfo.InvariantCulture);
+            WriteNumber(writer, text, length);
+        }
+
+        private static void WriteNumber(Utf8JsonWriter writer, Span<byte> text, int length)
+        {
+            if (text[..length].IndexOfAny((byte)'.', (byte)'E') < 0)
+            {
+                text[length++] = (byte)'.';
+                text[length++] = (byte)'0';
+            }
+            writer.WriteRawValue(text[..length], skipInputValidation: true);
+        }
+    }
+
+    private sealed class SingleConverter : JsonConverter<float>
+    {
+        public override float Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            reader.GetSingle();
+
+        public override void Write(Utf8JsonWriter writer, float value, JsonSerializerOptions options) =>
+            FloatConverter.WriteFloat(writer, value);
+    }
 }

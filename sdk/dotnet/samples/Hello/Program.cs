@@ -31,7 +31,7 @@ var mean = session.Call("mean", Wire.From(new[] { 2.5, 3.5, 6.0 })).ValueOrThrow
 Console.WriteLine($"mean: {mean}");
 
 // Data set from .NET is a BioLang variable; a table comes back with columns and rows.
-session.Set("counts", Wire.Table(["gene", "count"], ["TP53", 120], ["MYC", 45], ["EGFR", 300]));
+session.Set("counts", Wire.Columns(("gene", new[] { "TP53", "MYC", "EGFR" }), ("count", new[] { 120, 45, 300 })));
 var top = session.Eval("counts |> filter(|r| r.count > 100) |> sort_by(|r| -r.count)").ValueOrThrow()!["$table"]!;
 foreach (var row in top["rows"]!.AsArray())
 {
