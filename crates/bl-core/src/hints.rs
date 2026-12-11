@@ -37,11 +37,13 @@ fn quoted(message: &str) -> Option<&str> {
     Some(&rest[..end])
 }
 
-/// Parse the two integers out of "index N out of bounds (len L)".
+/// Parse the two integers out of "index N out of bounds (len L)", which may
+/// start with what was indexed ("row index N ...").
 fn index_and_length(message: &str) -> Option<(i64, i64)> {
-    let index = message
-        .split_whitespace()
-        .nth(1)?
+    let mut words = message.split_whitespace();
+    words.find(|word| *word == "index")?;
+    let index = words
+        .next()?
         .trim_matches(|c: char| !c.is_ascii_digit() && c != '-')
         .parse()
         .ok()?;
@@ -82,6 +84,13 @@ pub fn suggest(kind: &ErrorKind, message: &str) -> Vec<Hint> {
                 if length == 0 {
                     hints.push(Hint::new(
                         "the collection is empty, so no index is valid — check whether the step before it returned anything",
+                        Some("collections"),
+                    ));
+                } else if index < 0 {
+                    hints.push(Hint::new(
+                        format!(
+                            "a negative index counts from the end, so for a {length}-item collection the valid ones are -1 to -{length}"
+                        ),
                         Some("collections"),
                     ));
                 } else if index == length {
@@ -204,6 +213,13 @@ pub fn suggest(kind: &ErrorKind, message: &str) -> Vec<Hint> {
             Some("testing"),
         )],
 
+        // The module was found and loaded; only the name is wrong, so
+        // installing anything would not help.
+        ErrorKind::ImportError if lower.contains("not found in module") => vec![Hint::new(
+            "the module loaded but defines nothing by that name: check the spelling against the names it defines",
+            Some("packages"),
+        )],
+
         ErrorKind::ImportError => vec![Hint::new(
             "install dependencies with `bl install`, and check the name against biolang.toml",
             Some("packages"),
@@ -243,6 +259,34 @@ mod tests {
     #[test]
     fn an_index_far_past_the_end_states_the_valid_range() {
         let hints = texts(ErrorKind::IndexOutOfBounds, "index 9 out of bounds (len 3)");
+        assert!(hints[0].contains("0 to 2"), "{hints:?}");
+    }
+
+    #[test]
+    fn a_negative_index_past_the_start_explains_counting_from_the_end() {
+        let hints = texts(
+            ErrorKind::IndexOutOfBounds,
+            "index -5 out of bounds (len 2)",
+        );
+        assert!(hints[0].contains("-1 to -2"), "{hints:?}");
+    }
+
+    #[test]
+    fn a_missing_name_in_a_loaded_module_does_not_suggest_installing() {
+        let hints = texts(
+            ErrorKind::ImportError,
+            "name 'nope' not found in module 'lib/qc.bl'",
+        );
+        assert!(hints[0].contains("spelling"), "{hints:?}");
+        assert!(!hints[0].contains("bl install"), "{hints:?}");
+    }
+
+    #[test]
+    fn a_row_index_is_read_after_the_word_index() {
+        let hints = texts(
+            ErrorKind::IndexOutOfBounds,
+            "row index 7 out of bounds (len 3)",
+        );
         assert!(hints[0].contains("0 to 2"), "{hints:?}");
     }
 

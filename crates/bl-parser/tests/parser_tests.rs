@@ -550,16 +550,46 @@ fn test_impl_block() {
     }
 }
 
-/// `impl Trait for Type` is not currently supported because `for` is lexed as
-/// `TokenKind::For` (keyword) but the parser checks for `TokenKind::Ident("for")`.
-/// This causes an infinite loop in error recovery, so this test is intentionally
-/// skipped. The parser needs to be updated to handle `for` as a contextual keyword
-/// in this position.
+/// `impl Trait for Type`: `for` is a keyword token, and the parser looked for
+/// an identifier spelled `for`, so this failed with "expected '{', found
+/// 'for'".
 #[test]
-#[ignore = "causes infinite loop in parser error recovery — for is a keyword, not an ident"]
-fn test_impl_trait_for_type_limitation() {
-    // Would need parser fix to handle TokenKind::For in impl context
-    let _prog = parse("impl Display for Point {\n  fn show(self) { self.x }\n}");
+fn test_impl_trait_for_type() {
+    let prog = parse("impl Display for Point {\n  fn show(self) { self.x }\n}");
+    match &prog.stmts[0].node {
+        Stmt::Impl {
+            type_name,
+            trait_name,
+            methods,
+        } => {
+            assert_eq!(type_name, "Point");
+            assert_eq!(trait_name.as_deref(), Some("Display"));
+            assert_eq!(methods.len(), 1);
+        }
+        other => panic!("expected Impl, got {other:?}"),
+    }
+}
+
+#[test]
+fn test_trait_methods_take_a_return_type_and_a_default_body() {
+    let prog = parse(
+        "trait Greet {\n  ## The name to greet.\n  fn name(self) -> Str\n  fn hi(self) -> Str { \"hi \" + self.name() }\n  fn bye(self) { \"bye\" }\n}",
+    );
+    match &prog.stmts[0].node {
+        Stmt::Trait { name, methods } => {
+            assert_eq!(name, "Greet");
+            assert_eq!(methods.len(), 3);
+            assert_eq!(methods[0].name, "name");
+            assert!(methods[0].return_type.is_some());
+            assert!(methods[0].body.is_none());
+            assert_eq!(methods[1].name, "hi");
+            assert!(methods[1].return_type.is_some());
+            assert_eq!(methods[1].body.as_ref().map(Vec::len), Some(1));
+            assert!(methods[2].return_type.is_none());
+            assert!(methods[2].body.is_some());
+        }
+        other => panic!("expected Trait, got {other:?}"),
+    }
 }
 
 // ── nested if / else if / else chains ─────────────────────────
@@ -2306,6 +2336,17 @@ fn reserved_words_say_they_are_reserved() {
         assert!(
             text.contains(word),
             "the message should name `{word}`, got: {text}"
+        );
+    }
+}
+
+#[test]
+fn and_or_not_are_named_as_written_not_as_their_symbols() {
+    for word in ["and", "or", "not"] {
+        let text = parse_error_text(&format!("let {word} = 1"));
+        assert!(
+            text.contains(&format!("'{word}' is a reserved word")),
+            "`{word}` should be named, got: {text}"
         );
     }
 }

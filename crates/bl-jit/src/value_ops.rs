@@ -205,8 +205,10 @@ pub fn get_index(object: &Value, index: &Value, span: Option<Span>) -> Result<Va
             Ok(map.get(key).cloned().unwrap_or(Value::Nil))
         }
         (Value::Str(s), Value::Int(i)) => {
+            // Characters, not bytes, as the interpreter counts them.
+            let len = s.chars().count();
             let idx = if *i < 0 {
-                (s.len() as i64 + i) as usize
+                (len as i64 + i) as usize
             } else {
                 *i as usize
             };
@@ -216,7 +218,7 @@ pub fn get_index(object: &Value, index: &Value, span: Option<Span>) -> Result<Va
                 .ok_or_else(|| {
                     BioLangError::runtime(
                         ErrorKind::IndexOutOfBounds,
-                        format!("index {i} out of bounds for string of length {}", s.len()),
+                        format!("index {i} out of bounds for string of length {len}"),
                         span,
                     )
                 })
