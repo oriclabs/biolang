@@ -34,10 +34,10 @@ export interface BioLangSessionBuiltinMethods {
   "addNode"(graph: unknown, id: unknown, attrs?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * Age band of an age, or of each age in a list, from the lower bound of each band: [0, 5, 15, 45, 65] gives 0-4, 5-14, 15-44, 45-64 and 65+. An age below the first bound gives nil.
-   * BioLang: `age_group(age, lower_bounds, labels?) → Str|List`
+   * BioLang: `age_group(age, lower_bounds, labels?) → Str|List|Nil`
    * @category stats
    */
-  "ageGroup"(age: unknown, lower_bounds: unknown, labels?: unknown): string | BioJsValue[] | BioValueHandle;
+  "ageGroup"(age: unknown, lower_bounds: unknown, labels?: unknown): string | BioJsValue[] | BioValueHandle | null;
   /**
    * Directly age-standardised rate: the rate the population would have with the standard population's age structure. One entry per age group.
    * BioLang: `age_standardize(cases, pop, std_pop, multiplier?, conf_level?) → Record`
@@ -276,7 +276,7 @@ export interface BioLangSessionBuiltinMethods {
   "atan2"(y: unknown, x: unknown): number;
   /**
    * Truncate an ATC drug code to a level: 1 "N", 2 "N02", 3 "N02B", 4 "N02BE", 5 "N02BE01". nil when the code is not ATC or too short.
-   * BioLang: `atc_level(code, level) → Str | nil`
+   * BioLang: `atc_level(code, level) → Str|Nil`
    * @category clinical
    */
   "atcLevel"(code: unknown, level: unknown): string | null;
@@ -438,11 +438,11 @@ export interface BioLangSessionBuiltinMethods {
    */
   "bindCols"(table: unknown, others: unknown, ...rest: unknown[]): BioTableValue | BioValueHandle;
   /**
-   * Join on gene or transcript identifiers, matching them despite case and Ensembl version suffixes. how is inner, left, right or outer.
-   * BioLang: `bio_join(left, right, key?, how?) → Table`
+   * Join on gene or transcript identifiers, matching them despite case and Ensembl version suffixes, and return the joined rows as a list of records. how is inner, left, right or outer.
+   * BioLang: `bio_join(left, right, key?, how?) → List[Record]`
    * @category table
    */
-  "bioJoin"(left: unknown, right: unknown, key?: unknown, how?: unknown): BioTableValue | BioValueHandle;
+  "bioJoin"(left: unknown, right: unknown, key?: unknown, how?: unknown): BioJsValue[] | BioValueHandle;
   /**
    * bland_altman(a, b, {conf_level}?): bias and 95% limits of agreement between two methods measuring the same subjects, with confidence intervals for each.
    * BioLang: `bland_altman(a, b, {conf_level}?) → Record{bias, sd, loa_lower, loa_upper, bias_ci_lower, bias_ci_upper, n, ...}`
@@ -664,11 +664,11 @@ export interface BioLangSessionBuiltinMethods {
    */
   "clamp"(value: unknown, min: unknown, max: unknown): number;
   /**
-   * Label each variant by type.
-   * BioLang: `classify_variants(variants) → Table`
+   * Label each Variant in a list as SNP or INDEL: a list of records {chrom, variant_type}.
+   * BioLang: `classify_variants(variants) → List[Record{chrom, variant_type}]`
    * @category table
    */
-  "classifyVariants"(variants: unknown): BioTableValue | BioValueHandle;
+  "classifyVariants"(variants: unknown): BioJsValue[] | BioValueHandle;
   /**
    * Searches ClinVar through NCBI E-utilities and returns the first hit as {id, title, clinical_significance, review_status, gene, conditions, variation_type}, or an error field when nothing matches.
    * BioLang: `clinvar_lookup(query) → Record`
@@ -816,10 +816,10 @@ export interface BioLangSessionBuiltinMethods {
   "colWidth"(table: unknown, width: unknown): BioTableValue | BioValueHandle;
   /**
    * Reads every remaining item of a stream into a list (a stream can be consumed only once); lists, sets and ranges also become lists, and a table is returned unchanged.
-   * BioLang: `collect(source) → List`
+   * BioLang: `collect(source) → List|Table`
    * @category stream
    */
-  "collect"(source: unknown): BioJsValue[] | BioValueHandle;
+  "collect"(source: unknown): BioJsValue[] | BioValueHandle | BioTableValue;
   /**
    * Column names, in order.
    * BioLang: `colnames(table) → List`
@@ -966,11 +966,11 @@ export interface BioLangSessionBuiltinMethods {
    */
   "count"(collection: unknown): number | bigint;
   /**
-   * Count rows for each value of a column.
-   * BioLang: `count_by(collection, col) → Table`
+   * Count the rows of a table, or the records of a list, for each value of a column: a list of records {key, count}, most frequent first.
+   * BioLang: `count_by(collection, col) → List[Record{key, count}]`
    * @category table
    */
-  "countBy"(collection: unknown, col: unknown): BioTableValue | BioValueHandle;
+  "countBy"(collection: unknown, col: unknown): BioJsValue[] | BioValueHandle;
   /**
    * Returns how many elements of a list or stream fn returns a truthy value for; a stream is consumed.
    * BioLang: `count_if(list, fn) → Int`
@@ -1073,7 +1073,7 @@ export interface BioLangSessionBuiltinMethods {
    * @category stats
    * @example cumsum([1, 2, 3])  # → [1, 3, 6]
    */
-  "cumsum"(list_or_table: unknown, column?: unknown, options?: unknown): BioJsValue[] | BioValueHandle;
+  "cumsum"(list_or_table: unknown, column?: unknown, options?: unknown): BioJsValue[] | BioValueHandle | BioTableValue;
   /**
    * Add a running total of a column.
    * BioLang: `cumsum_col(table, col) → Table`
@@ -1697,12 +1697,12 @@ export interface BioLangSessionBuiltinMethods {
    */
   "fillNull"(table: unknown, value: unknown): BioTableValue | BioValueHandle;
   /**
-   * Keep the elements of a list, or the rows of a table, for which the function returns true.
-   * BioLang: `filter(list|table, fn) → List|Table`
+   * Keep the elements of a list, or the rows of a table, for which the function returns true; over a stream, a stream of the items that pass.
+   * BioLang: `filter(list|table, fn) → List|Table|Stream`
    * @category hof
    * @example [1,2,3,4] |> filter(|x| x > 2)  # → [3, 4]
    */
-  "filter"(list_or_table: unknown, fn: unknown): BioJsValue[] | BioValueHandle;
+  "filter"(list_or_table: unknown, fn: unknown): BioJsValue;
   /**
    * Keep rows where a field compares true with a value. op is ==, !=, >, >=, <, <=, contains, starts_with or ends_with.
    * BioLang: `filter_by(collection, field, op, value) → Table|List`
@@ -2147,10 +2147,10 @@ export interface BioLangSessionBuiltinMethods {
   "hasNode"(graph: unknown, id: unknown): boolean;
   /**
    * The first n elements of a list, or rows of a table; 5 when n is left out.
-   * BioLang: `head(list, n?) → List`
+   * BioLang: `head(list, n?) → List|Table`
    * @category list
    */
-  "head"(list: unknown, n?: unknown): BioJsValue[] | BioValueHandle;
+  "head"(list: unknown, n?: unknown): BioJsValue[] | BioValueHandle | BioTableValue;
   /**
    * Draws a colour-scaled heatmap of a Table, Matrix, List of Lists or List of records (viridis by default). Returns SVG text; format "spec" returns a Record freezing order and colour domain.
    * BioLang: `heatmap(data, {colors, center, row_labels, col_labels, na_color, cluster, show_values, title, legend_title, format}?) → Str (SVG) | Record`
@@ -2286,7 +2286,7 @@ export interface BioLangSessionBuiltinMethods {
   "icc"(matrix: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * The ICD-10 chapter of a code: {chapter, roman, title, range}. Covers WHO ICD-10 and ICD-10-CM; nil for codes in no chapter.
-   * BioLang: `icd_chapter(code) → Record | nil`
+   * BioLang: `icd_chapter(code) → Record|Nil`
    * @category clinical
    */
   "icdChapter"(code: unknown): Record<string, BioJsValue> | BioValueHandle | null;
@@ -2298,7 +2298,7 @@ export interface BioLangSessionBuiltinMethods {
   "icdMatch"(code: unknown, patterns: unknown): boolean;
   /**
    * Clean an ICD-10 code: upper case, no spaces, a dot after the category ("e119" becomes "E11.9"; {dot: false} gives "E119"). nil when it is not ICD-10. Takes a code or a list.
-   * BioLang: `icd_normalize(code, options?) → Str | nil`
+   * BioLang: `icd_normalize(code, options?) → Str|Nil`
    * @category clinical
    */
   "icdNormalize"(code: unknown, options?: unknown): string | null;
@@ -2850,7 +2850,7 @@ export interface BioLangSessionBuiltinMethods {
   "last"(collection: unknown): BioJsValue;
   /**
    * Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales, themes, legends and facets.
-   * BioLang: `layered_plot(table, opts?) -> SVG | PlotSpec | geometry; ordered point/jitter/boxplot/violin layers`
+   * BioLang: `layered_plot(table, opts?) -> Str (SVG) | Record`
    * @category plot
    * @example let t = table([{treatment: "A", response: 2.0}, {treatment: "A", response: 3.0}, {treatment: "B", response: 5.0}]) layered_plot(t, {x: "treatment", y: "response", color_by: "treatment", layers: [{geom: "jitter", alpha: 0.3}, {geom: "boxplot", fill: "none", outliers: false}]})
    */
@@ -3130,12 +3130,12 @@ export interface BioLangSessionBuiltinMethods {
    */
   "mantelHaenszel"(strata: unknown, conf_level?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Apply a function to every element of a list, or every row of a table, and return the results as a list.
-   * BioLang: `map(list|table, fn) → List`
+   * Apply a function to every element of a list, or every row of a table, and return the results as a list; over a stream, a stream that applies it as items are read.
+   * BioLang: `map(list|table, fn) → List|Stream`
    * @category hof
    * @example [1,2,3] |> map(|x| x * 2)  # → [2, 4, 6]
    */
-  "map"(list_or_table: unknown, fn: unknown): BioJsValue[] | BioValueHandle;
+  "map"(list_or_table: unknown, fn: unknown): BioJsValue;
   /**
    * Scores each cell type in each sample as the mean expression of its marker genes, from an expression table with a gene column and a record mapping cell type to gene names; returns cell_type plus one column per sample.
    * BioLang: `marker_score(expression, markers) → Table`
@@ -3328,16 +3328,16 @@ export interface BioLangSessionBuiltinMethods {
   "month"(date: unknown): number | bigint;
   /**
    * Replayable mosaic geometry with observed and expected counts, proportions, Pearson residuals, colours and rectangle boundaries.
-   * BioLang: `mosaic_data(table, opts?) -> PlotSpec`
+   * BioLang: `mosaic_data(table, opts?) -> Record`
    * @category plot
    */
-  "mosaicData"(table: unknown, opts?: unknown): BioJsValue;
+  "mosaicData"(table: unknown, opts?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * Contingency-table rectangles whose area is exactly proportional to observed count; optional Pearson-residual shading.
-   * BioLang: `mosaic_plot(table, opts?) -> SVG | PlotSpec`
+   * BioLang: `mosaic_plot(table, opts?) -> Str (SVG) | Record`
    * @category plot
    */
-  "mosaicPlot"(table: unknown, opts?: unknown): BioJsValue;
+  "mosaicPlot"(table: unknown, opts?: unknown): string | Record<string, BioJsValue> | BioValueHandle;
   /**
    * Returns the IUPAC consensus of a PWM table with A, C, G, T columns (as from pwm_from_seqs), one letter per row coding the bases with a positive weight (N if none).
    * BioLang: `motif_consensus(pwm) → Str`
@@ -3434,14 +3434,14 @@ export interface BioLangSessionBuiltinMethods {
    * @category api
    * @example ncbi_gene("BRCA1")  # → gene info record
    */
-  "ncbiGene"(query: unknown, max?: unknown): Record<string, BioJsValue> | BioValueHandle;
+  "ncbiGene"(query: unknown, max?: unknown): Record<string, BioJsValue> | BioValueHandle | string[];
   /**
    * Runs an NCBI E-utilities esearch on a database (gene, nucleotide, pubmed, ...) and returns up to `max` (default 20) matching IDs as strings.
    * BioLang: `ncbi_search(db, query, max?) → List[Str]`
    * @category api
    * @example ncbi_search("gene", "TP53")  # → search results
    */
-  "ncbiSearch"(db: unknown, query: unknown, max?: unknown): Record<string, BioJsValue> | BioValueHandle;
+  "ncbiSearch"(db: unknown, query: unknown, max?: unknown): string[] | BioValueHandle;
   /**
    * Fetches a nucleotide record by accession or ID from NCBI and returns it as FASTA text.
    * BioLang: `ncbi_sequence(accession) → Str`
@@ -3599,7 +3599,7 @@ export interface BioLangSessionBuiltinMethods {
    * @category singlecell
    * @example normalize_total(cells.matrix, 10000.0) |> log1p_transform()
    */
-  "normalizeTotal"(matrix: unknown, target?: unknown): BioMatrixValue | BioValueHandle;
+  "normalizeTotal"(matrix: unknown, target?: unknown): BioJsValue[] | BioValueHandle | BioMatrixValue;
   /**
    * Returns the current date and time in UTC as an RFC 3339 string with fractional seconds.
    * BioLang: `now() → Str`
@@ -3936,11 +3936,11 @@ export interface BioLangSessionBuiltinMethods {
    */
   "plnorm"(x: unknown, meanlog?: unknown, sdlog?: unknown): number;
   /**
-   * Draw a table as a chart and return it as SVG text. Options: type ("line", "scatter"...), x and y columns, title, width, height.
-   * BioLang: `plot(table, opts?) → Str (SVG); theme: "publication" adds adaptive layout`
+   * Draw a table as a chart and return it as SVG text. Options: type ("line", "scatter"...), x and y columns, title, width, height; theme "publication" adds adaptive layout, and format "spec" or "data" returns a record instead.
+   * BioLang: `plot(table, opts?) → Str (SVG) | Record`
    * @category plot
    */
-  "plot"(table: unknown, opts?: unknown): string;
+  "plot"(table: unknown, opts?: unknown): string | Record<string, BioJsValue> | BioValueHandle;
   /**
    * Arranges a List of plots (SVG strings or plot spec Records) into an equal-cell multi-panel figure with panel tags and shared axis labels. Returns SVG text; format "spec" returns a Record.
    * BioLang: `plot_grid(plots, {columns, gap, panel_width, panel_height, panel_labels, shared_xlabel, shared_ylabel, legend, title, format}?) → Str (SVG) | Record`
@@ -4170,11 +4170,11 @@ export interface BioLangSessionBuiltinMethods {
    */
   "pwmFromSeqs"(seqs: unknown): BioTableValue | BioValueHandle;
   /**
-   * Returns each window of the sequence whose log2-odds score against the pwm (frequency over 0.25 per base, floored at 0.001) is at least threshold (default 0), with its 0-based start.
-   * BioLang: `pwm_scan(seq, pwm, threshold?) → List[Record{pos, score}]`
+   * With a PWM table (as pwm_from_seqs makes), returns a table {start, end, score, fraction, subseq} of the windows scoring at least threshold (default 0.8) of the best possible score; with a list of per-position base frequencies, returns each window whose log2-odds score (frequency over 0.25 per base, floored at 0.001) is at least threshold (default 0), with its 0-based start.
+   * BioLang: `pwm_scan(seq, pwm, threshold?) → List[Record{pos, score}]|Table`
    * @category bio
    */
-  "pwmScan"(seq: unknown, pwm: unknown, threshold?: unknown): BioJsValue[] | BioValueHandle;
+  "pwmScan"(seq: unknown, pwm: unknown, threshold?: unknown): BioJsValue[] | BioValueHandle | BioTableValue;
   /**
    * The titles of the tables in a GraphPad Prism .pzfx file.
    * BioLang: `pzfx_tables(path) → List[Str]`
@@ -4667,14 +4667,14 @@ export interface BioLangSessionBuiltinMethods {
    */
   "reversalDistance"(source: unknown, target: unknown): number | bigint;
   /**
-   * A copy of a list in reverse order.
-   * BioLang: `reverse(list) → List`
+   * A copy of a list, the rows of a table or a string, in reverse order.
+   * BioLang: `reverse(list) → List|Table|Str`
    * @category list
    */
-  "reverse"(list: unknown): BioJsValue[] | BioValueHandle;
+  "reverse"(list: unknown): BioJsValue[] | BioValueHandle | BioTableValue | string;
   /**
    * Reverse complement of a DNA or RNA sequence: the opposite strand, read in the same direction.
-   * BioLang: `reverse_complement(seq) → DNA/RNA`
+   * BioLang: `reverse_complement(seq) → DNA|RNA`
    * @category bio
    * @example dna"ATCG" |> reverse_complement()  # → DNA(CGAT)
    */
@@ -5171,11 +5171,11 @@ export interface BioLangSessionBuiltinMethods {
    */
   "sort"(list: unknown, cmp_fn?: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * A sorted copy of a list, ordered by a key function |x| key, or by a comparison |a, b| that returns a negative number, zero or a positive number.
-   * BioLang: `sort_by(list, fn) → List`
+   * A sorted copy of a list, or of a table's rows, ordered by a key function |x| key, or by a comparison |a, b| that returns a negative number, zero or a positive number.
+   * BioLang: `sort_by(list, fn) → List|Table`
    * @category hof
    */
-  "sortBy"(list: unknown, fn: unknown): BioJsValue[] | BioValueHandle;
+  "sortBy"(list: unknown, fn: unknown): BioJsValue[] | BioValueHandle | BioTableValue;
   /**
    * Returns one shortest series of reversals turning source into target, each as a [from, to] pair of 1-based inclusive positions.
    * BioLang: `sorting_reversals(source, target) → List`
@@ -5683,7 +5683,7 @@ export interface BioLangSessionBuiltinMethods {
    * @category stats
    * @example [1,2,3,4,5] |> summary()  # → {min, q1, median, mean, q3, max}
    */
-  "summary"(list_or_table: unknown): Record<string, BioJsValue> | BioValueHandle;
+  "summary"(list_or_table: unknown): Record<string, BioJsValue> | BioValueHandle | BioTableValue;
   /**
    * Weighted mean with a design-based standard error. Weights only: strata and clusters are not taken into account.
    * BioLang: `survey_mean(values, weights, conf_level?) → Record`
@@ -5914,11 +5914,11 @@ export interface BioLangSessionBuiltinMethods {
    */
   "topologicalSort"(graph: unknown): string[] | BioValueHandle;
   /**
-   * Transcripts per million from read counts and gene lengths in bases.
-   * BioLang: `tpm(counts, lengths) → List`
+   * Transcripts per million from read counts and gene lengths in bases: lists of counts and lengths give a list, a counts table and a lengths table give a table with a tpm column.
+   * BioLang: `tpm(counts, lengths) → List|Table`
    * @category bio
    */
-  "tpm"(counts: unknown, lengths: unknown): BioJsValue[] | BioValueHandle;
+  "tpm"(counts: unknown, lengths: unknown): BioJsValue[] | BioValueHandle | BioTableValue;
   /**
    * Converts a genes-by-samples count table to TPM using one gene length in bases per row (lengths below 1 count as 1); identifier columns such as gene_id are kept, not treated as samples.
    * BioLang: `tpm_matrix(counts, lengths) → Table`
@@ -5977,10 +5977,10 @@ export interface BioLangSessionBuiltinMethods {
   "trimLeft"(str: unknown): string;
   /**
    * With a quality string or Quality and a Phred threshold, returns it cut where a 5-base window mean falls below it from the 3' end; with fastq_path, output_path, threshold, trims trailing low bases and returns {total_reads, passed_reads, bases_trimmed, output}.
-   * BioLang: `trim_quality(input, output_or_threshold, threshold?) → Str|Record`
+   * BioLang: `trim_quality(input, output_or_threshold, threshold?) → Str|Quality|Record`
    * @category bio
    */
-  "trimQuality"(input: unknown, output_or_threshold: unknown): string | Record<string, BioJsValue> | BioValueHandle;
+  "trimQuality"(input: unknown, output_or_threshold: unknown): BioJsValue;
   /**
    * Returns the string with trailing whitespace removed.
    * BioLang: `trim_right(str) → Str`
