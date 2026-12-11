@@ -4,7 +4,7 @@ use crate::error::{ApiError, Result};
 
 /// Shared HTTP client with timeout, user-agent, and API key management.
 pub struct BaseClient {
-    agent: ureq::Agent,
+    agent: crate::net::Agent,
     api_keys: HashMap<String, String>,
 }
 
@@ -184,8 +184,8 @@ const MAX_REDIRECTS: usize = 5;
 /// allowed host answers 302 and the request goes on to one that is not. With
 /// this in place the agent follows nothing by itself.
 struct CheckedRedirects {
-    permit: Box<dyn Fn(&str) -> std::result::Result<(), String> + Send + Sync>,
-    follow: ureq::Agent,
+    permit: std::sync::Arc<dyn Fn(&str) -> std::result::Result<(), String> + Send + Sync>,
+    follow: crate::net::Agent,
 }
 
 fn refused(why: String) -> ureq::Error {
@@ -297,27 +297,31 @@ fn keeps_credentials(from: &str, to: &str) -> bool {
 /// Build an agent that asks `permit` about every address it is redirected to
 /// before going there, and stops with an error when the answer is no.
 ///
-/// `timeout` must be the one `builder` was given: each redirect is followed by
-/// a second agent, which would otherwise not know it.
+/// `configure` sets up each underlying agent (timeout, user agent); the proxy
+/// and certificates come from [`crate::net`]. `timeout` must be the one
+/// `configure` sets: each redirect is followed by a second agent, which would
+/// otherwise not know it.
 pub fn with_checked_redirects(
-    builder: ureq::AgentBuilder,
+    configure: impl Fn(ureq::AgentBuilder) -> ureq::AgentBuilder,
     timeout: std::time::Duration,
     permit: impl Fn(&str) -> std::result::Result<(), String> + Send + Sync + 'static,
-) -> ureq::Agent {
-    let mut follow = ureq::AgentBuilder::new()
-        .timeout(timeout)
-        .user_agent("biolang/0.1")
-        .redirects(0);
-    if let Some(proxy) = proxy_from_env() {
-        follow = follow.proxy(proxy);
-    }
-    builder
-        .redirects(0)
-        .middleware(CheckedRedirects {
-            permit: Box::new(permit),
-            follow: follow.build(),
-        })
-        .build()
+) -> crate::net::Agent {
+    let permit: std::sync::Arc<dyn Fn(&str) -> std::result::Result<(), String> + Send + Sync> =
+        std::sync::Arc::new(permit);
+    let follow = crate::net::agent(|builder| {
+        builder
+            .timeout(timeout)
+            .user_agent("biolang/0.1")
+            .redirects(0)
+    });
+    crate::net::agent(|builder| {
+        configure(builder)
+            .redirects(0)
+            .middleware(CheckedRedirects {
+                permit: permit.clone(),
+                follow: follow.clone(),
+            })
+    })
 }
 
 /// The `host[:port]` part of an address, without any user name.
@@ -573,24 +577,22 @@ fn default_timeout() -> std::time::Duration {
     std::time::Duration::from_secs(secs)
 }
 
-fn build_agent(timeout: std::time::Duration) -> ureq::Agent {
-    let mut builder = ureq::AgentBuilder::new()
-        .timeout(timeout)
-        .user_agent("bio-apis/0.1");
-    if let Some(proxy) = proxy_from_env() {
-        builder = builder.proxy(proxy);
-    }
-    with_checked_redirects(builder, timeout, |url| match REQUEST_GUARD.get() {
-        Some(guard) => guard(url),
-        None => Ok(()),
-    })
+fn build_agent(timeout: std::time::Duration) -> crate::net::Agent {
+    with_checked_redirects(
+        |builder| builder.timeout(timeout).user_agent("bio-apis/0.1"),
+        timeout,
+        |url| match REQUEST_GUARD.get() {
+            Some(guard) => guard(url),
+            None => Ok(()),
+        },
+    )
 }
 
 /// Process-wide shared HTTP agent pool reused by all default `BaseClient`
 /// instances so TLS sessions and keep-alive connections are shared across
 /// NCBI, Ensembl, UniProt, KEGG, etc.
-fn shared_agent() -> ureq::Agent {
-    static AGENT: std::sync::OnceLock<ureq::Agent> = std::sync::OnceLock::new();
+fn shared_agent() -> crate::net::Agent {
+    static AGENT: std::sync::OnceLock<crate::net::Agent> = std::sync::OnceLock::new();
     AGENT.get_or_init(|| build_agent(default_timeout())).clone()
 }
 
@@ -842,28 +844,6 @@ impl Default for BaseClient {
     }
 }
 
-/// Read proxy settings from environment variables.
-/// Checks ALL_PROXY, HTTPS_PROXY, HTTP_PROXY in order (case-insensitive).
-pub fn proxy_from_env() -> Option<ureq::Proxy> {
-    for var in &[
-        "ALL_PROXY",
-        "all_proxy",
-        "HTTPS_PROXY",
-        "https_proxy",
-        "HTTP_PROXY",
-        "http_proxy",
-    ] {
-        if let Ok(val) = std::env::var(var) {
-            if !val.is_empty() {
-                if let Ok(proxy) = ureq::Proxy::new(&val) {
-                    return Some(proxy);
-                }
-            }
-        }
-    }
-    None
-}
-
 /// Minimal percent-encoding for form values.
 /// Escape a value for use anywhere in an address: everything but letters,
 /// digits and `-_.~` becomes `%XX`, so a value cannot end its parameter or
@@ -1001,7 +981,7 @@ mod redirect_tests {
         let (first, _) = serve_once(redirect(&format!("http://127.0.0.1:{second}/data")));
         let refused = format!(":{second}/");
         let agent = with_checked_redirects(
-            ureq::AgentBuilder::new(),
+            |builder| builder,
             std::time::Duration::from_secs(30),
             move |url| {
                 if url.contains(&refused) {
@@ -1032,7 +1012,7 @@ mod redirect_tests {
         let (second, _) = serve_once(ok("moved here"));
         let (first, _) = serve_once(redirect(&format!("http://127.0.0.1:{second}/data")));
         let agent = with_checked_redirects(
-            ureq::AgentBuilder::new(),
+            |builder| builder,
             std::time::Duration::from_secs(30),
             |_| Ok(()),
         );
@@ -1223,7 +1203,7 @@ mod redirect_rule_tests {
                 "HTTP/1.1 {status}\r\nLocation: http://127.0.0.1:{second}/x\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
             ));
             let agent = with_checked_redirects(
-                ureq::AgentBuilder::new(),
+                |builder| builder,
                 std::time::Duration::from_secs(30),
                 |_| Ok(()),
             );
@@ -1247,7 +1227,7 @@ mod redirect_rule_tests {
             "HTTP/1.1 302 Found\r\nLocation: http://localhost:{second}/x\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
         ));
         let agent = with_checked_redirects(
-            ureq::AgentBuilder::new(),
+            |builder| builder,
             std::time::Duration::from_secs(30),
             |_| Ok(()),
         );
@@ -1349,7 +1329,7 @@ mod redirect_chain_tests {
         let (other, received) = serve_in_turn(vec![redirect("/second"), ok]);
         let (first, _) = serve_in_turn(vec![redirect(&format!("http://localhost:{other}/first"))]);
         let agent = with_checked_redirects(
-            ureq::AgentBuilder::new(),
+            |builder| builder,
             std::time::Duration::from_secs(30),
             |_| Ok(()),
         );

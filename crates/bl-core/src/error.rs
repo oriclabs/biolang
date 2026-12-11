@@ -88,6 +88,10 @@ pub enum ErrorKind {
     /// `try`/`catch` does not catch it: a script that could swallow its own
     /// interruption could not be stopped.
     Interrupted,
+    /// `return` outside a function, or `break`/`continue` outside a loop.
+    /// Shown as a `SyntaxError`, which is what it is; it is only found when
+    /// the statement runs.
+    ControlFlow,
 }
 
 impl BioLangError {
@@ -264,6 +268,7 @@ impl BioLangError {
             ErrorKind::RecursionLimit => "RecursionLimit",
             ErrorKind::PermissionDenied => "PermissionDenied",
             ErrorKind::Interrupted => "Interrupted",
+            ErrorKind::ControlFlow => "SyntaxError",
         }
     }
 }

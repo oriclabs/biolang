@@ -328,6 +328,8 @@ pub enum FutureState {
         body: Vec<Spanned<Stmt>>,
         closure_env: Option<usize>,
         args: Vec<Value>,
+        /// Arguments passed by name, bound when the future is awaited.
+        named: Vec<(String, Value)>,
     },
     /// Already evaluated
     Resolved(Value),
