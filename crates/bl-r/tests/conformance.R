@@ -70,6 +70,8 @@ to_wire <- function(x) {
   if (inherits(x, "bl_set")) return(list("$set" = to_wire_items(unclass(x))))
   if (inherits(x, "bl_tuple")) return(list("$tuple" = to_wire_items(unclass(x))))
   if (is.list(x)) return(lapply(x, to_wire))
+  # A BioLang list of one comes back as I(x).
+  if (inherits(x, "AsIs")) return(to_wire_items(unclass(x)))
   if (is.atomic(x) && length(x) == 1) return(wire_scalar(x))
   to_wire_items(x)
 }
