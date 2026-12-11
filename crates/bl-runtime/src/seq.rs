@@ -22,7 +22,7 @@ pub fn seq_builtin_list() -> Vec<(&'static str, Arity)> {
         ("rna", Arity::Exact(1)),
         ("protein", Arity::Exact(1)),
         ("transcribe", Arity::Exact(1)),
-        ("translate", Arity::Exact(1)),
+        ("translate", Arity::Range(1, 2)),
         ("reverse_complement", Arity::Exact(1)),
         ("complement", Arity::Exact(1)),
         ("gc_content", Arity::Range(1, 2)),
@@ -128,7 +128,6 @@ pub fn is_seq_builtin(name: &str) -> bool {
             | "hamming_distance"
             | "edit_distance"
             | "score_matrix"
-            | "consensus"
             | "entropy"
             | "iupac_match"
             // Section 5: Advanced genomic/sequence primitives
@@ -161,6 +160,7 @@ pub fn call_seq_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         }
         "protein" => {
             let s = require_str(&args[0], "protein")?;
+            validate_protein(&s)?;
             Ok(Value::Protein(BioSequence {
                 data: s.to_uppercase(),
             }))
@@ -178,9 +178,7 @@ pub fn call_seq_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                 Value::RNA(s) => &s.data,
                 _ => unreachable!(),
             };
-            Ok(Value::Protein(BioSequence {
-                data: bl_core::bio_core::seq_ops::translate_to_stop(seq_data),
-            }))
+            builtin_translate(seq_data, args.get(1))
         }
         "reverse_complement" => match &args[0] {
             Value::DNA(seq) => Ok(Value::DNA(BioSequence {
@@ -219,16 +217,19 @@ pub fn call_seq_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         "base_counts" => builtin_base_counts(&args[0]),
         "subseq" => {
             let seq_val = &args[0];
-            let start = require_int(&args[1], "subseq")? as usize;
+            let start = require_int(&args[1], "subseq")?;
             let data = get_seq_data(seq_val, "subseq")?;
 
             let end = if args.len() > 2 {
-                require_int(&args[2], "subseq")? as usize
+                require_int(&args[2], "subseq")?
             } else {
-                data.len()
+                data.len() as i64
             };
 
-            if start > data.len() || end > data.len() || start > end {
+            // Checked as signed numbers, so a negative start is shown as given
+            // rather than as the huge number it wraps to.
+            let len = data.len() as i64;
+            if start < 0 || end < 0 || start > len || end > len || start > end {
                 return Err(BioLangError::runtime(
                     ErrorKind::IndexOutOfBounds,
                     format!(
@@ -239,7 +240,7 @@ pub fn call_seq_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                 ));
             }
 
-            let sub = &data[start..end];
+            let sub = &data[start as usize..end as usize];
             match seq_val {
                 Value::DNA(_) => Ok(Value::DNA(BioSequence {
                     data: sub.to_string(),
@@ -670,7 +671,6 @@ pub fn call_seq_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         "hamming_distance" => builtin_hamming_distance(args),
         "edit_distance" => builtin_edit_distance(args),
         "score_matrix" => builtin_score_matrix(args),
-        "consensus" => builtin_consensus(args),
         "entropy" => builtin_entropy(args),
         "iupac_match" => builtin_iupac_match(args),
         // Section 5: Advanced genomic/sequence primitives
@@ -3370,10 +3370,90 @@ fn validate_dna(s: &str) -> Result<()> {
             ) {
                 return Err(BioLangError::runtime(
                     ErrorKind::TypeError,
-                    format!("invalid DNA base '{c}' at position {i}"),
+                    format!("invalid DNA base '{c}' at position {}", i + 1),
                     None,
                 ));
             }
+        }
+    }
+    Ok(())
+}
+
+/// `translate(seq, {table, to_stop, cds})`. `table` is an NCBI genetic code
+/// number (1, the standard code, by default); `to_stop` (true by default)
+/// stops at the first stop codon, and `to_stop: false` reads through stops,
+/// writing `*` for each; `cds: true` checks a complete coding sequence as
+/// Biopython's `cds=True` does and translates its start codon as M.
+fn builtin_translate(seq: &str, options: Option<&Value>) -> Result<Value> {
+    use bl_core::bio_core::genetic_code::{genetic_code, TranslateOptions, TABLES};
+    let options = match options {
+        None | Some(Value::Nil) => RecordMap::new(),
+        Some(Value::Record(map)) => (**map).clone(),
+        Some(other) => {
+            return Err(BioLangError::type_error(
+                format!(
+                    "translate() options must be a Record such as {{table: 11}}, got {}",
+                    other.type_of()
+                ),
+                None,
+            ))
+        }
+    };
+    let table_id = match options.get("table") {
+        None => 1,
+        Some(Value::Int(n)) => *n,
+        Some(other) => {
+            return Err(BioLangError::type_error(
+                format!(
+                    "translate() table must be an Int (an NCBI genetic code number), got {}",
+                    other.type_of()
+                ),
+                None,
+            ))
+        }
+    };
+    let Some(code) = genetic_code(table_id) else {
+        let known: Vec<String> = TABLES.iter().map(|t| t.id.to_string()).collect();
+        return Err(BioLangError::runtime(
+            ErrorKind::TypeError,
+            format!(
+                "translate(): unknown genetic code table {table_id}; NCBI tables are {}",
+                known.join(", ")
+            ),
+            None,
+        ));
+    };
+    let flag = |key: &str, default: bool| -> Result<bool> {
+        match options.get(key) {
+            None => Ok(default),
+            Some(Value::Bool(b)) => Ok(*b),
+            Some(other) => Err(BioLangError::type_error(
+                format!("translate() {key} must be a Bool, got {}", other.type_of()),
+                None,
+            )),
+        }
+    };
+    let settings = TranslateOptions {
+        to_stop: flag("to_stop", true)?,
+        cds: flag("cds", false)?,
+    };
+    let protein = code.translate(seq, settings).map_err(|e| {
+        BioLangError::runtime(ErrorKind::TypeError, format!("translate(): {e}"), None)
+    })?;
+    Ok(Value::Protein(BioSequence { data: protein }))
+}
+
+/// The letters a `protein"..."` literal accepts: the 20 amino acids, the
+/// ambiguity codes B, Z, J and X, selenocysteine (U), pyrrolysine (O) and a
+/// `*` stop. Positions count from 1, as the literal's do.
+fn validate_protein(s: &str) -> Result<()> {
+    for (i, c) in s.chars().enumerate() {
+        if !"ACDEFGHIKLMNPQRSTVWYXBZJUO*".contains(c.to_ascii_uppercase()) {
+            return Err(BioLangError::runtime(
+                ErrorKind::TypeError,
+                format!("invalid amino acid '{c}' at position {}", i + 1),
+                None,
+            ));
         }
     }
     Ok(())
@@ -3401,7 +3481,7 @@ fn validate_rna(s: &str) -> Result<()> {
             ) {
                 return Err(BioLangError::runtime(
                     ErrorKind::TypeError,
-                    format!("invalid RNA base '{c}' at position {i}"),
+                    format!("invalid RNA base '{c}' at position {}", i + 1),
                     None,
                 ));
             }
@@ -3955,6 +4035,14 @@ fn find_restriction_enzyme(seq: &str, enzyme_name: &str, pattern: &str) -> Vec<V
     hits
 }
 
+/// A recognition site in IUPAC nucleotide letters.
+fn is_iupac_pattern(text: &str) -> bool {
+    !text.is_empty()
+        && text
+            .chars()
+            .all(|c| "ACGTURYSWKMBDHVN".contains(c.to_ascii_uppercase()))
+}
+
 fn builtin_restriction_sites(args: Vec<Value>) -> Result<Value> {
     let seq = get_seq_data_or_str(&args[0], "restriction_sites")?;
     let enzyme_arg = match &args[1] {
@@ -3981,9 +4069,22 @@ fn builtin_restriction_sites(args: Vec<Value>) -> Result<Value> {
     } else if let Some(pattern) = restriction_enzyme_pattern(&enzyme_arg) {
         // Known enzyme by name
         all_hits = find_restriction_enzyme(&seq, &enzyme_arg, pattern);
-    } else {
-        // Treat as custom IUPAC pattern
+    } else if is_iupac_pattern(&enzyme_arg) {
+        // A recognition site written out, such as "GAATTC" or "GANTC".
         all_hits = find_restriction_enzyme(&seq, &enzyme_arg, &enzyme_arg);
+    } else {
+        // Neither an enzyme it knows nor a site: a misspelt "EcoR1" used to
+        // be searched for as a pattern and found nowhere.
+        let names: Vec<&str> = KNOWN_ENZYMES.iter().map(|(name, _)| *name).collect();
+        return Err(BioLangError::runtime(
+            ErrorKind::TypeError,
+            format!(
+                "restriction_sites(): unknown enzyme \"{enzyme_arg}\"; give a recognition site in \
+                 IUPAC letters (such as \"GAATTC\"), \"all\", or one of {}",
+                names.join(", ")
+            ),
+            None,
+        ));
     }
 
     // Sort by position then strand
@@ -4432,110 +4533,6 @@ fn builtin_align_legacy(args: Vec<Value>) -> Result<Value> {
     fields.insert("aligned_b".to_string(), Value::Str(aligned_b_str));
     fields.insert("identity".to_string(), Value::Float(identity));
     fields.insert("cigar".to_string(), Value::Str(cigar));
-
-    Ok(Value::Record((fields).into()))
-}
-
-// ── consensus(seqs: List<sequence>) ─────────────────────────────────
-
-fn builtin_consensus(args: Vec<Value>) -> Result<Value> {
-    let seqs_val = match &args[0] {
-        Value::List(list) => list.clone(),
-        other => {
-            return Err(BioLangError::type_error(
-                format!(
-                    "consensus() requires a List of sequences, got {}",
-                    other.type_of()
-                ),
-                None,
-            ))
-        }
-    };
-
-    if seqs_val.is_empty() {
-        let mut fields = RecordMap::new();
-        fields.insert("consensus".to_string(), Value::Str(String::new()));
-        fields.insert("profile".to_string(), Value::List((vec![]).into()));
-        fields.insert("n".to_string(), Value::Int(0));
-        fields.insert("length".to_string(), Value::Int(0));
-        return Ok(Value::Record((fields).into()));
-    }
-
-    // Extract sequence strings
-    let seqs: Vec<String> = seqs_val
-        .iter()
-        .map(|v| get_seq_data_or_str(v, "consensus"))
-        .collect::<Result<Vec<_>>>()?;
-
-    let length = seqs[0].len();
-    let n = seqs.len();
-
-    // Per-position counts: A, T, G, C, U, gap
-    let mut profile: Vec<RecordMap> = Vec::with_capacity(length);
-    let mut consensus_chars: Vec<char> = Vec::with_capacity(length);
-
-    for pos in 0..length {
-        let mut counts: HashMap<char, usize> = HashMap::new();
-        for seq in &seqs {
-            let base = seq.chars().nth(pos).unwrap_or('-').to_ascii_uppercase();
-            *counts.entry(base).or_insert(0) += 1;
-        }
-
-        // Consensus = most frequent non-gap base
-        let best = counts
-            .iter()
-            .filter(|(&c, _)| c != '-')
-            .max_by_key(|(_, &v)| v)
-            .map(|(&c, _)| c)
-            .unwrap_or('N');
-        consensus_chars.push(best);
-
-        let mut pos_fields = RecordMap::new();
-        pos_fields.insert("pos".to_string(), Value::Int(pos as i64));
-        pos_fields.insert(
-            "A".to_string(),
-            Value::Int(*counts.get(&'A').unwrap_or(&0) as i64),
-        );
-        pos_fields.insert(
-            "T".to_string(),
-            Value::Int(*counts.get(&'T').unwrap_or(&0) as i64),
-        );
-        pos_fields.insert(
-            "G".to_string(),
-            Value::Int(*counts.get(&'G').unwrap_or(&0) as i64),
-        );
-        pos_fields.insert(
-            "C".to_string(),
-            Value::Int(*counts.get(&'C').unwrap_or(&0) as i64),
-        );
-        pos_fields.insert(
-            "U".to_string(),
-            Value::Int(*counts.get(&'U').unwrap_or(&0) as i64),
-        );
-        pos_fields.insert(
-            "gap".to_string(),
-            Value::Int(*counts.get(&'-').unwrap_or(&0) as i64),
-        );
-        profile.push(pos_fields);
-    }
-
-    let mut fields = RecordMap::new();
-    fields.insert(
-        "consensus".to_string(),
-        Value::Str(consensus_chars.iter().collect()),
-    );
-    fields.insert(
-        "profile".to_string(),
-        Value::List(
-            profile
-                .into_iter()
-                .map(|r| Value::Record(r.into()))
-                .collect::<Vec<_>>()
-                .into(),
-        ),
-    );
-    fields.insert("n".to_string(), Value::Int(n as i64));
-    fields.insert("length".to_string(), Value::Int(length as i64));
 
     Ok(Value::Record((fields).into()))
 }

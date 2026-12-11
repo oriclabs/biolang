@@ -53,18 +53,20 @@ enum Precedence {
     NullCoalesce, // ??
     Or,           // ||
     And,          // &&
-    BitXor,       // ^
-    BitAnd,       // &
     Equality,     // == != in
     Comparison,   // < > <= >=
-    Shift,        // << >>
-    TypeCast,     // as
-    Range,        // .. ..=
-    Addition,     // + -
-    Multiply,     // * / %
-    Power,        // **
-    Unary,        // - ! not
-    Call,         // () . []
+    // Bitwise operators bind tighter than comparisons, as in Python and
+    // Rust: `x & mask == 0` is `(x & mask) == 0`.
+    BitXor,   // ^
+    BitAnd,   // &
+    Shift,    // << >>
+    TypeCast, // as
+    Range,    // .. ..=
+    Addition, // + -
+    Multiply, // * / %
+    Power,    // **
+    Unary,    // - ! not
+    Call,     // () . []
 }
 
 impl Parser {
@@ -2615,7 +2617,11 @@ impl Parser {
             }
             TokenKind::QuestionQuestion => {
                 self.advance();
-                let right = self.parse_precedence(prec)?;
+                // Right-associative: `a ?? m["x"] ?? d` is `a ?? (m["x"] ?? d)`,
+                // which gives the same value and puts every operand but the
+                // last directly on the left of a `??`, where a missing field
+                // or key reads as nil.
+                let right = self.parse_precedence(Precedence::Pipe)?;
                 let span = left.span.merge(right.span);
                 Ok(Spanned::new(
                     Expr::NullCoalesce {

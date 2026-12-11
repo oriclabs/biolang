@@ -1,4 +1,5 @@
 use crate::ast::{Param, Stmt};
+pub use crate::bio_rows::{aligned_read_record, aligned_read_row, ALIGNED_READ_FIELDS};
 use crate::span::Spanned;
 use crate::sparse_matrix::SparseMatrix;
 use crate::types::Type;

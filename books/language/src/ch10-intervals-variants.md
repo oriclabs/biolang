@@ -197,6 +197,14 @@ let genes = read_bed("ensembl_genes.bed")  # 1, 2, ...
 let hits = bed_intersect(strip_chr(peaks), genes)
 ```
 
+`bed_intersect` gives a row for each overlap, with `a`'s columns and where
+the overlap starts and ends. Pass `{keep_b: true}` to keep `b`'s columns
+too, named `b_chrom`, `b_start`, `b_name` and so on:
+
+```biolang
+let annotated = bed_intersect(peaks, strip_chr(genes), {keep_b: true})
+```
+
 ## Interval Trees
 
 When you have thousands of intervals and need to query overlaps repeatedly,

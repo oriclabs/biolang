@@ -70,7 +70,7 @@ pub fn table_builtin_list() -> Vec<(&'static str, Arity)> {
         ("col_width", Arity::Exact(2)),
         // I/O
         // BED interval arithmetic
-        ("bed_intersect", Arity::Exact(2)),
+        ("bed_intersect", Arity::Range(2, 3)),
         ("bed_subtract", Arity::Exact(2)),
         ("bed_merge", Arity::Range(1, 2)),
         ("bed_closest", Arity::Exact(2)),
@@ -514,6 +514,76 @@ fn builtin_to_records(args: Vec<Value>) -> Result<Value> {
 }
 
 // ── group_by(collection, col) → Map<String, Table|List> ─────────────
+
+/// `group_by(collection, |item| key)`: groups by what the function gives
+/// for each item (for a table, each row as a record), keyed by the key as
+/// text, as `group_by(collection, "column")` keys them.
+pub(crate) fn group_by_with(
+    collection: &Value,
+    mut key_of: impl FnMut(Value) -> Result<Value>,
+) -> Result<Value> {
+    fn add<T>(
+        groups: &mut Vec<(String, Vec<T>)>,
+        index: &mut HashMap<String, usize>,
+        key: Value,
+        item: T,
+    ) {
+        let key = format!("{key}");
+        match index.get(&key) {
+            Some(&i) => groups[i].1.push(item),
+            None => {
+                index.insert(key.clone(), groups.len());
+                groups.push((key, vec![item]));
+            }
+        }
+    }
+    let mut index = HashMap::new();
+    let mut map = RecordMap::new();
+    match collection {
+        Value::Table(table) => {
+            let mut groups: Vec<(String, Vec<Vec<Value>>)> = Vec::new();
+            for (i, row) in table.rows.iter().enumerate() {
+                let key = key_of(Value::Record(table.row_to_record(i).into()))?;
+                add(&mut groups, &mut index, key, row.clone());
+            }
+            for (key, rows) in groups {
+                let group = Table::new(table.columns.clone(), rows).with_meta(table.meta.clone());
+                map.insert(key, Value::Table(group));
+            }
+        }
+        Value::List(_) | Value::Stream(_) | Value::Set(_) => {
+            let mut groups: Vec<(String, Vec<Value>)> = Vec::new();
+            let mut each = |item: Value| -> Result<()> {
+                let key = key_of(item.clone())?;
+                add(&mut groups, &mut index, key, item);
+                Ok(())
+            };
+            match collection {
+                Value::Stream(stream) => {
+                    while let Some(item) = stream.next_checked()? {
+                        each(item)?;
+                    }
+                }
+                Value::List(items) => items.iter().cloned().try_for_each(&mut each)?,
+                Value::Set(items) => items.iter().cloned().try_for_each(&mut each)?,
+                _ => unreachable!(),
+            }
+            for (key, items) in groups {
+                map.insert(key, Value::List(items.into()));
+            }
+        }
+        other => {
+            return Err(BioLangError::type_error(
+                format!(
+                    "group_by() requires a Table, List or Stream, got {}",
+                    other.type_of()
+                ),
+                None,
+            ))
+        }
+    }
+    Ok(Value::Map(map.into()))
+}
 
 fn builtin_group_by(args: Vec<Value>) -> Result<Value> {
     let col_name = require_str(&args[1], "group_by")?;
@@ -3303,7 +3373,38 @@ fn builtin_bed_intersect(args: Vec<Value>) -> Result<Value> {
             .push((*start, *end, *ri));
     }
 
+    // `{keep_b: true}` adds B's columns, prefixed `b_`, to each overlap, as
+    // bedtools intersect -wa -wb does.
+    let keep_b = match args.get(2) {
+        None | Some(Value::Nil) => false,
+        Some(Value::Record(options)) => match options.get("keep_b") {
+            None => false,
+            Some(Value::Bool(keep)) => *keep,
+            Some(other) => {
+                return Err(BioLangError::type_error(
+                    format!(
+                        "bed_intersect() keep_b must be a Bool, got {}",
+                        other.type_of()
+                    ),
+                    None,
+                ))
+            }
+        },
+        Some(other) => {
+            return Err(BioLangError::type_error(
+                format!(
+                    "bed_intersect() options must be a Record such as {{keep_b: true}}, got {}",
+                    other.type_of()
+                ),
+                None,
+            ))
+        }
+    };
+
     let mut out_cols = a.columns.clone();
+    if keep_b {
+        out_cols.extend(b.columns.iter().map(|c| format!("b_{c}")));
+    }
     out_cols.push("overlap_start".to_string());
     out_cols.push("overlap_end".to_string());
     out_cols.push("overlap_length".to_string());
@@ -3311,13 +3412,16 @@ fn builtin_bed_intersect(args: Vec<Value>) -> Result<Value> {
     let mut out_rows: Vec<Vec<Value>> = Vec::new();
     for (a_chrom, a_start, a_end, a_ri) in &a_ivs {
         if let Some(b_entries) = b_by_chrom.get(a_chrom) {
-            for &(b_start, b_end, _b_ri) in b_entries {
+            for &(b_start, b_end, b_ri) in b_entries {
                 // Overlap condition: a_end > b_start AND b_end > a_start
                 if *a_end > b_start && b_end > *a_start {
                     let ov_start = (*a_start).max(b_start);
                     let ov_end = (*a_end).min(b_end);
                     let ov_len = ov_end - ov_start;
                     let mut row = a.rows[*a_ri].clone();
+                    if keep_b {
+                        row.extend(b.rows[b_ri].iter().cloned());
+                    }
                     row.push(Value::Int(ov_start));
                     row.push(Value::Int(ov_end));
                     row.push(Value::Int(ov_len));

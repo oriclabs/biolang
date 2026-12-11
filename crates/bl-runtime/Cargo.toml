@@ -30,6 +30,10 @@ gpu = ["dep:wgpu", "dep:pollster", "dep:bytemuck"]
 bytecode = ["dep:bl-compiler", "dep:bl-jit"]
 jit = ["bytecode", "bl-jit/jit"]
 
+[build-dependencies]
+# build.rs reads the source for the keys each builtin's options record takes.
+regex = "1"
+
 [dependencies]
 bl-core = { workspace = true }
 bl-lexer = { workspace = true }

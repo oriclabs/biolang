@@ -72,6 +72,10 @@ left-associative unless noted otherwise.
 |---|---|---|---|
 | `&` | Bitwise AND | Test individual flag bits in BAM flags | `flags & 0x4` to check unmapped |
 
+Bitwise operators bind tighter than comparisons, as in Python and Rust, so
+`flags & 0x4 == 0` is `(flags & 0x4) == 0`. Before BioLang 1.9 it was read
+as `flags & (0x4 == 0)`.
+
 ### 10. Bitwise XOR
 
 | Symbol | Name | Description | Example |
@@ -108,7 +112,7 @@ left-associative unless noted otherwise.
 
 | Symbol | Name | Description | Example |
 |---|---|---|---|
-| `??` | Null coalesce | Use the right-hand value when the left is nil | `v.info["AF"] ?? 0.0` |
+| `??` | Null coalesce | Use the right-hand value when the left is nil. A field or key missing from the value directly on its left counts as nil. Right-associative: `a ?? m["x"] ?? 0` is `a ?? (m["x"] ?? 0)`, so a missing key anywhere in a chain falls through to the next value | `v.info["AF"] ?? 0.0` |
 
 ### 15. Pipe
 
