@@ -29,6 +29,23 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `build_info()`, reports the builtin groups, extras and builtin count the
   module was compiled with.
 
+- **The SDK packages go to their registries.** On a `v*` tag, once the release
+  has its files, the Python wheels and source package go to PyPI and the .NET package
+  to NuGet, both by trusted publishing (no stored token) after a maintainer approves;
+  the Go module gets its `sdk/go/v*` tag, which `go get` needs; and the R source
+  package replaces `oriclabs/biolang-r`, which R-universe builds for Windows, macOS and
+  Linux. npm and pub.dev take a first upload by hand. The SDK READMEs and the book's
+  chapter on other languages give the registry commands first.
+
+- **The Dart package fetches the engine when installed from pub.dev.** Each release
+  attaches the C library for Windows, Linux, macOS and Android as single files, and
+  `scripts/write-dart-prebuilt.mjs` lists them, with their SHA-256, in the package's
+  `hook/prebuilt.json`; the build hook downloads and checks the one it needs, so no
+  Rust is needed. iOS still builds from source.
+
+- **`buildInfo()` in the JavaScript SDK** returns what the WebAssembly module was built
+  with: its version, builtin groups, extras and builtin count.
+
 ### Changed
 
 - **WASM builds are link-time optimised.** Each build target picks a Cargo
@@ -95,6 +112,11 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   shows the value BioLang, Python and R all print.
 
 ### Fixed
+
+- **The npm package packs again.** Its checks failed on the module's `build_info`,
+  which had no JavaScript method, and on the generated builtin files, which listed
+  1,032 of the module's 1,041 builtins: the streaming readers (`bam`, `bed` and
+  others) had no methods.
 
 - Editor completion offered nothing after any earlier `.` in a file (a full
   stop in a comment, a decimal, an earlier `x.len()`): the language server
