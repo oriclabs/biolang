@@ -363,25 +363,27 @@ func TestBuiltinMethods(t *testing.T) {
 			t.Errorf("%s: %#v, %v; Call gives %#v", what, got, err, want)
 		}
 	}
-	got, err := s.GcContent(DNA("ATGCGC"))
+	// The typed methods give a float64, an int64 or a Table; Call gives any.
+	untyped := func(value any, err error) (any, error) { return value, err }
+	got, err := untyped(s.GcContent(DNA("ATGCGC")))
 	check("GcContent", got, err, call("gc_content", DNA("ATGCGC")))
-	got, err = s.GcContent(DNA("GCNN"))
+	got, err = untyped(s.GcContent(DNA("GCNN")))
 	check("GcContent, no options", got, err, 1.0)
-	got, err = s.GcContent(DNA("GCNN"), ambiguous)
+	got, err = untyped(s.GcContent(DNA("GCNN"), ambiguous))
 	check("GcContent, options", got, err, 0.5)
-	got, err = s.Mean([]int{1, 2, 3, 4})
+	got, err = untyped(s.Mean([]int{1, 2, 3, 4}))
 	check("Mean", got, err, call("mean", []int{1, 2, 3, 4}))
-	got, err = s.Nrow(counts)
+	got, err = untyped(s.Nrow(counts))
 	check("Nrow", got, err, int64(2))
-	got, err = s.Select(counts, "gene")
+	got, err = untyped(s.Select(counts, "gene"))
 	check("Select, variadic", got, err, call("select", counts, "gene"))
-	got, err = s.Max(3, 7, 5)
+	got, err = untyped(s.Max(3, 7, 5))
 	check("Max, variadic", got, err, call("max", 3, 7, 5))
-	got, err = s.Head([]int{1, 2, 3, 4, 5, 6})
+	got, err = untyped(s.Head([]int{1, 2, 3, 4, 5, 6}))
 	check("Head, optional left out", got, err, call("head", []int{1, 2, 3, 4, 5, 6}))
-	got, err = s.Head([]int{1, 2, 3}, 2)
+	got, err = untyped(s.Head([]int{1, 2, 3}, 2))
 	check("Head, optional given", got, err, []any{int64(1), int64(2)})
-	got, err = s.SetBuiltin([]string{"a", "b", "a"})
+	got, err = untyped(s.SetBuiltin([]string{"a", "b", "a"}))
 	check("SetBuiltin, renamed", got, err, call("set", []string{"a", "b", "a"}))
 
 	printed.Reset()
@@ -392,6 +394,55 @@ func TestBuiltinMethods(t *testing.T) {
 	_, callErr := s.Call("mean", "not a list")
 	if kindOf(err) == "" || kindOf(err) != kindOf(callErr) || err.Error() != callErr.Error() {
 		t.Errorf("Mean of a string: %v; Call gives %v", err, callErr)
+	}
+}
+
+// A method whose builtin has one return type returns it as that Go type.
+func TestTypedReturns(t *testing.T) {
+	s, _ := openSession(t)
+	must := func(what string, err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatalf("%s: %v", what, err)
+		}
+	}
+	var gc float64
+	gc, err := s.GcContent(DNA("GGCA"))
+	must("GcContent", err)
+	var n int64
+	n, err = s.Len(DNA("ACGT"))
+	must("Len", err)
+	var upper string
+	upper, err = s.Upper("tp53")
+	must("Upper", err)
+	var rna RNA
+	rna, err = s.Transcribe(DNA("ATGGCC"))
+	must("Transcribe", err)
+	var protein Protein
+	protein, err = s.Translate(rna)
+	must("Translate", err)
+	var table Table
+	table, err = s.ToTable([]map[string]any{{"gene": "TP53", "count": 3}, {"gene": "MYC", "count": 5}})
+	must("ToTable", err)
+	// sum is a Float in the metadata; the sum of Ints is an Int, widened.
+	var sum float64
+	sum, err = s.Sum([]int{1, 2, 3})
+	must("Sum", err)
+	if gc != 0.75 || n != 4 || upper != "TP53" || rna != "AUGGCC" || protein != "MA" || sum != 6 {
+		t.Errorf("got %v %v %q %q %q %v", gc, n, upper, rna, protein, sum)
+	}
+	if genes, _ := table.Column("gene"); len(table.Rows) != 2 || !reflect.DeepEqual(genes, []any{"TP53", "MYC"}) {
+		t.Errorf("ToTable gave %#v", table)
+	}
+	// The max of an empty column is nil, which is not the Float col_max promises.
+	empty := Table{Columns: []string{"a"}, Rows: [][]any{}}
+	got, err := s.ColMax(empty, "a")
+	if kindOf(err) != "ReturnTypeError" || err.Error() != "ReturnTypeError: col_max returned Nil, not Float" || got != 0 {
+		t.Errorf("ColMax of an empty column: %v, %v", got, err)
+	}
+	// An error from the call itself comes through as it is.
+	if _, err := s.Len(42); kindOf(err) != "TypeError" {
+		t.Errorf("Len(42): %v", err)
 	}
 }
 

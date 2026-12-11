@@ -86,8 +86,8 @@ dropping a scientific predicate.
 The `Expression` suffix is deliberate: `csvExpression()`, `tableExpression()`
 and `matrixExpression()` build lazy pipelines. The unsuffixed `bl.csv()`,
 `bl.table()`, `bl.matrix()` and `bl.format()` names are the real BioLang
-builtins and execute immediately, returning decoded values or throwing an
-`Error`. Source formatting is available separately as
+builtins and execute immediately, returning decoded values or throwing a
+`BioLangError`. Source formatting is available separately as
 `bl.formatSource(source)`. Use `bl.run(source)` or `bl.invoke(name, ...args)`
 when the formatted `RunResult` envelope is specifically wanted.
 
@@ -189,6 +189,59 @@ which a very deep recursion can cause) stops the module it happens in: every
 session on it then throws an error saying so. In Node, the next
 `BioLang.create()` loads a fresh module; in a browser, reload the page or start
 a new Worker.
+
+## Giving an AI assistant your session
+
+`bl mcp` lets an assistant run BioLang in a session of its own.
+`biolang/mcp` offers the same tools over a session your program already has,
+so the assistant can work with the values you set:
+
+```js
+import { BioLang } from "biolang";
+import { serve } from "biolang/mcp";
+
+const session = await BioLang.create();
+session.setValue("samples", samplesTable);
+await serve(session);                     // MCP over stdin and stdout
+```
+
+`serve()` needs the optional peer dependency `@modelcontextprotocol/sdk`
+(`npm install @modelcontextprotocol/sdk`). While it serves on stdio, nothing
+else in the program may write to stdout. Register the script with your MCP
+client as you would `bl mcp`. Pass `{ transport }` to serve on another MCP
+transport; the promise resolves to the SDK's server, whose `close()` stops it.
+
+For a model API you call yourself, `tools()` gives the definitions and runs
+the calls, with no MCP SDK:
+
+```js
+import { tools } from "biolang/mcp";
+
+const kit = tools(session);
+kit.definitions;          // [{ name, description, input_schema }, ...]
+
+// In the tool-use loop, for each tool_use block the model returns:
+const result = await kit.call(block.name, block.input);
+const reply = { type: "tool_result", tool_use_id: block.id,
+  content: result.text, is_error: result.isError };
+```
+
+`result.text` is what `bl mcp` would answer (usually JSON) and
+`result.isError` says whether the call failed.
+
+The tools, their descriptions and their schemas are `bl mcp`'s, with these
+differences:
+
+- `reset_session` is refused unless you pass `{ allowReset: true }`, since
+  resetting would drop the variables your program set.
+- A plot is described but not attached as an image: the WebAssembly engine
+  cannot render PNG. A table returned by `eval` has `dtypes` and
+  `dataset_label` null; `inspect_table` and `codebook` give the column types.
+- `run_file` reads a path relative to `cwd` (an option, or the process's
+  directory), under Node only.
+- `bl mcp`'s limits on files and network do not apply. The code can do what
+  the session can: read files under its `cwd`, and fetch from the web unless
+  the session was created with `network: false`.
 
 ## Direct values and JavaScript callbacks
 
@@ -319,6 +372,25 @@ const bl = await BioLang.create({
 | `results` | All displayed structured values |
 | `trace` | Source line associated with each display |
 | `error` | Error message when execution failed |
+
+`run()` returns an error; the other calls throw it. An error from BioLang code
+or a builtin is a `BioLangError`, an `Error` with `kind`, `message` and
+`hint` as in the other SDKs:
+
+```js
+import { BioLang, BioLangError } from "biolang";
+
+try {
+  bl.gcContent(42);
+} catch (error) {
+  if (error instanceof BioLangError) console.log(error.message);
+  // gc_content() requires DNA or RNA, got Int
+}
+```
+
+The WebAssembly module passes on only the message for now, so `kind` and
+`hint` are null. A JavaScript argument that cannot be passed to BioLang is a
+`TypeError`.
 
 The low-level wasm-bindgen API remains available from `biolang/raw`. Its legacy
 module-level `evaluate`, `reset`, `list_variables` and `export_variable`

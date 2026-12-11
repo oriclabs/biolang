@@ -20,8 +20,8 @@ var answer = session.Call("double", 21).ValueOrThrow();              // 42
 
 Every builtin is a method of `Session`, with the builtin's help in
 IntelliSense: `session.GcContent(seq)` is `gc_content(seq)`. A method
-returns the value in BioLang's JSON wire format (a `JsonNode`) and throws
-a `BioLangException`, carrying the error's kind, when the call fails.
+returns the value and throws a `BioLangException`, carrying the error's
+kind, when the call fails.
 
 - **Names** are the builtin's in PascalCase: `gc_content` is `GcContent`,
   `read_fasta` is `ReadFasta`. A name `Session` already has gets `Builtin`
@@ -38,6 +38,21 @@ a `BioLangException`, carrying the error's kind, when the call fails.
   `float` or `decimal` is a Float even when whole (`2.0`), and NaN and the
   infinities are sent too. A `ulong` above `long.MaxValue` is refused, as a
   BioLang Int is 64-bit signed.
+- **Return types** are .NET types where the builtin has one known return
+  type: `GcContent` returns a `double`, `Len` a `long`, `Upper` a `string`,
+  `Transcribe` an `Rna`, `Translate` a `Protein`, `ToTable` a `Table`
+  (columns and rows); a List is a `JsonArray` and a Record a `JsonObject`.
+  `Dna`, `Rna`, `Protein` and `Table` convert back to wire values on their
+  own, so a result can be passed straight to another method. The type
+  comes from the builtin's metadata, used only where it and the signature
+  agree on one type, so a builtin that returns different types for
+  different arguments (`Head` of a list or a table), or one whose type is
+  not written down yet, returns the `JsonNode?` in BioLang's JSON wire
+  format. A value of another type throws a `BioLangException` of kind
+  `ReturnTypeError` naming the builtin and both types (`col_max returned
+  Nil, not Float` for an empty column), never a silent conversion; the one
+  exception is an Int where a Float is promised (the sum of Ints), widened
+  to a `double`. Use `Call` for a builtin whose result may be nil.
 - **Printing** goes to the `OnOutput` handler if one is set, and otherwise
   to `Console.Out`, since a method returns only the value.
 

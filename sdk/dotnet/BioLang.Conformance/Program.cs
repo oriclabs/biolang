@@ -109,23 +109,23 @@ await Check("Generated methods give what Call gives", () =>
     var counts = () => Wire.Table(["gene", "count"], ["TP53", 120], ["MYC", 45]);
     var same = new (string What, JsonNode? Method, Result Call)[]
     {
-        ("GcContent", session.GcContent(Wire.Dna("ATGCGC")), session.Call("gc_content", Wire.Dna("ATGCGC"))),
-        ("GcContent with options", session.GcContent(Wire.Dna("GCNN"), new JsonObject { ["ambiguous"] = "count" }),
+        ("GcContent", Wire.From(session.GcContent(Wire.Dna("ATGCGC"))), session.Call("gc_content", Wire.Dna("ATGCGC"))),
+        ("GcContent with options", Wire.From(session.GcContent(Wire.Dna("GCNN"), new JsonObject { ["ambiguous"] = "count" })),
             session.Call("gc_content", Wire.Dna("GCNN"), new JsonObject { ["ambiguous"] = "count" })),
-        ("Mean", session.Mean(new JsonArray(1, 2, 3, 4)), session.Call("mean", new JsonArray(1, 2, 3, 4))),
-        ("Nrow", session.Nrow(counts()), session.Call("nrow", counts())),
-        ("Select, variadic", session.Select(counts(), "gene"), session.Call("select", counts(), "gene")),
+        ("Mean", Wire.From(session.Mean(new JsonArray(1, 2, 3, 4))), session.Call("mean", new JsonArray(1, 2, 3, 4))),
+        ("Nrow", Wire.From(session.Nrow(counts())), session.Call("nrow", counts())),
+        ("Select, variadic", Wire.From(session.Select(counts(), "gene")), session.Call("select", counts(), "gene")),
         ("Max, variadic", session.Max(3, 7, 5), session.Call("max", 3, 7, 5)),
         ("Head, optional left out", session.Head(new JsonArray(1, 2, 3, 4, 5, 6)), session.Call("head", new JsonArray(1, 2, 3, 4, 5, 6))),
         ("Head, optional given", session.Head(new JsonArray(1, 2, 3), 2), session.Call("head", new JsonArray(1, 2, 3), 2)),
         ("SetBuiltin, renamed", session.SetBuiltin(new JsonArray("a", "b", "a")), session.Call("set", new JsonArray("a", "b", "a"))),
     };
     var wrong = same.Where(s => !s.Call.Ok || !JsonNode.DeepEquals(s.Method, s.Call.Value)).Select(s => s.What).ToList();
-    if (session.GcContent(Wire.Dna("GCNN"))?.GetValue<double>() != 1.0) wrong.Add("GcContent without options");
-    if (session.GcContent(Wire.Dna("GCNN"), new JsonObject { ["ambiguous"] = "count" })?.GetValue<double>() != 0.5) wrong.Add("GcContent with options");
+    if (session.GcContent(Wire.Dna("GCNN")) != 1.0) wrong.Add("GcContent without options");
+    if (session.GcContent(Wire.Dna("GCNN"), new JsonObject { ["ambiguous"] = "count" }) != 0.5) wrong.Add("GcContent with options");
     // A node passed to two calls: Call must not keep it.
     var reused = Wire.Dna("ATGC");
-    if (session.Len(reused)?.GetValue<long>() != 4 || session.Len(reused)?.GetValue<long>() != 4) wrong.Add("reused node");
+    if (session.Len(reused) != 4 || session.Len(reused) != 4) wrong.Add("reused node");
     // Printing reaches OnOutput, and a lone null to a variadic method is one nil.
     session.Println("hello", 1);
     session.Println(null);
@@ -134,6 +134,42 @@ await Check("Generated methods give what Call gives", () =>
     var thrown = Assert.Throws(() => session.Mean("not a list"));
     var called = session.Call("mean", "not a list");
     if (called.Ok || !thrown.StartsWith(called.ErrorKind + ": ")) wrong.Add($"Mean of a string threw {thrown}");
+    foreach (var w in wrong) Console.WriteLine($"  {w}");
+    return Task.FromResult(wrong.Count == 0);
+});
+// A method whose builtin has one return type returns it as that .NET type.
+await Check("Typed methods return .NET types", () =>
+{
+    using var session = new Session();
+    var wrong = new List<string>();
+    double gc = session.GcContent(Wire.Dna("GGCA"));
+    long length = session.Len(Wire.Dna("ACGT"));
+    string upper = session.Upper("tp53");
+    Rna rna = session.Transcribe(Wire.Dna("ATGGCC"));
+    Protein protein = session.Translate(rna);
+    Table table = session.ToTable(Wire.From(new[]
+    {
+        new Dictionary<string, object> { ["gene"] = "TP53", ["count"] = 3 },
+        new Dictionary<string, object> { ["gene"] = "MYC", ["count"] = 5 },
+    }));
+    // sum is a Float in the metadata; the sum of Ints is an Int, widened.
+    double sum = session.Sum(new JsonArray(1, 2, 3));
+    if (gc != 0.75) wrong.Add($"GcContent gave {gc}");
+    if (length != 4) wrong.Add($"Len gave {length}");
+    if (upper != "TP53") wrong.Add($"Upper gave {upper}");
+    if (rna != new Rna("AUGGCC") || protein.Seq != "MA") wrong.Add($"Transcribe and Translate gave {rna}, {protein}");
+    if (table.RowCount != 2 || string.Join(",", table.Columns) != "gene,count"
+        || string.Join(",", table.Column("gene").Select(g => g!.GetValue<string>())) != "TP53,MYC")
+        wrong.Add($"ToTable gave {table}");
+    if (sum != 6.0) wrong.Add($"Sum gave {sum}");
+    // The typed values go back in as they came out.
+    if (session.Nrow(table) != 2 || session.Len(protein) != 2) wrong.Add("a Table or Protein passed back");
+    if (Wire.From(new { seq = rna })!.ToJsonString() != "{\"seq\":{\"$rna\":\"AUGGCC\"}}") wrong.Add("Wire.From of an Rna");
+    // The max of an empty column is nil, not the Float col_max promises.
+    var thrown = Assert.Throws(() => session.ColMax(Wire.Table(["a"]), "a"));
+    if (thrown != "ReturnTypeError: col_max returned Nil, not Float") wrong.Add($"ColMax of an empty column threw {thrown}");
+    // A failed call throws its own error, as before.
+    if (!Assert.Throws(() => session.Len(42)).StartsWith("TypeError: ")) wrong.Add("Len(42)");
     foreach (var w in wrong) Console.WriteLine($"  {w}");
     return Task.FromResult(wrong.Count == 0);
 });

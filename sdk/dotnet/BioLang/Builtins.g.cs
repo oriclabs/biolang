@@ -12,6 +12,11 @@
 // Required parameters come first; optional ones default to null, which means
 // "not given" (trailing nulls are left off the call); an unbounded builtin
 // takes the rest as params.
+// Returns: where the builtin's metadata and signature agree on one type, the
+// method returns it (double, long, bool, string, Dna, Rna, Protein,
+// JsonArray, Table, JsonObject) and throws BioLangException of kind
+// ReturnTypeError for a value of another type; an Int is widened to a
+// double. Otherwise it returns the JsonNode? as Call does.
 // </auto-generated>
 
 #nullable enable
@@ -36,18 +41,20 @@ public sealed partial class Session
     /// <para>BioLang: <c>abs_path(path) → Str</c></para>
     /// </remarks>
     /// <param name="path">Required.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? AbsPath(JsonNode? path) =>
-        InvokeBuiltin("abs_path", 1, [path]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string AbsPath(JsonNode? path) =>
+        ReturnType.Str("abs_path", InvokeBuiltin("abs_path", 1, [path]));
 
     /// <summary>Calls the BioLang builtin acos.</summary>
     /// <remarks>
     /// <para>BioLang: <c>acos(x) → Float</c></para>
     /// </remarks>
     /// <param name="x">Required.</param>
-    /// <returns>The value (Float), in the wire format.</returns>
-    public JsonNode? Acos(JsonNode? x) =>
-        InvokeBuiltin("acos", 1, [x]);
+    /// <returns>Returns the BioLang Float as <c>double</c>; an Int result is widened.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public double Acos(JsonNode? x) =>
+        ReturnType.Float("acos", InvokeBuiltin("acos", 1, [x]));
 
     /// <summary>Calls the BioLang builtin add_chr.</summary>
     /// <remarks>
@@ -101,9 +108,10 @@ public sealed partial class Session
     /// <param name="stdPop">Required.</param>
     /// <param name="multiplier">Optional.</param>
     /// <param name="confLevel">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? AgeStandardize(JsonNode? cases, JsonNode? pop, JsonNode? stdPop, JsonNode? multiplier = null, JsonNode? confLevel = null) =>
-        InvokeBuiltin("age_standardize", 3, [cases, pop, stdPop, multiplier, confLevel]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject AgeStandardize(JsonNode? cases, JsonNode? pop, JsonNode? stdPop, JsonNode? multiplier = null, JsonNode? confLevel = null) =>
+        ReturnType.Record("age_standardize", InvokeBuiltin("age_standardize", 3, [cases, pop, stdPop, multiplier, confLevel]));
 
     /// <summary>aic(log_likelihood, k): Akaike information criterion, 2k - 2 log-likelihood. Lower is better among models of the same data.</summary>
     /// <remarks>
@@ -130,9 +138,10 @@ public sealed partial class Session
     /// <param name="gap">Optional.</param>
     /// <param name="arg7">Optional.</param>
     /// <param name="arg8">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? Align(JsonNode? seq1, JsonNode? seq2, JsonNode? mode = null, JsonNode? match = null, JsonNode? mismatch = null, JsonNode? gap = null, JsonNode? arg7 = null, JsonNode? arg8 = null) =>
-        InvokeBuiltin("align", 2, [seq1, seq2, mode, match, mismatch, gap, arg7, arg8]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject Align(JsonNode? seq1, JsonNode? seq2, JsonNode? mode = null, JsonNode? match = null, JsonNode? mismatch = null, JsonNode? gap = null, JsonNode? arg7 = null, JsonNode? arg8 = null) =>
+        ReturnType.Record("align", InvokeBuiltin("align", 2, [seq1, seq2, mode, match, mismatch, gap, arg7, arg8]));
 
     /// <summary>Calls the BioLang builtin aligned_read.</summary>
     /// <remarks>
@@ -159,9 +168,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="list">Required.</param>
     /// <param name="fn">Required.</param>
-    /// <returns>The value (Bool), in the wire format.</returns>
-    public JsonNode? All(JsonNode? list, JsonNode? fn) =>
-        InvokeBuiltin("all", 2, [list, fn]);
+    /// <returns>Returns the BioLang Bool as <c>bool</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public bool All(JsonNode? list, JsonNode? fn) =>
+        ReturnType.Bool("all", InvokeBuiltin("all", 2, [list, fn]));
 
     /// <summary>Calls the BioLang builtin allele_freq.</summary>
     /// <remarks>
@@ -240,9 +250,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="groups">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? Anova(JsonNode? groups, JsonNode? options = null) =>
-        InvokeBuiltin("anova", 1, [groups, options]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject Anova(JsonNode? groups, JsonNode? options = null) =>
+        ReturnType.Record("anova", InvokeBuiltin("anova", 1, [groups, options]));
 
     /// <summary>anova_rm(matrix): one-way repeated-measures ANOVA. Rows are subjects, columns conditions. Reports Mauchly's test and the Greenhouse-Geisser and Huynh-Feldt corrected p-values to use when sphericity fails.</summary>
     /// <remarks>
@@ -272,9 +283,10 @@ public sealed partial class Session
     /// <param name="left">Required.</param>
     /// <param name="right">Required.</param>
     /// <param name="key">Required.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? AntiJoin(JsonNode? left, JsonNode? right, JsonNode? key) =>
-        InvokeBuiltin("anti_join", 3, [left, right, key]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table AntiJoin(JsonNode? left, JsonNode? right, JsonNode? key) =>
+        ReturnType.Table("anti_join", InvokeBuiltin("anti_join", 3, [left, right, key]));
 
     /// <summary>Calls the BioLang builtin any.</summary>
     /// <remarks>
@@ -282,9 +294,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="list">Required.</param>
     /// <param name="fn">Required.</param>
-    /// <returns>The value (Bool), in the wire format.</returns>
-    public JsonNode? Any(JsonNode? list, JsonNode? fn) =>
-        InvokeBuiltin("any", 2, [list, fn]);
+    /// <returns>Returns the BioLang Bool as <c>bool</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public bool Any(JsonNode? list, JsonNode? fn) =>
+        ReturnType.Bool("any", InvokeBuiltin("any", 2, [list, fn]));
 
     /// <summary>Calls the BioLang builtin api_endpoints.</summary>
     /// <remarks>
@@ -309,27 +322,30 @@ public sealed partial class Session
     /// <para>BioLang: <c>apply_missing(table) → Table</c></para>
     /// </remarks>
     /// <param name="table">Required.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? ApplyMissing(JsonNode? table) =>
-        InvokeBuiltin("apply_missing", 1, [table]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table ApplyMissing(JsonNode? table) =>
+        ReturnType.Table("apply_missing", InvokeBuiltin("apply_missing", 1, [table]));
 
     /// <summary>Position of the largest value, counting from 0.</summary>
     /// <remarks>
     /// <para>BioLang: <c>argmax(x) → Int</c></para>
     /// </remarks>
     /// <param name="x">Required.</param>
-    /// <returns>The value (Int), in the wire format.</returns>
-    public JsonNode? Argmax(JsonNode? x) =>
-        InvokeBuiltin("argmax", 1, [x]);
+    /// <returns>Returns the BioLang Int as <c>long</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public long Argmax(JsonNode? x) =>
+        ReturnType.Int("argmax", InvokeBuiltin("argmax", 1, [x]));
 
     /// <summary>Position of the smallest value, counting from 0.</summary>
     /// <remarks>
     /// <para>BioLang: <c>argmin(x) → Int</c></para>
     /// </remarks>
     /// <param name="x">Required.</param>
-    /// <returns>The value (Int), in the wire format.</returns>
-    public JsonNode? Argmin(JsonNode? x) =>
-        InvokeBuiltin("argmin", 1, [x]);
+    /// <returns>Returns the BioLang Int as <c>long</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public long Argmin(JsonNode? x) =>
+        ReturnType.Int("argmin", InvokeBuiltin("argmin", 1, [x]));
 
     /// <summary>Calls the BioLang builtin ari.</summary>
     /// <remarks>
@@ -348,9 +364,10 @@ public sealed partial class Session
     /// <param name="table">Required.</param>
     /// <param name="cols">Required.</param>
     /// <param name="more">Any number more.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? Arrange(JsonNode? table, JsonNode? cols, params JsonNode?[]? more) =>
-        InvokeVariadic("arrange", [table, cols], more);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table Arrange(JsonNode? table, JsonNode? cols, params JsonNode?[]? more) =>
+        ReturnType.Table("arrange", InvokeVariadic("arrange", [table, cols], more));
 
     /// <summary>Calls the BioLang builtin ascii.</summary>
     /// <remarks>
@@ -366,9 +383,10 @@ public sealed partial class Session
     /// <para>BioLang: <c>asin(x) → Float</c></para>
     /// </remarks>
     /// <param name="x">Required.</param>
-    /// <returns>The value (Float), in the wire format.</returns>
-    public JsonNode? Asin(JsonNode? x) =>
-        InvokeBuiltin("asin", 1, [x]);
+    /// <returns>Returns the BioLang Float as <c>double</c>; an Int result is widened.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public double Asin(JsonNode? x) =>
+        ReturnType.Float("asin", InvokeBuiltin("asin", 1, [x]));
 
     /// <summary>Calls the BioLang builtin aspera_download.</summary>
     /// <remarks>
@@ -526,9 +544,10 @@ public sealed partial class Session
     /// <para>BioLang: <c>atan(x) → Float</c></para>
     /// </remarks>
     /// <param name="x">Required.</param>
-    /// <returns>The value (Float), in the wire format.</returns>
-    public JsonNode? Atan(JsonNode? x) =>
-        InvokeBuiltin("atan", 1, [x]);
+    /// <returns>Returns the BioLang Float as <c>double</c>; an Int result is widened.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public double Atan(JsonNode? x) =>
+        ReturnType.Float("atan", InvokeBuiltin("atan", 1, [x]));
 
     /// <summary>Calls the BioLang builtin atan2.</summary>
     /// <remarks>
@@ -536,9 +555,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="y">Required.</param>
     /// <param name="x">Required.</param>
-    /// <returns>The value (Float), in the wire format.</returns>
-    public JsonNode? Atan2(JsonNode? y, JsonNode? x) =>
-        InvokeBuiltin("atan2", 2, [y, x]);
+    /// <returns>Returns the BioLang Float as <c>double</c>; an Int result is widened.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public double Atan2(JsonNode? y, JsonNode? x) =>
+        ReturnType.Float("atan2", InvokeBuiltin("atan2", 2, [y, x]));
 
     /// <summary>Truncate an ATC drug code to a level: 1 "N", 2 "N02", 3 "N02B", 4 "N02BE", 5 "N02BE01". nil when the code is not ATC or too short.</summary>
     /// <remarks>
@@ -558,9 +578,10 @@ public sealed partial class Session
     /// <param name="outcome">Required.</param>
     /// <param name="exposures">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? AttackRates(JsonNode? table, JsonNode? outcome, JsonNode? exposures, JsonNode? options = null) =>
-        InvokeBuiltin("attack_rates", 3, [table, outcome, exposures, options]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table AttackRates(JsonNode? table, JsonNode? outcome, JsonNode? exposures, JsonNode? options = null) =>
+        ReturnType.Table("attack_rates", InvokeBuiltin("attack_rates", 3, [table, outcome, exposures, options]));
 
     /// <summary>Risk difference between exposed and unexposed, with the attributable fractions and number needed to treat or harm.</summary>
     /// <remarks>
@@ -571,9 +592,10 @@ public sealed partial class Session
     /// <param name="c">Required.</param>
     /// <param name="d">Required.</param>
     /// <param name="confLevel">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? AttributableRisk(JsonNode? a, JsonNode? b, JsonNode? c, JsonNode? d, JsonNode? confLevel = null) =>
-        InvokeBuiltin("attributable_risk", 4, [a, b, c, d, confLevel]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject AttributableRisk(JsonNode? a, JsonNode? b, JsonNode? c, JsonNode? d, JsonNode? confLevel = null) =>
+        ReturnType.Record("attributable_risk", InvokeBuiltin("attributable_risk", 4, [a, b, c, d, confLevel]));
 
     /// <summary>Calls the BioLang builtin auc_response.</summary>
     /// <remarks>
@@ -590,9 +612,10 @@ public sealed partial class Session
     /// <para>BioLang: <c>await_all(futures) → List (resolve all)</c></para>
     /// </remarks>
     /// <param name="futures">Required.</param>
-    /// <returns>The value (List (resolve all)), in the wire format.</returns>
-    public JsonNode? AwaitAll(JsonNode? futures) =>
-        InvokeBuiltin("await_all", 1, [futures]);
+    /// <returns>Returns the BioLang List (List (resolve all)) as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray AwaitAll(JsonNode? futures) =>
+        ReturnType.List("await_all", InvokeBuiltin("await_all", 1, [futures]));
 
     /// <summary>Read unknowns off a fitted standard curve: the concentration giving each response (an ELISA OD, say), with its standard error and interval; nil beyond the plateaus.</summary>
     /// <remarks>
@@ -601,9 +624,10 @@ public sealed partial class Session
     /// <param name="fit">Required.</param>
     /// <param name="responses">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? BackCalculate(JsonNode? fit, JsonNode? responses, JsonNode? options = null) =>
-        InvokeBuiltin("back_calculate", 2, [fit, responses, options]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table BackCalculate(JsonNode? fit, JsonNode? responses, JsonNode? options = null) =>
+        ReturnType.Table("back_calculate", InvokeBuiltin("back_calculate", 2, [fit, responses, options]));
 
     /// <summary>Calls the BioLang builtin backbone_angles.</summary>
     /// <remarks>
@@ -648,18 +672,20 @@ public sealed partial class Session
     /// <para>BioLang: <c>base64_decode(str) → Str</c></para>
     /// </remarks>
     /// <param name="str">Required.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? Base64Decode(JsonNode? str) =>
-        InvokeBuiltin("base64_decode", 1, [str]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string Base64Decode(JsonNode? str) =>
+        ReturnType.Str("base64_decode", InvokeBuiltin("base64_decode", 1, [str]));
 
     /// <summary>Calls the BioLang builtin base64_encode.</summary>
     /// <remarks>
     /// <para>BioLang: <c>base64_encode(str) → Str</c></para>
     /// </remarks>
     /// <param name="str">Required.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? Base64Encode(JsonNode? str) =>
-        InvokeBuiltin("base64_encode", 1, [str]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string Base64Encode(JsonNode? str) =>
+        ReturnType.Str("base64_encode", InvokeBuiltin("base64_encode", 1, [str]));
 
     /// <summary>Calls the BioLang builtin base_counts.</summary>
     /// <remarks>
@@ -675,9 +701,10 @@ public sealed partial class Session
     /// <para>BioLang: <c>basename(path) → Str</c></para>
     /// </remarks>
     /// <param name="path">Required.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? Basename(JsonNode? path) =>
-        InvokeBuiltin("basename", 1, [path]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string Basename(JsonNode? path) =>
+        ReturnType.Str("basename", InvokeBuiltin("basename", 1, [path]));
 
     /// <summary>Remove batch differences by shifting each feature's mean in every batch to its overall mean. Rows are samples; batches names the batch of each.</summary>
     /// <remarks>
@@ -685,9 +712,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="matrix">Required.</param>
     /// <param name="batches">Required.</param>
-    /// <returns>The value (List), in the wire format.</returns>
-    public JsonNode? BatchCorrect(JsonNode? matrix, JsonNode? batches) =>
-        InvokeBuiltin("batch_correct", 2, [matrix, batches]);
+    /// <returns>Returns the BioLang List as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray BatchCorrect(JsonNode? matrix, JsonNode? batches) =>
+        ReturnType.List("batch_correct", InvokeBuiltin("batch_correct", 2, [matrix, batches]));
 
     /// <summary>Calls the BioLang builtin bed.</summary>
     /// <remarks>
@@ -705,9 +733,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="a">Required.</param>
     /// <param name="b">Required.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? BedClosest(JsonNode? a, JsonNode? b) =>
-        InvokeBuiltin("bed_closest", 2, [a, b]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table BedClosest(JsonNode? a, JsonNode? b) =>
+        ReturnType.Table("bed_closest", InvokeBuiltin("bed_closest", 2, [a, b]));
 
     /// <summary>One row for each overlap between an interval of a and an interval of b. Tables need chrom, start and end.</summary>
     /// <remarks>
@@ -715,9 +744,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="a">Required.</param>
     /// <param name="b">Required.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? BedIntersect(JsonNode? a, JsonNode? b) =>
-        InvokeBuiltin("bed_intersect", 2, [a, b]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table BedIntersect(JsonNode? a, JsonNode? b) =>
+        ReturnType.Table("bed_intersect", InvokeBuiltin("bed_intersect", 2, [a, b]));
 
     /// <summary>Merge intervals that overlap or lie within gap bases of each other.</summary>
     /// <remarks>
@@ -725,9 +755,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="a">Required.</param>
     /// <param name="gap">Optional.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? BedMerge(JsonNode? a, JsonNode? gap = null) =>
-        InvokeBuiltin("bed_merge", 1, [a, gap]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table BedMerge(JsonNode? a, JsonNode? gap = null) =>
+        ReturnType.Table("bed_merge", InvokeBuiltin("bed_merge", 1, [a, gap]));
 
     /// <summary>The parts of a's intervals that no interval of b covers.</summary>
     /// <remarks>
@@ -735,9 +766,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="a">Required.</param>
     /// <param name="b">Required.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? BedSubtract(JsonNode? a, JsonNode? b) =>
-        InvokeBuiltin("bed_subtract", 2, [a, b]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table BedSubtract(JsonNode? a, JsonNode? b) =>
+        ReturnType.Table("bed_subtract", InvokeBuiltin("bed_subtract", 2, [a, b]));
 
     /// <summary>Calls the BioLang builtin bedgraph.</summary>
     /// <remarks>
@@ -756,9 +788,10 @@ public sealed partial class Session
     /// <param name="fn">Required.</param>
     /// <param name="args">Required.</param>
     /// <param name="n">Required.</param>
-    /// <returns>The value (Record{mean_ns, min_ns, max_ns, iterations}), in the wire format.</returns>
-    public JsonNode? Bench(JsonNode? fn, JsonNode? args, JsonNode? n) =>
-        InvokeBuiltin("bench", 3, [fn, args, n]);
+    /// <returns>Returns the BioLang Record (Record{mean_ns, min_ns, max_ns, iterations}) as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject Bench(JsonNode? fn, JsonNode? args, JsonNode? n) =>
+        ReturnType.Record("bench", InvokeBuiltin("bench", 3, [fn, args, n]));
 
     /// <summary>Calls the BioLang builtin beta_diversity.</summary>
     /// <remarks>
@@ -845,9 +878,10 @@ public sealed partial class Session
     /// <param name="table">Required.</param>
     /// <param name="others">Required.</param>
     /// <param name="more">Any number more.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? BindCols(JsonNode? table, JsonNode? others, params JsonNode?[]? more) =>
-        InvokeVariadic("bind_cols", [table, others], more);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table BindCols(JsonNode? table, JsonNode? others, params JsonNode?[]? more) =>
+        ReturnType.Table("bind_cols", InvokeVariadic("bind_cols", [table, others], more));
 
     /// <summary>Calls the BioLang builtin bio_fetch.</summary>
     /// <remarks>
@@ -876,9 +910,10 @@ public sealed partial class Session
     /// <param name="right">Required.</param>
     /// <param name="key">Optional.</param>
     /// <param name="how">Optional.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? BioJoin(JsonNode? left, JsonNode? right, JsonNode? key = null, JsonNode? how = null) =>
-        InvokeBuiltin("bio_join", 2, [left, right, key, how]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table BioJoin(JsonNode? left, JsonNode? right, JsonNode? key = null, JsonNode? how = null) =>
+        ReturnType.Table("bio_join", InvokeBuiltin("bio_join", 2, [left, right, key, how]));
 
     /// <summary>Calls the BioLang builtin bio_sources.</summary>
     /// <remarks>
@@ -993,9 +1028,10 @@ public sealed partial class Session
     /// <para>BioLang: <c>bool(value) → Bool</c></para>
     /// </remarks>
     /// <param name="value">Required.</param>
-    /// <returns>The value (Bool), in the wire format.</returns>
-    public JsonNode? Bool(JsonNode? value) =>
-        InvokeBuiltin("bool", 1, [value]);
+    /// <returns>Returns the BioLang Bool as <c>bool</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public bool Bool(JsonNode? value) =>
+        ReturnType.Bool("bool", InvokeBuiltin("bool", 1, [value]));
 
     /// <summary>Resample x to estimate the standard error and 95% interval of a statistic: mean, median, sd or var.</summary>
     /// <remarks>
@@ -1004,9 +1040,10 @@ public sealed partial class Session
     /// <param name="x">Required.</param>
     /// <param name="statistic">Required.</param>
     /// <param name="nSamples">Optional: default 1000.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? Bootstrap(JsonNode? x, JsonNode? statistic, JsonNode? nSamples = null) =>
-        InvokeBuiltin("bootstrap", 2, [x, statistic, nSamples]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject Bootstrap(JsonNode? x, JsonNode? statistic, JsonNode? nSamples = null) =>
+        ReturnType.Record("bootstrap", InvokeBuiltin("bootstrap", 2, [x, statistic, nSamples]));
 
     /// <summary>Calls the BioLang builtin bootstrap_ci.</summary>
     /// <remarks>
@@ -1057,9 +1094,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="strata">Required.</param>
     /// <param name="options">Optional: a record of options, {tarone: true}.</param>
-    /// <returns>The value (Record{statistic,p_value,df,common_odds_ratio,tarone_statistic}), in the wire format.</returns>
-    public JsonNode? BreslowDayTest(JsonNode? strata, JsonNode? options = null) =>
-        InvokeBuiltin("breslow_day_test", 1, [strata, options]);
+    /// <returns>Returns the BioLang Record (Record{statistic,p_value,df,common_odds_ratio,tarone_statistic}) as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject BreslowDayTest(JsonNode? strata, JsonNode? options = null) =>
+        ReturnType.Record("breslow_day_test", InvokeBuiltin("breslow_day_test", 1, [strata, options]));
 
     /// <summary>Calls the BioLang builtin bulk_overlaps.</summary>
     /// <remarks>
@@ -1146,9 +1184,10 @@ public sealed partial class Session
     /// <param name="matrix1">Required.</param>
     /// <param name="matrix2">Required.</param>
     /// <param name="opts">Optional.</param>
-    /// <returns>The value (Record{u, v, d} (shared axes; cells x cells, so small inputs only)), in the wire format.</returns>
-    public JsonNode? Cca(JsonNode? matrix1, JsonNode? matrix2, JsonNode? opts = null) =>
-        InvokeBuiltin("cca", 2, [matrix1, matrix2, opts]);
+    /// <returns>Returns the BioLang Record (Record{u, v, d} (shared axes; cells x cells, so small inputs only)) as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject Cca(JsonNode? matrix1, JsonNode? matrix2, JsonNode? opts = null) =>
+        ReturnType.Record("cca", InvokeBuiltin("cca", 2, [matrix1, matrix2, opts]));
 
     /// <summary>Calls the BioLang builtin cdr3_length_dist.</summary>
     /// <remarks>
@@ -1164,9 +1203,10 @@ public sealed partial class Session
     /// <para>BioLang: <c>ceil(n) → Int</c></para>
     /// </remarks>
     /// <param name="n">Required.</param>
-    /// <returns>The value (Int), in the wire format.</returns>
-    public JsonNode? Ceil(JsonNode? n) =>
-        InvokeBuiltin("ceil", 1, [n]);
+    /// <returns>Returns the BioLang Int as <c>long</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public long Ceil(JsonNode? n) =>
+        ReturnType.Int("ceil", InvokeBuiltin("ceil", 1, [n]));
 
     /// <summary>Calls the BioLang builtin cell_cycle_score.</summary>
     /// <remarks>
@@ -1175,9 +1215,10 @@ public sealed partial class Session
     /// <param name="matrix">Required.</param>
     /// <param name="sGeneIndices">Required.</param>
     /// <param name="g2mGeneIndices">Required.</param>
-    /// <returns>The value (List[Record]), in the wire format.</returns>
-    public JsonNode? CellCycleScore(JsonNode? matrix, JsonNode? sGeneIndices, JsonNode? g2mGeneIndices) =>
-        InvokeBuiltin("cell_cycle_score", 3, [matrix, sGeneIndices, g2mGeneIndices]);
+    /// <returns>Returns the BioLang List (List[Record]) as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray CellCycleScore(JsonNode? matrix, JsonNode? sGeneIndices, JsonNode? g2mGeneIndices) =>
+        ReturnType.List("cell_cycle_score", InvokeBuiltin("cell_cycle_score", 3, [matrix, sGeneIndices, g2mGeneIndices]));
 
     /// <summary>Calls the BioLang builtin cell_qc.</summary>
     /// <remarks>
@@ -1189,9 +1230,10 @@ public sealed partial class Session
     /// <param name="matrix">Required.</param>
     /// <param name="geneNames">Optional.</param>
     /// <param name="mitoPrefix">Optional.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? CellQc(JsonNode? matrix, JsonNode? geneNames = null, JsonNode? mitoPrefix = null) =>
-        InvokeBuiltin("cell_qc", 1, [matrix, geneNames, mitoPrefix]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table CellQc(JsonNode? matrix, JsonNode? geneNames = null, JsonNode? mitoPrefix = null) =>
+        ReturnType.Table("cell_qc", InvokeBuiltin("cell_qc", 1, [matrix, geneNames, mitoPrefix]));
 
     /// <summary>Calls the BioLang builtin cell_type_correlation.</summary>
     /// <remarks>
@@ -1249,9 +1291,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="message">Required.</param>
     /// <param name="context">Optional.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? Chat(JsonNode? message, JsonNode? context = null) =>
-        InvokeBuiltin("chat", 1, [message, context]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string Chat(JsonNode? message, JsonNode? context = null) =>
+        ReturnType.Str("chat", InvokeBuiltin("chat", 1, [message, context]));
 
     /// <summary>Calls the BioLang builtin chat_code.</summary>
     /// <remarks>
@@ -1259,9 +1302,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="description">Required.</param>
     /// <param name="context">Optional.</param>
-    /// <returns>The value (Str (BioLang code)), in the wire format.</returns>
-    public JsonNode? ChatCode(JsonNode? description, JsonNode? context = null) =>
-        InvokeBuiltin("chat_code", 1, [description, context]);
+    /// <returns>Returns the BioLang Str (Str (BioLang code)) as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string ChatCode(JsonNode? description, JsonNode? context = null) =>
+        ReturnType.Str("chat_code", InvokeBuiltin("chat_code", 1, [description, context]));
 
     /// <summary>Calls the BioLang builtin checkpoint.</summary>
     /// <remarks>
@@ -1295,9 +1339,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="table">Required.</param>
     /// <param name="opts">Optional.</param>
-    /// <returns>The value (Record{chi2,p_value,df,expected}), in the wire format.</returns>
-    public JsonNode? ChiSquareContingency(JsonNode? table, JsonNode? opts = null) =>
-        InvokeBuiltin("chi_square_contingency", 1, [table, opts]);
+    /// <returns>Returns the BioLang Record (Record{chi2,p_value,df,expected}) as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject ChiSquareContingency(JsonNode? table, JsonNode? opts = null) =>
+        ReturnType.Record("chi_square_contingency", InvokeBuiltin("chi_square_contingency", 1, [table, opts]));
 
     /// <summary>Number of ways to choose k items from n. Exact while it fits an integer.</summary>
     /// <remarks>
@@ -1365,9 +1410,10 @@ public sealed partial class Session
     /// <param name="val">Required.</param>
     /// <param name="min">Required.</param>
     /// <param name="max">Required.</param>
-    /// <returns>The value (Float), in the wire format.</returns>
-    public JsonNode? Clamp(JsonNode? val, JsonNode? min, JsonNode? max) =>
-        InvokeBuiltin("clamp", 3, [val, min, max]);
+    /// <returns>Returns the BioLang Float as <c>double</c>; an Int result is widened.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public double Clamp(JsonNode? val, JsonNode? min, JsonNode? max) =>
+        ReturnType.Float("clamp", InvokeBuiltin("clamp", 3, [val, min, max]));
 
     /// <summary>Label each variant by type.</summary>
     /// <remarks>
@@ -1530,9 +1576,10 @@ public sealed partial class Session
     /// <para>BioLang: <c>codebook(table) → Table</c></para>
     /// </remarks>
     /// <param name="table">Required.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? Codebook(JsonNode? table) =>
-        InvokeBuiltin("codebook", 1, [table]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table Codebook(JsonNode? table) =>
+        ReturnType.Table("codebook", InvokeBuiltin("codebook", 1, [table]));
 
     /// <summary>Calls the BioLang builtin codon_usage.</summary>
     /// <remarks>
@@ -1570,9 +1617,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="table">Required.</param>
     /// <param name="col">Required.</param>
-    /// <returns>The value (Float), in the wire format.</returns>
-    public JsonNode? ColMax(JsonNode? table, JsonNode? col) =>
-        InvokeBuiltin("col_max", 2, [table, col]);
+    /// <returns>Returns the BioLang Float as <c>double</c>; an Int result is widened.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public double ColMax(JsonNode? table, JsonNode? col) =>
+        ReturnType.Float("col_max", InvokeBuiltin("col_max", 2, [table, col]));
 
     /// <summary>Mean of a numeric column, leaving out nil and declared missing codes.</summary>
     /// <remarks>
@@ -1580,9 +1628,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="table">Required.</param>
     /// <param name="col">Required.</param>
-    /// <returns>The value (Float), in the wire format.</returns>
-    public JsonNode? ColMean(JsonNode? table, JsonNode? col) =>
-        InvokeBuiltin("col_mean", 2, [table, col]);
+    /// <returns>Returns the BioLang Float as <c>double</c>; an Int result is widened.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public double ColMean(JsonNode? table, JsonNode? col) =>
+        ReturnType.Float("col_mean", InvokeBuiltin("col_mean", 2, [table, col]));
 
     /// <summary>Calls the BioLang builtin col_means.</summary>
     /// <remarks>
@@ -1599,9 +1648,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="table">Required.</param>
     /// <param name="col">Required.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? ColMeta(JsonNode? table, JsonNode? col) =>
-        InvokeBuiltin("col_meta", 2, [table, col]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject ColMeta(JsonNode? table, JsonNode? col) =>
+        ReturnType.Record("col_meta", InvokeBuiltin("col_meta", 2, [table, col]));
 
     /// <summary>Smallest value of a numeric column, leaving out nil and declared missing codes.</summary>
     /// <remarks>
@@ -1609,9 +1659,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="table">Required.</param>
     /// <param name="col">Required.</param>
-    /// <returns>The value (Float), in the wire format.</returns>
-    public JsonNode? ColMin(JsonNode? table, JsonNode? col) =>
-        InvokeBuiltin("col_min", 2, [table, col]);
+    /// <returns>Returns the BioLang Float as <c>double</c>; an Int result is widened.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public double ColMin(JsonNode? table, JsonNode? col) =>
+        ReturnType.Float("col_min", InvokeBuiltin("col_min", 2, [table, col]));
 
     /// <summary>Sample standard deviation of a numeric column, leaving out nil and declared missing codes.</summary>
     /// <remarks>
@@ -1619,9 +1670,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="table">Required.</param>
     /// <param name="col">Required.</param>
-    /// <returns>The value (Float), in the wire format.</returns>
-    public JsonNode? ColStdev(JsonNode? table, JsonNode? col) =>
-        InvokeBuiltin("col_stdev", 2, [table, col]);
+    /// <returns>Returns the BioLang Float as <c>double</c>; an Int result is widened.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public double ColStdev(JsonNode? table, JsonNode? col) =>
+        ReturnType.Float("col_stdev", InvokeBuiltin("col_stdev", 2, [table, col]));
 
     /// <summary>Sum of a numeric column, leaving out nil and declared missing codes.</summary>
     /// <remarks>
@@ -1629,9 +1681,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="table">Required.</param>
     /// <param name="col">Required.</param>
-    /// <returns>The value (Float), in the wire format.</returns>
-    public JsonNode? ColSum(JsonNode? table, JsonNode? col) =>
-        InvokeBuiltin("col_sum", 2, [table, col]);
+    /// <returns>Returns the BioLang Float as <c>double</c>; an Int result is widened.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public double ColSum(JsonNode? table, JsonNode? col) =>
+        ReturnType.Float("col_sum", InvokeBuiltin("col_sum", 2, [table, col]));
 
     /// <summary>Calls the BioLang builtin col_sums.</summary>
     /// <remarks>
@@ -1648,9 +1701,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="table">Required.</param>
     /// <param name="col">Required.</param>
-    /// <returns>The value (List), in the wire format.</returns>
-    public JsonNode? ColValues(JsonNode? table, JsonNode? col) =>
-        InvokeBuiltin("col_values", 2, [table, col]);
+    /// <returns>Returns the BioLang List as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray ColValues(JsonNode? table, JsonNode? col) =>
+        ReturnType.List("col_values", InvokeBuiltin("col_values", 2, [table, col]));
 
     /// <summary>Set how many characters wide columns are printed before values are cut short.</summary>
     /// <remarks>
@@ -1658,9 +1712,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="table">Required.</param>
     /// <param name="width">Required.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? ColWidth(JsonNode? table, JsonNode? width) =>
-        InvokeBuiltin("col_width", 2, [table, width]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table ColWidth(JsonNode? table, JsonNode? width) =>
+        ReturnType.Table("col_width", InvokeBuiltin("col_width", 2, [table, width]));
 
     /// <summary>Calls the BioLang builtin collect.</summary>
     /// <remarks>
@@ -1676,9 +1731,10 @@ public sealed partial class Session
     /// <para>BioLang: <c>colnames(table) → List</c></para>
     /// </remarks>
     /// <param name="table">Required.</param>
-    /// <returns>The value (List), in the wire format.</returns>
-    public JsonNode? Colnames(JsonNode? table) =>
-        InvokeBuiltin("colnames", 1, [table]);
+    /// <returns>Returns the BioLang List as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray Colnames(JsonNode? table) =>
+        ReturnType.List("colnames", InvokeBuiltin("colnames", 1, [table]));
 
     /// <summary>Calls the BioLang builtin columns.</summary>
     /// <remarks>
@@ -1752,9 +1808,10 @@ public sealed partial class Session
     /// <para>BioLang: <c>consensus(sequences) → Str</c></para>
     /// </remarks>
     /// <param name="sequences">Required.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? Consensus(JsonNode? sequences) =>
-        InvokeBuiltin("consensus", 1, [sequences]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string Consensus(JsonNode? sequences) =>
+        ReturnType.Str("consensus", InvokeBuiltin("consensus", 1, [sequences]));
 
     /// <summary>Calls the BioLang builtin consensus_peaks.</summary>
     /// <remarks>
@@ -1771,9 +1828,10 @@ public sealed partial class Session
     /// <para>BioLang: <c>conservation_scores(alignment) → List[Float] (per-column 0-1)</c></para>
     /// </remarks>
     /// <param name="alignment">Required.</param>
-    /// <returns>The value (List[Float] (per-column 0-1)), in the wire format.</returns>
-    public JsonNode? ConservationScores(JsonNode? alignment) =>
-        InvokeBuiltin("conservation_scores", 1, [alignment]);
+    /// <returns>Returns the BioLang List (List[Float] (per-column 0-1)) as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray ConservationScores(JsonNode? alignment) =>
+        ReturnType.List("conservation_scores", InvokeBuiltin("conservation_scores", 1, [alignment]));
 
     /// <summary>Calls the BioLang builtin contact_map.</summary>
     /// <remarks>
@@ -1829,9 +1887,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="listOrStr">Required: list|str.</param>
     /// <param name="item">Required.</param>
-    /// <returns>The value (Bool), in the wire format.</returns>
-    public JsonNode? Contains(JsonNode? listOrStr, JsonNode? item) =>
-        InvokeBuiltin("contains", 2, [listOrStr, item]);
+    /// <returns>Returns the BioLang Bool as <c>bool</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public bool Contains(JsonNode? listOrStr, JsonNode? item) =>
+        ReturnType.Bool("contains", InvokeBuiltin("contains", 2, [listOrStr, item]));
 
     /// <summary>Calls the BioLang builtin coord_bed.</summary>
     /// <remarks>
@@ -1848,9 +1907,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="a">Required.</param>
     /// <param name="b">Required.</param>
-    /// <returns>The value (Bool (are coord systems compatible?)), in the wire format.</returns>
-    public JsonNode? CoordCheck(JsonNode? a, JsonNode? b) =>
-        InvokeBuiltin("coord_check", 2, [a, b]);
+    /// <returns>Returns the BioLang Bool (Bool (are coord systems compatible?)) as <c>bool</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public bool CoordCheck(JsonNode? a, JsonNode? b) =>
+        ReturnType.Bool("coord_check", InvokeBuiltin("coord_check", 2, [a, b]));
 
     /// <summary>Calls the BioLang builtin coord_convert.</summary>
     /// <remarks>
@@ -1858,9 +1918,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="val">Required.</param>
     /// <param name="toSystem">Required.</param>
-    /// <returns>The value (Record (converted coordinates)), in the wire format.</returns>
-    public JsonNode? CoordConvert(JsonNode? val, JsonNode? toSystem) =>
-        InvokeBuiltin("coord_convert", 2, [val, toSystem]);
+    /// <returns>Returns the BioLang Record (Record (converted coordinates)) as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject CoordConvert(JsonNode? val, JsonNode? toSystem) =>
+        ReturnType.Record("coord_convert", InvokeBuiltin("coord_convert", 2, [val, toSystem]));
 
     /// <summary>Calls the BioLang builtin coord_gff.</summary>
     /// <remarks>
@@ -1885,9 +1946,10 @@ public sealed partial class Session
     /// <para>BioLang: <c>coord_system(val) → Str (current coord system)</c></para>
     /// </remarks>
     /// <param name="val">Required.</param>
-    /// <returns>The value (Str (current coord system)), in the wire format.</returns>
-    public JsonNode? CoordSystem(JsonNode? val) =>
-        InvokeBuiltin("coord_system", 1, [val]);
+    /// <returns>Returns the BioLang Str (Str (current coord system)) as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string CoordSystem(JsonNode? val) =>
+        ReturnType.Str("coord_system", InvokeBuiltin("coord_system", 1, [val]));
 
     /// <summary>Calls the BioLang builtin coord_vcf.</summary>
     /// <remarks>
@@ -1904,9 +1966,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="src">Required.</param>
     /// <param name="dst">Required.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? CopyFile(JsonNode? src, JsonNode? dst) =>
-        InvokeBuiltin("copy_file", 2, [src, dst]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string CopyFile(JsonNode? src, JsonNode? dst) =>
+        ReturnType.Str("copy_file", InvokeBuiltin("copy_file", 2, [src, dst]));
 
     /// <summary>Pearson correlation. Undefined when either input is constant, and NaN is returned; stats_relationship reports the same case as absent.</summary>
     /// <remarks>
@@ -1917,9 +1980,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="list1">Required.</param>
     /// <param name="list2">Required.</param>
-    /// <returns>The value (Float), in the wire format.</returns>
-    public JsonNode? Cor(JsonNode? list1, JsonNode? list2) =>
-        InvokeBuiltin("cor", 2, [list1, list2]);
+    /// <returns>Returns the BioLang Float as <c>double</c>; an Int result is widened.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public double Cor(JsonNode? list1, JsonNode? list2) =>
+        ReturnType.Float("cor", InvokeBuiltin("cor", 2, [list1, list2]));
 
     /// <summary>Calls the BioLang builtin cor_matrix.</summary>
     /// <remarks>
@@ -1935,9 +1999,10 @@ public sealed partial class Session
     /// <para>BioLang: <c>cos(radians) → Float</c></para>
     /// </remarks>
     /// <param name="radians">Required.</param>
-    /// <returns>The value (Float), in the wire format.</returns>
-    public JsonNode? Cos(JsonNode? radians) =>
-        InvokeBuiltin("cos", 1, [radians]);
+    /// <returns>Returns the BioLang Float as <c>double</c>; an Int result is widened.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public double Cos(JsonNode? radians) =>
+        ReturnType.Float("cos", InvokeBuiltin("cos", 1, [radians]));
 
     /// <summary>Calls the BioLang builtin cosmic_gene.</summary>
     /// <remarks>
@@ -1953,9 +2018,10 @@ public sealed partial class Session
     /// <para>BioLang: <c>count(collection) → Int</c></para>
     /// </remarks>
     /// <param name="collection">Required.</param>
-    /// <returns>The value (Int), in the wire format.</returns>
-    public JsonNode? Count(JsonNode? collection) =>
-        InvokeBuiltin("count", 1, [collection]);
+    /// <returns>Returns the BioLang Int as <c>long</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public long Count(JsonNode? collection) =>
+        ReturnType.Int("count", InvokeBuiltin("count", 1, [collection]));
 
     /// <summary>Count rows for each value of a column.</summary>
     /// <remarks>
@@ -1982,9 +2048,10 @@ public sealed partial class Session
     /// <para>BioLang: <c>count_lines(path) → Int</c></para>
     /// </remarks>
     /// <param name="path">Required.</param>
-    /// <returns>The value (Int), in the wire format.</returns>
-    public JsonNode? CountLines(JsonNode? path) =>
-        InvokeBuiltin("count_lines", 1, [path]);
+    /// <returns>Returns the BioLang Int as <c>long</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public long CountLines(JsonNode? path) =>
+        ReturnType.Int("count_lines", InvokeBuiltin("count_lines", 1, [path]));
 
     /// <summary>Calls the BioLang builtin count_overlaps.</summary>
     /// <remarks>
@@ -2006,9 +2073,10 @@ public sealed partial class Session
     /// <param name="field">Required.</param>
     /// <param name="op">Required.</param>
     /// <param name="value">Required.</param>
-    /// <returns>The value (Int), in the wire format.</returns>
-    public JsonNode? CountWhere(JsonNode? collection, JsonNode? field, JsonNode? op, JsonNode? value) =>
-        InvokeBuiltin("count_where", 4, [collection, field, op, value]);
+    /// <returns>Returns the BioLang Int as <c>long</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public long CountWhere(JsonNode? collection, JsonNode? field, JsonNode? op, JsonNode? value) =>
+        ReturnType.Int("count_where", InvokeBuiltin("count_where", 4, [collection, field, op, value]));
 
     /// <summary>Calls the BioLang builtin cov_matrix.</summary>
     /// <remarks>
@@ -2027,9 +2095,10 @@ public sealed partial class Session
     /// <param name="arg2">Optional.</param>
     /// <param name="arg3">Optional.</param>
     /// <param name="arg4">Optional.</param>
-    /// <returns>The value (Table{chrom, start, end, depth}), in the wire format.</returns>
-    public JsonNode? Coverage(JsonNode? tree, JsonNode? arg2 = null, JsonNode? arg3 = null, JsonNode? arg4 = null) =>
-        InvokeBuiltin("coverage", 1, [tree, arg2, arg3, arg4]);
+    /// <returns>Returns the BioLang Table (Table{chrom, start, end, depth}) as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table Coverage(JsonNode? tree, JsonNode? arg2 = null, JsonNode? arg3 = null, JsonNode? arg4 = null) =>
+        ReturnType.Table("coverage", InvokeBuiltin("coverage", 1, [tree, arg2, arg3, arg4]));
 
     /// <summary>Calls the BioLang builtin coverage_hist.</summary>
     /// <remarks>
@@ -2058,9 +2127,10 @@ public sealed partial class Session
     /// <param name="times">Required.</param>
     /// <param name="events">Required.</param>
     /// <param name="covariates">Required.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? CoxPh(JsonNode? times, JsonNode? events, JsonNode? covariates) =>
-        InvokeBuiltin("cox_ph", 3, [times, events, covariates]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject CoxPh(JsonNode? times, JsonNode? events, JsonNode? covariates) =>
+        ReturnType.Record("cox_ph", InvokeBuiltin("cox_ph", 3, [times, events, covariates]));
 
     /// <summary>Calls the BioLang builtin cpg_density.</summary>
     /// <remarks>
@@ -2107,9 +2177,10 @@ public sealed partial class Session
     /// <para>BioLang: <c>crc32(str) → Int</c></para>
     /// </remarks>
     /// <param name="str">Required.</param>
-    /// <returns>The value (Int), in the wire format.</returns>
-    public JsonNode? Crc32(JsonNode? str) =>
-        InvokeBuiltin("crc32", 1, [str]);
+    /// <returns>Returns the BioLang Int as <c>long</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public long Crc32(JsonNode? str) =>
+        ReturnType.Int("crc32", InvokeBuiltin("crc32", 1, [str]));
 
     /// <summary>Calls the BioLang builtin crispr_qc.</summary>
     /// <remarks>
@@ -2126,9 +2197,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="left">Required.</param>
     /// <param name="right">Required.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? CrossJoin(JsonNode? left, JsonNode? right) =>
-        InvokeBuiltin("cross_join", 2, [left, right]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table CrossJoin(JsonNode? left, JsonNode? right) =>
+        ReturnType.Table("cross_join", InvokeBuiltin("cross_join", 2, [left, right]));
 
     /// <summary>Counts of one column against another. options takes row_order and col_order to fix the order of the categories.</summary>
     /// <remarks>
@@ -2138,9 +2210,10 @@ public sealed partial class Session
     /// <param name="rowCol">Required.</param>
     /// <param name="colCol">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? CrossTab(JsonNode? table, JsonNode? rowCol, JsonNode? colCol, JsonNode? options = null) =>
-        InvokeBuiltin("cross_tab", 3, [table, rowCol, colCol, options]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table CrossTab(JsonNode? table, JsonNode? rowCol, JsonNode? colCol, JsonNode? options = null) =>
+        ReturnType.Table("cross_tab", InvokeBuiltin("cross_tab", 3, [table, rowCol, colCol, options]));
 
     /// <summary>Alias of `read_csv`. Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs.</summary>
     /// <remarks>
@@ -2159,9 +2232,10 @@ public sealed partial class Session
     /// <param name="table">Required.</param>
     /// <param name="col">Required.</param>
     /// <param name="options">Optional: a record of options, {by}.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? Cummax(JsonNode? table, JsonNode? col, JsonNode? options = null) =>
-        InvokeBuiltin("cummax", 2, [table, col, options]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table Cummax(JsonNode? table, JsonNode? col, JsonNode? options = null) =>
+        ReturnType.Table("cummax", InvokeBuiltin("cummax", 2, [table, col, options]));
 
     /// <summary>Add a running minimum of a column, missing from the first missing value on, as in R. With {by: "col"} or {by: ["a", "b"]}, within each group, rows staying in order.</summary>
     /// <remarks>
@@ -2170,9 +2244,10 @@ public sealed partial class Session
     /// <param name="table">Required.</param>
     /// <param name="col">Required.</param>
     /// <param name="options">Optional: a record of options, {by}.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? Cummin(JsonNode? table, JsonNode? col, JsonNode? options = null) =>
-        InvokeBuiltin("cummin", 2, [table, col, options]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table Cummin(JsonNode? table, JsonNode? col, JsonNode? options = null) =>
+        ReturnType.Table("cummin", InvokeBuiltin("cummin", 2, [table, col, options]));
 
     /// <summary>Calls the BioLang builtin cumsum.</summary>
     /// <remarks>
@@ -2194,9 +2269,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="table">Required.</param>
     /// <param name="col">Required.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? CumsumCol(JsonNode? table, JsonNode? col) =>
-        InvokeBuiltin("cumsum_col", 2, [table, col]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table CumsumCol(JsonNode? table, JsonNode? col) =>
+        ReturnType.Table("cumsum_col", InvokeBuiltin("cumsum_col", 2, [table, col]));
 
     /// <summary>Calls the BioLang builtin cut.</summary>
     /// <remarks>
@@ -2205,9 +2281,10 @@ public sealed partial class Session
     /// <param name="text">Required.</param>
     /// <param name="delimiter">Required.</param>
     /// <param name="fields">Required.</param>
-    /// <returns>The value (List), in the wire format.</returns>
-    public JsonNode? Cut(JsonNode? text, JsonNode? delimiter, JsonNode? fields) =>
-        InvokeBuiltin("cut", 3, [text, delimiter, fields]);
+    /// <returns>Returns the BioLang List as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray Cut(JsonNode? text, JsonNode? delimiter, JsonNode? fields) =>
+        ReturnType.List("cut", InvokeBuiltin("cut", 3, [text, delimiter, fields]));
 
     /// <summary>cv(x): coefficient of variation, SD divided by the mean. Meaningful only for positive quantities with a true zero.</summary>
     /// <remarks>
@@ -2252,9 +2329,10 @@ public sealed partial class Session
     /// <param name="dateStr">Required.</param>
     /// <param name="amount">Required.</param>
     /// <param name="unit">Required.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? DateAdd(JsonNode? dateStr, JsonNode? amount, JsonNode? unit) =>
-        InvokeBuiltin("date_add", 3, [dateStr, amount, unit]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string DateAdd(JsonNode? dateStr, JsonNode? amount, JsonNode? unit) =>
+        ReturnType.Str("date_add", InvokeBuiltin("date_add", 3, [dateStr, amount, unit]));
 
     /// <summary>Calls the BioLang builtin date_diff.</summary>
     /// <remarks>
@@ -2263,9 +2341,10 @@ public sealed partial class Session
     /// <param name="date1">Required.</param>
     /// <param name="date2">Required.</param>
     /// <param name="unit">Required.</param>
-    /// <returns>The value (Int), in the wire format.</returns>
-    public JsonNode? DateDiff(JsonNode? date1, JsonNode? date2, JsonNode? unit) =>
-        InvokeBuiltin("date_diff", 3, [date1, date2, unit]);
+    /// <returns>Returns the BioLang Int as <c>long</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public long DateDiff(JsonNode? date1, JsonNode? date2, JsonNode? unit) =>
+        ReturnType.Int("date_diff", InvokeBuiltin("date_diff", 3, [date1, date2, unit]));
 
     /// <summary>Calls the BioLang builtin date_format.</summary>
     /// <remarks>
@@ -2273,9 +2352,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="dateStr">Required.</param>
     /// <param name="fmt">Required.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? DateFormat(JsonNode? dateStr, JsonNode? fmt) =>
-        InvokeBuiltin("date_format", 2, [dateStr, fmt]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string DateFormat(JsonNode? dateStr, JsonNode? fmt) =>
+        ReturnType.Str("date_format", InvokeBuiltin("date_format", 2, [dateStr, fmt]));
 
     /// <summary>Calls the BioLang builtin date_parse.</summary>
     /// <remarks>
@@ -2283,18 +2363,20 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="str">Required.</param>
     /// <param name="fmt">Required.</param>
-    /// <returns>The value (Str (ISO 8601)), in the wire format.</returns>
-    public JsonNode? DateParse(JsonNode? str, JsonNode? fmt) =>
-        InvokeBuiltin("date_parse", 2, [str, fmt]);
+    /// <returns>Returns the BioLang Str (Str (ISO 8601)) as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string DateParse(JsonNode? str, JsonNode? fmt) =>
+        ReturnType.Str("date_parse", InvokeBuiltin("date_parse", 2, [str, fmt]));
 
     /// <summary>Calls the BioLang builtin day.</summary>
     /// <remarks>
     /// <para>BioLang: <c>day(date_str) → Int</c></para>
     /// </remarks>
     /// <param name="dateStr">Required.</param>
-    /// <returns>The value (Int), in the wire format.</returns>
-    public JsonNode? Day(JsonNode? dateStr) =>
-        InvokeBuiltin("day", 1, [dateStr]);
+    /// <returns>Returns the BioLang Int as <c>long</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public long Day(JsonNode? dateStr) =>
+        ReturnType.Int("day", InvokeBuiltin("day", 1, [dateStr]));
 
     /// <summary>dbeta(x, a, b): beta density.</summary>
     /// <remarks>
@@ -2314,9 +2396,10 @@ public sealed partial class Session
     /// <param name="k">Required.</param>
     /// <param name="n">Required.</param>
     /// <param name="prob">Required.</param>
-    /// <returns>The value (Float), in the wire format.</returns>
-    public JsonNode? Dbinom(JsonNode? k, JsonNode? n, JsonNode? prob) =>
-        InvokeBuiltin("dbinom", 3, [k, n, prob]);
+    /// <returns>Returns the BioLang Float as <c>double</c>; an Int result is widened.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public double Dbinom(JsonNode? k, JsonNode? n, JsonNode? prob) =>
+        ReturnType.Float("dbinom", InvokeBuiltin("dbinom", 3, [k, n, prob]));
 
     /// <summary>dchisq(x, df): chi-square density.</summary>
     /// <remarks>
@@ -2334,9 +2417,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="sequences">Required.</param>
     /// <param name="k">Required.</param>
-    /// <returns>The value (Record{nodes, edges}), in the wire format.</returns>
-    public JsonNode? DeBruijnGraph(JsonNode? sequences, JsonNode? k) =>
-        InvokeBuiltin("de_bruijn_graph", 2, [sequences, k]);
+    /// <returns>Returns the BioLang Record (Record{nodes, edges}) as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject DeBruijnGraph(JsonNode? sequences, JsonNode? k) =>
+        ReturnType.Record("de_bruijn_graph", InvokeBuiltin("de_bruijn_graph", 2, [sequences, k]));
 
     /// <summary>Calls the BioLang builtin debug.</summary>
     /// <remarks>
@@ -2353,9 +2437,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="table">Required.</param>
     /// <param name="cols">Optional.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? DecodeLabels(JsonNode? table, JsonNode? cols = null) =>
-        InvokeBuiltin("decode_labels", 1, [table, cols]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table DecodeLabels(JsonNode? table, JsonNode? cols = null) =>
+        ReturnType.Table("decode_labels", InvokeBuiltin("decode_labels", 1, [table, cols]));
 
     /// <summary>Calls the BioLang builtin decompose_mnp.</summary>
     /// <remarks>
@@ -2421,9 +2506,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="data">Required.</param>
     /// <param name="opts">Optional.</param>
-    /// <returns>The value (Str (SVG)), in the wire format.</returns>
-    public JsonNode? Density(JsonNode? data, JsonNode? opts = null) =>
-        InvokeBuiltin("density", 1, [data, opts]);
+    /// <returns>Returns the BioLang Str (Str (SVG)) as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string Density(JsonNode? data, JsonNode? opts = null) =>
+        ReturnType.Str("density", InvokeBuiltin("density", 1, [data, opts]));
 
     /// <summary>Calls the BioLang builtin density_plot.</summary>
     /// <remarks>
@@ -2431,9 +2517,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="list">Required.</param>
     /// <param name="opts">Optional.</param>
-    /// <returns>The value (Str (SVG)), in the wire format.</returns>
-    public JsonNode? DensityPlot(JsonNode? list, JsonNode? opts = null) =>
-        InvokeBuiltin("density_plot", 1, [list, opts]);
+    /// <returns>Returns the BioLang Str (Str (SVG)) as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string DensityPlot(JsonNode? list, JsonNode? opts = null) =>
+        ReturnType.Str("density_plot", InvokeBuiltin("density_plot", 1, [list, opts]));
 
     /// <summary>Calls the BioLang builtin depth.</summary>
     /// <remarks>
@@ -2460,9 +2547,10 @@ public sealed partial class Session
     /// <para>BioLang: <c>describe(table) → Table</c></para>
     /// </remarks>
     /// <param name="table">Required.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? Describe(JsonNode? table) =>
-        InvokeBuiltin("describe", 1, [table]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table Describe(JsonNode? table) =>
+        ReturnType.Table("describe", InvokeBuiltin("describe", 1, [table]));
 
     /// <summary>Calls the BioLang builtin detect_adapters.</summary>
     /// <remarks>
@@ -2488,9 +2576,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="x">Required.</param>
     /// <param name="rate">Optional: default 1.</param>
-    /// <returns>The value (Float), in the wire format.</returns>
-    public JsonNode? Dexp(JsonNode? x, JsonNode? rate = null) =>
-        InvokeBuiltin("dexp", 1, [x, rate]);
+    /// <returns>Returns the BioLang Float as <c>double</c>; an Int result is widened.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public double Dexp(JsonNode? x, JsonNode? rate = null) =>
+        ReturnType.Float("dexp", InvokeBuiltin("dexp", 1, [x, rate]));
 
     /// <summary>df(x, df1, df2): F density.</summary>
     /// <remarks>
@@ -2554,9 +2643,10 @@ public sealed partial class Session
     /// <param name="fnCount">Required.</param>
     /// <param name="tn">Required.</param>
     /// <param name="confLevel">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? DiagnosticAccuracy(JsonNode? tp, JsonNode? fp, JsonNode? fnCount, JsonNode? tn, JsonNode? confLevel = null) =>
-        InvokeBuiltin("diagnostic_accuracy", 4, [tp, fp, fnCount, tn, confLevel]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject DiagnosticAccuracy(JsonNode? tp, JsonNode? fp, JsonNode? fnCount, JsonNode? tn, JsonNode? confLevel = null) =>
+        ReturnType.Record("diagnostic_accuracy", InvokeBuiltin("diagnostic_accuracy", 4, [tp, fp, fnCount, tn, confLevel]));
 
     /// <summary>Calls the BioLang builtin die.</summary>
     /// <remarks>
@@ -2576,9 +2666,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="counts">Required.</param>
     /// <param name="groups">Required.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? DiffExpr(JsonNode? counts, JsonNode? groups) =>
-        InvokeBuiltin("diff_expr", 2, [counts, groups]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table DiffExpr(JsonNode? counts, JsonNode? groups) =>
+        ReturnType.Table("diff_expr", InvokeBuiltin("diff_expr", 2, [counts, groups]));
 
     /// <summary>Calls the BioLang builtin diff_table.</summary>
     /// <remarks>
@@ -2619,9 +2710,10 @@ public sealed partial class Session
     /// <param name="embedding">Required.</param>
     /// <param name="edges">Required.</param>
     /// <param name="startCell">Required.</param>
-    /// <returns>The value (List[Float]), in the wire format.</returns>
-    public JsonNode? DiffusionPseudotime(JsonNode? embedding, JsonNode? edges, JsonNode? startCell) =>
-        InvokeBuiltin("diffusion_pseudotime", 3, [embedding, edges, startCell]);
+    /// <returns>Returns the BioLang List (List[Float]) as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray DiffusionPseudotime(JsonNode? embedding, JsonNode? edges, JsonNode? startCell) =>
+        ReturnType.List("diffusion_pseudotime", InvokeBuiltin("diffusion_pseudotime", 3, [embedding, edges, startCell]));
 
     /// <summary>Calls the BioLang builtin dim.</summary>
     /// <remarks>
@@ -2637,9 +2729,10 @@ public sealed partial class Session
     /// <para>BioLang: <c>dirname(path) → Str</c></para>
     /// </remarks>
     /// <param name="path">Required.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? Dirname(JsonNode? path) =>
-        InvokeBuiltin("dirname", 1, [path]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string Dirname(JsonNode? path) =>
+        ReturnType.Str("dirname", InvokeBuiltin("dirname", 1, [path]));
 
     /// <summary>Calls the BioLang builtin discord.</summary>
     /// <remarks>
@@ -2686,9 +2779,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="table">Required.</param>
     /// <param name="col">Optional.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? Distinct(JsonNode? table, JsonNode? col = null) =>
-        InvokeBuiltin("distinct", 1, [table, col]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table Distinct(JsonNode? table, JsonNode? col = null) =>
+        ReturnType.Table("distinct", InvokeBuiltin("distinct", 1, [table, col]));
 
     /// <summary>dlnorm(x, meanlog = 0, sdlog = 1): log-normal density.</summary>
     /// <remarks>
@@ -2740,9 +2834,10 @@ public sealed partial class Session
     /// <param name="x">Required.</param>
     /// <param name="mean">Optional: default 0.</param>
     /// <param name="sd">Optional: default 1.</param>
-    /// <returns>The value (Float), in the wire format.</returns>
-    public JsonNode? Dnorm(JsonNode? x, JsonNode? mean = null, JsonNode? sd = null) =>
-        InvokeBuiltin("dnorm", 1, [x, mean, sd]);
+    /// <returns>Returns the BioLang Float as <c>double</c>; an Int result is widened.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public double Dnorm(JsonNode? x, JsonNode? mean = null, JsonNode? sd = null) =>
+        ReturnType.Float("dnorm", InvokeBuiltin("dnorm", 1, [x, mean, sd]));
 
     /// <summary>Calls the BioLang builtin doctor.</summary>
     /// <remarks>
@@ -2751,9 +2846,10 @@ public sealed partial class Session
     /// doctor()  # → environment check table
     /// </code>
     /// </remarks>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? Doctor() =>
-        InvokeBuiltin("doctor", 0, []);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table Doctor() =>
+        ReturnType.Table("doctor", InvokeBuiltin("doctor", 0, []));
 
     /// <summary>Calls the BioLang builtin dose_response_curve.</summary>
     /// <remarks>
@@ -2809,9 +2905,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="matrix">Required.</param>
     /// <param name="nSimulated">Optional.</param>
-    /// <returns>The value (List[Float]), in the wire format.</returns>
-    public JsonNode? DoubletScore(JsonNode? matrix, JsonNode? nSimulated = null) =>
-        InvokeBuiltin("doublet_score", 1, [matrix, nSimulated]);
+    /// <returns>Returns the BioLang List (List[Float]) as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray DoubletScore(JsonNode? matrix, JsonNode? nSimulated = null) =>
+        ReturnType.List("doublet_score", InvokeBuiltin("doublet_score", 1, [matrix, nSimulated]));
 
     /// <summary>Calls the BioLang builtin download.</summary>
     /// <remarks>
@@ -2829,9 +2926,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="k">Required.</param>
     /// <param name="lambda">Required.</param>
-    /// <returns>The value (Float), in the wire format.</returns>
-    public JsonNode? Dpois(JsonNode? k, JsonNode? lambda) =>
-        InvokeBuiltin("dpois", 2, [k, lambda]);
+    /// <returns>Returns the BioLang Float as <c>double</c>; an Int result is widened.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public double Dpois(JsonNode? k, JsonNode? lambda) =>
+        ReturnType.Float("dpois", InvokeBuiltin("dpois", 2, [k, lambda]));
 
     /// <summary>Calls the BioLang builtin drop.</summary>
     /// <remarks>
@@ -2850,9 +2948,10 @@ public sealed partial class Session
     /// <param name="table">Required.</param>
     /// <param name="cols">Required.</param>
     /// <param name="more">Any number more.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? DropCols(JsonNode? table, JsonNode? cols, params JsonNode?[]? more) =>
-        InvokeVariadic("drop_cols", [table, cols], more);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table DropCols(JsonNode? table, JsonNode? cols, params JsonNode?[]? more) =>
+        ReturnType.Table("drop_cols", InvokeVariadic("drop_cols", [table, cols], more));
 
     /// <summary>Drop rows that have a nil, in any column or in the one named.</summary>
     /// <remarks>
@@ -2860,9 +2959,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="table">Required.</param>
     /// <param name="col">Optional.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? DropNull(JsonNode? table, JsonNode? col = null) =>
-        InvokeBuiltin("drop_null", 1, [table, col]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table DropNull(JsonNode? table, JsonNode? col = null) =>
+        ReturnType.Table("drop_null", InvokeBuiltin("drop_null", 1, [table, col]));
 
     /// <summary>Calls the BioLang builtin drug_rank.</summary>
     /// <remarks>
@@ -2891,9 +2991,10 @@ public sealed partial class Session
     /// <param name="x">Required.</param>
     /// <param name="min">Optional: default 0.</param>
     /// <param name="max">Optional: default 1.</param>
-    /// <returns>The value (Float), in the wire format.</returns>
-    public JsonNode? Dunif(JsonNode? x, JsonNode? min = null, JsonNode? max = null) =>
-        InvokeBuiltin("dunif", 1, [x, min, max]);
+    /// <returns>Returns the BioLang Float as <c>double</c>; an Int result is widened.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public double Dunif(JsonNode? x, JsonNode? min = null, JsonNode? max = null) =>
+        ReturnType.Float("dunif", InvokeBuiltin("dunif", 1, [x, min, max]));
 
     /// <summary>dunn_test(groups, {method}?): pairwise comparisons of mean ranks after a Kruskal-Wallis test. method is holm (default), bonferroni, bh or none.</summary>
     /// <remarks>
@@ -2942,9 +3043,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="list">Required.</param>
     /// <param name="opts">Optional.</param>
-    /// <returns>The value (Str (SVG)), in the wire format.</returns>
-    public JsonNode? EcdfPlot(JsonNode? list, JsonNode? opts = null) =>
-        InvokeBuiltin("ecdf_plot", 1, [list, opts]);
+    /// <returns>Returns the BioLang Str (Str (SVG)) as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string EcdfPlot(JsonNode? list, JsonNode? opts = null) =>
+        ReturnType.Str("ecdf_plot", InvokeBuiltin("ecdf_plot", 1, [list, opts]));
 
     /// <summary>Calls the BioLang builtin edge_count.</summary>
     /// <remarks>
@@ -2970,9 +3072,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="s1">Required.</param>
     /// <param name="s2">Required.</param>
-    /// <returns>The value (Int), in the wire format.</returns>
-    public JsonNode? EditDistance(JsonNode? s1, JsonNode? s2) =>
-        InvokeBuiltin("edit_distance", 2, [s1, s2]);
+    /// <returns>Returns the BioLang Int as <c>long</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public long EditDistance(JsonNode? s1, JsonNode? s2) =>
+        ReturnType.Int("edit_distance", InvokeBuiltin("edit_distance", 2, [s1, s2]));
 
     /// <summary>Doses from a fit_dose_response curve with delta-method standard errors and intervals: ED50, ED90... as percentages of the effect, or {type: "absolute"} for response values.</summary>
     /// <remarks>
@@ -2981,9 +3084,10 @@ public sealed partial class Session
     /// <param name="fit">Required.</param>
     /// <param name="levels">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? EffectiveDose(JsonNode? fit, JsonNode? levels, JsonNode? options = null) =>
-        InvokeBuiltin("effective_dose", 2, [fit, levels, options]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table EffectiveDose(JsonNode? fit, JsonNode? levels, JsonNode? options = null) =>
+        ReturnType.Table("effective_dose", InvokeBuiltin("effective_dose", 2, [fit, levels, options]));
 
     /// <summary>Calls the BioLang builtin eigenvalues.</summary>
     /// <remarks>
@@ -3000,9 +3104,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="varianceRatios">Required.</param>
     /// <param name="opts">Optional.</param>
-    /// <returns>The value (Str (SVG)), in the wire format.</returns>
-    public JsonNode? ElbowPlot(JsonNode? varianceRatios, JsonNode? opts = null) =>
-        InvokeBuiltin("elbow_plot", 1, [varianceRatios, opts]);
+    /// <returns>Returns the BioLang Str (Str (SVG)) as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string ElbowPlot(JsonNode? varianceRatios, JsonNode? opts = null) =>
+        ReturnType.Str("elbow_plot", InvokeBuiltin("elbow_plot", 1, [varianceRatios, opts]));
 
     /// <summary>Elixhauser comorbidities from ICD-10 codes (Quan 2005 coding, checked against R's comorbidity), scored with van Walraven weights ("vw", default) or "none" to count. Same inputs as charlson_index.</summary>
     /// <remarks>
@@ -3032,9 +3137,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="str">Required.</param>
     /// <param name="suffix">Required.</param>
-    /// <returns>The value (Bool), in the wire format.</returns>
-    public JsonNode? EndsWith(JsonNode? str, JsonNode? suffix) =>
-        InvokeBuiltin("ends_with", 2, [str, suffix]);
+    /// <returns>Returns the BioLang Bool as <c>bool</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public bool EndsWith(JsonNode? str, JsonNode? suffix) =>
+        ReturnType.Bool("ends_with", InvokeBuiltin("ends_with", 2, [str, suffix]));
 
     /// <summary>Calls the BioLang builtin enrich.</summary>
     /// <remarks>
@@ -3046,9 +3152,10 @@ public sealed partial class Session
     /// <param name="genes">Required.</param>
     /// <param name="sets">Required.</param>
     /// <param name="bg">Required.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? Enrich(JsonNode? genes, JsonNode? sets, JsonNode? bg) =>
-        InvokeBuiltin("enrich", 3, [genes, sets, bg]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table Enrich(JsonNode? genes, JsonNode? sets, JsonNode? bg) =>
+        ReturnType.Table("enrich", InvokeBuiltin("enrich", 3, [genes, sets, bg]));
 
     /// <summary>Calls the BioLang builtin enrichment_score.</summary>
     /// <remarks>
@@ -3068,9 +3175,10 @@ public sealed partial class Session
     /// </code>
     /// </remarks>
     /// <param name="id">Required.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? EnsemblGene(JsonNode? id) =>
-        InvokeBuiltin("ensembl_gene", 1, [id]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject EnsemblGene(JsonNode? id) =>
+        ReturnType.Record("ensembl_gene", InvokeBuiltin("ensembl_gene", 1, [id]));
 
     /// <summary>Calls the BioLang builtin ensembl_sequence.</summary>
     /// <remarks>
@@ -3137,9 +3245,10 @@ public sealed partial class Session
     /// <param name="table">Required.</param>
     /// <param name="dateCol">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? EpiCurve(JsonNode? table, JsonNode? dateCol, JsonNode? options = null) =>
-        InvokeBuiltin("epi_curve", 2, [table, dateCol, options]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table EpiCurve(JsonNode? table, JsonNode? dateCol, JsonNode? options = null) =>
+        ReturnType.Table("epi_curve", InvokeBuiltin("epi_curve", 2, [table, dateCol, options]));
 
     /// <summary>Epidemiological year and week of a date, with the week's first day and a label such as 2025-W52. system is iso (default; Monday start, as WHO and ECDC count) or mmwr (CDC, Sunday start).</summary>
     /// <remarks>
@@ -3147,9 +3256,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="date">Required.</param>
     /// <param name="system">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? EpiWeek(JsonNode? date, JsonNode? system = null) =>
-        InvokeBuiltin("epi_week", 1, [date, system]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject EpiWeek(JsonNode? date, JsonNode? system = null) =>
+        ReturnType.Record("epi_week", InvokeBuiltin("epi_week", 1, [date, system]));
 
     /// <summary>Calls the BioLang builtin epigenetic_age.</summary>
     /// <remarks>
@@ -3232,18 +3342,20 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="table">Required.</param>
     /// <param name="options">Optional: a record of options, {id,date,value,group,facet,...}.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? EventTimelinePlot(JsonNode? table, JsonNode? options = null) =>
-        InvokeBuiltin("event_timeline_plot", 1, [table, options]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string EventTimelinePlot(JsonNode? table, JsonNode? options = null) =>
+        ReturnType.Str("event_timeline_plot", InvokeBuiltin("event_timeline_plot", 1, [table, options]));
 
     /// <summary>The names of a workbook's sheets, in order.</summary>
     /// <remarks>
     /// <para>BioLang: <c>excel_sheets(path) → List</c></para>
     /// </remarks>
     /// <param name="path">Required.</param>
-    /// <returns>The value (List), in the wire format.</returns>
-    public JsonNode? ExcelSheets(JsonNode? path) =>
-        InvokeBuiltin("excel_sheets", 1, [path]);
+    /// <returns>Returns the BioLang List as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray ExcelSheets(JsonNode? path) =>
+        ReturnType.List("excel_sheets", InvokeBuiltin("excel_sheets", 1, [path]));
 
     /// <summary>Calls the BioLang builtin exit.</summary>
     /// <remarks>
@@ -3259,9 +3371,10 @@ public sealed partial class Session
     /// <para>BioLang: <c>exp(n) → Float</c></para>
     /// </remarks>
     /// <param name="n">Required.</param>
-    /// <returns>The value (Float), in the wire format.</returns>
-    public JsonNode? Exp(JsonNode? n) =>
-        InvokeBuiltin("exp", 1, [n]);
+    /// <returns>Returns the BioLang Float as <c>double</c>; an Int result is widened.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public double Exp(JsonNode? n) =>
+        ReturnType.Float("exp", InvokeBuiltin("exp", 1, [n]));
 
     /// <summary>Calls the BioLang builtin expected_contacts.</summary>
     /// <remarks>
@@ -3278,9 +3391,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="table">Required.</param>
     /// <param name="col">Required.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? Explode(JsonNode? table, JsonNode? col) =>
-        InvokeBuiltin("explode", 2, [table, col]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table Explode(JsonNode? table, JsonNode? col) =>
+        ReturnType.Table("explode", InvokeBuiltin("explode", 2, [table, col]));
 
     /// <summary>Calls the BioLang builtin extend_interval.</summary>
     /// <remarks>
@@ -3298,9 +3412,10 @@ public sealed partial class Session
     /// <para>BioLang: <c>extension(path) → Str</c></para>
     /// </remarks>
     /// <param name="path">Required.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? Extension(JsonNode? path) =>
-        InvokeBuiltin("extension", 1, [path]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string Extension(JsonNode? path) =>
+        ReturnType.Str("extension", InvokeBuiltin("extension", 1, [path]));
 
     /// <summary>Calls the BioLang builtin eye.</summary>
     /// <remarks>
@@ -3335,9 +3450,10 @@ public sealed partial class Session
     /// <para>BioLang: <c>fasta_stats(path) → Record{count,total_bp,mean_length,n50,...}</c></para>
     /// </remarks>
     /// <param name="path">Required.</param>
-    /// <returns>The value (Record{count,total_bp,mean_length,n50,...}), in the wire format.</returns>
-    public JsonNode? FastaStats(JsonNode? path) =>
-        InvokeBuiltin("fasta_stats", 1, [path]);
+    /// <returns>Returns the BioLang Record (Record{count,total_bp,mean_length,n50,...}) as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject FastaStats(JsonNode? path) =>
+        ReturnType.Record("fasta_stats", InvokeBuiltin("fasta_stats", 1, [path]));
 
     /// <summary>Calls the BioLang builtin fastq.</summary>
     /// <remarks>
@@ -3393,18 +3509,20 @@ public sealed partial class Session
     /// <para>BioLang: <c>file_exists(path) → Bool</c></para>
     /// </remarks>
     /// <param name="path">Required.</param>
-    /// <returns>The value (Bool), in the wire format.</returns>
-    public JsonNode? FileExists(JsonNode? path) =>
-        InvokeBuiltin("file_exists", 1, [path]);
+    /// <returns>Returns the BioLang Bool as <c>bool</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public bool FileExists(JsonNode? path) =>
+        ReturnType.Bool("file_exists", InvokeBuiltin("file_exists", 1, [path]));
 
     /// <summary>Calls the BioLang builtin file_size.</summary>
     /// <remarks>
     /// <para>BioLang: <c>file_size(path) → Int (bytes)</c></para>
     /// </remarks>
     /// <param name="path">Required.</param>
-    /// <returns>The value (Int (bytes)), in the wire format.</returns>
-    public JsonNode? FileSize(JsonNode? path) =>
-        InvokeBuiltin("file_size", 1, [path]);
+    /// <returns>Returns the BioLang Int (Int (bytes)) as <c>long</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public long FileSize(JsonNode? path) =>
+        ReturnType.Int("file_size", InvokeBuiltin("file_size", 1, [path]));
 
     /// <summary>Replace every nil in the table with a value.</summary>
     /// <remarks>
@@ -3412,9 +3530,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="table">Required.</param>
     /// <param name="value">Required.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? FillNull(JsonNode? table, JsonNode? value) =>
-        InvokeBuiltin("fill_null", 2, [table, value]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table FillNull(JsonNode? table, JsonNode? value) =>
+        ReturnType.Table("fill_null", InvokeBuiltin("fill_null", 2, [table, value]));
 
     /// <summary>Keep the elements of a list, or the rows of a table, for which the function returns true.</summary>
     /// <remarks>
@@ -3489,9 +3608,10 @@ public sealed partial class Session
     /// <param name="matrix">Required.</param>
     /// <param name="clusters">Required.</param>
     /// <param name="opts">Optional.</param>
-    /// <returns>The value (List[Record] (gene, cluster, p_value, p_adj, avg_log2fc, pct_1, pct_2)), in the wire format.</returns>
-    public JsonNode? FindAllMarkers(JsonNode? matrix, JsonNode? clusters, JsonNode? opts = null) =>
-        InvokeBuiltin("find_all_markers", 2, [matrix, clusters, opts]);
+    /// <returns>Returns the BioLang List (List[Record] (gene, cluster, p_value, p_adj, avg_log2fc, pct_1, pct_2)) as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray FindAllMarkers(JsonNode? matrix, JsonNode? clusters, JsonNode? opts = null) =>
+        ReturnType.List("find_all_markers", InvokeBuiltin("find_all_markers", 2, [matrix, clusters, opts]));
 
     /// <summary>Calls the BioLang builtin find_index.</summary>
     /// <remarks>
@@ -3499,9 +3619,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="list">Required.</param>
     /// <param name="fn">Required.</param>
-    /// <returns>The value (Int (-1 if not found)), in the wire format.</returns>
-    public JsonNode? FindIndex(JsonNode? list, JsonNode? fn) =>
-        InvokeBuiltin("find_index", 2, [list, fn]);
+    /// <returns>Returns the BioLang Int (Int (-1 if not found)) as <c>long</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public long FindIndex(JsonNode? list, JsonNode? fn) =>
+        ReturnType.Int("find_index", InvokeBuiltin("find_index", 2, [list, fn]));
 
     /// <summary>Every position where a pattern occurs in a sequence, counted from 0.</summary>
     /// <remarks>
@@ -3509,9 +3630,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="seq">Required.</param>
     /// <param name="pattern">Required.</param>
-    /// <returns>The value (List[Int]), in the wire format.</returns>
-    public JsonNode? FindMotif(JsonNode? seq, JsonNode? pattern) =>
-        InvokeBuiltin("find_motif", 2, [seq, pattern]);
+    /// <returns>Returns the BioLang List (List[Int]) as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray FindMotif(JsonNode? seq, JsonNode? pattern) =>
+        ReturnType.List("find_motif", InvokeBuiltin("find_motif", 2, [seq, pattern]));
 
     /// <summary>Calls the BioLang builtin find_orfs.</summary>
     /// <remarks>
@@ -3555,9 +3677,10 @@ public sealed partial class Session
     /// <param name="c">Required.</param>
     /// <param name="d">Required.</param>
     /// <param name="arg5">Optional.</param>
-    /// <returns>The value (Record{p_value,odds_ratio,confidence_interval}), in the wire format.</returns>
-    public JsonNode? FisherExact(JsonNode? a, JsonNode? b, JsonNode? c, JsonNode? d, JsonNode? arg5 = null) =>
-        InvokeBuiltin("fisher_exact", 4, [a, b, c, d, arg5]);
+    /// <returns>Returns the BioLang Record (Record{p_value,odds_ratio,confidence_interval}) as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject FisherExact(JsonNode? a, JsonNode? b, JsonNode? c, JsonNode? d, JsonNode? arg5 = null) =>
+        ReturnType.Record("fisher_exact", InvokeBuiltin("fisher_exact", 4, [a, b, c, d, arg5]));
 
     /// <summary>fit_distribution(x, name): maximum-likelihood fit of normal, lognormal, exponential, gamma, weibull or poisson, with log-likelihood, AIC and BIC for comparing candidates.</summary>
     /// <remarks>
@@ -3576,9 +3699,10 @@ public sealed partial class Session
     /// <param name="doses">Required.</param>
     /// <param name="responses">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? FitDoseResponse(JsonNode? doses, JsonNode? responses, JsonNode? options = null) =>
-        InvokeBuiltin("fit_dose_response", 2, [doses, responses, options]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject FitDoseResponse(JsonNode? doses, JsonNode? responses, JsonNode? options = null) =>
+        ReturnType.Record("fit_dose_response", InvokeBuiltin("fit_dose_response", 2, [doses, responses, options]));
 
     /// <summary>Calls the BioLang builtin fit_ic50.</summary>
     /// <remarks>
@@ -3625,27 +3749,30 @@ public sealed partial class Session
     /// <para>BioLang: <c>flatten(list) → List</c></para>
     /// </remarks>
     /// <param name="list">Required.</param>
-    /// <returns>The value (List), in the wire format.</returns>
-    public JsonNode? Flatten(JsonNode? list) =>
-        InvokeBuiltin("flatten", 1, [list]);
+    /// <returns>Returns the BioLang List as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray Flatten(JsonNode? list) =>
+        ReturnType.List("flatten", InvokeBuiltin("flatten", 1, [list]));
 
     /// <summary>Calls the BioLang builtin float.</summary>
     /// <remarks>
     /// <para>BioLang: <c>float(value) → Float</c></para>
     /// </remarks>
     /// <param name="value">Required.</param>
-    /// <returns>The value (Float), in the wire format.</returns>
-    public JsonNode? Float(JsonNode? value) =>
-        InvokeBuiltin("float", 1, [value]);
+    /// <returns>Returns the BioLang Float as <c>double</c>; an Int result is widened.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public double Float(JsonNode? value) =>
+        ReturnType.Float("float", InvokeBuiltin("float", 1, [value]));
 
     /// <summary>Calls the BioLang builtin floor.</summary>
     /// <remarks>
     /// <para>BioLang: <c>floor(n) → Int</c></para>
     /// </remarks>
     /// <param name="n">Required.</param>
-    /// <returns>The value (Int), in the wire format.</returns>
-    public JsonNode? Floor(JsonNode? n) =>
-        InvokeBuiltin("floor", 1, [n]);
+    /// <returns>Returns the BioLang Int as <c>long</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public long Floor(JsonNode? n) =>
+        ReturnType.Int("floor", InvokeBuiltin("floor", 1, [n]));
 
     /// <summary>Calls the BioLang builtin forest_plot.</summary>
     /// <remarks>
@@ -3663,9 +3790,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="template">Required.</param>
     /// <param name="args">Any number more.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? Format(JsonNode? template, params JsonNode?[]? args) =>
-        InvokeVariadic("format", [template], args);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string Format(JsonNode? template, params JsonNode?[]? args) =>
+        ReturnType.Str("format", InvokeVariadic("format", [template], args));
 
     /// <summary>Calls the BioLang builtin fpkm.</summary>
     /// <remarks>
@@ -3721,18 +3849,20 @@ public sealed partial class Session
     /// <para>BioLang: <c>from_records(records) → Table</c></para>
     /// </remarks>
     /// <param name="records">Required.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? FromRecords(JsonNode? records) =>
-        InvokeBuiltin("from_records", 1, [records]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table FromRecords(JsonNode? records) =>
+        ReturnType.Table("from_records", InvokeBuiltin("from_records", 1, [records]));
 
     /// <summary>The rows as a list of records; another name for to_records.</summary>
     /// <remarks>
     /// <para>BioLang: <c>from_table(table) → List</c></para>
     /// </remarks>
     /// <param name="table">Required.</param>
-    /// <returns>The value (List), in the wire format.</returns>
-    public JsonNode? FromTable(JsonNode? table) =>
-        InvokeBuiltin("from_table", 1, [table]);
+    /// <returns>Returns the BioLang List as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray FromTable(JsonNode? table) =>
+        ReturnType.List("from_table", InvokeBuiltin("from_table", 1, [table]));
 
     /// <summary>Wright's FST between two populations from their allele frequencies at each locus.</summary>
     /// <remarks>
@@ -3740,9 +3870,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="popAFreqs">Required.</param>
     /// <param name="popBFreqs">Required.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? Fst(JsonNode? popAFreqs, JsonNode? popBFreqs) =>
-        InvokeBuiltin("fst", 2, [popAFreqs, popBFreqs]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject Fst(JsonNode? popAFreqs, JsonNode? popBFreqs) =>
+        ReturnType.Record("fst", InvokeBuiltin("fst", 2, [popAFreqs, popBFreqs]));
 
     /// <summary>Calls the BioLang builtin fst_weir_cockerham.</summary>
     /// <remarks>
@@ -3769,9 +3900,10 @@ public sealed partial class Session
     /// <para>BioLang: <c>ftp_list(url) → List[{name, path}]</c></para>
     /// </remarks>
     /// <param name="url">Required.</param>
-    /// <returns>The value (List[{name, path}]), in the wire format.</returns>
-    public JsonNode? FtpList(JsonNode? url) =>
-        InvokeBuiltin("ftp_list", 1, [url]);
+    /// <returns>Returns the BioLang List (List[{name, path}]) as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray FtpList(JsonNode? url) =>
+        ReturnType.List("ftp_list", InvokeBuiltin("ftp_list", 1, [url]));
 
     /// <summary>Calls the BioLang builtin ftp_upload.</summary>
     /// <remarks>
@@ -3857,9 +3989,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="seq">Required.</param>
     /// <param name="options">Optional: a record of options, {ambiguous}.</param>
-    /// <returns>The value (Float), in the wire format.</returns>
-    public JsonNode? GcContent(JsonNode? seq, JsonNode? options = null) =>
-        InvokeBuiltin("gc_content", 1, [seq, options]);
+    /// <returns>Returns the BioLang Float as <c>double</c>; an Int result is widened.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public double GcContent(JsonNode? seq, JsonNode? options = null) =>
+        ReturnType.Float("gc_content", InvokeBuiltin("gc_content", 1, [seq, options]));
 
     /// <summary>Calls the BioLang builtin gc_per_read.</summary>
     /// <remarks>
@@ -3915,18 +4048,20 @@ public sealed partial class Session
     /// <param name="maxOrMin">Required: max | min.</param>
     /// <param name="max">Optional.</param>
     /// <param name="seed">Optional.</param>
-    /// <returns>The value (Int), in the wire format.</returns>
-    public JsonNode? GenInt(JsonNode? maxOrMin, JsonNode? max = null, JsonNode? seed = null) =>
-        InvokeBuiltin("gen_int", 1, [maxOrMin, max, seed]);
+    /// <returns>Returns the BioLang Int as <c>long</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public long GenInt(JsonNode? maxOrMin, JsonNode? max = null, JsonNode? seed = null) =>
+        ReturnType.Int("gen_int", InvokeBuiltin("gen_int", 1, [maxOrMin, max, seed]));
 
     /// <summary>Calls the BioLang builtin gen_str.</summary>
     /// <remarks>
     /// <para>BioLang: <c>gen_str(len?) → Str (random lowercase)</c></para>
     /// </remarks>
     /// <param name="len">Optional.</param>
-    /// <returns>The value (Str (random lowercase)), in the wire format.</returns>
-    public JsonNode? GenStr(JsonNode? len = null) =>
-        InvokeBuiltin("gen_str", 0, [len]);
+    /// <returns>Returns the BioLang Str (Str (random lowercase)) as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string GenStr(JsonNode? len = null) =>
+        ReturnType.Str("gen_str", InvokeBuiltin("gen_str", 0, [len]));
 
     /// <summary>Calls the BioLang builtin gene.</summary>
     /// <remarks>
@@ -3974,9 +4109,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="matrix">Required.</param>
     /// <param name="geneNames">Optional.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? GeneQc(JsonNode? matrix, JsonNode? geneNames = null) =>
-        InvokeBuiltin("gene_qc", 1, [matrix, geneNames]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table GeneQc(JsonNode? matrix, JsonNode? geneNames = null) =>
+        ReturnType.Table("gene_qc", InvokeBuiltin("gene_qc", 1, [matrix, geneNames]));
 
     /// <summary>Calls the BioLang builtin genome.</summary>
     /// <remarks>
@@ -4089,9 +4225,10 @@ public sealed partial class Session
     /// <para>BioLang: <c>glimpse(table) → Str</c></para>
     /// </remarks>
     /// <param name="table">Required.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? Glimpse(JsonNode? table) =>
-        InvokeBuiltin("glimpse", 1, [table]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string Glimpse(JsonNode? table) =>
+        ReturnType.Str("glimpse", InvokeBuiltin("glimpse", 1, [table]));
 
     /// <summary>Generalised linear model from a formula such as "y ~ x1 + x2". family is binomial (default, logistic regression), gaussian, poisson, quasipoisson or negative_binomial. Text columns and columns declared nominal are categories, compared with the first unless {reference: {col: level}} names another. For rates pass {family: "poisson", exposure: "person_years"}. Logistic models report odds ratios and count models rate ratios, with Wald intervals.</summary>
     /// <remarks>
@@ -4100,9 +4237,10 @@ public sealed partial class Session
     /// <param name="formula">Required.</param>
     /// <param name="table">Required.</param>
     /// <param name="familyOrOptions">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? Glm(JsonNode? formula, JsonNode? table, JsonNode? familyOrOptions = null) =>
-        InvokeBuiltin("glm", 2, [formula, table, familyOrOptions]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject Glm(JsonNode? formula, JsonNode? table, JsonNode? familyOrOptions = null) =>
+        ReturnType.Record("glm", InvokeBuiltin("glm", 2, [formula, table, familyOrOptions]));
 
     /// <summary>Generalised linear mixed model, fitted as lme4's glmer() fits it (Laplace approximation): family binomial (the default; a 0/1 outcome, or cbind(successes, failures), where the failures may be written trials - successes) or poisson, with random terms written as for lmer(). Gives Wald z tests and intervals, odds or rate ratios, the variance components, conditional modes, log-likelihood, AIC and BIC; deviance is lme4's (the deviance residuals' sum of squares).</summary>
     /// <remarks>
@@ -4114,9 +4252,10 @@ public sealed partial class Session
     /// <param name="formula">Required.</param>
     /// <param name="table">Required.</param>
     /// <param name="familyOrOptions">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? Glmer(JsonNode? formula, JsonNode? table, JsonNode? familyOrOptions = null) =>
-        InvokeBuiltin("glmer", 2, [formula, table, familyOrOptions]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject Glmer(JsonNode? formula, JsonNode? table, JsonNode? familyOrOptions = null) =>
+        ReturnType.Record("glmer", InvokeBuiltin("glmer", 2, [formula, table, familyOrOptions]));
 
     /// <summary>Calls the BioLang builtin glob.</summary>
     /// <remarks>
@@ -4126,9 +4265,10 @@ public sealed partial class Session
     /// </code>
     /// </remarks>
     /// <param name="pattern">Required.</param>
-    /// <returns>The value (List[Str]), in the wire format.</returns>
-    public JsonNode? Glob(JsonNode? pattern) =>
-        InvokeBuiltin("glob", 1, [pattern]);
+    /// <returns>Returns the BioLang List (List[Str]) as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray Glob(JsonNode? pattern) =>
+        ReturnType.List("glob", InvokeBuiltin("glob", 1, [pattern]));
 
     /// <summary>Calls the BioLang builtin gnomad_freq.</summary>
     /// <remarks>
@@ -4233,9 +4373,10 @@ public sealed partial class Session
     /// </code>
     /// </remarks>
     /// <param name="id">Required.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? GoTerm(JsonNode? id) =>
-        InvokeBuiltin("go_term", 1, [id]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject GoTerm(JsonNode? id) =>
+        ReturnType.Record("go_term", InvokeBuiltin("go_term", 1, [id]));
 
     /// <summary>Calls the BioLang builtin graph.</summary>
     /// <remarks>
@@ -4253,9 +4394,10 @@ public sealed partial class Session
     /// <param name="input">Required.</param>
     /// <param name="pattern">Required.</param>
     /// <param name="flags">Optional.</param>
-    /// <returns>The value (List), in the wire format.</returns>
-    public JsonNode? Grep(JsonNode? input, JsonNode? pattern, JsonNode? flags = null) =>
-        InvokeBuiltin("grep", 2, [input, pattern, flags]);
+    /// <returns>Returns the BioLang List as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray Grep(JsonNode? input, JsonNode? pattern, JsonNode? flags = null) =>
+        ReturnType.List("grep", InvokeBuiltin("grep", 2, [input, pattern, flags]));
 
     /// <summary>Calls the BioLang builtin grep_count.</summary>
     /// <remarks>
@@ -4263,9 +4405,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="input">Required.</param>
     /// <param name="pattern">Required.</param>
-    /// <returns>The value (Int), in the wire format.</returns>
-    public JsonNode? GrepCount(JsonNode? input, JsonNode? pattern) =>
-        InvokeBuiltin("grep_count", 2, [input, pattern]);
+    /// <returns>Returns the BioLang Int as <c>long</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public long GrepCount(JsonNode? input, JsonNode? pattern) =>
+        ReturnType.Int("grep_count", InvokeBuiltin("grep_count", 2, [input, pattern]));
 
     /// <summary>Calls the BioLang builtin group_apply.</summary>
     /// <remarks>
@@ -4295,9 +4438,10 @@ public sealed partial class Session
     /// <param name="groups">Required.</param>
     /// <param name="col">Required.</param>
     /// <param name="stat">Required.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? GroupStats(JsonNode? groups, JsonNode? col, JsonNode? stat) =>
-        InvokeBuiltin("group_stats", 3, [groups, col, stat]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table GroupStats(JsonNode? groups, JsonNode? col, JsonNode? stat) =>
+        ReturnType.Table("group_stats", InvokeBuiltin("group_stats", 3, [groups, col, stat]));
 
     /// <summary>Dodged group counts with optional small-multiple facets.</summary>
     /// <remarks>
@@ -4306,9 +4450,10 @@ public sealed partial class Session
     /// <param name="categories">Required.</param>
     /// <param name="groups">Required.</param>
     /// <param name="options">Optional: a record of options, {facets,...}.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? GroupedBarPlot(JsonNode? categories, JsonNode? groups, JsonNode? options = null) =>
-        InvokeBuiltin("grouped_bar_plot", 2, [categories, groups, options]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string GroupedBarPlot(JsonNode? categories, JsonNode? groups, JsonNode? options = null) =>
+        ReturnType.Str("grouped_bar_plot", InvokeBuiltin("grouped_bar_plot", 2, [categories, groups, options]));
 
     /// <summary>Dodged grouped boxplots with Tukey whiskers, outliers, and a legend.</summary>
     /// <remarks>
@@ -4318,9 +4463,10 @@ public sealed partial class Session
     /// <param name="categories">Required.</param>
     /// <param name="groups">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? GroupedBoxplotPlot(JsonNode? values, JsonNode? categories, JsonNode? groups, JsonNode? options = null) =>
-        InvokeBuiltin("grouped_boxplot_plot", 3, [values, categories, groups, options]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string GroupedBoxplotPlot(JsonNode? values, JsonNode? categories, JsonNode? groups, JsonNode? options = null) =>
+        ReturnType.Str("grouped_boxplot_plot", InvokeBuiltin("grouped_boxplot_plot", 3, [values, categories, groups, options]));
 
     /// <summary>Overlaid density curves with grouped fill and an explicit missing-value legend level.</summary>
     /// <remarks>
@@ -4329,9 +4475,10 @@ public sealed partial class Session
     /// <param name="values">Required.</param>
     /// <param name="groups">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? GroupedDensityPlot(JsonNode? values, JsonNode? groups, JsonNode? options = null) =>
-        InvokeBuiltin("grouped_density_plot", 2, [values, groups, options]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string GroupedDensityPlot(JsonNode? values, JsonNode? groups, JsonNode? options = null) =>
+        ReturnType.Str("grouped_density_plot", InvokeBuiltin("grouped_density_plot", 2, [values, groups, options]));
 
     /// <summary>Calls the BioLang builtin gsea.</summary>
     /// <remarks>
@@ -4340,9 +4487,10 @@ public sealed partial class Session
     /// <param name="ranked">Required.</param>
     /// <param name="sets">Required.</param>
     /// <param name="arg3">Optional.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? Gsea(JsonNode? ranked, JsonNode? sets, JsonNode? arg3 = null) =>
-        InvokeBuiltin("gsea", 2, [ranked, sets, arg3]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table Gsea(JsonNode? ranked, JsonNode? sets, JsonNode? arg3 = null) =>
+        ReturnType.Table("gsea", InvokeBuiltin("gsea", 2, [ranked, sets, arg3]));
 
     /// <summary>Calls the BioLang builtin gsea_score.</summary>
     /// <remarks>
@@ -4435,9 +4583,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="s1">Required.</param>
     /// <param name="s2">Required.</param>
-    /// <returns>The value (Int), in the wire format.</returns>
-    public JsonNode? HammingDistance(JsonNode? s1, JsonNode? s2) =>
-        InvokeBuiltin("hamming_distance", 2, [s1, s2]);
+    /// <returns>Returns the BioLang Int as <c>long</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public long HammingDistance(JsonNode? s1, JsonNode? s2) =>
+        ReturnType.Int("hamming_distance", InvokeBuiltin("hamming_distance", 2, [s1, s2]));
 
     /// <summary>Chi-square test that genotype counts are in Hardy-Weinberg equilibrium, with the expected counts.</summary>
     /// <remarks>
@@ -4446,9 +4595,10 @@ public sealed partial class Session
     /// <param name="aaCount">Required.</param>
     /// <param name="abCount">Required.</param>
     /// <param name="bbCount">Required.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? HardyWeinberg(JsonNode? aaCount, JsonNode? abCount, JsonNode? bbCount) =>
-        InvokeBuiltin("hardy_weinberg", 3, [aaCount, abCount, bbCount]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject HardyWeinberg(JsonNode? aaCount, JsonNode? abCount, JsonNode? bbCount) =>
+        ReturnType.Record("hardy_weinberg", InvokeBuiltin("hardy_weinberg", 3, [aaCount, abCount, bbCount]));
 
     /// <summary>harmonic_mean(x): reciprocal of the mean reciprocal, for rates. Values must be positive.</summary>
     /// <remarks>
@@ -4487,9 +4637,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="map">Required.</param>
     /// <param name="key">Required.</param>
-    /// <returns>The value (Bool), in the wire format.</returns>
-    public JsonNode? HasKey(JsonNode? map, JsonNode? key) =>
-        InvokeBuiltin("has_key", 2, [map, key]);
+    /// <returns>Returns the BioLang Bool as <c>bool</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public bool HasKey(JsonNode? map, JsonNode? key) =>
+        ReturnType.Bool("has_key", InvokeBuiltin("has_key", 2, [map, key]));
 
     /// <summary>Calls the BioLang builtin has_node.</summary>
     /// <remarks>
@@ -4566,9 +4717,10 @@ public sealed partial class Session
     /// <param name="matrix">Required.</param>
     /// <param name="n">Optional.</param>
     /// <param name="arg3">Optional.</param>
-    /// <returns>The value (List[Int] (dispersion-ranked columns)), in the wire format.</returns>
-    public JsonNode? HighlyVariableGenes(JsonNode? matrix, JsonNode? n = null, JsonNode? arg3 = null) =>
-        InvokeBuiltin("highly_variable_genes", 1, [matrix, n, arg3]);
+    /// <returns>Returns the BioLang List (List[Int] (dispersion-ranked columns)) as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray HighlyVariableGenes(JsonNode? matrix, JsonNode? n = null, JsonNode? arg3 = null) =>
+        ReturnType.List("highly_variable_genes", InvokeBuiltin("highly_variable_genes", 1, [matrix, n, arg3]));
 
     /// <summary>Calls the BioLang builtin hist.</summary>
     /// <remarks>
@@ -4579,9 +4731,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="list">Required.</param>
     /// <param name="bins">Optional.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? Hist(JsonNode? list, JsonNode? bins = null) =>
-        InvokeBuiltin("hist", 1, [list, bins]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string Hist(JsonNode? list, JsonNode? bins = null) =>
+        ReturnType.Str("hist", InvokeBuiltin("hist", 1, [list, bins]));
 
     /// <summary>Histogram of a list of numbers, returned as SVG text.</summary>
     /// <remarks>
@@ -4589,9 +4742,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="list">Required.</param>
     /// <param name="opts">Optional.</param>
-    /// <returns>The value (Str (SVG)), in the wire format.</returns>
-    public JsonNode? Histogram(JsonNode? list, JsonNode? opts = null) =>
-        InvokeBuiltin("histogram", 1, [list, opts]);
+    /// <returns>Returns the BioLang Str (Str (SVG)) as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string Histogram(JsonNode? list, JsonNode? opts = null) =>
+        ReturnType.Str("histogram", InvokeBuiltin("histogram", 1, [list, opts]));
 
     /// <summary>Calls the BioLang builtin histogram_data.</summary>
     /// <remarks>
@@ -4609,9 +4763,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="data">Required.</param>
     /// <param name="key">Required.</param>
-    /// <returns>The value (Str (hex)), in the wire format.</returns>
-    public JsonNode? HmacSha256(JsonNode? data, JsonNode? key) =>
-        InvokeBuiltin("hmac_sha256", 2, [data, key]);
+    /// <returns>Returns the BioLang Str (Str (hex)) as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string HmacSha256(JsonNode? data, JsonNode? key) =>
+        ReturnType.Str("hmac_sha256", InvokeBuiltin("hmac_sha256", 2, [data, key]));
 
     /// <summary>Calls the BioLang builtin hmm_baum_welch.</summary>
     /// <remarks>
@@ -4818,9 +4973,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="a">Required.</param>
     /// <param name="b">Required.</param>
-    /// <returns>The value (Int), in the wire format.</returns>
-    public JsonNode? Idiv(JsonNode? a, JsonNode? b) =>
-        InvokeBuiltin("idiv", 2, [a, b]);
+    /// <returns>Returns the BioLang Int as <c>long</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public long Idiv(JsonNode? a, JsonNode? b) =>
+        ReturnType.Int("idiv", InvokeBuiltin("idiv", 2, [a, b]));
 
     /// <summary>Calls the BioLang builtin impute_minvalue.</summary>
     /// <remarks>
@@ -4840,9 +4996,10 @@ public sealed partial class Session
     /// <param name="personTime">Required.</param>
     /// <param name="multiplier">Optional.</param>
     /// <param name="confLevel">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? IncidenceRate(JsonNode? events, JsonNode? personTime, JsonNode? multiplier = null, JsonNode? confLevel = null) =>
-        InvokeBuiltin("incidence_rate", 2, [events, personTime, multiplier, confLevel]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject IncidenceRate(JsonNode? events, JsonNode? personTime, JsonNode? multiplier = null, JsonNode? confLevel = null) =>
+        ReturnType.Record("incidence_rate", InvokeBuiltin("incidence_rate", 2, [events, personTime, multiplier, confLevel]));
 
     /// <summary>Calls the BioLang builtin index_file.</summary>
     /// <remarks>
@@ -4860,9 +5017,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="str">Required.</param>
     /// <param name="sub">Required.</param>
-    /// <returns>The value (Int (-1 if not found)), in the wire format.</returns>
-    public JsonNode? IndexOf(JsonNode? str, JsonNode? sub) =>
-        InvokeBuiltin("index_of", 2, [str, sub]);
+    /// <returns>Returns the BioLang Int (Int (-1 if not found)) as <c>long</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public long IndexOf(JsonNode? str, JsonNode? sub) =>
+        ReturnType.Int("index_of", InvokeBuiltin("index_of", 2, [str, sub]));
 
     /// <summary>Rows whose key appears in both tables, with the columns of both.</summary>
     /// <remarks>
@@ -4871,9 +5029,10 @@ public sealed partial class Session
     /// <param name="left">Required.</param>
     /// <param name="right">Required.</param>
     /// <param name="key">Required.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? InnerJoin(JsonNode? left, JsonNode? right, JsonNode? key) =>
-        InvokeBuiltin("inner_join", 3, [left, right, key]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table InnerJoin(JsonNode? left, JsonNode? right, JsonNode? key) =>
+        ReturnType.Table("inner_join", InvokeBuiltin("inner_join", 3, [left, right, key]));
 
     /// <summary>Calls the BioLang builtin insert_size.</summary>
     /// <remarks>
@@ -4909,9 +5068,10 @@ public sealed partial class Session
     /// <para>BioLang: <c>int(value) → Int</c></para>
     /// </remarks>
     /// <param name="value">Required.</param>
-    /// <returns>The value (Int), in the wire format.</returns>
-    public JsonNode? Int(JsonNode? value) =>
-        InvokeBuiltin("int", 1, [value]);
+    /// <returns>Returns the BioLang Int as <c>long</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public long Int(JsonNode? value) =>
+        ReturnType.Int("int", InvokeBuiltin("int", 1, [value]));
 
     /// <summary>Calls the BioLang builtin interop_status.</summary>
     /// <remarks>
@@ -4968,9 +5128,10 @@ public sealed partial class Session
     /// <para>BioLang: <c>interval_tree(table) → Record (sorted intervals per chrom)</c></para>
     /// </remarks>
     /// <param name="table">Required.</param>
-    /// <returns>The value (Record (sorted intervals per chrom)), in the wire format.</returns>
-    public JsonNode? IntervalTree(JsonNode? table) =>
-        InvokeBuiltin("interval_tree", 1, [table]);
+    /// <returns>Returns the BioLang Record (Record (sorted intervals per chrom)) as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject IntervalTree(JsonNode? table) =>
+        ReturnType.Record("interval_tree", InvokeBuiltin("interval_tree", 1, [table]));
 
     /// <summary>Calls the BioLang builtin into.</summary>
     /// <remarks>
@@ -5014,9 +5175,10 @@ public sealed partial class Session
     /// <para>BioLang: <c>is_bool(value) → Bool</c></para>
     /// </remarks>
     /// <param name="value">Required.</param>
-    /// <returns>The value (Bool), in the wire format.</returns>
-    public JsonNode? IsBool(JsonNode? value) =>
-        InvokeBuiltin("is_bool", 1, [value]);
+    /// <returns>Returns the BioLang Bool as <c>bool</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public bool IsBool(JsonNode? value) =>
+        ReturnType.Bool("is_bool", InvokeBuiltin("is_bool", 1, [value]));
 
     /// <summary>Calls the BioLang builtin is_db.</summary>
     /// <remarks>
@@ -5032,72 +5194,80 @@ public sealed partial class Session
     /// <para>BioLang: <c>is_dir(path) → Bool</c></para>
     /// </remarks>
     /// <param name="path">Required.</param>
-    /// <returns>The value (Bool), in the wire format.</returns>
-    public JsonNode? IsDir(JsonNode? path) =>
-        InvokeBuiltin("is_dir", 1, [path]);
+    /// <returns>Returns the BioLang Bool as <c>bool</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public bool IsDir(JsonNode? path) =>
+        ReturnType.Bool("is_dir", InvokeBuiltin("is_dir", 1, [path]));
 
     /// <summary>Calls the BioLang builtin is_dna.</summary>
     /// <remarks>
     /// <para>BioLang: <c>is_dna(value) → Bool</c></para>
     /// </remarks>
     /// <param name="value">Required.</param>
-    /// <returns>The value (Bool), in the wire format.</returns>
-    public JsonNode? IsDna(JsonNode? value) =>
-        InvokeBuiltin("is_dna", 1, [value]);
+    /// <returns>Returns the BioLang Bool as <c>bool</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public bool IsDna(JsonNode? value) =>
+        ReturnType.Bool("is_dna", InvokeBuiltin("is_dna", 1, [value]));
 
     /// <summary>Calls the BioLang builtin is_enum.</summary>
     /// <remarks>
     /// <para>BioLang: <c>is_enum(value) → Bool</c></para>
     /// </remarks>
     /// <param name="value">Required.</param>
-    /// <returns>The value (Bool), in the wire format.</returns>
-    public JsonNode? IsEnum(JsonNode? value) =>
-        InvokeBuiltin("is_enum", 1, [value]);
+    /// <returns>Returns the BioLang Bool as <c>bool</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public bool IsEnum(JsonNode? value) =>
+        ReturnType.Bool("is_enum", InvokeBuiltin("is_enum", 1, [value]));
 
     /// <summary>Calls the BioLang builtin is_file.</summary>
     /// <remarks>
     /// <para>BioLang: <c>is_file(path) → Bool</c></para>
     /// </remarks>
     /// <param name="path">Required.</param>
-    /// <returns>The value (Bool), in the wire format.</returns>
-    public JsonNode? IsFile(JsonNode? path) =>
-        InvokeBuiltin("is_file", 1, [path]);
+    /// <returns>Returns the BioLang Bool as <c>bool</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public bool IsFile(JsonNode? path) =>
+        ReturnType.Bool("is_file", InvokeBuiltin("is_file", 1, [path]));
 
     /// <summary>Calls the BioLang builtin is_finite.</summary>
     /// <remarks>
     /// <para>BioLang: <c>is_finite(n) → Bool</c></para>
     /// </remarks>
     /// <param name="n">Required.</param>
-    /// <returns>The value (Bool), in the wire format.</returns>
-    public JsonNode? IsFinite(JsonNode? n) =>
-        InvokeBuiltin("is_finite", 1, [n]);
+    /// <returns>Returns the BioLang Bool as <c>bool</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public bool IsFinite(JsonNode? n) =>
+        ReturnType.Bool("is_finite", InvokeBuiltin("is_finite", 1, [n]));
 
     /// <summary>Calls the BioLang builtin is_float.</summary>
     /// <remarks>
     /// <para>BioLang: <c>is_float(value) → Bool</c></para>
     /// </remarks>
     /// <param name="value">Required.</param>
-    /// <returns>The value (Bool), in the wire format.</returns>
-    public JsonNode? IsFloat(JsonNode? value) =>
-        InvokeBuiltin("is_float", 1, [value]);
+    /// <returns>Returns the BioLang Bool as <c>bool</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public bool IsFloat(JsonNode? value) =>
+        ReturnType.Bool("is_float", InvokeBuiltin("is_float", 1, [value]));
 
     /// <summary>Calls the BioLang builtin is_function.</summary>
     /// <remarks>
     /// <para>BioLang: <c>is_function(value) → Bool</c></para>
     /// </remarks>
     /// <param name="value">Required.</param>
-    /// <returns>The value (Bool), in the wire format.</returns>
-    public JsonNode? IsFunction(JsonNode? value) =>
-        InvokeBuiltin("is_function", 1, [value]);
+    /// <returns>Returns the BioLang Bool as <c>bool</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public bool IsFunction(JsonNode? value) =>
+        ReturnType.Bool("is_function", InvokeBuiltin("is_function", 1, [value]));
 
     /// <summary>Calls the BioLang builtin is_future.</summary>
     /// <remarks>
     /// <para>BioLang: <c>is_future(value) → Bool</c></para>
     /// </remarks>
     /// <param name="value">Required.</param>
-    /// <returns>The value (Bool), in the wire format.</returns>
-    public JsonNode? IsFuture(JsonNode? value) =>
-        InvokeBuiltin("is_future", 1, [value]);
+    /// <returns>Returns the BioLang Bool as <c>bool</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public bool IsFuture(JsonNode? value) =>
+        ReturnType.Bool("is_future", InvokeBuiltin("is_future", 1, [value]));
 
     /// <summary>Calls the BioLang builtin is_gene.</summary>
     /// <remarks>
@@ -5158,54 +5328,60 @@ public sealed partial class Session
     /// <para>BioLang: <c>is_int(value) → Bool</c></para>
     /// </remarks>
     /// <param name="value">Required.</param>
-    /// <returns>The value (Bool), in the wire format.</returns>
-    public JsonNode? IsInt(JsonNode? value) =>
-        InvokeBuiltin("is_int", 1, [value]);
+    /// <returns>Returns the BioLang Bool as <c>bool</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public bool IsInt(JsonNode? value) =>
+        ReturnType.Bool("is_int", InvokeBuiltin("is_int", 1, [value]));
 
     /// <summary>Calls the BioLang builtin is_interval.</summary>
     /// <remarks>
     /// <para>BioLang: <c>is_interval(value) → Bool</c></para>
     /// </remarks>
     /// <param name="value">Required.</param>
-    /// <returns>The value (Bool), in the wire format.</returns>
-    public JsonNode? IsInterval(JsonNode? value) =>
-        InvokeBuiltin("is_interval", 1, [value]);
+    /// <returns>Returns the BioLang Bool as <c>bool</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public bool IsInterval(JsonNode? value) =>
+        ReturnType.Bool("is_interval", InvokeBuiltin("is_interval", 1, [value]));
 
     /// <summary>Calls the BioLang builtin is_kmer.</summary>
     /// <remarks>
     /// <para>BioLang: <c>is_kmer(value) → Bool</c></para>
     /// </remarks>
     /// <param name="value">Required.</param>
-    /// <returns>The value (Bool), in the wire format.</returns>
-    public JsonNode? IsKmer(JsonNode? value) =>
-        InvokeBuiltin("is_kmer", 1, [value]);
+    /// <returns>Returns the BioLang Bool as <c>bool</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public bool IsKmer(JsonNode? value) =>
+        ReturnType.Bool("is_kmer", InvokeBuiltin("is_kmer", 1, [value]));
 
     /// <summary>Calls the BioLang builtin is_list.</summary>
     /// <remarks>
     /// <para>BioLang: <c>is_list(value) → Bool</c></para>
     /// </remarks>
     /// <param name="value">Required.</param>
-    /// <returns>The value (Bool), in the wire format.</returns>
-    public JsonNode? IsList(JsonNode? value) =>
-        InvokeBuiltin("is_list", 1, [value]);
+    /// <returns>Returns the BioLang Bool as <c>bool</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public bool IsList(JsonNode? value) =>
+        ReturnType.Bool("is_list", InvokeBuiltin("is_list", 1, [value]));
 
     /// <summary>Calls the BioLang builtin is_map.</summary>
     /// <remarks>
     /// <para>BioLang: <c>is_map(value) → Bool</c></para>
     /// </remarks>
     /// <param name="value">Required.</param>
-    /// <returns>The value (Bool), in the wire format.</returns>
-    public JsonNode? IsMap(JsonNode? value) =>
-        InvokeBuiltin("is_map", 1, [value]);
+    /// <returns>Returns the BioLang Bool as <c>bool</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public bool IsMap(JsonNode? value) =>
+        ReturnType.Bool("is_map", InvokeBuiltin("is_map", 1, [value]));
 
     /// <summary>Calls the BioLang builtin is_matrix.</summary>
     /// <remarks>
     /// <para>BioLang: <c>is_matrix(value) → Bool</c></para>
     /// </remarks>
     /// <param name="value">Required.</param>
-    /// <returns>The value (Bool), in the wire format.</returns>
-    public JsonNode? IsMatrix(JsonNode? value) =>
-        InvokeBuiltin("is_matrix", 1, [value]);
+    /// <returns>Returns the BioLang Bool as <c>bool</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public bool IsMatrix(JsonNode? value) =>
+        ReturnType.Bool("is_matrix", InvokeBuiltin("is_matrix", 1, [value]));
 
     /// <summary>Calls the BioLang builtin is_multiallelic.</summary>
     /// <remarks>
@@ -5221,36 +5397,40 @@ public sealed partial class Session
     /// <para>BioLang: <c>is_nan(n) → Bool</c></para>
     /// </remarks>
     /// <param name="n">Required.</param>
-    /// <returns>The value (Bool), in the wire format.</returns>
-    public JsonNode? IsNan(JsonNode? n) =>
-        InvokeBuiltin("is_nan", 1, [n]);
+    /// <returns>Returns the BioLang Bool as <c>bool</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public bool IsNan(JsonNode? n) =>
+        ReturnType.Bool("is_nan", InvokeBuiltin("is_nan", 1, [n]));
 
     /// <summary>Calls the BioLang builtin is_nil.</summary>
     /// <remarks>
     /// <para>BioLang: <c>is_nil(value) → Bool</c></para>
     /// </remarks>
     /// <param name="value">Required.</param>
-    /// <returns>The value (Bool), in the wire format.</returns>
-    public JsonNode? IsNil(JsonNode? value) =>
-        InvokeBuiltin("is_nil", 1, [value]);
+    /// <returns>Returns the BioLang Bool as <c>bool</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public bool IsNil(JsonNode? value) =>
+        ReturnType.Bool("is_nil", InvokeBuiltin("is_nil", 1, [value]));
 
     /// <summary>Calls the BioLang builtin is_num.</summary>
     /// <remarks>
     /// <para>BioLang: <c>is_num(value) → Bool</c></para>
     /// </remarks>
     /// <param name="value">Required.</param>
-    /// <returns>The value (Bool), in the wire format.</returns>
-    public JsonNode? IsNum(JsonNode? value) =>
-        InvokeBuiltin("is_num", 1, [value]);
+    /// <returns>Returns the BioLang Bool as <c>bool</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public bool IsNum(JsonNode? value) =>
+        ReturnType.Bool("is_num", InvokeBuiltin("is_num", 1, [value]));
 
     /// <summary>Calls the BioLang builtin is_protein.</summary>
     /// <remarks>
     /// <para>BioLang: <c>is_protein(value) → Bool</c></para>
     /// </remarks>
     /// <param name="value">Required.</param>
-    /// <returns>The value (Bool), in the wire format.</returns>
-    public JsonNode? IsProtein(JsonNode? value) =>
-        InvokeBuiltin("is_protein", 1, [value]);
+    /// <returns>Returns the BioLang Bool as <c>bool</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public bool IsProtein(JsonNode? value) =>
+        ReturnType.Bool("is_protein", InvokeBuiltin("is_protein", 1, [value]));
 
     /// <summary>Calls the BioLang builtin is_quality.</summary>
     /// <remarks>
@@ -5266,45 +5446,50 @@ public sealed partial class Session
     /// <para>BioLang: <c>is_range(value) → Bool</c></para>
     /// </remarks>
     /// <param name="value">Required.</param>
-    /// <returns>The value (Bool), in the wire format.</returns>
-    public JsonNode? IsRange(JsonNode? value) =>
-        InvokeBuiltin("is_range", 1, [value]);
+    /// <returns>Returns the BioLang Bool as <c>bool</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public bool IsRange(JsonNode? value) =>
+        ReturnType.Bool("is_range", InvokeBuiltin("is_range", 1, [value]));
 
     /// <summary>Calls the BioLang builtin is_record.</summary>
     /// <remarks>
     /// <para>BioLang: <c>is_record(value) → Bool</c></para>
     /// </remarks>
     /// <param name="value">Required.</param>
-    /// <returns>The value (Bool), in the wire format.</returns>
-    public JsonNode? IsRecord(JsonNode? value) =>
-        InvokeBuiltin("is_record", 1, [value]);
+    /// <returns>Returns the BioLang Bool as <c>bool</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public bool IsRecord(JsonNode? value) =>
+        ReturnType.Bool("is_record", InvokeBuiltin("is_record", 1, [value]));
 
     /// <summary>Calls the BioLang builtin is_regex.</summary>
     /// <remarks>
     /// <para>BioLang: <c>is_regex(value) → Bool</c></para>
     /// </remarks>
     /// <param name="value">Required.</param>
-    /// <returns>The value (Bool), in the wire format.</returns>
-    public JsonNode? IsRegex(JsonNode? value) =>
-        InvokeBuiltin("is_regex", 1, [value]);
+    /// <returns>Returns the BioLang Bool as <c>bool</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public bool IsRegex(JsonNode? value) =>
+        ReturnType.Bool("is_regex", InvokeBuiltin("is_regex", 1, [value]));
 
     /// <summary>Calls the BioLang builtin is_rna.</summary>
     /// <remarks>
     /// <para>BioLang: <c>is_rna(value) → Bool</c></para>
     /// </remarks>
     /// <param name="value">Required.</param>
-    /// <returns>The value (Bool), in the wire format.</returns>
-    public JsonNode? IsRna(JsonNode? value) =>
-        InvokeBuiltin("is_rna", 1, [value]);
+    /// <returns>Returns the BioLang Bool as <c>bool</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public bool IsRna(JsonNode? value) =>
+        ReturnType.Bool("is_rna", InvokeBuiltin("is_rna", 1, [value]));
 
     /// <summary>Calls the BioLang builtin is_set.</summary>
     /// <remarks>
     /// <para>BioLang: <c>is_set(value) → Bool</c></para>
     /// </remarks>
     /// <param name="value">Required.</param>
-    /// <returns>The value (Bool), in the wire format.</returns>
-    public JsonNode? IsSet(JsonNode? value) =>
-        InvokeBuiltin("is_set", 1, [value]);
+    /// <returns>Returns the BioLang Bool as <c>bool</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public bool IsSet(JsonNode? value) =>
+        ReturnType.Bool("is_set", InvokeBuiltin("is_set", 1, [value]));
 
     /// <summary>Calls the BioLang builtin is_snp.</summary>
     /// <remarks>
@@ -5320,27 +5505,30 @@ public sealed partial class Session
     /// <para>BioLang: <c>is_sparse(value) → Bool</c></para>
     /// </remarks>
     /// <param name="value">Required.</param>
-    /// <returns>The value (Bool), in the wire format.</returns>
-    public JsonNode? IsSparse(JsonNode? value) =>
-        InvokeBuiltin("is_sparse", 1, [value]);
+    /// <returns>Returns the BioLang Bool as <c>bool</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public bool IsSparse(JsonNode? value) =>
+        ReturnType.Bool("is_sparse", InvokeBuiltin("is_sparse", 1, [value]));
 
     /// <summary>Calls the BioLang builtin is_str.</summary>
     /// <remarks>
     /// <para>BioLang: <c>is_str(value) → Bool</c></para>
     /// </remarks>
     /// <param name="value">Required.</param>
-    /// <returns>The value (Bool), in the wire format.</returns>
-    public JsonNode? IsStr(JsonNode? value) =>
-        InvokeBuiltin("is_str", 1, [value]);
+    /// <returns>Returns the BioLang Bool as <c>bool</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public bool IsStr(JsonNode? value) =>
+        ReturnType.Bool("is_str", InvokeBuiltin("is_str", 1, [value]));
 
     /// <summary>Calls the BioLang builtin is_stream.</summary>
     /// <remarks>
     /// <para>BioLang: <c>is_stream(value) → Bool</c></para>
     /// </remarks>
     /// <param name="value">Required.</param>
-    /// <returns>The value (Bool), in the wire format.</returns>
-    public JsonNode? IsStream(JsonNode? value) =>
-        InvokeBuiltin("is_stream", 1, [value]);
+    /// <returns>Returns the BioLang Bool as <c>bool</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public bool IsStream(JsonNode? value) =>
+        ReturnType.Bool("is_stream", InvokeBuiltin("is_stream", 1, [value]));
 
     /// <summary>Calls the BioLang builtin is_subsequence.</summary>
     /// <remarks>
@@ -5358,9 +5546,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="a">Required.</param>
     /// <param name="b">Required.</param>
-    /// <returns>The value (Bool), in the wire format.</returns>
-    public JsonNode? IsSubset(JsonNode? a, JsonNode? b) =>
-        InvokeBuiltin("is_subset", 2, [a, b]);
+    /// <returns>Returns the BioLang Bool as <c>bool</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public bool IsSubset(JsonNode? a, JsonNode? b) =>
+        ReturnType.Bool("is_subset", InvokeBuiltin("is_subset", 2, [a, b]));
 
     /// <summary>Calls the BioLang builtin is_superset.</summary>
     /// <remarks>
@@ -5368,18 +5557,20 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="a">Required.</param>
     /// <param name="b">Required.</param>
-    /// <returns>The value (Bool), in the wire format.</returns>
-    public JsonNode? IsSuperset(JsonNode? a, JsonNode? b) =>
-        InvokeBuiltin("is_superset", 2, [a, b]);
+    /// <returns>Returns the BioLang Bool as <c>bool</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public bool IsSuperset(JsonNode? a, JsonNode? b) =>
+        ReturnType.Bool("is_superset", InvokeBuiltin("is_superset", 2, [a, b]));
 
     /// <summary>Calls the BioLang builtin is_table.</summary>
     /// <remarks>
     /// <para>BioLang: <c>is_table(value) → Bool</c></para>
     /// </remarks>
     /// <param name="value">Required.</param>
-    /// <returns>The value (Bool), in the wire format.</returns>
-    public JsonNode? IsTable(JsonNode? value) =>
-        InvokeBuiltin("is_table", 1, [value]);
+    /// <returns>Returns the BioLang Bool as <c>bool</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public bool IsTable(JsonNode? value) =>
+        ReturnType.Bool("is_table", InvokeBuiltin("is_table", 1, [value]));
 
     /// <summary>Calls the BioLang builtin is_transition.</summary>
     /// <remarks>
@@ -5457,9 +5648,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="list">Required.</param>
     /// <param name="sep">Optional.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? Join(JsonNode? list, JsonNode? sep = null) =>
-        InvokeBuiltin("join", 1, [list, sep]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string Join(JsonNode? list, JsonNode? sep = null) =>
+        ReturnType.Str("join", InvokeBuiltin("join", 1, [list, sep]));
 
     /// <summary>Calls the BioLang builtin json_keys.</summary>
     /// <remarks>
@@ -5535,9 +5727,10 @@ public sealed partial class Session
     /// </code>
     /// </remarks>
     /// <param name="id">Required.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? KeggGet(JsonNode? id) =>
-        InvokeBuiltin("kegg_get", 1, [id]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string KeggGet(JsonNode? id) =>
+        ReturnType.Str("kegg_get", InvokeBuiltin("kegg_get", 1, [id]));
 
     /// <summary>Calls the BioLang builtin kegg_link.</summary>
     /// <remarks>
@@ -5556,18 +5749,20 @@ public sealed partial class Session
     /// <param name="x">Required.</param>
     /// <param name="y">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? Kendall(JsonNode? x, JsonNode? y, JsonNode? options = null) =>
-        InvokeBuiltin("kendall", 2, [x, y, options]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject Kendall(JsonNode? x, JsonNode? y, JsonNode? options = null) =>
+        ReturnType.Record("kendall", InvokeBuiltin("kendall", 2, [x, y, options]));
 
     /// <summary>Calls the BioLang builtin keys.</summary>
     /// <remarks>
     /// <para>BioLang: <c>keys(map|record) → List</c></para>
     /// </remarks>
     /// <param name="mapOrRecord">Required: map|record.</param>
-    /// <returns>The value (List), in the wire format.</returns>
-    public JsonNode? Keys(JsonNode? mapOrRecord) =>
-        InvokeBuiltin("keys", 1, [mapOrRecord]);
+    /// <returns>Returns the BioLang List as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray Keys(JsonNode? mapOrRecord) =>
+        ReturnType.List("keys", InvokeBuiltin("keys", 1, [mapOrRecord]));
 
     /// <summary>kfold(n, k): row indices for k-fold cross-validation, as a list of {fold, train, test}. Shuffle the rows first if their order carries information.</summary>
     /// <remarks>
@@ -5586,9 +5781,10 @@ public sealed partial class Session
     /// <param name="data">Required.</param>
     /// <param name="k">Required.</param>
     /// <param name="maxIter">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? Kmeans(JsonNode? data, JsonNode? k, JsonNode? maxIter = null) =>
-        InvokeBuiltin("kmeans", 2, [data, k, maxIter]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject Kmeans(JsonNode? data, JsonNode? k, JsonNode? maxIter = null) =>
+        ReturnType.Record("kmeans", InvokeBuiltin("kmeans", 2, [data, k, maxIter]));
 
     /// <summary>Calls the BioLang builtin kmer_canonical.</summary>
     /// <remarks>
@@ -5618,9 +5814,10 @@ public sealed partial class Session
     /// <para>BioLang: <c>kmer_decode(kmer) → Str</c></para>
     /// </remarks>
     /// <param name="kmer">Required.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? KmerDecode(JsonNode? kmer) =>
-        InvokeBuiltin("kmer_decode", 1, [kmer]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string KmerDecode(JsonNode? kmer) =>
+        ReturnType.Str("kmer_decode", InvokeBuiltin("kmer_decode", 1, [kmer]));
 
     /// <summary>Calls the BioLang builtin kmer_distinct.</summary>
     /// <remarks>
@@ -5628,9 +5825,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="seq">Required.</param>
     /// <param name="k">Required.</param>
-    /// <returns>The value (Int (distinct k-mer count)), in the wire format.</returns>
-    public JsonNode? KmerDistinct(JsonNode? seq, JsonNode? k) =>
-        InvokeBuiltin("kmer_distinct", 2, [seq, k]);
+    /// <returns>Returns the BioLang Int (Int (distinct k-mer count)) as <c>long</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public long KmerDistinct(JsonNode? seq, JsonNode? k) =>
+        ReturnType.Int("kmer_distinct", InvokeBuiltin("kmer_distinct", 2, [seq, k]));
 
     /// <summary>Calls the BioLang builtin kmer_encode.</summary>
     /// <remarks>
@@ -5666,9 +5864,10 @@ public sealed partial class Session
     /// <para>BioLang: <c>kmer_spectrum(counts) → Table{frequency, count}</c></para>
     /// </remarks>
     /// <param name="counts">Required.</param>
-    /// <returns>The value (Table{frequency, count}), in the wire format.</returns>
-    public JsonNode? KmerSpectrum(JsonNode? counts) =>
-        InvokeBuiltin("kmer_spectrum", 1, [counts]);
+    /// <returns>Returns the BioLang Table (Table{frequency, count}) as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table KmerSpectrum(JsonNode? counts) =>
+        ReturnType.Table("kmer_spectrum", InvokeBuiltin("kmer_spectrum", 1, [counts]));
 
     /// <summary>Calls the BioLang builtin kmers.</summary>
     /// <remarks>
@@ -5689,9 +5888,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="embedding">Required.</param>
     /// <param name="k">Optional.</param>
-    /// <returns>The value (List), in the wire format.</returns>
-    public JsonNode? KnnGraph(JsonNode? embedding, JsonNode? k = null) =>
-        InvokeBuiltin("knn_graph", 1, [embedding, k]);
+    /// <returns>Returns the BioLang List as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray KnnGraph(JsonNode? embedding, JsonNode? k = null) =>
+        ReturnType.List("knn_graph", InvokeBuiltin("knn_graph", 1, [embedding, k]));
 
     /// <summary>Independent-group Kruskal-Wallis rank-sum test with tie correction and epsilon-squared effect size.</summary>
     /// <remarks>
@@ -5701,9 +5901,10 @@ public sealed partial class Session
     /// </code>
     /// </remarks>
     /// <param name="groups">Required.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? KruskalWallis(JsonNode? groups) =>
-        InvokeBuiltin("kruskal_wallis", 1, [groups]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject KruskalWallis(JsonNode? groups) =>
+        ReturnType.Record("kruskal_wallis", InvokeBuiltin("kruskal_wallis", 1, [groups]));
 
     /// <summary>Two-sample Kolmogorov-Smirnov test that two samples come from the same distribution.</summary>
     /// <remarks>
@@ -5711,9 +5912,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="a">Required.</param>
     /// <param name="b">Required.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? KsTest(JsonNode? a, JsonNode? b) =>
-        InvokeBuiltin("ks_test", 2, [a, b]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject KsTest(JsonNode? a, JsonNode? b) =>
+        ReturnType.Record("ks_test", InvokeBuiltin("ks_test", 2, [a, b]));
 
     /// <summary>kurtosis(x, type = 2): excess kurtosis (0 for a normal distribution), with the same three types as skewness.</summary>
     /// <remarks>
@@ -5733,9 +5935,10 @@ public sealed partial class Session
     /// <param name="col">Required.</param>
     /// <param name="n">Optional.</param>
     /// <param name="options">Optional: a record of options, {by}.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? Lag(JsonNode? table, JsonNode? col, JsonNode? n = null, JsonNode? options = null) =>
-        InvokeBuiltin("lag", 2, [table, col, n, options]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table Lag(JsonNode? table, JsonNode? col, JsonNode? n = null, JsonNode? options = null) =>
+        ReturnType.Table("lag", InvokeBuiltin("lag", 2, [table, col, n, options]));
 
     /// <summary>Calls the BioLang builtin lambda_gc.</summary>
     /// <remarks>
@@ -5794,9 +5997,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="variants">Required.</param>
     /// <param name="windowBp">Optional.</param>
-    /// <returns>The value (List), in the wire format.</returns>
-    public JsonNode? LdDecay(JsonNode? variants, JsonNode? windowBp = null) =>
-        InvokeBuiltin("ld_decay", 1, [variants, windowBp]);
+    /// <returns>Returns the BioLang List as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray LdDecay(JsonNode? variants, JsonNode? windowBp = null) =>
+        ReturnType.List("ld_decay", InvokeBuiltin("ld_decay", 1, [variants, windowBp]));
 
     /// <summary>Calls the BioLang builtin ld_r2.</summary>
     /// <remarks>
@@ -5837,9 +6041,10 @@ public sealed partial class Session
     /// <param name="col">Required.</param>
     /// <param name="n">Optional.</param>
     /// <param name="options">Optional: a record of options, {by}.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? Lead(JsonNode? table, JsonNode? col, JsonNode? n = null, JsonNode? options = null) =>
-        InvokeBuiltin("lead", 2, [table, col, n, options]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table Lead(JsonNode? table, JsonNode? col, JsonNode? n = null, JsonNode? options = null) =>
+        ReturnType.Table("lead", InvokeBuiltin("lead", 2, [table, col, n, options]));
 
     /// <summary>Every row of the left table, with the right table's columns where the key matches and nil where it does not.</summary>
     /// <remarks>
@@ -5848,9 +6053,10 @@ public sealed partial class Session
     /// <param name="left">Required.</param>
     /// <param name="right">Required.</param>
     /// <param name="key">Required.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? LeftJoin(JsonNode? left, JsonNode? right, JsonNode? key) =>
-        InvokeBuiltin("left_join", 3, [left, right, key]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table LeftJoin(JsonNode? left, JsonNode? right, JsonNode? key) =>
+        ReturnType.Table("left_join", InvokeBuiltin("left_join", 3, [left, right, key]));
 
     /// <summary>Calls the BioLang builtin leiden.</summary>
     /// <remarks>
@@ -5858,9 +6064,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="adjacency">Required.</param>
     /// <param name="resolution">Optional.</param>
-    /// <returns>The value (List[Int] (cluster assignments)), in the wire format.</returns>
-    public JsonNode? Leiden(JsonNode? adjacency, JsonNode? resolution = null) =>
-        InvokeBuiltin("leiden", 1, [adjacency, resolution]);
+    /// <returns>Returns the BioLang List (List[Int] (cluster assignments)) as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray Leiden(JsonNode? adjacency, JsonNode? resolution = null) =>
+        ReturnType.List("leiden", InvokeBuiltin("leiden", 1, [adjacency, resolution]));
 
     /// <summary>Calls the BioLang builtin leiden_cluster.</summary>
     /// <remarks>
@@ -5869,9 +6076,10 @@ public sealed partial class Session
     /// <param name="embedding">Required.</param>
     /// <param name="k">Required.</param>
     /// <param name="resolution">Optional.</param>
-    /// <returns>The value (List[Int]), in the wire format.</returns>
-    public JsonNode? LeidenCluster(JsonNode? embedding, JsonNode? k, JsonNode? resolution = null) =>
-        InvokeBuiltin("leiden_cluster", 2, [embedding, k, resolution]);
+    /// <returns>Returns the BioLang List (List[Int]) as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray LeidenCluster(JsonNode? embedding, JsonNode? k, JsonNode? resolution = null) =>
+        ReturnType.List("leiden_cluster", InvokeBuiltin("leiden_cluster", 2, [embedding, k, resolution]));
 
     /// <summary>Calls the BioLang builtin leiden_graph.</summary>
     /// <remarks>
@@ -5883,9 +6091,10 @@ public sealed partial class Session
     /// <param name="edges">Required.</param>
     /// <param name="nNodes">Required.</param>
     /// <param name="resolution">Required.</param>
-    /// <returns>The value (List), in the wire format.</returns>
-    public JsonNode? LeidenGraph(JsonNode? edges, JsonNode? nNodes, JsonNode? resolution) =>
-        InvokeBuiltin("leiden_graph", 3, [edges, nNodes, resolution]);
+    /// <returns>Returns the BioLang List as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray LeidenGraph(JsonNode? edges, JsonNode? nNodes, JsonNode? resolution) =>
+        ReturnType.List("leiden_graph", InvokeBuiltin("leiden_graph", 3, [edges, nNodes, resolution]));
 
     /// <summary>Number of elements in a list, characters in a string, bases or residues in a sequence, or rows in a table.</summary>
     /// <remarks>
@@ -5895,9 +6104,10 @@ public sealed partial class Session
     /// </code>
     /// </remarks>
     /// <param name="collection">Required.</param>
-    /// <returns>The value (Int), in the wire format.</returns>
-    public JsonNode? Len(JsonNode? collection) =>
-        InvokeBuiltin("len", 1, [collection]);
+    /// <returns>Returns the BioLang Int as <c>long</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public long Len(JsonNode? collection) =>
+        ReturnType.Int("len", InvokeBuiltin("len", 1, [collection]));
 
     /// <summary>levene_test(groups, center = "median"): test of equal spread across groups. The default is the Brown-Forsythe form; pass "mean" for Levene's original.</summary>
     /// <remarks>
@@ -5958,18 +6168,20 @@ public sealed partial class Session
     /// <para>BioLang: <c>lines(text) → List[Str]</c></para>
     /// </remarks>
     /// <param name="text">Required.</param>
-    /// <returns>The value (List[Str]), in the wire format.</returns>
-    public JsonNode? Lines(JsonNode? text) =>
-        InvokeBuiltin("lines", 1, [text]);
+    /// <returns>Returns the BioLang List (List[Str]) as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray Lines(JsonNode? text) =>
+        ReturnType.List("lines", InvokeBuiltin("lines", 1, [text]));
 
     /// <summary>Calls the BioLang builtin list_dir.</summary>
     /// <remarks>
     /// <para>BioLang: <c>list_dir(path) → List[Record]</c></para>
     /// </remarks>
     /// <param name="path">Required.</param>
-    /// <returns>The value (List[Record]), in the wire format.</returns>
-    public JsonNode? ListDir(JsonNode? path) =>
-        InvokeBuiltin("list_dir", 1, [path]);
+    /// <returns>Returns the BioLang List (List[Record]) as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray ListDir(JsonNode? path) =>
+        ReturnType.List("list_dir", InvokeBuiltin("list_dir", 1, [path]));
 
     /// <summary>Calls the BioLang builtin llm_models.</summary>
     /// <remarks>
@@ -5988,9 +6200,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="x">Required.</param>
     /// <param name="y">Required.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? Lm(JsonNode? x, JsonNode? y) =>
-        InvokeBuiltin("lm", 2, [x, y]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject Lm(JsonNode? x, JsonNode? y) =>
+        ReturnType.Record("lm", InvokeBuiltin("lm", 2, [x, y]));
 
     /// <summary>Linear mixed model, fitted as lme4's lmer() fits it, from a formula as text such as "score ~ arm * visit + (visit | subject)": (1 | g) gives each level of g its own intercept, (x | g) correlated intercepts and slopes, (x || g) uncorrelated ones, (1 | site/subject) nested and (1 | a) + (1 | b) crossed groupings. REML by default; {reml: false} for ML. Fixed effects come with Satterthwaite degrees of freedom and p-values as lmerTest computes them, and the record holds the variance components, correlations, conditional modes (random_effects), sigma, log-likelihood, AIC, BIC and whether the fit is singular. Text columns and columns declared nominal are categories, compared with the first unless {reference: {col: level}} names another.</summary>
     /// <remarks>
@@ -6002,9 +6215,10 @@ public sealed partial class Session
     /// <param name="formula">Required.</param>
     /// <param name="table">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? Lmer(JsonNode? formula, JsonNode? table, JsonNode? options = null) =>
-        InvokeBuiltin("lmer", 2, [formula, table, options]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject Lmer(JsonNode? formula, JsonNode? table, JsonNode? options = null) =>
+        ReturnType.Record("lmer", InvokeBuiltin("lmer", 2, [formula, table, options]));
 
     /// <summary>Calls the BioLang builtin load_maxquant.</summary>
     /// <remarks>
@@ -6044,18 +6258,20 @@ public sealed partial class Session
     /// <para>BioLang: <c>log(n) → Float (natural)</c></para>
     /// </remarks>
     /// <param name="n">Required.</param>
-    /// <returns>The value (Float (natural)), in the wire format.</returns>
-    public JsonNode? Log(JsonNode? n) =>
-        InvokeBuiltin("log", 1, [n]);
+    /// <returns>Returns the BioLang Float (Float (natural)) as <c>double</c>; an Int result is widened.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public double Log(JsonNode? n) =>
+        ReturnType.Float("log", InvokeBuiltin("log", 1, [n]));
 
     /// <summary>Calls the BioLang builtin log10.</summary>
     /// <remarks>
     /// <para>BioLang: <c>log10(n) → Float</c></para>
     /// </remarks>
     /// <param name="n">Required.</param>
-    /// <returns>The value (Float), in the wire format.</returns>
-    public JsonNode? Log10(JsonNode? n) =>
-        InvokeBuiltin("log10", 1, [n]);
+    /// <returns>Returns the BioLang Float as <c>double</c>; an Int result is widened.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public double Log10(JsonNode? n) =>
+        ReturnType.Float("log10", InvokeBuiltin("log10", 1, [n]));
 
     /// <summary>Calls the BioLang builtin log1p_transform.</summary>
     /// <remarks>
@@ -6071,9 +6287,10 @@ public sealed partial class Session
     /// <para>BioLang: <c>log2(n) → Float</c></para>
     /// </remarks>
     /// <param name="n">Required.</param>
-    /// <returns>The value (Float), in the wire format.</returns>
-    public JsonNode? Log2(JsonNode? n) =>
-        InvokeBuiltin("log2", 1, [n]);
+    /// <returns>Returns the BioLang Float as <c>double</c>; an Int result is widened.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public double Log2(JsonNode? n) =>
+        ReturnType.Float("log2", InvokeBuiltin("log2", 1, [n]));
 
     /// <summary>Calls the BioLang builtin log2_ratios.</summary>
     /// <remarks>
@@ -6103,9 +6320,10 @@ public sealed partial class Session
     /// <param name="events">Required.</param>
     /// <param name="groupsOrTimes2">Required.</param>
     /// <param name="events2">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? LogRankTest(JsonNode? times, JsonNode? events, JsonNode? groupsOrTimes2, JsonNode? events2 = null) =>
-        InvokeBuiltin("log_rank_test", 3, [times, events, groupsOrTimes2, events2]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject LogRankTest(JsonNode? times, JsonNode? events, JsonNode? groupsOrTimes2, JsonNode? events2 = null) =>
+        ReturnType.Record("log_rank_test", InvokeBuiltin("log_rank_test", 3, [times, events, groupsOrTimes2, events2]));
 
     /// <summary>Calls the BioLang builtin log_transform.</summary>
     /// <remarks>
@@ -6163,9 +6381,10 @@ public sealed partial class Session
     /// <para>BioLang: <c>lower(str) → Str</c></para>
     /// </remarks>
     /// <param name="str">Required.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? Lower(JsonNode? str) =>
-        InvokeBuiltin("lower", 1, [str]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string Lower(JsonNode? str) =>
+        ReturnType.Str("lower", InvokeBuiltin("lower", 1, [str]));
 
     /// <summary>Calls the BioLang builtin lr_aggregate.</summary>
     /// <remarks>
@@ -6173,9 +6392,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="scores">Required.</param>
     /// <param name="pathwayMap">Required.</param>
-    /// <returns>The value (List[Record]), in the wire format.</returns>
-    public JsonNode? LrAggregate(JsonNode? scores, JsonNode? pathwayMap) =>
-        InvokeBuiltin("lr_aggregate", 2, [scores, pathwayMap]);
+    /// <returns>Returns the BioLang List (List[Record]) as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray LrAggregate(JsonNode? scores, JsonNode? pathwayMap) =>
+        ReturnType.List("lr_aggregate", InvokeBuiltin("lr_aggregate", 2, [scores, pathwayMap]));
 
     /// <summary>Calls the BioLang builtin lr_score.</summary>
     /// <remarks>
@@ -6184,9 +6404,10 @@ public sealed partial class Session
     /// <param name="matrix">Required.</param>
     /// <param name="labels">Required.</param>
     /// <param name="ligandReceptorPairs">Required.</param>
-    /// <returns>The value (List[Record]), in the wire format.</returns>
-    public JsonNode? LrScore(JsonNode? matrix, JsonNode? labels, JsonNode? ligandReceptorPairs) =>
-        InvokeBuiltin("lr_score", 3, [matrix, labels, ligandReceptorPairs]);
+    /// <returns>Returns the BioLang List (List[Record]) as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray LrScore(JsonNode? matrix, JsonNode? labels, JsonNode? ligandReceptorPairs) =>
+        ReturnType.List("lr_score", InvokeBuiltin("lr_score", 3, [matrix, labels, ligandReceptorPairs]));
 
     /// <summary>Calls the BioLang builtin ma_plot.</summary>
     /// <remarks>
@@ -6265,9 +6486,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="strata">Required.</param>
     /// <param name="confLevel">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? MantelHaenszel(JsonNode? strata, JsonNode? confLevel = null) =>
-        InvokeBuiltin("mantel_haenszel", 1, [strata, confLevel]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject MantelHaenszel(JsonNode? strata, JsonNode? confLevel = null) =>
+        ReturnType.Record("mantel_haenszel", InvokeBuiltin("mantel_haenszel", 1, [strata, confLevel]));
 
     /// <summary>Apply a function to every element of a list, or every row of a table, and return the results as a list.</summary>
     /// <remarks>
@@ -6278,9 +6500,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="listOrTable">Required: list|table.</param>
     /// <param name="fn">Required.</param>
-    /// <returns>The value (List), in the wire format.</returns>
-    public JsonNode? Map(JsonNode? listOrTable, JsonNode? fn) =>
-        InvokeBuiltin("map", 2, [listOrTable, fn]);
+    /// <returns>Returns the BioLang List as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray Map(JsonNode? listOrTable, JsonNode? fn) =>
+        ReturnType.List("map", InvokeBuiltin("map", 2, [listOrTable, fn]));
 
     /// <summary>Calls the BioLang builtin mapping_rate.</summary>
     /// <remarks>
@@ -6449,9 +6672,10 @@ public sealed partial class Session
     /// </code>
     /// </remarks>
     /// <param name="str">Required.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? Md5(JsonNode? str) =>
-        InvokeBuiltin("md5", 1, [str]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string Md5(JsonNode? str) =>
+        ReturnType.Str("md5", InvokeBuiltin("md5", 1, [str]));
 
     /// <summary>Arithmetic mean of a list of numbers.</summary>
     /// <remarks>
@@ -6461,18 +6685,20 @@ public sealed partial class Session
     /// </code>
     /// </remarks>
     /// <param name="list">Required.</param>
-    /// <returns>The value (Float), in the wire format.</returns>
-    public JsonNode? Mean(JsonNode? list) =>
-        InvokeBuiltin("mean", 1, [list]);
+    /// <returns>Returns the BioLang Float as <c>double</c>; an Int result is widened.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public double Mean(JsonNode? list) =>
+        ReturnType.Float("mean", InvokeBuiltin("mean", 1, [list]));
 
     /// <summary>Mean Phred quality score of a quality string.</summary>
     /// <remarks>
     /// <para>BioLang: <c>mean_phred(quality) → Float</c></para>
     /// </remarks>
     /// <param name="quality">Required.</param>
-    /// <returns>The value (Float), in the wire format.</returns>
-    public JsonNode? MeanPhred(JsonNode? quality) =>
-        InvokeBuiltin("mean_phred", 1, [quality]);
+    /// <returns>Returns the BioLang Float as <c>double</c>; an Int result is widened.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public double MeanPhred(JsonNode? quality) =>
+        ReturnType.Float("mean_phred", InvokeBuiltin("mean_phred", 1, [quality]));
 
     /// <summary>Middle value of a list of numbers; the mean of the two middle values when the count is even.</summary>
     /// <remarks>
@@ -6482,9 +6708,10 @@ public sealed partial class Session
     /// </code>
     /// </remarks>
     /// <param name="list">Required.</param>
-    /// <returns>The value (Float), in the wire format.</returns>
-    public JsonNode? Median(JsonNode? list) =>
-        InvokeBuiltin("median", 1, [list]);
+    /// <returns>Returns the BioLang Float as <c>double</c>; an Int result is widened.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public double Median(JsonNode? list) =>
+        ReturnType.Float("median", InvokeBuiltin("median", 1, [list]));
 
     /// <summary>Calls the BioLang builtin memoize.</summary>
     /// <remarks>
@@ -6499,9 +6726,10 @@ public sealed partial class Session
     /// <remarks>
     /// <para>BioLang: <c>memory_usage() → Record{heap_bytes, ...}</c></para>
     /// </remarks>
-    /// <returns>The value (Record{heap_bytes, ...}), in the wire format.</returns>
-    public JsonNode? MemoryUsage() =>
-        InvokeBuiltin("memory_usage", 0, []);
+    /// <returns>Returns the BioLang Record (Record{heap_bytes, ...}) as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject MemoryUsage() =>
+        ReturnType.Record("memory_usage", InvokeBuiltin("memory_usage", 0, []));
 
     /// <summary>A record with the fields of both inputs; where both have a field, the second one's value wins. Neither input changes.</summary>
     /// <remarks>
@@ -6538,9 +6766,10 @@ public sealed partial class Session
     /// <param name="effects">Required.</param>
     /// <param name="variances">Required.</param>
     /// <param name="method">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? MetaAnalysis(JsonNode? effects, JsonNode? variances, JsonNode? method = null) =>
-        InvokeBuiltin("meta_analysis", 2, [effects, variances, method]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject MetaAnalysis(JsonNode? effects, JsonNode? variances, JsonNode? method = null) =>
+        ReturnType.Record("meta_analysis", InvokeBuiltin("meta_analysis", 2, [effects, variances, method]));
 
     /// <summary>Calls the BioLang builtin min.</summary>
     /// <remarks>
@@ -6568,9 +6797,10 @@ public sealed partial class Session
     /// <param name="seq">Required.</param>
     /// <param name="k">Required.</param>
     /// <param name="w">Required.</param>
-    /// <returns>The value (List[{kmer, pos}]), in the wire format.</returns>
-    public JsonNode? Minimizers(JsonNode? seq, JsonNode? k, JsonNode? w) =>
-        InvokeBuiltin("minimizers", 3, [seq, k, w]);
+    /// <returns>Returns the BioLang List (List[{kmer, pos}]) as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray Minimizers(JsonNode? seq, JsonNode? k, JsonNode? w) =>
+        ReturnType.List("minimizers", InvokeBuiltin("minimizers", 3, [seq, k, w]));
 
     /// <summary>Calls the BioLang builtin missingness_data.</summary>
     /// <remarks>
@@ -6596,9 +6826,10 @@ public sealed partial class Session
     /// <para>BioLang: <c>mode(x) → Float</c></para>
     /// </remarks>
     /// <param name="x">Required.</param>
-    /// <returns>The value (Float), in the wire format.</returns>
-    public JsonNode? Mode(JsonNode? x) =>
-        InvokeBuiltin("mode", 1, [x]);
+    /// <returns>Returns the BioLang Float as <c>double</c>; an Int result is widened.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public double Mode(JsonNode? x) =>
+        ReturnType.Float("mode", InvokeBuiltin("mode", 1, [x]));
 
     /// <summary>Calls the BioLang builtin module_score.</summary>
     /// <remarks>
@@ -6606,18 +6837,20 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="matrix">Required.</param>
     /// <param name="geneIndices">Required.</param>
-    /// <returns>The value (List[Float]), in the wire format.</returns>
-    public JsonNode? ModuleScore(JsonNode? matrix, JsonNode? geneIndices) =>
-        InvokeBuiltin("module_score", 2, [matrix, geneIndices]);
+    /// <returns>Returns the BioLang List (List[Float]) as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray ModuleScore(JsonNode? matrix, JsonNode? geneIndices) =>
+        ReturnType.List("module_score", InvokeBuiltin("module_score", 2, [matrix, geneIndices]));
 
     /// <summary>Calls the BioLang builtin month.</summary>
     /// <remarks>
     /// <para>BioLang: <c>month(date_str) → Int</c></para>
     /// </remarks>
     /// <param name="dateStr">Required.</param>
-    /// <returns>The value (Int), in the wire format.</returns>
-    public JsonNode? Month(JsonNode? dateStr) =>
-        InvokeBuiltin("month", 1, [dateStr]);
+    /// <returns>Returns the BioLang Int as <c>long</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public long Month(JsonNode? dateStr) =>
+        ReturnType.Int("month", InvokeBuiltin("month", 1, [dateStr]));
 
     /// <summary>Replayable mosaic geometry with observed and expected counts, proportions, Pearson residuals, colours and rectangle boundaries.</summary>
     /// <remarks>
@@ -6654,9 +6887,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="seq">Required.</param>
     /// <param name="iupacPattern">Required.</param>
-    /// <returns>The value (Int), in the wire format.</returns>
-    public JsonNode? MotifCount(JsonNode? seq, JsonNode? iupacPattern) =>
-        InvokeBuiltin("motif_count", 2, [seq, iupacPattern]);
+    /// <returns>Returns the BioLang Int as <c>long</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public long MotifCount(JsonNode? seq, JsonNode? iupacPattern) =>
+        ReturnType.Int("motif_count", InvokeBuiltin("motif_count", 2, [seq, iupacPattern]));
 
     /// <summary>Calls the BioLang builtin motif_enrichment.</summary>
     /// <remarks>
@@ -6675,9 +6909,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="seq">Required.</param>
     /// <param name="iupacPattern">Required.</param>
-    /// <returns>The value (List[{start, end, match}]), in the wire format.</returns>
-    public JsonNode? MotifFind(JsonNode? seq, JsonNode? iupacPattern) =>
-        InvokeBuiltin("motif_find", 2, [seq, iupacPattern]);
+    /// <returns>Returns the BioLang List (List[{start, end, match}]) as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray MotifFind(JsonNode? seq, JsonNode? iupacPattern) =>
+        ReturnType.List("motif_find", InvokeBuiltin("motif_find", 2, [seq, iupacPattern]));
 
     /// <summary>Calls the BioLang builtin motif_profile.</summary>
     /// <remarks>
@@ -6704,9 +6939,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="sequences">Required.</param>
     /// <param name="opts">Optional.</param>
-    /// <returns>The value (Record{sequences, names, n_seqs, length}), in the wire format.</returns>
-    public JsonNode? Msa(JsonNode? sequences, JsonNode? opts = null) =>
-        InvokeBuiltin("msa", 1, [sequences, opts]);
+    /// <returns>Returns the BioLang Record (Record{sequences, names, n_seqs, length}) as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject Msa(JsonNode? sequences, JsonNode? opts = null) =>
+        ReturnType.Record("msa", InvokeBuiltin("msa", 1, [sequences, opts]));
 
     /// <summary>filter_by with several conditions at once, each a field, op, value triple; a row must meet all of them.</summary>
     /// <remarks>
@@ -6728,9 +6964,10 @@ public sealed partial class Session
     /// <param name="table">Required.</param>
     /// <param name="col">Required.</param>
     /// <param name="fn">Required.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? Mutate(JsonNode? table, JsonNode? col, JsonNode? fn) =>
-        InvokeBuiltin("mutate", 3, [table, col, fn]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table Mutate(JsonNode? table, JsonNode? col, JsonNode? fn) =>
+        ReturnType.Table("mutate", InvokeBuiltin("mutate", 3, [table, col, fn]));
 
     /// <summary>Calls the BioLang builtin mutational_signature.</summary>
     /// <remarks>
@@ -6747,9 +6984,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="x">Required.</param>
     /// <param name="y">Required.</param>
-    /// <returns>The value (Float), in the wire format.</returns>
-    public JsonNode? MutualInformation(JsonNode? x, JsonNode? y) =>
-        InvokeBuiltin("mutual_information", 2, [x, y]);
+    /// <returns>Returns the BioLang Float as <c>double</c>; an Int result is widened.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public double MutualInformation(JsonNode? x, JsonNode? y) =>
+        ReturnType.Float("mutual_information", InvokeBuiltin("mutual_information", 2, [x, y]));
 
     /// <summary>Calls the BioLang builtin mvalue_to_beta.</summary>
     /// <remarks>
@@ -6776,9 +7014,10 @@ public sealed partial class Session
     /// <para>BioLang: <c>mzml_chromatograms(path) → Table</c></para>
     /// </remarks>
     /// <param name="path">Required.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? MzmlChromatograms(JsonNode? path) =>
-        InvokeBuiltin("mzml_chromatograms", 1, [path]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table MzmlChromatograms(JsonNode? path) =>
+        ReturnType.Table("mzml_chromatograms", InvokeBuiltin("mzml_chromatograms", 1, [path]));
 
     /// <summary>Calls the BioLang builtin n50.</summary>
     /// <remarks>
@@ -6809,9 +7048,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="query">Required.</param>
     /// <param name="arg2">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? NcbiGene(JsonNode? query, JsonNode? arg2 = null) =>
-        InvokeBuiltin("ncbi_gene", 1, [query, arg2]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject NcbiGene(JsonNode? query, JsonNode? arg2 = null) =>
+        ReturnType.Record("ncbi_gene", InvokeBuiltin("ncbi_gene", 1, [query, arg2]));
 
     /// <summary>Calls the BioLang builtin ncbi_pubmed.</summary>
     /// <remarks>
@@ -6861,27 +7101,30 @@ public sealed partial class Session
     /// <para>BioLang: <c>ncol(table) → Int</c></para>
     /// </remarks>
     /// <param name="table">Required.</param>
-    /// <returns>The value (Int), in the wire format.</returns>
-    public JsonNode? Ncol(JsonNode? table) =>
-        InvokeBuiltin("ncol", 1, [table]);
+    /// <returns>Returns the BioLang Int as <c>long</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public long Ncol(JsonNode? table) =>
+        ReturnType.Int("ncol", InvokeBuiltin("ncol", 1, [table]));
 
     /// <summary>Alias of `ncol`. Number of columns.</summary>
     /// <remarks>
     /// <para>BioLang: <c>ncols(table) → Int</c></para>
     /// </remarks>
     /// <param name="table">Required.</param>
-    /// <returns>The value (Int), in the wire format.</returns>
-    public JsonNode? Ncols(JsonNode? table) =>
-        InvokeBuiltin("ncols", 1, [table]);
+    /// <returns>Returns the BioLang Int as <c>long</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public long Ncols(JsonNode? table) =>
+        ReturnType.Int("ncols", InvokeBuiltin("ncols", 1, [table]));
 
     /// <summary>Calls the BioLang builtin neighbor_joining.</summary>
     /// <remarks>
     /// <para>BioLang: <c>neighbor_joining(distance_matrix) → List[{name, distance, children}]</c></para>
     /// </remarks>
     /// <param name="distanceMatrix">Required.</param>
-    /// <returns>The value (List[{name, distance, children}]), in the wire format.</returns>
-    public JsonNode? NeighborJoining(JsonNode? distanceMatrix) =>
-        InvokeBuiltin("neighbor_joining", 1, [distanceMatrix]);
+    /// <returns>Returns the BioLang List (List[{name, distance, children}]) as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray NeighborJoining(JsonNode? distanceMatrix) =>
+        ReturnType.List("neighbor_joining", InvokeBuiltin("neighbor_joining", 1, [distanceMatrix]));
 
     /// <summary>Calls the BioLang builtin neighbors.</summary>
     /// <remarks>
@@ -7024,9 +7267,10 @@ public sealed partial class Session
     /// <para>BioLang: <c>nnz(m) → Int (non-zero count)</c></para>
     /// </remarks>
     /// <param name="m">Required.</param>
-    /// <returns>The value (Int (non-zero count)), in the wire format.</returns>
-    public JsonNode? Nnz(JsonNode? m) =>
-        InvokeBuiltin("nnz", 1, [m]);
+    /// <returns>Returns the BioLang Int (Int (non-zero count)) as <c>long</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public long Nnz(JsonNode? m) =>
+        ReturnType.Int("nnz", InvokeBuiltin("nnz", 1, [m]));
 
     /// <summary>Calls the BioLang builtin node_attr.</summary>
     /// <remarks>
@@ -7091,9 +7335,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="values">Required.</param>
     /// <param name="opts">Optional.</param>
-    /// <returns>The value (Str (SVG)), in the wire format.</returns>
-    public JsonNode? NormalQqPlot(JsonNode? values, JsonNode? opts = null) =>
-        InvokeBuiltin("normal_qq_plot", 1, [values, opts]);
+    /// <returns>Returns the BioLang Str (Str (SVG)) as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string NormalQqPlot(JsonNode? values, JsonNode? opts = null) =>
+        ReturnType.Str("normal_qq_plot", InvokeBuiltin("normal_qq_plot", 1, [values, opts]));
 
     /// <summary>Calls the BioLang builtin normalize.</summary>
     /// <remarks>
@@ -7104,9 +7349,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="list">Required.</param>
     /// <param name="method">Required.</param>
-    /// <returns>The value (List), in the wire format.</returns>
-    public JsonNode? Normalize(JsonNode? list, JsonNode? method) =>
-        InvokeBuiltin("normalize", 2, [list, method]);
+    /// <returns>Returns the BioLang List as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray Normalize(JsonNode? list, JsonNode? method) =>
+        ReturnType.List("normalize", InvokeBuiltin("normalize", 2, [list, method]));
 
     /// <summary>Calls the BioLang builtin normalize_chrom.</summary>
     /// <remarks>
@@ -7124,9 +7370,10 @@ public sealed partial class Session
     /// <param name="counts">Required.</param>
     /// <param name="method">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (List), in the wire format.</returns>
-    public JsonNode? NormalizeCounts(JsonNode? counts, JsonNode? method, JsonNode? options = null) =>
-        InvokeBuiltin("normalize_counts", 2, [counts, method, options]);
+    /// <returns>Returns the BioLang List as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray NormalizeCounts(JsonNode? counts, JsonNode? method, JsonNode? options = null) =>
+        ReturnType.List("normalize_counts", InvokeBuiltin("normalize_counts", 2, [counts, method, options]));
 
     /// <summary>Calls the BioLang builtin normalize_samples.</summary>
     /// <remarks>
@@ -7186,18 +7433,20 @@ public sealed partial class Session
     /// now()  # → "2024-01-15T10:30:00Z"
     /// </code>
     /// </remarks>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? Now() =>
-        InvokeBuiltin("now", 0, []);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string Now() =>
+        ReturnType.Str("now", InvokeBuiltin("now", 0, []));
 
     /// <summary>Number of rows.</summary>
     /// <remarks>
     /// <para>BioLang: <c>nrow(table) → Int</c></para>
     /// </remarks>
     /// <param name="table">Required.</param>
-    /// <returns>The value (Int), in the wire format.</returns>
-    public JsonNode? Nrow(JsonNode? table) =>
-        InvokeBuiltin("nrow", 1, [table]);
+    /// <returns>Returns the BioLang Int as <c>long</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public long Nrow(JsonNode? table) =>
+        ReturnType.Int("nrow", InvokeBuiltin("nrow", 1, [table]));
 
     /// <summary>Calls the BioLang builtin nucleosome_fractions.</summary>
     /// <remarks>
@@ -7244,9 +7493,10 @@ public sealed partial class Session
     /// <param name="c">Required.</param>
     /// <param name="d">Required.</param>
     /// <param name="confLevel">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? OddsRatio(JsonNode? a, JsonNode? b, JsonNode? c, JsonNode? d, JsonNode? confLevel = null) =>
-        InvokeBuiltin("odds_ratio", 4, [a, b, c, d, confLevel]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject OddsRatio(JsonNode? a, JsonNode? b, JsonNode? c, JsonNode? d, JsonNode? confLevel = null) =>
+        ReturnType.Record("odds_ratio", InvokeBuiltin("odds_ratio", 4, [a, b, c, d, confLevel]));
 
     /// <summary>Calls the BioLang builtin ode_solve.</summary>
     /// <remarks>
@@ -7353,9 +7603,10 @@ public sealed partial class Session
     /// <param name="left">Required.</param>
     /// <param name="right">Required.</param>
     /// <param name="key">Required.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? OuterJoin(JsonNode? left, JsonNode? right, JsonNode? key) =>
-        InvokeBuiltin("outer_join", 3, [left, right, key]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table OuterJoin(JsonNode? left, JsonNode? right, JsonNode? key) =>
+        ReturnType.Table("outer_join", InvokeBuiltin("outer_join", 3, [left, right, key]));
 
     /// <summary>Calls the BioLang builtin p_adjust.</summary>
     /// <remarks>
@@ -7377,9 +7628,10 @@ public sealed partial class Session
     /// <param name="str">Required.</param>
     /// <param name="width">Required.</param>
     /// <param name="charArg">Required.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? PadLeft(JsonNode? str, JsonNode? width, JsonNode? charArg) =>
-        InvokeBuiltin("pad_left", 3, [str, width, charArg]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string PadLeft(JsonNode? str, JsonNode? width, JsonNode? charArg) =>
+        ReturnType.Str("pad_left", InvokeBuiltin("pad_left", 3, [str, width, charArg]));
 
     /// <summary>Calls the BioLang builtin pad_right.</summary>
     /// <remarks>
@@ -7388,9 +7640,10 @@ public sealed partial class Session
     /// <param name="str">Required.</param>
     /// <param name="width">Required.</param>
     /// <param name="charArg">Required.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? PadRight(JsonNode? str, JsonNode? width, JsonNode? charArg) =>
-        InvokeBuiltin("pad_right", 3, [str, width, charArg]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string PadRight(JsonNode? str, JsonNode? width, JsonNode? charArg) =>
+        ReturnType.Str("pad_right", InvokeBuiltin("pad_right", 3, [str, width, charArg]));
 
     /// <summary>Explicit pairwise t-tests. Defaults to Welch tests with Holm correction; options select variance and adjustment.</summary>
     /// <remarks>
@@ -7401,9 +7654,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="groups">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? PairwiseTtest(JsonNode? groups, JsonNode? options = null) =>
-        InvokeBuiltin("pairwise_ttest", 1, [groups, options]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject PairwiseTtest(JsonNode? groups, JsonNode? options = null) =>
+        ReturnType.Record("pairwise_ttest", InvokeBuiltin("pairwise_ttest", 1, [groups, options]));
 
     /// <summary>Calls the BioLang builtin paper_score.</summary>
     /// <remarks>
@@ -7421,9 +7675,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="list">Required.</param>
     /// <param name="fn">Required.</param>
-    /// <returns>The value (List (parallel filter)), in the wire format.</returns>
-    public JsonNode? ParFilter(JsonNode? list, JsonNode? fn) =>
-        InvokeBuiltin("par_filter", 2, [list, fn]);
+    /// <returns>Returns the BioLang List (List (parallel filter)) as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray ParFilter(JsonNode? list, JsonNode? fn) =>
+        ReturnType.List("par_filter", InvokeBuiltin("par_filter", 2, [list, fn]));
 
     /// <summary>Calls the BioLang builtin par_map.</summary>
     /// <remarks>
@@ -7431,9 +7686,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="list">Required.</param>
     /// <param name="fn">Required.</param>
-    /// <returns>The value (List (parallel map)), in the wire format.</returns>
-    public JsonNode? ParMap(JsonNode? list, JsonNode? fn) =>
-        InvokeBuiltin("par_map", 2, [list, fn]);
+    /// <returns>Returns the BioLang List (List (parallel map)) as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray ParMap(JsonNode? list, JsonNode? fn) =>
+        ReturnType.List("par_map", InvokeBuiltin("par_map", 2, [list, fn]));
 
     /// <summary>Calls the BioLang builtin parse_attr.</summary>
     /// <remarks>
@@ -7544,9 +7800,10 @@ public sealed partial class Session
     /// <param name="list1">Required.</param>
     /// <param name="list2">Required.</param>
     /// <param name="sep">Optional.</param>
-    /// <returns>The value (List[Str]), in the wire format.</returns>
-    public JsonNode? Paste(JsonNode? list1, JsonNode? list2, JsonNode? sep = null) =>
-        InvokeBuiltin("paste", 2, [list1, list2, sep]);
+    /// <returns>Returns the BioLang List (List[Str]) as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray Paste(JsonNode? list1, JsonNode? list2, JsonNode? sep = null) =>
+        ReturnType.List("paste", InvokeBuiltin("paste", 2, [list1, list2, sep]));
 
     /// <summary>Calls the BioLang builtin path_join.</summary>
     /// <remarks>
@@ -7555,9 +7812,10 @@ public sealed partial class Session
     /// <param name="baseArg">Required.</param>
     /// <param name="child">Required.</param>
     /// <param name="rest">Any number more.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? PathJoin(JsonNode? baseArg, JsonNode? child, params JsonNode?[]? rest) =>
-        InvokeVariadic("path_join", [baseArg, child], rest);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string PathJoin(JsonNode? baseArg, JsonNode? child, params JsonNode?[]? rest) =>
+        ReturnType.Str("path_join", InvokeVariadic("path_join", [baseArg, child], rest));
 
     /// <summary>Calls the BioLang builtin pathway_enrichment.</summary>
     /// <remarks>
@@ -7598,9 +7856,10 @@ public sealed partial class Session
     /// <param name="k">Required.</param>
     /// <param name="n">Required.</param>
     /// <param name="prob">Required.</param>
-    /// <returns>The value (Float), in the wire format.</returns>
-    public JsonNode? Pbinom(JsonNode? k, JsonNode? n, JsonNode? prob) =>
-        InvokeBuiltin("pbinom", 3, [k, n, prob]);
+    /// <returns>Returns the BioLang Float as <c>double</c>; an Int result is widened.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public double Pbinom(JsonNode? k, JsonNode? n, JsonNode? prob) =>
+        ReturnType.Float("pbinom", InvokeBuiltin("pbinom", 3, [k, n, prob]));
 
     /// <summary>Calls the BioLang builtin pca.</summary>
     /// <remarks>
@@ -7611,9 +7870,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="data">Required.</param>
     /// <param name="n">Optional: [n].</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? Pca(JsonNode? data, JsonNode? n = null) =>
-        InvokeBuiltin("pca", 1, [data, n]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject Pca(JsonNode? data, JsonNode? n = null) =>
+        ReturnType.Record("pca", InvokeBuiltin("pca", 1, [data, n]));
 
     /// <summary>Calls the BioLang builtin pca_plot.</summary>
     /// <remarks>
@@ -7672,9 +7932,10 @@ public sealed partial class Session
     /// </code>
     /// </remarks>
     /// <param name="id">Required.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? PdbEntry(JsonNode? id) =>
-        InvokeBuiltin("pdb_entry", 1, [id]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject PdbEntry(JsonNode? id) =>
+        ReturnType.Record("pdb_entry", InvokeBuiltin("pdb_entry", 1, [id]));
 
     /// <summary>Calls the BioLang builtin pdb_parse.</summary>
     /// <remarks>
@@ -7785,9 +8046,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="x">Required.</param>
     /// <param name="rate">Optional: default 1.</param>
-    /// <returns>The value (Float), in the wire format.</returns>
-    public JsonNode? Pexp(JsonNode? x, JsonNode? rate = null) =>
-        InvokeBuiltin("pexp", 1, [x, rate]);
+    /// <returns>Returns the BioLang Float as <c>double</c>; an Int result is widened.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public double Pexp(JsonNode? x, JsonNode? rate = null) =>
+        ReturnType.Float("pexp", InvokeBuiltin("pexp", 1, [x, rate]));
 
     /// <summary>pf(x, df1, df2): probability that an F variable is at most x.</summary>
     /// <remarks>
@@ -7858,18 +8120,20 @@ public sealed partial class Session
     /// <param name="list">Required.</param>
     /// <param name="ops">Required.</param>
     /// <param name="more">Any number more.</param>
-    /// <returns>The value (List (explicit fused pipeline)), in the wire format.</returns>
-    public JsonNode? PipeFuse(JsonNode? list, JsonNode? ops, params JsonNode?[]? more) =>
-        InvokeVariadic("pipe_fuse", [list, ops], more);
+    /// <returns>Returns the BioLang List (List (explicit fused pipeline)) as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray PipeFuse(JsonNode? list, JsonNode? ops, params JsonNode?[]? more) =>
+        ReturnType.List("pipe_fuse", InvokeVariadic("pipe_fuse", [list, ops], more));
 
     /// <summary>Calls the BioLang builtin pipeline_steps.</summary>
     /// <remarks>
     /// <para>BioLang: <c>pipeline_steps(pipeline) → Table{step, name, plugin, params, depends_on}</c></para>
     /// </remarks>
     /// <param name="pipeline">Required.</param>
-    /// <returns>The value (Table{step, name, plugin, params, depends_on}), in the wire format.</returns>
-    public JsonNode? PipelineSteps(JsonNode? pipeline) =>
-        InvokeBuiltin("pipeline_steps", 1, [pipeline]);
+    /// <returns>Returns the BioLang Table (Table{step, name, plugin, params, depends_on}) as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table PipelineSteps(JsonNode? pipeline) =>
+        ReturnType.Table("pipeline_steps", InvokeBuiltin("pipeline_steps", 1, [pipeline]));
 
     /// <summary>Wide to long: stack the listed columns into two, one holding the old column name and one the value.</summary>
     /// <remarks>
@@ -7879,9 +8143,10 @@ public sealed partial class Session
     /// <param name="cols">Required.</param>
     /// <param name="namesTo">Required.</param>
     /// <param name="valuesTo">Required.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? PivotLonger(JsonNode? table, JsonNode? cols, JsonNode? namesTo, JsonNode? valuesTo) =>
-        InvokeBuiltin("pivot_longer", 4, [table, cols, namesTo, valuesTo]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table PivotLonger(JsonNode? table, JsonNode? cols, JsonNode? namesTo, JsonNode? valuesTo) =>
+        ReturnType.Table("pivot_longer", InvokeBuiltin("pivot_longer", 4, [table, cols, namesTo, valuesTo]));
 
     /// <summary>Long to wide: each value of one column becomes a column, filled from another.</summary>
     /// <remarks>
@@ -7890,9 +8155,10 @@ public sealed partial class Session
     /// <param name="table">Required.</param>
     /// <param name="namesFrom">Required.</param>
     /// <param name="valuesFrom">Required.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? PivotWider(JsonNode? table, JsonNode? namesFrom, JsonNode? valuesFrom) =>
-        InvokeBuiltin("pivot_wider", 3, [table, namesFrom, valuesFrom]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table PivotWider(JsonNode? table, JsonNode? namesFrom, JsonNode? valuesFrom) =>
+        ReturnType.Table("pivot_wider", InvokeBuiltin("pivot_wider", 3, [table, namesFrom, valuesFrom]));
 
     /// <summary>Calls the BioLang builtin plan_backend.</summary>
     /// <remarks>
@@ -7963,18 +8229,20 @@ public sealed partial class Session
     /// <param name="x">Required.</param>
     /// <param name="mean">Optional: default 0.</param>
     /// <param name="sd">Optional: default 1.</param>
-    /// <returns>The value (Float), in the wire format.</returns>
-    public JsonNode? Pnorm(JsonNode? x, JsonNode? mean = null, JsonNode? sd = null) =>
-        InvokeBuiltin("pnorm", 1, [x, mean, sd]);
+    /// <returns>Returns the BioLang Float as <c>double</c>; an Int result is widened.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public double Pnorm(JsonNode? x, JsonNode? mean = null, JsonNode? sd = null) =>
+        ReturnType.Float("pnorm", InvokeBuiltin("pnorm", 1, [x, mean, sd]));
 
     /// <summary>A copy of a list without its last element. The list itself is unchanged; use last(xs) to read the element.</summary>
     /// <remarks>
     /// <para>BioLang: <c>pop(list) → List</c></para>
     /// </remarks>
     /// <param name="list">Required.</param>
-    /// <returns>The value (List), in the wire format.</returns>
-    public JsonNode? Pop(JsonNode? list) =>
-        InvokeBuiltin("pop", 1, [list]);
+    /// <returns>Returns the BioLang List as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray Pop(JsonNode? list) =>
+        ReturnType.List("pop", InvokeBuiltin("pop", 1, [list]));
 
     /// <summary>Calls the BioLang builtin pow.</summary>
     /// <remarks>
@@ -7982,9 +8250,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="baseArg">Required.</param>
     /// <param name="exp">Required.</param>
-    /// <returns>The value (Float), in the wire format.</returns>
-    public JsonNode? Pow(JsonNode? baseArg, JsonNode? exp) =>
-        InvokeBuiltin("pow", 2, [baseArg, exp]);
+    /// <returns>Returns the BioLang Float as <c>double</c>; an Int result is widened.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public double Pow(JsonNode? baseArg, JsonNode? exp) =>
+        ReturnType.Float("pow", InvokeBuiltin("pow", 2, [baseArg, exp]));
 
     /// <summary>Two-sample t-test planning from a standardised effect size: give power to get n per group, or n to get power.</summary>
     /// <remarks>
@@ -7994,9 +8263,10 @@ public sealed partial class Session
     /// <param name="alpha">Required.</param>
     /// <param name="power">Optional.</param>
     /// <param name="n">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? PowerAnalysis(JsonNode? effectSize, JsonNode? alpha, JsonNode? power = null, JsonNode? n = null) =>
-        InvokeBuiltin("power_analysis", 2, [effectSize, alpha, power, n]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject PowerAnalysis(JsonNode? effectSize, JsonNode? alpha, JsonNode? power = null, JsonNode? n = null) =>
+        ReturnType.Record("power_analysis", InvokeBuiltin("power_analysis", 2, [effectSize, alpha, power, n]));
 
     /// <summary>One-way ANOVA with k equal groups and Cohen's f, as R's pwr.anova.test: pass {n: ...} per group for the power, or {power: ...} for n per group.</summary>
     /// <remarks>
@@ -8005,9 +8275,10 @@ public sealed partial class Session
     /// <param name="k">Required.</param>
     /// <param name="f">Required.</param>
     /// <param name="options">Required.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? PowerAnova(JsonNode? k, JsonNode? f, JsonNode? options) =>
-        InvokeBuiltin("power_anova", 3, [k, f, options]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject PowerAnova(JsonNode? k, JsonNode? f, JsonNode? options) =>
+        ReturnType.Record("power_anova", InvokeBuiltin("power_anova", 3, [k, f, options]));
 
     /// <summary>Cluster randomised trial comparing means, as CRTSize's n4means: power_cluster(delta, sd, cluster_size, icc, {power: 0.8}) gives clusters per arm, inflated by the design effect; pass {clusters: ...} for the power.</summary>
     /// <remarks>
@@ -8018,9 +8289,10 @@ public sealed partial class Session
     /// <param name="clusterSize">Required.</param>
     /// <param name="icc">Required.</param>
     /// <param name="options">Required.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? PowerCluster(JsonNode? delta, JsonNode? sd, JsonNode? clusterSize, JsonNode? icc, JsonNode? options) =>
-        InvokeBuiltin("power_cluster", 5, [delta, sd, clusterSize, icc, options]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject PowerCluster(JsonNode? delta, JsonNode? sd, JsonNode? clusterSize, JsonNode? icc, JsonNode? options) =>
+        ReturnType.Record("power_cluster", InvokeBuiltin("power_cluster", 5, [delta, sd, clusterSize, icc, options]));
 
     /// <summary>Comparing two proportions: pass {n: ...} for the power, or {power: ...} for the sample size per group. alpha defaults to 0.05.</summary>
     /// <remarks>
@@ -8029,9 +8301,10 @@ public sealed partial class Session
     /// <param name="p1">Required.</param>
     /// <param name="p2">Required.</param>
     /// <param name="options">Required.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? PowerPropTest(JsonNode? p1, JsonNode? p2, JsonNode? options) =>
-        InvokeBuiltin("power_prop_test", 3, [p1, p2, options]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject PowerPropTest(JsonNode? p1, JsonNode? p2, JsonNode? options) =>
+        ReturnType.Record("power_prop_test", InvokeBuiltin("power_prop_test", 3, [p1, p2, options]));
 
     /// <summary>Two-arm survival trial by the log-rank test: {power: 0.8} gives the events needed (Schoenfeld, or method: "freedman"); add p_event for subjects per arm, or pass events or n_treatment and n_control for the power. ratio is treatment:control.</summary>
     /// <remarks>
@@ -8039,9 +8312,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="hr">Required.</param>
     /// <param name="options">Required.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? PowerSurvival(JsonNode? hr, JsonNode? options) =>
-        InvokeBuiltin("power_survival", 2, [hr, options]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject PowerSurvival(JsonNode? hr, JsonNode? options) =>
+        ReturnType.Record("power_survival", InvokeBuiltin("power_survival", 2, [hr, options]));
 
     /// <summary>Sample size per group for a two-sample t-test, by the noncentral t as R's power.t.test. Pass {n: 20} to get the power achieved instead.</summary>
     /// <remarks>
@@ -8051,9 +8325,10 @@ public sealed partial class Session
     /// <param name="alpha">Optional.</param>
     /// <param name="power">Optional.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? PowerTTest(JsonNode? effectSize, JsonNode? alpha = null, JsonNode? power = null, JsonNode? options = null) =>
-        InvokeBuiltin("power_t_test", 1, [effectSize, alpha, power, options]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject PowerTTest(JsonNode? effectSize, JsonNode? alpha = null, JsonNode? power = null, JsonNode? options = null) =>
+        ReturnType.Record("power_t_test", InvokeBuiltin("power_t_test", 1, [effectSize, alpha, power, options]));
 
     /// <summary>Probability of at most k events when lambda are expected.</summary>
     /// <remarks>
@@ -8061,9 +8336,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="k">Required.</param>
     /// <param name="lambda">Required.</param>
-    /// <returns>The value (Float), in the wire format.</returns>
-    public JsonNode? Ppois(JsonNode? k, JsonNode? lambda) =>
-        InvokeBuiltin("ppois", 2, [k, lambda]);
+    /// <returns>Returns the BioLang Float as <c>double</c>; an Int result is widened.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public double Ppois(JsonNode? k, JsonNode? lambda) =>
+        ReturnType.Float("ppois", InvokeBuiltin("ppois", 2, [k, lambda]));
 
     /// <summary>The fitted dose-response curve at given doses, with a confidence interval.</summary>
     /// <remarks>
@@ -8072,18 +8348,20 @@ public sealed partial class Session
     /// <param name="fit">Required.</param>
     /// <param name="doses">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? PredictDoseResponse(JsonNode? fit, JsonNode? doses, JsonNode? options = null) =>
-        InvokeBuiltin("predict_dose_response", 2, [fit, doses, options]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table PredictDoseResponse(JsonNode? fit, JsonNode? doses, JsonNode? options = null) =>
+        ReturnType.Table("predict_dose_response", InvokeBuiltin("predict_dose_response", 2, [fit, doses, options]));
 
     /// <summary>Aligned accuracy and Cohen-kappa summaries across predictive models fitted with the same bootstrap seed.</summary>
     /// <remarks>
     /// <para>BioLang: <c>predictive_compare(models) → Record{summary,resamples,best_model}</c></para>
     /// </remarks>
     /// <param name="models">Required.</param>
-    /// <returns>The value (Record{summary,resamples,best_model}), in the wire format.</returns>
-    public JsonNode? PredictiveCompare(JsonNode? models) =>
-        InvokeBuiltin("predictive_compare", 1, [models]);
+    /// <returns>Returns the BioLang Record (Record{summary,resamples,best_model}) as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject PredictiveCompare(JsonNode? models) =>
+        ReturnType.Record("predictive_compare", InvokeBuiltin("predictive_compare", 1, [models]));
 
     /// <summary>Caret-style scaled permutation-importance lollipop plot.</summary>
     /// <remarks>
@@ -8091,9 +8369,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="modelOrTable">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? PredictiveImportancePlot(JsonNode? modelOrTable, JsonNode? options = null) =>
-        InvokeBuiltin("predictive_importance_plot", 1, [modelOrTable, options]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string PredictiveImportancePlot(JsonNode? modelOrTable, JsonNode? options = null) =>
+        ReturnType.Str("predictive_importance_plot", InvokeBuiltin("predictive_importance_plot", 1, [modelOrTable, options]));
 
     /// <summary>Class labels and/or class probabilities from a serializable model returned by predictive_train().</summary>
     /// <remarks>
@@ -8112,9 +8391,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="comparisonOrTable">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? PredictiveResamplePlot(JsonNode? comparisonOrTable, JsonNode? options = null) =>
-        InvokeBuiltin("predictive_resample_plot", 1, [comparisonOrTable, options]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string PredictiveResamplePlot(JsonNode? comparisonOrTable, JsonNode? options = null) =>
+        ReturnType.Str("predictive_resample_plot", InvokeBuiltin("predictive_resample_plot", 1, [comparisonOrTable, options]));
 
     /// <summary>Deterministic bootstrap tuning and final fitting for random forest, gradient boosting, elastic-net logistic regression, or distance-weighted kNN.</summary>
     /// <remarks>
@@ -8122,9 +8402,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="table">Required.</param>
     /// <param name="options">Optional: a record of options, {target,method,seed,resamples,...}.</param>
-    /// <returns>The value (Record{parameters,metrics,tuning,resamples,importance}), in the wire format.</returns>
-    public JsonNode? PredictiveTrain(JsonNode? table, JsonNode? options = null) =>
-        InvokeBuiltin("predictive_train", 1, [table, options]);
+    /// <returns>Returns the BioLang Record (Record{parameters,metrics,tuning,resamples,importance}) as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject PredictiveTrain(JsonNode? table, JsonNode? options = null) =>
+        ReturnType.Record("predictive_train", InvokeBuiltin("predictive_train", 1, [table, options]));
 
     /// <summary>Proportion with the condition and its Wilson interval. multiplier scales it, 100 for a percentage.</summary>
     /// <remarks>
@@ -8134,9 +8415,10 @@ public sealed partial class Session
     /// <param name="total">Required.</param>
     /// <param name="multiplier">Optional.</param>
     /// <param name="confLevel">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? Prevalence(JsonNode? cases, JsonNode? total, JsonNode? multiplier = null, JsonNode? confLevel = null) =>
-        InvokeBuiltin("prevalence", 2, [cases, total, multiplier, confLevel]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject Prevalence(JsonNode? cases, JsonNode? total, JsonNode? multiplier = null, JsonNode? confLevel = null) =>
+        ReturnType.Record("prevalence", InvokeBuiltin("prevalence", 2, [cases, total, multiplier, confLevel]));
 
     /// <summary>Calls the BioLang builtin primer_design.</summary>
     /// <remarks>
@@ -8207,9 +8489,10 @@ public sealed partial class Session
     /// <param name="propertyFn">Required.</param>
     /// <param name="generatorFn">Required.</param>
     /// <param name="iters">Required.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? PropTest(JsonNode? propertyFn, JsonNode? generatorFn, JsonNode? iters) =>
-        InvokeBuiltin("prop_test", 3, [propertyFn, generatorFn, iters]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject PropTest(JsonNode? propertyFn, JsonNode? generatorFn, JsonNode? iters) =>
+        ReturnType.Record("prop_test", InvokeBuiltin("prop_test", 3, [propertyFn, generatorFn, iters]));
 
     /// <summary>Calls the BioLang builtin protein.</summary>
     /// <remarks>
@@ -8246,9 +8529,10 @@ public sealed partial class Session
     /// <para>BioLang: <c>provenance_chain(wrapped) → List (walk parent chain)</c></para>
     /// </remarks>
     /// <param name="wrapped">Required.</param>
-    /// <returns>The value (List (walk parent chain)), in the wire format.</returns>
-    public JsonNode? ProvenanceChain(JsonNode? wrapped) =>
-        InvokeBuiltin("provenance_chain", 1, [wrapped]);
+    /// <returns>Returns the BioLang List (List (walk parent chain)) as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray ProvenanceChain(JsonNode? wrapped) =>
+        ReturnType.List("provenance_chain", InvokeBuiltin("provenance_chain", 1, [wrapped]));
 
     /// <summary>Calls the BioLang builtin provenance_log.</summary>
     /// <remarks>
@@ -8265,9 +8549,10 @@ public sealed partial class Session
     /// <param name="matrix">Required.</param>
     /// <param name="sampleIds">Required.</param>
     /// <param name="groups">Required.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? PseudobulkAggregate(JsonNode? matrix, JsonNode? sampleIds, JsonNode? groups) =>
-        InvokeBuiltin("pseudobulk_aggregate", 3, [matrix, sampleIds, groups]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject PseudobulkAggregate(JsonNode? matrix, JsonNode? sampleIds, JsonNode? groups) =>
+        ReturnType.Record("pseudobulk_aggregate", InvokeBuiltin("pseudobulk_aggregate", 3, [matrix, sampleIds, groups]));
 
     /// <summary>Probability that a Student's t variable with df degrees of freedom is at most t.</summary>
     /// <remarks>
@@ -8275,9 +8560,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="t">Required.</param>
     /// <param name="df">Required.</param>
-    /// <returns>The value (Float), in the wire format.</returns>
-    public JsonNode? Pt(JsonNode? t, JsonNode? df) =>
-        InvokeBuiltin("pt", 2, [t, df]);
+    /// <returns>Returns the BioLang Float as <c>double</c>; an Int result is widened.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public double Pt(JsonNode? t, JsonNode? df) =>
+        ReturnType.Float("pt", InvokeBuiltin("pt", 2, [t, df]));
 
     /// <summary>Calls the BioLang builtin pubmed_abstract.</summary>
     /// <remarks>
@@ -8305,9 +8591,10 @@ public sealed partial class Session
     /// <param name="x">Required.</param>
     /// <param name="min">Optional: default 0.</param>
     /// <param name="max">Optional: default 1.</param>
-    /// <returns>The value (Float), in the wire format.</returns>
-    public JsonNode? Punif(JsonNode? x, JsonNode? min = null, JsonNode? max = null) =>
-        InvokeBuiltin("punif", 1, [x, min, max]);
+    /// <returns>Returns the BioLang Float as <c>double</c>; an Int result is widened.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public double Punif(JsonNode? x, JsonNode? min = null, JsonNode? max = null) =>
+        ReturnType.Float("punif", InvokeBuiltin("punif", 1, [x, min, max]));
 
     /// <summary>A copy of a list with an item added at the end. The list itself is unchanged: write xs = push(xs, item).</summary>
     /// <remarks>
@@ -8315,9 +8602,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="list">Required.</param>
     /// <param name="item">Required.</param>
-    /// <returns>The value (List), in the wire format.</returns>
-    public JsonNode? Push(JsonNode? list, JsonNode? item) =>
-        InvokeBuiltin("push", 2, [list, item]);
+    /// <returns>Returns the BioLang List as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray Push(JsonNode? list, JsonNode? item) =>
+        ReturnType.List("push", InvokeBuiltin("push", 2, [list, item]));
 
     /// <summary>pweibull(x, shape, scale = 1): Weibull cumulative probability.</summary>
     /// <remarks>
@@ -8335,9 +8623,10 @@ public sealed partial class Session
     /// <para>BioLang: <c>pwm(sequences) → List[{A, C, G, T}] (position weight matrix)</c></para>
     /// </remarks>
     /// <param name="sequences">Required.</param>
-    /// <returns>The value (List[{A, C, G, T}] (position weight matrix)), in the wire format.</returns>
-    public JsonNode? Pwm(JsonNode? sequences) =>
-        InvokeBuiltin("pwm", 1, [sequences]);
+    /// <returns>Returns the BioLang List (List[{A, C, G, T}] (position weight matrix)) as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray Pwm(JsonNode? sequences) =>
+        ReturnType.List("pwm", InvokeBuiltin("pwm", 1, [sequences]));
 
     /// <summary>Calls the BioLang builtin pwm_from_seqs.</summary>
     /// <remarks>
@@ -8355,9 +8644,10 @@ public sealed partial class Session
     /// <param name="seq">Required.</param>
     /// <param name="pwm">Required.</param>
     /// <param name="threshold">Optional.</param>
-    /// <returns>The value (List[{pos, score}]), in the wire format.</returns>
-    public JsonNode? PwmScan(JsonNode? seq, JsonNode? pwm, JsonNode? threshold = null) =>
-        InvokeBuiltin("pwm_scan", 2, [seq, pwm, threshold]);
+    /// <returns>Returns the BioLang List (List[{pos, score}]) as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray PwmScan(JsonNode? seq, JsonNode? pwm, JsonNode? threshold = null) =>
+        ReturnType.List("pwm_scan", InvokeBuiltin("pwm_scan", 2, [seq, pwm, threshold]));
 
     /// <summary>Calls the BioLang builtin py.</summary>
     /// <remarks>
@@ -8374,9 +8664,10 @@ public sealed partial class Session
     /// <para>BioLang: <c>pzfx_tables(path) → List[Str]</c></para>
     /// </remarks>
     /// <param name="path">Required.</param>
-    /// <returns>The value (List[Str]), in the wire format.</returns>
-    public JsonNode? PzfxTables(JsonNode? path) =>
-        InvokeBuiltin("pzfx_tables", 1, [path]);
+    /// <returns>Returns the BioLang List (List[Str]) as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray PzfxTables(JsonNode? path) =>
+        ReturnType.List("pzfx_tables", InvokeBuiltin("pzfx_tables", 1, [path]));
 
     /// <summary>qbeta(p, a, b): beta quantile; qbeta(0.025, a, b) and qbeta(0.975, a, b) bound a 95% interval.</summary>
     /// <remarks>
@@ -8469,9 +8760,10 @@ public sealed partial class Session
     /// <param name="p">Required.</param>
     /// <param name="mean">Optional: default 0.</param>
     /// <param name="sd">Optional: default 1.</param>
-    /// <returns>The value (Float), in the wire format.</returns>
-    public JsonNode? Qnorm(JsonNode? p, JsonNode? mean = null, JsonNode? sd = null) =>
-        InvokeBuiltin("qnorm", 1, [p, mean, sd]);
+    /// <returns>Returns the BioLang Float as <c>double</c>; an Int result is widened.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public double Qnorm(JsonNode? p, JsonNode? mean = null, JsonNode? sd = null) =>
+        ReturnType.Float("qnorm", InvokeBuiltin("qnorm", 1, [p, mean, sd]));
 
     /// <summary>qpois(p, lambda): smallest count whose Poisson cumulative probability reaches p.</summary>
     /// <remarks>
@@ -8508,9 +8800,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="p">Required.</param>
     /// <param name="df">Required.</param>
-    /// <returns>The value (Float), in the wire format.</returns>
-    public JsonNode? Qt(JsonNode? p, JsonNode? df) =>
-        InvokeBuiltin("qt", 2, [p, df]);
+    /// <returns>Returns the BioLang Float as <c>double</c>; an Int result is widened.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public double Qt(JsonNode? p, JsonNode? df) =>
+        ReturnType.Float("qt", InvokeBuiltin("qt", 2, [p, df]));
 
     /// <summary>Calls the BioLang builtin quality_filter.</summary>
     /// <remarks>
@@ -8542,18 +8835,20 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="list">Required.</param>
     /// <param name="q">Required.</param>
-    /// <returns>The value (Float), in the wire format.</returns>
-    public JsonNode? Quantile(JsonNode? list, JsonNode? q) =>
-        InvokeBuiltin("quantile", 2, [list, q]);
+    /// <returns>Returns the BioLang Float as <c>double</c>; an Int result is widened.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public double Quantile(JsonNode? list, JsonNode? q) =>
+        ReturnType.Float("quantile", InvokeBuiltin("quantile", 2, [list, q]));
 
     /// <summary>Quantile normalisation: give every sample the same distribution of values. Rows are samples.</summary>
     /// <remarks>
     /// <para>BioLang: <c>quantile_norm(matrix) → List</c></para>
     /// </remarks>
     /// <param name="matrix">Required.</param>
-    /// <returns>The value (List), in the wire format.</returns>
-    public JsonNode? QuantileNorm(JsonNode? matrix) =>
-        InvokeBuiltin("quantile_norm", 1, [matrix]);
+    /// <returns>Returns the BioLang List as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray QuantileNorm(JsonNode? matrix) =>
+        ReturnType.List("quantile_norm", InvokeBuiltin("quantile_norm", 1, [matrix]));
 
     /// <summary>Calls the BioLang builtin quantile_normalize.</summary>
     /// <remarks>
@@ -8572,9 +8867,10 @@ public sealed partial class Session
     /// <param name="chrom">Required.</param>
     /// <param name="pos">Required.</param>
     /// <param name="k">Optional.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? QueryNearest(JsonNode? tree, JsonNode? chrom, JsonNode? pos, JsonNode? k = null) =>
-        InvokeBuiltin("query_nearest", 3, [tree, chrom, pos, k]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table QueryNearest(JsonNode? tree, JsonNode? chrom, JsonNode? pos, JsonNode? k = null) =>
+        ReturnType.Table("query_nearest", InvokeBuiltin("query_nearest", 3, [tree, chrom, pos, k]));
 
     /// <summary>Calls the BioLang builtin query_overlaps.</summary>
     /// <remarks>
@@ -8584,9 +8880,10 @@ public sealed partial class Session
     /// <param name="chrom">Required.</param>
     /// <param name="start">Required.</param>
     /// <param name="end">Required.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? QueryOverlaps(JsonNode? tree, JsonNode? chrom, JsonNode? start, JsonNode? end) =>
-        InvokeBuiltin("query_overlaps", 4, [tree, chrom, start, end]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table QueryOverlaps(JsonNode? tree, JsonNode? chrom, JsonNode? start, JsonNode? end) =>
+        ReturnType.Table("query_overlaps", InvokeBuiltin("query_overlaps", 4, [tree, chrom, start, end]));
 
     /// <summary>qunif(p, min = 0, max = 1): uniform quantile.</summary>
     /// <remarks>
@@ -8655,9 +8952,10 @@ public sealed partial class Session
     /// <param name="start">Required.</param>
     /// <param name="end">Optional.</param>
     /// <param name="step">Optional.</param>
-    /// <returns>The value (List), in the wire format.</returns>
-    public JsonNode? Range(JsonNode? start, JsonNode? end = null, JsonNode? step = null) =>
-        InvokeBuiltin("range", 1, [start, end, step]);
+    /// <returns>Returns the BioLang List as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray Range(JsonNode? start, JsonNode? end = null, JsonNode? step = null) =>
+        ReturnType.List("range", InvokeBuiltin("range", 1, [start, end, step]));
 
     /// <summary>Calls the BioLang builtin rank.</summary>
     /// <remarks>
@@ -8677,9 +8975,10 @@ public sealed partial class Session
     /// <param name="table">Required.</param>
     /// <param name="col">Required.</param>
     /// <param name="method">Optional.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? RankCol(JsonNode? table, JsonNode? col, JsonNode? method = null) =>
-        InvokeBuiltin("rank_col", 2, [table, col, method]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table RankCol(JsonNode? table, JsonNode? col, JsonNode? method = null) =>
+        ReturnType.Table("rank_col", InvokeBuiltin("rank_col", 2, [table, col, method]));
 
     /// <summary>Calls the BioLang builtin rarefaction.</summary>
     /// <remarks>
@@ -8709,9 +9008,10 @@ public sealed partial class Session
     /// <param name="n">Required.</param>
     /// <param name="trials">Required.</param>
     /// <param name="prob">Required.</param>
-    /// <returns>The value (List), in the wire format.</returns>
-    public JsonNode? Rbinom(JsonNode? n, JsonNode? trials, JsonNode? prob) =>
-        InvokeBuiltin("rbinom", 3, [n, trials, prob]);
+    /// <returns>Returns the BioLang List as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray Rbinom(JsonNode? n, JsonNode? trials, JsonNode? prob) =>
+        ReturnType.List("rbinom", InvokeBuiltin("rbinom", 3, [n, trials, prob]));
 
     /// <summary>rchisq(n, df): n chi-square random draws.</summary>
     /// <remarks>
@@ -8748,9 +9048,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="folderOrH5">Required.</param>
     /// <param name="geneColumn">Optional.</param>
-    /// <returns>The value (Record (dense)), in the wire format.</returns>
-    public JsonNode? Read10x(JsonNode? folderOrH5, JsonNode? geneColumn = null) =>
-        InvokeBuiltin("read_10x", 1, [folderOrH5, geneColumn]);
+    /// <returns>Returns the BioLang Record (Record (dense)) as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject Read10x(JsonNode? folderOrH5, JsonNode? geneColumn = null) =>
+        ReturnType.Record("read_10x", InvokeBuiltin("read_10x", 1, [folderOrH5, geneColumn]));
 
     /// <summary>Read a Cell Ranger .h5 count matrix (version 2 or 3 and later) as read_10x_sparse reads a matrix folder. Like scanpy, it keeps Gene Expression features and names them by symbol: {gex_only: false} keeps antibody and other features, {gene_column: 1} uses IDs, {genome: "GRCh38"} chooses a genome.</summary>
     /// <remarks>
@@ -8761,9 +9062,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="path">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? Read10xH5(JsonNode? path, JsonNode? options = null) =>
-        InvokeBuiltin("read_10x_h5", 1, [path, options]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject Read10xH5(JsonNode? path, JsonNode? options = null) =>
+        ReturnType.Record("read_10x_h5", InvokeBuiltin("read_10x_h5", 1, [path, options]));
 
     /// <summary>Calls the BioLang builtin read_10x_sparse.</summary>
     /// <remarks>
@@ -8774,18 +9076,20 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="folderOrH5">Required.</param>
     /// <param name="geneColumn">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? Read10xSparse(JsonNode? folderOrH5, JsonNode? geneColumn = null) =>
-        InvokeBuiltin("read_10x_sparse", 1, [folderOrH5, geneColumn]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject Read10xSparse(JsonNode? folderOrH5, JsonNode? geneColumn = null) =>
+        ReturnType.Record("read_10x_sparse", InvokeBuiltin("read_10x_sparse", 1, [folderOrH5, geneColumn]));
 
     /// <summary>Calls the BioLang builtin read_anndata.</summary>
     /// <remarks>
     /// <para>BioLang: <c>read_anndata(zarr_or_h5ad) → Record (native dense or CSR AnnData)</c></para>
     /// </remarks>
     /// <param name="zarrOrH5ad">Required.</param>
-    /// <returns>The value (Record (native dense or CSR AnnData)), in the wire format.</returns>
-    public JsonNode? ReadAnndata(JsonNode? zarrOrH5ad) =>
-        InvokeBuiltin("read_anndata", 1, [zarrOrH5ad]);
+    /// <returns>Returns the BioLang Record (Record (native dense or CSR AnnData)) as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject ReadAnndata(JsonNode? zarrOrH5ad) =>
+        ReturnType.Record("read_anndata", InvokeBuiltin("read_anndata", 1, [zarrOrH5ad]));
 
     /// <summary>Calls the BioLang builtin read_bam.</summary>
     /// <remarks>
@@ -8806,9 +9110,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="path">Required.</param>
     /// <param name="arg2">Optional.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? ReadBed(JsonNode? path, JsonNode? arg2 = null) =>
-        InvokeBuiltin("read_bed", 1, [path, arg2]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table ReadBed(JsonNode? path, JsonNode? arg2 = null) =>
+        ReturnType.Table("read_bed", InvokeBuiltin("read_bed", 1, [path, arg2]));
 
     /// <summary>Calls the BioLang builtin read_bedgraph.</summary>
     /// <remarks>
@@ -8835,9 +9140,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="path">Required.</param>
     /// <param name="regionOrOptions">Optional.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? ReadCram(JsonNode? path, JsonNode? regionOrOptions = null) =>
-        InvokeBuiltin("read_cram", 1, [path, regionOrOptions]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table ReadCram(JsonNode? path, JsonNode? regionOrOptions = null) =>
+        ReturnType.Table("read_cram", InvokeBuiltin("read_cram", 1, [path, regionOrOptions]));
 
     /// <summary>Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs.</summary>
     /// <remarks>
@@ -8854,9 +9160,10 @@ public sealed partial class Session
     /// <para>BioLang: <c>read_dta(path) → Table</c></para>
     /// </remarks>
     /// <param name="path">Required.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? ReadDta(JsonNode? path) =>
-        InvokeBuiltin("read_dta", 1, [path]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table ReadDta(JsonNode? path) =>
+        ReturnType.Table("read_dta", InvokeBuiltin("read_dta", 1, [path]));
 
     /// <summary>Read a sheet of an .xlsx, .xls, .xlsb or .ods workbook. options: sheet (name, or position from 1), skip (rows above the header) and header (false when there is none). Dates come as ISO text; empty cells and Excel errors are nil.</summary>
     /// <remarks>
@@ -8864,9 +9171,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="path">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? ReadExcel(JsonNode? path, JsonNode? options = null) =>
-        InvokeBuiltin("read_excel", 1, [path, options]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table ReadExcel(JsonNode? path, JsonNode? options = null) =>
+        ReturnType.Table("read_excel", InvokeBuiltin("read_excel", 1, [path, options]));
 
     /// <summary>Calls the BioLang builtin read_f64_matrix.</summary>
     /// <remarks>
@@ -8886,9 +9194,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="path">Required.</param>
     /// <param name="arg2">Optional.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? ReadFasta(JsonNode? path, JsonNode? arg2 = null) =>
-        InvokeBuiltin("read_fasta", 1, [path, arg2]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table ReadFasta(JsonNode? path, JsonNode? arg2 = null) =>
+        ReturnType.Table("read_fasta", InvokeBuiltin("read_fasta", 1, [path, arg2]));
 
     /// <summary>Read a FASTQ file into a table, one row per read, with columns id, description, seq, length and quality.</summary>
     /// <remarks>
@@ -8898,9 +9207,10 @@ public sealed partial class Session
     /// </code>
     /// </remarks>
     /// <param name="path">Required.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? ReadFastq(JsonNode? path) =>
-        InvokeBuiltin("read_fastq", 1, [path]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table ReadFastq(JsonNode? path) =>
+        ReturnType.Table("read_fastq", InvokeBuiltin("read_fastq", 1, [path]));
 
     /// <summary>Calls the BioLang builtin read_gff.</summary>
     /// <remarks>
@@ -8908,9 +9218,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="path">Required.</param>
     /// <param name="arg2">Optional.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? ReadGff(JsonNode? path, JsonNode? arg2 = null) =>
-        InvokeBuiltin("read_gff", 1, [path, arg2]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table ReadGff(JsonNode? path, JsonNode? arg2 = null) =>
+        ReturnType.Table("read_gff", InvokeBuiltin("read_gff", 1, [path, arg2]));
 
     /// <summary>Calls the BioLang builtin read_gmt.</summary>
     /// <remarks>
@@ -8930,9 +9241,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="path">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? ReadH5ad(JsonNode? path, JsonNode? options = null) =>
-        InvokeBuiltin("read_h5ad", 1, [path, options]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject ReadH5ad(JsonNode? path, JsonNode? options = null) =>
+        ReturnType.Record("read_h5ad", InvokeBuiltin("read_h5ad", 1, [path, options]));
 
     /// <summary>Calls the BioLang builtin read_json.</summary>
     /// <remarks>
@@ -8958,9 +9270,10 @@ public sealed partial class Session
     /// <para>BioLang: <c>read_lines(path) → List[Str]</c></para>
     /// </remarks>
     /// <param name="path">Required.</param>
-    /// <returns>The value (List[Str]), in the wire format.</returns>
-    public JsonNode? ReadLines(JsonNode? path) =>
-        InvokeBuiltin("read_lines", 1, [path]);
+    /// <returns>Returns the BioLang List (List[Str]) as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray ReadLines(JsonNode? path) =>
+        ReturnType.List("read_lines", InvokeBuiltin("read_lines", 1, [path]));
 
     /// <summary>Calls the BioLang builtin read_maf.</summary>
     /// <remarks>
@@ -8977,9 +9290,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="path">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? ReadMzml(JsonNode? path, JsonNode? options = null) =>
-        InvokeBuiltin("read_mzml", 1, [path, options]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table ReadMzml(JsonNode? path, JsonNode? options = null) =>
+        ReturnType.Table("read_mzml", InvokeBuiltin("read_mzml", 1, [path, options]));
 
     /// <summary>Calls the BioLang builtin read_parquet.</summary>
     /// <remarks>
@@ -9006,9 +9320,10 @@ public sealed partial class Session
     /// <param name="path">Required.</param>
     /// <param name="table">Optional.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? ReadPzfx(JsonNode? path, JsonNode? table = null, JsonNode? options = null) =>
-        InvokeBuiltin("read_pzfx", 1, [path, table, options]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table ReadPzfx(JsonNode? path, JsonNode? table = null, JsonNode? options = null) =>
+        ReturnType.Table("read_pzfx", InvokeBuiltin("read_pzfx", 1, [path, table, options]));
 
     /// <summary>Calls the BioLang builtin read_quality_dist.</summary>
     /// <remarks>
@@ -9034,18 +9349,20 @@ public sealed partial class Session
     /// <para>BioLang: <c>read_sas(path) → Table</c></para>
     /// </remarks>
     /// <param name="path">Required.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? ReadSas(JsonNode? path) =>
-        InvokeBuiltin("read_sas", 1, [path]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table ReadSas(JsonNode? path) =>
+        ReturnType.Table("read_sas", InvokeBuiltin("read_sas", 1, [path]));
 
     /// <summary>Read an SPSS .sav or .zsav file with its variable labels, value labels, missing codes and measurement levels. Dates come as ISO text.</summary>
     /// <remarks>
     /// <para>BioLang: <c>read_sav(path) → Table</c></para>
     /// </remarks>
     /// <param name="path">Required.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? ReadSav(JsonNode? path) =>
-        InvokeBuiltin("read_sav", 1, [path]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table ReadSav(JsonNode? path) =>
+        ReturnType.Table("read_sav", InvokeBuiltin("read_sav", 1, [path]));
 
     /// <summary>Calls the BioLang builtin read_stats.</summary>
     /// <remarks>
@@ -9061,18 +9378,20 @@ public sealed partial class Session
     /// <para>BioLang: <c>read_text(path) → Str</c></para>
     /// </remarks>
     /// <param name="path">Required.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? ReadText(JsonNode? path) =>
-        InvokeBuiltin("read_text", 1, [path]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string ReadText(JsonNode? path) =>
+        ReturnType.Str("read_text", InvokeBuiltin("read_text", 1, [path]));
 
     /// <summary>Read a tab-separated file into a table, taking column names from the first row.</summary>
     /// <remarks>
     /// <para>BioLang: <c>read_tsv(path) → Table</c></para>
     /// </remarks>
     /// <param name="path">Required.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? ReadTsv(JsonNode? path) =>
-        InvokeBuiltin("read_tsv", 1, [path]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table ReadTsv(JsonNode? path) =>
+        ReturnType.Table("read_tsv", InvokeBuiltin("read_tsv", 1, [path]));
 
     /// <summary>Read a VCF file into a list of variants, each with chrom, pos, ref, alt, qual, info and the first sample's genotype.</summary>
     /// <remarks>
@@ -9083,9 +9402,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="path">Required.</param>
     /// <param name="arg2">Optional.</param>
-    /// <returns>The value (List[Variant]), in the wire format.</returns>
-    public JsonNode? ReadVcf(JsonNode? path, JsonNode? arg2 = null) =>
-        InvokeBuiltin("read_vcf", 1, [path, arg2]);
+    /// <returns>Returns the BioLang List (List[Variant]) as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray ReadVcf(JsonNode? path, JsonNode? arg2 = null) =>
+        ReturnType.List("read_vcf", InvokeBuiltin("read_vcf", 1, [path, arg2]));
 
     /// <summary>Read one dataset of a SAS transport file (.xpt, version 5 or 8, as in FDA submissions), by number (default 1) or name, with its variable and dataset labels. Dates and datetimes come as ISO text; SAS's missing values (., .A-.Z, ._) are nil.</summary>
     /// <remarks>
@@ -9093,9 +9413,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="path">Required.</param>
     /// <param name="dataset">Optional.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? ReadXpt(JsonNode? path, JsonNode? dataset = null) =>
-        InvokeBuiltin("read_xpt", 1, [path, dataset]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table ReadXpt(JsonNode? path, JsonNode? dataset = null) =>
+        ReturnType.Table("read_xpt", InvokeBuiltin("read_xpt", 1, [path, dataset]));
 
     /// <summary>Fold a list into one value. The function takes the running value and the next element; it starts from init, or from the first element when init is left out.</summary>
     /// <remarks>
@@ -9146,9 +9467,10 @@ public sealed partial class Session
     /// <param name="query">Required.</param>
     /// <param name="referenceProfiles">Required.</param>
     /// <param name="labels">Required.</param>
-    /// <returns>The value (List[Record]), in the wire format.</returns>
-    public JsonNode? ReferenceClassify(JsonNode? query, JsonNode? referenceProfiles, JsonNode? labels) =>
-        InvokeBuiltin("reference_classify", 3, [query, referenceProfiles, labels]);
+    /// <returns>Returns the BioLang List (List[Record]) as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray ReferenceClassify(JsonNode? query, JsonNode? referenceProfiles, JsonNode? labels) =>
+        ReturnType.List("reference_classify", InvokeBuiltin("reference_classify", 3, [query, referenceProfiles, labels]));
 
     /// <summary>Calls the BioLang builtin reference_normalize.</summary>
     /// <remarks>
@@ -9298,9 +9620,10 @@ public sealed partial class Session
     /// <param name="table">Required.</param>
     /// <param name="oldName">Required.</param>
     /// <param name="newName">Required.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? Rename(JsonNode? table, JsonNode? oldName, JsonNode? newName) =>
-        InvokeBuiltin("rename", 3, [table, oldName, newName]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table Rename(JsonNode? table, JsonNode? oldName, JsonNode? newName) =>
+        ReturnType.Table("rename", InvokeBuiltin("rename", 3, [table, oldName, newName]));
 
     /// <summary>Calls the BioLang builtin rename_file.</summary>
     /// <remarks>
@@ -9308,9 +9631,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="src">Required.</param>
     /// <param name="dst">Required.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? RenameFile(JsonNode? src, JsonNode? dst) =>
-        InvokeBuiltin("rename_file", 2, [src, dst]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string RenameFile(JsonNode? src, JsonNode? dst) =>
+        ReturnType.Str("rename_file", InvokeBuiltin("rename_file", 2, [src, dst]));
 
     /// <summary>Calls the BioLang builtin render_plot.</summary>
     /// <remarks>
@@ -9318,9 +9642,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="spec">Required.</param>
     /// <param name="options">Optional: a record of options, {format: "svg|ascii|unicode|html"}.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? RenderPlot(JsonNode? spec, JsonNode? options = null) =>
-        InvokeBuiltin("render_plot", 1, [spec, options]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string RenderPlot(JsonNode? spec, JsonNode? options = null) =>
+        ReturnType.Str("render_plot", InvokeBuiltin("render_plot", 1, [spec, options]));
 
     /// <summary>Calls the BioLang builtin repeat.</summary>
     /// <remarks>
@@ -9431,9 +9756,10 @@ public sealed partial class Session
     /// <param name="left">Required.</param>
     /// <param name="right">Required.</param>
     /// <param name="key">Required.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? RightJoin(JsonNode? left, JsonNode? right, JsonNode? key) =>
-        InvokeBuiltin("right_join", 3, [left, right, key]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table RightJoin(JsonNode? left, JsonNode? right, JsonNode? key) =>
+        ReturnType.Table("right_join", InvokeBuiltin("right_join", 3, [left, right, key]));
 
     /// <summary>Risk ratio (relative risk) of a 2x2 cohort table with its interval. a and b are exposed with and without the outcome; c and d the unexposed.</summary>
     /// <remarks>
@@ -9444,9 +9770,10 @@ public sealed partial class Session
     /// <param name="c">Required.</param>
     /// <param name="d">Required.</param>
     /// <param name="confLevel">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? RiskRatio(JsonNode? a, JsonNode? b, JsonNode? c, JsonNode? d, JsonNode? confLevel = null) =>
-        InvokeBuiltin("risk_ratio", 4, [a, b, c, d, confLevel]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject RiskRatio(JsonNode? a, JsonNode? b, JsonNode? c, JsonNode? d, JsonNode? confLevel = null) =>
+        ReturnType.Record("risk_ratio", InvokeBuiltin("risk_ratio", 4, [a, b, c, d, confLevel]));
 
     /// <summary>rlnorm(n, meanlog = 0, sdlog = 1): n log-normal random draws.</summary>
     /// <remarks>
@@ -9485,9 +9812,10 @@ public sealed partial class Session
     /// <param name="n">Required.</param>
     /// <param name="mean">Optional: default 0.</param>
     /// <param name="sd">Optional: default 1.</param>
-    /// <returns>The value (List), in the wire format.</returns>
-    public JsonNode? Rnorm(JsonNode? n, JsonNode? mean = null, JsonNode? sd = null) =>
-        InvokeBuiltin("rnorm", 1, [n, mean, sd]);
+    /// <returns>Returns the BioLang List as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray Rnorm(JsonNode? n, JsonNode? mean = null, JsonNode? sd = null) =>
+        ReturnType.List("rnorm", InvokeBuiltin("rnorm", 1, [n, mean, sd]));
 
     /// <summary>Calls the BioLang builtin roc_curve.</summary>
     /// <remarks>
@@ -9507,9 +9835,10 @@ public sealed partial class Session
     /// <param name="col">Required.</param>
     /// <param name="window">Required.</param>
     /// <param name="options">Optional: a record of options, {by}.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? RollingMean(JsonNode? table, JsonNode? col, JsonNode? window, JsonNode? options = null) =>
-        InvokeBuiltin("rolling_mean", 3, [table, col, window, options]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table RollingMean(JsonNode? table, JsonNode? col, JsonNode? window, JsonNode? options = null) =>
+        ReturnType.Table("rolling_mean", InvokeBuiltin("rolling_mean", 3, [table, col, window, options]));
 
     /// <summary>Add the sum of a column over a moving window of rows ending at each row; missing when the window is not full or holds a missing value. With {by: "col"} or {by: ["a", "b"]}, within each group, rows staying in order.</summary>
     /// <remarks>
@@ -9519,9 +9848,10 @@ public sealed partial class Session
     /// <param name="col">Required.</param>
     /// <param name="window">Required.</param>
     /// <param name="options">Optional: a record of options, {by}.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? RollingSum(JsonNode? table, JsonNode? col, JsonNode? window, JsonNode? options = null) =>
-        InvokeBuiltin("rolling_sum", 3, [table, col, window, options]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table RollingSum(JsonNode? table, JsonNode? col, JsonNode? window, JsonNode? options = null) =>
+        ReturnType.Table("rolling_sum", InvokeBuiltin("rolling_sum", 3, [table, col, window, options]));
 
     /// <summary>Round to digits decimal places. With no digits, round to the nearest whole number and return an Int; halves round away from zero.</summary>
     /// <remarks>
@@ -9529,9 +9859,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="n">Required.</param>
     /// <param name="digits">Optional.</param>
-    /// <returns>The value (Float), in the wire format.</returns>
-    public JsonNode? Round(JsonNode? n, JsonNode? digits = null) =>
-        InvokeBuiltin("round", 1, [n, digits]);
+    /// <returns>Returns the BioLang Float as <c>double</c>; an Int result is widened.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public double Round(JsonNode? n, JsonNode? digits = null) =>
+        ReturnType.Float("round", InvokeBuiltin("round", 1, [n, digits]));
 
     /// <summary>Calls the BioLang builtin row.</summary>
     /// <remarks>
@@ -9558,9 +9889,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="table">Required.</param>
     /// <param name="options">Optional: a record of options, {by}.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? RowNumber(JsonNode? table, JsonNode? options = null) =>
-        InvokeBuiltin("row_number", 1, [table, options]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table RowNumber(JsonNode? table, JsonNode? options = null) =>
+        ReturnType.Table("row_number", InvokeBuiltin("row_number", 1, [table, options]));
 
     /// <summary>Calls the BioLang builtin row_sums.</summary>
     /// <remarks>
@@ -9578,9 +9910,10 @@ public sealed partial class Session
     /// <param name="counts">Required.</param>
     /// <param name="lengths">Required.</param>
     /// <param name="totalMapped">Optional.</param>
-    /// <returns>The value (List), in the wire format.</returns>
-    public JsonNode? Rpkm(JsonNode? counts, JsonNode? lengths, JsonNode? totalMapped = null) =>
-        InvokeBuiltin("rpkm", 2, [counts, lengths, totalMapped]);
+    /// <returns>Returns the BioLang List as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray Rpkm(JsonNode? counts, JsonNode? lengths, JsonNode? totalMapped = null) =>
+        ReturnType.List("rpkm", InvokeBuiltin("rpkm", 2, [counts, lengths, totalMapped]));
 
     /// <summary>n Poisson random draws.</summary>
     /// <remarks>
@@ -9588,9 +9921,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="n">Required.</param>
     /// <param name="lambda">Required.</param>
-    /// <returns>The value (List), in the wire format.</returns>
-    public JsonNode? Rpois(JsonNode? n, JsonNode? lambda) =>
-        InvokeBuiltin("rpois", 2, [n, lambda]);
+    /// <returns>Returns the BioLang List as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray Rpois(JsonNode? n, JsonNode? lambda) =>
+        ReturnType.List("rpois", InvokeBuiltin("rpois", 2, [n, lambda]));
 
     /// <summary>Calls the BioLang builtin rsync.</summary>
     /// <remarks>
@@ -9651,9 +9985,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="s3Url">Required.</param>
     /// <param name="recursive">Optional.</param>
-    /// <returns>The value (List[{name, size}]), in the wire format.</returns>
-    public JsonNode? S3List(JsonNode? s3Url, JsonNode? recursive = null) =>
-        InvokeBuiltin("s3_list", 1, [s3Url, recursive]);
+    /// <returns>Returns the BioLang List (List[{name, size}]) as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray S3List(JsonNode? s3Url, JsonNode? recursive = null) =>
+        ReturnType.List("s3_list", InvokeBuiltin("s3_list", 1, [s3Url, recursive]));
 
     /// <summary>Calls the BioLang builtin s3_upload.</summary>
     /// <remarks>
@@ -9731,9 +10066,10 @@ public sealed partial class Session
     /// <param name="svgOrSpec">Required.</param>
     /// <param name="path">Required.</param>
     /// <param name="options">Optional: a record of options, {scale?|dpi?}.</param>
-    /// <returns>The value (Str (path)), in the wire format.</returns>
-    public JsonNode? SavePng(JsonNode? svgOrSpec, JsonNode? path, JsonNode? options = null) =>
-        InvokeBuiltin("save_png", 2, [svgOrSpec, path, options]);
+    /// <returns>Returns the BioLang Str (Str (path)) as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string SavePng(JsonNode? svgOrSpec, JsonNode? path, JsonNode? options = null) =>
+        ReturnType.Str("save_png", InvokeBuiltin("save_png", 2, [svgOrSpec, path, options]));
 
     /// <summary>Calls the BioLang builtin save_svg.</summary>
     /// <remarks>
@@ -9742,9 +10078,10 @@ public sealed partial class Session
     /// <param name="svgOrSpec">Required.</param>
     /// <param name="path">Required.</param>
     /// <param name="options">Optional: a record of options, {profile: "screen|publication", width_mm?, height_mm?, font?}.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? SaveSvg(JsonNode? svgOrSpec, JsonNode? path, JsonNode? options = null) =>
-        InvokeBuiltin("save_svg", 2, [svgOrSpec, path, options]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string SaveSvg(JsonNode? svgOrSpec, JsonNode? path, JsonNode? options = null) =>
+        ReturnType.Str("save_svg", InvokeBuiltin("save_svg", 2, [svgOrSpec, path, options]));
 
     /// <summary>Calls the BioLang builtin sc_anchor_candidates.</summary>
     /// <remarks>
@@ -9809,9 +10146,10 @@ public sealed partial class Session
     /// <param name="right">Required.</param>
     /// <param name="leftBatch">Required.</param>
     /// <param name="rightBatch">Required.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? ScMergeObjects(JsonNode? left, JsonNode? right, JsonNode? leftBatch, JsonNode? rightBatch) =>
-        InvokeBuiltin("sc_merge_objects", 4, [left, right, leftBatch, rightBatch]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject ScMergeObjects(JsonNode? left, JsonNode? right, JsonNode? leftBatch, JsonNode? rightBatch) =>
+        ReturnType.Record("sc_merge_objects", InvokeBuiltin("sc_merge_objects", 4, [left, right, leftBatch, rightBatch]));
 
     /// <summary>Calls the BioLang builtin sc_pca.</summary>
     /// <remarks>
@@ -9855,9 +10193,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="objectArg">Required.</param>
     /// <param name="indices">Required.</param>
-    /// <returns>The value (Record (synchronized metadata/layers)), in the wire format.</returns>
-    public JsonNode? ScSubsetCells(JsonNode? objectArg, JsonNode? indices) =>
-        InvokeBuiltin("sc_subset_cells", 2, [objectArg, indices]);
+    /// <returns>Returns the BioLang Record (Record (synchronized metadata/layers)) as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject ScSubsetCells(JsonNode? objectArg, JsonNode? indices) =>
+        ReturnType.Record("sc_subset_cells", InvokeBuiltin("sc_subset_cells", 2, [objectArg, indices]));
 
     /// <summary>Calls the BioLang builtin sc_subset_genes.</summary>
     /// <remarks>
@@ -9865,9 +10204,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="objectArg">Required.</param>
     /// <param name="indices">Required.</param>
-    /// <returns>The value (Record (invalidates reductions)), in the wire format.</returns>
-    public JsonNode? ScSubsetGenes(JsonNode? objectArg, JsonNode? indices) =>
-        InvokeBuiltin("sc_subset_genes", 2, [objectArg, indices]);
+    /// <returns>Returns the BioLang Record (Record (invalidates reductions)) as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject ScSubsetGenes(JsonNode? objectArg, JsonNode? indices) =>
+        ReturnType.Record("sc_subset_genes", InvokeBuiltin("sc_subset_genes", 2, [objectArg, indices]));
 
     /// <summary>Calls the BioLang builtin sc_umap.</summary>
     /// <remarks>
@@ -9918,9 +10258,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="list1">Required.</param>
     /// <param name="list2">Required.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? Scatter(JsonNode? list1, JsonNode? list2) =>
-        InvokeBuiltin("scatter", 2, [list1, list2]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string Scatter(JsonNode? list1, JsonNode? list2) =>
+        ReturnType.Str("scatter", InvokeBuiltin("scatter", 2, [list1, list2]));
 
     /// <summary>Calls the BioLang builtin scatter_by.</summary>
     /// <remarks>
@@ -9941,9 +10282,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="table">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? ScatterplotMatrix(JsonNode? table, JsonNode? options = null) =>
-        InvokeBuiltin("scatterplot_matrix", 1, [table, options]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string ScatterplotMatrix(JsonNode? table, JsonNode? options = null) =>
+        ReturnType.Str("scatterplot_matrix", InvokeBuiltin("scatterplot_matrix", 1, [table, options]));
 
     /// <summary>Calls the BioLang builtin score_matrix.</summary>
     /// <remarks>
@@ -9970,9 +10312,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="forecast">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? SeasonalComponentsPlot(JsonNode? forecast, JsonNode? options = null) =>
-        InvokeBuiltin("seasonal_components_plot", 1, [forecast, options]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string SeasonalComponentsPlot(JsonNode? forecast, JsonNode? options = null) =>
+        ReturnType.Str("seasonal_components_plot", InvokeBuiltin("seasonal_components_plot", 1, [forecast, options]));
 
     /// <summary>Browser-safe additive forecast with piecewise trend, Fourier seasonality, robust residual intervals, and daily or observation-scaled periods.</summary>
     /// <remarks>
@@ -9980,9 +10323,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="table">Required.</param>
     /// <param name="options">Optional: a record of options, {date,value,periods,frequency_days,period_days,...}.</param>
-    /// <returns>The value (Record{forecast,components}), in the wire format.</returns>
-    public JsonNode? SeasonalForecast(JsonNode? table, JsonNode? options = null) =>
-        InvokeBuiltin("seasonal_forecast", 1, [table, options]);
+    /// <returns>Returns the BioLang Record (Record{forecast,components}) as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject SeasonalForecast(JsonNode? table, JsonNode? options = null) =>
+        ReturnType.Record("seasonal_forecast", InvokeBuiltin("seasonal_forecast", 1, [table, options]));
 
     /// <summary>Calendar-scaled forecast line, observed points, and uncertainty band.</summary>
     /// <remarks>
@@ -9990,9 +10334,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="forecast">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? SeasonalForecastPlot(JsonNode? forecast, JsonNode? options = null) =>
-        InvokeBuiltin("seasonal_forecast_plot", 1, [forecast, options]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string SeasonalForecastPlot(JsonNode? forecast, JsonNode? options = null) =>
+        ReturnType.Str("seasonal_forecast_plot", InvokeBuiltin("seasonal_forecast_plot", 1, [forecast, options]));
 
     /// <summary>Calls the BioLang builtin secondary_structure.</summary>
     /// <remarks>
@@ -10010,9 +10355,10 @@ public sealed partial class Session
     /// <param name="table">Required.</param>
     /// <param name="cols">Required.</param>
     /// <param name="more">Any number more.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? Select(JsonNode? table, JsonNode? cols, params JsonNode?[]? more) =>
-        InvokeVariadic("select", [table, cols], more);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table Select(JsonNode? table, JsonNode? cols, params JsonNode?[]? more) =>
+        ReturnType.Table("select", InvokeVariadic("select", [table, cols], more));
 
     /// <summary>Calls the BioLang builtin select_cols.</summary>
     /// <remarks>
@@ -10041,18 +10387,20 @@ public sealed partial class Session
     /// <param name="left">Required.</param>
     /// <param name="right">Required.</param>
     /// <param name="key">Required.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? SemiJoin(JsonNode? left, JsonNode? right, JsonNode? key) =>
-        InvokeBuiltin("semi_join", 3, [left, right, key]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table SemiJoin(JsonNode? left, JsonNode? right, JsonNode? key) =>
+        ReturnType.Table("semi_join", InvokeBuiltin("semi_join", 3, [left, right, key]));
 
     /// <summary>Length of a DNA, RNA or protein sequence. For lists, strings and tables, use len.</summary>
     /// <remarks>
     /// <para>BioLang: <c>seq_len(seq) → Int</c></para>
     /// </remarks>
     /// <param name="seq">Required.</param>
-    /// <returns>The value (Int), in the wire format.</returns>
-    public JsonNode? SeqLen(JsonNode? seq) =>
-        InvokeBuiltin("seq_len", 1, [seq]);
+    /// <returns>Returns the BioLang Int as <c>long</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public long SeqLen(JsonNode? seq) =>
+        ReturnType.Int("seq_len", InvokeBuiltin("seq_len", 1, [seq]));
 
     /// <summary>Calls the BioLang builtin sequence_logo.</summary>
     /// <remarks>
@@ -10079,9 +10427,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="table">Required.</param>
     /// <param name="label">Required.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? SetDatasetLabel(JsonNode? table, JsonNode? label) =>
-        InvokeBuiltin("set_dataset_label", 2, [table, label]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table SetDatasetLabel(JsonNode? table, JsonNode? label) =>
+        ReturnType.Table("set_dataset_label", InvokeBuiltin("set_dataset_label", 2, [table, label]));
 
     /// <summary>Mark a column nominal, ordinal or scale, which decides how table1 and describe summarise it.</summary>
     /// <remarks>
@@ -10090,9 +10439,10 @@ public sealed partial class Session
     /// <param name="table">Required.</param>
     /// <param name="col">Required.</param>
     /// <param name="measure">Required.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? SetMeasure(JsonNode? table, JsonNode? col, JsonNode? measure) =>
-        InvokeBuiltin("set_measure", 3, [table, col, measure]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table SetMeasure(JsonNode? table, JsonNode? col, JsonNode? measure) =>
+        ReturnType.Table("set_measure", InvokeBuiltin("set_measure", 3, [table, col, measure]));
 
     /// <summary>Declare codes that mean missing in a column, such as 99 or -1. Column summaries then leave them out.</summary>
     /// <remarks>
@@ -10101,9 +10451,10 @@ public sealed partial class Session
     /// <param name="table">Required.</param>
     /// <param name="col">Required.</param>
     /// <param name="codes">Required.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? SetMissing(JsonNode? table, JsonNode? col, JsonNode? codes) =>
-        InvokeBuiltin("set_missing", 3, [table, col, codes]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table SetMissing(JsonNode? table, JsonNode? col, JsonNode? codes) =>
+        ReturnType.Table("set_missing", InvokeBuiltin("set_missing", 3, [table, col, codes]));
 
     /// <summary>Fix the random number generator so that random draws, samples and bootstraps repeat exactly.</summary>
     /// <remarks>
@@ -10121,9 +10472,10 @@ public sealed partial class Session
     /// <param name="table">Required.</param>
     /// <param name="col">Required.</param>
     /// <param name="labels">Required.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? SetValueLabels(JsonNode? table, JsonNode? col, JsonNode? labels) =>
-        InvokeBuiltin("set_value_labels", 3, [table, col, labels]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table SetValueLabels(JsonNode? table, JsonNode? col, JsonNode? labels) =>
+        ReturnType.Table("set_value_labels", InvokeBuiltin("set_value_labels", 3, [table, col, labels]));
 
     /// <summary>Label one column, or pass a record of {column: label} in place of col to label several.</summary>
     /// <remarks>
@@ -10132,9 +10484,10 @@ public sealed partial class Session
     /// <param name="table">Required.</param>
     /// <param name="col">Required.</param>
     /// <param name="label">Optional.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? SetVarLabel(JsonNode? table, JsonNode? col, JsonNode? label = null) =>
-        InvokeBuiltin("set_var_label", 2, [table, col, label]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table SetVarLabel(JsonNode? table, JsonNode? col, JsonNode? label = null) =>
+        ReturnType.Table("set_var_label", InvokeBuiltin("set_var_label", 2, [table, col, label]));
 
     /// <summary>Calls the BioLang builtin sftp_download.</summary>
     /// <remarks>
@@ -10170,18 +10523,20 @@ public sealed partial class Session
     /// <para>BioLang: <c>sha256(str) → Str (hex)</c></para>
     /// </remarks>
     /// <param name="str">Required.</param>
-    /// <returns>The value (Str (hex)), in the wire format.</returns>
-    public JsonNode? Sha256(JsonNode? str) =>
-        InvokeBuiltin("sha256", 1, [str]);
+    /// <returns>Returns the BioLang Str (Str (hex)) as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string Sha256(JsonNode? str) =>
+        ReturnType.Str("sha256", InvokeBuiltin("sha256", 1, [str]));
 
     /// <summary>Calls the BioLang builtin sha512.</summary>
     /// <remarks>
     /// <para>BioLang: <c>sha512(str) → Str (hex)</c></para>
     /// </remarks>
     /// <param name="str">Required.</param>
-    /// <returns>The value (Str (hex)), in the wire format.</returns>
-    public JsonNode? Sha512(JsonNode? str) =>
-        InvokeBuiltin("sha512", 1, [str]);
+    /// <returns>Returns the BioLang Str (Str (hex)) as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string Sha512(JsonNode? str) =>
+        ReturnType.Str("sha512", InvokeBuiltin("sha512", 1, [str]));
 
     /// <summary>shapiro_wilk(x): Shapiro-Wilk test of normality for 3 to 5000 values. A large p-value does not show the data are normal.</summary>
     /// <remarks>
@@ -10239,9 +10594,10 @@ public sealed partial class Session
     /// <para>BioLang: <c>sin(radians) → Float</c></para>
     /// </remarks>
     /// <param name="radians">Required.</param>
-    /// <returns>The value (Float), in the wire format.</returns>
-    public JsonNode? Sin(JsonNode? radians) =>
-        InvokeBuiltin("sin", 1, [radians]);
+    /// <returns>Returns the BioLang Float as <c>double</c>; an Int result is widened.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public double Sin(JsonNode? radians) =>
+        ReturnType.Float("sin", InvokeBuiltin("sin", 1, [radians]));
 
     /// <summary>Calls the BioLang builtin six_frame_translate.</summary>
     /// <remarks>
@@ -10268,9 +10624,10 @@ public sealed partial class Session
     /// <param name="seq">Required.</param>
     /// <param name="k">Optional.</param>
     /// <param name="n">Optional.</param>
-    /// <returns>The value (List (MinHash sketch)), in the wire format.</returns>
-    public JsonNode? Sketch(JsonNode? seq, JsonNode? k = null, JsonNode? n = null) =>
-        InvokeBuiltin("sketch", 1, [seq, k, n]);
+    /// <returns>Returns the BioLang List (List (MinHash sketch)) as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray Sketch(JsonNode? seq, JsonNode? k = null, JsonNode? n = null) =>
+        ReturnType.List("sketch", InvokeBuiltin("sketch", 1, [seq, k, n]));
 
     /// <summary>Calls the BioLang builtin sketch_dist.</summary>
     /// <remarks>
@@ -10278,9 +10635,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="a">Required.</param>
     /// <param name="b">Required.</param>
-    /// <returns>The value (Float (Jaccard distance 0–1)), in the wire format.</returns>
-    public JsonNode? SketchDist(JsonNode? a, JsonNode? b) =>
-        InvokeBuiltin("sketch_dist", 2, [a, b]);
+    /// <returns>Returns the BioLang Float (Float (Jaccard distance 0–1)) as <c>double</c>; an Int result is widened.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public double SketchDist(JsonNode? a, JsonNode? b) =>
+        ReturnType.Float("sketch_dist", InvokeBuiltin("sketch_dist", 2, [a, b]));
 
     /// <summary>skewness(x, type = 2): sample skewness. Type 2 is the adjusted estimator (SAS, SPSS, Excel); 1 the moment ratio; 3 the default of R's e1071.</summary>
     /// <remarks>
@@ -10352,9 +10710,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="list">Required.</param>
     /// <param name="cmpFn">Optional.</param>
-    /// <returns>The value (List), in the wire format.</returns>
-    public JsonNode? Sort(JsonNode? list, JsonNode? cmpFn = null) =>
-        InvokeBuiltin("sort", 1, [list, cmpFn]);
+    /// <returns>Returns the BioLang List as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray Sort(JsonNode? list, JsonNode? cmpFn = null) =>
+        ReturnType.List("sort", InvokeBuiltin("sort", 1, [list, cmpFn]));
 
     /// <summary>A sorted copy of a list, ordered by a key function |x| key, or by a comparison |a, b| that returns a negative number, zero or a positive number.</summary>
     /// <remarks>
@@ -10381,18 +10740,20 @@ public sealed partial class Session
     /// <para>BioLang: <c>sparkline(data) → Str (ASCII)</c></para>
     /// </remarks>
     /// <param name="data">Required.</param>
-    /// <returns>The value (Str (ASCII)), in the wire format.</returns>
-    public JsonNode? Sparkline(JsonNode? data) =>
-        InvokeBuiltin("sparkline", 1, [data]);
+    /// <returns>Returns the BioLang Str (Str (ASCII)) as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string Sparkline(JsonNode? data) =>
+        ReturnType.Str("sparkline", InvokeBuiltin("sparkline", 1, [data]));
 
     /// <summary>Calls the BioLang builtin sparse_col_sums.</summary>
     /// <remarks>
     /// <para>BioLang: <c>sparse_col_sums(m) → List[Float]</c></para>
     /// </remarks>
     /// <param name="m">Required.</param>
-    /// <returns>The value (List[Float]), in the wire format.</returns>
-    public JsonNode? SparseColSums(JsonNode? m) =>
-        InvokeBuiltin("sparse_col_sums", 1, [m]);
+    /// <returns>Returns the BioLang List (List[Float]) as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray SparseColSums(JsonNode? m) =>
+        ReturnType.List("sparse_col_sums", InvokeBuiltin("sparse_col_sums", 1, [m]));
 
     /// <summary>Calls the BioLang builtin sparse_get.</summary>
     /// <remarks>
@@ -10401,9 +10762,10 @@ public sealed partial class Session
     /// <param name="m">Required.</param>
     /// <param name="i">Required.</param>
     /// <param name="j">Required.</param>
-    /// <returns>The value (Float), in the wire format.</returns>
-    public JsonNode? SparseGet(JsonNode? m, JsonNode? i, JsonNode? j) =>
-        InvokeBuiltin("sparse_get", 3, [m, i, j]);
+    /// <returns>Returns the BioLang Float as <c>double</c>; an Int result is widened.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public double SparseGet(JsonNode? m, JsonNode? i, JsonNode? j) =>
+        ReturnType.Float("sparse_get", InvokeBuiltin("sparse_get", 3, [m, i, j]));
 
     /// <summary>Calls the BioLang builtin sparse_matrix.</summary>
     /// <remarks>
@@ -10421,9 +10783,10 @@ public sealed partial class Session
     /// <para>BioLang: <c>sparse_row_sums(m) → List[Float]</c></para>
     /// </remarks>
     /// <param name="m">Required.</param>
-    /// <returns>The value (List[Float]), in the wire format.</returns>
-    public JsonNode? SparseRowSums(JsonNode? m) =>
-        InvokeBuiltin("sparse_row_sums", 1, [m]);
+    /// <returns>Returns the BioLang List (List[Float]) as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray SparseRowSums(JsonNode? m) =>
+        ReturnType.List("sparse_row_sums", InvokeBuiltin("sparse_row_sums", 1, [m]));
 
     /// <summary>Geary's C over the same neighbour table as spatial_moransi: below 1 neighbouring spots are alike, above 1 they differ. NaN when the values do not vary.</summary>
     /// <remarks>
@@ -10431,9 +10794,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="expression">Required.</param>
     /// <param name="edges">Required.</param>
-    /// <returns>The value (Float), in the wire format.</returns>
-    public JsonNode? SpatialGearysc(JsonNode? expression, JsonNode? edges) =>
-        InvokeBuiltin("spatial_gearysc", 2, [expression, edges]);
+    /// <returns>Returns the BioLang Float as <c>double</c>; an Int result is widened.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public double SpatialGearysc(JsonNode? expression, JsonNode? edges) =>
+        ReturnType.Float("spatial_gearysc", InvokeBuiltin("spatial_gearysc", 2, [expression, edges]));
 
     /// <summary>Calls the BioLang builtin spatial_moransi.</summary>
     /// <remarks>
@@ -10441,9 +10805,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="expression">Required.</param>
     /// <param name="edges">Required.</param>
-    /// <returns>The value (Float), in the wire format.</returns>
-    public JsonNode? SpatialMoransi(JsonNode? expression, JsonNode? edges) =>
-        InvokeBuiltin("spatial_moransi", 2, [expression, edges]);
+    /// <returns>Returns the BioLang Float as <c>double</c>; an Int result is widened.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public double SpatialMoransi(JsonNode? expression, JsonNode? edges) =>
+        ReturnType.Float("spatial_moransi", InvokeBuiltin("spatial_moransi", 2, [expression, edges]));
 
     /// <summary>Calls the BioLang builtin spatial_neighbors.</summary>
     /// <remarks>
@@ -10451,9 +10816,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="coordinates">Required.</param>
     /// <param name="k">Optional.</param>
-    /// <returns>The value (List[Record]), in the wire format.</returns>
-    public JsonNode? SpatialNeighbors(JsonNode? coordinates, JsonNode? k = null) =>
-        InvokeBuiltin("spatial_neighbors", 1, [coordinates, k]);
+    /// <returns>Returns the BioLang List (List[Record]) as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray SpatialNeighbors(JsonNode? coordinates, JsonNode? k = null) =>
+        ReturnType.List("spatial_neighbors", InvokeBuiltin("spatial_neighbors", 1, [coordinates, k]));
 
     /// <summary>Spearman rank correlation with its p-value. Pass {exact: true} for the exact p-value in small samples.</summary>
     /// <remarks>
@@ -10462,9 +10828,10 @@ public sealed partial class Session
     /// <param name="x">Required.</param>
     /// <param name="y">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? Spearman(JsonNode? x, JsonNode? y, JsonNode? options = null) =>
-        InvokeBuiltin("spearman", 2, [x, y, options]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject Spearman(JsonNode? x, JsonNode? y, JsonNode? options = null) =>
+        ReturnType.Record("spearman", InvokeBuiltin("spearman", 2, [x, y, options]));
 
     /// <summary>Calls the BioLang builtin spectrum_convolution.</summary>
     /// <remarks>
@@ -10503,9 +10870,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="str">Required.</param>
     /// <param name="sep">Required.</param>
-    /// <returns>The value (List), in the wire format.</returns>
-    public JsonNode? Split(JsonNode? str, JsonNode? sep) =>
-        InvokeBuiltin("split", 2, [str, sep]);
+    /// <returns>Returns the BioLang List as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray Split(JsonNode? str, JsonNode? sep) =>
+        ReturnType.List("split", InvokeBuiltin("split", 2, [str, sep]));
 
     /// <summary>Calls the BioLang builtin sql.</summary>
     /// <remarks>
@@ -10571,9 +10939,10 @@ public sealed partial class Session
     /// <para>BioLang: <c>sqrt(n) → Float</c></para>
     /// </remarks>
     /// <param name="n">Required.</param>
-    /// <returns>The value (Float), in the wire format.</returns>
-    public JsonNode? Sqrt(JsonNode? n) =>
-        InvokeBuiltin("sqrt", 1, [n]);
+    /// <returns>Returns the BioLang Float as <c>double</c>; an Int result is widened.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public double Sqrt(JsonNode? n) =>
+        ReturnType.Float("sqrt", InvokeBuiltin("sqrt", 1, [n]));
 
     /// <summary>Calls the BioLang builtin sra_fastq.</summary>
     /// <remarks>
@@ -10601,9 +10970,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="str">Required.</param>
     /// <param name="prefix">Required.</param>
-    /// <returns>The value (Bool), in the wire format.</returns>
-    public JsonNode? StartsWith(JsonNode? str, JsonNode? prefix) =>
-        InvokeBuiltin("starts_with", 2, [str, prefix]);
+    /// <returns>Returns the BioLang Bool as <c>bool</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public bool StartsWith(JsonNode? str, JsonNode? prefix) =>
+        ReturnType.Bool("starts_with", InvokeBuiltin("starts_with", 2, [str, prefix]));
 
     /// <summary>Bounded Pearson, Spearman, Cramer's V and categorical-numeric effect sizes.</summary>
     /// <remarks>
@@ -10614,9 +10984,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="table">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? StatsAssociations(JsonNode? table, JsonNode? options = null) =>
-        InvokeBuiltin("stats_associations", 1, [table, options]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject StatsAssociations(JsonNode? table, JsonNode? options = null) =>
+        ReturnType.Record("stats_associations", InvokeBuiltin("stats_associations", 1, [table, options]));
 
     /// <summary>Frequency bars, in SVG or ASCII.</summary>
     /// <remarks>
@@ -10627,9 +10998,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="values">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? StatsCategoricalPlot(JsonNode? values, JsonNode? options = null) =>
-        InvokeBuiltin("stats_categorical_plot", 1, [values, options]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string StatsCategoricalPlot(JsonNode? values, JsonNode? options = null) =>
+        ReturnType.Str("stats_categorical_plot", InvokeBuiltin("stats_categorical_plot", 1, [values, options]));
 
     /// <summary>Counts, proportions, modes, missingness and rare-level clues for a categorical variable.</summary>
     /// <remarks>
@@ -10640,9 +11012,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="values">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? StatsCategories(JsonNode? values, JsonNode? options = null) =>
-        InvokeBuiltin("stats_categories", 1, [values, options]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject StatsCategories(JsonNode? values, JsonNode? options = null) =>
+        ReturnType.Record("stats_categories", InvokeBuiltin("stats_categories", 1, [values, options]));
 
     /// <summary>Quantify declared non-independence without fitting a model.</summary>
     /// <remarks>
@@ -10654,9 +11027,10 @@ public sealed partial class Session
     /// <param name="values">Required.</param>
     /// <param name="clusters">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? StatsClusterDiagnostics(JsonNode? values, JsonNode? clusters, JsonNode? options = null) =>
-        InvokeBuiltin("stats_cluster_diagnostics", 2, [values, clusters, options]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject StatsClusterDiagnostics(JsonNode? values, JsonNode? clusters, JsonNode? options = null) =>
+        ReturnType.Record("stats_cluster_diagnostics", InvokeBuiltin("stats_cluster_diagnostics", 2, [values, clusters, options]));
 
     /// <summary>Per-group evidence and the analyses appropriate to it, without choosing one.</summary>
     /// <remarks>
@@ -10668,9 +11042,10 @@ public sealed partial class Session
     /// <param name="values">Required.</param>
     /// <param name="groups">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? StatsCompare(JsonNode? values, JsonNode? groups, JsonNode? options = null) =>
-        InvokeBuiltin("stats_compare", 2, [values, groups, options]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject StatsCompare(JsonNode? values, JsonNode? groups, JsonNode? options = null) =>
+        ReturnType.Record("stats_compare", InvokeBuiltin("stats_compare", 2, [values, groups, options]));
 
     /// <summary>Multivariable Cox fit with selectable Breslow or Efron ties, hazard-ratio intervals, baseline hazard and martingale residuals. The Schoenfeld screen is descriptive, not cox.zph.</summary>
     /// <remarks>
@@ -10683,9 +11058,10 @@ public sealed partial class Session
     /// <param name="eventArg">Required.</param>
     /// <param name="predictors">Required.</param>
     /// <param name="options">Optional: a record of options, {ties: "breslow"|"efron", ...}.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? StatsCoxDiagnostics(JsonNode? time, JsonNode? eventArg, JsonNode? predictors, JsonNode? options = null) =>
-        InvokeBuiltin("stats_cox_diagnostics", 3, [time, eventArg, predictors, options]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject StatsCoxDiagnostics(JsonNode? time, JsonNode? eventArg, JsonNode? predictors, JsonNode? options = null) =>
+        ReturnType.Record("stats_cox_diagnostics", InvokeBuiltin("stats_cox_diagnostics", 3, [time, eventArg, predictors, options]));
 
     /// <summary>The questions that narrow a method, with `automatic_choice` false.</summary>
     /// <remarks>
@@ -10695,9 +11071,10 @@ public sealed partial class Session
     /// </code>
     /// </remarks>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? StatsDecisionMap(JsonNode? options = null) =>
-        InvokeBuiltin("stats_decision_map", 0, [options]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject StatsDecisionMap(JsonNode? options = null) =>
+        ReturnType.Record("stats_decision_map", InvokeBuiltin("stats_decision_map", 0, [options]));
 
     /// <summary>Repeated units, imbalance, and batch or group confounding.</summary>
     /// <remarks>
@@ -10708,9 +11085,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="table">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? StatsDesignCheck(JsonNode? table, JsonNode? options = null) =>
-        InvokeBuiltin("stats_design_check", 1, [table, options]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject StatsDesignCheck(JsonNode? table, JsonNode? options = null) =>
+        ReturnType.Record("stats_design_check", InvokeBuiltin("stats_design_check", 1, [table, options]));
 
     /// <summary>Terminal-safe histogram, with exclusions and review flags stated.</summary>
     /// <remarks>
@@ -10721,9 +11099,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="values">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? StatsDistributionAscii(JsonNode? values, JsonNode? options = null) =>
-        InvokeBuiltin("stats_distribution_ascii", 1, [values, options]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string StatsDistributionAscii(JsonNode? values, JsonNode? options = null) =>
+        ReturnType.Str("stats_distribution_ascii", InvokeBuiltin("stats_distribution_ascii", 1, [values, options]));
 
     /// <summary>Scale-sensitive normal, log-normal, Poisson and negative-binomial fit clues.</summary>
     /// <remarks>
@@ -10734,9 +11113,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="values">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? StatsDistributionClues(JsonNode? values, JsonNode? options = null) =>
-        InvokeBuiltin("stats_distribution_clues", 1, [values, options]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject StatsDistributionClues(JsonNode? values, JsonNode? options = null) =>
+        ReturnType.Record("stats_distribution_clues", InvokeBuiltin("stats_distribution_clues", 1, [values, options]));
 
     /// <summary>Annotated histogram: observations, mean, median, IQR, SD bands and outlier flags.</summary>
     /// <remarks>
@@ -10747,9 +11127,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="values">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? StatsDistributionPlot(JsonNode? values, JsonNode? options = null) =>
-        InvokeBuiltin("stats_distribution_plot", 1, [values, options]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string StatsDistributionPlot(JsonNode? values, JsonNode? options = null) =>
+        ReturnType.Str("stats_distribution_plot", InvokeBuiltin("stats_distribution_plot", 1, [values, options]));
 
     /// <summary>Render a report as quick, learning or audit text.</summary>
     /// <remarks>
@@ -10760,9 +11141,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="report">Required.</param>
     /// <param name="detail">Optional.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? StatsExplain(JsonNode? report, JsonNode? detail = null) =>
-        InvokeBuiltin("stats_explain", 1, [report, detail]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string StatsExplain(JsonNode? report, JsonNode? detail = null) =>
+        ReturnType.Str("stats_explain", InvokeBuiltin("stats_explain", 1, [report, detail]));
 
     /// <summary>Centre, spread, shape, missingness, transformation candidates and review flags for one numeric variable.</summary>
     /// <remarks>
@@ -10773,9 +11155,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="values">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? StatsExplore(JsonNode? values, JsonNode? options = null) =>
-        InvokeBuiltin("stats_explore", 1, [values, options]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject StatsExplore(JsonNode? values, JsonNode? options = null) =>
+        ReturnType.Record("stats_explore", InvokeBuiltin("stats_explore", 1, [values, options]));
 
     /// <summary>One panel per level of a factor, sharing scales across panels.</summary>
     /// <remarks>
@@ -10787,9 +11170,10 @@ public sealed partial class Session
     /// <param name="values">Required.</param>
     /// <param name="facets">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? StatsFacetPlot(JsonNode? values, JsonNode? facets, JsonNode? options = null) =>
-        InvokeBuiltin("stats_facet_plot", 2, [values, facets, options]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string StatsFacetPlot(JsonNode? values, JsonNode? facets, JsonNode? options = null) =>
+        ReturnType.Str("stats_facet_plot", InvokeBuiltin("stats_facet_plot", 2, [values, facets, options]));
 
     /// <summary>Binomial or Poisson fit with deviance, dispersion, influence and calibration clues. Check `converged` before reading anything else.</summary>
     /// <remarks>
@@ -10801,9 +11185,10 @@ public sealed partial class Session
     /// <param name="predictors">Required.</param>
     /// <param name="outcome">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? StatsGlmDiagnostics(JsonNode? predictors, JsonNode? outcome, JsonNode? options = null) =>
-        InvokeBuiltin("stats_glm_diagnostics", 2, [predictors, outcome, options]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject StatsGlmDiagnostics(JsonNode? predictors, JsonNode? outcome, JsonNode? options = null) =>
+        ReturnType.Record("stats_glm_diagnostics", InvokeBuiltin("stats_glm_diagnostics", 2, [predictors, outcome, options]));
 
     /// <summary>Group observations and robust summaries, in SVG or ASCII.</summary>
     /// <remarks>
@@ -10815,9 +11200,10 @@ public sealed partial class Session
     /// <param name="values">Required.</param>
     /// <param name="groups">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? StatsGroupPlot(JsonNode? values, JsonNode? groups, JsonNode? options = null) =>
-        InvokeBuiltin("stats_group_plot", 2, [values, groups, options]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string StatsGroupPlot(JsonNode? values, JsonNode? groups, JsonNode? options = null) =>
+        ReturnType.Str("stats_group_plot", InvokeBuiltin("stats_group_plot", 2, [values, groups, options]));
 
     /// <summary>Attach an explicit scientific question and experimental unit to a report.</summary>
     /// <remarks>
@@ -10828,9 +11214,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="report">Required.</param>
     /// <param name="context">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? StatsGuide(JsonNode? report, JsonNode? context = null) =>
-        InvokeBuiltin("stats_guide", 1, [report, context]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject StatsGuide(JsonNode? report, JsonNode? context = null) =>
+        ReturnType.Record("stats_guide", InvokeBuiltin("stats_guide", 1, [report, context]));
 
     /// <summary>Residual-versus-fitted or residual Q-Q display.</summary>
     /// <remarks>
@@ -10842,9 +11229,10 @@ public sealed partial class Session
     /// <param name="x">Required.</param>
     /// <param name="y">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? StatsLinearDiagnosticPlot(JsonNode? x, JsonNode? y, JsonNode? options = null) =>
-        InvokeBuiltin("stats_linear_diagnostic_plot", 2, [x, y, options]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string StatsLinearDiagnosticPlot(JsonNode? x, JsonNode? y, JsonNode? options = null) =>
+        ReturnType.Str("stats_linear_diagnostic_plot", InvokeBuiltin("stats_linear_diagnostic_plot", 2, [x, y, options]));
 
     /// <summary>Residual form, spread, Q-Q, order and influence clues for a simple linear model.</summary>
     /// <remarks>
@@ -10856,9 +11244,10 @@ public sealed partial class Session
     /// <param name="x">Required.</param>
     /// <param name="y">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? StatsLinearDiagnostics(JsonNode? x, JsonNode? y, JsonNode? options = null) =>
-        InvokeBuiltin("stats_linear_diagnostics", 2, [x, y, options]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject StatsLinearDiagnostics(JsonNode? x, JsonNode? y, JsonNode? options = null) =>
+        ReturnType.Record("stats_linear_diagnostics", InvokeBuiltin("stats_linear_diagnostics", 2, [x, y, options]));
 
     /// <summary>Every mean paired with a compatible spread, so neither is quoted alone.</summary>
     /// <remarks>
@@ -10869,9 +11258,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="values">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? StatsMeans(JsonNode? values, JsonNode? options = null) =>
-        InvokeBuiltin("stats_means", 1, [values, options]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject StatsMeans(JsonNode? values, JsonNode? options = null) =>
+        ReturnType.Record("stats_means", InvokeBuiltin("stats_means", 1, [values, options]));
 
     /// <summary>Missingness by row, column, pair and optional group.</summary>
     /// <remarks>
@@ -10882,9 +11272,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="table">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? StatsMissingness(JsonNode? table, JsonNode? options = null) =>
-        InvokeBuiltin("stats_missingness", 1, [table, options]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject StatsMissingness(JsonNode? table, JsonNode? options = null) =>
+        ReturnType.Record("stats_missingness", InvokeBuiltin("stats_missingness", 1, [table, options]));
 
     /// <summary>Missingness map, in SVG or ASCII.</summary>
     /// <remarks>
@@ -10895,9 +11286,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="table">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? StatsMissingnessPlot(JsonNode? table, JsonNode? options = null) =>
-        InvokeBuiltin("stats_missingness_plot", 1, [table, options]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string StatsMissingnessPlot(JsonNode? table, JsonNode? options = null) =>
+        ReturnType.Str("stats_missingness_plot", InvokeBuiltin("stats_missingness_plot", 1, [table, options]));
 
     /// <summary>Categorical encoding, interactions, VIF, influence and deterministic held-out error.</summary>
     /// <remarks>
@@ -10909,9 +11301,10 @@ public sealed partial class Session
     /// <param name="predictors">Required.</param>
     /// <param name="outcome">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? StatsMultipleLinearDiagnostics(JsonNode? predictors, JsonNode? outcome, JsonNode? options = null) =>
-        InvokeBuiltin("stats_multiple_linear_diagnostics", 2, [predictors, outcome, options]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject StatsMultipleLinearDiagnostics(JsonNode? predictors, JsonNode? outcome, JsonNode? options = null) =>
+        ReturnType.Record("stats_multiple_linear_diagnostics", InvokeBuiltin("stats_multiple_linear_diagnostics", 2, [predictors, outcome, options]));
 
     /// <summary>Normal-curve teaching diagram with 1/2/3-SD regions, optional observed coverage and z-tail highlighting.</summary>
     /// <remarks>
@@ -10922,9 +11315,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="values">Optional.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? StatsNormalDiagram(JsonNode? values = null, JsonNode? options = null) =>
-        InvokeBuiltin("stats_normal_diagram", 0, [values, options]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string StatsNormalDiagram(JsonNode? values = null, JsonNode? options = null) =>
+        ReturnType.Str("stats_normal_diagram", InvokeBuiltin("stats_normal_diagram", 0, [values, options]));
 
     /// <summary>Alias of `normal_qq_plot`. Normal-distribution Q-Q diagnostic, distinct from the genomic qq_plot().</summary>
     /// <remarks>
@@ -10935,9 +11329,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="values">Required.</param>
     /// <param name="opts">Optional.</param>
-    /// <returns>The value (Str (SVG)), in the wire format.</returns>
-    public JsonNode? StatsNormalQqPlot(JsonNode? values, JsonNode? opts = null) =>
-        InvokeBuiltin("stats_normal_qq_plot", 1, [values, opts]);
+    /// <returns>Returns the BioLang Str (Str (SVG)) as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string StatsNormalQqPlot(JsonNode? values, JsonNode? opts = null) =>
+        ReturnType.Str("stats_normal_qq_plot", InvokeBuiltin("stats_normal_qq_plot", 1, [values, opts]));
 
     /// <summary>Dense or sparse matrix audit and domain-aware normalisation alternatives.</summary>
     /// <remarks>
@@ -10948,9 +11343,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="matrix">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? StatsNormalizationGuide(JsonNode? matrix, JsonNode? options = null) =>
-        InvokeBuiltin("stats_normalization_guide", 1, [matrix, options]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject StatsNormalizationGuide(JsonNode? matrix, JsonNode? options = null) =>
+        ReturnType.Record("stats_normalization_guide", InvokeBuiltin("stats_normalization_guide", 1, [matrix, options]));
 
     /// <summary>Modality-aware matrix profile that preserves sparse semantics.</summary>
     /// <remarks>
@@ -10961,9 +11357,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="matrix">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? StatsOmicsProfile(JsonNode? matrix, JsonNode? options = null) =>
-        InvokeBuiltin("stats_omics_profile", 1, [matrix, options]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject StatsOmicsProfile(JsonNode? matrix, JsonNode? options = null) =>
+        ReturnType.Record("stats_omics_profile", InvokeBuiltin("stats_omics_profile", 1, [matrix, options]));
 
     /// <summary>Compact terminal-safe whole-table summary.</summary>
     /// <remarks>
@@ -10974,9 +11371,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="table">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? StatsOverviewAscii(JsonNode? table, JsonNode? options = null) =>
-        InvokeBuiltin("stats_overview_ascii", 1, [table, options]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string StatsOverviewAscii(JsonNode? table, JsonNode? options = null) =>
+        ReturnType.Str("stats_overview_ascii", InvokeBuiltin("stats_overview_ascii", 1, [table, options]));
 
     /// <summary>Observable data-quality issues and non-applied normalisation alternatives.</summary>
     /// <remarks>
@@ -10987,9 +11385,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="values">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? StatsPreprocess(JsonNode? values, JsonNode? options = null) =>
-        InvokeBuiltin("stats_preprocess", 1, [values, options]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject StatsPreprocess(JsonNode? values, JsonNode? options = null) =>
+        ReturnType.Record("stats_preprocess", InvokeBuiltin("stats_preprocess", 1, [values, options]));
 
     /// <summary>Whole-table types, summaries, missingness, duplicates and design clues.</summary>
     /// <remarks>
@@ -11000,9 +11399,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="table">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? StatsProfile(JsonNode? table, JsonNode? options = null) =>
-        InvokeBuiltin("stats_profile", 1, [table, options]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject StatsProfile(JsonNode? table, JsonNode? options = null) =>
+        ReturnType.Record("stats_profile", InvokeBuiltin("stats_profile", 1, [table, options]));
 
     /// <summary>One random intercept by REML: fixed effects, variance components, ICC and partially pooled intercepts.</summary>
     /// <remarks>
@@ -11015,9 +11415,10 @@ public sealed partial class Session
     /// <param name="outcome">Required.</param>
     /// <param name="clusters">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? StatsRandomInterceptModel(JsonNode? predictors, JsonNode? outcome, JsonNode? clusters, JsonNode? options = null) =>
-        InvokeBuiltin("stats_random_intercept_model", 3, [predictors, outcome, clusters, options]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject StatsRandomInterceptModel(JsonNode? predictors, JsonNode? outcome, JsonNode? clusters, JsonNode? options = null) =>
+        ReturnType.Record("stats_random_intercept_model", InvokeBuiltin("stats_random_intercept_model", 3, [predictors, outcome, clusters, options]));
 
     /// <summary>Complete-pair counts, Pearson and Spearman association, and a regression line.</summary>
     /// <remarks>
@@ -11029,9 +11430,10 @@ public sealed partial class Session
     /// <param name="x">Required.</param>
     /// <param name="y">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? StatsRelationship(JsonNode? x, JsonNode? y, JsonNode? options = null) =>
-        InvokeBuiltin("stats_relationship", 2, [x, y, options]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject StatsRelationship(JsonNode? x, JsonNode? y, JsonNode? options = null) =>
+        ReturnType.Record("stats_relationship", InvokeBuiltin("stats_relationship", 2, [x, y, options]));
 
     /// <summary>Scatterplot and fitted line, in SVG or ASCII.</summary>
     /// <remarks>
@@ -11043,9 +11445,10 @@ public sealed partial class Session
     /// <param name="x">Required.</param>
     /// <param name="y">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? StatsRelationshipPlot(JsonNode? x, JsonNode? y, JsonNode? options = null) =>
-        InvokeBuiltin("stats_relationship_plot", 2, [x, y, options]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string StatsRelationshipPlot(JsonNode? x, JsonNode? y, JsonNode? options = null) =>
+        ReturnType.Str("stats_relationship_plot", InvokeBuiltin("stats_relationship_plot", 2, [x, y, options]));
 
     /// <summary>Self-contained HTML or Markdown data-health report with provenance.</summary>
     /// <remarks>
@@ -11056,9 +11459,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="table">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? StatsReport(JsonNode? table, JsonNode? options = null) =>
-        InvokeBuiltin("stats_report", 1, [table, options]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject StatsReport(JsonNode? table, JsonNode? options = null) =>
+        ReturnType.Record("stats_report", InvokeBuiltin("stats_report", 1, [table, options]));
 
     /// <summary>Huber regression as an explicit sensitivity check against the ordinary fit.</summary>
     /// <remarks>
@@ -11070,9 +11474,10 @@ public sealed partial class Session
     /// <param name="predictors">Required.</param>
     /// <param name="outcome">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? StatsRobustLinearDiagnostics(JsonNode? predictors, JsonNode? outcome, JsonNode? options = null) =>
-        InvokeBuiltin("stats_robust_linear_diagnostics", 2, [predictors, outcome, options]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject StatsRobustLinearDiagnostics(JsonNode? predictors, JsonNode? outcome, JsonNode? options = null) =>
+        ReturnType.Record("stats_robust_linear_diagnostics", InvokeBuiltin("stats_robust_linear_diagnostics", 2, [predictors, outcome, options]));
 
     /// <summary>One-command profile, association screen and prioritised next steps.</summary>
     /// <remarks>
@@ -11083,9 +11488,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="table">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? StatsScan(JsonNode? table, JsonNode? options = null) =>
-        InvokeBuiltin("stats_scan", 1, [table, options]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject StatsScan(JsonNode? table, JsonNode? options = null) =>
+        ReturnType.Record("stats_scan", InvokeBuiltin("stats_scan", 1, [table, options]));
 
     /// <summary>Skewness, kurtosis, histogram-peak and normal-Q-Q evidence, with no diagnosis.</summary>
     /// <remarks>
@@ -11096,9 +11502,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="values">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? StatsShape(JsonNode? values, JsonNode? options = null) =>
-        InvokeBuiltin("stats_shape", 1, [values, options]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject StatsShape(JsonNode? values, JsonNode? options = null) =>
+        ReturnType.Record("stats_shape", InvokeBuiltin("stats_shape", 1, [values, options]));
 
     /// <summary>Autocorrelation, Ljung-Box and trend evidence for ordered observations.</summary>
     /// <remarks>
@@ -11109,9 +11516,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="values">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? StatsTimeSeriesDiagnostics(JsonNode? values, JsonNode? options = null) =>
-        InvokeBuiltin("stats_time_series_diagnostics", 1, [values, options]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject StatsTimeSeriesDiagnostics(JsonNode? values, JsonNode? options = null) =>
+        ReturnType.Record("stats_time_series_diagnostics", InvokeBuiltin("stats_time_series_diagnostics", 1, [values, options]));
 
     /// <summary>Before-and-after evidence for a transform, without applying it.</summary>
     /// <remarks>
@@ -11123,9 +11531,10 @@ public sealed partial class Session
     /// <param name="values">Required.</param>
     /// <param name="method">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? StatsTransformPreview(JsonNode? values, JsonNode? method, JsonNode? options = null) =>
-        InvokeBuiltin("stats_transform_preview", 2, [values, method, options]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject StatsTransformPreview(JsonNode? values, JsonNode? method, JsonNode? options = null) =>
+        ReturnType.Record("stats_transform_preview", InvokeBuiltin("stats_transform_preview", 2, [values, method, options]));
 
     /// <summary>Seeded bootstrap interval for a centre, spread, group difference or correlation.</summary>
     /// <remarks>
@@ -11136,9 +11545,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="values">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? StatsUncertainty(JsonNode? values, JsonNode? options = null) =>
-        InvokeBuiltin("stats_uncertainty", 1, [values, options]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject StatsUncertainty(JsonNode? values, JsonNode? options = null) =>
+        ReturnType.Record("stats_uncertainty", InvokeBuiltin("stats_uncertainty", 1, [values, options]));
 
     /// <summary>Render an exploration report's visual guide as SVG or terminal-safe ASCII.</summary>
     /// <remarks>
@@ -11149,9 +11559,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="report">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? StatsVisualize(JsonNode? report, JsonNode? options = null) =>
-        InvokeBuiltin("stats_visualize", 1, [report, options]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string StatsVisualize(JsonNode? report, JsonNode? options = null) =>
+        ReturnType.Str("stats_visualize", InvokeBuiltin("stats_visualize", 1, [report, options]));
 
     /// <summary>Weighted moments with the weighting scheme and effective sample size disclosed.</summary>
     /// <remarks>
@@ -11163,9 +11574,10 @@ public sealed partial class Session
     /// <param name="values">Required.</param>
     /// <param name="weights">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? StatsWeightedSummary(JsonNode? values, JsonNode? weights, JsonNode? options = null) =>
-        InvokeBuiltin("stats_weighted_summary", 2, [values, weights, options]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject StatsWeightedSummary(JsonNode? values, JsonNode? weights, JsonNode? options = null) =>
+        ReturnType.Record("stats_weighted_summary", InvokeBuiltin("stats_weighted_summary", 2, [values, weights, options]));
 
     /// <summary>Sample standard deviation of a list of numbers (n - 1 in the denominator).</summary>
     /// <remarks>
@@ -11175,27 +11587,30 @@ public sealed partial class Session
     /// </code>
     /// </remarks>
     /// <param name="list">Required.</param>
-    /// <returns>The value (Float), in the wire format.</returns>
-    public JsonNode? Stdev(JsonNode? list) =>
-        InvokeBuiltin("stdev", 1, [list]);
+    /// <returns>Returns the BioLang Float as <c>double</c>; an Int result is widened.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public double Stdev(JsonNode? list) =>
+        ReturnType.Float("stdev", InvokeBuiltin("stdev", 1, [list]));
 
     /// <summary>The text form of any value, as println shows it.</summary>
     /// <remarks>
     /// <para>BioLang: <c>str(value) → Str</c></para>
     /// </remarks>
     /// <param name="value">Required.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? Str(JsonNode? value) =>
-        InvokeBuiltin("str", 1, [value]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string Str(JsonNode? value) =>
+        ReturnType.Str("str", InvokeBuiltin("str", 1, [value]));
 
     /// <summary>Calls the BioLang builtin str_len.</summary>
     /// <remarks>
     /// <para>BioLang: <c>str_len(str) → Int (char count)</c></para>
     /// </remarks>
     /// <param name="str">Required.</param>
-    /// <returns>The value (Int (char count)), in the wire format.</returns>
-    public JsonNode? StrLen(JsonNode? str) =>
-        InvokeBuiltin("str_len", 1, [str]);
+    /// <returns>Returns the BioLang Int (Int (char count)) as <c>long</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public long StrLen(JsonNode? str) =>
+        ReturnType.Int("str_len", InvokeBuiltin("str_len", 1, [str]));
 
     /// <summary>Calls the BioLang builtin str_repeat.</summary>
     /// <remarks>
@@ -11203,9 +11618,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="str">Required.</param>
     /// <param name="n">Required.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? StrRepeat(JsonNode? str, JsonNode? n) =>
-        InvokeBuiltin("str_repeat", 2, [str, n]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string StrRepeat(JsonNode? str, JsonNode? n) =>
+        ReturnType.Str("str_repeat", InvokeBuiltin("str_repeat", 2, [str, n]));
 
     /// <summary>Calls the BioLang builtin str_replace.</summary>
     /// <remarks>
@@ -11214,9 +11630,10 @@ public sealed partial class Session
     /// <param name="str">Required.</param>
     /// <param name="from">Required.</param>
     /// <param name="to">Required.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? StrReplace(JsonNode? str, JsonNode? from, JsonNode? to) =>
-        InvokeBuiltin("str_replace", 3, [str, from, to]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string StrReplace(JsonNode? str, JsonNode? from, JsonNode? to) =>
+        ReturnType.Str("str_replace", InvokeBuiltin("str_replace", 3, [str, from, to]));
 
     /// <summary>Calls the BioLang builtin stream_batch.</summary>
     /// <remarks>
@@ -11225,9 +11642,10 @@ public sealed partial class Session
     /// <param name="stream">Required.</param>
     /// <param name="n">Required.</param>
     /// <param name="fn">Required.</param>
-    /// <returns>The value (List (process in batches)), in the wire format.</returns>
-    public JsonNode? StreamBatch(JsonNode? stream, JsonNode? n, JsonNode? fn) =>
-        InvokeBuiltin("stream_batch", 3, [stream, n, fn]);
+    /// <returns>Returns the BioLang List (List (process in batches)) as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray StreamBatch(JsonNode? stream, JsonNode? n, JsonNode? fn) =>
+        ReturnType.List("stream_batch", InvokeBuiltin("stream_batch", 3, [stream, n, fn]));
 
     /// <summary>Calls the BioLang builtin stream_chunks.</summary>
     /// <remarks>
@@ -11274,9 +11692,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="stream">Required.</param>
     /// <param name="n">Required.</param>
-    /// <returns>The value (List (first n items)), in the wire format.</returns>
-    public JsonNode? StreamTake(JsonNode? stream, JsonNode? n) =>
-        InvokeBuiltin("stream_take", 2, [stream, n]);
+    /// <returns>Returns the BioLang List (List (first n items)) as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray StreamTake(JsonNode? stream, JsonNode? n) =>
+        ReturnType.List("stream_take", InvokeBuiltin("stream_take", 2, [stream, n]));
 
     /// <summary>Calls the BioLang builtin string_enrichment.</summary>
     /// <remarks>
@@ -11346,9 +11765,10 @@ public sealed partial class Session
     /// <param name="str">Required.</param>
     /// <param name="start">Required.</param>
     /// <param name="len">Optional.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? Substr(JsonNode? str, JsonNode? start, JsonNode? len = null) =>
-        InvokeBuiltin("substr", 2, [str, start, len]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string Substr(JsonNode? str, JsonNode? start, JsonNode? len = null) =>
+        ReturnType.Str("substr", InvokeBuiltin("substr", 2, [str, start, len]));
 
     /// <summary>Calls the BioLang builtin subtract.</summary>
     /// <remarks>
@@ -11377,9 +11797,10 @@ public sealed partial class Session
     /// </code>
     /// </remarks>
     /// <param name="list">Required.</param>
-    /// <returns>The value (Float), in the wire format.</returns>
-    public JsonNode? Sum(JsonNode? list) =>
-        InvokeBuiltin("sum", 1, [list]);
+    /// <returns>Returns the BioLang Float as <c>double</c>; an Int result is widened.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public double Sum(JsonNode? list) =>
+        ReturnType.Float("sum", InvokeBuiltin("sum", 1, [list]));
 
     /// <summary>Reduce each group made by group_by to one row: the function gets the group's key and its rows and returns a record.</summary>
     /// <remarks>
@@ -11387,9 +11808,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="grouped">Required.</param>
     /// <param name="fn">Required.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? Summarize(JsonNode? grouped, JsonNode? fn) =>
-        InvokeBuiltin("summarize", 2, [grouped, fn]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table Summarize(JsonNode? grouped, JsonNode? fn) =>
+        ReturnType.Table("summarize", InvokeBuiltin("summarize", 2, [grouped, fn]));
 
     /// <summary>Calls the BioLang builtin summary.</summary>
     /// <remarks>
@@ -11410,9 +11832,10 @@ public sealed partial class Session
     /// <param name="values">Required.</param>
     /// <param name="weights">Required.</param>
     /// <param name="confLevel">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? SurveyMean(JsonNode? values, JsonNode? weights, JsonNode? confLevel = null) =>
-        InvokeBuiltin("survey_mean", 2, [values, weights, confLevel]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject SurveyMean(JsonNode? values, JsonNode? weights, JsonNode? confLevel = null) =>
+        ReturnType.Record("survey_mean", InvokeBuiltin("survey_mean", 2, [values, weights, confLevel]));
 
     /// <summary>Weighted proportion of 0/1 indicators with a design-based standard error. Weights only: strata and clusters are not taken into account.</summary>
     /// <remarks>
@@ -11421,9 +11844,10 @@ public sealed partial class Session
     /// <param name="indicators">Required.</param>
     /// <param name="weights">Required.</param>
     /// <param name="confLevel">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? SurveyProp(JsonNode? indicators, JsonNode? weights, JsonNode? confLevel = null) =>
-        InvokeBuiltin("survey_prop", 2, [indicators, weights, confLevel]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject SurveyProp(JsonNode? indicators, JsonNode? weights, JsonNode? confLevel = null) =>
+        ReturnType.Record("survey_prop", InvokeBuiltin("survey_prop", 2, [indicators, weights, confLevel]));
 
     /// <summary>Calls the BioLang builtin svd.</summary>
     /// <remarks>
@@ -11463,9 +11887,10 @@ public sealed partial class Session
     /// </code>
     /// </remarks>
     /// <param name="records">Required.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? Table(JsonNode? records) =>
-        InvokeBuiltin("table", 1, [records]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table Table(JsonNode? records) =>
+        ReturnType.Table("table", InvokeBuiltin("table", 1, [records]));
 
     /// <summary>Baseline characteristics by group: mean (SD) for numeric columns, n (%) for categories, with a test p-value per variable.</summary>
     /// <remarks>
@@ -11474,9 +11899,10 @@ public sealed partial class Session
     /// <param name="table">Required.</param>
     /// <param name="groupCol">Required.</param>
     /// <param name="vars">Optional.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? Table1(JsonNode? table, JsonNode? groupCol, JsonNode? vars = null) =>
-        InvokeBuiltin("table1", 2, [table, groupCol, vars]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table Table1(JsonNode? table, JsonNode? groupCol, JsonNode? vars = null) =>
+        ReturnType.Table("table1", InvokeBuiltin("table1", 2, [table, groupCol, vars]));
 
     /// <summary>Calls the BioLang builtin table_cast.</summary>
     /// <remarks>
@@ -11485,27 +11911,30 @@ public sealed partial class Session
     /// <param name="table">Required.</param>
     /// <param name="col">Required.</param>
     /// <param name="type">Required.</param>
-    /// <returns>The value (Table (coerce column)), in the wire format.</returns>
-    public JsonNode? TableCast(JsonNode? table, JsonNode? col, JsonNode? type) =>
-        InvokeBuiltin("table_cast", 3, [table, col, type]);
+    /// <returns>Returns the BioLang Table (Table (coerce column)) as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table TableCast(JsonNode? table, JsonNode? col, JsonNode? type) =>
+        ReturnType.Table("table_cast", InvokeBuiltin("table_cast", 3, [table, col, type]));
 
     /// <summary>Calls the BioLang builtin table_col_types.</summary>
     /// <remarks>
     /// <para>BioLang: <c>table_col_types(table) → Record{col → type_str}</c></para>
     /// </remarks>
     /// <param name="table">Required.</param>
-    /// <returns>The value (Record{col → type_str}), in the wire format.</returns>
-    public JsonNode? TableColTypes(JsonNode? table) =>
-        InvokeBuiltin("table_col_types", 1, [table]);
+    /// <returns>Returns the BioLang Record (Record{col → type_str}) as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject TableColTypes(JsonNode? table) =>
+        ReturnType.Record("table_col_types", InvokeBuiltin("table_col_types", 1, [table]));
 
     /// <summary>Calls the BioLang builtin table_schema.</summary>
     /// <remarks>
     /// <para>BioLang: <c>table_schema(table) → Record{columns, types, nrow, ncol}</c></para>
     /// </remarks>
     /// <param name="table">Required.</param>
-    /// <returns>The value (Record{columns, types, nrow, ncol}), in the wire format.</returns>
-    public JsonNode? TableSchema(JsonNode? table) =>
-        InvokeBuiltin("table_schema", 1, [table]);
+    /// <returns>Returns the BioLang Record (Record{columns, types, nrow, ncol}) as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject TableSchema(JsonNode? table) =>
+        ReturnType.Record("table_schema", InvokeBuiltin("table_schema", 1, [table]));
 
     /// <summary>Calls the BioLang builtin table_set_col_type.</summary>
     /// <remarks>
@@ -11514,18 +11943,20 @@ public sealed partial class Session
     /// <param name="table">Required.</param>
     /// <param name="col">Required.</param>
     /// <param name="type">Required.</param>
-    /// <returns>The value (Record{table, schema}), in the wire format.</returns>
-    public JsonNode? TableSetColType(JsonNode? table, JsonNode? col, JsonNode? type) =>
-        InvokeBuiltin("table_set_col_type", 3, [table, col, type]);
+    /// <returns>Returns the BioLang Record (Record{table, schema}) as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject TableSetColType(JsonNode? table, JsonNode? col, JsonNode? type) =>
+        ReturnType.Record("table_set_col_type", InvokeBuiltin("table_set_col_type", 3, [table, col, type]));
 
     /// <summary>Calls the BioLang builtin table_validate.</summary>
     /// <remarks>
     /// <para>BioLang: <c>table_validate(schema_record) → Record{valid, errors}</c></para>
     /// </remarks>
     /// <param name="schemaRecord">Required.</param>
-    /// <returns>The value (Record{valid, errors}), in the wire format.</returns>
-    public JsonNode? TableValidate(JsonNode? schemaRecord) =>
-        InvokeBuiltin("table_validate", 1, [schemaRecord]);
+    /// <returns>Returns the BioLang Record (Record{valid, errors}) as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject TableValidate(JsonNode? schemaRecord) =>
+        ReturnType.Record("table_validate", InvokeBuiltin("table_validate", 1, [schemaRecord]));
 
     /// <summary>Calls the BioLang builtin tad_boundaries.</summary>
     /// <remarks>
@@ -11582,9 +12013,10 @@ public sealed partial class Session
     /// <para>BioLang: <c>tan(radians) → Float</c></para>
     /// </remarks>
     /// <param name="radians">Required.</param>
-    /// <returns>The value (Float), in the wire format.</returns>
-    public JsonNode? Tan(JsonNode? radians) =>
-        InvokeBuiltin("tan", 1, [radians]);
+    /// <returns>Returns the BioLang Float as <c>double</c>; an Int result is widened.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public double Tan(JsonNode? radians) =>
+        ReturnType.Float("tan", InvokeBuiltin("tan", 1, [radians]));
 
     /// <summary>Call a function on a value for its effect, such as printing it partway through a pipeline, and pass the value on unchanged.</summary>
     /// <remarks>
@@ -11641,17 +12073,19 @@ public sealed partial class Session
     /// <remarks>
     /// <para>BioLang: <c>temp_dir() → Str (path)</c></para>
     /// </remarks>
-    /// <returns>The value (Str (path)), in the wire format.</returns>
-    public JsonNode? TempDir() =>
-        InvokeBuiltin("temp_dir", 0, []);
+    /// <returns>Returns the BioLang Str (Str (path)) as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string TempDir() =>
+        ReturnType.Str("temp_dir", InvokeBuiltin("temp_dir", 0, []));
 
     /// <summary>Calls the BioLang builtin temp_file.</summary>
     /// <remarks>
     /// <para>BioLang: <c>temp_file() → Str (path)</c></para>
     /// </remarks>
-    /// <returns>The value (Str (path)), in the wire format.</returns>
-    public JsonNode? TempFile() =>
-        InvokeBuiltin("temp_file", 0, []);
+    /// <returns>Returns the BioLang Str (Str (path)) as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string TempFile() =>
+        ReturnType.Str("temp_file", InvokeBuiltin("temp_file", 0, []));
 
     /// <summary>Calls the BioLang builtin tile_genome.</summary>
     /// <remarks>
@@ -11677,17 +12111,19 @@ public sealed partial class Session
     /// <remarks>
     /// <para>BioLang: <c>timestamp() → Int (Unix epoch seconds)</c></para>
     /// </remarks>
-    /// <returns>The value (Int (Unix epoch seconds)), in the wire format.</returns>
-    public JsonNode? Timestamp() =>
-        InvokeBuiltin("timestamp", 0, []);
+    /// <returns>Returns the BioLang Int (Int (Unix epoch seconds)) as <c>long</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public long Timestamp() =>
+        ReturnType.Int("timestamp", InvokeBuiltin("timestamp", 0, []));
 
     /// <summary>Calls the BioLang builtin timestamp_ms.</summary>
     /// <remarks>
     /// <para>BioLang: <c>timestamp_ms() → Int (Unix epoch ms)</c></para>
     /// </remarks>
-    /// <returns>The value (Int (Unix epoch ms)), in the wire format.</returns>
-    public JsonNode? TimestampMs() =>
-        InvokeBuiltin("timestamp_ms", 0, []);
+    /// <returns>Returns the BioLang Int (Int (Unix epoch ms)) as <c>long</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public long TimestampMs() =>
+        ReturnType.Int("timestamp_ms", InvokeBuiltin("timestamp_ms", 0, []));
 
     /// <summary>Calls the BioLang builtin titv_ratio.</summary>
     /// <remarks>
@@ -11748,18 +12184,20 @@ public sealed partial class Session
     /// <para>BioLang: <c>to_newick(tree) → Str (Newick text of a neighbor_joining tree)</c></para>
     /// </remarks>
     /// <param name="tree">Required.</param>
-    /// <returns>The value (Str (Newick text of a neighbor_joining tree)), in the wire format.</returns>
-    public JsonNode? ToNewick(JsonNode? tree) =>
-        InvokeBuiltin("to_newick", 1, [tree]);
+    /// <returns>Returns the BioLang Str (Str (Newick text of a neighbor_joining tree)) as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string ToNewick(JsonNode? tree) =>
+        ReturnType.Str("to_newick", InvokeBuiltin("to_newick", 1, [tree]));
 
     /// <summary>The rows as a list of records, one per row.</summary>
     /// <remarks>
     /// <para>BioLang: <c>to_records(table) → List</c></para>
     /// </remarks>
     /// <param name="table">Required.</param>
-    /// <returns>The value (List), in the wire format.</returns>
-    public JsonNode? ToRecords(JsonNode? table) =>
-        InvokeBuiltin("to_records", 1, [table]);
+    /// <returns>Returns the BioLang List as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray ToRecords(JsonNode? table) =>
+        ReturnType.List("to_records", InvokeBuiltin("to_records", 1, [table]));
 
     /// <summary>Calls the BioLang builtin to_sparse.</summary>
     /// <remarks>
@@ -11784,18 +12222,20 @@ public sealed partial class Session
     /// <para>BioLang: <c>to_string(value) → Str</c></para>
     /// </remarks>
     /// <param name="value">Required.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? ToStringBuiltin(JsonNode? value) =>
-        InvokeBuiltin("to_string", 1, [value]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string ToStringBuiltin(JsonNode? value) =>
+        ReturnType.Str("to_string", InvokeBuiltin("to_string", 1, [value]));
 
     /// <summary>Alias of `table`. Make a table from a list of records, or from a record of columns. Columns keep the order they were written in.</summary>
     /// <remarks>
     /// <para>BioLang: <c>to_table(records) → Table</c></para>
     /// </remarks>
     /// <param name="records">Required.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? ToTable(JsonNode? records) =>
-        InvokeBuiltin("to_table", 1, [records]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table ToTable(JsonNode? records) =>
+        ReturnType.Table("to_table", InvokeBuiltin("to_table", 1, [records]));
 
     /// <summary>Calls the BioLang builtin tool.</summary>
     /// <remarks>
@@ -11829,18 +12269,20 @@ public sealed partial class Session
     /// <remarks>
     /// <para>BioLang: <c>tool_list() → List[Str]</c></para>
     /// </remarks>
-    /// <returns>The value (List[Str]), in the wire format.</returns>
-    public JsonNode? ToolList() =>
-        InvokeBuiltin("tool_list", 0, []);
+    /// <returns>Returns the BioLang List (List[Str]) as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray ToolList() =>
+        ReturnType.List("tool_list", InvokeBuiltin("tool_list", 0, []));
 
     /// <summary>Calls the BioLang builtin tool_popular.</summary>
     /// <remarks>
     /// <para>BioLang: <c>tool_popular(limit?) → List (sorted by Quay popularity)</c></para>
     /// </remarks>
     /// <param name="limit">Optional.</param>
-    /// <returns>The value (List (sorted by Quay popularity)), in the wire format.</returns>
-    public JsonNode? ToolPopular(JsonNode? limit = null) =>
-        InvokeBuiltin("tool_popular", 0, [limit]);
+    /// <returns>Returns the BioLang List (List (sorted by Quay popularity)) as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray ToolPopular(JsonNode? limit = null) =>
+        ReturnType.List("tool_popular", InvokeBuiltin("tool_popular", 0, [limit]));
 
     /// <summary>Calls the BioLang builtin tool_pull.</summary>
     /// <remarks>
@@ -11858,9 +12300,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="query">Required.</param>
     /// <param name="opts">Optional.</param>
-    /// <returns>The value (List[{name, pulls, versions, ...}]), in the wire format.</returns>
-    public JsonNode? ToolSearch(JsonNode? query, JsonNode? opts = null) =>
-        InvokeBuiltin("tool_search", 1, [query, opts]);
+    /// <returns>Returns the BioLang List (List[{name, pulls, versions, ...}]) as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray ToolSearch(JsonNode? query, JsonNode? opts = null) =>
+        ReturnType.List("tool_search", InvokeBuiltin("tool_search", 1, [query, opts]));
 
     /// <summary>Calls the BioLang builtin top_loci.</summary>
     /// <remarks>
@@ -11887,9 +12330,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="counts">Required.</param>
     /// <param name="lengths">Required.</param>
-    /// <returns>The value (List), in the wire format.</returns>
-    public JsonNode? Tpm(JsonNode? counts, JsonNode? lengths) =>
-        InvokeBuiltin("tpm", 2, [counts, lengths]);
+    /// <returns>Returns the BioLang List as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray Tpm(JsonNode? counts, JsonNode? lengths) =>
+        ReturnType.List("tpm", InvokeBuiltin("tpm", 2, [counts, lengths]));
 
     /// <summary>Calls the BioLang builtin tpm_matrix.</summary>
     /// <remarks>
@@ -11918,9 +12362,10 @@ public sealed partial class Session
     /// </code>
     /// </remarks>
     /// <param name="dna">Required.</param>
-    /// <returns>The value (RNA), in the wire format.</returns>
-    public JsonNode? Transcribe(JsonNode? dna) =>
-        InvokeBuiltin("transcribe", 1, [dna]);
+    /// <returns>Returns the BioLang RNA as <c>Rna</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Rna Transcribe(JsonNode? dna) =>
+        ReturnType.RNA("transcribe", InvokeBuiltin("transcribe", 1, [dna]));
 
     /// <summary>Translate a DNA or RNA coding sequence to protein, three bases per amino acid.</summary>
     /// <remarks>
@@ -11930,9 +12375,10 @@ public sealed partial class Session
     /// </code>
     /// </remarks>
     /// <param name="rnaOrDna">Required: rna|dna.</param>
-    /// <returns>The value (Protein), in the wire format.</returns>
-    public JsonNode? Translate(JsonNode? rnaOrDna) =>
-        InvokeBuiltin("translate", 1, [rnaOrDna]);
+    /// <returns>Returns the BioLang Protein as <c>Protein</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Protein Translate(JsonNode? rnaOrDna) =>
+        ReturnType.Protein("translate", InvokeBuiltin("translate", 1, [rnaOrDna]));
 
     /// <summary>Calls the BioLang builtin transpose.</summary>
     /// <remarks>
@@ -11967,9 +12413,10 @@ public sealed partial class Session
     /// <para>BioLang: <c>trim(str) → Str</c></para>
     /// </remarks>
     /// <param name="str">Required.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? Trim(JsonNode? str) =>
-        InvokeBuiltin("trim", 1, [str]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string Trim(JsonNode? str) =>
+        ReturnType.Str("trim", InvokeBuiltin("trim", 1, [str]));
 
     /// <summary>Calls the BioLang builtin trim_adapters.</summary>
     /// <remarks>
@@ -11987,9 +12434,10 @@ public sealed partial class Session
     /// <para>BioLang: <c>trim_left(str) → Str</c></para>
     /// </remarks>
     /// <param name="str">Required.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? TrimLeft(JsonNode? str) =>
-        InvokeBuiltin("trim_left", 1, [str]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string TrimLeft(JsonNode? str) =>
+        ReturnType.Str("trim_left", InvokeBuiltin("trim_left", 1, [str]));
 
     /// <summary>Calls the BioLang builtin trim_quality.</summary>
     /// <remarks>
@@ -12018,9 +12466,10 @@ public sealed partial class Session
     /// <para>BioLang: <c>trim_right(str) → Str</c></para>
     /// </remarks>
     /// <param name="str">Required.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? TrimRight(JsonNode? str) =>
-        InvokeBuiltin("trim_right", 1, [str]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string TrimRight(JsonNode? str) =>
+        ReturnType.Str("trim_right", InvokeBuiltin("trim_right", 1, [str]));
 
     /// <summary>trimmed_mean(x, trim): mean after dropping the fraction trim (0 to 0.5) from each end.</summary>
     /// <remarks>
@@ -12087,9 +12536,10 @@ public sealed partial class Session
     /// <para>BioLang: <c>tsv(path) → Table</c></para>
     /// </remarks>
     /// <param name="path">Required.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? Tsv(JsonNode? path) =>
-        InvokeBuiltin("tsv", 1, [path]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table Tsv(JsonNode? path) =>
+        ReturnType.Table("tsv", InvokeBuiltin("tsv", 1, [path]));
 
     /// <summary>Two-sample t test. Welch's test by default, as in R; pass {variance: "pooled"} for the Student test. Returns method, interval, and effect size.</summary>
     /// <remarks>
@@ -12101,9 +12551,10 @@ public sealed partial class Session
     /// <param name="list1">Required.</param>
     /// <param name="list2">Required.</param>
     /// <param name="arg3">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? Ttest(JsonNode? list1, JsonNode? list2, JsonNode? arg3 = null) =>
-        InvokeBuiltin("ttest", 2, [list1, list2, arg3]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject Ttest(JsonNode? list1, JsonNode? list2, JsonNode? arg3 = null) =>
+        ReturnType.Record("ttest", InvokeBuiltin("ttest", 2, [list1, list2, arg3]));
 
     /// <summary>Calls the BioLang builtin ttest_one.</summary>
     /// <remarks>
@@ -12115,9 +12566,10 @@ public sealed partial class Session
     /// <param name="list">Required.</param>
     /// <param name="mu">Required.</param>
     /// <param name="arg3">Optional.</param>
-    /// <returns>The value (Record{statistic,p_value,df}), in the wire format.</returns>
-    public JsonNode? TtestOne(JsonNode? list, JsonNode? mu, JsonNode? arg3 = null) =>
-        InvokeBuiltin("ttest_one", 2, [list, mu, arg3]);
+    /// <returns>Returns the BioLang Record (Record{statistic,p_value,df}) as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject TtestOne(JsonNode? list, JsonNode? mu, JsonNode? arg3 = null) =>
+        ReturnType.Record("ttest_one", InvokeBuiltin("ttest_one", 2, [list, mu, arg3]));
 
     /// <summary>Calls the BioLang builtin ttest_paired.</summary>
     /// <remarks>
@@ -12129,9 +12581,10 @@ public sealed partial class Session
     /// <param name="list1">Required.</param>
     /// <param name="list2">Required.</param>
     /// <param name="arg3">Optional.</param>
-    /// <returns>The value (Record{statistic,p_value,df,mean_diff}), in the wire format.</returns>
-    public JsonNode? TtestPaired(JsonNode? list1, JsonNode? list2, JsonNode? arg3 = null) =>
-        InvokeBuiltin("ttest_paired", 2, [list1, list2, arg3]);
+    /// <returns>Returns the BioLang Record (Record{statistic,p_value,df,mean_diff}) as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject TtestPaired(JsonNode? list1, JsonNode? list2, JsonNode? arg3 = null) =>
+        ReturnType.Record("ttest_paired", InvokeBuiltin("ttest_paired", 2, [list1, list2, arg3]));
 
     /// <summary>Tukey-Kramer all-pairs comparison using the studentized-range distribution and simultaneous family-wise confidence intervals.</summary>
     /// <remarks>
@@ -12142,9 +12595,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="groups">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? TukeyHsd(JsonNode? groups, JsonNode? options = null) =>
-        InvokeBuiltin("tukey_hsd", 1, [groups, options]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject TukeyHsd(JsonNode? groups, JsonNode? options = null) =>
+        ReturnType.Record("tukey_hsd", InvokeBuiltin("tukey_hsd", 1, [groups, options]));
 
     /// <summary>Calls the BioLang builtin tumor_purity.</summary>
     /// <remarks>
@@ -12160,18 +12614,20 @@ public sealed partial class Session
     /// <para>BioLang: <c>type(value) → Str</c></para>
     /// </remarks>
     /// <param name="value">Required.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? Type(JsonNode? value) =>
-        InvokeBuiltin("type", 1, [value]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string Type(JsonNode? value) =>
+        ReturnType.Str("type", InvokeBuiltin("type", 1, [value]));
 
     /// <summary>Alias of `type`. The name of a value's type as a string, such as "Int", "Str", "DNA" or "Table".</summary>
     /// <remarks>
     /// <para>BioLang: <c>typeof(value) → Str</c></para>
     /// </remarks>
     /// <param name="value">Required.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? Typeof(JsonNode? value) =>
-        InvokeBuiltin("typeof", 1, [value]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string Typeof(JsonNode? value) =>
+        ReturnType.Str("typeof", InvokeBuiltin("typeof", 1, [value]));
 
     /// <summary>Calls the BioLang builtin ucsc_genomes.</summary>
     /// <remarks>
@@ -12241,9 +12697,10 @@ public sealed partial class Session
     /// </code>
     /// </remarks>
     /// <param name="accession">Required.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? UniprotEntry(JsonNode? accession) =>
-        InvokeBuiltin("uniprot_entry", 1, [accession]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject UniprotEntry(JsonNode? accession) =>
+        ReturnType.Record("uniprot_entry", InvokeBuiltin("uniprot_entry", 1, [accession]));
 
     /// <summary>Calls the BioLang builtin uniprot_fasta.</summary>
     /// <remarks>
@@ -12290,9 +12747,10 @@ public sealed partial class Session
     /// <para>BioLang: <c>uniq_count(list) → List[{value, count}]</c></para>
     /// </remarks>
     /// <param name="list">Required.</param>
-    /// <returns>The value (List[{value, count}]), in the wire format.</returns>
-    public JsonNode? UniqCount(JsonNode? list) =>
-        InvokeBuiltin("uniq_count", 1, [list]);
+    /// <returns>Returns the BioLang List (List[{value, count}]) as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray UniqCount(JsonNode? list) =>
+        ReturnType.List("uniq_count", InvokeBuiltin("uniq_count", 1, [list]));
 
     /// <summary>A copy of a list without repeated elements, keeping the first of each in order.</summary>
     /// <remarks>
@@ -12302,9 +12760,10 @@ public sealed partial class Session
     /// </code>
     /// </remarks>
     /// <param name="list">Required.</param>
-    /// <returns>The value (List), in the wire format.</returns>
-    public JsonNode? Unique(JsonNode? list) =>
-        InvokeBuiltin("unique", 1, [list]);
+    /// <returns>Returns the BioLang List as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray Unique(JsonNode? list) =>
+        ReturnType.List("unique", InvokeBuiltin("unique", 1, [list]));
 
     /// <summary>Give each item of a list-valued column a row of its own. A row whose list is empty is kept, with nil.</summary>
     /// <remarks>
@@ -12312,9 +12771,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="table">Required.</param>
     /// <param name="listCol">Required.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? Unnest(JsonNode? table, JsonNode? listCol) =>
-        InvokeBuiltin("unnest", 2, [table, listCol]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table Unnest(JsonNode? table, JsonNode? listCol) =>
+        ReturnType.Table("unnest", InvokeBuiltin("unnest", 2, [table, listCol]));
 
     /// <summary>Calls the BioLang builtin unzip.</summary>
     /// <remarks>
@@ -12353,9 +12813,10 @@ public sealed partial class Session
     /// <para>BioLang: <c>upper(str) → Str</c></para>
     /// </remarks>
     /// <param name="str">Required.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? Upper(JsonNode? str) =>
-        InvokeBuiltin("upper", 1, [str]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string Upper(JsonNode? str) =>
+        ReturnType.Str("upper", InvokeBuiltin("upper", 1, [str]));
 
     /// <summary>Calls the BioLang builtin upset.</summary>
     /// <remarks>
@@ -12413,18 +12874,20 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="table">Required.</param>
     /// <param name="col">Required.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? ValueCounts(JsonNode? table, JsonNode? col) =>
-        InvokeBuiltin("value_counts", 2, [table, col]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table ValueCounts(JsonNode? table, JsonNode? col) =>
+        ReturnType.Table("value_counts", InvokeBuiltin("value_counts", 2, [table, col]));
 
     /// <summary>Calls the BioLang builtin values.</summary>
     /// <remarks>
     /// <para>BioLang: <c>values(map|record) → List</c></para>
     /// </remarks>
     /// <param name="mapOrRecord">Required: map|record.</param>
-    /// <returns>The value (List), in the wire format.</returns>
-    public JsonNode? Values(JsonNode? mapOrRecord) =>
-        InvokeBuiltin("values", 1, [mapOrRecord]);
+    /// <returns>Returns the BioLang List as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray Values(JsonNode? mapOrRecord) =>
+        ReturnType.List("values", InvokeBuiltin("values", 1, [mapOrRecord]));
 
     /// <summary>Calls the BioLang builtin variable_feature_plot.</summary>
     /// <remarks>
@@ -12432,9 +12895,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="matrix">Required.</param>
     /// <param name="opts">Optional.</param>
-    /// <returns>The value (Str (SVG)), in the wire format.</returns>
-    public JsonNode? VariableFeaturePlot(JsonNode? matrix, JsonNode? opts = null) =>
-        InvokeBuiltin("variable_feature_plot", 1, [matrix, opts]);
+    /// <returns>Returns the BioLang Str (Str (SVG)) as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string VariableFeaturePlot(JsonNode? matrix, JsonNode? opts = null) =>
+        ReturnType.Str("variable_feature_plot", InvokeBuiltin("variable_feature_plot", 1, [matrix, opts]));
 
     /// <summary>Calls the BioLang builtin variance.</summary>
     /// <remarks>
@@ -12444,9 +12908,10 @@ public sealed partial class Session
     /// </code>
     /// </remarks>
     /// <param name="list">Required.</param>
-    /// <returns>The value (Float), in the wire format.</returns>
-    public JsonNode? Variance(JsonNode? list) =>
-        InvokeBuiltin("variance", 1, [list]);
+    /// <returns>Returns the BioLang Float as <c>double</c>; an Int result is widened.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public double Variance(JsonNode? list) =>
+        ReturnType.Float("variance", InvokeBuiltin("variance", 1, [list]));
 
     /// <summary>Calls the BioLang builtin variant.</summary>
     /// <remarks>
@@ -12475,9 +12940,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="variants">Required.</param>
     /// <param name="groupField">Optional.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? VariantSummary(JsonNode? variants, JsonNode? groupField = null) =>
-        InvokeBuiltin("variant_summary", 1, [variants, groupField]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table VariantSummary(JsonNode? variants, JsonNode? groupField = null) =>
+        ReturnType.Table("variant_summary", InvokeBuiltin("variant_summary", 1, [variants, groupField]));
 
     /// <summary>Calls the BioLang builtin variant_type.</summary>
     /// <remarks>
@@ -12505,9 +12971,10 @@ public sealed partial class Session
     /// <param name="path">Required.</param>
     /// <param name="expr">Optional.</param>
     /// <param name="arg3">Optional.</param>
-    /// <returns>The value (Table (e.g. "QUAL &gt; 30 &amp;&amp; DP &gt; 10")), in the wire format.</returns>
-    public JsonNode? VcfFilter(JsonNode? path, JsonNode? expr = null, JsonNode? arg3 = null) =>
-        InvokeBuiltin("vcf_filter", 1, [path, expr, arg3]);
+    /// <returns>Returns the BioLang Table (Table (e.g. "QUAL &gt; 30 &amp;&amp; DP &gt; 10")) as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table VcfFilter(JsonNode? path, JsonNode? expr = null, JsonNode? arg3 = null) =>
+        ReturnType.Table("vcf_filter", InvokeBuiltin("vcf_filter", 1, [path, expr, arg3]));
 
     /// <summary>Calls the BioLang builtin vcf_parse.</summary>
     /// <remarks>
@@ -12643,9 +13110,10 @@ public sealed partial class Session
     /// <para>BioLang: <c>weekday(date_str) → Str</c></para>
     /// </remarks>
     /// <param name="dateStr">Required.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? Weekday(JsonNode? dateStr) =>
-        InvokeBuiltin("weekday", 1, [dateStr]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string Weekday(JsonNode? dateStr) =>
+        ReturnType.Str("weekday", InvokeBuiltin("weekday", 1, [dateStr]));
 
     /// <summary>Calls the BioLang builtin where.</summary>
     /// <remarks>
@@ -12667,9 +13135,10 @@ public sealed partial class Session
     /// <param name="list1">Required.</param>
     /// <param name="list2">Required.</param>
     /// <param name="arg3">Optional.</param>
-    /// <returns>The value (Record{u_statistic,p_value,effect_size}), in the wire format.</returns>
-    public JsonNode? Wilcoxon(JsonNode? list1, JsonNode? list2, JsonNode? arg3 = null) =>
-        InvokeBuiltin("wilcoxon", 2, [list1, list2, arg3]);
+    /// <returns>Returns the BioLang Record (Record{u_statistic,p_value,effect_size}) as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject Wilcoxon(JsonNode? list1, JsonNode? list2, JsonNode? arg3 = null) =>
+        ReturnType.Record("wilcoxon", InvokeBuiltin("wilcoxon", 2, [list1, list2, arg3]));
 
     /// <summary>Paired Wilcoxon signed-rank test on a-b differences. Default: tie-corrected normal approximation; options select method: "exact" or continuity: true.</summary>
     /// <remarks>
@@ -12681,9 +13150,10 @@ public sealed partial class Session
     /// <param name="before">Required.</param>
     /// <param name="after">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Record{v_statistic,p_value,effect_size}), in the wire format.</returns>
-    public JsonNode? WilcoxonPaired(JsonNode? before, JsonNode? after, JsonNode? options = null) =>
-        InvokeBuiltin("wilcoxon_paired", 2, [before, after, options]);
+    /// <returns>Returns the BioLang Record (Record{v_statistic,p_value,effect_size}) as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject WilcoxonPaired(JsonNode? before, JsonNode? after, JsonNode? options = null) =>
+        ReturnType.Record("wilcoxon_paired", InvokeBuiltin("wilcoxon_paired", 2, [before, after, options]));
 
     /// <summary>Calls the BioLang builtin window.</summary>
     /// <remarks>
@@ -12722,9 +13192,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="value">Required.</param>
     /// <param name="meta">Required.</param>
-    /// <returns>The value (Record{__value, __provenance}), in the wire format.</returns>
-    public JsonNode? WithProvenance(JsonNode? value, JsonNode? meta) =>
-        InvokeBuiltin("with_provenance", 2, [value, meta]);
+    /// <returns>Returns the BioLang Record (Record{__value, __provenance}) as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject WithProvenance(JsonNode? value, JsonNode? meta) =>
+        ReturnType.Record("with_provenance", InvokeBuiltin("with_provenance", 2, [value, meta]));
 
     /// <summary>Calls the BioLang builtin wnn_graph.</summary>
     /// <remarks>
@@ -12733,9 +13204,10 @@ public sealed partial class Session
     /// <param name="matrixA">Required.</param>
     /// <param name="matrixB">Required.</param>
     /// <param name="k">Required.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
-    public JsonNode? WnnGraph(JsonNode? matrixA, JsonNode? matrixB, JsonNode? k) =>
-        InvokeBuiltin("wnn_graph", 3, [matrixA, matrixB, k]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table WnnGraph(JsonNode? matrixA, JsonNode? matrixB, JsonNode? k) =>
+        ReturnType.Table("wnn_graph", InvokeBuiltin("wnn_graph", 3, [matrixA, matrixB, k]));
 
     /// <summary>Calls the BioLang builtin write_anndata.</summary>
     /// <remarks>
@@ -12753,9 +13225,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="recordsOrTable">Required: records|table.</param>
     /// <param name="path">Required.</param>
-    /// <returns>The value (Int (count)), in the wire format.</returns>
-    public JsonNode? WriteBed(JsonNode? recordsOrTable, JsonNode? path) =>
-        InvokeBuiltin("write_bed", 2, [recordsOrTable, path]);
+    /// <returns>Returns the BioLang Int (Int (count)) as <c>long</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public long WriteBed(JsonNode? recordsOrTable, JsonNode? path) =>
+        ReturnType.Int("write_bed", InvokeBuiltin("write_bed", 2, [recordsOrTable, path]));
 
     /// <summary>Calls the BioLang builtin write_bedgraph.</summary>
     /// <remarks>
@@ -12785,9 +13258,10 @@ public sealed partial class Session
     /// <param name="tableOrSheets">Required.</param>
     /// <param name="path">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? WriteExcel(JsonNode? tableOrSheets, JsonNode? path, JsonNode? options = null) =>
-        InvokeBuiltin("write_excel", 2, [tableOrSheets, path, options]);
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string WriteExcel(JsonNode? tableOrSheets, JsonNode? path, JsonNode? options = null) =>
+        ReturnType.Str("write_excel", InvokeBuiltin("write_excel", 2, [tableOrSheets, path, options]));
 
     /// <summary>Calls the BioLang builtin write_fasta.</summary>
     /// <remarks>
@@ -12795,9 +13269,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="records">Required.</param>
     /// <param name="path">Required.</param>
-    /// <returns>The value (Int (count)), in the wire format.</returns>
-    public JsonNode? WriteFasta(JsonNode? records, JsonNode? path) =>
-        InvokeBuiltin("write_fasta", 2, [records, path]);
+    /// <returns>Returns the BioLang Int (Int (count)) as <c>long</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public long WriteFasta(JsonNode? records, JsonNode? path) =>
+        ReturnType.Int("write_fasta", InvokeBuiltin("write_fasta", 2, [records, path]));
 
     /// <summary>Calls the BioLang builtin write_fastq.</summary>
     /// <remarks>
@@ -12805,9 +13280,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="records">Required.</param>
     /// <param name="path">Required.</param>
-    /// <returns>The value (Int (count)), in the wire format.</returns>
-    public JsonNode? WriteFastq(JsonNode? records, JsonNode? path) =>
-        InvokeBuiltin("write_fastq", 2, [records, path]);
+    /// <returns>Returns the BioLang Int (Int (count)) as <c>long</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public long WriteFastq(JsonNode? records, JsonNode? path) =>
+        ReturnType.Int("write_fastq", InvokeBuiltin("write_fastq", 2, [records, path]));
 
     /// <summary>Calls the BioLang builtin write_gff.</summary>
     /// <remarks>
@@ -12815,9 +13291,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="records">Required.</param>
     /// <param name="path">Required.</param>
-    /// <returns>The value (Int (count)), in the wire format.</returns>
-    public JsonNode? WriteGff(JsonNode? records, JsonNode? path) =>
-        InvokeBuiltin("write_gff", 2, [records, path]);
+    /// <returns>Returns the BioLang Int (Int (count)) as <c>long</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public long WriteGff(JsonNode? records, JsonNode? path) =>
+        ReturnType.Int("write_gff", InvokeBuiltin("write_gff", 2, [records, path]));
 
     /// <summary>Calls the BioLang builtin write_html.</summary>
     /// <remarks>
@@ -12896,27 +13373,30 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="records">Required.</param>
     /// <param name="path">Required.</param>
-    /// <returns>The value (Int (count)), in the wire format.</returns>
-    public JsonNode? WriteVcf(JsonNode? records, JsonNode? path) =>
-        InvokeBuiltin("write_vcf", 2, [records, path]);
+    /// <returns>Returns the BioLang Int (Int (count)) as <c>long</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public long WriteVcf(JsonNode? records, JsonNode? path) =>
+        ReturnType.Int("write_vcf", InvokeBuiltin("write_vcf", 2, [records, path]));
 
     /// <summary>The names of the datasets in a SAS transport (.xpt) file.</summary>
     /// <remarks>
     /// <para>BioLang: <c>xpt_members(path) → List[Str]</c></para>
     /// </remarks>
     /// <param name="path">Required.</param>
-    /// <returns>The value (List[Str]), in the wire format.</returns>
-    public JsonNode? XptMembers(JsonNode? path) =>
-        InvokeBuiltin("xpt_members", 1, [path]);
+    /// <returns>Returns the BioLang List (List[Str]) as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray XptMembers(JsonNode? path) =>
+        ReturnType.List("xpt_members", InvokeBuiltin("xpt_members", 1, [path]));
 
     /// <summary>Calls the BioLang builtin year.</summary>
     /// <remarks>
     /// <para>BioLang: <c>year(date_str) → Int</c></para>
     /// </remarks>
     /// <param name="dateStr">Required.</param>
-    /// <returns>The value (Int), in the wire format.</returns>
-    public JsonNode? Year(JsonNode? dateStr) =>
-        InvokeBuiltin("year", 1, [dateStr]);
+    /// <returns>Returns the BioLang Int as <c>long</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public long Year(JsonNode? dateStr) =>
+        ReturnType.Int("year", InvokeBuiltin("year", 1, [dateStr]));
 
     /// <summary>Calls the BioLang builtin zeros.</summary>
     /// <remarks>

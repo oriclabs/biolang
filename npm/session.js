@@ -37,6 +37,35 @@ function trapError(trap) {
   );
 }
 
+/**
+ * An error raised by BioLang code or a builtin, as the other SDKs raise one:
+ * `kind` is the engine's error kind (such as "TypeError"), `message` its
+ * message, and `hint` its suggestion. The WebAssembly module passes on only
+ * the message for now, so `kind` and `hint` are null until it passes on more;
+ * the messages do not say the kind reliably enough to read it from them.
+ */
+export class BioLangError extends Error {
+  constructor(kind, message, hint = null, options = undefined) {
+    super(message, options);
+    this.name = "BioLangError";
+    this.kind = kind ?? null;
+    this.hint = hint ?? null;
+  }
+
+  toString() {
+    return this.kind ? `${this.kind}: ${this.message}` : `BioLangError: ${this.message}`;
+  }
+}
+
+/** The BioLangError for what the WebAssembly module threw: a string, or an object with a message. */
+function engineError(error) {
+  if (typeof error === "string") return new BioLangError(null, error, null, { cause: error });
+  const message = String(error?.message ?? error ?? "Unknown BioLang WASM error");
+  const kind = typeof error?.kind === "string" && error.kind ? error.kind : null;
+  const hint = typeof error?.hint === "string" && error.hint ? error.hint : null;
+  return new BioLangError(kind, message, hint, { cause: error });
+}
+
 /** Where printed BioLang output goes unless the session is given onOutput. */
 function writeOutput(text) {
   if (typeof globalThis.process?.stdout?.write === "function") {
@@ -315,10 +344,7 @@ export class BioLangSession {
         throw trapError(error);
       }
       if (error instanceof Error) throw error;
-      const message = typeof error === "string"
-        ? error
-        : String(error?.message ?? error ?? "Unknown BioLang WASM error");
-      throw new Error(message, { cause: error });
+      throw engineError(error);
     }
   }
 
@@ -752,7 +778,7 @@ export class BioLangSession {
 
   define(name, value) {
     const result = this.run(program(let_(name, value)));
-    if (!result.ok) throw new Error(result.error || `Cannot define ${name}`);
+    if (!result.ok) throw new BioLangError(null, result.error || `Cannot define ${name}`);
     return ref(name);
   }
 
@@ -866,7 +892,7 @@ export class BioLangSession {
 
   transpileJavaScript(source) {
     const result = JSON.parse(this.#call(() => this.#wasm.transpile_javascript(source)));
-    if (!result.ok) throw new Error(result.error || "Cannot translate BioLang to JavaScript");
+    if (!result.ok) throw new BioLangError(null, result.error || "Cannot translate BioLang to JavaScript");
     return result.source;
   }
 

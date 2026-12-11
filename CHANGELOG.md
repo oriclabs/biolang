@@ -20,6 +20,38 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `Call` and `Eval` are unchanged. The .NET package now ships its XML
   documentation, and its `Call` no longer fails when one `JsonNode` is
   passed to a second call.
+- **A method returns a .NET, Go or Dart type where the builtin has one.**
+  `GcContent` gives a `double` (`float64` in Go), `Len` a `long` (`int64`,
+  `int`), `Upper` a string, `Transcribe` an `Rna`, and `ToTable` a `Table`
+  (`BlTable` in Dart), for the 475 builtins whose metadata gives one return
+  type that matches their signature; 15 that returned another type when
+  called are left out, and the list can grow as the metadata does. The
+  rest return the wire value as before, and so do `Call` and `Eval`. The
+  only conversion is an Int widened where a Float is expected; any other
+  type is a `ReturnTypeError` naming the builtin and both types, such as
+  `col_max returned Nil, not Float`. .NET gains `Dna`, `Rna`, `Protein` and
+  `Table` types that pass back in as they are. In Dart, `int` and `bool`
+  are `intBuiltin` and `boolBuiltin`, as those names are types there.
+- **Every public member of the SDKs has a doc comment**, for the editor's
+  help and the API pages: the JavaScript declarations (about 380 names),
+  Python's value classes, the R functions and S3 methods, and the rest of
+  .NET, Go and Dart. The R package now ships its manual pages (`man/`) and
+  its README.
+- **`BioLangError` in the JavaScript SDK.** An error from the engine is a
+  `BioLangError` (an `Error`) with `kind`, `message` and `hint`, as the
+  other SDKs raise one, instead of a plain `Error`. The WebAssembly module
+  passes on only the message for now, so `kind` and `hint` are null.
+- **An AI assistant can use the session your Python or JavaScript program
+  holds.** `biolang.mcp` and `biolang/mcp` offer the tools of `bl mcp`
+  (the same names, descriptions and schemas, checked against
+  `crates/bl-cli/src/mcp.rs` by the tests) over a live session:
+  `tools(session)` gives the definitions and runs the calls for any model
+  API that takes tools, and `serve(session)` runs an MCP server with the
+  optional MCP SDK (`pip install "biolang[mcp]"`, or
+  `@modelcontextprotocol/sdk` as an optional peer dependency). The SDK is
+  loaded only when `serve()` runs. `reset_session` is listed but refuses by
+  default, as the session belongs to the host program. See "From Python or
+  JavaScript, with your live session" in `docs/mcp.md`.
 - **WASM builds are configurable, and a slim core build is published.**
   `wasm-targets.json` names each build and its features, and
   `node scripts/build-wasm.mjs --target <name>` (or `--all`, or `--features`

@@ -15,6 +15,7 @@ from ._values import (
 )
 
 __version__: str
+"""The engine's version, as ``"1.9.0"``: the same as ``version()``."""
 
 def session() -> Session:
     """The session the module-level functions use, opened on first use."""

@@ -146,6 +146,36 @@ void main() {
     expect(() => session.mean('not a list'), throwsA(kind('TypeError')));
   });
 
+  test('a method whose builtin has one return type returns that type', () {
+    final double gc = session.gcContent(const Dna('GGCA'));
+    final int length = session.len(const Dna('ACGT'));
+    final String upper = session.upper('tp53');
+    final Rna rna = session.transcribe(const Dna('ATGGCC'));
+    final Protein protein = session.translate(rna);
+    final BlTable table = session.toTable([
+      {'gene': 'TP53', 'count': 3},
+      {'gene': 'MYC', 'count': 5},
+    ]);
+    // sum is a Float in the metadata; the sum of Ints is an Int, widened.
+    final double sum = session.sum([1, 2, 3]);
+    expect(gc, 0.75);
+    expect(length, 4);
+    expect(upper, 'TP53');
+    expect(rna, const Rna('AUGGCC'));
+    expect(protein, const Protein('MA'));
+    expect(table.column('gene'), ['TP53', 'MYC']);
+    expect(sum, 6.0);
+    // The max of an empty column is nil, not the Float col_max promises.
+    expect(
+        () => session.colMax(BlTable(['a']), 'a'),
+        throwsA(isA<BioLangException>()
+            .having((e) => e.kind, 'kind', 'ReturnTypeError')
+            .having((e) => e.message, 'message',
+                'col_max returned Nil, not Float')));
+    // A failed call throws its own error, as before.
+    expect(() => session.len(42), throwsA(kind('TypeError')));
+  });
+
   test('a closed session is an error', () {
     final other = bioLang.session();
     other.close();
