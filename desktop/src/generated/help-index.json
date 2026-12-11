@@ -13528,13 +13528,13 @@
       "title": "round",
       "category": "math",
       "collection": "Runtime builtins",
-      "summary": "Round to digits decimal places. With no digits, round to the nearest whole number and return an Int; halves round away from zero.",
-      "body": "# round\n\nRound to digits decimal places. With no digits, round to the nearest whole number and return an Int; halves round away from zero.\n\n## Signature\n\n```biolang\nround(n, digits?) → Float\n```\n\n**Returns:** `Float`\n\n**Arity:** range, minimum 1, maximum 2",
+      "summary": "Round to digits decimal places. With no digits, round to the nearest whole number and return an Int; halves round away from zero. The exact stored value decides: 2.675 is stored as 2.67499..., so round(2.675, 2) is 2.67.",
+      "body": "# round\n\nRound to digits decimal places. With no digits, round to the nearest whole number and return an Int; halves round away from zero. The exact stored value decides: 2.675 is stored as 2.67499..., so round(2.675, 2) is 2.67.\n\n## Signature\n\n```biolang\nround(n, digits?) → Float\n```\n\n**Returns:** `Float`\n\n**Arity:** range, minimum 1, maximum 2",
       "signature": "round(n, digits?) → Float",
       "example": null,
       "returnType": "Float",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "round round(n, digits?) → float math round to digits decimal places. with no digits, round to the nearest whole number and return an int; halves round away from zero."
+      "keywords": "round round(n, digits?) → float math round to digits decimal places. with no digits, round to the nearest whole number and return an int; halves round away from zero. the exact stored value decides: 2.675 is stored as 2.67499..., so round(2.675, 2) is 2.67."
     },
     {
       "id": "builtin:row",

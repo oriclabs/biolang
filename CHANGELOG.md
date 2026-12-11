@@ -238,6 +238,117 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   out in hash-map order, which changed between runs; a top-N count also
   chose which tied k-mers to keep at random.
 
+- **`trim_quality` trims a read with no good window to nothing, and every
+  form uses one rule.** The rule: keep the read up to the end of the
+  rightmost 5-base window whose mean Phred score reaches the threshold,
+  scanning from the 3' end (a sliding-window trimmer, checked against a
+  Biopython version of the same rule; not cutadapt's running sum). When no
+  window passed it kept four bases: `trim_quality("#####", 20)` gave
+  `"####"`, and it now gives `""`. The file form,
+  `trim_quality(fastq, out, threshold)`, cut base by base instead; it now
+  uses the same rule. `trim_reads` keeps its own fastp-style options.
+- **A VCF QUAL of `.` is nil, not 0.** `read_vcf` and the VCF streams read
+  a missing QUAL as 0.0, so `v.qual == nil` was never true and
+  `variant_summary` counted it as 0 in `mean_qual`. It is now nil, left out
+  of the mean (which is nil for a group with no QUAL), written back as `.`
+  by `write_vcf`, and nil in the SDKs. A `variant()` made without a QUAL
+  has none either.
+- **An aligned read's `interval` is the BED interval.** It started at SAM's
+  1-based POS, one base to the right: POS 10 with CIGAR 5M is now `9..14`,
+  as samtools and pysam give it. `end_pos` is the last reference base
+  covered (`pos + aligned_length - 1`, 14 there), as pysam's
+  `reference_end` is; it was one past it.
+- **`coord_convert` reads a VCF-style `pos`.**
+  `coord_convert(coord_vcf({chrom: "chr1", pos: 1001}), "bed")` gave
+  -1..0; it is now 1000..1001, spanning the `ref` allele when there is one.
+  A record with neither `start` nor `pos` is an error instead of 0.
+- **`write_lines` ends the last line with a newline,** as Python and R
+  write lines, so text appended afterwards starts a line of its own.
+- **`align` with affine gaps returns strings that score what it reports.**
+  The traceback went back to the match matrix after each gap base, so it
+  could split one gap into several: `align("GGT", "G", "global", 1, -1, -1,
+  -4)` said -5 with the strings `GGT` / `-G-`, which score -9 (92 of 300
+  random pairs disagreed). It now follows each gap to where it opened. An
+  unknown mode, such as `"locl"`, is an error; it ran a global alignment.
+- **`flagstat` counts as samtools does.** The pair counts (paired, properly
+  paired, read1, read2) are over primary records only; secondary and
+  supplementary alignments were counted again. It also takes the records
+  `sam()` streams and `read_sam`'s table, which gave all zeros or a type
+  error, and reports `primary` and `primary_mapped`.
+- **`fastq_stats` takes a path,** as `fasta_stats` does (`.gz` too). A path
+  was read as FASTQ text and gave all zeros.
+- **N50 is the smallest length whose contigs cover at least half the
+  total.** `n50([3, 2, 2])` gave 3, because half of 7 was rounded down to 3;
+  it is 2. `fastq_stats`, `fasta_stats` and `read_stats` had the same
+  rounding.
+- **`resume_checkpoint` returns the value saved.** It returned the value's
+  printed text, so `resume_checkpoint("k").genes` failed. Checkpoints are
+  JSON now, and a write that fails is an error instead of being ignored. A
+  checkpoint name is letters, digits, `-`, `_` and `.`; `"../x"` wrote
+  outside the checkpoint folder and is refused.
+- **Sums of nothing are 0.0, not -0.0.** `sparse_row_sums` of an empty row
+  and `cell_qc`'s `total_counts` and `pct_mito` for a cell with no
+  (mitochondrial) counts printed -0.0.
+- **`round(x, places)` decides on the exact value of x.** A literal 2.675 is
+  stored as 2.67499999..., which Python and R round to 2.67; BioLang scaled
+  it to exactly 267.5 first and gave 2.68. Values that are exactly halfway
+  still round away from zero (`round(0.125, 2)` is 0.13, `round(2.5)` is 3),
+  where Python and R round them to even.
+- **`validate_seq` accepts what `dna()` and `rna()` accept.**
+  `validate_seq(dna("ACGTR"))` was false because only ACGTN counted; IUPAC
+  ambiguity codes are valid now. It also takes a string, which was an
+  error.
+- **A deep recursion in WebAssembly is a RecursionLimit error.** Around 200
+  nested calls the npm package's module ran out of its 1 MB stack and
+  trapped with "memory access out of bounds", after which nothing in the
+  process could use it; with more stack, the JavaScript engine's own stack
+  ran out instead, between 170 and 335 calls. A call is now refused once the
+  interpreter has used 2 MB of its stack, which keeps both short of their
+  ends: about 200 levels of a small function, where native builds allow
+  600. The module is linked with a 4 MB stack so builtins have room beyond
+  that.
+- **`await_all` runs in WebAssembly,** one future after another. It started
+  a thread for each, which a browser build cannot do ("failed to spawn
+  thread").
+- **The C interface refuses an integer outside Int.** `2^63` or
+  `u64::MAX` sent through `bl_call` or `bl_set` became a Float without a
+  word; it is an `ArgumentError` now, as Python and Go refuse it.
+- **Closing a session stops the call running on it.** `bl_session_close`
+  from another thread returned at once and left the running call going for
+  ever (and `bl_session_interrupt` then found no session). Close now
+  interrupts it, waits for it to return an `Interrupted` error, and fails
+  calls queued behind it, before it returns. The .NET, Go and Dart SDKs'
+  close and dispose behave the same way.
+- **R: a list of one stays a list.** A BioLang list of one value came back
+  as R's vector of one, which went back to BioLang as a single value, so a
+  record holding a list of one lost it:
+  `bl$query_overlaps(bl$interval_tree(df), "chr3", 150L, 151L)` found 0 rows
+  where `bl run` found 1. It now comes back as `I(x)`, which goes back as a
+  list. An R `Date`, `POSIXct`, `POSIXlt` or `difftime`, which became a
+  number, is an `ArgumentError`: BioLang has no date type, so send dates
+  with `format(x)`.
+- **The SDKs can call a function of a module imported under a name.** After
+  `import "x.bl" as gc`, `call("gc.f", ...)` was an "undefined function"
+  error, because the whole dotted name was looked up as one variable.
+- **JavaScript numbers cross into BioLang as they do from the other SDKs.**
+  `-0` is the Float -0.0 (it was the Int 0); `NaN`, `Infinity` and
+  `-Infinity`, alone or in a matrix, are Floats instead of being refused;
+  and a whole number past the Int range, such as `1e308`, is a Float.
+  Whole numbers between 2^53 and 2^63 are still refused: pass a `BigInt`.
+- **A plugin's operations can be called through its import name.** With
+  `import "motif-finder" as mf`, `mf.find_motifs(...)` was "cannot call
+  field 'find_motifs' on Record", though `let f = mf.find_motifs` worked.
+- **A plugin operation named like a builtin is warned about.** Importing a
+  plugin without `as` replaced a builtin of the same name, such as
+  `consensus`, for the rest of the script without a word.
+- **Python plugins run on Windows when `python3` is the Store alias.** The
+  alias starts and exits with "Python was not found", and it counted as
+  Python. BioLang now uses the first of `python3`, `python` and `py -3` that
+  runs `--version` successfully.
+- **`aligned_read` takes SAM's `*` for a read with no qualities.**
+  `qual: "*"` was "seq length (4) must match qual length (1)"; the read now
+  has no qualities.
+
 ## [1.9.0] - 2026-12-10
 
 ### Added
