@@ -49,8 +49,8 @@ It needs cgo (a C compiler) to call it.
 ## Builtins as methods
 
 Every builtin is a method of `*Session`, documented with the builtin's
-help: `s.GcContent(seq)` is `gc_content(seq)`. Each returns `(any, error)`,
-the value as Go values (below) or an `*biolang.Error`.
+help: `s.GcContent(seq)` is `gc_content(seq)`. Each returns the value as Go
+values (below) or an `*biolang.Error`.
 
 - **Names** are the builtin's in CamelCase: `gc_content` is `GcContent`,
   `read_fasta` is `ReadFasta`. A name `Session` already has (`Set`), one
@@ -64,6 +64,19 @@ the value as Go values (below) or an `*biolang.Error`.
   `s.Head(list, 2)`, `s.Max(3, 7, 5)`. This keeps each method one call,
   as in BioLang, where a struct of options or functional options would need
   a type per builtin; the doc comment names the optional parameters.
+- **Return types** are Go types where the builtin has one known return
+  type: `GcContent` returns `(float64, error)`, `Len` `(int64, error)`,
+  `Upper` `(string, error)`, `Transcribe` `(biolang.RNA, error)`,
+  `ToTable` `(biolang.Table, error)`; a List is `[]any` and a Record
+  `map[string]any`. The type comes from the builtin's metadata, used only
+  where it and the signature agree on one type, so a builtin that returns
+  different types for different arguments (`head` of a list or a table),
+  or one whose type is not written down yet, returns `(any, error)`. A value
+  of another type is an `*biolang.Error` of kind `ReturnTypeError` naming
+  the builtin and both types (`col_max returned Nil, not Float` for an
+  empty column), never a silent conversion; the one exception is an Int
+  where a Float is promised (the sum of Ints), widened to a `float64`. Use
+  `Call` for a builtin whose result may be nil.
 
 The methods are generated from the builtins the library has
 (`scripts/generate-sdk-methods.mjs`); each one calls its builtin by name.

@@ -302,12 +302,18 @@ public static class Wire
     /// A double, float or decimal stays a Float even when whole, and NaN and the
     /// infinities go tagged; a ulong above <see cref="long.MaxValue"/> throws
     /// <see cref="ArgumentException"/>, as a BioLang Int is 64-bit signed.
+    /// A <see cref="BioLang.Dna"/>, <see cref="BioLang.Rna"/>,
+    /// <see cref="BioLang.Protein"/> or <see cref="BioLang.Table"/>, there or
+    /// inside a list or dictionary, becomes its tagged wire value.
     /// </summary>
+    /// <typeparam name="T">The value's type.</typeparam>
+    /// <param name="value">The value to convert.</param>
+    /// <returns>The wire value, or null for null.</returns>
     public static JsonNode? From<T>(T value) => JsonSerializer.SerializeToNode(value, FromOptions);
 
     private static readonly JsonSerializerOptions FromOptions = new()
     {
-        Converters = { new DoubleConverter(), new SingleConverter(), new DecimalConverter(), new UInt64Converter() },
+        Converters = { new DoubleConverter(), new SingleConverter(), new DecimalConverter(), new UInt64Converter(), new WireValueConverter() },
     };
 
     // A wire value as JSON text. System.Text.Json writes a whole double as 2,
@@ -322,6 +328,9 @@ public static class Wire
         }
         return Encoding.UTF8.GetString(buffer.WrittenSpan);
     }
+
+    // Writes a wire value, as ToJson does, into a writer of the caller's.
+    internal static void WriteTo(Utf8JsonWriter writer, JsonNode? node) => Write(writer, node);
 
     private static void Write(Utf8JsonWriter writer, JsonNode? node)
     {

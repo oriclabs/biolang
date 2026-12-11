@@ -4,15 +4,22 @@
 // One method per builtin of the C library, each calling it by name, as
 // Session.call does. Names: the builtin's name in lowerCamelCase (gc_content
 // is gcContent). A name Session or Object already has (eval, call, close...),
-// a Dart keyword, or one another builtin took first, in name order, gets
-// "Builtin" added (assertBuiltin). Parameters: the signature's names in
+// a Dart keyword, a dart:core type a method returns (int, bool), or one
+// another builtin took first, in name order, gets "Builtin" added
+// (assertBuiltin, intBuiltin). Parameters: the signature's names in
 // camelCase; a keyword gets "Arg" added; a missing one is argN; a record
 // of options ({ambiguous}?) is "options". Required parameters come first;
 // optional ones are optional positional, where null means "not given"
 // (trailing nulls are left off the call); an unbounded builtin takes the
 // rest as a list.
+// Returns: where the builtin's metadata and signature agree on one type, the
+// method returns it (double, int, bool, String, Dna, Rna, Protein,
+// List<Object?>, BlTable, Map<String, Object?>) and throws a
+// BioLangException of kind ReturnTypeError for a value of another type; an
+// int is widened to a double. Otherwise it returns Object?, as call does.
 
 import 'session.dart';
+import 'values.dart';
 
 Object? _invoke(
     Session session, String name, int required, List<Object?> arguments) {
@@ -26,6 +33,81 @@ Object? _invoke(
 Object? _invokeRest(Session session, String name, List<Object?> arguments) =>
     session.call(name, arguments);
 
+// The typed methods call through these; required is null for a builtin
+// that takes any number of arguments.
+Object? _returned(
+        Session session, String name, int? required, List<Object?> arguments) =>
+    required == null
+        ? _invokeRest(session, name, arguments)
+        : _invoke(session, name, required, arguments);
+
+BioLangException _wrongType(String name, String type, Object? value) =>
+    BioLangException(
+        'ReturnTypeError', '$name returned ${_typeName(value)}, not $type');
+
+String _typeName(Object? value) => switch (value) {
+      null => 'Nil',
+      bool() => 'Bool',
+      int() => 'Int',
+      double() => 'Float',
+      String() => 'Str',
+      Dna() => 'DNA',
+      Rna() => 'RNA',
+      Protein() => 'Protein',
+      Set() => 'Set',
+      List() => 'List',
+      BlTuple() => 'Tuple',
+      BlTable() => 'Table',
+      Matrix() => 'Matrix',
+      Opaque(:final type) => type,
+      Map() => 'Record',
+      _ => value.runtimeType.toString(),
+    };
+
+T _typed<T>(String type, Session session, String name, int? required,
+    List<Object?> arguments) {
+  final value = _returned(session, name, required, arguments);
+  if (value is T) return value;
+  throw _wrongType(name, type, value);
+}
+
+// A Float may come back as an Int (the sum of Ints, say): it is widened.
+double _float(
+    Session session, String name, int? required, List<Object?> arguments) {
+  final value = _returned(session, name, required, arguments);
+  if (value is double) return value;
+  if (value is int) return value.toDouble();
+  throw _wrongType(name, 'Float', value);
+}
+
+int _int(Session s, String name, int? required, List<Object?> arguments) =>
+    _typed<int>('Int', s, name, required, arguments);
+
+bool _bool(Session s, String name, int? required, List<Object?> arguments) =>
+    _typed<bool>('Bool', s, name, required, arguments);
+
+String _str(Session s, String name, int? required, List<Object?> arguments) =>
+    _typed<String>('Str', s, name, required, arguments);
+
+Rna _rna(Session s, String name, int? required, List<Object?> arguments) =>
+    _typed<Rna>('RNA', s, name, required, arguments);
+
+Protein _protein(
+        Session s, String name, int? required, List<Object?> arguments) =>
+    _typed<Protein>('Protein', s, name, required, arguments);
+
+List<Object?> _list(
+        Session s, String name, int? required, List<Object?> arguments) =>
+    _typed<List<Object?>>('List', s, name, required, arguments);
+
+BlTable _table(
+        Session s, String name, int? required, List<Object?> arguments) =>
+    _typed<BlTable>('Table', s, name, required, arguments);
+
+Map<String, Object?> _record(
+        Session s, String name, int? required, List<Object?> arguments) =>
+    _typed<Map<String, Object?>>('Record', s, name, required, arguments);
+
 /// Every BioLang builtin as a method of [Session]: `session.gcContent(dna)`
 /// is `session.call('gc_content', [dna])`.
 extension SessionBuiltins on Session {
@@ -37,12 +119,16 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `abs_path`.
   ///
   /// BioLang: `abs_path(path) → Str`
-  Object? absPath(Object? path) => _invoke(this, 'abs_path', 1, [path]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String absPath(Object? path) => _str(this, 'abs_path', 1, [path]);
 
   /// Calls the BioLang builtin `acos`.
   ///
   /// BioLang: `acos(x) → Float`
-  Object? acos(Object? x) => _invoke(this, 'acos', 1, [x]);
+  ///
+  /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  double acos(Object? x) => _float(this, 'acos', 1, [x]);
 
   /// Calls the BioLang builtin `add_chr`.
   ///
@@ -79,14 +165,16 @@ extension SessionBuiltins on Session {
   ///
   /// - `multiplier`: Optional.
   /// - `confLevel`: Optional.
-  Object? ageStandardize(
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> ageStandardize(
     Object? cases,
     Object? pop,
     Object? stdPop, [
     Object? multiplier,
     Object? confLevel,
   ]) =>
-      _invoke(this, 'age_standardize', 3, [
+      _record(this, 'age_standardize', 3, [
         cases,
         pop,
         stdPop,
@@ -114,7 +202,9 @@ extension SessionBuiltins on Session {
   /// - `gap`: Optional.
   /// - `arg7`: Optional.
   /// - `arg8`: Optional.
-  Object? align(
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> align(
     Object? seq1,
     Object? seq2, [
     Object? mode,
@@ -124,7 +214,7 @@ extension SessionBuiltins on Session {
     Object? arg7,
     Object? arg8,
   ]) =>
-      _invoke(this, 'align', 2, [
+      _record(this, 'align', 2, [
         seq1,
         seq2,
         mode,
@@ -151,7 +241,9 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `all`.
   ///
   /// BioLang: `all(list, fn) → Bool`
-  Object? all(Object? list, Object? fn) => _invoke(this, 'all', 2, [list, fn]);
+  ///
+  /// Returns the BioLang Bool as `bool`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  bool all(Object? list, Object? fn) => _bool(this, 'all', 2, [list, fn]);
 
   /// Calls the BioLang builtin `allele_freq`.
   ///
@@ -209,8 +301,10 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `options`: Optional.
-  Object? anova(Object? groups, [Object? options]) =>
-      _invoke(this, 'anova', 1, [groups, options]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> anova(Object? groups, [Object? options]) =>
+      _record(this, 'anova', 1, [groups, options]);
 
   /// anova_rm(matrix): one-way repeated-measures ANOVA. Rows are subjects, columns conditions. Reports Mauchly's test and the Greenhouse-Geisser and Huynh-Feldt corrected p-values to use when sphericity fails.
   ///
@@ -228,13 +322,17 @@ extension SessionBuiltins on Session {
   /// Rows of the left table whose key does not appear in the right.
   ///
   /// BioLang: `anti_join(left, right, key) → Table`
-  Object? antiJoin(Object? left, Object? right, Object? key) =>
-      _invoke(this, 'anti_join', 3, [left, right, key]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable antiJoin(Object? left, Object? right, Object? key) =>
+      _table(this, 'anti_join', 3, [left, right, key]);
 
   /// Calls the BioLang builtin `any`.
   ///
   /// BioLang: `any(list, fn) → Bool`
-  Object? any(Object? list, Object? fn) => _invoke(this, 'any', 2, [list, fn]);
+  ///
+  /// Returns the BioLang Bool as `bool`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  bool any(Object? list, Object? fn) => _bool(this, 'any', 2, [list, fn]);
 
   /// Calls the BioLang builtin `api_endpoints`.
   ///
@@ -250,18 +348,24 @@ extension SessionBuiltins on Session {
   /// Replace every declared missing code with nil.
   ///
   /// BioLang: `apply_missing(table) → Table`
-  Object? applyMissing(Object? table) =>
-      _invoke(this, 'apply_missing', 1, [table]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable applyMissing(Object? table) =>
+      _table(this, 'apply_missing', 1, [table]);
 
   /// Position of the largest value, counting from 0.
   ///
   /// BioLang: `argmax(x) → Int`
-  Object? argmax(Object? x) => _invoke(this, 'argmax', 1, [x]);
+  ///
+  /// Returns the BioLang Int as `int`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  int argmax(Object? x) => _int(this, 'argmax', 1, [x]);
 
   /// Position of the smallest value, counting from 0.
   ///
   /// BioLang: `argmin(x) → Int`
-  Object? argmin(Object? x) => _invoke(this, 'argmin', 1, [x]);
+  ///
+  /// Returns the BioLang Int as `int`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  int argmin(Object? x) => _int(this, 'argmin', 1, [x]);
 
   /// Calls the BioLang builtin `ari`.
   ///
@@ -274,12 +378,14 @@ extension SessionBuiltins on Session {
   /// BioLang: `arrange(table, cols...) → Table`
   ///
   /// - `more`: any number more, as a list.
-  Object? arrange(
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable arrange(
     Object? table,
     Object? cols, [
     List<Object?> more = const [],
   ]) =>
-      _invokeRest(this, 'arrange', [table, cols, ...more]);
+      _table(this, 'arrange', null, [table, cols, ...more]);
 
   /// Calls the BioLang builtin `ascii`.
   ///
@@ -289,7 +395,9 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `asin`.
   ///
   /// BioLang: `asin(x) → Float`
-  Object? asin(Object? x) => _invoke(this, 'asin', 1, [x]);
+  ///
+  /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  double asin(Object? x) => _float(this, 'asin', 1, [x]);
 
   /// Calls the BioLang builtin `aspera_download`.
   ///
@@ -411,12 +519,16 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `atan`.
   ///
   /// BioLang: `atan(x) → Float`
-  Object? atan(Object? x) => _invoke(this, 'atan', 1, [x]);
+  ///
+  /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  double atan(Object? x) => _float(this, 'atan', 1, [x]);
 
   /// Calls the BioLang builtin `atan2`.
   ///
   /// BioLang: `atan2(y, x) → Float`
-  Object? atan2(Object? y, Object? x) => _invoke(this, 'atan2', 2, [y, x]);
+  ///
+  /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  double atan2(Object? y, Object? x) => _float(this, 'atan2', 2, [y, x]);
 
   /// Truncate an ATC drug code to a level: 1 "N", 2 "N02", 3 "N02B", 4 "N02BE", 5 "N02BE01". nil when the code is not ATC or too short.
   ///
@@ -429,27 +541,31 @@ extension SessionBuiltins on Session {
   /// BioLang: `attack_rates(table, outcome, exposures, options?) → Table`
   ///
   /// - `options`: Optional.
-  Object? attackRates(
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable attackRates(
     Object? table,
     Object? outcome,
     Object? exposures, [
     Object? options,
   ]) =>
-      _invoke(this, 'attack_rates', 3, [table, outcome, exposures, options]);
+      _table(this, 'attack_rates', 3, [table, outcome, exposures, options]);
 
   /// Risk difference between exposed and unexposed, with the attributable fractions and number needed to treat or harm.
   ///
   /// BioLang: `attributable_risk(a, b, c, d, conf_level?) → Record`
   ///
   /// - `confLevel`: Optional.
-  Object? attributableRisk(
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> attributableRisk(
     Object? a,
     Object? b,
     Object? c,
     Object? d, [
     Object? confLevel,
   ]) =>
-      _invoke(this, 'attributable_risk', 4, [a, b, c, d, confLevel]);
+      _record(this, 'attributable_risk', 4, [a, b, c, d, confLevel]);
 
   /// Calls the BioLang builtin `auc_response`.
   ///
@@ -460,15 +576,20 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `await_all`.
   ///
   /// BioLang: `await_all(futures) → List (resolve all)`
-  Object? awaitAll(Object? futures) => _invoke(this, 'await_all', 1, [futures]);
+  ///
+  /// Returns the BioLang List (List (resolve all)) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> awaitAll(Object? futures) =>
+      _list(this, 'await_all', 1, [futures]);
 
   /// Read unknowns off a fitted standard curve: the concentration giving each response (an ELISA OD, say), with its standard error and interval; nil beyond the plateaus.
   ///
   /// BioLang: `back_calculate(fit, responses, options?) → Table`
   ///
   /// - `options`: Optional.
-  Object? backCalculate(Object? fit, Object? responses, [Object? options]) =>
-      _invoke(this, 'back_calculate', 2, [fit, responses, options]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable backCalculate(Object? fit, Object? responses, [Object? options]) =>
+      _table(this, 'back_calculate', 2, [fit, responses, options]);
 
   /// Calls the BioLang builtin `backbone_angles`.
   ///
@@ -501,12 +622,16 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `base64_decode`.
   ///
   /// BioLang: `base64_decode(str) → Str`
-  Object? base64Decode(Object? str) => _invoke(this, 'base64_decode', 1, [str]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String base64Decode(Object? str) => _str(this, 'base64_decode', 1, [str]);
 
   /// Calls the BioLang builtin `base64_encode`.
   ///
   /// BioLang: `base64_encode(str) → Str`
-  Object? base64Encode(Object? str) => _invoke(this, 'base64_encode', 1, [str]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String base64Encode(Object? str) => _str(this, 'base64_encode', 1, [str]);
 
   /// Calls the BioLang builtin `base_counts`.
   ///
@@ -516,13 +641,17 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `basename`.
   ///
   /// BioLang: `basename(path) → Str`
-  Object? basename(Object? path) => _invoke(this, 'basename', 1, [path]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String basename(Object? path) => _str(this, 'basename', 1, [path]);
 
   /// Remove batch differences by shifting each feature's mean in every batch to its overall mean. Rows are samples; batches names the batch of each.
   ///
   /// BioLang: `batch_correct(matrix, batches) → List`
-  Object? batchCorrect(Object? matrix, Object? batches) =>
-      _invoke(this, 'batch_correct', 2, [matrix, batches]);
+  ///
+  /// Returns the BioLang List as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> batchCorrect(Object? matrix, Object? batches) =>
+      _list(this, 'batch_correct', 2, [matrix, batches]);
 
   /// Calls the BioLang builtin `bed`.
   ///
@@ -535,28 +664,36 @@ extension SessionBuiltins on Session {
   /// For each interval of a, the nearest interval of b on the same chromosome and the distance to it.
   ///
   /// BioLang: `bed_closest(a, b) → Table`
-  Object? bedClosest(Object? a, Object? b) =>
-      _invoke(this, 'bed_closest', 2, [a, b]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable bedClosest(Object? a, Object? b) =>
+      _table(this, 'bed_closest', 2, [a, b]);
 
   /// One row for each overlap between an interval of a and an interval of b. Tables need chrom, start and end.
   ///
   /// BioLang: `bed_intersect(a, b) → Table`
-  Object? bedIntersect(Object? a, Object? b) =>
-      _invoke(this, 'bed_intersect', 2, [a, b]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable bedIntersect(Object? a, Object? b) =>
+      _table(this, 'bed_intersect', 2, [a, b]);
 
   /// Merge intervals that overlap or lie within gap bases of each other.
   ///
   /// BioLang: `bed_merge(a, gap?) → Table`
   ///
   /// - `gap`: Optional.
-  Object? bedMerge(Object? a, [Object? gap]) =>
-      _invoke(this, 'bed_merge', 1, [a, gap]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable bedMerge(Object? a, [Object? gap]) =>
+      _table(this, 'bed_merge', 1, [a, gap]);
 
   /// The parts of a's intervals that no interval of b covers.
   ///
   /// BioLang: `bed_subtract(a, b) → Table`
-  Object? bedSubtract(Object? a, Object? b) =>
-      _invoke(this, 'bed_subtract', 2, [a, b]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable bedSubtract(Object? a, Object? b) =>
+      _table(this, 'bed_subtract', 2, [a, b]);
 
   /// Calls the BioLang builtin `bedgraph`.
   ///
@@ -569,8 +706,10 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `bench`.
   ///
   /// BioLang: `bench(fn, args, n) → Record{mean_ns, min_ns, max_ns, iterations}`
-  Object? bench(Object? fn, Object? args, Object? n) =>
-      _invoke(this, 'bench', 3, [fn, args, n]);
+  ///
+  /// Returns the BioLang Record (Record{mean_ns, min_ns, max_ns, iterations}) as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> bench(Object? fn, Object? args, Object? n) =>
+      _record(this, 'bench', 3, [fn, args, n]);
 
   /// Calls the BioLang builtin `beta_diversity`.
   ///
@@ -628,12 +767,14 @@ extension SessionBuiltins on Session {
   /// BioLang: `bind_cols(table, others...) → Table`
   ///
   /// - `more`: any number more, as a list.
-  Object? bindCols(
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable bindCols(
     Object? table,
     Object? others, [
     List<Object?> more = const [],
   ]) =>
-      _invokeRest(this, 'bind_cols', [table, others, ...more]);
+      _table(this, 'bind_cols', null, [table, others, ...more]);
 
   /// Calls the BioLang builtin `bio_fetch`.
   ///
@@ -654,8 +795,10 @@ extension SessionBuiltins on Session {
   ///
   /// - `key`: Optional.
   /// - `how`: Optional.
-  Object? bioJoin(Object? left, Object? right, [Object? key, Object? how]) =>
-      _invoke(this, 'bio_join', 2, [left, right, key, how]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable bioJoin(Object? left, Object? right, [Object? key, Object? how]) =>
+      _table(this, 'bio_join', 2, [left, right, key, how]);
 
   /// Calls the BioLang builtin `bio_sources`.
   ///
@@ -738,15 +881,23 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `bool`.
   ///
   /// BioLang: `bool(value) → Bool`
-  Object? bool(Object? value) => _invoke(this, 'bool', 1, [value]);
+  ///
+  /// Returns the BioLang Bool as `bool`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  bool boolBuiltin(Object? value) => _bool(this, 'bool', 1, [value]);
 
   /// Resample x to estimate the standard error and 95% interval of a statistic: mean, median, sd or var.
   ///
   /// BioLang: `bootstrap(x, statistic, n_samples = 1000) → Record`
   ///
   /// - `nSamples`: Optional: default 1000.
-  Object? bootstrap(Object? x, Object? statistic, [Object? nSamples]) =>
-      _invoke(this, 'bootstrap', 2, [x, statistic, nSamples]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> bootstrap(
+    Object? x,
+    Object? statistic, [
+    Object? nSamples,
+  ]) =>
+      _record(this, 'bootstrap', 2, [x, statistic, nSamples]);
 
   /// Calls the BioLang builtin `bootstrap_ci`.
   ///
@@ -787,8 +938,10 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `options`: Optional: a record of options, {tarone: true}.
-  Object? breslowDayTest(Object? strata, [Object? options]) =>
-      _invoke(this, 'breslow_day_test', 1, [strata, options]);
+  ///
+  /// Returns the BioLang Record (Record{statistic,p_value,df,common_odds_ratio,tarone_statistic}) as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> breslowDayTest(Object? strata, [Object? options]) =>
+      _record(this, 'breslow_day_test', 1, [strata, options]);
 
   /// Calls the BioLang builtin `bulk_overlaps`.
   ///
@@ -852,8 +1005,10 @@ extension SessionBuiltins on Session {
   /// BioLang: `cca(matrix1, matrix2, opts?) → Record{u, v, d} (shared axes; cells x cells, so small inputs only)`
   ///
   /// - `opts`: Optional.
-  Object? cca(Object? matrix1, Object? matrix2, [Object? opts]) =>
-      _invoke(this, 'cca', 2, [matrix1, matrix2, opts]);
+  ///
+  /// Returns the BioLang Record (Record{u, v, d} (shared axes; cells x cells, so small inputs only)) as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> cca(Object? matrix1, Object? matrix2, [Object? opts]) =>
+      _record(this, 'cca', 2, [matrix1, matrix2, opts]);
 
   /// Calls the BioLang builtin `cdr3_length_dist`.
   ///
@@ -864,17 +1019,21 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `ceil`.
   ///
   /// BioLang: `ceil(n) → Int`
-  Object? ceil(Object? n) => _invoke(this, 'ceil', 1, [n]);
+  ///
+  /// Returns the BioLang Int as `int`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  int ceil(Object? n) => _int(this, 'ceil', 1, [n]);
 
   /// Calls the BioLang builtin `cell_cycle_score`.
   ///
   /// BioLang: `cell_cycle_score(matrix, s_gene_indices, g2m_gene_indices) → List[Record]`
-  Object? cellCycleScore(
+  ///
+  /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> cellCycleScore(
     Object? matrix,
     Object? sGeneIndices,
     Object? g2mGeneIndices,
   ) =>
-      _invoke(this, 'cell_cycle_score', 3, [
+      _list(this, 'cell_cycle_score', 3, [
         matrix,
         sGeneIndices,
         g2mGeneIndices,
@@ -890,8 +1049,10 @@ extension SessionBuiltins on Session {
   ///
   /// - `geneNames`: Optional.
   /// - `mitoPrefix`: Optional.
-  Object? cellQc(Object? matrix, [Object? geneNames, Object? mitoPrefix]) =>
-      _invoke(this, 'cell_qc', 1, [matrix, geneNames, mitoPrefix]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable cellQc(Object? matrix, [Object? geneNames, Object? mitoPrefix]) =>
+      _table(this, 'cell_qc', 1, [matrix, geneNames, mitoPrefix]);
 
   /// Calls the BioLang builtin `cell_type_correlation`.
   ///
@@ -933,16 +1094,20 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `context`: Optional.
-  Object? chat(Object? message, [Object? context]) =>
-      _invoke(this, 'chat', 1, [message, context]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String chat(Object? message, [Object? context]) =>
+      _str(this, 'chat', 1, [message, context]);
 
   /// Calls the BioLang builtin `chat_code`.
   ///
   /// BioLang: `chat_code(description, context?) → Str (BioLang code)`
   ///
   /// - `context`: Optional.
-  Object? chatCode(Object? description, [Object? context]) =>
-      _invoke(this, 'chat_code', 1, [description, context]);
+  ///
+  /// Returns the BioLang Str (Str (BioLang code)) as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String chatCode(Object? description, [Object? context]) =>
+      _str(this, 'chat_code', 1, [description, context]);
 
   /// Calls the BioLang builtin `checkpoint`.
   ///
@@ -969,8 +1134,10 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `opts`: Optional.
-  Object? chiSquareContingency(Object? table, [Object? opts]) =>
-      _invoke(this, 'chi_square_contingency', 1, [table, opts]);
+  ///
+  /// Returns the BioLang Record (Record{chi2,p_value,df,expected}) as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> chiSquareContingency(Object? table, [Object? opts]) =>
+      _record(this, 'chi_square_contingency', 1, [table, opts]);
 
   /// Number of ways to choose k items from n. Exact while it fits an integer.
   ///
@@ -1016,8 +1183,10 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `clamp`.
   ///
   /// BioLang: `clamp(val, min, max) → Float`
-  Object? clamp(Object? val, Object? min, Object? max) =>
-      _invoke(this, 'clamp', 3, [val, min, max]);
+  ///
+  /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  double clamp(Object? val, Object? min, Object? max) =>
+      _float(this, 'clamp', 3, [val, min, max]);
 
   /// Label each variant by type.
   ///
@@ -1136,7 +1305,9 @@ extension SessionBuiltins on Session {
   /// The variable dictionary: one row per column with its type, label, value labels, missing codes and measurement level.
   ///
   /// BioLang: `codebook(table) → Table`
-  Object? codebook(Object? table) => _invoke(this, 'codebook', 1, [table]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable codebook(Object? table) => _table(this, 'codebook', 1, [table]);
 
   /// Calls the BioLang builtin `codon_usage`.
   ///
@@ -1160,14 +1331,18 @@ extension SessionBuiltins on Session {
   /// Largest value of a numeric column, leaving out nil and declared missing codes.
   ///
   /// BioLang: `col_max(table, col) → Float`
-  Object? colMax(Object? table, Object? col) =>
-      _invoke(this, 'col_max', 2, [table, col]);
+  ///
+  /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  double colMax(Object? table, Object? col) =>
+      _float(this, 'col_max', 2, [table, col]);
 
   /// Mean of a numeric column, leaving out nil and declared missing codes.
   ///
   /// BioLang: `col_mean(table, col) → Float`
-  Object? colMean(Object? table, Object? col) =>
-      _invoke(this, 'col_mean', 2, [table, col]);
+  ///
+  /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  double colMean(Object? table, Object? col) =>
+      _float(this, 'col_mean', 2, [table, col]);
 
   /// Calls the BioLang builtin `col_means`.
   ///
@@ -1177,26 +1352,34 @@ extension SessionBuiltins on Session {
   /// The dictionary entry of one column: label, value labels, missing codes and measurement level.
   ///
   /// BioLang: `col_meta(table, col) → Record`
-  Object? colMeta(Object? table, Object? col) =>
-      _invoke(this, 'col_meta', 2, [table, col]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> colMeta(Object? table, Object? col) =>
+      _record(this, 'col_meta', 2, [table, col]);
 
   /// Smallest value of a numeric column, leaving out nil and declared missing codes.
   ///
   /// BioLang: `col_min(table, col) → Float`
-  Object? colMin(Object? table, Object? col) =>
-      _invoke(this, 'col_min', 2, [table, col]);
+  ///
+  /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  double colMin(Object? table, Object? col) =>
+      _float(this, 'col_min', 2, [table, col]);
 
   /// Sample standard deviation of a numeric column, leaving out nil and declared missing codes.
   ///
   /// BioLang: `col_stdev(table, col) → Float`
-  Object? colStdev(Object? table, Object? col) =>
-      _invoke(this, 'col_stdev', 2, [table, col]);
+  ///
+  /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  double colStdev(Object? table, Object? col) =>
+      _float(this, 'col_stdev', 2, [table, col]);
 
   /// Sum of a numeric column, leaving out nil and declared missing codes.
   ///
   /// BioLang: `col_sum(table, col) → Float`
-  Object? colSum(Object? table, Object? col) =>
-      _invoke(this, 'col_sum', 2, [table, col]);
+  ///
+  /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  double colSum(Object? table, Object? col) =>
+      _float(this, 'col_sum', 2, [table, col]);
 
   /// Calls the BioLang builtin `col_sums`.
   ///
@@ -1206,14 +1389,18 @@ extension SessionBuiltins on Session {
   /// The values of one column.
   ///
   /// BioLang: `col_values(table, col) → List`
-  Object? colValues(Object? table, Object? col) =>
-      _invoke(this, 'col_values', 2, [table, col]);
+  ///
+  /// Returns the BioLang List as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> colValues(Object? table, Object? col) =>
+      _list(this, 'col_values', 2, [table, col]);
 
   /// Set how many characters wide columns are printed before values are cut short.
   ///
   /// BioLang: `col_width(table, width) → Table`
-  Object? colWidth(Object? table, Object? width) =>
-      _invoke(this, 'col_width', 2, [table, width]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable colWidth(Object? table, Object? width) =>
+      _table(this, 'col_width', 2, [table, width]);
 
   /// Calls the BioLang builtin `collect`.
   ///
@@ -1223,7 +1410,9 @@ extension SessionBuiltins on Session {
   /// Column names, in order.
   ///
   /// BioLang: `colnames(table) → List`
-  Object? colnames(Object? table) => _invoke(this, 'colnames', 1, [table]);
+  ///
+  /// Returns the BioLang List as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> colnames(Object? table) => _list(this, 'colnames', 1, [table]);
 
   /// Calls the BioLang builtin `columns`.
   ///
@@ -1271,8 +1460,10 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `consensus`.
   ///
   /// BioLang: `consensus(sequences) → Str`
-  Object? consensus(Object? sequences) =>
-      _invoke(this, 'consensus', 1, [sequences]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String consensus(Object? sequences) =>
+      _str(this, 'consensus', 1, [sequences]);
 
   /// Calls the BioLang builtin `consensus_peaks`.
   ///
@@ -1285,8 +1476,10 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `conservation_scores`.
   ///
   /// BioLang: `conservation_scores(alignment) → List[Float] (per-column 0-1)`
-  Object? conservationScores(Object? alignment) =>
-      _invoke(this, 'conservation_scores', 1, [alignment]);
+  ///
+  /// Returns the BioLang List (List\[Float\] (per-column 0-1)) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> conservationScores(Object? alignment) =>
+      _list(this, 'conservation_scores', 1, [alignment]);
 
   /// Calls the BioLang builtin `contact_map`.
   ///
@@ -1326,8 +1519,10 @@ extension SessionBuiltins on Session {
   /// BioLang: `contains(list|str, item) → Bool`
   ///
   /// - `listOrStr`: Required: list|str.
-  Object? contains(Object? listOrStr, Object? item) =>
-      _invoke(this, 'contains', 2, [listOrStr, item]);
+  ///
+  /// Returns the BioLang Bool as `bool`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  bool contains(Object? listOrStr, Object? item) =>
+      _bool(this, 'contains', 2, [listOrStr, item]);
 
   /// Calls the BioLang builtin `coord_bed`.
   ///
@@ -1337,14 +1532,18 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `coord_check`.
   ///
   /// BioLang: `coord_check(a, b) → Bool (are coord systems compatible?)`
-  Object? coordCheck(Object? a, Object? b) =>
-      _invoke(this, 'coord_check', 2, [a, b]);
+  ///
+  /// Returns the BioLang Bool (Bool (are coord systems compatible?)) as `bool`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  bool coordCheck(Object? a, Object? b) =>
+      _bool(this, 'coord_check', 2, [a, b]);
 
   /// Calls the BioLang builtin `coord_convert`.
   ///
   /// BioLang: `coord_convert(val, to_system) → Record (converted coordinates)`
-  Object? coordConvert(Object? val, Object? toSystem) =>
-      _invoke(this, 'coord_convert', 2, [val, toSystem]);
+  ///
+  /// Returns the BioLang Record (Record (converted coordinates)) as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> coordConvert(Object? val, Object? toSystem) =>
+      _record(this, 'coord_convert', 2, [val, toSystem]);
 
   /// Calls the BioLang builtin `coord_gff`.
   ///
@@ -1359,7 +1558,9 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `coord_system`.
   ///
   /// BioLang: `coord_system(val) → Str (current coord system)`
-  Object? coordSystem(Object? val) => _invoke(this, 'coord_system', 1, [val]);
+  ///
+  /// Returns the BioLang Str (Str (current coord system)) as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String coordSystem(Object? val) => _str(this, 'coord_system', 1, [val]);
 
   /// Calls the BioLang builtin `coord_vcf`.
   ///
@@ -1369,8 +1570,10 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `copy_file`.
   ///
   /// BioLang: `copy_file(src, dst) → Str`
-  Object? copyFile(Object? src, Object? dst) =>
-      _invoke(this, 'copy_file', 2, [src, dst]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String copyFile(Object? src, Object? dst) =>
+      _str(this, 'copy_file', 2, [src, dst]);
 
   /// Pearson correlation. Undefined when either input is constant, and NaN is returned; stats_relationship reports the same case as absent.
   ///
@@ -1379,8 +1582,10 @@ extension SessionBuiltins on Session {
   /// ```biolang
   /// cor([1,2,3], [1,2,3])  # → 1.0
   /// ```
-  Object? cor(Object? list1, Object? list2) =>
-      _invoke(this, 'cor', 2, [list1, list2]);
+  ///
+  /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  double cor(Object? list1, Object? list2) =>
+      _float(this, 'cor', 2, [list1, list2]);
 
   /// Calls the BioLang builtin `cor_matrix`.
   ///
@@ -1390,7 +1595,9 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `cos`.
   ///
   /// BioLang: `cos(radians) → Float`
-  Object? cos(Object? radians) => _invoke(this, 'cos', 1, [radians]);
+  ///
+  /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  double cos(Object? radians) => _float(this, 'cos', 1, [radians]);
 
   /// Calls the BioLang builtin `cosmic_gene`.
   ///
@@ -1400,7 +1607,9 @@ extension SessionBuiltins on Session {
   /// Number of elements in a list, or rows in a table.
   ///
   /// BioLang: `count(collection) → Int`
-  Object? count(Object? collection) => _invoke(this, 'count', 1, [collection]);
+  ///
+  /// Returns the BioLang Int as `int`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  int count(Object? collection) => _int(this, 'count', 1, [collection]);
 
   /// Count rows for each value of a column.
   ///
@@ -1417,7 +1626,9 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `count_lines`.
   ///
   /// BioLang: `count_lines(path) → Int`
-  Object? countLines(Object? path) => _invoke(this, 'count_lines', 1, [path]);
+  ///
+  /// Returns the BioLang Int as `int`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  int countLines(Object? path) => _int(this, 'count_lines', 1, [path]);
 
   /// Calls the BioLang builtin `count_overlaps`.
   ///
@@ -1433,13 +1644,15 @@ extension SessionBuiltins on Session {
   /// Count the rows filter_by would keep, without building them.
   ///
   /// BioLang: `count_where(collection, field, op, value) → Int`
-  Object? countWhere(
+  ///
+  /// Returns the BioLang Int as `int`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  int countWhere(
     Object? collection,
     Object? field,
     Object? op,
     Object? value,
   ) =>
-      _invoke(this, 'count_where', 4, [collection, field, op, value]);
+      _int(this, 'count_where', 4, [collection, field, op, value]);
 
   /// Calls the BioLang builtin `cov_matrix`.
   ///
@@ -1453,8 +1666,10 @@ extension SessionBuiltins on Session {
   /// - `arg2`: Optional.
   /// - `arg3`: Optional.
   /// - `arg4`: Optional.
-  Object? coverage(Object? tree, [Object? arg2, Object? arg3, Object? arg4]) =>
-      _invoke(this, 'coverage', 1, [tree, arg2, arg3, arg4]);
+  ///
+  /// Returns the BioLang Table (Table{chrom, start, end, depth}) as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable coverage(Object? tree, [Object? arg2, Object? arg3, Object? arg4]) =>
+      _table(this, 'coverage', 1, [tree, arg2, arg3, arg4]);
 
   /// Calls the BioLang builtin `coverage_hist`.
   ///
@@ -1475,8 +1690,14 @@ extension SessionBuiltins on Session {
   /// Cox proportional hazards regression: hazard ratios with intervals and p-values, and the concordance.
   ///
   /// BioLang: `cox_ph(times, events, covariates) → Record`
-  Object? coxPh(Object? times, Object? events, Object? covariates) =>
-      _invoke(this, 'cox_ph', 3, [times, events, covariates]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> coxPh(
+    Object? times,
+    Object? events,
+    Object? covariates,
+  ) =>
+      _record(this, 'cox_ph', 3, [times, events, covariates]);
 
   /// Calls the BioLang builtin `cpg_density`.
   ///
@@ -1514,7 +1735,9 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `crc32`.
   ///
   /// BioLang: `crc32(str) → Int`
-  Object? crc32(Object? str) => _invoke(this, 'crc32', 1, [str]);
+  ///
+  /// Returns the BioLang Int as `int`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  int crc32(Object? str) => _int(this, 'crc32', 1, [str]);
 
   /// Calls the BioLang builtin `crispr_qc`.
   ///
@@ -1524,21 +1747,25 @@ extension SessionBuiltins on Session {
   /// Every row of the left paired with every row of the right.
   ///
   /// BioLang: `cross_join(left, right) → Table`
-  Object? crossJoin(Object? left, Object? right) =>
-      _invoke(this, 'cross_join', 2, [left, right]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable crossJoin(Object? left, Object? right) =>
+      _table(this, 'cross_join', 2, [left, right]);
 
   /// Counts of one column against another. options takes row_order and col_order to fix the order of the categories.
   ///
   /// BioLang: `cross_tab(table, row_col, col_col, options?) → Table`
   ///
   /// - `options`: Optional.
-  Object? crossTab(
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable crossTab(
     Object? table,
     Object? rowCol,
     Object? colCol, [
     Object? options,
   ]) =>
-      _invoke(this, 'cross_tab', 3, [table, rowCol, colCol, options]);
+      _table(this, 'cross_tab', 3, [table, rowCol, colCol, options]);
 
   /// Alias of \`read_csv\`. Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs.
   ///
@@ -1553,16 +1780,20 @@ extension SessionBuiltins on Session {
   /// BioLang: `cummax(table, col, {by}?) → Table`
   ///
   /// - `options`: Optional: a record of options, {by}.
-  Object? cummax(Object? table, Object? col, [Object? options]) =>
-      _invoke(this, 'cummax', 2, [table, col, options]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable cummax(Object? table, Object? col, [Object? options]) =>
+      _table(this, 'cummax', 2, [table, col, options]);
 
   /// Add a running minimum of a column, missing from the first missing value on, as in R. With {by: "col"} or {by: \["a", "b"\]}, within each group, rows staying in order.
   ///
   /// BioLang: `cummin(table, col, {by}?) → Table`
   ///
   /// - `options`: Optional: a record of options, {by}.
-  Object? cummin(Object? table, Object? col, [Object? options]) =>
-      _invoke(this, 'cummin', 2, [table, col, options]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable cummin(Object? table, Object? col, [Object? options]) =>
+      _table(this, 'cummin', 2, [table, col, options]);
 
   /// Calls the BioLang builtin `cumsum`.
   ///
@@ -1580,14 +1811,18 @@ extension SessionBuiltins on Session {
   /// Add a running total of a column.
   ///
   /// BioLang: `cumsum_col(table, col) → Table`
-  Object? cumsumCol(Object? table, Object? col) =>
-      _invoke(this, 'cumsum_col', 2, [table, col]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable cumsumCol(Object? table, Object? col) =>
+      _table(this, 'cumsum_col', 2, [table, col]);
 
   /// Calls the BioLang builtin `cut`.
   ///
   /// BioLang: `cut(text, delimiter, fields) → List`
-  Object? cut(Object? text, Object? delimiter, Object? fields) =>
-      _invoke(this, 'cut', 3, [text, delimiter, fields]);
+  ///
+  /// Returns the BioLang List as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> cut(Object? text, Object? delimiter, Object? fields) =>
+      _list(this, 'cut', 3, [text, delimiter, fields]);
 
   /// cv(x): coefficient of variation, SD divided by the mean. Meaningful only for positive quantities with a true zero.
   ///
@@ -1616,31 +1851,41 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `date_add`.
   ///
   /// BioLang: `date_add(date_str, amount, unit) → Str`
-  Object? dateAdd(Object? dateStr, Object? amount, Object? unit) =>
-      _invoke(this, 'date_add', 3, [dateStr, amount, unit]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String dateAdd(Object? dateStr, Object? amount, Object? unit) =>
+      _str(this, 'date_add', 3, [dateStr, amount, unit]);
 
   /// Calls the BioLang builtin `date_diff`.
   ///
   /// BioLang: `date_diff(date1, date2, unit) → Int`
-  Object? dateDiff(Object? date1, Object? date2, Object? unit) =>
-      _invoke(this, 'date_diff', 3, [date1, date2, unit]);
+  ///
+  /// Returns the BioLang Int as `int`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  int dateDiff(Object? date1, Object? date2, Object? unit) =>
+      _int(this, 'date_diff', 3, [date1, date2, unit]);
 
   /// Calls the BioLang builtin `date_format`.
   ///
   /// BioLang: `date_format(date_str, fmt) → Str`
-  Object? dateFormat(Object? dateStr, Object? fmt) =>
-      _invoke(this, 'date_format', 2, [dateStr, fmt]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String dateFormat(Object? dateStr, Object? fmt) =>
+      _str(this, 'date_format', 2, [dateStr, fmt]);
 
   /// Calls the BioLang builtin `date_parse`.
   ///
   /// BioLang: `date_parse(str, fmt) → Str (ISO 8601)`
-  Object? dateParse(Object? str, Object? fmt) =>
-      _invoke(this, 'date_parse', 2, [str, fmt]);
+  ///
+  /// Returns the BioLang Str (Str (ISO 8601)) as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String dateParse(Object? str, Object? fmt) =>
+      _str(this, 'date_parse', 2, [str, fmt]);
 
   /// Calls the BioLang builtin `day`.
   ///
   /// BioLang: `day(date_str) → Int`
-  Object? day(Object? dateStr) => _invoke(this, 'day', 1, [dateStr]);
+  ///
+  /// Returns the BioLang Int as `int`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  int day(Object? dateStr) => _int(this, 'day', 1, [dateStr]);
 
   /// dbeta(x, a, b): beta density.
   ///
@@ -1651,8 +1896,10 @@ extension SessionBuiltins on Session {
   /// Probability of exactly k successes in n trials.
   ///
   /// BioLang: `dbinom(k, n, prob) → Float`
-  Object? dbinom(Object? k, Object? n, Object? prob) =>
-      _invoke(this, 'dbinom', 3, [k, n, prob]);
+  ///
+  /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  double dbinom(Object? k, Object? n, Object? prob) =>
+      _float(this, 'dbinom', 3, [k, n, prob]);
 
   /// dchisq(x, df): chi-square density.
   ///
@@ -1662,8 +1909,10 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `de_bruijn_graph`.
   ///
   /// BioLang: `de_bruijn_graph(sequences, k) → Record{nodes, edges}`
-  Object? deBruijnGraph(Object? sequences, Object? k) =>
-      _invoke(this, 'de_bruijn_graph', 2, [sequences, k]);
+  ///
+  /// Returns the BioLang Record (Record{nodes, edges}) as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> deBruijnGraph(Object? sequences, Object? k) =>
+      _record(this, 'de_bruijn_graph', 2, [sequences, k]);
 
   /// Calls the BioLang builtin `debug`.
   ///
@@ -1675,8 +1924,10 @@ extension SessionBuiltins on Session {
   /// BioLang: `decode_labels(table, cols?) → Table`
   ///
   /// - `cols`: Optional.
-  Object? decodeLabels(Object? table, [Object? cols]) =>
-      _invoke(this, 'decode_labels', 1, [table, cols]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable decodeLabels(Object? table, [Object? cols]) =>
+      _table(this, 'decode_labels', 1, [table, cols]);
 
   /// Calls the BioLang builtin `decompose_mnp`.
   ///
@@ -1719,16 +1970,20 @@ extension SessionBuiltins on Session {
   /// BioLang: `density(data, opts?) → Str (SVG)`
   ///
   /// - `opts`: Optional.
-  Object? density(Object? data, [Object? opts]) =>
-      _invoke(this, 'density', 1, [data, opts]);
+  ///
+  /// Returns the BioLang Str (Str (SVG)) as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String density(Object? data, [Object? opts]) =>
+      _str(this, 'density', 1, [data, opts]);
 
   /// Calls the BioLang builtin `density_plot`.
   ///
   /// BioLang: `density_plot(list, opts?) → Str (SVG)`
   ///
   /// - `opts`: Optional.
-  Object? densityPlot(Object? list, [Object? opts]) =>
-      _invoke(this, 'density_plot', 1, [list, opts]);
+  ///
+  /// Returns the BioLang Str (Str (SVG)) as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String densityPlot(Object? list, [Object? opts]) =>
+      _str(this, 'density_plot', 1, [list, opts]);
 
   /// Calls the BioLang builtin `depth`.
   ///
@@ -1747,7 +2002,9 @@ extension SessionBuiltins on Session {
   /// Summary statistics for each numeric column: count, mean, sample standard deviation, minimum and maximum. Declared missing codes are left out.
   ///
   /// BioLang: `describe(table) → Table`
-  Object? describe(Object? table) => _invoke(this, 'describe', 1, [table]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable describe(Object? table) => _table(this, 'describe', 1, [table]);
 
   /// Calls the BioLang builtin `detect_adapters`.
   ///
@@ -1765,8 +2022,9 @@ extension SessionBuiltins on Session {
   /// BioLang: `dexp(x, rate = 1) → Float`
   ///
   /// - `rate`: Optional: default 1.
-  Object? dexp(Object? x, [Object? rate]) =>
-      _invoke(this, 'dexp', 1, [x, rate]);
+  ///
+  /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  double dexp(Object? x, [Object? rate]) => _float(this, 'dexp', 1, [x, rate]);
 
   /// df(x, df1, df2): F density.
   ///
@@ -1804,14 +2062,16 @@ extension SessionBuiltins on Session {
   /// BioLang: `diagnostic_accuracy(tp, fp, fn_count, tn, conf_level?) → Record`
   ///
   /// - `confLevel`: Optional.
-  Object? diagnosticAccuracy(
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> diagnosticAccuracy(
     Object? tp,
     Object? fp,
     Object? fnCount,
     Object? tn, [
     Object? confLevel,
   ]) =>
-      _invoke(this, 'diagnostic_accuracy', 4, [tp, fp, fnCount, tn, confLevel]);
+      _record(this, 'diagnostic_accuracy', 4, [tp, fp, fnCount, tn, confLevel]);
 
   /// Calls the BioLang builtin `die`.
   ///
@@ -1825,8 +2085,10 @@ extension SessionBuiltins on Session {
   /// ```biolang
   /// diff_expr(counts, ["A","A","B","B"])  # → DE results
   /// ```
-  Object? diffExpr(Object? counts, Object? groups) =>
-      _invoke(this, 'diff_expr', 2, [counts, groups]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable diffExpr(Object? counts, Object? groups) =>
+      _table(this, 'diff_expr', 2, [counts, groups]);
 
   /// Calls the BioLang builtin `diff_table`.
   ///
@@ -1851,12 +2113,14 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `diffusion_pseudotime`.
   ///
   /// BioLang: `diffusion_pseudotime(embedding, edges, start_cell) → List[Float]`
-  Object? diffusionPseudotime(
+  ///
+  /// Returns the BioLang List (List\[Float\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> diffusionPseudotime(
     Object? embedding,
     Object? edges,
     Object? startCell,
   ) =>
-      _invoke(this, 'diffusion_pseudotime', 3, [embedding, edges, startCell]);
+      _list(this, 'diffusion_pseudotime', 3, [embedding, edges, startCell]);
 
   /// Calls the BioLang builtin `dim`.
   ///
@@ -1866,7 +2130,9 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `dirname`.
   ///
   /// BioLang: `dirname(path) → Str`
-  Object? dirname(Object? path) => _invoke(this, 'dirname', 1, [path]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String dirname(Object? path) => _str(this, 'dirname', 1, [path]);
 
   /// Calls the BioLang builtin `discord`.
   ///
@@ -1901,8 +2167,10 @@ extension SessionBuiltins on Session {
   /// BioLang: `distinct(table, col?) → Table`
   ///
   /// - `col`: Optional.
-  Object? distinct(Object? table, [Object? col]) =>
-      _invoke(this, 'distinct', 1, [table, col]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable distinct(Object? table, [Object? col]) =>
+      _table(this, 'distinct', 1, [table, col]);
 
   /// dlnorm(x, meanlog = 0, sdlog = 1): log-normal density.
   ///
@@ -1938,8 +2206,10 @@ extension SessionBuiltins on Session {
   ///
   /// - `mean`: Optional: default 0.
   /// - `sd`: Optional: default 1.
-  Object? dnorm(Object? x, [Object? mean, Object? sd]) =>
-      _invoke(this, 'dnorm', 1, [x, mean, sd]);
+  ///
+  /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  double dnorm(Object? x, [Object? mean, Object? sd]) =>
+      _float(this, 'dnorm', 1, [x, mean, sd]);
 
   /// Calls the BioLang builtin `doctor`.
   ///
@@ -1948,7 +2218,9 @@ extension SessionBuiltins on Session {
   /// ```biolang
   /// doctor()  # → environment check table
   /// ```
-  Object? doctor() => _invoke(this, 'doctor', 0, []);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable doctor() => _table(this, 'doctor', 0, []);
 
   /// Calls the BioLang builtin `dose_response_curve`.
   ///
@@ -1992,8 +2264,10 @@ extension SessionBuiltins on Session {
   /// BioLang: `doublet_score(matrix, n_simulated?) → List[Float]`
   ///
   /// - `nSimulated`: Optional.
-  Object? doubletScore(Object? matrix, [Object? nSimulated]) =>
-      _invoke(this, 'doublet_score', 1, [matrix, nSimulated]);
+  ///
+  /// Returns the BioLang List (List\[Float\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> doubletScore(Object? matrix, [Object? nSimulated]) =>
+      _list(this, 'doublet_score', 1, [matrix, nSimulated]);
 
   /// Calls the BioLang builtin `download`.
   ///
@@ -2006,8 +2280,10 @@ extension SessionBuiltins on Session {
   /// Probability of exactly k events when lambda are expected.
   ///
   /// BioLang: `dpois(k, lambda) → Float`
-  Object? dpois(Object? k, Object? lambda) =>
-      _invoke(this, 'dpois', 2, [k, lambda]);
+  ///
+  /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  double dpois(Object? k, Object? lambda) =>
+      _float(this, 'dpois', 2, [k, lambda]);
 
   /// Calls the BioLang builtin `drop`.
   ///
@@ -2022,20 +2298,24 @@ extension SessionBuiltins on Session {
   /// BioLang: `drop_cols(table, cols...) → Table`
   ///
   /// - `more`: any number more, as a list.
-  Object? dropCols(
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable dropCols(
     Object? table,
     Object? cols, [
     List<Object?> more = const [],
   ]) =>
-      _invokeRest(this, 'drop_cols', [table, cols, ...more]);
+      _table(this, 'drop_cols', null, [table, cols, ...more]);
 
   /// Drop rows that have a nil, in any column or in the one named.
   ///
   /// BioLang: `drop_null(table, col?) → Table`
   ///
   /// - `col`: Optional.
-  Object? dropNull(Object? table, [Object? col]) =>
-      _invoke(this, 'drop_null', 1, [table, col]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable dropNull(Object? table, [Object? col]) =>
+      _table(this, 'drop_null', 1, [table, col]);
 
   /// Calls the BioLang builtin `drug_rank`.
   ///
@@ -2056,8 +2336,10 @@ extension SessionBuiltins on Session {
   ///
   /// - `min`: Optional: default 0.
   /// - `max`: Optional: default 1.
-  Object? dunif(Object? x, [Object? min, Object? max]) =>
-      _invoke(this, 'dunif', 1, [x, min, max]);
+  ///
+  /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  double dunif(Object? x, [Object? min, Object? max]) =>
+      _float(this, 'dunif', 1, [x, min, max]);
 
   /// dunn_test(groups, {method}?): pairwise comparisons of mean ranks after a Kruskal-Wallis test. method is holm (default), bonferroni, bh or none.
   ///
@@ -2094,8 +2376,10 @@ extension SessionBuiltins on Session {
   /// BioLang: `ecdf_plot(list, opts?) → Str (SVG)`
   ///
   /// - `opts`: Optional.
-  Object? ecdfPlot(Object? list, [Object? opts]) =>
-      _invoke(this, 'ecdf_plot', 1, [list, opts]);
+  ///
+  /// Returns the BioLang Str (Str (SVG)) as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String ecdfPlot(Object? list, [Object? opts]) =>
+      _str(this, 'ecdf_plot', 1, [list, opts]);
 
   /// Calls the BioLang builtin `edge_count`.
   ///
@@ -2110,16 +2394,20 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `edit_distance`.
   ///
   /// BioLang: `edit_distance(s1, s2) → Int`
-  Object? editDistance(Object? s1, Object? s2) =>
-      _invoke(this, 'edit_distance', 2, [s1, s2]);
+  ///
+  /// Returns the BioLang Int as `int`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  int editDistance(Object? s1, Object? s2) =>
+      _int(this, 'edit_distance', 2, [s1, s2]);
 
   /// Doses from a fit_dose_response curve with delta-method standard errors and intervals: ED50, ED90... as percentages of the effect, or {type: "absolute"} for response values.
   ///
   /// BioLang: `effective_dose(fit, levels, options?) → Table`
   ///
   /// - `options`: Optional.
-  Object? effectiveDose(Object? fit, Object? levels, [Object? options]) =>
-      _invoke(this, 'effective_dose', 2, [fit, levels, options]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable effectiveDose(Object? fit, Object? levels, [Object? options]) =>
+      _table(this, 'effective_dose', 2, [fit, levels, options]);
 
   /// Calls the BioLang builtin `eigenvalues`.
   ///
@@ -2131,8 +2419,10 @@ extension SessionBuiltins on Session {
   /// BioLang: `elbow_plot(variance_ratios, opts?) → Str (SVG)`
   ///
   /// - `opts`: Optional.
-  Object? elbowPlot(Object? varianceRatios, [Object? opts]) =>
-      _invoke(this, 'elbow_plot', 1, [varianceRatios, opts]);
+  ///
+  /// Returns the BioLang Str (Str (SVG)) as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String elbowPlot(Object? varianceRatios, [Object? opts]) =>
+      _str(this, 'elbow_plot', 1, [varianceRatios, opts]);
 
   /// Elixhauser comorbidities from ICD-10 codes (Quan 2005 coding, checked against R's comorbidity), scored with van Walraven weights ("vw", default) or "none" to count. Same inputs as charlson_index.
   ///
@@ -2153,8 +2443,10 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `ends_with`.
   ///
   /// BioLang: `ends_with(str, suffix) → Bool`
-  Object? endsWith(Object? str, Object? suffix) =>
-      _invoke(this, 'ends_with', 2, [str, suffix]);
+  ///
+  /// Returns the BioLang Bool as `bool`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  bool endsWith(Object? str, Object? suffix) =>
+      _bool(this, 'ends_with', 2, [str, suffix]);
 
   /// Calls the BioLang builtin `enrich`.
   ///
@@ -2163,8 +2455,10 @@ extension SessionBuiltins on Session {
   /// ```biolang
   /// enrich(genes, gene_sets, background)  # → enrichment table
   /// ```
-  Object? enrich(Object? genes, Object? sets, Object? bg) =>
-      _invoke(this, 'enrich', 3, [genes, sets, bg]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable enrich(Object? genes, Object? sets, Object? bg) =>
+      _table(this, 'enrich', 3, [genes, sets, bg]);
 
   /// Calls the BioLang builtin `enrichment_score`.
   ///
@@ -2179,7 +2473,10 @@ extension SessionBuiltins on Session {
   /// ```biolang
   /// ensembl_gene("ENSG00000141510")  # → gene info
   /// ```
-  Object? ensemblGene(Object? id) => _invoke(this, 'ensembl_gene', 1, [id]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> ensemblGene(Object? id) =>
+      _record(this, 'ensembl_gene', 1, [id]);
 
   /// Calls the BioLang builtin `ensembl_sequence`.
   ///
@@ -2224,16 +2521,20 @@ extension SessionBuiltins on Session {
   /// BioLang: `epi_curve(table, date_col, options?) → Table`
   ///
   /// - `options`: Optional.
-  Object? epiCurve(Object? table, Object? dateCol, [Object? options]) =>
-      _invoke(this, 'epi_curve', 2, [table, dateCol, options]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable epiCurve(Object? table, Object? dateCol, [Object? options]) =>
+      _table(this, 'epi_curve', 2, [table, dateCol, options]);
 
   /// Epidemiological year and week of a date, with the week's first day and a label such as 2025-W52. system is iso (default; Monday start, as WHO and ECDC count) or mmwr (CDC, Sunday start).
   ///
   /// BioLang: `epi_week(date, system?) → Record`
   ///
   /// - `system`: Optional.
-  Object? epiWeek(Object? date, [Object? system]) =>
-      _invoke(this, 'epi_week', 1, [date, system]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> epiWeek(Object? date, [Object? system]) =>
+      _record(this, 'epi_week', 1, [date, system]);
 
   /// Calls the BioLang builtin `epigenetic_age`.
   ///
@@ -2289,13 +2590,18 @@ extension SessionBuiltins on Session {
   /// BioLang: `event_timeline_plot(table, {id,date,value,group,facet,...}?) → Str`
   ///
   /// - `options`: Optional: a record of options, {id,date,value,group,facet,...}.
-  Object? eventTimelinePlot(Object? table, [Object? options]) =>
-      _invoke(this, 'event_timeline_plot', 1, [table, options]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String eventTimelinePlot(Object? table, [Object? options]) =>
+      _str(this, 'event_timeline_plot', 1, [table, options]);
 
   /// The names of a workbook's sheets, in order.
   ///
   /// BioLang: `excel_sheets(path) → List`
-  Object? excelSheets(Object? path) => _invoke(this, 'excel_sheets', 1, [path]);
+  ///
+  /// Returns the BioLang List as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> excelSheets(Object? path) =>
+      _list(this, 'excel_sheets', 1, [path]);
 
   /// Calls the BioLang builtin `exit`.
   ///
@@ -2307,7 +2613,9 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `exp`.
   ///
   /// BioLang: `exp(n) → Float`
-  Object? exp(Object? n) => _invoke(this, 'exp', 1, [n]);
+  ///
+  /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  double exp(Object? n) => _float(this, 'exp', 1, [n]);
 
   /// Calls the BioLang builtin `expected_contacts`.
   ///
@@ -2318,8 +2626,10 @@ extension SessionBuiltins on Session {
   /// Give each item of a list-valued column a row of its own. A row whose list is empty is dropped.
   ///
   /// BioLang: `explode(table, col) → Table`
-  Object? explode(Object? table, Object? col) =>
-      _invoke(this, 'explode', 2, [table, col]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable explode(Object? table, Object? col) =>
+      _table(this, 'explode', 2, [table, col]);
 
   /// Calls the BioLang builtin `extend_interval`.
   ///
@@ -2330,7 +2640,9 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `extension`.
   ///
   /// BioLang: `extension(path) → Str`
-  Object? extension(Object? path) => _invoke(this, 'extension', 1, [path]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String extension(Object? path) => _str(this, 'extension', 1, [path]);
 
   /// Calls the BioLang builtin `eye`.
   ///
@@ -2353,7 +2665,10 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `fasta_stats`.
   ///
   /// BioLang: `fasta_stats(path) → Record{count,total_bp,mean_length,n50,...}`
-  Object? fastaStats(Object? path) => _invoke(this, 'fasta_stats', 1, [path]);
+  ///
+  /// Returns the BioLang Record (Record{count,total_bp,mean_length,n50,...}) as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> fastaStats(Object? path) =>
+      _record(this, 'fasta_stats', 1, [path]);
 
   /// Calls the BioLang builtin `fastq`.
   ///
@@ -2393,18 +2708,24 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `file_exists`.
   ///
   /// BioLang: `file_exists(path) → Bool`
-  Object? fileExists(Object? path) => _invoke(this, 'file_exists', 1, [path]);
+  ///
+  /// Returns the BioLang Bool as `bool`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  bool fileExists(Object? path) => _bool(this, 'file_exists', 1, [path]);
 
   /// Calls the BioLang builtin `file_size`.
   ///
   /// BioLang: `file_size(path) → Int (bytes)`
-  Object? fileSize(Object? path) => _invoke(this, 'file_size', 1, [path]);
+  ///
+  /// Returns the BioLang Int (Int (bytes)) as `int`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  int fileSize(Object? path) => _int(this, 'file_size', 1, [path]);
 
   /// Replace every nil in the table with a value.
   ///
   /// BioLang: `fill_null(table, value) → Table`
-  Object? fillNull(Object? table, Object? value) =>
-      _invoke(this, 'fill_null', 2, [table, value]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable fillNull(Object? table, Object? value) =>
+      _table(this, 'fill_null', 2, [table, value]);
 
   /// Keep the elements of a list, or the rows of a table, for which the function returns true.
   ///
@@ -2460,20 +2781,30 @@ extension SessionBuiltins on Session {
   /// BioLang: `find_all_markers(matrix, clusters, opts?) → List[Record] (gene, cluster, p_value, p_adj, avg_log2fc, pct_1, pct_2)`
   ///
   /// - `opts`: Optional.
-  Object? findAllMarkers(Object? matrix, Object? clusters, [Object? opts]) =>
-      _invoke(this, 'find_all_markers', 2, [matrix, clusters, opts]);
+  ///
+  /// Returns the BioLang List (List\[Record\] (gene, cluster, p_value, p_adj, avg_log2fc, pct_1, pct_2)) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> findAllMarkers(
+    Object? matrix,
+    Object? clusters, [
+    Object? opts,
+  ]) =>
+      _list(this, 'find_all_markers', 2, [matrix, clusters, opts]);
 
   /// Calls the BioLang builtin `find_index`.
   ///
   /// BioLang: `find_index(list, fn) → Int (-1 if not found)`
-  Object? findIndex(Object? list, Object? fn) =>
-      _invoke(this, 'find_index', 2, [list, fn]);
+  ///
+  /// Returns the BioLang Int (Int (-1 if not found)) as `int`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  int findIndex(Object? list, Object? fn) =>
+      _int(this, 'find_index', 2, [list, fn]);
 
   /// Every position where a pattern occurs in a sequence, counted from 0.
   ///
   /// BioLang: `find_motif(seq, pattern) → List[Int]`
-  Object? findMotif(Object? seq, Object? pattern) =>
-      _invoke(this, 'find_motif', 2, [seq, pattern]);
+  ///
+  /// Returns the BioLang List (List\[Int\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> findMotif(Object? seq, Object? pattern) =>
+      _list(this, 'find_motif', 2, [seq, pattern]);
 
   /// Calls the BioLang builtin `find_orfs`.
   ///
@@ -2505,14 +2836,16 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `arg5`: Optional.
-  Object? fisherExact(
+  ///
+  /// Returns the BioLang Record (Record{p_value,odds_ratio,confidence_interval}) as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> fisherExact(
     Object? a,
     Object? b,
     Object? c,
     Object? d, [
     Object? arg5,
   ]) =>
-      _invoke(this, 'fisher_exact', 4, [a, b, c, d, arg5]);
+      _record(this, 'fisher_exact', 4, [a, b, c, d, arg5]);
 
   /// fit_distribution(x, name): maximum-likelihood fit of normal, lognormal, exponential, gamma, weibull or poisson, with log-likelihood, AIC and BIC for comparing candidates.
   ///
@@ -2525,12 +2858,14 @@ extension SessionBuiltins on Session {
   /// BioLang: `fit_dose_response(doses, responses, options?) → Record`
   ///
   /// - `options`: Optional.
-  Object? fitDoseResponse(
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> fitDoseResponse(
     Object? doses,
     Object? responses, [
     Object? options,
   ]) =>
-      _invoke(this, 'fit_dose_response', 2, [doses, responses, options]);
+      _record(this, 'fit_dose_response', 2, [doses, responses, options]);
 
   /// Calls the BioLang builtin `fit_ic50`.
   ///
@@ -2560,17 +2895,23 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `flatten`.
   ///
   /// BioLang: `flatten(list) → List`
-  Object? flatten(Object? list) => _invoke(this, 'flatten', 1, [list]);
+  ///
+  /// Returns the BioLang List as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> flatten(Object? list) => _list(this, 'flatten', 1, [list]);
 
   /// Calls the BioLang builtin `float`.
   ///
   /// BioLang: `float(value) → Float`
-  Object? float(Object? value) => _invoke(this, 'float', 1, [value]);
+  ///
+  /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  double float(Object? value) => _float(this, 'float', 1, [value]);
 
   /// Calls the BioLang builtin `floor`.
   ///
   /// BioLang: `floor(n) → Int`
-  Object? floor(Object? n) => _invoke(this, 'floor', 1, [n]);
+  ///
+  /// Returns the BioLang Int as `int`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  int floor(Object? n) => _int(this, 'floor', 1, [n]);
 
   /// Calls the BioLang builtin `forest_plot`.
   ///
@@ -2585,8 +2926,10 @@ extension SessionBuiltins on Session {
   /// BioLang: `format(template, args...) → Str`
   ///
   /// - `args`: any number more, as a list.
-  Object? format(Object? template, [List<Object?> args = const []]) =>
-      _invokeRest(this, 'format', [template, ...args]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String format(Object? template, [List<Object?> args = const []]) =>
+      _str(this, 'format', null, [template, ...args]);
 
   /// Calls the BioLang builtin `fpkm`.
   ///
@@ -2620,19 +2963,26 @@ extension SessionBuiltins on Session {
   /// Build a table from a list of records; the fields become columns.
   ///
   /// BioLang: `from_records(records) → Table`
-  Object? fromRecords(Object? records) =>
-      _invoke(this, 'from_records', 1, [records]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable fromRecords(Object? records) =>
+      _table(this, 'from_records', 1, [records]);
 
   /// The rows as a list of records; another name for to_records.
   ///
   /// BioLang: `from_table(table) → List`
-  Object? fromTable(Object? table) => _invoke(this, 'from_table', 1, [table]);
+  ///
+  /// Returns the BioLang List as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> fromTable(Object? table) =>
+      _list(this, 'from_table', 1, [table]);
 
   /// Wright's FST between two populations from their allele frequencies at each locus.
   ///
   /// BioLang: `fst(pop_a_freqs, pop_b_freqs) → Record`
-  Object? fst(Object? popAFreqs, Object? popBFreqs) =>
-      _invoke(this, 'fst', 2, [popAFreqs, popBFreqs]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> fst(Object? popAFreqs, Object? popBFreqs) =>
+      _record(this, 'fst', 2, [popAFreqs, popBFreqs]);
 
   /// Calls the BioLang builtin `fst_weir_cockerham`.
   ///
@@ -2651,7 +3001,9 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `ftp_list`.
   ///
   /// BioLang: `ftp_list(url) → List[{name, path}]`
-  Object? ftpList(Object? url) => _invoke(this, 'ftp_list', 1, [url]);
+  ///
+  /// Returns the BioLang List (List\[{name, path}\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> ftpList(Object? url) => _list(this, 'ftp_list', 1, [url]);
 
   /// Calls the BioLang builtin `ftp_upload`.
   ///
@@ -2713,8 +3065,10 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `options`: Optional: a record of options, {ambiguous}.
-  Object? gcContent(Object? seq, [Object? options]) =>
-      _invoke(this, 'gc_content', 1, [seq, options]);
+  ///
+  /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  double gcContent(Object? seq, [Object? options]) =>
+      _float(this, 'gc_content', 1, [seq, options]);
 
   /// Calls the BioLang builtin `gc_per_read`.
   ///
@@ -2755,15 +3109,19 @@ extension SessionBuiltins on Session {
   /// - `maxOrMin`: Required: max | min.
   /// - `max`: Optional.
   /// - `seed`: Optional.
-  Object? genInt(Object? maxOrMin, [Object? max, Object? seed]) =>
-      _invoke(this, 'gen_int', 1, [maxOrMin, max, seed]);
+  ///
+  /// Returns the BioLang Int as `int`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  int genInt(Object? maxOrMin, [Object? max, Object? seed]) =>
+      _int(this, 'gen_int', 1, [maxOrMin, max, seed]);
 
   /// Calls the BioLang builtin `gen_str`.
   ///
   /// BioLang: `gen_str(len?) → Str (random lowercase)`
   ///
   /// - `len`: Optional.
-  Object? genStr([Object? len]) => _invoke(this, 'gen_str', 0, [len]);
+  ///
+  /// Returns the BioLang Str (Str (random lowercase)) as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String genStr([Object? len]) => _str(this, 'gen_str', 0, [len]);
 
   /// Calls the BioLang builtin `gene`.
   ///
@@ -2801,8 +3159,10 @@ extension SessionBuiltins on Session {
   /// BioLang: `gene_qc(matrix, gene_names?) → Table`
   ///
   /// - `geneNames`: Optional.
-  Object? geneQc(Object? matrix, [Object? geneNames]) =>
-      _invoke(this, 'gene_qc', 1, [matrix, geneNames]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable geneQc(Object? matrix, [Object? geneNames]) =>
+      _table(this, 'gene_qc', 1, [matrix, geneNames]);
 
   /// Calls the BioLang builtin `genome`.
   ///
@@ -2880,15 +3240,23 @@ extension SessionBuiltins on Session {
   /// One line per column with its type and first values, as text.
   ///
   /// BioLang: `glimpse(table) → Str`
-  Object? glimpse(Object? table) => _invoke(this, 'glimpse', 1, [table]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String glimpse(Object? table) => _str(this, 'glimpse', 1, [table]);
 
   /// Generalised linear model from a formula such as "y ~ x1 + x2". family is binomial (default, logistic regression), gaussian, poisson, quasipoisson or negative_binomial. Text columns and columns declared nominal are categories, compared with the first unless {reference: {col: level}} names another. For rates pass {family: "poisson", exposure: "person_years"}. Logistic models report odds ratios and count models rate ratios, with Wald intervals.
   ///
   /// BioLang: `glm(formula, table, family_or_options?) → Record`
   ///
   /// - `familyOrOptions`: Optional.
-  Object? glm(Object? formula, Object? table, [Object? familyOrOptions]) =>
-      _invoke(this, 'glm', 2, [formula, table, familyOrOptions]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> glm(
+    Object? formula,
+    Object? table, [
+    Object? familyOrOptions,
+  ]) =>
+      _record(this, 'glm', 2, [formula, table, familyOrOptions]);
 
   /// Generalised linear mixed model, fitted as lme4's glmer() fits it (Laplace approximation): family binomial (the default; a 0/1 outcome, or cbind(successes, failures), where the failures may be written trials - successes) or poisson, with random terms written as for lmer(). Gives Wald z tests and intervals, odds or rate ratios, the variance components, conditional modes, log-likelihood, AIC and BIC; deviance is lme4's (the deviance residuals' sum of squares).
   ///
@@ -2899,8 +3267,14 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `familyOrOptions`: Optional.
-  Object? glmer(Object? formula, Object? table, [Object? familyOrOptions]) =>
-      _invoke(this, 'glmer', 2, [formula, table, familyOrOptions]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> glmer(
+    Object? formula,
+    Object? table, [
+    Object? familyOrOptions,
+  ]) =>
+      _record(this, 'glmer', 2, [formula, table, familyOrOptions]);
 
   /// Calls the BioLang builtin `glob`.
   ///
@@ -2909,7 +3283,9 @@ extension SessionBuiltins on Session {
   /// ```biolang
   /// glob("*.fasta")  # → list of matching files
   /// ```
-  Object? glob(Object? pattern) => _invoke(this, 'glob', 1, [pattern]);
+  ///
+  /// Returns the BioLang List (List\[Str\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> glob(Object? pattern) => _list(this, 'glob', 1, [pattern]);
 
   /// Calls the BioLang builtin `gnomad_freq`.
   ///
@@ -2984,7 +3360,9 @@ extension SessionBuiltins on Session {
   /// ```biolang
   /// go_term("GO:0006915")  # → GO term info
   /// ```
-  Object? goTerm(Object? id) => _invoke(this, 'go_term', 1, [id]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> goTerm(Object? id) => _record(this, 'go_term', 1, [id]);
 
   /// Calls the BioLang builtin `graph`.
   ///
@@ -2998,14 +3376,18 @@ extension SessionBuiltins on Session {
   /// BioLang: `grep(input, pattern, flags?) → List`
   ///
   /// - `flags`: Optional.
-  Object? grep(Object? input, Object? pattern, [Object? flags]) =>
-      _invoke(this, 'grep', 2, [input, pattern, flags]);
+  ///
+  /// Returns the BioLang List as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> grep(Object? input, Object? pattern, [Object? flags]) =>
+      _list(this, 'grep', 2, [input, pattern, flags]);
 
   /// Calls the BioLang builtin `grep_count`.
   ///
   /// BioLang: `grep_count(input, pattern) → Int`
-  Object? grepCount(Object? input, Object? pattern) =>
-      _invoke(this, 'grep_count', 2, [input, pattern]);
+  ///
+  /// Returns the BioLang Int as `int`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  int grepCount(Object? input, Object? pattern) =>
+      _int(this, 'grep_count', 2, [input, pattern]);
 
   /// Calls the BioLang builtin `group_apply`.
   ///
@@ -3022,33 +3404,39 @@ extension SessionBuiltins on Session {
   /// One statistic of a column for each group from group_by. stat is count, sum, mean, stdev, min or max.
   ///
   /// BioLang: `group_stats(groups, col, stat) → Table`
-  Object? groupStats(Object? groups, Object? col, Object? stat) =>
-      _invoke(this, 'group_stats', 3, [groups, col, stat]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable groupStats(Object? groups, Object? col, Object? stat) =>
+      _table(this, 'group_stats', 3, [groups, col, stat]);
 
   /// Dodged group counts with optional small-multiple facets.
   ///
   /// BioLang: `grouped_bar_plot(categories, groups, {facets,...}?) → Str`
   ///
   /// - `options`: Optional: a record of options, {facets,...}.
-  Object? groupedBarPlot(
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String groupedBarPlot(
     Object? categories,
     Object? groups, [
     Object? options,
   ]) =>
-      _invoke(this, 'grouped_bar_plot', 2, [categories, groups, options]);
+      _str(this, 'grouped_bar_plot', 2, [categories, groups, options]);
 
   /// Dodged grouped boxplots with Tukey whiskers, outliers, and a legend.
   ///
   /// BioLang: `grouped_boxplot_plot(values, categories, groups, options?) → Str`
   ///
   /// - `options`: Optional.
-  Object? groupedBoxplotPlot(
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String groupedBoxplotPlot(
     Object? values,
     Object? categories,
     Object? groups, [
     Object? options,
   ]) =>
-      _invoke(this, 'grouped_boxplot_plot', 3, [
+      _str(this, 'grouped_boxplot_plot', 3, [
         values,
         categories,
         groups,
@@ -3060,20 +3448,24 @@ extension SessionBuiltins on Session {
   /// BioLang: `grouped_density_plot(values, groups, options?) → Str`
   ///
   /// - `options`: Optional.
-  Object? groupedDensityPlot(
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String groupedDensityPlot(
     Object? values,
     Object? groups, [
     Object? options,
   ]) =>
-      _invoke(this, 'grouped_density_plot', 2, [values, groups, options]);
+      _str(this, 'grouped_density_plot', 2, [values, groups, options]);
 
   /// Calls the BioLang builtin `gsea`.
   ///
   /// BioLang: `gsea(ranked, sets) → Table`
   ///
   /// - `arg3`: Optional.
-  Object? gsea(Object? ranked, Object? sets, [Object? arg3]) =>
-      _invoke(this, 'gsea', 2, [ranked, sets, arg3]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable gsea(Object? ranked, Object? sets, [Object? arg3]) =>
+      _table(this, 'gsea', 2, [ranked, sets, arg3]);
 
   /// Calls the BioLang builtin `gsea_score`.
   ///
@@ -3131,14 +3523,22 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `hamming_distance`.
   ///
   /// BioLang: `hamming_distance(s1, s2) → Int`
-  Object? hammingDistance(Object? s1, Object? s2) =>
-      _invoke(this, 'hamming_distance', 2, [s1, s2]);
+  ///
+  /// Returns the BioLang Int as `int`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  int hammingDistance(Object? s1, Object? s2) =>
+      _int(this, 'hamming_distance', 2, [s1, s2]);
 
   /// Chi-square test that genotype counts are in Hardy-Weinberg equilibrium, with the expected counts.
   ///
   /// BioLang: `hardy_weinberg(aa_count, ab_count, bb_count) → Record`
-  Object? hardyWeinberg(Object? aaCount, Object? abCount, Object? bbCount) =>
-      _invoke(this, 'hardy_weinberg', 3, [aaCount, abCount, bbCount]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> hardyWeinberg(
+    Object? aaCount,
+    Object? abCount,
+    Object? bbCount,
+  ) =>
+      _record(this, 'hardy_weinberg', 3, [aaCount, abCount, bbCount]);
 
   /// harmonic_mean(x): reciprocal of the mean reciprocal, for rates. Values must be positive.
   ///
@@ -3166,8 +3566,10 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `has_key`.
   ///
   /// BioLang: `has_key(map, key) → Bool`
-  Object? hasKey(Object? map, Object? key) =>
-      _invoke(this, 'has_key', 2, [map, key]);
+  ///
+  /// Returns the BioLang Bool as `bool`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  bool hasKey(Object? map, Object? key) =>
+      _bool(this, 'has_key', 2, [map, key]);
 
   /// Calls the BioLang builtin `has_node`.
   ///
@@ -3224,8 +3626,14 @@ extension SessionBuiltins on Session {
   ///
   /// - `n`: Optional.
   /// - `arg3`: Optional.
-  Object? highlyVariableGenes(Object? matrix, [Object? n, Object? arg3]) =>
-      _invoke(this, 'highly_variable_genes', 1, [matrix, n, arg3]);
+  ///
+  /// Returns the BioLang List (List\[Int\] (dispersion-ranked columns)) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> highlyVariableGenes(
+    Object? matrix, [
+    Object? n,
+    Object? arg3,
+  ]) =>
+      _list(this, 'highly_variable_genes', 1, [matrix, n, arg3]);
 
   /// Calls the BioLang builtin `hist`.
   ///
@@ -3236,16 +3644,20 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `bins`: Optional.
-  Object? hist(Object? list, [Object? bins]) =>
-      _invoke(this, 'hist', 1, [list, bins]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String hist(Object? list, [Object? bins]) =>
+      _str(this, 'hist', 1, [list, bins]);
 
   /// Histogram of a list of numbers, returned as SVG text.
   ///
   /// BioLang: `histogram(list, opts?) → Str (SVG)`
   ///
   /// - `opts`: Optional.
-  Object? histogram(Object? list, [Object? opts]) =>
-      _invoke(this, 'histogram', 1, [list, opts]);
+  ///
+  /// Returns the BioLang Str (Str (SVG)) as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String histogram(Object? list, [Object? opts]) =>
+      _str(this, 'histogram', 1, [list, opts]);
 
   /// Calls the BioLang builtin `histogram_data`.
   ///
@@ -3258,8 +3670,10 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `hmac_sha256`.
   ///
   /// BioLang: `hmac_sha256(data, key) → Str (hex)`
-  Object? hmacSha256(Object? data, Object? key) =>
-      _invoke(this, 'hmac_sha256', 2, [data, key]);
+  ///
+  /// Returns the BioLang Str (Str (hex)) as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String hmacSha256(Object? data, Object? key) =>
+      _str(this, 'hmac_sha256', 2, [data, key]);
 
   /// Calls the BioLang builtin `hmm_baum_welch`.
   ///
@@ -3398,7 +3812,9 @@ extension SessionBuiltins on Session {
   /// ```biolang
   /// let mid = idiv(len(values), 2)  # → 2 for five values; len(values) / 2 is 2.5
   /// ```
-  Object? idiv(Object? a, Object? b) => _invoke(this, 'idiv', 2, [a, b]);
+  ///
+  /// Returns the BioLang Int as `int`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  int idiv(Object? a, Object? b) => _int(this, 'idiv', 2, [a, b]);
 
   /// Calls the BioLang builtin `impute_minvalue`.
   ///
@@ -3414,13 +3830,15 @@ extension SessionBuiltins on Session {
   ///
   /// - `multiplier`: Optional.
   /// - `confLevel`: Optional.
-  Object? incidenceRate(
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> incidenceRate(
     Object? events,
     Object? personTime, [
     Object? multiplier,
     Object? confLevel,
   ]) =>
-      _invoke(this, 'incidence_rate', 2, [
+      _record(this, 'incidence_rate', 2, [
         events,
         personTime,
         multiplier,
@@ -3438,14 +3856,18 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `index_of`.
   ///
   /// BioLang: `index_of(str, sub) or index_of(list, item) → Int (-1 if not found)`
-  Object? indexOf(Object? str, Object? sub) =>
-      _invoke(this, 'index_of', 2, [str, sub]);
+  ///
+  /// Returns the BioLang Int (Int (-1 if not found)) as `int`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  int indexOf(Object? str, Object? sub) =>
+      _int(this, 'index_of', 2, [str, sub]);
 
   /// Rows whose key appears in both tables, with the columns of both.
   ///
   /// BioLang: `inner_join(left, right, key) → Table`
-  Object? innerJoin(Object? left, Object? right, Object? key) =>
-      _invoke(this, 'inner_join', 3, [left, right, key]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable innerJoin(Object? left, Object? right, Object? key) =>
+      _table(this, 'inner_join', 3, [left, right, key]);
 
   /// Calls the BioLang builtin `insert_size`.
   ///
@@ -3467,7 +3889,9 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `int`.
   ///
   /// BioLang: `int(value) → Int`
-  Object? int(Object? value) => _invoke(this, 'int', 1, [value]);
+  ///
+  /// Returns the BioLang Int as `int`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  int intBuiltin(Object? value) => _int(this, 'int', 1, [value]);
 
   /// Calls the BioLang builtin `interop_status`.
   ///
@@ -3508,8 +3932,10 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `interval_tree`.
   ///
   /// BioLang: `interval_tree(table) → Record (sorted intervals per chrom)`
-  Object? intervalTree(Object? table) =>
-      _invoke(this, 'interval_tree', 1, [table]);
+  ///
+  /// Returns the BioLang Record (Record (sorted intervals per chrom)) as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> intervalTree(Object? table) =>
+      _record(this, 'interval_tree', 1, [table]);
 
   /// Calls the BioLang builtin `into`.
   ///
@@ -3536,7 +3962,9 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `is_bool`.
   ///
   /// BioLang: `is_bool(value) → Bool`
-  Object? isBool(Object? value) => _invoke(this, 'is_bool', 1, [value]);
+  ///
+  /// Returns the BioLang Bool as `bool`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  bool isBool(Object? value) => _bool(this, 'is_bool', 1, [value]);
 
   /// Calls the BioLang builtin `is_db`.
   ///
@@ -3546,42 +3974,58 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `is_dir`.
   ///
   /// BioLang: `is_dir(path) → Bool`
-  Object? isDir(Object? path) => _invoke(this, 'is_dir', 1, [path]);
+  ///
+  /// Returns the BioLang Bool as `bool`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  bool isDir(Object? path) => _bool(this, 'is_dir', 1, [path]);
 
   /// Calls the BioLang builtin `is_dna`.
   ///
   /// BioLang: `is_dna(value) → Bool`
-  Object? isDna(Object? value) => _invoke(this, 'is_dna', 1, [value]);
+  ///
+  /// Returns the BioLang Bool as `bool`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  bool isDna(Object? value) => _bool(this, 'is_dna', 1, [value]);
 
   /// Calls the BioLang builtin `is_enum`.
   ///
   /// BioLang: `is_enum(value) → Bool`
-  Object? isEnum(Object? value) => _invoke(this, 'is_enum', 1, [value]);
+  ///
+  /// Returns the BioLang Bool as `bool`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  bool isEnum(Object? value) => _bool(this, 'is_enum', 1, [value]);
 
   /// Calls the BioLang builtin `is_file`.
   ///
   /// BioLang: `is_file(path) → Bool`
-  Object? isFile(Object? path) => _invoke(this, 'is_file', 1, [path]);
+  ///
+  /// Returns the BioLang Bool as `bool`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  bool isFile(Object? path) => _bool(this, 'is_file', 1, [path]);
 
   /// Calls the BioLang builtin `is_finite`.
   ///
   /// BioLang: `is_finite(n) → Bool`
-  Object? isFinite(Object? n) => _invoke(this, 'is_finite', 1, [n]);
+  ///
+  /// Returns the BioLang Bool as `bool`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  bool isFinite(Object? n) => _bool(this, 'is_finite', 1, [n]);
 
   /// Calls the BioLang builtin `is_float`.
   ///
   /// BioLang: `is_float(value) → Bool`
-  Object? isFloat(Object? value) => _invoke(this, 'is_float', 1, [value]);
+  ///
+  /// Returns the BioLang Bool as `bool`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  bool isFloat(Object? value) => _bool(this, 'is_float', 1, [value]);
 
   /// Calls the BioLang builtin `is_function`.
   ///
   /// BioLang: `is_function(value) → Bool`
-  Object? isFunction(Object? value) => _invoke(this, 'is_function', 1, [value]);
+  ///
+  /// Returns the BioLang Bool as `bool`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  bool isFunction(Object? value) => _bool(this, 'is_function', 1, [value]);
 
   /// Calls the BioLang builtin `is_future`.
   ///
   /// BioLang: `is_future(value) → Bool`
-  Object? isFuture(Object? value) => _invoke(this, 'is_future', 1, [value]);
+  ///
+  /// Returns the BioLang Bool as `bool`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  bool isFuture(Object? value) => _bool(this, 'is_future', 1, [value]);
 
   /// Calls the BioLang builtin `is_gene`.
   ///
@@ -3616,32 +4060,44 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `is_int`.
   ///
   /// BioLang: `is_int(value) → Bool`
-  Object? isInt(Object? value) => _invoke(this, 'is_int', 1, [value]);
+  ///
+  /// Returns the BioLang Bool as `bool`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  bool isInt(Object? value) => _bool(this, 'is_int', 1, [value]);
 
   /// Calls the BioLang builtin `is_interval`.
   ///
   /// BioLang: `is_interval(value) → Bool`
-  Object? isInterval(Object? value) => _invoke(this, 'is_interval', 1, [value]);
+  ///
+  /// Returns the BioLang Bool as `bool`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  bool isInterval(Object? value) => _bool(this, 'is_interval', 1, [value]);
 
   /// Calls the BioLang builtin `is_kmer`.
   ///
   /// BioLang: `is_kmer(value) → Bool`
-  Object? isKmer(Object? value) => _invoke(this, 'is_kmer', 1, [value]);
+  ///
+  /// Returns the BioLang Bool as `bool`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  bool isKmer(Object? value) => _bool(this, 'is_kmer', 1, [value]);
 
   /// Calls the BioLang builtin `is_list`.
   ///
   /// BioLang: `is_list(value) → Bool`
-  Object? isList(Object? value) => _invoke(this, 'is_list', 1, [value]);
+  ///
+  /// Returns the BioLang Bool as `bool`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  bool isList(Object? value) => _bool(this, 'is_list', 1, [value]);
 
   /// Calls the BioLang builtin `is_map`.
   ///
   /// BioLang: `is_map(value) → Bool`
-  Object? isMap(Object? value) => _invoke(this, 'is_map', 1, [value]);
+  ///
+  /// Returns the BioLang Bool as `bool`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  bool isMap(Object? value) => _bool(this, 'is_map', 1, [value]);
 
   /// Calls the BioLang builtin `is_matrix`.
   ///
   /// BioLang: `is_matrix(value) → Bool`
-  Object? isMatrix(Object? value) => _invoke(this, 'is_matrix', 1, [value]);
+  ///
+  /// Returns the BioLang Bool as `bool`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  bool isMatrix(Object? value) => _bool(this, 'is_matrix', 1, [value]);
 
   /// Calls the BioLang builtin `is_multiallelic`.
   ///
@@ -3652,22 +4108,30 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `is_nan`.
   ///
   /// BioLang: `is_nan(n) → Bool`
-  Object? isNan(Object? n) => _invoke(this, 'is_nan', 1, [n]);
+  ///
+  /// Returns the BioLang Bool as `bool`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  bool isNan(Object? n) => _bool(this, 'is_nan', 1, [n]);
 
   /// Calls the BioLang builtin `is_nil`.
   ///
   /// BioLang: `is_nil(value) → Bool`
-  Object? isNil(Object? value) => _invoke(this, 'is_nil', 1, [value]);
+  ///
+  /// Returns the BioLang Bool as `bool`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  bool isNil(Object? value) => _bool(this, 'is_nil', 1, [value]);
 
   /// Calls the BioLang builtin `is_num`.
   ///
   /// BioLang: `is_num(value) → Bool`
-  Object? isNum(Object? value) => _invoke(this, 'is_num', 1, [value]);
+  ///
+  /// Returns the BioLang Bool as `bool`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  bool isNum(Object? value) => _bool(this, 'is_num', 1, [value]);
 
   /// Calls the BioLang builtin `is_protein`.
   ///
   /// BioLang: `is_protein(value) → Bool`
-  Object? isProtein(Object? value) => _invoke(this, 'is_protein', 1, [value]);
+  ///
+  /// Returns the BioLang Bool as `bool`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  bool isProtein(Object? value) => _bool(this, 'is_protein', 1, [value]);
 
   /// Calls the BioLang builtin `is_quality`.
   ///
@@ -3677,27 +4141,37 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `is_range`.
   ///
   /// BioLang: `is_range(value) → Bool`
-  Object? isRange(Object? value) => _invoke(this, 'is_range', 1, [value]);
+  ///
+  /// Returns the BioLang Bool as `bool`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  bool isRange(Object? value) => _bool(this, 'is_range', 1, [value]);
 
   /// Calls the BioLang builtin `is_record`.
   ///
   /// BioLang: `is_record(value) → Bool`
-  Object? isRecord(Object? value) => _invoke(this, 'is_record', 1, [value]);
+  ///
+  /// Returns the BioLang Bool as `bool`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  bool isRecord(Object? value) => _bool(this, 'is_record', 1, [value]);
 
   /// Calls the BioLang builtin `is_regex`.
   ///
   /// BioLang: `is_regex(value) → Bool`
-  Object? isRegex(Object? value) => _invoke(this, 'is_regex', 1, [value]);
+  ///
+  /// Returns the BioLang Bool as `bool`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  bool isRegex(Object? value) => _bool(this, 'is_regex', 1, [value]);
 
   /// Calls the BioLang builtin `is_rna`.
   ///
   /// BioLang: `is_rna(value) → Bool`
-  Object? isRna(Object? value) => _invoke(this, 'is_rna', 1, [value]);
+  ///
+  /// Returns the BioLang Bool as `bool`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  bool isRna(Object? value) => _bool(this, 'is_rna', 1, [value]);
 
   /// Calls the BioLang builtin `is_set`.
   ///
   /// BioLang: `is_set(value) → Bool`
-  Object? isSet(Object? value) => _invoke(this, 'is_set', 1, [value]);
+  ///
+  /// Returns the BioLang Bool as `bool`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  bool isSet(Object? value) => _bool(this, 'is_set', 1, [value]);
 
   /// Calls the BioLang builtin `is_snp`.
   ///
@@ -3707,17 +4181,23 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `is_sparse`.
   ///
   /// BioLang: `is_sparse(value) → Bool`
-  Object? isSparse(Object? value) => _invoke(this, 'is_sparse', 1, [value]);
+  ///
+  /// Returns the BioLang Bool as `bool`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  bool isSparse(Object? value) => _bool(this, 'is_sparse', 1, [value]);
 
   /// Calls the BioLang builtin `is_str`.
   ///
   /// BioLang: `is_str(value) → Bool`
-  Object? isStr(Object? value) => _invoke(this, 'is_str', 1, [value]);
+  ///
+  /// Returns the BioLang Bool as `bool`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  bool isStr(Object? value) => _bool(this, 'is_str', 1, [value]);
 
   /// Calls the BioLang builtin `is_stream`.
   ///
   /// BioLang: `is_stream(value) → Bool`
-  Object? isStream(Object? value) => _invoke(this, 'is_stream', 1, [value]);
+  ///
+  /// Returns the BioLang Bool as `bool`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  bool isStream(Object? value) => _bool(this, 'is_stream', 1, [value]);
 
   /// Calls the BioLang builtin `is_subsequence`.
   ///
@@ -3728,19 +4208,24 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `is_subset`.
   ///
   /// BioLang: `is_subset(a, b) → Bool`
-  Object? isSubset(Object? a, Object? b) =>
-      _invoke(this, 'is_subset', 2, [a, b]);
+  ///
+  /// Returns the BioLang Bool as `bool`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  bool isSubset(Object? a, Object? b) => _bool(this, 'is_subset', 2, [a, b]);
 
   /// Calls the BioLang builtin `is_superset`.
   ///
   /// BioLang: `is_superset(a, b) → Bool`
-  Object? isSuperset(Object? a, Object? b) =>
-      _invoke(this, 'is_superset', 2, [a, b]);
+  ///
+  /// Returns the BioLang Bool as `bool`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  bool isSuperset(Object? a, Object? b) =>
+      _bool(this, 'is_superset', 2, [a, b]);
 
   /// Calls the BioLang builtin `is_table`.
   ///
   /// BioLang: `is_table(value) → Bool`
-  Object? isTable(Object? value) => _invoke(this, 'is_table', 1, [value]);
+  ///
+  /// Returns the BioLang Bool as `bool`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  bool isTable(Object? value) => _bool(this, 'is_table', 1, [value]);
 
   /// Calls the BioLang builtin `is_transition`.
   ///
@@ -3792,8 +4277,10 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `sep`: Optional.
-  Object? join(Object? list, [Object? sep]) =>
-      _invoke(this, 'join', 1, [list, sep]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String join(Object? list, [Object? sep]) =>
+      _str(this, 'join', 1, [list, sep]);
 
   /// Calls the BioLang builtin `json_keys`.
   ///
@@ -3843,7 +4330,9 @@ extension SessionBuiltins on Session {
   /// ```biolang
   /// kegg_get("hsa:7157")  # → KEGG entry text
   /// ```
-  Object? keggGet(Object? id) => _invoke(this, 'kegg_get', 1, [id]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String keggGet(Object? id) => _str(this, 'kegg_get', 1, [id]);
 
   /// Calls the BioLang builtin `kegg_link`.
   ///
@@ -3856,15 +4345,20 @@ extension SessionBuiltins on Session {
   /// BioLang: `kendall(x, y, options?) → Record`
   ///
   /// - `options`: Optional.
-  Object? kendall(Object? x, Object? y, [Object? options]) =>
-      _invoke(this, 'kendall', 2, [x, y, options]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> kendall(Object? x, Object? y, [Object? options]) =>
+      _record(this, 'kendall', 2, [x, y, options]);
 
   /// Calls the BioLang builtin `keys`.
   ///
   /// BioLang: `keys(map|record) → List`
   ///
   /// - `mapOrRecord`: Required: map|record.
-  Object? keys(Object? mapOrRecord) => _invoke(this, 'keys', 1, [mapOrRecord]);
+  ///
+  /// Returns the BioLang List as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> keys(Object? mapOrRecord) =>
+      _list(this, 'keys', 1, [mapOrRecord]);
 
   /// kfold(n, k): row indices for k-fold cross-validation, as a list of {fold, train, test}. Shuffle the rows first if their order carries information.
   ///
@@ -3876,8 +4370,10 @@ extension SessionBuiltins on Session {
   /// BioLang: `kmeans(data, k, max_iter?) → Record`
   ///
   /// - `maxIter`: Optional.
-  Object? kmeans(Object? data, Object? k, [Object? maxIter]) =>
-      _invoke(this, 'kmeans', 2, [data, k, maxIter]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> kmeans(Object? data, Object? k, [Object? maxIter]) =>
+      _record(this, 'kmeans', 2, [data, k, maxIter]);
 
   /// Calls the BioLang builtin `kmer_canonical`.
   ///
@@ -3900,13 +4396,17 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `kmer_decode`.
   ///
   /// BioLang: `kmer_decode(kmer) → Str`
-  Object? kmerDecode(Object? kmer) => _invoke(this, 'kmer_decode', 1, [kmer]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String kmerDecode(Object? kmer) => _str(this, 'kmer_decode', 1, [kmer]);
 
   /// Calls the BioLang builtin `kmer_distinct`.
   ///
   /// BioLang: `kmer_distinct(seq, k) → Int (distinct k-mer count)`
-  Object? kmerDistinct(Object? seq, Object? k) =>
-      _invoke(this, 'kmer_distinct', 2, [seq, k]);
+  ///
+  /// Returns the BioLang Int (Int (distinct k-mer count)) as `int`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  int kmerDistinct(Object? seq, Object? k) =>
+      _int(this, 'kmer_distinct', 2, [seq, k]);
 
   /// Calls the BioLang builtin `kmer_encode`.
   ///
@@ -3928,8 +4428,10 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `kmer_spectrum`.
   ///
   /// BioLang: `kmer_spectrum(counts) → Table{frequency, count}`
-  Object? kmerSpectrum(Object? counts) =>
-      _invoke(this, 'kmer_spectrum', 1, [counts]);
+  ///
+  /// Returns the BioLang Table (Table{frequency, count}) as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable kmerSpectrum(Object? counts) =>
+      _table(this, 'kmer_spectrum', 1, [counts]);
 
   /// Calls the BioLang builtin `kmers`.
   ///
@@ -3946,8 +4448,10 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `k`: Optional.
-  Object? knnGraph(Object? embedding, [Object? k]) =>
-      _invoke(this, 'knn_graph', 1, [embedding, k]);
+  ///
+  /// Returns the BioLang List as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> knnGraph(Object? embedding, [Object? k]) =>
+      _list(this, 'knn_graph', 1, [embedding, k]);
 
   /// Independent-group Kruskal-Wallis rank-sum test with tie correction and epsilon-squared effect size.
   ///
@@ -3956,13 +4460,18 @@ extension SessionBuiltins on Session {
   /// ```biolang
   /// kruskal_wallis(groups)  # → H, p, tie correction, epsilon²
   /// ```
-  Object? kruskalWallis(Object? groups) =>
-      _invoke(this, 'kruskal_wallis', 1, [groups]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> kruskalWallis(Object? groups) =>
+      _record(this, 'kruskal_wallis', 1, [groups]);
 
   /// Two-sample Kolmogorov-Smirnov test that two samples come from the same distribution.
   ///
   /// BioLang: `ks_test(a, b) → Record`
-  Object? ksTest(Object? a, Object? b) => _invoke(this, 'ks_test', 2, [a, b]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> ksTest(Object? a, Object? b) =>
+      _record(this, 'ks_test', 2, [a, b]);
 
   /// kurtosis(x, type = 2): excess kurtosis (0 for a normal distribution), with the same three types as skewness.
   ///
@@ -3978,8 +4487,10 @@ extension SessionBuiltins on Session {
   ///
   /// - `n`: Optional.
   /// - `options`: Optional: a record of options, {by}.
-  Object? lag(Object? table, Object? col, [Object? n, Object? options]) =>
-      _invoke(this, 'lag', 2, [table, col, n, options]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable lag(Object? table, Object? col, [Object? n, Object? options]) =>
+      _table(this, 'lag', 2, [table, col, n, options]);
 
   /// Calls the BioLang builtin `lambda_gc`.
   ///
@@ -4020,8 +4531,10 @@ extension SessionBuiltins on Session {
   /// BioLang: `ld_decay(variants, window_bp?) → List`
   ///
   /// - `windowBp`: Optional.
-  Object? ldDecay(Object? variants, [Object? windowBp]) =>
-      _invoke(this, 'ld_decay', 1, [variants, windowBp]);
+  ///
+  /// Returns the BioLang List as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> ldDecay(Object? variants, [Object? windowBp]) =>
+      _list(this, 'ld_decay', 1, [variants, windowBp]);
 
   /// Calls the BioLang builtin `ld_r2`.
   ///
@@ -4049,30 +4562,42 @@ extension SessionBuiltins on Session {
   ///
   /// - `n`: Optional.
   /// - `options`: Optional: a record of options, {by}.
-  Object? lead(Object? table, Object? col, [Object? n, Object? options]) =>
-      _invoke(this, 'lead', 2, [table, col, n, options]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable lead(Object? table, Object? col, [Object? n, Object? options]) =>
+      _table(this, 'lead', 2, [table, col, n, options]);
 
   /// Every row of the left table, with the right table's columns where the key matches and nil where it does not.
   ///
   /// BioLang: `left_join(left, right, key) → Table`
-  Object? leftJoin(Object? left, Object? right, Object? key) =>
-      _invoke(this, 'left_join', 3, [left, right, key]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable leftJoin(Object? left, Object? right, Object? key) =>
+      _table(this, 'left_join', 3, [left, right, key]);
 
   /// Calls the BioLang builtin `leiden`.
   ///
   /// BioLang: `leiden(adjacency, resolution?) → List[Int] (cluster assignments)`
   ///
   /// - `resolution`: Optional.
-  Object? leiden(Object? adjacency, [Object? resolution]) =>
-      _invoke(this, 'leiden', 1, [adjacency, resolution]);
+  ///
+  /// Returns the BioLang List (List\[Int\] (cluster assignments)) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> leiden(Object? adjacency, [Object? resolution]) =>
+      _list(this, 'leiden', 1, [adjacency, resolution]);
 
   /// Calls the BioLang builtin `leiden_cluster`.
   ///
   /// BioLang: `leiden_cluster(embedding, k, resolution?) → List[Int]`
   ///
   /// - `resolution`: Optional.
-  Object? leidenCluster(Object? embedding, Object? k, [Object? resolution]) =>
-      _invoke(this, 'leiden_cluster', 2, [embedding, k, resolution]);
+  ///
+  /// Returns the BioLang List (List\[Int\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> leidenCluster(
+    Object? embedding,
+    Object? k, [
+    Object? resolution,
+  ]) =>
+      _list(this, 'leiden_cluster', 2, [embedding, k, resolution]);
 
   /// Calls the BioLang builtin `leiden_graph`.
   ///
@@ -4081,8 +4606,14 @@ extension SessionBuiltins on Session {
   /// ```biolang
   /// leiden_graph(edges, cells.n_cells, 0.5)
   /// ```
-  Object? leidenGraph(Object? edges, Object? nNodes, Object? resolution) =>
-      _invoke(this, 'leiden_graph', 3, [edges, nNodes, resolution]);
+  ///
+  /// Returns the BioLang List as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> leidenGraph(
+    Object? edges,
+    Object? nNodes,
+    Object? resolution,
+  ) =>
+      _list(this, 'leiden_graph', 3, [edges, nNodes, resolution]);
 
   /// Number of elements in a list, characters in a string, bases or residues in a sequence, or rows in a table.
   ///
@@ -4091,7 +4622,9 @@ extension SessionBuiltins on Session {
   /// ```biolang
   /// [1,2,3] |> len()  # → 3
   /// ```
-  Object? len(Object? collection) => _invoke(this, 'len', 1, [collection]);
+  ///
+  /// Returns the BioLang Int as `int`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  int len(Object? collection) => _int(this, 'len', 1, [collection]);
 
   /// levene_test(groups, center = "median"): test of equal spread across groups. The default is the Brown-Forsythe form; pass "mean" for Levene's original.
   ///
@@ -4139,12 +4672,16 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `lines`.
   ///
   /// BioLang: `lines(text) → List[Str]`
-  Object? lines(Object? text) => _invoke(this, 'lines', 1, [text]);
+  ///
+  /// Returns the BioLang List (List\[Str\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> lines(Object? text) => _list(this, 'lines', 1, [text]);
 
   /// Calls the BioLang builtin `list_dir`.
   ///
   /// BioLang: `list_dir(path) → List[Record]`
-  Object? listDir(Object? path) => _invoke(this, 'list_dir', 1, [path]);
+  ///
+  /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> listDir(Object? path) => _list(this, 'list_dir', 1, [path]);
 
   /// Calls the BioLang builtin `llm_models`.
   ///
@@ -4158,7 +4695,10 @@ extension SessionBuiltins on Session {
   /// ```biolang
   /// lm([1,2,3], [2,4,6])  # → {slope: 2.0, r2: 1.0, ...}
   /// ```
-  Object? lm(Object? x, Object? y) => _invoke(this, 'lm', 2, [x, y]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> lm(Object? x, Object? y) =>
+      _record(this, 'lm', 2, [x, y]);
 
   /// Linear mixed model, fitted as lme4's lmer() fits it, from a formula as text such as "score ~ arm \* visit + (visit | subject)": (1 | g) gives each level of g its own intercept, (x | g) correlated intercepts and slopes, (x || g) uncorrelated ones, (1 | site/subject) nested and (1 | a) + (1 | b) crossed groupings. REML by default; {reml: false} for ML. Fixed effects come with Satterthwaite degrees of freedom and p-values as lmerTest computes them, and the record holds the variance components, correlations, conditional modes (random_effects), sigma, log-likelihood, AIC, BIC and whether the fit is singular. Text columns and columns declared nominal are categories, compared with the first unless {reference: {col: level}} names another.
   ///
@@ -4169,8 +4709,14 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `options`: Optional.
-  Object? lmer(Object? formula, Object? table, [Object? options]) =>
-      _invoke(this, 'lmer', 2, [formula, table, options]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> lmer(
+    Object? formula,
+    Object? table, [
+    Object? options,
+  ]) =>
+      _record(this, 'lmer', 2, [formula, table, options]);
 
   /// Calls the BioLang builtin `load_maxquant`.
   ///
@@ -4203,12 +4749,16 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `log`.
   ///
   /// BioLang: `log(n) → Float (natural)`
-  Object? log(Object? n) => _invoke(this, 'log', 1, [n]);
+  ///
+  /// Returns the BioLang Float (Float (natural)) as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  double log(Object? n) => _float(this, 'log', 1, [n]);
 
   /// Calls the BioLang builtin `log10`.
   ///
   /// BioLang: `log10(n) → Float`
-  Object? log10(Object? n) => _invoke(this, 'log10', 1, [n]);
+  ///
+  /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  double log10(Object? n) => _float(this, 'log10', 1, [n]);
 
   /// Calls the BioLang builtin `log1p_transform`.
   ///
@@ -4219,7 +4769,9 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `log2`.
   ///
   /// BioLang: `log2(n) → Float`
-  Object? log2(Object? n) => _invoke(this, 'log2', 1, [n]);
+  ///
+  /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  double log2(Object? n) => _float(this, 'log2', 1, [n]);
 
   /// Calls the BioLang builtin `log2_ratios`.
   ///
@@ -4240,13 +4792,15 @@ extension SessionBuiltins on Session {
   /// BioLang: `log_rank_test(times, events, groups_or_times2, events2?) → Record`
   ///
   /// - `events2`: Optional.
-  Object? logRankTest(
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> logRankTest(
     Object? times,
     Object? events,
     Object? groupsOrTimes2, [
     Object? events2,
   ]) =>
-      _invoke(this, 'log_rank_test', 3, [
+      _record(this, 'log_rank_test', 3, [
         times,
         events,
         groupsOrTimes2,
@@ -4296,23 +4850,29 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `lower`.
   ///
   /// BioLang: `lower(str) → Str`
-  Object? lower(Object? str) => _invoke(this, 'lower', 1, [str]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String lower(Object? str) => _str(this, 'lower', 1, [str]);
 
   /// Calls the BioLang builtin `lr_aggregate`.
   ///
   /// BioLang: `lr_aggregate(scores, pathway_map) → List[Record]`
-  Object? lrAggregate(Object? scores, Object? pathwayMap) =>
-      _invoke(this, 'lr_aggregate', 2, [scores, pathwayMap]);
+  ///
+  /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> lrAggregate(Object? scores, Object? pathwayMap) =>
+      _list(this, 'lr_aggregate', 2, [scores, pathwayMap]);
 
   /// Calls the BioLang builtin `lr_score`.
   ///
   /// BioLang: `lr_score(matrix, labels, ligand_receptor_pairs) → List[Record]`
-  Object? lrScore(
+  ///
+  /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> lrScore(
     Object? matrix,
     Object? labels,
     Object? ligandReceptorPairs,
   ) =>
-      _invoke(this, 'lr_score', 3, [matrix, labels, ligandReceptorPairs]);
+      _list(this, 'lr_score', 3, [matrix, labels, ligandReceptorPairs]);
 
   /// Calls the BioLang builtin `ma_plot`.
   ///
@@ -4372,8 +4932,10 @@ extension SessionBuiltins on Session {
   /// BioLang: `mantel_haenszel(strata, conf_level?) → Record`
   ///
   /// - `confLevel`: Optional.
-  Object? mantelHaenszel(Object? strata, [Object? confLevel]) =>
-      _invoke(this, 'mantel_haenszel', 1, [strata, confLevel]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> mantelHaenszel(Object? strata, [Object? confLevel]) =>
+      _record(this, 'mantel_haenszel', 1, [strata, confLevel]);
 
   /// Apply a function to every element of a list, or every row of a table, and return the results as a list.
   ///
@@ -4384,8 +4946,10 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `listOrTable`: Required: list|table.
-  Object? map(Object? listOrTable, Object? fn) =>
-      _invoke(this, 'map', 2, [listOrTable, fn]);
+  ///
+  /// Returns the BioLang List as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> map(Object? listOrTable, Object? fn) =>
+      _list(this, 'map', 2, [listOrTable, fn]);
 
   /// Calls the BioLang builtin `mapping_rate`.
   ///
@@ -4495,7 +5059,9 @@ extension SessionBuiltins on Session {
   /// ```biolang
   /// md5("hello")  # → hex digest
   /// ```
-  Object? md5(Object? str) => _invoke(this, 'md5', 1, [str]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String md5(Object? str) => _str(this, 'md5', 1, [str]);
 
   /// Arithmetic mean of a list of numbers.
   ///
@@ -4504,13 +5070,16 @@ extension SessionBuiltins on Session {
   /// ```biolang
   /// [1, 2, 3, 4] |> mean()  # → 2.5
   /// ```
-  Object? mean(Object? list) => _invoke(this, 'mean', 1, [list]);
+  ///
+  /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  double mean(Object? list) => _float(this, 'mean', 1, [list]);
 
   /// Mean Phred quality score of a quality string.
   ///
   /// BioLang: `mean_phred(quality) → Float`
-  Object? meanPhred(Object? quality) =>
-      _invoke(this, 'mean_phred', 1, [quality]);
+  ///
+  /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  double meanPhred(Object? quality) => _float(this, 'mean_phred', 1, [quality]);
 
   /// Middle value of a list of numbers; the mean of the two middle values when the count is even.
   ///
@@ -4519,7 +5088,9 @@ extension SessionBuiltins on Session {
   /// ```biolang
   /// [1, 2, 3, 4, 5] |> median()  # → 3.0
   /// ```
-  Object? median(Object? list) => _invoke(this, 'median', 1, [list]);
+  ///
+  /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  double median(Object? list) => _float(this, 'median', 1, [list]);
 
   /// Calls the BioLang builtin `memoize`.
   ///
@@ -4529,7 +5100,9 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `memory_usage`.
   ///
   /// BioLang: `memory_usage() → Record{heap_bytes, ...}`
-  Object? memoryUsage() => _invoke(this, 'memory_usage', 0, []);
+  ///
+  /// Returns the BioLang Record (Record{heap_bytes, ...}) as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> memoryUsage() => _record(this, 'memory_usage', 0, []);
 
   /// A record with the fields of both inputs; where both have a field, the second one's value wins. Neither input changes.
   ///
@@ -4552,8 +5125,14 @@ extension SessionBuiltins on Session {
   /// BioLang: `meta_analysis(effects, variances, method?) → Record`
   ///
   /// - `method`: Optional.
-  Object? metaAnalysis(Object? effects, Object? variances, [Object? method]) =>
-      _invoke(this, 'meta_analysis', 2, [effects, variances, method]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> metaAnalysis(
+    Object? effects,
+    Object? variances, [
+    Object? method,
+  ]) =>
+      _record(this, 'meta_analysis', 2, [effects, variances, method]);
 
   /// Calls the BioLang builtin `min`.
   ///
@@ -4571,8 +5150,10 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `minimizers`.
   ///
   /// BioLang: `minimizers(seq, k, w) → List[{kmer, pos}]`
-  Object? minimizers(Object? seq, Object? k, Object? w) =>
-      _invoke(this, 'minimizers', 3, [seq, k, w]);
+  ///
+  /// Returns the BioLang List (List\[{kmer, pos}\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> minimizers(Object? seq, Object? k, Object? w) =>
+      _list(this, 'minimizers', 3, [seq, k, w]);
 
   /// Calls the BioLang builtin `missingness_data`.
   ///
@@ -4590,18 +5171,24 @@ extension SessionBuiltins on Session {
   /// The most frequent value.
   ///
   /// BioLang: `mode(x) → Float`
-  Object? mode(Object? x) => _invoke(this, 'mode', 1, [x]);
+  ///
+  /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  double mode(Object? x) => _float(this, 'mode', 1, [x]);
 
   /// Calls the BioLang builtin `module_score`.
   ///
   /// BioLang: `module_score(matrix, gene_indices) → List[Float]`
-  Object? moduleScore(Object? matrix, Object? geneIndices) =>
-      _invoke(this, 'module_score', 2, [matrix, geneIndices]);
+  ///
+  /// Returns the BioLang List (List\[Float\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> moduleScore(Object? matrix, Object? geneIndices) =>
+      _list(this, 'module_score', 2, [matrix, geneIndices]);
 
   /// Calls the BioLang builtin `month`.
   ///
   /// BioLang: `month(date_str) → Int`
-  Object? month(Object? dateStr) => _invoke(this, 'month', 1, [dateStr]);
+  ///
+  /// Returns the BioLang Int as `int`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  int month(Object? dateStr) => _int(this, 'month', 1, [dateStr]);
 
   /// Replayable mosaic geometry with observed and expected counts, proportions, Pearson residuals, colours and rectangle boundaries.
   ///
@@ -4628,8 +5215,10 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `motif_count`.
   ///
   /// BioLang: `motif_count(seq, iupac_pattern) → Int`
-  Object? motifCount(Object? seq, Object? iupacPattern) =>
-      _invoke(this, 'motif_count', 2, [seq, iupacPattern]);
+  ///
+  /// Returns the BioLang Int as `int`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  int motifCount(Object? seq, Object? iupacPattern) =>
+      _int(this, 'motif_count', 2, [seq, iupacPattern]);
 
   /// Calls the BioLang builtin `motif_enrichment`.
   ///
@@ -4640,8 +5229,10 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `motif_find`.
   ///
   /// BioLang: `motif_find(seq, iupac_pattern) → List[{start, end, match}]`
-  Object? motifFind(Object? seq, Object? iupacPattern) =>
-      _invoke(this, 'motif_find', 2, [seq, iupacPattern]);
+  ///
+  /// Returns the BioLang List (List\[{start, end, match}\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> motifFind(Object? seq, Object? iupacPattern) =>
+      _list(this, 'motif_find', 2, [seq, iupacPattern]);
 
   /// Calls the BioLang builtin `motif_profile`.
   ///
@@ -4661,8 +5252,10 @@ extension SessionBuiltins on Session {
   /// BioLang: `msa(sequences, opts?) → Record{sequences, names, n_seqs, length}`
   ///
   /// - `opts`: Optional.
-  Object? msa(Object? sequences, [Object? opts]) =>
-      _invoke(this, 'msa', 1, [sequences, opts]);
+  ///
+  /// Returns the BioLang Record (Record{sequences, names, n_seqs, length}) as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> msa(Object? sequences, [Object? opts]) =>
+      _record(this, 'msa', 1, [sequences, opts]);
 
   /// filter_by with several conditions at once, each a field, op, value triple; a row must meet all of them.
   ///
@@ -4687,8 +5280,10 @@ extension SessionBuiltins on Session {
   /// Add a column, or replace one, computed from each row: mutate(table, "name", |row| ...).
   ///
   /// BioLang: `mutate(table, col, fn) → Table`
-  Object? mutate(Object? table, Object? col, Object? fn) =>
-      _invoke(this, 'mutate', 3, [table, col, fn]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable mutate(Object? table, Object? col, Object? fn) =>
+      _table(this, 'mutate', 3, [table, col, fn]);
 
   /// Calls the BioLang builtin `mutational_signature`.
   ///
@@ -4699,8 +5294,10 @@ extension SessionBuiltins on Session {
   /// How much knowing x tells about y, whatever the shape of the relationship.
   ///
   /// BioLang: `mutual_information(x, y) → Float`
-  Object? mutualInformation(Object? x, Object? y) =>
-      _invoke(this, 'mutual_information', 2, [x, y]);
+  ///
+  /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  double mutualInformation(Object? x, Object? y) =>
+      _float(this, 'mutual_information', 2, [x, y]);
 
   /// Calls the BioLang builtin `mvalue_to_beta`.
   ///
@@ -4719,8 +5316,10 @@ extension SessionBuiltins on Session {
   /// Read the chromatograms of an mzML file (TIC, SRM transitions...), with times in seconds and intensities as lists.
   ///
   /// BioLang: `mzml_chromatograms(path) → Table`
-  Object? mzmlChromatograms(Object? path) =>
-      _invoke(this, 'mzml_chromatograms', 1, [path]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable mzmlChromatograms(Object? path) =>
+      _table(this, 'mzml_chromatograms', 1, [path]);
 
   /// Calls the BioLang builtin `n50`.
   ///
@@ -4744,8 +5343,10 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `arg2`: Optional.
-  Object? ncbiGene(Object? query, [Object? arg2]) =>
-      _invoke(this, 'ncbi_gene', 1, [query, arg2]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> ncbiGene(Object? query, [Object? arg2]) =>
+      _record(this, 'ncbi_gene', 1, [query, arg2]);
 
   /// Calls the BioLang builtin `ncbi_pubmed`.
   ///
@@ -4782,18 +5383,24 @@ extension SessionBuiltins on Session {
   /// Number of columns.
   ///
   /// BioLang: `ncol(table) → Int`
-  Object? ncol(Object? table) => _invoke(this, 'ncol', 1, [table]);
+  ///
+  /// Returns the BioLang Int as `int`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  int ncol(Object? table) => _int(this, 'ncol', 1, [table]);
 
   /// Alias of \`ncol\`. Number of columns.
   ///
   /// BioLang: `ncols(table) → Int`
-  Object? ncols(Object? table) => _invoke(this, 'ncols', 1, [table]);
+  ///
+  /// Returns the BioLang Int as `int`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  int ncols(Object? table) => _int(this, 'ncols', 1, [table]);
 
   /// Calls the BioLang builtin `neighbor_joining`.
   ///
   /// BioLang: `neighbor_joining(distance_matrix) → List[{name, distance, children}]`
-  Object? neighborJoining(Object? distanceMatrix) =>
-      _invoke(this, 'neighbor_joining', 1, [distanceMatrix]);
+  ///
+  /// Returns the BioLang List (List\[{name, distance, children}\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> neighborJoining(Object? distanceMatrix) =>
+      _list(this, 'neighbor_joining', 1, [distanceMatrix]);
 
   /// Calls the BioLang builtin `neighbors`.
   ///
@@ -4890,7 +5497,9 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `nnz`.
   ///
   /// BioLang: `nnz(m) → Int (non-zero count)`
-  Object? nnz(Object? m) => _invoke(this, 'nnz', 1, [m]);
+  ///
+  /// Returns the BioLang Int (Int (non-zero count)) as `int`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  int nnz(Object? m) => _int(this, 'nnz', 1, [m]);
 
   /// Calls the BioLang builtin `node_attr`.
   ///
@@ -4932,8 +5541,10 @@ extension SessionBuiltins on Session {
   /// BioLang: `normal_qq_plot(values, opts?) → Str (SVG)`
   ///
   /// - `opts`: Optional.
-  Object? normalQqPlot(Object? values, [Object? opts]) =>
-      _invoke(this, 'normal_qq_plot', 1, [values, opts]);
+  ///
+  /// Returns the BioLang Str (Str (SVG)) as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String normalQqPlot(Object? values, [Object? opts]) =>
+      _str(this, 'normal_qq_plot', 1, [values, opts]);
 
   /// Calls the BioLang builtin `normalize`.
   ///
@@ -4942,8 +5553,10 @@ extension SessionBuiltins on Session {
   /// ```biolang
   /// normalize([1.0, 2.0, 3.0], "zscore")  # → [-1.0, 0.0, 1.0]
   /// ```
-  Object? normalize(Object? list, Object? method) =>
-      _invoke(this, 'normalize', 2, [list, method]);
+  ///
+  /// Returns the BioLang List as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> normalize(Object? list, Object? method) =>
+      _list(this, 'normalize', 2, [list, method]);
 
   /// Calls the BioLang builtin `normalize_chrom`.
   ///
@@ -4956,8 +5569,14 @@ extension SessionBuiltins on Session {
   /// BioLang: `normalize_counts(counts, method, options?) → List`
   ///
   /// - `options`: Optional.
-  Object? normalizeCounts(Object? counts, Object? method, [Object? options]) =>
-      _invoke(this, 'normalize_counts', 2, [counts, method, options]);
+  ///
+  /// Returns the BioLang List as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> normalizeCounts(
+    Object? counts,
+    Object? method, [
+    Object? options,
+  ]) =>
+      _list(this, 'normalize_counts', 2, [counts, method, options]);
 
   /// Calls the BioLang builtin `normalize_samples`.
   ///
@@ -5003,12 +5622,16 @@ extension SessionBuiltins on Session {
   /// ```biolang
   /// now()  # → "2024-01-15T10:30:00Z"
   /// ```
-  Object? now() => _invoke(this, 'now', 0, []);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String now() => _str(this, 'now', 0, []);
 
   /// Number of rows.
   ///
   /// BioLang: `nrow(table) → Int`
-  Object? nrow(Object? table) => _invoke(this, 'nrow', 1, [table]);
+  ///
+  /// Returns the BioLang Int as `int`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  int nrow(Object? table) => _int(this, 'nrow', 1, [table]);
 
   /// Calls the BioLang builtin `nucleosome_fractions`.
   ///
@@ -5038,14 +5661,16 @@ extension SessionBuiltins on Session {
   /// BioLang: `odds_ratio(a, b, c, d, conf_level?) → Record`
   ///
   /// - `confLevel`: Optional.
-  Object? oddsRatio(
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> oddsRatio(
     Object? a,
     Object? b,
     Object? c,
     Object? d, [
     Object? confLevel,
   ]) =>
-      _invoke(this, 'odds_ratio', 4, [a, b, c, d, confLevel]);
+      _record(this, 'odds_ratio', 4, [a, b, c, d, confLevel]);
 
   /// Calls the BioLang builtin `ode_solve`.
   ///
@@ -5110,8 +5735,10 @@ extension SessionBuiltins on Session {
   /// Every row of both tables, matched on the key where possible.
   ///
   /// BioLang: `outer_join(left, right, key) → Table`
-  Object? outerJoin(Object? left, Object? right, Object? key) =>
-      _invoke(this, 'outer_join', 3, [left, right, key]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable outerJoin(Object? left, Object? right, Object? key) =>
+      _table(this, 'outer_join', 3, [left, right, key]);
 
   /// Calls the BioLang builtin `p_adjust`.
   ///
@@ -5126,14 +5753,18 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `pad_left`.
   ///
   /// BioLang: `pad_left(str, width, char) → Str`
-  Object? padLeft(Object? str, Object? width, Object? char) =>
-      _invoke(this, 'pad_left', 3, [str, width, char]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String padLeft(Object? str, Object? width, Object? char) =>
+      _str(this, 'pad_left', 3, [str, width, char]);
 
   /// Calls the BioLang builtin `pad_right`.
   ///
   /// BioLang: `pad_right(str, width, char) → Str`
-  Object? padRight(Object? str, Object? width, Object? char) =>
-      _invoke(this, 'pad_right', 3, [str, width, char]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String padRight(Object? str, Object? width, Object? char) =>
+      _str(this, 'pad_right', 3, [str, width, char]);
 
   /// Explicit pairwise t-tests. Defaults to Welch tests with Holm correction; options select variance and adjustment.
   ///
@@ -5144,8 +5775,10 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `options`: Optional.
-  Object? pairwiseTtest(Object? groups, [Object? options]) =>
-      _invoke(this, 'pairwise_ttest', 1, [groups, options]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> pairwiseTtest(Object? groups, [Object? options]) =>
+      _record(this, 'pairwise_ttest', 1, [groups, options]);
 
   /// Calls the BioLang builtin `paper_score`.
   ///
@@ -5158,14 +5791,18 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `par_filter`.
   ///
   /// BioLang: `par_filter(list, fn) → List (parallel filter)`
-  Object? parFilter(Object? list, Object? fn) =>
-      _invoke(this, 'par_filter', 2, [list, fn]);
+  ///
+  /// Returns the BioLang List (List (parallel filter)) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> parFilter(Object? list, Object? fn) =>
+      _list(this, 'par_filter', 2, [list, fn]);
 
   /// Calls the BioLang builtin `par_map`.
   ///
   /// BioLang: `par_map(list, fn) → List (parallel map)`
-  Object? parMap(Object? list, Object? fn) =>
-      _invoke(this, 'par_map', 2, [list, fn]);
+  ///
+  /// Returns the BioLang List (List (parallel map)) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> parMap(Object? list, Object? fn) =>
+      _list(this, 'par_map', 2, [list, fn]);
 
   /// Calls the BioLang builtin `parse_attr`.
   ///
@@ -5237,20 +5874,24 @@ extension SessionBuiltins on Session {
   /// BioLang: `paste(list1, list2, sep?) → List[Str]`
   ///
   /// - `sep`: Optional.
-  Object? paste(Object? list1, Object? list2, [Object? sep]) =>
-      _invoke(this, 'paste', 2, [list1, list2, sep]);
+  ///
+  /// Returns the BioLang List (List\[Str\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> paste(Object? list1, Object? list2, [Object? sep]) =>
+      _list(this, 'paste', 2, [list1, list2, sep]);
 
   /// Calls the BioLang builtin `path_join`.
   ///
   /// BioLang: `path_join(base, child) → Str`
   ///
   /// - `rest`: any number more, as a list.
-  Object? pathJoin(
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String pathJoin(
     Object? baseArg,
     Object? child, [
     List<Object?> rest = const [],
   ]) =>
-      _invokeRest(this, 'path_join', [baseArg, child, ...rest]);
+      _str(this, 'path_join', null, [baseArg, child, ...rest]);
 
   /// Calls the BioLang builtin `pathway_enrichment`.
   ///
@@ -5273,8 +5914,10 @@ extension SessionBuiltins on Session {
   /// Probability of at most k successes in n trials.
   ///
   /// BioLang: `pbinom(k, n, prob) → Float`
-  Object? pbinom(Object? k, Object? n, Object? prob) =>
-      _invoke(this, 'pbinom', 3, [k, n, prob]);
+  ///
+  /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  double pbinom(Object? k, Object? n, Object? prob) =>
+      _float(this, 'pbinom', 3, [k, n, prob]);
 
   /// Calls the BioLang builtin `pca`.
   ///
@@ -5285,7 +5928,10 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `n`: Optional: \[n\].
-  Object? pca(Object? data, [Object? n]) => _invoke(this, 'pca', 1, [data, n]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> pca(Object? data, [Object? n]) =>
+      _record(this, 'pca', 1, [data, n]);
 
   /// Calls the BioLang builtin `pca_plot`.
   ///
@@ -5324,7 +5970,10 @@ extension SessionBuiltins on Session {
   /// ```biolang
   /// pdb_entry("6LU7")  # → structure info
   /// ```
-  Object? pdbEntry(Object? id) => _invoke(this, 'pdb_entry', 1, [id]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> pdbEntry(Object? id) =>
+      _record(this, 'pdb_entry', 1, [id]);
 
   /// Calls the BioLang builtin `pdb_parse`.
   ///
@@ -5403,8 +6052,9 @@ extension SessionBuiltins on Session {
   /// BioLang: `pexp(x, rate = 1) → Float`
   ///
   /// - `rate`: Optional: default 1.
-  Object? pexp(Object? x, [Object? rate]) =>
-      _invoke(this, 'pexp', 1, [x, rate]);
+  ///
+  /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  double pexp(Object? x, [Object? rate]) => _float(this, 'pexp', 1, [x, rate]);
 
   /// pf(x, df1, df2): probability that an F variable is at most x.
   ///
@@ -5450,35 +6100,43 @@ extension SessionBuiltins on Session {
   /// BioLang: `pipe_fuse(list, ops...) → List (explicit fused pipeline)`
   ///
   /// - `more`: any number more, as a list.
-  Object? pipeFuse(
+  ///
+  /// Returns the BioLang List (List (explicit fused pipeline)) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> pipeFuse(
     Object? list,
     Object? ops, [
     List<Object?> more = const [],
   ]) =>
-      _invokeRest(this, 'pipe_fuse', [list, ops, ...more]);
+      _list(this, 'pipe_fuse', null, [list, ops, ...more]);
 
   /// Calls the BioLang builtin `pipeline_steps`.
   ///
   /// BioLang: `pipeline_steps(pipeline) → Table{step, name, plugin, params, depends_on}`
-  Object? pipelineSteps(Object? pipeline) =>
-      _invoke(this, 'pipeline_steps', 1, [pipeline]);
+  ///
+  /// Returns the BioLang Table (Table{step, name, plugin, params, depends_on}) as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable pipelineSteps(Object? pipeline) =>
+      _table(this, 'pipeline_steps', 1, [pipeline]);
 
   /// Wide to long: stack the listed columns into two, one holding the old column name and one the value.
   ///
   /// BioLang: `pivot_longer(table, cols, names_to, values_to) → Table`
-  Object? pivotLonger(
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable pivotLonger(
     Object? table,
     Object? cols,
     Object? namesTo,
     Object? valuesTo,
   ) =>
-      _invoke(this, 'pivot_longer', 4, [table, cols, namesTo, valuesTo]);
+      _table(this, 'pivot_longer', 4, [table, cols, namesTo, valuesTo]);
 
   /// Long to wide: each value of one column becomes a column, filled from another.
   ///
   /// BioLang: `pivot_wider(table, names_from, values_from) → Table`
-  Object? pivotWider(Object? table, Object? namesFrom, Object? valuesFrom) =>
-      _invoke(this, 'pivot_wider', 3, [table, namesFrom, valuesFrom]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable pivotWider(Object? table, Object? namesFrom, Object? valuesFrom) =>
+      _table(this, 'pivot_wider', 3, [table, namesFrom, valuesFrom]);
 
   /// Calls the BioLang builtin `plan_backend`.
   ///
@@ -5533,19 +6191,25 @@ extension SessionBuiltins on Session {
   ///
   /// - `mean`: Optional: default 0.
   /// - `sd`: Optional: default 1.
-  Object? pnorm(Object? x, [Object? mean, Object? sd]) =>
-      _invoke(this, 'pnorm', 1, [x, mean, sd]);
+  ///
+  /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  double pnorm(Object? x, [Object? mean, Object? sd]) =>
+      _float(this, 'pnorm', 1, [x, mean, sd]);
 
   /// A copy of a list without its last element. The list itself is unchanged; use last(xs) to read the element.
   ///
   /// BioLang: `pop(list) → List`
-  Object? pop(Object? list) => _invoke(this, 'pop', 1, [list]);
+  ///
+  /// Returns the BioLang List as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> pop(Object? list) => _list(this, 'pop', 1, [list]);
 
   /// Calls the BioLang builtin `pow`.
   ///
   /// BioLang: `pow(base, exp) → Float`
-  Object? pow(Object? baseArg, Object? exp) =>
-      _invoke(this, 'pow', 2, [baseArg, exp]);
+  ///
+  /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  double pow(Object? baseArg, Object? exp) =>
+      _float(this, 'pow', 2, [baseArg, exp]);
 
   /// Two-sample t-test planning from a standardised effect size: give power to get n per group, or n to get power.
   ///
@@ -5553,43 +6217,53 @@ extension SessionBuiltins on Session {
   ///
   /// - `power`: Optional.
   /// - `n`: Optional.
-  Object? powerAnalysis(
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> powerAnalysis(
     Object? effectSize,
     Object? alpha, [
     Object? power,
     Object? n,
   ]) =>
-      _invoke(this, 'power_analysis', 2, [effectSize, alpha, power, n]);
+      _record(this, 'power_analysis', 2, [effectSize, alpha, power, n]);
 
   /// One-way ANOVA with k equal groups and Cohen's f, as R's pwr.anova.test: pass {n: ...} per group for the power, or {power: ...} for n per group.
   ///
   /// BioLang: `power_anova(k, f, options) → Record`
-  Object? powerAnova(Object? k, Object? f, Object? options) =>
-      _invoke(this, 'power_anova', 3, [k, f, options]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> powerAnova(Object? k, Object? f, Object? options) =>
+      _record(this, 'power_anova', 3, [k, f, options]);
 
   /// Cluster randomised trial comparing means, as CRTSize's n4means: power_cluster(delta, sd, cluster_size, icc, {power: 0.8}) gives clusters per arm, inflated by the design effect; pass {clusters: ...} for the power.
   ///
   /// BioLang: `power_cluster(delta, sd, cluster_size, icc, options) → Record`
-  Object? powerCluster(
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> powerCluster(
     Object? delta,
     Object? sd,
     Object? clusterSize,
     Object? icc,
     Object? options,
   ) =>
-      _invoke(this, 'power_cluster', 5, [delta, sd, clusterSize, icc, options]);
+      _record(this, 'power_cluster', 5, [delta, sd, clusterSize, icc, options]);
 
   /// Comparing two proportions: pass {n: ...} for the power, or {power: ...} for the sample size per group. alpha defaults to 0.05.
   ///
   /// BioLang: `power_prop_test(p1, p2, options) → Record`
-  Object? powerPropTest(Object? p1, Object? p2, Object? options) =>
-      _invoke(this, 'power_prop_test', 3, [p1, p2, options]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> powerPropTest(Object? p1, Object? p2, Object? options) =>
+      _record(this, 'power_prop_test', 3, [p1, p2, options]);
 
   /// Two-arm survival trial by the log-rank test: {power: 0.8} gives the events needed (Schoenfeld, or method: "freedman"); add p_event for subjects per arm, or pass events or n_treatment and n_control for the power. ratio is treatment:control.
   ///
   /// BioLang: `power_survival(hr, options) → Record`
-  Object? powerSurvival(Object? hr, Object? options) =>
-      _invoke(this, 'power_survival', 2, [hr, options]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> powerSurvival(Object? hr, Object? options) =>
+      _record(this, 'power_survival', 2, [hr, options]);
 
   /// Sample size per group for a two-sample t-test, by the noncentral t as R's power.t.test. Pass {n: 20} to get the power achieved instead.
   ///
@@ -5598,41 +6272,51 @@ extension SessionBuiltins on Session {
   /// - `alpha`: Optional.
   /// - `power`: Optional.
   /// - `options`: Optional.
-  Object? powerTTest(
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> powerTTest(
     Object? effectSize, [
     Object? alpha,
     Object? power,
     Object? options,
   ]) =>
-      _invoke(this, 'power_t_test', 1, [effectSize, alpha, power, options]);
+      _record(this, 'power_t_test', 1, [effectSize, alpha, power, options]);
 
   /// Probability of at most k events when lambda are expected.
   ///
   /// BioLang: `ppois(k, lambda) → Float`
-  Object? ppois(Object? k, Object? lambda) =>
-      _invoke(this, 'ppois', 2, [k, lambda]);
+  ///
+  /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  double ppois(Object? k, Object? lambda) =>
+      _float(this, 'ppois', 2, [k, lambda]);
 
   /// The fitted dose-response curve at given doses, with a confidence interval.
   ///
   /// BioLang: `predict_dose_response(fit, doses, options?) → Table`
   ///
   /// - `options`: Optional.
-  Object? predictDoseResponse(Object? fit, Object? doses, [Object? options]) =>
-      _invoke(this, 'predict_dose_response', 2, [fit, doses, options]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable predictDoseResponse(Object? fit, Object? doses, [Object? options]) =>
+      _table(this, 'predict_dose_response', 2, [fit, doses, options]);
 
   /// Aligned accuracy and Cohen-kappa summaries across predictive models fitted with the same bootstrap seed.
   ///
   /// BioLang: `predictive_compare(models) → Record{summary,resamples,best_model}`
-  Object? predictiveCompare(Object? models) =>
-      _invoke(this, 'predictive_compare', 1, [models]);
+  ///
+  /// Returns the BioLang Record (Record{summary,resamples,best_model}) as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> predictiveCompare(Object? models) =>
+      _record(this, 'predictive_compare', 1, [models]);
 
   /// Caret-style scaled permutation-importance lollipop plot.
   ///
   /// BioLang: `predictive_importance_plot(model_or_table, options?) → Str`
   ///
   /// - `options`: Optional.
-  Object? predictiveImportancePlot(Object? modelOrTable, [Object? options]) =>
-      _invoke(this, 'predictive_importance_plot', 1, [modelOrTable, options]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String predictiveImportancePlot(Object? modelOrTable, [Object? options]) =>
+      _str(this, 'predictive_importance_plot', 1, [modelOrTable, options]);
 
   /// Class labels and/or class probabilities from a serializable model returned by predictive_train().
   ///
@@ -5647,22 +6331,20 @@ extension SessionBuiltins on Session {
   /// BioLang: `predictive_resample_plot(comparison_or_table, options?) → Str`
   ///
   /// - `options`: Optional.
-  Object? predictiveResamplePlot(
-    Object? comparisonOrTable, [
-    Object? options,
-  ]) =>
-      _invoke(this, 'predictive_resample_plot', 1, [
-        comparisonOrTable,
-        options,
-      ]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String predictiveResamplePlot(Object? comparisonOrTable, [Object? options]) =>
+      _str(this, 'predictive_resample_plot', 1, [comparisonOrTable, options]);
 
   /// Deterministic bootstrap tuning and final fitting for random forest, gradient boosting, elastic-net logistic regression, or distance-weighted kNN.
   ///
   /// BioLang: `predictive_train(table, {target,method,seed,resamples,...}?) → Record{parameters,metrics,tuning,resamples,importance}`
   ///
   /// - `options`: Optional: a record of options, {target,method,seed,resamples,...}.
-  Object? predictiveTrain(Object? table, [Object? options]) =>
-      _invoke(this, 'predictive_train', 1, [table, options]);
+  ///
+  /// Returns the BioLang Record (Record{parameters,metrics,tuning,resamples,importance}) as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> predictiveTrain(Object? table, [Object? options]) =>
+      _record(this, 'predictive_train', 1, [table, options]);
 
   /// Proportion with the condition and its Wilson interval. multiplier scales it, 100 for a percentage.
   ///
@@ -5670,13 +6352,15 @@ extension SessionBuiltins on Session {
   ///
   /// - `multiplier`: Optional.
   /// - `confLevel`: Optional.
-  Object? prevalence(
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> prevalence(
     Object? cases,
     Object? total, [
     Object? multiplier,
     Object? confLevel,
   ]) =>
-      _invoke(this, 'prevalence', 2, [cases, total, multiplier, confLevel]);
+      _record(this, 'prevalence', 2, [cases, total, multiplier, confLevel]);
 
   /// Calls the BioLang builtin `primer_design`.
   ///
@@ -5731,8 +6415,14 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `prop_test`.
   ///
   /// BioLang: `prop_test(property_fn, generator_fn, iters) → Record`
-  Object? propTest(Object? propertyFn, Object? generatorFn, Object? iters) =>
-      _invoke(this, 'prop_test', 3, [propertyFn, generatorFn, iters]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> propTest(
+    Object? propertyFn,
+    Object? generatorFn,
+    Object? iters,
+  ) =>
+      _record(this, 'prop_test', 3, [propertyFn, generatorFn, iters]);
 
   /// Calls the BioLang builtin `protein`.
   ///
@@ -5761,8 +6451,10 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `provenance_chain`.
   ///
   /// BioLang: `provenance_chain(wrapped) → List (walk parent chain)`
-  Object? provenanceChain(Object? wrapped) =>
-      _invoke(this, 'provenance_chain', 1, [wrapped]);
+  ///
+  /// Returns the BioLang List (List (walk parent chain)) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> provenanceChain(Object? wrapped) =>
+      _list(this, 'provenance_chain', 1, [wrapped]);
 
   /// Calls the BioLang builtin `provenance_log`.
   ///
@@ -5772,17 +6464,21 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `pseudobulk_aggregate`.
   ///
   /// BioLang: `pseudobulk_aggregate(matrix, sample_ids, groups) → Record`
-  Object? pseudobulkAggregate(
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> pseudobulkAggregate(
     Object? matrix,
     Object? sampleIds,
     Object? groups,
   ) =>
-      _invoke(this, 'pseudobulk_aggregate', 3, [matrix, sampleIds, groups]);
+      _record(this, 'pseudobulk_aggregate', 3, [matrix, sampleIds, groups]);
 
   /// Probability that a Student's t variable with df degrees of freedom is at most t.
   ///
   /// BioLang: `pt(t, df) → Float`
-  Object? pt(Object? t, Object? df) => _invoke(this, 'pt', 2, [t, df]);
+  ///
+  /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  double pt(Object? t, Object? df) => _float(this, 'pt', 2, [t, df]);
 
   /// Calls the BioLang builtin `pubmed_abstract`.
   ///
@@ -5804,14 +6500,18 @@ extension SessionBuiltins on Session {
   ///
   /// - `min`: Optional: default 0.
   /// - `max`: Optional: default 1.
-  Object? punif(Object? x, [Object? min, Object? max]) =>
-      _invoke(this, 'punif', 1, [x, min, max]);
+  ///
+  /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  double punif(Object? x, [Object? min, Object? max]) =>
+      _float(this, 'punif', 1, [x, min, max]);
 
   /// A copy of a list with an item added at the end. The list itself is unchanged: write xs = push(xs, item).
   ///
   /// BioLang: `push(list, item) → List`
-  Object? push(Object? list, Object? item) =>
-      _invoke(this, 'push', 2, [list, item]);
+  ///
+  /// Returns the BioLang List as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> push(Object? list, Object? item) =>
+      _list(this, 'push', 2, [list, item]);
 
   /// pweibull(x, shape, scale = 1): Weibull cumulative probability.
   ///
@@ -5824,7 +6524,9 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `pwm`.
   ///
   /// BioLang: `pwm(sequences) → List[{A, C, G, T}] (position weight matrix)`
-  Object? pwm(Object? sequences) => _invoke(this, 'pwm', 1, [sequences]);
+  ///
+  /// Returns the BioLang List (List\[{A, C, G, T}\] (position weight matrix)) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> pwm(Object? sequences) => _list(this, 'pwm', 1, [sequences]);
 
   /// Calls the BioLang builtin `pwm_from_seqs`.
   ///
@@ -5837,8 +6539,10 @@ extension SessionBuiltins on Session {
   /// BioLang: `pwm_scan(seq, pwm, threshold?) → List[{pos, score}]`
   ///
   /// - `threshold`: Optional.
-  Object? pwmScan(Object? seq, Object? pwm, [Object? threshold]) =>
-      _invoke(this, 'pwm_scan', 2, [seq, pwm, threshold]);
+  ///
+  /// Returns the BioLang List (List\[{pos, score}\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> pwmScan(Object? seq, Object? pwm, [Object? threshold]) =>
+      _list(this, 'pwm_scan', 2, [seq, pwm, threshold]);
 
   /// Calls the BioLang builtin `py`.
   ///
@@ -5851,7 +6555,10 @@ extension SessionBuiltins on Session {
   /// The titles of the tables in a GraphPad Prism .pzfx file.
   ///
   /// BioLang: `pzfx_tables(path) → List[Str]`
-  Object? pzfxTables(Object? path) => _invoke(this, 'pzfx_tables', 1, [path]);
+  ///
+  /// Returns the BioLang List (List\[Str\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> pzfxTables(Object? path) =>
+      _list(this, 'pzfx_tables', 1, [path]);
 
   /// qbeta(p, a, b): beta quantile; qbeta(0.025, a, b) and qbeta(0.975, a, b) bound a 95% interval.
   ///
@@ -5912,8 +6619,10 @@ extension SessionBuiltins on Session {
   ///
   /// - `mean`: Optional: default 0.
   /// - `sd`: Optional: default 1.
-  Object? qnorm(Object? p, [Object? mean, Object? sd]) =>
-      _invoke(this, 'qnorm', 1, [p, mean, sd]);
+  ///
+  /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  double qnorm(Object? p, [Object? mean, Object? sd]) =>
+      _float(this, 'qnorm', 1, [p, mean, sd]);
 
   /// qpois(p, lambda): smallest count whose Poisson cumulative probability reaches p.
   ///
@@ -5937,7 +6646,9 @@ extension SessionBuiltins on Session {
   /// Student's t quantile. qt(0.975, n - 1) is the multiplier for a 95% interval for a mean.
   ///
   /// BioLang: `qt(p, df) → Float`
-  Object? qt(Object? p, Object? df) => _invoke(this, 'qt', 2, [p, df]);
+  ///
+  /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  double qt(Object? p, Object? df) => _float(this, 'qt', 2, [p, df]);
 
   /// Calls the BioLang builtin `quality_filter`.
   ///
@@ -5960,14 +6671,18 @@ extension SessionBuiltins on Session {
   /// ```biolang
   /// quantile([1.0, 2.0, 3.0, 4.0], 0.5)  # → 2.5 (type-7, as R)
   /// ```
-  Object? quantile(Object? list, Object? q) =>
-      _invoke(this, 'quantile', 2, [list, q]);
+  ///
+  /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  double quantile(Object? list, Object? q) =>
+      _float(this, 'quantile', 2, [list, q]);
 
   /// Quantile normalisation: give every sample the same distribution of values. Rows are samples.
   ///
   /// BioLang: `quantile_norm(matrix) → List`
-  Object? quantileNorm(Object? matrix) =>
-      _invoke(this, 'quantile_norm', 1, [matrix]);
+  ///
+  /// Returns the BioLang List as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> quantileNorm(Object? matrix) =>
+      _list(this, 'quantile_norm', 1, [matrix]);
 
   /// Calls the BioLang builtin `quantile_normalize`.
   ///
@@ -5980,19 +6695,23 @@ extension SessionBuiltins on Session {
   /// BioLang: `query_nearest(tree, chrom, pos, k?) → Table`
   ///
   /// - `k`: Optional.
-  Object? queryNearest(Object? tree, Object? chrom, Object? pos, [Object? k]) =>
-      _invoke(this, 'query_nearest', 3, [tree, chrom, pos, k]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable queryNearest(Object? tree, Object? chrom, Object? pos, [Object? k]) =>
+      _table(this, 'query_nearest', 3, [tree, chrom, pos, k]);
 
   /// Calls the BioLang builtin `query_overlaps`.
   ///
   /// BioLang: `query_overlaps(tree, chrom, start, end) → Table`
-  Object? queryOverlaps(
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable queryOverlaps(
     Object? tree,
     Object? chrom,
     Object? start,
     Object? end,
   ) =>
-      _invoke(this, 'query_overlaps', 4, [tree, chrom, start, end]);
+      _table(this, 'query_overlaps', 4, [tree, chrom, start, end]);
 
   /// qunif(p, min = 0, max = 1): uniform quantile.
   ///
@@ -6044,8 +6763,10 @@ extension SessionBuiltins on Session {
   ///
   /// - `end`: Optional.
   /// - `step`: Optional.
-  Object? range(Object? start, [Object? end, Object? step]) =>
-      _invoke(this, 'range', 1, [start, end, step]);
+  ///
+  /// Returns the BioLang List as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> range(Object? start, [Object? end, Object? step]) =>
+      _list(this, 'range', 1, [start, end, step]);
 
   /// Calls the BioLang builtin `rank`.
   ///
@@ -6061,8 +6782,10 @@ extension SessionBuiltins on Session {
   /// BioLang: `rank_col(table, col, method?) → Table`
   ///
   /// - `method`: Optional.
-  Object? rankCol(Object? table, Object? col, [Object? method]) =>
-      _invoke(this, 'rank_col', 2, [table, col, method]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable rankCol(Object? table, Object? col, [Object? method]) =>
+      _table(this, 'rank_col', 2, [table, col, method]);
 
   /// Calls the BioLang builtin `rarefaction`.
   ///
@@ -6079,8 +6802,10 @@ extension SessionBuiltins on Session {
   /// n binomial random draws, each the number of successes in the given number of trials.
   ///
   /// BioLang: `rbinom(n, trials, prob) → List`
-  Object? rbinom(Object? n, Object? trials, Object? prob) =>
-      _invoke(this, 'rbinom', 3, [n, trials, prob]);
+  ///
+  /// Returns the BioLang List as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> rbinom(Object? n, Object? trials, Object? prob) =>
+      _list(this, 'rbinom', 3, [n, trials, prob]);
 
   /// rchisq(n, df): n chi-square random draws.
   ///
@@ -6106,8 +6831,10 @@ extension SessionBuiltins on Session {
   /// BioLang: `read_10x(folder_or_h5, gene_column?) → Record (dense)`
   ///
   /// - `geneColumn`: Optional.
-  Object? read10x(Object? folderOrH5, [Object? geneColumn]) =>
-      _invoke(this, 'read_10x', 1, [folderOrH5, geneColumn]);
+  ///
+  /// Returns the BioLang Record (Record (dense)) as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> read10x(Object? folderOrH5, [Object? geneColumn]) =>
+      _record(this, 'read_10x', 1, [folderOrH5, geneColumn]);
 
   /// Read a Cell Ranger .h5 count matrix (version 2 or 3 and later) as read_10x_sparse reads a matrix folder. Like scanpy, it keeps Gene Expression features and names them by symbol: {gex_only: false} keeps antibody and other features, {gene_column: 1} uses IDs, {genome: "GRCh38"} chooses a genome.
   ///
@@ -6118,8 +6845,10 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `options`: Optional.
-  Object? read10xH5(Object? path, [Object? options]) =>
-      _invoke(this, 'read_10x_h5', 1, [path, options]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> read10xH5(Object? path, [Object? options]) =>
+      _record(this, 'read_10x_h5', 1, [path, options]);
 
   /// Calls the BioLang builtin `read_10x_sparse`.
   ///
@@ -6130,14 +6859,21 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `geneColumn`: Optional.
-  Object? read10xSparse(Object? folderOrH5, [Object? geneColumn]) =>
-      _invoke(this, 'read_10x_sparse', 1, [folderOrH5, geneColumn]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> read10xSparse(
+    Object? folderOrH5, [
+    Object? geneColumn,
+  ]) =>
+      _record(this, 'read_10x_sparse', 1, [folderOrH5, geneColumn]);
 
   /// Calls the BioLang builtin `read_anndata`.
   ///
   /// BioLang: `read_anndata(zarr_or_h5ad) → Record (native dense or CSR AnnData)`
-  Object? readAnndata(Object? zarrOrH5ad) =>
-      _invoke(this, 'read_anndata', 1, [zarrOrH5ad]);
+  ///
+  /// Returns the BioLang Record (Record (native dense or CSR AnnData)) as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> readAnndata(Object? zarrOrH5ad) =>
+      _record(this, 'read_anndata', 1, [zarrOrH5ad]);
 
   /// Calls the BioLang builtin `read_bam`.
   ///
@@ -6156,8 +6892,10 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `arg2`: Optional.
-  Object? readBed(Object? path, [Object? arg2]) =>
-      _invoke(this, 'read_bed', 1, [path, arg2]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable readBed(Object? path, [Object? arg2]) =>
+      _table(this, 'read_bed', 1, [path, arg2]);
 
   /// Calls the BioLang builtin `read_bedgraph`.
   ///
@@ -6178,8 +6916,10 @@ extension SessionBuiltins on Session {
   /// BioLang: `read_cram(path, region_or_options?) → Table`
   ///
   /// - `regionOrOptions`: Optional.
-  Object? readCram(Object? path, [Object? regionOrOptions]) =>
-      _invoke(this, 'read_cram', 1, [path, regionOrOptions]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable readCram(Object? path, [Object? regionOrOptions]) =>
+      _table(this, 'read_cram', 1, [path, regionOrOptions]);
 
   /// Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs.
   ///
@@ -6192,15 +6932,19 @@ extension SessionBuiltins on Session {
   /// Read a Stata .dta file (versions 114 to 119) with its variable and value labels. Dates come as ISO text.
   ///
   /// BioLang: `read_dta(path) → Table`
-  Object? readDta(Object? path) => _invoke(this, 'read_dta', 1, [path]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable readDta(Object? path) => _table(this, 'read_dta', 1, [path]);
 
   /// Read a sheet of an .xlsx, .xls, .xlsb or .ods workbook. options: sheet (name, or position from 1), skip (rows above the header) and header (false when there is none). Dates come as ISO text; empty cells and Excel errors are nil.
   ///
   /// BioLang: `read_excel(path, options?) → Table`
   ///
   /// - `options`: Optional.
-  Object? readExcel(Object? path, [Object? options]) =>
-      _invoke(this, 'read_excel', 1, [path, options]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable readExcel(Object? path, [Object? options]) =>
+      _table(this, 'read_excel', 1, [path, options]);
 
   /// Calls the BioLang builtin `read_f64_matrix`.
   ///
@@ -6217,8 +6961,10 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `arg2`: Optional.
-  Object? readFasta(Object? path, [Object? arg2]) =>
-      _invoke(this, 'read_fasta', 1, [path, arg2]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable readFasta(Object? path, [Object? arg2]) =>
+      _table(this, 'read_fasta', 1, [path, arg2]);
 
   /// Read a FASTQ file into a table, one row per read, with columns id, description, seq, length and quality.
   ///
@@ -6227,15 +6973,19 @@ extension SessionBuiltins on Session {
   /// ```biolang
   /// read_fastq("reads.fq")  # → Table[id, description, seq, length, quality]
   /// ```
-  Object? readFastq(Object? path) => _invoke(this, 'read_fastq', 1, [path]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable readFastq(Object? path) => _table(this, 'read_fastq', 1, [path]);
 
   /// Calls the BioLang builtin `read_gff`.
   ///
   /// BioLang: `read_gff(path) → Table`
   ///
   /// - `arg2`: Optional.
-  Object? readGff(Object? path, [Object? arg2]) =>
-      _invoke(this, 'read_gff', 1, [path, arg2]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable readGff(Object? path, [Object? arg2]) =>
+      _table(this, 'read_gff', 1, [path, arg2]);
 
   /// Calls the BioLang builtin `read_gmt`.
   ///
@@ -6251,8 +7001,10 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `options`: Optional.
-  Object? readH5ad(Object? path, [Object? options]) =>
-      _invoke(this, 'read_h5ad', 1, [path, options]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> readH5ad(Object? path, [Object? options]) =>
+      _record(this, 'read_h5ad', 1, [path, options]);
 
   /// Calls the BioLang builtin `read_json`.
   ///
@@ -6270,7 +7022,9 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `read_lines`.
   ///
   /// BioLang: `read_lines(path) → List[Str]`
-  Object? readLines(Object? path) => _invoke(this, 'read_lines', 1, [path]);
+  ///
+  /// Returns the BioLang List (List\[Str\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> readLines(Object? path) => _list(this, 'read_lines', 1, [path]);
 
   /// Calls the BioLang builtin `read_maf`.
   ///
@@ -6282,8 +7036,10 @@ extension SessionBuiltins on Session {
   /// BioLang: `read_mzml(path, options?) → Table`
   ///
   /// - `options`: Optional.
-  Object? readMzml(Object? path, [Object? options]) =>
-      _invoke(this, 'read_mzml', 1, [path, options]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable readMzml(Object? path, [Object? options]) =>
+      _table(this, 'read_mzml', 1, [path, options]);
 
   /// Calls the BioLang builtin `read_parquet`.
   ///
@@ -6301,8 +7057,10 @@ extension SessionBuiltins on Session {
   ///
   /// - `table`: Optional.
   /// - `options`: Optional.
-  Object? readPzfx(Object? path, [Object? table, Object? options]) =>
-      _invoke(this, 'read_pzfx', 1, [path, table, options]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable readPzfx(Object? path, [Object? table, Object? options]) =>
+      _table(this, 'read_pzfx', 1, [path, table, options]);
 
   /// Calls the BioLang builtin `read_quality_dist`.
   ///
@@ -6321,12 +7079,16 @@ extension SessionBuiltins on Session {
   /// Read a SAS dataset (.sas7bdat) from any platform, compressed or not, with its variable labels. Dates and datetimes come as ISO text; SAS's missing values (., .A-.Z, ._) are nil.
   ///
   /// BioLang: `read_sas(path) → Table`
-  Object? readSas(Object? path) => _invoke(this, 'read_sas', 1, [path]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable readSas(Object? path) => _table(this, 'read_sas', 1, [path]);
 
   /// Read an SPSS .sav or .zsav file with its variable labels, value labels, missing codes and measurement levels. Dates come as ISO text.
   ///
   /// BioLang: `read_sav(path) → Table`
-  Object? readSav(Object? path) => _invoke(this, 'read_sav', 1, [path]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable readSav(Object? path) => _table(this, 'read_sav', 1, [path]);
 
   /// Calls the BioLang builtin `read_stats`.
   ///
@@ -6336,12 +7098,16 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `read_text`.
   ///
   /// BioLang: `read_text(path) → Str`
-  Object? readText(Object? path) => _invoke(this, 'read_text', 1, [path]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String readText(Object? path) => _str(this, 'read_text', 1, [path]);
 
   /// Read a tab-separated file into a table, taking column names from the first row.
   ///
   /// BioLang: `read_tsv(path) → Table`
-  Object? readTsv(Object? path) => _invoke(this, 'read_tsv', 1, [path]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable readTsv(Object? path) => _table(this, 'read_tsv', 1, [path]);
 
   /// Read a VCF file into a list of variants, each with chrom, pos, ref, alt, qual, info and the first sample's genotype.
   ///
@@ -6352,16 +7118,20 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `arg2`: Optional.
-  Object? readVcf(Object? path, [Object? arg2]) =>
-      _invoke(this, 'read_vcf', 1, [path, arg2]);
+  ///
+  /// Returns the BioLang List (List\[Variant\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> readVcf(Object? path, [Object? arg2]) =>
+      _list(this, 'read_vcf', 1, [path, arg2]);
 
   /// Read one dataset of a SAS transport file (.xpt, version 5 or 8, as in FDA submissions), by number (default 1) or name, with its variable and dataset labels. Dates and datetimes come as ISO text; SAS's missing values (., .A-.Z, ._) are nil.
   ///
   /// BioLang: `read_xpt(path, dataset?) → Table`
   ///
   /// - `dataset`: Optional.
-  Object? readXpt(Object? path, [Object? dataset]) =>
-      _invoke(this, 'read_xpt', 1, [path, dataset]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable readXpt(Object? path, [Object? dataset]) =>
+      _table(this, 'read_xpt', 1, [path, dataset]);
 
   /// Fold a list into one value. The function takes the running value and the next element; it starts from init, or from the first element when init is left out.
   ///
@@ -6400,16 +7170,14 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `reference_classify`.
   ///
   /// BioLang: `reference_classify(query, reference_profiles, labels) → List[Record]`
-  Object? referenceClassify(
+  ///
+  /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> referenceClassify(
     Object? query,
     Object? referenceProfiles,
     Object? labels,
   ) =>
-      _invoke(this, 'reference_classify', 3, [
-        query,
-        referenceProfiles,
-        labels,
-      ]);
+      _list(this, 'reference_classify', 3, [query, referenceProfiles, labels]);
 
   /// Calls the BioLang builtin `reference_normalize`.
   ///
@@ -6499,22 +7267,28 @@ extension SessionBuiltins on Session {
   /// Rename one column.
   ///
   /// BioLang: `rename(table, old_name, new_name) → Table`
-  Object? rename(Object? table, Object? oldName, Object? newName) =>
-      _invoke(this, 'rename', 3, [table, oldName, newName]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable rename(Object? table, Object? oldName, Object? newName) =>
+      _table(this, 'rename', 3, [table, oldName, newName]);
 
   /// Calls the BioLang builtin `rename_file`.
   ///
   /// BioLang: `rename_file(src, dst) → Str`
-  Object? renameFile(Object? src, Object? dst) =>
-      _invoke(this, 'rename_file', 2, [src, dst]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String renameFile(Object? src, Object? dst) =>
+      _str(this, 'rename_file', 2, [src, dst]);
 
   /// Calls the BioLang builtin `render_plot`.
   ///
   /// BioLang: `render_plot(spec, {format: "svg|ascii|unicode|html"}) -> Str`
   ///
   /// - `options`: Optional: a record of options, {format: "svg|ascii|unicode|html"}.
-  Object? renderPlot(Object? spec, [Object? options]) =>
-      _invoke(this, 'render_plot', 1, [spec, options]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String renderPlot(Object? spec, [Object? options]) =>
+      _str(this, 'render_plot', 1, [spec, options]);
 
   /// Calls the BioLang builtin `repeat`.
   ///
@@ -6588,22 +7362,26 @@ extension SessionBuiltins on Session {
   /// Every row of the right table, with the left table's columns where the key matches and nil where it does not.
   ///
   /// BioLang: `right_join(left, right, key) → Table`
-  Object? rightJoin(Object? left, Object? right, Object? key) =>
-      _invoke(this, 'right_join', 3, [left, right, key]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable rightJoin(Object? left, Object? right, Object? key) =>
+      _table(this, 'right_join', 3, [left, right, key]);
 
   /// Risk ratio (relative risk) of a 2x2 cohort table with its interval. a and b are exposed with and without the outcome; c and d the unexposed.
   ///
   /// BioLang: `risk_ratio(a, b, c, d, conf_level?) → Record`
   ///
   /// - `confLevel`: Optional.
-  Object? riskRatio(
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> riskRatio(
     Object? a,
     Object? b,
     Object? c,
     Object? d, [
     Object? confLevel,
   ]) =>
-      _invoke(this, 'risk_ratio', 4, [a, b, c, d, confLevel]);
+      _record(this, 'risk_ratio', 4, [a, b, c, d, confLevel]);
 
   /// rlnorm(n, meanlog = 0, sdlog = 1): n log-normal random draws.
   ///
@@ -6631,8 +7409,10 @@ extension SessionBuiltins on Session {
   ///
   /// - `mean`: Optional: default 0.
   /// - `sd`: Optional: default 1.
-  Object? rnorm(Object? n, [Object? mean, Object? sd]) =>
-      _invoke(this, 'rnorm', 1, [n, mean, sd]);
+  ///
+  /// Returns the BioLang List as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> rnorm(Object? n, [Object? mean, Object? sd]) =>
+      _list(this, 'rnorm', 1, [n, mean, sd]);
 
   /// Calls the BioLang builtin `roc_curve`.
   ///
@@ -6647,34 +7427,40 @@ extension SessionBuiltins on Session {
   /// BioLang: `rolling_mean(table, col, window, {by}?) → Table`
   ///
   /// - `options`: Optional: a record of options, {by}.
-  Object? rollingMean(
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable rollingMean(
     Object? table,
     Object? col,
     Object? window, [
     Object? options,
   ]) =>
-      _invoke(this, 'rolling_mean', 3, [table, col, window, options]);
+      _table(this, 'rolling_mean', 3, [table, col, window, options]);
 
   /// Add the sum of a column over a moving window of rows ending at each row; missing when the window is not full or holds a missing value. With {by: "col"} or {by: \["a", "b"\]}, within each group, rows staying in order.
   ///
   /// BioLang: `rolling_sum(table, col, window, {by}?) → Table`
   ///
   /// - `options`: Optional: a record of options, {by}.
-  Object? rollingSum(
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable rollingSum(
     Object? table,
     Object? col,
     Object? window, [
     Object? options,
   ]) =>
-      _invoke(this, 'rolling_sum', 3, [table, col, window, options]);
+      _table(this, 'rolling_sum', 3, [table, col, window, options]);
 
   /// Round to digits decimal places. With no digits, round to the nearest whole number and return an Int; halves round away from zero.
   ///
   /// BioLang: `round(n, digits?) → Float`
   ///
   /// - `digits`: Optional.
-  Object? round(Object? n, [Object? digits]) =>
-      _invoke(this, 'round', 1, [n, digits]);
+  ///
+  /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  double round(Object? n, [Object? digits]) =>
+      _float(this, 'round', 1, [n, digits]);
 
   /// Calls the BioLang builtin `row`.
   ///
@@ -6692,8 +7478,10 @@ extension SessionBuiltins on Session {
   /// BioLang: `row_number(table, {by}?) → Table`
   ///
   /// - `options`: Optional: a record of options, {by}.
-  Object? rowNumber(Object? table, [Object? options]) =>
-      _invoke(this, 'row_number', 1, [table, options]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable rowNumber(Object? table, [Object? options]) =>
+      _table(this, 'row_number', 1, [table, options]);
 
   /// Calls the BioLang builtin `row_sums`.
   ///
@@ -6705,14 +7493,18 @@ extension SessionBuiltins on Session {
   /// BioLang: `rpkm(counts, lengths, total_mapped?) → List`
   ///
   /// - `totalMapped`: Optional.
-  Object? rpkm(Object? counts, Object? lengths, [Object? totalMapped]) =>
-      _invoke(this, 'rpkm', 2, [counts, lengths, totalMapped]);
+  ///
+  /// Returns the BioLang List as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> rpkm(Object? counts, Object? lengths, [Object? totalMapped]) =>
+      _list(this, 'rpkm', 2, [counts, lengths, totalMapped]);
 
   /// n Poisson random draws.
   ///
   /// BioLang: `rpois(n, lambda) → List`
-  Object? rpois(Object? n, Object? lambda) =>
-      _invoke(this, 'rpois', 2, [n, lambda]);
+  ///
+  /// Returns the BioLang List as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> rpois(Object? n, Object? lambda) =>
+      _list(this, 'rpois', 2, [n, lambda]);
 
   /// Calls the BioLang builtin `rsync`.
   ///
@@ -6760,8 +7552,10 @@ extension SessionBuiltins on Session {
   /// BioLang: `s3_list(s3_url, recursive?) → List[{name, size}]`
   ///
   /// - `recursive`: Optional.
-  Object? s3List(Object? s3Url, [Object? recursive]) =>
-      _invoke(this, 's3_list', 1, [s3Url, recursive]);
+  ///
+  /// Returns the BioLang List (List\[{name, size}\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> s3List(Object? s3Url, [Object? recursive]) =>
+      _list(this, 's3_list', 1, [s3Url, recursive]);
 
   /// Calls the BioLang builtin `s3_upload`.
   ///
@@ -6817,16 +7611,20 @@ extension SessionBuiltins on Session {
   /// BioLang: `save_png(svg_or_spec, path, {scale?|dpi?}) -> Str (path)`
   ///
   /// - `options`: Optional: a record of options, {scale?|dpi?}.
-  Object? savePng(Object? svgOrSpec, Object? path, [Object? options]) =>
-      _invoke(this, 'save_png', 2, [svgOrSpec, path, options]);
+  ///
+  /// Returns the BioLang Str (Str (path)) as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String savePng(Object? svgOrSpec, Object? path, [Object? options]) =>
+      _str(this, 'save_png', 2, [svgOrSpec, path, options]);
 
   /// Calls the BioLang builtin `save_svg`.
   ///
   /// BioLang: `save_svg(svg_or_spec, path, {profile: "screen|publication", width_mm?, height_mm?, font?}) -> Str`
   ///
   /// - `options`: Optional: a record of options, {profile: "screen|publication", width_mm?, height_mm?, font?}.
-  Object? saveSvg(Object? svgOrSpec, Object? path, [Object? options]) =>
-      _invoke(this, 'save_svg', 2, [svgOrSpec, path, options]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String saveSvg(Object? svgOrSpec, Object? path, [Object? options]) =>
+      _str(this, 'save_svg', 2, [svgOrSpec, path, options]);
 
   /// Calls the BioLang builtin `sc_anchor_candidates`.
   ///
@@ -6874,13 +7672,15 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `sc_merge_objects`.
   ///
   /// BioLang: `sc_merge_objects(left, right, left_batch, right_batch) → Record`
-  Object? scMergeObjects(
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> scMergeObjects(
     Object? left,
     Object? right,
     Object? leftBatch,
     Object? rightBatch,
   ) =>
-      _invoke(this, 'sc_merge_objects', 4, [
+      _record(this, 'sc_merge_objects', 4, [
         left,
         right,
         leftBatch,
@@ -6930,14 +7730,18 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `sc_subset_cells`.
   ///
   /// BioLang: `sc_subset_cells(object, indices) → Record (synchronized metadata/layers)`
-  Object? scSubsetCells(Object? object, Object? indices) =>
-      _invoke(this, 'sc_subset_cells', 2, [object, indices]);
+  ///
+  /// Returns the BioLang Record (Record (synchronized metadata/layers)) as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> scSubsetCells(Object? object, Object? indices) =>
+      _record(this, 'sc_subset_cells', 2, [object, indices]);
 
   /// Calls the BioLang builtin `sc_subset_genes`.
   ///
   /// BioLang: `sc_subset_genes(object, indices) → Record (invalidates reductions)`
-  Object? scSubsetGenes(Object? object, Object? indices) =>
-      _invoke(this, 'sc_subset_genes', 2, [object, indices]);
+  ///
+  /// Returns the BioLang Record (Record (invalidates reductions)) as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> scSubsetGenes(Object? object, Object? indices) =>
+      _record(this, 'sc_subset_genes', 2, [object, indices]);
 
   /// Calls the BioLang builtin `sc_umap`.
   ///
@@ -6973,8 +7777,10 @@ extension SessionBuiltins on Session {
   /// ```biolang
   /// scatter([1,2,3], [4,5,6])  # → ASCII scatter plot
   /// ```
-  Object? scatter(Object? list1, Object? list2) =>
-      _invoke(this, 'scatter', 2, [list1, list2]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String scatter(Object? list1, Object? list2) =>
+      _str(this, 'scatter', 2, [list1, list2]);
 
   /// Calls the BioLang builtin `scatter_by`.
   ///
@@ -6991,8 +7797,10 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `options`: Optional.
-  Object? scatterplotMatrix(Object? table, [Object? options]) =>
-      _invoke(this, 'scatterplot_matrix', 1, [table, options]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String scatterplotMatrix(Object? table, [Object? options]) =>
+      _str(this, 'scatterplot_matrix', 1, [table, options]);
 
   /// Calls the BioLang builtin `score_matrix`.
   ///
@@ -7010,24 +7818,30 @@ extension SessionBuiltins on Session {
   /// BioLang: `seasonal_components_plot(forecast, options?) → Str`
   ///
   /// - `options`: Optional.
-  Object? seasonalComponentsPlot(Object? forecast, [Object? options]) =>
-      _invoke(this, 'seasonal_components_plot', 1, [forecast, options]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String seasonalComponentsPlot(Object? forecast, [Object? options]) =>
+      _str(this, 'seasonal_components_plot', 1, [forecast, options]);
 
   /// Browser-safe additive forecast with piecewise trend, Fourier seasonality, robust residual intervals, and daily or observation-scaled periods.
   ///
   /// BioLang: `seasonal_forecast(table, {date,value,periods,frequency_days,period_days,...}?) → Record{forecast,components}`
   ///
   /// - `options`: Optional: a record of options, {date,value,periods,frequency_days,period_days,...}.
-  Object? seasonalForecast(Object? table, [Object? options]) =>
-      _invoke(this, 'seasonal_forecast', 1, [table, options]);
+  ///
+  /// Returns the BioLang Record (Record{forecast,components}) as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> seasonalForecast(Object? table, [Object? options]) =>
+      _record(this, 'seasonal_forecast', 1, [table, options]);
 
   /// Calendar-scaled forecast line, observed points, and uncertainty band.
   ///
   /// BioLang: `seasonal_forecast_plot(forecast, options?) → Str`
   ///
   /// - `options`: Optional.
-  Object? seasonalForecastPlot(Object? forecast, [Object? options]) =>
-      _invoke(this, 'seasonal_forecast_plot', 1, [forecast, options]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String seasonalForecastPlot(Object? forecast, [Object? options]) =>
+      _str(this, 'seasonal_forecast_plot', 1, [forecast, options]);
 
   /// Calls the BioLang builtin `secondary_structure`.
   ///
@@ -7040,12 +7854,14 @@ extension SessionBuiltins on Session {
   /// BioLang: `select(table, cols...) → Table`
   ///
   /// - `more`: any number more, as a list.
-  Object? select(
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable select(
     Object? table,
     Object? cols, [
     List<Object?> more = const [],
   ]) =>
-      _invokeRest(this, 'select', [table, cols, ...more]);
+      _table(this, 'select', null, [table, cols, ...more]);
 
   /// Calls the BioLang builtin `select_cols`.
   ///
@@ -7064,13 +7880,17 @@ extension SessionBuiltins on Session {
   /// Rows of the left table whose key appears in the right; no columns are added.
   ///
   /// BioLang: `semi_join(left, right, key) → Table`
-  Object? semiJoin(Object? left, Object? right, Object? key) =>
-      _invoke(this, 'semi_join', 3, [left, right, key]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable semiJoin(Object? left, Object? right, Object? key) =>
+      _table(this, 'semi_join', 3, [left, right, key]);
 
   /// Length of a DNA, RNA or protein sequence. For lists, strings and tables, use len.
   ///
   /// BioLang: `seq_len(seq) → Int`
-  Object? seqLen(Object? seq) => _invoke(this, 'seq_len', 1, [seq]);
+  ///
+  /// Returns the BioLang Int as `int`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  int seqLen(Object? seq) => _int(this, 'seq_len', 1, [seq]);
 
   /// Calls the BioLang builtin `sequence_logo`.
   ///
@@ -7088,20 +7908,26 @@ extension SessionBuiltins on Session {
   /// Give the table a descriptive label, shown by codebook.
   ///
   /// BioLang: `set_dataset_label(table, label) → Table`
-  Object? setDatasetLabel(Object? table, Object? label) =>
-      _invoke(this, 'set_dataset_label', 2, [table, label]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable setDatasetLabel(Object? table, Object? label) =>
+      _table(this, 'set_dataset_label', 2, [table, label]);
 
   /// Mark a column nominal, ordinal or scale, which decides how table1 and describe summarise it.
   ///
   /// BioLang: `set_measure(table, col, measure) → Table`
-  Object? setMeasure(Object? table, Object? col, Object? measure) =>
-      _invoke(this, 'set_measure', 3, [table, col, measure]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable setMeasure(Object? table, Object? col, Object? measure) =>
+      _table(this, 'set_measure', 3, [table, col, measure]);
 
   /// Declare codes that mean missing in a column, such as 99 or -1. Column summaries then leave them out.
   ///
   /// BioLang: `set_missing(table, col, codes) → Table`
-  Object? setMissing(Object? table, Object? col, Object? codes) =>
-      _invoke(this, 'set_missing', 3, [table, col, codes]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable setMissing(Object? table, Object? col, Object? codes) =>
+      _table(this, 'set_missing', 3, [table, col, codes]);
 
   /// Fix the random number generator so that random draws, samples and bootstraps repeat exactly.
   ///
@@ -7111,16 +7937,20 @@ extension SessionBuiltins on Session {
   /// Name the codes of a column, as in {"1": "Male", "2": "Female"}. Summaries and table1 then show the names.
   ///
   /// BioLang: `set_value_labels(table, col, labels) → Table`
-  Object? setValueLabels(Object? table, Object? col, Object? labels) =>
-      _invoke(this, 'set_value_labels', 3, [table, col, labels]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable setValueLabels(Object? table, Object? col, Object? labels) =>
+      _table(this, 'set_value_labels', 3, [table, col, labels]);
 
   /// Label one column, or pass a record of {column: label} in place of col to label several.
   ///
   /// BioLang: `set_var_label(table, col, label?) → Table`
   ///
   /// - `label`: Optional.
-  Object? setVarLabel(Object? table, Object? col, [Object? label]) =>
-      _invoke(this, 'set_var_label', 2, [table, col, label]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable setVarLabel(Object? table, Object? col, [Object? label]) =>
+      _table(this, 'set_var_label', 2, [table, col, label]);
 
   /// Calls the BioLang builtin `sftp_download`.
   ///
@@ -7144,12 +7974,16 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `sha256`.
   ///
   /// BioLang: `sha256(str) → Str (hex)`
-  Object? sha256(Object? str) => _invoke(this, 'sha256', 1, [str]);
+  ///
+  /// Returns the BioLang Str (Str (hex)) as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String sha256(Object? str) => _str(this, 'sha256', 1, [str]);
 
   /// Calls the BioLang builtin `sha512`.
   ///
   /// BioLang: `sha512(str) → Str (hex)`
-  Object? sha512(Object? str) => _invoke(this, 'sha512', 1, [str]);
+  ///
+  /// Returns the BioLang Str (Str (hex)) as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String sha512(Object? str) => _str(this, 'sha512', 1, [str]);
 
   /// shapiro_wilk(x): Shapiro-Wilk test of normality for 3 to 5000 values. A large p-value does not show the data are normal.
   ///
@@ -7188,7 +8022,9 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `sin`.
   ///
   /// BioLang: `sin(radians) → Float`
-  Object? sin(Object? radians) => _invoke(this, 'sin', 1, [radians]);
+  ///
+  /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  double sin(Object? radians) => _float(this, 'sin', 1, [radians]);
 
   /// Calls the BioLang builtin `six_frame_translate`.
   ///
@@ -7207,14 +8043,18 @@ extension SessionBuiltins on Session {
   ///
   /// - `k`: Optional.
   /// - `n`: Optional.
-  Object? sketch(Object? seq, [Object? k, Object? n]) =>
-      _invoke(this, 'sketch', 1, [seq, k, n]);
+  ///
+  /// Returns the BioLang List (List (MinHash sketch)) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> sketch(Object? seq, [Object? k, Object? n]) =>
+      _list(this, 'sketch', 1, [seq, k, n]);
 
   /// Calls the BioLang builtin `sketch_dist`.
   ///
   /// BioLang: `sketch_dist(a, b) → Float (Jaccard distance 0–1)`
-  Object? sketchDist(Object? a, Object? b) =>
-      _invoke(this, 'sketch_dist', 2, [a, b]);
+  ///
+  /// Returns the BioLang Float (Float (Jaccard distance 0–1)) as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  double sketchDist(Object? a, Object? b) =>
+      _float(this, 'sketch_dist', 2, [a, b]);
 
   /// skewness(x, type = 2): sample skewness. Type 2 is the adjusted estimator (SAS, SPSS, Excel); 1 the moment ratio; 3 the default of R's e1071.
   ///
@@ -7270,8 +8110,10 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `cmpFn`: Optional.
-  Object? sort(Object? list, [Object? cmpFn]) =>
-      _invoke(this, 'sort', 1, [list, cmpFn]);
+  ///
+  /// Returns the BioLang List as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> sort(Object? list, [Object? cmpFn]) =>
+      _list(this, 'sort', 1, [list, cmpFn]);
 
   /// A sorted copy of a list, ordered by a key function |x| key, or by a comparison |a, b| that returns a negative number, zero or a positive number.
   ///
@@ -7288,18 +8130,25 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `sparkline`.
   ///
   /// BioLang: `sparkline(data) → Str (ASCII)`
-  Object? sparkline(Object? data) => _invoke(this, 'sparkline', 1, [data]);
+  ///
+  /// Returns the BioLang Str (Str (ASCII)) as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String sparkline(Object? data) => _str(this, 'sparkline', 1, [data]);
 
   /// Calls the BioLang builtin `sparse_col_sums`.
   ///
   /// BioLang: `sparse_col_sums(m) → List[Float]`
-  Object? sparseColSums(Object? m) => _invoke(this, 'sparse_col_sums', 1, [m]);
+  ///
+  /// Returns the BioLang List (List\[Float\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> sparseColSums(Object? m) =>
+      _list(this, 'sparse_col_sums', 1, [m]);
 
   /// Calls the BioLang builtin `sparse_get`.
   ///
   /// BioLang: `sparse_get(m, i, j) → Float`
-  Object? sparseGet(Object? m, Object? i, Object? j) =>
-      _invoke(this, 'sparse_get', 3, [m, i, j]);
+  ///
+  /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  double sparseGet(Object? m, Object? i, Object? j) =>
+      _float(this, 'sparse_get', 3, [m, i, j]);
 
   /// Calls the BioLang builtin `sparse_matrix`.
   ///
@@ -7314,35 +8163,46 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `sparse_row_sums`.
   ///
   /// BioLang: `sparse_row_sums(m) → List[Float]`
-  Object? sparseRowSums(Object? m) => _invoke(this, 'sparse_row_sums', 1, [m]);
+  ///
+  /// Returns the BioLang List (List\[Float\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> sparseRowSums(Object? m) =>
+      _list(this, 'sparse_row_sums', 1, [m]);
 
   /// Geary's C over the same neighbour table as spatial_moransi: below 1 neighbouring spots are alike, above 1 they differ. NaN when the values do not vary.
   ///
   /// BioLang: `spatial_gearysc(expression, edges) → Float`
-  Object? spatialGearysc(Object? expression, Object? edges) =>
-      _invoke(this, 'spatial_gearysc', 2, [expression, edges]);
+  ///
+  /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  double spatialGearysc(Object? expression, Object? edges) =>
+      _float(this, 'spatial_gearysc', 2, [expression, edges]);
 
   /// Calls the BioLang builtin `spatial_moransi`.
   ///
   /// BioLang: `spatial_moransi(expression, edges) → Float`
-  Object? spatialMoransi(Object? expression, Object? edges) =>
-      _invoke(this, 'spatial_moransi', 2, [expression, edges]);
+  ///
+  /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  double spatialMoransi(Object? expression, Object? edges) =>
+      _float(this, 'spatial_moransi', 2, [expression, edges]);
 
   /// Calls the BioLang builtin `spatial_neighbors`.
   ///
   /// BioLang: `spatial_neighbors(coordinates, k?) → List[Record]`
   ///
   /// - `k`: Optional.
-  Object? spatialNeighbors(Object? coordinates, [Object? k]) =>
-      _invoke(this, 'spatial_neighbors', 1, [coordinates, k]);
+  ///
+  /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> spatialNeighbors(Object? coordinates, [Object? k]) =>
+      _list(this, 'spatial_neighbors', 1, [coordinates, k]);
 
   /// Spearman rank correlation with its p-value. Pass {exact: true} for the exact p-value in small samples.
   ///
   /// BioLang: `spearman(x, y, options?) → Record`
   ///
   /// - `options`: Optional.
-  Object? spearman(Object? x, Object? y, [Object? options]) =>
-      _invoke(this, 'spearman', 2, [x, y, options]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> spearman(Object? x, Object? y, [Object? options]) =>
+      _record(this, 'spearman', 2, [x, y, options]);
 
   /// Calls the BioLang builtin `spectrum_convolution`.
   ///
@@ -7368,8 +8228,10 @@ extension SessionBuiltins on Session {
   /// ```biolang
   /// "a,b,c" |> split(",")  # → ["a", "b", "c"]
   /// ```
-  Object? split(Object? str, Object? sep) =>
-      _invoke(this, 'split', 2, [str, sep]);
+  ///
+  /// Returns the BioLang List as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> split(Object? str, Object? sep) =>
+      _list(this, 'split', 2, [str, sep]);
 
   /// Calls the BioLang builtin `sql`.
   ///
@@ -7411,7 +8273,9 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `sqrt`.
   ///
   /// BioLang: `sqrt(n) → Float`
-  Object? sqrt(Object? n) => _invoke(this, 'sqrt', 1, [n]);
+  ///
+  /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  double sqrt(Object? n) => _float(this, 'sqrt', 1, [n]);
 
   /// Calls the BioLang builtin `sra_fastq`.
   ///
@@ -7432,8 +8296,10 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `starts_with`.
   ///
   /// BioLang: `starts_with(str, prefix) → Bool`
-  Object? startsWith(Object? str, Object? prefix) =>
-      _invoke(this, 'starts_with', 2, [str, prefix]);
+  ///
+  /// Returns the BioLang Bool as `bool`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  bool startsWith(Object? str, Object? prefix) =>
+      _bool(this, 'starts_with', 2, [str, prefix]);
 
   /// Bounded Pearson, Spearman, Cramer's V and categorical-numeric effect sizes.
   ///
@@ -7444,8 +8310,10 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `options`: Optional.
-  Object? statsAssociations(Object? table, [Object? options]) =>
-      _invoke(this, 'stats_associations', 1, [table, options]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> statsAssociations(Object? table, [Object? options]) =>
+      _record(this, 'stats_associations', 1, [table, options]);
 
   /// Frequency bars, in SVG or ASCII.
   ///
@@ -7456,8 +8324,10 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `options`: Optional.
-  Object? statsCategoricalPlot(Object? values, [Object? options]) =>
-      _invoke(this, 'stats_categorical_plot', 1, [values, options]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String statsCategoricalPlot(Object? values, [Object? options]) =>
+      _str(this, 'stats_categorical_plot', 1, [values, options]);
 
   /// Counts, proportions, modes, missingness and rare-level clues for a categorical variable.
   ///
@@ -7468,8 +8338,10 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `options`: Optional.
-  Object? statsCategories(Object? values, [Object? options]) =>
-      _invoke(this, 'stats_categories', 1, [values, options]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> statsCategories(Object? values, [Object? options]) =>
+      _record(this, 'stats_categories', 1, [values, options]);
 
   /// Quantify declared non-independence without fitting a model.
   ///
@@ -7480,12 +8352,14 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `options`: Optional.
-  Object? statsClusterDiagnostics(
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> statsClusterDiagnostics(
     Object? values,
     Object? clusters, [
     Object? options,
   ]) =>
-      _invoke(this, 'stats_cluster_diagnostics', 2, [
+      _record(this, 'stats_cluster_diagnostics', 2, [
         values,
         clusters,
         options,
@@ -7500,8 +8374,14 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `options`: Optional.
-  Object? statsCompare(Object? values, Object? groups, [Object? options]) =>
-      _invoke(this, 'stats_compare', 2, [values, groups, options]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> statsCompare(
+    Object? values,
+    Object? groups, [
+    Object? options,
+  ]) =>
+      _record(this, 'stats_compare', 2, [values, groups, options]);
 
   /// Multivariable Cox fit with selectable Breslow or Efron ties, hazard-ratio intervals, baseline hazard and martingale residuals. The Schoenfeld screen is descriptive, not cox.zph.
   ///
@@ -7512,13 +8392,15 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `options`: Optional: a record of options, {ties: "breslow"|"efron", ...}.
-  Object? statsCoxDiagnostics(
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> statsCoxDiagnostics(
     Object? time,
     Object? event,
     Object? predictors, [
     Object? options,
   ]) =>
-      _invoke(this, 'stats_cox_diagnostics', 3, [
+      _record(this, 'stats_cox_diagnostics', 3, [
         time,
         event,
         predictors,
@@ -7534,8 +8416,10 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `options`: Optional.
-  Object? statsDecisionMap([Object? options]) =>
-      _invoke(this, 'stats_decision_map', 0, [options]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> statsDecisionMap([Object? options]) =>
+      _record(this, 'stats_decision_map', 0, [options]);
 
   /// Repeated units, imbalance, and batch or group confounding.
   ///
@@ -7546,8 +8430,10 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `options`: Optional.
-  Object? statsDesignCheck(Object? table, [Object? options]) =>
-      _invoke(this, 'stats_design_check', 1, [table, options]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> statsDesignCheck(Object? table, [Object? options]) =>
+      _record(this, 'stats_design_check', 1, [table, options]);
 
   /// Terminal-safe histogram, with exclusions and review flags stated.
   ///
@@ -7558,8 +8444,10 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `options`: Optional.
-  Object? statsDistributionAscii(Object? values, [Object? options]) =>
-      _invoke(this, 'stats_distribution_ascii', 1, [values, options]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String statsDistributionAscii(Object? values, [Object? options]) =>
+      _str(this, 'stats_distribution_ascii', 1, [values, options]);
 
   /// Scale-sensitive normal, log-normal, Poisson and negative-binomial fit clues.
   ///
@@ -7570,8 +8458,13 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `options`: Optional.
-  Object? statsDistributionClues(Object? values, [Object? options]) =>
-      _invoke(this, 'stats_distribution_clues', 1, [values, options]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> statsDistributionClues(
+    Object? values, [
+    Object? options,
+  ]) =>
+      _record(this, 'stats_distribution_clues', 1, [values, options]);
 
   /// Annotated histogram: observations, mean, median, IQR, SD bands and outlier flags.
   ///
@@ -7582,8 +8475,10 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `options`: Optional.
-  Object? statsDistributionPlot(Object? values, [Object? options]) =>
-      _invoke(this, 'stats_distribution_plot', 1, [values, options]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String statsDistributionPlot(Object? values, [Object? options]) =>
+      _str(this, 'stats_distribution_plot', 1, [values, options]);
 
   /// Render a report as quick, learning or audit text.
   ///
@@ -7594,8 +8489,10 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `detail`: Optional.
-  Object? statsExplain(Object? report, [Object? detail]) =>
-      _invoke(this, 'stats_explain', 1, [report, detail]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String statsExplain(Object? report, [Object? detail]) =>
+      _str(this, 'stats_explain', 1, [report, detail]);
 
   /// Centre, spread, shape, missingness, transformation candidates and review flags for one numeric variable.
   ///
@@ -7606,8 +8503,10 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `options`: Optional.
-  Object? statsExplore(Object? values, [Object? options]) =>
-      _invoke(this, 'stats_explore', 1, [values, options]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> statsExplore(Object? values, [Object? options]) =>
+      _record(this, 'stats_explore', 1, [values, options]);
 
   /// One panel per level of a factor, sharing scales across panels.
   ///
@@ -7618,8 +8517,10 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `options`: Optional.
-  Object? statsFacetPlot(Object? values, Object? facets, [Object? options]) =>
-      _invoke(this, 'stats_facet_plot', 2, [values, facets, options]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String statsFacetPlot(Object? values, Object? facets, [Object? options]) =>
+      _str(this, 'stats_facet_plot', 2, [values, facets, options]);
 
   /// Binomial or Poisson fit with deviance, dispersion, influence and calibration clues. Check \`converged\` before reading anything else.
   ///
@@ -7630,12 +8531,14 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `options`: Optional.
-  Object? statsGlmDiagnostics(
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> statsGlmDiagnostics(
     Object? predictors,
     Object? outcome, [
     Object? options,
   ]) =>
-      _invoke(this, 'stats_glm_diagnostics', 2, [predictors, outcome, options]);
+      _record(this, 'stats_glm_diagnostics', 2, [predictors, outcome, options]);
 
   /// Group observations and robust summaries, in SVG or ASCII.
   ///
@@ -7646,8 +8549,10 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `options`: Optional.
-  Object? statsGroupPlot(Object? values, Object? groups, [Object? options]) =>
-      _invoke(this, 'stats_group_plot', 2, [values, groups, options]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String statsGroupPlot(Object? values, Object? groups, [Object? options]) =>
+      _str(this, 'stats_group_plot', 2, [values, groups, options]);
 
   /// Attach an explicit scientific question and experimental unit to a report.
   ///
@@ -7658,8 +8563,10 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `context`: Optional.
-  Object? statsGuide(Object? report, [Object? context]) =>
-      _invoke(this, 'stats_guide', 1, [report, context]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> statsGuide(Object? report, [Object? context]) =>
+      _record(this, 'stats_guide', 1, [report, context]);
 
   /// Residual-versus-fitted or residual Q-Q display.
   ///
@@ -7670,8 +8577,10 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `options`: Optional.
-  Object? statsLinearDiagnosticPlot(Object? x, Object? y, [Object? options]) =>
-      _invoke(this, 'stats_linear_diagnostic_plot', 2, [x, y, options]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String statsLinearDiagnosticPlot(Object? x, Object? y, [Object? options]) =>
+      _str(this, 'stats_linear_diagnostic_plot', 2, [x, y, options]);
 
   /// Residual form, spread, Q-Q, order and influence clues for a simple linear model.
   ///
@@ -7682,8 +8591,14 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `options`: Optional.
-  Object? statsLinearDiagnostics(Object? x, Object? y, [Object? options]) =>
-      _invoke(this, 'stats_linear_diagnostics', 2, [x, y, options]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> statsLinearDiagnostics(
+    Object? x,
+    Object? y, [
+    Object? options,
+  ]) =>
+      _record(this, 'stats_linear_diagnostics', 2, [x, y, options]);
 
   /// Every mean paired with a compatible spread, so neither is quoted alone.
   ///
@@ -7694,8 +8609,10 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `options`: Optional.
-  Object? statsMeans(Object? values, [Object? options]) =>
-      _invoke(this, 'stats_means', 1, [values, options]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> statsMeans(Object? values, [Object? options]) =>
+      _record(this, 'stats_means', 1, [values, options]);
 
   /// Missingness by row, column, pair and optional group.
   ///
@@ -7706,8 +8623,10 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `options`: Optional.
-  Object? statsMissingness(Object? table, [Object? options]) =>
-      _invoke(this, 'stats_missingness', 1, [table, options]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> statsMissingness(Object? table, [Object? options]) =>
+      _record(this, 'stats_missingness', 1, [table, options]);
 
   /// Missingness map, in SVG or ASCII.
   ///
@@ -7718,8 +8637,10 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `options`: Optional.
-  Object? statsMissingnessPlot(Object? table, [Object? options]) =>
-      _invoke(this, 'stats_missingness_plot', 1, [table, options]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String statsMissingnessPlot(Object? table, [Object? options]) =>
+      _str(this, 'stats_missingness_plot', 1, [table, options]);
 
   /// Categorical encoding, interactions, VIF, influence and deterministic held-out error.
   ///
@@ -7730,12 +8651,14 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `options`: Optional.
-  Object? statsMultipleLinearDiagnostics(
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> statsMultipleLinearDiagnostics(
     Object? predictors,
     Object? outcome, [
     Object? options,
   ]) =>
-      _invoke(this, 'stats_multiple_linear_diagnostics', 2, [
+      _record(this, 'stats_multiple_linear_diagnostics', 2, [
         predictors,
         outcome,
         options,
@@ -7751,8 +8674,10 @@ extension SessionBuiltins on Session {
   ///
   /// - `values`: Optional.
   /// - `options`: Optional.
-  Object? statsNormalDiagram([Object? values, Object? options]) =>
-      _invoke(this, 'stats_normal_diagram', 0, [values, options]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String statsNormalDiagram([Object? values, Object? options]) =>
+      _str(this, 'stats_normal_diagram', 0, [values, options]);
 
   /// Alias of \`normal_qq_plot\`. Normal-distribution Q-Q diagnostic, distinct from the genomic qq_plot().
   ///
@@ -7763,8 +8688,10 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `opts`: Optional.
-  Object? statsNormalQqPlot(Object? values, [Object? opts]) =>
-      _invoke(this, 'stats_normal_qq_plot', 1, [values, opts]);
+  ///
+  /// Returns the BioLang Str (Str (SVG)) as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String statsNormalQqPlot(Object? values, [Object? opts]) =>
+      _str(this, 'stats_normal_qq_plot', 1, [values, opts]);
 
   /// Dense or sparse matrix audit and domain-aware normalisation alternatives.
   ///
@@ -7775,8 +8702,13 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `options`: Optional.
-  Object? statsNormalizationGuide(Object? matrix, [Object? options]) =>
-      _invoke(this, 'stats_normalization_guide', 1, [matrix, options]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> statsNormalizationGuide(
+    Object? matrix, [
+    Object? options,
+  ]) =>
+      _record(this, 'stats_normalization_guide', 1, [matrix, options]);
 
   /// Modality-aware matrix profile that preserves sparse semantics.
   ///
@@ -7787,8 +8719,10 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `options`: Optional.
-  Object? statsOmicsProfile(Object? matrix, [Object? options]) =>
-      _invoke(this, 'stats_omics_profile', 1, [matrix, options]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> statsOmicsProfile(Object? matrix, [Object? options]) =>
+      _record(this, 'stats_omics_profile', 1, [matrix, options]);
 
   /// Compact terminal-safe whole-table summary.
   ///
@@ -7799,8 +8733,10 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `options`: Optional.
-  Object? statsOverviewAscii(Object? table, [Object? options]) =>
-      _invoke(this, 'stats_overview_ascii', 1, [table, options]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String statsOverviewAscii(Object? table, [Object? options]) =>
+      _str(this, 'stats_overview_ascii', 1, [table, options]);
 
   /// Observable data-quality issues and non-applied normalisation alternatives.
   ///
@@ -7811,8 +8747,10 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `options`: Optional.
-  Object? statsPreprocess(Object? values, [Object? options]) =>
-      _invoke(this, 'stats_preprocess', 1, [values, options]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> statsPreprocess(Object? values, [Object? options]) =>
+      _record(this, 'stats_preprocess', 1, [values, options]);
 
   /// Whole-table types, summaries, missingness, duplicates and design clues.
   ///
@@ -7823,8 +8761,10 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `options`: Optional.
-  Object? statsProfile(Object? table, [Object? options]) =>
-      _invoke(this, 'stats_profile', 1, [table, options]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> statsProfile(Object? table, [Object? options]) =>
+      _record(this, 'stats_profile', 1, [table, options]);
 
   /// One random intercept by REML: fixed effects, variance components, ICC and partially pooled intercepts.
   ///
@@ -7835,13 +8775,15 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `options`: Optional.
-  Object? statsRandomInterceptModel(
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> statsRandomInterceptModel(
     Object? predictors,
     Object? outcome,
     Object? clusters, [
     Object? options,
   ]) =>
-      _invoke(this, 'stats_random_intercept_model', 3, [
+      _record(this, 'stats_random_intercept_model', 3, [
         predictors,
         outcome,
         clusters,
@@ -7857,8 +8799,14 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `options`: Optional.
-  Object? statsRelationship(Object? x, Object? y, [Object? options]) =>
-      _invoke(this, 'stats_relationship', 2, [x, y, options]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> statsRelationship(
+    Object? x,
+    Object? y, [
+    Object? options,
+  ]) =>
+      _record(this, 'stats_relationship', 2, [x, y, options]);
 
   /// Scatterplot and fitted line, in SVG or ASCII.
   ///
@@ -7869,8 +8817,10 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `options`: Optional.
-  Object? statsRelationshipPlot(Object? x, Object? y, [Object? options]) =>
-      _invoke(this, 'stats_relationship_plot', 2, [x, y, options]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String statsRelationshipPlot(Object? x, Object? y, [Object? options]) =>
+      _str(this, 'stats_relationship_plot', 2, [x, y, options]);
 
   /// Self-contained HTML or Markdown data-health report with provenance.
   ///
@@ -7881,8 +8831,10 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `options`: Optional.
-  Object? statsReport(Object? table, [Object? options]) =>
-      _invoke(this, 'stats_report', 1, [table, options]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> statsReport(Object? table, [Object? options]) =>
+      _record(this, 'stats_report', 1, [table, options]);
 
   /// Huber regression as an explicit sensitivity check against the ordinary fit.
   ///
@@ -7893,12 +8845,14 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `options`: Optional.
-  Object? statsRobustLinearDiagnostics(
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> statsRobustLinearDiagnostics(
     Object? predictors,
     Object? outcome, [
     Object? options,
   ]) =>
-      _invoke(this, 'stats_robust_linear_diagnostics', 2, [
+      _record(this, 'stats_robust_linear_diagnostics', 2, [
         predictors,
         outcome,
         options,
@@ -7913,8 +8867,10 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `options`: Optional.
-  Object? statsScan(Object? table, [Object? options]) =>
-      _invoke(this, 'stats_scan', 1, [table, options]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> statsScan(Object? table, [Object? options]) =>
+      _record(this, 'stats_scan', 1, [table, options]);
 
   /// Skewness, kurtosis, histogram-peak and normal-Q-Q evidence, with no diagnosis.
   ///
@@ -7925,8 +8881,10 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `options`: Optional.
-  Object? statsShape(Object? values, [Object? options]) =>
-      _invoke(this, 'stats_shape', 1, [values, options]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> statsShape(Object? values, [Object? options]) =>
+      _record(this, 'stats_shape', 1, [values, options]);
 
   /// Autocorrelation, Ljung-Box and trend evidence for ordered observations.
   ///
@@ -7937,8 +8895,13 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `options`: Optional.
-  Object? statsTimeSeriesDiagnostics(Object? values, [Object? options]) =>
-      _invoke(this, 'stats_time_series_diagnostics', 1, [values, options]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> statsTimeSeriesDiagnostics(
+    Object? values, [
+    Object? options,
+  ]) =>
+      _record(this, 'stats_time_series_diagnostics', 1, [values, options]);
 
   /// Before-and-after evidence for a transform, without applying it.
   ///
@@ -7949,12 +8912,14 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `options`: Optional.
-  Object? statsTransformPreview(
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> statsTransformPreview(
     Object? values,
     Object? method, [
     Object? options,
   ]) =>
-      _invoke(this, 'stats_transform_preview', 2, [values, method, options]);
+      _record(this, 'stats_transform_preview', 2, [values, method, options]);
 
   /// Seeded bootstrap interval for a centre, spread, group difference or correlation.
   ///
@@ -7965,8 +8930,10 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `options`: Optional.
-  Object? statsUncertainty(Object? values, [Object? options]) =>
-      _invoke(this, 'stats_uncertainty', 1, [values, options]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> statsUncertainty(Object? values, [Object? options]) =>
+      _record(this, 'stats_uncertainty', 1, [values, options]);
 
   /// Render an exploration report's visual guide as SVG or terminal-safe ASCII.
   ///
@@ -7977,8 +8944,10 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `options`: Optional.
-  Object? statsVisualize(Object? report, [Object? options]) =>
-      _invoke(this, 'stats_visualize', 1, [report, options]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String statsVisualize(Object? report, [Object? options]) =>
+      _str(this, 'stats_visualize', 1, [report, options]);
 
   /// Weighted moments with the weighting scheme and effective sample size disclosed.
   ///
@@ -7989,12 +8958,14 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `options`: Optional.
-  Object? statsWeightedSummary(
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> statsWeightedSummary(
     Object? values,
     Object? weights, [
     Object? options,
   ]) =>
-      _invoke(this, 'stats_weighted_summary', 2, [values, weights, options]);
+      _record(this, 'stats_weighted_summary', 2, [values, weights, options]);
 
   /// Sample standard deviation of a list of numbers (n - 1 in the denominator).
   ///
@@ -8003,35 +8974,47 @@ extension SessionBuiltins on Session {
   /// ```biolang
   /// [2, 4, 4, 4, 5, 5, 7, 9] |> stdev()  # → 2.0
   /// ```
-  Object? stdev(Object? list) => _invoke(this, 'stdev', 1, [list]);
+  ///
+  /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  double stdev(Object? list) => _float(this, 'stdev', 1, [list]);
 
   /// The text form of any value, as println shows it.
   ///
   /// BioLang: `str(value) → Str`
-  Object? str(Object? value) => _invoke(this, 'str', 1, [value]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String str(Object? value) => _str(this, 'str', 1, [value]);
 
   /// Calls the BioLang builtin `str_len`.
   ///
   /// BioLang: `str_len(str) → Int (char count)`
-  Object? strLen(Object? str) => _invoke(this, 'str_len', 1, [str]);
+  ///
+  /// Returns the BioLang Int (Int (char count)) as `int`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  int strLen(Object? str) => _int(this, 'str_len', 1, [str]);
 
   /// Calls the BioLang builtin `str_repeat`.
   ///
   /// BioLang: `str_repeat(str, n) → Str`
-  Object? strRepeat(Object? str, Object? n) =>
-      _invoke(this, 'str_repeat', 2, [str, n]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String strRepeat(Object? str, Object? n) =>
+      _str(this, 'str_repeat', 2, [str, n]);
 
   /// Calls the BioLang builtin `str_replace`.
   ///
   /// BioLang: `str_replace(str, from, to) → Str`
-  Object? strReplace(Object? str, Object? from, Object? to) =>
-      _invoke(this, 'str_replace', 3, [str, from, to]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String strReplace(Object? str, Object? from, Object? to) =>
+      _str(this, 'str_replace', 3, [str, from, to]);
 
   /// Calls the BioLang builtin `stream_batch`.
   ///
   /// BioLang: `stream_batch(stream, n, fn) → List (process in batches)`
-  Object? streamBatch(Object? stream, Object? n, Object? fn) =>
-      _invoke(this, 'stream_batch', 3, [stream, n, fn]);
+  ///
+  /// Returns the BioLang List (List (process in batches)) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> streamBatch(Object? stream, Object? n, Object? fn) =>
+      _list(this, 'stream_batch', 3, [stream, n, fn]);
 
   /// Calls the BioLang builtin `stream_chunks`.
   ///
@@ -8059,8 +9042,10 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `stream_take`.
   ///
   /// BioLang: `stream_take(stream, n) → List (first n items)`
-  Object? streamTake(Object? stream, Object? n) =>
-      _invoke(this, 'stream_take', 2, [stream, n]);
+  ///
+  /// Returns the BioLang List (List (first n items)) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> streamTake(Object? stream, Object? n) =>
+      _list(this, 'stream_take', 2, [stream, n]);
 
   /// Calls the BioLang builtin `string_enrichment`.
   ///
@@ -8104,8 +9089,10 @@ extension SessionBuiltins on Session {
   /// BioLang: `substr(str, start, len?) → Str`
   ///
   /// - `len`: Optional.
-  Object? substr(Object? str, Object? start, [Object? len]) =>
-      _invoke(this, 'substr', 2, [str, start, len]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String substr(Object? str, Object? start, [Object? len]) =>
+      _str(this, 'substr', 2, [str, start, len]);
 
   /// Calls the BioLang builtin `subtract`.
   ///
@@ -8125,13 +9112,17 @@ extension SessionBuiltins on Session {
   /// ```biolang
   /// [1, 2, 3] |> sum()  # → 6
   /// ```
-  Object? sum(Object? list) => _invoke(this, 'sum', 1, [list]);
+  ///
+  /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  double sum(Object? list) => _float(this, 'sum', 1, [list]);
 
   /// Reduce each group made by group_by to one row: the function gets the group's key and its rows and returns a record.
   ///
   /// BioLang: `summarize(grouped, fn) → Table`
-  Object? summarize(Object? grouped, Object? fn) =>
-      _invoke(this, 'summarize', 2, [grouped, fn]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable summarize(Object? grouped, Object? fn) =>
+      _table(this, 'summarize', 2, [grouped, fn]);
 
   /// Calls the BioLang builtin `summary`.
   ///
@@ -8147,20 +9138,28 @@ extension SessionBuiltins on Session {
   /// BioLang: `survey_mean(values, weights, conf_level?) → Record`
   ///
   /// - `confLevel`: Optional.
-  Object? surveyMean(Object? values, Object? weights, [Object? confLevel]) =>
-      _invoke(this, 'survey_mean', 2, [values, weights, confLevel]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> surveyMean(
+    Object? values,
+    Object? weights, [
+    Object? confLevel,
+  ]) =>
+      _record(this, 'survey_mean', 2, [values, weights, confLevel]);
 
   /// Weighted proportion of 0/1 indicators with a design-based standard error. Weights only: strata and clusters are not taken into account.
   ///
   /// BioLang: `survey_prop(indicators, weights, conf_level?) → Record`
   ///
   /// - `confLevel`: Optional.
-  Object? surveyProp(
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> surveyProp(
     Object? indicators,
     Object? weights, [
     Object? confLevel,
   ]) =>
-      _invoke(this, 'survey_prop', 2, [indicators, weights, confLevel]);
+      _record(this, 'survey_prop', 2, [indicators, weights, confLevel]);
 
   /// Calls the BioLang builtin `svd`.
   ///
@@ -8186,45 +9185,63 @@ extension SessionBuiltins on Session {
   /// ```biolang
   /// table([{a: 1, b: 2}, {a: 3, b: 4}])  # → Table
   /// ```
-  Object? table(Object? records) => _invoke(this, 'table', 1, [records]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable table(Object? records) => _table(this, 'table', 1, [records]);
 
   /// Baseline characteristics by group: mean (SD) for numeric columns, n (%) for categories, with a test p-value per variable.
   ///
   /// BioLang: `table1(table, group_col, vars?) → Table`
   ///
   /// - `vars`: Optional.
-  Object? table1(Object? table, Object? groupCol, [Object? vars]) =>
-      _invoke(this, 'table1', 2, [table, groupCol, vars]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable table1(Object? table, Object? groupCol, [Object? vars]) =>
+      _table(this, 'table1', 2, [table, groupCol, vars]);
 
   /// Calls the BioLang builtin `table_cast`.
   ///
   /// BioLang: `table_cast(table, col, type) → Table (coerce column)`
-  Object? tableCast(Object? table, Object? col, Object? typeArg) =>
-      _invoke(this, 'table_cast', 3, [table, col, typeArg]);
+  ///
+  /// Returns the BioLang Table (Table (coerce column)) as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable tableCast(Object? table, Object? col, Object? typeArg) =>
+      _table(this, 'table_cast', 3, [table, col, typeArg]);
 
   /// Calls the BioLang builtin `table_col_types`.
   ///
   /// BioLang: `table_col_types(table) → Record{col → type_str}`
-  Object? tableColTypes(Object? table) =>
-      _invoke(this, 'table_col_types', 1, [table]);
+  ///
+  /// Returns the BioLang Record (Record{col → type_str}) as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> tableColTypes(Object? table) =>
+      _record(this, 'table_col_types', 1, [table]);
 
   /// Calls the BioLang builtin `table_schema`.
   ///
   /// BioLang: `table_schema(table) → Record{columns, types, nrow, ncol}`
-  Object? tableSchema(Object? table) =>
-      _invoke(this, 'table_schema', 1, [table]);
+  ///
+  /// Returns the BioLang Record (Record{columns, types, nrow, ncol}) as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> tableSchema(Object? table) =>
+      _record(this, 'table_schema', 1, [table]);
 
   /// Calls the BioLang builtin `table_set_col_type`.
   ///
   /// BioLang: `table_set_col_type(table, col, type) → Record{table, schema}`
-  Object? tableSetColType(Object? table, Object? col, Object? typeArg) =>
-      _invoke(this, 'table_set_col_type', 3, [table, col, typeArg]);
+  ///
+  /// Returns the BioLang Record (Record{table, schema}) as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> tableSetColType(
+    Object? table,
+    Object? col,
+    Object? typeArg,
+  ) =>
+      _record(this, 'table_set_col_type', 3, [table, col, typeArg]);
 
   /// Calls the BioLang builtin `table_validate`.
   ///
   /// BioLang: `table_validate(schema_record) → Record{valid, errors}`
-  Object? tableValidate(Object? schemaRecord) =>
-      _invoke(this, 'table_validate', 1, [schemaRecord]);
+  ///
+  /// Returns the BioLang Record (Record{valid, errors}) as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> tableValidate(Object? schemaRecord) =>
+      _record(this, 'table_validate', 1, [schemaRecord]);
 
   /// Calls the BioLang builtin `tad_boundaries`.
   ///
@@ -8263,7 +9280,9 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `tan`.
   ///
   /// BioLang: `tan(radians) → Float`
-  Object? tan(Object? radians) => _invoke(this, 'tan', 1, [radians]);
+  ///
+  /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  double tan(Object? radians) => _float(this, 'tan', 1, [radians]);
 
   /// Call a function on a value for its effect, such as printing it partway through a pipeline, and pass the value on unchanged.
   ///
@@ -8303,12 +9322,16 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `temp_dir`.
   ///
   /// BioLang: `temp_dir() → Str (path)`
-  Object? tempDir() => _invoke(this, 'temp_dir', 0, []);
+  ///
+  /// Returns the BioLang Str (Str (path)) as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String tempDir() => _str(this, 'temp_dir', 0, []);
 
   /// Calls the BioLang builtin `temp_file`.
   ///
   /// BioLang: `temp_file() → Str (path)`
-  Object? tempFile() => _invoke(this, 'temp_file', 0, []);
+  ///
+  /// Returns the BioLang Str (Str (path)) as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String tempFile() => _str(this, 'temp_file', 0, []);
 
   /// Calls the BioLang builtin `tile_genome`.
   ///
@@ -8326,12 +9349,16 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `timestamp`.
   ///
   /// BioLang: `timestamp() → Int (Unix epoch seconds)`
-  Object? timestamp() => _invoke(this, 'timestamp', 0, []);
+  ///
+  /// Returns the BioLang Int (Int (Unix epoch seconds)) as `int`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  int timestamp() => _int(this, 'timestamp', 0, []);
 
   /// Calls the BioLang builtin `timestamp_ms`.
   ///
   /// BioLang: `timestamp_ms() → Int (Unix epoch ms)`
-  Object? timestampMs() => _invoke(this, 'timestamp_ms', 0, []);
+  ///
+  /// Returns the BioLang Int (Int (Unix epoch ms)) as `int`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  int timestampMs() => _int(this, 'timestamp_ms', 0, []);
 
   /// Calls the BioLang builtin `titv_ratio`.
   ///
@@ -8366,12 +9393,17 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `to_newick`.
   ///
   /// BioLang: `to_newick(tree) → Str (Newick text of a neighbor_joining tree)`
-  Object? toNewick(Object? tree) => _invoke(this, 'to_newick', 1, [tree]);
+  ///
+  /// Returns the BioLang Str (Str (Newick text of a neighbor_joining tree)) as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String toNewick(Object? tree) => _str(this, 'to_newick', 1, [tree]);
 
   /// The rows as a list of records, one per row.
   ///
   /// BioLang: `to_records(table) → List`
-  Object? toRecords(Object? table) => _invoke(this, 'to_records', 1, [table]);
+  ///
+  /// Returns the BioLang List as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> toRecords(Object? table) =>
+      _list(this, 'to_records', 1, [table]);
 
   /// Calls the BioLang builtin `to_sparse`.
   ///
@@ -8386,13 +9418,16 @@ extension SessionBuiltins on Session {
   /// Alias of \`str\`. The text form of any value, as println shows it.
   ///
   /// BioLang: `to_string(value) → Str`
-  Object? toStringBuiltin(Object? value) =>
-      _invoke(this, 'to_string', 1, [value]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String toStringBuiltin(Object? value) => _str(this, 'to_string', 1, [value]);
 
   /// Alias of \`table\`. Make a table from a list of records, or from a record of columns. Columns keep the order they were written in.
   ///
   /// BioLang: `to_table(records) → Table`
-  Object? toTable(Object? records) => _invoke(this, 'to_table', 1, [records]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable toTable(Object? records) => _table(this, 'to_table', 1, [records]);
 
   /// Calls the BioLang builtin `tool`.
   ///
@@ -8415,15 +9450,19 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `tool_list`.
   ///
   /// BioLang: `tool_list() → List[Str]`
-  Object? toolList() => _invoke(this, 'tool_list', 0, []);
+  ///
+  /// Returns the BioLang List (List\[Str\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> toolList() => _list(this, 'tool_list', 0, []);
 
   /// Calls the BioLang builtin `tool_popular`.
   ///
   /// BioLang: `tool_popular(limit?) → List (sorted by Quay popularity)`
   ///
   /// - `limit`: Optional.
-  Object? toolPopular([Object? limit]) =>
-      _invoke(this, 'tool_popular', 0, [limit]);
+  ///
+  /// Returns the BioLang List (List (sorted by Quay popularity)) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> toolPopular([Object? limit]) =>
+      _list(this, 'tool_popular', 0, [limit]);
 
   /// Calls the BioLang builtin `tool_pull`.
   ///
@@ -8438,8 +9477,10 @@ extension SessionBuiltins on Session {
   /// BioLang: `tool_search(query, opts?) → List[{name, pulls, versions, ...}]`
   ///
   /// - `opts`: Optional.
-  Object? toolSearch(Object? query, [Object? opts]) =>
-      _invoke(this, 'tool_search', 1, [query, opts]);
+  ///
+  /// Returns the BioLang List (List\[{name, pulls, versions, ...}\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> toolSearch(Object? query, [Object? opts]) =>
+      _list(this, 'tool_search', 1, [query, opts]);
 
   /// Calls the BioLang builtin `top_loci`.
   ///
@@ -8458,8 +9499,10 @@ extension SessionBuiltins on Session {
   /// Transcripts per million from read counts and gene lengths in bases.
   ///
   /// BioLang: `tpm(counts, lengths) → List`
-  Object? tpm(Object? counts, Object? lengths) =>
-      _invoke(this, 'tpm', 2, [counts, lengths]);
+  ///
+  /// Returns the BioLang List as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> tpm(Object? counts, Object? lengths) =>
+      _list(this, 'tpm', 2, [counts, lengths]);
 
   /// Calls the BioLang builtin `tpm_matrix`.
   ///
@@ -8479,7 +9522,9 @@ extension SessionBuiltins on Session {
   /// ```biolang
   /// dna"ATCG" |> transcribe()  # → RNA(AUCG)
   /// ```
-  Object? transcribe(Object? dna) => _invoke(this, 'transcribe', 1, [dna]);
+  ///
+  /// Returns the BioLang RNA as `Rna`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Rna transcribe(Object? dna) => _rna(this, 'transcribe', 1, [dna]);
 
   /// Translate a DNA or RNA coding sequence to protein, three bases per amino acid.
   ///
@@ -8490,8 +9535,10 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `rnaOrDna`: Required: rna|dna.
-  Object? translate(Object? rnaOrDna) =>
-      _invoke(this, 'translate', 1, [rnaOrDna]);
+  ///
+  /// Returns the BioLang Protein as `Protein`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Protein translate(Object? rnaOrDna) =>
+      _protein(this, 'translate', 1, [rnaOrDna]);
 
   /// Calls the BioLang builtin `transpose`.
   ///
@@ -8512,7 +9559,9 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `trim`.
   ///
   /// BioLang: `trim(str) → Str`
-  Object? trim(Object? str) => _invoke(this, 'trim', 1, [str]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String trim(Object? str) => _str(this, 'trim', 1, [str]);
 
   /// Calls the BioLang builtin `trim_adapters`.
   ///
@@ -8523,7 +9572,9 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `trim_left`.
   ///
   /// BioLang: `trim_left(str) → Str`
-  Object? trimLeft(Object? str) => _invoke(this, 'trim_left', 1, [str]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String trimLeft(Object? str) => _str(this, 'trim_left', 1, [str]);
 
   /// Calls the BioLang builtin `trim_quality`.
   ///
@@ -8544,7 +9595,9 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `trim_right`.
   ///
   /// BioLang: `trim_right(str) → Str`
-  Object? trimRight(Object? str) => _invoke(this, 'trim_right', 1, [str]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String trimRight(Object? str) => _str(this, 'trim_right', 1, [str]);
 
   /// trimmed_mean(x, trim): mean after dropping the fraction trim (0 to 0.5) from each end.
   ///
@@ -8585,7 +9638,9 @@ extension SessionBuiltins on Session {
   /// Alias of \`read_tsv\`. Read a tab-separated file into a table, taking column names from the first row.
   ///
   /// BioLang: `tsv(path) → Table`
-  Object? tsv(Object? path) => _invoke(this, 'tsv', 1, [path]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable tsv(Object? path) => _table(this, 'tsv', 1, [path]);
 
   /// Two-sample t test. Welch's test by default, as in R; pass {variance: "pooled"} for the Student test. Returns method, interval, and effect size.
   ///
@@ -8596,8 +9651,10 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `arg3`: Optional.
-  Object? ttest(Object? list1, Object? list2, [Object? arg3]) =>
-      _invoke(this, 'ttest', 2, [list1, list2, arg3]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> ttest(Object? list1, Object? list2, [Object? arg3]) =>
+      _record(this, 'ttest', 2, [list1, list2, arg3]);
 
   /// Calls the BioLang builtin `ttest_one`.
   ///
@@ -8608,8 +9665,10 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `arg3`: Optional.
-  Object? ttestOne(Object? list, Object? mu, [Object? arg3]) =>
-      _invoke(this, 'ttest_one', 2, [list, mu, arg3]);
+  ///
+  /// Returns the BioLang Record (Record{statistic,p_value,df}) as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> ttestOne(Object? list, Object? mu, [Object? arg3]) =>
+      _record(this, 'ttest_one', 2, [list, mu, arg3]);
 
   /// Calls the BioLang builtin `ttest_paired`.
   ///
@@ -8620,8 +9679,14 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `arg3`: Optional.
-  Object? ttestPaired(Object? list1, Object? list2, [Object? arg3]) =>
-      _invoke(this, 'ttest_paired', 2, [list1, list2, arg3]);
+  ///
+  /// Returns the BioLang Record (Record{statistic,p_value,df,mean_diff}) as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> ttestPaired(
+    Object? list1,
+    Object? list2, [
+    Object? arg3,
+  ]) =>
+      _record(this, 'ttest_paired', 2, [list1, list2, arg3]);
 
   /// Tukey-Kramer all-pairs comparison using the studentized-range distribution and simultaneous family-wise confidence intervals.
   ///
@@ -8632,8 +9697,10 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `options`: Optional.
-  Object? tukeyHsd(Object? groups, [Object? options]) =>
-      _invoke(this, 'tukey_hsd', 1, [groups, options]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> tukeyHsd(Object? groups, [Object? options]) =>
+      _record(this, 'tukey_hsd', 1, [groups, options]);
 
   /// Calls the BioLang builtin `tumor_purity`.
   ///
@@ -8643,12 +9710,16 @@ extension SessionBuiltins on Session {
   /// The name of a value's type as a string, such as "Int", "Str", "DNA" or "Table".
   ///
   /// BioLang: `type(value) → Str`
-  Object? type(Object? value) => _invoke(this, 'type', 1, [value]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String type(Object? value) => _str(this, 'type', 1, [value]);
 
   /// Alias of \`type\`. The name of a value's type as a string, such as "Int", "Str", "DNA" or "Table".
   ///
   /// BioLang: `typeof(value) → Str`
-  Object? typeof(Object? value) => _invoke(this, 'typeof', 1, [value]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String typeof(Object? value) => _str(this, 'typeof', 1, [value]);
 
   /// Calls the BioLang builtin `ucsc_genomes`.
   ///
@@ -8700,8 +9771,10 @@ extension SessionBuiltins on Session {
   /// ```biolang
   /// uniprot_entry("P04637")  # → protein entry
   /// ```
-  Object? uniprotEntry(Object? accession) =>
-      _invoke(this, 'uniprot_entry', 1, [accession]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> uniprotEntry(Object? accession) =>
+      _record(this, 'uniprot_entry', 1, [accession]);
 
   /// Calls the BioLang builtin `uniprot_fasta`.
   ///
@@ -8735,7 +9808,9 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `uniq_count`.
   ///
   /// BioLang: `uniq_count(list) → List[{value, count}]`
-  Object? uniqCount(Object? list) => _invoke(this, 'uniq_count', 1, [list]);
+  ///
+  /// Returns the BioLang List (List\[{value, count}\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> uniqCount(Object? list) => _list(this, 'uniq_count', 1, [list]);
 
   /// A copy of a list without repeated elements, keeping the first of each in order.
   ///
@@ -8744,13 +9819,17 @@ extension SessionBuiltins on Session {
   /// ```biolang
   /// [1,1,2,2,3] |> unique()  # → [1, 2, 3]
   /// ```
-  Object? unique(Object? list) => _invoke(this, 'unique', 1, [list]);
+  ///
+  /// Returns the BioLang List as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> unique(Object? list) => _list(this, 'unique', 1, [list]);
 
   /// Give each item of a list-valued column a row of its own. A row whose list is empty is kept, with nil.
   ///
   /// BioLang: `unnest(table, list_col) → Table`
-  Object? unnest(Object? table, Object? listCol) =>
-      _invoke(this, 'unnest', 2, [table, listCol]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable unnest(Object? table, Object? listCol) =>
+      _table(this, 'unnest', 2, [table, listCol]);
 
   /// Calls the BioLang builtin `unzip`.
   ///
@@ -8777,7 +9856,9 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `upper`.
   ///
   /// BioLang: `upper(str) → Str`
-  Object? upper(Object? str) => _invoke(this, 'upper', 1, [str]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String upper(Object? str) => _str(this, 'upper', 1, [str]);
 
   /// Calls the BioLang builtin `upset`.
   ///
@@ -8817,24 +9898,30 @@ extension SessionBuiltins on Session {
   /// How often each value of a column occurs, most frequent first.
   ///
   /// BioLang: `value_counts(table, col) → Table`
-  Object? valueCounts(Object? table, Object? col) =>
-      _invoke(this, 'value_counts', 2, [table, col]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable valueCounts(Object? table, Object? col) =>
+      _table(this, 'value_counts', 2, [table, col]);
 
   /// Calls the BioLang builtin `values`.
   ///
   /// BioLang: `values(map|record) → List`
   ///
   /// - `mapOrRecord`: Required: map|record.
-  Object? values(Object? mapOrRecord) =>
-      _invoke(this, 'values', 1, [mapOrRecord]);
+  ///
+  /// Returns the BioLang List as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> values(Object? mapOrRecord) =>
+      _list(this, 'values', 1, [mapOrRecord]);
 
   /// Calls the BioLang builtin `variable_feature_plot`.
   ///
   /// BioLang: `variable_feature_plot(matrix, opts?) → Str (SVG)`
   ///
   /// - `opts`: Optional.
-  Object? variableFeaturePlot(Object? matrix, [Object? opts]) =>
-      _invoke(this, 'variable_feature_plot', 1, [matrix, opts]);
+  ///
+  /// Returns the BioLang Str (Str (SVG)) as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String variableFeaturePlot(Object? matrix, [Object? opts]) =>
+      _str(this, 'variable_feature_plot', 1, [matrix, opts]);
 
   /// Calls the BioLang builtin `variance`.
   ///
@@ -8843,7 +9930,9 @@ extension SessionBuiltins on Session {
   /// ```biolang
   /// variance([2.0, 4.0, 4.0, 6.0])  # → 2.6667 (sample, n-1)
   /// ```
-  Object? variance(Object? list) => _invoke(this, 'variance', 1, [list]);
+  ///
+  /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  double variance(Object? list) => _float(this, 'variance', 1, [list]);
 
   /// Calls the BioLang builtin `variant`.
   ///
@@ -8866,8 +9955,10 @@ extension SessionBuiltins on Session {
   /// BioLang: `variant_summary(variants, group_field?) → Table`
   ///
   /// - `groupField`: Optional.
-  Object? variantSummary(Object? variants, [Object? groupField]) =>
-      _invoke(this, 'variant_summary', 1, [variants, groupField]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable variantSummary(Object? variants, [Object? groupField]) =>
+      _table(this, 'variant_summary', 1, [variants, groupField]);
 
   /// Calls the BioLang builtin `variant_type`.
   ///
@@ -8888,8 +9979,10 @@ extension SessionBuiltins on Session {
   ///
   /// - `expr`: Optional.
   /// - `arg3`: Optional.
-  Object? vcfFilter(Object? path, [Object? expr, Object? arg3]) =>
-      _invoke(this, 'vcf_filter', 1, [path, expr, arg3]);
+  ///
+  /// Returns the BioLang Table (Table (e.g. "QUAL \> 30 && DP \> 10")) as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable vcfFilter(Object? path, [Object? expr, Object? arg3]) =>
+      _table(this, 'vcf_filter', 1, [path, expr, arg3]);
 
   /// Calls the BioLang builtin `vcf_parse`.
   ///
@@ -8987,7 +10080,9 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `weekday`.
   ///
   /// BioLang: `weekday(date_str) → Str`
-  Object? weekday(Object? dateStr) => _invoke(this, 'weekday', 1, [dateStr]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String weekday(Object? dateStr) => _str(this, 'weekday', 1, [dateStr]);
 
   /// Calls the BioLang builtin `where`.
   ///
@@ -9004,8 +10099,10 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `arg3`: Optional.
-  Object? wilcoxon(Object? list1, Object? list2, [Object? arg3]) =>
-      _invoke(this, 'wilcoxon', 2, [list1, list2, arg3]);
+  ///
+  /// Returns the BioLang Record (Record{u_statistic,p_value,effect_size}) as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> wilcoxon(Object? list1, Object? list2, [Object? arg3]) =>
+      _record(this, 'wilcoxon', 2, [list1, list2, arg3]);
 
   /// Paired Wilcoxon signed-rank test on a-b differences. Default: tie-corrected normal approximation; options select method: "exact" or continuity: true.
   ///
@@ -9016,8 +10113,14 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `options`: Optional.
-  Object? wilcoxonPaired(Object? before, Object? after, [Object? options]) =>
-      _invoke(this, 'wilcoxon_paired', 2, [before, after, options]);
+  ///
+  /// Returns the BioLang Record (Record{v_statistic,p_value,effect_size}) as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> wilcoxonPaired(
+    Object? before,
+    Object? after, [
+    Object? options,
+  ]) =>
+      _record(this, 'wilcoxon_paired', 2, [before, after, options]);
 
   /// Calls the BioLang builtin `window`.
   ///
@@ -9042,14 +10145,18 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `with_provenance`.
   ///
   /// BioLang: `with_provenance(value, meta) → Record{__value, __provenance}`
-  Object? withProvenance(Object? value, Object? meta) =>
-      _invoke(this, 'with_provenance', 2, [value, meta]);
+  ///
+  /// Returns the BioLang Record (Record{__value, __provenance}) as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> withProvenance(Object? value, Object? meta) =>
+      _record(this, 'with_provenance', 2, [value, meta]);
 
   /// Calls the BioLang builtin `wnn_graph`.
   ///
   /// BioLang: `wnn_graph(matrix_a, matrix_b, k) → Table`
-  Object? wnnGraph(Object? matrixA, Object? matrixB, Object? k) =>
-      _invoke(this, 'wnn_graph', 3, [matrixA, matrixB, k]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable wnnGraph(Object? matrixA, Object? matrixB, Object? k) =>
+      _table(this, 'wnn_graph', 3, [matrixA, matrixB, k]);
 
   /// Calls the BioLang builtin `write_anndata`.
   ///
@@ -9062,8 +10169,10 @@ extension SessionBuiltins on Session {
   /// BioLang: `write_bed(records|table, path) → Int (count)`
   ///
   /// - `recordsOrTable`: Required: records|table.
-  Object? writeBed(Object? recordsOrTable, Object? path) =>
-      _invoke(this, 'write_bed', 2, [recordsOrTable, path]);
+  ///
+  /// Returns the BioLang Int (Int (count)) as `int`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  int writeBed(Object? recordsOrTable, Object? path) =>
+      _int(this, 'write_bed', 2, [recordsOrTable, path]);
 
   /// Calls the BioLang builtin `write_bedgraph`.
   ///
@@ -9084,26 +10193,34 @@ extension SessionBuiltins on Session {
   /// BioLang: `write_excel(table_or_sheets, path, options?) → Str`
   ///
   /// - `options`: Optional.
-  Object? writeExcel(Object? tableOrSheets, Object? path, [Object? options]) =>
-      _invoke(this, 'write_excel', 2, [tableOrSheets, path, options]);
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String writeExcel(Object? tableOrSheets, Object? path, [Object? options]) =>
+      _str(this, 'write_excel', 2, [tableOrSheets, path, options]);
 
   /// Calls the BioLang builtin `write_fasta`.
   ///
   /// BioLang: `write_fasta(records, path) → Int (count)`
-  Object? writeFasta(Object? records, Object? path) =>
-      _invoke(this, 'write_fasta', 2, [records, path]);
+  ///
+  /// Returns the BioLang Int (Int (count)) as `int`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  int writeFasta(Object? records, Object? path) =>
+      _int(this, 'write_fasta', 2, [records, path]);
 
   /// Calls the BioLang builtin `write_fastq`.
   ///
   /// BioLang: `write_fastq(records, path) → Int (count)`
-  Object? writeFastq(Object? records, Object? path) =>
-      _invoke(this, 'write_fastq', 2, [records, path]);
+  ///
+  /// Returns the BioLang Int (Int (count)) as `int`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  int writeFastq(Object? records, Object? path) =>
+      _int(this, 'write_fastq', 2, [records, path]);
 
   /// Calls the BioLang builtin `write_gff`.
   ///
   /// BioLang: `write_gff(records, path) → Int (count)`
-  Object? writeGff(Object? records, Object? path) =>
-      _invoke(this, 'write_gff', 2, [records, path]);
+  ///
+  /// Returns the BioLang Int (Int (count)) as `int`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  int writeGff(Object? records, Object? path) =>
+      _int(this, 'write_gff', 2, [records, path]);
 
   /// Calls the BioLang builtin `write_html`.
   ///
@@ -9152,18 +10269,25 @@ extension SessionBuiltins on Session {
   /// Calls the BioLang builtin `write_vcf`.
   ///
   /// BioLang: `write_vcf(records, path) → Int (count)`
-  Object? writeVcf(Object? records, Object? path) =>
-      _invoke(this, 'write_vcf', 2, [records, path]);
+  ///
+  /// Returns the BioLang Int (Int (count)) as `int`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  int writeVcf(Object? records, Object? path) =>
+      _int(this, 'write_vcf', 2, [records, path]);
 
   /// The names of the datasets in a SAS transport (.xpt) file.
   ///
   /// BioLang: `xpt_members(path) → List[Str]`
-  Object? xptMembers(Object? path) => _invoke(this, 'xpt_members', 1, [path]);
+  ///
+  /// Returns the BioLang List (List\[Str\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> xptMembers(Object? path) =>
+      _list(this, 'xpt_members', 1, [path]);
 
   /// Calls the BioLang builtin `year`.
   ///
   /// BioLang: `year(date_str) → Int`
-  Object? year(Object? dateStr) => _invoke(this, 'year', 1, [dateStr]);
+  ///
+  /// Returns the BioLang Int as `int`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  int year(Object? dateStr) => _int(this, 'year', 1, [dateStr]);
 
   /// Calls the BioLang builtin `zeros`.
   ///

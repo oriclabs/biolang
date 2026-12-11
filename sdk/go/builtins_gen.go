@@ -12,6 +12,11 @@
 // Required parameters come first. Go has no optional parameters, so the
 // optional ones, and the rest of an unbounded builtin, are a final ...any,
 // in the signature's order.
+// Returns: where the builtin's metadata and signature agree on one type, the
+// method returns it (float64, int64, bool, string, DNA, RNA, Protein, []any,
+// Table, map[string]any), and a value of another type is an *Error of kind
+// ReturnTypeError; an Int is widened to a float64. Otherwise it returns any,
+// as Call does.
 
 package biolang
 
@@ -25,15 +30,19 @@ func (s *Session) Abs(n any) (any, error) {
 // AbsPath calls the BioLang builtin abs_path.
 //
 //	abs_path(path) → Str
-func (s *Session) AbsPath(path any) (any, error) {
-	return s.Call("abs_path", path)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) AbsPath(path any) (string, error) {
+	return asStr("abs_path")(s.Call("abs_path", path))
 }
 
 // Acos calls the BioLang builtin acos.
 //
 //	acos(x) → Float
-func (s *Session) Acos(x any) (any, error) {
-	return s.Call("acos", x)
+//
+// Returns the BioLang Float as float64; an Int result is widened. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Acos(x any) (float64, error) {
+	return asFloat("acos")(s.Call("acos", x))
 }
 
 // AddChr calls the BioLang builtin add_chr.
@@ -75,8 +84,10 @@ func (s *Session) AgeGroup(age any, lowerBounds any, labels ...any) (any, error)
 //	age_standardize(cases, pop, std_pop, multiplier?, conf_level?) → Record
 //
 // optional is up to 2 more arguments, in this order: multiplier, confLevel.
-func (s *Session) AgeStandardize(cases any, pop any, stdPop any, optional ...any) (any, error) {
-	return s.Call("age_standardize", append([]any{cases, pop, stdPop}, optional...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) AgeStandardize(cases any, pop any, stdPop any, optional ...any) (map[string]any, error) {
+	return asRecord("age_standardize")(s.Call("age_standardize", append([]any{cases, pop, stdPop}, optional...)...))
 }
 
 // Aic calls the BioLang builtin aic. aic(log_likelihood, k): Akaike information criterion, 2k - 2 log-likelihood. Lower is better among models of the same data.
@@ -95,8 +106,10 @@ func (s *Session) Aic(logLikelihood any, k any) (any, error) {
 //	align(dna"ATCG", dna"ATGG")  # → alignment record
 //
 // optional is up to 6 more arguments, in this order: mode, match, mismatch, gap, arg7, arg8.
-func (s *Session) Align(seq1 any, seq2 any, optional ...any) (any, error) {
-	return s.Call("align", append([]any{seq1, seq2}, optional...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Align(seq1 any, seq2 any, optional ...any) (map[string]any, error) {
+	return asRecord("align")(s.Call("align", append([]any{seq1, seq2}, optional...)...))
 }
 
 // AlignedRead calls the BioLang builtin aligned_read.
@@ -118,8 +131,10 @@ func (s *Session) AlignmentView(arg1 any, arg2 ...any) (any, error) {
 // All calls the BioLang builtin all.
 //
 //	all(list, fn) → Bool
-func (s *Session) All(list any, fn any) (any, error) {
-	return s.Call("all", list, fn)
+//
+// Returns the BioLang Bool as bool. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) All(list any, fn any) (bool, error) {
+	return asBool("all")(s.Call("all", list, fn))
 }
 
 // AlleleFreq calls the BioLang builtin allele_freq.
@@ -186,8 +201,10 @@ func (s *Session) AnnotatePeaks(arg1 any, arg2 any) (any, error) {
 //	anova(groups, {variance: "welch"})  # → method, F, p, df, eta², omega²
 //
 // options is optional: pass one value or none.
-func (s *Session) Anova(groups any, options ...any) (any, error) {
-	return s.Call("anova", append([]any{groups}, options...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Anova(groups any, options ...any) (map[string]any, error) {
+	return asRecord("anova")(s.Call("anova", append([]any{groups}, options...)...))
 }
 
 // AnovaRm calls the BioLang builtin anova_rm. anova_rm(matrix): one-way repeated-measures ANOVA. Rows are subjects, columns conditions. Reports Mauchly's test and the Greenhouse-Geisser and Huynh-Feldt corrected p-values to use when sphericity fails.
@@ -209,15 +226,19 @@ func (s *Session) AnovaTwoWay(y any, a any, b any, options ...any) (any, error) 
 // AntiJoin calls the BioLang builtin anti_join. Rows of the left table whose key does not appear in the right.
 //
 //	anti_join(left, right, key) → Table
-func (s *Session) AntiJoin(left any, right any, key any) (any, error) {
-	return s.Call("anti_join", left, right, key)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) AntiJoin(left any, right any, key any) (Table, error) {
+	return asTable("anti_join")(s.Call("anti_join", left, right, key))
 }
 
 // Any calls the BioLang builtin any.
 //
 //	any(list, fn) → Bool
-func (s *Session) Any(list any, fn any) (any, error) {
-	return s.Call("any", list, fn)
+//
+// Returns the BioLang Bool as bool. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Any(list any, fn any) (bool, error) {
+	return asBool("any")(s.Call("any", list, fn))
 }
 
 // ApiEndpoints calls the BioLang builtin api_endpoints.
@@ -237,22 +258,28 @@ func (s *Session) AppendText(path any, text any) (any, error) {
 // ApplyMissing calls the BioLang builtin apply_missing. Replace every declared missing code with nil.
 //
 //	apply_missing(table) → Table
-func (s *Session) ApplyMissing(table any) (any, error) {
-	return s.Call("apply_missing", table)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ApplyMissing(table any) (Table, error) {
+	return asTable("apply_missing")(s.Call("apply_missing", table))
 }
 
 // Argmax calls the BioLang builtin argmax. Position of the largest value, counting from 0.
 //
 //	argmax(x) → Int
-func (s *Session) Argmax(x any) (any, error) {
-	return s.Call("argmax", x)
+//
+// Returns the BioLang Int as int64. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Argmax(x any) (int64, error) {
+	return asInt("argmax")(s.Call("argmax", x))
 }
 
 // Argmin calls the BioLang builtin argmin. Position of the smallest value, counting from 0.
 //
 //	argmin(x) → Int
-func (s *Session) Argmin(x any) (any, error) {
-	return s.Call("argmin", x)
+//
+// Returns the BioLang Int as int64. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Argmin(x any) (int64, error) {
+	return asInt("argmin")(s.Call("argmin", x))
 }
 
 // Ari calls the BioLang builtin ari.
@@ -267,8 +294,10 @@ func (s *Session) Ari(arg1 any, arg2 any) (any, error) {
 //	arrange(table, cols...) → Table
 //
 // more is any number more arguments.
-func (s *Session) Arrange(table any, cols any, more ...any) (any, error) {
-	return s.Call("arrange", append([]any{table, cols}, more...)...)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Arrange(table any, cols any, more ...any) (Table, error) {
+	return asTable("arrange")(s.Call("arrange", append([]any{table, cols}, more...)...))
 }
 
 // Ascii calls the BioLang builtin ascii.
@@ -281,8 +310,10 @@ func (s *Session) Ascii(arg1 any) (any, error) {
 // Asin calls the BioLang builtin asin.
 //
 //	asin(x) → Float
-func (s *Session) Asin(x any) (any, error) {
-	return s.Call("asin", x)
+//
+// Returns the BioLang Float as float64; an Int result is widened. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Asin(x any) (float64, error) {
+	return asFloat("asin")(s.Call("asin", x))
 }
 
 // AsperaDownload calls the BioLang builtin aspera_download.
@@ -404,15 +435,19 @@ func (s *Session) AtacTssQc(arg1 any, arg2 any, arg3 any, arg4 ...any) (any, err
 // Atan calls the BioLang builtin atan.
 //
 //	atan(x) → Float
-func (s *Session) Atan(x any) (any, error) {
-	return s.Call("atan", x)
+//
+// Returns the BioLang Float as float64; an Int result is widened. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Atan(x any) (float64, error) {
+	return asFloat("atan")(s.Call("atan", x))
 }
 
 // Atan2 calls the BioLang builtin atan2.
 //
 //	atan2(y, x) → Float
-func (s *Session) Atan2(y any, x any) (any, error) {
-	return s.Call("atan2", y, x)
+//
+// Returns the BioLang Float as float64; an Int result is widened. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Atan2(y any, x any) (float64, error) {
+	return asFloat("atan2")(s.Call("atan2", y, x))
 }
 
 // AtcLevel calls the BioLang builtin atc_level. Truncate an ATC drug code to a level: 1 "N", 2 "N02", 3 "N02B", 4 "N02BE", 5 "N02BE01". nil when the code is not ATC or too short.
@@ -427,8 +462,10 @@ func (s *Session) AtcLevel(code any, level any) (any, error) {
 //	attack_rates(table, outcome, exposures, options?) → Table
 //
 // options is optional: pass one value or none.
-func (s *Session) AttackRates(table any, outcome any, exposures any, options ...any) (any, error) {
-	return s.Call("attack_rates", append([]any{table, outcome, exposures}, options...)...)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) AttackRates(table any, outcome any, exposures any, options ...any) (Table, error) {
+	return asTable("attack_rates")(s.Call("attack_rates", append([]any{table, outcome, exposures}, options...)...))
 }
 
 // AttributableRisk calls the BioLang builtin attributable_risk. Risk difference between exposed and unexposed, with the attributable fractions and number needed to treat or harm.
@@ -436,8 +473,10 @@ func (s *Session) AttackRates(table any, outcome any, exposures any, options ...
 //	attributable_risk(a, b, c, d, conf_level?) → Record
 //
 // confLevel is optional: pass one value or none.
-func (s *Session) AttributableRisk(a any, b any, c any, d any, confLevel ...any) (any, error) {
-	return s.Call("attributable_risk", append([]any{a, b, c, d}, confLevel...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) AttributableRisk(a any, b any, c any, d any, confLevel ...any) (map[string]any, error) {
+	return asRecord("attributable_risk")(s.Call("attributable_risk", append([]any{a, b, c, d}, confLevel...)...))
 }
 
 // AucResponse calls the BioLang builtin auc_response.
@@ -450,8 +489,10 @@ func (s *Session) AucResponse(arg1 any, arg2 any) (any, error) {
 // AwaitAll calls the BioLang builtin await_all.
 //
 //	await_all(futures) → List (resolve all)
-func (s *Session) AwaitAll(futures any) (any, error) {
-	return s.Call("await_all", futures)
+//
+// Returns the BioLang List (List (resolve all)) as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) AwaitAll(futures any) ([]any, error) {
+	return asList("await_all")(s.Call("await_all", futures))
 }
 
 // BackCalculate calls the BioLang builtin back_calculate. Read unknowns off a fitted standard curve: the concentration giving each response (an ELISA OD, say), with its standard error and interval; nil beyond the plateaus.
@@ -459,8 +500,10 @@ func (s *Session) AwaitAll(futures any) (any, error) {
 //	back_calculate(fit, responses, options?) → Table
 //
 // options is optional: pass one value or none.
-func (s *Session) BackCalculate(fit any, responses any, options ...any) (any, error) {
-	return s.Call("back_calculate", append([]any{fit, responses}, options...)...)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) BackCalculate(fit any, responses any, options ...any) (Table, error) {
+	return asTable("back_calculate")(s.Call("back_calculate", append([]any{fit, responses}, options...)...))
 }
 
 // BackboneAngles calls the BioLang builtin backbone_angles.
@@ -498,15 +541,19 @@ func (s *Session) BartlettTest(groups any) (any, error) {
 // Base64Decode calls the BioLang builtin base64_decode.
 //
 //	base64_decode(str) → Str
-func (s *Session) Base64Decode(str any) (any, error) {
-	return s.Call("base64_decode", str)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Base64Decode(str any) (string, error) {
+	return asStr("base64_decode")(s.Call("base64_decode", str))
 }
 
 // Base64Encode calls the BioLang builtin base64_encode.
 //
 //	base64_encode(str) → Str
-func (s *Session) Base64Encode(str any) (any, error) {
-	return s.Call("base64_encode", str)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Base64Encode(str any) (string, error) {
+	return asStr("base64_encode")(s.Call("base64_encode", str))
 }
 
 // BaseCounts calls the BioLang builtin base_counts.
@@ -519,15 +566,19 @@ func (s *Session) BaseCounts(arg1 any) (any, error) {
 // Basename calls the BioLang builtin basename.
 //
 //	basename(path) → Str
-func (s *Session) Basename(path any) (any, error) {
-	return s.Call("basename", path)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Basename(path any) (string, error) {
+	return asStr("basename")(s.Call("basename", path))
 }
 
 // BatchCorrect calls the BioLang builtin batch_correct. Remove batch differences by shifting each feature's mean in every batch to its overall mean. Rows are samples; batches names the batch of each.
 //
 //	batch_correct(matrix, batches) → List
-func (s *Session) BatchCorrect(matrix any, batches any) (any, error) {
-	return s.Call("batch_correct", matrix, batches)
+//
+// Returns the BioLang List as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) BatchCorrect(matrix any, batches any) ([]any, error) {
+	return asList("batch_correct")(s.Call("batch_correct", matrix, batches))
 }
 
 // Bed calls the BioLang builtin bed.
@@ -542,15 +593,19 @@ func (s *Session) Bed(arg1 any, arg2 ...any) (any, error) {
 // BedClosest calls the BioLang builtin bed_closest. For each interval of a, the nearest interval of b on the same chromosome and the distance to it.
 //
 //	bed_closest(a, b) → Table
-func (s *Session) BedClosest(a any, b any) (any, error) {
-	return s.Call("bed_closest", a, b)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) BedClosest(a any, b any) (Table, error) {
+	return asTable("bed_closest")(s.Call("bed_closest", a, b))
 }
 
 // BedIntersect calls the BioLang builtin bed_intersect. One row for each overlap between an interval of a and an interval of b. Tables need chrom, start and end.
 //
 //	bed_intersect(a, b) → Table
-func (s *Session) BedIntersect(a any, b any) (any, error) {
-	return s.Call("bed_intersect", a, b)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) BedIntersect(a any, b any) (Table, error) {
+	return asTable("bed_intersect")(s.Call("bed_intersect", a, b))
 }
 
 // BedMerge calls the BioLang builtin bed_merge. Merge intervals that overlap or lie within gap bases of each other.
@@ -558,15 +613,19 @@ func (s *Session) BedIntersect(a any, b any) (any, error) {
 //	bed_merge(a, gap?) → Table
 //
 // gap is optional: pass one value or none.
-func (s *Session) BedMerge(a any, gap ...any) (any, error) {
-	return s.Call("bed_merge", append([]any{a}, gap...)...)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) BedMerge(a any, gap ...any) (Table, error) {
+	return asTable("bed_merge")(s.Call("bed_merge", append([]any{a}, gap...)...))
 }
 
 // BedSubtract calls the BioLang builtin bed_subtract. The parts of a's intervals that no interval of b covers.
 //
 //	bed_subtract(a, b) → Table
-func (s *Session) BedSubtract(a any, b any) (any, error) {
-	return s.Call("bed_subtract", a, b)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) BedSubtract(a any, b any) (Table, error) {
+	return asTable("bed_subtract")(s.Call("bed_subtract", a, b))
 }
 
 // Bedgraph calls the BioLang builtin bedgraph.
@@ -581,8 +640,10 @@ func (s *Session) Bedgraph(arg1 any, arg2 ...any) (any, error) {
 // Bench calls the BioLang builtin bench.
 //
 //	bench(fn, args, n) → Record{mean_ns, min_ns, max_ns, iterations}
-func (s *Session) Bench(fn any, args any, n any) (any, error) {
-	return s.Call("bench", fn, args, n)
+//
+// Returns the BioLang Record (Record{mean_ns, min_ns, max_ns, iterations}) as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Bench(fn any, args any, n any) (map[string]any, error) {
+	return asRecord("bench")(s.Call("bench", fn, args, n))
 }
 
 // BetaDiversity calls the BioLang builtin beta_diversity.
@@ -650,8 +711,10 @@ func (s *Session) BinarySearch(arg1 any, arg2 any) (any, error) {
 //	bind_cols(table, others...) → Table
 //
 // more is any number more arguments.
-func (s *Session) BindCols(table any, others any, more ...any) (any, error) {
-	return s.Call("bind_cols", append([]any{table, others}, more...)...)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) BindCols(table any, others any, more ...any) (Table, error) {
+	return asTable("bind_cols")(s.Call("bind_cols", append([]any{table, others}, more...)...))
 }
 
 // BioFetch calls the BioLang builtin bio_fetch.
@@ -675,8 +738,10 @@ func (s *Session) BioIcon(arg1 any) (any, error) {
 //	bio_join(left, right, key?, how?) → Table
 //
 // optional is up to 2 more arguments, in this order: key, how.
-func (s *Session) BioJoin(left any, right any, optional ...any) (any, error) {
-	return s.Call("bio_join", append([]any{left, right}, optional...)...)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) BioJoin(left any, right any, optional ...any) (Table, error) {
+	return asTable("bio_join")(s.Call("bio_join", append([]any{left, right}, optional...)...))
 }
 
 // BioSources calls the BioLang builtin bio_sources.
@@ -771,8 +836,10 @@ func (s *Session) BonferroniAdjust(arg1 any) (any, error) {
 // Bool calls the BioLang builtin bool.
 //
 //	bool(value) → Bool
-func (s *Session) Bool(value any) (any, error) {
-	return s.Call("bool", value)
+//
+// Returns the BioLang Bool as bool. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Bool(value any) (bool, error) {
+	return asBool("bool")(s.Call("bool", value))
 }
 
 // Bootstrap calls the BioLang builtin bootstrap. Resample x to estimate the standard error and 95% interval of a statistic: mean, median, sd or var.
@@ -780,8 +847,10 @@ func (s *Session) Bool(value any) (any, error) {
 //	bootstrap(x, statistic, n_samples = 1000) → Record
 //
 // nSamples is optional (default 1000): pass one value or none.
-func (s *Session) Bootstrap(x any, statistic any, nSamples ...any) (any, error) {
-	return s.Call("bootstrap", append([]any{x, statistic}, nSamples...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Bootstrap(x any, statistic any, nSamples ...any) (map[string]any, error) {
+	return asRecord("bootstrap")(s.Call("bootstrap", append([]any{x, statistic}, nSamples...)...))
 }
 
 // BootstrapCi calls the BioLang builtin bootstrap_ci.
@@ -827,8 +896,10 @@ func (s *Session) Bp(n any) (any, error) {
 //	breslow_day_test([[[4,5],[5,103]], [[10,3],[5,43]]])  # Tarone-adjusted by default
 //
 // options is optional (a record of options, {tarone: true}): pass one value or none.
-func (s *Session) BreslowDayTest(strata any, options ...any) (any, error) {
-	return s.Call("breslow_day_test", append([]any{strata}, options...)...)
+//
+// Returns the BioLang Record (Record{statistic,p_value,df,common_odds_ratio,tarone_statistic}) as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) BreslowDayTest(strata any, options ...any) (map[string]any, error) {
+	return asRecord("breslow_day_test")(s.Call("breslow_day_test", append([]any{strata}, options...)...))
 }
 
 // BulkOverlaps calls the BioLang builtin bulk_overlaps.
@@ -898,8 +969,10 @@ func (s *Session) CbsSegment(arg1 any) (any, error) {
 //	cca(matrix1, matrix2, opts?) → Record{u, v, d} (shared axes; cells x cells, so small inputs only)
 //
 // opts is optional: pass one value or none.
-func (s *Session) Cca(matrix1 any, matrix2 any, opts ...any) (any, error) {
-	return s.Call("cca", append([]any{matrix1, matrix2}, opts...)...)
+//
+// Returns the BioLang Record (Record{u, v, d} (shared axes; cells x cells, so small inputs only)) as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Cca(matrix1 any, matrix2 any, opts ...any) (map[string]any, error) {
+	return asRecord("cca")(s.Call("cca", append([]any{matrix1, matrix2}, opts...)...))
 }
 
 // Cdr3LengthDist calls the BioLang builtin cdr3_length_dist.
@@ -912,15 +985,19 @@ func (s *Session) Cdr3LengthDist(arg1 any) (any, error) {
 // Ceil calls the BioLang builtin ceil.
 //
 //	ceil(n) → Int
-func (s *Session) Ceil(n any) (any, error) {
-	return s.Call("ceil", n)
+//
+// Returns the BioLang Int as int64. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Ceil(n any) (int64, error) {
+	return asInt("ceil")(s.Call("ceil", n))
 }
 
 // CellCycleScore calls the BioLang builtin cell_cycle_score.
 //
 //	cell_cycle_score(matrix, s_gene_indices, g2m_gene_indices) → List[Record]
-func (s *Session) CellCycleScore(matrix any, sGeneIndices any, g2mGeneIndices any) (any, error) {
-	return s.Call("cell_cycle_score", matrix, sGeneIndices, g2mGeneIndices)
+//
+// Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) CellCycleScore(matrix any, sGeneIndices any, g2mGeneIndices any) ([]any, error) {
+	return asList("cell_cycle_score")(s.Call("cell_cycle_score", matrix, sGeneIndices, g2mGeneIndices))
 }
 
 // CellQc calls the BioLang builtin cell_qc.
@@ -932,8 +1009,10 @@ func (s *Session) CellCycleScore(matrix any, sGeneIndices any, g2mGeneIndices an
 //	cell_qc(cells.matrix, cells.genes)  # -> Table
 //
 // optional is up to 2 more arguments, in this order: geneNames, mitoPrefix.
-func (s *Session) CellQc(matrix any, optional ...any) (any, error) {
-	return s.Call("cell_qc", append([]any{matrix}, optional...)...)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) CellQc(matrix any, optional ...any) (Table, error) {
+	return asTable("cell_qc")(s.Call("cell_qc", append([]any{matrix}, optional...)...))
 }
 
 // CellTypeCorrelation calls the BioLang builtin cell_type_correlation.
@@ -982,8 +1061,10 @@ func (s *Session) Chars(arg1 any) (any, error) {
 //	chat("explain GC content")  # → LLM response
 //
 // context is optional: pass one value or none.
-func (s *Session) Chat(message any, context ...any) (any, error) {
-	return s.Call("chat", append([]any{message}, context...)...)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Chat(message any, context ...any) (string, error) {
+	return asStr("chat")(s.Call("chat", append([]any{message}, context...)...))
 }
 
 // ChatCode calls the BioLang builtin chat_code.
@@ -991,8 +1072,10 @@ func (s *Session) Chat(message any, context ...any) (any, error) {
 //	chat_code(description, context?) → Str (BioLang code)
 //
 // context is optional: pass one value or none.
-func (s *Session) ChatCode(description any, context ...any) (any, error) {
-	return s.Call("chat_code", append([]any{description}, context...)...)
+//
+// Returns the BioLang Str (Str (BioLang code)) as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ChatCode(description any, context ...any) (string, error) {
+	return asStr("chat_code")(s.Call("chat_code", append([]any{description}, context...)...))
 }
 
 // Checkpoint calls the BioLang builtin checkpoint.
@@ -1022,8 +1105,10 @@ func (s *Session) ChiSquare(obs any, exp any) (any, error) {
 //	chi_square_contingency([[10, 20], [30, 40]])  # → Record{chi2,p_value,df}
 //
 // opts is optional: pass one value or none.
-func (s *Session) ChiSquareContingency(table any, opts ...any) (any, error) {
-	return s.Call("chi_square_contingency", append([]any{table}, opts...)...)
+//
+// Returns the BioLang Record (Record{chi2,p_value,df,expected}) as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ChiSquareContingency(table any, opts ...any) (map[string]any, error) {
+	return asRecord("chi_square_contingency")(s.Call("chi_square_contingency", append([]any{table}, opts...)...))
 }
 
 // Choose calls the BioLang builtin choose. Number of ways to choose k items from n. Exact while it fits an integer.
@@ -1077,8 +1162,10 @@ func (s *Session) Cite(arg1 any, arg2 ...any) (any, error) {
 // Clamp calls the BioLang builtin clamp.
 //
 //	clamp(val, min, max) → Float
-func (s *Session) Clamp(val any, minArg any, maxArg any) (any, error) {
-	return s.Call("clamp", val, minArg, maxArg)
+//
+// Returns the BioLang Float as float64; an Int result is widened. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Clamp(val any, minArg any, maxArg any) (float64, error) {
+	return asFloat("clamp")(s.Call("clamp", val, minArg, maxArg))
 }
 
 // ClassifyVariants calls the BioLang builtin classify_variants. Label each variant by type.
@@ -1214,8 +1301,10 @@ func (s *Session) CnvSummary(arg1 any) (any, error) {
 // Codebook calls the BioLang builtin codebook. The variable dictionary: one row per column with its type, label, value labels, missing codes and measurement level.
 //
 //	codebook(table) → Table
-func (s *Session) Codebook(table any) (any, error) {
-	return s.Call("codebook", table)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Codebook(table any) (Table, error) {
+	return asTable("codebook")(s.Call("codebook", table))
 }
 
 // CodonUsage calls the BioLang builtin codon_usage.
@@ -1244,15 +1333,19 @@ func (s *Session) Col(arg1 any, arg2 any) (any, error) {
 // ColMax calls the BioLang builtin col_max. Largest value of a numeric column, leaving out nil and declared missing codes.
 //
 //	col_max(table, col) → Float
-func (s *Session) ColMax(table any, col any) (any, error) {
-	return s.Call("col_max", table, col)
+//
+// Returns the BioLang Float as float64; an Int result is widened. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ColMax(table any, col any) (float64, error) {
+	return asFloat("col_max")(s.Call("col_max", table, col))
 }
 
 // ColMean calls the BioLang builtin col_mean. Mean of a numeric column, leaving out nil and declared missing codes.
 //
 //	col_mean(table, col) → Float
-func (s *Session) ColMean(table any, col any) (any, error) {
-	return s.Call("col_mean", table, col)
+//
+// Returns the BioLang Float as float64; an Int result is widened. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ColMean(table any, col any) (float64, error) {
+	return asFloat("col_mean")(s.Call("col_mean", table, col))
 }
 
 // ColMeans calls the BioLang builtin col_means.
@@ -1265,29 +1358,37 @@ func (s *Session) ColMeans(arg1 any) (any, error) {
 // ColMeta calls the BioLang builtin col_meta. The dictionary entry of one column: label, value labels, missing codes and measurement level.
 //
 //	col_meta(table, col) → Record
-func (s *Session) ColMeta(table any, col any) (any, error) {
-	return s.Call("col_meta", table, col)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ColMeta(table any, col any) (map[string]any, error) {
+	return asRecord("col_meta")(s.Call("col_meta", table, col))
 }
 
 // ColMin calls the BioLang builtin col_min. Smallest value of a numeric column, leaving out nil and declared missing codes.
 //
 //	col_min(table, col) → Float
-func (s *Session) ColMin(table any, col any) (any, error) {
-	return s.Call("col_min", table, col)
+//
+// Returns the BioLang Float as float64; an Int result is widened. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ColMin(table any, col any) (float64, error) {
+	return asFloat("col_min")(s.Call("col_min", table, col))
 }
 
 // ColStdev calls the BioLang builtin col_stdev. Sample standard deviation of a numeric column, leaving out nil and declared missing codes.
 //
 //	col_stdev(table, col) → Float
-func (s *Session) ColStdev(table any, col any) (any, error) {
-	return s.Call("col_stdev", table, col)
+//
+// Returns the BioLang Float as float64; an Int result is widened. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ColStdev(table any, col any) (float64, error) {
+	return asFloat("col_stdev")(s.Call("col_stdev", table, col))
 }
 
 // ColSum calls the BioLang builtin col_sum. Sum of a numeric column, leaving out nil and declared missing codes.
 //
 //	col_sum(table, col) → Float
-func (s *Session) ColSum(table any, col any) (any, error) {
-	return s.Call("col_sum", table, col)
+//
+// Returns the BioLang Float as float64; an Int result is widened. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ColSum(table any, col any) (float64, error) {
+	return asFloat("col_sum")(s.Call("col_sum", table, col))
 }
 
 // ColSums calls the BioLang builtin col_sums.
@@ -1300,15 +1401,19 @@ func (s *Session) ColSums(arg1 any) (any, error) {
 // ColValues calls the BioLang builtin col_values. The values of one column.
 //
 //	col_values(table, col) → List
-func (s *Session) ColValues(table any, col any) (any, error) {
-	return s.Call("col_values", table, col)
+//
+// Returns the BioLang List as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ColValues(table any, col any) ([]any, error) {
+	return asList("col_values")(s.Call("col_values", table, col))
 }
 
 // ColWidth calls the BioLang builtin col_width. Set how many characters wide columns are printed before values are cut short.
 //
 //	col_width(table, width) → Table
-func (s *Session) ColWidth(table any, width any) (any, error) {
-	return s.Call("col_width", table, width)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ColWidth(table any, width any) (Table, error) {
+	return asTable("col_width")(s.Call("col_width", table, width))
 }
 
 // Collect calls the BioLang builtin collect.
@@ -1321,8 +1426,10 @@ func (s *Session) Collect(stream any) (any, error) {
 // Colnames calls the BioLang builtin colnames. Column names, in order.
 //
 //	colnames(table) → List
-func (s *Session) Colnames(table any) (any, error) {
-	return s.Call("colnames", table)
+//
+// Returns the BioLang List as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Colnames(table any) ([]any, error) {
+	return asList("colnames")(s.Call("colnames", table))
 }
 
 // Columns calls the BioLang builtin columns.
@@ -1381,8 +1488,10 @@ func (s *Session) ConnectedComponents(arg1 any) (any, error) {
 // Consensus calls the BioLang builtin consensus.
 //
 //	consensus(sequences) → Str
-func (s *Session) Consensus(sequences any) (any, error) {
-	return s.Call("consensus", sequences)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Consensus(sequences any) (string, error) {
+	return asStr("consensus")(s.Call("consensus", sequences))
 }
 
 // ConsensusPeaks calls the BioLang builtin consensus_peaks.
@@ -1397,8 +1506,10 @@ func (s *Session) ConsensusPeaks(arg1 any, arg2 ...any) (any, error) {
 // ConservationScores calls the BioLang builtin conservation_scores.
 //
 //	conservation_scores(alignment) → List[Float] (per-column 0-1)
-func (s *Session) ConservationScores(alignment any) (any, error) {
-	return s.Call("conservation_scores", alignment)
+//
+// Returns the BioLang List (List[Float] (per-column 0-1)) as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ConservationScores(alignment any) ([]any, error) {
+	return asList("conservation_scores")(s.Call("conservation_scores", alignment))
 }
 
 // ContactMap calls the BioLang builtin contact_map.
@@ -1443,8 +1554,10 @@ func (s *Session) Containment(arg1 any, arg2 any) (any, error) {
 // Contains calls the BioLang builtin contains.
 //
 //	contains(list|str, item) → Bool
-func (s *Session) Contains(listOrStr any, item any) (any, error) {
-	return s.Call("contains", listOrStr, item)
+//
+// Returns the BioLang Bool as bool. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Contains(listOrStr any, item any) (bool, error) {
+	return asBool("contains")(s.Call("contains", listOrStr, item))
 }
 
 // CoordBed calls the BioLang builtin coord_bed.
@@ -1457,15 +1570,19 @@ func (s *Session) CoordBed(val any) (any, error) {
 // CoordCheck calls the BioLang builtin coord_check.
 //
 //	coord_check(a, b) → Bool (are coord systems compatible?)
-func (s *Session) CoordCheck(a any, b any) (any, error) {
-	return s.Call("coord_check", a, b)
+//
+// Returns the BioLang Bool (Bool (are coord systems compatible?)) as bool. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) CoordCheck(a any, b any) (bool, error) {
+	return asBool("coord_check")(s.Call("coord_check", a, b))
 }
 
 // CoordConvert calls the BioLang builtin coord_convert.
 //
 //	coord_convert(val, to_system) → Record (converted coordinates)
-func (s *Session) CoordConvert(val any, toSystem any) (any, error) {
-	return s.Call("coord_convert", val, toSystem)
+//
+// Returns the BioLang Record (Record (converted coordinates)) as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) CoordConvert(val any, toSystem any) (map[string]any, error) {
+	return asRecord("coord_convert")(s.Call("coord_convert", val, toSystem))
 }
 
 // CoordGff calls the BioLang builtin coord_gff.
@@ -1485,8 +1602,10 @@ func (s *Session) CoordSam(val any) (any, error) {
 // CoordSystem calls the BioLang builtin coord_system.
 //
 //	coord_system(val) → Str (current coord system)
-func (s *Session) CoordSystem(val any) (any, error) {
-	return s.Call("coord_system", val)
+//
+// Returns the BioLang Str (Str (current coord system)) as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) CoordSystem(val any) (string, error) {
+	return asStr("coord_system")(s.Call("coord_system", val))
 }
 
 // CoordVcf calls the BioLang builtin coord_vcf.
@@ -1499,8 +1618,10 @@ func (s *Session) CoordVcf(val any) (any, error) {
 // CopyFile calls the BioLang builtin copy_file.
 //
 //	copy_file(src, dst) → Str
-func (s *Session) CopyFile(src any, dst any) (any, error) {
-	return s.Call("copy_file", src, dst)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) CopyFile(src any, dst any) (string, error) {
+	return asStr("copy_file")(s.Call("copy_file", src, dst))
 }
 
 // Cor calls the BioLang builtin cor. Pearson correlation. Undefined when either input is constant, and NaN is returned; stats_relationship reports the same case as absent.
@@ -1510,8 +1631,10 @@ func (s *Session) CopyFile(src any, dst any) (any, error) {
 // Example, in BioLang:
 //
 //	cor([1,2,3], [1,2,3])  # → 1.0
-func (s *Session) Cor(list1 any, list2 any) (any, error) {
-	return s.Call("cor", list1, list2)
+//
+// Returns the BioLang Float as float64; an Int result is widened. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Cor(list1 any, list2 any) (float64, error) {
+	return asFloat("cor")(s.Call("cor", list1, list2))
 }
 
 // CorMatrix calls the BioLang builtin cor_matrix.
@@ -1524,8 +1647,10 @@ func (s *Session) CorMatrix(matrix any) (any, error) {
 // Cos calls the BioLang builtin cos.
 //
 //	cos(radians) → Float
-func (s *Session) Cos(radians any) (any, error) {
-	return s.Call("cos", radians)
+//
+// Returns the BioLang Float as float64; an Int result is widened. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Cos(radians any) (float64, error) {
+	return asFloat("cos")(s.Call("cos", radians))
 }
 
 // CosmicGene calls the BioLang builtin cosmic_gene.
@@ -1538,8 +1663,10 @@ func (s *Session) CosmicGene(arg1 any) (any, error) {
 // Count calls the BioLang builtin count. Number of elements in a list, or rows in a table.
 //
 //	count(collection) → Int
-func (s *Session) Count(collection any) (any, error) {
-	return s.Call("count", collection)
+//
+// Returns the BioLang Int as int64. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Count(collection any) (int64, error) {
+	return asInt("count")(s.Call("count", collection))
 }
 
 // CountBy calls the BioLang builtin count_by. Count rows for each value of a column.
@@ -1559,8 +1686,10 @@ func (s *Session) CountIf(arg1 any, arg2 any) (any, error) {
 // CountLines calls the BioLang builtin count_lines.
 //
 //	count_lines(path) → Int
-func (s *Session) CountLines(path any) (any, error) {
-	return s.Call("count_lines", path)
+//
+// Returns the BioLang Int as int64. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) CountLines(path any) (int64, error) {
+	return asInt("count_lines")(s.Call("count_lines", path))
 }
 
 // CountOverlaps calls the BioLang builtin count_overlaps.
@@ -1573,8 +1702,10 @@ func (s *Session) CountOverlaps(arg1 any, arg2 any, arg3 any, arg4 any) (any, er
 // CountWhere calls the BioLang builtin count_where. Count the rows filter_by would keep, without building them.
 //
 //	count_where(collection, field, op, value) → Int
-func (s *Session) CountWhere(collection any, field any, op any, value any) (any, error) {
-	return s.Call("count_where", collection, field, op, value)
+//
+// Returns the BioLang Int as int64. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) CountWhere(collection any, field any, op any, value any) (int64, error) {
+	return asInt("count_where")(s.Call("count_where", collection, field, op, value))
 }
 
 // CovMatrix calls the BioLang builtin cov_matrix.
@@ -1589,8 +1720,10 @@ func (s *Session) CovMatrix(arg1 any) (any, error) {
 //	coverage(tree) → Table{chrom, start, end, depth}
 //
 // optional is up to 3 more arguments, in this order: arg2, arg3, arg4.
-func (s *Session) Coverage(tree any, optional ...any) (any, error) {
-	return s.Call("coverage", append([]any{tree}, optional...)...)
+//
+// Returns the BioLang Table (Table{chrom, start, end, depth}) as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Coverage(tree any, optional ...any) (Table, error) {
+	return asTable("coverage")(s.Call("coverage", append([]any{tree}, optional...)...))
 }
 
 // CoverageHist calls the BioLang builtin coverage_hist.
@@ -1614,8 +1747,10 @@ func (s *Session) CoverageTrack(data any, opts ...any) (any, error) {
 // CoxPh calls the BioLang builtin cox_ph. Cox proportional hazards regression: hazard ratios with intervals and p-values, and the concordance.
 //
 //	cox_ph(times, events, covariates) → Record
-func (s *Session) CoxPh(times any, events any, covariates any) (any, error) {
-	return s.Call("cox_ph", times, events, covariates)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) CoxPh(times any, events any, covariates any) (map[string]any, error) {
+	return asRecord("cox_ph")(s.Call("cox_ph", times, events, covariates))
 }
 
 // CpgDensity calls the BioLang builtin cpg_density.
@@ -1653,8 +1788,10 @@ func (s *Session) Cram(path any, regionOrOptions ...any) (any, error) {
 // Crc32 calls the BioLang builtin crc32.
 //
 //	crc32(str) → Int
-func (s *Session) Crc32(str any) (any, error) {
-	return s.Call("crc32", str)
+//
+// Returns the BioLang Int as int64. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Crc32(str any) (int64, error) {
+	return asInt("crc32")(s.Call("crc32", str))
 }
 
 // CrisprQc calls the BioLang builtin crispr_qc.
@@ -1667,8 +1804,10 @@ func (s *Session) CrisprQc(arg1 any) (any, error) {
 // CrossJoin calls the BioLang builtin cross_join. Every row of the left paired with every row of the right.
 //
 //	cross_join(left, right) → Table
-func (s *Session) CrossJoin(left any, right any) (any, error) {
-	return s.Call("cross_join", left, right)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) CrossJoin(left any, right any) (Table, error) {
+	return asTable("cross_join")(s.Call("cross_join", left, right))
 }
 
 // CrossTab calls the BioLang builtin cross_tab. Counts of one column against another. options takes row_order and col_order to fix the order of the categories.
@@ -1676,8 +1815,10 @@ func (s *Session) CrossJoin(left any, right any) (any, error) {
 //	cross_tab(table, row_col, col_col, options?) → Table
 //
 // options is optional: pass one value or none.
-func (s *Session) CrossTab(table any, rowCol any, colCol any, options ...any) (any, error) {
-	return s.Call("cross_tab", append([]any{table, rowCol, colCol}, options...)...)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) CrossTab(table any, rowCol any, colCol any, options ...any) (Table, error) {
+	return asTable("cross_tab")(s.Call("cross_tab", append([]any{table, rowCol, colCol}, options...)...))
 }
 
 // Csv calls the BioLang builtin csv. Alias of `read_csv`. Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs.
@@ -1694,8 +1835,10 @@ func (s *Session) Csv(path any, options ...any) (any, error) {
 //	cummax(table, col, {by}?) → Table
 //
 // options is optional (a record of options, {by}): pass one value or none.
-func (s *Session) Cummax(table any, col any, options ...any) (any, error) {
-	return s.Call("cummax", append([]any{table, col}, options...)...)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Cummax(table any, col any, options ...any) (Table, error) {
+	return asTable("cummax")(s.Call("cummax", append([]any{table, col}, options...)...))
 }
 
 // Cummin calls the BioLang builtin cummin. Add a running minimum of a column, missing from the first missing value on, as in R. With {by: "col"} or {by: ["a", "b"]}, within each group, rows staying in order.
@@ -1703,8 +1846,10 @@ func (s *Session) Cummax(table any, col any, options ...any) (any, error) {
 //	cummin(table, col, {by}?) → Table
 //
 // options is optional (a record of options, {by}): pass one value or none.
-func (s *Session) Cummin(table any, col any, options ...any) (any, error) {
-	return s.Call("cummin", append([]any{table, col}, options...)...)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Cummin(table any, col any, options ...any) (Table, error) {
+	return asTable("cummin")(s.Call("cummin", append([]any{table, col}, options...)...))
 }
 
 // Cumsum calls the BioLang builtin cumsum.
@@ -1723,15 +1868,19 @@ func (s *Session) Cumsum(list any, optional ...any) (any, error) {
 // CumsumCol calls the BioLang builtin cumsum_col. Add a running total of a column.
 //
 //	cumsum_col(table, col) → Table
-func (s *Session) CumsumCol(table any, col any) (any, error) {
-	return s.Call("cumsum_col", table, col)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) CumsumCol(table any, col any) (Table, error) {
+	return asTable("cumsum_col")(s.Call("cumsum_col", table, col))
 }
 
 // Cut calls the BioLang builtin cut.
 //
 //	cut(text, delimiter, fields) → List
-func (s *Session) Cut(text any, delimiter any, fields any) (any, error) {
-	return s.Call("cut", text, delimiter, fields)
+//
+// Returns the BioLang List as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Cut(text any, delimiter any, fields any) ([]any, error) {
+	return asList("cut")(s.Call("cut", text, delimiter, fields))
 }
 
 // Cv calls the BioLang builtin cv. cv(x): coefficient of variation, SD divided by the mean. Meaningful only for positive quantities with a true zero.
@@ -1767,36 +1916,46 @@ func (s *Session) DatasetsGene(arg1 any, arg2 ...any) (any, error) {
 // DateAdd calls the BioLang builtin date_add.
 //
 //	date_add(date_str, amount, unit) → Str
-func (s *Session) DateAdd(dateStr any, amount any, unit any) (any, error) {
-	return s.Call("date_add", dateStr, amount, unit)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) DateAdd(dateStr any, amount any, unit any) (string, error) {
+	return asStr("date_add")(s.Call("date_add", dateStr, amount, unit))
 }
 
 // DateDiff calls the BioLang builtin date_diff.
 //
 //	date_diff(date1, date2, unit) → Int
-func (s *Session) DateDiff(date1 any, date2 any, unit any) (any, error) {
-	return s.Call("date_diff", date1, date2, unit)
+//
+// Returns the BioLang Int as int64. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) DateDiff(date1 any, date2 any, unit any) (int64, error) {
+	return asInt("date_diff")(s.Call("date_diff", date1, date2, unit))
 }
 
 // DateFormat calls the BioLang builtin date_format.
 //
 //	date_format(date_str, fmt) → Str
-func (s *Session) DateFormat(dateStr any, fmt any) (any, error) {
-	return s.Call("date_format", dateStr, fmt)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) DateFormat(dateStr any, fmt any) (string, error) {
+	return asStr("date_format")(s.Call("date_format", dateStr, fmt))
 }
 
 // DateParse calls the BioLang builtin date_parse.
 //
 //	date_parse(str, fmt) → Str (ISO 8601)
-func (s *Session) DateParse(str any, fmt any) (any, error) {
-	return s.Call("date_parse", str, fmt)
+//
+// Returns the BioLang Str (Str (ISO 8601)) as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) DateParse(str any, fmt any) (string, error) {
+	return asStr("date_parse")(s.Call("date_parse", str, fmt))
 }
 
 // Day calls the BioLang builtin day.
 //
 //	day(date_str) → Int
-func (s *Session) Day(dateStr any) (any, error) {
-	return s.Call("day", dateStr)
+//
+// Returns the BioLang Int as int64. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Day(dateStr any) (int64, error) {
+	return asInt("day")(s.Call("day", dateStr))
 }
 
 // Dbeta calls the BioLang builtin dbeta. dbeta(x, a, b): beta density.
@@ -1809,8 +1968,10 @@ func (s *Session) Dbeta(x any, a any, b any) (any, error) {
 // Dbinom calls the BioLang builtin dbinom. Probability of exactly k successes in n trials.
 //
 //	dbinom(k, n, prob) → Float
-func (s *Session) Dbinom(k any, n any, prob any) (any, error) {
-	return s.Call("dbinom", k, n, prob)
+//
+// Returns the BioLang Float as float64; an Int result is widened. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Dbinom(k any, n any, prob any) (float64, error) {
+	return asFloat("dbinom")(s.Call("dbinom", k, n, prob))
 }
 
 // Dchisq calls the BioLang builtin dchisq. dchisq(x, df): chi-square density.
@@ -1823,8 +1984,10 @@ func (s *Session) Dchisq(x any, df any) (any, error) {
 // DeBruijnGraph calls the BioLang builtin de_bruijn_graph.
 //
 //	de_bruijn_graph(sequences, k) → Record{nodes, edges}
-func (s *Session) DeBruijnGraph(sequences any, k any) (any, error) {
-	return s.Call("de_bruijn_graph", sequences, k)
+//
+// Returns the BioLang Record (Record{nodes, edges}) as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) DeBruijnGraph(sequences any, k any) (map[string]any, error) {
+	return asRecord("de_bruijn_graph")(s.Call("de_bruijn_graph", sequences, k))
 }
 
 // Debug calls the BioLang builtin debug.
@@ -1839,8 +2002,10 @@ func (s *Session) Debug(value any) (any, error) {
 //	decode_labels(table, cols?) → Table
 //
 // cols is optional: pass one value or none.
-func (s *Session) DecodeLabels(table any, cols ...any) (any, error) {
-	return s.Call("decode_labels", append([]any{table}, cols...)...)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) DecodeLabels(table any, cols ...any) (Table, error) {
+	return asTable("decode_labels")(s.Call("decode_labels", append([]any{table}, cols...)...))
 }
 
 // DecomposeMnp calls the BioLang builtin decompose_mnp.
@@ -1890,8 +2055,10 @@ func (s *Session) DeltaDeltaCt(arg1 any, arg2 any) (any, error) {
 //	density(data, opts?) → Str (SVG)
 //
 // opts is optional: pass one value or none.
-func (s *Session) Density(data any, opts ...any) (any, error) {
-	return s.Call("density", append([]any{data}, opts...)...)
+//
+// Returns the BioLang Str (Str (SVG)) as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Density(data any, opts ...any) (string, error) {
+	return asStr("density")(s.Call("density", append([]any{data}, opts...)...))
 }
 
 // DensityPlot calls the BioLang builtin density_plot.
@@ -1899,8 +2066,10 @@ func (s *Session) Density(data any, opts ...any) (any, error) {
 //	density_plot(list, opts?) → Str (SVG)
 //
 // opts is optional: pass one value or none.
-func (s *Session) DensityPlot(list any, opts ...any) (any, error) {
-	return s.Call("density_plot", append([]any{list}, opts...)...)
+//
+// Returns the BioLang Str (Str (SVG)) as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) DensityPlot(list any, opts ...any) (string, error) {
+	return asStr("density_plot")(s.Call("density_plot", append([]any{list}, opts...)...))
 }
 
 // Depth calls the BioLang builtin depth.
@@ -1922,8 +2091,10 @@ func (s *Session) Dereplicate(arg1 any, arg2 any) (any, error) {
 // Describe calls the BioLang builtin describe. Summary statistics for each numeric column: count, mean, sample standard deviation, minimum and maximum. Declared missing codes are left out.
 //
 //	describe(table) → Table
-func (s *Session) Describe(table any) (any, error) {
-	return s.Call("describe", table)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Describe(table any) (Table, error) {
+	return asTable("describe")(s.Call("describe", table))
 }
 
 // DetectAdapters calls the BioLang builtin detect_adapters.
@@ -1945,8 +2116,10 @@ func (s *Session) Determinant(arg1 any) (any, error) {
 //	dexp(x, rate = 1) → Float
 //
 // rate is optional (default 1): pass one value or none.
-func (s *Session) Dexp(x any, rate ...any) (any, error) {
-	return s.Call("dexp", append([]any{x}, rate...)...)
+//
+// Returns the BioLang Float as float64; an Int result is widened. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Dexp(x any, rate ...any) (float64, error) {
+	return asFloat("dexp")(s.Call("dexp", append([]any{x}, rate...)...))
 }
 
 // Df calls the BioLang builtin df. df(x, df1, df2): F density.
@@ -1991,8 +2164,10 @@ func (s *Session) Diag(arg1 any) (any, error) {
 //	diagnostic_accuracy(tp, fp, fn_count, tn, conf_level?) → Record
 //
 // confLevel is optional: pass one value or none.
-func (s *Session) DiagnosticAccuracy(tp any, fp any, fnCount any, tn any, confLevel ...any) (any, error) {
-	return s.Call("diagnostic_accuracy", append([]any{tp, fp, fnCount, tn}, confLevel...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) DiagnosticAccuracy(tp any, fp any, fnCount any, tn any, confLevel ...any) (map[string]any, error) {
+	return asRecord("diagnostic_accuracy")(s.Call("diagnostic_accuracy", append([]any{tp, fp, fnCount, tn}, confLevel...)...))
 }
 
 // Die calls the BioLang builtin die.
@@ -2009,8 +2184,10 @@ func (s *Session) Die(arg1 any) (any, error) {
 // Example, in BioLang:
 //
 //	diff_expr(counts, ["A","A","B","B"])  # → DE results
-func (s *Session) DiffExpr(counts any, groups any) (any, error) {
-	return s.Call("diff_expr", counts, groups)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) DiffExpr(counts any, groups any) (Table, error) {
+	return asTable("diff_expr")(s.Call("diff_expr", counts, groups))
 }
 
 // DiffTable calls the BioLang builtin diff_table.
@@ -2039,8 +2216,10 @@ func (s *Session) DifferentialMethylation(arg1 any, arg2 any, arg3 any) (any, er
 // DiffusionPseudotime calls the BioLang builtin diffusion_pseudotime.
 //
 //	diffusion_pseudotime(embedding, edges, start_cell) → List[Float]
-func (s *Session) DiffusionPseudotime(embedding any, edges any, startCell any) (any, error) {
-	return s.Call("diffusion_pseudotime", embedding, edges, startCell)
+//
+// Returns the BioLang List (List[Float]) as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) DiffusionPseudotime(embedding any, edges any, startCell any) ([]any, error) {
+	return asList("diffusion_pseudotime")(s.Call("diffusion_pseudotime", embedding, edges, startCell))
 }
 
 // Dim calls the BioLang builtin dim.
@@ -2053,8 +2232,10 @@ func (s *Session) Dim(matrix any) (any, error) {
 // Dirname calls the BioLang builtin dirname.
 //
 //	dirname(path) → Str
-func (s *Session) Dirname(path any) (any, error) {
-	return s.Call("dirname", path)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Dirname(path any) (string, error) {
+	return asStr("dirname")(s.Call("dirname", path))
 }
 
 // Discord calls the BioLang builtin discord.
@@ -2094,8 +2275,10 @@ func (s *Session) DistanceMatrix(alignment any, opts ...any) (any, error) {
 //	distinct(table, col?) → Table
 //
 // col is optional: pass one value or none.
-func (s *Session) Distinct(table any, col ...any) (any, error) {
-	return s.Call("distinct", append([]any{table}, col...)...)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Distinct(table any, col ...any) (Table, error) {
+	return asTable("distinct")(s.Call("distinct", append([]any{table}, col...)...))
 }
 
 // Dlnorm calls the BioLang builtin dlnorm. dlnorm(x, meanlog = 0, sdlog = 1): log-normal density.
@@ -2135,8 +2318,10 @@ func (s *Session) Dnbinom(k any, size any, prob any) (any, error) {
 //	dnorm(x, mean = 0, sd = 1) → Float
 //
 // optional is up to 2 more arguments, in this order: mean (default 0), sd (default 1).
-func (s *Session) Dnorm(x any, optional ...any) (any, error) {
-	return s.Call("dnorm", append([]any{x}, optional...)...)
+//
+// Returns the BioLang Float as float64; an Int result is widened. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Dnorm(x any, optional ...any) (float64, error) {
+	return asFloat("dnorm")(s.Call("dnorm", append([]any{x}, optional...)...))
 }
 
 // Doctor calls the BioLang builtin doctor.
@@ -2146,8 +2331,10 @@ func (s *Session) Dnorm(x any, optional ...any) (any, error) {
 // Example, in BioLang:
 //
 //	doctor()  # → environment check table
-func (s *Session) Doctor() (any, error) {
-	return s.Call("doctor")
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Doctor() (Table, error) {
+	return asTable("doctor")(s.Call("doctor"))
 }
 
 // DoseResponseCurve calls the BioLang builtin dose_response_curve.
@@ -2191,8 +2378,10 @@ func (s *Session) Dotplot(seq1 any, seq2 any, opts ...any) (any, error) {
 //	doublet_score(matrix, n_simulated?) → List[Float]
 //
 // nSimulated is optional: pass one value or none.
-func (s *Session) DoubletScore(matrix any, nSimulated ...any) (any, error) {
-	return s.Call("doublet_score", append([]any{matrix}, nSimulated...)...)
+//
+// Returns the BioLang List (List[Float]) as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) DoubletScore(matrix any, nSimulated ...any) ([]any, error) {
+	return asList("doublet_score")(s.Call("doublet_score", append([]any{matrix}, nSimulated...)...))
 }
 
 // Download calls the BioLang builtin download.
@@ -2207,8 +2396,10 @@ func (s *Session) Download(url any, path ...any) (any, error) {
 // Dpois calls the BioLang builtin dpois. Probability of exactly k events when lambda are expected.
 //
 //	dpois(k, lambda) → Float
-func (s *Session) Dpois(k any, lambda any) (any, error) {
-	return s.Call("dpois", k, lambda)
+//
+// Returns the BioLang Float as float64; an Int result is widened. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Dpois(k any, lambda any) (float64, error) {
+	return asFloat("dpois")(s.Call("dpois", k, lambda))
 }
 
 // Drop calls the BioLang builtin drop.
@@ -2225,8 +2416,10 @@ func (s *Session) Drop(arg1 any, arg2 ...any) (any, error) {
 //	drop_cols(table, cols...) → Table
 //
 // more is any number more arguments.
-func (s *Session) DropCols(table any, cols any, more ...any) (any, error) {
-	return s.Call("drop_cols", append([]any{table, cols}, more...)...)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) DropCols(table any, cols any, more ...any) (Table, error) {
+	return asTable("drop_cols")(s.Call("drop_cols", append([]any{table, cols}, more...)...))
 }
 
 // DropNull calls the BioLang builtin drop_null. Drop rows that have a nil, in any column or in the one named.
@@ -2234,8 +2427,10 @@ func (s *Session) DropCols(table any, cols any, more ...any) (any, error) {
 //	drop_null(table, col?) → Table
 //
 // col is optional: pass one value or none.
-func (s *Session) DropNull(table any, col ...any) (any, error) {
-	return s.Call("drop_null", append([]any{table}, col...)...)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) DropNull(table any, col ...any) (Table, error) {
+	return asTable("drop_null")(s.Call("drop_null", append([]any{table}, col...)...))
 }
 
 // DrugRank calls the BioLang builtin drug_rank.
@@ -2259,8 +2454,10 @@ func (s *Session) Dt(x any, df any) (any, error) {
 //	dunif(x, min = 0, max = 1) → Float
 //
 // optional is up to 2 more arguments, in this order: minArg (default 0), maxArg (default 1).
-func (s *Session) Dunif(x any, optional ...any) (any, error) {
-	return s.Call("dunif", append([]any{x}, optional...)...)
+//
+// Returns the BioLang Float as float64; an Int result is widened. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Dunif(x any, optional ...any) (float64, error) {
+	return asFloat("dunif")(s.Call("dunif", append([]any{x}, optional...)...))
 }
 
 // DunnTest calls the BioLang builtin dunn_test. dunn_test(groups, {method}?): pairwise comparisons of mean ranks after a Kruskal-Wallis test. method is holm (default), bonferroni, bh or none.
@@ -2302,8 +2499,10 @@ func (s *Session) EcdfData(list any, arg2 ...any) (any, error) {
 //	ecdf_plot(list, opts?) → Str (SVG)
 //
 // opts is optional: pass one value or none.
-func (s *Session) EcdfPlot(list any, opts ...any) (any, error) {
-	return s.Call("ecdf_plot", append([]any{list}, opts...)...)
+//
+// Returns the BioLang Str (Str (SVG)) as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) EcdfPlot(list any, opts ...any) (string, error) {
+	return asStr("ecdf_plot")(s.Call("ecdf_plot", append([]any{list}, opts...)...))
 }
 
 // EdgeCount calls the BioLang builtin edge_count.
@@ -2323,8 +2522,10 @@ func (s *Session) Edges(arg1 any) (any, error) {
 // EditDistance calls the BioLang builtin edit_distance.
 //
 //	edit_distance(s1, s2) → Int
-func (s *Session) EditDistance(s1 any, s2 any) (any, error) {
-	return s.Call("edit_distance", s1, s2)
+//
+// Returns the BioLang Int as int64. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) EditDistance(s1 any, s2 any) (int64, error) {
+	return asInt("edit_distance")(s.Call("edit_distance", s1, s2))
 }
 
 // EffectiveDose calls the BioLang builtin effective_dose. Doses from a fit_dose_response curve with delta-method standard errors and intervals: ED50, ED90... as percentages of the effect, or {type: "absolute"} for response values.
@@ -2332,8 +2533,10 @@ func (s *Session) EditDistance(s1 any, s2 any) (any, error) {
 //	effective_dose(fit, levels, options?) → Table
 //
 // options is optional: pass one value or none.
-func (s *Session) EffectiveDose(fit any, levels any, options ...any) (any, error) {
-	return s.Call("effective_dose", append([]any{fit, levels}, options...)...)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) EffectiveDose(fit any, levels any, options ...any) (Table, error) {
+	return asTable("effective_dose")(s.Call("effective_dose", append([]any{fit, levels}, options...)...))
 }
 
 // Eigenvalues calls the BioLang builtin eigenvalues.
@@ -2348,8 +2551,10 @@ func (s *Session) Eigenvalues(arg1 any) (any, error) {
 //	elbow_plot(variance_ratios, opts?) → Str (SVG)
 //
 // opts is optional: pass one value or none.
-func (s *Session) ElbowPlot(varianceRatios any, opts ...any) (any, error) {
-	return s.Call("elbow_plot", append([]any{varianceRatios}, opts...)...)
+//
+// Returns the BioLang Str (Str (SVG)) as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ElbowPlot(varianceRatios any, opts ...any) (string, error) {
+	return asStr("elbow_plot")(s.Call("elbow_plot", append([]any{varianceRatios}, opts...)...))
 }
 
 // ElixhauserIndex calls the BioLang builtin elixhauser_index. Elixhauser comorbidities from ICD-10 codes (Quan 2005 coding, checked against R's comorbidity), scored with van Walraven weights ("vw", default) or "none" to count. Same inputs as charlson_index.
@@ -2373,8 +2578,10 @@ func (s *Session) Email(arg1 any, arg2 any, arg3 any, arg4 ...any) (any, error) 
 // EndsWith calls the BioLang builtin ends_with.
 //
 //	ends_with(str, suffix) → Bool
-func (s *Session) EndsWith(str any, suffix any) (any, error) {
-	return s.Call("ends_with", str, suffix)
+//
+// Returns the BioLang Bool as bool. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) EndsWith(str any, suffix any) (bool, error) {
+	return asBool("ends_with")(s.Call("ends_with", str, suffix))
 }
 
 // Enrich calls the BioLang builtin enrich.
@@ -2384,8 +2591,10 @@ func (s *Session) EndsWith(str any, suffix any) (any, error) {
 // Example, in BioLang:
 //
 //	enrich(genes, gene_sets, background)  # → enrichment table
-func (s *Session) Enrich(genes any, sets any, bg any) (any, error) {
-	return s.Call("enrich", genes, sets, bg)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Enrich(genes any, sets any, bg any) (Table, error) {
+	return asTable("enrich")(s.Call("enrich", genes, sets, bg))
 }
 
 // EnrichmentScore calls the BioLang builtin enrichment_score.
@@ -2402,8 +2611,10 @@ func (s *Session) EnrichmentScore(arg1 any, arg2 any) (any, error) {
 // Example, in BioLang:
 //
 //	ensembl_gene("ENSG00000141510")  # → gene info
-func (s *Session) EnsemblGene(id any) (any, error) {
-	return s.Call("ensembl_gene", id)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) EnsemblGene(id any) (map[string]any, error) {
+	return asRecord("ensembl_gene")(s.Call("ensembl_gene", id))
 }
 
 // EnsemblSequence calls the BioLang builtin ensembl_sequence.
@@ -2457,8 +2668,10 @@ func (s *Session) Env(name any) (any, error) {
 //	epi_curve(table, date_col, options?) → Table
 //
 // options is optional: pass one value or none.
-func (s *Session) EpiCurve(table any, dateCol any, options ...any) (any, error) {
-	return s.Call("epi_curve", append([]any{table, dateCol}, options...)...)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) EpiCurve(table any, dateCol any, options ...any) (Table, error) {
+	return asTable("epi_curve")(s.Call("epi_curve", append([]any{table, dateCol}, options...)...))
 }
 
 // EpiWeek calls the BioLang builtin epi_week. Epidemiological year and week of a date, with the week's first day and a label such as 2025-W52. system is iso (default; Monday start, as WHO and ECDC count) or mmwr (CDC, Sunday start).
@@ -2466,8 +2679,10 @@ func (s *Session) EpiCurve(table any, dateCol any, options ...any) (any, error) 
 //	epi_week(date, system?) → Record
 //
 // system is optional: pass one value or none.
-func (s *Session) EpiWeek(date any, system ...any) (any, error) {
-	return s.Call("epi_week", append([]any{date}, system...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) EpiWeek(date any, system ...any) (map[string]any, error) {
+	return asRecord("epi_week")(s.Call("epi_week", append([]any{date}, system...)...))
 }
 
 // EpigeneticAge calls the BioLang builtin epigenetic_age.
@@ -2535,15 +2750,19 @@ func (s *Session) EulerianPath(arg1 any) (any, error) {
 //	event_timeline_plot(table, {id,date,value,group,facet,...}?) → Str
 //
 // options is optional (a record of options, {id,date,value,group,facet,...}): pass one value or none.
-func (s *Session) EventTimelinePlot(table any, options ...any) (any, error) {
-	return s.Call("event_timeline_plot", append([]any{table}, options...)...)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) EventTimelinePlot(table any, options ...any) (string, error) {
+	return asStr("event_timeline_plot")(s.Call("event_timeline_plot", append([]any{table}, options...)...))
 }
 
 // ExcelSheets calls the BioLang builtin excel_sheets. The names of a workbook's sheets, in order.
 //
 //	excel_sheets(path) → List
-func (s *Session) ExcelSheets(path any) (any, error) {
-	return s.Call("excel_sheets", path)
+//
+// Returns the BioLang List as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ExcelSheets(path any) ([]any, error) {
+	return asList("excel_sheets")(s.Call("excel_sheets", path))
 }
 
 // Exit calls the BioLang builtin exit.
@@ -2558,8 +2777,10 @@ func (s *Session) Exit(arg1 ...any) (any, error) {
 // Exp calls the BioLang builtin exp.
 //
 //	exp(n) → Float
-func (s *Session) Exp(n any) (any, error) {
-	return s.Call("exp", n)
+//
+// Returns the BioLang Float as float64; an Int result is widened. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Exp(n any) (float64, error) {
+	return asFloat("exp")(s.Call("exp", n))
 }
 
 // ExpectedContacts calls the BioLang builtin expected_contacts.
@@ -2572,8 +2793,10 @@ func (s *Session) ExpectedContacts(arg1 any) (any, error) {
 // Explode calls the BioLang builtin explode. Give each item of a list-valued column a row of its own. A row whose list is empty is dropped.
 //
 //	explode(table, col) → Table
-func (s *Session) Explode(table any, col any) (any, error) {
-	return s.Call("explode", table, col)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Explode(table any, col any) (Table, error) {
+	return asTable("explode")(s.Call("explode", table, col))
 }
 
 // ExtendInterval calls the BioLang builtin extend_interval.
@@ -2586,8 +2809,10 @@ func (s *Session) ExtendInterval(arg1 any, arg2 any, arg3 any) (any, error) {
 // Extension calls the BioLang builtin extension.
 //
 //	extension(path) → Str
-func (s *Session) Extension(path any) (any, error) {
-	return s.Call("extension", path)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Extension(path any) (string, error) {
+	return asStr("extension")(s.Call("extension", path))
 }
 
 // Eye calls the BioLang builtin eye.
@@ -2616,8 +2841,10 @@ func (s *Session) Fasta(arg1 any, arg2 ...any) (any, error) {
 // FastaStats calls the BioLang builtin fasta_stats.
 //
 //	fasta_stats(path) → Record{count,total_bp,mean_length,n50,...}
-func (s *Session) FastaStats(path any) (any, error) {
-	return s.Call("fasta_stats", path)
+//
+// Returns the BioLang Record (Record{count,total_bp,mean_length,n50,...}) as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) FastaStats(path any) (map[string]any, error) {
+	return asRecord("fasta_stats")(s.Call("fasta_stats", path))
 }
 
 // Fastq calls the BioLang builtin fastq.
@@ -2664,22 +2891,28 @@ func (s *Session) FetchSra(arg1 any) (any, error) {
 // FileExists calls the BioLang builtin file_exists.
 //
 //	file_exists(path) → Bool
-func (s *Session) FileExists(path any) (any, error) {
-	return s.Call("file_exists", path)
+//
+// Returns the BioLang Bool as bool. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) FileExists(path any) (bool, error) {
+	return asBool("file_exists")(s.Call("file_exists", path))
 }
 
 // FileSize calls the BioLang builtin file_size.
 //
 //	file_size(path) → Int (bytes)
-func (s *Session) FileSize(path any) (any, error) {
-	return s.Call("file_size", path)
+//
+// Returns the BioLang Int (Int (bytes)) as int64. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) FileSize(path any) (int64, error) {
+	return asInt("file_size")(s.Call("file_size", path))
 }
 
 // FillNull calls the BioLang builtin fill_null. Replace every nil in the table with a value.
 //
 //	fill_null(table, value) → Table
-func (s *Session) FillNull(table any, value any) (any, error) {
-	return s.Call("fill_null", table, value)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) FillNull(table any, value any) (Table, error) {
+	return asTable("fill_null")(s.Call("fill_null", table, value))
 }
 
 // Filter calls the BioLang builtin filter. Keep the elements of a list, or the rows of a table, for which the function returns true.
@@ -2735,22 +2968,28 @@ func (s *Session) Find(list any, fn any) (any, error) {
 //	find_all_markers(matrix, clusters, opts?) → List[Record] (gene, cluster, p_value, p_adj, avg_log2fc, pct_1, pct_2)
 //
 // opts is optional: pass one value or none.
-func (s *Session) FindAllMarkers(matrix any, clusters any, opts ...any) (any, error) {
-	return s.Call("find_all_markers", append([]any{matrix, clusters}, opts...)...)
+//
+// Returns the BioLang List (List[Record] (gene, cluster, p_value, p_adj, avg_log2fc, pct_1, pct_2)) as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) FindAllMarkers(matrix any, clusters any, opts ...any) ([]any, error) {
+	return asList("find_all_markers")(s.Call("find_all_markers", append([]any{matrix, clusters}, opts...)...))
 }
 
 // FindIndex calls the BioLang builtin find_index.
 //
 //	find_index(list, fn) → Int (-1 if not found)
-func (s *Session) FindIndex(list any, fn any) (any, error) {
-	return s.Call("find_index", list, fn)
+//
+// Returns the BioLang Int (Int (-1 if not found)) as int64. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) FindIndex(list any, fn any) (int64, error) {
+	return asInt("find_index")(s.Call("find_index", list, fn))
 }
 
 // FindMotif calls the BioLang builtin find_motif. Every position where a pattern occurs in a sequence, counted from 0.
 //
 //	find_motif(seq, pattern) → List[Int]
-func (s *Session) FindMotif(seq any, pattern any) (any, error) {
-	return s.Call("find_motif", seq, pattern)
+//
+// Returns the BioLang List (List[Int]) as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) FindMotif(seq any, pattern any) ([]any, error) {
+	return asList("find_motif")(s.Call("find_motif", seq, pattern))
 }
 
 // FindOrfs calls the BioLang builtin find_orfs.
@@ -2787,8 +3026,10 @@ func (s *Session) First(arg1 any) (any, error) {
 //	fisher_exact(8, 2, 1, 5)  # → Record{p_value,odds_ratio,confidence_interval}
 //
 // arg5 is optional: pass one value or none.
-func (s *Session) FisherExact(a any, b any, c any, d any, arg5 ...any) (any, error) {
-	return s.Call("fisher_exact", append([]any{a, b, c, d}, arg5...)...)
+//
+// Returns the BioLang Record (Record{p_value,odds_ratio,confidence_interval}) as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) FisherExact(a any, b any, c any, d any, arg5 ...any) (map[string]any, error) {
+	return asRecord("fisher_exact")(s.Call("fisher_exact", append([]any{a, b, c, d}, arg5...)...))
 }
 
 // FitDistribution calls the BioLang builtin fit_distribution. fit_distribution(x, name): maximum-likelihood fit of normal, lognormal, exponential, gamma, weibull or poisson, with log-likelihood, AIC and BIC for comparing candidates.
@@ -2803,8 +3044,10 @@ func (s *Session) FitDistribution(x any, name any) (any, error) {
 //	fit_dose_response(doses, responses, options?) → Record
 //
 // options is optional: pass one value or none.
-func (s *Session) FitDoseResponse(doses any, responses any, options ...any) (any, error) {
-	return s.Call("fit_dose_response", append([]any{doses, responses}, options...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) FitDoseResponse(doses any, responses any, options ...any) (map[string]any, error) {
+	return asRecord("fit_dose_response")(s.Call("fit_dose_response", append([]any{doses, responses}, options...)...))
 }
 
 // FitIc50 calls the BioLang builtin fit_ic50.
@@ -2840,22 +3083,28 @@ func (s *Session) FlatMap(arg1 any, arg2 any) (any, error) {
 // Flatten calls the BioLang builtin flatten.
 //
 //	flatten(list) → List
-func (s *Session) Flatten(list any) (any, error) {
-	return s.Call("flatten", list)
+//
+// Returns the BioLang List as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Flatten(list any) ([]any, error) {
+	return asList("flatten")(s.Call("flatten", list))
 }
 
 // Float calls the BioLang builtin float.
 //
 //	float(value) → Float
-func (s *Session) Float(value any) (any, error) {
-	return s.Call("float", value)
+//
+// Returns the BioLang Float as float64; an Int result is widened. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Float(value any) (float64, error) {
+	return asFloat("float")(s.Call("float", value))
 }
 
 // Floor calls the BioLang builtin floor.
 //
 //	floor(n) → Int
-func (s *Session) Floor(n any) (any, error) {
-	return s.Call("floor", n)
+//
+// Returns the BioLang Int as int64. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Floor(n any) (int64, error) {
+	return asInt("floor")(s.Call("floor", n))
 }
 
 // ForestPlot calls the BioLang builtin forest_plot.
@@ -2872,8 +3121,10 @@ func (s *Session) ForestPlot(table any, opts ...any) (any, error) {
 //	format(template, args...) → Str
 //
 // args is any number more arguments.
-func (s *Session) FormatBuiltin(template any, args ...any) (any, error) {
-	return s.Call("format", append([]any{template}, args...)...)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) FormatBuiltin(template any, args ...any) (string, error) {
+	return asStr("format")(s.Call("format", append([]any{template}, args...)...))
 }
 
 // Fpkm calls the BioLang builtin fpkm.
@@ -2914,22 +3165,28 @@ func (s *Session) FripScore(arg1 any, arg2 any, arg3 any) (any, error) {
 // FromRecords calls the BioLang builtin from_records. Build a table from a list of records; the fields become columns.
 //
 //	from_records(records) → Table
-func (s *Session) FromRecords(records any) (any, error) {
-	return s.Call("from_records", records)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) FromRecords(records any) (Table, error) {
+	return asTable("from_records")(s.Call("from_records", records))
 }
 
 // FromTable calls the BioLang builtin from_table. The rows as a list of records; another name for to_records.
 //
 //	from_table(table) → List
-func (s *Session) FromTable(table any) (any, error) {
-	return s.Call("from_table", table)
+//
+// Returns the BioLang List as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) FromTable(table any) ([]any, error) {
+	return asList("from_table")(s.Call("from_table", table))
 }
 
 // Fst calls the BioLang builtin fst. Wright's FST between two populations from their allele frequencies at each locus.
 //
 //	fst(pop_a_freqs, pop_b_freqs) → Record
-func (s *Session) Fst(popAFreqs any, popBFreqs any) (any, error) {
-	return s.Call("fst", popAFreqs, popBFreqs)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Fst(popAFreqs any, popBFreqs any) (map[string]any, error) {
+	return asRecord("fst")(s.Call("fst", popAFreqs, popBFreqs))
 }
 
 // FstWeirCockerham calls the BioLang builtin fst_weir_cockerham.
@@ -2951,8 +3208,10 @@ func (s *Session) FtpDownload(url any, path ...any) (any, error) {
 // FtpList calls the BioLang builtin ftp_list.
 //
 //	ftp_list(url) → List[{name, path}]
-func (s *Session) FtpList(url any) (any, error) {
-	return s.Call("ftp_list", url)
+//
+// Returns the BioLang List (List[{name, path}]) as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) FtpList(url any) ([]any, error) {
+	return asList("ftp_list")(s.Call("ftp_list", url))
 }
 
 // FtpUpload calls the BioLang builtin ftp_upload.
@@ -3026,8 +3285,10 @@ func (s *Session) GcBias(arg1 any, arg2 ...any) (any, error) {
 //	dna"ATCGCG" |> gc_content()  # → 0.667
 //
 // options is optional (a record of options, {ambiguous}): pass one value or none.
-func (s *Session) GcContent(seq any, options ...any) (any, error) {
-	return s.Call("gc_content", append([]any{seq}, options...)...)
+//
+// Returns the BioLang Float as float64; an Int result is widened. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) GcContent(seq any, options ...any) (float64, error) {
+	return asFloat("gc_content")(s.Call("gc_content", append([]any{seq}, options...)...))
 }
 
 // GcPerRead calls the BioLang builtin gc_per_read.
@@ -3074,8 +3335,10 @@ func (s *Session) GenFloat() (any, error) {
 //	gen_int(max | min, max?, seed?) → Int
 //
 // optional is up to 2 more arguments, in this order: maxArg, seed.
-func (s *Session) GenInt(maxOrMin any, optional ...any) (any, error) {
-	return s.Call("gen_int", append([]any{maxOrMin}, optional...)...)
+//
+// Returns the BioLang Int as int64. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) GenInt(maxOrMin any, optional ...any) (int64, error) {
+	return asInt("gen_int")(s.Call("gen_int", append([]any{maxOrMin}, optional...)...))
 }
 
 // GenStr calls the BioLang builtin gen_str.
@@ -3083,8 +3346,10 @@ func (s *Session) GenInt(maxOrMin any, optional ...any) (any, error) {
 //	gen_str(len?) → Str (random lowercase)
 //
 // lenArg is optional: pass one value or none.
-func (s *Session) GenStr(lenArg ...any) (any, error) {
-	return s.Call("gen_str", lenArg...)
+//
+// Returns the BioLang Str (Str (random lowercase)) as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) GenStr(lenArg ...any) (string, error) {
+	return asStr("gen_str")(s.Call("gen_str", lenArg...))
 }
 
 // Gene calls the BioLang builtin gene.
@@ -3122,8 +3387,10 @@ func (s *Session) GeneIdMap(arg1 any) (any, error) {
 //	gene_qc(matrix, gene_names?) → Table
 //
 // geneNames is optional: pass one value or none.
-func (s *Session) GeneQc(matrix any, geneNames ...any) (any, error) {
-	return s.Call("gene_qc", append([]any{matrix}, geneNames...)...)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) GeneQc(matrix any, geneNames ...any) (Table, error) {
+	return asTable("gene_qc")(s.Call("gene_qc", append([]any{matrix}, geneNames...)...))
 }
 
 // Genome calls the BioLang builtin genome.
@@ -3216,8 +3483,10 @@ func (s *Session) Gff(arg1 any, arg2 ...any) (any, error) {
 // Glimpse calls the BioLang builtin glimpse. One line per column with its type and first values, as text.
 //
 //	glimpse(table) → Str
-func (s *Session) Glimpse(table any) (any, error) {
-	return s.Call("glimpse", table)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Glimpse(table any) (string, error) {
+	return asStr("glimpse")(s.Call("glimpse", table))
 }
 
 // Glm calls the BioLang builtin glm. Generalised linear model from a formula such as "y ~ x1 + x2". family is binomial (default, logistic regression), gaussian, poisson, quasipoisson or negative_binomial. Text columns and columns declared nominal are categories, compared with the first unless {reference: {col: level}} names another. For rates pass {family: "poisson", exposure: "person_years"}. Logistic models report odds ratios and count models rate ratios, with Wald intervals.
@@ -3225,8 +3494,10 @@ func (s *Session) Glimpse(table any) (any, error) {
 //	glm(formula, table, family_or_options?) → Record
 //
 // familyOrOptions is optional: pass one value or none.
-func (s *Session) Glm(formula any, table any, familyOrOptions ...any) (any, error) {
-	return s.Call("glm", append([]any{formula, table}, familyOrOptions...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Glm(formula any, table any, familyOrOptions ...any) (map[string]any, error) {
+	return asRecord("glm")(s.Call("glm", append([]any{formula, table}, familyOrOptions...)...))
 }
 
 // Glmer calls the BioLang builtin glmer. Generalised linear mixed model, fitted as lme4's glmer() fits it (Laplace approximation): family binomial (the default; a 0/1 outcome, or cbind(successes, failures), where the failures may be written trials - successes) or poisson, with random terms written as for lmer(). Gives Wald z tests and intervals, odds or rate ratios, the variance components, conditional modes, log-likelihood, AIC and BIC; deviance is lme4's (the deviance residuals' sum of squares).
@@ -3238,8 +3509,10 @@ func (s *Session) Glm(formula any, table any, familyOrOptions ...any) (any, erro
 //	let m = glmer("infected ~ vaccinated + (1 | household)", cohort, "binomial")  # m.odds_ratios
 //
 // familyOrOptions is optional: pass one value or none.
-func (s *Session) Glmer(formula any, table any, familyOrOptions ...any) (any, error) {
-	return s.Call("glmer", append([]any{formula, table}, familyOrOptions...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Glmer(formula any, table any, familyOrOptions ...any) (map[string]any, error) {
+	return asRecord("glmer")(s.Call("glmer", append([]any{formula, table}, familyOrOptions...)...))
 }
 
 // Glob calls the BioLang builtin glob.
@@ -3249,8 +3522,10 @@ func (s *Session) Glmer(formula any, table any, familyOrOptions ...any) (any, er
 // Example, in BioLang:
 //
 //	glob("*.fasta")  # → list of matching files
-func (s *Session) Glob(pattern any) (any, error) {
-	return s.Call("glob", pattern)
+//
+// Returns the BioLang List (List[Str]) as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Glob(pattern any) ([]any, error) {
+	return asList("glob")(s.Call("glob", pattern))
 }
 
 // GnomadFreq calls the BioLang builtin gnomad_freq.
@@ -3340,8 +3615,10 @@ func (s *Session) GoParents(arg1 any) (any, error) {
 // Example, in BioLang:
 //
 //	go_term("GO:0006915")  # → GO term info
-func (s *Session) GoTerm(id any) (any, error) {
-	return s.Call("go_term", id)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) GoTerm(id any) (map[string]any, error) {
+	return asRecord("go_term")(s.Call("go_term", id))
 }
 
 // Graph calls the BioLang builtin graph.
@@ -3358,15 +3635,19 @@ func (s *Session) Graph(arg1 ...any) (any, error) {
 //	grep(input, pattern, flags?) → List
 //
 // flags is optional: pass one value or none.
-func (s *Session) Grep(input any, pattern any, flags ...any) (any, error) {
-	return s.Call("grep", append([]any{input, pattern}, flags...)...)
+//
+// Returns the BioLang List as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Grep(input any, pattern any, flags ...any) ([]any, error) {
+	return asList("grep")(s.Call("grep", append([]any{input, pattern}, flags...)...))
 }
 
 // GrepCount calls the BioLang builtin grep_count.
 //
 //	grep_count(input, pattern) → Int
-func (s *Session) GrepCount(input any, pattern any) (any, error) {
-	return s.Call("grep_count", input, pattern)
+//
+// Returns the BioLang Int as int64. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) GrepCount(input any, pattern any) (int64, error) {
+	return asInt("grep_count")(s.Call("grep_count", input, pattern))
 }
 
 // GroupApply calls the BioLang builtin group_apply.
@@ -3386,8 +3667,10 @@ func (s *Session) GroupBy(collection any, col any) (any, error) {
 // GroupStats calls the BioLang builtin group_stats. One statistic of a column for each group from group_by. stat is count, sum, mean, stdev, min or max.
 //
 //	group_stats(groups, col, stat) → Table
-func (s *Session) GroupStats(groups any, col any, stat any) (any, error) {
-	return s.Call("group_stats", groups, col, stat)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) GroupStats(groups any, col any, stat any) (Table, error) {
+	return asTable("group_stats")(s.Call("group_stats", groups, col, stat))
 }
 
 // GroupedBarPlot calls the BioLang builtin grouped_bar_plot. Dodged group counts with optional small-multiple facets.
@@ -3395,8 +3678,10 @@ func (s *Session) GroupStats(groups any, col any, stat any) (any, error) {
 //	grouped_bar_plot(categories, groups, {facets,...}?) → Str
 //
 // options is optional (a record of options, {facets,...}): pass one value or none.
-func (s *Session) GroupedBarPlot(categories any, groups any, options ...any) (any, error) {
-	return s.Call("grouped_bar_plot", append([]any{categories, groups}, options...)...)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) GroupedBarPlot(categories any, groups any, options ...any) (string, error) {
+	return asStr("grouped_bar_plot")(s.Call("grouped_bar_plot", append([]any{categories, groups}, options...)...))
 }
 
 // GroupedBoxplotPlot calls the BioLang builtin grouped_boxplot_plot. Dodged grouped boxplots with Tukey whiskers, outliers, and a legend.
@@ -3404,8 +3689,10 @@ func (s *Session) GroupedBarPlot(categories any, groups any, options ...any) (an
 //	grouped_boxplot_plot(values, categories, groups, options?) → Str
 //
 // options is optional: pass one value or none.
-func (s *Session) GroupedBoxplotPlot(values any, categories any, groups any, options ...any) (any, error) {
-	return s.Call("grouped_boxplot_plot", append([]any{values, categories, groups}, options...)...)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) GroupedBoxplotPlot(values any, categories any, groups any, options ...any) (string, error) {
+	return asStr("grouped_boxplot_plot")(s.Call("grouped_boxplot_plot", append([]any{values, categories, groups}, options...)...))
 }
 
 // GroupedDensityPlot calls the BioLang builtin grouped_density_plot. Overlaid density curves with grouped fill and an explicit missing-value legend level.
@@ -3413,8 +3700,10 @@ func (s *Session) GroupedBoxplotPlot(values any, categories any, groups any, opt
 //	grouped_density_plot(values, groups, options?) → Str
 //
 // options is optional: pass one value or none.
-func (s *Session) GroupedDensityPlot(values any, groups any, options ...any) (any, error) {
-	return s.Call("grouped_density_plot", append([]any{values, groups}, options...)...)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) GroupedDensityPlot(values any, groups any, options ...any) (string, error) {
+	return asStr("grouped_density_plot")(s.Call("grouped_density_plot", append([]any{values, groups}, options...)...))
 }
 
 // Gsea calls the BioLang builtin gsea.
@@ -3422,8 +3711,10 @@ func (s *Session) GroupedDensityPlot(values any, groups any, options ...any) (an
 //	gsea(ranked, sets) → Table
 //
 // arg3 is optional: pass one value or none.
-func (s *Session) Gsea(ranked any, sets any, arg3 ...any) (any, error) {
-	return s.Call("gsea", append([]any{ranked, sets}, arg3...)...)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Gsea(ranked any, sets any, arg3 ...any) (Table, error) {
+	return asTable("gsea")(s.Call("gsea", append([]any{ranked, sets}, arg3...)...))
 }
 
 // GseaScore calls the BioLang builtin gsea_score.
@@ -3494,15 +3785,19 @@ func (s *Session) Gzip(arg1 any, arg2 any) (any, error) {
 // HammingDistance calls the BioLang builtin hamming_distance.
 //
 //	hamming_distance(s1, s2) → Int
-func (s *Session) HammingDistance(s1 any, s2 any) (any, error) {
-	return s.Call("hamming_distance", s1, s2)
+//
+// Returns the BioLang Int as int64. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) HammingDistance(s1 any, s2 any) (int64, error) {
+	return asInt("hamming_distance")(s.Call("hamming_distance", s1, s2))
 }
 
 // HardyWeinberg calls the BioLang builtin hardy_weinberg. Chi-square test that genotype counts are in Hardy-Weinberg equilibrium, with the expected counts.
 //
 //	hardy_weinberg(aa_count, ab_count, bb_count) → Record
-func (s *Session) HardyWeinberg(aaCount any, abCount any, bbCount any) (any, error) {
-	return s.Call("hardy_weinberg", aaCount, abCount, bbCount)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) HardyWeinberg(aaCount any, abCount any, bbCount any) (map[string]any, error) {
+	return asRecord("hardy_weinberg")(s.Call("hardy_weinberg", aaCount, abCount, bbCount))
 }
 
 // HarmonicMean calls the BioLang builtin harmonic_mean. harmonic_mean(x): reciprocal of the mean reciprocal, for rates. Values must be positive.
@@ -3531,8 +3826,10 @@ func (s *Session) HasEdge(arg1 any, arg2 any, arg3 any) (any, error) {
 // HasKey calls the BioLang builtin has_key.
 //
 //	has_key(map, key) → Bool
-func (s *Session) HasKey(mapArg any, key any) (any, error) {
-	return s.Call("has_key", mapArg, key)
+//
+// Returns the BioLang Bool as bool. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) HasKey(mapArg any, key any) (bool, error) {
+	return asBool("has_key")(s.Call("has_key", mapArg, key))
 }
 
 // HasNode calls the BioLang builtin has_node.
@@ -3597,8 +3894,10 @@ func (s *Session) HicMap(arg1 any, arg2 ...any) (any, error) {
 //	highly_variable_genes(matrix, n?) → List[Int] (dispersion-ranked columns)
 //
 // optional is up to 2 more arguments, in this order: n, arg3.
-func (s *Session) HighlyVariableGenes(matrix any, optional ...any) (any, error) {
-	return s.Call("highly_variable_genes", append([]any{matrix}, optional...)...)
+//
+// Returns the BioLang List (List[Int] (dispersion-ranked columns)) as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) HighlyVariableGenes(matrix any, optional ...any) ([]any, error) {
+	return asList("highly_variable_genes")(s.Call("highly_variable_genes", append([]any{matrix}, optional...)...))
 }
 
 // Hist calls the BioLang builtin hist.
@@ -3610,8 +3909,10 @@ func (s *Session) HighlyVariableGenes(matrix any, optional ...any) (any, error) 
 //	[1,2,2,3,3,3] |> hist()  # → ASCII histogram
 //
 // bins is optional: pass one value or none.
-func (s *Session) Hist(list any, bins ...any) (any, error) {
-	return s.Call("hist", append([]any{list}, bins...)...)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Hist(list any, bins ...any) (string, error) {
+	return asStr("hist")(s.Call("hist", append([]any{list}, bins...)...))
 }
 
 // Histogram calls the BioLang builtin histogram. Histogram of a list of numbers, returned as SVG text.
@@ -3619,8 +3920,10 @@ func (s *Session) Hist(list any, bins ...any) (any, error) {
 //	histogram(list, opts?) → Str (SVG)
 //
 // opts is optional: pass one value or none.
-func (s *Session) Histogram(list any, opts ...any) (any, error) {
-	return s.Call("histogram", append([]any{list}, opts...)...)
+//
+// Returns the BioLang Str (Str (SVG)) as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Histogram(list any, opts ...any) (string, error) {
+	return asStr("histogram")(s.Call("histogram", append([]any{list}, opts...)...))
 }
 
 // HistogramData calls the BioLang builtin histogram_data.
@@ -3635,8 +3938,10 @@ func (s *Session) HistogramData(list any, opts ...any) (any, error) {
 // HmacSha256 calls the BioLang builtin hmac_sha256.
 //
 //	hmac_sha256(data, key) → Str (hex)
-func (s *Session) HmacSha256(data any, key any) (any, error) {
-	return s.Call("hmac_sha256", data, key)
+//
+// Returns the BioLang Str (Str (hex)) as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) HmacSha256(data any, key any) (string, error) {
+	return asStr("hmac_sha256")(s.Call("hmac_sha256", data, key))
 }
 
 // HmmBaumWelch calls the BioLang builtin hmm_baum_welch.
@@ -3791,8 +4096,10 @@ func (s *Session) Ideogram(table any, opts ...any) (any, error) {
 // Example, in BioLang:
 //
 //	let mid = idiv(len(values), 2)  # → 2 for five values; len(values) / 2 is 2.5
-func (s *Session) Idiv(a any, b any) (any, error) {
-	return s.Call("idiv", a, b)
+//
+// Returns the BioLang Int as int64. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Idiv(a any, b any) (int64, error) {
+	return asInt("idiv")(s.Call("idiv", a, b))
 }
 
 // ImputeMinvalue calls the BioLang builtin impute_minvalue.
@@ -3809,8 +4116,10 @@ func (s *Session) ImputeMinvalue(arg1 any, arg2 ...any) (any, error) {
 //	incidence_rate(events, person_time, multiplier?, conf_level?) → Record
 //
 // optional is up to 2 more arguments, in this order: multiplier, confLevel.
-func (s *Session) IncidenceRate(events any, personTime any, optional ...any) (any, error) {
-	return s.Call("incidence_rate", append([]any{events, personTime}, optional...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) IncidenceRate(events any, personTime any, optional ...any) (map[string]any, error) {
+	return asRecord("incidence_rate")(s.Call("incidence_rate", append([]any{events, personTime}, optional...)...))
 }
 
 // IndexFile calls the BioLang builtin index_file.
@@ -3825,15 +4134,19 @@ func (s *Session) IndexFile(arg1 any, arg2 ...any) (any, error) {
 // IndexOf calls the BioLang builtin index_of.
 //
 //	index_of(str, sub) or index_of(list, item) → Int (-1 if not found)
-func (s *Session) IndexOf(str any, sub any) (any, error) {
-	return s.Call("index_of", str, sub)
+//
+// Returns the BioLang Int (Int (-1 if not found)) as int64. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) IndexOf(str any, sub any) (int64, error) {
+	return asInt("index_of")(s.Call("index_of", str, sub))
 }
 
 // InnerJoin calls the BioLang builtin inner_join. Rows whose key appears in both tables, with the columns of both.
 //
 //	inner_join(left, right, key) → Table
-func (s *Session) InnerJoin(left any, right any, key any) (any, error) {
-	return s.Call("inner_join", left, right, key)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) InnerJoin(left any, right any, key any) (Table, error) {
+	return asTable("inner_join")(s.Call("inner_join", left, right, key))
 }
 
 // InsertSize calls the BioLang builtin insert_size.
@@ -3860,8 +4173,10 @@ func (s *Session) InsulationScore(arg1 any, arg2 any) (any, error) {
 // Int calls the BioLang builtin int.
 //
 //	int(value) → Int
-func (s *Session) Int(value any) (any, error) {
-	return s.Call("int", value)
+//
+// Returns the BioLang Int as int64. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Int(value any) (int64, error) {
+	return asInt("int")(s.Call("int", value))
 }
 
 // InteropStatus calls the BioLang builtin interop_status.
@@ -3904,8 +4219,10 @@ func (s *Session) IntervalOverlap(arg1 any, arg2 any) (any, error) {
 // IntervalTree calls the BioLang builtin interval_tree.
 //
 //	interval_tree(table) → Record (sorted intervals per chrom)
-func (s *Session) IntervalTree(table any) (any, error) {
-	return s.Call("interval_tree", table)
+//
+// Returns the BioLang Record (Record (sorted intervals per chrom)) as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) IntervalTree(table any) (map[string]any, error) {
+	return asRecord("interval_tree")(s.Call("interval_tree", table))
 }
 
 // Into calls the BioLang builtin into.
@@ -3939,8 +4256,10 @@ func (s *Session) IsAlignedRead(arg1 any) (any, error) {
 // IsBool calls the BioLang builtin is_bool.
 //
 //	is_bool(value) → Bool
-func (s *Session) IsBool(value any) (any, error) {
-	return s.Call("is_bool", value)
+//
+// Returns the BioLang Bool as bool. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) IsBool(value any) (bool, error) {
+	return asBool("is_bool")(s.Call("is_bool", value))
 }
 
 // IsDb calls the BioLang builtin is_db.
@@ -3953,57 +4272,73 @@ func (s *Session) IsDb(arg1 any) (any, error) {
 // IsDir calls the BioLang builtin is_dir.
 //
 //	is_dir(path) → Bool
-func (s *Session) IsDir(path any) (any, error) {
-	return s.Call("is_dir", path)
+//
+// Returns the BioLang Bool as bool. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) IsDir(path any) (bool, error) {
+	return asBool("is_dir")(s.Call("is_dir", path))
 }
 
 // IsDna calls the BioLang builtin is_dna.
 //
 //	is_dna(value) → Bool
-func (s *Session) IsDna(value any) (any, error) {
-	return s.Call("is_dna", value)
+//
+// Returns the BioLang Bool as bool. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) IsDna(value any) (bool, error) {
+	return asBool("is_dna")(s.Call("is_dna", value))
 }
 
 // IsEnum calls the BioLang builtin is_enum.
 //
 //	is_enum(value) → Bool
-func (s *Session) IsEnum(value any) (any, error) {
-	return s.Call("is_enum", value)
+//
+// Returns the BioLang Bool as bool. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) IsEnum(value any) (bool, error) {
+	return asBool("is_enum")(s.Call("is_enum", value))
 }
 
 // IsFile calls the BioLang builtin is_file.
 //
 //	is_file(path) → Bool
-func (s *Session) IsFile(path any) (any, error) {
-	return s.Call("is_file", path)
+//
+// Returns the BioLang Bool as bool. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) IsFile(path any) (bool, error) {
+	return asBool("is_file")(s.Call("is_file", path))
 }
 
 // IsFinite calls the BioLang builtin is_finite.
 //
 //	is_finite(n) → Bool
-func (s *Session) IsFinite(n any) (any, error) {
-	return s.Call("is_finite", n)
+//
+// Returns the BioLang Bool as bool. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) IsFinite(n any) (bool, error) {
+	return asBool("is_finite")(s.Call("is_finite", n))
 }
 
 // IsFloat calls the BioLang builtin is_float.
 //
 //	is_float(value) → Bool
-func (s *Session) IsFloat(value any) (any, error) {
-	return s.Call("is_float", value)
+//
+// Returns the BioLang Bool as bool. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) IsFloat(value any) (bool, error) {
+	return asBool("is_float")(s.Call("is_float", value))
 }
 
 // IsFunction calls the BioLang builtin is_function.
 //
 //	is_function(value) → Bool
-func (s *Session) IsFunction(value any) (any, error) {
-	return s.Call("is_function", value)
+//
+// Returns the BioLang Bool as bool. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) IsFunction(value any) (bool, error) {
+	return asBool("is_function")(s.Call("is_function", value))
 }
 
 // IsFuture calls the BioLang builtin is_future.
 //
 //	is_future(value) → Bool
-func (s *Session) IsFuture(value any) (any, error) {
-	return s.Call("is_future", value)
+//
+// Returns the BioLang Bool as bool. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) IsFuture(value any) (bool, error) {
+	return asBool("is_future")(s.Call("is_future", value))
 }
 
 // IsGene calls the BioLang builtin is_gene.
@@ -4051,43 +4386,55 @@ func (s *Session) IsIndel(arg1 any) (any, error) {
 // IsInt calls the BioLang builtin is_int.
 //
 //	is_int(value) → Bool
-func (s *Session) IsInt(value any) (any, error) {
-	return s.Call("is_int", value)
+//
+// Returns the BioLang Bool as bool. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) IsInt(value any) (bool, error) {
+	return asBool("is_int")(s.Call("is_int", value))
 }
 
 // IsInterval calls the BioLang builtin is_interval.
 //
 //	is_interval(value) → Bool
-func (s *Session) IsInterval(value any) (any, error) {
-	return s.Call("is_interval", value)
+//
+// Returns the BioLang Bool as bool. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) IsInterval(value any) (bool, error) {
+	return asBool("is_interval")(s.Call("is_interval", value))
 }
 
 // IsKmer calls the BioLang builtin is_kmer.
 //
 //	is_kmer(value) → Bool
-func (s *Session) IsKmer(value any) (any, error) {
-	return s.Call("is_kmer", value)
+//
+// Returns the BioLang Bool as bool. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) IsKmer(value any) (bool, error) {
+	return asBool("is_kmer")(s.Call("is_kmer", value))
 }
 
 // IsList calls the BioLang builtin is_list.
 //
 //	is_list(value) → Bool
-func (s *Session) IsList(value any) (any, error) {
-	return s.Call("is_list", value)
+//
+// Returns the BioLang Bool as bool. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) IsList(value any) (bool, error) {
+	return asBool("is_list")(s.Call("is_list", value))
 }
 
 // IsMap calls the BioLang builtin is_map.
 //
 //	is_map(value) → Bool
-func (s *Session) IsMap(value any) (any, error) {
-	return s.Call("is_map", value)
+//
+// Returns the BioLang Bool as bool. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) IsMap(value any) (bool, error) {
+	return asBool("is_map")(s.Call("is_map", value))
 }
 
 // IsMatrix calls the BioLang builtin is_matrix.
 //
 //	is_matrix(value) → Bool
-func (s *Session) IsMatrix(value any) (any, error) {
-	return s.Call("is_matrix", value)
+//
+// Returns the BioLang Bool as bool. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) IsMatrix(value any) (bool, error) {
+	return asBool("is_matrix")(s.Call("is_matrix", value))
 }
 
 // IsMultiallelic calls the BioLang builtin is_multiallelic.
@@ -4100,29 +4447,37 @@ func (s *Session) IsMultiallelic(arg1 any) (any, error) {
 // IsNan calls the BioLang builtin is_nan.
 //
 //	is_nan(n) → Bool
-func (s *Session) IsNan(n any) (any, error) {
-	return s.Call("is_nan", n)
+//
+// Returns the BioLang Bool as bool. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) IsNan(n any) (bool, error) {
+	return asBool("is_nan")(s.Call("is_nan", n))
 }
 
 // IsNil calls the BioLang builtin is_nil.
 //
 //	is_nil(value) → Bool
-func (s *Session) IsNil(value any) (any, error) {
-	return s.Call("is_nil", value)
+//
+// Returns the BioLang Bool as bool. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) IsNil(value any) (bool, error) {
+	return asBool("is_nil")(s.Call("is_nil", value))
 }
 
 // IsNum calls the BioLang builtin is_num.
 //
 //	is_num(value) → Bool
-func (s *Session) IsNum(value any) (any, error) {
-	return s.Call("is_num", value)
+//
+// Returns the BioLang Bool as bool. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) IsNum(value any) (bool, error) {
+	return asBool("is_num")(s.Call("is_num", value))
 }
 
 // IsProtein calls the BioLang builtin is_protein.
 //
 //	is_protein(value) → Bool
-func (s *Session) IsProtein(value any) (any, error) {
-	return s.Call("is_protein", value)
+//
+// Returns the BioLang Bool as bool. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) IsProtein(value any) (bool, error) {
+	return asBool("is_protein")(s.Call("is_protein", value))
 }
 
 // IsQuality calls the BioLang builtin is_quality.
@@ -4135,36 +4490,46 @@ func (s *Session) IsQuality(arg1 any) (any, error) {
 // IsRange calls the BioLang builtin is_range.
 //
 //	is_range(value) → Bool
-func (s *Session) IsRange(value any) (any, error) {
-	return s.Call("is_range", value)
+//
+// Returns the BioLang Bool as bool. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) IsRange(value any) (bool, error) {
+	return asBool("is_range")(s.Call("is_range", value))
 }
 
 // IsRecord calls the BioLang builtin is_record.
 //
 //	is_record(value) → Bool
-func (s *Session) IsRecord(value any) (any, error) {
-	return s.Call("is_record", value)
+//
+// Returns the BioLang Bool as bool. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) IsRecord(value any) (bool, error) {
+	return asBool("is_record")(s.Call("is_record", value))
 }
 
 // IsRegex calls the BioLang builtin is_regex.
 //
 //	is_regex(value) → Bool
-func (s *Session) IsRegex(value any) (any, error) {
-	return s.Call("is_regex", value)
+//
+// Returns the BioLang Bool as bool. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) IsRegex(value any) (bool, error) {
+	return asBool("is_regex")(s.Call("is_regex", value))
 }
 
 // IsRna calls the BioLang builtin is_rna.
 //
 //	is_rna(value) → Bool
-func (s *Session) IsRna(value any) (any, error) {
-	return s.Call("is_rna", value)
+//
+// Returns the BioLang Bool as bool. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) IsRna(value any) (bool, error) {
+	return asBool("is_rna")(s.Call("is_rna", value))
 }
 
 // IsSet calls the BioLang builtin is_set.
 //
 //	is_set(value) → Bool
-func (s *Session) IsSet(value any) (any, error) {
-	return s.Call("is_set", value)
+//
+// Returns the BioLang Bool as bool. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) IsSet(value any) (bool, error) {
+	return asBool("is_set")(s.Call("is_set", value))
 }
 
 // IsSnp calls the BioLang builtin is_snp.
@@ -4177,22 +4542,28 @@ func (s *Session) IsSnp(arg1 any) (any, error) {
 // IsSparse calls the BioLang builtin is_sparse.
 //
 //	is_sparse(value) → Bool
-func (s *Session) IsSparse(value any) (any, error) {
-	return s.Call("is_sparse", value)
+//
+// Returns the BioLang Bool as bool. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) IsSparse(value any) (bool, error) {
+	return asBool("is_sparse")(s.Call("is_sparse", value))
 }
 
 // IsStr calls the BioLang builtin is_str.
 //
 //	is_str(value) → Bool
-func (s *Session) IsStr(value any) (any, error) {
-	return s.Call("is_str", value)
+//
+// Returns the BioLang Bool as bool. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) IsStr(value any) (bool, error) {
+	return asBool("is_str")(s.Call("is_str", value))
 }
 
 // IsStream calls the BioLang builtin is_stream.
 //
 //	is_stream(value) → Bool
-func (s *Session) IsStream(value any) (any, error) {
-	return s.Call("is_stream", value)
+//
+// Returns the BioLang Bool as bool. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) IsStream(value any) (bool, error) {
+	return asBool("is_stream")(s.Call("is_stream", value))
 }
 
 // IsSubsequence calls the BioLang builtin is_subsequence.
@@ -4205,22 +4576,28 @@ func (s *Session) IsSubsequence(arg1 any, arg2 any) (any, error) {
 // IsSubset calls the BioLang builtin is_subset.
 //
 //	is_subset(a, b) → Bool
-func (s *Session) IsSubset(a any, b any) (any, error) {
-	return s.Call("is_subset", a, b)
+//
+// Returns the BioLang Bool as bool. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) IsSubset(a any, b any) (bool, error) {
+	return asBool("is_subset")(s.Call("is_subset", a, b))
 }
 
 // IsSuperset calls the BioLang builtin is_superset.
 //
 //	is_superset(a, b) → Bool
-func (s *Session) IsSuperset(a any, b any) (any, error) {
-	return s.Call("is_superset", a, b)
+//
+// Returns the BioLang Bool as bool. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) IsSuperset(a any, b any) (bool, error) {
+	return asBool("is_superset")(s.Call("is_superset", a, b))
 }
 
 // IsTable calls the BioLang builtin is_table.
 //
 //	is_table(value) → Bool
-func (s *Session) IsTable(value any) (any, error) {
-	return s.Call("is_table", value)
+//
+// Returns the BioLang Bool as bool. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) IsTable(value any) (bool, error) {
+	return asBool("is_table")(s.Call("is_table", value))
 }
 
 // IsTransition calls the BioLang builtin is_transition.
@@ -4281,8 +4658,10 @@ func (s *Session) Jaccard(arg1 any, arg2 any) (any, error) {
 //	["a","b","c"] |> join(",")  # → "a,b,c"
 //
 // sep is optional: pass one value or none.
-func (s *Session) Join(list any, sep ...any) (any, error) {
-	return s.Call("join", append([]any{list}, sep...)...)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Join(list any, sep ...any) (string, error) {
+	return asStr("join")(s.Call("join", append([]any{list}, sep...)...))
 }
 
 // JsonKeys calls the BioLang builtin json_keys.
@@ -4343,8 +4722,10 @@ func (s *Session) KeggFind(arg1 any, arg2 any) (any, error) {
 // Example, in BioLang:
 //
 //	kegg_get("hsa:7157")  # → KEGG entry text
-func (s *Session) KeggGet(id any) (any, error) {
-	return s.Call("kegg_get", id)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) KeggGet(id any) (string, error) {
+	return asStr("kegg_get")(s.Call("kegg_get", id))
 }
 
 // KeggLink calls the BioLang builtin kegg_link.
@@ -4359,15 +4740,19 @@ func (s *Session) KeggLink(arg1 any, arg2 any) (any, error) {
 //	kendall(x, y, options?) → Record
 //
 // options is optional: pass one value or none.
-func (s *Session) Kendall(x any, y any, options ...any) (any, error) {
-	return s.Call("kendall", append([]any{x, y}, options...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Kendall(x any, y any, options ...any) (map[string]any, error) {
+	return asRecord("kendall")(s.Call("kendall", append([]any{x, y}, options...)...))
 }
 
 // Keys calls the BioLang builtin keys.
 //
 //	keys(map|record) → List
-func (s *Session) Keys(mapOrRecord any) (any, error) {
-	return s.Call("keys", mapOrRecord)
+//
+// Returns the BioLang List as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Keys(mapOrRecord any) ([]any, error) {
+	return asList("keys")(s.Call("keys", mapOrRecord))
 }
 
 // Kfold calls the BioLang builtin kfold. kfold(n, k): row indices for k-fold cross-validation, as a list of {fold, train, test}. Shuffle the rows first if their order carries information.
@@ -4382,8 +4767,10 @@ func (s *Session) Kfold(n any, k any) (any, error) {
 //	kmeans(data, k, max_iter?) → Record
 //
 // maxIter is optional: pass one value or none.
-func (s *Session) Kmeans(data any, k any, maxIter ...any) (any, error) {
-	return s.Call("kmeans", append([]any{data, k}, maxIter...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Kmeans(data any, k any, maxIter ...any) (map[string]any, error) {
+	return asRecord("kmeans")(s.Call("kmeans", append([]any{data, k}, maxIter...)...))
 }
 
 // KmerCanonical calls the BioLang builtin kmer_canonical.
@@ -4409,15 +4796,19 @@ func (s *Session) KmerCount(seq any, k any, topN ...any) (any, error) {
 // KmerDecode calls the BioLang builtin kmer_decode.
 //
 //	kmer_decode(kmer) → Str
-func (s *Session) KmerDecode(kmer any) (any, error) {
-	return s.Call("kmer_decode", kmer)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) KmerDecode(kmer any) (string, error) {
+	return asStr("kmer_decode")(s.Call("kmer_decode", kmer))
 }
 
 // KmerDistinct calls the BioLang builtin kmer_distinct.
 //
 //	kmer_distinct(seq, k) → Int (distinct k-mer count)
-func (s *Session) KmerDistinct(seq any, k any) (any, error) {
-	return s.Call("kmer_distinct", seq, k)
+//
+// Returns the BioLang Int (Int (distinct k-mer count)) as int64. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) KmerDistinct(seq any, k any) (int64, error) {
+	return asInt("kmer_distinct")(s.Call("kmer_distinct", seq, k))
 }
 
 // KmerEncode calls the BioLang builtin kmer_encode.
@@ -4444,8 +4835,10 @@ func (s *Session) KmerRc(kmer any) (any, error) {
 // KmerSpectrum calls the BioLang builtin kmer_spectrum.
 //
 //	kmer_spectrum(counts) → Table{frequency, count}
-func (s *Session) KmerSpectrum(counts any) (any, error) {
-	return s.Call("kmer_spectrum", counts)
+//
+// Returns the BioLang Table (Table{frequency, count}) as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) KmerSpectrum(counts any) (Table, error) {
+	return asTable("kmer_spectrum")(s.Call("kmer_spectrum", counts))
 }
 
 // Kmers calls the BioLang builtin kmers.
@@ -4464,8 +4857,10 @@ func (s *Session) Kmers(arg1 any, arg2 any) (any, error) {
 //	let edges = knn_graph(pcs.scores, 15)
 //
 // k is optional: pass one value or none.
-func (s *Session) KnnGraph(embedding any, k ...any) (any, error) {
-	return s.Call("knn_graph", append([]any{embedding}, k...)...)
+//
+// Returns the BioLang List as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) KnnGraph(embedding any, k ...any) ([]any, error) {
+	return asList("knn_graph")(s.Call("knn_graph", append([]any{embedding}, k...)...))
 }
 
 // KruskalWallis calls the BioLang builtin kruskal_wallis. Independent-group Kruskal-Wallis rank-sum test with tie correction and epsilon-squared effect size.
@@ -4475,15 +4870,19 @@ func (s *Session) KnnGraph(embedding any, k ...any) (any, error) {
 // Example, in BioLang:
 //
 //	kruskal_wallis(groups)  # → H, p, tie correction, epsilon²
-func (s *Session) KruskalWallis(groups any) (any, error) {
-	return s.Call("kruskal_wallis", groups)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) KruskalWallis(groups any) (map[string]any, error) {
+	return asRecord("kruskal_wallis")(s.Call("kruskal_wallis", groups))
 }
 
 // KsTest calls the BioLang builtin ks_test. Two-sample Kolmogorov-Smirnov test that two samples come from the same distribution.
 //
 //	ks_test(a, b) → Record
-func (s *Session) KsTest(a any, b any) (any, error) {
-	return s.Call("ks_test", a, b)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) KsTest(a any, b any) (map[string]any, error) {
+	return asRecord("ks_test")(s.Call("ks_test", a, b))
 }
 
 // Kurtosis calls the BioLang builtin kurtosis. kurtosis(x, type = 2): excess kurtosis (0 for a normal distribution), with the same three types as skewness.
@@ -4500,8 +4899,10 @@ func (s *Session) Kurtosis(x any, typeArg ...any) (any, error) {
 //	lag(table, col, n?, {by}?) → Table
 //
 // optional is up to 2 more arguments, in this order: n, options (a record of options, {by}).
-func (s *Session) Lag(table any, col any, optional ...any) (any, error) {
-	return s.Call("lag", append([]any{table, col}, optional...)...)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Lag(table any, col any, optional ...any) (Table, error) {
+	return asTable("lag")(s.Call("lag", append([]any{table, col}, optional...)...))
 }
 
 // LambdaGc calls the BioLang builtin lambda_gc.
@@ -4551,8 +4952,10 @@ func (s *Session) Lcs(arg1 any, arg2 any) (any, error) {
 //	ld_decay(variants, window_bp?) → List
 //
 // windowBp is optional: pass one value or none.
-func (s *Session) LdDecay(variants any, windowBp ...any) (any, error) {
-	return s.Call("ld_decay", append([]any{variants}, windowBp...)...)
+//
+// Returns the BioLang List as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) LdDecay(variants any, windowBp ...any) ([]any, error) {
+	return asList("ld_decay")(s.Call("ld_decay", append([]any{variants}, windowBp...)...))
 }
 
 // LdR2 calls the BioLang builtin ld_r2.
@@ -4583,15 +4986,19 @@ func (s *Session) LdaPredict(model any, points any) (any, error) {
 //	lead(table, col, n?, {by}?) → Table
 //
 // optional is up to 2 more arguments, in this order: n, options (a record of options, {by}).
-func (s *Session) Lead(table any, col any, optional ...any) (any, error) {
-	return s.Call("lead", append([]any{table, col}, optional...)...)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Lead(table any, col any, optional ...any) (Table, error) {
+	return asTable("lead")(s.Call("lead", append([]any{table, col}, optional...)...))
 }
 
 // LeftJoin calls the BioLang builtin left_join. Every row of the left table, with the right table's columns where the key matches and nil where it does not.
 //
 //	left_join(left, right, key) → Table
-func (s *Session) LeftJoin(left any, right any, key any) (any, error) {
-	return s.Call("left_join", left, right, key)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) LeftJoin(left any, right any, key any) (Table, error) {
+	return asTable("left_join")(s.Call("left_join", left, right, key))
 }
 
 // Leiden calls the BioLang builtin leiden.
@@ -4599,8 +5006,10 @@ func (s *Session) LeftJoin(left any, right any, key any) (any, error) {
 //	leiden(adjacency, resolution?) → List[Int] (cluster assignments)
 //
 // resolution is optional: pass one value or none.
-func (s *Session) Leiden(adjacency any, resolution ...any) (any, error) {
-	return s.Call("leiden", append([]any{adjacency}, resolution...)...)
+//
+// Returns the BioLang List (List[Int] (cluster assignments)) as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Leiden(adjacency any, resolution ...any) ([]any, error) {
+	return asList("leiden")(s.Call("leiden", append([]any{adjacency}, resolution...)...))
 }
 
 // LeidenCluster calls the BioLang builtin leiden_cluster.
@@ -4608,8 +5017,10 @@ func (s *Session) Leiden(adjacency any, resolution ...any) (any, error) {
 //	leiden_cluster(embedding, k, resolution?) → List[Int]
 //
 // resolution is optional: pass one value or none.
-func (s *Session) LeidenCluster(embedding any, k any, resolution ...any) (any, error) {
-	return s.Call("leiden_cluster", append([]any{embedding, k}, resolution...)...)
+//
+// Returns the BioLang List (List[Int]) as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) LeidenCluster(embedding any, k any, resolution ...any) ([]any, error) {
+	return asList("leiden_cluster")(s.Call("leiden_cluster", append([]any{embedding, k}, resolution...)...))
 }
 
 // LeidenGraph calls the BioLang builtin leiden_graph.
@@ -4619,8 +5030,10 @@ func (s *Session) LeidenCluster(embedding any, k any, resolution ...any) (any, e
 // Example, in BioLang:
 //
 //	leiden_graph(edges, cells.n_cells, 0.5)
-func (s *Session) LeidenGraph(edges any, nNodes any, resolution any) (any, error) {
-	return s.Call("leiden_graph", edges, nNodes, resolution)
+//
+// Returns the BioLang List as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) LeidenGraph(edges any, nNodes any, resolution any) ([]any, error) {
+	return asList("leiden_graph")(s.Call("leiden_graph", edges, nNodes, resolution))
 }
 
 // Len calls the BioLang builtin len. Number of elements in a list, characters in a string, bases or residues in a sequence, or rows in a table.
@@ -4630,8 +5043,10 @@ func (s *Session) LeidenGraph(edges any, nNodes any, resolution any) (any, error
 // Example, in BioLang:
 //
 //	[1,2,3] |> len()  # → 3
-func (s *Session) Len(collection any) (any, error) {
-	return s.Call("len", collection)
+//
+// Returns the BioLang Int as int64. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Len(collection any) (int64, error) {
+	return asInt("len")(s.Call("len", collection))
 }
 
 // LeveneTest calls the BioLang builtin levene_test. levene_test(groups, center = "median"): test of equal spread across groups. The default is the Brown-Forsythe form; pass "mean" for Levene's original.
@@ -4678,15 +5093,19 @@ func (s *Session) LinearSpectrum(arg1 any) (any, error) {
 // Lines calls the BioLang builtin lines.
 //
 //	lines(text) → List[Str]
-func (s *Session) Lines(text any) (any, error) {
-	return s.Call("lines", text)
+//
+// Returns the BioLang List (List[Str]) as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Lines(text any) ([]any, error) {
+	return asList("lines")(s.Call("lines", text))
 }
 
 // ListDir calls the BioLang builtin list_dir.
 //
 //	list_dir(path) → List[Record]
-func (s *Session) ListDir(path any) (any, error) {
-	return s.Call("list_dir", path)
+//
+// Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ListDir(path any) ([]any, error) {
+	return asList("list_dir")(s.Call("list_dir", path))
 }
 
 // LlmModels calls the BioLang builtin llm_models.
@@ -4703,8 +5122,10 @@ func (s *Session) LlmModels() (any, error) {
 // Example, in BioLang:
 //
 //	lm([1,2,3], [2,4,6])  # → {slope: 2.0, r2: 1.0, ...}
-func (s *Session) Lm(x any, y any) (any, error) {
-	return s.Call("lm", x, y)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Lm(x any, y any) (map[string]any, error) {
+	return asRecord("lm")(s.Call("lm", x, y))
 }
 
 // Lmer calls the BioLang builtin lmer. Linear mixed model, fitted as lme4's lmer() fits it, from a formula as text such as "score ~ arm * visit + (visit | subject)": (1 | g) gives each level of g its own intercept, (x | g) correlated intercepts and slopes, (x || g) uncorrelated ones, (1 | site/subject) nested and (1 | a) + (1 | b) crossed groupings. REML by default; {reml: false} for ML. Fixed effects come with Satterthwaite degrees of freedom and p-values as lmerTest computes them, and the record holds the variance components, correlations, conditional modes (random_effects), sigma, log-likelihood, AIC, BIC and whether the fit is singular. Text columns and columns declared nominal are categories, compared with the first unless {reference: {col: level}} names another.
@@ -4716,8 +5137,10 @@ func (s *Session) Lm(x any, y any) (any, error) {
 //	let m = lmer("score ~ arm * visit + (visit | subject)", trial)  # m.coefficients, m.df, m.p_values
 //
 // options is optional: pass one value or none.
-func (s *Session) Lmer(formula any, table any, options ...any) (any, error) {
-	return s.Call("lmer", append([]any{formula, table}, options...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Lmer(formula any, table any, options ...any) (map[string]any, error) {
+	return asRecord("lmer")(s.Call("lmer", append([]any{formula, table}, options...)...))
 }
 
 // LoadMaxquant calls the BioLang builtin load_maxquant.
@@ -4748,15 +5171,19 @@ func (s *Session) LoeweSynergy(arg1 any, arg2 any, arg3 any, arg4 any, arg5 any)
 // Log calls the BioLang builtin log.
 //
 //	log(n) → Float (natural)
-func (s *Session) Log(n any) (any, error) {
-	return s.Call("log", n)
+//
+// Returns the BioLang Float (Float (natural)) as float64; an Int result is widened. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Log(n any) (float64, error) {
+	return asFloat("log")(s.Call("log", n))
 }
 
 // Log10 calls the BioLang builtin log10.
 //
 //	log10(n) → Float
-func (s *Session) Log10(n any) (any, error) {
-	return s.Call("log10", n)
+//
+// Returns the BioLang Float as float64; an Int result is widened. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Log10(n any) (float64, error) {
+	return asFloat("log10")(s.Call("log10", n))
 }
 
 // Log1pTransform calls the BioLang builtin log1p_transform.
@@ -4769,8 +5196,10 @@ func (s *Session) Log1pTransform(matrix any) (any, error) {
 // Log2 calls the BioLang builtin log2.
 //
 //	log2(n) → Float
-func (s *Session) Log2(n any) (any, error) {
-	return s.Call("log2", n)
+//
+// Returns the BioLang Float as float64; an Int result is widened. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Log2(n any) (float64, error) {
+	return asFloat("log2")(s.Call("log2", n))
 }
 
 // Log2Ratios calls the BioLang builtin log2_ratios.
@@ -4794,8 +5223,10 @@ func (s *Session) Log2Transform(arg1 any) (any, error) {
 //	log_rank_test(times, events, groups_or_times2, events2?) → Record
 //
 // events2 is optional: pass one value or none.
-func (s *Session) LogRankTest(times any, events any, groupsOrTimes2 any, events2 ...any) (any, error) {
-	return s.Call("log_rank_test", append([]any{times, events, groupsOrTimes2}, events2...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) LogRankTest(times any, events any, groupsOrTimes2 any, events2 ...any) (map[string]any, error) {
+	return asRecord("log_rank_test")(s.Call("log_rank_test", append([]any{times, events, groupsOrTimes2}, events2...)...))
 }
 
 // LogTransform calls the BioLang builtin log_transform.
@@ -4842,22 +5273,28 @@ func (s *Session) LouvainGraph(arg1 any, arg2 any, arg3 any, arg4 ...any) (any, 
 // Lower calls the BioLang builtin lower.
 //
 //	lower(str) → Str
-func (s *Session) Lower(str any) (any, error) {
-	return s.Call("lower", str)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Lower(str any) (string, error) {
+	return asStr("lower")(s.Call("lower", str))
 }
 
 // LrAggregate calls the BioLang builtin lr_aggregate.
 //
 //	lr_aggregate(scores, pathway_map) → List[Record]
-func (s *Session) LrAggregate(scores any, pathwayMap any) (any, error) {
-	return s.Call("lr_aggregate", scores, pathwayMap)
+//
+// Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) LrAggregate(scores any, pathwayMap any) ([]any, error) {
+	return asList("lr_aggregate")(s.Call("lr_aggregate", scores, pathwayMap))
 }
 
 // LrScore calls the BioLang builtin lr_score.
 //
 //	lr_score(matrix, labels, ligand_receptor_pairs) → List[Record]
-func (s *Session) LrScore(matrix any, labels any, ligandReceptorPairs any) (any, error) {
-	return s.Call("lr_score", matrix, labels, ligandReceptorPairs)
+//
+// Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) LrScore(matrix any, labels any, ligandReceptorPairs any) ([]any, error) {
+	return asList("lr_score")(s.Call("lr_score", matrix, labels, ligandReceptorPairs))
 }
 
 // MaPlot calls the BioLang builtin ma_plot.
@@ -4924,8 +5361,10 @@ func (s *Session) ManhattanData(arg1 any) (any, error) {
 //	mantel_haenszel(strata, conf_level?) → Record
 //
 // confLevel is optional: pass one value or none.
-func (s *Session) MantelHaenszel(strata any, confLevel ...any) (any, error) {
-	return s.Call("mantel_haenszel", append([]any{strata}, confLevel...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) MantelHaenszel(strata any, confLevel ...any) (map[string]any, error) {
+	return asRecord("mantel_haenszel")(s.Call("mantel_haenszel", append([]any{strata}, confLevel...)...))
 }
 
 // Map calls the BioLang builtin map. Apply a function to every element of a list, or every row of a table, and return the results as a list.
@@ -4935,8 +5374,10 @@ func (s *Session) MantelHaenszel(strata any, confLevel ...any) (any, error) {
 // Example, in BioLang:
 //
 //	[1,2,3] |> map(|x| x * 2)  # → [2, 4, 6]
-func (s *Session) Map(listOrTable any, fn any) (any, error) {
-	return s.Call("map", listOrTable, fn)
+//
+// Returns the BioLang List as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Map(listOrTable any, fn any) ([]any, error) {
+	return asList("map")(s.Call("map", listOrTable, fn))
 }
 
 // MappingRate calls the BioLang builtin mapping_rate.
@@ -5066,8 +5507,10 @@ func (s *Session) McnemarTest(table any, correct ...any) (any, error) {
 // Example, in BioLang:
 //
 //	md5("hello")  # → hex digest
-func (s *Session) Md5(str any) (any, error) {
-	return s.Call("md5", str)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Md5(str any) (string, error) {
+	return asStr("md5")(s.Call("md5", str))
 }
 
 // Mean calls the BioLang builtin mean. Arithmetic mean of a list of numbers.
@@ -5077,15 +5520,19 @@ func (s *Session) Md5(str any) (any, error) {
 // Example, in BioLang:
 //
 //	[1, 2, 3, 4] |> mean()  # → 2.5
-func (s *Session) Mean(list any) (any, error) {
-	return s.Call("mean", list)
+//
+// Returns the BioLang Float as float64; an Int result is widened. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Mean(list any) (float64, error) {
+	return asFloat("mean")(s.Call("mean", list))
 }
 
 // MeanPhred calls the BioLang builtin mean_phred. Mean Phred quality score of a quality string.
 //
 //	mean_phred(quality) → Float
-func (s *Session) MeanPhred(quality any) (any, error) {
-	return s.Call("mean_phred", quality)
+//
+// Returns the BioLang Float as float64; an Int result is widened. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) MeanPhred(quality any) (float64, error) {
+	return asFloat("mean_phred")(s.Call("mean_phred", quality))
 }
 
 // Median calls the BioLang builtin median. Middle value of a list of numbers; the mean of the two middle values when the count is even.
@@ -5095,8 +5542,10 @@ func (s *Session) MeanPhred(quality any) (any, error) {
 // Example, in BioLang:
 //
 //	[1, 2, 3, 4, 5] |> median()  # → 3.0
-func (s *Session) Median(list any) (any, error) {
-	return s.Call("median", list)
+//
+// Returns the BioLang Float as float64; an Int result is widened. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Median(list any) (float64, error) {
+	return asFloat("median")(s.Call("median", list))
 }
 
 // Memoize calls the BioLang builtin memoize.
@@ -5109,8 +5558,10 @@ func (s *Session) Memoize(fn any) (any, error) {
 // MemoryUsage calls the BioLang builtin memory_usage.
 //
 //	memory_usage() → Record{heap_bytes, ...}
-func (s *Session) MemoryUsage() (any, error) {
-	return s.Call("memory_usage")
+//
+// Returns the BioLang Record (Record{heap_bytes, ...}) as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) MemoryUsage() (map[string]any, error) {
+	return asRecord("memory_usage")(s.Call("memory_usage"))
 }
 
 // Merge calls the BioLang builtin merge. A record with the fields of both inputs; where both have a field, the second one's value wins. Neither input changes.
@@ -5139,8 +5590,10 @@ func (s *Session) MergePeaks(arg1 any) (any, error) {
 //	meta_analysis(effects, variances, method?) → Record
 //
 // method is optional: pass one value or none.
-func (s *Session) MetaAnalysis(effects any, variances any, method ...any) (any, error) {
-	return s.Call("meta_analysis", append([]any{effects, variances}, method...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) MetaAnalysis(effects any, variances any, method ...any) (map[string]any, error) {
+	return asRecord("meta_analysis")(s.Call("meta_analysis", append([]any{effects, variances}, method...)...))
 }
 
 // Min calls the BioLang builtin min.
@@ -5162,8 +5615,10 @@ func (s *Session) MinPhred(arg1 any) (any, error) {
 // Minimizers calls the BioLang builtin minimizers.
 //
 //	minimizers(seq, k, w) → List[{kmer, pos}]
-func (s *Session) Minimizers(seq any, k any, w any) (any, error) {
-	return s.Call("minimizers", seq, k, w)
+//
+// Returns the BioLang List (List[{kmer, pos}]) as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Minimizers(seq any, k any, w any) ([]any, error) {
+	return asList("minimizers")(s.Call("minimizers", seq, k, w))
 }
 
 // MissingnessData calls the BioLang builtin missingness_data.
@@ -5185,22 +5640,28 @@ func (s *Session) Mkdir(path any) (any, error) {
 // Mode calls the BioLang builtin mode. The most frequent value.
 //
 //	mode(x) → Float
-func (s *Session) Mode(x any) (any, error) {
-	return s.Call("mode", x)
+//
+// Returns the BioLang Float as float64; an Int result is widened. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Mode(x any) (float64, error) {
+	return asFloat("mode")(s.Call("mode", x))
 }
 
 // ModuleScore calls the BioLang builtin module_score.
 //
 //	module_score(matrix, gene_indices) → List[Float]
-func (s *Session) ModuleScore(matrix any, geneIndices any) (any, error) {
-	return s.Call("module_score", matrix, geneIndices)
+//
+// Returns the BioLang List (List[Float]) as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ModuleScore(matrix any, geneIndices any) ([]any, error) {
+	return asList("module_score")(s.Call("module_score", matrix, geneIndices))
 }
 
 // Month calls the BioLang builtin month.
 //
 //	month(date_str) → Int
-func (s *Session) Month(dateStr any) (any, error) {
-	return s.Call("month", dateStr)
+//
+// Returns the BioLang Int as int64. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Month(dateStr any) (int64, error) {
+	return asInt("month")(s.Call("month", dateStr))
 }
 
 // MosaicData calls the BioLang builtin mosaic_data. Replayable mosaic geometry with observed and expected counts, proportions, Pearson residuals, colours and rectangle boundaries.
@@ -5231,8 +5692,10 @@ func (s *Session) MotifConsensus(arg1 any) (any, error) {
 // MotifCount calls the BioLang builtin motif_count.
 //
 //	motif_count(seq, iupac_pattern) → Int
-func (s *Session) MotifCount(seq any, iupacPattern any) (any, error) {
-	return s.Call("motif_count", seq, iupacPattern)
+//
+// Returns the BioLang Int as int64. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) MotifCount(seq any, iupacPattern any) (int64, error) {
+	return asInt("motif_count")(s.Call("motif_count", seq, iupacPattern))
 }
 
 // MotifEnrichment calls the BioLang builtin motif_enrichment.
@@ -5245,8 +5708,10 @@ func (s *Session) MotifEnrichment(arg1 any, arg2 any, arg3 any) (any, error) {
 // MotifFind calls the BioLang builtin motif_find.
 //
 //	motif_find(seq, iupac_pattern) → List[{start, end, match}]
-func (s *Session) MotifFind(seq any, iupacPattern any) (any, error) {
-	return s.Call("motif_find", seq, iupacPattern)
+//
+// Returns the BioLang List (List[{start, end, match}]) as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) MotifFind(seq any, iupacPattern any) ([]any, error) {
+	return asList("motif_find")(s.Call("motif_find", seq, iupacPattern))
 }
 
 // MotifProfile calls the BioLang builtin motif_profile.
@@ -5270,8 +5735,10 @@ func (s *Session) MotifScore(arg1 any) (any, error) {
 //	msa(sequences, opts?) → Record{sequences, names, n_seqs, length}
 //
 // opts is optional: pass one value or none.
-func (s *Session) Msa(sequences any, opts ...any) (any, error) {
-	return s.Call("msa", append([]any{sequences}, opts...)...)
+//
+// Returns the BioLang Record (Record{sequences, names, n_seqs, length}) as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Msa(sequences any, opts ...any) (map[string]any, error) {
+	return asRecord("msa")(s.Call("msa", append([]any{sequences}, opts...)...))
 }
 
 // MultiFilterBy calls the BioLang builtin multi_filter_by. filter_by with several conditions at once, each a field, op, value triple; a row must meet all of them.
@@ -5286,8 +5753,10 @@ func (s *Session) MultiFilterBy(collection any, field any, op any, value any, mo
 // Mutate calls the BioLang builtin mutate. Add a column, or replace one, computed from each row: mutate(table, "name", |row| ...).
 //
 //	mutate(table, col, fn) → Table
-func (s *Session) Mutate(table any, col any, fn any) (any, error) {
-	return s.Call("mutate", table, col, fn)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Mutate(table any, col any, fn any) (Table, error) {
+	return asTable("mutate")(s.Call("mutate", table, col, fn))
 }
 
 // MutationalSignature calls the BioLang builtin mutational_signature.
@@ -5300,8 +5769,10 @@ func (s *Session) MutationalSignature(arg1 any) (any, error) {
 // MutualInformation calls the BioLang builtin mutual_information. How much knowing x tells about y, whatever the shape of the relationship.
 //
 //	mutual_information(x, y) → Float
-func (s *Session) MutualInformation(x any, y any) (any, error) {
-	return s.Call("mutual_information", x, y)
+//
+// Returns the BioLang Float as float64; an Int result is widened. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) MutualInformation(x any, y any) (float64, error) {
+	return asFloat("mutual_information")(s.Call("mutual_information", x, y))
 }
 
 // MvalueToBeta calls the BioLang builtin mvalue_to_beta.
@@ -5323,8 +5794,10 @@ func (s *Session) MzMatch(arg1 any, arg2 any, arg3 ...any) (any, error) {
 // MzmlChromatograms calls the BioLang builtin mzml_chromatograms. Read the chromatograms of an mzML file (TIC, SRM transitions...), with times in seconds and intensities as lists.
 //
 //	mzml_chromatograms(path) → Table
-func (s *Session) MzmlChromatograms(path any) (any, error) {
-	return s.Call("mzml_chromatograms", path)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) MzmlChromatograms(path any) (Table, error) {
+	return asTable("mzml_chromatograms")(s.Call("mzml_chromatograms", path))
 }
 
 // N50 calls the BioLang builtin n50.
@@ -5352,8 +5825,10 @@ func (s *Session) NcbiFetch(arg1 any, arg2 any, arg3 ...any) (any, error) {
 //	ncbi_gene("BRCA1")  # → gene info record
 //
 // arg2 is optional: pass one value or none.
-func (s *Session) NcbiGene(query any, arg2 ...any) (any, error) {
-	return s.Call("ncbi_gene", append([]any{query}, arg2...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) NcbiGene(query any, arg2 ...any) (map[string]any, error) {
+	return asRecord("ncbi_gene")(s.Call("ncbi_gene", append([]any{query}, arg2...)...))
 }
 
 // NcbiPubmed calls the BioLang builtin ncbi_pubmed.
@@ -5395,22 +5870,28 @@ func (s *Session) NcbiSummary(arg1 any, arg2 any) (any, error) {
 // Ncol calls the BioLang builtin ncol. Number of columns.
 //
 //	ncol(table) → Int
-func (s *Session) Ncol(table any) (any, error) {
-	return s.Call("ncol", table)
+//
+// Returns the BioLang Int as int64. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Ncol(table any) (int64, error) {
+	return asInt("ncol")(s.Call("ncol", table))
 }
 
 // Ncols calls the BioLang builtin ncols. Alias of `ncol`. Number of columns.
 //
 //	ncols(table) → Int
-func (s *Session) Ncols(table any) (any, error) {
-	return s.Call("ncols", table)
+//
+// Returns the BioLang Int as int64. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Ncols(table any) (int64, error) {
+	return asInt("ncols")(s.Call("ncols", table))
 }
 
 // NeighborJoining calls the BioLang builtin neighbor_joining.
 //
 //	neighbor_joining(distance_matrix) → List[{name, distance, children}]
-func (s *Session) NeighborJoining(distanceMatrix any) (any, error) {
-	return s.Call("neighbor_joining", distanceMatrix)
+//
+// Returns the BioLang List (List[{name, distance, children}]) as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) NeighborJoining(distanceMatrix any) ([]any, error) {
+	return asList("neighbor_joining")(s.Call("neighbor_joining", distanceMatrix))
 }
 
 // Neighbors calls the BioLang builtin neighbors.
@@ -5520,8 +6001,10 @@ func (s *Session) Nnls(arg1 any, arg2 any) (any, error) {
 // Nnz calls the BioLang builtin nnz.
 //
 //	nnz(m) → Int (non-zero count)
-func (s *Session) Nnz(m any) (any, error) {
-	return s.Call("nnz", m)
+//
+// Returns the BioLang Int (Int (non-zero count)) as int64. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Nnz(m any) (int64, error) {
+	return asInt("nnz")(s.Call("nnz", m))
 }
 
 // NodeAttr calls the BioLang builtin node_attr.
@@ -5573,8 +6056,10 @@ func (s *Session) NormalQqData(list any, arg2 ...any) (any, error) {
 //	normal_qq_plot(values, opts?) → Str (SVG)
 //
 // opts is optional: pass one value or none.
-func (s *Session) NormalQqPlot(values any, opts ...any) (any, error) {
-	return s.Call("normal_qq_plot", append([]any{values}, opts...)...)
+//
+// Returns the BioLang Str (Str (SVG)) as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) NormalQqPlot(values any, opts ...any) (string, error) {
+	return asStr("normal_qq_plot")(s.Call("normal_qq_plot", append([]any{values}, opts...)...))
 }
 
 // Normalize calls the BioLang builtin normalize.
@@ -5584,8 +6069,10 @@ func (s *Session) NormalQqPlot(values any, opts ...any) (any, error) {
 // Example, in BioLang:
 //
 //	normalize([1.0, 2.0, 3.0], "zscore")  # → [-1.0, 0.0, 1.0]
-func (s *Session) Normalize(list any, method any) (any, error) {
-	return s.Call("normalize", list, method)
+//
+// Returns the BioLang List as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Normalize(list any, method any) ([]any, error) {
+	return asList("normalize")(s.Call("normalize", list, method))
 }
 
 // NormalizeChrom calls the BioLang builtin normalize_chrom.
@@ -5600,8 +6087,10 @@ func (s *Session) NormalizeChrom(arg1 any) (any, error) {
 //	normalize_counts(counts, method, options?) → List
 //
 // options is optional: pass one value or none.
-func (s *Session) NormalizeCounts(counts any, method any, options ...any) (any, error) {
-	return s.Call("normalize_counts", append([]any{counts, method}, options...)...)
+//
+// Returns the BioLang List as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) NormalizeCounts(counts any, method any, options ...any) ([]any, error) {
+	return asList("normalize_counts")(s.Call("normalize_counts", append([]any{counts, method}, options...)...))
 }
 
 // NormalizeSamples calls the BioLang builtin normalize_samples.
@@ -5654,15 +6143,19 @@ func (s *Session) Notify(arg1 any) (any, error) {
 // Example, in BioLang:
 //
 //	now()  # → "2024-01-15T10:30:00Z"
-func (s *Session) Now() (any, error) {
-	return s.Call("now")
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Now() (string, error) {
+	return asStr("now")(s.Call("now"))
 }
 
 // Nrow calls the BioLang builtin nrow. Number of rows.
 //
 //	nrow(table) → Int
-func (s *Session) Nrow(table any) (any, error) {
-	return s.Call("nrow", table)
+//
+// Returns the BioLang Int as int64. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Nrow(table any) (int64, error) {
+	return asInt("nrow")(s.Call("nrow", table))
 }
 
 // NucleosomeFractions calls the BioLang builtin nucleosome_fractions.
@@ -5698,8 +6191,10 @@ func (s *Session) NwToDistanceMatrix(arg1 any) (any, error) {
 //	odds_ratio(a, b, c, d, conf_level?) → Record
 //
 // confLevel is optional: pass one value or none.
-func (s *Session) OddsRatio(a any, b any, c any, d any, confLevel ...any) (any, error) {
-	return s.Call("odds_ratio", append([]any{a, b, c, d}, confLevel...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) OddsRatio(a any, b any, c any, d any, confLevel ...any) (map[string]any, error) {
+	return asRecord("odds_ratio")(s.Call("odds_ratio", append([]any{a, b, c, d}, confLevel...)...))
 }
 
 // OdeSolve calls the BioLang builtin ode_solve.
@@ -5779,8 +6274,10 @@ func (s *Session) OtTarget(arg1 any) (any, error) {
 // OuterJoin calls the BioLang builtin outer_join. Every row of both tables, matched on the key where possible.
 //
 //	outer_join(left, right, key) → Table
-func (s *Session) OuterJoin(left any, right any, key any) (any, error) {
-	return s.Call("outer_join", left, right, key)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) OuterJoin(left any, right any, key any) (Table, error) {
+	return asTable("outer_join")(s.Call("outer_join", left, right, key))
 }
 
 // PAdjust calls the BioLang builtin p_adjust.
@@ -5797,15 +6294,19 @@ func (s *Session) PAdjust(pvals any, method any) (any, error) {
 // PadLeft calls the BioLang builtin pad_left.
 //
 //	pad_left(str, width, char) → Str
-func (s *Session) PadLeft(str any, width any, char any) (any, error) {
-	return s.Call("pad_left", str, width, char)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) PadLeft(str any, width any, char any) (string, error) {
+	return asStr("pad_left")(s.Call("pad_left", str, width, char))
 }
 
 // PadRight calls the BioLang builtin pad_right.
 //
 //	pad_right(str, width, char) → Str
-func (s *Session) PadRight(str any, width any, char any) (any, error) {
-	return s.Call("pad_right", str, width, char)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) PadRight(str any, width any, char any) (string, error) {
+	return asStr("pad_right")(s.Call("pad_right", str, width, char))
 }
 
 // PairwiseTtest calls the BioLang builtin pairwise_ttest. Explicit pairwise t-tests. Defaults to Welch tests with Holm correction; options select variance and adjustment.
@@ -5817,8 +6318,10 @@ func (s *Session) PadRight(str any, width any, char any) (any, error) {
 //	pairwise_ttest(groups, {variance: "welch", adjust: "holm"})
 //
 // options is optional: pass one value or none.
-func (s *Session) PairwiseTtest(groups any, options ...any) (any, error) {
-	return s.Call("pairwise_ttest", append([]any{groups}, options...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) PairwiseTtest(groups any, options ...any) (map[string]any, error) {
+	return asRecord("pairwise_ttest")(s.Call("pairwise_ttest", append([]any{groups}, options...)...))
 }
 
 // PaperScore calls the BioLang builtin paper_score.
@@ -5833,15 +6336,19 @@ func (s *Session) PaperScore(arg1 any, arg2 ...any) (any, error) {
 // ParFilter calls the BioLang builtin par_filter.
 //
 //	par_filter(list, fn) → List (parallel filter)
-func (s *Session) ParFilter(list any, fn any) (any, error) {
-	return s.Call("par_filter", list, fn)
+//
+// Returns the BioLang List (List (parallel filter)) as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ParFilter(list any, fn any) ([]any, error) {
+	return asList("par_filter")(s.Call("par_filter", list, fn))
 }
 
 // ParMap calls the BioLang builtin par_map.
 //
 //	par_map(list, fn) → List (parallel map)
-func (s *Session) ParMap(list any, fn any) (any, error) {
-	return s.Call("par_map", list, fn)
+//
+// Returns the BioLang List (List (parallel map)) as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ParMap(list any, fn any) ([]any, error) {
+	return asList("par_map")(s.Call("par_map", list, fn))
 }
 
 // ParseAttr calls the BioLang builtin parse_attr.
@@ -5930,8 +6437,10 @@ func (s *Session) Partition(arg1 any, arg2 any) (any, error) {
 //	paste(list1, list2, sep?) → List[Str]
 //
 // sep is optional: pass one value or none.
-func (s *Session) Paste(list1 any, list2 any, sep ...any) (any, error) {
-	return s.Call("paste", append([]any{list1, list2}, sep...)...)
+//
+// Returns the BioLang List (List[Str]) as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Paste(list1 any, list2 any, sep ...any) ([]any, error) {
+	return asList("paste")(s.Call("paste", append([]any{list1, list2}, sep...)...))
 }
 
 // PathJoin calls the BioLang builtin path_join.
@@ -5939,8 +6448,10 @@ func (s *Session) Paste(list1 any, list2 any, sep ...any) (any, error) {
 //	path_join(base, child) → Str
 //
 // rest is any number more arguments.
-func (s *Session) PathJoin(base any, child any, rest ...any) (any, error) {
-	return s.Call("path_join", append([]any{base, child}, rest...)...)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) PathJoin(base any, child any, rest ...any) (string, error) {
+	return asStr("path_join")(s.Call("path_join", append([]any{base, child}, rest...)...))
 }
 
 // PathwayEnrichment calls the BioLang builtin pathway_enrichment.
@@ -5967,8 +6478,10 @@ func (s *Session) Pbeta(x any, a any, b any) (any, error) {
 // Pbinom calls the BioLang builtin pbinom. Probability of at most k successes in n trials.
 //
 //	pbinom(k, n, prob) → Float
-func (s *Session) Pbinom(k any, n any, prob any) (any, error) {
-	return s.Call("pbinom", k, n, prob)
+//
+// Returns the BioLang Float as float64; an Int result is widened. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Pbinom(k any, n any, prob any) (float64, error) {
+	return asFloat("pbinom")(s.Call("pbinom", k, n, prob))
 }
 
 // Pca calls the BioLang builtin pca.
@@ -5980,8 +6493,10 @@ func (s *Session) Pbinom(k any, n any, prob any) (any, error) {
 //	pca(matrix([[1,2],[3,4],[5,6]]), 2)  # → PCA result
 //
 // n is optional ([n]): pass one value or none.
-func (s *Session) Pca(data any, n ...any) (any, error) {
-	return s.Call("pca", append([]any{data}, n...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Pca(data any, n ...any) (map[string]any, error) {
+	return asRecord("pca")(s.Call("pca", append([]any{data}, n...)...))
 }
 
 // PcaPlot calls the BioLang builtin pca_plot.
@@ -6028,8 +6543,10 @@ func (s *Session) PdbEntity(arg1 any, arg2 any) (any, error) {
 // Example, in BioLang:
 //
 //	pdb_entry("6LU7")  # → structure info
-func (s *Session) PdbEntry(id any) (any, error) {
-	return s.Call("pdb_entry", id)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) PdbEntry(id any) (map[string]any, error) {
+	return asRecord("pdb_entry")(s.Call("pdb_entry", id))
 }
 
 // PdbParse calls the BioLang builtin pdb_parse.
@@ -6117,8 +6634,10 @@ func (s *Session) Permutations(arg1 any) (any, error) {
 //	pexp(x, rate = 1) → Float
 //
 // rate is optional (default 1): pass one value or none.
-func (s *Session) Pexp(x any, rate ...any) (any, error) {
-	return s.Call("pexp", append([]any{x}, rate...)...)
+//
+// Returns the BioLang Float as float64; an Int result is widened. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Pexp(x any, rate ...any) (float64, error) {
+	return asFloat("pexp")(s.Call("pexp", append([]any{x}, rate...)...))
 }
 
 // Pf calls the BioLang builtin pf. pf(x, df1, df2): probability that an F variable is at most x.
@@ -6172,29 +6691,37 @@ func (s *Session) Pi() (any, error) {
 //	pipe_fuse(list, ops...) → List (explicit fused pipeline)
 //
 // more is any number more arguments.
-func (s *Session) PipeFuse(list any, ops any, more ...any) (any, error) {
-	return s.Call("pipe_fuse", append([]any{list, ops}, more...)...)
+//
+// Returns the BioLang List (List (explicit fused pipeline)) as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) PipeFuse(list any, ops any, more ...any) ([]any, error) {
+	return asList("pipe_fuse")(s.Call("pipe_fuse", append([]any{list, ops}, more...)...))
 }
 
 // PipelineSteps calls the BioLang builtin pipeline_steps.
 //
 //	pipeline_steps(pipeline) → Table{step, name, plugin, params, depends_on}
-func (s *Session) PipelineSteps(pipeline any) (any, error) {
-	return s.Call("pipeline_steps", pipeline)
+//
+// Returns the BioLang Table (Table{step, name, plugin, params, depends_on}) as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) PipelineSteps(pipeline any) (Table, error) {
+	return asTable("pipeline_steps")(s.Call("pipeline_steps", pipeline))
 }
 
 // PivotLonger calls the BioLang builtin pivot_longer. Wide to long: stack the listed columns into two, one holding the old column name and one the value.
 //
 //	pivot_longer(table, cols, names_to, values_to) → Table
-func (s *Session) PivotLonger(table any, cols any, namesTo any, valuesTo any) (any, error) {
-	return s.Call("pivot_longer", table, cols, namesTo, valuesTo)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) PivotLonger(table any, cols any, namesTo any, valuesTo any) (Table, error) {
+	return asTable("pivot_longer")(s.Call("pivot_longer", table, cols, namesTo, valuesTo))
 }
 
 // PivotWider calls the BioLang builtin pivot_wider. Long to wide: each value of one column becomes a column, filled from another.
 //
 //	pivot_wider(table, names_from, values_from) → Table
-func (s *Session) PivotWider(table any, namesFrom any, valuesFrom any) (any, error) {
-	return s.Call("pivot_wider", table, namesFrom, valuesFrom)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) PivotWider(table any, namesFrom any, valuesFrom any) (Table, error) {
+	return asTable("pivot_wider")(s.Call("pivot_wider", table, namesFrom, valuesFrom))
 }
 
 // PlanBackend calls the BioLang builtin plan_backend.
@@ -6254,22 +6781,28 @@ func (s *Session) Pnbinom(k any, size any, prob any) (any, error) {
 //	pnorm(x, mean = 0, sd = 1) → Float
 //
 // optional is up to 2 more arguments, in this order: mean (default 0), sd (default 1).
-func (s *Session) Pnorm(x any, optional ...any) (any, error) {
-	return s.Call("pnorm", append([]any{x}, optional...)...)
+//
+// Returns the BioLang Float as float64; an Int result is widened. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Pnorm(x any, optional ...any) (float64, error) {
+	return asFloat("pnorm")(s.Call("pnorm", append([]any{x}, optional...)...))
 }
 
 // Pop calls the BioLang builtin pop. A copy of a list without its last element. The list itself is unchanged; use last(xs) to read the element.
 //
 //	pop(list) → List
-func (s *Session) Pop(list any) (any, error) {
-	return s.Call("pop", list)
+//
+// Returns the BioLang List as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Pop(list any) ([]any, error) {
+	return asList("pop")(s.Call("pop", list))
 }
 
 // Pow calls the BioLang builtin pow.
 //
 //	pow(base, exp) → Float
-func (s *Session) Pow(base any, exp any) (any, error) {
-	return s.Call("pow", base, exp)
+//
+// Returns the BioLang Float as float64; an Int result is widened. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Pow(base any, exp any) (float64, error) {
+	return asFloat("pow")(s.Call("pow", base, exp))
 }
 
 // PowerAnalysis calls the BioLang builtin power_analysis. Two-sample t-test planning from a standardised effect size: give power to get n per group, or n to get power.
@@ -6277,36 +6810,46 @@ func (s *Session) Pow(base any, exp any) (any, error) {
 //	power_analysis(effect_size, alpha, power?, n?) → Record
 //
 // optional is up to 2 more arguments, in this order: power, n.
-func (s *Session) PowerAnalysis(effectSize any, alpha any, optional ...any) (any, error) {
-	return s.Call("power_analysis", append([]any{effectSize, alpha}, optional...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) PowerAnalysis(effectSize any, alpha any, optional ...any) (map[string]any, error) {
+	return asRecord("power_analysis")(s.Call("power_analysis", append([]any{effectSize, alpha}, optional...)...))
 }
 
 // PowerAnova calls the BioLang builtin power_anova. One-way ANOVA with k equal groups and Cohen's f, as R's pwr.anova.test: pass {n: ...} per group for the power, or {power: ...} for n per group.
 //
 //	power_anova(k, f, options) → Record
-func (s *Session) PowerAnova(k any, f any, options any) (any, error) {
-	return s.Call("power_anova", k, f, options)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) PowerAnova(k any, f any, options any) (map[string]any, error) {
+	return asRecord("power_anova")(s.Call("power_anova", k, f, options))
 }
 
 // PowerCluster calls the BioLang builtin power_cluster. Cluster randomised trial comparing means, as CRTSize's n4means: power_cluster(delta, sd, cluster_size, icc, {power: 0.8}) gives clusters per arm, inflated by the design effect; pass {clusters: ...} for the power.
 //
 //	power_cluster(delta, sd, cluster_size, icc, options) → Record
-func (s *Session) PowerCluster(delta any, sd any, clusterSize any, icc any, options any) (any, error) {
-	return s.Call("power_cluster", delta, sd, clusterSize, icc, options)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) PowerCluster(delta any, sd any, clusterSize any, icc any, options any) (map[string]any, error) {
+	return asRecord("power_cluster")(s.Call("power_cluster", delta, sd, clusterSize, icc, options))
 }
 
 // PowerPropTest calls the BioLang builtin power_prop_test. Comparing two proportions: pass {n: ...} for the power, or {power: ...} for the sample size per group. alpha defaults to 0.05.
 //
 //	power_prop_test(p1, p2, options) → Record
-func (s *Session) PowerPropTest(p1 any, p2 any, options any) (any, error) {
-	return s.Call("power_prop_test", p1, p2, options)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) PowerPropTest(p1 any, p2 any, options any) (map[string]any, error) {
+	return asRecord("power_prop_test")(s.Call("power_prop_test", p1, p2, options))
 }
 
 // PowerSurvival calls the BioLang builtin power_survival. Two-arm survival trial by the log-rank test: {power: 0.8} gives the events needed (Schoenfeld, or method: "freedman"); add p_event for subjects per arm, or pass events or n_treatment and n_control for the power. ratio is treatment:control.
 //
 //	power_survival(hr, options) → Record
-func (s *Session) PowerSurvival(hr any, options any) (any, error) {
-	return s.Call("power_survival", hr, options)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) PowerSurvival(hr any, options any) (map[string]any, error) {
+	return asRecord("power_survival")(s.Call("power_survival", hr, options))
 }
 
 // PowerTTest calls the BioLang builtin power_t_test. Sample size per group for a two-sample t-test, by the noncentral t as R's power.t.test. Pass {n: 20} to get the power achieved instead.
@@ -6314,15 +6857,19 @@ func (s *Session) PowerSurvival(hr any, options any) (any, error) {
 //	power_t_test(effect_size, alpha?, power?, options?) → Record
 //
 // optional is up to 3 more arguments, in this order: alpha, power, options.
-func (s *Session) PowerTTest(effectSize any, optional ...any) (any, error) {
-	return s.Call("power_t_test", append([]any{effectSize}, optional...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) PowerTTest(effectSize any, optional ...any) (map[string]any, error) {
+	return asRecord("power_t_test")(s.Call("power_t_test", append([]any{effectSize}, optional...)...))
 }
 
 // Ppois calls the BioLang builtin ppois. Probability of at most k events when lambda are expected.
 //
 //	ppois(k, lambda) → Float
-func (s *Session) Ppois(k any, lambda any) (any, error) {
-	return s.Call("ppois", k, lambda)
+//
+// Returns the BioLang Float as float64; an Int result is widened. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Ppois(k any, lambda any) (float64, error) {
+	return asFloat("ppois")(s.Call("ppois", k, lambda))
 }
 
 // PredictDoseResponse calls the BioLang builtin predict_dose_response. The fitted dose-response curve at given doses, with a confidence interval.
@@ -6330,15 +6877,19 @@ func (s *Session) Ppois(k any, lambda any) (any, error) {
 //	predict_dose_response(fit, doses, options?) → Table
 //
 // options is optional: pass one value or none.
-func (s *Session) PredictDoseResponse(fit any, doses any, options ...any) (any, error) {
-	return s.Call("predict_dose_response", append([]any{fit, doses}, options...)...)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) PredictDoseResponse(fit any, doses any, options ...any) (Table, error) {
+	return asTable("predict_dose_response")(s.Call("predict_dose_response", append([]any{fit, doses}, options...)...))
 }
 
 // PredictiveCompare calls the BioLang builtin predictive_compare. Aligned accuracy and Cohen-kappa summaries across predictive models fitted with the same bootstrap seed.
 //
 //	predictive_compare(models) → Record{summary,resamples,best_model}
-func (s *Session) PredictiveCompare(models any) (any, error) {
-	return s.Call("predictive_compare", models)
+//
+// Returns the BioLang Record (Record{summary,resamples,best_model}) as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) PredictiveCompare(models any) (map[string]any, error) {
+	return asRecord("predictive_compare")(s.Call("predictive_compare", models))
 }
 
 // PredictiveImportancePlot calls the BioLang builtin predictive_importance_plot. Caret-style scaled permutation-importance lollipop plot.
@@ -6346,8 +6897,10 @@ func (s *Session) PredictiveCompare(models any) (any, error) {
 //	predictive_importance_plot(model_or_table, options?) → Str
 //
 // options is optional: pass one value or none.
-func (s *Session) PredictiveImportancePlot(modelOrTable any, options ...any) (any, error) {
-	return s.Call("predictive_importance_plot", append([]any{modelOrTable}, options...)...)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) PredictiveImportancePlot(modelOrTable any, options ...any) (string, error) {
+	return asStr("predictive_importance_plot")(s.Call("predictive_importance_plot", append([]any{modelOrTable}, options...)...))
 }
 
 // PredictivePredict calls the BioLang builtin predictive_predict. Class labels and/or class probabilities from a serializable model returned by predictive_train().
@@ -6364,8 +6917,10 @@ func (s *Session) PredictivePredict(model any, table any, options ...any) (any, 
 //	predictive_resample_plot(comparison_or_table, options?) → Str
 //
 // options is optional: pass one value or none.
-func (s *Session) PredictiveResamplePlot(comparisonOrTable any, options ...any) (any, error) {
-	return s.Call("predictive_resample_plot", append([]any{comparisonOrTable}, options...)...)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) PredictiveResamplePlot(comparisonOrTable any, options ...any) (string, error) {
+	return asStr("predictive_resample_plot")(s.Call("predictive_resample_plot", append([]any{comparisonOrTable}, options...)...))
 }
 
 // PredictiveTrain calls the BioLang builtin predictive_train. Deterministic bootstrap tuning and final fitting for random forest, gradient boosting, elastic-net logistic regression, or distance-weighted kNN.
@@ -6373,8 +6928,10 @@ func (s *Session) PredictiveResamplePlot(comparisonOrTable any, options ...any) 
 //	predictive_train(table, {target,method,seed,resamples,...}?) → Record{parameters,metrics,tuning,resamples,importance}
 //
 // options is optional (a record of options, {target,method,seed,resamples,...}): pass one value or none.
-func (s *Session) PredictiveTrain(table any, options ...any) (any, error) {
-	return s.Call("predictive_train", append([]any{table}, options...)...)
+//
+// Returns the BioLang Record (Record{parameters,metrics,tuning,resamples,importance}) as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) PredictiveTrain(table any, options ...any) (map[string]any, error) {
+	return asRecord("predictive_train")(s.Call("predictive_train", append([]any{table}, options...)...))
 }
 
 // Prevalence calls the BioLang builtin prevalence. Proportion with the condition and its Wilson interval. multiplier scales it, 100 for a percentage.
@@ -6382,8 +6939,10 @@ func (s *Session) PredictiveTrain(table any, options ...any) (any, error) {
 //	prevalence(cases, total, multiplier?, conf_level?) → Record
 //
 // optional is up to 2 more arguments, in this order: multiplier, confLevel.
-func (s *Session) Prevalence(cases any, total any, optional ...any) (any, error) {
-	return s.Call("prevalence", append([]any{cases, total}, optional...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Prevalence(cases any, total any, optional ...any) (map[string]any, error) {
+	return asRecord("prevalence")(s.Call("prevalence", append([]any{cases, total}, optional...)...))
 }
 
 // PrimerDesign calls the BioLang builtin primer_design.
@@ -6439,8 +6998,10 @@ func (s *Session) Promoters(arg1 any, optional ...any) (any, error) {
 // PropTest calls the BioLang builtin prop_test.
 //
 //	prop_test(property_fn, generator_fn, iters) → Record
-func (s *Session) PropTest(propertyFn any, generatorFn any, iters any) (any, error) {
-	return s.Call("prop_test", propertyFn, generatorFn, iters)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) PropTest(propertyFn any, generatorFn any, iters any) (map[string]any, error) {
+	return asRecord("prop_test")(s.Call("prop_test", propertyFn, generatorFn, iters))
 }
 
 // Protein calls the BioLang builtin protein.
@@ -6469,8 +7030,10 @@ func (s *Session) Provenance(wrapped any) (any, error) {
 // ProvenanceChain calls the BioLang builtin provenance_chain.
 //
 //	provenance_chain(wrapped) → List (walk parent chain)
-func (s *Session) ProvenanceChain(wrapped any) (any, error) {
-	return s.Call("provenance_chain", wrapped)
+//
+// Returns the BioLang List (List (walk parent chain)) as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ProvenanceChain(wrapped any) ([]any, error) {
+	return asList("provenance_chain")(s.Call("provenance_chain", wrapped))
 }
 
 // ProvenanceLog calls the BioLang builtin provenance_log.
@@ -6483,15 +7046,19 @@ func (s *Session) ProvenanceLog() (any, error) {
 // PseudobulkAggregate calls the BioLang builtin pseudobulk_aggregate.
 //
 //	pseudobulk_aggregate(matrix, sample_ids, groups) → Record
-func (s *Session) PseudobulkAggregate(matrix any, sampleIds any, groups any) (any, error) {
-	return s.Call("pseudobulk_aggregate", matrix, sampleIds, groups)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) PseudobulkAggregate(matrix any, sampleIds any, groups any) (map[string]any, error) {
+	return asRecord("pseudobulk_aggregate")(s.Call("pseudobulk_aggregate", matrix, sampleIds, groups))
 }
 
 // Pt calls the BioLang builtin pt. Probability that a Student's t variable with df degrees of freedom is at most t.
 //
 //	pt(t, df) → Float
-func (s *Session) Pt(t any, df any) (any, error) {
-	return s.Call("pt", t, df)
+//
+// Returns the BioLang Float as float64; an Int result is widened. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Pt(t any, df any) (float64, error) {
+	return asFloat("pt")(s.Call("pt", t, df))
 }
 
 // PubmedAbstract calls the BioLang builtin pubmed_abstract.
@@ -6515,15 +7082,19 @@ func (s *Session) PubmedSearch(arg1 any, arg2 ...any) (any, error) {
 //	punif(x, min = 0, max = 1) → Float
 //
 // optional is up to 2 more arguments, in this order: minArg (default 0), maxArg (default 1).
-func (s *Session) Punif(x any, optional ...any) (any, error) {
-	return s.Call("punif", append([]any{x}, optional...)...)
+//
+// Returns the BioLang Float as float64; an Int result is widened. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Punif(x any, optional ...any) (float64, error) {
+	return asFloat("punif")(s.Call("punif", append([]any{x}, optional...)...))
 }
 
 // Push calls the BioLang builtin push. A copy of a list with an item added at the end. The list itself is unchanged: write xs = push(xs, item).
 //
 //	push(list, item) → List
-func (s *Session) Push(list any, item any) (any, error) {
-	return s.Call("push", list, item)
+//
+// Returns the BioLang List as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Push(list any, item any) ([]any, error) {
+	return asList("push")(s.Call("push", list, item))
 }
 
 // Pweibull calls the BioLang builtin pweibull. pweibull(x, shape, scale = 1): Weibull cumulative probability.
@@ -6538,8 +7109,10 @@ func (s *Session) Pweibull(x any, shape any, scale ...any) (any, error) {
 // Pwm calls the BioLang builtin pwm.
 //
 //	pwm(sequences) → List[{A, C, G, T}] (position weight matrix)
-func (s *Session) Pwm(sequences any) (any, error) {
-	return s.Call("pwm", sequences)
+//
+// Returns the BioLang List (List[{A, C, G, T}] (position weight matrix)) as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Pwm(sequences any) ([]any, error) {
+	return asList("pwm")(s.Call("pwm", sequences))
 }
 
 // PwmFromSeqs calls the BioLang builtin pwm_from_seqs.
@@ -6554,8 +7127,10 @@ func (s *Session) PwmFromSeqs(arg1 any) (any, error) {
 //	pwm_scan(seq, pwm, threshold?) → List[{pos, score}]
 //
 // threshold is optional: pass one value or none.
-func (s *Session) PwmScan(seq any, pwm any, threshold ...any) (any, error) {
-	return s.Call("pwm_scan", append([]any{seq, pwm}, threshold...)...)
+//
+// Returns the BioLang List (List[{pos, score}]) as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) PwmScan(seq any, pwm any, threshold ...any) ([]any, error) {
+	return asList("pwm_scan")(s.Call("pwm_scan", append([]any{seq, pwm}, threshold...)...))
 }
 
 // Py calls the BioLang builtin py.
@@ -6570,8 +7145,10 @@ func (s *Session) Py(arg1 any, rest ...any) (any, error) {
 // PzfxTables calls the BioLang builtin pzfx_tables. The titles of the tables in a GraphPad Prism .pzfx file.
 //
 //	pzfx_tables(path) → List[Str]
-func (s *Session) PzfxTables(path any) (any, error) {
-	return s.Call("pzfx_tables", path)
+//
+// Returns the BioLang List (List[Str]) as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) PzfxTables(path any) ([]any, error) {
+	return asList("pzfx_tables")(s.Call("pzfx_tables", path))
 }
 
 // Qbeta calls the BioLang builtin qbeta. qbeta(p, a, b): beta quantile; qbeta(0.025, a, b) and qbeta(0.975, a, b) bound a 95% interval.
@@ -6641,8 +7218,10 @@ func (s *Session) Qlnorm(p any, optional ...any) (any, error) {
 //	qnorm(p, mean = 0, sd = 1) → Float
 //
 // optional is up to 2 more arguments, in this order: mean (default 0), sd (default 1).
-func (s *Session) Qnorm(p any, optional ...any) (any, error) {
-	return s.Call("qnorm", append([]any{p}, optional...)...)
+//
+// Returns the BioLang Float as float64; an Int result is widened. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Qnorm(p any, optional ...any) (float64, error) {
+	return asFloat("qnorm")(s.Call("qnorm", append([]any{p}, optional...)...))
 }
 
 // Qpois calls the BioLang builtin qpois. qpois(p, lambda): smallest count whose Poisson cumulative probability reaches p.
@@ -6671,8 +7250,10 @@ func (s *Session) QqPlot(pvalues any, opts ...any) (any, error) {
 // Qt calls the BioLang builtin qt. Student's t quantile. qt(0.975, n - 1) is the multiplier for a 95% interval for a mean.
 //
 //	qt(p, df) → Float
-func (s *Session) Qt(p any, df any) (any, error) {
-	return s.Call("qt", p, df)
+//
+// Returns the BioLang Float as float64; an Int result is widened. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Qt(p any, df any) (float64, error) {
+	return asFloat("qt")(s.Call("qt", p, df))
 }
 
 // QualityFilter calls the BioLang builtin quality_filter.
@@ -6698,15 +7279,19 @@ func (s *Session) QualityPlot(quality any, opts ...any) (any, error) {
 // Example, in BioLang:
 //
 //	quantile([1.0, 2.0, 3.0, 4.0], 0.5)  # → 2.5 (type-7, as R)
-func (s *Session) Quantile(list any, q any) (any, error) {
-	return s.Call("quantile", list, q)
+//
+// Returns the BioLang Float as float64; an Int result is widened. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Quantile(list any, q any) (float64, error) {
+	return asFloat("quantile")(s.Call("quantile", list, q))
 }
 
 // QuantileNorm calls the BioLang builtin quantile_norm. Quantile normalisation: give every sample the same distribution of values. Rows are samples.
 //
 //	quantile_norm(matrix) → List
-func (s *Session) QuantileNorm(matrix any) (any, error) {
-	return s.Call("quantile_norm", matrix)
+//
+// Returns the BioLang List as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) QuantileNorm(matrix any) ([]any, error) {
+	return asList("quantile_norm")(s.Call("quantile_norm", matrix))
 }
 
 // QuantileNormalize calls the BioLang builtin quantile_normalize.
@@ -6721,15 +7306,19 @@ func (s *Session) QuantileNormalize(arg1 any) (any, error) {
 //	query_nearest(tree, chrom, pos, k?) → Table
 //
 // k is optional: pass one value or none.
-func (s *Session) QueryNearest(tree any, chrom any, pos any, k ...any) (any, error) {
-	return s.Call("query_nearest", append([]any{tree, chrom, pos}, k...)...)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) QueryNearest(tree any, chrom any, pos any, k ...any) (Table, error) {
+	return asTable("query_nearest")(s.Call("query_nearest", append([]any{tree, chrom, pos}, k...)...))
 }
 
 // QueryOverlaps calls the BioLang builtin query_overlaps.
 //
 //	query_overlaps(tree, chrom, start, end) → Table
-func (s *Session) QueryOverlaps(tree any, chrom any, start any, end any) (any, error) {
-	return s.Call("query_overlaps", tree, chrom, start, end)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) QueryOverlaps(tree any, chrom any, start any, end any) (Table, error) {
+	return asTable("query_overlaps")(s.Call("query_overlaps", tree, chrom, start, end))
 }
 
 // Qunif calls the BioLang builtin qunif. qunif(p, min = 0, max = 1): uniform quantile.
@@ -6787,8 +7376,10 @@ func (s *Session) RandomInt(lo any, hi any) (any, error) {
 //	range(start?, end, step?) → List
 //
 // optional is up to 2 more arguments, in this order: end, step.
-func (s *Session) Range(start any, optional ...any) (any, error) {
-	return s.Call("range", append([]any{start}, optional...)...)
+//
+// Returns the BioLang List as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Range(start any, optional ...any) ([]any, error) {
+	return asList("range")(s.Call("range", append([]any{start}, optional...)...))
 }
 
 // Rank calls the BioLang builtin rank.
@@ -6805,8 +7396,10 @@ func (s *Session) Rank(arg1 any, optional ...any) (any, error) {
 //	rank_col(table, col, method?) → Table
 //
 // method is optional: pass one value or none.
-func (s *Session) RankCol(table any, col any, method ...any) (any, error) {
-	return s.Call("rank_col", append([]any{table, col}, method...)...)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) RankCol(table any, col any, method ...any) (Table, error) {
+	return asTable("rank_col")(s.Call("rank_col", append([]any{table, col}, method...)...))
 }
 
 // Rarefaction calls the BioLang builtin rarefaction.
@@ -6826,8 +7419,10 @@ func (s *Session) Rbeta(n any, a any, b any) (any, error) {
 // Rbinom calls the BioLang builtin rbinom. n binomial random draws, each the number of successes in the given number of trials.
 //
 //	rbinom(n, trials, prob) → List
-func (s *Session) Rbinom(n any, trials any, prob any) (any, error) {
-	return s.Call("rbinom", n, trials, prob)
+//
+// Returns the BioLang List as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Rbinom(n any, trials any, prob any) ([]any, error) {
+	return asList("rbinom")(s.Call("rbinom", n, trials, prob))
 }
 
 // Rchisq calls the BioLang builtin rchisq. rchisq(n, df): n chi-square random draws.
@@ -6858,8 +7453,10 @@ func (s *Session) ReactomeSearch(arg1 any) (any, error) {
 //	read_10x(folder_or_h5, gene_column?) → Record (dense)
 //
 // geneColumn is optional: pass one value or none.
-func (s *Session) Read10x(folderOrH5 any, geneColumn ...any) (any, error) {
-	return s.Call("read_10x", append([]any{folderOrH5}, geneColumn...)...)
+//
+// Returns the BioLang Record (Record (dense)) as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Read10x(folderOrH5 any, geneColumn ...any) (map[string]any, error) {
+	return asRecord("read_10x")(s.Call("read_10x", append([]any{folderOrH5}, geneColumn...)...))
 }
 
 // Read10xH5 calls the BioLang builtin read_10x_h5. Read a Cell Ranger .h5 count matrix (version 2 or 3 and later) as read_10x_sparse reads a matrix folder. Like scanpy, it keeps Gene Expression features and names them by symbol: {gex_only: false} keeps antibody and other features, {gene_column: 1} uses IDs, {genome: "GRCh38"} chooses a genome.
@@ -6871,8 +7468,10 @@ func (s *Session) Read10x(folderOrH5 any, geneColumn ...any) (any, error) {
 //	let cells = read_10x_h5("filtered_feature_bc_matrix.h5")
 //
 // options is optional: pass one value or none.
-func (s *Session) Read10xH5(path any, options ...any) (any, error) {
-	return s.Call("read_10x_h5", append([]any{path}, options...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Read10xH5(path any, options ...any) (map[string]any, error) {
+	return asRecord("read_10x_h5")(s.Call("read_10x_h5", append([]any{path}, options...)...))
 }
 
 // Read10xSparse calls the BioLang builtin read_10x_sparse.
@@ -6884,15 +7483,19 @@ func (s *Session) Read10xH5(path any, options ...any) (any, error) {
 //	let cells = read_10x_sparse("filtered_feature_bc_matrix")
 //
 // geneColumn is optional: pass one value or none.
-func (s *Session) Read10xSparse(folderOrH5 any, geneColumn ...any) (any, error) {
-	return s.Call("read_10x_sparse", append([]any{folderOrH5}, geneColumn...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Read10xSparse(folderOrH5 any, geneColumn ...any) (map[string]any, error) {
+	return asRecord("read_10x_sparse")(s.Call("read_10x_sparse", append([]any{folderOrH5}, geneColumn...)...))
 }
 
 // ReadAnndata calls the BioLang builtin read_anndata.
 //
 //	read_anndata(zarr_or_h5ad) → Record (native dense or CSR AnnData)
-func (s *Session) ReadAnndata(zarrOrH5ad any) (any, error) {
-	return s.Call("read_anndata", zarrOrH5ad)
+//
+// Returns the BioLang Record (Record (native dense or CSR AnnData)) as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ReadAnndata(zarrOrH5ad any) (map[string]any, error) {
+	return asRecord("read_anndata")(s.Call("read_anndata", zarrOrH5ad))
 }
 
 // ReadBam calls the BioLang builtin read_bam.
@@ -6913,8 +7516,10 @@ func (s *Session) ReadBam(arg1 any, arg2 ...any) (any, error) {
 //	read_bed("regions.bed")  # → Table
 //
 // arg2 is optional: pass one value or none.
-func (s *Session) ReadBed(path any, arg2 ...any) (any, error) {
-	return s.Call("read_bed", append([]any{path}, arg2...)...)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ReadBed(path any, arg2 ...any) (Table, error) {
+	return asTable("read_bed")(s.Call("read_bed", append([]any{path}, arg2...)...))
 }
 
 // ReadBedgraph calls the BioLang builtin read_bedgraph.
@@ -6938,8 +7543,10 @@ func (s *Session) ReadBigwig(arg1 any, arg2 ...any) (any, error) {
 //	read_cram(path, region_or_options?) → Table
 //
 // regionOrOptions is optional: pass one value or none.
-func (s *Session) ReadCram(path any, regionOrOptions ...any) (any, error) {
-	return s.Call("read_cram", append([]any{path}, regionOrOptions...)...)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ReadCram(path any, regionOrOptions ...any) (Table, error) {
+	return asTable("read_cram")(s.Call("read_cram", append([]any{path}, regionOrOptions...)...))
 }
 
 // ReadCsv calls the BioLang builtin read_csv. Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs.
@@ -6954,8 +7561,10 @@ func (s *Session) ReadCsv(path any, options ...any) (any, error) {
 // ReadDta calls the BioLang builtin read_dta. Read a Stata .dta file (versions 114 to 119) with its variable and value labels. Dates come as ISO text.
 //
 //	read_dta(path) → Table
-func (s *Session) ReadDta(path any) (any, error) {
-	return s.Call("read_dta", path)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ReadDta(path any) (Table, error) {
+	return asTable("read_dta")(s.Call("read_dta", path))
 }
 
 // ReadExcel calls the BioLang builtin read_excel. Read a sheet of an .xlsx, .xls, .xlsb or .ods workbook. options: sheet (name, or position from 1), skip (rows above the header) and header (false when there is none). Dates come as ISO text; empty cells and Excel errors are nil.
@@ -6963,8 +7572,10 @@ func (s *Session) ReadDta(path any) (any, error) {
 //	read_excel(path, options?) → Table
 //
 // options is optional: pass one value or none.
-func (s *Session) ReadExcel(path any, options ...any) (any, error) {
-	return s.Call("read_excel", append([]any{path}, options...)...)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ReadExcel(path any, options ...any) (Table, error) {
+	return asTable("read_excel")(s.Call("read_excel", append([]any{path}, options...)...))
 }
 
 // ReadF64Matrix calls the BioLang builtin read_f64_matrix.
@@ -6983,8 +7594,10 @@ func (s *Session) ReadF64Matrix(arg1 any) (any, error) {
 //	read_fasta("seqs.fa")  # → Table[id, description, seq, length]
 //
 // arg2 is optional: pass one value or none.
-func (s *Session) ReadFasta(path any, arg2 ...any) (any, error) {
-	return s.Call("read_fasta", append([]any{path}, arg2...)...)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ReadFasta(path any, arg2 ...any) (Table, error) {
+	return asTable("read_fasta")(s.Call("read_fasta", append([]any{path}, arg2...)...))
 }
 
 // ReadFastq calls the BioLang builtin read_fastq. Read a FASTQ file into a table, one row per read, with columns id, description, seq, length and quality.
@@ -6994,8 +7607,10 @@ func (s *Session) ReadFasta(path any, arg2 ...any) (any, error) {
 // Example, in BioLang:
 //
 //	read_fastq("reads.fq")  # → Table[id, description, seq, length, quality]
-func (s *Session) ReadFastq(path any) (any, error) {
-	return s.Call("read_fastq", path)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ReadFastq(path any) (Table, error) {
+	return asTable("read_fastq")(s.Call("read_fastq", path))
 }
 
 // ReadGff calls the BioLang builtin read_gff.
@@ -7003,8 +7618,10 @@ func (s *Session) ReadFastq(path any) (any, error) {
 //	read_gff(path) → Table
 //
 // arg2 is optional: pass one value or none.
-func (s *Session) ReadGff(path any, arg2 ...any) (any, error) {
-	return s.Call("read_gff", append([]any{path}, arg2...)...)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ReadGff(path any, arg2 ...any) (Table, error) {
+	return asTable("read_gff")(s.Call("read_gff", append([]any{path}, arg2...)...))
 }
 
 // ReadGmt calls the BioLang builtin read_gmt.
@@ -7023,8 +7640,10 @@ func (s *Session) ReadGmt(path any) (any, error) {
 //	let cells = read_h5ad("pbmc3k.h5ad")  # cells.obs, cells.matrix, cells.layers
 //
 // options is optional: pass one value or none.
-func (s *Session) ReadH5ad(path any, options ...any) (any, error) {
-	return s.Call("read_h5ad", append([]any{path}, options...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ReadH5ad(path any, options ...any) (map[string]any, error) {
+	return asRecord("read_h5ad")(s.Call("read_h5ad", append([]any{path}, options...)...))
 }
 
 // ReadJson calls the BioLang builtin read_json.
@@ -7046,8 +7665,10 @@ func (s *Session) ReadLengthHist(arg1 any, arg2 ...any) (any, error) {
 // ReadLines calls the BioLang builtin read_lines.
 //
 //	read_lines(path) → List[Str]
-func (s *Session) ReadLines(path any) (any, error) {
-	return s.Call("read_lines", path)
+//
+// Returns the BioLang List (List[Str]) as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ReadLines(path any) ([]any, error) {
+	return asList("read_lines")(s.Call("read_lines", path))
 }
 
 // ReadMaf calls the BioLang builtin read_maf.
@@ -7062,8 +7683,10 @@ func (s *Session) ReadMaf(arg1 any) (any, error) {
 //	read_mzml(path, options?) → Table
 //
 // options is optional: pass one value or none.
-func (s *Session) ReadMzml(path any, options ...any) (any, error) {
-	return s.Call("read_mzml", append([]any{path}, options...)...)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ReadMzml(path any, options ...any) (Table, error) {
+	return asTable("read_mzml")(s.Call("read_mzml", append([]any{path}, options...)...))
 }
 
 // ReadParquet calls the BioLang builtin read_parquet.
@@ -7085,8 +7708,10 @@ func (s *Session) ReadPdf(arg1 any) (any, error) {
 //	read_pzfx(path, table?, options?) → Table
 //
 // optional is up to 2 more arguments, in this order: table, options.
-func (s *Session) ReadPzfx(path any, optional ...any) (any, error) {
-	return s.Call("read_pzfx", append([]any{path}, optional...)...)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ReadPzfx(path any, optional ...any) (Table, error) {
+	return asTable("read_pzfx")(s.Call("read_pzfx", append([]any{path}, optional...)...))
 }
 
 // ReadQualityDist calls the BioLang builtin read_quality_dist.
@@ -7108,15 +7733,19 @@ func (s *Session) ReadSam(arg1 any, arg2 ...any) (any, error) {
 // ReadSas calls the BioLang builtin read_sas. Read a SAS dataset (.sas7bdat) from any platform, compressed or not, with its variable labels. Dates and datetimes come as ISO text; SAS's missing values (., .A-.Z, ._) are nil.
 //
 //	read_sas(path) → Table
-func (s *Session) ReadSas(path any) (any, error) {
-	return s.Call("read_sas", path)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ReadSas(path any) (Table, error) {
+	return asTable("read_sas")(s.Call("read_sas", path))
 }
 
 // ReadSav calls the BioLang builtin read_sav. Read an SPSS .sav or .zsav file with its variable labels, value labels, missing codes and measurement levels. Dates come as ISO text.
 //
 //	read_sav(path) → Table
-func (s *Session) ReadSav(path any) (any, error) {
-	return s.Call("read_sav", path)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ReadSav(path any) (Table, error) {
+	return asTable("read_sav")(s.Call("read_sav", path))
 }
 
 // ReadStats calls the BioLang builtin read_stats.
@@ -7129,15 +7758,19 @@ func (s *Session) ReadStats(arg1 any) (any, error) {
 // ReadText calls the BioLang builtin read_text.
 //
 //	read_text(path) → Str
-func (s *Session) ReadText(path any) (any, error) {
-	return s.Call("read_text", path)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ReadText(path any) (string, error) {
+	return asStr("read_text")(s.Call("read_text", path))
 }
 
 // ReadTsv calls the BioLang builtin read_tsv. Read a tab-separated file into a table, taking column names from the first row.
 //
 //	read_tsv(path) → Table
-func (s *Session) ReadTsv(path any) (any, error) {
-	return s.Call("read_tsv", path)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ReadTsv(path any) (Table, error) {
+	return asTable("read_tsv")(s.Call("read_tsv", path))
 }
 
 // ReadVcf calls the BioLang builtin read_vcf. Read a VCF file into a list of variants, each with chrom, pos, ref, alt, qual, info and the first sample's genotype.
@@ -7149,8 +7782,10 @@ func (s *Session) ReadTsv(path any) (any, error) {
 //	read_vcf("variants.vcf")  # → List[Variant]
 //
 // arg2 is optional: pass one value or none.
-func (s *Session) ReadVcf(path any, arg2 ...any) (any, error) {
-	return s.Call("read_vcf", append([]any{path}, arg2...)...)
+//
+// Returns the BioLang List (List[Variant]) as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ReadVcf(path any, arg2 ...any) ([]any, error) {
+	return asList("read_vcf")(s.Call("read_vcf", append([]any{path}, arg2...)...))
 }
 
 // ReadXpt calls the BioLang builtin read_xpt. Read one dataset of a SAS transport file (.xpt, version 5 or 8, as in FDA submissions), by number (default 1) or name, with its variable and dataset labels. Dates and datetimes come as ISO text; SAS's missing values (., .A-.Z, ._) are nil.
@@ -7158,8 +7793,10 @@ func (s *Session) ReadVcf(path any, arg2 ...any) (any, error) {
 //	read_xpt(path, dataset?) → Table
 //
 // dataset is optional: pass one value or none.
-func (s *Session) ReadXpt(path any, dataset ...any) (any, error) {
-	return s.Call("read_xpt", append([]any{path}, dataset...)...)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ReadXpt(path any, dataset ...any) (Table, error) {
+	return asTable("read_xpt")(s.Call("read_xpt", append([]any{path}, dataset...)...))
 }
 
 // Reduce calls the BioLang builtin reduce. Fold a list into one value. The function takes the running value and the next element; it starts from init, or from the first element when init is left out.
@@ -7203,8 +7840,10 @@ func (s *Session) RefGenome(name any, path ...any) (any, error) {
 // ReferenceClassify calls the BioLang builtin reference_classify.
 //
 //	reference_classify(query, reference_profiles, labels) → List[Record]
-func (s *Session) ReferenceClassify(query any, referenceProfiles any, labels any) (any, error) {
-	return s.Call("reference_classify", query, referenceProfiles, labels)
+//
+// Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ReferenceClassify(query any, referenceProfiles any, labels any) ([]any, error) {
+	return asList("reference_classify")(s.Call("reference_classify", query, referenceProfiles, labels))
 }
 
 // ReferenceNormalize calls the BioLang builtin reference_normalize.
@@ -7310,15 +7949,19 @@ func (s *Session) RemoveNode(arg1 any, arg2 any) (any, error) {
 // Rename calls the BioLang builtin rename. Rename one column.
 //
 //	rename(table, old_name, new_name) → Table
-func (s *Session) Rename(table any, oldName any, newName any) (any, error) {
-	return s.Call("rename", table, oldName, newName)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Rename(table any, oldName any, newName any) (Table, error) {
+	return asTable("rename")(s.Call("rename", table, oldName, newName))
 }
 
 // RenameFile calls the BioLang builtin rename_file.
 //
 //	rename_file(src, dst) → Str
-func (s *Session) RenameFile(src any, dst any) (any, error) {
-	return s.Call("rename_file", src, dst)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) RenameFile(src any, dst any) (string, error) {
+	return asStr("rename_file")(s.Call("rename_file", src, dst))
 }
 
 // RenderPlot calls the BioLang builtin render_plot.
@@ -7326,8 +7969,10 @@ func (s *Session) RenameFile(src any, dst any) (any, error) {
 //	render_plot(spec, {format: "svg|ascii|unicode|html"}) -> Str
 //
 // options is optional (a record of options, {format: "svg|ascii|unicode|html"}): pass one value or none.
-func (s *Session) RenderPlot(spec any, options ...any) (any, error) {
-	return s.Call("render_plot", append([]any{spec}, options...)...)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) RenderPlot(spec any, options ...any) (string, error) {
+	return asStr("render_plot")(s.Call("render_plot", append([]any{spec}, options...)...))
 }
 
 // Repeat calls the BioLang builtin repeat.
@@ -7413,8 +8058,10 @@ func (s *Session) Rgamma(n any, shape any, rate ...any) (any, error) {
 // RightJoin calls the BioLang builtin right_join. Every row of the right table, with the left table's columns where the key matches and nil where it does not.
 //
 //	right_join(left, right, key) → Table
-func (s *Session) RightJoin(left any, right any, key any) (any, error) {
-	return s.Call("right_join", left, right, key)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) RightJoin(left any, right any, key any) (Table, error) {
+	return asTable("right_join")(s.Call("right_join", left, right, key))
 }
 
 // RiskRatio calls the BioLang builtin risk_ratio. Risk ratio (relative risk) of a 2x2 cohort table with its interval. a and b are exposed with and without the outcome; c and d the unexposed.
@@ -7422,8 +8069,10 @@ func (s *Session) RightJoin(left any, right any, key any) (any, error) {
 //	risk_ratio(a, b, c, d, conf_level?) → Record
 //
 // confLevel is optional: pass one value or none.
-func (s *Session) RiskRatio(a any, b any, c any, d any, confLevel ...any) (any, error) {
-	return s.Call("risk_ratio", append([]any{a, b, c, d}, confLevel...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) RiskRatio(a any, b any, c any, d any, confLevel ...any) (map[string]any, error) {
+	return asRecord("risk_ratio")(s.Call("risk_ratio", append([]any{a, b, c, d}, confLevel...)...))
 }
 
 // Rlnorm calls the BioLang builtin rlnorm. rlnorm(n, meanlog = 0, sdlog = 1): n log-normal random draws.
@@ -7454,8 +8103,10 @@ func (s *Session) Rna(arg1 any) (any, error) {
 //	rnorm(n, mean = 0, sd = 1) → List
 //
 // optional is up to 2 more arguments, in this order: mean (default 0), sd (default 1).
-func (s *Session) Rnorm(n any, optional ...any) (any, error) {
-	return s.Call("rnorm", append([]any{n}, optional...)...)
+//
+// Returns the BioLang List as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Rnorm(n any, optional ...any) ([]any, error) {
+	return asList("rnorm")(s.Call("rnorm", append([]any{n}, optional...)...))
 }
 
 // RocCurve calls the BioLang builtin roc_curve.
@@ -7472,8 +8123,10 @@ func (s *Session) RocCurve(table any, opts ...any) (any, error) {
 //	rolling_mean(table, col, window, {by}?) → Table
 //
 // options is optional (a record of options, {by}): pass one value or none.
-func (s *Session) RollingMean(table any, col any, window any, options ...any) (any, error) {
-	return s.Call("rolling_mean", append([]any{table, col, window}, options...)...)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) RollingMean(table any, col any, window any, options ...any) (Table, error) {
+	return asTable("rolling_mean")(s.Call("rolling_mean", append([]any{table, col, window}, options...)...))
 }
 
 // RollingSum calls the BioLang builtin rolling_sum. Add the sum of a column over a moving window of rows ending at each row; missing when the window is not full or holds a missing value. With {by: "col"} or {by: ["a", "b"]}, within each group, rows staying in order.
@@ -7481,8 +8134,10 @@ func (s *Session) RollingMean(table any, col any, window any, options ...any) (a
 //	rolling_sum(table, col, window, {by}?) → Table
 //
 // options is optional (a record of options, {by}): pass one value or none.
-func (s *Session) RollingSum(table any, col any, window any, options ...any) (any, error) {
-	return s.Call("rolling_sum", append([]any{table, col, window}, options...)...)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) RollingSum(table any, col any, window any, options ...any) (Table, error) {
+	return asTable("rolling_sum")(s.Call("rolling_sum", append([]any{table, col, window}, options...)...))
 }
 
 // Round calls the BioLang builtin round. Round to digits decimal places. With no digits, round to the nearest whole number and return an Int; halves round away from zero.
@@ -7490,8 +8145,10 @@ func (s *Session) RollingSum(table any, col any, window any, options ...any) (an
 //	round(n, digits?) → Float
 //
 // digits is optional: pass one value or none.
-func (s *Session) Round(n any, digits ...any) (any, error) {
-	return s.Call("round", append([]any{n}, digits...)...)
+//
+// Returns the BioLang Float as float64; an Int result is widened. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Round(n any, digits ...any) (float64, error) {
+	return asFloat("round")(s.Call("round", append([]any{n}, digits...)...))
 }
 
 // Row calls the BioLang builtin row.
@@ -7513,8 +8170,10 @@ func (s *Session) RowMeans(arg1 any) (any, error) {
 //	row_number(table, {by}?) → Table
 //
 // options is optional (a record of options, {by}): pass one value or none.
-func (s *Session) RowNumber(table any, options ...any) (any, error) {
-	return s.Call("row_number", append([]any{table}, options...)...)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) RowNumber(table any, options ...any) (Table, error) {
+	return asTable("row_number")(s.Call("row_number", append([]any{table}, options...)...))
 }
 
 // RowSums calls the BioLang builtin row_sums.
@@ -7529,15 +8188,19 @@ func (s *Session) RowSums(arg1 any) (any, error) {
 //	rpkm(counts, lengths, total_mapped?) → List
 //
 // totalMapped is optional: pass one value or none.
-func (s *Session) Rpkm(counts any, lengths any, totalMapped ...any) (any, error) {
-	return s.Call("rpkm", append([]any{counts, lengths}, totalMapped...)...)
+//
+// Returns the BioLang List as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Rpkm(counts any, lengths any, totalMapped ...any) ([]any, error) {
+	return asList("rpkm")(s.Call("rpkm", append([]any{counts, lengths}, totalMapped...)...))
 }
 
 // Rpois calls the BioLang builtin rpois. n Poisson random draws.
 //
 //	rpois(n, lambda) → List
-func (s *Session) Rpois(n any, lambda any) (any, error) {
-	return s.Call("rpois", n, lambda)
+//
+// Returns the BioLang List as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Rpois(n any, lambda any) ([]any, error) {
+	return asList("rpois")(s.Call("rpois", n, lambda))
 }
 
 // Rsync calls the BioLang builtin rsync.
@@ -7590,8 +8253,10 @@ func (s *Session) S3Download(s3Url any, path ...any) (any, error) {
 //	s3_list(s3_url, recursive?) → List[{name, size}]
 //
 // recursive is optional: pass one value or none.
-func (s *Session) S3List(s3Url any, recursive ...any) (any, error) {
-	return s.Call("s3_list", append([]any{s3Url}, recursive...)...)
+//
+// Returns the BioLang List (List[{name, size}]) as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) S3List(s3Url any, recursive ...any) ([]any, error) {
+	return asList("s3_list")(s.Call("s3_list", append([]any{s3Url}, recursive...)...))
 }
 
 // S3Upload calls the BioLang builtin s3_upload.
@@ -7656,8 +8321,10 @@ func (s *Session) SavePlot(arg1 any, arg2 any, arg3 ...any) (any, error) {
 //	save_png(svg_or_spec, path, {scale?|dpi?}) -> Str (path)
 //
 // options is optional (a record of options, {scale?|dpi?}): pass one value or none.
-func (s *Session) SavePng(svgOrSpec any, path any, options ...any) (any, error) {
-	return s.Call("save_png", append([]any{svgOrSpec, path}, options...)...)
+//
+// Returns the BioLang Str (Str (path)) as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) SavePng(svgOrSpec any, path any, options ...any) (string, error) {
+	return asStr("save_png")(s.Call("save_png", append([]any{svgOrSpec, path}, options...)...))
 }
 
 // SaveSvg calls the BioLang builtin save_svg.
@@ -7665,8 +8332,10 @@ func (s *Session) SavePng(svgOrSpec any, path any, options ...any) (any, error) 
 //	save_svg(svg_or_spec, path, {profile: "screen|publication", width_mm?, height_mm?, font?}) -> Str
 //
 // options is optional (a record of options, {profile: "screen|publication", width_mm?, height_mm?, font?}): pass one value or none.
-func (s *Session) SaveSvg(svgOrSpec any, path any, options ...any) (any, error) {
-	return s.Call("save_svg", append([]any{svgOrSpec, path}, options...)...)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) SaveSvg(svgOrSpec any, path any, options ...any) (string, error) {
+	return asStr("save_svg")(s.Call("save_svg", append([]any{svgOrSpec, path}, options...)...))
 }
 
 // ScAnchorCandidates calls the BioLang builtin sc_anchor_candidates.
@@ -7715,8 +8384,10 @@ func (s *Session) ScIntegrateAnchors(arg1 any, arg2 any, arg3 any, arg4 ...any) 
 // ScMergeObjects calls the BioLang builtin sc_merge_objects.
 //
 //	sc_merge_objects(left, right, left_batch, right_batch) → Record
-func (s *Session) ScMergeObjects(left any, right any, leftBatch any, rightBatch any) (any, error) {
-	return s.Call("sc_merge_objects", left, right, leftBatch, rightBatch)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ScMergeObjects(left any, right any, leftBatch any, rightBatch any) (map[string]any, error) {
+	return asRecord("sc_merge_objects")(s.Call("sc_merge_objects", left, right, leftBatch, rightBatch))
 }
 
 // ScPca calls the BioLang builtin sc_pca.
@@ -7753,15 +8424,19 @@ func (s *Session) ScSctransform(matrix any, optional ...any) (any, error) {
 // ScSubsetCells calls the BioLang builtin sc_subset_cells.
 //
 //	sc_subset_cells(object, indices) → Record (synchronized metadata/layers)
-func (s *Session) ScSubsetCells(object any, indices any) (any, error) {
-	return s.Call("sc_subset_cells", object, indices)
+//
+// Returns the BioLang Record (Record (synchronized metadata/layers)) as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ScSubsetCells(object any, indices any) (map[string]any, error) {
+	return asRecord("sc_subset_cells")(s.Call("sc_subset_cells", object, indices))
 }
 
 // ScSubsetGenes calls the BioLang builtin sc_subset_genes.
 //
 //	sc_subset_genes(object, indices) → Record (invalidates reductions)
-func (s *Session) ScSubsetGenes(object any, indices any) (any, error) {
-	return s.Call("sc_subset_genes", object, indices)
+//
+// Returns the BioLang Record (Record (invalidates reductions)) as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ScSubsetGenes(object any, indices any) (map[string]any, error) {
+	return asRecord("sc_subset_genes")(s.Call("sc_subset_genes", object, indices))
 }
 
 // ScUmap calls the BioLang builtin sc_umap.
@@ -7803,8 +8478,10 @@ func (s *Session) ScanBio(arg1 any) (any, error) {
 // Example, in BioLang:
 //
 //	scatter([1,2,3], [4,5,6])  # → ASCII scatter plot
-func (s *Session) Scatter(list1 any, list2 any) (any, error) {
-	return s.Call("scatter", list1, list2)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Scatter(list1 any, list2 any) (string, error) {
+	return asStr("scatter")(s.Call("scatter", list1, list2))
 }
 
 // ScatterBy calls the BioLang builtin scatter_by.
@@ -7823,8 +8500,10 @@ func (s *Session) ScatterBy(list any, keyFn any) (any, error) {
 //	scatterplot_matrix(table, {boxed_panels: true, panel_gap: 8, margin: 45, padding: 5})
 //
 // options is optional: pass one value or none.
-func (s *Session) ScatterplotMatrix(table any, options ...any) (any, error) {
-	return s.Call("scatterplot_matrix", append([]any{table}, options...)...)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ScatterplotMatrix(table any, options ...any) (string, error) {
+	return asStr("scatterplot_matrix")(s.Call("scatterplot_matrix", append([]any{table}, options...)...))
 }
 
 // ScoreMatrix calls the BioLang builtin score_matrix.
@@ -7846,8 +8525,10 @@ func (s *Session) Scp(source any, dest any) (any, error) {
 //	seasonal_components_plot(forecast, options?) → Str
 //
 // options is optional: pass one value or none.
-func (s *Session) SeasonalComponentsPlot(forecast any, options ...any) (any, error) {
-	return s.Call("seasonal_components_plot", append([]any{forecast}, options...)...)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) SeasonalComponentsPlot(forecast any, options ...any) (string, error) {
+	return asStr("seasonal_components_plot")(s.Call("seasonal_components_plot", append([]any{forecast}, options...)...))
 }
 
 // SeasonalForecast calls the BioLang builtin seasonal_forecast. Browser-safe additive forecast with piecewise trend, Fourier seasonality, robust residual intervals, and daily or observation-scaled periods.
@@ -7855,8 +8536,10 @@ func (s *Session) SeasonalComponentsPlot(forecast any, options ...any) (any, err
 //	seasonal_forecast(table, {date,value,periods,frequency_days,period_days,...}?) → Record{forecast,components}
 //
 // options is optional (a record of options, {date,value,periods,frequency_days,period_days,...}): pass one value or none.
-func (s *Session) SeasonalForecast(table any, options ...any) (any, error) {
-	return s.Call("seasonal_forecast", append([]any{table}, options...)...)
+//
+// Returns the BioLang Record (Record{forecast,components}) as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) SeasonalForecast(table any, options ...any) (map[string]any, error) {
+	return asRecord("seasonal_forecast")(s.Call("seasonal_forecast", append([]any{table}, options...)...))
 }
 
 // SeasonalForecastPlot calls the BioLang builtin seasonal_forecast_plot. Calendar-scaled forecast line, observed points, and uncertainty band.
@@ -7864,8 +8547,10 @@ func (s *Session) SeasonalForecast(table any, options ...any) (any, error) {
 //	seasonal_forecast_plot(forecast, options?) → Str
 //
 // options is optional: pass one value or none.
-func (s *Session) SeasonalForecastPlot(forecast any, options ...any) (any, error) {
-	return s.Call("seasonal_forecast_plot", append([]any{forecast}, options...)...)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) SeasonalForecastPlot(forecast any, options ...any) (string, error) {
+	return asStr("seasonal_forecast_plot")(s.Call("seasonal_forecast_plot", append([]any{forecast}, options...)...))
 }
 
 // SecondaryStructure calls the BioLang builtin secondary_structure.
@@ -7880,8 +8565,10 @@ func (s *Session) SecondaryStructure(arg1 any) (any, error) {
 //	select(table, cols...) → Table
 //
 // more is any number more arguments.
-func (s *Session) Select(table any, cols any, more ...any) (any, error) {
-	return s.Call("select", append([]any{table, cols}, more...)...)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Select(table any, cols any, more ...any) (Table, error) {
+	return asTable("select")(s.Call("select", append([]any{table, cols}, more...)...))
 }
 
 // SelectCols calls the BioLang builtin select_cols.
@@ -7901,15 +8588,19 @@ func (s *Session) SelectRows(matrixOrTable any, indices any) (any, error) {
 // SemiJoin calls the BioLang builtin semi_join. Rows of the left table whose key appears in the right; no columns are added.
 //
 //	semi_join(left, right, key) → Table
-func (s *Session) SemiJoin(left any, right any, key any) (any, error) {
-	return s.Call("semi_join", left, right, key)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) SemiJoin(left any, right any, key any) (Table, error) {
+	return asTable("semi_join")(s.Call("semi_join", left, right, key))
 }
 
 // SeqLen calls the BioLang builtin seq_len. Length of a DNA, RNA or protein sequence. For lists, strings and tables, use len.
 //
 //	seq_len(seq) → Int
-func (s *Session) SeqLen(seq any) (any, error) {
-	return s.Call("seq_len", seq)
+//
+// Returns the BioLang Int as int64. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) SeqLen(seq any) (int64, error) {
+	return asInt("seq_len")(s.Call("seq_len", seq))
 }
 
 // SequenceLogo calls the BioLang builtin sequence_logo.
@@ -7931,22 +8622,28 @@ func (s *Session) SetBuiltin(list any) (any, error) {
 // SetDatasetLabel calls the BioLang builtin set_dataset_label. Give the table a descriptive label, shown by codebook.
 //
 //	set_dataset_label(table, label) → Table
-func (s *Session) SetDatasetLabel(table any, label any) (any, error) {
-	return s.Call("set_dataset_label", table, label)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) SetDatasetLabel(table any, label any) (Table, error) {
+	return asTable("set_dataset_label")(s.Call("set_dataset_label", table, label))
 }
 
 // SetMeasure calls the BioLang builtin set_measure. Mark a column nominal, ordinal or scale, which decides how table1 and describe summarise it.
 //
 //	set_measure(table, col, measure) → Table
-func (s *Session) SetMeasure(table any, col any, measure any) (any, error) {
-	return s.Call("set_measure", table, col, measure)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) SetMeasure(table any, col any, measure any) (Table, error) {
+	return asTable("set_measure")(s.Call("set_measure", table, col, measure))
 }
 
 // SetMissing calls the BioLang builtin set_missing. Declare codes that mean missing in a column, such as 99 or -1. Column summaries then leave them out.
 //
 //	set_missing(table, col, codes) → Table
-func (s *Session) SetMissing(table any, col any, codes any) (any, error) {
-	return s.Call("set_missing", table, col, codes)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) SetMissing(table any, col any, codes any) (Table, error) {
+	return asTable("set_missing")(s.Call("set_missing", table, col, codes))
 }
 
 // SetSeed calls the BioLang builtin set_seed. Fix the random number generator so that random draws, samples and bootstraps repeat exactly.
@@ -7959,8 +8656,10 @@ func (s *Session) SetSeed(n any) (any, error) {
 // SetValueLabels calls the BioLang builtin set_value_labels. Name the codes of a column, as in {"1": "Male", "2": "Female"}. Summaries and table1 then show the names.
 //
 //	set_value_labels(table, col, labels) → Table
-func (s *Session) SetValueLabels(table any, col any, labels any) (any, error) {
-	return s.Call("set_value_labels", table, col, labels)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) SetValueLabels(table any, col any, labels any) (Table, error) {
+	return asTable("set_value_labels")(s.Call("set_value_labels", table, col, labels))
 }
 
 // SetVarLabel calls the BioLang builtin set_var_label. Label one column, or pass a record of {column: label} in place of col to label several.
@@ -7968,8 +8667,10 @@ func (s *Session) SetValueLabels(table any, col any, labels any) (any, error) {
 //	set_var_label(table, col, label?) → Table
 //
 // label is optional: pass one value or none.
-func (s *Session) SetVarLabel(table any, col any, label ...any) (any, error) {
-	return s.Call("set_var_label", append([]any{table, col}, label...)...)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) SetVarLabel(table any, col any, label ...any) (Table, error) {
+	return asTable("set_var_label")(s.Call("set_var_label", append([]any{table, col}, label...)...))
 }
 
 // SftpDownload calls the BioLang builtin sftp_download.
@@ -7998,15 +8699,19 @@ func (s *Session) Sha1(arg1 any) (any, error) {
 // Sha256 calls the BioLang builtin sha256.
 //
 //	sha256(str) → Str (hex)
-func (s *Session) Sha256(str any) (any, error) {
-	return s.Call("sha256", str)
+//
+// Returns the BioLang Str (Str (hex)) as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Sha256(str any) (string, error) {
+	return asStr("sha256")(s.Call("sha256", str))
 }
 
 // Sha512 calls the BioLang builtin sha512.
 //
 //	sha512(str) → Str (hex)
-func (s *Session) Sha512(str any) (any, error) {
-	return s.Call("sha512", str)
+//
+// Returns the BioLang Str (Str (hex)) as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Sha512(str any) (string, error) {
+	return asStr("sha512")(s.Call("sha512", str))
 }
 
 // ShapiroWilk calls the BioLang builtin shapiro_wilk. shapiro_wilk(x): Shapiro-Wilk test of normality for 3 to 5000 values. A large p-value does not show the data are normal.
@@ -8053,8 +8758,10 @@ func (s *Session) Sign(n any) (any, error) {
 // Sin calls the BioLang builtin sin.
 //
 //	sin(radians) → Float
-func (s *Session) Sin(radians any) (any, error) {
-	return s.Call("sin", radians)
+//
+// Returns the BioLang Float as float64; an Int result is widened. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Sin(radians any) (float64, error) {
+	return asFloat("sin")(s.Call("sin", radians))
 }
 
 // SixFrameTranslate calls the BioLang builtin six_frame_translate.
@@ -8076,15 +8783,19 @@ func (s *Session) SizeFactors(arg1 any) (any, error) {
 //	sketch(seq, k?, n?) → List (MinHash sketch)
 //
 // optional is up to 2 more arguments, in this order: k, n.
-func (s *Session) Sketch(seq any, optional ...any) (any, error) {
-	return s.Call("sketch", append([]any{seq}, optional...)...)
+//
+// Returns the BioLang List (List (MinHash sketch)) as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Sketch(seq any, optional ...any) ([]any, error) {
+	return asList("sketch")(s.Call("sketch", append([]any{seq}, optional...)...))
 }
 
 // SketchDist calls the BioLang builtin sketch_dist.
 //
 //	sketch_dist(a, b) → Float (Jaccard distance 0–1)
-func (s *Session) SketchDist(a any, b any) (any, error) {
-	return s.Call("sketch_dist", a, b)
+//
+// Returns the BioLang Float (Float (Jaccard distance 0–1)) as float64; an Int result is widened. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) SketchDist(a any, b any) (float64, error) {
+	return asFloat("sketch_dist")(s.Call("sketch_dist", a, b))
 }
 
 // Skewness calls the BioLang builtin skewness. skewness(x, type = 2): sample skewness. Type 2 is the adjusted estimator (SAS, SPSS, Excel); 1 the moment ratio; 3 the default of R's e1071.
@@ -8146,8 +8857,10 @@ func (s *Session) Solve(arg1 any, arg2 any) (any, error) {
 //	[3,1,2] |> sort()  # → [1, 2, 3]
 //
 // cmpFn is optional: pass one value or none.
-func (s *Session) Sort(list any, cmpFn ...any) (any, error) {
-	return s.Call("sort", append([]any{list}, cmpFn...)...)
+//
+// Returns the BioLang List as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Sort(list any, cmpFn ...any) ([]any, error) {
+	return asList("sort")(s.Call("sort", append([]any{list}, cmpFn...)...))
 }
 
 // SortBy calls the BioLang builtin sort_by. A sorted copy of a list, ordered by a key function |x| key, or by a comparison |a, b| that returns a negative number, zero or a positive number.
@@ -8167,22 +8880,28 @@ func (s *Session) SortingReversals(arg1 any, arg2 any) (any, error) {
 // Sparkline calls the BioLang builtin sparkline.
 //
 //	sparkline(data) → Str (ASCII)
-func (s *Session) Sparkline(data any) (any, error) {
-	return s.Call("sparkline", data)
+//
+// Returns the BioLang Str (Str (ASCII)) as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Sparkline(data any) (string, error) {
+	return asStr("sparkline")(s.Call("sparkline", data))
 }
 
 // SparseColSums calls the BioLang builtin sparse_col_sums.
 //
 //	sparse_col_sums(m) → List[Float]
-func (s *Session) SparseColSums(m any) (any, error) {
-	return s.Call("sparse_col_sums", m)
+//
+// Returns the BioLang List (List[Float]) as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) SparseColSums(m any) ([]any, error) {
+	return asList("sparse_col_sums")(s.Call("sparse_col_sums", m))
 }
 
 // SparseGet calls the BioLang builtin sparse_get.
 //
 //	sparse_get(m, i, j) → Float
-func (s *Session) SparseGet(m any, i any, j any) (any, error) {
-	return s.Call("sparse_get", m, i, j)
+//
+// Returns the BioLang Float as float64; an Int result is widened. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) SparseGet(m any, i any, j any) (float64, error) {
+	return asFloat("sparse_get")(s.Call("sparse_get", m, i, j))
 }
 
 // SparseMatrix calls the BioLang builtin sparse_matrix.
@@ -8197,22 +8916,28 @@ func (s *Session) SparseMatrix(dataOrNrow any, optional ...any) (any, error) {
 // SparseRowSums calls the BioLang builtin sparse_row_sums.
 //
 //	sparse_row_sums(m) → List[Float]
-func (s *Session) SparseRowSums(m any) (any, error) {
-	return s.Call("sparse_row_sums", m)
+//
+// Returns the BioLang List (List[Float]) as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) SparseRowSums(m any) ([]any, error) {
+	return asList("sparse_row_sums")(s.Call("sparse_row_sums", m))
 }
 
 // SpatialGearysc calls the BioLang builtin spatial_gearysc. Geary's C over the same neighbour table as spatial_moransi: below 1 neighbouring spots are alike, above 1 they differ. NaN when the values do not vary.
 //
 //	spatial_gearysc(expression, edges) → Float
-func (s *Session) SpatialGearysc(expression any, edges any) (any, error) {
-	return s.Call("spatial_gearysc", expression, edges)
+//
+// Returns the BioLang Float as float64; an Int result is widened. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) SpatialGearysc(expression any, edges any) (float64, error) {
+	return asFloat("spatial_gearysc")(s.Call("spatial_gearysc", expression, edges))
 }
 
 // SpatialMoransi calls the BioLang builtin spatial_moransi.
 //
 //	spatial_moransi(expression, edges) → Float
-func (s *Session) SpatialMoransi(expression any, edges any) (any, error) {
-	return s.Call("spatial_moransi", expression, edges)
+//
+// Returns the BioLang Float as float64; an Int result is widened. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) SpatialMoransi(expression any, edges any) (float64, error) {
+	return asFloat("spatial_moransi")(s.Call("spatial_moransi", expression, edges))
 }
 
 // SpatialNeighbors calls the BioLang builtin spatial_neighbors.
@@ -8220,8 +8945,10 @@ func (s *Session) SpatialMoransi(expression any, edges any) (any, error) {
 //	spatial_neighbors(coordinates, k?) → List[Record]
 //
 // k is optional: pass one value or none.
-func (s *Session) SpatialNeighbors(coordinates any, k ...any) (any, error) {
-	return s.Call("spatial_neighbors", append([]any{coordinates}, k...)...)
+//
+// Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) SpatialNeighbors(coordinates any, k ...any) ([]any, error) {
+	return asList("spatial_neighbors")(s.Call("spatial_neighbors", append([]any{coordinates}, k...)...))
 }
 
 // Spearman calls the BioLang builtin spearman. Spearman rank correlation with its p-value. Pass {exact: true} for the exact p-value in small samples.
@@ -8229,8 +8956,10 @@ func (s *Session) SpatialNeighbors(coordinates any, k ...any) (any, error) {
 //	spearman(x, y, options?) → Record
 //
 // options is optional: pass one value or none.
-func (s *Session) Spearman(x any, y any, options ...any) (any, error) {
-	return s.Call("spearman", append([]any{x, y}, options...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Spearman(x any, y any, options ...any) (map[string]any, error) {
+	return asRecord("spearman")(s.Call("spearman", append([]any{x, y}, options...)...))
 }
 
 // SpectrumConvolution calls the BioLang builtin spectrum_convolution.
@@ -8261,8 +8990,10 @@ func (s *Session) SpliceSites(arg1 any) (any, error) {
 // Example, in BioLang:
 //
 //	"a,b,c" |> split(",")  # → ["a", "b", "c"]
-func (s *Session) Split(str any, sep any) (any, error) {
-	return s.Call("split", str, sep)
+//
+// Returns the BioLang List as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Split(str any, sep any) ([]any, error) {
+	return asList("split")(s.Call("split", str, sep))
 }
 
 // Sql calls the BioLang builtin sql.
@@ -8314,8 +9045,10 @@ func (s *Session) Sqlite(arg1 ...any) (any, error) {
 // Sqrt calls the BioLang builtin sqrt.
 //
 //	sqrt(n) → Float
-func (s *Session) Sqrt(n any) (any, error) {
-	return s.Call("sqrt", n)
+//
+// Returns the BioLang Float as float64; an Int result is widened. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Sqrt(n any) (float64, error) {
+	return asFloat("sqrt")(s.Call("sqrt", n))
 }
 
 // SraFastq calls the BioLang builtin sra_fastq.
@@ -8339,8 +9072,10 @@ func (s *Session) SraPrefetch(accession any, path ...any) (any, error) {
 // StartsWith calls the BioLang builtin starts_with.
 //
 //	starts_with(str, prefix) → Bool
-func (s *Session) StartsWith(str any, prefix any) (any, error) {
-	return s.Call("starts_with", str, prefix)
+//
+// Returns the BioLang Bool as bool. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) StartsWith(str any, prefix any) (bool, error) {
+	return asBool("starts_with")(s.Call("starts_with", str, prefix))
 }
 
 // StatsAssociations calls the BioLang builtin stats_associations. Bounded Pearson, Spearman, Cramer's V and categorical-numeric effect sizes.
@@ -8352,8 +9087,10 @@ func (s *Session) StartsWith(str any, prefix any) (any, error) {
 //	stats_associations(trial)  # → bounded effect sizes; no hypothesis tests
 //
 // options is optional: pass one value or none.
-func (s *Session) StatsAssociations(table any, options ...any) (any, error) {
-	return s.Call("stats_associations", append([]any{table}, options...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) StatsAssociations(table any, options ...any) (map[string]any, error) {
+	return asRecord("stats_associations")(s.Call("stats_associations", append([]any{table}, options...)...))
 }
 
 // StatsCategoricalPlot calls the BioLang builtin stats_categorical_plot. Frequency bars, in SVG or ASCII.
@@ -8365,8 +9102,10 @@ func (s *Session) StatsAssociations(table any, options ...any) (any, error) {
 //	stats_categorical_plot(labels)  # → frequency bars
 //
 // options is optional: pass one value or none.
-func (s *Session) StatsCategoricalPlot(values any, options ...any) (any, error) {
-	return s.Call("stats_categorical_plot", append([]any{values}, options...)...)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) StatsCategoricalPlot(values any, options ...any) (string, error) {
+	return asStr("stats_categorical_plot")(s.Call("stats_categorical_plot", append([]any{values}, options...)...))
 }
 
 // StatsCategories calls the BioLang builtin stats_categories. Counts, proportions, modes, missingness and rare-level clues for a categorical variable.
@@ -8378,8 +9117,10 @@ func (s *Session) StatsCategoricalPlot(values any, options ...any) (any, error) 
 //	stats_categories(["red", "blue", "red"])  # → levels, modes, rare-level clues
 //
 // options is optional: pass one value or none.
-func (s *Session) StatsCategories(values any, options ...any) (any, error) {
-	return s.Call("stats_categories", append([]any{values}, options...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) StatsCategories(values any, options ...any) (map[string]any, error) {
+	return asRecord("stats_categories")(s.Call("stats_categories", append([]any{values}, options...)...))
 }
 
 // StatsClusterDiagnostics calls the BioLang builtin stats_cluster_diagnostics. Quantify declared non-independence without fitting a model.
@@ -8391,8 +9132,10 @@ func (s *Session) StatsCategories(values any, options ...any) (any, error) {
 //	stats_cluster_diagnostics(values, clusters)  # → ICC and design effect
 //
 // options is optional: pass one value or none.
-func (s *Session) StatsClusterDiagnostics(values any, clusters any, options ...any) (any, error) {
-	return s.Call("stats_cluster_diagnostics", append([]any{values, clusters}, options...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) StatsClusterDiagnostics(values any, clusters any, options ...any) (map[string]any, error) {
+	return asRecord("stats_cluster_diagnostics")(s.Call("stats_cluster_diagnostics", append([]any{values, clusters}, options...)...))
 }
 
 // StatsCompare calls the BioLang builtin stats_compare. Per-group evidence and the analyses appropriate to it, without choosing one.
@@ -8404,8 +9147,10 @@ func (s *Session) StatsClusterDiagnostics(values any, clusters any, options ...a
 //	stats_compare(values, groups)  # → per-group evidence; no test is chosen
 //
 // options is optional: pass one value or none.
-func (s *Session) StatsCompare(values any, groups any, options ...any) (any, error) {
-	return s.Call("stats_compare", append([]any{values, groups}, options...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) StatsCompare(values any, groups any, options ...any) (map[string]any, error) {
+	return asRecord("stats_compare")(s.Call("stats_compare", append([]any{values, groups}, options...)...))
 }
 
 // StatsCoxDiagnostics calls the BioLang builtin stats_cox_diagnostics. Multivariable Cox fit with selectable Breslow or Efron ties, hazard-ratio intervals, baseline hazard and martingale residuals. The Schoenfeld screen is descriptive, not cox.zph.
@@ -8417,8 +9162,10 @@ func (s *Session) StatsCompare(values any, groups any, options ...any) (any, err
 //	stats_cox_diagnostics(time, event, predictors, {ties: "efron"})  # or ties: "breslow"
 //
 // options is optional (a record of options, {ties: "breslow"|"efron", ...}): pass one value or none.
-func (s *Session) StatsCoxDiagnostics(time any, event any, predictors any, options ...any) (any, error) {
-	return s.Call("stats_cox_diagnostics", append([]any{time, event, predictors}, options...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) StatsCoxDiagnostics(time any, event any, predictors any, options ...any) (map[string]any, error) {
+	return asRecord("stats_cox_diagnostics")(s.Call("stats_cox_diagnostics", append([]any{time, event, predictors}, options...)...))
 }
 
 // StatsDecisionMap calls the BioLang builtin stats_decision_map. The questions that narrow a method, with `automatic_choice` false.
@@ -8430,8 +9177,10 @@ func (s *Session) StatsCoxDiagnostics(time any, event any, predictors any, optio
 //	stats_decision_map()  # → centre/spread/scale/uncertainty paths; chooses nothing
 //
 // options is optional: pass one value or none.
-func (s *Session) StatsDecisionMap(options ...any) (any, error) {
-	return s.Call("stats_decision_map", options...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) StatsDecisionMap(options ...any) (map[string]any, error) {
+	return asRecord("stats_decision_map")(s.Call("stats_decision_map", options...))
 }
 
 // StatsDesignCheck calls the BioLang builtin stats_design_check. Repeated units, imbalance, and batch or group confounding.
@@ -8443,8 +9192,10 @@ func (s *Session) StatsDecisionMap(options ...any) (any, error) {
 //	stats_design_check(trial, {group_column: "arm", batch_column: "run"})  # blocking if every batch is one arm
 //
 // options is optional: pass one value or none.
-func (s *Session) StatsDesignCheck(table any, options ...any) (any, error) {
-	return s.Call("stats_design_check", append([]any{table}, options...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) StatsDesignCheck(table any, options ...any) (map[string]any, error) {
+	return asRecord("stats_design_check")(s.Call("stats_design_check", append([]any{table}, options...)...))
 }
 
 // StatsDistributionAscii calls the BioLang builtin stats_distribution_ascii. Terminal-safe histogram, with exclusions and review flags stated.
@@ -8456,8 +9207,10 @@ func (s *Session) StatsDesignCheck(table any, options ...any) (any, error) {
 //	stats_distribution_ascii(values)  # → terminal-safe histogram
 //
 // options is optional: pass one value or none.
-func (s *Session) StatsDistributionAscii(values any, options ...any) (any, error) {
-	return s.Call("stats_distribution_ascii", append([]any{values}, options...)...)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) StatsDistributionAscii(values any, options ...any) (string, error) {
+	return asStr("stats_distribution_ascii")(s.Call("stats_distribution_ascii", append([]any{values}, options...)...))
 }
 
 // StatsDistributionClues calls the BioLang builtin stats_distribution_clues. Scale-sensitive normal, log-normal, Poisson and negative-binomial fit clues.
@@ -8469,8 +9222,10 @@ func (s *Session) StatsDistributionAscii(values any, options ...any) (any, error
 //	stats_distribution_clues(counts)  # → four candidate families, none selected
 //
 // options is optional: pass one value or none.
-func (s *Session) StatsDistributionClues(values any, options ...any) (any, error) {
-	return s.Call("stats_distribution_clues", append([]any{values}, options...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) StatsDistributionClues(values any, options ...any) (map[string]any, error) {
+	return asRecord("stats_distribution_clues")(s.Call("stats_distribution_clues", append([]any{values}, options...)...))
 }
 
 // StatsDistributionPlot calls the BioLang builtin stats_distribution_plot. Annotated histogram: observations, mean, median, IQR, SD bands and outlier flags.
@@ -8482,8 +9237,10 @@ func (s *Session) StatsDistributionClues(values any, options ...any) (any, error
 //	stats_distribution_plot(values)  # → SVG histogram with mean, median, IQR and SD bands
 //
 // options is optional: pass one value or none.
-func (s *Session) StatsDistributionPlot(values any, options ...any) (any, error) {
-	return s.Call("stats_distribution_plot", append([]any{values}, options...)...)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) StatsDistributionPlot(values any, options ...any) (string, error) {
+	return asStr("stats_distribution_plot")(s.Call("stats_distribution_plot", append([]any{values}, options...)...))
 }
 
 // StatsExplain calls the BioLang builtin stats_explain. Render a report as quick, learning or audit text.
@@ -8495,8 +9252,10 @@ func (s *Session) StatsDistributionPlot(values any, options ...any) (any, error)
 //	stats_explain(report, "audit")  # detail: "quick", "learning" or "audit"
 //
 // detail is optional: pass one value or none.
-func (s *Session) StatsExplain(report any, detail ...any) (any, error) {
-	return s.Call("stats_explain", append([]any{report}, detail...)...)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) StatsExplain(report any, detail ...any) (string, error) {
+	return asStr("stats_explain")(s.Call("stats_explain", append([]any{report}, detail...)...))
 }
 
 // StatsExplore calls the BioLang builtin stats_explore. Centre, spread, shape, missingness, transformation candidates and review flags for one numeric variable.
@@ -8508,8 +9267,10 @@ func (s *Session) StatsExplain(report any, detail ...any) (any, error) {
 //	stats_explore([12.1, 12.4, 13.0, 29.0])  # → Record{kind: "numeric", ...}
 //
 // options is optional: pass one value or none.
-func (s *Session) StatsExplore(values any, options ...any) (any, error) {
-	return s.Call("stats_explore", append([]any{values}, options...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) StatsExplore(values any, options ...any) (map[string]any, error) {
+	return asRecord("stats_explore")(s.Call("stats_explore", append([]any{values}, options...)...))
 }
 
 // StatsFacetPlot calls the BioLang builtin stats_facet_plot. One panel per level of a factor, sharing scales across panels.
@@ -8521,8 +9282,10 @@ func (s *Session) StatsExplore(values any, options ...any) (any, error) {
 //	stats_facet_plot(values, groups, {columns: 3})  # panels share one scale
 //
 // options is optional: pass one value or none.
-func (s *Session) StatsFacetPlot(values any, facets any, options ...any) (any, error) {
-	return s.Call("stats_facet_plot", append([]any{values, facets}, options...)...)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) StatsFacetPlot(values any, facets any, options ...any) (string, error) {
+	return asStr("stats_facet_plot")(s.Call("stats_facet_plot", append([]any{values, facets}, options...)...))
 }
 
 // StatsGlmDiagnostics calls the BioLang builtin stats_glm_diagnostics. Binomial or Poisson fit with deviance, dispersion, influence and calibration clues. Check `converged` before reading anything else.
@@ -8534,8 +9297,10 @@ func (s *Session) StatsFacetPlot(values any, facets any, options ...any) (any, e
 //	stats_glm_diagnostics(predictors, outcome, {family: "binomial"})  # check .converged first
 //
 // options is optional: pass one value or none.
-func (s *Session) StatsGlmDiagnostics(predictors any, outcome any, options ...any) (any, error) {
-	return s.Call("stats_glm_diagnostics", append([]any{predictors, outcome}, options...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) StatsGlmDiagnostics(predictors any, outcome any, options ...any) (map[string]any, error) {
+	return asRecord("stats_glm_diagnostics")(s.Call("stats_glm_diagnostics", append([]any{predictors, outcome}, options...)...))
 }
 
 // StatsGroupPlot calls the BioLang builtin stats_group_plot. Group observations and robust summaries, in SVG or ASCII.
@@ -8547,8 +9312,10 @@ func (s *Session) StatsGlmDiagnostics(predictors any, outcome any, options ...an
 //	stats_group_plot(values, groups, {format: "ascii"})
 //
 // options is optional: pass one value or none.
-func (s *Session) StatsGroupPlot(values any, groups any, options ...any) (any, error) {
-	return s.Call("stats_group_plot", append([]any{values, groups}, options...)...)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) StatsGroupPlot(values any, groups any, options ...any) (string, error) {
+	return asStr("stats_group_plot")(s.Call("stats_group_plot", append([]any{values, groups}, options...)...))
 }
 
 // StatsGuide calls the BioLang builtin stats_guide. Attach an explicit scientific question and experimental unit to a report.
@@ -8560,8 +9327,10 @@ func (s *Session) StatsGroupPlot(values any, groups any, options ...any) (any, e
 //	stats_guide(report, {question: "Does dose shift the median?", experimental_unit: "patient"})
 //
 // context is optional: pass one value or none.
-func (s *Session) StatsGuide(report any, context ...any) (any, error) {
-	return s.Call("stats_guide", append([]any{report}, context...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) StatsGuide(report any, context ...any) (map[string]any, error) {
+	return asRecord("stats_guide")(s.Call("stats_guide", append([]any{report}, context...)...))
 }
 
 // StatsLinearDiagnosticPlot calls the BioLang builtin stats_linear_diagnostic_plot. Residual-versus-fitted or residual Q-Q display.
@@ -8573,8 +9342,10 @@ func (s *Session) StatsGuide(report any, context ...any) (any, error) {
 //	stats_linear_diagnostic_plot(x, y, {view: "qq"})  # view: "residuals" or "qq"
 //
 // options is optional: pass one value or none.
-func (s *Session) StatsLinearDiagnosticPlot(x any, y any, options ...any) (any, error) {
-	return s.Call("stats_linear_diagnostic_plot", append([]any{x, y}, options...)...)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) StatsLinearDiagnosticPlot(x any, y any, options ...any) (string, error) {
+	return asStr("stats_linear_diagnostic_plot")(s.Call("stats_linear_diagnostic_plot", append([]any{x, y}, options...)...))
 }
 
 // StatsLinearDiagnostics calls the BioLang builtin stats_linear_diagnostics. Residual form, spread, Q-Q, order and influence clues for a simple linear model.
@@ -8586,8 +9357,10 @@ func (s *Session) StatsLinearDiagnosticPlot(x any, y any, options ...any) (any, 
 //	stats_linear_diagnostics(x, y)  # → residual clues and Cook distances
 //
 // options is optional: pass one value or none.
-func (s *Session) StatsLinearDiagnostics(x any, y any, options ...any) (any, error) {
-	return s.Call("stats_linear_diagnostics", append([]any{x, y}, options...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) StatsLinearDiagnostics(x any, y any, options ...any) (map[string]any, error) {
+	return asRecord("stats_linear_diagnostics")(s.Call("stats_linear_diagnostics", append([]any{x, y}, options...)...))
 }
 
 // StatsMeans calls the BioLang builtin stats_means. Every mean paired with a compatible spread, so neither is quoted alone.
@@ -8599,8 +9372,10 @@ func (s *Session) StatsLinearDiagnostics(x any, y any, options ...any) (any, err
 //	stats_means([2.0, 4.0, 8.0])  # → every mean paired with a compatible spread
 //
 // options is optional: pass one value or none.
-func (s *Session) StatsMeans(values any, options ...any) (any, error) {
-	return s.Call("stats_means", append([]any{values}, options...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) StatsMeans(values any, options ...any) (map[string]any, error) {
+	return asRecord("stats_means")(s.Call("stats_means", append([]any{values}, options...)...))
 }
 
 // StatsMissingness calls the BioLang builtin stats_missingness. Missingness by row, column, pair and optional group.
@@ -8612,8 +9387,10 @@ func (s *Session) StatsMeans(values any, options ...any) (any, error) {
 //	stats_missingness(trial, {group_column: "arm"})  # → by column, row, pair and group
 //
 // options is optional: pass one value or none.
-func (s *Session) StatsMissingness(table any, options ...any) (any, error) {
-	return s.Call("stats_missingness", append([]any{table}, options...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) StatsMissingness(table any, options ...any) (map[string]any, error) {
+	return asRecord("stats_missingness")(s.Call("stats_missingness", append([]any{table}, options...)...))
 }
 
 // StatsMissingnessPlot calls the BioLang builtin stats_missingness_plot. Missingness map, in SVG or ASCII.
@@ -8625,8 +9402,10 @@ func (s *Session) StatsMissingness(table any, options ...any) (any, error) {
 //	stats_missingness_plot(trial, {format: "ascii"})
 //
 // options is optional: pass one value or none.
-func (s *Session) StatsMissingnessPlot(table any, options ...any) (any, error) {
-	return s.Call("stats_missingness_plot", append([]any{table}, options...)...)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) StatsMissingnessPlot(table any, options ...any) (string, error) {
+	return asStr("stats_missingness_plot")(s.Call("stats_missingness_plot", append([]any{table}, options...)...))
 }
 
 // StatsMultipleLinearDiagnostics calls the BioLang builtin stats_multiple_linear_diagnostics. Categorical encoding, interactions, VIF, influence and deterministic held-out error.
@@ -8638,8 +9417,10 @@ func (s *Session) StatsMissingnessPlot(table any, options ...any) (any, error) {
 //	stats_multiple_linear_diagnostics(predictors, y, {validation_folds: 4})
 //
 // options is optional: pass one value or none.
-func (s *Session) StatsMultipleLinearDiagnostics(predictors any, outcome any, options ...any) (any, error) {
-	return s.Call("stats_multiple_linear_diagnostics", append([]any{predictors, outcome}, options...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) StatsMultipleLinearDiagnostics(predictors any, outcome any, options ...any) (map[string]any, error) {
+	return asRecord("stats_multiple_linear_diagnostics")(s.Call("stats_multiple_linear_diagnostics", append([]any{predictors, outcome}, options...)...))
 }
 
 // StatsNormalDiagram calls the BioLang builtin stats_normal_diagram. Normal-curve teaching diagram with 1/2/3-SD regions, optional observed coverage and z-tail highlighting.
@@ -8651,8 +9432,10 @@ func (s *Session) StatsMultipleLinearDiagnostics(predictors any, outcome any, op
 //	stats_normal_diagram()  # → teaching curve with 1/2/3-SD regions
 //
 // optional is up to 2 more arguments, in this order: values, options.
-func (s *Session) StatsNormalDiagram(optional ...any) (any, error) {
-	return s.Call("stats_normal_diagram", optional...)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) StatsNormalDiagram(optional ...any) (string, error) {
+	return asStr("stats_normal_diagram")(s.Call("stats_normal_diagram", optional...))
 }
 
 // StatsNormalQqPlot calls the BioLang builtin stats_normal_qq_plot. Alias of `normal_qq_plot`. Normal-distribution Q-Q diagnostic, distinct from the genomic qq_plot().
@@ -8664,8 +9447,10 @@ func (s *Session) StatsNormalDiagram(optional ...any) (any, error) {
 //	stats_normal_qq_plot(values)  # distinct from the genomic qq_plot()
 //
 // opts is optional: pass one value or none.
-func (s *Session) StatsNormalQqPlot(values any, opts ...any) (any, error) {
-	return s.Call("stats_normal_qq_plot", append([]any{values}, opts...)...)
+//
+// Returns the BioLang Str (Str (SVG)) as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) StatsNormalQqPlot(values any, opts ...any) (string, error) {
+	return asStr("stats_normal_qq_plot")(s.Call("stats_normal_qq_plot", append([]any{values}, opts...)...))
 }
 
 // StatsNormalizationGuide calls the BioLang builtin stats_normalization_guide. Dense or sparse matrix audit and domain-aware normalisation alternatives.
@@ -8677,8 +9462,10 @@ func (s *Session) StatsNormalQqPlot(values any, opts ...any) (any, error) {
 //	stats_normalization_guide(counts_matrix)  # → audit and alternatives; nothing applied
 //
 // options is optional: pass one value or none.
-func (s *Session) StatsNormalizationGuide(matrix any, options ...any) (any, error) {
-	return s.Call("stats_normalization_guide", append([]any{matrix}, options...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) StatsNormalizationGuide(matrix any, options ...any) (map[string]any, error) {
+	return asRecord("stats_normalization_guide")(s.Call("stats_normalization_guide", append([]any{matrix}, options...)...))
 }
 
 // StatsOmicsProfile calls the BioLang builtin stats_omics_profile. Modality-aware matrix profile that preserves sparse semantics.
@@ -8690,8 +9477,10 @@ func (s *Session) StatsNormalizationGuide(matrix any, options ...any) (any, erro
 //	stats_omics_profile(counts_matrix, {modality: "single_cell"})  # sparse stays sparse
 //
 // options is optional: pass one value or none.
-func (s *Session) StatsOmicsProfile(matrix any, options ...any) (any, error) {
-	return s.Call("stats_omics_profile", append([]any{matrix}, options...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) StatsOmicsProfile(matrix any, options ...any) (map[string]any, error) {
+	return asRecord("stats_omics_profile")(s.Call("stats_omics_profile", append([]any{matrix}, options...)...))
 }
 
 // StatsOverviewAscii calls the BioLang builtin stats_overview_ascii. Compact terminal-safe whole-table summary.
@@ -8703,8 +9492,10 @@ func (s *Session) StatsOmicsProfile(matrix any, options ...any) (any, error) {
 //	stats_overview_ascii(trial)  # → terminal-safe whole-table summary
 //
 // options is optional: pass one value or none.
-func (s *Session) StatsOverviewAscii(table any, options ...any) (any, error) {
-	return s.Call("stats_overview_ascii", append([]any{table}, options...)...)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) StatsOverviewAscii(table any, options ...any) (string, error) {
+	return asStr("stats_overview_ascii")(s.Call("stats_overview_ascii", append([]any{table}, options...)...))
 }
 
 // StatsPreprocess calls the BioLang builtin stats_preprocess. Observable data-quality issues and non-applied normalisation alternatives.
@@ -8716,8 +9507,10 @@ func (s *Session) StatsOverviewAscii(table any, options ...any) (any, error) {
 //	stats_preprocess(values)  # → issues and suggestions; nothing is applied
 //
 // options is optional: pass one value or none.
-func (s *Session) StatsPreprocess(values any, options ...any) (any, error) {
-	return s.Call("stats_preprocess", append([]any{values}, options...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) StatsPreprocess(values any, options ...any) (map[string]any, error) {
+	return asRecord("stats_preprocess")(s.Call("stats_preprocess", append([]any{values}, options...)...))
 }
 
 // StatsProfile calls the BioLang builtin stats_profile. Whole-table types, summaries, missingness, duplicates and design clues.
@@ -8729,8 +9522,10 @@ func (s *Session) StatsPreprocess(values any, options ...any) (any, error) {
 //	stats_profile(trial, {subject_column: "patient"})  # → columns, missingness, design
 //
 // options is optional: pass one value or none.
-func (s *Session) StatsProfile(table any, options ...any) (any, error) {
-	return s.Call("stats_profile", append([]any{table}, options...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) StatsProfile(table any, options ...any) (map[string]any, error) {
+	return asRecord("stats_profile")(s.Call("stats_profile", append([]any{table}, options...)...))
 }
 
 // StatsRandomInterceptModel calls the BioLang builtin stats_random_intercept_model. One random intercept by REML: fixed effects, variance components, ICC and partially pooled intercepts.
@@ -8742,8 +9537,10 @@ func (s *Session) StatsProfile(table any, options ...any) (any, error) {
 //	stats_random_intercept_model(predictors, outcome, subject_ids, {method: "reml"})
 //
 // options is optional: pass one value or none.
-func (s *Session) StatsRandomInterceptModel(predictors any, outcome any, clusters any, options ...any) (any, error) {
-	return s.Call("stats_random_intercept_model", append([]any{predictors, outcome, clusters}, options...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) StatsRandomInterceptModel(predictors any, outcome any, clusters any, options ...any) (map[string]any, error) {
+	return asRecord("stats_random_intercept_model")(s.Call("stats_random_intercept_model", append([]any{predictors, outcome, clusters}, options...)...))
 }
 
 // StatsRelationship calls the BioLang builtin stats_relationship. Complete-pair counts, Pearson and Spearman association, and a regression line.
@@ -8755,8 +9552,10 @@ func (s *Session) StatsRandomInterceptModel(predictors any, outcome any, cluster
 //	stats_relationship(x, y)  # → Pearson, Spearman and a fitted line
 //
 // options is optional: pass one value or none.
-func (s *Session) StatsRelationship(x any, y any, options ...any) (any, error) {
-	return s.Call("stats_relationship", append([]any{x, y}, options...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) StatsRelationship(x any, y any, options ...any) (map[string]any, error) {
+	return asRecord("stats_relationship")(s.Call("stats_relationship", append([]any{x, y}, options...)...))
 }
 
 // StatsRelationshipPlot calls the BioLang builtin stats_relationship_plot. Scatterplot and fitted line, in SVG or ASCII.
@@ -8768,8 +9567,10 @@ func (s *Session) StatsRelationship(x any, y any, options ...any) (any, error) {
 //	stats_relationship_plot(x, y)  # → scatterplot and fitted line
 //
 // options is optional: pass one value or none.
-func (s *Session) StatsRelationshipPlot(x any, y any, options ...any) (any, error) {
-	return s.Call("stats_relationship_plot", append([]any{x, y}, options...)...)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) StatsRelationshipPlot(x any, y any, options ...any) (string, error) {
+	return asStr("stats_relationship_plot")(s.Call("stats_relationship_plot", append([]any{x, y}, options...)...))
 }
 
 // StatsReport calls the BioLang builtin stats_report. Self-contained HTML or Markdown data-health report with provenance.
@@ -8781,8 +9582,10 @@ func (s *Session) StatsRelationshipPlot(x any, y any, options ...any) (any, erro
 //	stats_report(trial, {format: "html"})  # → .content, .mime_type, .provenance
 //
 // options is optional: pass one value or none.
-func (s *Session) StatsReport(table any, options ...any) (any, error) {
-	return s.Call("stats_report", append([]any{table}, options...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) StatsReport(table any, options ...any) (map[string]any, error) {
+	return asRecord("stats_report")(s.Call("stats_report", append([]any{table}, options...)...))
 }
 
 // StatsRobustLinearDiagnostics calls the BioLang builtin stats_robust_linear_diagnostics. Huber regression as an explicit sensitivity check against the ordinary fit.
@@ -8794,8 +9597,10 @@ func (s *Session) StatsReport(table any, options ...any) (any, error) {
 //	stats_robust_linear_diagnostics(predictors, y)  # Huber, as an explicit sensitivity check
 //
 // options is optional: pass one value or none.
-func (s *Session) StatsRobustLinearDiagnostics(predictors any, outcome any, options ...any) (any, error) {
-	return s.Call("stats_robust_linear_diagnostics", append([]any{predictors, outcome}, options...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) StatsRobustLinearDiagnostics(predictors any, outcome any, options ...any) (map[string]any, error) {
+	return asRecord("stats_robust_linear_diagnostics")(s.Call("stats_robust_linear_diagnostics", append([]any{predictors, outcome}, options...)...))
 }
 
 // StatsScan calls the BioLang builtin stats_scan. One-command profile, association screen and prioritised next steps.
@@ -8807,8 +9612,10 @@ func (s *Session) StatsRobustLinearDiagnostics(predictors any, outcome any, opti
 //	stats_scan(trial)  # profile, association screen and prioritised next steps
 //
 // options is optional: pass one value or none.
-func (s *Session) StatsScan(table any, options ...any) (any, error) {
-	return s.Call("stats_scan", append([]any{table}, options...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) StatsScan(table any, options ...any) (map[string]any, error) {
+	return asRecord("stats_scan")(s.Call("stats_scan", append([]any{table}, options...)...))
 }
 
 // StatsShape calls the BioLang builtin stats_shape. Skewness, kurtosis, histogram-peak and normal-Q-Q evidence, with no diagnosis.
@@ -8820,8 +9627,10 @@ func (s *Session) StatsScan(table any, options ...any) (any, error) {
 //	stats_shape(values)  # → skewness, kurtosis and Q-Q evidence; no diagnosis
 //
 // options is optional: pass one value or none.
-func (s *Session) StatsShape(values any, options ...any) (any, error) {
-	return s.Call("stats_shape", append([]any{values}, options...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) StatsShape(values any, options ...any) (map[string]any, error) {
+	return asRecord("stats_shape")(s.Call("stats_shape", append([]any{values}, options...)...))
 }
 
 // StatsTimeSeriesDiagnostics calls the BioLang builtin stats_time_series_diagnostics. Autocorrelation, Ljung-Box and trend evidence for ordered observations.
@@ -8833,8 +9642,10 @@ func (s *Session) StatsShape(values any, options ...any) (any, error) {
 //	stats_time_series_diagnostics(series)  # → autocorrelations, Ljung-Box, trend
 //
 // options is optional: pass one value or none.
-func (s *Session) StatsTimeSeriesDiagnostics(values any, options ...any) (any, error) {
-	return s.Call("stats_time_series_diagnostics", append([]any{values}, options...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) StatsTimeSeriesDiagnostics(values any, options ...any) (map[string]any, error) {
+	return asRecord("stats_time_series_diagnostics")(s.Call("stats_time_series_diagnostics", append([]any{values}, options...)...))
 }
 
 // StatsTransformPreview calls the BioLang builtin stats_transform_preview. Before-and-after evidence for a transform, without applying it.
@@ -8846,8 +9657,10 @@ func (s *Session) StatsTimeSeriesDiagnostics(values any, options ...any) (any, e
 //	stats_transform_preview(values, "log")  # → before and after; input unchanged
 //
 // options is optional: pass one value or none.
-func (s *Session) StatsTransformPreview(values any, method any, options ...any) (any, error) {
-	return s.Call("stats_transform_preview", append([]any{values, method}, options...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) StatsTransformPreview(values any, method any, options ...any) (map[string]any, error) {
+	return asRecord("stats_transform_preview")(s.Call("stats_transform_preview", append([]any{values, method}, options...)...))
 }
 
 // StatsUncertainty calls the BioLang builtin stats_uncertainty. Seeded bootstrap interval for a centre, spread, group difference or correlation.
@@ -8859,8 +9672,10 @@ func (s *Session) StatsTransformPreview(values any, method any, options ...any) 
 //	stats_uncertainty(values, {statistic: "median", seed: 42})  # seeded, and the seed is returned
 //
 // options is optional: pass one value or none.
-func (s *Session) StatsUncertainty(values any, options ...any) (any, error) {
-	return s.Call("stats_uncertainty", append([]any{values}, options...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) StatsUncertainty(values any, options ...any) (map[string]any, error) {
+	return asRecord("stats_uncertainty")(s.Call("stats_uncertainty", append([]any{values}, options...)...))
 }
 
 // StatsVisualize calls the BioLang builtin stats_visualize. Render an exploration report's visual guide as SVG or terminal-safe ASCII.
@@ -8872,8 +9687,10 @@ func (s *Session) StatsUncertainty(values any, options ...any) (any, error) {
 //	stats_visualize(report, {format: "ascii"})
 //
 // options is optional: pass one value or none.
-func (s *Session) StatsVisualize(report any, options ...any) (any, error) {
-	return s.Call("stats_visualize", append([]any{report}, options...)...)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) StatsVisualize(report any, options ...any) (string, error) {
+	return asStr("stats_visualize")(s.Call("stats_visualize", append([]any{report}, options...)...))
 }
 
 // StatsWeightedSummary calls the BioLang builtin stats_weighted_summary. Weighted moments with the weighting scheme and effective sample size disclosed.
@@ -8885,8 +9702,10 @@ func (s *Session) StatsVisualize(report any, options ...any) (any, error) {
 //	stats_weighted_summary(values, weights)  # → weighted mean and effective sample size
 //
 // options is optional: pass one value or none.
-func (s *Session) StatsWeightedSummary(values any, weights any, options ...any) (any, error) {
-	return s.Call("stats_weighted_summary", append([]any{values, weights}, options...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) StatsWeightedSummary(values any, weights any, options ...any) (map[string]any, error) {
+	return asRecord("stats_weighted_summary")(s.Call("stats_weighted_summary", append([]any{values, weights}, options...)...))
 }
 
 // Stdev calls the BioLang builtin stdev. Sample standard deviation of a list of numbers (n - 1 in the denominator).
@@ -8896,43 +9715,55 @@ func (s *Session) StatsWeightedSummary(values any, weights any, options ...any) 
 // Example, in BioLang:
 //
 //	[2, 4, 4, 4, 5, 5, 7, 9] |> stdev()  # → 2.0
-func (s *Session) Stdev(list any) (any, error) {
-	return s.Call("stdev", list)
+//
+// Returns the BioLang Float as float64; an Int result is widened. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Stdev(list any) (float64, error) {
+	return asFloat("stdev")(s.Call("stdev", list))
 }
 
 // Str calls the BioLang builtin str. The text form of any value, as println shows it.
 //
 //	str(value) → Str
-func (s *Session) Str(value any) (any, error) {
-	return s.Call("str", value)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Str(value any) (string, error) {
+	return asStr("str")(s.Call("str", value))
 }
 
 // StrLen calls the BioLang builtin str_len.
 //
 //	str_len(str) → Int (char count)
-func (s *Session) StrLen(str any) (any, error) {
-	return s.Call("str_len", str)
+//
+// Returns the BioLang Int (Int (char count)) as int64. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) StrLen(str any) (int64, error) {
+	return asInt("str_len")(s.Call("str_len", str))
 }
 
 // StrRepeat calls the BioLang builtin str_repeat.
 //
 //	str_repeat(str, n) → Str
-func (s *Session) StrRepeat(str any, n any) (any, error) {
-	return s.Call("str_repeat", str, n)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) StrRepeat(str any, n any) (string, error) {
+	return asStr("str_repeat")(s.Call("str_repeat", str, n))
 }
 
 // StrReplace calls the BioLang builtin str_replace.
 //
 //	str_replace(str, from, to) → Str
-func (s *Session) StrReplace(str any, from any, to any) (any, error) {
-	return s.Call("str_replace", str, from, to)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) StrReplace(str any, from any, to any) (string, error) {
+	return asStr("str_replace")(s.Call("str_replace", str, from, to))
 }
 
 // StreamBatch calls the BioLang builtin stream_batch.
 //
 //	stream_batch(stream, n, fn) → List (process in batches)
-func (s *Session) StreamBatch(stream any, n any, fn any) (any, error) {
-	return s.Call("stream_batch", stream, n, fn)
+//
+// Returns the BioLang List (List (process in batches)) as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) StreamBatch(stream any, n any, fn any) ([]any, error) {
+	return asList("stream_batch")(s.Call("stream_batch", stream, n, fn))
 }
 
 // StreamChunks calls the BioLang builtin stream_chunks.
@@ -8966,8 +9797,10 @@ func (s *Session) StreamSkip(stream any, n any) (any, error) {
 // StreamTake calls the BioLang builtin stream_take.
 //
 //	stream_take(stream, n) → List (first n items)
-func (s *Session) StreamTake(stream any, n any) (any, error) {
-	return s.Call("stream_take", stream, n)
+//
+// Returns the BioLang List (List (first n items)) as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) StreamTake(stream any, n any) ([]any, error) {
+	return asList("stream_take")(s.Call("stream_take", stream, n))
 }
 
 // StringEnrichment calls the BioLang builtin string_enrichment.
@@ -9019,8 +9852,10 @@ func (s *Session) SubstitutionScore(arg1 any, arg2 any, arg3 any) (any, error) {
 //	substr(str, start, len?) → Str
 //
 // lenArg is optional: pass one value or none.
-func (s *Session) Substr(str any, start any, lenArg ...any) (any, error) {
-	return s.Call("substr", append([]any{str, start}, lenArg...)...)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Substr(str any, start any, lenArg ...any) (string, error) {
+	return asStr("substr")(s.Call("substr", append([]any{str, start}, lenArg...)...))
 }
 
 // Subtract calls the BioLang builtin subtract.
@@ -9044,15 +9879,19 @@ func (s *Session) SuffixArray(arg1 any) (any, error) {
 // Example, in BioLang:
 //
 //	[1, 2, 3] |> sum()  # → 6
-func (s *Session) Sum(list any) (any, error) {
-	return s.Call("sum", list)
+//
+// Returns the BioLang Float as float64; an Int result is widened. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Sum(list any) (float64, error) {
+	return asFloat("sum")(s.Call("sum", list))
 }
 
 // Summarize calls the BioLang builtin summarize. Reduce each group made by group_by to one row: the function gets the group's key and its rows and returns a record.
 //
 //	summarize(grouped, fn) → Table
-func (s *Session) Summarize(grouped any, fn any) (any, error) {
-	return s.Call("summarize", grouped, fn)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Summarize(grouped any, fn any) (Table, error) {
+	return asTable("summarize")(s.Call("summarize", grouped, fn))
 }
 
 // Summary calls the BioLang builtin summary.
@@ -9071,8 +9910,10 @@ func (s *Session) Summary(list any) (any, error) {
 //	survey_mean(values, weights, conf_level?) → Record
 //
 // confLevel is optional: pass one value or none.
-func (s *Session) SurveyMean(values any, weights any, confLevel ...any) (any, error) {
-	return s.Call("survey_mean", append([]any{values, weights}, confLevel...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) SurveyMean(values any, weights any, confLevel ...any) (map[string]any, error) {
+	return asRecord("survey_mean")(s.Call("survey_mean", append([]any{values, weights}, confLevel...)...))
 }
 
 // SurveyProp calls the BioLang builtin survey_prop. Weighted proportion of 0/1 indicators with a design-based standard error. Weights only: strata and clusters are not taken into account.
@@ -9080,8 +9921,10 @@ func (s *Session) SurveyMean(values any, weights any, confLevel ...any) (any, er
 //	survey_prop(indicators, weights, conf_level?) → Record
 //
 // confLevel is optional: pass one value or none.
-func (s *Session) SurveyProp(indicators any, weights any, confLevel ...any) (any, error) {
-	return s.Call("survey_prop", append([]any{indicators, weights}, confLevel...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) SurveyProp(indicators any, weights any, confLevel ...any) (map[string]any, error) {
+	return asRecord("survey_prop")(s.Call("survey_prop", append([]any{indicators, weights}, confLevel...)...))
 }
 
 // Svd calls the BioLang builtin svd.
@@ -9112,8 +9955,10 @@ func (s *Session) SymmetricDifference(set1 any, set2 any) (any, error) {
 // Example, in BioLang:
 //
 //	table([{a: 1, b: 2}, {a: 3, b: 4}])  # → Table
-func (s *Session) Table(records any) (any, error) {
-	return s.Call("table", records)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Table(records any) (Table, error) {
+	return asTable("table")(s.Call("table", records))
 }
 
 // Table1 calls the BioLang builtin table1. Baseline characteristics by group: mean (SD) for numeric columns, n (%) for categories, with a test p-value per variable.
@@ -9121,43 +9966,55 @@ func (s *Session) Table(records any) (any, error) {
 //	table1(table, group_col, vars?) → Table
 //
 // vars is optional: pass one value or none.
-func (s *Session) Table1(table any, groupCol any, vars ...any) (any, error) {
-	return s.Call("table1", append([]any{table, groupCol}, vars...)...)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Table1(table any, groupCol any, vars ...any) (Table, error) {
+	return asTable("table1")(s.Call("table1", append([]any{table, groupCol}, vars...)...))
 }
 
 // TableCast calls the BioLang builtin table_cast.
 //
 //	table_cast(table, col, type) → Table (coerce column)
-func (s *Session) TableCast(table any, col any, typeArg any) (any, error) {
-	return s.Call("table_cast", table, col, typeArg)
+//
+// Returns the BioLang Table (Table (coerce column)) as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) TableCast(table any, col any, typeArg any) (Table, error) {
+	return asTable("table_cast")(s.Call("table_cast", table, col, typeArg))
 }
 
 // TableColTypes calls the BioLang builtin table_col_types.
 //
 //	table_col_types(table) → Record{col → type_str}
-func (s *Session) TableColTypes(table any) (any, error) {
-	return s.Call("table_col_types", table)
+//
+// Returns the BioLang Record (Record{col → type_str}) as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) TableColTypes(table any) (map[string]any, error) {
+	return asRecord("table_col_types")(s.Call("table_col_types", table))
 }
 
 // TableSchema calls the BioLang builtin table_schema.
 //
 //	table_schema(table) → Record{columns, types, nrow, ncol}
-func (s *Session) TableSchema(table any) (any, error) {
-	return s.Call("table_schema", table)
+//
+// Returns the BioLang Record (Record{columns, types, nrow, ncol}) as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) TableSchema(table any) (map[string]any, error) {
+	return asRecord("table_schema")(s.Call("table_schema", table))
 }
 
 // TableSetColType calls the BioLang builtin table_set_col_type.
 //
 //	table_set_col_type(table, col, type) → Record{table, schema}
-func (s *Session) TableSetColType(table any, col any, typeArg any) (any, error) {
-	return s.Call("table_set_col_type", table, col, typeArg)
+//
+// Returns the BioLang Record (Record{table, schema}) as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) TableSetColType(table any, col any, typeArg any) (map[string]any, error) {
+	return asRecord("table_set_col_type")(s.Call("table_set_col_type", table, col, typeArg))
 }
 
 // TableValidate calls the BioLang builtin table_validate.
 //
 //	table_validate(schema_record) → Record{valid, errors}
-func (s *Session) TableValidate(schemaRecord any) (any, error) {
-	return s.Call("table_validate", schemaRecord)
+//
+// Returns the BioLang Record (Record{valid, errors}) as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) TableValidate(schemaRecord any) (map[string]any, error) {
+	return asRecord("table_validate")(s.Call("table_validate", schemaRecord))
 }
 
 // TadBoundaries calls the BioLang builtin tad_boundaries.
@@ -9200,8 +10057,10 @@ func (s *Session) TakeWhile(arg1 any, arg2 any) (any, error) {
 // Tan calls the BioLang builtin tan.
 //
 //	tan(radians) → Float
-func (s *Session) Tan(radians any) (any, error) {
-	return s.Call("tan", radians)
+//
+// Returns the BioLang Float as float64; an Int result is widened. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Tan(radians any) (float64, error) {
+	return asFloat("tan")(s.Call("tan", radians))
 }
 
 // Tap calls the BioLang builtin tap. Call a function on a value for its effect, such as printing it partway through a pipeline, and pass the value on unchanged.
@@ -9246,15 +10105,19 @@ func (s *Session) Telegram(arg1 any, optional ...any) (any, error) {
 // TempDir calls the BioLang builtin temp_dir.
 //
 //	temp_dir() → Str (path)
-func (s *Session) TempDir() (any, error) {
-	return s.Call("temp_dir")
+//
+// Returns the BioLang Str (Str (path)) as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) TempDir() (string, error) {
+	return asStr("temp_dir")(s.Call("temp_dir"))
 }
 
 // TempFile calls the BioLang builtin temp_file.
 //
 //	temp_file() → Str (path)
-func (s *Session) TempFile() (any, error) {
-	return s.Call("temp_file")
+//
+// Returns the BioLang Str (Str (path)) as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) TempFile() (string, error) {
+	return asStr("temp_file")(s.Call("temp_file"))
 }
 
 // TileGenome calls the BioLang builtin tile_genome.
@@ -9276,15 +10139,19 @@ func (s *Session) TimeIt(fn any) (any, error) {
 // Timestamp calls the BioLang builtin timestamp.
 //
 //	timestamp() → Int (Unix epoch seconds)
-func (s *Session) Timestamp() (any, error) {
-	return s.Call("timestamp")
+//
+// Returns the BioLang Int (Int (Unix epoch seconds)) as int64. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Timestamp() (int64, error) {
+	return asInt("timestamp")(s.Call("timestamp"))
 }
 
 // TimestampMs calls the BioLang builtin timestamp_ms.
 //
 //	timestamp_ms() → Int (Unix epoch ms)
-func (s *Session) TimestampMs() (any, error) {
-	return s.Call("timestamp_ms")
+//
+// Returns the BioLang Int (Int (Unix epoch ms)) as int64. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) TimestampMs() (int64, error) {
+	return asInt("timestamp_ms")(s.Call("timestamp_ms"))
 }
 
 // TitvRatio calls the BioLang builtin titv_ratio.
@@ -9332,15 +10199,19 @@ func (s *Session) ToMarkdown(arg1 any) (any, error) {
 // ToNewick calls the BioLang builtin to_newick.
 //
 //	to_newick(tree) → Str (Newick text of a neighbor_joining tree)
-func (s *Session) ToNewick(tree any) (any, error) {
-	return s.Call("to_newick", tree)
+//
+// Returns the BioLang Str (Str (Newick text of a neighbor_joining tree)) as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ToNewick(tree any) (string, error) {
+	return asStr("to_newick")(s.Call("to_newick", tree))
 }
 
 // ToRecords calls the BioLang builtin to_records. The rows as a list of records, one per row.
 //
 //	to_records(table) → List
-func (s *Session) ToRecords(table any) (any, error) {
-	return s.Call("to_records", table)
+//
+// Returns the BioLang List as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ToRecords(table any) ([]any, error) {
+	return asList("to_records")(s.Call("to_records", table))
 }
 
 // ToSparse calls the BioLang builtin to_sparse.
@@ -9360,15 +10231,19 @@ func (s *Session) ToStream(arg1 any) (any, error) {
 // ToString calls the BioLang builtin to_string. Alias of `str`. The text form of any value, as println shows it.
 //
 //	to_string(value) → Str
-func (s *Session) ToString(value any) (any, error) {
-	return s.Call("to_string", value)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ToString(value any) (string, error) {
+	return asStr("to_string")(s.Call("to_string", value))
 }
 
 // ToTable calls the BioLang builtin to_table. Alias of `table`. Make a table from a list of records, or from a record of columns. Columns keep the order they were written in.
 //
 //	to_table(records) → Table
-func (s *Session) ToTable(records any) (any, error) {
-	return s.Call("to_table", records)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ToTable(records any) (Table, error) {
+	return asTable("to_table")(s.Call("to_table", records))
 }
 
 // Tool calls the BioLang builtin tool.
@@ -9397,8 +10272,10 @@ func (s *Session) ToolInfo(name any) (any, error) {
 // ToolList calls the BioLang builtin tool_list.
 //
 //	tool_list() → List[Str]
-func (s *Session) ToolList() (any, error) {
-	return s.Call("tool_list")
+//
+// Returns the BioLang List (List[Str]) as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ToolList() ([]any, error) {
+	return asList("tool_list")(s.Call("tool_list"))
 }
 
 // ToolPopular calls the BioLang builtin tool_popular.
@@ -9406,8 +10283,10 @@ func (s *Session) ToolList() (any, error) {
 //	tool_popular(limit?) → List (sorted by Quay popularity)
 //
 // limit is optional: pass one value or none.
-func (s *Session) ToolPopular(limit ...any) (any, error) {
-	return s.Call("tool_popular", limit...)
+//
+// Returns the BioLang List (List (sorted by Quay popularity)) as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ToolPopular(limit ...any) ([]any, error) {
+	return asList("tool_popular")(s.Call("tool_popular", limit...))
 }
 
 // ToolPull calls the BioLang builtin tool_pull.
@@ -9424,8 +10303,10 @@ func (s *Session) ToolPull(name any, version ...any) (any, error) {
 //	tool_search(query, opts?) → List[{name, pulls, versions, ...}]
 //
 // opts is optional: pass one value or none.
-func (s *Session) ToolSearch(query any, opts ...any) (any, error) {
-	return s.Call("tool_search", append([]any{query}, opts...)...)
+//
+// Returns the BioLang List (List[{name, pulls, versions, ...}]) as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ToolSearch(query any, opts ...any) ([]any, error) {
+	return asList("tool_search")(s.Call("tool_search", append([]any{query}, opts...)...))
 }
 
 // TopLoci calls the BioLang builtin top_loci.
@@ -9447,8 +10328,10 @@ func (s *Session) TopologicalSort(arg1 any) (any, error) {
 // Tpm calls the BioLang builtin tpm. Transcripts per million from read counts and gene lengths in bases.
 //
 //	tpm(counts, lengths) → List
-func (s *Session) Tpm(counts any, lengths any) (any, error) {
-	return s.Call("tpm", counts, lengths)
+//
+// Returns the BioLang List as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Tpm(counts any, lengths any) ([]any, error) {
+	return asList("tpm")(s.Call("tpm", counts, lengths))
 }
 
 // TpmMatrix calls the BioLang builtin tpm_matrix.
@@ -9472,8 +10355,10 @@ func (s *Session) Trace(arg1 any) (any, error) {
 // Example, in BioLang:
 //
 //	dna"ATCG" |> transcribe()  # → RNA(AUCG)
-func (s *Session) Transcribe(dna any) (any, error) {
-	return s.Call("transcribe", dna)
+//
+// Returns the BioLang RNA as RNA. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Transcribe(dna any) (RNA, error) {
+	return asRNA("transcribe")(s.Call("transcribe", dna))
 }
 
 // Translate calls the BioLang builtin translate. Translate a DNA or RNA coding sequence to protein, three bases per amino acid.
@@ -9483,8 +10368,10 @@ func (s *Session) Transcribe(dna any) (any, error) {
 // Example, in BioLang:
 //
 //	dna"ATGCCC" |> translate()  # → Protein(MP)
-func (s *Session) Translate(rnaOrDna any) (any, error) {
-	return s.Call("translate", rnaOrDna)
+//
+// Returns the BioLang Protein as Protein. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Translate(rnaOrDna any) (Protein, error) {
+	return asProtein("translate")(s.Call("translate", rnaOrDna))
 }
 
 // Transpose calls the BioLang builtin transpose.
@@ -9511,8 +10398,10 @@ func (s *Session) TreeMrca(arg1 any, arg2 any) (any, error) {
 // Trim calls the BioLang builtin trim.
 //
 //	trim(str) → Str
-func (s *Session) Trim(str any) (any, error) {
-	return s.Call("trim", str)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Trim(str any) (string, error) {
+	return asStr("trim")(s.Call("trim", str))
 }
 
 // TrimAdapters calls the BioLang builtin trim_adapters.
@@ -9525,8 +10414,10 @@ func (s *Session) TrimAdapters(arg1 any, arg2 any, arg3 any) (any, error) {
 // TrimLeft calls the BioLang builtin trim_left.
 //
 //	trim_left(str) → Str
-func (s *Session) TrimLeft(str any) (any, error) {
-	return s.Call("trim_left", str)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) TrimLeft(str any) (string, error) {
+	return asStr("trim_left")(s.Call("trim_left", str))
 }
 
 // TrimQuality calls the BioLang builtin trim_quality.
@@ -9550,8 +10441,10 @@ func (s *Session) TrimReads(arg1 any, arg2 any, arg3 ...any) (any, error) {
 // TrimRight calls the BioLang builtin trim_right.
 //
 //	trim_right(str) → Str
-func (s *Session) TrimRight(str any) (any, error) {
-	return s.Call("trim_right", str)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) TrimRight(str any) (string, error) {
+	return asStr("trim_right")(s.Call("trim_right", str))
 }
 
 // TrimmedMean calls the BioLang builtin trimmed_mean. trimmed_mean(x, trim): mean after dropping the fraction trim (0 to 0.5) from each end.
@@ -9601,8 +10494,10 @@ func (s *Session) TstvRatio(arg1 any) (any, error) {
 // Tsv calls the BioLang builtin tsv. Alias of `read_tsv`. Read a tab-separated file into a table, taking column names from the first row.
 //
 //	tsv(path) → Table
-func (s *Session) Tsv(path any) (any, error) {
-	return s.Call("tsv", path)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Tsv(path any) (Table, error) {
+	return asTable("tsv")(s.Call("tsv", path))
 }
 
 // Ttest calls the BioLang builtin ttest. Two-sample t test. Welch's test by default, as in R; pass {variance: "pooled"} for the Student test. Returns method, interval, and effect size.
@@ -9614,8 +10509,10 @@ func (s *Session) Tsv(path any) (any, error) {
 //	ttest([1,2,3], [4,5,9], {variance: "welch"})  # → method, p, CI, effect
 //
 // arg3 is optional: pass one value or none.
-func (s *Session) Ttest(list1 any, list2 any, arg3 ...any) (any, error) {
-	return s.Call("ttest", append([]any{list1, list2}, arg3...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Ttest(list1 any, list2 any, arg3 ...any) (map[string]any, error) {
+	return asRecord("ttest")(s.Call("ttest", append([]any{list1, list2}, arg3...)...))
 }
 
 // TtestOne calls the BioLang builtin ttest_one.
@@ -9627,8 +10524,10 @@ func (s *Session) Ttest(list1 any, list2 any, arg3 ...any) (any, error) {
 //	ttest_one([5.1, 4.9, 5.0], 5.0)  # → Record{statistic,p_value,df}
 //
 // arg3 is optional: pass one value or none.
-func (s *Session) TtestOne(list any, mu any, arg3 ...any) (any, error) {
-	return s.Call("ttest_one", append([]any{list, mu}, arg3...)...)
+//
+// Returns the BioLang Record (Record{statistic,p_value,df}) as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) TtestOne(list any, mu any, arg3 ...any) (map[string]any, error) {
+	return asRecord("ttest_one")(s.Call("ttest_one", append([]any{list, mu}, arg3...)...))
 }
 
 // TtestPaired calls the BioLang builtin ttest_paired.
@@ -9640,8 +10539,10 @@ func (s *Session) TtestOne(list any, mu any, arg3 ...any) (any, error) {
 //	ttest_paired([5.1, 4.9], [4.8, 4.6])  # → Record{statistic,p_value,df,mean_diff}
 //
 // arg3 is optional: pass one value or none.
-func (s *Session) TtestPaired(list1 any, list2 any, arg3 ...any) (any, error) {
-	return s.Call("ttest_paired", append([]any{list1, list2}, arg3...)...)
+//
+// Returns the BioLang Record (Record{statistic,p_value,df,mean_diff}) as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) TtestPaired(list1 any, list2 any, arg3 ...any) (map[string]any, error) {
+	return asRecord("ttest_paired")(s.Call("ttest_paired", append([]any{list1, list2}, arg3...)...))
 }
 
 // TukeyHsd calls the BioLang builtin tukey_hsd. Tukey-Kramer all-pairs comparison using the studentized-range distribution and simultaneous family-wise confidence intervals.
@@ -9653,8 +10554,10 @@ func (s *Session) TtestPaired(list1 any, list2 any, arg3 ...any) (any, error) {
 //	tukey_hsd(groups)  # → simultaneous all-pairs comparisons
 //
 // options is optional: pass one value or none.
-func (s *Session) TukeyHsd(groups any, options ...any) (any, error) {
-	return s.Call("tukey_hsd", append([]any{groups}, options...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) TukeyHsd(groups any, options ...any) (map[string]any, error) {
+	return asRecord("tukey_hsd")(s.Call("tukey_hsd", append([]any{groups}, options...)...))
 }
 
 // TumorPurity calls the BioLang builtin tumor_purity.
@@ -9667,15 +10570,19 @@ func (s *Session) TumorPurity(arg1 any) (any, error) {
 // Type calls the BioLang builtin type. The name of a value's type as a string, such as "Int", "Str", "DNA" or "Table".
 //
 //	type(value) → Str
-func (s *Session) Type(value any) (any, error) {
-	return s.Call("type", value)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Type(value any) (string, error) {
+	return asStr("type")(s.Call("type", value))
 }
 
 // Typeof calls the BioLang builtin typeof. Alias of `type`. The name of a value's type as a string, such as "Int", "Str", "DNA" or "Table".
 //
 //	typeof(value) → Str
-func (s *Session) Typeof(value any) (any, error) {
-	return s.Call("typeof", value)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Typeof(value any) (string, error) {
+	return asStr("typeof")(s.Call("typeof", value))
 }
 
 // UcscGenomes calls the BioLang builtin ucsc_genomes.
@@ -9731,8 +10638,10 @@ func (s *Session) Union(set1 any, set2 any) (any, error) {
 // Example, in BioLang:
 //
 //	uniprot_entry("P04637")  # → protein entry
-func (s *Session) UniprotEntry(accession any) (any, error) {
-	return s.Call("uniprot_entry", accession)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) UniprotEntry(accession any) (map[string]any, error) {
+	return asRecord("uniprot_entry")(s.Call("uniprot_entry", accession))
 }
 
 // UniprotFasta calls the BioLang builtin uniprot_fasta.
@@ -9772,8 +10681,10 @@ func (s *Session) UniprotSearch(query any, maxArg ...any) (any, error) {
 // UniqCount calls the BioLang builtin uniq_count.
 //
 //	uniq_count(list) → List[{value, count}]
-func (s *Session) UniqCount(list any) (any, error) {
-	return s.Call("uniq_count", list)
+//
+// Returns the BioLang List (List[{value, count}]) as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) UniqCount(list any) ([]any, error) {
+	return asList("uniq_count")(s.Call("uniq_count", list))
 }
 
 // Unique calls the BioLang builtin unique. A copy of a list without repeated elements, keeping the first of each in order.
@@ -9783,15 +10694,19 @@ func (s *Session) UniqCount(list any) (any, error) {
 // Example, in BioLang:
 //
 //	[1,1,2,2,3] |> unique()  # → [1, 2, 3]
-func (s *Session) Unique(list any) (any, error) {
-	return s.Call("unique", list)
+//
+// Returns the BioLang List as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Unique(list any) ([]any, error) {
+	return asList("unique")(s.Call("unique", list))
 }
 
 // Unnest calls the BioLang builtin unnest. Give each item of a list-valued column a row of its own. A row whose list is empty is kept, with nil.
 //
 //	unnest(table, list_col) → Table
-func (s *Session) Unnest(table any, listCol any) (any, error) {
-	return s.Call("unnest", table, listCol)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Unnest(table any, listCol any) (Table, error) {
+	return asTable("unnest")(s.Call("unnest", table, listCol))
 }
 
 // Unzip calls the BioLang builtin unzip.
@@ -9822,8 +10737,10 @@ func (s *Session) Upload(path any, url any, headers ...any) (any, error) {
 // Upper calls the BioLang builtin upper.
 //
 //	upper(str) → Str
-func (s *Session) Upper(str any) (any, error) {
-	return s.Call("upper", str)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Upper(str any) (string, error) {
+	return asStr("upper")(s.Call("upper", str))
 }
 
 // Upset calls the BioLang builtin upset.
@@ -9870,15 +10787,19 @@ func (s *Session) ValidateSeq(arg1 any) (any, error) {
 // ValueCounts calls the BioLang builtin value_counts. How often each value of a column occurs, most frequent first.
 //
 //	value_counts(table, col) → Table
-func (s *Session) ValueCounts(table any, col any) (any, error) {
-	return s.Call("value_counts", table, col)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ValueCounts(table any, col any) (Table, error) {
+	return asTable("value_counts")(s.Call("value_counts", table, col))
 }
 
 // Values calls the BioLang builtin values.
 //
 //	values(map|record) → List
-func (s *Session) Values(mapOrRecord any) (any, error) {
-	return s.Call("values", mapOrRecord)
+//
+// Returns the BioLang List as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Values(mapOrRecord any) ([]any, error) {
+	return asList("values")(s.Call("values", mapOrRecord))
 }
 
 // VariableFeaturePlot calls the BioLang builtin variable_feature_plot.
@@ -9886,8 +10807,10 @@ func (s *Session) Values(mapOrRecord any) (any, error) {
 //	variable_feature_plot(matrix, opts?) → Str (SVG)
 //
 // opts is optional: pass one value or none.
-func (s *Session) VariableFeaturePlot(matrix any, opts ...any) (any, error) {
-	return s.Call("variable_feature_plot", append([]any{matrix}, opts...)...)
+//
+// Returns the BioLang Str (Str (SVG)) as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) VariableFeaturePlot(matrix any, opts ...any) (string, error) {
+	return asStr("variable_feature_plot")(s.Call("variable_feature_plot", append([]any{matrix}, opts...)...))
 }
 
 // Variance calls the BioLang builtin variance.
@@ -9897,8 +10820,10 @@ func (s *Session) VariableFeaturePlot(matrix any, opts ...any) (any, error) {
 // Example, in BioLang:
 //
 //	variance([2.0, 4.0, 4.0, 6.0])  # → 2.6667 (sample, n-1)
-func (s *Session) Variance(list any) (any, error) {
-	return s.Call("variance", list)
+//
+// Returns the BioLang Float as float64; an Int result is widened. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Variance(list any) (float64, error) {
+	return asFloat("variance")(s.Call("variance", list))
 }
 
 // Variant calls the BioLang builtin variant.
@@ -9922,8 +10847,10 @@ func (s *Session) VariantStats(arg1 any) (any, error) {
 //	variant_summary(variants, group_field?) → Table
 //
 // groupField is optional: pass one value or none.
-func (s *Session) VariantSummary(variants any, groupField ...any) (any, error) {
-	return s.Call("variant_summary", append([]any{variants}, groupField...)...)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) VariantSummary(variants any, groupField ...any) (Table, error) {
+	return asTable("variant_summary")(s.Call("variant_summary", append([]any{variants}, groupField...)...))
 }
 
 // VariantType calls the BioLang builtin variant_type.
@@ -9947,8 +10874,10 @@ func (s *Session) Vcf(arg1 any, arg2 ...any) (any, error) {
 //	vcf_filter(path, expr) → Table (e.g. "QUAL > 30 && DP > 10")
 //
 // optional is up to 2 more arguments, in this order: expr, arg3.
-func (s *Session) VcfFilter(path any, optional ...any) (any, error) {
-	return s.Call("vcf_filter", append([]any{path}, optional...)...)
+//
+// Returns the BioLang Table (Table (e.g. "QUAL > 30 && DP > 10")) as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) VcfFilter(path any, optional ...any) (Table, error) {
+	return asTable("vcf_filter")(s.Call("vcf_filter", append([]any{path}, optional...)...))
 }
 
 // VcfParse calls the BioLang builtin vcf_parse.
@@ -10061,8 +10990,10 @@ func (s *Session) Wc(input any) (any, error) {
 // Weekday calls the BioLang builtin weekday.
 //
 //	weekday(date_str) → Str
-func (s *Session) Weekday(dateStr any) (any, error) {
-	return s.Call("weekday", dateStr)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Weekday(dateStr any) (string, error) {
+	return asStr("weekday")(s.Call("weekday", dateStr))
 }
 
 // Where calls the BioLang builtin where.
@@ -10081,8 +11012,10 @@ func (s *Session) Where(arg1 any, arg2 any) (any, error) {
 //	wilcoxon([1.0,2.0,3.0], [4.0,5.0,6.0])  # → Record{u_statistic,p_value,effect_size}
 //
 // arg3 is optional: pass one value or none.
-func (s *Session) Wilcoxon(list1 any, list2 any, arg3 ...any) (any, error) {
-	return s.Call("wilcoxon", append([]any{list1, list2}, arg3...)...)
+//
+// Returns the BioLang Record (Record{u_statistic,p_value,effect_size}) as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Wilcoxon(list1 any, list2 any, arg3 ...any) (map[string]any, error) {
+	return asRecord("wilcoxon")(s.Call("wilcoxon", append([]any{list1, list2}, arg3...)...))
 }
 
 // WilcoxonPaired calls the BioLang builtin wilcoxon_paired. Paired Wilcoxon signed-rank test on a-b differences. Default: tie-corrected normal approximation; options select method: "exact" or continuity: true.
@@ -10094,8 +11027,10 @@ func (s *Session) Wilcoxon(list1 any, list2 any, arg3 ...any) (any, error) {
 //	wilcoxon_paired(before, after, {method: "normal"})
 //
 // options is optional: pass one value or none.
-func (s *Session) WilcoxonPaired(before any, after any, options ...any) (any, error) {
-	return s.Call("wilcoxon_paired", append([]any{before, after}, options...)...)
+//
+// Returns the BioLang Record (Record{v_statistic,p_value,effect_size}) as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) WilcoxonPaired(before any, after any, options ...any) (map[string]any, error) {
+	return asRecord("wilcoxon_paired")(s.Call("wilcoxon_paired", append([]any{before, after}, options...)...))
 }
 
 // Window calls the BioLang builtin window.
@@ -10124,15 +11059,19 @@ func (s *Session) Winsorize(x any, trim any) (any, error) {
 // WithProvenance calls the BioLang builtin with_provenance.
 //
 //	with_provenance(value, meta) → Record{__value, __provenance}
-func (s *Session) WithProvenance(value any, meta any) (any, error) {
-	return s.Call("with_provenance", value, meta)
+//
+// Returns the BioLang Record (Record{__value, __provenance}) as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) WithProvenance(value any, meta any) (map[string]any, error) {
+	return asRecord("with_provenance")(s.Call("with_provenance", value, meta))
 }
 
 // WnnGraph calls the BioLang builtin wnn_graph.
 //
 //	wnn_graph(matrix_a, matrix_b, k) → Table
-func (s *Session) WnnGraph(matrixA any, matrixB any, k any) (any, error) {
-	return s.Call("wnn_graph", matrixA, matrixB, k)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) WnnGraph(matrixA any, matrixB any, k any) (Table, error) {
+	return asTable("wnn_graph")(s.Call("wnn_graph", matrixA, matrixB, k))
 }
 
 // WriteAnndata calls the BioLang builtin write_anndata.
@@ -10145,8 +11084,10 @@ func (s *Session) WriteAnndata(zarrPath any, object any) (any, error) {
 // WriteBed calls the BioLang builtin write_bed.
 //
 //	write_bed(records|table, path) → Int (count)
-func (s *Session) WriteBed(recordsOrTable any, path any) (any, error) {
-	return s.Call("write_bed", recordsOrTable, path)
+//
+// Returns the BioLang Int (Int (count)) as int64. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) WriteBed(recordsOrTable any, path any) (int64, error) {
+	return asInt("write_bed")(s.Call("write_bed", recordsOrTable, path))
 }
 
 // WriteBedgraph calls the BioLang builtin write_bedgraph.
@@ -10170,29 +11111,37 @@ func (s *Session) WriteCsv(table any, path any, options ...any) (any, error) {
 //	write_excel(table_or_sheets, path, options?) → Str
 //
 // options is optional: pass one value or none.
-func (s *Session) WriteExcel(tableOrSheets any, path any, options ...any) (any, error) {
-	return s.Call("write_excel", append([]any{tableOrSheets, path}, options...)...)
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) WriteExcel(tableOrSheets any, path any, options ...any) (string, error) {
+	return asStr("write_excel")(s.Call("write_excel", append([]any{tableOrSheets, path}, options...)...))
 }
 
 // WriteFasta calls the BioLang builtin write_fasta.
 //
 //	write_fasta(records, path) → Int (count)
-func (s *Session) WriteFasta(records any, path any) (any, error) {
-	return s.Call("write_fasta", records, path)
+//
+// Returns the BioLang Int (Int (count)) as int64. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) WriteFasta(records any, path any) (int64, error) {
+	return asInt("write_fasta")(s.Call("write_fasta", records, path))
 }
 
 // WriteFastq calls the BioLang builtin write_fastq.
 //
 //	write_fastq(records, path) → Int (count)
-func (s *Session) WriteFastq(records any, path any) (any, error) {
-	return s.Call("write_fastq", records, path)
+//
+// Returns the BioLang Int (Int (count)) as int64. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) WriteFastq(records any, path any) (int64, error) {
+	return asInt("write_fastq")(s.Call("write_fastq", records, path))
 }
 
 // WriteGff calls the BioLang builtin write_gff.
 //
 //	write_gff(records, path) → Int (count)
-func (s *Session) WriteGff(records any, path any) (any, error) {
-	return s.Call("write_gff", records, path)
+//
+// Returns the BioLang Int (Int (count)) as int64. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) WriteGff(records any, path any) (int64, error) {
+	return asInt("write_gff")(s.Call("write_gff", records, path))
 }
 
 // WriteHtml calls the BioLang builtin write_html.
@@ -10249,22 +11198,28 @@ func (s *Session) WriteTsv(table any, path any) (any, error) {
 // WriteVcf calls the BioLang builtin write_vcf.
 //
 //	write_vcf(records, path) → Int (count)
-func (s *Session) WriteVcf(records any, path any) (any, error) {
-	return s.Call("write_vcf", records, path)
+//
+// Returns the BioLang Int (Int (count)) as int64. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) WriteVcf(records any, path any) (int64, error) {
+	return asInt("write_vcf")(s.Call("write_vcf", records, path))
 }
 
 // XptMembers calls the BioLang builtin xpt_members. The names of the datasets in a SAS transport (.xpt) file.
 //
 //	xpt_members(path) → List[Str]
-func (s *Session) XptMembers(path any) (any, error) {
-	return s.Call("xpt_members", path)
+//
+// Returns the BioLang List (List[Str]) as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) XptMembers(path any) ([]any, error) {
+	return asList("xpt_members")(s.Call("xpt_members", path))
 }
 
 // Year calls the BioLang builtin year.
 //
 //	year(date_str) → Int
-func (s *Session) Year(dateStr any) (any, error) {
-	return s.Call("year", dateStr)
+//
+// Returns the BioLang Int as int64. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Year(dateStr any) (int64, error) {
+	return asInt("year")(s.Call("year", dateStr))
 }
 
 // Zeros calls the BioLang builtin zeros.

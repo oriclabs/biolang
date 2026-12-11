@@ -86,6 +86,9 @@ const DART_RESERVED = new Set(`assert break case catch class const continue defa
 // Session's members (session.dart) and Object's: an extension cannot replace them.
 const DART_MEMBERS = new Set(`eval call evalAsync interrupt close isClosed hashCode runtimeType toString
   noSuchMethod`.split(/\s+/));
+// The dart:core types a typed method returns: a method of the same name would
+// hide the type from every method of the extension.
+const DART_TYPES = new Set(`int double bool num`.split(/\s+/));
 
 const words = (snake) => snake.split("_").filter(Boolean);
 const capital = (word) => word.charAt(0).toUpperCase() + word.slice(1);
@@ -236,6 +239,79 @@ function methodNames(builtins, convert, reserved) {
 }
 
 // ---------------------------------------------------------------------------
+// Return types
+
+/**
+ * What a method returns for each BioLang type it can promise, and the helper
+ * that checks the value. Any other type, and a builtin whose type is not
+ * known for certain, keeps the untyped return (JsonNode?, any, Object?).
+ */
+const RETURN_TYPES = {
+  Float: { dotnet: "double", go: "float64", dart: "double", helper: "Float" },
+  Int: { dotnet: "long", go: "int64", dart: "int", helper: "Int" },
+  Bool: { dotnet: "bool", go: "bool", dart: "bool", helper: "Bool" },
+  Str: { dotnet: "string", go: "string", dart: "String", helper: "Str" },
+  DNA: { dotnet: "Dna", go: "DNA", dart: "Dna", helper: "DNA" },
+  RNA: { dotnet: "Rna", go: "RNA", dart: "Rna", helper: "RNA" },
+  Protein: { dotnet: "Protein", go: "Protein", dart: "Protein", helper: "Protein" },
+  List: { dotnet: "JsonArray", go: "[]any", dart: "List<Object?>", helper: "List" },
+  Table: { dotnet: "Table", go: "Table", dart: "BlTable", helper: "Table" },
+  Record: { dotnet: "JsonObject", go: "map[string]any", dart: "Map<String, Object?>", helper: "Record" },
+};
+
+/**
+ * Builtins whose metadata names one type but that return another for some
+ * arguments (found by calling each typed builtin with a spread of values):
+ * their methods stay untyped until the metadata says so.
+ */
+const UNTYPED = new Map(Object.entries({
+  bp: "a number gives an Int",
+  kb: "a number gives an Int",
+  mb: "a number gives an Int",
+  gb: "a number gives an Int",
+  classify_variants: "a list gives a List",
+  collect: "a table gives a Table",
+  count_by: "a list gives a List",
+  head: "a table gives a Table",
+  icd_match: "a list gives a List",
+  reverse: "a table gives a Table, a Str a Str",
+  sample: "a table gives a Table",
+  sort_by: "a table gives a Table",
+  summary: "a table gives a Table",
+  tail: "a table gives a Table",
+  take: "a table gives a Table",
+}));
+
+/**
+ * One type's name from a return type as the metadata writes it, or null.
+ * A field list or element type (Record{chi2, p_value}, List[Str]) and a
+ * closing note in parentheses (Int (count)) are dropped; a union (Str|Nil),
+ * "or", "Any", "Value" and anything else give null.
+ */
+function returnTypeName(text) {
+  if (!text) return null;
+  const name = text.trim()
+    .replace(/\s*\([^()]*\)$/, "")
+    .replace(/^(Record|Table)\{[^{}]*\}$/, "$1")
+    .replace(/^List\[[^[\]]*\]$/, "List");
+  return Object.hasOwn(RETURN_TYPES, name) ? name : null;
+}
+
+/**
+ * The BioLang type a builtin's method promises, or null. The metadata's
+ * returnType counts only when the signature's own "→ type" names the same
+ * one and the builtin is not in UNTYPED, so a type written in one place
+ * only, or a guess, leaves the method untyped.
+ */
+function returnTypeOf(builtin) {
+  if (UNTYPED.has(builtin.name)) return null;
+  const declared = returnTypeName(builtin.returnType);
+  const arrow = builtin.signature.match(/(?:→|->)\s*(.*)$/);
+  if (!declared || !arrow || returnTypeName(arrow[1]) !== declared) return null;
+  return declared;
+}
+
+// ---------------------------------------------------------------------------
 // Text for doc comments
 
 const oneLine = (text) => (text ?? "").replace(/\s+/g, " ").trim();
@@ -257,6 +333,14 @@ function slotNote(slot) {
   if (slot.record) return `a record of options, ${shown}`;
   if (shown.includes("=")) return `default ${shown.split("=").slice(1).join("=").trim()}`;
   return shown && !isIdentifier(shown) ? shown : "";
+}
+
+/** What a typed method's doc says it returns; `host` is the type as the doc shows it. */
+function returnsText(builtin, type, host) {
+  const shown = oneLine(builtin.returnType);
+  const detail = shown !== type ? ` (${shown})` : "";
+  const widened = type === "Float" ? "; an Int result is widened" : "";
+  return `Returns the BioLang ${type}${detail} as ${host}${widened}.`;
 }
 
 /** A line on one parameter: whether it is needed, and its note. */
@@ -285,6 +369,11 @@ function dotnet(builtins) {
     `// Required parameters come first; optional ones default to null, which means`,
     `// "not given" (trailing nulls are left off the call); an unbounded builtin`,
     `// takes the rest as params.`,
+    `// Returns: where the builtin's metadata and signature agree on one type, the`,
+    `// method returns it (double, long, bool, string, Dna, Rna, Protein,`,
+    `// JsonArray, Table, JsonObject) and throws BioLangException of kind`,
+    `// ReturnTypeError for a value of another type; an Int is widened to a`,
+    `// double. Otherwise it returns the JsonNode? as Call does.`,
     `// </auto-generated>`,
     ``,
     `#nullable enable`,
@@ -324,9 +413,17 @@ function dotnet(builtins) {
     if (shape.rest) {
       out.push(`    /// <param name="${params.rest}">Any number more.</param>`);
     }
-    out.push(`    /// <returns>The value${builtin.returnType ? ` (${xml(oneLine(builtin.returnType))})` : ""}, in the wire format.</returns>`);
-    out.push(`    public JsonNode? ${method}(${declared.join(", ")}) =>`);
-    out.push(`        ${body};`);
+    const type = returnTypeOf(builtin);
+    if (type) {
+      out.push(`    /// <returns>${xml(returnsText(builtin, type, "\u0000")).replace("\u0000", `<c>${xml(RETURN_TYPES[type].dotnet)}</c>`)}</returns>`);
+      out.push(`    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>`);
+      out.push(`    public ${RETURN_TYPES[type].dotnet} ${method}(${declared.join(", ")}) =>`);
+      out.push(`        ReturnType.${RETURN_TYPES[type].helper}(${JSON.stringify(builtin.name)}, ${body});`);
+    } else {
+      out.push(`    /// <returns>The value${builtin.returnType ? ` (${xml(oneLine(builtin.returnType))})` : ""}, in the wire format.</returns>`);
+      out.push(`    public JsonNode? ${method}(${declared.join(", ")}) =>`);
+      out.push(`        ${body};`);
+    }
     out.push(``);
   }
   out.push(`}`, ``);
@@ -358,7 +455,10 @@ function dotnetCases(builtins, names, used) {
     const args = shape.slots.map((slot, i) => (slot.required ? `a[${i}]` : `a.Length > ${i} ? a[${i}] : null`));
     if (shape.rest) args.push(`a[${shape.slots.length}..]`);
     const maximum = shape.rest ? -1 : shape.slots.length;
-    out.push(`        [${JSON.stringify(builtin.name)}] = (${builtin.arity.minimum}, ${maximum}, (s, a) => s.${names.get(builtin.name)}(${args.join(", ")})),`);
+    // A typed method's value goes back to the wire format to be compared.
+    const invoked = `s.${names.get(builtin.name)}(${args.join(", ")})`;
+    const call = returnTypeOf(builtin) ? `Wire.From(${invoked})` : invoked;
+    out.push(`        [${JSON.stringify(builtin.name)}] = (${builtin.arity.minimum}, ${maximum}, (s, a) => ${call}),`);
   }
   out.push(`    };`, `}`, ``);
   return out.join("\n");
@@ -384,6 +484,11 @@ function go(builtins) {
     `// Required parameters come first. Go has no optional parameters, so the`,
     `// optional ones, and the rest of an unbounded builtin, are a final ...any,`,
     `// in the signature's order.`,
+    `// Returns: where the builtin's metadata and signature agree on one type, the`,
+    `// method returns it (float64, int64, bool, string, DNA, RNA, Protein, []any,`,
+    `// Table, map[string]any), and a value of another type is an *Error of kind`,
+    `// ReturnTypeError; an Int is widened to a float64. Otherwise it returns any,`,
+    `// as Call does.`,
     ``,
     `package biolang`,
     ``,
@@ -428,8 +533,15 @@ function go(builtins) {
       });
       out.push(`//`, `// optional is up to ${optional.length} more arguments, in this order: ${listed.join(", ")}.`);
     }
-    out.push(`func (s *Session) ${method}(${declared.join(", ")}) (any, error) {`);
-    out.push(`\treturn s.Call(${call})`);
+    const type = returnTypeOf(builtin);
+    if (type) {
+      out.push(`//`, `// ${returnsText(builtin, type, RETURN_TYPES[type].go)} A value of another type is an *Error of kind ReturnTypeError.`);
+      out.push(`func (s *Session) ${method}(${declared.join(", ")}) (${RETURN_TYPES[type].go}, error) {`);
+      out.push(`\treturn as${RETURN_TYPES[type].helper}(${JSON.stringify(builtin.name)})(s.Call(${call}))`);
+    } else {
+      out.push(`func (s *Session) ${method}(${declared.join(", ")}) (any, error) {`);
+      out.push(`\treturn s.Call(${call})`);
+    }
     out.push(`}`, ``);
   }
   return { text: out.join("\n"), names };
@@ -516,8 +628,85 @@ function dartMethod(header, required, optional, rest, invoke, items) {
   return lines;
 }
 
+/**
+ * The helpers the typed methods call through, one per type some method
+ * returns (an unused private function is an analyzer warning).
+ */
+function dartTypedHelpers(builtins) {
+  const used = new Set(builtins.map(returnTypeOf).filter(Boolean));
+  if (!used.size) return [];
+  const out = [
+    `// The typed methods call through these; required is null for a builtin`,
+    `// that takes any number of arguments.`,
+    `Object? _returned(`,
+    `        Session session, String name, int? required, List<Object?> arguments) =>`,
+    `    required == null`,
+    `        ? _invokeRest(session, name, arguments)`,
+    `        : _invoke(session, name, required, arguments);`,
+    ``,
+    `BioLangException _wrongType(String name, String type, Object? value) =>`,
+    `    BioLangException(`,
+    `        'ReturnTypeError', '$name returned \${_typeName(value)}, not $type');`,
+    ``,
+    `String _typeName(Object? value) => switch (value) {`,
+    `      null => 'Nil',`,
+    `      bool() => 'Bool',`,
+    `      int() => 'Int',`,
+    `      double() => 'Float',`,
+    `      String() => 'Str',`,
+    `      Dna() => 'DNA',`,
+    `      Rna() => 'RNA',`,
+    `      Protein() => 'Protein',`,
+    `      Set() => 'Set',`,
+    `      List() => 'List',`,
+    `      BlTuple() => 'Tuple',`,
+    `      BlTable() => 'Table',`,
+    `      Matrix() => 'Matrix',`,
+    `      Opaque(:final type) => type,`,
+    `      Map() => 'Record',`,
+    `      _ => value.runtimeType.toString(),`,
+    `    };`,
+    ``,
+  ];
+  if ([...used].some((type) => type !== "Float")) {
+    out.push(
+      `T _typed<T>(String type, Session session, String name, int? required,`,
+      `    List<Object?> arguments) {`,
+      `  final value = _returned(session, name, required, arguments);`,
+      `  if (value is T) return value;`,
+      `  throw _wrongType(name, type, value);`,
+      `}`,
+      ``,
+    );
+  }
+  for (const type of Object.keys(RETURN_TYPES)) {
+    if (!used.has(type)) continue;
+    const host = RETURN_TYPES[type].dart;
+    const helper = `_${RETURN_TYPES[type].helper.toLowerCase()}`;
+    if (type === "Float") {
+      out.push(
+        `// A Float may come back as an Int (the sum of Ints, say): it is widened.`,
+        `double _float(`,
+        `    Session session, String name, int? required, List<Object?> arguments) {`,
+        `  final value = _returned(session, name, required, arguments);`,
+        `  if (value is double) return value;`,
+        `  if (value is int) return value.toDouble();`,
+        `  throw _wrongType(name, 'Float', value);`,
+        `}`,
+        ``,
+      );
+      continue;
+    }
+    const head = `${host} ${helper}(Session s, String name, int? required, List<Object?> arguments) =>`;
+    if (head.length <= 80) out.push(head);
+    else out.push(`${host} ${helper}(`, `        Session s, String name, int? required, List<Object?> arguments) =>`);
+    out.push(`    _typed<${host}>('${type}', s, name, required, arguments);`, ``);
+  }
+  return out;
+}
+
 function dart(builtins) {
-  const names = methodNames(builtins, camel, new Set([...DART_RESERVED, ...DART_MEMBERS]));
+  const names = methodNames(builtins, camel, new Set([...DART_RESERVED, ...DART_MEMBERS, ...DART_TYPES]));
   const reserved = new Set([...DART_KEYWORDS, ...DART_MEMBERS]);
   const out = [
     `// Generated by scripts/generate-sdk-methods.mjs from \`bl metadata\`; do not edit.`,
@@ -526,15 +715,22 @@ function dart(builtins) {
     `// One method per builtin of the C library, each calling it by name, as`,
     `// Session.call does. Names: the builtin's name in lowerCamelCase (gc_content`,
     `// is gcContent). A name Session or Object already has (eval, call, close...),`,
-    `// a Dart keyword, or one another builtin took first, in name order, gets`,
-    `// "Builtin" added (assertBuiltin). Parameters: the signature's names in`,
+    `// a Dart keyword, a dart:core type a method returns (int, bool), or one`,
+    `// another builtin took first, in name order, gets "Builtin" added`,
+    `// (assertBuiltin, intBuiltin). Parameters: the signature's names in`,
     `// camelCase; a keyword gets "Arg" added; a missing one is argN; a record`,
     `// of options ({ambiguous}?) is "options". Required parameters come first;`,
     `// optional ones are optional positional, where null means "not given"`,
     `// (trailing nulls are left off the call); an unbounded builtin takes the`,
     `// rest as a list.`,
+    `// Returns: where the builtin's metadata and signature agree on one type, the`,
+    `// method returns it (double, int, bool, String, Dna, Rna, Protein,`,
+    `// List<Object?>, BlTable, Map<String, Object?>) and throws a`,
+    `// BioLangException of kind ReturnTypeError for a value of another type; an`,
+    `// int is widened to a double. Otherwise it returns Object?, as call does.`,
     ``,
     `import 'session.dart';`,
+    `import 'values.dart';`,
     ``,
     `Object? _invoke(`,
     `    Session session, String name, int required, List<Object?> arguments) {`,
@@ -548,6 +744,7 @@ function dart(builtins) {
     `Object? _invokeRest(Session session, String name, List<Object?> arguments) =>`,
     `    session.call(name, arguments);`,
     ``,
+    ...dartTypedHelpers(builtins),
     `/// Every BioLang builtin as a method of [Session]: \`session.gcContent(dna)\``,
     `/// is \`session.call('gc_content', [dna])\`.`,
     `extension SessionBuiltins on Session {`,
@@ -578,11 +775,21 @@ function dart(builtins) {
       for (const line of helped) out.push(`  /// - ${line}`);
     }
     const name = JSON.stringify(builtin.name).replace(/^"|"$/g, "'");
-    const invoke = shape.rest
-      ? `_invokeRest(this, ${name}, `
-      : `_invoke(this, ${name}, ${requiredCount}, `;
+    const type = returnTypeOf(builtin);
+    let invoke;
+    if (type) {
+      // Typed: the helper calls the builtin and checks the value's type.
+      invoke = `_${RETURN_TYPES[type].helper.toLowerCase()}(this, ${name}, ${shape.rest ? "null" : requiredCount}, `;
+    } else {
+      invoke = shape.rest
+        ? `_invokeRest(this, ${name}, `
+        : `_invoke(this, ${name}, ${requiredCount}, `;
+    }
+    if (type) {
+      out.push(`  ///`, `  /// ${markdown(returnsText(builtin, type, "\u0000")).replace("\u0000", `\`${RETURN_TYPES[type].dart}\``)} Throws a [BioLangException] of kind \`ReturnTypeError\` for a value of another type.`);
+    }
     const items = shape.rest ? [...params.slots, `...${params.rest}`] : params.slots;
-    out.push(...dartMethod(`Object? ${method}`, required, optional, shape.rest ? params.rest : null, invoke, items));
+    out.push(...dartMethod(`${type ? RETURN_TYPES[type].dart : "Object?"} ${method}`, required, optional, shape.rest ? params.rest : null, invoke, items));
     out.push(``);
   }
   out[out.length - 1] = `}`;

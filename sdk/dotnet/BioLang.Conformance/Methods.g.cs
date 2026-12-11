@@ -15,9 +15,9 @@ static class Methods
     /// <summary>For each builtin: the fewest and most arguments (-1: no limit), and its method.</summary>
     public static readonly Dictionary<string, (int Minimum, int Maximum, Func<Session, JsonNode?[], JsonNode?> Call)> ByBuiltin = new()
     {
-        ["gc_content"] = (1, 2, (s, a) => s.GcContent(a[0], a.Length > 1 ? a[1] : null)),
-        ["len"] = (1, 1, (s, a) => s.Len(a[0])),
-        ["mean"] = (1, 1, (s, a) => s.Mean(a[0])),
+        ["gc_content"] = (1, 2, (s, a) => Wire.From(s.GcContent(a[0], a.Length > 1 ? a[1] : null))),
+        ["len"] = (1, 1, (s, a) => Wire.From(s.Len(a[0]))),
+        ["mean"] = (1, 1, (s, a) => Wire.From(s.Mean(a[0]))),
         ["reverse_complement"] = (1, 1, (s, a) => s.ReverseComplement(a[0])),
     };
 }

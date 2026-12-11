@@ -29,8 +29,9 @@ fails. The methods come from the `SessionBuiltins` extension, which
 
 - **Names** are the builtin's in lowerCamelCase: `gc_content` is
   `gcContent`, `read_fasta` is `readFasta`. A name `Session` or `Object`
-  already has, or a reserved word, gets `Builtin` added: `assert` is
-  `assertBuiltin`, `set` is `setBuiltin`, `to_string` is `toStringBuiltin`.
+  already has, a reserved word, or a `dart:core` type a method returns
+  gets `Builtin` added: `assert` is `assertBuiltin`, `set` is
+  `setBuiltin`, `to_string` is `toStringBuiltin`, `int` is `intBuiltin`.
 - **Arguments** are `Object?`, taking what `call` takes. Required
   parameters come first; optional ones are optional positional, where
   `null` means not given, and a record of options such as `{ambiguous}?` is
@@ -38,6 +39,19 @@ fails. The methods come from the `SessionBuiltins` extension, which
   `session.gcContent(const Dna('GCNN'), {'ambiguous': 'count'})`. A builtin
   taking any number of values takes the rest as a list:
   `session.max(3, [7, 5])`, `session.println(['hello', 1])`.
+- **Return types** are Dart types where the builtin has one known return
+  type: `gcContent` returns a `double`, `len` an `int`, `upper` a
+  `String`, `transcribe` an `Rna`, `toTable` a `BlTable`; a List is
+  `List<Object?>` and a Record `Map<String, Object?>`. The type comes from
+  the builtin's metadata, used only where it and the signature agree on one
+  type, so a builtin that returns different types for different arguments
+  (`head` of a list or a table), or one whose type is not written down yet,
+  returns `Object?`. A value of another type throws a `BioLangException` of
+  kind `ReturnTypeError` naming the builtin and both types (`col_max
+  returned Nil, not Float` for an empty column), never a silent
+  conversion; the one exception is an Int where a Float is promised (the
+  sum of Ints), widened to a `double`. Use `call` for a builtin whose
+  result may be nil.
 
 The methods are generated from the builtins the library has
 (`scripts/generate-sdk-methods.mjs`); each one calls its builtin by name.
