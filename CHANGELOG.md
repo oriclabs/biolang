@@ -52,6 +52,18 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   loaded only when `serve()` runs. `reset_session` is listed but refuses by
   default, as the session belongs to the host program. See "From Python or
   JavaScript, with your live session" in `docs/mcp.md`.
+
+- **An Agent Skill that teaches AI assistants BioLang.** `skills/biolang/`
+  is a `SKILL.md` for Claude Code, claude.ai, Claude Desktop and other tools
+  that read Agent Skills: how to run code (`bl mcp` first, then `bl run`),
+  the core syntax, the rules that most often break BioLang code (`/` gives a
+  Float, `take` on a stream is eager, streams are one-shot, `each` returns
+  nil, coordinates stay as stored, and others), and to look builtins up
+  rather than guess them. `reference/` holds the grammar, about 120 builtins
+  by task, the SDKs, the MCP setup and eleven complete programs.
+  `scripts/check-skill.mjs` runs every BioLang block in it and compares what
+  `bl` prints with what the text says, and CI runs it. `docs/mcp.md` says
+  how to install it.
 - **WASM builds are configurable, and a slim core build is published.**
   `wasm-targets.json` names each build and its features, and
   `node scripts/build-wasm.mjs --target <name>` (or `--all`, or `--features`

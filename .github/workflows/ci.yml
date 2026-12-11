@@ -164,6 +164,12 @@ jobs:
       - name: Run every example
         run: node scripts/check-examples-run.mjs
 
+      # The Agent Skill (skills/biolang) teaches assistants BioLang. An
+      # assistant copies what it shows, so every snippet must still run and
+      # print what its comments say.
+      - name: Run the Agent Skill's snippets
+        run: node scripts/check-skill.mjs
+
   sdks:
     name: SDK conformance (.NET, Python, R, Dart, Go) on ${{ matrix.os }}
     strategy:

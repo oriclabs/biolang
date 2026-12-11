@@ -165,3 +165,36 @@ The tools and their arguments are the ones above. What differs:
   assistant's code runs with your program's permissions (in JavaScript, those
   of the session: its `cwd`, and the network unless `network: false`). Serve
   your session only to an assistant you would let run code as you.
+
+## Teach the assistant BioLang: the Agent Skill
+
+`bl mcp` lets an assistant run BioLang; the Agent Skill in
+[`skills/biolang/`](../skills/biolang/SKILL.md) teaches it to write BioLang: how to run
+code, the core syntax, the mistakes that most often break BioLang code, and to look a
+builtin up with `builtin_help` rather than guess its name. Its `reference/` folder holds
+the grammar, the most-used builtins by task, the SDKs, this setup and complete example
+programs. Every snippet in it is run by `scripts/check-skill.mjs` in CI. The two work
+together: with both, the assistant writes BioLang that is right the first time more often
+and checks it with `eval`.
+
+The skill is the folder `skills/biolang`, holding `SKILL.md` and `reference/`.
+
+- **Claude Code:** copy or symlink the folder into `~/.claude/skills/` for every project,
+  or into a project's `.claude/skills/` to share it with everyone who opens the project.
+
+  ```bash
+  git clone https://github.com/oriclabs/biolang
+  mkdir -p ~/.claude/skills
+  cp -r biolang/skills/biolang ~/.claude/skills/
+  ```
+
+  Claude Code reads the skill's description at the start of a session and loads the rest
+  when a task involves BioLang.
+- **claude.ai and Claude Desktop:** zip the `biolang` folder (the zip holds the folder,
+  with `SKILL.md` inside it) and upload it where your Claude settings list skills
+  (Customize, then Skills, then add a skill and upload it). Skills there need code
+  execution turned on in the settings. That sandbox has no `bl`, so unless `bl mcp` is
+  also connected, the assistant installs `bl` there when it can, or tells you the code
+  has not been run.
+- **Other assistants** that read Agent Skills (folders with a `SKILL.md`) take the same
+  folder; see their documentation for where skills go.
