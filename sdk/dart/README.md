@@ -89,8 +89,12 @@ arm64, armv7 and x86_64, and iOS) in the first of these ways that applies:
 3. **Otherwise** (installed on its own, as from pub.dev): it downloads the
    library its release lists in `hook/prebuilt.json`, checks it against the
    SHA-256 recorded there, refusing any other file, and keeps it so the
-   download happens once. No Rust needed. Until releases carry the
-   libraries, that list is empty and the hook says to use 1 or 2.
+   download happens once. No Rust needed. Each release attaches these
+   libraries for Windows x64, Linux x64 and arm64, macOS Intel and Apple
+   silicon, and Android arm64, armv7 and x86_64;
+   `node scripts/write-dart-prebuilt.mjs` writes the list from the release
+   before the package is published. iOS is not listed, so a Flutter app for
+   iOS uses 1 or 2. In a checkout the list is empty.
 
 An app's `pubspec.yaml` can set:
 

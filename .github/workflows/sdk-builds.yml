@@ -368,6 +368,17 @@ jobs:
               tar -czf "out/$name.tar.gz" -C a "$name"
             fi
           done
+          # The bare libraries the Dart package's build hook downloads when it
+          # is installed on its own; scripts/write-dart-prebuilt.mjs lists them
+          # in sdk/dart/hook/prebuilt.json from the checksums below.
+          cp a/biolang-c-linux-x64/lib/libbiolang.so out/libbiolang-x86_64-unknown-linux-gnu.so
+          cp a/biolang-c-linux-arm64/lib/libbiolang.so out/libbiolang-aarch64-unknown-linux-gnu.so
+          cp a/biolang-c-macos-x64/lib/libbiolang.dylib out/libbiolang-x86_64-apple-darwin.dylib
+          cp a/biolang-c-macos-arm64/lib/libbiolang.dylib out/libbiolang-aarch64-apple-darwin.dylib
+          cp a/biolang-c-windows-x64/lib/biolang.dll out/biolang-x86_64-pc-windows-msvc.dll
+          cp a/biolang-c-android/jniLibs/arm64-v8a/libbiolang.so out/libbiolang-aarch64-linux-android.so
+          cp a/biolang-c-android/jniLibs/armeabi-v7a/libbiolang.so out/libbiolang-armv7-linux-androideabi.so
+          cp a/biolang-c-android/jniLibs/x86_64/libbiolang.so out/libbiolang-x86_64-linux-android.so
           cp a/python-wheel-*/*.whl a/python-sdist/*.tar.gz a/nuget/*.nupkg out/
           cp a/r-binary-*/biolang_* out/
           (cd out && sha256sum * | sort -k2 > sdk-checksums.sha256)
