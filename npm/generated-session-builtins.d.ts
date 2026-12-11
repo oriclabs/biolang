@@ -317,11 +317,17 @@ export interface BioLangSessionBuiltinMethods {
    */
   "backboneAngles"(arg1: unknown): BioJsValue;
   /**
+   * Registered BioLang builtin accepting 1 argument(s).
+   * BioLang: `bam(arg1, arg2?)`
+   * @category runtime
+   */
+  "bam"(arg1: unknown, arg2?: unknown): BioJsValue;
+  /**
    * BioLang plot builtin.
-   * BioLang: `bar_chart(labels_to_values) → Nil (prints ASCII)`
+   * BioLang: `bar_chart(data, opts?) → Nil (prints ASCII)`
    * @category plot
    */
-  "barChart"(labels_to_values: unknown, arg2?: unknown): null;
+  "barChart"(data: unknown, opts?: unknown): null;
   /**
    * bartlett_test(groups): test of equal variances across groups. Sensitive to non-normal data; levene_test is the robust choice.
    * BioLang: `bartlett_test(groups)`
@@ -352,6 +358,12 @@ export interface BioLangSessionBuiltinMethods {
    * @category stats
    */
   "batchCorrect"(matrix: unknown, batches: unknown): BioJsValue[] | BioValueHandle;
+  /**
+   * Registered BioLang builtin accepting 1 argument(s).
+   * BioLang: `bed(arg1, arg2?)`
+   * @category runtime
+   */
+  "bed"(arg1: unknown, arg2?: unknown): BioJsValue;
   /**
    * For each interval of a, the nearest interval of b on the same chromosome and the distance to it.
    * BioLang: `bed_closest(a, b) → Table`
@@ -480,10 +492,10 @@ export interface BioLangSessionBuiltinMethods {
   "bootstrapCi"(arg1: unknown, arg2?: unknown, arg3?: unknown): BioJsValue;
   /**
    * BioLang plot builtin.
-   * BioLang: `boxplot(data, opts?) → Str (ASCII)`
+   * BioLang: `boxplot(data, opts?) → Nil (prints ASCII)`
    * @category plot
    */
-  "boxplot"(data: unknown, opts?: unknown): string;
+  "boxplot"(data: unknown, opts?: unknown): null;
   /**
    * BioLang plot builtin.
    * BioLang: `boxplot_data(list_or_table, {method: "type7|tukey"}) -> geometry Record`
@@ -1364,10 +1376,10 @@ export interface BioLangSessionBuiltinMethods {
   "dotPlot"(matrix: unknown, clusters: unknown, opts?: unknown): BioJsValue;
   /**
    * BioLang plot builtin.
-   * BioLang: `dotplot(seq1, seq2, opts?) → Str (sequence dot-matrix)`
+   * BioLang: `dotplot(seq1, seq2, opts?) → Nil (prints the sequence dot-matrix), or Str with format: "svg"`
    * @category plot
    */
-  "dotplot"(seq1: unknown, seq2: unknown, opts?: unknown): string;
+  "dotplot"(seq1: unknown, seq2: unknown, opts?: unknown): null;
   /**
    * BioLang singlecell builtin.
    * BioLang: `doublet_score(matrix, n_simulated?) → List[Float]`
@@ -1632,6 +1644,18 @@ export interface BioLangSessionBuiltinMethods {
    * @category math
    */
   "factorial"(n: unknown): number | bigint;
+  /**
+   * Registered BioLang builtin accepting 1 argument(s).
+   * BioLang: `fasta(arg1, arg2?)`
+   * @category runtime
+   */
+  "fasta"(arg1: unknown, arg2?: unknown): BioJsValue;
+  /**
+   * Registered BioLang builtin accepting 1 argument(s).
+   * BioLang: `fastq(arg1, arg2?)`
+   * @category runtime
+   */
+  "fastq"(arg1: unknown, arg2?: unknown): BioJsValue;
   /**
    * Registered BioLang builtin accepting 1 argument(s).
    * BioLang: `fastq_stats(arg1)`
@@ -1960,6 +1984,12 @@ export interface BioLangSessionBuiltinMethods {
    */
   "geometricMean"(x: unknown): BioJsValue;
   /**
+   * Registered BioLang builtin accepting 1 argument(s).
+   * BioLang: `gff(arg1, arg2?)`
+   * @category runtime
+   */
+  "gff"(arg1: unknown, arg2?: unknown): BioJsValue;
+  /**
    * One line per column with its type and first values, as text.
    * BioLang: `glimpse(table) → Str`
    * @category table
@@ -2118,10 +2148,10 @@ export interface BioLangSessionBuiltinMethods {
   "heatmap"(table: unknown, opts?: unknown): BioJsValue;
   /**
    * BioLang plot builtin.
-   * BioLang: `heatmap_ascii(table, opts?) → Str (ASCII)`
+   * BioLang: `heatmap_ascii(table, opts?) → Nil (prints ASCII; a text column labels the rows)`
    * @category plot
    */
-  "heatmapAscii"(table: unknown, opts?: unknown): string;
+  "heatmapAscii"(table: unknown, opts?: unknown): null;
   /**
    * BioLang core builtin.
    * BioLang: `help(fn) → Nil (print function docs)`
@@ -2294,7 +2324,7 @@ export interface BioLangSessionBuiltinMethods {
   "incidenceRate"(events: unknown, person_time: unknown, multiplier?: unknown, conf_level?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * BioLang string builtin.
-   * BioLang: `index_of(str, sub) → Int (-1 if not found)`
+   * BioLang: `index_of(str, sub) or index_of(list, item) → Int (-1 if not found)`
    * @category string
    */
   "indexOf"(str: unknown, sub: unknown): number | bigint;
@@ -2714,7 +2744,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "kmerCanonical"(kmer: unknown): BioJsValue;
   /**
-   * Count every k-mer of length k in a sequence, as a table of kmer and count. Pass top_n to keep only the most frequent.
+   * Count the canonical k-mers of length k in DNA or RNA, as a table of kmer and count: a k-mer and its reverse complement count together, under whichever sorts first, and U counts as T. Windows with N or another ambiguity code are skipped. Pass top_n to keep only the most frequent.
    * BioLang: `kmer_count(seq, k, top_n?) → Table|Stream{kmer, count}`
    * @category kmer
    * @example dna"ATCGATCG" |> kmer_count(3)  # → k-mer frequency table
@@ -3596,7 +3626,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "nwToDistanceMatrix"(arg1: unknown): BioJsValue;
   /**
-   * Odds ratio of a 2x2 table with a Wald interval and Fisher's exact p-value. a and b are exposed with and without the outcome; c and d the unexposed.
+   * Odds ratio of a 2x2 table with a Wald interval and a Wald test p-value on the log odds ratio; fisher_exact gives Fisher's exact test. a and b are exposed with and without the outcome; c and d the unexposed.
    * BioLang: `odds_ratio(a, b, c, d, conf_level?) → Record`
    * @category stats
    */
@@ -4225,10 +4255,10 @@ export interface BioLangSessionBuiltinMethods {
   "qualityFilter"(arg1: unknown, arg2: unknown, arg3: unknown): BioJsValue;
   /**
    * BioLang plot builtin.
-   * BioLang: `quality_plot(quality, opts?) → Str (ASCII)`
+   * BioLang: `quality_plot(quality, opts?) → Nil (prints ASCII), or Str with format: "svg"`
    * @category plot
    */
-  "qualityPlot"(quality: unknown, opts?: unknown): string;
+  "qualityPlot"(quality: unknown, opts?: unknown): null;
   /**
    * BioLang stats builtin.
    * BioLang: `quantile(list, q) → Float`
@@ -4353,6 +4383,12 @@ export interface BioLangSessionBuiltinMethods {
    */
   "read10xSparse"(folder_or_h5: unknown, gene_column?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
+   * Registered BioLang builtin accepting 1 argument(s).
+   * BioLang: `read_bam(arg1, arg2?)`
+   * @category runtime
+   */
+  "readBam"(arg1: unknown): BioJsValue;
+  /**
    * Read a BED file into a table; columns include chrom, start and end.
    * BioLang: `read_bed(path) → Table`
    * @category bio
@@ -4442,6 +4478,12 @@ export interface BioLangSessionBuiltinMethods {
    */
   "readQualityDist"(arg1: unknown): BioJsValue;
   /**
+   * Registered BioLang builtin accepting 1 argument(s).
+   * BioLang: `read_sam(arg1, arg2?)`
+   * @category runtime
+   */
+  "readSam"(arg1: unknown): BioJsValue;
+  /**
    * Read a SAS dataset (.sas7bdat) from any platform, compressed or not, with its variable labels. Dates and datetimes come as ISO text; SAS's missing values (., .A-.Z, ._) are nil.
    * BioLang: `read_sas(path) → Table`
    * @category table
@@ -4466,7 +4508,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "readTsv"(path: unknown): BioTableValue | BioValueHandle;
   /**
-   * Read a VCF file into a list of variants, each with chrom, pos, ref, alt, qual and info.
+   * Read a VCF file into a list of variants, each with chrom, pos, ref, alt, qual, info and the first sample's genotype.
    * BioLang: `read_vcf(path) → List[Variant]`
    * @category bio
    * @example read_vcf("variants.vcf")  # → List[Variant]
@@ -4750,6 +4792,12 @@ export interface BioLangSessionBuiltinMethods {
    * @category stats
    */
   "rweibull"(n: unknown, shape: unknown, arg3?: unknown): BioJsValue;
+  /**
+   * Registered BioLang builtin accepting 1 argument(s).
+   * BioLang: `sam(arg1, arg2?)`
+   * @category runtime
+   */
+  "sam"(arg1: unknown, arg2?: unknown): BioJsValue;
   /**
    * BioLang list builtin.
    * BioLang: `sample(list, n) → List`
@@ -6123,6 +6171,12 @@ export interface BioLangSessionBuiltinMethods {
    * @category runtime
    */
   "variantType"(arg1: unknown): BioJsValue;
+  /**
+   * Registered BioLang builtin accepting 1 argument(s).
+   * BioLang: `vcf(arg1, arg2?)`
+   * @category runtime
+   */
+  "vcf"(arg1: unknown, arg2?: unknown): BioJsValue;
   /**
    * BioLang bio builtin.
    * BioLang: `vcf_filter(path, expr) → Table (e.g. "QUAL > 30 && DP > 10")`

@@ -26,6 +26,7 @@ async function execute(): Promise<RunResult> {
   const directMean: number = session.mean([1, 2, 3]);
   const directSequence: BioSequenceValue | BioHandleType = session.dna("ATGC");
   const directGc: number = session.gcContent(directSequence);
+  const builtCount: number | undefined = session.buildInfo()?.builtins;
   const actualMean = session.callValue("mean", [[1, 2, 3]]);
   session.setValue("values", [1, 2, 3]);
   const actualValues = session.getValue("values");

@@ -15,6 +15,18 @@ export interface RunResult {
   error: string | null;
 }
 
+/** What a WASM module was built with, from `buildInfo()`. */
+export interface WasmBuildInfo {
+  /** The runtime version compiled into the module. */
+  version: string;
+  /** Builtin groups compiled in, such as "omics". */
+  groups: string[];
+  /** Optional parts compiled in: "import", "format", "qc", "language". */
+  extras: string[];
+  /** How many builtins the module has. */
+  builtins: number;
+}
+
 export interface Builtin {
   name: string;
   arity: string;
@@ -141,6 +153,8 @@ export class BioLangSession {
   unregisterFile(path: string): void;
   clearFiles(): void;
   runtimeVersion(): string | null;
+  /** What the WASM module was built with; null for a module older than build_info. */
+  buildInfo(): WasmBuildInfo | null;
   formatSource(source: string, indent?: number): string;
   tokenize(source: string): unknown;
   /** The language's reserved words, from the lexer. */
