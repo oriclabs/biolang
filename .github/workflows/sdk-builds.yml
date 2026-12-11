@@ -157,7 +157,9 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 120
     env:
-      # Flutter's oldest iOS; .NET 9 and React Native ask for newer.
+      # Flutter's oldest iOS. Apps may ask for newer (a .NET 10 iOS app
+      # targets iOS 15 or later, React Native 15.1); a static library built
+      # for 13.0 links into those as it is.
       IPHONEOS_DEPLOYMENT_TARGET: "13.0"
       # Link-time optimisation: a staticlib then keeps only what the
       # exported bl_* functions reach, a fraction of the size (it goes into
@@ -345,6 +347,17 @@ jobs:
         with:
           name: biolang-c-android
           path: c-android
+      # Gradle's downloads, kept between runs. The build resolves a settings
+      # plugin (foojay-resolver-convention, in @react-native/gradle-plugin)
+      # from the Gradle plugin portal, which now and then fails to answer a
+      # runner; once it is in this cache Gradle does not ask again.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper/dists
+          key: rn-android-gradle-${{ hashFiles('sdk/react-native/example/package-lock.json', 'sdk/react-native/example/android/**/*.gradle', 'sdk/react-native/example/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: rn-android-gradle-
       - name: The package, and the example's dependencies
         run: |
           cd sdk/react-native
@@ -356,9 +369,24 @@ jobs:
       - name: Build the app
         working-directory: sdk/react-native/example/android
         run: |
-          ./gradlew assembleRelease --no-daemon \
-            -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64 \
-            -PbiolangJniLibs="$GITHUB_WORKSPACE/c-android/jniLibs"
+          # Up to three tries, for a repository that does not answer; each
+          # failure shows Gradle's own account of what it fetched (--info,
+          # kept in a file as it is long). A retry re-asks for anything a
+          # failed try recorded as missing.
+          for try in 1 2 3; do
+            refresh=""; [ "$try" -gt 1 ] && refresh="--refresh-dependencies"
+            if ./gradlew assembleRelease --no-daemon --info $refresh \
+                 -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64 \
+                 -PbiolangJniLibs="$GITHUB_WORKSPACE/c-android/jniLibs" > "gradle-$try.log" 2>&1; then
+              tail -5 "gradle-$try.log"
+              break
+            fi
+            echo "::warning::Gradle try $try failed"
+            grep -E "What went wrong|not found|Could not (GET|HEAD|resolve)|status code|Resource missing|timed out|refused|reset|PKIX|SSL" "gradle-$try.log" | head -40
+            tail -40 "gradle-$try.log"
+            [ "$try" -lt 3 ] || exit 1
+            sleep $((try * 45))
+          done
           apk=app/build/outputs/apk/release/app-release.apk
           unzip -l "$apk" | grep -E 'lib/.*/lib(biolang|appmodules)\.so' | tee libs.txt
           for abi in arm64-v8a armeabi-v7a x86_64; do
@@ -438,13 +466,36 @@ jobs:
           xcrun simctl bootstatus "$udid" -b
           app=$(find "$RUNNER_TEMP/dd/Build/Products/Release-iphonesimulator" -maxdepth 1 -name '*.app' | head -1)
           xcrun simctl install "$udid" "$app"
+          # React Native's JavaScript log is subsystem com.facebook.react.log,
+          # and console.warn is an info-level message there, which the log
+          # keeps in memory rather than on disk: so it is streamed from
+          # before the launch, and `log show --info` is asked as well. Only
+          # that subsystem: `log` logs its own command line, which holds the
+          # predicate's text, and a plain text match would find it.
+          pred='subsystem == "com.facebook.react.log"'
+          xcrun simctl spawn "$udid" log stream --level info --style compact --predicate "$pred" > stream.log 2>&1 &
+          streamer=$!
+          sleep 5
           xcrun simctl launch "$udid" dev.biolang.example
-          for i in $(seq 1 60); do
-            xcrun simctl spawn "$udid" log show --last 5m --style compact --predicate 'eventMessage CONTAINS "BIOLANG_CHECK"' > check.log 2>/dev/null || true
-            grep -q 'BIOLANG_CHECK' check.log && break
-            sleep 3
+          found=""
+          for i in $(seq 1 30); do
+            sleep 5
+            xcrun simctl spawn "$udid" log show --last 10m --info --style compact --predicate "$pred" > shown.log 2>/dev/null || true
+            cat stream.log shown.log | grep -E 'BIOLANG_CHECK (PASS|FAIL)' > check.log || true
+            if [ -s check.log ]; then found=1; break; fi
           done
+          kill "$streamer" 2>/dev/null || true
           cat check.log
+          if [ -z "$found" ]; then
+            echo "No BIOLANG_CHECK line. The stream:"
+            tail -60 stream.log
+            echo "The app's log:"
+            xcrun simctl spawn "$udid" log show --last 15m --info --style compact \
+              --predicate 'process == "BioLangExample" OR subsystem == "com.facebook.react.log"' 2>/dev/null | tail -150 || true
+            ls ~/Library/Logs/DiagnosticReports/ 2>/dev/null | grep -i biolang && \
+              head -80 ~/Library/Logs/DiagnosticReports/*BioLang* 2>/dev/null
+            exit 1
+          fi
           grep -q 'BIOLANG_CHECK PASS' check.log
 
   python-wheels:
@@ -614,9 +665,14 @@ jobs:
       matrix:
         include:
           # .NET's default for iOS (Mono), and Native AOT, which binds the
-          # calls at link time (DirectPInvoke in BioLang.targets).
-          - { name: Mono, command: build, extra: "" }
-          - { name: Native AOT, command: publish, extra: "-p:PublishAot=true" }
+          # calls at link time (DirectPInvoke in BioLang.targets). `dotnet
+          # publish` takes device identifiers only (ios-arm64), so the Native
+          # AOT app for the simulator is a build with _IsPublishing=true:
+          # the iOS SDK uses Native AOT when PublishAot and _IsPublishing
+          # are both true (_UseNativeAot in Xamarin.Shared.Sdk.props), and
+          # dotnet/macios's own tests build it for the simulator this way.
+          - { name: Mono, extra: "", aot: false }
+          - { name: Native AOT, extra: "-p:PublishAot=true -p:_IsPublishing=true", aot: true }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -639,7 +695,7 @@ jobs:
       - name: Build the check app
         working-directory: sdk/dotnet/samples/MobileCheck/iOS
         run: |
-          dotnet ${{ matrix.command }} -c Release -r iossimulator-arm64 ${{ matrix.extra }} \
+          dotnet build -c Release -r iossimulator-arm64 ${{ matrix.extra }} \
             -p:ValidateXcodeVersion=false \
             -p:RestoreAdditionalProjectSources="$GITHUB_WORKSPACE/nupkg" \
             -p:RestorePackagesPath="$RUNNER_TEMP/packages"
@@ -648,6 +704,15 @@ jobs:
           # The engine is linked into the executable, not shipped beside it.
           ls "$app"
           ! find "$app" -name 'libbiolang*' | grep .
+          nm -gU "$app/MobileCheck.iOS" | grep ' _bl_' || echo "(no bl_* symbols listed)"
+          # Native AOT compiles the app's code into the executable: no
+          # MobileCheck.iOS.dll in the bundle, as Mono has.
+          find "$app" -name 'MobileCheck.iOS.dll' > dll.txt
+          if [ "${{ matrix.aot }}" = true ]; then
+            ! grep . dll.txt || { echo "not a Native AOT build"; exit 1; }
+          else
+            grep . dll.txt
+          fi
       - name: Run it on the simulator
         run: |
           udid=$(xcrun simctl list devices available -j |
@@ -687,8 +752,8 @@ jobs:
       - name: Build the check app
         working-directory: sdk/dotnet/samples/MobileCheck/Android
         run: |
+          # The ABIs are the project's RuntimeIdentifiers.
           dotnet build -c Release \
-            -p:RuntimeIdentifiers="android-arm%3Bandroid-arm64%3Bandroid-x64" \
             -p:AndroidSdkDirectory="$ANDROID_HOME" \
             -p:RestoreAdditionalProjectSources="$GITHUB_WORKSPACE/nupkg" \
             -p:RestorePackagesPath="$RUNNER_TEMP/packages"
