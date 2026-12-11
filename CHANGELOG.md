@@ -118,6 +118,19 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the handler throws is dropped rather than ending the process.
 - **The Android libraries name themselves** (`DT_SONAME libbiolang.so`), so an app
   can link against one.
+
+- **HTTPS trusts the operating system's certificates too.** Beside the
+  Mozilla roots compiled into `bl`, connections now trust the system store, so
+  a network whose TLS-inspecting proxy has its certificate installed in the
+  system works without setup. `SSL_CERT_FILE` (a PEM bundle) and
+  `SSL_CERT_DIR` are read in place of the system store when set. TLS is still
+  rustls; nothing links OpenSSL.
+- **A proxy is chosen by scheme.** `https://` addresses use `https_proxy`,
+  then `all_proxy`, then `http_proxy`; `http://` addresses use `http_proxy`,
+  then `all_proxy`. `all_proxy` used to win over both.
+- **The minimum Rust version for building from source is 1.90,** which the
+  locked dependencies already required.
+
 - **WASM builds are link-time optimised.** Each build target picks a Cargo
   profile:
   - **wasm-release** (fat LTO, one codegen unit): for the full browser
@@ -242,6 +255,63 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   a fresh module. In a browser, reload the page or start a new Worker. Preventing
   the trap (the WebAssembly build's recursion limit) is an engine change, not this
   one.
+
+- **`defer` runs when its block exits.** It ran at once, where it was
+  written. A deferred expression now runs as the enclosing block (a function
+  body, a loop body, a `pipeline`, a whole script) ends, however it ends:
+  normally, by `return`, `break` or an error. Several run last-in first-out.
+  An error in a deferred expression is raised if the block had succeeded; if
+  the block was already failing, its error is the one reported and the
+  cleanup failure is added to it as a hint.
+- **`a |> f(c: 5)` is exactly `f(a, c: 5)`.** A named argument after a pipe
+  was passed by position, so it went to whichever parameter came next, and a
+  `...list` spread was passed as one list. Pipes, method calls and direct
+  calls now share one way of reading arguments.
+- **`@memoize`, `@vectorize`, `@validate` and named returns apply to every
+  call.** They took effect only through a pipe or a higher-order builtin; a
+  plain `f(x)` ignored them. Likewise an `async fn` called directly now
+  returns a future for `await`, as it did through a pipe. A memoized recursive function also kept only its
+  outermost result, so `fib(25)` ran its body thousands of times.
+- **A builtin such as `map` evaluates its arguments once.** A direct call
+  evaluated every argument twice, so `map(read_csv(path), f)` read the file
+  twice.
+- **`from "lib/qc.bl" import check_quality` binds only `check_quality`.** It
+  imported every top-level name of the module first. A struct named in the
+  list keeps its constructor and methods.
+- **`impl Trait for Type { ... }` parses, and trait methods can declare `->
+  Type` and a default body.** A type implementing the trait gets the default
+  of any method its `impl` leaves out; a method with no default is still
+  required, and an `impl` of an undeclared trait is an error.
+- **Struct fields take their defaults.** `struct Q { a, b = "x" }` then
+  `Q { a: 1 }.b` failed with "no field 'b'", and `Q(1)` and `Q(a: 1)`
+  returned nil. Both forms now fill in defaults, take values by position or
+  name, and report a missing, unknown or doubled field.
+- **A negative index out of range reports the index as written**:
+  `index -5 out of bounds (len 2)`, not `index 18446744073709551613`. Lists,
+  strings, tuples and table rows all count negative indices from the end, a
+  string by characters rather than bytes, `xs[-1] = v` assigns to the last
+  item, and a range index such as `xs[-3..len(xs)]` counts from the end too.
+- **`break`, `continue` and `return` in the wrong place say so.** A top-level
+  `break` reported `Break: break` and a top-level `return 5` an empty
+  `Return:`. They are now `SyntaxError: 'break' outside a loop` and
+  `'return' outside a function` (use `exit()` to stop a script early). A
+  `break` inside a function no longer escapes into the caller's loop.
+- **`let and = 1` names `and`** in its "reserved word" error, where it said
+  `'&&'`; likewise `or`.
+- **`xs.where(...)` filters,** as the alias of `filter` it is registered as.
+  It crashed the interpreter.
+- **The REPL honours `--color never|always|auto` and `NO_COLOR`,** and is
+  plain when its output is piped. Its colours were fixed.
+- **`NO_PROXY` / `no_proxy` is honoured** by every request BioLang makes: a
+  comma-separated list of host names (each also covering the names under
+  it), `host:port`, IP addresses, address blocks such as `10.0.0.0/8`, or
+  `*`. Loopback addresses are always reached directly.
+- **Every request goes through the configured proxy.** `bl update`, remote
+  scripts, `bl data` and lesson downloads, and `read_csv` of a URL connected
+  directly whatever the proxy settings said.
+- **An unsupported proxy setting is reported.** A `socks5://` or `https://`
+  proxy address was silently ignored; `bl` now warns once and tries the next
+  proxy variable.
 
 - Editor completion offered nothing after any earlier `.` in a file (a full
   stop in a comment, a decimal, an earlier `x.len()`): the language server

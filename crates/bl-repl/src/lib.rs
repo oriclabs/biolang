@@ -26,17 +26,79 @@ const CONTINUATION: &str = "+   ";
 const PLOT_MODE_ENV: &str = "BIOLANG_PLOT";
 const PLOT_DIR_ENV: &str = "BIOLANG_PLOT_DIR";
 
-// ANSI color codes
-const RED: &str = "\x1b[31m";
-const GREEN: &str = "\x1b[32m";
-const YELLOW: &str = "\x1b[33m";
-const BLUE: &str = "\x1b[34m";
-const MAGENTA: &str = "\x1b[35m";
-const CYAN: &str = "\x1b[36m";
-const DIM: &str = "\x1b[2m";
-const BOLD: &str = "\x1b[1m";
-const UNDERLINE: &str = "\x1b[4m";
-const RESET: &str = "\x1b[0m";
+// ANSI colour codes. Each one writes itself only while the REPL may use
+// colour (see `color_enabled`), so `format!("{RED}...{RESET}")` comes out
+// plain under `--color never`, `NO_COLOR` or a pipe, with no change at the
+// places that draw.
+const RED: Sgr = Sgr("\x1b[31m");
+const GREEN: Sgr = Sgr("\x1b[32m");
+const YELLOW: Sgr = Sgr("\x1b[33m");
+const BLUE: Sgr = Sgr("\x1b[34m");
+const MAGENTA: Sgr = Sgr("\x1b[35m");
+const CYAN: Sgr = Sgr("\x1b[36m");
+const DIM: Sgr = Sgr("\x1b[2m");
+const BOLD: Sgr = Sgr("\x1b[1m");
+const UNDERLINE: Sgr = Sgr("\x1b[4m");
+const RESET: Sgr = Sgr("\x1b[0m");
+
+/// An SGR escape sequence that is written only when colour is on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Sgr(&'static str);
+
+impl Sgr {
+    /// The sequence, or nothing when colour is off.
+    fn as_str(self) -> &'static str {
+        if color_enabled() {
+            self.0
+        } else {
+            ""
+        }
+    }
+
+    /// The sequence whether or not colour is on, for removing it from text.
+    fn code(self) -> &'static str {
+        self.0
+    }
+}
+
+impl std::fmt::Display for Sgr {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+/// Whether the REPL colours what it draws: 0 until decided, then 1 (on) or
+/// 2 (off). Decided once, on first use, since the inputs (the `--color`
+/// option, `NO_COLOR`, `FORCE_COLOR`, whether stdout is a terminal) do not
+/// change during a session, and a table asks for every cell it colours.
+static REPL_COLOR: AtomicU8 = AtomicU8::new(0);
+
+/// May the REPL colour its output? The same rule as the rest of `bl`
+/// (`bl_core::term`): `--color always` or `never` decides; under `auto`,
+/// colour is on only when stdout is a terminal and `NO_COLOR` is unset or
+/// empty, unless `FORCE_COLOR` is set.
+pub fn color_enabled() -> bool {
+    match REPL_COLOR.load(Ordering::Relaxed) {
+        1 => true,
+        2 => false,
+        _ => {
+            let on = bl_core::term::stdout_color();
+            set_color_enabled(on);
+            on
+        }
+    }
+}
+
+/// Whether `--color always` was given.
+fn color_forced() -> bool {
+    bl_core::term::color_choice() == bl_core::term::ColorChoice::Always
+}
+
+/// Settle whether the REPL colours its output, overriding the decision
+/// `color_enabled` would make. For front ends that know better, and tests.
+pub fn set_color_enabled(on: bool) {
+    REPL_COLOR.store(if on { 1 } else { 2 }, Ordering::Relaxed);
+}
 
 const REPL_COMMANDS: &[&str] = &[
     ":builtins",
@@ -5958,7 +6020,7 @@ fn strip_cli_style(text: String, keep_style: bool) -> String {
         RED, GREEN, YELLOW, BLUE, MAGENTA, CYAN, DIM, BOLD, UNDERLINE, RESET,
     ]
     .into_iter()
-    .fold(text, |plain, code| plain.replace(code, ""))
+    .fold(text, |plain, code| plain.replace(code.code(), ""))
 }
 
 /// What the CLI writes for one plot, split by stream.
@@ -6065,8 +6127,9 @@ fn render_cli_plot(
         PlotDisplayMode::Auto => unreachable!("auto mode was resolved above"),
     };
     PlotRender {
-        stdout: strip_cli_style(out, stdout_is_terminal),
-        stderr: strip_cli_style(err, stderr_is_terminal),
+        // `--color always` keeps the styling on a pipe too.
+        stdout: strip_cli_style(out, stdout_is_terminal || color_forced()),
+        stderr: strip_cli_style(err, stderr_is_terminal || color_forced()),
     }
 }
 
@@ -6503,11 +6566,11 @@ fn colorize_cell(val: &Value, text: &str) -> String {
 
 /// Colorize individual DNA/RNA bases: A=green, T/U=red, G=yellow, C=blue, N=dim.
 fn colorize_bases(seq: &str, is_rna: bool) -> String {
-    const A_COLOR: &str = "\x1b[32m"; // green
-    const T_COLOR: &str = "\x1b[31m"; // red
-    const G_COLOR: &str = "\x1b[33m"; // yellow
-    const C_COLOR: &str = "\x1b[34m"; // blue
-                                      // Truncate long sequences for display
+    const A_COLOR: Sgr = Sgr("\x1b[32m"); // green
+    const T_COLOR: Sgr = Sgr("\x1b[31m"); // red
+    const G_COLOR: Sgr = Sgr("\x1b[33m"); // yellow
+    const C_COLOR: Sgr = Sgr("\x1b[34m"); // blue
+                                          // Truncate long sequences for display
     let max_display = 80;
     let truncated = seq.len() > max_display;
     let display_seq = if truncated { &seq[..max_display] } else { seq };
@@ -6516,34 +6579,34 @@ fn colorize_bases(seq: &str, is_rna: bool) -> String {
     for ch in display_seq.chars() {
         match ch.to_ascii_uppercase() {
             'A' => {
-                out.push_str(A_COLOR);
+                out.push_str(A_COLOR.as_str());
                 out.push(ch);
-                out.push_str(RESET);
+                out.push_str(RESET.as_str());
             }
             'T' if !is_rna => {
-                out.push_str(T_COLOR);
+                out.push_str(T_COLOR.as_str());
                 out.push(ch);
-                out.push_str(RESET);
+                out.push_str(RESET.as_str());
             }
             'U' if is_rna => {
-                out.push_str(T_COLOR);
+                out.push_str(T_COLOR.as_str());
                 out.push(ch);
-                out.push_str(RESET);
+                out.push_str(RESET.as_str());
             }
             'G' => {
-                out.push_str(G_COLOR);
+                out.push_str(G_COLOR.as_str());
                 out.push(ch);
-                out.push_str(RESET);
+                out.push_str(RESET.as_str());
             }
             'C' => {
-                out.push_str(C_COLOR);
+                out.push_str(C_COLOR.as_str());
                 out.push(ch);
-                out.push_str(RESET);
+                out.push_str(RESET.as_str());
             }
             _ => {
-                out.push_str(DIM);
+                out.push_str(DIM.as_str());
                 out.push(ch);
-                out.push_str(RESET);
+                out.push_str(RESET.as_str());
             }
         }
     }
@@ -6557,11 +6620,11 @@ fn colorize_bases(seq: &str, is_rna: bool) -> String {
 /// Hydrophobic (AILMFWV) = yellow, Positive charge (RHK) = red,
 /// Negative charge (DE) = blue, Polar (STNQYC) = green, Special (GP) = magenta
 fn colorize_protein(seq: &str) -> String {
-    const HYDROPHOBIC: &str = "\x1b[33m"; // yellow
-    const POS_CHARGE: &str = "\x1b[31m"; // red
-    const NEG_CHARGE: &str = "\x1b[34m"; // blue
-    const POLAR: &str = "\x1b[32m"; // green
-    const SPECIAL: &str = "\x1b[35m"; // magenta
+    const HYDROPHOBIC: Sgr = Sgr("\x1b[33m"); // yellow
+    const POS_CHARGE: Sgr = Sgr("\x1b[31m"); // red
+    const NEG_CHARGE: Sgr = Sgr("\x1b[34m"); // blue
+    const POLAR: Sgr = Sgr("\x1b[32m"); // green
+    const SPECIAL: Sgr = Sgr("\x1b[35m"); // magenta
 
     let max_display = 80;
     let truncated = seq.len() > max_display;
@@ -6577,9 +6640,9 @@ fn colorize_protein(seq: &str) -> String {
             'G' | 'P' => SPECIAL,
             _ => DIM,
         };
-        out.push_str(color);
+        out.push_str(color.as_str());
         out.push(ch);
-        out.push_str(RESET);
+        out.push_str(RESET.as_str());
     }
     if truncated {
         out.push_str(&format!("{DIM}…({} more){RESET}", seq.len() - max_display));
@@ -6611,6 +6674,20 @@ fn dirs_history_path() -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn colour_codes_are_written_only_while_colour_is_on() {
+        // The decision is process-wide; this test is the only one that turns
+        // colour on, and it turns it off again before it ends.
+        set_color_enabled(true);
+        let coloured = format!("{RED}error{RESET} {}", colorize_bases("ACGT", false));
+        set_color_enabled(false);
+        let plain = format!("{RED}error{RESET} {}", colorize_bases("ACGT", false));
+        assert!(coloured.contains('\x1b'), "{coloured:?}");
+        assert_eq!(plain, "error ACGT");
+        assert_eq!(colorize_protein("MKV"), "MKV");
+        assert_eq!(colorize_cell(&Value::Int(3), "3"), "3");
+    }
     use std::collections::HashSet;
 
     const TEST_SVG: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80" role="img" aria-label="Dose &amp; response"><rect width="120" height="80" fill="white"/><circle cx="60" cy="40" r="20" fill="black"/></svg>"#;

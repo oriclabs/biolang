@@ -106,7 +106,7 @@ fn fetch_url(url: &str) -> Result<String> {
     // Native fallback: try ureq
     #[cfg(feature = "native")]
     {
-        let resp = ureq::get(url).call().map_err(|e| {
+        let resp = crate::http::shared_agent().get(url).call().map_err(|e| {
             BioLangError::runtime(ErrorKind::IOError, format!("NCBI HTTP error: {e}"), None)
         })?;
         resp.into_string().map_err(|e| {

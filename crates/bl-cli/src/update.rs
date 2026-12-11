@@ -356,8 +356,16 @@ fn copy_tree(source: &std::path::Path, target: &std::path::Path) -> Result<(), S
     Ok(())
 }
 
+/// The agent for release checks and downloads: the proxy and certificates
+/// every other request uses (`bl_apis::net`).
+fn agent() -> &'static bl_apis::net::Agent {
+    static AGENT: std::sync::OnceLock<bl_apis::net::Agent> = std::sync::OnceLock::new();
+    AGENT.get_or_init(|| bl_apis::net::agent(|builder| builder))
+}
+
 fn download(url: &str) -> Result<Vec<u8>, String> {
-    let resp = ureq::get(url)
+    let resp = agent()
+        .get(url)
         .set("User-Agent", &format!("biolang-cli/{CURRENT_VERSION}"))
         .timeout(Duration::from_secs(120))
         .call()
@@ -386,7 +394,8 @@ fn fetch_latest_release_for_daily_check() -> Result<GitHubRelease, String> {
 }
 
 fn fetch_release_from(url: &str) -> Result<GitHubRelease, String> {
-    let resp = ureq::get(url)
+    let resp = agent()
+        .get(url)
         .set("User-Agent", &format!("biolang-cli/{CURRENT_VERSION}"))
         .set("Accept", "application/vnd.github+json")
         .timeout(Duration::from_secs(5))

@@ -582,6 +582,55 @@ fn colour_can_be_forced_and_refused() {
     );
 }
 
+/// The REPL, fed `input` on stdin, with `args` before `repl`.
+fn repl(dir: &Path, args: &[&str], envs: &[(&str, &str)], input: &str) -> Output {
+    use std::io::Write;
+    let mut command = bl(dir);
+    command
+        .env_remove("FORCE_COLOR")
+        .env_remove("NO_COLOR")
+        .args(args)
+        .arg("repl")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    for (name, value) in envs {
+        command.env(name, value);
+    }
+    let mut child = command.spawn().unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(input.as_bytes())
+        .unwrap();
+    child.wait_with_output().unwrap()
+}
+
+#[test]
+fn the_repl_follows_the_colour_option() {
+    let directory = tempfile::tempdir().unwrap();
+    // A DNA value is drawn base by base in colour, and an error in red.
+    let input = "let x = dna\"ACGT\"\nx\nno_such_name\n:quit\n";
+
+    // `auto` on a pipe: plain.
+    let piped = repl(directory.path(), &[], &[], input);
+    assert!(!has_escape(&piped), "{:?}", text(&piped));
+    assert!(text(&piped).contains("ACGT"), "{}", text(&piped));
+
+    let always = repl(directory.path(), &["--color", "always"], &[], input);
+    assert!(has_escape(&always), "{:?}", text(&always));
+
+    // `never` wins even over FORCE_COLOR.
+    let never = repl(
+        directory.path(),
+        &["--color", "never"],
+        &[("FORCE_COLOR", "1")],
+        input,
+    );
+    assert!(!has_escape(&never), "{:?}", text(&never));
+}
+
 #[test]
 fn a_printed_table_is_styled_only_when_colour_is_on() {
     let directory = tempfile::tempdir().unwrap();

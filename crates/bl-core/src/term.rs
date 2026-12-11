@@ -50,7 +50,13 @@ pub fn decide(choice: ColorChoice, is_terminal: bool, no_color: bool, force_colo
 }
 
 fn env_set(name: &str) -> bool {
-    std::env::var_os(name).is_some_and(|value| !value.is_empty())
+    counts_as_set(std::env::var_os(name))
+}
+
+/// Whether an environment variable's value turns its convention on. As
+/// no-color.org specifies for `NO_COLOR`, any value but an empty one does.
+fn counts_as_set(value: Option<std::ffi::OsString>) -> bool {
+    value.is_some_and(|value| !value.is_empty())
 }
 
 fn color_for(is_terminal: bool) -> bool {
@@ -220,6 +226,14 @@ mod tests {
         assert!(decide(ColorChoice::Auto, true, false, false));
         assert!(!decide(ColorChoice::Auto, false, false, false));
         assert!(!decide(ColorChoice::Auto, true, true, false));
+    }
+
+    #[test]
+    fn no_color_counts_with_any_value_but_an_empty_one() {
+        assert!(counts_as_set(Some("1".into())));
+        assert!(counts_as_set(Some("false".into())));
+        assert!(!counts_as_set(Some("".into())));
+        assert!(!counts_as_set(None));
     }
 
     #[test]

@@ -327,7 +327,9 @@ fn read_csv_from_url(url: &str, sep: &str, has_header: bool) -> Result<Value> {
     // Native fallback: try ureq if available
     #[cfg(feature = "native")]
     {
-        let resp = ureq::get(url).call().map_err(|e| {
+        // The shared agent: proxy, certificates and the redirect policy, as
+        // every other request a script makes.
+        let resp = crate::http::shared_agent().get(url).call().map_err(|e| {
             BioLangError::runtime(
                 ErrorKind::IOError,
                 format!("read_csv: HTTP error for '{url}': {e}"),
