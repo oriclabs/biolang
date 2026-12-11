@@ -534,12 +534,17 @@ jobs:
         run: |
           r=sdk/dotnet/BioLang/runtimes
           # A missing library fails the job rather than packing without it.
-          for entry in linux-x64:linux-x64:libbiolang.so linux-arm64:linux-arm64:libbiolang.so \
-                       macos-x64:osx-x64:libbiolang.dylib macos-arm64:osx-arm64:libbiolang.dylib \
-                       windows-x64:win-x64:biolang.dll; do
-            IFS=: read -r name rid file <<< "$entry"
+          # On Windows the library is packed as biolang_native.dll: file names
+          # there ignore case, and a build for a runtime identifier (dotnet
+          # publish -r win-x64, a MAUI or WinUI app) copies the native library
+          # next to the managed BioLang.dll, which a biolang.dll would replace.
+          # Native.cs looks for biolang_native first on Windows.
+          for entry in linux-x64:linux-x64:libbiolang.so:libbiolang.so linux-arm64:linux-arm64:libbiolang.so:libbiolang.so \
+                       macos-x64:osx-x64:libbiolang.dylib:libbiolang.dylib macos-arm64:osx-arm64:libbiolang.dylib:libbiolang.dylib \
+                       windows-x64:win-x64:biolang.dll:biolang_native.dll; do
+            IFS=: read -r name rid file packed <<< "$entry"
             mkdir -p "$r/$rid/native"
-            cp "c/biolang-c-$name/lib/$file" "$r/$rid/native/"
+            cp "c/biolang-c-$name/lib/$file" "$r/$rid/native/$packed"
           done
           # Android (MAUI and .NET for Android): the same libbiolang.so the
           # Flutter package uses, one per ABI. .NET for Android puts
@@ -561,9 +566,12 @@ jobs:
           unzip -l nupkg/BioLang.*.nupkg | tee contents.txt
           for f in buildTransitive/BioLang.targets build/BioLang.targets \
                    native/ios/BioLang.xcframework/Info.plist \
-                   runtimes/android-arm64/native/libbiolang.so runtimes/linux-x64/native/libbiolang.so; do
+                   runtimes/android-arm64/native/libbiolang.so runtimes/linux-x64/native/libbiolang.so \
+                   runtimes/win-x64/native/biolang_native.dll; do
             grep -q " $f\$" contents.txt || { echo "missing $f"; exit 1; }
           done
+          # No native library whose name differs from BioLang.dll only in case.
+          if grep -Eiq ' runtimes/[^ ]*/biolang\.dll$' contents.txt; then echo "a native biolang.dll is packed"; exit 1; fi
           test "$(grep -c 'native/ios/BioLang.xcframework/.*/libbiolang.a$' contents.txt)" -eq 2
           ls -la nupkg
       - name: Use it from a new console app
@@ -682,6 +690,35 @@ jobs:
           for abi in arm64-v8a armeabi-v7a x86_64; do
             grep -q "lib/$abi/libbiolang.so" libs.txt || { echo "no lib/$abi/libbiolang.so"; exit 1; }
           done
+
+  # The NuGet package on Windows, in a build for a runtime identifier, as
+  # every MAUI and WinUI app is: that copies the native library into the
+  # folder holding BioLang.dll, where a native biolang.dll would replace it
+  # (Windows file names ignore case). The package's is biolang_native.dll.
+  dotnet-windows:
+    name: NuGet package on Windows (win-x64 build and publish)
+    needs: [nuget]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - uses: actions/download-artifact@v4
+        with:
+          name: nuget
+          path: nupkg
+      - name: dotnet run, with and without -r win-x64, and a published exe
+        shell: bash
+        run: |
+          dotnet new console -o "$RUNNER_TEMP/app"
+          cd "$RUNNER_TEMP/app"
+          dotnet add package BioLang --source "$GITHUB_WORKSPACE/nupkg"
+          echo 'Console.WriteLine(BioLang.Session.EngineVersion);' > Program.cs
+          dotnet run
+          dotnet run -r win-x64
+          dotnet publish -r win-x64 --self-contained false -o published
+          ls published
+          ./published/app.exe
 
   r-binaries:
     name: R binary package (${{ matrix.name }})
@@ -826,8 +863,8 @@ jobs:
   # on the environment, is the nuget.org account that owns the policy.
   publish-nuget:
     name: Publish to NuGet
-    # Not before the package has worked in an iOS and an Android app.
-    needs: [attach-to-release, dotnet-ios, dotnet-android]
+    # Not before the package has worked in an iOS and an Android app, and on Windows.
+    needs: [attach-to-release, dotnet-ios, dotnet-android, dotnet-windows]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     environment:

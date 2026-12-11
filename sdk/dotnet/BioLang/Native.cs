@@ -11,6 +11,15 @@ internal static partial class Native
 {
     private const string Library = "biolang";
 
+    /// <summary>
+    /// The library's file name on Windows in the NuGet package
+    /// (runtimes/win-*/native/biolang_native.dll). Windows file names ignore
+    /// case, so a native biolang.dll would replace the managed BioLang.dll
+    /// wherever a build copies both into one folder, as a build for a runtime
+    /// identifier (<c>dotnet publish -r win-x64</c>, a MAUI or WinUI app) does.
+    /// </summary>
+    private const string WindowsLibrary = "biolang_native";
+
     static Native()
     {
         // On iOS the engine is a static library linked into the app itself
@@ -19,8 +28,34 @@ internal static partial class Native
         // IsIOS too, but the package carries nothing for it.
         if (OperatingSystem.IsIOS() && !OperatingSystem.IsMacCatalyst())
         {
-            NativeLibrary.SetDllImportResolver(typeof(Native).Assembly, (name, _, _) =>
+            SetResolver((name, _, _) =>
                 name == Library ? NativeLibrary.GetMainProgramHandle() : IntPtr.Zero);
+        }
+        // On Windows the package's library is biolang_native.dll. Without it
+        // (a C library build named biolang.dll, say), .NET looks for
+        // "biolang" as usual.
+        else if (OperatingSystem.IsWindows())
+        {
+            SetResolver((name, assembly, searchPath) =>
+                name == Library && NativeLibrary.TryLoad(WindowsLibrary, assembly, searchPath, out var handle)
+                    ? handle
+                    : IntPtr.Zero);
+        }
+    }
+
+    /// <summary>
+    /// Sets how "biolang" is found, unless the program has already set a
+    /// resolver for this assembly (to load a library at a path of its own
+    /// choosing); then the program's resolver decides.
+    /// </summary>
+    private static void SetResolver(DllImportResolver resolver)
+    {
+        try
+        {
+            NativeLibrary.SetDllImportResolver(typeof(Native).Assembly, resolver);
+        }
+        catch (InvalidOperationException)
+        {
         }
     }
 

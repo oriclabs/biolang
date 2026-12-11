@@ -88,4 +88,13 @@ package BioLang` is enough, with Mono (the default) or Native AOT. Building
 for iOS needs a Mac, as any iOS build does. Android apps get `libbiolang.so`
 for their ABIs from `runtimes/android-*/native`, as usual.
 
+On Windows the package's native library is `runtimes/win-x64/native/biolang_native.dll`,
+not `biolang.dll`: Windows file names ignore case, and a build for a runtime
+identifier (`dotnet publish -r win-x64`, any MAUI or WinUI app) puts the
+native library in the same folder as the managed `BioLang.dll`. The SDK
+looks for `biolang_native` first on Windows, then `biolang`. To load a
+library from a path of your own (a build of the C interface, say), set a
+resolver before the first `Session`:
+`NativeLibrary.SetDllImportResolver(typeof(Session).Assembly, (name, _, _) => name == "biolang" ? NativeLibrary.Load(path) : IntPtr.Zero)`.
+
 **Only run scripts you trust.** A BioLang script can read and write files and use the network, as `bl run` can, and there is not yet a way to switch that off for one session. More in [the C interface's notes](https://github.com/oriclabs/biolang/blob/main/crates/bl-ffi/README.md#versions).
