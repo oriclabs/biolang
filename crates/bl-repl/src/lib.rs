@@ -7628,9 +7628,9 @@ mod tests {
             .expect("add_chr metadata");
         assert_eq!(add_chr.arity.minimum, 1);
         assert_eq!(add_chr.arity.maximum, Some(1));
-        assert_eq!(add_chr.signature, "add_chr(chrom) → Str");
-        assert_eq!(add_chr.parameters, vec!["chrom".to_string()]);
-        assert_eq!(add_chr.return_type.as_deref(), Some("Str"));
+        assert_eq!(add_chr.signature, "add_chr(name) → Str|Interval|Table");
+        assert_eq!(add_chr.parameters, vec!["name".to_string()]);
+        assert_eq!(add_chr.return_type.as_deref(), Some("Str|Interval|Table"));
     }
 
     #[test]
