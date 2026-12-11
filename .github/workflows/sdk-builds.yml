@@ -4,9 +4,9 @@ name: SDK builds
 # a user would to check it. Run by hand (Actions > SDK builds > Run
 # workflow) the files are workflow artifacts only. On a v* tag they are
 # also attached to that tag's GitHub release, the Go module gets its
-# sdk/go/v* tag, and the Python and .NET packages go to PyPI and NuGet once
-# a maintainer approves the `pypi` and `nuget` environments. Nothing else is
-# uploaded to a registry yet.
+# sdk/go/v* tag, the R source package replaces oriclabs/biolang-r (which
+# R-universe builds), and the Python and .NET packages go to PyPI and NuGet
+# once a maintainer approves the `pypi` and `nuget` environments.
 
 on:
   workflow_dispatch:
@@ -476,3 +476,45 @@ jobs:
           else
             gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA"
           fi
+
+  # On a v* tag: the release's R source package replaces the contents of
+  # oriclabs/biolang-r, which https://oriclabs.r-universe.dev builds into
+  # binaries for Windows, macOS and Linux. The `r-universe` environment
+  # holds a deploy key that can write to that repository only.
+  publish-r-universe:
+    name: Update the R-universe package repository
+    needs: [attach-to-release]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    environment: r-universe
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: r-source-package
+          path: rsrc
+      - name: Push it to oriclabs/biolang-r
+        env:
+          DEPLOY_KEY: ${{ secrets.R_UNIVERSE_DEPLOY_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/biolang_r
+          chmod 600 ~/.ssh/biolang_r
+          ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts 2> /dev/null
+          export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/biolang_r -o IdentitiesOnly=yes"
+          git clone -q --depth 1 git@github.com:oriclabs/biolang-r.git repo
+          tar -xzf rsrc/biolang_*.tar.gz
+          # Everything but the repository's own README is the new package.
+          cp repo/README.md README.keep
+          find repo -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -r biolang/. repo/
+          cp README.keep repo/README.md
+          printf '^README\\.md$\n' > repo/.Rbuildignore
+          cd repo
+          git add -A
+          if git diff --cached --quiet; then
+            echo "biolang-r already holds this package"
+            exit 0
+          fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "biolang ${GITHUB_REF_NAME#v}, generated from oriclabs/biolang ${GITHUB_SHA::8}"
+          git push -q origin HEAD:main
