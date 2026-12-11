@@ -1,5 +1,6 @@
 import {
   BioLang,
+  BioLangError,
   type BioSequenceValue,
   type BioValueHandle as BioHandleType,
   BioValueHandle,
@@ -56,3 +57,13 @@ async function execute(): Promise<RunResult> {
 const source = program(return_(mean(ref("values"))));
 void source;
 void execute;
+
+function errorKind(error: unknown): string | null {
+  if (error instanceof BioLangError) {
+    const hint: string | null = error.hint;
+    void hint;
+    return error.kind ?? error.message;
+  }
+  return null;
+}
+void errorKind;

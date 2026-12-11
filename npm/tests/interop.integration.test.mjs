@@ -4,6 +4,7 @@ import * as bio from "../dsl.js";
 
 import {
   BioLang,
+  BioLangError,
   BioKmerValue,
   BioMatrixValue,
   BioQualityValue,
@@ -283,4 +284,41 @@ test("exit and die stop a WASM run without trapping or poisoning disposal", asyn
     assert.doesNotThrow(() => bl.dispose());
     await Promise.resolve();
   }
+});
+
+test("an engine error is a BioLangError, as in the other SDKs", async (context) => {
+  const bl = await BioLang.create({ network: false });
+  context.after(() => bl.dispose());
+
+  const isEngineError = (message) => (error) => {
+    assert.ok(error instanceof BioLangError);
+    assert.ok(error instanceof Error);
+    assert.equal(error.name, "BioLangError");
+    assert.equal(error.message, message);
+    // The WebAssembly module passes on only the message.
+    assert.equal(error.kind, null);
+    assert.equal(error.hint, null);
+    assert.equal(String(error), `BioLangError: ${message}`);
+    return true;
+  };
+  assert.throws(() => bl.evalValue("1 / 0"), isEngineError("division by zero"));
+  assert.throws(
+    () => bl.callValue("len", [42]),
+    isEngineError("len() not supported for Int"),
+  );
+  assert.throws(
+    () => bl.gcContent(42),
+    isEngineError("gc_content() requires DNA or RNA, got Int"),
+  );
+  assert.throws(() => bl.getValue("missing"), BioLangError);
+  assert.throws(() => bl.define("broken", bio.raw("1 / 0")), BioLangError);
+  // run() still returns the error rather than throwing it.
+  assert.equal(bl.run("1 / 0").error, "division by zero");
+  // Mistakes on the JavaScript side stay JavaScript errors.
+  assert.throws(() => bl.callValue("len", "not a list"), TypeError);
+
+  const described = new BioLangError("TypeError", "bad", "pass a DNA");
+  assert.equal(described.kind, "TypeError");
+  assert.equal(described.hint, "pass a DNA");
+  assert.equal(String(described), "TypeError: bad");
 });
