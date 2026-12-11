@@ -1645,6 +1645,28 @@ fn run_file(
 ///
 /// Exits non-zero when `--check` finds work to do, so it drops straight into a
 /// CI step or a pre-commit hook.
+/// The parse errors in `source`, shown against it; `None` when it parses.
+/// The formatter works on text and would re-indent a file that does not
+/// parse, so `bl fmt` checks first and leaves such a file alone.
+fn parse_errors(source: &str) -> Option<String> {
+    let tokens = match bl_lexer::Lexer::new(source).tokenize() {
+        Ok(tokens) => tokens,
+        Err(error) => return Some(error.format_with_source(source)),
+    };
+    match bl_parser::Parser::new(tokens).parse() {
+        Err(error) => Some(error.format_with_source(source)),
+        Ok(parsed) if parsed.has_errors() => Some(
+            parsed
+                .errors
+                .iter()
+                .map(|error| error.format_with_source(source))
+                .collect::<Vec<_>>()
+                .join("\n"),
+        ),
+        Ok(_) => None,
+    }
+}
+
 fn format_files(files: &[String], check: bool, to_stdout: bool, indent: usize) {
     let options = bl_fmt::FormatOptions {
         indent_width: indent.clamp(1, 16),
@@ -1661,6 +1683,11 @@ fn format_files(files: &[String], check: bool, to_stdout: bool, indent: usize) {
                 failures += 1;
                 continue;
             }
+            if let Some(errors) = parse_errors(&source) {
+                eprintln!("<stdin>:\n{}", term::style_error(&errors));
+                failures += 1;
+                continue;
+            }
             print!("{}", bl_fmt::format_source(&source, options));
             continue;
         }
@@ -1673,6 +1700,14 @@ fn format_files(files: &[String], check: bool, to_stdout: bool, indent: usize) {
                 continue;
             }
         };
+        if let Some(errors) = parse_errors(&source) {
+            eprintln!(
+                "{path}: not formatted, it does not parse:\n{}",
+                term::style_error(&errors)
+            );
+            failures += 1;
+            continue;
+        }
         let formatted = bl_fmt::format_source(&source, options);
         if to_stdout {
             print!("{formatted}");

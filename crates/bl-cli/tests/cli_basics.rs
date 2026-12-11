@@ -672,3 +672,40 @@ fn an_error_inside_an_f_string_points_at_its_own_line() {
     assert!(all.contains("at line 3, column 19"), "{all}");
     assert!(all.contains("| println(f\"value: {s.message}\")"), "{all}");
 }
+
+#[test]
+fn fmt_refuses_a_file_that_does_not_parse_and_leaves_it_alone() {
+    let directory = tempfile::tempdir().unwrap();
+    let broken = "let x = (\nfn f( {\n";
+    fs::write(directory.path().join("bad.bl"), broken).unwrap();
+    for args in [
+        vec!["fmt", "--stdout", "bad.bl"],
+        vec!["fmt", "--check", "bad.bl"],
+        vec!["fmt", "bad.bl"],
+    ] {
+        let output = bl(directory.path()).args(&args).output().unwrap();
+        let shown = text(&output);
+        assert!(!output.status.success(), "{args:?}: {shown}");
+        assert!(shown.contains("bad.bl"), "{args:?}: {shown}");
+        assert!(
+            !String::from_utf8_lossy(&output.stdout).contains("fn f("),
+            "{args:?}: {shown}"
+        );
+    }
+    assert_eq!(
+        fs::read_to_string(directory.path().join("bad.bl")).unwrap(),
+        broken
+    );
+
+    fs::write(
+        directory.path().join("good.bl"),
+        "let x = 1\nif x > 0 {\nprintln(x)\n}\n",
+    )
+    .unwrap();
+    let output = bl(directory.path())
+        .args(["fmt", "--stdout", "good.bl"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{}", text(&output));
+    assert!(String::from_utf8_lossy(&output.stdout).contains("    println(x)"));
+}
