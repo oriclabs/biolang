@@ -296,25 +296,25 @@ test("an engine error is a BioLangError, as in the other SDKs", async (context) 
   const bl = await BioLang.create({ network: false });
   context.after(() => bl.dispose());
 
-  const isEngineError = (message) => (error) => {
+  const isEngineError = (message, kind) => (error) => {
     assert.ok(error instanceof BioLangError);
     assert.ok(error instanceof Error);
     assert.equal(error.name, "BioLangError");
     assert.equal(error.message, message);
-    // The WebAssembly module passes on only the message.
-    assert.equal(error.kind, null);
-    assert.equal(error.hint, null);
-    assert.equal(String(error), `BioLangError: ${message}`);
+    // The WebAssembly module passes on the engine's error kind too.
+    assert.equal(error.kind, kind);
+    assert.ok(error.hint === null || typeof error.hint === "string");
+    assert.equal(String(error), `${kind}: ${message}`);
     return true;
   };
-  assert.throws(() => bl.evalValue("1 / 0"), isEngineError("division by zero"));
+  assert.throws(() => bl.evalValue("1 / 0"), isEngineError("division by zero", "DivisionByZero"));
   assert.throws(
     () => bl.callValue("len", [42]),
-    isEngineError("len() not supported for Int"),
+    isEngineError("len() not supported for Int", "TypeError"),
   );
   assert.throws(
     () => bl.gcContent(42),
-    isEngineError("gc_content() requires DNA or RNA, got Int"),
+    isEngineError("gc_content() requires DNA or RNA, got Int", "TypeError"),
   );
   assert.throws(() => bl.getValue("missing"), BioLangError);
   assert.throws(() => bl.define("broken", bio.raw("1 / 0")), BioLangError);

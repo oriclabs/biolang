@@ -185,8 +185,8 @@ export declare class BioLangError extends Error {
    */
   constructor(kind: string | null, message: string, hint?: string | null, options?: { cause?: unknown });
   /**
-   * The error kind from the engine, such as "TypeError", as the other SDKs give it.
-   * Null for now: the WebAssembly module passes on only the message.
+   * The error kind from the engine, such as "TypeError" or "DivisionByZero", as
+   * the other SDKs give it; null for an error made without one.
    */
   readonly kind: string | null;
   /** The suggestion from the engine for fixing the error, or null. */

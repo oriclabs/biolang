@@ -388,8 +388,8 @@ try {
 }
 ```
 
-The WebAssembly module passes on only the message for now, so `kind` and
-`hint` are null. A JavaScript argument that cannot be passed to BioLang is a
+`error.kind` is the engine's error kind (`"TypeError"`, `"DivisionByZero"`...),
+as in the other SDKs, and `error.hint` its suggestion or null. A JavaScript argument that cannot be passed to BioLang is a
 `TypeError`.
 
 The low-level wasm-bindgen API remains available from `biolang/raw`. Its legacy

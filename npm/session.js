@@ -40,9 +40,8 @@ function trapError(trap) {
 /**
  * An error raised by BioLang code or a builtin, as the other SDKs raise one:
  * `kind` is the engine's error kind (such as "TypeError"), `message` its
- * message, and `hint` its suggestion. The WebAssembly module passes on only
- * the message for now, so `kind` and `hint` are null until it passes on more;
- * the messages do not say the kind reliably enough to read it from them.
+ * message, and `hint` its suggestion (null when it has none). The
+ * WebAssembly module throws an Error carrying `kind` and `hint`.
  */
 export class BioLangError extends Error {
   constructor(kind, message, hint = null, options = undefined) {
@@ -343,7 +342,9 @@ export class BioLangSession {
         if (this.#wasm) trappedModules.set(this.#wasm, error);
         throw trapError(error);
       }
-      if (error instanceof Error) throw error;
+      // The module throws a BioLang error as an Error carrying its kind;
+      // any other Error is JavaScript's own and passes through as it is.
+      if (error instanceof Error && !(typeof error.kind === "string" && error.kind)) throw error;
       throw engineError(error);
     }
   }
