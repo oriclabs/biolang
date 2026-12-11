@@ -8,7 +8,7 @@ let seq = dna"ATCGATCGATCGATCGATCGATCG"
 
 # Extract minimizers: minimizers(seq, k, window)
 let mins = minimizers(seq, 7, 11)
-# Returns a list of { kmer, pos } records
+# Returns a table with kmer and pos columns
 
 mins |> each(|m| println(m.pos, m.kmer))
 

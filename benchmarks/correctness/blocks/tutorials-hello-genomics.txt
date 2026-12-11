@@ -443,7 +443,7 @@ println(seq)  # ATGCCC
 seq = seq ++ dna"GGG"
 println(seq)  # ATGCCCGGG
 
-# Build a sequence in a loop
+# Build a sequence step by step
 let result = dna"ATG"
 result = result ++ dna"GCT"
 result = result ++ dna"TAA"

@@ -255,7 +255,7 @@ println("Mean Phred:", mean_phred(q))
 println("Min Phred:", min_phred(q))
 println("Error rate:", error_rate(q))
 
-# Quality-value overload: the scores up to the last one at Q20 or above
+# Trim the 3' end until a 5-base window averages Q20 or above
 let trimmed = trim_quality(q, 20)
 println("Trimmed:", trimmed)
 
@@ -276,8 +276,9 @@ print("Mean Phred:", sum(q) / len(q))
 print("Min Phred:", min(q))
 print("Error rate:", sum(10 ** (-s / 10) for s in q) / len(q))
 
-# The scores up to the last one at Q20 or above
-keep = max((i + 1 for i, s in enumerate(q) if s >= 20), default=0)
+# Trim the 3' end until a 5-base window averages Q20 or above
+w = min(5, len(q))
+keep = next((end for end in range(len(q), w - 1, -1) if sum(q[end - w:end]) / w >= 20), 0)
 trimmed = "FFFFFFFF"[:keep]
 print("Trimmed:", trimmed)
 
@@ -296,8 +297,11 @@ cat("Mean Phred:", sprintf("%.1f", mean(q)), "\n")
 cat("Min Phred:", min(q), "\n")
 cat("Error rate:", format(mean(10^(-q / 10)), digits = 17), "\n")
 
-# The scores up to the last one at Q20 or above
-keep <- max(c(0, which(q >= 20)))
+# Trim the 3' end until a 5-base window averages Q20 or above
+w <- min(5, length(q))
+ends <- rev(seq(w, length(q)))
+passing <- ends[vapply(ends, function(end) mean(q[(end - w + 1):end]) >= 20, logical(1))]
+keep <- if (length(passing)) passing[1] else 0
 trimmed <- substr("FFFFFFFF", 1, keep)
 cat("Trimmed:", trimmed, "\n")
 

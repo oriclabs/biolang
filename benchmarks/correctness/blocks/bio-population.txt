@@ -10,7 +10,7 @@ let hwe = hardy_weinberg(604, 319, 77)
 
 println(hwe.p)               # => 0.7635  (C allele frequency)
 println(hwe.q)               # => 0.2365  (T allele frequency)
-println(hwe.n)               # => 1000
+println(hwe.n)               # => 1000.0
 println(hwe.exp_aa)          # => 582.9
 println(hwe.exp_ab)          # => 361.1
 println(hwe.exp_bb)          # => 55.9 (77 observed: too many TT homozygotes)
