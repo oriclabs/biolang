@@ -173,8 +173,11 @@ class ToolResult:
     """
 
     text: str
+    """The tool's answer, usually pretty-printed JSON; what ``bl mcp`` sends as text."""
     is_error: bool = False
+    """True when the call failed: bad arguments, a BioLang error or an unknown tool."""
     images: Tuple[str, ...] = field(default=())
+    """PNG pictures, base64-encoded: a plot the code returned."""
 
     def __str__(self) -> str:
         return self.text
@@ -197,6 +200,8 @@ class Tools:
     """
 
     def __init__(self, session: Session, variables: Union[Mapping[str, Any], Iterable[str], None] = None):
+        """Use :func:`tools` instead. ``variables`` names the session variables
+        ``list_variables`` reports (a mapping sets them first)."""
         self.session = session
         """The BioLang session the tools use."""
         self.definitions: List[Dict[str, Any]] = copy.deepcopy(TOOL_DEFINITIONS)
