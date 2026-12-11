@@ -12,7 +12,7 @@
 
     <PackageId>BioLang</PackageId>
     <Version>1.9.0</Version>
-    <Authors>BioLang contributors</Authors>
+    <Authors>Raj Bandi</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://biolang.dev</PackageProjectUrl>
     <RepositoryUrl>https://github.com/oriclabs/biolang</RepositoryUrl>
