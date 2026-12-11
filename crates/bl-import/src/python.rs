@@ -1336,6 +1336,7 @@ fn convert_import(line: &str, todos: &mut usize) -> String {
         ("Bio.Seq",          "# Bio.Seq → dna(), rna(), protein() constructors are builtins", true),
         ("Bio.Entrez",       "# Entrez → ncbi_search(), ncbi_fetch(), ncbi_gene(), ncbi_pubmed() are builtins", true),
         ("Bio.pairwise2",    "# pairwise2 → align() builtin (mode=\"global\"/\"local\")", true),
+        ("Bio.AlignIO",      "# AlignIO → read_alignment(), alignments(), write_alignment() are builtins", true),
         ("Bio.Align",        "# Bio.Align → align() builtin", true),
         ("Bio.motifs",       "# motifs → pwm(), pwm_scan(), motif_find() are builtins", true),
         ("Bio.Restriction",  "# Restriction → restriction_sites() is a builtin", true),

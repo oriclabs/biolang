@@ -1,0 +1,18 @@
+CLUSTAL 2.1 multiple sequence alignment
+
+
+human      tCaGccGGccGCTGTCAtGTgTTaCNGgAACacTccNcCattNgccAcactat------g	54
+chimp      tCaGccGGccGCCGTCAGGTgTTaCNGgAtCaGTccNCcCtTCgcctcaNtaGATatTCg	60
+mouse      tCgGcAaGccTCTGTCAtGTgCTaCNGgAGagcTcANtcatGagcctcactaGATatTCg	60
+           ** **  *** * **** *** *******    ** *   *  *** ** **       *
+
+human      NCttGttagtcAGgtGcggtccNctgtcGAaGcGcCNNAGTcCgTGNGgCGacGTacttT	114
+chimp      GCtGgTtagtcAGctGGgggGcActgacNAaGcG--NNAGTcCcTGTagCgactTacaNT	118
+mouse      NCtcgTNagttACgtGTgggccgctgCcNAaGcGcCNNAGTcCcTTTGgCgaNATatGtT	120
+            **    *** *  ** **  * *** * *****  ******* *   ** *  **   *
+
+human      gATcN	119
+chimp      AAAaN	123
+mouse      AATtN	125
+            *  *
+

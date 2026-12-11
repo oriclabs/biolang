@@ -570,7 +570,7 @@ fn pairwise_distance(seq1: &str, seq2: &str, model: &str) -> Result<f64> {
 
     for i in 0..len {
         // Skip positions where either has a gap
-        if a[i] == b'-' || b[i] == b'-' {
+        if matches!(a[i], b'-' | b'.') || matches!(b[i], b'-' | b'.') {
             continue;
         }
         compared += 1;
@@ -626,7 +626,7 @@ fn builtin_conservation_scores(args: Vec<Value>) -> Result<Value> {
 
         for seq in &seq_strs {
             let b = seq.get(col).copied().unwrap_or(b'-');
-            if b != b'-' {
+            if !matches!(b, b'-' | b'.') {
                 *counts.entry(b.to_ascii_uppercase()).or_insert(0) += 1;
                 total += 1;
             }

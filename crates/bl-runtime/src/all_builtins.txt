@@ -11,7 +11,9 @@ age_standardize
 aic
 align
 aligned_read
+alignment_text
 alignment_view
+alignments
 all
 allele_freq
 allele_freq_spectrum
@@ -743,6 +745,8 @@ pairwise_ttest
 paper_score
 par_filter
 par_map
+parse_alignment
+parse_alignments
 parse_attr
 parse_blast
 parse_featurecounts
@@ -877,6 +881,7 @@ reactome_search
 read_10x
 read_10x_h5
 read_10x_sparse
+read_alignment
 read_anndata
 read_bam
 read_bed
@@ -1258,6 +1263,7 @@ windows
 winsorize
 with_provenance
 wnn_graph
+write_alignment
 write_anndata
 write_bed
 write_bedgraph

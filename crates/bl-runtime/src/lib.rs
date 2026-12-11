@@ -7,6 +7,7 @@
 
 // Always available (WASM-safe)
 pub mod aliases;
+pub mod alignment_files;
 pub mod annotation;
 pub mod atac;
 pub mod bam_wasm;

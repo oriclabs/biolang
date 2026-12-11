@@ -31,6 +31,7 @@ age_standardize
 aic
 align
 aligned_read
+alignment_text
 alignment_view
 all
 allele_freq
@@ -628,6 +629,8 @@ pad_right
 pairwise_ttest
 par_filter
 par_map
+parse_alignment
+parse_alignments
 parse_attr
 parse_blast
 parse_featurecounts

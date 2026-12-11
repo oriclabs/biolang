@@ -155,6 +155,15 @@
         {"eval": "let p = protein_properties(protein\"MVHLTPEEKSAVTALWGKV\", {ph: 4.5})\n[round(p.molecular_weight, 2), round(p.charge, 3), round(p.gravy, 4), p.extinction_reduced]", "expect": {"ok": true, "value": [2096.45, 2.008, 0.1368, 5500]}},
         {"call": "protein_properties", "args": ["MKXL"], "expect": {"ok": false, "error_kind": "TypeError", "error_contains": "'X' at position 3"}}
       ]
+    },
+    {
+      "name": "alignment files are read and written",
+      "steps": [
+        {"eval": "let a = parse_alignment(\" 3 8\\nhuman     ACGT\\nmouse     AC-T\\nyeast     TCGT\\n\\nGGCC\\nGGCA\\nGACC\\n\")\n[a.format, a.names, a.sequences, consensus(a)]", "expect": {"ok": true, "value": ["phylip", ["human", "mouse", "yeast"], ["ACGTGGCC", "AC-TGGCA", "TCGTGACC"], "ACGTGGCC"]}},
+        {"eval": "len(parse_alignments(\"# STOCKHOLM 1.0\\na AC.T\\n//\\n# STOCKHOLM 1.0\\nb ACGT\\n//\\n\"))", "expect": {"ok": true, "value": 2}},
+        {"eval": "alignment_text({names: [\"a\", \"b\"], sequences: [\"AC.T\", \"ACGT\"]}, {format: \"phylip\"})", "expect": {"ok": true, "value": " 2 4\na         AC-T\nb         ACGT\n"}},
+        {"call": "parse_alignment", "args": ["CLUSTAL W\n\na ACGT\nb ACG\n"], "expect": {"ok": false, "error_kind": "IOError", "error_contains": "line 4"}}
+      ]
     }
   ]
 }

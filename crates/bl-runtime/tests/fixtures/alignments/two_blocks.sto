@@ -1,0 +1,23 @@
+# STOCKHOLM 1.0
+#=GF ID   TwoBlocks
+#=GF DE   Sequences in two blocks, as HMMER and Infernal wrap them
+#=GF CC   first line
+#=GF CC   second line
+#=GS one/3-13 AC P00001.1
+#=GS one/3-13 DR PDB; 1abc A; 3-9;
+#=GS one/3-13 DR PDB; 2abc A; 3-9;
+#=GS two OS Homo sapiens
+
+# a comment
+one/3-13          ACDe.fGH
+#=GR one/3-13 SS  HHHH.CCC
+two               AC-EkfG-
+#=GC SS_cons      HHHH.CCC
+#=GC RF           xxxx.xxx
+
+one/3-13          KLMN
+#=GR one/3-13 SS  EEEE
+two               K--N
+#=GC SS_cons      EEEE
+#=GC RF           xxxx
+//

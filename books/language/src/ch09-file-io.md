@@ -489,6 +489,32 @@ columns empty.
 `read_hmmer()` reads the `--tblout` and `--domtblout` tables of HMMER3, a row
 for each target or each domain.
 
+## Reading and Writing Alignments
+
+`read_alignment()` reads Clustal, Stockholm and PHYLIP files and finds out
+which it has been given. The result is the record `msa()` gives, so it goes
+straight on to the builtins for alignments.
+
+```biolang
+let aln = read_alignment("globins.sto")
+println(aln.n_seqs, "sequences of", aln.length, "columns")
+println(consensus(aln))
+
+let tree = distance_matrix(aln) |> neighbor_joining()
+
+write_alignment(aln, "globins.phy")
+```
+
+A Stockholm file also has `annotations`, `sequence_annotations`,
+`residue_annotations` and `column_annotations`; a Clustal file has
+`conservation`. For a file of many alignments, such as Pfam, `alignments(path)`
+goes through them one at a time.
+
+PHYLIP files do not say whether names are ten columns wide or end at a space,
+or whether the sequences are in blocks. BioLang works it out, and if a file can
+be read in two ways it asks: `{names: "strict", layout: "sequential"}`. The same
+options choose how one is written.
+
 ## Reading CSV and TSV
 
 `read_csv()` and `read_tsv()` return tables where column headers become field names.
@@ -1448,6 +1474,7 @@ Returns `804` in BioLang, `804` in Python, `804` in Bioconductor.
 | `read_genbank(path)` | GenBank, EMBL | `[{id, seq, organism, ..., features}]` |
 | `read_blast(path)` | BLAST tables and XML | `[{qseqid, sseqid, pident, ..., evalue, bitscore}]` |
 | `read_hmmer(path)` | HMMER3 tables | `[{target, query, evalue, bitscore, ...}]` |
+| `read_alignment(path)` | Clustal, Stockholm, PHYLIP | `{names, sequences, n_seqs, length, ...}` |
 | `read_bam(path, region)` | BAM | reads overlapping the region (needs an index) |
 | `read_bigwig(path, region?)` | bigWig | `[{chrom, start, end, value}]` |
 | `index_file(path)` | BAM, FASTA, bgzipped VCF/BED/GFF | writes `.bai`, `.fai`, `.tbi` or `.csi` |
@@ -1458,6 +1485,7 @@ Returns `804` in BioLang, `804` in Python, `804` in Bioconductor.
 | `write_vcf(records, path)` | VCF | writes file |
 | `write_bed(records, path)` | BED | writes file |
 | `write_genbank(records, path)` | GenBank, EMBL | writes file |
+| `write_alignment(alignment, path)` | Clustal, Stockholm, PHYLIP | writes file |
 | `write_tsv(records, path)` | CSV | writes file |
 
 All readers accept `.gz` paths and decompress automatically. All writers

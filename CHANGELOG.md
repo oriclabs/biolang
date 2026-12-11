@@ -40,6 +40,14 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   formulas. `tm(seq)` with no options is unchanged. Differences from
   Biopython, each where it departs from the published values, are in the
   builtin's help.
+- **Alignment files.** `read_alignment(path)` reads Clustal, Stockholm and
+  PHYLIP (strict or relaxed names, interleaved or sequential) and tells which
+  it is. The result is the record `msa()` gives, with Stockholm's annotations
+  and Clustal's conservation line beside it. `alignments(path)` streams a file
+  of many, such as Pfam, and `parse_alignment(text)` takes text.
+  `write_alignment(alignment, path)` and `alignment_text(alignment)` write all
+  three. `consensus` and `alignment_view` take such a record, and
+  `distance_matrix` and `conservation_scores` count Stockholm's `.` as a gap.
 
 #### For 1.9
 

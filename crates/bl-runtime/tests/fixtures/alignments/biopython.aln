@@ -1,0 +1,35 @@
+CLUSTAL X (1.81) multiple sequence alignment
+
+
+sp|P1|ONE                           YRYKWWRCYDRTYDKSEMVDLMAHMQTMNSFPDRSQPHLKYKWPMMMSFH
+two                                 NFYKTWRCYDRMYKISEMVDLFCHMSELNSQVDRSQPHLKFKDPMMMSFS
+Three_of_them                       EFYLWWICYDRHNCKSMHVDLFAHMQTENSQVDRWQC------PMFMSFS
+4                                   -------CYDRMYKKSTMVDLFIHMQTLNSQVDRSQPYSKFKWPMMMSFS
+
+sp|P1|ONE                           NGETITMLPPNPGIQGWCVEGFPWVCTWHWLALFGWDSAYHSKVVLCFIM
+two                                 KRETIYELPPNPGQQGWDVAGFPCVLTAHWLALFGWDHLFHWKHVVCFIH
+Three_of_them                       KIETIYERPPNPGQQYWCVAGDPCVLTMHLLALFGPRWHFHSKHTVCFIM
+4                                   KGEGIGLLPPNHYQQGPCVNGFPCVLTWHWLALFGWDRFFLSKHVVKFIM
+
+sp|P1|ONE                           IVIPKVWRTVLCNPYR------QGSILIQFSPLGTEIMHLGSF
+two                                 IVIPKDWNTVLCNWKKWEQMPQFFSILMQFSPLGTEIVHNGSF
+Three_of_them                       IVISVVWRTVLCNPYRWNQMPLQGSILMQVSPLGTERMTNGGF
+4                                   ILIVMVWRTVTEWPYRWMQMPQQMSLLGQFSPLYTEIMHNGSQ
+
+
+CLUSTAL X (1.81) multiple sequence alignment
+
+
+human                               tCaGccGGccGCTGTCAtGTgTTaCNGgAACacTccNcCattNgccAcac
+chimp                               tCaGccGGccGCCGTCAGGTgTTaCNGgAtCaGTccNCcCtTCgcctcaN
+mouse                               tCgGcAaGccTCTGTCAtGTgCTaCNGgAGagcTcANtcatGagcctcac
+
+human                               tat------gNCttGttagtcAGgtGcggtccNctgtcGAaGcGcCNNAG
+chimp                               taGATatTCgGCtGgTtagtcAGctGGgggGcActgacNAaGcG--NNAG
+mouse                               taGATatTCgNCtcgTNagttACgtGTgggccgctgCcNAaGcGcCNNAG
+
+human                               TcCgTGNGgCGacGTacttTgATcN
+chimp                               TcCcTGTagCgactTacaNTAAAaN
+mouse                               TcCcTTTGgCgaNATatGtTAATtN
+
+
