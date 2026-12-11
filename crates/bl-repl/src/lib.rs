@@ -1910,38 +1910,64 @@ fn fallback_signature(name: &str, arity: &BuiltinArityMetadata) -> String {
     format!("{name}({parameters})")
 }
 
+/// The parameters between a signature's outer parentheses, split at
+/// top-level commas so an options record such as `{sep, header}?` stays one
+/// parameter, and the return type after the arrow that follows them.
 fn signature_parts(signature: &str) -> (Vec<String>, Option<String>) {
-    let parameters = signature
-        .find('(')
-        .and_then(|open| {
-            let mut depth = 0usize;
-            signature[open + 1..]
-                .char_indices()
-                .find_map(|(index, character)| match character {
-                    '(' | '[' | '{' | '<' => {
-                        depth += 1;
-                        None
-                    }
-                    ')' if depth == 0 => Some(&signature[open + 1..open + 1 + index]),
-                    ')' | ']' | '}' | '>' => {
-                        depth = depth.saturating_sub(1);
-                        None
-                    }
-                    _ => None,
-                })
-        })
-        .filter(|parameters| !parameters.trim().is_empty())
-        .map(|parameters| {
-            parameters
-                .split(',')
-                .map(|parameter| parameter.trim().to_string())
-                .collect()
-        })
-        .unwrap_or_default();
-    let return_type = signature
-        .split_once("->")
-        .or_else(|| signature.split_once('→'))
-        .map(|(_, value)| value.trim().to_string())
+    let mut parameters = Vec::new();
+    let mut rest = signature;
+    if let Some(open) = signature.find('(') {
+        let mut depth = 0usize;
+        let mut quote = None;
+        let mut current = String::new();
+        let mut close = None;
+        for (index, character) in signature[open + 1..].char_indices() {
+            if let Some(q) = quote {
+                current.push(character);
+                if character == q {
+                    quote = None;
+                }
+                continue;
+            }
+            match character {
+                '"' | '\'' => {
+                    quote = Some(character);
+                    current.push(character);
+                }
+                '(' | '[' | '{' => {
+                    depth += 1;
+                    current.push(character);
+                }
+                ')' if depth == 0 => {
+                    close = Some(open + 1 + index);
+                    break;
+                }
+                ')' | ']' | '}' => {
+                    depth = depth.saturating_sub(1);
+                    current.push(character);
+                }
+                ',' if depth == 0 => {
+                    parameters.push(current.trim().to_string());
+                    current.clear();
+                }
+                _ => current.push(character),
+            }
+        }
+        if !current.trim().is_empty() {
+            parameters.push(current.trim().to_string());
+        }
+        if let Some(close) = close {
+            rest = &signature[close + 1..];
+        }
+    }
+    let arrow = match (rest.find("->"), rest.find('→')) {
+        (Some(ascii), Some(unicode)) if ascii < unicode => Some((ascii, 2)),
+        (_, Some(unicode)) => Some((unicode, '→'.len_utf8())),
+        (Some(ascii), None) => Some((ascii, 2)),
+        (None, None) => None,
+    };
+    let return_type = arrow
+        .map(|(at, width)| rest[at + width..].trim().to_string())
         .filter(|value| !value.is_empty());
     (parameters, return_type)
 }
@@ -2270,7 +2296,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     // Where BioLang deliberately differs from R's default, the summary says so:
     // a reader comparing the two would otherwise conclude BioLang is wrong.
     ("ttest", "Two-sample t test. Welch's test by default, as in R; pass {variance: \"pooled\"} for the Student test. Returns method, interval, and effect size."),
-    ("wilcoxon", "Independent-group Mann-Whitney rank-sum test. Default: normal approximation without continuity correction; options select method: \"exact\" or continuity: true."),
+    ("wilcoxon", "Runs a Mann-Whitney rank-sum test of two groups: exact when both have under 50 values and no ties, else normal approximation with continuity correction; `method` overrides. Returns U and rank-biserial r."),
     ("wilcoxon_paired", "Paired Wilcoxon signed-rank test on a-b differences. Default: tie-corrected normal approximation; options select method: \"exact\" or continuity: true."),
     ("qt", "qt(p, df): Student's t quantile. qt(0.975, n - 1) is the multiplier for a 95% interval for a mean."),
     ("pt", "pt(t, df): probability that a Student's t variable with df degrees of freedom is at most t."),
@@ -2340,7 +2366,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("fit_distribution", "fit_distribution(x, name): maximum-likelihood fit of normal, lognormal, exponential, gamma, weibull or poisson, with log-likelihood, AIC and BIC for comparing candidates."),
     ("lda", "lda(points, labels, priors?): linear discriminant analysis. Returns class means, the pooled covariance, and the predicted class and posterior probabilities of each row."),
     ("lda_predict", "lda_predict(model, points): classify new rows with a model from lda(); returns predicted classes and posterior probabilities."),
-    ("fisher_exact", "Two-sided Fisher exact test on a 2x2 table. Reports the sample cross-product odds ratio and a labelled Wald log-odds interval; R reports a conditional estimate."),
+    ("fisher_exact", "Runs a two-sided Fisher exact test on the 2x2 table [[a, b], [c, d]], returning the p-value, the sample odds ratio with a Wald interval, and R's conditional odds ratio with its exact interval."),
     ("anova", "One-way analysis of means. One argument preserves classical equal-variance ANOVA; pass {variance: \"welch\"} for unequal variances. Returns method, effect sizes, and sums of squares."),
     ("kruskal_wallis", "Independent-group Kruskal-Wallis rank-sum test with tie correction and epsilon-squared effect size."),
     ("tukey_hsd", "Tukey-Kramer all-pairs comparison using the studentized-range distribution and simultaneous family-wise confidence intervals."),
@@ -2503,6 +2529,79 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("read_excel", "Read a sheet of an .xlsx, .xls, .xlsb or .ods workbook. options: sheet (name, or position from 1), skip (rows above the header) and header (false when there is none). Dates come as ISO text; empty cells and Excel errors are nil."),
     ("excel_sheets", "The names of a workbook's sheets, in order."),
     ("write_excel", "Write an .xlsx workbook: one Table as one sheet, or a record of Tables as one sheet each, in the order written, named by their keys. The header row is bold and stays in view when scrolling, and columns are sized to fit. options: sheet (the name for a single Table, default Sheet1). Returns the path."),
+    // Bio
+    ("error_rate", "Returns the mean per-base error probability, 10^(-Q/10) averaged over bases, of a Quality value or a Phred+33 quality string."),
+    ("max_phred", "Returns the highest Phred score in a Quality value or a Phred+33 quality string."),
+    ("min_phred", "Returns the lowest Phred score in a Quality value or a Phred+33 quality string."),
+    ("substitution_score", "Returns the score for residues a and b (case-insensitive) from a substitution matrix made by score_matrix, such as score_matrix(\"blosum62\")."),
+    // List
+    ("binary_search", "Returns the 0-based index of a number in an ascending numeric list by binary search, or -1 when it is absent; an unsorted list gives a meaningless answer."),
+    ("permutations", "Returns every ordering of a list as a list of lists (n! results); lists of more than 10 items are refused."),
+    ("swap", "Returns a copy of the list with the items at 0-based positions i and j exchanged; an out-of-range index is an error."),
+    // Math
+    ("acos", "Returns the arc cosine of x in radians (NaN when x is outside -1 to 1)."),
+    ("asin", "Returns the arc sine of x in radians (NaN when x is outside -1 to 1)."),
+    ("atan", "Returns the arc tangent of x in radians, between -pi/2 and pi/2."),
+    ("atan2", "Returns the angle in radians (-pi to pi) of the point (x, y), taking the quadrant from the signs of both arguments."),
+    ("ceil", "Returns the smallest Int greater than or equal to x."),
+    ("clamp", "Returns value limited to the range min to max, always as a Float."),
+    ("cos", "Returns the cosine of an angle given in radians."),
+    ("euler", "Returns Euler's number e (2.718281828...)."),
+    ("exp", "Returns e raised to the power x."),
+    ("floor", "Returns the largest Int less than or equal to x."),
+    ("is_finite", "Returns true when a number is neither infinite nor NaN (always true for an Int)."),
+    ("is_nan", "Returns true when a Float is NaN (always false for an Int)."),
+    ("log", "Returns the natural logarithm of x (-inf at 0, NaN for negative x)."),
+    ("log10", "Returns the base-10 logarithm of x (-inf at 0, NaN for negative x)."),
+    ("log2", "Returns the base-2 logarithm of x (-inf at 0, NaN for negative x)."),
+    ("ode_solve", "Integrates dy/dt = f(t, y) with fixed-step RK4 from y0 over t_span [start, end] or [start, end, dt] (default 100 steps), returning times t and values y (one list per variable when y0 has several)."),
+    ("pi", "Returns the constant pi (3.14159265...)."),
+    ("pow", "Returns base raised to the power exponent, as a Float."),
+    ("random", "Returns a pseudo-random Float in [0, 1); call set_seed first for a repeatable sequence."),
+    ("random_int", "Returns a pseudo-random Int from lo up to but not including hi (lo must be less than hi); set_seed makes it repeatable."),
+    ("sign", "Returns -1, 0 or 1 by the sign of x: an Int for an Int argument, a Float for a Float (NaN stays NaN)."),
+    ("sin", "Returns the sine of an angle given in radians."),
+    ("sqrt", "Returns the square root of x (NaN for negative x)."),
+    ("tan", "Returns the tangent of an angle given in radians."),
+    // Plotting
+    ("hist", "Returns an ASCII histogram of a numeric list as text, with equal-width bins (10 by default) showing a bar and a count per bin."),
+    ("kaplan_meier", "With lists of times and events, returns Kaplan-Meier survival at each event time with Greenwood bounds (`interval`: plain or log); with a table (columns time, event, optional group) returns an SVG survival plot."),
+    // Statistics
+    ("bh_adjust", "Returns Benjamini-Hochberg (FDR) adjusted p-values in the original order, capped at 1; the same as p_adjust(p, \"bh\")."),
+    ("bonferroni_adjust", "Returns Bonferroni-adjusted p-values: each p-value times the number of tests, capped at 1."),
+    ("bootstrap_ci", "Returns a one-row table (mean, lower, upper, std_err) with a percentile bootstrap confidence interval for the mean; resampling uses a fixed seed so results repeat, and n_bootstrap is capped at 10000."),
+    ("breslow_day_test", "Tests whether the odds ratio is the same across a list of 2x2 tables (strata); Tarone-adjusted by default, `tarone: false` reports the unadjusted Breslow-Day statistic."),
+    ("chi_square", "Runs a chi-square goodness-of-fit test of observed against expected counts (df = k - 1); every expected count must be positive."),
+    ("chi_square_contingency", "Runs a chi-square test of independence on a contingency table given as a list of rows; a 2x2 table gets Yates' continuity correction unless `correct: false`."),
+    ("genomic_inflation", "Returns the genomic inflation factor lambda: the median 1-df chi-square implied by the p-values divided by 0.4549, its expected value under the null (1.0 for an empty list)."),
+    ("lm", "Fits ordinary least squares, lm(x, y) on numeric lists or lm(\"y ~ x1 + x2\", table): one predictor gives slope, intercept, r_squared, p_value, std_error; several give coefficients, std_errors, p_values, adj_r_squared."),
+    ("nls", "Fits model(x, params) to y by nonlinear least squares from the starting values in start (a record or list), returning the fitted parameters, standard errors, fitted values, residuals and RSS."),
+    ("normalize", "Rescales a numeric list by method: zscore (mean 0, sample SD 1), minmax (0 to 1) or quantile (rank / (n - 1))."),
+    ("p_adjust", "Adjusts a list of p-values for multiple testing with method bh (or fdr), by, bonferroni, holm, hochberg or hommel, keeping the original order."),
+    ("pca", "Runs principal component analysis on a table or list of rows (samples by features), centred but not scaled, returning scores, loadings, explained variance and its share of the total; up to 50 components by default."),
+    ("pearson_correlation", "Returns the Pearson correlation coefficient of two equal-length numeric lists (NaN when either does not vary, 0 for empty lists)."),
+    ("permutation_test", "Runs a two-sided two-group permutation test with statistic mean_diff, median_diff, ks or t, returning the observed statistic and the fraction of random relabelings at least as extreme."),
+    ("quantile", "Returns the q-th quantile (q from 0 to 1) of a numeric list, interpolating linearly between order statistics as R's default type 7 does."),
+    ("sum", "Returns the sum of a numeric list: an Int when every value is an Int (0 for an empty list), otherwise a Float."),
+    ("summary", "For a numeric list returns count, min, median, mean, max and sample SD; for a table returns one row per column with column, type, non-nil count, min, max and mean."),
+    ("ttest_one", "Runs a one-sample t test of the mean against mu (`alternative`: two_sided, less or greater), returning t, p-value, df, the confidence interval for mean - mu and Cohen's d."),
+    ("ttest_paired", "Runs a paired t test on the differences a - b of two equal-length lists, returning t, p-value, df, the mean difference with its confidence interval and Cohen's dz."),
+    ("variance", "Returns the sample variance (n - 1 denominator) of a numeric list of at least 2 values."),
+    // String
+    ("char_at", "Returns the character at a 0-based index of a string, or nil when the index is past the end."),
+    ("format", "Returns the template with each {0}, {1}, ... replaced by the value at that position and each remaining {} replaced by the next value in order."),
+    ("index_of", "Returns the 0-based position of the first occurrence of a substring in a string, or of an item in a list, or -1 when it is absent."),
+    ("is_subsequence", "Returns true when the characters of needle appear in text in the same order, not necessarily adjacent (a subsequence, not a substring)."),
+    ("lcp_array", "Returns the longest-common-prefix array of a string or sequence: entry i is the shared prefix length of suffixes i-1 and i in suffix-array order (0 first)."),
+    ("lcs", "Returns one longest common subsequence of two strings (characters in order, not necessarily contiguous); ties prefer characters earlier in a."),
+    ("pad_left", "Returns the string padded on the left with the first character of pad_char up to width characters; a string already that long is returned unchanged."),
+    ("pad_right", "Returns the string padded on the right with the first character of pad_char up to width characters; a string already that long is returned unchanged."),
+    ("str_len", "Returns the number of characters (Unicode scalar values, not bytes) in a string."),
+    ("str_repeat", "Returns the string repeated n times."),
+    ("str_replace", "Returns the string with every occurrence of from replaced by to."),
+    ("suffix_array", "Returns the 0-based start positions of all suffixes of a string or sequence in lexicographic order; no end sentinel is added."),
+    ("trim_left", "Returns the string with leading whitespace removed."),
+    ("trim_right", "Returns the string with trailing whitespace removed."),
 ];
 
 const BUILTIN_EXAMPLES: &[(&str, &str, &str)] = &[
@@ -3067,6 +3166,9 @@ fn cmd_fn_help_extended(name: &str) {
         .unwrap_or(cat);
 
     println!("{BOLD}{CYAN}{sig}{RESET}");
+    if let Some(summary) = builtin_summary(name) {
+        println!("  {summary}");
+    }
     println!("  {DIM}Category:{RESET} {label}");
 
     // Show example if available
@@ -3625,32 +3727,28 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
     ("str_replace", "str_replace(str, from, to) → Str", "string"),
     ("substr", "substr(str, start, len?) → Str", "string"),
     ("char_at", "char_at(str, index) → Str|Nil", "string"),
-    (
-        "index_of",
-        "index_of(str, sub) or index_of(list, item) → Int (-1 if not found)",
-        "string",
-    ),
+    ("index_of", "index_of(str_or_list, item) → Int", "string"),
     ("str_repeat", "str_repeat(str, n) → Str", "string"),
-    ("pad_left", "pad_left(str, width, char) → Str", "string"),
-    ("pad_right", "pad_right(str, width, char) → Str", "string"),
-    ("str_len", "str_len(str) → Int (char count)", "string"),
-    ("format", "format(template, args...) → Str", "string"),
+    ("pad_left", "pad_left(str, width, pad_char) → Str", "string"),
+    ("pad_right", "pad_right(str, width, pad_char) → Str", "string"),
+    ("str_len", "str_len(str) → Int", "string"),
+    ("format", "format(template, values...) → Str", "string"),
     // Math
     ("abs", "abs(n) → number", "math"),
     ("min", "min(list|args...) → number", "math"),
     ("max", "max(list|args...) → number", "math"),
-    ("sqrt", "sqrt(n) → Float", "math"),
-    ("pow", "pow(base, exp) → Float", "math"),
-    ("log", "log(n) → Float (natural)", "math"),
-    ("log2", "log2(n) → Float", "math"),
-    ("log10", "log10(n) → Float", "math"),
-    ("exp", "exp(n) → Float", "math"),
-    ("ceil", "ceil(n) → Int", "math"),
-    ("floor", "floor(n) → Int", "math"),
+    ("sqrt", "sqrt(x) → Float", "math"),
+    ("pow", "pow(base, exponent) → Float", "math"),
+    ("log", "log(x) → Float", "math"),
+    ("log2", "log2(x) → Float", "math"),
+    ("log10", "log10(x) → Float", "math"),
+    ("exp", "exp(x) → Float", "math"),
+    ("ceil", "ceil(x) → Int", "math"),
+    ("floor", "floor(x) → Int", "math"),
     ("idiv", "idiv(a, b) → Int", "math"),
     ("round", "round(n, digits?) → Float", "math"),
-    ("sign", "sign(n) → -1|0|1", "math"),
-    ("clamp", "clamp(val, min, max) → Float", "math"),
+    ("sign", "sign(x) → Int|Float", "math"),
+    ("clamp", "clamp(value, min, max) → Float", "math"),
     ("sin", "sin(radians) → Float", "math"),
     ("cos", "cos(radians) → Float", "math"),
     ("tan", "tan(radians) → Float", "math"),
@@ -3658,46 +3756,30 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
     ("acos", "acos(x) → Float", "math"),
     ("atan", "atan(x) → Float", "math"),
     ("atan2", "atan2(y, x) → Float", "math"),
-    ("pi", "pi() → 3.14159...", "math"),
-    ("euler", "euler() → 2.71828...", "math"),
-    ("random", "random() → Float [0,1)", "math"),
-    ("random_int", "random_int(lo, hi) → Int [lo,hi)", "math"),
+    ("pi", "pi() → Float", "math"),
+    ("euler", "euler() → Float", "math"),
+    ("random", "random() → Float", "math"),
+    ("random_int", "random_int(lo, hi) → Int", "math"),
     (
         "run_param",
         "run_param(name, default?) → Value (from bl run --param NAME=VALUE)",
         "core",
     ),
-    ("is_nan", "is_nan(n) → Bool", "math"),
-    ("is_finite", "is_finite(n) → Bool", "math"),
+    ("is_nan", "is_nan(x) → Bool", "math"),
+    ("is_finite", "is_finite(x) → Bool", "math"),
     // Stats
     ("mean", "mean(list) → Float", "stats"),
     ("median", "median(list) → Float", "stats"),
     ("stdev", "stdev(list) → Float", "stats"),
-    ("variance", "variance(list) → Float", "stats"),
-    ("sum", "sum(list) → Float", "stats"),
-    ("quantile", "quantile(list, q) → Float", "stats"),
+    ("variance", "variance(values) → Float", "stats"),
+    ("sum", "sum(values) → Int|Float", "stats"),
+    ("quantile", "quantile(values, q) → Float", "stats"),
     ("cor", "cor(list1, list2) → Float", "stats"),
     ("cumsum", "cumsum(list) → List | cumsum(table, col, {by}?) → Table", "stats"),
-    (
-        "summary",
-        "summary(list) → Record{count,min,median,mean,max,sd}",
-        "stats",
-    ),
-    (
-        "ttest",
-        "ttest(list1, list2) → Record{statistic,p_value,df,mean_diff}",
-        "stats",
-    ),
-    (
-        "ttest_one",
-        "ttest_one(list, mu) → Record{statistic,p_value,df}",
-        "stats",
-    ),
-    (
-        "ttest_paired",
-        "ttest_paired(list1, list2) → Record{statistic,p_value,df,mean_diff}",
-        "stats",
-    ),
+    ("summary", "summary(list_or_table) → Record{count, min, median, mean, max, sd}|Table", "stats"),
+    ("ttest", "ttest(a, b, {alternative, confidence, variance}?) → Record{statistic, p_value, df, mean_diff, confidence_interval, effect_size, method}", "stats"),
+    ("ttest_one", "ttest_one(values, mu, {alternative, confidence}?) → Record{statistic, p_value, df, mean, mean_diff, confidence_interval, effect_size}", "stats"),
+    ("ttest_paired", "ttest_paired(a, b, {alternative, confidence}?) → Record{statistic, p_value, df, mean_diff, confidence_interval, effect_size}", "stats"),
     (
         "anova",
         "anova(groups, options?) → Record{method,f_statistic,p_value,df_between,df_within,eta_squared,omega_squared}",
@@ -3718,35 +3800,15 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
         "pairwise_ttest(groups, options?) → Record{adjustment,comparisons}",
         "stats",
     ),
-    (
-        "chi_square",
-        "chi_square(obs, exp) → Record{chi2,p_value,df}; goodness of fit, df = k-1",
-        "stats",
-    ),
-    (
-        "chi_square_contingency",
-        "chi_square_contingency(table, opts?) → Record{chi2,p_value,df,expected}",
-        "stats",
-    ),
-    (
-        "breslow_day_test",
-        "breslow_day_test(strata, {tarone: true}?) → Record{statistic,p_value,df,common_odds_ratio}",
-        "stats",
-    ),
-    (
-        "permutation_test",
-        "permutation_test(a, b, statistic, n?) → Record; statistic is one of mean_diff, median_diff, ks, t",
-        "stats",
-    ),
-    (
-        "fisher_exact",
-        "fisher_exact(a,b,c,d) → Record{p_value,odds_ratio,confidence_interval}",
-        "stats",
-    ),
-    ("wilcoxon", "wilcoxon(list1, list2) → Record{u_statistic,p_value,effect_size}", "stats"),
+    ("chi_square", "chi_square(observed, expected) → Record{chi2, statistic, p_value, df}", "stats"),
+    ("chi_square_contingency", "chi_square_contingency(table, {correct}?) → Record{statistic, chi2, p_value, df, rows, columns, yates_correction, expected}", "stats"),
+    ("breslow_day_test", "breslow_day_test(strata, {tarone}?) → Record{statistic, p_value, df, common_odds_ratio, breslow_day_statistic, tarone_statistic, method}", "stats"),
+    ("permutation_test", "permutation_test(a, b, statistic, n_permutations=10000) → Record{observed_statistic, p_value, n_permutations}", "stats"),
+    ("fisher_exact", "fisher_exact(a, b, c, d, {confidence}?) → Record{p_value, odds_ratio, confidence_interval, conditional_odds_ratio, conditional_confidence_interval}", "stats"),
+    ("wilcoxon", "wilcoxon(a, b, {alternative, method, continuity}?) → Record{u_statistic, p_value, effect_size, rank_biserial, method}", "stats"),
     ("wilcoxon_paired", "wilcoxon_paired(before, after, options?) → Record{v_statistic,p_value,effect_size}", "stats"),
-    ("p_adjust", "p_adjust(pvals, method) → List; method is bh, by, bonferroni, holm, hochberg or hommel", "stats"),
-    ("normalize", "normalize(list, method) → List", "stats"),
+    ("p_adjust", "p_adjust(p_values, method) → List[Float]", "stats"),
+    ("normalize", "normalize(values, method) → List[Float]", "stats"),
     ("predictive_train", "predictive_train(table, {target,method,seed,resamples,...}?) → Record{parameters,metrics,tuning,resamples,importance}", "stats"),
     ("predictive_predict", "predictive_predict(model, table, {type: \"class\"|\"prob\"|\"both\"}?) → List|Table", "stats"),
     ("predictive_compare", "predictive_compare(models) → Record{summary,resamples,best_model}", "stats"),
@@ -3981,11 +4043,7 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
         "stats_overview_ascii(table, options?) → Str",
         "stats",
     ),
-    (
-        "lm",
-        "lm(x, y) → Record{slope,intercept,r_squared,p_value,std_error}",
-        "stats",
-    ),
+    ("lm", "lm(x_or_formula, y_or_table) → Record", "stats"),
     // Map/Record
     ("keys", "keys(map|record) → List", "map"),
     ("values", "values(map|record) → List", "map"),
@@ -4167,7 +4225,7 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
         "sashimi(junctions_or_record, opts?) → SVG/PlotSpec; Record may include coverage and junctions Tables",
         "plot",
     ),
-    ("hist", "hist(list, bins?) → Str (ASCII)", "plot"),
+    ("hist", "hist(values, bins=10) → Str", "plot"),
     (
         "circos",
         "circos({segments, links?, tracks?}, opts?) -> SVG/PlotSpec; length-weighted circular genome with typed tracks and ribbons",
@@ -4255,11 +4313,7 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
         "coverage_track(data, opts?) → SVG/PlotSpec; preserves point or interval geometry and clips overlapping intervals",
         "plot",
     ),
-    (
-        "kaplan_meier",
-        "kaplan_meier(table, opts?) → SVG/PlotSpec; supports confidence bands, risk tables, p-values and safe palettes; spec freezes risk sets, censoring and Greenwood intervals",
-        "plot",
-    ),
+    ("kaplan_meier", "kaplan_meier(times_or_table, events_or_options?, options?) → Record{times, survival, ci_lower, ci_upper, at_risk, interval}|Str (SVG)", "plot"),
     (
         "roc_curve",
         "roc_curve(table, opts?) → SVG/PlotSpec; spec freezes tied thresholds, confusion counts and AUC",
@@ -4301,11 +4355,7 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
     ("dim", "dim(matrix) → [nrow, ncol]", "matrix"),
     ("transpose", "transpose(matrix) → Matrix", "matrix"),
     ("dot", "dot(a, b) → Matrix (matmul)", "matrix"),
-    (
-        "pca",
-        "pca(data, [n]) → Record{explained_variance,...}",
-        "data",
-    ),
+    ("pca", "pca(data, n_components?) → Record{scores, loadings, explained_variance, explained_variance_ratio, mean}", "stats"),
     ("cor_matrix", "cor_matrix(matrix) → Matrix", "matrix"),
     // Enrichment
     ("read_gmt", "read_gmt(path) → Map{set→genes}", "enrich"),
@@ -5157,72 +5207,72 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
     ("is_kmer", "is_kmer(value) → Bool", "type"),
     ("is_sparse", "is_sparse(value) → Bool", "type"),
     // Statistics, epidemiology and the variable dictionary
-    ("anova_two_way", "anova_two_way(y, a, b, options?)", "stats"),
-    ("anova_rm", "anova_rm(matrix)", "stats"),
-    ("dunn_test", "dunn_test(groups, options?)", "stats"),
-    ("cohen_kappa", "cohen_kappa(rater1, rater2, options?)", "stats"),
-    ("icc", "icc(matrix, options?)", "stats"),
-    ("bland_altman", "bland_altman(a, b, options?)", "stats"),
-    ("dt", "dt(x, df)", "stats"),
-    ("dchisq", "dchisq(x, df)", "stats"),
-    ("pchisq", "pchisq(x, df)", "stats"),
-    ("qchisq", "qchisq(p, df)", "stats"),
-    ("df", "df(x, df1, df2)", "stats"),
-    ("pf", "pf(x, df1, df2)", "stats"),
-    ("qf", "qf(p, df1, df2)", "stats"),
-    ("dgamma", "dgamma(x, shape, rate = 1)", "stats"),
-    ("pgamma", "pgamma(x, shape, rate = 1)", "stats"),
-    ("qgamma", "qgamma(p, shape, rate = 1)", "stats"),
-    ("dbeta", "dbeta(x, a, b)", "stats"),
-    ("pbeta", "pbeta(x, a, b)", "stats"),
-    ("qbeta", "qbeta(p, a, b)", "stats"),
-    ("dlnorm", "dlnorm(x, meanlog = 0, sdlog = 1)", "stats"),
-    ("plnorm", "plnorm(x, meanlog = 0, sdlog = 1)", "stats"),
-    ("qlnorm", "qlnorm(p, meanlog = 0, sdlog = 1)", "stats"),
-    ("dweibull", "dweibull(x, shape, scale = 1)", "stats"),
-    ("pweibull", "pweibull(x, shape, scale = 1)", "stats"),
-    ("qweibull", "qweibull(p, shape, scale = 1)", "stats"),
-    ("qexp", "qexp(p, rate = 1)", "stats"),
-    ("qunif", "qunif(p, min = 0, max = 1)", "stats"),
-    ("dgeom", "dgeom(k, prob)", "stats"),
-    ("pgeom", "pgeom(k, prob)", "stats"),
-    ("dnbinom", "dnbinom(k, size, prob)", "stats"),
-    ("pnbinom", "pnbinom(k, size, prob)", "stats"),
-    ("dhyper", "dhyper(x, m, n, k)", "stats"),
-    ("phyper", "phyper(x, m, n, k)", "stats"),
-    ("qbinom", "qbinom(p, size, prob)", "stats"),
-    ("qpois", "qpois(p, lambda)", "stats"),
-    ("mad", "mad(x, constant = 1.4826)", "stats"),
-    ("iqr", "iqr(x)", "stats"),
-    ("trimmed_mean", "trimmed_mean(x, trim)", "stats"),
-    ("winsorize", "winsorize(x, trim)", "stats"),
-    ("geometric_mean", "geometric_mean(x)", "stats"),
-    ("harmonic_mean", "harmonic_mean(x)", "stats"),
-    ("cv", "cv(x)", "stats"),
-    ("mcnemar_test", "mcnemar_test(table, correct = true)", "stats"),
-    ("bartlett_test", "bartlett_test(groups)", "stats"),
-    ("levene_test", "levene_test(groups, center = \"median\")", "stats"),
-    ("friedman_test", "friedman_test(matrix)", "stats"),
-    ("shapiro_wilk", "shapiro_wilk(x)", "stats"),
-    ("confusion_matrix", "confusion_matrix(actual, predicted)", "stats"),
-    ("mahalanobis", "mahalanobis(points, center?, cov?)", "stats"),
-    ("hotelling_t2", "hotelling_t2(a, b)", "stats"),
-    ("cmdscale", "cmdscale(distances, k = 2)", "stats"),
-    ("skewness", "skewness(x, type = 2)", "stats"),
-    ("kurtosis", "kurtosis(x, type = 2)", "stats"),
-    ("aic", "aic(log_likelihood, k)", "stats"),
-    ("bic", "bic(log_likelihood, k, n)", "stats"),
-    ("kfold", "kfold(n, k)", "stats"),
-    ("runif", "runif(n, min = 0, max = 1)", "stats"),
-    ("rexp", "rexp(n, rate = 1)", "stats"),
-    ("rgamma", "rgamma(n, shape, rate = 1)", "stats"),
-    ("rbeta", "rbeta(n, a, b)", "stats"),
-    ("rchisq", "rchisq(n, df)", "stats"),
-    ("rlnorm", "rlnorm(n, meanlog = 0, sdlog = 1)", "stats"),
-    ("rweibull", "rweibull(n, shape, scale = 1)", "stats"),
-    ("fit_distribution", "fit_distribution(x, name)", "stats"),
-    ("lda", "lda(points, labels, priors?)", "stats"),
-    ("lda_predict", "lda_predict(model, points)", "stats"),
+    ("anova_two_way", "anova_two_way(y, a, b, {type, names}?) → Record{table, type, balanced, n, method}", "stats"),
+    ("anova_rm", "anova_rm(matrix) → Record{f, df1, df2, p_value, p_value_gg, p_value_hf, epsilon_gg, epsilon_hf, mauchly_w, mauchly_p_value, partial_eta_squared, ...}", "stats"),
+    ("dunn_test", "dunn_test(groups, {method}?) → Table", "stats"),
+    ("cohen_kappa", "cohen_kappa(rater1, rater2, {weights, conf_level}?) → Record{kappa, se, z, p_value, ci_lower, ci_upper, observed_agreement, expected_agreement, ...}", "stats"),
+    ("icc", "icc(matrix, {model, type, unit, conf_level}?) → Record{icc, name, f, df1, df2, p_value, ci_lower, ci_upper, conf_level, subjects, raters}", "stats"),
+    ("bland_altman", "bland_altman(a, b, {conf_level}?) → Record{bias, sd, loa_lower, loa_upper, bias_ci_lower, bias_ci_upper, n, ...}", "stats"),
+    ("dt", "dt(x, df) → Float", "stats"),
+    ("dchisq", "dchisq(x, df) → Float", "stats"),
+    ("pchisq", "pchisq(x, df) → Float", "stats"),
+    ("qchisq", "qchisq(p, df) → Float", "stats"),
+    ("df", "df(x, df1, df2) → Float", "stats"),
+    ("pf", "pf(x, df1, df2) → Float", "stats"),
+    ("qf", "qf(p, df1, df2) → Float", "stats"),
+    ("dgamma", "dgamma(x, shape, rate = 1) → Float", "stats"),
+    ("pgamma", "pgamma(x, shape, rate = 1) → Float", "stats"),
+    ("qgamma", "qgamma(p, shape, rate = 1) → Float", "stats"),
+    ("dbeta", "dbeta(x, a, b) → Float", "stats"),
+    ("pbeta", "pbeta(x, a, b) → Float", "stats"),
+    ("qbeta", "qbeta(p, a, b) → Float", "stats"),
+    ("dlnorm", "dlnorm(x, meanlog = 0, sdlog = 1) → Float", "stats"),
+    ("plnorm", "plnorm(x, meanlog = 0, sdlog = 1) → Float", "stats"),
+    ("qlnorm", "qlnorm(p, meanlog = 0, sdlog = 1) → Float", "stats"),
+    ("dweibull", "dweibull(x, shape, scale = 1) → Float", "stats"),
+    ("pweibull", "pweibull(x, shape, scale = 1) → Float", "stats"),
+    ("qweibull", "qweibull(p, shape, scale = 1) → Float", "stats"),
+    ("qexp", "qexp(p, rate = 1) → Float", "stats"),
+    ("qunif", "qunif(p, min = 0, max = 1) → Float", "stats"),
+    ("dgeom", "dgeom(k, prob) → Float", "stats"),
+    ("pgeom", "pgeom(k, prob) → Float", "stats"),
+    ("dnbinom", "dnbinom(k, size, prob) → Float", "stats"),
+    ("pnbinom", "pnbinom(k, size, prob) → Float", "stats"),
+    ("dhyper", "dhyper(x, m, n, k) → Float", "stats"),
+    ("phyper", "phyper(x, m, n, k) → Float", "stats"),
+    ("qbinom", "qbinom(p, size, prob) → Int", "stats"),
+    ("qpois", "qpois(p, lambda) → Int", "stats"),
+    ("mad", "mad(x, constant = 1.4826) → Float", "stats"),
+    ("iqr", "iqr(x) → Float", "stats"),
+    ("trimmed_mean", "trimmed_mean(x, trim) → Float", "stats"),
+    ("winsorize", "winsorize(x, trim) → List[Float]", "stats"),
+    ("geometric_mean", "geometric_mean(x) → Float", "stats"),
+    ("harmonic_mean", "harmonic_mean(x) → Float", "stats"),
+    ("cv", "cv(x) → Float", "stats"),
+    ("mcnemar_test", "mcnemar_test(table, correct = true) → Record{statistic, df, p_value, discordant, method}", "stats"),
+    ("bartlett_test", "bartlett_test(groups) → Record{statistic, df, p_value, method}", "stats"),
+    ("levene_test", "levene_test(groups, center = \"median\") → Record{statistic, df1, df2, p_value, method}", "stats"),
+    ("friedman_test", "friedman_test(matrix) → Record{statistic, df, p_value, rank_sums, method}", "stats"),
+    ("shapiro_wilk", "shapiro_wilk(x) → Record{statistic, p_value, n, method}", "stats"),
+    ("confusion_matrix", "confusion_matrix(actual, predicted) → Record{matrix, labels, accuracy, kappa, per_class, n}", "stats"),
+    ("mahalanobis", "mahalanobis(points, center?, cov?) → List[Float]", "stats"),
+    ("hotelling_t2", "hotelling_t2(a, b) → Record{t2, f, df1, df2, p_value, mean_difference, method}", "stats"),
+    ("cmdscale", "cmdscale(distances, k = 2) → Record{points, eigenvalues, fit}", "stats"),
+    ("skewness", "skewness(x, type = 2) → Float", "stats"),
+    ("kurtosis", "kurtosis(x, type = 2) → Float", "stats"),
+    ("aic", "aic(log_likelihood, k) → Float", "stats"),
+    ("bic", "bic(log_likelihood, k, n) → Float", "stats"),
+    ("kfold", "kfold(n, k) → List[Record]", "stats"),
+    ("runif", "runif(n, min = 0, max = 1) → List[Float]", "stats"),
+    ("rexp", "rexp(n, rate = 1) → List[Float]", "stats"),
+    ("rgamma", "rgamma(n, shape, rate = 1) → List[Float]", "stats"),
+    ("rbeta", "rbeta(n, a, b) → List[Float]", "stats"),
+    ("rchisq", "rchisq(n, df) → List[Float]", "stats"),
+    ("rlnorm", "rlnorm(n, meanlog = 0, sdlog = 1) → List[Float]", "stats"),
+    ("rweibull", "rweibull(n, shape, scale = 1) → List[Float]", "stats"),
+    ("fit_distribution", "fit_distribution(x, name) → Record{distribution, parameters, log_likelihood, aic, bic, n}", "stats"),
+    ("lda", "lda(points, labels, priors?) → Record{classes, means, covariance, priors, predicted, posterior, accuracy, n, method}", "stats"),
+    ("lda_predict", "lda_predict(model, points) → Record{predicted, posterior}", "stats"),
     ("odds_ratio", "odds_ratio(a, b, c, d, conf_level?) → Record", "stats"),
     ("risk_ratio", "risk_ratio(a, b, c, d, conf_level?) → Record", "stats"),
     ("attributable_risk", "attributable_risk(a, b, c, d, conf_level?) → Record", "stats"),
@@ -5380,6 +5430,29 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
     ("read_excel", "read_excel(path, options?) → Table", "table"),
     ("excel_sheets", "excel_sheets(path) → List", "table"),
     ("write_excel", "write_excel(table_or_sheets, path, options?) → Str", "table"),
+    // Bio: described from the implementation
+    ("error_rate", "error_rate(quality) → Float", "bio"),
+    ("max_phred", "max_phred(quality) → Int", "bio"),
+    ("min_phred", "min_phred(quality) → Int", "bio"),
+    ("substitution_score", "substitution_score(matrix, a, b) → Float", "bio"),
+    // List: described from the implementation
+    ("binary_search", "binary_search(sorted_list, value) → Int", "list"),
+    ("permutations", "permutations(items) → List", "list"),
+    ("swap", "swap(list, i, j) → List", "list"),
+    // Math: described from the implementation
+    ("ode_solve", "ode_solve(f, y0, t_span) → Record{t, y}", "math"),
+    // Statistics: described from the implementation
+    ("bh_adjust", "bh_adjust(p_values) → List[Float]", "stats"),
+    ("bonferroni_adjust", "bonferroni_adjust(p_values) → List[Float]", "stats"),
+    ("bootstrap_ci", "bootstrap_ci(values, n_bootstrap=1000, confidence=0.95) → Table", "stats"),
+    ("genomic_inflation", "genomic_inflation(p_values) → Float", "stats"),
+    ("nls", "nls(x, y, model, start, {max_iter, tol}?) → Record{params, std_errors, fitted, residuals, rss, sigma, df, n, iterations, converged}", "stats"),
+    ("pearson_correlation", "pearson_correlation(x, y) → Float", "stats"),
+    // String: described from the implementation
+    ("is_subsequence", "is_subsequence(needle, text) → Bool", "string"),
+    ("lcp_array", "lcp_array(text) → List[Int]", "string"),
+    ("lcs", "lcs(a, b) → Str", "string"),
+    ("suffix_array", "suffix_array(text) → List[Int]", "string"),
 ];
 
 const CATEGORIES: &[(&str, &str)] = &[
@@ -5485,6 +5558,9 @@ fn cmd_fn_help(name: &str) {
                 .map(|(_, l)| *l)
                 .unwrap_or(cat);
             println!("{CYAN}{sig}{RESET}  {DIM}[{label}]{RESET}");
+            if let Some(summary) = builtin_summary(name) {
+                println!("  {summary}");
+            }
             return;
         }
     }
@@ -5493,6 +5569,15 @@ fn cmd_fn_help(name: &str) {
     } else {
         println!("{DIM}Unknown function: {name}. Try :builtins to browse.{RESET}");
     }
+}
+
+/// The one-line description of a builtin, or of the builtin an alias stands for.
+fn builtin_summary(name: &str) -> Option<&'static str> {
+    let name = bl_runtime::aliases::canonical_name(name).unwrap_or(name);
+    BUILTIN_SUMMARIES
+        .iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, summary)| *summary)
 }
 
 fn fn_signature(name: &str) -> Option<&'static str> {
