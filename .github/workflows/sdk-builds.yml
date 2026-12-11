@@ -725,7 +725,10 @@ jobs:
           # on the runner) and fails the trimming step with MT4162 under
           # Xcode 26. When the runner's release Xcode is 27, move both.
           # ValidateXcodeVersion=false below lets 26.6 stand in for 26.5.
+          # Some names there are links (Xcode_26.6.0.app to Xcode_26.6.app);
+          # selected through a link, xcodebuild cannot locate its own SDKs.
           x=$(ls -d /Applications/Xcode_26*.app | grep -v -i beta | sort -V | tail -1)
+          x=$(cd -P "$x" && pwd)
           sudo xcode-select -s "$x"
           xcodebuild -version
           xcrun --sdk iphonesimulator --show-sdk-version
