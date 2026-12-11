@@ -2,10 +2,10 @@ name: SDK builds
 
 # Builds the files each SDK is installed from, and installs each one the way
 # a user would to check it. Run by hand (Actions > SDK builds > Run
-# workflow) the files are workflow artifacts only. On a v* tag the last job
-# also attaches them to that tag's GitHub release, where people download
-# them until the packages are on PyPI, CRAN, NuGet and pub.dev. Nothing is
-# uploaded to a registry.
+# workflow) the files are workflow artifacts only. On a v* tag they are
+# also attached to that tag's GitHub release, and the Python files go to
+# PyPI once a maintainer approves the `pypi` environment. Nothing else is
+# uploaded to a registry yet.
 
 on:
   workflow_dispatch:
@@ -394,3 +394,31 @@ jobs:
             sleep 30
           done
           gh release upload "$GITHUB_REF_NAME" out/* --clobber -R "$GITHUB_REPOSITORY"
+
+  # On a v* tag, after the release has its files: the same wheels and sdist
+  # to PyPI. The `pypi` environment waits for a maintainer's approval, and
+  # PyPI trusts this workflow (trusted publishing), so no token is stored.
+  publish-pypi:
+    name: Publish to PyPI
+    needs: [attach-to-release]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/biolang/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: python-*
+          path: dist
+          merge-multiple: true
+      - name: Check them
+        run: |
+          ls -la dist
+          test "$(ls dist/*.whl | wc -l)" -eq 5
+          test "$(ls dist/*.tar.gz | wc -l)" -eq 1
+          python -m pip install --quiet twine
+          python -m twine check --strict dist/*
+      - uses: pypa/gh-action-pypi-publish@release/v1
