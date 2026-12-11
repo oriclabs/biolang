@@ -87,7 +87,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
 
       # Manifest integrity first: a pack that lies about its own contents makes
-      # every number below meaningless.
+      # every number below meaningless. The Rosalind packs keep only pack.toml
+      # and README.md here (their solutions are in a private repository, at
+      # Rosalind's request), so this checks their manifests and the coverage
+      # floor; the rosalind job below checks the manifests against the files.
       - name: Verify pack manifests
         run: node scripts/verify-packs.mjs
 
@@ -120,36 +123,12 @@ jobs:
       - name: Build the CLI
         run: cargo build -p bl-cli
 
-      - name: Parse every pack example
-        run: |
-          find packs -name '*.bl' -print0 | xargs -0 ./target/debug/bl check
-
-      # `bl test` only executes files that define `test_*` functions, so the
-      # network-dependent examples declared in pack.toml are inert here. This
-      # job must stay hermetic — an NCBI outage is not a BioLang regression.
-      - name: Run pack assertions
-        # Only the hermetic problems: verify-packs emits the asserted, non-network
-        # set, because `bl test packs` would also run the ones that fetch from NCBI.
-        run: ./target/debug/bl test $(node scripts/verify-packs.mjs --hermetic-files)
-
-      # The four network-dependent answers, replayed from responses recorded
-      # from the live services, so they are gated like every other answer
-      # instead of riding in an advisory job nobody blocks on. need and mprt
-      # carry the assertions; frmt and gbk assert nothing by design, so they
-      # only have to run. A missing fixture is a 504, never a silent fall back
-      # to the network. See scripts/api-fixtures.mjs.
-      - name: Run network-dependent answers from recorded fixtures
-        run: |
-          node scripts/api-fixtures.mjs --serve &
-          server=$!
-          trap "kill $server" EXIT
-          sleep 2
-          export BIOLANG_NCBI_URL=http://127.0.0.1:8787/ncbi/entrez/eutils
-          export BIOLANG_UNIPROT_URL=http://127.0.0.1:8787/uniprot
-          ./target/debug/bl test packs/rosalind-armory/examples/need.bl \
-                                 packs/rosalind-stronghold/examples/mprt.bl
-          ./target/debug/bl run packs/rosalind-armory/examples/frmt.bl
-          ./target/debug/bl run packs/rosalind-armory/examples/gbk.bl
+      # Every pack whose sources are in this repository: parse each example and
+      # run its hermetic assertions. Today every pack is a Rosalind track, whose
+      # sources are private, so these report that and pass; the rosalind job
+      # runs the same steps on the private sources.
+      - name: Parse pack examples and run their assertions
+        run: node scripts/run-pack-answers.mjs --check --hermetic
 
       # Every other check runs an example on its own. A workbench session or a
       # REPL keeps state between runs, so a top-level `let` in one example
@@ -169,6 +148,102 @@ jobs:
       # print what its comments say.
       - name: Run the Agent Skill's snippets
         run: node scripts/check-skill.mjs
+
+  # The Rosalind solutions. Rosalind asks that solutions not be published
+  # outside its site, so they are kept in the private repository
+  # oriclabs/biolang-rosalind, and this repository keeps each track's pack.toml
+  # (problem ids, titles, status, notes) and README. They still run here, in
+  # public CI, on every commit, so anyone can see that they pass.
+  #
+  # The deploy key (ROSALIND_DEPLOY_KEY, read access to that repository) is not
+  # available to forks or to pull requests from them. Without it this job says
+  # so and passes; it gates nothing it cannot see. The key is only handed to
+  # the checkout, never to a step that runs a solution.
+  #
+  # The log is public, so every step here prints problem ids and pass or fail,
+  # and for a failure the error message alone: never a source line.
+  rosalind:
+    name: Rosalind (private solutions)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check for the deploy key
+        id: key
+        env:
+          KEY: ${{ secrets.ROSALIND_DEPLOY_KEY }}
+        run: |
+          if [ -n "$KEY" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice title=Rosalind solutions not run::ROSALIND_DEPLOY_KEY is not available to this run (a fork, or the secret is not set), so the private Rosalind solutions were not checked."
+          fi
+      - uses: actions/checkout@v4
+        if: steps.key.outputs.present == 'true'
+      - name: Check out the private solutions
+        if: steps.key.outputs.present == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: oriclabs/biolang-rosalind
+          ssh-key: ${{ secrets.ROSALIND_DEPLOY_KEY }}
+          path: rosalind-private
+          persist-credentials: false
+      # rosalind-<track>/examples/*.bl there is packs/rosalind-<track>/examples
+      # here, so every script below runs exactly as it did when they lived here.
+      - name: Copy the solutions into the packs
+        if: steps.key.outputs.present == 'true'
+        run: |
+          for source in rosalind-private/rosalind-*/; do
+            track=$(basename "$source")
+            test -d "packs/$track" || { echo "$track: no packs/$track/pack.toml here"; exit 1; }
+            cp -R "$source/examples" "packs/$track/examples"
+            echo "$track: $(find "packs/$track/examples" -name '*.bl' | wc -l) files"
+          done
+          rm -rf rosalind-private
+      - uses: actions/setup-node@v4
+        if: steps.key.outputs.present == 'true'
+        with:
+          node-version: 20
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.key.outputs.present == 'true'
+      - uses: Swatinem/rust-cache@v2
+        if: steps.key.outputs.present == 'true'
+      - name: Build the CLI
+        if: steps.key.outputs.present == 'true'
+        run: cargo build -p bl-cli
+
+      # Every file listed, none unlisted, and every `asserted = true` really
+      # defines test_* functions, so the published counts cannot lie.
+      - name: Verify the manifests against the solutions
+        if: steps.key.outputs.present == 'true'
+        run: node scripts/verify-packs.mjs --require-sources
+
+      # `bl check` on all 278, then `bl test` on every asserted problem that
+      # needs no network: the hermetic gate. An NCBI outage is not a BioLang
+      # regression.
+      - name: Parse every solution and run its assertions
+        if: steps.key.outputs.present == 'true'
+        run: node scripts/run-pack-answers.mjs --check --hermetic
+
+      # The four network-dependent answers, replayed from responses recorded
+      # from the live services, so they are gated like every other answer
+      # instead of riding in an advisory job nobody blocks on. NEED and MPRT
+      # carry the assertions; FRMT and GBK assert nothing by design (GenBank's
+      # record counts change), so they only have to run. A missing fixture is
+      # a 504, never a silent fall back to the network. See scripts/api-fixtures.mjs.
+      - name: Run network-dependent answers from recorded fixtures
+        if: steps.key.outputs.present == 'true'
+        run: |
+          node scripts/api-fixtures.mjs --serve > /dev/null &
+          server=$!
+          trap "kill $server" EXIT
+          sleep 2
+          export BIOLANG_NCBI_URL=http://127.0.0.1:8787/ncbi/entrez/eutils
+          export BIOLANG_UNIPROT_URL=http://127.0.0.1:8787/uniprot
+          node scripts/run-pack-answers.mjs --network
+
+      # Each track run as one session, as the workbench and the REPL would.
+      - name: Run each track as one shared session
+        if: steps.key.outputs.present == 'true'
+        run: node scripts/check-pack-session.mjs --brief
 
   sdks:
     name: SDK conformance (.NET, Python, R, Dart, Go) on ${{ matrix.os }}
@@ -319,25 +394,54 @@ jobs:
     # Since the recorded fixtures gate these same four answers in the packs job,
     # this job's remaining purpose is drift: it is how we learn that a recording
     # no longer matches what NCBI or UniProt actually return.
+    #
+    # The examples are the Rosalind solutions, kept in a private repository:
+    # see the rosalind job, whose key check and checkout this repeats.
     continue-on-error: true
     if: github.event_name != 'pull_request'
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo build -p bl-cli
-      - name: Run network-dependent pack examples
+      - name: Check for the deploy key
+        id: key
+        env:
+          KEY: ${{ secrets.ROSALIND_DEPLOY_KEY }}
         run: |
-          set +e
-          status=0
-          for file in packs/rosalind-armory/examples/frmt.bl \
-                      packs/rosalind-armory/examples/gbk.bl \
-                      packs/rosalind-armory/examples/need.bl \
-                      packs/rosalind-stronghold/examples/mprt.bl; do
-            echo "=== $file"
-            ./target/debug/bl run "$file" || status=1
+          if [ -n "$KEY" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice title=Network examples not run::ROSALIND_DEPLOY_KEY is not available to this run, so the network-dependent Rosalind solutions were not run."
+          fi
+      - uses: actions/checkout@v4
+        if: steps.key.outputs.present == 'true'
+      - name: Check out the private solutions
+        if: steps.key.outputs.present == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: oriclabs/biolang-rosalind
+          ssh-key: ${{ secrets.ROSALIND_DEPLOY_KEY }}
+          path: rosalind-private
+          persist-credentials: false
+      - name: Copy the solutions into the packs
+        if: steps.key.outputs.present == 'true'
+        run: |
+          for source in rosalind-private/rosalind-*/; do
+            track=$(basename "$source")
+            cp -R "$source/examples" "packs/$track/examples"
           done
-          exit $status
+          rm -rf rosalind-private
+      - uses: actions/setup-node@v4
+        if: steps.key.outputs.present == 'true'
+        with:
+          node-version: 20
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.key.outputs.present == 'true'
+      - uses: Swatinem/rust-cache@v2
+        if: steps.key.outputs.present == 'true'
+      - run: cargo build -p bl-cli
+        if: steps.key.outputs.present == 'true'
+      # Ids and pass or fail only: this log is public.
+      - name: Run network-dependent pack examples
+        if: steps.key.outputs.present == 'true'
+        run: node scripts/run-pack-answers.mjs --live
 
   desktop:
     name: Workbench checks

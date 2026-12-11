@@ -14,6 +14,16 @@
  *
  * A binding inside a function is not a problem: it goes away with the call. Only
  * column-zero bindings are checked.
+ *
+ * A pack without an examples/ folder keeps its sources elsewhere (the Rosalind
+ * packs live in a private repository, at Rosalind's request) and is reported
+ * as such rather than failing. The CI job that has them copies them in first.
+ *
+ * --brief prints, for a failing session, only the error line itself and never
+ * the source excerpt or what the examples printed. The job that runs the
+ * private solutions in public CI passes it.
+ *
+ * BIOLANG_CLI points at a built binary other than target/debug/bl.
  */
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -22,12 +32,10 @@ import { fileURLToPath } from "node:url";
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const packsDir = path.join(repositoryRoot, "packs");
-const cli = path.join(
-  repositoryRoot,
-  "target",
-  "debug",
-  process.platform === "win32" ? "bl.exe" : "bl",
-);
+const cli = process.env.BIOLANG_CLI
+  ? path.resolve(process.env.BIOLANG_CLI)
+  : path.join(repositoryRoot, "target", "debug", process.platform === "win32" ? "bl.exe" : "bl");
+const brief = process.argv.includes("--brief");
 
 if (!fs.existsSync(cli)) {
   console.error(`No CLI at ${path.relative(repositoryRoot, cli)} — run \`cargo build -p bl-cli\` first.`);
@@ -60,6 +68,10 @@ const failures = [];
 
 for (const packId of fs.readdirSync(packsDir)) {
   if (!fs.existsSync(path.join(packsDir, packId, "pack.toml"))) continue;
+  if (!fs.existsSync(path.join(packsDir, packId, "examples"))) {
+    console.log(`${packId}: sources not present (private), skipped`);
+    continue;
+  }
 
   const listed = problems(packId);
 
@@ -85,12 +97,16 @@ for (const packId of fs.readdirSync(packsDir)) {
     .join("\n");
 
   const scratch = path.join(repositoryRoot, "target", `session-${packId}.bl`);
+  fs.mkdirSync(path.dirname(scratch), { recursive: true });
   fs.writeFileSync(scratch, combined);
   try {
     execFileSync(cli, ["run", scratch], { encoding: "utf8", stdio: "pipe" });
     console.log(`${packId}: ${hermetic.length} examples run in one shared session`);
   } catch (error) {
-    const output = `${error.stdout ?? ""}${error.stderr ?? ""}`.trim().split("\n").slice(0, 6).join("\n");
+    const combinedOutput = `${error.stdout ?? ""}${error.stderr ?? ""}`.trim().split("\n");
+    const output = brief
+      ? (combinedOutput.find((line) => /^\w*Error\b/.test(line)) ?? "(no error line)").slice(0, 200)
+      : combinedOutput.slice(0, 6).join("\n");
     failures.push(`${packId}: the pack does not run as one session\n${output}`);
   } finally {
     fs.rmSync(scratch, { force: true });

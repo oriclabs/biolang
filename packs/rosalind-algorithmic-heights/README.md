@@ -12,6 +12,19 @@ the **library**: how much of the domain is already a builtin. Here there is no
 builtin to reach for, so every one of these is written in BioLang itself. What
 this pack measures is the **language**.
 
+## Where the solutions are
+
+Rosalind's FAQ asks, under "Can I post my solutions somewhere?": "please do not
+publish your code outside of the Rosalind website." So the solutions are kept
+in a private repository and are not in this one. This folder keeps the problem
+list, each problem's status and notes (`pack.toml`), and this README.
+
+CI still runs every solution on every commit: the "Rosalind (private
+solutions)" job in `.github/workflows/ci.yml` copies them into `examples/` and
+runs them, and its log, which is public, lists each problem with pass or fail.
+If you teach with Rosalind or want to check your own answer, see
+<https://biolang.dev/docs/examples/rosalind.html> for how to ask for a solution.
+
 ## What it found
 
 Writing it turned up two defects, both now fixed.
@@ -69,9 +82,12 @@ the definition instead:
 
 ## Running it
 
+With the solutions copied into `examples/` (as CI does):
+
 ```sh
 bl run packs/rosalind-algorithmic-heights/examples/dij.bl   # one problem
 bl test packs/rosalind-algorithmic-heights                  # check every answer
+node scripts/run-pack-answers.mjs --check --hermetic   # every pack, one line per problem
 ```
 
 ## Licensing

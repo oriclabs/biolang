@@ -225,6 +225,17 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **The minimum Rust version for building from source is 1.90,** which the
   locked dependencies already required.
 
+- **The Rosalind solutions moved to a private repository.** Rosalind's FAQ
+  asks that solutions not be published outside its site, so the 278 `.bl`
+  files under `packs/rosalind-*/examples/` are no longer in this repository.
+  The problem lists stay: each track's `pack.toml` (ids, titles, links,
+  status, notes, which answers are asserted) and README. CI still runs every
+  solution on every commit, in a new job, "Rosalind (private solutions)",
+  which checks them out with a deploy key, copies them into the packs and
+  prints each problem with pass or fail; without the key (forks) it says so
+  and passes. `scripts/run-pack-answers.mjs` runs them, and the pack scripts
+  treat a pack without `examples/` as private instead of failing. The
+  workbench help index no longer carries the solutions' source.
 - **WASM builds are link-time optimised.** Each build target picks a Cargo
   profile:
   - **wasm-release** (fat LTO, one codegen unit): for the full browser

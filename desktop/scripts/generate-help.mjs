@@ -241,6 +241,12 @@ async function exampleFiles(directory) {
  * Example packs are listed alongside `examples/` so that a pack's problems stay
  * searchable in the workbench. Without this, moving a set of examples into a
  * pack would silently delete it from Help.
+ *
+ * A pack whose pack.toml sets `publish_source = false` is left out. Help
+ * entries carry the whole source, and this index ships in the workbench, so
+ * listing such a pack would publish it. The Rosalind packs are the case: their
+ * solutions are kept in a private repository at Rosalind's request, and are
+ * left out even when a checkout has them copied in.
  */
 async function exampleRoots() {
   const roots = [{
@@ -251,6 +257,8 @@ async function exampleRoots() {
   const packs = await readdir(packsRoot, { withFileTypes: true }).catch(() => []);
   for (const entry of packs) {
     if (!entry.isDirectory()) continue;
+    const manifest = await readText(path.join(packsRoot, entry.name, "pack.toml")).catch(() => "");
+    if (/^\s*publish_source\s*=\s*false\b/m.test(manifest)) continue;
     roots.push({
       root: path.join(packsRoot, entry.name, "examples"),
       collection: "Example packs",
