@@ -13,7 +13,7 @@ pub fn chipseq_builtin_list() -> Vec<(&'static str, Arity)> {
     vec![
         ("merge_peaks", Arity::Exact(1)),
         ("consensus_peaks", Arity::Range(1, 2)),
-        ("frip_score", Arity::Exact(3)),
+        ("frip_score", Arity::Range(2, 3)),
         ("tss_enrichment", Arity::Exact(2)),
         ("peak_annotation", Arity::Exact(2)),
     ]
@@ -233,37 +233,42 @@ fn builtin_consensus_peaks(args: Vec<Value>) -> Result<Value> {
 // ── frip_score ───────────────────────────────────────────────────────
 
 fn builtin_frip_score(args: Vec<Value>) -> Result<Value> {
-    // peaks_table is arg[0] but unused for computation
-    let bam_total = match &args[1] {
-        Value::Int(n) => *n,
-        Value::Float(f) => *f as i64,
-        _ => {
-            return Err(BioLangError::type_error(
-                "frip_score() bam_read_count must be Int",
-                None,
-            ))
-        }
-    };
-    let reads_in_peaks = match &args[2] {
-        Value::Int(n) => *n,
-        Value::Float(f) => *f as i64,
-        _ => {
-            return Err(BioLangError::type_error(
-                "frip_score() reads_in_peaks must be Int",
-                None,
-            ))
-        }
-    };
-
-    if bam_total == 0 {
-        return Err(BioLangError::runtime(
-            ErrorKind::DivisionByZero,
-            "frip_score(): bam_read_count is 0".to_string(),
+    // frip_score(reads_in_peaks, total_reads). The older form took a peaks
+    // table first and never read it, so the score came from the two counts
+    // alone; passing one is an error rather than a promise it is used.
+    if args.len() == 3 {
+        return Err(BioLangError::type_error(
+            "frip_score() takes two counts, frip_score(reads_in_peaks, total_reads); the peaks table it used to take first was never read",
             None,
         ));
     }
-
-    Ok(Value::Float(reads_in_peaks as f64 / bam_total as f64))
+    let count = |value: &Value, what: &str| -> Result<f64> {
+        match value {
+            Value::Int(n) if *n >= 0 => Ok(*n as f64),
+            Value::Float(f) if *f >= 0.0 => Ok(*f),
+            other => Err(BioLangError::type_error(
+                format!("frip_score() {what} must be a count of reads, got {other}"),
+                None,
+            )),
+        }
+    };
+    let reads_in_peaks = count(&args[0], "reads_in_peaks")?;
+    let total = count(&args[1], "total_reads")?;
+    if total == 0.0 {
+        return Err(BioLangError::runtime(
+            ErrorKind::DivisionByZero,
+            "frip_score(): total_reads is 0".to_string(),
+            None,
+        ));
+    }
+    if reads_in_peaks > total {
+        return Err(BioLangError::runtime(
+            ErrorKind::TypeError,
+            format!("frip_score(reads_in_peaks, total_reads): {reads_in_peaks} reads in peaks is more than the {total} in all"),
+            None,
+        ));
+    }
+    Ok(Value::Float(reads_in_peaks / total))
 }
 
 // ── tss_enrichment ───────────────────────────────────────────────────

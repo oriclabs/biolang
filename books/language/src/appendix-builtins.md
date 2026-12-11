@@ -1305,7 +1305,7 @@ CpG density, and epigenetic clocks.
 | `mvalue_to_beta(m_vec)` | 1 | Convert M-values back to β (inverse logit) |
 | `dmr_find(beta_matrix, group_a, group_b, min_delta, min_cpgs)` | 5 | Find differentially methylated regions |
 | `cpg_density(positions, window)` | 2 | CpG density per window of base pairs |
-| `epigenetic_age(beta_vec, coefs)` | 2 | Predicted age from a linear clock model (e.g. Horvath) |
+| `epigenetic_age(betas, cpg_ids)` | 2 | Not available: raises an error, since no published clock's coefficients ship with BioLang |
 | `differential_methylation(beta_matrix, group_a, group_b)` | 3 | Site-level ΔBeta and p-value for each CpG |
 
 ```biolang

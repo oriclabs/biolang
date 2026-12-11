@@ -570,6 +570,9 @@ fn write_anndata_dir(root: &Path, obj: &Value) -> Result<()> {
         .ok_or_else(|| io_err("write_anndata(): object has no 'matrix' field"))?;
     let (n_obs, n_var) = match matrix {
         Value::SparseMatrix(matrix) => (matrix.nrow, matrix.ncol),
+        // A dense Matrix value, as matrix() makes, was refused with an error
+        // that named it as accepted.
+        Value::Matrix(matrix) => (matrix.nrow, matrix.ncol),
         Value::List(_) => {
             let dense = get_matrix(rec)?;
             (dense.len(), dense.first().map(|row| row.len()).unwrap_or(0))
@@ -577,7 +580,7 @@ fn write_anndata_dir(root: &Path, obj: &Value) -> Result<()> {
         other => {
             return Err(BioLangError::type_error(
                 format!(
-                    "write_anndata(): 'matrix' must be a Matrix or SparseMatrix, got {}",
+                    "write_anndata(): 'matrix' must be a Matrix, a SparseMatrix or a List of rows, got {}",
                     other.type_of()
                 ),
                 None,
@@ -599,6 +602,10 @@ fn write_anndata_dir(root: &Path, obj: &Value) -> Result<()> {
 
     match matrix {
         Value::SparseMatrix(matrix) => write_sparse_matrix(&root.join("X"), matrix)?,
+        // Row-major already: cells by genes, as X is stored.
+        Value::Matrix(matrix) => {
+            write_numeric_array(&root.join("X"), &[n_obs, n_var], &matrix.data)?
+        }
         Value::List(_) => {
             let dense = get_matrix(rec)?;
             let flat: Vec<f64> = dense.iter().flatten().copied().collect();

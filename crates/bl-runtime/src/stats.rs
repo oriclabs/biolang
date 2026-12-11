@@ -1153,7 +1153,22 @@ fn builtin_sample(args: Vec<Value>) -> Result<Value> {
             ))
         }
     };
-    let n = require_int(&args[1], "sample")? as usize;
+    // Without a count, sample() draws five like sample(table), or the whole
+    // list in a random order when it is shorter.
+    let n = match args.get(1) {
+        None | Some(Value::Nil) => 5.min(items.len()),
+        Some(value) => {
+            let n = require_int(value, "sample")?;
+            if n < 0 {
+                return Err(BioLangError::runtime(
+                    ErrorKind::TypeError,
+                    format!("sample() n must not be negative, got {n}"),
+                    None,
+                ));
+            }
+            n as usize
+        }
+    };
     if n > items.len() {
         return Err(BioLangError::runtime(
             ErrorKind::TypeError,
@@ -1162,15 +1177,24 @@ fn builtin_sample(args: Vec<Value>) -> Result<Value> {
         ));
     }
 
-    let mut indices: Vec<usize> = (0..items.len()).collect();
-    // Fisher-Yates partial shuffle
+    let result: Vec<Value> = sample_indices(items.len(), n)
+        .into_iter()
+        .map(|i| items[i].clone())
+        .collect();
+    Ok(Value::List((result).into()))
+}
+
+/// `n` distinct indices below `len` in a random order (a partial
+/// Fisher-Yates shuffle), from the generator `set_seed` controls.
+pub(crate) fn sample_indices(len: usize, n: usize) -> Vec<usize> {
+    let n = n.min(len);
+    let mut indices: Vec<usize> = (0..len).collect();
     for i in 0..n {
-        let j = i + (xorshift_next_u64() as usize) % (items.len() - i);
+        let j = i + (xorshift_next_u64() as usize) % (len - i);
         indices.swap(i, j);
     }
-
-    let result: Vec<Value> = indices[..n].iter().map(|&i| items[i].clone()).collect();
-    Ok(Value::List((result).into()))
+    indices.truncate(n);
+    indices
 }
 
 fn builtin_cumsum(args: Vec<Value>) -> Result<Value> {
@@ -1635,8 +1659,9 @@ fn builtin_index_of(args: Vec<Value>) -> Result<Value> {
     }
     let s = require_str(&args[0], "index_of")?;
     let sub = require_str(&args[1], "index_of")?;
+    // A character position, as str_len and char_at count, not a byte offset.
     match s.find(sub) {
-        Some(pos) => Ok(Value::Int(pos as i64)),
+        Some(pos) => Ok(Value::Int(s[..pos].chars().count() as i64)),
         None => Ok(Value::Int(-1)),
     }
 }
@@ -1649,26 +1674,30 @@ fn builtin_str_repeat(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_pad_left(args: Vec<Value>) -> Result<Value> {
     let s = require_str(&args[0], "pad_left")?;
-    let width = require_int(&args[1], "pad_left")? as usize;
+    let width = require_int(&args[1], "pad_left")?.max(0) as usize;
     let pad = require_str(&args[2], "pad_left")?;
     let pad_char = pad.chars().next().unwrap_or(' ');
-    if s.len() >= width {
+    // Widths count characters, so "é" is one wide.
+    let length = s.chars().count();
+    if length >= width {
         Ok(Value::Str(s.to_string()))
     } else {
-        let padding: String = std::iter::repeat_n(pad_char, width - s.len()).collect();
+        let padding: String = std::iter::repeat_n(pad_char, width - length).collect();
         Ok(Value::Str(format!("{padding}{s}")))
     }
 }
 
 fn builtin_pad_right(args: Vec<Value>) -> Result<Value> {
     let s = require_str(&args[0], "pad_right")?;
-    let width = require_int(&args[1], "pad_right")? as usize;
+    let width = require_int(&args[1], "pad_right")?.max(0) as usize;
     let pad = require_str(&args[2], "pad_right")?;
     let pad_char = pad.chars().next().unwrap_or(' ');
-    if s.len() >= width {
+    // Widths count characters, so "é" is one wide.
+    let length = s.chars().count();
+    if length >= width {
         Ok(Value::Str(s.to_string()))
     } else {
-        let padding: String = std::iter::repeat_n(pad_char, width - s.len()).collect();
+        let padding: String = std::iter::repeat_n(pad_char, width - length).collect();
         Ok(Value::Str(format!("{s}{padding}")))
     }
 }
@@ -3413,7 +3442,14 @@ fn builtin_kendall(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_kaplan_meier(args: Vec<Value>) -> Result<Value> {
     let times = require_num_list(&args[0], "kaplan_meier")?;
-    let events_val = match &args[1] {
+    let Some(events_arg) = args.get(1) else {
+        return Err(BioLangError::runtime(
+            ErrorKind::ArityError,
+            "kaplan_meier(times, events, options?) needs an events list (true or 1 for an event, false or 0 for censored); a Table goes in on its own",
+            None,
+        ));
+    };
+    let events_val = match events_arg {
         Value::List(items) => items
             .iter()
             .map(|v| match v {

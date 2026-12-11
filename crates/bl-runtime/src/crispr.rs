@@ -435,7 +435,11 @@ fn builtin_essential_genes(args: Vec<Value>) -> Result<Value> {
 // ── guide_gc ──────────────────────────────────────────────────────────
 
 fn builtin_guide_gc(args: Vec<Value>) -> Result<Value> {
-    let seq = require_str(&args[0], "guide_gc")?;
+    // A guide written as dna"..." is as much a guide as text is.
+    let seq = match &args[0] {
+        Value::DNA(s) | Value::RNA(s) => s.data.clone(),
+        other => require_str(other, "guide_gc")?.to_string(),
+    };
     Ok(Value::Float(bl_core::bio_core::seq_ops::gc_content(&seq)))
 }
 

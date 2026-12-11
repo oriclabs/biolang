@@ -111,6 +111,38 @@ fn median(vals: &mut Vec<f64>) -> f64 {
     }
 }
 
+/// The columns of a count table that hold counts: every value a number (or
+/// missing), at least one present. parse_featurecounts puts `gene_id` first,
+/// and reading it as a sample of zeros threw size_factors, tpm_matrix and
+/// sample_correlation off.
+fn count_columns(table: &Table) -> Vec<usize> {
+    (0..table.columns.len())
+        .filter(|&c| {
+            let mut numbers = 0;
+            for row in table.rows.iter() {
+                match row.get(c) {
+                    Some(Value::Int(_)) | Some(Value::Float(_)) => numbers += 1,
+                    None | Some(Value::Nil) => {}
+                    Some(_) => return false,
+                }
+            }
+            numbers > 0
+        })
+        .collect()
+}
+
+/// `count_columns`, or an error naming `func` when there are none.
+fn require_count_columns(table: &Table, func: &str) -> Result<Vec<usize>> {
+    let columns = count_columns(table);
+    if columns.is_empty() && !table.rows.is_empty() {
+        return Err(BioLangError::type_error(
+            format!("{func}() found no numeric sample columns in the count table"),
+            None,
+        ));
+    }
+    Ok(columns)
+}
+
 // ── parse_salmon ─────────────────────────────────────────────────────
 
 fn builtin_parse_salmon(args: Vec<Value>) -> Result<Value> {
@@ -191,14 +223,15 @@ fn builtin_size_factors(args: Vec<Value>) -> Result<Value> {
         return Ok(Value::List((vec![]).into()));
     }
 
+    let samples = require_count_columns(table, "size_factors")?;
     let n_genes = table.rows.len();
-    let n_samples = table.columns.len();
+    let n_samples = samples.len();
 
-    // Build genes × samples f64 matrix
+    // Build genes × samples f64 matrix, from the count columns only.
     let mat: Vec<Vec<f64>> = table
         .rows
         .iter()
-        .map(|row| row.iter().map(to_f64).collect())
+        .map(|row| samples.iter().map(|&c| to_f64(&row[c])).collect())
         .collect();
 
     // For each gene, compute geometric mean across samples (skip if any zero)
@@ -288,15 +321,17 @@ fn builtin_tpm_matrix(args: Vec<Value>) -> Result<Value> {
         ));
     }
 
-    let n_samples = table.columns.len();
+    let samples = require_count_columns(table, "tpm_matrix")?;
+    let n_samples = samples.len();
     let n_genes = table.rows.len();
 
     // Build RPK matrix: genes × samples
     let rpk: Vec<Vec<f64>> = (0..n_genes)
         .map(|g| {
             let len_kb = lengths[g] / 1000.0;
-            (0..n_samples)
-                .map(|s| to_f64(&table.rows[g][s]) / len_kb)
+            samples
+                .iter()
+                .map(|&c| to_f64(&table.rows[g][c]) / len_kb)
                 .collect()
         })
         .collect();
@@ -307,17 +342,18 @@ fn builtin_tpm_matrix(args: Vec<Value>) -> Result<Value> {
             .map(|s| (0..n_genes).map(|g| rpk[g][s]).sum::<f64>())
             .collect();
 
+        // Identifier columns (gene_id) are kept as they are.
         (0..n_genes)
             .map(|g| {
-                (0..n_samples)
-                    .map(|s| {
-                        Value::Float(if col_sums[s] == 0.0 {
-                            0.0
-                        } else {
-                            rpk[g][s] / col_sums[s] * 1_000_000.0
-                        })
-                    })
-                    .collect()
+                let mut row = table.rows[g].clone();
+                for (s, &c) in samples.iter().enumerate() {
+                    row[c] = Value::Float(if col_sums[s] == 0.0 {
+                        0.0
+                    } else {
+                        rpk[g][s] / col_sums[s] * 1_000_000.0
+                    });
+                }
+                row
             })
             .collect()
     };
@@ -329,24 +365,27 @@ fn builtin_tpm_matrix(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_sample_correlation(args: Vec<Value>) -> Result<Value> {
     let table = require_table(&args[0], "sample_correlation")?;
-    let n_samples = table.columns.len();
+    let samples = require_count_columns(table, "sample_correlation")?;
     let n_genes = table.rows.len();
 
     // Build columns: genes per sample, log1p-transformed
-    let cols: Vec<Vec<f64>> = (0..n_samples)
-        .map(|s| {
+    let cols: Vec<Vec<f64>> = samples
+        .iter()
+        .map(|&c| {
             (0..n_genes)
-                .map(|g| (to_f64(&table.rows[g][s]) + 1.0).ln())
+                .map(|g| (to_f64(&table.rows[g][c]) + 1.0).ln())
                 .collect()
         })
         .collect();
 
-    let col_names: Vec<String> = (0..n_samples).map(|i| format!("sample_{i}")).collect();
+    // A square table labelled by the samples' own names, the row's name first.
+    let names: Vec<String> = samples.iter().map(|&c| table.columns[c].clone()).collect();
+    let mut col_names = vec!["sample".to_string()];
+    col_names.extend(names.iter().cloned());
     let mut out_rows: Vec<Vec<Value>> = Vec::new();
-    for i in 0..n_samples {
-        let row: Vec<Value> = (0..n_samples)
-            .map(|j| Value::Float(pearson(&cols[i], &cols[j])))
-            .collect();
+    for (i, name) in names.iter().enumerate() {
+        let mut row = vec![Value::Str(name.clone())];
+        row.extend((0..names.len()).map(|j| Value::Float(pearson(&cols[i], &cols[j]))));
         out_rows.push(row);
     }
 

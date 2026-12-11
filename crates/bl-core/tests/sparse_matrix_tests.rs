@@ -279,6 +279,9 @@ fn test_normalize_scale() {
     let expected_1 = (8.0 - mean) / std_dev;
     assert!((normed.get(0, 0) - expected_0).abs() < 1e-10);
     assert!((normed.get(0, 1) - expected_1).abs() < 1e-10);
+    // The zero is scaled too: it lies below the mean. (4 scales to exactly 0
+    // and is not stored, so there are still two values.)
+    assert!((normed.get(0, 2) - (0.0 - mean) / std_dev).abs() < 1e-10);
 }
 
 #[test]

@@ -515,8 +515,41 @@ fn builtin_motif_enrichment(args: Vec<Value>) -> Result<Value> {
 
 // ── gc_bias ───────────────────────────────────────────────────────────
 
+/// Whether `text` names an alignment file rather than spelling a sequence.
+fn is_alignment_path(text: &str) -> bool {
+    let lower = text.to_ascii_lowercase();
+    [".bam", ".sam", ".cram"]
+        .iter()
+        .any(|ext| lower.ends_with(ext))
+}
+
+/// gc_bias(seq, window?) for a sequence, gc_bias("reads.bam") for the reads
+/// in an alignment file. Two builtins had the one name, and this one, which
+/// only took text, answered every call: the BAM form measured the GC of the
+/// file's path, and a DNA value was refused.
 fn builtin_gc_bias(args: Vec<Value>) -> Result<Value> {
-    let seq = require_str(&args[0], "gc_bias")?;
+    if let Some(Value::Str(path)) = args.first() {
+        if is_alignment_path(path) {
+            if args.len() > 1 {
+                return Err(BioLangError::type_error(
+                    "gc_bias(path) on an alignment file takes no window",
+                    None,
+                ));
+            }
+            #[cfg(feature = "native")]
+            return bl_bio::call_bio_builtin("gc_bias", args);
+            #[cfg(not(feature = "native"))]
+            return Err(BioLangError::runtime(
+                ErrorKind::IOError,
+                "gc_bias() on an alignment file needs the native build",
+                None,
+            ));
+        }
+    }
+    let seq = match &args[0] {
+        Value::DNA(s) | Value::RNA(s) => s.data.as_str(),
+        other => require_str(other, "gc_bias")?,
+    };
     let window: usize = if args.len() > 1 {
         match &args[1] {
             Value::Int(n) => (*n).max(1) as usize,
