@@ -165,7 +165,7 @@ extension SessionBuiltins on Session {
 
   /// Age band of an age, or of each age in a list, from the lower bound of each band: \[0, 5, 15, 45, 65\] gives 0-4, 5-14, 15-44, 45-64 and 65+. An age below the first bound gives nil.
   ///
-  /// BioLang: `age_group(age, lower_bounds, labels?) → Str|List`
+  /// BioLang: `age_group(age, lower_bounds, labels?) → Str|List|Nil`
   ///
   /// - `labels`: Optional.
   Object? ageGroup(Object? age, Object? lowerBounds, [Object? labels]) =>
@@ -636,7 +636,7 @@ extension SessionBuiltins on Session {
 
   /// Truncate an ATC drug code to a level: 1 "N", 2 "N02", 3 "N02B", 4 "N02BE", 5 "N02BE01". nil when the code is not ATC or too short.
   ///
-  /// BioLang: `atc_level(code, level) → Str | nil`
+  /// BioLang: `atc_level(code, level) → Str|Nil`
   Object? atcLevel(Object? code, Object? level) =>
       _invoke(this, 'atc_level', 2, [code, level]);
 
@@ -707,7 +707,7 @@ extension SessionBuiltins on Session {
 
   /// Streams the alignments of a BAM file as records (qname, flag, rname, pos 1-based, mapq, cigar, rnext, pnext, tlen, seq, qual); a region like "chr1:100-200" (needs a .bai) limits it, and "table" or {table: true} returns a Table.
   ///
-  /// BioLang: `bam(path, region_or_options?) → Stream`
+  /// BioLang: `bam(path, region_or_options?) → Stream|Table`
   ///
   /// - `regionOrOptions`: Optional.
   Object? bam(Object? path, [Object? regionOrOptions]) =>
@@ -768,7 +768,7 @@ extension SessionBuiltins on Session {
 
   /// Streams a BED file as records with chrom, start, end and any name, score, strand columns, coordinates 0-based half-open as in the file; a region (bgzipped, indexed file) limits it and "table" returns a Table.
   ///
-  /// BioLang: `bed(path, region_or_options?) → Stream`
+  /// BioLang: `bed(path, region_or_options?) → Stream|Table`
   ///
   /// ```biolang
   /// bed("regions.bed") |> map(|r| r.end - r.start) |> collect()  # → [10, 30]
@@ -816,7 +816,7 @@ extension SessionBuiltins on Session {
 
   /// Streams a bedGraph file as records {chrom, start, end, value} (0-based half-open, track lines skipped); pass "table" or {table: true} for a Table instead.
   ///
-  /// BioLang: `bedgraph(path, mode?) → Stream`
+  /// BioLang: `bedgraph(path, mode?) → Stream|Table`
   ///
   /// - `mode`: Optional.
   Object? bedgraph(Object? path, [Object? mode]) =>
@@ -882,7 +882,7 @@ extension SessionBuiltins on Session {
 
   /// Streams the intervals of a bigWig file as records {chrom, start, end, value} (0-based half-open); a region like "chr1:1-5000" (1-based inclusive) limits it and "table" returns a Table.
   ///
-  /// BioLang: `bigwig(path, region_or_options?) → Stream`
+  /// BioLang: `bigwig(path, region_or_options?) → Stream|Table`
   ///
   /// - `regionOrOptions`: Optional.
   Object? bigwig(Object? path, [Object? regionOrOptions]) =>
@@ -928,16 +928,21 @@ extension SessionBuiltins on Session {
   Map<String, Object?> bioIcon(Object? keyword) =>
       _record(this, 'bio_icon', 1, [keyword]);
 
-  /// Join on gene or transcript identifiers, matching them despite case and Ensembl version suffixes. how is inner, left, right or outer.
+  /// Join on gene or transcript identifiers, matching them despite case and Ensembl version suffixes, and return the joined rows as a list of records. how is inner, left, right or outer.
   ///
-  /// BioLang: `bio_join(left, right, key?, how?) → Table`
+  /// BioLang: `bio_join(left, right, key?, how?) → List[Record]`
   ///
   /// - `key`: Optional.
   /// - `how`: Optional.
   ///
-  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
-  BlTable bioJoin(Object? left, Object? right, [Object? key, Object? how]) =>
-      _table(this, 'bio_join', 2, [left, right, key, how]);
+  /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> bioJoin(
+    Object? left,
+    Object? right, [
+    Object? key,
+    Object? how,
+  ]) =>
+      _list(this, 'bio_join', 2, [left, right, key, how]);
 
   /// Returns a table (name, category, description) of the data shortcuts bio_fetch accepts, keeping only categories containing the given text (genome, annotation, variants, regions, ...).
   ///
@@ -1389,9 +1394,9 @@ extension SessionBuiltins on Session {
   double clamp(Object? value, Object? min, Object? max) =>
       _float(this, 'clamp', 3, [value, min, max]);
 
-  /// Label each variant by type.
+  /// Label each Variant in a list as SNP or INDEL: a list of records {chrom, variant_type}.
   ///
-  /// BioLang: `classify_variants(variants) → Table`
+  /// BioLang: `classify_variants(variants) → List[Record{chrom, variant_type}]`
   Object? classifyVariants(Object? variants) =>
       _invoke(this, 'classify_variants', 1, [variants]);
 
@@ -1656,7 +1661,7 @@ extension SessionBuiltins on Session {
 
   /// Reads every remaining item of a stream into a list (a stream can be consumed only once); lists, sets and ranges also become lists, and a table is returned unchanged.
   ///
-  /// BioLang: `collect(source) → List`
+  /// BioLang: `collect(source) → List|Table`
   Object? collect(Object? source) => _invoke(this, 'collect', 1, [source]);
 
   /// Column names, in order.
@@ -1908,9 +1913,9 @@ extension SessionBuiltins on Session {
   /// Returns the BioLang Int as `int`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   int count(Object? collection) => _int(this, 'count', 1, [collection]);
 
-  /// Count rows for each value of a column.
+  /// Count the rows of a table, or the records of a list, for each value of a column: a list of records {key, count}, most frequent first.
   ///
-  /// BioLang: `count_by(collection, col) → Table`
+  /// BioLang: `count_by(collection, col) → List[Record{key, count}]`
   Object? countBy(Object? collection, Object? col) =>
       _invoke(this, 'count_by', 2, [collection, col]);
 
@@ -2038,7 +2043,7 @@ extension SessionBuiltins on Session {
 
   /// The reads of a CRAM file as a stream of records, decoded a container at a time. Takes what read_cram takes, and {table: true} for a table.
   ///
-  /// BioLang: `cram(path, region_or_options?) → Stream`
+  /// BioLang: `cram(path, region_or_options?) → Stream|Table`
   ///
   /// - `regionOrOptions`: Optional.
   Object? cram(Object? path, [Object? regionOrOptions]) =>
@@ -3085,7 +3090,7 @@ extension SessionBuiltins on Session {
 
   /// Streams a FASTA file (plain or gzip) as records {id, description, seq, length, gc}; a region like "chr1:100-200" (1-based, needs a .fai) reads just that slice and "table" or {table: true} returns a Table.
   ///
-  /// BioLang: `fasta(path, region_or_options?) → Stream`
+  /// BioLang: `fasta(path, region_or_options?) → Stream|Table`
   ///
   /// ```biolang
   /// fasta("ref.fa") |> map(|r| r.id) |> collect()  # → ["chr1", "chr2"]
@@ -3105,7 +3110,7 @@ extension SessionBuiltins on Session {
 
   /// Streams a FASTQ file (plain or gzip) as records {id, description, seq, length, quality}; pass "table" or {table: true} for a Table instead.
   ///
-  /// BioLang: `fastq(path, mode?) → Stream`
+  /// BioLang: `fastq(path, mode?) → Stream|Table`
   ///
   /// ```biolang
   /// fastq("reads.fq.gz") |> map(|r| r.id) |> collect()  # → ["r1", "r2", ...]
@@ -3172,9 +3177,9 @@ extension SessionBuiltins on Session {
   BlTable fillNull(Object? table, Object? value) =>
       _table(this, 'fill_null', 2, [table, value]);
 
-  /// Keep the elements of a list, or the rows of a table, for which the function returns true.
+  /// Keep the elements of a list, or the rows of a table, for which the function returns true; over a stream, a stream of the items that pass.
   ///
-  /// BioLang: `filter(list|table, fn) → List|Table`
+  /// BioLang: `filter(list|table, fn) → List|Table|Stream`
   ///
   /// ```biolang
   /// [1,2,3,4] |> filter(|x| x > 2)  # → [3, 4]
@@ -3442,19 +3447,13 @@ extension SessionBuiltins on Session {
   Map<String, Object?> friedmanTest(Object? matrix) =>
       _record(this, 'friedman_test', 1, [matrix]);
 
-  /// Fraction of reads in peaks: reads_in_peaks divided by total_reads. A third argument (the peaks table the old form took first, and never read) is an error.
+  /// Fraction of reads in peaks: reads_in_peaks divided by total_reads.
   ///
-  /// BioLang: `frip_score(reads_in_peaks, total_reads, old_peaks?) → Float`
-  ///
-  /// - `oldPeaks`: Optional.
+  /// BioLang: `frip_score(reads_in_peaks, total_reads) → Float`
   ///
   /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
-  double fripScore(
-    Object? readsInPeaks,
-    Object? totalReads, [
-    Object? oldPeaks,
-  ]) =>
-      _float(this, 'frip_score', 2, [readsInPeaks, totalReads, oldPeaks]);
+  double fripScore(Object? readsInPeaks, Object? totalReads) =>
+      _float(this, 'frip_score', 2, [readsInPeaks, totalReads]);
 
   /// Build a table from a list of records; the fields become columns.
   ///
@@ -3789,7 +3788,7 @@ extension SessionBuiltins on Session {
 
   /// Streams a GFF3/GTF file as records {seqid, source, type, start, end, score, strand, phase, attributes} with 1-based inclusive coordinates as in the file; a region (bgzipped, indexed) limits it and "table" returns a Table.
   ///
-  /// BioLang: `gff(path, region_or_options?) → Stream`
+  /// BioLang: `gff(path, region_or_options?) → Stream|Table`
   ///
   /// ```biolang
   /// gff("genes.gff3") |> filter(|g| g.type == "gene") |> collect()
@@ -4192,7 +4191,7 @@ extension SessionBuiltins on Session {
 
   /// The first n elements of a list, or rows of a table; 5 when n is left out.
   ///
-  /// BioLang: `head(list, n?) → List`
+  /// BioLang: `head(list, n?) → List|Table`
   ///
   /// - `n`: Optional.
   Object? head(Object? list, [Object? n]) =>
@@ -4446,7 +4445,7 @@ extension SessionBuiltins on Session {
 
   /// The ICD-10 chapter of a code: {chapter, roman, title, range}. Covers WHO ICD-10 and ICD-10-CM; nil for codes in no chapter.
   ///
-  /// BioLang: `icd_chapter(code) → Record | nil`
+  /// BioLang: `icd_chapter(code) → Record|Nil`
   Object? icdChapter(Object? code) => _invoke(this, 'icd_chapter', 1, [code]);
 
   /// Case definitions: true when a code falls under any prefix ("E11") or range ("I20-I25", "E11.0-E11.5"). A list of codes gives a list of Bool.
@@ -4457,7 +4456,7 @@ extension SessionBuiltins on Session {
 
   /// Clean an ICD-10 code: upper case, no spaces, a dot after the category ("e119" becomes "E11.9"; {dot: false} gives "E119"). nil when it is not ICD-10. Takes a code or a list.
   ///
-  /// BioLang: `icd_normalize(code, options?) → Str | nil`
+  /// BioLang: `icd_normalize(code, options?) → Str|Nil`
   ///
   /// - `options`: Optional.
   Object? icdNormalize(Object? code, [Object? options]) =>
@@ -5261,7 +5260,7 @@ extension SessionBuiltins on Session {
 
   /// Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales, themes, legends and facets.
   ///
-  /// BioLang: `layered_plot(table, opts?) -> SVG | PlotSpec | geometry; ordered point/jitter/boxplot/violin layers`
+  /// BioLang: `layered_plot(table, opts?) -> Str (SVG) | Record`
   ///
   /// ```biolang
   /// let t = table([{treatment: "A", response: 2.0}, {treatment: "A", response: 3.0}, {treatment: "B", response: 5.0}])
@@ -5693,7 +5692,7 @@ extension SessionBuiltins on Session {
 
   /// Streams a mutation annotation (MAF) file as records keyed by its header columns (Hugo_Symbol, Chromosome, Start_Position, ...); pass "table" or {table: true} for a Table.
   ///
-  /// BioLang: `maf(path, mode?) → Stream`
+  /// BioLang: `maf(path, mode?) → Stream|Table`
   ///
   /// - `mode`: Optional.
   Object? maf(Object? path, [Object? mode]) =>
@@ -5744,19 +5743,17 @@ extension SessionBuiltins on Session {
   Map<String, Object?> mantelHaenszel(Object? strata, [Object? confLevel]) =>
       _record(this, 'mantel_haenszel', 1, [strata, confLevel]);
 
-  /// Apply a function to every element of a list, or every row of a table, and return the results as a list.
+  /// Apply a function to every element of a list, or every row of a table, and return the results as a list; over a stream, a stream that applies it as items are read.
   ///
-  /// BioLang: `map(list|table, fn) → List`
+  /// BioLang: `map(list|table, fn) → List|Stream`
   ///
   /// ```biolang
   /// [1,2,3] |> map(|x| x * 2)  # → [2, 4, 6]
   /// ```
   ///
   /// - `listOrTable`: Required: list|table.
-  ///
-  /// Returns the BioLang List as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
-  List<Object?> map(Object? listOrTable, Object? fn) =>
-      _list(this, 'map', 2, [listOrTable, fn]);
+  Object? map(Object? listOrTable, Object? fn) =>
+      _invoke(this, 'map', 2, [listOrTable, fn]);
 
   /// Returns flag-based alignment counts for a BAM file; mapping_rate is mapped primary reads divided by all records, secondary and supplementary included.
   ///
@@ -6016,15 +6013,17 @@ extension SessionBuiltins on Session {
 
   /// Replayable mosaic geometry with observed and expected counts, proportions, Pearson residuals, colours and rectangle boundaries.
   ///
-  /// BioLang: `mosaic_data(table, opts?) -> PlotSpec`
+  /// BioLang: `mosaic_data(table, opts?) -> Record`
   ///
   /// - `opts`: Optional.
-  Object? mosaicData(Object? table, [Object? opts]) =>
-      _invoke(this, 'mosaic_data', 1, [table, opts]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> mosaicData(Object? table, [Object? opts]) =>
+      _record(this, 'mosaic_data', 1, [table, opts]);
 
   /// Contingency-table rectangles whose area is exactly proportional to observed count; optional Pearson-residual shading.
   ///
-  /// BioLang: `mosaic_plot(table, opts?) -> SVG | PlotSpec`
+  /// BioLang: `mosaic_plot(table, opts?) -> Str (SVG) | Record`
   ///
   /// - `opts`: Optional.
   Object? mosaicPlot(Object? table, [Object? opts]) =>
@@ -6208,8 +6207,10 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `max`: Optional.
-  Object? ncbiSearch(Object? db, Object? query, [Object? max]) =>
-      _invoke(this, 'ncbi_search', 2, [db, query, max]);
+  ///
+  /// Returns the BioLang List (List\[Str\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> ncbiSearch(Object? db, Object? query, [Object? max]) =>
+      _list(this, 'ncbi_search', 2, [db, query, max]);
 
   /// Fetches a nucleotide record by accession or ID from NCBI and returns it as FASTA text.
   ///
@@ -7148,9 +7149,9 @@ extension SessionBuiltins on Session {
   double plnorm(Object? x, [Object? meanlog, Object? sdlog]) =>
       _float(this, 'plnorm', 1, [x, meanlog, sdlog]);
 
-  /// Draw a table as a chart and return it as SVG text. Options: type ("line", "scatter"...), x and y columns, title, width, height.
+  /// Draw a table as a chart and return it as SVG text. Options: type ("line", "scatter"...), x and y columns, title, width, height; theme "publication" adds adaptive layout, and format "spec" or "data" returns a record instead.
   ///
-  /// BioLang: `plot(table, opts?) → Str (SVG); theme: "publication" adds adaptive layout`
+  /// BioLang: `plot(table, opts?) → Str (SVG) | Record`
   ///
   /// - `opts`: Optional.
   Object? plot(Object? table, [Object? opts]) =>
@@ -7560,15 +7561,13 @@ extension SessionBuiltins on Session {
   /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   BlTable pwmFromSeqs(Object? seqs) => _table(this, 'pwm_from_seqs', 1, [seqs]);
 
-  /// Returns each window of the sequence whose log2-odds score against the pwm (frequency over 0.25 per base, floored at 0.001) is at least threshold (default 0), with its 0-based start.
+  /// With a PWM table (as pwm_from_seqs makes), returns a table {start, end, score, fraction, subseq} of the windows scoring at least threshold (default 0.8) of the best possible score; with a list of per-position base frequencies, returns each window whose log2-odds score (frequency over 0.25 per base, floored at 0.001) is at least threshold (default 0), with its 0-based start.
   ///
-  /// BioLang: `pwm_scan(seq, pwm, threshold?) → List[Record{pos, score}]`
+  /// BioLang: `pwm_scan(seq, pwm, threshold?) → List[Record{pos, score}]|Table`
   ///
   /// - `threshold`: Optional.
-  ///
-  /// Returns the BioLang List (List\[Record{pos, score}\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
-  List<Object?> pwmScan(Object? seq, Object? pwm, [Object? threshold]) =>
-      _list(this, 'pwm_scan', 2, [seq, pwm, threshold]);
+  Object? pwmScan(Object? seq, Object? pwm, [Object? threshold]) =>
+      _invoke(this, 'pwm_scan', 2, [seq, pwm, threshold]);
 
   /// Runs a Python snippet in a separate python process with the given records as variables (passed as JSON, tables as lists of row dicts) and returns its last expression, or a variable named result.
   ///
@@ -8454,14 +8453,14 @@ extension SessionBuiltins on Session {
   int reversalDistance(Object? source, Object? target) =>
       _int(this, 'reversal_distance', 2, [source, target]);
 
-  /// A copy of a list in reverse order.
+  /// A copy of a list, the rows of a table or a string, in reverse order.
   ///
-  /// BioLang: `reverse(list) → List`
+  /// BioLang: `reverse(list) → List|Table|Str`
   Object? reverse(Object? list) => _invoke(this, 'reverse', 1, [list]);
 
   /// Reverse complement of a DNA or RNA sequence: the opposite strand, read in the same direction.
   ///
-  /// BioLang: `reverse_complement(seq) → DNA/RNA`
+  /// BioLang: `reverse_complement(seq) → DNA|RNA`
   ///
   /// ```biolang
   /// dna"ATCG" |> reverse_complement()  # → DNA(CGAT)
@@ -8727,12 +8726,12 @@ extension SessionBuiltins on Session {
   Object? sam(Object? path, [Object? mode]) =>
       _invoke(this, 'sam', 1, [path, mode]);
 
-  /// Returns the @ header lines of a SAM file as a Table {tag, fields}, where fields is a record of the line's TAG:value pairs (e.g. SN, LN for @SQ).
+  /// Returns the @ header lines of a SAM file as a list of records {tag, fields}, where fields is a record of the line's TAG:value pairs (e.g. SN, LN for @SQ).
   ///
-  /// BioLang: `sam_header(path) → Table`
+  /// BioLang: `sam_header(path) → List[Record{tag, fields}]`
   ///
-  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
-  BlTable samHeader(Object? path) => _table(this, 'sam_header', 1, [path]);
+  /// Returns the BioLang List (List\[Record{tag, fields}\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> samHeader(Object? path) => _list(this, 'sam_header', 1, [path]);
 
   /// A random draw without replacement: n items of a list or n rows of a table, five when n is not given (the whole list when it is shorter). set_seed makes it repeatable.
   ///
@@ -9345,9 +9344,9 @@ extension SessionBuiltins on Session {
   List<Object?> sort(Object? list, [Object? cmpFn]) =>
       _list(this, 'sort', 1, [list, cmpFn]);
 
-  /// A sorted copy of a list, ordered by a key function |x| key, or by a comparison |a, b| that returns a negative number, zero or a positive number.
+  /// A sorted copy of a list, or of a table's rows, ordered by a key function |x| key, or by a comparison |a, b| that returns a negative number, zero or a positive number.
   ///
-  /// BioLang: `sort_by(list, fn) → List`
+  /// BioLang: `sort_by(list, fn) → List|Table`
   Object? sortBy(Object? list, Object? fn) =>
       _invoke(this, 'sort_by', 2, [list, fn]);
 
@@ -10801,13 +10800,11 @@ extension SessionBuiltins on Session {
   List<Object?> topologicalSort(Object? graph) =>
       _list(this, 'topological_sort', 1, [graph]);
 
-  /// Transcripts per million from read counts and gene lengths in bases.
+  /// Transcripts per million from read counts and gene lengths in bases: lists of counts and lengths give a list, a counts table and a lengths table give a table with a tpm column.
   ///
-  /// BioLang: `tpm(counts, lengths) → List`
-  ///
-  /// Returns the BioLang List as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
-  List<Object?> tpm(Object? counts, Object? lengths) =>
-      _list(this, 'tpm', 2, [counts, lengths]);
+  /// BioLang: `tpm(counts, lengths) → List|Table`
+  Object? tpm(Object? counts, Object? lengths) =>
+      _invoke(this, 'tpm', 2, [counts, lengths]);
 
   /// Converts a genes-by-samples count table to TPM using one gene length in bases per row (lengths below 1 count as 1); identifier columns such as gene_id are kept, not treated as samples.
   ///
@@ -10899,7 +10896,7 @@ extension SessionBuiltins on Session {
 
   /// With a quality string or Quality and a Phred threshold, returns it cut where a 5-base window mean falls below it from the 3' end; with fastq_path, output_path, threshold, trims trailing low bases and returns {total_reads, passed_reads, bases_trimmed, output}.
   ///
-  /// BioLang: `trim_quality(input, output_or_threshold, threshold?) → Str|Record`
+  /// BioLang: `trim_quality(input, output_or_threshold, threshold?) → Str|Quality|Record`
   ///
   /// - `threshold`: Optional.
   Object? trimQuality(
@@ -11173,8 +11170,10 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `limit`: Optional.
-  Object? uniprotSearch(Object? query, [Object? limit]) =>
-      _invoke(this, 'uniprot_search', 1, [query, limit]);
+  ///
+  /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> uniprotSearch(Object? query, [Object? limit]) =>
+      _list(this, 'uniprot_search', 1, [query, limit]);
 
   /// Counts occurrences of each distinct value in a list and returns {value, count} records sorted by count, highest first (ties keep first-seen order).
   ///
@@ -11364,7 +11363,7 @@ extension SessionBuiltins on Session {
 
   /// Streams a VCF file as Variant values (chrom, pos 1-based, ref, alt, qual, filter, info, genotype); a region (bgzipped, indexed) limits it and "table" or {table: true} returns them as a list.
   ///
-  /// BioLang: `vcf(path, region_or_options?) → Stream`
+  /// BioLang: `vcf(path, region_or_options?) → Stream|List`
   ///
   /// ```biolang
   /// vcf("calls.vcf") |> filter(|v| v.filter == "PASS") |> collect()  # → list of Variants

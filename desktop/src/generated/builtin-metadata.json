@@ -6571,13 +6571,12 @@
     },
     {
       "name": "frip_score",
-      "signature": "frip_score(reads_in_peaks, total_reads, old_peaks?) → Float",
+      "signature": "frip_score(reads_in_peaks, total_reads) → Float",
       "category": "bio",
-      "summary": "Fraction of reads in peaks: reads_in_peaks divided by total_reads. A third argument (the peaks table the old form took first, and never read) is an error.",
+      "summary": "Fraction of reads in peaks: reads_in_peaks divided by total_reads.",
       "parameters": [
         "reads_in_peaks",
-        "total_reads",
-        "old_peaks?"
+        "total_reads"
       ],
       "returnType": "Float",
       "example": null,

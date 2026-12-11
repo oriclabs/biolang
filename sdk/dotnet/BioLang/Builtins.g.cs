@@ -92,12 +92,12 @@ public sealed partial class Session
 
     /// <summary>Age band of an age, or of each age in a list, from the lower bound of each band: [0, 5, 15, 45, 65] gives 0-4, 5-14, 15-44, 45-64 and 65+. An age below the first bound gives nil.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>age_group(age, lower_bounds, labels?) → Str|List</c></para>
+    /// <para>BioLang: <c>age_group(age, lower_bounds, labels?) → Str|List|Nil</c></para>
     /// </remarks>
     /// <param name="age">Required.</param>
     /// <param name="lowerBounds">Required.</param>
     /// <param name="labels">Optional.</param>
-    /// <returns>The value (Str|List), in the wire format.</returns>
+    /// <returns>The value (Str|List|Nil), in the wire format.</returns>
     public JsonNode? AgeGroup(JsonNode? age, JsonNode? lowerBounds, JsonNode? labels = null) =>
         InvokeBuiltin("age_group", 2, [age, lowerBounds, labels]);
 
@@ -589,11 +589,11 @@ public sealed partial class Session
 
     /// <summary>Truncate an ATC drug code to a level: 1 "N", 2 "N02", 3 "N02B", 4 "N02BE", 5 "N02BE01". nil when the code is not ATC or too short.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>atc_level(code, level) → Str | nil</c></para>
+    /// <para>BioLang: <c>atc_level(code, level) → Str|Nil</c></para>
     /// </remarks>
     /// <param name="code">Required.</param>
     /// <param name="level">Required.</param>
-    /// <returns>The value (Str | nil), in the wire format.</returns>
+    /// <returns>The value (Str|Nil), in the wire format.</returns>
     public JsonNode? AtcLevel(JsonNode? code, JsonNode? level) =>
         InvokeBuiltin("atc_level", 2, [code, level]);
 
@@ -669,11 +669,11 @@ public sealed partial class Session
 
     /// <summary>Streams the alignments of a BAM file as records (qname, flag, rname, pos 1-based, mapq, cigar, rnext, pnext, tlen, seq, qual); a region like "chr1:100-200" (needs a .bai) limits it, and "table" or {table: true} returns a Table.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>bam(path, region_or_options?) → Stream</c></para>
+    /// <para>BioLang: <c>bam(path, region_or_options?) → Stream|Table</c></para>
     /// </remarks>
     /// <param name="path">Required.</param>
     /// <param name="regionOrOptions">Optional.</param>
-    /// <returns>The value (Stream), in the wire format.</returns>
+    /// <returns>The value (Stream|Table), in the wire format.</returns>
     public JsonNode? Bam(JsonNode? path, JsonNode? regionOrOptions = null) =>
         InvokeBuiltin("bam", 1, [path, regionOrOptions]);
 
@@ -750,14 +750,14 @@ public sealed partial class Session
 
     /// <summary>Streams a BED file as records with chrom, start, end and any name, score, strand columns, coordinates 0-based half-open as in the file; a region (bgzipped, indexed file) limits it and "table" returns a Table.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>bed(path, region_or_options?) → Stream</c></para>
+    /// <para>BioLang: <c>bed(path, region_or_options?) → Stream|Table</c></para>
     /// <code>
     /// bed("regions.bed") |&gt; map(|r| r.end - r.start) |&gt; collect()  # → [10, 30]
     /// </code>
     /// </remarks>
     /// <param name="path">Required.</param>
     /// <param name="regionOrOptions">Optional.</param>
-    /// <returns>The value (Stream), in the wire format.</returns>
+    /// <returns>The value (Stream|Table), in the wire format.</returns>
     public JsonNode? Bed(JsonNode? path, JsonNode? regionOrOptions = null) =>
         InvokeBuiltin("bed", 1, [path, regionOrOptions]);
 
@@ -808,11 +808,11 @@ public sealed partial class Session
 
     /// <summary>Streams a bedGraph file as records {chrom, start, end, value} (0-based half-open, track lines skipped); pass "table" or {table: true} for a Table instead.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>bedgraph(path, mode?) → Stream</c></para>
+    /// <para>BioLang: <c>bedgraph(path, mode?) → Stream|Table</c></para>
     /// </remarks>
     /// <param name="path">Required.</param>
     /// <param name="mode">Optional.</param>
-    /// <returns>The value (Stream), in the wire format.</returns>
+    /// <returns>The value (Stream|Table), in the wire format.</returns>
     public JsonNode? Bedgraph(JsonNode? path, JsonNode? mode = null) =>
         InvokeBuiltin("bedgraph", 1, [path, mode]);
 
@@ -894,11 +894,11 @@ public sealed partial class Session
 
     /// <summary>Streams the intervals of a bigWig file as records {chrom, start, end, value} (0-based half-open); a region like "chr1:1-5000" (1-based inclusive) limits it and "table" returns a Table.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>bigwig(path, region_or_options?) → Stream</c></para>
+    /// <para>BioLang: <c>bigwig(path, region_or_options?) → Stream|Table</c></para>
     /// </remarks>
     /// <param name="path">Required.</param>
     /// <param name="regionOrOptions">Optional.</param>
-    /// <returns>The value (Stream), in the wire format.</returns>
+    /// <returns>The value (Stream|Table), in the wire format.</returns>
     public JsonNode? Bigwig(JsonNode? path, JsonNode? regionOrOptions = null) =>
         InvokeBuiltin("bigwig", 1, [path, regionOrOptions]);
 
@@ -946,18 +946,18 @@ public sealed partial class Session
     public JsonObject BioIcon(JsonNode? keyword) =>
         ReturnType.Record("bio_icon", InvokeBuiltin("bio_icon", 1, [keyword]));
 
-    /// <summary>Join on gene or transcript identifiers, matching them despite case and Ensembl version suffixes. how is inner, left, right or outer.</summary>
+    /// <summary>Join on gene or transcript identifiers, matching them despite case and Ensembl version suffixes, and return the joined rows as a list of records. how is inner, left, right or outer.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>bio_join(left, right, key?, how?) → Table</c></para>
+    /// <para>BioLang: <c>bio_join(left, right, key?, how?) → List[Record]</c></para>
     /// </remarks>
     /// <param name="left">Required.</param>
     /// <param name="right">Required.</param>
     /// <param name="key">Optional.</param>
     /// <param name="how">Optional.</param>
-    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <returns>Returns the BioLang List (List[Record]) as <c>JsonArray</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
-    public Table BioJoin(JsonNode? left, JsonNode? right, JsonNode? key = null, JsonNode? how = null) =>
-        ReturnType.Table("bio_join", InvokeBuiltin("bio_join", 2, [left, right, key, how]));
+    public JsonArray BioJoin(JsonNode? left, JsonNode? right, JsonNode? key = null, JsonNode? how = null) =>
+        ReturnType.List("bio_join", InvokeBuiltin("bio_join", 2, [left, right, key, how]));
 
     /// <summary>Returns a table (name, category, description) of the data shortcuts bio_fetch accepts, keeping only categories containing the given text (genome, annotation, variants, regions, ...).</summary>
     /// <remarks>
@@ -1484,12 +1484,12 @@ public sealed partial class Session
     public double Clamp(JsonNode? value, JsonNode? min, JsonNode? max) =>
         ReturnType.Float("clamp", InvokeBuiltin("clamp", 3, [value, min, max]));
 
-    /// <summary>Label each variant by type.</summary>
+    /// <summary>Label each Variant in a list as SNP or INDEL: a list of records {chrom, variant_type}.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>classify_variants(variants) → Table</c></para>
+    /// <para>BioLang: <c>classify_variants(variants) → List[Record{chrom, variant_type}]</c></para>
     /// </remarks>
     /// <param name="variants">Required.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
+    /// <returns>The value (List[Record{chrom, variant_type}]), in the wire format.</returns>
     public JsonNode? ClassifyVariants(JsonNode? variants) =>
         InvokeBuiltin("classify_variants", 1, [variants]);
 
@@ -1810,10 +1810,10 @@ public sealed partial class Session
 
     /// <summary>Reads every remaining item of a stream into a list (a stream can be consumed only once); lists, sets and ranges also become lists, and a table is returned unchanged.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>collect(source) → List</c></para>
+    /// <para>BioLang: <c>collect(source) → List|Table</c></para>
     /// </remarks>
     /// <param name="source">Required.</param>
-    /// <returns>The value (List), in the wire format.</returns>
+    /// <returns>The value (List|Table), in the wire format.</returns>
     public JsonNode? Collect(JsonNode? source) =>
         InvokeBuiltin("collect", 1, [source]);
 
@@ -2140,13 +2140,13 @@ public sealed partial class Session
     public long Count(JsonNode? collection) =>
         ReturnType.Int("count", InvokeBuiltin("count", 1, [collection]));
 
-    /// <summary>Count rows for each value of a column.</summary>
+    /// <summary>Count the rows of a table, or the records of a list, for each value of a column: a list of records {key, count}, most frequent first.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>count_by(collection, col) → Table</c></para>
+    /// <para>BioLang: <c>count_by(collection, col) → List[Record{key, count}]</c></para>
     /// </remarks>
     /// <param name="collection">Required.</param>
     /// <param name="col">Required.</param>
-    /// <returns>The value (Table), in the wire format.</returns>
+    /// <returns>The value (List[Record{key, count}]), in the wire format.</returns>
     public JsonNode? CountBy(JsonNode? collection, JsonNode? col) =>
         InvokeBuiltin("count_by", 2, [collection, col]);
 
@@ -2286,11 +2286,11 @@ public sealed partial class Session
 
     /// <summary>The reads of a CRAM file as a stream of records, decoded a container at a time. Takes what read_cram takes, and {table: true} for a table.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>cram(path, region_or_options?) → Stream</c></para>
+    /// <para>BioLang: <c>cram(path, region_or_options?) → Stream|Table</c></para>
     /// </remarks>
     /// <param name="path">Required.</param>
     /// <param name="regionOrOptions">Optional.</param>
-    /// <returns>The value (Stream), in the wire format.</returns>
+    /// <returns>The value (Stream|Table), in the wire format.</returns>
     public JsonNode? Cram(JsonNode? path, JsonNode? regionOrOptions = null) =>
         InvokeBuiltin("cram", 1, [path, regionOrOptions]);
 
@@ -2382,7 +2382,7 @@ public sealed partial class Session
     /// <param name="listOrTable">Required.</param>
     /// <param name="column">Optional.</param>
     /// <param name="options">Optional: a record of options, {by}.</param>
-    /// <returns>The value (List), in the wire format.</returns>
+    /// <returns>The value (List|Table), in the wire format.</returns>
     public JsonNode? Cumsum(JsonNode? listOrTable, JsonNode? column = null, JsonNode? options = null) =>
         InvokeBuiltin("cumsum", 1, [listOrTable, column, options]);
 
@@ -3607,14 +3607,14 @@ public sealed partial class Session
 
     /// <summary>Streams a FASTA file (plain or gzip) as records {id, description, seq, length, gc}; a region like "chr1:100-200" (1-based, needs a .fai) reads just that slice and "table" or {table: true} returns a Table.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>fasta(path, region_or_options?) → Stream</c></para>
+    /// <para>BioLang: <c>fasta(path, region_or_options?) → Stream|Table</c></para>
     /// <code>
     /// fasta("ref.fa") |&gt; map(|r| r.id) |&gt; collect()  # → ["chr1", "chr2"]
     /// </code>
     /// </remarks>
     /// <param name="path">Required.</param>
     /// <param name="regionOrOptions">Optional.</param>
-    /// <returns>The value (Stream), in the wire format.</returns>
+    /// <returns>The value (Stream|Table), in the wire format.</returns>
     public JsonNode? Fasta(JsonNode? path, JsonNode? regionOrOptions = null) =>
         InvokeBuiltin("fasta", 1, [path, regionOrOptions]);
 
@@ -3630,14 +3630,14 @@ public sealed partial class Session
 
     /// <summary>Streams a FASTQ file (plain or gzip) as records {id, description, seq, length, quality}; pass "table" or {table: true} for a Table instead.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>fastq(path, mode?) → Stream</c></para>
+    /// <para>BioLang: <c>fastq(path, mode?) → Stream|Table</c></para>
     /// <code>
     /// fastq("reads.fq.gz") |&gt; map(|r| r.id) |&gt; collect()  # → ["r1", "r2", ...]
     /// </code>
     /// </remarks>
     /// <param name="path">Required.</param>
     /// <param name="mode">Optional.</param>
-    /// <returns>The value (Stream), in the wire format.</returns>
+    /// <returns>The value (Stream|Table), in the wire format.</returns>
     public JsonNode? Fastq(JsonNode? path, JsonNode? mode = null) =>
         InvokeBuiltin("fastq", 1, [path, mode]);
 
@@ -3714,16 +3714,16 @@ public sealed partial class Session
     public Table FillNull(JsonNode? table, JsonNode? value) =>
         ReturnType.Table("fill_null", InvokeBuiltin("fill_null", 2, [table, value]));
 
-    /// <summary>Keep the elements of a list, or the rows of a table, for which the function returns true.</summary>
+    /// <summary>Keep the elements of a list, or the rows of a table, for which the function returns true; over a stream, a stream of the items that pass.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>filter(list|table, fn) → List|Table</c></para>
+    /// <para>BioLang: <c>filter(list|table, fn) → List|Table|Stream</c></para>
     /// <code>
     /// [1,2,3,4] |&gt; filter(|x| x &gt; 2)  # → [3, 4]
     /// </code>
     /// </remarks>
     /// <param name="listOrTable">Required: list|table.</param>
     /// <param name="fn">Required.</param>
-    /// <returns>The value (List), in the wire format.</returns>
+    /// <returns>The value (List|Table|Stream), in the wire format.</returns>
     public JsonNode? Filter(JsonNode? listOrTable, JsonNode? fn) =>
         InvokeBuiltin("filter", 2, [listOrTable, fn]);
 
@@ -4025,17 +4025,16 @@ public sealed partial class Session
     public JsonObject FriedmanTest(JsonNode? matrix) =>
         ReturnType.Record("friedman_test", InvokeBuiltin("friedman_test", 1, [matrix]));
 
-    /// <summary>Fraction of reads in peaks: reads_in_peaks divided by total_reads. A third argument (the peaks table the old form took first, and never read) is an error.</summary>
+    /// <summary>Fraction of reads in peaks: reads_in_peaks divided by total_reads.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>frip_score(reads_in_peaks, total_reads, old_peaks?) → Float</c></para>
+    /// <para>BioLang: <c>frip_score(reads_in_peaks, total_reads) → Float</c></para>
     /// </remarks>
     /// <param name="readsInPeaks">Required.</param>
     /// <param name="totalReads">Required.</param>
-    /// <param name="oldPeaks">Optional.</param>
     /// <returns>Returns the BioLang Float as <c>double</c>; an Int result is widened.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
-    public double FripScore(JsonNode? readsInPeaks, JsonNode? totalReads, JsonNode? oldPeaks = null) =>
-        ReturnType.Float("frip_score", InvokeBuiltin("frip_score", 2, [readsInPeaks, totalReads, oldPeaks]));
+    public double FripScore(JsonNode? readsInPeaks, JsonNode? totalReads) =>
+        ReturnType.Float("frip_score", InvokeBuiltin("frip_score", 2, [readsInPeaks, totalReads]));
 
     /// <summary>Build a table from a list of records; the fields become columns.</summary>
     /// <remarks>
@@ -4430,14 +4429,14 @@ public sealed partial class Session
 
     /// <summary>Streams a GFF3/GTF file as records {seqid, source, type, start, end, score, strand, phase, attributes} with 1-based inclusive coordinates as in the file; a region (bgzipped, indexed) limits it and "table" returns a Table.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>gff(path, region_or_options?) → Stream</c></para>
+    /// <para>BioLang: <c>gff(path, region_or_options?) → Stream|Table</c></para>
     /// <code>
     /// gff("genes.gff3") |&gt; filter(|g| g.type == "gene") |&gt; collect()
     /// </code>
     /// </remarks>
     /// <param name="path">Required.</param>
     /// <param name="regionOrOptions">Optional.</param>
-    /// <returns>The value (Stream), in the wire format.</returns>
+    /// <returns>The value (Stream|Table), in the wire format.</returns>
     public JsonNode? Gff(JsonNode? path, JsonNode? regionOrOptions = null) =>
         InvokeBuiltin("gff", 1, [path, regionOrOptions]);
 
@@ -4898,11 +4897,11 @@ public sealed partial class Session
 
     /// <summary>The first n elements of a list, or rows of a table; 5 when n is left out.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>head(list, n?) → List</c></para>
+    /// <para>BioLang: <c>head(list, n?) → List|Table</c></para>
     /// </remarks>
     /// <param name="list">Required.</param>
     /// <param name="n">Optional.</param>
-    /// <returns>The value (List), in the wire format.</returns>
+    /// <returns>The value (List|Table), in the wire format.</returns>
     public JsonNode? Head(JsonNode? list, JsonNode? n = null) =>
         InvokeBuiltin("head", 1, [list, n]);
 
@@ -5179,10 +5178,10 @@ public sealed partial class Session
 
     /// <summary>The ICD-10 chapter of a code: {chapter, roman, title, range}. Covers WHO ICD-10 and ICD-10-CM; nil for codes in no chapter.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>icd_chapter(code) → Record | nil</c></para>
+    /// <para>BioLang: <c>icd_chapter(code) → Record|Nil</c></para>
     /// </remarks>
     /// <param name="code">Required.</param>
-    /// <returns>The value (Record | nil), in the wire format.</returns>
+    /// <returns>The value (Record|Nil), in the wire format.</returns>
     public JsonNode? IcdChapter(JsonNode? code) =>
         InvokeBuiltin("icd_chapter", 1, [code]);
 
@@ -5198,11 +5197,11 @@ public sealed partial class Session
 
     /// <summary>Clean an ICD-10 code: upper case, no spaces, a dot after the category ("e119" becomes "E11.9"; {dot: false} gives "E119"). nil when it is not ICD-10. Takes a code or a list.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>icd_normalize(code, options?) → Str | nil</c></para>
+    /// <para>BioLang: <c>icd_normalize(code, options?) → Str|Nil</c></para>
     /// </remarks>
     /// <param name="code">Required.</param>
     /// <param name="options">Optional.</param>
-    /// <returns>The value (Str | nil), in the wire format.</returns>
+    /// <returns>The value (Str|Nil), in the wire format.</returns>
     public JsonNode? IcdNormalize(JsonNode? code, JsonNode? options = null) =>
         InvokeBuiltin("icd_normalize", 1, [code, options]);
 
@@ -6261,7 +6260,7 @@ public sealed partial class Session
 
     /// <summary>Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales, themes, legends and facets.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>layered_plot(table, opts?) -&gt; SVG | PlotSpec | geometry; ordered point/jitter/boxplot/violin layers</c></para>
+    /// <para>BioLang: <c>layered_plot(table, opts?) -&gt; Str (SVG) | Record</c></para>
     /// <code>
     /// let t = table([{treatment: "A", response: 2.0}, {treatment: "A", response: 3.0}, {treatment: "B", response: 5.0}])
     /// layered_plot(t, {x: "treatment", y: "response", color_by: "treatment", layers: [{geom: "jitter", alpha: 0.3}, {geom: "boxplot", fill: "none", outliers: false}]})
@@ -6269,7 +6268,7 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="table">Required.</param>
     /// <param name="opts">Optional.</param>
-    /// <returns>The value (Str | Record), in the wire format.</returns>
+    /// <returns>The value (Str (SVG) | Record), in the wire format.</returns>
     public JsonNode? LayeredPlot(JsonNode? table, JsonNode? opts = null) =>
         InvokeBuiltin("layered_plot", 1, [table, opts]);
 
@@ -6752,11 +6751,11 @@ public sealed partial class Session
 
     /// <summary>Streams a mutation annotation (MAF) file as records keyed by its header columns (Hugo_Symbol, Chromosome, Start_Position, ...); pass "table" or {table: true} for a Table.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>maf(path, mode?) → Stream</c></para>
+    /// <para>BioLang: <c>maf(path, mode?) → Stream|Table</c></para>
     /// </remarks>
     /// <param name="path">Required.</param>
     /// <param name="mode">Optional.</param>
-    /// <returns>The value (Stream), in the wire format.</returns>
+    /// <returns>The value (Stream|Table), in the wire format.</returns>
     public JsonNode? Maf(JsonNode? path, JsonNode? mode = null) =>
         InvokeBuiltin("maf", 1, [path, mode]);
 
@@ -6815,19 +6814,18 @@ public sealed partial class Session
     public JsonObject MantelHaenszel(JsonNode? strata, JsonNode? confLevel = null) =>
         ReturnType.Record("mantel_haenszel", InvokeBuiltin("mantel_haenszel", 1, [strata, confLevel]));
 
-    /// <summary>Apply a function to every element of a list, or every row of a table, and return the results as a list.</summary>
+    /// <summary>Apply a function to every element of a list, or every row of a table, and return the results as a list; over a stream, a stream that applies it as items are read.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>map(list|table, fn) → List</c></para>
+    /// <para>BioLang: <c>map(list|table, fn) → List|Stream</c></para>
     /// <code>
     /// [1,2,3] |&gt; map(|x| x * 2)  # → [2, 4, 6]
     /// </code>
     /// </remarks>
     /// <param name="listOrTable">Required: list|table.</param>
     /// <param name="fn">Required.</param>
-    /// <returns>Returns the BioLang List as <c>JsonArray</c>.</returns>
-    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
-    public JsonArray Map(JsonNode? listOrTable, JsonNode? fn) =>
-        ReturnType.List("map", InvokeBuiltin("map", 2, [listOrTable, fn]));
+    /// <returns>The value (List|Stream), in the wire format.</returns>
+    public JsonNode? Map(JsonNode? listOrTable, JsonNode? fn) =>
+        InvokeBuiltin("map", 2, [listOrTable, fn]);
 
     /// <summary>Returns flag-based alignment counts for a BAM file; mapping_rate is mapped primary reads divided by all records, secondary and supplementary included.</summary>
     /// <remarks>
@@ -7188,21 +7186,22 @@ public sealed partial class Session
 
     /// <summary>Replayable mosaic geometry with observed and expected counts, proportions, Pearson residuals, colours and rectangle boundaries.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>mosaic_data(table, opts?) -&gt; PlotSpec</c></para>
+    /// <para>BioLang: <c>mosaic_data(table, opts?) -&gt; Record</c></para>
     /// </remarks>
     /// <param name="table">Required.</param>
     /// <param name="opts">Optional.</param>
-    /// <returns>The value (PlotSpec), in the wire format.</returns>
-    public JsonNode? MosaicData(JsonNode? table, JsonNode? opts = null) =>
-        InvokeBuiltin("mosaic_data", 1, [table, opts]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject MosaicData(JsonNode? table, JsonNode? opts = null) =>
+        ReturnType.Record("mosaic_data", InvokeBuiltin("mosaic_data", 1, [table, opts]));
 
     /// <summary>Contingency-table rectangles whose area is exactly proportional to observed count; optional Pearson-residual shading.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>mosaic_plot(table, opts?) -&gt; SVG | PlotSpec</c></para>
+    /// <para>BioLang: <c>mosaic_plot(table, opts?) -&gt; Str (SVG) | Record</c></para>
     /// </remarks>
     /// <param name="table">Required.</param>
     /// <param name="opts">Optional.</param>
-    /// <returns>The value (SVG | PlotSpec), in the wire format.</returns>
+    /// <returns>The value (Str (SVG) | Record), in the wire format.</returns>
     public JsonNode? MosaicPlot(JsonNode? table, JsonNode? opts = null) =>
         InvokeBuiltin("mosaic_plot", 1, [table, opts]);
 
@@ -7390,7 +7389,7 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="query">Required.</param>
     /// <param name="max">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
+    /// <returns>The value (Record|List[Str]), in the wire format.</returns>
     public JsonNode? NcbiGene(JsonNode? query, JsonNode? max = null) =>
         InvokeBuiltin("ncbi_gene", 1, [query, max]);
 
@@ -7415,9 +7414,10 @@ public sealed partial class Session
     /// <param name="db">Required.</param>
     /// <param name="query">Required.</param>
     /// <param name="max">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? NcbiSearch(JsonNode? db, JsonNode? query, JsonNode? max = null) =>
-        InvokeBuiltin("ncbi_search", 2, [db, query, max]);
+    /// <returns>Returns the BioLang List (List[Str]) as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray NcbiSearch(JsonNode? db, JsonNode? query, JsonNode? max = null) =>
+        ReturnType.List("ncbi_search", InvokeBuiltin("ncbi_search", 2, [db, query, max]));
 
     /// <summary>Fetches a nucleotide record by accession or ID from NCBI and returns it as FASTA text.</summary>
     /// <remarks>
@@ -7766,7 +7766,7 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="matrix">Required.</param>
     /// <param name="target">Optional.</param>
-    /// <returns>The value (SparseMatrix), in the wire format.</returns>
+    /// <returns>The value (List|SparseMatrix), in the wire format.</returns>
     public JsonNode? NormalizeTotal(JsonNode? matrix, JsonNode? target = null) =>
         InvokeBuiltin("normalize_total", 1, [matrix, target]);
 
@@ -8588,13 +8588,13 @@ public sealed partial class Session
     public double Plnorm(JsonNode? x, JsonNode? meanlog = null, JsonNode? sdlog = null) =>
         ReturnType.Float("plnorm", InvokeBuiltin("plnorm", 1, [x, meanlog, sdlog]));
 
-    /// <summary>Draw a table as a chart and return it as SVG text. Options: type ("line", "scatter"...), x and y columns, title, width, height.</summary>
+    /// <summary>Draw a table as a chart and return it as SVG text. Options: type ("line", "scatter"...), x and y columns, title, width, height; theme "publication" adds adaptive layout, and format "spec" or "data" returns a record instead.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>plot(table, opts?) → Str (SVG); theme: "publication" adds adaptive layout</c></para>
+    /// <para>BioLang: <c>plot(table, opts?) → Str (SVG) | Record</c></para>
     /// </remarks>
     /// <param name="table">Required.</param>
     /// <param name="opts">Optional.</param>
-    /// <returns>The value (Str (SVG); theme: "publication" adds adaptive layout), in the wire format.</returns>
+    /// <returns>The value (Str (SVG) | Record), in the wire format.</returns>
     public JsonNode? Plot(JsonNode? table, JsonNode? opts = null) =>
         InvokeBuiltin("plot", 1, [table, opts]);
 
@@ -9057,17 +9057,16 @@ public sealed partial class Session
     public Table PwmFromSeqs(JsonNode? seqs) =>
         ReturnType.Table("pwm_from_seqs", InvokeBuiltin("pwm_from_seqs", 1, [seqs]));
 
-    /// <summary>Returns each window of the sequence whose log2-odds score against the pwm (frequency over 0.25 per base, floored at 0.001) is at least threshold (default 0), with its 0-based start.</summary>
+    /// <summary>With a PWM table (as pwm_from_seqs makes), returns a table {start, end, score, fraction, subseq} of the windows scoring at least threshold (default 0.8) of the best possible score; with a list of per-position base frequencies, returns each window whose log2-odds score (frequency over 0.25 per base, floored at 0.001) is at least threshold (default 0), with its 0-based start.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>pwm_scan(seq, pwm, threshold?) → List[Record{pos, score}]</c></para>
+    /// <para>BioLang: <c>pwm_scan(seq, pwm, threshold?) → List[Record{pos, score}]|Table</c></para>
     /// </remarks>
     /// <param name="seq">Required.</param>
     /// <param name="pwm">Required.</param>
     /// <param name="threshold">Optional.</param>
-    /// <returns>Returns the BioLang List (List[Record{pos, score}]) as <c>JsonArray</c>.</returns>
-    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
-    public JsonArray PwmScan(JsonNode? seq, JsonNode? pwm, JsonNode? threshold = null) =>
-        ReturnType.List("pwm_scan", InvokeBuiltin("pwm_scan", 2, [seq, pwm, threshold]));
+    /// <returns>The value (List[Record{pos, score}]|Table), in the wire format.</returns>
+    public JsonNode? PwmScan(JsonNode? seq, JsonNode? pwm, JsonNode? threshold = null) =>
+        InvokeBuiltin("pwm_scan", 2, [seq, pwm, threshold]);
 
     /// <summary>Runs a Python snippet in a separate python process with the given records as variables (passed as JSON, tables as lists of row dicts) and returns its last expression, or a variable named result.</summary>
     /// <remarks>
@@ -10177,24 +10176,24 @@ public sealed partial class Session
     public long ReversalDistance(JsonNode? source, JsonNode? target) =>
         ReturnType.Int("reversal_distance", InvokeBuiltin("reversal_distance", 2, [source, target]));
 
-    /// <summary>A copy of a list in reverse order.</summary>
+    /// <summary>A copy of a list, the rows of a table or a string, in reverse order.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>reverse(list) → List</c></para>
+    /// <para>BioLang: <c>reverse(list) → List|Table|Str</c></para>
     /// </remarks>
     /// <param name="list">Required.</param>
-    /// <returns>The value (List), in the wire format.</returns>
+    /// <returns>The value (List|Table|Str), in the wire format.</returns>
     public JsonNode? Reverse(JsonNode? list) =>
         InvokeBuiltin("reverse", 1, [list]);
 
     /// <summary>Reverse complement of a DNA or RNA sequence: the opposite strand, read in the same direction.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>reverse_complement(seq) → DNA/RNA</c></para>
+    /// <para>BioLang: <c>reverse_complement(seq) → DNA|RNA</c></para>
     /// <code>
     /// dna"ATCG" |&gt; reverse_complement()  # → DNA(CGAT)
     /// </code>
     /// </remarks>
     /// <param name="seq">Required.</param>
-    /// <returns>The value (DNA), in the wire format.</returns>
+    /// <returns>The value (DNA|RNA), in the wire format.</returns>
     public JsonNode? ReverseComplement(JsonNode? seq) =>
         InvokeBuiltin("reverse_complement", 1, [seq]);
 
@@ -10496,15 +10495,15 @@ public sealed partial class Session
     public JsonNode? Sam(JsonNode? path, JsonNode? mode = null) =>
         InvokeBuiltin("sam", 1, [path, mode]);
 
-    /// <summary>Returns the @ header lines of a SAM file as a Table {tag, fields}, where fields is a record of the line's TAG:value pairs (e.g. SN, LN for @SQ).</summary>
+    /// <summary>Returns the @ header lines of a SAM file as a list of records {tag, fields}, where fields is a record of the line's TAG:value pairs (e.g. SN, LN for @SQ).</summary>
     /// <remarks>
-    /// <para>BioLang: <c>sam_header(path) → Table</c></para>
+    /// <para>BioLang: <c>sam_header(path) → List[Record{tag, fields}]</c></para>
     /// </remarks>
     /// <param name="path">Required.</param>
-    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <returns>Returns the BioLang List (List[Record{tag, fields}]) as <c>JsonArray</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
-    public Table SamHeader(JsonNode? path) =>
-        ReturnType.Table("sam_header", InvokeBuiltin("sam_header", 1, [path]));
+    public JsonArray SamHeader(JsonNode? path) =>
+        ReturnType.List("sam_header", InvokeBuiltin("sam_header", 1, [path]));
 
     /// <summary>A random draw without replacement: n items of a list or n rows of a table, five when n is not given (the whole list when it is shorter). set_seed makes it repeatable.</summary>
     /// <remarks>
@@ -11226,13 +11225,13 @@ public sealed partial class Session
     public JsonArray Sort(JsonNode? list, JsonNode? cmpFn = null) =>
         ReturnType.List("sort", InvokeBuiltin("sort", 1, [list, cmpFn]));
 
-    /// <summary>A sorted copy of a list, ordered by a key function |x| key, or by a comparison |a, b| that returns a negative number, zero or a positive number.</summary>
+    /// <summary>A sorted copy of a list, or of a table's rows, ordered by a key function |x| key, or by a comparison |a, b| that returns a negative number, zero or a positive number.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>sort_by(list, fn) → List</c></para>
+    /// <para>BioLang: <c>sort_by(list, fn) → List|Table</c></para>
     /// </remarks>
     /// <param name="list">Required.</param>
     /// <param name="fn">Required.</param>
-    /// <returns>The value (List), in the wire format.</returns>
+    /// <returns>The value (List|Table), in the wire format.</returns>
     public JsonNode? SortBy(JsonNode? list, JsonNode? fn) =>
         InvokeBuiltin("sort_by", 2, [list, fn]);
 
@@ -12346,7 +12345,7 @@ public sealed partial class Session
     /// </code>
     /// </remarks>
     /// <param name="listOrTable">Required.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
+    /// <returns>The value (Record|Table), in the wire format.</returns>
     public JsonNode? Summary(JsonNode? listOrTable) =>
         InvokeBuiltin("summary", 1, [listOrTable]);
 
@@ -12876,16 +12875,15 @@ public sealed partial class Session
     public JsonArray TopologicalSort(JsonNode? graph) =>
         ReturnType.List("topological_sort", InvokeBuiltin("topological_sort", 1, [graph]));
 
-    /// <summary>Transcripts per million from read counts and gene lengths in bases.</summary>
+    /// <summary>Transcripts per million from read counts and gene lengths in bases: lists of counts and lengths give a list, a counts table and a lengths table give a table with a tpm column.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>tpm(counts, lengths) → List</c></para>
+    /// <para>BioLang: <c>tpm(counts, lengths) → List|Table</c></para>
     /// </remarks>
     /// <param name="counts">Required.</param>
     /// <param name="lengths">Required.</param>
-    /// <returns>Returns the BioLang List as <c>JsonArray</c>.</returns>
-    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
-    public JsonArray Tpm(JsonNode? counts, JsonNode? lengths) =>
-        ReturnType.List("tpm", InvokeBuiltin("tpm", 2, [counts, lengths]));
+    /// <returns>The value (List|Table), in the wire format.</returns>
+    public JsonNode? Tpm(JsonNode? counts, JsonNode? lengths) =>
+        InvokeBuiltin("tpm", 2, [counts, lengths]);
 
     /// <summary>Converts a genes-by-samples count table to TPM using one gene length in bases per row (lengths below 1 count as 1); identifier columns such as gene_id are kept, not treated as samples.</summary>
     /// <remarks>
@@ -12999,12 +12997,12 @@ public sealed partial class Session
 
     /// <summary>With a quality string or Quality and a Phred threshold, returns it cut where a 5-base window mean falls below it from the 3' end; with fastq_path, output_path, threshold, trims trailing low bases and returns {total_reads, passed_reads, bases_trimmed, output}.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>trim_quality(input, output_or_threshold, threshold?) → Str|Record</c></para>
+    /// <para>BioLang: <c>trim_quality(input, output_or_threshold, threshold?) → Str|Quality|Record</c></para>
     /// </remarks>
     /// <param name="input">Required.</param>
     /// <param name="outputOrThreshold">Required.</param>
     /// <param name="threshold">Optional.</param>
-    /// <returns>The value (Str|Record), in the wire format.</returns>
+    /// <returns>The value (Str|Quality|Record), in the wire format.</returns>
     public JsonNode? TrimQuality(JsonNode? input, JsonNode? outputOrThreshold, JsonNode? threshold = null) =>
         InvokeBuiltin("trim_quality", 2, [input, outputOrThreshold, threshold]);
 
@@ -13313,9 +13311,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="query">Required.</param>
     /// <param name="limit">Optional.</param>
-    /// <returns>The value (Record), in the wire format.</returns>
-    public JsonNode? UniprotSearch(JsonNode? query, JsonNode? limit = null) =>
-        InvokeBuiltin("uniprot_search", 1, [query, limit]);
+    /// <returns>Returns the BioLang List (List[Record]) as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray UniprotSearch(JsonNode? query, JsonNode? limit = null) =>
+        ReturnType.List("uniprot_search", InvokeBuiltin("uniprot_search", 1, [query, limit]));
 
     /// <summary>Counts occurrences of each distinct value in a list and returns {value, count} records sorted by count, highest first (ties keep first-seen order).</summary>
     /// <remarks>
@@ -13539,14 +13538,14 @@ public sealed partial class Session
 
     /// <summary>Streams a VCF file as Variant values (chrom, pos 1-based, ref, alt, qual, filter, info, genotype); a region (bgzipped, indexed) limits it and "table" or {table: true} returns them as a list.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>vcf(path, region_or_options?) → Stream</c></para>
+    /// <para>BioLang: <c>vcf(path, region_or_options?) → Stream|List</c></para>
     /// <code>
     /// vcf("calls.vcf") |&gt; filter(|v| v.filter == "PASS") |&gt; collect()  # → list of Variants
     /// </code>
     /// </remarks>
     /// <param name="path">Required.</param>
     /// <param name="regionOrOptions">Optional.</param>
-    /// <returns>The value (Stream), in the wire format.</returns>
+    /// <returns>The value (Stream|List), in the wire format.</returns>
     public JsonNode? Vcf(JsonNode? path, JsonNode? regionOrOptions = null) =>
         InvokeBuiltin("vcf", 1, [path, regionOrOptions]);
 
