@@ -7160,10 +7160,12 @@ fn builtin_cell_qc(args: Vec<Value>) -> Result<Value> {
                 .collect();
             (0..matrix.nrow)
                 .map(|row| {
+                    // Folded from +0.0: `sum()` of no f64 is -0.0, which
+                    // showed as a pct_mito of -0.0 for cells with no MT counts.
                     let mito_counts: f64 = (matrix.indptr[row]..matrix.indptr[row + 1])
                         .filter(|&position| is_mito[matrix.indices[position]])
                         .map(|position| matrix.data[position])
-                        .sum();
+                        .fold(0.0, |a, b| a + b);
                     let pct_mito = if totals[row] > 0.0 && gene_names.is_some() {
                         mito_counts / totals[row] * 100.0
                     } else {
@@ -7184,12 +7186,12 @@ fn builtin_cell_qc(args: Vec<Value>) -> Result<Value> {
                 .iter()
                 .enumerate()
                 .map(|(row_index, row)| {
-                    let total: f64 = row.iter().sum();
+                    let total: f64 = row.iter().fold(0.0, |a, &b| a + b);
                     let n_genes_detected = row.iter().filter(|&&value| value > 0.0).count();
                     let mito_counts: f64 = mito_indices
                         .iter()
                         .map(|&index| row.get(index).copied().unwrap_or(0.0))
-                        .sum();
+                        .fold(0.0, |a, b| a + b);
                     let pct_mito = if total > 0.0 && gene_names.is_some() {
                         mito_counts / total * 100.0
                     } else {

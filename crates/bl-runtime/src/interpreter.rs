@@ -30,6 +30,24 @@ use std::sync::Arc;
 /// Raising this without also raising the stack size reintroduces the crash.
 const MAX_CALL_DEPTH: usize = 600;
 
+/// In WebAssembly the stack is a fixed region at the bottom of linear memory
+/// (Rust links wasm32 with `--stack-first`), and running past it traps with
+/// "memory access out of bounds" and leaves the module unusable. bl-wasm
+/// links an 8 MB stack, enough for MAX_CALL_DEPTH; as a second guard a call
+/// is refused once less than this much stack is left below it, so a deep
+/// recursion is a RecursionLimit error there too.
+#[cfg(target_arch = "wasm32")]
+const WASM_STACK_RESERVE: usize = 512 * 1024;
+
+/// Whether the WebAssembly stack is nearly used up. With the stack first in
+/// memory, the address of a local is the stack left below it.
+#[cfg(target_arch = "wasm32")]
+fn wasm_stack_exhausted() -> bool {
+    let marker = 0u8;
+    let address = std::hint::black_box(&marker) as *const u8 as usize;
+    address < WASM_STACK_RESERVE
+}
+
 fn virtual_module_path(key: &str) -> PathBuf {
     PathBuf::from(format!("<virtual>/{key}.bl"))
 }
@@ -332,13 +350,36 @@ impl Interpreter {
         &mut self.env
     }
 
+    /// The value a host names to call: a variable, or `module.function` for
+    /// a module imported with `import "x.bl" as module`, which is a record of
+    /// its exports. A dotted name was looked up as one variable, so the SDKs
+    /// could not call a function of a module imported under a name.
+    fn lookup_callable(&self, name: &str) -> Result<Value> {
+        if let Some(found) = self.env.lookup(name) {
+            return Ok(found.clone());
+        }
+        if let Some((module, field)) = name.split_once('.') {
+            if let Some(Value::Record(fields) | Value::Map(fields)) = self.env.lookup(module) {
+                if let Some(found) = fields.get(field) {
+                    return Ok(found.clone());
+                }
+                return Err(BioLangError::name_error(
+                    format!("undefined function '{name}': '{module}' has no '{field}'"),
+                    None,
+                ));
+            }
+        }
+        Err(BioLangError::name_error(
+            format!("undefined function '{name}'"),
+            None,
+        ))
+    }
+
     /// Call a value already registered in the interpreter environment. This is
     /// the non-source interop path used by WASM hosts after they have converted
     /// JavaScript arguments into BioLang values.
     pub fn call_named_value(&mut self, name: &str, args: Vec<Value>) -> Result<Value> {
-        let function = self.env.lookup(name).cloned().ok_or_else(|| {
-            BioLangError::name_error(format!("undefined function '{name}'"), None)
-        })?;
+        let function = self.lookup_callable(name)?;
         self.call_value(&function, args, bl_core::span::Span::default())
     }
 
@@ -352,9 +393,7 @@ impl Interpreter {
         positional: Vec<Value>,
         named: Vec<(String, Value)>,
     ) -> Result<Value> {
-        let function = self.env.lookup(name).cloned().ok_or_else(|| {
-            BioLangError::name_error(format!("undefined function '{name}'"), None)
-        })?;
+        let function = self.lookup_callable(name)?;
         let span = bl_core::span::Span::default();
         match &function {
             Value::NativeFunction { .. } if named.is_empty() => {
@@ -1294,6 +1333,20 @@ impl Interpreter {
             .any(|prefix| name.starts_with(prefix))
         {
             self.declared_call_markers = true;
+        }
+        // A plugin operation named like a builtin replaces it for the rest of
+        // the script, which went unnoticed: `consensus` stopped being the
+        // builtin after `import "some-plugin"`.
+        if let Value::PluginFunction(plugin) = &value {
+            if matches!(
+                self.env.lookup(&name),
+                Some(Value::NativeFunction { name: builtin, .. }) if *builtin == name
+            ) {
+                bl_core::warnings::warn_once(&format!(
+                    "plugin '{}' defines '{name}', which replaces the builtin '{name}' in this script; import it with `as` to keep both",
+                    plugin.plugin_name
+                ));
+            }
         }
         self.env.define(name, value);
     }
@@ -2862,7 +2915,10 @@ impl Interpreter {
                     "id" => Ok(Value::Str(id.clone())),
                     "ref_allele" | "ref" => Ok(Value::Str(ref_allele.clone())),
                     "alt_allele" | "alt" => Ok(Value::Str(alt_allele.clone())),
-                    "quality" | "qual" => Ok(Value::Float(quality)),
+                    "quality" | "qual" => Ok(match quality {
+                        Some(q) => Value::Float(q),
+                        None => Value::Nil,
+                    }),
                     "filter" => Ok(Value::Str(filter.clone())),
                     "genotype" | "gt" if genotype.is_empty() => Ok(Value::Nil),
                     "genotype" | "gt" => Ok(Value::Str(genotype.clone())),
@@ -3702,7 +3758,13 @@ impl Interpreter {
                 _ => None,
             };
             if let Some(fv) = field_val {
-                if matches!(fv, Value::Function(_) | Value::NativeFunction { .. }) {
+                // A plugin's operations are PluginFunction values: with
+                // `import "motif-finder" as mf`, `mf.find_motifs(...)` was
+                // "cannot call field" while `let f = mf.find_motifs` worked.
+                if matches!(
+                    fv,
+                    Value::Function(_) | Value::NativeFunction { .. } | Value::PluginFunction(_)
+                ) {
                     // Call the field value as a function
                     let (positional, named) = self.eval_args(args, None)?;
                     return self.call_evaluated(&fv, positional, named, span);
@@ -5043,56 +5105,68 @@ impl Interpreter {
                 };
                 let env_snapshot = self.env.clone();
 
+                // One future, run to its value on an interpreter of its own.
+                let resolve = |val: Value, env: Environment| -> Result<Value> {
+                    match val {
+                        Value::Future(state) => {
+                            let guard = state.lock().unwrap();
+                            match &*guard {
+                                bl_core::value::FutureState::Resolved(v) => Ok(v.clone()),
+                                bl_core::value::FutureState::Pending {
+                                    params,
+                                    body,
+                                    closure_env,
+                                    args,
+                                    named,
+                                } => {
+                                    let params = params.clone();
+                                    let body = body.clone();
+                                    let closure_env = *closure_env;
+                                    let args = args.clone();
+                                    let named = named.clone();
+                                    drop(guard);
+                                    let mut interp = Interpreter::with_env(env);
+                                    let result = interp.call_function(
+                                        &params,
+                                        &body,
+                                        &closure_env,
+                                        args,
+                                        named,
+                                        span,
+                                    )?;
+                                    let mut guard = state.lock().unwrap();
+                                    *guard = bl_core::value::FutureState::Resolved(result.clone());
+                                    Ok(result)
+                                }
+                            }
+                        }
+                        other => Ok(other),
+                    }
+                };
+
+                // A browser build cannot start threads ("failed to spawn
+                // thread"): there the futures run one after another.
                 let thread_results: Vec<std::result::Result<Value, BioLangError>> =
-                    std::thread::scope(|s| {
-                        let handles: Vec<_> = futures
+                    if cfg!(target_arch = "wasm32") {
+                        futures
                             .iter()
                             .cloned()
-                            .map(|val| {
-                                let env = env_snapshot.clone();
-                                crate::inherit::scoped(s, move || match val {
-                                    Value::Future(state) => {
-                                        let guard = state.lock().unwrap();
-                                        match &*guard {
-                                            bl_core::value::FutureState::Resolved(v) => {
-                                                Ok(v.clone())
-                                            }
-                                            bl_core::value::FutureState::Pending {
-                                                params,
-                                                body,
-                                                closure_env,
-                                                args,
-                                                named,
-                                            } => {
-                                                let params = params.clone();
-                                                let body = body.clone();
-                                                let closure_env = *closure_env;
-                                                let args = args.clone();
-                                                let named = named.clone();
-                                                drop(guard);
-                                                let mut interp = Interpreter::with_env(env);
-                                                let result = interp.call_function(
-                                                    &params,
-                                                    &body,
-                                                    &closure_env,
-                                                    args,
-                                                    named,
-                                                    span,
-                                                )?;
-                                                let mut guard = state.lock().unwrap();
-                                                *guard = bl_core::value::FutureState::Resolved(
-                                                    result.clone(),
-                                                );
-                                                Ok(result)
-                                            }
-                                        }
-                                    }
-                                    other => Ok(other),
+                            .map(|val| resolve(val, env_snapshot.clone()))
+                            .collect()
+                    } else {
+                        std::thread::scope(|s| {
+                            let handles: Vec<_> = futures
+                                .iter()
+                                .cloned()
+                                .map(|val| {
+                                    let env = env_snapshot.clone();
+                                    let resolve = &resolve;
+                                    crate::inherit::scoped(s, move || resolve(val, env))
                                 })
-                            })
-                            .collect();
-                        handles.into_iter().map(|h| h.join().unwrap()).collect()
-                    });
+                                .collect();
+                            handles.into_iter().map(|h| h.join().unwrap()).collect()
+                        })
+                    };
 
                 let mut results = Vec::with_capacity(thread_results.len());
                 for r in thread_results {
@@ -5926,6 +6000,17 @@ impl Interpreter {
                 ErrorKind::RecursionLimit,
                 format!(
                     "maximum recursion depth ({MAX_CALL_DEPTH}) exceeded - a function is probably calling itself without a base case"
+                ),
+                Some(span),
+            ));
+        }
+        #[cfg(target_arch = "wasm32")]
+        if wasm_stack_exhausted() {
+            return Err(BioLangError::runtime(
+                ErrorKind::RecursionLimit,
+                format!(
+                    "maximum recursion depth exceeded at depth {} (the WebAssembly stack is nearly full) - a function is probably calling itself without a base case",
+                    self.call_stack.len()
                 ),
                 Some(span),
             ));

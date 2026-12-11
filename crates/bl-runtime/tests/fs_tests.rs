@@ -297,6 +297,39 @@ fn test_read_write_lines() {
     }
 }
 
+#[test]
+fn write_lines_ends_the_last_line_so_appending_starts_a_new_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("lines.txt");
+    let path_str = path.to_string_lossy().to_string();
+    call_fs_builtin(
+        "write_lines",
+        vec![
+            Value::Str(path_str.clone()),
+            Value::List(vec![Value::Str("a".into()), Value::Str("b".into())].into()),
+        ],
+    )
+    .unwrap();
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "a\nb\n");
+    call_fs_builtin(
+        "append_text",
+        vec![Value::Str(path_str.clone()), Value::Str("c\n".into())],
+    )
+    .unwrap();
+    let result = call_fs_builtin("read_lines", vec![Value::Str(path_str)]).unwrap();
+    assert_eq!(
+        result,
+        Value::List(
+            vec![
+                Value::Str("a".into()),
+                Value::Str("b".into()),
+                Value::Str("c".into())
+            ]
+            .into()
+        )
+    );
+}
+
 // ── append_text tests ───────────────────────────────────────────
 
 #[test]

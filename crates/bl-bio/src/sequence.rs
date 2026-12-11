@@ -1121,7 +1121,9 @@ fn builtin_detect_adapters(path: &str) -> Result<Value> {
 // ── Simple quality trimming ─────────────────────────────────────────
 
 /// trim_quality(fastq_path, output_path, threshold)
-/// Simple 3' quality trimming: trim from the right until quality >= threshold.
+/// 3' quality trimming with the same rule as `trim_quality(quality, threshold)`:
+/// keep each read up to the end of the rightmost 5-base window whose mean
+/// Phred score reaches the threshold (`QualityOps::trim_quality_window`).
 fn builtin_trim_quality(path: &str, output: &str, threshold: f64) -> Result<Value> {
     let reader_buf = open_fastq_reader(path)?;
     let mut reader = noodles_fastq::io::Reader::new(reader_buf);
@@ -1150,15 +1152,8 @@ fn builtin_trim_quality(path: &str, output: &str, threshold: f64) -> Result<Valu
         let original_len = seq.len();
         total_reads += 1;
 
-        // Find rightmost position where quality >= threshold
-        let mut end = original_len;
-        while end > 0 {
-            let q = (qual[end - 1] as f64) - 33.0;
-            if q >= threshold {
-                break;
-            }
-            end -= 1;
-        }
+        let phred: Vec<u8> = qual.iter().map(|&q| q.saturating_sub(33)).collect();
+        let end = bio_core::gene::QualityOps::trim_quality_window(&phred, threshold, 5);
 
         if end == 0 {
             // Entire read trimmed away
@@ -1421,17 +1416,7 @@ fn builtin_read_stats(path: &str) -> Result<Value> {
     let mean_len = total_bases as f64 / total_reads as f64;
     let median_len = lengths[lengths.len() / 2] as i64;
 
-    // N50 calculation
-    let half_total: i64 = total_bases / 2;
-    let mut cumulative: i64 = 0;
-    let mut n50: i64 = 0;
-    for &l in lengths.iter().rev() {
-        cumulative += l as i64;
-        if cumulative >= half_total {
-            n50 = l as i64;
-            break;
-        }
-    }
+    let n50 = bio_core::seq_ops::n50(&lengths.iter().map(|&l| l as i64).collect::<Vec<_>>());
 
     // GC content
     let gc_fraction = if gc_known > 0 {

@@ -47,7 +47,8 @@ fn test_cigar_query_len() {
 #[test]
 fn test_end_pos() {
     let r = test_read();
-    assert_eq!(r.end_pos(), 100 + 85); // 185
+    // POS 100 with 85 reference bases covers 100..=184 (1-based).
+    assert_eq!(r.end_pos(), 184);
 }
 
 #[test]
@@ -55,8 +56,9 @@ fn test_to_interval() {
     let r = test_read();
     let iv = r.to_interval();
     assert_eq!(iv.chrom, "chr1");
-    assert_eq!(iv.start, 100);
-    assert_eq!(iv.end, 185);
+    // 0-based half-open, as BED: POS 100 is start 99.
+    assert_eq!(iv.start, 99);
+    assert_eq!(iv.end, 184);
 }
 
 #[test]
@@ -76,4 +78,17 @@ fn test_unmapped_read() {
     };
     assert!(r.is_unmapped());
     assert!(!r.is_mapped());
+}
+
+#[test]
+fn interval_is_zero_based_half_open_like_bed() {
+    // SAM POS 10 with 5M covers bases 10..=14 (1-based): BED 9..14.
+    let r = AlignedRead {
+        pos: 10,
+        cigar: "5M".into(),
+        ..test_read()
+    };
+    let iv = r.to_interval();
+    assert_eq!((iv.start, iv.end), (9, 14));
+    assert_eq!(r.end_pos(), 14);
 }

@@ -195,17 +195,7 @@ pub fn fasta_stats(path: &str) -> Result<Value> {
     let min_length = sorted[0];
     let max_length = sorted[count - 1];
 
-    // N50: sort descending, accumulate until >= half of total_bp
-    let half = total_bp / 2;
-    let mut cumulative: i64 = 0;
-    let mut n50: i64 = 0;
-    for &l in sorted.iter().rev() {
-        cumulative += l;
-        if cumulative >= half {
-            n50 = l;
-            break;
-        }
-    }
+    let n50 = bio_core::seq_ops::n50(&sorted);
 
     let mut map = RecordMap::new();
     map.insert("count".to_string(), Value::Int(count as i64));
@@ -1011,10 +1001,7 @@ pub(crate) fn vcf_from_reader(reader: Box<dyn std::io::Read>) -> Result<Value> {
             (Some(format), Some(sample)) => bl_core::value::sample_genotype(format, sample),
             _ => String::new(),
         };
-        let quality = match qual_s {
-            "." => 0.0,
-            s => s.parse::<f64>().unwrap_or(0.0),
-        };
+        let quality = parse_vcf_qual(qual_s);
         // Store raw INFO string — parsed lazily on .info access
         // Skip storing _raw for "." (empty INFO) to reduce allocations
         let info = if info_s == "." {
@@ -1432,11 +1419,7 @@ pub fn vcf_filter(path: &str, expr: &str) -> Result<Value> {
         }
 
         if pass {
-            let quality = match parse_numeric_field(fields[5]) {
-                Value::Float(f) => f,
-                Value::Int(i) => i as f64,
-                _ => 0.0,
-            };
+            let quality = parse_vcf_qual(fields[5]);
             let info = match parse_vcf_info_field(fields[7]) {
                 Value::Record(m) => (*m).clone(),
                 _ => RecordMap::new(),
@@ -2135,10 +2118,7 @@ impl<R: std::io::BufRead + Send> Iterator for VcfIter<R> {
                 (Some(format), Some(sample)) => bl_core::value::sample_genotype(format, sample),
                 _ => String::new(),
             };
-            let quality = match qual_s {
-                "." => 0.0,
-                s => s.parse::<f64>().unwrap_or(0.0),
-            };
+            let quality = parse_vcf_qual(qual_s);
             // Store raw INFO string — parsed lazily on .info access
             let info = if info_s == "." {
                 RecordMap::new()
@@ -3248,7 +3228,10 @@ pub fn write_vcf(records: &Value, path: &str) -> Result<Value> {
                     id.clone(),
                     ref_allele.clone(),
                     alt_allele.clone(),
-                    format!("{quality}"),
+                    match quality {
+                        Some(q) => format!("{q}"),
+                        None => ".".to_string(),
+                    },
                     filter.clone(),
                     info_s,
                 )
@@ -3265,6 +3248,7 @@ pub fn write_vcf(records: &Value, path: &str) -> Result<Value> {
                 let qual = map
                     .get("qual")
                     .or_else(|| map.get("quality"))
+                    .filter(|v| !matches!(v, Value::Nil))
                     .map(|v| format!("{v}"))
                     .unwrap_or(".".into());
                 let filt = map
@@ -3370,4 +3354,12 @@ pub fn write_gff(records: &Value, path: &str) -> Result<Value> {
     }
     file.finish()?;
     Ok(Value::Int(count))
+}
+
+/// A VCF QUAL column: `None` for `.` (missing) or text that is not a number.
+fn parse_vcf_qual(text: &str) -> Option<f64> {
+    match text.trim() {
+        "." | "" => None,
+        s => s.parse::<f64>().ok(),
+    }
 }

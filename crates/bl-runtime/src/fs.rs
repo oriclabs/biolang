@@ -215,8 +215,15 @@ fn builtin_write_lines(args: Vec<Value>) -> Result<Value> {
             ))
         }
     };
-    let content: Vec<String> = lines.iter().map(|v| format!("{v}")).collect();
-    std::fs::write(path, content.join("\n")).map_err(|e| {
+    // Every line ends in a newline, the last one too, as Python's
+    // writelines of "line\n" and R's writeLines write them: appending to the
+    // file then starts a new line.
+    let mut content = String::new();
+    for line in lines.iter() {
+        content.push_str(&format!("{line}"));
+        content.push('\n');
+    }
+    std::fs::write(path, content).map_err(|e| {
         BioLangError::runtime(
             ErrorKind::IOError,
             format!("write_lines() failed: {e}"),

@@ -88,12 +88,16 @@ impl AlignedRead {
         parse_cigar_query_len(&self.cigar)
     }
 
-    /// End position on the reference (pos + aligned_length).
+    /// The last reference base the alignment covers, 1-based like `pos`
+    /// (`pos + aligned_length - 1`). It is also the end of the 0-based
+    /// half-open interval, as pysam's `reference_end` and samtools give it.
     pub fn end_pos(&self) -> i64 {
-        self.pos + self.aligned_length()
+        self.pos + self.aligned_length() - 1
     }
 
-    /// Convert to a GenomicInterval spanning the aligned region.
+    /// The aligned region as a 0-based half-open interval, as BED and every
+    /// other BioLang interval: `[pos - 1, pos - 1 + aligned_length)`. SAM's
+    /// POS is 1-based, so POS 10 with CIGAR 5M is `9..14`.
     pub fn to_interval(&self) -> GenomicInterval {
         let strand = if self.is_reverse() {
             Strand::Minus
@@ -102,8 +106,8 @@ impl AlignedRead {
         };
         GenomicInterval {
             chrom: self.rname.clone(),
-            start: self.pos,
-            end: self.end_pos(),
+            start: (self.pos - 1).max(0),
+            end: (self.pos - 1).max(0) + self.aligned_length(),
             strand,
         }
     }

@@ -75,3 +75,91 @@ fn test_scoring_matrix_lookup() {
     assert!(scoring_matrix("blosum45").is_some());
     assert!(scoring_matrix("unknown").is_none());
 }
+
+/// The score of two aligned strings under affine gaps: each run of '-' in one
+/// row costs `gap_open + gap_extend * length`.
+fn rescore(a: &str, b: &str, p: &AlignParams) -> i32 {
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    assert_eq!(a.len(), b.len());
+    let mut score = 0;
+    let mut gap_in: Option<u8> = None;
+    for k in 0..a.len() {
+        let gap = if a[k] == b'-' {
+            Some(1)
+        } else if b[k] == b'-' {
+            Some(2)
+        } else {
+            None
+        };
+        match gap {
+            Some(row) => {
+                if gap_in != Some(row) {
+                    score += p.gap_open;
+                }
+                score += p.gap_extend;
+            }
+            None if a[k].eq_ignore_ascii_case(&b[k]) => score += p.match_score,
+            None => score += p.mismatch_score,
+        }
+        gap_in = gap;
+    }
+    score
+}
+
+#[test]
+fn affine_gap_strings_score_what_the_score_says() {
+    // align("GGT", "G", "global", 1, -1, -1, -4) said -5 with the strings
+    // GGT / -G-, which score -9: one gap of two is -6, two gaps of one -10.
+    let params = AlignParams {
+        match_score: 1,
+        mismatch_score: -1,
+        gap_open: -4,
+        gap_extend: -1,
+        mode: AlignMode::Global,
+        matrix: None,
+    };
+    let r = align("GGT", "G", &params);
+    assert_eq!(r.score, -5);
+    assert_eq!(rescore(&r.aligned1, &r.aligned2, &params), -5, "{r:?}");
+
+    // Random pairs in every mode: the strings must score the reported score.
+    let mut state: u64 = 0x5EED_0000_A1F1_0001;
+    let mut next = move || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        state
+    };
+    for mode in [
+        AlignMode::Global,
+        AlignMode::Local,
+        AlignMode::Semiglobal,
+        AlignMode::Overlap,
+        AlignMode::Fitting,
+    ] {
+        for _ in 0..300 {
+            let la = (next() % 12) as usize;
+            let lb = (next() % 12) as usize;
+            let a: String = (0..la)
+                .map(|_| b"ACGT"[(next() % 4) as usize] as char)
+                .collect();
+            let b: String = (0..lb)
+                .map(|_| b"ACGT"[(next() % 4) as usize] as char)
+                .collect();
+            let params = AlignParams {
+                match_score: 1 + (next() % 3) as i32,
+                mismatch_score: -((next() % 3) as i32) - 1,
+                gap_open: -((next() % 6) as i32),
+                gap_extend: -((next() % 3) as i32) - 1,
+                mode,
+                matrix: None,
+            };
+            let r = align(&a, &b, &params);
+            assert_eq!(
+                rescore(&r.aligned1, &r.aligned2, &params),
+                r.score,
+                "{mode:?} {a:?} {b:?} {params:?} -> {r:?}"
+            );
+        }
+    }
+}

@@ -2256,7 +2256,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("median", "Middle value of a list of numbers; the mean of the two middle values when the count is even."),
     ("stdev", "Sample standard deviation of a list of numbers (n - 1 in the denominator)."),
     ("idiv", "Divide two Ints to an Int, rounding toward zero: idiv(7, 2) is 3 and idiv(-7, 2) is -3. `/` always gives a Float (7 / 2 is 3.5); idiv is for a whole-number quotient, such as a middle index. With %, idiv(a, b) * b + a % b == a."),
-    ("round", "Round to digits decimal places. With no digits, round to the nearest whole number and return an Int; halves round away from zero."),
+    ("round", "Round to digits decimal places. With no digits, round to the nearest whole number and return an Int; halves round away from zero. The exact stored value decides: 2.675 is stored as 2.67499..., so round(2.675, 2) is 2.67."),
     ("println", "Print values separated by spaces, then a newline."),
     ("str", "The text form of any value, as println shows it."),
     ("type", "The name of a value's type as a string, such as \"Int\", \"Str\", \"DNA\" or \"Table\"."),

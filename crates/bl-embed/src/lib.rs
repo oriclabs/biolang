@@ -351,6 +351,30 @@ mod tests {
     }
 
     #[test]
+    fn a_function_of_a_module_imported_under_a_name_can_be_called() {
+        // The SDKs call by name; "gc.double" was looked up as one variable.
+        let engine = Engine::start().unwrap();
+        let result = engine
+            .run(|interpreter| {
+                interpreter.register_virtual_module("gc_tools.bl", "fn double(x) { x * 2 }");
+                eval_source(interpreter, "import \"gc_tools.bl\" as gc")?;
+                call_function(interpreter, "gc.double", vec![Value::Int(21)])
+            })
+            .unwrap();
+        assert_eq!(result.unwrap(), Value::Int(42));
+        let missing = engine
+            .run(|interpreter| call_function(interpreter, "gc.triple", vec![Value::Int(1)]))
+            .unwrap()
+            .unwrap_err();
+        assert_eq!(missing.kind, "NameError", "{missing:?}");
+        let unknown = engine
+            .run(|interpreter| call_function(interpreter, "nope.f", vec![]))
+            .unwrap()
+            .unwrap_err();
+        assert_eq!(unknown.kind, "NameError", "{unknown:?}");
+    }
+
+    #[test]
     fn the_random_seed_holds_between_calls() {
         let engine = Engine::start().unwrap();
         eval(&engine, "set_seed(7)").unwrap();

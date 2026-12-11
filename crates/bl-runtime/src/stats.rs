@@ -1167,12 +1167,57 @@ fn builtin_idiv(args: Vec<Value>) -> Result<Value> {
     })
 }
 
+/// `round(x, places)`: x rounded to `places` decimals, deciding on the exact
+/// binary value of x. A literal 2.675 is stored as 2.67499999999999982..., so
+/// it rounds to 2.67, as in Python and R; scaling first made the product
+/// exactly 267.5 and gave 2.68. A value that is exactly halfway (0.125, 2.5)
+/// rounds away from zero, so round(0.125, 2) is 0.13 and round(2.5) is 3;
+/// Python and R round those ties to even (0.12 and 2).
+pub(crate) fn round_places(x: f64, places: i64) -> f64 {
+    // 10^places is exact up to 10^22; past that (or below 0) scaling is as
+    // good as it gets.
+    if !(0..=22).contains(&places) || !x.is_finite() {
+        let factor = 10f64.powi(places as i32);
+        return (x * factor).round() / factor;
+    }
+    let factor = 10f64.powi(places as i32);
+    let scaled = x * factor;
+    if !scaled.is_finite() {
+        return x;
+    }
+    let mut rounded = scaled.round();
+    if (scaled - scaled.trunc()).abs() == 0.5 {
+        // Halfway only after the product was rounded: the rounding error of
+        // the product (exact, by Dekker's two-product) says on which side of
+        // the tie x really is.
+        let error = product_error(x, factor, scaled);
+        if error > 0.0 {
+            rounded = scaled.ceil();
+        } else if error < 0.0 {
+            rounded = scaled.floor();
+        }
+    }
+    rounded / factor
+}
+
+/// The exact `a * b - product` for `product = a * b` rounded (Dekker's
+/// two-product, without relying on a hardware FMA).
+fn product_error(a: f64, b: f64, product: f64) -> f64 {
+    fn split(v: f64) -> (f64, f64) {
+        let t = 134_217_729.0 * v; // 2^27 + 1
+        let high = t - (t - v);
+        (high, v - high)
+    }
+    let (a_high, a_low) = split(a);
+    let (b_high, b_low) = split(b);
+    ((a_high * b_high - product) + a_high * b_low + a_low * b_high) + a_low * b_low
+}
+
 fn builtin_round(args: Vec<Value>) -> Result<Value> {
     let n = require_num(&args[0], "round")?;
     if args.len() > 1 {
         let places = require_int(&args[1], "round")?;
-        let factor = 10f64.powi(places as i32);
-        Ok(Value::Float((n * factor).round() / factor))
+        Ok(Value::Float(round_places(n, places)))
     } else {
         Ok(Value::Int(n.round() as i64))
     }
@@ -3449,17 +3494,18 @@ fn builtin_error_rate(args: Vec<Value>) -> Result<Value> {
 fn builtin_trim_quality(args: Vec<Value>) -> Result<Value> {
     match &args[0] {
         Value::Quality(scores) => {
-            let threshold = require_int(&args[1], "trim_quality")? as u8;
-            let trim_pos = bl_core::bio_core::QualityOps::trim_quality(scores, threshold);
+            let threshold = require_num(&args[1], "trim_quality")?;
+            let trim_pos = bl_core::bio_core::QualityOps::trim_quality_window(scores, threshold, 5);
             Ok(Value::Quality(scores[..trim_pos].to_vec()))
         }
         // A FASTQ record's quality string (Phred+33), as mean_phred takes
         // it; the trimmed string comes back, so `len()` of it is how much of
         // the sequence to keep.
         Value::Str(s) => {
-            let threshold = require_int(&args[1], "trim_quality")? as u8;
+            let threshold = require_num(&args[1], "trim_quality")?;
             let scores = str_to_phred(s);
-            let trim_pos = bl_core::bio_core::QualityOps::trim_quality(&scores, threshold);
+            let trim_pos =
+                bl_core::bio_core::QualityOps::trim_quality_window(&scores, threshold, 5);
             Ok(Value::Str(s[..trim_pos].to_string()))
         }
         _ => Err(BioLangError::type_error(

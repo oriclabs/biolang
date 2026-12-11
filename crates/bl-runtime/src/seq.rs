@@ -349,10 +349,25 @@ pub fn call_seq_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             };
             Ok(Value::Float(tm))
         }
+        // The alphabets the constructors accept: dna("ACGTR") is valid, so
+        // validate_seq of it is true. A string is valid as DNA or RNA.
         "validate_seq" => {
-            let data = get_seq_data(&args[0], "validate_seq")?;
-            let is_valid = bl_core::bio_core::seq_ops::is_valid_dna(&data)
-                || bl_core::bio_core::seq_ops::is_valid_rna(&data);
+            use bl_core::bio_core::seq_ops::{is_iupac_dna, is_iupac_protein, is_iupac_rna};
+            let is_valid = match &args[0] {
+                Value::DNA(seq) => is_iupac_dna(&seq.data),
+                Value::RNA(seq) => is_iupac_rna(&seq.data),
+                Value::Protein(seq) => is_iupac_protein(&seq.data),
+                Value::Str(s) => is_iupac_dna(s) || is_iupac_rna(s),
+                other => {
+                    return Err(BioLangError::type_error(
+                        format!(
+                            "validate_seq() requires a sequence or Str, got {}",
+                            other.type_of()
+                        ),
+                        None,
+                    ))
+                }
+            };
             Ok(Value::Bool(is_valid))
         }
         "ani" => {
@@ -4103,10 +4118,33 @@ fn builtin_align(args: Vec<Value>) -> Result<Value> {
     let mode = if args.len() > 2 {
         match &args[2] {
             Value::Str(s) => s.to_lowercase(),
-            _ => "global".to_string(),
+            Value::Nil => "global".to_string(),
+            other => {
+                return Err(BioLangError::type_error(
+                    format!("align() mode must be Str, got {}", other.type_of()),
+                    None,
+                ))
+            }
         }
     } else {
         "global".to_string()
+    };
+    // An unknown mode is an error: a misspelt "locl" used to run a global
+    // alignment without a word.
+    let align_mode = match mode.as_str() {
+        "global" | "nw" => AlignMode::Global,
+        "local" | "sw" => AlignMode::Local,
+        "semiglobal" | "sg" | "smgb" => AlignMode::Semiglobal,
+        "overlap" | "oap" => AlignMode::Overlap,
+        "fitting" | "fit" => AlignMode::Fitting,
+        other => {
+            return Err(BioLangError::type_error(
+                format!(
+                    "align(): unknown mode '{other}'; use \"global\", \"local\", \"semiglobal\", \"overlap\" or \"fitting\""
+                ),
+                None,
+            ))
+        }
     };
 
     let arg_int = |index: usize, fallback: i64| -> Result<i64> {
@@ -4150,13 +4188,7 @@ fn builtin_align(args: Vec<Value>) -> Result<Value> {
         mismatch_score: arg_int(4, -1)? as i32,
         gap_extend: arg_int(5, -2)? as i32,
         gap_open: arg_int(6, 0)? as i32,
-        mode: match mode.as_str() {
-            "local" | "sw" => AlignMode::Local,
-            "semiglobal" | "sg" | "smgb" => AlignMode::Semiglobal,
-            "overlap" | "oap" => AlignMode::Overlap,
-            "fitting" | "fit" => AlignMode::Fitting,
-            _ => AlignMode::Global,
-        },
+        mode: align_mode,
         matrix,
     };
 
