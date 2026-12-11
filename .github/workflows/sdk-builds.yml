@@ -185,8 +185,9 @@ jobs:
         run: |
           for t in aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios; do
             # Found by rpath: Flutter puts it in a framework and renames it.
-            CARGO_TARGET_$(echo "$t" | tr a-z- A-Z_)_RUSTFLAGS="-Clink-arg=-Wl,-install_name,@rpath/libbiolang.dylib" \
-              cargo build --release -p bl-ffi --target $t
+            # (env, as bash takes a computed name before = for a command.)
+            env "CARGO_TARGET_$(echo "$t" | tr a-z- A-Z_)_RUSTFLAGS=-Clink-arg=-Wl,-install_name,@rpath/libbiolang.dylib" \
+              cargo build --release -p bl-ffi --target "$t"
             strip -x -o "libbiolang-$t.dylib" "target/$t/release/libbiolang.dylib"
             otool -L "libbiolang-$t.dylib"
           done
