@@ -155,22 +155,21 @@ jobs:
   c-library-ios:
     name: C library (iOS)
     runs-on: macos-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     env:
       # Flutter's oldest iOS; .NET 9 and React Native ask for newer.
       IPHONEOS_DEPLOYMENT_TARGET: "13.0"
+      # Link-time optimisation: a staticlib then keeps only what the
+      # exported bl_* functions reach, a fraction of the size (it goes into
+      # the NuGet package and the release). Thin, for the runner's memory;
+      # set for both steps, so the dylibs reuse the same compiled crates.
+      CARGO_PROFILE_RELEASE_LTO: "thin"
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios
       - name: Static libraries
-        env:
-          # One optimised unit per library: with a staticlib, LTO keeps only
-          # what the exported bl_* functions reach, which makes it a fraction
-          # of the size (it goes into a NuGet package and a release archive).
-          CARGO_PROFILE_RELEASE_LTO: "fat"
-          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "1"
         run: |
           for t in aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios; do
             cargo rustc --release -p bl-ffi --lib --target $t --crate-type staticlib \
@@ -318,6 +317,130 @@ jobs:
           flutter test integration_test --reporter expanded -d ${{ steps.sim.outputs.udid }}
           # The hook bundled the downloaded library, not one it built.
           test ! -d ../../../target
+
+  # @biolang/react-native's example app on Android: built with this run's
+  # libbiolang.so (the Gradle property biolangJniLibs), for every ABI the
+  # engine has, then run on an emulator (x86_64), where it logs
+  # BIOLANG_CHECK PASS or FAIL.
+  react-native-android:
+    name: React Native example on Android (emulator)
+    needs: [c-library-android]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/download-artifact@v4
+        with:
+          name: biolang-c-android
+          path: c-android
+      - name: The package, and the example's dependencies
+        run: |
+          cd sdk/react-native
+          npm ci
+          npm run build
+          node scripts/check-package.mjs
+          cd example
+          npm ci
+      - name: Build the app
+        working-directory: sdk/react-native/example/android
+        run: |
+          ./gradlew assembleRelease --no-daemon \
+            -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64 \
+            -PbiolangJniLibs="$GITHUB_WORKSPACE/c-android/jniLibs"
+          apk=app/build/outputs/apk/release/app-release.apk
+          unzip -l "$apk" | grep -E 'lib/.*/lib(biolang|appmodules)\.so' | tee libs.txt
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            grep -q "lib/$abi/libbiolang.so" libs.txt && grep -q "lib/$abi/libappmodules.so" libs.txt \
+              || { echo "missing a library for $abi"; exit 1; }
+          done
+      - name: Let the emulator use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run it on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: |
+            adb install -r sdk/react-native/example/android/app/build/outputs/apk/release/app-release.apk
+            adb logcat -c
+            adb shell am start -n dev.biolang.example/.MainActivity
+            for i in $(seq 1 60); do adb logcat -d -s ReactNativeJS:V | grep -q BIOLANG_CHECK && break; sleep 2; done
+            adb logcat -d -s ReactNativeJS:V | grep BIOLANG_CHECK
+            adb logcat -d -s ReactNativeJS:V | grep -q 'BIOLANG_CHECK PASS'
+
+  # @biolang/react-native's example app on the iOS simulator. The podspec
+  # takes BioLang.xcframework.zip the way an installed package takes the
+  # release's: through native.json, checked against its SHA-256 (here a
+  # file: copy of this run's), then the app is built, run, and its
+  # BIOLANG_CHECK line read from the simulator's log.
+  react-native-ios:
+    name: React Native example on the iOS simulator
+    needs: [c-library-ios]
+    runs-on: macos-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: biolang-ios-xcframework
+          path: xcf
+      - name: The package, with native.json naming this run's XCFramework
+        run: |
+          rel="$RUNNER_TEMP/release"
+          mkdir -p "$rel" && cp xcf/BioLang.xcframework.zip "$rel/"
+          (cd "$rel" && shasum -a 256 * > sdk-checksums.sha256)
+          cd sdk/react-native
+          npm ci
+          npm run build
+          node scripts/check-package.mjs
+          node scripts/write-native-json.mjs --partial --base-url "file://$rel/" --checksums "$rel/sdk-checksums.sha256"
+          cat native.json
+          cd example
+          npm ci
+      - name: Pods
+        working-directory: sdk/react-native/example/ios
+        run: |
+          pod install
+          # The podspec unpacked the XCFramework it checked.
+          ls ../node_modules/@biolang/react-native/ios/Frameworks/BioLang.xcframework
+      - name: Build the app
+        working-directory: sdk/react-native/example/ios
+        run: |
+          set -o pipefail
+          xcodebuild -workspace BioLangExample.xcworkspace -scheme BioLangExample \
+            -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO build | tail -50
+      - name: Run it on the simulator
+        run: |
+          udid=$(xcrun simctl list devices available -j |
+            python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for r,v in d.items() if 'iOS' in r for x in v if x['name'].startswith('iPhone')))")
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+          app=$(find "$RUNNER_TEMP/dd/Build/Products/Release-iphonesimulator" -maxdepth 1 -name '*.app' | head -1)
+          xcrun simctl install "$udid" "$app"
+          xcrun simctl launch "$udid" dev.biolang.example
+          for i in $(seq 1 60); do
+            xcrun simctl spawn "$udid" log show --last 5m --style compact --predicate 'eventMessage CONTAINS "BIOLANG_CHECK"' > check.log 2>/dev/null || true
+            grep -q 'BIOLANG_CHECK' check.log && break
+            sleep 3
+          done
+          cat check.log
+          grep -q 'BIOLANG_CHECK PASS' check.log
 
   python-wheels:
     name: Python wheel (${{ matrix.name }})

@@ -1,0 +1,131 @@
+// @biolang/react-native on Android: a C++ TurboModule, which the app builds
+// from CMakeLists.txt (autolinking), and the engine's libbiolang.so for each
+// ABI, which this file puts in build/biolang/jniLibs/<abi>/ for CMake to
+// link and the app to pack. The libraries come from, in order:
+//
+//   1. the Gradle property `biolangJniLibs` (in the app's
+//      android/gradle.properties, or -P), or the environment variable
+//      BIOLANG_ANDROID_JNILIBS: a folder of <abi>/libbiolang.so, as the
+//      release's biolang-c-android archive has under jniLibs/;
+//   2. the GitHub release of this package's version, listed with their
+//      SHA-256 in native.json: downloaded once into Gradle's cache and
+//      checked every time, so a damaged or swapped file is refused.
+//
+// The ABIs are those in `reactNativeArchitectures` that BioLang is built
+// for: arm64-v8a, armeabi-v7a and x86_64. (x86 builds, but its calls fail.)
+
+import groovy.json.JsonSlurper
+import java.security.MessageDigest
+
+ext.BioLang = [
+  minSdkVersion: 24,
+  compileSdkVersion: 36
+]
+
+ext.getExtOrDefault = { prop ->
+  if (rootProject.ext.has(prop)) {
+    return rootProject.ext.get(prop)
+  }
+  return BioLang[prop]
+}
+
+apply plugin: "com.android.library"
+apply plugin: "com.facebook.react"
+
+def biolangTargets = [
+  "arm64-v8a"  : "aarch64-linux-android",
+  "armeabi-v7a": "armv7-linux-androideabi",
+  "x86_64"     : "x86_64-linux-android",
+]
+def biolangJniLibs = new File(projectDir, "build/biolang/jniLibs")
+
+def biolangSha256 = { File file ->
+  def digest = MessageDigest.getInstance("SHA-256")
+  file.withInputStream { input ->
+    byte[] buffer = new byte[1 << 16]
+    int read
+    while ((read = input.read(buffer)) > 0) {
+      digest.update(buffer, 0, read)
+    }
+  }
+  return digest.digest().encodeHex().toString()
+}
+
+// Runs while Gradle configures the project, so the libraries are in place
+// before the app's CMake configures, whatever order the tasks run in.
+def provideBioLangLibraries = {
+  def architectures = (rootProject.findProperty("reactNativeArchitectures") ?: "armeabi-v7a,arm64-v8a,x86,x86_64")
+    .toString().split(",").collect { it.trim() }
+  def abis = architectures.findAll { biolangTargets.containsKey(it) }
+  def local = rootProject.findProperty("biolangJniLibs") ?: System.getenv("BIOLANG_ANDROID_JNILIBS")
+
+  if (local) {
+    def from = rootProject.file(local.toString())
+    abis.each { abi ->
+      def source = new File(from, "${abi}/libbiolang.so")
+      if (!source.isFile()) {
+        throw new GradleException("BioLang: no ${abi}/libbiolang.so in ${from} (biolangJniLibs)")
+      }
+      def target = new File(biolangJniLibs, "${abi}/libbiolang.so")
+      if (!target.isFile() || target.length() != source.length() || target.lastModified() < source.lastModified()) {
+        target.parentFile.mkdirs()
+        java.nio.file.Files.copy(source.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+      }
+    }
+    return
+  }
+
+  def manifest = new JsonSlurper().parse(new File(projectDir, "../native.json"))
+  def cache = new File(gradle.gradleUserHomeDir, "caches/biolang")
+  abis.each { abi ->
+    def entry = manifest.android?.get(biolangTargets[abi])
+    if (entry == null) {
+      throw new GradleException(
+        "BioLang: native.json lists no Android library for ${abi}. In a checkout of the BioLang " +
+        "repository, set the Gradle property biolangJniLibs to a folder of <abi>/libbiolang.so.")
+    }
+    def expected = entry.sha256.toString().toLowerCase()
+    def cached = new File(cache, "${expected}-${entry.name}")
+    if (!cached.isFile() || biolangSha256(cached) != expected) {
+      cache.mkdirs()
+      def url = new URL(new URL(manifest.base_url.toString()), entry.name.toString())
+      def partial = new File(cache, "${cached.name}.part")
+      logger.lifecycle("BioLang: downloading ${url}")
+      url.withInputStream { input -> partial.withOutputStream { output -> output << input } }
+      def got = biolangSha256(partial)
+      if (got != expected) {
+        partial.delete()
+        throw new GradleException("BioLang: ${url} is not the library this package was released with " +
+          "(SHA-256 ${got}, expected ${expected}); it was not used")
+      }
+      cached.delete()
+      partial.renameTo(cached)
+    }
+    def target = new File(biolangJniLibs, "${abi}/libbiolang.so")
+    if (!target.isFile() || biolangSha256(target) != expected) {
+      target.parentFile.mkdirs()
+      java.nio.file.Files.copy(cached.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+    }
+  }
+}
+provideBioLangLibraries()
+
+android {
+  namespace "dev.biolang.reactnative"
+
+  compileSdkVersion getExtOrDefault("compileSdkVersion")
+
+  defaultConfig {
+    minSdkVersion getExtOrDefault("minSdkVersion")
+  }
+
+  sourceSets {
+    main {
+      jniLibs.srcDirs += [biolangJniLibs]
+    }
+  }
+}
+
+dependencies {
+  implementation "com.facebook.react:react-android"
+}

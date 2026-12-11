@@ -1,0 +1,77 @@
+{
+  "name": "@biolang/react-native",
+  "version": "1.9.0",
+  "description": "The BioLang bioinformatics engine in React Native apps on iOS and Android: sequences, statistics, tables and the whole language, through a C++ TurboModule.",
+  "license": "MIT",
+  "author": "Raj Bandi",
+  "homepage": "https://biolang.dev",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/oriclabs/biolang.git",
+    "directory": "sdk/react-native"
+  },
+  "bugs": {
+    "url": "https://github.com/oriclabs/biolang/issues"
+  },
+  "keywords": [
+    "react-native",
+    "ios",
+    "android",
+    "bioinformatics",
+    "genomics",
+    "dna",
+    "biolang",
+    "turbo-module"
+  ],
+  "main": "./lib/index.js",
+  "types": "./lib/index.d.ts",
+  "react-native": "./src/index.ts",
+  "source": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "react-native": "./src/index.ts",
+      "default": "./lib/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src",
+    "lib",
+    "cpp",
+    "ios/*.mm",
+    "android/build.gradle",
+    "android/CMakeLists.txt",
+    "android/src",
+    "BioLangReactNative.podspec",
+    "react-native.config.js",
+    "native.json",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "prepack": "node scripts/check-package.mjs && npm run build",
+    "prepublishOnly": "node scripts/check-package.mjs --release"
+  },
+  "peerDependencies": {
+    "react-native": ">=0.80"
+  },
+  "devDependencies": {
+    "koffi": "^3.5.0",
+    "react-native": "0.89.0",
+    "typescript": "^5.9.2"
+  },
+  "codegenConfig": {
+    "name": "BioLangSpec",
+    "type": "modules",
+    "jsSrcsDir": "src",
+    "android": {
+      "javaPackageName": "dev.biolang.reactnative"
+    }
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

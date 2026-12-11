@@ -1,0 +1,6 @@
+{
+  "comment": "The engine libraries this package's release carries, with their SHA-256: android/build.gradle and BioLangReactNative.podspec download them and refuse a file that does not match. Written before publishing by scripts/write-native-json.mjs from the release's sdk-checksums.sha256; empty in a checkout, where the example app points at libraries built from source.",
+  "base_url": "https://github.com/oriclabs/biolang/releases/download/v1.9.0/",
+  "ios": null,
+  "android": {}
+}
