@@ -9,6 +9,7 @@ Description: Runs 'BioLang' code and calls its builtin functions with R
     S3 classes.
 License: MIT + file LICENSE
 URL: https://biolang.dev, https://github.com/oriclabs/biolang
+BugReports: https://github.com/oriclabs/biolang/issues
 Encoding: UTF-8
 Depends: R (>= 4.2)
 Suggests: jsonlite

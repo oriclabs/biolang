@@ -8,6 +8,8 @@ description = "The BioLang bioinformatics engine in Python: run BioLang, and cal
 readme = "README.md"
 requires-python = ">=3.9"
 license = { text = "MIT" }
+authors = [{ name = "Raj Bandi", email = "oriclabsau@gmail.com" }]
+maintainers = [{ name = "Raj Bandi", email = "oriclabsau@gmail.com" }]
 dynamic = ["version"]
 classifiers = [
     "Programming Language :: Python :: 3",

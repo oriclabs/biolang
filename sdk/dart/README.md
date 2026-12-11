@@ -147,8 +147,9 @@ dart run example/hello.dart ../../target/debug/biolang.dll
 
 ## Flutter
 
-`flutter_example` is a small app (BioLang code in, Run and Stop) with an
-integration test that runs on a device or emulator:
+In the BioLang repository (it is not part of the published package),
+`sdk/dart/flutter_example` is a small app (BioLang code in, Run and Stop)
+with an integration test that runs on a device or emulator:
 
 ```sh
 cd sdk/dart/flutter_example
