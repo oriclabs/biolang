@@ -1,0 +1,209 @@
+// The BioLang class: a session of the engine, over the native module (its
+// spec is src/NativeBioLang.ts). Kept apart from src/index.ts, which finds
+// the module in React Native, so it can be tested with any object that
+// speaks the same spec.
+
+import { BUILTIN_METHODS, type BioLangBuiltins } from './builtins.g';
+import type { BioJsValue } from './values';
+import { decodeResult, encode, type WireResult } from './wire';
+
+/** The C interface version this package speaks. */
+export const INTERFACE_VERSION = 1;
+
+/** What the native module must offer; src/NativeBioLang.ts is its spec. */
+export interface BioLangNative {
+  version(): string;
+  interfaceVersion(): number;
+  open(): number;
+  close(session: number): number;
+  evaluate(session: number, source: string): string;
+  callFunction(session: number, name: string, args: string): string;
+  getVariable(session: number, name: string): string;
+  setVariable(session: number, name: string, value: string): string;
+  evaluateAsync(session: number, source: string): Promise<string>;
+  callFunctionAsync(session: number, name: string, args: string): Promise<string>;
+  interrupt(session: number): number;
+}
+
+export interface BioLangOptions {
+  /**
+   * Receives what BioLang prints during evalValue, callValue, the builtin
+   * methods and their async forms, once each call returns. Without one it
+   * goes to console.log. run() and runAsync() return it instead.
+   */
+  onOutput?: (text: string) => void;
+}
+
+/** What run() and runAsync() give back. */
+export interface RunResult {
+  ok: boolean;
+  /** The value of the last expression; null when the run failed. */
+  value: BioJsValue;
+  /** What the run printed. */
+  output: string;
+  /** Why it failed, or null. */
+  error: { kind: string; message: string } | null;
+}
+
+/** A BioLang error: its kind (NameError, TypeError, Interrupted...) and message. */
+export class BioLangError extends Error {
+  /** The error's kind: NameError, TypeError, Interrupted... */
+  readonly kind: string;
+  /** What the call printed before it failed. */
+  readonly output: string;
+
+  constructor(kind: string, message: string, output = '') {
+    // A message from evaluation already starts with its kind.
+    super(message.startsWith(`${kind}:`) ? message : `${kind}: ${message}`);
+    this.name = 'BioLangError';
+    this.kind = kind;
+    this.output = output;
+  }
+}
+
+/**
+ * A BioLang session: variables and functions persist across calls. Every
+ * builtin is also a method (src/builtins.g.ts): `bl.gcContent(dna('ATGC'))`
+ * is `bl.callValue('gc_content', [dna('ATGC')])`.
+ *
+ * evalValue, callValue, run and the builtin methods run on the JavaScript
+ * thread and return when the engine does. Their Async forms run on a thread
+ * of their own and can be stopped with interrupt().
+ */
+export class BioLang {
+  private readonly _native: BioLangNative;
+  private _id: number;
+  private readonly _onOutput: (text: string) => void;
+
+  /** A session on `native`. Apps call BioLang.create() from the package instead. */
+  constructor(native: BioLangNative, options: BioLangOptions = {}) {
+    const spoken = native.interfaceVersion();
+    if (spoken !== INTERFACE_VERSION) {
+      throw new Error(`the BioLang library speaks interface ${spoken}; @biolang/react-native speaks ${INTERFACE_VERSION}`);
+    }
+    const session = native.open();
+    if (!session) throw new Error('the BioLang engine could not open a session');
+    this._native = native;
+    this._id = session;
+    this._onOutput = options.onOutput ?? printToConsole;
+  }
+
+  /** The session's number in the library. */
+  get session(): number {
+    return this._id;
+  }
+
+  /** True once dispose() has run. */
+  get disposed(): boolean {
+    return this._id === 0;
+  }
+
+  /** The engine's version, such as "1.9.0". */
+  runtimeVersion(): string {
+    return this._native.version();
+  }
+
+  private _current(): number {
+    if (this._id === 0) throw new Error('this BioLang session was disposed');
+    return this._id;
+  }
+
+  private _value(result: WireResult): BioJsValue {
+    if (result.output) this._onOutput(result.output);
+    if (!result.ok) {
+      throw new BioLangError(result.error?.kind ?? 'Error', result.error?.message ?? '', result.output);
+    }
+    return result.value;
+  }
+
+  private _args(args: readonly unknown[]): string {
+    return `[${args.map((arg) => encode(arg)).join(',')}]`;
+  }
+
+  /** Runs BioLang source and gives the last expression's value; throws a BioLangError when it fails. */
+  evalValue(source: string): BioJsValue {
+    return this._value(decodeResult(this._native.evaluate(this._current(), String(source))));
+  }
+
+  /** Calls a builtin, or a function the session defined, by name. */
+  callValue(name: string, args: readonly unknown[] = []): BioJsValue {
+    const encoded = this._args(args);
+    return this._value(decodeResult(this._native.callFunction(this._current(), name, encoded)));
+  }
+
+  /** Runs BioLang source and reports how it went, without throwing for a BioLang error. */
+  run(source: string): RunResult {
+    return toRun(decodeResult(this._native.evaluate(this._current(), String(source))));
+  }
+
+  /** evalValue on a thread of its own: interrupt() stops it with kind "Interrupted". */
+  async evalValueAsync(source: string): Promise<BioJsValue> {
+    return this._value(decodeResult(await this._native.evaluateAsync(this._current(), String(source))));
+  }
+
+  /** callValue on a thread of its own: interrupt() stops it. */
+  async callValueAsync(name: string, args: readonly unknown[] = []): Promise<BioJsValue> {
+    const encoded = this._args(args);
+    return this._value(decodeResult(await this._native.callFunctionAsync(this._current(), name, encoded)));
+  }
+
+  /** run on a thread of its own: interrupt() stops it. */
+  async runAsync(source: string): Promise<RunResult> {
+    return toRun(decodeResult(await this._native.evaluateAsync(this._current(), String(source))));
+  }
+
+  /**
+   * Asks the session's running async call to stop: it fails with kind
+   * "Interrupted" at its next statement or function call, and the session
+   * stays usable. Does nothing when no call is running.
+   */
+  interrupt(): void {
+    if (this._id !== 0) this._native.interrupt(this._id);
+  }
+
+  /** A session variable's value. */
+  getValue(name: string): BioJsValue {
+    return this._value(decodeResult(this._native.getVariable(this._current(), name)));
+  }
+
+  /** Defines a session variable. */
+  setValue(name: string, value: unknown): void {
+    const encoded = encode(value);
+    this._value(decodeResult(this._native.setVariable(this._current(), name, encoded)));
+  }
+
+  /** Closes the session and frees its engine state. Disposing again does nothing. */
+  dispose(): void {
+    const session = this._id;
+    this._id = 0;
+    if (session !== 0) this._native.close(session);
+  }
+}
+
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type, @typescript-eslint/no-unsafe-declaration-merging
+export interface BioLang extends BioLangBuiltins {}
+
+// console.log, found at run time (the package compiles without DOM or Node types).
+function printToConsole(text: string): void {
+  (globalThis as { console?: { log(text: string): void } }).console?.log(text.replace(/\n$/, ''));
+}
+
+function toRun(result: WireResult): RunResult {
+  return { ok: result.ok, value: result.value, output: result.output, error: result.error };
+}
+
+// The builtin methods, on the prototype: each calls its builtin by name. An
+// optional argument left undefined is not given; past the required ones,
+// trailing undefined arguments are left off.
+for (const [method, builtin, required, most] of BUILTIN_METHODS) {
+  Object.defineProperty(BioLang.prototype, method, {
+    configurable: true,
+    writable: true,
+    enumerable: false,
+    value: function (this: BioLang, ...args: unknown[]): BioJsValue {
+      let count = most < 0 ? args.length : Math.min(args.length, most);
+      while (count > required && args[count - 1] === undefined) count--;
+      return this.callValue(builtin, args.slice(0, count));
+    },
+  });
+}

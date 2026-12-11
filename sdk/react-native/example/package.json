@@ -1,0 +1,32 @@
+{
+  "name": "biolang-react-native-example",
+  "version": "1.9.0",
+  "private": true,
+  "description": "Runs a handful of checks through @biolang/react-native on a device, and shows them.",
+  "scripts": {
+    "android": "react-native run-android",
+    "ios": "react-native run-ios",
+    "start": "react-native start",
+    "bundle:check": "react-native bundle --platform android --dev false --entry-file index.js --bundle-output build/check.bundle"
+  },
+  "dependencies": {
+    "@biolang/react-native": "file:..",
+    "react": "19.3.0",
+    "react-native": "0.89.0"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.25.2",
+    "@babel/preset-env": "^7.25.3",
+    "@babel/runtime": "^7.25.0",
+    "@react-native-community/cli": "21.1.2",
+    "@react-native/babel-preset": "0.89.0",
+    "@react-native/community-cli-plugin": "0.89.0",
+    "@react-native/metro-config": "0.89.0",
+    "@react-native/typescript-config": "0.89.0",
+    "@types/react": "^19.2.0",
+    "typescript": "^5.9.2"
+  },
+  "engines": {
+    "node": ">= 22.11.0"
+  }
+}

@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    A .NET for Android app that runs ../Shared/Check.cs against the BioLang
+    NuGet package and logs the report (logcat tag BioLangCheck). Restore it
+    with the package's folder as a source:
+    -p:RestoreAdditionalProjectSources=path/to/nupkg
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-android</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <SupportedOSPlatformVersion>24</SupportedOSPlatformVersion>
+    <ApplicationId>dev.biolang.mobilecheck</ApplicationId>
+    <ApplicationVersion>1</ApplicationVersion>
+    <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
+    <BioLangVersion Condition="'$(BioLangVersion)' == ''">1.9.0</BioLangVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/Check.cs" />
+    <PackageReference Include="BioLang" Version="$(BioLangVersion)" />
+  </ItemGroup>
+</Project>

@@ -82,13 +82,42 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   attaches the C library for Windows, Linux, macOS and Android as single files, and
   `scripts/write-dart-prebuilt.mjs` lists them, with their SHA-256, in the package's
   `hook/prebuilt.json`; the build hook downloads and checks the one it needs, so no
-  Rust is needed. iOS still builds from source.
+  Rust is needed. (iOS too now: see below.)
 
 - **`buildInfo()` in the JavaScript SDK** returns what the WebAssembly module was built
   with: its version, builtin groups, extras and builtin count.
 
+- **iOS without Rust, for Flutter, .NET and Xcode.** Each release attaches
+  `BioLang.xcframework.zip` (static libraries: device arm64, simulator arm64 and
+  x86_64, with `biolang.h` and a module map) and a dynamic library per iOS target.
+  The Dart package's build hook downloads the dylib for the target and checks its
+  SHA-256, as on the other platforms, and Flutter wraps it in a framework (Dart's
+  native assets cannot link a static library yet); `from_source: false` makes a
+  checkout use it too. The NuGet package carries the XCFramework, and its
+  `buildTransitive/BioLang.targets` links it into .NET for iOS and MAUI apps, where
+  the SDK finds the engine in the app itself. CI runs Flutter's integration test,
+  a .NET iOS app (Mono and Native AOT) and C programs on the simulator, and builds a
+  .NET Android app.
+
+- **React Native: `@biolang/react-native`** (`sdk/react-native`). A C++ TurboModule
+  (New Architecture) over the C interface, for iOS and Android, with the JavaScript
+  SDK's main surface: `BioLang.create()`, `evalValue`, `callValue`, `run`, their
+  `Async` forms on a thread of their own with `interrupt()`, `BioLangError` with the
+  error's kind, and every builtin as a method (`bl.gcContent(dna("ATGC"))`),
+  generated with the other SDKs' by `scripts/generate-sdk-methods.mjs`. Ints past
+  2^53 come back as `bigint`. `pod install` and the Gradle build download the
+  engine from the release and check its SHA-256 (`native.json`); it works with
+  Expo development builds. Its tests run the shared conformance cases through the
+  JavaScript layer against the real library, and CI runs the example app on the
+  iOS simulator and an Android emulator.
+
 ### Changed
 
+- **.NET: `OnOutput` hands the library a static function, not a delegate**, so
+  iOS's ahead-of-time compiled .NET can call it from native code; an exception
+  the handler throws is dropped rather than ending the process.
+- **The Android libraries name themselves** (`DT_SONAME libbiolang.so`), so an app
+  can link against one.
 - **WASM builds are link-time optimised.** Each build target picks a Cargo
   profile:
   - **wasm-release** (fat LTO, one codegen unit): for the full browser
@@ -154,6 +183,24 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **.NET: a Windows app built for a runtime identifier loads BioLang.** The NuGet
+  package carried the engine as `runtimes/win-x64/native/biolang.dll`; Windows file
+  names ignore case, so `dotnet run -r win-x64`, `dotnet publish -r win-x64` and
+  every MAUI and WinUI app copied it over the managed `BioLang.dll`, and the app
+  failed with "Could not load file or assembly 'BioLang'". The package now carries
+  it as `biolang_native.dll`, which the SDK looks for first on Windows (then
+  `biolang`), and packing refuses a native `biolang.dll`. CI runs the package on
+  Windows with and without `-r win-x64` before publishing it.
+- **Dart: `prebuilt` names a library per target.** One path gave every target the
+  same library, so a `flutter build apk` for arm64-v8a, armeabi-v7a and x86_64
+  bundled one ABI's library three times. `{target}` (the Rust target triple) and
+  `{abi}` (the Android ABI) in the path are filled in for each target, as in
+  `jniLibs/{abi}/libbiolang.so`, and the hook reads a library's header and refuses
+  one for another architecture than the target's.
+- **Dart: the build hook follows cargo's target directory.** In a checkout it read
+  the library from `target/` whatever cargo had used, so with `CARGO_TARGET_DIR`
+  or a `.cargo/config.toml` moving it, it bundled a stale library or found none.
+  It now takes the library from where cargo reports writing it.
 - **The npm package packs again.** Its checks failed on the module's `build_info`,
   which had no JavaScript method, and on the generated builtin files, which listed
   1,032 of the module's 1,041 builtins: the streaming readers (`bam`, `bed` and

@@ -12,4 +12,7 @@ This package's version is the engine version it runs.
 - The build hook bundles the library for Windows, Linux, macOS and Android:
   downloaded from the matching GitHub release and checked against its SHA-256,
   from a `prebuilt` path you give it, or built from a BioLang checkout.
+  `prebuilt` can name a library per target with `{target}` (the Rust target
+  triple) or `{abi}` (the Android ABI), and a library for another
+  architecture than the target's is refused.
   iOS builds from a checkout.

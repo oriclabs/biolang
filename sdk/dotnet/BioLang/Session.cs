@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
@@ -62,9 +63,13 @@ public sealed class BioLangException(string kind, string message, string output)
 public sealed partial class Session : IDisposable
 {
     private ulong _id;
-    // Kept here so the garbage collector cannot free the delegate while the
-    // library still holds a pointer to it.
-    private Native.OutputCallback? _callback;
+    // The OnOutput handler, and a weak handle to this session that the
+    // library holds as the callback's context while a handler is set. The
+    // callback is a static function (no delegate for the library to hold),
+    // which is what iOS's ahead-of-time compiled .NET can call from native
+    // code; the weak handle lets an undisposed session still be collected.
+    private Action<string>? _onOutput;
+    private GCHandle _self;
     // Held for each call, so calls take turns here rather than in the
     // engine's queue, and EvalAsync knows which call its interrupts reach.
     private readonly object _calls = new();
@@ -172,19 +177,54 @@ public sealed partial class Session : IDisposable
     /// Sends what the session prints to <paramref name="onOutput"/> as it is
     /// printed. It runs on the session's engine thread while a call waits;
     /// null puts printing back in each result's Output. The handler must not
-    /// call back into this session.
+    /// call back into this session. An exception it throws is dropped, as it
+    /// cannot pass through the engine.
     /// </summary>
     public void OnOutput(Action<string>? onOutput)
     {
+        var id = Id;
         if (onOutput is null)
         {
-            Native.SessionSetOutput(Id, IntPtr.Zero, IntPtr.Zero);
-            _callback = null;
+            // Once this returns the library no longer calls the callback.
+            Native.SessionSetOutput(id, IntPtr.Zero, IntPtr.Zero);
+            _onOutput = null;
+            FreeSelf();
             return;
         }
-        var callback = new Native.OutputCallback((_, text) => onOutput(Marshal.PtrToStringUTF8(text) ?? ""));
-        Native.SessionSetOutput(Id, Marshal.GetFunctionPointerForDelegate(callback), IntPtr.Zero);
-        _callback = callback;
+        _onOutput = onOutput;
+        if (!_self.IsAllocated)
+        {
+            _self = GCHandle.Alloc(this, GCHandleType.Weak);
+        }
+        unsafe
+        {
+            delegate* unmanaged[Cdecl]<IntPtr, IntPtr, void> printed = &Printed;
+            Native.SessionSetOutput(id, (IntPtr)printed, GCHandle.ToIntPtr(_self));
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+    private static void Printed(IntPtr context, IntPtr text)
+    {
+        try
+        {
+            if (GCHandle.FromIntPtr(context).Target is Session { _onOutput: { } handler })
+            {
+                handler(Marshal.PtrToStringUTF8(text) ?? "");
+            }
+        }
+        catch (Exception)
+        {
+            // An exception may not unwind into native code: it would end the process.
+        }
+    }
+
+    private void FreeSelf()
+    {
+        if (_self.IsAllocated)
+        {
+            _self.Free();
+        }
     }
 
     /// <summary>
@@ -255,12 +295,13 @@ public sealed partial class Session : IDisposable
     public void Dispose()
     {
         // Once closing returns, the library no longer calls the callback, even
-        // from a call still running, so the delegate may go.
+        // from a call still running, so its context may go.
         var id = Interlocked.Exchange(ref _id, 0);
         if (id != 0)
         {
             Native.SessionClose(id);
-            _callback = null;
+            _onOutput = null;
+            FreeSelf();
         }
         GC.SuppressFinalize(this);
     }
@@ -271,6 +312,7 @@ public sealed partial class Session : IDisposable
         if (_id != 0)
         {
             Native.SessionClose(_id);
+            FreeSelf();
         }
     }
 }

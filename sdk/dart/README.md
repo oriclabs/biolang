@@ -65,11 +65,10 @@ runs BioLang source.
 dart pub add biolang        # or: flutter pub add biolang
 ```
 
-On Windows, Linux, macOS and Android the build hook downloads the engine
-library from the matching [GitHub release](https://github.com/oriclabs/biolang/releases/latest) and checks its
-SHA-256, so no Rust is needed. A Flutter app for iOS builds the library from
-a checkout of BioLang instead (see below). You can also bundle a library
-you downloaded yourself:
+On Windows, Linux, macOS, Android and iOS the build hook downloads the
+engine library from the matching [GitHub release](https://github.com/oriclabs/biolang/releases/latest) and checks its
+SHA-256, so no Rust is needed. You can also bundle a library you downloaded
+yourself:
 
 ```yaml
 hooks:
@@ -78,7 +77,25 @@ hooks:
       prebuilt: biolang-c-windows-x64/lib/biolang.dll   # relative to this pubspec.yaml
 ```
 
-`prebuilt` names one library, so it serves one platform.
+A path like that is one library, so it serves one platform, and the hook
+refuses it for a build of another architecture. For a build of several
+targets (`flutter build apk` builds arm64-v8a, armeabi-v7a and x86_64), put
+a placeholder in the path, which the hook fills in for each target:
+
+| Placeholder | Becomes | Example |
+|---|---|---|
+| `{target}` | the Rust target triple | `aarch64-linux-android`, `x86_64-pc-windows-msvc`, `aarch64-apple-ios-sim` |
+| `{abi}` | the Android ABI (Android only) | `arm64-v8a`, `armeabi-v7a`, `x86_64` |
+
+```yaml
+      prebuilt: biolang-c-android/jniLibs/{abi}/libbiolang.so   # the release's Android archive
+      prebuilt: libs/libbiolang-{target}.so                     # the release's per-target files
+      prebuilt: ../target/{target}/release/libbiolang.so       # your own cargo builds
+```
+
+Before bundling a library, the hook reads its header (ELF, PE or Mach-O)
+and stops the build if the library is for another architecture than the
+target's.
 
 ## Values
 
@@ -121,15 +138,32 @@ arm64, armv7 and x86_64, and iOS) in the first of these ways that applies:
    repository): it runs cargo. That needs Rust and the target's standard
    library, for example
    `rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android`.
+   It bundles the library from where cargo reports writing it, so a target
+   directory moved with `CARGO_TARGET_DIR` or `.cargo/config.toml` is
+   followed. (Dart and Flutter run build hooks with only a few environment
+   variables, such as `PATH` and `HOME`, so a `.cargo/config.toml` is the
+   dependable way to move it for a hook's build.)
 3. **Otherwise** (installed on its own, as from pub.dev): it downloads the
    library its release lists in `hook/prebuilt.json`, checks it against the
    SHA-256 recorded there, refusing any other file, and keeps it so the
    download happens once. No Rust needed. Each release attaches these
    libraries for Windows x64, Linux x64 and arm64, macOS Intel and Apple
-   silicon, and Android arm64, armv7 and x86_64;
-   `node scripts/write-dart-prebuilt.mjs` writes the list from the release
-   before the package is published. iOS is not listed, so a Flutter app for
-   iOS uses 1 or 2. In a checkout the list is empty.
+   silicon, Android arm64, armv7 and x86_64, and iOS (device arm64,
+   simulator arm64 and x86_64); `node scripts/write-dart-prebuilt.mjs`
+   writes the list from the release before the package is published. In a
+   checkout the list is empty.
+
+`from_source` overrides the choice between 2 and 3: `from_source: false`
+makes a checkout use the release's library (with the list written), and
+`from_source: true` insists on cargo.
+
+**iOS** gets a dynamic library (`libbiolang-<target>.dylib`), which Flutter
+wraps in a framework inside the app, as it does any native asset; the App
+Store accepts that. A static library would be the usual shape on iOS, but
+Dart's native assets cannot link one yet (`StaticLinking` in
+`package:code_assets` is "not yet supported in the Dart and Flutter SDK").
+The release also has `BioLang.xcframework.zip`, the static form, for
+Xcode, Swift Package Manager, .NET and React Native apps.
 
 An app's `pubspec.yaml` can set:
 
@@ -139,7 +173,8 @@ hooks:
     biolang:
       profile: dev          # debug build of the engine: much faster to compile
       jobs: 2               # how many compilers cargo runs at once
-      prebuilt: libbiolang.so   # bundle a library built elsewhere instead
+      prebuilt: libs/{target}/libbiolang.so   # bundle libraries built elsewhere instead
+      from_source: false        # in a checkout: the release's library, not cargo
 ```
 
 The release library is large: about 31 MB per Android ABI once stripped
@@ -174,15 +209,16 @@ It checks that the bundled library loads and runs, that values cross,
 that a deep recursion is an error rather than a crash, that a run on a
 background isolate stops when interrupted, and that the app's buttons
 work. It passes on an Android emulator (x86_64, API 34); the arm64 and
-armv7 libraries build and link with nothing missing. iOS and macOS are
-untested: the hook builds for them, but that needs a Mac.
+armv7 libraries build and link with nothing missing. On iOS, CI runs it on
+the simulator two ways: with the hook building the engine (ci.yml,
+flutter-ios) and with the downloaded library and no Rust (sdk-builds.yml,
+flutter-ios-prebuilt).
 
 ## Versions and where it runs
 
-The package's version is the engine's. The build hook compiles the engine for the
-app's target: Android API 24 or later (arm64-v8a, armeabi-v7a, x86_64; run on an
-emulator), Windows and Linux. macOS and iOS should build the same way but
-have not yet been run. `BioLang.open()` fails if the library speaks a different
-interface version.
+The package's version is the engine's. It runs on Android API 24 or later
+(arm64-v8a, armeabi-v7a, x86_64), iOS 13 or later (device arm64, simulator arm64
+and x86_64), Windows, Linux and macOS. `BioLang.open()` fails if the library speaks
+a different interface version.
 
 **Only run scripts you trust.** A BioLang script can read and write files and use the network, as `bl run` can, and there is not yet a way to switch that off for one session. More in [the C interface's notes](https://github.com/oriclabs/biolang/blob/main/crates/bl-ffi/README.md#versions).

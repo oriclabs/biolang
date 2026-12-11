@@ -1,0 +1,9 @@
+lib/
+example/android/local.properties
+android/build/
+example/android/build/
+example/android/app/build/
+.cxx/
+.gradle/
+example/ios/Pods/
+example/ios/build/

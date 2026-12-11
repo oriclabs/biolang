@@ -24,11 +24,32 @@
     <None Include="README.md" Pack="true" PackagePath="\" />
     <!--
       The native library for each platform, placed here by the build (CI's
-      sdk-builds workflow, or by hand) as runtimes/<rid>/native/biolang.dll,
-      libbiolang.so or libbiolang.dylib. .NET loads the one for the machine
-      it runs on, by the name "biolang".
+      sdk-builds workflow, or by hand) as runtimes/<rid>/native/libbiolang.so
+      or libbiolang.dylib, and on Windows as biolang_native.dll: the C
+      library's biolang.dll renamed, since Windows file names ignore case and
+      a build for a runtime identifier copies the native library into the
+      same folder as this assembly, BioLang.dll. .NET loads the one for the
+      machine it runs on, by the name "biolang" (Native.cs maps it to
+      biolang_native on Windows).
     -->
     <None Include="runtimes\**\native\*" Pack="true" PackagePath="runtimes" />
+    <!--
+      iOS: the engine as a static XCFramework, placed by the build as
+      native/ios/BioLang.xcframework, which buildTransitive/BioLang.targets
+      links into an iOS app (iOS apps take static native code, not a
+      library loaded at run time).
+    -->
+    <None Include="native\**\*" Pack="true" PackagePath="native" />
+    <None Include="buildTransitive\BioLang.targets" Pack="true" PackagePath="buildTransitive;build" />
   </ItemGroup>
+
+  <!-- A biolang.dll in the package would replace BioLang.dll in an app built for win-x64. -->
+  <Target Name="_BioLangCheckWindowsLibraryName" BeforeTargets="GenerateNuspec">
+    <ItemGroup>
+      <_BioLangMisnamedLibrary Include="runtimes\win-*\native\biolang.dll" />
+    </ItemGroup>
+    <Error Condition="'@(_BioLangMisnamedLibrary)' != ''"
+           Text="Rename @(_BioLangMisnamedLibrary) to biolang_native.dll: on Windows a native biolang.dll overwrites the managed BioLang.dll when an app is built for a runtime identifier." />
+  </Target>
 
 </Project>

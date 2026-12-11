@@ -232,6 +232,15 @@ jobs:
           dart analyze --fatal-infos
           dart test
           dart run example/hello.dart ${{ github.workspace }}/${{ matrix.lib }}
+      - name: React Native package's JavaScript against the C interface
+        working-directory: sdk/react-native
+        # npm test runs sdk/conformance/cases.json through the package's
+        # JavaScript, over the library loaded with koffi (BIOLANG_LIBRARY).
+        run: |
+          npm ci --no-audit --no-fund
+          npm run typecheck
+          node scripts/check-package.mjs
+          npm test
       - uses: actions/setup-go@v5
         with:
           go-version: stable
