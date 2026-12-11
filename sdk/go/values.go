@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // DNA, RNA and Protein are sequences. BioLang checks the letters when it
@@ -136,6 +137,32 @@ func argumentError(format string, args ...any) error {
 	return &Error{Kind: "ArgumentError", Message: fmt.Sprintf(format, args...)}
 }
 
+// text refuses a string that is not UTF-8: encoding/json would write each
+// bad byte as U+FFFD, so BioLang would get a different string.
+func text(s, what string) (string, error) {
+	if utf8.ValidString(s) {
+		return s, nil
+	}
+	at := 0
+	for at < len(s) {
+		r, size := utf8.DecodeRuneInString(s[at:])
+		if r == utf8.RuneError && size == 1 {
+			break
+		}
+		at += size
+	}
+	return "", argumentError("%s is not valid UTF-8 (byte %d of %d)", what, at, len(s))
+}
+
+func texts(items []string, what string) error {
+	for _, item := range items {
+		if _, err := text(item, what); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func toWire(value any, depth int) (any, error) {
 	if depth > maxDepth {
 		return nil, argumentError("the value nests more than %d deep; does a slice or map contain itself?", maxDepth)
@@ -155,18 +182,23 @@ func toWire(value any, depth int) (any, error) {
 	switch v := value.(type) {
 	case nil:
 		return nil, nil
-	case bool, string:
+	case bool:
 		return v, nil
+	case string:
+		return text(v, "a string")
 	case float64:
 		return encodeFloat(v), nil
 	case float32:
 		return encodeFloat(float64(v)), nil
 	case DNA:
-		return map[string]any{"$dna": string(v)}, nil
+		seq, err := text(string(v), "a DNA sequence")
+		return map[string]any{"$dna": seq}, err
 	case RNA:
-		return map[string]any{"$rna": string(v)}, nil
+		seq, err := text(string(v), "an RNA sequence")
+		return map[string]any{"$rna": seq}, err
 	case Protein:
-		return map[string]any{"$protein": string(v)}, nil
+		seq, err := text(string(v), "a protein sequence")
+		return map[string]any{"$protein": seq}, err
 	case Set:
 		items, err := list(v.Items)
 		return map[string]any{"$set": items}, err
@@ -185,6 +217,9 @@ func toWire(value any, depth int) (any, error) {
 			}
 			rows[i] = cells
 		}
+		if err := texts(v.Columns, "a column name"); err != nil {
+			return nil, err
+		}
 		columns := v.Columns
 		if columns == nil {
 			columns = []string{}
@@ -197,6 +232,12 @@ func toWire(value any, depth int) (any, error) {
 		data := make([]any, len(v.Data))
 		for i, x := range v.Data {
 			data[i] = encodeFloat(x)
+		}
+		if err := texts(v.RowNames, "a row name"); err != nil {
+			return nil, err
+		}
+		if err := texts(v.ColNames, "a column name"); err != nil {
+			return nil, err
 		}
 		body := map[string]any{"nrow": v.NRow, "ncol": v.NCol, "data": data}
 		if v.RowNames != nil {
@@ -241,7 +282,10 @@ func toWire(value any, depth int) (any, error) {
 			if err != nil {
 				return nil, err
 			}
-			name := key.String()
+			name, err := text(key.String(), "a record key")
+			if err != nil {
+				return nil, err
+			}
 			tagged = tagged || strings.HasPrefix(name, "$")
 			fields[name] = w
 		}

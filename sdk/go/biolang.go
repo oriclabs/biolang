@@ -21,10 +21,12 @@ import (
 	"encoding/json"
 	"io"
 	"os"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 )
 
 // InterfaceVersion is the C interface version this package speaks.
@@ -58,7 +60,11 @@ func (l *Library) Session() (*Session, error) {
 	if id == 0 {
 		return nil, &Error{Kind: "EngineError", Message: "the BioLang engine could not open a session"}
 	}
-	return &Session{lib: l, id: id, Output: os.Stdout}, nil
+	s := &Session{lib: l, id: id, Output: os.Stdout}
+	// A session dropped without Close is closed when the collector frees it,
+	// so its engine thread and variables do not outlive it. Close clears this.
+	runtime.SetFinalizer(s, (*Session).release)
+	return s, nil
 }
 
 // Session is a BioLang session: variables and functions persist from call
@@ -83,6 +89,9 @@ func (s *Session) checked(texts ...string) error {
 		// A C string ends at the first NUL; refuse rather than cut.
 		if strings.ContainsRune(text, 0) {
 			return argumentError("text passed to BioLang contains a NUL character")
+		}
+		if !utf8.ValidString(text) {
+			return argumentError("text passed to BioLang is not valid UTF-8")
 		}
 	}
 	return nil
@@ -233,10 +242,18 @@ func (s *Session) Interrupt() {
 	}
 }
 
-// Close ends the session's engine thread. Closing again does nothing.
+// Close ends the session's engine thread. Closing again does nothing. A
+// session that is never closed is closed when the garbage collector frees
+// it, but that can be much later: close a session when done with it.
 func (s *Session) Close() error {
+	runtime.SetFinalizer(s, nil)
+	s.release()
+	return nil
+}
+
+// release closes the engine's session once, from Close or the finalizer.
+func (s *Session) release() {
 	if s.closed.CompareAndSwap(false, true) {
 		s.lib.n.close(s.id)
 	}
-	return nil
 }

@@ -127,6 +127,14 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   1,032 of the module's 1,041 builtins: the streaming readers (`bam`, `bed` and
   others) had no methods.
 
+- **Go: a session dropped without `Close` is closed by the garbage collector.**
+  Each one kept its engine thread and variables until the process ended:
+  200 dropped sessions holding 1 MB each took the process from 19 to 402 MB.
+  `Close` still closes at once, and a session is closed only once.
+- **Go: a string that is not valid UTF-8 is an `ArgumentError`.** `encoding/json`
+  wrote each bad byte as U+FFFD, so BioLang silently got a different string.
+  Source, names, strings, map keys, sequences and column and row names are checked.
+
 - Editor completion offered nothing after any earlier `.` in a file (a full
   stop in a comment, a decimal, an earlier `x.len()`): the language server
   took the last dot anywhere before the cursor as a member access. Only a
