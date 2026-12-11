@@ -1,8 +1,9 @@
 # BioLang for .NET
 
 The BioLang bioinformatics engine, through its C interface. The package
-carries the engine's native library for Windows (x64), Linux (x64, arm64)
-and macOS (x64, arm64).
+carries the engine's native library for Windows (x64), Linux (x64, arm64),
+macOS (x64, arm64) and Android (arm64, arm, x64), so it also works in .NET MAUI
+and .NET for Android apps.
 
 ```csharp
 using System.Text.Json.Nodes;
@@ -33,6 +34,10 @@ a `BioLangException`, carrying the error's kind, when the call fails.
   `session.GcContent(Wire.Dna("GCNN"), new JsonObject { ["ambiguous"] = "count" })`.
   A builtin taking any number of values takes them as `params`:
   `session.Max(3, 7, 5)`.
+- **Numbers** keep their type: an `int` or `long` is an Int; a `double`,
+  `float` or `decimal` is a Float even when whole (`2.0`), and NaN and the
+  infinities are sent too. A `ulong` above `long.MaxValue` is refused, as a
+  BioLang Int is 64-bit signed.
 - **Printing** goes to the `OnOutput` handler if one is set, and otherwise
   to `Console.Out`, since a method returns only the value.
 
@@ -54,8 +59,8 @@ throws a `BioLangException` with the error's kind instead. Pass `null` to
 dotnet add package BioLang
 ```
 
-The package carries the engine for Windows x64, Linux x64 and arm64, and
-macOS (Intel and Apple silicon). Each [GitHub release](https://github.com/oriclabs/biolang/releases/latest) also
+The package carries the engine for Windows x64, Linux x64 and arm64, macOS
+(Intel and Apple silicon) and Android (arm64-v8a, armeabi-v7a, x86_64). Each [GitHub release](https://github.com/oriclabs/biolang/releases/latest) also
 has `BioLang.<version>.nupkg`, with its SHA-256 in `sdk-checksums.sha256`;
 `dotnet add package BioLang --source path/to/its/folder` installs that file.
 
@@ -64,8 +69,10 @@ https://biolang.dev
 ## Versions and where it runs
 
 The package's version is the engine's. It carries the native library for Windows
-x64, Linux x64 and arm64 (glibc 2.28 or later), and macOS Intel and Apple Silicon,
-and needs .NET 8 or later. `new Session()` throws if the library it loads speaks a
+x64, Linux x64 and arm64 (glibc 2.28 or later), macOS Intel and Apple Silicon, and
+Android 7.0 (API 24) or later on arm64, arm and x64, and needs .NET 8 or later. iOS
+is not included yet: it needs the engine linked statically, which the package does
+not do. `new Session()` throws if the library it loads speaks a
 different interface version.
 
 **Only run scripts you trust.** A BioLang script can read and write files and use the network, as `bl run` can, and there is not yet a way to switch that off for one session. More in [the C interface's notes](https://github.com/oriclabs/biolang/blob/main/crates/bl-ffi/README.md#versions).

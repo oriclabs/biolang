@@ -14,6 +14,29 @@ import {
 
 const DEFAULT_INLINE_BYTES = 1024 * 1024;
 
+/**
+ * WebAssembly modules that trapped. A trap (a RuntimeError such as "memory
+ * access out of bounds" or "unreachable") abandons Rust code halfway, with
+ * its stack pointer, locks and borrows left as they were, so the module's
+ * memory can no longer be trusted, and every session on it is stopped.
+ */
+const trappedModules = new WeakMap();
+
+/** The trap that stopped this WebAssembly module, or null. */
+export function wasmTrap(wasm) {
+  return (wasm && trappedModules.get(wasm)) ?? null;
+}
+
+function trapError(trap) {
+  return new Error(
+    `BioLang's WebAssembly module stopped (${trap.name}: ${trap.message}), `
+      + "so no session on it can run again; a very deep recursion can cause this. "
+      + "In Node, BioLang.create() loads a new module; in a browser, reload the page "
+      + "or start a new worker.",
+    { cause: trap },
+  );
+}
+
 /** Where printed BioLang output goes unless the session is given onOutput. */
 function writeOutput(text) {
   if (typeof globalThis.process?.stdout?.write === "function") {
@@ -277,6 +300,8 @@ export class BioLangSession {
 
   #callInterop(callback) {
     if (this.#disposed) throw new Error("This BioLang session has been disposed");
+    const trapped = wasmTrap(this.#wasm);
+    if (trapped) throw trapError(trapped);
     // The Rust fetch hook resolves `window.__blFetch` at call time. Reinstall
     // this session's bridge before every operation so another session cannot
     // silently change its cwd, network policy, or browser file provider.
@@ -285,6 +310,10 @@ export class BioLangSession {
     try {
       return callback();
     } catch (error) {
+      if (typeof WebAssembly !== "undefined" && error instanceof WebAssembly.RuntimeError) {
+        if (this.#wasm) trappedModules.set(this.#wasm, error);
+        throw trapError(error);
+      }
       if (error instanceof Error) throw error;
       const message = typeof error === "string"
         ? error
@@ -352,7 +381,9 @@ export class BioLangSession {
     try {
       return call();
     } finally {
-      const text = this.#disposed ? "" : (this.#session.take_output?.() ?? "");
+      const text = this.#disposed || wasmTrap(this.#wasm)
+        ? ""
+        : (this.#session.take_output?.() ?? "");
       if (text) this.#onOutput(text);
     }
   }
@@ -873,11 +904,18 @@ export class BioLangSession {
     this.#builtins = null;
     this.#callbacks.clear();
     const session = this.#session;
+    const wasm = this.#wasm;
     // wasm-bindgen cannot take ownership of a Rust class while one of its
     // methods is still borrowed. `dispose()` can be reached from a synchronous
     // host callback, so release on the next microtask after that WASM frame has
     // returned instead of panicking inside `WasmSession.free()`.
     queueMicrotask(() => {
+      // Nothing more runs in a module that trapped, not even its free; this
+      // also takes the session out of wasm-bindgen's FinalizationRegistry.
+      if (wasmTrap(wasm)) {
+        try { session.__destroy_into_raw?.(); } catch { /* already detached */ }
+        return;
+      }
       try {
         session.free?.();
       } catch {

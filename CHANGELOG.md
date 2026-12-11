@@ -127,6 +127,43 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   1,032 of the module's 1,041 builtins: the streaming readers (`bam`, `bed` and
   others) had no methods.
 
+- **Go: a session dropped without `Close` is closed by the garbage collector.**
+  Each one kept its engine thread and variables until the process ended:
+  200 dropped sessions holding 1 MB each took the process from 19 to 402 MB.
+  `Close` still closes at once, and a session is closed only once.
+- **Go: a string that is not valid UTF-8 is an `ArgumentError`.** `encoding/json`
+  wrote each bad byte as U+FFFD, so BioLang silently got a different string.
+  Source, names, strings, map keys, sequences and column and row names are checked.
+
+- **Dart: a session dropped without `close()` is closed by the garbage collector**
+  (a `Finalizer`), as in Go. 200 dropped 1 MB sessions took the process from
+  221 to 565 MB.
+- **Dart: a string holding a lone UTF-16 surrogate is an `ArgumentError`** naming
+  where it is, instead of the engine's "not JSON: unexpected end of hex escape"
+  (or, in source and names, a silent U+FFFD).
+
+- **.NET: a whole `double` arrives as a Float.** System.Text.Json writes `2.0` as `2`,
+  which BioLang reads as an Int, so `JsonValue.Create(2.0)`, `(JsonNode)4.0`,
+  `Wire.From(new[] { 1.0 })` and whole `float`s and `decimal`s arrived as Ints, and
+  BioLang arithmetic on them could become integer division. They are sent as `2.0`
+  now. NaN and the infinities, which System.Text.Json cannot write, are sent as
+  BioLang's tagged floats, from `JsonValue.Create` and `Wire.From` alike. A `ulong`
+  above `long.MaxValue` is refused (`ArgumentError`; `Wire.From` throws) instead of
+  arriving as a Float.
+- **.NET: `Wire.Set` and `Wire.Table` take nodes from an earlier result**, or one node
+  twice, instead of throwing "The node already has a parent": such a node goes in
+  as a copy.
+
+- **JavaScript: a WebAssembly trap no longer poisons the process.** A trap (a
+  recursion about 200 deep gives "memory access out of bounds") left the module's
+  memory corrupt, and every later call, in any session and in each new
+  `BioLang.create()`, failed with the same bare `RuntimeError`. Now every session on
+  that module throws an error saying the module stopped and why, nothing more runs
+  in it (not even `dispose()`'s free), and in Node the next `BioLang.create()` loads
+  a fresh module. In a browser, reload the page or start a new Worker. Preventing
+  the trap (the WebAssembly build's recursion limit) is an engine change, not this
+  one.
+
 - Editor completion offered nothing after any earlier `.` in a file (a full
   stop in a comment, a decimal, an earlier `x.len()`): the language server
   took the last dot anywhere before the cursor as a member access. Only a

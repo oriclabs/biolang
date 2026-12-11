@@ -248,7 +248,7 @@ jobs:
 
   nuget:
     name: NuGet package
-    needs: c-library
+    needs: [c-library, c-library-android]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -269,6 +269,14 @@ jobs:
             IFS=: read -r name rid file <<< "$entry"
             mkdir -p "$r/$rid/native"
             cp "c/biolang-c-$name/lib/$file" "$r/$rid/native/"
+          done
+          # Android (MAUI and .NET for Android): the same libbiolang.so the
+          # Flutter package uses, one per ABI. .NET for Android puts
+          # runtimes/android-<arch>/native/*.so into the app's lib/<abi>/.
+          for entry in arm64-v8a:android-arm64 armeabi-v7a:android-arm x86_64:android-x64; do
+            IFS=: read -r abi rid <<< "$entry"
+            mkdir -p "$r/$rid/native"
+            cp "c/biolang-c-android/jniLibs/$abi/libbiolang.so" "$r/$rid/native/"
           done
           find "$r" -type f
       - run: dotnet pack sdk/dotnet/BioLang -c Release -o nupkg

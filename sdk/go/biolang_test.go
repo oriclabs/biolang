@@ -311,6 +311,20 @@ func TestOpaqueAndRefusals(t *testing.T) {
 	if _, err := s.Eval("1\x002"); kindOf(err) != "ArgumentError" {
 		t.Errorf("a NUL in source: %v", err)
 	}
+	// encoding/json would send each bad byte as U+FFFD: a different string.
+	bad := "ab\xffc"
+	for _, value := range []any{bad, []any{"ok", bad}, map[string]any{bad: 1}, DNA(bad),
+		Table{Columns: []string{bad}}, Matrix{NRow: 1, NCol: 1, Data: []float64{1}, RowNames: []string{bad}}} {
+		if err := s.Set("y", value); kindOf(err) != "ArgumentError" || !strings.Contains(err.Error(), "UTF-8") {
+			t.Errorf("invalid UTF-8 in %#v: %v", value, err)
+		}
+	}
+	if _, err := s.Eval("\"" + bad + "\""); kindOf(err) != "ArgumentError" {
+		t.Errorf("invalid UTF-8 in source: %v", err)
+	}
+	if _, err := s.Call("len", "héllo 🧬"); err != nil {
+		t.Errorf("valid UTF-8 refused: %v", err)
+	}
 	if _, err := s.Eval("undefined_thing"); kindOf(err) != "NameError" {
 		t.Errorf("undefined name: %v", err)
 	}
@@ -403,6 +417,54 @@ func TestClosedSession(t *testing.T) {
 	s.Close()
 	if _, err := s.Eval("1"); kindOf(err) != "SessionError" {
 		t.Fatal(err)
+	}
+}
+
+// A session dropped without Close is closed when the collector frees it;
+// Close stops that, and closing by both routes closes the engine session once.
+func TestUnclosedSessionsAreClosedByTheCollector(t *testing.T) {
+	lib := openLibrary(t)
+	ids := make([]uint64, 20)
+	for i := range ids {
+		s, err := lib.Session()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.Eval(`let x = str_repeat("A", 100000)`); err != nil {
+			t.Fatal(err)
+		}
+		ids[i] = s.id
+	}
+	kept, err := lib.Session()
+	if err != nil {
+		t.Fatal(err)
+	}
+	closed := 0
+	for try := 0; try < 50 && closed < len(ids); try++ {
+		runtime.GC()
+		time.Sleep(20 * time.Millisecond)
+		closed = 0
+		for _, id := range ids {
+			// Interrupting a session the engine no longer has fails.
+			if !lib.n.interrupt(id) {
+				closed++
+			}
+		}
+	}
+	if closed != len(ids) {
+		t.Fatalf("%d of %d dropped sessions were closed", closed, len(ids))
+	}
+	if v, err := kept.Eval("1 + 1"); err != nil || v != int64(2) {
+		t.Fatalf("a session still in use: %v, %v", v, err)
+	}
+	id := kept.id
+	kept.Close()
+	kept.Close()
+	kept = nil
+	runtime.GC()
+	runtime.GC()
+	if lib.n.interrupt(id) {
+		t.Fatal("a closed session is still open")
 	}
 }
 

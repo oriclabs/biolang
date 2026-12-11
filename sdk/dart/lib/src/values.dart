@@ -195,6 +195,32 @@ abstract final class Wire {
   /// A Dart value as wire JSON text.
   static String encode(Object? value) => jsonEncode(_toWire(value, 0));
 
+  /// [text], or an [ArgumentError] if it holds a lone surrogate (half of a
+  /// UTF-16 pair). That has no UTF-8 form, and BioLang strings are UTF-8.
+  static String checkText(String text, String what) {
+    for (var i = 0; i < text.length; i++) {
+      final unit = text.codeUnitAt(i);
+      if (unit < 0xD800 || unit > 0xDFFF) continue;
+      if (unit <= 0xDBFF &&
+          i + 1 < text.length &&
+          (text.codeUnitAt(i + 1) & 0xFC00) == 0xDC00) {
+        i++;
+        continue;
+      }
+      throw ArgumentError('$what holds a lone UTF-16 surrogate '
+          '(0x${unit.toRadixString(16).toUpperCase()} at index $i), '
+          'which has no UTF-8 form');
+    }
+    return text;
+  }
+
+  static List<String> _checkTexts(List<String> texts, String what) {
+    for (final text in texts) {
+      checkText(text, what);
+    }
+    return texts;
+  }
+
   /// A Dart value from wire JSON (already parsed with `jsonDecode`).
   static Object? decode(Object? json) {
     if (json is List) return [for (final item in json) decode(item)];
@@ -264,20 +290,21 @@ abstract final class Wire {
     }
     final next = depth + 1;
     return switch (value) {
-      null || bool() || int() || String() => value,
+      null || bool() || int() => value,
+      String() => checkText(value, 'a string'),
       // jsonEncode writes a whole double as 6.0, so it stays a Float.
       double() when value.isFinite => value,
       double() => {
           r'$float':
               value.isNaN ? 'NaN' : (value > 0 ? 'Infinity' : '-Infinity')
         },
-      _Sequence() => {value._tag: value.seq},
+      _Sequence() => {value._tag: checkText(value.seq, 'a sequence')},
       BlTuple() => {
           r'$tuple': [for (final item in value.items) _toWire(item, next)]
         },
       BlTable() => {
           r'$table': {
-            'columns': value.columns,
+            'columns': _checkTexts(value.columns, 'a column name'),
             'rows': [
               for (final row in value.rows)
                 [for (final cell in row) _toWire(cell, next)]
@@ -289,8 +316,10 @@ abstract final class Wire {
             'nrow': value.nrow,
             'ncol': value.ncol,
             'data': [for (final x in value.data) _toWire(x, next)],
-            if (value.rowNames != null) 'row_names': value.rowNames,
-            if (value.colNames != null) 'col_names': value.colNames,
+            if (value.rowNames != null)
+              'row_names': _checkTexts(value.rowNames!, 'a row name'),
+            if (value.colNames != null)
+              'col_names': _checkTexts(value.colNames!, 'a column name'),
           }
         },
       Opaque() => throw ArgumentError(
@@ -313,7 +342,7 @@ abstract final class Wire {
         throw ArgumentError(
             "a record's keys are strings; this map has the key $key");
       }
-      fields[key] = _toWire(entry.value, depth);
+      fields[checkText(key, 'a record key')] = _toWire(entry.value, depth);
     }
     return fields.keys.any((k) => k.startsWith(r'$'))
         ? {r'$record': fields}

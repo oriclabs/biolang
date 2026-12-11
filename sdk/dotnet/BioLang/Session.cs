@@ -1,6 +1,10 @@
+using System.Buffers;
+using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 
 namespace BioLang;
 
@@ -100,9 +104,20 @@ public sealed partial class Session : IDisposable
         // Written out rather than put in a JsonArray, which would make each
         // node its child: a node passed to a second call would then throw
         // "the node already has a parent".
-        var json = "[" + string.Join(",", arguments.Select(a => a?.ToJsonString() ?? "null")) + "]";
+        string json;
+        try
+        {
+            json = "[" + string.Join(",", arguments.Select(Wire.ToJson)) + "]";
+        }
+        catch (ArgumentException e)
+        {
+            return Refused(e);
+        }
         return Run(id => Native.Call(id, function, json));
     }
+
+    // A value with no wire form fails the call, as BioLang's own refusals do.
+    private static Result Refused(ArgumentException e) => new(false, null, "", "ArgumentError", e.Message);
 
     // The generated methods (Builtins.g.cs) call through these two. Optional
     // arguments not given are trailing nulls, left off the call.
@@ -130,8 +145,19 @@ public sealed partial class Session : IDisposable
     public Result Get(string name) => Run(id => Native.Get(id, name));
 
     /// <summary>Defines a session variable from a wire value.</summary>
-    public Result Set(string name, JsonNode? value) =>
-        Run(id => Native.Set(id, name, value?.ToJsonString() ?? "null"));
+    public Result Set(string name, JsonNode? value)
+    {
+        string json;
+        try
+        {
+            json = Wire.ToJson(value);
+        }
+        catch (ArgumentException e)
+        {
+            return Refused(e);
+        }
+        return Run(id => Native.Set(id, name, json));
+    }
 
     /// <summary>
     /// Sends what the session prints to <paramref name="onOutput"/> as it is
@@ -250,7 +276,7 @@ public static class Wire
     /// <summary>A protein sequence; BioLang checks its letters.</summary>
     public static JsonNode Protein(string residues) => new JsonObject { ["$protein"] = residues };
     /// <summary>A set: distinct values, in order.</summary>
-    public static JsonNode Set(params JsonNode?[] items) => new JsonObject { ["$set"] = new JsonArray(items) };
+    public static JsonNode Set(params JsonNode?[] items) => new JsonObject { ["$set"] = Children(items) };
 
     /// <summary>A table from column names and rows of values.</summary>
     public static JsonNode Table(string[] columns, params JsonNode?[][] rows) => new JsonObject
@@ -258,10 +284,166 @@ public static class Wire
         ["$table"] = new JsonObject
         {
             ["columns"] = new JsonArray(columns.Select(c => (JsonNode?)c).ToArray()),
-            ["rows"] = new JsonArray(rows.Select(r => (JsonNode?)new JsonArray(r)).ToArray()),
+            ["rows"] = new JsonArray(rows.Select(r => (JsonNode?)Children(r)).ToArray()),
         },
     };
 
-    /// <summary>Plain .NET data (numbers, strings, lists, dictionaries) as a wire value.</summary>
-    public static JsonNode? From<T>(T value) => JsonSerializer.SerializeToNode(value);
+    // A node belongs to one parent, so one already in a tree (taken from an
+    // earlier result, say, or given twice) goes in as a copy.
+    private static JsonArray Children(JsonNode?[] items)
+    {
+        var array = new JsonArray();
+        foreach (var item in items) array.Add(item?.Parent is null ? item : item.DeepClone());
+        return array;
+    }
+
+    /// <summary>
+    /// Plain .NET data (numbers, strings, lists, dictionaries) as a wire value.
+    /// A double, float or decimal stays a Float even when whole, and NaN and the
+    /// infinities go tagged; a ulong above <see cref="long.MaxValue"/> throws
+    /// <see cref="ArgumentException"/>, as a BioLang Int is 64-bit signed.
+    /// </summary>
+    public static JsonNode? From<T>(T value) => JsonSerializer.SerializeToNode(value, FromOptions);
+
+    private static readonly JsonSerializerOptions FromOptions = new()
+    {
+        Converters = { new DoubleConverter(), new SingleConverter(), new DecimalConverter(), new UInt64Converter() },
+    };
+
+    // A wire value as JSON text. System.Text.Json writes a whole double as 2,
+    // which BioLang reads as an Int, and cannot write NaN or the infinities;
+    // here they are 2.0 and {"$float": "NaN"}.
+    internal static string ToJson(JsonNode? node)
+    {
+        var buffer = new ArrayBufferWriter<byte>();
+        using (var writer = new Utf8JsonWriter(buffer))
+        {
+            Write(writer, node);
+        }
+        return Encoding.UTF8.GetString(buffer.WrittenSpan);
+    }
+
+    private static void Write(Utf8JsonWriter writer, JsonNode? node)
+    {
+        switch (node)
+        {
+            case null:
+                writer.WriteNullValue();
+                break;
+            case JsonObject fields:
+                writer.WriteStartObject();
+                foreach (var (key, value) in fields)
+                {
+                    writer.WritePropertyName(key);
+                    Write(writer, value);
+                }
+                writer.WriteEndObject();
+                break;
+            case JsonArray items:
+                writer.WriteStartArray();
+                foreach (var item in items) Write(writer, item);
+                writer.WriteEndArray();
+                break;
+            // Parsed JSON (a result, or JsonNode.Parse) keeps its own text: 2.0 stays 2.0.
+            case JsonValue value when value.TryGetValue<JsonElement>(out var element):
+                element.WriteTo(writer);
+                break;
+            case JsonValue value when value.TryGetValue<double>(out var number):
+                WriteFloat(writer, number);
+                break;
+            case JsonValue value when value.TryGetValue<float>(out var number):
+                WriteSingle(writer, number);
+                break;
+            case JsonValue value when value.TryGetValue<decimal>(out var number):
+                WriteDecimal(writer, number);
+                break;
+            case JsonValue value when value.TryGetValue<ulong>(out var number):
+                WriteUInt64(writer, number);
+                break;
+            default:
+                node.WriteTo(writer);
+                break;
+        }
+    }
+
+    // Each is formatted straight into UTF-8, the shortest text that reads
+    // back as the same number, as Utf8JsonWriter would write it.
+    private static void WriteFloat(Utf8JsonWriter writer, double number)
+    {
+        if (!double.IsFinite(number))
+        {
+            writer.WriteStartObject();
+            writer.WriteString("$float", double.IsNaN(number) ? "NaN" : number > 0 ? "Infinity" : "-Infinity");
+            writer.WriteEndObject();
+            return;
+        }
+        Span<byte> text = stackalloc byte[64];
+        number.TryFormat(text, out var length, "R", CultureInfo.InvariantCulture);
+        WriteFraction(writer, text, length);
+    }
+
+    // A float's own shortest form: 0.1f is 0.1, not 0.100000001490116.
+    private static void WriteSingle(Utf8JsonWriter writer, float number)
+    {
+        if (!float.IsFinite(number))
+        {
+            WriteFloat(writer, number);
+            return;
+        }
+        Span<byte> text = stackalloc byte[64];
+        number.TryFormat(text, out var length, "R", CultureInfo.InvariantCulture);
+        WriteFraction(writer, text, length);
+    }
+
+    private static void WriteDecimal(Utf8JsonWriter writer, decimal number)
+    {
+        Span<byte> text = stackalloc byte[64];
+        number.TryFormat(text, out var length, default, CultureInfo.InvariantCulture);
+        WriteFraction(writer, text, length);
+    }
+
+    // BioLang reads a number with a fraction or an exponent as a Float. The
+    // text came from the formatter, so the writer need not check it again.
+    private static void WriteFraction(Utf8JsonWriter writer, Span<byte> text, int length)
+    {
+        if (text[..length].IndexOfAny((byte)'.', (byte)'E', (byte)'e') < 0)
+        {
+            text[length++] = (byte)'.';
+            text[length++] = (byte)'0';
+        }
+        writer.WriteRawValue(text[..length], skipInputValidation: true);
+    }
+
+    private static void WriteUInt64(Utf8JsonWriter writer, ulong number)
+    {
+        if (number > long.MaxValue)
+        {
+            throw new ArgumentException($"{number} is too large for a BioLang Int (64-bit signed)");
+        }
+        writer.WriteNumberValue(number);
+    }
+
+    private sealed class DoubleConverter : JsonConverter<double>
+    {
+        public override double Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options) => reader.GetDouble();
+        public override void Write(Utf8JsonWriter writer, double value, JsonSerializerOptions options) => WriteFloat(writer, value);
+    }
+
+    private sealed class SingleConverter : JsonConverter<float>
+    {
+        public override float Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options) => reader.GetSingle();
+        public override void Write(Utf8JsonWriter writer, float value, JsonSerializerOptions options) => WriteSingle(writer, value);
+    }
+
+    private sealed class DecimalConverter : JsonConverter<decimal>
+    {
+        public override decimal Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options) => reader.GetDecimal();
+        public override void Write(Utf8JsonWriter writer, decimal value, JsonSerializerOptions options) => WriteDecimal(writer, value);
+    }
+
+    private sealed class UInt64Converter : JsonConverter<ulong>
+    {
+        public override ulong Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options) => reader.GetUInt64();
+        public override void Write(Utf8JsonWriter writer, ulong value, JsonSerializerOptions options) => WriteUInt64(writer, value);
+    }
 }
