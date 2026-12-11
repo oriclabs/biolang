@@ -49,21 +49,18 @@ test("typed biological wrappers round-trip without losing their shape", () => {
   assert.equal(range.inclusive, true);
 });
 
-test("the JavaScript value codec rejects non-finite numbers", () => {
-  for (const value of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
-    assert.throws(() => encodeBioValue(value), /BioLang Float values must be finite/);
-    assert.throws(() => encodeBioValue([1, value]), /BioLang Float values must be finite/);
-    assert.throws(
-      () => encodeBioValue(new Float64Array([1, value])),
-      /BioLang Float values must be finite/,
-    );
+test("the JavaScript value codec passes NaN, the infinities and -0 on", () => {
+  // They are BioLang Floats, as in the other SDKs; the engine decides Int or
+  // Float for each number.
+  for (const value of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, -0, 1e308]) {
+    assert.ok(Object.is(encodeBioValue(value), value));
+    assert.ok(Object.is(encodeBioValue([1, value])[1], value));
+    assert.ok(Object.is(encodeBioValue(new Float64Array([1, value]))[1], value));
   }
-  assert.throws(
-    () => encodeBioValue(new BioMatrixValue({
-      nrow: 1, ncol: 2, data: new Float64Array([1, Number.NaN]),
-    })),
-    /matrix data containing a non-finite JavaScript number/,
-  );
+  const matrix = encodeBioValue(new BioMatrixValue({
+    nrow: 1, ncol: 2, data: new Float64Array([1, Number.NaN]),
+  }));
+  assert.ok(Number.isNaN(matrix.data[1]));
 });
 
 test("record protocol tags cannot collide with user fields", () => {

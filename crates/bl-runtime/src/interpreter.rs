@@ -30,22 +30,35 @@ use std::sync::Arc;
 /// Raising this without also raising the stack size reintroduces the crash.
 const MAX_CALL_DEPTH: usize = 600;
 
-/// In WebAssembly the stack is a fixed region at the bottom of linear memory
-/// (Rust links wasm32 with `--stack-first`), and running past it traps with
-/// "memory access out of bounds" and leaves the module unusable. bl-wasm
-/// links an 8 MB stack, enough for MAX_CALL_DEPTH; as a second guard a call
-/// is refused once less than this much stack is left below it, so a deep
-/// recursion is a RecursionLimit error there too.
+/// How much of its own stack the interpreter may use in WebAssembly before
+/// a call is refused as too deep.
+///
+/// Two stacks run out there, and neither can be caught once it does: the
+/// module's stack in linear memory, which traps with "memory access out of
+/// bounds" (it was 1 MB, and ran out near 200 nested BioLang calls), and the
+/// JavaScript engine's own stack, which every WebAssembly frame also uses
+/// (about 1 MB in V8, where it threw "Maximum call stack size exceeded"
+/// between 170 and 335 calls, depending on the function). Either leaves the
+/// session unusable. The engine's stack cannot be measured from inside the
+/// module, but it grows with the module's: in V8 by about 0.3 bytes for each
+/// byte, across the function shapes measured. So a call is refused once the
+/// module's stack in use passes this budget, about 0.6 MB of V8's stack:
+/// some 200 calls of a small function, 110 of a larger one. bl-wasm links a
+/// 4 MB stack, which leaves the builtins room beyond the budget.
 #[cfg(target_arch = "wasm32")]
-const WASM_STACK_RESERVE: usize = 512 * 1024;
+const WASM_STACK_BUDGET: usize = 2 * 1024 * 1024;
 
-/// Whether the WebAssembly stack is nearly used up. With the stack first in
-/// memory, the address of a local is the stack left below it.
+/// Whether the interpreter has used up its WebAssembly stack budget. The
+/// stack grows down, so the highest address of a local seen so far stands
+/// for its top, and the distance down to this one is the stack in use.
 #[cfg(target_arch = "wasm32")]
 fn wasm_stack_exhausted() -> bool {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static TOP: AtomicUsize = AtomicUsize::new(0);
     let marker = 0u8;
     let address = std::hint::black_box(&marker) as *const u8 as usize;
-    address < WASM_STACK_RESERVE
+    let top = TOP.fetch_max(address, Ordering::Relaxed).max(address);
+    top - address > WASM_STACK_BUDGET
 }
 
 fn virtual_module_path(key: &str) -> PathBuf {
