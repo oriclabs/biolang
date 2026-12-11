@@ -11,9 +11,9 @@ Future<void> main(List<String> args) async {
   print('BioLang ${bioLang.version}');
 
   session.eval('println(f"GC content: {gc_content(dna\\"ATGCGTACGTTAGC\\")}")');
-  print('reverse complement: ${session.call('reverse_complement', [
-        const Dna('ATGCCA')
-      ])}');
+  // Every builtin is a method; call reaches the same builtins by name.
+  print('reverse complement: '
+      '${session.reverseComplement(const Dna('ATGCCA'))}');
   print('mean: ${session.call('mean', [
         [2.5, 3.5, 6.0]
       ])}');

@@ -24,8 +24,9 @@ session.Eval("""
     """).ValueOrThrow();
 session.OnOutput(null);
 
-// Builtins take .NET data through the wire format.
-var reverse = session.Call("reverse_complement", Wire.Dna("ATGCCA")).ValueOrThrow();
+// Every builtin is a method, taking .NET data through the wire format;
+// Call reaches the same builtins by name.
+var reverse = session.ReverseComplement(Wire.Dna("ATGCCA"));
 Console.WriteLine($"reverse complement: {reverse!["$dna"]}");
 var mean = session.Call("mean", Wire.From(new[] { 2.5, 3.5, 6.0 })).ValueOrThrow();
 Console.WriteLine($"mean: {mean}");
