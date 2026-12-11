@@ -1,0 +1,49 @@
+LOCUS       LOCTEST                  120 bp ds-DNA     circular SYN 01-JAN-2026
+DEFINITION  Synthetic record with every feature location form.
+ACCESSION   LOCTEST
+VERSION     LOCTEST.2
+KEYWORDS    location; fuzzy ends;
+            remote reference.
+SOURCE      synthetic construct
+  ORGANISM  synthetic construct
+            other sequences; artificial sequences.
+FEATURES             Location/Qualifiers
+     source          1..120
+                     /organism="synthetic construct"
+                     /mol_type="other DNA"
+     misc_feature    5
+                     /note="single base"
+     misc_feature    5..20
+     misc_feature    <5..20
+     misc_feature    5..>20
+     misc_feature    <5..>20
+     misc_feature    <1
+     misc_feature    >120
+     misc_feature    complement(5..20)
+     misc_feature    complement(<5..>20)
+     misc_feature    join(5..10,15..20)
+     misc_feature    join(complement(15..20),complement(5..10))
+     misc_feature    complement(join(5..10,15..20,30..40))
+     misc_feature    join(5..10,complement(15..20),30..40)
+     misc_feature    join(<5..10,15..>20)
+     misc_feature    order(5..10,15..20)
+     misc_feature    complement(order(5..10,15..20))
+     misc_feature    join(110..120,1..9)
+     misc_feature    complement(join(110..120,1..9))
+     misc_feature    12^13
+     misc_feature    120^1
+     misc_feature    complement(12^13)
+     misc_feature    (5.9)..20
+     misc_feature    5..(20.25)
+     misc_feature    5.9
+     misc_feature    one-of(5,8,11)..20
+     misc_feature    5..one-of(20,23,26)
+     misc_feature    J00194.1:5..20
+     misc_feature    join(1..9,J00194.1:5..10)
+     misc_feature    join(1..5,10..14,20..24,30..34,
+                     40..44,50..54)
+     misc_feature    join(7,10..14)
+ORIGIN
+        1 atgaccgata aaccgttagc ggtcatttga ccgttaacgg cattagcatg ccaattgcta
+       61 ggctaatcgt tacggcatta ccggaataag cttacgatcc gatatcgcat gcaattggcc
+//

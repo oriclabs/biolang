@@ -11,6 +11,22 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+#### For 1.10
+
+- **GenBank and EMBL flat files.** `read_genbank(path)` reads either, plain
+  or gzipped, with every header field, the references, and the features with
+  their qualifiers; `genbank(path)` streams a large file and
+  `parse_genbank(text)` takes text. `write_genbank(records, path)` and
+  `genbank_text(records)` write them again in either layout. Every form of
+  location is understood (join, order, complement, `<` and `>`, one-of,
+  parts on other sequences, joins through the origin of a circular
+  sequence): `feature_seq(record, feature)` gives a feature's sequence, and
+  `feature_translate(record, feature)` its protein, using its
+  `/transl_table`, `/codon_start` and `/transl_except`. Checked against
+  Biopython 1.87.
+
+#### For 1.9
+
 - **Every builtin is a method in the .NET, Go and Dart SDKs.**
   `session.GcContent(Wire.Dna("ATGC"))` (.NET), `s.GcContent(biolang.DNA("ATGC"))`
   (Go) and `session.gcContent(const Dna('ATGC'))` (Dart) call `gc_content`,

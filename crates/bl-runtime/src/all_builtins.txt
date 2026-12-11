@@ -334,6 +334,8 @@ fastq
 fastq_stats
 feature_group
 feature_plot
+feature_seq
+feature_translate
 fetch_sra
 file_exists
 file_size
@@ -389,6 +391,8 @@ gcs_upload
 gen_float
 gen_int
 gen_str
+genbank
+genbank_text
 gene
 gene_activity
 gene_bodies
@@ -741,6 +745,7 @@ par_filter
 par_map
 parse_attr
 parse_featurecounts
+parse_genbank
 parse_gtf
 parse_info
 parse_json
@@ -881,6 +886,7 @@ read_excel
 read_f64_matrix
 read_fasta
 read_fastq
+read_genbank
 read_gff
 read_gmt
 read_h5ad
@@ -1254,6 +1260,7 @@ write_csv
 write_excel
 write_fasta
 write_fastq
+write_genbank
 write_gff
 write_html
 write_json

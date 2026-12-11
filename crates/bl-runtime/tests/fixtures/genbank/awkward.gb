@@ -1,0 +1,84 @@
+GBSYN1.SEQ          Genetic Sequence Data Bank
+                          January 1 2026
+
+                NCBI-GenBank Flat File Release 999.0
+
+LOCUS       AWKWARD1                  90 bp    mRNA    linear   SYN 02-FEB-2026
+DEFINITION  Wrapped and quoted qualifiers,
+            over two lines.
+ACCESSION   AWKWARD1 OLDACC1 OLDACC2
+VERSION     AWKWARD1.1  GI:12345
+DBLINK      BioProject: PRJNA100, PRJNA200
+            BioSample: SAMN0001
+KEYWORDS    .
+SEGMENT     1 of 2
+SOURCE      Homo sapiens (human)
+  ORGANISM  Homo sapiens
+            Eukaryota; Metazoa; Chordata; Craniata; Vertebrata; Euteleostomi;
+            Mammalia; Homo.
+REFERENCE   1  (bases 1 to 40; 60 to 90)
+  AUTHORS   Smith,J., O'Neil,A.B. and Jones,C.
+  CONSRTM   Example Consortium
+  TITLE     A title with "quotes" in it
+  JOURNAL   Example J. 1 (2), 3-4 (2026)
+  MEDLINE   99999999
+   PUBMED   12345678
+  REMARK    GeneRIF: an example.
+REFERENCE   2  (sites)
+  AUTHORS   Doe,J.
+  JOURNAL   Unpublished
+COMMENT     First comment line.
+            Second line,   with spaces.
+
+            After a blank line.
+            
+            ##Assembly-Data-START##
+            Assembly Method       :: SPAdes v. 3.1
+            Sequencing Technology :: Illumina
+            ##Assembly-Data-END##
+FEATURES             Location/Qualifiers
+     source          1..90
+                     /organism="Homo sapiens"
+                     /mol_type="mRNA"
+     gene            1..90
+                     /gene="XYZ"
+                     /pseudo
+                     /db_xref="GeneID:1"
+                     /db_xref="HGNC:HGNC:2"
+     CDS             10..39
+                     /gene="XYZ"
+                     /note="the ""long"" note wraps over a line, and has /slashes
+                     /at the start of a line; also ends ""quoted"""
+                     /codon_start=1
+                     /transl_except=(pos:13..15,
+                     aa:Sec)
+                     /product=""
+                     /citation=[1]
+                     /translation="MUKPLAVI"
+     misc_feature    join(40..45,
+                     50..60)
+                     /note="location on two lines"
+BASE COUNT       25 a     20 c     25 g     20 t
+ORIGIN      
+        1 gggtttaaaA TGTGAAAACC tctagcagtc atttaacgtt aacggcatta gcatgccaat
+       61 tgctaggcta atcgttacgg cattaccgga 
+//
+LOCUS       AWKWARD2                  30 bp    DNA     linear   CON 03-MAR-2026
+DEFINITION  No ORIGIN, only a CONTIG line.
+ACCESSION   AWKWARD2
+VERSION     AWKWARD2.1
+KEYWORDS    .
+SOURCE      .
+  ORGANISM  .
+FEATURES             Location/Qualifiers
+     gap             11..20
+                     /estimated_length=unknown
+CONTIG      join(AB000001.1:1..10,gap(10),
+            complement(AB000002.1:1..10))
+//
+LOCUS       AWKWARD3                  12 bp    DNA              SYN 04-APR-2026
+DEFINITION  .
+ACCESSION   AWKWARD3
+ORIGIN
+        1 acgtnnryac gt
+//

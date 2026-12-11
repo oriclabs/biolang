@@ -146,7 +146,7 @@ fn is_gzip(path: &str) -> bool {
 
 /// The file's bytes as a buffered reader: in pieces when the host holds the
 /// file that way, else its fetched text. `.gz` files are decompressed.
-fn open_source(path: &str, fn_name: &str) -> Result<Box<dyn BufRead + Send>> {
+pub(crate) fn open_source(path: &str, fn_name: &str) -> Result<Box<dyn BufRead + Send>> {
     if let Some(reader) = ChunkReader::open(path) {
         if is_gzip(path) {
             return gunzip(path, fn_name, BufReader::with_capacity(PIECE, reader));

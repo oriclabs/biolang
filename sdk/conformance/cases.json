@@ -125,6 +125,16 @@
         {"release": 1, "handles": true, "expect": {"ok": false}},
         {"release": 99, "handles": true, "expect": {"ok": false}}
       ]
+    },
+    {
+      "name": "a GenBank record is read and its gene translated",
+      "steps": [
+        {"set": "text", "value": "LOCUS       MINI                      12 bp    DNA     circular SYN 01-JAN-2026\nDEFINITION  A made-up record.\nACCESSION   MINI\nVERSION     MINI.1\nFEATURES             Location/Qualifiers\n     CDS             join(10..12,1..6)\n                     /product=\"a \"\"tiny\"\"\n                     peptide\"\n                     /transl_table=11\nORIGIN\n        1 aaatagcccg tg\n//\n", "expect": {"ok": true}},
+        {"eval": "let rec = parse_genbank(text)[0]\nlet f = rec.features[0]\n[rec.id, rec.topology, f.operator, f.qualifiers.product[0]]", "expect": {"ok": true, "value": ["MINI.1", "circular", "join", "a \"tiny\" peptide"]}},
+        {"eval": "feature_seq(rec, f)", "expect": {"ok": true, "value": {"$dna": "GTGAAATAG"}}},
+        {"eval": "feature_translate(rec, f)", "expect": {"ok": true, "value": {"$protein": "MK"}}},
+        {"call": "parse_genbank", "args": ["LOCUS       MINI 12 bp DNA\nFEATURES             x\n     CDS             5..q\n//\n"], "expect": {"ok": false, "error_kind": "TypeError", "error_contains": "line 3"}}
+      ]
     }
   ]
 }

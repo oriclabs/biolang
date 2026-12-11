@@ -211,12 +211,20 @@ fn build_call_maps() -> Vec<CallMap> {
             "read_fastq($1)",
         ),
         CallMap::new(
-            r#"SeqIO\.parse\(([^,)]+),\s*['"]genbank['"]\)"#,
-            "read_fasta($1)  # TODO: genbank→fasta conversion needed",
+            r#"SeqIO\.parse\(([^,)]+),\s*['"](?:genbank|gb|embl)['"]\)"#,
+            "read_genbank($1)",
         ),
         CallMap::new(
-            r#"SeqIO\.parse\(([^,)]+),\s*['"]gb['"]\)"#,
-            "read_fasta($1)  # TODO: genbank→fasta conversion needed",
+            r#"SeqIO\.read\(([^,)]+),\s*['"](?:genbank|gb|embl)['"]\)"#,
+            "first(read_genbank($1))",
+        ),
+        CallMap::new(
+            r#"SeqIO\.write\(([^,)]+),\s*([^,)]+),\s*['"](?:genbank|gb)['"]\)"#,
+            "write_genbank($1, $2)",
+        ),
+        CallMap::new(
+            r#"SeqIO\.write\(([^,)]+),\s*([^,)]+),\s*['"]embl['"]\)"#,
+            "write_genbank($1, $2, {format: \"embl\"})",
         ),
         CallMap::new(
             r#"SeqIO\.read\(([^,)]+),\s*['"]fasta['"]\)"#,
@@ -1320,7 +1328,7 @@ fn strip_type_hints(sig: &str) -> String {
 fn convert_import(line: &str, todos: &mut usize) -> String {
     // Mapping: (substring to detect, BioLang output, is_supported)
     let mappings: &[(&str, &str, bool)] = &[
-        ("Bio.SeqIO",        "# SeqIO → read_fasta(), read_fastq(), write_fasta(), write_fastq() are builtins", true),
+        ("Bio.SeqIO",        "# SeqIO → read_fasta(), read_fastq(), read_genbank(), write_fasta(), write_fastq(), write_genbank() are builtins", true),
         ("Bio.Seq",          "# Bio.Seq → dna(), rna(), protein() constructors are builtins", true),
         ("Bio.SeqUtils",     "# SeqUtils → gc_content(), tm(), codon_usage() are builtins", true),
         ("Bio.SeqRecord",    "# SeqRecord → FASTA/FASTQ records have .id .seq .desc fields", true),

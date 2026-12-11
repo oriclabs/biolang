@@ -1,0 +1,7 @@
+# Reads every fixture and writes it again in both layouts, for
+# check_written.py to read with Biopython.
+for name in ["U49845.gb", "J02482.gb", "NM_000518.gb", "NP_000509.gb", "locations.gb", "awkward.gb", "embl_style.embl"] {
+    let records = read_genbank(name)
+    write_genbank(records, "written/" + name + ".gb")
+    write_genbank(records, "written/" + name + ".embl")
+}

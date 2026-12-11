@@ -297,6 +297,8 @@ eye
 factorial
 feature_group
 feature_plot
+feature_seq
+feature_translate
 fill_null
 filter
 filter_by
@@ -337,6 +339,7 @@ gc_skew
 gen_float
 gen_int
 gen_str
+genbank_text
 gene
 gene_bodies
 gene_id_map
@@ -627,6 +630,7 @@ par_filter
 par_map
 parse_attr
 parse_featurecounts
+parse_genbank
 parse_gtf
 parse_info
 parse_json

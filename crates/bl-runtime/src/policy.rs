@@ -184,7 +184,7 @@ pub fn required_capabilities(name: &str) -> &'static [Capability] {
         "write_csv" | "write_tsv" | "write_json" | "write_parquet" | "write_anndata"
         | "write_html" | "write_markdown" | "write_excel" => &[FsWrite],
         "write_fasta" | "write_fastq" | "write_bed" | "write_bedgraph" | "write_vcf"
-        | "write_gff" => &[FsWrite],
+        | "write_gff" | "write_genbank" => &[FsWrite],
         "save_svg" | "save_png" | "save_plot" => &[FsWrite],
         "tee" | "checkpoint" => &[FsWrite],
         // Read one file and write another.
@@ -206,9 +206,8 @@ pub fn required_capabilities(name: &str) -> &'static [Capability] {
         | "read_gmt" | "read_pdf" | "load_maxquant" => &[FsRead],
         // Sequence, interval, variant and alignment files, as streams and as
         // tables, and the builtins that open such a file to summarise it.
-        "fasta" | "fastq" | "bed" | "gff" | "vcf" | "sam" | "bam" | "cram" | "maf" | "bedgraph" => {
-            &[FsRead]
-        }
+        "fasta" | "fastq" | "bed" | "gff" | "vcf" | "sam" | "bam" | "cram" | "maf" | "bedgraph"
+        | "genbank" | "read_genbank" => &[FsRead],
         "read_fasta" | "read_fastq" | "read_bed" | "read_gff" | "read_vcf" | "read_sam"
         | "read_bam" | "read_cram" | "read_maf" | "read_bedgraph" | "read_bigwig" | "bigwig" => {
             &[FsRead]

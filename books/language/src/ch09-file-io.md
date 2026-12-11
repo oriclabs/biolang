@@ -439,6 +439,35 @@ print(paste0("Mean gene length: ", num(round(mean(lengths), 0)), " bp"))
 </details>
 <!-- /block-equivalents -->
 
+## Reading GenBank and EMBL
+
+`read_genbank()` reads both formats, plain or gzipped, and gives a list of
+records: the header fields, the sequence and the features. A feature's
+qualifiers are lists, since a file may repeat one. Positions are 1-based with
+the end included, as in the file.
+
+```biolang
+let phage = read_genbank("J02482.gb")[0]
+println(phage.id, phage.organism, phage.topology)
+
+for f in phage.features |> filter(|f| f.type == "CDS") {
+    let protein = feature_translate(phage, f)
+    println(f.qualifiers.product[0], f.location, len(protein))
+}
+
+# Any location can be cut out, not only a feature's
+let promoter = feature_seq(phage, "complement(join(5300..5386,1..20))")
+```
+
+`feature_translate()` uses the feature's own genetic code and reading frame,
+so the result is the `/translation` in the file. Give `{table: 2}` or
+`{codon_start: 3}` to override them.
+
+For a file too large to hold, `genbank(path)` goes through it one record at a
+time. `parse_genbank(text)` reads text you already have, and works in the
+browser. To write, use `write_genbank(records, path)`; a name ending in
+`.embl`, or `{format: "embl"}`, writes EMBL.
+
 ## Reading CSV and TSV
 
 `read_csv()` and `read_tsv()` return tables where column headers become field names.
@@ -1395,6 +1424,7 @@ Returns `804` in BioLang, `804` in Python, `804` in Bioconductor.
 | `read_vcf(path)` | VCF | `[{chrom, pos, id, ref, alt, qual, filter, info_str, genotypes}]` |
 | `read_bed(path)` | BED | `[{chrom, start, end, name?, score?, strand?}]` |
 | `read_gff(path)` | GFF3/GTF | `[{chrom, source, type, start, end, score, strand, phase, attributes}]` |
+| `read_genbank(path)` | GenBank, EMBL | `[{id, seq, organism, ..., features}]` |
 | `read_bam(path, region)` | BAM | reads overlapping the region (needs an index) |
 | `read_bigwig(path, region?)` | bigWig | `[{chrom, start, end, value}]` |
 | `index_file(path)` | BAM, FASTA, bgzipped VCF/BED/GFF | writes `.bai`, `.fai`, `.tbi` or `.csi` |
@@ -1404,6 +1434,7 @@ Returns `804` in BioLang, `804` in Python, `804` in Bioconductor.
 | `write_fastq(records, path)` | FASTQ | writes file |
 | `write_vcf(records, path)` | VCF | writes file |
 | `write_bed(records, path)` | BED | writes file |
+| `write_genbank(records, path)` | GenBank, EMBL | writes file |
 | `write_tsv(records, path)` | CSV | writes file |
 
 All readers accept `.gz` paths and decompress automatically. All writers
