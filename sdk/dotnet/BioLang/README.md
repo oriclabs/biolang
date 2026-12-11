@@ -33,6 +33,10 @@ a `BioLangException`, carrying the error's kind, when the call fails.
   `session.GcContent(Wire.Dna("GCNN"), new JsonObject { ["ambiguous"] = "count" })`.
   A builtin taking any number of values takes them as `params`:
   `session.Max(3, 7, 5)`.
+- **Numbers** keep their type: an `int` or `long` is an Int; a `double`,
+  `float` or `decimal` is a Float even when whole (`2.0`), and NaN and the
+  infinities are sent too. A `ulong` above `long.MaxValue` is refused, as a
+  BioLang Int is 64-bit signed.
 - **Printing** goes to the `OnOutput` handler if one is set, and otherwise
   to `Console.Out`, since a method returns only the value.
 

@@ -142,6 +142,18 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   where it is, instead of the engine's "not JSON: unexpected end of hex escape"
   (or, in source and names, a silent U+FFFD).
 
+- **.NET: a whole `double` arrives as a Float.** System.Text.Json writes `2.0` as `2`,
+  which BioLang reads as an Int, so `JsonValue.Create(2.0)`, `(JsonNode)4.0`,
+  `Wire.From(new[] { 1.0 })` and whole `float`s and `decimal`s arrived as Ints, and
+  BioLang arithmetic on them could become integer division. They are sent as `2.0`
+  now. NaN and the infinities, which System.Text.Json cannot write, are sent as
+  BioLang's tagged floats, from `JsonValue.Create` and `Wire.From` alike. A `ulong`
+  above `long.MaxValue` is refused (`ArgumentError`; `Wire.From` throws) instead of
+  arriving as a Float.
+- **.NET: `Wire.Set` and `Wire.Table` take nodes from an earlier result**, or one node
+  twice, instead of throwing "The node already has a parent": such a node goes in
+  as a copy.
+
 - Editor completion offered nothing after any earlier `.` in a file (a full
   stop in a comment, a decimal, an earlier `x.len()`): the language server
   took the last dot anywhere before the cursor as a member access. Only a

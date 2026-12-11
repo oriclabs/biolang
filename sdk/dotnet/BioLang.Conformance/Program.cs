@@ -137,6 +137,90 @@ await Check("Generated methods give what Call gives", () =>
     foreach (var w in wrong) Console.WriteLine($"  {w}");
     return Task.FromResult(wrong.Count == 0);
 });
+// .NET numbers keep their BioLang type: System.Text.Json writes a whole
+// double as 2 (an Int) and cannot write NaN at all.
+await Check("Host numbers keep their BioLang types", () =>
+{
+    using var session = new Session();
+    var wrong = new List<string>();
+    string? TypeOf(JsonNode? value)
+    {
+        var got = session.Call("type", value);
+        return got.Ok ? got.Value?.GetValue<string>() : $"{got.ErrorKind}: {got.ErrorMessage}";
+    }
+    var expected = new (string What, JsonNode? Value, string Type)[]
+    {
+        ("JsonValue.Create(2.0)", JsonValue.Create(2.0), "Float"),
+        ("(JsonNode)4.0", (JsonNode)4.0, "Float"),
+        ("-0.0", JsonValue.Create(-0.0), "Float"),
+        ("1e308", JsonValue.Create(1e308), "Float"),
+        ("2f", JsonValue.Create(2f), "Float"),
+        ("4m", JsonValue.Create(4m), "Float"),
+        ("NaN", JsonValue.Create(double.NaN), "Float"),
+        ("-Infinity", JsonValue.Create(double.NegativeInfinity), "Float"),
+        ("2", JsonValue.Create(2), "Int"),
+        ("2L", JsonValue.Create(2L), "Int"),
+        ("5UL", JsonValue.Create(5UL), "Int"),
+        ("Wire.From(2.0)", Wire.From(2.0), "Float"),
+        ("Wire.From(4m)", Wire.From(4m), "Float"),
+        ("Wire.From(NaN)", Wire.From(double.NaN), "Float"),
+        ("Wire.From(Infinity)", Wire.From(double.PositiveInfinity), "Float"),
+        ("Wire.From(2)", Wire.From(2), "Int"),
+        ("2.0 from a result", session.Eval("2.0").Value, "Float"),
+    };
+    foreach (var (what, value, type) in expected)
+    {
+        if (TypeOf(value) is var got && got != type) wrong.Add($"{what} arrived as {got}");
+    }
+    // Inside lists and records too, and the values survive the trip.
+    session.Set("xs", Wire.From(new[] { 1.0, 2.5, double.NaN, -0.0 })).ValueOrThrow();
+    var types = session.Eval("xs |> map(|x| type(x))").Value?.ToJsonString();
+    if (types != "[\"Float\",\"Float\",\"Float\",\"Float\"]") wrong.Add($"a double[] arrived as {types}");
+    if (session.Eval("is_nan(xs[2]) and str(xs[3]) == \"-0.0\" and xs[0] == 1.0").Value?.GetValue<bool>() != true)
+        wrong.Add($"a double[] arrived as {session.Eval("str(xs)").Value}");
+    session.Set("r", Wire.From(new Dictionary<string, object> { ["n"] = 3.0, ["k"] = 3 })).ValueOrThrow();
+    if (session.Eval("type(r.n) + type(r.k)").Value?.GetValue<string>() != "FloatInt") wrong.Add("a record's numbers");
+    if (session.Get("xs").Value?[2]?.ToJsonString() != "{\"$float\":\"NaN\"}") wrong.Add("NaN came back as " + session.Get("xs").Value?[2]?.ToJsonString());
+    // A ulong past long.MaxValue is no BioLang Int; it is refused, not sent as a Float.
+    try
+    {
+        Wire.From(ulong.MaxValue);
+        wrong.Add("Wire.From(ulong.MaxValue) did not throw");
+    }
+    catch (ArgumentException)
+    {
+    }
+    var big = session.Call("type", JsonValue.Create(ulong.MaxValue));
+    if (big.Ok || big.ErrorKind != "ArgumentError") wrong.Add($"ulong.MaxValue gave {big.Ok} {big.ErrorKind}");
+    var bigSet = session.Set("x", new JsonArray(1, JsonValue.Create(9223372036854775808UL)));
+    if (bigSet.Ok || bigSet.ErrorKind != "ArgumentError") wrong.Add("Set took ulong 2^63");
+    foreach (var w in wrong) Console.WriteLine($"  {w}");
+    return Task.FromResult(wrong.Count == 0);
+});
+// Wire.Set and Wire.Table take nodes that already sit in another tree.
+await Check("Wire.Set and Wire.Table take nodes from an earlier result", () =>
+{
+    using var session = new Session();
+    var wrong = new List<string>();
+    var items = session.Eval("[1, 2.5, \"a\"]").Value!.AsArray();
+    try
+    {
+        var set = Wire.Set(items[0], items[1], items[2], items[0]);
+        var table = Wire.Table(["n", "s"], [items[0], items[2]], [items[1], items[2]]);
+        if (session.Call("len", set).Value?.GetValue<long>() != 3) wrong.Add("the set");
+        if (session.Call("nrow", table).Value?.GetValue<long>() != 2) wrong.Add("the table");
+        if (session.Call("type", Wire.Set(items[1])).Value?.GetValue<string>() != "Set") wrong.Add("a Set");
+        if (items.Count != 3 || items[0]?.Parent != items) wrong.Add("the result's own nodes moved");
+        var one = JsonValue.Create(7);
+        if (session.Call("len", Wire.Set(one, one)).Value?.GetValue<long>() != 1) wrong.Add("one node given twice");
+    }
+    catch (InvalidOperationException e)
+    {
+        wrong.Add(e.Message);
+    }
+    foreach (var w in wrong) Console.WriteLine($"  {w}");
+    return Task.FromResult(wrong.Count == 0);
+});
 await Check("EvalAsync with a token already cancelled", async () =>
 {
     using var session = new Session();
