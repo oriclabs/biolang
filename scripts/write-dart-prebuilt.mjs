@@ -28,12 +28,17 @@ export const LIBRARIES = {
   "aarch64-linux-android": "libbiolang-aarch64-linux-android.so",
   "armv7-linux-androideabi": "libbiolang-armv7-linux-androideabi.so",
   "x86_64-linux-android": "libbiolang-x86_64-linux-android.so",
+  // iOS: dynamic libraries, which Flutter wraps in a framework (Dart native
+  // assets cannot link a static library yet).
+  "aarch64-apple-ios": "libbiolang-aarch64-apple-ios.dylib",
+  "aarch64-apple-ios-sim": "libbiolang-aarch64-apple-ios-sim.dylib",
+  "x86_64-apple-ios": "libbiolang-x86_64-apple-ios.dylib",
 };
 
 const COMMENT =
   "Prebuilt libraries for when this package is not inside the BioLang source tree (from pub.dev). " +
   "Written before publishing by scripts/write-dart-prebuilt.mjs from the release's sdk-checksums.sha256. " +
-  "iOS is not listed: it builds from source. See hook/prebuilt.dart.";
+  "See hook/prebuilt.dart.";
 
 /** The manifest for a release, from the text of its sdk-checksums.sha256. */
 export function manifestFrom(checksumsText, baseUrl) {

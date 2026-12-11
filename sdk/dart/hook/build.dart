@@ -25,6 +25,17 @@
 // Outside the source tree (installed from pub.dev), and with no `prebuilt`,
 // it fetches the library its release lists in hook/prebuilt.json and checks
 // its SHA-256 before bundling it (hook/prebuilt.dart), so no Rust is needed.
+// That covers iOS too: a dynamic library per target (device, and the arm64
+// and x86_64 simulators), which Flutter wraps in a framework, as Dart native
+// assets cannot link a static library yet. `from_source` picks the other
+// way explicitly: `from_source: false` in a checkout uses the release's
+// library rather than cargo, and `from_source: true` insists on cargo (which
+// needs the package inside a checkout):
+//
+//   hooks:
+//     user_defines:
+//       biolang:
+//         from_source: false
 
 import 'dart:io';
 
@@ -42,6 +53,11 @@ void main(List<String> args) async {
 
     final File library;
     final prebuilt = input.userDefines.path('prebuilt');
+    final inSourceTree = File.fromUri(
+            input.packageRoot.resolve('../../crates/bl-ffi/Cargo.toml'))
+        .existsSync();
+    final fromSource =
+        _flag(input.userDefines['from_source'], 'from_source') ?? inSourceTree;
     if (prebuilt != null) {
       library = File.fromUri(prebuilt);
       if (!library.existsSync()) {
@@ -49,9 +65,13 @@ void main(List<String> args) async {
             message: 'biolang: no prebuilt library at ${library.path}');
       }
       output.dependencies.add(library.uri);
-    } else if (!File.fromUri(
-            input.packageRoot.resolve('../../crates/bl-ffi/Cargo.toml'))
-        .existsSync()) {
+    } else if (fromSource && !inSourceTree) {
+      throw BuildError(
+          message: 'biolang: `from_source: true` builds the engine with '
+              'cargo, which needs the package inside a checkout of '
+              'https://github.com/oriclabs/biolang (as a path dependency on '
+              'its sdk/dart).');
+    } else if (!fromSource) {
       // Installed on its own: the library its release lists.
       final manifest =
           File.fromUri(input.packageRoot.resolve('hook/prebuilt.json'));
@@ -61,10 +81,10 @@ void main(List<String> args) async {
         throw BuildError(
           message:
               'biolang: this release lists no prebuilt library for $target '
-              '(hook/prebuilt.json), and the package is not inside the BioLang '
-              'source tree to build one. Set the user define `prebuilt` to a '
-              'built library, or use the package from a checkout of '
-              'https://github.com/oriclabs/biolang.',
+              '(hook/prebuilt.json)${inSourceTree ? '' : ', and the package '
+                  'is not inside the BioLang source tree to build one'}. Set '
+              'the user define `prebuilt` to a built library, or use the '
+              'package from a checkout of https://github.com/oriclabs/biolang.',
         );
       }
       try {
@@ -104,6 +124,17 @@ void main(List<String> args) async {
     ));
   });
 }
+
+/// A yes/no user define: true, false, or null when it is not set.
+bool? _flag(Object? value, String name) => switch (value) {
+      null => null,
+      bool b => b,
+      'true' => true,
+      'false' => false,
+      _ => throw BuildError(
+          message: 'biolang: the user define `$name` is true or false, '
+              'not $value'),
+    };
 
 const _sourceEndings = ['.rs', 'Cargo.toml', '.bl', '.h', '.c', '.cpp'];
 
