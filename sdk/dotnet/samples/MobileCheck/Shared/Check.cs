@@ -34,6 +34,13 @@ public static class Check
             var reversed = session.Call("reverse_complement", Wire.Dna("ATGCCA")).ValueOrThrow()?.ToJsonString();
             Expect("reverse_complement", reversed == "{\"$dna\":\"TGGCAT\"}", reversed ?? "null");
 
+            // A value the session keeps goes back by its handle, until it is released.
+            var variant = session.Eval("variant(\"chr1\", 100, \"A\", \"G\")").ValueOrThrow();
+            var snp = session.Call("is_snp", variant).ValueOrThrow()?.ToJsonString();
+            var released = session.Release(variant!["$handle"]!.GetValue<ulong>());
+            var gone = session.Call("is_snp", variant);
+            Expect("a value handle", snp == "true" && released.Ok && gone.ErrorKind == "ArgumentError", $"{snp} {released.Ok} {gone.ErrorKind}");
+
             // Printing comes back through a callback from native code.
             var printed = new List<string>();
             session.OnOutput(printed.Add);
