@@ -69,18 +69,18 @@ print(sprintf("Mean GC: %s", num(round(mean(gc), 3))))
 # but be aware of the cost (~3 GB for human genome)
 
 # Option 1: Stream and process without full load
-read_fasta("data/sequences.fasta")
+fasta("data/sequences.fasta")
   |> each(|record| {
     let gc = gc_content(record.seq)
     println(f"{record.id}: GC={round(gc, 3)}")
   })
 
 # Option 2: Load only what you need
-let seqs = read_fasta("data/sequences.fasta")
+let seqs = fasta("data/sequences.fasta")
   |> filter(|r| r.id == "chr1")
   |> collect
 
-# Option 3: Process in chunks to limit memory
+# Option 3: Work in batches (chunk needs a table or list, so this loads the file)
 read_fasta("data/sequences.fasta")
   |> chunk(100)
   |> each(|batch| {
@@ -90,7 +90,8 @@ read_fasta("data/sequences.fasta")
 from Bio import SeqIO
 from Bio.SeqUtils import gc_fraction
 
-# Option 1: Stream and process without full load
+# Option 1: Stream and process without full load (SeqIO.parse reads one
+# record at a time)
 for record in SeqIO.parse("data/sequences.fasta", "fasta"):
     gc = gc_fraction(record.seq)
     print(f"{record.id}: GC={round(gc, 3)}")
@@ -98,7 +99,7 @@ for record in SeqIO.parse("data/sequences.fasta", "fasta"):
 # Option 2: Load only what you need
 seqs = [r for r in SeqIO.parse("data/sequences.fasta", "fasta") if r.id == "chr1"]
 
-# Option 3: Process in chunks to limit memory
+# Option 3: Work in batches (list() loads every record first)
 records = list(SeqIO.parse("data/sequences.fasta", "fasta"))
 for start in range(0, len(records), 100):
     batch = records[start:start + 100]
@@ -106,16 +107,17 @@ for start in range(0, len(records), 100):
 --- r
 library(Biostrings)
 
-# Option 1: Read the sequences and report each one's GC content
+# Option 1: Report each sequence's GC content. readDNAStringSet does not
+# stream: it loads every record (nrec and skip read part of a file)
 seqs <- readDNAStringSet("data/sequences.fasta")
 ids <- sub(" .*", "", names(seqs))   # the id is the first word of the header
 gc <- letterFrequency(seqs, "GC", as.prob = TRUE)[, 1]
 for (i in seq_along(seqs)) cat(sprintf("%s: GC=%s\n", ids[i], format(round(gc[i], 3))))
 
-# Option 2: Keep only what you need
+# Option 2: Keep only what you need, from the set already loaded
 chr1 <- seqs[ids == "chr1"]
 
-# Option 3: Process in chunks to limit memory
+# Option 3: Work in batches of 100 records
 for (batch in split(seq_along(seqs), ceiling(seq_along(seqs) / 100))) {
   cat(sprintf("Processing batch of %d sequences\n", length(batch)))
 }

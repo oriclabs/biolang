@@ -22,7 +22,7 @@ read_fasta("data/sequences.fasta")
   |> filter(|r| seq_len(r.seq) > 10000)
   |> write_fasta("long_contigs.fa")
 
-# Read gzipped FASTA (auto-detected by extension)
+# The same reader opens .gz and .bgz files (chosen by the file extension)
 read_fasta("data/sequences.fasta")
   |> map(|r| gc_content(r.seq))
   |> collect()
@@ -47,7 +47,8 @@ for r in SeqIO.parse("data/sequences.fasta", "fasta"):
 long_contigs = (r for r in SeqIO.parse("data/sequences.fasta", "fasta") if len(r.seq) > 10000)
 SeqIO.write(long_contigs, "long_contigs.fa", "fasta")
 
-# GC content of each record
+# GC content of each record (SeqIO.parse reads plain text: open a .gz file
+# with gzip.open(path, "rt") and parse the handle)
 gc = [gc_fraction(r.seq) for r in SeqIO.parse("data/sequences.fasta", "fasta")]
 --- r
 library(Biostrings)
@@ -63,7 +64,8 @@ cat(sprintf("%s %d\n", ids, width(records)), sep = "")
 # Filter and write to a new file
 writeXStringSet(records[width(records) > 10000], "long_contigs.fa")
 
-# GC content of each record, over the known bases
+# GC content of each record, over the known bases (readDNAStringSet also
+# opens gzip-compressed files)
 gc <- as.numeric(letterFrequency(records, "GC") / letterFrequency(records, "ACGT"))
 === formats-variant
 --- biolang
