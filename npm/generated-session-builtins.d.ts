@@ -318,7 +318,7 @@ export interface BioLangSessionBuiltinMethods {
   "backboneAngles"(atoms: unknown): BioTableValue | BioValueHandle;
   /**
    * Streams the alignments of a BAM file as records (qname, flag, rname, pos 1-based, mapq, cigar, rnext, pnext, tlen, seq, qual); a region like "chr1:100-200" (needs a .bai) limits it, and "table" or {table: true} returns a Table.
-   * BioLang: `bam(path, region_or_options?) → Stream`
+   * BioLang: `bam(path, region_or_options?) → Stream|Table`
    * @category bio
    */
   "bam"(path: unknown, region_or_options?: unknown): BioJsValue;
@@ -360,7 +360,7 @@ export interface BioLangSessionBuiltinMethods {
   "batchCorrect"(matrix: unknown, batches: unknown): BioJsValue[] | BioValueHandle;
   /**
    * Streams a BED file as records with chrom, start, end and any name, score, strand columns, coordinates 0-based half-open as in the file; a region (bgzipped, indexed file) limits it and "table" returns a Table.
-   * BioLang: `bed(path, region_or_options?) → Stream`
+   * BioLang: `bed(path, region_or_options?) → Stream|Table`
    * @category bio
    * @example bed("regions.bed") |> map(|r| r.end - r.start) |> collect()  # → [10, 30]
    */
@@ -1654,14 +1654,14 @@ export interface BioLangSessionBuiltinMethods {
   "factorial"(n: unknown): number | bigint;
   /**
    * Streams a FASTA file (plain or gzip) as records {id, description, seq, length, gc}; a region like "chr1:100-200" (1-based, needs a .fai) reads just that slice and "table" or {table: true} returns a Table.
-   * BioLang: `fasta(path, region_or_options?) → Stream`
+   * BioLang: `fasta(path, region_or_options?) → Stream|Table`
    * @category bio
    * @example fasta("ref.fa") |> map(|r| r.id) |> collect()  # → ["chr1", "chr2"]
    */
   "fasta"(path: unknown, region_or_options?: unknown): BioJsValue;
   /**
    * Streams a FASTQ file (plain or gzip) as records {id, description, seq, length, quality}; pass "table" or {table: true} for a Table instead.
-   * BioLang: `fastq(path, mode?) → Stream`
+   * BioLang: `fastq(path, mode?) → Stream|Table`
    * @category bio
    * @example fastq("reads.fq.gz") |> map(|r| r.id) |> collect()  # → ["r1", "r2", ...]
    */
@@ -1849,8 +1849,8 @@ export interface BioLangSessionBuiltinMethods {
    */
   "friedmanTest"(matrix: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Fraction of reads in peaks: reads_in_peaks divided by total_reads. A third argument (the peaks table the old form took first, and never read) is an error.
-   * BioLang: `frip_score(reads_in_peaks, total_reads, old_peaks?) → Float`
+   * Fraction of reads in peaks: reads_in_peaks divided by total_reads.
+   * BioLang: `frip_score(reads_in_peaks, total_reads) → Float`
    * @category bio
    */
   "fripScore"(reads_in_peaks: unknown, total_reads: unknown): number;
@@ -1995,7 +1995,7 @@ export interface BioLangSessionBuiltinMethods {
   "geometricMean"(x: unknown): number;
   /**
    * Streams a GFF3/GTF file as records {seqid, source, type, start, end, score, strand, phase, attributes} with 1-based inclusive coordinates as in the file; a region (bgzipped, indexed) limits it and "table" returns a Table.
-   * BioLang: `gff(path, region_or_options?) → Stream`
+   * BioLang: `gff(path, region_or_options?) → Stream|Table`
    * @category bio
    * @example gff("genes.gff3") |> filter(|g| g.type == "gene") |> collect()
    */
@@ -6194,7 +6194,7 @@ export interface BioLangSessionBuiltinMethods {
   "variantType"(variant: unknown): string;
   /**
    * Streams a VCF file as Variant values (chrom, pos 1-based, ref, alt, qual, filter, info, genotype); a region (bgzipped, indexed) limits it and "table" or {table: true} returns them as a list.
-   * BioLang: `vcf(path, region_or_options?) → Stream`
+   * BioLang: `vcf(path, region_or_options?) → Stream|List`
    * @category bio
    * @example vcf("calls.vcf") |> filter(|v| v.filter == "PASS") |> collect()  # → list of Variants
    */
