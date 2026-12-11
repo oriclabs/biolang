@@ -72,7 +72,7 @@ remains available without that provider.
 The four example packs under `packs/rosalind-*` work through the problem tracks
 published at [rosalind.info](https://rosalind.info/). The problems, their titles
 and their published answers are Rosalind's; the BioLang solutions are original
-work under this repository's MIT licence.
+work.
 
 Rosalind publishes no licence or terms-of-use document. What it does state, in
 its FAQ under "Can I post my solutions somewhere?", is:
@@ -90,5 +90,7 @@ Accordingly, the packs are written to take as little as verification requires:
 - expected answers appear only as test assertions;
 - every problem links to its own rosalind.info page.
 
-Publishing the solutions themselves remains in tension with the request quoted
-above. It is recorded here rather than left implicit.
+The solutions themselves are therefore not in this repository. They are kept in
+a private repository, and CI copies them in and runs them on every commit, so
+the results stay public while the code does not. This repository keeps each
+track's problem list, status and notes (`pack.toml`) and README.

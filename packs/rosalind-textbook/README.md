@@ -8,8 +8,21 @@ exist so that students implement the algorithms themselves — Viterbi, the Gibb
 sampler, Burrows-Wheeler, cyclopeptide sequencing. Handing in
 `de_bruijn_graph(reads)` would answer the question and teach nothing.
 
-**If you are taking that course, write these yourself.** The answers are here
+**If you are taking that course, write these yourself.** The answers exist
 because the track is a good external test of the language, not to be handed in.
+
+## Where the solutions are
+
+Rosalind's FAQ asks, under "Can I post my solutions somewhere?": "please do not
+publish your code outside of the Rosalind website." So the solutions are kept
+in a private repository and are not in this one. This folder keeps the problem
+list, each problem's status and notes (`pack.toml`), and this README.
+
+CI still runs every solution on every commit: the "Rosalind (private
+solutions)" job in `.github/workflows/ci.yml` copies them into `examples/` and
+runs them, and its log, which is public, lists each problem with pass or fail.
+If you teach with Rosalind or want to check your own answer, see
+<https://biolang.dev/docs/examples/rosalind.html> for how to ask for a solution.
 
 ## What it shows
 
@@ -38,17 +51,10 @@ Burrows-Wheeler, and hidden Markov models.
 
 ## Coverage
 
-33 of 124, each asserted against the official answer.
-
-The BA1, BA2, BA3 and BA5 series are complete or nearly so — pattern finding,
-motif finding, assembly graphs, and the alignment problems. BA9 has begun with
-the suffix array, which was one of the three gaps this pack was written to
-measure and is a builtin now.
-
-What remains is honest about itself: BA10 and BA11 are hidden Markov models, and
-without Viterbi in the language they cannot be written here at all. BA6 is
-genome rearrangement and BA7 phylogeny, both of which need real work rather than
-a builtin call.
+All 124, each asserted against the official answer: BA1 to BA11, from pattern
+finding through peptide sequencing, assembly graphs, alignment, genome
+rearrangement, phylogeny, clustering and suffix structures to hidden Markov
+models and spectrum graphs.
 
 ## One finding worth keeping
 
@@ -63,9 +69,12 @@ kind of mismatch a showcase is useful for surfacing.
 
 ## Running it
 
+With the solutions copied into `examples/` (as CI does):
+
 ```sh
 bl run packs/rosalind-textbook/examples/ba1a.bl   # one problem
 bl test packs/rosalind-textbook                   # check every answer
+node scripts/run-pack-answers.mjs --check --hermetic   # every pack, one line per problem
 ```
 
 ## Licensing

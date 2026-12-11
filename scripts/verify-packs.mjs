@@ -16,7 +16,16 @@
  *     `asserted = false` files really do not (so the count cannot lie)
  *   - network examples are never marked asserted, since CI must not gate on NCBI
  *
- * Usage: node scripts/verify-packs.mjs [--json]
+ * A pack whose examples/ folder is absent keeps its sources elsewhere. The
+ * Rosalind packs are like that: Rosalind asks that solutions not be published,
+ * so they live in a private repository, and the CI job that can read it copies
+ * them into packs/<id>/examples/ before running this. Without them, everything
+ * pack.toml says on its own is still checked (ids, titles, urls, statuses,
+ * blocked_on, the coverage floor); the checks that compare the manifest with the
+ * files are reported as "sources not present (private)" rather than failing.
+ * --require-sources turns an absent folder back into an error, for that job.
+ *
+ * Usage: node scripts/verify-packs.mjs [--json] [--hermetic-files] [--require-sources]
  */
 
 import { readFile } from "node:fs/promises";
@@ -68,7 +77,12 @@ async function verifyPack(packId) {
     }
   }
 
-  const onDisk = await blFiles(path.join(directory, "examples"));
+  const examplesDirectory = path.join(directory, "examples");
+  const sourcesPresent = await exists(examplesDirectory);
+  if (!sourcesPresent && requireSources) {
+    fail("examples/ is not present, and --require-sources was given");
+  }
+  const onDisk = sourcesPresent ? await blFiles(examplesDirectory) : [];
   const listed = new Set();
   const seenIds = new Set();
 
@@ -92,6 +106,10 @@ async function verifyPack(packId) {
       fail(`${label}: no file`);
       continue;
     }
+    // Sources kept outside this repository: the manifest checks above still
+    // ran, and the job that has the sources runs the rest.
+    if (!sourcesPresent) continue;
+
     const absolute = path.join(directory, problem.file);
     listed.add(absolute);
     if (!(await exists(absolute))) {
@@ -122,8 +140,9 @@ async function verifyPack(packId) {
   }
 
   // Asserted problems that do not touch the network: the set CI can gate on.
+  // Only files that are here: a pack without its sources contributes none.
   const hermetic = manifest.problem
-    .filter((problem) => problem.asserted && !problem.network && problem.file)
+    .filter((problem) => sourcesPresent && problem.asserted && !problem.network && problem.file)
     .map((problem) => `packs/${packId}/${problem.file}`);
 
   return {
@@ -131,10 +150,13 @@ async function verifyPack(packId) {
     name: manifest.pack.name,
     total: manifest.problem.length,
     counts: packCounts(manifest),
+    sourcesPresent,
     hermetic,
     errors,
   };
 }
+
+const requireSources = process.argv.includes("--require-sources");
 
 const packIds = await listPackIds();
 if (packIds.length === 0) {
@@ -198,7 +220,8 @@ if (process.argv.includes("--json")) {
       console.log(
         `${report.packId}: ${total} problems — ${counts.solved} solved, ` +
           `${counts.partial} partial, ${counts.blocked} blocked; ` +
-          `${counts.asserted} asserted, ${counts.network} need the network`,
+          `${counts.asserted} asserted, ${counts.network} need the network` +
+          (report.sourcesPresent ? "" : " (sources not present: private)"),
       );
     }
     for (const error of report.errors) console.error(`  error: ${error}`);

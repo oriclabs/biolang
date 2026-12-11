@@ -5,27 +5,33 @@ Three kinds of evidence: published answers, agreement with the tools people alre
 ## Verified against Rosalind
 
 [Rosalind](https://rosalind.info) is the bioinformatics problem set used in teaching
-worldwide. These problems are not mine to choose, and the answers are not mine to mark: every
-solution is asserted against the official answer and re-run on each commit — natively, and
-again through the same WebAssembly build the website serves.
+worldwide. These problems are not mine to choose, and the answers are not mine to mark: 276
+of the 278 solutions assert Rosalind's published sample answer, and CI runs every one on each
+commit. Rosalind asks that solutions not be published outside its site, so they are kept in a
+private repository; the [Rosalind page](https://biolang.dev/docs/examples/rosalind.html) says
+what that means and lists every problem, and the "Rosalind (private solutions)" job in
+[CI](https://github.com/oriclabs/biolang/actions/workflows/ci.yml) shows each one passing.
 
 | Track | Covered | |
 |---|---|---|
-| [Armory](https://biolang.dev/docs/examples/rosalind-armory.html) | **15 / 15** | complete |
+| [Armory](https://biolang.dev/docs/examples/rosalind-armory.html) | **15 / 15** | 14 solved, 1 partial (MEME) |
 | [Algorithmic Heights](https://biolang.dev/docs/examples/rosalind-algorithmic-heights.html) | **34 / 34** | complete |
 | [Stronghold](https://biolang.dev/docs/examples/rosalind-stronghold.html) | **105 / 105** | complete |
 | [Textbook Track](https://biolang.dev/docs/examples/rosalind-textbook.html) | **124 / 124** | complete |
 
-**278 problems; 274 are checked on every commit.** The other four reach out to NCBI or UniProt, so
-they run in a separate advisory job rather than gating the build on a remote service being
-up. All four tracks are complete.
+**278 problems; 276 assert their answer.** 274 run with no network. The other four reach out to
+NCBI or UniProt, so CI runs them against recorded responses, and live in a separate advisory job
+rather than gating the build on a remote service being up. Two of those, GBK and FRMT, assert
+nothing: the GenBank records they query change, so there is no fixed answer. MEME is partial:
+BioLang has no probabilistic motif discovery, so it finds the exact substrings shared by every
+input instead of a MEME position-weight motif.
 
 Writing them is also what surfaced most of the language fixes in recent releases: `{}`
 parsing as a block rather than an empty map, quadratic `push` and `unique`, and an
 alignment builtin that could not reach a substitution matrix.
 
-Solutions are MIT. Problem statements belong to rosalind.info — each example paraphrases
-Given/Return in a line or two and links to the original rather than reproducing it.
+Problem statements belong to rosalind.info — each solution paraphrases Given/Return in a line
+or two and links to the original rather than reproducing it.
 
 ## Checked against BioPython and Bioconductor
 

@@ -49,9 +49,10 @@ Release archives, building from source and checking a download: [Installing BioL
 
 ## Checked, not just claimed
 
-- **278 [Rosalind](https://rosalind.info) problems solved, across all four tracks.** Each
-  solution is asserted against the official answer, and 274 are re-run on every commit,
-  natively and through the WebAssembly build the website serves.
+- **278 [Rosalind](https://rosalind.info) problems across all four tracks: 277 solved, 1
+  partial.** 276 assert Rosalind's published sample answer, and CI runs all 278 on every
+  commit. At Rosalind's request the solutions are kept in a private repository; the
+  [Rosalind page](https://biolang.dev/docs/examples/rosalind.html) lists every problem.
 - **18 tasks written three times**, in BioLang, in Python with BioPython and in R with
   Bioconductor, with the three outputs compared: floats to 1e-6, integers and strings exactly.
 - **Statistics checked against NIST's reference datasets.** `mean`, `stdev`, `anova`, `lm` and
