@@ -695,3 +695,38 @@ fn a_doubled_quote_at_a_line_end_is_not_the_closing_one() {
     );
     assert_eq!(plain(&notes), json!(["the \"long\" one"]));
 }
+
+/// A feature given last is not taken for options, and a misspelt option is
+/// named.
+#[test]
+fn only_options_are_checked_as_options() {
+    let run = |code: &str| {
+        let tokens = bl_lexer::Lexer::new(code).tokenize().unwrap();
+        let program = bl_parser::Parser::new(tokens).parse().unwrap().program;
+        let warned = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let sink = warned.clone();
+        bl_core::warnings::reset();
+        bl_core::warnings::set_sink(Some(std::sync::Arc::new(move |m: &str| {
+            sink.lock().unwrap().push(m.to_string())
+        })));
+        bl_runtime::Interpreter::new().run(&program).unwrap();
+        bl_core::warnings::set_sink(None);
+        let warned = warned.lock().unwrap();
+        format!("{warned:?}")
+    };
+    let feature = "let rec = {id: \"X\", seq: dna\"ATGAAATAG\"}\n\
+                   let f = {type: \"CDS\", location: \"1..9\", qualifiers: {}, mine: 1, dna: 2}\n";
+    let quiet = format!("{feature}feature_translate(rec, f)\nfeature_seq(rec, f)\n");
+    assert_eq!(run(&quiet), "[]");
+    for call in [
+        "feature_translate(rec, f, {tabel: 2})",
+        "feature_seq(rec, f, {refs: {}})",
+        "genbank_text(rec, {fromat: \"embl\"})",
+        "protein_properties(\"MK\", {pH: 4})",
+        "tm(dna\"GATTACA\", {Na: 4})",
+        "parse_blast(\"\", {nohits: true})",
+    ] {
+        let warned = run(&format!("{feature}{call}\n"));
+        assert!(warned.contains("unknown option"), "{call}: {warned}");
+    }
+}

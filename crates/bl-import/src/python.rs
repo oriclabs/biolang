@@ -1329,9 +1329,11 @@ fn convert_import(line: &str, todos: &mut usize) -> String {
     // Mapping: (substring to detect, BioLang output, is_supported)
     let mappings: &[(&str, &str, bool)] = &[
         ("Bio.SeqIO",        "# SeqIO → read_fasta(), read_fastq(), read_genbank(), write_fasta(), write_fastq(), write_genbank() are builtins", true),
-        ("Bio.Seq",          "# Bio.Seq → dna(), rna(), protein() constructors are builtins", true),
-        ("Bio.SeqUtils",     "# SeqUtils → gc_content(), tm(), codon_usage() are builtins", true),
+        ("Bio.SeqUtils.ProtParam", "# ProtParam → protein_properties() is a builtin", true),
+        ("Bio.SeqUtils.MeltingTemp", "# MeltingTemp → tm(seq, {method: \"nn\"}) is a builtin", true),
+        ("Bio.SeqUtils",     "# SeqUtils → gc_content(), tm(), protein_properties(), codon_usage() are builtins", true),
         ("Bio.SeqRecord",    "# SeqRecord → FASTA/FASTQ records have .id .seq .desc fields", true),
+        ("Bio.Seq",          "# Bio.Seq → dna(), rna(), protein() constructors are builtins", true),
         ("Bio.Entrez",       "# Entrez → ncbi_search(), ncbi_fetch(), ncbi_gene(), ncbi_pubmed() are builtins", true),
         ("Bio.pairwise2",    "# pairwise2 → align() builtin (mode=\"global\"/\"local\")", true),
         ("Bio.Align",        "# Bio.Align → align() builtin", true),

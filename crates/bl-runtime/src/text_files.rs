@@ -82,11 +82,20 @@ pub(crate) fn str_arg<'a>(args: &'a [Value], i: usize, func: &str, what: &str) -
     }
 }
 
-/// The options record at argument `i`; empty when it is absent or nil.
-pub(crate) fn options_arg(args: &[Value], i: usize, func: &str) -> Result<RecordMap> {
+/// The options record at argument `i`; empty when it is absent or nil. Warns
+/// about a key that is not one of `accepted`.
+pub(crate) fn options_arg(
+    args: &[Value],
+    i: usize,
+    func: &str,
+    accepted: &[&str],
+) -> Result<RecordMap> {
     match args.get(i) {
         None | Some(Value::Nil) => Ok(RecordMap::new()),
-        Some(Value::Record(map)) | Some(Value::Map(map)) => Ok((**map).clone()),
+        Some(Value::Record(map)) | Some(Value::Map(map)) => {
+            crate::options::warn_unknown(func, map, accepted);
+            Ok((**map).clone())
+        }
         Some(other) => Err(type_error(
             func,
             format!("options must be a Record, got {}", other.type_of()),

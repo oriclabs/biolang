@@ -29,6 +29,17 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   a table with a row for each alignment, under BLAST's own column names.
   `read_hmmer(path)` does the same for HMMER3's `--tblout` and
   `--domtblout`. `parse_blast(text)` and `parse_hmmer(text)` take text.
+- **Protein properties.** `protein_properties(seq)` gives what ProtParam
+  reports: molecular weight, isoelectric point, charge at a pH, GRAVY,
+  aromaticity, instability index, extinction coefficients, the fractions
+  that favour helix, turn and sheet and, when asked, flexibility.
+- **Melting temperatures by the nearest-neighbour model.** `tm(seq,
+  {method: "nn"})` takes eight published tables for DNA, RNA and hybrids,
+  strand and salt concentrations with seven corrections, mismatches and
+  dangling ends. `{method: "gc"}` and `{method: "wallace"}` are the simpler
+  formulas. `tm(seq)` with no options is unchanged. Differences from
+  Biopython, each where it departs from the published values, are in the
+  builtin's help.
 
 #### For 1.9
 

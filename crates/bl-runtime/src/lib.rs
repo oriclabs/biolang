@@ -72,6 +72,7 @@ pub mod rnaseq;
 pub mod sas7bdat;
 pub mod search_results;
 pub mod seq;
+pub mod seq_properties;
 pub mod singlecell;
 pub mod sparse;
 pub mod stat_formats;

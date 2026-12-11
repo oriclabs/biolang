@@ -6973,6 +6973,12 @@ pub(crate) fn modules() -> Vec<Module> {
             claims: crate::search_results::is_search_results_builtin,
             call: crate::search_results::call_search_results_builtin,
         },
+        Module {
+            name: "seq_properties",
+            list: crate::seq_properties::seq_properties_builtin_list,
+            claims: crate::seq_properties::is_seq_properties_builtin,
+            call: crate::seq_properties::call_seq_properties_builtin,
+        },
         #[cfg(all(not(feature = "native"), feature = "builtins-ncbi"))]
         Module {
             name: "ncbi_wasm",

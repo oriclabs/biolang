@@ -700,6 +700,7 @@ profile_probability
 promoters
 prop_test
 protein
+protein_properties
 protein_ttest
 provenance
 provenance_chain

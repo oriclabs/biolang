@@ -98,6 +98,8 @@ Builtins that operate on bio-typed sequences (`dna`, `rna`, `protein`).
 | `restriction_sites(seq, enzyme?) -> List[Record]` | Recognition sites for restriction enzymes. `enzyme` is a name (`"EcoRI"`), `"all"`, or a recognition site in IUPAC letters (`"GAATTC"`, `"GANTC"`); a name that is neither is an error that lists the known enzymes |
 | `consensus(seqs) -> Str` | The most common letter in each column of aligned DNA, RNA, protein or strings; gaps (`-`, `.`) do not vote, a column of only gaps gives `-`, and a tie goes to the letter that sorts first |
 | `tm(seq) -> Float` | Melting temperature estimate for a short oligonucleotide |
+| `tm(seq, {method: "nn", na, mg, conc, ...}) -> Float` | Melting temperature from the nearest-neighbour model, with salt, strand concentrations, mismatches and dangling ends; `{method: "gc"}` and `{method: "wallace"}` are simpler formulas |
+| `protein_properties(seq, {ph, flexibility}?) -> Record` | `molecular_weight`, `isoelectric_point`, `charge`, `gravy`, `instability_index` and the rest of what ProtParam reports |
 | `slice(seq, start, end) -> Dna \| Rna \| Protein` | Extract a subsequence by 0-based coordinates |
 
 ```biolang

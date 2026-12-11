@@ -175,7 +175,7 @@ fn kind_of(column: &str) -> Kind {
 
 /// read_blast(path, {columns, no_hits}), parse_blast(text, ...).
 fn builtin_blast_results(func: &str, args: &[Value], from_file: bool) -> Result<Value> {
-    let opts = options_arg(args, 1, func)?;
+    let opts = options_arg(args, 1, func, &["columns", "no_hits"])?;
     let columns = columns_option(&opts, func)?;
     let no_hits = bool_option(&opts, "no_hits", func)?.unwrap_or(false);
     let (lines, place) = source(args, func, from_file)?;

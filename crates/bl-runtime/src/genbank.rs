@@ -339,7 +339,7 @@ fn one_record_text(value: &Value, n: usize, flavor: Flavor, func: &str) -> Resul
 fn builtin_write_genbank(args: Vec<Value>) -> Result<Value> {
     let func = "write_genbank";
     let path = str_arg(&args, 1, func, "path")?;
-    let opts = options_arg(&args, 2, func)?;
+    let opts = options_arg(&args, 2, func, &["format"])?;
     let flavor = flavor_option(&opts, path, func)?;
     let mut next = each_record(&args[0], func)?;
     let mut count = 0usize;
@@ -356,7 +356,7 @@ fn builtin_write_genbank(args: Vec<Value>) -> Result<Value> {
 /// genbank_text(records, {format}) — what write_genbank writes, as a string.
 fn builtin_genbank_text(args: Vec<Value>) -> Result<Value> {
     let func = "genbank_text";
-    let opts = options_arg(&args, 1, func)?;
+    let opts = options_arg(&args, 1, func, &["format"])?;
     let flavor = flavor_option(&opts, "", func)?;
     let mut next = each_record(&args[0], func)?;
     let mut out = String::new();
@@ -739,7 +739,7 @@ impl Wanted {
 fn builtin_feature_seq(args: Vec<Value>) -> Result<Value> {
     let func = "feature_seq";
     let wanted = Wanted::from_args(&args, func)?;
-    let opts = options_arg(&args, 2, func)?;
+    let opts = options_arg(&args, 2, func, &["references"])?;
     let data = wanted.extract(&opts, func)?;
     let sequence = BioSequence { data };
     Ok(match (wanted.protein, wanted.rna) {
@@ -758,12 +758,19 @@ fn builtin_feature_seq(args: Vec<Value>) -> Result<Value> {
 fn builtin_feature_translate(args: Vec<Value>) -> Result<Value> {
     let func = "feature_translate";
     let wanted = Wanted::from_args(&args, func)?;
-    let opts = options_arg(&args, 2, func)?;
+    // Not called `opts`: build.rs would then take a feature given last for
+    // options, and warn of its own fields.
+    let given = options_arg(
+        &args,
+        2,
+        func,
+        &["table", "codon_start", "to_stop", "cds", "references"],
+    )?;
     if wanted.protein {
         return Err(type_error(func, "the record is already a protein"));
     }
     let failed = |message: String| type_error(func, format!("{}: {message}", wanted.name()));
-    let table = wanted.number(opts.get("table"), "transl_table", func)?;
+    let table = wanted.number(given.get("table"), "transl_table", func)?;
     let Some(code) = genetic_code(table) else {
         let known: Vec<String> = TABLES.iter().map(|t| t.id.to_string()).collect();
         return Err(failed(format!(
@@ -771,14 +778,14 @@ fn builtin_feature_translate(args: Vec<Value>) -> Result<Value> {
             known.join(", ")
         )));
     };
-    let codon_start = wanted.number(opts.get("codon_start"), "codon_start", func)?;
+    let codon_start = wanted.number(given.get("codon_start"), "codon_start", func)?;
     if !(1..=3).contains(&codon_start) {
         return Err(failed(format!(
             "codon_start must be 1, 2 or 3, got {codon_start}"
         )));
     }
-    let to_stop = bool_option(&opts, "to_stop", func)?.unwrap_or(false);
-    let cds = bool_option(&opts, "cds", func)?;
+    let to_stop = bool_option(&given, "to_stop", func)?.unwrap_or(false);
+    let cds = bool_option(&given, "cds", func)?;
     let strict = cds == Some(true);
     let as_cds = cds.unwrap_or(wanted.feature.kind == "CDS");
     let mut exceptions = Vec::new();
@@ -786,7 +793,7 @@ fn builtin_feature_translate(args: Vec<Value>) -> Result<Value> {
         exceptions.push(parse_transl_except(text).map_err(failed)?);
     }
 
-    let bases = wanted.extract(&opts, func)?;
+    let bases = wanted.extract(&given, func)?;
     let skip = (codon_start as usize - 1).min(bases.len());
     let coding = &bases.as_bytes()[skip..];
     let places = feature_positions(wanted.location());
