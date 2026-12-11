@@ -1035,11 +1035,12 @@ jobs:
           git clone -q --depth 1 git@github.com:oriclabs/biolang-r.git repo
           tar -xzf rsrc/biolang_*.tar.gz
           # Everything but the repository's own README is the new package.
-          cp repo/README.md README.keep
+          if [ -f repo/README.md ]; then cp repo/README.md README.keep; fi
           find repo -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
           cp -r biolang/. repo/
-          cp README.keep repo/README.md
-          printf '^README\\.md$\n' > repo/.Rbuildignore
+          if [ -f README.keep ]; then cp README.keep repo/README.md; fi
+          # Added to the package's own list, if it brings one.
+          printf '\n^README\\.md$\n' >> repo/.Rbuildignore
           cd repo
           git add -A
           if git diff --cached --quiet; then
