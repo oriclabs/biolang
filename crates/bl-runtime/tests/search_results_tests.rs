@@ -163,6 +163,24 @@ fn the_layouts_of_one_search_agree() {
     }
 }
 
+/// NCBI's website ends its XML with a web page's paragraph.
+#[test]
+fn the_website_tail_is_passed_over() {
+    let whole = text("blastn.xml");
+    let end = "</BlastOutput>";
+    let xml = &whole[..whole.find(end).unwrap() + end.len()];
+    let wanted = rows(&call("parse_blast", xml, &[]).unwrap());
+    for tail in [
+        "\n<p><!--\nQ<b>x\n",
+        "\r\n<p>Q<b>x\r\n",
+        "\n\n  <p>Q<b>x",
+        "<p>Q",
+    ] {
+        let table = call("parse_blast", &format!("{xml}{tail}"), &[]).unwrap();
+        assert_eq!(rows(&table), wanted, "{tail:?}");
+    }
+}
+
 #[test]
 fn queries_without_hits_are_left_out_unless_asked_for() {
     let all = [("no_hits", Value::Bool(true))];

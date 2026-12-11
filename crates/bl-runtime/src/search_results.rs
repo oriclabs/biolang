@@ -531,7 +531,8 @@ fn blast_xml(text: &str, no_hits: bool) -> Parsed<Table> {
         };
         result.map_err(|reason| format!("line {}: {reason}", line(here)))?;
         // The website appends a status comment in a web page's paragraph.
-        if state.seen && state.stack.is_empty() && text[here as usize..].starts_with("\n<p>") {
+        let rest = &text.as_bytes()[here as usize..];
+        if state.seen && state.stack.is_empty() && rest.trim_ascii_start().starts_with(b"<p>") {
             break;
         }
     }
