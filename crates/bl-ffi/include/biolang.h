@@ -31,7 +31,11 @@ uint32_t bl_interface_version(void);
 /* Opens a session; 0 if it could not be opened. */
 uint64_t bl_session_open(void);
 
-/* Closes a session: 0 when it was open, -1 when there was none. */
+/*
+ * Closes a session: 0 when it was open, -1 when there was none. A call
+ * running on it from another thread is interrupted and returns an
+ * "Interrupted" error; this waits for it to return before closing.
+ */
 int32_t bl_session_close(uint64_t session);
 
 /* Called with what a session prints, as it is printed. */

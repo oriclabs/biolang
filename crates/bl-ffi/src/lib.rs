@@ -23,7 +23,7 @@ pub mod wire;
 use std::collections::HashMap;
 use std::ffi::{c_char, c_void, CStr, CString};
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use bl_core::value::Value;
@@ -70,6 +70,9 @@ type OutputSlot = Arc<Mutex<Option<OutputCallback>>>;
 struct Session {
     engine: Engine,
     output: OutputSlot,
+    /// Set by `close`: a call queued behind the one running then fails at
+    /// once instead of starting on a session that is going away.
+    closed: Arc<AtomicBool>,
 }
 
 type Registry = Mutex<HashMap<u64, Arc<Session>>>;
@@ -139,7 +142,17 @@ fn with_session(
             Err(message) => return failure("SessionError", message, String::new()),
         };
         let slot = session.output.clone();
+        let closed = session.closed.clone();
         let ran = session.engine.run(move |interpreter| {
+            if closed.load(Ordering::SeqCst) {
+                return (
+                    Err(Failure::new(
+                        "Interrupted",
+                        "the session was closed before this call started",
+                    )),
+                    String::new(),
+                );
+            }
             // Every call sets both, so nothing a failed call left behind lasts.
             let collected = Arc::new(Mutex::new(String::new()));
             let printed: bl_embed::Sink = {
@@ -223,6 +236,7 @@ pub fn set(id: u64, name: &str, value: &str) -> Json {
 fn decode_text(text: &str) -> Result<Value, Failure> {
     let json: Json = serde_json::from_str(text)
         .map_err(|e| Failure::new("ArgumentError", format!("not JSON: {e}")))?;
+    wire::check_integers(text).map_err(|e| Failure::new("ArgumentError", e))?;
     wire::decode(&json).map_err(|e| Failure::new("ArgumentError", e))
 }
 
@@ -236,13 +250,16 @@ pub fn open() -> u64 {
     let session = Session {
         engine,
         output: Arc::new(Mutex::new(None)),
+        closed: Arc::new(AtomicBool::new(false)),
     };
     lock(registry()).insert(id, Arc::new(session));
     id
 }
 
-/// Closes a session; false when there was none. A call still running on it
-/// finishes first.
+/// Closes a session; false when there was none. A call running on it is
+/// interrupted (it returns an "Interrupted" error), calls queued behind it
+/// fail without starting, and close returns once they have all returned.
+/// Closing used to return at once and leave a running call going for ever.
 pub fn close(id: u64) -> bool {
     let removed = lock(registry()).remove(&id);
     match removed {
@@ -250,6 +267,14 @@ pub fn close(id: u64) -> bool {
             // From here a call still running keeps its printing in its
             // result, so the host may free the callback.
             *lock(&session.output) = None;
+            // In this order: a call that starts after the flag is set sees
+            // it and stops; one already running is marked busy, so the
+            // interrupt reaches it.
+            session.closed.store(true, Ordering::SeqCst);
+            session.engine.interrupt();
+            // Runs after every call queued before it, so when it returns the
+            // engine is idle and the session can go.
+            let _ = session.engine.run(|_| ());
             true
         }
         None => false,
@@ -290,7 +315,9 @@ pub extern "C" fn bl_session_open() -> u64 {
     catch_unwind(open).unwrap_or(0)
 }
 
-/// Closes a session: 0 when it was open, -1 when there was none.
+/// Closes a session: 0 when it was open, -1 when there was none. A call
+/// running on the session from another thread is interrupted and returns an
+/// "Interrupted" error; this waits for it before returning.
 #[no_mangle]
 pub extern "C" fn bl_session_close(session: u64) -> i32 {
     match catch_unwind(|| close(session)) {
