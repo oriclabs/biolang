@@ -468,6 +468,27 @@ time. `parse_genbank(text)` reads text you already have, and works in the
 browser. To write, use `write_genbank(records, path)`; a name ending in
 `.embl`, or `{format: "embl"}`, writes EMBL.
 
+## Reading BLAST and HMMER Results
+
+`read_blast()` reads BLAST's tables (`-outfmt 6` and `7`) and XML, and finds
+out which it has been given. Each alignment is a row, under the column names
+BLAST itself uses, with BLAST's positions.
+
+```biolang
+let hits = read_blast("hits.tsv")
+let best = hits
+    |> filter(|h| h.evalue < 1e-10 && h.pident > 90.0)
+    |> arrange("-bitscore")
+```
+
+If you asked BLAST for other columns, name them the same way:
+`read_blast("hits.tsv", {columns: "qseqid sseqid evalue qcovs"})`. Queries
+without hits are left out; `{no_hits: true}` gives each a row with the other
+columns empty.
+
+`read_hmmer()` reads the `--tblout` and `--domtblout` tables of HMMER3, a row
+for each target or each domain.
+
 ## Reading CSV and TSV
 
 `read_csv()` and `read_tsv()` return tables where column headers become field names.
@@ -1425,6 +1446,8 @@ Returns `804` in BioLang, `804` in Python, `804` in Bioconductor.
 | `read_bed(path)` | BED | `[{chrom, start, end, name?, score?, strand?}]` |
 | `read_gff(path)` | GFF3/GTF | `[{chrom, source, type, start, end, score, strand, phase, attributes}]` |
 | `read_genbank(path)` | GenBank, EMBL | `[{id, seq, organism, ..., features}]` |
+| `read_blast(path)` | BLAST tables and XML | `[{qseqid, sseqid, pident, ..., evalue, bitscore}]` |
+| `read_hmmer(path)` | HMMER3 tables | `[{target, query, evalue, bitscore, ...}]` |
 | `read_bam(path, region)` | BAM | reads overlapping the region (needs an index) |
 | `read_bigwig(path, region?)` | bigWig | `[{chrom, start, end, value}]` |
 | `index_file(path)` | BAM, FASTA, bgzipped VCF/BED/GFF | writes `.bai`, `.fai`, `.tbi` or `.csi` |

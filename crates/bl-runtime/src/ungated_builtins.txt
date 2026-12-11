@@ -629,9 +629,11 @@ pairwise_ttest
 par_filter
 par_map
 parse_attr
+parse_blast
 parse_featurecounts
 parse_genbank
 parse_gtf
+parse_hmmer
 parse_info
 parse_json
 parse_qual

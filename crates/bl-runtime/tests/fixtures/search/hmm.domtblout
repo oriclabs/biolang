@@ -1,0 +1,18 @@
+#                                                                            --- full sequence --- -------------- this domain -------------   hmm coord   ali coord   env coord
+# target name        accession   tlen query name           accession   qlen   E-value  score  bias   #  of  c-Evalue  i-Evalue  score  bias  from    to  from    to  from    to  acc description of target
+#------------------- ---------- ----- -------------------- ---------- ----- --------- ------ ----- --- --- --------- --------- ------ ----- ----- ----- ----- ----- ----- ----- ---- ---------------------
+sp|P68871|HBB_HUMAN  -            147 Globin               PF00042.27   110   3.1e-33  112.4   0.1   1   1   2.5e-35   3.7e-33  112.1   0.1     1   110     8   113     8   113 0.98 Hemoglobin subunit beta  OS=Homo sapiens # 1
+fusion               -            301 Globin               PF00042.27   110   1.4e-60  201.0   3.2   1   2   3.3e-35   4.9e-33  111.7   0.1     1   110     8   113     8   113 0.98 two globins end to end
+fusion               -            301 Globin               PF00042.27   110   1.4e-60  201.0   3.2   2   2     9e-30   1.3e-27   94.0   0.0     2   109   166   268   165   269 0.95 two globins end to end
+123                  X1.2         142 Globin               PF00042.27   110         0 1200.5   0.0   1   1         0         0 1200.2   0.0     1   110     7   108     7   108 1.00 -
+fusion               -            301 a-very-long-profile-name-indeed -             99       6.7   -3.2   0.0   1   1     0.011       7.2   -3.3   0.0    40    58    12    30     5    33 0.80 two globins end to end
+#
+# Program:         hmmsearch
+# Version:         3.4 (Aug 2023)
+# Pipeline mode:   SEARCH
+# Query file:      profiles.hmm
+# Target file:     proteins.fa
+# Option settings: hmmsearch --tblout t --domtblout d profiles.hmm proteins.fa
+# Current dir:     /home/someone
+# Date:            Mon Jan  5 10:00:00 2026
+# [ok]

@@ -1,0 +1,26 @@
+<p><!--
+QBlastInfoBegin
+	Status=READY
+QBlastInfoEnd
+--><p>
+<PRE>
+# blastn
+# Iteration: 0
+# Query: minus strand with a gap
+# RID: HSUH7AHB016
+# Database: core_nt
+# Fields: query acc.ver, subject acc.ver, % identity, alignment length, mismatches, gap opens, q. start, q. end, s. start, s. end, evalue, bit score
+# 1 hits found
+minus	J02482.1	96.667	120	1	1	1	117	1120	1001	1.54e-54	197
+# blastn
+# Iteration: 0
+# Query: two pieces
+# RID: HSUH7AHB016
+# Database: core_nt
+# Fields: query acc.ver, subject acc.ver, % identity, alignment length, mismatches, gap opens, q. start, q. end, s. start, s. end, evalue, bit score
+# 3 hits found
+two	J02482.1	100.000	45	0	0	61	105	3001	3045	7.54e-20	82.4
+two	J02482.1	100.000	40	0	0	1	40	2001	2040	3.91e-17	73.4
+two	J02482.1	100.000	11	0	0	8	18	2128	2138	0.22	21.1
+</PRE>
+

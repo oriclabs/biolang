@@ -70,6 +70,7 @@ pub mod regex_ops;
 pub mod resolve;
 pub mod rnaseq;
 pub mod sas7bdat;
+pub mod search_results;
 pub mod seq;
 pub mod singlecell;
 pub mod sparse;

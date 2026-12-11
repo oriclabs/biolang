@@ -24,6 +24,11 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `feature_translate(record, feature)` its protein, using its
   `/transl_table`, `/codon_start` and `/transl_except`. Checked against
   Biopython 1.87.
+- **BLAST and HMMER results.** `read_blast(path)` reads BLAST tables
+  (`-outfmt 6` and `7`, with any columns) and XML (`5`, `14` and `16`) into
+  a table with a row for each alignment, under BLAST's own column names.
+  `read_hmmer(path)` does the same for HMMER3's `--tblout` and
+  `--domtblout`. `parse_blast(text)` and `parse_hmmer(text)` take text.
 
 #### For 1.9
 

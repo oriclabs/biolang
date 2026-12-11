@@ -744,9 +744,11 @@ paper_score
 par_filter
 par_map
 parse_attr
+parse_blast
 parse_featurecounts
 parse_genbank
 parse_gtf
+parse_hmmer
 parse_info
 parse_json
 parse_qual
@@ -879,6 +881,7 @@ read_bam
 read_bed
 read_bedgraph
 read_bigwig
+read_blast
 read_cram
 read_csv
 read_dta
@@ -890,6 +893,7 @@ read_genbank
 read_gff
 read_gmt
 read_h5ad
+read_hmmer
 read_json
 read_length_hist
 read_lines

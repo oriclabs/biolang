@@ -56,6 +56,8 @@ Stream that reads one record at a time. `.gz` files are recognised by their exte
 | `read_vcf(path) → List[Variant]` | Variants with `chrom`, `pos` (1-based), `id`, `ref`, `alt`, `qual`, `filter`, `info` (a record), and `is_snp`, `is_indel`, `is_transition`, `is_transversion`, `is_multiallelic`, `alt_alleles`, `is_het`, `is_hom_ref`, `is_hom_alt`. |
 | `read_bed(path) → Table` | `chrom`, `start` (0-based), `end`, then `name`, `score`, `strand` when present. |
 | `read_genbank(path) → List[Record]` | GenBank or EMBL: `id`, `seq`, `organism`, ..., and `features` with `type`, `location`, `start`/`end` (1-based inclusive) and `qualifiers` (a list per name). `feature_seq(rec, f)`, `feature_translate(rec, f)`; `write_genbank(records, path)`. |
+| `read_blast(path, {columns, no_hits}?) → Table` | BLAST `-outfmt 6`, `7` or XML: `qseqid`, `sseqid`, `pident`, `length`, ..., `evalue`, `bitscore`, a row per HSP. |
+| `read_hmmer(path) → Table` | HMMER3 `--tblout` or `--domtblout`: `target`, `query`, `evalue`, `bitscore`, ...; domain tables add `i_evalue`, `env_start`, `env_end`. |
 | `read_gff(path) → Table` | `seqid`, `source`, `type`, `start` (1-based), `end`, `score`, `strand`, `phase`, `attributes`. |
 | `read_sam(path)` †, `read_bam(path)` † | Alignments as a table: `qname`, `flag`, `rname`, `pos`, `mapq`, `cigar`, ... |
 | `read_csv(path, {sep, header, stream}?) → Table\|Stream` | Column names from the first row; `stream: true` reads row by row. |

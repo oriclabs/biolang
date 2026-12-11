@@ -1,0 +1,18 @@
+# BLASTP 2.16.0+
+# Query: q1 the first query
+# Database: some db
+# Fields: query id, subject id, subject acc.ver, subject title, query length, subject length, score, identical, positives, % positives, gaps, query/sbjct frames, query frame, sbjct frame, BTOP, subject tax ids, subject sci names, subject titles, subject strand, query seq, subject seq, evalue, % identity, alignment length, mismatches, gap opens, q. start, q. end, s. start, s. end, bit score
+# 2 hits found
+q1	sp|P1|ONE	P1.2	Protein one, with a comma	60	120	150	30	35	87.50	1	1/1	1	1	10AC-T28	9606;9605	Homo sapiens;Homo	Protein one, with a comma<>the same again	plus	MKTAYIAKQRCISFVKSHFSRQLEERLGLIEVQAPILSRV	MKTAYIAKQRAIS-VKSHFSRQLEERLGLIEVQAPILSRV	3e-12	75.000	40	9	1	5	44	7	45	62.4
+q1	sp|P2|TWO	N/A	N/A	60	80	44	8	8	100.00	0	1/1	1	1	8	N/A	N/A	N/A	N/A	MKTAYIAK	MKTAYIAK	2.5	100.000	8	0	0	1	8	71	78	21.6
+# BLASTP 2.16.0+
+# Query: q2
+# Database: some db
+# 0 hits found
+# BLASTP 2.16.0+
+# Query: q3 third
+# Database: some db
+# Fields: query id, subject id, subject acc.ver, subject title, query length, subject length, score, identical, positives, % positives, gaps, query/sbjct frames, query frame, sbjct frame, BTOP, subject tax ids, subject sci names, subject titles, subject strand, query seq, subject seq, evalue, % identity, alignment length, mismatches, gap opens, q. start, q. end, s. start, s. end, bit score
+# 1 hits found
+q3	sp|P2|TWO	N/A	N/A	60	80	44	8	8	100.00	0	1/1	1	1	8	N/A	N/A	N/A	N/A	MKTAYIAK	MKTAYIAK	2.5	100.000	8	0	0	1	8	71	78	21.6
+# BLAST processed 3 queries

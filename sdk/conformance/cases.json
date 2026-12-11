@@ -133,7 +133,17 @@
         {"eval": "let rec = parse_genbank(text)[0]\nlet f = rec.features[0]\n[rec.id, rec.topology, f.operator, f.qualifiers.product[0]]", "expect": {"ok": true, "value": ["MINI.1", "circular", "join", "a \"tiny\" peptide"]}},
         {"eval": "feature_seq(rec, f)", "expect": {"ok": true, "value": {"$dna": "GTGAAATAG"}}},
         {"eval": "feature_translate(rec, f)", "expect": {"ok": true, "value": {"$protein": "MK"}}},
-        {"call": "parse_genbank", "args": ["LOCUS       MINI 12 bp DNA\nFEATURES             x\n     CDS             5..q\n//\n"], "expect": {"ok": false, "error_kind": "TypeError", "error_contains": "line 3"}}
+        {"call": "parse_genbank", "args": ["LOCUS       MINI 12 bp DNA\nFEATURES             x\n     CDS             5..q\n//\n"], "expect": {"ok": false, "error_kind": "IOError", "error_contains": "line 3"}}
+      ]
+    },
+    {
+      "name": "BLAST and HMMER tables are read",
+      "steps": [
+        {"call": "parse_blast", "args": ["q1\tB.2\t75.000\t40\t8\t2\t60\t98\t200\t162\t0.003\t38.5\n"], "expect": {"ok": true}},
+        {"eval": "let h = parse_blast(\"q1\\tB.2\\t75.000\\t40\\t8\\t2\\t60\\t98\\t200\\t162\\t0.003\\t38.5\")[0]\n[h.sseqid, h.pident, h.gapopen, h.sstart, h.send, h.evalue]", "expect": {"ok": true, "value": ["B.2", 75.0, 2, 200, 162, 0.003]}},
+        {"call": "parse_blast", "args": ["q1\tP1\t98.2\n"], "expect": {"ok": false, "error_kind": "IOError", "error_contains": "line 1: 3 fields, not 12"}},
+        {"call": "parse_blast", "args": ["q1\tP1\t98.2\n", {"columns": ["qseqid", "sseqid", "pident"]}], "expect": {"ok": true}},
+        {"eval": "let d = parse_hmmer(\"fusion - 301 Globin PF00042.27 110 1.4e-60 201.0 3.2 2 2 9e-30 1.3e-27 94.0 0.0 2 109 166 268 165 269 0.95 two globins\")[0]\n[d.target_acc, d.domain, d.i_evalue, d.env_start, d.description]", "expect": {"ok": true, "value": [null, 2, 1.3e-27, 165, "two globins"]}}
       ]
     }
   ]

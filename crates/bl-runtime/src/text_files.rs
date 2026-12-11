@@ -4,7 +4,7 @@
 
 use std::io::{BufRead, Cursor};
 
-use bl_core::error::{BioLangError, Result};
+use bl_core::error::{BioLangError, ErrorKind, Result};
 use bl_core::value::{RecordMap, Value};
 
 /// A file's lines, without their line endings. Text that is not UTF-8 is
@@ -63,6 +63,12 @@ impl Iterator for TextLines {
 
 pub(crate) fn type_error(func: &str, message: impl std::fmt::Display) -> BioLangError {
     BioLangError::type_error(format!("{func}(): {message}"), None)
+}
+
+/// A file or text that does not hold what it should, as the streaming
+/// readers report it.
+pub(crate) fn bad_file(func: &str, message: impl std::fmt::Display) -> BioLangError {
+    BioLangError::runtime(ErrorKind::IOError, format!("{func}(): {message}"), None)
 }
 
 pub(crate) fn str_arg<'a>(args: &'a [Value], i: usize, func: &str, what: &str) -> Result<&'a str> {
