@@ -286,7 +286,7 @@ jobs:
     name: Flutter example on the iOS simulator (downloaded library)
     needs: [c-library-ios]
     runs-on: macos-latest
-    timeout-minutes: 40
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -321,7 +321,38 @@ jobs:
       - name: Integration test
         working-directory: sdk/dart/flutter_example
         run: |
-          flutter test integration_test --reporter expanded -d ${{ steps.sim.outputs.udid }}
+          # Now and then the app builds and then nothing more is heard from the
+          # simulator. Each try gets 15 minutes (a good one takes 3 to 10). Only
+          # a hang is tried again, on a restarted simulator, after showing what
+          # the app logged; a test that fails ends the job at once.
+          udid=${{ steps.sim.outputs.udid }}
+          for try in 1 2; do
+            code=0
+            python3 - "$udid" <<'PY' || code=$?
+          import os, signal, subprocess, sys
+          run = subprocess.Popen(
+              ["flutter", "test", "integration_test", "--reporter", "expanded", "-d", sys.argv[1]],
+              start_new_session=True)
+          try:
+              sys.exit(1 if run.wait(timeout=900) else 0)
+          except subprocess.TimeoutExpired:
+              os.killpg(run.pid, signal.SIGKILL)
+              sys.exit(124)
+          PY
+            [ "$code" = 124 ] || break
+            echo "::warning::Try $try: no result from the simulator in 15 minutes"
+            xcrun simctl spawn "$udid" launchctl list | grep -i biolang || echo "the app is not running"
+            xcrun simctl spawn "$udid" log show --last 15m --style compact \
+              --predicate 'process == "Runner" OR eventMessage CONTAINS[c] "biolang"' | tail -80 || true
+            ls -t ~/Library/Logs/DiagnosticReports/Runner* 2>/dev/null | head -1 | xargs -I{} head -c 6000 {} || true
+            if [ "$try" = 1 ]; then
+              xcrun simctl shutdown "$udid" || true
+              xcrun simctl erase "$udid"
+              xcrun simctl boot "$udid"
+              xcrun simctl bootstatus "$udid" -b
+            fi
+          done
+          [ "$code" = 0 ] || exit "$code"
           # The hook bundled the downloaded library, not one it built.
           test ! -d ../../../target
 
