@@ -6,13 +6,13 @@
 //! run neither freezes other Python threads nor ignores an interrupt.
 //! Printing goes to `sys.stdout` as it happens, which is where Jupyter looks.
 
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
 use bl_core::matrix::Matrix;
 use bl_core::value::{RecordMap, Table, Value};
 use bl_embed::{Engine, Failure, Pending};
-use pyo3::exceptions::PyRuntimeError;
+use pyo3::exceptions::{PyAttributeError, PyRuntimeError, PyTypeError};
 use pyo3::prelude::*;
 use pyo3::types::{PyBool, PyDict, PyFloat, PyFrozenSet, PyInt, PyList, PySet, PyString, PyTuple};
 use pyo3::IntoPyObjectExt;
@@ -46,9 +46,11 @@ fn argument_error(py: Python<'_>, message: impl Into<String>) -> PyErr {
 
 // ── Values out ─────────────────────────────────────────────────────────────
 
-fn to_python(py: Python<'_>, value: &Value) -> PyResult<PyObject> {
+/// A BioLang value as a Python one. `engine` is the session the value came
+/// from: a stream pulls its items there.
+fn to_python(py: Python<'_>, value: &Value, engine: &Weak<Engine>) -> PyResult<PyObject> {
     let all = |items: &[Value]| -> PyResult<Vec<PyObject>> {
-        items.iter().map(|v| to_python(py, v)).collect()
+        items.iter().map(|v| to_python(py, v, engine)).collect()
     };
     Ok(match value {
         Value::Nil => py.None(),
@@ -69,7 +71,7 @@ fn to_python(py: Python<'_>, value: &Value) -> PyResult<PyObject> {
         Value::Record(fields) | Value::Map(fields) => {
             let dict = PyDict::new(py);
             for (key, field) in fields.iter() {
-                dict.set_item(key, to_python(py, field)?)?;
+                dict.set_item(key, to_python(py, field, engine)?)?;
             }
             dict.into_any().unbind()
         }
@@ -99,6 +101,7 @@ fn to_python(py: Python<'_>, value: &Value) -> PyResult<PyObject> {
             py,
             BioValue {
                 value: other.clone(),
+                engine: engine.clone(),
             },
         )?
         .into_any(),
@@ -240,12 +243,26 @@ fn from_python(object: &Bound<'_, PyAny>, depth: usize) -> PyResult<Value> {
 
 // ── Values Python cannot hold natively ─────────────────────────────────────
 
-/// A BioLang value with no Python equivalent (a stream, an interval, a
-/// function...), held as it is. Pass it back to BioLang and it arrives
-/// unchanged.
+/// A BioLang value with no Python equivalent (a variant, an interval, a
+/// stream, a function...), held as it is. Pass it back to BioLang and it
+/// arrives unchanged. Its fields read as attributes (`v.pos`) or all at once
+/// with `to_dict()`; a stream is a Python iterator; a function can be given
+/// to `Session.call`.
 #[pyclass(frozen, module = "biolang", name = "Value")]
 struct BioValue {
     value: Value,
+    /// The session it came from, not kept alive by it.
+    engine: Weak<Engine>,
+}
+
+impl BioValue {
+    fn fields(&self) -> Option<RecordMap> {
+        match &self.value {
+            // A stream's fields say where it is; reading them must not pull.
+            Value::Stream(_) | Value::Record(_) | Value::Map(_) => None,
+            other => bl_embed::fields(other),
+        }
+    }
 }
 
 #[pymethods]
@@ -265,6 +282,76 @@ impl BioValue {
         let short: String = text.chars().take(60).collect();
         let more = if text.chars().count() > 60 { "..." } else { "" };
         format!("<biolang.Value {}: {short}{more}>", self.value.type_of())
+    }
+
+    /// A field, for a value with fields: `variant.pos`, `read.is_reverse`.
+    fn __getattr__(&self, py: Python<'_>, name: &str) -> PyResult<PyObject> {
+        match self.fields().as_ref().and_then(|fields| fields.get(name)) {
+            Some(field) => to_python(py, field, &self.engine),
+            None => Err(PyAttributeError::new_err(format!(
+                "a BioLang {} has no field {name:?}",
+                self.value.type_of()
+            ))),
+        }
+    }
+
+    fn __dir__(&self) -> Vec<String> {
+        let mut names: Vec<String> = ["type", "to_dict"].map(String::from).to_vec();
+        if let Some(fields) = self.fields() {
+            names.extend(fields.keys().cloned());
+        }
+        names
+    }
+
+    /// The value's fields as a dict, as BioLang's `to_record` gives them.
+    fn to_dict(&self, py: Python<'_>) -> PyResult<PyObject> {
+        let Some(fields) = self.fields() else {
+            return Err(PyTypeError::new_err(format!(
+                "a BioLang {} has no fields",
+                self.value.type_of()
+            )));
+        };
+        to_python(py, &Value::Record(fields.into()), &self.engine)
+    }
+
+    fn __iter__(slf: PyRef<'_, Self>) -> PyResult<PyRef<'_, Self>> {
+        if matches!(slf.value, Value::Stream(_)) {
+            Ok(slf)
+        } else {
+            Err(PyTypeError::new_err(format!(
+                "a BioLang {} is not iterable",
+                slf.value.type_of()
+            )))
+        }
+    }
+
+    /// The stream's next item, pulled on its session's engine thread (where
+    /// what the stream prints goes to Python); `StopIteration` at the end.
+    fn __next__(&self, py: Python<'_>) -> PyResult<Option<PyObject>> {
+        let Value::Stream(stream) = &self.value else {
+            return Err(PyTypeError::new_err(format!(
+                "a BioLang {} is not an iterator",
+                self.value.type_of()
+            )));
+        };
+        let stream = stream.clone();
+        let pull = move || {
+            stream
+                .next_checked()
+                .map_err(|e| Failure::from_error(&e, None))
+        };
+        let pulled = match self.engine.upgrade() {
+            Some(engine) => {
+                let pending = engine.submit(move |_| pull());
+                wait(py, &engine, pending)?
+            }
+            // The session is closed; the stream holds what it needs.
+            None => py.allow_threads(pull),
+        };
+        match pulled.map_err(|f| error(py, f))? {
+            Some(item) => Ok(Some(to_python(py, &item, &self.engine)?)),
+            None => Ok(None),
+        }
     }
 }
 
@@ -343,7 +430,7 @@ impl Session {
         let engine = self.engine(py)?;
         let pending = engine.submit(job);
         let value = wait(py, &engine, pending)?.map_err(|f| error(py, f))?;
-        to_python(py, &value)
+        to_python(py, &value, &Arc::downgrade(&engine))
     }
 }
 
@@ -383,20 +470,36 @@ impl Session {
     }
 
     /// Calls a builtin, or a function this session defined, with Python
-    /// values as its arguments.
+    /// values as its arguments. The function is a name, or a function value
+    /// BioLang gave back (`s.eval("|x| x * 2")`).
     #[pyo3(signature = (function, *args))]
     fn call(
         &self,
         py: Python<'_>,
-        function: String,
+        function: &Bound<'_, PyAny>,
         args: &Bound<'_, PyTuple>,
     ) -> PyResult<PyObject> {
         let arguments = args
             .iter()
             .map(|arg| from_python(&arg, 0))
             .collect::<PyResult<Vec<_>>>()?;
+        if let Ok(name) = function.extract::<String>() {
+            return self.run(py, move |interpreter| {
+                bl_embed::call_function(interpreter, &name, arguments)
+            });
+        }
+        let Ok(held) = function.downcast::<BioValue>() else {
+            return Err(argument_error(
+                py,
+                format!(
+                    "call() takes a function's name or a BioLang function, not a Python {}",
+                    function.get_type().name()?
+                ),
+            ));
+        };
+        let function = held.get().value.clone();
         self.run(py, move |interpreter| {
-            bl_embed::call_function(interpreter, &function, arguments)
+            bl_embed::call_value(interpreter, &function, arguments)
         })
     }
 

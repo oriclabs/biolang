@@ -108,6 +108,41 @@ class Values(unittest.TestCase):
         self.assertEqual(held.type, "Range")
         self.assertEqual(self.session.call("len", held), 3)
 
+    def test_a_held_values_fields_are_attributes(self):
+        variant = self.session.eval('variant("chr1", 100, "A", "G")')
+        self.assertEqual((variant.chrom, variant.pos, variant.is_snp), ("chr1", 100, True))
+        self.assertIn("pos", dir(variant))
+        record = variant.to_dict()
+        self.assertEqual(record["ref"], "A")
+        self.assertEqual(record, self.session.call("to_record", variant))
+        with self.assertRaises(AttributeError):
+            variant.no_such_field
+        read = self.session.eval(
+            'aligned_read({qname: "q", flag: 16, rname: "c", pos: 5, mapq: 9, cigar: "4M", '
+            'rnext: "*", pnext: 0, tlen: 0, seq: "ACGT", qual: "*"})'
+        )
+        self.assertTrue(read.is_reverse)
+        self.assertEqual(read.end_pos, 8)
+        self.assertEqual(read.interval.start, 4)
+        with self.assertRaises(TypeError):
+            self.session.eval("|x| x").to_dict()
+
+    def test_a_stream_is_a_python_iterator(self):
+        stream = self.session.eval("to_stream([1, 2, 3]) |> map(|x| x * 10)")
+        self.assertEqual(list(stream), [10, 20, 30])
+        self.assertEqual(list(stream), [])
+        self.assertEqual(next(iter(self.session.eval("to_stream([7])"))), 7)
+        with self.assertRaises(TypeError):
+            iter(self.session.eval("1..4"))
+
+    def test_a_function_value_can_be_called(self):
+        double = self.session.eval("|x| x * 2")
+        self.assertEqual(self.session.call(double, 21), 42)
+        self.assertEqual(self.session.call(self.session.eval("upper"), "ab"), "AB")
+        with self.assertRaises(bl.BioLangError) as raised:
+            self.session.call(self.session.eval("1..4"), 1)
+        self.assertEqual(raised.exception.kind, "ArgumentError")
+
     @unittest.skipIf(numpy is None, "numpy is not installed")
     def test_numpy_values(self):
         self.assertIs(type(self.round_trip(numpy.int64(5))), int)
