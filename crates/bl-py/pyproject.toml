@@ -14,6 +14,10 @@ classifiers = [
     "Programming Language :: Rust",
     "Topic :: Scientific/Engineering :: Bio-Informatics",
     "License :: OSI Approved :: MIT License",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: MacOS",
+    "Intended Audience :: Science/Research",
 ]
 
 [project.optional-dependencies]
@@ -24,7 +28,9 @@ numpy = ["numpy"]
 
 [project.urls]
 Homepage = "https://biolang.dev"
+Documentation = "https://biolang.dev/docs/tools/python.html"
 Repository = "https://github.com/oriclabs/biolang"
+Changelog = "https://github.com/oriclabs/biolang/blob/main/CHANGELOG.md"
 
 [tool.maturin]
 python-source = "python"

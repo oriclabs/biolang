@@ -51,6 +51,7 @@ test("session executes generated expressions through WASM", () => {
   assert.deepEqual(wasm.calls[0], ["evaluate", "mean([1, 2, 3])"]);
   assert.equal(session.supports("mean"), true);
   assert.equal(session.runtimeVersion(), "1.9.0");
+  assert.equal(session.buildInfo(), null, "a module without build_info gives null");
 });
 
 test("session creates typed lazy JavaScript data objects", () => {

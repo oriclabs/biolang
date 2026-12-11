@@ -15,6 +15,7 @@ const result = await bl.mean([1, 2, 3]);
 
 console.log(result);                // 2
 console.log(bl.runtimeVersion());   // version compiled into WASM
+console.log(bl.buildInfo());        // { version, groups, extras, builtins }
 ```
 
 Direct methods marshal JavaScript values into the same Rust interpreter and

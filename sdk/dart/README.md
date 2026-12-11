@@ -20,30 +20,24 @@ session.close();
 
 ## Installing
 
-The package is not on pub.dev yet. Until it is, depend on the release's tag
-in Git, download the C library for your platform from the [latest release](https://github.com/oriclabs/biolang/releases/latest)
-(`biolang-c-windows-x64.zip`, `biolang-c-linux-x64.tar.gz`,
-`biolang-c-macos-arm64.tar.gz`, ...), unpack it next to your
-`pubspec.yaml`, and point the build hook at the library in its `lib`
-folder:
+```sh
+dart pub add biolang        # or: flutter pub add biolang
+```
+
+On Windows, Linux, macOS and Android the build hook downloads the engine
+library from the matching [GitHub release](https://github.com/oriclabs/biolang/releases/latest) and checks its
+SHA-256, so no Rust is needed. A Flutter app for iOS builds the library from
+a checkout of BioLang instead (see below). You can also bundle a library
+you downloaded yourself:
 
 ```yaml
-dependencies:
-  biolang:
-    git:
-      url: https://github.com/oriclabs/biolang
-      path: sdk/dart
-      ref: v<version>
-
 hooks:
   user_defines:
     biolang:
       prebuilt: biolang-c-windows-x64/lib/biolang.dll   # relative to this pubspec.yaml
 ```
 
-`prebuilt` names one library, so it serves one platform. Without it, the
-hook builds the library from the Git checkout, which needs Rust; that is the
-way for a Flutter app on Android and iOS for now (see below). The release's `sdk-checksums.sha256` lists each file's SHA-256.
+`prebuilt` names one library, so it serves one platform.
 
 ## Values
 
@@ -89,8 +83,12 @@ arm64, armv7 and x86_64, and iOS) in the first of these ways that applies:
 3. **Otherwise** (installed on its own, as from pub.dev): it downloads the
    library its release lists in `hook/prebuilt.json`, checks it against the
    SHA-256 recorded there, refusing any other file, and keeps it so the
-   download happens once. No Rust needed. Until releases carry the
-   libraries, that list is empty and the hook says to use 1 or 2.
+   download happens once. No Rust needed. Each release attaches these
+   libraries for Windows x64, Linux x64 and arm64, macOS Intel and Apple
+   silicon, and Android arm64, armv7 and x86_64;
+   `node scripts/write-dart-prebuilt.mjs` writes the list from the release
+   before the package is published. iOS is not listed, so a Flutter app for
+   iOS uses 1 or 2. In a checkout the list is empty.
 
 An app's `pubspec.yaml` can set:
 

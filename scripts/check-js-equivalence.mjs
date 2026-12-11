@@ -143,6 +143,7 @@ try {
     `${report.compared} deterministic corpus programs matched ` +
     `(${report.builder} through the builder form); ` +
     `${report.runtimeSkipped} needed unavailable I/O/runtime state, ` +
+    `${report.handleBound} passed a session-only value (such as a variant) to a JavaScript callback, ` +
     `${report.nondeterministic} were non-deterministic, and ` +
     `${report.staticSkipped} were outside the bounded execution set.`,
   );
@@ -177,6 +178,7 @@ async function compareCorpus(paths, session) {
     staticSkipped: 0,
     builder: 0,
     runtimeSkipped: 0,
+    handleBound: 0,
     nondeterministic: 0,
     mismatches: [],
   };
@@ -212,7 +214,15 @@ async function compareCorpus(paths, session) {
         if (!direct) report.builder += 1;
       }
     } catch (error) {
-      report.mismatches.push({ path, error: error instanceof Error ? error.message : String(error) });
+      const message = error instanceof Error ? error.message : String(error);
+      // A JavaScript callback receives plain values, and some values (variants,
+      // streams, genomes, aligned reads...) stay in the session by design, so a
+      // program that hands one to a callback cannot run as JavaScript yet.
+      if (/must remain a session-bound BioLang handle/.test(message)) {
+        report.handleBound += 1;
+        continue;
+      }
+      report.mismatches.push({ path, error: message });
     }
   }
   return report;

@@ -2,10 +2,11 @@ name: SDK builds
 
 # Builds the files each SDK is installed from, and installs each one the way
 # a user would to check it. Run by hand (Actions > SDK builds > Run
-# workflow) the files are workflow artifacts only. On a v* tag the last job
-# also attaches them to that tag's GitHub release, where people download
-# them until the packages are on PyPI, CRAN, NuGet and pub.dev. Nothing is
-# uploaded to a registry.
+# workflow) the files are workflow artifacts only. On a v* tag they are
+# also attached to that tag's GitHub release (release.yml gives the Go
+# module its sdk/go/v* tag), the R source package replaces oriclabs/biolang-r (which
+# R-universe builds), and the Python and .NET packages go to PyPI and NuGet
+# once a maintainer approves the `pypi` and `nuget` environments.
 
 on:
   workflow_dispatch:
@@ -368,6 +369,17 @@ jobs:
               tar -czf "out/$name.tar.gz" -C a "$name"
             fi
           done
+          # The bare libraries the Dart package's build hook downloads when it
+          # is installed on its own; scripts/write-dart-prebuilt.mjs lists them
+          # in sdk/dart/hook/prebuilt.json from the checksums below.
+          cp a/biolang-c-linux-x64/lib/libbiolang.so out/libbiolang-x86_64-unknown-linux-gnu.so
+          cp a/biolang-c-linux-arm64/lib/libbiolang.so out/libbiolang-aarch64-unknown-linux-gnu.so
+          cp a/biolang-c-macos-x64/lib/libbiolang.dylib out/libbiolang-x86_64-apple-darwin.dylib
+          cp a/biolang-c-macos-arm64/lib/libbiolang.dylib out/libbiolang-aarch64-apple-darwin.dylib
+          cp a/biolang-c-windows-x64/lib/biolang.dll out/biolang-x86_64-pc-windows-msvc.dll
+          cp a/biolang-c-android/jniLibs/arm64-v8a/libbiolang.so out/libbiolang-aarch64-linux-android.so
+          cp a/biolang-c-android/jniLibs/armeabi-v7a/libbiolang.so out/libbiolang-armv7-linux-androideabi.so
+          cp a/biolang-c-android/jniLibs/x86_64/libbiolang.so out/libbiolang-x86_64-linux-android.so
           cp a/python-wheel-*/*.whl a/python-sdist/*.tar.gz a/nuget/*.nupkg out/
           cp a/r-binary-*/biolang_* out/
           (cd out && sha256sum * | sort -k2 > sdk-checksums.sha256)
@@ -383,3 +395,105 @@ jobs:
             sleep 30
           done
           gh release upload "$GITHUB_REF_NAME" out/* --clobber -R "$GITHUB_REPOSITORY"
+
+  # On a v* tag, after the release has its files: the same wheels and sdist
+  # to PyPI. The `pypi` environment waits for a maintainer's approval, and
+  # PyPI trusts this workflow (trusted publishing), so no token is stored.
+  publish-pypi:
+    name: Publish to PyPI
+    needs: [attach-to-release]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/biolang/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: python-*
+          path: dist
+          merge-multiple: true
+      - name: Check them
+        run: |
+          ls -la dist
+          test "$(ls dist/*.whl | wc -l)" -eq 5
+          test "$(ls dist/*.tar.gz | wc -l)" -eq 1
+          python -m pip install --quiet twine
+          python -m twine check --strict dist/*
+      - uses: pypa/gh-action-pypi-publish@release/v1
+
+  # On a v* tag: the same BioLang.<version>.nupkg to nuget.org. NuGet trusts
+  # this workflow in the `nuget` environment (trusted publishing) and hands
+  # it a key that lasts an hour, so none is stored. `NUGET_USER`, a variable
+  # on the environment, is the nuget.org account that owns the policy.
+  publish-nuget:
+    name: Publish to NuGet
+    needs: [attach-to-release]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    environment:
+      name: nuget
+      url: https://www.nuget.org/packages/BioLang
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: nuget
+          path: nupkg
+      - name: Check it
+        run: |
+          ls -la nupkg
+          test "$(ls nupkg/*.nupkg | wc -l)" -eq 1
+          case "$(basename nupkg/*.nupkg)" in "BioLang.${GITHUB_REF_NAME#v}.nupkg") ;; *) echo "not BioLang.${GITHUB_REF_NAME#v}.nupkg"; exit 1;; esac
+      - name: Get a short-lived key
+        id: login
+        uses: NuGet/login@v1
+        with:
+          user: ${{ vars.NUGET_USER }}
+      - name: Push it
+        run: dotnet nuget push nupkg/*.nupkg --api-key "${{ steps.login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json
+
+  # On a v* tag: the release's R source package replaces the contents of
+  # oriclabs/biolang-r, which https://oriclabs.r-universe.dev builds into
+  # binaries for Windows, macOS and Linux. The `r-universe` environment
+  # holds a deploy key that can write to that repository only.
+  publish-r-universe:
+    name: Update the R-universe package repository
+    needs: [attach-to-release]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    environment: r-universe
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: r-source-package
+          path: rsrc
+      - name: Push it to oriclabs/biolang-r
+        env:
+          DEPLOY_KEY: ${{ secrets.R_UNIVERSE_DEPLOY_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/biolang_r
+          chmod 600 ~/.ssh/biolang_r
+          ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts 2> /dev/null
+          export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/biolang_r -o IdentitiesOnly=yes"
+          git clone -q --depth 1 git@github.com:oriclabs/biolang-r.git repo
+          tar -xzf rsrc/biolang_*.tar.gz
+          # Everything but the repository's own README is the new package.
+          cp repo/README.md README.keep
+          find repo -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -r biolang/. repo/
+          cp README.keep repo/README.md
+          printf '^README\\.md$\n' > repo/.Rbuildignore
+          cd repo
+          git add -A
+          if git diff --cached --quiet; then
+            echo "biolang-r already holds this package"
+            exit 0
+          fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "biolang ${GITHUB_REF_NAME#v}, generated from oriclabs/biolang ${GITHUB_SHA::8}"
+          git push -q origin HEAD:main

@@ -1,0 +1,94 @@
+#!/usr/bin/env node
+// Writes sdk/dart/hook/prebuilt.json: the C library for each platform that a
+// release carries, with its SHA-256, for the Dart package's build hook to
+// download when the package is installed on its own (from pub.dev).
+//
+// Run it after the release's files are attached, before `dart pub publish`:
+//
+//   node scripts/write-dart-prebuilt.mjs                 # the release of sdk/dart's version
+//   node scripts/write-dart-prebuilt.mjs --checksums out/sdk-checksums.sha256
+//   node scripts/write-dart-prebuilt.mjs --base-url file:///C:/mirror/ --checksums ...
+//
+// The checksums come from the release's sdk-checksums.sha256, which lists the
+// bare libraries .github/workflows/sdk-builds.yml attaches (LIBRARIES below).
+
+import { readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+/** Rust target triple (the hook's key) -> the file the release attaches. */
+export const LIBRARIES = {
+  "x86_64-unknown-linux-gnu": "libbiolang-x86_64-unknown-linux-gnu.so",
+  "aarch64-unknown-linux-gnu": "libbiolang-aarch64-unknown-linux-gnu.so",
+  "x86_64-apple-darwin": "libbiolang-x86_64-apple-darwin.dylib",
+  "aarch64-apple-darwin": "libbiolang-aarch64-apple-darwin.dylib",
+  "x86_64-pc-windows-msvc": "biolang-x86_64-pc-windows-msvc.dll",
+  "aarch64-linux-android": "libbiolang-aarch64-linux-android.so",
+  "armv7-linux-androideabi": "libbiolang-armv7-linux-androideabi.so",
+  "x86_64-linux-android": "libbiolang-x86_64-linux-android.so",
+};
+
+const COMMENT =
+  "Prebuilt libraries for when this package is not inside the BioLang source tree (from pub.dev). " +
+  "Written before publishing by scripts/write-dart-prebuilt.mjs from the release's sdk-checksums.sha256. " +
+  "iOS is not listed: it builds from source. See hook/prebuilt.dart.";
+
+/** The manifest for a release, from the text of its sdk-checksums.sha256. */
+export function manifestFrom(checksumsText, baseUrl) {
+  const sums = new Map();
+  for (const line of checksumsText.split(/\r?\n/)) {
+    const match = line.match(/^([0-9a-fA-F]{64})\s+\*?(\S+)\s*$/);
+    if (match) sums.set(match[2], match[1].toLowerCase());
+  }
+  const files = {};
+  const missing = [];
+  for (const [target, name] of Object.entries(LIBRARIES)) {
+    const sha256 = sums.get(name);
+    if (sha256) files[target] = { name, sha256 };
+    else missing.push(name);
+  }
+  if (Object.keys(files).length === 0) {
+    throw new Error("the checksums list none of the Dart package's libraries; is this a release from before they were attached?");
+  }
+  return { manifest: { comment: COMMENT, base_url: baseUrl, files }, missing };
+}
+
+function pubspecVersion() {
+  const pubspec = readFileSync(path.join(root, "sdk", "dart", "pubspec.yaml"), "utf8");
+  const version = pubspec.match(/^version:\s*(\S+)/m)?.[1];
+  if (!version) throw new Error("sdk/dart/pubspec.yaml has no version");
+  return version;
+}
+
+async function main(args) {
+  const option = (name) => {
+    const index = args.indexOf(name);
+    return index === -1 ? null : args[index + 1];
+  };
+  const version = option("--version") ?? pubspecVersion();
+  const baseUrl = option("--base-url") ?? `https://github.com/oriclabs/biolang/releases/download/v${version}/`;
+  const source = option("--checksums") ?? `${baseUrl}sdk-checksums.sha256`;
+  const out = option("--out") ?? path.join(root, "sdk", "dart", "hook", "prebuilt.json");
+
+  let text;
+  if (/^https?:/.test(source)) {
+    const response = await fetch(source);
+    if (!response.ok) throw new Error(`cannot fetch ${source}: HTTP ${response.status}`);
+    text = await response.text();
+  } else {
+    text = readFileSync(source, "utf8");
+  }
+  const { manifest, missing } = manifestFrom(text, baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`);
+  writeFileSync(out, `${JSON.stringify(manifest, null, 2)}\n`);
+  console.log(`wrote ${path.relative(process.cwd(), out)}: ${Object.keys(manifest.files).length} libraries for ${manifest.base_url}`);
+  if (missing.length) console.warn(`not in the release: ${missing.join(", ")}`);
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main(process.argv.slice(2)).catch((error) => {
+    console.error(`write-dart-prebuilt: ${error.message}`);
+    process.exit(1);
+  });
+}

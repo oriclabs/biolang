@@ -162,6 +162,7 @@ export const WASM_API_COVERAGE = Object.freeze({
   clear_files: "BioLangSession.clearFiles",
   reset: "BioLangSession.reset",
   runtime_version: "BioLangSession.runtimeVersion",
+  build_info: "BioLangSession.buildInfo",
   tokenize: "BioLangSession.tokenize",
   validate_import: "BioLangSession.validateImport",
   transpile_javascript: "BioLangSession.transpileJavaScript",
@@ -797,6 +798,13 @@ export class BioLangSession {
   runtimeVersion() {
     return typeof this.#wasm.runtime_version === "function"
       ? this.#call(() => this.#wasm.runtime_version())
+      : null;
+  }
+
+  /** What the WASM module was built with: its version, builtin groups, extras and builtin count. */
+  buildInfo() {
+    return typeof this.#wasm.build_info === "function"
+      ? JSON.parse(this.#call(() => this.#wasm.build_info()))
       : null;
   }
 

@@ -20,15 +20,14 @@ what it printed, and the error if it failed); `ValueOrThrow()` throws a
 
 ## Installing
 
-The package is not on NuGet yet. Until it is, download
-`BioLang.<version>.nupkg` from the [latest release](https://github.com/oriclabs/biolang/releases/latest) into a folder, and add the
-package from there:
-
 ```sh
-dotnet add package BioLang --source path/to/that/folder
+dotnet add package BioLang
 ```
 
-The release's `sdk-checksums.sha256` lists each file's SHA-256.
+The package carries the engine for Windows x64, Linux x64 and arm64, and
+macOS (Intel and Apple silicon). Each [GitHub release](https://github.com/oriclabs/biolang/releases/latest) also
+has `BioLang.<version>.nupkg`, with its SHA-256 in `sdk-checksums.sha256`;
+`dotnet add package BioLang --source path/to/its/folder` installs that file.
 
 https://biolang.dev
 

@@ -2,7 +2,7 @@ Package: biolang
 Type: Package
 Title: The 'BioLang' Bioinformatics Engine
 Version: 1.9.0
-Authors@R: person("Raj", "Bandi", role = c("aut", "cre"), email = "raj@oriclabs.com")
+Authors@R: person("Raj", "Bandi", role = c("aut", "cre"), email = "oriclabsau@gmail.com")
 Description: Runs 'BioLang' code and calls its builtin functions with R
     values: vectors, lists, data frames and matrices go in, and come back
     the same way. Sequences, sets and values R has no type for have small

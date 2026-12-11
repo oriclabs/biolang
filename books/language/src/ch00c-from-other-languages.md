@@ -17,36 +17,26 @@ Which to reach for:
 
 ## Installing
 
-The packages are not on PyPI, CRAN, NuGet or pub.dev yet. Until they are,
-download them from the
-[latest GitHub release](https://github.com/oriclabs/biolang/releases/latest),
-where `<version>` below is the release's version (for example `1.9.0`).
-
-**Python 3.9 or later.** Download the wheel whose name ends with your
-platform — `win_amd64`, `macosx_…_arm64` (Apple silicon),
-`macosx_…_x86_64` (Intel Mac), `manylinux_…_x86_64` or
-`manylinux_…_aarch64` — and install the file:
+**Python 3.9 or later**, from PyPI:
 
 ```bash
-pip install ./biolang-<version>-cp39-abi3-win_amd64.whl
+pip install biolang
 ```
 
-On any other platform, `pip install ./biolang-<version>.tar.gz` builds it
-from source, which needs Rust.
+Wheels cover Windows, Linux (x86_64 and aarch64) and macOS; anywhere else
+pip builds it from source, which needs Rust.
 
-**R 4.5.** Download the binary package for your system and install the file:
+**R**, from R-universe, which has binaries for Windows, macOS and Linux:
 
 ```r
-install.packages("biolang_<version>.zip", repos = NULL)    # Windows
-install.packages("biolang_<version>.tgz", repos = NULL)    # macOS, Apple silicon
-install.packages("biolang_<version>_R_x86_64-pc-linux-gnu.tar.gz", repos = NULL)  # Linux x86_64
+install.packages("biolang", repos = c("https://oriclabs.r-universe.dev", "https://cloud.r-project.org"))
 ```
 
-On anything else (an Intel Mac, another version of R), install the source
-package, `biolang_<version>.tar.gz`, with `type = "source"`. That needs Rust,
-and Rtools on Windows.
-
-Each release lists the files' SHA-256 checksums in `sdk-checksums.sha256`.
+Every
+[GitHub release](https://github.com/oriclabs/biolang/releases/latest) also
+carries the wheels, the R packages and the source packages as files, with
+their SHA-256 checksums in `sdk-checksums.sha256`, for installing without a
+registry.
 
 ## Calling a builtin
 
