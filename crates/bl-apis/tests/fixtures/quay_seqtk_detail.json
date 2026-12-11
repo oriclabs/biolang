@@ -1,0 +1,99 @@
+{
+ "namespace": "biocontainers",
+ "name": "seqtk",
+ "kind": "image",
+ "description": "# Seqtk\n\n> Seqtk is a fast and lightweight tool for processing sequences in the ",
+ "is_public": true,
+ "tags": {
+  "1.5--h577a1d6_1": {
+   "name": "1.5--h577a1d6_1",
+   "size": 6465874,
+   "last_modified": "Wed, 09 Jul 2025 20:58:01 -0000"
+  },
+  "1.5--h577a1d6_0": {
+   "name": "1.5--h577a1d6_0",
+   "size": 6463950,
+   "last_modified": "Sun, 01 Jun 2025 21:05:36 -0000"
+  },
+  "1.4--h577a1d6_3": {
+   "name": "1.4--h577a1d6_3",
+   "size": 6396467,
+   "last_modified": "Thu, 12 Dec 2024 16:23:27 -0000"
+  },
+  "r93--0": {
+   "name": "r93--0",
+   "size": 3517930,
+   "last_modified": "Mon, 24 Jun 2024 19:36:23 -0000"
+  },
+  "1.2--0": {
+   "name": "1.2--0",
+   "size": 3527639,
+   "last_modified": "Mon, 24 Jun 2024 19:36:11 -0000"
+  },
+  "1.2--1": {
+   "name": "1.2--1",
+   "size": 3526841,
+   "last_modified": "Mon, 24 Jun 2024 19:36:01 -0000"
+  },
+  "r82--1": {
+   "name": "r82--1",
+   "size": 12982169,
+   "last_modified": "Mon, 24 Jun 2024 19:35:50 -0000"
+  },
+  "1.3--ha92aebf_0": {
+   "name": "1.3--ha92aebf_0",
+   "size": 10038627,
+   "last_modified": "Mon, 24 Jun 2024 19:35:38 -0000"
+  },
+  "1.3--h84994c4_1": {
+   "name": "1.3--h84994c4_1",
+   "size": 10079888,
+   "last_modified": "Mon, 24 Jun 2024 19:35:28 -0000"
+  },
+  "1.3--hed695b0_2": {
+   "name": "1.3--hed695b0_2",
+   "size": 12274417,
+   "last_modified": "Mon, 24 Jun 2024 19:35:17 -0000"
+  },
+  "1.4--he4a0461_2": {
+   "name": "1.4--he4a0461_2",
+   "size": 6374406,
+   "last_modified": "Mon, 25 Mar 2024 16:05:34 -0000"
+  },
+  "1.4--he4a0461_1": {
+   "name": "1.4--he4a0461_1",
+   "size": 7285056,
+   "last_modified": "Tue, 06 Jun 2023 09:42:04 -0000"
+  },
+  "1.4--h7132678_0": {
+   "name": "1.4--h7132678_0",
+   "size": 7224528,
+   "last_modified": "Sun, 21 May 2023 08:50:46 -0000"
+  },
+  "1.3--he4a0461_6": {
+   "name": "1.3--he4a0461_6",
+   "size": 7220358,
+   "last_modified": "Tue, 16 May 2023 00:25:21 -0000"
+  },
+  "1.3--he4a0461_5": {
+   "name": "1.3--he4a0461_5",
+   "size": 7220342,
+   "last_modified": "Sun, 14 May 2023 23:56:00 -0000"
+  },
+  "1.3--h7132678_5": {
+   "name": "1.3--h7132678_5",
+   "size": 7219706,
+   "last_modified": "Fri, 12 May 2023 15:08:58 -0000"
+  },
+  "1.3--h7132678_4": {
+   "name": "1.3--h7132678_4",
+   "size": 7139220,
+   "last_modified": "Tue, 22 Feb 2022 04:55:02 -0000"
+  },
+  "1.3--h5bf99c6_3": {
+   "name": "1.3--h5bf99c6_3",
+   "size": 14616657,
+   "last_modified": "Sat, 27 Mar 2021 10:14:42 -0000"
+  }
+ }
+}

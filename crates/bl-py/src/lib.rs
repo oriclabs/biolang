@@ -436,6 +436,10 @@ impl Session {
 
 #[pymethods]
 impl Session {
+    /// `Session()` starts a session: its own engine thread, with nothing
+    /// defined yet beyond the builtins. What its code prints goes to Python's
+    /// `sys.stdout`, and its warnings to `warnings.warn`. Raises
+    /// `RuntimeError` if the engine cannot start.
     #[new]
     fn new(py: Python<'_>) -> PyResult<Self> {
         let engine = py.allow_threads(Engine::start).map_err(|e| {
@@ -519,10 +523,14 @@ impl Session {
         Ok(())
     }
 
+    /// `s["name"]`: a session variable, as `get` reads it. A name the session
+    /// does not define raises `BioLangError`.
     fn __getitem__(&self, py: Python<'_>, name: String) -> PyResult<PyObject> {
         self.get(py, name)
     }
 
+    /// `s["name"] = value`: defines a session variable from a Python value,
+    /// as `set` does.
     fn __setitem__(&self, py: Python<'_>, name: String, value: &Bound<'_, PyAny>) -> PyResult<()> {
         self.set(py, name, value)
     }
@@ -542,6 +550,7 @@ impl Session {
         py.allow_threads(move || drop(engine));
     }
 
+    /// Whether `close` has been called (or the `with` block has ended).
     #[getter]
     fn closed(&self) -> bool {
         self.engine
@@ -550,10 +559,13 @@ impl Session {
             .is_none()
     }
 
+    /// `with Session() as s:` gives the session itself.
     fn __enter__(slf: Py<Self>) -> Py<Self> {
         slf
     }
 
+    /// Closes the session at the end of a `with` block. An exception raised
+    /// in the block is not swallowed.
     #[pyo3(signature = (*_exc))]
     fn __exit__(&self, py: Python<'_>, _exc: &Bound<'_, PyTuple>) -> bool {
         self.close(py);

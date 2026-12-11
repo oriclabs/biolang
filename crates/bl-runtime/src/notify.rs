@@ -442,6 +442,9 @@ fn builtin_email(args: Vec<Value>) -> Result<Value> {
         Value::Record(map) => format_record_message(map),
         other => format!("{other}"),
     };
+    // The fourth argument, {cc: "a@x" | ["a@x", "b@y"]}, was accepted and
+    // never read.
+    let cc = email_cc(args.get(3))?;
 
     let smtp_host = env_var("SMTP_HOST")?;
     let smtp_port: u16 = std::env::var("SMTP_PORT")
@@ -503,12 +506,19 @@ fn builtin_email(args: Vec<Value>) -> Result<Value> {
     }
 
     smtp_send(&mut writer, &mut reader, &format!("MAIL FROM:<{from}>"))?;
-    smtp_send(&mut writer, &mut reader, &format!("RCPT TO:<{to}>"))?;
+    for recipient in std::iter::once(&to).chain(&cc) {
+        let reply = smtp_send(&mut writer, &mut reader, &format!("RCPT TO:<{recipient}>"))?;
+        if !reply.starts_with('2') {
+            return Err(BioLangError::runtime(
+                ErrorKind::IOError,
+                format!("SMTP refused recipient {recipient}: {reply}"),
+                None,
+            ));
+        }
+    }
     smtp_send(&mut writer, &mut reader, "DATA")?;
 
-    let msg = format!(
-        "From: {from}\r\nTo: {to}\r\nSubject: {subject}\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n{body}\r\n."
-    );
+    let msg = email_message(&from, &to, &cc, &subject, &body);
     let reply = smtp_send(&mut writer, &mut reader, &msg)?;
     if !reply.starts_with('2') {
         return Err(BioLangError::runtime(
@@ -521,6 +531,48 @@ fn builtin_email(args: Vec<Value>) -> Result<Value> {
     let _ = smtp_send(&mut writer, &mut reader, "QUIT");
 
     Ok(Value::Nil)
+}
+
+/// The `cc` addresses from email()'s options record: one address or a list.
+fn email_cc(options: Option<&Value>) -> Result<Vec<String>> {
+    fn wrong<T>(what: String) -> Result<T> {
+        Err(BioLangError::runtime(
+            ErrorKind::TypeError,
+            format!("email() {what}"),
+            None,
+        ))
+    }
+    let options = match options {
+        None | Some(Value::Nil) => return Ok(Vec::new()),
+        Some(Value::Record(map)) | Some(Value::Map(map)) => map,
+        Some(other) => {
+            return wrong(format!(
+                "options must be a Record such as {{cc: \"a@example.org\"}}, got {}",
+                other.type_of()
+            ))
+        }
+    };
+    let address = |value: &Value| match value {
+        Value::Str(s) if s.contains('@') && !s.contains(['\r', '\n', '<', '>']) => Ok(s.clone()),
+        other => wrong(format!("cc must be email addresses, got {other}")),
+    };
+    match options.get("cc") {
+        None | Some(Value::Nil) => Ok(Vec::new()),
+        Some(Value::List(items)) => items.iter().map(address).collect(),
+        Some(single) => Ok(vec![address(single)?]),
+    }
+}
+
+/// The message email() sends, headers and body, ended for SMTP DATA.
+fn email_message(from: &str, to: &str, cc: &[String], subject: &str, body: &str) -> String {
+    let cc_header = if cc.is_empty() {
+        String::new()
+    } else {
+        format!("Cc: {}\r\n", cc.join(", "))
+    };
+    format!(
+        "From: {from}\r\nTo: {to}\r\n{cc_header}Subject: {subject}\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n{body}\r\n."
+    )
 }
 
 fn smtp_read(reader: &mut impl std::io::BufRead) -> Result<String> {
@@ -605,5 +657,46 @@ fn builtin_notify(args: Vec<Value>) -> Result<Value> {
             ),
             None,
         )),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn email_copies_the_cc_addresses() {
+        let mut options = RecordMap::new();
+        options.insert(
+            "cc".to_string(),
+            Value::List(
+                vec![
+                    Value::Str("b@example.org".into()),
+                    Value::Str("c@example.org".into()),
+                ]
+                .into(),
+            ),
+        );
+        let cc = email_cc(Some(&Value::Record(options.into()))).unwrap();
+        assert_eq!(cc, ["b@example.org", "c@example.org"]);
+        let message = email_message("me@example.org", "a@example.org", &cc, "Done", "ok");
+        assert!(
+            message.contains("\r\nCc: b@example.org, c@example.org\r\n"),
+            "{message}"
+        );
+        let plain = email_message("me@example.org", "a@example.org", &[], "Done", "ok");
+        assert!(!plain.contains("Cc:"), "{plain}");
+
+        let mut one = RecordMap::new();
+        one.insert("cc".to_string(), Value::Str("b@example.org".into()));
+        assert_eq!(
+            email_cc(Some(&Value::Record(one.into()))).unwrap(),
+            ["b@example.org"]
+        );
+        assert!(email_cc(None).unwrap().is_empty());
+        let mut bad = RecordMap::new();
+        bad.insert("cc".to_string(), Value::Str("b@x\r\nBcc: e@x".into()));
+        assert!(email_cc(Some(&Value::Record(bad.into()))).is_err());
+        assert!(email_cc(Some(&Value::Int(1))).is_err());
     }
 }

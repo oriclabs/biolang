@@ -13,7 +13,7 @@ pub fn alignment_builtin_list() -> Vec<(&'static str, Arity)> {
         ("score_matrix", Arity::Exact(1)),
         ("edit_distance", Arity::Exact(2)),
         ("hamming_distance", Arity::Exact(2)),
-        ("msa", Arity::Range(1, 2)),
+        ("msa", Arity::Exact(1)),
         ("distance_matrix", Arity::Range(1, 2)),
         ("conservation_scores", Arity::Exact(1)),
     ]
@@ -286,17 +286,7 @@ fn builtin_msa(args: Vec<Value>) -> Result<Value> {
 
     let seqs = extract_sequences(list, "msa")?;
 
-    // Parse optional opts
-    let _opts: RecordMap = if args.len() > 1 {
-        if let Value::Record(o) = &args[1] {
-            (**o).clone()
-        } else {
-            RecordMap::new()
-        }
-    } else {
-        RecordMap::new()
-    };
-
+    // msa() took an options record it never read; it takes none now.
     // Try external tools first, then fall back to progressive alignment
     if let Ok(result) = try_msa_external(&seqs) {
         return Ok(result);

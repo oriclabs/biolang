@@ -91,6 +91,9 @@ void main() {
           } else if (step.containsKey('set')) {
             session[step['set'] as String] = Wire.decode(step['value']);
             value = null;
+          } else if (step.containsKey('release')) {
+            session.release(Opaque('', '', handle: step['release'] as int));
+            value = null;
           } else {
             value = session[step['get'] as String];
           }

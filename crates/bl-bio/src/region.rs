@@ -51,6 +51,57 @@ pub(crate) fn parse_region(func: &str, text: &str) -> Result<Region> {
     })
 }
 
+/// A region as a sequence name and 1-based inclusive bounds, for the readers
+/// that scan a file rather than query its index. An open end is `i64::MAX`.
+pub(crate) struct Bounds {
+    pub name: String,
+    pub start: i64,
+    pub end: i64,
+}
+
+impl Bounds {
+    pub(crate) fn parse(func: &str, text: &str) -> Result<Bounds> {
+        let region = parse_region(func, text)?;
+        let interval = region.interval();
+        Ok(Bounds {
+            name: region_name(&region),
+            start: interval.start().map_or(1, |p| usize::from(p) as i64),
+            end: interval.end().map_or(i64::MAX, |p| usize::from(p) as i64),
+        })
+    }
+
+    /// How many of the positions `start..=end` on `name` fall inside.
+    pub(crate) fn overlap(&self, name: &str, start: i64, end: i64) -> i64 {
+        if name != self.name {
+            return 0;
+        }
+        (end.min(self.end) - start.max(self.start) + 1).max(0)
+    }
+
+    /// The region's length on a sequence `length` long.
+    pub(crate) fn length_on(&self, length: i64) -> i64 {
+        (self.end.min(length) - self.start + 1).max(0)
+    }
+}
+
+/// The reference positions a SAM CIGAR string covers (M, D, N, = and X).
+/// `*` (no CIGAR) covers none.
+pub(crate) fn cigar_reference_length(cigar: &str) -> i64 {
+    let mut total = 0i64;
+    let mut number = 0i64;
+    for c in cigar.chars() {
+        if let Some(digit) = c.to_digit(10) {
+            number = number * 10 + digit as i64;
+        } else {
+            if matches!(c, 'M' | 'D' | 'N' | '=' | 'X') {
+                total += number;
+            }
+            number = 0;
+        }
+    }
+    total
+}
+
 pub(crate) fn region_name(region: &Region) -> String {
     String::from_utf8_lossy(region.name()).into_owned()
 }

@@ -127,6 +127,11 @@ impl Environment {
         self.scopes[self.current].vars.insert(name, value);
     }
 
+    /// Define a variable in the global scope, wherever the current scope is.
+    pub fn define_global(&mut self, name: String, value: Value) {
+        self.scopes[0].vars.insert(name, value);
+    }
+
     /// Look up a variable, walking the scope chain. Returns None if it is not
     /// bound anywhere.
     ///

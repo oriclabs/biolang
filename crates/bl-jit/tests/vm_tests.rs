@@ -1008,7 +1008,6 @@ fn test_vm_null_coalesce_defaults_a_missing_field() {
 }
 
 // Matches the interpreter: `record["missing"] ?? default` is the default.
-// (The VM reads any missing key as nil, so this held already.)
 #[test]
 fn test_vm_null_coalesce_defaults_a_missing_key() {
     let program = Program {
@@ -1024,4 +1023,38 @@ fn test_vm_null_coalesce_defaults_a_missing_key() {
         }))))],
     };
     assert_eq!(run_program(&program).unwrap(), Value::Int(7));
+}
+
+// Matches the interpreter: outside `??`, a key the record does not have is
+// an error, as a missing field is; it used to read as nil, so a misspelled
+// key went unnoticed.
+#[test]
+fn test_vm_missing_key_outside_null_coalesce_is_an_error() {
+    let program = Program {
+        stmts: vec![s(Stmt::Return(Some(s(Expr::Index {
+            object: Box::new(s(Expr::Record(vec![RecordEntry::Field(
+                "x".to_string(),
+                s(Expr::Int(42)),
+            )]))),
+            index: Box::new(s(Expr::Str("missing".to_string()))),
+        }))))],
+    };
+    let error = run_program(&program).unwrap_err().to_string();
+    assert!(error.contains("key 'missing' not found"), "{error}");
+}
+
+// `??` forgives a missing key, not an index past the end of a list: the
+// interpreter raises that one too.
+#[test]
+fn test_vm_null_coalesce_keeps_a_list_index_error() {
+    let program = Program {
+        stmts: vec![s(Stmt::Return(Some(s(Expr::NullCoalesce {
+            left: Box::new(s(Expr::Index {
+                object: Box::new(s(Expr::List(vec![s(Expr::Int(1))]))),
+                index: Box::new(s(Expr::Int(5))),
+            })),
+            right: Box::new(s(Expr::Int(7))),
+        }))))],
+    };
+    assert!(run_program(&program).is_err());
 }

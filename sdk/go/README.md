@@ -111,7 +111,7 @@ with `curl` has no flag. The release's `sdk-checksums.sha256` lists each file's 
 | Set, Tuple | `biolang.Set`, `biolang.Tuple` | the same |
 | DNA, RNA, Protein | `biolang.DNA`, `RNA`, `Protein` | the same |
 | Table, Matrix | `biolang.Table`, `biolang.Matrix` | the same |
-| anything else (Variant, Interval, Stream...) | `biolang.Opaque` (handle, type, text, fields) | passed back by handle, to the same session |
+| anything else (Variant, Interval, Stream...) | `biolang.Opaque` (handle, type, text, fields) | passed back by handle, to the same session; `s.Release(o)` frees it early |
 
 `6.0` stays a Float and `6` an Int. NaN and the infinities cross intact.
 Sequences are checked as BioLang's `dna()` checks them. Structs are

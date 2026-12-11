@@ -107,7 +107,7 @@ target's.
 | Map | `Map` (sent back, it becomes a Record) |
 | DNA, RNA, Protein | `Dna`, `Rna`, `Protein` |
 | Table, Matrix | `BlTable` (not `Table`, which is a Flutter widget), `Matrix` (row by row, names kept) |
-| anything else (Variant, Interval, Stream...) | `Opaque` (type, text, fields, and a handle: passed back to the same session, it is the value itself) |
+| anything else (Variant, Interval, Stream...) | `Opaque` (type, text, fields, and a handle: passed back to the same session, it is the value itself; `session.release(o)` frees it early) |
 
 `6.0` stays a Float and `6` an Int. NaN and the infinities cross intact.
 Sequences are checked as BioLang's `dna()` checks them.

@@ -80,7 +80,8 @@ bl-refs = { workspace = true, optional = true }
 toml = { version = "0.8", optional = true }
 dirs = { version = "5", optional = true }
 rusqlite = { version = "0.31", features = ["bundled", "limits"], optional = true }
-parquet = { version = "54", optional = true, default-features = false, features = ["snap"] }
+# Every codec write_parquet offers. zstd's C library is already built for zip.
+parquet = { version = "54", optional = true, default-features = false, features = ["snap", "flate2", "lz4", "zstd"] }
 pdf-extract = { version = "0.10", optional = true }
 # PNG export: rasterises the SVG the plot builtins already produce, rather than
 # introducing a second rendering path that could disagree with the first.

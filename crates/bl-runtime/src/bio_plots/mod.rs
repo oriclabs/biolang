@@ -157,8 +157,65 @@ fn normalize_data_args(args: Vec<Value>) -> Vec<Value> {
     args
 }
 
+/// The plots that draw SVG (or a text sketch) with no plot specification
+/// behind them. Asked for `format: "spec"` or `"html"`, these used to print
+/// the text sketch and return nil; now html wraps their SVG as the other
+/// plots' html does, and spec is an error that says it is not there.
+const SVG_ONLY_PLOTS: [&str; 11] = [
+    "density",
+    "oncoprint",
+    "venn",
+    "upset",
+    "upset_plot",
+    "sequence_logo",
+    "phylo_tree",
+    "hic_map",
+    "volcano_plot",
+    "alignment_view",
+    "circos_plot",
+];
+
+fn call_svg_only_plot(name: &str, mut args: Vec<Value>) -> Result<Value> {
+    let opts = parse_options(&args);
+    let format = get_opt_str(&opts, "format", "svg").to_ascii_lowercase();
+    match format.as_str() {
+        "svg" | "ascii" => call_bio_plots_inner(name, args),
+        "html" | "canvas" => {
+            let mut svg_opts = opts.clone();
+            svg_opts.insert("format".to_string(), Value::Str("svg".into()));
+            let title = get_opt_str(&opts, "title", name).to_string();
+            args[1] = Value::Record(svg_opts.into());
+            match call_bio_plots_inner(name, args)? {
+                Value::Str(svg) => Ok(Value::Str(
+                    crate::plot::standalone_plot_html(&svg, &title).into(),
+                )),
+                other => Ok(other),
+            }
+        }
+        "spec" | "data" => Err(BioLangError::runtime(
+            ErrorKind::TypeError,
+            format!(
+                "{name}() has no plot specification; use format \"svg\" (the default), \"html\" or \"ascii\""
+            ),
+            None,
+        )),
+        other => Err(BioLangError::runtime(
+            ErrorKind::TypeError,
+            format!("{name}() unknown format '{other}', expected svg, html or ascii"),
+            None,
+        )),
+    }
+}
+
 pub fn call_bio_plots_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
     let args = normalize_data_args(args);
+    if SVG_ONLY_PLOTS.contains(&name) {
+        return call_svg_only_plot(name, args);
+    }
+    call_bio_plots_inner(name, args)
+}
+
+fn call_bio_plots_inner(name: &str, args: Vec<Value>) -> Result<Value> {
     match name {
         "manhattan" => builtin_manhattan(args),
         "qq_plot" => builtin_qq_plot(args),

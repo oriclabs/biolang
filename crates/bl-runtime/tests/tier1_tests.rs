@@ -310,8 +310,7 @@ fn test_merge_peaks() {
 
 #[test]
 fn test_frip_score() {
-    let peaks = table(&["chrom", "start", "end"], vec![]);
-    let result = call_ok("chipseq", "frip_score", vec![peaks, int(1000), int(250)]);
+    let result = call_ok("chipseq", "frip_score", vec![int(250), int(1000)]);
     match result {
         Value::Float(f) => assert!((f - 0.25).abs() < 1e-9, "expected 0.25"),
         _ => panic!("expected Float"),

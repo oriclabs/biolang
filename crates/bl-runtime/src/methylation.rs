@@ -116,25 +116,6 @@ fn require_int(val: &Value, func: &str) -> Result<i64> {
     }
 }
 
-fn require_str_list(val: &Value, func: &str) -> Result<Vec<String>> {
-    match val {
-        Value::List(items) => items
-            .iter()
-            .map(|v| match v {
-                Value::Str(s) => Ok(s.clone()),
-                _ => Err(BioLangError::type_error(
-                    format!("{func}() label list must contain strings"),
-                    None,
-                )),
-            })
-            .collect(),
-        _ => Err(BioLangError::type_error(
-            format!("{func}() requires a List of strings"),
-            None,
-        )),
-    }
-}
-
 fn vec_mean(v: &[f64]) -> f64 {
     if v.is_empty() {
         return 0.0;
@@ -340,55 +321,22 @@ fn builtin_cpg_density(args: Vec<Value>) -> Result<Value> {
     Ok(Value::Table(Table::new(cols, rows)))
 }
 
-// ── epigenetic_age(beta_matrix, cpg_ids) ─────────────────────────────
+// ── epigenetic_age ───────────────────────────────────────────────────
 //
-// Simplified Horvath 2013 clock: linear combination of 353 CpGs.
-// Since we cannot ship the full coefficient table, we implement a
-// structural approximation: sample-wise weighted mean of provided CpGs.
-// beta_matrix: rows=CpGs, cols=samples.
-// cpg_ids: List of CpG labels (used for weighting by index).
-// Returns a List of estimated ages (one per sample).
-//
-// The Horvath intercept is 0.696 and the transformation is:
-//   if linear_combination < 0:  age = (1 + adult_age) * 2^(linear_comb) - 1
-//   else:                       age = (1 + adult_age) * linear_comb + adult_age
-// with adult_age = 20.
+// This summed the betas with weights made up from each row's position (a
+// cosine of the row number), not Horvath's published coefficients, and
+// ignored the CpG names, so the ages it gave meant nothing. No clock's
+// coefficients ship with BioLang, so it says so instead of returning a
+// number.
 
-fn builtin_epigenetic_age(args: Vec<Value>) -> Result<Value> {
-    let mat = require_matrix(&args[0], "epigenetic_age")?;
-    let _cpg_ids = require_str_list(&args[1], "epigenetic_age")?;
-
-    let n_cpgs = mat.len();
-    if n_cpgs == 0 {
-        return Ok(Value::List((vec![]).into()));
-    }
-    let n_samples = mat[0].len();
-    const INTERCEPT: f64 = 0.696;
-    const ADULT_AGE: f64 = 20.0;
-
-    // Synthetic weights: cosine of rank to mimic sign variation
-    let weights: Vec<f64> = (0..n_cpgs)
-        .map(|i| ((i as f64 * std::f64::consts::PI) / n_cpgs as f64).cos() * 0.1)
-        .collect();
-
-    let ages: Vec<Value> = (0..n_samples)
-        .map(|s| {
-            let lc: f64 = INTERCEPT
-                + weights
-                    .iter()
-                    .zip(mat.iter())
-                    .map(|(w, row)| w * row.get(s).copied().unwrap_or(0.0))
-                    .sum::<f64>();
-            let age = if lc < 0.0 {
-                (1.0 + ADULT_AGE) * 2.0f64.powf(lc) - 1.0
-            } else {
-                (1.0 + ADULT_AGE) * lc + ADULT_AGE
-            };
-            Value::Float(age.max(0.0))
-        })
-        .collect();
-
-    Ok(Value::List((ages).into()))
+fn builtin_epigenetic_age(_args: Vec<Value>) -> Result<Value> {
+    Err(BioLangError::runtime(
+        ErrorKind::TypeError,
+        "epigenetic_age() is not available: BioLang does not ship an epigenetic clock's coefficients, \
+         and the ages it used to return came from made-up weights. Use a clock package such as \
+         R's methylclock or dnaMethyAge, or apply a published clock's coefficients to your betas yourself",
+        None,
+    ))
 }
 
 // ── differential_methylation(beta_matrix, group_a_indices, group_b_indices) ──

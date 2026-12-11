@@ -3000,14 +3000,15 @@
     },
     {
       "name": "concat",
-      "signature": "concat(a, b) → List|Str",
+      "signature": "concat(a, b, ...) → List|Str|Table|DNA",
       "category": "list",
-      "summary": "Two lists joined end to end, or two strings joined into one. Neither input changes.",
+      "summary": "Lists joined end to end, or strings, tables or sequences of one kind, as many as are given. No input changes.",
       "parameters": [
         "a",
-        "b"
+        "b",
+        "..."
       ],
-      "returnType": "List|Str",
+      "returnType": "List|Str|Table|DNA",
       "example": null,
       "arity": {
         "kind": "atLeast",
@@ -3598,21 +3599,21 @@
     },
     {
       "name": "coverage_hist",
-      "signature": "coverage_hist(arg1, arg2?)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 1 argument(s).",
+      "signature": "coverage_hist(bam_path, bin_size?) → Table",
+      "category": "bio",
+      "summary": "Reads, aligned bases and mean coverage from a BAM file, per sequence, or per bin of bin_size bases.",
       "parameters": [
-        "arg1",
-        "arg2?"
+        "bam_path",
+        "bin_size?"
       ],
-      "returnType": null,
+      "returnType": "Table",
       "example": null,
       "arity": {
         "kind": "range",
         "minimum": 1,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "coverage_track",
@@ -4319,21 +4320,21 @@
     },
     {
       "name": "depth",
-      "signature": "depth(arg1, arg2?)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 1 argument(s).",
+      "signature": "depth(bam_path, region?) → Record{total_reads, mapped_reads, total_aligned_bases, genome_size, mean_depth}",
+      "category": "bio",
+      "summary": "Read counts, aligned bases and mean depth from a BAM file, over the whole genome or over a region such as \"chr1:1-1000\" (1-based, both ends included).",
       "parameters": [
-        "arg1",
-        "arg2?"
+        "bam_path",
+        "region?"
       ],
-      "returnType": null,
+      "returnType": "Record{total_reads, mapped_reads, total_aligned_bases, genome_size, mean_depth}",
       "example": null,
       "arity": {
         "kind": "range",
         "minimum": 1,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "dereplicate",
@@ -5182,9 +5183,9 @@
       "returnType": "tie-aware empirical CDF geometry Record",
       "example": null,
       "arity": {
-        "kind": "range",
+        "kind": "exact",
         "minimum": 1,
-        "maximum": 2
+        "maximum": 1
       },
       "metadataQuality": "curated"
     },
@@ -5332,23 +5333,23 @@
     },
     {
       "name": "email",
-      "signature": "email(arg1, arg2, arg3, arg4?)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 3 argument(s).",
+      "signature": "email(to, subject, body, opts?) → Nil (opts: {cc: Str|List})",
+      "category": "notify",
+      "summary": "BioLang notify builtin.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3",
-        "arg4?"
+        "to",
+        "subject",
+        "body",
+        "opts?"
       ],
-      "returnType": null,
+      "returnType": "Nil (opts: {cc: Str|List})",
       "example": null,
       "arity": {
         "kind": "range",
         "minimum": 3,
         "maximum": 4
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "ends_with",
@@ -5567,21 +5568,21 @@
     },
     {
       "name": "epigenetic_age",
-      "signature": "epigenetic_age(arg1, arg2)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "epigenetic_age(betas, cpg_ids) → error (no clock ships with BioLang)",
+      "category": "methylation",
+      "summary": "Not available: BioLang ships no epigenetic clock's coefficients, and this raises an error rather than return an age from made-up weights.",
       "parameters": [
-        "arg1",
-        "arg2"
+        "betas",
+        "cpg_ids"
       ],
-      "returnType": null,
+      "returnType": "error (no clock ships with BioLang)",
       "example": null,
       "arity": {
         "kind": "exact",
         "minimum": 2,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "error",
@@ -6372,22 +6373,22 @@
     },
     {
       "name": "flank",
-      "signature": "flank(arg1, arg2, arg3?)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "flank(intervals, size, side?) → Record|List|Table",
+      "category": "bio",
+      "summary": "BioLang bio builtin.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3?"
+        "intervals",
+        "size",
+        "side?"
       ],
-      "returnType": null,
+      "returnType": "Record|List|Table",
       "example": null,
       "arity": {
         "kind": "range",
         "minimum": 2,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "flat_map",
@@ -6566,22 +6567,21 @@
     },
     {
       "name": "frip_score",
-      "signature": "frip_score(arg1, arg2, arg3)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 3 argument(s).",
+      "signature": "frip_score(reads_in_peaks, total_reads) → Float",
+      "category": "chipseq",
+      "summary": "Fraction of reads in peaks: reads_in_peaks divided by total_reads.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3"
+        "reads_in_peaks",
+        "total_reads"
       ],
-      "returnType": null,
+      "returnType": "Float",
       "example": null,
       "arity": {
-        "kind": "exact",
-        "minimum": 3,
+        "kind": "range",
+        "minimum": 2,
         "maximum": 3
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "from_records",
@@ -6810,21 +6810,21 @@
     },
     {
       "name": "gc_bias",
-      "signature": "gc_bias(arg1, arg2?)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 1 argument(s).",
+      "signature": "gc_bias(seq, window?) | gc_bias(bam_path) → Table",
+      "category": "bio",
+      "summary": "GC fraction in sliding windows along a sequence, or, given the path of a BAM, SAM or CRAM file, how many reads fall in each GC percentage.",
       "parameters": [
-        "arg1",
-        "arg2?"
+        "seq",
+        "window?"
       ],
-      "returnType": null,
+      "returnType": "Table",
       "example": null,
       "arity": {
         "kind": "range",
         "minimum": 1,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "gc_content",
@@ -11502,7 +11502,7 @@
       "name": "memoize",
       "signature": "memoize(fn) → fn (cached results)",
       "category": "hof",
-      "summary": "BioLang hof builtin.",
+      "summary": "A copy of a function that remembers its result for each set of arguments and returns it instead of running again.",
       "parameters": [
         "fn"
       ],
@@ -11517,11 +11517,11 @@
     },
     {
       "name": "memory_usage",
-      "signature": "memory_usage() → Record{heap_bytes, ...}",
+      "signature": "memory_usage() → Record{rss_bytes, peak_rss_bytes}",
       "category": "stream",
-      "summary": "BioLang stream builtin.",
+      "summary": "This process's resident memory now and at its peak, in bytes, as the operating system counts it (the working set on Windows); nil where there is no process to ask, as in the browser.",
       "parameters": [],
-      "returnType": "Record{heap_bytes, ...}",
+      "returnType": "Record{rss_bytes, peak_rss_bytes}",
       "example": null,
       "arity": {
         "kind": "exact",
@@ -11886,19 +11886,18 @@
     },
     {
       "name": "msa",
-      "signature": "msa(sequences, opts?) → Record{sequences, names, n_seqs, length}",
+      "signature": "msa(sequences) → Record{sequences, names, n_seqs, length}",
       "category": "bio",
       "summary": "BioLang bio builtin.",
       "parameters": [
-        "sequences",
-        "opts?"
+        "sequences"
       ],
       "returnType": "Record{sequences, names, n_seqs, length}",
       "example": null,
       "arity": {
-        "kind": "range",
+        "kind": "exact",
         "minimum": 1,
-        "maximum": 2
+        "maximum": 1
       },
       "metadataQuality": "curated"
     },
@@ -12570,9 +12569,9 @@
       "returnType": "R-compatible normal Q-Q geometry Record",
       "example": null,
       "arity": {
-        "kind": "range",
+        "kind": "exact",
         "minimum": 1,
-        "maximum": 2
+        "maximum": 1
       },
       "metadataQuality": "curated"
     },
@@ -12896,13 +12895,13 @@
     },
     {
       "name": "once",
-      "signature": "once(fn) → fn (execute only first call)",
+      "signature": "once(fn) → fn (runs on the first call, then returns that result)",
       "category": "hof",
-      "summary": "BioLang hof builtin.",
+      "summary": "A copy of a function that runs on its first call and returns that first result on every later call.",
       "parameters": [
         "fn"
       ],
-      "returnType": "fn (execute only first call)",
+      "returnType": "fn (runs on the first call, then returns that result)",
       "example": null,
       "arity": {
         "kind": "exact",
@@ -13917,14 +13916,14 @@
     },
     {
       "name": "pipe_fuse",
-      "signature": "pipe_fuse(list, ops...) → List (explicit fused pipeline)",
+      "signature": "pipe_fuse(list, fns...) → List (each item through every fn in one pass)",
       "category": "hof",
-      "summary": "BioLang hof builtin.",
+      "summary": "Each item of a list through every function given, in turn, in one pass: the same as mapping with each, without the lists between.",
       "parameters": [
         "list",
-        "ops..."
+        "fns..."
       ],
-      "returnType": "List (explicit fused pipeline)",
+      "returnType": "List (each item through every fn in one pass)",
       "example": null,
       "arity": {
         "kind": "atLeast",
@@ -15969,21 +15968,21 @@
     },
     {
       "name": "read_sam",
-      "signature": "read_sam(arg1, arg2?)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 1 argument(s).",
+      "signature": "read_sam(path, region?) → Table",
+      "category": "bio",
+      "summary": "BioLang bio builtin.",
       "parameters": [
-        "arg1",
-        "arg2?"
+        "path",
+        "region?"
       ],
-      "returnType": null,
+      "returnType": "Table",
       "example": null,
       "arity": {
         "kind": "range",
         "minimum": 1,
         "maximum": 2
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "read_sas",
@@ -17144,14 +17143,14 @@
     },
     {
       "name": "sample",
-      "signature": "sample(list, n) → List",
+      "signature": "sample(items, n?) → List|Table (a list or table; random, 5 by default)",
       "category": "list",
-      "summary": "BioLang list builtin.",
+      "summary": "A random draw without replacement: n items of a list or n rows of a table, five when n is not given (the whole list when it is shorter). set_seed makes it repeatable.",
       "parameters": [
-        "list",
-        "n"
+        "items",
+        "n?"
       ],
-      "returnType": "List",
+      "returnType": "List|Table (a list or table; random, 5 by default)",
       "example": null,
       "arity": {
         "kind": "range",
@@ -18414,11 +18413,11 @@
     },
     {
       "name": "sparse_matrix",
-      "signature": "sparse_matrix(data | table | nrow, ncol, entries) → SparseMatrix",
+      "signature": "sparse_matrix(rows | nrow, ncol, entries) → SparseMatrix",
       "category": "sparse",
       "summary": "BioLang sparse builtin.",
       "parameters": [
-        "data | table | nrow",
+        "rows | nrow",
         "ncol",
         "entries"
       ],
@@ -20420,13 +20419,13 @@
     },
     {
       "name": "time_it",
-      "signature": "time_it(fn) → fn (prints elapsed time)",
+      "signature": "time_it(fn) → fn (prints each call's time to stderr)",
       "category": "hof",
-      "summary": "BioLang hof builtin.",
+      "summary": "A copy of a function that reports how long each call took, on stderr, and returns the result unchanged.",
       "parameters": [
         "fn"
       ],
-      "returnType": "fn (prints elapsed time)",
+      "returnType": "fn (prints each call's time to stderr)",
       "example": null,
       "arity": {
         "kind": "exact",
@@ -20791,14 +20790,14 @@
     },
     {
       "name": "tool_search",
-      "signature": "tool_search(query, opts?) → List[{name, pulls, versions, ...}]",
+      "signature": "tool_search(query, opts?) → List[{name, pulls, versions, ...}] (opts: limit, offset, sort, order)",
       "category": "container",
       "summary": "BioLang container builtin.",
       "parameters": [
         "query",
         "opts?"
       ],
-      "returnType": "List[{name, pulls, versions, ...}]",
+      "returnType": "List[{name, pulls, versions, ...}] (opts: limit, offset, sort, order)",
       "example": null,
       "arity": {
         "kind": "range",
@@ -21697,23 +21696,23 @@
     },
     {
       "name": "vaf_to_ccf",
-      "signature": "vaf_to_ccf(arg1, arg2, arg3?, arg4?)",
-      "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "signature": "vaf_to_ccf(vaf, purity, cn_total?, multiplicity?) → Float",
+      "category": "singlecell",
+      "summary": "BioLang singlecell builtin.",
       "parameters": [
-        "arg1",
-        "arg2",
-        "arg3?",
-        "arg4?"
+        "vaf",
+        "purity",
+        "cn_total?",
+        "multiplicity?"
       ],
-      "returnType": null,
+      "returnType": "Float",
       "example": null,
       "arity": {
         "kind": "range",
         "minimum": 2,
         "maximum": 4
       },
-      "metadataQuality": "runtime"
+      "metadataQuality": "curated"
     },
     {
       "name": "validate",
@@ -22326,14 +22325,14 @@
     },
     {
       "name": "write_anndata",
-      "signature": "write_anndata(zarr_path, object) → Nil (preserves CSR sparsity)",
+      "signature": "write_anndata(zarr_path, object) → Str (matrix: Matrix, SparseMatrix or rows)",
       "category": "singlecell",
       "summary": "BioLang singlecell builtin.",
       "parameters": [
         "zarr_path",
         "object"
       ],
-      "returnType": "Nil (preserves CSR sparsity)",
+      "returnType": "Str (matrix: Matrix, SparseMatrix or rows)",
       "example": null,
       "arity": {
         "kind": "exact",

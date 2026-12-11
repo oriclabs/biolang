@@ -445,7 +445,10 @@ pub fn call_bio_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         }
         "read_sam" => {
             let path = require_str(&args[0], "read_sam")?;
-            crate::io::read_sam(&path)
+            match region_arg(&args, "read_sam")? {
+                Some(region) => crate::io::read_sam_region(&path, &region),
+                None => crate::io::read_sam(&path),
+            }
         }
         "bam" => {
             let path = require_str(&args[0], "bam")?;
@@ -2862,7 +2865,39 @@ fn cigar_alignment_span(record: &noodles_sam::alignment::RecordBuf) -> usize {
 /// Calculate summary depth from a BAM file.
 fn builtin_depth(args: Vec<Value>) -> Result<Value> {
     let path = require_str(&args[0], "depth")?;
+    // depth(bam, "chr1:1-100"): only that stretch, which used to be ignored.
+    // The file is scanned, so no index is needed.
+    let bounds = match args.get(1) {
+        None | Some(Value::Nil) => None,
+        Some(Value::Str(text)) => Some(crate::region::Bounds::parse("depth", text)?),
+        Some(other) => {
+            return Err(BioLangError::type_error(
+                format!(
+                    "depth() region must be a string such as \"chr1:100-200\", got {}",
+                    other.type_of()
+                ),
+                None,
+            ))
+        }
+    };
     let (header, mut reader) = open_bam_reader(&path)?;
+    let ref_names: Vec<String> = header
+        .reference_sequences()
+        .keys()
+        .map(|name| name.to_string())
+        .collect();
+    let ref_lengths: Vec<i64> = header
+        .reference_sequences()
+        .values()
+        .map(|rs| rs.length().get() as i64)
+        .collect();
+    let region_ref = match &bounds {
+        None => None,
+        Some(b) => match ref_names.iter().position(|name| *name == b.name) {
+            Some(index) => Some(index),
+            None => return Err(crate::region::unknown_name("depth", &b.name, &ref_names)),
+        },
+    };
 
     let mut total_bases: i64 = 0;
     let mut mapped_reads: i64 = 0;
@@ -2870,21 +2905,39 @@ fn builtin_depth(args: Vec<Value>) -> Result<Value> {
 
     let mut record = noodles_sam::alignment::RecordBuf::default();
     while read_next_bam(&mut reader, &header, &mut record)? {
-        total_reads += 1;
-
         let flags = record.flags();
-        if flags.is_unmapped() || flags.is_secondary() || flags.is_supplementary() {
+        let mapped = !(flags.is_unmapped() || flags.is_secondary() || flags.is_supplementary());
+        let (Some(b), Some(region_ref)) = (&bounds, region_ref) else {
+            total_reads += 1;
+            if mapped {
+                mapped_reads += 1;
+                total_bases += cigar_alignment_span(&record) as i64;
+            }
+            continue;
+        };
+        // In a region, a read counts when it is placed there.
+        if record.reference_sequence_id() != Some(region_ref) {
             continue;
         }
-        mapped_reads += 1;
-        total_bases += cigar_alignment_span(&record) as i64;
+        let Some(start) = record.alignment_start().map(|p| usize::from(p) as i64) else {
+            continue;
+        };
+        let span = (cigar_alignment_span(&record) as i64).max(1);
+        let covered = b.overlap(&b.name, start, start + span - 1);
+        if covered == 0 {
+            continue;
+        }
+        total_reads += 1;
+        if mapped {
+            mapped_reads += 1;
+            total_bases += covered;
+        }
     }
 
-    let genome_size: i64 = header
-        .reference_sequences()
-        .values()
-        .map(|rs| rs.length().get() as i64)
-        .sum();
+    let genome_size: i64 = match (&bounds, region_ref) {
+        (Some(b), Some(index)) => b.length_on(ref_lengths[index]),
+        _ => ref_lengths.iter().sum(),
+    };
 
     let mean_depth = if genome_size > 0 {
         total_bases as f64 / genome_size as f64
@@ -3029,6 +3082,18 @@ fn builtin_mapping_rate(args: Vec<Value>) -> Result<Value> {
 /// Per-chromosome coverage summary.
 fn builtin_coverage_hist(args: Vec<Value>) -> Result<Value> {
     let path = require_str(&args[0], "coverage_hist")?;
+    // coverage_hist(bam, bin_size): one row per bin of that many bases rather
+    // than per sequence. The size used to be accepted and ignored.
+    let bin_size = match args.get(1) {
+        None | Some(Value::Nil) => None,
+        Some(Value::Int(n)) if *n > 0 => Some(*n),
+        Some(other) => {
+            return Err(BioLangError::type_error(
+                format!("coverage_hist() bin_size must be a positive Int, got {other}"),
+                None,
+            ))
+        }
+    };
     let (header, mut reader) = open_bam_reader(&path)?;
 
     let ref_seqs: Vec<(String, i64)> = header
@@ -3039,6 +3104,8 @@ fn builtin_coverage_hist(args: Vec<Value>) -> Result<Value> {
 
     let mut chrom_bases: HashMap<usize, i64> = HashMap::new();
     let mut chrom_reads: HashMap<usize, i64> = HashMap::new();
+    // Per bin: (reads overlapping it, aligned bases inside it).
+    let mut bins: HashMap<usize, Vec<(i64, i64)>> = HashMap::new();
 
     let mut record = noodles_sam::alignment::RecordBuf::default();
     while read_next_bam(&mut reader, &header, &mut record)? {
@@ -3051,7 +3118,60 @@ fn builtin_coverage_hist(args: Vec<Value>) -> Result<Value> {
             *chrom_reads.entry(ref_id).or_insert(0) += 1;
             let aligned_len = cigar_alignment_span(&record);
             *chrom_bases.entry(ref_id).or_insert(0) += aligned_len as i64;
+            if let (Some(size), Some(start), Some((_, length))) = (
+                bin_size,
+                record.alignment_start().map(|p| usize::from(p) as i64),
+                ref_seqs.get(ref_id),
+            ) {
+                let n_bins = ((*length + size - 1) / size).max(1) as usize;
+                let slots = bins.entry(ref_id).or_insert_with(|| vec![(0, 0); n_bins]);
+                // 0-based half-open [first, last) on the reference.
+                let first = start - 1;
+                let last = first + (aligned_len as i64).max(1);
+                let mut bin = (first / size) as usize;
+                while bin < slots.len() && (bin as i64) * size < last {
+                    let (lo, hi) = (bin as i64 * size, (bin as i64 + 1) * size);
+                    slots[bin].0 += 1;
+                    slots[bin].1 += last.min(hi) - first.max(lo);
+                    bin += 1;
+                }
+            }
         }
+    }
+
+    if let Some(size) = bin_size {
+        // Every bin of each sequence that has reads, so empty stretches show
+        // as zero rather than as missing rows.
+        let mut rows = Vec::new();
+        for (idx, (name, length)) in ref_seqs.iter().enumerate() {
+            let Some(slots) = bins.get(&idx) else {
+                continue;
+            };
+            for (bin, (reads, bases)) in slots.iter().enumerate() {
+                let start = bin as i64 * size;
+                let end = (start + size).min(*length);
+                let width = (end - start).max(1);
+                rows.push(vec![
+                    Value::Str(name.clone()),
+                    Value::Int(start),
+                    Value::Int(end),
+                    Value::Int(*reads),
+                    Value::Int(*bases),
+                    Value::Float(*bases as f64 / width as f64),
+                ]);
+            }
+        }
+        return Ok(Value::Table(bl_core::value::Table::new(
+            vec![
+                "chrom".to_string(),
+                "start".to_string(),
+                "end".to_string(),
+                "reads".to_string(),
+                "bases".to_string(),
+                "mean_coverage".to_string(),
+            ],
+            rows,
+        )));
     }
 
     let mut rows = Vec::new();

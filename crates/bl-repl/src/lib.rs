@@ -2273,7 +2273,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("pop", "A copy of a list without its last element. The list itself is unchanged; use last(xs) to read the element."),
     ("sort", "A sorted copy of a list, smallest first, or ordered by a comparison |a, b| that returns a negative number, zero or a positive number."),
     ("reverse", "A copy of a list in reverse order."),
-    ("concat", "Two lists joined end to end, or two strings joined into one. Neither input changes."),
+    ("concat", "Lists joined end to end, or strings, tables or sequences of one kind, as many as are given. No input changes."),
     ("merge", "A record with the fields of both inputs; where both have a field, the second one's value wins. Neither input changes."),
     ("tap", "Call a function on a value for its effect, such as printing it partway through a pipeline, and pass the value on unchanged."),
     ("seq_len", "Length of a DNA, RNA or protein sequence. For lists, strings and tables, use len."),
@@ -2571,6 +2571,18 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("read_excel", "Read a sheet of an .xlsx, .xls, .xlsb or .ods workbook. options: sheet (name, or position from 1), skip (rows above the header) and header (false when there is none). Dates come as ISO text; empty cells and Excel errors are nil."),
     ("excel_sheets", "The names of a workbook's sheets, in order."),
     ("write_excel", "Write an .xlsx workbook: one Table as one sheet, or a record of Tables as one sheet each, in the order written, named by their keys. The header row is bold and stays in view when scrolling, and columns are sized to fit. options: sheet (the name for a single Table, default Sheet1). Returns the path."),
+    // Builtins the third round of engine fixes changed.
+    ("sample", "A random draw without replacement: n items of a list or n rows of a table, five when n is not given (the whole list when it is shorter). set_seed makes it repeatable."),
+    ("memory_usage", "This process's resident memory now and at its peak, in bytes, as the operating system counts it (the working set on Windows); nil where there is no process to ask, as in the browser."),
+    ("once", "A copy of a function that runs on its first call and returns that first result on every later call."),
+    ("memoize", "A copy of a function that remembers its result for each set of arguments and returns it instead of running again."),
+    ("time_it", "A copy of a function that reports how long each call took, on stderr, and returns the result unchanged."),
+    ("pipe_fuse", "Each item of a list through every function given, in turn, in one pass: the same as mapping with each, without the lists between."),
+    ("frip_score", "Fraction of reads in peaks: reads_in_peaks divided by total_reads."),
+    ("depth", "Read counts, aligned bases and mean depth from a BAM file, over the whole genome or over a region such as \"chr1:1-1000\" (1-based, both ends included)."),
+    ("coverage_hist", "Reads, aligned bases and mean coverage from a BAM file, per sequence, or per bin of bin_size bases."),
+    ("gc_bias", "GC fraction in sliding windows along a sequence, or, given the path of a BAM, SAM or CRAM file, how many reads fall in each GC percentage."),
+    ("epigenetic_age", "Not available: BioLang ships no epigenetic clock's coefficients, and this raises an error rather than return an age from made-up weights."),
 ];
 
 const BUILTIN_EXAMPLES: &[(&str, &str, &str)] = &[
@@ -3665,9 +3677,9 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
     ("flatten", "flatten(list) → List", "list"),
     ("chunk", "chunk(list, size) → List[List,...] | chunk(seq, size) → List[DNA,...]", "list"),
     ("slice", "slice(list|str, start, end?) → List|Str", "list"),
-    ("concat", "concat(a, b) → List|Str", "list"),
+    ("concat", "concat(a, b, ...) → List|Str|Table|DNA", "list"),
     ("unique", "unique(list) → List", "list"),
-    ("sample", "sample(list, n) → List", "list"),
+    ("sample", "sample(items, n?) → List|Table (a list or table; random, 5 by default)", "list"),
     ("sort", "sort(list, cmp_fn?) → List", "list"),
     // HOF
     ("map", "map(list|table, fn) → List", "hof"),
@@ -4437,7 +4449,7 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
     ("hamming_distance", "hamming_distance(s1, s2) → Int", "bio"),
     (
         "msa",
-        "msa(sequences, opts?) → Record{sequences, names, n_seqs, length}",
+        "msa(sequences) → Record{sequences, names, n_seqs, length}",
         "bio",
     ),
     (
@@ -4601,7 +4613,7 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
     ),
     (
         "tool_search",
-        "tool_search(query, opts?) → List[{name, pulls, versions, ...}]",
+        "tool_search(query, opts?) → List[{name, pulls, versions, ...}] (opts: limit, offset, sort, order)",
         "container",
     ),
     (
@@ -4739,8 +4751,18 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
     ),
     // Decorators
     ("memoize", "memoize(fn) → fn (cached results)", "hof"),
-    ("time_it", "time_it(fn) → fn (prints elapsed time)", "hof"),
-    ("once", "once(fn) → fn (execute only first call)", "hof"),
+    ("time_it", "time_it(fn) → fn (prints each call's time to stderr)", "hof"),
+    ("once", "once(fn) → fn (runs on the first call, then returns that result)", "hof"),
+    // Signatures the third round of engine fixes changed.
+    ("frip_score", "frip_score(reads_in_peaks, total_reads) → Float", "chipseq"),
+    ("depth", "depth(bam_path, region?) → Record{total_reads, mapped_reads, total_aligned_bases, genome_size, mean_depth}", "bio"),
+    ("coverage_hist", "coverage_hist(bam_path, bin_size?) → Table", "bio"),
+    ("read_sam", "read_sam(path, region?) → Table", "bio"),
+    ("gc_bias", "gc_bias(seq, window?) | gc_bias(bam_path) → Table", "bio"),
+    ("flank", "flank(intervals, size, side?) → Record|List|Table", "bio"),
+    ("vaf_to_ccf", "vaf_to_ccf(vaf, purity, cn_total?, multiplicity?) → Float", "singlecell"),
+    ("epigenetic_age", "epigenetic_age(betas, cpg_ids) → error (no clock ships with BioLang)", "methylation"),
+    ("email", "email(to, subject, body, opts?) → Nil (opts: {cc: Str|List})", "notify"),
     // Genomic range queries
     (
         "interval_tree",
@@ -4886,7 +4908,7 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
     ),
     (
         "memory_usage",
-        "memory_usage() → Record{heap_bytes, ...}",
+        "memory_usage() → Record{rss_bytes, peak_rss_bytes}",
         "stream",
     ),
     // GAP 4: Parallel
@@ -4901,7 +4923,7 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
         "hof",
     ),
     // GAP 5: Sparse matrix
-    ("sparse_matrix", "sparse_matrix(data | table | nrow, ncol, entries) → SparseMatrix", "sparse"),
+    ("sparse_matrix", "sparse_matrix(rows | nrow, ncol, entries) → SparseMatrix", "sparse"),
     ("to_dense", "to_dense(sparse) → Matrix", "sparse"),
     ("to_sparse", "to_sparse(matrix) → SparseMatrix", "sparse"),
     ("sparse_get", "sparse_get(m, i, j) → Float", "sparse"),
@@ -4949,7 +4971,7 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
     ),
     (
         "write_anndata",
-        "write_anndata(zarr_path, object) → Nil (preserves CSR sparsity)",
+        "write_anndata(zarr_path, object) → Str (matrix: Matrix, SparseMatrix or rows)",
         "singlecell",
     ),
     (
@@ -5154,7 +5176,7 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
     // GAP 7: Pipe fusion
     (
         "pipe_fuse",
-        "pipe_fuse(list, ops...) → List (explicit fused pipeline)",
+        "pipe_fuse(list, fns...) → List (each item through every fn in one pass)",
         "hof",
     ),
     // GAP 8: Provenance

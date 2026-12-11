@@ -13,7 +13,7 @@
 
 use bl_core::error::{BioLangError, ErrorKind, Result};
 use bl_core::value::RecordMap;
-use bl_core::value::{Arity, BioSequence, Value};
+use bl_core::value::{Arity, BioSequence, Table, Value};
 use std::collections::{HashMap, HashSet};
 
 pub fn seq_builtin_list() -> Vec<(&'static str, Arity)> {
@@ -5137,8 +5137,57 @@ fn builtin_flank(args: Vec<Value>) -> Result<Value> {
             }
             Ok(Value::List((all_flanks).into()))
         }
+        // A table of intervals (read_bed, read_gff): the flanks as rows with
+        // the same columns, start and end moved. This lived in bl-bio, where
+        // this builtin shadowed it, so a table was refused.
+        Value::Table(table) => {
+            for needed in ["start", "end"] {
+                if table.col_index(needed).is_none() {
+                    return Err(BioLangError::type_error(
+                        format!(
+                            "flank() needs a table with start and end columns, got {}",
+                            table.columns.join(", ")
+                        ),
+                        None,
+                    ));
+                }
+            }
+            let mut rows = Vec::new();
+            for row in table.rows.iter() {
+                let rec: RecordMap = table
+                    .columns
+                    .iter()
+                    .cloned()
+                    .zip(row.iter().cloned())
+                    .collect();
+                for f in flank_one(&rec, size, &side) {
+                    // A flank cut to nothing at the start of a sequence is
+                    // left out.
+                    let width = |key: &str| match f.get(key) {
+                        Some(Value::Int(n)) => *n,
+                        _ => 0,
+                    };
+                    if width("end") <= width("start") {
+                        continue;
+                    }
+                    rows.push(
+                        table
+                            .columns
+                            .iter()
+                            .map(|c| f.get(c).cloned().unwrap_or(Value::Nil))
+                            .collect(),
+                    );
+                }
+            }
+            Ok(Value::Table(
+                Table::new(table.columns.clone(), rows).with_meta(table.meta.clone()),
+            ))
+        }
         other => Err(BioLangError::type_error(
-            format!("flank() requires Record or List, got {}", other.type_of()),
+            format!(
+                "flank() requires a Record, List or Table, got {}",
+                other.type_of()
+            ),
             None,
         )),
     }

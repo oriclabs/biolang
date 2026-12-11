@@ -248,6 +248,48 @@ fn search_hits(results: &[serde_json::Value], limit: usize) -> Vec<Tool> {
 }
 
 /// Turn Quay's `tags` map into the version list the TRS API used to return.
+/// Order BioContainers tags from oldest to newest release.
+///
+/// A tag is `<version>--<build>`, the build ending in a build number
+/// (`1.5--h577a1d6_1`, `1.2--1`). Tags that start with a digit are releases
+/// and rank above the odd ones that do not (seqtk's `r93--0` predates 1.0);
+/// then the version compares as numbers, then the build number, then the
+/// whole tag, so the order is total and repeatable.
+pub fn compare_tags(a: &str, b: &str) -> std::cmp::Ordering {
+    fn parts(tag: &str) -> (bool, &str, u64) {
+        let (version, build) = tag.split_once("--").unwrap_or((tag, ""));
+        let number = build
+            .rsplit('_')
+            .next()
+            .and_then(|n| n.parse::<u64>().ok())
+            .unwrap_or(0);
+        (
+            tag.starts_with(|c: char| c.is_ascii_digit()),
+            version,
+            number,
+        )
+    }
+    let (release_a, version_a, build_a) = parts(a);
+    let (release_b, version_b, build_b) = parts(b);
+    release_a
+        .cmp(&release_b)
+        .then_with(|| natural_version_cmp(version_a, version_b))
+        .then_with(|| build_a.cmp(&build_b))
+        .then_with(|| natural_version_cmp(a, b))
+}
+
+/// The newest tag in a Quay repository detail (`?includeTags=true`), or
+/// None when it lists none. BioContainers publishes no `latest` tag, so one
+/// is never chosen.
+pub fn latest_tag(json: &serde_json::Value) -> Option<String> {
+    json.get("tags")?
+        .as_object()?
+        .keys()
+        .filter(|tag| tag.as_str() != "latest")
+        .max_by(|a, b| compare_tags(a, b))
+        .cloned()
+}
+
 /// Compare container tags the way a person reads version numbers.
 ///
 /// Digit runs compare numerically and everything else compares as text, so
@@ -325,7 +367,7 @@ fn versions_from_tags(json: &serde_json::Value, tool: &str) -> Vec<ToolVersion> 
     // weekday name — it reported `0.1.16` as the newest samtools build. It is
     // also the wrong question: an old release rebuilt yesterday is not the
     // latest version.
-    versions.sort_by(|a, b| natural_version_cmp(&b.name, &a.name));
+    versions.sort_by(|a, b| compare_tags(&b.name, &a.name));
     versions
 }
 
@@ -407,6 +449,22 @@ mod tests {
             "quay.io/biocontainers/samtools:1.9--h1"
         );
         assert_eq!(versions[1].images[0].size, Some(20));
+    }
+
+    #[test]
+    fn the_latest_tag_is_the_newest_release_in_a_recorded_response() {
+        // Recorded from quay.io/api/v1/repository/biocontainers/seqtk?includeTags=true
+        // (trimmed to the fields read). It has old `r82`/`r93` tags that sort
+        // above every release as text, and several builds of each version.
+        let json: serde_json::Value =
+            serde_json::from_str(include_str!("../tests/fixtures/quay_seqtk_detail.json")).unwrap();
+        assert_eq!(latest_tag(&json).as_deref(), Some("1.5--h577a1d6_1"));
+        let versions = versions_from_tags(&json, "seqtk");
+        assert_eq!(versions[0].name, "1.5--h577a1d6_1");
+        assert_eq!(versions[1].name, "1.5--h577a1d6_0");
+        assert_eq!(versions.last().unwrap().name, "r82--1");
+        assert_eq!(latest_tag(&serde_json::json!({"tags": {}})), None);
+        assert_eq!(latest_tag(&serde_json::json!({"name": "x"})), None);
     }
 
     #[test]

@@ -147,6 +147,7 @@ fn disassemble_instruction(chunk: &Chunk, offset: usize, op: &OpCode, out: &mut 
             out.push_str(&format!("{:<20} {:>5} ({})\n", "GET_FIELD_OPT", idx, name));
         }
         OpCode::GetIndex => out.push_str("GET_INDEX\n"),
+        OpCode::GetIndexOpt => out.push_str("GET_INDEX_OPT\n"),
         OpCode::SetIndex => out.push_str("SET_INDEX\n"),
         OpCode::PushIter => out.push_str("PUSH_ITER\n"),
         OpCode::IterNext(offset) => {

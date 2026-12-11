@@ -532,6 +532,12 @@ impl Vm {
                 self.stack
                     .push(value_ops::get_index(&object, &index, span)?);
             }
+            OpCode::GetIndexOpt => {
+                let index = self.stack.pop().unwrap_or(Value::Nil);
+                let object = self.stack.pop().unwrap_or(Value::Nil);
+                self.stack
+                    .push(value_ops::get_index_opt(&object, &index, span)?);
+            }
             OpCode::SetIndex => {
                 let value = self.stack.pop().unwrap_or(Value::Nil);
                 let index = self.stack.pop().unwrap_or(Value::Nil);

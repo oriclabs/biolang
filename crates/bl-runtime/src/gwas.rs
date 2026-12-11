@@ -459,7 +459,30 @@ fn builtin_top_loci(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_lambda_gc(args: Vec<Value>) -> Result<Value> {
     let list = require_list(&args[0], "lambda_gc")?;
-    let pvals: Vec<f64> = list.iter().map(to_f64).collect();
+    // Missing p-values (nil, as parse_sumstats reads NA) are left out, as
+    // R's median(..., na.rm = TRUE) would; they used to become NaN and move
+    // the median.
+    let mut pvals: Vec<f64> = Vec::with_capacity(list.len());
+    for value in list.iter() {
+        match value {
+            Value::Nil => {}
+            Value::Int(_) | Value::Float(_) => {
+                let p = to_f64(value);
+                if !p.is_nan() {
+                    pvals.push(p);
+                }
+            }
+            other => {
+                return Err(BioLangError::type_error(
+                    format!(
+                        "lambda_gc() p-values must be numbers, got {}",
+                        other.type_of()
+                    ),
+                    None,
+                ))
+            }
+        }
+    }
     if pvals.is_empty() {
         return Ok(Value::Float(1.0));
     }

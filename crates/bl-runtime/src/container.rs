@@ -314,55 +314,55 @@ fn builtin_container_pull(args: Vec<Value>) -> Result<Value> {
 // ── tool ─────────────────────────────────────────────────────────
 
 fn resolve_biocontainers_image(name: &str) -> Result<String> {
-    // Try BioContainers API to find latest tag
+    // The newest tag in the repository. Quay lists them under `tags`; this
+    // read `versions` (the old TRS shape), found nothing and fell back to
+    // `:latest`, which BioContainers does not publish.
     let url = format!(
         "{QUAY_API}/repository/{}/{}?includeTags=true",
         BIOCONTAINERS_NAMESPACE,
         urlencoded(name)
     );
-    match crate::http::shared_agent().get(&url).call() {
-        Ok(resp) => {
-            let text = resp.into_string().map_err(|e| {
-                BioLangError::runtime(
-                    ErrorKind::IOError,
-                    format!("tool(): failed to read BioContainers response: {e}"),
-                    None,
-                )
-            })?;
-            let body: serde_json::Value = serde_json::from_str(&text).map_err(|e| {
-                BioLangError::runtime(
-                    ErrorKind::IOError,
-                    format!("tool(): failed to parse BioContainers response: {e}"),
-                    None,
-                )
-            })?;
-            // Look for the first docker image version
-            if let Some(versions) = body.get("versions").and_then(serde_json::Value::as_array) {
-                for ver in versions {
-                    if let Some(images) = ver.get("images").and_then(serde_json::Value::as_array) {
-                        for img in images {
-                            if let Some(image_name) =
-                                img.get("image_name").and_then(serde_json::Value::as_str)
-                            {
-                                if image_name.contains("quay.io") || image_name.contains("docker") {
-                                    return Ok(image_name.to_string());
-                                }
-                            }
-                        }
-                    }
-                    // Fallback: construct from version name
-                    if let Some(ver_name) = ver.get("name").and_then(serde_json::Value::as_str) {
-                        return Ok(format!("quay.io/biocontainers/{name}:{ver_name}"));
-                    }
-                }
-            }
-            // Fallback: use latest
-            Ok(format!("quay.io/biocontainers/{name}:latest"))
-        }
-        Err(_) => {
-            // Fallback: assume quay.io/biocontainers/<name>:latest
-            Ok(format!("quay.io/biocontainers/{name}:latest"))
-        }
+    let text = crate::http::shared_agent()
+        .get(&url)
+        .call()
+        .map_err(|e| {
+            BioLangError::runtime(
+                ErrorKind::IOError,
+                format!(
+                    "tool(): cannot look up BioContainers image '{name}' ({e}); give a version, e.g. tool_pull(\"{name}\", \"<tag>\")"
+                ),
+                None,
+            )
+        })?
+        .into_string()
+        .map_err(|e| {
+            BioLangError::runtime(
+                ErrorKind::IOError,
+                format!("tool(): failed to read BioContainers response: {e}"),
+                None,
+            )
+        })?;
+    let body: serde_json::Value = serde_json::from_str(&text).map_err(|e| {
+        BioLangError::runtime(
+            ErrorKind::IOError,
+            format!("tool(): failed to parse BioContainers response: {e}"),
+            None,
+        )
+    })?;
+    image_from_detail(&body, name)
+}
+
+/// The image for the newest tag in a Quay repository detail response.
+fn image_from_detail(body: &serde_json::Value, name: &str) -> Result<String> {
+    match bl_apis::biocontainers::latest_tag(body) {
+        Some(tag) => Ok(format!("quay.io/{BIOCONTAINERS_NAMESPACE}/{name}:{tag}")),
+        None => Err(BioLangError::runtime(
+            ErrorKind::IOError,
+            format!(
+                "tool(): BioContainers lists no image tags for '{name}'; check the name with tool_search(\"{name}\")"
+            ),
+            None,
+        )),
     }
 }
 
@@ -464,7 +464,8 @@ fn quay_to_tool_json(repo: &serde_json::Value) -> serde_json::Value {
         "organization": BIOCONTAINERS_NAMESPACE,
         "url": format!("https://quay.io/repository/{BIOCONTAINERS_NAMESPACE}/{name}"),
         "pulls": repo.get("popularity").and_then(serde_json::Value::as_f64).unwrap_or(0.0).round(),
-        "versions": [],
+        // Quay's listings carry no tags; the count is unknown, not zero.
+        "versions": null,
     })
 }
 
@@ -498,13 +499,12 @@ fn tool_json_to_record(tool: &serde_json::Value) -> Value {
         .unwrap_or(0);
     rec.insert("pulls".to_string(), Value::Int(pulls));
 
-    // version count
+    // Version count, nil where the listing does not say (tool_info has them).
     let versions_count = tool
         .get("versions")
         .and_then(serde_json::Value::as_array)
-        .map(|v| v.len())
-        .unwrap_or(0);
-    rec.insert("versions".to_string(), Value::Int(versions_count as i64));
+        .map_or(Value::Nil, |v| Value::Int(v.len() as i64));
+    rec.insert("versions".to_string(), versions_count);
 
     Value::Record((rec).into())
 }
@@ -515,33 +515,64 @@ fn builtin_tool_search(args: Vec<Value>) -> Result<Value> {
     // Parse optional opts Record
     let mut limit = 10;
     let mut offset = 0;
-    let mut sort_field = String::new();
-    let mut sort_order = String::new();
-    let mut all_fields = false;
-    let mut extra_params: Vec<(String, String)> = Vec::new();
+    let mut sort_field: Option<String> = None;
+    let mut descending: Option<bool> = None;
 
     if args.len() > 1 {
         match &args[1] {
             Value::Record(m) | Value::Map(m) => {
+                // Options from the old TRS API, which Quay cannot honour.
+                // They were read and then thrown away; say so instead.
+                for key in [
+                    "all_fields",
+                    "toolclass",
+                    "organization",
+                    "registry",
+                    "author",
+                ] {
+                    if m.contains_key(key) {
+                        return Err(BioLangError::runtime(
+                            ErrorKind::TypeError,
+                            format!(
+                                "tool_search(): option '{key}' is not supported by the Quay registry BioContainers uses; the options are limit, offset, sort and order"
+                            ),
+                            None,
+                        ));
+                    }
+                }
                 if let Some(Value::Int(n)) = m.get("limit") {
-                    limit = *n;
+                    limit = (*n).max(0);
                 }
                 if let Some(Value::Int(n)) = m.get("offset") {
-                    offset = *n;
+                    offset = (*n).max(0);
                 }
-                if let Some(Value::Str(s)) = m.get("sort") {
-                    sort_field = s.clone();
+                match m.get("sort") {
+                    None | Some(Value::Nil) => {}
+                    Some(Value::Str(s))
+                        if matches!(s.as_str(), "name" | "pulls" | "popularity") =>
+                    {
+                        sort_field = Some(s.clone());
+                    }
+                    Some(other) => {
+                        return Err(BioLangError::type_error(
+                            format!(
+                                "tool_search(): sort must be \"name\" or \"pulls\", got {other}"
+                            ),
+                            None,
+                        ))
+                    }
                 }
-                if let Some(Value::Str(s)) = m.get("order") {
-                    sort_order = s.clone();
-                }
-                if let Some(Value::Bool(true)) = m.get("all_fields") {
-                    all_fields = true;
-                }
-                // Pass-through filters
-                for key in &["toolclass", "organization", "registry", "author"] {
-                    if let Some(Value::Str(s)) = m.get(*key) {
-                        extra_params.push((key.to_string(), s.clone()));
+                match m.get("order") {
+                    None | Some(Value::Nil) => {}
+                    Some(Value::Str(s)) if s == "asc" => descending = Some(false),
+                    Some(Value::Str(s)) if s == "desc" => descending = Some(true),
+                    Some(other) => {
+                        return Err(BioLangError::type_error(
+                            format!(
+                                "tool_search(): order must be \"asc\" or \"desc\", got {other}"
+                            ),
+                            None,
+                        ))
                     }
                 }
             }
@@ -557,18 +588,24 @@ fn builtin_tool_search(args: Vec<Value>) -> Result<Value> {
         }
     }
 
+    if descending.is_some() && sort_field.is_none() {
+        return Err(BioLangError::type_error(
+            "tool_search(): order needs sort (\"name\" or \"pulls\"); without it results keep Quay's relevance order",
+            None,
+        ));
+    }
+
     // Quay's search endpoint takes a single query and returns relevance-ranked
-    // repositories. It has no sort, offset or field-selection parameters, so
-    // those options are applied here instead of being sent upstream; silently
-    // dropping them would make the option look supported when it is not.
-    let _ = (all_fields, &sort_field, &sort_order, &extra_params);
+    // repositories, with no sort or offset parameters, so those are applied
+    // here.
     let url = format!(
         "{QUAY_API}/find/repositories?query={}/{}",
         BIOCONTAINERS_NAMESPACE,
         urlencoded(query)
     );
 
-    let tools = fetch_biocontainers_tools("tool_search", &url)?;
+    let mut tools = fetch_biocontainers_tools("tool_search", &url)?;
+    sort_tools(&mut tools, sort_field.as_deref(), descending);
     let results: Vec<Value> = tools
         .iter()
         .skip(offset as usize)
@@ -576,6 +613,39 @@ fn builtin_tool_search(args: Vec<Value>) -> Result<Value> {
         .map(tool_json_to_record)
         .collect();
     Ok(Value::List((results).into()))
+}
+
+/// Order search results by `field` ("name", or "pulls"/"popularity"). Names
+/// go A to Z and pulls high to low unless `descending` says otherwise; with no
+/// field, Quay's relevance order is kept.
+fn sort_tools(tools: &mut [serde_json::Value], field: Option<&str>, descending: Option<bool>) {
+    let Some(field) = field else {
+        return;
+    };
+    let by_name = field == "name";
+    tools.sort_by(|a, b| {
+        if by_name {
+            let name = |t: &serde_json::Value| {
+                t.get("name")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or_default()
+                    .to_lowercase()
+            };
+            name(a).cmp(&name(b))
+        } else {
+            let pulls = |t: &serde_json::Value| {
+                t.get("pulls")
+                    .and_then(serde_json::Value::as_f64)
+                    .unwrap_or(0.0)
+            };
+            pulls(a)
+                .partial_cmp(&pulls(b))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        }
+    });
+    if descending.unwrap_or(!by_name) {
+        tools.reverse();
+    }
 }
 
 // ── tool_popular ─────────────────────────────────────────────────
@@ -629,6 +699,16 @@ fn builtin_tool_popular(args: Vec<Value>) -> Result<Value> {
 /// listing endpoint. That is one extra request per call, which is why it is
 /// only done for `tool_info` and not for search results.
 fn quay_detail_to_tool_json(raw: &serde_json::Value, name: &str) -> serde_json::Value {
+    let mut tool = quay_detail_to_tool_json_without_popularity(raw, name);
+    tool["pulls"] = serde_json::json!(quay_popularity(name).unwrap_or(0.0));
+    tool
+}
+
+/// `quay_detail_to_tool_json` without the second request for popularity.
+fn quay_detail_to_tool_json_without_popularity(
+    raw: &serde_json::Value,
+    name: &str,
+) -> serde_json::Value {
     // The record builder below reads each version as an object with a name and
     // an image list, which is the shape TRS returned. Quay gives a tags object
     // keyed by version, so rebuild that shape here.
@@ -637,8 +717,9 @@ fn quay_detail_to_tool_json(raw: &serde_json::Value, name: &str) -> serde_json::
         .and_then(serde_json::Value::as_object)
         .map(|tags| tags.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
         .unwrap_or_default();
-    // Quay returns tags unordered; sort so repeated calls agree.
-    tags.sort_by(|a, b| a.0.cmp(&b.0));
+    // Quay returns tags unordered; sort so repeated calls agree, oldest
+    // release first by version number (as text, 1.21 came before 1.9).
+    tags.sort_by(|a, b| bl_apis::biocontainers::compare_tags(&a.0, &b.0));
 
     let versions: Vec<serde_json::Value> = tags
         .into_iter()
@@ -662,7 +743,7 @@ fn quay_detail_to_tool_json(raw: &serde_json::Value, name: &str) -> serde_json::
         "organization": BIOCONTAINERS_NAMESPACE,
         "url": format!("https://quay.io/repository/{BIOCONTAINERS_NAMESPACE}/{name}"),
         "tool_url": format!("https://{BIOCONTAINERS_NAMESPACE}.pro/tools/{name}"),
-        "pulls": quay_popularity(name).unwrap_or(0.0),
+        "pulls": 0.0,
         "versions": versions,
     })
 }
@@ -1164,5 +1245,96 @@ mod tests {
             Value::Int(42),
         ];
         assert!(parse_opts(&args).is_err());
+    }
+
+    // A recorded Quay response (crates/bl-apis/tests/fixtures), not a live call.
+    fn seqtk_detail() -> serde_json::Value {
+        serde_json::from_str(include_str!(
+            "../../bl-apis/tests/fixtures/quay_seqtk_detail.json"
+        ))
+        .unwrap()
+    }
+
+    #[test]
+    fn tool_resolves_the_newest_tag_quay_lists() {
+        assert_eq!(
+            image_from_detail(&seqtk_detail(), "seqtk").unwrap(),
+            "quay.io/biocontainers/seqtk:1.5--h577a1d6_1"
+        );
+        let none = image_from_detail(&serde_json::json!({"name": "nope"}), "nope").unwrap_err();
+        assert!(none.to_string().contains("no image tags"), "{none}");
+    }
+
+    #[test]
+    fn tool_info_lists_versions_in_version_order() {
+        let tool = quay_detail_to_tool_json_without_popularity(&seqtk_detail(), "seqtk");
+        let names: Vec<&str> = tool["versions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(names.first(), Some(&"r82--1"));
+        assert_eq!(names.last(), Some(&"1.5--h577a1d6_1"));
+        let at = |tag: &str| names.iter().position(|n| *n == tag).unwrap();
+        assert!(at("1.4--h577a1d6_3") < at("1.5--h577a1d6_0"));
+    }
+
+    #[test]
+    fn search_results_have_an_unknown_version_count_not_zero() {
+        let repo = serde_json::json!({"namespace": "biocontainers", "name": "samtools", "popularity": 12.4});
+        let Value::Record(rec) = tool_json_to_record(&quay_to_tool_json(&repo)) else {
+            panic!("expected a record");
+        };
+        assert_eq!(rec.get("versions"), Some(&Value::Nil));
+        assert_eq!(rec.get("pulls"), Some(&Value::Int(12)));
+    }
+
+    #[test]
+    fn search_sorts_by_name_or_pulls() {
+        let tool = |name: &str, pulls: f64| serde_json::json!({"name": name, "pulls": pulls});
+        let names = |tools: &[serde_json::Value]| {
+            tools
+                .iter()
+                .map(|t| t["name"].as_str().unwrap().to_string())
+                .collect::<Vec<_>>()
+        };
+        let mut tools = vec![tool("bwa", 5.0), tool("Samtools", 9.0), tool("abyss", 1.0)];
+        sort_tools(&mut tools, Some("name"), None);
+        assert_eq!(names(&tools), ["abyss", "bwa", "Samtools"]);
+        sort_tools(&mut tools, Some("pulls"), None);
+        assert_eq!(names(&tools), ["Samtools", "bwa", "abyss"]);
+        sort_tools(&mut tools, Some("pulls"), Some(false));
+        assert_eq!(names(&tools), ["abyss", "bwa", "Samtools"]);
+        sort_tools(&mut tools, Some("name"), Some(true));
+        assert_eq!(names(&tools), ["Samtools", "bwa", "abyss"]);
+    }
+
+    #[test]
+    fn search_options_quay_cannot_honour_are_errors() {
+        for key in [
+            "all_fields",
+            "toolclass",
+            "organization",
+            "registry",
+            "author",
+        ] {
+            let mut opts = RecordMap::new();
+            opts.insert(key.to_string(), Value::Str("x".into()));
+            let error = call_container_builtin(
+                "tool_search",
+                vec![Value::Str("sam".into()), Value::Record(opts.into())],
+            )
+            .unwrap_err();
+            assert!(error.to_string().contains(key), "{error}");
+        }
+        let mut opts = RecordMap::new();
+        opts.insert("order".to_string(), Value::Str("desc".into()));
+        let error = call_container_builtin(
+            "tool_search",
+            vec![Value::Str("sam".into()), Value::Record(opts.into())],
+        )
+        .unwrap_err();
+        assert!(error.to_string().contains("order needs sort"), "{error}");
     }
 }

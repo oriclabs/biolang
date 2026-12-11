@@ -2334,37 +2334,20 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                 None,
             )),
         },
-        "concat" => match (&args[0], &args[1]) {
-            (Value::List(a), Value::List(b)) => {
-                let mut result: Vec<Value> = a.as_ref().clone();
-                result.extend(b.iter().cloned());
-                Ok(Value::List(result.into()))
+        "concat" => {
+            if matches!(args[0], Value::Table(_)) {
+                // table_ops concat takes any number of tables.
+                return crate::table_ops::call_table_builtin("concat", args);
             }
-            (Value::Str(a), Value::Str(b)) => Ok(Value::Str(format!("{a}{b}"))),
-            (Value::Table(_), Value::Table(_)) => {
-                // Delegate to table_ops concat which supports variadic
-                crate::table_ops::call_table_builtin("concat", args)
+            // Any number of parts, joined left to right: concat([1],[2],[3])
+            // dropped everything after the second.
+            let mut parts = args.into_iter();
+            let mut joined = parts.next().unwrap_or(Value::Nil);
+            for part in parts {
+                joined = concat_two(joined, part)?;
             }
-            // Building a longer sequence from parts is the obvious reading of
-            // concat() on two sequences, and what the tutorials assume. Joining
-            // different alphabets is a mistake rather than a coercion, so the
-            // mixed cases fall through to the error below.
-            (Value::DNA(a), Value::DNA(b)) => Ok(Value::DNA(bl_core::value::BioSequence {
-                data: format!("{}{}", a.data, b.data),
-            })),
-            (Value::RNA(a), Value::RNA(b)) => Ok(Value::RNA(bl_core::value::BioSequence {
-                data: format!("{}{}", a.data, b.data),
-            })),
-            (Value::Protein(a), Value::Protein(b)) => {
-                Ok(Value::Protein(bl_core::value::BioSequence {
-                    data: format!("{}{}", a.data, b.data),
-                }))
-            }
-            _ => Err(BioLangError::type_error(
-                "concat() requires two Lists, Strs, Tables, or two sequences of the same kind",
-                None,
-            )),
-        },
+            Ok(joined)
+        }
         // ── Map/Record operations ────────────────────────────────
         "merge" => match (&args[0], &args[1]) {
             (Value::Map(a), Value::Map(b)) | (Value::Record(a), Value::Record(b)) => {
@@ -2542,11 +2525,13 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             Ok(Value::List((results).into()))
         }
         // ── Decorator builtins ───────────────────────────────────
-        "memoize" | "time_it" | "once" => {
-            // These are handled as decorators in the interpreter.
-            // When called directly as functions, just return the input function.
-            Ok(args.into_iter().next().unwrap_or(Value::Nil))
-        }
+        // The interpreter wraps the function (see `wrap_function`); a caller
+        // with no interpreter, such as compiled code, cannot, and handing the
+        // function back unchanged would look as if it had worked.
+        "memoize" | "time_it" | "once" => Err(BioLangError::type_error(
+            format!("{name}() wraps a function and needs the interpreter; use it outside @compile functions"),
+            None,
+        )),
         // ── Genomic range queries (F13) ──────────────────────────
         "interval_tree" => builtin_interval_tree(&args),
         "query_overlaps" => builtin_query_overlaps(&args),
@@ -2636,27 +2621,33 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         "gen_int" => {
             let (min, max) = match args.len() {
                 1 => (0, require_int(&args[0], "gen_int")?),
-                2 => (
+                _ => (
                     require_int(&args[0], "gen_int")?,
                     require_int(&args[1], "gen_int")?,
                 ),
-                3 => {
-                    let seed = require_int(&args[2], "gen_int")?;
-                    let min = require_int(&args[0], "gen_int")?;
-                    let max = require_int(&args[1], "gen_int")?;
-                    // Simple LCG PRNG
-                    let val = ((seed
-                        .wrapping_mul(6364136223846793005)
-                        .wrapping_add(1442695040888963407))
-                        % (max - min + 1).max(1))
-                        + min;
-                    return Ok(Value::Int(val.abs()));
-                }
-                _ => unreachable!(),
             };
-            let width = max.saturating_sub(min).saturating_add(1).max(1) as u64;
-            let result = min + (crate::stats::xorshift_next_u64() % width) as i64;
-            Ok(Value::Int(result))
+            if max < min {
+                return Err(BioLangError::runtime(
+                    ErrorKind::TypeError,
+                    format!("gen_int(min, max, seed?) needs min <= max, got {min} and {max}"),
+                    None,
+                ));
+            }
+            let width = (max as i128 - min as i128 + 1) as u128;
+            let draw = match args.get(2) {
+                // A seed gives the same number every time: the seed mixed
+                // with SplitMix64. It used to wrap negative and land outside
+                // [min, max], e.g. gen_int(3, 5, 42) gave 1.
+                Some(seed) => {
+                    let mut z = (require_int(seed, "gen_int")? as u64)
+                        .wrapping_add(0x9E37_79B9_7F4A_7C15);
+                    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+                    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+                    z ^ (z >> 31)
+                }
+                None => crate::stats::xorshift_next_u64(),
+            };
+            Ok(Value::Int((min as i128 + (draw as u128 % width) as i128) as i64))
         }
         "gen_float" => {
             let val = (crate::stats::xorshift_next_u64() >> 11) as f64 / (1u64 << 53) as f64;
@@ -2669,10 +2660,11 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                 require_int(&args[0], "gen_str")? as usize
             };
             let chars = "abcdefghijklmnopqrstuvwxyz";
-            let seed = crate::stats::xorshift_next_u64() as usize;
+            // A draw for every letter: one draw stepped by a constant made
+            // every letter after the first follow from it.
             let s: String = (0..len)
-                .map(|i| {
-                    let idx = (seed.wrapping_add(i.wrapping_mul(7919))) % chars.len();
+                .map(|_| {
+                    let idx = (crate::stats::xorshift_next_u64() % chars.len() as u64) as usize;
                     chars.as_bytes()[idx] as char
                 })
                 .collect();
@@ -5852,16 +5844,107 @@ fn builtin_stream_skip(args: Vec<Value>) -> Result<Value> {
 }
 
 fn builtin_memory_usage() -> Result<Value> {
-    // Approximate: report process-level info where available
+    // The process's resident memory now and at its peak, as the operating
+    // system counts it (the working set on Windows). The old record had a
+    // `heap_bytes` that was always 0. Nil where there is no process to ask,
+    // as in the browser.
+    let (rss, peak) = process_memory();
     let mut rec = RecordMap::new();
-    // We can't easily get heap size in pure Rust without allocator hooks
-    // Report what we can: placeholder for system-level info
-    rec.insert("heap_bytes".to_string(), Value::Int(0));
-    rec.insert(
-        "note".to_string(),
-        Value::Str("approximate — use OS tools for precise measurement".to_string()),
-    );
+    let as_value = |bytes: Option<u64>| bytes.map_or(Value::Nil, |b| Value::Int(b as i64));
+    rec.insert("rss_bytes".to_string(), as_value(rss));
+    rec.insert("peak_rss_bytes".to_string(), as_value(peak));
     Ok(Value::Record((rec).into()))
+}
+
+/// Resident set size and its peak, in bytes, from the operating system.
+#[cfg(target_os = "linux")]
+fn process_memory() -> (Option<u64>, Option<u64>) {
+    // /proc/self/status gives both in kB: VmRSS now, VmHWM the high-water mark.
+    let Ok(status) = std::fs::read_to_string("/proc/self/status") else {
+        return (None, None);
+    };
+    let field = |key: &str| {
+        status.lines().find_map(|line| {
+            let rest = line.strip_prefix(key)?.trim().strip_suffix("kB")?;
+            rest.trim().parse::<u64>().ok().map(|kb| kb * 1024)
+        })
+    };
+    (field("VmRSS:"), field("VmHWM:"))
+}
+
+#[cfg(windows)]
+fn process_memory() -> (Option<u64>, Option<u64>) {
+    #[repr(C)]
+    #[allow(non_snake_case)]
+    struct ProcessMemoryCounters {
+        cb: u32,
+        PageFaultCount: u32,
+        PeakWorkingSetSize: usize,
+        WorkingSetSize: usize,
+        QuotaPeakPagedPoolUsage: usize,
+        QuotaPagedPoolUsage: usize,
+        QuotaPeakNonPagedPoolUsage: usize,
+        QuotaNonPagedPoolUsage: usize,
+        PagefileUsage: usize,
+        PeakPagefileUsage: usize,
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetCurrentProcess() -> *mut std::ffi::c_void;
+        fn K32GetProcessMemoryInfo(
+            process: *mut std::ffi::c_void,
+            counters: *mut ProcessMemoryCounters,
+            size: u32,
+        ) -> i32;
+    }
+    let size = std::mem::size_of::<ProcessMemoryCounters>() as u32;
+    // SAFETY: the counters are a plain C struct of the size passed, and the
+    // pseudo-handle from GetCurrentProcess needs no closing.
+    unsafe {
+        let mut counters: ProcessMemoryCounters = std::mem::zeroed();
+        counters.cb = size;
+        if K32GetProcessMemoryInfo(GetCurrentProcess(), &mut counters, size) == 0 {
+            return (None, None);
+        }
+        (
+            Some(counters.WorkingSetSize as u64),
+            Some(counters.PeakWorkingSetSize as u64),
+        )
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn process_memory() -> (Option<u64>, Option<u64>) {
+    // mach_task_basic_info (MACH_TASK_BASIC_INFO = 20), packed to 4 bytes.
+    #[repr(C, packed(4))]
+    struct MachTaskBasicInfo {
+        virtual_size: u64,
+        resident_size: u64,
+        resident_size_max: u64,
+        user_time: [i32; 2],
+        system_time: [i32; 2],
+        policy: i32,
+        suspend_count: i32,
+    }
+    extern "C" {
+        static mach_task_self_: u32;
+        fn task_info(task: u32, flavor: i32, info: *mut MachTaskBasicInfo, count: *mut u32) -> i32;
+    }
+    let mut count = (std::mem::size_of::<MachTaskBasicInfo>() / 4) as u32;
+    // SAFETY: task_info writes at most `count` 32-bit words into the struct.
+    unsafe {
+        let mut info: MachTaskBasicInfo = std::mem::zeroed();
+        if task_info(mach_task_self_, 20, &mut info, &mut count) != 0 {
+            return (None, None);
+        }
+        let (now, peak) = (info.resident_size, info.resident_size_max);
+        (Some(now), Some(peak))
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+fn process_memory() -> (Option<u64>, Option<u64>) {
+    (None, None)
 }
 
 // ── GAP 6: Typed table columns ──────────────────────────────────
@@ -6117,25 +6200,46 @@ fn builtin_table_cast(args: Vec<Value>) -> Result<Value> {
 
 // ── GAP 7: Pipe fusion (explicit builtin) ───────────────────────
 
-fn builtin_pipe_fuse(args: Vec<Value>) -> Result<Value> {
-    // pipe_fuse(list, op1, op2, ...)
-    // Each op is a NativeFunction (map/filter) — apply in single pass
-    let items = match &args[0] {
-        Value::List(l) => l.clone(),
-        other => {
-            return Err(BioLangError::type_error(
-                format!(
-                    "pipe_fuse() first arg must be List, got {}",
-                    other.type_of()
-                ),
-                None,
-            ))
+/// `concat` of two values of the same kind.
+fn concat_two(left: Value, right: Value) -> Result<Value> {
+    match (&left, &right) {
+        (Value::List(a), Value::List(b)) => {
+            let mut result: Vec<Value> = a.as_ref().clone();
+            result.extend(b.iter().cloned());
+            Ok(Value::List(result.into()))
         }
-    };
+        (Value::Str(a), Value::Str(b)) => Ok(Value::Str(format!("{a}{b}"))),
+        // Building a longer sequence from parts is the obvious reading of
+        // concat() on two sequences, and what the tutorials assume. Joining
+        // different alphabets is a mistake rather than a coercion, so the
+        // mixed cases fall through to the error below.
+        (Value::DNA(a), Value::DNA(b)) => Ok(Value::DNA(bl_core::value::BioSequence {
+            data: format!("{}{}", a.data, b.data),
+        })),
+        (Value::RNA(a), Value::RNA(b)) => Ok(Value::RNA(bl_core::value::BioSequence {
+            data: format!("{}{}", a.data, b.data),
+        })),
+        (Value::Protein(a), Value::Protein(b)) => Ok(Value::Protein(bl_core::value::BioSequence {
+            data: format!("{}{}", a.data, b.data),
+        })),
+        _ => Err(BioLangError::type_error(
+            format!(
+                "concat() joins Lists, Strs, Tables, or sequences of one kind, got {} and {}",
+                left.type_of(),
+                right.type_of()
+            ),
+            None,
+        )),
+    }
+}
 
-    // For now, pipe_fuse just returns the list (actual fusion done in interpreter for pipe chains)
-    // This serves as documentation and optimization hint
-    Ok(Value::List(items))
+fn builtin_pipe_fuse(_args: Vec<Value>) -> Result<Value> {
+    // The interpreter runs the steps (see `call_hof_with_values`); this is
+    // reached only without one.
+    Err(BioLangError::type_error(
+        "pipe_fuse() calls functions and needs the interpreter; use it outside @compile functions",
+        None,
+    ))
 }
 
 // ── GAP 8: Data provenance builtins ─────────────────────────────

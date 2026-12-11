@@ -1,4 +1,4 @@
-use bl_core::error::{BioLangError, Result};
+use bl_core::error::{BioLangError, ErrorKind, Result};
 use bl_core::matrix::Matrix;
 use bl_core::sparse_matrix::SparseMatrix;
 use bl_core::value::{Arity, Value};
@@ -52,6 +52,15 @@ pub fn call_sparse_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
 }
 
 fn builtin_sparse_matrix(args: Vec<Value>) -> Result<Value> {
+    // There is a one-argument form and a three-argument one; two arguments
+    // used to drop the second without a word.
+    if args.len() == 2 {
+        return Err(BioLangError::runtime(
+            ErrorKind::ArityError,
+            "sparse_matrix() takes one argument (rows) or three (nrow, ncol, entries), not two",
+            None,
+        ));
+    }
     // 3-arg form: sparse_matrix(nrow, ncol, entries) where entries is List[Record{row, col, val}]
     if args.len() == 3 {
         let nrow = match &args[0] {
@@ -347,6 +356,17 @@ fn builtin_sparse_get(args: Vec<Value>) -> Result<Value> {
             ))
         }
     };
+    // Out of range is an error, not a zero that looks like a real entry.
+    if i >= sm.nrow || j >= sm.ncol {
+        return Err(BioLangError::runtime(
+            ErrorKind::IndexOutOfBounds,
+            format!(
+                "sparse_get() index [{}, {}] is outside a {}x{} matrix",
+                args[1], args[2], sm.nrow, sm.ncol
+            ),
+            None,
+        ));
+    }
     Ok(Value::Float(sm.get(i, j)))
 }
 

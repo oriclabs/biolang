@@ -287,7 +287,7 @@ fn builtin_remove_edge(args: Vec<Value>) -> Result<Value> {
                 return true;
             }
             if let Some((f, t)) = edge_endpoints(e) {
-                if f == from && t == to {
+                if joins(&f, &t, from, to, directed) {
                     removed = true;
                     return false;
                 }
@@ -296,6 +296,14 @@ fn builtin_remove_edge(args: Vec<Value>) -> Result<Value> {
         })
         .collect();
     Ok(make_graph(nodes, edges, directed))
+}
+
+/// Whether the edge f→t is the edge from→to; in an undirected graph, either
+/// way round. has_edge and remove_edge read the edge only as it was added,
+/// so in an undirected graph has_edge(g, "b", "a") was false after
+/// add_edge(g, "a", "b").
+fn joins(f: &str, t: &str, from: &str, to: &str, directed: bool) -> bool {
+    (f == from && t == to) || (!directed && f == to && t == from)
 }
 
 /// neighbors(g, node_id) → List[Str]
@@ -547,9 +555,10 @@ fn builtin_has_edge(args: Vec<Value>) -> Result<Value> {
         }
     };
     let edges = get_edges(g);
+    let directed = is_directed(g);
     let found = edges.iter().any(|e| {
         edge_endpoints(e)
-            .map(|(f, t)| f == from && t == to)
+            .map(|(f, t)| joins(&f, &t, from, to, directed))
             .unwrap_or(false)
     });
     Ok(Value::Bool(found))

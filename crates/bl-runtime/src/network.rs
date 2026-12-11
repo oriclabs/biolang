@@ -79,16 +79,31 @@ fn graph_from_table(t: &bl_core::value::Table, func: &str) -> Result<Graph> {
         } else {
             1.0
         };
-        g.entry(n1.clone()).or_default().push((n2.clone(), w));
-        g.entry(n2.clone()).or_default().push((n1.clone(), w));
+        add_undirected_edge(&mut g, n1, n2, w);
     }
     Ok(g)
+}
+
+/// Add the edge a-b to an undirected graph once: listing it again (as b-a,
+/// or in both nodes' neighbour lists of a Map) used to add a second copy,
+/// which doubled degrees and the path counts betweenness is built from.
+fn add_undirected_edge(g: &mut Graph, a: String, b: String, weight: f64) {
+    if g.get(&a)
+        .is_some_and(|nbrs| nbrs.iter().any(|(n, _)| *n == b))
+    {
+        return;
+    }
+    if a != b {
+        g.entry(b.clone()).or_default().push((a.clone(), weight));
+    }
+    g.entry(a).or_default().push((b, weight));
 }
 
 fn graph_from_value(val: &Value, func: &str) -> Result<Graph> {
     match val {
         Value::Table(t) => graph_from_table(t, func),
-        Value::Map(m) => {
+        // A record literal {A: ["B", "C"]} is the same adjacency list.
+        Value::Map(m) | Value::Record(m) => {
             // Map of node → List of neighbor strings
             let mut g: Graph = HashMap::new();
             for (node, neighbors) in m.iter() {
@@ -111,16 +126,16 @@ fn graph_from_value(val: &Value, func: &str) -> Result<Graph> {
                             ))
                         }
                     };
-                    g.entry(node.clone())
-                        .or_default()
-                        .push((nb_str.clone(), 1.0));
-                    g.entry(nb_str).or_default().push((node.clone(), 1.0));
+                    add_undirected_edge(&mut g, node.clone(), nb_str, 1.0);
                 }
             }
             Ok(g)
         }
         _ => Err(BioLangError::type_error(
-            format!("{func}() requires Table or Map"),
+            format!(
+                "{func}() requires an edge Table (node1, node2, weight?) or a Record of neighbour lists, got {}",
+                val.type_of()
+            ),
             None,
         )),
     }
@@ -206,6 +221,7 @@ fn builtin_degree_centrality(args: Vec<Value>) -> Result<Value> {
             _ => 0,
         };
         db.cmp(&da)
+            .then_with(|| a[0].to_string().cmp(&b[0].to_string()))
     });
     Ok(Value::Table(Table::new(
         vec![
@@ -267,9 +283,14 @@ fn builtin_betweenness_centrality(args: Vec<Value>) -> Result<Value> {
             }
         }
     }
-    // Normalise: divide by (n-1)(n-2) for directed, (n-1)(n-2)/2 for undirected
+    // Normalised as networkx's betweenness_centrality(G, normalized=True) for
+    // an undirected graph: the pair count is halved (each path was walked
+    // from both ends above) and divided by the (n-1)(n-2)/2 pairs not
+    // including the node, which together is dividing by (n-1)(n-2). On the
+    // path A-B-C-D, B and C score 2/3. Halving was missed, which doubled
+    // every score.
     let norm = if n > 2 {
-        ((n - 1) * (n - 2)) as f64 / 2.0
+        ((n - 1) * (n - 2)) as f64
     } else {
         1.0
     };
@@ -292,7 +313,9 @@ fn builtin_betweenness_centrality(args: Vec<Value>) -> Result<Value> {
             Value::Float(f) => *f,
             _ => 0.0,
         };
-        fb.partial_cmp(&fa).unwrap_or(std::cmp::Ordering::Equal)
+        fb.partial_cmp(&fa)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| a[0].to_string().cmp(&b[0].to_string()))
     });
     Ok(Value::Table(Table::new(
         vec!["node".to_string(), "betweenness".to_string()],

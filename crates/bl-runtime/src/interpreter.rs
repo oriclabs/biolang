@@ -720,6 +720,16 @@ impl Interpreter {
                         self.declared_call_markers = true;
                         continue;
                     }
+                    // `@once` runs the body on the first call and hands back
+                    // that result after; `@time_it` reports how long each call
+                    // took. Both were looked up as builtins that returned the
+                    // function unchanged, so neither did anything.
+                    if dec_name == "once" || dec_name == "time_it" {
+                        self.env
+                            .define(wrapper_marker(dec_name, name), wrapper_state(dec_name));
+                        self.declared_call_markers = true;
+                        continue;
+                    }
                     if dec_name == "vectorize" || dec_name == "vec" {
                         self.env
                             .define(format!("__vectorize_{name}"), Value::Bool(true));
@@ -3930,8 +3940,12 @@ impl Interpreter {
                     | "try_call" | "take_while" | "ode_solve" | "nls" | "par_map"
                     | "par_filter" | "prop_test" | "await_all" | "stream_batch" | "scatter_by"
                     | "bench" | "where" | "case_when" | "each" | "tap" | "inspect"
-                    | "group_apply" | "partition" | "sort_by" | "count_if" => {
+                    | "group_apply" | "partition" | "sort_by" | "count_if" | "pipe_fuse" => {
                         return self.call_hof_with_values(name, args, span);
+                    }
+                    "memoize" | "once" | "time_it" => {
+                        check_arity(name, arity, args.len(), span)?;
+                        return self.wrap_function(name, args, span);
                     }
                     // A key function rather than a column name.
                     "group_by"
@@ -5773,6 +5787,45 @@ impl Interpreter {
                 }
                 Ok(Value::Int(count))
             }
+            // `pipe_fuse(list, f, g, ...)`: each item through f, then g, in one
+            // pass, as `list |> map(f) |> map(g)` would give without the
+            // lists between. It used to return the list untouched.
+            "pipe_fuse" => {
+                let items = match args.first() {
+                    Some(Value::List(l)) => l.clone(),
+                    other => {
+                        return Err(BioLangError::type_error(
+                            format!(
+                                "pipe_fuse(list, f, ...) first arg must be List, got {}",
+                                other.map_or_else(
+                                    || "nothing".to_string(),
+                                    |value| value.type_of().to_string()
+                                )
+                            ),
+                            Some(span),
+                        ))
+                    }
+                };
+                let steps = &args[1..];
+                if let Some(step) = steps.iter().find(|step| !is_callable(step)) {
+                    return Err(BioLangError::type_error(
+                        format!(
+                            "pipe_fuse() steps must be functions, got {}",
+                            step.type_of()
+                        ),
+                        Some(span),
+                    ));
+                }
+                let mut out = Vec::with_capacity(items.len());
+                for item in items.iter().cloned() {
+                    let mut value = item;
+                    for step in steps {
+                        value = self.call_value(step, vec![value], span)?;
+                    }
+                    out.push(value);
+                }
+                Ok(Value::List(out.into()))
+            }
             _ => unreachable!(),
         }
     }
@@ -5898,6 +5951,31 @@ impl Interpreter {
         if self.env.has(&format!("__validate_{name}")) {
             self.validate_args(name, params, &args, span)?;
         }
+        // @once: the first call's result, kept for every later call.
+        let once_key = wrapper_marker("once", name);
+        if let Some(Value::Record(state)) = self.env.lookup(&once_key) {
+            if let Some(result) = state.get("result") {
+                return Ok(result.clone());
+            }
+            let result = self.call_function(params, body, closure_env, args, named, span)?;
+            if let Some(Value::Record(state)) = self.env.get_mut(&once_key) {
+                Arc::make_mut(state).insert("result".to_string(), result.clone());
+            }
+            return Ok(result);
+        }
+        // @time_it: how long the call took, on stderr.
+        if self.env.has(&wrapper_marker("time_it", name)) {
+            let started = wall_clock();
+            let result = self.call_function(params, body, closure_env, args, named, span);
+            if let Some(started) = started {
+                let shown = name.split(" [").next().unwrap_or(name);
+                eprintln!(
+                    "time_it: {shown} took {:.3} ms",
+                    started.elapsed().as_secs_f64() * 1000.0
+                );
+            }
+            return result;
+        }
         // @memoize decorator: check cache before calling
         let memo_key = format!("__memoize_{name}");
         if let Some(Value::Record(cache)) = self.env.lookup(&memo_key) {
@@ -5961,6 +6039,51 @@ impl Interpreter {
             }
         }
         Ok(result)
+    }
+
+    /// `memoize(f)`, `once(f)` and `time_it(f)` called as functions: a copy
+    /// of `f` under a name of its own, carrying the same marker the decorator
+    /// form records, so it caches, runs once or reports its time as
+    /// `@memoize`, `@once` and `@time_it` do. These used to hand `f` back
+    /// unchanged.
+    ///
+    /// The marker is kept in the global scope, so the copy keeps its state
+    /// wherever it is called from.
+    fn wrap_function(
+        &mut self,
+        kind: &str,
+        args: Vec<Value>,
+        span: bl_core::span::Span,
+    ) -> Result<Value> {
+        let Some(Value::Function(function)) = args.into_iter().next() else {
+            return Err(BioLangError::type_error(
+                format!("{kind}() needs a function written in BioLang (a fn or a |x| lambda)"),
+                Some(span),
+            ));
+        };
+        if function.is_generator {
+            return Err(BioLangError::type_error(
+                format!("{kind}() cannot wrap a generator function"),
+                Some(span),
+            ));
+        }
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let base = function
+            .name
+            .clone()
+            .unwrap_or_else(|| "lambda".to_string());
+        let name = format!("{base} [{kind} {id}]");
+        let marker = if kind == "memoize" {
+            format!("__memoize_{name}")
+        } else {
+            wrapper_marker(kind, &name)
+        };
+        self.env.define_global(marker, wrapper_state(kind));
+        self.declared_call_markers = true;
+        let mut wrapped = (*function).clone();
+        wrapped.name = Some(name);
+        Ok(Value::Function(Arc::new(wrapped)))
     }
 
     /// The enum value `function` builds, when it is the constructor of a
@@ -6878,6 +7001,42 @@ impl Default for Interpreter {
     }
 }
 
+/// Whether `value` can be called like a function.
+fn is_callable(value: &Value) -> bool {
+    matches!(
+        value,
+        Value::Function(_)
+            | Value::NativeFunction { .. }
+            | Value::PluginFunction(_)
+            | Value::CompiledClosure(_)
+    )
+}
+
+/// The marker `@once` or `@time_it` (`kind`) records beside the function
+/// `name`.
+fn wrapper_marker(kind: &str, name: &str) -> String {
+    format!("__{kind}_{name}")
+}
+
+/// What a wrapper marker starts as: an empty record, which `@memoize` fills
+/// with results and `@once` with its one result.
+fn wrapper_state(_kind: &str) -> Value {
+    Value::Record(RecordMap::new().into())
+}
+
+/// The time now, where there is a clock to read: the browser build has none
+/// that `Instant` can use.
+fn wall_clock() -> Option<std::time::Instant> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        None
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        Some(std::time::Instant::now())
+    }
+}
+
 /// A builtin knows what went wrong but not where it was called from.
 fn at_call(mut error: BioLangError, span: bl_core::span::Span) -> BioLangError {
     if error.span.is_none() {
@@ -6888,9 +7047,11 @@ fn at_call(mut error: BioLangError, span: bl_core::span::Span) -> BioLangError {
 
 /// The markers a call looks for beside a function's name (see
 /// `declared_call_markers`).
-const CALL_MARKER_PREFIXES: [&str; 5] = [
+const CALL_MARKER_PREFIXES: [&str; 7] = [
     "__validate_",
     "__memoize_",
+    "__once_",
+    "__time_it_",
     "__vectorize_",
     "__async_",
     "__named_returns_",
@@ -6898,7 +7059,7 @@ const CALL_MARKER_PREFIXES: [&str; 5] = [
 
 /// Every marker a declaration records beside the name it declares, as
 /// `{prefix}{name}`. `from ... import name` brings these along with the name.
-const NAME_MARKER_PREFIXES: [&str; 10] = [
+const NAME_MARKER_PREFIXES: [&str; 12] = [
     "__const_",
     "__struct_",
     "__struct_ctor_",
@@ -6906,6 +7067,8 @@ const NAME_MARKER_PREFIXES: [&str; 10] = [
     "__type_alias_",
     "__validate_",
     "__memoize_",
+    "__once_",
+    "__time_it_",
     "__vectorize_",
     "__async_",
     "__named_returns_",

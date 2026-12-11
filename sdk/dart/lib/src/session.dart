@@ -28,6 +28,8 @@ typedef _VersionC = Pointer<Utf8> Function();
 typedef _VersionD = Pointer<Utf8> Function();
 typedef _InterfaceC = Uint32 Function();
 typedef _InterfaceD = int Function();
+typedef _ReleaseC = Int32 Function(Uint64, Uint64);
+typedef _ReleaseD = int Function(int, int);
 
 /// The BioLang library: open it once, then open sessions from it.
 class BioLang {
@@ -44,7 +46,11 @@ class BioLang {
         _free = library.lookupFunction<_FreeC, _FreeD>('bl_string_free'),
         _version = library.lookupFunction<_VersionC, _VersionD>('bl_version'),
         _interfaceVersion = library
-            .lookupFunction<_InterfaceC, _InterfaceD>('bl_interface_version');
+            .lookupFunction<_InterfaceC, _InterfaceD>('bl_interface_version'),
+        // A library from before handles has none, and sends none out.
+        _release = library.providesSymbol('bl_handle_release')
+            ? library.lookupFunction<_ReleaseC, _ReleaseD>('bl_handle_release')
+            : null;
 
   BioLang._bundled()
       : path = null,
@@ -57,7 +63,8 @@ class BioLang {
         _set = bundled.blSet,
         _free = bundled.blStringFree,
         _version = bundled.blVersion,
-        _interfaceVersion = bundled.blInterfaceVersion;
+        _interfaceVersion = bundled.blInterfaceVersion,
+        _release = bundled.blHandleRelease;
 
   /// Opens the library the package's build hook built and bundled with the
   /// program or app, or, given a [path], the library at that path.
@@ -88,6 +95,7 @@ class BioLang {
   final _FreeD _free;
   final _VersionD _version;
   final _InterfaceD _interfaceVersion;
+  final _ReleaseD? _release;
 
   /// The engine's version.
   String get version => _version().toDartString();
@@ -209,6 +217,24 @@ class Session {
     final json =
         await Isolate.run(() => BioLang.open(path)._evalRaw(id, source));
     return _result(json);
+  }
+
+  /// Lets the session forget a value it sent out as an [Opaque], so its
+  /// memory can go before the session closes. Sending that Opaque back
+  /// afterwards, or releasing it again, throws a [BioLangException] of kind
+  /// `ArgumentError`.
+  void release(Opaque value) {
+    final id = _open;
+    final release = _bioLang._release;
+    if (release == null) {
+      throw BioLangException(
+          'ArgumentError', 'this BioLang library has no bl_handle_release');
+    }
+    final handle = value.handle;
+    if (handle == null || handle <= 0 || release(id, handle) != 0) {
+      throw BioLangException(
+          'ArgumentError', 'no value with handle $handle in this session');
+    }
   }
 
   /// Asks the running call to stop; it throws a [BioLangException] of kind

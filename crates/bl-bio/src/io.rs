@@ -1621,6 +1621,43 @@ pub fn read_sam(path: &str) -> Result<Value> {
     Ok(Value::Table(Table::new(columns, rows)))
 }
 
+/// The alignments in a SAM file that overlap `region` (1-based, both ends
+/// included). SAM text has no index, so this reads the file through.
+pub fn read_sam_region(path: &str, region: &str) -> Result<Value> {
+    check_not_bam(path, "read_sam")?;
+    let bounds = crate::region::Bounds::parse("read_sam", region)?;
+    let content = read_file_content(path, "sam")?;
+    let known: Vec<String> = content
+        .lines()
+        .take_while(|line| line.starts_with('@'))
+        .filter(|line| line.starts_with("@SQ"))
+        .filter_map(|line| {
+            line.split('\t')
+                .find_map(|field| field.strip_prefix("SN:"))
+                .map(str::to_string)
+        })
+        .collect();
+    if !known.is_empty() && !known.contains(&bounds.name) {
+        return Err(crate::region::unknown_name(
+            "read_sam",
+            &bounds.name,
+            &known,
+        ));
+    }
+    let rows: Vec<Vec<Value>> = content
+        .lines()
+        .filter_map(sam_line_read)
+        .filter(|read| {
+            read.pos > 0 && {
+                let span = crate::region::cigar_reference_length(&read.cigar).max(1);
+                bounds.overlap(&read.rname, read.pos, read.pos + span - 1) > 0
+            }
+        })
+        .map(|read| bl_core::value::aligned_read_row(&read))
+        .collect();
+    Ok(Value::Table(Table::new(bam_columns(), rows)))
+}
+
 /// Read SAM header lines, returning a List of Records.
 /// Each record: {tag: "HD"|"SQ"|"RG"|"PG"|..., fields: Record of key-value pairs}
 pub fn read_sam_header(path: &str) -> Result<Value> {
@@ -3206,41 +3243,33 @@ pub fn write_gff(records: &Value, path: &str) -> Result<Value> {
     let mut count = 0i64;
     for_each_item(records, "write_gff", |item| {
         if let Value::Record(map) = item {
-            let seqid = map
-                .get("seqid")
-                .or_else(|| map.get("chrom"))
-                .map(|v| format!("{v}"))
-                .unwrap_or(".".into());
-            let source = map
-                .get("source")
-                .map(|v| format!("{v}"))
-                .unwrap_or(".".into());
-            let feature = map
-                .get("type")
-                .or_else(|| map.get("feature"))
-                .map(|v| format!("{v}"))
-                .unwrap_or(".".into());
-            let start = map
-                .get("start")
-                .map(|v| format!("{v}"))
-                .unwrap_or("0".into());
-            let end = map.get("end").map(|v| format!("{v}")).unwrap_or("0".into());
-            let score = map
-                .get("score")
-                .map(|v| format!("{v}"))
-                .unwrap_or(".".into());
-            let strand = map
-                .get("strand")
-                .map(|v| format!("{v}"))
-                .unwrap_or(".".into());
-            let phase = map
-                .get("phase")
-                .map(|v| format!("{v}"))
-                .unwrap_or(".".into());
-            let attrs = map
-                .get("attributes")
-                .map(|v| format!("{v}"))
-                .unwrap_or(".".into());
+            // A missing value is "." in GFF; nil used to be written as "nil".
+            let column = |keys: &[&str], absent: &str| -> String {
+                match keys.iter().find_map(|key| map.get(*key)) {
+                    None | Some(Value::Nil) => absent.to_string(),
+                    Some(Value::Record(attrs)) | Some(Value::Map(attrs)) => {
+                        if attrs.is_empty() {
+                            ".".to_string()
+                        } else {
+                            attrs
+                                .iter()
+                                .map(|(k, v)| format!("{k}={v}"))
+                                .collect::<Vec<_>>()
+                                .join(";")
+                        }
+                    }
+                    Some(v) => format!("{v}"),
+                }
+            };
+            let seqid = column(&["seqid", "chrom"], ".");
+            let source = column(&["source"], ".");
+            let feature = column(&["type", "feature"], ".");
+            let start = column(&["start"], "0");
+            let end = column(&["end"], "0");
+            let score = column(&["score"], ".");
+            let strand = column(&["strand"], ".");
+            let phase = column(&["phase", "frame"], ".");
+            let attrs = column(&["attributes"], ".");
             writeln!(
                 file,
                 "{seqid}\t{source}\t{feature}\t{start}\t{end}\t{score}\t{strand}\t{phase}\t{attrs}"

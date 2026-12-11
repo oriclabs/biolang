@@ -889,9 +889,9 @@ def complement(arg1: Any, /) -> Any:
     Registered BioLang builtin accepting 1 argument(s)."""
 
 def concat(a: Any, b: Any, /, *rest: Any) -> Any:
-    """concat(a, b) → List|Str
+    """concat(a, b, ...) → List|Str|Table|DNA
 
-    Two lists joined end to end, or two strings joined into one. Neither input changes."""
+    Lists joined end to end, or strings, tables or sequences of one kind, as many as are given. No input changes."""
 
 def config(arg1: Any = ..., /) -> Any:
     """config(arg1?)
@@ -1062,10 +1062,10 @@ def coverage(tree: Any, arg2: Any = ..., arg3: Any = ..., arg4: Any = ..., /) ->
 
     BioLang bio builtin."""
 
-def coverage_hist(arg1: Any, arg2: Any = ..., /) -> Any:
-    """coverage_hist(arg1, arg2?)
+def coverage_hist(bam_path: Any, bin_size: Any = ..., /) -> Any:
+    """coverage_hist(bam_path, bin_size?) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Reads, aligned bases and mean coverage from a BAM file, per sequence, or per bin of bin_size bases."""
 
 def coverage_track(data: Any, opts: Any = ..., /) -> Any:
     """coverage_track(data, opts?) → SVG/PlotSpec; preserves point or interval geometry and clips overlapping intervals
@@ -1266,10 +1266,10 @@ def density_plot(list: Any, opts: Any = ..., /) -> Any:
 
     BioLang plot builtin."""
 
-def depth(arg1: Any, arg2: Any = ..., /) -> Any:
-    """depth(arg1, arg2?)
+def depth(bam_path: Any, region: Any = ..., /) -> Any:
+    """depth(bam_path, region?) → Record{total_reads, mapped_reads, total_aligned_bases, genome_size, mean_depth}
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Read counts, aligned bases and mean depth from a BAM file, over the whole genome or over a region such as "chr1:1-1000" (1-based, both ends included)."""
 
 def dereplicate(arg1: Any, arg2: Any, /) -> Any:
     """dereplicate(arg1, arg2)
@@ -1513,7 +1513,7 @@ def each(list: Any, fn: Any, /) -> Any:
 
     Call a function on every element for its effect, such as printing or writing. Returns nil; use map to collect results."""
 
-def ecdf_data(list: Any, arg2: Any = ..., /) -> Any:
+def ecdf_data(list: Any, /) -> Any:
     """ecdf_data(list) -> tie-aware empirical CDF geometry Record
 
     BioLang plot builtin."""
@@ -1558,10 +1558,10 @@ def elixhauser_index(codes: Any, options: Any = ..., /) -> Any:
 
     Elixhauser comorbidities from ICD-10 codes (Quan 2005 coding, checked against R's comorbidity), scored with van Walraven weights ("vw", default) or "none" to count. Same inputs as charlson_index."""
 
-def email(arg1: Any, arg2: Any, arg3: Any, arg4: Any = ..., /) -> Any:
-    """email(arg1, arg2, arg3, arg4?)
+def email(to: Any, subject: Any, body: Any, opts: Any = ..., /) -> Any:
+    """email(to, subject, body, opts?) → Nil (opts: {cc: Str|List})
 
-    Registered BioLang builtin accepting 3 argument(s)."""
+    BioLang notify builtin."""
 
 def ends_with(str: Any, suffix: Any, /) -> Any:
     """ends_with(str, suffix) → Bool
@@ -1631,10 +1631,10 @@ def epi_week(date: Any, system: Any = ..., /) -> Any:
 
     Epidemiological year and week of a date, with the week's first day and a label such as 2025-W52. system is iso (default; Monday start, as WHO and ECDC count) or mmwr (CDC, Sunday start)."""
 
-def epigenetic_age(arg1: Any, arg2: Any, /) -> Any:
-    """epigenetic_age(arg1, arg2)
+def epigenetic_age(betas: Any, cpg_ids: Any, /) -> Any:
+    """epigenetic_age(betas, cpg_ids) → error (no clock ships with BioLang)
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Not available: BioLang ships no epigenetic clock's coefficients, and this raises an error rather than return an age from made-up weights."""
 
 def error(message: Any, /) -> Any:
     """error(message) → raises error
@@ -1864,10 +1864,10 @@ def flagstat(arg1: Any, /) -> Any:
 
     Registered BioLang builtin accepting 1 argument(s)."""
 
-def flank(arg1: Any, arg2: Any, arg3: Any = ..., /) -> Any:
-    """flank(arg1, arg2, arg3?)
+def flank(intervals: Any, size: Any, side: Any = ..., /) -> Any:
+    """flank(intervals, size, side?) → Record|List|Table
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    BioLang bio builtin."""
 
 def flat_map(arg1: Any, arg2: Any, /) -> Any:
     """flat_map(arg1, arg2)
@@ -1919,10 +1919,10 @@ def friedman_test(matrix: Any, /) -> Any:
 
     friedman_test(matrix): rank test for three or more repeated conditions. Rows are subjects, columns conditions."""
 
-def frip_score(arg1: Any, arg2: Any, arg3: Any, /) -> Any:
-    """frip_score(arg1, arg2, arg3)
+def frip_score(reads_in_peaks: Any, total_reads: Any, arg3: Any = ..., /) -> Any:
+    """frip_score(reads_in_peaks, total_reads) → Float
 
-    Registered BioLang builtin accepting 3 argument(s)."""
+    Fraction of reads in peaks: reads_in_peaks divided by total_reads."""
 
 def from_records(records: Any, /) -> Any:
     """from_records(records) → Table
@@ -1989,10 +1989,10 @@ def gb(n: Any, /) -> Any:
 
     BioLang bio builtin."""
 
-def gc_bias(arg1: Any, arg2: Any = ..., /) -> Any:
-    """gc_bias(arg1, arg2?)
+def gc_bias(seq: Any, window: Any = ..., /) -> Any:
+    """gc_bias(seq, window?) | gc_bias(bam_path) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    GC fraction in sliding windows along a sequence, or, given the path of a BAM, SAM or CRAM file, how many reads fall in each GC percentage."""
 
 def gc_content(seq: Any, arg2: Any = ..., /) -> Any:
     """gc_content(seq, {ambiguous}?) → Float
@@ -3397,12 +3397,12 @@ def median(list: Any, /) -> Any:
 def memoize(fn: Any, /) -> Any:
     """memoize(fn) → fn (cached results)
 
-    BioLang hof builtin."""
+    A copy of a function that remembers its result for each set of arguments and returns it instead of running again."""
 
 def memory_usage() -> Any:
-    """memory_usage() → Record{heap_bytes, ...}
+    """memory_usage() → Record{rss_bytes, peak_rss_bytes}
 
-    BioLang stream builtin."""
+    This process's resident memory now and at its peak, in bytes, as the operating system counts it (the working set on Windows); nil where there is no process to ask, as in the browser."""
 
 def merge(a: Any, b: Any, /) -> Any:
     """merge(a, b) → Map|Record
@@ -3504,8 +3504,8 @@ def motif_score(arg1: Any, /) -> Any:
 
     Registered BioLang builtin accepting 1 argument(s)."""
 
-def msa(sequences: Any, opts: Any = ..., /) -> Any:
-    """msa(sequences, opts?) → Record{sequences, names, n_seqs, length}
+def msa(sequences: Any, /) -> Any:
+    """msa(sequences) → Record{sequences, names, n_seqs, length}
 
     BioLang bio builtin."""
 
@@ -3702,7 +3702,7 @@ def norm(arg1: Any, /) -> Any:
 
     Registered BioLang builtin accepting 1 argument(s)."""
 
-def normal_qq_data(list: Any, arg2: Any = ..., /) -> Any:
+def normal_qq_data(list: Any, /) -> Any:
     """normal_qq_data(list) -> R-compatible normal Q-Q geometry Record
 
     BioLang plot builtin."""
@@ -3810,9 +3810,9 @@ def on_target(arg1: Any, arg2: Any, /) -> Any:
     Registered BioLang builtin accepting 2 argument(s)."""
 
 def once(fn: Any, /) -> Any:
-    """once(fn) → fn (execute only first call)
+    """once(fn) → fn (runs on the first call, then returns that result)
 
-    BioLang hof builtin."""
+    A copy of a function that runs on its first call and returns that first result on every later call."""
 
 def oncoprint(arg1: Any, arg2: Any = ..., /) -> Any:
     """oncoprint(arg1, arg2?)
@@ -4115,9 +4115,9 @@ def pi() -> Any:
     BioLang math builtin."""
 
 def pipe_fuse(list: Any, arg2: Any, /, *rest: Any) -> Any:
-    """pipe_fuse(list, ops...) → List (explicit fused pipeline)
+    """pipe_fuse(list, fns...) → List (each item through every fn in one pass)
 
-    BioLang hof builtin."""
+    Each item of a list through every function given, in turn, in one pass: the same as mapping with each, without the lists between."""
 
 def pipeline_steps(pipeline: Any, /) -> Any:
     """pipeline_steps(pipeline) → Table{step, name, plugin, params, depends_on}
@@ -4707,10 +4707,10 @@ def read_quality_dist(arg1: Any, /) -> Any:
 
     Registered BioLang builtin accepting 1 argument(s)."""
 
-def read_sam(arg1: Any, arg2: Any = ..., /) -> Any:
-    """read_sam(arg1, arg2?)
+def read_sam(path: Any, region: Any = ..., /) -> Any:
+    """read_sam(path, region?) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    BioLang bio builtin."""
 
 def read_sas(path: Any, /) -> Any:
     """read_sas(path) → Table
@@ -5044,10 +5044,10 @@ def sam_header(arg1: Any, /) -> Any:
 
     Registered BioLang builtin accepting 1 argument(s)."""
 
-def sample(list: Any, n: Any = ..., /) -> Any:
-    """sample(list, n) → List
+def sample(items: Any, n: Any = ..., /) -> Any:
+    """sample(items, n?) → List|Table (a list or table; random, 5 by default)
 
-    BioLang list builtin."""
+    A random draw without replacement: n items of a list or n rows of a table, five when n is not given (the whole list when it is shorter). set_seed makes it repeatable."""
 
 def sample_correlation(arg1: Any, /) -> Any:
     """sample_correlation(arg1)
@@ -5415,7 +5415,7 @@ def sparse_get(m: Any, i: Any, j: Any, /) -> Any:
     BioLang sparse builtin."""
 
 def sparse_matrix(arg1: Any, ncol: Any = ..., entries: Any = ..., /) -> Any:
-    """sparse_matrix(data | table | nrow, ncol, entries) → SparseMatrix
+    """sparse_matrix(rows | nrow, ncol, entries) → SparseMatrix
 
     BioLang sparse builtin."""
 
@@ -6158,9 +6158,9 @@ def tile_genome(arg1: Any, arg2: Any, arg3: Any = ..., /) -> Any:
     Registered BioLang builtin accepting 2 argument(s)."""
 
 def time_it(fn: Any, /) -> Any:
-    """time_it(fn) → fn (prints elapsed time)
+    """time_it(fn) → fn (prints each call's time to stderr)
 
-    BioLang hof builtin."""
+    A copy of a function that reports how long each call took, on stderr, and returns the result unchanged."""
 
 def timestamp() -> Any:
     """timestamp() → Int (Unix epoch seconds)
@@ -6268,7 +6268,7 @@ def tool_pull(name: Any, version: Any = ..., /) -> Any:
     BioLang container builtin."""
 
 def tool_search(query: Any, opts: Any = ..., /) -> Any:
-    """tool_search(query, opts?) → List[{name, pulls, versions, ...}]
+    """tool_search(query, opts?) → List[{name, pulls, versions, ...}] (opts: limit, offset, sort, order)
 
     BioLang container builtin."""
 
@@ -6558,10 +6558,10 @@ def upset_plot(arg1: Any, arg2: Any = ..., /) -> Any:
 
     Registered BioLang builtin accepting 1 argument(s)."""
 
-def vaf_to_ccf(arg1: Any, arg2: Any, arg3: Any = ..., arg4: Any = ..., /) -> Any:
-    """vaf_to_ccf(arg1, arg2, arg3?, arg4?)
+def vaf_to_ccf(vaf: Any, purity: Any, cn_total: Any = ..., multiplicity: Any = ..., /) -> Any:
+    """vaf_to_ccf(vaf, purity, cn_total?, multiplicity?) → Float
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    BioLang singlecell builtin."""
 
 def validate(path: Any, /) -> Any:
     """validate(path) → {valid, format, errors, lines_checked}
@@ -6746,7 +6746,7 @@ def wnn_graph(matrix_a: Any, matrix_b: Any, k: Any, /) -> Any:
     BioLang singlecell builtin."""
 
 def write_anndata(zarr_path: Any, object: Any, /) -> Any:
-    """write_anndata(zarr_path, object) → Nil (preserves CSR sparsity)
+    """write_anndata(zarr_path, object) → Str (matrix: Matrix, SparseMatrix or rows)
 
     BioLang singlecell builtin."""
 

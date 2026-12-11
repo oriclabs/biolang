@@ -882,12 +882,38 @@ pub(super) fn builtin_heatmap(args: Vec<Value>) -> Result<Value> {
     // Extract data into row-major matrix: row_data[row][col]
     let (mut col_labels, mut row_data, mut row_labels) = match &args[0] {
         Value::Table(table) => {
-            let cl = table.columns.clone();
+            // The first column of text (gene names, sample ids) labels the
+            // rows rather than being drawn as a column of missing values.
+            let label_col = (table.columns.len() > 1)
+                .then(|| {
+                    (0..table.columns.len()).find(|&c| {
+                        let mut any = false;
+                        table.rows.iter().all(|row| match row.get(c) {
+                            Some(Value::Str(s)) => {
+                                any = true;
+                                s.parse::<f64>().is_err()
+                            }
+                            None | Some(Value::Nil) => true,
+                            Some(_) => false,
+                        }) && any
+                    })
+                })
+                .flatten();
+            let cl = table
+                .columns
+                .iter()
+                .enumerate()
+                .filter(|(c, _)| Some(*c) != label_col)
+                .map(|(_, name)| name.clone())
+                .collect();
             let mut rd: Vec<Vec<f64>> = Vec::with_capacity(table.num_rows());
             let mut rl: Vec<String> = Vec::with_capacity(table.num_rows());
             for (ri, row) in table.rows.iter().enumerate() {
                 let mut rv = Vec::with_capacity(row.len());
-                for val in row {
+                for (c, val) in row.iter().enumerate() {
+                    if Some(c) == label_col {
+                        continue;
+                    }
                     rv.push(match val {
                         Value::Int(n) => *n as f64,
                         Value::Float(f) => *f,
@@ -896,7 +922,10 @@ pub(super) fn builtin_heatmap(args: Vec<Value>) -> Result<Value> {
                     });
                 }
                 rd.push(rv);
-                rl.push(format!("{}", ri + 1));
+                rl.push(match label_col.and_then(|c| row.get(c)) {
+                    Some(Value::Str(s)) => s.clone(),
+                    _ => format!("{}", ri + 1),
+                });
             }
             (cl, rd, rl)
         }

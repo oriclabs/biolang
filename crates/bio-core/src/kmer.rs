@@ -94,7 +94,7 @@ impl Kmer {
 
     /// Extract all k-mers from a sequence using a sliding window.
     pub fn extract_all(seq: &str, k: u8) -> Vec<Kmer> {
-        if k == 0 || k > 32 || (seq.len() as u8) < k {
+        if k == 0 || k > 32 || seq.len() < k as usize {
             return Vec::new();
         }
         let k_usize = k as usize;
@@ -206,5 +206,20 @@ impl Kmer {
 impl fmt::Display for Kmer {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "Kmer({})", self.decode())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Kmer;
+
+    #[test]
+    fn a_sequence_of_256_bases_or_more_still_has_kmers() {
+        // The length was once cut to a byte, so 256 bases looked shorter than k.
+        let seq = "ACGT".repeat(64);
+        assert_eq!(Kmer::extract_all(&seq, 3).len(), 254);
+        let seq = "ACGT".repeat(65);
+        assert_eq!(Kmer::extract_all(&seq, 5).len(), 256);
+        assert!(Kmer::extract_all("AC", 3).is_empty());
     }
 }

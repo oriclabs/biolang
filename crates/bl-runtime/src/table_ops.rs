@@ -1609,26 +1609,28 @@ fn builtin_slice(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_sample(args: Vec<Value>) -> Result<Value> {
     let table = require_table(&args[0], "sample")?;
-    let n = if args.len() > 1 {
-        match &args[1] {
-            Value::Int(n) => (*n as usize).min(table.num_rows()),
-            _ => 5usize.min(table.num_rows()),
+    let n = match args.get(1) {
+        None | Some(Value::Nil) => 5,
+        Some(Value::Int(n)) if *n >= 0 => *n as usize,
+        Some(Value::Int(n)) => {
+            return Err(BioLangError::type_error(
+                format!("sample() n must not be negative, got {n}"),
+                None,
+            ))
         }
-    } else {
-        5usize.min(table.num_rows())
+        Some(other) => {
+            return Err(BioLangError::type_error(
+                format!("sample() n must be an Int, got {}", other.type_of()),
+                None,
+            ))
+        }
     };
-    // Simple deterministic sampling using stride
-    let step = if n == 0 {
-        1
-    } else {
-        (table.num_rows() as f64 / n as f64).ceil() as usize
-    };
-    let mut rows = Vec::new();
-    let mut i = 0;
-    while rows.len() < n && i < table.num_rows() {
-        rows.push(table.rows[i].clone());
-        i += step.max(1);
-    }
+    // A random draw of rows without replacement, from the generator set_seed
+    // controls; at most every row.
+    let rows = crate::stats::sample_indices(table.num_rows(), n)
+        .into_iter()
+        .map(|i| table.rows[i].clone())
+        .collect();
     Ok(Value::Table(
         Table::new(table.columns.clone(), rows).with_meta(table.meta.clone()),
     ))
