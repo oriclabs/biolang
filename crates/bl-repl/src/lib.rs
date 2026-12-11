@@ -3366,7 +3366,7 @@ const BUILTIN_EXAMPLES: &[(&str, &str, &str)] = &[
         "[2, 4, 4, 4, 5, 5, 7, 9] |> stdev()  # → 2.0",
         "Float",
     ),
-    ("sum", "[1, 2, 3] |> sum()  # → 6", "Float"),
+    ("sum", "[1, 2, 3] |> sum()  # → 6 (Int); [1, 2.5] |> sum()  # → 3.5", "Int|Float"),
     (
         "summary",
         "[1,2,3,4,5] |> summary()  # → {min, q1, median, mean, q3, max}",
@@ -3877,6 +3877,18 @@ const BUILTIN_EXAMPLES: &[(&str, &str, &str)] = &[
         "leiden_graph(edges, cells.n_cells, 0.5)",
         "List",
     ),
+    // Readers and everyday helpers people look up first.
+    ("round", "round(2.5)  # → 3 (Int)\nround(2.345, 2)  # → 2.35 (Float)", "Int|Float"),
+    ("fastq", "fastq(\"reads.fq.gz\") |> map(|r| r.id) |> collect()  # → [\"r1\", \"r2\", ...]", "Stream"),
+    ("fasta", "fasta(\"ref.fa\") |> map(|r| r.id) |> collect()  # → [\"chr1\", \"chr2\"]", "Stream"),
+    ("vcf", "vcf(\"calls.vcf\") |> filter(|v| v.filter == \"PASS\") |> collect()  # → list of Variants", "Stream"),
+    ("bed", "bed(\"regions.bed\") |> map(|r| r.end - r.start) |> collect()  # → [10, 30]", "Stream"),
+    ("gff", "gff(\"genes.gff3\") |> filter(|g| g.type == \"gene\") |> collect()", "Stream"),
+    ("col", "let t = table([{gene: \"A\", tpm: 5.0}, {gene: \"B\", tpm: 0.0}])\ncol(t, \"tpm\")  # → [5.0, 0.0]", "List"),
+    ("tstv_ratio", "vcf(\"calls.vcf\") |> collect() |> tstv_ratio()  # → 2.0 for A>G, T>C and C>A", "Float"),
+    ("kmers", "kmers(dna\"ACGTA\", 3)  # → [\"ACG\", \"CGT\", \"GTA\"]", "List[Str]"),
+    ("replace", "replace(\"chr1_chr2\", \"chr\", \"\")  # → \"1_2\"", "Str"),
+    ("vcf_filter", "read_vcf(\"calls.vcf\") |> table() |> vcf_filter(30.0, true)  # rows with QUAL >= 30 and FILTER PASS", "Table"),
 ];
 
 fn cmd_fn_help_extended(name: &str) {
@@ -4471,7 +4483,7 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
     ("ceil", "ceil(x) → Int", "math"),
     ("floor", "floor(x) → Int", "math"),
     ("idiv", "idiv(a, b) → Int", "math"),
-    ("round", "round(n, digits?) → Float", "math"),
+    ("round", "round(n, digits?) → Int|Float", "math"),
     ("sign", "sign(x) → Int|Float", "math"),
     ("clamp", "clamp(value, min, max) → Float", "math"),
     ("sin", "sin(radians) → Float", "math"),
