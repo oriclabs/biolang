@@ -3,41 +3,41 @@ import type { BioJsValue, BioMatrixValue, BioSequenceValue, BioTableValue, BioVa
 
 export interface BioLangSessionBuiltinMethods {
   /**
-   * BioLang math builtin.
-   * BioLang: `abs(n) → number`
+   * Returns the absolute value of a number, keeping its type (an Int stays Int, a Float stays Float).
+   * BioLang: `abs(n) → Int|Float`
    * @category math
    */
-  "abs"(n: unknown): number;
+  "abs"(n: unknown): number | bigint;
   /**
-   * BioLang math builtin.
+   * Returns the arc cosine of x in radians (NaN when x is outside -1 to 1).
    * BioLang: `acos(x) → Float`
    * @category math
    */
   "acos"(x: unknown): number;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `add_chr(arg1)`
-   * @category runtime
+   * Returns a chromosome name with a chr prefix added unless it already starts with chr (1 gives chr1); an Interval gets its chrom prefixed, and a table its chrom, chr or seqid column.
+   * BioLang: `add_chr(name) → Str|Interval|Table`
+   * @category coord
    */
-  "addChr"(arg1: unknown): BioJsValue;
+  "addChr"(name: unknown): BioJsValue;
   /**
-   * Registered BioLang builtin accepting 3 argument(s).
-   * BioLang: `add_edge(arg1, arg2, arg3, arg4?)`
-   * @category runtime
+   * Returns a copy of the graph with an edge between node ids from and to appended, creating missing nodes; fields of attrs, such as weight, are stored on the edge.
+   * BioLang: `add_edge(graph, from, to, attrs?) → Record{_graph, nodes, edges, directed}`
+   * @category data
    */
-  "addEdge"(arg1: unknown, arg2: unknown, arg3: unknown, arg4?: unknown): BioJsValue;
+  "addEdge"(graph: unknown, from: unknown, to: unknown, attrs?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `add_node(arg1, arg2, arg3?)`
-   * @category runtime
+   * Returns a copy of the graph with node id added, or its attributes replaced, using attrs (default an empty record).
+   * BioLang: `add_node(graph, id, attrs?) → Record{_graph, nodes, edges, directed}`
+   * @category data
    */
-  "addNode"(arg1: unknown, arg2: unknown, arg3?: unknown): BioJsValue;
+  "addNode"(graph: unknown, id: unknown, attrs?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * Age band of an age, or of each age in a list, from the lower bound of each band: [0, 5, 15, 45, 65] gives 0-4, 5-14, 15-44, 45-64 and 65+. An age below the first bound gives nil.
    * BioLang: `age_group(age, lower_bounds, labels?) → Str|List`
    * @category stats
    */
-  "ageGroup"(age: unknown, lower_bounds: unknown, labels?: unknown): string;
+  "ageGroup"(age: unknown, lower_bounds: unknown, labels?: unknown): string | BioJsValue[] | BioValueHandle;
   /**
    * Directly age-standardised rate: the rate the population would have with the standard population's age structure. One entry per age group.
    * BioLang: `age_standardize(cases, pop, std_pop, multiplier?, conf_level?) → Record`
@@ -46,77 +46,77 @@ export interface BioLangSessionBuiltinMethods {
   "ageStandardize"(cases: unknown, pop: unknown, std_pop: unknown, multiplier?: unknown, conf_level?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * aic(log_likelihood, k): Akaike information criterion, 2k - 2 log-likelihood. Lower is better among models of the same data.
-   * BioLang: `aic(log_likelihood, k)`
+   * BioLang: `aic(log_likelihood, k) → Float`
    * @category stats
    */
-  "aic"(log_likelihood: unknown, k: unknown): BioJsValue;
+  "aic"(log_likelihood: unknown, k: unknown): number;
   /**
-   * BioLang bio builtin.
-   * BioLang: `align(seq1, seq2, mode?, match?, mismatch?, gap?) → Record`
+   * Aligns two sequences with affine gaps in global, local, semiglobal, overlap or fitting mode and returns score, identity, gaps, CIGAR and the gapped sequences; matrix names a substitution matrix such as "blosum62".
+   * BioLang: `align(seq1, seq2, mode="global", match=2, mismatch=-1, gap=-2, gap_open=0, matrix?) → Record{score, identity, gaps, cigar, aligned1, aligned2, aligned_a, aligned_b}`
    * @category bio
    * @example align(dna"ATCG", dna"ATGG")  # → alignment record
    */
-  "align"(seq1: unknown, seq2: unknown, mode?: unknown, match?: unknown, mismatch?: unknown, gap?: unknown, arg7?: unknown, arg8?: unknown): Record<string, BioJsValue> | BioValueHandle;
+  "align"(seq1: unknown, seq2: unknown, mode?: unknown, match?: unknown, mismatch?: unknown, gap?: unknown, gap_open?: unknown, matrix?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `aligned_read(arg1)`
-   * @category runtime
+   * Returns an AlignedRead built from a record of SAM fields qname, flag (0-4095), rname, pos, mapq, cigar, rnext, pnext, tlen, seq and qual; missing fields default to empty or 0, and seq and qual must have equal length.
+   * BioLang: `aligned_read(fields) → AlignedRead`
+   * @category bio
    */
-  "alignedRead"(arg1: unknown): BioJsValue;
+  "alignedRead"(fields: unknown): BioJsValue;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `alignment_view(arg1, arg2?)`
-   * @category runtime
+   * Draws a multiple sequence alignment (List of sequences or id/sequence records, or a Table) as coloured cells with a consensus row, up to 100 columns from 0-based `start`; `color_by` is nucleotide, protein or conservation. Returns SVG text.
+   * BioLang: `alignment_view(sequences, {title, color_by, start, end, width, height, format}?) → Str (SVG) | Nil`
+   * @category plot
    */
-  "alignmentView"(arg1: unknown, arg2?: unknown): BioJsValue;
+  "alignmentView"(sequences: unknown, options?: unknown): string | null;
   /**
-   * BioLang hof builtin.
+   * Returns true if fn returns a truthy value for every element of the list (true for an empty list), stopping at the first falsy result.
    * BioLang: `all(list, fn) → Bool`
    * @category hof
    */
   "all"(list: unknown, fn: unknown): boolean;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `allele_freq(arg1, arg2?)`
-   * @category runtime
+   * Returns, for each row of a vcf_parse table, the first number of the INFO field (default AF) as a Float, or nil when the field is absent.
+   * BioLang: `allele_freq(variants, field="AF") → List`
+   * @category bio
    */
-  "alleleFreq"(arg1: unknown, arg2?: unknown): BioJsValue;
+  "alleleFreq"(variants: unknown, field?: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `allele_freq_spectrum(arg1, arg2?)`
-   * @category runtime
+   * Returns the folded site frequency spectrum of per-site derived allele counts as a table with count (minor allele count 1..n/2), frequency and n_sites; n_sequences defaults to twice the largest count.
+   * BioLang: `allele_freq_spectrum(allele_counts, n_sequences?) → Table`
+   * @category bio
    */
-  "alleleFreqSpectrum"(arg1: unknown, arg2?: unknown): BioJsValue;
+  "alleleFreqSpectrum"(allele_counts: unknown, n_sequences?: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `allele_specific_cn(arg1, arg2)`
-   * @category runtime
+   * Estimates per-bin total_cn (round(2 x 2^ratio), clamped 0-8), major_cn and minor_cn from B-allele frequencies and log2 ratios, returning them with the baf and log2_ratio inputs.
+   * BioLang: `allele_specific_cn(baf, log2_ratios) → Table`
+   * @category bio
    */
-  "alleleSpecificCn"(arg1: unknown, arg2: unknown): BioJsValue;
+  "alleleSpecificCn"(baf: unknown, log2_ratios: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `alpha_diversity(arg1, arg2?)`
-   * @category runtime
+   * Returns the alpha diversity of one sample's taxon counts by method: shannon (natural log, default), simpson (1 - sum p^2), chao1 or observed; 0.0 when all counts are zero.
+   * BioLang: `alpha_diversity(counts, method="shannon") → Float`
+   * @category bio
    */
-  "alphaDiversity"(arg1: unknown, arg2?: unknown): BioJsValue;
+  "alphaDiversity"(counts: unknown, method?: unknown): number;
   /**
-   * Registered BioLang builtin accepting 0 argument(s).
-   * BioLang: `amino_acid_masses()`
-   * @category runtime
+   * Returns the 18 distinct integer amino acid residue masses in daltons, sorted (I/L and K/Q share a mass).
+   * BioLang: `amino_acid_masses() → List[Int]`
+   * @category bio
    */
-  "aminoAcidMasses"(): BioJsValue;
+  "aminoAcidMasses"(): BioJsValue[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `ani(arg1, arg2)`
-   * @category runtime
+   * Returns the Jaccard similarity (0-1) of the two sequences' distinct 21-mer sets, a quick ANI proxy; 0.0 when either is shorter than 21 bases.
+   * BioLang: `ani(seq1, seq2) → Float`
+   * @category kmer
    */
-  "ani"(arg1: unknown, arg2: unknown): BioJsValue;
+  "ani"(seq1: unknown, seq2: unknown): number;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `annotate_peaks(arg1, arg2)`
-   * @category runtime
+   * Adds nearest_gene_id, nearest_gene_name, distance_to_gene, distance_to_tss and annotation (Promoter within 2 kb of the TSS, Intragenic, Distal) to each peak, using the gene whose strand-aware TSS is nearest the peak midpoint; nil when no gene shares the chromosome.
+   * BioLang: `annotate_peaks(peaks, annotation) → Table`
+   * @category bio
    */
-  "annotatePeaks"(arg1: unknown, arg2: unknown): BioJsValue;
+  "annotatePeaks"(peaks: unknown, annotation: unknown): BioTableValue | BioValueHandle;
   /**
    * One-way analysis of means. One argument preserves classical equal-variance ANOVA; pass {variance: "welch"} for unequal variances. Returns method, effect sizes, and sums of squares.
    * BioLang: `anova(groups, options?) → Record{method,f_statistic,p_value,df_between,df_within,eta_squared,omega_squared}`
@@ -126,16 +126,16 @@ export interface BioLangSessionBuiltinMethods {
   "anova"(groups: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * anova_rm(matrix): one-way repeated-measures ANOVA. Rows are subjects, columns conditions. Reports Mauchly's test and the Greenhouse-Geisser and Huynh-Feldt corrected p-values to use when sphericity fails.
-   * BioLang: `anova_rm(matrix)`
+   * BioLang: `anova_rm(matrix) → Record{f, df1, df2, p_value, p_value_gg, p_value_hf, epsilon_gg, epsilon_hf, mauchly_w, mauchly_p_value, partial_eta_squared, ...}`
    * @category stats
    */
-  "anovaRm"(matrix: unknown): BioJsValue;
+  "anovaRm"(matrix: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * anova_two_way(y, a, b, {type, names}?): two-factor ANOVA with interaction. Type 3 sums of squares by default, as SPSS and Prism report; pass {type: 1} or {type: 2} for R's sequential or marginal forms. They differ only when the cells are unequal.
-   * BioLang: `anova_two_way(y, a, b, options?)`
+   * BioLang: `anova_two_way(y, a, b, {type, names}?) → Record{table, type, balanced, n, method}`
    * @category stats
    */
-  "anovaTwoWay"(y: unknown, a: unknown, b: unknown, options?: unknown): BioJsValue;
+  "anovaTwoWay"(y: unknown, a: unknown, b: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * Rows of the left table whose key does not appear in the right.
    * BioLang: `anti_join(left, right, key) → Table`
@@ -143,7 +143,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "antiJoin"(left: unknown, right: unknown, key: unknown): BioTableValue | BioValueHandle;
   /**
-   * BioLang hof builtin.
+   * Returns true if fn returns a truthy value for at least one element of the list (false for an empty list), stopping at the first match.
    * BioLang: `any(list, fn) → Bool`
    * @category hof
    */
@@ -171,105 +171,105 @@ export interface BioLangSessionBuiltinMethods {
    * BioLang: `arrange(table, cols...) → Table`
    * @category table
    */
-  "arrange"(table: unknown, arg2: unknown, ...rest: unknown[]): BioTableValue | BioValueHandle;
+  "arrange"(table: unknown, cols: unknown, ...rest: unknown[]): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `ascii(arg1)`
-   * @category runtime
+   * Returns the Unicode code point of the first character of a non-empty string (A gives 65).
+   * BioLang: `ascii(char) → Int`
+   * @category string
    */
-  "ascii"(arg1: unknown): BioJsValue;
+  "ascii"(char: unknown): number | bigint;
   /**
-   * BioLang math builtin.
+   * Returns the arc sine of x in radians (NaN when x is outside -1 to 1).
    * BioLang: `asin(x) → Float`
    * @category math
    */
   "asin"(x: unknown): number;
   /**
-   * BioLang core builtin.
-   * BioLang: `assert condition, message?`
+   * Raises an AssertionFailed error carrying message when condition is falsy, otherwise does nothing; it is a statement, written assert condition, message with the message optional.
+   * BioLang: `assert(condition, message) → Nil`
    * @category core
    */
-  "assert"(arg1: unknown, arg2: unknown): BioJsValue;
+  "assert"(condition: unknown, message: unknown): null;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `atac_batch_mixing(arg1, arg2, arg3?)`
-   * @category runtime
+   * Scores batch mixing in an embedding as the mean fraction of each cell's k-1 nearest Euclidean neighbours that come from another batch, with the random expectation 1 - sum(p^2) and their ratio.
+   * BioLang: `atac_batch_mixing(embedding, batch_ids, k=30) → Record{mixing_score, expected_random_mixing, fraction_of_random, per_cell, k, n_compared_neighbours, n_batches, metric}`
+   * @category singlecell
    */
-  "atacBatchMixing"(arg1: unknown, arg2: unknown, arg3?: unknown): BioJsValue;
+  "atacBatchMixing"(embedding: unknown, batch_ids: unknown, k?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `atac_depth_cor(arg1, arg2, arg3?)`
-   * @category runtime
+   * Returns the Pearson correlation between each cell's total counts and each embedding component (all of them, or the first n_components), to spot depth-driven LSI components.
+   * BioLang: `atac_depth_cor(counts, embedding, n_components?) → Record{correlations, n_components, depth_metric}`
+   * @category singlecell
    */
-  "atacDepthCor"(arg1: unknown, arg2: unknown, arg3?: unknown): BioJsValue;
+  "atacDepthCor"(counts: unknown, embedding: unknown, n_components?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `atac_detected_features(arg1, arg2)`
-   * @category runtime
+   * Returns the 0-based column indices of features with a non-zero count in at least min_cells cells of a sparse cells x features matrix.
+   * BioLang: `atac_detected_features(matrix, min_cells) → List[Int]`
+   * @category singlecell
    */
-  "atacDetectedFeatures"(arg1: unknown, arg2: unknown): BioJsValue;
+  "atacDetectedFeatures"(matrix: unknown, min_cells: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `atac_filter_peaks(arg1, arg2?, arg3?, arg4?, arg5?)`
-   * @category runtime
+   * Keeps peaks whose width (end - start) is strictly between min_width and max_width, that lie on human standard chromosomes (1-22, X, Y, M) unless standard_chromosomes is false, and that overlap no blacklist interval.
+   * BioLang: `atac_filter_peaks(peaks, min_width=20, max_width=10000, blacklist?, standard_chromosomes=true) → Table`
+   * @category bio
    */
-  "atacFilterPeaks"(arg1: unknown, arg2?: unknown, arg3?: unknown, arg4?: unknown, arg5?: unknown): BioJsValue;
+  "atacFilterPeaks"(peaks: unknown, min_width?: unknown, max_width?: unknown, blacklist?: unknown, standard_chromosomes?: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `atac_fragment_qc(arg1, arg2?, arg3?)`
-   * @category runtime
+   * Computes the Signac nucleosome signal per barcode from a fragments path or table (mononucleosomal 147-294 bp over nucleosome-free <147 bp fragments) with counts and an ECDF percentile; max_lines caps the fragments read.
+   * BioLang: `atac_fragment_qc(fragments, barcodes?, max_lines?) → Table`
+   * @category singlecell
    */
-  "atacFragmentQc"(arg1: unknown, arg2?: unknown, arg3?: unknown): BioJsValue;
+  "atacFragmentQc"(fragments: unknown, barcodes?: unknown, max_lines?: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `atac_frip(arg1, arg2)`
-   * @category runtime
+   * Returns the per-cell percentage of fragments in peaks (100 x peak_region_fragments / passed_filters), nil where passed_filters is 0.
+   * BioLang: `atac_frip(peak_region_fragments, passed_filters) → List[Float]`
+   * @category singlecell
    */
-  "atacFrip"(arg1: unknown, arg2: unknown): BioJsValue;
+  "atacFrip"(peak_region_fragments: unknown, passed_filters: unknown): number[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 5 argument(s).
-   * BioLang: `atac_ngs101_qc(arg1, arg2, arg3, arg4, arg5)`
-   * @category runtime
+   * Applies the fixed NGS101 scATAC cell filters (3000 < fragments < 100000, TSS > 2, FRiP > 15%, nucleosome signal < 4, blacklist ratio < 0.05) and returns keep flags, kept 0-based indices and per-filter failure counts.
+   * BioLang: `atac_ngs101_qc(passed_filters, tss_enrichment, pct_reads_in_peaks, nucleosome_signal, blacklist_ratio) → Record{keep, indices, n_before, n_after, failed_low_depth, failed_high_depth, failed_low_tss, failed_low_frip, failed_high_nucleosome, failed_high_blacklist, profile}`
+   * @category singlecell
    */
-  "atacNgs101Qc"(arg1: unknown, arg2: unknown, arg3: unknown, arg4: unknown, arg5: unknown): BioJsValue;
+  "atacNgs101Qc"(passed_filters: unknown, tss_enrichment: unknown, pct_reads_in_peaks: unknown, nucleosome_signal: unknown, blacklist_ratio: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `atac_peak_qc(arg1, arg2, arg3?)`
-   * @category runtime
+   * Returns per-cell barcode, nCount_peaks, nFeature_peaks, blacklist_peak_counts and blacklist_ratio from a sparse cells x peaks matrix, counting peaks that overlap any blacklist interval.
+   * BioLang: `atac_peak_qc(matrix, peaks, blacklist?) → Table`
+   * @category singlecell
    */
-  "atacPeakQc"(arg1: unknown, arg2: unknown, arg3?: unknown): BioJsValue;
+  "atacPeakQc"(matrix: unknown, peaks: unknown, blacklist?: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `atac_qc(arg1)`
-   * @category runtime
+   * Summarises a list of fragment lengths: count, fraction under 150 bp (NFR) and 150-299 bp (mono), the NFR/mono ratio, the median length and the fraction of 500 bp or longer.
+   * BioLang: `atac_qc(lengths) → Record{n_fragments, nfr_fraction, mono_fraction, nfr_enrichment, median_fragment_size, fraction_large}`
+   * @category bio
    */
-  "atacQc"(arg1: unknown): BioJsValue;
+  "atacQc"(lengths: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `atac_tfidf(arg1, arg2?)`
-   * @category runtime
+   * Applies Signac RunTFIDF method 1 to a sparse cells x peaks matrix: log1p(count / cell total x n_cells / peak total x scale_factor).
+   * BioLang: `atac_tfidf(matrix, scale_factor=10000) → SparseMatrix`
+   * @category singlecell
    */
-  "atacTfidf"(arg1: unknown, arg2?: unknown): BioJsValue;
+  "atacTfidf"(matrix: unknown, scale_factor?: unknown): BioMatrixValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `atac_top_features(arg1, arg2?)`
-   * @category runtime
+   * Returns the 0-based column indices of features whose total count across cells is strictly greater than min_cutoff, as Signac FindTopFeatures does.
+   * BioLang: `atac_top_features(matrix, min_cutoff=0) → List[Int]`
+   * @category singlecell
    */
-  "atacTopFeatures"(arg1: unknown, arg2?: unknown): BioJsValue;
+  "atacTopFeatures"(matrix: unknown, min_cutoff?: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 3 argument(s).
-   * BioLang: `atac_tss_qc(arg1, arg2, arg3, arg4?)`
-   * @category runtime
+   * Computes Signac-compatible per-barcode TSS enrichment from fragment insertion sites around TSSs (table with position/tss or start/end/strand), returning centre and flank insertion counts, TSS.enrichment and TSS.percentile.
+   * BioLang: `atac_tss_qc(fragments, tss, barcodes, region_extension=1000) → Table`
+   * @category singlecell
    */
-  "atacTssQc"(arg1: unknown, arg2: unknown, arg3: unknown, arg4?: unknown): BioJsValue;
+  "atacTssQc"(fragments: unknown, tss: unknown, barcodes: unknown, region_extension?: unknown): BioTableValue | BioValueHandle;
   /**
-   * BioLang math builtin.
+   * Returns the arc tangent of x in radians, between -pi/2 and pi/2.
    * BioLang: `atan(x) → Float`
    * @category math
    */
   "atan"(x: unknown): number;
   /**
-   * BioLang math builtin.
+   * Returns the angle in radians (-pi to pi) of the point (x, y), taking the quadrant from the signs of both arguments.
    * BioLang: `atan2(y, x) → Float`
    * @category math
    */
@@ -279,7 +279,7 @@ export interface BioLangSessionBuiltinMethods {
    * BioLang: `atc_level(code, level) → Str | nil`
    * @category clinical
    */
-  "atcLevel"(code: unknown, level: unknown): string;
+  "atcLevel"(code: unknown, level: unknown): string | null;
   /**
    * The outbreak food-history table: for each yes/no exposure, the attack rate in the exposed and unexposed, the risk ratio with its interval, and Fisher's exact p-value.
    * BioLang: `attack_rates(table, outcome, exposures, options?) → Table`
@@ -293,14 +293,14 @@ export interface BioLangSessionBuiltinMethods {
    */
   "attributableRisk"(a: unknown, b: unknown, c: unknown, d: unknown, conf_level?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `auc_response(arg1, arg2)`
-   * @category runtime
+   * Returns the trapezoid area under the dose-response curve over log10 concentration divided by the log10 range (a mean response); 0 when lengths differ or there are fewer than 2 points.
+   * BioLang: `auc_response(concentrations, responses) → Float`
+   * @category bio
    */
-  "aucResponse"(arg1: unknown, arg2: unknown): BioJsValue;
+  "aucResponse"(concentrations: unknown, responses: unknown): number;
   /**
-   * BioLang hof builtin.
-   * BioLang: `await_all(futures) → List (resolve all)`
+   * Resolves a list of futures (results of calling async functions) on parallel threads and returns their values in the same order; items that are not futures pass through unchanged.
+   * BioLang: `await_all(futures) → List`
    * @category hof
    */
   "awaitAll"(futures: unknown): BioJsValue[] | BioValueHandle;
@@ -311,41 +311,41 @@ export interface BioLangSessionBuiltinMethods {
    */
   "backCalculate"(fit: unknown, responses: unknown, options?: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `backbone_angles(arg1)`
-   * @category runtime
+   * Returns the phi and psi backbone dihedral angles in degrees for each residue of a pdb_parse atom table, as chain, resseq, phi, psi; NaN at chain ends.
+   * BioLang: `backbone_angles(atoms) → Table`
+   * @category bio
    */
-  "backboneAngles"(arg1: unknown): BioJsValue;
+  "backboneAngles"(atoms: unknown): BioTableValue | BioValueHandle;
   /**
-   * BioLang plot builtin.
-   * BioLang: `bar_chart(labels_to_values) → Nil (prints ASCII)`
+   * Prints a horizontal ASCII bar chart of a Record of numbers, a Table (label and value columns, default the first two), a List of numbers or records, or the first `limit` (20) items of a Stream, and returns nil.
+   * BioLang: `bar_chart(data, {width, sort, limit, label, value, format}?) → Nil`
    * @category plot
    */
-  "barChart"(labels_to_values: unknown, arg2?: unknown): null;
+  "barChart"(data: unknown, options?: unknown): null;
   /**
    * bartlett_test(groups): test of equal variances across groups. Sensitive to non-normal data; levene_test is the robust choice.
-   * BioLang: `bartlett_test(groups)`
+   * BioLang: `bartlett_test(groups) → Record{statistic, df, p_value, method}`
    * @category stats
    */
-  "bartlettTest"(groups: unknown): BioJsValue;
+  "bartlettTest"(groups: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `base_counts(arg1)`
-   * @category runtime
+   * Returns the counts of A, T (U for RNA), G, C and N in a DNA or RNA sequence, plus GC (fraction of called bases that are G or C) and total length; a protein is an error.
+   * BioLang: `base_counts(seq) → Record{A, T, G, C, N, GC, total}`
+   * @category bio
    */
-  "baseCounts"(arg1: unknown): BioJsValue;
+  "baseCounts"(seq: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * BioLang hash builtin.
-   * BioLang: `base64_decode(str) → Str`
+   * Decodes standard (padded) Base64 text and returns it as a UTF-8 string; errors on invalid Base64 or non-UTF-8 bytes.
+   * BioLang: `base64_decode(text) → Str`
    * @category hash
    */
-  "base64Decode"(str: unknown): string;
+  "base64Decode"(text: unknown): string;
   /**
-   * BioLang hash builtin.
-   * BioLang: `base64_encode(str) → Str`
+   * Returns the standard (padded) Base64 encoding of a string's UTF-8 bytes.
+   * BioLang: `base64_encode(text) → Str`
    * @category hash
    */
-  "base64Encode"(str: unknown): string;
+  "base64Encode"(text: unknown): string;
   /**
    * Remove batch differences by shifting each feature's mean in every batch to its overall mean. Rows are samples; batches names the batch of each.
    * BioLang: `batch_correct(matrix, batches) → List`
@@ -377,53 +377,53 @@ export interface BioLangSessionBuiltinMethods {
    */
   "bedSubtract"(a: unknown, b: unknown): BioTableValue | BioValueHandle;
   /**
-   * BioLang hof builtin.
-   * BioLang: `bench(fn, args, n) → Record{mean_ns, min_ns, max_ns, iterations}`
+   * Calls fn iterations times with args (a list of arguments, or a single non-list argument) and returns the mean, min and max wall time per call in nanoseconds.
+   * BioLang: `bench(fn, args, iterations) → Record{mean_ns, min_ns, max_ns, iterations}`
    * @category hof
    */
-  "bench"(fn: unknown, args: unknown, n: unknown): Record<string, BioJsValue> | BioValueHandle;
+  "bench"(fn: unknown, args: unknown, iterations: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `beta_diversity(arg1, arg2?)`
-   * @category runtime
+   * Returns a square sample-by-sample distance table (columns sample_0, sample_1, ...) for a table whose rows are samples and columns taxon counts, using bray_curtis (default) or jaccard; non-numeric cells count as 0.
+   * BioLang: `beta_diversity(otu_table, method="bray_curtis") → Table`
+   * @category bio
    */
-  "betaDiversity"(arg1: unknown, arg2?: unknown): BioJsValue;
+  "betaDiversity"(otu_table: unknown, method?: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `beta_to_mvalue(arg1)`
-   * @category runtime
+   * Converts methylation beta values to M-values, log2(beta / (1 - beta)), clamping beta to [1e-6, 1 - 1e-6] first.
+   * BioLang: `beta_to_mvalue(betas) → List[Float]`
+   * @category bio
    */
-  "betaToMvalue"(arg1: unknown): BioJsValue;
+  "betaToMvalue"(betas: unknown): number[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `betweenness_centrality(arg1)`
-   * @category runtime
+   * Returns node and betweenness columns for an undirected graph given as an edge table (first two columns are node names), sorted from highest betweenness (Brandes algorithm).
+   * BioLang: `betweenness_centrality(graph) → Table`
+   * @category bio
    */
-  "betweennessCentrality"(arg1: unknown): BioJsValue;
+  "betweennessCentrality"(graph: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `bh_adjust(arg1)`
-   * @category runtime
-   */
-  "bhAdjust"(arg1: unknown): BioJsValue;
-  /**
-   * bic(log_likelihood, k, n): Bayesian information criterion, k ln(n) - 2 log-likelihood.
-   * BioLang: `bic(log_likelihood, k, n)`
+   * Returns Benjamini-Hochberg (FDR) adjusted p-values in the original order, capped at 1; the same as p_adjust(p, "bh").
+   * BioLang: `bh_adjust(p_values) → List[Float]`
    * @category stats
    */
-  "bic"(log_likelihood: unknown, k: unknown, n: unknown): BioJsValue;
+  "bhAdjust"(p_values: unknown): number[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `binary_search(arg1, arg2)`
-   * @category runtime
+   * bic(log_likelihood, k, n): Bayesian information criterion, k ln(n) - 2 log-likelihood.
+   * BioLang: `bic(log_likelihood, k, n) → Float`
+   * @category stats
    */
-  "binarySearch"(arg1: unknown, arg2: unknown): BioJsValue;
+  "bic"(log_likelihood: unknown, k: unknown, n: unknown): number;
+  /**
+   * Returns the 0-based index of a number in an ascending numeric list by binary search, or -1 when it is absent; an unsorted list gives a meaningless answer.
+   * BioLang: `binary_search(sorted_list, value) → Int`
+   * @category list
+   */
+  "binarySearch"(sorted_list: unknown, value: unknown): number | bigint;
   /**
    * Put tables with the same number of rows side by side.
    * BioLang: `bind_cols(table, others...) → Table`
    * @category table
    */
-  "bindCols"(table: unknown, arg2: unknown, ...rest: unknown[]): BioTableValue | BioValueHandle;
+  "bindCols"(table: unknown, others: unknown, ...rest: unknown[]): BioTableValue | BioValueHandle;
   /**
    * Join on gene or transcript identifiers, matching them despite case and Ensembl version suffixes. how is inner, left, right or outer.
    * BioLang: `bio_join(left, right, key?, how?) → Table`
@@ -432,36 +432,36 @@ export interface BioLangSessionBuiltinMethods {
   "bioJoin"(left: unknown, right: unknown, key?: unknown, how?: unknown): BioTableValue | BioValueHandle;
   /**
    * bland_altman(a, b, {conf_level}?): bias and 95% limits of agreement between two methods measuring the same subjects, with confidence intervals for each.
-   * BioLang: `bland_altman(a, b, options?)`
+   * BioLang: `bland_altman(a, b, {conf_level}?) → Record{bias, sd, loa_lower, loa_upper, bias_ci_lower, bias_ci_upper, n, ...}`
    * @category stats
    */
-  "blandAltman"(a: unknown, b: unknown, options?: unknown): BioJsValue;
+  "blandAltman"(a: unknown, b: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `blast(arg1, arg2?)`
-   * @category runtime
+   * Runs a local k-mer search (k = 11) of a query against a list of sequences or {id, sequence} records and returns the top 10 hits {id, score, identity, alignment_length} by shared k-mer fraction; targets are required in practice.
+   * BioLang: `blast(query, targets?) → List[Record]`
+   * @category bio
    */
-  "blast"(arg1: unknown, arg2?: unknown): BioJsValue;
+  "blast"(query: unknown, targets?: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `blast_remote(arg1, arg2?)`
-   * @category runtime
+   * Submits a sequence to NCBI BLAST (blastn for nucleotides, else blastp) and returns {program, database, query_length, rid, submitted, status_url, results_url} or an error field; results are not waited for.
+   * BioLang: `blast_remote(sequence, database="nt") → Record`
+   * @category api
    */
-  "blastRemote"(arg1: unknown, arg2?: unknown): BioJsValue;
+  "blastRemote"(sequence: unknown, database?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 3 argument(s).
-   * BioLang: `bliss_synergy(arg1, arg2, arg3)`
-   * @category runtime
+   * Returns the Bliss excess in percentage points: expected combined viability (a x b / 100, viabilities in percent) minus the observed; positive means synergy.
+   * BioLang: `bliss_synergy(viability_a, viability_b, viability_combo) → Float`
+   * @category bio
    */
-  "blissSynergy"(arg1: unknown, arg2: unknown, arg3: unknown): BioJsValue;
+  "blissSynergy"(viability_a: unknown, viability_b: unknown, viability_combo: unknown): number;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `bonferroni_adjust(arg1)`
-   * @category runtime
+   * Returns Bonferroni-adjusted p-values: each p-value times the number of tests, capped at 1.
+   * BioLang: `bonferroni_adjust(p_values) → List[Float]`
+   * @category stats
    */
-  "bonferroniAdjust"(arg1: unknown): BioJsValue;
+  "bonferroniAdjust"(p_values: unknown): number[] | BioValueHandle;
   /**
-   * BioLang core builtin.
+   * Returns the truthiness of a value: false for false, nil, 0, empty strings, lists and records, true for everything else.
    * BioLang: `bool(value) → Bool`
    * @category core
    */
@@ -471,107 +471,107 @@ export interface BioLangSessionBuiltinMethods {
    * BioLang: `bootstrap(x, statistic, n_samples = 1000) → Record`
    * @category stats
    */
-  "bootstrap"(x: unknown, statistic: unknown, arg3?: unknown): Record<string, BioJsValue> | BioValueHandle;
+  "bootstrap"(x: unknown, statistic: unknown, n_samples?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `bootstrap_ci(arg1, arg2?, arg3?)`
-   * @category runtime
+   * Returns a one-row table (mean, lower, upper, std_err) with a percentile bootstrap confidence interval for the mean; resampling uses a fixed seed so results repeat, and n_bootstrap is capped at 10000.
+   * BioLang: `bootstrap_ci(values, n_bootstrap=1000, confidence=0.95) → Table`
+   * @category stats
    */
-  "bootstrapCi"(arg1: unknown, arg2?: unknown, arg3?: unknown): BioJsValue;
+  "bootstrapCi"(values: unknown, n_bootstrap?: unknown, confidence?: unknown): BioTableValue | BioValueHandle;
   /**
-   * BioLang plot builtin.
-   * BioLang: `boxplot(data, opts?) → Str (ASCII)`
+   * Prints an ASCII box plot with n, mean, median, Q1, Q3 and outlier count for a List of numbers or each numeric column of a Table, and returns nil.
+   * BioLang: `boxplot(data, {width, format}?) → Nil`
    * @category plot
    */
-  "boxplot"(data: unknown, opts?: unknown): string;
+  "boxplot"(data: unknown, options?: unknown): null;
   /**
-   * BioLang plot builtin.
-   * BioLang: `boxplot_data(list_or_table, {method: "type7|tukey"}) -> geometry Record`
+   * Computes box-plot geometry (n, quartiles, IQR, whiskers, outliers) for a List of numbers or each numeric column of a Table; `method` is type7 (default) or tukey and `coef` the whisker multiple (1.5).
+   * BioLang: `boxplot_data(list_or_table, {method, coef}?) → Record{schema, kind, method, coefficient, groups, outliers}`
    * @category plot
    */
-  "boxplotData"(list_or_table: unknown, arg2?: unknown): BioJsValue;
+  "boxplotData"(list_or_table: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * BioLang bio builtin.
-   * BioLang: `bp(n) → Record{value, unit} (base pairs)`
+   * Returns n base pairs as an Int, truncating a Float (bp(1500.7) is 1500); the unit helper beside kb, mb and gb.
+   * BioLang: `bp(n) → Int`
    * @category bio
    */
-  "bp"(n: unknown): Record<string, BioJsValue> | BioValueHandle;
+  "bp"(n: unknown): number | bigint;
   /**
-   * BioLang stats builtin.
-   * BioLang: `breslow_day_test(strata, {tarone: true}?) → Record{statistic,p_value,df,common_odds_ratio}`
+   * Tests whether the odds ratio is the same across a list of 2x2 tables (strata); Tarone-adjusted by default, `tarone: false` reports the unadjusted Breslow-Day statistic.
+   * BioLang: `breslow_day_test(strata, {tarone}?) → Record{statistic, p_value, df, common_odds_ratio, breslow_day_statistic, tarone_statistic, method}`
    * @category stats
    * @example breslow_day_test([[[4,5],[5,103]], [[10,3],[5,43]]])  # Tarone-adjusted by default
    */
-  "breslowDayTest"(strata: unknown, arg2?: unknown): Record<string, BioJsValue> | BioValueHandle;
+  "breslowDayTest"(strata: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `bulk_overlaps(arg1, arg2)`
-   * @category runtime
+   * Returns the total number of overlaps between an interval_tree and all rows of a query table with chrom, start and end columns (half-open: start < query end and end > query start); warns once on a chr-naming mismatch.
+   * BioLang: `bulk_overlaps(tree, queries) → Int`
+   * @category coord
    */
-  "bulkOverlaps"(arg1: unknown, arg2: unknown): BioJsValue;
+  "bulkOverlaps"(tree: unknown, queries: unknown): number | bigint;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `case_when(arg1, arg2, ...)`
-   * @category runtime
+   * Returns the value paired with the first truthy predicate in (predicate, value) pairs, or nil if none holds; a function predicate is called with the subject, given as an extra leading argument or by a pipe.
+   * BioLang: `case_when(predicate, value, more...) → Value`
+   * @category hof
    */
-  "caseWhen"(arg1: unknown, arg2: unknown, ...rest: unknown[]): BioJsValue;
+  "caseWhen"(predicate: unknown, value: unknown, ...rest: unknown[]): BioJsValue;
   /**
-   * BioLang plot builtin.
-   * BioLang: `categorical_data(values) -> ordered frequency/proportion geometry Record`
+   * Counts each distinct value of a List in first-seen order and returns a Record whose data Table has label, count and proportion; nil values are counted as missing.
+   * BioLang: `categorical_data(values) → Record{schema, kind, ordering, n_total, n_observed, missing, data}`
    * @category plot
    */
-  "categoricalData"(values: unknown): BioJsValue;
+  "categoricalData"(values: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `cbs_segment(arg1)`
-   * @category runtime
+   * Segments a list of log2 ratios by recursive binary splitting (Welch t-test p < 0.05), merging neighbours whose means differ by under 0.1; returns start and end (0-based half-open bin indices), mean_ratio and n_bins.
+   * BioLang: `cbs_segment(log2_ratios) → Table`
+   * @category bio
    */
-  "cbsSegment"(arg1: unknown): BioJsValue;
+  "cbsSegment"(log2_ratios: unknown): BioTableValue | BioValueHandle;
   /**
-   * BioLang singlecell builtin.
-   * BioLang: `cca(matrix1, matrix2, opts?) → Record{u, v, d} (shared axes; cells x cells, so small inputs only)`
+   * Runs Seurat-style canonical correlation analysis on two cells x genes matrices with the same genes (SVD of their cross-product) and returns per-cell canonical vectors u and v, raw vectors and singular values d; `k` sets the components (default 20).
+   * BioLang: `cca(cells_a, cells_b, {k, solver, sweeps, oversample, seed, tolerance, max_iterations, work_extra, initial}?) → Record{u, v, u_raw, v_raw, d, method}`
    * @category singlecell
    */
-  "cca"(matrix1: unknown, matrix2: unknown, opts?: unknown): Record<string, BioJsValue> | BioValueHandle;
+  "cca"(cells_a: unknown, cells_b: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `cdr3_length_dist(arg1)`
-   * @category runtime
+   * Returns the CDR3 length distribution (length in characters, count, fraction) over non-empty cdr3 values, sorted by length.
+   * BioLang: `cdr3_length_dist(repertoire) → Table`
+   * @category bio
    */
-  "cdr3LengthDist"(arg1: unknown): BioJsValue;
+  "cdr3LengthDist"(repertoire: unknown): BioTableValue | BioValueHandle;
   /**
-   * BioLang math builtin.
-   * BioLang: `ceil(n) → Int`
+   * Returns the smallest Int greater than or equal to x.
+   * BioLang: `ceil(x) → Int`
    * @category math
    */
-  "ceil"(n: unknown): number | bigint;
+  "ceil"(x: unknown): number | bigint;
   /**
-   * BioLang singlecell builtin.
-   * BioLang: `cell_cycle_score(matrix, s_gene_indices, g2m_gene_indices) → List[Record]`
+   * Scores each cell as the mean expression of the S-phase and G2/M gene columns (0-based indices) of a cells x genes matrix and assigns phase S, G2M or G1 (G1 when neither score exceeds 0.1); returns one record per cell.
+   * BioLang: `cell_cycle_score(matrix, s_gene_indices, g2m_gene_indices) → List[Record{s_score, g2m_score, phase}]`
    * @category singlecell
    */
   "cellCycleScore"(matrix: unknown, s_gene_indices: unknown, g2m_gene_indices: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * BioLang singlecell builtin.
+   * Computes per-cell QC on a cells x genes matrix (dense or sparse) and returns a table with cell_idx, total_counts, n_genes (detected) and pct_mito, the percent of counts in genes whose name starts with `mito_prefix` (default MT-; 0 without gene_names).
    * BioLang: `cell_qc(matrix, gene_names?, mito_prefix?) → Table`
    * @category singlecell
    * @example cell_qc(cells.matrix, cells.genes)  # -> Table
    */
   "cellQc"(matrix: unknown, gene_names?: unknown, mito_prefix?: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `cell_type_correlation(arg1)`
-   * @category runtime
+   * Returns the Pearson correlation between cell types across samples, from a fractions table with a cell_type column and one numeric column per sample, as a cell type x cell type table.
+   * BioLang: `cell_type_correlation(fractions) → Table`
+   * @category bio
    */
-  "cellTypeCorrelation"(arg1: unknown): BioJsValue;
+  "cellTypeCorrelation"(fractions: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `center_interval(arg1)`
-   * @category runtime
+   * Returns each interval record replaced by a 2-base interval around its midpoint (start = mid - 1, end = mid + 1, mid = (start + end) / 2 rounded down); other fields are kept.
+   * BioLang: `center_interval(intervals) → Record|List`
+   * @category coord
    */
-  "centerInterval"(arg1: unknown): BioJsValue;
+  "centerInterval"(intervals: unknown): Record<string, BioJsValue> | BioValueHandle | BioJsValue[];
   /**
-   * BioLang string builtin.
+   * Returns the character at a 0-based index of a string, or nil when the index is past the end.
    * BioLang: `char_at(str, index) → Str|Nil`
    * @category string
    */
@@ -581,33 +581,33 @@ export interface BioLangSessionBuiltinMethods {
    * BioLang: `charlson_index(codes, options?) → Record | Table`
    * @category clinical
    */
-  "charlsonIndex"(codes: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
+  "charlsonIndex"(codes: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle | BioTableValue;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `chars(arg1)`
-   * @category runtime
+   * Returns the characters of a string or DNA/RNA/Protein sequence as a list of one-character strings (Unicode characters, not bytes, and no empty ends unlike split(text, "")).
+   * BioLang: `chars(text) → List[Str]`
+   * @category string
    */
-  "chars"(arg1: unknown): BioJsValue;
+  "chars"(text: unknown): string[] | BioValueHandle;
   /**
-   * BioLang provenance builtin.
-   * BioLang: `checkpoint(name, value) → value (save to disk)`
+   * Saves the value's display text to ~/.biolang/checkpoints/name.json (write errors are ignored) and returns the value unchanged.
+   * BioLang: `checkpoint(name, value) → Value`
    * @category provenance
    */
   "checkpoint"(name: unknown, value: unknown): BioJsValue;
   /**
-   * BioLang stats builtin.
-   * BioLang: `chi_square(obs, exp) → Record{chi2,p_value,df}; goodness of fit, df = k-1`
+   * Runs a chi-square goodness-of-fit test of observed against expected counts (df = k - 1); every expected count must be positive.
+   * BioLang: `chi_square(observed, expected) → Record{chi2, statistic, p_value, df}`
    * @category stats
    * @example chi_square([10, 20, 30], [20, 20, 20])  # → Record{chi2,p_value,df}
    */
-  "chiSquare"(obs: unknown, exp: unknown): Record<string, BioJsValue> | BioValueHandle;
+  "chiSquare"(observed: unknown, expected: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * BioLang stats builtin.
-   * BioLang: `chi_square_contingency(table, opts?) → Record{chi2,p_value,df,expected}`
+   * Runs a chi-square test of independence on a contingency table given as a list of rows; a 2x2 table gets Yates' continuity correction unless `correct: false`.
+   * BioLang: `chi_square_contingency(table, {correct}?) → Record{statistic, chi2, p_value, df, rows, columns, yates_correction, expected}`
    * @category stats
    * @example chi_square_contingency([[10, 20], [30, 40]])  # → Record{chi2,p_value,df}
    */
-  "chiSquareContingency"(table: unknown, opts?: unknown): Record<string, BioJsValue> | BioValueHandle;
+  "chiSquareContingency"(table: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * Number of ways to choose k items from n. Exact while it fits an integer.
    * BioLang: `choose(n, k) → Int|Float`
@@ -615,41 +615,41 @@ export interface BioLangSessionBuiltinMethods {
    */
   "choose"(n: unknown, k: unknown): number | bigint;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `chr(arg1)`
-   * @category runtime
+   * Returns the one-character string for a Unicode code point (65 gives A); an invalid code point raises an error.
+   * BioLang: `chr(code) → Str`
+   * @category string
    */
-  "chr"(arg1: unknown): BioJsValue;
+  "chr"(code: unknown): string;
   /**
-   * BioLang list builtin.
-   * BioLang: `chunk(list, size) → List[List,...] | chunk(seq, size) → List[DNA,...]`
+   * Splits a list, table (as records), string or DNA, RNA or protein sequence into consecutive pieces of size items, the last one shorter if needed; sequences split into sequences of the same type.
+   * BioLang: `chunk(collection, size) → List`
    * @category list
    */
-  "chunk"(list: unknown, size: unknown): BioJsValue[] | BioValueHandle;
+  "chunk"(collection: unknown, size: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * BioLang plot builtin.
-   * BioLang: `circos({segments, links?, tracks?}, opts?) -> SVG/PlotSpec; length-weighted circular genome with typed tracks and ribbons`
+   * Draws a circular genome plot from a Record {segments, links?, tracks?} or a segments Table (chrom, end/length), arcs sized by length, with bar/line/point/heatmap tracks and link ribbons. Returns SVG text; format "spec" returns a Record.
+   * BioLang: `circos(data, {title, width, height, gap_degrees, start_degrees, track_width, track_gap, max_labels}?) → Str (SVG) | Record`
    * @category plot
    */
-  "circos"(arg1: unknown, links?: unknown): BioJsValue;
+  "circos"(data: unknown, options?: unknown): string | Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `circos_plot(arg1, arg2?)`
-   * @category runtime
+   * Draws values (records or a Table with chrom/chr, start/pos, end and value/score) as one ring track around the chromosomes present, sized from built-in hg38 lengths; `track` is bar (default), scatter or line. Returns SVG text.
+   * BioLang: `circos_plot(data, {track, title, width, format}?) → Str (SVG) | Nil`
+   * @category plot
    */
-  "circosPlot"(arg1: unknown, arg2?: unknown): BioJsValue;
+  "circosPlot"(data: unknown, options?: unknown): string | null;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `cite(arg1, arg2?)`
-   * @category runtime
+   * Fetches a DOI's metadata from CrossRef and returns the citation formatted as apa, vancouver, harvard, bibtex or ris, or with no style a record {title, authors, year, journal, doi} plus all five formats.
+   * BioLang: `cite(doi, style?) → Record|Str`
+   * @category api
    */
-  "cite"(arg1: unknown, arg2?: unknown): BioJsValue;
+  "cite"(doi: unknown, style?: unknown): Record<string, BioJsValue> | BioValueHandle | string;
   /**
-   * BioLang math builtin.
-   * BioLang: `clamp(val, min, max) → Float`
+   * Returns value limited to the range min to max, always as a Float.
+   * BioLang: `clamp(value, min, max) → Float`
    * @category math
    */
-  "clamp"(val: unknown, min: unknown, max: unknown): number;
+  "clamp"(value: unknown, min: unknown, max: unknown): number;
   /**
    * Label each variant by type.
    * BioLang: `classify_variants(variants) → Table`
@@ -657,65 +657,65 @@ export interface BioLangSessionBuiltinMethods {
    */
   "classifyVariants"(variants: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `clinvar_lookup(arg1)`
-   * @category runtime
+   * Searches ClinVar through NCBI E-utilities and returns the first hit as {id, title, clinical_significance, review_status, gene, conditions, variation_type}, or an error field when nothing matches.
+   * BioLang: `clinvar_lookup(query) → Record`
+   * @category api
    */
-  "clinvarLookup"(arg1: unknown): BioJsValue;
+  "clinvarLookup"(query: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `clonal_expansion(arg1, arg2?)`
-   * @category runtime
+   * Counts clonotypes (distinct cdr3) whose frequency exceeds threshold and returns n_expanded, n_total_clones, expanded_fraction and top_clone_fraction.
+   * BioLang: `clonal_expansion(repertoire, threshold=0.01) → Record{n_expanded, n_total_clones, expanded_fraction, top_clone_fraction}`
+   * @category bio
    */
-  "clonalExpansion"(arg1: unknown, arg2?: unknown): BioJsValue;
+  "clonalExpansion"(repertoire: unknown, threshold?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `clonotype_diversity(arg1)`
-   * @category runtime
+   * Returns repertoire diversity over cdr3 clonotypes: Shannon entropy (natural log), Gini-Simpson index, Chao1, richness, distinct barcodes and the number of sequences.
+   * BioLang: `clonotype_diversity(repertoire) → Record{shannon, simpson, chao1, richness, total_cells, total_sequences}`
+   * @category bio
    */
-  "clonotypeDiversity"(arg1: unknown): BioJsValue;
+  "clonotypeDiversity"(repertoire: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `clump(arg1, arg2?, arg3?)`
-   * @category runtime
+   * Clumps by distance: takes the most significant SNP at or below p_threshold, drops other SNPs on its chromosome within window_kb kb, and repeats; returns the index SNP rows (needs chrom, pos, pval).
+   * BioLang: `clump(sumstats, p_threshold=5e-8, window_kb=250) → Table`
+   * @category bio
    */
-  "clump"(arg1: unknown, arg2?: unknown, arg3?: unknown): BioJsValue;
+  "clump"(sumstats: unknown, p_threshold?: unknown, window_kb?: unknown): BioTableValue | BioValueHandle;
   /**
-   * BioLang plot builtin.
-   * BioLang: `clustered_heatmap(data, opts?) → SVG/PlotSpec; spec freezes order, dendrograms and colour domain`
+   * Draws a heatmap of a numeric Table (rows labelled by a gene/feature/name column) or Matrix, reordered by nearest-neighbour order or `order: "hierarchical"` with dendrograms. Returns SVG text; format "spec" returns a Record.
+   * BioLang: `clustered_heatmap(data, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, center, title, format}?) → Str (SVG) | Record | Nil`
    * @category plot
    */
-  "clusteredHeatmap"(data: unknown, opts?: unknown): BioJsValue;
+  "clusteredHeatmap"(data: unknown, options?: unknown): string | Record<string, BioJsValue> | BioValueHandle | null;
   /**
    * cmdscale(distances, k = 2): classical multidimensional scaling of a symmetric distance matrix into k dimensions.
-   * BioLang: `cmdscale(distances, k = 2)`
+   * BioLang: `cmdscale(distances, k = 2) → Record{points, eigenvalues, fit}`
    * @category stats
    */
-  "cmdscale"(distances: unknown, arg2?: unknown): BioJsValue;
+  "cmdscale"(distances: unknown, k?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `cn_call(arg1, arg2)`
-   * @category runtime
+   * Adds an integer copy_number column, round(ploidy x 2^mean_ratio) clamped to 0-8, to a segments table with a mean_ratio column.
+   * BioLang: `cn_call(segments, ploidy) → Table`
+   * @category bio
    */
-  "cnCall"(arg1: unknown, arg2: unknown): BioJsValue;
+  "cnCall"(segments: unknown, ploidy: unknown): BioTableValue | BioValueHandle;
   /**
-   * BioLang plot builtin.
-   * BioLang: `cnv_plot(table, opts?) → SVG/PlotSpec; freezes genomic segment bounds, log2 ratios and gain/loss thresholds`
+   * Draws copy-number segments along the genome from a Table of chrom, start, end and log2ratio columns, marking gains above `gain_threshold` (0.2) and losses below `loss_threshold` (-0.2). Returns SVG text; format "spec" returns the plot spec Record.
+   * BioLang: `cnv_plot(table, {chrom, start, end, ratio, gain_threshold, loss_threshold, title, theme, format}?) → Str (SVG) | Record`
    * @category plot
    */
-  "cnvPlot"(table: unknown, opts?: unknown): BioJsValue;
+  "cnvPlot"(table: unknown, options?: unknown): string | Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `cnv_segment(arg1, arg2?)`
-   * @category runtime
+   * Segments a list of copy-number log ratios with a sliding-window t-test (window max(min_segment, 3), min_segment default 5) and merges neighbours whose means differ by under 0.1; returns segments with 0-based half-open start and end, n_probes, mean_ratio and segment_id.
+   * BioLang: `cnv_segment(log_ratios, min_segment?) → List[Record{start, end, n_probes, mean_ratio, segment_id}]`
+   * @category bio
    */
-  "cnvSegment"(arg1: unknown, arg2?: unknown): BioJsValue;
+  "cnvSegment"(log_ratios: unknown, min_segment?: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `cnv_summary(arg1)`
-   * @category runtime
+   * Summarises a segments table (start, end, mean_ratio) as the segment count, bins gained or lost relative to 2 copies, the width-weighted mean ratio and the fraction of bins altered.
+   * BioLang: `cnv_summary(segments) → Record{n_segments, n_bins_amplified, n_bins_deleted, mean_ratio, fraction_altered}`
+   * @category bio
    */
-  "cnvSummary"(arg1: unknown): BioJsValue;
+  "cnvSummary"(segments: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * The variable dictionary: one row per column with its type, label, value labels, missing codes and measurement level.
    * BioLang: `codebook(table) → Table`
@@ -723,23 +723,24 @@ export interface BioLangSessionBuiltinMethods {
    */
   "codebook"(table: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `codon_usage(arg1)`
-   * @category runtime
+   * Returns a record mapping each codon to its count, reading the sequence in frame 0 in steps of three and dropping a trailing partial codon.
+   * BioLang: `codon_usage(seq) → Record`
+   * @category bio
    */
-  "codonUsage"(arg1: unknown): BioJsValue;
+  "codonUsage"(seq: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * cohen_kappa(rater1, rater2, {weights, conf_level}?): agreement between two raters beyond chance. weights is none (default), linear or quadratic, for ordered categories.
-   * BioLang: `cohen_kappa(rater1, rater2, options?)`
+   * BioLang: `cohen_kappa(rater1, rater2, {weights, conf_level}?) → Record{kappa, se, z, p_value, ci_lower, ci_upper, observed_agreement, expected_agreement, ...}`
    * @category stats
    */
-  "cohenKappa"(rater1: unknown, rater2: unknown, options?: unknown): BioJsValue;
+  "cohenKappa"(rater1: unknown, rater2: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `col(arg1, arg2)`
-   * @category runtime
+   * Returns the values of the named table column as a list; a missing column raises an error.
+   * BioLang: `col(table, column) → List`
+   * @category table
+   * @example let t = table([{gene: "A", tpm: 5.0}, {gene: "B", tpm: 0.0}]) col(t, "tpm")  # → [5.0, 0.0]
    */
-  "col"(arg1: unknown, arg2: unknown): BioJsValue;
+  "col"(table: unknown, column: unknown): BioJsValue[] | BioValueHandle;
   /**
    * Largest value of a numeric column, leaving out nil and declared missing codes.
    * BioLang: `col_max(table, col) → Float`
@@ -753,11 +754,11 @@ export interface BioLangSessionBuiltinMethods {
    */
   "colMean"(table: unknown, col: unknown): number;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `col_means(arg1)`
-   * @category runtime
+   * Returns the mean of each column of a Matrix.
+   * BioLang: `col_means(matrix) → List[Float]`
+   * @category matrix
    */
-  "colMeans"(arg1: unknown): BioJsValue;
+  "colMeans"(matrix: unknown): number[] | BioValueHandle;
   /**
    * The dictionary entry of one column: label, value labels, missing codes and measurement level.
    * BioLang: `col_meta(table, col) → Record`
@@ -783,11 +784,11 @@ export interface BioLangSessionBuiltinMethods {
    */
   "colSum"(table: unknown, col: unknown): number;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `col_sums(arg1)`
-   * @category runtime
+   * Returns the sum of each column of a Matrix.
+   * BioLang: `col_sums(matrix) → List[Float]`
+   * @category matrix
    */
-  "colSums"(arg1: unknown): BioJsValue;
+  "colSums"(matrix: unknown): number[] | BioValueHandle;
   /**
    * The values of one column.
    * BioLang: `col_values(table, col) → List`
@@ -801,11 +802,11 @@ export interface BioLangSessionBuiltinMethods {
    */
   "colWidth"(table: unknown, width: unknown): BioTableValue | BioValueHandle;
   /**
-   * BioLang table builtin.
-   * BioLang: `collect(stream) → List`
-   * @category table
+   * Reads every remaining item of a stream into a list (a stream can be consumed only once); lists, sets and ranges also become lists, and a table is returned unchanged.
+   * BioLang: `collect(source) → List`
+   * @category stream
    */
-  "collect"(stream: unknown): BioJsValue[] | BioValueHandle;
+  "collect"(source: unknown): BioJsValue[] | BioValueHandle;
   /**
    * Column names, in order.
    * BioLang: `colnames(table) → List`
@@ -813,113 +814,113 @@ export interface BioLangSessionBuiltinMethods {
    */
   "colnames"(table: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `columns(arg1)`
-   * @category runtime
+   * Returns the column names of a table, or the keys of a record or map, as a list of strings.
+   * BioLang: `columns(table) → List[Str]`
+   * @category table
    */
-  "columns"(arg1: unknown): BioJsValue;
+  "columns"(table: unknown): string[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `compare(arg1, arg2)`
-   * @category runtime
+   * Returns -1, 0 or 1 as a is less than, equal to or greater than b, for two numbers (Int and Float may mix) or two strings; other types raise an error.
+   * BioLang: `compare(a, b) → Int`
+   * @category core
    */
-  "compare"(arg1: unknown, arg2: unknown): BioJsValue;
+  "compare"(a: unknown, b: unknown): number | bigint;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `complement(arg1)`
-   * @category runtime
+   * Returns the base-by-base complement of a DNA or RNA sequence without reversing it (A<->T or U, C<->G); use reverse_complement for the opposite strand read 5' to 3'.
+   * BioLang: `complement(seq) → DNA|RNA`
+   * @category bio
    */
-  "complement"(arg1: unknown): BioJsValue;
+  "complement"(seq: unknown): BioSequenceValue | BioValueHandle;
   /**
-   * Two lists joined end to end, or two strings joined into one. Neither input changes.
-   * BioLang: `concat(a, b) → List|Str`
+   * Joins two lists, two strings or two sequences of the same kind end to end, or stacks two or more tables with the same columns, and returns the result; inputs are unchanged.
+   * BioLang: `concat(a, b, more...) → List|Str|Table|DNA|RNA|Protein`
    * @category list
    */
-  "concat"(a: unknown, b: unknown, ...rest: unknown[]): BioJsValue[] | BioValueHandle;
+  "concat"(a: unknown, b: unknown, ...rest: unknown[]): BioJsValue[] | BioValueHandle | string | BioTableValue | BioSequenceValue;
   /**
    * confusion_matrix(actual, predicted): table of actual against predicted class with accuracy, kappa, and per-class precision, recall and F1.
-   * BioLang: `confusion_matrix(actual, predicted)`
+   * BioLang: `confusion_matrix(actual, predicted) → Record{matrix, labels, accuracy, kappa, per_class, n}`
    * @category stats
    */
-  "confusionMatrix"(actual: unknown, predicted: unknown): BioJsValue;
+  "confusionMatrix"(actual: unknown, predicted: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `connected_components(arg1)`
-   * @category runtime
+   * Returns the graph's connected components as lists of node ids, ignoring edge direction.
+   * BioLang: `connected_components(graph) → List[List[Str]]`
+   * @category data
    */
-  "connectedComponents"(arg1: unknown): BioJsValue;
+  "connectedComponents"(graph: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * BioLang bio builtin.
+   * Returns the majority-base consensus of a list of DNA, RNA or string sequences over the longest length; ties go to the first of A, C, G, T, U counts as T, and other letters are ignored.
    * BioLang: `consensus(sequences) → Str`
    * @category bio
    */
   "consensus"(sequences: unknown): string;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `consensus_peaks(arg1, arg2?)`
-   * @category runtime
+   * Merges the peaks of a list of tables and keeps merged regions overlapped by peaks in at least min_samples samples (capped at the number of samples), returning chrom, start, end, n_samples.
+   * BioLang: `consensus_peaks(peak_tables, min_samples=2) → Table`
+   * @category bio
    */
-  "consensusPeaks"(arg1: unknown, arg2?: unknown): BioJsValue;
+  "consensusPeaks"(peak_tables: unknown, min_samples?: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `contact_map(arg1, arg2?)`
-   * @category runtime
+   * Returns every pair of points within cutoff (default 8 angstroms) as i, j (0-based, i < j) and distance; coords is a list of [x, y, z] or a table with x, y, z columns.
+   * BioLang: `contact_map(coords, cutoff=8.0) → Table`
+   * @category bio
    */
-  "contactMap"(arg1: unknown, arg2?: unknown): BioJsValue;
+  "contactMap"(coords: unknown, cutoff?: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `containment(arg1, arg2)`
-   * @category runtime
+   * Returns the fraction of the query's distinct 21-mers that also occur in the reference (0-1); 0.0 when either is shorter than 21 bases.
+   * BioLang: `containment(query, reference) → Float`
+   * @category kmer
    */
-  "containment"(arg1: unknown, arg2: unknown): BioJsValue;
+  "containment"(query: unknown, reference: unknown): number;
   /**
-   * BioLang list builtin.
-   * BioLang: `contains(list|str, item) → Bool`
+   * Returns true if a list or set contains the item, a string contains the substring, or a map or record has the key.
+   * BioLang: `contains(collection, item) → Bool`
    * @category list
    */
-  "contains"(arg1: unknown, item: unknown): boolean;
+  "contains"(collection: unknown, item: unknown): boolean;
   /**
-   * BioLang coord builtin.
-   * BioLang: `coord_bed(val) → Record with __coord_system: 'bed'`
+   * Returns a copy of a record, or an Interval converted to a record with chrom, start, end and strand, tagged __coord_system bed (0-based half-open); the coordinates are not changed.
+   * BioLang: `coord_bed(region) → Record`
    * @category coord
    */
-  "coordBed"(val: unknown): Record<string, BioJsValue> | BioValueHandle;
+  "coordBed"(region: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * BioLang coord builtin.
-   * BioLang: `coord_check(a, b) → Bool (are coord systems compatible?)`
+   * Returns true if two tagged records use the same coordinate base (both 0-based or both 1-based) or either is untagged; bed against vcf, gff or sam gives false.
+   * BioLang: `coord_check(a, b) → Bool`
    * @category coord
    */
   "coordCheck"(a: unknown, b: unknown): boolean;
   /**
-   * BioLang coord builtin.
-   * BioLang: `coord_convert(val, to_system) → Record (converted coordinates)`
+   * Returns a copy of a tagged record with start converted to to_system (bed, vcf, gff or sam) and the tag updated: 1-based to bed subtracts 1, bed to 1-based adds 1; end is unchanged and an untagged record counts as bed.
+   * BioLang: `coord_convert(region, to_system) → Record`
    * @category coord
    */
-  "coordConvert"(val: unknown, to_system: unknown): Record<string, BioJsValue> | BioValueHandle;
+  "coordConvert"(region: unknown, to_system: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * BioLang coord builtin.
-   * BioLang: `coord_gff(val) → Record with __coord_system: 'gff'`
+   * Returns a copy of a record, or an Interval converted to a record with chrom, start, end and strand, tagged __coord_system gff (1-based closed); the coordinates are not changed.
+   * BioLang: `coord_gff(region) → Record`
    * @category coord
    */
-  "coordGff"(val: unknown): Record<string, BioJsValue> | BioValueHandle;
+  "coordGff"(region: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * BioLang coord builtin.
-   * BioLang: `coord_sam(val) → Record with __coord_system: 'sam'`
+   * Returns a copy of a record, or an Interval converted to a record with chrom, start, end and strand, tagged __coord_system sam (1-based closed); the coordinates are not changed.
+   * BioLang: `coord_sam(region) → Record`
    * @category coord
    */
-  "coordSam"(val: unknown): Record<string, BioJsValue> | BioValueHandle;
+  "coordSam"(region: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * BioLang coord builtin.
-   * BioLang: `coord_system(val) → Str (current coord system)`
+   * Returns the __coord_system tag of a record (bed, vcf, gff or sam), or unknown for an untagged record or any other value.
+   * BioLang: `coord_system(region) → Str`
    * @category coord
    */
-  "coordSystem"(val: unknown): string;
+  "coordSystem"(region: unknown): string;
   /**
-   * BioLang coord builtin.
-   * BioLang: `coord_vcf(val) → Record with __coord_system: 'vcf'`
+   * Returns a copy of a record, or an Interval converted to a record with chrom, start, end and strand, tagged __coord_system vcf (1-based closed); the coordinates are not changed.
+   * BioLang: `coord_vcf(region) → Record`
    * @category coord
    */
-  "coordVcf"(val: unknown): Record<string, BioJsValue> | BioValueHandle;
+  "coordVcf"(region: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * Pearson correlation. Undefined when either input is constant, and NaN is returned; stats_relationship reports the same case as absent.
    * BioLang: `cor(list1, list2) → Float`
@@ -928,13 +929,13 @@ export interface BioLangSessionBuiltinMethods {
    */
   "cor"(list1: unknown, list2: unknown): number;
   /**
-   * BioLang matrix builtin.
+   * Returns the ncol x ncol Pearson correlation matrix between the columns of a Matrix.
    * BioLang: `cor_matrix(matrix) → Matrix`
    * @category matrix
    */
   "corMatrix"(matrix: unknown): BioMatrixValue | BioValueHandle;
   /**
-   * BioLang math builtin.
+   * Returns the cosine of an angle given in radians.
    * BioLang: `cos(radians) → Float`
    * @category math
    */
@@ -952,17 +953,17 @@ export interface BioLangSessionBuiltinMethods {
    */
   "countBy"(collection: unknown, col: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `count_if(arg1, arg2)`
-   * @category runtime
+   * Returns how many elements of a list or stream fn returns a truthy value for; a stream is consumed.
+   * BioLang: `count_if(list, fn) → Int`
+   * @category hof
    */
-  "countIf"(arg1: unknown, arg2: unknown): BioJsValue;
+  "countIf"(list: unknown, fn: unknown): number | bigint;
   /**
-   * Registered BioLang builtin accepting 4 argument(s).
-   * BioLang: `count_overlaps(arg1, arg2, arg3, arg4)`
-   * @category runtime
+   * Returns how many intervals of an interval_tree on chrom overlap the half-open range start-end (interval start < end and interval end > start); 0 for an unknown chrom.
+   * BioLang: `count_overlaps(tree, chrom, start, end) → Int`
+   * @category coord
    */
-  "countOverlaps"(arg1: unknown, arg2: unknown, arg3: unknown, arg4: unknown): BioJsValue;
+  "countOverlaps"(tree: unknown, chrom: unknown, start: unknown, end: unknown): number | bigint;
   /**
    * Count the rows filter_by would keep, without building them.
    * BioLang: `count_where(collection, field, op, value) → Int`
@@ -970,23 +971,23 @@ export interface BioLangSessionBuiltinMethods {
    */
   "countWhere"(collection: unknown, field: unknown, op: unknown, value: unknown): number | bigint;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `cov_matrix(arg1)`
-   * @category runtime
+   * Returns the ncol x ncol sample covariance matrix (n - 1 denominator) between the columns of a Matrix.
+   * BioLang: `cov_matrix(matrix) → Matrix`
+   * @category matrix
    */
-  "covMatrix"(arg1: unknown): BioJsValue;
+  "covMatrix"(matrix: unknown): BioMatrixValue | BioValueHandle;
   /**
-   * BioLang bio builtin.
-   * BioLang: `coverage(tree) → Table{chrom, start, end, depth}`
-   * @category bio
+   * Returns a table of chrom, start, end and depth for each run of non-zero depth in an interval_tree; given a list of [start, end] pairs it instead prints an ASCII depth sparkline (chrom label and region optional) and returns nil.
+   * BioLang: `coverage(tree_or_intervals, chrom?, start?, end?) → Table|Nil`
+   * @category coord
    */
-  "coverage"(tree: unknown, arg2?: unknown, arg3?: unknown, arg4?: unknown): BioTableValue | BioValueHandle;
+  "coverage"(tree_or_intervals: unknown, chrom?: unknown, start?: unknown, end?: unknown): BioTableValue | BioValueHandle | null;
   /**
-   * BioLang plot builtin.
-   * BioLang: `coverage_track(data, opts?) → SVG/PlotSpec; preserves point or interval geometry and clips overlapping intervals`
+   * Draws a genome-browser coverage track for one chromosome from a Table or records with pos points or start/end intervals and a value/coverage/signal/score column, clipped to the region. Returns SVG text; format "spec" returns a Record.
+   * BioLang: `coverage_track(data, {chromosome, region_start, region_end, color, title, theme, format}?) → Str (SVG) | Record`
    * @category plot
    */
-  "coverageTrack"(data: unknown, opts?: unknown): BioJsValue;
+  "coverageTrack"(data: unknown, options?: unknown): string | Record<string, BioJsValue> | BioValueHandle;
   /**
    * Cox proportional hazards regression: hazard ratios with intervals and p-values, and the concordance.
    * BioLang: `cox_ph(times, events, covariates) → Record`
@@ -994,29 +995,29 @@ export interface BioLangSessionBuiltinMethods {
    */
   "coxPh"(times: unknown, events: unknown, covariates: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `cpg_density(arg1)`
-   * @category runtime
+   * Counts CG dinucleotides in a sequence string and returns a one-row table with cpg_count, length and density (CpGs per 100 dinucleotide positions).
+   * BioLang: `cpg_density(seq) → Table`
+   * @category bio
    */
-  "cpgDensity"(arg1: unknown): BioJsValue;
+  "cpgDensity"(seq: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `cpg_islands(arg1, arg2?, arg3?, arg4?)`
-   * @category runtime
+   * Finds CpG islands by merging 200-base windows (step 100) that meet the GC and CpG observed/expected thresholds, and returns {start, end, length, gc_fraction, obs_cpg, exp_cpg, obs_exp_ratio}, 0-based half-open.
+   * BioLang: `cpg_islands(seq, min_length=200, gc_threshold=0.5, obs_exp_threshold=0.6) → List[Record]`
+   * @category bio
    */
-  "cpgIslands"(arg1: unknown, arg2?: unknown, arg3?: unknown, arg4?: unknown): BioJsValue;
+  "cpgIslands"(seq: unknown, min_length?: unknown, gc_threshold?: unknown, obs_exp_threshold?: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * BioLang hash builtin.
-   * BioLang: `crc32(str) → Int`
+   * Returns the CRC-32 checksum of a string's UTF-8 bytes as a non-negative integer.
+   * BioLang: `crc32(text) → Int`
    * @category hash
    */
-  "crc32"(str: unknown): number | bigint;
+  "crc32"(text: unknown): number | bigint;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `crispr_qc(arg1)`
-   * @category runtime
+   * Summarises a guide count table (guide, gene, then sample columns): guide and gene counts, guides with a zero total and the Gini coefficient of per-guide totals.
+   * BioLang: `crispr_qc(counts) → Record{n_guides, n_genes, zero_count_guides, gini_coefficient}`
+   * @category bio
    */
-  "crisprQc"(arg1: unknown): BioJsValue;
+  "crisprQc"(counts: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * Every row of the left paired with every row of the right.
    * BioLang: `cross_join(left, right) → Table`
@@ -1034,26 +1035,26 @@ export interface BioLangSessionBuiltinMethods {
    * BioLang: `csv(path, {sep, header, stream}?) → Table|Stream`
    * @category table
    */
-  "csv"(path: unknown, arg2?: unknown): BioTableValue | BioValueHandle;
+  "csv"(path: unknown, options?: unknown): BioJsValue;
   /**
    * Add a running maximum of a column, missing from the first missing value on, as in R. With {by: "col"} or {by: ["a", "b"]}, within each group, rows staying in order.
    * BioLang: `cummax(table, col, {by}?) → Table`
    * @category table
    */
-  "cummax"(table: unknown, col: unknown, arg3?: unknown): BioTableValue | BioValueHandle;
+  "cummax"(table: unknown, col: unknown, options?: unknown): BioTableValue | BioValueHandle;
   /**
    * Add a running minimum of a column, missing from the first missing value on, as in R. With {by: "col"} or {by: ["a", "b"]}, within each group, rows staying in order.
    * BioLang: `cummin(table, col, {by}?) → Table`
    * @category table
    */
-  "cummin"(table: unknown, col: unknown, arg3?: unknown): BioTableValue | BioValueHandle;
+  "cummin"(table: unknown, col: unknown, options?: unknown): BioTableValue | BioValueHandle;
   /**
-   * BioLang stats builtin.
-   * BioLang: `cumsum(list) → List | cumsum(table, col, {by}?) → Table`
+   * Returns the running total of a list of numbers, or a table with a new <column>_cumsum column computed within each {by} group; integers stay Int unless a Float appears.
+   * BioLang: `cumsum(list_or_table, column?, {by}?) → List|Table`
    * @category stats
    * @example cumsum([1, 2, 3])  # → [1, 3, 6]
    */
-  "cumsum"(list: unknown, arg2?: unknown, arg3?: unknown): BioJsValue[] | BioValueHandle;
+  "cumsum"(list_or_table: unknown, column?: unknown, options?: unknown): BioJsValue[] | BioValueHandle;
   /**
    * Add a running total of a column.
    * BioLang: `cumsum_col(table, col) → Table`
@@ -1061,65 +1062,65 @@ export interface BioLangSessionBuiltinMethods {
    */
   "cumsumCol"(table: unknown, col: unknown): BioTableValue | BioValueHandle;
   /**
-   * BioLang text builtin.
+   * Splits each line of the text on the delimiter and returns the 0-based field per line as a string, or a list of fields per line when fields is a list; missing fields are empty strings.
    * BioLang: `cut(text, delimiter, fields) → List`
    * @category text
    */
   "cut"(text: unknown, delimiter: unknown, fields: unknown): BioJsValue[] | BioValueHandle;
   /**
    * cv(x): coefficient of variation, SD divided by the mean. Meaningful only for positive quantities with a true zero.
-   * BioLang: `cv(x)`
+   * BioLang: `cv(x) → Float`
    * @category stats
    */
-  "cv"(x: unknown): BioJsValue;
+  "cv"(x: unknown): number;
   /**
-   * Registered BioLang builtin accepting 0 argument(s).
-   * BioLang: `cwd()`
-   * @category runtime
+   * Returns the current working directory as an absolute path.
+   * BioLang: `cwd() → Str (path)`
+   * @category fs
    */
-  "cwd"(): BioJsValue;
+  "cwd"(): string;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `cyclic_spectrum(arg1)`
-   * @category runtime
+   * Returns the sorted integer masses of every contiguous subpeptide of a cyclic peptide, including pieces that wrap around, plus 0 and the full mass; the peptide is a letter string or a list of masses.
+   * BioLang: `cyclic_spectrum(peptide) → List[Int]`
+   * @category bio
    */
-  "cyclicSpectrum"(arg1: unknown): BioJsValue;
+  "cyclicSpectrum"(peptide: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * BioLang datetime builtin.
-   * BioLang: `date_add(date_str, amount, unit) → Str`
+   * Adds an integer amount of "days", "hours", "minutes" or "seconds" (negative to subtract) to an ISO 8601 / RFC 3339 date or YYYY-MM-DD string and returns the result as an RFC 3339 UTC string.
+   * BioLang: `date_add(date, amount, unit) → Str`
    * @category datetime
    */
-  "dateAdd"(date_str: unknown, amount: unknown, unit: unknown): string;
+  "dateAdd"(date: unknown, amount: unknown, unit: unknown): string;
   /**
-   * BioLang datetime builtin.
+   * Returns date1 minus date2 as a whole number of "days", "hours", "minutes" or "seconds", truncated toward zero; dates are ISO 8601 / RFC 3339 or YYYY-MM-DD strings.
    * BioLang: `date_diff(date1, date2, unit) → Int`
    * @category datetime
    */
   "dateDiff"(date1: unknown, date2: unknown, unit: unknown): number | bigint;
   /**
-   * BioLang datetime builtin.
-   * BioLang: `date_format(date_str, fmt) → Str`
+   * Formats an ISO 8601 / RFC 3339 date or YYYY-MM-DD string with a strftime pattern such as "%d/%m/%Y %H:%M" and returns the text; times are in UTC.
+   * BioLang: `date_format(date, fmt) → Str`
    * @category datetime
    */
-  "dateFormat"(date_str: unknown, fmt: unknown): string;
+  "dateFormat"(date: unknown, fmt: unknown): string;
   /**
-   * BioLang datetime builtin.
-   * BioLang: `date_parse(str, fmt) → Str (ISO 8601)`
+   * Parses text with a strftime pattern (date-only patterns give midnight) and returns it as an RFC 3339 UTC string such as 2024-03-05T00:00:00+00:00.
+   * BioLang: `date_parse(text, fmt) → Str`
    * @category datetime
    */
-  "dateParse"(str: unknown, fmt: unknown): string;
+  "dateParse"(text: unknown, fmt: unknown): string;
   /**
-   * BioLang datetime builtin.
-   * BioLang: `day(date_str) → Int`
+   * Returns the day of the month (1-31) of an ISO 8601 / RFC 3339 date or YYYY-MM-DD string.
+   * BioLang: `day(date) → Int`
    * @category datetime
    */
-  "day"(date_str: unknown): number | bigint;
+  "day"(date: unknown): number | bigint;
   /**
    * dbeta(x, a, b): beta density.
-   * BioLang: `dbeta(x, a, b)`
+   * BioLang: `dbeta(x, a, b) → Float`
    * @category stats
    */
-  "dbeta"(x: unknown, a: unknown, b: unknown): BioJsValue;
+  "dbeta"(x: unknown, a: unknown, b: unknown): number;
   /**
    * Probability of exactly k successes in n trials.
    * BioLang: `dbinom(k, n, prob) → Float`
@@ -1128,19 +1129,19 @@ export interface BioLangSessionBuiltinMethods {
   "dbinom"(k: unknown, n: unknown, prob: unknown): number;
   /**
    * dchisq(x, df): chi-square density.
-   * BioLang: `dchisq(x, df)`
+   * BioLang: `dchisq(x, df) → Float`
    * @category stats
    */
-  "dchisq"(x: unknown, df: unknown): BioJsValue;
+  "dchisq"(x: unknown, df: unknown): number;
   /**
-   * BioLang bio builtin.
+   * Builds a de Bruijn graph from a list of sequences: nodes are distinct (k-1)-mers and edges are {from, to, label} with one edge per k-mer occurrence.
    * BioLang: `de_bruijn_graph(sequences, k) → Record{nodes, edges}`
    * @category bio
    */
   "deBruijnGraph"(sequences: unknown, k: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * BioLang core builtin.
-   * BioLang: `debug(value)`
+   * Prints the value as [Type] value to stderr and returns it unchanged, so it can sit inside a pipe.
+   * BioLang: `debug(value) → Value`
    * @category core
    */
   "debug"(value: unknown): BioJsValue;
@@ -1151,53 +1152,53 @@ export interface BioLangSessionBuiltinMethods {
    */
   "decodeLabels"(table: unknown, cols?: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `deconvolve(arg1, arg2)`
-   * @category runtime
+   * Estimates cell-type fractions for each numeric sample column of a bulk expression table by non-negative least squares against a reference table of cell-type signatures (same genes, same order); returns cell_type plus one column per sample summing to 1.
+   * BioLang: `deconvolve(bulk, reference) → Table`
+   * @category bio
    */
-  "deconvolve"(arg1: unknown, arg2: unknown): BioJsValue;
+  "deconvolve"(bulk: unknown, reference: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `degree(arg1, arg2)`
-   * @category runtime
+   * Returns the number of edges at a node; in a directed graph only outgoing edges are counted.
+   * BioLang: `degree(graph, id) → Int`
+   * @category data
    */
-  "degree"(arg1: unknown, arg2: unknown): BioJsValue;
+  "degree"(graph: unknown, id: unknown): number | bigint;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `degree_centrality(arg1)`
-   * @category runtime
+   * Returns node, degree and centrality (degree / (n - 1)) for an undirected graph given as an edge table whose first two columns are node names, sorted by degree descending.
+   * BioLang: `degree_centrality(graph) → Table`
+   * @category bio
    */
-  "degreeCentrality"(arg1: unknown): BioJsValue;
+  "degreeCentrality"(graph: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `delta_ct(arg1, arg2)`
-   * @category runtime
+   * Returns sample Ct minus reference Ct, for two numbers or element-wise for two equal-length lists.
+   * BioLang: `delta_ct(sample_ct, reference_ct) → Float|List[Float]`
+   * @category bio
    */
-  "deltaCt"(arg1: unknown, arg2: unknown): BioJsValue;
+  "deltaCt"(sample_ct: unknown, reference_ct: unknown): number | number[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `delta_delta_ct(arg1, arg2)`
-   * @category runtime
+   * Returns the 2^-ddCt fold change, 2^-(sample_delta_ct - control_delta_ct), for two numbers or element-wise for two equal-length lists.
+   * BioLang: `delta_delta_ct(sample_delta_ct, control_delta_ct) → Float|List[Float]`
+   * @category bio
    */
-  "deltaDeltaCt"(arg1: unknown, arg2: unknown): BioJsValue;
+  "deltaDeltaCt"(sample_delta_ct: unknown, control_delta_ct: unknown): number | number[] | BioValueHandle;
   /**
-   * BioLang plot builtin.
-   * BioLang: `density(data, opts?) → Str (SVG)`
+   * Draws Gaussian kernel density curves (Silverman bandwidth unless `bandwidth` is given) for a List of numbers or each numeric column of a Table. Returns SVG text.
+   * BioLang: `density(data, {bandwidth, title, xlab, ylab, width, height, theme, format}?) → Str (SVG) | Nil`
    * @category plot
    */
-  "density"(data: unknown, opts?: unknown): string;
+  "density"(data: unknown, options?: unknown): string | null;
   /**
-   * BioLang plot builtin.
-   * BioLang: `density_plot(list, opts?) → Str (SVG)`
+   * Draws a Gaussian kernel density curve for a List of numbers (Silverman bandwidth unless `bandwidth` is given). Returns SVG text.
+   * BioLang: `density_plot(values, {bandwidth, title, width, height}?) → Str (SVG)`
    * @category plot
    */
-  "densityPlot"(list: unknown, opts?: unknown): string;
+  "densityPlot"(values: unknown, options?: unknown): string;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `dereplicate(arg1, arg2)`
-   * @category runtime
+   * Greedily clusters a list of sequences by 21-mer Jaccard similarity to each cluster's first member and returns {representative, members, size} using 0-based list indices.
+   * BioLang: `dereplicate(sequences, threshold) → List[Record]`
+   * @category bio
    */
-  "dereplicate"(arg1: unknown, arg2: unknown): BioJsValue;
+  "dereplicate"(sequences: unknown, threshold: unknown): BioJsValue[] | BioValueHandle;
   /**
    * Summary statistics for each numeric column: count, mean, sample standard deviation, minimum and maximum. Declared missing codes are left out.
    * BioLang: `describe(table) → Table`
@@ -1205,47 +1206,47 @@ export interface BioLangSessionBuiltinMethods {
    */
   "describe"(table: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `determinant(arg1)`
-   * @category runtime
+   * Returns the determinant of a square Matrix (LU decomposition with partial pivoting).
+   * BioLang: `determinant(matrix) → Float`
+   * @category matrix
    */
-  "determinant"(arg1: unknown): BioJsValue;
+  "determinant"(matrix: unknown): number;
   /**
    * Exponential density at x.
    * BioLang: `dexp(x, rate = 1) → Float`
    * @category stats
    */
-  "dexp"(x: unknown, arg2?: unknown): number;
+  "dexp"(x: unknown, rate?: unknown): number;
   /**
    * df(x, df1, df2): F density.
-   * BioLang: `df(x, df1, df2)`
+   * BioLang: `df(x, df1, df2) → Float`
    * @category stats
    */
-  "df"(x: unknown, df1: unknown, df2: unknown): BioJsValue;
+  "df"(x: unknown, df1: unknown, df2: unknown): number;
   /**
    * dgamma(x, shape, rate = 1): gamma density.
-   * BioLang: `dgamma(x, shape, rate = 1)`
+   * BioLang: `dgamma(x, shape, rate = 1) → Float`
    * @category stats
    */
-  "dgamma"(x: unknown, shape: unknown, arg3?: unknown): BioJsValue;
+  "dgamma"(x: unknown, shape: unknown, rate?: unknown): number;
   /**
    * dgeom(k, prob): probability of k failures before the first success.
-   * BioLang: `dgeom(k, prob)`
+   * BioLang: `dgeom(k, prob) → Float`
    * @category stats
    */
-  "dgeom"(k: unknown, prob: unknown): BioJsValue;
+  "dgeom"(k: unknown, prob: unknown): number;
   /**
    * dhyper(x, m, n, k): probability of x marked items in k draws from m marked and n unmarked.
-   * BioLang: `dhyper(x, m, n, k)`
+   * BioLang: `dhyper(x, m, n, k) → Float`
    * @category stats
    */
-  "dhyper"(x: unknown, m: unknown, n: unknown, k: unknown): BioJsValue;
+  "dhyper"(x: unknown, m: unknown, n: unknown, k: unknown): number;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `diag(arg1)`
-   * @category runtime
+   * Builds a square Matrix with the given numbers on the diagonal and zeros elsewhere.
+   * BioLang: `diag(values) → Matrix`
+   * @category matrix
    */
-  "diag"(arg1: unknown): BioJsValue;
+  "diag"(values: unknown): BioMatrixValue | BioValueHandle;
   /**
    * Sensitivity, specificity, predictive values and likelihood ratios of a test against a reference standard, with intervals.
    * BioLang: `diagnostic_accuracy(tp, fp, fn_count, tn, conf_level?) → Record`
@@ -1253,60 +1254,60 @@ export interface BioLangSessionBuiltinMethods {
    */
   "diagnosticAccuracy"(tp: unknown, fp: unknown, fn_count: unknown, tn: unknown, conf_level?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `die(arg1)`
-   * @category runtime
+   * Writes the message to stderr and ends the script with exit status 1, without a stack trace; in a browser or WASM session it raises an error instead.
+   * BioLang: `die(message) → Nil`
+   * @category core
    */
-  "die"(arg1: unknown): BioJsValue;
+  "die"(message: unknown): null;
   /**
-   * BioLang bio builtin.
-   * BioLang: `diff_expr(counts, groups) → Table{gene, log2fc, pvalue, padj, mean_a, mean_b}`
+   * Runs a Welch t-test per gene between samples labelled 0 and 1 in groups and returns a Table {gene, log2fc, pvalue, padj, mean_a, mean_b}; log2fc is log2((mean_b + 1) / (mean_a + 1)), padj Benjamini-Hochberg.
+   * BioLang: `diff_expr(counts, groups) → Table`
    * @category bio
    * @example diff_expr(counts, ["A","A","B","B"])  # → DE results
    */
   "diffExpr"(counts: unknown, groups: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `diff_table(arg1, arg2, arg3?)`
-   * @category runtime
+   * Compares two tables or lists of records, matched by the key column or else by row position, and returns added and removed rows, changed fields as {key, field, old_value, new_value}, and the unchanged count.
+   * BioLang: `diff_table(old, new, key?) → Record{added, removed, changed, unchanged}`
+   * @category table
    */
-  "diffTable"(arg1: unknown, arg2: unknown, arg3?: unknown): BioJsValue;
+  "diffTable"(old: unknown, arg2: unknown, key?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * BioLang list builtin.
+   * Returns a Set of the elements of set1 that are not in set2; both arguments must be Sets (convert a list with set()).
    * BioLang: `difference(set1, set2) → Set`
    * @category list
    */
   "difference"(set1: unknown, set2: unknown): Set<BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 3 argument(s).
-   * BioLang: `differential_methylation(arg1, arg2, arg3)`
-   * @category runtime
+   * Runs a Welch t-test per CpG (rows) between two groups of 0-based sample column indices and returns cpg_idx, mean_a, mean_b, delta_beta, t_stat, p_value.
+   * BioLang: `differential_methylation(beta_matrix, group_a, group_b) → Table`
+   * @category bio
    */
-  "differentialMethylation"(arg1: unknown, arg2: unknown, arg3: unknown): BioJsValue;
+  "differentialMethylation"(beta_matrix: unknown, group_a: unknown, group_b: unknown): BioTableValue | BioValueHandle;
   /**
-   * BioLang singlecell builtin.
-   * BioLang: `diffusion_pseudotime(embedding, edges, start_cell) → List[Float]`
+   * Returns each cell's shortest-path distance from start_cell along a kNN edge list (records with source, target, distance, treated as undirected), or -1 for unreachable cells; the embedding only sets the number of cells.
+   * BioLang: `diffusion_pseudotime(embedding, knn_edges, start_cell) → List[Float]`
    * @category singlecell
    */
-  "diffusionPseudotime"(embedding: unknown, edges: unknown, start_cell: unknown): number[] | BioValueHandle;
+  "diffusionPseudotime"(embedding: unknown, knn_edges: unknown, start_cell: unknown): number[] | BioValueHandle;
   /**
-   * BioLang matrix builtin.
-   * BioLang: `dim(matrix) → [nrow, ncol]`
+   * Returns the dimensions of a Matrix as [nrow, ncol].
+   * BioLang: `dim(matrix) → List[Int]`
    * @category matrix
    */
-  "dim"(matrix: unknown): BioJsValue;
+  "dim"(matrix: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `dist_matrix(arg1, arg2)`
-   * @category runtime
+   * Returns the nrow x nrow pairwise distance matrix between the rows of a Matrix, with method 'euclidean' or 'manhattan'.
+   * BioLang: `dist_matrix(matrix, method) → Matrix`
+   * @category matrix
    */
-  "distMatrix"(arg1: unknown, arg2: unknown): BioJsValue;
+  "distMatrix"(matrix: unknown, method: unknown): BioMatrixValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `distance_decay(arg1)`
-   * @category runtime
+   * Returns the mean contact at each diagonal offset of a square contact-matrix table, as columns distance (in bins) and mean_contact.
+   * BioLang: `distance_decay(contacts) → Table`
+   * @category bio
    */
-  "distanceDecay"(arg1: unknown): BioJsValue;
+  "distanceDecay"(contacts: unknown): BioTableValue | BioValueHandle;
   /**
    * Drop repeated rows; with a column, keep the first row for each value of it.
    * BioLang: `distinct(table, col?) → Table`
@@ -1315,61 +1316,61 @@ export interface BioLangSessionBuiltinMethods {
   "distinct"(table: unknown, col?: unknown): BioTableValue | BioValueHandle;
   /**
    * dlnorm(x, meanlog = 0, sdlog = 1): log-normal density.
-   * BioLang: `dlnorm(x, meanlog = 0, sdlog = 1)`
+   * BioLang: `dlnorm(x, meanlog = 0, sdlog = 1) → Float`
    * @category stats
    */
-  "dlnorm"(x: unknown, arg2?: unknown, arg3?: unknown): BioJsValue;
+  "dlnorm"(x: unknown, meanlog?: unknown, sdlog?: unknown): number;
   /**
-   * Registered BioLang builtin accepting 3 argument(s).
-   * BioLang: `dmr_find(arg1, arg2, arg3, arg4?)`
-   * @category runtime
-   */
-  "dmrFind"(arg1: unknown, arg2: unknown, arg3: unknown, arg4?: unknown): BioJsValue;
-  /**
-   * BioLang bio builtin.
-   * BioLang: `dna"ATCG" → DNA sequence`
+   * Finds runs of at least min_cpgs consecutive CpG rows whose group mean beta difference (a - b) is at least 0.1 in the same direction; returns start_idx, end_idx (0-based, inclusive), n_cpgs, mean_delta, direction (hyper/hypo).
+   * BioLang: `dmr_find(beta_matrix, group_a, group_b, min_cpgs=3) → Table`
    * @category bio
    */
-  "dna"(sequence: unknown): BioSequenceValue | BioValueHandle;
+  "dmrFind"(beta_matrix: unknown, group_a: unknown, group_b: unknown, min_cpgs?: unknown): BioTableValue | BioValueHandle;
+  /**
+   * Returns a DNA sequence from a string, upper-cased; IUPAC codes (N, R, Y, ...) are allowed and any other letter, including U, is an error.
+   * BioLang: `dna(text) → DNA`
+   * @category bio
+   */
+  "dna"(text: unknown): BioSequenceValue | BioValueHandle;
   /**
    * dnbinom(k, size, prob): probability of k failures before size successes.
-   * BioLang: `dnbinom(k, size, prob)`
+   * BioLang: `dnbinom(k, size, prob) → Float`
    * @category stats
    */
-  "dnbinom"(k: unknown, size: unknown, prob: unknown): BioJsValue;
+  "dnbinom"(k: unknown, size: unknown, prob: unknown): number;
   /**
    * Normal density at x.
    * BioLang: `dnorm(x, mean = 0, sd = 1) → Float`
    * @category stats
    */
-  "dnorm"(x: unknown, arg2?: unknown, arg3?: unknown): number;
+  "dnorm"(x: unknown, mean?: unknown, sd?: unknown): number;
   /**
-   * Registered BioLang builtin accepting 5 argument(s).
-   * BioLang: `dose_response_curve(arg1, arg2, arg3, arg4, arg5)`
-   * @category runtime
+   * Evaluates the four-parameter logistic bottom + (top - bottom) / (1 + (c / ic50)^slope) at each concentration; a concentration of 0 or less gives top.
+   * BioLang: `dose_response_curve(concentrations, ic50, slope, top, bottom) → List[Float]`
+   * @category bio
    */
-  "doseResponseCurve"(arg1: unknown, arg2: unknown, arg3: unknown, arg4: unknown, arg5: unknown): BioJsValue;
+  "doseResponseCurve"(concentrations: unknown, ic50: unknown, slope: unknown, top: unknown, bottom: unknown): number[] | BioValueHandle;
   /**
-   * BioLang matrix builtin.
-   * BioLang: `dot(a, b) → Matrix (matmul)`
+   * Returns the matrix product a x b of two matrices (columns of a must equal rows of b); same as mat_mul.
+   * BioLang: `dot(a, b) → Matrix`
    * @category matrix
    * @example dot(matrix([[1,0],[0,1]]), matrix([[5],[6]]))  # → matmul
    */
   "dot"(a: unknown, b: unknown): BioMatrixValue | BioValueHandle;
   /**
-   * BioLang plot builtin.
-   * BioLang: `dot_plot(matrix, clusters, opts?) → SVG/PlotSpec; spec includes means, detection and scaling`
+   * Draws a single-cell marker dot plot from a cells x genes matrix and one cluster label per cell: dot size is the fraction of cells expressing (> 0), colour the per-gene z-scored cluster mean. Returns SVG text; format "spec" returns a Record.
+   * BioLang: `dot_plot(matrix, clusters, {genes, features, title, width, height, theme, format}?) → Str (SVG) | Record`
    * @category plot
    */
-  "dotPlot"(matrix: unknown, clusters: unknown, opts?: unknown): BioJsValue;
+  "dotPlot"(matrix: unknown, clusters: unknown, options?: unknown): string | Record<string, BioJsValue> | BioValueHandle;
   /**
-   * BioLang plot builtin.
-   * BioLang: `dotplot(seq1, seq2, opts?) → Str (sequence dot-matrix)`
+   * Prints a sequence dot-matrix of two sequences, marking windows of `window` (5) bases with at least `threshold` (3) matches, and returns nil; format "svg" returns SVG text instead.
+   * BioLang: `dotplot(seq1, seq2, {window, threshold, width, height, format}?) → Nil | Str (SVG)`
    * @category plot
    */
-  "dotplot"(seq1: unknown, seq2: unknown, opts?: unknown): string;
+  "dotplot"(seq1: unknown, seq2: unknown, options?: unknown): null | string;
   /**
-   * BioLang singlecell builtin.
+   * Scores each cell of a cells x genes matrix for doublet likelihood as its highest Pearson correlation with n_simulated artificial doublets (sums of random cell pairs, fixed seed, default 500), min-max scaled to 0-1 across cells.
    * BioLang: `doublet_score(matrix, n_simulated?) → List[Float]`
    * @category singlecell
    */
@@ -1381,17 +1382,17 @@ export interface BioLangSessionBuiltinMethods {
    */
   "dpois"(k: unknown, lambda: unknown): number;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `drop(arg1, arg2?)`
-   * @category runtime
+   * Returns a list or table without its first n elements or rows (default 1).
+   * BioLang: `drop(collection, n?) → List|Table`
+   * @category list
    */
-  "drop"(arg1: unknown, arg2?: unknown): BioJsValue;
+  "drop"(collection: unknown, n?: unknown): BioJsValue[] | BioValueHandle | BioTableValue;
   /**
    * Remove the named columns.
    * BioLang: `drop_cols(table, cols...) → Table`
    * @category table
    */
-  "dropCols"(table: unknown, arg2: unknown, ...rest: unknown[]): BioTableValue | BioValueHandle;
+  "dropCols"(table: unknown, cols: unknown, ...rest: unknown[]): BioTableValue | BioValueHandle;
   /**
    * Drop rows that have a nil, in any column or in the one named.
    * BioLang: `drop_null(table, col?) → Table`
@@ -1399,71 +1400,71 @@ export interface BioLangSessionBuiltinMethods {
    */
   "dropNull"(table: unknown, col?: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `drug_rank(arg1, arg2?)`
-   * @category runtime
+   * Sorts a table by its ic50 column (ascending by default) and appends a 1-based rank column.
+   * BioLang: `drug_rank(table, ascending=true) → Table`
+   * @category bio
    */
-  "drugRank"(arg1: unknown, arg2?: unknown): BioJsValue;
+  "drugRank"(table: unknown, ascending?: unknown): BioTableValue | BioValueHandle;
   /**
    * dt(x, df): Student's t density.
-   * BioLang: `dt(x, df)`
+   * BioLang: `dt(x, df) → Float`
    * @category stats
    */
-  "dt"(x: unknown, df: unknown): BioJsValue;
+  "dt"(x: unknown, df: unknown): number;
   /**
    * Uniform density at x.
    * BioLang: `dunif(x, min = 0, max = 1) → Float`
    * @category stats
    */
-  "dunif"(x: unknown, arg2?: unknown, arg3?: unknown): number;
+  "dunif"(x: unknown, min?: unknown, max?: unknown): number;
   /**
    * dunn_test(groups, {method}?): pairwise comparisons of mean ranks after a Kruskal-Wallis test. method is holm (default), bonferroni, bh or none.
-   * BioLang: `dunn_test(groups, options?)`
+   * BioLang: `dunn_test(groups, {method}?) → Table`
    * @category stats
    */
-  "dunnTest"(groups: unknown, options?: unknown): BioJsValue;
+  "dunnTest"(groups: unknown, options?: unknown): BioTableValue | BioValueHandle;
   /**
    * dweibull(x, shape, scale = 1): Weibull density.
-   * BioLang: `dweibull(x, shape, scale = 1)`
+   * BioLang: `dweibull(x, shape, scale = 1) → Float`
    * @category stats
    */
-  "dweibull"(x: unknown, shape: unknown, arg3?: unknown): BioJsValue;
+  "dweibull"(x: unknown, shape: unknown, scale?: unknown): number;
   /**
    * Call a function on every element for its effect, such as printing or writing. Returns nil; use map to collect results.
-   * BioLang: `each(list, fn)`
+   * BioLang: `each(collection, fn) → Nil`
    * @category hof
    */
-  "each"(list: unknown, fn: unknown): BioJsValue;
+  "each"(collection: unknown, fn: unknown): null;
   /**
-   * BioLang plot builtin.
-   * BioLang: `ecdf_data(list) -> tie-aware empirical CDF geometry Record`
+   * Computes the empirical CDF of a List of numbers with ties merged; the data Table has row, x, count, cumulative, fraction_before and fraction.
+   * BioLang: `ecdf_data(values, opts?) → Record{schema, kind, n, dropped_non_finite, data}`
    * @category plot
    */
-  "ecdfData"(list: unknown, arg2?: unknown): BioJsValue;
+  "ecdfData"(values: unknown, opts?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * BioLang plot builtin.
-   * BioLang: `ecdf_plot(list, opts?) → Str (SVG)`
+   * Draws the empirical cumulative distribution step curve of a List of numbers. Returns SVG text.
+   * BioLang: `ecdf_plot(values, {title, width, height}?) → Str (SVG)`
    * @category plot
    */
-  "ecdfPlot"(list: unknown, opts?: unknown): string;
+  "ecdfPlot"(values: unknown, options?: unknown): string;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `edge_count(arg1)`
-   * @category runtime
+   * Returns the number of edges in a graph.
+   * BioLang: `edge_count(graph) → Int`
+   * @category data
    */
-  "edgeCount"(arg1: unknown): BioJsValue;
+  "edgeCount"(graph: unknown): number | bigint;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `edges(arg1)`
-   * @category runtime
+   * Returns a graph's edges as a table with from, to and weight (1.0 when the edge has none).
+   * BioLang: `edges(graph) → Table`
+   * @category data
    */
-  "edges"(arg1: unknown): BioJsValue;
+  "edges"(graph: unknown): BioTableValue | BioValueHandle;
   /**
-   * BioLang bio builtin.
-   * BioLang: `edit_distance(s1, s2) → Int`
+   * Returns the Levenshtein distance between two strings or sequences: the fewest single-character insertions, deletions and substitutions turning one into the other.
+   * BioLang: `edit_distance(seq1, seq2) → Int`
    * @category bio
    */
-  "editDistance"(s1: unknown, s2: unknown): number | bigint;
+  "editDistance"(seq1: unknown, seq2: unknown): number | bigint;
   /**
    * Doses from a fit_dose_response curve with delta-method standard errors and intervals: ED50, ED90... as percentages of the effect, or {type: "absolute"} for response values.
    * BioLang: `effective_dose(fit, levels, options?) → Table`
@@ -1471,49 +1472,49 @@ export interface BioLangSessionBuiltinMethods {
    */
   "effectiveDose"(fit: unknown, levels: unknown, options?: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `eigenvalues(arg1)`
-   * @category runtime
+   * Computes the eigen-decomposition of a symmetric Matrix and returns values (largest first) and vectors as the columns of a Matrix; errors on non-symmetric input.
+   * BioLang: `eigenvalues(matrix) → Record{values, vectors}`
+   * @category matrix
    */
-  "eigenvalues"(arg1: unknown): BioJsValue;
+  "eigenvalues"(matrix: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * BioLang plot builtin.
-   * BioLang: `elbow_plot(variance_ratios, opts?) → Str (SVG)`
+   * Draws a scree plot of variance explained per principal component from a List of ratios or the Record sc_pca() returns (explained_variance_ratio). Returns SVG text.
+   * BioLang: `elbow_plot(variance_ratios, {title, x_label, y_label, color, line_width, point_radius, x_breaks, y_breaks, theme, width, height}?) → Str (SVG)`
    * @category plot
    */
-  "elbowPlot"(variance_ratios: unknown, opts?: unknown): string;
+  "elbowPlot"(variance_ratios: unknown, options?: unknown): string;
   /**
    * Elixhauser comorbidities from ICD-10 codes (Quan 2005 coding, checked against R's comorbidity), scored with van Walraven weights ("vw", default) or "none" to count. Same inputs as charlson_index.
    * BioLang: `elixhauser_index(codes, options?) → Record | Table`
    * @category clinical
    */
-  "elixhauserIndex"(codes: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
+  "elixhauserIndex"(codes: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle | BioTableValue;
   /**
-   * BioLang string builtin.
+   * Returns true if the string ends with the suffix.
    * BioLang: `ends_with(str, suffix) → Bool`
    * @category string
    */
   "endsWith"(str: unknown, suffix: unknown): boolean;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `enrichment_score(arg1, arg2)`
-   * @category runtime
+   * Returns the mean value of the gene-set members found in a gene-to-value record divided by the mean of all values; 0.0 when the overall mean is 0.
+   * BioLang: `enrichment_score(values, gene_set) → Float`
+   * @category enrich
    */
-  "enrichmentScore"(arg1: unknown, arg2: unknown): BioJsValue;
+  "enrichmentScore"(values: unknown, gene_set: unknown): number;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `entropy(arg1, arg2?, arg3?)`
-   * @category runtime
+   * Returns the Shannon entropy in bits of the letter composition in sliding windows as {pos, end, entropy} (0-based half-open); empty when the sequence is shorter than the window.
+   * BioLang: `entropy(seq, window=100, step=1) → List[Record]`
+   * @category bio
    */
-  "entropy"(arg1: unknown, arg2?: unknown, arg3?: unknown): BioJsValue;
+  "entropy"(seq: unknown, window?: unknown, step?: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * BioLang list builtin.
-   * BioLang: `enumerate(list) → List[[i,v],...]`
+   * Returns a list of [index, value] pairs with 0-based indexes; a table yields its rows as records.
+   * BioLang: `enumerate(list) → List`
    * @category list
    */
   "enumerate"(list: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * BioLang core builtin.
+   * Returns the value of an environment variable as a string, or nil if it is not set.
    * BioLang: `env(name) → Str|Nil`
    * @category core
    */
@@ -1531,59 +1532,59 @@ export interface BioLangSessionBuiltinMethods {
    */
   "epiWeek"(date: unknown, system?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `epigenetic_age(arg1, arg2)`
-   * @category runtime
+   * Returns one age per sample column from a CpG-by-sample beta matrix using the Horvath age transform over placeholder weights, not the published clock coefficients; cpg_ids is checked but not used.
+   * BioLang: `epigenetic_age(beta_matrix, cpg_ids) → List[Float]`
+   * @category bio
    */
-  "epigeneticAge"(arg1: unknown, arg2: unknown): BioJsValue;
+  "epigeneticAge"(beta_matrix: unknown, cpg_ids: unknown): number[] | BioValueHandle;
   /**
-   * BioLang core builtin.
-   * BioLang: `error(message) → raises error`
+   * Raises a runtime error with the message (a non-string is shown as text); it never returns, and try_call can catch it.
+   * BioLang: `error(message) → Nil`
    * @category core
    */
-  "error"(message: unknown): BioJsValue;
+  "error"(message: unknown): null;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `error_rate(arg1)`
-   * @category runtime
+   * Returns the mean per-base error probability, 10^(-Q/10) averaged over bases, of a Quality value or a Phred+33 quality string.
+   * BioLang: `error_rate(quality) → Float`
+   * @category bio
    */
-  "errorRate"(arg1: unknown): BioJsValue;
+  "errorRate"(quality: unknown): number;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `essential_genes(arg1, arg2?)`
-   * @category runtime
+   * Returns the first top_n rows (default 20) of a gene score table such as mageck_score output, which is already sorted most depleted first.
+   * BioLang: `essential_genes(scores, top_n=20) → Table`
+   * @category bio
    */
-  "essentialGenes"(arg1: unknown, arg2?: unknown): BioJsValue;
+  "essentialGenes"(scores: unknown, top_n?: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `estimate_purity(arg1, arg2)`
-   * @category runtime
+   * Returns the tumour fraction per sample from a deconvolve result: the values of the row whose cell_type is tumor_type, or else of the column with that name.
+   * BioLang: `estimate_purity(fractions, tumor_type) → List[Float]`
+   * @category bio
    */
-  "estimatePurity"(arg1: unknown, arg2: unknown): BioJsValue;
+  "estimatePurity"(fractions: unknown, tumor_type: unknown): number[] | BioValueHandle;
   /**
-   * BioLang math builtin.
-   * BioLang: `euler() → 2.71828...`
+   * Returns Euler's number e (2.718281828...).
+   * BioLang: `euler() → Float`
    * @category math
    */
-  "euler"(): BioJsValue;
+  "euler"(): number;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `eulerian_cycle(arg1, arg2?)`
-   * @category runtime
+   * Returns an Eulerian cycle (first node repeated at the end) through a directed graph given as a record of node to target list, starting at start if given; errors when no cycle exists.
+   * BioLang: `eulerian_cycle(adjacency, start?) → List[Str]`
+   * @category data
    */
-  "eulerianCycle"(arg1: unknown, arg2?: unknown): BioJsValue;
+  "eulerianCycle"(adjacency: unknown, start?: unknown): string[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `eulerian_path(arg1)`
-   * @category runtime
+   * Returns an Eulerian path as node names through a directed graph given as a record of node to target list; errors when no such path exists.
+   * BioLang: `eulerian_path(adjacency) → List[Str]`
+   * @category data
    */
-  "eulerianPath"(arg1: unknown): BioJsValue;
+  "eulerianPath"(adjacency: unknown): string[] | BioValueHandle;
   /**
    * Faceted event histories connecting dated observations within an identifier and colouring by outcome.
    * BioLang: `event_timeline_plot(table, {id,date,value,group,facet,...}?) → Str`
    * @category stats
    */
-  "eventTimelinePlot"(table: unknown, arg2?: unknown): string;
+  "eventTimelinePlot"(table: unknown, options?: unknown): string;
   /**
    * The names of a workbook's sheets, in order.
    * BioLang: `excel_sheets(path) → List`
@@ -1591,23 +1592,23 @@ export interface BioLangSessionBuiltinMethods {
    */
   "excelSheets"(path: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 0 argument(s).
-   * BioLang: `exit(arg1?)`
-   * @category runtime
+   * Ends the script immediately with the given exit status (default 0); in a browser or WASM session it raises an error instead.
+   * BioLang: `exit(code?) → Nil`
+   * @category core
    */
-  "exit"(arg1?: unknown): BioJsValue;
+  "exit"(code?: unknown): null;
   /**
-   * BioLang math builtin.
-   * BioLang: `exp(n) → Float`
+   * Returns e raised to the power x.
+   * BioLang: `exp(x) → Float`
    * @category math
    */
-  "exp"(n: unknown): number;
+  "exp"(x: unknown): number;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `expected_contacts(arg1)`
-   * @category runtime
+   * Returns a contact-matrix table of the same shape in which each cell holds the mean contact at its diagonal distance (the distance-decay expectation).
+   * BioLang: `expected_contacts(contacts) → Table`
+   * @category bio
    */
-  "expectedContacts"(arg1: unknown): BioJsValue;
+  "expectedContacts"(contacts: unknown): BioTableValue | BioValueHandle;
   /**
    * Give each item of a list-valued column a row of its own. A row whose list is empty is dropped.
    * BioLang: `explode(table, col) → Table`
@@ -1615,14 +1616,14 @@ export interface BioLangSessionBuiltinMethods {
    */
   "explode"(table: unknown, col: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 3 argument(s).
-   * BioLang: `extend_interval(arg1, arg2, arg3)`
-   * @category runtime
+   * Returns interval records with start moved upstream and end moved downstream by the given bases, swapped for strand "-" so upstream stays 5'; start is clamped at 0 and other fields are kept.
+   * BioLang: `extend_interval(intervals, upstream, downstream) → Record|List`
+   * @category coord
    */
-  "extendInterval"(arg1: unknown, arg2: unknown, arg3: unknown): BioJsValue;
+  "extendInterval"(intervals: unknown, upstream: unknown, downstream: unknown): Record<string, BioJsValue> | BioValueHandle | BioJsValue[];
   /**
-   * BioLang matrix builtin.
-   * BioLang: `eye(n) → Matrix (identity)`
+   * Returns an n x n identity Matrix.
+   * BioLang: `eye(n) → Matrix`
    * @category matrix
    */
   "eye"(n: unknown): BioMatrixValue | BioValueHandle;
@@ -1633,29 +1634,29 @@ export interface BioLangSessionBuiltinMethods {
    */
   "factorial"(n: unknown): number | bigint;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `fastq_stats(arg1)`
-   * @category runtime
+   * Returns read-count, length (mean, median, N50, min, max) and mean Phred+33 base quality statistics for FASTQ text (not a path).
+   * BioLang: `fastq_stats(fastq_text) → Record{n_reads, total_bases, mean_length, median_length, n50, max_length, min_length, mean_quality}`
+   * @category bio
    */
-  "fastqStats"(arg1: unknown): BioJsValue;
+  "fastqStats"(fastq_text: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `feature_group(arg1, arg2?, arg3?)`
-   * @category runtime
+   * Groups LC-MS features whose mz agree within mz_tol_ppm (default 5 ppm) and rt within rt_tol (default 0.1), transitively, and returns the table with an added 0-based group_id column.
+   * BioLang: `feature_group(features, mz_tol_ppm=5.0, rt_tol=0.1) → Table`
+   * @category bio
    */
-  "featureGroup"(arg1: unknown, arg2?: unknown, arg3?: unknown): BioJsValue;
+  "featureGroup"(features: unknown, mz_tol_ppm?: unknown, rt_tol?: unknown): BioTableValue | BioValueHandle;
   /**
-   * BioLang plot builtin.
-   * BioLang: `feature_plot(points, opts?) → SVG/PlotSpec`
+   * Draws a 2-D embedding (x/y, UMAP1/UMAP2, PC1/PC2 or tSNE1/tSNE2 columns of a Table or List of records) coloured by the continuous `feature` column, or by a cluster column when none is given. Returns SVG text; format "spec" returns a Record.
+   * BioLang: `feature_plot(points, {feature, color, label_col, point_size, title, theme, format}?) → Str (SVG) | Record | Nil`
    * @category plot
    */
-  "featurePlot"(points: unknown, opts?: unknown): BioJsValue;
+  "featurePlot"(points: unknown, options?: unknown): string | Record<string, BioJsValue> | BioValueHandle | null;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `fetch_sra(arg1)`
-   * @category runtime
+   * Looks up an SRA accession through NCBI E-utilities and returns {accession, title, platform, strategy, source, organism, total_runs, total_bases, download_cmd}, or an error field when nothing is found.
+   * BioLang: `fetch_sra(accession) → Record`
+   * @category api
    */
-  "fetchSra"(arg1: unknown): BioJsValue;
+  "fetchSra"(accession: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * Replace every nil in the table with a value.
    * BioLang: `fill_null(table, value) → Table`
@@ -1668,34 +1669,34 @@ export interface BioLangSessionBuiltinMethods {
    * @category hof
    * @example [1,2,3,4] |> filter(|x| x > 2)  # → [3, 4]
    */
-  "filter"(arg1: unknown, fn: unknown): BioJsValue[] | BioValueHandle;
+  "filter"(list_or_table: unknown, fn: unknown): BioJsValue[] | BioValueHandle;
   /**
    * Keep rows where a field compares true with a value. op is ==, !=, >, >=, <, <=, contains, starts_with or ends_with.
    * BioLang: `filter_by(collection, field, op, value) → Table|List`
    * @category table
    */
-  "filterBy"(collection: unknown, field: unknown, op: unknown, value: unknown): BioTableValue | BioValueHandle;
+  "filterBy"(collection: unknown, field: unknown, op: unknown, value: unknown): BioTableValue | BioValueHandle | BioJsValue[];
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `filter_low_counts(arg1, arg2?, arg3?)`
-   * @category runtime
+   * Returns the rows of a count table that have at least min_count in at least min_samples columns.
+   * BioLang: `filter_low_counts(counts, min_count=10, min_samples=2) → Table`
+   * @category bio
    */
-  "filterLowCounts"(arg1: unknown, arg2?: unknown, arg3?: unknown): BioJsValue;
+  "filterLowCounts"(counts: unknown, min_count?: unknown, min_samples?: unknown): BioTableValue | BioValueHandle;
   /**
-   * BioLang hof builtin.
-   * BioLang: `find(list, fn) → Value|Nil`
+   * Returns the first element of the list for which fn returns a truthy value, or nil if none does.
+   * BioLang: `find(list, fn) → Value`
    * @category hof
    */
   "find"(list: unknown, fn: unknown): BioJsValue;
   /**
-   * BioLang singlecell builtin.
-   * BioLang: `find_all_markers(matrix, clusters, opts?) → List[Record] (gene, cluster, p_value, p_adj, avg_log2fc, pct_1, pct_2)`
+   * Finds marker genes for each cluster of a log-normalised cells x genes matrix with a Wilcoxon test against all other cells, using Seurat FindAllMarkers defaults (min_pct 0.01, logfc_threshold 0.1, return_thresh 0.01, Bonferroni p_adj); genes are named from `genes` or gene0, gene1, ...
+   * BioLang: `find_all_markers(matrix, clusters, {genes, min_pct, logfc_threshold, only_pos, return_thresh}?) → List[Record{gene, cluster, p_value, p_adj, avg_log2fc, pct_1, pct_2}]`
    * @category singlecell
    */
-  "findAllMarkers"(matrix: unknown, clusters: unknown, opts?: unknown): BioJsValue[] | BioValueHandle;
+  "findAllMarkers"(matrix: unknown, clusters: unknown, options?: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * BioLang hof builtin.
-   * BioLang: `find_index(list, fn) → Int (-1 if not found)`
+   * Returns the 0-based index of the first element for which fn returns a truthy value, or -1 if none does.
+   * BioLang: `find_index(list, fn) → Int`
    * @category hof
    */
   "findIndex"(list: unknown, fn: unknown): number | bigint;
@@ -1706,36 +1707,36 @@ export interface BioLangSessionBuiltinMethods {
    */
   "findMotif"(seq: unknown, pattern: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `find_orfs(arg1, arg2?)`
-   * @category runtime
+   * Returns ATG-to-stop open reading frames in the three forward frames as {start, end, length, frame, protein}; start/end are 0-based half-open and include the stop codon, min_length in nucleotides. The reverse strand is not searched.
+   * BioLang: `find_orfs(seq, min_length=100) → List[Record]`
+   * @category bio
    */
-  "findOrfs"(arg1: unknown, arg2?: unknown): BioJsValue;
+  "findOrfs"(seq: unknown, min_length?: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `find_pattern(arg1, arg2, arg3?)`
-   * @category runtime
+   * Returns every match of an IUPAC pattern on both strands with up to max_mismatches mismatches as {pos, strand, matched, mismatches}, pos 0-based on the forward strand, sorted by position.
+   * BioLang: `find_pattern(seq, pattern, max_mismatches=0) → List[Record]`
+   * @category bio
    */
-  "findPattern"(arg1: unknown, arg2: unknown, arg3?: unknown): BioJsValue;
+  "findPattern"(seq: unknown, pattern: unknown, max_mismatches?: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `first(arg1)`
-   * @category runtime
+   * Returns the first element of a list, the first row of a table as a record, or the next item of a stream (consuming it); nil when empty.
+   * BioLang: `first(collection) → Value`
+   * @category list
    */
-  "first"(arg1: unknown): BioJsValue;
+  "first"(collection: unknown): BioJsValue;
   /**
-   * Two-sided Fisher exact test on a 2x2 table. Reports the sample cross-product odds ratio and a labelled Wald log-odds interval; R reports a conditional estimate.
-   * BioLang: `fisher_exact(a,b,c,d) → Record{p_value,odds_ratio,confidence_interval}`
+   * Runs a two-sided Fisher exact test on the 2x2 table [[a, b], [c, d]], returning the p-value, the sample odds ratio with a Wald interval, and R's conditional odds ratio with its exact interval.
+   * BioLang: `fisher_exact(a, b, c, d, {confidence}?) → Record{p_value, odds_ratio, confidence_interval, conditional_odds_ratio, conditional_confidence_interval}`
    * @category stats
    * @example fisher_exact(8, 2, 1, 5)  # → Record{p_value,odds_ratio,confidence_interval}
    */
-  "fisherExact"(a: unknown, b: unknown, c: unknown, d: unknown, arg5?: unknown): Record<string, BioJsValue> | BioValueHandle;
+  "fisherExact"(a: unknown, b: unknown, c: unknown, d: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * fit_distribution(x, name): maximum-likelihood fit of normal, lognormal, exponential, gamma, weibull or poisson, with log-likelihood, AIC and BIC for comparing candidates.
-   * BioLang: `fit_distribution(x, name)`
+   * BioLang: `fit_distribution(x, name) → Record{distribution, parameters, log_likelihood, aic, bic, n}`
    * @category stats
    */
-  "fitDistribution"(x: unknown, name: unknown): BioJsValue;
+  "fitDistribution"(x: unknown, name: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * Fit a log-logistic dose-response curve as R's drc does: model "LL.4" (default) or "LL.5", with {fixed: {c: 0}} to hold parameters. Gives b, c, d, e (the midpoint dose), coefficients with standard errors, rse and ed50.
    * BioLang: `fit_dose_response(doses, responses, options?) → Record`
@@ -1743,83 +1744,83 @@ export interface BioLangSessionBuiltinMethods {
    */
   "fitDoseResponse"(doses: unknown, responses: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `fit_ic50(arg1, arg2)`
-   * @category runtime
+   * Fits a four-parameter logistic curve by Levenberg-Marquardt (at least four distinct non-zero concentrations) and returns ic50, slope, top, bottom and r2.
+   * BioLang: `fit_ic50(concentrations, responses) → Record{ic50, slope, top, bottom, r2}`
+   * @category bio
    */
-  "fitIc50"(arg1: unknown, arg2: unknown): BioJsValue;
+  "fitIc50"(concentrations: unknown, responses: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `flagstat(arg1)`
-   * @category runtime
+   * Counts SAM flag categories over a list of AlignedRead values, like samtools flagstat; mapped_pct and duplicate_pct (percent) appear only when there are reads, and other items are skipped.
+   * BioLang: `flagstat(reads) → Record{total, mapped, paired, proper_pair, duplicates, secondary, supplementary, read1, read2, mapped_pct, duplicate_pct}`
+   * @category bio
    */
-  "flagstat"(arg1: unknown): BioJsValue;
+  "flagstat"(reads: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `flank(arg1, arg2, arg3?)`
-   * @category runtime
+   * Returns flanking intervals of size bases for an interval record or list of records: side "left", "right", "5'" or "3'" (strand-aware) gives one, "both" two; start is clamped at 0 and other fields are kept.
+   * BioLang: `flank(intervals, size, side="both") → Record|List`
+   * @category coord
    */
-  "flank"(arg1: unknown, arg2: unknown, arg3?: unknown): BioJsValue;
+  "flank"(intervals: unknown, size: unknown, side?: unknown): Record<string, BioJsValue> | BioValueHandle | BioJsValue[];
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `flat_map(arg1, arg2)`
-   * @category runtime
+   * Calls fn on each list element, table row (as a record) or stream item and joins the results one level deep: lists are spliced in, tables add their rows as records; a stream gives a lazy stream.
+   * BioLang: `flat_map(collection, fn) → List`
+   * @category hof
    */
-  "flatMap"(arg1: unknown, arg2: unknown): BioJsValue;
+  "flatMap"(collection: unknown, fn: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * BioLang list builtin.
+   * Flattens one level of nesting: inner lists are spliced into the result and other elements kept as they are; a table yields its rows as records.
    * BioLang: `flatten(list) → List`
    * @category list
    */
   "flatten"(list: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * BioLang core builtin.
+   * Converts an Int, a numeric string or a Bool (true is 1.0) to a Float; other values raise an error.
    * BioLang: `float(value) → Float`
    * @category core
    */
   "float"(value: unknown): number;
   /**
-   * BioLang math builtin.
-   * BioLang: `floor(n) → Int`
+   * Returns the largest Int less than or equal to x.
+   * BioLang: `floor(x) → Int`
    * @category math
    */
-  "floor"(n: unknown): number | bigint;
+  "floor"(x: unknown): number | bigint;
   /**
-   * BioLang plot builtin.
-   * BioLang: `forest_plot(table, opts?) → SVG/PlotSpec; spec freezes intervals, weights, scale and reference`
+   * Draws a forest plot of estimates with lower/upper intervals from a Table (label, estimate, lower, upper, optional weight) on a linear or log `scale` with a reference line (0, or 1 on log). Returns SVG text; format "spec" returns a Record.
+   * BioLang: `forest_plot(table, {label, estimate, lower, upper, weight, scale, reference, title, theme, format}?) → Str (SVG) | Record`
    * @category plot
    */
-  "forestPlot"(table: unknown, opts?: unknown): BioJsValue;
+  "forestPlot"(table: unknown, options?: unknown): string | Record<string, BioJsValue> | BioValueHandle;
   /**
-   * BioLang string builtin.
-   * BioLang: `format(template, args...) → Str`
+   * Returns the template with each {0}, {1}, ... replaced by the value at that position and each remaining {} replaced by the next value in order.
+   * BioLang: `format(template, values...) → Str`
    * @category string
    */
   "format"(template: unknown, ...rest: unknown[]): string;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `fragment_size_dist(arg1)`
-   * @category runtime
+   * Bins fragment lengths into 10 bp bins from 0 to 1000 plus one overflow bin for 1000 and longer, returning bin_start, bin_end, count and fraction.
+   * BioLang: `fragment_size_dist(lengths) → Table`
+   * @category bio
    */
-  "fragmentSizeDist"(arg1: unknown): BioJsValue;
+  "fragmentSizeDist"(lengths: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `frequencies(arg1)`
-   * @category runtime
+   * Returns a record counting how often each distinct item occurs in a list, table (by row) or stream, keyed by the item's display text.
+   * BioLang: `frequencies(items) → Record`
+   * @category list
    */
-  "frequencies"(arg1: unknown): BioJsValue;
+  "frequencies"(items: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * friedman_test(matrix): rank test for three or more repeated conditions. Rows are subjects, columns conditions.
-   * BioLang: `friedman_test(matrix)`
+   * BioLang: `friedman_test(matrix) → Record{statistic, df, p_value, rank_sums, method}`
    * @category stats
    */
-  "friedmanTest"(matrix: unknown): BioJsValue;
+  "friedmanTest"(matrix: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 3 argument(s).
-   * BioLang: `frip_score(arg1, arg2, arg3)`
-   * @category runtime
+   * Returns reads_in_peaks / total_reads as a fraction (0-1); the peaks table is accepted but not used, and a total of 0 is an error.
+   * BioLang: `frip_score(peaks, total_reads, reads_in_peaks) → Float`
+   * @category bio
    */
-  "fripScore"(arg1: unknown, arg2: unknown, arg3: unknown): BioJsValue;
+  "fripScore"(peaks: unknown, total_reads: unknown, reads_in_peaks: unknown): number;
   /**
    * Build a table from a list of records; the fields become columns.
    * BioLang: `from_records(records) → Table`
@@ -1839,126 +1840,126 @@ export interface BioLangSessionBuiltinMethods {
    */
   "fst"(pop_a_freqs: unknown, pop_b_freqs: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `fst_weir_cockerham(arg1, arg2)`
-   * @category runtime
-   */
-  "fstWeirCockerham"(arg1: unknown, arg2: unknown): BioJsValue;
-  /**
-   * BioLang bio builtin.
-   * BioLang: `gb(n) → Record{value, unit} (gigabases)`
+   * Returns the Weir-Cockerham Fst between two populations, each given as a list of [n_ref, n_total] allele counts per variant (or a table whose first two columns hold them); can be slightly negative.
+   * BioLang: `fst_weir_cockerham(pop1, pop2) → Float`
    * @category bio
    */
-  "gb"(n: unknown): Record<string, BioJsValue> | BioValueHandle;
+  "fstWeirCockerham"(pop1: unknown, pop2: unknown): number;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `gc_bias(arg1, arg2?)`
-   * @category runtime
+   * Returns n gigabases as a whole number of bases (n times 1,000,000,000); a Float is truncated.
+   * BioLang: `gb(n) → Int`
+   * @category bio
    */
-  "gcBias"(arg1: unknown, arg2?: unknown): BioJsValue;
+  "gb"(n: unknown): number | bigint;
+  /**
+   * Returns a Table {start, end, gc_fraction} of GC fraction in sliding windows of `window` bases stepped by half a window (0-based half-open, called bases only) over a sequence string.
+   * BioLang: `gc_bias(seq, window=100) → Table`
+   * @category bio
+   */
+  "gcBias"(seq: unknown, window?: unknown): BioTableValue | BioValueHandle;
   /**
    * Fraction of known bases that are G or C, from 0.0 to 1.0. S counts as GC and W as not; N, other ambiguity codes and gaps are left out. {ambiguous: "count"} divides by the full length instead.
    * BioLang: `gc_content(seq, {ambiguous}?) → Float`
    * @category bio
    * @example dna"ATCGCG" |> gc_content()  # → 0.667
    */
-  "gcContent"(seq: unknown, arg2?: unknown): number;
+  "gcContent"(seq: unknown, options?: unknown): number;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `gc_per_read(arg1)`
-   * @category runtime
+   * Returns the GC fraction (0-1) of each read in FASTQ text, in file order.
+   * BioLang: `gc_per_read(fastq_text) → List[Float]`
+   * @category bio
    */
-  "gcPerRead"(arg1: unknown): BioJsValue;
+  "gcPerRead"(fastq_text: unknown): number[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `gc_skew(arg1, arg2?)`
-   * @category runtime
+   * Returns (G - C) / (G + C) in consecutive non-overlapping windows as {pos, end, g, c, skew, cumulative_skew}, 0-based half-open; the last window may be shorter.
+   * BioLang: `gc_skew(seq, window=1000) → List[Record]`
+   * @category bio
    */
-  "gcSkew"(arg1: unknown, arg2?: unknown): BioJsValue;
+  "gcSkew"(seq: unknown, window?: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * BioLang core builtin.
-   * BioLang: `gen_float() → Float in [0, 1)`
+   * Returns a pseudo-random Float in [0, 1) from the runtime's xorshift generator.
+   * BioLang: `gen_float() → Float`
    * @category core
    */
   "genFloat"(): number;
   /**
-   * BioLang core builtin.
-   * BioLang: `gen_int(max | min, max?, seed?) → Int`
+   * Returns a pseudo-random Int from 0 to max, or from min to max, inclusive; a third seed argument makes the result deterministic.
+   * BioLang: `gen_int(min_or_max, max?, seed?) → Int`
    * @category core
    */
-  "genInt"(arg1: unknown, max?: unknown, seed?: unknown): number | bigint;
+  "genInt"(min_or_max: unknown, max?: unknown, seed?: unknown): number | bigint;
   /**
-   * BioLang core builtin.
-   * BioLang: `gen_str(len?) → Str (random lowercase)`
+   * Returns a pseudo-random string of lowercase letters, 10 long by default.
+   * BioLang: `gen_str(length=10) → Str`
    * @category core
    */
-  "genStr"(len?: unknown): string;
+  "genStr"(length?: unknown): string;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `gene(arg1)`
-   * @category runtime
+   * Returns a Gene from a symbol, or from a record with symbol (required), gene_id, chrom, start, end, strand, biotype and description; nothing is looked up.
+   * BioLang: `gene(symbol_or_fields) → Gene`
+   * @category bio
    */
-  "gene"(arg1: unknown): BioJsValue;
+  "gene"(symbol_or_fields: unknown): BioJsValue;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `gene_activity(arg1, arg2, arg3?, arg4?, arg5?)`
-   * @category runtime
+   * Counts fragments overlapping each gene body, extended upstream of the strand-aware TSS, into a dense cells x genes matrix returned as a read_10x-style record; fragments is a fragments.tsv[.gz] path or a table.
+   * BioLang: `gene_activity(fragments, genes, upstream=2000, downstream=0, barcodes?) → Record{matrix, genes, barcodes, n_cells, n_genes, obs, var, layers, is_sparse, n_fragments, n_fragments_in_features}`
+   * @category singlecell
    */
-  "geneActivity"(arg1: unknown, arg2: unknown, arg3?: unknown, arg4?: unknown, arg5?: unknown): BioJsValue;
+  "geneActivity"(fragments: unknown, genes: unknown, upstream?: unknown, downstream?: unknown, barcodes?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `gene_bodies(arg1)`
-   * @category runtime
+   * Collapses annotation rows by gene_id into one span per gene (smallest start to largest end) and returns a table with gene_id, gene_name, chrom, start, end, strand sorted by gene_id.
+   * BioLang: `gene_bodies(annotation) → Table`
+   * @category bio
    */
-  "geneBodies"(arg1: unknown): BioJsValue;
+  "geneBodies"(annotation: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `gene_id_map(arg1)`
-   * @category runtime
+   * Returns a gene_id, gene_name table with one row per distinct gene_id (the first name seen), sorted by gene_id.
+   * BioLang: `gene_id_map(annotation) → Table`
+   * @category bio
    */
-  "geneIdMap"(arg1: unknown): BioJsValue;
+  "geneIdMap"(annotation: unknown): BioTableValue | BioValueHandle;
   /**
-   * BioLang singlecell builtin.
+   * Computes per-gene QC on a cells x genes matrix (dense or sparse) and returns a table with gene_idx, n_cells (cells with a count above 0), mean_expression and pct_dropout.
    * BioLang: `gene_qc(matrix, gene_names?) → Table`
    * @category singlecell
    */
   "geneQc"(matrix: unknown, gene_names?: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `genome(arg1)`
-   * @category runtime
+   * Returns a built-in Genome (GRCh38, GRCh37, T2T-CHM13 or GRCm39) with its chromosome lengths, or a custom one from a record with name, species, assembly and chromosomes (a list of {name, length}).
+   * BioLang: `genome(name_or_fields) → Genome`
+   * @category bio
    */
-  "genome"(arg1: unknown): BioJsValue;
+  "genome"(name_or_fields: unknown): BioJsValue;
   /**
-   * BioLang plot builtin.
-   * BioLang: `genome_track(table, opts?) → SVG/PlotSpec; freezes clipping and non-overlapping feature lanes`
+   * Draws genomic features (Table with start, end, optional chrom, name and strand) as strand-aware boxes packed into non-overlapping lanes, clipped to one region. Returns SVG text; format "spec" returns the plot spec Record.
+   * BioLang: `genome_track(table, {chromosome, region_start, region_end, label, max_labels, title, theme, format}?) → Str (SVG) | Record`
    * @category plot
    */
-  "genomeTrack"(table: unknown, opts?: unknown): BioJsValue;
+  "genomeTrack"(table: unknown, options?: unknown): string | Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `genomic_bins(arg1, arg2)`
-   * @category runtime
+   * Splits each chromosome of a size map or list of {chrom, size} records into consecutive bins and returns a Table {chrom, start, end, bin_id}, 0-based half-open, the last bin clipped to the chromosome end.
+   * BioLang: `genomic_bins(chrom_sizes, bin_size) → Table`
+   * @category coord
    */
-  "genomicBins"(arg1: unknown, arg2: unknown): BioJsValue;
+  "genomicBins"(chrom_sizes: unknown, bin_size: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `genomic_inflation(arg1)`
-   * @category runtime
-   */
-  "genomicInflation"(arg1: unknown): BioJsValue;
-  /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `genorm_stability(arg1, arg2)`
-   * @category runtime
-   */
-  "genormStability"(arg1: unknown, arg2: unknown): BioJsValue;
-  /**
-   * geometric_mean(x): the mean on the log scale, for ratios and growth. Values must be positive.
-   * BioLang: `geometric_mean(x)`
+   * Returns the genomic inflation factor lambda: the median 1-df chi-square implied by the p-values divided by 0.4549, its expected value under the null (1.0 for an empty list).
+   * BioLang: `genomic_inflation(p_values) → Float`
    * @category stats
    */
-  "geometricMean"(x: unknown): BioJsValue;
+  "genomicInflation"(p_values: unknown): number;
+  /**
+   * Returns the geNorm M stability score of each candidate reference gene (0-based rows of a genes-by-samples Ct table, at least 2) as gene_idx, m_score, most stable (lowest M) first.
+   * BioLang: `genorm_stability(ct_table, ref_rows) → Table`
+   * @category bio
+   */
+  "genormStability"(ct_table: unknown, ref_rows: unknown): BioTableValue | BioValueHandle;
+  /**
+   * geometric_mean(x): the mean on the log scale, for ratios and growth. Values must be positive.
+   * BioLang: `geometric_mean(x) → Float`
+   * @category stats
+   */
+  "geometricMean"(x: unknown): number;
   /**
    * One line per column with its type and first values, as text.
    * BioLang: `glimpse(table) → Str`
@@ -1979,41 +1980,41 @@ export interface BioLangSessionBuiltinMethods {
    */
   "glmer"(formula: unknown, table: unknown, family_or_options?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `gnomad_freq(arg1)`
-   * @category runtime
+   * Queries myvariant.info for a variant ID and returns its gene, ref and alt alleles and gnomAD genome and exome allele frequencies; fields are nil when there is no hit.
+   * BioLang: `gnomad_freq(rsid) → Record{rsid, gene, ref, alt, genome_af, exome_af}`
+   * @category api
    */
-  "gnomadFreq"(arg1: unknown): BioJsValue;
+  "gnomadFreq"(rsid: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `go_enrichment(arg1, arg2?)`
-   * @category runtime
+   * Tests gene symbols against a small built-in term set (GO_Biological_Process_2023 default; GO molecular function, cellular component or KEGG_2021_Human) and returns up to 20 {term_id, term, pvalue, adjusted_pvalue, overlap, genes}, offline.
+   * BioLang: `go_enrichment(genes, library?) → List[Record]`
+   * @category enrich
    */
-  "goEnrichment"(arg1: unknown, arg2?: unknown): BioJsValue;
+  "goEnrichment"(genes: unknown, library?: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 0 argument(s).
-   * BioLang: `graph(arg1?)`
-   * @category runtime
+   * Creates an empty graph value; pass true or {directed: true} for a directed graph.
+   * BioLang: `graph(directed?) → Record{_graph, nodes, edges, directed}`
+   * @category data
    */
-  "graph"(arg1?: unknown): BioJsValue;
+  "graph"(directed?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * BioLang text builtin.
-   * BioLang: `grep(input, pattern, flags?) → List`
+   * Returns the lines matching a regex from a string, a list, or a file path; options invert the match, return the count, ignore case, or return [line_number, line] pairs (1-based).
+   * BioLang: `grep(input, pattern, {invert, count, ignore_case, line_numbers}?) → List|Int`
    * @category text
    */
-  "grep"(input: unknown, pattern: unknown, flags?: unknown): BioJsValue[] | BioValueHandle;
+  "grep"(input: unknown, pattern: unknown, options?: unknown): BioJsValue[] | BioValueHandle | number | bigint;
   /**
-   * BioLang text builtin.
+   * Returns the number of lines matching a regex in a string, a list, or a file path.
    * BioLang: `grep_count(input, pattern) → Int`
    * @category text
    */
   "grepCount"(input: unknown, pattern: unknown): number | bigint;
   /**
-   * Registered BioLang builtin accepting 3 argument(s).
-   * BioLang: `group_apply(arg1, arg2, arg3)`
-   * @category runtime
+   * Groups table rows, or a list of records, by the key column and returns a list of fn(key, rows) results, one per group; key is passed as text and group order is not fixed.
+   * BioLang: `group_apply(data, key, fn) → List`
+   * @category hof
    */
-  "groupApply"(arg1: unknown, arg2: unknown, arg3: unknown): BioJsValue;
+  "groupApply"(data: unknown, key: unknown, fn: unknown): BioJsValue[] | BioValueHandle;
   /**
    * Split a table, or a list of records or variants, into groups by the value of one column.
    * BioLang: `group_by(collection, col) → Map`
@@ -2031,7 +2032,7 @@ export interface BioLangSessionBuiltinMethods {
    * BioLang: `grouped_bar_plot(categories, groups, {facets,...}?) → Str`
    * @category stats
    */
-  "groupedBarPlot"(categories: unknown, groups: unknown, arg3?: unknown): string;
+  "groupedBarPlot"(categories: unknown, groups: unknown, options?: unknown): string;
   /**
    * Dodged grouped boxplots with Tukey whiskers, outliers, and a legend.
    * BioLang: `grouped_boxplot_plot(values, categories, groups, options?) → Str`
@@ -2045,29 +2046,29 @@ export interface BioLangSessionBuiltinMethods {
    */
   "groupedDensityPlot"(values: unknown, groups: unknown, options?: unknown): string;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `gsea_score(arg1, arg2)`
-   * @category runtime
+   * Returns the GSEA enrichment score of a gene set over a ranked gene list: the largest signed deviation of the running sum (unweighted hit and miss steps).
+   * BioLang: `gsea_score(ranked_genes, gene_set) → Float`
+   * @category enrich
    */
-  "gseaScore"(arg1: unknown, arg2: unknown): BioJsValue;
+  "gseaScore"(ranked_genes: unknown, gene_set: unknown): number;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `guide_counts(arg1)`
-   * @category runtime
-   */
-  "guideCounts"(arg1: unknown): BioJsValue;
-  /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `guide_gc(arg1)`
-   * @category runtime
-   */
-  "guideGc"(arg1: unknown): BioJsValue;
-  /**
-   * BioLang bio builtin.
-   * BioLang: `hamming_distance(s1, s2) → Int`
+   * Parses CSV or TSV guide count text into a table whose first two columns are named guide and gene and whose remaining sample columns hold Int counts.
+   * BioLang: `guide_counts(text) → Table`
    * @category bio
    */
-  "hammingDistance"(s1: unknown, s2: unknown): number | bigint;
+  "guideCounts"(text: unknown): BioTableValue | BioValueHandle;
+  /**
+   * Returns the GC fraction (0-1) of a guide sequence given as a Str.
+   * BioLang: `guide_gc(guide) → Float`
+   * @category bio
+   */
+  "guideGc"(guide: unknown): number;
+  /**
+   * Returns the number of positions at which two equal-length strings or sequences differ; unequal lengths are an error.
+   * BioLang: `hamming_distance(seq1, seq2) → Int`
+   * @category bio
+   */
+  "hammingDistance"(seq1: unknown, seq2: unknown): number | bigint;
   /**
    * Chi-square test that genotype counts are in Hardy-Weinberg equilibrium, with the expected counts.
    * BioLang: `hardy_weinberg(aa_count, ab_count, bb_count) → Record`
@@ -2076,34 +2077,34 @@ export interface BioLangSessionBuiltinMethods {
   "hardyWeinberg"(aa_count: unknown, ab_count: unknown, bb_count: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * harmonic_mean(x): reciprocal of the mean reciprocal, for rates. Values must be positive.
-   * BioLang: `harmonic_mean(x)`
+   * BioLang: `harmonic_mean(x) → Float`
    * @category stats
    */
-  "harmonicMean"(x: unknown): BioJsValue;
+  "harmonicMean"(x: unknown): number;
   /**
-   * BioLang singlecell builtin.
-   * BioLang: `harmony_integrate(embedding, batches, opts?) → matrix (batch-corrected, per-cluster)`
+   * Corrects batch effects in a cells x dims embedding (e.g. PCA scores) with Harmony-style soft clustering and per-cluster ridge regression on one batch label per cell (theta 2, sigma 0.1, lambda 1, max_iter 10); returns a list of rows, or a Matrix with `compact: true`.
+   * BioLang: `harmony_integrate(embedding, batches, {theta, sigma, lambda, max_iter, n_clusters, compact}?) → List|Matrix`
    * @category singlecell
    */
-  "harmonyIntegrate"(embedding: unknown, batches: unknown, opts?: unknown): BioMatrixValue | BioValueHandle;
+  "harmonyIntegrate"(embedding: unknown, batches: unknown, options?: unknown): BioJsValue[] | BioValueHandle | BioMatrixValue;
   /**
-   * Registered BioLang builtin accepting 3 argument(s).
-   * BioLang: `has_edge(arg1, arg2, arg3)`
-   * @category runtime
+   * Returns true when the graph stores an edge from node from to node to.
+   * BioLang: `has_edge(graph, from, to) → Bool`
+   * @category data
    */
-  "hasEdge"(arg1: unknown, arg2: unknown, arg3: unknown): BioJsValue;
+  "hasEdge"(graph: unknown, from: unknown, to: unknown): boolean;
   /**
-   * BioLang map builtin.
+   * Returns true if the map or record has the given key.
    * BioLang: `has_key(map, key) → Bool`
    * @category map
    */
   "hasKey"(map: unknown, key: unknown): boolean;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `has_node(arg1, arg2)`
-   * @category runtime
+   * Returns true when the graph contains node id.
+   * BioLang: `has_node(graph, id) → Bool`
+   * @category data
    */
-  "hasNode"(arg1: unknown, arg2: unknown): BioJsValue;
+  "hasNode"(graph: unknown, id: unknown): boolean;
   /**
    * The first n elements of a list, or rows of a table; 5 when n is left out.
    * BioLang: `head(list, n?) → List`
@@ -2111,48 +2112,48 @@ export interface BioLangSessionBuiltinMethods {
    */
   "head"(list: unknown, n?: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * BioLang plot builtin.
-   * BioLang: `heatmap(table, opts?) → SVG/PlotSpec; format: "spec" freezes order and colour domain`
+   * Draws a colour-scaled heatmap of a Table, Matrix, List of Lists or List of records (viridis by default). Returns SVG text; format "spec" returns a Record freezing order and colour domain.
+   * BioLang: `heatmap(data, {colors, center, row_labels, col_labels, na_color, cluster, show_values, title, legend_title, format}?) → Str (SVG) | Record`
    * @category plot
    */
-  "heatmap"(table: unknown, opts?: unknown): BioJsValue;
+  "heatmap"(data: unknown, options?: unknown): string | Record<string, BioJsValue> | BioValueHandle;
   /**
-   * BioLang plot builtin.
-   * BioLang: `heatmap_ascii(table, opts?) → Str (ASCII)`
+   * Prints a character-shaded heatmap of a Table (a text column labels the rows), Matrix or List of Lists using `chars` (default " ░▒▓█") and returns nil.
+   * BioLang: `heatmap_ascii(data, {chars, label, format}?) → Nil`
    * @category plot
    */
-  "heatmapAscii"(table: unknown, opts?: unknown): string;
+  "heatmapAscii"(data: unknown, options?: unknown): null;
   /**
-   * BioLang core builtin.
-   * BioLang: `help(fn) → Nil (print function docs)`
+   * Returns help text for a value: a user function's signature and doc comment, a builtin's name and argument count, or the type and value of anything else.
+   * BioLang: `help(fn) → Str`
    * @category core
    */
-  "help"(fn: unknown): null;
+  "help"(fn: unknown): string;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `het_hom_ratio(arg1)`
-   * @category runtime
+   * Returns heterozygous over homozygous-alternate genotype counts for a list of Variants or a table with a genotype/gt column (or FORMAT plus a sample column); 0/0 is left out and 0.0 is returned when no hom-alt calls exist.
+   * BioLang: `het_hom_ratio(variants) → Float`
+   * @category bio
    */
-  "hetHomRatio"(arg1: unknown): BioJsValue;
+  "hetHomRatio"(variants: unknown): number;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `hic_map(arg1, arg2?)`
-   * @category runtime
+   * Draws the upper triangle of a square contact Matrix or numeric Table as a heatmap with a linear colour scale over positive values. Returns SVG text.
+   * BioLang: `hic_map(matrix, {title, chars, width, height, format}?) → Str (SVG) | Nil`
+   * @category plot
    */
-  "hicMap"(arg1: unknown, arg2?: unknown): BioJsValue;
+  "hicMap"(matrix: unknown, options?: unknown): string | null;
   /**
-   * BioLang singlecell builtin.
-   * BioLang: `highly_variable_genes(matrix, n?) → List[Int] (dispersion-ranked columns)`
+   * Returns the 0-based column indices of the n most variable genes (default 2000) of a cells x genes matrix, ranked by binned normalised dispersion (method 'dispersion', default) or by Seurat VST standardised variance (method 'vst').
+   * BioLang: `highly_variable_genes(matrix, n?, method?) → List[Int]`
    * @category singlecell
    */
-  "highlyVariableGenes"(matrix: unknown, n?: unknown, arg3?: unknown): BioJsValue[] | BioValueHandle;
+  "highlyVariableGenes"(matrix: unknown, n?: unknown, method?: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * BioLang plot builtin.
-   * BioLang: `hist(list, bins?) → Str (ASCII)`
+   * Returns an ASCII histogram of a numeric list as text, with equal-width bins (10 by default) showing a bar and a count per bin.
+   * BioLang: `hist(values, bins=10) → Str`
    * @category plot
    * @example [1,2,2,3,3,3] |> hist()  # → ASCII histogram
    */
-  "hist"(list: unknown, bins?: unknown): string;
+  "hist"(values: unknown, bins?: unknown): string;
   /**
    * Histogram of a list of numbers, returned as SVG text.
    * BioLang: `histogram(list, opts?) → Str (SVG)`
@@ -2160,95 +2161,95 @@ export interface BioLangSessionBuiltinMethods {
    */
   "histogram"(list: unknown, opts?: unknown): string;
   /**
-   * BioLang plot builtin.
-   * BioLang: `histogram_data(list, opts?) → inspectable bin geometry Record`
+   * Bins a List of numbers and returns the bin geometry: a bins Table with left, right, count, density and cumulative counts; `breaks` takes a count, explicit edges or sturges/fd/scott, and `closed` picks left- or right-closed bins.
+   * BioLang: `histogram_data(values, {bins, breaks, closed, right, include_lowest}?) → Record{schema, kind, method, closure, include_lowest, n_total, n_finite, n_included, bins, ...}`
    * @category plot
    */
-  "histogramData"(list: unknown, opts?: unknown): BioJsValue;
+  "histogramData"(values: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * BioLang hash builtin.
+   * Returns the HMAC-SHA256 of the data string under the key string as lowercase hex.
    * BioLang: `hmac_sha256(data, key) → Str (hex)`
    * @category hash
    */
   "hmacSha256"(data: unknown, key: unknown): string;
   /**
-   * Registered BioLang builtin accepting 3 argument(s).
-   * BioLang: `hmm_baum_welch(arg1, arg2, arg3)`
-   * @category runtime
+   * Runs the given number of Baum-Welch (EM) iterations from a starting model record and returns the learned model in the same record shape.
+   * BioLang: `hmm_baum_welch(observations, model, iterations) → Record{states, symbols, initial, transition, emission}`
+   * @category bio
    */
-  "hmmBaumWelch"(arg1: unknown, arg2: unknown, arg3: unknown): BioJsValue;
+  "hmmBaumWelch"(observations: unknown, model: unknown, iterations: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 3 argument(s).
-   * BioLang: `hmm_emission_probability(arg1, arg2, arg3)`
-   * @category runtime
+   * Returns P(observations | hidden path) from the model's emission matrix; observations and path must be the same length.
+   * BioLang: `hmm_emission_probability(observations, path, model) → Float`
+   * @category bio
    */
-  "hmmEmissionProbability"(arg1: unknown, arg2: unknown, arg3: unknown): BioJsValue;
+  "hmmEmissionProbability"(observations: unknown, path: unknown, model: unknown): number;
   /**
-   * Registered BioLang builtin accepting 3 argument(s).
-   * BioLang: `hmm_estimate(arg1, arg2, arg3)`
-   * @category runtime
+   * Estimates transition and emission matrices from observations and their known hidden path, given a model record that needs only states and symbols, and returns the full model record.
+   * BioLang: `hmm_estimate(observations, path, model) → Record{states, symbols, initial, transition, emission}`
+   * @category bio
    */
-  "hmmEstimate"(arg1: unknown, arg2: unknown, arg3: unknown): BioJsValue;
+  "hmmEstimate"(observations: unknown, path: unknown, model: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `hmm_likelihood(arg1, arg2)`
-   * @category runtime
+   * Returns P(observations) summed over every hidden path (forward algorithm); the start distribution is uniform unless the model gives initial.
+   * BioLang: `hmm_likelihood(observations, model) → Float`
+   * @category bio
    */
-  "hmmLikelihood"(arg1: unknown, arg2: unknown): BioJsValue;
+  "hmmLikelihood"(observations: unknown, model: unknown): number;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `hmm_path_probability(arg1, arg2)`
-   * @category runtime
+   * Returns the probability of a hidden state path under the model's transitions (uniform start unless initial is given); emissions are not needed.
+   * BioLang: `hmm_path_probability(path, model) → Float`
+   * @category bio
    */
-  "hmmPathProbability"(arg1: unknown, arg2: unknown): BioJsValue;
+  "hmmPathProbability"(path: unknown, model: unknown): number;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `hmm_posterior(arg1, arg2)`
-   * @category runtime
+   * Returns, for each position, a record of each state's posterior probability given the whole observation (forward-backward).
+   * BioLang: `hmm_posterior(observations, model) → List[Record]`
+   * @category bio
    */
-  "hmmPosterior"(arg1: unknown, arg2: unknown): BioJsValue;
+  "hmmPosterior"(observations: unknown, model: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 3 argument(s).
-   * BioLang: `hmm_profile(arg1, arg2, arg3, arg4?)`
-   * @category runtime
+   * Builds a profile HMM (states S, I0, M1, D1, I1, ..., E) from equal-length aligned strings; columns whose gap fraction is at or above threshold become insertions, and pseudocount smooths the matrices.
+   * BioLang: `hmm_profile(alignment, alphabet, threshold, pseudocount=0) → Record{states, symbols, initial, transition, emission}`
+   * @category bio
    */
-  "hmmProfile"(arg1: unknown, arg2: unknown, arg3: unknown, arg4?: unknown): BioJsValue;
+  "hmmProfile"(alignment: unknown, alphabet: unknown, threshold: unknown, pseudocount?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `hmm_profile_align(arg1, arg2)`
-   * @category runtime
+   * Returns the most likely state path (M, I and silent D state names) of a sequence through a profile HMM built by hmm_profile.
+   * BioLang: `hmm_profile_align(observations, profile) → List[Str]`
+   * @category bio
    */
-  "hmmProfileAlign"(arg1: unknown, arg2: unknown): BioJsValue;
+  "hmmProfileAlign"(observations: unknown, profile: unknown): string[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 3 argument(s).
-   * BioLang: `hmm_viterbi_learning(arg1, arg2, arg3)`
-   * @category runtime
+   * Runs the given number of Viterbi training rounds (decode the best path, re-estimate the matrices) and returns the learned model record.
+   * BioLang: `hmm_viterbi_learning(observations, model, iterations) → Record{states, symbols, initial, transition, emission}`
+   * @category bio
    */
-  "hmmViterbiLearning"(arg1: unknown, arg2: unknown, arg3: unknown): BioJsValue;
+  "hmmViterbiLearning"(observations: unknown, model: unknown, iterations: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * hotelling_t2(a, b): two-sample Hotelling T-squared test for several measurements at once. Rows are observations.
-   * BioLang: `hotelling_t2(a, b)`
+   * BioLang: `hotelling_t2(a, b) → Record{t2, f, df1, df2, p_value, mean_difference, method}`
    * @category stats
    */
-  "hotellingT2"(a: unknown, b: unknown): BioJsValue;
+  "hotellingT2"(a: unknown, b: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 3 argument(s).
-   * BioLang: `hwe_test(arg1, arg2, arg3)`
-   * @category runtime
+   * Tests Hardy-Weinberg equilibrium from homozygous-reference, heterozygous and homozygous-alternate genotype counts and returns one row: p_ref, q_alt, expected_aa, expected_ab, expected_bb, chi2, pvalue (chi-square, 1 df).
+   * BioLang: `hwe_test(n_aa, n_ab, n_bb) → Table`
+   * @category bio
    */
-  "hweTest"(arg1: unknown, arg2: unknown, arg3: unknown): BioJsValue;
+  "hweTest"(n_aa: unknown, n_ab: unknown, n_bb: unknown): BioTableValue | BioValueHandle;
   /**
    * icc(matrix, {model, type, unit, conf_level}?): intraclass correlation. Rows are subjects, columns raters. Defaults to two-way, absolute agreement, single rater: ICC(A,1).
-   * BioLang: `icc(matrix, options?)`
+   * BioLang: `icc(matrix, {model, type, unit, conf_level}?) → Record{icc, name, f, df1, df2, p_value, ci_lower, ci_upper, conf_level, subjects, raters}`
    * @category stats
    */
-  "icc"(matrix: unknown, options?: unknown): BioJsValue;
+  "icc"(matrix: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * The ICD-10 chapter of a code: {chapter, roman, title, range}. Covers WHO ICD-10 and ICD-10-CM; nil for codes in no chapter.
    * BioLang: `icd_chapter(code) → Record | nil`
    * @category clinical
    */
-  "icdChapter"(code: unknown): Record<string, BioJsValue> | BioValueHandle;
+  "icdChapter"(code: unknown): Record<string, BioJsValue> | BioValueHandle | null;
   /**
    * Case definitions: true when a code falls under any prefix ("E11") or range ("I20-I25", "E11.0-E11.5"). A list of codes gives a list of Bool.
    * BioLang: `icd_match(code, patterns) → Bool`
@@ -2260,19 +2261,19 @@ export interface BioLangSessionBuiltinMethods {
    * BioLang: `icd_normalize(code, options?) → Str | nil`
    * @category clinical
    */
-  "icdNormalize"(code: unknown, options?: unknown): string;
+  "icdNormalize"(code: unknown, options?: unknown): string | null;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `ice_normalize(arg1)`
-   * @category runtime
+   * Balances a square contact-matrix table by 30 rounds of alternating row and column normalisation (ICE), leaving all-zero rows untouched; the result is scaled so rows sum to about 1.
+   * BioLang: `ice_normalize(contacts) → Table`
+   * @category bio
    */
-  "iceNormalize"(arg1: unknown): BioJsValue;
+  "iceNormalize"(contacts: unknown): BioTableValue | BioValueHandle;
   /**
-   * BioLang plot builtin.
-   * BioLang: `ideogram(table, opts?) → SVG/PlotSpec; shared chromosome scale with frozen cytoband intervals and stains`
+   * Draws chromosome ideograms on a shared scale from a cytoband Table (chrom, start, end, plus stain/gieStain and band/name), colouring bands by Giemsa stain. Returns SVG text; format "spec" returns the plot spec Record.
+   * BioLang: `ideogram(table, {chrom, start, end, stain, band, title, theme, format}?) → Str (SVG) | Record`
    * @category plot
    */
-  "ideogram"(table: unknown, opts?: unknown): BioJsValue;
+  "ideogram"(table: unknown, options?: unknown): string | Record<string, BioJsValue> | BioValueHandle;
   /**
    * Divide two Ints to an Int, rounding toward zero: idiv(7, 2) is 3 and idiv(-7, 2) is -3. `/` always gives a Float (7 / 2 is 3.5); idiv is for a whole-number quotient, such as a middle index. With %, idiv(a, b) * b + a % b == a.
    * BioLang: `idiv(a, b) → Int`
@@ -2281,11 +2282,11 @@ export interface BioLangSessionBuiltinMethods {
    */
   "idiv"(a: unknown, b: unknown): number | bigint;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `impute_minvalue(arg1, arg2?)`
-   * @category runtime
+   * Replaces zeros (missing intensities) in each column of a matrix or table's numeric columns with fraction (default 0.5) times that column's smallest positive value and returns the matrix as a list of rows.
+   * BioLang: `impute_minvalue(matrix, fraction=0.5) → List[List[Float]]`
+   * @category bio
    */
-  "imputeMinvalue"(arg1: unknown, arg2?: unknown): BioJsValue;
+  "imputeMinvalue"(matrix: unknown, fraction?: unknown): BioJsValue[] | BioValueHandle;
   /**
    * Events per unit of person-time with an exact Poisson interval. multiplier scales the rate, 1000 for per 1,000 person-years.
    * BioLang: `incidence_rate(events, person_time, multiplier?, conf_level?) → Record`
@@ -2293,11 +2294,11 @@ export interface BioLangSessionBuiltinMethods {
    */
   "incidenceRate"(events: unknown, person_time: unknown, multiplier?: unknown, conf_level?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * BioLang string builtin.
-   * BioLang: `index_of(str, sub) → Int (-1 if not found)`
+   * Returns the 0-based position of the first occurrence of a substring in a string, or of an item in a list, or -1 when it is absent.
+   * BioLang: `index_of(str_or_list, item) → Int`
    * @category string
    */
-  "indexOf"(str: unknown, sub: unknown): number | bigint;
+  "indexOf"(str_or_list: unknown, item: unknown): number | bigint;
   /**
    * Rows whose key appears in both tables, with the columns of both.
    * BioLang: `inner_join(left, right, key) → Table`
@@ -2311,335 +2312,335 @@ export interface BioLangSessionBuiltinMethods {
    */
   "inspect"(value: unknown, fn: unknown): BioJsValue;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `insulation_score(arg1, arg2)`
-   * @category runtime
+   * Returns per-bin insulation scores: log2 of the contact sum in the window x window square across each bin over the mean such sum; nil at edges where the window does not fit.
+   * BioLang: `insulation_score(contacts, window) → List`
+   * @category bio
    */
-  "insulationScore"(arg1: unknown, arg2: unknown): BioJsValue;
+  "insulationScore"(contacts: unknown, window: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * BioLang core builtin.
+   * Converts a Float (truncating toward zero), an integer string or a Bool to an Int; other values raise an error.
    * BioLang: `int(value) → Int`
    * @category core
    */
   "int"(value: unknown): number | bigint;
   /**
-   * BioLang list builtin.
+   * Returns a Set of the elements of set1 that are also in set2; both arguments must be Sets.
    * BioLang: `intersection(set1, set2) → Set`
    * @category list
    */
   "intersection"(set1: unknown, set2: unknown): Set<BioJsValue> | BioValueHandle;
   /**
-   * BioLang bio builtin.
+   * Returns a genomic Interval; chrom must be non-empty, start non-negative and end >= start, and a strand of + or - is kept (anything else is unknown, shown as .).
    * BioLang: `interval(chrom, start, end, strand?) → Interval`
    * @category bio
    */
   "interval"(chrom: unknown, start: unknown, end: unknown, strand?: unknown): BioJsValue;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `interval_overlap(arg1, arg2)`
-   * @category runtime
-   */
-  "intervalOverlap"(arg1: unknown, arg2: unknown): BioJsValue;
-  /**
-   * BioLang bio builtin.
-   * BioLang: `interval_tree(table) → Record (sorted intervals per chrom)`
+   * Joins two tables with chrom, start and end columns on overlapping intervals (start < other end on both sides), returning one row per overlapping pair with the subject columns suffixed _subject.
+   * BioLang: `interval_overlap(query, subject) → Table`
    * @category bio
    */
-  "intervalTree"(table: unknown): Record<string, BioJsValue> | BioValueHandle;
+  "intervalOverlap"(query: unknown, subject: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `into(arg1, arg2)`
-   * @category runtime
+   * Indexes a table with chrom (or chr), start and end columns, or a list of Intervals or such records, into an interval_tree record for query_overlaps, count_overlaps, bulk_overlaps, query_nearest and coverage.
+   * BioLang: `interval_tree(intervals) → Record`
+   * @category coord
    */
-  "into"(arg1: unknown, arg2: unknown): BioJsValue;
+  "intervalTree"(intervals: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `inverse(arg1)`
-   * @category runtime
+   * Converts a value to the named type: List, Set, Table (from a list of records), DNA or RNA (transcribing T and U), Protein, Str, Int, Float or Record; an unknown name or impossible conversion raises an error.
+   * BioLang: `into(value, type_name) → Value`
+   * @category core
    */
-  "inverse"(arg1: unknown): BioJsValue;
+  "into"(value: unknown, type_name: unknown): BioJsValue;
+  /**
+   * Returns the inverse of a square, non-singular Matrix.
+   * BioLang: `inverse(matrix) → Matrix`
+   * @category matrix
+   */
+  "inverse"(matrix: unknown): BioMatrixValue | BioValueHandle;
   /**
    * iqr(x): interquartile range, the 75th percentile minus the 25th.
-   * BioLang: `iqr(x)`
+   * BioLang: `iqr(x) → Float`
    * @category stats
    */
-  "iqr"(x: unknown): BioJsValue;
+  "iqr"(x: unknown): number;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `is_aligned_read(arg1)`
-   * @category runtime
+   * Returns true if the value is an AlignedRead, false otherwise.
+   * BioLang: `is_aligned_read(value) → Bool`
+   * @category type
    */
-  "isAlignedRead"(arg1: unknown): BioJsValue;
+  "isAlignedRead"(value: unknown): boolean;
   /**
-   * BioLang type builtin.
+   * Returns true if the value is a Bool, false otherwise.
    * BioLang: `is_bool(value) → Bool`
    * @category type
    */
   "isBool"(value: unknown): boolean;
   /**
-   * BioLang type builtin.
+   * Returns true if the value is a DNA sequence (a plain string gives false).
    * BioLang: `is_dna(value) → Bool`
    * @category type
    */
   "isDna"(value: unknown): boolean;
   /**
-   * BioLang type builtin.
+   * Returns true if the value is a variant of a declared enum, false otherwise.
    * BioLang: `is_enum(value) → Bool`
    * @category type
    */
   "isEnum"(value: unknown): boolean;
   /**
-   * BioLang math builtin.
-   * BioLang: `is_finite(n) → Bool`
+   * Returns true when a number is neither infinite nor NaN (always true for an Int).
+   * BioLang: `is_finite(x) → Bool`
    * @category math
    */
-  "isFinite"(n: unknown): boolean;
+  "isFinite"(x: unknown): boolean;
   /**
-   * BioLang type builtin.
+   * Returns true if the value is a Float (an Int gives false).
    * BioLang: `is_float(value) → Bool`
    * @category type
    */
   "isFloat"(value: unknown): boolean;
   /**
-   * BioLang type builtin.
+   * Returns true if the value is callable: a named function, lambda, builtin or plugin function.
    * BioLang: `is_function(value) → Bool`
    * @category type
    */
   "isFunction"(value: unknown): boolean;
   /**
-   * BioLang type builtin.
+   * Returns true if the value is a future, as returned by calling an async function.
    * BioLang: `is_future(value) → Bool`
    * @category type
    */
   "isFuture"(value: unknown): boolean;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `is_gene(arg1)`
-   * @category runtime
+   * Returns true if the value is a Gene (as made by gene()), false otherwise.
+   * BioLang: `is_gene(value) → Bool`
+   * @category type
    */
-  "isGene"(arg1: unknown): BioJsValue;
+  "isGene"(value: unknown): boolean;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `is_genome(arg1)`
-   * @category runtime
+   * Returns true if the value is a Genome (as made by genome()), false otherwise.
+   * BioLang: `is_genome(value) → Bool`
+   * @category type
    */
-  "isGenome"(arg1: unknown): BioJsValue;
+  "isGenome"(value: unknown): boolean;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `is_het(arg1)`
-   * @category runtime
+   * Returns true if the Variant's genotype (such as 0/1 or 1|2) has two different called alleles; false when no genotype is set; requires a Variant value.
+   * BioLang: `is_het(variant) → Bool`
+   * @category bio
    */
-  "isHet"(arg1: unknown): BioJsValue;
+  "isHet"(variant: unknown): boolean;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `is_hom_alt(arg1)`
-   * @category runtime
+   * Returns true if every called allele of the Variant's genotype is the same non-reference allele (such as 1/1); false when no genotype is set.
+   * BioLang: `is_hom_alt(variant) → Bool`
+   * @category bio
    */
-  "isHomAlt"(arg1: unknown): BioJsValue;
+  "isHomAlt"(variant: unknown): boolean;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `is_hom_ref(arg1)`
-   * @category runtime
+   * Returns true if every called allele of the Variant's genotype is the reference allele (such as 0/0); false when no genotype is set.
+   * BioLang: `is_hom_ref(variant) → Bool`
+   * @category bio
    */
-  "isHomRef"(arg1: unknown): BioJsValue;
+  "isHomRef"(variant: unknown): boolean;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `is_indel(arg1)`
-   * @category runtime
+   * Returns true if the Variant's ref and first alt allele differ in length (an insertion or deletion); requires a Variant value.
+   * BioLang: `is_indel(variant) → Bool`
+   * @category bio
    */
-  "isIndel"(arg1: unknown): BioJsValue;
+  "isIndel"(variant: unknown): boolean;
   /**
-   * BioLang type builtin.
+   * Returns true if the value is an Int (a Float gives false).
    * BioLang: `is_int(value) → Bool`
    * @category type
    */
   "isInt"(value: unknown): boolean;
   /**
-   * BioLang type builtin.
+   * Returns true if the value is an Interval (as made by interval()), false otherwise; a record with chrom, start and end gives false.
    * BioLang: `is_interval(value) → Bool`
    * @category type
    */
   "isInterval"(value: unknown): boolean;
   /**
-   * BioLang type builtin.
+   * Returns true if the value is an encoded k-mer (as made by kmer_encode()), false otherwise.
    * BioLang: `is_kmer(value) → Bool`
    * @category type
    */
   "isKmer"(value: unknown): boolean;
   /**
-   * BioLang type builtin.
+   * Returns true if the value is a List, false otherwise.
    * BioLang: `is_list(value) → Bool`
    * @category type
    */
   "isList"(value: unknown): boolean;
   /**
-   * BioLang type builtin.
+   * Returns true if the value is a Map (as made by a map comprehension); a record literal gives false.
    * BioLang: `is_map(value) → Bool`
    * @category type
    */
   "isMap"(value: unknown): boolean;
   /**
-   * BioLang type builtin.
+   * Returns true if the value is a dense Matrix, false otherwise.
    * BioLang: `is_matrix(value) → Bool`
    * @category type
    */
   "isMatrix"(value: unknown): boolean;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `is_multiallelic(arg1)`
-   * @category runtime
+   * Returns true if the Variant's alt field lists more than one allele (contains a comma); requires a Variant value.
+   * BioLang: `is_multiallelic(variant) → Bool`
+   * @category bio
    */
-  "isMultiallelic"(arg1: unknown): BioJsValue;
+  "isMultiallelic"(variant: unknown): boolean;
   /**
-   * BioLang math builtin.
-   * BioLang: `is_nan(n) → Bool`
+   * Returns true when a Float is NaN (always false for an Int).
+   * BioLang: `is_nan(x) → Bool`
    * @category math
    */
-  "isNan"(n: unknown): boolean;
+  "isNan"(x: unknown): boolean;
   /**
-   * BioLang type builtin.
+   * Returns true if the value is nil, false otherwise.
    * BioLang: `is_nil(value) → Bool`
    * @category type
    */
   "isNil"(value: unknown): boolean;
   /**
-   * BioLang type builtin.
+   * Returns true if the value is an Int or a Float, false otherwise.
    * BioLang: `is_num(value) → Bool`
    * @category type
    */
   "isNum"(value: unknown): boolean;
   /**
-   * BioLang type builtin.
+   * Returns true if the value is a Protein sequence (a plain string gives false).
    * BioLang: `is_protein(value) → Bool`
    * @category type
    */
   "isProtein"(value: unknown): boolean;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `is_quality(arg1)`
-   * @category runtime
+   * Returns true if the value is a quality-score sequence (as from a qual literal); a quality string gives false.
+   * BioLang: `is_quality(value) → Bool`
+   * @category type
    */
-  "isQuality"(arg1: unknown): BioJsValue;
+  "isQuality"(value: unknown): boolean;
   /**
-   * BioLang type builtin.
+   * Returns true if the value is a Range such as 1..5, false otherwise.
    * BioLang: `is_range(value) → Bool`
    * @category type
    */
   "isRange"(value: unknown): boolean;
   /**
-   * BioLang type builtin.
+   * Returns true if the value is a record, false otherwise.
    * BioLang: `is_record(value) → Bool`
    * @category type
    */
   "isRecord"(value: unknown): boolean;
   /**
-   * BioLang type builtin.
+   * Returns true if the value is a regex literal such as /a+/, false otherwise (a plain string gives false).
    * BioLang: `is_regex(value) → Bool`
    * @category type
    */
   "isRegex"(value: unknown): boolean;
   /**
-   * BioLang type builtin.
+   * Returns true if the value is an RNA sequence, false otherwise (a plain string gives false).
    * BioLang: `is_rna(value) → Bool`
    * @category type
    */
   "isRna"(value: unknown): boolean;
   /**
-   * BioLang type builtin.
+   * Returns true if the value is a Set, false otherwise (a list gives false).
    * BioLang: `is_set(value) → Bool`
    * @category type
    */
   "isSet"(value: unknown): boolean;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `is_snp(arg1)`
-   * @category runtime
+   * Returns true if the variant's ref and first alt allele differ at a single base (an SNV); requires a Variant value, not a VCF record.
+   * BioLang: `is_snp(variant) → Bool`
+   * @category bio
    */
-  "isSnp"(arg1: unknown): BioJsValue;
+  "isSnp"(variant: unknown): boolean;
   /**
-   * BioLang type builtin.
+   * Returns true if the value is a sparse matrix, false otherwise.
    * BioLang: `is_sparse(value) → Bool`
    * @category type
    */
   "isSparse"(value: unknown): boolean;
   /**
-   * BioLang type builtin.
+   * Returns true if the value is a string, false otherwise.
    * BioLang: `is_str(value) → Bool`
    * @category type
    */
   "isStr"(value: unknown): boolean;
   /**
-   * BioLang type builtin.
+   * Returns true if the value is a stream, false otherwise.
    * BioLang: `is_stream(value) → Bool`
    * @category type
    */
   "isStream"(value: unknown): boolean;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `is_subsequence(arg1, arg2)`
-   * @category runtime
+   * Returns true when the characters of needle appear in text in the same order, not necessarily adjacent (a subsequence, not a substring).
+   * BioLang: `is_subsequence(needle, text) → Bool`
+   * @category string
    */
-  "isSubsequence"(arg1: unknown, arg2: unknown): BioJsValue;
+  "isSubsequence"(needle: unknown, text: unknown): boolean;
   /**
-   * BioLang list builtin.
+   * Returns true if every element of set a is also in set b; both arguments must be Sets.
    * BioLang: `is_subset(a, b) → Bool`
    * @category list
    */
   "isSubset"(a: unknown, b: unknown): boolean;
   /**
-   * BioLang list builtin.
+   * Returns true if set a contains every element of set b; both arguments must be Sets.
    * BioLang: `is_superset(a, b) → Bool`
    * @category list
    */
   "isSuperset"(a: unknown, b: unknown): boolean;
   /**
-   * BioLang type builtin.
+   * Returns true if the value is a table, false otherwise.
    * BioLang: `is_table(value) → Bool`
    * @category type
    */
   "isTable"(value: unknown): boolean;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `is_transition(arg1)`
-   * @category runtime
+   * Returns true if the variant is an SNV whose first alt allele is a transition (A<->G or C<->T); requires a Variant value.
+   * BioLang: `is_transition(variant) → Bool`
+   * @category bio
    */
-  "isTransition"(arg1: unknown): BioJsValue;
+  "isTransition"(variant: unknown): boolean;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `is_transversion(arg1)`
-   * @category runtime
+   * Returns true if the variant is an SNV whose first alt allele is a transversion (purine<->pyrimidine); requires a Variant value.
+   * BioLang: `is_transversion(variant) → Bool`
+   * @category bio
    */
-  "isTransversion"(arg1: unknown): BioJsValue;
+  "isTransversion"(variant: unknown): boolean;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `is_variant(arg1)`
-   * @category runtime
+   * Returns true if the value is a Variant (as made by variant()), false otherwise; a VCF row record gives false.
+   * BioLang: `is_variant(value) → Bool`
+   * @category type
    */
-  "isVariant"(arg1: unknown): BioJsValue;
+  "isVariant"(value: unknown): boolean;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `isotope_correct(arg1, arg2)`
-   * @category runtime
+   * Corrects an M+0, M+1, M+2, ... isotopologue intensity list for natural 13C abundance (1.109%) given the number of carbons, returning non-negative corrected intensities.
+   * BioLang: `isotope_correct(intensities, n_carbons) → List[Float]`
+   * @category bio
    */
-  "isotopeCorrect"(arg1: unknown, arg2: unknown): BioJsValue;
+  "isotopeCorrect"(intensities: unknown, n_carbons: unknown): number[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `iupac_match(arg1, arg2)`
-   * @category runtime
+   * Returns true when a sequence matches an IUPAC pattern of the same length position by position (N, R, Y, ...); false for unequal lengths.
+   * BioLang: `iupac_match(seq, pattern) → Bool`
+   * @category bio
    */
-  "iupacMatch"(arg1: unknown, arg2: unknown): BioJsValue;
+  "iupacMatch"(seq: unknown, pattern: unknown): boolean;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `iupac_scan(arg1, arg2)`
-   * @category runtime
+   * Returns the 0-based start positions where an IUPAC pattern (N, R, Y, ...) matches a DNA string, overlapping matches included, case-insensitive.
+   * BioLang: `iupac_scan(seq, pattern) → List[Int]`
+   * @category bio
    */
-  "iupacScan"(arg1: unknown, arg2: unknown): BioJsValue;
+  "iupacScan"(seq: unknown, pattern: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `jaccard(arg1, arg2)`
-   * @category runtime
+   * Returns the Jaccard index of two lists treated as sets (shared distinct elements divided by all distinct elements, 0-1); elements compare by their printed form, and two empty lists give 0.0.
+   * BioLang: `jaccard(a, b) → Float`
+   * @category list
    */
-  "jaccard"(arg1: unknown, arg2: unknown): BioJsValue;
+  "jaccard"(a: unknown, b: unknown): number;
   /**
    * Join the elements of a list into one string, with sep between them (none when sep is left out).
    * BioLang: `join(list, sep?) → Str`
@@ -2648,41 +2649,41 @@ export interface BioLangSessionBuiltinMethods {
    */
   "join"(list: unknown, sep?: unknown): string;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `json_keys(arg1)`
-   * @category runtime
+   * Returns the keys of a record or map, or of the top-level object in a JSON string, in their stored order.
+   * BioLang: `json_keys(value) → List[Str]`
+   * @category data
    */
-  "jsonKeys"(arg1: unknown): BioJsValue;
+  "jsonKeys"(value: unknown): string[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `json_parse(arg1)`
-   * @category runtime
+   * Parses a JSON string into BioLang values: objects become records, arrays lists, null nil, and numbers Int or Float.
+   * BioLang: `json_parse(text) → Value`
+   * @category data
    */
-  "jsonParse"(arg1: unknown): BioJsValue;
+  "jsonParse"(text: unknown): BioJsValue;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `json_pretty(arg1)`
-   * @category runtime
+   * Returns indented JSON text for a value, or re-indents a JSON string; tables become arrays of row objects.
+   * BioLang: `json_pretty(value) → Str`
+   * @category data
    */
-  "jsonPretty"(arg1: unknown): BioJsValue;
+  "jsonPretty"(value: unknown): string;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `json_stringify(arg1)`
-   * @category runtime
+   * Serializes a value to JSON text, indented over several lines; tables become arrays of row objects and sequences strings.
+   * BioLang: `json_stringify(value) → Str`
+   * @category data
    */
-  "jsonStringify"(arg1: unknown): BioJsValue;
+  "jsonStringify"(value: unknown): string;
   /**
-   * BioLang plot builtin.
-   * BioLang: `kaplan_meier(table, opts?) → SVG/PlotSpec; supports confidence bands, risk tables, p-values and safe palettes; spec freezes risk sets, censoring and Greenwood intervals`
+   * With lists of times and events, returns Kaplan-Meier survival at each event time with Greenwood bounds (`interval`: plain or log); with a table (columns time, event, optional group) returns an SVG survival plot.
+   * BioLang: `kaplan_meier(times_or_table, events_or_options?, options?) → Record{times, survival, ci_lower, ci_upper, at_risk, interval}|Str (SVG)`
    * @category plot
    */
-  "kaplanMeier"(table: unknown, opts?: unknown, arg3?: unknown): BioJsValue;
+  "kaplanMeier"(times_or_table: unknown, events_or_options?: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle | string;
   /**
-   * BioLang bio builtin.
-   * BioLang: `kb(n) → Record{value, unit} (kilobases)`
+   * Returns n kilobases as a whole number of bases (n times 1,000); a Float is truncated, so kb(1.5) is 1500.
+   * BioLang: `kb(n) → Int`
    * @category bio
    */
-  "kb"(n: unknown): Record<string, BioJsValue> | BioValueHandle;
+  "kb"(n: unknown): number | bigint;
   /**
    * Kendall's tau rank correlation with its p-value. Pass {exact: true} for the exact p-value in small samples.
    * BioLang: `kendall(x, y, options?) → Record`
@@ -2690,17 +2691,17 @@ export interface BioLangSessionBuiltinMethods {
    */
   "kendall"(x: unknown, y: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * BioLang map builtin.
-   * BioLang: `keys(map|record) → List`
+   * Returns the keys of a map or record as a list of strings, sorted alphabetically.
+   * BioLang: `keys(map_or_record) → List[Str]`
    * @category map
    */
-  "keys"(arg1: unknown): BioJsValue[] | BioValueHandle;
+  "keys"(map_or_record: unknown): string[] | BioValueHandle;
   /**
    * kfold(n, k): row indices for k-fold cross-validation, as a list of {fold, train, test}. Shuffle the rows first if their order carries information.
-   * BioLang: `kfold(n, k)`
+   * BioLang: `kfold(n, k) → List[Record]`
    * @category stats
    */
-  "kfold"(n: unknown, k: unknown): BioJsValue;
+  "kfold"(n: unknown, k: unknown): BioJsValue[] | BioValueHandle;
   /**
    * Partition rows into k clusters; returns the cluster of each row, the centroids and the within-cluster sum of squares.
    * BioLang: `kmeans(data, k, max_iter?) → Record`
@@ -2708,63 +2709,64 @@ export interface BioLangSessionBuiltinMethods {
    */
   "kmeans"(data: unknown, k: unknown, max_iter?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * BioLang kmer builtin.
-   * BioLang: `kmer_canonical(kmer) → Kmer (canonical form)`
+   * Returns the canonical form of a Kmer: whichever of the k-mer and its reverse complement sorts first.
+   * BioLang: `kmer_canonical(kmer) → Kmer`
    * @category kmer
    */
   "kmerCanonical"(kmer: unknown): BioJsValue;
   /**
-   * Count every k-mer of length k in a sequence, as a table of kmer and count. Pass top_n to keep only the most frequent.
+   * Count the canonical k-mers of length k in DNA or RNA, as a table of kmer and count: a k-mer and its reverse complement count together, under whichever sorts first, and U counts as T. Windows with N or another ambiguity code are skipped. Pass top_n to keep only the most frequent.
    * BioLang: `kmer_count(seq, k, top_n?) → Table|Stream{kmer, count}`
    * @category kmer
    * @example dna"ATCGATCG" |> kmer_count(3)  # → k-mer frequency table
    */
   "kmerCount"(seq: unknown, k: unknown, top_n?: unknown): BioTableValue | BioValueHandle;
   /**
-   * BioLang kmer builtin.
+   * Returns the bases of a 2-bit encoded Kmer as a string.
    * BioLang: `kmer_decode(kmer) → Str`
    * @category kmer
    */
   "kmerDecode"(kmer: unknown): string;
   /**
-   * BioLang kmer builtin.
-   * BioLang: `kmer_distinct(seq, k) → Int (distinct k-mer count)`
+   * Returns the number of distinct canonical k-mers in a sequence, list of sequences, table with a seq column, or stream of records; windows containing non-ACGT bases are skipped.
+   * BioLang: `kmer_distinct(seqs, k) → Int`
    * @category kmer
    */
-  "kmerDistinct"(seq: unknown, k: unknown): number | bigint;
+  "kmerDistinct"(seqs: unknown, k: unknown): number | bigint;
   /**
-   * BioLang kmer builtin.
-   * BioLang: `kmer_encode(seq, k) → Kmer or List[Kmer]`
+   * Returns the sequence as one 2-bit encoded Kmer when its length equals k, otherwise a list of every k-mer by sliding window (k up to 32; windows with non-ACGT bases are skipped).
+   * BioLang: `kmer_encode(seq, k) → Kmer|List`
    * @category kmer
    */
   "kmerEncode"(seq: unknown, k: unknown): BioJsValue;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `kmer_index(arg1, arg2)`
-   * @category runtime
+   * Returns a record mapping each k-mer in the sequence to the list of its 0-based start positions; empty when k is 0 or longer than the sequence.
+   * BioLang: `kmer_index(seq, k) → Record`
+   * @category kmer
    */
-  "kmerIndex"(arg1: unknown, arg2: unknown): BioJsValue;
+  "kmerIndex"(seq: unknown, k: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * BioLang kmer builtin.
-   * BioLang: `kmer_rc(kmer) → Kmer (reverse complement)`
+   * Returns the reverse complement of a Kmer.
+   * BioLang: `kmer_rc(kmer) → Kmer`
    * @category kmer
    */
   "kmerRc"(kmer: unknown): BioJsValue;
   /**
-   * BioLang kmer builtin.
+   * Returns the k-mer frequency spectrum of a k-mer count table (its second column): for each occurrence count, how many k-mers occur that many times, sorted by frequency.
    * BioLang: `kmer_spectrum(counts) → Table{frequency, count}`
    * @category kmer
    */
   "kmerSpectrum"(counts: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `kmers(arg1, arg2)`
-   * @category runtime
+   * Returns every overlapping k-mer of a DNA, RNA or protein sequence in order, duplicates included (step 1); empty when k is 0 or longer than the sequence. A plain Str is an error.
+   * BioLang: `kmers(seq, k) → List[Str]`
+   * @category kmer
+   * @example kmers(dna"ACGTA", 3)  # → ["ACG", "CGT", "GTA"]
    */
-  "kmers"(arg1: unknown, arg2: unknown): BioJsValue;
+  "kmers"(seq: unknown, k: unknown): string[] | BioValueHandle;
   /**
-   * BioLang singlecell builtin.
-   * BioLang: `knn_graph(embedding, k?) → List[{source, target, distance}]`
+   * Builds a k-nearest-neighbour graph over the rows of an embedding (Euclidean, k default 15) and returns one directed edge record per neighbour with 0-based source, target and distance.
+   * BioLang: `knn_graph(embedding, k?) → List[Record{source, target, distance}]`
    * @category singlecell
    * @example let edges = knn_graph(pcs.scores, 15)
    */
@@ -2784,47 +2786,47 @@ export interface BioLangSessionBuiltinMethods {
   "ksTest"(a: unknown, b: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * kurtosis(x, type = 2): excess kurtosis (0 for a normal distribution), with the same three types as skewness.
-   * BioLang: `kurtosis(x, type = 2)`
+   * BioLang: `kurtosis(x, type = 2) → Float`
    * @category stats
    */
-  "kurtosis"(x: unknown, arg2?: unknown): BioJsValue;
+  "kurtosis"(x: unknown, type?: unknown): number;
   /**
    * Add a column holding the value from n rows earlier (1 by default). With {by: "col"} or {by: ["a", "b"]}, within each group, rows staying in order.
    * BioLang: `lag(table, col, n?, {by}?) → Table`
    * @category table
    */
-  "lag"(table: unknown, col: unknown, n?: unknown, arg4?: unknown): BioTableValue | BioValueHandle;
+  "lag"(table: unknown, col: unknown, n?: unknown, options?: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `lambda_gc(arg1)`
-   * @category runtime
+   * Returns the genomic inflation factor: the median 1-df chi-square statistic implied by the p-values divided by 0.4549; 1.0 for an empty list.
+   * BioLang: `lambda_gc(pvalues) → Float`
+   * @category bio
    */
-  "lambdaGc"(arg1: unknown): BioJsValue;
+  "lambdaGc"(pvalues: unknown): number;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `last(arg1)`
-   * @category runtime
+   * Returns the last element of a list, the last row of a table as a record, or the last item of a stream (consuming it); nil when empty.
+   * BioLang: `last(collection) → Value`
+   * @category list
    */
-  "last"(arg1: unknown): BioJsValue;
+  "last"(collection: unknown): BioJsValue;
   /**
    * Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales, themes, legends and facets.
    * BioLang: `layered_plot(table, opts?) -> SVG | PlotSpec | geometry; ordered point/jitter/boxplot/violin layers`
    * @category plot
    * @example let t = table([{treatment: "A", response: 2.0}, {treatment: "A", response: 3.0}, {treatment: "B", response: 5.0}]) layered_plot(t, {x: "treatment", y: "response", color_by: "treatment", layers: [{geom: "jitter", alpha: 0.3}, {geom: "boxplot", fill: "none", outliers: false}]})
    */
-  "layeredPlot"(table: unknown, opts?: unknown): string;
+  "layeredPlot"(table: unknown, opts?: unknown): string | Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `lcp_array(arg1)`
-   * @category runtime
+   * Returns the longest-common-prefix array of a string or sequence: entry i is the shared prefix length of suffixes i-1 and i in suffix-array order (0 first).
+   * BioLang: `lcp_array(text) → List[Int]`
+   * @category string
    */
-  "lcpArray"(arg1: unknown): BioJsValue;
+  "lcpArray"(text: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `lcs(arg1, arg2)`
-   * @category runtime
+   * Returns one longest common subsequence of two strings (characters in order, not necessarily contiguous); ties prefer characters earlier in a.
+   * BioLang: `lcs(a, b) → Str`
+   * @category string
    */
-  "lcs"(arg1: unknown, arg2: unknown): BioJsValue;
+  "lcs"(a: unknown, b: unknown): string;
   /**
    * Mean linkage disequilibrium (r-squared) by distance, in ten bins up to window_bp (1 Mb by default).
    * BioLang: `ld_decay(variants, window_bp?) → List`
@@ -2832,29 +2834,29 @@ export interface BioLangSessionBuiltinMethods {
    */
   "ldDecay"(variants: unknown, window_bp?: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `ld_r2(arg1, arg2)`
-   * @category runtime
+   * Returns the linkage disequilibrium r^2 between two biallelic loci given as equal-length lists of 0/1 alleles per haplotype (0.0 if either locus is monomorphic).
+   * BioLang: `ld_r2(haplotype_a, haplotype_b) → Float`
+   * @category bio
    */
-  "ldR2"(arg1: unknown, arg2: unknown): BioJsValue;
+  "ldR2"(haplotype_a: unknown, haplotype_b: unknown): number;
   /**
    * lda(points, labels, priors?): linear discriminant analysis. Returns class means, the pooled covariance, and the predicted class and posterior probabilities of each row.
-   * BioLang: `lda(points, labels, priors?)`
+   * BioLang: `lda(points, labels, priors?) → Record{classes, means, covariance, priors, predicted, posterior, accuracy, n, method}`
    * @category stats
    */
-  "lda"(points: unknown, labels: unknown, priors?: unknown): BioJsValue;
+  "lda"(points: unknown, labels: unknown, priors?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * lda_predict(model, points): classify new rows with a model from lda(); returns predicted classes and posterior probabilities.
-   * BioLang: `lda_predict(model, points)`
+   * BioLang: `lda_predict(model, points) → Record{predicted, posterior}`
    * @category stats
    */
-  "ldaPredict"(model: unknown, points: unknown): BioJsValue;
+  "ldaPredict"(model: unknown, points: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * Add a column holding the value from n rows later (1 by default). With {by: "col"} or {by: ["a", "b"]}, within each group, rows staying in order.
    * BioLang: `lead(table, col, n?, {by}?) → Table`
    * @category table
    */
-  "lead"(table: unknown, col: unknown, n?: unknown, arg4?: unknown): BioTableValue | BioValueHandle;
+  "lead"(table: unknown, col: unknown, n?: unknown, options?: unknown): BioTableValue | BioValueHandle;
   /**
    * Every row of the left table, with the right table's columns where the key matches and nil where it does not.
    * BioLang: `left_join(left, right, key) → Table`
@@ -2862,19 +2864,19 @@ export interface BioLangSessionBuiltinMethods {
    */
   "leftJoin"(left: unknown, right: unknown, key: unknown): BioTableValue | BioValueHandle;
   /**
-   * BioLang bio builtin.
-   * BioLang: `leiden(adjacency, resolution?) → List[Int] (cluster assignments)`
+   * Runs deterministic Leiden community detection on a symmetric adjacency Matrix or list of lists and returns one 0-based community label per node; higher resolution gives more, smaller communities.
+   * BioLang: `leiden(adjacency, resolution=1.0) → List[Int]`
    * @category bio
    */
   "leiden"(adjacency: unknown, resolution?: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * BioLang singlecell builtin.
+   * Clusters the rows of an embedding with Leiden community detection on a symmetrised kNN graph of k neighbours (edge weight 1/(1 + distance), resolution default 1.0); returns a 0-based cluster label per cell.
    * BioLang: `leiden_cluster(embedding, k, resolution?) → List[Int]`
    * @category singlecell
    */
   "leidenCluster"(embedding: unknown, k: unknown, resolution?: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * BioLang singlecell builtin.
+   * Runs Leiden community detection on an undirected edge list of records with source, target and weight (or distance, weighted 1/(1 + d)) over n_nodes nodes; returns a 0-based community label per node.
    * BioLang: `leiden_graph(edges, n_nodes, resolution) → List[Int]`
    * @category singlecell
    * @example leiden_graph(edges, cells.n_cells, 0.5)
@@ -2889,47 +2891,47 @@ export interface BioLangSessionBuiltinMethods {
   "len"(collection: unknown): number | bigint;
   /**
    * levene_test(groups, center = "median"): test of equal spread across groups. The default is the Brown-Forsythe form; pass "mean" for Levene's original.
-   * BioLang: `levene_test(groups, center = "median")`
+   * BioLang: `levene_test(groups, center = "median") → Record{statistic, df1, df2, p_value, method}`
    * @category stats
    */
-  "leveneTest"(groups: unknown, arg2?: unknown): BioJsValue;
+  "leveneTest"(groups: unknown, center?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 3 argument(s).
-   * BioLang: `lfc_guides(arg1, arg2, arg3)`
-   * @category runtime
+   * Returns per-guide mean_ctrl, mean_trt and lfc = log2((trt + 1) / (ctrl + 1)) after median-ratio depth normalisation; ctrl_cols and trt_cols are 0-based column indices.
+   * BioLang: `lfc_guides(counts, ctrl_cols, trt_cols) → Table`
+   * @category bio
    */
-  "lfcGuides"(arg1: unknown, arg2: unknown, arg3: unknown): BioJsValue;
+  "lfcGuides"(counts: unknown, ctrl_cols: unknown, trt_cols: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 3 argument(s).
-   * BioLang: `liftover(arg1, arg2, arg3, arg4?, arg5?)`
-   * @category runtime
+   * Maps a human region between assemblies with the Ensembl REST map endpoint (1-based coordinates) and returns {input_chrom, input_start, input_end, mapped_chrom, mapped_start, mapped_end, strand, from_build, to_build}, or an error field.
+   * BioLang: `liftover(chrom, start, end, from_build="GRCh37", to_build="GRCh38") → Record`
+   * @category api
    */
-  "liftover"(arg1: unknown, arg2: unknown, arg3: unknown, arg4?: unknown, arg5?: unknown): BioJsValue;
+  "liftover"(chrom: unknown, start: unknown, end: unknown, from_build?: unknown, to_build?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * BioLang plot builtin.
-   * BioLang: `linear_fit_data(x, y, opts?) -> OLS line plus confidence/prediction geometry Record`
+   * Fits an ordinary least-squares line of y on x and returns slope, intercept and a data Table of fitted values with confidence and prediction bands (level `confidence`, 0.95) at each x or at the `at` values.
+   * BioLang: `linear_fit_data(x, y, {confidence, at}?) → Record{schema, kind, n, slope, intercept, residual_standard_error, data, ...}`
    * @category plot
    */
-  "linearFitData"(x: unknown, y: unknown, opts?: unknown): BioJsValue;
+  "linearFitData"(x: unknown, y: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `linear_spectrum(arg1)`
-   * @category runtime
+   * Returns the sorted integer masses of every contiguous subpeptide of a linear peptide, plus 0 and the full mass; the peptide is a letter string or a list of masses.
+   * BioLang: `linear_spectrum(peptide) → List[Int]`
+   * @category bio
    */
-  "linearSpectrum"(arg1: unknown): BioJsValue;
+  "linearSpectrum"(peptide: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * BioLang text builtin.
+   * Splits a string into lines on LF or CRLF and returns them; a trailing newline does not add an empty line.
    * BioLang: `lines(text) → List[Str]`
    * @category text
    */
   "lines"(text: unknown): string[] | BioValueHandle;
   /**
-   * BioLang stats builtin.
-   * BioLang: `lm(x, y) → Record{slope,intercept,r_squared,p_value,std_error}`
+   * Fits ordinary least squares, lm(x, y) on numeric lists or lm("y ~ x1 + x2", table): one predictor gives slope, intercept, r_squared, p_value, std_error; several give coefficients, std_errors, p_values, adj_r_squared.
+   * BioLang: `lm(x_or_formula, y_or_table) → Record`
    * @category stats
    * @example lm([1,2,3], [2,4,6])  # → {slope: 2.0, r2: 1.0, ...}
    */
-  "lm"(x: unknown, y: unknown): Record<string, BioJsValue> | BioValueHandle;
+  "lm"(x_or_formula: unknown, y_or_table: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * Linear mixed model, fitted as lme4's lmer() fits it, from a formula as text such as "score ~ arm * visit + (visit | subject)": (1 | g) gives each level of g its own intercept, (x | g) correlated intercepts and slopes, (x || g) uncorrelated ones, (1 | site/subject) nested and (1 | a) + (1 | b) crossed groupings. REML by default; {reml: false} for ML. Fixed effects come with Satterthwaite degrees of freedom and p-values as lmerTest computes them, and the record holds the variance components, correlations, conditional modes (random_effects), sigma, log-likelihood, AIC, BIC and whether the fit is singular. Text columns and columns declared nominal are categories, compared with the first unless {reference: {col: level}} names another.
    * BioLang: `lmer(formula, table, options?) → Record`
@@ -2938,29 +2940,29 @@ export interface BioLangSessionBuiltinMethods {
    */
   "lmer"(formula: unknown, table: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `load_maxquant(arg1, arg2?)`
-   * @category runtime
+   * Reads a MaxQuant proteinGroups.txt into a table with columns protein, gene and one per intensity column starting with prefix (prefix removed), dropping contaminant, reverse and site-only rows; blanks become 0.
+   * BioLang: `load_maxquant(path, prefix="LFQ intensity ") → Table`
+   * @category bio
    */
-  "loadMaxquant"(arg1: unknown, arg2?: unknown): BioJsValue;
+  "loadMaxquant"(path: unknown, prefix?: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `load_ppi(arg1, arg2?)`
-   * @category runtime
+   * Parses whitespace-separated interaction text (protein1 protein2 [score], STRING style; # lines skipped; not a path) and returns protein1, protein2, score keeping edges scoring at least min_score; a missing score counts as 1000.
+   * BioLang: `load_ppi(text, min_score=400) → Table`
+   * @category bio
    */
-  "loadPpi"(arg1: unknown, arg2?: unknown): BioJsValue;
+  "loadPpi"(text: unknown, min_score?: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 5 argument(s).
-   * BioLang: `loewe_synergy(arg1, arg2, arg3, arg4, arg5)`
-   * @category runtime
+   * Returns 1 minus the Loewe combination index for an observed percent inhibition (strictly between 0 and 100), assuming slope-1 median-effect curves; positive means synergy.
+   * BioLang: `loewe_synergy(ic50_a, ic50_b, conc_a, conc_b, effect) → Float`
+   * @category bio
    */
-  "loeweSynergy"(arg1: unknown, arg2: unknown, arg3: unknown, arg4: unknown, arg5: unknown): BioJsValue;
+  "loeweSynergy"(ic50_a: unknown, ic50_b: unknown, conc_a: unknown, conc_b: unknown, effect: unknown): number;
   /**
-   * BioLang math builtin.
-   * BioLang: `log(n) → Float (natural)`
+   * Returns the natural logarithm of x (-inf at 0, NaN for negative x).
+   * BioLang: `log(x) → Float`
    * @category math
    */
-  "log"(n: unknown): number;
+  "log"(x: unknown): number;
   /**
    * Log-rank test that survival is the same across groups. Give a group label per subject, or the second group's times and events.
    * BioLang: `log_rank_test(times, events, groups_or_times2, events2?) → Record`
@@ -2968,119 +2970,119 @@ export interface BioLangSessionBuiltinMethods {
    */
   "logRankTest"(times: unknown, events: unknown, groups_or_times2: unknown, events2?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `log_transform(arg1)`
-   * @category runtime
+   * Returns the table with every numeric sample column replaced by log2(x + 1) (values <= 0 become 0); the mz and rt columns and non-numeric columns are left unchanged.
+   * BioLang: `log_transform(features) → Table`
+   * @category bio
    */
-  "logTransform"(arg1: unknown): BioJsValue;
+  "logTransform"(features: unknown): BioTableValue | BioValueHandle;
   /**
-   * BioLang math builtin.
-   * BioLang: `log10(n) → Float`
+   * Returns the base-10 logarithm of x (-inf at 0, NaN for negative x).
+   * BioLang: `log10(x) → Float`
    * @category math
    */
-  "log10"(n: unknown): number;
+  "log10"(x: unknown): number;
   /**
-   * BioLang singlecell builtin.
-   * BioLang: `log1p_transform(matrix) → matrix (preserves CSR sparsity)`
+   * Applies ln(1 + x) to every value; a SparseMatrix stays sparse (stored values only), while a dense Matrix, list of rows or table comes back as a list of rows.
+   * BioLang: `log1p_transform(matrix) → List|SparseMatrix`
    * @category singlecell
    */
-  "log1pTransform"(matrix: unknown): BioMatrixValue | BioValueHandle;
+  "log1pTransform"(matrix: unknown): BioJsValue[] | BioValueHandle | BioMatrixValue;
   /**
-   * BioLang math builtin.
-   * BioLang: `log2(n) → Float`
+   * Returns the base-2 logarithm of x (-inf at 0, NaN for negative x).
+   * BioLang: `log2(x) → Float`
    * @category math
    */
-  "log2"(n: unknown): number;
+  "log2"(x: unknown): number;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `log2_ratios(arg1, arg2, arg3?)`
-   * @category runtime
+   * Returns log2((tumor + pseudocount) / (normal + pseudocount)) for each pair of bin depths; a zero depth with pseudocount 0 is an error.
+   * BioLang: `log2_ratios(tumor, normal, pseudocount=1) → List[Float]`
+   * @category bio
    */
-  "log2Ratios"(arg1: unknown, arg2: unknown, arg3?: unknown): BioJsValue;
+  "log2Ratios"(tumor: unknown, normal: unknown, pseudocount?: unknown): number[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `log2_transform(arg1)`
-   * @category runtime
+   * Returns log2(x + 1) of every value of a list-of-rows matrix or of a table's numeric columns, as a list of rows.
+   * BioLang: `log2_transform(matrix) → List[List[Float]]`
+   * @category bio
    */
-  "log2Transform"(arg1: unknown): BioJsValue;
+  "log2Transform"(matrix: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `loh_detect(arg1)`
-   * @category runtime
+   * Summarises loss of heterozygosity from heterozygous-SNP allele frequencies: counts SNPs with |VAF - 0.5| above 0.2 and returns n_snps, n_loh_snps, loh_fraction, mean_vaf and the median deviation from 0.5.
+   * BioLang: `loh_detect(vafs) → Record{n_snps, n_loh_snps, loh_fraction, mean_vaf, median_deviation}`
+   * @category bio
    */
-  "lohDetect"(arg1: unknown): BioJsValue;
+  "lohDetect"(vafs: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * BioLang plot builtin.
-   * BioLang: `lollipop(table, opts?) → SVG/PlotSpec; length fixes the full sequence domain`
+   * Draws a lollipop plot of mutations along a protein or sequence from a Table with position, count/height and optional label columns; `length` fixes the full sequence domain. Returns SVG text; format "spec" returns the plot spec Record.
+   * BioLang: `lollipop(table, {pos, label, length, max_labels, title, theme, format}?) → Str (SVG) | Record`
    * @category plot
    */
-  "lollipop"(table: unknown, opts?: unknown): BioJsValue;
+  "lollipop"(table: unknown, options?: unknown): string | Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `louvain_cluster(arg1, arg2, arg3?)`
-   * @category runtime
+   * Clusters the rows of an embedding with Louvain (10 restarts, resolution default 0.8 as in Seurat) on a symmetrised kNN graph of k neighbours; returns a 0-based cluster label per cell.
+   * BioLang: `louvain_cluster(embedding, k, resolution?) → List[Int]`
+   * @category singlecell
    */
-  "louvainCluster"(arg1: unknown, arg2: unknown, arg3?: unknown): BioJsValue;
+  "louvainCluster"(embedding: unknown, k: unknown, resolution?: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 3 argument(s).
-   * BioLang: `louvain_graph(arg1, arg2, arg3, arg4?)`
-   * @category runtime
+   * Runs Seurat-style Louvain community detection with n_start random restarts (default 10) on an undirected edge list (source, target, weight or distance) over n_nodes nodes, e.g. from snn_graph; returns a 0-based label per node.
+   * BioLang: `louvain_graph(edges, n_nodes, resolution, n_start?) → List[Int]`
+   * @category singlecell
    */
-  "louvainGraph"(arg1: unknown, arg2: unknown, arg3: unknown, arg4?: unknown): BioJsValue;
+  "louvainGraph"(edges: unknown, n_nodes: unknown, resolution: unknown, n_start?: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * BioLang string builtin.
+   * Returns the string converted to lowercase.
    * BioLang: `lower(str) → Str`
    * @category string
    */
   "lower"(str: unknown): string;
   /**
-   * BioLang singlecell builtin.
-   * BioLang: `lr_aggregate(scores, pathway_map) → List[Record]`
+   * Sums lr_score results per sender, receiver and pathway using a table that maps ligand_idx and receptor_idx to pathway; returns a table with sender, receiver, pathway, total_score and n_pairs, highest total first.
+   * BioLang: `lr_aggregate(lr_scores, pathway_map) → Table`
    * @category singlecell
    */
-  "lrAggregate"(scores: unknown, pathway_map: unknown): BioJsValue[] | BioValueHandle;
+  "lrAggregate"(lr_scores: unknown, pathway_map: unknown): BioTableValue | BioValueHandle;
   /**
-   * BioLang singlecell builtin.
-   * BioLang: `lr_score(matrix, labels, ligand_receptor_pairs) → List[Record]`
+   * Scores ligand-receptor signalling between labelled cell groups of a cells x genes matrix as mean ligand expression in the sender times mean receptor expression in the receiver for each [ligand_idx, receptor_idx] pair; returns sender, receiver, ligand_idx, receptor_idx, score rows above 0, highest first.
+   * BioLang: `lr_score(matrix, cell_labels, lr_pairs) → Table`
    * @category singlecell
    */
-  "lrScore"(matrix: unknown, labels: unknown, ligand_receptor_pairs: unknown): BioJsValue[] | BioValueHandle;
+  "lrScore"(matrix: unknown, cell_labels: unknown, lr_pairs: unknown): BioTableValue | BioValueHandle;
   /**
-   * BioLang plot builtin.
-   * BioLang: `ma_plot(table, opts?) → SVG/PlotSpec`
+   * Draws an MA plot of log2 fold change (`m`, default log2fc) against mean expression (`a`, default baseMean) from a Table, marking |M| > 1. Returns SVG text; format "spec" returns a Record.
+   * BioLang: `ma_plot(table, {a, m, title, width, height, format}?) → Str (SVG) | Record`
    * @category plot
    */
-  "maPlot"(table: unknown, opts?: unknown): BioJsValue;
+  "maPlot"(table: unknown, options?: unknown): string | Record<string, BioJsValue> | BioValueHandle;
   /**
    * mad(x, constant = 1.4826): median absolute deviation, scaled as in R to estimate the SD of normal data. mad(x, 1) is the raw value.
-   * BioLang: `mad(x, constant = 1.4826)`
+   * BioLang: `mad(x, constant = 1.4826) → Float`
    * @category stats
    */
-  "mad"(x: unknown, arg2?: unknown): BioJsValue;
+  "mad"(x: unknown, constant?: unknown): number;
   /**
-   * Registered BioLang builtin accepting 3 argument(s).
-   * BioLang: `mageck_score(arg1, arg2, arg3)`
-   * @category runtime
+   * Ranks guides by normalised log2 fold change and scores each gene by the geometric mean of its guides' rank fractions (a simplified RRA), returning gene, n_guides, rra_score, mean_lfc sorted by rra_score.
+   * BioLang: `mageck_score(counts, ctrl_cols, trt_cols) → Table`
+   * @category bio
    */
-  "mageckScore"(arg1: unknown, arg2: unknown, arg3: unknown): BioJsValue;
+  "mageckScore"(counts: unknown, ctrl_cols: unknown, trt_cols: unknown): BioTableValue | BioValueHandle;
   /**
    * mahalanobis(points, center?, cov?): squared Mahalanobis distance of each row; the centre and covariance default to those of the points.
-   * BioLang: `mahalanobis(points, center?, cov?)`
+   * BioLang: `mahalanobis(points, center?, cov?) → List[Float]`
    * @category stats
    */
-  "mahalanobis"(points: unknown, center?: unknown, cov?: unknown): BioJsValue;
+  "mahalanobis"(points: unknown, center?: unknown, cov?: unknown): number[] | BioValueHandle;
   /**
-   * BioLang plot builtin.
-   * BioLang: `manhattan(table, opts?) → SVG/PlotSpec; spec freezes chromosome order, genomic positions, p-values and thresholds`
+   * Draws a Manhattan plot of -log10 p-values along the genome from a Table of chrom, pos and pvalue columns (chromosomes in first-seen order), with a significance line at `threshold` (5e-8). Returns SVG text; format "spec" returns the plot spec Record.
+   * BioLang: `manhattan(table, {chrom, pos, p, threshold, label, highlight, title, theme, format}?) → Str (SVG) | Record`
    * @category plot
    */
-  "manhattan"(table: unknown, opts?: unknown): BioJsValue;
+  "manhattan"(table: unknown, options?: unknown): string | Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `manhattan_data(arg1)`
-   * @category runtime
+   * Prepares Manhattan plot data from chrom, pos and pval columns: rows in karyotype order with cumulative_pos (1 Mb gap between chromosomes), neg_log10_p and pval, plus snp when present; rows without a p-value are dropped.
+   * BioLang: `manhattan_data(sumstats) → Table`
+   * @category bio
    */
-  "manhattanData"(arg1: unknown): BioJsValue;
+  "manhattanData"(sumstats: unknown): BioTableValue | BioValueHandle;
   /**
    * Odds ratio pooled over strata, each a [a, b, c, d] table, with the Cochran-Mantel-Haenszel test and Woolf's test that the strata agree.
    * BioLang: `mantel_haenszel(strata, conf_level?) → Record`
@@ -3093,105 +3095,105 @@ export interface BioLangSessionBuiltinMethods {
    * @category hof
    * @example [1,2,3] |> map(|x| x * 2)  # → [2, 4, 6]
    */
-  "map"(arg1: unknown, fn: unknown): BioJsValue[] | BioValueHandle;
+  "map"(list_or_table: unknown, fn: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `marker_score(arg1, arg2)`
-   * @category runtime
+   * Scores each cell type in each sample as the mean expression of its marker genes, from an expression table with a gene column and a record mapping cell type to gene names; returns cell_type plus one column per sample.
+   * BioLang: `marker_score(expression, markers) → Table`
+   * @category bio
    */
-  "markerScore"(arg1: unknown, arg2: unknown): BioJsValue;
+  "markerScore"(expression: unknown, markers: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `mat_add(arg1, arg2)`
-   * @category runtime
+   * Adds two matrices of the same shape element-wise and returns a Matrix.
+   * BioLang: `mat_add(a, b) → Matrix`
+   * @category matrix
    */
-  "matAdd"(arg1: unknown, arg2: unknown): BioJsValue;
+  "matAdd"(a: unknown, b: unknown): BioMatrixValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `mat_col(arg1, arg2)`
-   * @category runtime
+   * Returns column j (0-based) of a Matrix as a list of floats.
+   * BioLang: `mat_col(matrix, j) → List[Float]`
+   * @category matrix
    */
-  "matCol"(arg1: unknown, arg2: unknown): BioJsValue;
+  "matCol"(matrix: unknown, j: unknown): number[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `mat_map(arg1, arg2)`
-   * @category runtime
+   * Applies fn to every element of a Matrix and returns a Matrix of the results; fn must return a number.
+   * BioLang: `mat_map(matrix, fn) → Matrix`
+   * @category matrix
    */
-  "matMap"(arg1: unknown, arg2: unknown): BioJsValue;
+  "matMap"(matrix: unknown, fn: unknown): BioMatrixValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `mat_mul(arg1, arg2)`
-   * @category runtime
+   * Returns the matrix product a x b of two matrices (columns of a must equal rows of b).
+   * BioLang: `mat_mul(a, b) → Matrix`
+   * @category matrix
    */
-  "matMul"(arg1: unknown, arg2: unknown): BioJsValue;
+  "matMul"(a: unknown, b: unknown): BioMatrixValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `mat_scale(arg1, arg2)`
-   * @category runtime
+   * Multiplies every element of a Matrix by a number and returns a Matrix.
+   * BioLang: `mat_scale(matrix, factor) → Matrix`
+   * @category matrix
    */
-  "matScale"(arg1: unknown, arg2: unknown): BioJsValue;
+  "matScale"(matrix: unknown, factor: unknown): BioMatrixValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `mat_sub(arg1, arg2)`
-   * @category runtime
+   * Subtracts b from a element-wise (same shape) and returns a Matrix.
+   * BioLang: `mat_sub(a, b) → Matrix`
+   * @category matrix
    */
-  "matSub"(arg1: unknown, arg2: unknown): BioJsValue;
+  "matSub"(a: unknown, b: unknown): BioMatrixValue | BioValueHandle;
   /**
-   * BioLang matrix builtin.
-   * BioLang: `matrix(nested_lists) → Matrix`
+   * Builds a dense Matrix from a list of equal-length numeric row lists.
+   * BioLang: `matrix(rows) → Matrix`
    * @category matrix
    * @example matrix([[1,2],[3,4]])  # → 2x2 Matrix
    */
-  "matrix"(nested_lists: unknown): BioMatrixValue | BioValueHandle;
+  "matrix"(rows: unknown): BioMatrixValue | BioValueHandle;
   /**
-   * BioLang singlecell builtin.
+   * Returns the value at a 0-based row and column of a Matrix or SparseMatrix (as Float), a list of rows or a table (the stored value); errors when out of range.
    * BioLang: `matrix_at(matrix, row, column) → Value`
-   * @category singlecell
+   * @category matrix
    */
   "matrixAt"(matrix: unknown, row: unknown, column: unknown): BioJsValue;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `matrix_from_table(arg1, arg2)`
-   * @category runtime
+   * Builds a Matrix from the named columns of a table, one row per table row, keeping the column names; non-numeric cells become NaN.
+   * BioLang: `matrix_from_table(table, columns) → Matrix`
+   * @category matrix
    */
-  "matrixFromTable"(arg1: unknown, arg2: unknown): BioJsValue;
+  "matrixFromTable"(table: unknown, columns: unknown): BioMatrixValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `matrix_to_table(arg1)`
-   * @category runtime
+   * Converts a Matrix to a table of floats with its column names, or V1, V2, ... when it has none.
+   * BioLang: `matrix_to_table(matrix) → Table`
+   * @category matrix
    */
-  "matrixToTable"(arg1: unknown): BioJsValue;
+  "matrixToTable"(matrix: unknown): BioTableValue | BioValueHandle;
   /**
-   * BioLang math builtin.
-   * BioLang: `max(list|args...) → number`
+   * Returns the largest element of a list, or of the arguments when given several; Int and Float compare together and strings compare alphabetically. Errors when empty.
+   * BioLang: `max(values...) → Value`
    * @category math
    */
-  "max"(arg1: unknown, ...rest: unknown[]): number;
+  "max"(values: unknown, ...rest: unknown[]): BioJsValue;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `max_phred(arg1)`
-   * @category runtime
-   */
-  "maxPhred"(arg1: unknown): BioJsValue;
-  /**
-   * BioLang bio builtin.
-   * BioLang: `mb(n) → Record{value, unit} (megabases)`
+   * Returns the highest Phred score in a Quality value or a Phred+33 quality string.
+   * BioLang: `max_phred(quality) → Int`
    * @category bio
    */
-  "mb"(n: unknown): Record<string, BioJsValue> | BioValueHandle;
+  "maxPhred"(quality: unknown): number | bigint;
+  /**
+   * Returns n megabases as a whole number of bases (n times 1,000,000); a Float is truncated.
+   * BioLang: `mb(n) → Int`
+   * @category bio
+   */
+  "mb"(n: unknown): number | bigint;
   /**
    * mcnemar_test([[a, b], [c, d]], correct = true): McNemar's test for paired yes/no outcomes; uses only the discordant counts b and c.
-   * BioLang: `mcnemar_test(table, correct = true)`
+   * BioLang: `mcnemar_test(table, correct = true) → Record{statistic, df, p_value, discordant, method}`
    * @category stats
    */
-  "mcnemarTest"(table: unknown, arg2?: unknown): BioJsValue;
+  "mcnemarTest"(table: unknown, correct?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * BioLang hash builtin.
-   * BioLang: `md5(str) → Str (hex)`
+   * Returns the MD5 digest of a string's UTF-8 bytes as 32 lowercase hex characters.
+   * BioLang: `md5(text) → Str (hex)`
    * @category hash
    * @example md5("hello")  # → hex digest
    */
-  "md5"(str: unknown): string;
+  "md5"(text: unknown): string;
   /**
    * Arithmetic mean of a list of numbers.
    * BioLang: `mean(list) → Float`
@@ -3213,14 +3215,14 @@ export interface BioLangSessionBuiltinMethods {
    */
   "median"(list: unknown): number;
   /**
-   * BioLang hof builtin.
-   * BioLang: `memoize(fn) → fn (cached results)`
+   * Returns the function unchanged when called directly; caching only happens with the @memoize decorator on a fn definition, which reuses results for repeated arguments.
+   * BioLang: `memoize(fn) → Function`
    * @category hof
    */
   "memoize"(fn: unknown): BioJsValue;
   /**
-   * BioLang stream builtin.
-   * BioLang: `memory_usage() → Record{heap_bytes, ...}`
+   * Returns a record {heap_bytes, note}; heap use is not measured, so heap_bytes is always 0 and note suggests OS tools.
+   * BioLang: `memory_usage() → Record{heap_bytes, note}`
    * @category stream
    */
   "memoryUsage"(): Record<string, BioJsValue> | BioValueHandle;
@@ -3231,11 +3233,11 @@ export interface BioLangSessionBuiltinMethods {
    */
   "merge"(a: unknown, b: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `merge_peaks(arg1)`
-   * @category runtime
+   * Merges overlapping or touching chrom/start/end intervals and returns chrom, start, end and n_merged, sorted by chrom and start.
+   * BioLang: `merge_peaks(peaks) → Table`
+   * @category bio
    */
-  "mergePeaks"(arg1: unknown): BioJsValue;
+  "mergePeaks"(peaks: unknown): BioTableValue | BioValueHandle;
   /**
    * Pooled effect across studies with its interval and heterogeneity (Q, I-squared). method is fixed (default) or random.
    * BioLang: `meta_analysis(effects, variances, method?) → Record`
@@ -3243,29 +3245,29 @@ export interface BioLangSessionBuiltinMethods {
    */
   "metaAnalysis"(effects: unknown, variances: unknown, method?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * BioLang math builtin.
-   * BioLang: `min(list|args...) → number`
+   * Returns the smallest element of a list, or of the arguments when given several; Int and Float compare together and strings compare alphabetically. Errors when empty.
+   * BioLang: `min(values...) → Value`
    * @category math
    */
-  "min"(arg1: unknown, ...rest: unknown[]): number;
+  "min"(values: unknown, ...rest: unknown[]): BioJsValue;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `min_phred(arg1)`
-   * @category runtime
+   * Returns the lowest Phred score in a Quality value or a Phred+33 quality string.
+   * BioLang: `min_phred(quality) → Int`
+   * @category bio
    */
-  "minPhred"(arg1: unknown): BioJsValue;
+  "minPhred"(quality: unknown): number | bigint;
   /**
-   * BioLang kmer builtin.
-   * BioLang: `minimizers(seq, k, w) → List[{kmer, pos}]`
+   * Returns the canonical minimizer k-mer of each window of w consecutive k-mers, with its 0-based position; consecutive windows sharing a minimizer give one entry.
+   * BioLang: `minimizers(seq, k, w) → List[Record{kmer, pos}]`
    * @category kmer
    */
   "minimizers"(seq: unknown, k: unknown, w: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * BioLang plot builtin.
-   * BioLang: `missingness_data(table, opts?) -> full counts plus bounded display geometry Record`
+   * Counts missing (nil or non-finite) cells per column and overall in a Table and returns full counts plus a down-sampled cell grid of at most `max_rows` (100) by `max_columns` (40) for display.
+   * BioLang: `missingness_data(table, {max_rows, max_columns}?) → Record{schema, kind, n_rows, n_columns, missing_cells, column_summary, cells, ...}`
    * @category plot
    */
-  "missingnessData"(table: unknown, opts?: unknown): BioJsValue;
+  "missingnessData"(table: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * The most frequent value.
    * BioLang: `mode(x) → Float`
@@ -3273,17 +3275,17 @@ export interface BioLangSessionBuiltinMethods {
    */
   "mode"(x: unknown): number;
   /**
-   * BioLang singlecell builtin.
+   * Returns each cell's mean expression over the given 0-based gene columns of a cells x genes matrix (dense or sparse); an empty gene list gives 0.
    * BioLang: `module_score(matrix, gene_indices) → List[Float]`
    * @category singlecell
    */
   "moduleScore"(matrix: unknown, gene_indices: unknown): number[] | BioValueHandle;
   /**
-   * BioLang datetime builtin.
-   * BioLang: `month(date_str) → Int`
+   * Returns the month number (1-12) of an ISO 8601 / RFC 3339 date or YYYY-MM-DD string.
+   * BioLang: `month(date) → Int`
    * @category datetime
    */
-  "month"(date_str: unknown): number | bigint;
+  "month"(date: unknown): number | bigint;
   /**
    * Replayable mosaic geometry with observed and expected counts, proportions, Pearson residuals, colours and rectangle boundaries.
    * BioLang: `mosaic_data(table, opts?) -> PlotSpec`
@@ -3297,47 +3299,47 @@ export interface BioLangSessionBuiltinMethods {
    */
   "mosaicPlot"(table: unknown, opts?: unknown): BioJsValue;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `motif_consensus(arg1)`
-   * @category runtime
-   */
-  "motifConsensus"(arg1: unknown): BioJsValue;
-  /**
-   * BioLang bio builtin.
-   * BioLang: `motif_count(seq, iupac_pattern) → Int`
+   * Returns the IUPAC consensus of a PWM table with A, C, G, T columns (as from pwm_from_seqs), one letter per row coding the bases with a positive weight (N if none).
+   * BioLang: `motif_consensus(pwm) → Str`
    * @category bio
    */
-  "motifCount"(seq: unknown, iupac_pattern: unknown): number | bigint;
+  "motifConsensus"(pwm: unknown): string;
   /**
-   * Registered BioLang builtin accepting 3 argument(s).
-   * BioLang: `motif_enrichment(arg1, arg2, arg3)`
-   * @category runtime
-   */
-  "motifEnrichment"(arg1: unknown, arg2: unknown, arg3: unknown): BioJsValue;
-  /**
-   * BioLang bio builtin.
-   * BioLang: `motif_find(seq, iupac_pattern) → List[{start, end, match}]`
+   * Returns how many times an IUPAC pattern (e.g. NCG) occurs in a DNA, RNA or string sequence, case-insensitive and counting overlapping matches.
+   * BioLang: `motif_count(seq, pattern) → Int`
    * @category bio
    */
-  "motifFind"(seq: unknown, iupac_pattern: unknown): BioJsValue[] | BioValueHandle;
+  "motifCount"(seq: unknown, pattern: unknown): number | bigint;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `motif_profile(arg1, arg2?)`
-   * @category runtime
+   * Counts foreground and background sequences containing an IUPAC pattern and returns the counts, odds ratio and two-sided Fisher exact p-value.
+   * BioLang: `motif_enrichment(fg_seqs, bg_seqs, pattern) → Record{fg_hits, fg_total, bg_hits, bg_total, odds_ratio, p_value}`
+   * @category bio
    */
-  "motifProfile"(arg1: unknown, arg2?: unknown): BioJsValue;
+  "motifEnrichment"(fg_seqs: unknown, bg_seqs: unknown, pattern: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `motif_score(arg1)`
-   * @category runtime
+   * Returns every match of an IUPAC pattern in a sequence, overlapping and case-insensitive, as records with 0-based half-open start and end and the matched text.
+   * BioLang: `motif_find(seq, pattern) → List[Record{start, end, match}]`
+   * @category bio
    */
-  "motifScore"(arg1: unknown): BioJsValue;
+  "motifFind"(seq: unknown, pattern: unknown): BioJsValue[] | BioValueHandle;
+  /**
+   * Returns the position profile of equal-length motifs: one record per position giving the A, C, G, T frequencies, with pseudocount added to each count first (1 gives Laplace smoothing).
+   * BioLang: `motif_profile(motifs, pseudocount=0) → List[Record]`
+   * @category bio
+   */
+  "motifProfile"(motifs: unknown, pseudocount?: unknown): BioJsValue[] | BioValueHandle;
+  /**
+   * Returns the number of letters across equal-length motifs that differ from their column's most common base (0 when all motifs are identical).
+   * BioLang: `motif_score(motifs) → Int`
+   * @category bio
+   */
+  "motifScore"(motifs: unknown): number | bigint;
   /**
    * filter_by with several conditions at once, each a field, op, value triple; a row must meet all of them.
    * BioLang: `multi_filter_by(collection, field, op, value, more...) → Table|List`
    * @category table
    */
-  "multiFilterBy"(collection: unknown, field: unknown, op: unknown, value: unknown, ...rest: unknown[]): BioTableValue | BioValueHandle;
+  "multiFilterBy"(collection: unknown, field: unknown, op: unknown, value: unknown, ...rest: unknown[]): BioTableValue | BioValueHandle | BioJsValue[];
   /**
    * Add a column, or replace one, computed from each row: mutate(table, "name", |row| ...).
    * BioLang: `mutate(table, col, fn) → Table`
@@ -3345,11 +3347,11 @@ export interface BioLangSessionBuiltinMethods {
    */
   "mutate"(table: unknown, col: unknown, fn: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `mutational_signature(arg1)`
-   * @category runtime
+   * Fits 96 trinucleotide SBS mutation counts to 10 built-in signatures (SBS1, 2, 3, 4, 5, 13, 17a, 17b, 18, 40) by projected gradient descent and returns contributions (signature, weight; weights sum to 1), r_squared and total_mutations.
+   * BioLang: `mutational_signature(counts) → Record{contributions, r_squared, total_mutations}`
+   * @category bio
    */
-  "mutationalSignature"(arg1: unknown): BioJsValue;
+  "mutationalSignature"(counts: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * How much knowing x tells about y, whatever the shape of the relationship.
    * BioLang: `mutual_information(x, y) → Float`
@@ -3357,17 +3359,17 @@ export interface BioLangSessionBuiltinMethods {
    */
   "mutualInformation"(x: unknown, y: unknown): number;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `mvalue_to_beta(arg1)`
-   * @category runtime
+   * Converts methylation M-values to beta values, 2^M / (2^M + 1).
+   * BioLang: `mvalue_to_beta(mvalues) → List[Float]`
+   * @category bio
    */
-  "mvalueToBeta"(arg1: unknown): BioJsValue;
+  "mvalueToBeta"(mvalues: unknown): number[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `mz_match(arg1, arg2, arg3?)`
-   * @category runtime
+   * Returns the rows of a database table (needs an exact_mz column) whose mass lies within ppm_tol (default 5 ppm) of observed_mz, with an added ppm_error column.
+   * BioLang: `mz_match(observed_mz, database, ppm_tol=5.0) → Table`
+   * @category bio
    */
-  "mzMatch"(arg1: unknown, arg2: unknown, arg3?: unknown): BioJsValue;
+  "mzMatch"(observed_mz: unknown, database: unknown, ppm_tol?: unknown): BioTableValue | BioValueHandle;
   /**
    * Read the chromatograms of an mzML file (TIC, SRM transitions...), with times in seconds and intensities as lists.
    * BioLang: `mzml_chromatograms(path) → Table`
@@ -3375,43 +3377,43 @@ export interface BioLangSessionBuiltinMethods {
    */
   "mzmlChromatograms"(path: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `n50(arg1)`
-   * @category runtime
+   * Returns the N50 of a list of read or contig lengths: the length at which the longest sequences first cover half of the total bases (0 for an empty list).
+   * BioLang: `n50(lengths) → Int`
+   * @category bio
    */
-  "n50"(arg1: unknown): BioJsValue;
+  "n50"(lengths: unknown): number | bigint;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `ncbi_fetch(arg1, arg2, arg3?)`
-   * @category runtime
+   * Fetches NCBI records by ID (Str, Int or list) from a database with efetch and returns the raw text; rettype defaults to fasta for nucleotide and protein, abstract for pubmed, xml otherwise.
+   * BioLang: `ncbi_fetch(ids, db, rettype?) → Str`
+   * @category api
    */
-  "ncbiFetch"(arg1: unknown, arg2: unknown, arg3?: unknown): BioJsValue;
+  "ncbiFetch"(ids: unknown, db: unknown, rettype?: unknown): string;
   /**
-   * BioLang api builtin.
-   * BioLang: `ncbi_gene(query) → Record`
+   * Searches NCBI Gene (a bare symbol is tried as a human symbol first); one hit gives {id, symbol, name, description, organism, chromosome, location, summary}, otherwise a list of up to `max` (default 10) Gene IDs.
+   * BioLang: `ncbi_gene(query, max?) → Record|List[Str]`
    * @category api
    * @example ncbi_gene("BRCA1")  # → gene info record
    */
-  "ncbiGene"(query: unknown, arg2?: unknown): Record<string, BioJsValue> | BioValueHandle;
+  "ncbiGene"(query: unknown, max?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * BioLang api builtin.
-   * BioLang: `ncbi_search(db, query, max?) → List[Record]`
+   * Runs an NCBI E-utilities esearch on a database (gene, nucleotide, pubmed, ...) and returns up to `max` (default 20) matching IDs as strings.
+   * BioLang: `ncbi_search(db, query, max?) → List[Str]`
    * @category api
    * @example ncbi_search("gene", "TP53")  # → search results
    */
   "ncbiSearch"(db: unknown, query: unknown, max?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `ncbi_sequence(arg1)`
-   * @category runtime
+   * Fetches a nucleotide record by accession or ID from NCBI and returns it as FASTA text.
+   * BioLang: `ncbi_sequence(accession) → Str`
+   * @category api
    */
-  "ncbiSequence"(arg1: unknown): BioJsValue;
+  "ncbiSequence"(accession: unknown): string;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `ncbi_summary(arg1, arg2)`
-   * @category runtime
+   * Returns NCBI esummary document summaries for one ID or a list of IDs in a database, one record per ID holding uid and every field NCBI sends.
+   * BioLang: `ncbi_summary(ids, db) → List[Record]`
+   * @category api
    */
-  "ncbiSummary"(arg1: unknown, arg2: unknown): BioJsValue;
+  "ncbiSummary"(ids: unknown, db: unknown): BioJsValue[] | BioValueHandle;
   /**
    * Number of columns.
    * BioLang: `ncol(table) → Int`
@@ -3425,95 +3427,95 @@ export interface BioLangSessionBuiltinMethods {
    */
   "ncols"(table: unknown): number | bigint;
   /**
-   * BioLang bio builtin.
-   * BioLang: `neighbor_joining(distance_matrix) → List[{name, distance, children}]`
+   * Builds a neighbor-joining tree from a distance Matrix or list of lists and returns its nodes as {name, distance, children}, children being indices into the list and the root last; leaves use the matrix row names or node_i.
+   * BioLang: `neighbor_joining(distances) → List[Record{name, distance, children}]`
    * @category bio
    */
-  "neighborJoining"(distance_matrix: unknown): BioJsValue[] | BioValueHandle;
+  "neighborJoining"(distances: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `neighbors(arg1, arg2)`
-   * @category runtime
+   * Returns the sorted, unique ids adjacent to a node; in a directed graph only its successors.
+   * BioLang: `neighbors(graph, id) → List[Str]`
+   * @category data
    */
-  "neighbors"(arg1: unknown, arg2: unknown): BioJsValue;
+  "neighbors"(graph: unknown, id: unknown): string[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 3 argument(s).
-   * BioLang: `network_enrichment(arg1, arg2, arg3)`
-   * @category runtime
+   * Tests whether a gene set is over-represented among the nodes of a graph (edge table) with a hypergeometric test and returns one row: overlap, set_size, network_size, background, pvalue, fold_enrichment.
+   * BioLang: `network_enrichment(graph, gene_set, background_size) → Table`
+   * @category enrich
    */
-  "networkEnrichment"(arg1: unknown, arg2: unknown, arg3: unknown): BioJsValue;
+  "networkEnrichment"(graph: unknown, gene_set: unknown, background_size: unknown): BioTableValue | BioValueHandle;
   /**
-   * BioLang table builtin.
+   * Returns the next item of a stream, consuming it, or nil when the stream is exhausted.
    * BioLang: `next(stream) → Value|Nil`
-   * @category table
+   * @category stream
    */
   "next"(stream: unknown): BioJsValue;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `nexus_tree(arg1)`
-   * @category runtime
+   * Returns the first tree in Nexus or BEAST text as a plain Newick string, with Translate-table tip numbers replaced by names and [&...] annotations removed.
+   * BioLang: `nexus_tree(nexus_text) → Str`
+   * @category bio
    */
-  "nexusTree"(arg1: unknown): BioJsValue;
+  "nexusTree"(nexus_text: unknown): string;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `nfr_enrichment(arg1)`
-   * @category runtime
+   * Returns the ratio of nucleosome-free (<150 bp) to mononucleosomal (150-299 bp) fragment lengths, 0 when there are no mononucleosomal ones.
+   * BioLang: `nfr_enrichment(lengths) → Float`
+   * @category bio
    */
-  "nfrEnrichment"(arg1: unknown): BioJsValue;
+  "nfrEnrichment"(lengths: unknown): number;
   /**
-   * Registered BioLang builtin accepting 4 argument(s).
-   * BioLang: `nls(arg1, arg2, arg3, arg4, arg5?)`
-   * @category runtime
+   * Fits model(x, params) to y by nonlinear least squares from the starting values in start (a record or list), returning the fitted parameters, standard errors, fitted values, residuals and RSS.
+   * BioLang: `nls(x, y, model, start, {max_iter, tol}?) → Record{params, std_errors, fitted, residuals, rss, sigma, df, n, iterations, converged}`
+   * @category stats
    */
-  "nls"(arg1: unknown, arg2: unknown, arg3: unknown, arg4: unknown, arg5?: unknown): BioJsValue;
+  "nls"(x: unknown, y: unknown, model: unknown, start: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `nnls(arg1, arg2)`
-   * @category runtime
+   * Solves non-negative least squares of a mixture vector against the columns of a genes x cell-types reference table and returns the coefficients normalised to sum to 1.
+   * BioLang: `nnls(mixture, reference) → List[Float]`
+   * @category bio
    */
-  "nnls"(arg1: unknown, arg2: unknown): BioJsValue;
+  "nnls"(mixture: unknown, reference: unknown): number[] | BioValueHandle;
   /**
-   * BioLang sparse builtin.
-   * BioLang: `nnz(m) → Int (non-zero count)`
+   * Returns the number of stored non-zero entries in a SparseMatrix.
+   * BioLang: `nnz(sparse) → Int`
    * @category sparse
    */
-  "nnz"(m: unknown): number | bigint;
+  "nnz"(sparse: unknown): number | bigint;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `node_attr(arg1, arg2)`
-   * @category runtime
+   * Returns a node's attribute record, or nil when the node is absent.
+   * BioLang: `node_attr(graph, id) → Value`
+   * @category data
    */
-  "nodeAttr"(arg1: unknown, arg2: unknown): BioJsValue;
+  "nodeAttr"(graph: unknown, id: unknown): BioJsValue;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `node_count(arg1)`
-   * @category runtime
+   * Returns the number of nodes in a graph.
+   * BioLang: `node_count(graph) → Int`
+   * @category data
    */
-  "nodeCount"(arg1: unknown): BioJsValue;
+  "nodeCount"(graph: unknown): number | bigint;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `nodes(arg1)`
-   * @category runtime
+   * Returns the graph's node ids, sorted.
+   * BioLang: `nodes(graph) → List[Str]`
+   * @category data
    */
-  "nodes"(arg1: unknown): BioJsValue;
+  "nodes"(graph: unknown): string[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `none(arg1, arg2)`
-   * @category runtime
+   * Returns true if the predicate is false for every element of the list (true for an empty list).
+   * BioLang: `none(list, predicate) → Bool`
+   * @category hof
    */
-  "none"(arg1: unknown, arg2: unknown): BioJsValue;
+  "none"(list: unknown, predicate: unknown): boolean;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `norm(arg1)`
-   * @category runtime
+   * Returns the Frobenius norm of a Matrix (square root of the sum of squared elements).
+   * BioLang: `norm(matrix) → Float`
+   * @category matrix
    */
-  "norm"(arg1: unknown): BioJsValue;
+  "norm"(matrix: unknown): number;
   /**
-   * BioLang plot builtin.
-   * BioLang: `normal_qq_data(list) -> R-compatible normal Q-Q geometry Record`
+   * Computes normal Q-Q geometry for a List of numbers: a data Table of probability (R ppoints), theoretical quantile and sorted sample, plus the quartile reference line intercept and slope.
+   * BioLang: `normal_qq_data(values, opts?) → Record{schema, kind, plotting_position, n, line_intercept, line_slope, data}`
    * @category plot
    */
-  "normalQqData"(list: unknown, arg2?: unknown): BioJsValue;
+  "normalQqData"(values: unknown, opts?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * Normal-distribution Q-Q diagnostic, distinct from the genomic qq_plot().
    * BioLang: `normal_qq_plot(values, opts?) → Str (SVG)`
@@ -3521,18 +3523,18 @@ export interface BioLangSessionBuiltinMethods {
    */
   "normalQqPlot"(values: unknown, opts?: unknown): string;
   /**
-   * BioLang stats builtin.
-   * BioLang: `normalize(list, method) → List`
+   * Rescales a numeric list by method: zscore (mean 0, sample SD 1), minmax (0 to 1) or quantile (rank / (n - 1)).
+   * BioLang: `normalize(values, method) → List[Float]`
    * @category stats
    * @example normalize([1.0, 2.0, 3.0], "zscore")  # → [-1.0, 0.0, 1.0]
    */
-  "normalize"(list: unknown, method: unknown): BioJsValue[] | BioValueHandle;
+  "normalize"(values: unknown, method: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `normalize_chrom(arg1)`
-   * @category runtime
+   * Returns a chromosome name in UCSC style: any chr/Chr/CHR prefix becomes lowercase chr and MT becomes M ("1" gives chr1, "MT" gives chrM); an Interval gets its chrom normalized.
+   * BioLang: `normalize_chrom(name) → Str|Interval`
+   * @category coord
    */
-  "normalizeChrom"(arg1: unknown): BioJsValue;
+  "normalizeChrom"(name: unknown): BioJsValue;
   /**
    * Normalise a count matrix. method is tpm, rpkm, cpm, quantile, total, zscore or log1p; tpm and rpkm need {lengths: [...]}.
    * BioLang: `normalize_counts(counts, method, options?) → List`
@@ -3540,27 +3542,27 @@ export interface BioLangSessionBuiltinMethods {
    */
   "normalizeCounts"(counts: unknown, method: unknown, options?: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `normalize_samples(arg1, arg2?)`
-   * @category runtime
+   * Normalises each numeric sample column of a feature table (mz and rt excluded) by method: "median" or "sum" divide by the column's median or total of positive values, "quantile" applies quantile normalisation.
+   * BioLang: `normalize_samples(features, method="median") → Table`
+   * @category bio
    */
-  "normalizeSamples"(arg1: unknown, arg2?: unknown): BioJsValue;
+  "normalizeSamples"(features: unknown, method?: unknown): BioTableValue | BioValueHandle;
   /**
-   * BioLang sparse builtin.
-   * BioLang: `normalize_sparse(m, method) → SparseMatrix ('log1p_cpm'|'scale')`
+   * Normalises a SparseMatrix: method 'log1p_cpm' gives ln(1 + value / column total x 1e6), method 'scale' z-scores each row; only stored non-zero values change.
+   * BioLang: `normalize_sparse(sparse, method) → SparseMatrix`
    * @category sparse
    */
-  "normalizeSparse"(m: unknown, method: unknown): BioMatrixValue | BioValueHandle;
+  "normalizeSparse"(sparse: unknown, method: unknown): BioMatrixValue | BioValueHandle;
   /**
-   * BioLang singlecell builtin.
-   * BioLang: `normalize_total(matrix, target?) → matrix (row library-size normalization)`
+   * Scales each cell (row) so its counts sum to target (default 10000), leaving all-zero rows unchanged; a SparseMatrix stays sparse, dense input comes back as a list of rows.
+   * BioLang: `normalize_total(matrix, target?) → List|SparseMatrix`
    * @category singlecell
    * @example normalize_total(cells.matrix, 10000.0) |> log1p_transform()
    */
   "normalizeTotal"(matrix: unknown, target?: unknown): BioMatrixValue | BioValueHandle;
   /**
-   * BioLang datetime builtin.
-   * BioLang: `now() → Str (ISO 8601 UTC)`
+   * Returns the current date and time in UTC as an RFC 3339 string with fractional seconds.
+   * BioLang: `now() → Str`
    * @category datetime
    * @example now()  # → "2024-01-15T10:30:00Z"
    */
@@ -3572,59 +3574,59 @@ export interface BioLangSessionBuiltinMethods {
    */
   "nrow"(table: unknown): number | bigint;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `nucleosome_fractions(arg1)`
-   * @category runtime
+   * Returns the fraction of fragment lengths in each class: sub_nfr (<100 bp), nfr (100-149), mono (150-299), di (300-499), tri (500-749) and higher (750 and up).
+   * BioLang: `nucleosome_fractions(lengths) → Record{sub_nfr, nfr, mono, di, tri, higher}`
+   * @category bio
    */
-  "nucleosomeFractions"(arg1: unknown): BioJsValue;
+  "nucleosomeFractions"(lengths: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `nucleotide_diversity(arg1)`
-   * @category runtime
+   * Returns nucleotide diversity (pi) of aligned sequences: the mean pairwise number of differences per site, with gap positions not counted as differences.
+   * BioLang: `nucleotide_diversity(seqs) → Float`
+   * @category bio
    */
-  "nucleotideDiversity"(arg1: unknown): BioJsValue;
+  "nucleotideDiversity"(seqs: unknown): number;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `nw_parse(arg1)`
-   * @category runtime
+   * Parses a Newick string into a node table with columns node (0 = root, preorder), parent (-1 for the root), label and branch_length; this table is the tree input of the other tree_ functions.
+   * BioLang: `nw_parse(newick) → Table`
+   * @category bio
    */
-  "nwParse"(arg1: unknown): BioJsValue;
+  "nwParse"(newick: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `nw_to_distance_matrix(arg1)`
-   * @category runtime
+   * Returns the tip-to-tip patristic distance matrix of a tree table from nw_parse, one column per labelled tip in the same order as the rows.
+   * BioLang: `nw_to_distance_matrix(tree) → Table`
+   * @category bio
    */
-  "nwToDistanceMatrix"(arg1: unknown): BioJsValue;
+  "nwToDistanceMatrix"(tree: unknown): BioTableValue | BioValueHandle;
   /**
-   * Odds ratio of a 2x2 table with a Wald interval and Fisher's exact p-value. a and b are exposed with and without the outcome; c and d the unexposed.
+   * Odds ratio of a 2x2 table with a Wald interval and a Wald test p-value on the log odds ratio; fisher_exact gives Fisher's exact test. a and b are exposed with and without the outcome; c and d the unexposed.
    * BioLang: `odds_ratio(a, b, c, d, conf_level?) → Record`
    * @category stats
    */
   "oddsRatio"(a: unknown, b: unknown, c: unknown, d: unknown, conf_level?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 3 argument(s).
-   * BioLang: `ode_solve(arg1, arg2, arg3)`
-   * @category runtime
+   * Integrates dy/dt = f(t, y) with fixed-step RK4 from y0 over t_span [start, end] or [start, end, dt] (default 100 steps), returning times t and values y (one list per variable when y0 has several).
+   * BioLang: `ode_solve(f, y0, t_span) → Record{t, y}`
+   * @category math
    */
-  "odeSolve"(arg1: unknown, arg2: unknown, arg3: unknown): BioJsValue;
+  "odeSolve"(f: unknown, y0: unknown, t_span: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * BioLang hof builtin.
-   * BioLang: `once(fn) → fn (execute only first call)`
+   * Returns the function unchanged; it does not yet limit the function to a single call, directly or as the @once decorator.
+   * BioLang: `once(fn) → Function`
    * @category hof
    */
   "once"(fn: unknown): BioJsValue;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `oncoprint(arg1, arg2?)`
-   * @category runtime
+   * Draws a gene-by-sample mutation grid from a Table with sample, gene and optional type columns (missense, nonsense, frameshift, splice), in first-seen order. Returns SVG text.
+   * BioLang: `oncoprint(table, {sample, gene, width, height, format}?) → Str (SVG) | Nil`
+   * @category plot
    */
-  "oncoprint"(arg1: unknown, arg2?: unknown): BioJsValue;
+  "oncoprint"(table: unknown, options?: unknown): string | null;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `ones(arg1, arg2)`
-   * @category runtime
+   * Returns an nrow x ncol Matrix filled with 1.0.
+   * BioLang: `ones(nrow, ncol) → Matrix`
+   * @category matrix
    */
-  "ones"(arg1: unknown, arg2: unknown): BioJsValue;
+  "ones"(nrow: unknown, ncol: unknown): BioMatrixValue | BioValueHandle;
   /**
    * Every row of both tables, matched on the key where possible.
    * BioLang: `outer_join(left, right, key) → Table`
@@ -3632,24 +3634,24 @@ export interface BioLangSessionBuiltinMethods {
    */
   "outerJoin"(left: unknown, right: unknown, key: unknown): BioTableValue | BioValueHandle;
   /**
-   * BioLang stats builtin.
-   * BioLang: `p_adjust(pvals, method) → List; method is bh, by, bonferroni, holm, hochberg or hommel`
+   * Adjusts a list of p-values for multiple testing with method bh (or fdr), by, bonferroni, holm, hochberg or hommel, keeping the original order.
+   * BioLang: `p_adjust(p_values, method) → List[Float]`
    * @category stats
    * @example p_adjust([0.01, 0.04, 0.5], "bh")  # → adjusted p-values
    */
-  "pAdjust"(pvals: unknown, method: unknown): BioJsValue[] | BioValueHandle;
+  "pAdjust"(p_values: unknown, method: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * BioLang string builtin.
-   * BioLang: `pad_left(str, width, char) → Str`
+   * Returns the string padded on the left with the first character of pad_char up to width characters; a string already that long is returned unchanged.
+   * BioLang: `pad_left(str, width, pad_char) → Str`
    * @category string
    */
-  "padLeft"(str: unknown, width: unknown, char: unknown): string;
+  "padLeft"(str: unknown, width: unknown, pad_char: unknown): string;
   /**
-   * BioLang string builtin.
-   * BioLang: `pad_right(str, width, char) → Str`
+   * Returns the string padded on the right with the first character of pad_char up to width characters; a string already that long is returned unchanged.
+   * BioLang: `pad_right(str, width, pad_char) → Str`
    * @category string
    */
-  "padRight"(str: unknown, width: unknown, char: unknown): string;
+  "padRight"(str: unknown, width: unknown, pad_char: unknown): string;
   /**
    * Explicit pairwise t-tests. Defaults to Welch tests with Holm correction; options select variance and adjustment.
    * BioLang: `pairwise_ttest(groups, options?) → Record{adjustment,comparisons}`
@@ -3658,89 +3660,89 @@ export interface BioLangSessionBuiltinMethods {
    */
   "pairwiseTtest"(groups: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * BioLang hof builtin.
-   * BioLang: `par_filter(list, fn) → List (parallel filter)`
+   * Returns the elements of a list for which the predicate is true, evaluating it in parallel threads over chunks of the list; order is preserved.
+   * BioLang: `par_filter(list, predicate) → List`
    * @category hof
    */
-  "parFilter"(list: unknown, fn: unknown): BioJsValue[] | BioValueHandle;
+  "parFilter"(list: unknown, predicate: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * BioLang hof builtin.
-   * BioLang: `par_map(list, fn) → List (parallel map)`
+   * Returns the results of applying the function to each element, evaluated in parallel threads over chunks of the list; order is preserved.
+   * BioLang: `par_map(list, fn) → List`
    * @category hof
    */
   "parMap"(list: unknown, fn: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `parse_featurecounts(arg1)`
-   * @category runtime
+   * Parses featureCounts output text (not a path) into a table with gene_id and one integer count column per sample, dropping the Chr, Start, End, Strand and Length columns.
+   * BioLang: `parse_featurecounts(text) → Table`
+   * @category bio
    */
-  "parseFeaturecounts"(arg1: unknown): BioJsValue;
+  "parseFeaturecounts"(text: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `parse_gtf(arg1)`
-   * @category runtime
+   * Parses GTF or GFF3 text (auto-detected; text, not a path) into a table with columns chrom, source, feature, start, end, strand, gene_id, transcript_id, gene_name, gene_type, keeping the file's 1-based coordinates.
+   * BioLang: `parse_gtf(text) → Table`
+   * @category bio
    */
-  "parseGtf"(arg1: unknown): BioJsValue;
+  "parseGtf"(text: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `parse_json(arg1)`
-   * @category runtime
+   * Returns the value a JSON string encodes: objects become records, arrays lists, null nil, and numbers Int or Float. Errors on invalid JSON.
+   * BioLang: `parse_json(text) → Value`
+   * @category data
    */
-  "parseJson"(arg1: unknown): BioJsValue;
+  "parseJson"(text: unknown): BioJsValue;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `parse_salmon(arg1)`
-   * @category runtime
+   * Parses Salmon quant.sf text (not a path) into a table with columns name, length, eff_length, tpm, num_reads.
+   * BioLang: `parse_salmon(text) → Table`
+   * @category bio
    */
-  "parseSalmon"(arg1: unknown): BioJsValue;
+  "parseSalmon"(text: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `parse_sumstats(arg1)`
-   * @category runtime
+   * Parses GWAS summary statistics text (tab, comma or space separated) into standard columns chrom, pos, snp, pval, beta, se, a1, a2, maf, keeping those whose header aliases (CHR, BP, P, ...) are present; NA becomes nil.
+   * BioLang: `parse_sumstats(text) → Table`
+   * @category bio
    */
-  "parseSumstats"(arg1: unknown): BioJsValue;
+  "parseSumstats"(text: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `parse_vcf_info(arg1)`
-   * @category runtime
+   * Returns a VCF INFO string such as DP=10;AF=0.5,0.2;DB as a record: numbers become Int or Float, comma-separated values lists, and flags true; "." gives an empty record.
+   * BioLang: `parse_vcf_info(info) → Record`
+   * @category bio
    */
-  "parseVcfInfo"(arg1: unknown): BioJsValue;
+  "parseVcfInfo"(info: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `parse_vdj(arg1)`
-   * @category runtime
+   * Parses 10x VDJ contig annotation text (CSV or TSV) into a table of the known columns present (barcode, raw_clonotype_id, chain, v_gene, d_gene, j_gene, cdr3, cdr3_nt, reads, umis); None and NA become nil.
+   * BioLang: `parse_vdj(text) → Table`
+   * @category bio
    */
-  "parseVdj"(arg1: unknown): BioJsValue;
+  "parseVdj"(text: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `partition(arg1, arg2)`
-   * @category runtime
+   * Returns a two-element list: the elements for which the predicate is true, then the rest, each in original order.
+   * BioLang: `partition(list, predicate) → List[List]`
+   * @category hof
    */
-  "partition"(arg1: unknown, arg2: unknown): BioJsValue;
+  "partition"(list: unknown, predicate: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * BioLang text builtin.
-   * BioLang: `paste(list1, list2, sep?) → List[Str]`
+   * Joins two lists element by element with a separator (tab by default) and returns the joined strings; the shorter list is padded with empty strings.
+   * BioLang: `paste(left, right, sep?) → List[Str]`
    * @category text
    */
-  "paste"(list1: unknown, list2: unknown, sep?: unknown): string[] | BioValueHandle;
+  "paste"(left: unknown, right: unknown, sep?: unknown): string[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `pathway_enrichment(arg1, arg2)`
-   * @category runtime
+   * Tests each pathway in a table with pathway and metabolite columns for over-representation of the given metabolite names (one-sided Fisher test) and returns pathway, n_pathway, n_hits, p_value sorted by p_value.
+   * BioLang: `pathway_enrichment(metabolites, pathway_db) → Table`
+   * @category enrich
    */
-  "pathwayEnrichment"(arg1: unknown, arg2: unknown): BioJsValue;
+  "pathwayEnrichment"(metabolites: unknown, pathway_db: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 3 argument(s).
-   * BioLang: `patristic_distance(arg1, arg2, arg3)`
-   * @category runtime
+   * Returns the sum of branch lengths on the path between two labelled nodes of a tree table from nw_parse.
+   * BioLang: `patristic_distance(tree, label_a, label_b) → Float`
+   * @category bio
    */
-  "patristicDistance"(arg1: unknown, arg2: unknown, arg3: unknown): BioJsValue;
+  "patristicDistance"(tree: unknown, label_a: unknown, label_b: unknown): number;
   /**
    * pbeta(x, a, b): beta cumulative probability.
-   * BioLang: `pbeta(x, a, b)`
+   * BioLang: `pbeta(x, a, b) → Float`
    * @category stats
    */
-  "pbeta"(x: unknown, a: unknown, b: unknown): BioJsValue;
+  "pbeta"(x: unknown, a: unknown, b: unknown): number;
   /**
    * Probability of at most k successes in n trials.
    * BioLang: `pbinom(k, n, prob) → Float`
@@ -3748,129 +3750,129 @@ export interface BioLangSessionBuiltinMethods {
    */
   "pbinom"(k: unknown, n: unknown, prob: unknown): number;
   /**
-   * BioLang data builtin.
-   * BioLang: `pca(data, [n]) → Record{explained_variance,...}`
-   * @category data
+   * Runs principal component analysis on a table or list of rows (samples by features), centred but not scaled, returning scores, loadings, explained variance and its share of the total; up to 50 components by default.
+   * BioLang: `pca(data, n_components?) → Record{scores, loadings, explained_variance, explained_variance_ratio, mean}`
+   * @category stats
    * @example pca(matrix([[1,2],[3,4],[5,6]]), 2)  # → PCA result
    */
-  "pca"(data: unknown, arg2?: unknown): Record<string, BioJsValue> | BioValueHandle;
+  "pca"(data: unknown, n_components?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * BioLang plot builtin.
-   * BioLang: `pca_plot(points, opts?) → SVG/PlotSpec`
+   * Runs PCA on the numeric columns of a Table or a Matrix and draws PC1 vs PC2 with percent variance on the axes, coloured by `color`; `precomputed: true` plots existing PC1/PC2 columns. Returns SVG text; format "spec" returns a Record.
+   * BioLang: `pca_plot(data, {color, group_col, labels, precomputed, pc1_col, pc2_col, title, format}?) → Str (SVG) | Record | Nil`
    * @category plot
    */
-  "pcaPlot"(points: unknown, opts?: unknown): BioJsValue;
+  "pcaPlot"(data: unknown, options?: unknown): string | Record<string, BioJsValue> | BioValueHandle | null;
   /**
    * pchisq(x, df): probability that a chi-square variable is at most x. 1 - pchisq(x, df) is a test's p-value.
-   * BioLang: `pchisq(x, df)`
+   * BioLang: `pchisq(x, df) → Float`
    * @category stats
    */
-  "pchisq"(x: unknown, df: unknown): BioJsValue;
+  "pchisq"(x: unknown, df: unknown): number;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `pcr_efficiency(arg1, arg2)`
-   * @category runtime
+   * Fits Ct against log10 dilution and returns one row with efficiency (10^(-1/slope) - 1, as a fraction clamped to 0-1.5) and slope.
+   * BioLang: `pcr_efficiency(cts, log10_dilutions) → Table`
+   * @category bio
    */
-  "pcrEfficiency"(arg1: unknown, arg2: unknown): BioJsValue;
+  "pcrEfficiency"(cts: unknown, log10_dilutions: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `pdb_parse(arg1)`
-   * @category runtime
+   * Parses ATOM and HETATM lines of PDB text (not a path; first model, altloc A only) into a table with record, serial, atom, resname, chain, resseq, x, y, z, bfactor, element.
+   * BioLang: `pdb_parse(pdb_text) → Table`
+   * @category bio
    */
-  "pdbParse"(arg1: unknown): BioJsValue;
+  "pdbParse"(pdb_text: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `peak_annotation(arg1, arg2)`
-   * @category runtime
+   * Adds nearest_gene and dist_to_tss columns to each peak, measured from the peak midpoint to the nearest tss in a genes table with chrom, tss and gene_name; '.' and -1 when no gene shares the chromosome.
+   * BioLang: `peak_annotation(peaks, genes) → Table`
+   * @category bio
    */
-  "peakAnnotation"(arg1: unknown, arg2: unknown): BioJsValue;
+  "peakAnnotation"(peaks: unknown, genes: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `peak_matrix(arg1, arg2, arg3?)`
-   * @category runtime
+   * Counts fragments (fragments.tsv[.gz] path or chrom/start/end/barcode table) overlapping each peak into a dense cells x peaks matrix returned as a read_10x-style record; barcodes fixes the cell order.
+   * BioLang: `peak_matrix(fragments, peaks, barcodes?) → Record{matrix, genes, barcodes, n_cells, n_genes, obs, var, layers, is_sparse, n_fragments, n_fragments_in_features}`
+   * @category singlecell
    */
-  "peakMatrix"(arg1: unknown, arg2: unknown, arg3?: unknown): BioJsValue;
+  "peakMatrix"(fragments: unknown, peaks: unknown, barcodes?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `peak_matrix_sparse(arg1, arg2, arg3?)`
-   * @category runtime
+   * Counts fragments (fragments.tsv[.gz] path or chrom/start/end/barcode table) overlapping each peak into a sparse CSR cells x peaks matrix returned as a read_10x-style record; for genome-scale peak sets.
+   * BioLang: `peak_matrix_sparse(fragments, peaks, barcodes?) → Record{matrix, genes, barcodes, n_cells, n_genes, obs, var, layers, is_sparse, n_fragments, n_fragments_in_features}`
+   * @category singlecell
    */
-  "peakMatrixSparse"(arg1: unknown, arg2: unknown, arg3?: unknown): BioJsValue;
+  "peakMatrixSparse"(fragments: unknown, peaks: unknown, barcodes?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `pearson_correlation(arg1, arg2)`
-   * @category runtime
+   * Returns the Pearson correlation coefficient of two equal-length numeric lists (NaN when either does not vary, 0 for empty lists).
+   * BioLang: `pearson_correlation(x, y) → Float`
+   * @category stats
    */
-  "pearsonCorrelation"(arg1: unknown, arg2: unknown): BioJsValue;
+  "pearsonCorrelation"(x: unknown, y: unknown): number;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `peptide_mass(arg1)`
-   * @category runtime
+   * Returns the total integer residue mass of a peptide given as a letter string or a list of masses.
+   * BioLang: `peptide_mass(peptide) → Int`
+   * @category bio
    */
-  "peptideMass"(arg1: unknown): BioJsValue;
+  "peptideMass"(peptide: unknown): number | bigint;
   /**
-   * BioLang stats builtin.
-   * BioLang: `permutation_test(a, b, statistic, n?) → Record; statistic is one of mean_diff, median_diff, ks, t`
+   * Runs a two-sided two-group permutation test with statistic mean_diff, median_diff, ks or t, returning the observed statistic and the fraction of random relabelings at least as extreme.
+   * BioLang: `permutation_test(a, b, statistic, n_permutations=10000) → Record{observed_statistic, p_value, n_permutations}`
    * @category stats
    * @example permutation_test(a, b, "mean_diff", 10000)  # → Record{p_value,observed}
    */
-  "permutationTest"(a: unknown, b: unknown, statistic: unknown, n?: unknown): Record<string, BioJsValue> | BioValueHandle;
+  "permutationTest"(a: unknown, b: unknown, statistic: unknown, n_permutations?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `permutations(arg1)`
-   * @category runtime
+   * Returns every ordering of a list as a list of lists (n! results); lists of more than 10 items are refused.
+   * BioLang: `permutations(items) → List`
+   * @category list
    */
-  "permutations"(arg1: unknown): BioJsValue;
+  "permutations"(items: unknown): BioJsValue[] | BioValueHandle;
   /**
    * Probability that an exponential variable is at most x.
    * BioLang: `pexp(x, rate = 1) → Float`
    * @category stats
    */
-  "pexp"(x: unknown, arg2?: unknown): number;
+  "pexp"(x: unknown, rate?: unknown): number;
   /**
    * pf(x, df1, df2): probability that an F variable is at most x.
-   * BioLang: `pf(x, df1, df2)`
+   * BioLang: `pf(x, df1, df2) → Float`
    * @category stats
    */
-  "pf"(x: unknown, df1: unknown, df2: unknown): BioJsValue;
+  "pf"(x: unknown, df1: unknown, df2: unknown): number;
   /**
    * pgamma(x, shape, rate = 1): gamma cumulative probability.
-   * BioLang: `pgamma(x, shape, rate = 1)`
+   * BioLang: `pgamma(x, shape, rate = 1) → Float`
    * @category stats
    */
-  "pgamma"(x: unknown, shape: unknown, arg3?: unknown): BioJsValue;
+  "pgamma"(x: unknown, shape: unknown, rate?: unknown): number;
   /**
    * pgeom(k, prob): probability of at most k failures before the first success.
-   * BioLang: `pgeom(k, prob)`
+   * BioLang: `pgeom(k, prob) → Float`
    * @category stats
    */
-  "pgeom"(k: unknown, prob: unknown): BioJsValue;
+  "pgeom"(k: unknown, prob: unknown): number;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `phylo_tree(arg1, arg2?)`
-   * @category runtime
+   * Draws a phylogenetic tree from a Newick Str, a List of Newick strings (side-by-side facets) or the node list neighbor_joining() returns. Returns SVG text.
+   * BioLang: `phylo_tree(tree, {title, layout, branch_length, tip_order, x_max, line_color, tip_color, clade_highlights, width, height, format}?) → Str (SVG) | Nil`
+   * @category plot
    */
-  "phyloTree"(arg1: unknown, arg2?: unknown): BioJsValue;
+  "phyloTree"(tree: unknown, options?: unknown): string | null;
   /**
    * phyper(x, m, n, k): probability of at most x marked items in k draws.
-   * BioLang: `phyper(x, m, n, k)`
+   * BioLang: `phyper(x, m, n, k) → Float`
    * @category stats
    */
-  "phyper"(x: unknown, m: unknown, n: unknown, k: unknown): BioJsValue;
+  "phyper"(x: unknown, m: unknown, n: unknown, k: unknown): number;
   /**
-   * BioLang math builtin.
-   * BioLang: `pi() → 3.14159...`
+   * Returns the constant pi (3.14159265...).
+   * BioLang: `pi() → Float`
    * @category math
    */
-  "pi"(): BioJsValue;
+  "pi"(): number;
   /**
-   * BioLang hof builtin.
-   * BioLang: `pipe_fuse(list, ops...) → List (explicit fused pipeline)`
+   * Returns the list unchanged; the ops are not applied (fusion of map/filter steps happens only in |> chains).
+   * BioLang: `pipe_fuse(list, ops...) → List`
    * @category hof
    */
-  "pipeFuse"(list: unknown, arg2: unknown, ...rest: unknown[]): BioJsValue[] | BioValueHandle;
+  "pipeFuse"(list: unknown, ops: unknown, ...rest: unknown[]): BioJsValue[] | BioValueHandle;
   /**
-   * BioLang bio builtin.
+   * Returns a pipeline record's steps list as a table with columns step (0-based), name, plugin, params and depends_on, the last two as text; no steps gives an empty table.
    * BioLang: `pipeline_steps(pipeline) → Table{step, name, plugin, params, depends_on}`
    * @category bio
    */
@@ -3889,10 +3891,10 @@ export interface BioLangSessionBuiltinMethods {
   "pivotWider"(table: unknown, names_from: unknown, values_from: unknown): BioTableValue | BioValueHandle;
   /**
    * plnorm(x, meanlog = 0, sdlog = 1): log-normal cumulative probability.
-   * BioLang: `plnorm(x, meanlog = 0, sdlog = 1)`
+   * BioLang: `plnorm(x, meanlog = 0, sdlog = 1) → Float`
    * @category stats
    */
-  "plnorm"(x: unknown, arg2?: unknown, arg3?: unknown): BioJsValue;
+  "plnorm"(x: unknown, meanlog?: unknown, sdlog?: unknown): number;
   /**
    * Draw a table as a chart and return it as SVG text. Options: type ("line", "scatter"...), x and y columns, title, width, height.
    * BioLang: `plot(table, opts?) → Str (SVG); theme: "publication" adds adaptive layout`
@@ -3900,29 +3902,29 @@ export interface BioLangSessionBuiltinMethods {
    */
   "plot"(table: unknown, opts?: unknown): string;
   /**
-   * BioLang plot builtin.
-   * BioLang: `plot_grid(plots, opts?) -> SVG/PlotSpec; equal-cell multi-panel figure with tags, shared labels and legend`
+   * Arranges a List of plots (SVG strings or plot spec Records) into an equal-cell multi-panel figure with panel tags and shared axis labels. Returns SVG text; format "spec" returns a Record.
+   * BioLang: `plot_grid(plots, {columns, gap, panel_width, panel_height, panel_labels, shared_xlabel, shared_ylabel, legend, title, format}?) → Str (SVG) | Record`
    * @category plot
    */
-  "plotGrid"(plots: unknown, opts?: unknown): BioJsValue;
+  "plotGrid"(plots: unknown, options?: unknown): string | Record<string, BioJsValue> | BioValueHandle;
   /**
-   * BioLang plot builtin.
-   * BioLang: `plot_spec(table, opts?) -> renderer-neutral biolang.plot.spec/v1 Record`
+   * Builds a renderer-neutral biolang.plot.spec/v1 Record (kind, data, domains, labels, provenance) for a scatter or line chart of a Table without drawing it; pass it to render_plot or save_svg.
+   * BioLang: `plot_spec(table, {type, x, y, title, subtitle, caption, width, height, theme}?) → Record`
    * @category plot
    */
-  "plotSpec"(table: unknown, opts?: unknown): BioJsValue;
+  "plotSpec"(table: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * pnbinom(k, size, prob): probability of at most k failures before size successes.
-   * BioLang: `pnbinom(k, size, prob)`
+   * BioLang: `pnbinom(k, size, prob) → Float`
    * @category stats
    */
-  "pnbinom"(k: unknown, size: unknown, prob: unknown): BioJsValue;
+  "pnbinom"(k: unknown, size: unknown, prob: unknown): number;
   /**
    * Probability that a normal variable is at most x.
    * BioLang: `pnorm(x, mean = 0, sd = 1) → Float`
    * @category stats
    */
-  "pnorm"(x: unknown, arg2?: unknown, arg3?: unknown): number;
+  "pnorm"(x: unknown, mean?: unknown, sd?: unknown): number;
   /**
    * A copy of a list without its last element. The list itself is unchanged; use last(xs) to read the element.
    * BioLang: `pop(list) → List`
@@ -3930,11 +3932,11 @@ export interface BioLangSessionBuiltinMethods {
    */
   "pop"(list: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * BioLang math builtin.
-   * BioLang: `pow(base, exp) → Float`
+   * Returns base raised to the power exponent, as a Float.
+   * BioLang: `pow(base, exponent) → Float`
    * @category math
    */
-  "pow"(base: unknown, exp: unknown): number;
+  "pow"(base: unknown, exponent: unknown): number;
   /**
    * Two-sample t-test planning from a standardised effect size: give power to get n per group, or n to get power.
    * BioLang: `power_analysis(effect_size, alpha, power?, n?) → Record`
@@ -4000,7 +4002,7 @@ export interface BioLangSessionBuiltinMethods {
    * BioLang: `predictive_predict(model, table, {type: "class"|"prob"|"both"}?) → List|Table`
    * @category stats
    */
-  "predictivePredict"(model: unknown, table: unknown, arg3?: unknown): BioJsValue[] | BioValueHandle;
+  "predictivePredict"(model: unknown, table: unknown, options?: unknown): BioJsValue[] | BioValueHandle | BioTableValue;
   /**
    * Side-by-side accuracy and kappa boxplots across aligned bootstrap resamples.
    * BioLang: `predictive_resample_plot(comparison_or_table, options?) → Str`
@@ -4012,7 +4014,7 @@ export interface BioLangSessionBuiltinMethods {
    * BioLang: `predictive_train(table, {target,method,seed,resamples,...}?) → Record{parameters,metrics,tuning,resamples,importance}`
    * @category stats
    */
-  "predictiveTrain"(table: unknown, arg2?: unknown): Record<string, BioJsValue> | BioValueHandle;
+  "predictiveTrain"(table: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * Proportion with the condition and its Wilson interval. multiplier scales it, 100 for a percentage.
    * BioLang: `prevalence(cases, total, multiplier?, conf_level?) → Record`
@@ -4020,77 +4022,77 @@ export interface BioLangSessionBuiltinMethods {
    */
   "prevalence"(cases: unknown, total: unknown, multiplier?: unknown, conf_level?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 3 argument(s).
-   * BioLang: `primer_design(arg1, arg2, arg3, arg4?)`
-   * @category runtime
+   * Picks PCR primers within 200 bases either side of a 0-based target region and returns the top 3 pairs as {forward, reverse, product_size, fwd_tm, rev_tm, fwd_gc, rev_gc}; defaults 18-25 nt, Tm 55-65 C, GC 0.4-0.6.
+   * BioLang: `primer_design(seq, target_start, target_end, {min_length, max_length, min_tm, max_tm, min_gc, max_gc}?) → List[Record]`
+   * @category bio
    */
-  "primerDesign"(arg1: unknown, arg2: unknown, arg3: unknown, arg4?: unknown): BioJsValue;
+  "primerDesign"(seq: unknown, target_start: unknown, target_end: unknown, options?: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * BioLang core builtin.
-   * BioLang: `print(values...)`
+   * Writes the values separated by spaces to standard output without a trailing newline and returns nil.
+   * BioLang: `print(values...) → Nil`
    * @category core
    */
-  "print"(...rest: unknown[]): BioJsValue;
+  "print"(...rest: unknown[]): null;
   /**
    * Print values separated by spaces, then a newline.
-   * BioLang: `println(values...)`
+   * BioLang: `println(values...) → Nil`
    * @category core
    */
-  "println"(...rest: unknown[]): BioJsValue;
+  "println"(...rest: unknown[]): null;
   /**
-   * Registered BioLang builtin accepting 3 argument(s).
-   * BioLang: `profile_most_probable(arg1, arg2, arg3)`
-   * @category runtime
+   * Returns the k-mer of text most likely under a motif profile (list of A/C/G/T records, as from motif_profile), the leftmost on ties.
+   * BioLang: `profile_most_probable(text, k, profile) → Str`
+   * @category bio
    */
-  "profileMostProbable"(arg1: unknown, arg2: unknown, arg3: unknown): BioJsValue;
+  "profileMostProbable"(text: unknown, k: unknown, profile: unknown): string;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `profile_probability(arg1, arg2)`
-   * @category runtime
+   * Returns the probability a motif profile (list of per-position A/C/G/T records) generates kmer: the product of each position's base frequency.
+   * BioLang: `profile_probability(kmer, profile) → Float`
+   * @category bio
    */
-  "profileProbability"(arg1: unknown, arg2: unknown): BioJsValue;
+  "profileProbability"(kmer: unknown, profile: unknown): number;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `promoters(arg1, arg2?, arg3?)`
-   * @category runtime
+   * Returns a promoter window around the strand-aware TSS of each gene row (or each transcript row when there are no gene rows), with columns gene_id, gene_name, chrom, start, end, strand, tss; start is clamped to 1.
+   * BioLang: `promoters(annotation, upstream=2000, downstream=200) → Table`
+   * @category bio
    */
-  "promoters"(arg1: unknown, arg2?: unknown, arg3?: unknown): BioJsValue;
+  "promoters"(annotation: unknown, upstream?: unknown, downstream?: unknown): BioTableValue | BioValueHandle;
   /**
-   * BioLang hof builtin.
-   * BioLang: `prop_test(property_fn, generator_fn, iters) → Record`
+   * Returns {passed: true, iterations} if property_fn holds for generator_fn(i) with i from 0 to iterations-1, else {passed: false, iteration, failing_input} for the first failure.
+   * BioLang: `prop_test(property_fn, generator_fn, iterations) → Record`
    * @category hof
    */
-  "propTest"(property_fn: unknown, generator_fn: unknown, iters: unknown): Record<string, BioJsValue> | BioValueHandle;
+  "propTest"(property_fn: unknown, generator_fn: unknown, iterations: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `protein(arg1)`
-   * @category runtime
+   * Returns a protein sequence from a string, upper-cased; the letters are not checked.
+   * BioLang: `protein(text) → Protein`
+   * @category bio
    */
-  "protein"(arg1: unknown): BioJsValue;
+  "protein"(text: unknown): BioSequenceValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 3 argument(s).
-   * BioLang: `protein_ttest(arg1, arg2, arg3, arg4?)`
-   * @category runtime
+   * Runs a Welch t-test per protein (row) between two lists of 0-based sample column indices and returns protein_idx, mean_a, mean_b, log2fc, t_stat, p_value; logged=true takes log2fc as mean_a - mean_b.
+   * BioLang: `protein_ttest(matrix, group_a, group_b, logged=false) → Table`
+   * @category bio
    */
-  "proteinTtest"(arg1: unknown, arg2: unknown, arg3: unknown, arg4?: unknown): BioJsValue;
+  "proteinTtest"(matrix: unknown, group_a: unknown, group_b: unknown, logged?: unknown): BioTableValue | BioValueHandle;
   /**
-   * BioLang provenance builtin.
-   * BioLang: `provenance(wrapped) → Record or Nil (extract provenance)`
+   * Returns the __provenance record of a value made by with_provenance, or nil for any other value.
+   * BioLang: `provenance(wrapped) → Record|Nil`
    * @category provenance
    */
-  "provenance"(wrapped: unknown): Record<string, BioJsValue> | BioValueHandle;
+  "provenance"(wrapped: unknown): Record<string, BioJsValue> | BioValueHandle | null;
   /**
-   * BioLang provenance builtin.
-   * BioLang: `provenance_chain(wrapped) → List (walk parent chain)`
+   * Returns the provenance records of a with_provenance value and its ancestors, following each record's parent field, newest first (at most 100).
+   * BioLang: `provenance_chain(wrapped) → List[Record]`
    * @category provenance
    */
   "provenanceChain"(wrapped: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * BioLang singlecell builtin.
-   * BioLang: `pseudobulk_aggregate(matrix, sample_ids, groups) → Record`
+   * Sums a cells x genes count matrix (dense or sparse) per cell-label and sample pair; returns a genes x groups table with one column per group, named label__sample and sorted by name.
+   * BioLang: `pseudobulk_aggregate(matrix, cell_labels, sample_labels) → Table`
    * @category singlecell
    */
-  "pseudobulkAggregate"(matrix: unknown, sample_ids: unknown, groups: unknown): Record<string, BioJsValue> | BioValueHandle;
+  "pseudobulkAggregate"(matrix: unknown, cell_labels: unknown, sample_labels: unknown): BioTableValue | BioValueHandle;
   /**
    * Probability that a Student's t variable with df degrees of freedom is at most t.
    * BioLang: `pt(t, df) → Float`
@@ -4102,7 +4104,7 @@ export interface BioLangSessionBuiltinMethods {
    * BioLang: `punif(x, min = 0, max = 1) → Float`
    * @category stats
    */
-  "punif"(x: unknown, arg2?: unknown, arg3?: unknown): number;
+  "punif"(x: unknown, min?: unknown, max?: unknown): number;
   /**
    * A copy of a list with an item added at the end. The list itself is unchanged: write xs = push(xs, item).
    * BioLang: `push(list, item) → List`
@@ -4111,25 +4113,25 @@ export interface BioLangSessionBuiltinMethods {
   "push"(list: unknown, item: unknown): BioJsValue[] | BioValueHandle;
   /**
    * pweibull(x, shape, scale = 1): Weibull cumulative probability.
-   * BioLang: `pweibull(x, shape, scale = 1)`
+   * BioLang: `pweibull(x, shape, scale = 1) → Float`
    * @category stats
    */
-  "pweibull"(x: unknown, shape: unknown, arg3?: unknown): BioJsValue;
+  "pweibull"(x: unknown, shape: unknown, scale?: unknown): number;
   /**
-   * BioLang bio builtin.
-   * BioLang: `pwm(sequences) → List[{A, C, G, T}] (position weight matrix)`
+   * Returns a position frequency matrix of aligned sequences: one record per position with the fraction (0-1) of sequences having A, C, G or T there (U counts as T).
+   * BioLang: `pwm(sequences) → List[Record{A, C, G, T}]`
    * @category bio
    */
   "pwm"(sequences: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `pwm_from_seqs(arg1)`
-   * @category runtime
+   * Builds a position weight matrix from equal-length DNA strings and returns a table with pos (0-based) and log2-odds weights A, C, G, T against a uniform background (pseudocount 0.25).
+   * BioLang: `pwm_from_seqs(seqs) → Table`
+   * @category bio
    */
-  "pwmFromSeqs"(arg1: unknown): BioJsValue;
+  "pwmFromSeqs"(seqs: unknown): BioTableValue | BioValueHandle;
   /**
-   * BioLang bio builtin.
-   * BioLang: `pwm_scan(seq, pwm, threshold?) → List[{pos, score}]`
+   * Returns each window of the sequence whose log2-odds score against the pwm (frequency over 0.25 per base, floored at 0.001) is at least threshold (default 0), with its 0-based start.
+   * BioLang: `pwm_scan(seq, pwm, threshold?) → List[Record{pos, score}]`
    * @category bio
    */
   "pwmScan"(seq: unknown, pwm: unknown, threshold?: unknown): BioJsValue[] | BioValueHandle;
@@ -4141,76 +4143,76 @@ export interface BioLangSessionBuiltinMethods {
   "pzfxTables"(path: unknown): string[] | BioValueHandle;
   /**
    * qbeta(p, a, b): beta quantile; qbeta(0.025, a, b) and qbeta(0.975, a, b) bound a 95% interval.
-   * BioLang: `qbeta(p, a, b)`
+   * BioLang: `qbeta(p, a, b) → Float`
    * @category stats
    */
-  "qbeta"(p: unknown, a: unknown, b: unknown): BioJsValue;
+  "qbeta"(p: unknown, a: unknown, b: unknown): number;
   /**
    * qbinom(p, size, prob): smallest count whose binomial cumulative probability reaches p.
-   * BioLang: `qbinom(p, size, prob)`
+   * BioLang: `qbinom(p, size, prob) → Int`
    * @category stats
    */
-  "qbinom"(p: unknown, size: unknown, prob: unknown): BioJsValue;
+  "qbinom"(p: unknown, size: unknown, prob: unknown): number | bigint;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `qc_report(arg1)`
-   * @category runtime
+   * Returns QC metrics for a list of FASTQ records (seq/sequence and quality fields): total_reads, total_bases, length min/mean/max, mean and median read quality, q20_pct, q30_pct, gc_mean, n_pct and duplicate_pct.
+   * BioLang: `qc_report(reads) → Record`
+   * @category bio
    */
-  "qcReport"(arg1: unknown): BioJsValue;
+  "qcReport"(reads: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * qchisq(p, df): chi-square quantile.
-   * BioLang: `qchisq(p, df)`
+   * BioLang: `qchisq(p, df) → Float`
    * @category stats
    */
-  "qchisq"(p: unknown, df: unknown): BioJsValue;
+  "qchisq"(p: unknown, df: unknown): number;
   /**
    * qexp(p, rate = 1): exponential quantile.
-   * BioLang: `qexp(p, rate = 1)`
+   * BioLang: `qexp(p, rate = 1) → Float`
    * @category stats
    */
-  "qexp"(p: unknown, arg2?: unknown): BioJsValue;
+  "qexp"(p: unknown, rate?: unknown): number;
   /**
    * qf(p, df1, df2): F quantile.
-   * BioLang: `qf(p, df1, df2)`
+   * BioLang: `qf(p, df1, df2) → Float`
    * @category stats
    */
-  "qf"(p: unknown, df1: unknown, df2: unknown): BioJsValue;
+  "qf"(p: unknown, df1: unknown, df2: unknown): number;
   /**
    * qgamma(p, shape, rate = 1): gamma quantile.
-   * BioLang: `qgamma(p, shape, rate = 1)`
+   * BioLang: `qgamma(p, shape, rate = 1) → Float`
    * @category stats
    */
-  "qgamma"(p: unknown, shape: unknown, arg3?: unknown): BioJsValue;
+  "qgamma"(p: unknown, shape: unknown, rate?: unknown): number;
   /**
    * qlnorm(p, meanlog = 0, sdlog = 1): log-normal quantile.
-   * BioLang: `qlnorm(p, meanlog = 0, sdlog = 1)`
+   * BioLang: `qlnorm(p, meanlog = 0, sdlog = 1) → Float`
    * @category stats
    */
-  "qlnorm"(p: unknown, arg2?: unknown, arg3?: unknown): BioJsValue;
+  "qlnorm"(p: unknown, meanlog?: unknown, sdlog?: unknown): number;
   /**
    * Normal quantile: the value a normal variable falls below with probability p. qnorm(0.975) is 1.96.
    * BioLang: `qnorm(p, mean = 0, sd = 1) → Float`
    * @category stats
    */
-  "qnorm"(p: unknown, arg2?: unknown, arg3?: unknown): number;
+  "qnorm"(p: unknown, mean?: unknown, sd?: unknown): number;
   /**
    * qpois(p, lambda): smallest count whose Poisson cumulative probability reaches p.
-   * BioLang: `qpois(p, lambda)`
+   * BioLang: `qpois(p, lambda) → Int`
    * @category stats
    */
-  "qpois"(p: unknown, lambda: unknown): BioJsValue;
+  "qpois"(p: unknown, lambda: unknown): number | bigint;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `qq_data(arg1)`
-   * @category runtime
+   * Returns QQ-plot points as a table of expected (-log10 of rank / (n + 1)) and observed -log10 p-values, sorted most significant first; nil values are dropped.
+   * BioLang: `qq_data(pvalues) → Table`
+   * @category bio
    */
-  "qqData"(arg1: unknown): BioJsValue;
+  "qqData"(pvalues: unknown): BioTableValue | BioValueHandle;
   /**
-   * BioLang plot builtin.
-   * BioLang: `qq_plot(pvalues, opts?) → SVG/PlotSpec; genetic Q-Q with λGC and optional exact beta envelope`
+   * Draws a genetic Q-Q plot of observed vs expected -log10 p for a List of p-values in (0, 1], annotated with genomic inflation lambda GC; `envelope: true` adds an exact beta confidence band. Returns SVG text; format "spec" returns a Record.
+   * BioLang: `qq_plot(pvalues, {confidence, envelope, title, theme, format}?) → Str (SVG) | Record`
    * @category plot
    */
-  "qqPlot"(pvalues: unknown, opts?: unknown): BioJsValue;
+  "qqPlot"(pvalues: unknown, options?: unknown): string | Record<string, BioJsValue> | BioValueHandle;
   /**
    * Student's t quantile. qt(0.975, n - 1) is the multiplier for a 95% interval for a mean.
    * BioLang: `qt(p, df) → Float`
@@ -4218,24 +4220,24 @@ export interface BioLangSessionBuiltinMethods {
    */
   "qt"(p: unknown, df: unknown): number;
   /**
-   * Registered BioLang builtin accepting 3 argument(s).
-   * BioLang: `quality_filter(arg1, arg2, arg3)`
-   * @category runtime
+   * Returns the FASTQ text keeping only reads at least min_length bases long whose mean Phred+33 quality is at least min_quality.
+   * BioLang: `quality_filter(fastq_text, min_length, min_quality) → Str`
+   * @category bio
    */
-  "qualityFilter"(arg1: unknown, arg2: unknown, arg3: unknown): BioJsValue;
+  "qualityFilter"(fastq_text: unknown, min_length: unknown, min_quality: unknown): string;
   /**
-   * BioLang plot builtin.
-   * BioLang: `quality_plot(quality, opts?) → Str (ASCII)`
+   * Prints per-position base quality as a sparkline with n/min/max/mean for a Phred+33 string or List of scores (or per-position medians for a List of reads) and returns nil; format "svg" returns SVG text instead.
+   * BioLang: `quality_plot(quality, {width, height, format}?) → Nil | Str (SVG)`
    * @category plot
    */
-  "qualityPlot"(quality: unknown, opts?: unknown): string;
+  "qualityPlot"(quality: unknown, options?: unknown): null | string;
   /**
-   * BioLang stats builtin.
-   * BioLang: `quantile(list, q) → Float`
+   * Returns the q-th quantile (q from 0 to 1) of a numeric list, interpolating linearly between order statistics as R's default type 7 does.
+   * BioLang: `quantile(values, q) → Float`
    * @category stats
    * @example quantile([1.0, 2.0, 3.0, 4.0], 0.5)  # → 2.5 (type-7, as R)
    */
-  "quantile"(list: unknown, q: unknown): number;
+  "quantile"(values: unknown, q: unknown): number;
   /**
    * Quantile normalisation: give every sample the same distribution of values. Rows are samples.
    * BioLang: `quantile_norm(matrix) → List`
@@ -4243,65 +4245,65 @@ export interface BioLangSessionBuiltinMethods {
    */
   "quantileNorm"(matrix: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `quantile_normalize(arg1)`
-   * @category runtime
-   */
-  "quantileNormalize"(arg1: unknown): BioJsValue;
-  /**
-   * BioLang bio builtin.
-   * BioLang: `query_nearest(tree, chrom, pos, k?) → Table`
+   * Quantile-normalises the sample columns of a list-of-rows matrix or a table's numeric columns so every column has the same distribution (ties share the mean of their ranks) and returns a list of rows.
+   * BioLang: `quantile_normalize(matrix) → List[List[Float]]`
    * @category bio
+   */
+  "quantileNormalize"(matrix: unknown): BioJsValue[] | BioValueHandle;
+  /**
+   * Returns the k (default 1) rows of an interval_tree's table nearest to pos on chrom, closest first; an interval containing pos has distance 0, and an unknown chrom gives an empty table.
+   * BioLang: `query_nearest(tree, chrom, pos, k?) → Table`
+   * @category coord
    */
   "queryNearest"(tree: unknown, chrom: unknown, pos: unknown, k?: unknown): BioTableValue | BioValueHandle;
   /**
-   * BioLang bio builtin.
+   * Returns the rows of an interval_tree's table on chrom that overlap the half-open range start-end (interval start < end and interval end > start).
    * BioLang: `query_overlaps(tree, chrom, start, end) → Table`
-   * @category bio
+   * @category coord
    */
   "queryOverlaps"(tree: unknown, chrom: unknown, start: unknown, end: unknown): BioTableValue | BioValueHandle;
   /**
    * qunif(p, min = 0, max = 1): uniform quantile.
-   * BioLang: `qunif(p, min = 0, max = 1)`
+   * BioLang: `qunif(p, min = 0, max = 1) → Float`
    * @category stats
    */
-  "qunif"(p: unknown, arg2?: unknown, arg3?: unknown): BioJsValue;
+  "qunif"(p: unknown, min?: unknown, max?: unknown): number;
   /**
    * qweibull(p, shape, scale = 1): Weibull quantile.
-   * BioLang: `qweibull(p, shape, scale = 1)`
+   * BioLang: `qweibull(p, shape, scale = 1) → Float`
    * @category stats
    */
-  "qweibull"(p: unknown, shape: unknown, arg3?: unknown): BioJsValue;
+  "qweibull"(p: unknown, shape: unknown, scale?: unknown): number;
   /**
-   * BioLang plot builtin.
-   * BioLang: `rainfall(table, opts?) → SVG/PlotSpec; spec freezes within-chromosome distances and duplicate handling`
+   * Draws a rainfall plot of log10 distance to the previous mutation on the same chromosome, along the genome, from a Table of chrom and pos columns, to show mutation clusters (kataegis). Returns SVG text; format "spec" returns the plot spec Record.
+   * BioLang: `rainfall(table, {chrom, pos, short_distance, medium_distance, duplicate_floor, title, theme, format}?) → Str (SVG) | Record`
    * @category plot
    */
-  "rainfall"(table: unknown, opts?: unknown): BioJsValue;
+  "rainfall"(table: unknown, options?: unknown): string | Record<string, BioJsValue> | BioValueHandle;
   /**
-   * BioLang math builtin.
-   * BioLang: `random() → Float [0,1)`
+   * Returns a pseudo-random Float in [0, 1); call set_seed first for a repeatable sequence.
+   * BioLang: `random() → Float`
    * @category math
    */
   "random"(): number;
   /**
-   * BioLang math builtin.
-   * BioLang: `random_int(lo, hi) → Int [lo,hi)`
+   * Returns a pseudo-random Int from lo up to but not including hi (lo must be less than hi); set_seed makes it repeatable.
+   * BioLang: `random_int(lo, hi) → Int`
    * @category math
    */
   "randomInt"(lo: unknown, hi: unknown): number | bigint;
   /**
-   * BioLang core builtin.
-   * BioLang: `range(start?, end, step?) → List`
+   * Returns the integers from start (default 0) up to but not including end, stepping by step (default 1, may be negative; 0 is an error).
+   * BioLang: `range(start?, end, step?) → List[Int]`
    * @category core
    */
   "range"(start: unknown, end?: unknown, step?: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `rank(arg1, arg2?, arg3?)`
-   * @category runtime
+   * Returns the table with a rank column ranking the given column (ties share the lowest rank, nil stays nil; by ranks within groups), or for a Matrix its rank as an Int.
+   * BioLang: `rank(table_or_matrix, column?, {by}?) → Table|Int`
+   * @category table
    */
-  "rank"(arg1: unknown, arg2?: unknown, arg3?: unknown): BioJsValue;
+  "rank"(table_or_matrix: unknown, column?: unknown, options?: unknown): BioTableValue | BioValueHandle | number | bigint;
   /**
    * Add the rank of each value of a column. method settles ties: average (default), min, max or first.
    * BioLang: `rank_col(table, col, method?) → Table`
@@ -4309,17 +4311,17 @@ export interface BioLangSessionBuiltinMethods {
    */
   "rankCol"(table: unknown, col: unknown, method?: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `rarefaction(arg1, arg2)`
-   * @category runtime
+   * Subsamples one sample's taxon counts without replacement to depth reads (fixed seed 42, so repeatable) and returns the rarefied counts; errors if depth exceeds the total.
+   * BioLang: `rarefaction(counts, depth) → List[Int]`
+   * @category bio
    */
-  "rarefaction"(arg1: unknown, arg2: unknown): BioJsValue;
+  "rarefaction"(counts: unknown, depth: unknown): BioJsValue[] | BioValueHandle;
   /**
    * rbeta(n, a, b): n beta random draws.
-   * BioLang: `rbeta(n, a, b)`
+   * BioLang: `rbeta(n, a, b) → List[Float]`
    * @category stats
    */
-  "rbeta"(n: unknown, a: unknown, b: unknown): BioJsValue;
+  "rbeta"(n: unknown, a: unknown, b: unknown): number[] | BioValueHandle;
   /**
    * n binomial random draws, each the number of successes in the given number of trials.
    * BioLang: `rbinom(n, trials, prob) → List`
@@ -4328,16 +4330,16 @@ export interface BioLangSessionBuiltinMethods {
   "rbinom"(n: unknown, trials: unknown, prob: unknown): BioJsValue[] | BioValueHandle;
   /**
    * rchisq(n, df): n chi-square random draws.
-   * BioLang: `rchisq(n, df)`
+   * BioLang: `rchisq(n, df) → List[Float]`
    * @category stats
    */
-  "rchisq"(n: unknown, df: unknown): BioJsValue;
+  "rchisq"(n: unknown, df: unknown): number[] | BioValueHandle;
   /**
-   * BioLang singlecell builtin.
-   * BioLang: `read_10x(folder_or_h5, gene_column?) → Record (dense)`
+   * Reads a 10x Genomics folder (barcodes, features or genes, matrix.mtx, optionally gzipped, or peaks.bed for ATAC) or a 10x .h5 file into a single-cell object with a dense cells x genes matrix; gene_column 1 uses feature IDs, 2 (default) symbols.
+   * BioLang: `read_10x(path, gene_column?) → Record{matrix, genes, barcodes, obs, var, layers, n_cells, n_genes, is_sparse}`
    * @category singlecell
    */
-  "read10x"(folder_or_h5: unknown, gene_column?: unknown): Record<string, BioJsValue> | BioValueHandle;
+  "read10x"(path: unknown, gene_column?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * Read a Cell Ranger .h5 count matrix (version 2 or 3 and later) as read_10x_sparse reads a matrix folder. Like scanpy, it keeps Gene Expression features and names them by symbol: {gex_only: false} keeps antibody and other features, {gene_column: 1} uses IDs, {genome: "GRCh38"} chooses a genome.
    * BioLang: `read_10x_h5(path, options?) → Record (CSR counts, obs, var, layers)`
@@ -4346,15 +4348,15 @@ export interface BioLangSessionBuiltinMethods {
    */
   "read10xH5"(path: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * BioLang singlecell builtin.
-   * BioLang: `read_10x_sparse(folder_or_h5, gene_column?) → Record (CSR counts, obs, var, layers)`
+   * Reads a 10x Genomics folder (barcodes, features, matrix.mtx, optionally gzipped, or peaks.bed) or a 10x .h5 file into a single-cell object whose matrix is a cells x genes CSR SparseMatrix; gene_column 1 uses IDs, 2 (default) symbols.
+   * BioLang: `read_10x_sparse(path, gene_column?) → Record{matrix, genes, barcodes, obs, var, layers, n_cells, n_genes, is_sparse}`
    * @category singlecell
    * @example let cells = read_10x_sparse("filtered_feature_bc_matrix")
    */
-  "read10xSparse"(folder_or_h5: unknown, gene_column?: unknown): Record<string, BioJsValue> | BioValueHandle;
+  "read10xSparse"(path: unknown, gene_column?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * Read a BED file into a table; columns include chrom, start and end.
-   * BioLang: `read_bed(path) → Table`
+   * BioLang: `read_bed(path, region?) → Table`
    * @category bio
    * @example read_bed("regions.bed")  # → Table
    */
@@ -4364,7 +4366,7 @@ export interface BioLangSessionBuiltinMethods {
    * BioLang: `read_csv(path, {sep, header, stream}?) → Table|Stream`
    * @category table
    */
-  "readCsv"(path: unknown, arg2?: unknown): BioTableValue | BioValueHandle;
+  "readCsv"(path: unknown, options?: unknown): BioJsValue;
   /**
    * Read a Stata .dta file (versions 114 to 119) with its variable and value labels. Dates come as ISO text.
    * BioLang: `read_dta(path) → Table`
@@ -4378,14 +4380,14 @@ export interface BioLangSessionBuiltinMethods {
    */
   "readExcel"(path: unknown, options?: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `read_f64_matrix(arg1)`
-   * @category runtime
+   * Reads a BLMATF64 binary file (8-byte magic, little-endian u64 row and column counts, then row-major f64 values) into a Matrix.
+   * BioLang: `read_f64_matrix(path) → Matrix`
+   * @category matrix
    */
-  "readF64Matrix"(arg1: unknown): BioJsValue;
+  "readF64Matrix"(path: unknown): BioMatrixValue | BioValueHandle;
   /**
    * Read a FASTA file into a table, one row per record, with columns id, description, seq and length.
-   * BioLang: `read_fasta(path) → Table`
+   * BioLang: `read_fasta(path, region?) → Table`
    * @category bio
    * @example read_fasta("seqs.fa")  # → Table[id, description, seq, length]
    */
@@ -4398,8 +4400,8 @@ export interface BioLangSessionBuiltinMethods {
    */
   "readFastq"(path: unknown): BioTableValue | BioValueHandle;
   /**
-   * BioLang bio builtin.
-   * BioLang: `read_gff(path) → Table`
+   * Reads a GFF3/GTF file into a Table with columns seqid, source, type, start, end (1-based inclusive), score, strand, phase, attributes; a region needs a bgzipped, indexed file.
+   * BioLang: `read_gff(path, region?) → Table`
    * @category bio
    */
   "readGff"(path: unknown): BioTableValue | BioValueHandle;
@@ -4412,11 +4414,11 @@ export interface BioLangSessionBuiltinMethods {
    */
   "readH5ad"(path: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `read_length_hist(arg1, arg2?)`
-   * @category runtime
+   * Bins a list of read lengths into equal-width bins (default 20) between the shortest and longest and returns a table with columns bin_start, bin_end, count.
+   * BioLang: `read_length_hist(lengths, bins=20) → Table`
+   * @category bio
    */
-  "readLengthHist"(arg1: unknown, arg2?: unknown): BioJsValue;
+  "readLengthHist"(lengths: unknown, bins?: unknown): BioTableValue | BioValueHandle;
   /**
    * Read the spectra of an mzML mass spectrometry file, one row each: MS level, retention time (seconds), polarity, precursor m/z and charge, activation, and the peaks as mz and intensity lists. Options: {ms_level: 2} keeps one level, {peaks: false} reads headers only. Handles zlib, MS-Numpress and gzipped files.
    * BioLang: `read_mzml(path, options?) → Table`
@@ -4424,11 +4426,11 @@ export interface BioLangSessionBuiltinMethods {
    */
   "readMzml"(path: unknown, options?: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `read_pdf(arg1)`
-   * @category runtime
+   * Returns the text extracted from a .pdf file; a missing file, another extension or an unparseable PDF is an error. Native builds only.
+   * BioLang: `read_pdf(path) → Str`
+   * @category fs
    */
-  "readPdf"(arg1: unknown): BioJsValue;
+  "readPdf"(path: unknown): string;
   /**
    * Read one table of a GraphPad Prism .pzfx file, by number (default 1) or title, as R's pzfx does: replicate and mean/SD/N subcolumns become Title_1, Title_MEAN, ... Excluded cells are nil; {strike: "keep"} keeps them.
    * BioLang: `read_pzfx(path, table?, options?) → Table`
@@ -4436,11 +4438,11 @@ export interface BioLangSessionBuiltinMethods {
    */
   "readPzfx"(path: unknown, table?: unknown, options?: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `read_quality_dist(arg1)`
-   * @category runtime
+   * Returns a table with columns quality_bin (0-40) and count giving how many reads in FASTQ text have each rounded mean Phred+33 quality; means above 40 go in bin 40.
+   * BioLang: `read_quality_dist(fastq_text) → Table`
+   * @category bio
    */
-  "readQualityDist"(arg1: unknown): BioJsValue;
+  "readQualityDist"(fastq_text: unknown): BioTableValue | BioValueHandle;
   /**
    * Read a SAS dataset (.sas7bdat) from any platform, compressed or not, with its variable labels. Dates and datetimes come as ISO text; SAS's missing values (., .A-.Z, ._) are nil.
    * BioLang: `read_sas(path) → Table`
@@ -4454,7 +4456,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "readSav"(path: unknown): BioTableValue | BioValueHandle;
   /**
-   * BioLang fs builtin.
+   * Returns the whole contents of a text file as a string.
    * BioLang: `read_text(path) → Str`
    * @category fs
    */
@@ -4466,8 +4468,8 @@ export interface BioLangSessionBuiltinMethods {
    */
   "readTsv"(path: unknown): BioTableValue | BioValueHandle;
   /**
-   * Read a VCF file into a list of variants, each with chrom, pos, ref, alt, qual and info.
-   * BioLang: `read_vcf(path) → List[Variant]`
+   * Read a VCF file into a list of variants, each with chrom, pos, ref, alt, qual, info and the first sample's genotype.
+   * BioLang: `read_vcf(path, region?) → List[Variant]`
    * @category bio
    * @example read_vcf("variants.vcf")  # → List[Variant]
    */
@@ -4486,83 +4488,83 @@ export interface BioLangSessionBuiltinMethods {
    */
   "reduce"(list: unknown, fn: unknown, init?: unknown): BioJsValue;
   /**
-   * BioLang singlecell builtin.
-   * BioLang: `reference_classify(query, reference_profiles, labels) → List[Record]`
+   * Labels each query cell by majority vote of its 5 most cosine-similar reference cells; both matrices are genes x cells with the same genes in order. Returns a table with cell, label and confidence (share of the 5 votes).
+   * BioLang: `reference_classify(query, reference, ref_labels) → Table`
    * @category singlecell
    */
-  "referenceClassify"(query: unknown, reference_profiles: unknown, labels: unknown): BioJsValue[] | BioValueHandle;
+  "referenceClassify"(query: unknown, reference: unknown, ref_labels: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `reference_normalize(arg1, arg2)`
-   * @category runtime
+   * Subtracts, per sample column, the mean Ct of the reference gene rows (0-based indices) from every row of an all-numeric genes-by-samples Ct table and returns the delta Ct table.
+   * BioLang: `reference_normalize(ct_table, ref_rows) → Table`
+   * @category bio
    */
-  "referenceNormalize"(arg1: unknown, arg2: unknown): BioJsValue;
+  "referenceNormalize"(ct_table: unknown, ref_rows: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `regex_captures(arg1, arg2)`
-   * @category runtime
+   * Returns the first regex match as a list of the whole match followed by each capture group (nil for a group that did not take part), or nil if there is no match.
+   * BioLang: `regex_captures(text, pattern) → List|Nil`
+   * @category text
    */
-  "regexCaptures"(arg1: unknown, arg2: unknown): BioJsValue;
+  "regexCaptures"(text: unknown, pattern: unknown): BioJsValue[] | BioValueHandle | null;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `regex_find(arg1, arg2)`
-   * @category runtime
+   * Returns every non-overlapping regex match in a string or DNA/RNA/Protein sequence as a list of strings.
+   * BioLang: `regex_find(text, pattern) → List[Str]`
+   * @category text
    */
-  "regexFind"(arg1: unknown, arg2: unknown): BioJsValue;
+  "regexFind"(text: unknown, pattern: unknown): string[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `regex_find_all(arg1, arg2)`
-   * @category runtime
+   * Returns every non-overlapping regex match in a string or DNA/RNA/Protein sequence as a list of strings; the same as regex_find.
+   * BioLang: `regex_find_all(text, pattern) → List[Str]`
+   * @category text
    */
-  "regexFindAll"(arg1: unknown, arg2: unknown): BioJsValue;
+  "regexFindAll"(text: unknown, pattern: unknown): string[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `regex_match(arg1, arg2)`
-   * @category runtime
+   * Returns true if the regex matches anywhere in the string; anchor with ^ and $ to require a full match.
+   * BioLang: `regex_match(text, pattern) → Bool`
+   * @category text
    */
-  "regexMatch"(arg1: unknown, arg2: unknown): BioJsValue;
+  "regexMatch"(text: unknown, pattern: unknown): boolean;
   /**
-   * Registered BioLang builtin accepting 3 argument(s).
-   * BioLang: `regex_replace(arg1, arg2, arg3)`
-   * @category runtime
+   * Replaces every regex match in the string with the replacement, where $1 or ${name} insert capture groups, and returns the new string.
+   * BioLang: `regex_replace(text, pattern, replacement) → Str`
+   * @category text
    */
-  "regexReplace"(arg1: unknown, arg2: unknown, arg3: unknown): BioJsValue;
+  "regexReplace"(text: unknown, pattern: unknown, replacement: unknown): string;
   /**
-   * Registered BioLang builtin accepting 3 argument(s).
-   * BioLang: `regex_replace_all(arg1, arg2, arg3)`
-   * @category runtime
+   * Replaces every regex match in the string with the replacement ($1 or ${name} insert groups) and returns the new string; the same as regex_replace.
+   * BioLang: `regex_replace_all(text, pattern, replacement) → Str`
+   * @category text
    */
-  "regexReplaceAll"(arg1: unknown, arg2: unknown, arg3: unknown): BioJsValue;
+  "regexReplaceAll"(text: unknown, pattern: unknown, replacement: unknown): string;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `regex_split(arg1, arg2)`
-   * @category runtime
+   * Splits the string at each regex match and returns the pieces.
+   * BioLang: `regex_split(text, pattern) → List[Str]`
+   * @category text
    */
-  "regexSplit"(arg1: unknown, arg2: unknown): BioJsValue;
+  "regexSplit"(text: unknown, pattern: unknown): string[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `relative_abundance(arg1)`
-   * @category runtime
+   * Returns each count divided by the total, so the list sums to 1 (all zeros if the total is 0).
+   * BioLang: `relative_abundance(counts) → List[Float]`
+   * @category bio
    */
-  "relativeAbundance"(arg1: unknown): BioJsValue;
+  "relativeAbundance"(counts: unknown): number[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 3 argument(s).
-   * BioLang: `remove_edge(arg1, arg2, arg3)`
-   * @category runtime
+   * Returns a copy of the graph with the first edge stored as from, to removed.
+   * BioLang: `remove_edge(graph, from, to) → Record{_graph, nodes, edges, directed}`
+   * @category data
    */
-  "removeEdge"(arg1: unknown, arg2: unknown, arg3: unknown): BioJsValue;
+  "removeEdge"(graph: unknown, from: unknown, to: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * BioLang map builtin.
-   * BioLang: `remove_key(map, key) → Map|Record`
+   * Returns a copy of the map or record without the given key; a missing key leaves it unchanged.
+   * BioLang: `remove_key(map_or_record, key) → Map|Record`
    * @category map
    */
-  "removeKey"(map: unknown, key: unknown): Record<string, BioJsValue> | BioValueHandle;
+  "removeKey"(map_or_record: unknown, key: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `remove_node(arg1, arg2)`
-   * @category runtime
+   * Returns a copy of the graph without node id and every edge that touches it.
+   * BioLang: `remove_node(graph, id) → Record{_graph, nodes, edges, directed}`
+   * @category data
    */
-  "removeNode"(arg1: unknown, arg2: unknown): BioJsValue;
+  "removeNode"(graph: unknown, id: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * Rename one column.
    * BioLang: `rename(table, old_name, new_name) → Table`
@@ -4570,47 +4572,48 @@ export interface BioLangSessionBuiltinMethods {
    */
   "rename"(table: unknown, old_name: unknown, new_name: unknown): BioTableValue | BioValueHandle;
   /**
-   * BioLang plot builtin.
-   * BioLang: `render_plot(spec, {format: "svg|ascii|unicode|html"}) -> Str`
+   * Renders a biolang.plot.spec/v1 Record made by plot_spec or any plot's format "spec" output; `format` is svg (default), html, or ascii/unicode for a text terminal preview.
+   * BioLang: `render_plot(spec, {format, width, height}?) → Str`
    * @category plot
    */
-  "renderPlot"(spec: unknown, arg2?: unknown): string;
+  "renderPlot"(spec: unknown, options?: unknown): string;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `repeat(arg1, arg2)`
-   * @category runtime
+   * Returns a string repeated n times, or a list's elements repeated n times in order; negative n gives an empty result.
+   * BioLang: `repeat(value, n) → Str|List`
+   * @category string
    */
-  "repeat"(arg1: unknown, arg2: unknown): BioJsValue;
+  "repeat"(value: unknown, n: unknown): string | BioJsValue[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 3 argument(s).
-   * BioLang: `replace(arg1, arg2, arg3)`
-   * @category runtime
+   * Returns the string with every occurrence of the literal substring from replaced by to.
+   * BioLang: `replace(str, from, to) → Str`
+   * @category string
+   * @example replace("chr1_chr2", "chr", "")  # → "1_2"
    */
-  "replace"(arg1: unknown, arg2: unknown, arg3: unknown): BioJsValue;
+  "replace"(str: unknown, from: unknown, to: unknown): string;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `resolve(arg1, arg2?)`
-   * @category runtime
+   * Resolves a gene symbol, NCBI Gene ID, RefSeq, Ensembl or UniProt ID through NCBI, Ensembl or UniProt (chosen from the ID or by database) and returns a record with input, type, symbol, name and database-specific IDs.
+   * BioLang: `resolve(id, database?) → Record`
+   * @category api
    */
-  "resolve"(arg1: unknown, arg2?: unknown): BioJsValue;
+  "resolve"(id: unknown, database?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `restriction_sites(arg1, arg2)`
-   * @category runtime
+   * Returns {pos, end, strand, enzyme, site} for each recognition site (0-based half-open) of a named enzyme (EcoRI, BamHI, ...), an IUPAC pattern, or "all" known enzymes, searching both strands.
+   * BioLang: `restriction_sites(seq, enzyme) → List[Record]`
+   * @category bio
    */
-  "restrictionSites"(arg1: unknown, arg2: unknown): BioJsValue;
+  "restrictionSites"(seq: unknown, enzyme: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * BioLang provenance builtin.
-   * BioLang: `resume_checkpoint(name) → value or Nil`
+   * Returns the text saved by checkpoint(name) in ~/.biolang/checkpoints/name.json as a string, or nil if there is no such checkpoint.
+   * BioLang: `resume_checkpoint(name) → Str|Nil`
    * @category provenance
    */
-  "resumeCheckpoint"(name: unknown): BioJsValue;
+  "resumeCheckpoint"(name: unknown): string | null;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `reversal_distance(arg1, arg2)`
-   * @category runtime
+   * Returns the fewest reversals that turn one permutation of the integers 1-255 into another of the same values.
+   * BioLang: `reversal_distance(source, target) → Int`
+   * @category bio
    */
-  "reversalDistance"(arg1: unknown, arg2: unknown): BioJsValue;
+  "reversalDistance"(source: unknown, target: unknown): number | bigint;
   /**
    * A copy of a list in reverse order.
    * BioLang: `reverse(list) → List`
@@ -4626,16 +4629,16 @@ export interface BioLangSessionBuiltinMethods {
   "reverseComplement"(seq: unknown): BioSequenceValue | BioValueHandle;
   /**
    * rexp(n, rate = 1): n exponential random draws.
-   * BioLang: `rexp(n, rate = 1)`
+   * BioLang: `rexp(n, rate = 1) → List[Float]`
    * @category stats
    */
-  "rexp"(n: unknown, arg2?: unknown): BioJsValue;
+  "rexp"(n: unknown, rate?: unknown): number[] | BioValueHandle;
   /**
    * rgamma(n, shape, rate = 1): n gamma random draws.
-   * BioLang: `rgamma(n, shape, rate = 1)`
+   * BioLang: `rgamma(n, shape, rate = 1) → List[Float]`
    * @category stats
    */
-  "rgamma"(n: unknown, shape: unknown, arg3?: unknown): BioJsValue;
+  "rgamma"(n: unknown, shape: unknown, rate?: unknown): number[] | BioValueHandle;
   /**
    * Every row of the right table, with the left table's columns where the key matches and nil where it does not.
    * BioLang: `right_join(left, right, key) → Table`
@@ -4650,76 +4653,77 @@ export interface BioLangSessionBuiltinMethods {
   "riskRatio"(a: unknown, b: unknown, c: unknown, d: unknown, conf_level?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * rlnorm(n, meanlog = 0, sdlog = 1): n log-normal random draws.
-   * BioLang: `rlnorm(n, meanlog = 0, sdlog = 1)`
+   * BioLang: `rlnorm(n, meanlog = 0, sdlog = 1) → List[Float]`
    * @category stats
    */
-  "rlnorm"(n: unknown, arg2?: unknown, arg3?: unknown): BioJsValue;
+  "rlnorm"(n: unknown, meanlog?: unknown, sdlog?: unknown): number[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `rmsd(arg1, arg2)`
-   * @category runtime
+   * Returns the RMSD between two equal-length coordinate sets after optimal superposition (centring plus Kabsch rotation); each is a list of [x, y, z] or a table with x, y, z columns.
+   * BioLang: `rmsd(coords_a, coords_b) → Float`
+   * @category bio
    */
-  "rmsd"(arg1: unknown, arg2: unknown): BioJsValue;
+  "rmsd"(coords_a: unknown, coords_b: unknown): number;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `rna(arg1)`
-   * @category runtime
+   * Returns an RNA sequence from a string, upper-cased; IUPAC codes are allowed and any other letter, including T, is an error.
+   * BioLang: `rna(text) → RNA`
+   * @category bio
    */
-  "rna"(arg1: unknown): BioJsValue;
+  "rna"(text: unknown): BioSequenceValue | BioValueHandle;
   /**
    * n normal random draws. Seed with set_seed.
    * BioLang: `rnorm(n, mean = 0, sd = 1) → List`
    * @category stats
    */
-  "rnorm"(n: unknown, arg2?: unknown, arg3?: unknown): BioJsValue[] | BioValueHandle;
+  "rnorm"(n: unknown, mean?: unknown, sd?: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * BioLang plot builtin.
-   * BioLang: `roc_curve(table, opts?) → SVG/PlotSpec; spec freezes tied thresholds, confusion counts and AUC`
+   * Draws a ROC curve with AUC from a Table of score and 0/1 label columns (label >= 1 is positive), or from precomputed fpr and tpr columns. Returns SVG text; format "spec" returns a Record with thresholds and confusion counts.
+   * BioLang: `roc_curve(table, {score, label, show_auc, title, theme, format}?) → Str (SVG) | Record`
    * @category plot
    */
-  "rocCurve"(table: unknown, opts?: unknown): BioJsValue;
+  "rocCurve"(table: unknown, options?: unknown): string | Record<string, BioJsValue> | BioValueHandle;
   /**
    * Add the mean of a column over a moving window of rows ending at each row; missing when the window is not full or holds a missing value. With {by: "col"} or {by: ["a", "b"]}, within each group, rows staying in order.
    * BioLang: `rolling_mean(table, col, window, {by}?) → Table`
    * @category table
    */
-  "rollingMean"(table: unknown, col: unknown, window: unknown, arg4?: unknown): BioTableValue | BioValueHandle;
+  "rollingMean"(table: unknown, col: unknown, window: unknown, options?: unknown): BioTableValue | BioValueHandle;
   /**
    * Add the sum of a column over a moving window of rows ending at each row; missing when the window is not full or holds a missing value. With {by: "col"} or {by: ["a", "b"]}, within each group, rows staying in order.
    * BioLang: `rolling_sum(table, col, window, {by}?) → Table`
    * @category table
    */
-  "rollingSum"(table: unknown, col: unknown, window: unknown, arg4?: unknown): BioTableValue | BioValueHandle;
+  "rollingSum"(table: unknown, col: unknown, window: unknown, options?: unknown): BioTableValue | BioValueHandle;
   /**
    * Round to digits decimal places. With no digits, round to the nearest whole number and return an Int; halves round away from zero.
-   * BioLang: `round(n, digits?) → Float`
+   * BioLang: `round(n, digits?) → Int|Float`
    * @category math
+   * @example round(2.5)  # → 3 (Int) round(2.345, 2)  # → 2.35 (Float)
    */
-  "round"(n: unknown, digits?: unknown): number;
+  "round"(n: unknown, digits?: unknown): number | bigint;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `row(arg1, arg2)`
-   * @category runtime
+   * Returns row i (0-based) of a Matrix as a list of floats.
+   * BioLang: `row(matrix, i) → List[Float]`
+   * @category matrix
    */
-  "row"(arg1: unknown, arg2: unknown): BioJsValue;
+  "row"(matrix: unknown, i: unknown): number[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `row_means(arg1)`
-   * @category runtime
+   * Returns the mean of each row of a Matrix.
+   * BioLang: `row_means(matrix) → List[Float]`
+   * @category matrix
    */
-  "rowMeans"(arg1: unknown): BioJsValue;
+  "rowMeans"(matrix: unknown): number[] | BioValueHandle;
   /**
    * Add a column numbering the rows from 1. With {by: "col"} or {by: ["a", "b"]}, within each group, rows staying in order.
    * BioLang: `row_number(table, {by}?) → Table`
    * @category table
    */
-  "rowNumber"(table: unknown, arg2?: unknown): BioTableValue | BioValueHandle;
+  "rowNumber"(table: unknown, options?: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `row_sums(arg1)`
-   * @category runtime
+   * Returns the sum of each row of a Matrix.
+   * BioLang: `row_sums(matrix) → List[Float]`
+   * @category matrix
    */
-  "rowSums"(arg1: unknown): BioJsValue;
+  "rowSums"(matrix: unknown): number[] | BioValueHandle;
   /**
    * Reads per kilobase per million mapped reads. total_mapped defaults to the sum of the counts.
    * BioLang: `rpkm(counts, lengths, total_mapped?) → List`
@@ -4733,150 +4737,150 @@ export interface BioLangSessionBuiltinMethods {
    */
   "rpois"(n: unknown, lambda: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * BioLang core builtin.
-   * BioLang: `run_param(name, default?) → Value (from bl run --param NAME=VALUE)`
+   * Returns the typed value passed as bl run --param NAME=VALUE, or default (nil if omitted) when the parameter was not given.
+   * BioLang: `run_param(name, default?) → Value`
    * @category core
    */
   "runParam"(name: unknown, arg2?: unknown): BioJsValue;
   /**
    * runif(n, min = 0, max = 1): n uniform random draws. Seed with set_seed.
-   * BioLang: `runif(n, min = 0, max = 1)`
+   * BioLang: `runif(n, min = 0, max = 1) → List[Float]`
    * @category stats
    */
-  "runif"(n: unknown, arg2?: unknown, arg3?: unknown): BioJsValue;
+  "runif"(n: unknown, min?: unknown, max?: unknown): number[] | BioValueHandle;
   /**
    * rweibull(n, shape, scale = 1): n Weibull random draws.
-   * BioLang: `rweibull(n, shape, scale = 1)`
+   * BioLang: `rweibull(n, shape, scale = 1) → List[Float]`
    * @category stats
    */
-  "rweibull"(n: unknown, shape: unknown, arg3?: unknown): BioJsValue;
+  "rweibull"(n: unknown, shape: unknown, scale?: unknown): number[] | BioValueHandle;
   /**
-   * BioLang list builtin.
-   * BioLang: `sample(list, n) → List`
+   * Returns n random items of a list without replacement, or for a table n rows (5 by default) taken at an even stride from the top, in order.
+   * BioLang: `sample(list_or_table, n?) → List|Table`
    * @category list
    */
-  "sample"(list: unknown, n?: unknown): BioJsValue[] | BioValueHandle;
+  "sample"(list_or_table: unknown, n?: unknown): BioJsValue[] | BioValueHandle | BioTableValue;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `sample_correlation(arg1)`
-   * @category runtime
+   * Returns the Pearson correlation between every pair of columns of a genes-by-samples count table after log(x + 1), as a square table with columns sample_0, sample_1, ...
+   * BioLang: `sample_correlation(counts) → Table`
+   * @category bio
    */
-  "sampleCorrelation"(arg1: unknown): BioJsValue;
+  "sampleCorrelation"(counts: unknown): BioTableValue | BioValueHandle;
   /**
-   * BioLang plot builtin.
-   * BioLang: `sashimi(junctions_or_record, opts?) → SVG/PlotSpec; Record may include coverage and junctions Tables`
+   * Draws a sashimi plot of splice junction arcs labelled with read counts from a Table of start, end and count (optional chrom, strand), or a Record {junctions, coverage?} that adds a coverage track. Returns SVG text; format "spec" returns a Record.
+   * BioLang: `sashimi(junctions_or_record, {chromosome, region_start, region_end, max_labels, title, theme, format}?) → Str (SVG) | Record`
    * @category plot
    */
-  "sashimi"(junctions_or_record: unknown, opts?: unknown): BioJsValue;
+  "sashimi"(junctions_or_record: unknown, options?: unknown): string | Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `save_plot(arg1, arg2, arg3?)`
-   * @category runtime
-   */
-  "savePlot"(arg1: unknown, arg2: unknown, arg3?: unknown): BioJsValue;
-  /**
-   * BioLang plot builtin.
-   * BioLang: `save_png(svg_or_spec, path, {scale?|dpi?}) -> Str (path)`
+   * Writes an SVG string, or a plot spec Record rendered to SVG, to a file and returns the path; profile "publication" embeds a font profile and width_mm/height_mm set the physical size.
+   * BioLang: `save_plot(svg_or_spec, path, {profile, width_mm, height_mm, font}?) → Str (path)`
    * @category plot
    */
-  "savePng"(svg_or_spec: unknown, path: unknown, arg3?: unknown): string;
+  "savePlot"(svg_or_spec: unknown, path: unknown, options?: unknown): string;
   /**
-   * BioLang plot builtin.
-   * BioLang: `save_svg(svg_or_spec, path, {profile: "screen|publication", width_mm?, height_mm?, font?}) -> Str`
+   * Rasterises an SVG string or plot spec Record to a PNG file and returns the path; `scale` (default 2) or `dpi` (dpi / 96) sets the resolution.
+   * BioLang: `save_png(svg_or_spec, path, {scale, dpi}?) → Str (path)`
    * @category plot
    */
-  "saveSvg"(svg_or_spec: unknown, path: unknown, arg3?: unknown): string;
+  "savePng"(svg_or_spec: unknown, path: unknown, options?: unknown): string;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `sc_anchor_candidates(arg1, arg2, arg3?)`
-   * @category runtime
+   * Writes an SVG string, or a plot spec Record rendered to SVG, to a file and returns the path; profile "publication" embeds a sans/serif/mono font profile and width_mm/height_mm (together) set the physical size.
+   * BioLang: `save_svg(svg_or_spec, path, {profile, width_mm, height_mm, font}?) → Str (path)`
+   * @category plot
    */
-  "scAnchorCandidates"(arg1: unknown, arg2: unknown, arg3?: unknown): BioJsValue;
+  "saveSvg"(svg_or_spec: unknown, path: unknown, options?: unknown): string;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `sc_find_all_markers(arg1, arg2, arg3?)`
-   * @category runtime
-   */
-  "scFindAllMarkers"(arg1: unknown, arg2: unknown, arg3?: unknown): BioJsValue;
-  /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `sc_find_anchors(arg1, arg2, arg3?)`
-   * @category runtime
-   */
-  "scFindAnchors"(arg1: unknown, arg2: unknown, arg3?: unknown): BioJsValue;
-  /**
-   * BioLang singlecell builtin.
-   * BioLang: `sc_integrate(embedding, batch_ids) → matrix`
+   * Finds mutual nearest-neighbour pairs between two embeddings with the same columns (each among the other's k_anchor nearest, default 5) and returns them as candidate_anchors records with 0-based left and right, plus counts and settings.
+   * BioLang: `sc_anchor_candidates(left_embedding, right_embedding, {k_anchor, k_neighbours}?) → Record{candidate_anchors, left_count, right_count, dims, k_anchor, k_neighbours, compute_method}`
    * @category singlecell
    */
-  "scIntegrate"(embedding: unknown, batch_ids: unknown): BioMatrixValue | BioValueHandle;
+  "scAnchorCandidates"(left_embedding: unknown, right_embedding: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 3 argument(s).
-   * BioLang: `sc_integrate_anchors(arg1, arg2, arg3, arg4?)`
-   * @category runtime
+   * Alias of find_all_markers: per-cluster Wilcoxon marker genes from a log-normalised cells x genes matrix with Seurat defaults (min_pct 0.01, logfc_threshold 0.1, return_thresh 0.01, Bonferroni p_adj), one record per marker.
+   * BioLang: `sc_find_all_markers(matrix, clusters, {genes, min_pct, logfc_threshold, only_pos, return_thresh}?) → List[Record{gene, cluster, p_value, p_adj, avg_log2fc, pct_1, pct_2}]`
+   * @category singlecell
    */
-  "scIntegrateAnchors"(arg1: unknown, arg2: unknown, arg3: unknown, arg4?: unknown): BioJsValue;
+  "scFindAllMarkers"(matrix: unknown, clusters: unknown, options?: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * BioLang singlecell builtin.
+   * Finds Seurat 5-style integration anchors between two cells x features matrices: shared CCA (default) or reciprocal PCA space (reduction 'rpca'), mutual neighbours, filtering and shared-neighbour scoring; returns anchors (left, right, score, raw_score), embeddings and settings.
+   * BioLang: `sc_find_anchors(left, right, {reduction, dims, k_anchor, k_filter, k_score, max_features, trace_neighbours}?) → Record{anchors, candidate_anchors, left_embedding, right_embedding, filter_features, ...}`
+   * @category singlecell
+   */
+  "scFindAnchors"(left: unknown, right: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
+  /**
+   * Removes batch effects by subtracting each batch's per-column mean from that batch's cells (rows), with one integer batch id per cell; returns the corrected matrix as a list of rows.
+   * BioLang: `sc_integrate(matrix, batch_ids) → List`
+   * @category singlecell
+   */
+  "scIntegrate"(matrix: unknown, batch_ids: unknown): BioJsValue[] | BioValueHandle;
+  /**
+   * Corrects the query matrix toward the reference using an anchor set from sc_find_anchors with Seurat 5 anchor weighting; returns a Matrix of reference rows followed by corrected query rows, or a record with integrated_matrix and weights when return_details is true.
+   * BioLang: `sc_integrate_anchors(reference, query, anchor_set, {k_weight, sd_weight, weight_reduction, return_details, diagnostic_weight_cells}?) → Matrix|Record`
+   * @category singlecell
+   */
+  "scIntegrateAnchors"(reference: unknown, query: unknown, anchor_set: unknown, options?: unknown): BioMatrixValue | BioValueHandle | Record<string, BioJsValue>;
+  /**
+   * Concatenates the cells of two single-cell objects with identical genes (matrix, barcodes, obs, layers), sets batch_ids from the two labels (nil keeps existing batch_ids), drops derived results and resets assays, reductions and graphs.
    * BioLang: `sc_merge_objects(left, right, left_batch, right_batch) → Record`
    * @category singlecell
    */
   "scMergeObjects"(left: unknown, right: unknown, left_batch: unknown, right_batch: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * BioLang singlecell builtin.
-   * BioLang: `sc_pca(matrix, n_components?) → {scores, loadings, explained_variance_ratio, ...}`
+   * Runs PCA on a cells x genes matrix (dense or sparse) by block subspace iteration, or Lanczos with solver 'lanczos'; returns scores, loadings, explained_variance, explained_variance_ratio, mean and convergence info. n_components defaults to 50, center to true.
+   * BioLang: `sc_pca(matrix, n_components?, center?, {solver, initial, compact}?) → Record{scores, loadings, explained_variance, explained_variance_ratio, mean, n_components, converged, sweeps}`
    * @category singlecell
    * @example let pcs = sc_pca(log_counts, 30)  # pcs.scores is cells x components
    */
-  "scPca"(matrix: unknown, n_components?: unknown, arg3?: unknown, arg4?: unknown): Record<string, BioJsValue> | BioValueHandle;
+  "scPca"(matrix: unknown, n_components?: unknown, center?: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `sc_scale(arg1, arg2?)`
-   * @category runtime
-   */
-  "scScale"(arg1: unknown, arg2?: unknown): BioJsValue;
-  /**
-   * BioLang singlecell builtin.
-   * BioLang: `sc_sctransform(matrix, n_variable_features?) → matrix | {matrix, genes}`
+   * Z-scores each gene (column) of a cells x genes matrix using the sample standard deviation and clips results to plus or minus clip (default 10; nil disables clipping); returns a Matrix.
+   * BioLang: `sc_scale(matrix, clip?) → Matrix`
    * @category singlecell
    */
-  "scSctransform"(matrix: unknown, n_variable_features?: unknown, arg3?: unknown): BioMatrixValue | BioValueHandle;
+  "scScale"(matrix: unknown, clip?: unknown): BioMatrixValue | BioValueHandle;
   /**
-   * BioLang singlecell builtin.
-   * BioLang: `sc_subset_cells(object, indices) → Record (synchronized metadata/layers)`
+   * Normalises a cells x genes count matrix with SCTransform (regularised negative binomial Pearson residuals, optional per-cell latent covariates); returns the residual Matrix, kept 0-based gene indices, ranked_genes and fit details. Genes seen in fewer than 5 cells are dropped.
+   * BioLang: `sc_sctransform(matrix, n_variable_features?, covariates?) → Record{matrix, genes, ranked_genes, theta, intercept, residual_variance, ...}`
+   * @category singlecell
+   */
+  "scSctransform"(matrix: unknown, n_variable_features?: unknown, covariates?: unknown): Record<string, BioJsValue> | BioValueHandle;
+  /**
+   * Keeps the given 0-based cells of a single-cell object, subsetting matrices, per-cell lists, obs, layers, assays and reduction embeddings together; drops the knn graph and cell QC table and updates n_cells.
+   * BioLang: `sc_subset_cells(object, indices) → Record`
    * @category singlecell
    */
   "scSubsetCells"(object: unknown, indices: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * BioLang singlecell builtin.
-   * BioLang: `sc_subset_genes(object, indices) → Record (invalidates reductions)`
+   * Keeps the given 0-based genes of a single-cell object (matrix, norm_matrix, genes, var, layers), drops results that depend on the gene set such as HVGs, PCA, clusters and UMAP, and updates n_genes.
+   * BioLang: `sc_subset_genes(object, indices) → Record`
    * @category singlecell
    */
   "scSubsetGenes"(object: unknown, indices: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `sc_umap(arg1, arg2?)`
-   * @category runtime
-   */
-  "scUmap"(arg1: unknown, arg2?: unknown): BioJsValue;
-  /**
-   * BioLang singlecell builtin.
-   * BioLang: `sc_validate_object(object, strict?) → validation Record (axes, dimensions, errors, warnings)`
+   * Computes a UMAP layout of the rows of an embedding (metric 'cosine' or 'euclidean', default cosine; n_neighbors 30, min_dist 0.3, n_components 2, seed 42); returns one coordinate row per cell as a list of lists.
+   * BioLang: `sc_umap(embedding, {n_components, n_neighbors, n_epochs, min_dist, spread, metric, seed, negative_sample_rate}?) → List`
    * @category singlecell
    */
-  "scValidateObject"(object: unknown, strict?: unknown): BioJsValue;
+  "scUmap"(embedding: unknown, options?: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 3 argument(s).
-   * BioLang: `scan(arg1, arg2, arg3)`
-   * @category runtime
+   * Checks a single-cell object's fields and axes (matrix shape, genes, barcodes, obs, var, layers, assays, reductions, graphs) and returns a report with ok, errors and warnings; strict true (or {strict: true}) raises an error instead when invalid.
+   * BioLang: `sc_validate_object(object, strict?) → Record{schema, ok, error_count, warning_count, errors, warnings, checked_fields, dimensions, axes}`
+   * @category singlecell
    */
-  "scan"(arg1: unknown, arg2: unknown, arg3: unknown): BioJsValue;
+  "scValidateObject"(object: unknown, strict?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `scan_bio(arg1)`
-   * @category runtime
+   * Returns the running accumulations of fn(acc, item) starting from initial, one per element: a list for a list, a lazy stream for a stream; initial and fn may be given in either order.
+   * BioLang: `scan(collection, initial, fn) → List|Stream`
+   * @category hof
    */
-  "scanBio"(arg1: unknown): BioJsValue;
+  "scan"(collection: unknown, initial: unknown, fn: unknown): BioJsValue;
+  /**
+   * Finds biological mentions in free text: known cancer and disease gene symbols, rsIDs, HGVS and VCV IDs, GEO/SRA/Ensembl/RefSeq/assembly accessions and DOIs, model species, and URLs to bio data files.
+   * BioLang: `scan_bio(text) → Record{genes, variants, accessions, species, files, total}`
+   * @category text
+   */
+  "scanBio"(text: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * Scatter plot of two lists of numbers, x and y, returned as SVG text.
    * BioLang: `scatter(list1, list2) → Str (SVG)`
@@ -4885,8 +4889,8 @@ export interface BioLangSessionBuiltinMethods {
    */
   "scatter"(list1: unknown, list2: unknown): string;
   /**
-   * BioLang hof builtin.
-   * BioLang: `scatter_by(list, key_fn) → Map{key → List}`
+   * Returns a map from each key_fn result (as a string) to the list of elements with that key, in original order within each group.
+   * BioLang: `scatter_by(list, key_fn) → Map`
    * @category hof
    */
   "scatterBy"(list: unknown, key_fn: unknown): Record<string, BioJsValue> | BioValueHandle;
@@ -4898,11 +4902,11 @@ export interface BioLangSessionBuiltinMethods {
    */
   "scatterplotMatrix"(table: unknown, options?: unknown): string;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `score_matrix(arg1)`
-   * @category runtime
+   * Returns the BLOSUM62, BLOSUM45 or PAM250 substitution matrix as a 20x20 Matrix with amino-acid row and column names.
+   * BioLang: `score_matrix(name) → Matrix`
+   * @category bio
    */
-  "scoreMatrix"(arg1: unknown): BioJsValue;
+  "scoreMatrix"(name: unknown): BioMatrixValue | BioValueHandle;
   /**
    * Calendar trend and one-year seasonal component panels.
    * BioLang: `seasonal_components_plot(forecast, options?) → Str`
@@ -4914,7 +4918,7 @@ export interface BioLangSessionBuiltinMethods {
    * BioLang: `seasonal_forecast(table, {date,value,periods,frequency_days,period_days,...}?) → Record{forecast,components}`
    * @category stats
    */
-  "seasonalForecast"(table: unknown, arg2?: unknown): Record<string, BioJsValue> | BioValueHandle;
+  "seasonalForecast"(table: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * Calendar-scaled forecast line, observed points, and uncertainty band.
    * BioLang: `seasonal_forecast_plot(forecast, options?) → Str`
@@ -4922,29 +4926,29 @@ export interface BioLangSessionBuiltinMethods {
    */
   "seasonalForecastPlot"(forecast: unknown, options?: unknown): string;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `secondary_structure(arg1)`
-   * @category runtime
+   * Assigns H (helix), E (strand) or C (coil) per CA atom from CA-CA distance patterns in a pdb_parse table or coordinate list and returns residue (0-based) and ss columns.
+   * BioLang: `secondary_structure(atoms) → Table`
+   * @category bio
    */
-  "secondaryStructure"(arg1: unknown): BioJsValue;
+  "secondaryStructure"(atoms: unknown): BioTableValue | BioValueHandle;
   /**
    * Keep the named columns, in the order given.
    * BioLang: `select(table, cols...) → Table`
    * @category table
    */
-  "select"(table: unknown, arg2: unknown, ...rest: unknown[]): BioTableValue | BioValueHandle;
+  "select"(table: unknown, cols: unknown, ...rest: unknown[]): BioTableValue | BioValueHandle;
   /**
-   * BioLang singlecell builtin.
-   * BioLang: `select_cols(matrix, indices) → matrix`
-   * @category singlecell
+   * Returns the given 0-based columns, in order, of a Matrix, SparseMatrix or list of rows, keeping the input's kind; errors on an out-of-range index.
+   * BioLang: `select_cols(matrix, indices) → Matrix|SparseMatrix|List`
+   * @category matrix
    */
-  "selectCols"(matrix: unknown, indices: unknown): BioMatrixValue | BioValueHandle;
+  "selectCols"(matrix: unknown, indices: unknown): BioMatrixValue | BioValueHandle | BioJsValue[];
   /**
-   * BioLang singlecell builtin.
-   * BioLang: `select_rows(matrix|table, indices) → matrix|table`
-   * @category singlecell
+   * Returns the given 0-based rows, in order, of a table, SparseMatrix, Matrix or list of rows; tables and sparse matrices keep their type, dense matrices come back as a list of rows.
+   * BioLang: `select_rows(data, indices) → Table|SparseMatrix|List`
+   * @category matrix
    */
-  "selectRows"(arg1: unknown, indices: unknown): BioMatrixValue | BioValueHandle;
+  "selectRows"(data: unknown, indices: unknown): BioTableValue | BioValueHandle | BioMatrixValue | BioJsValue[];
   /**
    * Rows of the left table whose key appears in the right; no columns are added.
    * BioLang: `semi_join(left, right, key) → Table`
@@ -4958,14 +4962,14 @@ export interface BioLangSessionBuiltinMethods {
    */
   "seqLen"(seq: unknown): number | bigint;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `sequence_logo(arg1, arg2?)`
-   * @category runtime
+   * Draws an information-content sequence logo (bits) from a List of equal-length aligned DNA, RNA or protein sequences; the alphabet is DNA if the first sequence is all ACGTU, else protein. Returns SVG text.
+   * BioLang: `sequence_logo(sequences, {title, width, height, format}?) → Str (SVG) | Nil`
+   * @category plot
    */
-  "sequenceLogo"(arg1: unknown, arg2?: unknown): BioJsValue;
+  "sequenceLogo"(sequences: unknown, options?: unknown): string | null;
   /**
-   * BioLang list builtin.
-   * BioLang: `set(list) → Set (deduped)`
+   * Returns a Set of the list's distinct elements in first-seen order; a Set is returned as is.
+   * BioLang: `set(list) → Set`
    * @category list
    */
   "set"(list: unknown): Set<BioJsValue> | BioValueHandle;
@@ -5006,101 +5010,101 @@ export interface BioLangSessionBuiltinMethods {
    */
   "setVarLabel"(table: unknown, col: unknown, label?: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `sha1(arg1)`
-   * @category runtime
-   */
-  "sha1"(arg1: unknown): BioJsValue;
-  /**
-   * BioLang hash builtin.
-   * BioLang: `sha256(str) → Str (hex)`
+   * Returns the SHA-1 digest of a string's UTF-8 bytes as 40 lowercase hex characters.
+   * BioLang: `sha1(text) → Str (hex)`
    * @category hash
    */
-  "sha256"(str: unknown): string;
+  "sha1"(text: unknown): string;
   /**
-   * BioLang hash builtin.
-   * BioLang: `sha512(str) → Str (hex)`
+   * Returns the SHA-256 digest of a string's UTF-8 bytes as 64 lowercase hex characters.
+   * BioLang: `sha256(text) → Str (hex)`
    * @category hash
    */
-  "sha512"(str: unknown): string;
+  "sha256"(text: unknown): string;
+  /**
+   * Returns the SHA-512 digest of a string's UTF-8 bytes as 128 lowercase hex characters.
+   * BioLang: `sha512(text) → Str (hex)`
+   * @category hash
+   */
+  "sha512"(text: unknown): string;
   /**
    * shapiro_wilk(x): Shapiro-Wilk test of normality for 3 to 5000 values. A large p-value does not show the data are normal.
-   * BioLang: `shapiro_wilk(x)`
+   * BioLang: `shapiro_wilk(x) → Record{statistic, p_value, n, method}`
    * @category stats
    */
-  "shapiroWilk"(x: unknown): BioJsValue;
+  "shapiroWilk"(x: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `shared_clones(arg1)`
-   * @category runtime
+   * Returns the CDR3 sequences found in at least two of a list of repertoire tables, with columns cdr3 and n_samples, most shared first.
+   * BioLang: `shared_clones(repertoires) → Table`
+   * @category bio
    */
-  "sharedClones"(arg1: unknown): BioJsValue;
+  "sharedClones"(repertoires: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 3 argument(s).
-   * BioLang: `shortest_path(arg1, arg2, arg3)`
-   * @category runtime
+   * Returns the node ids along a fewest-edges path from node from to node to (breadth-first, edge weights ignored), or nil when to is unreachable.
+   * BioLang: `shortest_path(graph, from, to) → List[Str]|Nil`
+   * @category data
    */
-  "shortestPath"(arg1: unknown, arg2: unknown, arg3: unknown): BioJsValue;
+  "shortestPath"(graph: unknown, from: unknown, to: unknown): string[] | BioValueHandle | null;
   /**
-   * BioLang math builtin.
-   * BioLang: `sign(n) → -1|0|1`
+   * Returns -1, 0 or 1 by the sign of x: an Int for an Int argument, a Float for a Float (NaN stays NaN).
+   * BioLang: `sign(x) → Int|Float`
    * @category math
    */
-  "sign"(n: unknown): BioJsValue;
+  "sign"(x: unknown): number | bigint;
   /**
-   * BioLang math builtin.
+   * Returns the sine of an angle given in radians.
    * BioLang: `sin(radians) → Float`
    * @category math
    */
   "sin"(radians: unknown): number;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `six_frame_translate(arg1)`
-   * @category runtime
+   * Translates a DNA sequence in all six frames up to the first stop and returns {frame (+1..+3, -1..-3), start, protein, length} for each.
+   * BioLang: `six_frame_translate(seq) → List[Record]`
+   * @category bio
    */
-  "sixFrameTranslate"(arg1: unknown): BioJsValue;
+  "sixFrameTranslate"(seq: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `size_factors(arg1)`
-   * @category runtime
+   * Returns DESeq-style median-of-ratios size factors, one per column of a genes-by-samples count table; genes with a zero in any sample are skipped.
+   * BioLang: `size_factors(counts) → List[Float]`
+   * @category bio
    */
-  "sizeFactors"(arg1: unknown): BioJsValue;
+  "sizeFactors"(counts: unknown): number[] | BioValueHandle;
   /**
-   * BioLang hash builtin.
-   * BioLang: `sketch(seq, k?, n?) → List (MinHash sketch)`
+   * Returns a MinHash sketch of a string or sequence: the n smallest distinct hashes of its uppercased k-mers (k=21, n=1000 by default); empty if the sequence is shorter than k.
+   * BioLang: `sketch(seq, k?, n?) → List[Int]`
    * @category hash
    */
   "sketch"(seq: unknown, k?: unknown, n?: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * BioLang hash builtin.
-   * BioLang: `sketch_dist(a, b) → Float (Jaccard distance 0–1)`
+   * Returns the Jaccard distance (1 - shared/union, 0 identical to 1 disjoint) between two MinHash sketches from sketch().
+   * BioLang: `sketch_dist(a, b) → Float`
    * @category hash
    */
   "sketchDist"(a: unknown, b: unknown): number;
   /**
    * skewness(x, type = 2): sample skewness. Type 2 is the adjusted estimator (SAS, SPSS, Excel); 1 the moment ratio; 3 the default of R's e1071.
-   * BioLang: `skewness(x, type = 2)`
+   * BioLang: `skewness(x, type = 2) → Float`
    * @category stats
    */
-  "skewness"(x: unknown, arg2?: unknown): BioJsValue;
+  "skewness"(x: unknown, type?: unknown): number;
   /**
-   * BioLang list builtin.
-   * BioLang: `slice(list|str, start, end?) → List|Str`
+   * Returns the elements, characters, rows or residues from 0-based start up to but not including end (default the end); indexes past the end are clamped.
+   * BioLang: `slice(data, start, end?) → List|Str|Table|DNA|RNA|Protein`
    * @category list
    */
-  "slice"(arg1: unknown, start: unknown, end?: unknown): BioJsValue[] | BioValueHandle;
+  "slice"(data: unknown, start: unknown, end?: unknown): BioJsValue[] | BioValueHandle | string | BioTableValue | BioSequenceValue;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `snn_graph(arg1, arg2?, arg3?)`
-   * @category runtime
+   * Builds a shared-nearest-neighbour graph over embedding rows: Jaccard overlap of each pair's k-neighbourhoods (self included, k default 15), dropping edges below prune (default 1/15); returns undirected edges with source, target and weight.
+   * BioLang: `snn_graph(embedding, k?, prune?) → List[Record{source, target, weight}]`
+   * @category singlecell
    */
-  "snnGraph"(arg1: unknown, arg2?: unknown, arg3?: unknown): BioJsValue;
+  "snnGraph"(embedding: unknown, k?: unknown, prune?: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `solve(arg1, arg2)`
-   * @category runtime
+   * Solves the linear system a x = b for a square Matrix a and a list of numbers b, returning x.
+   * BioLang: `solve(a, b) → List[Float]`
+   * @category matrix
    */
-  "solve"(arg1: unknown, arg2: unknown): BioJsValue;
+  "solve"(a: unknown, b: unknown): number[] | BioValueHandle;
   /**
    * A sorted copy of a list, smallest first, or ordered by a comparison |a, b| that returns a negative number, zero or a positive number.
    * BioLang: `sort(list, cmp_fn?) → List`
@@ -5115,41 +5119,41 @@ export interface BioLangSessionBuiltinMethods {
    */
   "sortBy"(list: unknown, fn: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `sorting_reversals(arg1, arg2)`
-   * @category runtime
+   * Returns one shortest series of reversals turning source into target, each as a [from, to] pair of 1-based inclusive positions.
+   * BioLang: `sorting_reversals(source, target) → List`
+   * @category bio
    */
-  "sortingReversals"(arg1: unknown, arg2: unknown): BioJsValue;
+  "sortingReversals"(source: unknown, target: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * BioLang plot builtin.
-   * BioLang: `sparkline(data) → Str (ASCII)`
+   * Returns a one-line sparkline of a List of numbers using the block characters ▁ to █, scaled between the minimum and maximum.
+   * BioLang: `sparkline(values) → Str`
    * @category plot
    */
-  "sparkline"(data: unknown): string;
+  "sparkline"(values: unknown): string;
   /**
-   * BioLang sparse builtin.
-   * BioLang: `sparse_col_sums(m) → List[Float]`
+   * Returns the sum of each column of a SparseMatrix.
+   * BioLang: `sparse_col_sums(sparse) → List[Float]`
    * @category sparse
    */
-  "sparseColSums"(m: unknown): number[] | BioValueHandle;
+  "sparseColSums"(sparse: unknown): number[] | BioValueHandle;
   /**
-   * BioLang sparse builtin.
-   * BioLang: `sparse_get(m, i, j) → Float`
+   * Returns the value at 0-based row i and column j of a SparseMatrix, 0.0 for entries that are not stored.
+   * BioLang: `sparse_get(sparse, i, j) → Float`
    * @category sparse
    */
-  "sparseGet"(m: unknown, i: unknown, j: unknown): number;
+  "sparseGet"(sparse: unknown, i: unknown, j: unknown): number;
   /**
-   * BioLang sparse builtin.
-   * BioLang: `sparse_matrix(data | nrow, ncol, entries) → SparseMatrix`
+   * Builds a CSR SparseMatrix from nested dense row lists, from a record {rows, cols, vals, nrow, ncol} of triplets, or from nrow, ncol and a list of {row, col, val} records.
+   * BioLang: `sparse_matrix(data_or_nrow, ncol?, entries?) → SparseMatrix`
    * @category sparse
    */
-  "sparseMatrix"(arg1: unknown, ncol?: unknown, entries?: unknown): BioMatrixValue | BioValueHandle;
+  "sparseMatrix"(data_or_nrow: unknown, ncol?: unknown, entries?: unknown): BioMatrixValue | BioValueHandle;
   /**
-   * BioLang sparse builtin.
-   * BioLang: `sparse_row_sums(m) → List[Float]`
+   * Returns the sum of each row of a SparseMatrix.
+   * BioLang: `sparse_row_sums(sparse) → List[Float]`
    * @category sparse
    */
-  "sparseRowSums"(m: unknown): number[] | BioValueHandle;
+  "sparseRowSums"(sparse: unknown): number[] | BioValueHandle;
   /**
    * Geary's C over the same neighbour table as spatial_moransi: below 1 neighbouring spots are alike, above 1 they differ. NaN when the values do not vary.
    * BioLang: `spatial_gearysc(expression, edges) → Float`
@@ -5157,17 +5161,17 @@ export interface BioLangSessionBuiltinMethods {
    */
   "spatialGearysc"(expression: unknown, edges: unknown): number;
   /**
-   * BioLang singlecell builtin.
-   * BioLang: `spatial_moransi(expression, edges) → Float`
+   * Returns Moran's I spatial autocorrelation of one value per cell over a neighbour table with cell and neighbor columns (e.g. from spatial_neighbors) using binary weights; NaN when the values are constant.
+   * BioLang: `spatial_moransi(values, neighbors) → Float`
    * @category singlecell
    */
-  "spatialMoransi"(expression: unknown, edges: unknown): number;
+  "spatialMoransi"(values: unknown, neighbors: unknown): number;
   /**
-   * BioLang singlecell builtin.
-   * BioLang: `spatial_neighbors(coordinates, k?) → List[Record]`
+   * Finds each spot's k nearest neighbours (default 6) by Euclidean distance from a table with x and y columns; returns a table with 0-based cell, neighbor and distance.
+   * BioLang: `spatial_neighbors(coords, k?) → Table`
    * @category singlecell
    */
-  "spatialNeighbors"(coordinates: unknown, k?: unknown): BioJsValue[] | BioValueHandle;
+  "spatialNeighbors"(coords: unknown, k?: unknown): BioTableValue | BioValueHandle;
   /**
    * Spearman rank correlation with its p-value. Pass {exact: true} for the exact p-value in small samples.
    * BioLang: `spearman(x, y, options?) → Record`
@@ -5175,38 +5179,38 @@ export interface BioLangSessionBuiltinMethods {
    */
   "spearman"(x: unknown, y: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `spectrum_convolution(arg1)`
-   * @category runtime
+   * Returns every positive pairwise difference between the masses of a spectrum, sorted, with repeats kept.
+   * BioLang: `spectrum_convolution(spectrum) → List[Int]`
+   * @category bio
    */
-  "spectrumConvolution"(arg1: unknown): BioJsValue;
+  "spectrumConvolution"(spectrum: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `spectrum_score(arg1, arg2)`
-   * @category runtime
+   * Returns the number of masses shared by two spectra, counting multiplicity; either may be a list of masses or a peptide string.
+   * BioLang: `spectrum_score(theoretical, observed) → Int`
+   * @category bio
    */
-  "spectrumScore"(arg1: unknown, arg2: unknown): BioJsValue;
+  "spectrumScore"(theoretical: unknown, observed: unknown): number | bigint;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `splice_sites(arg1)`
-   * @category runtime
+   * Returns every GT/GC donor and AG acceptor dinucleotide on both strands as {pos, end, strand, site_type, dinucleotide, is_canonical}, positions 0-based half-open on the forward strand.
+   * BioLang: `splice_sites(seq) → List[Record]`
+   * @category bio
    */
-  "spliceSites"(arg1: unknown): BioJsValue;
+  "spliceSites"(seq: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * BioLang list builtin.
-   * BioLang: `split(str, sep) → List`
-   * @category list
+   * Returns the parts of the string between occurrences of the literal separator, keeping empty parts; an empty separator splits into characters.
+   * BioLang: `split(str, sep) → List[Str]`
+   * @category string
    * @example "a,b,c" |> split(",")  # → ["a", "b", "c"]
    */
   "split"(str: unknown, sep: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * BioLang math builtin.
-   * BioLang: `sqrt(n) → Float`
+   * Returns the square root of x (NaN for negative x).
+   * BioLang: `sqrt(x) → Float`
    * @category math
    */
-  "sqrt"(n: unknown): number;
+  "sqrt"(x: unknown): number;
   /**
-   * BioLang string builtin.
+   * Returns true if the string begins with the given prefix.
    * BioLang: `starts_with(str, prefix) → Bool`
    * @category string
    */
@@ -5252,7 +5256,7 @@ export interface BioLangSessionBuiltinMethods {
    * @category stats
    * @example stats_cox_diagnostics(time, event, predictors, {ties: "efron"})  # or ties: "breslow"
    */
-  "statsCoxDiagnostics"(time: unknown, event: unknown, predictors: unknown, arg4?: unknown): Record<string, BioJsValue> | BioValueHandle;
+  "statsCoxDiagnostics"(time: unknown, event: unknown, predictors: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * The questions that narrow a method, with `automatic_choice` false.
    * BioLang: `stats_decision_map(options?) → Record{paths,automatic_choice}`
@@ -5519,96 +5523,96 @@ export interface BioLangSessionBuiltinMethods {
    */
   "str"(value: unknown): string;
   /**
-   * BioLang string builtin.
-   * BioLang: `str_len(str) → Int (char count)`
+   * Returns the number of characters (Unicode scalar values, not bytes) in a string.
+   * BioLang: `str_len(str) → Int`
    * @category string
    */
   "strLen"(str: unknown): number | bigint;
   /**
-   * BioLang string builtin.
+   * Returns the string repeated n times.
    * BioLang: `str_repeat(str, n) → Str`
    * @category string
    */
   "strRepeat"(str: unknown, n: unknown): string;
   /**
-   * BioLang string builtin.
+   * Returns the string with every occurrence of from replaced by to.
    * BioLang: `str_replace(str, from, to) → Str`
    * @category string
    */
   "strReplace"(str: unknown, from: unknown, to: unknown): string;
   /**
-   * BioLang stream builtin.
-   * BioLang: `stream_batch(stream, n, fn) → List (process in batches)`
+   * Returns the results of calling fn on each successive batch of up to n items from a stream or list, consuming the stream.
+   * BioLang: `stream_batch(stream, n, fn) → List`
    * @category stream
    */
   "streamBatch"(stream: unknown, n: unknown, fn: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * BioLang stream builtin.
-   * BioLang: `stream_chunks(stream, n) → Stream of List (chunks of n)`
+   * Returns a lazy stream of lists of n consecutive items from a stream or list; the last list may be shorter.
+   * BioLang: `stream_chunks(stream, n) → Stream`
    * @category stream
    */
   "streamChunks"(stream: unknown, n: unknown): BioJsValue;
   /**
-   * BioLang text builtin.
-   * BioLang: `stream_concat(a, b) → Stream (lazy concat)`
-   * @category text
+   * Returns a stream of the items of a followed by the items of b, where each is a Stream or List; stream inputs are read in full first.
+   * BioLang: `stream_concat(a, b) → Stream`
+   * @category stream
    */
   "streamConcat"(a: unknown, b: unknown): BioJsValue;
   /**
-   * BioLang stream builtin.
-   * BioLang: `stream_skip(stream, n) → Stream (skip first n)`
+   * Returns a stream of the remaining items after discarding the first n items of a stream or list.
+   * BioLang: `stream_skip(stream, n) → Stream`
    * @category stream
    */
   "streamSkip"(stream: unknown, n: unknown): BioJsValue;
   /**
-   * BioLang stream builtin.
-   * BioLang: `stream_take(stream, n) → List (first n items)`
+   * Returns a list of the first n items of a stream or list (fewer if it ends), consuming them from the stream.
+   * BioLang: `stream_take(stream, n) → List`
    * @category stream
    */
   "streamTake"(stream: unknown, n: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `strip_chr(arg1)`
-   * @category runtime
+   * Returns a chromosome name without a leading chr (chr1 gives 1); an Interval gets its chrom stripped, and a table its chrom, chr or seqid column.
+   * BioLang: `strip_chr(name) → Str|Interval|Table`
+   * @category coord
    */
-  "stripChr"(arg1: unknown): BioJsValue;
+  "stripChr"(name: unknown): BioJsValue;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `subgraph(arg1, arg2)`
-   * @category runtime
+   * Returns the subgraph induced by the listed node ids: those nodes and the edges between them.
+   * BioLang: `subgraph(graph, node_ids) → Record{_graph, nodes, edges, directed}`
+   * @category data
    */
-  "subgraph"(arg1: unknown, arg2: unknown): BioJsValue;
+  "subgraph"(graph: unknown, node_ids: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `subseq(arg1, arg2, arg3?)`
-   * @category runtime
+   * Returns the slice of a sequence from start to end, 0-based and half-open (end defaults to the length), keeping its type; out-of-range bounds are an error.
+   * BioLang: `subseq(seq, start, end?) → DNA|RNA|Protein`
+   * @category bio
    */
-  "subseq"(arg1: unknown, arg2: unknown, arg3?: unknown): BioJsValue;
+  "subseq"(seq: unknown, start: unknown, end?: unknown): BioSequenceValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 3 argument(s).
-   * BioLang: `substitution_score(arg1, arg2, arg3)`
-   * @category runtime
+   * Returns the score for residues a and b (case-insensitive) from a substitution matrix made by score_matrix, such as score_matrix("blosum62").
+   * BioLang: `substitution_score(matrix, a, b) → Float`
+   * @category bio
    */
-  "substitutionScore"(arg1: unknown, arg2: unknown, arg3: unknown): BioJsValue;
+  "substitutionScore"(matrix: unknown, a: unknown, b: unknown): number;
   /**
-   * BioLang string builtin.
+   * Returns len characters of the string from 0-based start (to the end when len is omitted); out-of-range parts are clamped.
    * BioLang: `substr(str, start, len?) → Str`
    * @category string
    */
   "substr"(str: unknown, start: unknown, len?: unknown): string;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `suffix_array(arg1)`
-   * @category runtime
+   * Returns the 0-based start positions of all suffixes of a string or sequence in lexicographic order; no end sentinel is added.
+   * BioLang: `suffix_array(text) → List[Int]`
+   * @category string
    */
-  "suffixArray"(arg1: unknown): BioJsValue;
+  "suffixArray"(text: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * BioLang stats builtin.
-   * BioLang: `sum(list) → Float`
+   * Returns the sum of a numeric list: an Int when every value is an Int (0 for an empty list), otherwise a Float.
+   * BioLang: `sum(values) → Int|Float`
    * @category stats
-   * @example [1, 2, 3] |> sum()  # → 6
+   * @example [1, 2, 3] |> sum()  # → 6 (Int); [1, 2.5] |> sum()  # → 3.5
    */
-  "sum"(list: unknown): number;
+  "sum"(values: unknown): number | bigint;
   /**
    * Reduce each group made by group_by to one row: the function gets the group's key and its rows and returns a record.
    * BioLang: `summarize(grouped, fn) → Table`
@@ -5616,12 +5620,12 @@ export interface BioLangSessionBuiltinMethods {
    */
   "summarize"(grouped: unknown, fn: unknown): BioTableValue | BioValueHandle;
   /**
-   * BioLang stats builtin.
-   * BioLang: `summary(list) → Record{count,min,median,mean,max,sd}`
+   * For a numeric list returns count, min, median, mean, max and sample SD; for a table returns one row per column with column, type, non-nil count, min, max and mean.
+   * BioLang: `summary(list_or_table) → Record{count, min, median, mean, max, sd}|Table`
    * @category stats
    * @example [1,2,3,4,5] |> summary()  # → {min, q1, median, mean, q3, max}
    */
-  "summary"(list: unknown): Record<string, BioJsValue> | BioValueHandle;
+  "summary"(list_or_table: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * Weighted mean with a design-based standard error. Weights only: strata and clusters are not taken into account.
    * BioLang: `survey_mean(values, weights, conf_level?) → Record`
@@ -5635,19 +5639,19 @@ export interface BioLangSessionBuiltinMethods {
    */
   "surveyProp"(indicators: unknown, weights: unknown, conf_level?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `svd(arg1)`
-   * @category runtime
+   * Computes the singular value decomposition of a Matrix and returns u, the singular values d (largest first) and vt.
+   * BioLang: `svd(matrix) → Record{u, d, vt}`
+   * @category matrix
    */
-  "svd"(arg1: unknown): BioJsValue;
+  "svd"(matrix: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 3 argument(s).
-   * BioLang: `swap(arg1, arg2, arg3)`
-   * @category runtime
+   * Returns a copy of the list with the items at 0-based positions i and j exchanged; an out-of-range index is an error.
+   * BioLang: `swap(list, i, j) → List`
+   * @category list
    */
-  "swap"(arg1: unknown, arg2: unknown, arg3: unknown): BioJsValue;
+  "swap"(list: unknown, i: unknown, j: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * BioLang list builtin.
+   * Returns a Set of the elements in exactly one of the two Sets.
    * BioLang: `symmetric_difference(set1, set2) → Set`
    * @category list
    */
@@ -5660,35 +5664,35 @@ export interface BioLangSessionBuiltinMethods {
    */
   "table"(records: unknown): BioTableValue | BioValueHandle;
   /**
-   * BioLang table builtin.
-   * BioLang: `table_cast(table, col, type) → Table (coerce column)`
+   * Returns the table with column col converted to type Int, Float or Str; values that cannot be converted become nil, and an unknown type leaves the column unchanged.
+   * BioLang: `table_cast(table, col, type) → Table`
    * @category table
    */
   "tableCast"(table: unknown, col: unknown, type: unknown): BioTableValue | BioValueHandle;
   /**
-   * BioLang table builtin.
-   * BioLang: `table_col_types(table) → Record{col → type_str}`
+   * Returns a record mapping each column name to the type of its first non-nil value: Int, Float, Str, Bool, Mixed for other types, or Nil if all values are nil.
+   * BioLang: `table_col_types(table) → Record`
    * @category table
    */
   "tableColTypes"(table: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * BioLang table builtin.
+   * Returns the table's column names, the type name of each column's first non-nil value, and its row and column counts.
    * BioLang: `table_schema(table) → Record{columns, types, nrow, ncol}`
    * @category table
    */
   "tableSchema"(table: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * BioLang table builtin.
+   * Returns {table, schema} for table_validate: the table unchanged and a schema giving col the type name and every other column Any.
    * BioLang: `table_set_col_type(table, col, type) → Record{table, schema}`
    * @category table
    */
   "tableSetColType"(table: unknown, col: unknown, type: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * BioLang table builtin.
-   * BioLang: `table_validate(schema_record) → Record{valid, errors}`
+   * Returns {valid, errors} for a {table, schema} record: an error message for each non-nil cell whose type name differs from its column's schema type (Any is skipped).
+   * BioLang: `table_validate(typed) → Record{valid, errors}`
    * @category table
    */
-  "tableValidate"(schema_record: unknown): Record<string, BioJsValue> | BioValueHandle;
+  "tableValidate"(typed: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * Baseline characteristics by group: mean (SD) for numeric columns, n (%) for categories, with a test p-value per variable.
    * BioLang: `table1(table, group_col, vars?) → Table`
@@ -5696,37 +5700,37 @@ export interface BioLangSessionBuiltinMethods {
    */
   "table1"(table: unknown, group_col: unknown, vars?: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `tad_boundaries(arg1, arg2)`
-   * @category runtime
+   * Returns the 0-based indices of local minima in an insulation-score list whose combined drop from both neighbours is at least 2 x min_delta; nil scores are never minima.
+   * BioLang: `tad_boundaries(scores, min_delta) → List[Int]`
+   * @category bio
    */
-  "tadBoundaries"(arg1: unknown, arg2: unknown): BioJsValue;
+  "tadBoundaries"(scores: unknown, min_delta: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * BioLang list builtin.
-   * BioLang: `tail(list, n?) → List`
+   * Returns the last n elements of a list or rows of a table (default 5).
+   * BioLang: `tail(list_or_table, n?) → List|Table`
    * @category list
    */
-  "tail"(list: unknown, n?: unknown): BioJsValue[] | BioValueHandle;
+  "tail"(list_or_table: unknown, n?: unknown): BioJsValue[] | BioValueHandle | BioTableValue;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `tajima_d(arg1, arg2)`
-   * @category runtime
+   * Returns Tajima's D from a list of per-site pairwise difference counts (non-zero sites are segregating) and the number of sampled sequences; 0.0 when there are no segregating sites.
+   * BioLang: `tajima_d(pairwise_diffs, n_sequences) → Float`
+   * @category bio
    */
-  "tajimaD"(arg1: unknown, arg2: unknown): BioJsValue;
+  "tajimaD"(pairwise_diffs: unknown, n_sequences: unknown): number;
   /**
-   * BioLang table builtin.
-   * BioLang: `take(stream|list, n) → List`
-   * @category table
+   * Returns the first n elements of a list or rows of a table, or the next n items of a stream as a list (consuming them).
+   * BioLang: `take(collection, n) → List|Table`
+   * @category list
    */
-  "take"(arg1: unknown, n: unknown): BioJsValue[] | BioValueHandle;
+  "take"(collection: unknown, n: unknown): BioJsValue[] | BioValueHandle | BioTableValue;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `take_while(arg1, arg2)`
-   * @category runtime
+   * Returns the leading elements of the list for which the predicate is true, stopping at the first false.
+   * BioLang: `take_while(list, predicate) → List`
+   * @category hof
    */
-  "takeWhile"(arg1: unknown, arg2: unknown): BioJsValue;
+  "takeWhile"(list: unknown, predicate: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * BioLang math builtin.
+   * Returns the tangent of an angle given in radians.
    * BioLang: `tan(radians) → Float`
    * @category math
    */
@@ -5738,68 +5742,68 @@ export interface BioLangSessionBuiltinMethods {
    */
   "tap"(value: unknown, fn: unknown): BioJsValue;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `taxonomic_collapse(arg1, arg2)`
-   * @category runtime
+   * Sums sample columns by taxon at level (phylum, class, order, family, genus, species or p/c/o/f/g/s) parsed from a semicolon-separated taxonomy column (p__ style prefixes); returns taxon plus samples, missing as Unclassified.
+   * BioLang: `taxonomic_collapse(table, level) → Table`
+   * @category bio
    */
-  "taxonomicCollapse"(arg1: unknown, arg2: unknown): BioJsValue;
+  "taxonomicCollapse"(table: unknown, level: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `tile_genome(arg1, arg2, arg3?)`
-   * @category runtime
+   * Tiles each chromosome with windows of tile_size stepped by tile_size - overlap and returns a Table {chrom, start, end, bin_id}, 0-based half-open, tiles clipped at the chromosome end.
+   * BioLang: `tile_genome(chrom_sizes, tile_size, overlap=0) → Table`
+   * @category coord
    */
-  "tileGenome"(arg1: unknown, arg2: unknown, arg3?: unknown): BioJsValue;
+  "tileGenome"(chrom_sizes: unknown, tile_size: unknown, overlap?: unknown): BioTableValue | BioValueHandle;
   /**
-   * BioLang hof builtin.
-   * BioLang: `time_it(fn) → fn (prints elapsed time)`
+   * Returns the function unchanged; it does not yet time or print anything, directly or as the @time_it decorator.
+   * BioLang: `time_it(fn) → Function`
    * @category hof
    */
   "timeIt"(fn: unknown): BioJsValue;
   /**
-   * BioLang datetime builtin.
-   * BioLang: `timestamp() → Int (Unix epoch seconds)`
+   * Returns the current Unix time in whole seconds since 1970-01-01 UTC.
+   * BioLang: `timestamp() → Int`
    * @category datetime
    */
   "timestamp"(): number | bigint;
   /**
-   * BioLang datetime builtin.
-   * BioLang: `timestamp_ms() → Int (Unix epoch ms)`
+   * Returns the current Unix time in milliseconds since 1970-01-01 UTC.
+   * BioLang: `timestamp_ms() → Int`
    * @category datetime
    */
   "timestampMs"(): number | bigint;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `titv_ratio(arg1)`
-   * @category runtime
+   * Returns the transition/transversion ratio of the single-base substitutions in a vcf_parse table (multi-allelic ALTs counted per allele, indels skipped); inf with no transversions.
+   * BioLang: `titv_ratio(variants) → Float`
+   * @category bio
    */
-  "titvRatio"(arg1: unknown): BioJsValue;
+  "titvRatio"(variants: unknown): number;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `tm(arg1)`
-   * @category runtime
+   * Returns a melting temperature in Celsius: 2(A+T) + 4(G+C) below 14 bases, otherwise 81.5 + 16.6 log10(0.05) + 41 GC/N - 600/N.
+   * BioLang: `tm(seq) → Float`
+   * @category bio
    */
-  "tm"(arg1: unknown): BioJsValue;
+  "tm"(seq: unknown): number;
   /**
-   * BioLang sparse builtin.
+   * Converts a SparseMatrix to a dense Matrix, keeping row and column names.
    * BioLang: `to_dense(sparse) → Matrix`
    * @category sparse
    */
   "toDense"(sparse: unknown): BioMatrixValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `to_html(arg1)`
-   * @category runtime
+   * Renders any value as a standalone styled HTML document (tables up to 100 rows and 30 columns, records as key-value tables, lists as bullets) and returns it.
+   * BioLang: `to_html(value) → Str`
+   * @category text
    */
-  "toHtml"(arg1: unknown): BioJsValue;
+  "toHtml"(value: unknown): string;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `to_markdown(arg1)`
-   * @category runtime
+   * Renders any value as Markdown: a Table as a pipe table, a Record as bold key lines, a List as bullets, sequences in backticks, a Matrix up to 50 rows and 20 columns.
+   * BioLang: `to_markdown(value) → Str`
+   * @category text
    */
-  "toMarkdown"(arg1: unknown): BioJsValue;
+  "toMarkdown"(value: unknown): string;
   /**
-   * BioLang bio builtin.
-   * BioLang: `to_newick(tree) → Str (Newick text of a neighbor_joining tree)`
+   * Returns the Newick text of a neighbor_joining tree, with branch lengths and unnamed inner nodes, ending in a semicolon.
+   * BioLang: `to_newick(tree) → Str`
    * @category bio
    */
   "toNewick"(tree: unknown): string;
@@ -5810,17 +5814,17 @@ export interface BioLangSessionBuiltinMethods {
    */
   "toRecords"(table: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * BioLang sparse builtin.
+   * Converts a dense Matrix to a CSR SparseMatrix, keeping row and column names.
    * BioLang: `to_sparse(matrix) → SparseMatrix`
    * @category sparse
    */
   "toSparse"(matrix: unknown): BioMatrixValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `to_stream(arg1)`
-   * @category runtime
+   * Returns a stream over a list's elements or a table's rows as records; a stream is returned as is.
+   * BioLang: `to_stream(collection) → Stream`
+   * @category stream
    */
-  "toStream"(arg1: unknown): BioJsValue;
+  "toStream"(collection: unknown): BioJsValue;
   /**
    * Alias of `str`. The text form of any value, as println shows it.
    * BioLang: `to_string(value) → Str`
@@ -5834,17 +5838,17 @@ export interface BioLangSessionBuiltinMethods {
    */
   "toTable"(records: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `top_loci(arg1, arg2?)`
-   * @category runtime
+   * Returns the rows whose pval is at or below p_threshold (default 5e-8), sorted by pval ascending.
+   * BioLang: `top_loci(sumstats, p_threshold=5e-8) → Table`
+   * @category bio
    */
-  "topLoci"(arg1: unknown, arg2?: unknown): BioJsValue;
+  "topLoci"(sumstats: unknown, p_threshold?: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `topological_sort(arg1)`
-   * @category runtime
+   * Returns node ids in topological order (Kahn's algorithm, ties broken alphabetically), treating edges as directed; returns an empty list when the graph has a cycle.
+   * BioLang: `topological_sort(graph) → List[Str]`
+   * @category data
    */
-  "topologicalSort"(arg1: unknown): BioJsValue;
+  "topologicalSort"(graph: unknown): string[] | BioValueHandle;
   /**
    * Transcripts per million from read counts and gene lengths in bases.
    * BioLang: `tpm(counts, lengths) → List`
@@ -5852,17 +5856,17 @@ export interface BioLangSessionBuiltinMethods {
    */
   "tpm"(counts: unknown, lengths: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `tpm_matrix(arg1, arg2)`
-   * @category runtime
+   * Converts a genes-by-samples count table to TPM using one gene length in bases per row (lengths below 1 count as 1); every column is treated as a sample.
+   * BioLang: `tpm_matrix(counts, lengths) → Table`
+   * @category bio
    */
-  "tpmMatrix"(arg1: unknown, arg2: unknown): BioJsValue;
+  "tpmMatrix"(counts: unknown, lengths: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `trace(arg1)`
-   * @category runtime
+   * Returns the trace (sum of the diagonal) of a square Matrix.
+   * BioLang: `trace(matrix) → Float`
+   * @category matrix
    */
-  "trace"(arg1: unknown): BioJsValue;
+  "trace"(matrix: unknown): number;
   /**
    * Transcribe DNA to RNA (T becomes U).
    * BioLang: `transcribe(dna) → RNA`
@@ -5876,85 +5880,86 @@ export interface BioLangSessionBuiltinMethods {
    * @category bio
    * @example dna"ATGCCC" |> translate()  # → Protein(MP)
    */
-  "translate"(arg1: unknown): BioSequenceValue | BioValueHandle;
+  "translate"(rna_or_dna: unknown): BioSequenceValue | BioValueHandle;
   /**
-   * BioLang matrix builtin.
+   * Returns the transpose of a Matrix.
    * BioLang: `transpose(matrix) → Matrix`
    * @category matrix
    */
   "transpose"(matrix: unknown): BioMatrixValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `tree_leaves(arg1)`
-   * @category runtime
+   * Returns the labels of the tips (nodes with no children) of a tree table from nw_parse, in table order.
+   * BioLang: `tree_leaves(tree) → List[Str]`
+   * @category bio
    */
-  "treeLeaves"(arg1: unknown): BioJsValue;
+  "treeLeaves"(tree: unknown): string[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `tree_mrca(arg1, arg2)`
-   * @category runtime
+   * Returns the ape/ggtree node number of the most recent common ancestor of two or more tip labels in a tree table from nw_parse (tips are 1..N, internal nodes N+1.. in preorder).
+   * BioLang: `tree_mrca(tree, tips) → Int`
+   * @category bio
    */
-  "treeMrca"(arg1: unknown, arg2: unknown): BioJsValue;
+  "treeMrca"(tree: unknown, tips: unknown): number | bigint;
   /**
-   * BioLang string builtin.
+   * Returns the string with leading and trailing whitespace removed.
    * BioLang: `trim(str) → Str`
    * @category string
    */
   "trim"(str: unknown): string;
   /**
-   * BioLang string builtin.
+   * Returns the string with leading whitespace removed.
    * BioLang: `trim_left(str) → Str`
    * @category string
    */
   "trimLeft"(str: unknown): string;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `trim_quality(arg1, arg2, arg3?)`
-   * @category runtime
+   * With a quality string or Quality and a Phred threshold, returns it cut where a 5-base window mean falls below it from the 3' end; with fastq_path, output_path, threshold, trims trailing low bases and returns {total_reads, passed_reads, bases_trimmed, output}.
+   * BioLang: `trim_quality(input, output_or_threshold, threshold?) → Str|Record`
+   * @category bio
    */
-  "trimQuality"(arg1: unknown, arg2: unknown): BioJsValue;
+  "trimQuality"(input: unknown, output_or_threshold: unknown): string | Record<string, BioJsValue> | BioValueHandle;
   /**
-   * BioLang string builtin.
+   * Returns the string with trailing whitespace removed.
    * BioLang: `trim_right(str) → Str`
    * @category string
    */
   "trimRight"(str: unknown): string;
   /**
    * trimmed_mean(x, trim): mean after dropping the fraction trim (0 to 0.5) from each end.
-   * BioLang: `trimmed_mean(x, trim)`
+   * BioLang: `trimmed_mean(x, trim) → Float`
    * @category stats
    */
-  "trimmedMean"(x: unknown, trim: unknown): BioJsValue;
+  "trimmedMean"(x: unknown, trim: unknown): number;
   /**
-   * BioLang core builtin.
-   * BioLang: `try_call(fn) → {ok, value, error}`
+   * Calls a zero-argument function and returns {ok, value, error}: ok true with its result, or ok false with the error message as a string, instead of raising.
+   * BioLang: `try_call(fn) → Record{ok, value, error}`
    * @category core
    */
-  "tryCall"(fn: unknown): BioJsValue;
+  "tryCall"(fn: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * BioLang bio builtin.
-   * BioLang: `tsne(matrix, n_components, opts?) → Matrix (embeddings)`
+   * Embeds the rows of a Matrix or list of lists with t-SNE (defaults perplexity 30, 1000 iterations, learning rate 200) and returns an n_rows x n_components Matrix.
+   * BioLang: `tsne(data, n_components, {perplexity, n_iter, learning_rate}?) → Matrix`
    * @category bio
    */
-  "tsne"(matrix: unknown, n_components: unknown, opts?: unknown): BioMatrixValue | BioValueHandle;
+  "tsne"(data: unknown, n_components: unknown, options?: unknown): BioMatrixValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `tss_enrichment(arg1, arg2)`
-   * @category runtime
+   * Returns the mean of a TSS-centred signal profile near the centre (up to 100 positions each side) over the mean of up to 200 positions at each end; the profile needs at least 2 x flank + 1 values.
+   * BioLang: `tss_enrichment(signal, flank) → Float`
+   * @category bio
    */
-  "tssEnrichment"(arg1: unknown, arg2: unknown): BioJsValue;
+  "tssEnrichment"(signal: unknown, flank: unknown): number;
   /**
-   * Registered BioLang builtin accepting 3 argument(s).
-   * BioLang: `tss_enrichment_score(arg1, arg2, arg3)`
-   * @category runtime
+   * Returns the number of nucleosome-free fragments (<150 bp) within 100 bp of a TSS divided by the number in a 100 bp background window starting at -flank (flank at least 100), floored at 1.
+   * BioLang: `tss_enrichment_score(lengths, distances, flank) → Float`
+   * @category bio
    */
-  "tssEnrichmentScore"(arg1: unknown, arg2: unknown, arg3: unknown): BioJsValue;
+  "tssEnrichmentScore"(lengths: unknown, distances: unknown, flank: unknown): number;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `tstv_ratio(arg1)`
-   * @category runtime
+   * Returns the transition/transversion ratio over the SNP alleles of a list of Variants (multi-allelic ALTs counted per allele); 0.0 when there are no transversions.
+   * BioLang: `tstv_ratio(variants) → Float`
+   * @category bio
+   * @example vcf("calls.vcf") |> collect() |> tstv_ratio()  # → 2.0 for A>G, T>C and C>A
    */
-  "tstvRatio"(arg1: unknown): BioJsValue;
+  "tstvRatio"(variants: unknown): number;
   /**
    * Alias of `read_tsv`. Read a tab-separated file into a table, taking column names from the first row.
    * BioLang: `tsv(path) → Table`
@@ -5963,25 +5968,25 @@ export interface BioLangSessionBuiltinMethods {
   "tsv"(path: unknown): BioTableValue | BioValueHandle;
   /**
    * Two-sample t test. Welch's test by default, as in R; pass {variance: "pooled"} for the Student test. Returns method, interval, and effect size.
-   * BioLang: `ttest(list1, list2) → Record{statistic,p_value,df,mean_diff}`
+   * BioLang: `ttest(a, b, {alternative, confidence, variance}?) → Record{statistic, p_value, df, mean_diff, confidence_interval, effect_size, method}`
    * @category stats
    * @example ttest([1,2,3], [4,5,9], {variance: "welch"})  # → method, p, CI, effect
    */
-  "ttest"(list1: unknown, list2: unknown, arg3?: unknown): Record<string, BioJsValue> | BioValueHandle;
+  "ttest"(a: unknown, b: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * BioLang stats builtin.
-   * BioLang: `ttest_one(list, mu) → Record{statistic,p_value,df}`
+   * Runs a one-sample t test of the mean against mu (`alternative`: two_sided, less or greater), returning t, p-value, df, the confidence interval for mean - mu and Cohen's d.
+   * BioLang: `ttest_one(values, mu, {alternative, confidence}?) → Record{statistic, p_value, df, mean, mean_diff, confidence_interval, effect_size}`
    * @category stats
    * @example ttest_one([5.1, 4.9, 5.0], 5.0)  # → Record{statistic,p_value,df}
    */
-  "ttestOne"(list: unknown, mu: unknown, arg3?: unknown): Record<string, BioJsValue> | BioValueHandle;
+  "ttestOne"(values: unknown, mu: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * BioLang stats builtin.
-   * BioLang: `ttest_paired(list1, list2) → Record{statistic,p_value,df,mean_diff}`
+   * Runs a paired t test on the differences a - b of two equal-length lists, returning t, p-value, df, the mean difference with its confidence interval and Cohen's dz.
+   * BioLang: `ttest_paired(a, b, {alternative, confidence}?) → Record{statistic, p_value, df, mean_diff, confidence_interval, effect_size}`
    * @category stats
    * @example ttest_paired([5.1, 4.9], [4.8, 4.6])  # → Record{statistic,p_value,df,mean_diff}
    */
-  "ttestPaired"(list1: unknown, list2: unknown, arg3?: unknown): Record<string, BioJsValue> | BioValueHandle;
+  "ttestPaired"(a: unknown, b: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * Tukey-Kramer all-pairs comparison using the studentized-range distribution and simultaneous family-wise confidence intervals.
    * BioLang: `tukey_hsd(groups, options?) → Record{comparisons,critical_value}`
@@ -5990,11 +5995,11 @@ export interface BioLangSessionBuiltinMethods {
    */
   "tukeyHsd"(groups: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `tumor_purity(arg1)`
-   * @category runtime
+   * Estimates tumour purity as twice the modal somatic variant allele frequency (20 bins of width 0.05, capped at 1); returns estimated_purity, dominant_peak_vaf and n_variants.
+   * BioLang: `tumor_purity(vafs) → Record{estimated_purity, dominant_peak_vaf, n_variants}`
+   * @category bio
    */
-  "tumorPurity"(arg1: unknown): BioJsValue;
+  "tumorPurity"(vafs: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * The name of a value's type as a string, such as "Int", "Str", "DNA" or "Table".
    * BioLang: `type(value) → Str`
@@ -6008,26 +6013,26 @@ export interface BioLangSessionBuiltinMethods {
    */
   "typeof"(value: unknown): string;
   /**
-   * BioLang bio builtin.
-   * BioLang: `umap(matrix, n_components, opts?) → Matrix (embeddings)`
+   * Embeds the rows of a Matrix or list of lists with UMAP (defaults 15 neighbors, 200 epochs, min_dist 0.1, seed 42, euclidean) and returns an n_rows x n_components Matrix.
+   * BioLang: `umap(data, n_components, {n_neighbors, n_epochs, min_dist, spread, seed, negative_sample_rate, metric}?) → Matrix`
    * @category bio
    */
-  "umap"(matrix: unknown, n_components: unknown, opts?: unknown): BioMatrixValue | BioValueHandle;
+  "umap"(data: unknown, n_components: unknown, options?: unknown): BioMatrixValue | BioValueHandle;
   /**
-   * BioLang plot builtin.
-   * BioLang: `umap_plot(points, opts?) → SVG/PlotSpec`
+   * Draws a 2-D embedding scatter (x/y, UMAP1/UMAP2, PC1/PC2 or tSNE1/tSNE2 from a Table or List of records), coloured by `color`/`color_col` or an auto-detected cluster/group/label/cell_type column. Returns SVG text; format "spec" returns a Record.
+   * BioLang: `umap_plot(points, {color, color_col, label_col, feature, point_size, aspect, title, theme, format}?) → Str (SVG) | Record | Nil`
    * @category plot
    */
-  "umapPlot"(points: unknown, opts?: unknown): BioJsValue;
+  "umapPlot"(points: unknown, options?: unknown): string | Record<string, BioJsValue> | BioValueHandle | null;
   /**
-   * BioLang list builtin.
+   * Returns a Set of the elements in either Set, those of set1 first.
    * BioLang: `union(set1, set2) → Set`
    * @category list
    */
   "union"(set1: unknown, set2: unknown): Set<BioJsValue> | BioValueHandle;
   /**
-   * BioLang text builtin.
-   * BioLang: `uniq_count(list) → List[{value, count}]`
+   * Counts occurrences of each distinct value in a list and returns {value, count} records sorted by count, highest first (ties keep first-seen order).
+   * BioLang: `uniq_count(list) → List[Record{value, count}]`
    * @category text
    */
   "uniqCount"(list: unknown): BioJsValue[] | BioValueHandle;
@@ -6045,41 +6050,41 @@ export interface BioLangSessionBuiltinMethods {
    */
   "unnest"(table: unknown, list_col: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `upgma(arg1, arg2)`
-   * @category runtime
+   * Builds an ultrametric UPGMA tree from a list of labels and a square distance table (rows and columns in label order) and returns it as a Newick string with branch lengths.
+   * BioLang: `upgma(labels, distances) → Str`
+   * @category bio
    */
-  "upgma"(arg1: unknown, arg2: unknown): BioJsValue;
+  "upgma"(labels: unknown, distances: unknown): string;
   /**
-   * BioLang string builtin.
+   * Returns the string converted to uppercase.
    * BioLang: `upper(str) → Str`
    * @category string
    */
   "upper"(str: unknown): string;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `upset(arg1, arg2?)`
-   * @category runtime
+   * Draws an UpSet plot of exclusive intersection sizes, largest first, from a Record of named Lists or Sets (at least 2). Returns SVG text.
+   * BioLang: `upset(sets, {title, width, height, format}?) → Str (SVG) | Nil`
+   * @category plot
    */
-  "upset"(arg1: unknown, arg2?: unknown): BioJsValue;
+  "upset"(sets: unknown, options?: unknown): string | null;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `upset_plot(arg1, arg2?)`
-   * @category runtime
+   * Draws an UpSet plot with set-size bars and exclusive intersection sizes, largest first, from a Record of named Lists; `min_size` (default 1) hides smaller intersections. Returns SVG text.
+   * BioLang: `upset_plot(sets, {title, min_size, width, height, format}?) → Str (SVG) | Nil`
+   * @category plot
    */
-  "upsetPlot"(arg1: unknown, arg2?: unknown): BioJsValue;
+  "upsetPlot"(sets: unknown, options?: unknown): string | null;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `vaf_to_ccf(arg1, arg2, arg3?, arg4?)`
-   * @category runtime
+   * Converts a variant allele frequency to cancer cell fraction as vaf x (2(1 - purity) + purity x cn_total) / purity, clamped to 0-1 (cn_total default 2); returns 0 when purity is 0 or less.
+   * BioLang: `vaf_to_ccf(vaf, purity, cn_total?, cn_minor?) → Float`
+   * @category bio
    */
-  "vafToCcf"(arg1: unknown, arg2: unknown, arg3?: unknown, arg4?: unknown): BioJsValue;
+  "vafToCcf"(vaf: unknown, purity: unknown, cn_total?: unknown, cn_minor?: unknown): number;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `validate_seq(arg1)`
-   * @category runtime
+   * Returns true when the sequence's letters are all valid DNA or all valid RNA bases (IUPAC codes allowed); a protein is false.
+   * BioLang: `validate_seq(seq) → Bool`
+   * @category bio
    */
-  "validateSeq"(arg1: unknown): BioJsValue;
+  "validateSeq"(seq: unknown): boolean;
   /**
    * How often each value of a column occurs, most frequent first.
    * BioLang: `value_counts(table, col) → Table`
@@ -6087,30 +6092,30 @@ export interface BioLangSessionBuiltinMethods {
    */
   "valueCounts"(table: unknown, col: unknown): BioTableValue | BioValueHandle;
   /**
-   * BioLang map builtin.
-   * BioLang: `values(map|record) → List`
+   * Returns the values of a map or record as a list, ordered by their keys sorted alphabetically.
+   * BioLang: `values(map_or_record) → List`
    * @category map
    */
-  "values"(arg1: unknown): BioJsValue[] | BioValueHandle;
+  "values"(map_or_record: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * BioLang plot builtin.
-   * BioLang: `variable_feature_plot(matrix, opts?) → Str (SVG)`
+   * Draws mean expression against dispersion per gene, highlighting the selected highly variable genes and labelling the top `label` (10), from a cells x genes matrix or a Table of mean, dispersion and gene. Returns SVG text.
+   * BioLang: `variable_feature_plot(data, {n, label, genes, highlight, y, mean_col, dispersion_col, gene_col, title, width, height}?) → Str (SVG)`
    * @category plot
    */
-  "variableFeaturePlot"(matrix: unknown, opts?: unknown): string;
+  "variableFeaturePlot"(data: unknown, options?: unknown): string;
   /**
-   * BioLang stats builtin.
-   * BioLang: `variance(list) → Float`
+   * Returns the sample variance (n - 1 denominator) of a numeric list of at least 2 values.
+   * BioLang: `variance(values) → Float`
    * @category stats
    * @example variance([2.0, 4.0, 4.0, 6.0])  # → 2.6667 (sample, n-1)
    */
-  "variance"(list: unknown): number;
+  "variance"(values: unknown): number;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `variant(arg1, arg2?, arg3?, arg4?)`
-   * @category runtime
+   * Returns a Variant from chrom, pos, ref and alt (alleles optional, IUPAC letters, . or *) or from a record with chrom, pos, id, ref, alt, quality, filter, info and genotype fields.
+   * BioLang: `variant(chrom_or_record, pos?, ref?, alt?) → Variant`
+   * @category bio
    */
-  "variant"(arg1: unknown, arg2?: unknown, arg3?: unknown, arg4?: unknown): BioJsValue;
+  "variant"(chrom_or_record: unknown, pos?: unknown, ref?: unknown, alt?: unknown): BioJsValue;
   /**
    * Counts of SNPs and indels per group, by chromosome unless another field is named.
    * BioLang: `variant_summary(variants, group_field?) → Table`
@@ -6118,108 +6123,109 @@ export interface BioLangSessionBuiltinMethods {
    */
   "variantSummary"(variants: unknown, group_field?: unknown): BioTableValue | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `variant_type(arg1)`
-   * @category runtime
-   */
-  "variantType"(arg1: unknown): BioJsValue;
-  /**
-   * BioLang bio builtin.
-   * BioLang: `vcf_filter(path, expr) → Table (e.g. "QUAL > 30 && DP > 10")`
+   * Returns the class of a Variant from its ref and first alt allele: Snp, Indel, Mnp or Other.
+   * BioLang: `variant_type(variant) → Str`
    * @category bio
    */
-  "vcfFilter"(path: unknown, expr?: unknown, arg3?: unknown): BioTableValue | BioValueHandle;
+  "variantType"(variant: unknown): string;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `vcf_parse(arg1)`
-   * @category runtime
+   * Returns the rows of a variant table with qual at least min_qual and, when require_pass is true, FILTER exactly PASS; with only the table it is returned unchanged. Needs qual and filter columns.
+   * BioLang: `vcf_filter(table, min_qual?, require_pass?) → Table`
+   * @category bio
+   * @example read_vcf("calls.vcf") |> table() |> vcf_filter(30.0, true)  # rows with QUAL >= 30 and FILTER PASS
    */
-  "vcfParse"(arg1: unknown): BioJsValue;
+  "vcfFilter"(table: unknown, min_qual?: unknown, require_pass?: unknown): BioTableValue | BioValueHandle;
   /**
-   * BioLang singlecell builtin.
-   * BioLang: `velocity_estimate(spliced, unspliced) → matrix`
+   * Parses VCF text (not a path) into a table with columns chrom, pos, id, ref_, alt, qual, filter, info; header lines are skipped and a missing QUAL becomes 0.0.
+   * BioLang: `vcf_parse(vcf_text) → Table`
+   * @category bio
+   */
+  "vcfParse"(vcf_text: unknown): BioTableValue | BioValueHandle;
+  /**
+   * Estimates RNA velocity from genes x cells spliced and unspliced matrices with a per-gene steady-state ratio: unspliced x (mean spliced / mean unspliced) - spliced; returns a genes x cells list of rows.
+   * BioLang: `velocity_estimate(spliced, unspliced) → List`
    * @category singlecell
    */
-  "velocityEstimate"(spliced: unknown, unspliced: unknown): BioMatrixValue | BioValueHandle;
+  "velocityEstimate"(spliced: unknown, unspliced: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `venn(arg1, arg2?)`
-   * @category runtime
-   */
-  "venn"(arg1: unknown, arg2?: unknown): BioJsValue;
-  /**
-   * BioLang plot builtin.
-   * BioLang: `violin(data, opts?) → SVG/PlotSpec; format: "spec" freezes KDE geometry`
+   * Draws a Venn diagram of 2 to 4 named sets given as a Record of Lists or Sets, with region counts. Returns SVG text.
+   * BioLang: `venn(sets, {title, width, height, format}?) → Str (SVG) | Nil`
    * @category plot
    */
-  "violin"(data: unknown, opts?: unknown): BioJsValue;
+  "venn"(sets: unknown, options?: unknown): string | null;
   /**
-   * BioLang plot builtin.
-   * BioLang: `violin_data(list, opts?) -> Gaussian KDE/violin geometry Record`
+   * Draws Gaussian KDE violins for a List of numbers or each numeric column of a Table (wide form). Returns SVG text; format "spec" returns a Record with the frozen KDE geometry.
+   * BioLang: `violin(data, {ylab, width, height, format}?) → Str (SVG) | Record | Nil`
    * @category plot
    */
-  "violinData"(list: unknown, opts?: unknown): BioJsValue;
+  "violin"(data: unknown, options?: unknown): string | Record<string, BioJsValue> | BioValueHandle | null;
   /**
-   * BioLang plot builtin.
-   * BioLang: `violin_plot(data, opts?) → SVG/PlotSpec; format: "spec" freezes KDE geometry`
+   * Computes a Gaussian KDE for a List of numbers (bw.nrd0 bandwidth times `adjust`) and returns violin geometry: a data Table of x, density and scaled density at `points` grid points.
+   * BioLang: `violin_data(values, {bandwidth, adjust, points}?) → Record{schema, kind, kernel, bandwidth, bandwidth_method, n, data}`
    * @category plot
    */
-  "violinPlot"(data: unknown, opts?: unknown): BioJsValue;
+  "violinData"(values: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `viterbi(arg1, arg2)`
-   * @category runtime
-   */
-  "viterbi"(arg1: unknown, arg2: unknown): BioJsValue;
-  /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `vj_usage(arg1, arg2?)`
-   * @category runtime
-   */
-  "vjUsage"(arg1: unknown, arg2?: unknown): BioJsValue;
-  /**
-   * BioLang plot builtin.
-   * BioLang: `volcano(table, opts?) → SVG/PlotSpec`
+   * Draws one Gaussian KDE violin per group from long-form data (a Table or List of records with value and group columns, or a List of numbers), trimmed to each group's range. Returns SVG text; format "spec" returns a Record.
+   * BioLang: `violin_plot(data, {value, group, title, theme, legend, width, height, format}?) → Str (SVG) | Record`
    * @category plot
    */
-  "volcano"(table: unknown, opts?: unknown): BioJsValue;
+  "violinPlot"(data: unknown, options?: unknown): string | Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `volcano_data(arg1, arg2?, arg3?)`
-   * @category runtime
+   * Returns the most likely hidden state path for observations (string or list of symbols) as a list of state names; the model is a record with states, symbols, transition, emission and optional initial.
+   * BioLang: `viterbi(observations, model) → List[Str]`
+   * @category bio
    */
-  "volcanoData"(arg1: unknown, arg2?: unknown, arg3?: unknown): BioJsValue;
+  "viterbi"(observations: unknown, model: unknown): string[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 1 argument(s).
-   * BioLang: `volcano_plot(arg1, arg2?)`
-   * @category runtime
+   * Returns gene usage for one segment column (v, d, j or c; default v) as gene, count and fraction, sorted by count descending.
+   * BioLang: `vj_usage(repertoire, segment="v") → Table`
+   * @category bio
    */
-  "volcanoPlot"(arg1: unknown, arg2?: unknown): BioJsValue;
+  "vjUsage"(repertoire: unknown, segment?: unknown): BioTableValue | BioValueHandle;
   /**
-   * BioLang text builtin.
-   * BioLang: `wc(input) → {lines, words, chars, bytes}`
+   * Draws a volcano plot of log2 fold change (`fc`, default log2fc) against -log10 p (`p`, default pvalue) from a Table with dashed `fc_threshold` (1) and `p_threshold` (0.05) lines. Returns SVG text; format "spec" returns a Record.
+   * BioLang: `volcano(table, {fc, p, fc_threshold, p_threshold, title, width, height, format}?) → Str (SVG) | Record`
+   * @category plot
+   */
+  "volcano"(table: unknown, options?: unknown): string | Record<string, BioJsValue> | BioValueHandle;
+  /**
+   * Returns a protein_ttest table with an added regulation column: up when p_value < p_threshold and log2fc > fc_threshold, down when log2fc < -fc_threshold, otherwise ns.
+   * BioLang: `volcano_data(ttest, fc_threshold=1.0, p_threshold=0.05) → Table`
+   * @category bio
+   */
+  "volcanoData"(ttest: unknown, fc_threshold?: unknown, p_threshold?: unknown): BioTableValue | BioValueHandle;
+  /**
+   * Draws a volcano plot of log2 fold change (log2fc or log2FoldChange) against -log10 p (pvalue or padj) from a Table or List of records, colouring up/down hits past `fc_cutoff` (1) and `p_cutoff` (0.05) and labelling the top 10 genes. Returns SVG text.
+   * BioLang: `volcano_plot(data, {fc_cutoff, p_cutoff, title, width, height, format}?) → Str (SVG) | Nil`
+   * @category plot
+   */
+  "volcanoPlot"(data: unknown, options?: unknown): string | null;
+  /**
+   * Returns line, word, character and byte counts for a string, or for the file when the string is an existing file path.
+   * BioLang: `wc(input) → Record{lines, words, chars, bytes}`
    * @category text
    */
-  "wc"(input: unknown): BioJsValue;
+  "wc"(input: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * BioLang datetime builtin.
-   * BioLang: `weekday(date_str) → Str`
+   * Returns the English weekday name (Monday ... Sunday) of an ISO 8601 / RFC 3339 date or YYYY-MM-DD string.
+   * BioLang: `weekday(date) → Str`
    * @category datetime
    */
-  "weekday"(date_str: unknown): string;
+  "weekday"(date: unknown): string;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `where(arg1, arg2)`
-   * @category runtime
+   * Cannot be called: where is a reserved word, so where(...) is a parse error; use filter instead.
+   * BioLang: `where(collection, predicate) → Value`
+   * @category hof
    */
-  "where"(arg1: unknown, arg2: unknown): BioJsValue;
+  "where"(collection: unknown, predicate: unknown): BioJsValue;
   /**
-   * Independent-group Mann-Whitney rank-sum test. Default: normal approximation without continuity correction; options select method: "exact" or continuity: true.
-   * BioLang: `wilcoxon(list1, list2) → Record{u_statistic,p_value,effect_size}`
+   * Runs a Mann-Whitney rank-sum test of two groups: exact when both have under 50 values and no ties, else normal approximation with continuity correction; `method` overrides. Returns U and rank-biserial r.
+   * BioLang: `wilcoxon(a, b, {alternative, method, continuity}?) → Record{u_statistic, p_value, effect_size, rank_biserial, method}`
    * @category stats
    * @example wilcoxon([1.0,2.0,3.0], [4.0,5.0,6.0])  # → Record{u_statistic,p_value,effect_size}
    */
-  "wilcoxon"(list1: unknown, list2: unknown, arg3?: unknown): Record<string, BioJsValue> | BioValueHandle;
+  "wilcoxon"(a: unknown, b: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * Paired Wilcoxon signed-rank test on a-b differences. Default: tie-corrected normal approximation; options select method: "exact" or continuity: true.
    * BioLang: `wilcoxon_paired(before, after, options?) → Record{v_statistic,p_value,effect_size}`
@@ -6228,41 +6234,41 @@ export interface BioLangSessionBuiltinMethods {
    */
   "wilcoxonPaired"(before: unknown, after: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `window(arg1, arg2)`
-   * @category runtime
+   * Returns every run of size consecutive elements of a list, table rows (as records) or sequence (as subsequences), sliding by one; empty when size exceeds the length.
+   * BioLang: `window(data, size) → List`
+   * @category list
    */
-  "window"(arg1: unknown, arg2: unknown): BioJsValue;
+  "window"(data: unknown, size: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
-   * BioLang: `windows(arg1, arg2, arg3?)`
-   * @category runtime
+   * Returns sliding windows of a sequence or string as {pos, end, seq, length}, 0-based half-open, keeping the sequence type; only whole windows are returned.
+   * BioLang: `windows(seq, size, step=1) → List[Record]`
+   * @category bio
    */
-  "windows"(arg1: unknown, arg2: unknown, arg3?: unknown): BioJsValue;
+  "windows"(seq: unknown, size: unknown, step?: unknown): BioJsValue[] | BioValueHandle;
   /**
    * winsorize(x, trim): the values with the fraction trim at each end replaced by the nearest value kept.
-   * BioLang: `winsorize(x, trim)`
+   * BioLang: `winsorize(x, trim) → List[Float]`
    * @category stats
    */
-  "winsorize"(x: unknown, trim: unknown): BioJsValue;
+  "winsorize"(x: unknown, trim: unknown): number[] | BioValueHandle;
   /**
-   * BioLang provenance builtin.
+   * Returns the value wrapped as {__value, __provenance}, where provenance is the meta record (or a string stored as operation) plus a UTC timestamp; a parent field links to an earlier wrapped value.
    * BioLang: `with_provenance(value, meta) → Record{__value, __provenance}`
    * @category provenance
    */
   "withProvenance"(value: unknown, meta: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * BioLang singlecell builtin.
+   * Builds a weighted-nearest-neighbour graph from two modalities' cells x dims matrices: each cell's modality weight is a softmax of negative mean kNN distance, and up to k neighbours are kept; returns a table with cell, neighbor and weight.
    * BioLang: `wnn_graph(matrix_a, matrix_b, k) → Table`
    * @category singlecell
    */
   "wnnGraph"(matrix_a: unknown, matrix_b: unknown, k: unknown): BioTableValue | BioValueHandle;
   /**
    * Write a table to a comma-separated file. Options: sep, header.
-   * BioLang: `write_csv(table, path, {sep, header}?)`
+   * BioLang: `write_csv(table, path, {sep, header}?) → Record{rows, cols, output}`
    * @category table
    */
-  "writeCsv"(table: unknown, path: unknown, arg3?: unknown): BioJsValue;
+  "writeCsv"(table: unknown, path: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * Write an .xlsx workbook: one Table as one sheet, or a record of Tables as one sheet each, in the order written, named by their keys. The header row is bold and stays in view when scrolling, and columns are sized to fit. options: sheet (the name for a single Table, default Sheet1). Returns the path.
    * BioLang: `write_excel(table_or_sheets, path, options?) → Str`
@@ -6271,10 +6277,10 @@ export interface BioLangSessionBuiltinMethods {
   "writeExcel"(table_or_sheets: unknown, path: unknown, options?: unknown): string;
   /**
    * Write a table to a tab-separated file.
-   * BioLang: `write_tsv(table, path)`
+   * BioLang: `write_tsv(table, path) → Record{rows, cols, output}`
    * @category table
    */
-  "writeTsv"(table: unknown, path: unknown): BioJsValue;
+  "writeTsv"(table: unknown, path: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * The names of the datasets in a SAS transport (.xpt) file.
    * BioLang: `xpt_members(path) → List[Str]`
@@ -6282,20 +6288,20 @@ export interface BioLangSessionBuiltinMethods {
    */
   "xptMembers"(path: unknown): string[] | BioValueHandle;
   /**
-   * BioLang datetime builtin.
-   * BioLang: `year(date_str) → Int`
+   * Returns the year of an ISO 8601 / RFC 3339 date or YYYY-MM-DD string.
+   * BioLang: `year(date) → Int`
    * @category datetime
    */
-  "year"(date_str: unknown): number | bigint;
+  "year"(date: unknown): number | bigint;
   /**
-   * BioLang matrix builtin.
+   * Returns an nrow x ncol Matrix of zeros.
    * BioLang: `zeros(nrow, ncol) → Matrix`
    * @category matrix
    */
   "zeros"(nrow: unknown, ncol: unknown): BioMatrixValue | BioValueHandle;
   /**
-   * BioLang list builtin.
-   * BioLang: `zip(list1, list2) → List[[a,b],...]`
+   * Returns a list of [a, b] pairs from two lists (tables become lists of row records), stopping at the shorter one.
+   * BioLang: `zip(list1, list2) → List[List]`
    * @category list
    */
   "zip"(list1: unknown, list2: unknown): BioJsValue[] | BioValueHandle;
