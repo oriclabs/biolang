@@ -24,7 +24,7 @@ public static class Check
             using var session = new Session();
             lines.Add($"BioLang {Session.EngineVersion}");
 
-            var gc = session.GcContent(Wire.Dna("ATGCGC"))?.GetValue<double>() ?? double.NaN;
+            var gc = session.GcContent(Wire.Dna("ATGCGC"));
             Expect("gc_content", Math.Abs(gc - 2.0 / 3.0) < 1e-12, gc.ToString("R"));
 
             var adjusted = session.Eval("import \"statistics\" as stat\nstat.bonferroni([0.01, 0.02])")
