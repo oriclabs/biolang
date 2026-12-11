@@ -8,11 +8,11 @@
     <RootNamespace>BioLang</RootNamespace>
     <!-- Ships BioLang.xml in the package, so editors show each builtin's help. -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <Description>The BioLang engine for .NET, through its C interface (crates/bl-ffi).</Description>
+    <Description>The BioLang bioinformatics engine for .NET: call BioLang's builtins with .NET values, and run BioLang code in sessions. The engine is a native library this package carries for Windows, Linux and macOS.</Description>
 
     <PackageId>BioLang</PackageId>
     <Version>1.9.0</Version>
-    <Authors>BioLang contributors</Authors>
+    <Authors>Raj Bandi</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://biolang.dev</PackageProjectUrl>
     <RepositoryUrl>https://github.com/oriclabs/biolang</RepositoryUrl>
