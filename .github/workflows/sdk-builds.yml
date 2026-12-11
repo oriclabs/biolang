@@ -170,16 +170,20 @@ jobs:
         with:
           targets: aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios
       - name: Static libraries
+        # No colour: the native-static-libs line is read back below, and
+        # colour codes would end up in the linker flags.
+        env:
+          CARGO_TERM_COLOR: never
         run: |
           for t in aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios; do
-            cargo rustc --release -p bl-ffi --lib --target $t --crate-type staticlib \
+            cargo rustc --color never --release -p bl-ffi --lib --target $t --crate-type staticlib \
               -- --print native-static-libs 2> "native-libs-$t.txt" || { cat "native-libs-$t.txt"; exit 1; }
             # Debug symbols out; the global bl_* symbols stay.
             strip -S "target/$t/release/libbiolang.a"
           done
           # What an app must link besides: the system libraries and
           # frameworks rustc names, and libc++ for the engine's C++ (Annoy).
-          grep -h 'native-static-libs:' native-libs-aarch64-apple-ios.txt | sed 's/.*native-static-libs: //' | tee native-static-libs.txt
+          grep -h 'native-static-libs:' native-libs-aarch64-apple-ios.txt | perl -pe 's/\e\[[0-9;]*m//g; s/.*native-static-libs: //' | tee native-static-libs.txt
           ls -la target/*-apple-ios*/release/libbiolang.a
       - name: Dynamic libraries for the Dart package
         run: |
