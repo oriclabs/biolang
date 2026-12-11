@@ -88,6 +88,9 @@ public sealed partial class Session : IDisposable
         }
     }
 
+    // Before the first native call, wherever that is.
+    static Session() => Native.FindLibrary();
+
     /// <summary>Opens a session; throws if the library speaks another interface version.</summary>
     public Session()
     {

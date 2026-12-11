@@ -24,7 +24,7 @@ public static class Check
             using var session = new Session();
             lines.Add($"BioLang {Session.EngineVersion}");
 
-            var gc = session.GcContent(Wire.Dna("ATGCGC"))?.GetValue<double>() ?? double.NaN;
+            var gc = session.GcContent(Wire.Dna("ATGCGC"));
             Expect("gc_content", Math.Abs(gc - 2.0 / 3.0) < 1e-12, gc.ToString("R"));
 
             var adjusted = session.Eval("import \"statistics\" as stat\nstat.bonferroni([0.01, 0.02])")
@@ -33,6 +33,13 @@ public static class Check
 
             var reversed = session.Call("reverse_complement", Wire.Dna("ATGCCA")).ValueOrThrow()?.ToJsonString();
             Expect("reverse_complement", reversed == "{\"$dna\":\"TGGCAT\"}", reversed ?? "null");
+
+            // A value the session keeps goes back by its handle, until it is released.
+            var variant = session.Eval("variant(\"chr1\", 100, \"A\", \"G\")").ValueOrThrow();
+            var snp = session.Call("is_snp", variant).ValueOrThrow()?.ToJsonString();
+            var released = session.Release(variant!["$handle"]!.GetValue<ulong>());
+            var gone = session.Call("is_snp", variant);
+            Expect("a value handle", snp == "true" && released.Ok && gone.ErrorKind == "ArgumentError", $"{snp} {released.Ok} {gone.ErrorKind}");
 
             // Printing comes back through a callback from native code.
             var printed = new List<string>();

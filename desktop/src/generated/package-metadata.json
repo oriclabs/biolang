@@ -875,7 +875,7 @@
           "returnType": "Float",
           "fields": [],
           "sourcePath": "packages/differential/src/mod.bl",
-          "line": 33
+          "line": 35
         },
         {
           "name": "de_moderated",
@@ -888,12 +888,21 @@
             "s2_prior"
           ],
           "sourcePath": "packages/differential/src/mod.bl",
-          "line": 25
+          "line": 27
         },
         {
           "name": "de_wald",
           "signature": "de_wald(norm_counts, group_a_cols, group_b_cols) -> List<Record>",
           "summary": "BioLang package function de_wald.",
+          "returnType": "List<Record>",
+          "fields": [],
+          "sourcePath": "packages/differential/src/mod.bl",
+          "line": 22
+        },
+        {
+          "name": "de_welch",
+          "signature": "de_welch(norm_counts, group_a_cols, group_b_cols) -> List<Record>",
+          "summary": "BioLang package function de_welch.",
           "returnType": "List<Record>",
           "fields": [],
           "sourcePath": "packages/differential/src/mod.bl",
@@ -906,7 +915,7 @@
           "returnType": "List<Record>",
           "fields": [],
           "sourcePath": "packages/differential/src/mod.bl",
-          "line": 30
+          "line": 32
         },
         {
           "name": "deseq2_norm",
@@ -923,7 +932,7 @@
           "summary": "BioLang package function digamma.",
           "fields": [],
           "sourcePath": "packages/differential/src/mod.bl",
-          "line": 26
+          "line": 28
         },
         {
           "name": "marker_genes",
@@ -932,7 +941,7 @@
           "returnType": "List<Record>",
           "fields": [],
           "sourcePath": "packages/differential/src/mod.bl",
-          "line": 34
+          "line": 36
         },
         {
           "name": "pseudo_bulk",
@@ -949,7 +958,7 @@
           "summary": "BioLang package function pseudobulk_de.",
           "fields": [],
           "sourcePath": "packages/differential/src/mod.bl",
-          "line": 46
+          "line": 48
         },
         {
           "name": "size_factors",
@@ -966,7 +975,7 @@
           "summary": "BioLang package function trigamma.",
           "fields": [],
           "sourcePath": "packages/differential/src/mod.bl",
-          "line": 27
+          "line": 29
         },
         {
           "name": "trigamma_inverse",
@@ -975,7 +984,7 @@
           "returnType": "Float",
           "fields": [],
           "sourcePath": "packages/differential/src/mod.bl",
-          "line": 28
+          "line": 30
         }
       ]
     },

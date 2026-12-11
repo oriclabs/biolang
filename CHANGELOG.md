@@ -79,8 +79,7 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   its README.
 - **`BioLangError` in the JavaScript SDK.** An error from the engine is a
   `BioLangError` (an `Error`) with `kind`, `message` and `hint`, as the
-  other SDKs raise one, instead of a plain `Error`. The WebAssembly module
-  passes on only the message for now, so `kind` and `hint` are null.
+  other SDKs raise one, instead of a plain `Error`.
 - **An AI assistant can use the session your Python or JavaScript program
   holds.** `biolang.mcp` and `biolang/mcp` offer the tools of `bl mcp`
   (the same names, descriptions and schemas, checked against
@@ -220,6 +219,9 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **`differential.de_welch` is the new name of `de_wald`,** which runs Welch's
+  t-test on log counts and no Wald test. `de_wald` still works and is
+  deprecated.
 - **.NET: `OnOutput` hands the library a static function, not a delegate**, so
   iOS's ahead-of-time compiled .NET can call it from native code; an exception
   the handler throws is dropped rather than ending the process.
@@ -378,6 +380,10 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Dart:** two builds fetching the engine at the same time no longer share a
+  partial file, and an unreachable server is given up on after 30 seconds.
+- **C interface:** `--1` in the JSON is "not JSON" rather than an integer out
+  of range.
 - **.NET: a Windows app built for a runtime identifier loads BioLang.** The NuGet
   package carried the engine as `runtimes/win-x64/native/biolang.dll`; Windows file
   names ignore case, so `dotnet run -r win-x64`, `dotnet publish -r win-x64` and

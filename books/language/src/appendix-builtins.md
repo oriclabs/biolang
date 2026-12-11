@@ -971,7 +971,7 @@ let counts = rna.filter_genes(counts, 10, 3)
 let norm   = rna.normalize_sf(counts)
 
 let conditions = ["ctrl", "ctrl", "ctrl", "treated", "treated", "treated"]
-let results = de.de_wald(norm, [0, 1, 2], [3, 4, 5])
+let results = de.de_welch(norm, [0, 1, 2], [3, 4, 5])
 results |> filter(|r| r.padj <= 0.05 && abs(r.log2fc) >= 1.0)
 ```
 
