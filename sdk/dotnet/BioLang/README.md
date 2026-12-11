@@ -2,8 +2,9 @@
 
 The BioLang bioinformatics engine, through its C interface. The package
 carries the engine's native library for Windows (x64), Linux (x64, arm64),
-macOS (x64, arm64) and Android (arm64, arm, x64), so it also works in .NET MAUI
-and .NET for Android apps.
+macOS (x64, arm64), Android (arm64, arm, x64) and iOS (device arm64, simulator
+arm64 and x64), so it also works in .NET MAUI, .NET for Android and .NET for
+iOS apps.
 
 ```csharp
 using System.Text.Json.Nodes;
@@ -60,7 +61,7 @@ dotnet add package BioLang
 ```
 
 The package carries the engine for Windows x64, Linux x64 and arm64, macOS
-(Intel and Apple silicon) and Android (arm64-v8a, armeabi-v7a, x86_64). Each [GitHub release](https://github.com/oriclabs/biolang/releases/latest) also
+(Intel and Apple silicon), Android (arm64-v8a, armeabi-v7a, x86_64) and iOS. Each [GitHub release](https://github.com/oriclabs/biolang/releases/latest) also
 has `BioLang.<version>.nupkg`, with its SHA-256 in `sdk-checksums.sha256`;
 `dotnet add package BioLang --source path/to/its/folder` installs that file.
 
@@ -70,9 +71,21 @@ https://biolang.dev
 
 The package's version is the engine's. It carries the native library for Windows
 x64, Linux x64 and arm64 (glibc 2.28 or later), macOS Intel and Apple Silicon, and
-Android 7.0 (API 24) or later on arm64, arm and x64, and needs .NET 8 or later. iOS
-is not included yet: it needs the engine linked statically, which the package does
-not do. `new Session()` throws if the library it loads speaks a
+Android 7.0 (API 24) or later on arm64, arm and x64, and iOS 13 or later (devices,
+and the simulator on Apple silicon and Intel), and needs .NET 8 or later (an iOS app,
+.NET 9 or later). `new Session()` throws if the library it loads speaks a
 different interface version.
+
+## iOS and MAUI
+
+iOS apps cannot load a native library at run time, so on iOS the engine is a
+static library linked into the app. The package carries it as
+`native/ios/BioLang.xcframework`, and its `buildTransitive/BioLang.targets`
+adds it to any iOS app (a MAUI app's iOS head included) as a static
+`NativeReference`, with libc++ and CoreFoundation, and keeps its symbols; the
+SDK then finds the engine in the app itself. Nothing to set up: `dotnet add
+package BioLang` is enough, with Mono (the default) or Native AOT. Building
+for iOS needs a Mac, as any iOS build does. Android apps get `libbiolang.so`
+for their ABIs from `runtimes/android-*/native`, as usual.
 
 **Only run scripts you trust.** A BioLang script can read and write files and use the network, as `bl run` can, and there is not yet a way to switch that off for one session. More in [the C interface's notes](https://github.com/oriclabs/biolang/blob/main/crates/bl-ffi/README.md#versions).
