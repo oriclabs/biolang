@@ -30,34 +30,34 @@ def call(function: str, *args: Any) -> Any:
 def __getattr__(name: str) -> Any: ...
 
 def abs(n: Any, /) -> Any:
-    """abs(n) → number
+    """abs(n) → Int|Float
 
-    BioLang math builtin."""
+    Returns the absolute value of a number, keeping its type (an Int stays Int, a Float stays Float)."""
 
 def abs_path(path: Any, /) -> Any:
-    """abs_path(path) → Str
+    """abs_path(path) → Str (path)
 
-    BioLang fs builtin."""
+    Returns the canonical absolute path of an existing file or directory, resolving symlinks and .. segments; errors if the path does not exist."""
 
 def acos(x: Any, /) -> Any:
     """acos(x) → Float
 
-    BioLang math builtin."""
+    Returns the arc cosine of x in radians (NaN when x is outside -1 to 1)."""
 
-def add_chr(arg1: Any, /) -> Any:
-    """add_chr(arg1)
+def add_chr(name: Any, /) -> Any:
+    """add_chr(name) → Str|Interval|Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns a chromosome name with a chr prefix added unless it already starts with chr (1 gives chr1); an Interval gets its chrom prefixed, and a table its chrom, chr or seqid column."""
 
-def add_edge(arg1: Any, arg2: Any, arg3: Any, arg4: Any = ..., /) -> Any:
-    """add_edge(arg1, arg2, arg3, arg4?)
+def add_edge(graph: Any, arg2: Any, to: Any, attrs: Any = ..., /) -> Any:
+    """add_edge(graph, from, to, attrs?) → Record{_graph, nodes, edges, directed}
 
-    Registered BioLang builtin accepting 3 argument(s)."""
+    Returns a copy of the graph with an edge between node ids from and to appended, creating missing nodes; fields of attrs, such as weight, are stored on the edge."""
 
-def add_node(arg1: Any, arg2: Any, arg3: Any = ..., /) -> Any:
-    """add_node(arg1, arg2, arg3?)
+def add_node(graph: Any, id: Any, attrs: Any = ..., /) -> Any:
+    """add_node(graph, id, attrs?) → Record{_graph, nodes, edges, directed}
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns a copy of the graph with node id added, or its attributes replaced, using attrs (default an empty record)."""
 
 def age_group(age: Any, lower_bounds: Any, labels: Any = ..., /) -> Any:
     """age_group(age, lower_bounds, labels?) → Str|List
@@ -70,68 +70,68 @@ def age_standardize(cases: Any, pop: Any, std_pop: Any, multiplier: Any = ..., c
     Directly age-standardised rate: the rate the population would have with the standard population's age structure. One entry per age group."""
 
 def aic(log_likelihood: Any, k: Any, /) -> Any:
-    """aic(log_likelihood, k)
+    """aic(log_likelihood, k) → Float
 
     aic(log_likelihood, k): Akaike information criterion, 2k - 2 log-likelihood. Lower is better among models of the same data."""
 
-def align(seq1: Any, seq2: Any, mode: Any = ..., match: Any = ..., mismatch: Any = ..., gap: Any = ..., arg7: Any = ..., arg8: Any = ..., /) -> Any:
-    """align(seq1, seq2, mode?, match?, mismatch?, gap?) → Record
+def align(seq1: Any, seq2: Any, mode: Any = ..., match: Any = ..., mismatch: Any = ..., gap: Any = ..., gap_open: Any = ..., matrix: Any = ..., /) -> Any:
+    """align(seq1, seq2, mode="global", match=2, mismatch=-1, gap=-2, gap_open=0, matrix?) → Record{score, identity, gaps, cigar, aligned1, aligned2, aligned_a, aligned_b}
 
-    BioLang bio builtin.
+    Aligns two sequences with affine gaps in global, local, semiglobal, overlap or fitting mode and returns score, identity, gaps, CIGAR and the gapped sequences; matrix names a substitution matrix such as "blosum62".
 
     Example (BioLang):
 
         align(dna"ATCG", dna"ATGG")  # → alignment record"""
 
-def aligned_read(arg1: Any, /) -> Any:
-    """aligned_read(arg1)
+def aligned_read(fields: Any, /) -> Any:
+    """aligned_read(fields) → AlignedRead
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns an AlignedRead built from a record of SAM fields qname, flag (0-4095), rname, pos, mapq, cigar, rnext, pnext, tlen, seq and qual; missing fields default to empty or 0, and seq and qual must have equal length."""
 
-def alignment_view(arg1: Any, arg2: Any = ..., /) -> Any:
-    """alignment_view(arg1, arg2?)
+def alignment_view(sequences: Any, arg2: Any = ..., /) -> Any:
+    """alignment_view(sequences, {title, color_by, start, end, width, height, format}?) → Str (SVG) | Nil
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Draws a multiple sequence alignment (List of sequences or id/sequence records, or a Table) as coloured cells with a consensus row, up to 100 columns from 0-based `start`; `color_by` is nucleotide, protein or conservation. Returns SVG text."""
 
 def all(list: Any, fn: Any, /) -> Any:
     """all(list, fn) → Bool
 
-    BioLang hof builtin."""
+    Returns true if fn returns a truthy value for every element of the list (true for an empty list), stopping at the first falsy result."""
 
-def allele_freq(arg1: Any, arg2: Any = ..., /) -> Any:
-    """allele_freq(arg1, arg2?)
+def allele_freq(variants: Any, field: Any = ..., /) -> Any:
+    """allele_freq(variants, field="AF") → List
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns, for each row of a vcf_parse table, the first number of the INFO field (default AF) as a Float, or nil when the field is absent."""
 
-def allele_freq_spectrum(arg1: Any, arg2: Any = ..., /) -> Any:
-    """allele_freq_spectrum(arg1, arg2?)
+def allele_freq_spectrum(allele_counts: Any, n_sequences: Any = ..., /) -> Any:
+    """allele_freq_spectrum(allele_counts, n_sequences?) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the folded site frequency spectrum of per-site derived allele counts as a table with count (minor allele count 1..n/2), frequency and n_sites; n_sequences defaults to twice the largest count."""
 
-def allele_specific_cn(arg1: Any, arg2: Any, /) -> Any:
-    """allele_specific_cn(arg1, arg2)
+def allele_specific_cn(baf: Any, log2_ratios: Any, /) -> Any:
+    """allele_specific_cn(baf, log2_ratios) → Table
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Estimates per-bin total_cn (round(2 x 2^ratio), clamped 0-8), major_cn and minor_cn from B-allele frequencies and log2 ratios, returning them with the baf and log2_ratio inputs."""
 
-def alpha_diversity(arg1: Any, arg2: Any = ..., /) -> Any:
-    """alpha_diversity(arg1, arg2?)
+def alpha_diversity(counts: Any, method: Any = ..., /) -> Any:
+    """alpha_diversity(counts, method="shannon") → Float
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the alpha diversity of one sample's taxon counts by method: shannon (natural log, default), simpson (1 - sum p^2), chao1 or observed; 0.0 when all counts are zero."""
 
 def amino_acid_masses() -> Any:
-    """amino_acid_masses()
+    """amino_acid_masses() → List[Int]
 
-    Registered BioLang builtin accepting 0 argument(s)."""
+    Returns the 18 distinct integer amino acid residue masses in daltons, sorted (I/L and K/Q share a mass)."""
 
-def ani(arg1: Any, arg2: Any, /) -> Any:
-    """ani(arg1, arg2)
+def ani(seq1: Any, seq2: Any, /) -> Any:
+    """ani(seq1, seq2) → Float
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns the Jaccard similarity (0-1) of the two sequences' distinct 21-mer sets, a quick ANI proxy; 0.0 when either is shorter than 21 bases."""
 
-def annotate_peaks(arg1: Any, arg2: Any, /) -> Any:
-    """annotate_peaks(arg1, arg2)
+def annotate_peaks(peaks: Any, annotation: Any, /) -> Any:
+    """annotate_peaks(peaks, annotation) → Table
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Adds nearest_gene_id, nearest_gene_name, distance_to_gene, distance_to_tss and annotation (Promoter within 2 kb of the TSS, Intragenic, Distal) to each peak, using the gene whose strand-aware TSS is nearest the peak midpoint; nil when no gene shares the chromosome."""
 
 def anova(groups: Any, options: Any = ..., /) -> Any:
     """anova(groups, options?) → Record{method,f_statistic,p_value,df_between,df_within,eta_squared,omega_squared}
@@ -143,12 +143,12 @@ def anova(groups: Any, options: Any = ..., /) -> Any:
         anova(groups, {variance: "welch"})  # → method, F, p, df, eta², omega²"""
 
 def anova_rm(matrix: Any, /) -> Any:
-    """anova_rm(matrix)
+    """anova_rm(matrix) → Record{f, df1, df2, p_value, p_value_gg, p_value_hf, epsilon_gg, epsilon_hf, mauchly_w, mauchly_p_value, partial_eta_squared, ...}
 
     anova_rm(matrix): one-way repeated-measures ANOVA. Rows are subjects, columns conditions. Reports Mauchly's test and the Greenhouse-Geisser and Huynh-Feldt corrected p-values to use when sphericity fails."""
 
-def anova_two_way(y: Any, a: Any, b: Any, options: Any = ..., /) -> Any:
-    """anova_two_way(y, a, b, options?)
+def anova_two_way(y: Any, a: Any, b: Any, arg4: Any = ..., /) -> Any:
+    """anova_two_way(y, a, b, {type, names}?) → Record{table, type, balanced, n, method}
 
     anova_two_way(y, a, b, {type, names}?): two-factor ANOVA with interaction. Type 3 sums of squares by default, as SPSS and Prism report; pass {type: 1} or {type: 2} for R's sequential or marginal forms. They differ only when the cells are unequal."""
 
@@ -160,17 +160,17 @@ def anti_join(left: Any, right: Any, key: Any, /) -> Any:
 def any(list: Any, fn: Any, /) -> Any:
     """any(list, fn) → Bool
 
-    BioLang hof builtin."""
+    Returns true if fn returns a truthy value for at least one element of the list (false for an empty list), stopping at the first match."""
 
 def api_endpoints() -> Any:
-    """api_endpoints()
+    """api_endpoints() → Record
 
-    Registered BioLang builtin accepting 0 argument(s)."""
+    Returns a record mapping each database client (ncbi, ensembl, uniprot, kegg, gnomad, gtex, ...) to the base URL it uses, after BIOLANG_<SERVICE>_URL or ~/.biolang/apis.yaml overrides."""
 
 def append_text(path: Any, text: Any, /) -> Any:
-    """append_text(path, text)
+    """append_text(path, text) → Nil
 
-    BioLang fs builtin."""
+    Appends the text to the end of a file, creating the file if it does not exist, and returns nil; no newline is added."""
 
 def apply_missing(table: Any, /) -> Any:
     """apply_missing(table) → Table
@@ -187,100 +187,100 @@ def argmin(x: Any, /) -> Any:
 
     Position of the smallest value, counting from 0."""
 
-def ari(arg1: Any, arg2: Any, /) -> Any:
-    """ari(arg1, arg2)
+def ari(labels_a: Any, labels_b: Any, /) -> Any:
+    """ari(labels_a, labels_b) → Float
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns the adjusted Rand index between two equal-length cluster label lists (1 identical partitions, about 0 random agreement, can be negative); labels may be Int or Str."""
 
 def arrange(table: Any, arg2: Any, /, *rest: Any) -> Any:
     """arrange(table, cols...) → Table
 
     Sort rows by one or more columns. Prefix a name with - or follow it with "desc" to sort that column downwards."""
 
-def ascii(arg1: Any, /) -> Any:
-    """ascii(arg1)
+def ascii(char: Any, /) -> Any:
+    """ascii(char) → Int
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the Unicode code point of the first character of a non-empty string (A gives 65)."""
 
 def asin(x: Any, /) -> Any:
     """asin(x) → Float
 
-    BioLang math builtin."""
+    Returns the arc sine of x in radians (NaN when x is outside -1 to 1)."""
 
-def aspera_download(url: Any, path: Any = ..., /) -> Any:
-    """aspera_download(url, path?) → {path}
+def aspera_download(url: Any, dest: Any = ..., /) -> Any:
+    """aspera_download(url, dest?) → Record{path, protocol}
 
-    BioLang transfer builtin."""
+    Downloads with the Aspera ascp client (e.g. era-fasp@fasp.sra.ebi.ac.uk:/vol1/...) into dest (default ~/.biolang/downloads), using an asperaweb key if found, and returns {path, protocol}."""
 
-def atac_batch_mixing(arg1: Any, arg2: Any, arg3: Any = ..., /) -> Any:
-    """atac_batch_mixing(arg1, arg2, arg3?)
+def atac_batch_mixing(embedding: Any, batch_ids: Any, k: Any = ..., /) -> Any:
+    """atac_batch_mixing(embedding, batch_ids, k=30) → Record{mixing_score, expected_random_mixing, fraction_of_random, per_cell, k, n_compared_neighbours, n_batches, metric}
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Scores batch mixing in an embedding as the mean fraction of each cell's k-1 nearest Euclidean neighbours that come from another batch, with the random expectation 1 - sum(p^2) and their ratio."""
 
-def atac_depth_cor(arg1: Any, arg2: Any, arg3: Any = ..., /) -> Any:
-    """atac_depth_cor(arg1, arg2, arg3?)
+def atac_depth_cor(counts: Any, embedding: Any, n_components: Any = ..., /) -> Any:
+    """atac_depth_cor(counts, embedding, n_components?) → Record{correlations, n_components, depth_metric}
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns the Pearson correlation between each cell's total counts and each embedding component (all of them, or the first n_components), to spot depth-driven LSI components."""
 
-def atac_detected_features(arg1: Any, arg2: Any, /) -> Any:
-    """atac_detected_features(arg1, arg2)
+def atac_detected_features(matrix: Any, min_cells: Any, /) -> Any:
+    """atac_detected_features(matrix, min_cells) → List[Int]
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns the 0-based column indices of features with a non-zero count in at least min_cells cells of a sparse cells x features matrix."""
 
-def atac_filter_peaks(arg1: Any, arg2: Any = ..., arg3: Any = ..., arg4: Any = ..., arg5: Any = ..., /) -> Any:
-    """atac_filter_peaks(arg1, arg2?, arg3?, arg4?, arg5?)
+def atac_filter_peaks(peaks: Any, min_width: Any = ..., max_width: Any = ..., blacklist: Any = ..., standard_chromosomes: Any = ..., /) -> Any:
+    """atac_filter_peaks(peaks, min_width=20, max_width=10000, blacklist?, standard_chromosomes=true) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Keeps peaks whose width (end - start) is strictly between min_width and max_width, that lie on human standard chromosomes (1-22, X, Y, M) unless standard_chromosomes is false, and that overlap no blacklist interval."""
 
-def atac_fragment_qc(arg1: Any, arg2: Any = ..., arg3: Any = ..., /) -> Any:
-    """atac_fragment_qc(arg1, arg2?, arg3?)
+def atac_fragment_qc(fragments: Any, barcodes: Any = ..., max_lines: Any = ..., /) -> Any:
+    """atac_fragment_qc(fragments, barcodes?, max_lines?) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Computes the Signac nucleosome signal per barcode from a fragments path or table (mononucleosomal 147-294 bp over nucleosome-free <147 bp fragments) with counts and an ECDF percentile; max_lines caps the fragments read."""
 
-def atac_frip(arg1: Any, arg2: Any, /) -> Any:
-    """atac_frip(arg1, arg2)
+def atac_frip(peak_region_fragments: Any, passed_filters: Any, /) -> Any:
+    """atac_frip(peak_region_fragments, passed_filters) → List[Float]
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns the per-cell percentage of fragments in peaks (100 x peak_region_fragments / passed_filters), nil where passed_filters is 0."""
 
-def atac_ngs101_qc(arg1: Any, arg2: Any, arg3: Any, arg4: Any, arg5: Any, /) -> Any:
-    """atac_ngs101_qc(arg1, arg2, arg3, arg4, arg5)
+def atac_ngs101_qc(passed_filters: Any, tss_enrichment: Any, pct_reads_in_peaks: Any, nucleosome_signal: Any, blacklist_ratio: Any, /) -> Any:
+    """atac_ngs101_qc(passed_filters, tss_enrichment, pct_reads_in_peaks, nucleosome_signal, blacklist_ratio) → Record{keep, indices, n_before, n_after, failed_low_depth, failed_high_depth, failed_low_tss, failed_low_frip, failed_high_nucleosome, failed_high_blacklist, profile}
 
-    Registered BioLang builtin accepting 5 argument(s)."""
+    Applies the fixed NGS101 scATAC cell filters (3000 < fragments < 100000, TSS > 2, FRiP > 15%, nucleosome signal < 4, blacklist ratio < 0.05) and returns keep flags, kept 0-based indices and per-filter failure counts."""
 
-def atac_peak_qc(arg1: Any, arg2: Any, arg3: Any = ..., /) -> Any:
-    """atac_peak_qc(arg1, arg2, arg3?)
+def atac_peak_qc(matrix: Any, peaks: Any, blacklist: Any = ..., /) -> Any:
+    """atac_peak_qc(matrix, peaks, blacklist?) → Table
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns per-cell barcode, nCount_peaks, nFeature_peaks, blacklist_peak_counts and blacklist_ratio from a sparse cells x peaks matrix, counting peaks that overlap any blacklist interval."""
 
-def atac_qc(arg1: Any, /) -> Any:
-    """atac_qc(arg1)
+def atac_qc(lengths: Any, /) -> Any:
+    """atac_qc(lengths) → Record{n_fragments, nfr_fraction, mono_fraction, nfr_enrichment, median_fragment_size, fraction_large}
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Summarises a list of fragment lengths: count, fraction under 150 bp (NFR) and 150-299 bp (mono), the NFR/mono ratio, the median length and the fraction of 500 bp or longer."""
 
-def atac_tfidf(arg1: Any, arg2: Any = ..., /) -> Any:
-    """atac_tfidf(arg1, arg2?)
+def atac_tfidf(matrix: Any, scale_factor: Any = ..., /) -> Any:
+    """atac_tfidf(matrix, scale_factor=10000) → SparseMatrix
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Applies Signac RunTFIDF method 1 to a sparse cells x peaks matrix: log1p(count / cell total x n_cells / peak total x scale_factor)."""
 
-def atac_top_features(arg1: Any, arg2: Any = ..., /) -> Any:
-    """atac_top_features(arg1, arg2?)
+def atac_top_features(matrix: Any, min_cutoff: Any = ..., /) -> Any:
+    """atac_top_features(matrix, min_cutoff=0) → List[Int]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the 0-based column indices of features whose total count across cells is strictly greater than min_cutoff, as Signac FindTopFeatures does."""
 
-def atac_tss_qc(arg1: Any, arg2: Any, arg3: Any, arg4: Any = ..., /) -> Any:
-    """atac_tss_qc(arg1, arg2, arg3, arg4?)
+def atac_tss_qc(fragments: Any, tss: Any, barcodes: Any, region_extension: Any = ..., /) -> Any:
+    """atac_tss_qc(fragments, tss, barcodes, region_extension=1000) → Table
 
-    Registered BioLang builtin accepting 3 argument(s)."""
+    Computes Signac-compatible per-barcode TSS enrichment from fragment insertion sites around TSSs (table with position/tss or start/end/strand), returning centre and flank insertion counts, TSS.enrichment and TSS.percentile."""
 
 def atan(x: Any, /) -> Any:
     """atan(x) → Float
 
-    BioLang math builtin."""
+    Returns the arc tangent of x in radians, between -pi/2 and pi/2."""
 
 def atan2(y: Any, x: Any, /) -> Any:
     """atan2(y, x) → Float
 
-    BioLang math builtin."""
+    Returns the angle in radians (-pi to pi) of the point (x, y), taking the quadrant from the signs of both arguments."""
 
 def atc_level(code: Any, level: Any, /) -> Any:
     """atc_level(code, level) → Str | nil
@@ -297,70 +297,74 @@ def attributable_risk(a: Any, b: Any, c: Any, d: Any, conf_level: Any = ..., /) 
 
     Risk difference between exposed and unexposed, with the attributable fractions and number needed to treat or harm."""
 
-def auc_response(arg1: Any, arg2: Any, /) -> Any:
-    """auc_response(arg1, arg2)
+def auc_response(concentrations: Any, responses: Any, /) -> Any:
+    """auc_response(concentrations, responses) → Float
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns the trapezoid area under the dose-response curve over log10 concentration divided by the log10 range (a mean response); 0 when lengths differ or there are fewer than 2 points."""
 
 def await_all(futures: Any, /) -> Any:
-    """await_all(futures) → List (resolve all)
+    """await_all(futures) → List
 
-    BioLang hof builtin."""
+    Resolves a list of futures (results of calling async functions) on parallel threads and returns their values in the same order; items that are not futures pass through unchanged."""
 
 def back_calculate(fit: Any, responses: Any, options: Any = ..., /) -> Any:
     """back_calculate(fit, responses, options?) → Table
 
     Read unknowns off a fitted standard curve: the concentration giving each response (an ELISA OD, say), with its standard error and interval; nil beyond the plateaus."""
 
-def backbone_angles(arg1: Any, /) -> Any:
-    """backbone_angles(arg1)
+def backbone_angles(atoms: Any, /) -> Any:
+    """backbone_angles(atoms) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the phi and psi backbone dihedral angles in degrees for each residue of a pdb_parse atom table, as chain, resseq, phi, psi; NaN at chain ends."""
 
-def bam(arg1: Any, arg2: Any = ..., /) -> Any:
-    """bam(arg1, arg2?)
+def bam(path: Any, region_or_options: Any = ..., /) -> Any:
+    """bam(path, region_or_options?) → Stream
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Streams the alignments of a BAM file as records (qname, flag, rname, pos 1-based, mapq, cigar, rnext, pnext, tlen, seq, qual); a region like "chr1:100-200" (needs a .bai) limits it, and "table" or {table: true} returns a Table."""
 
-def bar_chart(data: Any, opts: Any = ..., /) -> Any:
-    """bar_chart(data, opts?) → Nil (prints ASCII)
+def bar_chart(data: Any, arg2: Any = ..., /) -> Any:
+    """bar_chart(data, {width, sort, limit, label, value, format}?) → Nil
 
-    BioLang plot builtin."""
+    Prints a horizontal ASCII bar chart of a Record of numbers, a Table (label and value columns, default the first two), a List of numbers or records, or the first `limit` (20) items of a Stream, and returns nil."""
 
 def bartlett_test(groups: Any, /) -> Any:
-    """bartlett_test(groups)
+    """bartlett_test(groups) → Record{statistic, df, p_value, method}
 
     bartlett_test(groups): test of equal variances across groups. Sensitive to non-normal data; levene_test is the robust choice."""
 
-def base_counts(arg1: Any, /) -> Any:
-    """base_counts(arg1)
+def base_counts(seq: Any, /) -> Any:
+    """base_counts(seq) → Record{A, T, G, C, N, GC, total}
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the counts of A, T (U for RNA), G, C and N in a DNA or RNA sequence, plus GC (fraction of called bases that are G or C) and total length; a protein is an error."""
 
-def base64_decode(str: Any, /) -> Any:
-    """base64_decode(str) → Str
+def base64_decode(text: Any, /) -> Any:
+    """base64_decode(text) → Str
 
-    BioLang hash builtin."""
+    Decodes standard (padded) Base64 text and returns it as a UTF-8 string; errors on invalid Base64 or non-UTF-8 bytes."""
 
-def base64_encode(str: Any, /) -> Any:
-    """base64_encode(str) → Str
+def base64_encode(text: Any, /) -> Any:
+    """base64_encode(text) → Str
 
-    BioLang hash builtin."""
+    Returns the standard (padded) Base64 encoding of a string's UTF-8 bytes."""
 
 def basename(path: Any, /) -> Any:
     """basename(path) → Str
 
-    BioLang fs builtin."""
+    Returns the last component of a path (file or directory name with its extension), or an empty string if there is none."""
 
 def batch_correct(matrix: Any, batches: Any, /) -> Any:
     """batch_correct(matrix, batches) → List
 
     Remove batch differences by shifting each feature's mean in every batch to its overall mean. Rows are samples; batches names the batch of each."""
 
-def bed(arg1: Any, arg2: Any = ..., /) -> Any:
-    """bed(arg1, arg2?)
+def bed(path: Any, region_or_options: Any = ..., /) -> Any:
+    """bed(path, region_or_options?) → Stream
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Streams a BED file as records with chrom, start, end and any name, score, strand columns, coordinates 0-based half-open as in the file; a region (bgzipped, indexed file) limits it and "table" returns a Table.
+
+    Example (BioLang):
+
+        bed("regions.bed") |> map(|r| r.end - r.start) |> collect()  # → [10, 30]"""
 
 def bed_closest(a: Any, b: Any, /) -> Any:
     """bed_closest(a, b) → Table
@@ -382,55 +386,55 @@ def bed_subtract(a: Any, b: Any, /) -> Any:
 
     The parts of a's intervals that no interval of b covers."""
 
-def bedgraph(arg1: Any, arg2: Any = ..., /) -> Any:
-    """bedgraph(arg1, arg2?)
+def bedgraph(path: Any, mode: Any = ..., /) -> Any:
+    """bedgraph(path, mode?) → Stream
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Streams a bedGraph file as records {chrom, start, end, value} (0-based half-open, track lines skipped); pass "table" or {table: true} for a Table instead."""
 
-def bench(fn: Any, args: Any, n: Any, /) -> Any:
-    """bench(fn, args, n) → Record{mean_ns, min_ns, max_ns, iterations}
+def bench(fn: Any, args: Any, iterations: Any, /) -> Any:
+    """bench(fn, args, iterations) → Record{mean_ns, min_ns, max_ns, iterations}
 
-    BioLang hof builtin."""
+    Calls fn iterations times with args (a list of arguments, or a single non-list argument) and returns the mean, min and max wall time per call in nanoseconds."""
 
-def beta_diversity(arg1: Any, arg2: Any = ..., /) -> Any:
-    """beta_diversity(arg1, arg2?)
+def beta_diversity(otu_table: Any, method: Any = ..., /) -> Any:
+    """beta_diversity(otu_table, method="bray_curtis") → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns a square sample-by-sample distance table (columns sample_0, sample_1, ...) for a table whose rows are samples and columns taxon counts, using bray_curtis (default) or jaccard; non-numeric cells count as 0."""
 
-def beta_to_mvalue(arg1: Any, /) -> Any:
-    """beta_to_mvalue(arg1)
+def beta_to_mvalue(betas: Any, /) -> Any:
+    """beta_to_mvalue(betas) → List[Float]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Converts methylation beta values to M-values, log2(beta / (1 - beta)), clamping beta to [1e-6, 1 - 1e-6] first."""
 
-def betweenness_centrality(arg1: Any, /) -> Any:
-    """betweenness_centrality(arg1)
+def betweenness_centrality(graph: Any, /) -> Any:
+    """betweenness_centrality(graph) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns node and betweenness columns for an undirected graph given as an edge table (first two columns are node names), sorted from highest betweenness (Brandes algorithm)."""
 
-def bgzip(arg1: Any, arg2: Any, /) -> Any:
-    """bgzip(arg1, arg2)
+def bgzip(input: Any, output: Any, /) -> Any:
+    """bgzip(input, output) → Str (path)
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Compresses the file at input into a BGZF (blocked gzip) file at output, which tabix and index_file can index, and returns the output path."""
 
-def bh_adjust(arg1: Any, /) -> Any:
-    """bh_adjust(arg1)
+def bh_adjust(p_values: Any, /) -> Any:
+    """bh_adjust(p_values) → List[Float]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns Benjamini-Hochberg (FDR) adjusted p-values in the original order, capped at 1; the same as p_adjust(p, "bh")."""
 
 def bic(log_likelihood: Any, k: Any, n: Any, /) -> Any:
-    """bic(log_likelihood, k, n)
+    """bic(log_likelihood, k, n) → Float
 
     bic(log_likelihood, k, n): Bayesian information criterion, k ln(n) - 2 log-likelihood."""
 
-def bigwig(arg1: Any, arg2: Any = ..., /) -> Any:
-    """bigwig(arg1, arg2?)
+def bigwig(path: Any, region_or_options: Any = ..., /) -> Any:
+    """bigwig(path, region_or_options?) → Stream
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Streams the intervals of a bigWig file as records {chrom, start, end, value} (0-based half-open); a region like "chr1:1-5000" (1-based inclusive) limits it and "table" returns a Table."""
 
-def binary_search(arg1: Any, arg2: Any, /) -> Any:
-    """binary_search(arg1, arg2)
+def binary_search(sorted_list: Any, value: Any, /) -> Any:
+    """binary_search(sorted_list, value) → Int
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns the 0-based index of a number in an ascending numeric list by binary search, or -1 when it is absent; an unsorted list gives a meaningless answer."""
 
 def bind_cols(table: Any, arg2: Any, /, *rest: Any) -> Any:
     """bind_cols(table, others...) → Table
@@ -438,14 +442,14 @@ def bind_cols(table: Any, arg2: Any, /, *rest: Any) -> Any:
     Put tables with the same number of rows side by side."""
 
 def bio_fetch(name: Any, path: Any = ..., /) -> Any:
-    """bio_fetch(name, path?) → {path, name, description, cached}
+    """bio_fetch(name, path?) → Record{path, name, category, description, cached}
 
-    BioLang fs builtin."""
+    Downloads a curated dataset by shortcut (e.g. hg38, gencode_human, clinvar, test_bam) to path or ~/.biolang/<category>/, reusing a cached copy, and returns its record; bio_fetch with list returns the bio_sources table."""
 
-def bio_icon(arg1: Any, /) -> Any:
-    """bio_icon(arg1)
+def bio_icon(keyword: Any, /) -> Any:
+    """bio_icon(keyword) → Record{name, url, categories, tip}
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns a record with a bioicons.com search URL for the keyword, the fixed list of BioIcons categories and a tip; it makes no network request."""
 
 def bio_join(left: Any, right: Any, key: Any = ..., how: Any = ..., /) -> Any:
     """bio_join(left, right, key?, how?) → Table
@@ -453,225 +457,225 @@ def bio_join(left: Any, right: Any, key: Any = ..., how: Any = ..., /) -> Any:
     Join on gene or transcript identifiers, matching them despite case and Ensembl version suffixes. how is inner, left, right or outer."""
 
 def bio_sources(category: Any = ..., /) -> Any:
-    """bio_sources(category?) → Table of available data shortcuts
+    """bio_sources(category?) → Table
 
-    BioLang fs builtin."""
+    Returns a table (name, category, description) of the data shortcuts bio_fetch accepts, keeping only categories containing the given text (genome, annotation, variants, regions, ...)."""
 
-def biocontainers_info(arg1: Any, /) -> Any:
-    """biocontainers_info(arg1)
+def biocontainers_info(name: Any, /) -> Any:
+    """biocontainers_info(name) → Record{name, description, organization, aliases, versions, version_count, latest_version, latest_image}
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Fetches a BioContainers tool from Quay and returns its name, description, organization, aliases and versions (each {version, images}, highest version first), plus version_count, latest_version and latest_image."""
 
-def biocontainers_popular(arg1: Any = ..., /) -> Any:
-    """biocontainers_popular(arg1?)
+def biocontainers_popular(limit: Any = ..., /) -> Any:
+    """biocontainers_popular(limit?) → List[Record]
 
-    Registered BioLang builtin accepting 0 argument(s)."""
+    Returns up to `limit` (default 20) BioContainers tools ranked by Quay popularity as records {name, description, organization, version_count, latest_version, latest_image}; the version fields are nil because the listing does not fetch versions."""
 
-def biocontainers_search(arg1: Any, arg2: Any = ..., /) -> Any:
-    """biocontainers_search(arg1, arg2?)
+def biocontainers_search(query: Any, limit: Any = ..., /) -> Any:
+    """biocontainers_search(query, limit?) → List[Record]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Searches BioContainers tools on Quay by name and returns up to `limit` (default 25) records {name, description, organization, version_count, latest_version, latest_image}; the version fields are nil because search does not fetch versions."""
 
-def biocontainers_versions(arg1: Any, /) -> Any:
-    """biocontainers_versions(arg1)
+def biocontainers_versions(name: Any, /) -> Any:
+    """biocontainers_versions(name) → List[Record]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns every image tag of a BioContainers tool, highest version first, as records {version, images} where images lists full URIs such as quay.io/biocontainers/samtools:1.19."""
 
-def biomart_query(arg1: Any, arg2: Any, arg3: Any, /) -> Any:
-    """biomart_query(arg1, arg2, arg3)
+def biomart_query(dataset: Any, attributes: Any, filters: Any, /) -> Any:
+    """biomart_query(dataset, attributes, filters) → List[List[Str]]
 
-    Registered BioLang builtin accepting 3 argument(s)."""
+    Runs an Ensembl BioMart query on a dataset (e.g. hsapiens_gene_ensembl) with a list of attribute names and a list of [filter, value] pairs, returning each result row as a list of strings."""
 
-def bland_altman(a: Any, b: Any, options: Any = ..., /) -> Any:
-    """bland_altman(a, b, options?)
+def bland_altman(a: Any, b: Any, arg3: Any = ..., /) -> Any:
+    """bland_altman(a, b, {conf_level}?) → Record{bias, sd, loa_lower, loa_upper, bias_ci_lower, bias_ci_upper, n, ...}
 
     bland_altman(a, b, {conf_level}?): bias and 95% limits of agreement between two methods measuring the same subjects, with confidence intervals for each."""
 
-def blast(arg1: Any, arg2: Any = ..., /) -> Any:
-    """blast(arg1, arg2?)
+def blast(query: Any, targets: Any = ..., /) -> Any:
+    """blast(query, targets?) → List[Record]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Runs a local k-mer search (k = 11) of a query against a list of sequences or {id, sequence} records and returns the top 10 hits {id, score, identity, alignment_length} by shared k-mer fraction; targets are required in practice."""
 
-def blast_remote(arg1: Any, arg2: Any = ..., /) -> Any:
-    """blast_remote(arg1, arg2?)
+def blast_remote(sequence: Any, database: Any = ..., /) -> Any:
+    """blast_remote(sequence, database="nt") → Record
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Submits a sequence to NCBI BLAST (blastn for nucleotides, else blastp) and returns {program, database, query_length, rid, submitted, status_url, results_url} or an error field; results are not waited for."""
 
-def bliss_synergy(arg1: Any, arg2: Any, arg3: Any, /) -> Any:
-    """bliss_synergy(arg1, arg2, arg3)
+def bliss_synergy(viability_a: Any, viability_b: Any, viability_combo: Any, /) -> Any:
+    """bliss_synergy(viability_a, viability_b, viability_combo) → Float
 
-    Registered BioLang builtin accepting 3 argument(s)."""
+    Returns the Bliss excess in percentage points: expected combined viability (a x b / 100, viabilities in percent) minus the observed; positive means synergy."""
 
-def bonferroni_adjust(arg1: Any, /) -> Any:
-    """bonferroni_adjust(arg1)
+def bonferroni_adjust(p_values: Any, /) -> Any:
+    """bonferroni_adjust(p_values) → List[Float]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns Bonferroni-adjusted p-values: each p-value times the number of tests, capped at 1."""
 
 def bool(value: Any, /) -> Any:
     """bool(value) → Bool
 
-    BioLang core builtin."""
+    Returns the truthiness of a value: false for false, nil, 0, empty strings, lists and records, true for everything else."""
 
 def bootstrap(x: Any, statistic: Any, n_samples: Any = ..., /) -> Any:
     """bootstrap(x, statistic, n_samples = 1000) → Record
 
     Resample x to estimate the standard error and 95% interval of a statistic: mean, median, sd or var."""
 
-def bootstrap_ci(arg1: Any, arg2: Any = ..., arg3: Any = ..., /) -> Any:
-    """bootstrap_ci(arg1, arg2?, arg3?)
+def bootstrap_ci(values: Any, n_bootstrap: Any = ..., confidence: Any = ..., /) -> Any:
+    """bootstrap_ci(values, n_bootstrap=1000, confidence=0.95) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns a one-row table (mean, lower, upper, std_err) with a percentile bootstrap confidence interval for the mean; resampling uses a fixed seed so results repeat, and n_bootstrap is capped at 10000."""
 
-def boxplot(data: Any, opts: Any = ..., /) -> Any:
-    """boxplot(data, opts?) → Nil (prints ASCII)
+def boxplot(data: Any, arg2: Any = ..., /) -> Any:
+    """boxplot(data, {width, format}?) → Nil
 
-    BioLang plot builtin."""
+    Prints an ASCII box plot with n, mean, median, Q1, Q3 and outlier count for a List of numbers or each numeric column of a Table, and returns nil."""
 
 def boxplot_data(list_or_table: Any, arg2: Any = ..., /) -> Any:
-    """boxplot_data(list_or_table, {method: "type7|tukey"}) -> geometry Record
+    """boxplot_data(list_or_table, {method, coef}?) → Record{schema, kind, method, coefficient, groups, outliers}
 
-    BioLang plot builtin."""
+    Computes box-plot geometry (n, quartiles, IQR, whiskers, outliers) for a List of numbers or each numeric column of a Table; `method` is type7 (default) or tukey and `coef` the whisker multiple (1.5)."""
 
 def bp(n: Any, /) -> Any:
-    """bp(n) → Record{value, unit} (base pairs)
+    """bp(n) → Int
 
-    BioLang bio builtin."""
+    Returns n base pairs as an Int, truncating a Float (bp(1500.7) is 1500); the unit helper beside kb, mb and gb."""
 
 def breslow_day_test(strata: Any, arg2: Any = ..., /) -> Any:
-    """breslow_day_test(strata, {tarone: true}?) → Record{statistic,p_value,df,common_odds_ratio}
+    """breslow_day_test(strata, {tarone}?) → Record{statistic, p_value, df, common_odds_ratio, breslow_day_statistic, tarone_statistic, method}
 
-    BioLang stats builtin.
+    Tests whether the odds ratio is the same across a list of 2x2 tables (strata); Tarone-adjusted by default, `tarone: false` reports the unadjusted Breslow-Day statistic.
 
     Example (BioLang):
 
         breslow_day_test([[[4,5],[5,103]], [[10,3],[5,43]]])  # Tarone-adjusted by default"""
 
-def bulk_overlaps(arg1: Any, arg2: Any, /) -> Any:
-    """bulk_overlaps(arg1, arg2)
+def bulk_overlaps(tree: Any, queries: Any, /) -> Any:
+    """bulk_overlaps(tree, queries) → Int
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns the total number of overlaps between an interval_tree and all rows of a query table with chrom, start and end columns (half-open: start < query end and end > query start); warns once on a chr-naming mismatch."""
 
-def case_when(arg1: Any, arg2: Any, /, *rest: Any) -> Any:
-    """case_when(arg1, arg2, ...)
+def case_when(predicate: Any, value: Any, /, *rest: Any) -> Any:
+    """case_when(predicate, value, more...) → Value
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns the value paired with the first truthy predicate in (predicate, value) pairs, or nil if none holds; a function predicate is called with the subject, given as an extra leading argument or by a pipe."""
 
 def categorical_data(values: Any, /) -> Any:
-    """categorical_data(values) -> ordered frequency/proportion geometry Record
+    """categorical_data(values) → Record{schema, kind, ordering, n_total, n_observed, missing, data}
 
-    BioLang plot builtin."""
+    Counts each distinct value of a List in first-seen order and returns a Record whose data Table has label, count and proportion; nil values are counted as missing."""
 
-def cbio_clinical(arg1: Any, /) -> Any:
-    """cbio_clinical(arg1)
+def cbio_clinical(study_id: Any, /) -> Any:
+    """cbio_clinical(study_id) → List[Record]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the clinical data of every sample in a cBioPortal study as records {sample_id, patient_id, attribute, value}, one record per attribute."""
 
-def cbio_expression(arg1: Any, arg2: Any, arg3: Any = ..., /) -> Any:
-    """cbio_expression(arg1, arg2, arg3?)
+def cbio_expression(study_id: Any, gene: Any, max: Any = ..., /) -> Any:
+    """cbio_expression(study_id, gene, max?) → List[Record]
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns mRNA expression of a gene across samples of a cBioPortal study (its <study>_rna_seq_v2_mrna profile) as up to `max` (default 500) records {sample_id, gene, value}."""
 
-def cbio_mutations(arg1: Any, arg2: Any, /) -> Any:
-    """cbio_mutations(arg1, arg2)
+def cbio_mutations(study_id: Any, gene: Any, /) -> Any:
+    """cbio_mutations(study_id, gene) → List[Record]
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns the mutations in a gene for a cBioPortal study as records {sample_id, gene, protein_change, mutation_type, chromosome, start_position, ref_allele, alt_allele, variant_classification}."""
 
-def cbio_studies(arg1: Any = ..., /) -> Any:
-    """cbio_studies(arg1?)
+def cbio_studies(keyword: Any = ..., /) -> Any:
+    """cbio_studies(keyword?) → List[Record]
 
-    Registered BioLang builtin accepting 0 argument(s)."""
+    Lists up to 50 cBioPortal cancer studies, optionally filtered by keyword, as records {study_id, name, description, cancer_type, reference_genome, n_samples}."""
 
-def cbs_segment(arg1: Any, /) -> Any:
-    """cbs_segment(arg1)
+def cbs_segment(log2_ratios: Any, /) -> Any:
+    """cbs_segment(log2_ratios) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Segments a list of log2 ratios by recursive binary splitting (Welch t-test p < 0.05), merging neighbours whose means differ by under 0.1; returns start and end (0-based half-open bin indices), mean_ratio and n_bins."""
 
-def cca(matrix1: Any, matrix2: Any, opts: Any = ..., /) -> Any:
-    """cca(matrix1, matrix2, opts?) → Record{u, v, d} (shared axes; cells x cells, so small inputs only)
+def cca(cells_a: Any, cells_b: Any, arg3: Any = ..., /) -> Any:
+    """cca(cells_a, cells_b, {k, solver, sweeps, oversample, seed, tolerance, max_iterations, work_extra, initial}?) → Record{u, v, u_raw, v_raw, d, method}
 
-    BioLang singlecell builtin."""
+    Runs Seurat-style canonical correlation analysis on two cells x genes matrices with the same genes (SVD of their cross-product) and returns per-cell canonical vectors u and v, raw vectors and singular values d; `k` sets the components (default 20)."""
 
-def cdr3_length_dist(arg1: Any, /) -> Any:
-    """cdr3_length_dist(arg1)
+def cdr3_length_dist(repertoire: Any, /) -> Any:
+    """cdr3_length_dist(repertoire) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the CDR3 length distribution (length in characters, count, fraction) over non-empty cdr3 values, sorted by length."""
 
-def ceil(n: Any, /) -> Any:
-    """ceil(n) → Int
+def ceil(x: Any, /) -> Any:
+    """ceil(x) → Int
 
-    BioLang math builtin."""
+    Returns the smallest Int greater than or equal to x."""
 
 def cell_cycle_score(matrix: Any, s_gene_indices: Any, g2m_gene_indices: Any, /) -> Any:
-    """cell_cycle_score(matrix, s_gene_indices, g2m_gene_indices) → List[Record]
+    """cell_cycle_score(matrix, s_gene_indices, g2m_gene_indices) → List[Record{s_score, g2m_score, phase}]
 
-    BioLang singlecell builtin."""
+    Scores each cell as the mean expression of the S-phase and G2/M gene columns (0-based indices) of a cells x genes matrix and assigns phase S, G2M or G1 (G1 when neither score exceeds 0.1); returns one record per cell."""
 
 def cell_qc(matrix: Any, gene_names: Any = ..., mito_prefix: Any = ..., /) -> Any:
     """cell_qc(matrix, gene_names?, mito_prefix?) → Table
 
-    BioLang singlecell builtin.
+    Computes per-cell QC on a cells x genes matrix (dense or sparse) and returns a table with cell_idx, total_counts, n_genes (detected) and pct_mito, the percent of counts in genes whose name starts with `mito_prefix` (default MT-; 0 without gene_names).
 
     Example (BioLang):
 
         cell_qc(cells.matrix, cells.genes)  # -> Table"""
 
-def cell_type_correlation(arg1: Any, /) -> Any:
-    """cell_type_correlation(arg1)
+def cell_type_correlation(fractions: Any, /) -> Any:
+    """cell_type_correlation(fractions) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the Pearson correlation between cell types across samples, from a fractions table with a cell_type column and one numeric column per sample, as a cell type x cell type table."""
 
-def center_interval(arg1: Any, /) -> Any:
-    """center_interval(arg1)
+def center_interval(intervals: Any, /) -> Any:
+    """center_interval(intervals) → Record|List
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns each interval record replaced by a 2-base interval around its midpoint (start = mid - 1, end = mid + 1, mid = (start + end) / 2 rounded down); other fields are kept."""
 
 def char_at(str: Any, index: Any, /) -> Any:
     """char_at(str, index) → Str|Nil
 
-    BioLang string builtin."""
+    Returns the character at a 0-based index of a string, or nil when the index is past the end."""
 
 def charlson_index(codes: Any, options: Any = ..., /) -> Any:
     """charlson_index(codes, options?) → Record | Table
 
     Charlson comorbidity index from ICD-10 codes (Quan 2005 coding, checked against R's comorbidity). One patient's codes give {score, conditions, ...}; a long table with id and code columns gives one row per patient. weights: "charlson" (default), "quan" or "none"."""
 
-def chars(arg1: Any, /) -> Any:
-    """chars(arg1)
+def chars(text: Any, /) -> Any:
+    """chars(text) → List[Str]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the characters of a string or DNA/RNA/Protein sequence as a list of one-character strings (Unicode characters, not bytes, and no empty ends unlike split(text, ""))."""
 
 def chat(message: Any, context: Any = ..., /) -> Any:
-    """chat(message, context?) → Str (LLM response)
+    """chat(message, context?) → Str
 
-    BioLang llm builtin.
+    Sends a message, with an optional context value appended (records, lists and tables are formatted as text), to the LLM chosen from environment variables (Anthropic, OpenAI, Ollama or OpenAI-compatible) and returns its reply.
 
     Example (BioLang):
 
         chat("explain GC content")  # → LLM response"""
 
 def chat_code(description: Any, context: Any = ..., /) -> Any:
-    """chat_code(description, context?) → Str (BioLang code)
+    """chat_code(description, context?) → Str
 
-    BioLang llm builtin."""
+    Asks the configured LLM to write BioLang code for a description, with optional context, and returns only the generated code as a Str."""
 
 def checkpoint(name: Any, value: Any, /) -> Any:
-    """checkpoint(name, value) → value (save to disk)
+    """checkpoint(name, value) → Value
 
-    BioLang provenance builtin."""
+    Saves the value's display text to ~/.biolang/checkpoints/name.json (write errors are ignored) and returns the value unchanged."""
 
-def chi_square(obs: Any, exp: Any, /) -> Any:
-    """chi_square(obs, exp) → Record{chi2,p_value,df}; goodness of fit, df = k-1
+def chi_square(observed: Any, expected: Any, /) -> Any:
+    """chi_square(observed, expected) → Record{chi2, statistic, p_value, df}
 
-    BioLang stats builtin.
+    Runs a chi-square goodness-of-fit test of observed against expected counts (df = k - 1); every expected count must be positive.
 
     Example (BioLang):
 
         chi_square([10, 20, 30], [20, 20, 20])  # → Record{chi2,p_value,df}"""
 
-def chi_square_contingency(table: Any, opts: Any = ..., /) -> Any:
-    """chi_square_contingency(table, opts?) → Record{chi2,p_value,df,expected}
+def chi_square_contingency(table: Any, arg2: Any = ..., /) -> Any:
+    """chi_square_contingency(table, {correct}?) → Record{statistic, chi2, p_value, df, rows, columns, yates_correction, expected}
 
-    BioLang stats builtin.
+    Runs a chi-square test of independence on a contingency table given as a list of rows; a 2x2 table gets Yates' continuity correction unless `correct: false`.
 
     Example (BioLang):
 
@@ -682,135 +686,140 @@ def choose(n: Any, k: Any, /) -> Any:
 
     Number of ways to choose k items from n. Exact while it fits an integer."""
 
-def chr(arg1: Any, /) -> Any:
-    """chr(arg1)
+def chr(code: Any, /) -> Any:
+    """chr(code) → Str
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the one-character string for a Unicode code point (65 gives A); an invalid code point raises an error."""
 
-def chunk(list: Any, size: Any, /) -> Any:
-    """chunk(list, size) → List[List,...] | chunk(seq, size) → List[DNA,...]
+def chunk(collection: Any, size: Any, /) -> Any:
+    """chunk(collection, size) → List
 
-    BioLang list builtin."""
+    Splits a list, table (as records), string or DNA, RNA or protein sequence into consecutive pieces of size items, the last one shorter if needed; sequences split into sequences of the same type."""
 
-def circos(arg1: Any, links: Any = ..., /) -> Any:
-    """circos({segments, links?, tracks?}, opts?) -> SVG/PlotSpec; length-weighted circular genome with typed tracks and ribbons
+def circos(data: Any, arg2: Any = ..., /) -> Any:
+    """circos(data, {title, width, height, gap_degrees, start_degrees, track_width, track_gap, max_labels}?) → Str (SVG) | Record
 
-    BioLang plot builtin."""
+    Draws a circular genome plot from a Record {segments, links?, tracks?} or a segments Table (chrom, end/length), arcs sized by length, with bar/line/point/heatmap tracks and link ribbons. Returns SVG text; format "spec" returns a Record."""
 
-def circos_plot(arg1: Any, arg2: Any = ..., /) -> Any:
-    """circos_plot(arg1, arg2?)
+def circos_plot(data: Any, arg2: Any = ..., /) -> Any:
+    """circos_plot(data, {track, title, width, format}?) → Str (SVG) | Nil
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Draws values (records or a Table with chrom/chr, start/pos, end and value/score) as one ring track around the chromosomes present, sized from built-in hg38 lengths; `track` is bar (default), scatter or line. Returns SVG text."""
 
-def cite(arg1: Any, arg2: Any = ..., /) -> Any:
-    """cite(arg1, arg2?)
+def cite(doi: Any, style: Any = ..., /) -> Any:
+    """cite(doi, style?) → Record|Str
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Fetches a DOI's metadata from CrossRef and returns the citation formatted as apa, vancouver, harvard, bibtex or ris, or with no style a record {title, authors, year, journal, doi} plus all five formats."""
 
-def clamp(val: Any, min: Any, max: Any, /) -> Any:
-    """clamp(val, min, max) → Float
+def clamp(value: Any, min: Any, max: Any, /) -> Any:
+    """clamp(value, min, max) → Float
 
-    BioLang math builtin."""
+    Returns value limited to the range min to max, always as a Float."""
 
 def classify_variants(variants: Any, /) -> Any:
     """classify_variants(variants) → Table
 
     Label each variant by type."""
 
-def clinvar_gene(arg1: Any, arg2: Any = ..., /) -> Any:
-    """clinvar_gene(arg1, arg2?)
+def clinvar_gene(gene: Any, max: Any = ..., /) -> Any:
+    """clinvar_gene(gene, max?) → List[Record]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns up to `max` (default 20) ClinVar variants in a gene symbol as records {uid, variation_name, gene, clinical_significance, review_status, conditions, accessions}."""
 
-def clinvar_lookup(arg1: Any, /) -> Any:
-    """clinvar_lookup(arg1)
+def clinvar_lookup(query: Any, /) -> Any:
+    """clinvar_lookup(query) → Record
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Searches ClinVar through NCBI E-utilities and returns the first hit as {id, title, clinical_significance, review_status, gene, conditions, variation_type}, or an error field when nothing matches."""
 
-def clinvar_pathogenic(arg1: Any, arg2: Any = ..., /) -> Any:
-    """clinvar_pathogenic(arg1, arg2?)
+def clinvar_pathogenic(gene: Any, max: Any = ..., /) -> Any:
+    """clinvar_pathogenic(gene, max?) → List[Record]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns up to `max` (default 20) pathogenic or likely pathogenic ClinVar variants in a gene symbol as records {uid, variation_name, gene, clinical_significance, review_status, conditions, accessions}."""
 
-def clinvar_search(arg1: Any, arg2: Any = ..., /) -> Any:
-    """clinvar_search(arg1, arg2?)
+def clinvar_search(query: Any, max: Any = ..., /) -> Any:
+    """clinvar_search(query, max?) → List[Record]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Searches ClinVar with an Entrez query and returns up to `max` (default 20) variants as records {uid, variation_name, gene, clinical_significance, review_status, conditions, accessions}."""
 
-def clinvar_variant(arg1: Any, /) -> Any:
-    """clinvar_variant(arg1)
+def clinvar_variant(variation_id: Any, /) -> Any:
+    """clinvar_variant(variation_id) → Record{uid, variation_name, gene, clinical_significance, review_status, conditions, accessions}
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Fetches one ClinVar variant by variation ID and returns its name, gene, clinical significance, review status, conditions and accessions."""
 
-def clonal_expansion(arg1: Any, arg2: Any = ..., /) -> Any:
-    """clonal_expansion(arg1, arg2?)
+def clonal_expansion(repertoire: Any, threshold: Any = ..., /) -> Any:
+    """clonal_expansion(repertoire, threshold=0.01) → Record{n_expanded, n_total_clones, expanded_fraction, top_clone_fraction}
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Counts clonotypes (distinct cdr3) whose frequency exceeds threshold and returns n_expanded, n_total_clones, expanded_fraction and top_clone_fraction."""
 
-def clonotype_diversity(arg1: Any, /) -> Any:
-    """clonotype_diversity(arg1)
+def clonotype_diversity(repertoire: Any, /) -> Any:
+    """clonotype_diversity(repertoire) → Record{shannon, simpson, chao1, richness, total_cells, total_sequences}
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns repertoire diversity over cdr3 clonotypes: Shannon entropy (natural log), Gini-Simpson index, Chao1, richness, distinct barcodes and the number of sequences."""
 
-def closest(arg1: Any, arg2: Any, /) -> Any:
-    """closest(arg1, arg2)
+def closest(table_a: Any, table_b: Any, /) -> Any:
+    """closest(table_a, table_b) → Table
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns table_a with a distance column: the distance between each interval's midpoint and the nearest midpoint in table_b on the same chromosome (nil if none), so overlapping intervals can be nonzero."""
 
-def clump(arg1: Any, arg2: Any = ..., arg3: Any = ..., /) -> Any:
-    """clump(arg1, arg2?, arg3?)
+def clump(sumstats: Any, p_threshold: Any = ..., window_kb: Any = ..., /) -> Any:
+    """clump(sumstats, p_threshold=5e-8, window_kb=250) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Clumps by distance: takes the most significant SNP at or below p_threshold, drops other SNPs on its chromosome within window_kb kb, and repeats; returns the index SNP rows (needs chrom, pos, pval)."""
 
-def clustered_heatmap(data: Any, opts: Any = ..., /) -> Any:
-    """clustered_heatmap(data, opts?) → SVG/PlotSpec; spec freezes order, dendrograms and colour domain
+def clustered_heatmap(data: Any, arg2: Any = ..., /) -> Any:
+    """clustered_heatmap(data, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, center, title, format}?) → Str (SVG) | Record | Nil
 
-    BioLang plot builtin."""
+    Draws a heatmap of a numeric Table (rows labelled by a gene/feature/name column) or Matrix, reordered by nearest-neighbour order or `order: "hierarchical"` with dendrograms. Returns SVG text; format "spec" returns a Record."""
 
 def cmdscale(distances: Any, k: Any = ..., /) -> Any:
-    """cmdscale(distances, k = 2)
+    """cmdscale(distances, k = 2) → Record{points, eigenvalues, fit}
 
     cmdscale(distances, k = 2): classical multidimensional scaling of a symmetric distance matrix into k dimensions."""
 
-def cn_call(arg1: Any, arg2: Any, /) -> Any:
-    """cn_call(arg1, arg2)
+def cn_call(segments: Any, ploidy: Any, /) -> Any:
+    """cn_call(segments, ploidy) → Table
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Adds an integer copy_number column, round(ploidy x 2^mean_ratio) clamped to 0-8, to a segments table with a mean_ratio column."""
 
-def cnv_plot(table: Any, opts: Any = ..., /) -> Any:
-    """cnv_plot(table, opts?) → SVG/PlotSpec; freezes genomic segment bounds, log2 ratios and gain/loss thresholds
+def cnv_plot(table: Any, arg2: Any = ..., /) -> Any:
+    """cnv_plot(table, {chrom, start, end, ratio, gain_threshold, loss_threshold, title, theme, format}?) → Str (SVG) | Record
 
-    BioLang plot builtin."""
+    Draws copy-number segments along the genome from a Table of chrom, start, end and log2ratio columns, marking gains above `gain_threshold` (0.2) and losses below `loss_threshold` (-0.2). Returns SVG text; format "spec" returns the plot spec Record."""
 
-def cnv_segment(arg1: Any, arg2: Any = ..., /) -> Any:
-    """cnv_segment(arg1, arg2?)
+def cnv_segment(log_ratios: Any, min_segment: Any = ..., /) -> Any:
+    """cnv_segment(log_ratios, min_segment?) → List[Record{start, end, n_probes, mean_ratio, segment_id}]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Segments a list of copy-number log ratios with a sliding-window t-test (window max(min_segment, 3), min_segment default 5) and merges neighbours whose means differ by under 0.1; returns segments with 0-based half-open start and end, n_probes, mean_ratio and segment_id."""
 
-def cnv_summary(arg1: Any, /) -> Any:
-    """cnv_summary(arg1)
+def cnv_summary(segments: Any, /) -> Any:
+    """cnv_summary(segments) → Record{n_segments, n_bins_amplified, n_bins_deleted, mean_ratio, fraction_altered}
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Summarises a segments table (start, end, mean_ratio) as the segment count, bins gained or lost relative to 2 copies, the width-weighted mean ratio and the fraction of bins altered."""
 
 def codebook(table: Any, /) -> Any:
     """codebook(table) → Table
 
     The variable dictionary: one row per column with its type, label, value labels, missing codes and measurement level."""
 
-def codon_usage(arg1: Any, /) -> Any:
-    """codon_usage(arg1)
+def codon_usage(seq: Any, /) -> Any:
+    """codon_usage(seq) → Record
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns a record mapping each codon to its count, reading the sequence in frame 0 in steps of three and dropping a trailing partial codon."""
 
-def cohen_kappa(rater1: Any, rater2: Any, options: Any = ..., /) -> Any:
-    """cohen_kappa(rater1, rater2, options?)
+def cohen_kappa(rater1: Any, rater2: Any, arg3: Any = ..., /) -> Any:
+    """cohen_kappa(rater1, rater2, {weights, conf_level}?) → Record{kappa, se, z, p_value, ci_lower, ci_upper, observed_agreement, expected_agreement, ...}
 
     cohen_kappa(rater1, rater2, {weights, conf_level}?): agreement between two raters beyond chance. weights is none (default), linear or quadratic, for ordered categories."""
 
-def col(arg1: Any, arg2: Any, /) -> Any:
-    """col(arg1, arg2)
+def col(table: Any, column: Any, /) -> Any:
+    """col(table, column) → List
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns the values of the named table column as a list; a missing column raises an error.
+
+    Example (BioLang):
+
+        let t = table([{gene: "A", tpm: 5.0}, {gene: "B", tpm: 0.0}])
+        col(t, "tpm")  # → [5.0, 0.0]"""
 
 def col_max(table: Any, col: Any, /) -> Any:
     """col_max(table, col) → Float
@@ -822,10 +831,10 @@ def col_mean(table: Any, col: Any, /) -> Any:
 
     Mean of a numeric column, leaving out nil and declared missing codes."""
 
-def col_means(arg1: Any, /) -> Any:
-    """col_means(arg1)
+def col_means(matrix: Any, /) -> Any:
+    """col_means(matrix) → List[Float]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the mean of each column of a Matrix."""
 
 def col_meta(table: Any, col: Any, /) -> Any:
     """col_meta(table, col) → Record
@@ -847,10 +856,10 @@ def col_sum(table: Any, col: Any, /) -> Any:
 
     Sum of a numeric column, leaving out nil and declared missing codes."""
 
-def col_sums(arg1: Any, /) -> Any:
-    """col_sums(arg1)
+def col_sums(matrix: Any, /) -> Any:
+    """col_sums(matrix) → List[Float]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the sum of each column of a Matrix."""
 
 def col_values(table: Any, col: Any, /) -> Any:
     """col_values(table, col) → List
@@ -862,135 +871,135 @@ def col_width(table: Any, width: Any, /) -> Any:
 
     Set how many characters wide columns are printed before values are cut short."""
 
-def collect(stream: Any, /) -> Any:
-    """collect(stream) → List
+def collect(source: Any, /) -> Any:
+    """collect(source) → List
 
-    BioLang table builtin."""
+    Reads every remaining item of a stream into a list (a stream can be consumed only once); lists, sets and ranges also become lists, and a table is returned unchanged."""
 
 def colnames(table: Any, /) -> Any:
     """colnames(table) → List
 
     Column names, in order."""
 
-def columns(arg1: Any, /) -> Any:
-    """columns(arg1)
+def columns(table: Any, /) -> Any:
+    """columns(table) → List[Str]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the column names of a table, or the keys of a record or map, as a list of strings."""
 
-def compare(arg1: Any, arg2: Any, /) -> Any:
-    """compare(arg1, arg2)
+def compare(a: Any, b: Any, /) -> Any:
+    """compare(a, b) → Int
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns -1, 0 or 1 as a is less than, equal to or greater than b, for two numbers (Int and Float may mix) or two strings; other types raise an error."""
 
-def complement(arg1: Any, /) -> Any:
-    """complement(arg1)
+def complement(seq: Any, /) -> Any:
+    """complement(seq) → DNA|RNA
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the base-by-base complement of a DNA or RNA sequence without reversing it (A<->T or U, C<->G); use reverse_complement for the opposite strand read 5' to 3'."""
 
 def concat(a: Any, b: Any, /, *rest: Any) -> Any:
-    """concat(a, b) → List|Str
+    """concat(a, b, more...) → List|Str|Table|DNA|RNA|Protein
 
-    Two lists joined end to end, or two strings joined into one. Neither input changes."""
+    Joins two lists, two strings or two sequences of the same kind end to end, or stacks two or more tables with the same columns, and returns the result; inputs are unchanged."""
 
-def config(arg1: Any = ..., /) -> Any:
-    """config(arg1?)
+def config(key: Any = ..., /) -> Any:
+    """config(key?) → Record|Value
 
-    Registered BioLang builtin accepting 0 argument(s)."""
+    Returns the settings of the nearest .biolang/config.yaml (searched from the current directory upwards) as a record of its key: value lines, or one key's value (nil if absent); an empty record when there is no file."""
 
 def confusion_matrix(actual: Any, predicted: Any, /) -> Any:
-    """confusion_matrix(actual, predicted)
+    """confusion_matrix(actual, predicted) → Record{matrix, labels, accuracy, kappa, per_class, n}
 
     confusion_matrix(actual, predicted): table of actual against predicted class with accuracy, kappa, and per-class precision, recall and F1."""
 
-def connected_components(arg1: Any, /) -> Any:
-    """connected_components(arg1)
+def connected_components(graph: Any, /) -> Any:
+    """connected_components(graph) → List[List[Str]]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the graph's connected components as lists of node ids, ignoring edge direction."""
 
 def consensus(sequences: Any, /) -> Any:
     """consensus(sequences) → Str
 
-    BioLang bio builtin."""
+    Returns the majority-base consensus of a list of DNA, RNA or string sequences over the longest length; ties go to the first of A, C, G, T, U counts as T, and other letters are ignored."""
 
-def consensus_peaks(arg1: Any, arg2: Any = ..., /) -> Any:
-    """consensus_peaks(arg1, arg2?)
+def consensus_peaks(peak_tables: Any, min_samples: Any = ..., /) -> Any:
+    """consensus_peaks(peak_tables, min_samples=2) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Merges the peaks of a list of tables and keeps merged regions overlapped by peaks in at least min_samples samples (capped at the number of samples), returning chrom, start, end, n_samples."""
 
 def conservation_scores(alignment: Any, /) -> Any:
-    """conservation_scores(alignment) → List[Float] (per-column 0-1)
+    """conservation_scores(alignment) → List[Float]
 
-    BioLang bio builtin."""
+    Returns one conservation score per column of an alignment (msa result or list of gapped strings): 1 - Shannon entropy / log2(distinct residues), gaps ignored, 1.0 for a single residue and 0.0 for an all-gap column."""
 
-def contact_map(arg1: Any, arg2: Any = ..., /) -> Any:
-    """contact_map(arg1, arg2?)
+def contact_map(coords: Any, cutoff: Any = ..., /) -> Any:
+    """contact_map(coords, cutoff=8.0) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns every pair of points within cutoff (default 8 angstroms) as i, j (0-based, i < j) and distance; coords is a list of [x, y, z] or a table with x, y, z columns."""
 
 def container_available() -> Any:
-    """container_available() → {runtime, version, image_dir}
+    """container_available() → Record{runtime, version, image_dir}
 
-    BioLang container builtin."""
+    Detects the first working container runtime (docker, podman, singularity, apptainer) and returns {runtime, version, image_dir}; runtime is nil when none is installed."""
 
 def container_pull(image: Any, /) -> Any:
-    """container_pull(image) → {image, storage, hint}
+    """container_pull(image) → Record{image, storage, hint}
 
-    BioLang container builtin."""
+    Pulls a container image with the detected runtime (singularity and apptainer into the image dir), showing progress, and returns {image, storage, hint}; errors if the pull fails."""
 
-def container_run(image: Any, cmd: Any, opts: Any = ..., /) -> Any:
-    """container_run(image, cmd, opts?) → {stdout, stderr, exit_code}
+def container_run(image: Any, cmd: Any, arg3: Any = ..., /) -> Any:
+    """container_run(image, cmd, {mount, workdir, env}?) → Record{stdout, stderr, exit_code}
 
-    BioLang container builtin."""
+    Runs a shell command in a container image with the detected runtime, mounting `mount` (default the current directory) at `workdir` (default /data) with `env` variables, and returns {stdout, stderr, exit_code}."""
 
-def containment(arg1: Any, arg2: Any, /) -> Any:
-    """containment(arg1, arg2)
+def containment(query: Any, reference: Any, /) -> Any:
+    """containment(query, reference) → Float
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns the fraction of the query's distinct 21-mers that also occur in the reference (0-1); 0.0 when either is shorter than 21 bases."""
 
-def contains(arg1: Any, item: Any, /) -> Any:
-    """contains(list|str, item) → Bool
+def contains(collection: Any, item: Any, /) -> Any:
+    """contains(collection, item) → Bool
 
-    BioLang list builtin."""
+    Returns true if a list or set contains the item, a string contains the substring, or a map or record has the key."""
 
-def coord_bed(val: Any, /) -> Any:
-    """coord_bed(val) → Record with __coord_system: 'bed'
+def coord_bed(region: Any, /) -> Any:
+    """coord_bed(region) → Record
 
-    BioLang coord builtin."""
+    Returns a copy of a record, or an Interval converted to a record with chrom, start, end and strand, tagged __coord_system bed (0-based half-open); the coordinates are not changed."""
 
 def coord_check(a: Any, b: Any, /) -> Any:
-    """coord_check(a, b) → Bool (are coord systems compatible?)
+    """coord_check(a, b) → Bool
 
-    BioLang coord builtin."""
+    Returns true if two tagged records use the same coordinate base (both 0-based or both 1-based) or either is untagged; bed against vcf, gff or sam gives false."""
 
-def coord_convert(val: Any, to_system: Any, /) -> Any:
-    """coord_convert(val, to_system) → Record (converted coordinates)
+def coord_convert(region: Any, to_system: Any, /) -> Any:
+    """coord_convert(region, to_system) → Record
 
-    BioLang coord builtin."""
+    Returns a copy of a tagged record with start converted to to_system (bed, vcf, gff or sam) and the tag updated: 1-based to bed subtracts 1, bed to 1-based adds 1; end is unchanged and an untagged record counts as bed."""
 
-def coord_gff(val: Any, /) -> Any:
-    """coord_gff(val) → Record with __coord_system: 'gff'
+def coord_gff(region: Any, /) -> Any:
+    """coord_gff(region) → Record
 
-    BioLang coord builtin."""
+    Returns a copy of a record, or an Interval converted to a record with chrom, start, end and strand, tagged __coord_system gff (1-based closed); the coordinates are not changed."""
 
-def coord_sam(val: Any, /) -> Any:
-    """coord_sam(val) → Record with __coord_system: 'sam'
+def coord_sam(region: Any, /) -> Any:
+    """coord_sam(region) → Record
 
-    BioLang coord builtin."""
+    Returns a copy of a record, or an Interval converted to a record with chrom, start, end and strand, tagged __coord_system sam (1-based closed); the coordinates are not changed."""
 
-def coord_system(val: Any, /) -> Any:
-    """coord_system(val) → Str (current coord system)
+def coord_system(region: Any, /) -> Any:
+    """coord_system(region) → Str
 
-    BioLang coord builtin."""
+    Returns the __coord_system tag of a record (bed, vcf, gff or sam), or unknown for an untagged record or any other value."""
 
-def coord_vcf(val: Any, /) -> Any:
-    """coord_vcf(val) → Record with __coord_system: 'vcf'
+def coord_vcf(region: Any, /) -> Any:
+    """coord_vcf(region) → Record
 
-    BioLang coord builtin."""
+    Returns a copy of a record, or an Interval converted to a record with chrom, start, end and strand, tagged __coord_system vcf (1-based closed); the coordinates are not changed."""
 
 def copy_file(src: Any, dst: Any, /) -> Any:
-    """copy_file(src, dst) → Str
+    """copy_file(src, dst) → Str (path)
 
-    BioLang fs builtin."""
+    Copies the file at src to dst, overwriting dst if it exists, and returns dst."""
 
 def cor(list1: Any, list2: Any, /) -> Any:
     """cor(list1, list2) → Float
@@ -1004,17 +1013,17 @@ def cor(list1: Any, list2: Any, /) -> Any:
 def cor_matrix(matrix: Any, /) -> Any:
     """cor_matrix(matrix) → Matrix
 
-    BioLang matrix builtin."""
+    Returns the ncol x ncol Pearson correlation matrix between the columns of a Matrix."""
 
 def cos(radians: Any, /) -> Any:
     """cos(radians) → Float
 
-    BioLang math builtin."""
+    Returns the cosine of an angle given in radians."""
 
-def cosmic_gene(arg1: Any, /) -> Any:
-    """cosmic_gene(arg1)
+def cosmic_gene(gene: Any, /) -> Any:
+    """cosmic_gene(gene) → List[Record]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns COSMIC mutations in a gene as records {id, gene, cds, aa, primary_site, mutation_type, count}; needs the COSMIC_API_KEY environment variable."""
 
 def count(collection: Any, /) -> Any:
     """count(collection) → Int
@@ -1026,80 +1035,80 @@ def count_by(collection: Any, col: Any, /) -> Any:
 
     Count rows for each value of a column."""
 
-def count_if(arg1: Any, arg2: Any, /) -> Any:
-    """count_if(arg1, arg2)
+def count_if(list: Any, fn: Any, /) -> Any:
+    """count_if(list, fn) → Int
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns how many elements of a list or stream fn returns a truthy value for; a stream is consumed."""
 
 def count_lines(path: Any, /) -> Any:
     """count_lines(path) → Int
 
-    BioLang text builtin."""
+    Returns the number of lines in a text file, reading it line by line without loading it into memory."""
 
-def count_overlaps(arg1: Any, arg2: Any, arg3: Any, arg4: Any, /) -> Any:
-    """count_overlaps(arg1, arg2, arg3, arg4)
+def count_overlaps(tree: Any, chrom: Any, start: Any, end: Any, /) -> Any:
+    """count_overlaps(tree, chrom, start, end) → Int
 
-    Registered BioLang builtin accepting 4 argument(s)."""
+    Returns how many intervals of an interval_tree on chrom overlap the half-open range start-end (interval start < end and interval end > start); 0 for an unknown chrom."""
 
 def count_where(collection: Any, field: Any, op: Any, value: Any, /) -> Any:
     """count_where(collection, field, op, value) → Int
 
     Count the rows filter_by would keep, without building them."""
 
-def cov_matrix(arg1: Any, /) -> Any:
-    """cov_matrix(arg1)
+def cov_matrix(matrix: Any, /) -> Any:
+    """cov_matrix(matrix) → Matrix
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the ncol x ncol sample covariance matrix (n - 1 denominator) between the columns of a Matrix."""
 
-def coverage(tree: Any, arg2: Any = ..., arg3: Any = ..., arg4: Any = ..., /) -> Any:
-    """coverage(tree) → Table{chrom, start, end, depth}
+def coverage(tree_or_intervals: Any, chrom: Any = ..., start: Any = ..., end: Any = ..., /) -> Any:
+    """coverage(tree_or_intervals, chrom?, start?, end?) → Table|Nil
 
-    BioLang bio builtin."""
+    Returns a table of chrom, start, end and depth for each run of non-zero depth in an interval_tree; given a list of [start, end] pairs it instead prints an ASCII depth sparkline (chrom label and region optional) and returns nil."""
 
-def coverage_hist(arg1: Any, arg2: Any = ..., /) -> Any:
-    """coverage_hist(arg1, arg2?)
+def coverage_hist(bam_path: Any, bin_size: Any = ..., /) -> Any:
+    """coverage_hist(bam_path, bin_size?) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns one row per reference sequence of a BAM file with chrom, length, reads, bases (aligned bases of primary mapped reads) and mean_coverage (bases / length)."""
 
-def coverage_track(data: Any, opts: Any = ..., /) -> Any:
-    """coverage_track(data, opts?) → SVG/PlotSpec; preserves point or interval geometry and clips overlapping intervals
+def coverage_track(data: Any, arg2: Any = ..., /) -> Any:
+    """coverage_track(data, {chromosome, region_start, region_end, color, title, theme, format}?) → Str (SVG) | Record
 
-    BioLang plot builtin."""
+    Draws a genome-browser coverage track for one chromosome from a Table or records with pos points or start/end intervals and a value/coverage/signal/score column, clipped to the region. Returns SVG text; format "spec" returns a Record."""
 
 def cox_ph(times: Any, events: Any, covariates: Any, /) -> Any:
     """cox_ph(times, events, covariates) → Record
 
     Cox proportional hazards regression: hazard ratios with intervals and p-values, and the concordance."""
 
-def cpg_density(arg1: Any, /) -> Any:
-    """cpg_density(arg1)
+def cpg_density(seq: Any, /) -> Any:
+    """cpg_density(seq) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Counts CG dinucleotides in a sequence string and returns a one-row table with cpg_count, length and density (CpGs per 100 dinucleotide positions)."""
 
-def cpg_islands(arg1: Any, arg2: Any = ..., arg3: Any = ..., arg4: Any = ..., /) -> Any:
-    """cpg_islands(arg1, arg2?, arg3?, arg4?)
+def cpg_islands(seq: Any, min_length: Any = ..., gc_threshold: Any = ..., obs_exp_threshold: Any = ..., /) -> Any:
+    """cpg_islands(seq, min_length=200, gc_threshold=0.5, obs_exp_threshold=0.6) → List[Record]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Finds CpG islands by merging 200-base windows (step 100) that meet the GC and CpG observed/expected thresholds, and returns {start, end, length, gc_fraction, obs_cpg, exp_cpg, obs_exp_ratio}, 0-based half-open."""
 
-def cpm(arg1: Any, /) -> Any:
-    """cpm(arg1)
+def cpm(counts: Any, /) -> Any:
+    """cpm(counts) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns a Table {gene, cpm} of counts per million from a table with gene and count columns (else the first two columns): each count divided by the column total, times 1,000,000."""
 
 def cram(path: Any, region_or_options: Any = ..., /) -> Any:
     """cram(path, region_or_options?) → Stream
 
     The reads of a CRAM file as a stream of records, decoded a container at a time. Takes what read_cram takes, and {table: true} for a table."""
 
-def crc32(str: Any, /) -> Any:
-    """crc32(str) → Int
+def crc32(text: Any, /) -> Any:
+    """crc32(text) → Int
 
-    BioLang hash builtin."""
+    Returns the CRC-32 checksum of a string's UTF-8 bytes as a non-negative integer."""
 
-def crispr_qc(arg1: Any, /) -> Any:
-    """crispr_qc(arg1)
+def crispr_qc(counts: Any, /) -> Any:
+    """crispr_qc(counts) → Record{n_guides, n_genes, zero_count_guides, gini_coefficient}
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Summarises a guide count table (guide, gene, then sample columns): guide and gene counts, guides with a zero total and the Gini coefficient of per-guide totals."""
 
 def cross_join(left: Any, right: Any, /) -> Any:
     """cross_join(left, right) → Table
@@ -1126,10 +1135,10 @@ def cummin(table: Any, col: Any, arg3: Any = ..., /) -> Any:
 
     Add a running minimum of a column, missing from the first missing value on, as in R. With {by: "col"} or {by: ["a", "b"]}, within each group, rows staying in order."""
 
-def cumsum(list: Any, arg2: Any = ..., arg3: Any = ..., /) -> Any:
-    """cumsum(list) → List | cumsum(table, col, {by}?) → Table
+def cumsum(list_or_table: Any, column: Any = ..., arg3: Any = ..., /) -> Any:
+    """cumsum(list_or_table, column?, {by}?) → List|Table
 
-    BioLang stats builtin.
+    Returns the running total of a list of numbers, or a table with a new <column>_cumsum column computed within each {by} group; integers stay Int unless a Float appears.
 
     Example (BioLang):
 
@@ -1143,55 +1152,55 @@ def cumsum_col(table: Any, col: Any, /) -> Any:
 def cut(text: Any, delimiter: Any, fields: Any, /) -> Any:
     """cut(text, delimiter, fields) → List
 
-    BioLang text builtin."""
+    Splits each line of the text on the delimiter and returns the 0-based field per line as a string, or a list of fields per line when fields is a list; missing fields are empty strings."""
 
 def cv(x: Any, /) -> Any:
-    """cv(x)
+    """cv(x) → Float
 
     cv(x): coefficient of variation, SD divided by the mean. Meaningful only for positive quantities with a true zero."""
 
 def cwd() -> Any:
-    """cwd()
+    """cwd() → Str (path)
 
-    Registered BioLang builtin accepting 0 argument(s)."""
+    Returns the current working directory as an absolute path."""
 
-def cyclic_spectrum(arg1: Any, /) -> Any:
-    """cyclic_spectrum(arg1)
+def cyclic_spectrum(peptide: Any, /) -> Any:
+    """cyclic_spectrum(peptide) → List[Int]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the sorted integer masses of every contiguous subpeptide of a cyclic peptide, including pieces that wrap around, plus 0 and the full mass; the peptide is a letter string or a list of masses."""
 
-def datasets_gene(arg1: Any, arg2: Any = ..., /) -> Any:
-    """datasets_gene(arg1, arg2?)
+def datasets_gene(symbol: Any, taxon: Any = ..., /) -> Any:
+    """datasets_gene(symbol, taxon?) → List[Record]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Looks up a gene symbol in NCBI Datasets for a taxon (default human) and returns records {gene_id, symbol, description, taxname, chromosome, gene_type}."""
 
-def date_add(date_str: Any, amount: Any, unit: Any, /) -> Any:
-    """date_add(date_str, amount, unit) → Str
+def date_add(date: Any, amount: Any, unit: Any, /) -> Any:
+    """date_add(date, amount, unit) → Str
 
-    BioLang datetime builtin."""
+    Adds an integer amount of "days", "hours", "minutes" or "seconds" (negative to subtract) to an ISO 8601 / RFC 3339 date or YYYY-MM-DD string and returns the result as an RFC 3339 UTC string."""
 
 def date_diff(date1: Any, date2: Any, unit: Any, /) -> Any:
     """date_diff(date1, date2, unit) → Int
 
-    BioLang datetime builtin."""
+    Returns date1 minus date2 as a whole number of "days", "hours", "minutes" or "seconds", truncated toward zero; dates are ISO 8601 / RFC 3339 or YYYY-MM-DD strings."""
 
-def date_format(date_str: Any, fmt: Any, /) -> Any:
-    """date_format(date_str, fmt) → Str
+def date_format(date: Any, fmt: Any, /) -> Any:
+    """date_format(date, fmt) → Str
 
-    BioLang datetime builtin."""
+    Formats an ISO 8601 / RFC 3339 date or YYYY-MM-DD string with a strftime pattern such as "%d/%m/%Y %H:%M" and returns the text; times are in UTC."""
 
-def date_parse(str: Any, fmt: Any, /) -> Any:
-    """date_parse(str, fmt) → Str (ISO 8601)
+def date_parse(text: Any, fmt: Any, /) -> Any:
+    """date_parse(text, fmt) → Str
 
-    BioLang datetime builtin."""
+    Parses text with a strftime pattern (date-only patterns give midnight) and returns it as an RFC 3339 UTC string such as 2024-03-05T00:00:00+00:00."""
 
-def day(date_str: Any, /) -> Any:
-    """day(date_str) → Int
+def day(date: Any, /) -> Any:
+    """day(date) → Int
 
-    BioLang datetime builtin."""
+    Returns the day of the month (1-31) of an ISO 8601 / RFC 3339 date or YYYY-MM-DD string."""
 
 def dbeta(x: Any, a: Any, b: Any, /) -> Any:
-    """dbeta(x, a, b)
+    """dbeta(x, a, b) → Float
 
     dbeta(x, a, b): beta density."""
 
@@ -1201,89 +1210,89 @@ def dbinom(k: Any, n: Any, prob: Any, /) -> Any:
     Probability of exactly k successes in n trials."""
 
 def dchisq(x: Any, df: Any, /) -> Any:
-    """dchisq(x, df)
+    """dchisq(x, df) → Float
 
     dchisq(x, df): chi-square density."""
 
 def de_bruijn_graph(sequences: Any, k: Any, /) -> Any:
     """de_bruijn_graph(sequences, k) → Record{nodes, edges}
 
-    BioLang bio builtin."""
+    Builds a de Bruijn graph from a list of sequences: nodes are distinct (k-1)-mers and edges are {from, to, label} with one edge per k-mer occurrence."""
 
 def debug(value: Any, /) -> Any:
-    """debug(value)
+    """debug(value) → Value
 
-    BioLang core builtin."""
+    Prints the value as [Type] value to stderr and returns it unchanged, so it can sit inside a pipe."""
 
 def decode_labels(table: Any, cols: Any = ..., /) -> Any:
     """decode_labels(table, cols?) → Table
 
     Replace codes with their value labels, in every labelled column or only those listed."""
 
-def decompose_mnp(arg1: Any, /) -> Any:
-    """decompose_mnp(arg1)
+def decompose_mnp(variants: Any, /) -> Any:
+    """decompose_mnp(variants) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the variant table with each multi-nucleotide substitution (ref and alt of equal length > 1) split into one SNP row per differing base, pos shifted by the offset; other rows are kept as they are."""
 
-def deconvolve(arg1: Any, arg2: Any, /) -> Any:
-    """deconvolve(arg1, arg2)
+def deconvolve(bulk: Any, reference: Any, /) -> Any:
+    """deconvolve(bulk, reference) → Table
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Estimates cell-type fractions for each numeric sample column of a bulk expression table by non-negative least squares against a reference table of cell-type signatures (same genes, same order); returns cell_type plus one column per sample summing to 1."""
 
-def degree(arg1: Any, arg2: Any, /) -> Any:
-    """degree(arg1, arg2)
+def degree(graph: Any, id: Any, /) -> Any:
+    """degree(graph, id) → Int
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns the number of edges at a node; in a directed graph only outgoing edges are counted."""
 
-def degree_centrality(arg1: Any, /) -> Any:
-    """degree_centrality(arg1)
+def degree_centrality(graph: Any, /) -> Any:
+    """degree_centrality(graph) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns node, degree and centrality (degree / (n - 1)) for an undirected graph given as an edge table whose first two columns are node names, sorted by degree descending."""
 
-def delta_ct(arg1: Any, arg2: Any, /) -> Any:
-    """delta_ct(arg1, arg2)
+def delta_ct(sample_ct: Any, reference_ct: Any, /) -> Any:
+    """delta_ct(sample_ct, reference_ct) → Float|List[Float]
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns sample Ct minus reference Ct, for two numbers or element-wise for two equal-length lists."""
 
-def delta_delta_ct(arg1: Any, arg2: Any, /) -> Any:
-    """delta_delta_ct(arg1, arg2)
+def delta_delta_ct(sample_delta_ct: Any, control_delta_ct: Any, /) -> Any:
+    """delta_delta_ct(sample_delta_ct, control_delta_ct) → Float|List[Float]
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns the 2^-ddCt fold change, 2^-(sample_delta_ct - control_delta_ct), for two numbers or element-wise for two equal-length lists."""
 
-def density(data: Any, opts: Any = ..., /) -> Any:
-    """density(data, opts?) → Str (SVG)
+def density(data: Any, arg2: Any = ..., /) -> Any:
+    """density(data, {bandwidth, title, xlab, ylab, width, height, theme, format}?) → Str (SVG) | Nil
 
-    BioLang plot builtin."""
+    Draws Gaussian kernel density curves (Silverman bandwidth unless `bandwidth` is given) for a List of numbers or each numeric column of a Table. Returns SVG text."""
 
-def density_plot(list: Any, opts: Any = ..., /) -> Any:
-    """density_plot(list, opts?) → Str (SVG)
+def density_plot(values: Any, arg2: Any = ..., /) -> Any:
+    """density_plot(values, {bandwidth, title, width, height}?) → Str (SVG)
 
-    BioLang plot builtin."""
+    Draws a Gaussian kernel density curve for a List of numbers (Silverman bandwidth unless `bandwidth` is given). Returns SVG text."""
 
-def depth(arg1: Any, arg2: Any = ..., /) -> Any:
-    """depth(arg1, arg2?)
+def depth(bam_path: Any, region: Any = ..., /) -> Any:
+    """depth(bam_path, region?) → Record{total_reads, mapped_reads, total_aligned_bases, genome_size, mean_depth}
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns whole-file depth for a BAM: aligned bases of primary mapped reads divided by the summed reference lengths in the header, with read counts."""
 
-def dereplicate(arg1: Any, arg2: Any, /) -> Any:
-    """dereplicate(arg1, arg2)
+def dereplicate(sequences: Any, threshold: Any, /) -> Any:
+    """dereplicate(sequences, threshold) → List[Record]
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Greedily clusters a list of sequences by 21-mer Jaccard similarity to each cluster's first member and returns {representative, members, size} using 0-based list indices."""
 
 def describe(table: Any, /) -> Any:
     """describe(table) → Table
 
     Summary statistics for each numeric column: count, mean, sample standard deviation, minimum and maximum. Declared missing codes are left out."""
 
-def detect_adapters(arg1: Any, /) -> Any:
-    """detect_adapters(arg1)
+def detect_adapters(fastq_path: Any, /) -> Any:
+    """detect_adapters(fastq_path) → List[Record]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Scans the first 100,000 reads of a FASTQ file for the Illumina Universal, Nextera and Small RNA adapters and returns {adapter, name, count, rate} for each one found, most frequent first."""
 
-def determinant(arg1: Any, /) -> Any:
-    """determinant(arg1)
+def determinant(matrix: Any, /) -> Any:
+    """determinant(matrix) → Float
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the determinant of a square Matrix (LU decomposition with partial pivoting)."""
 
 def dexp(x: Any, rate: Any = ..., /) -> Any:
     """dexp(x, rate = 1) → Float
@@ -1291,98 +1300,98 @@ def dexp(x: Any, rate: Any = ..., /) -> Any:
     Exponential density at x."""
 
 def df(x: Any, df1: Any, df2: Any, /) -> Any:
-    """df(x, df1, df2)
+    """df(x, df1, df2) → Float
 
     df(x, df1, df2): F density."""
 
 def dgamma(x: Any, shape: Any, rate: Any = ..., /) -> Any:
-    """dgamma(x, shape, rate = 1)
+    """dgamma(x, shape, rate = 1) → Float
 
     dgamma(x, shape, rate = 1): gamma density."""
 
 def dgeom(k: Any, prob: Any, /) -> Any:
-    """dgeom(k, prob)
+    """dgeom(k, prob) → Float
 
     dgeom(k, prob): probability of k failures before the first success."""
 
 def dhyper(x: Any, m: Any, n: Any, k: Any, /) -> Any:
-    """dhyper(x, m, n, k)
+    """dhyper(x, m, n, k) → Float
 
     dhyper(x, m, n, k): probability of x marked items in k draws from m marked and n unmarked."""
 
-def diag(arg1: Any, /) -> Any:
-    """diag(arg1)
+def diag(values: Any, /) -> Any:
+    """diag(values) → Matrix
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Builds a square Matrix with the given numbers on the diagonal and zeros elsewhere."""
 
 def diagnostic_accuracy(tp: Any, fp: Any, fn_count: Any, tn: Any, conf_level: Any = ..., /) -> Any:
     """diagnostic_accuracy(tp, fp, fn_count, tn, conf_level?) → Record
 
     Sensitivity, specificity, predictive values and likelihood ratios of a test against a reference standard, with intervals."""
 
-def die(arg1: Any, /) -> Any:
-    """die(arg1)
+def die(message: Any, /) -> Any:
+    """die(message) → Nil
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Writes the message to stderr and ends the script with exit status 1, without a stack trace; in a browser or WASM session it raises an error instead."""
 
 def diff_expr(counts: Any, groups: Any, /) -> Any:
-    """diff_expr(counts, groups) → Table{gene, log2fc, pvalue, padj, mean_a, mean_b}
+    """diff_expr(counts, groups) → Table
 
-    BioLang bio builtin.
+    Runs a Welch t-test per gene between samples labelled 0 and 1 in groups and returns a Table {gene, log2fc, pvalue, padj, mean_a, mean_b}; log2fc is log2((mean_b + 1) / (mean_a + 1)), padj Benjamini-Hochberg.
 
     Example (BioLang):
 
         diff_expr(counts, ["A","A","B","B"])  # → DE results"""
 
-def diff_table(arg1: Any, arg2: Any, arg3: Any = ..., /) -> Any:
-    """diff_table(arg1, arg2, arg3?)
+def diff_table(old: Any, new: Any, key: Any = ..., /) -> Any:
+    """diff_table(old, new, key?) → Record{added, removed, changed, unchanged}
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Compares two tables or lists of records, matched by the key column or else by row position, and returns added and removed rows, changed fields as {key, field, old_value, new_value}, and the unchanged count."""
 
 def difference(set1: Any, set2: Any, /) -> Any:
     """difference(set1, set2) → Set
 
-    BioLang list builtin."""
+    Returns a Set of the elements of set1 that are not in set2; both arguments must be Sets (convert a list with set())."""
 
-def differential_methylation(arg1: Any, arg2: Any, arg3: Any, /) -> Any:
-    """differential_methylation(arg1, arg2, arg3)
+def differential_methylation(beta_matrix: Any, group_a: Any, group_b: Any, /) -> Any:
+    """differential_methylation(beta_matrix, group_a, group_b) → Table
 
-    Registered BioLang builtin accepting 3 argument(s)."""
+    Runs a Welch t-test per CpG (rows) between two groups of 0-based sample column indices and returns cpg_idx, mean_a, mean_b, delta_beta, t_stat, p_value."""
 
-def diffusion_pseudotime(embedding: Any, edges: Any, start_cell: Any, /) -> Any:
-    """diffusion_pseudotime(embedding, edges, start_cell) → List[Float]
+def diffusion_pseudotime(embedding: Any, knn_edges: Any, start_cell: Any, /) -> Any:
+    """diffusion_pseudotime(embedding, knn_edges, start_cell) → List[Float]
 
-    BioLang singlecell builtin."""
+    Returns each cell's shortest-path distance from start_cell along a kNN edge list (records with source, target, distance, treated as undirected), or -1 for unreachable cells; the embedding only sets the number of cells."""
 
 def dim(matrix: Any, /) -> Any:
-    """dim(matrix) → [nrow, ncol]
+    """dim(matrix) → List[Int]
 
-    BioLang matrix builtin."""
+    Returns the dimensions of a Matrix as [nrow, ncol]."""
 
 def dirname(path: Any, /) -> Any:
-    """dirname(path) → Str
+    """dirname(path) → Str (path)
 
-    BioLang fs builtin."""
+    Returns the parent directory part of a path, or an empty string if the path has no parent."""
 
-def discord(arg1: Any, arg2: Any = ..., /) -> Any:
-    """discord(arg1, arg2?)
+def discord(webhook_url: Any, message: Any = ..., /) -> Any:
+    """discord(webhook_url?, message) → Nil
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Posts a message (Str, or a record with title, status, message and fields) to a Discord webhook given first or in DISCORD_WEBHOOK, retrying once on a non-2xx answer, and returns nil."""
 
-def dist_matrix(arg1: Any, arg2: Any, /) -> Any:
-    """dist_matrix(arg1, arg2)
+def dist_matrix(matrix: Any, method: Any, /) -> Any:
+    """dist_matrix(matrix, method) → Matrix
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns the nrow x nrow pairwise distance matrix between the rows of a Matrix, with method 'euclidean' or 'manhattan'."""
 
-def distance_decay(arg1: Any, /) -> Any:
-    """distance_decay(arg1)
+def distance_decay(contacts: Any, /) -> Any:
+    """distance_decay(contacts) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the mean contact at each diagonal offset of a square contact-matrix table, as columns distance (in bins) and mean_contact."""
 
-def distance_matrix(alignment: Any, opts: Any = ..., /) -> Any:
-    """distance_matrix(alignment, opts?) → Matrix (pairwise distances)
+def distance_matrix(alignment: Any, arg2: Any = ..., /) -> Any:
+    """distance_matrix(alignment, {model}?) → Matrix
 
-    BioLang bio builtin."""
+    Returns the pairwise distance Matrix of aligned sequences (msa result or list) over gap-free columns, named by sequence; model is p_distance (default), hamming or jc (Jukes-Cantor)."""
 
 def distinct(table: Any, col: Any = ..., /) -> Any:
     """distinct(table, col?) → Table
@@ -1390,22 +1399,22 @@ def distinct(table: Any, col: Any = ..., /) -> Any:
     Drop repeated rows; with a column, keep the first row for each value of it."""
 
 def dlnorm(x: Any, meanlog: Any = ..., sdlog: Any = ..., /) -> Any:
-    """dlnorm(x, meanlog = 0, sdlog = 1)
+    """dlnorm(x, meanlog = 0, sdlog = 1) → Float
 
     dlnorm(x, meanlog = 0, sdlog = 1): log-normal density."""
 
-def dmr_find(arg1: Any, arg2: Any, arg3: Any, arg4: Any = ..., /) -> Any:
-    """dmr_find(arg1, arg2, arg3, arg4?)
+def dmr_find(beta_matrix: Any, group_a: Any, group_b: Any, min_cpgs: Any = ..., /) -> Any:
+    """dmr_find(beta_matrix, group_a, group_b, min_cpgs=3) → Table
 
-    Registered BioLang builtin accepting 3 argument(s)."""
+    Finds runs of at least min_cpgs consecutive CpG rows whose group mean beta difference (a - b) is at least 0.1 in the same direction; returns start_idx, end_idx (0-based, inclusive), n_cpgs, mean_delta, direction (hyper/hypo)."""
 
-def dna(arg1: Any, /) -> Any:
-    """dna"ATCG" → DNA sequence
+def dna(text: Any, /) -> Any:
+    """dna(text) → DNA
 
-    BioLang bio builtin."""
+    Returns a DNA sequence from a string, upper-cased; IUPAC codes (N, R, Y, ...) are allowed and any other letter, including U, is an error."""
 
 def dnbinom(k: Any, size: Any, prob: Any, /) -> Any:
-    """dnbinom(k, size, prob)
+    """dnbinom(k, size, prob) → Float
 
     dnbinom(k, size, prob): probability of k failures before size successes."""
 
@@ -1415,57 +1424,57 @@ def dnorm(x: Any, mean: Any = ..., sd: Any = ..., /) -> Any:
     Normal density at x."""
 
 def doctor() -> Any:
-    """doctor() → Table (check env, containers, LLM, APIs)
+    """doctor() → Table
 
-    BioLang core builtin.
+    Checks the environment and returns a table (category, check, status, value, fix) covering container runtimes, the image cache, LLM and API keys, git, curl, wget and BIOLANG_PATH.
 
     Example (BioLang):
 
         doctor()  # → environment check table"""
 
-def dose_response_curve(arg1: Any, arg2: Any, arg3: Any, arg4: Any, arg5: Any, /) -> Any:
-    """dose_response_curve(arg1, arg2, arg3, arg4, arg5)
+def dose_response_curve(concentrations: Any, ic50: Any, slope: Any, top: Any, bottom: Any, /) -> Any:
+    """dose_response_curve(concentrations, ic50, slope, top, bottom) → List[Float]
 
-    Registered BioLang builtin accepting 5 argument(s)."""
+    Evaluates the four-parameter logistic bottom + (top - bottom) / (1 + (c / ic50)^slope) at each concentration; a concentration of 0 or less gives top."""
 
 def dot(a: Any, b: Any, /) -> Any:
-    """dot(a, b) → Matrix (matmul)
+    """dot(a, b) → Matrix
 
-    BioLang matrix builtin.
+    Returns the matrix product a x b of two matrices (columns of a must equal rows of b); same as mat_mul.
 
     Example (BioLang):
 
         dot(matrix([[1,0],[0,1]]), matrix([[5],[6]]))  # → matmul"""
 
-def dot_plot(matrix: Any, clusters: Any, opts: Any = ..., /) -> Any:
-    """dot_plot(matrix, clusters, opts?) → SVG/PlotSpec; spec includes means, detection and scaling
+def dot_plot(matrix: Any, clusters: Any, arg3: Any = ..., /) -> Any:
+    """dot_plot(matrix, clusters, {genes, features, title, width, height, theme, format}?) → Str (SVG) | Record
 
-    BioLang plot builtin."""
+    Draws a single-cell marker dot plot from a cells x genes matrix and one cluster label per cell: dot size is the fraction of cells expressing (> 0), colour the per-gene z-scored cluster mean. Returns SVG text; format "spec" returns a Record."""
 
-def dotplot(seq1: Any, seq2: Any, opts: Any = ..., /) -> Any:
-    """dotplot(seq1, seq2, opts?) → Nil (prints the sequence dot-matrix), or Str with format: "svg"
+def dotplot(seq1: Any, seq2: Any, arg3: Any = ..., /) -> Any:
+    """dotplot(seq1, seq2, {window, threshold, width, height, format}?) → Nil | Str (SVG)
 
-    BioLang plot builtin."""
+    Prints a sequence dot-matrix of two sequences, marking windows of `window` (5) bases with at least `threshold` (3) matches, and returns nil; format "svg" returns SVG text instead."""
 
 def doublet_score(matrix: Any, n_simulated: Any = ..., /) -> Any:
     """doublet_score(matrix, n_simulated?) → List[Float]
 
-    BioLang singlecell builtin."""
+    Scores each cell of a cells x genes matrix for doublet likelihood as its highest Pearson correlation with n_simulated artificial doublets (sums of random cell pairs, fixed seed, default 500), min-max scaled to 0-1 across cells."""
 
 def download(url: Any, path: Any = ..., /) -> Any:
-    """download(url, path?) → {path, size, url}
+    """download(url, path?) → Record{path, size, url}
 
-    BioLang fs builtin."""
+    Downloads a URL to path (default ~/.biolang/downloads/<filename>), streaming with progress on stderr, and returns {path, size, url} with size in bytes."""
 
 def dpois(k: Any, arg2: Any, /) -> Any:
     """dpois(k, lambda) → Float
 
     Probability of exactly k events when lambda are expected."""
 
-def drop(arg1: Any, arg2: Any = ..., /) -> Any:
-    """drop(arg1, arg2?)
+def drop(collection: Any, n: Any = ..., /) -> Any:
+    """drop(collection, n?) → List|Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns a list or table without its first n elements or rows (default 1)."""
 
 def drop_cols(table: Any, arg2: Any, /, *rest: Any) -> Any:
     """drop_cols(table, cols...) → Table
@@ -1477,13 +1486,13 @@ def drop_null(table: Any, col: Any = ..., /) -> Any:
 
     Drop rows that have a nil, in any column or in the one named."""
 
-def drug_rank(arg1: Any, arg2: Any = ..., /) -> Any:
-    """drug_rank(arg1, arg2?)
+def drug_rank(table: Any, ascending: Any = ..., /) -> Any:
+    """drug_rank(table, ascending=true) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Sorts a table by its ic50 column (ascending by default) and appends a 1-based rank column."""
 
 def dt(x: Any, df: Any, /) -> Any:
-    """dt(x, df)
+    """dt(x, df) → Float
 
     dt(x, df): Student's t density."""
 
@@ -1492,128 +1501,128 @@ def dunif(x: Any, min: Any = ..., max: Any = ..., /) -> Any:
 
     Uniform density at x."""
 
-def dunn_test(groups: Any, options: Any = ..., /) -> Any:
-    """dunn_test(groups, options?)
+def dunn_test(groups: Any, arg2: Any = ..., /) -> Any:
+    """dunn_test(groups, {method}?) → Table
 
     dunn_test(groups, {method}?): pairwise comparisons of mean ranks after a Kruskal-Wallis test. method is holm (default), bonferroni, bh or none."""
 
 def dweibull(x: Any, shape: Any, scale: Any = ..., /) -> Any:
-    """dweibull(x, shape, scale = 1)
+    """dweibull(x, shape, scale = 1) → Float
 
     dweibull(x, shape, scale = 1): Weibull density."""
 
-def each(list: Any, fn: Any, /) -> Any:
-    """each(list, fn)
+def each(collection: Any, fn: Any, /) -> Any:
+    """each(collection, fn) → Nil
 
     Call a function on every element for its effect, such as printing or writing. Returns nil; use map to collect results."""
 
-def ecdf_data(list: Any, arg2: Any = ..., /) -> Any:
-    """ecdf_data(list) -> tie-aware empirical CDF geometry Record
+def ecdf_data(values: Any, opts: Any = ..., /) -> Any:
+    """ecdf_data(values, opts?) → Record{schema, kind, n, dropped_non_finite, data}
 
-    BioLang plot builtin."""
+    Computes the empirical CDF of a List of numbers with ties merged; the data Table has row, x, count, cumulative, fraction_before and fraction."""
 
-def ecdf_plot(list: Any, opts: Any = ..., /) -> Any:
-    """ecdf_plot(list, opts?) → Str (SVG)
+def ecdf_plot(values: Any, arg2: Any = ..., /) -> Any:
+    """ecdf_plot(values, {title, width, height}?) → Str (SVG)
 
-    BioLang plot builtin."""
+    Draws the empirical cumulative distribution step curve of a List of numbers. Returns SVG text."""
 
-def edge_count(arg1: Any, /) -> Any:
-    """edge_count(arg1)
+def edge_count(graph: Any, /) -> Any:
+    """edge_count(graph) → Int
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the number of edges in a graph."""
 
-def edges(arg1: Any, /) -> Any:
-    """edges(arg1)
+def edges(graph: Any, /) -> Any:
+    """edges(graph) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns a graph's edges as a table with from, to and weight (1.0 when the edge has none)."""
 
-def edit_distance(s1: Any, s2: Any, /) -> Any:
-    """edit_distance(s1, s2) → Int
+def edit_distance(seq1: Any, seq2: Any, /) -> Any:
+    """edit_distance(seq1, seq2) → Int
 
-    BioLang bio builtin."""
+    Returns the Levenshtein distance between two strings or sequences: the fewest single-character insertions, deletions and substitutions turning one into the other."""
 
 def effective_dose(fit: Any, levels: Any, options: Any = ..., /) -> Any:
     """effective_dose(fit, levels, options?) → Table
 
     Doses from a fit_dose_response curve with delta-method standard errors and intervals: ED50, ED90... as percentages of the effect, or {type: "absolute"} for response values."""
 
-def eigenvalues(arg1: Any, /) -> Any:
-    """eigenvalues(arg1)
+def eigenvalues(matrix: Any, /) -> Any:
+    """eigenvalues(matrix) → Record{values, vectors}
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Computes the eigen-decomposition of a symmetric Matrix and returns values (largest first) and vectors as the columns of a Matrix; errors on non-symmetric input."""
 
-def elbow_plot(variance_ratios: Any, opts: Any = ..., /) -> Any:
-    """elbow_plot(variance_ratios, opts?) → Str (SVG)
+def elbow_plot(variance_ratios: Any, arg2: Any = ..., /) -> Any:
+    """elbow_plot(variance_ratios, {title, x_label, y_label, color, line_width, point_radius, x_breaks, y_breaks, theme, width, height}?) → Str (SVG)
 
-    BioLang plot builtin."""
+    Draws a scree plot of variance explained per principal component from a List of ratios or the Record sc_pca() returns (explained_variance_ratio). Returns SVG text."""
 
 def elixhauser_index(codes: Any, options: Any = ..., /) -> Any:
     """elixhauser_index(codes, options?) → Record | Table
 
     Elixhauser comorbidities from ICD-10 codes (Quan 2005 coding, checked against R's comorbidity), scored with van Walraven weights ("vw", default) or "none" to count. Same inputs as charlson_index."""
 
-def email(arg1: Any, arg2: Any, arg3: Any, arg4: Any = ..., /) -> Any:
-    """email(arg1, arg2, arg3, arg4?)
+def email(to: Any, subject: Any, body: Any, extra: Any = ..., /) -> Any:
+    """email(to, subject, body, extra?) → Nil
 
-    Registered BioLang builtin accepting 3 argument(s)."""
+    Sends an email over SMTP using SMTP_HOST, SMTP_PORT (default 587), SMTP_USER, SMTP_PASS and SMTP_FROM, with a Str or record body, and returns nil."""
 
 def ends_with(str: Any, suffix: Any, /) -> Any:
     """ends_with(str, suffix) → Bool
 
-    BioLang string builtin."""
+    Returns true if the string ends with the suffix."""
 
 def enrich(genes: Any, sets: Any, bg: Any, /) -> Any:
     """enrich(genes, sets, bg) → Table
 
-    BioLang enrich builtin.
+    Tests the genes for over-representation in each gene set (Map, Record or list of {name, genes}) with a hypergeometric test against a background of bg genes, returning term, overlap, p_value, fdr (BH) and genes sorted by p_value.
 
     Example (BioLang):
 
         enrich(genes, gene_sets, background)  # → enrichment table"""
 
-def enrichment_score(arg1: Any, arg2: Any, /) -> Any:
-    """enrichment_score(arg1, arg2)
+def enrichment_score(values: Any, gene_set: Any, /) -> Any:
+    """enrichment_score(values, gene_set) → Float
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns the mean value of the gene-set members found in a gene-to-value record divided by the mean of all values; 0.0 when the overall mean is 0."""
 
 def ensembl_gene(id: Any, /) -> Any:
-    """ensembl_gene(id) → Record
+    """ensembl_gene(id) → Record{id, symbol, description, species, biotype, chromosome, start, end, strand, canonical_transcript}
 
-    BioLang api builtin.
+    Looks up an Ensembl gene ID (e.g. ENSG00000141510) and returns its symbol, description, species, biotype, chromosome, 1-based start and end, strand and canonical transcript.
 
     Example (BioLang):
 
         ensembl_gene("ENSG00000141510")  # → gene info"""
 
-def ensembl_sequence(arg1: Any, arg2: Any = ..., /) -> Any:
-    """ensembl_sequence(arg1, arg2?)
+def ensembl_sequence(id: Any, type: Any = ..., /) -> Any:
+    """ensembl_sequence(id, type?) → Record{id, seq, molecule}
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Fetches the sequence of an Ensembl ID; type is genomic (default), cdna, cds or protein (cds and protein need a transcript ID), returned as {id, seq, molecule} with seq a Str."""
 
-def ensembl_symbol(arg1: Any, arg2: Any, /) -> Any:
-    """ensembl_symbol(arg1, arg2)
+def ensembl_symbol(species: Any, symbol: Any, /) -> Any:
+    """ensembl_symbol(species, symbol) → Record{id, symbol, description, species, biotype, chromosome, start, end, strand, canonical_transcript}
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Looks up a gene by species (e.g. homo_sapiens) and symbol in Ensembl and returns the same record as ensembl_gene, with 1-based start and end."""
 
-def ensembl_vep(arg1: Any, /) -> Any:
-    """ensembl_vep(arg1)
+def ensembl_vep(hgvs: Any, /) -> Any:
+    """ensembl_vep(hgvs) → List[Record]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Runs the Ensembl Variant Effect Predictor on a human HGVS notation and returns records {allele_string, most_severe_consequence, transcript_consequences}, each consequence {gene_id, transcript_id, impact, consequences}."""
 
-def entropy(arg1: Any, arg2: Any = ..., arg3: Any = ..., /) -> Any:
-    """entropy(arg1, arg2?, arg3?)
+def entropy(seq: Any, window: Any = ..., step: Any = ..., /) -> Any:
+    """entropy(seq, window=100, step=1) → List[Record]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the Shannon entropy in bits of the letter composition in sliding windows as {pos, end, entropy} (0-based half-open); empty when the sequence is shorter than the window."""
 
 def enumerate(list: Any, /) -> Any:
-    """enumerate(list) → List[[i,v],...]
+    """enumerate(list) → List
 
-    BioLang list builtin."""
+    Returns a list of [index, value] pairs with 0-based indexes; a table yields its rows as records."""
 
 def env(name: Any, /) -> Any:
     """env(name) → Str|Nil
 
-    BioLang core builtin."""
+    Returns the value of an environment variable as a string, or nil if it is not set."""
 
 def epi_curve(table: Any, date_col: Any, options: Any = ..., /) -> Any:
     """epi_curve(table, date_col, options?) → Table
@@ -1625,45 +1634,45 @@ def epi_week(date: Any, system: Any = ..., /) -> Any:
 
     Epidemiological year and week of a date, with the week's first day and a label such as 2025-W52. system is iso (default; Monday start, as WHO and ECDC count) or mmwr (CDC, Sunday start)."""
 
-def epigenetic_age(arg1: Any, arg2: Any, /) -> Any:
-    """epigenetic_age(arg1, arg2)
+def epigenetic_age(beta_matrix: Any, cpg_ids: Any, /) -> Any:
+    """epigenetic_age(beta_matrix, cpg_ids) → List[Float]
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns one age per sample column from a CpG-by-sample beta matrix using the Horvath age transform over placeholder weights, not the published clock coefficients; cpg_ids is checked but not used."""
 
 def error(message: Any, /) -> Any:
-    """error(message) → raises error
+    """error(message) → Nil
 
-    BioLang core builtin."""
+    Raises a runtime error with the message (a non-string is shown as text); it never returns, and try_call can catch it."""
 
-def error_rate(arg1: Any, /) -> Any:
-    """error_rate(arg1)
+def error_rate(quality: Any, /) -> Any:
+    """error_rate(quality) → Float
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the mean per-base error probability, 10^(-Q/10) averaged over bases, of a Quality value or a Phred+33 quality string."""
 
-def essential_genes(arg1: Any, arg2: Any = ..., /) -> Any:
-    """essential_genes(arg1, arg2?)
+def essential_genes(scores: Any, top_n: Any = ..., /) -> Any:
+    """essential_genes(scores, top_n=20) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the first top_n rows (default 20) of a gene score table such as mageck_score output, which is already sorted most depleted first."""
 
-def estimate_purity(arg1: Any, arg2: Any, /) -> Any:
-    """estimate_purity(arg1, arg2)
+def estimate_purity(fractions: Any, tumor_type: Any, /) -> Any:
+    """estimate_purity(fractions, tumor_type) → List[Float]
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns the tumour fraction per sample from a deconvolve result: the values of the row whose cell_type is tumor_type, or else of the column with that name."""
 
 def euler() -> Any:
-    """euler() → 2.71828...
+    """euler() → Float
 
-    BioLang math builtin."""
+    Returns Euler's number e (2.718281828...)."""
 
-def eulerian_cycle(arg1: Any, arg2: Any = ..., /) -> Any:
-    """eulerian_cycle(arg1, arg2?)
+def eulerian_cycle(adjacency: Any, start: Any = ..., /) -> Any:
+    """eulerian_cycle(adjacency, start?) → List[Str]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns an Eulerian cycle (first node repeated at the end) through a directed graph given as a record of node to target list, starting at start if given; errors when no cycle exists."""
 
-def eulerian_path(arg1: Any, /) -> Any:
-    """eulerian_path(arg1)
+def eulerian_path(adjacency: Any, /) -> Any:
+    """eulerian_path(adjacency) → List[Str]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns an Eulerian path as node names through a directed graph given as a record of node to target list; errors when no such path exists."""
 
 def event_timeline_plot(table: Any, arg2: Any = ..., /) -> Any:
     """event_timeline_plot(table, {id,date,value,group,facet,...}?) → Str
@@ -1675,90 +1684,98 @@ def excel_sheets(path: Any, /) -> Any:
 
     The names of a workbook's sheets, in order."""
 
-def exit(arg1: Any = ..., /) -> Any:
-    """exit(arg1?)
+def exit(code: Any = ..., /) -> Any:
+    """exit(code?) → Nil
 
-    Registered BioLang builtin accepting 0 argument(s)."""
+    Ends the script immediately with the given exit status (default 0); in a browser or WASM session it raises an error instead."""
 
-def exp(n: Any, /) -> Any:
-    """exp(n) → Float
+def exp(x: Any, /) -> Any:
+    """exp(x) → Float
 
-    BioLang math builtin."""
+    Returns e raised to the power x."""
 
-def expected_contacts(arg1: Any, /) -> Any:
-    """expected_contacts(arg1)
+def expected_contacts(contacts: Any, /) -> Any:
+    """expected_contacts(contacts) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns a contact-matrix table of the same shape in which each cell holds the mean contact at its diagonal distance (the distance-decay expectation)."""
 
 def explode(table: Any, col: Any, /) -> Any:
     """explode(table, col) → Table
 
     Give each item of a list-valued column a row of its own. A row whose list is empty is dropped."""
 
-def extend_interval(arg1: Any, arg2: Any, arg3: Any, /) -> Any:
-    """extend_interval(arg1, arg2, arg3)
+def extend_interval(intervals: Any, upstream: Any, downstream: Any, /) -> Any:
+    """extend_interval(intervals, upstream, downstream) → Record|List
 
-    Registered BioLang builtin accepting 3 argument(s)."""
+    Returns interval records with start moved upstream and end moved downstream by the given bases, swapped for strand "-" so upstream stays 5'; start is clamped at 0 and other fields are kept."""
 
 def extension(path: Any, /) -> Any:
     """extension(path) → Str
 
-    BioLang fs builtin."""
+    Returns the last extension of a path without the dot ("gz" for reads.fastq.gz), or an empty string if there is none."""
 
 def eye(n: Any, /) -> Any:
-    """eye(n) → Matrix (identity)
+    """eye(n) → Matrix
 
-    BioLang matrix builtin."""
+    Returns an n x n identity Matrix."""
 
 def factorial(n: Any, /) -> Any:
     """factorial(n) → Int|Float
 
     n factorial. Exact up to 20!, a float beyond."""
 
-def fasta(arg1: Any, arg2: Any = ..., /) -> Any:
-    """fasta(arg1, arg2?)
+def fasta(path: Any, region_or_options: Any = ..., /) -> Any:
+    """fasta(path, region_or_options?) → Stream
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Streams a FASTA file (plain or gzip) as records {id, description, seq, length, gc}; a region like "chr1:100-200" (1-based, needs a .fai) reads just that slice and "table" or {table: true} returns a Table.
+
+    Example (BioLang):
+
+        fasta("ref.fa") |> map(|r| r.id) |> collect()  # → ["chr1", "chr2"]"""
 
 def fasta_stats(path: Any, /) -> Any:
-    """fasta_stats(path) → Record{count,total_bp,mean_length,n50,...}
+    """fasta_stats(path) → Record{count, total_bp, min_length, max_length, mean_length, median_length, n50, mean_gc, lengths, gc_values}
 
-    BioLang bio builtin."""
+    Returns assembly-style statistics for a FASTA file: record count, total bases, min/max/mean/median length, N50, mean GC, and the per-record lengths and GC fractions."""
 
-def fastq(arg1: Any, arg2: Any = ..., /) -> Any:
-    """fastq(arg1, arg2?)
+def fastq(path: Any, mode: Any = ..., /) -> Any:
+    """fastq(path, mode?) → Stream
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Streams a FASTQ file (plain or gzip) as records {id, description, seq, length, quality}; pass "table" or {table: true} for a Table instead.
 
-def fastq_stats(arg1: Any, /) -> Any:
-    """fastq_stats(arg1)
+    Example (BioLang):
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+        fastq("reads.fq.gz") |> map(|r| r.id) |> collect()  # → ["r1", "r2", ...]"""
 
-def feature_group(arg1: Any, arg2: Any = ..., arg3: Any = ..., /) -> Any:
-    """feature_group(arg1, arg2?, arg3?)
+def fastq_stats(fastq_text: Any, /) -> Any:
+    """fastq_stats(fastq_text) → Record{n_reads, total_bases, mean_length, median_length, n50, max_length, min_length, mean_quality}
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns read-count, length (mean, median, N50, min, max) and mean Phred+33 base quality statistics for FASTQ text (not a path)."""
 
-def feature_plot(points: Any, opts: Any = ..., /) -> Any:
-    """feature_plot(points, opts?) → SVG/PlotSpec
+def feature_group(features: Any, mz_tol_ppm: Any = ..., rt_tol: Any = ..., /) -> Any:
+    """feature_group(features, mz_tol_ppm=5.0, rt_tol=0.1) → Table
 
-    BioLang plot builtin."""
+    Groups LC-MS features whose mz agree within mz_tol_ppm (default 5 ppm) and rt within rt_tol (default 0.1), transitively, and returns the table with an added 0-based group_id column."""
 
-def fetch_sra(arg1: Any, /) -> Any:
-    """fetch_sra(arg1)
+def feature_plot(points: Any, arg2: Any = ..., /) -> Any:
+    """feature_plot(points, {feature, color, label_col, point_size, title, theme, format}?) → Str (SVG) | Record | Nil
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Draws a 2-D embedding (x/y, UMAP1/UMAP2, PC1/PC2 or tSNE1/tSNE2 columns of a Table or List of records) coloured by the continuous `feature` column, or by a cluster column when none is given. Returns SVG text; format "spec" returns a Record."""
+
+def fetch_sra(accession: Any, /) -> Any:
+    """fetch_sra(accession) → Record
+
+    Looks up an SRA accession through NCBI E-utilities and returns {accession, title, platform, strategy, source, organism, total_runs, total_bases, download_cmd}, or an error field when nothing is found."""
 
 def file_exists(path: Any, /) -> Any:
     """file_exists(path) → Bool
 
-    BioLang fs builtin."""
+    Returns true if a file or directory exists at the path."""
 
 def file_size(path: Any, /) -> Any:
-    """file_size(path) → Int (bytes)
+    """file_size(path) → Int
 
-    BioLang fs builtin."""
+    Returns the size of a file in bytes; errors if the path does not exist."""
 
 def fill_null(table: Any, value: Any, /) -> Any:
     """fill_null(table, value) → Table
@@ -1779,67 +1796,67 @@ def filter_by(collection: Any, field: Any, op: Any, value: Any, /) -> Any:
 
     Keep rows where a field compares true with a value. op is ==, !=, >, >=, <, <=, contains, starts_with or ends_with."""
 
-def filter_low_counts(arg1: Any, arg2: Any = ..., arg3: Any = ..., /) -> Any:
-    """filter_low_counts(arg1, arg2?, arg3?)
+def filter_low_counts(counts: Any, min_count: Any = ..., min_samples: Any = ..., /) -> Any:
+    """filter_low_counts(counts, min_count=10, min_samples=2) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the rows of a count table that have at least min_count in at least min_samples columns."""
 
-def filter_pass(arg1: Any, /) -> Any:
-    """filter_pass(arg1)
+def filter_pass(variants: Any, /) -> Any:
+    """filter_pass(variants) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the rows of a variant table whose FILTER column is PASS, "." or empty; a table without a FILTER column comes back whole. The table needs a ref or REF column."""
 
-def filter_reads(arg1: Any, arg2: Any, arg3: Any, /) -> Any:
-    """filter_reads(arg1, arg2, arg3)
+def filter_reads(fastq_path: Any, output_path: Any, arg3: Any, /) -> Any:
+    """filter_reads(fastq_path, output_path, {min_len, max_len, min_quality, max_n, complexity}) → Record
 
-    Registered BioLang builtin accepting 3 argument(s)."""
+    Writes the FASTQ reads that pass length (36-500), max N (5), mean Phred (20) and dinucleotide-complexity (0.3) filters to output_path, and returns counts {total, passed, too_short, too_long, low_quality, low_complexity, too_many_n}."""
 
 def find(list: Any, fn: Any, /) -> Any:
-    """find(list, fn) → Value|Nil
+    """find(list, fn) → Value
 
-    BioLang hof builtin."""
+    Returns the first element of the list for which fn returns a truthy value, or nil if none does."""
 
-def find_all_markers(matrix: Any, clusters: Any, opts: Any = ..., /) -> Any:
-    """find_all_markers(matrix, clusters, opts?) → List[Record] (gene, cluster, p_value, p_adj, avg_log2fc, pct_1, pct_2)
+def find_all_markers(matrix: Any, clusters: Any, arg3: Any = ..., /) -> Any:
+    """find_all_markers(matrix, clusters, {genes, min_pct, logfc_threshold, only_pos, return_thresh}?) → List[Record{gene, cluster, p_value, p_adj, avg_log2fc, pct_1, pct_2}]
 
-    BioLang singlecell builtin."""
+    Finds marker genes for each cluster of a log-normalised cells x genes matrix with a Wilcoxon test against all other cells, using Seurat FindAllMarkers defaults (min_pct 0.01, logfc_threshold 0.1, return_thresh 0.01, Bonferroni p_adj); genes are named from `genes` or gene0, gene1, ..."""
 
 def find_index(list: Any, fn: Any, /) -> Any:
-    """find_index(list, fn) → Int (-1 if not found)
+    """find_index(list, fn) → Int
 
-    BioLang hof builtin."""
+    Returns the 0-based index of the first element for which fn returns a truthy value, or -1 if none does."""
 
 def find_motif(seq: Any, pattern: Any, /) -> Any:
     """find_motif(seq, pattern) → List[Int]
 
     Every position where a pattern occurs in a sequence, counted from 0."""
 
-def find_orfs(arg1: Any, arg2: Any = ..., /) -> Any:
-    """find_orfs(arg1, arg2?)
+def find_orfs(seq: Any, min_length: Any = ..., /) -> Any:
+    """find_orfs(seq, min_length=100) → List[Record]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns ATG-to-stop open reading frames in the three forward frames as {start, end, length, frame, protein}; start/end are 0-based half-open and include the stop codon, min_length in nucleotides. The reverse strand is not searched."""
 
-def find_pattern(arg1: Any, arg2: Any, arg3: Any = ..., /) -> Any:
-    """find_pattern(arg1, arg2, arg3?)
+def find_pattern(seq: Any, pattern: Any, max_mismatches: Any = ..., /) -> Any:
+    """find_pattern(seq, pattern, max_mismatches=0) → List[Record]
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns every match of an IUPAC pattern on both strands with up to max_mismatches mismatches as {pos, strand, matched, mismatches}, pos 0-based on the forward strand, sorted by position."""
 
-def first(arg1: Any, /) -> Any:
-    """first(arg1)
+def first(collection: Any, /) -> Any:
+    """first(collection) → Value
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the first element of a list, the first row of a table as a record, or the next item of a stream (consuming it); nil when empty."""
 
 def fisher_exact(a: Any, b: Any, c: Any, d: Any, arg5: Any = ..., /) -> Any:
-    """fisher_exact(a,b,c,d) → Record{p_value,odds_ratio,confidence_interval}
+    """fisher_exact(a, b, c, d, {confidence}?) → Record{p_value, odds_ratio, confidence_interval, conditional_odds_ratio, conditional_confidence_interval}
 
-    Two-sided Fisher exact test on a 2x2 table. Reports the sample cross-product odds ratio and a labelled Wald log-odds interval; R reports a conditional estimate.
+    Runs a two-sided Fisher exact test on the 2x2 table [[a, b], [c, d]], returning the p-value, the sample odds ratio with a Wald interval, and R's conditional odds ratio with its exact interval.
 
     Example (BioLang):
 
         fisher_exact(8, 2, 1, 5)  # → Record{p_value,odds_ratio,confidence_interval}"""
 
 def fit_distribution(x: Any, name: Any, /) -> Any:
-    """fit_distribution(x, name)
+    """fit_distribution(x, name) → Record{distribution, parameters, log_likelihood, aic, bic, n}
 
     fit_distribution(x, name): maximum-likelihood fit of normal, lognormal, exponential, gamma, weibull or poisson, with log-likelihood, AIC and BIC for comparing candidates."""
 
@@ -1848,75 +1865,75 @@ def fit_dose_response(doses: Any, responses: Any, options: Any = ..., /) -> Any:
 
     Fit a log-logistic dose-response curve as R's drc does: model "LL.4" (default) or "LL.5", with {fixed: {c: 0}} to hold parameters. Gives b, c, d, e (the midpoint dose), coefficients with standard errors, rse and ed50."""
 
-def fit_ic50(arg1: Any, arg2: Any, /) -> Any:
-    """fit_ic50(arg1, arg2)
+def fit_ic50(concentrations: Any, responses: Any, /) -> Any:
+    """fit_ic50(concentrations, responses) → Record{ic50, slope, top, bottom, r2}
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Fits a four-parameter logistic curve by Levenberg-Marquardt (at least four distinct non-zero concentrations) and returns ic50, slope, top, bottom and r2."""
 
-def flagstat(arg1: Any, /) -> Any:
-    """flagstat(arg1)
+def flagstat(reads: Any, /) -> Any:
+    """flagstat(reads) → Record{total, mapped, paired, proper_pair, duplicates, secondary, supplementary, read1, read2, mapped_pct, duplicate_pct}
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Counts SAM flag categories over a list of AlignedRead values, like samtools flagstat; mapped_pct and duplicate_pct (percent) appear only when there are reads, and other items are skipped."""
 
-def flank(arg1: Any, arg2: Any, arg3: Any = ..., /) -> Any:
-    """flank(arg1, arg2, arg3?)
+def flank(intervals: Any, size: Any, side: Any = ..., /) -> Any:
+    """flank(intervals, size, side="both") → Record|List
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns flanking intervals of size bases for an interval record or list of records: side "left", "right", "5'" or "3'" (strand-aware) gives one, "both" two; start is clamped at 0 and other fields are kept."""
 
-def flat_map(arg1: Any, arg2: Any, /) -> Any:
-    """flat_map(arg1, arg2)
+def flat_map(collection: Any, fn: Any, /) -> Any:
+    """flat_map(collection, fn) → List
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Calls fn on each list element, table row (as a record) or stream item and joins the results one level deep: lists are spliced in, tables add their rows as records; a stream gives a lazy stream."""
 
 def flatten(list: Any, /) -> Any:
     """flatten(list) → List
 
-    BioLang list builtin."""
+    Flattens one level of nesting: inner lists are spliced into the result and other elements kept as they are; a table yields its rows as records."""
 
 def float(value: Any, /) -> Any:
     """float(value) → Float
 
-    BioLang core builtin."""
+    Converts an Int, a numeric string or a Bool (true is 1.0) to a Float; other values raise an error."""
 
-def floor(n: Any, /) -> Any:
-    """floor(n) → Int
+def floor(x: Any, /) -> Any:
+    """floor(x) → Int
 
-    BioLang math builtin."""
+    Returns the largest Int less than or equal to x."""
 
-def forest_plot(table: Any, opts: Any = ..., /) -> Any:
-    """forest_plot(table, opts?) → SVG/PlotSpec; spec freezes intervals, weights, scale and reference
+def forest_plot(table: Any, arg2: Any = ..., /) -> Any:
+    """forest_plot(table, {label, estimate, lower, upper, weight, scale, reference, title, theme, format}?) → Str (SVG) | Record
 
-    BioLang plot builtin."""
+    Draws a forest plot of estimates with lower/upper intervals from a Table (label, estimate, lower, upper, optional weight) on a linear or log `scale` with a reference line (0, or 1 on log). Returns SVG text; format "spec" returns a Record."""
 
 def format(template: Any, /, *rest: Any) -> Any:
-    """format(template, args...) → Str
+    """format(template, values...) → Str
 
-    BioLang string builtin."""
+    Returns the template with each {0}, {1}, ... replaced by the value at that position and each remaining {} replaced by the next value in order."""
 
-def fpkm(arg1: Any, arg2: Any, arg3: Any, /) -> Any:
-    """fpkm(arg1, arg2, arg3)
+def fpkm(counts: Any, lengths: Any, total_reads: Any, /) -> Any:
+    """fpkm(counts, lengths, total_reads) → Table
 
-    Registered BioLang builtin accepting 3 argument(s)."""
+    Returns a Table {gene, fpkm}: each count divided by (total_reads / 1e6) times (gene length in bases / 1000); counts and lengths are tables with gene/count and gene/length columns, a missing length counts as 1000."""
 
-def fragment_size_dist(arg1: Any, /) -> Any:
-    """fragment_size_dist(arg1)
+def fragment_size_dist(lengths: Any, /) -> Any:
+    """fragment_size_dist(lengths) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Bins fragment lengths into 10 bp bins from 0 to 1000 plus one overflow bin for 1000 and longer, returning bin_start, bin_end, count and fraction."""
 
-def frequencies(arg1: Any, /) -> Any:
-    """frequencies(arg1)
+def frequencies(items: Any, /) -> Any:
+    """frequencies(items) → Record
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns a record counting how often each distinct item occurs in a list, table (by row) or stream, keyed by the item's display text."""
 
 def friedman_test(matrix: Any, /) -> Any:
-    """friedman_test(matrix)
+    """friedman_test(matrix) → Record{statistic, df, p_value, rank_sums, method}
 
     friedman_test(matrix): rank test for three or more repeated conditions. Rows are subjects, columns conditions."""
 
-def frip_score(arg1: Any, arg2: Any, arg3: Any, /) -> Any:
-    """frip_score(arg1, arg2, arg3)
+def frip_score(peaks: Any, total_reads: Any, reads_in_peaks: Any, /) -> Any:
+    """frip_score(peaks, total_reads, reads_in_peaks) → Float
 
-    Registered BioLang builtin accepting 3 argument(s)."""
+    Returns reads_in_peaks / total_reads as a fraction (0-1); the peaks table is accepted but not used, and a total of 0 is an error."""
 
 def from_records(records: Any, /) -> Any:
     """from_records(records) → Table
@@ -1933,60 +1950,60 @@ def fst(pop_a_freqs: Any, pop_b_freqs: Any, /) -> Any:
 
     Wright's FST between two populations from their allele frequencies at each locus."""
 
-def fst_weir_cockerham(arg1: Any, arg2: Any, /) -> Any:
-    """fst_weir_cockerham(arg1, arg2)
+def fst_weir_cockerham(pop1: Any, pop2: Any, /) -> Any:
+    """fst_weir_cockerham(pop1, pop2) → Float
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns the Weir-Cockerham Fst between two populations, each given as a list of [n_ref, n_total] allele counts per variant (or a table whose first two columns hold them); can be slightly negative."""
 
 def ftp_download(url: Any, path: Any = ..., /) -> Any:
-    """ftp_download(url, path?) → {path, size}
+    """ftp_download(url, path?) → Record{path, size, protocol}
 
-    BioLang transfer builtin."""
+    Downloads a file over FTP (user:pass in the URL, else anonymous) to path (default ~/.biolang/downloads/<filename>) and returns {path, size, protocol}, size in bytes."""
 
 def ftp_list(url: Any, /) -> Any:
-    """ftp_list(url) → List[{name, path}]
+    """ftp_list(url) → List[Record]
 
-    BioLang transfer builtin."""
+    Lists a directory on an FTP server (NLST, anonymous unless the URL has credentials) and returns records {name, path}."""
 
 def ftp_upload(path: Any, url: Any, /) -> Any:
-    """ftp_upload(path, url) → {size}
+    """ftp_upload(path, url) → Record{size, protocol}
 
-    BioLang transfer builtin."""
+    Uploads a local file to an FTP URL and returns {size, protocol}, size in bytes."""
 
 def galaxy_categories() -> Any:
-    """galaxy_categories()
+    """galaxy_categories() → List[Record]
 
-    Registered BioLang builtin accepting 0 argument(s)."""
+    Lists the Galaxy ToolShed tool categories as records {name, description}."""
 
-def galaxy_popular(arg1: Any = ..., /) -> Any:
-    """galaxy_popular(arg1?)
+def galaxy_popular(limit: Any = ..., /) -> Any:
+    """galaxy_popular(limit?) → List[Record]
 
-    Registered BioLang builtin accepting 0 argument(s)."""
+    Returns the `limit` (default 20) most-downloaded Galaxy ToolShed repositories as records {name, owner, description, downloads, approved, last_updated, url}."""
 
-def galaxy_search(arg1: Any, arg2: Any = ..., /) -> Any:
-    """galaxy_search(arg1, arg2?)
+def galaxy_search(query: Any, limit: Any = ..., /) -> Any:
+    """galaxy_search(query, limit?) → List[Record]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Searches Galaxy ToolShed repositories and returns up to `limit` (default 25) records {name, owner, description, downloads, approved, last_updated, url}."""
 
-def galaxy_to_bl(arg1: Any, /) -> Any:
-    """galaxy_to_bl(arg1)
+def galaxy_to_bl(workflow: Any, /) -> Any:
+    """galaxy_to_bl(workflow) → Str
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Generates BioLang pipeline source from a Galaxy workflow record (name, annotation, params, steps with tool_id, inputs, outputs, params) and returns it as a string."""
 
-def galaxy_tool(arg1: Any, arg2: Any, /) -> Any:
-    """galaxy_tool(arg1, arg2)
+def galaxy_tool(owner: Any, name: Any, /) -> Any:
+    """galaxy_tool(owner, name) → Record{name, owner, description, downloads, approved, url, created, last_updated}
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Fetches one Galaxy ToolShed repository by owner and name and returns its description, download count, approval, URL and creation and update times."""
 
 def gb(n: Any, /) -> Any:
-    """gb(n) → Record{value, unit} (gigabases)
+    """gb(n) → Int
 
-    BioLang bio builtin."""
+    Returns n gigabases as a whole number of bases (n times 1,000,000,000); a Float is truncated."""
 
-def gc_bias(arg1: Any, arg2: Any = ..., /) -> Any:
-    """gc_bias(arg1, arg2?)
+def gc_bias(seq: Any, window: Any = ..., /) -> Any:
+    """gc_bias(seq, window=100) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns a Table {start, end, gc_fraction} of GC fraction in sliding windows of `window` bases stepped by half a window (0-based half-open, called bases only) over a sequence string."""
 
 def gc_content(seq: Any, arg2: Any = ..., /) -> Any:
     """gc_content(seq, {ambiguous}?) → Float
@@ -1997,120 +2014,124 @@ def gc_content(seq: Any, arg2: Any = ..., /) -> Any:
 
         dna"ATCGCG" |> gc_content()  # → 0.667"""
 
-def gc_per_read(arg1: Any, /) -> Any:
-    """gc_per_read(arg1)
+def gc_per_read(fastq_text: Any, /) -> Any:
+    """gc_per_read(fastq_text) → List[Float]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the GC fraction (0-1) of each read in FASTQ text, in file order."""
 
-def gc_skew(arg1: Any, arg2: Any = ..., /) -> Any:
-    """gc_skew(arg1, arg2?)
+def gc_skew(seq: Any, window: Any = ..., /) -> Any:
+    """gc_skew(seq, window=1000) → List[Record]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns (G - C) / (G + C) in consecutive non-overlapping windows as {pos, end, g, c, skew, cumulative_skew}, 0-based half-open; the last window may be shorter."""
 
 def gcs_download(gs_url: Any, path: Any = ..., /) -> Any:
-    """gcs_download(gs_url, path?) → {path, size}
+    """gcs_download(gs_url, path?) → Record{path, size, protocol}
 
-    BioLang transfer builtin."""
+    Copies a gs:// object with gsutil cp to path (default ~/.biolang/downloads/<filename>) and returns {path, size, protocol}."""
 
 def gcs_upload(path: Any, gs_url: Any, /) -> Any:
-    """gcs_upload(path, gs_url) → {size}
+    """gcs_upload(path, gs_url) → Record{size, protocol}
 
-    BioLang transfer builtin."""
+    Copies a local file to a gs:// URL with gsutil cp and returns {size, protocol}."""
 
 def gen_float() -> Any:
-    """gen_float() → Float in [0, 1)
+    """gen_float() → Float
 
-    BioLang core builtin."""
+    Returns a pseudo-random Float in [0, 1) from the runtime's xorshift generator."""
 
-def gen_int(arg1: Any, max: Any = ..., seed: Any = ..., /) -> Any:
-    """gen_int(max | min, max?, seed?) → Int
+def gen_int(min_or_max: Any, max: Any = ..., seed: Any = ..., /) -> Any:
+    """gen_int(min_or_max, max?, seed?) → Int
 
-    BioLang core builtin."""
+    Returns a pseudo-random Int from 0 to max, or from min to max, inclusive; a third seed argument makes the result deterministic."""
 
-def gen_str(len: Any = ..., /) -> Any:
-    """gen_str(len?) → Str (random lowercase)
+def gen_str(length: Any = ..., /) -> Any:
+    """gen_str(length=10) → Str
 
-    BioLang core builtin."""
+    Returns a pseudo-random string of lowercase letters, 10 long by default."""
 
-def gene(arg1: Any, /) -> Any:
-    """gene(arg1)
+def gene(symbol_or_fields: Any, /) -> Any:
+    """gene(symbol_or_fields) → Gene
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns a Gene from a symbol, or from a record with symbol (required), gene_id, chrom, start, end, strand, biotype and description; nothing is looked up."""
 
-def gene_activity(arg1: Any, arg2: Any, arg3: Any = ..., arg4: Any = ..., arg5: Any = ..., /) -> Any:
-    """gene_activity(arg1, arg2, arg3?, arg4?, arg5?)
+def gene_activity(fragments: Any, genes: Any, upstream: Any = ..., downstream: Any = ..., barcodes: Any = ..., /) -> Any:
+    """gene_activity(fragments, genes, upstream=2000, downstream=0, barcodes?) → Record{matrix, genes, barcodes, n_cells, n_genes, obs, var, layers, is_sparse, n_fragments, n_fragments_in_features}
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Counts fragments overlapping each gene body, extended upstream of the strand-aware TSS, into a dense cells x genes matrix returned as a read_10x-style record; fragments is a fragments.tsv[.gz] path or a table."""
 
-def gene_bodies(arg1: Any, /) -> Any:
-    """gene_bodies(arg1)
+def gene_bodies(annotation: Any, /) -> Any:
+    """gene_bodies(annotation) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Collapses annotation rows by gene_id into one span per gene (smallest start to largest end) and returns a table with gene_id, gene_name, chrom, start, end, strand sorted by gene_id."""
 
-def gene_id_map(arg1: Any, /) -> Any:
-    """gene_id_map(arg1)
+def gene_id_map(annotation: Any, /) -> Any:
+    """gene_id_map(annotation) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns a gene_id, gene_name table with one row per distinct gene_id (the first name seen), sorted by gene_id."""
 
 def gene_qc(matrix: Any, gene_names: Any = ..., /) -> Any:
     """gene_qc(matrix, gene_names?) → Table
 
-    BioLang singlecell builtin."""
+    Computes per-gene QC on a cells x genes matrix (dense or sparse) and returns a table with gene_idx, n_cells (cells with a count above 0), mean_expression and pct_dropout."""
 
-def genome(arg1: Any, /) -> Any:
-    """genome(arg1)
+def genome(name_or_fields: Any, /) -> Any:
+    """genome(name_or_fields) → Genome
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns a built-in Genome (GRCh38, GRCh37, T2T-CHM13 or GRCm39) with its chromosome lengths, or a custom one from a record with name, species, assembly and chromosomes (a list of {name, length})."""
 
-def genome_track(table: Any, opts: Any = ..., /) -> Any:
-    """genome_track(table, opts?) → SVG/PlotSpec; freezes clipping and non-overlapping feature lanes
+def genome_track(table: Any, arg2: Any = ..., /) -> Any:
+    """genome_track(table, {chromosome, region_start, region_end, label, max_labels, title, theme, format}?) → Str (SVG) | Record
 
-    BioLang plot builtin."""
+    Draws genomic features (Table with start, end, optional chrom, name and strand) as strand-aware boxes packed into non-overlapping lanes, clipped to one region. Returns SVG text; format "spec" returns the plot spec Record."""
 
-def genomic_bins(arg1: Any, arg2: Any, /) -> Any:
-    """genomic_bins(arg1, arg2)
+def genomic_bins(chrom_sizes: Any, bin_size: Any, /) -> Any:
+    """genomic_bins(chrom_sizes, bin_size) → Table
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Splits each chromosome of a size map or list of {chrom, size} records into consecutive bins and returns a Table {chrom, start, end, bin_id}, 0-based half-open, the last bin clipped to the chromosome end."""
 
-def genomic_inflation(arg1: Any, /) -> Any:
-    """genomic_inflation(arg1)
+def genomic_inflation(p_values: Any, /) -> Any:
+    """genomic_inflation(p_values) → Float
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the genomic inflation factor lambda: the median 1-df chi-square implied by the p-values divided by 0.4549, its expected value under the null (1.0 for an empty list)."""
 
-def genorm_stability(arg1: Any, arg2: Any, /) -> Any:
-    """genorm_stability(arg1, arg2)
+def genorm_stability(ct_table: Any, ref_rows: Any, /) -> Any:
+    """genorm_stability(ct_table, ref_rows) → Table
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns the geNorm M stability score of each candidate reference gene (0-based rows of a genes-by-samples Ct table, at least 2) as gene_idx, m_score, most stable (lowest M) first."""
 
-def geo_platforms(arg1: Any, arg2: Any = ..., /) -> Any:
-    """geo_platforms(arg1, arg2?)
+def geo_platforms(organism: Any, max: Any = ..., /) -> Any:
+    """geo_platforms(organism, max?) → List[Record]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Lists up to `max` (default 20) GEO platforms (GPL) for an organism as records {accession, title, organism, technology, n_samples}."""
 
-def geo_samples(arg1: Any, arg2: Any = ..., /) -> Any:
-    """geo_samples(arg1, arg2?)
+def geo_samples(series: Any, max: Any = ..., /) -> Any:
+    """geo_samples(series, max?) → List[Record]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Lists up to `max` (default 50) samples (GSM) of a GEO series as records {accession, title, source, organism, characteristics}."""
 
-def geo_search(arg1: Any, arg2: Any = ..., /) -> Any:
-    """geo_search(arg1, arg2?)
+def geo_search(query: Any, max: Any = ..., /) -> Any:
+    """geo_search(query, max?) → List[Record]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Searches GEO DataSets with free text and returns up to `max` (default 20) records {accession, title, summary, organism, n_samples, platform, pubmed_ids}."""
 
-def geo_series(arg1: Any, /) -> Any:
-    """geo_series(arg1)
+def geo_series(accession: Any, /) -> Any:
+    """geo_series(accession) → Record{accession, title, summary, organism, n_samples, platform, pubmed_ids}
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Fetches a GEO series by accession (e.g. GSE12345) and returns its title, summary, organism, sample count, platform and PubMed IDs; errors if no series matches."""
 
 def geometric_mean(x: Any, /) -> Any:
-    """geometric_mean(x)
+    """geometric_mean(x) → Float
 
     geometric_mean(x): the mean on the log scale, for ratios and growth. Values must be positive."""
 
-def gff(arg1: Any, arg2: Any = ..., /) -> Any:
-    """gff(arg1, arg2?)
+def gff(path: Any, region_or_options: Any = ..., /) -> Any:
+    """gff(path, region_or_options?) → Stream
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Streams a GFF3/GTF file as records {seqid, source, type, start, end, score, strand, phase, attributes} with 1-based inclusive coordinates as in the file; a region (bgzipped, indexed) limits it and "table" returns a Table.
+
+    Example (BioLang):
+
+        gff("genes.gff3") |> filter(|g| g.type == "gene") |> collect()"""
 
 def glimpse(table: Any, /) -> Any:
     """glimpse(table) → Str
@@ -2134,90 +2155,90 @@ def glmer(formula: Any, table: Any, family_or_options: Any = ..., /) -> Any:
 def glob(pattern: Any, /) -> Any:
     """glob(pattern) → List[Str]
 
-    BioLang fs builtin.
+    Returns the paths matching a shell glob pattern such as data/*.fastq.gz or **/*.bed, in sorted order; an empty list if nothing matches.
 
     Example (BioLang):
 
         glob("*.fasta")  # → list of matching files"""
 
-def gnomad_freq(arg1: Any, /) -> Any:
-    """gnomad_freq(arg1)
+def gnomad_freq(rsid: Any, /) -> Any:
+    """gnomad_freq(rsid) → Record{rsid, gene, ref, alt, genome_af, exome_af}
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Queries myvariant.info for a variant ID and returns its gene, ref and alt alleles and gnomAD genome and exome allele frequencies; fields are nil when there is no hit."""
 
-def gnomad_gene(arg1: Any, arg2: Any = ..., /) -> Any:
-    """gnomad_gene(arg1, arg2?)
+def gnomad_gene(gene: Any, dataset: Any = ..., /) -> Any:
+    """gnomad_gene(gene, dataset?) → Record{gene_id, gene_name, variants}
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns every gnomAD variant in a gene symbol (GRCh38) for a dataset (default gnomad_r4) as {gene_id, gene_name, variants}, each variant the record gnomad_variant returns."""
 
-def gnomad_populations(arg1: Any, arg2: Any = ..., /) -> Any:
-    """gnomad_populations(arg1, arg2?)
+def gnomad_populations(variant_id: Any, dataset: Any = ..., /) -> Any:
+    """gnomad_populations(variant_id, dataset?) → List[Record]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns per-population allele frequencies of a gnomAD variant (chrom-pos-ref-alt, e.g. 1-55516888-G-GA) as records {population, af, ac, an, n_homozygotes}; dataset defaults to gnomad_r4."""
 
-def gnomad_variant(arg1: Any, arg2: Any = ..., /) -> Any:
-    """gnomad_variant(arg1, arg2?)
+def gnomad_variant(variant_id: Any, dataset: Any = ..., /) -> Any:
+    """gnomad_variant(variant_id, dataset?) → Record{variant_id, chrom, pos, ref, alt, af, ac, an, n_homozygotes, consequence, lof, gene, dataset}
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Fetches a gnomAD variant by chrom-pos-ref-alt ID (e.g. 1-55516888-G-GA) and returns its allele frequency, counts, homozygote count, consequence and LoF call; dataset defaults to gnomad_r4."""
 
-def go_ancestors(arg1: Any, /) -> Any:
-    """go_ancestors(arg1)
+def go_ancestors(go_id: Any, /) -> Any:
+    """go_ancestors(go_id) → List[Record]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns every ancestor of a GO term from QuickGO as records {id, name, aspect, definition, is_obsolete}."""
 
-def go_annotations(arg1: Any, arg2: Any = ..., /) -> Any:
-    """go_annotations(arg1, arg2?)
+def go_annotations(gene: Any, limit: Any = ..., /) -> Any:
+    """go_annotations(gene, limit?) → List[Record]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns up to `limit` (default 25) QuickGO annotations for a gene product (UniProt accession, or a human symbol resolved to its reviewed UniProt entry) as records {go_id, go_name, aspect, evidence, gene_product_id}."""
 
-def go_children(arg1: Any, /) -> Any:
-    """go_children(arg1)
+def go_children(go_id: Any, /) -> Any:
+    """go_children(go_id) → List[Record]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the direct children of a GO term from QuickGO as records {id, name, aspect, definition, is_obsolete}."""
 
-def go_descendants(arg1: Any, /) -> Any:
-    """go_descendants(arg1)
+def go_descendants(go_id: Any, /) -> Any:
+    """go_descendants(go_id) → List[Record]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns every descendant of a GO term from QuickGO as records {id, name, aspect, definition, is_obsolete}."""
 
-def go_enrichment(arg1: Any, arg2: Any = ..., /) -> Any:
-    """go_enrichment(arg1, arg2?)
+def go_enrichment(genes: Any, library: Any = ..., /) -> Any:
+    """go_enrichment(genes, library?) → List[Record]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Tests gene symbols against a small built-in term set (GO_Biological_Process_2023 default; GO molecular function, cellular component or KEGG_2021_Human) and returns up to 20 {term_id, term, pvalue, adjusted_pvalue, overlap, genes}, offline."""
 
-def go_parents(arg1: Any, /) -> Any:
-    """go_parents(arg1)
+def go_parents(go_id: Any, /) -> Any:
+    """go_parents(go_id) → List[Record]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the direct parents of a GO term from QuickGO as records {id, name, aspect, definition, is_obsolete}."""
 
-def go_term(id: Any, /) -> Any:
-    """go_term(id) → Record
+def go_term(go_id: Any, /) -> Any:
+    """go_term(go_id) → Record{id, name, aspect, definition, is_obsolete}
 
-    BioLang api builtin.
+    Looks up a GO term by ID (e.g. GO:0008150) in QuickGO and returns its name, aspect, definition and whether it is obsolete.
 
     Example (BioLang):
 
         go_term("GO:0006915")  # → GO term info"""
 
-def graph(arg1: Any = ..., /) -> Any:
-    """graph(arg1?)
+def graph(directed: Any = ..., /) -> Any:
+    """graph(directed?) → Record{_graph, nodes, edges, directed}
 
-    Registered BioLang builtin accepting 0 argument(s)."""
+    Creates an empty graph value; pass true or {directed: true} for a directed graph."""
 
-def grep(input: Any, pattern: Any, flags: Any = ..., /) -> Any:
-    """grep(input, pattern, flags?) → List
+def grep(input: Any, pattern: Any, arg3: Any = ..., /) -> Any:
+    """grep(input, pattern, {invert, count, ignore_case, line_numbers}?) → List|Int
 
-    BioLang text builtin."""
+    Returns the lines matching a regex from a string, a list, or a file path; options invert the match, return the count, ignore case, or return [line_number, line] pairs (1-based)."""
 
 def grep_count(input: Any, pattern: Any, /) -> Any:
     """grep_count(input, pattern) → Int
 
-    BioLang text builtin."""
+    Returns the number of lines matching a regex in a string, a list, or a file path."""
 
-def group_apply(arg1: Any, arg2: Any, arg3: Any, /) -> Any:
-    """group_apply(arg1, arg2, arg3)
+def group_apply(data: Any, key: Any, fn: Any, /) -> Any:
+    """group_apply(data, key, fn) → List
 
-    Registered BioLang builtin accepting 3 argument(s)."""
+    Groups table rows, or a list of records, by the key column and returns a list of fn(key, rows) results, one per group; key is passed as text and group order is not fixed."""
 
 def group_by(collection: Any, col: Any, /) -> Any:
     """group_by(collection, col) → Map
@@ -2244,60 +2265,60 @@ def grouped_density_plot(values: Any, groups: Any, options: Any = ..., /) -> Any
 
     Overlaid density curves with grouped fill and an explicit missing-value legend level."""
 
-def gsea(ranked: Any, sets: Any, arg3: Any = ..., /) -> Any:
-    """gsea(ranked, sets) → Table
+def gsea(ranked: Any, sets: Any, seed: Any = ..., /) -> Any:
+    """gsea(ranked, sets, seed?) → Table
 
-    BioLang enrich builtin."""
+    Runs preranked GSEA on a table with gene and score columns against gene sets (Map or list of {name, genes}) with 1000 permutations (fixed seed unless given), returning term, es, nes, p_value, fdr, leading_edge sorted by abs(nes)."""
 
-def gsea_score(arg1: Any, arg2: Any, /) -> Any:
-    """gsea_score(arg1, arg2)
+def gsea_score(ranked_genes: Any, gene_set: Any, /) -> Any:
+    """gsea_score(ranked_genes, gene_set) → Float
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns the GSEA enrichment score of a gene set over a ranked gene list: the largest signed deviation of the running sum (unweighted hit and miss steps)."""
 
-def gtex_eqtls(arg1: Any, arg2: Any, /) -> Any:
-    """gtex_eqtls(arg1, arg2)
+def gtex_eqtls(gencode_id: Any, tissue: Any, /) -> Any:
+    """gtex_eqtls(gencode_id, tissue) → List[Record]
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns significant GTEx single-tissue eQTLs for a gene (versioned GENCODE ID) in a tissue (e.g. Whole_Blood) as records {gencode_id, gene_symbol, tissue_id, variant_id, rs_id, chr, pos, nes, p_value, q_value}."""
 
-def gtex_expression(arg1: Any, /) -> Any:
-    """gtex_expression(arg1)
+def gtex_expression(gene: Any, /) -> Any:
+    """gtex_expression(gene) → List[Record]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the median TPM of a gene in every GTEx tissue as records {gencode_id, gene_symbol, tissue_id, median, unit, dataset_id}; a symbol or unversioned Ensembl ID is resolved to its GENCODE ID first."""
 
 def gtex_tissues() -> Any:
-    """gtex_tissues()
+    """gtex_tissues() → List[Record]
 
-    Registered BioLang builtin accepting 0 argument(s)."""
+    Lists the GTEx tissues as records {tissue_id, tissue_name, tissue_site, sample_count, color_hex}."""
 
-def gtex_top_tissues(arg1: Any, arg2: Any = ..., /) -> Any:
-    """gtex_top_tissues(arg1, arg2?)
+def gtex_top_tissues(gene: Any, n: Any = ..., /) -> Any:
+    """gtex_top_tissues(gene, n?) → List[Record]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the `n` (default 10) GTEx tissues with the highest median TPM for a gene, highest first, as records {gencode_id, gene_symbol, tissue_id, median, unit, dataset_id}."""
 
-def guide_counts(arg1: Any, /) -> Any:
-    """guide_counts(arg1)
+def guide_counts(text: Any, /) -> Any:
+    """guide_counts(text) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Parses CSV or TSV guide count text into a table whose first two columns are named guide and gene and whose remaining sample columns hold Int counts."""
 
-def guide_gc(arg1: Any, /) -> Any:
-    """guide_gc(arg1)
+def guide_gc(guide: Any, /) -> Any:
+    """guide_gc(guide) → Float
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the GC fraction (0-1) of a guide sequence given as a Str."""
 
-def gunzip(arg1: Any, arg2: Any, /) -> Any:
-    """gunzip(arg1, arg2)
+def gunzip(input: Any, output: Any, /) -> Any:
+    """gunzip(input, output) → Str (path)
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Decompresses the gzip or BGZF file at input into output (up to 2 GB) and returns the output path."""
 
-def gzip(arg1: Any, arg2: Any, /) -> Any:
-    """gzip(arg1, arg2)
+def gzip(input: Any, output: Any, /) -> Any:
+    """gzip(input, output) → Str (path)
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Compresses the file at input with plain gzip into output and returns the output path; use bgzip for files that need an index."""
 
-def hamming_distance(s1: Any, s2: Any, /) -> Any:
-    """hamming_distance(s1, s2) → Int
+def hamming_distance(seq1: Any, seq2: Any, /) -> Any:
+    """hamming_distance(seq1, seq2) → Int
 
-    BioLang bio builtin."""
+    Returns the number of positions at which two equal-length strings or sequences differ; unequal lengths are an error."""
 
 def hardy_weinberg(aa_count: Any, ab_count: Any, bb_count: Any, /) -> Any:
     """hardy_weinberg(aa_count, ab_count, bb_count) → Record
@@ -2305,69 +2326,69 @@ def hardy_weinberg(aa_count: Any, ab_count: Any, bb_count: Any, /) -> Any:
     Chi-square test that genotype counts are in Hardy-Weinberg equilibrium, with the expected counts."""
 
 def harmonic_mean(x: Any, /) -> Any:
-    """harmonic_mean(x)
+    """harmonic_mean(x) → Float
 
     harmonic_mean(x): reciprocal of the mean reciprocal, for rates. Values must be positive."""
 
-def harmony_integrate(embedding: Any, batches: Any, opts: Any = ..., /) -> Any:
-    """harmony_integrate(embedding, batches, opts?) → matrix (batch-corrected, per-cluster)
+def harmony_integrate(embedding: Any, batches: Any, arg3: Any = ..., /) -> Any:
+    """harmony_integrate(embedding, batches, {theta, sigma, lambda, max_iter, n_clusters, compact}?) → List|Matrix
 
-    BioLang singlecell builtin."""
+    Corrects batch effects in a cells x dims embedding (e.g. PCA scores) with Harmony-style soft clustering and per-cluster ridge regression on one batch label per cell (theta 2, sigma 0.1, lambda 1, max_iter 10); returns a list of rows, or a Matrix with `compact: true`."""
 
-def has_edge(arg1: Any, arg2: Any, arg3: Any, /) -> Any:
-    """has_edge(arg1, arg2, arg3)
+def has_edge(graph: Any, arg2: Any, to: Any, /) -> Any:
+    """has_edge(graph, from, to) → Bool
 
-    Registered BioLang builtin accepting 3 argument(s)."""
+    Returns true when the graph stores an edge from node from to node to."""
 
 def has_key(map: Any, key: Any, /) -> Any:
     """has_key(map, key) → Bool
 
-    BioLang map builtin."""
+    Returns true if the map or record has the given key."""
 
-def has_node(arg1: Any, arg2: Any, /) -> Any:
-    """has_node(arg1, arg2)
+def has_node(graph: Any, id: Any, /) -> Any:
+    """has_node(graph, id) → Bool
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns true when the graph contains node id."""
 
 def head(list: Any, n: Any = ..., /) -> Any:
     """head(list, n?) → List
 
     The first n elements of a list, or rows of a table; 5 when n is left out."""
 
-def heatmap(table: Any, opts: Any = ..., /) -> Any:
-    """heatmap(table, opts?) → SVG/PlotSpec; format: "spec" freezes order and colour domain
+def heatmap(data: Any, arg2: Any = ..., /) -> Any:
+    """heatmap(data, {colors, center, row_labels, col_labels, na_color, cluster, show_values, title, legend_title, format}?) → Str (SVG) | Record
 
-    BioLang plot builtin."""
+    Draws a colour-scaled heatmap of a Table, Matrix, List of Lists or List of records (viridis by default). Returns SVG text; format "spec" returns a Record freezing order and colour domain."""
 
-def heatmap_ascii(table: Any, opts: Any = ..., /) -> Any:
-    """heatmap_ascii(table, opts?) → Nil (prints ASCII; a text column labels the rows)
+def heatmap_ascii(data: Any, arg2: Any = ..., /) -> Any:
+    """heatmap_ascii(data, {chars, label, format}?) → Nil
 
-    BioLang plot builtin."""
+    Prints a character-shaded heatmap of a Table (a text column labels the rows), Matrix or List of Lists using `chars` (default " ░▒▓█") and returns nil."""
 
 def help(fn: Any, /) -> Any:
-    """help(fn) → Nil (print function docs)
+    """help(fn) → Str
 
-    BioLang core builtin."""
+    Returns help text for a value: a user function's signature and doc comment, a builtin's name and argument count, or the type and value of anything else."""
 
-def het_hom_ratio(arg1: Any, /) -> Any:
-    """het_hom_ratio(arg1)
+def het_hom_ratio(variants: Any, /) -> Any:
+    """het_hom_ratio(variants) → Float
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns heterozygous over homozygous-alternate genotype counts for a list of Variants or a table with a genotype/gt column (or FORMAT plus a sample column); 0/0 is left out and 0.0 is returned when no hom-alt calls exist."""
 
-def hic_map(arg1: Any, arg2: Any = ..., /) -> Any:
-    """hic_map(arg1, arg2?)
+def hic_map(matrix: Any, arg2: Any = ..., /) -> Any:
+    """hic_map(matrix, {title, chars, width, height, format}?) → Str (SVG) | Nil
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Draws the upper triangle of a square contact Matrix or numeric Table as a heatmap with a linear colour scale over positive values. Returns SVG text."""
 
-def highly_variable_genes(matrix: Any, n: Any = ..., arg3: Any = ..., /) -> Any:
-    """highly_variable_genes(matrix, n?) → List[Int] (dispersion-ranked columns)
+def highly_variable_genes(matrix: Any, n: Any = ..., method: Any = ..., /) -> Any:
+    """highly_variable_genes(matrix, n?, method?) → List[Int]
 
-    BioLang singlecell builtin."""
+    Returns the 0-based column indices of the n most variable genes (default 2000) of a cells x genes matrix, ranked by binned normalised dispersion (method 'dispersion', default) or by Seurat VST standardised variance (method 'vst')."""
 
-def hist(list: Any, bins: Any = ..., /) -> Any:
-    """hist(list, bins?) → Str (ASCII)
+def hist(values: Any, bins: Any = ..., /) -> Any:
+    """hist(values, bins=10) → Str
 
-    BioLang plot builtin.
+    Returns an ASCII histogram of a numeric list as text, with equal-width bins (10 by default) showing a bar and a count per bin.
 
     Example (BioLang):
 
@@ -2378,83 +2399,83 @@ def histogram(list: Any, opts: Any = ..., /) -> Any:
 
     Histogram of a list of numbers, returned as SVG text."""
 
-def histogram_data(list: Any, opts: Any = ..., /) -> Any:
-    """histogram_data(list, opts?) → inspectable bin geometry Record
+def histogram_data(values: Any, arg2: Any = ..., /) -> Any:
+    """histogram_data(values, {bins, breaks, closed, right, include_lowest}?) → Record{schema, kind, method, closure, include_lowest, n_total, n_finite, n_included, bins, ...}
 
-    BioLang plot builtin."""
+    Bins a List of numbers and returns the bin geometry: a bins Table with left, right, count, density and cumulative counts; `breaks` takes a count, explicit edges or sturges/fd/scott, and `closed` picks left- or right-closed bins."""
 
 def hmac_sha256(data: Any, key: Any, /) -> Any:
     """hmac_sha256(data, key) → Str (hex)
 
-    BioLang hash builtin."""
+    Returns the HMAC-SHA256 of the data string under the key string as lowercase hex."""
 
-def hmm_baum_welch(arg1: Any, arg2: Any, arg3: Any, /) -> Any:
-    """hmm_baum_welch(arg1, arg2, arg3)
+def hmm_baum_welch(observations: Any, model: Any, iterations: Any, /) -> Any:
+    """hmm_baum_welch(observations, model, iterations) → Record{states, symbols, initial, transition, emission}
 
-    Registered BioLang builtin accepting 3 argument(s)."""
+    Runs the given number of Baum-Welch (EM) iterations from a starting model record and returns the learned model in the same record shape."""
 
-def hmm_emission_probability(arg1: Any, arg2: Any, arg3: Any, /) -> Any:
-    """hmm_emission_probability(arg1, arg2, arg3)
+def hmm_emission_probability(observations: Any, path: Any, model: Any, /) -> Any:
+    """hmm_emission_probability(observations, path, model) → Float
 
-    Registered BioLang builtin accepting 3 argument(s)."""
+    Returns P(observations | hidden path) from the model's emission matrix; observations and path must be the same length."""
 
-def hmm_estimate(arg1: Any, arg2: Any, arg3: Any, /) -> Any:
-    """hmm_estimate(arg1, arg2, arg3)
+def hmm_estimate(observations: Any, path: Any, model: Any, /) -> Any:
+    """hmm_estimate(observations, path, model) → Record{states, symbols, initial, transition, emission}
 
-    Registered BioLang builtin accepting 3 argument(s)."""
+    Estimates transition and emission matrices from observations and their known hidden path, given a model record that needs only states and symbols, and returns the full model record."""
 
-def hmm_likelihood(arg1: Any, arg2: Any, /) -> Any:
-    """hmm_likelihood(arg1, arg2)
+def hmm_likelihood(observations: Any, model: Any, /) -> Any:
+    """hmm_likelihood(observations, model) → Float
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns P(observations) summed over every hidden path (forward algorithm); the start distribution is uniform unless the model gives initial."""
 
-def hmm_path_probability(arg1: Any, arg2: Any, /) -> Any:
-    """hmm_path_probability(arg1, arg2)
+def hmm_path_probability(path: Any, model: Any, /) -> Any:
+    """hmm_path_probability(path, model) → Float
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns the probability of a hidden state path under the model's transitions (uniform start unless initial is given); emissions are not needed."""
 
-def hmm_posterior(arg1: Any, arg2: Any, /) -> Any:
-    """hmm_posterior(arg1, arg2)
+def hmm_posterior(observations: Any, model: Any, /) -> Any:
+    """hmm_posterior(observations, model) → List[Record]
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns, for each position, a record of each state's posterior probability given the whole observation (forward-backward)."""
 
-def hmm_profile(arg1: Any, arg2: Any, arg3: Any, arg4: Any = ..., /) -> Any:
-    """hmm_profile(arg1, arg2, arg3, arg4?)
+def hmm_profile(alignment: Any, alphabet: Any, threshold: Any, pseudocount: Any = ..., /) -> Any:
+    """hmm_profile(alignment, alphabet, threshold, pseudocount=0) → Record{states, symbols, initial, transition, emission}
 
-    Registered BioLang builtin accepting 3 argument(s)."""
+    Builds a profile HMM (states S, I0, M1, D1, I1, ..., E) from equal-length aligned strings; columns whose gap fraction is at or above threshold become insertions, and pseudocount smooths the matrices."""
 
-def hmm_profile_align(arg1: Any, arg2: Any, /) -> Any:
-    """hmm_profile_align(arg1, arg2)
+def hmm_profile_align(observations: Any, profile: Any, /) -> Any:
+    """hmm_profile_align(observations, profile) → List[Str]
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns the most likely state path (M, I and silent D state names) of a sequence through a profile HMM built by hmm_profile."""
 
-def hmm_viterbi_learning(arg1: Any, arg2: Any, arg3: Any, /) -> Any:
-    """hmm_viterbi_learning(arg1, arg2, arg3)
+def hmm_viterbi_learning(observations: Any, model: Any, iterations: Any, /) -> Any:
+    """hmm_viterbi_learning(observations, model, iterations) → Record{states, symbols, initial, transition, emission}
 
-    Registered BioLang builtin accepting 3 argument(s)."""
+    Runs the given number of Viterbi training rounds (decode the best path, re-estimate the matrices) and returns the learned model record."""
 
 def hotelling_t2(a: Any, b: Any, /) -> Any:
-    """hotelling_t2(a, b)
+    """hotelling_t2(a, b) → Record{t2, f, df1, df2, p_value, mean_difference, method}
 
     hotelling_t2(a, b): two-sample Hotelling T-squared test for several measurements at once. Rows are observations."""
 
 def http_get(url: Any, headers: Any = ..., /) -> Any:
-    """http_get(url, headers?) → {status, body, headers}
+    """http_get(url, headers?) → Record{status, body, headers}
 
-    BioLang fs builtin."""
+    Sends an HTTP GET with an optional headers record and returns {status, body, headers}; a 4xx or 5xx response is raised as an error."""
 
 def http_post(url: Any, body: Any, headers: Any = ..., /) -> Any:
-    """http_post(url, body, headers?) → {status, body, headers}
+    """http_post(url, body, headers?) → Record{status, body, headers}
 
-    BioLang fs builtin."""
+    Sends an HTTP POST with a string body and an optional headers record and returns {status, body, headers}; a 4xx or 5xx response is raised as an error."""
 
-def hwe_test(arg1: Any, arg2: Any, arg3: Any, /) -> Any:
-    """hwe_test(arg1, arg2, arg3)
+def hwe_test(n_aa: Any, n_ab: Any, n_bb: Any, /) -> Any:
+    """hwe_test(n_aa, n_ab, n_bb) → Table
 
-    Registered BioLang builtin accepting 3 argument(s)."""
+    Tests Hardy-Weinberg equilibrium from homozygous-reference, heterozygous and homozygous-alternate genotype counts and returns one row: p_ref, q_alt, expected_aa, expected_ab, expected_bb, chi2, pvalue (chi-square, 1 df)."""
 
-def icc(matrix: Any, options: Any = ..., /) -> Any:
-    """icc(matrix, options?)
+def icc(matrix: Any, arg2: Any = ..., /) -> Any:
+    """icc(matrix, {model, type, unit, conf_level}?) → Record{icc, name, f, df1, df2, p_value, ci_lower, ci_upper, conf_level, subjects, raters}
 
     icc(matrix, {model, type, unit, conf_level}?): intraclass correlation. Rows are subjects, columns raters. Defaults to two-way, absolute agreement, single rater: ICC(A,1)."""
 
@@ -2473,15 +2494,15 @@ def icd_normalize(code: Any, options: Any = ..., /) -> Any:
 
     Clean an ICD-10 code: upper case, no spaces, a dot after the category ("e119" becomes "E11.9"; {dot: false} gives "E119"). nil when it is not ICD-10. Takes a code or a list."""
 
-def ice_normalize(arg1: Any, /) -> Any:
-    """ice_normalize(arg1)
+def ice_normalize(contacts: Any, /) -> Any:
+    """ice_normalize(contacts) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Balances a square contact-matrix table by 30 rounds of alternating row and column normalisation (ICE), leaving all-zero rows untouched; the result is scaled so rows sum to about 1."""
 
-def ideogram(table: Any, opts: Any = ..., /) -> Any:
-    """ideogram(table, opts?) → SVG/PlotSpec; shared chromosome scale with frozen cytoband intervals and stains
+def ideogram(table: Any, arg2: Any = ..., /) -> Any:
+    """ideogram(table, {chrom, start, end, stain, band, title, theme, format}?) → Str (SVG) | Record
 
-    BioLang plot builtin."""
+    Draws chromosome ideograms on a shared scale from a cytoband Table (chrom, start, end, plus stain/gieStain and band/name), colouring bands by Giemsa stain. Returns SVG text; format "spec" returns the plot spec Record."""
 
 def idiv(a: Any, b: Any, /) -> Any:
     """idiv(a, b) → Int
@@ -2492,340 +2513,340 @@ def idiv(a: Any, b: Any, /) -> Any:
 
         let mid = idiv(len(values), 2)  # → 2 for five values; len(values) / 2 is 2.5"""
 
-def impute_minvalue(arg1: Any, arg2: Any = ..., /) -> Any:
-    """impute_minvalue(arg1, arg2?)
+def impute_minvalue(matrix: Any, fraction: Any = ..., /) -> Any:
+    """impute_minvalue(matrix, fraction=0.5) → List[List[Float]]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Replaces zeros (missing intensities) in each column of a matrix or table's numeric columns with fraction (default 0.5) times that column's smallest positive value and returns the matrix as a list of rows."""
 
 def incidence_rate(events: Any, person_time: Any, multiplier: Any = ..., conf_level: Any = ..., /) -> Any:
     """incidence_rate(events, person_time, multiplier?, conf_level?) → Record
 
     Events per unit of person-time with an exact Poisson interval. multiplier scales the rate, 1000 for per 1,000 person-years."""
 
-def index_file(arg1: Any, arg2: Any = ..., /) -> Any:
-    """index_file(arg1, arg2?)
+def index_file(path: Any, arg2: Any = ..., /) -> Any:
+    """index_file(path, {format}?) → Str (path)
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Writes an index beside the file and returns its path: .bai for a coordinate-sorted BAM, .fai for FASTA, .tbi for bgzipped VCF/BED/GFF; {format: "csi"} writes a .csi instead (not for FASTA)."""
 
-def index_of(str: Any, sub: Any, /) -> Any:
-    """index_of(str, sub) or index_of(list, item) → Int (-1 if not found)
+def index_of(str_or_list: Any, item: Any, /) -> Any:
+    """index_of(str_or_list, item) → Int
 
-    BioLang string builtin."""
+    Returns the 0-based position of the first occurrence of a substring in a string, or of an item in a list, or -1 when it is absent."""
 
 def inner_join(left: Any, right: Any, key: Any, /) -> Any:
     """inner_join(left, right, key) → Table
 
     Rows whose key appears in both tables, with the columns of both."""
 
-def insert_size(arg1: Any, /) -> Any:
-    """insert_size(arg1)
+def insert_size(bam_path: Any, /) -> Any:
+    """insert_size(bam_path) → Record{count, mean, median, std_dev, p25, p75, min, max}
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns insert-size statistics from the positive template lengths (TLEN) of mapped, primary, paired reads with mapped mates in a BAM file; all zeros when there are none."""
 
 def inspect(value: Any, fn: Any, /) -> Any:
     """inspect(value, fn) → Value
 
     Alias of `tap`. Call a function on a value for its effect, such as printing it partway through a pipeline, and pass the value on unchanged."""
 
-def insulation_score(arg1: Any, arg2: Any, /) -> Any:
-    """insulation_score(arg1, arg2)
+def insulation_score(contacts: Any, window: Any, /) -> Any:
+    """insulation_score(contacts, window) → List
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns per-bin insulation scores: log2 of the contact sum in the window x window square across each bin over the mean such sum; nil at edges where the window does not fit."""
 
 def int(value: Any, /) -> Any:
     """int(value) → Int
 
-    BioLang core builtin."""
+    Converts a Float (truncating toward zero), an integer string or a Bool to an Int; other values raise an error."""
 
 def interop_status() -> Any:
-    """interop_status()
+    """interop_status() → Record{py, r}
 
-    Registered BioLang builtin accepting 0 argument(s)."""
+    Returns which interpreters py() and r() would use: the python/python3 and Rscript command names found on PATH, or nil for a missing one."""
 
-def intersect(arg1: Any, arg2: Any, /) -> Any:
-    """intersect(arg1, arg2)
+def intersect(table_a: Any, table_b: Any, /) -> Any:
+    """intersect(table_a, table_b) → Table
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns the rows of table_a whose interval overlaps any interval in table_b (chrom or seqid, start, end; half-open overlap), unclipped; warns when chromosome naming or BED/GFF conventions differ."""
 
 def intersection(set1: Any, set2: Any, /) -> Any:
     """intersection(set1, set2) → Set
 
-    BioLang list builtin."""
+    Returns a Set of the elements of set1 that are also in set2; both arguments must be Sets."""
 
 def interval(chrom: Any, start: Any, end: Any, strand: Any = ..., /) -> Any:
     """interval(chrom, start, end, strand?) → Interval
 
-    BioLang bio builtin."""
+    Returns a genomic Interval; chrom must be non-empty, start non-negative and end >= start, and a strand of + or - is kept (anything else is unknown, shown as .)."""
 
-def interval_overlap(arg1: Any, arg2: Any, /) -> Any:
-    """interval_overlap(arg1, arg2)
+def interval_overlap(query: Any, subject: Any, /) -> Any:
+    """interval_overlap(query, subject) → Table
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Joins two tables with chrom, start and end columns on overlapping intervals (start < other end on both sides), returning one row per overlapping pair with the subject columns suffixed _subject."""
 
-def interval_tree(table: Any, /) -> Any:
-    """interval_tree(table) → Record (sorted intervals per chrom)
+def interval_tree(intervals: Any, /) -> Any:
+    """interval_tree(intervals) → Record
 
-    BioLang bio builtin."""
+    Indexes a table with chrom (or chr), start and end columns, or a list of Intervals or such records, into an interval_tree record for query_overlaps, count_overlaps, bulk_overlaps, query_nearest and coverage."""
 
-def into(arg1: Any, arg2: Any, /) -> Any:
-    """into(arg1, arg2)
+def into(value: Any, type_name: Any, /) -> Any:
+    """into(value, type_name) → Value
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Converts a value to the named type: List, Set, Table (from a list of records), DNA or RNA (transcribing T and U), Protein, Str, Int, Float or Record; an unknown name or impossible conversion raises an error."""
 
-def inverse(arg1: Any, /) -> Any:
-    """inverse(arg1)
+def inverse(matrix: Any, /) -> Any:
+    """inverse(matrix) → Matrix
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the inverse of a square, non-singular Matrix."""
 
 def iqr(x: Any, /) -> Any:
-    """iqr(x)
+    """iqr(x) → Float
 
     iqr(x): interquartile range, the 75th percentile minus the 25th."""
 
-def is_aligned_read(arg1: Any, /) -> Any:
-    """is_aligned_read(arg1)
+def is_aligned_read(value: Any, /) -> Any:
+    """is_aligned_read(value) → Bool
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns true if the value is an AlignedRead, false otherwise."""
 
 def is_bool(value: Any, /) -> Any:
     """is_bool(value) → Bool
 
-    BioLang type builtin."""
+    Returns true if the value is a Bool, false otherwise."""
 
-def is_db(arg1: Any, /) -> Any:
-    """is_db(arg1)
+def is_db(value: Any, /) -> Any:
+    """is_db(value) → Bool
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns true if the value is a SQLite database handle from sqlite()."""
 
 def is_dir(path: Any, /) -> Any:
     """is_dir(path) → Bool
 
-    BioLang fs builtin."""
+    Returns true if the path exists and is a directory."""
 
 def is_dna(value: Any, /) -> Any:
     """is_dna(value) → Bool
 
-    BioLang type builtin."""
+    Returns true if the value is a DNA sequence (a plain string gives false)."""
 
 def is_enum(value: Any, /) -> Any:
     """is_enum(value) → Bool
 
-    BioLang type builtin."""
+    Returns true if the value is a variant of a declared enum, false otherwise."""
 
 def is_file(path: Any, /) -> Any:
     """is_file(path) → Bool
 
-    BioLang fs builtin."""
+    Returns true if the path exists and is a regular file."""
 
-def is_finite(n: Any, /) -> Any:
-    """is_finite(n) → Bool
+def is_finite(x: Any, /) -> Any:
+    """is_finite(x) → Bool
 
-    BioLang math builtin."""
+    Returns true when a number is neither infinite nor NaN (always true for an Int)."""
 
 def is_float(value: Any, /) -> Any:
     """is_float(value) → Bool
 
-    BioLang type builtin."""
+    Returns true if the value is a Float (an Int gives false)."""
 
 def is_function(value: Any, /) -> Any:
     """is_function(value) → Bool
 
-    BioLang type builtin."""
+    Returns true if the value is callable: a named function, lambda, builtin or plugin function."""
 
 def is_future(value: Any, /) -> Any:
     """is_future(value) → Bool
 
-    BioLang type builtin."""
+    Returns true if the value is a future, as returned by calling an async function."""
 
-def is_gene(arg1: Any, /) -> Any:
-    """is_gene(arg1)
+def is_gene(value: Any, /) -> Any:
+    """is_gene(value) → Bool
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns true if the value is a Gene (as made by gene()), false otherwise."""
 
-def is_genome(arg1: Any, /) -> Any:
-    """is_genome(arg1)
+def is_genome(value: Any, /) -> Any:
+    """is_genome(value) → Bool
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns true if the value is a Genome (as made by genome()), false otherwise."""
 
-def is_het(arg1: Any, /) -> Any:
-    """is_het(arg1)
+def is_het(variant: Any, /) -> Any:
+    """is_het(variant) → Bool
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns true if the Variant's genotype (such as 0/1 or 1|2) has two different called alleles; false when no genotype is set; requires a Variant value."""
 
-def is_hom_alt(arg1: Any, /) -> Any:
-    """is_hom_alt(arg1)
+def is_hom_alt(variant: Any, /) -> Any:
+    """is_hom_alt(variant) → Bool
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns true if every called allele of the Variant's genotype is the same non-reference allele (such as 1/1); false when no genotype is set."""
 
-def is_hom_ref(arg1: Any, /) -> Any:
-    """is_hom_ref(arg1)
+def is_hom_ref(variant: Any, /) -> Any:
+    """is_hom_ref(variant) → Bool
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns true if every called allele of the Variant's genotype is the reference allele (such as 0/0); false when no genotype is set."""
 
-def is_indel(arg1: Any, /) -> Any:
-    """is_indel(arg1)
+def is_indel(variant: Any, /) -> Any:
+    """is_indel(variant) → Bool
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns true if the Variant's ref and first alt allele differ in length (an insertion or deletion); requires a Variant value."""
 
 def is_int(value: Any, /) -> Any:
     """is_int(value) → Bool
 
-    BioLang type builtin."""
+    Returns true if the value is an Int (a Float gives false)."""
 
 def is_interval(value: Any, /) -> Any:
     """is_interval(value) → Bool
 
-    BioLang type builtin."""
+    Returns true if the value is an Interval (as made by interval()), false otherwise; a record with chrom, start and end gives false."""
 
 def is_kmer(value: Any, /) -> Any:
     """is_kmer(value) → Bool
 
-    BioLang type builtin."""
+    Returns true if the value is an encoded k-mer (as made by kmer_encode()), false otherwise."""
 
 def is_list(value: Any, /) -> Any:
     """is_list(value) → Bool
 
-    BioLang type builtin."""
+    Returns true if the value is a List, false otherwise."""
 
 def is_map(value: Any, /) -> Any:
     """is_map(value) → Bool
 
-    BioLang type builtin."""
+    Returns true if the value is a Map (as made by a map comprehension); a record literal gives false."""
 
 def is_matrix(value: Any, /) -> Any:
     """is_matrix(value) → Bool
 
-    BioLang type builtin."""
+    Returns true if the value is a dense Matrix, false otherwise."""
 
-def is_multiallelic(arg1: Any, /) -> Any:
-    """is_multiallelic(arg1)
+def is_multiallelic(variant: Any, /) -> Any:
+    """is_multiallelic(variant) → Bool
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns true if the Variant's alt field lists more than one allele (contains a comma); requires a Variant value."""
 
-def is_nan(n: Any, /) -> Any:
-    """is_nan(n) → Bool
+def is_nan(x: Any, /) -> Any:
+    """is_nan(x) → Bool
 
-    BioLang math builtin."""
+    Returns true when a Float is NaN (always false for an Int)."""
 
 def is_nil(value: Any, /) -> Any:
     """is_nil(value) → Bool
 
-    BioLang type builtin."""
+    Returns true if the value is nil, false otherwise."""
 
 def is_num(value: Any, /) -> Any:
     """is_num(value) → Bool
 
-    BioLang type builtin."""
+    Returns true if the value is an Int or a Float, false otherwise."""
 
 def is_protein(value: Any, /) -> Any:
     """is_protein(value) → Bool
 
-    BioLang type builtin."""
+    Returns true if the value is a Protein sequence (a plain string gives false)."""
 
-def is_quality(arg1: Any, /) -> Any:
-    """is_quality(arg1)
+def is_quality(value: Any, /) -> Any:
+    """is_quality(value) → Bool
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns true if the value is a quality-score sequence (as from a qual literal); a quality string gives false."""
 
 def is_range(value: Any, /) -> Any:
     """is_range(value) → Bool
 
-    BioLang type builtin."""
+    Returns true if the value is a Range such as 1..5, false otherwise."""
 
 def is_record(value: Any, /) -> Any:
     """is_record(value) → Bool
 
-    BioLang type builtin."""
+    Returns true if the value is a record, false otherwise."""
 
 def is_regex(value: Any, /) -> Any:
     """is_regex(value) → Bool
 
-    BioLang type builtin."""
+    Returns true if the value is a regex literal such as /a+/, false otherwise (a plain string gives false)."""
 
 def is_rna(value: Any, /) -> Any:
     """is_rna(value) → Bool
 
-    BioLang type builtin."""
+    Returns true if the value is an RNA sequence, false otherwise (a plain string gives false)."""
 
 def is_set(value: Any, /) -> Any:
     """is_set(value) → Bool
 
-    BioLang type builtin."""
+    Returns true if the value is a Set, false otherwise (a list gives false)."""
 
-def is_snp(arg1: Any, /) -> Any:
-    """is_snp(arg1)
+def is_snp(variant: Any, /) -> Any:
+    """is_snp(variant) → Bool
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns true if the variant's ref and first alt allele differ at a single base (an SNV); requires a Variant value, not a VCF record."""
 
 def is_sparse(value: Any, /) -> Any:
     """is_sparse(value) → Bool
 
-    BioLang type builtin."""
+    Returns true if the value is a sparse matrix, false otherwise."""
 
 def is_str(value: Any, /) -> Any:
     """is_str(value) → Bool
 
-    BioLang type builtin."""
+    Returns true if the value is a string, false otherwise."""
 
 def is_stream(value: Any, /) -> Any:
     """is_stream(value) → Bool
 
-    BioLang type builtin."""
+    Returns true if the value is a stream, false otherwise."""
 
-def is_subsequence(arg1: Any, arg2: Any, /) -> Any:
-    """is_subsequence(arg1, arg2)
+def is_subsequence(needle: Any, text: Any, /) -> Any:
+    """is_subsequence(needle, text) → Bool
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns true when the characters of needle appear in text in the same order, not necessarily adjacent (a subsequence, not a substring)."""
 
 def is_subset(a: Any, b: Any, /) -> Any:
     """is_subset(a, b) → Bool
 
-    BioLang list builtin."""
+    Returns true if every element of set a is also in set b; both arguments must be Sets."""
 
 def is_superset(a: Any, b: Any, /) -> Any:
     """is_superset(a, b) → Bool
 
-    BioLang list builtin."""
+    Returns true if set a contains every element of set b; both arguments must be Sets."""
 
 def is_table(value: Any, /) -> Any:
     """is_table(value) → Bool
 
-    BioLang type builtin."""
+    Returns true if the value is a table, false otherwise."""
 
-def is_transition(arg1: Any, /) -> Any:
-    """is_transition(arg1)
+def is_transition(variant: Any, /) -> Any:
+    """is_transition(variant) → Bool
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns true if the variant is an SNV whose first alt allele is a transition (A<->G or C<->T); requires a Variant value."""
 
-def is_transversion(arg1: Any, /) -> Any:
-    """is_transversion(arg1)
+def is_transversion(variant: Any, /) -> Any:
+    """is_transversion(variant) → Bool
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns true if the variant is an SNV whose first alt allele is a transversion (purine<->pyrimidine); requires a Variant value."""
 
-def is_variant(arg1: Any, /) -> Any:
-    """is_variant(arg1)
+def is_variant(value: Any, /) -> Any:
+    """is_variant(value) → Bool
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns true if the value is a Variant (as made by variant()), false otherwise; a VCF row record gives false."""
 
-def isotope_correct(arg1: Any, arg2: Any, /) -> Any:
-    """isotope_correct(arg1, arg2)
+def isotope_correct(intensities: Any, n_carbons: Any, /) -> Any:
+    """isotope_correct(intensities, n_carbons) → List[Float]
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Corrects an M+0, M+1, M+2, ... isotopologue intensity list for natural 13C abundance (1.109%) given the number of carbons, returning non-negative corrected intensities."""
 
-def iupac_match(arg1: Any, arg2: Any, /) -> Any:
-    """iupac_match(arg1, arg2)
+def iupac_match(seq: Any, pattern: Any, /) -> Any:
+    """iupac_match(seq, pattern) → Bool
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns true when a sequence matches an IUPAC pattern of the same length position by position (N, R, Y, ...); false for unequal lengths."""
 
-def iupac_scan(arg1: Any, arg2: Any, /) -> Any:
-    """iupac_scan(arg1, arg2)
+def iupac_scan(seq: Any, pattern: Any, /) -> Any:
+    """iupac_scan(seq, pattern) → List[Int]
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns the 0-based start positions where an IUPAC pattern (N, R, Y, ...) matches a DNA string, overlapping matches included, case-insensitive."""
 
-def jaccard(arg1: Any, arg2: Any, /) -> Any:
-    """jaccard(arg1, arg2)
+def jaccard(a: Any, b: Any, /) -> Any:
+    """jaccard(a, b) → Float
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns the Jaccard index of two lists treated as sets (shared distinct elements divided by all distinct elements, 0-1); elements compare by their printed form, and two empty lists give 0.0."""
 
 def join(list: Any, sep: Any = ..., /) -> Any:
     """join(list, sep?) → Str
@@ -2836,67 +2857,67 @@ def join(list: Any, sep: Any = ..., /) -> Any:
 
         ["a","b","c"] |> join(",")  # → "a,b,c\""""
 
-def json_keys(arg1: Any, /) -> Any:
-    """json_keys(arg1)
+def json_keys(value: Any, /) -> Any:
+    """json_keys(value) → List[Str]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the keys of a record or map, or of the top-level object in a JSON string, in their stored order."""
 
-def json_parse(arg1: Any, /) -> Any:
-    """json_parse(arg1)
+def json_parse(text: Any, /) -> Any:
+    """json_parse(text) → Value
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Parses a JSON string into BioLang values: objects become records, arrays lists, null nil, and numbers Int or Float."""
 
-def json_pretty(arg1: Any, /) -> Any:
-    """json_pretty(arg1)
+def json_pretty(value: Any, /) -> Any:
+    """json_pretty(value) → Str
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns indented JSON text for a value, or re-indents a JSON string; tables become arrays of row objects."""
 
-def json_stringify(arg1: Any, /) -> Any:
-    """json_stringify(arg1)
+def json_stringify(value: Any, /) -> Any:
+    """json_stringify(value) → Str
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Serializes a value to JSON text, indented over several lines; tables become arrays of row objects and sequences strings."""
 
-def kaplan_meier(table: Any, opts: Any = ..., arg3: Any = ..., /) -> Any:
-    """kaplan_meier(table, opts?) → SVG/PlotSpec; supports confidence bands, risk tables, p-values and safe palettes; spec freezes risk sets, censoring and Greenwood intervals
+def kaplan_meier(times_or_table: Any, events_or_options: Any = ..., options: Any = ..., /) -> Any:
+    """kaplan_meier(times_or_table, events_or_options?, options?) → Record{times, survival, ci_lower, ci_upper, at_risk, interval}|Str (SVG)
 
-    BioLang plot builtin."""
+    With lists of times and events, returns Kaplan-Meier survival at each event time with Greenwood bounds (`interval`: plain or log); with a table (columns time, event, optional group) returns an SVG survival plot."""
 
 def kb(n: Any, /) -> Any:
-    """kb(n) → Record{value, unit} (kilobases)
+    """kb(n) → Int
 
-    BioLang bio builtin."""
+    Returns n kilobases as a whole number of bases (n times 1,000); a Float is truncated, so kb(1.5) is 1500."""
 
-def kegg_find(arg1: Any, arg2: Any, /) -> Any:
-    """kegg_find(arg1, arg2)
+def kegg_find(db: Any, query: Any, /) -> Any:
+    """kegg_find(db, query) → List[Record]
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Searches a KEGG database (e.g. genes, pathway, compound) for a keyword and returns records {id, description}."""
 
-def kegg_get(id: Any, /) -> Any:
-    """kegg_get(id) → Str
+def kegg_get(entry: Any, /) -> Any:
+    """kegg_get(entry) → Str
 
-    BioLang api builtin.
+    Fetches a KEGG entry (e.g. hsa:7157 or hsa05200) and returns its flat-file text.
 
     Example (BioLang):
 
         kegg_get("hsa:7157")  # → KEGG entry text"""
 
-def kegg_link(arg1: Any, arg2: Any, /) -> Any:
-    """kegg_link(arg1, arg2)
+def kegg_link(target_db: Any, source: Any, /) -> Any:
+    """kegg_link(target_db, source) → List[Record]
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns KEGG cross-references from a source entry or database (e.g. hsa:7157) to a target database (e.g. pathway) as records {source, target}."""
 
 def kendall(x: Any, y: Any, options: Any = ..., /) -> Any:
     """kendall(x, y, options?) → Record
 
     Kendall's tau rank correlation with its p-value. Pass {exact: true} for the exact p-value in small samples."""
 
-def keys(arg1: Any, /) -> Any:
-    """keys(map|record) → List
+def keys(map_or_record: Any, /) -> Any:
+    """keys(map_or_record) → List[Str]
 
-    BioLang map builtin."""
+    Returns the keys of a map or record as a list of strings, sorted alphabetically."""
 
 def kfold(n: Any, k: Any, /) -> Any:
-    """kfold(n, k)
+    """kfold(n, k) → List[Record]
 
     kfold(n, k): row indices for k-fold cross-validation, as a list of {fold, train, test}. Shuffle the rows first if their order carries information."""
 
@@ -2906,9 +2927,9 @@ def kmeans(data: Any, k: Any, max_iter: Any = ..., /) -> Any:
     Partition rows into k clusters; returns the cluster of each row, the centroids and the within-cluster sum of squares."""
 
 def kmer_canonical(kmer: Any, /) -> Any:
-    """kmer_canonical(kmer) → Kmer (canonical form)
+    """kmer_canonical(kmer) → Kmer
 
-    BioLang kmer builtin."""
+    Returns the canonical form of a Kmer: whichever of the k-mer and its reverse complement sorts first."""
 
 def kmer_count(seq: Any, k: Any, top_n: Any = ..., /) -> Any:
     """kmer_count(seq, k, top_n?) → Table|Stream{kmer, count}
@@ -2922,42 +2943,46 @@ def kmer_count(seq: Any, k: Any, top_n: Any = ..., /) -> Any:
 def kmer_decode(kmer: Any, /) -> Any:
     """kmer_decode(kmer) → Str
 
-    BioLang kmer builtin."""
+    Returns the bases of a 2-bit encoded Kmer as a string."""
 
-def kmer_distinct(seq: Any, k: Any, /) -> Any:
-    """kmer_distinct(seq, k) → Int (distinct k-mer count)
+def kmer_distinct(seqs: Any, k: Any, /) -> Any:
+    """kmer_distinct(seqs, k) → Int
 
-    BioLang kmer builtin."""
+    Returns the number of distinct canonical k-mers in a sequence, list of sequences, table with a seq column, or stream of records; windows containing non-ACGT bases are skipped."""
 
 def kmer_encode(seq: Any, k: Any, /) -> Any:
-    """kmer_encode(seq, k) → Kmer or List[Kmer]
+    """kmer_encode(seq, k) → Kmer|List
 
-    BioLang kmer builtin."""
+    Returns the sequence as one 2-bit encoded Kmer when its length equals k, otherwise a list of every k-mer by sliding window (k up to 32; windows with non-ACGT bases are skipped)."""
 
-def kmer_index(arg1: Any, arg2: Any, /) -> Any:
-    """kmer_index(arg1, arg2)
+def kmer_index(seq: Any, k: Any, /) -> Any:
+    """kmer_index(seq, k) → Record
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns a record mapping each k-mer in the sequence to the list of its 0-based start positions; empty when k is 0 or longer than the sequence."""
 
 def kmer_rc(kmer: Any, /) -> Any:
-    """kmer_rc(kmer) → Kmer (reverse complement)
+    """kmer_rc(kmer) → Kmer
 
-    BioLang kmer builtin."""
+    Returns the reverse complement of a Kmer."""
 
 def kmer_spectrum(counts: Any, /) -> Any:
     """kmer_spectrum(counts) → Table{frequency, count}
 
-    BioLang kmer builtin."""
+    Returns the k-mer frequency spectrum of a k-mer count table (its second column): for each occurrence count, how many k-mers occur that many times, sorted by frequency."""
 
-def kmers(arg1: Any, arg2: Any, /) -> Any:
-    """kmers(arg1, arg2)
+def kmers(seq: Any, k: Any, /) -> Any:
+    """kmers(seq, k) → List[Str]
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns every overlapping k-mer of a DNA, RNA or protein sequence in order, duplicates included (step 1); empty when k is 0 or longer than the sequence. A plain Str is an error.
+
+    Example (BioLang):
+
+        kmers(dna"ACGTA", 3)  # → ["ACG", "CGT", "GTA"]"""
 
 def knn_graph(embedding: Any, k: Any = ..., /) -> Any:
-    """knn_graph(embedding, k?) → List[{source, target, distance}]
+    """knn_graph(embedding, k?) → List[Record{source, target, distance}]
 
-    BioLang singlecell builtin.
+    Builds a k-nearest-neighbour graph over the rows of an embedding (Euclidean, k default 15) and returns one directed edge record per neighbour with 0-based source, target and distance.
 
     Example (BioLang):
 
@@ -2978,7 +3003,7 @@ def ks_test(a: Any, b: Any, /) -> Any:
     Two-sample Kolmogorov-Smirnov test that two samples come from the same distribution."""
 
 def kurtosis(x: Any, type: Any = ..., /) -> Any:
-    """kurtosis(x, type = 2)
+    """kurtosis(x, type = 2) → Float
 
     kurtosis(x, type = 2): excess kurtosis (0 for a normal distribution), with the same three types as skewness."""
 
@@ -2987,15 +3012,15 @@ def lag(table: Any, col: Any, n: Any = ..., arg4: Any = ..., /) -> Any:
 
     Add a column holding the value from n rows earlier (1 by default). With {by: "col"} or {by: ["a", "b"]}, within each group, rows staying in order."""
 
-def lambda_gc(arg1: Any, /) -> Any:
-    """lambda_gc(arg1)
+def lambda_gc(pvalues: Any, /) -> Any:
+    """lambda_gc(pvalues) → Float
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the genomic inflation factor: the median 1-df chi-square statistic implied by the p-values divided by 0.4549; 1.0 for an empty list."""
 
-def last(arg1: Any, /) -> Any:
-    """last(arg1)
+def last(collection: Any, /) -> Any:
+    """last(collection) → Value
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the last element of a list, the last row of a table as a record, or the last item of a stream (consuming it); nil when empty."""
 
 def layered_plot(table: Any, opts: Any = ..., /) -> Any:
     """layered_plot(table, opts?) -> SVG | PlotSpec | geometry; ordered point/jitter/boxplot/violin layers
@@ -3007,33 +3032,33 @@ def layered_plot(table: Any, opts: Any = ..., /) -> Any:
         let t = table([{treatment: "A", response: 2.0}, {treatment: "A", response: 3.0}, {treatment: "B", response: 5.0}])
         layered_plot(t, {x: "treatment", y: "response", color_by: "treatment", layers: [{geom: "jitter", alpha: 0.3}, {geom: "boxplot", fill: "none", outliers: false}]})"""
 
-def lcp_array(arg1: Any, /) -> Any:
-    """lcp_array(arg1)
+def lcp_array(text: Any, /) -> Any:
+    """lcp_array(text) → List[Int]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the longest-common-prefix array of a string or sequence: entry i is the shared prefix length of suffixes i-1 and i in suffix-array order (0 first)."""
 
-def lcs(arg1: Any, arg2: Any, /) -> Any:
-    """lcs(arg1, arg2)
+def lcs(a: Any, b: Any, /) -> Any:
+    """lcs(a, b) → Str
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns one longest common subsequence of two strings (characters in order, not necessarily contiguous); ties prefer characters earlier in a."""
 
 def ld_decay(variants: Any, window_bp: Any = ..., /) -> Any:
     """ld_decay(variants, window_bp?) → List
 
     Mean linkage disequilibrium (r-squared) by distance, in ten bins up to window_bp (1 Mb by default)."""
 
-def ld_r2(arg1: Any, arg2: Any, /) -> Any:
-    """ld_r2(arg1, arg2)
+def ld_r2(haplotype_a: Any, haplotype_b: Any, /) -> Any:
+    """ld_r2(haplotype_a, haplotype_b) → Float
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns the linkage disequilibrium r^2 between two biallelic loci given as equal-length lists of 0/1 alleles per haplotype (0.0 if either locus is monomorphic)."""
 
 def lda(points: Any, labels: Any, priors: Any = ..., /) -> Any:
-    """lda(points, labels, priors?)
+    """lda(points, labels, priors?) → Record{classes, means, covariance, priors, predicted, posterior, accuracy, n, method}
 
     lda(points, labels, priors?): linear discriminant analysis. Returns class means, the pooled covariance, and the predicted class and posterior probabilities of each row."""
 
 def lda_predict(model: Any, points: Any, /) -> Any:
-    """lda_predict(model, points)
+    """lda_predict(model, points) → Record{predicted, posterior}
 
     lda_predict(model, points): classify new rows with a model from lda(); returns predicted classes and posterior probabilities."""
 
@@ -3048,19 +3073,19 @@ def left_join(left: Any, right: Any, key: Any, /) -> Any:
     Every row of the left table, with the right table's columns where the key matches and nil where it does not."""
 
 def leiden(adjacency: Any, resolution: Any = ..., /) -> Any:
-    """leiden(adjacency, resolution?) → List[Int] (cluster assignments)
+    """leiden(adjacency, resolution=1.0) → List[Int]
 
-    BioLang bio builtin."""
+    Runs deterministic Leiden community detection on a symmetric adjacency Matrix or list of lists and returns one 0-based community label per node; higher resolution gives more, smaller communities."""
 
 def leiden_cluster(embedding: Any, k: Any, resolution: Any = ..., /) -> Any:
     """leiden_cluster(embedding, k, resolution?) → List[Int]
 
-    BioLang singlecell builtin."""
+    Clusters the rows of an embedding with Leiden community detection on a symmetrised kNN graph of k neighbours (edge weight 1/(1 + distance), resolution default 1.0); returns a 0-based cluster label per cell."""
 
 def leiden_graph(edges: Any, n_nodes: Any, resolution: Any, /) -> Any:
     """leiden_graph(edges, n_nodes, resolution) → List[Int]
 
-    BioLang singlecell builtin.
+    Runs Leiden community detection on an undirected edge list of records with source, target and weight (or distance, weighted 1/(1 + d)) over n_nodes nodes; returns a 0-based community label per node.
 
     Example (BioLang):
 
@@ -3076,49 +3101,49 @@ def len(collection: Any, /) -> Any:
         [1,2,3] |> len()  # → 3"""
 
 def levene_test(groups: Any, center: Any = ..., /) -> Any:
-    """levene_test(groups, center = "median")
+    """levene_test(groups, center = "median") → Record{statistic, df1, df2, p_value, method}
 
     levene_test(groups, center = "median"): test of equal spread across groups. The default is the Brown-Forsythe form; pass "mean" for Levene's original."""
 
-def lfc_guides(arg1: Any, arg2: Any, arg3: Any, /) -> Any:
-    """lfc_guides(arg1, arg2, arg3)
+def lfc_guides(counts: Any, ctrl_cols: Any, trt_cols: Any, /) -> Any:
+    """lfc_guides(counts, ctrl_cols, trt_cols) → Table
 
-    Registered BioLang builtin accepting 3 argument(s)."""
+    Returns per-guide mean_ctrl, mean_trt and lfc = log2((trt + 1) / (ctrl + 1)) after median-ratio depth normalisation; ctrl_cols and trt_cols are 0-based column indices."""
 
-def liftover(arg1: Any, arg2: Any, arg3: Any, arg4: Any = ..., arg5: Any = ..., /) -> Any:
-    """liftover(arg1, arg2, arg3, arg4?, arg5?)
+def liftover(chrom: Any, start: Any, end: Any, from_build: Any = ..., to_build: Any = ..., /) -> Any:
+    """liftover(chrom, start, end, from_build="GRCh37", to_build="GRCh38") → Record
 
-    Registered BioLang builtin accepting 3 argument(s)."""
+    Maps a human region between assemblies with the Ensembl REST map endpoint (1-based coordinates) and returns {input_chrom, input_start, input_end, mapped_chrom, mapped_start, mapped_end, strand, from_build, to_build}, or an error field."""
 
-def linear_fit_data(x: Any, y: Any, opts: Any = ..., /) -> Any:
-    """linear_fit_data(x, y, opts?) -> OLS line plus confidence/prediction geometry Record
+def linear_fit_data(x: Any, y: Any, arg3: Any = ..., /) -> Any:
+    """linear_fit_data(x, y, {confidence, at}?) → Record{schema, kind, n, slope, intercept, residual_standard_error, data, ...}
 
-    BioLang plot builtin."""
+    Fits an ordinary least-squares line of y on x and returns slope, intercept and a data Table of fitted values with confidence and prediction bands (level `confidence`, 0.95) at each x or at the `at` values."""
 
-def linear_spectrum(arg1: Any, /) -> Any:
-    """linear_spectrum(arg1)
+def linear_spectrum(peptide: Any, /) -> Any:
+    """linear_spectrum(peptide) → List[Int]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the sorted integer masses of every contiguous subpeptide of a linear peptide, plus 0 and the full mass; the peptide is a letter string or a list of masses."""
 
 def lines(text: Any, /) -> Any:
     """lines(text) → List[Str]
 
-    BioLang text builtin."""
+    Splits a string into lines on LF or CRLF and returns them; a trailing newline does not add an empty line."""
 
 def list_dir(path: Any, /) -> Any:
-    """list_dir(path) → List[Record]
+    """list_dir(path) → List[Record{name, size, is_dir}]
 
-    BioLang fs builtin."""
+    Returns one record per entry in a directory with its name (not the full path), size in bytes and is_dir flag, in the order the file system reports them."""
 
 def llm_models() -> Any:
-    """llm_models() → {provider, model, env_vars}
+    """llm_models() → Record{configured, provider, model, base_url, env_vars}
 
-    BioLang llm builtin."""
+    Returns the LLM setup detected from environment variables: configured, provider, model, base_url and the env_vars that select one; provider and model are nil and base_url absent when none is set."""
 
-def lm(x: Any, y: Any, /) -> Any:
-    """lm(x, y) → Record{slope,intercept,r_squared,p_value,std_error}
+def lm(x_or_formula: Any, y_or_table: Any, /) -> Any:
+    """lm(x_or_formula, y_or_table) → Record
 
-    BioLang stats builtin.
+    Fits ordinary least squares, lm(x, y) on numeric lists or lm("y ~ x1 + x2", table): one predictor gives slope, intercept, r_squared, p_value, std_error; several give coefficients, std_errors, p_values, adj_r_squared.
 
     Example (BioLang):
 
@@ -3133,130 +3158,130 @@ def lmer(formula: Any, table: Any, options: Any = ..., /) -> Any:
 
         let m = lmer("score ~ arm * visit + (visit | subject)", trial)  # m.coefficients, m.df, m.p_values"""
 
-def load_maxquant(arg1: Any, arg2: Any = ..., /) -> Any:
-    """load_maxquant(arg1, arg2?)
+def load_maxquant(path: Any, prefix: Any = ..., /) -> Any:
+    """load_maxquant(path, prefix="LFQ intensity ") → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Reads a MaxQuant proteinGroups.txt into a table with columns protein, gene and one per intensity column starting with prefix (prefix removed), dropping contaminant, reverse and site-only rows; blanks become 0."""
 
-def load_ppi(arg1: Any, arg2: Any = ..., /) -> Any:
-    """load_ppi(arg1, arg2?)
+def load_ppi(text: Any, min_score: Any = ..., /) -> Any:
+    """load_ppi(text, min_score=400) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Parses whitespace-separated interaction text (protein1 protein2 [score], STRING style; # lines skipped; not a path) and returns protein1, protein2, score keeping edges scoring at least min_score; a missing score counts as 1000."""
 
-def loewe_synergy(arg1: Any, arg2: Any, arg3: Any, arg4: Any, arg5: Any, /) -> Any:
-    """loewe_synergy(arg1, arg2, arg3, arg4, arg5)
+def loewe_synergy(ic50_a: Any, ic50_b: Any, conc_a: Any, conc_b: Any, effect: Any, /) -> Any:
+    """loewe_synergy(ic50_a, ic50_b, conc_a, conc_b, effect) → Float
 
-    Registered BioLang builtin accepting 5 argument(s)."""
+    Returns 1 minus the Loewe combination index for an observed percent inhibition (strictly between 0 and 100), assuming slope-1 median-effect curves; positive means synergy."""
 
-def log(n: Any, /) -> Any:
-    """log(n) → Float (natural)
+def log(x: Any, /) -> Any:
+    """log(x) → Float
 
-    BioLang math builtin."""
+    Returns the natural logarithm of x (-inf at 0, NaN for negative x)."""
 
 def log_rank_test(times: Any, events: Any, groups_or_times2: Any, events2: Any = ..., /) -> Any:
     """log_rank_test(times, events, groups_or_times2, events2?) → Record
 
     Log-rank test that survival is the same across groups. Give a group label per subject, or the second group's times and events."""
 
-def log_transform(arg1: Any, /) -> Any:
-    """log_transform(arg1)
+def log_transform(features: Any, /) -> Any:
+    """log_transform(features) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the table with every numeric sample column replaced by log2(x + 1) (values <= 0 become 0); the mz and rt columns and non-numeric columns are left unchanged."""
 
-def log10(n: Any, /) -> Any:
-    """log10(n) → Float
+def log10(x: Any, /) -> Any:
+    """log10(x) → Float
 
-    BioLang math builtin."""
+    Returns the base-10 logarithm of x (-inf at 0, NaN for negative x)."""
 
 def log1p_transform(matrix: Any, /) -> Any:
-    """log1p_transform(matrix) → matrix (preserves CSR sparsity)
+    """log1p_transform(matrix) → List|SparseMatrix
 
-    BioLang singlecell builtin."""
+    Applies ln(1 + x) to every value; a SparseMatrix stays sparse (stored values only), while a dense Matrix, list of rows or table comes back as a list of rows."""
 
-def log2(n: Any, /) -> Any:
-    """log2(n) → Float
+def log2(x: Any, /) -> Any:
+    """log2(x) → Float
 
-    BioLang math builtin."""
+    Returns the base-2 logarithm of x (-inf at 0, NaN for negative x)."""
 
-def log2_ratios(arg1: Any, arg2: Any, arg3: Any = ..., /) -> Any:
-    """log2_ratios(arg1, arg2, arg3?)
+def log2_ratios(tumor: Any, normal: Any, pseudocount: Any = ..., /) -> Any:
+    """log2_ratios(tumor, normal, pseudocount=1) → List[Float]
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns log2((tumor + pseudocount) / (normal + pseudocount)) for each pair of bin depths; a zero depth with pseudocount 0 is an error."""
 
-def log2_transform(arg1: Any, /) -> Any:
-    """log2_transform(arg1)
+def log2_transform(matrix: Any, /) -> Any:
+    """log2_transform(matrix) → List[List[Float]]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns log2(x + 1) of every value of a list-of-rows matrix or of a table's numeric columns, as a list of rows."""
 
-def loh_detect(arg1: Any, /) -> Any:
-    """loh_detect(arg1)
+def loh_detect(vafs: Any, /) -> Any:
+    """loh_detect(vafs) → Record{n_snps, n_loh_snps, loh_fraction, mean_vaf, median_deviation}
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Summarises loss of heterozygosity from heterozygous-SNP allele frequencies: counts SNPs with |VAF - 0.5| above 0.2 and returns n_snps, n_loh_snps, loh_fraction, mean_vaf and the median deviation from 0.5."""
 
-def lollipop(table: Any, opts: Any = ..., /) -> Any:
-    """lollipop(table, opts?) → SVG/PlotSpec; length fixes the full sequence domain
+def lollipop(table: Any, arg2: Any = ..., /) -> Any:
+    """lollipop(table, {pos, label, length, max_labels, title, theme, format}?) → Str (SVG) | Record
 
-    BioLang plot builtin."""
+    Draws a lollipop plot of mutations along a protein or sequence from a Table with position, count/height and optional label columns; `length` fixes the full sequence domain. Returns SVG text; format "spec" returns the plot spec Record."""
 
-def louvain_cluster(arg1: Any, arg2: Any, arg3: Any = ..., /) -> Any:
-    """louvain_cluster(arg1, arg2, arg3?)
+def louvain_cluster(embedding: Any, k: Any, resolution: Any = ..., /) -> Any:
+    """louvain_cluster(embedding, k, resolution?) → List[Int]
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Clusters the rows of an embedding with Louvain (10 restarts, resolution default 0.8 as in Seurat) on a symmetrised kNN graph of k neighbours; returns a 0-based cluster label per cell."""
 
-def louvain_graph(arg1: Any, arg2: Any, arg3: Any, arg4: Any = ..., /) -> Any:
-    """louvain_graph(arg1, arg2, arg3, arg4?)
+def louvain_graph(edges: Any, n_nodes: Any, resolution: Any, n_start: Any = ..., /) -> Any:
+    """louvain_graph(edges, n_nodes, resolution, n_start?) → List[Int]
 
-    Registered BioLang builtin accepting 3 argument(s)."""
+    Runs Seurat-style Louvain community detection with n_start random restarts (default 10) on an undirected edge list (source, target, weight or distance) over n_nodes nodes, e.g. from snn_graph; returns a 0-based label per node."""
 
 def lower(str: Any, /) -> Any:
     """lower(str) → Str
 
-    BioLang string builtin."""
+    Returns the string converted to lowercase."""
 
-def lr_aggregate(scores: Any, pathway_map: Any, /) -> Any:
-    """lr_aggregate(scores, pathway_map) → List[Record]
+def lr_aggregate(lr_scores: Any, pathway_map: Any, /) -> Any:
+    """lr_aggregate(lr_scores, pathway_map) → Table
 
-    BioLang singlecell builtin."""
+    Sums lr_score results per sender, receiver and pathway using a table that maps ligand_idx and receptor_idx to pathway; returns a table with sender, receiver, pathway, total_score and n_pairs, highest total first."""
 
-def lr_score(matrix: Any, labels: Any, ligand_receptor_pairs: Any, /) -> Any:
-    """lr_score(matrix, labels, ligand_receptor_pairs) → List[Record]
+def lr_score(matrix: Any, cell_labels: Any, lr_pairs: Any, /) -> Any:
+    """lr_score(matrix, cell_labels, lr_pairs) → Table
 
-    BioLang singlecell builtin."""
+    Scores ligand-receptor signalling between labelled cell groups of a cells x genes matrix as mean ligand expression in the sender times mean receptor expression in the receiver for each [ligand_idx, receptor_idx] pair; returns sender, receiver, ligand_idx, receptor_idx, score rows above 0, highest first."""
 
-def ma_plot(table: Any, opts: Any = ..., /) -> Any:
-    """ma_plot(table, opts?) → SVG/PlotSpec
+def ma_plot(table: Any, arg2: Any = ..., /) -> Any:
+    """ma_plot(table, {a, m, title, width, height, format}?) → Str (SVG) | Record
 
-    BioLang plot builtin."""
+    Draws an MA plot of log2 fold change (`m`, default log2fc) against mean expression (`a`, default baseMean) from a Table, marking |M| > 1. Returns SVG text; format "spec" returns a Record."""
 
 def mad(x: Any, constant: Any = ..., /) -> Any:
-    """mad(x, constant = 1.4826)
+    """mad(x, constant = 1.4826) → Float
 
     mad(x, constant = 1.4826): median absolute deviation, scaled as in R to estimate the SD of normal data. mad(x, 1) is the raw value."""
 
-def maf(arg1: Any, arg2: Any = ..., /) -> Any:
-    """maf(arg1, arg2?)
+def maf(path: Any, mode: Any = ..., /) -> Any:
+    """maf(path, mode?) → Stream
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Streams a mutation annotation (MAF) file as records keyed by its header columns (Hugo_Symbol, Chromosome, Start_Position, ...); pass "table" or {table: true} for a Table."""
 
-def mageck_score(arg1: Any, arg2: Any, arg3: Any, /) -> Any:
-    """mageck_score(arg1, arg2, arg3)
+def mageck_score(counts: Any, ctrl_cols: Any, trt_cols: Any, /) -> Any:
+    """mageck_score(counts, ctrl_cols, trt_cols) → Table
 
-    Registered BioLang builtin accepting 3 argument(s)."""
+    Ranks guides by normalised log2 fold change and scores each gene by the geometric mean of its guides' rank fractions (a simplified RRA), returning gene, n_guides, rra_score, mean_lfc sorted by rra_score."""
 
 def mahalanobis(points: Any, center: Any = ..., cov: Any = ..., /) -> Any:
-    """mahalanobis(points, center?, cov?)
+    """mahalanobis(points, center?, cov?) → List[Float]
 
     mahalanobis(points, center?, cov?): squared Mahalanobis distance of each row; the centre and covariance default to those of the points."""
 
-def manhattan(table: Any, opts: Any = ..., /) -> Any:
-    """manhattan(table, opts?) → SVG/PlotSpec; spec freezes chromosome order, genomic positions, p-values and thresholds
+def manhattan(table: Any, arg2: Any = ..., /) -> Any:
+    """manhattan(table, {chrom, pos, p, threshold, label, highlight, title, theme, format}?) → Str (SVG) | Record
 
-    BioLang plot builtin."""
+    Draws a Manhattan plot of -log10 p-values along the genome from a Table of chrom, pos and pvalue columns (chromosomes in first-seen order), with a significance line at `threshold` (5e-8). Returns SVG text; format "spec" returns the plot spec Record."""
 
-def manhattan_data(arg1: Any, /) -> Any:
-    """manhattan_data(arg1)
+def manhattan_data(sumstats: Any, /) -> Any:
+    """manhattan_data(sumstats) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Prepares Manhattan plot data from chrom, pos and pval columns: rows in karyotype order with cumulative_pos (1 Mb gap between chromosomes), neg_log10_p and pval, plus snp when present; rows without a p-value are dropped."""
 
 def mantel_haenszel(strata: Any, conf_level: Any = ..., /) -> Any:
     """mantel_haenszel(strata, conf_level?) → Record
@@ -3272,50 +3297,50 @@ def map(arg1: Any, fn: Any, /) -> Any:
 
         [1,2,3] |> map(|x| x * 2)  # → [2, 4, 6]"""
 
-def mapping_rate(arg1: Any, /) -> Any:
-    """mapping_rate(arg1)
+def mapping_rate(bam_path: Any, /) -> Any:
+    """mapping_rate(bam_path) → Record{total, mapped, primary_mapped, paired, proper_pair, duplicates, secondary, supplementary, mapping_rate}
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns flag-based alignment counts for a BAM file; mapping_rate is mapped primary reads divided by all records, secondary and supplementary included."""
 
-def marker_score(arg1: Any, arg2: Any, /) -> Any:
-    """marker_score(arg1, arg2)
+def marker_score(expression: Any, markers: Any, /) -> Any:
+    """marker_score(expression, markers) → Table
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Scores each cell type in each sample as the mean expression of its marker genes, from an expression table with a gene column and a record mapping cell type to gene names; returns cell_type plus one column per sample."""
 
-def mat_add(arg1: Any, arg2: Any, /) -> Any:
-    """mat_add(arg1, arg2)
+def mat_add(a: Any, b: Any, /) -> Any:
+    """mat_add(a, b) → Matrix
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Adds two matrices of the same shape element-wise and returns a Matrix."""
 
-def mat_col(arg1: Any, arg2: Any, /) -> Any:
-    """mat_col(arg1, arg2)
+def mat_col(matrix: Any, j: Any, /) -> Any:
+    """mat_col(matrix, j) → List[Float]
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns column j (0-based) of a Matrix as a list of floats."""
 
-def mat_map(arg1: Any, arg2: Any, /) -> Any:
-    """mat_map(arg1, arg2)
+def mat_map(matrix: Any, fn: Any, /) -> Any:
+    """mat_map(matrix, fn) → Matrix
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Applies fn to every element of a Matrix and returns a Matrix of the results; fn must return a number."""
 
-def mat_mul(arg1: Any, arg2: Any, /) -> Any:
-    """mat_mul(arg1, arg2)
+def mat_mul(a: Any, b: Any, /) -> Any:
+    """mat_mul(a, b) → Matrix
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns the matrix product a x b of two matrices (columns of a must equal rows of b)."""
 
-def mat_scale(arg1: Any, arg2: Any, /) -> Any:
-    """mat_scale(arg1, arg2)
+def mat_scale(matrix: Any, factor: Any, /) -> Any:
+    """mat_scale(matrix, factor) → Matrix
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Multiplies every element of a Matrix by a number and returns a Matrix."""
 
-def mat_sub(arg1: Any, arg2: Any, /) -> Any:
-    """mat_sub(arg1, arg2)
+def mat_sub(a: Any, b: Any, /) -> Any:
+    """mat_sub(a, b) → Matrix
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Subtracts b from a element-wise (same shape) and returns a Matrix."""
 
-def matrix(nested_lists: Any, /) -> Any:
-    """matrix(nested_lists) → Matrix
+def matrix(rows: Any, /) -> Any:
+    """matrix(rows) → Matrix
 
-    BioLang matrix builtin.
+    Builds a dense Matrix from a list of equal-length numeric row lists.
 
     Example (BioLang):
 
@@ -3324,42 +3349,42 @@ def matrix(nested_lists: Any, /) -> Any:
 def matrix_at(matrix: Any, row: Any, column: Any, /) -> Any:
     """matrix_at(matrix, row, column) → Value
 
-    BioLang singlecell builtin."""
+    Returns the value at a 0-based row and column of a Matrix or SparseMatrix (as Float), a list of rows or a table (the stored value); errors when out of range."""
 
-def matrix_from_table(arg1: Any, arg2: Any, /) -> Any:
-    """matrix_from_table(arg1, arg2)
+def matrix_from_table(table: Any, columns: Any, /) -> Any:
+    """matrix_from_table(table, columns) → Matrix
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Builds a Matrix from the named columns of a table, one row per table row, keeping the column names; non-numeric cells become NaN."""
 
-def matrix_to_table(arg1: Any, /) -> Any:
-    """matrix_to_table(arg1)
+def matrix_to_table(matrix: Any, /) -> Any:
+    """matrix_to_table(matrix) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Converts a Matrix to a table of floats with its column names, or V1, V2, ... when it has none."""
 
 def max(arg1: Any, /, *rest: Any) -> Any:
-    """max(list|args...) → number
+    """max(values...) → Value
 
-    BioLang math builtin."""
+    Returns the largest element of a list, or of the arguments when given several; Int and Float compare together and strings compare alphabetically. Errors when empty."""
 
-def max_phred(arg1: Any, /) -> Any:
-    """max_phred(arg1)
+def max_phred(quality: Any, /) -> Any:
+    """max_phred(quality) → Int
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the highest Phred score in a Quality value or a Phred+33 quality string."""
 
 def mb(n: Any, /) -> Any:
-    """mb(n) → Record{value, unit} (megabases)
+    """mb(n) → Int
 
-    BioLang bio builtin."""
+    Returns n megabases as a whole number of bases (n times 1,000,000); a Float is truncated."""
 
 def mcnemar_test(table: Any, correct: Any = ..., /) -> Any:
-    """mcnemar_test(table, correct = true)
+    """mcnemar_test(table, correct = true) → Record{statistic, df, p_value, discordant, method}
 
     mcnemar_test([[a, b], [c, d]], correct = true): McNemar's test for paired yes/no outcomes; uses only the discordant counts b and c."""
 
-def md5(str: Any, /) -> Any:
-    """md5(str) → Str (hex)
+def md5(text: Any, /) -> Any:
+    """md5(text) → Str (hex)
 
-    BioLang hash builtin.
+    Returns the MD5 digest of a string's UTF-8 bytes as 32 lowercase hex characters.
 
     Example (BioLang):
 
@@ -3389,29 +3414,29 @@ def median(list: Any, /) -> Any:
         [1, 2, 3, 4, 5] |> median()  # → 3.0"""
 
 def memoize(fn: Any, /) -> Any:
-    """memoize(fn) → fn (cached results)
+    """memoize(fn) → Function
 
-    BioLang hof builtin."""
+    Returns the function unchanged when called directly; caching only happens with the @memoize decorator on a fn definition, which reuses results for repeated arguments."""
 
 def memory_usage() -> Any:
-    """memory_usage() → Record{heap_bytes, ...}
+    """memory_usage() → Record{heap_bytes, note}
 
-    BioLang stream builtin."""
+    Returns a record {heap_bytes, note}; heap use is not measured, so heap_bytes is always 0 and note suggests OS tools."""
 
 def merge(a: Any, b: Any, /) -> Any:
     """merge(a, b) → Map|Record
 
     A record with the fields of both inputs; where both have a field, the second one's value wins. Neither input changes."""
 
-def merge_intervals(arg1: Any, /) -> Any:
-    """merge_intervals(arg1)
+def merge_intervals(table: Any, /) -> Any:
+    """merge_intervals(table) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns a Table {chrom, start, end} with overlapping and book-ended intervals of the input merged per chromosome, sorted; other columns are dropped."""
 
-def merge_peaks(arg1: Any, /) -> Any:
-    """merge_peaks(arg1)
+def merge_peaks(peaks: Any, /) -> Any:
+    """merge_peaks(peaks) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Merges overlapping or touching chrom/start/end intervals and returns chrom, start, end and n_merged, sorted by chrom and start."""
 
 def meta_analysis(effects: Any, variances: Any, method: Any = ..., /) -> Any:
     """meta_analysis(effects, variances, method?) → Record
@@ -3419,29 +3444,29 @@ def meta_analysis(effects: Any, variances: Any, method: Any = ..., /) -> Any:
     Pooled effect across studies with its interval and heterogeneity (Q, I-squared). method is fixed (default) or random."""
 
 def min(arg1: Any, /, *rest: Any) -> Any:
-    """min(list|args...) → number
+    """min(values...) → Value
 
-    BioLang math builtin."""
+    Returns the smallest element of a list, or of the arguments when given several; Int and Float compare together and strings compare alphabetically. Errors when empty."""
 
-def min_phred(arg1: Any, /) -> Any:
-    """min_phred(arg1)
+def min_phred(quality: Any, /) -> Any:
+    """min_phred(quality) → Int
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the lowest Phred score in a Quality value or a Phred+33 quality string."""
 
 def minimizers(seq: Any, k: Any, w: Any, /) -> Any:
-    """minimizers(seq, k, w) → List[{kmer, pos}]
+    """minimizers(seq, k, w) → List[Record{kmer, pos}]
 
-    BioLang kmer builtin."""
+    Returns the canonical minimizer k-mer of each window of w consecutive k-mers, with its 0-based position; consecutive windows sharing a minimizer give one entry."""
 
-def missingness_data(table: Any, opts: Any = ..., /) -> Any:
-    """missingness_data(table, opts?) -> full counts plus bounded display geometry Record
+def missingness_data(table: Any, arg2: Any = ..., /) -> Any:
+    """missingness_data(table, {max_rows, max_columns}?) → Record{schema, kind, n_rows, n_columns, missing_cells, column_summary, cells, ...}
 
-    BioLang plot builtin."""
+    Counts missing (nil or non-finite) cells per column and overall in a Table and returns full counts plus a down-sampled cell grid of at most `max_rows` (100) by `max_columns` (40) for display."""
 
 def mkdir(path: Any, /) -> Any:
-    """mkdir(path)
+    """mkdir(path) → Nil
 
-    BioLang fs builtin."""
+    Creates a directory and any missing parent directories, and returns nil; does nothing if it already exists."""
 
 def mode(x: Any, /) -> Any:
     """mode(x) → Float
@@ -3451,12 +3476,12 @@ def mode(x: Any, /) -> Any:
 def module_score(matrix: Any, gene_indices: Any, /) -> Any:
     """module_score(matrix, gene_indices) → List[Float]
 
-    BioLang singlecell builtin."""
+    Returns each cell's mean expression over the given 0-based gene columns of a cells x genes matrix (dense or sparse); an empty gene list gives 0."""
 
-def month(date_str: Any, /) -> Any:
-    """month(date_str) → Int
+def month(date: Any, /) -> Any:
+    """month(date) → Int
 
-    BioLang datetime builtin."""
+    Returns the month number (1-12) of an ISO 8601 / RFC 3339 date or YYYY-MM-DD string."""
 
 def mosaic_data(table: Any, opts: Any = ..., /) -> Any:
     """mosaic_data(table, opts?) -> PlotSpec
@@ -3468,40 +3493,40 @@ def mosaic_plot(table: Any, opts: Any = ..., /) -> Any:
 
     Contingency-table rectangles whose area is exactly proportional to observed count; optional Pearson-residual shading."""
 
-def motif_consensus(arg1: Any, /) -> Any:
-    """motif_consensus(arg1)
+def motif_consensus(pwm: Any, /) -> Any:
+    """motif_consensus(pwm) → Str
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the IUPAC consensus of a PWM table with A, C, G, T columns (as from pwm_from_seqs), one letter per row coding the bases with a positive weight (N if none)."""
 
-def motif_count(seq: Any, iupac_pattern: Any, /) -> Any:
-    """motif_count(seq, iupac_pattern) → Int
+def motif_count(seq: Any, pattern: Any, /) -> Any:
+    """motif_count(seq, pattern) → Int
 
-    BioLang bio builtin."""
+    Returns how many times an IUPAC pattern (e.g. NCG) occurs in a DNA, RNA or string sequence, case-insensitive and counting overlapping matches."""
 
-def motif_enrichment(arg1: Any, arg2: Any, arg3: Any, /) -> Any:
-    """motif_enrichment(arg1, arg2, arg3)
+def motif_enrichment(fg_seqs: Any, bg_seqs: Any, pattern: Any, /) -> Any:
+    """motif_enrichment(fg_seqs, bg_seqs, pattern) → Record{fg_hits, fg_total, bg_hits, bg_total, odds_ratio, p_value}
 
-    Registered BioLang builtin accepting 3 argument(s)."""
+    Counts foreground and background sequences containing an IUPAC pattern and returns the counts, odds ratio and two-sided Fisher exact p-value."""
 
-def motif_find(seq: Any, iupac_pattern: Any, /) -> Any:
-    """motif_find(seq, iupac_pattern) → List[{start, end, match}]
+def motif_find(seq: Any, pattern: Any, /) -> Any:
+    """motif_find(seq, pattern) → List[Record{start, end, match}]
 
-    BioLang bio builtin."""
+    Returns every match of an IUPAC pattern in a sequence, overlapping and case-insensitive, as records with 0-based half-open start and end and the matched text."""
 
-def motif_profile(arg1: Any, arg2: Any = ..., /) -> Any:
-    """motif_profile(arg1, arg2?)
+def motif_profile(motifs: Any, pseudocount: Any = ..., /) -> Any:
+    """motif_profile(motifs, pseudocount=0) → List[Record]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the position profile of equal-length motifs: one record per position giving the A, C, G, T frequencies, with pseudocount added to each count first (1 gives Laplace smoothing)."""
 
-def motif_score(arg1: Any, /) -> Any:
-    """motif_score(arg1)
+def motif_score(motifs: Any, /) -> Any:
+    """motif_score(motifs) → Int
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the number of letters across equal-length motifs that differ from their column's most common base (0 when all motifs are identical)."""
 
-def msa(sequences: Any, opts: Any = ..., /) -> Any:
-    """msa(sequences, opts?) → Record{sequences, names, n_seqs, length}
+def msa(sequences: Any, options: Any = ..., /) -> Any:
+    """msa(sequences, options?) → Record{sequences, names, n_seqs, length}
 
-    BioLang bio builtin."""
+    Aligns two or more sequences with MAFFT or MUSCLE when installed, else by progressive alignment to a consensus, and returns the gapped sequences, names (seq1, seq2, ...), count and alignment length."""
 
 def multi_filter_by(collection: Any, field: Any, op: Any, value: Any, /, *rest: Any) -> Any:
     """multi_filter_by(collection, field, op, value, more...) → Table|List
@@ -3513,73 +3538,73 @@ def mutate(table: Any, col: Any, fn: Any, /) -> Any:
 
     Add a column, or replace one, computed from each row: mutate(table, "name", |row| ...)."""
 
-def mutational_signature(arg1: Any, /) -> Any:
-    """mutational_signature(arg1)
+def mutational_signature(counts: Any, /) -> Any:
+    """mutational_signature(counts) → Record{contributions, r_squared, total_mutations}
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Fits 96 trinucleotide SBS mutation counts to 10 built-in signatures (SBS1, 2, 3, 4, 5, 13, 17a, 17b, 18, 40) by projected gradient descent and returns contributions (signature, weight; weights sum to 1), r_squared and total_mutations."""
 
 def mutual_information(x: Any, y: Any, /) -> Any:
     """mutual_information(x, y) → Float
 
     How much knowing x tells about y, whatever the shape of the relationship."""
 
-def mvalue_to_beta(arg1: Any, /) -> Any:
-    """mvalue_to_beta(arg1)
+def mvalue_to_beta(mvalues: Any, /) -> Any:
+    """mvalue_to_beta(mvalues) → List[Float]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Converts methylation M-values to beta values, 2^M / (2^M + 1)."""
 
-def mz_match(arg1: Any, arg2: Any, arg3: Any = ..., /) -> Any:
-    """mz_match(arg1, arg2, arg3?)
+def mz_match(observed_mz: Any, database: Any, ppm_tol: Any = ..., /) -> Any:
+    """mz_match(observed_mz, database, ppm_tol=5.0) → Table
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns the rows of a database table (needs an exact_mz column) whose mass lies within ppm_tol (default 5 ppm) of observed_mz, with an added ppm_error column."""
 
 def mzml_chromatograms(path: Any, /) -> Any:
     """mzml_chromatograms(path) → Table
 
     Read the chromatograms of an mzML file (TIC, SRM transitions...), with times in seconds and intensities as lists."""
 
-def n50(arg1: Any, /) -> Any:
-    """n50(arg1)
+def n50(lengths: Any, /) -> Any:
+    """n50(lengths) → Int
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the N50 of a list of read or contig lengths: the length at which the longest sequences first cover half of the total bases (0 for an empty list)."""
 
-def ncbi_fetch(arg1: Any, arg2: Any, arg3: Any = ..., /) -> Any:
-    """ncbi_fetch(arg1, arg2, arg3?)
+def ncbi_fetch(ids: Any, db: Any, rettype: Any = ..., /) -> Any:
+    """ncbi_fetch(ids, db, rettype?) → Str
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Fetches NCBI records by ID (Str, Int or list) from a database with efetch and returns the raw text; rettype defaults to fasta for nucleotide and protein, abstract for pubmed, xml otherwise."""
 
-def ncbi_gene(query: Any, arg2: Any = ..., /) -> Any:
-    """ncbi_gene(query) → Record
+def ncbi_gene(query: Any, max: Any = ..., /) -> Any:
+    """ncbi_gene(query, max?) → Record|List[Str]
 
-    BioLang api builtin.
+    Searches NCBI Gene (a bare symbol is tried as a human symbol first); one hit gives {id, symbol, name, description, organism, chromosome, location, summary}, otherwise a list of up to `max` (default 10) Gene IDs.
 
     Example (BioLang):
 
         ncbi_gene("BRCA1")  # → gene info record"""
 
-def ncbi_pubmed(arg1: Any, arg2: Any = ..., /) -> Any:
-    """ncbi_pubmed(arg1, arg2?)
+def ncbi_pubmed(query: Any, max: Any = ..., /) -> Any:
+    """ncbi_pubmed(query, max?) → List[Str]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Searches PubMed and returns up to `max` (default 10) matching PMIDs as strings."""
 
 def ncbi_search(db: Any, query: Any, max: Any = ..., /) -> Any:
-    """ncbi_search(db, query, max?) → List[Record]
+    """ncbi_search(db, query, max?) → List[Str]
 
-    BioLang api builtin.
+    Runs an NCBI E-utilities esearch on a database (gene, nucleotide, pubmed, ...) and returns up to `max` (default 20) matching IDs as strings.
 
     Example (BioLang):
 
         ncbi_search("gene", "TP53")  # → search results"""
 
-def ncbi_sequence(arg1: Any, /) -> Any:
-    """ncbi_sequence(arg1)
+def ncbi_sequence(accession: Any, /) -> Any:
+    """ncbi_sequence(accession) → Str
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Fetches a nucleotide record by accession or ID from NCBI and returns it as FASTA text."""
 
-def ncbi_summary(arg1: Any, arg2: Any, /) -> Any:
-    """ncbi_summary(arg1, arg2)
+def ncbi_summary(ids: Any, db: Any, /) -> Any:
+    """ncbi_summary(ids, db) → List[Record]
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns NCBI esummary document summaries for one ID or a list of IDs in a database, one record per ID holding uid and every field NCBI sends."""
 
 def ncol(table: Any, /) -> Any:
     """ncol(table) → Int
@@ -3591,173 +3616,173 @@ def ncols(table: Any, /) -> Any:
 
     Alias of `ncol`. Number of columns."""
 
-def neighbor_joining(distance_matrix: Any, /) -> Any:
-    """neighbor_joining(distance_matrix) → List[{name, distance, children}]
+def neighbor_joining(distances: Any, /) -> Any:
+    """neighbor_joining(distances) → List[Record{name, distance, children}]
 
-    BioLang bio builtin."""
+    Builds a neighbor-joining tree from a distance Matrix or list of lists and returns its nodes as {name, distance, children}, children being indices into the list and the root last; leaves use the matrix row names or node_i."""
 
-def neighbors(arg1: Any, arg2: Any, /) -> Any:
-    """neighbors(arg1, arg2)
+def neighbors(graph: Any, id: Any, /) -> Any:
+    """neighbors(graph, id) → List[Str]
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns the sorted, unique ids adjacent to a node; in a directed graph only its successors."""
 
-def network_enrichment(arg1: Any, arg2: Any, arg3: Any, /) -> Any:
-    """network_enrichment(arg1, arg2, arg3)
+def network_enrichment(graph: Any, gene_set: Any, background_size: Any, /) -> Any:
+    """network_enrichment(graph, gene_set, background_size) → Table
 
-    Registered BioLang builtin accepting 3 argument(s)."""
+    Tests whether a gene set is over-represented among the nodes of a graph (edge table) with a hypergeometric test and returns one row: overlap, set_size, network_size, background, pvalue, fold_enrichment."""
 
 def next(stream: Any, /) -> Any:
     """next(stream) → Value|Nil
 
-    BioLang table builtin."""
+    Returns the next item of a stream, consuming it, or nil when the stream is exhausted."""
 
-def nexus_tree(arg1: Any, /) -> Any:
-    """nexus_tree(arg1)
+def nexus_tree(nexus_text: Any, /) -> Any:
+    """nexus_tree(nexus_text) → Str
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the first tree in Nexus or BEAST text as a plain Newick string, with Translate-table tip numbers replaced by names and [&...] annotations removed."""
 
-def nf_parse(arg1: Any, /) -> Any:
-    """nf_parse(arg1)
+def nf_parse(path: Any, /) -> Any:
+    """nf_parse(path) → Record{dsl, params, processes, includes, workflow}
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Parses a Nextflow .nf file without running it and returns its params, processes (name, inputs, outputs, script, container, cpus, memory, time), includes, workflow lines and DSL version."""
 
-def nf_to_bl(arg1: Any, /) -> Any:
-    """nf_to_bl(arg1)
+def nf_to_bl(pipeline: Any, /) -> Any:
+    """nf_to_bl(pipeline) → Str
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Generates BioLang pipeline source, one stage per process with its params as let bindings, from a record returned by nf_parse() and returns it as a string."""
 
-def nfcore_info(arg1: Any, /) -> Any:
-    """nfcore_info(arg1)
+def nfcore_info(pipeline: Any, /) -> Any:
+    """nfcore_info(pipeline) → Record{name, full_name, description, stars, url, license, topics, open_issues, created, updated}
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Fetches an nf-core pipeline's GitHub repository details: description, stars, URL, SPDX license, topics, open issue count and creation and update times."""
 
-def nfcore_list(arg1: Any = ..., arg2: Any = ..., /) -> Any:
-    """nfcore_list(arg1?, arg2?)
+def nfcore_list(sort_by: Any = ..., limit: Any = ..., /) -> Any:
+    """nfcore_list(sort_by?, limit?) → List[Record]
 
-    Registered BioLang builtin accepting 0 argument(s)."""
+    Lists the non-archived nf-core pipelines sorted by stars (default), name or release (newest first) as records {name, description, stars, topics, latest_release}; limit 0 (default) returns all."""
 
-def nfcore_params(arg1: Any, /) -> Any:
-    """nfcore_params(arg1)
+def nfcore_params(pipeline: Any, /) -> Any:
+    """nfcore_params(pipeline) → Record
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Reads an nf-core pipeline's nextflow_schema.json and returns a record mapping each parameter group to a list of {name, type, description, default}, or the raw schema if it has no definitions."""
 
-def nfcore_releases(arg1: Any, /) -> Any:
-    """nfcore_releases(arg1)
+def nfcore_releases(pipeline: Any, /) -> Any:
+    """nfcore_releases(pipeline) → List[Record]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns every GitHub release of an nf-core pipeline, newest first, as records {tag, published_at}."""
 
-def nfcore_search(arg1: Any, arg2: Any = ..., /) -> Any:
-    """nfcore_search(arg1, arg2?)
+def nfcore_search(query: Any, limit: Any = ..., /) -> Any:
+    """nfcore_search(query, limit?) → List[Record]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns nf-core pipelines whose name, description or topics contain the query (case-insensitive), most stars first, as records {name, description, stars, topics, latest_release}; limit 0 (default) returns all."""
 
-def nfr_enrichment(arg1: Any, /) -> Any:
-    """nfr_enrichment(arg1)
+def nfr_enrichment(lengths: Any, /) -> Any:
+    """nfr_enrichment(lengths) → Float
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the ratio of nucleosome-free (<150 bp) to mononucleosomal (150-299 bp) fragment lengths, 0 when there are no mononucleosomal ones."""
 
-def nls(arg1: Any, arg2: Any, arg3: Any, arg4: Any, arg5: Any = ..., /) -> Any:
-    """nls(arg1, arg2, arg3, arg4, arg5?)
+def nls(x: Any, y: Any, model: Any, start: Any, arg5: Any = ..., /) -> Any:
+    """nls(x, y, model, start, {max_iter, tol}?) → Record{params, std_errors, fitted, residuals, rss, sigma, df, n, iterations, converged}
 
-    Registered BioLang builtin accepting 4 argument(s)."""
+    Fits model(x, params) to y by nonlinear least squares from the starting values in start (a record or list), returning the fitted parameters, standard errors, fitted values, residuals and RSS."""
 
-def nnls(arg1: Any, arg2: Any, /) -> Any:
-    """nnls(arg1, arg2)
+def nnls(mixture: Any, reference: Any, /) -> Any:
+    """nnls(mixture, reference) → List[Float]
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Solves non-negative least squares of a mixture vector against the columns of a genes x cell-types reference table and returns the coefficients normalised to sum to 1."""
 
-def nnz(m: Any, /) -> Any:
-    """nnz(m) → Int (non-zero count)
+def nnz(sparse: Any, /) -> Any:
+    """nnz(sparse) → Int
 
-    BioLang sparse builtin."""
+    Returns the number of stored non-zero entries in a SparseMatrix."""
 
-def node_attr(arg1: Any, arg2: Any, /) -> Any:
-    """node_attr(arg1, arg2)
+def node_attr(graph: Any, id: Any, /) -> Any:
+    """node_attr(graph, id) → Value
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns a node's attribute record, or nil when the node is absent."""
 
-def node_count(arg1: Any, /) -> Any:
-    """node_count(arg1)
+def node_count(graph: Any, /) -> Any:
+    """node_count(graph) → Int
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the number of nodes in a graph."""
 
-def nodes(arg1: Any, /) -> Any:
-    """nodes(arg1)
+def nodes(graph: Any, /) -> Any:
+    """nodes(graph) → List[Str]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the graph's node ids, sorted."""
 
-def none(arg1: Any, arg2: Any, /) -> Any:
-    """none(arg1, arg2)
+def none(list: Any, predicate: Any, /) -> Any:
+    """none(list, predicate) → Bool
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns true if the predicate is false for every element of the list (true for an empty list)."""
 
-def norm(arg1: Any, /) -> Any:
-    """norm(arg1)
+def norm(matrix: Any, /) -> Any:
+    """norm(matrix) → Float
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the Frobenius norm of a Matrix (square root of the sum of squared elements)."""
 
-def normal_qq_data(list: Any, arg2: Any = ..., /) -> Any:
-    """normal_qq_data(list) -> R-compatible normal Q-Q geometry Record
+def normal_qq_data(values: Any, opts: Any = ..., /) -> Any:
+    """normal_qq_data(values, opts?) → Record{schema, kind, plotting_position, n, line_intercept, line_slope, data}
 
-    BioLang plot builtin."""
+    Computes normal Q-Q geometry for a List of numbers: a data Table of probability (R ppoints), theoretical quantile and sorted sample, plus the quartile reference line intercept and slope."""
 
 def normal_qq_plot(values: Any, opts: Any = ..., /) -> Any:
     """normal_qq_plot(values, opts?) → Str (SVG)
 
     Normal-distribution Q-Q diagnostic, distinct from the genomic qq_plot()."""
 
-def normalize(list: Any, method: Any, /) -> Any:
-    """normalize(list, method) → List
+def normalize(values: Any, method: Any, /) -> Any:
+    """normalize(values, method) → List[Float]
 
-    BioLang stats builtin.
+    Rescales a numeric list by method: zscore (mean 0, sample SD 1), minmax (0 to 1) or quantile (rank / (n - 1)).
 
     Example (BioLang):
 
         normalize([1.0, 2.0, 3.0], "zscore")  # → [-1.0, 0.0, 1.0]"""
 
-def normalize_chrom(arg1: Any, /) -> Any:
-    """normalize_chrom(arg1)
+def normalize_chrom(name: Any, /) -> Any:
+    """normalize_chrom(name) → Str|Interval
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns a chromosome name in UCSC style: any chr/Chr/CHR prefix becomes lowercase chr and MT becomes M ("1" gives chr1, "MT" gives chrM); an Interval gets its chrom normalized."""
 
 def normalize_counts(counts: Any, method: Any, options: Any = ..., /) -> Any:
     """normalize_counts(counts, method, options?) → List
 
     Normalise a count matrix. method is tpm, rpkm, cpm, quantile, total, zscore or log1p; tpm and rpkm need {lengths: [...]}."""
 
-def normalize_samples(arg1: Any, arg2: Any = ..., /) -> Any:
-    """normalize_samples(arg1, arg2?)
+def normalize_samples(features: Any, method: Any = ..., /) -> Any:
+    """normalize_samples(features, method="median") → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Normalises each numeric sample column of a feature table (mz and rt excluded) by method: "median" or "sum" divide by the column's median or total of positive values, "quantile" applies quantile normalisation."""
 
-def normalize_sparse(m: Any, method: Any, /) -> Any:
-    """normalize_sparse(m, method) → SparseMatrix ('log1p_cpm'|'scale')
+def normalize_sparse(sparse: Any, method: Any, /) -> Any:
+    """normalize_sparse(sparse, method) → SparseMatrix
 
-    BioLang sparse builtin."""
+    Normalises a SparseMatrix: method 'log1p_cpm' gives ln(1 + value / column total x 1e6), method 'scale' z-scores each row; only stored non-zero values change."""
 
 def normalize_total(matrix: Any, target: Any = ..., /) -> Any:
-    """normalize_total(matrix, target?) → matrix (row library-size normalization)
+    """normalize_total(matrix, target?) → List|SparseMatrix
 
-    BioLang singlecell builtin.
+    Scales each cell (row) so its counts sum to target (default 10000), leaving all-zero rows unchanged; a SparseMatrix stays sparse, dense input comes back as a list of rows.
 
     Example (BioLang):
 
         normalize_total(cells.matrix, 10000.0) |> log1p_transform()"""
 
-def normalize_variant(arg1: Any, /) -> Any:
-    """normalize_variant(arg1)
+def normalize_variant(variants: Any, /) -> Any:
+    """normalize_variant(variants) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the variant table with shared trailing and then leading bases trimmed from ref and alt (keeping at least one base) and pos advanced by the leading bases removed; no reference-based left shift is done."""
 
-def notify(arg1: Any, /) -> Any:
-    """notify(arg1)
+def notify(message: Any, /) -> Any:
+    """notify(message) → Nil
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Sends a message through the provider named in BIOLANG_NOTIFY (slack, teams, telegram, discord or email) and returns nil; with BIOLANG_NOTIFY unset it prints [notify] and the message to stderr."""
 
 def now() -> Any:
-    """now() → Str (ISO 8601 UTC)
+    """now() → Str
 
-    BioLang datetime builtin.
+    Returns the current date and time in UTC as an RFC 3339 string with fractional seconds.
 
     Example (BioLang):
 
@@ -3768,104 +3793,104 @@ def nrow(table: Any, /) -> Any:
 
     Number of rows."""
 
-def nucleosome_fractions(arg1: Any, /) -> Any:
-    """nucleosome_fractions(arg1)
+def nucleosome_fractions(lengths: Any, /) -> Any:
+    """nucleosome_fractions(lengths) → Record{sub_nfr, nfr, mono, di, tri, higher}
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the fraction of fragment lengths in each class: sub_nfr (<100 bp), nfr (100-149), mono (150-299), di (300-499), tri (500-749) and higher (750 and up)."""
 
-def nucleotide_diversity(arg1: Any, /) -> Any:
-    """nucleotide_diversity(arg1)
+def nucleotide_diversity(seqs: Any, /) -> Any:
+    """nucleotide_diversity(seqs) → Float
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns nucleotide diversity (pi) of aligned sequences: the mean pairwise number of differences per site, with gap positions not counted as differences."""
 
-def nw_parse(arg1: Any, /) -> Any:
-    """nw_parse(arg1)
+def nw_parse(newick: Any, /) -> Any:
+    """nw_parse(newick) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Parses a Newick string into a node table with columns node (0 = root, preorder), parent (-1 for the root), label and branch_length; this table is the tree input of the other tree_ functions."""
 
-def nw_to_distance_matrix(arg1: Any, /) -> Any:
-    """nw_to_distance_matrix(arg1)
+def nw_to_distance_matrix(tree: Any, /) -> Any:
+    """nw_to_distance_matrix(tree) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the tip-to-tip patristic distance matrix of a tree table from nw_parse, one column per labelled tip in the same order as the rows."""
 
 def odds_ratio(a: Any, b: Any, c: Any, d: Any, conf_level: Any = ..., /) -> Any:
     """odds_ratio(a, b, c, d, conf_level?) → Record
 
     Odds ratio of a 2x2 table with a Wald interval and a Wald test p-value on the log odds ratio; fisher_exact gives Fisher's exact test. a and b are exposed with and without the outcome; c and d the unexposed."""
 
-def ode_solve(arg1: Any, arg2: Any, arg3: Any, /) -> Any:
-    """ode_solve(arg1, arg2, arg3)
+def ode_solve(f: Any, y0: Any, t_span: Any, /) -> Any:
+    """ode_solve(f, y0, t_span) → Record{t, y}
 
-    Registered BioLang builtin accepting 3 argument(s)."""
+    Integrates dy/dt = f(t, y) with fixed-step RK4 from y0 over t_span [start, end] or [start, end, dt] (default 100 steps), returning times t and values y (one list per variable when y0 has several)."""
 
-def on_target(arg1: Any, arg2: Any, /) -> Any:
-    """on_target(arg1, arg2)
+def on_target(bam_path: Any, bed_path: Any, /) -> Any:
+    """on_target(bam_path, bed_path) → Record{total_reads, on_target, off_target, on_target_rate}
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns how many primary mapped reads in a BAM overlap any region of a BED file (0-based half-open), and the on-target fraction."""
 
 def once(fn: Any, /) -> Any:
-    """once(fn) → fn (execute only first call)
+    """once(fn) → Function
 
-    BioLang hof builtin."""
+    Returns the function unchanged; it does not yet limit the function to a single call, directly or as the @once decorator."""
 
-def oncoprint(arg1: Any, arg2: Any = ..., /) -> Any:
-    """oncoprint(arg1, arg2?)
+def oncoprint(table: Any, arg2: Any = ..., /) -> Any:
+    """oncoprint(table, {sample, gene, width, height, format}?) → Str (SVG) | Nil
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Draws a gene-by-sample mutation grid from a Table with sample, gene and optional type columns (missense, nonsense, frameshift, splice), in first-seen order. Returns SVG text."""
 
-def ones(arg1: Any, arg2: Any, /) -> Any:
-    """ones(arg1, arg2)
+def ones(nrow: Any, ncol: Any, /) -> Any:
+    """ones(nrow, ncol) → Matrix
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns an nrow x ncol Matrix filled with 1.0."""
 
-def ora(arg1: Any, arg2: Any, arg3: Any, /) -> Any:
-    """ora(arg1, arg2, arg3)
+def ora(genes: Any, sets: Any, bg: Any, /) -> Any:
+    """ora(genes, sets, bg) → Table
 
-    Registered BioLang builtin accepting 3 argument(s)."""
+    Same as enrich: hypergeometric over-representation of the genes in each gene set against a background of bg genes, returning term, overlap, p_value, fdr (BH) and genes sorted by p_value."""
 
-def ot_associations(arg1: Any, arg2: Any = ..., /) -> Any:
-    """ot_associations(arg1, arg2?)
+def ot_associations(ensembl_id: Any, max: Any = ..., /) -> Any:
+    """ot_associations(ensembl_id, max?) → List[Record]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns up to `max` (default 20) Open Targets disease associations for a target (Ensembl gene ID), highest score first, as records {disease_id, disease_name, score, datatypes_score}."""
 
-def ot_drugs(arg1: Any, /) -> Any:
-    """ot_drugs(arg1)
+def ot_drugs(ensembl_id: Any, /) -> Any:
+    """ot_drugs(ensembl_id) → List[Record]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns known drugs for an Open Targets target (Ensembl gene ID) as records {id, name, molecule_type, max_phase, max_stage, indication}; max_phase is 0-4 with approval counted as 4."""
 
-def ot_safety(arg1: Any, /) -> Any:
-    """ot_safety(arg1)
+def ot_safety(ensembl_id: Any, /) -> Any:
+    """ot_safety(ensembl_id) → List[Record]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the Open Targets safety liabilities of a target (Ensembl gene ID) as records {event, effects, sources}."""
 
-def ot_target(arg1: Any, /) -> Any:
-    """ot_target(arg1)
+def ot_target(ensembl_id: Any, /) -> Any:
+    """ot_target(ensembl_id) → Record{id, approved_symbol, approved_name, biotype, chromosome, description}
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Fetches an Open Targets target by Ensembl gene ID (e.g. ENSG00000141510) and returns its approved symbol and name, biotype, chromosome and description."""
 
 def outer_join(left: Any, right: Any, key: Any, /) -> Any:
     """outer_join(left, right, key) → Table
 
     Every row of both tables, matched on the key where possible."""
 
-def p_adjust(pvals: Any, method: Any, /) -> Any:
-    """p_adjust(pvals, method) → List; method is bh, by, bonferroni, holm, hochberg or hommel
+def p_adjust(p_values: Any, method: Any, /) -> Any:
+    """p_adjust(p_values, method) → List[Float]
 
-    BioLang stats builtin.
+    Adjusts a list of p-values for multiple testing with method bh (or fdr), by, bonferroni, holm, hochberg or hommel, keeping the original order.
 
     Example (BioLang):
 
         p_adjust([0.01, 0.04, 0.5], "bh")  # → adjusted p-values"""
 
-def pad_left(str: Any, width: Any, char: Any, /) -> Any:
-    """pad_left(str, width, char) → Str
+def pad_left(str: Any, width: Any, pad_char: Any, /) -> Any:
+    """pad_left(str, width, pad_char) → Str
 
-    BioLang string builtin."""
+    Returns the string padded on the left with the first character of pad_char up to width characters; a string already that long is returned unchanged."""
 
-def pad_right(str: Any, width: Any, char: Any, /) -> Any:
-    """pad_right(str, width, char) → Str
+def pad_right(str: Any, width: Any, pad_char: Any, /) -> Any:
+    """pad_right(str, width, pad_char) → Str
 
-    BioLang string builtin."""
+    Returns the string padded on the right with the first character of pad_char up to width characters; a string already that long is returned unchanged."""
 
 def pairwise_ttest(groups: Any, options: Any = ..., /) -> Any:
     """pairwise_ttest(groups, options?) → Record{adjustment,comparisons}
@@ -3876,98 +3901,98 @@ def pairwise_ttest(groups: Any, options: Any = ..., /) -> Any:
 
         pairwise_ttest(groups, {variance: "welch", adjust: "holm"})"""
 
-def paper_score(arg1: Any, arg2: Any = ..., /) -> Any:
-    """paper_score(arg1, arg2?)
+def paper_score(query: Any, db: Any = ..., /) -> Any:
+    """paper_score(query, db?) → Record{pmid, title, journal, pub_date, doi, authors, pub_types, quality_indicators}
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Takes a PMID (Int or digit string) or a search query (top hit used; db defaults to pubmed) and returns the paper's metadata plus quality_indicators, the study-design keywords found in its title and publication types."""
 
-def par_filter(list: Any, fn: Any, /) -> Any:
-    """par_filter(list, fn) → List (parallel filter)
+def par_filter(list: Any, predicate: Any, /) -> Any:
+    """par_filter(list, predicate) → List
 
-    BioLang hof builtin."""
+    Returns the elements of a list for which the predicate is true, evaluating it in parallel threads over chunks of the list; order is preserved."""
 
 def par_map(list: Any, fn: Any, /) -> Any:
-    """par_map(list, fn) → List (parallel map)
+    """par_map(list, fn) → List
 
-    BioLang hof builtin."""
+    Returns the results of applying the function to each element, evaluated in parallel threads over chunks of the list; order is preserved."""
 
-def parse_attr(arg1: Any, arg2: Any = ..., /) -> Any:
-    """parse_attr(arg1, arg2?)
+def parse_attr(attributes: Any, key: Any = ..., /) -> Any:
+    """parse_attr(attributes, key?) → Record|Value
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Parses a GFF3 (key=value;...) or GTF (key "value";) attribute string, or the attributes field of a record, into a record; comma lists become lists. With key, returns just that value or nil."""
 
-def parse_featurecounts(arg1: Any, /) -> Any:
-    """parse_featurecounts(arg1)
+def parse_featurecounts(text: Any, /) -> Any:
+    """parse_featurecounts(text) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Parses featureCounts output text (not a path) into a table with gene_id and one integer count column per sample, dropping the Chr, Start, End, Strand and Length columns."""
 
-def parse_gtf(arg1: Any, /) -> Any:
-    """parse_gtf(arg1)
+def parse_gtf(text: Any, /) -> Any:
+    """parse_gtf(text) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Parses GTF or GFF3 text (auto-detected; text, not a path) into a table with columns chrom, source, feature, start, end, strand, gene_id, transcript_id, gene_name, gene_type, keeping the file's 1-based coordinates."""
 
-def parse_info(arg1: Any, arg2: Any = ..., /) -> Any:
-    """parse_info(arg1, arg2?)
+def parse_info(info: Any, key: Any = ..., /) -> Any:
+    """parse_info(info, key?) → Record|Value
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Parses a VCF INFO string such as "DP=100;AF=0.5;DB", or a record's info field, into a record with numbers converted, comma lists as lists and flags as true; with key, returns just that value or nil."""
 
-def parse_json(arg1: Any, /) -> Any:
-    """parse_json(arg1)
+def parse_json(text: Any, /) -> Any:
+    """parse_json(text) → Value
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the value a JSON string encodes: objects become records, arrays lists, null nil, and numbers Int or Float. Errors on invalid JSON."""
 
-def parse_qual(arg1: Any, /) -> Any:
-    """parse_qual(arg1)
+def parse_qual(quality: Any, /) -> Any:
+    """parse_qual(quality) → List[Int]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the Phred+33 scores of a FASTQ quality string, or of a record's quality field, as a list of integers."""
 
-def parse_salmon(arg1: Any, /) -> Any:
-    """parse_salmon(arg1)
+def parse_salmon(text: Any, /) -> Any:
+    """parse_salmon(text) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Parses Salmon quant.sf text (not a path) into a table with columns name, length, eff_length, tpm, num_reads."""
 
-def parse_sumstats(arg1: Any, /) -> Any:
-    """parse_sumstats(arg1)
+def parse_sumstats(text: Any, /) -> Any:
+    """parse_sumstats(text) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Parses GWAS summary statistics text (tab, comma or space separated) into standard columns chrom, pos, snp, pval, beta, se, a1, a2, maf, keeping those whose header aliases (CHR, BP, P, ...) are present; NA becomes nil."""
 
-def parse_vcf_info(arg1: Any, /) -> Any:
-    """parse_vcf_info(arg1)
+def parse_vcf_info(info: Any, /) -> Any:
+    """parse_vcf_info(info) → Record
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns a VCF INFO string such as DP=10;AF=0.5,0.2;DB as a record: numbers become Int or Float, comma-separated values lists, and flags true; "." gives an empty record."""
 
-def parse_vdj(arg1: Any, /) -> Any:
-    """parse_vdj(arg1)
+def parse_vdj(text: Any, /) -> Any:
+    """parse_vdj(text) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Parses 10x VDJ contig annotation text (CSV or TSV) into a table of the known columns present (barcode, raw_clonotype_id, chain, v_gene, d_gene, j_gene, cdr3, cdr3_nt, reads, umis); None and NA become nil."""
 
-def partition(arg1: Any, arg2: Any, /) -> Any:
-    """partition(arg1, arg2)
+def partition(list: Any, predicate: Any, /) -> Any:
+    """partition(list, predicate) → List[List]
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns a two-element list: the elements for which the predicate is true, then the rest, each in original order."""
 
-def paste(list1: Any, list2: Any, sep: Any = ..., /) -> Any:
-    """paste(list1, list2, sep?) → List[Str]
+def paste(left: Any, right: Any, sep: Any = ..., /) -> Any:
+    """paste(left, right, sep?) → List[Str]
 
-    BioLang text builtin."""
+    Joins two lists element by element with a separator (tab by default) and returns the joined strings; the shorter list is padded with empty strings."""
 
-def path_join(base: Any, child: Any, /, *rest: Any) -> Any:
-    """path_join(base, child) → Str
+def path_join(base: Any, part: Any, /, *rest: Any) -> Any:
+    """path_join(base, part, more...) → Str (path)
 
-    BioLang fs builtin."""
+    Joins two or more path segments with the platform separator and returns the path; an absolute later segment replaces what came before."""
 
-def pathway_enrichment(arg1: Any, arg2: Any, /) -> Any:
-    """pathway_enrichment(arg1, arg2)
+def pathway_enrichment(metabolites: Any, pathway_db: Any, /) -> Any:
+    """pathway_enrichment(metabolites, pathway_db) → Table
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Tests each pathway in a table with pathway and metabolite columns for over-representation of the given metabolite names (one-sided Fisher test) and returns pathway, n_pathway, n_hits, p_value sorted by p_value."""
 
-def patristic_distance(arg1: Any, arg2: Any, arg3: Any, /) -> Any:
-    """patristic_distance(arg1, arg2, arg3)
+def patristic_distance(tree: Any, label_a: Any, label_b: Any, /) -> Any:
+    """patristic_distance(tree, label_a, label_b) → Float
 
-    Registered BioLang builtin accepting 3 argument(s)."""
+    Returns the sum of branch lengths on the path between two labelled nodes of a tree table from nw_parse."""
 
 def pbeta(x: Any, a: Any, b: Any, /) -> Any:
-    """pbeta(x, a, b)
+    """pbeta(x, a, b) → Float
 
     pbeta(x, a, b): beta cumulative probability."""
 
@@ -3976,102 +4001,102 @@ def pbinom(k: Any, n: Any, prob: Any, /) -> Any:
 
     Probability of at most k successes in n trials."""
 
-def pca(data: Any, arg2: Any = ..., /) -> Any:
-    """pca(data, [n]) → Record{explained_variance,...}
+def pca(data: Any, n_components: Any = ..., /) -> Any:
+    """pca(data, n_components?) → Record{scores, loadings, explained_variance, explained_variance_ratio, mean}
 
-    BioLang data builtin.
+    Runs principal component analysis on a table or list of rows (samples by features), centred but not scaled, returning scores, loadings, explained variance and its share of the total; up to 50 components by default.
 
     Example (BioLang):
 
         pca(matrix([[1,2],[3,4],[5,6]]), 2)  # → PCA result"""
 
-def pca_plot(points: Any, opts: Any = ..., /) -> Any:
-    """pca_plot(points, opts?) → SVG/PlotSpec
+def pca_plot(data: Any, arg2: Any = ..., /) -> Any:
+    """pca_plot(data, {color, group_col, labels, precomputed, pc1_col, pc2_col, title, format}?) → Str (SVG) | Record | Nil
 
-    BioLang plot builtin."""
+    Runs PCA on the numeric columns of a Table or a Matrix and draws PC1 vs PC2 with percent variance on the axes, coloured by `color`; `precomputed: true` plots existing PC1/PC2 columns. Returns SVG text; format "spec" returns a Record."""
 
 def pchisq(x: Any, df: Any, /) -> Any:
-    """pchisq(x, df)
+    """pchisq(x, df) → Float
 
     pchisq(x, df): probability that a chi-square variable is at most x. 1 - pchisq(x, df) is a test's p-value."""
 
-def pcr_efficiency(arg1: Any, arg2: Any, /) -> Any:
-    """pcr_efficiency(arg1, arg2)
+def pcr_efficiency(cts: Any, log10_dilutions: Any, /) -> Any:
+    """pcr_efficiency(cts, log10_dilutions) → Table
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Fits Ct against log10 dilution and returns one row with efficiency (10^(-1/slope) - 1, as a fraction clamped to 0-1.5) and slope."""
 
-def pdb_chains(arg1: Any, /) -> Any:
-    """pdb_chains(arg1)
+def pdb_chains(pdb_id: Any, /) -> Any:
+    """pdb_chains(pdb_id) → List[Record]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns one record per polymer entity of a PDB entry, {entity_id, description, entity_type, polymer_type, chains, sequence}, where chains lists the author chain IDs that are copies of it."""
 
-def pdb_entity(arg1: Any, arg2: Any, /) -> Any:
-    """pdb_entity(arg1, arg2)
+def pdb_entity(pdb_id: Any, entity_id: Any, /) -> Any:
+    """pdb_entity(pdb_id, entity_id) → Record{entity_id, description, entity_type, polymer_type, chains, sequence}
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Fetches one polymer entity of a PDB entry by number and returns its description, entity and polymer type, author chain IDs and one-letter sequence."""
 
-def pdb_entry(id: Any, /) -> Any:
-    """pdb_entry(id) → Record
+def pdb_entry(pdb_id: Any, /) -> Any:
+    """pdb_entry(pdb_id) → Record{id, title, method, resolution, release_date, organism}
 
-    BioLang api builtin.
+    Fetches an RCSB PDB entry (e.g. 4HHB) and returns its title, experimental method, resolution in angstroms (nil if none), release date and source organism.
 
     Example (BioLang):
 
         pdb_entry("6LU7")  # → structure info"""
 
-def pdb_parse(arg1: Any, /) -> Any:
-    """pdb_parse(arg1)
+def pdb_parse(pdb_text: Any, /) -> Any:
+    """pdb_parse(pdb_text) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Parses ATOM and HETATM lines of PDB text (not a path; first model, altloc A only) into a table with record, serial, atom, resname, chain, resseq, x, y, z, bfactor, element."""
 
-def pdb_search(arg1: Any, /) -> Any:
-    """pdb_search(arg1)
+def pdb_search(query: Any, /) -> Any:
+    """pdb_search(query) → List[Str]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Runs an RCSB full-text search over experimental structures and returns up to 25 matching PDB IDs; an empty list when nothing matches."""
 
-def pdb_sequence(arg1: Any, arg2: Any, /) -> Any:
-    """pdb_sequence(arg1, arg2)
+def pdb_sequence(pdb_id: Any, entity_id: Any, /) -> Any:
+    """pdb_sequence(pdb_id, entity_id) → Protein|DNA|RNA|Str
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns the sequence of a PDB polymer entity typed by its polymer: Protein, DNA or RNA, or a Str for a DNA/RNA hybrid; errors if the entity has no sequence."""
 
-def peak_annotation(arg1: Any, arg2: Any, /) -> Any:
-    """peak_annotation(arg1, arg2)
+def peak_annotation(peaks: Any, genes: Any, /) -> Any:
+    """peak_annotation(peaks, genes) → Table
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Adds nearest_gene and dist_to_tss columns to each peak, measured from the peak midpoint to the nearest tss in a genes table with chrom, tss and gene_name; '.' and -1 when no gene shares the chromosome."""
 
-def peak_matrix(arg1: Any, arg2: Any, arg3: Any = ..., /) -> Any:
-    """peak_matrix(arg1, arg2, arg3?)
+def peak_matrix(fragments: Any, peaks: Any, barcodes: Any = ..., /) -> Any:
+    """peak_matrix(fragments, peaks, barcodes?) → Record{matrix, genes, barcodes, n_cells, n_genes, obs, var, layers, is_sparse, n_fragments, n_fragments_in_features}
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Counts fragments (fragments.tsv[.gz] path or chrom/start/end/barcode table) overlapping each peak into a dense cells x peaks matrix returned as a read_10x-style record; barcodes fixes the cell order."""
 
-def peak_matrix_sparse(arg1: Any, arg2: Any, arg3: Any = ..., /) -> Any:
-    """peak_matrix_sparse(arg1, arg2, arg3?)
+def peak_matrix_sparse(fragments: Any, peaks: Any, barcodes: Any = ..., /) -> Any:
+    """peak_matrix_sparse(fragments, peaks, barcodes?) → Record{matrix, genes, barcodes, n_cells, n_genes, obs, var, layers, is_sparse, n_fragments, n_fragments_in_features}
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Counts fragments (fragments.tsv[.gz] path or chrom/start/end/barcode table) overlapping each peak into a sparse CSR cells x peaks matrix returned as a read_10x-style record; for genome-scale peak sets."""
 
-def pearson_correlation(arg1: Any, arg2: Any, /) -> Any:
-    """pearson_correlation(arg1, arg2)
+def pearson_correlation(x: Any, y: Any, /) -> Any:
+    """pearson_correlation(x, y) → Float
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns the Pearson correlation coefficient of two equal-length numeric lists (NaN when either does not vary, 0 for empty lists)."""
 
-def peptide_mass(arg1: Any, /) -> Any:
-    """peptide_mass(arg1)
+def peptide_mass(peptide: Any, /) -> Any:
+    """peptide_mass(peptide) → Int
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the total integer residue mass of a peptide given as a letter string or a list of masses."""
 
-def permutation_test(a: Any, b: Any, statistic: Any, n: Any = ..., /) -> Any:
-    """permutation_test(a, b, statistic, n?) → Record; statistic is one of mean_diff, median_diff, ks, t
+def permutation_test(a: Any, b: Any, statistic: Any, n_permutations: Any = ..., /) -> Any:
+    """permutation_test(a, b, statistic, n_permutations=10000) → Record{observed_statistic, p_value, n_permutations}
 
-    BioLang stats builtin.
+    Runs a two-sided two-group permutation test with statistic mean_diff, median_diff, ks or t, returning the observed statistic and the fraction of random relabelings at least as extreme.
 
     Example (BioLang):
 
         permutation_test(a, b, "mean_diff", 10000)  # → Record{p_value,observed}"""
 
-def permutations(arg1: Any, /) -> Any:
-    """permutations(arg1)
+def permutations(items: Any, /) -> Any:
+    """permutations(items) → List
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns every ordering of a list as a list of lists (n! results); lists of more than 10 items are refused."""
 
 def pexp(x: Any, rate: Any = ..., /) -> Any:
     """pexp(x, rate = 1) → Float
@@ -4079,44 +4104,44 @@ def pexp(x: Any, rate: Any = ..., /) -> Any:
     Probability that an exponential variable is at most x."""
 
 def pf(x: Any, df1: Any, df2: Any, /) -> Any:
-    """pf(x, df1, df2)
+    """pf(x, df1, df2) → Float
 
     pf(x, df1, df2): probability that an F variable is at most x."""
 
 def pgamma(x: Any, shape: Any, rate: Any = ..., /) -> Any:
-    """pgamma(x, shape, rate = 1)
+    """pgamma(x, shape, rate = 1) → Float
 
     pgamma(x, shape, rate = 1): gamma cumulative probability."""
 
 def pgeom(k: Any, prob: Any, /) -> Any:
-    """pgeom(k, prob)
+    """pgeom(k, prob) → Float
 
     pgeom(k, prob): probability of at most k failures before the first success."""
 
-def phylo_tree(arg1: Any, arg2: Any = ..., /) -> Any:
-    """phylo_tree(arg1, arg2?)
+def phylo_tree(tree: Any, arg2: Any = ..., /) -> Any:
+    """phylo_tree(tree, {title, layout, branch_length, tip_order, x_max, line_color, tip_color, clade_highlights, width, height, format}?) → Str (SVG) | Nil
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Draws a phylogenetic tree from a Newick Str, a List of Newick strings (side-by-side facets) or the node list neighbor_joining() returns. Returns SVG text."""
 
 def phyper(x: Any, m: Any, n: Any, k: Any, /) -> Any:
-    """phyper(x, m, n, k)
+    """phyper(x, m, n, k) → Float
 
     phyper(x, m, n, k): probability of at most x marked items in k draws."""
 
 def pi() -> Any:
-    """pi() → 3.14159...
+    """pi() → Float
 
-    BioLang math builtin."""
+    Returns the constant pi (3.14159265...)."""
 
 def pipe_fuse(list: Any, arg2: Any, /, *rest: Any) -> Any:
-    """pipe_fuse(list, ops...) → List (explicit fused pipeline)
+    """pipe_fuse(list, ops...) → List
 
-    BioLang hof builtin."""
+    Returns the list unchanged; the ops are not applied (fusion of map/filter steps happens only in |> chains)."""
 
 def pipeline_steps(pipeline: Any, /) -> Any:
     """pipeline_steps(pipeline) → Table{step, name, plugin, params, depends_on}
 
-    BioLang bio builtin."""
+    Returns a pipeline record's steps list as a table with columns step (0-based), name, plugin, params and depends_on, the last two as text; no steps gives an empty table."""
 
 def pivot_longer(table: Any, cols: Any, names_to: Any, values_to: Any, /) -> Any:
     """pivot_longer(table, cols, names_to, values_to) → Table
@@ -4128,13 +4153,13 @@ def pivot_wider(table: Any, names_from: Any, values_from: Any, /) -> Any:
 
     Long to wide: each value of one column becomes a column, filled from another."""
 
-def plan_backend(arg1: Any, arg2: Any = ..., /) -> Any:
-    """plan_backend(arg1, arg2?)
+def plan_backend(capability: Any, arg2: Any = ..., /) -> Any:
+    """plan_backend(capability, {strict, n_cells}?) → Record{capability, backend, ok, reason, warnings}
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Chooses a backend (native, tool, python or container) for a named capability such as cluster_leiden, prints a one-line note, appends it to .biolang/provenance.json, and returns the decision."""
 
 def plnorm(x: Any, meanlog: Any = ..., sdlog: Any = ..., /) -> Any:
-    """plnorm(x, meanlog = 0, sdlog = 1)
+    """plnorm(x, meanlog = 0, sdlog = 1) → Float
 
     plnorm(x, meanlog = 0, sdlog = 1): log-normal cumulative probability."""
 
@@ -4143,18 +4168,18 @@ def plot(table: Any, opts: Any = ..., /) -> Any:
 
     Draw a table as a chart and return it as SVG text. Options: type ("line", "scatter"...), x and y columns, title, width, height."""
 
-def plot_grid(plots: Any, opts: Any = ..., /) -> Any:
-    """plot_grid(plots, opts?) -> SVG/PlotSpec; equal-cell multi-panel figure with tags, shared labels and legend
+def plot_grid(plots: Any, arg2: Any = ..., /) -> Any:
+    """plot_grid(plots, {columns, gap, panel_width, panel_height, panel_labels, shared_xlabel, shared_ylabel, legend, title, format}?) → Str (SVG) | Record
 
-    BioLang plot builtin."""
+    Arranges a List of plots (SVG strings or plot spec Records) into an equal-cell multi-panel figure with panel tags and shared axis labels. Returns SVG text; format "spec" returns a Record."""
 
-def plot_spec(table: Any, opts: Any = ..., /) -> Any:
-    """plot_spec(table, opts?) -> renderer-neutral biolang.plot.spec/v1 Record
+def plot_spec(table: Any, arg2: Any = ..., /) -> Any:
+    """plot_spec(table, {type, x, y, title, subtitle, caption, width, height, theme}?) → Record
 
-    BioLang plot builtin."""
+    Builds a renderer-neutral biolang.plot.spec/v1 Record (kind, data, domains, labels, provenance) for a scatter or line chart of a Table without drawing it; pass it to render_plot or save_svg."""
 
 def pnbinom(k: Any, size: Any, prob: Any, /) -> Any:
-    """pnbinom(k, size, prob)
+    """pnbinom(k, size, prob) → Float
 
     pnbinom(k, size, prob): probability of at most k failures before size successes."""
 
@@ -4168,10 +4193,10 @@ def pop(list: Any, /) -> Any:
 
     A copy of a list without its last element. The list itself is unchanged; use last(xs) to read the element."""
 
-def pow(base: Any, exp: Any, /) -> Any:
-    """pow(base, exp) → Float
+def pow(base: Any, exponent: Any, /) -> Any:
+    """pow(base, exponent) → Float
 
-    BioLang math builtin."""
+    Returns base raised to the power exponent, as a Float."""
 
 def power_analysis(effect_size: Any, alpha: Any, power: Any = ..., n: Any = ..., /) -> Any:
     """power_analysis(effect_size, alpha, power?, n?) → Record
@@ -4243,85 +4268,85 @@ def prevalence(cases: Any, total: Any, multiplier: Any = ..., conf_level: Any = 
 
     Proportion with the condition and its Wilson interval. multiplier scales it, 100 for a percentage."""
 
-def primer_design(arg1: Any, arg2: Any, arg3: Any, arg4: Any = ..., /) -> Any:
-    """primer_design(arg1, arg2, arg3, arg4?)
+def primer_design(seq: Any, target_start: Any, target_end: Any, arg4: Any = ..., /) -> Any:
+    """primer_design(seq, target_start, target_end, {min_length, max_length, min_tm, max_tm, min_gc, max_gc}?) → List[Record]
 
-    Registered BioLang builtin accepting 3 argument(s)."""
+    Picks PCR primers within 200 bases either side of a 0-based target region and returns the top 3 pairs as {forward, reverse, product_size, fwd_tm, rev_tm, fwd_gc, rev_gc}; defaults 18-25 nt, Tm 55-65 C, GC 0.4-0.6."""
 
 def print(*rest: Any) -> Any:
-    """print(values...)
+    """print(values...) → Nil
 
-    BioLang core builtin."""
+    Writes the values separated by spaces to standard output without a trailing newline and returns nil."""
 
 def println(*rest: Any) -> Any:
-    """println(values...)
+    """println(values...) → Nil
 
     Print values separated by spaces, then a newline."""
 
-def profile_most_probable(arg1: Any, arg2: Any, arg3: Any, /) -> Any:
-    """profile_most_probable(arg1, arg2, arg3)
+def profile_most_probable(text: Any, k: Any, profile: Any, /) -> Any:
+    """profile_most_probable(text, k, profile) → Str
 
-    Registered BioLang builtin accepting 3 argument(s)."""
+    Returns the k-mer of text most likely under a motif profile (list of A/C/G/T records, as from motif_profile), the leftmost on ties."""
 
-def profile_probability(arg1: Any, arg2: Any, /) -> Any:
-    """profile_probability(arg1, arg2)
+def profile_probability(kmer: Any, profile: Any, /) -> Any:
+    """profile_probability(kmer, profile) → Float
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns the probability a motif profile (list of per-position A/C/G/T records) generates kmer: the product of each position's base frequency."""
 
-def promoters(arg1: Any, arg2: Any = ..., arg3: Any = ..., /) -> Any:
-    """promoters(arg1, arg2?, arg3?)
+def promoters(annotation: Any, upstream: Any = ..., downstream: Any = ..., /) -> Any:
+    """promoters(annotation, upstream=2000, downstream=200) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns a promoter window around the strand-aware TSS of each gene row (or each transcript row when there are no gene rows), with columns gene_id, gene_name, chrom, start, end, strand, tss; start is clamped to 1."""
 
-def prop_test(property_fn: Any, generator_fn: Any, iters: Any, /) -> Any:
-    """prop_test(property_fn, generator_fn, iters) → Record
+def prop_test(property_fn: Any, generator_fn: Any, iterations: Any, /) -> Any:
+    """prop_test(property_fn, generator_fn, iterations) → Record
 
-    BioLang hof builtin."""
+    Returns {passed: true, iterations} if property_fn holds for generator_fn(i) with i from 0 to iterations-1, else {passed: false, iteration, failing_input} for the first failure."""
 
-def protein(arg1: Any, /) -> Any:
-    """protein(arg1)
+def protein(text: Any, /) -> Any:
+    """protein(text) → Protein
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns a protein sequence from a string, upper-cased; the letters are not checked."""
 
-def protein_ttest(arg1: Any, arg2: Any, arg3: Any, arg4: Any = ..., /) -> Any:
-    """protein_ttest(arg1, arg2, arg3, arg4?)
+def protein_ttest(matrix: Any, group_a: Any, group_b: Any, logged: Any = ..., /) -> Any:
+    """protein_ttest(matrix, group_a, group_b, logged=false) → Table
 
-    Registered BioLang builtin accepting 3 argument(s)."""
+    Runs a Welch t-test per protein (row) between two lists of 0-based sample column indices and returns protein_idx, mean_a, mean_b, log2fc, t_stat, p_value; logged=true takes log2fc as mean_a - mean_b."""
 
 def provenance(wrapped: Any, /) -> Any:
-    """provenance(wrapped) → Record or Nil (extract provenance)
+    """provenance(wrapped) → Record|Nil
 
-    BioLang provenance builtin."""
+    Returns the __provenance record of a value made by with_provenance, or nil for any other value."""
 
 def provenance_chain(wrapped: Any, /) -> Any:
-    """provenance_chain(wrapped) → List (walk parent chain)
+    """provenance_chain(wrapped) → List[Record]
 
-    BioLang provenance builtin."""
+    Returns the provenance records of a with_provenance value and its ancestors, following each record's parent field, newest first (at most 100)."""
 
 def provenance_log() -> Any:
-    """provenance_log()
+    """provenance_log() → List[Record]
 
-    Registered BioLang builtin accepting 0 argument(s)."""
+    Returns the backend decisions recorded by plan_backend() in .biolang/provenance.json under the working directory, each with ts, process_id, capability, backend, reason and warnings."""
 
-def pseudobulk_aggregate(matrix: Any, sample_ids: Any, groups: Any, /) -> Any:
-    """pseudobulk_aggregate(matrix, sample_ids, groups) → Record
+def pseudobulk_aggregate(matrix: Any, cell_labels: Any, sample_labels: Any, /) -> Any:
+    """pseudobulk_aggregate(matrix, cell_labels, sample_labels) → Table
 
-    BioLang singlecell builtin."""
+    Sums a cells x genes count matrix (dense or sparse) per cell-label and sample pair; returns a genes x groups table with one column per group, named label__sample and sorted by name."""
 
 def pt(t: Any, df: Any, /) -> Any:
     """pt(t, df) → Float
 
     Probability that a Student's t variable with df degrees of freedom is at most t."""
 
-def pubmed_abstract(arg1: Any, /) -> Any:
-    """pubmed_abstract(arg1)
+def pubmed_abstract(pmid: Any, /) -> Any:
+    """pubmed_abstract(pmid) → Str
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Fetches a PubMed record with efetch (rettype abstract) and returns it as plain text: citation, title, authors and abstract."""
 
-def pubmed_search(arg1: Any, arg2: Any = ..., /) -> Any:
-    """pubmed_search(arg1, arg2?)
+def pubmed_search(query: Any, max: Any = ..., /) -> Any:
+    """pubmed_search(query, max?) → Record{count, ids}
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Searches PubMed and returns {count, ids}: the total number of hits and up to `max` (default 10) PMIDs as strings."""
 
 def punif(x: Any, min: Any = ..., max: Any = ..., /) -> Any:
     """punif(x, min = 0, max = 1) → Float
@@ -4334,29 +4359,29 @@ def push(list: Any, item: Any, /) -> Any:
     A copy of a list with an item added at the end. The list itself is unchanged: write xs = push(xs, item)."""
 
 def pweibull(x: Any, shape: Any, scale: Any = ..., /) -> Any:
-    """pweibull(x, shape, scale = 1)
+    """pweibull(x, shape, scale = 1) → Float
 
     pweibull(x, shape, scale = 1): Weibull cumulative probability."""
 
 def pwm(sequences: Any, /) -> Any:
-    """pwm(sequences) → List[{A, C, G, T}] (position weight matrix)
+    """pwm(sequences) → List[Record{A, C, G, T}]
 
-    BioLang bio builtin."""
+    Returns a position frequency matrix of aligned sequences: one record per position with the fraction (0-1) of sequences having A, C, G or T there (U counts as T)."""
 
-def pwm_from_seqs(arg1: Any, /) -> Any:
-    """pwm_from_seqs(arg1)
+def pwm_from_seqs(seqs: Any, /) -> Any:
+    """pwm_from_seqs(seqs) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Builds a position weight matrix from equal-length DNA strings and returns a table with pos (0-based) and log2-odds weights A, C, G, T against a uniform background (pseudocount 0.25)."""
 
 def pwm_scan(seq: Any, pwm: Any, threshold: Any = ..., /) -> Any:
-    """pwm_scan(seq, pwm, threshold?) → List[{pos, score}]
+    """pwm_scan(seq, pwm, threshold?) → List[Record{pos, score}]
 
-    BioLang bio builtin."""
+    Returns each window of the sequence whose log2-odds score against the pwm (frequency over 0.25 per base, floored at 0.001) is at least threshold (default 0), with its 0-based start."""
 
-def py(arg1: Any, /, *rest: Any) -> Any:
-    """py(arg1, ...)
+def py(code: Any, /, *rest: Any) -> Any:
+    """py(code, bindings...) → Value
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Runs a Python snippet in a separate python process with the given records as variables (passed as JSON, tables as lists of row dicts) and returns its last expression, or a variable named result."""
 
 def pzfx_tables(path: Any, /) -> Any:
     """pzfx_tables(path) → List[Str]
@@ -4364,42 +4389,42 @@ def pzfx_tables(path: Any, /) -> Any:
     The titles of the tables in a GraphPad Prism .pzfx file."""
 
 def qbeta(p: Any, a: Any, b: Any, /) -> Any:
-    """qbeta(p, a, b)
+    """qbeta(p, a, b) → Float
 
     qbeta(p, a, b): beta quantile; qbeta(0.025, a, b) and qbeta(0.975, a, b) bound a 95% interval."""
 
 def qbinom(p: Any, size: Any, prob: Any, /) -> Any:
-    """qbinom(p, size, prob)
+    """qbinom(p, size, prob) → Int
 
     qbinom(p, size, prob): smallest count whose binomial cumulative probability reaches p."""
 
-def qc_report(arg1: Any, /) -> Any:
-    """qc_report(arg1)
+def qc_report(reads: Any, /) -> Any:
+    """qc_report(reads) → Record
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns QC metrics for a list of FASTQ records (seq/sequence and quality fields): total_reads, total_bases, length min/mean/max, mean and median read quality, q20_pct, q30_pct, gc_mean, n_pct and duplicate_pct."""
 
 def qchisq(p: Any, df: Any, /) -> Any:
-    """qchisq(p, df)
+    """qchisq(p, df) → Float
 
     qchisq(p, df): chi-square quantile."""
 
 def qexp(p: Any, rate: Any = ..., /) -> Any:
-    """qexp(p, rate = 1)
+    """qexp(p, rate = 1) → Float
 
     qexp(p, rate = 1): exponential quantile."""
 
 def qf(p: Any, df1: Any, df2: Any, /) -> Any:
-    """qf(p, df1, df2)
+    """qf(p, df1, df2) → Float
 
     qf(p, df1, df2): F quantile."""
 
 def qgamma(p: Any, shape: Any, rate: Any = ..., /) -> Any:
-    """qgamma(p, shape, rate = 1)
+    """qgamma(p, shape, rate = 1) → Float
 
     qgamma(p, shape, rate = 1): gamma quantile."""
 
 def qlnorm(p: Any, meanlog: Any = ..., sdlog: Any = ..., /) -> Any:
-    """qlnorm(p, meanlog = 0, sdlog = 1)
+    """qlnorm(p, meanlog = 0, sdlog = 1) → Float
 
     qlnorm(p, meanlog = 0, sdlog = 1): log-normal quantile."""
 
@@ -4409,39 +4434,39 @@ def qnorm(p: Any, mean: Any = ..., sd: Any = ..., /) -> Any:
     Normal quantile: the value a normal variable falls below with probability p. qnorm(0.975) is 1.96."""
 
 def qpois(p: Any, arg2: Any, /) -> Any:
-    """qpois(p, lambda)
+    """qpois(p, lambda) → Int
 
     qpois(p, lambda): smallest count whose Poisson cumulative probability reaches p."""
 
-def qq_data(arg1: Any, /) -> Any:
-    """qq_data(arg1)
+def qq_data(pvalues: Any, /) -> Any:
+    """qq_data(pvalues) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns QQ-plot points as a table of expected (-log10 of rank / (n + 1)) and observed -log10 p-values, sorted most significant first; nil values are dropped."""
 
-def qq_plot(pvalues: Any, opts: Any = ..., /) -> Any:
-    """qq_plot(pvalues, opts?) → SVG/PlotSpec; genetic Q-Q with λGC and optional exact beta envelope
+def qq_plot(pvalues: Any, arg2: Any = ..., /) -> Any:
+    """qq_plot(pvalues, {confidence, envelope, title, theme, format}?) → Str (SVG) | Record
 
-    BioLang plot builtin."""
+    Draws a genetic Q-Q plot of observed vs expected -log10 p for a List of p-values in (0, 1], annotated with genomic inflation lambda GC; `envelope: true` adds an exact beta confidence band. Returns SVG text; format "spec" returns a Record."""
 
 def qt(p: Any, df: Any, /) -> Any:
     """qt(p, df) → Float
 
     Student's t quantile. qt(0.975, n - 1) is the multiplier for a 95% interval for a mean."""
 
-def quality_filter(arg1: Any, arg2: Any, arg3: Any, /) -> Any:
-    """quality_filter(arg1, arg2, arg3)
+def quality_filter(fastq_text: Any, min_length: Any, min_quality: Any, /) -> Any:
+    """quality_filter(fastq_text, min_length, min_quality) → Str
 
-    Registered BioLang builtin accepting 3 argument(s)."""
+    Returns the FASTQ text keeping only reads at least min_length bases long whose mean Phred+33 quality is at least min_quality."""
 
-def quality_plot(quality: Any, opts: Any = ..., /) -> Any:
-    """quality_plot(quality, opts?) → Nil (prints ASCII), or Str with format: "svg"
+def quality_plot(quality: Any, arg2: Any = ..., /) -> Any:
+    """quality_plot(quality, {width, height, format}?) → Nil | Str (SVG)
 
-    BioLang plot builtin."""
+    Prints per-position base quality as a sparkline with n/min/max/mean for a Phred+33 string or List of scores (or per-position medians for a List of reads) and returns nil; format "svg" returns SVG text instead."""
 
-def quantile(list: Any, q: Any, /) -> Any:
-    """quantile(list, q) → Float
+def quantile(values: Any, q: Any, /) -> Any:
+    """quantile(values, q) → Float
 
-    BioLang stats builtin.
+    Returns the q-th quantile (q from 0 to 1) of a numeric list, interpolating linearly between order statistics as R's default type 7 does.
 
     Example (BioLang):
 
@@ -4452,73 +4477,73 @@ def quantile_norm(matrix: Any, /) -> Any:
 
     Quantile normalisation: give every sample the same distribution of values. Rows are samples."""
 
-def quantile_normalize(arg1: Any, /) -> Any:
-    """quantile_normalize(arg1)
+def quantile_normalize(matrix: Any, /) -> Any:
+    """quantile_normalize(matrix) → List[List[Float]]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Quantile-normalises the sample columns of a list-of-rows matrix or a table's numeric columns so every column has the same distribution (ties share the mean of their ranks) and returns a list of rows."""
 
 def query_nearest(tree: Any, chrom: Any, pos: Any, k: Any = ..., /) -> Any:
     """query_nearest(tree, chrom, pos, k?) → Table
 
-    BioLang bio builtin."""
+    Returns the k (default 1) rows of an interval_tree's table nearest to pos on chrom, closest first; an interval containing pos has distance 0, and an unknown chrom gives an empty table."""
 
 def query_overlaps(tree: Any, chrom: Any, start: Any, end: Any, /) -> Any:
     """query_overlaps(tree, chrom, start, end) → Table
 
-    BioLang bio builtin."""
+    Returns the rows of an interval_tree's table on chrom that overlap the half-open range start-end (interval start < end and interval end > start)."""
 
 def qunif(p: Any, min: Any = ..., max: Any = ..., /) -> Any:
-    """qunif(p, min = 0, max = 1)
+    """qunif(p, min = 0, max = 1) → Float
 
     qunif(p, min = 0, max = 1): uniform quantile."""
 
 def qweibull(p: Any, shape: Any, scale: Any = ..., /) -> Any:
-    """qweibull(p, shape, scale = 1)
+    """qweibull(p, shape, scale = 1) → Float
 
     qweibull(p, shape, scale = 1): Weibull quantile."""
 
-def r(arg1: Any, /, *rest: Any) -> Any:
-    """r(arg1, ...)
+def r(code: Any, /, *rest: Any) -> Any:
+    """r(code, bindings...) → Value
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Runs an R snippet with Rscript, with the given records as variables (passed as JSON via jsonlite, lists of records as data frames), and returns the snippet's last value."""
 
-def rainfall(table: Any, opts: Any = ..., /) -> Any:
-    """rainfall(table, opts?) → SVG/PlotSpec; spec freezes within-chromosome distances and duplicate handling
+def rainfall(table: Any, arg2: Any = ..., /) -> Any:
+    """rainfall(table, {chrom, pos, short_distance, medium_distance, duplicate_floor, title, theme, format}?) → Str (SVG) | Record
 
-    BioLang plot builtin."""
+    Draws a rainfall plot of log10 distance to the previous mutation on the same chromosome, along the genome, from a Table of chrom and pos columns, to show mutation clusters (kataegis). Returns SVG text; format "spec" returns the plot spec Record."""
 
 def random() -> Any:
-    """random() → Float [0,1)
+    """random() → Float
 
-    BioLang math builtin."""
+    Returns a pseudo-random Float in [0, 1); call set_seed first for a repeatable sequence."""
 
 def random_int(lo: Any, hi: Any, /) -> Any:
-    """random_int(lo, hi) → Int [lo,hi)
+    """random_int(lo, hi) → Int
 
-    BioLang math builtin."""
+    Returns a pseudo-random Int from lo up to but not including hi (lo must be less than hi); set_seed makes it repeatable."""
 
 def range(start: Any, end: Any = ..., step: Any = ..., /) -> Any:
-    """range(start?, end, step?) → List
+    """range(start?, end, step?) → List[Int]
 
-    BioLang core builtin."""
+    Returns the integers from start (default 0) up to but not including end, stepping by step (default 1, may be negative; 0 is an error)."""
 
-def rank(arg1: Any, arg2: Any = ..., arg3: Any = ..., /) -> Any:
-    """rank(arg1, arg2?, arg3?)
+def rank(table_or_matrix: Any, column: Any = ..., arg3: Any = ..., /) -> Any:
+    """rank(table_or_matrix, column?, {by}?) → Table|Int
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the table with a rank column ranking the given column (ties share the lowest rank, nil stays nil; by ranks within groups), or for a Matrix its rank as an Int."""
 
 def rank_col(table: Any, col: Any, method: Any = ..., /) -> Any:
     """rank_col(table, col, method?) → Table
 
     Add the rank of each value of a column. method settles ties: average (default), min, max or first."""
 
-def rarefaction(arg1: Any, arg2: Any, /) -> Any:
-    """rarefaction(arg1, arg2)
+def rarefaction(counts: Any, depth: Any, /) -> Any:
+    """rarefaction(counts, depth) → List[Int]
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Subsamples one sample's taxon counts without replacement to depth reads (fixed seed 42, so repeatable) and returns the rarefied counts; errors if depth exceeds the total."""
 
 def rbeta(n: Any, a: Any, b: Any, /) -> Any:
-    """rbeta(n, a, b)
+    """rbeta(n, a, b) → List[Float]
 
     rbeta(n, a, b): n beta random draws."""
 
@@ -4528,24 +4553,24 @@ def rbinom(n: Any, trials: Any, prob: Any, /) -> Any:
     n binomial random draws, each the number of successes in the given number of trials."""
 
 def rchisq(n: Any, df: Any, /) -> Any:
-    """rchisq(n, df)
+    """rchisq(n, df) → List[Float]
 
     rchisq(n, df): n chi-square random draws."""
 
-def reactome_pathways(arg1: Any, arg2: Any = ..., /) -> Any:
-    """reactome_pathways(arg1, arg2?)
+def reactome_pathways(gene: Any, species: Any = ..., /) -> Any:
+    """reactome_pathways(gene, species?) → List[Record]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the lowest-level Reactome pathways a gene (symbol, UniProt accession or Ensembl gene ID) maps to in a species (default Homo sapiens) as records {id, name, species}."""
 
-def reactome_search(arg1: Any, /) -> Any:
-    """reactome_search(arg1)
+def reactome_search(query: Any, /) -> Any:
+    """reactome_search(query) → List[Record]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Searches Reactome by text and returns records {id, name, schema_class, species}, with the highlight markup stripped from names."""
 
-def read_10x(folder_or_h5: Any, gene_column: Any = ..., /) -> Any:
-    """read_10x(folder_or_h5, gene_column?) → Record (dense)
+def read_10x(path: Any, gene_column: Any = ..., /) -> Any:
+    """read_10x(path, gene_column?) → Record{matrix, genes, barcodes, obs, var, layers, n_cells, n_genes, is_sparse}
 
-    BioLang singlecell builtin."""
+    Reads a 10x Genomics folder (barcodes, features or genes, matrix.mtx, optionally gzipped, or peaks.bed for ATAC) or a 10x .h5 file into a single-cell object with a dense cells x genes matrix; gene_column 1 uses feature IDs, 2 (default) symbols."""
 
 def read_10x_h5(path: Any, options: Any = ..., /) -> Any:
     """read_10x_h5(path, options?) → Record (CSR counts, obs, var, layers)
@@ -4556,27 +4581,27 @@ def read_10x_h5(path: Any, options: Any = ..., /) -> Any:
 
         let cells = read_10x_h5("filtered_feature_bc_matrix.h5")"""
 
-def read_10x_sparse(folder_or_h5: Any, gene_column: Any = ..., /) -> Any:
-    """read_10x_sparse(folder_or_h5, gene_column?) → Record (CSR counts, obs, var, layers)
+def read_10x_sparse(path: Any, gene_column: Any = ..., /) -> Any:
+    """read_10x_sparse(path, gene_column?) → Record{matrix, genes, barcodes, obs, var, layers, n_cells, n_genes, is_sparse}
 
-    BioLang singlecell builtin.
+    Reads a 10x Genomics folder (barcodes, features, matrix.mtx, optionally gzipped, or peaks.bed) or a 10x .h5 file into a single-cell object whose matrix is a cells x genes CSR SparseMatrix; gene_column 1 uses IDs, 2 (default) symbols.
 
     Example (BioLang):
 
         let cells = read_10x_sparse("filtered_feature_bc_matrix")"""
 
-def read_anndata(zarr_or_h5ad: Any, /) -> Any:
-    """read_anndata(zarr_or_h5ad) → Record (native dense or CSR AnnData)
+def read_anndata(path: Any, /) -> Any:
+    """read_anndata(path) → Record{matrix, genes, barcodes, obs, var, layers, n_cells, n_genes, is_sparse}
 
-    BioLang singlecell builtin."""
+    Reads an AnnData .zarr store (dense or CSR/CSC X, obs and var index) or an .h5ad file into a single-cell object; sparse X becomes a cells x genes SparseMatrix, dense X a list of rows."""
 
-def read_bam(arg1: Any, arg2: Any = ..., /) -> Any:
-    """read_bam(arg1, arg2?)
+def read_bam(path: Any, region: Any = ..., /) -> Any:
+    """read_bam(path, region?) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Reads a BAM file into a Table with columns qname, flag, rname, pos (1-based), mapq, cigar, rnext, pnext, tlen, seq, qual; a region like "chr1:100-200" (needs a .bai) reads only overlapping reads."""
 
-def read_bed(path: Any, arg2: Any = ..., /) -> Any:
-    """read_bed(path) → Table
+def read_bed(path: Any, region: Any = ..., /) -> Any:
+    """read_bed(path, region?) → Table
 
     Read a BED file into a table; columns include chrom, start and end.
 
@@ -4584,15 +4609,15 @@ def read_bed(path: Any, arg2: Any = ..., /) -> Any:
 
         read_bed("regions.bed")  # → Table"""
 
-def read_bedgraph(arg1: Any, /) -> Any:
-    """read_bedgraph(arg1)
+def read_bedgraph(path: Any, /) -> Any:
+    """read_bedgraph(path) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Reads a bedGraph file into a Table with columns chrom, start, end (0-based half-open) and value, skipping track and comment lines."""
 
-def read_bigwig(arg1: Any, arg2: Any = ..., /) -> Any:
-    """read_bigwig(arg1, arg2?)
+def read_bigwig(path: Any, region: Any = ..., /) -> Any:
+    """read_bigwig(path, region?) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Reads a bigWig file into a Table {chrom, start, end, value} (0-based half-open); a region like "chr1:1-5000" (1-based, both ends included) or a chromosome name limits it."""
 
 def read_cram(path: Any, region_or_options: Any = ..., /) -> Any:
     """read_cram(path, region_or_options?) → Table
@@ -4614,13 +4639,13 @@ def read_excel(path: Any, options: Any = ..., /) -> Any:
 
     Read a sheet of an .xlsx, .xls, .xlsb or .ods workbook. options: sheet (name, or position from 1), skip (rows above the header) and header (false when there is none). Dates come as ISO text; empty cells and Excel errors are nil."""
 
-def read_f64_matrix(arg1: Any, /) -> Any:
-    """read_f64_matrix(arg1)
+def read_f64_matrix(path: Any, /) -> Any:
+    """read_f64_matrix(path) → Matrix
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Reads a BLMATF64 binary file (8-byte magic, little-endian u64 row and column counts, then row-major f64 values) into a Matrix."""
 
-def read_fasta(path: Any, arg2: Any = ..., /) -> Any:
-    """read_fasta(path) → Table
+def read_fasta(path: Any, region: Any = ..., /) -> Any:
+    """read_fasta(path, region?) → Table
 
     Read a FASTA file into a table, one row per record, with columns id, description, seq and length.
 
@@ -4637,15 +4662,15 @@ def read_fastq(path: Any, /) -> Any:
 
         read_fastq("reads.fq")  # → Table[id, description, seq, length, quality]"""
 
-def read_gff(path: Any, arg2: Any = ..., /) -> Any:
-    """read_gff(path) → Table
+def read_gff(path: Any, region: Any = ..., /) -> Any:
+    """read_gff(path, region?) → Table
 
-    BioLang bio builtin."""
+    Reads a GFF3/GTF file into a Table with columns seqid, source, type, start, end (1-based inclusive), score, strand, phase, attributes; a region needs a bgzipped, indexed file."""
 
 def read_gmt(path: Any, /) -> Any:
-    """read_gmt(path) → Map{set→genes}
+    """read_gmt(path) → Map
 
-    BioLang enrich builtin."""
+    Reads a GMT file into a Map from gene set name to its list of genes, skipping the description column."""
 
 def read_h5ad(path: Any, options: Any = ..., /) -> Any:
     """read_h5ad(path, options?) → Record (matrix, obs, var, layers, obsm, raw)
@@ -4656,55 +4681,55 @@ def read_h5ad(path: Any, options: Any = ..., /) -> Any:
 
         let cells = read_h5ad("pbmc3k.h5ad")  # cells.obs, cells.matrix, cells.layers"""
 
-def read_json(arg1: Any, /) -> Any:
-    """read_json(arg1)
+def read_json(path: Any, /) -> Any:
+    """read_json(path) → Value
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Reads a JSON file and returns its contents as BioLang values (objects as records, arrays as lists)."""
 
-def read_length_hist(arg1: Any, arg2: Any = ..., /) -> Any:
-    """read_length_hist(arg1, arg2?)
+def read_length_hist(lengths: Any, bins: Any = ..., /) -> Any:
+    """read_length_hist(lengths, bins=20) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Bins a list of read lengths into equal-width bins (default 20) between the shortest and longest and returns a table with columns bin_start, bin_end, count."""
 
 def read_lines(path: Any, /) -> Any:
     """read_lines(path) → List[Str]
 
-    BioLang fs builtin."""
+    Reads a text file and returns its lines as a list of strings, without line endings (handles both LF and CRLF)."""
 
-def read_maf(arg1: Any, /) -> Any:
-    """read_maf(arg1)
+def read_maf(path: Any, /) -> Any:
+    """read_maf(path) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Reads a mutation annotation (MAF) file into a Table whose columns are its header fields (Hugo_Symbol, Chromosome, Start_Position, Variant_Classification, ...)."""
 
 def read_mzml(path: Any, options: Any = ..., /) -> Any:
     """read_mzml(path, options?) → Table
 
     Read the spectra of an mzML mass spectrometry file, one row each: MS level, retention time (seconds), polarity, precursor m/z and charge, activation, and the peaks as mz and intensity lists. Options: {ms_level: 2} keeps one level, {peaks: false} reads headers only. Handles zlib, MS-Numpress and gzipped files."""
 
-def read_parquet(arg1: Any, /) -> Any:
-    """read_parquet(arg1)
+def read_parquet(path: Any, /) -> Any:
+    """read_parquet(path) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Reads a Parquet file into a table, one row per record; integers, floats, booleans and UTF-8 strings convert, dates and timestamps come back as integers."""
 
-def read_pdf(arg1: Any, /) -> Any:
-    """read_pdf(arg1)
+def read_pdf(path: Any, /) -> Any:
+    """read_pdf(path) → Str
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the text extracted from a .pdf file; a missing file, another extension or an unparseable PDF is an error. Native builds only."""
 
 def read_pzfx(path: Any, table: Any = ..., options: Any = ..., /) -> Any:
     """read_pzfx(path, table?, options?) → Table
 
     Read one table of a GraphPad Prism .pzfx file, by number (default 1) or title, as R's pzfx does: replicate and mean/SD/N subcolumns become Title_1, Title_MEAN, ... Excluded cells are nil; {strike: "keep"} keeps them."""
 
-def read_quality_dist(arg1: Any, /) -> Any:
-    """read_quality_dist(arg1)
+def read_quality_dist(fastq_text: Any, /) -> Any:
+    """read_quality_dist(fastq_text) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns a table with columns quality_bin (0-40) and count giving how many reads in FASTQ text have each rounded mean Phred+33 quality; means above 40 go in bin 40."""
 
-def read_sam(arg1: Any, arg2: Any = ..., /) -> Any:
-    """read_sam(arg1, arg2?)
+def read_sam(path: Any, options: Any = ..., /) -> Any:
+    """read_sam(path, options?) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Reads a SAM file into a Table with columns qname, flag, rname, pos (1-based), mapq, cigar, rnext, pnext, tlen, seq, qual."""
 
 def read_sas(path: Any, /) -> Any:
     """read_sas(path) → Table
@@ -4716,23 +4741,23 @@ def read_sav(path: Any, /) -> Any:
 
     Read an SPSS .sav or .zsav file with its variable labels, value labels, missing codes and measurement levels. Dates come as ISO text."""
 
-def read_stats(arg1: Any, /) -> Any:
-    """read_stats(arg1)
+def read_stats(fastq_path: Any, /) -> Any:
+    """read_stats(fastq_path) → Record{total_reads, total_bases, length, quality, gc_content, n_content, adapters, duplication_rate}
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns FASTQ QC: read and base totals, length stats (min, max, mean, median, n50), Phred stats (mean, q20_pct, q30_pct, per_position), GC fraction, per-position N fraction, adapter hits and duplication rate."""
 
 def read_text(path: Any, /) -> Any:
     """read_text(path) → Str
 
-    BioLang fs builtin."""
+    Returns the whole contents of a text file as a string."""
 
 def read_tsv(path: Any, /) -> Any:
     """read_tsv(path) → Table
 
     Read a tab-separated file into a table, taking column names from the first row."""
 
-def read_vcf(path: Any, arg2: Any = ..., /) -> Any:
-    """read_vcf(path) → List[Variant]
+def read_vcf(path: Any, region: Any = ..., /) -> Any:
+    """read_vcf(path, region?) → List[Variant]
 
     Read a VCF file into a list of variants, each with chrom, pos, ref, alt, qual, info and the first sample's genotype.
 
@@ -4754,95 +4779,95 @@ def reduce(list: Any, fn: Any, init: Any = ..., /) -> Any:
 
         [1,2,3] |> reduce(|a,b| a + b)  # → 6"""
 
-def ref(arg1: Any, arg2: Any = ..., /) -> Any:
-    """ref(arg1, arg2?)
+def ref(build: Any, asset: Any = ..., /) -> Any:
+    """ref(build, asset?) → Record|Str
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Looks up a reference build in ~/.biolang/references.toml and returns its assets as a record of name to path, or the path of one asset such as fasta or gtf."""
 
 def ref_builds() -> Any:
-    """ref_builds()
+    """ref_builds() → List[Str]
 
-    Registered BioLang builtin accepting 0 argument(s)."""
+    Returns the names of the reference builds configured in ~/.biolang/references.toml, or an empty list if there are none."""
 
-def ref_genome(arg1: Any, path: Any = ..., /) -> Any:
-    """ref_genome(name|"list", path?) → {path, name, description}
+def ref_genome(name: Any, path: Any = ..., /) -> Any:
+    """ref_genome(name, path?) → Record{path, name, description, cached}
 
-    BioLang fs builtin."""
+    Downloads a reference FASTA (hg38, hg19, t2t, mm39, mm10, dm6, ce11, danrer11, saccer3, ...) as .fa.gz to path or ~/.biolang/genomes/, reusing a cached copy; ref_genome with list returns the names as records."""
 
-def reference_classify(query: Any, reference_profiles: Any, labels: Any, /) -> Any:
-    """reference_classify(query, reference_profiles, labels) → List[Record]
+def reference_classify(query: Any, reference: Any, ref_labels: Any, /) -> Any:
+    """reference_classify(query, reference, ref_labels) → Table
 
-    BioLang singlecell builtin."""
+    Labels each query cell by majority vote of its 5 most cosine-similar reference cells; both matrices are genes x cells with the same genes in order. Returns a table with cell, label and confidence (share of the 5 votes)."""
 
-def reference_normalize(arg1: Any, arg2: Any, /) -> Any:
-    """reference_normalize(arg1, arg2)
+def reference_normalize(ct_table: Any, ref_rows: Any, /) -> Any:
+    """reference_normalize(ct_table, ref_rows) → Table
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Subtracts, per sample column, the mean Ct of the reference gene rows (0-based indices) from every row of an all-numeric genes-by-samples Ct table and returns the delta Ct table."""
 
-def regex_captures(arg1: Any, arg2: Any, /) -> Any:
-    """regex_captures(arg1, arg2)
+def regex_captures(text: Any, pattern: Any, /) -> Any:
+    """regex_captures(text, pattern) → List|Nil
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns the first regex match as a list of the whole match followed by each capture group (nil for a group that did not take part), or nil if there is no match."""
 
-def regex_find(arg1: Any, arg2: Any, /) -> Any:
-    """regex_find(arg1, arg2)
+def regex_find(text: Any, pattern: Any, /) -> Any:
+    """regex_find(text, pattern) → List[Str]
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns every non-overlapping regex match in a string or DNA/RNA/Protein sequence as a list of strings."""
 
-def regex_find_all(arg1: Any, arg2: Any, /) -> Any:
-    """regex_find_all(arg1, arg2)
+def regex_find_all(text: Any, pattern: Any, /) -> Any:
+    """regex_find_all(text, pattern) → List[Str]
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns every non-overlapping regex match in a string or DNA/RNA/Protein sequence as a list of strings; the same as regex_find."""
 
-def regex_match(arg1: Any, arg2: Any, /) -> Any:
-    """regex_match(arg1, arg2)
+def regex_match(text: Any, pattern: Any, /) -> Any:
+    """regex_match(text, pattern) → Bool
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns true if the regex matches anywhere in the string; anchor with ^ and $ to require a full match."""
 
-def regex_replace(arg1: Any, arg2: Any, arg3: Any, /) -> Any:
-    """regex_replace(arg1, arg2, arg3)
+def regex_replace(text: Any, pattern: Any, replacement: Any, /) -> Any:
+    """regex_replace(text, pattern, replacement) → Str
 
-    Registered BioLang builtin accepting 3 argument(s)."""
+    Replaces every regex match in the string with the replacement, where $1 or ${name} insert capture groups, and returns the new string."""
 
-def regex_replace_all(arg1: Any, arg2: Any, arg3: Any, /) -> Any:
-    """regex_replace_all(arg1, arg2, arg3)
+def regex_replace_all(text: Any, pattern: Any, replacement: Any, /) -> Any:
+    """regex_replace_all(text, pattern, replacement) → Str
 
-    Registered BioLang builtin accepting 3 argument(s)."""
+    Replaces every regex match in the string with the replacement ($1 or ${name} insert groups) and returns the new string; the same as regex_replace."""
 
-def regex_split(arg1: Any, arg2: Any, /) -> Any:
-    """regex_split(arg1, arg2)
+def regex_split(text: Any, pattern: Any, /) -> Any:
+    """regex_split(text, pattern) → List[Str]
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Splits the string at each regex match and returns the pieces."""
 
-def relative_abundance(arg1: Any, /) -> Any:
-    """relative_abundance(arg1)
+def relative_abundance(counts: Any, /) -> Any:
+    """relative_abundance(counts) → List[Float]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns each count divided by the total, so the list sums to 1 (all zeros if the total is 0)."""
 
 def remove(path: Any, /) -> Any:
-    """remove(path)
+    """remove(path) → Nil
 
-    BioLang fs builtin."""
+    Deletes a file, or a directory with everything in it, and returns nil; errors if the path does not exist."""
 
-def remove_dir(arg1: Any, arg2: Any = ..., /) -> Any:
-    """remove_dir(arg1, arg2?)
+def remove_dir(path: Any, recursive: Any = ..., /) -> Any:
+    """remove_dir(path, recursive?) → Nil
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Deletes a directory and returns nil; it must be empty unless recursive is true, and errors if the path is not a directory."""
 
-def remove_edge(arg1: Any, arg2: Any, arg3: Any, /) -> Any:
-    """remove_edge(arg1, arg2, arg3)
+def remove_edge(graph: Any, arg2: Any, to: Any, /) -> Any:
+    """remove_edge(graph, from, to) → Record{_graph, nodes, edges, directed}
 
-    Registered BioLang builtin accepting 3 argument(s)."""
+    Returns a copy of the graph with the first edge stored as from, to removed."""
 
-def remove_key(map: Any, key: Any, /) -> Any:
-    """remove_key(map, key) → Map|Record
+def remove_key(map_or_record: Any, key: Any, /) -> Any:
+    """remove_key(map_or_record, key) → Map|Record
 
-    BioLang map builtin."""
+    Returns a copy of the map or record without the given key; a missing key leaves it unchanged."""
 
-def remove_node(arg1: Any, arg2: Any, /) -> Any:
-    """remove_node(arg1, arg2)
+def remove_node(graph: Any, id: Any, /) -> Any:
+    """remove_node(graph, id) → Record{_graph, nodes, edges, directed}
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns a copy of the graph without node id and every edge that touches it."""
 
 def rename(table: Any, old_name: Any, new_name: Any, /) -> Any:
     """rename(table, old_name, new_name) → Table
@@ -4850,44 +4875,48 @@ def rename(table: Any, old_name: Any, new_name: Any, /) -> Any:
     Rename one column."""
 
 def rename_file(src: Any, dst: Any, /) -> Any:
-    """rename_file(src, dst) → Str
+    """rename_file(src, dst) → Str (path)
 
-    BioLang fs builtin."""
+    Moves or renames the file or directory at src to dst and returns dst."""
 
 def render_plot(spec: Any, arg2: Any = ..., /) -> Any:
-    """render_plot(spec, {format: "svg|ascii|unicode|html"}) -> Str
+    """render_plot(spec, {format, width, height}?) → Str
 
-    BioLang plot builtin."""
+    Renders a biolang.plot.spec/v1 Record made by plot_spec or any plot's format "spec" output; `format` is svg (default), html, or ascii/unicode for a text terminal preview."""
 
-def repeat(arg1: Any, arg2: Any, /) -> Any:
-    """repeat(arg1, arg2)
+def repeat(value: Any, n: Any, /) -> Any:
+    """repeat(value, n) → Str|List
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns a string repeated n times, or a list's elements repeated n times in order; negative n gives an empty result."""
 
-def replace(arg1: Any, arg2: Any, arg3: Any, /) -> Any:
-    """replace(arg1, arg2, arg3)
+def replace(str: Any, arg2: Any, to: Any, /) -> Any:
+    """replace(str, from, to) → Str
 
-    Registered BioLang builtin accepting 3 argument(s)."""
+    Returns the string with every occurrence of the literal substring from replaced by to.
 
-def resolve(arg1: Any, arg2: Any = ..., /) -> Any:
-    """resolve(arg1, arg2?)
+    Example (BioLang):
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+        replace("chr1_chr2", "chr", "")  # → "1_2\""""
 
-def restriction_sites(arg1: Any, arg2: Any, /) -> Any:
-    """restriction_sites(arg1, arg2)
+def resolve(id: Any, database: Any = ..., /) -> Any:
+    """resolve(id, database?) → Record
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Resolves a gene symbol, NCBI Gene ID, RefSeq, Ensembl or UniProt ID through NCBI, Ensembl or UniProt (chosen from the ID or by database) and returns a record with input, type, symbol, name and database-specific IDs."""
+
+def restriction_sites(seq: Any, enzyme: Any, /) -> Any:
+    """restriction_sites(seq, enzyme) → List[Record]
+
+    Returns {pos, end, strand, enzyme, site} for each recognition site (0-based half-open) of a named enzyme (EcoRI, BamHI, ...), an IUPAC pattern, or "all" known enzymes, searching both strands."""
 
 def resume_checkpoint(name: Any, /) -> Any:
-    """resume_checkpoint(name) → value or Nil
+    """resume_checkpoint(name) → Str|Nil
 
-    BioLang provenance builtin."""
+    Returns the text saved by checkpoint(name) in ~/.biolang/checkpoints/name.json as a string, or nil if there is no such checkpoint."""
 
-def reversal_distance(arg1: Any, arg2: Any, /) -> Any:
-    """reversal_distance(arg1, arg2)
+def reversal_distance(source: Any, target: Any, /) -> Any:
+    """reversal_distance(source, target) → Int
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns the fewest reversals that turn one permutation of the integers 1-255 into another of the same values."""
 
 def reverse(list: Any, /) -> Any:
     """reverse(list) → List
@@ -4904,12 +4933,12 @@ def reverse_complement(seq: Any, /) -> Any:
         dna"ATCG" |> reverse_complement()  # → DNA(CGAT)"""
 
 def rexp(n: Any, rate: Any = ..., /) -> Any:
-    """rexp(n, rate = 1)
+    """rexp(n, rate = 1) → List[Float]
 
     rexp(n, rate = 1): n exponential random draws."""
 
 def rgamma(n: Any, shape: Any, rate: Any = ..., /) -> Any:
-    """rgamma(n, shape, rate = 1)
+    """rgamma(n, shape, rate = 1) → List[Float]
 
     rgamma(n, shape, rate = 1): n gamma random draws."""
 
@@ -4924,29 +4953,29 @@ def risk_ratio(a: Any, b: Any, c: Any, d: Any, conf_level: Any = ..., /) -> Any:
     Risk ratio (relative risk) of a 2x2 cohort table with its interval. a and b are exposed with and without the outcome; c and d the unexposed."""
 
 def rlnorm(n: Any, meanlog: Any = ..., sdlog: Any = ..., /) -> Any:
-    """rlnorm(n, meanlog = 0, sdlog = 1)
+    """rlnorm(n, meanlog = 0, sdlog = 1) → List[Float]
 
     rlnorm(n, meanlog = 0, sdlog = 1): n log-normal random draws."""
 
-def rmsd(arg1: Any, arg2: Any, /) -> Any:
-    """rmsd(arg1, arg2)
+def rmsd(coords_a: Any, coords_b: Any, /) -> Any:
+    """rmsd(coords_a, coords_b) → Float
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns the RMSD between two equal-length coordinate sets after optimal superposition (centring plus Kabsch rotation); each is a list of [x, y, z] or a table with x, y, z columns."""
 
-def rna(arg1: Any, /) -> Any:
-    """rna(arg1)
+def rna(text: Any, /) -> Any:
+    """rna(text) → RNA
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns an RNA sequence from a string, upper-cased; IUPAC codes are allowed and any other letter, including T, is an error."""
 
 def rnorm(n: Any, mean: Any = ..., sd: Any = ..., /) -> Any:
     """rnorm(n, mean = 0, sd = 1) → List
 
     n normal random draws. Seed with set_seed."""
 
-def roc_curve(table: Any, opts: Any = ..., /) -> Any:
-    """roc_curve(table, opts?) → SVG/PlotSpec; spec freezes tied thresholds, confusion counts and AUC
+def roc_curve(table: Any, arg2: Any = ..., /) -> Any:
+    """roc_curve(table, {score, label, show_auc, title, theme, format}?) → Str (SVG) | Record
 
-    BioLang plot builtin."""
+    Draws a ROC curve with AUC from a Table of score and 0/1 label columns (label >= 1 is positive), or from precomputed fpr and tpr columns. Returns SVG text; format "spec" returns a Record with thresholds and confusion counts."""
 
 def rolling_mean(table: Any, col: Any, window: Any, arg4: Any = ..., /) -> Any:
     """rolling_mean(table, col, window, {by}?) → Table
@@ -4959,29 +4988,34 @@ def rolling_sum(table: Any, col: Any, window: Any, arg4: Any = ..., /) -> Any:
     Add the sum of a column over a moving window of rows ending at each row; missing when the window is not full or holds a missing value. With {by: "col"} or {by: ["a", "b"]}, within each group, rows staying in order."""
 
 def round(n: Any, digits: Any = ..., /) -> Any:
-    """round(n, digits?) → Float
+    """round(n, digits?) → Int|Float
 
-    Round to digits decimal places. With no digits, round to the nearest whole number and return an Int; halves round away from zero."""
+    Round to digits decimal places. With no digits, round to the nearest whole number and return an Int; halves round away from zero.
 
-def row(arg1: Any, arg2: Any, /) -> Any:
-    """row(arg1, arg2)
+    Example (BioLang):
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+        round(2.5)  # → 3 (Int)
+        round(2.345, 2)  # → 2.35 (Float)"""
 
-def row_means(arg1: Any, /) -> Any:
-    """row_means(arg1)
+def row(matrix: Any, i: Any, /) -> Any:
+    """row(matrix, i) → List[Float]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns row i (0-based) of a Matrix as a list of floats."""
+
+def row_means(matrix: Any, /) -> Any:
+    """row_means(matrix) → List[Float]
+
+    Returns the mean of each row of a Matrix."""
 
 def row_number(table: Any, arg2: Any = ..., /) -> Any:
     """row_number(table, {by}?) → Table
 
     Add a column numbering the rows from 1. With {by: "col"} or {by: ["a", "b"]}, within each group, rows staying in order."""
 
-def row_sums(arg1: Any, /) -> Any:
-    """row_sums(arg1)
+def row_sums(matrix: Any, /) -> Any:
+    """row_sums(matrix) → List[Float]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the sum of each row of a Matrix."""
 
 def rpkm(counts: Any, lengths: Any, total_mapped: Any = ..., /) -> Any:
     """rpkm(counts, lengths, total_mapped?) → List
@@ -4993,159 +5027,159 @@ def rpois(n: Any, arg2: Any, /) -> Any:
 
     n Poisson random draws."""
 
-def rsync(source: Any, dest: Any, opts: Any = ..., /) -> Any:
-    """rsync(source, dest, opts?) → {source, dest}
+def rsync(source: Any, dest: Any, arg3: Any = ..., /) -> Any:
+    """rsync(source, dest, {compress, delete, exclude}?) → Record{source, dest, protocol}
 
-    BioLang transfer builtin."""
+    Runs rsync -av --progress from source to dest, adding -z, --delete or --exclude=<pattern> from the options, and returns {source, dest, protocol}."""
 
 def run_param(name: Any, default: Any = ..., /) -> Any:
-    """run_param(name, default?) → Value (from bl run --param NAME=VALUE)
+    """run_param(name, default?) → Value
 
-    BioLang core builtin."""
+    Returns the typed value passed as bl run --param NAME=VALUE, or default (nil if omitted) when the parameter was not given."""
 
 def runif(n: Any, min: Any = ..., max: Any = ..., /) -> Any:
-    """runif(n, min = 0, max = 1)
+    """runif(n, min = 0, max = 1) → List[Float]
 
     runif(n, min = 0, max = 1): n uniform random draws. Seed with set_seed."""
 
 def rweibull(n: Any, shape: Any, scale: Any = ..., /) -> Any:
-    """rweibull(n, shape, scale = 1)
+    """rweibull(n, shape, scale = 1) → List[Float]
 
     rweibull(n, shape, scale = 1): n Weibull random draws."""
 
 def s3_download(s3_url: Any, path: Any = ..., /) -> Any:
-    """s3_download(s3_url, path?) → {path, size}
+    """s3_download(s3_url, path?) → Record{path, size, protocol}
 
-    BioLang transfer builtin."""
+    Copies an s3:// object with aws s3 cp to path (default ~/.biolang/downloads/<filename>) and returns {path, size, protocol}."""
 
 def s3_list(s3_url: Any, recursive: Any = ..., /) -> Any:
-    """s3_list(s3_url, recursive?) → List[{name, size}]
+    """s3_list(s3_url, recursive?) → List[Record]
 
-    BioLang transfer builtin."""
+    Lists an s3:// prefix with aws s3 ls (recursive when given true or {recursive: true}) and returns records {entry, name, size} for objects and {entry, name, type} for prefixes."""
 
 def s3_upload(path: Any, s3_url: Any, /) -> Any:
-    """s3_upload(path, s3_url) → {size}
+    """s3_upload(path, s3_url) → Record{size, protocol}
 
-    BioLang transfer builtin."""
+    Copies a local file to an s3:// URL with aws s3 cp and returns {size, protocol}."""
 
-def sam(arg1: Any, arg2: Any = ..., /) -> Any:
-    """sam(arg1, arg2?)
+def sam(path: Any, mode: Any = ..., /) -> Any:
+    """sam(path, mode?) → Stream
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Streams a SAM file as alignment records (qname, flag, rname, pos 1-based, mapq, cigar, rnext, pnext, tlen, seq, qual); pass "table" or {table: true} for a Table."""
 
-def sam_header(arg1: Any, /) -> Any:
-    """sam_header(arg1)
+def sam_header(path: Any, /) -> Any:
+    """sam_header(path) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the @ header lines of a SAM file as a Table {tag, fields}, where fields is a record of the line's TAG:value pairs (e.g. SN, LN for @SQ)."""
 
-def sample(list: Any, n: Any = ..., /) -> Any:
-    """sample(list, n) → List
+def sample(list_or_table: Any, n: Any = ..., /) -> Any:
+    """sample(list_or_table, n?) → List|Table
 
-    BioLang list builtin."""
+    Returns n random items of a list without replacement, or for a table n rows (5 by default) taken at an even stride from the top, in order."""
 
-def sample_correlation(arg1: Any, /) -> Any:
-    """sample_correlation(arg1)
+def sample_correlation(counts: Any, /) -> Any:
+    """sample_correlation(counts) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the Pearson correlation between every pair of columns of a genes-by-samples count table after log(x + 1), as a square table with columns sample_0, sample_1, ..."""
 
-def sashimi(junctions_or_record: Any, opts: Any = ..., /) -> Any:
-    """sashimi(junctions_or_record, opts?) → SVG/PlotSpec; Record may include coverage and junctions Tables
+def sashimi(junctions_or_record: Any, arg2: Any = ..., /) -> Any:
+    """sashimi(junctions_or_record, {chromosome, region_start, region_end, max_labels, title, theme, format}?) → Str (SVG) | Record
 
-    BioLang plot builtin."""
+    Draws a sashimi plot of splice junction arcs labelled with read counts from a Table of start, end and count (optional chrom, strand), or a Record {junctions, coverage?} that adds a coverage track. Returns SVG text; format "spec" returns a Record."""
 
-def save_plot(arg1: Any, arg2: Any, arg3: Any = ..., /) -> Any:
-    """save_plot(arg1, arg2, arg3?)
+def save_plot(svg_or_spec: Any, path: Any, arg3: Any = ..., /) -> Any:
+    """save_plot(svg_or_spec, path, {profile, width_mm, height_mm, font}?) → Str (path)
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Writes an SVG string, or a plot spec Record rendered to SVG, to a file and returns the path; profile "publication" embeds a font profile and width_mm/height_mm set the physical size."""
 
 def save_png(svg_or_spec: Any, path: Any, arg3: Any = ..., /) -> Any:
-    """save_png(svg_or_spec, path, {scale?|dpi?}) -> Str (path)
+    """save_png(svg_or_spec, path, {scale, dpi}?) → Str (path)
 
-    BioLang plot builtin."""
+    Rasterises an SVG string or plot spec Record to a PNG file and returns the path; `scale` (default 2) or `dpi` (dpi / 96) sets the resolution."""
 
 def save_svg(svg_or_spec: Any, path: Any, arg3: Any = ..., /) -> Any:
-    """save_svg(svg_or_spec, path, {profile: "screen|publication", width_mm?, height_mm?, font?}) -> Str
+    """save_svg(svg_or_spec, path, {profile, width_mm, height_mm, font}?) → Str (path)
 
-    BioLang plot builtin."""
+    Writes an SVG string, or a plot spec Record rendered to SVG, to a file and returns the path; profile "publication" embeds a sans/serif/mono font profile and width_mm/height_mm (together) set the physical size."""
 
-def sc_anchor_candidates(arg1: Any, arg2: Any, arg3: Any = ..., /) -> Any:
-    """sc_anchor_candidates(arg1, arg2, arg3?)
+def sc_anchor_candidates(left_embedding: Any, right_embedding: Any, arg3: Any = ..., /) -> Any:
+    """sc_anchor_candidates(left_embedding, right_embedding, {k_anchor, k_neighbours}?) → Record{candidate_anchors, left_count, right_count, dims, k_anchor, k_neighbours, compute_method}
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Finds mutual nearest-neighbour pairs between two embeddings with the same columns (each among the other's k_anchor nearest, default 5) and returns them as candidate_anchors records with 0-based left and right, plus counts and settings."""
 
-def sc_find_all_markers(arg1: Any, arg2: Any, arg3: Any = ..., /) -> Any:
-    """sc_find_all_markers(arg1, arg2, arg3?)
+def sc_find_all_markers(matrix: Any, clusters: Any, arg3: Any = ..., /) -> Any:
+    """sc_find_all_markers(matrix, clusters, {genes, min_pct, logfc_threshold, only_pos, return_thresh}?) → List[Record{gene, cluster, p_value, p_adj, avg_log2fc, pct_1, pct_2}]
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Alias of find_all_markers: per-cluster Wilcoxon marker genes from a log-normalised cells x genes matrix with Seurat defaults (min_pct 0.01, logfc_threshold 0.1, return_thresh 0.01, Bonferroni p_adj), one record per marker."""
 
-def sc_find_anchors(arg1: Any, arg2: Any, arg3: Any = ..., /) -> Any:
-    """sc_find_anchors(arg1, arg2, arg3?)
+def sc_find_anchors(left: Any, right: Any, arg3: Any = ..., /) -> Any:
+    """sc_find_anchors(left, right, {reduction, dims, k_anchor, k_filter, k_score, max_features, trace_neighbours}?) → Record{anchors, candidate_anchors, left_embedding, right_embedding, filter_features, ...}
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Finds Seurat 5-style integration anchors between two cells x features matrices: shared CCA (default) or reciprocal PCA space (reduction 'rpca'), mutual neighbours, filtering and shared-neighbour scoring; returns anchors (left, right, score, raw_score), embeddings and settings."""
 
-def sc_integrate(embedding: Any, batch_ids: Any, /) -> Any:
-    """sc_integrate(embedding, batch_ids) → matrix
+def sc_integrate(matrix: Any, batch_ids: Any, /) -> Any:
+    """sc_integrate(matrix, batch_ids) → List
 
-    BioLang singlecell builtin."""
+    Removes batch effects by subtracting each batch's per-column mean from that batch's cells (rows), with one integer batch id per cell; returns the corrected matrix as a list of rows."""
 
-def sc_integrate_anchors(arg1: Any, arg2: Any, arg3: Any, arg4: Any = ..., /) -> Any:
-    """sc_integrate_anchors(arg1, arg2, arg3, arg4?)
+def sc_integrate_anchors(reference: Any, query: Any, anchor_set: Any, arg4: Any = ..., /) -> Any:
+    """sc_integrate_anchors(reference, query, anchor_set, {k_weight, sd_weight, weight_reduction, return_details, diagnostic_weight_cells}?) → Matrix|Record
 
-    Registered BioLang builtin accepting 3 argument(s)."""
+    Corrects the query matrix toward the reference using an anchor set from sc_find_anchors with Seurat 5 anchor weighting; returns a Matrix of reference rows followed by corrected query rows, or a record with integrated_matrix and weights when return_details is true."""
 
 def sc_merge_objects(left: Any, right: Any, left_batch: Any, right_batch: Any, /) -> Any:
     """sc_merge_objects(left, right, left_batch, right_batch) → Record
 
-    BioLang singlecell builtin."""
+    Concatenates the cells of two single-cell objects with identical genes (matrix, barcodes, obs, layers), sets batch_ids from the two labels (nil keeps existing batch_ids), drops derived results and resets assays, reductions and graphs."""
 
-def sc_pca(matrix: Any, n_components: Any = ..., arg3: Any = ..., arg4: Any = ..., /) -> Any:
-    """sc_pca(matrix, n_components?) → {scores, loadings, explained_variance_ratio, ...}
+def sc_pca(matrix: Any, n_components: Any = ..., center: Any = ..., arg4: Any = ..., /) -> Any:
+    """sc_pca(matrix, n_components?, center?, {solver, initial, compact}?) → Record{scores, loadings, explained_variance, explained_variance_ratio, mean, n_components, converged, sweeps}
 
-    BioLang singlecell builtin.
+    Runs PCA on a cells x genes matrix (dense or sparse) by block subspace iteration, or Lanczos with solver 'lanczos'; returns scores, loadings, explained_variance, explained_variance_ratio, mean and convergence info. n_components defaults to 50, center to true.
 
     Example (BioLang):
 
         let pcs = sc_pca(log_counts, 30)  # pcs.scores is cells x components"""
 
-def sc_scale(arg1: Any, arg2: Any = ..., /) -> Any:
-    """sc_scale(arg1, arg2?)
+def sc_scale(matrix: Any, clip: Any = ..., /) -> Any:
+    """sc_scale(matrix, clip?) → Matrix
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Z-scores each gene (column) of a cells x genes matrix using the sample standard deviation and clips results to plus or minus clip (default 10; nil disables clipping); returns a Matrix."""
 
-def sc_sctransform(matrix: Any, n_variable_features: Any = ..., arg3: Any = ..., /) -> Any:
-    """sc_sctransform(matrix, n_variable_features?) → matrix | {matrix, genes}
+def sc_sctransform(matrix: Any, n_variable_features: Any = ..., covariates: Any = ..., /) -> Any:
+    """sc_sctransform(matrix, n_variable_features?, covariates?) → Record{matrix, genes, ranked_genes, theta, intercept, residual_variance, ...}
 
-    BioLang singlecell builtin."""
+    Normalises a cells x genes count matrix with SCTransform (regularised negative binomial Pearson residuals, optional per-cell latent covariates); returns the residual Matrix, kept 0-based gene indices, ranked_genes and fit details. Genes seen in fewer than 5 cells are dropped."""
 
 def sc_subset_cells(object: Any, indices: Any, /) -> Any:
-    """sc_subset_cells(object, indices) → Record (synchronized metadata/layers)
+    """sc_subset_cells(object, indices) → Record
 
-    BioLang singlecell builtin."""
+    Keeps the given 0-based cells of a single-cell object, subsetting matrices, per-cell lists, obs, layers, assays and reduction embeddings together; drops the knn graph and cell QC table and updates n_cells."""
 
 def sc_subset_genes(object: Any, indices: Any, /) -> Any:
-    """sc_subset_genes(object, indices) → Record (invalidates reductions)
+    """sc_subset_genes(object, indices) → Record
 
-    BioLang singlecell builtin."""
+    Keeps the given 0-based genes of a single-cell object (matrix, norm_matrix, genes, var, layers), drops results that depend on the gene set such as HVGs, PCA, clusters and UMAP, and updates n_genes."""
 
-def sc_umap(arg1: Any, arg2: Any = ..., /) -> Any:
-    """sc_umap(arg1, arg2?)
+def sc_umap(embedding: Any, arg2: Any = ..., /) -> Any:
+    """sc_umap(embedding, {n_components, n_neighbors, n_epochs, min_dist, spread, metric, seed, negative_sample_rate}?) → List
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Computes a UMAP layout of the rows of an embedding (metric 'cosine' or 'euclidean', default cosine; n_neighbors 30, min_dist 0.3, n_components 2, seed 42); returns one coordinate row per cell as a list of lists."""
 
 def sc_validate_object(object: Any, strict: Any = ..., /) -> Any:
-    """sc_validate_object(object, strict?) → validation Record (axes, dimensions, errors, warnings)
+    """sc_validate_object(object, strict?) → Record{schema, ok, error_count, warning_count, errors, warnings, checked_fields, dimensions, axes}
 
-    BioLang singlecell builtin."""
+    Checks a single-cell object's fields and axes (matrix shape, genes, barcodes, obs, var, layers, assays, reductions, graphs) and returns a report with ok, errors and warnings; strict true (or {strict: true}) raises an error instead when invalid."""
 
-def scan(arg1: Any, arg2: Any, arg3: Any, /) -> Any:
-    """scan(arg1, arg2, arg3)
+def scan(collection: Any, initial: Any, fn: Any, /) -> Any:
+    """scan(collection, initial, fn) → List|Stream
 
-    Registered BioLang builtin accepting 3 argument(s)."""
+    Returns the running accumulations of fn(acc, item) starting from initial, one per element: a list for a list, a lazy stream for a stream; initial and fn may be given in either order."""
 
-def scan_bio(arg1: Any, /) -> Any:
-    """scan_bio(arg1)
+def scan_bio(text: Any, /) -> Any:
+    """scan_bio(text) → Record{genes, variants, accessions, species, files, total}
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Finds biological mentions in free text: known cancer and disease gene symbols, rsIDs, HGVS and VCV IDs, GEO/SRA/Ensembl/RefSeq/assembly accessions and DOIs, model species, and URLs to bio data files."""
 
 def scatter(list1: Any, list2: Any, /) -> Any:
     """scatter(list1, list2) → Str (SVG)
@@ -5157,9 +5191,9 @@ def scatter(list1: Any, list2: Any, /) -> Any:
         scatter([1,2,3], [4,5,6])  # → ASCII scatter plot"""
 
 def scatter_by(list: Any, key_fn: Any, /) -> Any:
-    """scatter_by(list, key_fn) → Map{key → List}
+    """scatter_by(list, key_fn) → Map
 
-    BioLang hof builtin."""
+    Returns a map from each key_fn result (as a string) to the list of elements with that key, in original order within each group."""
 
 def scatterplot_matrix(table: Any, options: Any = ..., /) -> Any:
     """scatterplot_matrix(table, options?) → Str
@@ -5170,15 +5204,15 @@ def scatterplot_matrix(table: Any, options: Any = ..., /) -> Any:
 
         scatterplot_matrix(table, {boxed_panels: true, panel_gap: 8, margin: 45, padding: 5})"""
 
-def score_matrix(arg1: Any, /) -> Any:
-    """score_matrix(arg1)
+def score_matrix(name: Any, /) -> Any:
+    """score_matrix(name) → Matrix
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the BLOSUM62, BLOSUM45 or PAM250 substitution matrix as a 20x20 Matrix with amino-acid row and column names."""
 
 def scp(source: Any, dest: Any, /) -> Any:
-    """scp(source, dest) → {source, dest}
+    """scp(source, dest) → Record{source, dest, protocol}
 
-    BioLang transfer builtin."""
+    Copies files or directories recursively with scp -r between local paths and user@host:path locations and returns {source, dest, protocol}."""
 
 def seasonal_components_plot(forecast: Any, options: Any = ..., /) -> Any:
     """seasonal_components_plot(forecast, options?) → Str
@@ -5195,10 +5229,10 @@ def seasonal_forecast_plot(forecast: Any, options: Any = ..., /) -> Any:
 
     Calendar-scaled forecast line, observed points, and uncertainty band."""
 
-def secondary_structure(arg1: Any, /) -> Any:
-    """secondary_structure(arg1)
+def secondary_structure(atoms: Any, /) -> Any:
+    """secondary_structure(atoms) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Assigns H (helix), E (strand) or C (coil) per CA atom from CA-CA distance patterns in a pdb_parse table or coordinate list and returns residue (0-based) and ss columns."""
 
 def select(table: Any, arg2: Any, /, *rest: Any) -> Any:
     """select(table, cols...) → Table
@@ -5206,14 +5240,14 @@ def select(table: Any, arg2: Any, /, *rest: Any) -> Any:
     Keep the named columns, in the order given."""
 
 def select_cols(matrix: Any, indices: Any, /) -> Any:
-    """select_cols(matrix, indices) → matrix
+    """select_cols(matrix, indices) → Matrix|SparseMatrix|List
 
-    BioLang singlecell builtin."""
+    Returns the given 0-based columns, in order, of a Matrix, SparseMatrix or list of rows, keeping the input's kind; errors on an out-of-range index."""
 
-def select_rows(arg1: Any, indices: Any, /) -> Any:
-    """select_rows(matrix|table, indices) → matrix|table
+def select_rows(data: Any, indices: Any, /) -> Any:
+    """select_rows(data, indices) → Table|SparseMatrix|List
 
-    BioLang singlecell builtin."""
+    Returns the given 0-based rows, in order, of a table, SparseMatrix, Matrix or list of rows; tables and sparse matrices keep their type, dense matrices come back as a list of rows."""
 
 def semi_join(left: Any, right: Any, key: Any, /) -> Any:
     """semi_join(left, right, key) → Table
@@ -5225,15 +5259,15 @@ def seq_len(seq: Any, /) -> Any:
 
     Length of a DNA, RNA or protein sequence. For lists, strings and tables, use len."""
 
-def sequence_logo(arg1: Any, arg2: Any = ..., /) -> Any:
-    """sequence_logo(arg1, arg2?)
+def sequence_logo(sequences: Any, arg2: Any = ..., /) -> Any:
+    """sequence_logo(sequences, {title, width, height, format}?) → Str (SVG) | Nil
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Draws an information-content sequence logo (bits) from a List of equal-length aligned DNA, RNA or protein sequences; the alphabet is DNA if the first sequence is all ACGTU, else protein. Returns SVG text."""
 
 def set(list: Any, /) -> Any:
-    """set(list) → Set (deduped)
+    """set(list) → Set
 
-    BioLang list builtin."""
+    Returns a Set of the list's distinct elements in first-seen order; a Set is returned as is."""
 
 def set_dataset_label(table: Any, label: Any, /) -> Any:
     """set_dataset_label(table, label) → Table
@@ -5266,113 +5300,113 @@ def set_var_label(table: Any, col: Any, label: Any = ..., /) -> Any:
     Label one column, or pass a record of {column: label} in place of col to label several."""
 
 def sftp_download(url: Any, path: Any = ..., /) -> Any:
-    """sftp_download(url, path?) → {path, size}
+    """sftp_download(url, path?) → Record{path, size, protocol}
 
-    BioLang transfer builtin."""
+    Downloads a remote file over SSH (sftp://user@host/path or user@host:path) with scp to path (default ~/.biolang/downloads/<filename>) and returns {path, size, protocol}."""
 
 def sftp_upload(path: Any, url: Any, /) -> Any:
-    """sftp_upload(path, url) → {size}
+    """sftp_upload(path, url) → Record{size, protocol}
 
-    BioLang transfer builtin."""
+    Uploads a local file over SSH with scp to an sftp://user@host/path or user@host:path destination and returns {size, protocol}."""
 
-def sha1(arg1: Any, /) -> Any:
-    """sha1(arg1)
+def sha1(text: Any, /) -> Any:
+    """sha1(text) → Str (hex)
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the SHA-1 digest of a string's UTF-8 bytes as 40 lowercase hex characters."""
 
-def sha256(str: Any, /) -> Any:
-    """sha256(str) → Str (hex)
+def sha256(text: Any, /) -> Any:
+    """sha256(text) → Str (hex)
 
-    BioLang hash builtin."""
+    Returns the SHA-256 digest of a string's UTF-8 bytes as 64 lowercase hex characters."""
 
-def sha512(str: Any, /) -> Any:
-    """sha512(str) → Str (hex)
+def sha512(text: Any, /) -> Any:
+    """sha512(text) → Str (hex)
 
-    BioLang hash builtin."""
+    Returns the SHA-512 digest of a string's UTF-8 bytes as 128 lowercase hex characters."""
 
 def shapiro_wilk(x: Any, /) -> Any:
-    """shapiro_wilk(x)
+    """shapiro_wilk(x) → Record{statistic, p_value, n, method}
 
     shapiro_wilk(x): Shapiro-Wilk test of normality for 3 to 5000 values. A large p-value does not show the data are normal."""
 
-def shared_clones(arg1: Any, /) -> Any:
-    """shared_clones(arg1)
+def shared_clones(repertoires: Any, /) -> Any:
+    """shared_clones(repertoires) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the CDR3 sequences found in at least two of a list of repertoire tables, with columns cdr3 and n_samples, most shared first."""
 
-def shell(cmd: Any, stdin: Any = ..., /) -> Any:
-    """shell(cmd, stdin?) → {stdout, stderr, exit_code}
+def shell(command: Any, stdin: Any = ..., /) -> Any:
+    """shell(command, stdin?) → Record{stdout, stderr, exit_code}
 
-    BioLang text builtin.
+    Runs a command through the system shell (sh -c, or cmd /C on Windows), optionally feeding stdin, waits for it, and returns its stdout, stderr and exit_code.
 
     Example (BioLang):
 
         shell("echo hello")  # → {stdout, stderr, exit_code}"""
 
-def shortest_path(arg1: Any, arg2: Any, arg3: Any, /) -> Any:
-    """shortest_path(arg1, arg2, arg3)
+def shortest_path(graph: Any, arg2: Any, to: Any, /) -> Any:
+    """shortest_path(graph, from, to) → List[Str]|Nil
 
-    Registered BioLang builtin accepting 3 argument(s)."""
+    Returns the node ids along a fewest-edges path from node from to node to (breadth-first, edge weights ignored), or nil when to is unreachable."""
 
-def sign(n: Any, /) -> Any:
-    """sign(n) → -1|0|1
+def sign(x: Any, /) -> Any:
+    """sign(x) → Int|Float
 
-    BioLang math builtin."""
+    Returns -1, 0 or 1 by the sign of x: an Int for an Int argument, a Float for a Float (NaN stays NaN)."""
 
 def sin(radians: Any, /) -> Any:
     """sin(radians) → Float
 
-    BioLang math builtin."""
+    Returns the sine of an angle given in radians."""
 
-def six_frame_translate(arg1: Any, /) -> Any:
-    """six_frame_translate(arg1)
+def six_frame_translate(seq: Any, /) -> Any:
+    """six_frame_translate(seq) → List[Record]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Translates a DNA sequence in all six frames up to the first stop and returns {frame (+1..+3, -1..-3), start, protein, length} for each."""
 
-def size_factors(arg1: Any, /) -> Any:
-    """size_factors(arg1)
+def size_factors(counts: Any, /) -> Any:
+    """size_factors(counts) → List[Float]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns DESeq-style median-of-ratios size factors, one per column of a genes-by-samples count table; genes with a zero in any sample are skipped."""
 
 def sketch(seq: Any, k: Any = ..., n: Any = ..., /) -> Any:
-    """sketch(seq, k?, n?) → List (MinHash sketch)
+    """sketch(seq, k?, n?) → List[Int]
 
-    BioLang hash builtin."""
+    Returns a MinHash sketch of a string or sequence: the n smallest distinct hashes of its uppercased k-mers (k=21, n=1000 by default); empty if the sequence is shorter than k."""
 
 def sketch_dist(a: Any, b: Any, /) -> Any:
-    """sketch_dist(a, b) → Float (Jaccard distance 0–1)
+    """sketch_dist(a, b) → Float
 
-    BioLang hash builtin."""
+    Returns the Jaccard distance (1 - shared/union, 0 identical to 1 disjoint) between two MinHash sketches from sketch()."""
 
 def skewness(x: Any, type: Any = ..., /) -> Any:
-    """skewness(x, type = 2)
+    """skewness(x, type = 2) → Float
 
     skewness(x, type = 2): sample skewness. Type 2 is the adjusted estimator (SAS, SPSS, Excel); 1 the moment ratio; 3 the default of R's e1071."""
 
-def slack(arg1: Any, arg2: Any = ..., /) -> Any:
-    """slack(arg1, arg2?)
+def slack(webhook_url: Any, message: Any = ..., /) -> Any:
+    """slack(webhook_url?, message) → Nil
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Posts a message to a Slack incoming webhook given first or in SLACK_WEBHOOK; a record with title, status, message and fields becomes Block Kit sections. Returns nil."""
 
 def sleep(ms: Any, /) -> Any:
-    """sleep(ms)
+    """sleep(ms) → Nil
 
-    BioLang core builtin."""
+    Pauses the script for the given number of milliseconds and returns nil."""
 
-def slice(arg1: Any, start: Any, end: Any = ..., /) -> Any:
-    """slice(list|str, start, end?) → List|Str
+def slice(data: Any, start: Any, end: Any = ..., /) -> Any:
+    """slice(data, start, end?) → List|Str|Table|DNA|RNA|Protein
 
-    BioLang list builtin."""
+    Returns the elements, characters, rows or residues from 0-based start up to but not including end (default the end); indexes past the end are clamped."""
 
-def snn_graph(arg1: Any, arg2: Any = ..., arg3: Any = ..., /) -> Any:
-    """snn_graph(arg1, arg2?, arg3?)
+def snn_graph(embedding: Any, k: Any = ..., prune: Any = ..., /) -> Any:
+    """snn_graph(embedding, k?, prune?) → List[Record{source, target, weight}]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Builds a shared-nearest-neighbour graph over embedding rows: Jaccard overlap of each pair's k-neighbourhoods (self included, k default 15), dropping edges below prune (default 1/15); returns undirected edges with source, target and weight."""
 
-def solve(arg1: Any, arg2: Any, /) -> Any:
-    """solve(arg1, arg2)
+def solve(a: Any, b: Any, /) -> Any:
+    """solve(a, b) → List[Float]
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Solves the linear system a x = b for a square Matrix a and a list of numbers b, returning x."""
 
 def sort(list: Any, cmp_fn: Any = ..., /) -> Any:
     """sort(list, cmp_fn?) → List
@@ -5388,129 +5422,129 @@ def sort_by(list: Any, fn: Any, /) -> Any:
 
     A sorted copy of a list, ordered by a key function |x| key, or by a comparison |a, b| that returns a negative number, zero or a positive number."""
 
-def sorting_reversals(arg1: Any, arg2: Any, /) -> Any:
-    """sorting_reversals(arg1, arg2)
+def sorting_reversals(source: Any, target: Any, /) -> Any:
+    """sorting_reversals(source, target) → List
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns one shortest series of reversals turning source into target, each as a [from, to] pair of 1-based inclusive positions."""
 
-def sparkline(data: Any, /) -> Any:
-    """sparkline(data) → Str (ASCII)
+def sparkline(values: Any, /) -> Any:
+    """sparkline(values) → Str
 
-    BioLang plot builtin."""
+    Returns a one-line sparkline of a List of numbers using the block characters ▁ to █, scaled between the minimum and maximum."""
 
-def sparse_col_sums(m: Any, /) -> Any:
-    """sparse_col_sums(m) → List[Float]
+def sparse_col_sums(sparse: Any, /) -> Any:
+    """sparse_col_sums(sparse) → List[Float]
 
-    BioLang sparse builtin."""
+    Returns the sum of each column of a SparseMatrix."""
 
-def sparse_get(m: Any, i: Any, j: Any, /) -> Any:
-    """sparse_get(m, i, j) → Float
+def sparse_get(sparse: Any, i: Any, j: Any, /) -> Any:
+    """sparse_get(sparse, i, j) → Float
 
-    BioLang sparse builtin."""
+    Returns the value at 0-based row i and column j of a SparseMatrix, 0.0 for entries that are not stored."""
 
-def sparse_matrix(arg1: Any, ncol: Any = ..., entries: Any = ..., /) -> Any:
-    """sparse_matrix(data | nrow, ncol, entries) → SparseMatrix
+def sparse_matrix(data_or_nrow: Any, ncol: Any = ..., entries: Any = ..., /) -> Any:
+    """sparse_matrix(data_or_nrow, ncol?, entries?) → SparseMatrix
 
-    BioLang sparse builtin."""
+    Builds a CSR SparseMatrix from nested dense row lists, from a record {rows, cols, vals, nrow, ncol} of triplets, or from nrow, ncol and a list of {row, col, val} records."""
 
-def sparse_row_sums(m: Any, /) -> Any:
-    """sparse_row_sums(m) → List[Float]
+def sparse_row_sums(sparse: Any, /) -> Any:
+    """sparse_row_sums(sparse) → List[Float]
 
-    BioLang sparse builtin."""
+    Returns the sum of each row of a SparseMatrix."""
 
 def spatial_gearysc(expression: Any, edges: Any, /) -> Any:
     """spatial_gearysc(expression, edges) → Float
 
     Geary's C over the same neighbour table as spatial_moransi: below 1 neighbouring spots are alike, above 1 they differ. NaN when the values do not vary."""
 
-def spatial_moransi(expression: Any, edges: Any, /) -> Any:
-    """spatial_moransi(expression, edges) → Float
+def spatial_moransi(values: Any, neighbors: Any, /) -> Any:
+    """spatial_moransi(values, neighbors) → Float
 
-    BioLang singlecell builtin."""
+    Returns Moran's I spatial autocorrelation of one value per cell over a neighbour table with cell and neighbor columns (e.g. from spatial_neighbors) using binary weights; NaN when the values are constant."""
 
-def spatial_neighbors(coordinates: Any, k: Any = ..., /) -> Any:
-    """spatial_neighbors(coordinates, k?) → List[Record]
+def spatial_neighbors(coords: Any, k: Any = ..., /) -> Any:
+    """spatial_neighbors(coords, k?) → Table
 
-    BioLang singlecell builtin."""
+    Finds each spot's k nearest neighbours (default 6) by Euclidean distance from a table with x and y columns; returns a table with 0-based cell, neighbor and distance."""
 
 def spearman(x: Any, y: Any, options: Any = ..., /) -> Any:
     """spearman(x, y, options?) → Record
 
     Spearman rank correlation with its p-value. Pass {exact: true} for the exact p-value in small samples."""
 
-def spectrum_convolution(arg1: Any, /) -> Any:
-    """spectrum_convolution(arg1)
+def spectrum_convolution(spectrum: Any, /) -> Any:
+    """spectrum_convolution(spectrum) → List[Int]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns every positive pairwise difference between the masses of a spectrum, sorted, with repeats kept."""
 
-def spectrum_score(arg1: Any, arg2: Any, /) -> Any:
-    """spectrum_score(arg1, arg2)
+def spectrum_score(theoretical: Any, observed: Any, /) -> Any:
+    """spectrum_score(theoretical, observed) → Int
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns the number of masses shared by two spectra, counting multiplicity; either may be a list of masses or a peptide string."""
 
-def splice_sites(arg1: Any, /) -> Any:
-    """splice_sites(arg1)
+def splice_sites(seq: Any, /) -> Any:
+    """splice_sites(seq) → List[Record]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns every GT/GC donor and AG acceptor dinucleotide on both strands as {pos, end, strand, site_type, dinucleotide, is_canonical}, positions 0-based half-open on the forward strand."""
 
 def split(str: Any, sep: Any, /) -> Any:
-    """split(str, sep) → List
+    """split(str, sep) → List[Str]
 
-    BioLang list builtin.
+    Returns the parts of the string between occurrences of the literal separator, keeping empty parts; an empty separator splits into characters.
 
     Example (BioLang):
 
         "a,b,c" |> split(",")  # → ["a", "b", "c"]"""
 
-def sql(arg1: Any, arg2: Any, arg3: Any = ..., /) -> Any:
-    """sql(arg1, arg2, arg3?)
+def sql(db: Any, query: Any, params: Any = ..., /) -> Any:
+    """sql(db, query, params?) → Table|Int
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Runs a SQL statement on a SQLite handle with ? placeholders bound from params (a list or one value); SELECT, WITH, PRAGMA and EXPLAIN return a Table, other statements the number of rows changed."""
 
-def sql_close(arg1: Any, /) -> Any:
-    """sql_close(arg1)
+def sql_close(db: Any, /) -> Any:
+    """sql_close(db) → Nil
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns nil; a no-op kept for clarity, since the connection closes when the last reference to the handle goes away."""
 
-def sql_insert(arg1: Any, arg2: Any, arg3: Any, /) -> Any:
-    """sql_insert(arg1, arg2, arg3)
+def sql_insert(db: Any, table_name: Any, rows: Any, /) -> Any:
+    """sql_insert(db, table_name, rows) → Int
 
-    Registered BioLang builtin accepting 3 argument(s)."""
+    Inserts the rows of a Table or a list of records into an existing SQLite table in one transaction and returns the number of rows inserted."""
 
-def sql_schema(arg1: Any, arg2: Any, /) -> Any:
-    """sql_schema(arg1, arg2)
+def sql_schema(db: Any, table_name: Any, /) -> Any:
+    """sql_schema(db, table_name) → Table
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns the columns of a SQLite table as a Table with cid, name, type, notnull and pk."""
 
-def sql_tables(arg1: Any, /) -> Any:
-    """sql_tables(arg1)
+def sql_tables(db: Any, /) -> Any:
+    """sql_tables(db) → List[Str]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the names of the tables in a SQLite database, sorted."""
 
-def sqlite(arg1: Any = ..., /) -> Any:
-    """sqlite(arg1?)
+def sqlite(path: Any = ..., /) -> Any:
+    """sqlite(path?) → Value (database handle)
 
-    Registered BioLang builtin accepting 0 argument(s)."""
+    Opens or creates a SQLite database file (in memory when no path is given) in WAL mode and returns a handle for sql() and friends."""
 
-def sqrt(n: Any, /) -> Any:
-    """sqrt(n) → Float
+def sqrt(x: Any, /) -> Any:
+    """sqrt(x) → Float
 
-    BioLang math builtin."""
+    Returns the square root of x (NaN for negative x)."""
 
-def sra_fastq(accession: Any, path: Any = ..., /) -> Any:
-    """sra_fastq(accession, path?) → {files, accession}
+def sra_fastq(accession: Any, outdir: Any = ..., /) -> Any:
+    """sra_fastq(accession, outdir?) → Record{accession, output_dir, files}
 
-    BioLang transfer builtin."""
+    Converts an SRA run to FASTQ with fasterq-dump --split-3 into outdir (default ~/.biolang/fastq) and returns {accession, output_dir, files}, files listing the .fastq paths found."""
 
-def sra_prefetch(accession: Any, path: Any = ..., /) -> Any:
-    """sra_prefetch(accession, path?) → {path, accession}
+def sra_prefetch(accession: Any, outdir: Any = ..., /) -> Any:
+    """sra_prefetch(accession, outdir?) → Record{path, accession, output_dir}
 
-    BioLang transfer builtin."""
+    Downloads an SRA run with SRA Toolkit prefetch into outdir (default ~/.biolang/sra) and returns {path, accession, output_dir}, path being <outdir>/<accession>/<accession>.sra."""
 
 def starts_with(str: Any, prefix: Any, /) -> Any:
     """starts_with(str, prefix) → Bool
 
-    BioLang string builtin."""
+    Returns true if the string begins with the given prefix."""
 
 def stats_associations(table: Any, options: Any = ..., /) -> Any:
     """stats_associations(table, options?) → Record{pairs,high_association_pairs,threshold}
@@ -5905,113 +5939,113 @@ def str(value: Any, /) -> Any:
     The text form of any value, as println shows it."""
 
 def str_len(str: Any, /) -> Any:
-    """str_len(str) → Int (char count)
+    """str_len(str) → Int
 
-    BioLang string builtin."""
+    Returns the number of characters (Unicode scalar values, not bytes) in a string."""
 
 def str_repeat(str: Any, n: Any, /) -> Any:
     """str_repeat(str, n) → Str
 
-    BioLang string builtin."""
+    Returns the string repeated n times."""
 
 def str_replace(str: Any, arg2: Any, to: Any, /) -> Any:
     """str_replace(str, from, to) → Str
 
-    BioLang string builtin."""
+    Returns the string with every occurrence of from replaced by to."""
 
 def stream_batch(stream: Any, n: Any, fn: Any, /) -> Any:
-    """stream_batch(stream, n, fn) → List (process in batches)
+    """stream_batch(stream, n, fn) → List
 
-    BioLang stream builtin."""
+    Returns the results of calling fn on each successive batch of up to n items from a stream or list, consuming the stream."""
 
 def stream_chunks(stream: Any, n: Any, /) -> Any:
-    """stream_chunks(stream, n) → Stream of List (chunks of n)
+    """stream_chunks(stream, n) → Stream
 
-    BioLang stream builtin."""
+    Returns a lazy stream of lists of n consecutive items from a stream or list; the last list may be shorter."""
 
 def stream_concat(a: Any, b: Any, /) -> Any:
-    """stream_concat(a, b) → Stream (lazy concat)
+    """stream_concat(a, b) → Stream
 
-    BioLang text builtin."""
+    Returns a stream of the items of a followed by the items of b, where each is a Stream or List; stream inputs are read in full first."""
 
 def stream_lines(path: Any, /) -> Any:
-    """stream_lines(path) → Stream (lazy file reader)
+    """stream_lines(path) → Stream
 
-    BioLang text builtin."""
+    Opens a text file and returns a lazy stream of its lines as strings, without line endings, so large files are not loaded into memory."""
 
 def stream_skip(stream: Any, n: Any, /) -> Any:
-    """stream_skip(stream, n) → Stream (skip first n)
+    """stream_skip(stream, n) → Stream
 
-    BioLang stream builtin."""
+    Returns a stream of the remaining items after discarding the first n items of a stream or list."""
 
 def stream_take(stream: Any, n: Any, /) -> Any:
-    """stream_take(stream, n) → List (first n items)
+    """stream_take(stream, n) → List
 
-    BioLang stream builtin."""
+    Returns a list of the first n items of a stream or list (fewer if it ends), consuming them from the stream."""
 
-def string_enrichment(arg1: Any, arg2: Any, /) -> Any:
-    """string_enrichment(arg1, arg2)
+def string_enrichment(identifiers: Any, species: Any, /) -> Any:
+    """string_enrichment(identifiers, species) → List[Record]
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Runs STRING functional enrichment on a list of protein identifiers for an NCBI taxon ID (e.g. 9606) and returns records {category, term, description, gene_count, p_value, fdr}."""
 
-def string_network(arg1: Any, arg2: Any, /) -> Any:
-    """string_network(arg1, arg2)
+def string_network(identifiers: Any, species: Any, /) -> Any:
+    """string_network(identifiers, species) → List[Record]
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns the STRING interactions among a list of protein identifiers for an NCBI taxon ID (e.g. 9606) as records {protein_a, protein_b, score}, score being the combined score from 0 to 1."""
 
-def strip_chr(arg1: Any, /) -> Any:
-    """strip_chr(arg1)
+def strip_chr(name: Any, /) -> Any:
+    """strip_chr(name) → Str|Interval|Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns a chromosome name without a leading chr (chr1 gives 1); an Interval gets its chrom stripped, and a table its chrom, chr or seqid column."""
 
-def subgraph(arg1: Any, arg2: Any, /) -> Any:
-    """subgraph(arg1, arg2)
+def subgraph(graph: Any, node_ids: Any, /) -> Any:
+    """subgraph(graph, node_ids) → Record{_graph, nodes, edges, directed}
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns the subgraph induced by the listed node ids: those nodes and the edges between them."""
 
-def subseq(arg1: Any, arg2: Any, arg3: Any = ..., /) -> Any:
-    """subseq(arg1, arg2, arg3?)
+def subseq(seq: Any, start: Any, end: Any = ..., /) -> Any:
+    """subseq(seq, start, end?) → DNA|RNA|Protein
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns the slice of a sequence from start to end, 0-based and half-open (end defaults to the length), keeping its type; out-of-range bounds are an error."""
 
-def substitution_score(arg1: Any, arg2: Any, arg3: Any, /) -> Any:
-    """substitution_score(arg1, arg2, arg3)
+def substitution_score(matrix: Any, a: Any, b: Any, /) -> Any:
+    """substitution_score(matrix, a, b) → Float
 
-    Registered BioLang builtin accepting 3 argument(s)."""
+    Returns the score for residues a and b (case-insensitive) from a substitution matrix made by score_matrix, such as score_matrix("blosum62")."""
 
 def substr(str: Any, start: Any, len: Any = ..., /) -> Any:
     """substr(str, start, len?) → Str
 
-    BioLang string builtin."""
+    Returns len characters of the string from 0-based start (to the end when len is omitted); out-of-range parts are clamped."""
 
-def subtract(arg1: Any, arg2: Any, /) -> Any:
-    """subtract(arg1, arg2)
+def subtract(table_a: Any, table_b: Any, /) -> Any:
+    """subtract(table_a, table_b) → Table
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns the rows of table_a whose interval overlaps no interval in table_b; whole rows are dropped, not trimmed."""
 
-def suffix_array(arg1: Any, /) -> Any:
-    """suffix_array(arg1)
+def suffix_array(text: Any, /) -> Any:
+    """suffix_array(text) → List[Int]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the 0-based start positions of all suffixes of a string or sequence in lexicographic order; no end sentinel is added."""
 
-def sum(list: Any, /) -> Any:
-    """sum(list) → Float
+def sum(values: Any, /) -> Any:
+    """sum(values) → Int|Float
 
-    BioLang stats builtin.
+    Returns the sum of a numeric list: an Int when every value is an Int (0 for an empty list), otherwise a Float.
 
     Example (BioLang):
 
-        [1, 2, 3] |> sum()  # → 6"""
+        [1, 2, 3] |> sum()  # → 6 (Int); [1, 2.5] |> sum()  # → 3.5"""
 
 def summarize(grouped: Any, fn: Any, /) -> Any:
     """summarize(grouped, fn) → Table
 
     Reduce each group made by group_by to one row: the function gets the group's key and its rows and returns a record."""
 
-def summary(list: Any, /) -> Any:
-    """summary(list) → Record{count,min,median,mean,max,sd}
+def summary(list_or_table: Any, /) -> Any:
+    """summary(list_or_table) → Record{count, min, median, mean, max, sd}|Table
 
-    BioLang stats builtin.
+    For a numeric list returns count, min, median, mean, max and sample SD; for a table returns one row per column with column, type, non-nil count, min, max and mean.
 
     Example (BioLang):
 
@@ -6027,20 +6061,20 @@ def survey_prop(indicators: Any, weights: Any, conf_level: Any = ..., /) -> Any:
 
     Weighted proportion of 0/1 indicators with a design-based standard error. Weights only: strata and clusters are not taken into account."""
 
-def svd(arg1: Any, /) -> Any:
-    """svd(arg1)
+def svd(matrix: Any, /) -> Any:
+    """svd(matrix) → Record{u, d, vt}
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Computes the singular value decomposition of a Matrix and returns u, the singular values d (largest first) and vt."""
 
-def swap(arg1: Any, arg2: Any, arg3: Any, /) -> Any:
-    """swap(arg1, arg2, arg3)
+def swap(list: Any, i: Any, j: Any, /) -> Any:
+    """swap(list, i, j) → List
 
-    Registered BioLang builtin accepting 3 argument(s)."""
+    Returns a copy of the list with the items at 0-based positions i and j exchanged; an out-of-range index is an error."""
 
 def symmetric_difference(set1: Any, set2: Any, /) -> Any:
     """symmetric_difference(set1, set2) → Set
 
-    BioLang list builtin."""
+    Returns a Set of the elements in exactly one of the two Sets."""
 
 def table(records: Any, /) -> Any:
     """table(records) → Table
@@ -6052,154 +6086,154 @@ def table(records: Any, /) -> Any:
         table([{a: 1, b: 2}, {a: 3, b: 4}])  # → Table"""
 
 def table_cast(table: Any, col: Any, type: Any, /) -> Any:
-    """table_cast(table, col, type) → Table (coerce column)
+    """table_cast(table, col, type) → Table
 
-    BioLang table builtin."""
+    Returns the table with column col converted to type Int, Float or Str; values that cannot be converted become nil, and an unknown type leaves the column unchanged."""
 
 def table_col_types(table: Any, /) -> Any:
-    """table_col_types(table) → Record{col → type_str}
+    """table_col_types(table) → Record
 
-    BioLang table builtin."""
+    Returns a record mapping each column name to the type of its first non-nil value: Int, Float, Str, Bool, Mixed for other types, or Nil if all values are nil."""
 
 def table_schema(table: Any, /) -> Any:
     """table_schema(table) → Record{columns, types, nrow, ncol}
 
-    BioLang table builtin."""
+    Returns the table's column names, the type name of each column's first non-nil value, and its row and column counts."""
 
 def table_set_col_type(table: Any, col: Any, type: Any, /) -> Any:
     """table_set_col_type(table, col, type) → Record{table, schema}
 
-    BioLang table builtin."""
+    Returns {table, schema} for table_validate: the table unchanged and a schema giving col the type name and every other column Any."""
 
-def table_validate(schema_record: Any, /) -> Any:
-    """table_validate(schema_record) → Record{valid, errors}
+def table_validate(typed: Any, /) -> Any:
+    """table_validate(typed) → Record{valid, errors}
 
-    BioLang table builtin."""
+    Returns {valid, errors} for a {table, schema} record: an error message for each non-nil cell whose type name differs from its column's schema type (Any is skipped)."""
 
 def table1(table: Any, group_col: Any, vars: Any = ..., /) -> Any:
     """table1(table, group_col, vars?) → Table
 
     Baseline characteristics by group: mean (SD) for numeric columns, n (%) for categories, with a test p-value per variable."""
 
-def tad_boundaries(arg1: Any, arg2: Any, /) -> Any:
-    """tad_boundaries(arg1, arg2)
+def tad_boundaries(scores: Any, min_delta: Any, /) -> Any:
+    """tad_boundaries(scores, min_delta) → List[Int]
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns the 0-based indices of local minima in an insulation-score list whose combined drop from both neighbours is at least 2 x min_delta; nil scores are never minima."""
 
-def tail(list: Any, n: Any = ..., /) -> Any:
-    """tail(list, n?) → List
+def tail(list_or_table: Any, n: Any = ..., /) -> Any:
+    """tail(list_or_table, n?) → List|Table
 
-    BioLang list builtin."""
+    Returns the last n elements of a list or rows of a table (default 5)."""
 
-def tajima_d(arg1: Any, arg2: Any, /) -> Any:
-    """tajima_d(arg1, arg2)
+def tajima_d(pairwise_diffs: Any, n_sequences: Any, /) -> Any:
+    """tajima_d(pairwise_diffs, n_sequences) → Float
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns Tajima's D from a list of per-site pairwise difference counts (non-zero sites are segregating) and the number of sampled sequences; 0.0 when there are no segregating sites."""
 
-def take(arg1: Any, n: Any, /) -> Any:
-    """take(stream|list, n) → List
+def take(collection: Any, n: Any, /) -> Any:
+    """take(collection, n) → List|Table
 
-    BioLang table builtin."""
+    Returns the first n elements of a list or rows of a table, or the next n items of a stream as a list (consuming them)."""
 
-def take_while(arg1: Any, arg2: Any, /) -> Any:
-    """take_while(arg1, arg2)
+def take_while(list: Any, predicate: Any, /) -> Any:
+    """take_while(list, predicate) → List
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns the leading elements of the list for which the predicate is true, stopping at the first false."""
 
 def tan(radians: Any, /) -> Any:
     """tan(radians) → Float
 
-    BioLang math builtin."""
+    Returns the tangent of an angle given in radians."""
 
 def tap(value: Any, fn: Any, /) -> Any:
     """tap(value, fn) → Value
 
     Call a function on a value for its effect, such as printing it partway through a pipeline, and pass the value on unchanged."""
 
-def taxonomic_collapse(arg1: Any, arg2: Any, /) -> Any:
-    """taxonomic_collapse(arg1, arg2)
+def taxonomic_collapse(table: Any, level: Any, /) -> Any:
+    """taxonomic_collapse(table, level) → Table
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Sums sample columns by taxon at level (phylum, class, order, family, genus, species or p/c/o/f/g/s) parsed from a semicolon-separated taxonomy column (p__ style prefixes); returns taxon plus samples, missing as Unclassified."""
 
-def teams(arg1: Any, arg2: Any = ..., /) -> Any:
-    """teams(arg1, arg2?)
+def teams(webhook_url: Any, message: Any = ..., /) -> Any:
+    """teams(webhook_url?, message) → Nil
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Posts a message to a Microsoft Teams webhook given first or in TEAMS_WEBHOOK as a MessageCard, a record's fields becoming facts, and returns nil."""
 
 def tee(value: Any, path: Any, /) -> Any:
-    """tee(value, path) → value (writes to file)
+    """tee(value, path) → Value
 
-    BioLang text builtin."""
+    Writes the value's display text to a file (replacing it) and returns the value unchanged, so it can sit in the middle of a pipe."""
 
-def telegram(arg1: Any, arg2: Any = ..., arg3: Any = ..., /) -> Any:
-    """telegram(arg1, arg2?, arg3?)
+def telegram(token: Any, chat_id: Any = ..., message: Any = ..., /) -> Any:
+    """telegram(token?, chat_id?, message) → Nil
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Sends a Markdown message through the Telegram Bot API; with one or two arguments the token (and chat ID) come from TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID. Returns nil."""
 
 def temp_dir() -> Any:
     """temp_dir() → Str (path)
 
-    BioLang fs builtin."""
+    Creates a new empty directory with a unique bl_<nanoseconds> name under the system temp directory and returns its path; it is not removed automatically."""
 
 def temp_file() -> Any:
     """temp_file() → Str (path)
 
-    BioLang fs builtin."""
+    Creates a new empty file with a unique bl_<nanoseconds> name under the system temp directory and returns its path; it is not removed automatically."""
 
-def tile_genome(arg1: Any, arg2: Any, arg3: Any = ..., /) -> Any:
-    """tile_genome(arg1, arg2, arg3?)
+def tile_genome(chrom_sizes: Any, tile_size: Any, overlap: Any = ..., /) -> Any:
+    """tile_genome(chrom_sizes, tile_size, overlap=0) → Table
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Tiles each chromosome with windows of tile_size stepped by tile_size - overlap and returns a Table {chrom, start, end, bin_id}, 0-based half-open, tiles clipped at the chromosome end."""
 
 def time_it(fn: Any, /) -> Any:
-    """time_it(fn) → fn (prints elapsed time)
+    """time_it(fn) → Function
 
-    BioLang hof builtin."""
+    Returns the function unchanged; it does not yet time or print anything, directly or as the @time_it decorator."""
 
 def timestamp() -> Any:
-    """timestamp() → Int (Unix epoch seconds)
+    """timestamp() → Int
 
-    BioLang datetime builtin."""
+    Returns the current Unix time in whole seconds since 1970-01-01 UTC."""
 
 def timestamp_ms() -> Any:
-    """timestamp_ms() → Int (Unix epoch ms)
+    """timestamp_ms() → Int
 
-    BioLang datetime builtin."""
+    Returns the current Unix time in milliseconds since 1970-01-01 UTC."""
 
-def titv_ratio(arg1: Any, /) -> Any:
-    """titv_ratio(arg1)
+def titv_ratio(variants: Any, /) -> Any:
+    """titv_ratio(variants) → Float
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the transition/transversion ratio of the single-base substitutions in a vcf_parse table (multi-allelic ALTs counted per allele, indels skipped); inf with no transversions."""
 
-def tm(arg1: Any, /) -> Any:
-    """tm(arg1)
+def tm(seq: Any, /) -> Any:
+    """tm(seq) → Float
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns a melting temperature in Celsius: 2(A+T) + 4(G+C) below 14 bases, otherwise 81.5 + 16.6 log10(0.05) + 41 GC/N - 600/N."""
 
 def to_dense(sparse: Any, /) -> Any:
     """to_dense(sparse) → Matrix
 
-    BioLang sparse builtin."""
+    Converts a SparseMatrix to a dense Matrix, keeping row and column names."""
 
-def to_html(arg1: Any, /) -> Any:
-    """to_html(arg1)
+def to_html(value: Any, /) -> Any:
+    """to_html(value) → Str
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Renders any value as a standalone styled HTML document (tables up to 100 rows and 30 columns, records as key-value tables, lists as bullets) and returns it."""
 
-def to_interval(arg1: Any, /) -> Any:
-    """to_interval(arg1)
+def to_interval(record_or_table: Any, /) -> Any:
+    """to_interval(record_or_table) → Interval|List
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns an Interval from a record with chrom (or seqid), start, end and optional strand, or a list of Intervals from such a table; start and end are copied unchanged, with no BED/GFF conversion."""
 
-def to_markdown(arg1: Any, /) -> Any:
-    """to_markdown(arg1)
+def to_markdown(value: Any, /) -> Any:
+    """to_markdown(value) → Str
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Renders any value as Markdown: a Table as a pipe table, a Record as bold key lines, a List as bullets, sequences in backticks, a Matrix up to 50 rows and 20 columns."""
 
 def to_newick(tree: Any, /) -> Any:
-    """to_newick(tree) → Str (Newick text of a neighbor_joining tree)
+    """to_newick(tree) → Str
 
-    BioLang bio builtin."""
+    Returns the Newick text of a neighbor_joining tree, with branch lengths and unnamed inner nodes, ending in a semicolon."""
 
 def to_records(table: Any, /) -> Any:
     """to_records(table) → List
@@ -6209,12 +6243,12 @@ def to_records(table: Any, /) -> Any:
 def to_sparse(matrix: Any, /) -> Any:
     """to_sparse(matrix) → SparseMatrix
 
-    BioLang sparse builtin."""
+    Converts a dense Matrix to a CSR SparseMatrix, keeping row and column names."""
 
-def to_stream(arg1: Any, /) -> Any:
-    """to_stream(arg1)
+def to_stream(collection: Any, /) -> Any:
+    """to_stream(collection) → Stream
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns a stream over a list's elements or a table's rows as records; a stream is returned as is."""
 
 def to_string(value: Any, /) -> Any:
     """to_string(value) → Str
@@ -6226,65 +6260,65 @@ def to_table(records: Any, /) -> Any:
 
     Alias of `table`. Make a table from a list of records, or from a record of columns. Columns keep the order they were written in."""
 
-def tool(name: Any, cmd: Any, opts: Any = ..., /) -> Any:
-    """tool(name, cmd, opts?) → {stdout, stderr, exit_code}
+def tool(name: Any, cmd: Any, arg3: Any = ..., /) -> Any:
+    """tool(name, cmd, {mount, workdir, env}?) → Record{stdout, stderr, exit_code}
 
-    BioLang container builtin."""
+    Resolves a BioContainers image for a tool name on Quay and runs a shell command in it as container_run does, returning {stdout, stderr, exit_code}."""
 
 def tool_available() -> Any:
-    """tool_available() → {runtime, version, image_dir}
+    """tool_available() → Record{runtime, version, image_dir}
 
-    BioLang container builtin."""
+    Alias of container_available: returns {runtime, version, image_dir} for the first working container runtime, with runtime nil when none is installed."""
 
 def tool_info(name: Any, /) -> Any:
-    """tool_info(name) → {name, pulls, versions: [...]}
+    """tool_info(name) → Record{name, description, organization, url, tool_url, pulls, versions}
 
-    BioLang container builtin."""
+    Fetches a BioContainers tool from Quay and returns its description, URLs, pulls (Quay's popularity score, not a download count) and versions as records {name, images}."""
 
 def tool_list() -> Any:
     """tool_list() → List[Str]
 
-    BioLang container builtin."""
+    Lists the locally available container images as repository:tag strings (docker or podman) or cached .sif names (singularity or apptainer); errors when no runtime is found."""
 
 def tool_popular(limit: Any = ..., /) -> Any:
-    """tool_popular(limit?) → List (sorted by Quay popularity)
+    """tool_popular(limit?) → List[Record]
 
-    BioLang container builtin."""
+    Returns up to `limit` (default 20) BioContainers repositories from Quay, sorted by popularity score, as records {name, description, url, organization, pulls, versions}."""
 
 def tool_pull(name: Any, version: Any = ..., /) -> Any:
-    """tool_pull(name, version?) → {image, storage, hint}
+    """tool_pull(name, version?) → Record{image, storage, hint}
 
-    BioLang container builtin."""
+    Pulls quay.io/biocontainers/<name>:<version> (or the resolved image when no version is given) with the detected runtime and returns {image, storage, hint}."""
 
-def tool_search(query: Any, opts: Any = ..., /) -> Any:
-    """tool_search(query, opts?) → List[{name, pulls, versions, ...}]
+def tool_search(query: Any, arg2: Any = ..., /) -> Any:
+    """tool_search(query, {limit, offset}?) → List[Record]
 
-    BioLang container builtin."""
+    Searches the BioContainers namespace on Quay and returns up to `limit` (default 10) records after skipping `offset`: {name, description, url, organization, pulls, versions}."""
 
-def top_loci(arg1: Any, arg2: Any = ..., /) -> Any:
-    """top_loci(arg1, arg2?)
+def top_loci(sumstats: Any, p_threshold: Any = ..., /) -> Any:
+    """top_loci(sumstats, p_threshold=5e-8) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the rows whose pval is at or below p_threshold (default 5e-8), sorted by pval ascending."""
 
-def topological_sort(arg1: Any, /) -> Any:
-    """topological_sort(arg1)
+def topological_sort(graph: Any, /) -> Any:
+    """topological_sort(graph) → List[Str]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns node ids in topological order (Kahn's algorithm, ties broken alphabetically), treating edges as directed; returns an empty list when the graph has a cycle."""
 
 def tpm(counts: Any, lengths: Any, /) -> Any:
     """tpm(counts, lengths) → List
 
     Transcripts per million from read counts and gene lengths in bases."""
 
-def tpm_matrix(arg1: Any, arg2: Any, /) -> Any:
-    """tpm_matrix(arg1, arg2)
+def tpm_matrix(counts: Any, lengths: Any, /) -> Any:
+    """tpm_matrix(counts, lengths) → Table
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Converts a genes-by-samples count table to TPM using one gene length in bases per row (lengths below 1 count as 1); every column is treated as a sample."""
 
-def trace(arg1: Any, /) -> Any:
-    """trace(arg1)
+def trace(matrix: Any, /) -> Any:
+    """trace(matrix) → Float
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the trace (sum of the diagonal) of a square Matrix."""
 
 def transcribe(dna: Any, /) -> Any:
     """transcribe(dna) → RNA
@@ -6307,85 +6341,89 @@ def translate(arg1: Any, /) -> Any:
 def transpose(matrix: Any, /) -> Any:
     """transpose(matrix) → Matrix
 
-    BioLang matrix builtin."""
+    Returns the transpose of a Matrix."""
 
-def tree_leaves(arg1: Any, /) -> Any:
-    """tree_leaves(arg1)
+def tree_leaves(tree: Any, /) -> Any:
+    """tree_leaves(tree) → List[Str]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the labels of the tips (nodes with no children) of a tree table from nw_parse, in table order."""
 
-def tree_mrca(arg1: Any, arg2: Any, /) -> Any:
-    """tree_mrca(arg1, arg2)
+def tree_mrca(tree: Any, tips: Any, /) -> Any:
+    """tree_mrca(tree, tips) → Int
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns the ape/ggtree node number of the most recent common ancestor of two or more tip labels in a tree table from nw_parse (tips are 1..N, internal nodes N+1.. in preorder)."""
 
 def trim(str: Any, /) -> Any:
     """trim(str) → Str
 
-    BioLang string builtin."""
+    Returns the string with leading and trailing whitespace removed."""
 
-def trim_adapters(arg1: Any, arg2: Any, arg3: Any, /) -> Any:
-    """trim_adapters(arg1, arg2, arg3)
+def trim_adapters(fastq_path: Any, output_path: Any, adapters: Any, /) -> Any:
+    """trim_adapters(fastq_path, output_path, adapters) → Record
 
-    Registered BioLang builtin accepting 3 argument(s)."""
+    Cuts each read at the earliest match of any adapter (whole, about 1 mismatch per 10 bases, or an 8+ base prefix at the read end), writes reads of at least 36 bases, and returns {total_reads, trimmed_reads, untrimmed_reads, written_reads, adapter_rate, output}."""
 
 def trim_left(str: Any, /) -> Any:
     """trim_left(str) → Str
 
-    BioLang string builtin."""
+    Returns the string with leading whitespace removed."""
 
-def trim_quality(arg1: Any, arg2: Any, arg3: Any = ..., /) -> Any:
-    """trim_quality(arg1, arg2, arg3?)
+def trim_quality(input: Any, output_or_threshold: Any, threshold: Any = ..., /) -> Any:
+    """trim_quality(input, output_or_threshold, threshold?) → Str|Record
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    With a quality string or Quality and a Phred threshold, returns it cut where a 5-base window mean falls below it from the 3' end; with fastq_path, output_path, threshold, trims trailing low bases and returns {total_reads, passed_reads, bases_trimmed, output}."""
 
-def trim_reads(arg1: Any, arg2: Any, arg3: Any = ..., /) -> Any:
-    """trim_reads(arg1, arg2, arg3?)
+def trim_reads(fastq_path: Any, output_path: Any, arg3: Any = ..., /) -> Any:
+    """trim_reads(fastq_path, output_path, {quality, min_len, window, cut_front, cut_tail, n_base_limit}?) → Record
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Sliding-window quality trims a FASTQ file (defaults quality 20, window 4, 3' only), drops reads shorter than min_len (36) or with more than n_base_limit Ns (5), writes the rest and returns read and base counts."""
 
 def trim_right(str: Any, /) -> Any:
     """trim_right(str) → Str
 
-    BioLang string builtin."""
+    Returns the string with trailing whitespace removed."""
 
 def trimmed_mean(x: Any, trim: Any, /) -> Any:
-    """trimmed_mean(x, trim)
+    """trimmed_mean(x, trim) → Float
 
     trimmed_mean(x, trim): mean after dropping the fraction trim (0 to 0.5) from each end."""
 
 def try_call(fn: Any, /) -> Any:
-    """try_call(fn) → {ok, value, error}
+    """try_call(fn) → Record{ok, value, error}
 
-    BioLang core builtin."""
+    Calls a zero-argument function and returns {ok, value, error}: ok true with its result, or ok false with the error message as a string, instead of raising."""
 
-def tsne(matrix: Any, n_components: Any, opts: Any = ..., /) -> Any:
-    """tsne(matrix, n_components, opts?) → Matrix (embeddings)
+def tsne(data: Any, n_components: Any, arg3: Any = ..., /) -> Any:
+    """tsne(data, n_components, {perplexity, n_iter, learning_rate}?) → Matrix
 
-    BioLang bio builtin."""
+    Embeds the rows of a Matrix or list of lists with t-SNE (defaults perplexity 30, 1000 iterations, learning rate 200) and returns an n_rows x n_components Matrix."""
 
-def tss_enrichment(arg1: Any, arg2: Any, /) -> Any:
-    """tss_enrichment(arg1, arg2)
+def tss_enrichment(signal: Any, flank: Any, /) -> Any:
+    """tss_enrichment(signal, flank) → Float
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns the mean of a TSS-centred signal profile near the centre (up to 100 positions each side) over the mean of up to 200 positions at each end; the profile needs at least 2 x flank + 1 values."""
 
-def tss_enrichment_score(arg1: Any, arg2: Any, arg3: Any, /) -> Any:
-    """tss_enrichment_score(arg1, arg2, arg3)
+def tss_enrichment_score(lengths: Any, distances: Any, flank: Any, /) -> Any:
+    """tss_enrichment_score(lengths, distances, flank) → Float
 
-    Registered BioLang builtin accepting 3 argument(s)."""
+    Returns the number of nucleosome-free fragments (<150 bp) within 100 bp of a TSS divided by the number in a 100 bp background window starting at -flank (flank at least 100), floored at 1."""
 
-def tstv_ratio(arg1: Any, /) -> Any:
-    """tstv_ratio(arg1)
+def tstv_ratio(variants: Any, /) -> Any:
+    """tstv_ratio(variants) → Float
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the transition/transversion ratio over the SNP alleles of a list of Variants (multi-allelic ALTs counted per allele); 0.0 when there are no transversions.
+
+    Example (BioLang):
+
+        vcf("calls.vcf") |> collect() |> tstv_ratio()  # → 2.0 for A>G, T>C and C>A"""
 
 def tsv(path: Any, /) -> Any:
     """tsv(path) → Table
 
     Alias of `read_tsv`. Read a tab-separated file into a table, taking column names from the first row."""
 
-def ttest(list1: Any, list2: Any, arg3: Any = ..., /) -> Any:
-    """ttest(list1, list2) → Record{statistic,p_value,df,mean_diff}
+def ttest(a: Any, b: Any, arg3: Any = ..., /) -> Any:
+    """ttest(a, b, {alternative, confidence, variance}?) → Record{statistic, p_value, df, mean_diff, confidence_interval, effect_size, method}
 
     Two-sample t test. Welch's test by default, as in R; pass {variance: "pooled"} for the Student test. Returns method, interval, and effect size.
 
@@ -6393,19 +6431,19 @@ def ttest(list1: Any, list2: Any, arg3: Any = ..., /) -> Any:
 
         ttest([1,2,3], [4,5,9], {variance: "welch"})  # → method, p, CI, effect"""
 
-def ttest_one(list: Any, mu: Any, arg3: Any = ..., /) -> Any:
-    """ttest_one(list, mu) → Record{statistic,p_value,df}
+def ttest_one(values: Any, mu: Any, arg3: Any = ..., /) -> Any:
+    """ttest_one(values, mu, {alternative, confidence}?) → Record{statistic, p_value, df, mean, mean_diff, confidence_interval, effect_size}
 
-    BioLang stats builtin.
+    Runs a one-sample t test of the mean against mu (`alternative`: two_sided, less or greater), returning t, p-value, df, the confidence interval for mean - mu and Cohen's d.
 
     Example (BioLang):
 
         ttest_one([5.1, 4.9, 5.0], 5.0)  # → Record{statistic,p_value,df}"""
 
-def ttest_paired(list1: Any, list2: Any, arg3: Any = ..., /) -> Any:
-    """ttest_paired(list1, list2) → Record{statistic,p_value,df,mean_diff}
+def ttest_paired(a: Any, b: Any, arg3: Any = ..., /) -> Any:
+    """ttest_paired(a, b, {alternative, confidence}?) → Record{statistic, p_value, df, mean_diff, confidence_interval, effect_size}
 
-    BioLang stats builtin.
+    Runs a paired t test on the differences a - b of two equal-length lists, returning t, p-value, df, the mean difference with its confidence interval and Cohen's dz.
 
     Example (BioLang):
 
@@ -6420,10 +6458,10 @@ def tukey_hsd(groups: Any, options: Any = ..., /) -> Any:
 
         tukey_hsd(groups)  # → simultaneous all-pairs comparisons"""
 
-def tumor_purity(arg1: Any, /) -> Any:
-    """tumor_purity(arg1)
+def tumor_purity(vafs: Any, /) -> Any:
+    """tumor_purity(vafs) → Record{estimated_purity, dominant_peak_vaf, n_variants}
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Estimates tumour purity as twice the modal somatic variant allele frequency (20 bins of width 0.05, capped at 1); returns estimated_purity, dominant_peak_vaf and n_variants."""
 
 def type(value: Any, /) -> Any:
     """type(value) → Str
@@ -6436,72 +6474,72 @@ def typeof(value: Any, /) -> Any:
     Alias of `type`. The name of a value's type as a string, such as "Int", "Str", "DNA" or "Table"."""
 
 def ucsc_genomes() -> Any:
-    """ucsc_genomes()
+    """ucsc_genomes() → List[Record]
 
-    Registered BioLang builtin accepting 0 argument(s)."""
+    Lists the UCSC Genome Browser assemblies as records {name, description, organism}."""
 
-def ucsc_sequence(arg1: Any, arg2: Any, arg3: Any, arg4: Any, /) -> Any:
-    """ucsc_sequence(arg1, arg2, arg3, arg4)
+def ucsc_sequence(genome: Any, chrom: Any, start: Any, end: Any, /) -> Any:
+    """ucsc_sequence(genome, chrom, start, end) → Str
 
-    Registered BioLang builtin accepting 4 argument(s)."""
+    Returns the DNA of a region (e.g. hg38, chr1, 1000000, 1000100) from the UCSC API as a Str; start is 0-based and end exclusive, the UCSC convention."""
 
-def ucsc_tracks(arg1: Any, /) -> Any:
-    """ucsc_tracks(arg1)
+def ucsc_tracks(genome: Any, /) -> Any:
+    """ucsc_tracks(genome) → List[Record]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Lists the annotation tracks of a UCSC assembly, sorted by name, as records {name, short_label, long_label, type}."""
 
-def umap(matrix: Any, n_components: Any, opts: Any = ..., /) -> Any:
-    """umap(matrix, n_components, opts?) → Matrix (embeddings)
+def umap(data: Any, n_components: Any, arg3: Any = ..., /) -> Any:
+    """umap(data, n_components, {n_neighbors, n_epochs, min_dist, spread, seed, negative_sample_rate, metric}?) → Matrix
 
-    BioLang bio builtin."""
+    Embeds the rows of a Matrix or list of lists with UMAP (defaults 15 neighbors, 200 epochs, min_dist 0.1, seed 42, euclidean) and returns an n_rows x n_components Matrix."""
 
-def umap_plot(points: Any, opts: Any = ..., /) -> Any:
-    """umap_plot(points, opts?) → SVG/PlotSpec
+def umap_plot(points: Any, arg2: Any = ..., /) -> Any:
+    """umap_plot(points, {color, color_col, label_col, feature, point_size, aspect, title, theme, format}?) → Str (SVG) | Record | Nil
 
-    BioLang plot builtin."""
+    Draws a 2-D embedding scatter (x/y, UMAP1/UMAP2, PC1/PC2 or tSNE1/tSNE2 from a Table or List of records), coloured by `color`/`color_col` or an auto-detected cluster/group/label/cell_type column. Returns SVG text; format "spec" returns a Record."""
 
 def union(set1: Any, set2: Any, /) -> Any:
     """union(set1, set2) → Set
 
-    BioLang list builtin."""
+    Returns a Set of the elements in either Set, those of set1 first."""
 
 def uniprot_entry(accession: Any, /) -> Any:
-    """uniprot_entry(accession) → Record
+    """uniprot_entry(accession) → Record{accession, name, organism, sequence_length, gene_names, function}
 
-    BioLang api builtin.
+    Fetches a UniProtKB entry by accession (e.g. P04637) and returns its protein name, organism, sequence length, gene names and function text.
 
     Example (BioLang):
 
         uniprot_entry("P04637")  # → protein entry"""
 
-def uniprot_fasta(arg1: Any, /) -> Any:
-    """uniprot_fasta(arg1)
+def uniprot_fasta(accession: Any, /) -> Any:
+    """uniprot_fasta(accession) → Str
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Fetches a UniProtKB entry by accession and returns it as FASTA text."""
 
-def uniprot_features(arg1: Any, /) -> Any:
-    """uniprot_features(arg1)
+def uniprot_features(accession: Any, /) -> Any:
+    """uniprot_features(accession) → List[Record]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the sequence features (domains, sites, regions, ...) of a UniProtKB entry as records {type, location, description}, location being a 1-based start..end string."""
 
-def uniprot_go(arg1: Any, /) -> Any:
-    """uniprot_go(arg1)
+def uniprot_go(accession: Any, /) -> Any:
+    """uniprot_go(accession) → List[Record]
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the GO cross-references of a UniProtKB entry as records {id, term, aspect}."""
 
-def uniprot_search(query: Any, max: Any = ..., /) -> Any:
-    """uniprot_search(query, max?) → List[Record]
+def uniprot_search(query: Any, limit: Any = ..., /) -> Any:
+    """uniprot_search(query, limit?) → List[Record]
 
-    BioLang api builtin.
+    Searches UniProtKB with a query (e.g. gene:TP53 AND organism_id:9606) and returns up to `limit` (default 10) records {accession, name, organism, sequence_length, gene_names, function}.
 
     Example (BioLang):
 
         uniprot_search("kinase AND organism_id:9606")  # → results"""
 
 def uniq_count(list: Any, /) -> Any:
-    """uniq_count(list) → List[{value, count}]
+    """uniq_count(list) → List[Record{value, count}]
 
-    BioLang text builtin."""
+    Counts occurrences of each distinct value in a list and returns {value, count} records sorted by count, highest first (ties keep first-seen order)."""
 
 def unique(list: Any, /) -> Any:
     """unique(list) → List
@@ -6517,184 +6555,192 @@ def unnest(table: Any, list_col: Any, /) -> Any:
 
     Give each item of a list-valued column a row of its own. A row whose list is empty is kept, with nil."""
 
-def unzip(arg1: Any, arg2: Any, arg3: Any = ..., /) -> Any:
-    """unzip(arg1, arg2, arg3?)
+def unzip(archive: Any, dest: Any, prefix: Any = ..., /) -> Any:
+    """unzip(archive, dest, prefix?) → List[Str]
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Extracts a zip archive into dest (created if needed) and returns the paths written; with prefix only members whose name starts with it; every file lands under its base name, flattening folders."""
 
-def upgma(arg1: Any, arg2: Any, /) -> Any:
-    """upgma(arg1, arg2)
+def upgma(labels: Any, distances: Any, /) -> Any:
+    """upgma(labels, distances) → Str
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Builds an ultrametric UPGMA tree from a list of labels and a square distance table (rows and columns in label order) and returns it as a Newick string with branch lengths."""
 
 def upload(path: Any, url: Any, headers: Any = ..., /) -> Any:
-    """upload(path, url, headers?) → {status, size}
+    """upload(path, url, headers?) → Record{status, size, body}
 
-    BioLang fs builtin."""
+    Uploads a local file with an HTTP PUT as application/octet-stream (optional headers record) and returns {status, size, body}, size in bytes."""
 
 def upper(str: Any, /) -> Any:
     """upper(str) → Str
 
-    BioLang string builtin."""
+    Returns the string converted to uppercase."""
 
-def upset(arg1: Any, arg2: Any = ..., /) -> Any:
-    """upset(arg1, arg2?)
+def upset(sets: Any, arg2: Any = ..., /) -> Any:
+    """upset(sets, {title, width, height, format}?) → Str (SVG) | Nil
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Draws an UpSet plot of exclusive intersection sizes, largest first, from a Record of named Lists or Sets (at least 2). Returns SVG text."""
 
-def upset_plot(arg1: Any, arg2: Any = ..., /) -> Any:
-    """upset_plot(arg1, arg2?)
+def upset_plot(sets: Any, arg2: Any = ..., /) -> Any:
+    """upset_plot(sets, {title, min_size, width, height, format}?) → Str (SVG) | Nil
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Draws an UpSet plot with set-size bars and exclusive intersection sizes, largest first, from a Record of named Lists; `min_size` (default 1) hides smaller intersections. Returns SVG text."""
 
-def vaf_to_ccf(arg1: Any, arg2: Any, arg3: Any = ..., arg4: Any = ..., /) -> Any:
-    """vaf_to_ccf(arg1, arg2, arg3?, arg4?)
+def vaf_to_ccf(vaf: Any, purity: Any, cn_total: Any = ..., cn_minor: Any = ..., /) -> Any:
+    """vaf_to_ccf(vaf, purity, cn_total?, cn_minor?) → Float
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Converts a variant allele frequency to cancer cell fraction as vaf x (2(1 - purity) + purity x cn_total) / purity, clamped to 0-1 (cn_total default 2); returns 0 when purity is 0 or less."""
 
 def validate(path: Any, /) -> Any:
-    """validate(path) → {valid, format, errors, lines_checked}
+    """validate(path) → Record{valid, format, errors, lines_checked}
 
-    BioLang bio builtin."""
+    Checks a FASTA, FASTQ, VCF, BED, GFF, SAM, BAM, MAF or bedGraph file (format from its extension) and returns whether it is valid, the format, a list of errors and lines checked."""
 
-def validate_seq(arg1: Any, /) -> Any:
-    """validate_seq(arg1)
+def validate_seq(seq: Any, /) -> Any:
+    """validate_seq(seq) → Bool
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns true when the sequence's letters are all valid DNA or all valid RNA bases (IUPAC codes allowed); a protein is false."""
 
 def value_counts(table: Any, col: Any, /) -> Any:
     """value_counts(table, col) → Table
 
     How often each value of a column occurs, most frequent first."""
 
-def values(arg1: Any, /) -> Any:
-    """values(map|record) → List
+def values(map_or_record: Any, /) -> Any:
+    """values(map_or_record) → List
 
-    BioLang map builtin."""
+    Returns the values of a map or record as a list, ordered by their keys sorted alphabetically."""
 
-def variable_feature_plot(matrix: Any, opts: Any = ..., /) -> Any:
-    """variable_feature_plot(matrix, opts?) → Str (SVG)
+def variable_feature_plot(data: Any, arg2: Any = ..., /) -> Any:
+    """variable_feature_plot(data, {n, label, genes, highlight, y, mean_col, dispersion_col, gene_col, title, width, height}?) → Str (SVG)
 
-    BioLang plot builtin."""
+    Draws mean expression against dispersion per gene, highlighting the selected highly variable genes and labelling the top `label` (10), from a cells x genes matrix or a Table of mean, dispersion and gene. Returns SVG text."""
 
-def variance(list: Any, /) -> Any:
-    """variance(list) → Float
+def variance(values: Any, /) -> Any:
+    """variance(values) → Float
 
-    BioLang stats builtin.
+    Returns the sample variance (n - 1 denominator) of a numeric list of at least 2 values.
 
     Example (BioLang):
 
         variance([2.0, 4.0, 4.0, 6.0])  # → 2.6667 (sample, n-1)"""
 
-def variant(arg1: Any, arg2: Any = ..., arg3: Any = ..., arg4: Any = ..., /) -> Any:
-    """variant(arg1, arg2?, arg3?, arg4?)
+def variant(chrom_or_record: Any, pos: Any = ..., ref: Any = ..., alt: Any = ..., /) -> Any:
+    """variant(chrom_or_record, pos?, ref?, alt?) → Variant
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns a Variant from chrom, pos, ref and alt (alleles optional, IUPAC letters, . or *) or from a record with chrom, pos, id, ref, alt, quality, filter, info and genotype fields."""
 
-def variant_stats(arg1: Any, /) -> Any:
-    """variant_stats(arg1)
+def variant_stats(variants: Any, /) -> Any:
+    """variant_stats(variants) → Record{total, snp, indel, mnp, other, transitions, transversions, ts_tv_ratio, multiallelic}
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns counts by variant class (per ALT allele), transitions, transversions, Ts/Tv ratio and multi-allelic sites for a table with ref and alt columns."""
 
 def variant_summary(variants: Any, group_field: Any = ..., /) -> Any:
     """variant_summary(variants, group_field?) → Table
 
     Counts of SNPs and indels per group, by chromosome unless another field is named."""
 
-def variant_type(arg1: Any, /) -> Any:
-    """variant_type(arg1)
+def variant_type(variant: Any, /) -> Any:
+    """variant_type(variant) → Str
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the class of a Variant from its ref and first alt allele: Snp, Indel, Mnp or Other."""
 
-def vcf(arg1: Any, arg2: Any = ..., /) -> Any:
-    """vcf(arg1, arg2?)
+def vcf(path: Any, region_or_options: Any = ..., /) -> Any:
+    """vcf(path, region_or_options?) → Stream
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Streams a VCF file as Variant values (chrom, pos 1-based, ref, alt, qual, filter, info, genotype); a region (bgzipped, indexed) limits it and "table" or {table: true} returns them as a list.
 
-def vcf_filter(path: Any, expr: Any = ..., arg3: Any = ..., /) -> Any:
-    """vcf_filter(path, expr) → Table (e.g. "QUAL > 30 && DP > 10")
+    Example (BioLang):
 
-    BioLang bio builtin."""
+        vcf("calls.vcf") |> filter(|v| v.filter == "PASS") |> collect()  # → list of Variants"""
 
-def vcf_parse(arg1: Any, /) -> Any:
-    """vcf_parse(arg1)
+def vcf_filter(table: Any, min_qual: Any = ..., require_pass: Any = ..., /) -> Any:
+    """vcf_filter(table, min_qual?, require_pass?) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns the rows of a variant table with qual at least min_qual and, when require_pass is true, FILTER exactly PASS; with only the table it is returned unchanged. Needs qual and filter columns.
+
+    Example (BioLang):
+
+        read_vcf("calls.vcf") |> table() |> vcf_filter(30.0, true)  # rows with QUAL >= 30 and FILTER PASS"""
+
+def vcf_parse(vcf_text: Any, /) -> Any:
+    """vcf_parse(vcf_text) → Table
+
+    Parses VCF text (not a path) into a table with columns chrom, pos, id, ref_, alt, qual, filter, info; header lines are skipped and a missing QUAL becomes 0.0."""
 
 def velocity_estimate(spliced: Any, unspliced: Any, /) -> Any:
-    """velocity_estimate(spliced, unspliced) → matrix
+    """velocity_estimate(spliced, unspliced) → List
 
-    BioLang singlecell builtin."""
+    Estimates RNA velocity from genes x cells spliced and unspliced matrices with a per-gene steady-state ratio: unspliced x (mean spliced / mean unspliced) - spliced; returns a genes x cells list of rows."""
 
-def venn(arg1: Any, arg2: Any = ..., /) -> Any:
-    """venn(arg1, arg2?)
+def venn(sets: Any, arg2: Any = ..., /) -> Any:
+    """venn(sets, {title, width, height, format}?) → Str (SVG) | Nil
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Draws a Venn diagram of 2 to 4 named sets given as a Record of Lists or Sets, with region counts. Returns SVG text."""
 
-def verify_checksum(arg1: Any, arg2: Any, /) -> Any:
-    """verify_checksum(arg1, arg2)
+def verify_checksum(path: Any, expected: Any, /) -> Any:
+    """verify_checksum(path, expected) → Bool
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Hashes a file and returns true if it matches the expected hex digest, picking MD5, SHA-1, SHA-256 or SHA-512 from the digest length (case-insensitive)."""
 
-def violin(data: Any, opts: Any = ..., /) -> Any:
-    """violin(data, opts?) → SVG/PlotSpec; format: "spec" freezes KDE geometry
+def violin(data: Any, arg2: Any = ..., /) -> Any:
+    """violin(data, {ylab, width, height, format}?) → Str (SVG) | Record | Nil
 
-    BioLang plot builtin."""
+    Draws Gaussian KDE violins for a List of numbers or each numeric column of a Table (wide form). Returns SVG text; format "spec" returns a Record with the frozen KDE geometry."""
 
-def violin_data(list: Any, opts: Any = ..., /) -> Any:
-    """violin_data(list, opts?) -> Gaussian KDE/violin geometry Record
+def violin_data(values: Any, arg2: Any = ..., /) -> Any:
+    """violin_data(values, {bandwidth, adjust, points}?) → Record{schema, kind, kernel, bandwidth, bandwidth_method, n, data}
 
-    BioLang plot builtin."""
+    Computes a Gaussian KDE for a List of numbers (bw.nrd0 bandwidth times `adjust`) and returns violin geometry: a data Table of x, density and scaled density at `points` grid points."""
 
-def violin_plot(data: Any, opts: Any = ..., /) -> Any:
-    """violin_plot(data, opts?) → SVG/PlotSpec; format: "spec" freezes KDE geometry
+def violin_plot(data: Any, arg2: Any = ..., /) -> Any:
+    """violin_plot(data, {value, group, title, theme, legend, width, height, format}?) → Str (SVG) | Record
 
-    BioLang plot builtin."""
+    Draws one Gaussian KDE violin per group from long-form data (a Table or List of records with value and group columns, or a List of numbers), trimmed to each group's range. Returns SVG text; format "spec" returns a Record."""
 
-def viterbi(arg1: Any, arg2: Any, /) -> Any:
-    """viterbi(arg1, arg2)
+def viterbi(observations: Any, model: Any, /) -> Any:
+    """viterbi(observations, model) → List[Str]
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns the most likely hidden state path for observations (string or list of symbols) as a list of state names; the model is a record with states, symbols, transition, emission and optional initial."""
 
-def vj_usage(arg1: Any, arg2: Any = ..., /) -> Any:
-    """vj_usage(arg1, arg2?)
+def vj_usage(repertoire: Any, segment: Any = ..., /) -> Any:
+    """vj_usage(repertoire, segment="v") → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns gene usage for one segment column (v, d, j or c; default v) as gene, count and fraction, sorted by count descending."""
 
-def volcano(table: Any, opts: Any = ..., /) -> Any:
-    """volcano(table, opts?) → SVG/PlotSpec
+def volcano(table: Any, arg2: Any = ..., /) -> Any:
+    """volcano(table, {fc, p, fc_threshold, p_threshold, title, width, height, format}?) → Str (SVG) | Record
 
-    BioLang plot builtin."""
+    Draws a volcano plot of log2 fold change (`fc`, default log2fc) against -log10 p (`p`, default pvalue) from a Table with dashed `fc_threshold` (1) and `p_threshold` (0.05) lines. Returns SVG text; format "spec" returns a Record."""
 
-def volcano_data(arg1: Any, arg2: Any = ..., arg3: Any = ..., /) -> Any:
-    """volcano_data(arg1, arg2?, arg3?)
+def volcano_data(ttest: Any, fc_threshold: Any = ..., p_threshold: Any = ..., /) -> Any:
+    """volcano_data(ttest, fc_threshold=1.0, p_threshold=0.05) → Table
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Returns a protein_ttest table with an added regulation column: up when p_value < p_threshold and log2fc > fc_threshold, down when log2fc < -fc_threshold, otherwise ns."""
 
-def volcano_plot(arg1: Any, arg2: Any = ..., /) -> Any:
-    """volcano_plot(arg1, arg2?)
+def volcano_plot(data: Any, arg2: Any = ..., /) -> Any:
+    """volcano_plot(data, {fc_cutoff, p_cutoff, title, width, height, format}?) → Str (SVG) | Nil
 
-    Registered BioLang builtin accepting 1 argument(s)."""
+    Draws a volcano plot of log2 fold change (log2fc or log2FoldChange) against -log10 p (pvalue or padj) from a Table or List of records, colouring up/down hits past `fc_cutoff` (1) and `p_cutoff` (0.05) and labelling the top 10 genes. Returns SVG text."""
 
 def wc(input: Any, /) -> Any:
-    """wc(input) → {lines, words, chars, bytes}
+    """wc(input) → Record{lines, words, chars, bytes}
 
-    BioLang text builtin."""
+    Returns line, word, character and byte counts for a string, or for the file when the string is an existing file path."""
 
-def weekday(date_str: Any, /) -> Any:
-    """weekday(date_str) → Str
+def weekday(date: Any, /) -> Any:
+    """weekday(date) → Str
 
-    BioLang datetime builtin."""
+    Returns the English weekday name (Monday ... Sunday) of an ISO 8601 / RFC 3339 date or YYYY-MM-DD string."""
 
-def where(arg1: Any, arg2: Any, /) -> Any:
-    """where(arg1, arg2)
+def where(collection: Any, predicate: Any, /) -> Any:
+    """where(collection, predicate) → Value
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Cannot be called: where is a reserved word, so where(...) is a parse error; use filter instead."""
 
-def wilcoxon(list1: Any, list2: Any, arg3: Any = ..., /) -> Any:
-    """wilcoxon(list1, list2) → Record{u_statistic,p_value,effect_size}
+def wilcoxon(a: Any, b: Any, arg3: Any = ..., /) -> Any:
+    """wilcoxon(a, b, {alternative, method, continuity}?) → Record{u_statistic, p_value, effect_size, rank_biserial, method}
 
-    Independent-group Mann-Whitney rank-sum test. Default: normal approximation without continuity correction; options select method: "exact" or continuity: true.
+    Runs a Mann-Whitney rank-sum test of two groups: exact when both have under 50 values and no ties, else normal approximation with continuity correction; `method` overrides. Returns U and rank-biserial r.
 
     Example (BioLang):
 
@@ -6709,48 +6755,48 @@ def wilcoxon_paired(before: Any, after: Any, options: Any = ..., /) -> Any:
 
         wilcoxon_paired(before, after, {method: "normal"})"""
 
-def window(arg1: Any, arg2: Any, /) -> Any:
-    """window(arg1, arg2)
+def window(data: Any, size: Any, /) -> Any:
+    """window(data, size) → List
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns every run of size consecutive elements of a list, table rows (as records) or sequence (as subsequences), sliding by one; empty when size exceeds the length."""
 
-def windows(arg1: Any, arg2: Any, arg3: Any = ..., /) -> Any:
-    """windows(arg1, arg2, arg3?)
+def windows(seq: Any, size: Any, step: Any = ..., /) -> Any:
+    """windows(seq, size, step=1) → List[Record]
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Returns sliding windows of a sequence or string as {pos, end, seq, length}, 0-based half-open, keeping the sequence type; only whole windows are returned."""
 
 def winsorize(x: Any, trim: Any, /) -> Any:
-    """winsorize(x, trim)
+    """winsorize(x, trim) → List[Float]
 
     winsorize(x, trim): the values with the fraction trim at each end replaced by the nearest value kept."""
 
 def with_provenance(value: Any, meta: Any, /) -> Any:
     """with_provenance(value, meta) → Record{__value, __provenance}
 
-    BioLang provenance builtin."""
+    Returns the value wrapped as {__value, __provenance}, where provenance is the meta record (or a string stored as operation) plus a UTC timestamp; a parent field links to an earlier wrapped value."""
 
 def wnn_graph(matrix_a: Any, matrix_b: Any, k: Any, /) -> Any:
     """wnn_graph(matrix_a, matrix_b, k) → Table
 
-    BioLang singlecell builtin."""
+    Builds a weighted-nearest-neighbour graph from two modalities' cells x dims matrices: each cell's modality weight is a softmax of negative mean kNN distance, and up to k neighbours are kept; returns a table with cell, neighbor and weight."""
 
-def write_anndata(zarr_path: Any, object: Any, /) -> Any:
-    """write_anndata(zarr_path, object) → Nil (preserves CSR sparsity)
+def write_anndata(path: Any, object: Any, /) -> Any:
+    """write_anndata(path, object) → Str (path)
 
-    BioLang singlecell builtin."""
+    Writes a single-cell object's matrix (SparseMatrix as CSR, or a list of rows), genes and barcodes to an AnnData .zarr store and returns the path."""
 
-def write_bed(arg1: Any, path: Any, /) -> Any:
-    """write_bed(records|table, path) → Int (count)
+def write_bed(records: Any, path: Any, /) -> Any:
+    """write_bed(records, path) → Int
 
-    BioLang bio builtin."""
+    Writes a table or list of records with chrom, start, end (and optional name, score, strand) as tab-separated BED, coordinates unchanged, and returns the number of lines written."""
 
-def write_bedgraph(arg1: Any, arg2: Any, /) -> Any:
-    """write_bedgraph(arg1, arg2)
+def write_bedgraph(records: Any, path: Any, /) -> Any:
+    """write_bedgraph(records, path) → Int
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Writes a table or list of records with chrom, start, end and value (or score/signal) as a bedGraph file and returns the number of lines written."""
 
 def write_csv(table: Any, path: Any, arg3: Any = ..., /) -> Any:
-    """write_csv(table, path, {sep, header}?)
+    """write_csv(table, path, {sep, header}?) → Record{rows, cols, output}
 
     Write a table to a comma-separated file. Options: sep, header."""
 
@@ -6760,76 +6806,76 @@ def write_excel(table_or_sheets: Any, path: Any, options: Any = ..., /) -> Any:
     Write an .xlsx workbook: one Table as one sheet, or a record of Tables as one sheet each, in the order written, named by their keys. The header row is bold and stays in view when scrolling, and columns are sized to fit. options: sheet (the name for a single Table, default Sheet1). Returns the path."""
 
 def write_fasta(records: Any, path: Any, /) -> Any:
-    """write_fasta(records, path) → Int (count)
+    """write_fasta(records, path) → Int
 
-    BioLang bio builtin."""
+    Writes a table or list of records with id, optional description and seq to a FASTA file and returns the number of records written."""
 
 def write_fastq(records: Any, path: Any, /) -> Any:
-    """write_fastq(records, path) → Int (count)
+    """write_fastq(records, path) → Int
 
-    BioLang bio builtin."""
+    Writes a table or list of records with id, seq and quality to a FASTQ file (descriptions are dropped) and returns the number of records written."""
 
 def write_gff(records: Any, path: Any, /) -> Any:
-    """write_gff(records, path) → Int (count)
+    """write_gff(records, path) → Int
 
-    BioLang bio builtin."""
+    Writes a table or list of records with seqid (or chrom), source, type, start, end, score, strand, phase and attributes as GFF3 with a version header, and returns the number of features written."""
 
-def write_html(arg1: Any, arg2: Any, /) -> Any:
-    """write_html(arg1, arg2)
+def write_html(value: Any, path: Any, /) -> Any:
+    """write_html(value, path) → Str (path)
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Writes the value as a standalone HTML document (as to_html) to a file and returns the path."""
 
-def write_json(arg1: Any, arg2: Any, /) -> Any:
-    """write_json(arg1, arg2)
+def write_json(value: Any, path: Any, /) -> Any:
+    """write_json(value, path) → Nil
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Writes a value to a file as indented JSON and returns nil; tables become arrays of row objects."""
 
 def write_lines(path: Any, lines: Any, /) -> Any:
-    """write_lines(path, lines)
+    """write_lines(path, lines) → Nil
 
-    BioLang fs builtin."""
+    Writes each list item on its own line (values are converted to text) to a file, replacing its contents, and returns nil; no trailing newline is written."""
 
-def write_markdown(arg1: Any, arg2: Any, /) -> Any:
-    """write_markdown(arg1, arg2)
+def write_markdown(value: Any, path: Any, /) -> Any:
+    """write_markdown(value, path) → Str (path)
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Writes the value as Markdown (as to_markdown) to a file and returns the path."""
 
-def write_parquet(arg1: Any, arg2: Any, arg3: Any = ..., /) -> Any:
-    """write_parquet(arg1, arg2, arg3?)
+def write_parquet(data: Any, path: Any, arg3: Any = ..., /) -> Any:
+    """write_parquet(data, path, {compression}?) → Record{rows, cols, output}
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Writes a table or list of records to a Parquet file and returns {rows, cols, output}; compression is snappy (default) or none."""
 
 def write_text(path: Any, text: Any, /) -> Any:
-    """write_text(path, text)
+    """write_text(path, text) → Nil
 
-    BioLang fs builtin."""
+    Writes the string to a file, creating it or replacing its contents, and returns nil."""
 
 def write_tsv(table: Any, path: Any, /) -> Any:
-    """write_tsv(table, path)
+    """write_tsv(table, path) → Record{rows, cols, output}
 
     Write a table to a tab-separated file."""
 
 def write_vcf(records: Any, path: Any, /) -> Any:
-    """write_vcf(records, path) → Int (count)
+    """write_vcf(records, path) → Int
 
-    BioLang bio builtin."""
+    Writes a list of Variants, records or a table with VCF fields to a VCF 4.2 file (header plus one line per variant, genotype column when present) and returns the number written."""
 
 def xpt_members(path: Any, /) -> Any:
     """xpt_members(path) → List[Str]
 
     The names of the datasets in a SAS transport (.xpt) file."""
 
-def year(date_str: Any, /) -> Any:
-    """year(date_str) → Int
+def year(date: Any, /) -> Any:
+    """year(date) → Int
 
-    BioLang datetime builtin."""
+    Returns the year of an ISO 8601 / RFC 3339 date or YYYY-MM-DD string."""
 
 def zeros(nrow: Any, ncol: Any, /) -> Any:
     """zeros(nrow, ncol) → Matrix
 
-    BioLang matrix builtin."""
+    Returns an nrow x ncol Matrix of zeros."""
 
 def zip(list1: Any, list2: Any, /) -> Any:
-    """zip(list1, list2) → List[[a,b],...]
+    """zip(list1, list2) → List[List]
 
-    BioLang list builtin."""
+    Returns a list of [a, b] pairs from two lists (tables become lists of row records), stopping at the shorter one."""
