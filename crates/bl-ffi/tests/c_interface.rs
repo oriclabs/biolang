@@ -5,8 +5,8 @@ use std::ffi::{c_char, c_void, CStr, CString};
 use std::sync::Mutex;
 
 use biolang::{
-    bl_call, bl_eval, bl_get, bl_interface_version, bl_session_close, bl_session_open,
-    bl_session_set_output, bl_set, bl_string_free, bl_version,
+    bl_call, bl_eval, bl_get, bl_handle_release, bl_interface_version, bl_session_close,
+    bl_session_open, bl_session_set_output, bl_set, bl_string_free, bl_version,
 };
 use serde_json::Value as Json;
 
@@ -85,6 +85,35 @@ fn the_conformance_cases_pass() {
         assert_eq!(bl_session_close(session), 0);
     }
     assert!(failures.is_empty(), "\n{}", failures.join("\n"));
+}
+
+#[test]
+fn a_handle_is_the_value_until_it_is_released() {
+    let session = bl_session_open();
+    let made = eval(
+        session,
+        r#"[variant("chr1", 100, "A", "G"), interval("chr2", 1, 5)]"#,
+    );
+    assert_eq!(made["value"][0]["$handle"], 1, "{made}");
+    assert_eq!(made["value"][0]["type"], "Variant", "{made}");
+    assert_eq!(made["value"][0]["fields"]["pos"], 100, "{made}");
+    assert_eq!(made["value"][1]["$handle"], 2, "{made}");
+    // What came out goes back in whole: the extra keys are only for showing.
+    let back = c(&format!("[{}]", made["value"][0]));
+    let snp = result(unsafe { bl_call(session, c("is_snp").as_ptr(), back.as_ptr()) });
+    assert_eq!(snp["value"], true, "{snp}");
+    assert_eq!(bl_handle_release(session, 1), 0);
+    assert_eq!(bl_handle_release(session, 1), -1);
+    let gone = result(unsafe { bl_call(session, c("is_snp").as_ptr(), back.as_ptr()) });
+    assert_eq!(gone["error"]["kind"], "ArgumentError", "{gone}");
+    // Handles belong to their session.
+    let other = bl_session_open();
+    let elsewhere = c(r#"[{"$handle": 2}]"#);
+    let wrong = result(unsafe { bl_call(other, c("len").as_ptr(), elsewhere.as_ptr()) });
+    assert_eq!(wrong["ok"], false, "{wrong}");
+    assert_eq!(bl_session_close(other), 0);
+    assert_eq!(bl_session_close(session), 0);
+    assert_eq!(bl_handle_release(session, 2), -1);
 }
 
 #[test]

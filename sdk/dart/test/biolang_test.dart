@@ -70,10 +70,16 @@ void main() {
     expect(roundTrip(double.nan), isNaN);
   });
 
-  test('values Dart has no form for come out opaque and cannot go back', () {
+  test('values Dart has no form for come out opaque and go back by handle', () {
     final range = session.eval('1..4');
     expect(range, isA<Opaque>().having((o) => o.type, 'type', 'Range'));
-    expect(() => session['y'] = range, throwsA(kind('ArgumentError')));
+    session['y'] = range;
+    expect(session.eval('str(y)'), (range as Opaque).text);
+    final variant = session.eval('variant("chr1", 100, "A", "G")') as Opaque;
+    expect(variant.fields?['pos'], 100);
+    expect(session.call('is_snp', [variant]), true);
+    expect(() => session['y'] = const Opaque('Range', '1..4'),
+        throwsA(kind('ArgumentError')));
   });
 
   test('refusals', () {

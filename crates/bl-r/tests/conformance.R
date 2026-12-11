@@ -138,7 +138,7 @@ for (case in document$cases) {
   session <- bl_session()
   for (index in seq_along(case$steps)) {
     step <- case$steps[[index]]
-    if (isTRUE(step$wire_only)) next
+    if (isTRUE(step$wire_only) || isTRUE(step$handles)) next
     steps <- steps + 1
     expect <- step$expect
     got <- run_step(session, step)

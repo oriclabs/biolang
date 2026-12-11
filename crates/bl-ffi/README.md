@@ -61,6 +61,7 @@ a library that a browser downloaded until you clear its quarantine flag
 | `bl_get(s, name)` / `bl_set(s, name, value_json)` | read or define a variable |
 | `bl_session_set_output(s, callback, context)` | stream what the session prints |
 | `bl_session_interrupt(s)` | stop the running call, from any thread |
+| `bl_handle_release(s, handle)` | forget a value the session sent out by handle |
 | `bl_string_free(text)` | free a string the library returned |
 
 Every call returns JSON:
@@ -78,10 +79,25 @@ strings, arrays, objects as records). An Int is a number without a fraction
 are one-key objects tagged with `$`: `{"$dna": "ACGT"}`, `{"$set": [...]}`,
 `{"$table": {"columns": [...], "rows": [[...]]}}`,
 `{"$matrix": {"nrow", "ncol", "data", "row_names"?, "col_names"?}}`,
-`{"$float": "NaN"}`, and so on; `src/wire.rs` has the full table. A value with
-no wire form (a stream, a function) comes back as
-`{"$opaque": {"type": ..., "text": ...}}` and cannot be sent back. Decoding
+`{"$float": "NaN"}`, and so on; `src/wire.rs` has the full table. Decoding
 is strict: a misspelt tag is an error, not a record.
+
+A value with no wire form (a Variant, an Interval, a Stream, a function)
+comes back as a handle: the session keeps the value, and the JSON names it
+with what it is for showing:
+
+```json
+{"$handle": 1, "type": "Variant", "text": "...", "fields": {"chrom": "chr1", "pos": 100, ...}}
+```
+
+`fields` is there when the value has fields. Send `{"$handle": 1}` back (the
+other keys may come along) in a call or a set, and BioLang gets the value
+itself: `bl_call(s, "is_snp", "[{\"$handle\": 1}]")`. Handles are numbered
+from 1 in each session and last until `bl_handle_release` or the session
+closes; a released or unknown handle is an `ArgumentError`.
+
+Both directions stream: the library reads JSON text straight into BioLang
+values and writes it straight from them, without a JSON tree in between.
 
 A host serializer may write a whole double as `6`, which BioLang reads as an
 Int; send `6.0` when the type matters.

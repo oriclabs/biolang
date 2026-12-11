@@ -167,13 +167,22 @@ class Matrix {
   String toString() => 'Matrix($nrow x $ncol)';
 }
 
-/// A BioLang value with no Dart form (a stream, an interval, a function...):
-/// its type and how BioLang displays it. It cannot be sent back.
+/// A BioLang value with no Dart form (a variant, an interval, a stream, a
+/// function...): its type, how BioLang displays it, and its fields when it
+/// has them. The session keeps the value under [handle], so passing an
+/// Opaque back to the same session (in a call or a set) gives BioLang the
+/// value itself. Handles last until the session closes.
 class Opaque {
-  const Opaque(this.type, this.text);
+  const Opaque(this.type, this.text, {this.handle, this.fields});
 
   final String type;
   final String text;
+
+  /// The session's number for the value; null for one that cannot go back.
+  final int? handle;
+
+  /// The value's fields, for reading, when it has them.
+  final Map<String, Object?>? fields;
 
   @override
   String toString() => '<BioLang $type> $text';
@@ -200,6 +209,20 @@ abstract final class Wire {
     if (json is List) return [for (final item in json) decode(item)];
     if (json is! Map) return json;
     final map = json.cast<String, Object?>();
+    if (map.containsKey(r'$handle')) {
+      final shown = map['fields'] as Map?;
+      return Opaque(
+        map['type'] as String? ?? '',
+        map['text'] as String? ?? '',
+        handle: map[r'$handle'] as int,
+        fields: shown == null
+            ? null
+            : {
+                for (final e in shown.cast<String, Object?>().entries)
+                  e.key: decode(e.value)
+              },
+      );
+    }
     if (!map.keys.any((k) => k.startsWith(r'$'))) {
       return {for (final e in map.entries) e.key: decode(e.value)};
     }
@@ -293,6 +316,7 @@ abstract final class Wire {
             if (value.colNames != null) 'col_names': value.colNames,
           }
         },
+      Opaque(handle: final int handle) => {r'$handle': handle},
       Opaque() => throw ArgumentError(
           'a ${value.type} came out of BioLang without a Dart form and cannot be sent back'),
       Set() => {

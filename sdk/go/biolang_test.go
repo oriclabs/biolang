@@ -266,7 +266,14 @@ func TestOpaqueAndRefusals(t *testing.T) {
 	if o, ok := r.(Opaque); err != nil || !ok || o.Type != "Range" {
 		t.Fatalf("range came back as %#v, %v", r, err)
 	}
-	cases := []any{r, DNA("ACGZ"), map[int]string{1: "a"}, struct{}{}, uint64(math.MaxUint64), make(chan int)}
+	// Passed back to its session, it is the value itself.
+	if err := s.Set("y", r); err != nil {
+		t.Fatalf("sending the range back: %v", err)
+	}
+	if shown, err := s.Eval("str(y)"); err != nil || shown != r.(Opaque).Text {
+		t.Errorf("the range came back as %v, %v", shown, err)
+	}
+	cases := []any{Opaque{Type: "Range"}, DNA("ACGZ"), map[int]string{1: "a"}, struct{}{}, uint64(math.MaxUint64), make(chan int)}
 	for _, value := range cases {
 		if err := s.Set("y", value); kindOf(err) != "ArgumentError" {
 			t.Errorf("%#v: %v", value, err)

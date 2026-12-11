@@ -1,5 +1,5 @@
 {
-  "about": "Cases every BioLang SDK runs through its own binding to the C interface. Each case opens a session and runs its steps in order. A step is one of eval (source), call (function and args), set (name and value) or get (name), with what the result must show: ok, and when given, value (as wire JSON, compared as JSON), output (exact), error_kind, error_contains. A step marked wire_only tests the JSON wire format itself; an SDK that converts to its own language's values (Python, R) skips it. Such an SDK converts the wire values in a case to its own values and back, and compares sets without regard to order.",
+  "about": "Cases every BioLang SDK runs through its own binding to the C interface. Each case opens a session and runs its steps in order. A step is one of eval (source), call (function and args), set (name and value) or get (name), with what the result must show: ok, and when given, value (as wire JSON, compared as JSON), output (exact), error_kind, error_contains. A step marked wire_only tests the JSON wire format itself; an SDK that converts to its own language's values (Python, R) skips it. Such an SDK converts the wire values in a case to its own values and back, and compares sets without regard to order. A step marked handles sends a value back by the handle the session gave it ({\"$handle\": n}, numbered from 1 in each session); an SDK whose values never cross as JSON (Python, R) skips it.",
   "interface_version": 1,
   "cases": [
     {
@@ -105,6 +105,16 @@
     {
       "name": "an undefined variable cannot be read",
       "steps": [{"get": "never_set", "expect": {"ok": false, "error_kind": "NameError"}}]
+    },
+    {
+      "name": "a value with no wire form goes back by its handle",
+      "steps": [
+        {"eval": "variant(\"chr1\", 100, \"A\", \"G\")", "handles": true, "expect": {"ok": true}},
+        {"call": "is_snp", "args": [{"$handle": 1}], "handles": true, "expect": {"ok": true, "value": true}},
+        {"set": "v", "value": {"$handle": 1}, "handles": true, "expect": {"ok": true}},
+        {"eval": "v.pos", "handles": true, "expect": {"ok": true, "value": 100}},
+        {"call": "is_snp", "args": [{"$handle": 99}], "handles": true, "expect": {"ok": false, "error_kind": "ArgumentError", "error_contains": "no value with handle 99"}}
+      ]
     }
   ]
 }

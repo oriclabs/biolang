@@ -87,7 +87,7 @@ class Conformance(unittest.TestCase):
         for case in document["cases"]:
             with bl.Session() as session:
                 for index, step in enumerate(case["steps"]):
-                    if step.get("wire_only"):
+                    if step.get("wire_only") or step.get("handles"):
                         continue
                     steps += 1
                     expect = step["expect"]
