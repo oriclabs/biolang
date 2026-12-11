@@ -434,11 +434,11 @@ func TestTypedReturns(t *testing.T) {
 	var table Table
 	table, err = s.ToTable([]map[string]any{{"gene": "TP53", "count": 3}, {"gene": "MYC", "count": 5}})
 	must("ToTable", err)
-	// sum is a Float in the metadata; the sum of Ints is an Int, widened.
-	var sum float64
+	// sum is Int|Float in the metadata, so it returns the value as it came.
+	var sum any
 	sum, err = s.Sum([]int{1, 2, 3})
 	must("Sum", err)
-	if gc != 0.75 || n != 4 || upper != "TP53" || rna != "AUGGCC" || protein != "MA" || sum != 6 {
+	if gc != 0.75 || n != 4 || upper != "TP53" || rna != "AUGGCC" || protein != "MA" || sum != int64(6) {
 		t.Errorf("got %v %v %q %q %q %v", gc, n, upper, rna, protein, sum)
 	}
 	if genes, _ := table.Column("gene"); len(table.Rows) != 2 || !reflect.DeepEqual(genes, []any{"TP53", "MYC"}) {

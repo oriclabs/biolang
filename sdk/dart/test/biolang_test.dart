@@ -162,15 +162,15 @@ void main() {
       {'gene': 'TP53', 'count': 3},
       {'gene': 'MYC', 'count': 5},
     ]);
-    // sum is a Float in the metadata; the sum of Ints is an Int, widened.
-    final double sum = session.sum([1, 2, 3]);
+    // sum is Int|Float in the metadata, so it returns the value as it came.
+    final Object? sum = session.sum([1, 2, 3]);
     expect(gc, 0.75);
     expect(length, 4);
     expect(upper, 'TP53');
     expect(rna, const Rna('AUGGCC'));
     expect(protein, const Protein('MA'));
     expect(table.column('gene'), ['TP53', 'MYC']);
-    expect(sum, 6.0);
+    expect(sum, 6);
     // The max of an empty column is nil, not the Float col_max promises.
     expect(
         () => session.colMax(BlTable(['a']), 'a'),

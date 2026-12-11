@@ -153,8 +153,8 @@ await Check("Typed methods return .NET types", () =>
         new Dictionary<string, object> { ["gene"] = "TP53", ["count"] = 3 },
         new Dictionary<string, object> { ["gene"] = "MYC", ["count"] = 5 },
     }));
-    // sum is a Float in the metadata; the sum of Ints is an Int, widened.
-    double sum = session.Sum(new JsonArray(1, 2, 3));
+    // sum is Int|Float in the metadata, so it returns the JsonNode as it came.
+    double sum = (double)session.Sum(new JsonArray(1, 2, 3))!;
     if (gc != 0.75) wrong.Add($"GcContent gave {gc}");
     if (length != 4) wrong.Add($"Len gave {length}");
     if (upper != "TP53") wrong.Add($"Upper gave {upper}");
