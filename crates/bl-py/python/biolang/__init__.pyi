@@ -61,7 +61,7 @@ def add_node(graph: Any, id: Any, attrs: Any = ..., /) -> Any:
     Returns a copy of the graph with node id added, or its attributes replaced, using attrs (default an empty record)."""
 
 def age_group(age: Any, lower_bounds: Any, labels: Any = ..., /) -> Any:
-    """age_group(age, lower_bounds, labels?) → Str|List
+    """age_group(age, lower_bounds, labels?) → Str|List|Nil
 
     Age band of an age, or of each age in a list, from the lower bound of each band: [0, 5, 15, 45, 65] gives 0-4, 5-14, 15-44, 45-64 and 65+. An age below the first bound gives nil."""
 
@@ -284,7 +284,7 @@ def atan2(y: Any, x: Any, /) -> Any:
     Returns the angle in radians (-pi to pi) of the point (x, y), taking the quadrant from the signs of both arguments."""
 
 def atc_level(code: Any, level: Any, /) -> Any:
-    """atc_level(code, level) → Str | nil
+    """atc_level(code, level) → Str|Nil
 
     Truncate an ATC drug code to a level: 1 "N", 2 "N02", 3 "N02B", 4 "N02BE", 5 "N02BE01". nil when the code is not ATC or too short."""
 
@@ -319,7 +319,7 @@ def backbone_angles(atoms: Any, /) -> Any:
     Returns the phi and psi backbone dihedral angles in degrees for each residue of a pdb_parse atom table, as chain, resseq, phi, psi; NaN at chain ends."""
 
 def bam(path: Any, region_or_options: Any = ..., /) -> Any:
-    """bam(path, region_or_options?) → Stream
+    """bam(path, region_or_options?) → Stream|Table
 
     Streams the alignments of a BAM file as records (qname, flag, rname, pos 1-based, mapq, cigar, rnext, pnext, tlen, seq, qual); a region like "chr1:100-200" (needs a .bai) limits it, and "table" or {table: true} returns a Table."""
 
@@ -359,7 +359,7 @@ def batch_correct(matrix: Any, batches: Any, /) -> Any:
     Remove batch differences by shifting each feature's mean in every batch to its overall mean. Rows are samples; batches names the batch of each."""
 
 def bed(path: Any, region_or_options: Any = ..., /) -> Any:
-    """bed(path, region_or_options?) → Stream
+    """bed(path, region_or_options?) → Stream|Table
 
     Streams a BED file as records with chrom, start, end and any name, score, strand columns, coordinates 0-based half-open as in the file; a region (bgzipped, indexed file) limits it and "table" returns a Table.
 
@@ -388,7 +388,7 @@ def bed_subtract(a: Any, b: Any, /) -> Any:
     The parts of a's intervals that no interval of b covers."""
 
 def bedgraph(path: Any, mode: Any = ..., /) -> Any:
-    """bedgraph(path, mode?) → Stream
+    """bedgraph(path, mode?) → Stream|Table
 
     Streams a bedGraph file as records {chrom, start, end, value} (0-based half-open, track lines skipped); pass "table" or {table: true} for a Table instead."""
 
@@ -428,7 +428,7 @@ def bic(log_likelihood: Any, k: Any, n: Any, /) -> Any:
     bic(log_likelihood, k, n): Bayesian information criterion, k ln(n) - 2 log-likelihood."""
 
 def bigwig(path: Any, region_or_options: Any = ..., /) -> Any:
-    """bigwig(path, region_or_options?) → Stream
+    """bigwig(path, region_or_options?) → Stream|Table
 
     Streams the intervals of a bigWig file as records {chrom, start, end, value} (0-based half-open); a region like "chr1:1-5000" (1-based inclusive) limits it and "table" returns a Table."""
 
@@ -453,9 +453,9 @@ def bio_icon(keyword: Any, /) -> Any:
     Returns a record with a bioicons.com search URL for the keyword, the fixed list of BioIcons categories and a tip; it makes no network request."""
 
 def bio_join(left: Any, right: Any, key: Any = ..., how: Any = ..., /) -> Any:
-    """bio_join(left, right, key?, how?) → Table
+    """bio_join(left, right, key?, how?) → List[Record]
 
-    Join on gene or transcript identifiers, matching them despite case and Ensembl version suffixes. how is inner, left, right or outer."""
+    Join on gene or transcript identifiers, matching them despite case and Ensembl version suffixes, and return the joined rows as a list of records. how is inner, left, right or outer."""
 
 def bio_sources(category: Any = ..., /) -> Any:
     """bio_sources(category?) → Table
@@ -718,9 +718,9 @@ def clamp(value: Any, min: Any, max: Any, /) -> Any:
     Returns value limited to the range min to max, always as a Float."""
 
 def classify_variants(variants: Any, /) -> Any:
-    """classify_variants(variants) → Table
+    """classify_variants(variants) → List[Record{chrom, variant_type}]
 
-    Label each variant by type."""
+    Label each Variant in a list as SNP or INDEL: a list of records {chrom, variant_type}."""
 
 def clinvar_gene(gene: Any, max: Any = ..., /) -> Any:
     """clinvar_gene(gene, max?) → List[Record]
@@ -873,7 +873,7 @@ def col_width(table: Any, width: Any, /) -> Any:
     Set how many characters wide columns are printed before values are cut short."""
 
 def collect(source: Any, /) -> Any:
-    """collect(source) → List
+    """collect(source) → List|Table
 
     Reads every remaining item of a stream into a list (a stream can be consumed only once); lists, sets and ranges also become lists, and a table is returned unchanged."""
 
@@ -1037,9 +1037,9 @@ def count(collection: Any, /) -> Any:
     Number of elements in a list, or rows in a table."""
 
 def count_by(collection: Any, col: Any, /) -> Any:
-    """count_by(collection, col) → Table
+    """count_by(collection, col) → List[Record{key, count}]
 
-    Count rows for each value of a column."""
+    Count the rows of a table, or the records of a list, for each value of a column: a list of records {key, count}, most frequent first."""
 
 def count_if(list: Any, fn: Any, /) -> Any:
     """count_if(list, fn) → Int
@@ -1102,7 +1102,7 @@ def cpm(counts: Any, /) -> Any:
     Returns a Table {gene, cpm} of counts per million from a table with gene and count columns (else the first two columns): each count divided by the column total, times 1,000,000."""
 
 def cram(path: Any, region_or_options: Any = ..., /) -> Any:
-    """cram(path, region_or_options?) → Stream
+    """cram(path, region_or_options?) → Stream|Table
 
     The reads of a CRAM file as a stream of records, decoded a container at a time. Takes what read_cram takes, and {table: true} for a table."""
 
@@ -1731,7 +1731,7 @@ def factorial(n: Any, /) -> Any:
     n factorial. Exact up to 20!, a float beyond."""
 
 def fasta(path: Any, region_or_options: Any = ..., /) -> Any:
-    """fasta(path, region_or_options?) → Stream
+    """fasta(path, region_or_options?) → Stream|Table
 
     Streams a FASTA file (plain or gzip) as records {id, description, seq, length, gc}; a region like "chr1:100-200" (1-based, needs a .fai) reads just that slice and "table" or {table: true} returns a Table.
 
@@ -1745,7 +1745,7 @@ def fasta_stats(path: Any, /) -> Any:
     Returns assembly-style statistics for a FASTA file: record count, total bases, min/max/mean/median length, N50, mean GC, and the per-record lengths and GC fractions."""
 
 def fastq(path: Any, mode: Any = ..., /) -> Any:
-    """fastq(path, mode?) → Stream
+    """fastq(path, mode?) → Stream|Table
 
     Streams a FASTQ file (plain or gzip) as records {id, description, seq, length, quality}; pass "table" or {table: true} for a Table instead.
 
@@ -1789,9 +1789,9 @@ def fill_null(table: Any, value: Any, /) -> Any:
     Replace every nil in the table with a value."""
 
 def filter(arg1: Any, fn: Any, /) -> Any:
-    """filter(list|table, fn) → List|Table
+    """filter(list|table, fn) → List|Table|Stream
 
-    Keep the elements of a list, or the rows of a table, for which the function returns true.
+    Keep the elements of a list, or the rows of a table, for which the function returns true; over a stream, a stream of the items that pass.
 
     Example (BioLang):
 
@@ -2131,7 +2131,7 @@ def geometric_mean(x: Any, /) -> Any:
     geometric_mean(x): the mean on the log scale, for ratios and growth. Values must be positive."""
 
 def gff(path: Any, region_or_options: Any = ..., /) -> Any:
-    """gff(path, region_or_options?) → Stream
+    """gff(path, region_or_options?) → Stream|Table
 
     Streams a GFF3/GTF file as records {seqid, source, type, start, end, score, strand, phase, attributes} with 1-based inclusive coordinates as in the file; a region (bgzipped, indexed) limits it and "table" returns a Table.
 
@@ -2357,7 +2357,7 @@ def has_node(graph: Any, id: Any, /) -> Any:
     Returns true when the graph contains node id."""
 
 def head(list: Any, n: Any = ..., /) -> Any:
-    """head(list, n?) → List
+    """head(list, n?) → List|Table
 
     The first n elements of a list, or rows of a table; 5 when n is left out."""
 
@@ -2486,7 +2486,7 @@ def icc(matrix: Any, arg2: Any = ..., /) -> Any:
     icc(matrix, {model, type, unit, conf_level}?): intraclass correlation. Rows are subjects, columns raters. Defaults to two-way, absolute agreement, single rater: ICC(A,1)."""
 
 def icd_chapter(code: Any, /) -> Any:
-    """icd_chapter(code) → Record | nil
+    """icd_chapter(code) → Record|Nil
 
     The ICD-10 chapter of a code: {chapter, roman, title, range}. Covers WHO ICD-10 and ICD-10-CM; nil for codes in no chapter."""
 
@@ -2496,7 +2496,7 @@ def icd_match(code: Any, patterns: Any, /) -> Any:
     Case definitions: true when a code falls under any prefix ("E11") or range ("I20-I25", "E11.0-E11.5"). A list of codes gives a list of Bool."""
 
 def icd_normalize(code: Any, options: Any = ..., /) -> Any:
-    """icd_normalize(code, options?) → Str | nil
+    """icd_normalize(code, options?) → Str|Nil
 
     Clean an ICD-10 code: upper case, no spaces, a dot after the category ("e119" becomes "E11.9"; {dot: false} gives "E119"). nil when it is not ICD-10. Takes a code or a list."""
 
@@ -3029,7 +3029,7 @@ def last(collection: Any, /) -> Any:
     Returns the last element of a list, the last row of a table as a record, or the last item of a stream (consuming it); nil when empty."""
 
 def layered_plot(table: Any, opts: Any = ..., /) -> Any:
-    """layered_plot(table, opts?) -> SVG | PlotSpec | geometry; ordered point/jitter/boxplot/violin layers
+    """layered_plot(table, opts?) -> Str (SVG) | Record
 
     Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales, themes, legends and facets.
 
@@ -3265,7 +3265,7 @@ def mad(x: Any, constant: Any = ..., /) -> Any:
     mad(x, constant = 1.4826): median absolute deviation, scaled as in R to estimate the SD of normal data. mad(x, 1) is the raw value."""
 
 def maf(path: Any, mode: Any = ..., /) -> Any:
-    """maf(path, mode?) → Stream
+    """maf(path, mode?) → Stream|Table
 
     Streams a mutation annotation (MAF) file as records keyed by its header columns (Hugo_Symbol, Chromosome, Start_Position, ...); pass "table" or {table: true} for a Table."""
 
@@ -3295,9 +3295,9 @@ def mantel_haenszel(strata: Any, conf_level: Any = ..., /) -> Any:
     Odds ratio pooled over strata, each a [a, b, c, d] table, with the Cochran-Mantel-Haenszel test and Woolf's test that the strata agree."""
 
 def map(arg1: Any, fn: Any, /) -> Any:
-    """map(list|table, fn) → List
+    """map(list|table, fn) → List|Stream
 
-    Apply a function to every element of a list, or every row of a table, and return the results as a list.
+    Apply a function to every element of a list, or every row of a table, and return the results as a list; over a stream, a stream that applies it as items are read.
 
     Example (BioLang):
 
@@ -3490,12 +3490,12 @@ def month(date: Any, /) -> Any:
     Returns the month number (1-12) of an ISO 8601 / RFC 3339 date or YYYY-MM-DD string."""
 
 def mosaic_data(table: Any, opts: Any = ..., /) -> Any:
-    """mosaic_data(table, opts?) -> PlotSpec
+    """mosaic_data(table, opts?) -> Record
 
     Replayable mosaic geometry with observed and expected counts, proportions, Pearson residuals, colours and rectangle boundaries."""
 
 def mosaic_plot(table: Any, opts: Any = ..., /) -> Any:
-    """mosaic_plot(table, opts?) -> SVG | PlotSpec
+    """mosaic_plot(table, opts?) -> Str (SVG) | Record
 
     Contingency-table rectangles whose area is exactly proportional to observed count; optional Pearson-residual shading."""
 
@@ -4170,9 +4170,9 @@ def plnorm(x: Any, meanlog: Any = ..., sdlog: Any = ..., /) -> Any:
     plnorm(x, meanlog = 0, sdlog = 1): log-normal cumulative probability."""
 
 def plot(table: Any, opts: Any = ..., /) -> Any:
-    """plot(table, opts?) → Str (SVG); theme: "publication" adds adaptive layout
+    """plot(table, opts?) → Str (SVG) | Record
 
-    Draw a table as a chart and return it as SVG text. Options: type ("line", "scatter"...), x and y columns, title, width, height."""
+    Draw a table as a chart and return it as SVG text. Options: type ("line", "scatter"...), x and y columns, title, width, height; theme "publication" adds adaptive layout, and format "spec" or "data" returns a record instead."""
 
 def plot_grid(plots: Any, arg2: Any = ..., /) -> Any:
     """plot_grid(plots, {columns, gap, panel_width, panel_height, panel_labels, shared_xlabel, shared_ylabel, legend, title, format}?) → Str (SVG) | Record
@@ -4380,9 +4380,9 @@ def pwm_from_seqs(seqs: Any, /) -> Any:
     Builds a position weight matrix from equal-length DNA strings and returns a table with pos (0-based) and log2-odds weights A, C, G, T against a uniform background (pseudocount 0.25)."""
 
 def pwm_scan(seq: Any, pwm: Any, threshold: Any = ..., /) -> Any:
-    """pwm_scan(seq, pwm, threshold?) → List[Record{pos, score}]
+    """pwm_scan(seq, pwm, threshold?) → List[Record{pos, score}]|Table
 
-    Returns each window of the sequence whose log2-odds score against the pwm (frequency over 0.25 per base, floored at 0.001) is at least threshold (default 0), with its 0-based start."""
+    With a PWM table (as pwm_from_seqs makes), returns a table {start, end, score, fraction, subseq} of the windows scoring at least threshold (default 0.8) of the best possible score; with a list of per-position base frequencies, returns each window whose log2-odds score (frequency over 0.25 per base, floored at 0.001) is at least threshold (default 0), with its 0-based start."""
 
 def py(code: Any, /, *rest: Any) -> Any:
     """py(code, bindings...) → Value
@@ -4925,12 +4925,12 @@ def reversal_distance(source: Any, target: Any, /) -> Any:
     Returns the fewest reversals that turn one permutation of the integers 1-255 into another of the same values."""
 
 def reverse(list: Any, /) -> Any:
-    """reverse(list) → List
+    """reverse(list) → List|Table|Str
 
-    A copy of a list in reverse order."""
+    A copy of a list, the rows of a table or a string, in reverse order."""
 
 def reverse_complement(seq: Any, /) -> Any:
-    """reverse_complement(seq) → DNA/RNA
+    """reverse_complement(seq) → DNA|RNA
 
     Reverse complement of a DNA or RNA sequence: the opposite strand, read in the same direction.
 
@@ -5074,9 +5074,9 @@ def sam(path: Any, mode: Any = ..., /) -> Any:
     Streams a SAM file as alignment records (qname, flag, rname, pos 1-based, mapq, cigar, rnext, pnext, tlen, seq, qual); pass "table" or {table: true} for a Table."""
 
 def sam_header(path: Any, /) -> Any:
-    """sam_header(path) → Table
+    """sam_header(path) → List[Record{tag, fields}]
 
-    Returns the @ header lines of a SAM file as a Table {tag, fields}, where fields is a record of the line's TAG:value pairs (e.g. SN, LN for @SQ)."""
+    Returns the @ header lines of a SAM file as a list of records {tag, fields}, where fields is a record of the line's TAG:value pairs (e.g. SN, LN for @SQ)."""
 
 def sample(list_or_table: Any, n: Any = ..., /) -> Any:
     """sample(list_or_table, n?) → List|Table
@@ -5424,9 +5424,9 @@ def sort(list: Any, cmp_fn: Any = ..., /) -> Any:
         [3,1,2] |> sort()  # → [1, 2, 3]"""
 
 def sort_by(list: Any, fn: Any, /) -> Any:
-    """sort_by(list, fn) → List
+    """sort_by(list, fn) → List|Table
 
-    A sorted copy of a list, ordered by a key function |x| key, or by a comparison |a, b| that returns a negative number, zero or a positive number."""
+    A sorted copy of a list, or of a table's rows, ordered by a key function |x| key, or by a comparison |a, b| that returns a negative number, zero or a positive number."""
 
 def sorting_reversals(source: Any, target: Any, /) -> Any:
     """sorting_reversals(source, target) → List
@@ -6317,9 +6317,9 @@ def topological_sort(graph: Any, /) -> Any:
     Returns node ids in topological order (Kahn's algorithm, ties broken alphabetically), treating edges as directed; returns an empty list when the graph has a cycle."""
 
 def tpm(counts: Any, lengths: Any, /) -> Any:
-    """tpm(counts, lengths) → List
+    """tpm(counts, lengths) → List|Table
 
-    Transcripts per million from read counts and gene lengths in bases."""
+    Transcripts per million from read counts and gene lengths in bases: lists of counts and lengths give a list, a counts table and a lengths table give a table with a tpm column."""
 
 def tpm_matrix(counts: Any, lengths: Any, /) -> Any:
     """tpm_matrix(counts, lengths) → Table
@@ -6380,7 +6380,7 @@ def trim_left(str: Any, /) -> Any:
     Returns the string with leading whitespace removed."""
 
 def trim_quality(input: Any, output_or_threshold: Any, threshold: Any = ..., /) -> Any:
-    """trim_quality(input, output_or_threshold, threshold?) → Str|Record
+    """trim_quality(input, output_or_threshold, threshold?) → Str|Quality|Record
 
     With a quality string or Quality and a Phred threshold, returns it cut where a 5-base window mean falls below it from the 3' end; with fastq_path, output_path, threshold, trims trailing low bases and returns {total_reads, passed_reads, bases_trimmed, output}."""
 
@@ -6656,7 +6656,7 @@ def variant_type(variant: Any, /) -> Any:
     Returns the class of a Variant from its ref and first alt allele: Snp, Indel, Mnp or Other."""
 
 def vcf(path: Any, region_or_options: Any = ..., /) -> Any:
-    """vcf(path, region_or_options?) → Stream
+    """vcf(path, region_or_options?) → Stream|List
 
     Streams a VCF file as Variant values (chrom, pos 1-based, ref, alt, qual, filter, info, genotype); a region (bgzipped, indexed) limits it and "table" or {table: true} returns them as a list.
 
