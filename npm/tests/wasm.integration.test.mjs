@@ -23,28 +23,45 @@ test("generated JavaScript executes through the shipped WASM interpreter", async
 
   // Keep the Rust boundary defensive even when a caller bypasses the public
   // JavaScript encoder and invokes the generated WASM class directly.
+  // NaN, the infinities and -0 are Floats there too; a whole number the
+  // JavaScript side may already have rounded is refused.
   const rawSession = new wasm.WasmSession();
-  for (const value of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
-    assert.throws(
-      () => rawSession.set_value("nonfinite", value),
-      /non-finite JavaScript numbers are not supported/,
-    );
+  for (const value of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, -0, 1e308]) {
+    rawSession.set_value("number", value);
+    assert.ok(Object.is(rawSession.get_value("number", 1 << 20), value), String(value));
   }
-  assert.throws(
-    () => rawSession.set_value("matrix", {
-      __biolangType: "matrix",
-      nrow: 1,
-      ncol: 2,
-      data: new Float64Array([1, Number.NaN]),
-      rowNames: null,
-      columnNames: null,
-    }),
-    /matrix data contains a non-finite JavaScript number/,
-  );
+  assert.throws(() => rawSession.set_value("unsafe", 2 ** 60), /pass a bigint/);
+  rawSession.set_value("matrix", {
+    __biolangType: "matrix",
+    nrow: 1,
+    ncol: 2,
+    data: new Float64Array([1, Number.NaN]),
+    rowNames: null,
+    columnNames: null,
+  });
+  // A BioLang error crosses as an Error carrying its kind and hint, with
+  // the message BioLang gave.
+  let thrown;
+  try {
+    rawSession.eval_value("10 / 0", 1 << 20);
+  } catch (error) {
+    thrown = error;
+  }
+  assert.ok(thrown instanceof Error, `threw ${typeof thrown}: ${thrown}`);
+  assert.equal(thrown.kind, "DivisionByZero");
+  assert.match(thrown.message, /division by zero/);
+  assert.ok("hint" in thrown);
+  assert.throws(() => rawSession.eval_value("undefined_name_here", 1 << 20), { kind: "NameError" });
   rawSession.free();
 
   const session = new BioLangSession(wasm);
+  assert.throws(() => session.evalValue("10 / 0"), { kind: "DivisionByZero" });
   assert.equal(session.runtimeVersion(), "1.9.0");
+  const info = session.buildInfo();
+  assert.equal(info.version, "1.9.0");
+  assert.ok(Array.isArray(info.groups) && info.groups.length > 0, "build_info lists its builtin groups");
+  assert.ok(Array.isArray(info.extras));
+  assert.ok(Number.isInteger(info.builtins) && info.builtins >= 1000, `builtin count ${info.builtins}`);
   const result = session.run(mean([1, 2, 3]));
   assert.equal(result.ok, true, result.error ?? "WASM execution failed");
   assert.equal(result.type, "Float");

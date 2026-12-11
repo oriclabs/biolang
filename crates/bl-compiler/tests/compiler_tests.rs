@@ -648,3 +648,28 @@ fn test_compile_destruct_let_list() {
         .iter()
         .any(|op| matches!(op, OpCode::GetIndex)));
 }
+
+// `r["k"] ?? d` reads the key leniently, as `r.k ?? d` reads the field.
+#[test]
+fn test_compile_null_coalesce_over_an_index_reads_it_leniently() {
+    let program = Program {
+        stmts: vec![s(Stmt::Expr(s(Expr::NullCoalesce {
+            left: Box::new(s(Expr::Index {
+                object: Box::new(s(Expr::Ident("r".to_string()))),
+                index: Box::new(s(Expr::Str("k".to_string()))),
+            })),
+            right: Box::new(s(Expr::Int(0))),
+        })))],
+    };
+    let func = compile(&program);
+    assert!(func
+        .chunk
+        .code
+        .iter()
+        .any(|op| matches!(op, OpCode::GetIndexOpt)));
+    assert!(!func
+        .chunk
+        .code
+        .iter()
+        .any(|op| matches!(op, OpCode::GetIndex)));
+}

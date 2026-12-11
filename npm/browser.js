@@ -108,5 +108,6 @@ export async function run(source, options = {}) {
 }
 
 export { version };
+export { BioLangError } from "./session.js";
 export * from "./somer.js";
 export * from "./values.js";

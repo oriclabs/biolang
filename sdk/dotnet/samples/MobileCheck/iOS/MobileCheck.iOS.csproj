@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    A .NET for iOS app that runs ../Shared/Check.cs against the BioLang
+    NuGet package and exits; CI (sdk-builds.yml, dotnet-ios) runs it on the
+    simulator and reads its report. Restore it with the package's folder as
+    a source: -p:RestoreAdditionalProjectSources=path/to/nupkg
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-ios</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- .NET 10's minimum for iOS; the engine itself runs on iOS 13 and later. -->
+    <SupportedOSPlatformVersion>15.0</SupportedOSPlatformVersion>
+    <ApplicationId>dev.biolang.mobilecheck</ApplicationId>
+    <ApplicationTitle>BioLang check</ApplicationTitle>
+    <ApplicationVersion>1</ApplicationVersion>
+    <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
+    <BioLangVersion Condition="'$(BioLangVersion)' == ''">1.9.0</BioLangVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/Check.cs" />
+    <PackageReference Include="BioLang" Version="$(BioLangVersion)" />
+  </ItemGroup>
+</Project>

@@ -11,13 +11,12 @@
 use std::io::{BufRead, BufReader, Cursor, Read};
 
 use bl_core::error::{BioLangError, ErrorKind, Result};
-use bl_core::value::{RecordMap, StreamFailure, StreamValue, Table, Value};
+use bl_core::value::{StreamFailure, StreamValue, Table, Value};
 
 use crate::browser_files::ChunkReader;
 
-pub const READ_COLUMNS: [&str; 11] = [
-    "qname", "flag", "rname", "pos", "mapq", "cigar", "rnext", "pnext", "tlen", "seq", "qual",
-];
+/// The fields of a read: the SAM columns, then what the flag and CIGAR say.
+pub use bl_core::value::ALIGNED_READ_FIELDS as READ_COLUMNS;
 
 /// Decompressed bytes held while reading: one BGZF block is at most 64 KiB.
 const BUFFER: usize = 1 << 17;
@@ -340,32 +339,25 @@ fn decode_read(bytes: &[u8], references: &[String]) -> std::result::Result<Value
     };
 
     let one_based = |p: i32| if p >= 0 { p as i64 + 1 } else { 0 };
-    let mut map = RecordMap::with_capacity(READ_COLUMNS.len());
-    for (key, value) in READ_COLUMNS.iter().zip([
-        Value::Str(qname),
-        Value::Int(flag as i64),
-        Value::Str(reference_name(references, ref_id)),
-        Value::Int(one_based(pos)),
-        Value::Int(mapq as i64),
-        Value::Str(cigar),
-        Value::Str(reference_name(references, mate_ref_id)),
-        Value::Int(one_based(mate_pos)),
-        Value::Int(tlen as i64),
-        Value::Str(seq),
-        Value::Str(qual),
-    ]) {
-        map.insert(key.to_string(), value);
-    }
-    Ok(Value::Record(map.into()))
+    let read = bl_core::bio_core::AlignedRead {
+        qname,
+        flag,
+        rname: reference_name(references, ref_id),
+        pos: one_based(pos),
+        mapq,
+        cigar,
+        rnext: reference_name(references, mate_ref_id),
+        pnext: one_based(mate_pos),
+        tlen: tlen as i64,
+        seq,
+        qual,
+    };
+    Ok(Value::Record(
+        bl_core::value::aligned_read_record(&read).into(),
+    ))
 }
 
 // ── SAM ─────────────────────────────────────────────────────────
-
-fn int_or_text(text: &str) -> Value {
-    text.parse::<i64>()
-        .map(Value::Int)
-        .unwrap_or_else(|_| Value::Str(text.to_string()))
-}
 
 /// A SAM alignment line as the native reader gives it; headers and short
 /// lines give `None`.
@@ -373,19 +365,26 @@ fn sam_line(line: &str) -> Option<Value> {
     if line.is_empty() || line.starts_with('@') {
         return None;
     }
-    let fields: Vec<&str> = line.split('\t').collect();
+    let fields: Vec<&str> = line.trim_end_matches('\r').split('\t').collect();
     if fields.len() < 11 {
         return None;
     }
-    let mut map = RecordMap::with_capacity(READ_COLUMNS.len());
-    for (i, key) in READ_COLUMNS.iter().enumerate() {
-        let value = match i {
-            1 | 3 | 4 | 7 | 8 => int_or_text(fields[i]),
-            _ => Value::Str(fields[i].to_string()),
-        };
-        map.insert(key.to_string(), value);
-    }
-    Some(Value::Record(map.into()))
+    let read = bl_core::bio_core::AlignedRead {
+        qname: fields[0].to_string(),
+        flag: fields[1].parse().unwrap_or(0),
+        rname: fields[2].to_string(),
+        pos: fields[3].parse().unwrap_or(0),
+        mapq: fields[4].parse().unwrap_or(255),
+        cigar: fields[5].to_string(),
+        rnext: fields[6].to_string(),
+        pnext: fields[7].parse().unwrap_or(0),
+        tlen: fields[8].parse().unwrap_or(0),
+        seq: fields[9].to_string(),
+        qual: fields[10].to_string(),
+    };
+    Some(Value::Record(
+        bl_core::value::aligned_read_record(&read).into(),
+    ))
 }
 
 // ── Entry points ────────────────────────────────────────────────

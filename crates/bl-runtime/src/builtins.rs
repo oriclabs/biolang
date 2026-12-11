@@ -333,6 +333,7 @@ pub fn builtin_registrations() -> Vec<(&'static str, Arity)> {
         ("is_aligned_read", Arity::Exact(1)),
         // AlignedRead builtins
         ("aligned_read", Arity::Exact(1)),
+        ("to_record", Arity::Exact(1)),
         ("flagstat", Arity::Exact(1)),
         // Variant classification builtins
         ("is_snp", Arity::Exact(1)),
@@ -614,7 +615,11 @@ fn format_for_print(val: &Value) -> String {
                 quality,
                 ..
             } = &**variant_;
-            format!("{chrom}:{pos} {ref_allele}>{alt_allele} Q={quality:.0}")
+            let quality = match quality {
+                Some(q) => format!("{q:.0}"),
+                None => ".".to_string(),
+            };
+            format!("{chrom}:{pos} {ref_allele}>{alt_allele} Q={quality}")
         }
         Value::Genome(genome_) => {
             let bl_core::value::GenomeValue { name, assembly, .. } = &**genome_;
@@ -629,6 +634,43 @@ fn format_for_print(val: &Value) -> String {
 }
 
 /// Execute a built-in function by name.
+/// A stream read to its end has nothing more to give. A builtin handed one
+/// as its first argument used to see an empty stream, so `count()` said 0 the
+/// second time while `collect()` raised; every consumer now raises the same
+/// error. `next()` keeps answering nil at the end, which is how a loop over a
+/// stream stops, and the builtins that only describe a value still work.
+fn refuse_consumed_stream(name: &str, args: &[Value]) -> Result<()> {
+    let Some(Value::Stream(stream)) = args.first() else {
+        return Ok(());
+    };
+    if !stream.is_exhausted()
+        || matches!(
+            name,
+            "next"
+                | "print"
+                | "println"
+                | "type"
+                | "typeof"
+                | "str"
+                | "is_stream"
+                | "repr"
+                | "to_record"
+        )
+    {
+        return Ok(());
+    }
+    Err(BioLangError::runtime(
+        ErrorKind::TypeError,
+        format!(
+            "stream already consumed: Stream({}) has been fully iterated. \
+             Streams can only be consumed once — store the result with collect() \
+             on first use if you need it again.",
+            stream.label
+        ),
+        None,
+    ))
+}
+
 pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
     if let Some(callback) = name.strip_prefix(crate::host_callback::HOST_CALLBACK_PREFIX) {
         return crate::host_callback::call_host_callback(callback, args);
@@ -638,6 +680,8 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
     // whole interpreter. The default policy grants everything, so a local run is
     // unchanged; only a remote or sandboxed run narrows it.
     crate::policy::check(name, &args)?;
+    refuse_consumed_stream(name, &args)?;
+    crate::options::check_call(name, &args);
     match name {
         "print" => {
             let parts: Vec<String> = args.iter().map(format_for_display).collect();
@@ -2290,37 +2334,20 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                 None,
             )),
         },
-        "concat" => match (&args[0], &args[1]) {
-            (Value::List(a), Value::List(b)) => {
-                let mut result: Vec<Value> = a.as_ref().clone();
-                result.extend(b.iter().cloned());
-                Ok(Value::List(result.into()))
+        "concat" => {
+            if matches!(args[0], Value::Table(_)) {
+                // table_ops concat takes any number of tables.
+                return crate::table_ops::call_table_builtin("concat", args);
             }
-            (Value::Str(a), Value::Str(b)) => Ok(Value::Str(format!("{a}{b}"))),
-            (Value::Table(_), Value::Table(_)) => {
-                // Delegate to table_ops concat which supports variadic
-                crate::table_ops::call_table_builtin("concat", args)
+            // Any number of parts, joined left to right: concat([1],[2],[3])
+            // dropped everything after the second.
+            let mut parts = args.into_iter();
+            let mut joined = parts.next().unwrap_or(Value::Nil);
+            for part in parts {
+                joined = concat_two(joined, part)?;
             }
-            // Building a longer sequence from parts is the obvious reading of
-            // concat() on two sequences, and what the tutorials assume. Joining
-            // different alphabets is a mistake rather than a coercion, so the
-            // mixed cases fall through to the error below.
-            (Value::DNA(a), Value::DNA(b)) => Ok(Value::DNA(bl_core::value::BioSequence {
-                data: format!("{}{}", a.data, b.data),
-            })),
-            (Value::RNA(a), Value::RNA(b)) => Ok(Value::RNA(bl_core::value::BioSequence {
-                data: format!("{}{}", a.data, b.data),
-            })),
-            (Value::Protein(a), Value::Protein(b)) => {
-                Ok(Value::Protein(bl_core::value::BioSequence {
-                    data: format!("{}{}", a.data, b.data),
-                }))
-            }
-            _ => Err(BioLangError::type_error(
-                "concat() requires two Lists, Strs, Tables, or two sequences of the same kind",
-                None,
-            )),
-        },
+            Ok(joined)
+        }
         // ── Map/Record operations ────────────────────────────────
         "merge" => match (&args[0], &args[1]) {
             (Value::Map(a), Value::Map(b)) | (Value::Record(a), Value::Record(b)) => {
@@ -2498,11 +2525,13 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             Ok(Value::List((results).into()))
         }
         // ── Decorator builtins ───────────────────────────────────
-        "memoize" | "time_it" | "once" => {
-            // These are handled as decorators in the interpreter.
-            // When called directly as functions, just return the input function.
-            Ok(args.into_iter().next().unwrap_or(Value::Nil))
-        }
+        // The interpreter wraps the function (see `wrap_function`); a caller
+        // with no interpreter, such as compiled code, cannot, and handing the
+        // function back unchanged would look as if it had worked.
+        "memoize" | "time_it" | "once" => Err(BioLangError::type_error(
+            format!("{name}() wraps a function and needs the interpreter; use it outside @compile functions"),
+            None,
+        )),
         // ── Genomic range queries (F13) ──────────────────────────
         "interval_tree" => builtin_interval_tree(&args),
         "query_overlaps" => builtin_query_overlaps(&args),
@@ -2592,27 +2621,33 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         "gen_int" => {
             let (min, max) = match args.len() {
                 1 => (0, require_int(&args[0], "gen_int")?),
-                2 => (
+                _ => (
                     require_int(&args[0], "gen_int")?,
                     require_int(&args[1], "gen_int")?,
                 ),
-                3 => {
-                    let seed = require_int(&args[2], "gen_int")?;
-                    let min = require_int(&args[0], "gen_int")?;
-                    let max = require_int(&args[1], "gen_int")?;
-                    // Simple LCG PRNG
-                    let val = ((seed
-                        .wrapping_mul(6364136223846793005)
-                        .wrapping_add(1442695040888963407))
-                        % (max - min + 1).max(1))
-                        + min;
-                    return Ok(Value::Int(val.abs()));
-                }
-                _ => unreachable!(),
             };
-            let width = max.saturating_sub(min).saturating_add(1).max(1) as u64;
-            let result = min + (crate::stats::xorshift_next_u64() % width) as i64;
-            Ok(Value::Int(result))
+            if max < min {
+                return Err(BioLangError::runtime(
+                    ErrorKind::TypeError,
+                    format!("gen_int(min, max, seed?) needs min <= max, got {min} and {max}"),
+                    None,
+                ));
+            }
+            let width = (max as i128 - min as i128 + 1) as u128;
+            let draw = match args.get(2) {
+                // A seed gives the same number every time: the seed mixed
+                // with SplitMix64. It used to wrap negative and land outside
+                // [min, max], e.g. gen_int(3, 5, 42) gave 1.
+                Some(seed) => {
+                    let mut z = (require_int(seed, "gen_int")? as u64)
+                        .wrapping_add(0x9E37_79B9_7F4A_7C15);
+                    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+                    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+                    z ^ (z >> 31)
+                }
+                None => crate::stats::xorshift_next_u64(),
+            };
+            Ok(Value::Int((min as i128 + (draw as u128 % width) as i128) as i64))
         }
         "gen_float" => {
             let val = (crate::stats::xorshift_next_u64() >> 11) as f64 / (1u64 << 53) as f64;
@@ -2625,10 +2660,11 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                 require_int(&args[0], "gen_str")? as usize
             };
             let chars = "abcdefghijklmnopqrstuvwxyz";
-            let seed = crate::stats::xorshift_next_u64() as usize;
+            // A draw for every letter: one draw stepped by a constant made
+            // every letter after the first follow from it.
             let s: String = (0..len)
-                .map(|i| {
-                    let idx = (seed.wrapping_add(i.wrapping_mul(7919))) % chars.len();
+                .map(|_| {
+                    let idx = (crate::stats::xorshift_next_u64() % chars.len() as u64) as usize;
                     chars.as_bytes()[idx] as char
                 })
                 .collect();
@@ -2688,6 +2724,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         "is_quality" => Ok(Value::Bool(matches!(&args[0], Value::Quality(_)))),
         "is_aligned_read" => Ok(Value::Bool(matches!(&args[0], Value::AlignedRead(_)))),
         "aligned_read" => builtin_aligned_read(args),
+        "to_record" => crate::value_fields::builtin_to_record(&args),
         "flagstat" => builtin_flagstat(&args),
         // ── Variant classification builtins ───────────────────────────
         "is_snp" => builtin_variant_predicate(&args, "is_snp"),
@@ -2898,7 +2935,8 @@ fn builtin_variant(args: Vec<Value>) -> Result<Value> {
                 id: String::new(),
                 ref_allele,
                 alt_allele,
-                quality: 0.0,
+                // No QUAL given: missing, as `.` in a file.
+                quality: None,
                 filter: String::new(),
                 info: RecordMap::new(),
                 genotype: String::new(),
@@ -2913,9 +2951,8 @@ fn builtin_variant(args: Vec<Value>) -> Result<Value> {
             };
             let get_int =
                 |m: &RecordMap, k: &str| -> i64 { m.get(k).and_then(|v| v.as_int()).unwrap_or(0) };
-            let get_float = |m: &RecordMap, k: &str| -> f64 {
-                m.get(k).and_then(|v| v.as_float()).unwrap_or(0.0)
-            };
+            let get_float =
+                |m: &RecordMap, k: &str| -> Option<f64> { m.get(k).and_then(|v| v.as_float()) };
             let info = map
                 .get("info")
                 .and_then(|v| match v {
@@ -2930,7 +2967,7 @@ fn builtin_variant(args: Vec<Value>) -> Result<Value> {
                     id: get_str(map, "id"),
                     ref_allele: get_str(map, "ref"),
                     alt_allele: get_str(map, "alt"),
-                    quality: get_float(map, "quality"),
+                    quality: get_float(map, "quality").or_else(|| get_float(map, "qual")),
                     filter: get_str(map, "filter"),
                     info: (info).as_ref().clone(),
                     genotype: match get_str(map, "genotype") {
@@ -4104,7 +4141,11 @@ fn builtin_aligned_read(args: Vec<Value>) -> Result<Value> {
                 ));
             }
             let seq = get_str(map, "seq");
-            let qual = get_str(map, "qual");
+            // SAM writes "*" for a read with no base qualities: none, as "".
+            let qual = match get_str(map, "qual") {
+                star if star == "*" => String::new(),
+                qual => qual,
+            };
             if !seq.is_empty() && !qual.is_empty() && seq.len() != qual.len() {
                 return Err(BioLangError::runtime(
                     ErrorKind::TypeError,
@@ -4139,13 +4180,60 @@ fn builtin_aligned_read(args: Vec<Value>) -> Result<Value> {
     }
 }
 
+/// The SAM FLAG of one alignment: an AlignedRead, or a record (a row of
+/// `read_sam`, a record streamed by `sam`) with an Int `flag` field.
+fn flagstat_flag(item: &Value) -> Result<u16> {
+    let flag = match item {
+        Value::AlignedRead(r) => return Ok(r.flag),
+        Value::Record(map) | Value::Map(map) => map.get("flag").and_then(|v| v.as_int()),
+        _ => None,
+    };
+    flag.map(|f| f as u16).ok_or_else(|| {
+        BioLangError::type_error(
+            format!(
+                "flagstat() requires AlignedRead values or records with an Int `flag`, got {}",
+                item.type_of()
+            ),
+            None,
+        )
+    })
+}
+
+/// Counts as `samtools flagstat` makes them. Every record counts towards
+/// total, mapped, duplicates, secondary and supplementary; the pair counts
+/// (paired, proper_pair, read1, read2) are over primary records only, since a
+/// secondary or supplementary alignment is a second line for a read already
+/// counted.
 fn builtin_flagstat(args: &[Value]) -> Result<Value> {
-    let reads = match &args[0] {
-        Value::List(items) => items,
+    let flags: Vec<u16> = match &args[0] {
+        Value::List(items) => items.iter().map(flagstat_flag).collect::<Result<_>>()?,
+        Value::Table(table) => {
+            let Some(col) = table.col_index("flag") else {
+                return Err(BioLangError::type_error(
+                    "flagstat() table needs a `flag` column",
+                    None,
+                ));
+            };
+            table
+                .rows
+                .iter()
+                .map(|row| {
+                    row.get(col)
+                        .and_then(|v| v.as_int())
+                        .map(|f| f as u16)
+                        .ok_or_else(|| {
+                            BioLangError::type_error(
+                                "flagstat() `flag` column must hold Int values",
+                                None,
+                            )
+                        })
+                })
+                .collect::<Result<_>>()?
+        }
         other => {
             return Err(BioLangError::type_error(
                 format!(
-                    "flagstat() requires List of AlignedRead, got {}",
+                    "flagstat() requires a List of AlignedRead or a SAM table, got {}",
                     other.type_of()
                 ),
                 None,
@@ -4153,7 +4241,9 @@ fn builtin_flagstat(args: &[Value]) -> Result<Value> {
         }
     };
     let mut total = 0i64;
+    let mut primary = 0i64;
     let mut mapped = 0i64;
+    let mut primary_mapped = 0i64;
     let mut paired = 0i64;
     let mut proper_pair = 0i64;
     let mut duplicates = 0i64;
@@ -4161,38 +4251,48 @@ fn builtin_flagstat(args: &[Value]) -> Result<Value> {
     let mut supplementary = 0i64;
     let mut read1 = 0i64;
     let mut read2 = 0i64;
-    for item in reads.iter() {
-        if let Value::AlignedRead(r) = item {
-            total += 1;
-            if r.is_mapped() {
-                mapped += 1;
-            }
-            if r.is_paired() {
-                paired += 1;
-            }
-            if r.is_proper_pair() {
+    for flag in flags {
+        let has = |bit: u16| flag & bit != 0;
+        let is_mapped = !has(0x4);
+        let is_primary = !has(0x100) && !has(0x800);
+        total += 1;
+        if is_mapped {
+            mapped += 1;
+        }
+        if has(0x400) {
+            duplicates += 1;
+        }
+        if has(0x100) {
+            secondary += 1;
+        }
+        if has(0x800) {
+            supplementary += 1;
+        }
+        if !is_primary {
+            continue;
+        }
+        primary += 1;
+        if is_mapped {
+            primary_mapped += 1;
+        }
+        if has(0x1) {
+            paired += 1;
+            if has(0x2) {
                 proper_pair += 1;
             }
-            if r.is_duplicate() {
-                duplicates += 1;
-            }
-            if r.is_secondary() {
-                secondary += 1;
-            }
-            if r.is_supplementary() {
-                supplementary += 1;
-            }
-            if r.is_read1() {
+            if has(0x40) {
                 read1 += 1;
             }
-            if r.is_read2() {
+            if has(0x80) {
                 read2 += 1;
             }
         }
     }
     let mut rec = RecordMap::new();
     rec.insert("total".to_string(), Value::Int(total));
+    rec.insert("primary".to_string(), Value::Int(primary));
     rec.insert("mapped".to_string(), Value::Int(mapped));
+    rec.insert("primary_mapped".to_string(), Value::Int(primary_mapped));
     rec.insert("paired".to_string(), Value::Int(paired));
     rec.insert("proper_pair".to_string(), Value::Int(proper_pair));
     rec.insert("duplicates".to_string(), Value::Int(duplicates));
@@ -4591,16 +4691,21 @@ fn builtin_motif_count(args: &[Value]) -> Result<Value> {
     Ok(Value::Int(overlapping_matches(&re, seq).len() as i64))
 }
 
+/// The majority letter of each column of aligned sequences: DNA, RNA,
+/// protein or text. A gap (`-` or `.`) does not vote; a column of gaps alone
+/// gives `-`. On a tie the letter first in alphabetical order wins (A, C, G,
+/// T for DNA), as in Biopython's `Bio.motifs` consensus. Letters are counted
+/// as given, so RNA gives U and a protein gives amino acids.
 fn builtin_consensus(args: &[Value]) -> Result<Value> {
     let sequences: Vec<&str> = match &args[0] {
         Value::List(items) => items
             .iter()
             .map(|v| match v {
-                Value::DNA(s) | Value::RNA(s) => Ok(s.data.as_str()),
+                Value::DNA(s) | Value::RNA(s) | Value::Protein(s) => Ok(s.data.as_str()),
                 Value::Str(s) => Ok(s.as_str()),
                 other => Err(BioLangError::type_error(
                     format!(
-                        "consensus() requires List of DNA/RNA/Str, got {}",
+                        "consensus() requires a List of DNA, RNA, Protein or Str, got {}",
                         other.type_of()
                     ),
                     None,
@@ -4615,36 +4720,26 @@ fn builtin_consensus(args: &[Value]) -> Result<Value> {
         }
     };
 
-    if sequences.is_empty() {
-        return Ok(Value::Str(String::new()));
-    }
-
     let max_len = sequences.iter().map(|s| s.len()).max().unwrap_or(0);
     let mut result = String::with_capacity(max_len);
-
+    let mut counts = [0u32; 256];
     for pos in 0..max_len {
-        let mut counts = [0u32; 4]; // A, C, G, T
+        counts.fill(0);
         for seq in &sequences {
-            if let Some(base) = seq.as_bytes().get(pos) {
-                match base.to_ascii_uppercase() {
-                    b'A' => counts[0] += 1,
-                    b'C' => counts[1] += 1,
-                    b'G' => counts[2] += 1,
-                    b'T' | b'U' => counts[3] += 1,
-                    _ => {}
+            if let Some(&letter) = seq.as_bytes().get(pos) {
+                if letter != b'-' && letter != b'.' {
+                    counts[letter.to_ascii_uppercase() as usize] += 1;
                 }
             }
         }
-        // On a tie the first base in A, C, G, T order wins, as in BioPython's
-        // Bio.motifs consensus. `max_by_key` returns the last maximum, so a
-        // tie between A and T gave T.
-        let mut max_idx = 0;
-        for (i, &c) in counts.iter().enumerate() {
-            if c > counts[max_idx] {
-                max_idx = i;
+        // Strictly greater, scanning upwards: the earliest letter keeps a tie.
+        let mut best: Option<u8> = None;
+        for letter in 0..=255u8 {
+            if counts[letter as usize] > best.map_or(0, |b| counts[b as usize]) {
+                best = Some(letter);
             }
         }
-        result.push(['A', 'C', 'G', 'T'][max_idx]);
+        result.push(best.map_or('-', char::from));
     }
     Ok(Value::Str(result))
 }
@@ -4886,8 +4981,33 @@ fn builtin_coord_convert(args: Vec<Value>) -> Result<Value> {
     let from_sys = CoordSystem::from_str_lossy(&from);
     let to_sys = CoordSystem::from_str_lossy(to_system);
 
-    let start = rec.get("start").and_then(|v| v.as_int()).unwrap_or(0);
-    let end = rec.get("end").and_then(|v| v.as_int()).unwrap_or(0);
+    // A record with start (and end) is converted as an interval. A VCF-style
+    // record with only `pos` is a site: it spans its REF allele (one base
+    // when there is no `ref`), so `pos: 1001` in VCF is BED 1000..1001.
+    let int_field = |key: &str| rec.get(key).and_then(|v| v.as_int());
+    let (start, end) = match (int_field("start"), int_field("end"), int_field("pos")) {
+        (Some(start), Some(end), _) => (start, end),
+        (Some(start), None, _) => (start, start + if from_sys.is_zero_based() { 1 } else { 0 }),
+        (None, _, Some(pos)) => {
+            let span = rec
+                .get("ref")
+                .and_then(|v| v.as_str())
+                .map(|r| r.len().max(1) as i64)
+                .unwrap_or(1);
+            let end = if from_sys.is_zero_based() {
+                pos + span
+            } else {
+                pos + span - 1
+            };
+            (pos, end)
+        }
+        _ => {
+            return Err(BioLangError::type_error(
+                "coord_convert() needs a record with Int `start` and `end`, or `pos`",
+                None,
+            ))
+        }
+    };
 
     let (new_start, new_end) = CoordSystem::convert(from_sys, to_sys, start, end);
     let rec_mut = Arc::make_mut(&mut rec);
@@ -5173,7 +5293,15 @@ fn check_nucleotide_text(seq: &str) -> Result<()> {
 fn builtin_kmer_count(args: Vec<Value>) -> Result<Value> {
     use bl_core::bio_core::Kmer;
     let k = match &args[1] {
-        Value::Int(n) => *n as u8,
+        // k-mers are packed two bits a base into a u64, so 32 is the most.
+        Value::Int(n) if (1..=32).contains(n) => *n as u8,
+        Value::Int(n) => {
+            return Err(BioLangError::runtime(
+                ErrorKind::TypeError,
+                format!("kmer_count() k must be between 1 and 32, got {n}"),
+                None,
+            ))
+        }
         other => {
             return Err(BioLangError::type_error(
                 format!("kmer_count() k must be Int, got {}", other.type_of()),
@@ -5716,16 +5844,107 @@ fn builtin_stream_skip(args: Vec<Value>) -> Result<Value> {
 }
 
 fn builtin_memory_usage() -> Result<Value> {
-    // Approximate: report process-level info where available
+    // The process's resident memory now and at its peak, as the operating
+    // system counts it (the working set on Windows). The old record had a
+    // `heap_bytes` that was always 0. Nil where there is no process to ask,
+    // as in the browser.
+    let (rss, peak) = process_memory();
     let mut rec = RecordMap::new();
-    // We can't easily get heap size in pure Rust without allocator hooks
-    // Report what we can: placeholder for system-level info
-    rec.insert("heap_bytes".to_string(), Value::Int(0));
-    rec.insert(
-        "note".to_string(),
-        Value::Str("approximate — use OS tools for precise measurement".to_string()),
-    );
+    let as_value = |bytes: Option<u64>| bytes.map_or(Value::Nil, |b| Value::Int(b as i64));
+    rec.insert("rss_bytes".to_string(), as_value(rss));
+    rec.insert("peak_rss_bytes".to_string(), as_value(peak));
     Ok(Value::Record((rec).into()))
+}
+
+/// Resident set size and its peak, in bytes, from the operating system.
+#[cfg(target_os = "linux")]
+fn process_memory() -> (Option<u64>, Option<u64>) {
+    // /proc/self/status gives both in kB: VmRSS now, VmHWM the high-water mark.
+    let Ok(status) = std::fs::read_to_string("/proc/self/status") else {
+        return (None, None);
+    };
+    let field = |key: &str| {
+        status.lines().find_map(|line| {
+            let rest = line.strip_prefix(key)?.trim().strip_suffix("kB")?;
+            rest.trim().parse::<u64>().ok().map(|kb| kb * 1024)
+        })
+    };
+    (field("VmRSS:"), field("VmHWM:"))
+}
+
+#[cfg(windows)]
+fn process_memory() -> (Option<u64>, Option<u64>) {
+    #[repr(C)]
+    #[allow(non_snake_case)]
+    struct ProcessMemoryCounters {
+        cb: u32,
+        PageFaultCount: u32,
+        PeakWorkingSetSize: usize,
+        WorkingSetSize: usize,
+        QuotaPeakPagedPoolUsage: usize,
+        QuotaPagedPoolUsage: usize,
+        QuotaPeakNonPagedPoolUsage: usize,
+        QuotaNonPagedPoolUsage: usize,
+        PagefileUsage: usize,
+        PeakPagefileUsage: usize,
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetCurrentProcess() -> *mut std::ffi::c_void;
+        fn K32GetProcessMemoryInfo(
+            process: *mut std::ffi::c_void,
+            counters: *mut ProcessMemoryCounters,
+            size: u32,
+        ) -> i32;
+    }
+    let size = std::mem::size_of::<ProcessMemoryCounters>() as u32;
+    // SAFETY: the counters are a plain C struct of the size passed, and the
+    // pseudo-handle from GetCurrentProcess needs no closing.
+    unsafe {
+        let mut counters: ProcessMemoryCounters = std::mem::zeroed();
+        counters.cb = size;
+        if K32GetProcessMemoryInfo(GetCurrentProcess(), &mut counters, size) == 0 {
+            return (None, None);
+        }
+        (
+            Some(counters.WorkingSetSize as u64),
+            Some(counters.PeakWorkingSetSize as u64),
+        )
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn process_memory() -> (Option<u64>, Option<u64>) {
+    // mach_task_basic_info (MACH_TASK_BASIC_INFO = 20), packed to 4 bytes.
+    #[repr(C, packed(4))]
+    struct MachTaskBasicInfo {
+        virtual_size: u64,
+        resident_size: u64,
+        resident_size_max: u64,
+        user_time: [i32; 2],
+        system_time: [i32; 2],
+        policy: i32,
+        suspend_count: i32,
+    }
+    extern "C" {
+        static mach_task_self_: u32;
+        fn task_info(task: u32, flavor: i32, info: *mut MachTaskBasicInfo, count: *mut u32) -> i32;
+    }
+    let mut count = (std::mem::size_of::<MachTaskBasicInfo>() / 4) as u32;
+    // SAFETY: task_info writes at most `count` 32-bit words into the struct.
+    unsafe {
+        let mut info: MachTaskBasicInfo = std::mem::zeroed();
+        if task_info(mach_task_self_, 20, &mut info, &mut count) != 0 {
+            return (None, None);
+        }
+        let (now, peak) = (info.resident_size, info.resident_size_max);
+        (Some(now), Some(peak))
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+fn process_memory() -> (Option<u64>, Option<u64>) {
+    (None, None)
 }
 
 // ── GAP 6: Typed table columns ──────────────────────────────────
@@ -5981,25 +6200,46 @@ fn builtin_table_cast(args: Vec<Value>) -> Result<Value> {
 
 // ── GAP 7: Pipe fusion (explicit builtin) ───────────────────────
 
-fn builtin_pipe_fuse(args: Vec<Value>) -> Result<Value> {
-    // pipe_fuse(list, op1, op2, ...)
-    // Each op is a NativeFunction (map/filter) — apply in single pass
-    let items = match &args[0] {
-        Value::List(l) => l.clone(),
-        other => {
-            return Err(BioLangError::type_error(
-                format!(
-                    "pipe_fuse() first arg must be List, got {}",
-                    other.type_of()
-                ),
-                None,
-            ))
+/// `concat` of two values of the same kind.
+fn concat_two(left: Value, right: Value) -> Result<Value> {
+    match (&left, &right) {
+        (Value::List(a), Value::List(b)) => {
+            let mut result: Vec<Value> = a.as_ref().clone();
+            result.extend(b.iter().cloned());
+            Ok(Value::List(result.into()))
         }
-    };
+        (Value::Str(a), Value::Str(b)) => Ok(Value::Str(format!("{a}{b}"))),
+        // Building a longer sequence from parts is the obvious reading of
+        // concat() on two sequences, and what the tutorials assume. Joining
+        // different alphabets is a mistake rather than a coercion, so the
+        // mixed cases fall through to the error below.
+        (Value::DNA(a), Value::DNA(b)) => Ok(Value::DNA(bl_core::value::BioSequence {
+            data: format!("{}{}", a.data, b.data),
+        })),
+        (Value::RNA(a), Value::RNA(b)) => Ok(Value::RNA(bl_core::value::BioSequence {
+            data: format!("{}{}", a.data, b.data),
+        })),
+        (Value::Protein(a), Value::Protein(b)) => Ok(Value::Protein(bl_core::value::BioSequence {
+            data: format!("{}{}", a.data, b.data),
+        })),
+        _ => Err(BioLangError::type_error(
+            format!(
+                "concat() joins Lists, Strs, Tables, or sequences of one kind, got {} and {}",
+                left.type_of(),
+                right.type_of()
+            ),
+            None,
+        )),
+    }
+}
 
-    // For now, pipe_fuse just returns the list (actual fusion done in interpreter for pipe chains)
-    // This serves as documentation and optimization hint
-    Ok(Value::List(items))
+fn builtin_pipe_fuse(_args: Vec<Value>) -> Result<Value> {
+    // The interpreter runs the steps (see `call_hof_with_values`); this is
+    // reached only without one.
+    Err(BioLangError::type_error(
+        "pipe_fuse() calls functions and needs the interpreter; use it outside @compile functions",
+        None,
+    ))
 }
 
 // ── GAP 8: Data provenance builtins ─────────────────────────────
@@ -6073,61 +6313,113 @@ fn builtin_provenance_chain(args: Vec<Value>) -> Result<Value> {
     Ok(Value::List((chain).into()))
 }
 
-fn builtin_checkpoint(args: Vec<Value>) -> Result<Value> {
-    let name = match &args[0] {
+/// A checkpoint name as a file name: letters, digits, `-`, `_` and `.`, not
+/// starting with `.`. Anything else (a path separator, `..`, a drive letter)
+/// could write outside the checkpoint folder, so it is refused.
+fn checkpoint_name(value: &Value, func: &str) -> Result<String> {
+    let name = match value {
         Value::Str(s) => s.clone(),
         other => {
             return Err(BioLangError::type_error(
-                format!("checkpoint() name must be Str, got {}", other.type_of()),
+                format!("{func}() name must be Str, got {}", other.type_of()),
                 None,
             ))
         }
     };
-    let value = &args[1];
+    let allowed = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.');
+    if name.is_empty() || name.starts_with('.') || !name.chars().all(allowed) {
+        return Err(BioLangError::runtime(
+            ErrorKind::TypeError,
+            format!(
+                "{func}(): checkpoint name {name:?} must be letters, digits, '-', '_' or '.', and not start with '.'"
+            ),
+            None,
+        ));
+    }
+    Ok(name)
+}
 
-    // Save to ~/.biolang/checkpoints/{name}.json
+/// Where a checkpoint lives: `~/.biolang/checkpoints/<name>.json`.
+#[cfg(feature = "native")]
+fn checkpoint_path(name: &str, func: &str) -> Result<std::path::PathBuf> {
+    let home = dirs::home_dir().ok_or_else(|| {
+        BioLangError::runtime(
+            ErrorKind::IOError,
+            format!("{func}(): no home folder to keep checkpoints in"),
+            None,
+        )
+    })?;
+    Ok(home
+        .join(".biolang")
+        .join("checkpoints")
+        .join(format!("{name}.json")))
+}
+
+/// `checkpoint(name, value)` saves `value` as JSON and returns it.
+/// `resume_checkpoint(name)` reads it back as a value (nil when there is
+/// none). JSON keeps records, lists, strings, numbers, booleans and nil; a
+/// sequence is kept as its letters and a table as a list of records.
+fn builtin_checkpoint(args: Vec<Value>) -> Result<Value> {
+    let name = checkpoint_name(&args[0], "checkpoint")?;
     #[cfg(feature = "native")]
     {
-        if let Some(home) = dirs::home_dir() {
-            let dir = home.join(".biolang").join("checkpoints");
-            let _ = std::fs::create_dir_all(&dir);
-            let path = dir.join(format!("{name}.json"));
-            let json = format!("{value}");
-            let _ = std::fs::write(path, json);
+        let path = checkpoint_path(&name, "checkpoint")?;
+        let io_error = |e: std::io::Error| {
+            BioLangError::runtime(
+                ErrorKind::IOError,
+                format!("checkpoint(): cannot write '{}': {e}", path.display()),
+                None,
+            )
+        };
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(io_error)?;
         }
+        let json = serde_json::to_string(&crate::json::value_to_json(&args[1])).map_err(|e| {
+            BioLangError::runtime(
+                ErrorKind::IOError,
+                format!("checkpoint(): cannot save the value as JSON: {e}"),
+                None,
+            )
+        })?;
+        std::fs::write(&path, json).map_err(io_error)?;
     }
+    #[cfg(not(feature = "native"))]
+    let _ = name;
     Ok(args[1].clone())
 }
 
 fn builtin_resume_checkpoint(args: Vec<Value>) -> Result<Value> {
-    let name = match &args[0] {
-        Value::Str(s) => s.clone(),
-        other => {
-            return Err(BioLangError::type_error(
-                format!(
-                    "resume_checkpoint() name must be Str, got {}",
-                    other.type_of()
-                ),
-                None,
-            ))
-        }
-    };
-
+    let name = checkpoint_name(&args[0], "resume_checkpoint")?;
     #[cfg(feature = "native")]
     {
-        if let Some(home) = dirs::home_dir() {
-            let path = home
-                .join(".biolang")
-                .join("checkpoints")
-                .join(format!("{name}.json"));
-            if path.exists() {
-                if let Ok(contents) = std::fs::read_to_string(&path) {
-                    return Ok(Value::Str(contents));
-                }
-            }
+        let path = checkpoint_path(&name, "resume_checkpoint")?;
+        if !path.exists() {
+            return Ok(Value::Nil);
         }
+        let contents = std::fs::read_to_string(&path).map_err(|e| {
+            BioLangError::runtime(
+                ErrorKind::IOError,
+                format!("resume_checkpoint(): cannot read '{}': {e}", path.display()),
+                None,
+            )
+        })?;
+        let json: serde_json::Value = serde_json::from_str(&contents).map_err(|e| {
+            BioLangError::runtime(
+                ErrorKind::IOError,
+                format!(
+                    "resume_checkpoint(): '{}' is not a saved checkpoint: {e}",
+                    path.display()
+                ),
+                None,
+            )
+        })?;
+        return Ok(crate::json::json_to_value(json));
     }
-    Ok(Value::Nil)
+    #[cfg(not(feature = "native"))]
+    {
+        let _ = name;
+        Ok(Value::Nil)
+    }
 }
 
 // ── Builtin modules ─────────────────────────────────────────────────────

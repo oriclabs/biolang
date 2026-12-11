@@ -541,8 +541,8 @@ fn vcf_line(line: &str) -> Option<Value> {
         RecordMap::from([("_raw".to_string(), Value::Str(cols[7].to_string()))])
     };
     let quality = match cols[5] {
-        "." => 0.0,
-        value => value.parse::<f64>().unwrap_or(0.0),
+        "." => None,
+        value => value.parse::<f64>().ok(),
     };
     Some(Value::Variant(std::sync::Arc::new(
         bl_core::value::VariantValue {
@@ -572,44 +572,26 @@ fn parse_vcf(args: Vec<Value>) -> Result<Value> {
 
 // ── BED ─────────────────────────────────────────────────────────
 
-const BED_COLUMNS: [&str; 6] = ["chrom", "start", "end", "name", "score", "strand"];
-
-/// A BED line's first three to six fields; headers and short lines give `None`.
+/// A BED line's columns, typed as the native reader types them; headers and
+/// short lines give `None`.
 fn bed_fields(line: &str) -> Option<Vec<Value>> {
-    let line = line.trim();
+    let line = line.trim_end();
     if line.is_empty()
         || line.starts_with('#')
         || bl_core::bio_core::bed_header::is_bed_header_line(line)
     {
         return None;
     }
-    let cols: Vec<&str> = line.split('\t').collect();
-    if cols.len() < 3 {
-        return None;
-    }
-    let mut row = vec![
-        Value::Str(cols[0].to_string()),
-        Value::Int(cols[1].parse::<i64>().unwrap_or(0)),
-        Value::Int(cols[2].parse::<i64>().unwrap_or(0)),
-    ];
-    if cols.len() > 3 {
-        row.push(Value::Str(cols[3].to_string()));
-    }
-    if cols.len() > 4 {
-        row.push(match cols[4].parse::<i64>() {
-            Ok(value) => Value::Int(value),
-            Err(_) => Value::Float(cols[4].parse::<f64>().unwrap_or(0.0)),
-        });
-    }
-    if cols.len() > 5 {
-        row.push(Value::Str(cols[5].to_string()));
-    }
-    Some(row)
+    bl_core::bio_rows::bed_values(line)
 }
 
 fn bed_record(line: &str) -> Option<Value> {
     let row = bed_fields(line)?;
-    Some(record(BED_COLUMNS.iter().copied().zip(row).collect()))
+    let mut map = bl_core::value::RecordMap::with_capacity(row.len());
+    for (i, value) in row.into_iter().enumerate() {
+        map.insert(bl_core::bio_rows::bed_column_name(i), value);
+    }
+    Some(Value::Record(map.into()))
 }
 
 fn parse_bed(args: Vec<Value>) -> Result<Value> {
@@ -627,9 +609,11 @@ fn parse_bed(args: Vec<Value>) -> Result<Value> {
     if let Some(error) = failure.error() {
         return Err(error);
     }
-    let columns = BED_COLUMNS[..num_fields.max(3)]
-        .iter()
-        .map(|c| c.to_string())
+    for row in &mut rows {
+        row.resize(num_fields, Value::Nil);
+    }
+    let columns = (0..num_fields.max(3))
+        .map(bl_core::bio_rows::bed_column_name)
         .collect();
     Ok(Value::Table(Table::new(columns, rows)))
 }
@@ -1042,13 +1026,31 @@ mod streaming_tests {
         let Value::Table(table) = call("read_bam", "fixture2.bam").unwrap() else {
             panic!("expected a table");
         };
-        assert_eq!(table.columns, columns);
+        // The SAM columns, then what the flag and CIGAR say.
+        assert_eq!(table.columns[..columns.len()], columns[..]);
+        assert_eq!(
+            table.columns.len(),
+            bl_core::value::ALIGNED_READ_FIELDS.len()
+        );
         let got: Vec<String> = table
             .rows
             .iter()
-            .map(|row| row.iter().map(cell).collect::<Vec<_>>().join("\t"))
+            .map(|row| {
+                row[..columns.len()]
+                    .iter()
+                    .map(cell)
+                    .collect::<Vec<_>>()
+                    .join("\t")
+            })
             .collect();
         assert_eq!(got, expected);
+        let mapped = table.col_index("is_mapped").unwrap();
+        let unmapped_row = table
+            .rows
+            .iter()
+            .find(|row| row[0] == Value::Str("unmapped1".into()))
+            .unwrap();
+        assert_eq!(unmapped_row[mapped], Value::Bool(false));
     }
 
     #[test]

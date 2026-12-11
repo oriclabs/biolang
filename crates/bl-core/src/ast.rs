@@ -445,11 +445,14 @@ pub struct StructField {
     pub default: Option<Spanned<Expr>>,
 }
 
-/// A trait method signature
+/// A trait method: a signature, and optionally a default body that a type
+/// implementing the trait gets when its `impl` does not define the method.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TraitMethod {
     pub name: String,
     pub params: Vec<Param>,
+    pub return_type: Option<TypeAnnotation>,
+    pub body: Option<Vec<Spanned<Stmt>>>,
 }
 
 /// Parts of a string interpolation expression.

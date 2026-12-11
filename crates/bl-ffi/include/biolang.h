@@ -31,7 +31,11 @@ uint32_t bl_interface_version(void);
 /* Opens a session; 0 if it could not be opened. */
 uint64_t bl_session_open(void);
 
-/* Closes a session: 0 when it was open, -1 when there was none. */
+/*
+ * Closes a session: 0 when it was open, -1 when there was none. A call
+ * running on it from another thread is interrupted and returns an
+ * "Interrupted" error; this waits for it to return before closing.
+ */
 int32_t bl_session_close(uint64_t session);
 
 /* Called with what a session prints, as it is printed. */
@@ -68,6 +72,15 @@ char *bl_get(uint64_t session, const char *name);
 
 /* Defines a session variable from a wire value. */
 char *bl_set(uint64_t session, const char *name, const char *value);
+
+/*
+ * A value with no plain wire form (a Variant, an Interval, a Stream, a
+ * function...) comes out as {"$handle": n, "type": ..., "text": ...,
+ * "fields": {...}}: the session keeps the value, and {"$handle": n} sent back
+ * in a call or set is that value. Handles last until released here or until
+ * the session closes. 0, or -1 when there is no such session or handle.
+ */
+int32_t bl_handle_release(uint64_t session, uint64_t handle);
 
 /* Frees a string returned above. Null is ignored. */
 void bl_string_free(char *text);

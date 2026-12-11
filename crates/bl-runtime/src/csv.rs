@@ -54,8 +54,8 @@ pub fn csv_builtin_list() -> Vec<(&'static str, Arity)> {
     vec![
         ("csv", Arity::Range(1, 2)),
         ("read_csv", Arity::Range(1, 2)),
-        ("tsv", Arity::Exact(1)),
-        ("read_tsv", Arity::Exact(1)),
+        ("tsv", Arity::Range(1, 2)),
+        ("read_tsv", Arity::Range(1, 2)),
         ("write_csv", Arity::Range(2, 3)),
         ("write_tsv", Arity::Exact(2)),
     ]
@@ -327,7 +327,9 @@ fn read_csv_from_url(url: &str, sep: &str, has_header: bool) -> Result<Value> {
     // Native fallback: try ureq if available
     #[cfg(feature = "native")]
     {
-        let resp = ureq::get(url).call().map_err(|e| {
+        // The shared agent: proxy, certificates and the redirect policy, as
+        // every other request a script makes.
+        let resp = crate::http::shared_agent().get(url).call().map_err(|e| {
             BioLangError::runtime(
                 ErrorKind::IOError,
                 format!("read_csv: HTTP error for '{url}': {e}"),
@@ -446,9 +448,30 @@ fn infer_value(s: &str) -> Value {
 }
 
 /// `read_tsv`, and its alias `tsv`.
-fn builtin_read_tsv(name: &str, args: Vec<Value>) -> Result<Value> {
-    let path = require_str(&args[0], name)?;
-    read_delimited_buffered(path, "\t", true)
+/// `read_tsv(path, options)` is `read_csv` with a tab as the default
+/// separator: it takes the same options (`header`, `stream`, `sep`) and reads
+/// URLs the same way.
+fn builtin_read_tsv(name: &str, mut args: Vec<Value>) -> Result<Value> {
+    require_str(&args[0], name)?;
+    let mut options = match args.get(1) {
+        None => RecordMap::new(),
+        Some(Value::Record(m)) | Some(Value::Map(m)) => (**m).clone(),
+        Some(other) => {
+            return Err(BioLangError::type_error(
+                format!(
+                    "{name}() options must be a record like {{header: true}}, got {}",
+                    other.type_of()
+                ),
+                None,
+            ))
+        }
+    };
+    options
+        .entry("sep".to_string())
+        .or_insert_with(|| Value::Str("\t".into()));
+    args.truncate(1);
+    args.push(Value::Record(options.into()));
+    builtin_read_csv(name, args)
 }
 
 fn wants_stream_csv(opts: &Value) -> bool {

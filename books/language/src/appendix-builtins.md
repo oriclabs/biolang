@@ -89,13 +89,14 @@ Builtins that operate on bio-typed sequences (`dna`, `rna`, `protein`).
 | `complement(seq) -> Dna \| Rna` | Watson-Crick complement of a nucleotide sequence |
 | `reverse_complement(seq) -> Dna \| Rna` | Reverse complement -- the opposing strand |
 | `transcribe(seq) -> Rna` | Transcribe DNA to RNA (T to U) |
-| `translate(seq) -> Protein` | Translate an RNA or DNA coding sequence to amino acids |
+| `translate(seq, {table, to_stop, cds}?) -> Protein` | Translate an RNA or DNA coding sequence to amino acids. It stops at the first stop codon unless `{to_stop: false}` (then a stop is `*`); `table` is an NCBI genetic code id (default 1; 2 vertebrate mitochondrial, 11 bacterial, and the rest of NCBI's list), and `{cds: true}` checks a whole coding sequence as Biopython does: whole codons, a start codon (read as M), one stop at the end |
 | `gc_content(seq, {ambiguous}?) -> Float` | GC fraction (0.0 -- 1.0) of the bases that are known: `S` counts as GC, `W` as not, and `N`, other ambiguity codes and gaps are left out. 0.0 when no base is known. `{ambiguous: "count"}` gives G and C over the full length instead |
 | `find_motif(seq, pattern) -> List[Int]` | All start positions where `pattern` occurs in `seq` |
 | `hamming_distance(a, b) -> Int` | Number of mismatched positions between equal-length sequences |
 | `edit_distance(a, b) -> Int` | Edit distance between two sequences |
 | `find_orfs(seq, min_len?) -> List[Record]` | Open reading frames with start, stop, and frame fields |
-| `restriction_sites(seq, enzyme?) -> List[Record]` | Recognition sites for restriction enzymes |
+| `restriction_sites(seq, enzyme?) -> List[Record]` | Recognition sites for restriction enzymes. `enzyme` is a name (`"EcoRI"`), `"all"`, or a recognition site in IUPAC letters (`"GAATTC"`, `"GANTC"`); a name that is neither is an error that lists the known enzymes |
+| `consensus(seqs) -> Str` | The most common letter in each column of aligned DNA, RNA, protein or strings; gaps (`-`, `.`) do not vote, a column of only gaps gives `-`, and a tie goes to the letter that sorts first |
 | `tm(seq) -> Float` | Melting temperature estimate for a short oligonucleotide |
 | `slice(seq, start, end) -> Dna \| Rna \| Protein` | Extract a subsequence by 0-based coordinates |
 
@@ -237,11 +238,11 @@ sample sheets, variant tables, and expression matrices.
 | `select(tbl, ...cols) -> Table` | Pick columns by name |
 | `mutate(tbl, name, fn) -> Table` | Add or transform a column |
 | `summarize(grouped, \|key, rows\| {...}) -> Table` | Aggregate grouped data via closure |
-| `group_by(tbl, col) -> Map` | Group rows by the value of a column, into a map of tables |
+| `group_by(tbl, col) -> Map` | Group rows by the value of a column, into a map of tables. Give a function instead of a column, `group_by(tbl, \|r\| r.depth > 30)`, to group by what it gives for each row (and for each item of a list or stream) |
 | `inner_join(a, b, on) -> Table` | Keep rows whose key occurs in both tables |
 | `left_join(a, b, on) -> Table` | Keep every left row and attach matching right columns |
 | `read_csv(path) -> Table` | Read a CSV file into a table |
-| `read_tsv(path) -> Table` | Read a TSV file into a table |
+| `read_tsv(path, options?) -> Table` | Read a TSV file into a table; takes `read_csv`'s options, such as `{header: false}` |
 | `read_pzfx(path, table?, {strike}?) -> Table` | One table of a GraphPad Prism `.pzfx` file, by number (default 1) or title, named as R's pzfx names them (`Dose`, `Compound A_1`, `IL-6_MEAN`); excluded cells are nil, or kept with `{strike: "keep"}` |
 | `pzfx_tables(path) -> List[Str]` | The titles of a `.pzfx` file's tables |
 | `read_xpt(path, dataset?) -> Table` | One dataset of a SAS transport file (`.xpt`, version 5 or 8), by number (default 1) or name, with variable and dataset labels; dates and datetimes as ISO text, SAS missing values (`.`, `.A`-`.Z`, `._`) as nil |
@@ -281,7 +282,7 @@ or `.bgz` write BGZF-compressed output.
 | `read_vcf(path, region?) -> List[Variant]` | Parse VCF. Each Variant has `chrom`, `pos`, `id`, `ref`, `alt`, `quality`, `filter`, `info`, and `genotype` (the first sample's GT, or nil); `to_table` makes a table of them |
 | `read_bed(path, region?) -> Table` | Parse BED; columns include `chrom`, `start`, and `end` |
 | `read_gff(path, region?) -> Table` | Parse GFF/GTF; columns include `seqid`, `type`, `start`, `end`, and raw `attributes` text |
-| `read_bam(path, region?) -> Table` | Parse BAM; with a region, only the reads overlapping it (needs an index) |
+| `read_bam(path, region?) -> Table` | Parse BAM; with a region, only the reads overlapping it (needs an index). The columns are the eleven SAM fields (`qname`, `flag`, `rname`, `pos`, `mapq`, `cigar`, `rnext`, `pnext`, `tlen`, `seq`, `qual`) and what `aligned_read()` computes from them: `is_paired`, `is_proper_pair`, `is_mapped`, `is_unmapped`, `is_reverse`, `is_mate_unmapped`, `is_mate_reverse`, `is_read1`, `is_read2`, `is_secondary`, `is_qc_fail`, `is_duplicate`, `is_supplementary`, `is_primary`, `aligned_length`, `query_length`, `end_pos` and `interval`. `read_sam`, `bam()`, `sam()` and `read_cram` give the same fields; `read_sam` on a BAM file says to use `read_bam` |
 | `read_cram(path, region?)`, `read_cram(path, {reference, region}) -> Table` | Parse CRAM 3.0/3.1 into `read_bam`'s columns. `reference` is the FASTA (with `.fai`) the file was compressed against, not needed when it carries its own bases; a region reads only the containers the `.crai` points to |
 | `read_bigwig(path, region?) -> Table` | Signal intervals of a bigWig: `chrom`, `start`, `end`, `value` |
 | `bam`, `cram`, `vcf`, `bed`, `gff`, `fasta`, `bigwig` `(path, region?) -> Stream` | The same records as a stream, one decoded at a time |
@@ -465,11 +466,12 @@ hypothesis testing.
 | `median(xs) -> Float` | Median value |
 | `stdev(xs) -> Float` | Sample standard deviation |
 | `variance(xs) -> Float` | Sample variance |
-| `quantile(xs, q) -> Float` | Quantile at fraction `q` (0.0 -- 1.0) |
+| `quantile(xs, q, {type}?) -> Float \| List` | Quantile at fraction `q` (0.0 -- 1.0), or a list of them for a list of fractions. `type` is one of R's nine definitions, 1 to 9; the default, 7, is R's and numpy's |
 | `min(xs) -> Num` | Minimum value |
 | `max(xs) -> Num` | Maximum value |
 | `sum(xs) -> Num` | Sum of all elements |
 | `cor(xs, ys) -> Float` | Pearson correlation coefficient |
+| `cor_test(xs, ys, options?) -> Record` | A correlation test, as R's `cor.test`: `estimate`, `statistic` (t), `df`, `p_value` and `conf_int` (Fisher z) for Pearson. Options: `method` (`"pearson"`, `"spearman"`, `"kendall"`), `alternative` (`"two.sided"`, `"less"`, `"greater"`), `conf_level` (0.95) |
 | `ttest(xs, ys, options?) -> Record` | Two-sample t-test. Welch's test by default, as in R; `{variance: "pooled"}` selects the Student test. Returns method, mean difference, confidence interval, Cohen's d/Hedges' g, statistic, df, and p-value. |
 | `chi_square(observed, expected) -> Record` | Chi-squared test; returns `{statistic, pvalue, df}` |
 | `wilcoxon(xs, ys, options?) -> Record` | Independent-group Mann-Whitney/Wilcoxon rank-sum. Default is the normal approximation without continuity correction; `{method: "exact"}` selects an untied small-sample exact calculation and `{continuity: true}` selects R's normal correction. |
@@ -1303,7 +1305,7 @@ CpG density, and epigenetic clocks.
 | `mvalue_to_beta(m_vec)` | 1 | Convert M-values back to β (inverse logit) |
 | `dmr_find(beta_matrix, group_a, group_b, min_delta, min_cpgs)` | 5 | Find differentially methylated regions |
 | `cpg_density(positions, window)` | 2 | CpG density per window of base pairs |
-| `epigenetic_age(beta_vec, coefs)` | 2 | Predicted age from a linear clock model (e.g. Horvath) |
+| `epigenetic_age(betas, cpg_ids)` | 2 | Not available: raises an error, since no published clock's coefficients ship with BioLang |
 | `differential_methylation(beta_matrix, group_a, group_b)` | 3 | Site-level ΔBeta and p-value for each CpG |
 
 ```biolang

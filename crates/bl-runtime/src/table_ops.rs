@@ -70,7 +70,7 @@ pub fn table_builtin_list() -> Vec<(&'static str, Arity)> {
         ("col_width", Arity::Exact(2)),
         // I/O
         // BED interval arithmetic
-        ("bed_intersect", Arity::Exact(2)),
+        ("bed_intersect", Arity::Range(2, 3)),
         ("bed_subtract", Arity::Exact(2)),
         ("bed_merge", Arity::Range(1, 2)),
         ("bed_closest", Arity::Exact(2)),
@@ -515,6 +515,76 @@ fn builtin_to_records(args: Vec<Value>) -> Result<Value> {
 
 // ── group_by(collection, col) → Map<String, Table|List> ─────────────
 
+/// `group_by(collection, |item| key)`: groups by what the function gives
+/// for each item (for a table, each row as a record), keyed by the key as
+/// text, as `group_by(collection, "column")` keys them.
+pub(crate) fn group_by_with(
+    collection: &Value,
+    mut key_of: impl FnMut(Value) -> Result<Value>,
+) -> Result<Value> {
+    fn add<T>(
+        groups: &mut Vec<(String, Vec<T>)>,
+        index: &mut HashMap<String, usize>,
+        key: Value,
+        item: T,
+    ) {
+        let key = format!("{key}");
+        match index.get(&key) {
+            Some(&i) => groups[i].1.push(item),
+            None => {
+                index.insert(key.clone(), groups.len());
+                groups.push((key, vec![item]));
+            }
+        }
+    }
+    let mut index = HashMap::new();
+    let mut map = RecordMap::new();
+    match collection {
+        Value::Table(table) => {
+            let mut groups: Vec<(String, Vec<Vec<Value>>)> = Vec::new();
+            for (i, row) in table.rows.iter().enumerate() {
+                let key = key_of(Value::Record(table.row_to_record(i).into()))?;
+                add(&mut groups, &mut index, key, row.clone());
+            }
+            for (key, rows) in groups {
+                let group = Table::new(table.columns.clone(), rows).with_meta(table.meta.clone());
+                map.insert(key, Value::Table(group));
+            }
+        }
+        Value::List(_) | Value::Stream(_) | Value::Set(_) => {
+            let mut groups: Vec<(String, Vec<Value>)> = Vec::new();
+            let mut each = |item: Value| -> Result<()> {
+                let key = key_of(item.clone())?;
+                add(&mut groups, &mut index, key, item);
+                Ok(())
+            };
+            match collection {
+                Value::Stream(stream) => {
+                    while let Some(item) = stream.next_checked()? {
+                        each(item)?;
+                    }
+                }
+                Value::List(items) => items.iter().cloned().try_for_each(&mut each)?,
+                Value::Set(items) => items.iter().cloned().try_for_each(&mut each)?,
+                _ => unreachable!(),
+            }
+            for (key, items) in groups {
+                map.insert(key, Value::List(items.into()));
+            }
+        }
+        other => {
+            return Err(BioLangError::type_error(
+                format!(
+                    "group_by() requires a Table, List or Stream, got {}",
+                    other.type_of()
+                ),
+                None,
+            ))
+        }
+    }
+    Ok(Value::Map(map.into()))
+}
+
 fn builtin_group_by(args: Vec<Value>) -> Result<Value> {
     let col_name = require_str(&args[1], "group_by")?;
 
@@ -571,7 +641,10 @@ fn builtin_group_by(args: Vec<Value>) -> Result<Value> {
                             "id" => id.clone(),
                             "ref_allele" | "ref" => ref_allele.clone(),
                             "alt_allele" | "alt" => alt_allele.clone(),
-                            "quality" | "qual" => format!("{quality}"),
+                            "quality" | "qual" => match quality {
+                                Some(q) => format!("{q}"),
+                                None => String::new(),
+                            },
                             "filter" => filter.clone(),
                             "genotype" | "gt" => genotype.clone(),
                             _ => String::new(),
@@ -699,10 +772,10 @@ fn builtin_filter_by(args: Vec<Value>) -> Result<Value> {
                 id,
                 ref_allele,
                 alt_allele,
-                quality,
                 filter,
                 info,
                 genotype,
+                ..
             } = &**variant_;
             Some(match field {
                 "chrom" => Value::Str(chrom.clone()),
@@ -710,7 +783,7 @@ fn builtin_filter_by(args: Vec<Value>) -> Result<Value> {
                 "id" => Value::Str(id.clone()),
                 "ref_allele" | "ref" => Value::Str(ref_allele.clone()),
                 "alt_allele" | "alt" => Value::Str(alt_allele.clone()),
-                "quality" | "qual" => Value::Float(*quality),
+                "quality" | "qual" => variant_.quality_value(),
                 "filter" => Value::Str(filter.clone()),
                 "genotype" | "gt" if genotype.is_empty() => Value::Nil,
                 "genotype" | "gt" => Value::Str(genotype.clone()),
@@ -915,10 +988,10 @@ fn builtin_multi_filter_by(args: Vec<Value>) -> Result<Value> {
                 id,
                 ref_allele,
                 alt_allele,
-                quality,
                 filter,
                 info,
                 genotype,
+                ..
             } = &**variant_;
             Some(match field {
                 "chrom" => Value::Str(chrom.clone()),
@@ -926,7 +999,7 @@ fn builtin_multi_filter_by(args: Vec<Value>) -> Result<Value> {
                 "id" => Value::Str(id.clone()),
                 "ref_allele" | "ref" => Value::Str(ref_allele.clone()),
                 "alt_allele" | "alt" => Value::Str(alt_allele.clone()),
-                "quality" | "qual" => Value::Float(*quality),
+                "quality" | "qual" => variant_.quality_value(),
                 "filter" => Value::Str(filter.clone()),
                 "genotype" | "gt" if genotype.is_empty() => Value::Nil,
                 "genotype" | "gt" => Value::Str(genotype.clone()),
@@ -1102,7 +1175,6 @@ fn builtin_count_where(args: Vec<Value>) -> Result<Value> {
                 pos,
                 ref_allele,
                 alt_allele,
-                quality,
                 filter,
                 info,
                 genotype,
@@ -1111,7 +1183,7 @@ fn builtin_count_where(args: Vec<Value>) -> Result<Value> {
             Some(match field {
                 "chrom" => Value::Str(chrom.clone()),
                 "pos" => Value::Int(*pos),
-                "quality" | "qual" => Value::Float(*quality),
+                "quality" | "qual" => variant_.quality_value(),
                 "filter" => Value::Str(filter.clone()),
                 "genotype" | "gt" if genotype.is_empty() => Value::Nil,
                 "genotype" | "gt" => Value::Str(genotype.clone()),
@@ -1280,6 +1352,8 @@ fn builtin_variant_summary(args: Vec<Value>) -> Result<Value> {
         snps: i64,
         indels: i64,
         qual_sum: f64,
+        // Variants with a QUAL; a missing QUAL (`.`) is left out of the mean.
+        qual_count: i64,
     }
     // Groups in the order first seen, so that groups with equal totals keep
     // it: sorted out of a HashMap, they came in a different order each run.
@@ -1307,13 +1381,17 @@ fn builtin_variant_summary(args: Vec<Value>) -> Result<Value> {
                         snps: 0,
                         indels: 0,
                         qual_sum: 0.0,
+                        qual_count: 0,
                     },
                 ));
                 groups.len() - 1
             });
             let stats = &mut groups[at].1;
             stats.total += 1;
-            stats.qual_sum += quality;
+            if let Some(q) = quality {
+                stats.qual_sum += q;
+                stats.qual_count += 1;
+            }
             let first_alt = alt_allele.split(',').next().unwrap_or("");
             if ref_allele.len() == 1 && first_alt.len() == 1 {
                 stats.snps += 1;
@@ -1339,11 +1417,11 @@ fn builtin_variant_summary(args: Vec<Value>) -> Result<Value> {
                 Value::Int(stats.total),
                 Value::Int(stats.snps),
                 Value::Int(stats.indels),
-                Value::Float(if stats.total > 0 {
-                    stats.qual_sum / stats.total as f64
+                if stats.qual_count > 0 {
+                    Value::Float(stats.qual_sum / stats.qual_count as f64)
                 } else {
-                    0.0
-                }),
+                    Value::Nil
+                },
             ]
         })
         .collect();
@@ -1531,26 +1609,28 @@ fn builtin_slice(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_sample(args: Vec<Value>) -> Result<Value> {
     let table = require_table(&args[0], "sample")?;
-    let n = if args.len() > 1 {
-        match &args[1] {
-            Value::Int(n) => (*n as usize).min(table.num_rows()),
-            _ => 5usize.min(table.num_rows()),
+    let n = match args.get(1) {
+        None | Some(Value::Nil) => 5,
+        Some(Value::Int(n)) if *n >= 0 => *n as usize,
+        Some(Value::Int(n)) => {
+            return Err(BioLangError::type_error(
+                format!("sample() n must not be negative, got {n}"),
+                None,
+            ))
         }
-    } else {
-        5usize.min(table.num_rows())
+        Some(other) => {
+            return Err(BioLangError::type_error(
+                format!("sample() n must be an Int, got {}", other.type_of()),
+                None,
+            ))
+        }
     };
-    // Simple deterministic sampling using stride
-    let step = if n == 0 {
-        1
-    } else {
-        (table.num_rows() as f64 / n as f64).ceil() as usize
-    };
-    let mut rows = Vec::new();
-    let mut i = 0;
-    while rows.len() < n && i < table.num_rows() {
-        rows.push(table.rows[i].clone());
-        i += step.max(1);
-    }
+    // A random draw of rows without replacement, from the generator set_seed
+    // controls; at most every row.
+    let rows = crate::stats::sample_indices(table.num_rows(), n)
+        .into_iter()
+        .map(|i| table.rows[i].clone())
+        .collect();
     Ok(Value::Table(
         Table::new(table.columns.clone(), rows).with_meta(table.meta.clone()),
     ))
@@ -3295,7 +3375,38 @@ fn builtin_bed_intersect(args: Vec<Value>) -> Result<Value> {
             .push((*start, *end, *ri));
     }
 
+    // `{keep_b: true}` adds B's columns, prefixed `b_`, to each overlap, as
+    // bedtools intersect -wa -wb does.
+    let keep_b = match args.get(2) {
+        None | Some(Value::Nil) => false,
+        Some(Value::Record(options)) => match options.get("keep_b") {
+            None => false,
+            Some(Value::Bool(keep)) => *keep,
+            Some(other) => {
+                return Err(BioLangError::type_error(
+                    format!(
+                        "bed_intersect() keep_b must be a Bool, got {}",
+                        other.type_of()
+                    ),
+                    None,
+                ))
+            }
+        },
+        Some(other) => {
+            return Err(BioLangError::type_error(
+                format!(
+                    "bed_intersect() options must be a Record such as {{keep_b: true}}, got {}",
+                    other.type_of()
+                ),
+                None,
+            ))
+        }
+    };
+
     let mut out_cols = a.columns.clone();
+    if keep_b {
+        out_cols.extend(b.columns.iter().map(|c| format!("b_{c}")));
+    }
     out_cols.push("overlap_start".to_string());
     out_cols.push("overlap_end".to_string());
     out_cols.push("overlap_length".to_string());
@@ -3303,13 +3414,16 @@ fn builtin_bed_intersect(args: Vec<Value>) -> Result<Value> {
     let mut out_rows: Vec<Vec<Value>> = Vec::new();
     for (a_chrom, a_start, a_end, a_ri) in &a_ivs {
         if let Some(b_entries) = b_by_chrom.get(a_chrom) {
-            for &(b_start, b_end, _b_ri) in b_entries {
+            for &(b_start, b_end, b_ri) in b_entries {
                 // Overlap condition: a_end > b_start AND b_end > a_start
                 if *a_end > b_start && b_end > *a_start {
                     let ov_start = (*a_start).max(b_start);
                     let ov_end = (*a_end).min(b_end);
                     let ov_len = ov_end - ov_start;
                     let mut row = a.rows[*a_ri].clone();
+                    if keep_b {
+                        row.extend(b.rows[b_ri].iter().cloned());
+                    }
                     row.push(Value::Int(ov_start));
                     row.push(Value::Int(ov_end));
                     row.push(Value::Int(ov_len));

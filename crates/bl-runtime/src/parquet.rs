@@ -121,7 +121,12 @@ fn field_to_value(field: &parquet::record::Field) -> Value {
         Field::Float(f) => Value::Float(*f as f64),
         Field::Double(d) => Value::Float(*d),
         Field::Str(s) => Value::Str(s.clone()),
-        Field::Bytes(b) => Value::Str(format!("<bytes:{}>", b.len())),
+        // Text written without the UTF8 annotation (as write_parquet did
+        // before) is still text.
+        Field::Bytes(b) => match std::str::from_utf8(b.data()) {
+            Ok(text) => Value::Str(text.to_string()),
+            Err(_) => Value::Str(format!("<bytes:{}>", b.len())),
+        },
         Field::Date(d) => {
             // Days since Unix epoch
             Value::Int(*d as i64)
@@ -304,16 +309,20 @@ fn write_table_as_parquet(
             ColType::Bool => PhysicalType::BOOLEAN,
             ColType::Str => PhysicalType::BYTE_ARRAY,
         };
-        let field = SchemaType::primitive_type_builder(col_name, physical_type)
-            .with_repetition(Repetition::OPTIONAL)
-            .build()
-            .map_err(|e| {
-                BioLangError::runtime(
-                    ErrorKind::IOError,
-                    format!("write_parquet: schema error for column '{col_name}': {e}"),
-                    None,
-                )
-            })?;
+        let mut builder = SchemaType::primitive_type_builder(col_name, physical_type)
+            .with_repetition(Repetition::OPTIONAL);
+        // Marked as text, so readers (this one, pandas, arrow) give strings
+        // back rather than bytes.
+        if matches!(col_types[i], ColType::Str) {
+            builder = builder.with_logical_type(Some(parquet::basic::LogicalType::String));
+        }
+        let field = builder.build().map_err(|e| {
+            BioLangError::runtime(
+                ErrorKind::IOError,
+                format!("write_parquet: schema error for column '{col_name}': {e}"),
+                None,
+            )
+        })?;
         fields.push(Arc::new(field));
     }
 

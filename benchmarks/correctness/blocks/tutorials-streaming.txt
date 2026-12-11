@@ -10,17 +10,15 @@ let n = fastq("data/reads.fastq")
 
 println(f"Total reads: {n}")  # counted one by one, constant memory
 
-# Take the first N records
+# Take the first N records: take reads only those records and returns a List
 let first_100 = fastq("data/reads.fastq")
   |> take(100)
-  |> collect()  # materializes into a List
 
 println(f"First 100 reads loaded, {len(first_100)} records")
 
-# `drop` works on a materialized collection. Bound memory with `take` first.
+# `drop` needs a List, not a Stream. Bound memory with `take` first.
 let slice = fastq("data/reads.fastq")
   |> take(1100)
-  |> collect()
   |> drop(1000)
   |> take(100)
 
@@ -282,23 +280,16 @@ results <- Filter(function(r) r$gc > 0.3, results)
 print(paste0("Processed ", length(results), " reads in parallel"))
 === streaming-chunks
 --- biolang
-# Process in chunks of 10,000 records
-let chunks = fastq("data/reads.fastq")
-  |> stream_chunks(10_000)
-  |> collect()
-
-for chunk in chunks {
+# Process in chunks of 10,000 records; each chunk is a List,
+# and only one chunk is held in memory at a time
+for chunk in fastq("data/reads.fastq") |> stream_chunks(10_000) {
   let gc_vals = chunk |> map(|r| gc_content(r.seq))
   println(f"Chunk: {len(chunk)} reads, mean GC {round(mean(gc_vals), 3)}")
 }
 
 # Count with periodic progress
 let total = 0
-let chunks = fastq("data/reads.fastq")
-  |> stream_chunks(50_000)
-  |> collect()
-
-for chunk in chunks {
+for chunk in fastq("data/reads.fastq") |> stream_chunks(50_000) {
   total = total + len(chunk)
   println(f"Processed {total} reads...")
 }
@@ -309,18 +300,15 @@ from itertools import batched
 from Bio import SeqIO
 from Bio.SeqUtils import gc_fraction
 
-# Process in chunks of 10,000 records
-chunks = list(batched(SeqIO.parse("data/reads.fastq", "fastq"), 10_000))
-
-for chunk in chunks:
+# Process in chunks of 10,000 records; each chunk is a tuple, and batched
+# reads the next one only when the loop asks, so one chunk is held at a time
+for chunk in batched(SeqIO.parse("data/reads.fastq", "fastq"), 10_000):
     gc_vals = [gc_fraction(r.seq) for r in chunk]
     print(f"Chunk: {len(chunk)} reads, mean GC {round(sum(gc_vals) / len(gc_vals), 3)}")
 
 # Count with periodic progress
 total = 0
-chunks = list(batched(SeqIO.parse("data/reads.fastq", "fastq"), 50_000))
-
-for chunk in chunks:
+for chunk in batched(SeqIO.parse("data/reads.fastq", "fastq"), 50_000):
     total = total + len(chunk)
     print(f"Processed {total} reads...")
 print(f"Done. Total: {total} reads")
@@ -330,33 +318,30 @@ library(Biostrings)
 # GC over the known bases, as gc_content() and gc_fraction() count it
 gc_of <- function(reads) as.numeric(letterFrequency(reads, "GC") / letterFrequency(reads, "ACGT"))
 
-# Read a FASTQ file a chunk of records at a time
-read_chunks <- function(path, size) {
-  chunks <- list()
+# Call f on each chunk of a FASTQ file, holding one chunk at a time; each
+# read skips the records already seen, so the file is rescanned from the start
+for_each_chunk <- function(path, size, f) {
+  done <- 0
   repeat {
-    chunk <- readQualityScaledDNAStringSet(path, nrec = size, skip = size * length(chunks))
+    chunk <- readQualityScaledDNAStringSet(path, nrec = size, skip = done)
     if (length(chunk) == 0) break
-    chunks[[length(chunks) + 1]] <- chunk
+    f(chunk)
+    done <- done + length(chunk)
   }
-  chunks
 }
 
 # Process in chunks of 10,000 records
-chunks <- read_chunks("data/reads.fastq", 10000)
-
-for (chunk in chunks) {
+for_each_chunk("data/reads.fastq", 10000, function(chunk) {
   gc_vals <- gc_of(chunk)
   cat(paste0("Chunk: ", length(chunk), " reads, mean GC ", round(mean(gc_vals), 3)), "\n", sep = "")
-}
+})
 
 # Count with periodic progress
 total <- 0
-chunks <- read_chunks("data/reads.fastq", 50000)
-
-for (chunk in chunks) {
-  total <- total + length(chunk)
+for_each_chunk("data/reads.fastq", 50000, function(chunk) {
+  total <<- total + length(chunk)
   cat(paste0("Processed ", total, " reads..."), "\n", sep = "")
-}
+})
 print(paste0("Done. Total: ", total, " reads"))
 === streaming-log
 --- biolang

@@ -11,6 +11,59 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Every builtin is a method in the .NET, Go and Dart SDKs.**
+  `session.GcContent(Wire.Dna("ATGC"))` (.NET), `s.GcContent(biolang.DNA("ATGC"))`
+  (Go) and `session.gcContent(const Dna('ATGC'))` (Dart) call `gc_content`,
+  with the builtin's summary, signature and example in the editor's help,
+  as Python, R and JavaScript already could. Generated for all 1,265
+  builtins by `scripts/generate-sdk-methods.mjs` from `bl metadata`;
+  `Call` and `Eval` are unchanged. The .NET package now ships its XML
+  documentation, and its `Call` no longer fails when one `JsonNode` is
+  passed to a second call.
+- **A method returns a .NET, Go or Dart type where the builtin has one.**
+  `GcContent` gives a `double` (`float64` in Go), `Len` a `long` (`int64`,
+  `int`), `Upper` a string, `Transcribe` an `Rna`, and `ToTable` a `Table`
+  (`BlTable` in Dart), for the 475 builtins whose metadata gives one return
+  type that matches their signature; 15 that returned another type when
+  called are left out, and the list can grow as the metadata does. The
+  rest return the wire value as before, and so do `Call` and `Eval`. The
+  only conversion is an Int widened where a Float is expected; any other
+  type is a `ReturnTypeError` naming the builtin and both types, such as
+  `col_max returned Nil, not Float`. .NET gains `Dna`, `Rna`, `Protein` and
+  `Table` types that pass back in as they are. In Dart, `int` and `bool`
+  are `intBuiltin` and `boolBuiltin`, as those names are types there.
+- **Every public member of the SDKs has a doc comment**, for the editor's
+  help and the API pages: the JavaScript declarations (about 380 names),
+  Python's value classes, the R functions and S3 methods, and the rest of
+  .NET, Go and Dart. The R package now ships its manual pages (`man/`) and
+  its README.
+- **`BioLangError` in the JavaScript SDK.** An error from the engine is a
+  `BioLangError` (an `Error`) with `kind`, `message` and `hint`, as the
+  other SDKs raise one, instead of a plain `Error`. The WebAssembly module
+  passes on only the message for now, so `kind` and `hint` are null.
+- **An AI assistant can use the session your Python or JavaScript program
+  holds.** `biolang.mcp` and `biolang/mcp` offer the tools of `bl mcp`
+  (the same names, descriptions and schemas, checked against
+  `crates/bl-cli/src/mcp.rs` by the tests) over a live session:
+  `tools(session)` gives the definitions and runs the calls for any model
+  API that takes tools, and `serve(session)` runs an MCP server with the
+  optional MCP SDK (`pip install "biolang[mcp]"`, or
+  `@modelcontextprotocol/sdk` as an optional peer dependency). The SDK is
+  loaded only when `serve()` runs. `reset_session` is listed but refuses by
+  default, as the session belongs to the host program. See "From Python or
+  JavaScript, with your live session" in `docs/mcp.md`.
+
+- **An Agent Skill that teaches AI assistants BioLang.** `skills/biolang/`
+  is a `SKILL.md` for Claude Code, claude.ai, Claude Desktop and other tools
+  that read Agent Skills: how to run code (`bl mcp` first, then `bl run`),
+  the core syntax, the rules that most often break BioLang code (`/` gives a
+  Float, `take` on a stream is eager, streams are one-shot, `each` returns
+  nil, coordinates stay as stored, and others), and to look builtins up
+  rather than guess them. `reference/` holds the grammar, about 120 builtins
+  by task, the SDKs, the MCP setup and eleven complete programs.
+  `scripts/check-skill.mjs` runs every BioLang block in it and compares what
+  `bl` prints with what the text says, and CI runs it. `docs/mcp.md` says
+  how to install it.
 - **WASM builds are configurable, and a slim core build is published.**
   `wasm-targets.json` names each build and its features, and
   `node scripts/build-wasm.mjs --target <name>` (or `--all`, or `--features`
@@ -29,8 +82,165 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `build_info()`, reports the builtin groups, extras and builtin count the
   module was compiled with.
 
+- **The SDK packages go to their registries.** On a `v*` tag, once the release
+  has its files, the Python wheels and source package go to PyPI and the .NET package
+  to NuGet, both by trusted publishing (no stored token) after a maintainer approves;
+  the Go module gets its `sdk/go/v*` tag, which `go get` needs; and the R source
+  package replaces `oriclabs/biolang-r`, which R-universe builds for Windows, macOS and
+  Linux. npm and pub.dev take a first upload by hand. The SDK READMEs and the book's
+  chapter on other languages give the registry commands first.
+
+- **The Dart package fetches the engine when installed from pub.dev.** Each release
+  attaches the C library for Windows, Linux, macOS and Android as single files, and
+  `scripts/write-dart-prebuilt.mjs` lists them, with their SHA-256, in the package's
+  `hook/prebuilt.json`; the build hook downloads and checks the one it needs, so no
+  Rust is needed. (iOS too now: see below.)
+
+- **`buildInfo()` in the JavaScript SDK** returns what the WebAssembly module was built
+  with: its version, builtin groups, extras and builtin count.
+
+- **iOS without Rust, for Flutter, .NET and Xcode.** Each release attaches
+  `BioLang.xcframework.zip` (static libraries: device arm64, simulator arm64 and
+  x86_64, with `biolang.h` and a module map) and a dynamic library per iOS target.
+  The Dart package's build hook downloads the dylib for the target and checks its
+  SHA-256, as on the other platforms, and Flutter wraps it in a framework (Dart's
+  native assets cannot link a static library yet); `from_source: false` makes a
+  checkout use it too. The NuGet package carries the XCFramework, and its
+  `buildTransitive/BioLang.targets` links it into .NET for iOS and MAUI apps, where
+  the SDK finds the engine in the app itself. CI runs Flutter's integration test,
+  a .NET iOS app (Mono and Native AOT) and C programs on the simulator, and builds a
+  .NET Android app.
+
+- **React Native: `@biolang/react-native`** (`sdk/react-native`). A C++ TurboModule
+  (New Architecture) over the C interface, for iOS and Android, with the JavaScript
+  SDK's main surface: `BioLang.create()`, `evalValue`, `callValue`, `run`, their
+  `Async` forms on a thread of their own with `interrupt()`, `BioLangError` with the
+  error's kind, and every builtin as a method (`bl.gcContent(dna("ATGC"))`),
+  generated with the other SDKs' by `scripts/generate-sdk-methods.mjs`. Ints past
+  2^53 come back as `bigint`. `pod install` and the Gradle build download the
+  engine from the release and check its SHA-256 (`native.json`); it works with
+  Expo development builds. Its tests run the shared conformance cases through the
+  JavaScript layer against the real library, and CI runs the example app on the
+  iOS simulator and an Android emulator.
+
+- **An unknown option is a warning.** A builtin that takes an options record
+  says once, for each place in the script, when the record has a key it does
+  not read: `volcano(t, {titel: "x"})` warns "volcano(): unknown option
+  'titel' is ignored; did you mean 'title'?". The warning goes to stderr in
+  `bl`, to Python's `warnings` and to the output of the C interface's SDKs.
+  The keys each builtin reads are found in its source when the runtime is
+  built, so the list cannot fall behind; the search follows a builtin into
+  the methods of its helper types and into a list of options its dispatcher
+  checks first, so `layered_plot`'s `x`, `y` and `layers` and the text
+  plots' `format` are not reported. An unknown value where a builtin
+  takes one of a few is an error that lists them: a heatmap colour scheme,
+  and a `restriction_sites` enzyme that is neither a known name nor a site in
+  IUPAC letters (a site such as `"GANTC"` still works).
+- **Aligned reads from the readers have the aligned-read fields.** `read_bam`,
+  `read_sam`, `bam()`, `sam()` and `read_cram` give, after the eleven SAM
+  fields, `is_paired`, `is_proper_pair`, `is_mapped`, `is_unmapped`,
+  `is_reverse`, `is_mate_unmapped`, `is_mate_reverse`, `is_read1`,
+  `is_read2`, `is_secondary`, `is_qc_fail`, `is_duplicate`,
+  `is_supplementary`, `is_primary`, `aligned_length`, `query_length`,
+  `end_pos` and `interval`, as `aligned_read()` computes them. An
+  AlignedRead also has `is_mate_unmapped`, `is_mate_reverse`, `is_qc_fail`
+  and `cigar_ops`. `read_sam` given a BAM file says to use `read_bam`.
+- **`cor_test(x, y, options?)`**, R's `cor.test`: the estimate, t statistic,
+  degrees of freedom, p-value and Fisher-z confidence interval for Pearson,
+  with `method` (pearson, spearman, kendall), `alternative` and
+  `conf_level`. Checked against R 4.5.2 and scipy.
+- **`quantile` takes a list of probabilities and R's nine types**
+  (`{type: 1..9}`, default 7), each checked against R.
+- **`translate` takes a genetic code and Biopython's options:** `{table: n}`
+  for any NCBI table, `{to_stop: false}` to read through stops (shown as
+  `*`), and `{cds: true}` to check a whole coding sequence. Checked against
+  Biopython.
+- **`to_record(value)`** gives the fields of a Variant, Interval, aligned
+  read, Gene, Quality, Matrix, sparse matrix, k-mer, enum value or stream as
+  a record.
+- **`group_by` takes a key function:** `group_by(t, |r| r.depth > 30)`
+  groups a table, list or stream by what the function gives.
+- **`bed_intersect(a, b, {keep_b: true})`** keeps b's columns, as `b_chrom`,
+  `b_start` and so on.
+- **`chi_square_contingency` takes a Matrix; `sort` takes a Set; `read_tsv`
+  takes `read_csv`'s options; `sparse_matrix` takes a table** (row/col/val
+  triplets, or a wide numeric table with a text column of row names).
+- **`date_add` moves months and years along the calendar:** 2024-01-31 plus
+  one month is 2024-02-29. Weeks and singular units (`"day"`) are accepted.
+- **Python: a `biolang.Value` reads its fields as attributes** (`v.pos`),
+  `.to_dict()` gives them all, a stream is a Python iterator, and
+  `Session.call` takes a function value as well as a name.
+- **The C interface sends values with no wire form by handle:**
+  `{"$handle": n, "type", "text", "fields"}`. Sending `{"$handle": n}` back
+  gives the session's value itself, so a Variant made in BioLang can be
+  passed to `is_snp`. Handles last until `bl_handle_release` (new in
+  `biolang.h`) or the session closes. The Go and Dart SDKs carry the handle
+  in `Opaque` and send it back; .NET passes the JSON through. A conformance
+  case covers it.
+
 ### Changed
 
+- **.NET: `OnOutput` hands the library a static function, not a delegate**, so
+  iOS's ahead-of-time compiled .NET can call it from native code; an exception
+  the handler throws is dropped rather than ending the process.
+- **The Android libraries name themselves** (`DT_SONAME libbiolang.so`), so an app
+  can link against one.
+
+- **Builtin arguments that were read and dropped are implemented or gone**
+  (engine round 3). Implemented: `depth(bam, region)` counts only the
+  region; `coverage_hist(bam, bin_size)` gives a row per bin; `read_sam(path,
+  region)` keeps only reads overlapping the region; `vaf_to_ccf`'s fourth
+  argument is the mutation's multiplicity (CCF = vaf * (2(1-p) + p*cn) /
+  (p*m)); `gene_qc` adds a `gene` column from its names; `email`'s fourth
+  argument `{cc}` sends copies; `tool_search` sorts by `sort` ("name",
+  "pulls", "popularity") and `order`. Removed, so passing them is an error:
+  `msa`'s, `ecdf_data`'s and `normal_qq_data`'s options record;
+  `frip_score` takes exactly `(reads_in_peaks, total_reads)`, the two counts it
+  used, not the peaks table it ignored; `tool_search`'s `all_fields`,
+  `toolclass`, `organization`, `registry` and `author`, which Quay cannot
+  filter by; `sparse_matrix` with two arguments.
+- **`epigenetic_age` raises an error.** Its ages came from made-up weights on
+  the first CpGs given; no published clock's coefficients ship with BioLang.
+- **`memory_usage()` reports `{rss_bytes, peak_rss_bytes}`**, the process's
+  resident memory from the operating system (Linux, macOS, Windows; nil
+  elsewhere), in place of a `heap_bytes` that was always 0.
+- **Plots drawn only as SVG** (`volcano_plot`, `density`, `venn` and eight
+  more) give an HTML page for `format: "html"` or `"canvas"`, and refuse
+  `"spec"` and `"data"`, which they have no form for.
+- **`sample(list)` takes n as optional** (five by default) and `sample(table,
+  n)` draws rows at random; it took every other row.
+- **`concat` joins any number of arguments.**
+- **C interface SDKs: `bl_handle_release`.** Go `Session.Release(o)`, Dart
+  `session.release(o)` and .NET `session.Release(handle)` let a session forget
+  a value it sent out by handle; a conformance case covers it. The React Native
+  package does the same: a `BioOpaqueValue` carries its handle and fields, goes
+  back to its session as the value itself, and `bl.release(value)` frees it.
+- **The bytecode VM matches the interpreter on a missing key:** `r["k"]` is
+  an error and `r["k"] ?? d` is `d`; the VM read any missing key as nil.
+
+- **HTTPS trusts the operating system's certificates too.** Beside the
+  Mozilla roots compiled into `bl`, connections now trust the system store, so
+  a network whose TLS-inspecting proxy has its certificate installed in the
+  system works without setup. `SSL_CERT_FILE` (a PEM bundle) and
+  `SSL_CERT_DIR` are read in place of the system store when set. TLS is still
+  rustls; nothing links OpenSSL.
+- **A proxy is chosen by scheme.** `https://` addresses use `https_proxy`,
+  then `all_proxy`, then `http_proxy`; `http://` addresses use `http_proxy`,
+  then `all_proxy`. `all_proxy` used to win over both.
+- **The minimum Rust version for building from source is 1.90,** which the
+  locked dependencies already required.
+
+- **The Rosalind solutions moved to a private repository.** Rosalind's FAQ
+  asks that solutions not be published outside its site, so the 278 `.bl`
+  files under `packs/rosalind-*/examples/` are no longer in this repository.
+  The problem lists stay: each track's `pack.toml` (ids, titles, links,
+  status, notes, which answers are asserted) and README. CI still runs every
+  solution on every commit, in a new job, "Rosalind (private solutions)",
+  which checks them out with a deploy key, copies them into the packs and
+  prints each problem with pass or fail; without the key (forks) it says so
+  and passes. `scripts/run-pack-answers.mjs` runs them, and the pack scripts
+  treat a pack without `examples/` as private instead of failing. The
+  workbench help index no longer carries the solutions' source.
 - **WASM builds are link-time optimised.** Each build target picks a Cargo
   profile:
   - **wasm-release** (fat LTO, one codegen unit): for the full browser
@@ -94,7 +304,179 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   replacement, and filters that kept nothing on the formats page. Each now
   shows the value BioLang, Python and R all print.
 
+- **The C interface reads and writes JSON without a tree in between.** A
+  value is decoded straight from the text into BioLang values and encoded
+  straight from them, so a large table or list is no longer held as a
+  `serde_json` tree as well, and a list of numbers is gathered at 8 bytes
+  an item before it becomes values. Peak memory of a C program setting a
+  1M-row table went from 1182 MB to 363 MB, and a list of 10M floats from
+  1635 MB to 675 MB (more in `crates/bl-ffi/README.md`).
+- **The .NET package writes a list or table to JSON in one pass.**
+  `Wire.From` built a `JsonNode` for each element first; an array or list
+  of numbers, strings or booleans is now written straight to the
+  `Utf8JsonWriter` when it is sent, and the new `Wire.Columns(("gene",
+  genes), ("score", scores))` does the same for a table. A 1M-row
+  two-column table went from 844 ms and 335 MB allocated to 246 ms and
+  57 MB (Windows, Debug). A .NET double is sent as a Float even when it is
+  whole: `1.0` arrived as the Int 1.
+- **`&`, `|` and `^` bind tighter than `==` and the other comparisons,** as
+  the language book already said: `flags & 0x4 == 0` is
+  `(flags & 0x4) == 0`. It was read as `flags & (0x4 == 0)`.
+- **`??` reaches past a missing key anywhere in a chain:** `a ?? m["x"] ?? 4`
+  gives 4 when `a` is nil and `m` has no `x`. It is right-associative.
+- **Error positions count from 1** in "invalid character ... at position n"
+  for DNA, RNA and protein.
+- **`consensus` is one function,** returning a string: gaps do not vote, a
+  column of gaps gives `-`, ties go to the letter that sorts first, and RNA
+  and protein work.
+- **The WebAssembly module throws an `Error` with `kind` and `hint`** for a
+  BioLang error in `eval_value`, `call_value`, `call_value_named` and
+  `field_value`, with the same message as before: JavaScript can tell a
+  `DivisionByZero` from a `NameError` without reading the text.
+- **`bl fmt` refuses a file that does not parse,** with the parse error, and
+  leaves it as it was (with `--stdout`, `--check` and in place).
+
 ### Fixed
+
+- **.NET: a Windows app built for a runtime identifier loads BioLang.** The NuGet
+  package carried the engine as `runtimes/win-x64/native/biolang.dll`; Windows file
+  names ignore case, so `dotnet run -r win-x64`, `dotnet publish -r win-x64` and
+  every MAUI and WinUI app copied it over the managed `BioLang.dll`, and the app
+  failed with "Could not load file or assembly 'BioLang'". The package now carries
+  it as `biolang_native.dll`, which the SDK looks for first on Windows (then
+  `biolang`), and packing refuses a native `biolang.dll`. CI runs the package on
+  Windows with and without `-r win-x64` before publishing it.
+- **Dart: `prebuilt` names a library per target.** One path gave every target the
+  same library, so a `flutter build apk` for arm64-v8a, armeabi-v7a and x86_64
+  bundled one ABI's library three times. `{target}` (the Rust target triple) and
+  `{abi}` (the Android ABI) in the path are filled in for each target, as in
+  `jniLibs/{abi}/libbiolang.so`, and the hook reads a library's header and refuses
+  one for another architecture than the target's.
+- **Dart: the build hook follows cargo's target directory.** In a checkout it read
+  the library from `target/` whatever cargo had used, so with `CARGO_TARGET_DIR`
+  or a `.cargo/config.toml` moving it, it bundled a stale library or found none.
+  It now takes the library from where cargo reports writing it.
+- **The npm package packs again.** Its checks failed on the module's `build_info`,
+  which had no JavaScript method, and on the generated builtin files, which listed
+  1,032 of the module's 1,041 builtins: the streaming readers (`bam`, `bed` and
+  others) had no methods.
+
+- **Go: a session dropped without `Close` is closed by the garbage collector.**
+  Each one kept its engine thread and variables until the process ended:
+  200 dropped sessions holding 1 MB each took the process from 19 to 402 MB.
+  `Close` still closes at once, and a session is closed only once.
+- **Go: a string that is not valid UTF-8 is an `ArgumentError`.** `encoding/json`
+  wrote each bad byte as U+FFFD, so BioLang silently got a different string.
+  Source, names, strings, map keys, sequences and column and row names are checked.
+
+- **Dart: a session dropped without `close()` is closed by the garbage collector**
+  (a `Finalizer`), as in Go. 200 dropped 1 MB sessions took the process from
+  221 to 565 MB.
+- **Dart: a string holding a lone UTF-16 surrogate is an `ArgumentError`** naming
+  where it is, instead of the engine's "not JSON: unexpected end of hex escape"
+  (or, in source and names, a silent U+FFFD).
+
+- **.NET: a whole `double` arrives as a Float.** System.Text.Json writes `2.0` as `2`,
+  which BioLang reads as an Int, so `JsonValue.Create(2.0)`, `(JsonNode)4.0`,
+  `Wire.From(new[] { 1.0 })` and whole `float`s and `decimal`s arrived as Ints, and
+  BioLang arithmetic on them could become integer division. They are sent as `2.0`
+  now. NaN and the infinities, which System.Text.Json cannot write, are sent as
+  BioLang's tagged floats, from `JsonValue.Create` and `Wire.From` alike. A `ulong`
+  above `long.MaxValue` is refused (`ArgumentError`; `Wire.From` throws) instead of
+  arriving as a Float.
+- **.NET: `Wire.Set` and `Wire.Table` take nodes from an earlier result**, or one node
+  twice, instead of throwing "The node already has a parent": such a node goes in
+  as a copy.
+
+- **JavaScript: a WebAssembly trap no longer poisons the process.** A trap (a
+  recursion about 200 deep gives "memory access out of bounds") left the module's
+  memory corrupt, and every later call, in any session and in each new
+  `BioLang.create()`, failed with the same bare `RuntimeError`. Now every session on
+  that module throws an error saying the module stopped and why, nothing more runs
+  in it (not even `dispose()`'s free), and in Node the next `BioLang.create()` loads
+  a fresh module. In a browser, reload the page or start a new Worker. Preventing
+  the trap (the WebAssembly build's recursion limit) is an engine change, not this
+  one.
+
+- **Builtins fixed in engine round 3.** `kaplan_meier` with no events list
+  and `sample(list)` with no count panicked. `kmer_encode` and `minimizers`
+  gave nothing for a sequence of 256 bases or more. `write_parquet` refused
+  gzip, zstd and lz4, and wrote text as bytes that came back as lists of
+  numbers. A seeded `gen_int` could fall outside its range. `memoize`,
+  `once` and `time_it` called directly returned the function unchanged, and
+  the `@once` and `@time_it` decorators did nothing; all three wrap now.
+  `pipe_fuse` returned its list untouched. `index_of`, `pad_left` and
+  `pad_right` counted bytes. `lambda_gc` counted a missing p-value as 0.
+  `betweenness_centrality` was double what networkx gives and counted an edge
+  listed both ways twice; the network builtins take a record of neighbours.
+  `has_edge` and `remove_edge` on an undirected graph missed an edge named
+  the other way round. `size_factors`, `tpm_matrix` and `sample_correlation`
+  treated the gene id column as a sample. `normalize_sparse(m, "scale")` left
+  zeros unscaled. `cnv_segment` split at the start of a step, not at it.
+  `gc_bias(path)` measured the path's letters. `flank` refused a table of
+  intervals. `write_gff` wrote a missing score as `nil`. `write_anndata`
+  refused a dense matrix. `heatmap` drew a gene-name column as data.
+  `abs_path` on Windows gave a `\\?\` path. `biocontainers` resolved the
+  tag "latest", which most images lack, and sorted versions as text.
+  `gen_str` derived every letter after the first from it. `guide_gc` refused
+  a DNA value. `sparse_get` outside the matrix gave 0.0.
+
+- **`defer` runs when its block exits.** It ran at once, where it was
+  written. A deferred expression now runs as the enclosing block (a function
+  body, a loop body, a `pipeline`, a whole script) ends, however it ends:
+  normally, by `return`, `break` or an error. Several run last-in first-out.
+  An error in a deferred expression is raised if the block had succeeded; if
+  the block was already failing, its error is the one reported and the
+  cleanup failure is added to it as a hint.
+- **`a |> f(c: 5)` is exactly `f(a, c: 5)`.** A named argument after a pipe
+  was passed by position, so it went to whichever parameter came next, and a
+  `...list` spread was passed as one list. Pipes, method calls and direct
+  calls now share one way of reading arguments.
+- **`@memoize`, `@vectorize`, `@validate` and named returns apply to every
+  call.** They took effect only through a pipe or a higher-order builtin; a
+  plain `f(x)` ignored them. Likewise an `async fn` called directly now
+  returns a future for `await`, as it did through a pipe. A memoized recursive function also kept only its
+  outermost result, so `fib(25)` ran its body thousands of times.
+- **A builtin such as `map` evaluates its arguments once.** A direct call
+  evaluated every argument twice, so `map(read_csv(path), f)` read the file
+  twice.
+- **`from "lib/qc.bl" import check_quality` binds only `check_quality`.** It
+  imported every top-level name of the module first. A struct named in the
+  list keeps its constructor and methods.
+- **`impl Trait for Type { ... }` parses, and trait methods can declare `->
+  Type` and a default body.** A type implementing the trait gets the default
+  of any method its `impl` leaves out; a method with no default is still
+  required, and an `impl` of an undeclared trait is an error.
+- **Struct fields take their defaults.** `struct Q { a, b = "x" }` then
+  `Q { a: 1 }.b` failed with "no field 'b'", and `Q(1)` and `Q(a: 1)`
+  returned nil. Both forms now fill in defaults, take values by position or
+  name, and report a missing, unknown or doubled field.
+- **A negative index out of range reports the index as written**:
+  `index -5 out of bounds (len 2)`, not `index 18446744073709551613`. Lists,
+  strings, tuples and table rows all count negative indices from the end, a
+  string by characters rather than bytes, `xs[-1] = v` assigns to the last
+  item, and a range index such as `xs[-3..len(xs)]` counts from the end too.
+- **`break`, `continue` and `return` in the wrong place say so.** A top-level
+  `break` reported `Break: break` and a top-level `return 5` an empty
+  `Return:`. They are now `SyntaxError: 'break' outside a loop` and
+  `'return' outside a function` (use `exit()` to stop a script early). A
+  `break` inside a function no longer escapes into the caller's loop.
+- **`let and = 1` names `and`** in its "reserved word" error, where it said
+  `'&&'`; likewise `or`.
+- **`xs.where(...)` filters,** as the alias of `filter` it is registered as.
+  It crashed the interpreter.
+- **The REPL honours `--color never|always|auto` and `NO_COLOR`,** and is
+  plain when its output is piped. Its colours were fixed.
+- **`NO_PROXY` / `no_proxy` is honoured** by every request BioLang makes: a
+  comma-separated list of host names (each also covering the names under
+  it), `host:port`, IP addresses, address blocks such as `10.0.0.0/8`, or
+  `*`. Loopback addresses are always reached directly.
+- **Every request goes through the configured proxy.** `bl update`, remote
+  scripts, `bl data` and lesson downloads, and `read_csv` of a URL connected
+  directly whatever the proxy settings said.
+- **An unsupported proxy setting is reported.** A `socks5://` or `https://`
+  proxy address was silently ignored; `bl` now warns once and tries the next
+  proxy variable.
 
 - Editor completion offered nothing after any earlier `.` in a file (a full
   stop in a comment, a decimal, an earlier `x.len()`): the language server
@@ -168,6 +550,130 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`kmer_count` lists k-mers with the same count alphabetically.** Ties came
   out in hash-map order, which changed between runs; a top-N count also
   chose which tied k-mers to keep at random.
+
+- **`trim_quality` trims a read with no good window to nothing, and every
+  form uses one rule.** The rule: keep the read up to the end of the
+  rightmost 5-base window whose mean Phred score reaches the threshold,
+  scanning from the 3' end (a sliding-window trimmer, checked against a
+  Biopython version of the same rule; not cutadapt's running sum). When no
+  window passed it kept four bases: `trim_quality("#####", 20)` gave
+  `"####"`, and it now gives `""`. The file form,
+  `trim_quality(fastq, out, threshold)`, cut base by base instead; it now
+  uses the same rule. `trim_reads` keeps its own fastp-style options.
+- **A VCF QUAL of `.` is nil, not 0.** `read_vcf` and the VCF streams read
+  a missing QUAL as 0.0, so `v.qual == nil` was never true and
+  `variant_summary` counted it as 0 in `mean_qual`. It is now nil, left out
+  of the mean (which is nil for a group with no QUAL), written back as `.`
+  by `write_vcf`, and nil in the SDKs. A `variant()` made without a QUAL
+  has none either.
+- **An aligned read's `interval` is the BED interval.** It started at SAM's
+  1-based POS, one base to the right: POS 10 with CIGAR 5M is now `9..14`,
+  as samtools and pysam give it. `end_pos` is the last reference base
+  covered (`pos + aligned_length - 1`, 14 there), as pysam's
+  `reference_end` is; it was one past it.
+- **`coord_convert` reads a VCF-style `pos`.**
+  `coord_convert(coord_vcf({chrom: "chr1", pos: 1001}), "bed")` gave
+  -1..0; it is now 1000..1001, spanning the `ref` allele when there is one.
+  A record with neither `start` nor `pos` is an error instead of 0.
+- **`write_lines` ends the last line with a newline,** as Python and R
+  write lines, so text appended afterwards starts a line of its own.
+- **`align` with affine gaps returns strings that score what it reports.**
+  The traceback went back to the match matrix after each gap base, so it
+  could split one gap into several: `align("GGT", "G", "global", 1, -1, -1,
+  -4)` said -5 with the strings `GGT` / `-G-`, which score -9 (92 of 300
+  random pairs disagreed). It now follows each gap to where it opened. An
+  unknown mode, such as `"locl"`, is an error; it ran a global alignment.
+- **`flagstat` counts as samtools does.** The pair counts (paired, properly
+  paired, read1, read2) are over primary records only; secondary and
+  supplementary alignments were counted again. It also takes the records
+  `sam()` streams and `read_sam`'s table, which gave all zeros or a type
+  error, and reports `primary` and `primary_mapped`.
+- **`fastq_stats` takes a path,** as `fasta_stats` does (`.gz` too). A path
+  was read as FASTQ text and gave all zeros.
+- **N50 is the smallest length whose contigs cover at least half the
+  total.** `n50([3, 2, 2])` gave 3, because half of 7 was rounded down to 3;
+  it is 2. `fastq_stats`, `fasta_stats` and `read_stats` had the same
+  rounding.
+- **`resume_checkpoint` returns the value saved.** It returned the value's
+  printed text, so `resume_checkpoint("k").genes` failed. Checkpoints are
+  JSON now, and a write that fails is an error instead of being ignored. A
+  checkpoint name is letters, digits, `-`, `_` and `.`; `"../x"` wrote
+  outside the checkpoint folder and is refused.
+- **Sums of nothing are 0.0, not -0.0.** `sparse_row_sums` of an empty row
+  and `cell_qc`'s `total_counts` and `pct_mito` for a cell with no
+  (mitochondrial) counts printed -0.0.
+- **`round(x, places)` decides on the exact value of x.** A literal 2.675 is
+  stored as 2.67499999..., which Python and R round to 2.67; BioLang scaled
+  it to exactly 267.5 first and gave 2.68. Values that are exactly halfway
+  still round away from zero (`round(0.125, 2)` is 0.13, `round(2.5)` is 3),
+  where Python and R round them to even.
+- **`validate_seq` accepts what `dna()` and `rna()` accept.**
+  `validate_seq(dna("ACGTR"))` was false because only ACGTN counted; IUPAC
+  ambiguity codes are valid now. It also takes a string, which was an
+  error.
+- **A deep recursion in WebAssembly is a RecursionLimit error.** Around 200
+  nested calls the npm package's module ran out of its 1 MB stack and
+  trapped with "memory access out of bounds", after which nothing in the
+  process could use it; with more stack, the JavaScript engine's own stack
+  ran out instead, between 170 and 335 calls. A call is now refused once the
+  interpreter has used 2 MB of its stack, which keeps both short of their
+  ends: about 200 levels of a small function, where native builds allow
+  600. The module is linked with a 4 MB stack so builtins have room beyond
+  that.
+- **`await_all` runs in WebAssembly,** one future after another. It started
+  a thread for each, which a browser build cannot do ("failed to spawn
+  thread").
+- **The C interface refuses an integer outside Int.** `2^63` or
+  `u64::MAX` sent through `bl_call` or `bl_set` became a Float without a
+  word; it is an `ArgumentError` now, as Python and Go refuse it.
+- **Closing a session stops the call running on it.** `bl_session_close`
+  from another thread returned at once and left the running call going for
+  ever (and `bl_session_interrupt` then found no session). Close now
+  interrupts it, waits for it to return an `Interrupted` error, and fails
+  calls queued behind it, before it returns. The .NET, Go and Dart SDKs'
+  close and dispose behave the same way.
+- **R: a list of one stays a list.** A BioLang list of one value came back
+  as R's vector of one, which went back to BioLang as a single value, so a
+  record holding a list of one lost it:
+  `bl$query_overlaps(bl$interval_tree(df), "chr3", 150L, 151L)` found 0 rows
+  where `bl run` found 1. It now comes back as `I(x)`, which goes back as a
+  list. An R `Date`, `POSIXct`, `POSIXlt` or `difftime`, which became a
+  number, is an `ArgumentError`: BioLang has no date type, so send dates
+  with `format(x)`.
+- **The SDKs can call a function of a module imported under a name.** After
+  `import "x.bl" as gc`, `call("gc.f", ...)` was an "undefined function"
+  error, because the whole dotted name was looked up as one variable.
+- **JavaScript numbers cross into BioLang as they do from the other SDKs.**
+  `-0` is the Float -0.0 (it was the Int 0); `NaN`, `Infinity` and
+  `-Infinity`, alone or in a matrix, are Floats instead of being refused;
+  and a whole number past the Int range, such as `1e308`, is a Float.
+  Whole numbers between 2^53 and 2^63 are still refused: pass a `BigInt`.
+- **A plugin's operations can be called through its import name.** With
+  `import "motif-finder" as mf`, `mf.find_motifs(...)` was "cannot call
+  field 'find_motifs' on Record", though `let f = mf.find_motifs` worked.
+- **A plugin operation named like a builtin is warned about.** Importing a
+  plugin without `as` replaced a builtin of the same name, such as
+  `consensus`, for the rest of the script without a word.
+- **Python plugins run on Windows when `python3` is the Store alias.** The
+  alias starts and exits with "Python was not found", and it counted as
+  Python. BioLang now uses the first of `python3`, `python` and `py -3` that
+  runs `--version` successfully.
+- **`aligned_read` takes SAM's `*` for a read with no qualities.**
+  `qual: "*"` was "seq length (4) must match qual length (1)"; the read now
+  has no qualities.
+
+- **`kmer_count` refuses k outside 1 to 32** instead of overflowing.
+- **`protein()` checks its letters.**
+- **`subseq` shows a negative start as given** (-5, not a huge number).
+- **`write_bed` takes Interval values, and `read_bed` keeps BED7–12
+  columns** (`thick_start`, `thick_end`, `item_rgb`, `block_count`,
+  `block_sizes`, `block_starts`), so a BED12 file reads and writes back
+  unchanged.
+- **The writers take a stream:** `write_fasta(fasta(path), out)` and the
+  other writers. `write_fastq` warns once when it makes up qualities.
+- **A used-up stream is an error for every consumer.** `count()` on a
+  consumed stream returned 0; now it says "stream already consumed", as
+  `collect` and `map` did.
 
 ## [1.9.0] - 2026-12-10
 

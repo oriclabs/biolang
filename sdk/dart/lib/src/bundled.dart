@@ -42,3 +42,6 @@ external Pointer<Utf8> blVersion();
 
 @Native<Uint32 Function()>(symbol: 'bl_interface_version')
 external int blInterfaceVersion();
+
+@Native<Int32 Function(Uint64, Uint64)>(symbol: 'bl_handle_release')
+external int blHandleRelease(int session, int handle);

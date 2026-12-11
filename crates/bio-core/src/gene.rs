@@ -304,23 +304,43 @@ impl QualityOps {
         total / scores.len() as f64
     }
 
-    /// Trim from 3' end where quality drops below threshold.
+    /// 3' quality trimming with BioLang's one trimming rule (see
+    /// [`QualityOps::trim_quality_window`]) and a 5-base window.
     pub fn trim_quality(scores: &[u8], threshold: u8) -> usize {
-        // Find the rightmost position where a window of 5bp has mean >= threshold
-        let window = 5.min(scores.len());
+        Self::trim_quality_window(scores, threshold as f64, 5)
+    }
+
+    /// How many bases to keep after 3' quality trimming.
+    ///
+    /// The rule, used by every form of `trim_quality`: keep the read up to the
+    /// end of the rightmost `window`-base window whose mean Phred score is at
+    /// least `threshold`, scanning from the 3' end one base at a time. A read
+    /// shorter than the window is judged as one window. A read with no
+    /// passing window is trimmed to nothing (0). It is a sliding-window
+    /// trimmer from the 3' end, not cutadapt's running-sum algorithm; the
+    /// cross-implementation samples check it against a Biopython version of
+    /// the same rule.
+    pub fn trim_quality_window(scores: &[u8], threshold: f64, window: usize) -> usize {
+        let window = window.max(1).min(scores.len());
         if window == 0 {
             return 0;
         }
-        let mut best_end = scores.len();
-        for i in (window..=scores.len()).rev() {
-            let mean: f64 =
-                scores[i - window..i].iter().map(|&q| q as f64).sum::<f64>() / window as f64;
-            if mean >= threshold as f64 {
-                best_end = i;
-                break;
+        let mut sum: u64 = scores[scores.len() - window..]
+            .iter()
+            .map(|&q| q as u64)
+            .sum();
+        let mut end = scores.len();
+        loop {
+            if sum as f64 / window as f64 >= threshold {
+                return end;
             }
-            best_end = i - 1;
+            if end == window {
+                return 0;
+            }
+            // Slide one base to the left.
+            sum -= scores[end - 1] as u64;
+            sum += scores[end - 1 - window] as u64;
+            end -= 1;
         }
-        best_end
     }
 }

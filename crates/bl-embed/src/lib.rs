@@ -252,6 +252,29 @@ pub fn call_function(
         .map_err(|e| Failure::from_error(&e, None))
 }
 
+/// Calls a function value BioLang gave the host (a closure, a builtin).
+pub fn call_value(
+    interpreter: &mut Interpreter,
+    function: &Value,
+    arguments: Vec<Value>,
+) -> Result<Value, Failure> {
+    if function.type_of().to_string() != "Function" {
+        return Err(Failure::new(
+            "ArgumentError",
+            format!("a {} is not a function", function.type_of()),
+        ));
+    }
+    interpreter
+        .call_function_value(function, arguments)
+        .map_err(|e| Failure::from_error(&e, None))
+}
+
+/// The fields of a value with fields (a Variant, an Interval, an aligned
+/// read, a record...), as BioLang's `to_record` gives them.
+pub fn fields(value: &Value) -> Option<bl_core::value::RecordMap> {
+    bl_runtime::value_fields::to_record(value)
+}
+
 /// A session variable.
 pub fn get_variable(interpreter: &Interpreter, name: &str) -> Result<Value, Failure> {
     interpreter
@@ -348,6 +371,30 @@ mod tests {
         assert_eq!(eval(&engine, "depth(590)").unwrap(), Value::Int(590));
         let failure = eval(&engine, "depth(100000)").unwrap_err();
         assert_eq!(failure.kind, "RecursionLimit", "{failure:?}");
+    }
+
+    #[test]
+    fn a_function_of_a_module_imported_under_a_name_can_be_called() {
+        // The SDKs call by name; "gc.double" was looked up as one variable.
+        let engine = Engine::start().unwrap();
+        let result = engine
+            .run(|interpreter| {
+                interpreter.register_virtual_module("gc_tools.bl", "fn double(x) { x * 2 }");
+                eval_source(interpreter, "import \"gc_tools.bl\" as gc")?;
+                call_function(interpreter, "gc.double", vec![Value::Int(21)])
+            })
+            .unwrap();
+        assert_eq!(result.unwrap(), Value::Int(42));
+        let missing = engine
+            .run(|interpreter| call_function(interpreter, "gc.triple", vec![Value::Int(1)]))
+            .unwrap()
+            .unwrap_err();
+        assert_eq!(missing.kind, "NameError", "{missing:?}");
+        let unknown = engine
+            .run(|interpreter| call_function(interpreter, "nope.f", vec![]))
+            .unwrap()
+            .unwrap_err();
+        assert_eq!(unknown.kind, "NameError", "{unknown:?}");
     }
 
     #[test]

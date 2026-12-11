@@ -1,42 +1,126 @@
 # BioLang for .NET
 
 The BioLang bioinformatics engine, through its C interface. The package
-carries the engine's native library for Windows (x64), Linux (x64, arm64)
-and macOS (x64, arm64).
+carries the engine's native library for Windows (x64), Linux (x64, arm64),
+macOS (x64, arm64), Android (arm64, arm, x64) and iOS (device arm64, simulator
+arm64 and x64), so it also works in .NET MAUI, .NET for Android and .NET for
+iOS apps.
 
 ```csharp
+using System.Text.Json.Nodes;
 using BioLang;
 
 using var session = new Session();
-var gc = session.Call("gc_content", Wire.Dna("ATGCGC")).ValueOrThrow();  // 0.666...
+var gc = session.GcContent(Wire.Dna("ATGCGC"));                      // 0.666...
+var first = session.Head(new JsonArray(5, 3, 9), 2);                 // [5, 3]
 session.Eval("fn double(x) { x * 2 }");
-var answer = session.Call("double", 21).ValueOrThrow();                  // 42
+var answer = session.Call("double", 21).ValueOrThrow();              // 42
 ```
 
-Each call returns a `Result` (its value in BioLang's JSON wire format,
-what it printed, and the error if it failed); `ValueOrThrow()` throws a
-`BioLangException` with the error's kind instead. `EvalAsync` takes a
+## Builtins as methods
+
+Every builtin is a method of `Session`, with the builtin's help in
+IntelliSense: `session.GcContent(seq)` is `gc_content(seq)`. A method
+returns the value and throws a `BioLangException`, carrying the error's
+kind, when the call fails.
+
+- **Names** are the builtin's in PascalCase: `gc_content` is `GcContent`,
+  `read_fasta` is `ReadFasta`. A name `Session` already has gets `Builtin`
+  added: `set` is `SetBuiltin`, `to_string` is `ToStringBuiltin`.
+- **Arguments** are `JsonNode?`, so strings, numbers and booleans convert
+  on their own, and `Wire.Dna`, `Wire.Table`, `Wire.From` and the rest
+  give the other types. Required parameters come first. Optional ones
+  default to `null`, meaning not given; a record of options such as
+  `{ambiguous}?` is a parameter named `options` (a `JsonObject`):
+  `session.GcContent(Wire.Dna("GCNN"), new JsonObject { ["ambiguous"] = "count" })`.
+  A builtin taking any number of values takes them as `params`:
+  `session.Max(3, 7, 5)`.
+- **Numbers** keep their type: an `int` or `long` is an Int; a `double`,
+  `float` or `decimal` is a Float even when whole (`2.0`), and NaN and the
+  infinities are sent too. A `ulong` above `long.MaxValue` is refused, as a
+  BioLang Int is 64-bit signed.
+- **Return types** are .NET types where the builtin has one known return
+  type: `GcContent` returns a `double`, `Len` a `long`, `Upper` a `string`,
+  `Transcribe` an `Rna`, `Translate` a `Protein`, `ToTable` a `Table`
+  (columns and rows); a List is a `JsonArray` and a Record a `JsonObject`.
+  `Dna`, `Rna`, `Protein` and `Table` convert back to wire values on their
+  own, so a result can be passed straight to another method. The type
+  comes from the builtin's metadata, used only where it and the signature
+  agree on one type, so a builtin that returns different types for
+  different arguments (`Head` of a list or a table), or one whose type is
+  not written down yet, returns the `JsonNode?` in BioLang's JSON wire
+  format. A value of another type throws a `BioLangException` of kind
+  `ReturnTypeError` naming the builtin and both types (`col_max returned
+  Nil, not Float` for an empty column), never a silent conversion; the one
+  exception is an Int where a Float is promised (the sum of Ints), widened
+  to a `double`. Use `Call` for a builtin whose result may be nil.
+- **Printing** goes to the `OnOutput` handler if one is set, and otherwise
+  to `Console.Out`, since a method returns only the value.
+
+The methods are generated from the builtins the library has
+(`scripts/generate-sdk-methods.mjs`); each one calls its builtin by name.
+
+## Calling by name, and running code
+
+`Call` calls a builtin, or a function the session defined, by name, and
+`Eval` runs BioLang source. Each returns a `Result` (its value in the wire
+format, what it printed, and the error if it failed); `ValueOrThrow()`
+throws a `BioLangException` with the error's kind instead. Pass `null` to
+`Call` to give a builtin an explicit nil. `EvalAsync` takes a
 `CancellationToken`, and `Interrupt()` stops a running call.
+
+`Wire.From` turns .NET data into a wire value; a double is a BioLang Float
+even when it is whole. An array or list of numbers, strings or booleans,
+and a table from `Wire.Columns(("gene", genes), ("score", scores))`, are
+written to JSON in one pass when sent, with no `JsonNode` for each element.
+
+A value with no wire form (a Variant, an Interval, a Stream...) comes back
+as `{"$handle": n, "type", "text", "fields"}`; sending `{"$handle": n}` back
+to the same session gives it the value itself. The session keeps it until
+`session.Release(value)` or the session closes.
 
 ## Installing
 
-The package is not on NuGet yet. Until it is, download
-`BioLang.<version>.nupkg` from the [latest release](https://github.com/oriclabs/biolang/releases/latest) into a folder, and add the
-package from there:
-
 ```sh
-dotnet add package BioLang --source path/to/that/folder
+dotnet add package BioLang
 ```
 
-The release's `sdk-checksums.sha256` lists each file's SHA-256.
+The package carries the engine for Windows x64, Linux x64 and arm64, macOS
+(Intel and Apple silicon), Android (arm64-v8a, armeabi-v7a, x86_64) and iOS. Each [GitHub release](https://github.com/oriclabs/biolang/releases/latest) also
+has `BioLang.<version>.nupkg`, with its SHA-256 in `sdk-checksums.sha256`;
+`dotnet add package BioLang --source path/to/its/folder` installs that file.
 
 https://biolang.dev
 
 ## Versions and where it runs
 
 The package's version is the engine's. It carries the native library for Windows
-x64, Linux x64 and arm64 (glibc 2.28 or later), and macOS Intel and Apple Silicon,
-and needs .NET 8 or later. `new Session()` throws if the library it loads speaks a
+x64, Linux x64 and arm64 (glibc 2.28 or later), macOS Intel and Apple Silicon, and
+Android 7.0 (API 24) or later on arm64, arm and x64, and iOS 13 or later (devices,
+and the simulator on Apple silicon and Intel), and needs .NET 8 or later (an iOS app,
+.NET 9 or later; its `SupportedOSPlatformVersion` can be no lower than its iOS SDK
+allows, 15.0 with .NET 10). `new Session()` throws if the library it loads speaks a
 different interface version.
+
+## iOS and MAUI
+
+iOS apps cannot load a native library at run time, so on iOS the engine is a
+static library linked into the app. The package carries it as
+`native/ios/BioLang.xcframework`, and its `buildTransitive/BioLang.targets`
+adds it to any iOS app (a MAUI app's iOS head included) as a static
+`NativeReference`, with libc++ and CoreFoundation, and keeps its symbols; the
+SDK then finds the engine in the app itself. Nothing to set up: `dotnet add
+package BioLang` is enough, with Mono (the default) or Native AOT. Building
+for iOS needs a Mac, as any iOS build does. Android apps get `libbiolang.so`
+for their ABIs from `runtimes/android-*/native`, as usual.
+
+On Windows the package's native library is `runtimes/win-x64/native/biolang_native.dll`,
+not `biolang.dll`: Windows file names ignore case, and a build for a runtime
+identifier (`dotnet publish -r win-x64`, any MAUI or WinUI app) puts the
+native library in the same folder as the managed `BioLang.dll`. The SDK
+looks for `biolang_native` first on Windows, then `biolang`. To load a
+library from a path of your own (a build of the C interface, say), set a
+resolver before the first `Session`:
+`NativeLibrary.SetDllImportResolver(typeof(Session).Assembly, (name, _, _) => name == "biolang" ? NativeLibrary.Load(path) : IntPtr.Zero)`.
 
 **Only run scripts you trust.** A BioLang script can read and write files and use the network, as `bl run` can, and there is not yet a way to switch that off for one session. More in [the C interface's notes](https://github.com/oriclabs/biolang/blob/main/crates/bl-ffi/README.md#versions).

@@ -26,8 +26,10 @@ func main() {
 	}
 	defer s.Close()
 
-	gc, err := s.Call("gc_content", biolang.DNA("ATGCGC"))
+	gc, err := s.GcContent(biolang.DNA("ATGCGC"))
 	fmt.Println(gc, err) // 0.6666666666666666 <nil>
+	first, err := s.Head([]int{5, 3, 9}, 2)
+	fmt.Println(first, err) // [5 3] <nil>
 
 	s.Set("counts", biolang.Table{Columns: []string{"gene", "count"},
 		Rows: [][]any{{"TP53", 120}, {"MYC", 45}}})
@@ -43,6 +45,43 @@ func main() {
 
 The package loads the library at run time, so programs build without it.
 It needs cgo (a C compiler) to call it.
+
+## Builtins as methods
+
+Every builtin is a method of `*Session`, documented with the builtin's
+help: `s.GcContent(seq)` is `gc_content(seq)`. Each returns the value as Go
+values (below) or an `*biolang.Error`.
+
+- **Names** are the builtin's in CamelCase: `gc_content` is `GcContent`,
+  `read_fasta` is `ReadFasta`. A name `Session` already has (`Set`), one
+  `go vet` expects a standard signature for (`Format`, `Scan`), and
+  `String` and `Error` get `Builtin` added: `SetBuiltin`, `FormatBuiltin`,
+  `ScanBuiltin`, `ErrorBuiltin`.
+- **Arguments** are `any`, taking what `Call` takes. Required parameters
+  come first. Go has no optional parameters, so a builtin's optional ones
+  are a final `...any`, in the signature's order, as is the rest of a
+  builtin that takes any number: `s.GcContent(seq, map[string]any{"ambiguous": "count"})`,
+  `s.Head(list, 2)`, `s.Max(3, 7, 5)`. This keeps each method one call,
+  as in BioLang, where a struct of options or functional options would need
+  a type per builtin; the doc comment names the optional parameters.
+- **Return types** are Go types where the builtin has one known return
+  type: `GcContent` returns `(float64, error)`, `Len` `(int64, error)`,
+  `Upper` `(string, error)`, `Transcribe` `(biolang.RNA, error)`,
+  `ToTable` `(biolang.Table, error)`; a List is `[]any` and a Record
+  `map[string]any`. The type comes from the builtin's metadata, used only
+  where it and the signature agree on one type, so a builtin that returns
+  different types for different arguments (`head` of a list or a table),
+  or one whose type is not written down yet, returns `(any, error)`. A value
+  of another type is an `*biolang.Error` of kind `ReturnTypeError` naming
+  the builtin and both types (`col_max returned Nil, not Float` for an
+  empty column), never a silent conversion; the one exception is an Int
+  where a Float is promised (the sum of Ints), widened to a `float64`. Use
+  `Call` for a builtin whose result may be nil.
+
+The methods are generated from the builtins the library has
+(`scripts/generate-sdk-methods.mjs`); each one calls its builtin by name.
+`Call` does the same for any builtin, or a function the session defined,
+by name, and `Eval` runs BioLang source.
 
 ## Installing
 
@@ -72,7 +111,7 @@ with `curl` has no flag. The release's `sdk-checksums.sha256` lists each file's 
 | Set, Tuple | `biolang.Set`, `biolang.Tuple` | the same |
 | DNA, RNA, Protein | `biolang.DNA`, `RNA`, `Protein` | the same |
 | Table, Matrix | `biolang.Table`, `biolang.Matrix` | the same |
-| anything else | `biolang.Opaque` (type and text) | refused |
+| anything else (Variant, Interval, Stream...) | `biolang.Opaque` (handle, type, text, fields) | passed back by handle, to the same session; `s.Release(o)` frees it early |
 
 `6.0` stays a Float and `6` an Int. NaN and the infinities cross intact.
 Sequences are checked as BioLang's `dna()` checks them. Structs are

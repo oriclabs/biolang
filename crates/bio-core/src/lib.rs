@@ -9,6 +9,7 @@ pub mod dimreduce_ops;
 pub mod euler;
 pub mod fastq_ops;
 pub mod gene;
+pub mod genetic_code;
 pub mod gff_ops;
 pub mod graph_ops;
 pub mod hmm;

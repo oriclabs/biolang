@@ -24,6 +24,20 @@ stopifnot(identical(bl_eval('["a", nil]'), c("a", NA)))
 stopifnot(identical(bl_eval("[1, 2.5]"), c(1, 2.5)))
 stopifnot(identical(bl_call("len", c(4, 5, 6)), 3L))
 stopifnot(identical(bl_call("len", I(5)), 1L))
+# A list of one comes back as I(), so it goes back as a list of one: records
+# holding one-element lists (an interval tree's chromosome) round-trip.
+stopifnot(identical(bl_eval("[7]"), I(7L)))
+stopifnot(identical(bl_call("len", bl_eval("[7]")), 1L))
+stopifnot(identical(bl_call("type", bl_eval('{genes: ["TP53"]}')$genes), "List"))
+genes <- data.frame(chrom = c("chr1", "chr3"), start = c(100L, 100L), end = c(200L, 200L))
+stopifnot(identical(nrow(bl$query_overlaps(bl$interval_tree(genes), "chr3", 150L, 151L)), 1L))
+# Dates have no BioLang type: refused, not sent as numbers.
+date_error <- tryCatch(bl_call("type", as.Date("2024-01-02")), biolang_error = function(e) e$kind)
+stopifnot(identical(date_error, "ArgumentError"))
+stopifnot(identical(
+  tryCatch(bl_call("len", data.frame(when = Sys.time())), biolang_error = function(e) e$kind),
+  "ArgumentError"
+))
 stopifnot(identical(bl_eval("type(x)", bindings = list(x = 5L)), "Int"))
 stopifnot(identical(bl_eval("type(x)", bindings = list(x = 5)), "Float"))
 stopifnot(isTRUE(bl_eval("x == nil", bindings = list(x = NA))))

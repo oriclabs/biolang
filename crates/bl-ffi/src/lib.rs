@@ -23,13 +23,13 @@ pub mod wire;
 use std::collections::HashMap;
 use std::ffi::{c_char, c_void, CStr, CString};
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use bl_core::value::Value;
 use bl_embed::{Engine, Failure};
 use bl_runtime::Interpreter;
-use serde_json::{json, Value as Json};
+use serde_json::json;
 
 /// The version of the C interface: the functions and the wire format. It
 /// changes when either does, which the engine's own version does not say.
@@ -70,6 +70,11 @@ type OutputSlot = Arc<Mutex<Option<OutputCallback>>>;
 struct Session {
     engine: Engine,
     output: OutputSlot,
+    /// Set by `close`: a call queued behind the one running then fails at
+    /// once instead of starting on a session that is going away.
+    closed: Arc<AtomicBool>,
+    /// The values sent out by handle, until released or the session closes.
+    handles: Mutex<wire::Handles>,
 }
 
 type Registry = Mutex<HashMap<u64, Arc<Session>>>;
@@ -110,10 +115,9 @@ unsafe fn text_in<'a>(text: *const c_char, what: &str) -> Result<&'a str, String
 /// Runs an exported function's body and returns its result for C. Nothing
 /// it does can unwind into C: a panic, even in turning the result into a
 /// string, becomes an error result.
-fn respond(body: impl FnOnce() -> Json) -> *mut c_char {
-    catch_unwind(AssertUnwindSafe(|| text_out(body().to_string()))).unwrap_or_else(|_| {
-        text_out(failure("Panic", "the C interface panicked", String::new()).to_string())
-    })
+fn respond(body: impl FnOnce() -> String) -> *mut c_char {
+    catch_unwind(AssertUnwindSafe(|| text_out(body())))
+        .unwrap_or_else(|_| text_out(failure("Panic", "the C interface panicked", String::new())))
 }
 
 fn text_out(text: String) -> *mut c_char {
@@ -123,23 +127,36 @@ fn text_out(text: String) -> *mut c_char {
         .into_raw()
 }
 
-fn failure(kind: &str, message: impl Into<String>, output: String) -> Json {
+fn failure(kind: &str, message: impl Into<String>, output: String) -> String {
     json!({"ok": false, "error": {"kind": kind, "message": message.into()}, "output": output})
+        .to_string()
 }
 
 /// Runs `body` on the session's engine thread with its printing captured or
 /// streamed, and returns the result JSON. A panic anywhere becomes an error.
+/// The value is written as JSON text straight from the BioLang value; one
+/// with no wire form is kept in the session's handles.
 fn with_session(
     id: u64,
     body: impl FnOnce(&mut Interpreter) -> Result<Value, Failure> + Send + 'static,
-) -> Json {
+) -> String {
     let outcome = catch_unwind(AssertUnwindSafe(|| {
         let session = match session(id) {
             Ok(session) => session,
             Err(message) => return failure("SessionError", message, String::new()),
         };
         let slot = session.output.clone();
+        let closed = session.closed.clone();
         let ran = session.engine.run(move |interpreter| {
+            if closed.load(Ordering::SeqCst) {
+                return (
+                    Err(Failure::new(
+                        "Interrupted",
+                        "the session was closed before this call started",
+                    )),
+                    String::new(),
+                );
+            }
             // Every call sets both, so nothing a failed call left behind lasts.
             let collected = Arc::new(Mutex::new(String::new()));
             let printed: bl_embed::Sink = {
@@ -162,9 +179,7 @@ fn with_session(
             (result, output)
         });
         match ran {
-            Ok((Ok(value), output)) => {
-                json!({"ok": true, "value": wire::encode(&value), "output": output})
-            }
+            Ok((Ok(value), output)) => wire::reply(&value, &output, &mut lock(&session.handles)),
             Ok((Err(error), output)) => failure(&error.kind, error.message, output),
             Err(error) => failure(&error.kind, error.message, String::new()),
         }
@@ -173,7 +188,7 @@ fn with_session(
 }
 
 /// Runs BioLang source in a session.
-pub fn eval(id: u64, source: &str) -> Json {
+pub fn eval(id: u64, source: &str) -> String {
     let source = source.to_string();
     with_session(id, move |interpreter| {
         bl_embed::eval_source(interpreter, &source)
@@ -182,9 +197,10 @@ pub fn eval(id: u64, source: &str) -> Json {
 
 /// Calls a function, a builtin or one the session defined, with arguments
 /// given as a JSON array of wire values.
-pub fn call(id: u64, name: &str, arguments: &str) -> Json {
-    let arguments = match decode_text(arguments) {
-        Ok(Value::List(items)) => items.as_ref().clone(),
+pub fn call(id: u64, name: &str, arguments: &str) -> String {
+    let arguments = match decode_text(id, arguments) {
+        // Unshared, so the list is taken, not copied.
+        Ok(Value::List(items)) => Arc::try_unwrap(items).unwrap_or_else(|items| (*items).clone()),
         Ok(_) => {
             return failure(
                 "ArgumentError",
@@ -201,7 +217,7 @@ pub fn call(id: u64, name: &str, arguments: &str) -> Json {
 }
 
 /// A session variable's value.
-pub fn get(id: u64, name: &str) -> Json {
+pub fn get(id: u64, name: &str) -> String {
     let name = name.to_string();
     with_session(id, move |interpreter| {
         bl_embed::get_variable(interpreter, &name)
@@ -209,8 +225,8 @@ pub fn get(id: u64, name: &str) -> Json {
 }
 
 /// Defines a session variable from a wire value; the result's value is nil.
-pub fn set(id: u64, name: &str, value: &str) -> Json {
-    let value = match decode_text(value) {
+pub fn set(id: u64, name: &str, value: &str) -> String {
+    let value = match decode_text(id, value) {
         Ok(value) => value,
         Err(error) => return failure(&error.kind, error.message, String::new()),
     };
@@ -220,10 +236,15 @@ pub fn set(id: u64, name: &str, value: &str) -> Json {
     })
 }
 
-fn decode_text(text: &str) -> Result<Value, Failure> {
-    let json: Json = serde_json::from_str(text)
-        .map_err(|e| Failure::new("ArgumentError", format!("not JSON: {e}")))?;
-    wire::decode(&json).map_err(|e| Failure::new("ArgumentError", e))
+/// Wire values from JSON text, read straight into BioLang values, with the
+/// session's handles resolved. With no such session there are no handles;
+/// the call that follows says the session is missing.
+fn decode_text(id: u64, text: &str) -> Result<Value, Failure> {
+    let decoded = match session(id) {
+        Ok(session) => wire::decode_text(text, &lock(&session.handles)),
+        Err(_) => wire::decode_text(text, &wire::Handles::default()),
+    };
+    decoded.map_err(|e| Failure::new("ArgumentError", e))
 }
 
 /// Opens a session; 0 if its thread could not be started.
@@ -236,13 +257,17 @@ pub fn open() -> u64 {
     let session = Session {
         engine,
         output: Arc::new(Mutex::new(None)),
+        closed: Arc::new(AtomicBool::new(false)),
+        handles: Mutex::new(wire::Handles::default()),
     };
     lock(registry()).insert(id, Arc::new(session));
     id
 }
 
-/// Closes a session; false when there was none. A call still running on it
-/// finishes first.
+/// Closes a session; false when there was none. A call running on it is
+/// interrupted (it returns an "Interrupted" error), calls queued behind it
+/// fail without starting, and close returns once they have all returned.
+/// Closing used to return at once and leave a running call going for ever.
 pub fn close(id: u64) -> bool {
     let removed = lock(registry()).remove(&id);
     match removed {
@@ -250,9 +275,26 @@ pub fn close(id: u64) -> bool {
             // From here a call still running keeps its printing in its
             // result, so the host may free the callback.
             *lock(&session.output) = None;
+            // In this order: a call that starts after the flag is set sees
+            // it and stops; one already running is marked busy, so the
+            // interrupt reaches it.
+            session.closed.store(true, Ordering::SeqCst);
+            session.engine.interrupt();
+            // Runs after every call queued before it, so when it returns the
+            // engine is idle and the session can go.
+            let _ = session.engine.run(|_| ());
             true
         }
         None => false,
+    }
+}
+
+/// Forgets a value the session sent out by handle; false when there is no
+/// such session or handle. Closing the session forgets them all.
+pub fn release(id: u64, handle: u64) -> bool {
+    match session(id) {
+        Ok(session) => lock(&session.handles).release(handle),
+        Err(_) => false,
     }
 }
 
@@ -290,7 +332,9 @@ pub extern "C" fn bl_session_open() -> u64 {
     catch_unwind(open).unwrap_or(0)
 }
 
-/// Closes a session: 0 when it was open, -1 when there was none.
+/// Closes a session: 0 when it was open, -1 when there was none. A call
+/// running on the session from another thread is interrupted and returns an
+/// "Interrupted" error; this waits for it before returning.
 #[no_mangle]
 pub extern "C" fn bl_session_close(session: u64) -> i32 {
     match catch_unwind(|| close(session)) {
@@ -407,6 +451,16 @@ pub unsafe extern "C" fn bl_set(
             }
         },
     )
+}
+
+/// Forgets a value the session sent out as `{"$handle": n}`, so its memory
+/// can go: 0, or -1 when there is no such session or handle.
+#[no_mangle]
+pub extern "C" fn bl_handle_release(session: u64, handle: u64) -> i32 {
+    match catch_unwind(|| release(session, handle)) {
+        Ok(true) => 0,
+        _ => -1,
+    }
 }
 
 /// Frees a string this library returned. Null is ignored.

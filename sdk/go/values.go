@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // DNA, RNA and Protein are sequences. BioLang checks the letters when it
@@ -70,10 +71,18 @@ type Matrix struct {
 // At returns the value at a row and column.
 func (m Matrix) At(row, column int) float64 { return m.Data[row*m.NCol+column] }
 
-// Opaque is a BioLang value with no Go form (a stream, an interval, a
-// function...): its type and how BioLang displays it. It cannot be sent back.
-type Opaque struct{ Type, Text string }
+// Opaque is a BioLang value with no Go form (a variant, an interval, a
+// stream, a function...): its type, how BioLang displays it, and its fields
+// when it has them. The session keeps the value under Handle, so passing an
+// Opaque back to the same session (in Call or Set) gives BioLang the value
+// itself. Handles last until Session.Release or the session closes.
+type Opaque struct {
+	Handle     int64
+	Type, Text string
+	Fields     map[string]any
+}
 
+// String gives the type and the text, as "<BioLang Range> 1..4".
 func (o Opaque) String() string { return "<BioLang " + o.Type + "> " + o.Text }
 
 // Error is an error from BioLang. Kind names it: NameError, TypeError,
@@ -136,6 +145,32 @@ func argumentError(format string, args ...any) error {
 	return &Error{Kind: "ArgumentError", Message: fmt.Sprintf(format, args...)}
 }
 
+// text refuses a string that is not UTF-8: encoding/json would write each
+// bad byte as U+FFFD, so BioLang would get a different string.
+func text(s, what string) (string, error) {
+	if utf8.ValidString(s) {
+		return s, nil
+	}
+	at := 0
+	for at < len(s) {
+		r, size := utf8.DecodeRuneInString(s[at:])
+		if r == utf8.RuneError && size == 1 {
+			break
+		}
+		at += size
+	}
+	return "", argumentError("%s is not valid UTF-8 (byte %d of %d)", what, at, len(s))
+}
+
+func texts(items []string, what string) error {
+	for _, item := range items {
+		if _, err := text(item, what); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func toWire(value any, depth int) (any, error) {
 	if depth > maxDepth {
 		return nil, argumentError("the value nests more than %d deep; does a slice or map contain itself?", maxDepth)
@@ -155,18 +190,23 @@ func toWire(value any, depth int) (any, error) {
 	switch v := value.(type) {
 	case nil:
 		return nil, nil
-	case bool, string:
+	case bool:
 		return v, nil
+	case string:
+		return text(v, "a string")
 	case float64:
 		return encodeFloat(v), nil
 	case float32:
 		return encodeFloat(float64(v)), nil
 	case DNA:
-		return map[string]any{"$dna": string(v)}, nil
+		seq, err := text(string(v), "a DNA sequence")
+		return map[string]any{"$dna": seq}, err
 	case RNA:
-		return map[string]any{"$rna": string(v)}, nil
+		seq, err := text(string(v), "an RNA sequence")
+		return map[string]any{"$rna": seq}, err
 	case Protein:
-		return map[string]any{"$protein": string(v)}, nil
+		seq, err := text(string(v), "a protein sequence")
+		return map[string]any{"$protein": seq}, err
 	case Set:
 		items, err := list(v.Items)
 		return map[string]any{"$set": items}, err
@@ -185,6 +225,9 @@ func toWire(value any, depth int) (any, error) {
 			}
 			rows[i] = cells
 		}
+		if err := texts(v.Columns, "a column name"); err != nil {
+			return nil, err
+		}
 		columns := v.Columns
 		if columns == nil {
 			columns = []string{}
@@ -198,6 +241,12 @@ func toWire(value any, depth int) (any, error) {
 		for i, x := range v.Data {
 			data[i] = encodeFloat(x)
 		}
+		if err := texts(v.RowNames, "a row name"); err != nil {
+			return nil, err
+		}
+		if err := texts(v.ColNames, "a column name"); err != nil {
+			return nil, err
+		}
 		body := map[string]any{"nrow": v.NRow, "ncol": v.NCol, "data": data}
 		if v.RowNames != nil {
 			body["row_names"] = v.RowNames
@@ -207,7 +256,10 @@ func toWire(value any, depth int) (any, error) {
 		}
 		return map[string]any{"$matrix": body}, nil
 	case Opaque:
-		return nil, argumentError("a %s came out of BioLang without a Go form and cannot be sent back", v.Type)
+		if v.Handle == 0 {
+			return nil, argumentError("a %s came out of BioLang without a Go form and cannot be sent back", v.Type)
+		}
+		return map[string]any{"$handle": v.Handle}, nil
 	}
 	// Other numbers, slices and maps, by kind.
 	r := reflect.ValueOf(value)
@@ -241,7 +293,10 @@ func toWire(value any, depth int) (any, error) {
 			if err != nil {
 				return nil, err
 			}
-			name := key.String()
+			name, err := text(key.String(), "a record key")
+			if err != nil {
+				return nil, err
+			}
 			tagged = tagged || strings.HasPrefix(name, "$")
 			fields[name] = w
 		}
@@ -291,6 +346,9 @@ func fromWire(tree any) (any, error) {
 		}
 		return out, nil
 	case map[string]any:
+		if handle, isHandle := v["$handle"]; isHandle {
+			return opaque(handle, v)
+		}
 		tag := ""
 		for key := range v {
 			if strings.HasPrefix(key, "$") {
@@ -306,6 +364,23 @@ func fromWire(tree any) (any, error) {
 		return tagged(tag, v[tag])
 	}
 	return tree, nil
+}
+
+func opaque(handle any, object map[string]any) (Opaque, error) {
+	number, _ := handle.(json.Number)
+	id, err := number.Int64()
+	if err != nil {
+		return Opaque{}, fmt.Errorf("a $handle is a whole number, not %v", handle)
+	}
+	kind, _ := object["type"].(string)
+	shown, _ := object["text"].(string)
+	o := Opaque{Handle: id, Type: kind, Text: shown}
+	if shownFields, has := object["fields"].(map[string]any); has {
+		if o.Fields, err = fields(shownFields); err != nil {
+			return Opaque{}, err
+		}
+	}
+	return o, nil
 }
 
 func fields(object map[string]any) (map[string]any, error) {

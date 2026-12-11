@@ -14,6 +14,57 @@ import {
 
 const DEFAULT_INLINE_BYTES = 1024 * 1024;
 
+/**
+ * WebAssembly modules that trapped. A trap (a RuntimeError such as "memory
+ * access out of bounds" or "unreachable") abandons Rust code halfway, with
+ * its stack pointer, locks and borrows left as they were, so the module's
+ * memory can no longer be trusted, and every session on it is stopped.
+ */
+const trappedModules = new WeakMap();
+
+/** The trap that stopped this WebAssembly module, or null. */
+export function wasmTrap(wasm) {
+  return (wasm && trappedModules.get(wasm)) ?? null;
+}
+
+function trapError(trap) {
+  return new Error(
+    `BioLang's WebAssembly module stopped (${trap.name}: ${trap.message}), `
+      + "so no session on it can run again; a very deep recursion can cause this. "
+      + "In Node, BioLang.create() loads a new module; in a browser, reload the page "
+      + "or start a new worker.",
+    { cause: trap },
+  );
+}
+
+/**
+ * An error raised by BioLang code or a builtin, as the other SDKs raise one:
+ * `kind` is the engine's error kind (such as "TypeError"), `message` its
+ * message, and `hint` its suggestion (null when it has none). The
+ * WebAssembly module throws an Error carrying `kind` and `hint`.
+ */
+export class BioLangError extends Error {
+  constructor(kind, message, hint = null, options = undefined) {
+    super(message, options);
+    this.name = "BioLangError";
+    this.kind = kind ?? null;
+    this.hint = hint ?? null;
+  }
+
+  toString() {
+    return this.kind ? `${this.kind}: ${this.message}` : `BioLangError: ${this.message}`;
+  }
+}
+
+/** The BioLangError for what the WebAssembly module threw: a string, or an object with a message. */
+function engineError(error) {
+  if (typeof error === "string") return new BioLangError(null, error, null, { cause: error });
+  const message = String(error?.message ?? error ?? "Unknown BioLang WASM error");
+  const kind = typeof error?.kind === "string" && error.kind ? error.kind : null;
+  const hint = typeof error?.hint === "string" && error.hint ? error.hint : null;
+  return new BioLangError(kind, message, hint, { cause: error });
+}
+
 /** Where printed BioLang output goes unless the session is given onOutput. */
 function writeOutput(text) {
   if (typeof globalThis.process?.stdout?.write === "function") {
@@ -162,6 +213,7 @@ export const WASM_API_COVERAGE = Object.freeze({
   clear_files: "BioLangSession.clearFiles",
   reset: "BioLangSession.reset",
   runtime_version: "BioLangSession.runtimeVersion",
+  build_info: "BioLangSession.buildInfo",
   tokenize: "BioLangSession.tokenize",
   validate_import: "BioLangSession.validateImport",
   transpile_javascript: "BioLangSession.transpileJavaScript",
@@ -276,6 +328,8 @@ export class BioLangSession {
 
   #callInterop(callback) {
     if (this.#disposed) throw new Error("This BioLang session has been disposed");
+    const trapped = wasmTrap(this.#wasm);
+    if (trapped) throw trapError(trapped);
     // The Rust fetch hook resolves `window.__blFetch` at call time. Reinstall
     // this session's bridge before every operation so another session cannot
     // silently change its cwd, network policy, or browser file provider.
@@ -284,11 +338,14 @@ export class BioLangSession {
     try {
       return callback();
     } catch (error) {
-      if (error instanceof Error) throw error;
-      const message = typeof error === "string"
-        ? error
-        : String(error?.message ?? error ?? "Unknown BioLang WASM error");
-      throw new Error(message, { cause: error });
+      if (typeof WebAssembly !== "undefined" && error instanceof WebAssembly.RuntimeError) {
+        if (this.#wasm) trappedModules.set(this.#wasm, error);
+        throw trapError(error);
+      }
+      // The module throws a BioLang error as an Error carrying its kind;
+      // any other Error is JavaScript's own and passes through as it is.
+      if (error instanceof Error && !(typeof error.kind === "string" && error.kind)) throw error;
+      throw engineError(error);
     }
   }
 
@@ -351,7 +408,9 @@ export class BioLangSession {
     try {
       return call();
     } finally {
-      const text = this.#disposed ? "" : (this.#session.take_output?.() ?? "");
+      const text = this.#disposed || wasmTrap(this.#wasm)
+        ? ""
+        : (this.#session.take_output?.() ?? "");
       if (text) this.#onOutput(text);
     }
   }
@@ -720,7 +779,7 @@ export class BioLangSession {
 
   define(name, value) {
     const result = this.run(program(let_(name, value)));
-    if (!result.ok) throw new Error(result.error || `Cannot define ${name}`);
+    if (!result.ok) throw new BioLangError(null, result.error || `Cannot define ${name}`);
     return ref(name);
   }
 
@@ -800,6 +859,13 @@ export class BioLangSession {
       : null;
   }
 
+  /** What the WASM module was built with: its version, builtin groups, extras and builtin count. */
+  buildInfo() {
+    return typeof this.#wasm.build_info === "function"
+      ? JSON.parse(this.#call(() => this.#wasm.build_info()))
+      : null;
+  }
+
   formatSource(source, indent = 4) {
     return this.#call(() => this.#wasm.format(source, indent));
   }
@@ -827,7 +893,7 @@ export class BioLangSession {
 
   transpileJavaScript(source) {
     const result = JSON.parse(this.#call(() => this.#wasm.transpile_javascript(source)));
-    if (!result.ok) throw new Error(result.error || "Cannot translate BioLang to JavaScript");
+    if (!result.ok) throw new BioLangError(null, result.error || "Cannot translate BioLang to JavaScript");
     return result.source;
   }
 
@@ -865,11 +931,18 @@ export class BioLangSession {
     this.#builtins = null;
     this.#callbacks.clear();
     const session = this.#session;
+    const wasm = this.#wasm;
     // wasm-bindgen cannot take ownership of a Rust class while one of its
     // methods is still borrowed. `dispose()` can be reached from a synchronous
     // host callback, so release on the next microtask after that WASM frame has
     // returned instead of panicking inside `WasmSession.free()`.
     queueMicrotask(() => {
+      // Nothing more runs in a module that trapped, not even its free; this
+      // also takes the session out of wasm-bindgen's FinalizationRegistry.
+      if (wasmTrap(wasm)) {
+        try { session.__destroy_into_raw?.(); } catch { /* already detached */ }
+        return;
+      }
       try {
         session.free?.();
       } catch {

@@ -6,9 +6,18 @@ import 'dart:convert';
 /// An error from BioLang. [kind] names it: `NameError`, `TypeError`,
 /// `Interrupted`, or `ArgumentError` for a value BioLang cannot take.
 class BioLangException implements Exception {
+  /// An error of [kind] with [message], and what the call printed before it
+  /// ([output]). The package throws these; a program rarely makes one.
   BioLangException(this.kind, this.message, [this.output = '']);
 
+  /// The error's kind: `NameError`, `TypeError`, `Interrupted`,
+  /// `ArgumentError`, `SessionError` for a closed session, or
+  /// `ReturnTypeError` when a typed builtin method got a value of another
+  /// type.
   final String kind;
+
+  /// BioLang's message. One from [Session.eval] starts with the kind and
+  /// points into the source, with the line and column.
   final String message;
 
   /// What the call printed before it failed.
@@ -25,6 +34,7 @@ class BioLangException implements Exception {
 abstract class _Sequence {
   const _Sequence(this.seq);
 
+  /// The letters, as given or, in a value from BioLang, upper case.
   final String seq;
   String get _tag;
 
@@ -38,11 +48,13 @@ abstract class _Sequence {
   @override
   int get hashCode => Object.hash(runtimeType, seq);
 
+  /// The number of bases or residues.
   int get length => seq.length;
 }
 
 /// A DNA sequence. BioLang checks the letters when it receives it.
 class Dna extends _Sequence {
+  /// A DNA sequence of [seq]'s bases: `const Dna('ATGC')`.
   const Dna(super.seq);
   @override
   String get _tag => r'$dna';
@@ -50,6 +62,7 @@ class Dna extends _Sequence {
 
 /// An RNA sequence.
 class Rna extends _Sequence {
+  /// An RNA sequence of [seq]'s bases: `const Rna('AUGC')`.
   const Rna(super.seq);
   @override
   String get _tag => r'$rna';
@@ -57,6 +70,8 @@ class Rna extends _Sequence {
 
 /// A protein sequence.
 class Protein extends _Sequence {
+  /// A protein sequence of [seq]'s residues, one letter each:
+  /// `const Protein('MKV')`.
   const Protein(super.seq);
   @override
   String get _tag => r'$protein';
@@ -64,8 +79,10 @@ class Protein extends _Sequence {
 
 /// A BioLang tuple: a fixed list of values.
 class BlTuple {
+  /// A tuple of [items], in order; the list is copied.
   BlTuple(List<Object?> items) : items = List.unmodifiable(items);
 
+  /// The values, in order; the list cannot be changed.
   final List<Object?> items;
 
   @override
@@ -81,6 +98,15 @@ class BlTuple {
 
 /// A BioLang table: column names and rows of values.
 class BlTable {
+  /// A table with [columns], and [rows] each holding one value per column
+  /// (the rows are copied):
+  ///
+  /// ```dart
+  /// BlTable(['gene', 'count'], [['TP53', 120], ['MYC', 45]]);
+  /// ```
+  ///
+  /// Throws an [ArgumentError] if a row has more or fewer values than there
+  /// are columns.
   BlTable(List<String> columns, [List<List<Object?>> rows = const []])
       : columns = List.unmodifiable(columns),
         rows = [for (final row in rows) List<Object?>.of(row)] {
@@ -100,10 +126,15 @@ class BlTable {
     ]);
   }
 
+  /// The column names, in order; the list cannot be changed.
   final List<String> columns;
+
+  /// The rows, each one value per column, in column order.
   final List<List<Object?>> rows;
 
   /// The values of one column.
+  ///
+  /// Throws an [ArgumentError] if the table has no column [name].
   List<Object?> column(String name) {
     final index = columns.indexOf(name);
     if (index < 0) throw ArgumentError('no column $name');
@@ -116,6 +147,7 @@ class BlTable {
           {for (var j = 0; j < columns.length; j++) columns[j]: row[j]}
       ];
 
+  /// The number of rows.
   int get length => rows.length;
 
   @override
@@ -135,6 +167,15 @@ class BlTable {
 
 /// A BioLang matrix of doubles, stored row by row.
 class Matrix {
+  /// A matrix of [nrow] rows and [ncol] columns from [data], row by row,
+  /// with optional row and column names:
+  ///
+  /// ```dart
+  /// Matrix(2, 2, [1, 2, 3, 4], colNames: ['a', 'b']);
+  /// ```
+  ///
+  /// Throws an [ArgumentError] if [data] does not hold `nrow * ncol`
+  /// values.
   Matrix(this.nrow, this.ncol, List<double> data,
       {this.rowNames, this.colNames})
       : data = List.unmodifiable(data) {
@@ -143,12 +184,23 @@ class Matrix {
     }
   }
 
+  /// The number of rows.
   final int nrow;
+
+  /// The number of columns.
   final int ncol;
+
+  /// The values, row by row: `nrow * ncol` of them. The list cannot be
+  /// changed.
   final List<double> data;
+
+  /// The row names, or null when the rows have none.
   final List<String>? rowNames;
+
+  /// The column names, or null when the columns have none.
   final List<String>? colNames;
 
+  /// The value at [row] and [column], both counted from 0.
   double at(int row, int column) => data[row * ncol + column];
 
   @override
@@ -167,13 +219,28 @@ class Matrix {
   String toString() => 'Matrix($nrow x $ncol)';
 }
 
-/// A BioLang value with no Dart form (a stream, an interval, a function...):
-/// its type and how BioLang displays it. It cannot be sent back.
+/// A BioLang value with no Dart form (a variant, an interval, a stream, a
+/// function...): its type, how BioLang displays it, and its fields when it
+/// has them. The session keeps the value under [handle], so passing an
+/// Opaque back to the same session (in a call or a set) gives BioLang the
+/// value itself. Handles last until [Session.release] or the session closes.
 class Opaque {
-  const Opaque(this.type, this.text);
+  /// A value of BioLang [type] that BioLang displays as [text]. The package
+  /// makes these from results, with the session's [handle] for the value and
+  /// its [fields] when it has them.
+  const Opaque(this.type, this.text, {this.handle, this.fields});
 
+  /// The value's BioLang type: `Range`, `Stream`, `Function`...
   final String type;
+
+  /// How BioLang displays the value: `1..4`.
   final String text;
+
+  /// The session's number for the value; null for one that cannot go back.
+  final int? handle;
+
+  /// The value's fields, for reading, when it has them.
+  final Map<String, Object?>? fields;
 
   @override
   String toString() => '<BioLang $type> $text';
@@ -195,11 +262,51 @@ abstract final class Wire {
   /// A Dart value as wire JSON text.
   static String encode(Object? value) => jsonEncode(_toWire(value, 0));
 
+  /// [text], or an [ArgumentError] if it holds a lone surrogate (half of a
+  /// UTF-16 pair). That has no UTF-8 form, and BioLang strings are UTF-8.
+  static String checkText(String text, String what) {
+    for (var i = 0; i < text.length; i++) {
+      final unit = text.codeUnitAt(i);
+      if (unit < 0xD800 || unit > 0xDFFF) continue;
+      if (unit <= 0xDBFF &&
+          i + 1 < text.length &&
+          (text.codeUnitAt(i + 1) & 0xFC00) == 0xDC00) {
+        i++;
+        continue;
+      }
+      throw ArgumentError('$what holds a lone UTF-16 surrogate '
+          '(0x${unit.toRadixString(16).toUpperCase()} at index $i), '
+          'which has no UTF-8 form');
+    }
+    return text;
+  }
+
+  static List<String> _checkTexts(List<String> texts, String what) {
+    for (final text in texts) {
+      checkText(text, what);
+    }
+    return texts;
+  }
+
   /// A Dart value from wire JSON (already parsed with `jsonDecode`).
   static Object? decode(Object? json) {
     if (json is List) return [for (final item in json) decode(item)];
     if (json is! Map) return json;
     final map = json.cast<String, Object?>();
+    if (map.containsKey(r'$handle')) {
+      final shown = map['fields'] as Map?;
+      return Opaque(
+        map['type'] as String? ?? '',
+        map['text'] as String? ?? '',
+        handle: map[r'$handle'] as int,
+        fields: shown == null
+            ? null
+            : {
+                for (final e in shown.cast<String, Object?>().entries)
+                  e.key: decode(e.value)
+              },
+      );
+    }
     if (!map.keys.any((k) => k.startsWith(r'$'))) {
       return {for (final e in map.entries) e.key: decode(e.value)};
     }
@@ -264,20 +371,21 @@ abstract final class Wire {
     }
     final next = depth + 1;
     return switch (value) {
-      null || bool() || int() || String() => value,
+      null || bool() || int() => value,
+      String() => checkText(value, 'a string'),
       // jsonEncode writes a whole double as 6.0, so it stays a Float.
       double() when value.isFinite => value,
       double() => {
           r'$float':
               value.isNaN ? 'NaN' : (value > 0 ? 'Infinity' : '-Infinity')
         },
-      _Sequence() => {value._tag: value.seq},
+      _Sequence() => {value._tag: checkText(value.seq, 'a sequence')},
       BlTuple() => {
           r'$tuple': [for (final item in value.items) _toWire(item, next)]
         },
       BlTable() => {
           r'$table': {
-            'columns': value.columns,
+            'columns': _checkTexts(value.columns, 'a column name'),
             'rows': [
               for (final row in value.rows)
                 [for (final cell in row) _toWire(cell, next)]
@@ -289,10 +397,13 @@ abstract final class Wire {
             'nrow': value.nrow,
             'ncol': value.ncol,
             'data': [for (final x in value.data) _toWire(x, next)],
-            if (value.rowNames != null) 'row_names': value.rowNames,
-            if (value.colNames != null) 'col_names': value.colNames,
+            if (value.rowNames != null)
+              'row_names': _checkTexts(value.rowNames!, 'a row name'),
+            if (value.colNames != null)
+              'col_names': _checkTexts(value.colNames!, 'a column name'),
           }
         },
+      Opaque(handle: final int handle) => {r'$handle': handle},
       Opaque() => throw ArgumentError(
           'a ${value.type} came out of BioLang without a Dart form and cannot be sent back'),
       Set() => {
@@ -313,7 +424,7 @@ abstract final class Wire {
         throw ArgumentError(
             "a record's keys are strings; this map has the key $key");
       }
-      fields[key] = _toWire(entry.value, depth);
+      fields[checkText(key, 'a record key')] = _toWire(entry.value, depth);
     }
     return fields.keys.any((k) => k.startsWith(r'$'))
         ? {r'$record': fields}

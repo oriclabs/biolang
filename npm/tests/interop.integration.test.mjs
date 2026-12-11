@@ -4,6 +4,7 @@ import * as bio from "../dsl.js";
 
 import {
   BioLang,
+  BioLangError,
   BioKmerValue,
   BioMatrixValue,
   BioQualityValue,
@@ -32,10 +33,18 @@ test("direct values cross the JavaScript and BioLang boundary", async (context) 
   bl.setValue("tagged_record", { __biolangType: "user-data", value: 42 });
   assert.equal(bl.getValue("tagged_record").__biolangType, "user-data");
 
-  for (const value of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
-    assert.throws(() => bl.setValue("nonfinite", value), /BioLang Float values must be finite/);
-    assert.throws(() => bl.first([value]), /BioLang Float values must be finite/);
+  // NaN, the infinities, -0 and whole numbers past i64 are Floats, as in
+  // the other SDKs; they were refused, and -0 became Int 0.
+  for (const [value, text] of [
+    [Number.NaN, "NaN"], [Number.POSITIVE_INFINITY, "Infinity"],
+    [Number.NEGATIVE_INFINITY, "-Infinity"], [-0, "-0.0"], [1e308, "1e308"],
+  ]) {
+    bl.setValue("number", value);
+    assert.equal(bl.evalValue("type(number)"), "Float", text);
+    assert.ok(Object.is(bl.first([value]), value), text);
   }
+  bl.setValue("number", 4);
+  assert.equal(bl.evalValue("type(number)"), "Int");
   bl.setValue("quality", new BioQualityValue(new Uint8Array([30, 31, 32])));
   assert.deepEqual([...bl.getValue("quality").data], [30, 31, 32]);
 
@@ -45,12 +54,10 @@ test("direct values cross the JavaScript and BioLang boundary", async (context) 
   bl.setValue("measurements", matrix);
   assert.deepEqual([...bl.getValue("measurements").data], [1, 2, 3, 4]);
   assert.equal(bl.mean(matrix.data), 2.5);
-  assert.throws(
-    () => bl.setValue("invalid_matrix", new BioMatrixValue({
-      nrow: 1, ncol: 2, data: new Float64Array([1, Number.NaN]),
-    })),
-    /matrix data containing a non-finite JavaScript number/,
-  );
+  bl.setValue("nan_matrix", new BioMatrixValue({
+    nrow: 1, ncol: 2, data: new Float64Array([1, Number.NaN]),
+  }));
+  assert.ok(Number.isNaN(bl.getValue("nan_matrix").data[1]));
 
   const people = bl.table([
     { age: 17, height: 160, group: "A" },
@@ -283,4 +290,65 @@ test("exit and die stop a WASM run without trapping or poisoning disposal", asyn
     assert.doesNotThrow(() => bl.dispose());
     await Promise.resolve();
   }
+});
+
+test("an engine error is a BioLangError, as in the other SDKs", async (context) => {
+  const bl = await BioLang.create({ network: false });
+  context.after(() => bl.dispose());
+
+  const isEngineError = (message, kind) => (error) => {
+    assert.ok(error instanceof BioLangError);
+    assert.ok(error instanceof Error);
+    assert.equal(error.name, "BioLangError");
+    assert.equal(error.message, message);
+    // The WebAssembly module passes on the engine's error kind too.
+    assert.equal(error.kind, kind);
+    assert.ok(error.hint === null || typeof error.hint === "string");
+    assert.equal(String(error), `${kind}: ${message}`);
+    return true;
+  };
+  assert.throws(() => bl.evalValue("1 / 0"), isEngineError("division by zero", "DivisionByZero"));
+  assert.throws(
+    () => bl.callValue("len", [42]),
+    isEngineError("len() not supported for Int", "TypeError"),
+  );
+  assert.throws(
+    () => bl.gcContent(42),
+    isEngineError("gc_content() requires DNA or RNA, got Int", "TypeError"),
+  );
+  assert.throws(() => bl.getValue("missing"), BioLangError);
+  assert.throws(() => bl.define("broken", bio.raw("1 / 0")), BioLangError);
+  // run() still returns the error rather than throwing it.
+  assert.equal(bl.run("1 / 0").error, "division by zero");
+  // Mistakes on the JavaScript side stay JavaScript errors.
+  assert.throws(() => bl.callValue("len", "not a list"), TypeError);
+
+  const described = new BioLangError("TypeError", "bad", "pass a DNA");
+  assert.equal(described.kind, "TypeError");
+  assert.equal(described.hint, "pass a DNA");
+  assert.equal(String(described), "TypeError: bad");
+});
+
+test("a runaway recursion is a RecursionLimit error and the session goes on", async (context) => {
+  // The module's stack, then V8's, ran out and trapped; nothing could use
+  // the session afterwards.
+  const bl = await BioLang.create({ network: false });
+  context.after(() => bl.dispose());
+  bl.evalValue("fn depth(n) { if n == 0 { 0 } else { 1 + depth(n - 1) } }");
+  assert.equal(bl.evalValue("depth(150)"), 150);
+  assert.throws(() => bl.evalValue("depth(100000)"), /maximum recursion depth/);
+  assert.equal(bl.evalValue("1 + 1"), 2);
+  bl.evalValue("fn wide(n) { if n == 0 { 0 } else { [n] |> map(|v| wide(v - 1) + 1) |> first() } }");
+  assert.throws(() => bl.evalValue("wide(100000)"), /maximum recursion depth/);
+  assert.equal(bl.evalValue("depth(10)"), 10);
+});
+
+test("await_all runs its futures in WebAssembly", async (context) => {
+  // It started a thread for each future, which WebAssembly cannot do.
+  const bl = await BioLang.create({ network: false });
+  context.after(() => bl.dispose());
+  assert.deepEqual(
+    bl.evalValue("async fn double(x) { x * 2 }\nawait_all([double(1), double(2), double(3)])"),
+    [2, 4, 6],
+  );
 });

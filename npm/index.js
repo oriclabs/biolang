@@ -14,8 +14,26 @@
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { BioLangSession } from "./session.js";
+import { createRequire } from "node:module";
+import { BioLangSession, wasmTrap } from "./session.js";
 import { version } from "./version.js";
+
+const require = createRequire(import.meta.url);
+const WASM_MODULE = "./pkg-node/bl_wasm.js";
+
+/**
+ * The WebAssembly module, loaded once. After a trap its memory cannot be
+ * trusted (see wasmTrap), so the next session gets a fresh copy: the old
+ * sessions stay stopped, and new ones work.
+ */
+function loadWasm() {
+  let wasm = require(WASM_MODULE);
+  if (wasmTrap(wasm)) {
+    delete require.cache[require.resolve(WASM_MODULE)];
+    wasm = require(WASM_MODULE);
+  }
+  return wasm;
+}
 
 /**
  * The hook is synchronous because the interpreter calls it mid-evaluation and
@@ -75,7 +93,7 @@ export class BioLang extends BioLangSession {
   static async create(options = {}) {
     const activateBridge = createBridge(options);
     activateBridge();
-    const wasm = await import("./pkg-node/bl_wasm.js");
+    const wasm = loadWasm();
     wasm.init();
     return new BioLang(wasm, new wasm.WasmSession(), activateBridge, options);
   }
@@ -92,5 +110,6 @@ export async function run(source, options = {}) {
 }
 
 export { version };
+export { BioLangError } from "./session.js";
 export * from "./somer.js";
 export * from "./values.js";

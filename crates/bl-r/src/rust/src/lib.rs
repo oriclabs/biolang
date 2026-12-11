@@ -168,6 +168,7 @@ fn from_r(object: &Robj, depth: usize) -> std::result::Result<Value, Failure> {
             return bl_embed::sequence(kind, letters);
         }
     }
+    refuse_dates(object)?;
     if object.inherits("data.frame") {
         return data_frame(object, depth);
     }
@@ -216,8 +217,25 @@ fn from_r(object: &Robj, depth: usize) -> std::result::Result<Value, Failure> {
     }
 }
 
+/// BioLang has no date or time type, and R keeps dates as numbers (days or
+/// seconds since 1970) with a class: sent as they are, they became Floats
+/// without a word. They are refused instead, as the Python SDK refuses
+/// `datetime`; `format(x)` sends the ISO text, which BioLang's date
+/// builtins read.
+fn refuse_dates(object: &Robj) -> std::result::Result<(), Failure> {
+    for class in ["Date", "POSIXct", "POSIXlt", "difftime"] {
+        if object.inherits(class) {
+            return Err(argument_error(format!(
+                "BioLang has no date or time type, so an R {class} cannot be sent; send it as text with format(x), which BioLang's date builtins read"
+            )));
+        }
+    }
+    Ok(())
+}
+
 /// The elements of a vector or list, with NA as nil and a factor as its labels.
 fn elements(object: &Robj, depth: usize) -> std::result::Result<Vec<Value>, Failure> {
+    refuse_dates(object)?;
     if object.inherits("factor") {
         let levels: Vec<String> = object
             .get_attrib("levels")
@@ -396,6 +414,18 @@ fn to_r(value: &Value) -> Result<Robj> {
         },
         Value::Float(x) => Robj::from(*x),
         Value::Str(s) => Robj::from(s.as_str()),
+        // A list of one scalar would come back as R's vector of one, which
+        // is a single value to BioLang: sent back, it was no longer a list
+        // (a record holding a list of one interval lost it). Marked I(), as
+        // a list of one is sent, it stays a list both ways.
+        Value::List(items) if items.len() == 1 => {
+            let object = vector(items)?;
+            if object.rtype() == Rtype::List {
+                object
+            } else {
+                classed(object, "AsIs")?
+            }
+        }
         Value::List(items) => vector(items)?,
         Value::Set(items) => classed(vector(items)?, "bl_set")?,
         Value::Tuple(items) => classed(vector(items)?, "bl_tuple")?,

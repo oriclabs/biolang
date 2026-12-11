@@ -84,6 +84,9 @@ pub enum OpCode {
     GetFieldOpt(u16),
     /// Get index: object[index] — index on TOS, object below.
     GetIndex,
+    /// Like GetIndex, but a key a record or map does not have gives Nil:
+    /// the index directly on the left of `??`.
+    GetIndexOpt,
     /// Set index: object[index] = value — value, index, object on stack.
     SetIndex,
 
@@ -178,6 +181,7 @@ impl OpCode {
             OpCode::SetField(_) => "SET_FIELD",
             OpCode::GetFieldOpt(_) => "GET_FIELD_OPT",
             OpCode::GetIndex => "GET_INDEX",
+            OpCode::GetIndexOpt => "GET_INDEX_OPT",
             OpCode::SetIndex => "SET_INDEX",
             OpCode::PushIter => "PUSH_ITER",
             OpCode::IterNext(_) => "ITER_NEXT",

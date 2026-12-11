@@ -53,18 +53,20 @@ enum Precedence {
     NullCoalesce, // ??
     Or,           // ||
     And,          // &&
-    BitXor,       // ^
-    BitAnd,       // &
     Equality,     // == != in
     Comparison,   // < > <= >=
-    Shift,        // << >>
-    TypeCast,     // as
-    Range,        // .. ..=
-    Addition,     // + -
-    Multiply,     // * / %
-    Power,        // **
-    Unary,        // - ! not
-    Call,         // () . []
+    // Bitwise operators bind tighter than comparisons, as in Python and
+    // Rust: `x & mask == 0` is `(x & mask) == 0`.
+    BitXor,   // ^
+    BitAnd,   // &
+    Shift,    // << >>
+    TypeCast, // as
+    Range,    // .. ..=
+    Addition, // + -
+    Multiply, // * / %
+    Power,    // **
+    Unary,    // - ! not
+    Call,     // () . []
 }
 
 impl Parser {
@@ -676,16 +678,48 @@ impl Parser {
 
         let mut methods = Vec::new();
         while !self.check(&TokenKind::RBrace) && !self.is_at_end() {
+            // A doc comment on a method documents it; it is not a statement.
+            while let TokenKind::DocComment(_) = self.current_kind() {
+                self.advance();
+                self.skip_newlines();
+            }
+            if self.check(&TokenKind::RBrace) {
+                break;
+            }
             self.expect(TokenKind::Fn)?;
             let method_name = self.expect_ident()?;
             self.expect(TokenKind::LParen)?;
             let params = self.parse_params()?;
             self.expect(TokenKind::RParen)?;
+            // `fn name(self) -> Type`, as a function declares it.
+            let return_type = if self.check(&TokenKind::Arrow) {
+                self.advance();
+                Some(self.parse_type_annotation()?)
+            } else {
+                None
+            };
+            // `fn name(self) { ... }` gives the method a default body, used
+            // by an `impl` of the trait that does not define the method.
+            let body = if self.check(&TokenKind::LBrace) {
+                self.advance();
+                let body = self.parse_block_body()?;
+                self.expect(TokenKind::RBrace)?;
+                Some(body)
+            } else {
+                None
+            };
             methods.push(TraitMethod {
                 name: method_name,
                 params,
+                return_type,
+                body,
             });
             self.skip_newlines();
+            // Methods may also be separated by commas.
+            while self.check(&TokenKind::Comma) {
+                self.advance();
+                self.skip_newlines();
+            }
         }
 
         let end = self.current_span();
@@ -701,15 +735,12 @@ impl Parser {
         self.expect(TokenKind::Impl)?;
         let first_name = self.expect_ident()?;
 
-        // Check for `impl Trait for Type` vs `impl Type`
-        let (trait_name, type_name) = if let TokenKind::Ident(s) = self.current_kind() {
-            if s == "for" {
-                self.advance(); // consume "for"
-                let tn = self.expect_ident()?;
-                (Some(first_name), tn)
-            } else {
-                (None, first_name)
-            }
+        // `impl Trait for Type` or `impl Type`. `for` is a keyword, so it
+        // arrives as its own token, never as an identifier.
+        let (trait_name, type_name) = if self.check(&TokenKind::For) {
+            self.advance(); // consume `for`
+            let tn = self.expect_ident()?;
+            (Some(first_name), tn)
         } else {
             (None, first_name)
         };
@@ -2586,7 +2617,11 @@ impl Parser {
             }
             TokenKind::QuestionQuestion => {
                 self.advance();
-                let right = self.parse_precedence(prec)?;
+                // Right-associative: `a ?? m["x"] ?? d` is `a ?? (m["x"] ?? d)`,
+                // which gives the same value and puts every operand but the
+                // last directly on the left of a `??`, where a missing field
+                // or key reads as nil.
+                let right = self.parse_precedence(Precedence::Pipe)?;
                 let span = left.span.merge(right.span);
                 Ok(Spanned::new(
                     Expr::NullCoalesce {
@@ -3206,19 +3241,39 @@ impl Parser {
             // `end`, `match` all read as perfectly good names. Saying only
             // "expected identifier" leaves them hunting for a typo, so name the
             // real problem and suggest a way out.
-            other if Self::is_keyword(&other) => Err(BioLangError::new(
-                ErrorKind::ExpectedToken,
-                format!("'{other}' is a reserved word, so it cannot be used as a name"),
-                Some(self.current_span()),
-            )
-            .with_suggestion(format!(
-                "rename it — `{other}_` or a more specific word such as `{other}_index` both work"
-            ))),
+            other if Self::is_keyword(&other) => {
+                let word = self.keyword_word(&other);
+                Err(BioLangError::new(
+                    ErrorKind::ExpectedToken,
+                    format!("'{word}' is a reserved word, so it cannot be used as a name"),
+                    Some(self.current_span()),
+                )
+                .with_suggestion(format!(
+                    "rename it — `{word}_` or a more specific word such as `{word}_index` both work"
+                )))
+            }
             other => Err(BioLangError::new(
                 ErrorKind::ExpectedToken,
                 format!("expected identifier, found '{other}'"),
                 Some(self.current_span()),
             )),
+        }
+    }
+
+    /// The word a keyword token was written as. `and` and `or` share their
+    /// tokens with `&&` and `||`, which display as the symbols, so a name
+    /// position (where only the word can sensibly appear) reported `let and =
+    /// 1` as "'&&' is a reserved word".
+    fn keyword_word(&self, kind: &TokenKind) -> String {
+        let span = self.current_span();
+        match kind {
+            // Three characters is the word; two is `&&`.
+            TokenKind::And if span.end.saturating_sub(span.start) == 2 => "&&".to_string(),
+            TokenKind::And => "and".to_string(),
+            // `or` and `||` are both two characters long, and `||` where a
+            // name belongs is not something anyone writes.
+            TokenKind::Or => "or".to_string(),
+            other => other.to_string(),
         }
     }
 

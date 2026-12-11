@@ -70,6 +70,8 @@ to_wire <- function(x) {
   if (inherits(x, "bl_set")) return(list("$set" = to_wire_items(unclass(x))))
   if (inherits(x, "bl_tuple")) return(list("$tuple" = to_wire_items(unclass(x))))
   if (is.list(x)) return(lapply(x, to_wire))
+  # A BioLang list of one comes back as I(x).
+  if (inherits(x, "AsIs")) return(to_wire_items(unclass(x)))
   if (is.atomic(x) && length(x) == 1) return(wire_scalar(x))
   to_wire_items(x)
 }
@@ -136,7 +138,7 @@ for (case in document$cases) {
   session <- bl_session()
   for (index in seq_along(case$steps)) {
     step <- case$steps[[index]]
-    if (isTRUE(step$wire_only)) next
+    if (isTRUE(step$wire_only) || isTRUE(step$handles)) next
     steps <- steps + 1
     expect <- step$expect
     got <- run_step(session, step)

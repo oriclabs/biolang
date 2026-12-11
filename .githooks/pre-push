@@ -14,7 +14,9 @@ set -e
 # The help index is built from `bl metadata`, the builtin appendix, examples/
 # and the packs. A push touching none of those cannot have invalidated it, and
 # regenerating costs a metadata call plus a walk of every example in the tree.
-# The version comparison is two file reads, so it runs either way.
+# The version comparison is two file reads, and the SDKs' builtin methods are
+# regenerated from the committed metadata without the CLI, so both run either
+# way.
 #
 # Scoped the same way the WASM check below already is. Without it, a push that
 # changes neither the runtime nor the desktop app still blocks whenever the

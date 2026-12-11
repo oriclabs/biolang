@@ -171,6 +171,9 @@ func TestConformance(t *testing.T) {
 				value, callErr = s.Call(step["call"].(string), args...)
 			case step["set"] != nil:
 				callErr = s.Set(step["set"].(string), wire("value"))
+			case step["release"] != nil:
+				handle, _ := wire("release").(int64)
+				callErr = s.Release(Opaque{Handle: handle})
 			default:
 				value, callErr = s.Get(step["get"].(string))
 			}
@@ -201,6 +204,37 @@ func TestConformance(t *testing.T) {
 			if len(wrong) > 0 {
 				shown, _ := encodeWire(value)
 				t.Errorf("%s, step %d: %v wrong (value=%s, output=%q, error=%v)", c.Name, index, wrong, shown, printed.String(), callErr)
+			}
+			// A builtin's call step again, through its generated method
+			// (methods_gen_test.go).
+			if name, isCall := step["call"].(string); isCall {
+				args, _ := wire("args").([]any)
+				method, has := methodCases[name]
+				if has && len(args) >= method.minimum && (method.maximum < 0 || len(args) <= method.maximum) {
+					steps++
+					got, err := method.call(s, args)
+					var methodErr *Error
+					errors.As(err, &methodErr)
+					var viaMethod []string
+					if (err == nil) != expect["ok"].(bool) {
+						viaMethod = append(viaMethod, "ok")
+					}
+					if want, has := expect["value"]; has {
+						encoded, err := encodeWire(got)
+						if err != nil || !same(decoded([]byte(encoded)), want) {
+							viaMethod = append(viaMethod, "value")
+						}
+					}
+					if want, has := expect["error_kind"]; has && (methodErr == nil || methodErr.Kind != want.(string)) {
+						viaMethod = append(viaMethod, "error_kind")
+					}
+					if want, has := expect["error_contains"]; has && (methodErr == nil || !strings.Contains(methodErr.Message, want.(string))) {
+						viaMethod = append(viaMethod, "error_contains")
+					}
+					if len(viaMethod) > 0 {
+						t.Errorf("%s, step %d, through the method: %v wrong (value=%#v, error=%v)", c.Name, index, viaMethod, got, err)
+					}
+				}
 			}
 		}
 		s.Close()
@@ -266,7 +300,14 @@ func TestOpaqueAndRefusals(t *testing.T) {
 	if o, ok := r.(Opaque); err != nil || !ok || o.Type != "Range" {
 		t.Fatalf("range came back as %#v, %v", r, err)
 	}
-	cases := []any{r, DNA("ACGZ"), map[int]string{1: "a"}, struct{}{}, uint64(math.MaxUint64), make(chan int)}
+	// Passed back to its session, it is the value itself.
+	if err := s.Set("y", r); err != nil {
+		t.Fatalf("sending the range back: %v", err)
+	}
+	if shown, err := s.Eval("str(y)"); err != nil || shown != r.(Opaque).Text {
+		t.Errorf("the range came back as %v, %v", shown, err)
+	}
+	cases := []any{Opaque{Type: "Range"}, DNA("ACGZ"), map[int]string{1: "a"}, struct{}{}, uint64(math.MaxUint64), make(chan int)}
 	for _, value := range cases {
 		if err := s.Set("y", value); kindOf(err) != "ArgumentError" {
 			t.Errorf("%#v: %v", value, err)
@@ -279,6 +320,20 @@ func TestOpaqueAndRefusals(t *testing.T) {
 	}
 	if _, err := s.Eval("1\x002"); kindOf(err) != "ArgumentError" {
 		t.Errorf("a NUL in source: %v", err)
+	}
+	// encoding/json would send each bad byte as U+FFFD: a different string.
+	bad := "ab\xffc"
+	for _, value := range []any{bad, []any{"ok", bad}, map[string]any{bad: 1}, DNA(bad),
+		Table{Columns: []string{bad}}, Matrix{NRow: 1, NCol: 1, Data: []float64{1}, RowNames: []string{bad}}} {
+		if err := s.Set("y", value); kindOf(err) != "ArgumentError" || !strings.Contains(err.Error(), "UTF-8") {
+			t.Errorf("invalid UTF-8 in %#v: %v", value, err)
+		}
+	}
+	if _, err := s.Eval("\"" + bad + "\""); kindOf(err) != "ArgumentError" {
+		t.Errorf("invalid UTF-8 in source: %v", err)
+	}
+	if _, err := s.Call("len", "héllo 🧬"); err != nil {
+		t.Errorf("valid UTF-8 refused: %v", err)
 	}
 	if _, err := s.Eval("undefined_thing"); kindOf(err) != "NameError" {
 		t.Errorf("undefined name: %v", err)
@@ -300,6 +355,107 @@ func TestOutput(t *testing.T) {
 
 // An error from Eval has a message that already names its kind; Error()
 // must not name it twice.
+// The generated methods (builtins_gen.go) give what Call gives.
+func TestBuiltinMethods(t *testing.T) {
+	s, printed := openSession(t)
+	counts := Table{Columns: []string{"gene", "count"}, Rows: [][]any{{"TP53", 120}, {"MYC", 45}}}
+	ambiguous := map[string]any{"ambiguous": "count"}
+	call := func(name string, args ...any) any {
+		v, err := s.Call(name, args...)
+		if err != nil {
+			t.Fatalf("Call(%q): %v", name, err)
+		}
+		return v
+	}
+	check := func(what string, got any, err error, want any) {
+		t.Helper()
+		if err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: %#v, %v; Call gives %#v", what, got, err, want)
+		}
+	}
+	// The typed methods give a float64, an int64 or a Table; Call gives any.
+	untyped := func(value any, err error) (any, error) { return value, err }
+	got, err := untyped(s.GcContent(DNA("ATGCGC")))
+	check("GcContent", got, err, call("gc_content", DNA("ATGCGC")))
+	got, err = untyped(s.GcContent(DNA("GCNN")))
+	check("GcContent, no options", got, err, 1.0)
+	got, err = untyped(s.GcContent(DNA("GCNN"), ambiguous))
+	check("GcContent, options", got, err, 0.5)
+	got, err = untyped(s.Mean([]int{1, 2, 3, 4}))
+	check("Mean", got, err, call("mean", []int{1, 2, 3, 4}))
+	got, err = untyped(s.Nrow(counts))
+	check("Nrow", got, err, int64(2))
+	got, err = untyped(s.Select(counts, "gene"))
+	check("Select, variadic", got, err, call("select", counts, "gene"))
+	got, err = untyped(s.Max(3, 7, 5))
+	check("Max, variadic", got, err, call("max", 3, 7, 5))
+	got, err = untyped(s.Head([]int{1, 2, 3, 4, 5, 6}))
+	check("Head, optional left out", got, err, call("head", []int{1, 2, 3, 4, 5, 6}))
+	got, err = untyped(s.Head([]int{1, 2, 3}, 2))
+	check("Head, optional given", got, err, []any{int64(1), int64(2)})
+	got, err = untyped(s.SetBuiltin([]string{"a", "b", "a"}))
+	check("SetBuiltin, renamed", got, err, call("set", []string{"a", "b", "a"}))
+
+	printed.Reset()
+	if _, err := s.Println("hello", 1); err != nil || printed.String() != "hello 1\n" {
+		t.Errorf("Println printed %q, %v", printed.String(), err)
+	}
+	_, err = s.Mean("not a list")
+	_, callErr := s.Call("mean", "not a list")
+	if kindOf(err) == "" || kindOf(err) != kindOf(callErr) || err.Error() != callErr.Error() {
+		t.Errorf("Mean of a string: %v; Call gives %v", err, callErr)
+	}
+}
+
+// A method whose builtin has one return type returns it as that Go type.
+func TestTypedReturns(t *testing.T) {
+	s, _ := openSession(t)
+	must := func(what string, err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatalf("%s: %v", what, err)
+		}
+	}
+	var gc float64
+	gc, err := s.GcContent(DNA("GGCA"))
+	must("GcContent", err)
+	var n int64
+	n, err = s.Len(DNA("ACGT"))
+	must("Len", err)
+	var upper string
+	upper, err = s.Upper("tp53")
+	must("Upper", err)
+	var rna RNA
+	rna, err = s.Transcribe(DNA("ATGGCC"))
+	must("Transcribe", err)
+	var protein Protein
+	protein, err = s.Translate(rna)
+	must("Translate", err)
+	var table Table
+	table, err = s.ToTable([]map[string]any{{"gene": "TP53", "count": 3}, {"gene": "MYC", "count": 5}})
+	must("ToTable", err)
+	// sum is Int|Float in the metadata, so it returns the value as it came.
+	var sum any
+	sum, err = s.Sum([]int{1, 2, 3})
+	must("Sum", err)
+	if gc != 0.75 || n != 4 || upper != "TP53" || rna != "AUGGCC" || protein != "MA" || sum != int64(6) {
+		t.Errorf("got %v %v %q %q %q %v", gc, n, upper, rna, protein, sum)
+	}
+	if genes, _ := table.Column("gene"); len(table.Rows) != 2 || !reflect.DeepEqual(genes, []any{"TP53", "MYC"}) {
+		t.Errorf("ToTable gave %#v", table)
+	}
+	// The max of an empty column is nil, which is not the Float col_max promises.
+	empty := Table{Columns: []string{"a"}, Rows: [][]any{}}
+	got, err := s.ColMax(empty, "a")
+	if kindOf(err) != "ReturnTypeError" || err.Error() != "ReturnTypeError: col_max returned Nil, not Float" || got != 0 {
+		t.Errorf("ColMax of an empty column: %v, %v", got, err)
+	}
+	// An error from the call itself comes through as it is.
+	if _, err := s.Len(42); kindOf(err) != "TypeError" {
+		t.Errorf("Len(42): %v", err)
+	}
+}
+
 func TestErrorTextNamesTheKindOnce(t *testing.T) {
 	s, _ := openSession(t)
 	for _, run := range []func() error{
@@ -322,6 +478,54 @@ func TestClosedSession(t *testing.T) {
 	s.Close()
 	if _, err := s.Eval("1"); kindOf(err) != "SessionError" {
 		t.Fatal(err)
+	}
+}
+
+// A session dropped without Close is closed when the collector frees it;
+// Close stops that, and closing by both routes closes the engine session once.
+func TestUnclosedSessionsAreClosedByTheCollector(t *testing.T) {
+	lib := openLibrary(t)
+	ids := make([]uint64, 20)
+	for i := range ids {
+		s, err := lib.Session()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.Eval(`let x = str_repeat("A", 100000)`); err != nil {
+			t.Fatal(err)
+		}
+		ids[i] = s.id
+	}
+	kept, err := lib.Session()
+	if err != nil {
+		t.Fatal(err)
+	}
+	closed := 0
+	for try := 0; try < 50 && closed < len(ids); try++ {
+		runtime.GC()
+		time.Sleep(20 * time.Millisecond)
+		closed = 0
+		for _, id := range ids {
+			// Interrupting a session the engine no longer has fails.
+			if !lib.n.interrupt(id) {
+				closed++
+			}
+		}
+	}
+	if closed != len(ids) {
+		t.Fatalf("%d of %d dropped sessions were closed", closed, len(ids))
+	}
+	if v, err := kept.Eval("1 + 1"); err != nil || v != int64(2) {
+		t.Fatalf("a session still in use: %v, %v", v, err)
+	}
+	id := kept.id
+	kept.Close()
+	kept.Close()
+	kept = nil
+	runtime.GC()
+	runtime.GC()
+	if lib.n.interrupt(id) {
+		t.Fatal("a closed session is still open")
 	}
 }
 

@@ -4,7 +4,7 @@
   "description": "BioLang's sequence, statistics and alignment core for Node and the browser, compiled to WebAssembly. No toolchain required.",
   "type": "module",
   "license": "MIT",
-  "author": "Raj Bandi",
+  "author": "Raj Bandi <oriclabsau@gmail.com>",
   "homepage": "https://biolang.dev",
   "repository": {
     "type": "git",
@@ -59,6 +59,10 @@
       "types": "./values.d.ts",
       "default": "./values.js"
     },
+    "./mcp": {
+      "types": "./mcp.d.ts",
+      "default": "./mcp.js"
+    },
     "./catalog": "./wasm-builtins.json",
     "./package.json": "./package.json"
   },
@@ -80,6 +84,8 @@
     "somer.d.ts",
     "values.js",
     "values.d.ts",
+    "mcp.js",
+    "mcp.d.ts",
     "generated-builtins.js",
     "generated-builtins.d.ts",
     "generated-session-builtins.d.ts",
@@ -109,9 +115,13 @@
     "prepack": "npm run build && npm test && npm run test:types && npm run check:coverage && npm run check:corpus && npm run check:package"
   },
   "peerDependencies": {
+    "@modelcontextprotocol/sdk": ">=1.0.0 <2",
     "@somer/client": ">=0.1.3 <1"
   },
   "peerDependenciesMeta": {
+    "@modelcontextprotocol/sdk": {
+      "optional": true
+    },
     "@somer/client": {
       "optional": true
     }

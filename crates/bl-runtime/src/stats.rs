@@ -13,8 +13,9 @@ pub fn stats_builtin_list() -> Vec<(&'static str, Arity)> {
         ("stdev", Arity::Exact(1)),
         ("variance", Arity::Exact(1)),
         ("sum", Arity::Exact(1)),
-        ("quantile", Arity::Exact(2)),
+        ("quantile", Arity::Range(2, 3)),
         ("cor", Arity::Exact(2)),
+        ("cor_test", Arity::Range(2, 3)),
         ("unique", Arity::Exact(1)),
         // sample and cumsum are registered via table_ops with flexible arity
         // to support both List and Table dispatch (see call_builtin)
@@ -224,6 +225,7 @@ pub fn is_stats_builtin(name: &str) -> bool {
             | "sum"
             | "quantile"
             | "cor"
+            | "cor_test"
             | "unique"
             | "sample"
             | "cumsum"
@@ -420,6 +422,7 @@ pub fn call_stats_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         "sum" => builtin_sum(args),
         "quantile" => builtin_quantile(args),
         "cor" => builtin_cor(args),
+        "cor_test" => builtin_cor_test(args),
         "unique" => builtin_unique(args),
         "sample" => builtin_sample(args),
         "cumsum" => builtin_cumsum(args),
@@ -818,23 +821,255 @@ fn builtin_sum(args: Vec<Value>) -> Result<Value> {
     }
 }
 
+/// `quantile(xs, p)` or `quantile(xs, [p1, p2, ...])`, with `{type: 1..9}`
+/// choosing one of Hyndman and Fan's nine definitions as R's `quantile`
+/// does. Type 7, linear interpolation between order statistics, is the
+/// default, as in R and numpy.
 fn builtin_quantile(args: Vec<Value>) -> Result<Value> {
     let mut nums = require_num_list(&args[0], "quantile")?;
-    let q = require_num(&args[1], "quantile")?;
-    if !(0.0..=1.0).contains(&q) {
+    if nums.is_empty() {
         return Err(BioLangError::runtime(
             ErrorKind::TypeError,
-            "quantile() q must be between 0 and 1",
+            "quantile() requires at least one value",
+            None,
+        ));
+    }
+    let kind = match args.get(2) {
+        None | Some(Value::Nil) => 7,
+        Some(Value::Record(options)) => match options.get("type") {
+            None => 7,
+            Some(Value::Int(t)) if (1..=9).contains(t) => *t as u8,
+            Some(other) => {
+                return Err(BioLangError::runtime(
+                    ErrorKind::TypeError,
+                    format!("quantile() type must be an Int from 1 to 9 (as in R), got {other}"),
+                    None,
+                ))
+            }
+        },
+        Some(other) => {
+            return Err(BioLangError::type_error(
+                format!(
+                    "quantile() options must be a Record such as {{type: 7}}, got {}",
+                    other.type_of()
+                ),
+                None,
+            ))
+        }
+    };
+    let probabilities = match &args[1] {
+        Value::List(items) => items
+            .iter()
+            .map(|p| require_num(p, "quantile"))
+            .collect::<Result<Vec<_>>>()?,
+        single => vec![require_num(single, "quantile")?],
+    };
+    if let Some(bad) = probabilities.iter().find(|p| !(0.0..=1.0).contains(*p)) {
+        return Err(BioLangError::runtime(
+            ErrorKind::TypeError,
+            format!("quantile() probabilities must be between 0 and 1, got {bad}"),
             None,
         ));
     }
     nums.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-    let pos = q * (nums.len() - 1) as f64;
-    let lower = pos.floor() as usize;
-    let upper = pos.ceil() as usize;
-    let frac = pos - lower as f64;
-    let result = nums[lower] * (1.0 - frac) + nums[upper] * frac;
-    Ok(Value::Float(result))
+    let values: Vec<Value> = probabilities
+        .iter()
+        .map(|&p| Value::Float(hyndman_fan_quantile(&nums, p, kind)))
+        .collect();
+    Ok(match &args[1] {
+        Value::List(_) => Value::List(values.into()),
+        _ => values.into_iter().next().unwrap_or(Value::Nil),
+    })
+}
+
+/// Quantile `p` of sorted data by Hyndman and Fan's definition `kind`
+/// (1-9), following R's `quantile.default` step for step, its small fuzz
+/// for positions that land a rounding error away from a whole number
+/// included.
+fn hyndman_fan_quantile(sorted: &[f64], p: f64, kind: u8) -> f64 {
+    let n = sorted.len() as f64;
+    // The order statistic at 1-based position k, held at the ends.
+    let at = |k: f64| sorted[(k.max(1.0).min(n) as usize) - 1];
+    let fuzz = 4.0 * f64::EPSILON;
+    let (j, h) = if kind <= 3 {
+        let nppm = if kind == 3 { n * p - 0.5 } else { n * p };
+        let j = (nppm + fuzz).floor();
+        let h = match kind {
+            1 => f64::from(u8::from(nppm > j)),
+            2 => (f64::from(u8::from(nppm > j)) + 1.0) / 2.0,
+            _ => f64::from(u8::from(nppm != j || j.rem_euclid(2.0) == 1.0)),
+        };
+        (j, h)
+    } else {
+        let (a, b) = match kind {
+            4 => (0.0, 1.0),
+            5 => (0.5, 0.5),
+            6 => (0.0, 0.0),
+            7 => (1.0, 1.0),
+            8 => (1.0 / 3.0, 1.0 / 3.0),
+            _ => (3.0 / 8.0, 3.0 / 8.0),
+        };
+        let nppm = a + p * (n + 1.0 - a - b);
+        let j = (nppm + fuzz).floor();
+        let mut h = nppm - j;
+        if h.abs() < fuzz {
+            h = 0.0;
+        }
+        (j, h)
+    };
+    let (low, high) = (at(j), at(j + 1.0));
+    if h == 0.0 {
+        low
+    } else if h == 1.0 {
+        high
+    } else if low == high {
+        low
+    } else {
+        (1.0 - h) * low + h * high
+    }
+}
+
+/// `cor_test(x, y, {method, alternative, conf_level, exact})`: a correlation
+/// with its test, as R's `cor.test`. Pearson's (the default) gives the t
+/// statistic on n - 2 degrees of freedom and a Fisher-z confidence interval;
+/// `method: "spearman"` and `"kendall"` give the same record as `spearman()`
+/// and `kendall()`, which test two-sided only.
+fn builtin_cor_test(args: Vec<Value>) -> Result<Value> {
+    let options = inference_options(
+        &args,
+        2,
+        "cor_test",
+        &["method", "alternative", "conf_level", "exact"],
+    )?;
+    let text = |key: &str, default: &str| -> Result<String> {
+        match options.and_then(|o| o.get(key)) {
+            None => Ok(default.to_string()),
+            Some(Value::Str(s)) => Ok(s.clone()),
+            Some(other) => Err(BioLangError::type_error(
+                format!("cor_test() {key} must be a Str, got {}", other.type_of()),
+                None,
+            )),
+        }
+    };
+    let method = text("method", "pearson")?;
+    crate::options::one_of(
+        "cor_test",
+        "method",
+        &method,
+        &["pearson", "spearman", "kendall"],
+    )?;
+    let alternative = text("alternative", "two.sided")?;
+    let alternative = match alternative.as_str() {
+        "two_sided" | "two-sided" => "two.sided".to_string(),
+        _ => alternative,
+    };
+    crate::options::one_of(
+        "cor_test",
+        "alternative",
+        &alternative,
+        &["two.sided", "less", "greater"],
+    )?;
+    if method != "pearson" {
+        if alternative != "two.sided" {
+            return Err(BioLangError::runtime(
+                ErrorKind::TypeError,
+                format!("cor_test(): method \"{method}\" tests two-sided only"),
+                None,
+            ));
+        }
+        let mut forwarded = vec![args[0].clone(), args[1].clone()];
+        if let Some(exact) = options.and_then(|o| o.get("exact")) {
+            let mut o = RecordMap::new();
+            o.insert("exact".into(), exact.clone());
+            forwarded.push(Value::Record(o.into()));
+        }
+        let result = if method == "spearman" {
+            builtin_spearman(forwarded)?
+        } else {
+            builtin_kendall(forwarded)?
+        };
+        let Value::Record(fields) = result else {
+            return Ok(result);
+        };
+        let mut fields = (*fields).clone();
+        fields.insert(
+            "estimate".into(),
+            fields.get("coefficient").cloned().unwrap_or(Value::Nil),
+        );
+        fields.insert("method".into(), Value::Str(method));
+        fields.insert("alternative".into(), Value::Str(alternative));
+        return Ok(Value::Record(fields.into()));
+    }
+
+    let x = require_num_list(&args[0], "cor_test")?;
+    let y = require_num_list(&args[1], "cor_test")?;
+    if x.len() != y.len() {
+        return Err(BioLangError::runtime(
+            ErrorKind::TypeError,
+            "cor_test() requires Lists of equal length",
+            None,
+        ));
+    }
+    if x.len() < 3 {
+        return Err(BioLangError::runtime(
+            ErrorKind::TypeError,
+            "cor_test() needs at least 3 pairs of values",
+            None,
+        ));
+    }
+    let conf_level = match options.and_then(|o| o.get("conf_level")) {
+        None => 0.95,
+        Some(v) => match v.as_float() {
+            Some(c) if c > 0.0 && c < 1.0 => c,
+            _ => {
+                return Err(BioLangError::runtime(
+                    ErrorKind::TypeError,
+                    format!("cor_test() conf_level must be a number between 0 and 1, got {v}"),
+                    None,
+                ))
+            }
+        },
+    };
+    let n = x.len() as f64;
+    let r = bl_core::bio_core::stats_ops::pearson_correlation(&x, &y);
+    let df = n - 2.0;
+    let t = r * (df / (1.0 - r * r)).sqrt();
+    let upper = bl_core::bio_core::stats_ops::students_t_sf(t, df);
+    let p_value = match alternative.as_str() {
+        "greater" => upper,
+        "less" => 1.0 - upper,
+        _ => (2.0 * upper.min(1.0 - upper)).min(1.0),
+    };
+    // Fisher's z, as R gives it; it needs four pairs.
+    let conf_int = if x.len() > 3 {
+        let z = r.atanh();
+        let sigma = 1.0 / (n - 3.0).sqrt();
+        let q = |p: f64| bl_core::bio_core::stats_ops::normal_quantile(p);
+        let (lo, hi) = match alternative.as_str() {
+            "less" => (f64::NEG_INFINITY, z + sigma * q(conf_level)),
+            "greater" => (z - sigma * q(conf_level), f64::INFINITY),
+            _ => {
+                let half = sigma * q((1.0 + conf_level) / 2.0);
+                (z - half, z + half)
+            }
+        };
+        Value::List(vec![Value::Float(lo.tanh()), Value::Float(hi.tanh())].into())
+    } else {
+        Value::Nil
+    };
+    Ok(make_record(vec![
+        ("method", Value::Str("pearson".into())),
+        ("estimate", Value::Float(r)),
+        ("coefficient", Value::Float(r)),
+        ("statistic", Value::Float(t)),
+        ("df", Value::Float(df)),
+        ("p_value", Value::Float(p_value)),
+        ("pvalue", Value::Float(p_value)),
+        ("alternative", Value::Str(alternative)),
+        ("conf_level", Value::Float(conf_level)),
+        ("conf_int", conf_int),
+        ("n", Value::Int(x.len() as i64)),
+    ]))
 }
 
 fn builtin_cor(args: Vec<Value>) -> Result<Value> {
@@ -918,7 +1153,22 @@ fn builtin_sample(args: Vec<Value>) -> Result<Value> {
             ))
         }
     };
-    let n = require_int(&args[1], "sample")? as usize;
+    // Without a count, sample() draws five like sample(table), or the whole
+    // list in a random order when it is shorter.
+    let n = match args.get(1) {
+        None | Some(Value::Nil) => 5.min(items.len()),
+        Some(value) => {
+            let n = require_int(value, "sample")?;
+            if n < 0 {
+                return Err(BioLangError::runtime(
+                    ErrorKind::TypeError,
+                    format!("sample() n must not be negative, got {n}"),
+                    None,
+                ));
+            }
+            n as usize
+        }
+    };
     if n > items.len() {
         return Err(BioLangError::runtime(
             ErrorKind::TypeError,
@@ -927,15 +1177,24 @@ fn builtin_sample(args: Vec<Value>) -> Result<Value> {
         ));
     }
 
-    let mut indices: Vec<usize> = (0..items.len()).collect();
-    // Fisher-Yates partial shuffle
+    let result: Vec<Value> = sample_indices(items.len(), n)
+        .into_iter()
+        .map(|i| items[i].clone())
+        .collect();
+    Ok(Value::List((result).into()))
+}
+
+/// `n` distinct indices below `len` in a random order (a partial
+/// Fisher-Yates shuffle), from the generator `set_seed` controls.
+pub(crate) fn sample_indices(len: usize, n: usize) -> Vec<usize> {
+    let n = n.min(len);
+    let mut indices: Vec<usize> = (0..len).collect();
     for i in 0..n {
-        let j = i + (xorshift_next_u64() as usize) % (items.len() - i);
+        let j = i + (xorshift_next_u64() as usize) % (len - i);
         indices.swap(i, j);
     }
-
-    let result: Vec<Value> = indices[..n].iter().map(|&i| items[i].clone()).collect();
-    Ok(Value::List((result).into()))
+    indices.truncate(n);
+    indices
 }
 
 fn builtin_cumsum(args: Vec<Value>) -> Result<Value> {
@@ -1167,12 +1426,57 @@ fn builtin_idiv(args: Vec<Value>) -> Result<Value> {
     })
 }
 
+/// `round(x, places)`: x rounded to `places` decimals, deciding on the exact
+/// binary value of x. A literal 2.675 is stored as 2.67499999999999982..., so
+/// it rounds to 2.67, as in Python and R; scaling first made the product
+/// exactly 267.5 and gave 2.68. A value that is exactly halfway (0.125, 2.5)
+/// rounds away from zero, so round(0.125, 2) is 0.13 and round(2.5) is 3;
+/// Python and R round those ties to even (0.12 and 2).
+pub(crate) fn round_places(x: f64, places: i64) -> f64 {
+    // 10^places is exact up to 10^22; past that (or below 0) scaling is as
+    // good as it gets.
+    if !(0..=22).contains(&places) || !x.is_finite() {
+        let factor = 10f64.powi(places as i32);
+        return (x * factor).round() / factor;
+    }
+    let factor = 10f64.powi(places as i32);
+    let scaled = x * factor;
+    if !scaled.is_finite() {
+        return x;
+    }
+    let mut rounded = scaled.round();
+    if (scaled - scaled.trunc()).abs() == 0.5 {
+        // Halfway only after the product was rounded: the rounding error of
+        // the product (exact, by Dekker's two-product) says on which side of
+        // the tie x really is.
+        let error = product_error(x, factor, scaled);
+        if error > 0.0 {
+            rounded = scaled.ceil();
+        } else if error < 0.0 {
+            rounded = scaled.floor();
+        }
+    }
+    rounded / factor
+}
+
+/// The exact `a * b - product` for `product = a * b` rounded (Dekker's
+/// two-product, without relying on a hardware FMA).
+fn product_error(a: f64, b: f64, product: f64) -> f64 {
+    fn split(v: f64) -> (f64, f64) {
+        let t = 134_217_729.0 * v; // 2^27 + 1
+        let high = t - (t - v);
+        (high, v - high)
+    }
+    let (a_high, a_low) = split(a);
+    let (b_high, b_low) = split(b);
+    ((a_high * b_high - product) + a_high * b_low + a_low * b_high) + a_low * b_low
+}
+
 fn builtin_round(args: Vec<Value>) -> Result<Value> {
     let n = require_num(&args[0], "round")?;
     if args.len() > 1 {
         let places = require_int(&args[1], "round")?;
-        let factor = 10f64.powi(places as i32);
-        Ok(Value::Float((n * factor).round() / factor))
+        Ok(Value::Float(round_places(n, places)))
     } else {
         Ok(Value::Int(n.round() as i64))
     }
@@ -1355,8 +1659,9 @@ fn builtin_index_of(args: Vec<Value>) -> Result<Value> {
     }
     let s = require_str(&args[0], "index_of")?;
     let sub = require_str(&args[1], "index_of")?;
+    // A character position, as str_len and char_at count, not a byte offset.
     match s.find(sub) {
-        Some(pos) => Ok(Value::Int(pos as i64)),
+        Some(pos) => Ok(Value::Int(s[..pos].chars().count() as i64)),
         None => Ok(Value::Int(-1)),
     }
 }
@@ -1369,26 +1674,30 @@ fn builtin_str_repeat(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_pad_left(args: Vec<Value>) -> Result<Value> {
     let s = require_str(&args[0], "pad_left")?;
-    let width = require_int(&args[1], "pad_left")? as usize;
+    let width = require_int(&args[1], "pad_left")?.max(0) as usize;
     let pad = require_str(&args[2], "pad_left")?;
     let pad_char = pad.chars().next().unwrap_or(' ');
-    if s.len() >= width {
+    // Widths count characters, so "é" is one wide.
+    let length = s.chars().count();
+    if length >= width {
         Ok(Value::Str(s.to_string()))
     } else {
-        let padding: String = std::iter::repeat_n(pad_char, width - s.len()).collect();
+        let padding: String = std::iter::repeat_n(pad_char, width - length).collect();
         Ok(Value::Str(format!("{padding}{s}")))
     }
 }
 
 fn builtin_pad_right(args: Vec<Value>) -> Result<Value> {
     let s = require_str(&args[0], "pad_right")?;
-    let width = require_int(&args[1], "pad_right")? as usize;
+    let width = require_int(&args[1], "pad_right")?.max(0) as usize;
     let pad = require_str(&args[2], "pad_right")?;
     let pad_char = pad.chars().next().unwrap_or(' ');
-    if s.len() >= width {
+    // Widths count characters, so "é" is one wide.
+    let length = s.chars().count();
+    if length >= width {
         Ok(Value::Str(s.to_string()))
     } else {
-        let padding: String = std::iter::repeat_n(pad_char, width - s.len()).collect();
+        let padding: String = std::iter::repeat_n(pad_char, width - length).collect();
         Ok(Value::Str(format!("{s}{padding}")))
     }
 }
@@ -2139,6 +2448,9 @@ fn builtin_pairwise_ttest(args: Vec<Value>) -> Result<Value> {
 /// A contingency table from a Table value or a list of rows of numbers.
 fn contingency_rows(value: &Value, who: &str) -> Result<Vec<Vec<f64>>> {
     let rows: Vec<Vec<f64>> = match value {
+        Value::Matrix(m) => (0..m.nrow)
+            .map(|i| (0..m.ncol).map(|j| m.get(i, j)).collect())
+            .collect(),
         Value::Table(table) => table
             .rows
             .iter()
@@ -2160,7 +2472,7 @@ fn contingency_rows(value: &Value, who: &str) -> Result<Vec<Vec<f64>>> {
         other => {
             return Err(BioLangError::type_error(
                 format!(
-                    "{who}() requires a Table or a List of rows, got {}",
+                    "{who}() requires a Table, a Matrix or a List of rows, got {}",
                     other.type_of()
                 ),
                 None,
@@ -3130,7 +3442,14 @@ fn builtin_kendall(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_kaplan_meier(args: Vec<Value>) -> Result<Value> {
     let times = require_num_list(&args[0], "kaplan_meier")?;
-    let events_val = match &args[1] {
+    let Some(events_arg) = args.get(1) else {
+        return Err(BioLangError::runtime(
+            ErrorKind::ArityError,
+            "kaplan_meier(times, events, options?) needs an events list (true or 1 for an event, false or 0 for censored); a Table goes in on its own",
+            None,
+        ));
+    };
+    let events_val = match events_arg {
         Value::List(items) => items
             .iter()
             .map(|v| match v {
@@ -3449,17 +3768,18 @@ fn builtin_error_rate(args: Vec<Value>) -> Result<Value> {
 fn builtin_trim_quality(args: Vec<Value>) -> Result<Value> {
     match &args[0] {
         Value::Quality(scores) => {
-            let threshold = require_int(&args[1], "trim_quality")? as u8;
-            let trim_pos = bl_core::bio_core::QualityOps::trim_quality(scores, threshold);
+            let threshold = require_num(&args[1], "trim_quality")?;
+            let trim_pos = bl_core::bio_core::QualityOps::trim_quality_window(scores, threshold, 5);
             Ok(Value::Quality(scores[..trim_pos].to_vec()))
         }
         // A FASTQ record's quality string (Phred+33), as mean_phred takes
         // it; the trimmed string comes back, so `len()` of it is how much of
         // the sequence to keep.
         Value::Str(s) => {
-            let threshold = require_int(&args[1], "trim_quality")? as u8;
+            let threshold = require_num(&args[1], "trim_quality")?;
             let scores = str_to_phred(s);
-            let trim_pos = bl_core::bio_core::QualityOps::trim_quality(&scores, threshold);
+            let trim_pos =
+                bl_core::bio_core::QualityOps::trim_quality_window(&scores, threshold, 5);
             Ok(Value::Str(s[..trim_pos].to_string()))
         }
         _ => Err(BioLangError::type_error(

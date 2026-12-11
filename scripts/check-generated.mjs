@@ -111,6 +111,35 @@ if (!versionOnly) {
   }
 }
 
+// 1c. The .NET, Go and Dart SDKs' builtin methods, built from the same
+// metadata, and their conformance tables from sdk/conformance/cases.json.
+// Regenerated from the committed metadata without the CLI, so this runs under
+// --version-only too: a push that edits only an SDK or the cases is caught.
+{
+  const methods = [
+    "sdk/dotnet/BioLang/Builtins.g.cs",
+    "sdk/dotnet/BioLang.Conformance/Methods.g.cs",
+    "sdk/go/builtins_gen.go",
+    "sdk/go/methods_gen_test.go",
+    "sdk/dart/lib/src/builtins.g.dart",
+    "sdk/dart/test/methods.g.dart",
+  ];
+  const dirtyBefore = await dirtyPaths(methods);
+  await run("node", ["scripts/generate-sdk-methods.mjs"], repositoryRoot);
+  const dirty = await dirtyPaths(methods);
+  if (dirty.length) {
+    failures.push({
+      what: "SDK builtin methods",
+      fix: dirtyBefore.length
+        ? "the methods are regenerated from your working tree, which has uncommitted changes; commit them with their sources"
+        : "node scripts/generate-sdk-methods.mjs",
+      files: dirty,
+      corrected: true,
+      fromWorkingTree: dirtyBefore.length > 0,
+    });
+  }
+}
+
 // 2. npm package and shared SDK versions.
 //
 // npm/package.json wraps the WASM module built from this workspace, so a
@@ -329,6 +358,6 @@ if (failures.length) {
 // was skipped would be the same kind of false pass this script exists to catch.
 console.log(
   versionOnly
-    ? "npm and SDK versions match the workspace, and every one-liner case has a matching recorded run. Help index not checked: this push touches none of its sources."
-    : "Generated files are current: workbench help index, Python stubs, npm version, SDK versions, one-liner results and guide block results.",
+    ? "SDK builtin methods are current, npm and SDK versions match the workspace, and every one-liner case has a matching recorded run. Help index and Python stubs not checked: this push touches none of their sources."
+    : "Generated files are current: workbench help index, Python stubs, SDK builtin methods, npm version, SDK versions, one-liner results and guide block results.",
 );

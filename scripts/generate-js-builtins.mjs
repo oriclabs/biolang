@@ -148,7 +148,7 @@ function sessionParameters(builtinName, arity, details) {
   const names = [];
   const count = kind === "AtLeast" ? minimum : maximum;
   for (let index = 0; index < count; index += 1) {
-    const raw = String(rawNames[index] ?? "").replace(/\?$/, "");
+    const raw = parameterName(String(rawNames[index] ?? ""));
     let name = validParameterName(raw) ? raw : fallbackParameterName(builtinName, index);
     while (names.includes(name)) name = `${name}${index + 1}`;
     names.push(name);
@@ -161,6 +161,14 @@ function sessionParameters(builtinName, arity, details) {
   return parameters.join(", ");
 }
 
+/** A signature parameter as a name: `{sep, header}?` is options, `n=5` is n, `a|b` is a_or_b. */
+function parameterName(text) {
+  const trimmed = text.trim();
+  if (trimmed.startsWith("{")) return "options";
+  const body = trimmed.replace(/\.\.\./g, "").split("=")[0].replace(/\?/g, "").trim();
+  return body.split("|").map((part) => part.trim()).filter(validParameterName).join("_or_");
+}
+
 function validParameterName(name) {
   return /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name) && !reserved.has(name);
 }
@@ -170,7 +178,39 @@ function fallbackParameterName(builtinName, index) {
   return `arg${index + 1}`;
 }
 
+/** A union such as `Str|Interval|Table` is every alternative's type, not the first one's. */
 function sessionReturnType(value) {
+  const alternatives = topLevelAlternatives(String(value ?? "").trim());
+  if (alternatives.length < 2) return singleReturnType(alternatives[0] ?? "");
+  const types = [];
+  for (const alternative of alternatives) {
+    for (const type of singleReturnType(alternative).split(" | ")) {
+      if (!types.includes(type)) types.push(type);
+    }
+  }
+  return types.includes("BioJsValue") ? "BioJsValue" : types.join(" | ");
+}
+
+/** The parts of a type between `|` characters that are not inside brackets. */
+function topLevelAlternatives(type) {
+  const parts = [];
+  let depth = 0;
+  let current = "";
+  for (const character of type) {
+    if ("([{<".includes(character)) depth += 1;
+    if (")]}>".includes(character)) depth = Math.max(0, depth - 1);
+    if (character === "|" && depth === 0) {
+      parts.push(current.trim());
+      current = "";
+      continue;
+    }
+    current += character;
+  }
+  if (current.trim()) parts.push(current.trim());
+  return parts;
+}
+
+function singleReturnType(value) {
   const type = String(value ?? "").trim();
   if (!type || type === "null" || /^Value\b/i.test(type)) return "BioJsValue";
   if (/^Nil\b/i.test(type)) return "null";

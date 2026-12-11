@@ -17,9 +17,14 @@ list_url = "https://rosalind.info/problems/list-view/?location=algorithmic-heigh
 requires = ">=0.4"
 
 license = "MIT"
-# Rosalind asks that solutions not be posted outside their site. The docs
-# pages and the published pack bundle both honour that; CI still builds and
-# runs every file, and `packs/` is unchanged.
+# Rosalind asks that solutions not be posted outside their site, so the
+# solutions are kept in a private repository (oriclabs/biolang-rosalind) and
+# are not in this one. This manifest stays here: the problem list, status,
+# notes and which answers are asserted. Each `file` below names where CI puts
+# the solution when it copies it in; the "Rosalind (private solutions)" job in
+# .github/workflows/ci.yml does that and runs every one on each commit.
+# publish_source = false keeps them out of the docs pages, the pack bundles
+# and the workbench help index in a checkout that has them copied in.
 publish_source = false
 statements_license = "Problem statements © rosalind.info — paraphrased, not reproduced. Titles, published sample datasets and expected answers are reproduced only as far as verification needs them. Every problem links to its rosalind.info page."
 

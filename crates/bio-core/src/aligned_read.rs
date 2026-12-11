@@ -22,7 +22,10 @@ pub struct AlignedRead {
 const FLAG_PAIRED: u16 = 0x1;
 const FLAG_PROPER_PAIR: u16 = 0x2;
 const FLAG_UNMAPPED: u16 = 0x4;
+const FLAG_MATE_UNMAPPED: u16 = 0x8;
 const FLAG_REVERSE: u16 = 0x10;
+const FLAG_MATE_REVERSE: u16 = 0x20;
+const FLAG_QC_FAIL: u16 = 0x200;
 const FLAG_READ1: u16 = 0x40;
 const FLAG_READ2: u16 = 0x80;
 const FLAG_SECONDARY: u16 = 0x100;
@@ -76,7 +79,38 @@ impl AlignedRead {
         !self.is_secondary() && !self.is_supplementary()
     }
 
+    /// The mate is unmapped (flag 0x8).
+    pub fn is_mate_unmapped(&self) -> bool {
+        self.flag & FLAG_MATE_UNMAPPED != 0
+    }
+
+    /// The mate aligns to the reverse strand (flag 0x20).
+    pub fn is_mate_reverse(&self) -> bool {
+        self.flag & FLAG_MATE_REVERSE != 0
+    }
+
+    /// The read failed platform or vendor quality checks (flag 0x200).
+    pub fn is_qc_fail(&self) -> bool {
+        self.flag & FLAG_QC_FAIL != 0
+    }
+
     // ── CIGAR operations ──
+
+    /// The CIGAR as (operation, length) pairs, `[('M', 50), ('S', 5)]`;
+    /// empty for `*`.
+    pub fn cigar_ops(&self) -> Vec<(char, i64)> {
+        let mut ops = Vec::new();
+        let mut num = 0i64;
+        for c in self.cigar.chars() {
+            if let Some(d) = c.to_digit(10) {
+                num = num * 10 + i64::from(d);
+            } else if c != '*' {
+                ops.push((c, num));
+                num = 0;
+            }
+        }
+        ops
+    }
 
     /// Aligned length on the reference (sum of M/D/N/=/X ops).
     pub fn aligned_length(&self) -> i64 {
@@ -88,12 +122,16 @@ impl AlignedRead {
         parse_cigar_query_len(&self.cigar)
     }
 
-    /// End position on the reference (pos + aligned_length).
+    /// The last reference base the alignment covers, 1-based like `pos`
+    /// (`pos + aligned_length - 1`). It is also the end of the 0-based
+    /// half-open interval, as pysam's `reference_end` and samtools give it.
     pub fn end_pos(&self) -> i64 {
-        self.pos + self.aligned_length()
+        self.pos + self.aligned_length() - 1
     }
 
-    /// Convert to a GenomicInterval spanning the aligned region.
+    /// The aligned region as a 0-based half-open interval, as BED and every
+    /// other BioLang interval: `[pos - 1, pos - 1 + aligned_length)`. SAM's
+    /// POS is 1-based, so POS 10 with CIGAR 5M is `9..14`.
     pub fn to_interval(&self) -> GenomicInterval {
         let strand = if self.is_reverse() {
             Strand::Minus
@@ -102,8 +140,8 @@ impl AlignedRead {
         };
         GenomicInterval {
             chrom: self.rname.clone(),
-            start: self.pos,
-            end: self.end_pos(),
+            start: (self.pos - 1).max(0),
+            end: (self.pos - 1).max(0) + self.aligned_length(),
             strand,
         }
     }

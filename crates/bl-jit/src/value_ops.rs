@@ -185,6 +185,18 @@ pub fn get_field_opt(object: &Value, field: &str) -> Value {
     }
 }
 
+/// `object[index]` directly on the left of `??`: a key a record or map does
+/// not have is nil. Anything else is indexed as get_index does it, so an
+/// index past the end of a list is still an error, as in the interpreter.
+pub fn get_index_opt(object: &Value, index: &Value, span: Option<Span>) -> Result<Value> {
+    match (object, index) {
+        (Value::Map(map), Value::Str(key)) | (Value::Record(map), Value::Str(key)) => {
+            Ok(map.get(key).cloned().unwrap_or(Value::Nil))
+        }
+        _ => get_index(object, index, span),
+    }
+}
+
 pub fn get_index(object: &Value, index: &Value, span: Option<Span>) -> Result<Value> {
     match (object, index) {
         (Value::List(list), Value::Int(i)) => {
@@ -201,12 +213,19 @@ pub fn get_index(object: &Value, index: &Value, span: Option<Span>) -> Result<Va
                 )
             })
         }
+        // A key the record does not have is an error, as in the
+        // interpreter; only the index on the left of `??` reads it as nil
+        // (get_index_opt).
         (Value::Map(map), Value::Str(key)) | (Value::Record(map), Value::Str(key)) => {
-            Ok(map.get(key).cloned().unwrap_or(Value::Nil))
+            map.get(key).cloned().ok_or_else(|| {
+                BioLangError::runtime(ErrorKind::NameError, format!("key '{key}' not found"), span)
+            })
         }
         (Value::Str(s), Value::Int(i)) => {
+            // Characters, not bytes, as the interpreter counts them.
+            let len = s.chars().count();
             let idx = if *i < 0 {
-                (s.len() as i64 + i) as usize
+                (len as i64 + i) as usize
             } else {
                 *i as usize
             };
@@ -216,7 +235,7 @@ pub fn get_index(object: &Value, index: &Value, span: Option<Span>) -> Result<Va
                 .ok_or_else(|| {
                     BioLangError::runtime(
                         ErrorKind::IndexOutOfBounds,
-                        format!("index {i} out of bounds for string of length {}", s.len()),
+                        format!("index {i} out of bounds for string of length {len}"),
                         span,
                     )
                 })

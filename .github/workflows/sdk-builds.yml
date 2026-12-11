@@ -2,10 +2,11 @@ name: SDK builds
 
 # Builds the files each SDK is installed from, and installs each one the way
 # a user would to check it. Run by hand (Actions > SDK builds > Run
-# workflow) the files are workflow artifacts only. On a v* tag the last job
-# also attaches them to that tag's GitHub release, where people download
-# them until the packages are on PyPI, CRAN, NuGet and pub.dev. Nothing is
-# uploaded to a registry.
+# workflow) the files are workflow artifacts only. On a v* tag they are
+# also attached to that tag's GitHub release (release.yml gives the Go
+# module its sdk/go/v* tag), the R source package replaces oriclabs/biolang-r (which
+# R-universe builds), and the Python and .NET packages go to PyPI and NuGet
+# once a maintainer approves the `pypi` and `nuget` environments.
 
 on:
   workflow_dispatch:
@@ -122,12 +123,14 @@ jobs:
                 "CXX_${env_target}=$bin/${clang}24-clang++" \
                 "AR_${env_target}=$bin/llvm-ar" \
                 "CXXSTDLIB_${env_target}=c++_static" \
-                "CARGO_TARGET_${upper}_RUSTFLAGS=-Clink-arg=-lc++abi" \
+                "CARGO_TARGET_${upper}_RUSTFLAGS=-Clink-arg=-lc++abi -Clink-arg=-Wl,-soname,libbiolang.so" \
               cargo build --release -p bl-ffi --target "$target"
             mkdir -p "$d/jniLibs/$abi"
             "$bin/llvm-strip" -o "$d/jniLibs/$abi/libbiolang.so" "target/$target/release/libbiolang.so"
             # Only Android's own libraries may be needed, and no C++ symbol may be missing.
-            "$bin/llvm-readelf" -d "$d/jniLibs/$abi/libbiolang.so" | grep NEEDED
+            "$bin/llvm-readelf" -d "$d/jniLibs/$abi/libbiolang.so" | grep -E 'NEEDED|SONAME'
+            # Named, so an app linking it (React Native's module) needs "libbiolang.so".
+            "$bin/llvm-readelf" -d "$d/jniLibs/$abi/libbiolang.so" | grep -q 'SONAME.*\[libbiolang.so\]'
             ! "$bin/llvm-nm" -D --undefined-only "$d/jniLibs/$abi/libbiolang.so" | grep -E '_Z|__cxa' | grep -v '@LIBC'
           done
           cp crates/bl-ffi/include/biolang.h $d/include/
@@ -137,39 +140,394 @@ jobs:
           name: biolang-c-android
           path: biolang-c-android
 
+  # iOS has two shapes, for two kinds of app:
+  #   - BioLang.xcframework: static libraries (device arm64; simulator arm64
+  #     and x86_64 in one fat library) with biolang.h and a module map. For
+  #     .NET for iOS and MAUI (the NuGet package links it), React Native
+  #     (CocoaPods vendors it), and Xcode or Swift Package Manager apps. The
+  #     App Store refuses a bare .dylib in an app, and a static library needs
+  #     no framework bundle of its own.
+  #   - libbiolang-<target>.dylib, one per target: what the Dart package's
+  #     build hook downloads. Dart native assets cannot link statically yet
+  #     (code_assets' StaticLinking "is not yet supported in the Dart and
+  #     Flutter SDK"), so Flutter takes a dynamic library and wraps it in a
+  #     framework of its own, which the App Store accepts.
   c-library-ios:
     name: C library (iOS)
     runs-on: macos-latest
+    timeout-minutes: 120
+    env:
+      # Flutter's oldest iOS. Apps may ask for newer (a .NET 10 iOS app
+      # targets iOS 15 or later, React Native 15.1); a static library built
+      # for 13.0 links into those as it is.
+      IPHONEOS_DEPLOYMENT_TARGET: "13.0"
+      # Link-time optimisation: a staticlib then keeps only what the
+      # exported bl_* functions reach, a fraction of the size (it goes into
+      # the NuGet package and the release). Thin, for the runner's memory;
+      # set for both steps, so the dylibs reuse the same compiled crates.
+      CARGO_PROFILE_RELEASE_LTO: "thin"
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios
-      # Static libraries: the App Store refuses a bare .dylib in an app, and
-      # a static library needs no framework bundle of its own. (Flutter apps
-      # do not use this; Flutter wraps the hook's dylib in a framework.)
-      - name: Build, and make an XCFramework
+      - name: Static libraries
+        # No colour: the native-static-libs line is read back below, and
+        # colour codes would end up in the linker flags.
+        env:
+          CARGO_TERM_COLOR: never
         run: |
           for t in aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios; do
-            cargo rustc --release -p bl-ffi --lib --target $t --crate-type staticlib
+            cargo rustc --color never --release -p bl-ffi --lib --target $t --crate-type staticlib \
+              -- --print native-static-libs 2> "native-libs-$t.txt" || { cat "native-libs-$t.txt"; exit 1; }
+            # Debug symbols out; the global bl_* symbols stay.
+            strip -S "target/$t/release/libbiolang.a"
           done
+          # What an app must link besides: the system libraries and
+          # frameworks rustc names, and libc++ for the engine's C++ (Annoy).
+          grep -h 'native-static-libs:' native-libs-aarch64-apple-ios.txt | perl -pe 's/\e\[[0-9;]*m//g; s/.*native-static-libs: //' | tee native-static-libs.txt
+          ls -la target/*-apple-ios*/release/libbiolang.a
+      - name: Dynamic libraries for the Dart package
+        run: |
+          for t in aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios; do
+            # Found by rpath: Flutter puts it in a framework and renames it.
+            # (env, as bash takes a computed name before = for a command.)
+            env "CARGO_TARGET_$(echo "$t" | tr a-z- A-Z_)_RUSTFLAGS=-Clink-arg=-Wl,-install_name,@rpath/libbiolang.dylib" \
+              cargo build --release -p bl-ffi --target "$t"
+            strip -x -o "libbiolang-$t.dylib" "target/$t/release/libbiolang.dylib"
+            otool -L "libbiolang-$t.dylib"
+          done
+      - name: XCFramework
+        run: |
           d=biolang-c-ios
           mkdir -p simulator headers $d
           cp crates/bl-ffi/include/biolang.h headers/
+          # `import BioLang` in Swift and `@import BioLang;` in Objective-C;
+          # the link lines make the compiler ask for libc++ and CoreFoundation.
+          cat > headers/module.modulemap <<'MAP'
+          module BioLang {
+              header "biolang.h"
+              link "c++"
+              link framework "CoreFoundation"
+              export *
+          }
+          MAP
           lipo -create target/aarch64-apple-ios-sim/release/libbiolang.a \
                        target/x86_64-apple-ios/release/libbiolang.a \
                -output simulator/libbiolang.a
           xcodebuild -create-xcframework \
             -library target/aarch64-apple-ios/release/libbiolang.a -headers headers \
             -library simulator/libbiolang.a -headers headers \
-            -output $d/Biolang.xcframework
-          # What an app has to link besides: the C++ runtime (for Annoy).
-          echo "Link with: -lc++ (Xcode: Other Linker Flags)" > $d/LINKING.txt
+            -output $d/BioLang.xcframework
+          {
+            echo "BioLang.xcframework holds static libraries. An app links, besides:"
+            echo "  -lc++ $(cat native-static-libs.txt)"
+            echo "(Xcode: Other Linker Flags. Importing the BioLang module asks for libc++ and CoreFoundation.)"
+          } > $d/LINKING.txt
+          cat $d/LINKING.txt
           cp LICENSE $d/
+          cp crates/bl-ffi/README.md $d/
+          mkdir -p $d/dylib
+          cp libbiolang-*.dylib $d/dylib/
+          # The XCFramework on its own too, zipped as Swift Package Manager's
+          # binaryTarget and CocoaPods take it.
+          (cd $d && ditto -c -k --sequesterRsrc --keepParent BioLang.xcframework ../BioLang.xcframework.zip)
+          find $d -maxdepth 3 | sort
+          du -sh $d/BioLang.xcframework/* BioLang.xcframework.zip
+      - name: Run both from C on the simulator
+        run: |
+          udid=$(xcrun simctl list devices available -j |
+            python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for r,v in d.items() if 'iOS' in r for x in v if x['name'].startswith('iPhone')))")
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+          cat > check.c <<'C'
+          #include <stdio.h>
+          #include <string.h>
+          #include "biolang.h"
+          int main(void) {
+            uint64_t s = bl_session_open();
+            char *r = bl_call(s, "gc_content", "[{\"$dna\":\"ATGCGC\"}]");
+            printf("%s %s\n", bl_version(), r);
+            int ok = strstr(r, "\"ok\":true") != NULL && strstr(r, "0.666") != NULL;
+            bl_string_free(r);
+            bl_session_close(s);
+            return ok ? 0 : 1;
+          }
+          C
+          sdk=$(xcrun --sdk iphonesimulator --show-sdk-path)
+          slice=$(ls -d biolang-c-ios/BioLang.xcframework/ios-*simulator)
+          # Static: through the XCFramework's simulator slice.
+          xcrun clang -target arm64-apple-ios13.0-simulator -isysroot "$sdk" -I"$slice/Headers" \
+            check.c "$slice/libbiolang.a" -lc++ $(cat native-static-libs.txt) -o check-static
+          xcrun simctl spawn "$udid" "$PWD/check-static"
+          # Dynamic: the library the Dart package downloads.
+          mkdir -p dyn && cp libbiolang-aarch64-apple-ios-sim.dylib dyn/libbiolang.dylib
+          xcrun clang -target arm64-apple-ios13.0-simulator -isysroot "$sdk" -Iheaders \
+            check.c -Ldyn -lbiolang -Wl,-rpath,"$PWD/dyn" -o check-dynamic
+          xcrun simctl spawn "$udid" "$PWD/check-dynamic"
+          xcrun simctl shutdown "$udid"
       - uses: actions/upload-artifact@v4
         with:
           name: biolang-c-ios
           path: biolang-c-ios
+      - uses: actions/upload-artifact@v4
+        with:
+          name: biolang-ios-xcframework
+          path: BioLang.xcframework.zip
+
+  # The Dart package on iOS as a user gets it from pub.dev: the build hook
+  # downloads the dylib for the simulator, checks its SHA-256 and bundles it,
+  # with no Rust. Here the "release" is this run's c-library-ios files, on
+  # disk (a file: base URL in hook/prebuilt.json, written the way
+  # scripts/write-dart-prebuilt.mjs writes it for a release), and
+  # `from_source: false` makes the checkout use it. (ci.yml's flutter-ios
+  # covers the other way, the hook building the engine with cargo.)
+  flutter-ios-prebuilt:
+    name: Flutter example on the iOS simulator (downloaded library)
+    needs: [c-library-ios]
+    runs-on: macos-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: biolang-c-ios
+          path: c-ios
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: The release, on disk
+        run: |
+          rel="$RUNNER_TEMP/release"
+          mkdir -p "$rel"
+          cp c-ios/dylib/libbiolang-*.dylib "$rel/"
+          (cd "$rel" && shasum -a 256 * > sdk-checksums.sha256 && cat sdk-checksums.sha256)
+          node scripts/write-dart-prebuilt.mjs --base-url "file://$rel/" --checksums "$rel/sdk-checksums.sha256"
+          cat sdk/dart/hook/prebuilt.json
+          cd sdk/dart/flutter_example
+          perl -0pi -e 's/(\n      jobs: 2\n)/$1      from_source: false\n/' pubspec.yaml
+          grep -q '^      from_source: false$' pubspec.yaml
+          # No cargo for the hook to fall back on.
+          mkdir -p "$RUNNER_TEMP/nocargo" && printf '#!/bin/sh\necho "cargo was called" >&2\nexit 1\n' > "$RUNNER_TEMP/nocargo/cargo"
+          chmod +x "$RUNNER_TEMP/nocargo/cargo" && echo "$RUNNER_TEMP/nocargo" >> "$GITHUB_PATH"
+      - name: Boot a simulator
+        id: sim
+        run: |
+          udid=$(xcrun simctl list devices available -j |
+            python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for r,v in d.items() if 'iOS' in r for x in v if x['name'].startswith('iPhone')))")
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+      - name: Integration test
+        working-directory: sdk/dart/flutter_example
+        run: |
+          # Now and then the app builds and then nothing more is heard from the
+          # simulator. Each try gets 15 minutes (a good one takes 3 to 10). Only
+          # a hang is tried again, on a restarted simulator, after showing what
+          # the app logged; a test that fails ends the job at once.
+          udid=${{ steps.sim.outputs.udid }}
+          for try in 1 2; do
+            code=0
+            python3 - "$udid" <<'PY' || code=$?
+          import os, signal, subprocess, sys
+          run = subprocess.Popen(
+              ["flutter", "test", "integration_test", "--reporter", "expanded", "-d", sys.argv[1]],
+              start_new_session=True)
+          try:
+              sys.exit(1 if run.wait(timeout=900) else 0)
+          except subprocess.TimeoutExpired:
+              os.killpg(run.pid, signal.SIGKILL)
+              sys.exit(124)
+          PY
+            [ "$code" = 124 ] || break
+            echo "::warning::Try $try: no result from the simulator in 15 minutes"
+            xcrun simctl spawn "$udid" launchctl list | grep -i biolang || echo "the app is not running"
+            xcrun simctl spawn "$udid" log show --last 15m --style compact \
+              --predicate 'process == "Runner" OR eventMessage CONTAINS[c] "biolang"' | tail -80 || true
+            ls -t ~/Library/Logs/DiagnosticReports/Runner* 2>/dev/null | head -1 | xargs -I{} head -c 6000 {} || true
+            if [ "$try" = 1 ]; then
+              xcrun simctl shutdown "$udid" || true
+              xcrun simctl erase "$udid"
+              xcrun simctl boot "$udid"
+              xcrun simctl bootstatus "$udid" -b
+            fi
+          done
+          [ "$code" = 0 ] || exit "$code"
+          # The hook bundled the downloaded library, not one it built.
+          test ! -d ../../../target
+
+  # @biolang/react-native's example app on Android: built with this run's
+  # libbiolang.so (the Gradle property biolangJniLibs), for every ABI the
+  # engine has, then run on an emulator (x86_64), where it logs
+  # BIOLANG_CHECK PASS or FAIL.
+  react-native-android:
+    name: React Native example on Android (emulator)
+    needs: [c-library-android]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/download-artifact@v4
+        with:
+          name: biolang-c-android
+          path: c-android
+      # Gradle's downloads, kept between runs. The build resolves a settings
+      # plugin (foojay-resolver-convention, in @react-native/gradle-plugin)
+      # from the Gradle plugin portal, which now and then fails to answer a
+      # runner; once it is in this cache Gradle does not ask again.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper/dists
+          key: rn-android-gradle-${{ hashFiles('sdk/react-native/example/package-lock.json', 'sdk/react-native/example/android/**/*.gradle', 'sdk/react-native/example/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: rn-android-gradle-
+      - name: The package, and the example's dependencies
+        run: |
+          cd sdk/react-native
+          npm ci
+          npm run build
+          node scripts/check-package.mjs
+          cd example
+          npm ci
+      - name: Build the app
+        working-directory: sdk/react-native/example/android
+        run: |
+          # Up to three tries, for a repository that does not answer; each
+          # failure shows Gradle's own account of what it fetched (--info,
+          # kept in a file as it is long). A retry re-asks for anything a
+          # failed try recorded as missing.
+          for try in 1 2 3; do
+            refresh=""; [ "$try" -gt 1 ] && refresh="--refresh-dependencies"
+            if ./gradlew assembleRelease --no-daemon --info $refresh \
+                 -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64 \
+                 -PbiolangJniLibs="$GITHUB_WORKSPACE/c-android/jniLibs" > "gradle-$try.log" 2>&1; then
+              tail -5 "gradle-$try.log"
+              break
+            fi
+            echo "::warning::Gradle try $try failed"
+            grep -E "What went wrong|not found|Could not (GET|HEAD|resolve)|status code|Resource missing|timed out|refused|reset|PKIX|SSL" "gradle-$try.log" | head -40
+            tail -40 "gradle-$try.log"
+            [ "$try" -lt 3 ] || exit 1
+            sleep $((try * 45))
+          done
+          apk=app/build/outputs/apk/release/app-release.apk
+          unzip -l "$apk" | grep -E 'lib/.*/lib(biolang|appmodules)\.so' | tee libs.txt
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            grep -q "lib/$abi/libbiolang.so" libs.txt && grep -q "lib/$abi/libappmodules.so" libs.txt \
+              || { echo "missing a library for $abi"; exit 1; }
+          done
+      - name: Let the emulator use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run it on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: |
+            adb install -r sdk/react-native/example/android/app/build/outputs/apk/release/app-release.apk
+            adb logcat -c
+            adb shell am start -n dev.biolang.example/.MainActivity
+            for i in $(seq 1 60); do adb logcat -d -s ReactNativeJS:V | grep -q BIOLANG_CHECK && break; sleep 2; done
+            adb logcat -d -s ReactNativeJS:V | grep BIOLANG_CHECK
+            adb logcat -d -s ReactNativeJS:V | grep -q 'BIOLANG_CHECK PASS'
+
+  # @biolang/react-native's example app on the iOS simulator. The podspec
+  # takes BioLang.xcframework.zip the way an installed package takes the
+  # release's: through native.json, checked against its SHA-256 (here a
+  # file: copy of this run's), then the app is built, run, and its
+  # BIOLANG_CHECK line read from the simulator's log.
+  react-native-ios:
+    name: React Native example on the iOS simulator
+    needs: [c-library-ios]
+    runs-on: macos-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: biolang-ios-xcframework
+          path: xcf
+      - name: The package, with native.json naming this run's XCFramework
+        run: |
+          rel="$RUNNER_TEMP/release"
+          mkdir -p "$rel" && cp xcf/BioLang.xcframework.zip "$rel/"
+          (cd "$rel" && shasum -a 256 * > sdk-checksums.sha256)
+          cd sdk/react-native
+          npm ci
+          npm run build
+          node scripts/check-package.mjs
+          node scripts/write-native-json.mjs --partial --base-url "file://$rel/" --checksums "$rel/sdk-checksums.sha256"
+          cat native.json
+          cd example
+          npm ci
+      - name: Pods
+        working-directory: sdk/react-native/example/ios
+        run: |
+          pod install
+          # The podspec unpacked the XCFramework it checked.
+          ls ../node_modules/@biolang/react-native/ios/Frameworks/BioLang.xcframework
+      - name: Build the app
+        working-directory: sdk/react-native/example/ios
+        run: |
+          set -o pipefail
+          xcodebuild -workspace BioLangExample.xcworkspace -scheme BioLangExample \
+            -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO build | tail -50
+      - name: Run it on the simulator
+        run: |
+          udid=$(xcrun simctl list devices available -j |
+            python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for r,v in d.items() if 'iOS' in r for x in v if x['name'].startswith('iPhone')))")
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+          app=$(find "$RUNNER_TEMP/dd/Build/Products/Release-iphonesimulator" -maxdepth 1 -name '*.app' | head -1)
+          xcrun simctl install "$udid" "$app"
+          # React Native's JavaScript log is subsystem com.facebook.react.log,
+          # and console.warn is an info-level message there, which the log
+          # keeps in memory rather than on disk: so it is streamed from
+          # before the launch, and `log show --info` is asked as well. Only
+          # that subsystem: `log` logs its own command line, which holds the
+          # predicate's text, and a plain text match would find it.
+          pred='subsystem == "com.facebook.react.log"'
+          xcrun simctl spawn "$udid" log stream --level info --style compact --predicate "$pred" > stream.log 2>&1 &
+          streamer=$!
+          sleep 5
+          xcrun simctl launch "$udid" dev.biolang.example
+          found=""
+          for i in $(seq 1 30); do
+            sleep 5
+            xcrun simctl spawn "$udid" log show --last 10m --info --style compact --predicate "$pred" > shown.log 2>/dev/null || true
+            cat stream.log shown.log | grep -E 'BIOLANG_CHECK (PASS|FAIL)' > check.log || true
+            if [ -s check.log ]; then found=1; break; fi
+          done
+          kill "$streamer" 2>/dev/null || true
+          cat check.log
+          if [ -z "$found" ]; then
+            echo "No BIOLANG_CHECK line. The stream:"
+            tail -60 stream.log
+            echo "The app's log:"
+            xcrun simctl spawn "$udid" log show --last 15m --info --style compact \
+              --predicate 'process == "BioLangExample" OR subsystem == "com.facebook.react.log"' 2>/dev/null | tail -150 || true
+            ls ~/Library/Logs/DiagnosticReports/ 2>/dev/null | grep -i biolang && \
+              head -80 ~/Library/Logs/DiagnosticReports/*BioLang* 2>/dev/null
+            exit 1
+          fi
+          grep -q 'BIOLANG_CHECK PASS' check.log
 
   python-wheels:
     name: Python wheel (${{ matrix.name }})
@@ -247,7 +605,7 @@ jobs:
 
   nuget:
     name: NuGet package
-    needs: c-library
+    needs: [c-library, c-library-android, c-library-ios]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -262,15 +620,46 @@ jobs:
         run: |
           r=sdk/dotnet/BioLang/runtimes
           # A missing library fails the job rather than packing without it.
-          for entry in linux-x64:linux-x64:libbiolang.so linux-arm64:linux-arm64:libbiolang.so \
-                       macos-x64:osx-x64:libbiolang.dylib macos-arm64:osx-arm64:libbiolang.dylib \
-                       windows-x64:win-x64:biolang.dll; do
-            IFS=: read -r name rid file <<< "$entry"
+          # On Windows the library is packed as biolang_native.dll: file names
+          # there ignore case, and a build for a runtime identifier (dotnet
+          # publish -r win-x64, a MAUI or WinUI app) copies the native library
+          # next to the managed BioLang.dll, which a biolang.dll would replace.
+          # Native.cs looks for biolang_native first on Windows.
+          for entry in linux-x64:linux-x64:libbiolang.so:libbiolang.so linux-arm64:linux-arm64:libbiolang.so:libbiolang.so \
+                       macos-x64:osx-x64:libbiolang.dylib:libbiolang.dylib macos-arm64:osx-arm64:libbiolang.dylib:libbiolang.dylib \
+                       windows-x64:win-x64:biolang.dll:biolang_native.dll; do
+            IFS=: read -r name rid file packed <<< "$entry"
             mkdir -p "$r/$rid/native"
-            cp "c/biolang-c-$name/lib/$file" "$r/$rid/native/"
+            cp "c/biolang-c-$name/lib/$file" "$r/$rid/native/$packed"
+          done
+          # Android (MAUI and .NET for Android): the same libbiolang.so the
+          # Flutter package uses, one per ABI. .NET for Android puts
+          # runtimes/android-<arch>/native/*.so into the app's lib/<abi>/.
+          for entry in arm64-v8a:android-arm64 armeabi-v7a:android-arm x86_64:android-x64; do
+            IFS=: read -r abi rid <<< "$entry"
+            mkdir -p "$r/$rid/native"
+            cp "c/biolang-c-android/jniLibs/$abi/libbiolang.so" "$r/$rid/native/"
           done
           find "$r" -type f
+          # iOS (MAUI and .NET for iOS): the static XCFramework, which the
+          # package's buildTransitive/BioLang.targets links into the app.
+          mkdir -p sdk/dotnet/BioLang/native/ios
+          cp -R c/biolang-c-ios/BioLang.xcframework sdk/dotnet/BioLang/native/ios/
+          find sdk/dotnet/BioLang/native -type f
       - run: dotnet pack sdk/dotnet/BioLang -c Release -o nupkg
+      - name: Check what the package carries
+        run: |
+          unzip -l nupkg/BioLang.*.nupkg | tee contents.txt
+          for f in buildTransitive/BioLang.targets build/BioLang.targets \
+                   native/ios/BioLang.xcframework/Info.plist \
+                   runtimes/android-arm64/native/libbiolang.so runtimes/linux-x64/native/libbiolang.so \
+                   runtimes/win-x64/native/biolang_native.dll; do
+            grep -q " $f\$" contents.txt || { echo "missing $f"; exit 1; }
+          done
+          # No native library whose name differs from BioLang.dll only in case.
+          if grep -Eiq ' runtimes/[^ ]*/biolang\.dll$' contents.txt; then echo "a native biolang.dll is packed"; exit 1; fi
+          test "$(grep -c 'native/ios/BioLang.xcframework/.*/libbiolang.a$' contents.txt)" -eq 2
+          ls -la nupkg
       - name: Use it from a new console app
         run: |
           dotnet new console -o "$RUNNER_TEMP/app"
@@ -291,6 +680,163 @@ jobs:
         with:
           name: nuget
           path: nupkg/*.nupkg
+
+  # The NuGet package in a .NET for iOS app on the simulator: the static
+  # XCFramework linked by buildTransitive/BioLang.targets, the P/Invokes
+  # resolved inside the app, and printing called back from native code
+  # under iOS's ahead-of-time compilation. The app
+  # (sdk/dotnet/samples/MobileCheck/iOS) writes its report and exits.
+  dotnet-ios:
+    name: NuGet package in an iOS app (simulator, ${{ matrix.name }})
+    needs: [nuget]
+    runs-on: macos-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # .NET's default for iOS (Mono), and Native AOT, which binds the
+          # calls at link time (DirectPInvoke in BioLang.targets). `dotnet
+          # publish` takes device identifiers only (ios-arm64), so the Native
+          # AOT app for the simulator is a build with _IsPublishing=true:
+          # the iOS SDK uses Native AOT when PublishAot and _IsPublishing
+          # are both true (_UseNativeAot in Xamarin.Shared.Sdk.props), and
+          # dotnet/macios's own tests build it for the simulator this way.
+          - { name: Mono, extra: "", aot: false }
+          - { name: Native AOT, extra: "-p:PublishAot=true -p:_IsPublishing=true", aot: true }
+    steps:
+      - uses: actions/checkout@v4
+      # The SDK band MobileCheck/global.json names, which the workload set
+      # below belongs to.
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.4xx"
+      - uses: actions/download-artifact@v4
+        with:
+          name: nuget
+          path: nupkg
+      - name: Xcode and the iOS workload
+        run: |
+          ls -d /Applications/Xcode*.app
+          # The newest release Xcode on the runner (26.x), and the .NET
+          # workload set whose iOS SDK matches it: workload set 10.0.400
+          # has Microsoft.NET.Sdk.iOS 26.5, for Xcode 26.5's iOS SDK. Later
+          # sets (10.0.401 on) carry iOS 27, which wants Xcode 27 (a beta
+          # on the runner) and fails the trimming step with MT4162 under
+          # Xcode 26. When the runner's release Xcode is 27, move both.
+          # ValidateXcodeVersion=false below lets 26.6 stand in for 26.5.
+          # Some names there are links (Xcode_26.6.0.app to Xcode_26.6.app);
+          # selected through a link, xcodebuild cannot locate its own SDKs.
+          x=$(ls -d /Applications/Xcode_26*.app | grep -v -i beta | sort -V | tail -1)
+          x=$(cd -P "$x" && pwd)
+          sudo xcode-select -s "$x"
+          xcodebuild -version
+          xcrun --sdk iphonesimulator --show-sdk-version
+          # From the check app's folder, so its global.json picks the SDK.
+          cd sdk/dotnet/samples/MobileCheck
+          dotnet --version
+          dotnet workload install ios --version 10.0.400
+          dotnet workload --info
+      - name: Build the check app
+        working-directory: sdk/dotnet/samples/MobileCheck/iOS
+        run: |
+          dotnet build -c Release -r iossimulator-arm64 ${{ matrix.extra }} \
+            -p:ValidateXcodeVersion=false \
+            -p:RestoreAdditionalProjectSources="$GITHUB_WORKSPACE/nupkg" \
+            -p:RestorePackagesPath="$RUNNER_TEMP/packages"
+          app=$(find bin -name '*.app' -type d | head -1)
+          echo "APP=$PWD/$app" >> "$GITHUB_ENV"
+          # The engine is linked into the executable, not shipped beside it.
+          ls "$app"
+          ! find "$app" -name 'libbiolang*' | grep .
+          nm -gU "$app/MobileCheck.iOS" | grep ' _bl_' || echo "(no bl_* symbols listed)"
+          # Native AOT compiles the app's code into the executable: no
+          # MobileCheck.iOS.dll in the bundle, as Mono has.
+          find "$app" -name 'MobileCheck.iOS.dll' > dll.txt
+          if [ "${{ matrix.aot }}" = true ]; then
+            ! grep . dll.txt || { echo "not a Native AOT build"; exit 1; }
+          else
+            grep . dll.txt
+          fi
+      - name: Run it on the simulator
+        run: |
+          udid=$(xcrun simctl list devices available -j |
+            python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for r,v in d.items() if 'iOS' in r for x in v if x['name'].startswith('iPhone')))")
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl install "$udid" "$APP"
+          xcrun simctl launch --console-pty --terminate-running-process "$udid" dev.biolang.mobilecheck || true
+          data=$(xcrun simctl get_app_container "$udid" dev.biolang.mobilecheck data)
+          cat "$data/Documents/biolang-check.txt"
+          head -1 "$data/Documents/biolang-check.txt" | grep -qx PASS
+
+  # The NuGet package in a .NET for Android app: it builds, and the APK
+  # carries libbiolang.so for each ABI. (Running it needs an emulator;
+  # sdk/dotnet/samples/MobileCheck/Android logs its report to logcat.)
+  dotnet-android:
+    name: NuGet package in an Android app (build)
+    needs: [nuget]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      # The SDK band MobileCheck/global.json names.
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.4xx"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/download-artifact@v4
+        with:
+          name: nuget
+          path: nupkg
+      - name: The Android workload, for the check app's .NET 10 SDK
+        working-directory: sdk/dotnet/samples/MobileCheck
+        run: dotnet --version && dotnet workload install android
+      - name: Build the check app
+        working-directory: sdk/dotnet/samples/MobileCheck/Android
+        run: |
+          # The ABIs are the project's RuntimeIdentifiers.
+          dotnet build -c Release \
+            -p:AndroidSdkDirectory="$ANDROID_HOME" \
+            -p:RestoreAdditionalProjectSources="$GITHUB_WORKSPACE/nupkg" \
+            -p:RestorePackagesPath="$RUNNER_TEMP/packages"
+          apk=$(find bin -name '*-Signed.apk' | head -1)
+          unzip -l "$apk" | grep libbiolang.so | tee libs.txt
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            grep -q "lib/$abi/libbiolang.so" libs.txt || { echo "no lib/$abi/libbiolang.so"; exit 1; }
+          done
+
+  # The NuGet package on Windows, in a build for a runtime identifier, as
+  # every MAUI and WinUI app is: that copies the native library into the
+  # folder holding BioLang.dll, where a native biolang.dll would replace it
+  # (Windows file names ignore case). The package's is biolang_native.dll.
+  dotnet-windows:
+    name: NuGet package on Windows (win-x64 build and publish)
+    needs: [nuget]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - uses: actions/download-artifact@v4
+        with:
+          name: nuget
+          path: nupkg
+      - name: dotnet run, with and without -r win-x64, and a published exe
+        shell: bash
+        run: |
+          dotnet new console -o "$RUNNER_TEMP/app"
+          cd "$RUNNER_TEMP/app"
+          dotnet add package BioLang --source "$GITHUB_WORKSPACE/nupkg"
+          echo 'Console.WriteLine(BioLang.Session.EngineVersion);' > Program.cs
+          dotnet run
+          dotnet run -r win-x64
+          dotnet publish -r win-x64 --self-contained false -o published
+          ls published
+          ./published/app.exe
 
   r-binaries:
     name: R binary package (${{ matrix.name }})
@@ -368,6 +914,23 @@ jobs:
               tar -czf "out/$name.tar.gz" -C a "$name"
             fi
           done
+          # The bare libraries the Dart package's build hook downloads when it
+          # is installed on its own; scripts/write-dart-prebuilt.mjs lists them
+          # in sdk/dart/hook/prebuilt.json from the checksums below.
+          cp a/biolang-c-linux-x64/lib/libbiolang.so out/libbiolang-x86_64-unknown-linux-gnu.so
+          cp a/biolang-c-linux-arm64/lib/libbiolang.so out/libbiolang-aarch64-unknown-linux-gnu.so
+          cp a/biolang-c-macos-x64/lib/libbiolang.dylib out/libbiolang-x86_64-apple-darwin.dylib
+          cp a/biolang-c-macos-arm64/lib/libbiolang.dylib out/libbiolang-aarch64-apple-darwin.dylib
+          cp a/biolang-c-windows-x64/lib/biolang.dll out/biolang-x86_64-pc-windows-msvc.dll
+          cp a/biolang-c-android/jniLibs/arm64-v8a/libbiolang.so out/libbiolang-aarch64-linux-android.so
+          cp a/biolang-c-android/jniLibs/armeabi-v7a/libbiolang.so out/libbiolang-armv7-linux-androideabi.so
+          cp a/biolang-c-android/jniLibs/x86_64/libbiolang.so out/libbiolang-x86_64-linux-android.so
+          for t in aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios; do
+            cp "a/biolang-c-ios/dylib/libbiolang-$t.dylib" out/
+          done
+          # The static XCFramework, zipped, for Swift Package Manager, CocoaPods
+          # (the React Native package) and Xcode.
+          cp a/biolang-ios-xcframework/BioLang.xcframework.zip out/
           cp a/python-wheel-*/*.whl a/python-sdist/*.tar.gz a/nuget/*.nupkg out/
           cp a/r-binary-*/biolang_* out/
           (cd out && sha256sum * | sort -k2 > sdk-checksums.sha256)
@@ -383,3 +946,106 @@ jobs:
             sleep 30
           done
           gh release upload "$GITHUB_REF_NAME" out/* --clobber -R "$GITHUB_REPOSITORY"
+
+  # On a v* tag, after the release has its files: the same wheels and sdist
+  # to PyPI. The `pypi` environment waits for a maintainer's approval, and
+  # PyPI trusts this workflow (trusted publishing), so no token is stored.
+  publish-pypi:
+    name: Publish to PyPI
+    needs: [attach-to-release]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/biolang/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: python-*
+          path: dist
+          merge-multiple: true
+      - name: Check them
+        run: |
+          ls -la dist
+          test "$(ls dist/*.whl | wc -l)" -eq 5
+          test "$(ls dist/*.tar.gz | wc -l)" -eq 1
+          python -m pip install --quiet twine
+          python -m twine check --strict dist/*
+      - uses: pypa/gh-action-pypi-publish@release/v1
+
+  # On a v* tag: the same BioLang.<version>.nupkg to nuget.org. NuGet trusts
+  # this workflow in the `nuget` environment (trusted publishing) and hands
+  # it a key that lasts an hour, so none is stored. `NUGET_USER`, a variable
+  # on the environment, is the nuget.org account that owns the policy.
+  publish-nuget:
+    name: Publish to NuGet
+    # Not before the package has worked in an iOS and an Android app, and on Windows.
+    needs: [attach-to-release, dotnet-ios, dotnet-android, dotnet-windows]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    environment:
+      name: nuget
+      url: https://www.nuget.org/packages/BioLang
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: nuget
+          path: nupkg
+      - name: Check it
+        run: |
+          ls -la nupkg
+          test "$(ls nupkg/*.nupkg | wc -l)" -eq 1
+          case "$(basename nupkg/*.nupkg)" in "BioLang.${GITHUB_REF_NAME#v}.nupkg") ;; *) echo "not BioLang.${GITHUB_REF_NAME#v}.nupkg"; exit 1;; esac
+      - name: Get a short-lived key
+        id: login
+        uses: NuGet/login@v1
+        with:
+          user: ${{ vars.NUGET_USER }}
+      - name: Push it
+        run: dotnet nuget push nupkg/*.nupkg --api-key "${{ steps.login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json
+
+  # On a v* tag: the release's R source package replaces the contents of
+  # oriclabs/biolang-r, which https://oriclabs.r-universe.dev builds into
+  # binaries for Windows, macOS and Linux. The `r-universe` environment
+  # holds a deploy key that can write to that repository only.
+  publish-r-universe:
+    name: Update the R-universe package repository
+    needs: [attach-to-release]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    environment: r-universe
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: r-source-package
+          path: rsrc
+      - name: Push it to oriclabs/biolang-r
+        env:
+          DEPLOY_KEY: ${{ secrets.R_UNIVERSE_DEPLOY_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/biolang_r
+          chmod 600 ~/.ssh/biolang_r
+          ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts 2> /dev/null
+          export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/biolang_r -o IdentitiesOnly=yes"
+          git clone -q --depth 1 git@github.com:oriclabs/biolang-r.git repo
+          tar -xzf rsrc/biolang_*.tar.gz
+          # Everything but the repository's own README is the new package.
+          cp repo/README.md README.keep
+          find repo -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -r biolang/. repo/
+          cp README.keep repo/README.md
+          printf '^README\\.md$\n' > repo/.Rbuildignore
+          cd repo
+          git add -A
+          if git diff --cached --quiet; then
+            echo "biolang-r already holds this package"
+            exit 0
+          fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "biolang ${GITHUB_REF_NAME#v}, generated from oriclabs/biolang ${GITHUB_SHA::8}"
+          git push -q origin HEAD:main

@@ -7160,10 +7160,12 @@ fn builtin_cell_qc(args: Vec<Value>) -> Result<Value> {
                 .collect();
             (0..matrix.nrow)
                 .map(|row| {
+                    // Folded from +0.0: `sum()` of no f64 is -0.0, which
+                    // showed as a pct_mito of -0.0 for cells with no MT counts.
                     let mito_counts: f64 = (matrix.indptr[row]..matrix.indptr[row + 1])
                         .filter(|&position| is_mito[matrix.indices[position]])
                         .map(|position| matrix.data[position])
-                        .sum();
+                        .fold(0.0, |a, b| a + b);
                     let pct_mito = if totals[row] > 0.0 && gene_names.is_some() {
                         mito_counts / totals[row] * 100.0
                     } else {
@@ -7184,12 +7186,12 @@ fn builtin_cell_qc(args: Vec<Value>) -> Result<Value> {
                 .iter()
                 .enumerate()
                 .map(|(row_index, row)| {
-                    let total: f64 = row.iter().sum();
+                    let total: f64 = row.iter().fold(0.0, |a, &b| a + b);
                     let n_genes_detected = row.iter().filter(|&&value| value > 0.0).count();
                     let mito_counts: f64 = mito_indices
                         .iter()
                         .map(|&index| row.get(index).copied().unwrap_or(0.0))
-                        .sum();
+                        .fold(0.0, |a, b| a + b);
                     let pct_mito = if total > 0.0 && gene_names.is_some() {
                         mito_counts / total * 100.0
                     } else {
@@ -7261,7 +7263,53 @@ fn builtin_gene_qc(args: Vec<Value>) -> Result<Value> {
         ]);
     }
 
+    // gene_names, when given, label the rows in a `gene` column after
+    // gene_idx. They used to be accepted and dropped.
+    if let Some(names) = gene_qc_names(args.get(1), n_genes)? {
+        let mut columns = columns;
+        columns.insert(1, "gene".to_string());
+        for (row, name) in rows.iter_mut().zip(names) {
+            row.insert(1, Value::Str(name));
+        }
+        return Ok(Value::Table(Table::new(columns, rows)));
+    }
+
     Ok(Value::Table(Table::new(columns, rows)))
+}
+
+/// gene_qc()'s gene names: one per matrix column, or nil for none.
+fn gene_qc_names(value: Option<&Value>, n_genes: usize) -> Result<Option<Vec<String>>> {
+    let names = match value {
+        None | Some(Value::Nil) => return Ok(None),
+        Some(Value::List(names)) => names,
+        Some(other) => {
+            return Err(BioLangError::type_error(
+                format!(
+                    "gene_qc() gene_names must be a List of names, got {}",
+                    other.type_of()
+                ),
+                None,
+            ))
+        }
+    };
+    if names.len() != n_genes {
+        return Err(BioLangError::type_error(
+            format!(
+                "gene_qc() has {} gene names for a matrix of {n_genes} genes",
+                names.len()
+            ),
+            None,
+        ));
+    }
+    Ok(Some(
+        names
+            .iter()
+            .map(|v| match v {
+                Value::Str(s) => s.clone(),
+                other => format!("{other}"),
+            })
+            .collect(),
+    ))
 }
 
 // â”€â”€ knn_graph(embeddings, k=15) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -10091,7 +10139,8 @@ fn builtin_cnv_segment(args: Vec<Value>) -> Result<Value> {
     let mut change_points: Vec<usize> = vec![0];
 
     if n >= 2 * window {
-        for i in window..n.saturating_sub(window) {
+        // t for a break before each position with a full window either side.
+        let t_at = |i: usize| -> f64 {
             let left = &log_ratios[i.saturating_sub(window)..i];
             let right = &log_ratios[i..i + window];
 
@@ -10109,12 +10158,30 @@ fn builtin_cnv_segment(args: Vec<Value>) -> Result<Value> {
                 .sum::<f64>()
                 / (right.len() as f64 + 1e-10);
             let pooled_se = ((var_l + var_r) / window as f64).sqrt() + 1e-10;
-            let t = (mean_r - mean_l).abs() / pooled_se;
-
-            // t â‰ˆ 2.0 ~ p < 0.05 for moderate degrees of freedom
-            if t > 2.0 && i - *change_points.last().unwrap() >= min_segment {
-                change_points.push(i);
+            (mean_r - mean_l).abs() / pooled_se
+        };
+        // t ≈ 2.0 ~ p < 0.05 for moderate degrees of freedom. A step raises
+        // t over a stretch of positions around it; the break goes where t
+        // peaks in that stretch, not at its first position, which put the
+        // break of [0 x6, 1 x6] at 5 instead of 6.
+        let mut run: Option<(usize, f64)> = None;
+        let take = |best: (usize, f64), change_points: &mut Vec<usize>| {
+            if best.0 - *change_points.last().unwrap() >= min_segment {
+                change_points.push(best.0);
             }
+        };
+        for i in window..=n - window {
+            let t = t_at(i);
+            if t > 2.0 {
+                if run.is_none_or(|(_, best)| t > best) {
+                    run = Some((i, t));
+                }
+            } else if let Some(best) = run.take() {
+                take(best, &mut change_points);
+            }
+        }
+        if let Some(best) = run {
+            take(best, &mut change_points);
         }
     }
     change_points.push(n);
@@ -10309,19 +10376,30 @@ fn builtin_vaf_to_ccf(args: Vec<Value>) -> Result<Value> {
     } else {
         2.0
     };
-    // cn_minor_of_variant â€” included for API completeness
-    let _cn_minor = if args.len() > 3 {
-        to_f64(&args[3]).unwrap_or(0.0)
-    } else {
-        0.0
+    // The fourth argument is the variant's multiplicity: how many copies
+    // carry it (1 unless the mutation came before a gain). It was read and
+    // ignored, so every variant was taken to sit on one copy.
+    let multiplicity = match args.get(3) {
+        None | Some(Value::Nil) => 1.0,
+        Some(value) => match to_f64(value) {
+            Some(m) if m >= 1.0 && m <= cn_total.max(1.0) => m,
+            _ => {
+                return Err(BioLangError::type_error(
+                    format!(
+                        "vaf_to_ccf() multiplicity must be a number of copies from 1 to cn_total ({cn_total}), got {value}"
+                    ),
+                    None,
+                ))
+            }
+        },
     };
 
     if purity <= 0.0 {
         return Ok(Value::Float(0.0));
     }
 
-    // CCF = vaf * (2*(1-purity) + purity*cn_total) / purity
-    let ccf = vaf * (2.0 * (1.0 - purity) + purity * cn_total) / purity;
+    // CCF = vaf * (2*(1-purity) + purity*cn_total) / (purity * multiplicity)
+    let ccf = vaf * (2.0 * (1.0 - purity) + purity * cn_total) / (purity * multiplicity);
     Ok(Value::Float(ccf.clamp(0.0, 1.0)))
 }
 

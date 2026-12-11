@@ -20,7 +20,7 @@
 
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { listPackIds, packCounts, readPack, repositoryRoot } from "./lib/pack-manifest.mjs";
+import { exists, listPackIds, packCounts, readPack, repositoryRoot } from "./lib/pack-manifest.mjs";
 import { createZip } from "./lib/zip.mjs";
 import { siteRoot } from "./lib/site-root.mjs";
 
@@ -291,8 +291,7 @@ async function renderNotebook(pack, sources) {
   return `${parts.join("\n")}\n`;
 }
 
-async function problemSection(pack, problem, available) {
-  const source = await readFile(path.join(pack.directory, problem.file), "utf8");
+async function problemSection(pack, problem, available, source) {
   const anchor = problem.id.toLowerCase();
   // Opened in a new tab: following it in place throws away the page the reader
   // was studying, and the workbench is a place to try the code rather than a
@@ -420,11 +419,22 @@ async function renderPack(packId, available) {
   const pack = await readPack(packId);
   const { manifest } = pack;
   const counts = packCounts(manifest);
+  // A pack whose examples/ is absent keeps its sources elsewhere (the Rosalind
+  // packs, in a private repository). Its pages are rendered from pack.toml
+  // alone: nothing to publish, and no "Runs in" column, which would otherwise
+  // be computed from empty sources and claim every problem runs.
+  if (!(await exists(path.join(pack.directory, "examples")))) {
+    manifest.pack.publish_source = false;
+    available = null;
+  }
   const sources = new Map();
   const sectionFor = new Map();
   for (const problem of manifest.problem) {
-    sources.set(problem.id, await readFile(path.join(pack.directory, problem.file), "utf8"));
-    sectionFor.set(problem.id, await problemSection(pack, problem, available));
+    const source = publishesSource(manifest) || available
+      ? await readFile(path.join(pack.directory, problem.file), "utf8")
+      : "";
+    sources.set(problem.id, source);
+    sectionFor.set(problem.id, await problemSection(pack, problem, available, source));
   }
 
   const groups = groupsOf(manifest);

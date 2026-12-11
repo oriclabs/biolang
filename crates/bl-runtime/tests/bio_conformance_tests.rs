@@ -430,7 +430,7 @@ let ti = pass_snps |> filter(is_ti) |> len()
     assert_eq!(out[10], Value::Bool(true));
     assert_eq!(out[11], Value::Str(".".into()));
     assert_eq!(out[12], Value::Str("T,G".into()));
-    assert_eq!(out[13], Value::Float(0.0));
+    assert_eq!(out[13], Value::Nil); // QUAL "." is missing, not 0
     assert_eq!(out[14].as_int(), Some(2));
     assert_eq!(out[15], Value::Float(0.25));
     assert_eq!(out[16], Value::Float(0.10));

@@ -6,9 +6,14 @@
 //	lib, err := biolang.Open("path/to/libbiolang.so")
 //	s, err := lib.Session()
 //	defer s.Close()
-//	gc, err := s.Call("gc_content", biolang.DNA("ATGCGC"))   // 0.666...
+//	gc, err := s.GcContent(biolang.DNA("ATGCGC"))            // 0.666...
+//	gc, err = s.Call("gc_content", biolang.DNA("ATGCGC"))    // the same, by name
 //	s.Eval("fn double(x) { x * 2 }")
 //	v, err := s.Call("double", 21)                           // int64(42)
+//
+// Every builtin is a method of [Session] (builtins_gen.go): required
+// parameters first, then the optional ones, or the rest of a builtin that
+// takes any number, as a final ...any.
 package biolang
 
 import (
@@ -16,10 +21,12 @@ import (
 	"encoding/json"
 	"io"
 	"os"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 )
 
 // InterfaceVersion is the C interface version this package speaks.
@@ -53,7 +60,11 @@ func (l *Library) Session() (*Session, error) {
 	if id == 0 {
 		return nil, &Error{Kind: "EngineError", Message: "the BioLang engine could not open a session"}
 	}
-	return &Session{lib: l, id: id, Output: os.Stdout}, nil
+	s := &Session{lib: l, id: id, Output: os.Stdout}
+	// A session dropped without Close is closed when the collector frees it,
+	// so its engine thread and variables do not outlive it. Close clears this.
+	runtime.SetFinalizer(s, (*Session).release)
+	return s, nil
 }
 
 // Session is a BioLang session: variables and functions persist from call
@@ -78,6 +89,9 @@ func (s *Session) checked(texts ...string) error {
 		// A C string ends at the first NUL; refuse rather than cut.
 		if strings.ContainsRune(text, 0) {
 			return argumentError("text passed to BioLang contains a NUL character")
+		}
+		if !utf8.ValidString(text) {
+			return argumentError("text passed to BioLang is not valid UTF-8")
 		}
 	}
 	return nil
@@ -228,10 +242,35 @@ func (s *Session) Interrupt() {
 	}
 }
 
-// Close ends the session's engine thread. Closing again does nothing.
+// Release lets the session forget a value it sent out as an Opaque, so its
+// memory can go before the session closes. Sending that Opaque back
+// afterwards is an error, as is releasing it twice (an *Error of kind
+// ArgumentError).
+func (s *Session) Release(value Opaque) error {
+	if err := s.checked(); err != nil {
+		return err
+	}
+	if !s.lib.n.canRelease() {
+		return argumentError("this BioLang library has no bl_handle_release")
+	}
+	if value.Handle <= 0 || !s.lib.n.release(s.id, uint64(value.Handle)) {
+		return argumentError("no value with handle %d in this session", value.Handle)
+	}
+	return nil
+}
+
+// Close ends the session's engine thread. Closing again does nothing. A
+// session that is never closed is closed when the garbage collector frees
+// it, but that can be much later: close a session when done with it.
 func (s *Session) Close() error {
+	runtime.SetFinalizer(s, nil)
+	s.release()
+	return nil
+}
+
+// release closes the engine's session once, from Close or the finalizer.
+func (s *Session) release() {
 	if s.closed.CompareAndSwap(false, true) {
 		s.lib.n.close(s.id)
 	}
-	return nil
 }

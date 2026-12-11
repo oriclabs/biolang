@@ -129,7 +129,9 @@ impl SparseMatrix {
         for i in 0..self.nrow {
             let start = self.indptr[i];
             let end = self.indptr[i + 1];
-            sums[i] = self.data[start..end].iter().sum();
+            // Folded from +0.0: Rust's `sum()` of f64 starts at -0.0, so an
+            // empty row summed to -0.0.
+            sums[i] = self.data[start..end].iter().fold(0.0, |a, &b| a + b);
         }
         sums
     }
@@ -375,41 +377,46 @@ impl SparseMatrix {
 
     /// Normalize: scale each row to zero mean, unit variance.
     pub fn normalize_scale(&self) -> SparseMatrix {
-        let mut new_data = self.data.clone();
-
+        // Every entry of a row becomes (x - mean) / sd, the zeros included:
+        // a zero is below the mean of a row with any positive value, so it
+        // scales to a negative number. Only the stored values used to be
+        // scaled, leaving the zeros at 0, which is not a z-score. The result
+        // is therefore mostly dense. A row with no spread scales to zeros.
+        let mut indptr = Vec::with_capacity(self.nrow + 1);
+        let mut indices = Vec::new();
+        let mut data = Vec::new();
+        indptr.push(0);
+        let n = self.ncol as f64;
         for i in 0..self.nrow {
             let start = self.indptr[i];
             let end = self.indptr[i + 1];
-            let nnz_row = end - start;
-            if nnz_row == 0 {
-                continue;
-            }
-
-            let sum: f64 = self.data[start..end].iter().sum();
-            // Mean includes zeros
-            let mean = sum / self.ncol as f64;
-
-            // Variance includes zeros
-            let mut var: f64 = self.data[start..end]
-                .iter()
-                .map(|&v| (v - mean).powi(2))
-                .sum();
-            // Add contribution of zeros
-            var += (self.ncol - nnz_row) as f64 * mean * mean;
-            var /= self.ncol as f64;
+            let stored = &self.data[start..end];
+            let mean = stored.iter().sum::<f64>() / n;
+            // Variance over every column, the zeros counted.
+            let var = (stored.iter().map(|&v| (v - mean).powi(2)).sum::<f64>()
+                + (self.ncol - stored.len()) as f64 * mean * mean)
+                / n;
             let std_dev = var.sqrt();
-
             if std_dev > 1e-10 {
+                let mut row = vec![0.0; self.ncol];
                 for pos in start..end {
-                    new_data[pos] = (self.data[pos] - mean) / std_dev;
+                    row[self.indices[pos]] += self.data[pos];
+                }
+                for (col, value) in row.into_iter().enumerate() {
+                    let scaled = (value - mean) / std_dev;
+                    if scaled != 0.0 {
+                        indices.push(col);
+                        data.push(scaled);
+                    }
                 }
             }
+            indptr.push(data.len());
         }
 
         SparseMatrix {
-            indptr: self.indptr.clone(),
-            indices: self.indices.clone(),
-            data: new_data,
+            indptr,
+            indices,
+            data,
             nrow: self.nrow,
             ncol: self.ncol,
             row_names: self.row_names.clone(),

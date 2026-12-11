@@ -215,8 +215,15 @@ fn builtin_write_lines(args: Vec<Value>) -> Result<Value> {
             ))
         }
     };
-    let content: Vec<String> = lines.iter().map(|v| format!("{v}")).collect();
-    std::fs::write(path, content.join("\n")).map_err(|e| {
+    // Every line ends in a newline, the last one too, as Python's
+    // writelines of "line\n" and R's writeLines write them: appending to the
+    // file then starts a new line.
+    let mut content = String::new();
+    for line in lines.iter() {
+        content.push_str(&format!("{line}"));
+        content.push('\n');
+    }
+    std::fs::write(path, content).map_err(|e| {
         BioLangError::runtime(
             ErrorKind::IOError,
             format!("write_lines() failed: {e}"),
@@ -278,7 +285,42 @@ fn builtin_abs_path(args: Vec<Value>) -> Result<Value> {
     let abs = std::fs::canonicalize(path).map_err(|e| {
         BioLangError::runtime(ErrorKind::IOError, format!("abs_path() failed: {e}"), None)
     })?;
-    Ok(Value::Str(abs.to_string_lossy().to_string()))
+    Ok(Value::Str(without_verbatim_prefix(&abs.to_string_lossy())))
+}
+
+/// A canonical Windows path in the form people type: `canonicalize` gives
+/// the verbatim `\\?\C:\...` (and `\\?\UNC\server\...`), which few tools
+/// accept. A path that needs the prefix (one past the old length limit, or
+/// with a component Windows reserves) keeps it. Other paths pass unchanged.
+fn without_verbatim_prefix(path: &str) -> String {
+    if path.len() >= 260 {
+        return path.to_string();
+    }
+    let reserved = |rest: &str| {
+        rest.split('\\').any(|part| {
+            let stem = part.split('.').next().unwrap_or("").to_ascii_uppercase();
+            matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+                || (stem.len() == 4
+                    && (stem.starts_with("COM") || stem.starts_with("LPT"))
+                    && stem.as_bytes()[3].is_ascii_digit())
+                || part.ends_with(['.', ' '])
+        })
+    };
+    if let Some(unc) = path.strip_prefix(r"\\?\UNC\") {
+        if !reserved(unc) {
+            return format!(r"\\{unc}");
+        }
+    } else if let Some(local) = path.strip_prefix(r"\\?\") {
+        let drive = local.as_bytes();
+        if drive.len() >= 3
+            && drive[0].is_ascii_alphabetic()
+            && &drive[1..3] == b":\\"
+            && !reserved(&local[3..])
+        {
+            return local.to_string();
+        }
+    }
+    path.to_string()
 }
 
 fn builtin_file_size(args: Vec<Value>) -> Result<Value> {
@@ -417,4 +459,30 @@ fn builtin_remove_dir(args: Vec<Value>) -> Result<Value> {
         )
     })?;
     Ok(Value::Nil)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::without_verbatim_prefix;
+
+    #[test]
+    fn a_canonical_windows_path_loses_the_verbatim_prefix() {
+        assert_eq!(without_verbatim_prefix(r"\\?\C:\work\bio"), r"C:\work\bio");
+        assert_eq!(
+            without_verbatim_prefix(r"\\?\UNC\server\share\x"),
+            r"\\server\share\x"
+        );
+        // Paths that need the prefix keep it.
+        assert_eq!(
+            without_verbatim_prefix(r"\\?\C:\dir\NUL"),
+            r"\\?\C:\dir\NUL"
+        );
+        assert_eq!(
+            without_verbatim_prefix(r"\\?\C:\dir\com1.txt"),
+            r"\\?\C:\dir\com1.txt"
+        );
+        let long = format!(r"\\?\C:\{}", "a".repeat(300));
+        assert_eq!(without_verbatim_prefix(&long), long);
+        assert_eq!(without_verbatim_prefix("/home/user/x"), "/home/user/x");
+    }
 }

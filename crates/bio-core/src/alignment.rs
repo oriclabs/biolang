@@ -241,39 +241,70 @@ pub fn align(seq1: &str, seq2: &str, params: &AlignParams) -> AlignResult {
     let mut aln1 = Vec::new();
     let mut aln2 = Vec::new();
 
+    // The traceback follows the matrix each step came from. Inside a gap it
+    // must stay in that gap's matrix until the step that opened it: going back
+    // to M after every gap base re-decides each base on its own, which can
+    // split one long gap into several and charge the opening more than once,
+    // so the strings scored worse than the score reported.
+    #[derive(Clone, Copy, PartialEq)]
+    enum State {
+        M,
+        X,
+        Y,
+    }
+    let open_ext = params.gap_open + params.gap_extend;
+    let mut state = State::M;
     while i > 0 || j > 0 {
-        if is_local && mat_m[i][j] == 0 {
-            break;
-        }
-
-        // A free leading gap means the alignment may simply start here.
-        if free_lead_1 && j == 0 {
-            break;
-        }
-        if free_lead_2 && i == 0 {
-            break;
-        }
-
-        if i > 0 && j > 0 {
-            let s = score_pair(s1[i - 1], s2[j - 1]);
-            if mat_m[i][j] == mat_m[i - 1][j - 1] + s {
-                aln1.push(s1[i - 1]);
-                aln2.push(s2[j - 1]);
-                i -= 1;
-                j -= 1;
-                continue;
+        match state {
+            State::M => {
+                if is_local && mat_m[i][j] == 0 {
+                    break;
+                }
+                // A free leading gap means the alignment may simply start here.
+                if free_lead_1 && j == 0 {
+                    break;
+                }
+                if free_lead_2 && i == 0 {
+                    break;
+                }
+                if i > 0
+                    && j > 0
+                    && mat_m[i][j] == mat_m[i - 1][j - 1] + score_pair(s1[i - 1], s2[j - 1])
+                {
+                    aln1.push(s1[i - 1]);
+                    aln2.push(s2[j - 1]);
+                    i -= 1;
+                    j -= 1;
+                } else if i > 0 && mat_m[i][j] == mat_x[i][j] {
+                    state = State::X;
+                } else if j > 0 && mat_m[i][j] == mat_y[i][j] {
+                    state = State::Y;
+                } else {
+                    break;
+                }
             }
-        }
-        if i > 0 && mat_m[i][j] == mat_x[i][j] {
-            aln1.push(s1[i - 1]);
-            aln2.push(b'-');
-            i -= 1;
-        } else if j > 0 {
-            aln1.push(b'-');
-            aln2.push(s2[j - 1]);
-            j -= 1;
-        } else {
-            break;
+            // A gap in seq2: s1[i - 1] against '-'.
+            State::X => {
+                aln1.push(s1[i - 1]);
+                aln2.push(b'-');
+                let opened = mat_x[i][j] == mat_m[i - 1][j] + open_ext;
+                let extended = mat_x[i][j] == mat_x[i - 1][j] + params.gap_extend;
+                if opened || !extended {
+                    state = State::M;
+                }
+                i -= 1;
+            }
+            // A gap in seq1: '-' against s2[j - 1].
+            State::Y => {
+                aln1.push(b'-');
+                aln2.push(s2[j - 1]);
+                let opened = mat_y[i][j] == mat_m[i][j - 1] + open_ext;
+                let extended = mat_y[i][j] == mat_y[i][j - 1] + params.gap_extend;
+                if opened || !extended {
+                    state = State::M;
+                }
+                j -= 1;
+            }
         }
     }
 

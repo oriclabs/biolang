@@ -2,15 +2,18 @@ Package: biolang
 Type: Package
 Title: The 'BioLang' Bioinformatics Engine
 Version: 1.9.0
-Authors@R: person("Raj", "Bandi", role = c("aut", "cre"), email = "raj@oriclabs.com")
+Authors@R: person("Raj", "Bandi", role = c("aut", "cre"), email = "oriclabsau@gmail.com")
 Description: Runs 'BioLang' code and calls its builtin functions with R
     values: vectors, lists, data frames and matrices go in, and come back
     the same way. Sequences, sets and values R has no type for have small
     S3 classes.
 License: MIT + file LICENSE
 URL: https://biolang.dev, https://github.com/oriclabs/biolang
+BugReports: https://github.com/oriclabs/biolang/issues
 Encoding: UTF-8
 Depends: R (>= 4.2)
 Suggests: jsonlite
 SystemRequirements: Cargo (Rust's package manager), rustc, GNU make
 Config/rextendr/version: 0.4.0
+Roxygen: list(markdown = TRUE)
+Config/roxygen2/version: 8.1.2

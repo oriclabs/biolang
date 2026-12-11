@@ -12,6 +12,8 @@ import 'dart:io';
 import 'package:biolang/biolang.dart';
 import 'package:test/test.dart';
 
+import 'methods.g.dart';
+
 String libraryPath() {
   final given = Platform.environment['BIOLANG_LIBRARY'];
   if (given != null && given.isNotEmpty) return given;
@@ -89,6 +91,9 @@ void main() {
           } else if (step.containsKey('set')) {
             session[step['set'] as String] = Wire.decode(step['value']);
             value = null;
+          } else if (step.containsKey('release')) {
+            session.release(Opaque('', '', handle: step['release'] as int));
+            value = null;
           } else {
             value = session[step['get'] as String];
           }
@@ -118,6 +123,40 @@ void main() {
         if (wrong.isNotEmpty) {
           failures.add('${testCase['name']}, step $index: $wrong wrong '
               '(value=${ok ? Wire.encode(value) : ''}, output=${jsonEncode(printed.toString())}, error=$kind: $message)');
+        }
+        // A builtin's call step again, through its generated method
+        // (methods.g.dart).
+        final method = methodCases[step['call']];
+        final args = step.containsKey('call')
+            ? Wire.decode(step['args']) as List<Object?>
+            : const <Object?>[];
+        if (method != null &&
+            args.length >= method.$1 &&
+            (method.$2 < 0 || args.length <= method.$2)) {
+          steps++;
+          final viaMethod = <String>[];
+          try {
+            final got = method.$3(session, args);
+            if (expect_['ok'] != true) viaMethod.add('ok');
+            if (expect_.containsKey('value') &&
+                !same(jsonDecode(Wire.encode(got)), expect_['value'])) {
+              viaMethod.add('value');
+            }
+          } on BioLangException catch (e) {
+            if (expect_['ok'] == true) viaMethod.add('ok');
+            if (expect_.containsKey('error_kind') &&
+                e.kind != expect_['error_kind']) {
+              viaMethod.add('error_kind');
+            }
+            if (expect_.containsKey('error_contains') &&
+                !e.message.contains(expect_['error_contains'] as String)) {
+              viaMethod.add('error_contains');
+            }
+          }
+          if (viaMethod.isNotEmpty) {
+            failures.add('${testCase['name']}, step $index, through the '
+                'method: $viaMethod wrong');
+          }
         }
       }
       session.close();

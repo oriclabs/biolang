@@ -81,6 +81,37 @@ fn parse_fastq(text: &str) -> Vec<(String, String)> {
     reads
 }
 
+/// The text of a FASTQ file, `.gz` decompressed.
+fn read_fastq_file(path: &str) -> Result<String> {
+    use std::io::Read;
+    let io_error = |e: std::io::Error| {
+        BioLangError::runtime(
+            ErrorKind::IOError,
+            format!("fastq_stats(): cannot read '{path}': {e}"),
+            None,
+        )
+    };
+    let file = std::fs::File::open(path).map_err(io_error)?;
+    let mut text = String::new();
+    if path.ends_with(".gz") || path.ends_with(".bgz") {
+        #[cfg(feature = "zlib")]
+        flate2::read::MultiGzDecoder::new(file)
+            .read_to_string(&mut text)
+            .map_err(io_error)?;
+        #[cfg(not(feature = "zlib"))]
+        return Err(BioLangError::runtime(
+            ErrorKind::IOError,
+            format!("fastq_stats(): '{path}' is compressed, and this build has no gzip support"),
+            None,
+        ));
+    } else {
+        std::io::BufReader::new(file)
+            .read_to_string(&mut text)
+            .map_err(io_error)?;
+    }
+    Ok(text)
+}
+
 fn mean_phred(qual: &str) -> f64 {
     if qual.is_empty() {
         return 0.0;
@@ -94,21 +125,8 @@ fn gc_fraction(seq: &str) -> f64 {
 }
 
 fn compute_n50(lengths: &[usize]) -> usize {
-    if lengths.is_empty() {
-        return 0;
-    }
-    let mut sorted = lengths.to_vec();
-    sorted.sort_unstable_by(|a, b| b.cmp(a)); // descending
-    let total: usize = sorted.iter().sum();
-    let half = total / 2;
-    let mut cumsum = 0usize;
-    for &l in &sorted {
-        cumsum += l;
-        if cumsum >= half {
-            return l;
-        }
-    }
-    *sorted.last().unwrap_or(&0)
+    let lengths: Vec<i64> = lengths.iter().map(|&l| l as i64).collect();
+    bl_core::bio_core::seq_ops::n50(&lengths) as usize
 }
 
 fn median_f64(v: &mut Vec<f64>) -> f64 {
@@ -127,7 +145,16 @@ fn median_f64(v: &mut Vec<f64>) -> f64 {
 // ── fastq_stats ───────────────────────────────────────────────────────
 
 fn builtin_fastq_stats(args: Vec<Value>) -> Result<Value> {
-    let text = require_str(&args[0], "fastq_stats")?;
+    let arg = require_str(&args[0], "fastq_stats")?;
+    // FASTQ text starts with '@'; anything else is a path, as fasta_stats
+    // takes one. A path used to be parsed as text and gave all zeros.
+    let from_file;
+    let text = if arg.trim_start().starts_with('@') || arg.contains('\n') {
+        arg
+    } else {
+        from_file = read_fastq_file(arg)?;
+        from_file.as_str()
+    };
     let reads = parse_fastq(text);
 
     if reads.is_empty() {

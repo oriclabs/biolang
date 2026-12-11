@@ -1,0 +1,9 @@
+# What `dart pub publish` leaves out. A .pubignore replaces this folder's
+# .gitignore for publishing, so its entries are repeated here.
+.dart_tool/
+.packages
+pubspec.lock
+build/
+# The Flutter example app (with its Android, iOS and Windows projects) is
+# for the repository; pub.dev shows example/.
+flutter_example/

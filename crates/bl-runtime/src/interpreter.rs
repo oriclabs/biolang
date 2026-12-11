@@ -30,6 +30,37 @@ use std::sync::Arc;
 /// Raising this without also raising the stack size reintroduces the crash.
 const MAX_CALL_DEPTH: usize = 600;
 
+/// How much of its own stack the interpreter may use in WebAssembly before
+/// a call is refused as too deep.
+///
+/// Two stacks run out there, and neither can be caught once it does: the
+/// module's stack in linear memory, which traps with "memory access out of
+/// bounds" (it was 1 MB, and ran out near 200 nested BioLang calls), and the
+/// JavaScript engine's own stack, which every WebAssembly frame also uses
+/// (about 1 MB in V8, where it threw "Maximum call stack size exceeded"
+/// between 170 and 335 calls, depending on the function). Either leaves the
+/// session unusable. The engine's stack cannot be measured from inside the
+/// module, but it grows with the module's: in V8 by about 0.3 bytes for each
+/// byte, across the function shapes measured. So a call is refused once the
+/// module's stack in use passes this budget, about 0.6 MB of V8's stack:
+/// some 200 calls of a small function, 110 of a larger one. bl-wasm links a
+/// 4 MB stack, which leaves the builtins room beyond the budget.
+#[cfg(target_arch = "wasm32")]
+const WASM_STACK_BUDGET: usize = 2 * 1024 * 1024;
+
+/// Whether the interpreter has used up its WebAssembly stack budget. The
+/// stack grows down, so the highest address of a local seen so far stands
+/// for its top, and the distance down to this one is the stack in use.
+#[cfg(target_arch = "wasm32")]
+fn wasm_stack_exhausted() -> bool {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static TOP: AtomicUsize = AtomicUsize::new(0);
+    let marker = 0u8;
+    let address = std::hint::black_box(&marker) as *const u8 as usize;
+    let top = TOP.fetch_max(address, Ordering::Relaxed).max(address);
+    top - address > WASM_STACK_BUDGET
+}
+
 fn virtual_module_path(key: &str) -> PathBuf {
     PathBuf::from(format!("<virtual>/{key}.bl"))
 }
@@ -164,6 +195,12 @@ pub struct Interpreter {
     /// the global scope; skipping that when there is nothing to find takes the
     /// cost out of every assignment in every loop.
     declared_const: bool,
+    /// Whether the program has declared anything a call has to look for a
+    /// marker of: a decorator (`@memoize`, `@validate`, `@vectorize`), an
+    /// `async` function or named returns. The same reasoning as
+    /// `declared_const`: most programs have none, and the probes would
+    /// otherwise cost several lookups on every call.
+    declared_call_markers: bool,
     /// Cache of loaded modules: canonical path → exported (name, value) pairs
     loaded_modules: HashMap<PathBuf, RecordMap>,
     /// Source modules supplied by an embedding front end without a filesystem.
@@ -201,6 +238,10 @@ pub struct Interpreter {
     pub type_check: bool,
     /// Verbose mode: print each step to stderr as it executes
     pub verbose: bool,
+    /// Expressions registered by `defer`, innermost last. Each block (and a
+    /// whole program) remembers how many there were when it started and runs
+    /// the ones added since, newest first, as it exits. See `exec_block`.
+    defers: Vec<Spanned<Expr>>,
 }
 
 /// Scientific notation in the shape Python prints it.
@@ -266,6 +307,7 @@ impl Interpreter {
         Self {
             env,
             declared_const: false,
+            declared_call_markers: false,
             loaded_modules: HashMap::new(),
             virtual_modules: HashMap::new(),
             fallback_modules: HashMap::new(),
@@ -282,6 +324,7 @@ impl Interpreter {
             switched_from: None,
             type_check: false,
             verbose: false,
+            defers: Vec::new(),
         }
     }
 
@@ -289,6 +332,9 @@ impl Interpreter {
         Self {
             env,
             declared_const: false,
+            // The environment may carry markers declared elsewhere, which
+            // this interpreter never saw being declared: always look.
+            declared_call_markers: true,
             loaded_modules: HashMap::new(),
             virtual_modules: HashMap::new(),
             fallback_modules: HashMap::new(),
@@ -305,6 +351,7 @@ impl Interpreter {
             switched_from: None,
             type_check: false,
             verbose: false,
+            defers: Vec::new(),
         }
     }
 
@@ -316,14 +363,44 @@ impl Interpreter {
         &mut self.env
     }
 
+    /// The value a host names to call: a variable, or `module.function` for
+    /// a module imported with `import "x.bl" as module`, which is a record of
+    /// its exports. A dotted name was looked up as one variable, so the SDKs
+    /// could not call a function of a module imported under a name.
+    fn lookup_callable(&self, name: &str) -> Result<Value> {
+        if let Some(found) = self.env.lookup(name) {
+            return Ok(found.clone());
+        }
+        if let Some((module, field)) = name.split_once('.') {
+            if let Some(Value::Record(fields) | Value::Map(fields)) = self.env.lookup(module) {
+                if let Some(found) = fields.get(field) {
+                    return Ok(found.clone());
+                }
+                return Err(BioLangError::name_error(
+                    format!("undefined function '{name}': '{module}' has no '{field}'"),
+                    None,
+                ));
+            }
+        }
+        Err(BioLangError::name_error(
+            format!("undefined function '{name}'"),
+            None,
+        ))
+    }
+
     /// Call a value already registered in the interpreter environment. This is
     /// the non-source interop path used by WASM hosts after they have converted
     /// JavaScript arguments into BioLang values.
     pub fn call_named_value(&mut self, name: &str, args: Vec<Value>) -> Result<Value> {
-        let function = self.env.lookup(name).cloned().ok_or_else(|| {
-            BioLangError::name_error(format!("undefined function '{name}'"), None)
-        })?;
+        let function = self.lookup_callable(name)?;
         self.call_value(&function, args, bl_core::span::Span::default())
+    }
+
+    /// Call a function value (a closure, a builtin, a partial) with
+    /// already-evaluated arguments: what a host does with a function it got
+    /// back from BioLang.
+    pub fn call_function_value(&mut self, function: &Value, args: Vec<Value>) -> Result<Value> {
+        self.call_value(function, args, bl_core::span::Span::default())
     }
 
     /// Call a registered function with already-evaluated positional and named
@@ -336,9 +413,7 @@ impl Interpreter {
         positional: Vec<Value>,
         named: Vec<(String, Value)>,
     ) -> Result<Value> {
-        let function = self.env.lookup(name).cloned().ok_or_else(|| {
-            BioLangError::name_error(format!("undefined function '{name}'"), None)
-        })?;
+        let function = self.lookup_callable(name)?;
         let span = bl_core::span::Span::default();
         match &function {
             Value::NativeFunction { .. } if named.is_empty() => {
@@ -352,7 +427,7 @@ impl Interpreter {
                 Some(span),
             )),
             Value::Function(function_) => {
-                self.call_user_function(function_, positional, named, span)
+                self.invoke_function(function_, positional, named, span)
             }
             _ => Err(BioLangError::type_error(
                 format!("'{name}' is not callable"),
@@ -401,6 +476,8 @@ impl Interpreter {
         register_builtins(&mut self.env);
         // The const markers went with the environment.
         self.declared_const = false;
+        self.declared_call_markers = false;
+        self.defers.clear();
         self.loaded_modules.clear();
         self.loading_modules.clear();
         self.current_file = None;
@@ -521,7 +598,8 @@ impl Interpreter {
         if self.loading_modules.is_empty() {
             bl_core::warnings::reset();
         }
-        let mut last = Value::Nil;
+        let deferred_before = self.defers.len();
+        let mut result = Ok(Value::Nil);
         for (i, stmt) in program.stmts.iter().enumerate() {
             if self.verbose {
                 let label = verbose_stmt_label(&stmt.node);
@@ -533,9 +611,20 @@ impl Interpreter {
                     )
                 );
             }
-            last = self.exec_stmt(stmt)?;
+            match self.exec_stmt(stmt) {
+                Ok(value) => result = Ok(value),
+                Err(error) => {
+                    result = Err(error);
+                    break;
+                }
+            }
         }
-        Ok(last)
+        // A `defer` at the top level of a script (or of one REPL entry, or of
+        // a module while it loads) runs when that program finishes.
+        if self.defers.len() > deferred_before {
+            result = self.run_defers(deferred_before, result);
+        }
+        result.map_err(misplaced_control_flow)
     }
 
     #[inline(never)]
@@ -620,6 +709,7 @@ impl Interpreter {
                         // Mark this function for parameter type validation at call time
                         self.env
                             .define(format!("__validate_{name}"), Value::Bool(true));
+                        self.declared_call_markers = true;
                         continue;
                     }
                     if dec_name == "memoize" || dec_name == "memo" || dec_name == "cache" {
@@ -627,11 +717,23 @@ impl Interpreter {
                             format!("__memoize_{name}"),
                             Value::Record((RecordMap::new()).into()),
                         );
+                        self.declared_call_markers = true;
+                        continue;
+                    }
+                    // `@once` runs the body on the first call and hands back
+                    // that result after; `@time_it` reports how long each call
+                    // took. Both were looked up as builtins that returned the
+                    // function unchanged, so neither did anything.
+                    if dec_name == "once" || dec_name == "time_it" {
+                        self.env
+                            .define(wrapper_marker(dec_name, name), wrapper_state(dec_name));
+                        self.declared_call_markers = true;
                         continue;
                     }
                     if dec_name == "vectorize" || dec_name == "vec" {
                         self.env
                             .define(format!("__vectorize_{name}"), Value::Bool(true));
+                        self.declared_call_markers = true;
                         continue;
                     }
                     if let Some(decorator) = self.env.lookup(dec_name).cloned() {
@@ -643,6 +745,7 @@ impl Interpreter {
                 if *is_async {
                     self.env
                         .define(format!("__async_{name}"), Value::Bool(true));
+                    self.declared_call_markers = true;
                 }
                 // Store named return field names for auto-wrapping
                 if !named_returns.is_empty() {
@@ -654,6 +757,7 @@ impl Interpreter {
                         format!("__named_returns_{name}"),
                         Value::List((names).into()),
                     );
+                    self.declared_call_markers = true;
                 }
                 // If there's a where clause, prepend it as a guard to the function body
                 if let Some(where_expr) = where_clause {
@@ -844,57 +948,15 @@ impl Interpreter {
                 }
             }
             Stmt::Import { path, alias } => {
-                #[cfg(feature = "native")]
-                {
-                    let virtual_key = path.replace('\\', "/");
-                    let exports = if self.virtual_modules.contains_key(&virtual_key) {
-                        self.load_virtual_module(path, Some(stmt.span))?
-                    } else {
-                        match self.resolve_module_path(path, Some(stmt.span)) {
-                            Ok(resolved) => self.load_module(&resolved, Some(stmt.span))?,
-                            Err(_) if self.fallback_modules.contains_key(&virtual_key) => {
-                                // From here on the module is an ordinary
-                                // virtual one, so `from ... import` and
-                                // repeated imports find it the same way.
-                                let source = self.fallback_modules[&virtual_key].clone();
-                                self.virtual_modules.insert(virtual_key.clone(), source);
-                                self.load_virtual_module(path, Some(stmt.span))?
-                            }
-                            Err(_) => {
-                                // Fall back to plugin resolution.
-                                let exports = crate::plugins::load_plugin(path)?;
-                                if exports.is_empty() {
-                                    return Err(BioLangError::import_error(
-                                        format!("module or plugin '{path}' not found"),
-                                        Some(stmt.span),
-                                    ));
-                                }
-                                exports
-                            }
-                        }
-                    };
-                    if let Some(alias_name) = alias {
-                        self.env
-                            .define(alias_name.clone(), Value::Record((exports).into()));
-                    } else {
-                        for (name, value) in exports {
-                            self.env.define(name, value);
-                        }
+                let exports = self.import_exports(path, stmt.span)?;
+                if let Some(alias_name) = alias {
+                    self.env
+                        .define(alias_name.clone(), Value::Record((exports).into()));
+                } else {
+                    for (name, value) in exports {
+                        self.bind_imported(name, value);
                     }
                 }
-                #[cfg(not(feature = "native"))]
-                {
-                    let exports = self.load_virtual_module(path, Some(stmt.span))?;
-                    if let Some(alias_name) = alias {
-                        self.env
-                            .define(alias_name.clone(), Value::Record((exports).into()));
-                    } else {
-                        for (name, value) in exports {
-                            self.env.define(name, value);
-                        }
-                    }
-                }
-                #[allow(unreachable_code)]
                 Ok(Value::Nil)
             }
             Stmt::Yield(expr) => {
@@ -1027,13 +1089,33 @@ impl Interpreter {
                 Ok(Value::Nil)
             }
             Stmt::Trait { name, methods } => {
-                // Store required method names
+                // Every method the trait names, and the default bodies of
+                // those that have one, as functions closing over this scope.
+                let closure_env = self.env.current_scope_id();
                 let method_names: Vec<Value> =
                     methods.iter().map(|m| Value::Str(m.name.clone())).collect();
+                let mut defaults = RecordMap::new();
+                for method in methods {
+                    if let Some(body) = &method.body {
+                        defaults.insert(
+                            method.name.clone(),
+                            Value::Function(std::sync::Arc::new(bl_core::value::FunctionValue {
+                                name: Some(method.name.clone()),
+                                params: method.params.clone(),
+                                body: body.clone(),
+                                closure_env: Some(closure_env),
+                                doc: None,
+                                is_generator: false,
+                                file: self.definition_file(),
+                            })),
+                        );
+                    }
+                }
                 let mut meta = RecordMap::new();
                 meta.insert("__type".to_string(), Value::Str("trait_def".to_string()));
                 meta.insert("name".to_string(), Value::Str(name.clone()));
                 meta.insert("methods".to_string(), Value::List((method_names).into()));
+                meta.insert("defaults".to_string(), Value::Record(defaults.into()));
                 self.env
                     .define(format!("__trait_{name}"), Value::Record((meta).into()));
                 Ok(Value::Nil)
@@ -1043,6 +1125,23 @@ impl Interpreter {
                 trait_name,
                 methods,
             } => {
+                // The trait first, so that an impl of one that does not exist
+                // defines nothing.
+                let trait_meta = match trait_name {
+                    Some(trait_n) => match self.env.lookup(&format!("__trait_{trait_n}")) {
+                        Some(Value::Record(meta)) => Some((trait_n, meta.clone())),
+                        _ => {
+                            return Err(BioLangError::name_error(
+                                format!(
+                                    "impl {trait_n} for {type_name}: no trait named '{trait_n}' is declared"
+                                ),
+                                Some(stmt.span),
+                            ))
+                        }
+                    },
+                    None => None,
+                };
+                let mut defined = Vec::new();
                 for method_stmt in methods {
                     if let Stmt::Fn {
                         name: method_name,
@@ -1066,26 +1165,37 @@ impl Interpreter {
                             }));
                         self.env
                             .define(format!("__impl_{type_name}_{method_name}"), func);
+                        defined.push(method_name.clone());
                     }
                 }
-                // Validate trait implementation if specified
-                if let Some(ref trait_n) = trait_name {
-                    if let Some(trait_meta) =
-                        self.env.lookup(&format!("__trait_{trait_n}")).cloned()
-                    {
-                        if let Value::Record(meta) = trait_meta {
-                            if let Some(Value::List(required)) = meta.get("methods") {
-                                for req in required.iter() {
-                                    if let Value::Str(method_name) = req {
-                                        let key = format!("__impl_{type_name}_{method_name}");
-                                        if !self.env.has(&key) {
-                                            return Err(BioLangError::runtime(
-                                                ErrorKind::TypeError,
-                                                format!("impl {trait_n} for {type_name}: missing required method '{method_name}'"),
-                                                Some(stmt.span),
-                                            ));
-                                        }
-                                    }
+                // Every method of the trait must now be defined for the type:
+                // by this impl, or by the trait's default body.
+                if let Some((trait_n, meta)) = trait_meta {
+                    let defaults = match meta.get("defaults") {
+                        Some(Value::Record(defaults)) => Some(defaults.clone()),
+                        _ => None,
+                    };
+                    if let Some(Value::List(required)) = meta.get("methods") {
+                        for req in required.iter() {
+                            let Value::Str(method_name) = req else {
+                                continue;
+                            };
+                            if defined.contains(method_name) {
+                                continue;
+                            }
+                            let default = defaults
+                                .as_ref()
+                                .and_then(|defaults| defaults.get(method_name).cloned());
+                            match default {
+                                Some(func) => self
+                                    .env
+                                    .define(format!("__impl_{type_name}_{method_name}"), func),
+                                None => {
+                                    return Err(BioLangError::runtime(
+                                        ErrorKind::TypeError,
+                                        format!("impl {trait_n} for {type_name}: missing required method '{method_name}'"),
+                                        Some(stmt.span),
+                                    ))
                                 }
                             }
                         }
@@ -1131,11 +1241,9 @@ impl Interpreter {
                 }
             }
             Stmt::Defer(expr) => {
-                // Defer is best-effort: store the expression for later.
-                // In this tree-walking interpreter, we evaluate it immediately
-                // since we don't have a true scope-exit mechanism. This gives
-                // the user a place to put cleanup code that documents intent.
-                let _ = self.eval_expr(expr)?;
+                // Registered now, run when the enclosing block exits: see
+                // `exec_block` and `run_defers`.
+                self.defers.push(expr.clone());
                 Ok(Value::Nil)
             }
             Stmt::ParallelFor {
@@ -1206,49 +1314,109 @@ impl Interpreter {
                 Ok(Value::Nil)
             }
             Stmt::FromImport { path, names } => {
-                // `from "module" import name1, name2`
-                // First load the module normally, then selectively import names
-                let import_stmt = Spanned::new(
-                    Stmt::Import {
-                        path: path.clone(),
-                        alias: None,
-                    },
-                    stmt.span,
-                );
-                self.exec_stmt(&import_stmt)?;
-                // The module's exported names should now be in the module cache.
-                // Re-load from cache and bind only the requested names.
-                #[cfg(feature = "native")]
-                {
-                    let virtual_key = path.replace('\\', "/");
-                    let canonical = if self.virtual_modules.contains_key(&virtual_key) {
-                        virtual_module_path(&virtual_key)
-                    } else {
-                        self.resolve_module_path(path, Some(stmt.span))?
-                    };
-                    if let Some(exports) = self.loaded_modules.get(&canonical).cloned() {
-                        for name in names {
-                            if let Some(val) = exports.get(name) {
-                                self.env.define(name.clone(), val.clone());
-                            } else {
-                                return Err(BioLangError::import_error(
-                                    format!("name '{name}' not found in module '{path}'"),
-                                    Some(stmt.span),
-                                ));
-                            }
+                // `from "module" import name1, name2` binds those names and no
+                // others. The module is loaded (once, and cached) exactly as
+                // `import` loads it; it used to be imported whole first, which
+                // put every other name it defines in scope as well.
+                let exports = self.import_exports(path, stmt.span)?;
+                for name in names {
+                    if !exports.contains_key(name) {
+                        return Err(BioLangError::import_error(
+                            format!("name '{name}' not found in module '{path}'"),
+                            Some(stmt.span),
+                        ));
+                    }
+                }
+                for name in names {
+                    self.bind_imported(name.clone(), exports[name].clone());
+                    // What the declaration of `name` recorded beside it: that
+                    // it is a struct or a trait, a const, decorated, async.
+                    for prefix in NAME_MARKER_PREFIXES {
+                        let marker = format!("{prefix}{name}");
+                        if let Some(value) = exports.get(&marker) {
+                            self.bind_imported(marker, value.clone());
                         }
                     }
                 }
-                #[cfg(not(feature = "native"))]
-                {
-                    return Err(BioLangError::runtime(
-                        ErrorKind::ImportError,
-                        "from-import not available without native feature",
-                        Some(stmt.span),
-                    ));
+                // Methods belong to a type, not to a name: a value of a type
+                // the module defines finds its methods whichever names were
+                // imported, as it would if they had all been.
+                for (key, value) in exports.iter() {
+                    if key.starts_with("__impl_") {
+                        self.bind_imported(key.clone(), value.clone());
+                    }
                 }
                 Ok(Value::Nil)
             }
+        }
+    }
+
+    /// Bind a name an import brings in. A const or a call marker (a
+    /// decorator, `async`, named returns) arriving this way has to switch on
+    /// the checks for it, as declaring it here would have.
+    fn bind_imported(&mut self, name: String, value: Value) {
+        if name.starts_with("__const_") {
+            self.declared_const = true;
+        }
+        if CALL_MARKER_PREFIXES
+            .iter()
+            .any(|prefix| name.starts_with(prefix))
+        {
+            self.declared_call_markers = true;
+        }
+        // A plugin operation named like a builtin replaces it for the rest of
+        // the script, which went unnoticed: `consensus` stopped being the
+        // builtin after `import "some-plugin"`.
+        if let Value::PluginFunction(plugin) = &value {
+            if matches!(
+                self.env.lookup(&name),
+                Some(Value::NativeFunction { name: builtin, .. }) if *builtin == name
+            ) {
+                bl_core::warnings::warn_once(&format!(
+                    "plugin '{}' defines '{name}', which replaces the builtin '{name}' in this script; import it with `as` to keep both",
+                    plugin.plugin_name
+                ));
+            }
+        }
+        self.env.define(name, value);
+    }
+
+    /// The names a module defines, for `import` and `from ... import`:
+    /// loaded on first use and cached after that. A module supplied by the
+    /// host, one on disk, a bundled fallback and a plugin are tried in turn.
+    fn import_exports(&mut self, path: &str, span: bl_core::span::Span) -> Result<RecordMap> {
+        #[cfg(feature = "native")]
+        {
+            let virtual_key = path.replace('\\', "/");
+            if self.virtual_modules.contains_key(&virtual_key) {
+                return self.load_virtual_module(path, Some(span));
+            }
+            match self.resolve_module_path(path, Some(span)) {
+                Ok(resolved) => self.load_module(&resolved, Some(span)),
+                Err(_) if self.fallback_modules.contains_key(&virtual_key) => {
+                    // From here on the module is an ordinary virtual one, so
+                    // `from ... import` and repeated imports find it the same
+                    // way.
+                    let source = self.fallback_modules[&virtual_key].clone();
+                    self.virtual_modules.insert(virtual_key.clone(), source);
+                    self.load_virtual_module(path, Some(span))
+                }
+                Err(_) => {
+                    // Fall back to plugin resolution.
+                    let exports = crate::plugins::load_plugin(path)?;
+                    if exports.is_empty() {
+                        return Err(BioLangError::import_error(
+                            format!("module or plugin '{path}' not found"),
+                            Some(span),
+                        ));
+                    }
+                    Ok(exports)
+                }
+            }
+        }
+        #[cfg(not(feature = "native"))]
+        {
+            self.load_virtual_module(path, Some(span))
         }
     }
 
@@ -1304,11 +1472,82 @@ impl Interpreter {
     }
 
     fn exec_block(&mut self, stmts: &[Spanned<Stmt>]) -> Result<Value> {
-        let mut last = Value::Nil;
+        let deferred_before = self.defers.len();
+        let mut result = Ok(Value::Nil);
         for stmt in stmts {
-            last = self.exec_stmt(stmt)?;
+            match self.exec_stmt(stmt) {
+                Ok(value) => result = Ok(value),
+                Err(error) => {
+                    result = Err(error);
+                    break;
+                }
+            }
         }
-        Ok(last)
+        if self.defers.len() > deferred_before {
+            result = self.run_defers(deferred_before, result);
+        }
+        result
+    }
+
+    /// Run the expressions `defer` registered since the stack held `from`,
+    /// newest first, and settle what the block they belong to evaluates to.
+    ///
+    /// The semantics, which are those of Swift and Zig:
+    ///
+    /// - A deferred expression runs when the block it was written in exits,
+    ///   however it exits: reaching its end, `return`, `break`, `continue` or
+    ///   an error. A function body is a block, and so is a whole script, whose
+    ///   deferred expressions run when it finishes.
+    /// - It runs in that block's scope, so it sees the block's variables as
+    ///   they are at exit. Its value is discarded.
+    /// - Several run in reverse order of registration (last in, first out).
+    /// - Every one of them runs, even after an earlier one has failed.
+    /// - If the block was already failing, its error is the one raised: a
+    ///   failure during cleanup must not hide the failure that caused it. The
+    ///   cleanup error is attached to it as a hint instead.
+    /// - If the block was not failing (a value, `return`, `break` or
+    ///   `continue`), the first failing deferred expression's error is raised,
+    ///   so a cleanup that did not happen is never silent.
+    /// - `return`, `break` and `continue` inside a deferred expression only
+    ///   end that expression; they cannot change where the block goes next.
+    /// - A request to stop the run (`Interrupted`) always wins.
+    fn run_defers(&mut self, from: usize, mut result: Result<Value>) -> Result<Value> {
+        while self.defers.len() > from {
+            let expr = self.defers.pop().expect("length checked above");
+            let failure = match self.eval_expr(&expr) {
+                Ok(_) => continue,
+                Err(error)
+                    if matches!(
+                        error.kind,
+                        ErrorKind::Return | ErrorKind::Break | ErrorKind::Continue
+                    ) =>
+                {
+                    continue
+                }
+                Err(error) => error,
+            };
+            let block_failing = match &result {
+                Ok(_) => false,
+                Err(error) => !matches!(
+                    error.kind,
+                    ErrorKind::Return | ErrorKind::Break | ErrorKind::Continue
+                ),
+            };
+            if failure.kind == ErrorKind::Interrupted {
+                result = Err(failure);
+            } else if block_failing {
+                if let Err(original) = &mut result {
+                    if original.kind != ErrorKind::Interrupted {
+                        original.suggestions.push(format!(
+                            "a deferred expression also failed while unwinding: {failure}"
+                        ));
+                    }
+                }
+            } else {
+                result = Err(failure);
+            }
+        }
+        result
     }
 
     // ── Module loading (native only) ─────────────────────────────
@@ -2115,10 +2354,19 @@ impl Interpreter {
             Expr::StructLit { name, fields } => {
                 // Struct literal: evaluate fields and produce a Record
                 // with a __struct field for dispatch
+                let mut given = Vec::with_capacity(fields.len());
+                for (key, value) in fields {
+                    given.push((key.clone(), self.eval_expr(value)?));
+                }
+                // A declared struct checks the fields and fills in the
+                // defaults, exactly as `Name(field: value)` does.
+                if let Some(declared) = self.struct_fields(name) {
+                    return build_struct(name, &declared, Vec::new(), given, expr.span);
+                }
                 let mut map = RecordMap::new();
                 map.insert("__struct".to_string(), Value::Str(name.clone()));
-                for (key, value) in fields {
-                    map.insert(key.clone(), self.eval_expr(value)?);
+                for (key, value) in given {
+                    map.insert(key, value);
                 }
                 Ok(Value::Record((map).into()))
             }
@@ -2141,11 +2389,13 @@ impl Interpreter {
                                 body,
                                 closure_env,
                                 args,
+                                named,
                             } => {
                                 let params = params.clone();
                                 let body = body.clone();
                                 let closure_env = *closure_env;
                                 let args = args.clone();
+                                let named = named.clone();
                                 drop(guard);
                                 // Execute the function synchronously
                                 let result = self.call_function(
@@ -2153,7 +2403,7 @@ impl Interpreter {
                                     &body,
                                     &closure_env,
                                     args,
-                                    Vec::new(),
+                                    named,
                                     expr.span,
                                 )?;
                                 let mut guard = state.lock().unwrap();
@@ -2695,7 +2945,10 @@ impl Interpreter {
                     "id" => Ok(Value::Str(id.clone())),
                     "ref_allele" | "ref" => Ok(Value::Str(ref_allele.clone())),
                     "alt_allele" | "alt" => Ok(Value::Str(alt_allele.clone())),
-                    "quality" | "qual" => Ok(Value::Float(quality)),
+                    "quality" | "qual" => Ok(match quality {
+                        Some(q) => Value::Float(q),
+                        None => Value::Nil,
+                    }),
                     "filter" => Ok(Value::Str(filter.clone())),
                     "genotype" | "gt" if genotype.is_empty() => Ok(Value::Nil),
                     "genotype" | "gt" => Ok(Value::Str(genotype.clone())),
@@ -2854,6 +3107,10 @@ impl Interpreter {
                     "query_length" => Ok(Value::Int(read.query_length())),
                     "end_pos" => Ok(Value::Int(read.end_pos())),
                     "interval" => Ok(Value::Interval(read.to_interval())),
+                    "is_mate_unmapped" => Ok(Value::Bool(read.is_mate_unmapped())),
+                    "is_mate_reverse" => Ok(Value::Bool(read.is_mate_reverse())),
+                    "is_qc_fail" => Ok(Value::Bool(read.is_qc_fail())),
+                    "cigar_ops" => Ok(crate::value_fields::cigar_ops(read)),
                     other => Err(BioLangError::name_error(
                         format!("no field '{other}' on AlignedRead"),
                         Some(expr.span),
@@ -2894,20 +3151,9 @@ impl Interpreter {
         let obj = self.eval_expr(object)?;
         let idx = self.eval_expr(index)?;
         match (&obj, &idx) {
-            (Value::List(list), Value::Int(i)) => {
-                let i = if *i < 0 {
-                    (list.len() as i64 + i) as usize
-                } else {
-                    *i as usize
-                };
-                list.get(i).cloned().ok_or_else(|| {
-                    BioLangError::runtime(
-                        ErrorKind::IndexOutOfBounds,
-                        format!("index {i} out of bounds (len {})", list.len()),
-                        Some(expr.span),
-                    )
-                })
-            }
+            (Value::List(list), Value::Int(i)) => index_in(*i, list.len())
+                .and_then(|at| list.get(at).cloned())
+                .ok_or_else(|| out_of_bounds(*i, list.len(), "", expr.span)),
             (Value::Map(map) | Value::Record(map), Value::Str(key)) if missing_key_is_nil => {
                 Ok(map.get(key).cloned().unwrap_or(Value::Nil))
             }
@@ -2916,22 +3162,10 @@ impl Interpreter {
                     BioLangError::name_error(format!("key '{key}' not found"), Some(expr.span))
                 })
             }
-            (Value::Table(t), Value::Int(i)) => {
-                let i = if *i < 0 {
-                    (t.num_rows() as i64 + i) as usize
-                } else {
-                    *i as usize
-                };
-                if i < t.num_rows() {
-                    Ok(Value::Record((t.row_to_record(i)).into()))
-                } else {
-                    Err(BioLangError::runtime(
-                        ErrorKind::IndexOutOfBounds,
-                        format!("index {i} out of bounds (table has {} rows)", t.num_rows()),
-                        Some(expr.span),
-                    ))
-                }
-            }
+            (Value::Table(t), Value::Int(i)) => match index_in(*i, t.num_rows()) {
+                Some(row) => Ok(Value::Record((t.row_to_record(row)).into())),
+                None => Err(out_of_bounds(*i, t.num_rows(), "row ", expr.span)),
+            },
             (Value::Table(t), Value::Str(col_name)) => match t.col_index(col_name) {
                 Some(ci) => Ok(Value::List(
                     t.rows
@@ -2946,37 +3180,19 @@ impl Interpreter {
                 )),
             },
             (Value::Str(s), Value::Int(i)) => {
-                let i = if *i < 0 {
-                    (s.len() as i64 + i) as usize
-                } else {
-                    *i as usize
-                };
-                s.chars()
-                    .nth(i)
+                // Counted in characters, as the index is: a negative index
+                // counted back from the byte length landed on the wrong
+                // character in any string with non-ASCII text in it.
+                let len = s.chars().count();
+                index_in(*i, len)
+                    .and_then(|at| s.chars().nth(at))
                     .map(|c| Value::Str(c.to_string()))
-                    .ok_or_else(|| {
-                        BioLangError::runtime(
-                            ErrorKind::IndexOutOfBounds,
-                            format!("index {i} out of bounds"),
-                            Some(expr.span),
-                        )
-                    })
+                    .ok_or_else(|| out_of_bounds(*i, len, "", expr.span))
             }
             // Tuple indexing
-            (Value::Tuple(items), Value::Int(i)) => {
-                let i = if *i < 0 {
-                    (items.len() as i64 + i) as usize
-                } else {
-                    *i as usize
-                };
-                items.get(i).cloned().ok_or_else(|| {
-                    BioLangError::runtime(
-                        ErrorKind::IndexOutOfBounds,
-                        format!("tuple index {i} out of bounds (len {})", items.len()),
-                        Some(expr.span),
-                    )
-                })
-            }
+            (Value::Tuple(items), Value::Int(i)) => index_in(*i, items.len())
+                .and_then(|at| items.get(at).cloned())
+                .ok_or_else(|| out_of_bounds(*i, items.len(), "tuple ", expr.span)),
             // Slicing: list[start..end] or str[start..end]
             (
                 Value::List(list),
@@ -2986,14 +3202,9 @@ impl Interpreter {
                     inclusive,
                 },
             ) => {
-                let end = if *inclusive {
-                    *end as usize + 1
-                } else {
-                    *end as usize
-                };
-                let start = *start as usize;
+                let (start, end) = range_bounds(*start, *end, *inclusive, list.len());
                 Ok(Value::List(
-                    (list.get(start..end.min(list.len())).unwrap_or(&[]).to_vec()).into(),
+                    (list.get(start..end).unwrap_or(&[]).to_vec()).into(),
                 ))
             }
             (
@@ -3004,18 +3215,9 @@ impl Interpreter {
                     inclusive,
                 },
             ) => {
-                let end = if *inclusive {
-                    *end as usize + 1
-                } else {
-                    *end as usize
-                };
-                let start = *start as usize;
                 let chars: Vec<char> = s.chars().collect();
-                let slice: String = chars
-                    .get(start..end.min(chars.len()))
-                    .unwrap_or(&[])
-                    .iter()
-                    .collect();
+                let (start, end) = range_bounds(*start, *end, *inclusive, chars.len());
+                let slice: String = chars.get(start..end).unwrap_or(&[]).iter().collect();
                 Ok(Value::Str(slice))
             }
             (
@@ -3026,18 +3228,9 @@ impl Interpreter {
                     inclusive,
                 },
             ) => {
-                let end = if *inclusive {
-                    *end as usize + 1
-                } else {
-                    *end as usize
-                };
-                let start = *start as usize;
                 let chars: Vec<char> = seq.data.chars().collect();
-                let slice: String = chars
-                    .get(start..end.min(chars.len()))
-                    .unwrap_or(&[])
-                    .iter()
-                    .collect();
+                let (start, end) = range_bounds(*start, *end, *inclusive, chars.len());
+                let slice: String = chars.get(start..end).unwrap_or(&[]).iter().collect();
                 Ok(Value::DNA(BioSequence { data: slice }))
             }
             (
@@ -3048,18 +3241,9 @@ impl Interpreter {
                     inclusive,
                 },
             ) => {
-                let end = if *inclusive {
-                    *end as usize + 1
-                } else {
-                    *end as usize
-                };
-                let start = *start as usize;
                 let chars: Vec<char> = seq.data.chars().collect();
-                let slice: String = chars
-                    .get(start..end.min(chars.len()))
-                    .unwrap_or(&[])
-                    .iter()
-                    .collect();
+                let (start, end) = range_bounds(*start, *end, *inclusive, chars.len());
+                let slice: String = chars.get(start..end).unwrap_or(&[]).iter().collect();
                 Ok(Value::RNA(BioSequence { data: slice }))
             }
             (
@@ -3070,18 +3254,9 @@ impl Interpreter {
                     inclusive,
                 },
             ) => {
-                let end = if *inclusive {
-                    *end as usize + 1
-                } else {
-                    *end as usize
-                };
-                let start = *start as usize;
                 let chars: Vec<char> = seq.data.chars().collect();
-                let slice: String = chars
-                    .get(start..end.min(chars.len()))
-                    .unwrap_or(&[])
-                    .iter()
-                    .collect();
+                let (start, end) = range_bounds(*start, *end, *inclusive, chars.len());
+                let slice: String = chars.get(start..end).unwrap_or(&[]).iter().collect();
                 Ok(Value::Protein(BioSequence { data: slice }))
             }
             _ => Err(BioLangError::type_error(
@@ -3129,15 +3304,8 @@ impl Interpreter {
 
         match target {
                 Value::List(items) => {
-                    let position = match index_value {
-                        Value::Int(n) if n >= 0 => n as usize,
-                        Value::Int(n) => {
-                            return Err(BioLangError::runtime(
-                                ErrorKind::IndexOutOfBounds,
-                                format!("index {n} is negative"),
-                                Some(index_span),
-                            ))
-                        }
+                    let written = match index_value {
+                        Value::Int(n) => n,
                         other => {
                             return Err(BioLangError::type_error(
                                 format!("list index must be Int, got {}", other.type_of()),
@@ -3145,17 +3313,12 @@ impl Interpreter {
                             ))
                         }
                     };
+                    // A negative index counts from the end, as it does when
+                    // reading: `xs[-1] = v` replaces the last item.
+                    let Some(position) = index_in(written, items.len()) else {
+                        return Err(out_of_bounds(written, items.len(), "", index_span));
+                    };
                     let slots = std::sync::Arc::make_mut(items);
-                    if position >= slots.len() {
-                        return Err(BioLangError::runtime(
-                            ErrorKind::IndexOutOfBounds,
-                            format!(
-                                "index {position} out of bounds for a list of length {}",
-                                slots.len()
-                            ),
-                            Some(index_span),
-                        ));
-                    }
                     slots[position] = new_value;
                 }
                 Value::Map(entries) => {
@@ -3525,14 +3688,13 @@ impl Interpreter {
         // Also supports: `a |> |x| expr` (lambda application)
         match &right.node {
             Expr::Call { callee, args } => {
-                // Evaluate callee
+                // `a |> f(b, ...c, d: 1)` is `f(a, b, ...c, d: 1)`: the same
+                // arguments, by position, spread and by name, as the call
+                // written out. Names used to be dropped here, so `d: 1` went
+                // to whichever parameter came next.
                 let func = self.eval_expr(callee)?;
-                // Evaluate existing args
-                let mut evaluated_args = vec![lhs];
-                for arg in args {
-                    evaluated_args.push(self.eval_expr(&arg.value)?);
-                }
-                self.call_value(&func, evaluated_args, right.span)
+                let (positional, named) = self.eval_args(args, Some(lhs))?;
+                self.call_evaluated(&func, positional, named, right.span)
             }
             Expr::Ident(_) => {
                 // `a |> f` → `f(a)`
@@ -3552,6 +3714,68 @@ impl Interpreter {
         }
     }
 
+    /// Evaluate a call's arguments, in order, into the values passed by
+    /// position (with `...list` expanded) and those passed by name. `first`,
+    /// when given, is a value already in hand that goes before them all: the
+    /// left side of a pipe, or the object of a method call.
+    fn eval_args(
+        &mut self,
+        args: &[Arg],
+        first: Option<Value>,
+    ) -> Result<(Vec<Value>, Vec<(String, Value)>)> {
+        let mut positional = Vec::with_capacity(args.len() + usize::from(first.is_some()));
+        positional.extend(first);
+        let mut named = Vec::new();
+        for arg in args {
+            let val = self.eval_expr(&arg.value)?;
+            match &arg.name {
+                Some(name) => named.push((name.clone(), val)),
+                None if arg.spread => match val {
+                    // Spread: ...list expands into positional args
+                    Value::List(items) => positional.extend(items.iter().cloned()),
+                    other => positional.push(other),
+                },
+                None => positional.push(val),
+            }
+        }
+        Ok((positional, named))
+    }
+
+    /// Call `func` with arguments already evaluated. Every way of calling a
+    /// value with arguments written in the source ends here, so a direct call,
+    /// a pipe and a method call agree on what the arguments mean.
+    fn call_evaluated(
+        &mut self,
+        func: &Value,
+        positional: Vec<Value>,
+        named: Vec<(String, Value)>,
+        span: bl_core::span::Span,
+    ) -> Result<Value> {
+        if let Value::Function(function) = func {
+            return self.invoke_function(function, positional, named, span);
+        }
+        // Builtins are positional. A named argument used to be dropped
+        // here, which was silent and wrong rather than loud: `round(x,
+        // digits: 2)` rounded to zero digits, and `ensembl_sequence(id,
+        // type: "protein")` returned genomic DNA. Whether it errored at
+        // all depended on whether the remaining positional count still
+        // satisfied the arity, so the same mistake was sometimes an
+        // ArityError and sometimes a wrong answer. Refuse it outright.
+        if let Some((arg_name, _)) = named.first() {
+            let what = match func {
+                Value::NativeFunction { name, .. } => format!("{name}()"),
+                other => other.type_of().to_string(),
+            };
+            return Err(BioLangError::type_error(
+                format!(
+                    "{what} takes positional arguments only, but got `{arg_name}:`. Pass the value positionally instead."
+                ),
+                Some(span),
+            ));
+        }
+        self.call_value(func, positional, span)
+    }
+
     #[inline(never)]
     fn eval_call(
         &mut self,
@@ -3568,100 +3792,32 @@ impl Interpreter {
                 _ => None,
             };
             if let Some(fv) = field_val {
-                if matches!(fv, Value::Function(_) | Value::NativeFunction { .. }) {
+                // A plugin's operations are PluginFunction values: with
+                // `import "motif-finder" as mf`, `mf.find_motifs(...)` was
+                // "cannot call field" while `let f = mf.find_motifs` worked.
+                if matches!(
+                    fv,
+                    Value::Function(_) | Value::NativeFunction { .. } | Value::PluginFunction(_)
+                ) {
                     // Call the field value as a function
-                    let mut positional = Vec::new();
-                    let mut named = Vec::new();
-                    for arg in args {
-                        let val = self.eval_expr(&arg.value)?;
-                        match &arg.name {
-                            Some(name) => named.push((name.clone(), val)),
-                            None => {
-                                if arg.spread {
-                                    if let Value::List(items) = val {
-                                        positional.extend(items.iter().cloned());
-                                    } else {
-                                        positional.push(val);
-                                    }
-                                } else {
-                                    positional.push(val);
-                                }
-                            }
-                        }
-                    }
-                    return match &fv {
-                        Value::NativeFunction { name, arity } => {
-                            check_arity(name, arity, positional.len(), span)?;
-                            call_builtin(name, positional).map_err(|error| at_call(error, span))
-                        }
-                        Value::Function(function_) => {
-                            self.call_user_function(function_, positional, named, span)
-                        }
-                        _ => unreachable!(),
-                    };
+                    let (positional, named) = self.eval_args(args, None)?;
+                    return self.call_evaluated(&fv, positional, named, span);
                 }
             }
             // Impl dispatch: check __impl_{Type}_{method} BEFORE UFCS global lookup
             let type_name = self.runtime_type_name(&obj);
             let impl_key = format!("__impl_{type_name}_{field}");
             if let Some(func) = self.env.lookup(&impl_key).cloned() {
-                if let Value::Function(function_) = &func {
-                    let mut positional = vec![obj];
-                    let mut named = Vec::new();
-                    for arg in args {
-                        let val = self.eval_expr(&arg.value)?;
-                        match &arg.name {
-                            Some(name) => named.push((name.clone(), val)),
-                            None => positional.push(val),
-                        }
-                    }
-                    return self.call_user_function(function_, positional, named, span);
+                if let Value::Function(_) = &func {
+                    let (positional, named) = self.eval_args(args, Some(obj))?;
+                    return self.call_evaluated(&func, positional, named, span);
                 }
             }
             // UFCS fallback: look up field as a function, prepend obj as first arg
             if let Some(func) = self.env.lookup(field).cloned() {
                 if matches!(func, Value::Function(_) | Value::NativeFunction { .. }) {
-                    let mut positional = vec![obj];
-                    let mut named = Vec::new();
-                    for arg in args {
-                        let val = self.eval_expr(&arg.value)?;
-                        match &arg.name {
-                            Some(name) => named.push((name.clone(), val)),
-                            None => {
-                                if arg.spread {
-                                    if let Value::List(items) = val {
-                                        positional.extend(items.iter().cloned());
-                                    } else {
-                                        positional.push(val);
-                                    }
-                                } else {
-                                    positional.push(val);
-                                }
-                            }
-                        }
-                    }
-                    return match &func {
-                        Value::NativeFunction { name, arity } => {
-                            match name.as_str() {
-                                "map" | "filter" | "reduce" | "sort" | "mutate" | "summarize"
-                                | "flat_map" | "scan" | "mat_map" | "any" | "all" | "none"
-                                | "find" | "find_index" | "try_call" | "take_while"
-                                | "ode_solve" | "nls" | "par_map" | "par_filter" | "await_all"
-                                | "stream_batch" | "scatter_by" | "bench" | "where"
-                                | "case_when" | "each" | "tap" | "inspect" | "group_apply"
-                                | "partition" | "sort_by" | "count_if" => {
-                                    return self.call_hof_with_values(name, positional, span);
-                                }
-                                _ => {}
-                            }
-                            check_arity(name, arity, positional.len(), span)?;
-                            call_builtin(name, positional).map_err(|error| at_call(error, span))
-                        }
-                        Value::Function(function_) => {
-                            self.call_user_function(function_, positional, named, span)
-                        }
-                        _ => unreachable!(),
-                    };
+                    let (positional, named) = self.eval_args(args, Some(obj))?;
+                    return self.call_evaluated(&func, positional, named, span);
                 }
             }
             return Err(BioLangError::type_error(
@@ -3672,159 +3828,17 @@ impl Interpreter {
 
         let func = self.eval_expr(callee)?;
 
-        let mut positional = Vec::new();
-        let mut named = Vec::new();
-        for arg in args {
-            let val = self.eval_expr(&arg.value)?;
-            match &arg.name {
-                Some(name) => named.push((name.clone(), val)),
-                None => {
-                    if arg.spread {
-                        // Spread: ...list expands into positional args
-                        if let Value::List(items) = val {
-                            positional.extend(items.iter().cloned());
-                        } else {
-                            positional.push(val);
-                        }
-                    } else {
-                        positional.push(val);
-                    }
-                }
+        // Builtins that take closures read their own arguments: `case_when`
+        // evaluates only the branch it picks. They are handed the arguments as
+        // written, and evaluating them here as well ran every argument twice.
+        if let Value::NativeFunction { name, .. } = &func {
+            if is_written_args_hof(name) && args.iter().all(|arg| arg.name.is_none()) {
+                return self.call_hof(name, args, span);
             }
         }
 
-        match &func {
-            Value::NativeFunction { name, arity } => {
-                // Builtins are positional. A named argument used to be dropped
-                // here, which was silent and wrong rather than loud: `round(x,
-                // digits: 2)` rounded to zero digits, and `ensembl_sequence(id,
-                // type: "protein")` returned genomic DNA. Whether it errored at
-                // all depended on whether the remaining positional count still
-                // satisfied the arity, so the same mistake was sometimes an
-                // ArityError and sometimes a wrong answer. Refuse it outright.
-                if let Some((arg_name, _)) = named.first() {
-                    return Err(BioLangError::type_error(
-                        format!(
-                            "{name}() takes positional arguments only, but got `{arg_name}:`. Pass the value positionally instead."
-                        ),
-                        Some(span),
-                    ));
-                }
-
-                // For builtins that take closures (map, filter, reduce, sort, mutate, summarize),
-                // we need special handling
-                match name.as_str() {
-                    "map" | "filter" | "reduce" | "sort" | "mutate" | "summarize" | "flat_map"
-                    | "scan" | "mat_map" | "any" | "all" | "none" | "find" | "find_index"
-                    | "try_call" | "take_while" | "ode_solve" | "nls" | "par_map" | "par_filter"
-                    | "prop_test" | "await_all" | "stream_batch" | "scatter_by" | "bench"
-                    | "each" | "tap" | "inspect" | "group_apply" | "partition" | "sort_by"
-                    // Present on the method and UFCS lists below but missing
-                    // here, so a plain `case_when(...)` call fell through to the
-                    // bio dispatcher and failed as an unknown builtin.
-                    | "case_when"
-                    | "count_if" => {
-                        return self.call_hof(name, args, span);
-                    }
-                    _ => {}
-                }
-
-                check_arity(name, arity, positional.len(), span)?;
-                // Merge named args by position (builtins don't support named args yet)
-                call_builtin(name, positional).map_err(|error| at_call(error, span))
-            }
-            Value::Function(function_) => {
-                let bl_core::value::FunctionValue {
-                    params,
-                    body,
-                    closure_env,
-                    is_generator,
-                    ..
-                } = &**function_;
-                if *is_generator {
-                    let params = params.clone();
-                    let body = body.clone();
-                    let closure_env = *closure_env;
-                    let env_snapshot = self.env.clone();
-                    if !lazy_steps_use_threads() {
-                        // No threads to pause a generator on: run it to the
-                        // end now and hand its values on as a stream.
-                        let mut interp = Interpreter::with_env(env_snapshot);
-                        interp.yield_collector = Some(Vec::new());
-                        interp.call_function(
-                            &params,
-                            &body,
-                            &closure_env,
-                            positional,
-                            named,
-                            span,
-                        )?;
-                        let values = interp.yield_collector.take().unwrap_or_default();
-                        return Ok(Value::Stream(bl_core::value::StreamValue::new(
-                            "generator",
-                            Box::new(values.into_iter()),
-                        )));
-                    }
-                    let (tx, rx) = std::sync::mpsc::sync_channel::<Value>(1);
-                    let failure = bl_core::value::StreamFailure::new();
-                    let worker_failure = failure.clone();
-                    crate::inherit::spawn(move || {
-                        let mut interp = Interpreter::with_env(env_snapshot);
-                        interp.yield_sender = Some(tx);
-                        if let Err(error) = interp.call_function(
-                            &params,
-                            &body,
-                            &closure_env,
-                            positional,
-                            named,
-                            span,
-                        ) {
-                            worker_failure.report_error(error);
-                        }
-                        // drop sender on return → receiver gets None
-                    });
-                    let iter = GeneratorIterator { rx, demand: None };
-                    Ok(Value::Stream(bl_core::value::StreamValue::with_failure(
-                        "generator",
-                        Box::new(iter),
-                        failure,
-                    )))
-                } else {
-                    self.call_user_function(function_, positional, named, span)
-                }
-            }
-            #[cfg(feature = "native")]
-            Value::PluginFunction(pluginfunction_) => {
-                let bl_core::value::PluginFunctionValue {
-                    plugin_name,
-                    operation,
-                    plugin_dir,
-                    kind,
-                    entrypoint,
-                } = &**pluginfunction_;
-                crate::plugins::call_plugin(
-                    plugin_name,
-                    operation,
-                    plugin_dir,
-                    kind,
-                    entrypoint,
-                    positional,
-                )
-            }
-            // The other dispatch path (`call_value`) has always handled this;
-            // this one did not, so a `@compile`-decorated function reported
-            // "Function is not callable" the moment it was called by name —
-            // which is every way anyone would call it. The bytecode feature was
-            // off by default, so nothing exercised the gap.
-            #[cfg(feature = "bytecode")]
-            Value::CompiledClosure(ref closure_any) => {
-                crate::compiled::call_compiled_closure(closure_any, positional)
-            }
-            other => Err(BioLangError::type_error(
-                format!("{} is not callable", other.type_of()),
-                Some(span),
-            )),
-        }
+        let (positional, named) = self.eval_args(args, None)?;
+        self.call_evaluated(&func, positional, named, span)
     }
 
     /// A lazy `map`, `filter`, `flat_map` or `scan` on a stream. `step` pulls
@@ -3926,8 +3940,29 @@ impl Interpreter {
                     | "try_call" | "take_while" | "ode_solve" | "nls" | "par_map"
                     | "par_filter" | "prop_test" | "await_all" | "stream_batch" | "scatter_by"
                     | "bench" | "where" | "case_when" | "each" | "tap" | "inspect"
-                    | "group_apply" | "partition" | "sort_by" | "count_if" => {
+                    | "group_apply" | "partition" | "sort_by" | "count_if" | "pipe_fuse" => {
                         return self.call_hof_with_values(name, args, span);
+                    }
+                    "memoize" | "once" | "time_it" => {
+                        check_arity(name, arity, args.len(), span)?;
+                        return self.wrap_function(name, args, span);
+                    }
+                    // A key function rather than a column name.
+                    "group_by"
+                        if args.len() == 2
+                            && matches!(
+                                args[1],
+                                Value::Function(_)
+                                    | Value::NativeFunction { .. }
+                                    | Value::PluginFunction(_)
+                                    | Value::CompiledClosure(_)
+                            ) =>
+                    {
+                        let key = args[1].clone();
+                        return crate::table_ops::group_by_with(&args[0], |item| {
+                            self.call_value(&key, vec![item], span)
+                        })
+                        .map_err(|error| at_call(error, span));
                     }
                     _ => {}
                 }
@@ -3935,162 +3970,7 @@ impl Interpreter {
                 call_builtin(name, args).map_err(|error| at_call(error, span))
             }
             Value::Function(function_) => {
-                let bl_core::value::FunctionValue {
-                    name: fn_name,
-                    params,
-                    body,
-                    closure_env,
-                    is_generator,
-                    ..
-                } = &**function_;
-                // Check for struct constructor (empty body + __struct_ctor_ marker)
-                if let Some(ref name) = fn_name {
-                    if self.env.has(&format!("__struct_ctor_{name}")) {
-                        return self.call_struct_constructor(name, params, &args, span);
-                    }
-                    // Check for enum constructor
-                    if let Some(built) = Self::build_variant(function_, &args, &[], span) {
-                        return built;
-                    }
-                    // Check for async function
-                    if self.env.has(&format!("__async_{name}")) {
-                        let future_state = bl_core::value::FutureState::Pending {
-                            params: params.clone(),
-                            body: body.clone(),
-                            closure_env: *closure_env,
-                            args,
-                        };
-                        return Ok(Value::Future(std::sync::Arc::new(std::sync::Mutex::new(
-                            future_state,
-                        ))));
-                    }
-                }
-                if *is_generator {
-                    let params = params.clone();
-                    let body = body.clone();
-                    let closure_env = *closure_env;
-                    let env_snapshot = self.env.clone();
-                    if !lazy_steps_use_threads() {
-                        // No threads to pause a generator on: run it to the
-                        // end now and hand its values on as a stream.
-                        let mut interp = Interpreter::with_env(env_snapshot);
-                        interp.yield_collector = Some(Vec::new());
-                        interp.call_function(&params, &body, &closure_env, args, vec![], span)?;
-                        let values = interp.yield_collector.take().unwrap_or_default();
-                        return Ok(Value::Stream(bl_core::value::StreamValue::new(
-                            "generator",
-                            Box::new(values.into_iter()),
-                        )));
-                    }
-                    let (tx, rx) = std::sync::mpsc::sync_channel::<Value>(1);
-                    let failure = bl_core::value::StreamFailure::new();
-                    let worker_failure = failure.clone();
-                    crate::inherit::spawn(move || {
-                        let mut interp = Interpreter::with_env(env_snapshot);
-                        interp.yield_sender = Some(tx);
-                        if let Err(error) =
-                            interp.call_function(&params, &body, &closure_env, args, vec![], span)
-                        {
-                            worker_failure.report_error(error);
-                        }
-                    });
-                    let iter = GeneratorIterator { rx, demand: None };
-                    Ok(Value::Stream(bl_core::value::StreamValue::with_failure(
-                        "generator",
-                        Box::new(iter),
-                        failure,
-                    )))
-                } else {
-                    // @validate decorator: check argument types against annotations
-                    if let Some(ref name) = fn_name {
-                        if self.env.has(&format!("__validate_{name}")) {
-                            self.validate_args(name, params, &args, span)?;
-                        }
-                    }
-                    // @memoize decorator: check cache before calling
-                    if let Some(ref name) = fn_name {
-                        let memo_key = format!("__memoize_{name}");
-                        if let Some(Value::Record(cache)) = self.env.lookup(&memo_key).cloned() {
-                            let args_key = format!("{:?}", args);
-                            if let Some(cached) = cache.get(&args_key) {
-                                return Ok(cached.clone());
-                            }
-                            let result = self.call_function(
-                                params,
-                                body,
-                                closure_env,
-                                args.clone(),
-                                vec![],
-                                span,
-                            )?;
-                            // Store in cache
-                            let mut new_cache = cache;
-                            Arc::make_mut(&mut new_cache).insert(args_key, result.clone());
-                            let _ = self
-                                .env
-                                .set(&memo_key, Value::Record(new_cache), Some(span));
-                            return Ok(result);
-                        }
-                    }
-                    // @vectorize: auto-map over List first argument
-                    if let Some(ref name) = fn_name {
-                        let vectorize_key = format!("__vectorize_{name}");
-                        if self.env.has(&vectorize_key) {
-                            if let Some(first_arg) = args.first() {
-                                if let Value::List(items) = first_arg.clone() {
-                                    let mut results = Vec::with_capacity(items.len());
-                                    for item in items.iter().cloned() {
-                                        let mut item_args = vec![item];
-                                        item_args.extend(args[1..].iter().cloned());
-                                        results.push(self.call_function(
-                                            params,
-                                            body,
-                                            closure_env,
-                                            item_args,
-                                            vec![],
-                                            span,
-                                        )?);
-                                    }
-                                    return Ok(Value::List((results).into()));
-                                }
-                            }
-                        }
-                    }
-                    let result =
-                        self.call_function(params, body, closure_env, args, vec![], span)?;
-                    // Named tuple returns: wrap Tuple/List into Record
-                    if let Some(ref name) = fn_name {
-                        // lookup, not get: this probe misses on every ordinary
-                        // function, and `get` pays for a "did you mean?" search
-                        // over every name in scope on the way out. With a
-                        // thousand builtins bound that search cost about 9ms,
-                        // once per call, which made `x |> f()` some 1750x slower
-                        // than `f(x)` - the pipe path reaches this through
-                        // call_value while a direct call does not.
-                        if let Some(Value::List(names)) =
-                            self.env.lookup(&format!("__named_returns_{name}")).cloned()
-                        {
-                            let items: Option<Vec<Value>> = match &result {
-                                Value::Tuple(t) => Some(t.clone()),
-                                Value::List(l) => Some(l.as_ref().clone()),
-                                _ => None,
-                            };
-                            if let Some(items) = items {
-                                let mut record = RecordMap::new();
-                                for (i, name_val) in names.iter().enumerate() {
-                                    if let Value::Str(field_name) = name_val {
-                                        record.insert(
-                                            field_name.clone(),
-                                            items.get(i).cloned().unwrap_or(Value::Nil),
-                                        );
-                                    }
-                                }
-                                return Ok(Value::Record(record.into()));
-                            }
-                        }
-                    }
-                    Ok(result)
-                }
+                self.invoke_function_here(function_, args, Vec::new(), span)
             }
             #[cfg(feature = "native")]
             Value::PluginFunction(pluginfunction_) => {
@@ -4285,7 +4165,10 @@ impl Interpreter {
                     )),
                 }
             }
-            "filter" => {
+            // `where` is registered as filter's alias, and reached this match
+            // (from `t.where(...)` and `t |> where(...)`) with no arm, which
+            // was an interpreter panic.
+            "filter" | "where" => {
                 if args.len() != 2 {
                     return Err(BioLangError::runtime(
                         ErrorKind::ArityError,
@@ -4571,9 +4454,11 @@ impl Interpreter {
                 }
                 let mut items = match &args[0] {
                     Value::List(l) => l.clone(),
+                    // A Set sorts into a List.
+                    Value::Set(s) => Arc::new(s.clone()),
                     other => {
                         return Err(BioLangError::type_error(
-                            format!("sort() requires List, got {}", other.type_of()),
+                            format!("sort() requires List or Set, got {}", other.type_of()),
                             Some(span),
                         ))
                     }
@@ -5277,54 +5162,68 @@ impl Interpreter {
                 };
                 let env_snapshot = self.env.clone();
 
+                // One future, run to its value on an interpreter of its own.
+                let resolve = |val: Value, env: Environment| -> Result<Value> {
+                    match val {
+                        Value::Future(state) => {
+                            let guard = state.lock().unwrap();
+                            match &*guard {
+                                bl_core::value::FutureState::Resolved(v) => Ok(v.clone()),
+                                bl_core::value::FutureState::Pending {
+                                    params,
+                                    body,
+                                    closure_env,
+                                    args,
+                                    named,
+                                } => {
+                                    let params = params.clone();
+                                    let body = body.clone();
+                                    let closure_env = *closure_env;
+                                    let args = args.clone();
+                                    let named = named.clone();
+                                    drop(guard);
+                                    let mut interp = Interpreter::with_env(env);
+                                    let result = interp.call_function(
+                                        &params,
+                                        &body,
+                                        &closure_env,
+                                        args,
+                                        named,
+                                        span,
+                                    )?;
+                                    let mut guard = state.lock().unwrap();
+                                    *guard = bl_core::value::FutureState::Resolved(result.clone());
+                                    Ok(result)
+                                }
+                            }
+                        }
+                        other => Ok(other),
+                    }
+                };
+
+                // A browser build cannot start threads ("failed to spawn
+                // thread"): there the futures run one after another.
                 let thread_results: Vec<std::result::Result<Value, BioLangError>> =
-                    std::thread::scope(|s| {
-                        let handles: Vec<_> = futures
+                    if cfg!(target_arch = "wasm32") {
+                        futures
                             .iter()
                             .cloned()
-                            .map(|val| {
-                                let env = env_snapshot.clone();
-                                crate::inherit::scoped(s, move || match val {
-                                    Value::Future(state) => {
-                                        let guard = state.lock().unwrap();
-                                        match &*guard {
-                                            bl_core::value::FutureState::Resolved(v) => {
-                                                Ok(v.clone())
-                                            }
-                                            bl_core::value::FutureState::Pending {
-                                                params,
-                                                body,
-                                                closure_env,
-                                                args,
-                                            } => {
-                                                let params = params.clone();
-                                                let body = body.clone();
-                                                let closure_env = *closure_env;
-                                                let args = args.clone();
-                                                drop(guard);
-                                                let mut interp = Interpreter::with_env(env);
-                                                let result = interp.call_function(
-                                                    &params,
-                                                    &body,
-                                                    &closure_env,
-                                                    args,
-                                                    Vec::new(),
-                                                    span,
-                                                )?;
-                                                let mut guard = state.lock().unwrap();
-                                                *guard = bl_core::value::FutureState::Resolved(
-                                                    result.clone(),
-                                                );
-                                                Ok(result)
-                                            }
-                                        }
-                                    }
-                                    other => Ok(other),
+                            .map(|val| resolve(val, env_snapshot.clone()))
+                            .collect()
+                    } else {
+                        std::thread::scope(|s| {
+                            let handles: Vec<_> = futures
+                                .iter()
+                                .cloned()
+                                .map(|val| {
+                                    let env = env_snapshot.clone();
+                                    let resolve = &resolve;
+                                    crate::inherit::scoped(s, move || resolve(val, env))
                                 })
-                            })
-                            .collect();
-                        handles.into_iter().map(|h| h.join().unwrap()).collect()
-                    });
+                                .collect();
+                            handles.into_iter().map(|h| h.join().unwrap()).collect()
+                        })
+                    };
 
                 let mut results = Vec::with_capacity(thread_results.len());
                 for r in thread_results {
@@ -5888,6 +5787,45 @@ impl Interpreter {
                 }
                 Ok(Value::Int(count))
             }
+            // `pipe_fuse(list, f, g, ...)`: each item through f, then g, in one
+            // pass, as `list |> map(f) |> map(g)` would give without the
+            // lists between. It used to return the list untouched.
+            "pipe_fuse" => {
+                let items = match args.first() {
+                    Some(Value::List(l)) => l.clone(),
+                    other => {
+                        return Err(BioLangError::type_error(
+                            format!(
+                                "pipe_fuse(list, f, ...) first arg must be List, got {}",
+                                other.map_or_else(
+                                    || "nothing".to_string(),
+                                    |value| value.type_of().to_string()
+                                )
+                            ),
+                            Some(span),
+                        ))
+                    }
+                };
+                let steps = &args[1..];
+                if let Some(step) = steps.iter().find(|step| !is_callable(step)) {
+                    return Err(BioLangError::type_error(
+                        format!(
+                            "pipe_fuse() steps must be functions, got {}",
+                            step.type_of()
+                        ),
+                        Some(span),
+                    ));
+                }
+                let mut out = Vec::with_capacity(items.len());
+                for item in items.iter().cloned() {
+                    let mut value = item;
+                    for step in steps {
+                        value = self.call_value(step, vec![value], span)?;
+                    }
+                    out.push(value);
+                }
+                Ok(Value::List(out.into()))
+            }
             _ => unreachable!(),
         }
     }
@@ -5896,33 +5834,256 @@ impl Interpreter {
     /// Call a function value with the arguments already evaluated. Every call
     /// path ends here: by name, through a record field or module, by method
     /// syntax, or from the host.
-    fn call_user_function(
+    /// Call a user-defined function the way a call written in the source
+    /// does: constructors, `async`, generators, decorators and named returns
+    /// included, with arguments by position and by name.
+    ///
+    /// `f(a, b, c: 1)`, `a |> f(b, c: 1)`, `a.f(b, c: 1)` and a function value
+    /// called by a builtin all come through here, so they cannot disagree.
+    /// They used to: a direct call skipped `@memoize`, `@vectorize`, named
+    /// returns and struct constructors, and the pipe dropped argument names.
+    fn invoke_function(
         &mut self,
-        function: &bl_core::value::FunctionValue,
+        function: &std::sync::Arc<bl_core::value::FunctionValue>,
         positional: Vec<Value>,
         named: Vec<(String, Value)>,
         span: bl_core::span::Span,
     ) -> Result<Value> {
-        if let Some(built) = Self::build_variant(function, &positional, &named, span) {
-            return built;
-        }
         if let Some(file) = self.trace_switch(function) {
             let previous = std::mem::replace(&mut self.trace_file, file);
             self.switched_from = Some(previous.clone());
-            let result = self.call_user_function(function, positional, named, span);
+            let result = self.invoke_function(function, positional, named, span);
             self.switched_from = None;
             self.trace_file = previous;
             return result;
         }
-        self.call_function(
-            &function.params,
-            &function.body,
-            &function.closure_env,
-            positional,
-            named,
-            span,
-        )
-        .map_err(|error| self.locate_after_call(function, error))
+        self.invoke_function_here(function, positional, named, span)
+            .map_err(|error| self.locate_after_call(function, error))
+    }
+
+    /// `invoke_function`, leaving which file an error is in unsettled.
+    fn invoke_function_here(
+        &mut self,
+        function_: &std::sync::Arc<bl_core::value::FunctionValue>,
+        args: Vec<Value>,
+        named: Vec<(String, Value)>,
+        span: bl_core::span::Span,
+    ) -> Result<Value> {
+        let bl_core::value::FunctionValue {
+            name: fn_name,
+            params,
+            body,
+            closure_env,
+            is_generator,
+            ..
+        } = &**function_;
+        if let Some(ref name) = fn_name {
+            // Struct constructor: a function with no body, marked as one.
+            if body.is_empty() && self.env.has(&format!("__struct_ctor_{name}")) {
+                return self.call_struct_constructor(name, params, &args, &named, span);
+            }
+            // Enum variant constructor.
+            if let Some(built) = Self::build_variant(function_, &args, &named, span) {
+                return built;
+            }
+        }
+        // Everything below the generator branch looks up a marker left by a
+        // declaration. Most programs declare none of them, and the probes cost
+        // a String and a walk to the global scope each, on every call.
+        let markers = self.declared_call_markers;
+        if markers {
+            if let Some(ref name) = fn_name {
+                if self.env.has(&format!("__async_{name}")) {
+                    let future_state = bl_core::value::FutureState::Pending {
+                        params: params.clone(),
+                        body: body.clone(),
+                        closure_env: *closure_env,
+                        args,
+                        named,
+                    };
+                    return Ok(Value::Future(std::sync::Arc::new(std::sync::Mutex::new(
+                        future_state,
+                    ))));
+                }
+            }
+        }
+        if *is_generator {
+            let params = params.clone();
+            let body = body.clone();
+            let closure_env = *closure_env;
+            let env_snapshot = self.env.clone();
+            if !lazy_steps_use_threads() {
+                // No threads to pause a generator on: run it to the
+                // end now and hand its values on as a stream.
+                let mut interp = Interpreter::with_env(env_snapshot);
+                interp.yield_collector = Some(Vec::new());
+                interp.call_function(&params, &body, &closure_env, args, named, span)?;
+                let values = interp.yield_collector.take().unwrap_or_default();
+                return Ok(Value::Stream(bl_core::value::StreamValue::new(
+                    "generator",
+                    Box::new(values.into_iter()),
+                )));
+            }
+            let (tx, rx) = std::sync::mpsc::sync_channel::<Value>(1);
+            let failure = bl_core::value::StreamFailure::new();
+            let worker_failure = failure.clone();
+            crate::inherit::spawn(move || {
+                let mut interp = Interpreter::with_env(env_snapshot);
+                interp.yield_sender = Some(tx);
+                if let Err(error) =
+                    interp.call_function(&params, &body, &closure_env, args, named, span)
+                {
+                    worker_failure.report_error(error);
+                }
+                // drop sender on return → receiver gets None
+            });
+            let iter = GeneratorIterator { rx, demand: None };
+            return Ok(Value::Stream(bl_core::value::StreamValue::with_failure(
+                "generator",
+                Box::new(iter),
+                failure,
+            )));
+        }
+        let Some(name) = fn_name.as_ref().filter(|_| markers) else {
+            return self.call_function(params, body, closure_env, args, named, span);
+        };
+        // @validate decorator: check argument types against annotations
+        if self.env.has(&format!("__validate_{name}")) {
+            self.validate_args(name, params, &args, span)?;
+        }
+        // @once: the first call's result, kept for every later call.
+        let once_key = wrapper_marker("once", name);
+        if let Some(Value::Record(state)) = self.env.lookup(&once_key) {
+            if let Some(result) = state.get("result") {
+                return Ok(result.clone());
+            }
+            let result = self.call_function(params, body, closure_env, args, named, span)?;
+            if let Some(Value::Record(state)) = self.env.get_mut(&once_key) {
+                Arc::make_mut(state).insert("result".to_string(), result.clone());
+            }
+            return Ok(result);
+        }
+        // @time_it: how long the call took, on stderr.
+        if self.env.has(&wrapper_marker("time_it", name)) {
+            let started = wall_clock();
+            let result = self.call_function(params, body, closure_env, args, named, span);
+            if let Some(started) = started {
+                let shown = name.split(" [").next().unwrap_or(name);
+                eprintln!(
+                    "time_it: {shown} took {:.3} ms",
+                    started.elapsed().as_secs_f64() * 1000.0
+                );
+            }
+            return result;
+        }
+        // @memoize decorator: check cache before calling
+        let memo_key = format!("__memoize_{name}");
+        if let Some(Value::Record(cache)) = self.env.lookup(&memo_key) {
+            let args_key = if named.is_empty() {
+                format!("{:?}", args)
+            } else {
+                format!("{:?} {:?}", args, named)
+            };
+            if let Some(cached) = cache.get(&args_key) {
+                return Ok(cached.clone());
+            }
+            let result = self.call_function(params, body, closure_env, args, named, span)?;
+            // Stored into the cache as it is now, in place: a recursive
+            // function has filled it with its smaller cases meanwhile, and a
+            // copy taken before the call would throw those away.
+            if let Some(Value::Record(cache)) = self.env.get_mut(&memo_key) {
+                Arc::make_mut(cache).insert(args_key, result.clone());
+            }
+            return Ok(result);
+        }
+        // @vectorize: auto-map over List first argument
+        if self.env.has(&format!("__vectorize_{name}")) {
+            if let Some(Value::List(items)) = args.first().cloned() {
+                let mut results = Vec::with_capacity(items.len());
+                for item in items.iter().cloned() {
+                    let mut item_args = vec![item];
+                    item_args.extend(args[1..].iter().cloned());
+                    results.push(self.call_function(
+                        params,
+                        body,
+                        closure_env,
+                        item_args,
+                        named.clone(),
+                        span,
+                    )?);
+                }
+                return Ok(Value::List((results).into()));
+            }
+        }
+        let result = self.call_function(params, body, closure_env, args, named, span)?;
+        // Named tuple returns: wrap Tuple/List into Record
+        if let Some(Value::List(names)) =
+            self.env.lookup(&format!("__named_returns_{name}")).cloned()
+        {
+            let items: Option<Vec<Value>> = match &result {
+                Value::Tuple(t) => Some(t.clone()),
+                Value::List(l) => Some(l.as_ref().clone()),
+                _ => None,
+            };
+            if let Some(items) = items {
+                let mut record = RecordMap::new();
+                for (i, name_val) in names.iter().enumerate() {
+                    if let Value::Str(field_name) = name_val {
+                        record.insert(
+                            field_name.clone(),
+                            items.get(i).cloned().unwrap_or(Value::Nil),
+                        );
+                    }
+                }
+                return Ok(Value::Record(record.into()));
+            }
+        }
+        Ok(result)
+    }
+
+    /// `memoize(f)`, `once(f)` and `time_it(f)` called as functions: a copy
+    /// of `f` under a name of its own, carrying the same marker the decorator
+    /// form records, so it caches, runs once or reports its time as
+    /// `@memoize`, `@once` and `@time_it` do. These used to hand `f` back
+    /// unchanged.
+    ///
+    /// The marker is kept in the global scope, so the copy keeps its state
+    /// wherever it is called from.
+    fn wrap_function(
+        &mut self,
+        kind: &str,
+        args: Vec<Value>,
+        span: bl_core::span::Span,
+    ) -> Result<Value> {
+        let Some(Value::Function(function)) = args.into_iter().next() else {
+            return Err(BioLangError::type_error(
+                format!("{kind}() needs a function written in BioLang (a fn or a |x| lambda)"),
+                Some(span),
+            ));
+        };
+        if function.is_generator {
+            return Err(BioLangError::type_error(
+                format!("{kind}() cannot wrap a generator function"),
+                Some(span),
+            ));
+        }
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let base = function
+            .name
+            .clone()
+            .unwrap_or_else(|| "lambda".to_string());
+        let name = format!("{base} [{kind} {id}]");
+        let marker = if kind == "memoize" {
+            format!("__memoize_{name}")
+        } else {
+            wrapper_marker(kind, &name)
+        };
+        self.env.define_global(marker, wrapper_state(kind));
+        self.declared_call_markers = true;
+        let mut wrapped = (*function).clone();
+        wrapped.name = Some(name);
+        Ok(Value::Function(Arc::new(wrapped)))
     }
 
     /// The enum value `function` builds, when it is the constructor of a
@@ -6005,6 +6166,17 @@ impl Interpreter {
                 ErrorKind::RecursionLimit,
                 format!(
                     "maximum recursion depth ({MAX_CALL_DEPTH}) exceeded - a function is probably calling itself without a base case"
+                ),
+                Some(span),
+            ));
+        }
+        #[cfg(target_arch = "wasm32")]
+        if wasm_stack_exhausted() {
+            return Err(BioLangError::runtime(
+                ErrorKind::RecursionLimit,
+                format!(
+                    "maximum recursion depth exceeded at depth {} (the WebAssembly stack is nearly full) - a function is probably calling itself without a base case",
+                    self.call_stack.len()
                 ),
                 Some(span),
             ));
@@ -6097,6 +6269,15 @@ impl Interpreter {
             Ok(val) => Ok(val),
             Err(e) if e.kind == ErrorKind::Return => {
                 Ok(e.return_value.map(|v| *v).unwrap_or(Value::Nil))
+            }
+            // A `break` or `continue` cannot reach a loop in the caller: the
+            // loop it was written for would have caught it.
+            Err(e) if matches!(e.kind, ErrorKind::Break | ErrorKind::Continue) => {
+                let mut e = misplaced_control_flow(e);
+                if e.call_stack.is_empty() && !self.call_stack.is_empty() {
+                    e.call_stack = self.call_stack.clone();
+                }
+                Err(e)
             }
             Err(mut e) => {
                 // Attach stack trace to error
@@ -6348,10 +6529,12 @@ impl Interpreter {
                 let list = ranges_as_lists(self.eval_expr(&args[0].value)?);
                 let mut items = match list {
                     Value::List(l) => l,
+                    // A Set sorts into a List.
+                    Value::Set(s) => Arc::new(s),
                     other => {
                         return Err(BioLangError::type_error(
                             format!(
-                                "sort() first argument must be List, got {}",
+                                "sort() first argument must be List or Set, got {}",
                                 other.type_of()
                             ),
                             Some(span),
@@ -6665,7 +6848,7 @@ impl Interpreter {
             let impl_key = format!("__impl_{type_name}_{op_name}");
             if let Some(func) = self.env.lookup(&impl_key).cloned() {
                 if let Value::Function(function_) = &func {
-                    return self.call_user_function(
+                    return self.invoke_function(
                         function_,
                         vec![lhs.clone(), rhs.clone()],
                         vec![],
@@ -6692,33 +6875,67 @@ impl Interpreter {
         }
     }
 
+    /// `Name(...)` for a declared struct: positional values fill the fields
+    /// in declaration order, named ones fill the field they name, and a field
+    /// left out takes its default.
     fn call_struct_constructor(
         &mut self,
         struct_name: &str,
         params: &[Param],
         args: &[Value],
+        named: &[(String, Value)],
         span: bl_core::span::Span,
     ) -> Result<Value> {
-        let mut record = RecordMap::new();
-        record.insert("__struct".to_string(), Value::Str(struct_name.to_string()));
-        let mut pos_idx = 0;
-        for param in params {
-            let val = if pos_idx < args.len() {
-                let v = args[pos_idx].clone();
-                pos_idx += 1;
-                v
-            } else if let Some(ref default) = param.default {
-                self.eval_expr(default)?
-            } else {
-                return Err(BioLangError::runtime(
-                    ErrorKind::ArityError,
-                    format!("struct {struct_name}: missing field '{}'", param.name),
-                    Some(span),
-                ));
-            };
-            record.insert(param.name.clone(), val);
-        }
-        Ok(Value::Record((record).into()))
+        let fields: Vec<(String, Option<Value>)> = match self.struct_fields(struct_name) {
+            Some(fields) => fields,
+            // The declaration's metadata is always defined next to the
+            // constructor; this only guards against a shadowed marker.
+            None => {
+                let mut fields = Vec::with_capacity(params.len());
+                for param in params {
+                    let default = match &param.default {
+                        Some(expr) => Some(self.eval_expr(expr)?),
+                        None => None,
+                    };
+                    fields.push((param.name.clone(), default));
+                }
+                fields
+            }
+        };
+        build_struct(struct_name, &fields, args.to_vec(), named.to_vec(), span)
+    }
+
+    /// The fields of the struct declared as `name`, each with its default
+    /// (evaluated once, when the struct was declared), or `None` when no
+    /// struct by that name has been declared.
+    fn struct_fields(&self, name: &str) -> Option<Vec<(String, Option<Value>)>> {
+        let Some(Value::Record(meta)) = self.env.lookup(&format!("__struct_{name}")) else {
+            return None;
+        };
+        let Some(Value::List(fields)) = meta.get("fields") else {
+            return None;
+        };
+        Some(
+            fields
+                .iter()
+                .filter_map(|field| match field {
+                    Value::Record(field) => {
+                        let Some(Value::Str(field_name)) = field.get("name") else {
+                            return None;
+                        };
+                        let has_default =
+                            matches!(field.get("has_default"), Some(Value::Bool(true)));
+                        let default = if has_default {
+                            Some(field.get("default").cloned().unwrap_or(Value::Nil))
+                        } else {
+                            None
+                        };
+                        Some((field_name.clone(), default))
+                    }
+                    _ => None,
+                })
+                .collect(),
+        )
     }
 
     /// The enum `name` is a unit variant of, when the name in scope is one.
@@ -6784,12 +7001,215 @@ impl Default for Interpreter {
     }
 }
 
+/// Whether `value` can be called like a function.
+fn is_callable(value: &Value) -> bool {
+    matches!(
+        value,
+        Value::Function(_)
+            | Value::NativeFunction { .. }
+            | Value::PluginFunction(_)
+            | Value::CompiledClosure(_)
+    )
+}
+
+/// The marker `@once` or `@time_it` (`kind`) records beside the function
+/// `name`.
+fn wrapper_marker(kind: &str, name: &str) -> String {
+    format!("__{kind}_{name}")
+}
+
+/// What a wrapper marker starts as: an empty record, which `@memoize` fills
+/// with results and `@once` with its one result.
+fn wrapper_state(_kind: &str) -> Value {
+    Value::Record(RecordMap::new().into())
+}
+
+/// The time now, where there is a clock to read: the browser build has none
+/// that `Instant` can use.
+fn wall_clock() -> Option<std::time::Instant> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        None
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        Some(std::time::Instant::now())
+    }
+}
+
 /// A builtin knows what went wrong but not where it was called from.
 fn at_call(mut error: BioLangError, span: bl_core::span::Span) -> BioLangError {
     if error.span.is_none() {
         error.span = Some(span);
     }
     error
+}
+
+/// The markers a call looks for beside a function's name (see
+/// `declared_call_markers`).
+const CALL_MARKER_PREFIXES: [&str; 7] = [
+    "__validate_",
+    "__memoize_",
+    "__once_",
+    "__time_it_",
+    "__vectorize_",
+    "__async_",
+    "__named_returns_",
+];
+
+/// Every marker a declaration records beside the name it declares, as
+/// `{prefix}{name}`. `from ... import name` brings these along with the name.
+const NAME_MARKER_PREFIXES: [&str; 12] = [
+    "__const_",
+    "__struct_",
+    "__struct_ctor_",
+    "__trait_",
+    "__type_alias_",
+    "__validate_",
+    "__memoize_",
+    "__once_",
+    "__time_it_",
+    "__vectorize_",
+    "__async_",
+    "__named_returns_",
+];
+
+/// The builtins that take closures and read their arguments as written (see
+/// `call_hof`), when called directly by name.
+fn is_written_args_hof(name: &str) -> bool {
+    matches!(
+        name,
+        "map"
+            | "filter"
+            | "reduce"
+            | "sort"
+            | "mutate"
+            | "summarize"
+            | "flat_map"
+            | "scan"
+            | "mat_map"
+            | "any"
+            | "all"
+            | "none"
+            | "find"
+            | "find_index"
+            | "try_call"
+            | "take_while"
+            | "ode_solve"
+            | "nls"
+            | "par_map"
+            | "par_filter"
+            | "prop_test"
+            | "await_all"
+            | "stream_batch"
+            | "scatter_by"
+            | "bench"
+            | "each"
+            | "tap"
+            | "inspect"
+            | "group_apply"
+            | "partition"
+            | "sort_by"
+            | "case_when"
+            | "count_if"
+    )
+}
+
+/// An instance of the struct `name`, whose fields (in declaration order, each
+/// with its default if it has one) are `fields`: `positional` fills them in
+/// order and `named` fills the one each names. A field given no value takes
+/// its default; one with no default is an error, as is a value for a field
+/// the struct does not have or two values for one field.
+fn build_struct(
+    name: &str,
+    fields: &[(String, Option<Value>)],
+    positional: Vec<Value>,
+    named: Vec<(String, Value)>,
+    span: bl_core::span::Span,
+) -> Result<Value> {
+    let field_list = || {
+        fields
+            .iter()
+            .map(|(field, _)| field.as_str())
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    if positional.len() > fields.len() {
+        return Err(BioLangError::runtime(
+            ErrorKind::ArityError,
+            format!(
+                "struct {name} has {} field(s) ({}), but got {} values",
+                fields.len(),
+                field_list(),
+                positional.len()
+            ),
+            Some(span),
+        ));
+    }
+    let mut slots: Vec<Option<Value>> = vec![None; fields.len()];
+    for (slot, value) in slots.iter_mut().zip(positional) {
+        *slot = Some(value);
+    }
+    for (field, value) in named {
+        let Some(index) = fields.iter().position(|(declared, _)| *declared == field) else {
+            return Err(BioLangError::type_error(
+                format!(
+                    "struct {name} has no field '{field}' (fields: {})",
+                    field_list()
+                ),
+                Some(span),
+            ));
+        };
+        if slots[index].is_some() {
+            return Err(BioLangError::type_error(
+                format!("struct {name}: field '{field}' was given twice"),
+                Some(span),
+            ));
+        }
+        slots[index] = Some(value);
+    }
+    let mut record = RecordMap::new();
+    record.insert("__struct".to_string(), Value::Str(name.to_string()));
+    for ((field, default), slot) in fields.iter().zip(slots) {
+        let value = match (slot, default) {
+            (Some(value), _) => value,
+            (None, Some(default)) => default.clone(),
+            (None, None) => {
+                return Err(BioLangError::runtime(
+                    ErrorKind::ArityError,
+                    format!("struct {name}: missing field '{field}'"),
+                    Some(span),
+                ))
+            }
+        };
+        record.insert(field.clone(), value);
+    }
+    Ok(Value::Record(record.into()))
+}
+
+/// `return`, `break` and `continue` travel as errors until the function or
+/// loop they belong to catches them. One that reaches the top of a program, or
+/// (for `break` and `continue`) the edge of a function, had nothing to belong
+/// to, and used to be reported as `Break: break` or a bare `Return:`. Say what
+/// is wrong instead. A top-level `return` is an error rather than a way to end
+/// a script early, because `exit()` already does that and a `return` that was
+/// meant to be inside a function should not silently stop the program.
+fn misplaced_control_flow(error: BioLangError) -> BioLangError {
+    let message = match error.kind {
+        ErrorKind::Return => "'return' outside a function",
+        ErrorKind::Break => "'break' outside a loop",
+        ErrorKind::Continue => "'continue' outside a loop",
+        _ => return error,
+    };
+    let mut misplaced = BioLangError::new(ErrorKind::ControlFlow, message, error.span);
+    misplaced.span_file = error.span_file;
+    misplaced.call_stack = error.call_stack;
+    if error.kind == ErrorKind::Return {
+        misplaced
+            .with_suggestion("to stop a script early, call exit() — return only leaves a function")
+    } else {
+        misplaced
+    }
 }
 
 /// Integers are 64-bit and do not wrap: a result that does not fit is an
@@ -6910,6 +7330,43 @@ fn verbose_stmt_label(stmt: &Stmt) -> String {
 }
 
 /// Resolve a slice index, handling negative indices (Python-style).
+/// Where index `i` falls in a collection of `len` items: counted from the
+/// start when it is 0 or more, from the end when it is negative (-1 is the
+/// last item). `None` when it falls outside.
+fn index_in(i: i64, len: usize) -> Option<usize> {
+    let at = if i < 0 {
+        (len as i64).checked_add(i)?
+    } else {
+        i
+    };
+    (0..len as i64).contains(&at).then_some(at as usize)
+}
+
+/// The error for index `i` outside a collection of `len` items, reporting the
+/// index as it was written. A negative one used to be shown after it had
+/// wrapped around as an unsigned number: `index 18446744073709551613`.
+fn out_of_bounds(i: i64, len: usize, what: &str, span: bl_core::span::Span) -> BioLangError {
+    BioLangError::runtime(
+        ErrorKind::IndexOutOfBounds,
+        format!("{what}index {i} out of bounds (len {len})"),
+        Some(span),
+    )
+}
+
+/// The part of a collection of `len` items that `xs[start..end]` (or
+/// `start..=end`) selects, as a range of positions that is always valid:
+/// negative bounds count from the end, as an index does, and bounds past
+/// either end are clamped, so a range reaching outside selects what is there.
+fn range_bounds(start: i64, end: i64, inclusive: bool, len: usize) -> (usize, usize) {
+    let len = len as i64;
+    let from_end = |bound: i64| if bound < 0 { len + bound } else { bound };
+    let start = from_end(start).clamp(0, len);
+    let end = from_end(end)
+        .saturating_add(i64::from(inclusive))
+        .clamp(0, len);
+    (start as usize, end.max(start) as usize)
+}
+
 fn resolve_slice_index(idx: i64, len: i64) -> i64 {
     if idx < 0 {
         (len + idx).max(0)

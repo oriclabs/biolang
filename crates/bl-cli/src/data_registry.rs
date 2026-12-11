@@ -219,25 +219,26 @@ fn http_get(url: &str) -> Result<ureq::Response, String> {
     {
         return Err(format!("registry downloads require HTTPS: {url}"));
     }
-    ureq::AgentBuilder::new()
-        .timeout_connect(Duration::from_secs(15))
-        .timeout_read(Duration::from_secs(60))
-        .redirects(0)
-        .user_agent(concat!("BioLang/", env!("CARGO_PKG_VERSION")))
-        .build()
-        .get(url)
-        .call()
-        .map_err(|error| format!("GET {url} failed: {error}"))
-        .and_then(|response| {
-            if (300..400).contains(&response.status()) {
-                Err(format!(
-                    "GET {url} refused an unverified redirect (HTTP {})",
-                    response.status()
-                ))
-            } else {
-                Ok(response)
-            }
-        })
+    bl_apis::net::agent(|builder| {
+        builder
+            .timeout_connect(Duration::from_secs(15))
+            .timeout_read(Duration::from_secs(60))
+            .redirects(0)
+            .user_agent(concat!("BioLang/", env!("CARGO_PKG_VERSION")))
+    })
+    .get(url)
+    .call()
+    .map_err(|error| format!("GET {url} failed: {error}"))
+    .and_then(|response| {
+        if (300..400).contains(&response.status()) {
+            Err(format!(
+                "GET {url} refused an unverified redirect (HTTP {})",
+                response.status()
+            ))
+        } else {
+            Ok(response)
+        }
+    })
 }
 
 fn response_bytes(response: ureq::Response, limit: u64) -> Result<Vec<u8>, String> {

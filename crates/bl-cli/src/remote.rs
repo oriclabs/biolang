@@ -123,15 +123,16 @@ fn http_get(url: &str) -> Result<Vec<u8>, String> {
              (http:// is accepted only for 127.0.0.1 and localhost)"
         ));
     }
-    let response = ureq::AgentBuilder::new()
-        .timeout_connect(Duration::from_secs(15))
-        .timeout_read(Duration::from_secs(60))
-        .redirects(0)
-        .user_agent(concat!("BioLang/", env!("CARGO_PKG_VERSION")))
-        .build()
-        .get(url)
-        .call()
-        .map_err(|error| format!("GET {url} failed: {error}"))?;
+    let response = bl_apis::net::agent(|builder| {
+        builder
+            .timeout_connect(Duration::from_secs(15))
+            .timeout_read(Duration::from_secs(60))
+            .redirects(0)
+            .user_agent(concat!("BioLang/", env!("CARGO_PKG_VERSION")))
+    })
+    .get(url)
+    .call()
+    .map_err(|error| format!("GET {url} failed: {error}"))?;
 
     if (300..400).contains(&response.status()) {
         let target = response.header("location").unwrap_or("(none)");

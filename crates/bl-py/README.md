@@ -20,17 +20,16 @@ with bl.Session() as s:
 
 ## Installing
 
-The package is not on PyPI yet. Until it is, download the wheel for your
-platform from the [latest release](https://github.com/oriclabs/biolang/releases/latest) (the one whose name ends with `win_amd64`,
-`macosx_..._arm64` for Apple silicon, `macosx_..._x86_64` for an Intel Mac,
-`manylinux_..._x86_64` or `manylinux_..._aarch64`) and install the file:
-
 ```bash
-pip install ./biolang-<version>-cp39-abi3-win_amd64.whl
+pip install biolang
+pip install "biolang[pandas]"    # with pandas; also [polars], [arrow], [numpy]
 ```
 
-On any other platform, `pip install ./biolang-<version>.tar.gz` builds it
-from source, which needs Rust. The release's `sdk-checksums.sha256` lists each file's SHA-256.
+Wheels are built for Python 3.9 and later on Windows x64, Linux x86_64 and
+aarch64, and macOS (Intel and Apple silicon), with the engine compiled in.
+On any other platform pip builds it from source, which needs Rust. Each
+[GitHub release](https://github.com/oriclabs/biolang/releases/latest) carries the same wheels and the source package,
+with their SHA-256 in `sdk-checksums.sha256`.
 
 ## Values
 
@@ -49,7 +48,21 @@ value (NaN, None, NA) becomes nil. NumPy scalars become numbers, a 2-D array
 becomes a Matrix, and other arrays and Series become lists. Sequences are
 checked as BioLang's `dna()` checks them. An Int must fit in 64 bits, record
 keys must be strings, and a Python function cannot be passed in yet (define
-the function in BioLang with `eval` and pass its name).
+the function in BioLang with `eval` and pass its name, or the function
+value `eval` gives back).
+
+A `bl.Value` with fields (a Variant, an Interval, an aligned read, a Gene...)
+reads them as attributes, and `.to_dict()` gives them all, as BioLang's
+`to_record()` does:
+
+```python
+v = s.eval('variant("chr1", 100, "A", "G")')
+v.pos, v.is_snp          # (100, True)
+v.to_dict()["ref"]       # "A"
+```
+
+A stream is a Python iterator, read once: `for record in s.eval('fastq("reads.fq")')`.
+A function value can be called: `s.call(s.eval("|x| x * 2"), 21)` gives 42.
 
 ## Behaviour
 
@@ -66,6 +79,59 @@ the function in BioLang with `eval` and pass its name).
 - **The module-level functions** (`bl.gc_content(...)`, `bl.eval(...)`)
   share one session. Use `bl.call("name", ...)` for a builtin whose name the
   module uses itself (`eval`, `call`, `session`, `version`).
+
+## Giving an AI assistant your session
+
+`bl mcp` lets an assistant run BioLang in a session of its own.
+`biolang.mcp` offers the same tools over the session your program is
+using, so the assistant can work with the tables you loaded:
+
+```python
+import pandas as pd
+import biolang as bl
+from biolang.mcp import serve
+
+s = bl.Session()
+s["samples"] = pd.read_csv("samples.csv")
+serve(s, variables=["samples"])          # MCP over stdin and stdout
+```
+
+`serve` needs the MCP SDK (Python 3.10 or later): `pip install "biolang[mcp]"`.
+Register the script with your MCP client as you would `bl mcp`, for example
+`claude mcp add biolang -- python analysis.py`.
+
+For a model API you call yourself, `tools()` gives the definitions and runs
+the calls, with no MCP SDK:
+
+```python
+from biolang.mcp import tools
+
+kit = tools(s, variables=["samples"])
+kit.definitions          # [{"name", "description", "input_schema"}, ...]
+
+# In the tool-use loop, for each tool call the model makes:
+result = kit.call(call.name, call.input)
+reply = {"type": "tool_result", "tool_use_id": call.id,
+         "content": result.text, "is_error": result.is_error}
+```
+
+`result.text` is what `bl mcp` would answer (usually JSON), `result.is_error`
+says whether the call failed, and `result.images` holds a plot the code
+returned, as base64 PNG.
+
+The tools, their descriptions and their schemas are `bl mcp`'s, with these
+differences:
+
+- `reset_session` is refused, since the session is your program's.
+- `list_variables` lists the names in `variables` (a list of names, or a
+  dict of names to values, which are set first) and the variables the
+  assistant's code defined. Anything else in the session can be used but is
+  not listed.
+- `run_file` paths are relative to the current directory, and a table's
+  `dataset_label` is reported as null.
+- The code runs with your program's permissions: `bl mcp`'s limits on files,
+  network and processes do not apply. Serve only to an assistant you would
+  let run code as you.
 
 ## Building
 

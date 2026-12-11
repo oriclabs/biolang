@@ -3,6 +3,9 @@ description: The BioLang bioinformatics engine for Dart and Flutter, through its
 version: 1.9.0
 homepage: https://biolang.dev
 repository: https://github.com/oriclabs/biolang
+issue_tracker: https://github.com/oriclabs/biolang/issues
+documentation: https://biolang.dev/docs/tools/dart.html
+topics: [bioinformatics, genomics, sequence, ffi]
 
 environment:
   sdk: ^3.4.0
