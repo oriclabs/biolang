@@ -1071,13 +1071,19 @@ impl Compiler {
                 self.patch_jump(end_jump);
             }
             Expr::NullCoalesce { left, right } => {
-                // As in the interpreter: the field access directly on the left
-                // of `??` reads a missing field as nil, so `r.x ?? d` is `d`.
+                // As in the interpreter: the field access or index directly
+                // on the left of `??` reads a missing field or key as nil, so
+                // `r.x ?? d` and `r["x"] ?? d` are `d`.
                 match &left.node {
                     Expr::Field { object, field, .. } => {
                         self.compile_expr(object)?;
                         let idx = self.add_name(field.clone());
                         self.emit_span(OpCode::GetFieldOpt(idx), left.span);
+                    }
+                    Expr::Index { object, index } => {
+                        self.compile_expr(object)?;
+                        self.compile_expr(index)?;
+                        self.emit_span(OpCode::GetIndexOpt, left.span);
                     }
                     _ => self.compile_expr(left)?,
                 }
