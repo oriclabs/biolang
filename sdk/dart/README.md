@@ -63,7 +63,25 @@ hooks:
       prebuilt: biolang-c-windows-x64/lib/biolang.dll   # relative to this pubspec.yaml
 ```
 
-`prebuilt` names one library, so it serves one platform.
+A path like that is one library, so it serves one platform, and the hook
+refuses it for a build of another architecture. For a build of several
+targets (`flutter build apk` builds arm64-v8a, armeabi-v7a and x86_64), put
+a placeholder in the path, which the hook fills in for each target:
+
+| Placeholder | Becomes | Example |
+|---|---|---|
+| `{target}` | the Rust target triple | `aarch64-linux-android`, `x86_64-pc-windows-msvc`, `aarch64-apple-ios-sim` |
+| `{abi}` | the Android ABI (Android only) | `arm64-v8a`, `armeabi-v7a`, `x86_64` |
+
+```yaml
+      prebuilt: biolang-c-android/jniLibs/{abi}/libbiolang.so   # the release's Android archive
+      prebuilt: libs/libbiolang-{target}.so                     # the release's per-target files
+      prebuilt: ../target/{target}/release/libbiolang.so       # your own cargo builds
+```
+
+Before bundling a library, the hook reads its header (ELF, PE or Mach-O)
+and stops the build if the library is for another architecture than the
+target's.
 
 ## Values
 
@@ -106,6 +124,11 @@ arm64, armv7 and x86_64, and iOS) in the first of these ways that applies:
    repository): it runs cargo. That needs Rust and the target's standard
    library, for example
    `rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android`.
+   It bundles the library from where cargo reports writing it, so a target
+   directory moved with `CARGO_TARGET_DIR` or `.cargo/config.toml` is
+   followed. (Dart and Flutter run build hooks with only a few environment
+   variables, such as `PATH` and `HOME`, so a `.cargo/config.toml` is the
+   dependable way to move it for a hook's build.)
 3. **Otherwise** (installed on its own, as from pub.dev): it downloads the
    library its release lists in `hook/prebuilt.json`, checks it against the
    SHA-256 recorded there, refusing any other file, and keeps it so the
@@ -136,7 +159,7 @@ hooks:
     biolang:
       profile: dev          # debug build of the engine: much faster to compile
       jobs: 2               # how many compilers cargo runs at once
-      prebuilt: libbiolang.so   # bundle a library built elsewhere instead
+      prebuilt: libs/{target}/libbiolang.so   # bundle libraries built elsewhere instead
       from_source: false        # in a checkout: the release's library, not cargo
 ```
 

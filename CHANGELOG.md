@@ -159,6 +159,16 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   it as `biolang_native.dll`, which the SDK looks for first on Windows (then
   `biolang`), and packing refuses a native `biolang.dll`. CI runs the package on
   Windows with and without `-r win-x64` before publishing it.
+- **Dart: `prebuilt` names a library per target.** One path gave every target the
+  same library, so a `flutter build apk` for arm64-v8a, armeabi-v7a and x86_64
+  bundled one ABI's library three times. `{target}` (the Rust target triple) and
+  `{abi}` (the Android ABI) in the path are filled in for each target, as in
+  `jniLibs/{abi}/libbiolang.so`, and the hook reads a library's header and refuses
+  one for another architecture than the target's.
+- **Dart: the build hook follows cargo's target directory.** In a checkout it read
+  the library from `target/` whatever cargo had used, so with `CARGO_TARGET_DIR`
+  or a `.cargo/config.toml` moving it, it bundled a stale library or found none.
+  It now takes the library from where cargo reports writing it.
 - **The npm package packs again.** Its checks failed on the module's `build_info`,
   which had no JavaScript method, and on the generated builtin files, which listed
   1,032 of the module's 1,041 builtins: the streaming readers (`bam`, `bed` and

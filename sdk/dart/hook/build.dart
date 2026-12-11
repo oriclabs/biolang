@@ -14,13 +14,22 @@
 //       biolang:
 //         profile: dev
 //
-// `jobs: 2` limits how many compilers cargo runs at once. Or bundle a
-// library built elsewhere:
+// `jobs: 2` limits how many compilers cargo runs at once. The hook takes
+// the library from where cargo reports writing it, so a target directory
+// set by CARGO_TARGET_DIR or a .cargo/config.toml is followed.
+//
+// Or bundle a library built elsewhere, one per target the build is for
+// ({target} is the Rust target triple, {abi} the Android ABI):
 //
 //   hooks:
 //     user_defines:
 //       biolang:
-//         prebuilt: path/to/libbiolang.so
+//         prebuilt: libs/{target}/libbiolang.so
+//         # or, for Android: biolang-c-android/jniLibs/{abi}/libbiolang.so
+//
+// A path without a placeholder is one library, used for whatever target
+// is built; the hook refuses it for a target of another architecture (a
+// multi-ABI `flutter build apk` asks for three).
 //
 // Outside the source tree (installed from pub.dev), and with no `prebuilt`,
 // it fetches the library its release lists in hook/prebuilt.json and checks
@@ -42,6 +51,7 @@ import 'dart:io';
 import 'package:code_assets/code_assets.dart';
 import 'package:hooks/hooks.dart';
 
+import 'locate.dart';
 import 'prebuilt.dart';
 
 void main(List<String> args) async {
@@ -59,11 +69,7 @@ void main(List<String> args) async {
     final fromSource =
         _flag(input.userDefines['from_source'], 'from_source') ?? inSourceTree;
     if (prebuilt != null) {
-      library = File.fromUri(prebuilt);
-      if (!library.existsSync()) {
-        throw BuildError(
-            message: 'biolang: no prebuilt library at ${library.path}');
-      }
+      library = _prebuiltFor(File.fromUri(prebuilt).path, target, code);
       output.dependencies.add(library.uri);
     } else if (fromSource && !inSourceTree) {
       throw BuildError(
@@ -99,10 +105,18 @@ void main(List<String> args) async {
       final root = input.packageRoot.resolve('../../');
       final profile = input.userDefines['profile'] == 'dev' ? 'dev' : 'release';
       final jobs = input.userDefines['jobs'];
-      await _cargoBuild(
+      final built = await _cargoBuild(
           root, target, profile, code, jobs == null ? null : '$jobs');
-      library = File.fromUri(root.resolve(
-          'target/$target/${profile == 'dev' ? 'debug' : 'release'}/$fileName'));
+      // Where cargo said it wrote the library; failing that, where its
+      // target directory would have it.
+      library = File.fromUri(cargoArtifact(built, fileName) ??
+          cargoTargetDirectory(root, Platform.environment).resolve(
+              '$target/${profile == 'dev' ? 'debug' : 'release'}/$fileName'));
+      if (!library.existsSync()) {
+        throw BuildError(
+            message: 'biolang: cargo built bl-ffi, but there is no '
+                '${library.path}');
+      }
       // Rebuild when any engine source changes, the packages compiled into
       // it (packages/) included; cargo itself decides what to recompile.
       for (final directory in ['crates', 'packs', 'packages']) {
@@ -123,6 +137,41 @@ void main(List<String> args) async {
       file: bundled.uri,
     ));
   });
+}
+
+/// The library the `prebuilt` user define names for [target]: [template]
+/// with its placeholders filled in, checked to exist and, when its header
+/// says, to be built for the target's architecture.
+File _prebuiltFor(String template, String target, CodeConfig code) {
+  final String path;
+  try {
+    path = expandPrebuilt(template,
+        target: target,
+        abi: code.targetOS == OS.android
+            ? androidAbis[code.targetArchitecture.name]
+            : null);
+  } on ArgumentError catch (e) {
+    throw BuildError(message: 'biolang: `prebuilt: $template`: ${e.message}');
+  }
+  final library = File(path);
+  if (!library.existsSync()) {
+    throw BuildError(
+        message: 'biolang: no prebuilt library for $target at $path');
+  }
+  final built = fileArchitectures(library);
+  final wanted = code.targetArchitecture.name;
+  if (built != null && !built.contains(wanted)) {
+    throw BuildError(
+      message: 'biolang: the prebuilt library $path is for '
+          '${built.join(' and ')}, and this build is for $target ($wanted). '
+          '${hasPlaceholder(template) ? '' : 'A build for several targets '
+              '(flutter build apk builds arm64-v8a, armeabi-v7a and x86_64) '
+              'needs a library for each: put {target} (the Rust target '
+              'triple) or {abi} (the Android ABI) in the path, as in '
+              'jniLibs/{abi}/libbiolang.so.'}',
+    );
+  }
+  return library;
 }
 
 /// A yes/no user define: true, false, or null when it is not set.
@@ -186,7 +235,8 @@ String _rustTarget(CodeConfig code) {
   return target;
 }
 
-Future<void> _cargoBuild(Uri root, String target, String profile,
+/// Runs cargo, and returns its JSON messages (the libraries it wrote).
+Future<String> _cargoBuild(Uri root, String target, String profile,
     CodeConfig code, String? jobs) async {
   final environment = <String, String>{};
   final envTarget = target.replaceAll('-', '_');
@@ -237,6 +287,8 @@ Future<void> _cargoBuild(Uri root, String target, String profile,
     target,
     '--profile',
     profile,
+    // Diagnostics as usual on stderr; on stdout, what it built, as JSON.
+    '--message-format=json-render-diagnostics',
     if (jobs != null) ...['--jobs', jobs],
   ];
   final result = await Process.run('cargo', arguments,
@@ -253,4 +305,5 @@ Future<void> _cargoBuild(Uri root, String target, String profile,
         message: 'biolang: cargo ${arguments.join(' ')} failed$hint\n'
             '${stderr.length > 4000 ? stderr.substring(stderr.length - 4000) : stderr}');
   }
+  return '${result.stdout}';
 }
