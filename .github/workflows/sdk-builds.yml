@@ -3,8 +3,9 @@ name: SDK builds
 # Builds the files each SDK is installed from, and installs each one the way
 # a user would to check it. Run by hand (Actions > SDK builds > Run
 # workflow) the files are workflow artifacts only. On a v* tag they are
-# also attached to that tag's GitHub release, and the Python files go to
-# PyPI once a maintainer approves the `pypi` environment. Nothing else is
+# also attached to that tag's GitHub release, the Go module gets its
+# sdk/go/v* tag, and the Python and .NET packages go to PyPI and NuGet once
+# a maintainer approves the `pypi` and `nuget` environments. Nothing else is
 # uploaded to a registry yet.
 
 on:
@@ -422,3 +423,56 @@ jobs:
           python -m pip install --quiet twine
           python -m twine check --strict dist/*
       - uses: pypa/gh-action-pypi-publish@release/v1
+
+  # On a v* tag: the same BioLang.<version>.nupkg to nuget.org. NuGet trusts
+  # this workflow in the `nuget` environment (trusted publishing) and hands
+  # it a key that lasts an hour, so none is stored. `NUGET_USER`, a variable
+  # on the environment, is the nuget.org account that owns the policy.
+  publish-nuget:
+    name: Publish to NuGet
+    needs: [attach-to-release]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    environment:
+      name: nuget
+      url: https://www.nuget.org/packages/BioLang
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: nuget
+          path: nupkg
+      - name: Check it
+        run: |
+          ls -la nupkg
+          test "$(ls nupkg/*.nupkg | wc -l)" -eq 1
+          case "$(basename nupkg/*.nupkg)" in "BioLang.${GITHUB_REF_NAME#v}.nupkg") ;; *) echo "not BioLang.${GITHUB_REF_NAME#v}.nupkg"; exit 1;; esac
+      - name: Get a short-lived key
+        id: login
+        uses: NuGet/login@v1
+        with:
+          user: ${{ vars.NUGET_USER }}
+      - name: Push it
+        run: dotnet nuget push nupkg/*.nupkg --api-key "${{ steps.login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json
+
+  # On a v* tag: the Go module's own tag, sdk/go/<tag>, on the same commit,
+  # which is what `go get github.com/oriclabs/biolang/sdk/go@<tag>` resolves.
+  tag-go-module:
+    name: Tag the Go module
+    needs: [attach-to-release]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Tag it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="sdk/go/$GITHUB_REF_NAME"
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" > /dev/null 2>&1; then
+            echo "$tag already exists"
+          else
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA"
+          fi
