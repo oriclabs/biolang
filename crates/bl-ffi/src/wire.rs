@@ -664,11 +664,53 @@ impl<'de> Visitor<'de> for ItemsSeed<'_> {
     }
 
     fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Vec<Value>, A::Error> {
-        let mut items = Vec::with_capacity(seq.size_hint().unwrap_or(0));
-        while let Some(item) = seq.next_element_seed(self.0)? {
-            items.push(item);
+        // JSON does not say how long an array is, so a Vec<Value> grown item
+        // by item ends up to twice the size it needs, at up to 56 bytes an item.
+        // While the items are all Ints or all Floats they are gathered at 8
+        // bytes each instead, and become Values once, at their final length.
+        enum Gathered {
+            Ints(Vec<i64>),
+            Floats(Vec<f64>),
+            Values(Vec<Value>),
         }
-        Ok(items)
+        let mut gathered = Gathered::Ints(Vec::new());
+        while let Some(item) = seq.next_element_seed(self.0)? {
+            gathered = match (gathered, item) {
+                (Gathered::Ints(mut ints), Value::Int(int)) => {
+                    ints.push(int);
+                    Gathered::Ints(ints)
+                }
+                (Gathered::Ints(ints), Value::Float(float)) if ints.is_empty() => {
+                    Gathered::Floats(vec![float])
+                }
+                (Gathered::Floats(mut floats), Value::Float(float)) => {
+                    floats.push(float);
+                    Gathered::Floats(floats)
+                }
+                (Gathered::Values(mut values), item) => {
+                    values.push(item);
+                    Gathered::Values(values)
+                }
+                (Gathered::Ints(ints), item) => {
+                    let mut values: Vec<Value> = ints.into_iter().map(Value::Int).collect();
+                    values.push(item);
+                    Gathered::Values(values)
+                }
+                (Gathered::Floats(floats), item) => {
+                    let mut values: Vec<Value> = floats.into_iter().map(Value::Float).collect();
+                    values.push(item);
+                    Gathered::Values(values)
+                }
+            };
+        }
+        Ok(match gathered {
+            Gathered::Ints(ints) => ints.into_iter().map(Value::Int).collect(),
+            Gathered::Floats(floats) => floats.into_iter().map(Value::Float).collect(),
+            Gathered::Values(mut values) => {
+                values.shrink_to_fit();
+                values
+            }
+        })
     }
 }
 
@@ -882,6 +924,12 @@ mod tests {
             "0.5",
             r#""TP53""#,
             "[1,2.5,\"x\",null]",
+            "[1,2,3]",
+            "[0.5,1.5]",
+            "[1,2,2.5,3]",
+            "[0.5,1,2.5]",
+            "[[1,2],[0.5],[]]",
+            r#"[0.5,{"$float":"NaN"},2.0]"#,
             r#"{"gene":"TP53","count":12,"nested":{"a":[1]}}"#,
         ] {
             round_trip(text);

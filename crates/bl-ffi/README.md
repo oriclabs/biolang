@@ -98,6 +98,20 @@ closes; a released or unknown handle is an `ArgumentError`.
 
 Both directions stream: the library reads JSON text straight into BioLang
 values and writes it straight from them, without a JSON tree in between.
+Peak memory of the whole C program (biolang-samples' stress driver, release
+build, Windows), before this and after:
+
+| step | JSON | before | after |
+|---|---|---|---|
+| set a 1M-row, 5-column table | 42 MB | 1182 MB | 363 MB |
+| get that table back | 42 MB | 1197 MB | 588 MB |
+| set a list of 10M floats | 98 MB | 1635 MB | 675 MB |
+| get it back | 98 MB | 1918 MB | 1078 MB |
+| set 100M bases of DNA | 100 MB | 531 MB | 442 MB |
+
+What is left is mostly the values themselves (a BioLang value takes up to 56
+bytes, a JSON float about 10) and, for the gets, building the data in
+BioLang first.
 
 A host serializer may write a whole double as `6`, which BioLang reads as an
 Int; send `6.0` when the type matters.

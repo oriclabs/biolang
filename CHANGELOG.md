@@ -161,8 +161,10 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **The C interface reads and writes JSON without a tree in between.** A
   value is decoded straight from the text into BioLang values and encoded
   straight from them, so a large table or list is no longer held as a
-  `serde_json` tree as well. (Numbers in the 1.9.0 notes: see
-  `crates/bl-ffi/README.md`.)
+  `serde_json` tree as well, and a list of numbers is gathered at 8 bytes
+  an item before it becomes values. Peak memory of a C program setting a
+  1M-row table went from 1182 MB to 363 MB, and a list of 10M floats from
+  1635 MB to 675 MB (more in `crates/bl-ffi/README.md`).
 - **The .NET package writes a list or table to JSON in one pass.**
   `Wire.From` built a `JsonNode` for each element first; an array or list
   of numbers, strings or booleans is now written straight to the
