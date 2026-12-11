@@ -856,7 +856,9 @@ fn test_sam_table_basic() {
     let result = read_sam(path.to_str().unwrap()).unwrap();
     if let Value::Table(t) = result {
         assert_eq!(t.num_rows(), 3);
-        assert_eq!(t.num_cols(), 11);
+        // The eleven SAM fields, then the flags and positions computed from them.
+        assert_eq!(t.num_cols(), 29);
+        assert_eq!(t.columns[11], "is_paired");
         assert_eq!(t.columns[0], "qname");
         assert_eq!(t.columns[1], "flag");
         assert_eq!(t.columns[2], "rname");

@@ -40,7 +40,9 @@ fn rows(table: &Table) -> Vec<Vec<String>> {
     table
         .rows
         .iter()
-        .map(|row| row.iter().map(cell).collect())
+        // The SAM fields; the flag and position fields after them are
+        // computed from these.
+        .map(|row| row.iter().take(11).map(cell).collect())
         .collect()
 }
 
@@ -81,12 +83,13 @@ fn every_version_reads_as_htslib_wrote_it() {
     for name in ["v30.cram", "v31.cram", "multiref.cram"] {
         let t = table(read_cram(&fixture(name), &with_reference(None)).unwrap());
         assert_eq!(
-            t.columns,
-            vec![
+            t.columns[..11],
+            [
                 "qname", "flag", "rname", "pos", "mapq", "cigar", "rnext", "pnext", "tlen", "seq",
                 "qual"
             ]
         );
+        assert_eq!(t.columns, bl_core::value::ALIGNED_READ_FIELDS);
         let got = rows(&t);
         assert_eq!(got.len(), want.len(), "{name}");
         for (i, (g, w)) in got.iter().zip(&want).enumerate() {
@@ -150,7 +153,12 @@ fn a_stream_yields_the_rows_the_table_holds() {
             .collect_all()
             .iter()
             .map(|record| match record {
-                Value::Record(r) => t.columns.iter().map(|c| cell(r.get(c).unwrap())).collect(),
+                Value::Record(r) => t
+                    .columns
+                    .iter()
+                    .take(11)
+                    .map(|c| cell(r.get(c).unwrap()))
+                    .collect(),
                 other => panic!("{other:?}"),
             })
             .collect();

@@ -48,7 +48,21 @@ value (NaN, None, NA) becomes nil. NumPy scalars become numbers, a 2-D array
 becomes a Matrix, and other arrays and Series become lists. Sequences are
 checked as BioLang's `dna()` checks them. An Int must fit in 64 bits, record
 keys must be strings, and a Python function cannot be passed in yet (define
-the function in BioLang with `eval` and pass its name).
+the function in BioLang with `eval` and pass its name, or the function
+value `eval` gives back).
+
+A `bl.Value` with fields (a Variant, an Interval, an aligned read, a Gene...)
+reads them as attributes, and `.to_dict()` gives them all, as BioLang's
+`to_record()` does:
+
+```python
+v = s.eval('variant("chr1", 100, "A", "G")')
+v.pos, v.is_snp          # (100, True)
+v.to_dict()["ref"]       # "A"
+```
+
+A stream is a Python iterator, read once: `for record in s.eval('fastq("reads.fq")')`.
+A function value can be called: `s.call(s.eval("|x| x * 2"), 21)` gives 42.
 
 ## Behaviour
 

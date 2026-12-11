@@ -58,9 +58,16 @@ pub fn reset() {
 
 /// Show `message` unless this run has already shown it.
 pub fn warn_once(message: &str) {
+    warn_once_keyed(message, message);
+}
+
+/// Show `message` unless this run has already shown one under `key`. A key
+/// that names the place a warning comes from (a statement's position) shows
+/// one warning per place rather than one per message.
+pub fn warn_once_keyed(key: &str, message: &str) {
     let context = capture();
     let first = match context.seen.lock() {
-        Ok(mut seen) => seen.insert(message.to_string()),
+        Ok(mut seen) => seen.insert(key.to_string()),
         Err(_) => return,
     };
     if !first {

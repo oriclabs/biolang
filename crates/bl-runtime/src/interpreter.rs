@@ -396,6 +396,13 @@ impl Interpreter {
         self.call_value(&function, args, bl_core::span::Span::default())
     }
 
+    /// Call a function value (a closure, a builtin, a partial) with
+    /// already-evaluated arguments: what a host does with a function it got
+    /// back from BioLang.
+    pub fn call_function_value(&mut self, function: &Value, args: Vec<Value>) -> Result<Value> {
+        self.call_value(function, args, bl_core::span::Span::default())
+    }
+
     /// Call a registered function with already-evaluated positional and named
     /// values. This is the source-free host interop equivalent of `f(x,
     /// option: value)` and deliberately preserves the interpreter's own named
@@ -3090,6 +3097,10 @@ impl Interpreter {
                     "query_length" => Ok(Value::Int(read.query_length())),
                     "end_pos" => Ok(Value::Int(read.end_pos())),
                     "interval" => Ok(Value::Interval(read.to_interval())),
+                    "is_mate_unmapped" => Ok(Value::Bool(read.is_mate_unmapped())),
+                    "is_mate_reverse" => Ok(Value::Bool(read.is_mate_reverse())),
+                    "is_qc_fail" => Ok(Value::Bool(read.is_qc_fail())),
+                    "cigar_ops" => Ok(crate::value_fields::cigar_ops(read)),
                     other => Err(BioLangError::name_error(
                         format!("no field '{other}' on AlignedRead"),
                         Some(expr.span),
@@ -3922,6 +3933,23 @@ impl Interpreter {
                     | "group_apply" | "partition" | "sort_by" | "count_if" => {
                         return self.call_hof_with_values(name, args, span);
                     }
+                    // A key function rather than a column name.
+                    "group_by"
+                        if args.len() == 2
+                            && matches!(
+                                args[1],
+                                Value::Function(_)
+                                    | Value::NativeFunction { .. }
+                                    | Value::PluginFunction(_)
+                                    | Value::CompiledClosure(_)
+                            ) =>
+                    {
+                        let key = args[1].clone();
+                        return crate::table_ops::group_by_with(&args[0], |item| {
+                            self.call_value(&key, vec![item], span)
+                        })
+                        .map_err(|error| at_call(error, span));
+                    }
                     _ => {}
                 }
                 check_arity(name, arity, args.len(), span)?;
@@ -4412,9 +4440,11 @@ impl Interpreter {
                 }
                 let mut items = match &args[0] {
                     Value::List(l) => l.clone(),
+                    // A Set sorts into a List.
+                    Value::Set(s) => Arc::new(s.clone()),
                     other => {
                         return Err(BioLangError::type_error(
-                            format!("sort() requires List, got {}", other.type_of()),
+                            format!("sort() requires List or Set, got {}", other.type_of()),
                             Some(span),
                         ))
                     }
@@ -6376,10 +6406,12 @@ impl Interpreter {
                 let list = ranges_as_lists(self.eval_expr(&args[0].value)?);
                 let mut items = match list {
                     Value::List(l) => l,
+                    // A Set sorts into a List.
+                    Value::Set(s) => Arc::new(s),
                     other => {
                         return Err(BioLangError::type_error(
                             format!(
-                                "sort() first argument must be List, got {}",
+                                "sort() first argument must be List or Set, got {}",
                                 other.type_of()
                             ),
                             Some(span),

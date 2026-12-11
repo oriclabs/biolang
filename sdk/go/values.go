@@ -71,9 +71,16 @@ type Matrix struct {
 // At returns the value at a row and column.
 func (m Matrix) At(row, column int) float64 { return m.Data[row*m.NCol+column] }
 
-// Opaque is a BioLang value with no Go form (a stream, an interval, a
-// function...): its type and how BioLang displays it. It cannot be sent back.
-type Opaque struct{ Type, Text string }
+// Opaque is a BioLang value with no Go form (a variant, an interval, a
+// stream, a function...): its type, how BioLang displays it, and its fields
+// when it has them. The session keeps the value under Handle, so passing an
+// Opaque back to the same session (in Call or Set) gives BioLang the value
+// itself. Handles last until the session closes.
+type Opaque struct {
+	Handle     int64
+	Type, Text string
+	Fields     map[string]any
+}
 
 // String gives the type and the text, as "<BioLang Range> 1..4".
 func (o Opaque) String() string { return "<BioLang " + o.Type + "> " + o.Text }
@@ -249,7 +256,10 @@ func toWire(value any, depth int) (any, error) {
 		}
 		return map[string]any{"$matrix": body}, nil
 	case Opaque:
-		return nil, argumentError("a %s came out of BioLang without a Go form and cannot be sent back", v.Type)
+		if v.Handle == 0 {
+			return nil, argumentError("a %s came out of BioLang without a Go form and cannot be sent back", v.Type)
+		}
+		return map[string]any{"$handle": v.Handle}, nil
 	}
 	// Other numbers, slices and maps, by kind.
 	r := reflect.ValueOf(value)
@@ -336,6 +346,9 @@ func fromWire(tree any) (any, error) {
 		}
 		return out, nil
 	case map[string]any:
+		if handle, isHandle := v["$handle"]; isHandle {
+			return opaque(handle, v)
+		}
 		tag := ""
 		for key := range v {
 			if strings.HasPrefix(key, "$") {
@@ -351,6 +364,23 @@ func fromWire(tree any) (any, error) {
 		return tagged(tag, v[tag])
 	}
 	return tree, nil
+}
+
+func opaque(handle any, object map[string]any) (Opaque, error) {
+	number, _ := handle.(json.Number)
+	id, err := number.Int64()
+	if err != nil {
+		return Opaque{}, fmt.Errorf("a $handle is a whole number, not %v", handle)
+	}
+	kind, _ := object["type"].(string)
+	shown, _ := object["text"].(string)
+	o := Opaque{Handle: id, Type: kind, Text: shown}
+	if shownFields, has := object["fields"].(map[string]any); has {
+		if o.Fields, err = fields(shownFields); err != nil {
+			return Opaque{}, err
+		}
+	}
+	return o, nil
 }
 
 func fields(object map[string]any) (map[string]any, error) {

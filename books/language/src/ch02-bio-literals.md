@@ -64,7 +64,7 @@ Invalid bases cause a compile-time error:
 # Conceptual or diagnostic example; not directly executable.
 # This is a compile error -- U is not a DNA base
 let bad = dna"AUCG"
-# Error: invalid DNA base 'U' at position 1
+# Error: invalid character 'U' at position 2 in DNA literal
 ```
 
 ## RNA Literals

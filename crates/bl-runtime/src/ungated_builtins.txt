@@ -175,6 +175,7 @@ coord_system
 coord_vcf
 cor
 cor_matrix
+cor_test
 cos
 count
 count_by
@@ -957,6 +958,7 @@ to_html
 to_interval
 to_markdown
 to_newick
+to_record
 to_records
 to_sparse
 to_stream

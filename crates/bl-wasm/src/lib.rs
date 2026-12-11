@@ -323,24 +323,47 @@ fn put_interpreter(cell: &RefCell<Option<Interpreter>>, interp: Interpreter) {
     *cell.borrow_mut() = Some(interp);
 }
 
-fn execute_value_in(cell: &RefCell<Option<Interpreter>>, source: &str) -> Result<Value, String> {
+/// A BioLang error as JavaScript throws it: an `Error` with the same message,
+/// carrying `kind` (such as "NameError" or "DivisionByZero") and `hint` (the
+/// error's suggestions, or undefined), so the npm layer can tell errors apart
+/// without reading their text.
+fn js_error(error: &BioLangError) -> JsValue {
+    let thrown = js_sys::Error::new(&error.message);
+    let kind = JsValue::from_str(&format!("{:?}", error.kind));
+    let hint = if error.suggestions.is_empty() {
+        JsValue::UNDEFINED
+    } else {
+        JsValue::from_str(&error.suggestions.join("\n"))
+    };
+    let _ = js_sys::Reflect::set(&thrown, &JsValue::from_str("kind"), &kind);
+    let _ = js_sys::Reflect::set(&thrown, &JsValue::from_str("hint"), &hint);
+    thrown.into()
+}
+
+/// The parse errors of a program as one error: the first, with every
+/// message joined as before.
+fn parse_failure(errors: &[BioLangError]) -> BioLangError {
+    let mut first = errors[0].clone();
+    first.message = errors
+        .iter()
+        .map(|error| error.message.clone())
+        .collect::<Vec<_>>()
+        .join("; ");
+    first
+}
+
+fn execute_value_in(
+    cell: &RefCell<Option<Interpreter>>,
+    source: &str,
+) -> Result<Value, BioLangError> {
     let mut interpreter = take_interpreter(cell);
     let result = (|| {
-        let tokens = Lexer::new(source)
-            .tokenize()
-            .map_err(|error| error.message)?;
-        let parsed = Parser::new(tokens).parse().map_err(|error| error.message)?;
+        let tokens = Lexer::new(source).tokenize()?;
+        let parsed = Parser::new(tokens).parse()?;
         if parsed.has_errors() {
-            return Err(parsed
-                .errors
-                .iter()
-                .map(|error| error.message.clone())
-                .collect::<Vec<_>>()
-                .join("; "));
+            return Err(parse_failure(&parsed.errors));
         }
-        interpreter
-            .run(&parsed.program)
-            .map_err(|error| error.message)
+        interpreter.run(&parsed.program)
     })();
     put_interpreter(cell, interpreter);
     result
@@ -351,7 +374,7 @@ fn field_value_in(
     value: Value,
     field: &str,
     optional: bool,
-) -> Result<Value, String> {
+) -> Result<Value, BioLangError> {
     let previous_scope = interpreter.env_mut().push_scope();
     interpreter
         .env_mut()
@@ -362,21 +385,12 @@ fn field_value_in(
         field
     );
     let result = (|| {
-        let tokens = Lexer::new(&source)
-            .tokenize()
-            .map_err(|error| error.message)?;
-        let parsed = Parser::new(tokens).parse().map_err(|error| error.message)?;
+        let tokens = Lexer::new(&source).tokenize()?;
+        let parsed = Parser::new(tokens).parse()?;
         if parsed.has_errors() {
-            return Err(parsed
-                .errors
-                .iter()
-                .map(|error| error.message.clone())
-                .collect::<Vec<_>>()
-                .join("; "));
+            return Err(parse_failure(&parsed.errors));
         }
-        interpreter
-            .run(&parsed.program)
-            .map_err(|error| error.message)
+        interpreter.run(&parsed.program)
     })();
     interpreter.env_mut().pop_scope(previous_scope);
     result
@@ -781,7 +795,7 @@ impl WasmSession {
     ) -> Result<JsValue, JsValue> {
         let value = self
             .capturing_output(|| execute_value_in(&self.interpreter, source))
-            .map_err(|error| JsValue::from_str(&error))?;
+            .map_err(|error| js_error(&error))?;
         self.marshal_or_store(value, maximum_inline_bytes)
     }
 
@@ -808,7 +822,7 @@ impl WasmSession {
         let mut interpreter = take_interpreter(&self.interpreter);
         let result = self
             .capturing_output(|| interpreter.call_named_value(name, arguments.as_ref().clone()))
-            .map_err(|error| JsValue::from_str(&error.message));
+            .map_err(|error| js_error(&error));
         put_interpreter(&self.interpreter, interpreter);
         self.marshal_or_store(result?, maximum_inline_bytes)
     }
@@ -855,7 +869,7 @@ impl WasmSession {
             .capturing_output(|| {
                 interpreter.call_named_value_with_named(name, positional.as_ref().clone(), named)
             })
-            .map_err(|error| JsValue::from_str(&error.message));
+            .map_err(|error| js_error(&error));
         put_interpreter(&self.interpreter, interpreter);
         self.marshal_or_store(result?, maximum_inline_bytes)
     }
@@ -894,7 +908,7 @@ impl WasmSession {
         drop(handles);
         let mut interpreter = take_interpreter(&self.interpreter);
         let result = field_value_in(&mut interpreter, converted, field, optional)
-            .map_err(|error| JsValue::from_str(&error));
+            .map_err(|error| js_error(&error));
         put_interpreter(&self.interpreter, interpreter);
         self.marshal_or_store(result?, maximum_inline_bytes)
     }

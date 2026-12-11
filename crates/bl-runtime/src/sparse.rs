@@ -140,6 +140,7 @@ fn builtin_sparse_matrix(args: Vec<Value>) -> Result<Value> {
     }
 
     match &args[0] {
+        Value::Table(table) => sparse_from_table(table),
         // From triplets: Record{rows: List[Int], cols: List[Int], vals: List[Float], nrow: Int, ncol: Int}
         Value::Record(map) => {
             let rows = extract_usize_list(map.get("rows"), "rows")?;
@@ -179,12 +180,96 @@ fn builtin_sparse_matrix(args: Vec<Value>) -> Result<Value> {
         }
         other => Err(BioLangError::type_error(
             format!(
-                "sparse_matrix() requires Record{{rows,cols,vals,nrow,ncol}} or List[List], got {}",
+                "sparse_matrix() requires a Table, Record{{rows,cols,vals,nrow,ncol}} or List[List], got {}",
                 other.type_of()
             ),
             None,
         )),
     }
+}
+
+/// A SparseMatrix from a Table, in one of two layouts. A table with `row`,
+/// `col` and `val` (or `value`) columns of 0-based positions is a list of
+/// entries, as `sparse_matrix(nrow, ncol, entries)` takes. Any other table
+/// is the matrix itself: its numeric columns are the matrix columns, named
+/// after them, and a first column of text, such as gene names, names the
+/// rows. A missing value is 0.
+fn sparse_from_table(table: &bl_core::value::Table) -> Result<Value> {
+    let number = |v: &Value| -> Option<f64> {
+        match v {
+            Value::Int(n) => Some(*n as f64),
+            Value::Float(f) => Some(*f),
+            Value::Nil => Some(0.0),
+            _ => None,
+        }
+    };
+    let index = |v: &Value, what: &str| -> Result<usize> {
+        match v {
+            Value::Int(n) if *n >= 0 => Ok(*n as usize),
+            other => Err(BioLangError::type_error(
+                format!("sparse_matrix() {what} must be a non-negative Int, got {other}"),
+                None,
+            )),
+        }
+    };
+    let value_col = table.col_index("val").or_else(|| table.col_index("value"));
+    if let (Some(rc), Some(cc), Some(vc)) =
+        (table.col_index("row"), table.col_index("col"), value_col)
+    {
+        let mut rows = Vec::with_capacity(table.num_rows());
+        let mut cols = Vec::with_capacity(table.num_rows());
+        let mut vals = Vec::with_capacity(table.num_rows());
+        for row in table.rows.iter() {
+            rows.push(index(&row[rc], "row")?);
+            cols.push(index(&row[cc], "col")?);
+            vals.push(number(&row[vc]).ok_or_else(|| {
+                BioLangError::type_error(
+                    format!("sparse_matrix() val must be a number, got {}", row[vc]),
+                    None,
+                )
+            })?);
+        }
+        let nrow = rows.iter().max().map_or(0, |m| m + 1);
+        let ncol = cols.iter().max().map_or(0, |m| m + 1);
+        let sm = SparseMatrix::from_triplets(&rows, &cols, &vals, nrow, ncol);
+        return Ok(Value::SparseMatrix(std::sync::Arc::new(sm)));
+    }
+    let names_first = table.num_rows() > 0
+        && table
+            .rows
+            .iter()
+            .all(|row| matches!(row.first(), Some(Value::Str(_))));
+    let first_numeric = usize::from(names_first);
+    let mut dense = Vec::with_capacity(table.num_rows());
+    for row in table.rows.iter() {
+        let mut out = Vec::with_capacity(row.len());
+        for (ci, cell) in row.iter().enumerate().skip(first_numeric) {
+            out.push(number(cell).ok_or_else(|| {
+                BioLangError::type_error(
+                    format!(
+                        "sparse_matrix() needs numeric columns; column '{}' has {}",
+                        table.columns[ci],
+                        cell.type_of()
+                    ),
+                    None,
+                )
+            })?);
+        }
+        dense.push(out);
+    }
+    let mut sm = SparseMatrix::from_dense(&dense);
+    sm.ncol = table.columns.len() - first_numeric;
+    sm.col_names = Some(table.columns[first_numeric..].to_vec());
+    if names_first {
+        sm.row_names = Some(
+            table
+                .rows
+                .iter()
+                .map(|row| format!("{}", row[0]).trim_matches('"').to_string())
+                .collect(),
+        );
+    }
+    Ok(Value::SparseMatrix(std::sync::Arc::new(sm)))
 }
 
 fn builtin_to_dense(args: Vec<Value>) -> Result<Value> {

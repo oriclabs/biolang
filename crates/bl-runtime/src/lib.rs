@@ -83,6 +83,7 @@ pub mod table_ops;
 pub mod tempfiles;
 pub mod text_ops;
 pub mod value_export;
+pub mod value_fields;
 pub mod variants;
 pub mod viz;
 pub mod xport;
@@ -117,6 +118,7 @@ pub mod llm;
 pub mod nf_parse;
 #[cfg(feature = "native")]
 pub mod notify;
+pub mod options;
 #[cfg(feature = "native")]
 pub mod package;
 #[cfg(feature = "native")]

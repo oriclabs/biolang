@@ -371,11 +371,11 @@ export interface BioLangSessionBuiltinMethods {
    */
   "bedClosest"(a: unknown, b: unknown): BioTableValue | BioValueHandle;
   /**
-   * One row for each overlap between an interval of a and an interval of b. Tables need chrom, start and end.
-   * BioLang: `bed_intersect(a, b) → Table`
+   * One row for each overlap between an interval of a and an interval of b. Tables need chrom, start and end. Pass {keep_b: true} to add b's columns, named b_chrom, b_start and so on.
+   * BioLang: `bed_intersect(a, b, options?) → Table`
    * @category table
    */
-  "bedIntersect"(a: unknown, b: unknown): BioTableValue | BioValueHandle;
+  "bedIntersect"(a: unknown, b: unknown, options?: unknown): BioTableValue | BioValueHandle;
   /**
    * Merge intervals that overlap or lie within gap bases of each other.
    * BioLang: `bed_merge(a, gap?) → Table`
@@ -861,7 +861,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "connectedComponents"(arg1: unknown): BioJsValue;
   /**
-   * BioLang bio builtin.
+   * The most common letter in each column of aligned sequences (DNA, RNA, protein or strings). Gaps (- and .) do not vote, a column of gaps gives -, and a tie goes to the letter that sorts first.
    * BioLang: `consensus(sequences) → Str`
    * @category bio
    */
@@ -945,6 +945,12 @@ export interface BioLangSessionBuiltinMethods {
    * @category matrix
    */
   "corMatrix"(matrix: unknown): BioMatrixValue | BioValueHandle;
+  /**
+   * Test a correlation as R's cor.test() does: the estimate, t statistic, degrees of freedom, p-value and confidence interval (Fisher z) for Pearson. Options: method (pearson, spearman, kendall), alternative (two.sided, less, greater), conf_level (0.95).
+   * BioLang: `cor_test(x, y, options?) → Record`
+   * @category stats
+   */
+  "corTest"(x: unknown, y: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * BioLang math builtin.
    * BioLang: `cos(radians) → Float`
@@ -1097,7 +1103,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "cyclicSpectrum"(arg1: unknown): BioJsValue;
   /**
-   * BioLang datetime builtin.
+   * Add an amount of a unit to a date. Years and months move along the calendar, so 2024-01-31 plus one month is 2024-02-29; weeks, days, hours, minutes and seconds add exact time.
    * BioLang: `date_add(date_str, amount, unit) → Str`
    * @category datetime
    */
@@ -2045,11 +2051,11 @@ export interface BioLangSessionBuiltinMethods {
    */
   "groupApply"(arg1: unknown, arg2: unknown, arg3: unknown): BioJsValue;
   /**
-   * Split a table, or a list of records or variants, into groups by the value of one column.
-   * BioLang: `group_by(collection, col) → Map`
+   * Split a table, a list or a stream into groups: by the value of one column (or field), or by what a function gives for each item, for a table each row as a record.
+   * BioLang: `group_by(collection, key) → Map`
    * @category table
    */
-  "groupBy"(collection: unknown, col: unknown): Record<string, BioJsValue> | BioValueHandle;
+  "groupBy"(collection: unknown, key: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * One statistic of a column for each group from group_by. stat is count, sum, mean, stdev, min or max.
    * BioLang: `group_stats(groups, col, stat) → Table`
@@ -2744,7 +2750,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "kmerCanonical"(kmer: unknown): BioJsValue;
   /**
-   * Count the canonical k-mers of length k in DNA or RNA, as a table of kmer and count: a k-mer and its reverse complement count together, under whichever sorts first, and U counts as T. Windows with N or another ambiguity code are skipped. Pass top_n to keep only the most frequent.
+   * Count the canonical k-mers of length k in DNA or RNA, as a table of kmer and count: a k-mer and its reverse complement count together, under whichever sorts first, and U counts as T. Windows with N or another ambiguity code are skipped. Pass top_n to keep only the most frequent. k is 1 to 32.
    * BioLang: `kmer_count(seq, k, top_n?) → Table|Stream{kmer, count}`
    * @category kmer
    * @example dna"ATCGATCG" |> kmer_count(3)  # → k-mer frequency table
@@ -4260,12 +4266,12 @@ export interface BioLangSessionBuiltinMethods {
    */
   "qualityPlot"(quality: unknown, opts?: unknown): null;
   /**
-   * BioLang stats builtin.
-   * BioLang: `quantile(list, q) → Float`
+   * The value below which a fraction q of the data lies, as R's quantile(): q may be one probability or a list, and {type: 1..9} picks one of R's nine definitions (default 7, also numpy's default).
+   * BioLang: `quantile(list, q, options?) → Float | List`
    * @category stats
    * @example quantile([1.0, 2.0, 3.0, 4.0], 0.5)  # → 2.5 (type-7, as R)
    */
-  "quantile"(list: unknown, q: unknown): number;
+  "quantile"(list: unknown, q: unknown, options?: unknown): number;
   /**
    * Quantile normalisation: give every sample the same distribution of values. Rows are samples.
    * BioLang: `quantile_norm(matrix) → List`
@@ -4502,11 +4508,11 @@ export interface BioLangSessionBuiltinMethods {
    */
   "readText"(path: unknown): string;
   /**
-   * Read a tab-separated file into a table, taking column names from the first row.
-   * BioLang: `read_tsv(path) → Table`
+   * Read a tab-separated file into a table, taking column names from the first row. It takes read_csv's options, such as {header: false} and {stream: true}.
+   * BioLang: `read_tsv(path, options?) → Table`
    * @category table
    */
-  "readTsv"(path: unknown): BioTableValue | BioValueHandle;
+  "readTsv"(path: unknown, options?: unknown): BioTableValue | BioValueHandle;
   /**
    * Read a VCF file into a list of variants, each with chrom, pos, ref, alt, qual, info and the first sample's genotype.
    * BioLang: `read_vcf(path) → List[Variant]`
@@ -4636,7 +4642,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "resolve"(arg1: unknown, arg2?: unknown): BioJsValue;
   /**
-   * Registered BioLang builtin accepting 2 argument(s).
+   * Where an enzyme cuts a DNA sequence. Name the enzyme (EcoRI), say "all", or give its recognition site in IUPAC letters (GAATTC, GANTC); a name that is neither is an error, listing the known enzymes.
    * BioLang: `restriction_sites(arg1, arg2)`
    * @category runtime
    */
@@ -4733,7 +4739,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "rollingSum"(table: unknown, col: unknown, window: unknown, arg4?: unknown): BioTableValue | BioValueHandle;
   /**
-   * Round to digits decimal places. With no digits, round to the nearest whole number and return an Int; halves round away from zero.
+   * Round to digits decimal places. With no digits, round to the nearest whole number and return an Int; halves round away from zero. The exact stored value decides: 2.675 is stored as 2.67499..., so round(2.675, 2) is 2.67.
    * BioLang: `round(n, digits?) → Float`
    * @category math
    */
@@ -5188,7 +5194,7 @@ export interface BioLangSessionBuiltinMethods {
   "sparseGet"(m: unknown, i: unknown, j: unknown): number;
   /**
    * BioLang sparse builtin.
-   * BioLang: `sparse_matrix(data | nrow, ncol, entries) → SparseMatrix`
+   * BioLang: `sparse_matrix(data | table | nrow, ncol, entries) → SparseMatrix`
    * @category sparse
    */
   "sparseMatrix"(arg1: unknown, ncol?: unknown, entries?: unknown): BioMatrixValue | BioValueHandle;
@@ -5852,6 +5858,12 @@ export interface BioLangSessionBuiltinMethods {
    */
   "toNewick"(tree: unknown): string;
   /**
+   * The fields of a value as a record: a Variant, Interval, aligned read, Gene, Quality, Matrix and other values with fields, giving what field access gives.
+   * BioLang: `to_record(value) → Record`
+   * @category core
+   */
+  "toRecord"(value: unknown): Record<string, BioJsValue> | BioValueHandle;
+  /**
    * The rows as a list of records, one per row.
    * BioLang: `to_records(table) → List`
    * @category table
@@ -5919,12 +5931,12 @@ export interface BioLangSessionBuiltinMethods {
    */
   "transcribe"(dna: unknown): BioSequenceValue | BioValueHandle;
   /**
-   * Translate a DNA or RNA coding sequence to protein, three bases per amino acid.
-   * BioLang: `translate(rna|dna) → Protein`
+   * Translate a DNA or RNA coding sequence to protein, three bases per amino acid. It stops at the first stop codon unless {to_stop: false}; {table: n} picks an NCBI genetic code (default 1, the standard code; 2 is vertebrate mitochondrial, 11 bacterial), and {cds: true} checks a whole coding sequence, as Biopython does: a start codon (read as M), whole codons, and one stop at the end.
+   * BioLang: `translate(rna|dna, options?) → Protein`
    * @category bio
    * @example dna"ATGCCC" |> translate()  # → Protein(MP)
    */
-  "translate"(arg1: unknown): BioSequenceValue | BioValueHandle;
+  "translate"(arg1: unknown, options?: unknown): BioSequenceValue | BioValueHandle;
   /**
    * BioLang matrix builtin.
    * BioLang: `transpose(matrix) → Matrix`
@@ -6004,11 +6016,11 @@ export interface BioLangSessionBuiltinMethods {
    */
   "tstvRatio"(arg1: unknown): BioJsValue;
   /**
-   * Alias of `read_tsv`. Read a tab-separated file into a table, taking column names from the first row.
-   * BioLang: `tsv(path) → Table`
+   * Alias of `read_tsv`. Read a tab-separated file into a table, taking column names from the first row. It takes read_csv's options, such as {header: false} and {stream: true}.
+   * BioLang: `tsv(path, options?) → Table`
    * @category table
    */
-  "tsv"(path: unknown): BioTableValue | BioValueHandle;
+  "tsv"(path: unknown, options?: unknown): BioTableValue | BioValueHandle;
   /**
    * Two-sample t test. Welch's test by default, as in R; pass {variance: "pooled"} for the Student test. Returns method, interval, and effect size.
    * BioLang: `ttest(list1, list2) → Record{statistic,p_value,df,mean_diff}`

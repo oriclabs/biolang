@@ -21,4 +21,5 @@ native = ["bl-runtime/native", "bl-embed/native"]
 bl-core = { workspace = true }
 bl-embed = { path = "../bl-embed", default-features = false }
 bl-runtime = { workspace = true, default-features = false, features = ["zlib", "full-builtins"] }
+serde = { workspace = true }
 serde_json = "1"

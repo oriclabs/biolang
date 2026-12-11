@@ -333,6 +333,7 @@ pub fn builtin_registrations() -> Vec<(&'static str, Arity)> {
         ("is_aligned_read", Arity::Exact(1)),
         // AlignedRead builtins
         ("aligned_read", Arity::Exact(1)),
+        ("to_record", Arity::Exact(1)),
         ("flagstat", Arity::Exact(1)),
         // Variant classification builtins
         ("is_snp", Arity::Exact(1)),
@@ -633,6 +634,43 @@ fn format_for_print(val: &Value) -> String {
 }
 
 /// Execute a built-in function by name.
+/// A stream read to its end has nothing more to give. A builtin handed one
+/// as its first argument used to see an empty stream, so `count()` said 0 the
+/// second time while `collect()` raised; every consumer now raises the same
+/// error. `next()` keeps answering nil at the end, which is how a loop over a
+/// stream stops, and the builtins that only describe a value still work.
+fn refuse_consumed_stream(name: &str, args: &[Value]) -> Result<()> {
+    let Some(Value::Stream(stream)) = args.first() else {
+        return Ok(());
+    };
+    if !stream.is_exhausted()
+        || matches!(
+            name,
+            "next"
+                | "print"
+                | "println"
+                | "type"
+                | "typeof"
+                | "str"
+                | "is_stream"
+                | "repr"
+                | "to_record"
+        )
+    {
+        return Ok(());
+    }
+    Err(BioLangError::runtime(
+        ErrorKind::TypeError,
+        format!(
+            "stream already consumed: Stream({}) has been fully iterated. \
+             Streams can only be consumed once — store the result with collect() \
+             on first use if you need it again.",
+            stream.label
+        ),
+        None,
+    ))
+}
+
 pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
     if let Some(callback) = name.strip_prefix(crate::host_callback::HOST_CALLBACK_PREFIX) {
         return crate::host_callback::call_host_callback(callback, args);
@@ -642,6 +680,8 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
     // whole interpreter. The default policy grants everything, so a local run is
     // unchanged; only a remote or sandboxed run narrows it.
     crate::policy::check(name, &args)?;
+    refuse_consumed_stream(name, &args)?;
+    crate::options::check_call(name, &args);
     match name {
         "print" => {
             let parts: Vec<String> = args.iter().map(format_for_display).collect();
@@ -2692,6 +2732,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         "is_quality" => Ok(Value::Bool(matches!(&args[0], Value::Quality(_)))),
         "is_aligned_read" => Ok(Value::Bool(matches!(&args[0], Value::AlignedRead(_)))),
         "aligned_read" => builtin_aligned_read(args),
+        "to_record" => crate::value_fields::builtin_to_record(&args),
         "flagstat" => builtin_flagstat(&args),
         // ── Variant classification builtins ───────────────────────────
         "is_snp" => builtin_variant_predicate(&args, "is_snp"),
@@ -4658,16 +4699,21 @@ fn builtin_motif_count(args: &[Value]) -> Result<Value> {
     Ok(Value::Int(overlapping_matches(&re, seq).len() as i64))
 }
 
+/// The majority letter of each column of aligned sequences: DNA, RNA,
+/// protein or text. A gap (`-` or `.`) does not vote; a column of gaps alone
+/// gives `-`. On a tie the letter first in alphabetical order wins (A, C, G,
+/// T for DNA), as in Biopython's `Bio.motifs` consensus. Letters are counted
+/// as given, so RNA gives U and a protein gives amino acids.
 fn builtin_consensus(args: &[Value]) -> Result<Value> {
     let sequences: Vec<&str> = match &args[0] {
         Value::List(items) => items
             .iter()
             .map(|v| match v {
-                Value::DNA(s) | Value::RNA(s) => Ok(s.data.as_str()),
+                Value::DNA(s) | Value::RNA(s) | Value::Protein(s) => Ok(s.data.as_str()),
                 Value::Str(s) => Ok(s.as_str()),
                 other => Err(BioLangError::type_error(
                     format!(
-                        "consensus() requires List of DNA/RNA/Str, got {}",
+                        "consensus() requires a List of DNA, RNA, Protein or Str, got {}",
                         other.type_of()
                     ),
                     None,
@@ -4682,36 +4728,26 @@ fn builtin_consensus(args: &[Value]) -> Result<Value> {
         }
     };
 
-    if sequences.is_empty() {
-        return Ok(Value::Str(String::new()));
-    }
-
     let max_len = sequences.iter().map(|s| s.len()).max().unwrap_or(0);
     let mut result = String::with_capacity(max_len);
-
+    let mut counts = [0u32; 256];
     for pos in 0..max_len {
-        let mut counts = [0u32; 4]; // A, C, G, T
+        counts.fill(0);
         for seq in &sequences {
-            if let Some(base) = seq.as_bytes().get(pos) {
-                match base.to_ascii_uppercase() {
-                    b'A' => counts[0] += 1,
-                    b'C' => counts[1] += 1,
-                    b'G' => counts[2] += 1,
-                    b'T' | b'U' => counts[3] += 1,
-                    _ => {}
+            if let Some(&letter) = seq.as_bytes().get(pos) {
+                if letter != b'-' && letter != b'.' {
+                    counts[letter.to_ascii_uppercase() as usize] += 1;
                 }
             }
         }
-        // On a tie the first base in A, C, G, T order wins, as in BioPython's
-        // Bio.motifs consensus. `max_by_key` returns the last maximum, so a
-        // tie between A and T gave T.
-        let mut max_idx = 0;
-        for (i, &c) in counts.iter().enumerate() {
-            if c > counts[max_idx] {
-                max_idx = i;
+        // Strictly greater, scanning upwards: the earliest letter keeps a tie.
+        let mut best: Option<u8> = None;
+        for letter in 0..=255u8 {
+            if counts[letter as usize] > best.map_or(0, |b| counts[b as usize]) {
+                best = Some(letter);
             }
         }
-        result.push(['A', 'C', 'G', 'T'][max_idx]);
+        result.push(best.map_or('-', char::from));
     }
     Ok(Value::Str(result))
 }
@@ -5265,7 +5301,15 @@ fn check_nucleotide_text(seq: &str) -> Result<()> {
 fn builtin_kmer_count(args: Vec<Value>) -> Result<Value> {
     use bl_core::bio_core::Kmer;
     let k = match &args[1] {
-        Value::Int(n) => *n as u8,
+        // k-mers are packed two bits a base into a u64, so 32 is the most.
+        Value::Int(n) if (1..=32).contains(n) => *n as u8,
+        Value::Int(n) => {
+            return Err(BioLangError::runtime(
+                ErrorKind::TypeError,
+                format!("kmer_count() k must be between 1 and 32, got {n}"),
+                None,
+            ))
+        }
         other => {
             return Err(BioLangError::type_error(
                 format!("kmer_count() k must be Int, got {}", other.type_of()),

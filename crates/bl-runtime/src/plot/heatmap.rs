@@ -831,8 +831,17 @@ pub(super) fn render_heatmap_plot_spec_value(
     }
 }
 
+/// The colour schemes `heatmap` draws with, for its `colors` option.
+pub(super) const HEATMAP_SCHEMES: &[&str] = &[
+    "viridis", "plasma", "inferno", "rdbu", "blues", "reds", "greens",
+];
+
 pub(super) fn builtin_heatmap(args: Vec<Value>) -> Result<Value> {
     let opts = parse_options(&args);
+    // A scheme it does not know used to draw viridis without a word.
+    if let Some(Value::Str(scheme)) = opts.get("colors") {
+        crate::options::one_of("heatmap", "colors", scheme, HEATMAP_SCHEMES)?;
+    }
     let format = get_opt_str(&opts, "format", "svg").to_ascii_lowercase();
     let width = get_opt_f64(&opts, "width", 800.0);
     let height = get_opt_f64(&opts, "height", 600.0);

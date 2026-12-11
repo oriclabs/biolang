@@ -80,22 +80,59 @@ pub fn call_datetime_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             let amount = require_int(&args[1], "date_add")?;
             let unit = require_str(&args[2], "date_add")?;
             let dt = parse_datetime(date_str, "date_add")?;
-            let duration = match unit {
-                "days" => Duration::days(amount),
-                "hours" => Duration::hours(amount),
-                "minutes" => Duration::minutes(amount),
-                "seconds" => Duration::seconds(amount),
-                other => {
-                    return Err(BioLangError::runtime(
+            // Months and years move along the calendar: the day of the
+            // month is kept, and one the target month does not have becomes
+            // its last day (Jan 31 + 1 month is Feb 28 or 29), as
+            // dateutil's relativedelta and lubridate's %m+% do.
+            let calendar = matches!(unit, "years" | "year" | "months" | "month");
+            let result = if calendar {
+                let months = if unit.starts_with("year") {
+                    amount.checked_mul(12)
+                } else {
+                    Some(amount)
+                };
+                let shifted = months.and_then(|months| {
+                    let m = chrono::Months::new(u32::try_from(months.unsigned_abs()).ok()?);
+                    if months >= 0 {
+                        dt.checked_add_months(m)
+                    } else {
+                        dt.checked_sub_months(m)
+                    }
+                });
+                shifted.ok_or_else(|| {
+                    BioLangError::runtime(
                         ErrorKind::TypeError,
-                        format!(
-                            "date_add() unknown unit '{other}', expected days/hours/minutes/seconds"
-                        ),
+                        format!("date_add(): {amount} {unit} is out of the range of dates"),
                         None,
-                    ))
-                }
+                    )
+                })?
+            } else {
+                let duration = match unit {
+                    "weeks" | "week" => Duration::try_weeks(amount),
+                    "days" | "day" => Duration::try_days(amount),
+                    "hours" | "hour" => Duration::try_hours(amount),
+                    "minutes" | "minute" => Duration::try_minutes(amount),
+                    "seconds" | "second" => Duration::try_seconds(amount),
+                    other => {
+                        return Err(BioLangError::runtime(
+                            ErrorKind::TypeError,
+                            format!(
+                                "date_add() unknown unit '{other}', expected years/months/weeks/days/hours/minutes/seconds"
+                            ),
+                            None,
+                        ))
+                    }
+                };
+                duration
+                    .and_then(|d| dt.checked_add_signed(d))
+                    .ok_or_else(|| {
+                        BioLangError::runtime(
+                            ErrorKind::TypeError,
+                            format!("date_add(): {amount} {unit} is out of the range of dates"),
+                            None,
+                        )
+                    })?
             };
-            let result = dt + duration;
             Ok(Value::Str(result.to_rfc3339()))
         }
         "date_diff" => {

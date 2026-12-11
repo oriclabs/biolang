@@ -368,10 +368,10 @@ def bed_closest(a: Any, b: Any, /) -> Any:
 
     For each interval of a, the nearest interval of b on the same chromosome and the distance to it."""
 
-def bed_intersect(a: Any, b: Any, /) -> Any:
-    """bed_intersect(a, b) → Table
+def bed_intersect(a: Any, b: Any, options: Any = ..., /) -> Any:
+    """bed_intersect(a, b, options?) → Table
 
-    One row for each overlap between an interval of a and an interval of b. Tables need chrom, start and end."""
+    One row for each overlap between an interval of a and an interval of b. Tables need chrom, start and end. Pass {keep_b: true} to add b's columns, named b_chrom, b_start and so on."""
 
 def bed_merge(a: Any, gap: Any = ..., /) -> Any:
     """bed_merge(a, gap?) → Table
@@ -911,7 +911,7 @@ def connected_components(arg1: Any, /) -> Any:
 def consensus(sequences: Any, /) -> Any:
     """consensus(sequences) → Str
 
-    BioLang bio builtin."""
+    The most common letter in each column of aligned sequences (DNA, RNA, protein or strings). Gaps (- and .) do not vote, a column of gaps gives -, and a tie goes to the letter that sorts first."""
 
 def consensus_peaks(arg1: Any, arg2: Any = ..., /) -> Any:
     """consensus_peaks(arg1, arg2?)
@@ -1006,6 +1006,11 @@ def cor_matrix(matrix: Any, /) -> Any:
     """cor_matrix(matrix) → Matrix
 
     BioLang matrix builtin."""
+
+def cor_test(x: Any, y: Any, options: Any = ..., /) -> Any:
+    """cor_test(x, y, options?) → Record
+
+    Test a correlation as R's cor.test() does: the estimate, t statistic, degrees of freedom, p-value and confidence interval (Fisher z) for Pearson. Options: method (pearson, spearman, kendall), alternative (two.sided, less, greater), conf_level (0.95)."""
 
 def cos(radians: Any, /) -> Any:
     """cos(radians) → Float
@@ -1169,7 +1174,7 @@ def datasets_gene(arg1: Any, arg2: Any = ..., /) -> Any:
 def date_add(date_str: Any, amount: Any, unit: Any, /) -> Any:
     """date_add(date_str, amount, unit) → Str
 
-    BioLang datetime builtin."""
+    Add an amount of a unit to a date. Years and months move along the calendar, so 2024-01-31 plus one month is 2024-02-29; weeks, days, hours, minutes and seconds add exact time."""
 
 def date_diff(date1: Any, date2: Any, unit: Any, /) -> Any:
     """date_diff(date1, date2, unit) → Int
@@ -2220,10 +2225,10 @@ def group_apply(arg1: Any, arg2: Any, arg3: Any, /) -> Any:
 
     Registered BioLang builtin accepting 3 argument(s)."""
 
-def group_by(collection: Any, col: Any, /) -> Any:
-    """group_by(collection, col) → Map
+def group_by(collection: Any, key: Any, /) -> Any:
+    """group_by(collection, key) → Map
 
-    Split a table, or a list of records or variants, into groups by the value of one column."""
+    Split a table, a list or a stream into groups: by the value of one column (or field), or by what a function gives for each item, for a table each row as a record."""
 
 def group_stats(groups: Any, col: Any, stat: Any, /) -> Any:
     """group_stats(groups, col, stat) → Table
@@ -2914,7 +2919,7 @@ def kmer_canonical(kmer: Any, /) -> Any:
 def kmer_count(seq: Any, k: Any, top_n: Any = ..., /) -> Any:
     """kmer_count(seq, k, top_n?) → Table|Stream{kmer, count}
 
-    Count the canonical k-mers of length k in DNA or RNA, as a table of kmer and count: a k-mer and its reverse complement count together, under whichever sorts first, and U counts as T. Windows with N or another ambiguity code are skipped. Pass top_n to keep only the most frequent.
+    Count the canonical k-mers of length k in DNA or RNA, as a table of kmer and count: a k-mer and its reverse complement count together, under whichever sorts first, and U counts as T. Windows with N or another ambiguity code are skipped. Pass top_n to keep only the most frequent. k is 1 to 32.
 
     Example (BioLang):
 
@@ -4439,10 +4444,10 @@ def quality_plot(quality: Any, opts: Any = ..., /) -> Any:
 
     BioLang plot builtin."""
 
-def quantile(list: Any, q: Any, /) -> Any:
-    """quantile(list, q) → Float
+def quantile(list: Any, q: Any, options: Any = ..., /) -> Any:
+    """quantile(list, q, options?) → Float | List
 
-    BioLang stats builtin.
+    The value below which a fraction q of the data lies, as R's quantile(): q may be one probability or a list, and {type: 1..9} picks one of R's nine definitions (default 7, also numpy's default).
 
     Example (BioLang):
 
@@ -4727,10 +4732,10 @@ def read_text(path: Any, /) -> Any:
 
     BioLang fs builtin."""
 
-def read_tsv(path: Any, /) -> Any:
-    """read_tsv(path) → Table
+def read_tsv(path: Any, options: Any = ..., /) -> Any:
+    """read_tsv(path, options?) → Table
 
-    Read a tab-separated file into a table, taking column names from the first row."""
+    Read a tab-separated file into a table, taking column names from the first row. It takes read_csv's options, such as {header: false} and {stream: true}."""
 
 def read_vcf(path: Any, arg2: Any = ..., /) -> Any:
     """read_vcf(path) → List[Variant]
@@ -4878,7 +4883,7 @@ def resolve(arg1: Any, arg2: Any = ..., /) -> Any:
 def restriction_sites(arg1: Any, arg2: Any, /) -> Any:
     """restriction_sites(arg1, arg2)
 
-    Registered BioLang builtin accepting 2 argument(s)."""
+    Where an enzyme cuts a DNA sequence. Name the enzyme (EcoRI), say "all", or give its recognition site in IUPAC letters (GAATTC, GANTC); a name that is neither is an error, listing the known enzymes."""
 
 def resume_checkpoint(name: Any, /) -> Any:
     """resume_checkpoint(name) → value or Nil
@@ -5410,7 +5415,7 @@ def sparse_get(m: Any, i: Any, j: Any, /) -> Any:
     BioLang sparse builtin."""
 
 def sparse_matrix(arg1: Any, ncol: Any = ..., entries: Any = ..., /) -> Any:
-    """sparse_matrix(data | nrow, ncol, entries) → SparseMatrix
+    """sparse_matrix(data | table | nrow, ncol, entries) → SparseMatrix
 
     BioLang sparse builtin."""
 
@@ -6202,6 +6207,11 @@ def to_newick(tree: Any, /) -> Any:
 
     BioLang bio builtin."""
 
+def to_record(value: Any, /) -> Any:
+    """to_record(value) → Record
+
+    The fields of a value as a record: a Variant, Interval, aligned read, Gene, Quality, Matrix and other values with fields, giving what field access gives."""
+
 def to_records(table: Any, /) -> Any:
     """to_records(table) → List
 
@@ -6296,10 +6306,10 @@ def transcribe(dna: Any, /) -> Any:
 
         dna"ATCG" |> transcribe()  # → RNA(AUCG)"""
 
-def translate(arg1: Any, /) -> Any:
-    """translate(rna|dna) → Protein
+def translate(arg1: Any, options: Any = ..., /) -> Any:
+    """translate(rna|dna, options?) → Protein
 
-    Translate a DNA or RNA coding sequence to protein, three bases per amino acid.
+    Translate a DNA or RNA coding sequence to protein, three bases per amino acid. It stops at the first stop codon unless {to_stop: false}; {table: n} picks an NCBI genetic code (default 1, the standard code; 2 is vertebrate mitochondrial, 11 bacterial), and {cds: true} checks a whole coding sequence, as Biopython does: a start codon (read as M), whole codons, and one stop at the end.
 
     Example (BioLang):
 
@@ -6380,10 +6390,10 @@ def tstv_ratio(arg1: Any, /) -> Any:
 
     Registered BioLang builtin accepting 1 argument(s)."""
 
-def tsv(path: Any, /) -> Any:
-    """tsv(path) → Table
+def tsv(path: Any, options: Any = ..., /) -> Any:
+    """tsv(path, options?) → Table
 
-    Alias of `read_tsv`. Read a tab-separated file into a table, taking column names from the first row."""
+    Alias of `read_tsv`. Read a tab-separated file into a table, taking column names from the first row. It takes read_csv's options, such as {header: false} and {stream: true}."""
 
 def ttest(list1: Any, list2: Any, arg3: Any = ..., /) -> Any:
     """ttest(list1, list2) → Record{statistic,p_value,df,mean_diff}

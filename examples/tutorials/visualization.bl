@@ -33,11 +33,10 @@ let time_data = table({
 let p2 = plot(time_data, {
   x:      "hour",
   y:      "expression",
-  mode:   "line",
+  type:   "line",
   title:  "Expression Over Time",
   xlabel: "Time (hours)",
   ylabel: "Relative Expression",
-  color:  "#8b5cf6",
 })
 
 # ── 2. Histograms ────────────────────────────────────────────
@@ -53,7 +52,6 @@ let h = histogram(gc_values, {
   title:  "GC Content Distribution",
   xlabel: "GC Content",
   ylabel: "Frequency",
-  color:  "#8b5cf6",
 })
 
 # ── 3. Volcano Plot ──────────────────────────────────────────
@@ -79,11 +77,6 @@ let v = volcano(de, {
   title:         "Treated vs Control",
   xlabel:        "log2 Fold Change",
   ylabel:        "-log10(p-value)",
-  colors: {
-    up:   "#22d3ee",
-    down: "#8b5cf6",
-    ns:   "#475569",
-  },
 })
 
 # ── 4. Heatmap ───────────────────────────────────────────────
@@ -101,9 +94,8 @@ let expr = table({
 let h2 = heatmap(expr, {
   row_labels:    "gene",
   col_labels:    ["ctrl_1", "ctrl_2", "ctrl_3", "treat_1", "treat_2", "treat_3"],
-  cluster_rows:  true,
-  cluster_cols:  true,
-  color_scale:   "blue_white_red",
+  cluster:       true,
+  colors:        "rdbu",
   title:         "Gene Expression Heatmap",
 })
 
@@ -122,8 +114,6 @@ let t = genome_track(peaks, {
   start:    "start",
   end:      "end",
   label:    "name",
-  score:    "score",
-  color_by: "score",
   title:    "ChIP-seq Peak Scores",
 })
 

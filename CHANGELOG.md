@@ -111,6 +111,58 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   JavaScript layer against the real library, and CI runs the example app on the
   iOS simulator and an Android emulator.
 
+- **An unknown option is a warning.** A builtin that takes an options record
+  says once, for each place in the script, when the record has a key it does
+  not read: `volcano(t, {titel: "x"})` warns "volcano(): unknown option
+  'titel' is ignored; did you mean 'title'?". The warning goes to stderr in
+  `bl`, to Python's `warnings` and to the output of the C interface's SDKs.
+  The keys each builtin reads are found in its source when the runtime is
+  built, so the list cannot fall behind. An unknown value where a builtin
+  takes one of a few is an error that lists them: a heatmap colour scheme,
+  and a `restriction_sites` enzyme that is neither a known name nor a site in
+  IUPAC letters (a site such as `"GANTC"` still works).
+- **Aligned reads from the readers have the aligned-read fields.** `read_bam`,
+  `read_sam`, `bam()`, `sam()` and `read_cram` give, after the eleven SAM
+  fields, `is_paired`, `is_proper_pair`, `is_mapped`, `is_unmapped`,
+  `is_reverse`, `is_mate_unmapped`, `is_mate_reverse`, `is_read1`,
+  `is_read2`, `is_secondary`, `is_qc_fail`, `is_duplicate`,
+  `is_supplementary`, `is_primary`, `aligned_length`, `query_length`,
+  `end_pos` and `interval`, as `aligned_read()` computes them. An
+  AlignedRead also has `is_mate_unmapped`, `is_mate_reverse`, `is_qc_fail`
+  and `cigar_ops`. `read_sam` given a BAM file says to use `read_bam`.
+- **`cor_test(x, y, options?)`**, R's `cor.test`: the estimate, t statistic,
+  degrees of freedom, p-value and Fisher-z confidence interval for Pearson,
+  with `method` (pearson, spearman, kendall), `alternative` and
+  `conf_level`. Checked against R 4.5.2 and scipy.
+- **`quantile` takes a list of probabilities and R's nine types**
+  (`{type: 1..9}`, default 7), each checked against R.
+- **`translate` takes a genetic code and Biopython's options:** `{table: n}`
+  for any NCBI table, `{to_stop: false}` to read through stops (shown as
+  `*`), and `{cds: true}` to check a whole coding sequence. Checked against
+  Biopython.
+- **`to_record(value)`** gives the fields of a Variant, Interval, aligned
+  read, Gene, Quality, Matrix, sparse matrix, k-mer, enum value or stream as
+  a record.
+- **`group_by` takes a key function:** `group_by(t, |r| r.depth > 30)`
+  groups a table, list or stream by what the function gives.
+- **`bed_intersect(a, b, {keep_b: true})`** keeps b's columns, as `b_chrom`,
+  `b_start` and so on.
+- **`chi_square_contingency` takes a Matrix; `sort` takes a Set; `read_tsv`
+  takes `read_csv`'s options; `sparse_matrix` takes a table** (row/col/val
+  triplets, or a wide numeric table with a text column of row names).
+- **`date_add` moves months and years along the calendar:** 2024-01-31 plus
+  one month is 2024-02-29. Weeks and singular units (`"day"`) are accepted.
+- **Python: a `biolang.Value` reads its fields as attributes** (`v.pos`),
+  `.to_dict()` gives them all, a stream is a Python iterator, and
+  `Session.call` takes a function value as well as a name.
+- **The C interface sends values with no wire form by handle:**
+  `{"$handle": n, "type", "text", "fields"}`. Sending `{"$handle": n}` back
+  gives the session's value itself, so a Variant made in BioLang can be
+  passed to `is_snp`. Handles last until `bl_handle_release` (new in
+  `biolang.h`) or the session closes. The Go and Dart SDKs carry the handle
+  in `Opaque` and send it back; .NET passes the JSON through. A conformance
+  case covers it.
+
 ### Changed
 
 - **.NET: `OnOutput` hands the library a static function, not a delegate**, so
@@ -193,6 +245,38 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and FPKM tables on the population page, a bootstrap that resampled without
   replacement, and filters that kept nothing on the formats page. Each now
   shows the value BioLang, Python and R all print.
+
+- **The C interface reads and writes JSON without a tree in between.** A
+  value is decoded straight from the text into BioLang values and encoded
+  straight from them, so a large table or list is no longer held as a
+  `serde_json` tree as well, and a list of numbers is gathered at 8 bytes
+  an item before it becomes values. Peak memory of a C program setting a
+  1M-row table went from 1182 MB to 363 MB, and a list of 10M floats from
+  1635 MB to 675 MB (more in `crates/bl-ffi/README.md`).
+- **The .NET package writes a list or table to JSON in one pass.**
+  `Wire.From` built a `JsonNode` for each element first; an array or list
+  of numbers, strings or booleans is now written straight to the
+  `Utf8JsonWriter` when it is sent, and the new `Wire.Columns(("gene",
+  genes), ("score", scores))` does the same for a table. A 1M-row
+  two-column table went from 844 ms and 335 MB allocated to 246 ms and
+  57 MB (Windows, Debug). A .NET double is sent as a Float even when it is
+  whole: `1.0` arrived as the Int 1.
+- **`&`, `|` and `^` bind tighter than `==` and the other comparisons,** as
+  the language book already said: `flags & 0x4 == 0` is
+  `(flags & 0x4) == 0`. It was read as `flags & (0x4 == 0)`.
+- **`??` reaches past a missing key anywhere in a chain:** `a ?? m["x"] ?? 4`
+  gives 4 when `a` is nil and `m` has no `x`. It is right-associative.
+- **Error positions count from 1** in "invalid character ... at position n"
+  for DNA, RNA and protein.
+- **`consensus` is one function,** returning a string: gaps do not vote, a
+  column of gaps gives `-`, ties go to the letter that sorts first, and RNA
+  and protein work.
+- **The WebAssembly module throws an `Error` with `kind` and `hint`** for a
+  BioLang error in `eval_value`, `call_value`, `call_value_named` and
+  `field_value`, with the same message as before: JavaScript can tell a
+  `DivisionByZero` from a `NameError` without reading the text.
+- **`bl fmt` refuses a file that does not parse,** with the parse error, and
+  leaves it as it was (with `--stdout`, `--check` and in place).
 
 ### Fixed
 
@@ -496,6 +580,19 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`aligned_read` takes SAM's `*` for a read with no qualities.**
   `qual: "*"` was "seq length (4) must match qual length (1)"; the read now
   has no qualities.
+
+- **`kmer_count` refuses k outside 1 to 32** instead of overflowing.
+- **`protein()` checks its letters.**
+- **`subseq` shows a negative start as given** (-5, not a huge number).
+- **`write_bed` takes Interval values, and `read_bed` keeps BED7–12
+  columns** (`thick_start`, `thick_end`, `item_rgb`, `block_count`,
+  `block_sizes`, `block_starts`), so a BED12 file reads and writes back
+  unchanged.
+- **The writers take a stream:** `write_fasta(fasta(path), out)` and the
+  other writers. `write_fastq` warns once when it makes up qualities.
+- **A used-up stream is an error for every consumer.** `count()` on a
+  consumed stream returned 0; now it says "stream already consumed", as
+  `collect` and `map` did.
 
 ## [1.9.0] - 2026-12-10
 

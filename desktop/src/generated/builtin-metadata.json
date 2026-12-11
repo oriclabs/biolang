@@ -1214,19 +1214,20 @@
     },
     {
       "name": "bed_intersect",
-      "signature": "bed_intersect(a, b) → Table",
+      "signature": "bed_intersect(a, b, options?) → Table",
       "category": "table",
-      "summary": "One row for each overlap between an interval of a and an interval of b. Tables need chrom, start and end.",
+      "summary": "One row for each overlap between an interval of a and an interval of b. Tables need chrom, start and end. Pass {keep_b: true} to add b's columns, named b_chrom, b_start and so on.",
       "parameters": [
         "a",
-        "b"
+        "b",
+        "options?"
       ],
       "returnType": "Table",
       "example": null,
       "arity": {
-        "kind": "exact",
+        "kind": "range",
         "minimum": 2,
-        "maximum": 2
+        "maximum": 3
       },
       "metadataQuality": "curated"
     },
@@ -3071,7 +3072,7 @@
       "name": "consensus",
       "signature": "consensus(sequences) → Str",
       "category": "bio",
-      "summary": "BioLang bio builtin.",
+      "summary": "The most common letter in each column of aligned sequences (DNA, RNA, protein or strings). Gaps (- and .) do not vote, a column of gaps gives -, and a tie goes to the letter that sorts first.",
       "parameters": [
         "sequences"
       ],
@@ -3395,6 +3396,25 @@
         "kind": "exact",
         "minimum": 1,
         "maximum": 1
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "cor_test",
+      "signature": "cor_test(x, y, options?) → Record",
+      "category": "stats",
+      "summary": "Test a correlation as R's cor.test() does: the estimate, t statistic, degrees of freedom, p-value and confidence interval (Fisher z) for Pearson. Options: method (pearson, spearman, kendall), alternative (two.sided, less, greater), conf_level (0.95).",
+      "parameters": [
+        "x",
+        "y",
+        "options?"
+      ],
+      "returnType": "Record",
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 2,
+        "maximum": 3
       },
       "metadataQuality": "curated"
     },
@@ -3959,7 +3979,7 @@
       "name": "date_add",
       "signature": "date_add(date_str, amount, unit) → Str",
       "category": "datetime",
-      "summary": "BioLang datetime builtin.",
+      "summary": "Add an amount of a unit to a date. Years and months move along the calendar, so 2024-01-31 plus one month is 2024-02-29; weeks, days, hours, minutes and seconds add exact time.",
       "parameters": [
         "date_str",
         "amount",
@@ -7569,12 +7589,12 @@
     },
     {
       "name": "group_by",
-      "signature": "group_by(collection, col) → Map",
+      "signature": "group_by(collection, key) → Map",
       "category": "table",
-      "summary": "Split a table, or a list of records or variants, into groups by the value of one column.",
+      "summary": "Split a table, a list or a stream into groups: by the value of one column (or field), or by what a function gives for each item, for a table each row as a record.",
       "parameters": [
         "collection",
-        "col"
+        "key"
       ],
       "returnType": "Map",
       "example": null,
@@ -9957,7 +9977,7 @@
       "name": "kmer_count",
       "signature": "kmer_count(seq, k, top_n?) → Table|Stream{kmer, count}",
       "category": "kmer",
-      "summary": "Count the canonical k-mers of length k in DNA or RNA, as a table of kmer and count: a k-mer and its reverse complement count together, under whichever sorts first, and U counts as T. Windows with N or another ambiguity code are skipped. Pass top_n to keep only the most frequent.",
+      "summary": "Count the canonical k-mers of length k in DNA or RNA, as a table of kmer and count: a k-mer and its reverse complement count together, under whichever sorts first, and U counts as T. Windows with N or another ambiguity code are skipped. Pass top_n to keep only the most frequent. k is 1 to 32.",
       "parameters": [
         "seq",
         "k",
@@ -15109,19 +15129,20 @@
     },
     {
       "name": "quantile",
-      "signature": "quantile(list, q) → Float",
+      "signature": "quantile(list, q, options?) → Float | List",
       "category": "stats",
-      "summary": "BioLang stats builtin.",
+      "summary": "The value below which a fraction q of the data lies, as R's quantile(): q may be one probability or a list, and {type: 1..9} picks one of R's nine definitions (default 7, also numpy's default).",
       "parameters": [
         "list",
-        "q"
+        "q",
+        "options?"
       ],
       "returnType": "Float",
       "example": "quantile([1.0, 2.0, 3.0, 4.0], 0.5)  # → 2.5 (type-7, as R)",
       "arity": {
-        "kind": "exact",
+        "kind": "range",
         "minimum": 2,
-        "maximum": 2
+        "maximum": 3
       },
       "metadataQuality": "curated"
     },
@@ -16034,18 +16055,19 @@
     },
     {
       "name": "read_tsv",
-      "signature": "read_tsv(path) → Table",
+      "signature": "read_tsv(path, options?) → Table",
       "category": "table",
-      "summary": "Read a tab-separated file into a table, taking column names from the first row.",
+      "summary": "Read a tab-separated file into a table, taking column names from the first row. It takes read_csv's options, such as {header: false} and {stream: true}.",
       "parameters": [
-        "path"
+        "path",
+        "options?"
       ],
       "returnType": "Table",
       "example": null,
       "arity": {
-        "kind": "exact",
+        "kind": "range",
         "minimum": 1,
-        "maximum": 1
+        "maximum": 2
       },
       "metadataQuality": "curated"
     },
@@ -16540,7 +16562,7 @@
       "name": "restriction_sites",
       "signature": "restriction_sites(arg1, arg2)",
       "category": "runtime",
-      "summary": "Registered BioLang builtin accepting 2 argument(s).",
+      "summary": "Where an enzyme cuts a DNA sequence. Name the enzyme (EcoRI), say \"all\", or give its recognition site in IUPAC letters (GAATTC, GANTC); a name that is neither is an error, listing the known enzymes.",
       "parameters": [
         "arg1",
         "arg2"
@@ -18392,11 +18414,11 @@
     },
     {
       "name": "sparse_matrix",
-      "signature": "sparse_matrix(data | nrow, ncol, entries) → SparseMatrix",
+      "signature": "sparse_matrix(data | table | nrow, ncol, entries) → SparseMatrix",
       "category": "sparse",
       "summary": "BioLang sparse builtin.",
       "parameters": [
-        "data | nrow",
+        "data | table | nrow",
         "ncol",
         "entries"
       ],
@@ -20563,6 +20585,23 @@
       "metadataQuality": "curated"
     },
     {
+      "name": "to_record",
+      "signature": "to_record(value) → Record",
+      "category": "core",
+      "summary": "The fields of a value as a record: a Variant, Interval, aligned read, Gene, Quality, Matrix and other values with fields, giving what field access gives.",
+      "parameters": [
+        "value"
+      ],
+      "returnType": "Record",
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 1,
+        "maximum": 1
+      },
+      "metadataQuality": "curated"
+    },
+    {
       "name": "to_records",
       "signature": "to_records(table) → List",
       "category": "table",
@@ -20875,18 +20914,19 @@
     },
     {
       "name": "translate",
-      "signature": "translate(rna|dna) → Protein",
+      "signature": "translate(rna|dna, options?) → Protein",
       "category": "bio",
-      "summary": "Translate a DNA or RNA coding sequence to protein, three bases per amino acid.",
+      "summary": "Translate a DNA or RNA coding sequence to protein, three bases per amino acid. It stops at the first stop codon unless {to_stop: false}; {table: n} picks an NCBI genetic code (default 1, the standard code; 2 is vertebrate mitochondrial, 11 bacterial), and {cds: true} checks a whole coding sequence, as Biopython does: a start codon (read as M), whole codons, and one stop at the end.",
       "parameters": [
-        "rna|dna"
+        "rna|dna",
+        "options?"
       ],
       "returnType": "Protein",
       "example": "dna\"ATGCCC\" |> translate()  # → Protein(MP)",
       "arity": {
-        "kind": "exact",
+        "kind": "range",
         "minimum": 1,
-        "maximum": 1
+        "maximum": 2
       },
       "metadataQuality": "curated"
     },
@@ -21160,18 +21200,19 @@
     },
     {
       "name": "tsv",
-      "signature": "tsv(path) → Table",
+      "signature": "tsv(path, options?) → Table",
       "category": "table",
-      "summary": "Alias of `read_tsv`. Read a tab-separated file into a table, taking column names from the first row.",
+      "summary": "Alias of `read_tsv`. Read a tab-separated file into a table, taking column names from the first row. It takes read_csv's options, such as {header: false} and {stream: true}.",
       "parameters": [
-        "path"
+        "path",
+        "options?"
       ],
       "returnType": "Table",
       "example": null,
       "arity": {
-        "kind": "exact",
+        "kind": "range",
         "minimum": 1,
-        "maximum": 1
+        "maximum": 2
       },
       "metadataQuality": "curated",
       "aliasOf": "read_tsv"

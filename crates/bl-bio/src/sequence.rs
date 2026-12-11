@@ -2158,7 +2158,7 @@ fn validate_dna(s: &str) -> Result<()> {
             if !matches!(c.to_ascii_uppercase(), 'A' | 'T' | 'G' | 'C' | 'N') {
                 return Err(BioLangError::runtime(
                     ErrorKind::TypeError,
-                    format!("invalid DNA base '{c}' at position {i}"),
+                    format!("invalid DNA base '{c}' at position {}", i + 1),
                     None,
                 ));
             }
@@ -2173,7 +2173,7 @@ fn validate_rna(s: &str) -> Result<()> {
             if !matches!(c.to_ascii_uppercase(), 'A' | 'U' | 'G' | 'C' | 'N') {
                 return Err(BioLangError::runtime(
                     ErrorKind::TypeError,
-                    format!("invalid RNA base '{c}' at position {i}"),
+                    format!("invalid RNA base '{c}' at position {}", i + 1),
                     None,
                 ));
             }

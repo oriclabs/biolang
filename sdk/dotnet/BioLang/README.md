@@ -69,6 +69,11 @@ throws a `BioLangException` with the error's kind instead. Pass `null` to
 `Call` to give a builtin an explicit nil. `EvalAsync` takes a
 `CancellationToken`, and `Interrupt()` stops a running call.
 
+`Wire.From` turns .NET data into a wire value; a double is a BioLang Float
+even when it is whole. An array or list of numbers, strings or booleans,
+and a table from `Wire.Columns(("gene", genes), ("score", scores))`, are
+written to JSON in one pass when sent, with no `JsonNode` for each element.
+
 ## Installing
 
 ```sh

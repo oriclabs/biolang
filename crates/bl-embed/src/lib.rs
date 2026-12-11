@@ -252,6 +252,29 @@ pub fn call_function(
         .map_err(|e| Failure::from_error(&e, None))
 }
 
+/// Calls a function value BioLang gave the host (a closure, a builtin).
+pub fn call_value(
+    interpreter: &mut Interpreter,
+    function: &Value,
+    arguments: Vec<Value>,
+) -> Result<Value, Failure> {
+    if function.type_of().to_string() != "Function" {
+        return Err(Failure::new(
+            "ArgumentError",
+            format!("a {} is not a function", function.type_of()),
+        ));
+    }
+    interpreter
+        .call_function_value(function, arguments)
+        .map_err(|e| Failure::from_error(&e, None))
+}
+
+/// The fields of a value with fields (a Variant, an Interval, an aligned
+/// read, a record...), as BioLang's `to_record` gives them.
+pub fn fields(value: &Value) -> Option<bl_core::value::RecordMap> {
+    bl_runtime::value_fields::to_record(value)
+}
+
 /// A session variable.
 pub fn get_variable(interpreter: &Interpreter, name: &str) -> Result<Value, Failure> {
     interpreter
