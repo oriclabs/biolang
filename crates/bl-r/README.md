@@ -22,25 +22,23 @@ bl_close(s)
 
 ## Installing
 
-The package is not on CRAN or R-universe yet. Until it is, download the
-binary package for your system from the [latest release](https://github.com/oriclabs/biolang/releases/latest) and install the file:
+From [R-universe](https://oriclabs.r-universe.dev), which has binaries for
+Windows, macOS and Linux and the current R versions:
+
+```r
+install.packages("biolang", repos = c("https://oriclabs.r-universe.dev", "https://cloud.r-project.org"))
+```
+
+Each [GitHub release](https://github.com/oriclabs/biolang/releases/latest) also carries binary packages for one R
+version (4.6 for now) and the source package, with their SHA-256 in
+`sdk-checksums.sha256`:
 
 ```r
 install.packages("biolang_<version>.zip", repos = NULL)    # Windows x64
 install.packages("biolang_<version>.tgz", repos = NULL)    # macOS, Apple silicon
 install.packages("biolang_<version>_R_x86_64-pc-linux-gnu.tar.gz", repos = NULL)  # Linux x86_64
+install.packages("biolang_<version>.tar.gz", repos = NULL, type = "source")       # anywhere; needs Rust
 ```
-
-The binaries are built for the R release that was current when BioLang's
-release was made (4.5 for now). On anything else (an Intel Mac, Linux arm64,
-another version of R), install the source package, which needs Rust, and
-Rtools on Windows; it installs offline:
-
-```r
-install.packages("biolang_<version>.tar.gz", repos = NULL, type = "source")
-```
-
-The release's `sdk-checksums.sha256` lists each file's SHA-256.
 
 ## Values
 
