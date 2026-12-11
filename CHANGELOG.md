@@ -35,7 +35,10 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   'titel' is ignored; did you mean 'title'?". The warning goes to stderr in
   `bl`, to Python's `warnings` and to the output of the C interface's SDKs.
   The keys each builtin reads are found in its source when the runtime is
-  built, so the list cannot fall behind. An unknown value where a builtin
+  built, so the list cannot fall behind; the search follows a builtin into
+  the methods of its helper types and into a list of options its dispatcher
+  checks first, so `layered_plot`'s `x`, `y` and `layers` and the text
+  plots' `format` are not reported. An unknown value where a builtin
   takes one of a few is an error that lists them: a heatmap colour scheme,
   and a `restriction_sites` enzyme that is neither a known name nor a site in
   IUPAC letters (a site such as `"GANTC"` still works).
@@ -92,7 +95,7 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   argument `{cc}` sends copies; `tool_search` sorts by `sort` ("name",
   "pulls", "popularity") and `order`. Removed, so passing them is an error:
   `msa`'s, `ecdf_data`'s and `normal_qq_data`'s options record;
-  `frip_score` takes `(reads_in_peaks, total_reads)`, the two counts it
+  `frip_score` takes exactly `(reads_in_peaks, total_reads)`, the two counts it
   used, not the peaks table it ignored; `tool_search`'s `all_fields`,
   `toolclass`, `organization`, `registry` and `author`, which Quay cannot
   filter by; `sparse_matrix` with two arguments.

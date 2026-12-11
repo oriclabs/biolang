@@ -5479,7 +5479,7 @@
       "category": "chipseq",
       "collection": "Runtime builtins",
       "summary": "Fraction of reads in peaks: reads_in_peaks divided by total_reads.",
-      "body": "# frip_score\n\nFraction of reads in peaks: reads_in_peaks divided by total_reads.\n\n## Signature\n\n```biolang\nfrip_score(reads_in_peaks, total_reads) → Float\n```\n\n**Returns:** `Float`\n\n**Arity:** range, minimum 2, maximum 3",
+      "body": "# frip_score\n\nFraction of reads in peaks: reads_in_peaks divided by total_reads.\n\n## Signature\n\n```biolang\nfrip_score(reads_in_peaks, total_reads) → Float\n```\n\n**Returns:** `Float`\n\n**Arity:** exact, minimum 2, maximum 2",
       "signature": "frip_score(reads_in_peaks, total_reads) → Float",
       "example": null,
       "returnType": "Float",

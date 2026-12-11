@@ -13,7 +13,7 @@ pub fn chipseq_builtin_list() -> Vec<(&'static str, Arity)> {
     vec![
         ("merge_peaks", Arity::Exact(1)),
         ("consensus_peaks", Arity::Range(1, 2)),
-        ("frip_score", Arity::Range(2, 3)),
+        ("frip_score", Arity::Exact(2)),
         ("tss_enrichment", Arity::Exact(2)),
         ("peak_annotation", Arity::Exact(2)),
     ]
@@ -233,15 +233,6 @@ fn builtin_consensus_peaks(args: Vec<Value>) -> Result<Value> {
 // ── frip_score ───────────────────────────────────────────────────────
 
 fn builtin_frip_score(args: Vec<Value>) -> Result<Value> {
-    // frip_score(reads_in_peaks, total_reads). The older form took a peaks
-    // table first and never read it, so the score came from the two counts
-    // alone; passing one is an error rather than a promise it is used.
-    if args.len() == 3 {
-        return Err(BioLangError::type_error(
-            "frip_score() takes two counts, frip_score(reads_in_peaks, total_reads); the peaks table it used to take first was never read",
-            None,
-        ));
-    }
     let count = |value: &Value, what: &str| -> Result<f64> {
         match value {
             Value::Int(n) if *n >= 0 => Ok(*n as f64),

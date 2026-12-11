@@ -1918,7 +1918,7 @@ def friedman_test(matrix: Any, /) -> Any:
 
     friedman_test(matrix): rank test for three or more repeated conditions. Rows are subjects, columns conditions."""
 
-def frip_score(reads_in_peaks: Any, total_reads: Any, arg3: Any = ..., /) -> Any:
+def frip_score(reads_in_peaks: Any, total_reads: Any, /) -> Any:
     """frip_score(reads_in_peaks, total_reads) → Float
 
     Fraction of reads in peaks: reads_in_peaks divided by total_reads."""

@@ -113,6 +113,38 @@ fn a_known_option_raises_no_warning() {
 }
 
 #[test]
+fn options_read_through_helpers_raise_no_warning() {
+    // layered_plot reads x, y and layers in `Chart::new` and the rest in
+    // `chart.svg()`; the scan has to follow both to see those keys.
+    let (result, warned) = warnings_of(
+        "let t = table([{treatment: \"A\", response: 2.0}, {treatment: \"B\", response: 5.0}])\n\
+         layered_plot(t, {x: \"treatment\", y: \"response\", layers: [{geom: \"point\"}]})\n\
+         layered_plot(t, {x: \"treatment\", y: \"response\", color_by: \"treatment\", title: \"t\", \
+         theme: \"bw\", layers: [{geom: \"jitter\", alpha: 0.3}, {geom: \"boxplot\", fill: \"none\", outliers: false}]})",
+    );
+    result.unwrap();
+    assert!(warned.is_empty(), "{warned:?}");
+    // The text plots keep each one's keys in a list their dispatcher checks
+    // first; `format` is among them.
+    let (result, warned) = warnings_of(
+        "bar_chart([1, 2, 3], {format: \"ascii\"})\n\
+         boxplot([1, 2, 3, 4], {format: \"ascii\"})\n\
+         heatmap_ascii([[1, 2], [3, 4]], {format: \"ascii\"})",
+    );
+    result.unwrap();
+    assert!(warned.is_empty(), "{warned:?}");
+    let (result, warned) = warnings_of(
+        "let t = table([{treatment: \"A\", response: 2.0}])\n\
+         layered_plot(t, {x: \"treatment\", y: \"response\", layrs: []})",
+    );
+    result.unwrap();
+    assert!(
+        warned.len() == 1 && warned[0].contains("did you mean 'layers'"),
+        "{warned:?}"
+    );
+}
+
+#[test]
 fn an_unknown_heatmap_colour_scheme_is_an_error() {
     let message = error("heatmap([[1, 2], [3, 4]], {colors: \"rainbow\"})");
     assert!(message.contains("unknown colors \"rainbow\""), "{message}");

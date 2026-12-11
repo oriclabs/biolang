@@ -431,8 +431,10 @@ fn gene_qc_labels_rows_with_the_gene_names() {
 #[test]
 fn frip_score_takes_the_two_counts_it_uses() {
     close(float("frip_score(250, 1000)"), 0.25);
+    // Exactly two arguments: the peaks table the old form took first is
+    // an arity error, not an optional third parameter.
     let old = error("frip_score(table({chrom: [\"c\"]}), 1000, 250)");
-    assert!(old.contains("never read"), "{old}");
+    assert!(old.contains("argument"), "{old}");
     assert!(error("frip_score(2000, 1000)").contains("more than"));
 }
 

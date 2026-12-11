@@ -6577,9 +6577,9 @@
       "returnType": "Float",
       "example": null,
       "arity": {
-        "kind": "range",
+        "kind": "exact",
         "minimum": 2,
-        "maximum": 3
+        "maximum": 2
       },
       "metadataQuality": "curated"
     },
