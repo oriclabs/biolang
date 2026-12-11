@@ -122,6 +122,34 @@ sha256sum -c checksums.sha256
 sha256sum -c --ignore-missing sdk-checksums.sha256   # for the packages you downloaded
 ```
 
+## Behind a proxy
+
+Every request `bl` makes (API builtins, `http_get`, `read_csv` of a URL,
+`bl update`, `bl data`, remote scripts) uses the same settings, read from the
+environment in lower or upper case:
+
+| Variable | Used for |
+|---|---|
+| `https_proxy` | `https://` addresses; if unset, `all_proxy`, then `http_proxy` |
+| `http_proxy` | `http://` addresses; if unset, `all_proxy` |
+| `no_proxy` | hosts reached directly, separated by commas |
+
+The proxy itself must be an `http://` address (`http://user:pass@host:port`
+works). A `socks5://` or `https://` proxy is not supported: `bl` warns once
+and tries the next variable.
+
+In `no_proxy`, `example.org` and `.example.org` both cover `example.org` and
+every name under it; `host:8080` covers one port; IP addresses and blocks such
+as `10.0.0.0/8` are accepted; `*` means every host. `localhost`, `127.0.0.1`
+and `::1` are always reached directly.
+
+HTTPS trusts the Mozilla roots built into `bl` and the operating system's
+certificate store, so a proxy that inspects TLS works once its certificate is
+installed in the system. To trust a certificate without installing it, point
+`SSL_CERT_FILE` at a PEM file holding it (or `SSL_CERT_DIR` at a folder of
+them); either is then read in place of the system store, beside the built-in
+roots.
+
 ---
 
 [Back to the README](../README.md)

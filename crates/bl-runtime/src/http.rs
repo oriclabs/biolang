@@ -4,22 +4,20 @@ use bl_core::value::{Arity, Value};
 use std::io::Write;
 use std::sync::OnceLock;
 
-/// Shared proxy-aware HTTP agent for all bl-runtime HTTP operations.
-/// Reads ALL_PROXY, HTTPS_PROXY, HTTP_PROXY env vars (in priority order).
-/// Supports authenticated proxies: http://user:pass@host:port
-pub(crate) fn shared_agent() -> &'static ureq::Agent {
-    static AGENT: OnceLock<ureq::Agent> = OnceLock::new();
+/// Shared HTTP agent for all bl-runtime HTTP operations. The proxy
+/// (`https_proxy`, `http_proxy`, `all_proxy`, `no_proxy`, user:pass@host:port
+/// accepted) and the trusted certificates are `bl_apis::net`'s.
+pub(crate) fn shared_agent() -> &'static bl_apis::net::Agent {
+    static AGENT: OnceLock<bl_apis::net::Agent> = OnceLock::new();
     AGENT.get_or_init(|| {
         let timeout = std::time::Duration::from_secs(30);
-        let mut builder = ureq::AgentBuilder::new()
-            .timeout(timeout)
-            .user_agent("biolang/0.1");
-        if let Some(proxy) = bl_apis::client::proxy_from_env() {
-            builder = builder.proxy(proxy);
-        }
         // Each redirect is put to the policy before it is followed, so an
         // allowed host cannot hand the request on to one that is not.
-        bl_apis::client::with_checked_redirects(builder, timeout, crate::policy::guard_api_request)
+        bl_apis::client::with_checked_redirects(
+            |builder| builder.timeout(timeout).user_agent("biolang/0.1"),
+            timeout,
+            crate::policy::guard_api_request,
+        )
     })
 }
 

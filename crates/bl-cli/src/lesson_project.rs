@@ -232,12 +232,13 @@ fn temporary_file(destination: &Path) -> Result<(PathBuf, File), String> {
 }
 
 fn download(destination: &Path, file: &LessonFile) -> Result<(), String> {
-    let agent = ureq::AgentBuilder::new()
-        .timeout_connect(Duration::from_secs(15))
-        .timeout_read(Duration::from_secs(120))
-        .redirects(0)
-        .user_agent(concat!("BioLang/", env!("CARGO_PKG_VERSION")))
-        .build();
+    let agent = bl_apis::net::agent(|builder| {
+        builder
+            .timeout_connect(Duration::from_secs(15))
+            .timeout_read(Duration::from_secs(120))
+            .redirects(0)
+            .user_agent(concat!("BioLang/", env!("CARGO_PKG_VERSION")))
+    });
     let response = agent
         .get(&file.url)
         .call()
