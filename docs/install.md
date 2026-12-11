@@ -44,7 +44,7 @@ Expand-Archive biolang.zip -DestinationPath .
 
 ## From source
 
-Needs Rust 1.82 or newer.
+Needs Rust 1.90 or newer.
 
 ```bash
 cargo install --git https://github.com/oriclabs/biolang bl-cli
