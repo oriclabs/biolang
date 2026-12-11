@@ -295,6 +295,8 @@ impl BioValue {
         }
     }
 
+    /// The names `dir()` lists: `type`, `to_dict` and the value's fields,
+    /// so they complete in an editor or notebook.
     fn __dir__(&self) -> Vec<String> {
         let mut names: Vec<String> = ["type", "to_dict"].map(String::from).to_vec();
         if let Some(fields) = self.fields() {
@@ -314,6 +316,8 @@ impl BioValue {
         to_python(py, &Value::Record(fields.into()), &self.engine)
     }
 
+    /// `iter(v)` for a stream: the value is its own iterator. Any other
+    /// value raises `TypeError`.
     fn __iter__(slf: PyRef<'_, Self>) -> PyResult<PyRef<'_, Self>> {
         if matches!(slf.value, Value::Stream(_)) {
             Ok(slf)
