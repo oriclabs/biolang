@@ -206,14 +206,13 @@ println(type(first3), len(first3))            # List 3
 println(s |> count())                         # 5
 ```
 
-**Streams are one-shot.** Reading a used-up stream again is an error for `collect` and
-`map`, but `count` quietly gives 0. Make a new stream, or `collect` once and reuse the list.
+**Streams are one-shot.** Reading a used-up stream again is an error ("stream already
+consumed"). Make a new stream, or `collect` once and reuse the list.
 
 ```biolang
 let st = fasta("examples/sample-data/contigs.fa")
 println(st |> count())                        # 4
-println(st |> count())                        # 0
-println(try { st |> collect() } catch e { "error" })  # error
+println(try { st |> count() } catch e { "error" })  # error
 ```
 
 **`each` returns nil.** It is for side effects at the end of a chain. Use `map` to get
