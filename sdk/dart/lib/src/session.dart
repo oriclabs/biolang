@@ -143,9 +143,19 @@ class BioLang {
 /// A session is a number the library looks up, not a pointer, so it can be
 /// used from any isolate: [evalAsync] runs a call on a background isolate,
 /// and [interrupt] stops it from this one. Calls to one session take turns.
-/// [close] it when done.
+/// [close] it when done. A session that is never closed is closed when the
+/// garbage collector frees it, but that can be much later.
 class Session {
-  Session._(this._bioLang, this._id, this._onOutput);
+  Session._(this._bioLang, this._id, this._onOutput) {
+    _finalizer.attach(this, (_bioLang._close, _id), detach: this);
+  }
+
+  // Closes a session dropped without close() once the collector frees it.
+  // Static, as a finalizer that is itself collected never runs, and holding
+  // only the close function and the id, as anything holding the session
+  // would keep it alive.
+  static final Finalizer<(_SessionD, int)> _finalizer =
+      Finalizer((session) => session.$1(session.$2));
 
   final BioLang _bioLang;
   final int _id;
@@ -159,10 +169,12 @@ class Session {
   }
 
   /// Runs BioLang source and returns the value of its last expression.
-  Object? eval(String source) => _result(_bioLang._evalRaw(_open, source));
+  Object? eval(String source) =>
+      _result(_bioLang._evalRaw(_open, _text(source, 'the source')));
 
   /// Calls a builtin, or a function this session defined, with Dart values.
   Object? call(String function, [List<Object?> arguments = const []]) {
+    _text(function, 'the function name');
     final encoded = _encode(arguments);
     final id = _open;
     return _result(_bioLang._withTexts(
@@ -171,12 +183,14 @@ class Session {
 
   /// A session variable.
   Object? operator [](String name) {
+    _text(name, 'the variable name');
     final id = _open;
     return _result(_bioLang._withText(name, (n) => _bioLang._get(id, n)));
   }
 
   /// Defines a session variable from a Dart value.
   void operator []=(String name, Object? value) {
+    _text(name, 'the variable name');
     final encoded = _encode(value);
     final id = _open;
     _result(
@@ -186,6 +200,7 @@ class Session {
   /// Runs [source] on a background isolate, so a long run does not block
   /// this one (in Flutter, the UI). [interrupt] stops it.
   Future<Object?> evalAsync(String source) async {
+    _text(source, 'the source');
     final id = _open;
     final path = _bioLang.path;
     final json =
@@ -201,11 +216,21 @@ class Session {
   void close() {
     if (!_closed) {
       _closed = true;
+      _finalizer.detach(this);
       _bioLang._close(_id);
     }
   }
 
   bool get isClosed => _closed;
+
+  // UTF-8 has no form for a lone surrogate: toNativeUtf8 would send U+FFFD.
+  static String _text(String text, String what) {
+    try {
+      return Wire.checkText(text, what);
+    } on ArgumentError catch (e) {
+      throw BioLangException('ArgumentError', '${e.message}');
+    }
+  }
 
   String _encode(Object? value) {
     try {

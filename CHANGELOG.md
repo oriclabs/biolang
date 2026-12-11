@@ -135,6 +135,13 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   wrote each bad byte as U+FFFD, so BioLang silently got a different string.
   Source, names, strings, map keys, sequences and column and row names are checked.
 
+- **Dart: a session dropped without `close()` is closed by the garbage collector**
+  (a `Finalizer`), as in Go. 200 dropped 1 MB sessions took the process from
+  221 to 565 MB.
+- **Dart: a string holding a lone UTF-16 surrogate is an `ArgumentError`** naming
+  where it is, instead of the engine's "not JSON: unexpected end of hex escape"
+  (or, in source and names, a silent U+FFFD).
+
 - Editor completion offered nothing after any earlier `.` in a file (a full
   stop in a comment, a decimal, an earlier `x.len()`): the language server
   took the last dot anywhere before the cursor as a member access. Only a

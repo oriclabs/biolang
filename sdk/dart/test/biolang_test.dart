@@ -1,6 +1,7 @@
 // The parts of the Dart package the shared cases do not reach.
 
 import 'dart:async';
+import 'dart:ffi';
 
 import 'package:biolang/biolang.dart';
 import 'package:test/test.dart';
@@ -150,6 +151,66 @@ void main() {
     other.close();
     other.close();
     expect(() => other.eval('1'), throwsA(kind('SessionError')));
+  });
+
+  test('a session dropped without close is closed by the collector', () async {
+    // The library's own functions, to see which sessions it still has:
+    // interrupting one it no longer has fails. Ids count up, so the
+    // sessions opened between two probes are the ones dropped here.
+    final library = DynamicLibrary.open(libraryPath());
+    final open = library
+        .lookupFunction<Uint64 Function(), int Function()>('bl_session_open');
+    final close = library.lookupFunction<Int32 Function(Uint64),
+        int Function(int)>('bl_session_close');
+    final interrupt = library.lookupFunction<Int32 Function(Uint64),
+        int Function(int)>('bl_session_interrupt');
+    final first = open();
+    close(first);
+    for (var i = 0; i < 20; i++) {
+      bioLang.session().eval('let x = str_repeat("A", 100000)');
+    }
+    final last = open();
+    close(last);
+    final ids = [for (var id = first + 1; id < last; id++) id];
+    expect(ids, hasLength(20));
+    var stillOpen = ids.length;
+    // Dart cannot be told to collect: make garbage until it does.
+    for (var round = 0; round < 200 && stillOpen > 0; round++) {
+      var junk = <List<int>>[];
+      for (var i = 0; i < 2000; i++) {
+        junk.add(List<int>.filled(500, i));
+      }
+      junk = [];
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      stillOpen = ids.where((id) => interrupt(id) == 0).length;
+    }
+    expect(stillOpen, 0, reason: 'dropped sessions still open');
+    // Closing by hand detaches the finalizer, and a session in use is left
+    // alone.
+    final kept = bioLang.session();
+    expect(kept.eval('1 + 1'), 2);
+    kept.close();
+    expect(session.eval('2 + 2'), 4);
+  });
+
+  test('a lone surrogate is an ArgumentError, not a JSON error', () {
+    const lone = 'ab\uD800c';
+    for (final value in <Object?>[
+      lone,
+      ['ok', lone],
+      {lone: 1},
+      const Dna(lone),
+      BlTable([lone]),
+      Matrix(1, 1, [1], rowNames: [lone]),
+    ]) {
+      expect(() => session['x'] = value, throwsA(kind('ArgumentError')),
+          reason: '$value');
+    }
+    expect(() => session.eval('"$lone"'), throwsA(kind('ArgumentError')));
+    expect(() => session.call(lone), throwsA(kind('ArgumentError')));
+    expect(() => session['x'] = 'a\uDC00', throwsA(kind('ArgumentError')));
+    // A pair is one character, and goes through.
+    expect(roundTrip('gene \u{1F9EC}'), 'gene \u{1F9EC}');
   });
 
   test('a deep recursion is an error, not a crash', () {
