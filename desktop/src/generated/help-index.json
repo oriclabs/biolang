@@ -439,12 +439,12 @@
       "category": "stats",
       "collection": "Runtime builtins",
       "summary": "Age band of an age, or of each age in a list, from the lower bound of each band: [0, 5, 15, 45, 65] gives 0-4, 5-14, 15-44, 45-64 and 65+. An age below the first bound gives nil.",
-      "body": "# age_group\n\nAge band of an age, or of each age in a list, from the lower bound of each band: [0, 5, 15, 45, 65] gives 0-4, 5-14, 15-44, 45-64 and 65+. An age below the first bound gives nil.\n\n## Signature\n\n```biolang\nage_group(age, lower_bounds, labels?) → Str|List\n```\n\n**Returns:** `Str|List`\n\n**Arity:** range, minimum 2, maximum 3",
-      "signature": "age_group(age, lower_bounds, labels?) → Str|List",
+      "body": "# age_group\n\nAge band of an age, or of each age in a list, from the lower bound of each band: [0, 5, 15, 45, 65] gives 0-4, 5-14, 15-44, 45-64 and 65+. An age below the first bound gives nil.\n\n## Signature\n\n```biolang\nage_group(age, lower_bounds, labels?) → Str|List|Nil\n```\n\n**Returns:** `Str|List|Nil`\n\n**Arity:** range, minimum 2, maximum 3",
+      "signature": "age_group(age, lower_bounds, labels?) → Str|List|Nil",
       "example": null,
-      "returnType": "Str|List",
+      "returnType": "Str|List|Nil",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "age_group age_group(age, lower_bounds, labels?) → str|list stats age band of an age, or of each age in a list, from the lower bound of each band: [0, 5, 15, 45, 65] gives 0-4, 5-14, 15-44, 45-64 and 65+. an age below the first bound gives nil."
+      "keywords": "age_group age_group(age, lower_bounds, labels?) → str|list|nil stats age band of an age, or of each age in a list, from the lower bound of each band: [0, 5, 15, 45, 65] gives 0-4, 5-14, 15-44, 45-64 and 65+. an age below the first bound gives nil."
     },
     {
       "id": "builtin:age_standardize",
@@ -1055,12 +1055,12 @@
       "category": "clinical",
       "collection": "Runtime builtins",
       "summary": "Truncate an ATC drug code to a level: 1 \"N\", 2 \"N02\", 3 \"N02B\", 4 \"N02BE\", 5 \"N02BE01\". nil when the code is not ATC or too short.",
-      "body": "# atc_level\n\nTruncate an ATC drug code to a level: 1 \"N\", 2 \"N02\", 3 \"N02B\", 4 \"N02BE\", 5 \"N02BE01\". nil when the code is not ATC or too short.\n\n## Signature\n\n```biolang\natc_level(code, level) → Str | nil\n```\n\n**Returns:** `Str | nil`\n\n**Arity:** exact, minimum 2, maximum 2",
-      "signature": "atc_level(code, level) → Str | nil",
+      "body": "# atc_level\n\nTruncate an ATC drug code to a level: 1 \"N\", 2 \"N02\", 3 \"N02B\", 4 \"N02BE\", 5 \"N02BE01\". nil when the code is not ATC or too short.\n\n## Signature\n\n```biolang\natc_level(code, level) → Str|Nil\n```\n\n**Returns:** `Str|Nil`\n\n**Arity:** exact, minimum 2, maximum 2",
+      "signature": "atc_level(code, level) → Str|Nil",
       "example": null,
-      "returnType": "Str | nil",
+      "returnType": "Str|Nil",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "atc_level atc_level(code, level) → str | nil clinical truncate an atc drug code to a level: 1 \"n\", 2 \"n02\", 3 \"n02b\", 4 \"n02be\", 5 \"n02be01\". nil when the code is not atc or too short."
+      "keywords": "atc_level atc_level(code, level) → str|nil clinical truncate an atc drug code to a level: 1 \"n\", 2 \"n02\", 3 \"n02b\", 4 \"n02be\", 5 \"n02be01\". nil when the code is not atc or too short."
     },
     {
       "id": "builtin:attack_rates",
@@ -1153,12 +1153,12 @@
       "category": "bio",
       "collection": "Runtime builtins",
       "summary": "Streams the alignments of a BAM file as records (qname, flag, rname, pos 1-based, mapq, cigar, rnext, pnext, tlen, seq, qual); a region like \"chr1:100-200\" (needs a .bai) limits it, and \"table\" or {table: true} returns a Table.",
-      "body": "# bam\n\nStreams the alignments of a BAM file as records (qname, flag, rname, pos 1-based, mapq, cigar, rnext, pnext, tlen, seq, qual); a region like \"chr1:100-200\" (needs a .bai) limits it, and \"table\" or {table: true} returns a Table.\n\n## Signature\n\n```biolang\nbam(path, region_or_options?) → Stream\n```\n\n**Returns:** `Stream`\n\n**Arity:** range, minimum 1, maximum 2",
-      "signature": "bam(path, region_or_options?) → Stream",
+      "body": "# bam\n\nStreams the alignments of a BAM file as records (qname, flag, rname, pos 1-based, mapq, cigar, rnext, pnext, tlen, seq, qual); a region like \"chr1:100-200\" (needs a .bai) limits it, and \"table\" or {table: true} returns a Table.\n\n## Signature\n\n```biolang\nbam(path, region_or_options?) → Stream|Table\n```\n\n**Returns:** `Stream|Table`\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "bam(path, region_or_options?) → Stream|Table",
       "example": null,
-      "returnType": "Stream",
+      "returnType": "Stream|Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "bam bam(path, region_or_options?) → stream bio streams the alignments of a bam file as records (qname, flag, rname, pos 1-based, mapq, cigar, rnext, pnext, tlen, seq, qual); a region like \"chr1:100-200\" (needs a .bai) limits it, and \"table\" or {table: true} returns a table."
+      "keywords": "bam bam(path, region_or_options?) → stream|table bio streams the alignments of a bam file as records (qname, flag, rname, pos 1-based, mapq, cigar, rnext, pnext, tlen, seq, qual); a region like \"chr1:100-200\" (needs a .bai) limits it, and \"table\" or {table: true} returns a table."
     },
     {
       "id": "builtin:bar_chart",
@@ -1265,12 +1265,12 @@
       "category": "bio",
       "collection": "Runtime builtins",
       "summary": "Streams a BED file as records with chrom, start, end and any name, score, strand columns, coordinates 0-based half-open as in the file; a region (bgzipped, indexed file) limits it and \"table\" returns a Table.",
-      "body": "# bed\n\nStreams a BED file as records with chrom, start, end and any name, score, strand columns, coordinates 0-based half-open as in the file; a region (bgzipped, indexed file) limits it and \"table\" returns a Table.\n\n## Signature\n\n```biolang\nbed(path, region_or_options?) → Stream\n```\n\n## Example\n\n```biolang\nbed(\"regions.bed\") |> map(|r| r.end - r.start) |> collect()  # → [10, 30]\n```\n\n**Returns:** `Stream`\n\n**Arity:** range, minimum 1, maximum 2",
-      "signature": "bed(path, region_or_options?) → Stream",
+      "body": "# bed\n\nStreams a BED file as records with chrom, start, end and any name, score, strand columns, coordinates 0-based half-open as in the file; a region (bgzipped, indexed file) limits it and \"table\" returns a Table.\n\n## Signature\n\n```biolang\nbed(path, region_or_options?) → Stream|Table\n```\n\n## Example\n\n```biolang\nbed(\"regions.bed\") |> map(|r| r.end - r.start) |> collect()  # → [10, 30]\n```\n\n**Returns:** `Stream|Table`\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "bed(path, region_or_options?) → Stream|Table",
       "example": "bed(\"regions.bed\") |> map(|r| r.end - r.start) |> collect()  # → [10, 30]",
-      "returnType": "Stream",
+      "returnType": "Stream|Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "bed bed(path, region_or_options?) → stream bio streams a bed file as records with chrom, start, end and any name, score, strand columns, coordinates 0-based half-open as in the file; a region (bgzipped, indexed file) limits it and \"table\" returns a table."
+      "keywords": "bed bed(path, region_or_options?) → stream|table bio streams a bed file as records with chrom, start, end and any name, score, strand columns, coordinates 0-based half-open as in the file; a region (bgzipped, indexed file) limits it and \"table\" returns a table."
     },
     {
       "id": "builtin:bed_closest",
@@ -1335,12 +1335,12 @@
       "category": "bio",
       "collection": "Runtime builtins",
       "summary": "Streams a bedGraph file as records {chrom, start, end, value} (0-based half-open, track lines skipped); pass \"table\" or {table: true} for a Table instead.",
-      "body": "# bedgraph\n\nStreams a bedGraph file as records {chrom, start, end, value} (0-based half-open, track lines skipped); pass \"table\" or {table: true} for a Table instead.\n\n## Signature\n\n```biolang\nbedgraph(path, mode?) → Stream\n```\n\n**Returns:** `Stream`\n\n**Arity:** range, minimum 1, maximum 2",
-      "signature": "bedgraph(path, mode?) → Stream",
+      "body": "# bedgraph\n\nStreams a bedGraph file as records {chrom, start, end, value} (0-based half-open, track lines skipped); pass \"table\" or {table: true} for a Table instead.\n\n## Signature\n\n```biolang\nbedgraph(path, mode?) → Stream|Table\n```\n\n**Returns:** `Stream|Table`\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "bedgraph(path, mode?) → Stream|Table",
       "example": null,
-      "returnType": "Stream",
+      "returnType": "Stream|Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "bedgraph bedgraph(path, mode?) → stream bio streams a bedgraph file as records {chrom, start, end, value} (0-based half-open, track lines skipped); pass \"table\" or {table: true} for a table instead."
+      "keywords": "bedgraph bedgraph(path, mode?) → stream|table bio streams a bedgraph file as records {chrom, start, end, value} (0-based half-open, track lines skipped); pass \"table\" or {table: true} for a table instead."
     },
     {
       "id": "builtin:bench",
@@ -1447,12 +1447,12 @@
       "category": "bio",
       "collection": "Runtime builtins",
       "summary": "Streams the intervals of a bigWig file as records {chrom, start, end, value} (0-based half-open); a region like \"chr1:1-5000\" (1-based inclusive) limits it and \"table\" returns a Table.",
-      "body": "# bigwig\n\nStreams the intervals of a bigWig file as records {chrom, start, end, value} (0-based half-open); a region like \"chr1:1-5000\" (1-based inclusive) limits it and \"table\" returns a Table.\n\n## Signature\n\n```biolang\nbigwig(path, region_or_options?) → Stream\n```\n\n**Returns:** `Stream`\n\n**Arity:** range, minimum 1, maximum 2",
-      "signature": "bigwig(path, region_or_options?) → Stream",
+      "body": "# bigwig\n\nStreams the intervals of a bigWig file as records {chrom, start, end, value} (0-based half-open); a region like \"chr1:1-5000\" (1-based inclusive) limits it and \"table\" returns a Table.\n\n## Signature\n\n```biolang\nbigwig(path, region_or_options?) → Stream|Table\n```\n\n**Returns:** `Stream|Table`\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "bigwig(path, region_or_options?) → Stream|Table",
       "example": null,
-      "returnType": "Stream",
+      "returnType": "Stream|Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "bigwig bigwig(path, region_or_options?) → stream bio streams the intervals of a bigwig file as records {chrom, start, end, value} (0-based half-open); a region like \"chr1:1-5000\" (1-based inclusive) limits it and \"table\" returns a table."
+      "keywords": "bigwig bigwig(path, region_or_options?) → stream|table bio streams the intervals of a bigwig file as records {chrom, start, end, value} (0-based half-open); a region like \"chr1:1-5000\" (1-based inclusive) limits it and \"table\" returns a table."
     },
     {
       "id": "builtin:binary_search",
@@ -1516,13 +1516,13 @@
       "title": "bio_join",
       "category": "table",
       "collection": "Runtime builtins",
-      "summary": "Join on gene or transcript identifiers, matching them despite case and Ensembl version suffixes. how is inner, left, right or outer.",
-      "body": "# bio_join\n\nJoin on gene or transcript identifiers, matching them despite case and Ensembl version suffixes. how is inner, left, right or outer.\n\n## Signature\n\n```biolang\nbio_join(left, right, key?, how?) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** range, minimum 2, maximum 4",
-      "signature": "bio_join(left, right, key?, how?) → Table",
+      "summary": "Join on gene or transcript identifiers, matching them despite case and Ensembl version suffixes, and return the joined rows as a list of records. how is inner, left, right or outer.",
+      "body": "# bio_join\n\nJoin on gene or transcript identifiers, matching them despite case and Ensembl version suffixes, and return the joined rows as a list of records. how is inner, left, right or outer.\n\n## Signature\n\n```biolang\nbio_join(left, right, key?, how?) → List[Record]\n```\n\n**Returns:** `List[Record]`\n\n**Arity:** range, minimum 2, maximum 4",
+      "signature": "bio_join(left, right, key?, how?) → List[Record]",
       "example": null,
-      "returnType": "Table",
+      "returnType": "List[Record]",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "bio_join bio_join(left, right, key?, how?) → table table join on gene or transcript identifiers, matching them despite case and ensembl version suffixes. how is inner, left, right or outer."
+      "keywords": "bio_join bio_join(left, right, key?, how?) → list[record] table join on gene or transcript identifiers, matching them despite case and ensembl version suffixes, and return the joined rows as a list of records. how is inner, left, right or outer."
     },
     {
       "id": "builtin:bio_sources",
@@ -2202,13 +2202,13 @@
       "title": "classify_variants",
       "category": "table",
       "collection": "Runtime builtins",
-      "summary": "Label each variant by type.",
-      "body": "# classify_variants\n\nLabel each variant by type.\n\n## Signature\n\n```biolang\nclassify_variants(variants) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 1, maximum 1",
-      "signature": "classify_variants(variants) → Table",
+      "summary": "Label each Variant in a list as SNP or INDEL: a list of records {chrom, variant_type}.",
+      "body": "# classify_variants\n\nLabel each Variant in a list as SNP or INDEL: a list of records {chrom, variant_type}.\n\n## Signature\n\n```biolang\nclassify_variants(variants) → List[Record{chrom, variant_type}]\n```\n\n**Returns:** `List[Record{chrom, variant_type}]`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "signature": "classify_variants(variants) → List[Record{chrom, variant_type}]",
       "example": null,
-      "returnType": "Table",
+      "returnType": "List[Record{chrom, variant_type}]",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "classify_variants classify_variants(variants) → table table label each variant by type."
+      "keywords": "classify_variants classify_variants(variants) → list[record{chrom, variant_type}] table label each variant in a list as snp or indel: a list of records {chrom, variant_type}."
     },
     {
       "id": "builtin:clinvar_gene",
@@ -2623,12 +2623,12 @@
       "category": "stream",
       "collection": "Runtime builtins",
       "summary": "Reads every remaining item of a stream into a list (a stream can be consumed only once); lists, sets and ranges also become lists, and a table is returned unchanged.",
-      "body": "# collect\n\nReads every remaining item of a stream into a list (a stream can be consumed only once); lists, sets and ranges also become lists, and a table is returned unchanged.\n\n## Signature\n\n```biolang\ncollect(source) → List\n```\n\n**Returns:** `List`\n\n**Arity:** exact, minimum 1, maximum 1",
-      "signature": "collect(source) → List",
+      "body": "# collect\n\nReads every remaining item of a stream into a list (a stream can be consumed only once); lists, sets and ranges also become lists, and a table is returned unchanged.\n\n## Signature\n\n```biolang\ncollect(source) → List|Table\n```\n\n**Returns:** `List|Table`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "signature": "collect(source) → List|Table",
       "example": null,
-      "returnType": "List",
+      "returnType": "List|Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "collect collect(source) → list stream reads every remaining item of a stream into a list (a stream can be consumed only once); lists, sets and ranges also become lists, and a table is returned unchanged."
+      "keywords": "collect collect(source) → list|table stream reads every remaining item of a stream into a list (a stream can be consumed only once); lists, sets and ranges also become lists, and a table is returned unchanged."
     },
     {
       "id": "builtin:colnames",
@@ -3056,13 +3056,13 @@
       "title": "count_by",
       "category": "table",
       "collection": "Runtime builtins",
-      "summary": "Count rows for each value of a column.",
-      "body": "# count_by\n\nCount rows for each value of a column.\n\n## Signature\n\n```biolang\ncount_by(collection, col) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 2, maximum 2",
-      "signature": "count_by(collection, col) → Table",
+      "summary": "Count the rows of a table, or the records of a list, for each value of a column: a list of records {key, count}, most frequent first.",
+      "body": "# count_by\n\nCount the rows of a table, or the records of a list, for each value of a column: a list of records {key, count}, most frequent first.\n\n## Signature\n\n```biolang\ncount_by(collection, col) → List[Record{key, count}]\n```\n\n**Returns:** `List[Record{key, count}]`\n\n**Arity:** exact, minimum 2, maximum 2",
+      "signature": "count_by(collection, col) → List[Record{key, count}]",
       "example": null,
-      "returnType": "Table",
+      "returnType": "List[Record{key, count}]",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "count_by count_by(collection, col) → table table count rows for each value of a column."
+      "keywords": "count_by count_by(collection, col) → list[record{key, count}] table count the rows of a table, or the records of a list, for each value of a column: a list of records {key, count}, most frequent first."
     },
     {
       "id": "builtin:count_if",
@@ -3239,12 +3239,12 @@
       "category": "bio",
       "collection": "Runtime builtins",
       "summary": "The reads of a CRAM file as a stream of records, decoded a container at a time. Takes what read_cram takes, and {table: true} for a table.",
-      "body": "# cram\n\nThe reads of a CRAM file as a stream of records, decoded a container at a time. Takes what read_cram takes, and {table: true} for a table.\n\n## Signature\n\n```biolang\ncram(path, region_or_options?) → Stream\n```\n\n**Returns:** `Stream`\n\n**Arity:** range, minimum 1, maximum 2",
-      "signature": "cram(path, region_or_options?) → Stream",
+      "body": "# cram\n\nThe reads of a CRAM file as a stream of records, decoded a container at a time. Takes what read_cram takes, and {table: true} for a table.\n\n## Signature\n\n```biolang\ncram(path, region_or_options?) → Stream|Table\n```\n\n**Returns:** `Stream|Table`\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "cram(path, region_or_options?) → Stream|Table",
       "example": null,
-      "returnType": "Stream",
+      "returnType": "Stream|Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "cram cram(path, region_or_options?) → stream bio the reads of a cram file as a stream of records, decoded a container at a time. takes what read_cram takes, and {table: true} for a table."
+      "keywords": "cram cram(path, region_or_options?) → stream|table bio the reads of a cram file as a stream of records, decoded a container at a time. takes what read_cram takes, and {table: true} for a table."
     },
     {
       "id": "builtin:crc32",
@@ -3351,10 +3351,10 @@
       "category": "stats",
       "collection": "Runtime builtins",
       "summary": "Returns the running total of a list of numbers, or a table with a new <column>_cumsum column computed within each {by} group; integers stay Int unless a Float appears.",
-      "body": "# cumsum\n\nReturns the running total of a list of numbers, or a table with a new <column>_cumsum column computed within each {by} group; integers stay Int unless a Float appears.\n\n## Signature\n\n```biolang\ncumsum(list_or_table, column?, {by}?) → List|Table\n```\n\n## Example\n\n```biolang\ncumsum([1, 2, 3])  # → [1, 3, 6]\n```\n\n**Returns:** `List`\n\n**Arity:** range, minimum 1, maximum 3",
+      "body": "# cumsum\n\nReturns the running total of a list of numbers, or a table with a new <column>_cumsum column computed within each {by} group; integers stay Int unless a Float appears.\n\n## Signature\n\n```biolang\ncumsum(list_or_table, column?, {by}?) → List|Table\n```\n\n## Example\n\n```biolang\ncumsum([1, 2, 3])  # → [1, 3, 6]\n```\n\n**Returns:** `List|Table`\n\n**Arity:** range, minimum 1, maximum 3",
       "signature": "cumsum(list_or_table, column?, {by}?) → List|Table",
       "example": "cumsum([1, 2, 3])  # → [1, 3, 6]",
-      "returnType": "List",
+      "returnType": "List|Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
       "keywords": "cumsum cumsum(list_or_table, column?, {by}?) → list|table stats returns the running total of a list of numbers, or a table with a new <column>_cumsum column computed within each {by} group; integers stay int unless a float appears."
     },
@@ -4933,12 +4933,12 @@
       "category": "bio",
       "collection": "Runtime builtins",
       "summary": "Streams a FASTA file (plain or gzip) as records {id, description, seq, length, gc}; a region like \"chr1:100-200\" (1-based, needs a .fai) reads just that slice and \"table\" or {table: true} returns a Table.",
-      "body": "# fasta\n\nStreams a FASTA file (plain or gzip) as records {id, description, seq, length, gc}; a region like \"chr1:100-200\" (1-based, needs a .fai) reads just that slice and \"table\" or {table: true} returns a Table.\n\n## Signature\n\n```biolang\nfasta(path, region_or_options?) → Stream\n```\n\n## Example\n\n```biolang\nfasta(\"ref.fa\") |> map(|r| r.id) |> collect()  # → [\"chr1\", \"chr2\"]\n```\n\n**Returns:** `Stream`\n\n**Arity:** range, minimum 1, maximum 2",
-      "signature": "fasta(path, region_or_options?) → Stream",
+      "body": "# fasta\n\nStreams a FASTA file (plain or gzip) as records {id, description, seq, length, gc}; a region like \"chr1:100-200\" (1-based, needs a .fai) reads just that slice and \"table\" or {table: true} returns a Table.\n\n## Signature\n\n```biolang\nfasta(path, region_or_options?) → Stream|Table\n```\n\n## Example\n\n```biolang\nfasta(\"ref.fa\") |> map(|r| r.id) |> collect()  # → [\"chr1\", \"chr2\"]\n```\n\n**Returns:** `Stream|Table`\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "fasta(path, region_or_options?) → Stream|Table",
       "example": "fasta(\"ref.fa\") |> map(|r| r.id) |> collect()  # → [\"chr1\", \"chr2\"]",
-      "returnType": "Stream",
+      "returnType": "Stream|Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "fasta fasta(path, region_or_options?) → stream bio streams a fasta file (plain or gzip) as records {id, description, seq, length, gc}; a region like \"chr1:100-200\" (1-based, needs a .fai) reads just that slice and \"table\" or {table: true} returns a table."
+      "keywords": "fasta fasta(path, region_or_options?) → stream|table bio streams a fasta file (plain or gzip) as records {id, description, seq, length, gc}; a region like \"chr1:100-200\" (1-based, needs a .fai) reads just that slice and \"table\" or {table: true} returns a table."
     },
     {
       "id": "builtin:fasta_stats",
@@ -4961,12 +4961,12 @@
       "category": "bio",
       "collection": "Runtime builtins",
       "summary": "Streams a FASTQ file (plain or gzip) as records {id, description, seq, length, quality}; pass \"table\" or {table: true} for a Table instead.",
-      "body": "# fastq\n\nStreams a FASTQ file (plain or gzip) as records {id, description, seq, length, quality}; pass \"table\" or {table: true} for a Table instead.\n\n## Signature\n\n```biolang\nfastq(path, mode?) → Stream\n```\n\n## Example\n\n```biolang\nfastq(\"reads.fq.gz\") |> map(|r| r.id) |> collect()  # → [\"r1\", \"r2\", ...]\n```\n\n**Returns:** `Stream`\n\n**Arity:** range, minimum 1, maximum 2",
-      "signature": "fastq(path, mode?) → Stream",
+      "body": "# fastq\n\nStreams a FASTQ file (plain or gzip) as records {id, description, seq, length, quality}; pass \"table\" or {table: true} for a Table instead.\n\n## Signature\n\n```biolang\nfastq(path, mode?) → Stream|Table\n```\n\n## Example\n\n```biolang\nfastq(\"reads.fq.gz\") |> map(|r| r.id) |> collect()  # → [\"r1\", \"r2\", ...]\n```\n\n**Returns:** `Stream|Table`\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "fastq(path, mode?) → Stream|Table",
       "example": "fastq(\"reads.fq.gz\") |> map(|r| r.id) |> collect()  # → [\"r1\", \"r2\", ...]",
-      "returnType": "Stream",
+      "returnType": "Stream|Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "fastq fastq(path, mode?) → stream bio streams a fastq file (plain or gzip) as records {id, description, seq, length, quality}; pass \"table\" or {table: true} for a table instead."
+      "keywords": "fastq fastq(path, mode?) → stream|table bio streams a fastq file (plain or gzip) as records {id, description, seq, length, quality}; pass \"table\" or {table: true} for a table instead."
     },
     {
       "id": "builtin:fastq_stats",
@@ -5072,13 +5072,13 @@
       "title": "filter",
       "category": "hof",
       "collection": "Runtime builtins",
-      "summary": "Keep the elements of a list, or the rows of a table, for which the function returns true.",
-      "body": "# filter\n\nKeep the elements of a list, or the rows of a table, for which the function returns true.\n\n## Signature\n\n```biolang\nfilter(list|table, fn) → List|Table\n```\n\n## Example\n\n```biolang\n[1,2,3,4] |> filter(|x| x > 2)  # → [3, 4]\n```\n\n**Returns:** `List`\n\n**Arity:** exact, minimum 2, maximum 2",
-      "signature": "filter(list|table, fn) → List|Table",
+      "summary": "Keep the elements of a list, or the rows of a table, for which the function returns true; over a stream, a stream of the items that pass.",
+      "body": "# filter\n\nKeep the elements of a list, or the rows of a table, for which the function returns true; over a stream, a stream of the items that pass.\n\n## Signature\n\n```biolang\nfilter(list|table, fn) → List|Table|Stream\n```\n\n## Example\n\n```biolang\n[1,2,3,4] |> filter(|x| x > 2)  # → [3, 4]\n```\n\n**Returns:** `List|Table|Stream`\n\n**Arity:** exact, minimum 2, maximum 2",
+      "signature": "filter(list|table, fn) → List|Table|Stream",
       "example": "[1,2,3,4] |> filter(|x| x > 2)  # → [3, 4]",
-      "returnType": "List",
+      "returnType": "List|Table|Stream",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "filter filter(list|table, fn) → list|table hof keep the elements of a list, or the rows of a table, for which the function returns true."
+      "keywords": "filter filter(list|table, fn) → list|table|stream hof keep the elements of a list, or the rows of a table, for which the function returns true; over a stream, a stream of the items that pass."
     },
     {
       "id": "builtin:filter_by",
@@ -5997,12 +5997,12 @@
       "category": "bio",
       "collection": "Runtime builtins",
       "summary": "Streams a GFF3/GTF file as records {seqid, source, type, start, end, score, strand, phase, attributes} with 1-based inclusive coordinates as in the file; a region (bgzipped, indexed) limits it and \"table\" returns a Table.",
-      "body": "# gff\n\nStreams a GFF3/GTF file as records {seqid, source, type, start, end, score, strand, phase, attributes} with 1-based inclusive coordinates as in the file; a region (bgzipped, indexed) limits it and \"table\" returns a Table.\n\n## Signature\n\n```biolang\ngff(path, region_or_options?) → Stream\n```\n\n## Example\n\n```biolang\ngff(\"genes.gff3\") |> filter(|g| g.type == \"gene\") |> collect()\n```\n\n**Returns:** `Stream`\n\n**Arity:** range, minimum 1, maximum 2",
-      "signature": "gff(path, region_or_options?) → Stream",
+      "body": "# gff\n\nStreams a GFF3/GTF file as records {seqid, source, type, start, end, score, strand, phase, attributes} with 1-based inclusive coordinates as in the file; a region (bgzipped, indexed) limits it and \"table\" returns a Table.\n\n## Signature\n\n```biolang\ngff(path, region_or_options?) → Stream|Table\n```\n\n## Example\n\n```biolang\ngff(\"genes.gff3\") |> filter(|g| g.type == \"gene\") |> collect()\n```\n\n**Returns:** `Stream|Table`\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "gff(path, region_or_options?) → Stream|Table",
       "example": "gff(\"genes.gff3\") |> filter(|g| g.type == \"gene\") |> collect()",
-      "returnType": "Stream",
+      "returnType": "Stream|Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "gff gff(path, region_or_options?) → stream bio streams a gff3/gtf file as records {seqid, source, type, start, end, score, strand, phase, attributes} with 1-based inclusive coordinates as in the file; a region (bgzipped, indexed) limits it and \"table\" returns a table."
+      "keywords": "gff gff(path, region_or_options?) → stream|table bio streams a gff3/gtf file as records {seqid, source, type, start, end, score, strand, phase, attributes} with 1-based inclusive coordinates as in the file; a region (bgzipped, indexed) limits it and \"table\" returns a table."
     },
     {
       "id": "builtin:glimpse",
@@ -6585,12 +6585,12 @@
       "category": "list",
       "collection": "Runtime builtins",
       "summary": "The first n elements of a list, or rows of a table; 5 when n is left out.",
-      "body": "# head\n\nThe first n elements of a list, or rows of a table; 5 when n is left out.\n\n## Signature\n\n```biolang\nhead(list, n?) → List\n```\n\n**Returns:** `List`\n\n**Arity:** range, minimum 1, maximum 2",
-      "signature": "head(list, n?) → List",
+      "body": "# head\n\nThe first n elements of a list, or rows of a table; 5 when n is left out.\n\n## Signature\n\n```biolang\nhead(list, n?) → List|Table\n```\n\n**Returns:** `List|Table`\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "head(list, n?) → List|Table",
       "example": null,
-      "returnType": "List",
+      "returnType": "List|Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "head head(list, n?) → list list the first n elements of a list, or rows of a table; 5 when n is left out."
+      "keywords": "head head(list, n?) → list|table list the first n elements of a list, or rows of a table; 5 when n is left out."
     },
     {
       "id": "builtin:heatmap",
@@ -6935,12 +6935,12 @@
       "category": "clinical",
       "collection": "Runtime builtins",
       "summary": "The ICD-10 chapter of a code: {chapter, roman, title, range}. Covers WHO ICD-10 and ICD-10-CM; nil for codes in no chapter.",
-      "body": "# icd_chapter\n\nThe ICD-10 chapter of a code: {chapter, roman, title, range}. Covers WHO ICD-10 and ICD-10-CM; nil for codes in no chapter.\n\n## Signature\n\n```biolang\nicd_chapter(code) → Record | nil\n```\n\n**Returns:** `Record | nil`\n\n**Arity:** exact, minimum 1, maximum 1",
-      "signature": "icd_chapter(code) → Record | nil",
+      "body": "# icd_chapter\n\nThe ICD-10 chapter of a code: {chapter, roman, title, range}. Covers WHO ICD-10 and ICD-10-CM; nil for codes in no chapter.\n\n## Signature\n\n```biolang\nicd_chapter(code) → Record|Nil\n```\n\n**Returns:** `Record|Nil`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "signature": "icd_chapter(code) → Record|Nil",
       "example": null,
-      "returnType": "Record | nil",
+      "returnType": "Record|Nil",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "icd_chapter icd_chapter(code) → record | nil clinical the icd-10 chapter of a code: {chapter, roman, title, range}. covers who icd-10 and icd-10-cm; nil for codes in no chapter."
+      "keywords": "icd_chapter icd_chapter(code) → record|nil clinical the icd-10 chapter of a code: {chapter, roman, title, range}. covers who icd-10 and icd-10-cm; nil for codes in no chapter."
     },
     {
       "id": "builtin:icd_match",
@@ -6963,12 +6963,12 @@
       "category": "clinical",
       "collection": "Runtime builtins",
       "summary": "Clean an ICD-10 code: upper case, no spaces, a dot after the category (\"e119\" becomes \"E11.9\"; {dot: false} gives \"E119\"). nil when it is not ICD-10. Takes a code or a list.",
-      "body": "# icd_normalize\n\nClean an ICD-10 code: upper case, no spaces, a dot after the category (\"e119\" becomes \"E11.9\"; {dot: false} gives \"E119\"). nil when it is not ICD-10. Takes a code or a list.\n\n## Signature\n\n```biolang\nicd_normalize(code, options?) → Str | nil\n```\n\n**Returns:** `Str | nil`\n\n**Arity:** range, minimum 1, maximum 2",
-      "signature": "icd_normalize(code, options?) → Str | nil",
+      "body": "# icd_normalize\n\nClean an ICD-10 code: upper case, no spaces, a dot after the category (\"e119\" becomes \"E11.9\"; {dot: false} gives \"E119\"). nil when it is not ICD-10. Takes a code or a list.\n\n## Signature\n\n```biolang\nicd_normalize(code, options?) → Str|Nil\n```\n\n**Returns:** `Str|Nil`\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "icd_normalize(code, options?) → Str|Nil",
       "example": null,
-      "returnType": "Str | nil",
+      "returnType": "Str|Nil",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "icd_normalize icd_normalize(code, options?) → str | nil clinical clean an icd-10 code: upper case, no spaces, a dot after the category (\"e119\" becomes \"e11.9\"; {dot: false} gives \"e119\"). nil when it is not icd-10. takes a code or a list."
+      "keywords": "icd_normalize icd_normalize(code, options?) → str|nil clinical clean an icd-10 code: upper case, no spaces, a dot after the category (\"e119\" becomes \"e11.9\"; {dot: false} gives \"e119\"). nil when it is not icd-10. takes a code or a list."
     },
     {
       "id": "builtin:ice_normalize",
@@ -8377,12 +8377,12 @@
       "category": "plot",
       "collection": "Runtime builtins",
       "summary": "Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales, themes, legends and facets.",
-      "body": "# layered_plot\n\nTable-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales, themes, legends and facets.\n\n## Signature\n\n```biolang\nlayered_plot(table, opts?) -> SVG | PlotSpec | geometry; ordered point/jitter/boxplot/violin layers\n```\n\n## Example\n\n```biolang\nlet t = table([{treatment: \"A\", response: 2.0}, {treatment: \"A\", response: 3.0}, {treatment: \"B\", response: 5.0}])\nlayered_plot(t, {x: \"treatment\", y: \"response\", color_by: \"treatment\", layers: [{geom: \"jitter\", alpha: 0.3}, {geom: \"boxplot\", fill: \"none\", outliers: false}]})\n```\n\n**Returns:** `Str | Record`\n\n**Arity:** range, minimum 1, maximum 2",
-      "signature": "layered_plot(table, opts?) -> SVG | PlotSpec | geometry; ordered point/jitter/boxplot/violin layers",
+      "body": "# layered_plot\n\nTable-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales, themes, legends and facets.\n\n## Signature\n\n```biolang\nlayered_plot(table, opts?) -> Str (SVG) | Record\n```\n\n## Example\n\n```biolang\nlet t = table([{treatment: \"A\", response: 2.0}, {treatment: \"A\", response: 3.0}, {treatment: \"B\", response: 5.0}])\nlayered_plot(t, {x: \"treatment\", y: \"response\", color_by: \"treatment\", layers: [{geom: \"jitter\", alpha: 0.3}, {geom: \"boxplot\", fill: \"none\", outliers: false}]})\n```\n\n**Returns:** `Str (SVG) | Record`\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "layered_plot(table, opts?) -> Str (SVG) | Record",
       "example": "let t = table([{treatment: \"A\", response: 2.0}, {treatment: \"A\", response: 3.0}, {treatment: \"B\", response: 5.0}])\nlayered_plot(t, {x: \"treatment\", y: \"response\", color_by: \"treatment\", layers: [{geom: \"jitter\", alpha: 0.3}, {geom: \"boxplot\", fill: \"none\", outliers: false}]})",
-      "returnType": "Str | Record",
+      "returnType": "Str (SVG) | Record",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "layered_plot layered_plot(table, opts?) -> svg | plotspec | geometry; ordered point/jitter/boxplot/violin layers plot table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales, themes, legends and facets."
+      "keywords": "layered_plot layered_plot(table, opts?) -> str (svg) | record plot table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales, themes, legends and facets."
     },
     {
       "id": "builtin:lcp_array",
@@ -8979,12 +8979,12 @@
       "category": "bio",
       "collection": "Runtime builtins",
       "summary": "Streams a mutation annotation (MAF) file as records keyed by its header columns (Hugo_Symbol, Chromosome, Start_Position, ...); pass \"table\" or {table: true} for a Table.",
-      "body": "# maf\n\nStreams a mutation annotation (MAF) file as records keyed by its header columns (Hugo_Symbol, Chromosome, Start_Position, ...); pass \"table\" or {table: true} for a Table.\n\n## Signature\n\n```biolang\nmaf(path, mode?) → Stream\n```\n\n**Returns:** `Stream`\n\n**Arity:** range, minimum 1, maximum 2",
-      "signature": "maf(path, mode?) → Stream",
+      "body": "# maf\n\nStreams a mutation annotation (MAF) file as records keyed by its header columns (Hugo_Symbol, Chromosome, Start_Position, ...); pass \"table\" or {table: true} for a Table.\n\n## Signature\n\n```biolang\nmaf(path, mode?) → Stream|Table\n```\n\n**Returns:** `Stream|Table`\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "maf(path, mode?) → Stream|Table",
       "example": null,
-      "returnType": "Stream",
+      "returnType": "Stream|Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "maf maf(path, mode?) → stream bio streams a mutation annotation (maf) file as records keyed by its header columns (hugo_symbol, chromosome, start_position, ...); pass \"table\" or {table: true} for a table."
+      "keywords": "maf maf(path, mode?) → stream|table bio streams a mutation annotation (maf) file as records keyed by its header columns (hugo_symbol, chromosome, start_position, ...); pass \"table\" or {table: true} for a table."
     },
     {
       "id": "builtin:mageck_score",
@@ -9062,13 +9062,13 @@
       "title": "map",
       "category": "hof",
       "collection": "Runtime builtins",
-      "summary": "Apply a function to every element of a list, or every row of a table, and return the results as a list.",
-      "body": "# map\n\nApply a function to every element of a list, or every row of a table, and return the results as a list.\n\n## Signature\n\n```biolang\nmap(list|table, fn) → List\n```\n\n## Example\n\n```biolang\n[1,2,3] |> map(|x| x * 2)  # → [2, 4, 6]\n```\n\n**Returns:** `List`\n\n**Arity:** exact, minimum 2, maximum 2",
-      "signature": "map(list|table, fn) → List",
+      "summary": "Apply a function to every element of a list, or every row of a table, and return the results as a list; over a stream, a stream that applies it as items are read.",
+      "body": "# map\n\nApply a function to every element of a list, or every row of a table, and return the results as a list; over a stream, a stream that applies it as items are read.\n\n## Signature\n\n```biolang\nmap(list|table, fn) → List|Stream\n```\n\n## Example\n\n```biolang\n[1,2,3] |> map(|x| x * 2)  # → [2, 4, 6]\n```\n\n**Returns:** `List|Stream`\n\n**Arity:** exact, minimum 2, maximum 2",
+      "signature": "map(list|table, fn) → List|Stream",
       "example": "[1,2,3] |> map(|x| x * 2)  # → [2, 4, 6]",
-      "returnType": "List",
+      "returnType": "List|Stream",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "map map(list|table, fn) → list hof apply a function to every element of a list, or every row of a table, and return the results as a list."
+      "keywords": "map map(list|table, fn) → list|stream hof apply a function to every element of a list, or every row of a table, and return the results as a list; over a stream, a stream that applies it as items are read."
     },
     {
       "id": "builtin:mapping_rate",
@@ -9553,12 +9553,12 @@
       "category": "plot",
       "collection": "Runtime builtins",
       "summary": "Replayable mosaic geometry with observed and expected counts, proportions, Pearson residuals, colours and rectangle boundaries.",
-      "body": "# mosaic_data\n\nReplayable mosaic geometry with observed and expected counts, proportions, Pearson residuals, colours and rectangle boundaries.\n\n## Signature\n\n```biolang\nmosaic_data(table, opts?) -> PlotSpec\n```\n\n**Returns:** `PlotSpec`\n\n**Arity:** range, minimum 1, maximum 2",
-      "signature": "mosaic_data(table, opts?) -> PlotSpec",
+      "body": "# mosaic_data\n\nReplayable mosaic geometry with observed and expected counts, proportions, Pearson residuals, colours and rectangle boundaries.\n\n## Signature\n\n```biolang\nmosaic_data(table, opts?) -> Record\n```\n\n**Returns:** `Record`\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "mosaic_data(table, opts?) -> Record",
       "example": null,
-      "returnType": "PlotSpec",
+      "returnType": "Record",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "mosaic_data mosaic_data(table, opts?) -> plotspec plot replayable mosaic geometry with observed and expected counts, proportions, pearson residuals, colours and rectangle boundaries."
+      "keywords": "mosaic_data mosaic_data(table, opts?) -> record plot replayable mosaic geometry with observed and expected counts, proportions, pearson residuals, colours and rectangle boundaries."
     },
     {
       "id": "builtin:mosaic_plot",
@@ -9567,12 +9567,12 @@
       "category": "plot",
       "collection": "Runtime builtins",
       "summary": "Contingency-table rectangles whose area is exactly proportional to observed count; optional Pearson-residual shading.",
-      "body": "# mosaic_plot\n\nContingency-table rectangles whose area is exactly proportional to observed count; optional Pearson-residual shading.\n\n## Signature\n\n```biolang\nmosaic_plot(table, opts?) -> SVG | PlotSpec\n```\n\n**Returns:** `SVG | PlotSpec`\n\n**Arity:** range, minimum 1, maximum 2",
-      "signature": "mosaic_plot(table, opts?) -> SVG | PlotSpec",
+      "body": "# mosaic_plot\n\nContingency-table rectangles whose area is exactly proportional to observed count; optional Pearson-residual shading.\n\n## Signature\n\n```biolang\nmosaic_plot(table, opts?) -> Str (SVG) | Record\n```\n\n**Returns:** `Str (SVG) | Record`\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "mosaic_plot(table, opts?) -> Str (SVG) | Record",
       "example": null,
-      "returnType": "SVG | PlotSpec",
+      "returnType": "Str (SVG) | Record",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "mosaic_plot mosaic_plot(table, opts?) -> svg | plotspec plot contingency-table rectangles whose area is exactly proportional to observed count; optional pearson-residual shading."
+      "keywords": "mosaic_plot mosaic_plot(table, opts?) -> str (svg) | record plot contingency-table rectangles whose area is exactly proportional to observed count; optional pearson-residual shading."
     },
     {
       "id": "builtin:motif_consensus",
@@ -9805,10 +9805,10 @@
       "category": "api",
       "collection": "Runtime builtins",
       "summary": "Searches NCBI Gene (a bare symbol is tried as a human symbol first); one hit gives {id, symbol, name, description, organism, chromosome, location, summary}, otherwise a list of up to `max` (default 10) Gene IDs.",
-      "body": "# ncbi_gene\n\nSearches NCBI Gene (a bare symbol is tried as a human symbol first); one hit gives {id, symbol, name, description, organism, chromosome, location, summary}, otherwise a list of up to `max` (default 10) Gene IDs.\n\n## Signature\n\n```biolang\nncbi_gene(query, max?) → Record|List[Str]\n```\n\n## Example\n\n```biolang\nncbi_gene(\"BRCA1\")  # → gene info record\n```\n\n**Returns:** `Record`\n\n**Arity:** range, minimum 1, maximum 2",
+      "body": "# ncbi_gene\n\nSearches NCBI Gene (a bare symbol is tried as a human symbol first); one hit gives {id, symbol, name, description, organism, chromosome, location, summary}, otherwise a list of up to `max` (default 10) Gene IDs.\n\n## Signature\n\n```biolang\nncbi_gene(query, max?) → Record|List[Str]\n```\n\n## Example\n\n```biolang\nncbi_gene(\"BRCA1\")  # → gene info record\n```\n\n**Returns:** `Record|List[Str]`\n\n**Arity:** range, minimum 1, maximum 2",
       "signature": "ncbi_gene(query, max?) → Record|List[Str]",
       "example": "ncbi_gene(\"BRCA1\")  # → gene info record",
-      "returnType": "Record",
+      "returnType": "Record|List[Str]",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
       "keywords": "ncbi_gene ncbi_gene(query, max?) → record|list[str] api searches ncbi gene (a bare symbol is tried as a human symbol first); one hit gives {id, symbol, name, description, organism, chromosome, location, summary}, otherwise a list of up to `max` (default 10) gene ids."
     },
@@ -9833,10 +9833,10 @@
       "category": "api",
       "collection": "Runtime builtins",
       "summary": "Runs an NCBI E-utilities esearch on a database (gene, nucleotide, pubmed, ...) and returns up to `max` (default 20) matching IDs as strings.",
-      "body": "# ncbi_search\n\nRuns an NCBI E-utilities esearch on a database (gene, nucleotide, pubmed, ...) and returns up to `max` (default 20) matching IDs as strings.\n\n## Signature\n\n```biolang\nncbi_search(db, query, max?) → List[Str]\n```\n\n## Example\n\n```biolang\nncbi_search(\"gene\", \"TP53\")  # → search results\n```\n\n**Returns:** `Record`\n\n**Arity:** range, minimum 2, maximum 3",
+      "body": "# ncbi_search\n\nRuns an NCBI E-utilities esearch on a database (gene, nucleotide, pubmed, ...) and returns up to `max` (default 20) matching IDs as strings.\n\n## Signature\n\n```biolang\nncbi_search(db, query, max?) → List[Str]\n```\n\n## Example\n\n```biolang\nncbi_search(\"gene\", \"TP53\")  # → search results\n```\n\n**Returns:** `List[Str]`\n\n**Arity:** range, minimum 2, maximum 3",
       "signature": "ncbi_search(db, query, max?) → List[Str]",
       "example": "ncbi_search(\"gene\", \"TP53\")  # → search results",
-      "returnType": "Record",
+      "returnType": "List[Str]",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
       "keywords": "ncbi_search ncbi_search(db, query, max?) → list[str] api runs an ncbi e-utilities esearch on a database (gene, nucleotide, pubmed, ...) and returns up to `max` (default 20) matching ids as strings."
     },
@@ -10295,10 +10295,10 @@
       "category": "singlecell",
       "collection": "Runtime builtins",
       "summary": "Scales each cell (row) so its counts sum to target (default 10000), leaving all-zero rows unchanged; a SparseMatrix stays sparse, dense input comes back as a list of rows.",
-      "body": "# normalize_total\n\nScales each cell (row) so its counts sum to target (default 10000), leaving all-zero rows unchanged; a SparseMatrix stays sparse, dense input comes back as a list of rows.\n\n## Signature\n\n```biolang\nnormalize_total(matrix, target?) → List|SparseMatrix\n```\n\n## Example\n\n```biolang\nnormalize_total(cells.matrix, 10000.0) |> log1p_transform()\n```\n\n**Returns:** `SparseMatrix`\n\n**Arity:** range, minimum 1, maximum 2",
+      "body": "# normalize_total\n\nScales each cell (row) so its counts sum to target (default 10000), leaving all-zero rows unchanged; a SparseMatrix stays sparse, dense input comes back as a list of rows.\n\n## Signature\n\n```biolang\nnormalize_total(matrix, target?) → List|SparseMatrix\n```\n\n## Example\n\n```biolang\nnormalize_total(cells.matrix, 10000.0) |> log1p_transform()\n```\n\n**Returns:** `List|SparseMatrix`\n\n**Arity:** range, minimum 1, maximum 2",
       "signature": "normalize_total(matrix, target?) → List|SparseMatrix",
       "example": "normalize_total(cells.matrix, 10000.0) |> log1p_transform()",
-      "returnType": "SparseMatrix",
+      "returnType": "List|SparseMatrix",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
       "keywords": "normalize_total normalize_total(matrix, target?) → list|sparsematrix singlecell scales each cell (row) so its counts sum to target (default 10000), leaving all-zero rows unchanged; a sparsematrix stays sparse, dense input comes back as a list of rows."
     },
@@ -11344,13 +11344,13 @@
       "title": "plot",
       "category": "plot",
       "collection": "Runtime builtins",
-      "summary": "Draw a table as a chart and return it as SVG text. Options: type (\"line\", \"scatter\"...), x and y columns, title, width, height.",
-      "body": "# plot\n\nDraw a table as a chart and return it as SVG text. Options: type (\"line\", \"scatter\"...), x and y columns, title, width, height.\n\n## Signature\n\n```biolang\nplot(table, opts?) → Str (SVG); theme: \"publication\" adds adaptive layout\n```\n\n**Returns:** `Str (SVG); theme: \"publication\" adds adaptive layout`\n\n**Arity:** range, minimum 1, maximum 2",
-      "signature": "plot(table, opts?) → Str (SVG); theme: \"publication\" adds adaptive layout",
+      "summary": "Draw a table as a chart and return it as SVG text. Options: type (\"line\", \"scatter\"...), x and y columns, title, width, height; theme \"publication\" adds adaptive layout, and format \"spec\" or \"data\" returns a record instead.",
+      "body": "# plot\n\nDraw a table as a chart and return it as SVG text. Options: type (\"line\", \"scatter\"...), x and y columns, title, width, height; theme \"publication\" adds adaptive layout, and format \"spec\" or \"data\" returns a record instead.\n\n## Signature\n\n```biolang\nplot(table, opts?) → Str (SVG) | Record\n```\n\n**Returns:** `Str (SVG) | Record`\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "plot(table, opts?) → Str (SVG) | Record",
       "example": null,
-      "returnType": "Str (SVG); theme: \"publication\" adds adaptive layout",
+      "returnType": "Str (SVG) | Record",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "plot plot(table, opts?) → str (svg); theme: \"publication\" adds adaptive layout plot draw a table as a chart and return it as svg text. options: type (\"line\", \"scatter\"...), x and y columns, title, width, height."
+      "keywords": "plot plot(table, opts?) → str (svg) | record plot draw a table as a chart and return it as svg text. options: type (\"line\", \"scatter\"...), x and y columns, title, width, height; theme \"publication\" adds adaptive layout, and format \"spec\" or \"data\" returns a record instead."
     },
     {
       "id": "builtin:plot_grid",
@@ -11932,13 +11932,13 @@
       "title": "pwm_scan",
       "category": "bio",
       "collection": "Runtime builtins",
-      "summary": "Returns each window of the sequence whose log2-odds score against the pwm (frequency over 0.25 per base, floored at 0.001) is at least threshold (default 0), with its 0-based start.",
-      "body": "# pwm_scan\n\nReturns each window of the sequence whose log2-odds score against the pwm (frequency over 0.25 per base, floored at 0.001) is at least threshold (default 0), with its 0-based start.\n\n## Signature\n\n```biolang\npwm_scan(seq, pwm, threshold?) → List[Record{pos, score}]\n```\n\n**Returns:** `List[Record{pos, score}]`\n\n**Arity:** range, minimum 2, maximum 3",
-      "signature": "pwm_scan(seq, pwm, threshold?) → List[Record{pos, score}]",
+      "summary": "With a PWM table (as pwm_from_seqs makes), returns a table {start, end, score, fraction, subseq} of the windows scoring at least threshold (default 0.8) of the best possible score; with a list of per-position base frequencies, returns each window whose log2-odds score (frequency over 0.25 per base, floored at 0.001) is at least threshold (default 0), with its 0-based start.",
+      "body": "# pwm_scan\n\nWith a PWM table (as pwm_from_seqs makes), returns a table {start, end, score, fraction, subseq} of the windows scoring at least threshold (default 0.8) of the best possible score; with a list of per-position base frequencies, returns each window whose log2-odds score (frequency over 0.25 per base, floored at 0.001) is at least threshold (default 0), with its 0-based start.\n\n## Signature\n\n```biolang\npwm_scan(seq, pwm, threshold?) → List[Record{pos, score}]|Table\n```\n\n**Returns:** `List[Record{pos, score}]|Table`\n\n**Arity:** range, minimum 2, maximum 3",
+      "signature": "pwm_scan(seq, pwm, threshold?) → List[Record{pos, score}]|Table",
       "example": null,
-      "returnType": "List[Record{pos, score}]",
+      "returnType": "List[Record{pos, score}]|Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "pwm_scan pwm_scan(seq, pwm, threshold?) → list[record{pos, score}] bio returns each window of the sequence whose log2-odds score against the pwm (frequency over 0.25 per base, floored at 0.001) is at least threshold (default 0), with its 0-based start."
+      "keywords": "pwm_scan pwm_scan(seq, pwm, threshold?) → list[record{pos, score}]|table bio with a pwm table (as pwm_from_seqs makes), returns a table {start, end, score, fraction, subseq} of the windows scoring at least threshold (default 0.8) of the best possible score; with a list of per-position base frequencies, returns each window whose log2-odds score (frequency over 0.25 per base, floored at 0.001) is at least threshold (default 0), with its 0-based start."
     },
     {
       "id": "builtin:py",
@@ -13346,13 +13346,13 @@
       "title": "reverse",
       "category": "list",
       "collection": "Runtime builtins",
-      "summary": "A copy of a list in reverse order.",
-      "body": "# reverse\n\nA copy of a list in reverse order.\n\n## Signature\n\n```biolang\nreverse(list) → List\n```\n\n**Returns:** `List`\n\n**Arity:** exact, minimum 1, maximum 1",
-      "signature": "reverse(list) → List",
+      "summary": "A copy of a list, the rows of a table or a string, in reverse order.",
+      "body": "# reverse\n\nA copy of a list, the rows of a table or a string, in reverse order.\n\n## Signature\n\n```biolang\nreverse(list) → List|Table|Str\n```\n\n**Returns:** `List|Table|Str`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "signature": "reverse(list) → List|Table|Str",
       "example": null,
-      "returnType": "List",
+      "returnType": "List|Table|Str",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "reverse reverse(list) → list list a copy of a list in reverse order."
+      "keywords": "reverse reverse(list) → list|table|str list a copy of a list, the rows of a table or a string, in reverse order."
     },
     {
       "id": "builtin:reverse_complement",
@@ -13361,12 +13361,12 @@
       "category": "bio",
       "collection": "Runtime builtins",
       "summary": "Reverse complement of a DNA or RNA sequence: the opposite strand, read in the same direction.",
-      "body": "# reverse_complement\n\nReverse complement of a DNA or RNA sequence: the opposite strand, read in the same direction.\n\n## Signature\n\n```biolang\nreverse_complement(seq) → DNA/RNA\n```\n\n## Example\n\n```biolang\ndna\"ATCG\" |> reverse_complement()  # → DNA(CGAT)\n```\n\n**Returns:** `DNA`\n\n**Arity:** exact, minimum 1, maximum 1",
-      "signature": "reverse_complement(seq) → DNA/RNA",
+      "body": "# reverse_complement\n\nReverse complement of a DNA or RNA sequence: the opposite strand, read in the same direction.\n\n## Signature\n\n```biolang\nreverse_complement(seq) → DNA|RNA\n```\n\n## Example\n\n```biolang\ndna\"ATCG\" |> reverse_complement()  # → DNA(CGAT)\n```\n\n**Returns:** `DNA|RNA`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "signature": "reverse_complement(seq) → DNA|RNA",
       "example": "dna\"ATCG\" |> reverse_complement()  # → DNA(CGAT)",
-      "returnType": "DNA",
+      "returnType": "DNA|RNA",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "reverse_complement reverse_complement(seq) → dna/rna bio reverse complement of a dna or rna sequence: the opposite strand, read in the same direction."
+      "keywords": "reverse_complement reverse_complement(seq) → dna|rna bio reverse complement of a dna or rna sequence: the opposite strand, read in the same direction."
     },
     {
       "id": "builtin:rexp",
@@ -13738,13 +13738,13 @@
       "title": "sam_header",
       "category": "bio",
       "collection": "Runtime builtins",
-      "summary": "Returns the @ header lines of a SAM file as a Table {tag, fields}, where fields is a record of the line's TAG:value pairs (e.g. SN, LN for @SQ).",
-      "body": "# sam_header\n\nReturns the @ header lines of a SAM file as a Table {tag, fields}, where fields is a record of the line's TAG:value pairs (e.g. SN, LN for @SQ).\n\n## Signature\n\n```biolang\nsam_header(path) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 1, maximum 1",
-      "signature": "sam_header(path) → Table",
+      "summary": "Returns the @ header lines of a SAM file as a list of records {tag, fields}, where fields is a record of the line's TAG:value pairs (e.g. SN, LN for @SQ).",
+      "body": "# sam_header\n\nReturns the @ header lines of a SAM file as a list of records {tag, fields}, where fields is a record of the line's TAG:value pairs (e.g. SN, LN for @SQ).\n\n## Signature\n\n```biolang\nsam_header(path) → List[Record{tag, fields}]\n```\n\n**Returns:** `List[Record{tag, fields}]`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "signature": "sam_header(path) → List[Record{tag, fields}]",
       "example": null,
-      "returnType": "Table",
+      "returnType": "List[Record{tag, fields}]",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "sam_header sam_header(path) → table bio returns the @ header lines of a sam file as a table {tag, fields}, where fields is a record of the line's tag:value pairs (e.g. sn, ln for @sq)."
+      "keywords": "sam_header sam_header(path) → list[record{tag, fields}] bio returns the @ header lines of a sam file as a list of records {tag, fields}, where fields is a record of the line's tag:value pairs (e.g. sn, ln for @sq)."
     },
     {
       "id": "builtin:sample",
@@ -14662,13 +14662,13 @@
       "title": "sort_by",
       "category": "hof",
       "collection": "Runtime builtins",
-      "summary": "A sorted copy of a list, ordered by a key function |x| key, or by a comparison |a, b| that returns a negative number, zero or a positive number.",
-      "body": "# sort_by\n\nA sorted copy of a list, ordered by a key function |x| key, or by a comparison |a, b| that returns a negative number, zero or a positive number.\n\n## Signature\n\n```biolang\nsort_by(list, fn) → List\n```\n\n**Returns:** `List`\n\n**Arity:** exact, minimum 2, maximum 2",
-      "signature": "sort_by(list, fn) → List",
+      "summary": "A sorted copy of a list, or of a table's rows, ordered by a key function |x| key, or by a comparison |a, b| that returns a negative number, zero or a positive number.",
+      "body": "# sort_by\n\nA sorted copy of a list, or of a table's rows, ordered by a key function |x| key, or by a comparison |a, b| that returns a negative number, zero or a positive number.\n\n## Signature\n\n```biolang\nsort_by(list, fn) → List|Table\n```\n\n**Returns:** `List|Table`\n\n**Arity:** exact, minimum 2, maximum 2",
+      "signature": "sort_by(list, fn) → List|Table",
       "example": null,
-      "returnType": "List",
+      "returnType": "List|Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "sort_by sort_by(list, fn) → list hof a sorted copy of a list, ordered by a key function |x| key, or by a comparison |a, b| that returns a negative number, zero or a positive number."
+      "keywords": "sort_by sort_by(list, fn) → list|table hof a sorted copy of a list, or of a table's rows, ordered by a key function |x| key, or by a comparison |a, b| that returns a negative number, zero or a positive number."
     },
     {
       "id": "builtin:sorting_reversals",
@@ -15909,10 +15909,10 @@
       "category": "stats",
       "collection": "Runtime builtins",
       "summary": "For a numeric list returns count, min, median, mean, max and sample SD; for a table returns one row per column with column, type, non-nil count, min, max and mean.",
-      "body": "# summary\n\nFor a numeric list returns count, min, median, mean, max and sample SD; for a table returns one row per column with column, type, non-nil count, min, max and mean.\n\n## Signature\n\n```biolang\nsummary(list_or_table) → Record{count, min, median, mean, max, sd}|Table\n```\n\n## Example\n\n```biolang\n[1,2,3,4,5] |> summary()  # → {min, q1, median, mean, q3, max}\n```\n\n**Returns:** `Record`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "body": "# summary\n\nFor a numeric list returns count, min, median, mean, max and sample SD; for a table returns one row per column with column, type, non-nil count, min, max and mean.\n\n## Signature\n\n```biolang\nsummary(list_or_table) → Record{count, min, median, mean, max, sd}|Table\n```\n\n## Example\n\n```biolang\n[1,2,3,4,5] |> summary()  # → {min, q1, median, mean, q3, max}\n```\n\n**Returns:** `Record|Table`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "summary(list_or_table) → Record{count, min, median, mean, max, sd}|Table",
       "example": "[1,2,3,4,5] |> summary()  # → {min, q1, median, mean, q3, max}",
-      "returnType": "Record",
+      "returnType": "Record|Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
       "keywords": "summary summary(list_or_table) → record{count, min, median, mean, max, sd}|table stats for a numeric list returns count, min, median, mean, max and sample sd; for a table returns one row per column with column, type, non-nil count, min, max and mean."
     },
@@ -16622,13 +16622,13 @@
       "title": "tpm",
       "category": "bio",
       "collection": "Runtime builtins",
-      "summary": "Transcripts per million from read counts and gene lengths in bases.",
-      "body": "# tpm\n\nTranscripts per million from read counts and gene lengths in bases.\n\n## Signature\n\n```biolang\ntpm(counts, lengths) → List\n```\n\n**Returns:** `List`\n\n**Arity:** exact, minimum 2, maximum 2",
-      "signature": "tpm(counts, lengths) → List",
+      "summary": "Transcripts per million from read counts and gene lengths in bases: lists of counts and lengths give a list, a counts table and a lengths table give a table with a tpm column.",
+      "body": "# tpm\n\nTranscripts per million from read counts and gene lengths in bases: lists of counts and lengths give a list, a counts table and a lengths table give a table with a tpm column.\n\n## Signature\n\n```biolang\ntpm(counts, lengths) → List|Table\n```\n\n**Returns:** `List|Table`\n\n**Arity:** exact, minimum 2, maximum 2",
+      "signature": "tpm(counts, lengths) → List|Table",
       "example": null,
-      "returnType": "List",
+      "returnType": "List|Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "tpm tpm(counts, lengths) → list bio transcripts per million from read counts and gene lengths in bases."
+      "keywords": "tpm tpm(counts, lengths) → list|table bio transcripts per million from read counts and gene lengths in bases: lists of counts and lengths give a list, a counts table and a lengths table give a table with a tpm column."
     },
     {
       "id": "builtin:tpm_matrix",
@@ -16777,12 +16777,12 @@
       "category": "bio",
       "collection": "Runtime builtins",
       "summary": "With a quality string or Quality and a Phred threshold, returns it cut where a 5-base window mean falls below it from the 3' end; with fastq_path, output_path, threshold, trims trailing low bases and returns {total_reads, passed_reads, bases_trimmed, output}.",
-      "body": "# trim_quality\n\nWith a quality string or Quality and a Phred threshold, returns it cut where a 5-base window mean falls below it from the 3' end; with fastq_path, output_path, threshold, trims trailing low bases and returns {total_reads, passed_reads, bases_trimmed, output}.\n\n## Signature\n\n```biolang\ntrim_quality(input, output_or_threshold, threshold?) → Str|Record\n```\n\n**Returns:** `Str|Record`\n\n**Arity:** range, minimum 2, maximum 3",
-      "signature": "trim_quality(input, output_or_threshold, threshold?) → Str|Record",
+      "body": "# trim_quality\n\nWith a quality string or Quality and a Phred threshold, returns it cut where a 5-base window mean falls below it from the 3' end; with fastq_path, output_path, threshold, trims trailing low bases and returns {total_reads, passed_reads, bases_trimmed, output}.\n\n## Signature\n\n```biolang\ntrim_quality(input, output_or_threshold, threshold?) → Str|Quality|Record\n```\n\n**Returns:** `Str|Quality|Record`\n\n**Arity:** range, minimum 2, maximum 3",
+      "signature": "trim_quality(input, output_or_threshold, threshold?) → Str|Quality|Record",
       "example": null,
-      "returnType": "Str|Record",
+      "returnType": "Str|Quality|Record",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "trim_quality trim_quality(input, output_or_threshold, threshold?) → str|record bio with a quality string or quality and a phred threshold, returns it cut where a 5-base window mean falls below it from the 3' end; with fastq_path, output_path, threshold, trims trailing low bases and returns {total_reads, passed_reads, bases_trimmed, output}."
+      "keywords": "trim_quality trim_quality(input, output_or_threshold, threshold?) → str|quality|record bio with a quality string or quality and a phred threshold, returns it cut where a 5-base window mean falls below it from the 3' end; with fastq_path, output_path, threshold, trims trailing low bases and returns {total_reads, passed_reads, bases_trimmed, output}."
     },
     {
       "id": "builtin:trim_reads",
@@ -17155,10 +17155,10 @@
       "category": "api",
       "collection": "Runtime builtins",
       "summary": "Searches UniProtKB with a query (e.g. gene:TP53 AND organism_id:9606) and returns up to `limit` (default 10) records {accession, name, organism, sequence_length, gene_names, function}.",
-      "body": "# uniprot_search\n\nSearches UniProtKB with a query (e.g. gene:TP53 AND organism_id:9606) and returns up to `limit` (default 10) records {accession, name, organism, sequence_length, gene_names, function}.\n\n## Signature\n\n```biolang\nuniprot_search(query, limit?) → List[Record]\n```\n\n## Example\n\n```biolang\nuniprot_search(\"kinase AND organism_id:9606\")  # → results\n```\n\n**Returns:** `Record`\n\n**Arity:** range, minimum 1, maximum 2",
+      "body": "# uniprot_search\n\nSearches UniProtKB with a query (e.g. gene:TP53 AND organism_id:9606) and returns up to `limit` (default 10) records {accession, name, organism, sequence_length, gene_names, function}.\n\n## Signature\n\n```biolang\nuniprot_search(query, limit?) → List[Record]\n```\n\n## Example\n\n```biolang\nuniprot_search(\"kinase AND organism_id:9606\")  # → results\n```\n\n**Returns:** `List[Record]`\n\n**Arity:** range, minimum 1, maximum 2",
       "signature": "uniprot_search(query, limit?) → List[Record]",
       "example": "uniprot_search(\"kinase AND organism_id:9606\")  # → results",
-      "returnType": "Record",
+      "returnType": "List[Record]",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
       "keywords": "uniprot_search uniprot_search(query, limit?) → list[record] api searches uniprotkb with a query (e.g. gene:tp53 and organism_id:9606) and returns up to `limit` (default 10) records {accession, name, organism, sequence_length, gene_names, function}."
     },
@@ -17449,12 +17449,12 @@
       "category": "bio",
       "collection": "Runtime builtins",
       "summary": "Streams a VCF file as Variant values (chrom, pos 1-based, ref, alt, qual, filter, info, genotype); a region (bgzipped, indexed) limits it and \"table\" or {table: true} returns them as a list.",
-      "body": "# vcf\n\nStreams a VCF file as Variant values (chrom, pos 1-based, ref, alt, qual, filter, info, genotype); a region (bgzipped, indexed) limits it and \"table\" or {table: true} returns them as a list.\n\n## Signature\n\n```biolang\nvcf(path, region_or_options?) → Stream\n```\n\n## Example\n\n```biolang\nvcf(\"calls.vcf\") |> filter(|v| v.filter == \"PASS\") |> collect()  # → list of Variants\n```\n\n**Returns:** `Stream`\n\n**Arity:** range, minimum 1, maximum 2",
-      "signature": "vcf(path, region_or_options?) → Stream",
+      "body": "# vcf\n\nStreams a VCF file as Variant values (chrom, pos 1-based, ref, alt, qual, filter, info, genotype); a region (bgzipped, indexed) limits it and \"table\" or {table: true} returns them as a list.\n\n## Signature\n\n```biolang\nvcf(path, region_or_options?) → Stream|List\n```\n\n## Example\n\n```biolang\nvcf(\"calls.vcf\") |> filter(|v| v.filter == \"PASS\") |> collect()  # → list of Variants\n```\n\n**Returns:** `Stream|List`\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "vcf(path, region_or_options?) → Stream|List",
       "example": "vcf(\"calls.vcf\") |> filter(|v| v.filter == \"PASS\") |> collect()  # → list of Variants",
-      "returnType": "Stream",
+      "returnType": "Stream|List",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "vcf vcf(path, region_or_options?) → stream bio streams a vcf file as variant values (chrom, pos 1-based, ref, alt, qual, filter, info, genotype); a region (bgzipped, indexed) limits it and \"table\" or {table: true} returns them as a list."
+      "keywords": "vcf vcf(path, region_or_options?) → stream|list bio streams a vcf file as variant values (chrom, pos 1-based, ref, alt, qual, filter, info, genotype); a region (bgzipped, indexed) limits it and \"table\" or {table: true} returns them as a list."
     },
     {
       "id": "builtin:vcf_filter",
