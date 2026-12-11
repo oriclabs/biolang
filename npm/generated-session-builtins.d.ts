@@ -1853,7 +1853,7 @@ export interface BioLangSessionBuiltinMethods {
    * BioLang: `frip_score(reads_in_peaks, total_reads, old_peaks?) → Float`
    * @category bio
    */
-  "fripScore"(reads_in_peaks: unknown, total_reads: unknown, old_peaks?: unknown): number;
+  "fripScore"(reads_in_peaks: unknown, total_reads: unknown): number;
   /**
    * Build a table from a list of records; the fields become columns.
    * BioLang: `from_records(records) → Table`

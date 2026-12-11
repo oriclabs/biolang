@@ -7,10 +7,14 @@
 //! added an option and forgot the list, and the user would then be warned
 //! about an option that works. So the list is read from the source instead:
 //! for each builtin, the string literals in its dispatch arm and in every
-//! function reachable from it by a plain call. That over-approximates (it
-//! takes in column defaults and format names too), which only means a few
-//! wrong keys go unreported; it does not under-approximate as long as a key
-//! is read through a literal somewhere on the call path.
+//! function reachable from it by a plain call, a call through a type
+//! (`Chart::new(`, `Self::axis(`) or a method call that a method in the same
+//! file answers (`chart.svg()`), plus the arm naming the builtin in any match
+//! the dispatcher reaches before its own arms (a shared list of each plot's
+//! options). That over-approximates (it takes in column defaults and format
+//! names too), which only means a few wrong keys go unreported; it does not
+//! under-approximate as long as a key is read through a literal somewhere on
+//! the call path.
 //!
 //! A builtin whose code walks the options record itself (`opts.iter()`,
 //! `for (key, value) in opts`) accepts keys this cannot see, and is left
@@ -211,6 +215,58 @@ fn calls(text: &str, re: &Regex) -> Vec<String> {
         .collect()
 }
 
+/// The `impl` blocks of a file: the span of each body and the type it is
+/// for (`impl<'a> Chart<'a>` and `impl fmt::Display for Chart` are both
+/// `Chart`).
+fn impl_blocks(s: &str) -> Vec<(usize, usize, String)> {
+    let re = Regex::new(r"(?m)^[ \t]*(?:pub(?:\([^)]*\))?\s+)?(?:unsafe\s+)?impl\b").unwrap();
+    let b = s.as_bytes();
+    let mut out = Vec::new();
+    for m in re.find_iter(s) {
+        let rest = &s[m.end()..];
+        let (Some(open), semi) = (rest.find('{'), rest.find(';')) else {
+            continue;
+        };
+        if semi.is_some_and(|semi| semi < open) {
+            continue;
+        }
+        // The header without generics, then the part after `for`.
+        let mut header = String::new();
+        let mut depth = 0;
+        for c in rest[..open].chars() {
+            match c {
+                '<' => depth += 1,
+                '>' if depth > 0 => depth -= 1,
+                _ if depth == 0 => header.push(c),
+                _ => {}
+            }
+        }
+        let header = header.split(" where ").next().unwrap_or("");
+        let target = header.rsplit(" for ").next().unwrap_or("");
+        let Some(ty) = target
+            .trim()
+            .trim_start_matches('&')
+            .rsplit("::")
+            .next()
+            .map(str::trim)
+            .filter(|t| !t.is_empty() && t.chars().all(|c| c.is_alphanumeric() || c == '_'))
+        else {
+            continue;
+        };
+        let open = m.end() + open;
+        out.push((open, matching_brace(b, open), ty.to_string()));
+    }
+    out
+}
+
+/// One function body: where it is (file and `impl` type) decides what its
+/// `Type::name(`, `Self::name(` and `.name(` calls reach.
+struct Body {
+    file: usize,
+    owner: Option<String>,
+    text: String,
+}
+
 fn option_keys(files: &[String]) -> BTreeMap<String, BTreeSet<String>> {
     let fn_re = Regex::new(r"\bfn\s+(\w+)\s*(<[^{;]*?>)?\s*\(").unwrap();
     let arm_re =
@@ -218,6 +274,8 @@ fn option_keys(files: &[String]) -> BTreeMap<String, BTreeSet<String>> {
             .unwrap();
     let name_re = Regex::new(r#""([a-z_0-9]+)""#).unwrap();
     let call_re = Regex::new(r"([a-zA-Z_]\w*)\s*(?:\(|::<)").unwrap();
+    let path_re = Regex::new(r"\b([A-Z]\w*|Self)\s*::\s*([a-z_]\w*)\s*(?:\(|::<)").unwrap();
+    let method_re = Regex::new(r"\.\s*([a-z_]\w*)\s*(?:\(|::<)").unwrap();
     let lit_re = Regex::new(r#""([a-z_][a-z0-9_]*)""#).unwrap();
     let opt_re = Regex::new(
         r#"get_opt_|parse_options\(|\b(opts|options|opt|o|cfg|config|option_map)\b\s*\.\s*get\("|Value::Record\((opts|options|opt|o)\)|axis_label\(|opt_(int|float|str|bool|usize|f64)\(|require_record\(&args\[[1-9]\]"#,
@@ -228,10 +286,13 @@ fn option_keys(files: &[String]) -> BTreeMap<String, BTreeSet<String>> {
     )
     .unwrap();
 
-    // Every function body, by name. Two functions of one name share an entry.
-    let mut bodies: HashMap<String, Vec<String>> = HashMap::new();
-    for s in files {
+    // Every function body, by name, and each method also by `Type::name`.
+    // Two functions of one name share an entry.
+    let mut bodies: HashMap<String, Vec<Body>> = HashMap::new();
+    let mut methods: HashMap<String, Vec<Body>> = HashMap::new();
+    for (file, s) in files.iter().enumerate() {
         let b = s.as_bytes();
+        let impls = impl_blocks(s);
         for m in fn_re.captures_iter(s) {
             let mut k = m.get(0).unwrap().end();
             let mut depth = 1;
@@ -251,45 +312,142 @@ fn option_keys(files: &[String]) -> BTreeMap<String, BTreeSet<String>> {
             }
             let open = k + open;
             let close = matching_brace(b, open);
-            bodies
-                .entry(m[1].to_string())
-                .or_default()
-                .push(s[open..=close].to_string());
+            let at = m.get(0).unwrap().start();
+            let owner = impls
+                .iter()
+                .filter(|(o, c, _)| *o < at && at < *c)
+                .min_by_key(|(o, c, _)| c - o)
+                .map(|(_, _, ty)| ty.clone());
+            let body = || Body {
+                file,
+                owner: owner.clone(),
+                text: s[open..=close].to_string(),
+            };
+            if let Some(ty) = &owner {
+                methods
+                    .entry(format!("{ty}::{}", &m[1]))
+                    .or_default()
+                    .push(body());
+            }
+            bodies.entry(m[1].to_string()).or_default().push(body());
         }
     }
-
-    // The arms of the dispatch functions, by builtin name.
-    let mut arms: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for (name, list) in &bodies {
-        if !(name.starts_with("call_") || name.starts_with("dispatch")) {
-            continue;
-        }
+    // The methods defined in each file, by name: what `.name(` can reach.
+    let mut in_file: HashMap<(usize, String), Vec<String>> = HashMap::new();
+    for (qualified, list) in &methods {
+        let name = qualified.rsplit("::").next().unwrap().to_string();
         for body in list {
-            let found: Vec<_> = arm_re.captures_iter(body).collect();
-            for (idx, arm) in found.iter().enumerate() {
-                let indent = arm[1].len();
-                let start = arm.get(0).unwrap().end();
-                let end = found[idx + 1..]
-                    .iter()
-                    .find(|next| next[1].len() <= indent)
-                    .map_or(body.len(), |next| next.get(0).unwrap().start());
-                for builtin in name_re.captures_iter(&arm[2]) {
-                    arms.entry(builtin[1].to_string())
-                        .or_default()
-                        .push(body[start..end].to_string());
-                }
+            let entry = in_file.entry((body.file, name.clone())).or_default();
+            if !entry.contains(qualified) {
+                entry.push(qualified.clone());
             }
         }
     }
 
     // A name defined many times (`new`, `fmt`) or a dispatcher would join
-    // everything to everything; calls through them are not followed.
+    // everything to everything; plain calls to them are not followed. A
+    // call through a type (`Chart::new(`, `Self::axis(`) names one method,
+    // and so does a method call (`chart.svg()`) that a method of the same
+    // file answers; those are followed.
     let hub = |name: &str| {
         bodies.get(name).map_or(true, |b| b.len() > 2)
             || name.starts_with("call_")
             || name.starts_with("eval")
             || name.starts_with("exec")
     };
+    let reach = |text: &str, file: usize, owner: Option<&str>| -> Vec<String> {
+        let mut out: Vec<String> = calls(text, &call_re)
+            .into_iter()
+            .filter(|c| !hub(c))
+            .collect();
+        for c in path_re.captures_iter(text) {
+            let ty = if &c[1] == "Self" {
+                match owner {
+                    Some(ty) => ty,
+                    None => continue,
+                }
+            } else {
+                &c[1]
+            };
+            let qualified = format!("{ty}::{}", &c[2]);
+            if methods.contains_key(&qualified) {
+                out.push(qualified);
+            }
+        }
+        for c in method_re.captures_iter(text) {
+            if let Some(found) = in_file.get(&(file, c[1].to_string())) {
+                out.extend(found.iter().cloned());
+            }
+        }
+        out
+    };
+
+    // The arms of the dispatch functions, by builtin name, and what each
+    // dispatcher calls before its arms (a shared check of the options).
+    let mut arms: BTreeMap<String, Vec<(String, usize, Option<String>)>> = BTreeMap::new();
+    let mut preambles: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for (name, list) in &bodies {
+        if !(name.starts_with("call_") || name.starts_with("dispatch")) {
+            continue;
+        }
+        for body in list {
+            let text = &body.text;
+            let found: Vec<_> = arm_re.captures_iter(text).collect();
+            let preamble = found.first().map_or(text.as_str(), |first| {
+                &text[..first.get(0).unwrap().start()]
+            });
+            let before = reach(preamble, body.file, body.owner.as_deref());
+            for (idx, arm) in found.iter().enumerate() {
+                let indent = arm[1].len();
+                let start = arm.get(0).unwrap().end();
+                let end = found[idx + 1..]
+                    .iter()
+                    .find(|next| next[1].len() <= indent)
+                    .map_or(text.len(), |next| next.get(0).unwrap().start());
+                for builtin in name_re.captures_iter(&arm[2]) {
+                    arms.entry(builtin[1].to_string()).or_default().push((
+                        text[start..end].to_string(),
+                        body.file,
+                        body.owner.clone(),
+                    ));
+                    preambles
+                        .entry(builtin[1].to_string())
+                        .or_default()
+                        .extend(before.iter().cloned());
+                }
+            }
+        }
+    }
+
+    // A function the dispatcher calls first may keep each builtin's keys in
+    // a match of its own (`"bar_chart" => &["format", "width", ...]`): the
+    // literals of the arm naming the builtin count for it.
+    let mut side_arms: HashMap<(String, String), Vec<String>> = HashMap::new();
+    for (name, list) in bodies.iter().chain(methods.iter()) {
+        for body in list {
+            let text = &body.text;
+            let found: Vec<_> = arm_re.captures_iter(text).collect();
+            for (idx, arm) in found.iter().enumerate() {
+                let indent = arm[1].len();
+                let start = arm.get(0).unwrap().end();
+                let end = found[idx + 1..]
+                    .iter()
+                    .find(|next| next[1].len() <= indent)
+                    .map_or(text.len(), |next| next.get(0).unwrap().start());
+                for builtin in name_re.captures_iter(&arm[2]) {
+                    side_arms
+                        .entry((name.clone(), builtin[1].to_string()))
+                        .or_default()
+                        .extend(
+                            lit_re
+                                .captures_iter(&text[start..end])
+                                .map(|c| c[1].to_string()),
+                        );
+                }
+            }
+        }
+    }
+
     struct Facts {
         calls: Vec<String>,
         literals: HashSet<String>,
@@ -298,14 +456,19 @@ fn option_keys(files: &[String]) -> BTreeMap<String, BTreeSet<String>> {
     }
     let facts: HashMap<&str, Facts> = bodies
         .iter()
+        .chain(methods.iter())
         .map(|(name, list)| {
-            let text = list.join("\n");
-            let mut called: Vec<String> = calls(&text, &call_re)
-                .into_iter()
-                .filter(|c| !hub(c))
+            let mut called: Vec<String> = list
+                .iter()
+                .flat_map(|b| reach(&b.text, b.file, b.owner.as_deref()))
                 .collect();
             called.sort();
             called.dedup();
+            let text = list
+                .iter()
+                .map(|b| b.text.as_str())
+                .collect::<Vec<_>>()
+                .join("\n");
             (
                 name.as_str(),
                 Facts {
@@ -323,11 +486,15 @@ fn option_keys(files: &[String]) -> BTreeMap<String, BTreeSet<String>> {
 
     let mut table = BTreeMap::new();
     for (builtin, texts) in &arms {
-        let joined = texts.join("\n");
+        let joined = texts
+            .iter()
+            .map(|(t, _, _)| t.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
         let mut seen: HashSet<String> = HashSet::new();
-        let mut stack: Vec<String> = calls(&joined, &call_re)
-            .into_iter()
-            .filter(|c| !hub(c))
+        let mut stack: Vec<String> = texts
+            .iter()
+            .flat_map(|(t, file, owner)| reach(t, *file, owner.as_deref()))
             .collect();
         while let Some(c) = stack.pop() {
             if !seen.insert(c.clone()) {
@@ -349,6 +516,19 @@ fn option_keys(files: &[String]) -> BTreeMap<String, BTreeSet<String>> {
             .collect();
         for f in reached() {
             keys.extend(f.literals.iter().cloned());
+        }
+        let mut before: HashSet<String> = HashSet::new();
+        let mut stack: Vec<String> = preambles.get(builtin).cloned().unwrap_or_default();
+        while let Some(c) = stack.pop() {
+            if !before.insert(c.clone()) {
+                continue;
+            }
+            if let Some(f) = facts.get(c.as_str()) {
+                stack.extend(f.calls.iter().filter(|n| !before.contains(*n)).cloned());
+            }
+            if let Some(literals) = side_arms.get(&(c, builtin.clone())) {
+                keys.extend(literals.iter().cloned());
+            }
         }
         table.insert(builtin.clone(), keys);
     }

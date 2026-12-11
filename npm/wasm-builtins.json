@@ -1224,7 +1224,7 @@
     },
     {
       "name": "frip_score",
-      "arity": "Range(2, 3)"
+      "arity": "Exact(2)"
     },
     {
       "name": "from_records",
