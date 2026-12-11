@@ -202,6 +202,37 @@ func TestConformance(t *testing.T) {
 				shown, _ := encodeWire(value)
 				t.Errorf("%s, step %d: %v wrong (value=%s, output=%q, error=%v)", c.Name, index, wrong, shown, printed.String(), callErr)
 			}
+			// A builtin's call step again, through its generated method
+			// (methods_gen_test.go).
+			if name, isCall := step["call"].(string); isCall {
+				args, _ := wire("args").([]any)
+				method, has := methodCases[name]
+				if has && len(args) >= method.minimum && (method.maximum < 0 || len(args) <= method.maximum) {
+					steps++
+					got, err := method.call(s, args)
+					var methodErr *Error
+					errors.As(err, &methodErr)
+					var viaMethod []string
+					if (err == nil) != expect["ok"].(bool) {
+						viaMethod = append(viaMethod, "ok")
+					}
+					if want, has := expect["value"]; has {
+						encoded, err := encodeWire(got)
+						if err != nil || !same(decoded([]byte(encoded)), want) {
+							viaMethod = append(viaMethod, "value")
+						}
+					}
+					if want, has := expect["error_kind"]; has && (methodErr == nil || methodErr.Kind != want.(string)) {
+						viaMethod = append(viaMethod, "error_kind")
+					}
+					if want, has := expect["error_contains"]; has && (methodErr == nil || !strings.Contains(methodErr.Message, want.(string))) {
+						viaMethod = append(viaMethod, "error_contains")
+					}
+					if len(viaMethod) > 0 {
+						t.Errorf("%s, step %d, through the method: %v wrong (value=%#v, error=%v)", c.Name, index, viaMethod, got, err)
+					}
+				}
+			}
 		}
 		s.Close()
 	}
@@ -300,6 +331,56 @@ func TestOutput(t *testing.T) {
 
 // An error from Eval has a message that already names its kind; Error()
 // must not name it twice.
+// The generated methods (builtins_gen.go) give what Call gives.
+func TestBuiltinMethods(t *testing.T) {
+	s, printed := openSession(t)
+	counts := Table{Columns: []string{"gene", "count"}, Rows: [][]any{{"TP53", 120}, {"MYC", 45}}}
+	ambiguous := map[string]any{"ambiguous": "count"}
+	call := func(name string, args ...any) any {
+		v, err := s.Call(name, args...)
+		if err != nil {
+			t.Fatalf("Call(%q): %v", name, err)
+		}
+		return v
+	}
+	check := func(what string, got any, err error, want any) {
+		t.Helper()
+		if err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: %#v, %v; Call gives %#v", what, got, err, want)
+		}
+	}
+	got, err := s.GcContent(DNA("ATGCGC"))
+	check("GcContent", got, err, call("gc_content", DNA("ATGCGC")))
+	got, err = s.GcContent(DNA("GCNN"))
+	check("GcContent, no options", got, err, 1.0)
+	got, err = s.GcContent(DNA("GCNN"), ambiguous)
+	check("GcContent, options", got, err, 0.5)
+	got, err = s.Mean([]int{1, 2, 3, 4})
+	check("Mean", got, err, call("mean", []int{1, 2, 3, 4}))
+	got, err = s.Nrow(counts)
+	check("Nrow", got, err, int64(2))
+	got, err = s.Select(counts, "gene")
+	check("Select, variadic", got, err, call("select", counts, "gene"))
+	got, err = s.Max(3, 7, 5)
+	check("Max, variadic", got, err, call("max", 3, 7, 5))
+	got, err = s.Head([]int{1, 2, 3, 4, 5, 6})
+	check("Head, optional left out", got, err, call("head", []int{1, 2, 3, 4, 5, 6}))
+	got, err = s.Head([]int{1, 2, 3}, 2)
+	check("Head, optional given", got, err, []any{int64(1), int64(2)})
+	got, err = s.SetBuiltin([]string{"a", "b", "a"})
+	check("SetBuiltin, renamed", got, err, call("set", []string{"a", "b", "a"}))
+
+	printed.Reset()
+	if _, err := s.Println("hello", 1); err != nil || printed.String() != "hello 1\n" {
+		t.Errorf("Println printed %q, %v", printed.String(), err)
+	}
+	_, err = s.Mean("not a list")
+	_, callErr := s.Call("mean", "not a list")
+	if kindOf(err) == "" || kindOf(err) != kindOf(callErr) || err.Error() != callErr.Error() {
+		t.Errorf("Mean of a string: %v; Call gives %v", err, callErr)
+	}
+}
+
 func TestErrorTextNamesTheKindOnce(t *testing.T) {
 	s, _ := openSession(t)
 	for _, run := range []func() error{
