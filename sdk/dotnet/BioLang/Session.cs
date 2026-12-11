@@ -366,31 +366,53 @@ public static class Wire
         }
     }
 
+    // Each is formatted straight into UTF-8, the shortest text that reads
+    // back as the same number, as Utf8JsonWriter would write it.
     private static void WriteFloat(Utf8JsonWriter writer, double number)
     {
-        if (double.IsFinite(number))
+        if (!double.IsFinite(number))
         {
-            WriteFraction(writer, number.ToString("R", CultureInfo.InvariantCulture));
+            writer.WriteStartObject();
+            writer.WriteString("$float", double.IsNaN(number) ? "NaN" : number > 0 ? "Infinity" : "-Infinity");
+            writer.WriteEndObject();
             return;
         }
-        writer.WriteStartObject();
-        writer.WriteString("$float", double.IsNaN(number) ? "NaN" : number > 0 ? "Infinity" : "-Infinity");
-        writer.WriteEndObject();
+        Span<byte> text = stackalloc byte[64];
+        number.TryFormat(text, out var length, "R", CultureInfo.InvariantCulture);
+        WriteFraction(writer, text, length);
     }
 
     // A float's own shortest form: 0.1f is 0.1, not 0.100000001490116.
     private static void WriteSingle(Utf8JsonWriter writer, float number)
     {
-        if (float.IsFinite(number)) WriteFraction(writer, number.ToString("R", CultureInfo.InvariantCulture));
-        else WriteFloat(writer, number);
+        if (!float.IsFinite(number))
+        {
+            WriteFloat(writer, number);
+            return;
+        }
+        Span<byte> text = stackalloc byte[64];
+        number.TryFormat(text, out var length, "R", CultureInfo.InvariantCulture);
+        WriteFraction(writer, text, length);
     }
 
-    private static void WriteDecimal(Utf8JsonWriter writer, decimal number) =>
-        WriteFraction(writer, number.ToString(CultureInfo.InvariantCulture));
+    private static void WriteDecimal(Utf8JsonWriter writer, decimal number)
+    {
+        Span<byte> text = stackalloc byte[64];
+        number.TryFormat(text, out var length, default, CultureInfo.InvariantCulture);
+        WriteFraction(writer, text, length);
+    }
 
-    // BioLang reads a number with a fraction or an exponent as a Float.
-    private static void WriteFraction(Utf8JsonWriter writer, string text) =>
-        writer.WriteRawValue(text.AsSpan().IndexOfAny('.', 'E', 'e') >= 0 ? text : text + ".0");
+    // BioLang reads a number with a fraction or an exponent as a Float. The
+    // text came from the formatter, so the writer need not check it again.
+    private static void WriteFraction(Utf8JsonWriter writer, Span<byte> text, int length)
+    {
+        if (text[..length].IndexOfAny((byte)'.', (byte)'E', (byte)'e') < 0)
+        {
+            text[length++] = (byte)'.';
+            text[length++] = (byte)'0';
+        }
+        writer.WriteRawValue(text[..length], skipInputValidation: true);
+    }
 
     private static void WriteUInt64(Utf8JsonWriter writer, ulong number)
     {
