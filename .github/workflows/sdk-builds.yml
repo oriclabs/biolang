@@ -3,8 +3,8 @@ name: SDK builds
 # Builds the files each SDK is installed from, and installs each one the way
 # a user would to check it. Run by hand (Actions > SDK builds > Run
 # workflow) the files are workflow artifacts only. On a v* tag they are
-# also attached to that tag's GitHub release, the Go module gets its
-# sdk/go/v* tag, the R source package replaces oriclabs/biolang-r (which
+# also attached to that tag's GitHub release (release.yml gives the Go
+# module its sdk/go/v* tag), the R source package replaces oriclabs/biolang-r (which
 # R-universe builds), and the Python and .NET packages go to PyPI and NuGet
 # once a maintainer approves the `pypi` and `nuget` environments.
 
@@ -455,27 +455,6 @@ jobs:
           user: ${{ vars.NUGET_USER }}
       - name: Push it
         run: dotnet nuget push nupkg/*.nupkg --api-key "${{ steps.login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json
-
-  # On a v* tag: the Go module's own tag, sdk/go/<tag>, on the same commit,
-  # which is what `go get github.com/oriclabs/biolang/sdk/go@<tag>` resolves.
-  tag-go-module:
-    name: Tag the Go module
-    needs: [attach-to-release]
-    if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Tag it
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          tag="sdk/go/$GITHUB_REF_NAME"
-          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" > /dev/null 2>&1; then
-            echo "$tag already exists"
-          else
-            gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA"
-          fi
 
   # On a v* tag: the release's R source package replaces the contents of
   # oriclabs/biolang-r, which https://oriclabs.r-universe.dev builds into

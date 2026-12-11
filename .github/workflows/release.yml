@@ -13,7 +13,12 @@ jobs:
     strategy:
       matrix:
         include:
+          # Linux builds run in manylinux_2_28 (glibc 2.28), as the SDK
+          # libraries do. Built on the runner itself, bl 1.8.0 needed the
+          # runner's glibc (2.43) and would not start on Ubuntu 24.04,
+          # Debian 12 or RHEL 9.
           - os: ubuntu-latest
+            container: quay.io/pypa/manylinux_2_28_x86_64
             target: x86_64-unknown-linux-gnu
             archive: biolang-linux-x86_64.tar.gz
             binary: bl
@@ -29,6 +34,7 @@ jobs:
           # for some time; until now nothing built it, so that URL 404'd and
           # install.sh told arm64 Linux users to build from source.
           - os: ubuntu-24.04-arm
+            container: quay.io/pypa/manylinux_2_28_aarch64
             target: aarch64-unknown-linux-gnu
             archive: biolang-linux-aarch64.tar.gz
             binary: bl
@@ -54,14 +60,23 @@ jobs:
             convert_binary: bl-convert.exe
 
     runs-on: ${{ matrix.os }}
+    container: ${{ matrix.container }}
 
     steps:
       - uses: actions/checkout@v4
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
+        shell: bash
+        run: |
+          # The manylinux containers have no Rust; the other runners do.
+          if ! command -v rustup >/dev/null; then
+            curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          fi
+          export PATH="$HOME/.cargo/bin:$PATH"
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          rustup update stable --no-self-update
+          rustup default stable
+          rustup target add ${{ matrix.target }}
 
       # bl-convert is built here because `bl convert` is a subcommand of the
       # shipped `bl`: it delegates to a sibling `bl-convert` executable, and
@@ -70,7 +85,23 @@ jobs:
       # a checkout and a Rust toolchain that a binary-install user does not
       # have. It stays a separate executable, so `bl` does not grow.
       - name: Build release binaries
+        shell: bash
         run: cargo build --release --target ${{ matrix.target }} -p bl-cli -p bl-lsp -p bl-convert
+
+      - name: Check the glibc the Linux binaries need
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          for f in bl bl-lsp bl-convert; do
+            need=$(grep -ao 'GLIBC_2\.[0-9]*' "target/${{ matrix.target }}/release/$f" | sort -uV | tail -1)
+            echo "$f needs $need"
+            if [ "$(printf '%s\n' "$need" GLIBC_2.28 | sort -V | tail -1)" != GLIBC_2.28 ]; then
+              echo "::error::$f needs $need; the release promises glibc 2.28"
+              exit 1
+            fi
+          done
+          target/${{ matrix.target }}/release/bl --version
 
       # `packages/` ships beside the binary so `import "statistics"` works on a
       # machine that has only unpacked the archive. There is no registry, so
