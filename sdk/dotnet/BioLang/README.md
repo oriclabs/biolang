@@ -98,7 +98,8 @@ The package's version is the engine's. It carries the native library for Windows
 x64, Linux x64 and arm64 (glibc 2.28 or later), macOS Intel and Apple Silicon, and
 Android 7.0 (API 24) or later on arm64, arm and x64, and iOS 13 or later (devices,
 and the simulator on Apple silicon and Intel), and needs .NET 8 or later (an iOS app,
-.NET 9 or later). `new Session()` throws if the library it loads speaks a
+.NET 9 or later; its `SupportedOSPlatformVersion` can be no lower than its iOS SDK
+allows, 15.0 with .NET 10). `new Session()` throws if the library it loads speaks a
 different interface version.
 
 ## iOS and MAUI

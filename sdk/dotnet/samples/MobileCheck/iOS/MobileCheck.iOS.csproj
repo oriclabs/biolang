@@ -10,7 +10,8 @@
     <OutputType>Exe</OutputType>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <SupportedOSPlatformVersion>13.0</SupportedOSPlatformVersion>
+    <!-- .NET 10's minimum for iOS; the engine itself runs on iOS 13 and later. -->
+    <SupportedOSPlatformVersion>15.0</SupportedOSPlatformVersion>
     <ApplicationId>dev.biolang.mobilecheck</ApplicationId>
     <ApplicationTitle>BioLang check</ApplicationTitle>
     <ApplicationVersion>1</ApplicationVersion>

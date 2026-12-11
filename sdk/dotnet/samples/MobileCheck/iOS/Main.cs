@@ -1,3 +1,5 @@
+using Foundation;
+
 namespace MobileCheck;
 
 public static class Application
@@ -7,7 +9,11 @@ public static class Application
     static void Main(string[] args)
     {
         var report = Check.Run();
-        var documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+        // The Documents folder as iOS names it. (Using Microsoft.iOS.dll also
+        // keeps it in a trimmed app: Native AOT's registrar step fails with
+        // "No platform assembly!" when nothing does, dotnet/macios#24447.)
+        var documents = NSFileManager.DefaultManager
+            .GetUrls(NSSearchPathDirectory.DocumentDirectory, NSSearchPathDomain.User)[0].Path!;
         Directory.CreateDirectory(documents);
         File.WriteAllText(Path.Combine(documents, "biolang-check.txt"), report);
         Console.WriteLine(report);
