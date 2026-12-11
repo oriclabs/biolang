@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { mean } from "../generated-builtins.js";
-import { BioLangSession } from "../session.js";
+import { BioLangSession, wasmTrap } from "../session.js";
 
 function fakeWasm() {
   const calls = [];
@@ -101,4 +101,41 @@ test("session exposes shared browser language services", () => {
   assert.equal(session.completions("me")[0].label, "mean");
   assert.equal(session.signature("mean"), "mean(arg1)");
   assert.equal(session.signature("missing"), null);
+});
+
+test("a WebAssembly trap stops every session on that module, with a clear error", async () => {
+  const wasm = fakeWasm();
+  let freed = 0;
+  class WasmSession {
+    constructor(trap) { this.trap = trap; }
+    evaluate() {
+      if (this.trap) throw new WebAssembly.RuntimeError("memory access out of bounds");
+      return JSON.stringify({ ok: true, value: "1", type: "Int" });
+    }
+    free() { freed += 1; }
+  }
+  wasm.WasmSession = WasmSession;
+  const trapping = new BioLangSession(wasm, new WasmSession(true));
+  const neighbour = new BioLangSession(wasm, new WasmSession(false));
+  const elsewhere = new BioLangSession(fakeWasm());
+  assert.equal(neighbour.run("1").ok, true);
+
+  const stopped = /WebAssembly module stopped \(RuntimeError: memory access out of bounds\).*BioLang\.create\(\)/;
+  assert.throws(() => trapping.run("1"), (error) => {
+    assert.match(error.message, stopped);
+    assert.ok(error.cause instanceof WebAssembly.RuntimeError);
+    return true;
+  });
+  // The module's memory is no longer trusted: nothing more runs in it.
+  assert.throws(() => trapping.run("1"), stopped);
+  assert.throws(() => neighbour.run("1"), stopped);
+  assert.ok(wasmTrap(wasm) instanceof WebAssembly.RuntimeError);
+  // Another module is unaffected.
+  assert.equal(wasmTrap(elsewhere.raw), null);
+  assert.equal(elsewhere.run("1").ok, true);
+  // Disposing does not call into the trapped module.
+  trapping.dispose();
+  neighbour.dispose();
+  await Promise.resolve();
+  assert.equal(freed, 0);
 });

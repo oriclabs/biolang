@@ -154,6 +154,16 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   twice, instead of throwing "The node already has a parent": such a node goes in
   as a copy.
 
+- **JavaScript: a WebAssembly trap no longer poisons the process.** A trap (a
+  recursion about 200 deep gives "memory access out of bounds") left the module's
+  memory corrupt, and every later call, in any session and in each new
+  `BioLang.create()`, failed with the same bare `RuntimeError`. Now every session on
+  that module throws an error saying the module stopped and why, nothing more runs
+  in it (not even `dispose()`'s free), and in Node the next `BioLang.create()` loads
+  a fresh module. In a browser, reload the page or start a new Worker. Preventing
+  the trap (the WebAssembly build's recursion limit) is an engine change, not this
+  one.
+
 - Editor completion offered nothing after any earlier `.` in a file (a full
   stop in a comment, a decimal, an earlier `x.len()`): the language server
   took the last dot anywhere before the cursor as a member access. Only a

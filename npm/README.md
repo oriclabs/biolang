@@ -179,7 +179,16 @@ registered modules, and `reset()` are isolated even when several sessions run
 in the same Node process or browser Worker. File and network policies are also
 reactivated per call, so creating a second session cannot change the first
 session's `cwd` or reader. Call `dispose()` when a long-lived application no
-longer needs a session.
+longer needs a session. A session dropped without `dispose()` is freed by the
+garbage collector, but only once the event loop turns, so a loop that creates
+sessions without yielding to the event loop keeps them all until it does. The WebAssembly memory
+they used is reused, never returned to the system.
+
+A WebAssembly trap (a `RuntimeError` such as "memory access out of bounds",
+which a very deep recursion can cause) stops the module it happens in: every
+session on it then throws an error saying so. In Node, the next
+`BioLang.create()` loads a fresh module; in a browser, reload the page or start
+a new Worker.
 
 ## Direct values and JavaScript callbacks
 

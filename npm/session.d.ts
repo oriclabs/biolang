@@ -89,6 +89,12 @@ export type BioLangSource = string | BioExpression | BioStatement | BioProgram;
 
 export declare const WASM_API_COVERAGE: Readonly<Record<string, string>>;
 
+/**
+ * The trap (a WebAssembly.RuntimeError) that stopped this WebAssembly module,
+ * or null. After a trap no session on the module can run again.
+ */
+export declare function wasmTrap(wasm: object | null | undefined): Error | null;
+
 export interface BioLangSession extends BioLangSessionBuiltinMethods {}
 
 export class BioLangSession {
