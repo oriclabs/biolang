@@ -675,23 +675,34 @@ jobs:
           - { name: Native AOT, extra: "-p:PublishAot=true -p:_IsPublishing=true", aot: true }
     steps:
       - uses: actions/checkout@v4
+      # The SDK band MobileCheck/global.json names, which the workload set
+      # below belongs to.
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: "10.0.x"
+          dotnet-version: "10.0.4xx"
       - uses: actions/download-artifact@v4
         with:
           name: nuget
           path: nupkg
       - name: Xcode and the iOS workload
         run: |
-          # The newest release Xcode on the runner; the workload names the
-          # Xcode it was built with, and the check below is relaxed for a
-          # minor difference.
-          x=$(ls -d /Applications/Xcode_*.app | grep -v -i beta | sort -V | tail -1)
+          ls -d /Applications/Xcode*.app
+          # The newest release Xcode on the runner (26.x), and the .NET
+          # workload set whose iOS SDK matches it: workload set 10.0.400
+          # has Microsoft.NET.Sdk.iOS 26.5, for Xcode 26.5's iOS SDK. Later
+          # sets (10.0.401 on) carry iOS 27, which wants Xcode 27 (a beta
+          # on the runner) and fails the trimming step with MT4162 under
+          # Xcode 26. When the runner's release Xcode is 27, move both.
+          # ValidateXcodeVersion=false below lets 26.6 stand in for 26.5.
+          x=$(ls -d /Applications/Xcode_26*.app | grep -v -i beta | sort -V | tail -1)
           sudo xcode-select -s "$x"
           xcodebuild -version
-          # From the check app's folder, so its global.json picks the .NET 10 SDK.
-          (cd sdk/dotnet/samples/MobileCheck && dotnet --version && dotnet workload install ios)
+          xcrun --sdk iphonesimulator --show-sdk-version
+          # From the check app's folder, so its global.json picks the SDK.
+          cd sdk/dotnet/samples/MobileCheck
+          dotnet --version
+          dotnet workload install ios --version 10.0.400
+          dotnet workload --info
       - name: Build the check app
         working-directory: sdk/dotnet/samples/MobileCheck/iOS
         run: |
@@ -735,9 +746,10 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      # The SDK band MobileCheck/global.json names.
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: "10.0.x"
+          dotnet-version: "10.0.4xx"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
