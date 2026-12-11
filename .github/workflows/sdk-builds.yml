@@ -324,7 +324,7 @@ jobs:
         env:
           BIOLANG_CONFORMANCE: ${{ github.workspace }}/sdk/conformance/cases.json
         run: |
-          Rscript -e 'install.packages("jsonlite")'
+          Rscript -e 'install.packages("jsonlite", repos = "https://cloud.r-project.org")'
           mkdir -p "$RUNNER_TEMP/rlib"
           R CMD INSTALL --library="$RUNNER_TEMP/rlib" r-binary/biolang_*
           cd crates/bl-r/tests
