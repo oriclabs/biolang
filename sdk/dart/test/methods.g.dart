@@ -17,5 +17,10 @@ final methodCases =
   'is_snp': (1, 1, (s, a) => s.isSnp(a[0])),
   'len': (1, 1, (s, a) => s.len(a[0])),
   'mean': (1, 1, (s, a) => s.mean(a[0])),
+  'parse_alignment': (1, 2, (s, a) => s.parseAlignment(a[0], _at(a, 1))),
+  'parse_blast': (1, 2, (s, a) => s.parseBlast(a[0], _at(a, 1))),
+  'parse_genbank': (1, 1, (s, a) => s.parseGenbank(a[0])),
+  'protein_properties': (1, 2, (s, a) => s.proteinProperties(a[0], _at(a, 1))),
   'reverse_complement': (1, 1, (s, a) => s.reverseComplement(a[0])),
+  'tm': (1, 2, (s, a) => s.tm(a[0], _at(a, 1))),
 };

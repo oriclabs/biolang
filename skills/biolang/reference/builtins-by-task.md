@@ -18,6 +18,8 @@ Every block below runs with `bl`; the data files are in the BioLang repository u
 | `len(collection) → Int` | Bases or residues in a sequence, items in a list, rows in a table, bytes in a Str. |
 | `seq_len(seq) → Int` | Length of a DNA, RNA or protein sequence. |
 | `gc_content(seq, {ambiguous}?) → Float` | Fraction of known bases that are G or C, 0.0 to 1.0; N is left out. |
+| `tm(seq, {method, ...}?) → Float` | Melting temperature. `{method: "nn"}` is the nearest-neighbour model, with `na`, `mg`, `dntps` (mM), `conc` (nM), `table`, `salt_correction`, `complement`. |
+| `protein_properties(seq, {ph, flexibility}?) → Record` | As ProtParam: `molecular_weight`, `isoelectric_point`, `charge`, `gravy`, `instability_index`, `extinction_reduced`, `helix`, ... |
 | `reverse_complement(seq) → DNA/RNA` | The opposite strand, read 5' to 3'. |
 | `complement(seq)` † | The complement, not reversed. |
 | `transcribe(dna) → RNA` | T becomes U. |

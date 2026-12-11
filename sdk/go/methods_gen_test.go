@@ -32,9 +32,34 @@ var methodCases = map[string]methodCase{
 		1,
 		func(s *Session, a []any) (any, error) { return s.Mean(a[0]) },
 	},
+	"parse_alignment": {
+		1,
+		2,
+		func(s *Session, a []any) (any, error) { return s.ParseAlignment(a[0], a[1:]...) },
+	},
+	"parse_blast": {
+		1,
+		2,
+		func(s *Session, a []any) (any, error) { return s.ParseBlast(a[0], a[1:]...) },
+	},
+	"parse_genbank": {
+		1,
+		1,
+		func(s *Session, a []any) (any, error) { return s.ParseGenbank(a[0]) },
+	},
+	"protein_properties": {
+		1,
+		2,
+		func(s *Session, a []any) (any, error) { return s.ProteinProperties(a[0], a[1:]...) },
+	},
 	"reverse_complement": {
 		1,
 		1,
 		func(s *Session, a []any) (any, error) { return s.ReverseComplement(a[0]) },
+	},
+	"tm": {
+		1,
+		2,
+		func(s *Session, a []any) (any, error) { return s.Tm(a[0], a[1:]...) },
 	},
 }

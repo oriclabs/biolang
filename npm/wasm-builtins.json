@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "count": 1043,
+  "count": 1059,
   "builtins": [
     {
       "name": "abs",
@@ -43,7 +43,15 @@
       "arity": "Exact(1)"
     },
     {
+      "name": "alignment_text",
+      "arity": "Range(1, 2)"
+    },
+    {
       "name": "alignment_view",
+      "arity": "Range(1, 2)"
+    },
+    {
+      "name": "alignments",
       "arity": "Range(1, 2)"
     },
     {
@@ -1115,6 +1123,14 @@
       "arity": "Range(1, 2)"
     },
     {
+      "name": "feature_seq",
+      "arity": "Range(2, 3)"
+    },
+    {
+      "name": "feature_translate",
+      "arity": "Range(2, 3)"
+    },
+    {
       "name": "fetch_sra",
       "arity": "Exact(1)"
     },
@@ -1273,6 +1289,14 @@
     {
       "name": "gen_str",
       "arity": "Range(0, 1)"
+    },
+    {
+      "name": "genbank",
+      "arity": "Exact(1)"
+    },
+    {
+      "name": "genbank_text",
+      "arity": "Range(1, 2)"
     },
     {
       "name": "gene",
@@ -2447,11 +2471,31 @@
       "arity": "Exact(2)"
     },
     {
+      "name": "parse_alignment",
+      "arity": "Range(1, 2)"
+    },
+    {
+      "name": "parse_alignments",
+      "arity": "Range(1, 2)"
+    },
+    {
+      "name": "parse_blast",
+      "arity": "Range(1, 2)"
+    },
+    {
       "name": "parse_featurecounts",
       "arity": "Exact(1)"
     },
     {
+      "name": "parse_genbank",
+      "arity": "Exact(1)"
+    },
+    {
       "name": "parse_gtf",
+      "arity": "Exact(1)"
+    },
+    {
+      "name": "parse_hmmer",
       "arity": "Exact(1)"
     },
     {
@@ -2711,6 +2755,10 @@
       "arity": "Exact(1)"
     },
     {
+      "name": "protein_properties",
+      "arity": "Range(1, 2)"
+    },
+    {
       "name": "protein_ttest",
       "arity": "Range(3, 4)"
     },
@@ -2899,12 +2947,20 @@
       "arity": "Range(1, 2)"
     },
     {
+      "name": "read_alignment",
+      "arity": "Range(1, 2)"
+    },
+    {
       "name": "read_bam",
       "arity": "Exact(1)"
     },
     {
       "name": "read_bed",
       "arity": "Exact(1)"
+    },
+    {
+      "name": "read_blast",
+      "arity": "Range(1, 2)"
     },
     {
       "name": "read_csv",
@@ -2931,6 +2987,10 @@
       "arity": "Exact(1)"
     },
     {
+      "name": "read_genbank",
+      "arity": "Exact(1)"
+    },
+    {
       "name": "read_gff",
       "arity": "Exact(1)"
     },
@@ -2941,6 +3001,10 @@
     {
       "name": "read_h5ad",
       "arity": "Range(1, 2)"
+    },
+    {
+      "name": "read_hmmer",
+      "arity": "Exact(1)"
     },
     {
       "name": "read_length_hist",
@@ -3824,7 +3888,7 @@
     },
     {
       "name": "tm",
-      "arity": "Exact(1)"
+      "arity": "Range(1, 2)"
     },
     {
       "name": "to_dense",

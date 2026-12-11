@@ -125,13 +125,42 @@ func (s *Session) AlignedRead(fields any) (any, error) {
 	return s.Call("aligned_read", fields)
 }
 
-// AlignmentView calls the BioLang builtin alignment_view. Draws a multiple sequence alignment (List of sequences or id/sequence records, or a Table) as coloured cells with a consensus row, up to 100 columns from 0-based `start`; `color_by` is nucleotide, protein or conservation. Returns SVG text.
+// AlignmentText calls the BioLang builtin alignment_text. Returns an alignment (a Record with names and sequences, from read_alignment or msa, or a List of them) as the text of a file. The format is {format: ...}, or else the one it was read from, or else Clustal. PHYLIP is written in blocks with names ended by a space, unless layout or names says otherwise. Stockholm's . is written as - in the other two, which have no other gap. Annotations are written where the format has a place for them: conservation in Clustal, and the annotation tables in Stockholm. Sequences of unequal length, names given twice and names the format cannot hold are errors; nothing is cut short to fit.
+//
+//	alignment_text(alignment, {format, names, layout}?) → Str
+//
+// Example, in BioLang:
+//
+//	let aln = {names: ["human", "mouse"], sequences: ["ACGT", "AC-T"]}
+//	println(alignment_text(aln, {format: "phylip"}))
+//
+// options is optional (a record of options, {format, names, layout}): pass one value or none.
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) AlignmentText(alignment any, options ...any) (string, error) {
+	return asStr("alignment_text")(s.Call("alignment_text", append([]any{alignment}, options...)...))
+}
+
+// AlignmentView calls the BioLang builtin alignment_view. Draws a multiple sequence alignment (from read_alignment or msa, a List of sequences or id/sequence records, or a Table) as coloured cells with a consensus row, up to 100 columns from 0-based `start`; `color_by` is nucleotide, protein or conservation. Returns SVG text.
 //
 //	alignment_view(sequences, {title, color_by, start, end, width, height, format}?) → Str (SVG) | Nil
 //
 // options is optional (a record of options, {title, color_by, start, end, width, height, format}): pass one value or none.
 func (s *Session) AlignmentView(sequences any, options ...any) (any, error) {
 	return s.Call("alignment_view", append([]any{sequences}, options...)...)
+}
+
+// Alignments calls the BioLang builtin alignments. Streams the alignments of a Clustal, Stockholm or PHYLIP file, plain or gzipped, each as read_alignment gives it. A Stockholm file is read one alignment at a time, so the whole of Pfam or Rfam can be gone through.
+//
+//	alignments(path, {format, names, layout}?) → Stream[Record{names, sequences, n_seqs, length, format}]
+//
+// Example, in BioLang:
+//
+//	alignments("Rfam.seed.gz") |> filter(|a| a.n_seqs > 50) |> map(|a| a.length) |> take(5)
+//
+// options is optional (a record of options, {format, names, layout}): pass one value or none.
+func (s *Session) Alignments(path any, options ...any) (any, error) {
+	return s.Call("alignments", append([]any{path}, options...)...)
 }
 
 // All calls the BioLang builtin all. Returns true if fn returns a truthy value for every element of the list (true for an empty list), stopping at the first falsy result.
@@ -1668,7 +1697,7 @@ func (s *Session) ConnectedComponents(graph any) (any, error) {
 	return s.Call("connected_components", graph)
 }
 
-// Consensus calls the BioLang builtin consensus. The most common letter in each column of aligned sequences (DNA, RNA, protein or strings). Gaps (- and .) do not vote, a column of gaps gives -, and a tie goes to the letter that sorts first.
+// Consensus calls the BioLang builtin consensus. The most common letter in each column of aligned sequences (a List of DNA, RNA, protein or strings, or an alignment from read_alignment or msa). Gaps (- and .) do not vote, a column of gaps gives -, and a tie goes to the letter that sorts first.
 //
 //	consensus(sequences) → Str
 //
@@ -1688,7 +1717,7 @@ func (s *Session) ConsensusPeaks(peakTables any, minSamples ...any) (Table, erro
 	return asTable("consensus_peaks")(s.Call("consensus_peaks", append([]any{peakTables}, minSamples...)...))
 }
 
-// ConservationScores calls the BioLang builtin conservation_scores. Returns one conservation score per column of an alignment (msa result or list of gapped strings): 1 - Shannon entropy / log2(distinct residues), gaps ignored, 1.0 for a single residue and 0.0 for an all-gap column.
+// ConservationScores calls the BioLang builtin conservation_scores. Returns one conservation score per column of an alignment (msa or read_alignment result, or list of gapped strings): 1 - Shannon entropy / log2(distinct residues), gaps (- and .) ignored, 1.0 for a single residue and 0.0 for an all-gap column.
 //
 //	conservation_scores(alignment) → List[Float]
 //
@@ -2531,7 +2560,7 @@ func (s *Session) DistanceDecay(contacts any) (Table, error) {
 	return asTable("distance_decay")(s.Call("distance_decay", contacts))
 }
 
-// DistanceMatrix calls the BioLang builtin distance_matrix. Returns the pairwise distance Matrix of aligned sequences (msa result or list) over gap-free columns, named by sequence; model is p_distance (default), hamming or jc (Jukes-Cantor).
+// DistanceMatrix calls the BioLang builtin distance_matrix. Returns the pairwise distance Matrix of aligned sequences (msa or read_alignment result, or list) over the columns where neither has a gap (- or .), named by sequence; model is p_distance (default), hamming or jc (Jukes-Cantor).
 //
 //	distance_matrix(alignment, {model}?) → Matrix
 //
@@ -3215,6 +3244,36 @@ func (s *Session) FeaturePlot(points any, options ...any) (any, error) {
 	return s.Call("feature_plot", append([]any{points}, options...)...)
 }
 
+// FeatureSeq calls the BioLang builtin feature_seq. Returns the sequence of a feature of a read_genbank() record, its parts joined in order and read along its strand. The feature may also be a location such as "complement(join(1..5,8..9))", 1-based with the end included. A part on another sequence is taken from {references: {"J00194.1": sequence}}, and is an error without it.
+//
+//	feature_seq(record, feature, {references}?) → DNA|RNA|Protein
+//
+// Example, in BioLang:
+//
+//	let rec = {id: "X", seq: dna"ATGAAACCCTAG"}
+//	feature_seq(rec, "complement(1..6)")  # → DNA(TTTCAT)
+//
+// options is optional (a record of options, {references}): pass one value or none.
+func (s *Session) FeatureSeq(record any, feature any, options ...any) (any, error) {
+	return s.Call("feature_seq", append([]any{record, feature}, options...)...)
+}
+
+// FeatureTranslate calls the BioLang builtin feature_translate. Translates a feature of a read_genbank() record in the genetic code of its /transl_table, from its /codon_start. A CDS gives the protein its /translation states: a start codon at a complete beginning is M, /transl_except residues such as selenocysteine are put in (Biopython leaves them out), and the final stop is dropped; a stop within it stays as *. {cds: true} makes anything but a complete coding sequence an error, {cds: false} translates plainly; table, codon_start, to_stop and references are options too.
+//
+//	feature_translate(record, feature, {table, codon_start, to_stop, cds, references}?) → Protein
+//
+// Example, in BioLang:
+//
+//	let rec = {id: "X", seq: dna"GTGAAACCCTAG"}
+//	feature_translate(rec, {type: "CDS", location: "1..12", qualifiers: {transl_table: "11"}})  # → Protein(MKP)
+//
+// options is optional (a record of options, {table, codon_start, to_stop, cds, references}): pass one value or none.
+//
+// Returns the BioLang Protein as Protein. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) FeatureTranslate(record any, feature any, options ...any) (Protein, error) {
+	return asProtein("feature_translate")(s.Call("feature_translate", append([]any{record, feature}, options...)...))
+}
+
 // FetchSra calls the BioLang builtin fetch_sra. Looks up an SRA accession through NCBI E-utilities and returns {accession, title, platform, strategy, source, organism, total_runs, total_bases, download_cmd}, or an error field when nothing is found.
 //
 //	fetch_sra(accession) → Record
@@ -3742,6 +3801,32 @@ func (s *Session) GenInt(minOrMax any, optional ...any) (int64, error) {
 // Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) GenStr(length ...any) (string, error) {
 	return asStr("gen_str")(s.Call("gen_str", length...))
+}
+
+// Genbank calls the BioLang builtin genbank. Streams the records of a GenBank or EMBL flat file, plain or gzipped, one at a time with the fields read_genbank() gives, so a file larger than memory can be gone through.
+//
+//	genbank(path) → Stream
+//
+// Example, in BioLang:
+//
+//	genbank("gbvrl1.seq.gz") |> filter(|r| r.topology == "circular") |> map(|r| r.id) |> collect()
+func (s *Session) Genbank(path any) (any, error) {
+	return s.Call("genbank", path)
+}
+
+// GenbankText calls the BioLang builtin genbank_text. Returns the text write_genbank() would write, as GenBank or {format: "embl"}, for places without a file system.
+//
+//	genbank_text(records, {format}?) → Str
+//
+// Example, in BioLang:
+//
+//	genbank_text({id: "MINE.1", seq: dna"ATGAAATAG"}, {format: "embl"})
+//
+// options is optional (a record of options, {format}): pass one value or none.
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) GenbankText(records any, options ...any) (string, error) {
+	return asStr("genbank_text")(s.Call("genbank_text", append([]any{records}, options...)...))
 }
 
 // Gene calls the BioLang builtin gene. Returns a Gene from a symbol, or from a record with symbol (required), gene_id, chrom, start, end, strand, biotype and description; nothing is looked up.
@@ -7079,6 +7164,37 @@ func (s *Session) ParMap(list any, fn any) ([]any, error) {
 	return asList("par_map")(s.Call("par_map", list, fn))
 }
 
+// ParseAlignment calls the BioLang builtin parse_alignment. Reads the one alignment in a Clustal, Stockholm or PHYLIP string, as read_alignment does for a file.
+//
+//	parse_alignment(text, {format, names, layout}?) → Record{names, sequences, n_seqs, length, format}
+//
+// Example, in BioLang:
+//
+//	let aln = parse_alignment("CLUSTAL W\n\nhuman ACGT\nmouse AC-T\n")
+//	aln.sequences  # → ["ACGT", "AC-T"]
+//
+// options is optional (a record of options, {format, names, layout}): pass one value or none.
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ParseAlignment(text any, options ...any) (map[string]any, error) {
+	return asRecord("parse_alignment")(s.Call("parse_alignment", append([]any{text}, options...)...))
+}
+
+// ParseAlignments calls the BioLang builtin parse_alignments. Reads every alignment in a Clustal, Stockholm or PHYLIP string and returns the list of them, each as read_alignment gives it; empty text gives an empty list.
+//
+//	parse_alignments(text, {format, names, layout}?) → List[Record]
+//
+// Example, in BioLang:
+//
+//	len(parse_alignments(" 1 4\na ACGT\n 1 4\nb ACGA\n"))  # → 2
+//
+// options is optional (a record of options, {format, names, layout}): pass one value or none.
+//
+// Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ParseAlignments(text any, options ...any) ([]any, error) {
+	return asList("parse_alignments")(s.Call("parse_alignments", append([]any{text}, options...)...))
+}
+
 // ParseAttr calls the BioLang builtin parse_attr. Parses a GFF3 (key=value;...) or GTF (key "value";) attribute string, or the attributes field of a record, into a record; comma lists become lists. With key, returns just that value or nil.
 //
 //	parse_attr(attributes, key?) → Record|Value
@@ -7086,6 +7202,22 @@ func (s *Session) ParMap(list any, fn any) ([]any, error) {
 // key is optional: pass one value or none.
 func (s *Session) ParseAttr(attributes any, key ...any) (any, error) {
 	return s.Call("parse_attr", append([]any{attributes}, key...)...)
+}
+
+// ParseBlast calls the BioLang builtin parse_blast. Reads BLAST results in a string, as read_blast() reads a file. For text already in memory, as in a browser.
+//
+//	parse_blast(text, {columns, no_hits}?) → Table
+//
+// Example, in BioLang:
+//
+//	let hits = parse_blast("q1\tP1\t98.2\t56\t1\t0\t3\t58\t11\t66\t2e-30\t104")
+//	hits[0].sseqid  # → "P1"
+//
+// options is optional (a record of options, {columns, no_hits}): pass one value or none.
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ParseBlast(text any, options ...any) (Table, error) {
+	return asTable("parse_blast")(s.Call("parse_blast", append([]any{text}, options...)...))
 }
 
 // ParseFeaturecounts calls the BioLang builtin parse_featurecounts. Parses featureCounts output text (not a path) into a table with gene_id and one integer count column per sample, dropping the Chr, Start, End, Strand and Length columns.
@@ -7097,6 +7229,19 @@ func (s *Session) ParseFeaturecounts(text any) (Table, error) {
 	return asTable("parse_featurecounts")(s.Call("parse_featurecounts", text))
 }
 
+// ParseGenbank calls the BioLang builtin parse_genbank. Reads the GenBank or EMBL records in a string, with the fields read_genbank() gives. For text already in memory, as in a browser.
+//
+//	parse_genbank(text) → List[Record]
+//
+// Example, in BioLang:
+//
+//	parse_genbank(read_text("plasmid.gb"))[0].organism
+//
+// Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ParseGenbank(text any) ([]any, error) {
+	return asList("parse_genbank")(s.Call("parse_genbank", text))
+}
+
 // ParseGtf calls the BioLang builtin parse_gtf. Parses GTF or GFF3 text (auto-detected; text, not a path) into a table with columns chrom, source, feature, start, end, strand, gene_id, transcript_id, gene_name, gene_type, keeping the file's 1-based coordinates.
 //
 //	parse_gtf(text) → Table
@@ -7104,6 +7249,19 @@ func (s *Session) ParseFeaturecounts(text any) (Table, error) {
 // Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) ParseGtf(text any) (Table, error) {
 	return asTable("parse_gtf")(s.Call("parse_gtf", text))
+}
+
+// ParseHmmer calls the BioLang builtin parse_hmmer. Reads a HMMER3 --tblout or --domtblout table in a string, as read_hmmer() reads a file.
+//
+//	parse_hmmer(text) → Table
+//
+// Example, in BioLang:
+//
+//	parse_hmmer(read_text("hits.tblout"))[0].target
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ParseHmmer(text any) (Table, error) {
+	return asTable("parse_hmmer")(s.Call("parse_hmmer", text))
 }
 
 // ParseInfo calls the BioLang builtin parse_info. Parses a VCF INFO string such as "DP=100;AF=0.5;DB", or a record's info field, into a record with numbers converted, comma lists as lists and flags as true; with key, returns just that value or nil.
@@ -7815,6 +7973,22 @@ func (s *Session) Protein(text any) (Protein, error) {
 	return asProtein("protein")(s.Call("protein", text))
 }
 
+// ProteinProperties calls the BioLang builtin protein_properties. Returns what ExPASy's ProtParam reports for a protein: length, molecular_weight (average, in daltons), isoelectric_point, charge at pH 7 or {ph: ...}, gravy (mean hydropathy), aromaticity, instability_index (above 40 suggests an unstable protein), extinction_reduced and extinction_cystines (per M per cm at 280 nm, without and with disulfide bonds), and helix, turn and sheet (the fractions of residues that favour each; L counts for both helix and sheet). {flexibility: true} adds a list of Vihinen's flexibility over windows of nine, one for each residue from the fifth to the fifth from last (Biopython's flexibility() weights the wrong residue most and leaves out the last window; its protein_scale() agrees). Only the twenty standard amino acids have values, so any other letter is an error; a final * is left out.
+//
+//	protein_properties(seq, {ph, flexibility}?) → Record{length, molecular_weight, isoelectric_point, charge, gravy, aromaticity, instability_index, extinction_reduced, extinction_cystines, helix, turn, sheet}
+//
+// Example, in BioLang:
+//
+//	let p = protein_properties(protein"MVHLTPEEKSAVTALWGKV")
+//	round(p.isoelectric_point, 2)  # → 6.51
+//
+// options is optional (a record of options, {ph, flexibility}): pass one value or none.
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ProteinProperties(seq any, options ...any) (map[string]any, error) {
+	return asRecord("protein_properties")(s.Call("protein_properties", append([]any{seq}, options...)...))
+}
+
 // ProteinTtest calls the BioLang builtin protein_ttest. Runs a Welch t-test per protein (row) between two lists of 0-based sample column indices and returns protein_idx, mean_a, mean_b, log2fc, t_stat, p_value; logged=true takes log2fc as mean_a - mean_b.
 //
 //	protein_ttest(matrix, group_a, group_b, logged=false) → Table
@@ -8343,6 +8517,22 @@ func (s *Session) Read10xSparse(path any, geneColumn ...any) (map[string]any, er
 	return asRecord("read_10x_sparse")(s.Call("read_10x_sparse", append([]any{path}, geneColumn...)...))
 }
 
+// ReadAlignment calls the BioLang builtin read_alignment. Reads the one alignment of a Clustal, Stockholm or PHYLIP file, plain or gzipped, as the Record msa() gives: names, sequences (text of equal length, as in the file), n_seqs and length, and the format found. The format is told from the first line; {format: "clustal", "stockholm" or "phylip"} insists on one. Clustal adds conservation, its line of * : and . (nil without one). Stockholm adds annotations (a Table of the #=GF lines: tag, text), sequence_annotations (#=GS: name, tag, text), residue_annotations (#=GR: name, tag, text) and column_annotations (#=GC, a Record by tag). Stockholm's gaps may be - or . and are kept, where Biopython makes them all -. A PHYLIP file does not say how it is laid out: it is tried with names of ten columns and names ended by a space, in blocks and one sequence at a time, and if two of these give different alignments that is an error, which {names: "strict" or "relaxed", layout: "interleaved" or "sequential"} settles. Sequences of unequal length, a wrong letter count and a file cut short are errors, as is more than one alignment; use alignments() for those.
+//
+//	read_alignment(path, {format, names, layout}?) → Record{names, sequences, n_seqs, length, format}
+//
+// Example, in BioLang:
+//
+//	let aln = read_alignment("family.sto")
+//	consensus(aln)
+//
+// options is optional (a record of options, {format, names, layout}): pass one value or none.
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ReadAlignment(path any, options ...any) (map[string]any, error) {
+	return asRecord("read_alignment")(s.Call("read_alignment", append([]any{path}, options...)...))
+}
+
 // ReadAnndata calls the BioLang builtin read_anndata. Reads an AnnData .zarr store (dense or CSR/CSC X, obs and var index) or an .h5ad file into a single-cell object; sparse X becomes a cells x genes SparseMatrix, dense X a list of rows.
 //
 //	read_anndata(path) → Record{matrix, genes, barcodes, obs, var, layers, n_cells, n_genes, is_sparse}
@@ -8396,6 +8586,21 @@ func (s *Session) ReadBedgraph(path any) (Table, error) {
 // Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) ReadBigwig(path any, region ...any) (Table, error) {
 	return asTable("read_bigwig")(s.Call("read_bigwig", append([]any{path}, region...)...))
+}
+
+// ReadBlast calls the BioLang builtin read_blast. Reads BLAST results, plain or gzipped, into a table with a row for each alignment (HSP) in file order: tables (-outfmt 6 and 7) and XML (-outfmt 5, 14 and 16) are told apart by their content. Columns have BLAST's own names: qseqid, sseqid, pident, length, mismatch, gapopen, qstart, qend, sstart, send, evalue, bitscore; XML adds qlen, slen, score, nident, positive, gaps, qframe, sframe, qseq, sseq, midline, sacc, stitle (the first title of a shared hit) and qtitle. Positions are BLAST's: 1-based with the end included, and sstart after send on the minus strand (Biopython swaps them). A table written with other columns needs them named as they were to BLAST, {columns: "std qlen slen"}; outfmt 7 names its own. Queries with no hits are left out unless {no_hits: true} asks for a row with only qseqid, which outfmt 6 cannot give. PSI-BLAST rounds get an iteration column.
+//
+//	read_blast(path, {columns, no_hits}?) → Table
+//
+// Example, in BioLang:
+//
+//	read_blast("hits.tsv", {columns: "std qlen"}) |> filter(|h| h.evalue < 1e-10 && h.length > 0.8 * h.qlen)
+//
+// options is optional (a record of options, {columns, no_hits}): pass one value or none.
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ReadBlast(path any, options ...any) (Table, error) {
+	return asTable("read_blast")(s.Call("read_blast", append([]any{path}, options...)...))
 }
 
 // ReadCram calls the BioLang builtin read_cram. Read a CRAM alignment file as the table read_bam gives (qname, flag, rname, pos, mapq, cigar, rnext, pnext, tlen, seq, qual). Pass {reference: "genome.fa"} (indexed, .fai) for the genome it was compressed against, unless the file carries its own bases. A region such as "chr17:7661779-7687538" (needs the .crai) reads only the containers that hold it. CRAM 3.0 and 3.1.
@@ -8473,6 +8678,20 @@ func (s *Session) ReadFastq(path any) (Table, error) {
 	return asTable("read_fastq")(s.Call("read_fastq", path))
 }
 
+// ReadGenbank calls the BioLang builtin read_genbank. Reads a GenBank or EMBL flat file, plain or gzipped (the two are told apart by their first line), into a list of records: id (accession.version), name, description, seq (nil when the record has a CONTIG line instead), length, molecule_type, topology, division, date, accessions, version, keywords, source, organism, taxonomy, dbxrefs, references, comment, structured_comment, contig, other (header lines with no field of their own) and features. A feature has type, location (as in the file), start, end, strand (+, - or . when mixed), operator (join, order or bond), partial, parts and qualifiers (a List for each name, true for one without a value). Positions are 1-based with the end included, as in the file; start and end are the lowest and highest. A malformed file is an error naming the line.
+//
+//	read_genbank(path) → List[Record]
+//
+// Example, in BioLang:
+//
+//	let rec = read_genbank("plasmid.gb")[0]
+//	rec.features |> filter(|f| f.type == "CDS") |> map(|f| f.qualifiers.product[0])
+//
+// Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ReadGenbank(path any) ([]any, error) {
+	return asList("read_genbank")(s.Call("read_genbank", path))
+}
+
 // ReadGff calls the BioLang builtin read_gff. Reads a GFF3/GTF file into a Table with columns seqid, source, type, start, end (1-based inclusive), score, strand, phase, attributes; a region needs a bgzipped, indexed file.
 //
 //	read_gff(path, region?) → Table
@@ -8504,6 +8723,19 @@ func (s *Session) ReadGmt(path any) (any, error) {
 // Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) ReadH5ad(path any, options ...any) (map[string]any, error) {
 	return asRecord("read_h5ad")(s.Call("read_h5ad", append([]any{path}, options...)...))
+}
+
+// ReadHmmer calls the BioLang builtin read_hmmer. Reads a table of HMMER3's hmmsearch, hmmscan, phmmer or jackhmmer, plain or gzipped, told apart by its heading. --tblout gives a row for each target: target, target_acc, query, query_acc, evalue, bitscore, bias, the same for the best domain (best_evalue, ...), the domain counts exp, reg, clu, ov, env, dom, rep, inc, and description. --domtblout gives a row for each domain, with target_len, query_len, domain, n_domains, c_evalue, i_evalue, domain_bitscore, domain_bias, hmm_start, hmm_end, ali_start, ali_end, env_start, env_end (1-based with the end included) and acc. An accession or description of - is nil. With hmmscan the target is the profile, as in the file.
+//
+//	read_hmmer(path) → Table
+//
+// Example, in BioLang:
+//
+//	read_hmmer("pfam.domtblout") |> filter(|d| d.i_evalue < 0.001) |> select("query", "target", "env_start", "env_end")
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ReadHmmer(path any) (Table, error) {
+	return asTable("read_hmmer")(s.Call("read_hmmer", path))
 }
 
 // ReadJson calls the BioLang builtin read_json. Reads a JSON file and returns its contents as BioLang values (objects as records, arrays as lists).
@@ -11196,13 +11428,20 @@ func (s *Session) TitvRatio(variants any) (float64, error) {
 	return asFloat("titv_ratio")(s.Call("titv_ratio", variants))
 }
 
-// Tm calls the BioLang builtin tm. Returns a melting temperature in Celsius: 2(A+T) + 4(G+C) below 14 bases, otherwise 81.5 + 16.6 log10(0.05) + 41 GC/N - 600/N.
+// Tm calls the BioLang builtin tm. Returns a melting temperature in Celsius: 2(A+T) + 4(G+C) below 14 bases, otherwise 81.5 + 16.6 log10(0.05) + 41 GC/N - 600/N. Options choose a better method. The method "nn" (the default once there are options) is the nearest-neighbour model: table is allawi_1997 (default), santalucia_2004, sugimoto_1996 or breslauer_1986 for DNA, xia_1998 (default), chen_2012 or freier_1986 for RNA, or sugimoto_1995 for RNA paired with DNA. conc (25) and template_conc (25) are the strands in nM; na (50), k, tris, mg and dntps are in mM; salt_correction is santalucia_1998 (default), owczarzy_2008 (for magnesium), owczarzy_2004, santalucia_1998_tm, santalucia_1996, wetmur_1991, schildkraut_1965 or none. Mismatches and unpaired ends are counted when complement gives the other strand, written 3' to 5' so that it lies base under base; shift is how many bases the sequence starts after it. self_complementary: true is for a strand that pairs with itself. The method "gc" uses length and GC content, with formula 1 to 8 (default 7) as Biopython numbers them, and "wallace" is 2(A+T) + 4(G+C) at any length. Agrees with Biopython's MeltingTemp, except that the end of a helix is scored by its last pair and not by an unpaired base beyond it, that RNA never gets DNA values, and that one misprinted enthalpy (a G opposite G after a G at an end) is put right.
 //
-//	tm(seq) → Float
+//	tm(seq, {method, table, complement, shift, conc, template_conc, self_complementary, na, k, tris, mg, dntps, salt_correction, formula}?) → Float
+//
+// Example, in BioLang:
+//
+//	tm(dna"GATTACA")  # → 18.0
+//	tm(dna"CGTTCCAAAGATGTGGGCATGAGCTTAC", {method: "nn"}) |> round(2)  # → 60.32
+//
+// options is optional (a record of options, {method, table, complement, shift, conc, template_conc, self_complementary, na, k, tris, mg, dntps, salt_correction, formula}): pass one value or none.
 //
 // Returns the BioLang Float as float64; an Int result is widened. A value of another type is an *Error of kind ReturnTypeError.
-func (s *Session) Tm(seq any) (float64, error) {
-	return asFloat("tm")(s.Call("tm", seq))
+func (s *Session) Tm(seq any, options ...any) (float64, error) {
+	return asFloat("tm")(s.Call("tm", append([]any{seq}, options...)...))
 }
 
 // ToDense calls the BioLang builtin to_dense. Converts a SparseMatrix to a dense Matrix, keeping row and column names.
@@ -12226,6 +12465,22 @@ func (s *Session) WnnGraph(matrixA any, matrixB any, k any) (Table, error) {
 	return asTable("wnn_graph")(s.Call("wnn_graph", matrixA, matrixB, k))
 }
 
+// WriteAlignment calls the BioLang builtin write_alignment. Writes an alignment, or a List of them, to a file as alignment_text gives it, and returns how many. The format is {format: ...}, or else told from the extension: .aln, .clustal and .clw are Clustal, .sto, .stk and .stockholm Stockholm, .phy and .phylip PHYLIP; .gz after it compresses the file.
+//
+//	write_alignment(alignment, path, {format, names, layout}?) → Int
+//
+// Example, in BioLang:
+//
+//	let aln = read_alignment("family.sto")
+//	write_alignment(aln, "family.phy")
+//
+// options is optional (a record of options, {format, names, layout}): pass one value or none.
+//
+// Returns the BioLang Int as int64. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) WriteAlignment(alignment any, path any, options ...any) (int64, error) {
+	return asInt("write_alignment")(s.Call("write_alignment", append([]any{alignment, path}, options...)...))
+}
+
 // WriteAnndata calls the BioLang builtin write_anndata. Writes a single-cell object's matrix (SparseMatrix as CSR, or a list of rows), genes and barcodes to an AnnData .zarr store and returns the path.
 //
 //	write_anndata(path, object) → Str (path)
@@ -12291,6 +12546,21 @@ func (s *Session) WriteFasta(records any, path any) (int64, error) {
 // Returns the BioLang Int as int64. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) WriteFastq(records any, path any) (int64, error) {
 	return asInt("write_fastq")(s.Call("write_fastq", records, path))
+}
+
+// WriteGenbank calls the BioLang builtin write_genbank. Writes a record, or a List or Stream of them, as a GenBank file, or as EMBL with {format: "embl"} or a name ending in .embl, and returns how many were written. Takes records from read_genbank() and ones made by hand with at least id and seq; a feature gives its location, or start, end and strand, 1-based with the end included. Compressed when the name ends in .gz. Long values are broken only at spaces, so a long word can pass column 80 rather than come back altered; a GI number is left out, as NCBI no longer writes one.
+//
+//	write_genbank(records, path, {format}?) → Int
+//
+// Example, in BioLang:
+//
+//	write_genbank([{id: "MINE.1", seq: dna"ATGAAATAG", features: [{type: "CDS", start: 1, end: 9, strand: "+", qualifiers: {gene: "abc"}}]}], "mine.gb")  # → 1
+//
+// options is optional (a record of options, {format}): pass one value or none.
+//
+// Returns the BioLang Int as int64. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) WriteGenbank(records any, path any, options ...any) (int64, error) {
+	return asInt("write_genbank")(s.Call("write_genbank", append([]any{records, path}, options...)...))
 }
 
 // WriteGff calls the BioLang builtin write_gff. Writes a table or list of records with seqid (or chrom), source, type, start, end, score, strand, phase and attributes as GFF3 with a version header, and returns the number of features written.

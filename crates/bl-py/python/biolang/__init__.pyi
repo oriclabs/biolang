@@ -89,10 +89,29 @@ def aligned_read(fields: Any, /) -> Any:
 
     Returns an AlignedRead built from a record of SAM fields qname, flag (0-4095), rname, pos, mapq, cigar, rnext, pnext, tlen, seq and qual; missing fields default to empty or 0, and seq and qual must have equal length."""
 
+def alignment_text(alignment: Any, arg2: Any = ..., /) -> Any:
+    """alignment_text(alignment, {format, names, layout}?) → Str
+
+    Returns an alignment (a Record with names and sequences, from read_alignment or msa, or a List of them) as the text of a file. The format is {format: ...}, or else the one it was read from, or else Clustal. PHYLIP is written in blocks with names ended by a space, unless layout or names says otherwise. Stockholm's . is written as - in the other two, which have no other gap. Annotations are written where the format has a place for them: conservation in Clustal, and the annotation tables in Stockholm. Sequences of unequal length, names given twice and names the format cannot hold are errors; nothing is cut short to fit.
+
+    Example (BioLang):
+
+        let aln = {names: ["human", "mouse"], sequences: ["ACGT", "AC-T"]}
+        println(alignment_text(aln, {format: "phylip"}))"""
+
 def alignment_view(sequences: Any, arg2: Any = ..., /) -> Any:
     """alignment_view(sequences, {title, color_by, start, end, width, height, format}?) → Str (SVG) | Nil
 
-    Draws a multiple sequence alignment (List of sequences or id/sequence records, or a Table) as coloured cells with a consensus row, up to 100 columns from 0-based `start`; `color_by` is nucleotide, protein or conservation. Returns SVG text."""
+    Draws a multiple sequence alignment (from read_alignment or msa, a List of sequences or id/sequence records, or a Table) as coloured cells with a consensus row, up to 100 columns from 0-based `start`; `color_by` is nucleotide, protein or conservation. Returns SVG text."""
+
+def alignments(path: Any, arg2: Any = ..., /) -> Any:
+    """alignments(path, {format, names, layout}?) → Stream[Record{names, sequences, n_seqs, length, format}]
+
+    Streams the alignments of a Clustal, Stockholm or PHYLIP file, plain or gzipped, each as read_alignment gives it. A Stockholm file is read one alignment at a time, so the whole of Pfam or Rfam can be gone through.
+
+    Example (BioLang):
+
+        alignments("Rfam.seed.gz") |> filter(|a| a.n_seqs > 50) |> map(|a| a.length) |> take(5)"""
 
 def all(list: Any, fn: Any, /) -> Any:
     """all(list, fn) → Bool
@@ -920,7 +939,7 @@ def connected_components(graph: Any, /) -> Any:
 def consensus(sequences: Any, /) -> Any:
     """consensus(sequences) → Str
 
-    The most common letter in each column of aligned sequences (DNA, RNA, protein or strings). Gaps (- and .) do not vote, a column of gaps gives -, and a tie goes to the letter that sorts first."""
+    The most common letter in each column of aligned sequences (a List of DNA, RNA, protein or strings, or an alignment from read_alignment or msa). Gaps (- and .) do not vote, a column of gaps gives -, and a tie goes to the letter that sorts first."""
 
 def consensus_peaks(peak_tables: Any, min_samples: Any = ..., /) -> Any:
     """consensus_peaks(peak_tables, min_samples=2) → Table
@@ -930,7 +949,7 @@ def consensus_peaks(peak_tables: Any, min_samples: Any = ..., /) -> Any:
 def conservation_scores(alignment: Any, /) -> Any:
     """conservation_scores(alignment) → List[Float]
 
-    Returns one conservation score per column of an alignment (msa result or list of gapped strings): 1 - Shannon entropy / log2(distinct residues), gaps ignored, 1.0 for a single residue and 0.0 for an all-gap column."""
+    Returns one conservation score per column of an alignment (msa or read_alignment result, or list of gapped strings): 1 - Shannon entropy / log2(distinct residues), gaps (- and .) ignored, 1.0 for a single residue and 0.0 for an all-gap column."""
 
 def contact_map(coords: Any, cutoff: Any = ..., /) -> Any:
     """contact_map(coords, cutoff=8.0) → Table
@@ -1397,7 +1416,7 @@ def distance_decay(contacts: Any, /) -> Any:
 def distance_matrix(alignment: Any, arg2: Any = ..., /) -> Any:
     """distance_matrix(alignment, {model}?) → Matrix
 
-    Returns the pairwise distance Matrix of aligned sequences (msa result or list) over gap-free columns, named by sequence; model is p_distance (default), hamming or jc (Jukes-Cantor)."""
+    Returns the pairwise distance Matrix of aligned sequences (msa or read_alignment result, or list) over the columns where neither has a gap (- or .), named by sequence; model is p_distance (default), hamming or jc (Jukes-Cantor)."""
 
 def distinct(table: Any, col: Any = ..., /) -> Any:
     """distinct(table, col?) → Table
@@ -1768,6 +1787,26 @@ def feature_plot(points: Any, arg2: Any = ..., /) -> Any:
 
     Draws a 2-D embedding (x/y, UMAP1/UMAP2, PC1/PC2 or tSNE1/tSNE2 columns of a Table or List of records) coloured by the continuous `feature` column, or by a cluster column when none is given. Returns SVG text; format "spec" returns a Record."""
 
+def feature_seq(record: Any, feature: Any, arg3: Any = ..., /) -> Any:
+    """feature_seq(record, feature, {references}?) → DNA|RNA|Protein
+
+    Returns the sequence of a feature of a read_genbank() record, its parts joined in order and read along its strand. The feature may also be a location such as "complement(join(1..5,8..9))", 1-based with the end included. A part on another sequence is taken from {references: {"J00194.1": sequence}}, and is an error without it.
+
+    Example (BioLang):
+
+        let rec = {id: "X", seq: dna"ATGAAACCCTAG"}
+        feature_seq(rec, "complement(1..6)")  # → DNA(TTTCAT)"""
+
+def feature_translate(record: Any, feature: Any, arg3: Any = ..., /) -> Any:
+    """feature_translate(record, feature, {table, codon_start, to_stop, cds, references}?) → Protein
+
+    Translates a feature of a read_genbank() record in the genetic code of its /transl_table, from its /codon_start. A CDS gives the protein its /translation states: a start codon at a complete beginning is M, /transl_except residues such as selenocysteine are put in (Biopython leaves them out), and the final stop is dropped; a stop within it stays as *. {cds: true} makes anything but a complete coding sequence an error, {cds: false} translates plainly; table, codon_start, to_stop and references are options too.
+
+    Example (BioLang):
+
+        let rec = {id: "X", seq: dna"GTGAAACCCTAG"}
+        feature_translate(rec, {type: "CDS", location: "1..12", qualifiers: {transl_table: "11"}})  # → Protein(MKP)"""
+
 def fetch_sra(accession: Any, /) -> Any:
     """fetch_sra(accession) → Record
 
@@ -2054,6 +2093,24 @@ def gen_str(length: Any = ..., /) -> Any:
     """gen_str(length=10) → Str
 
     Returns a pseudo-random string of lowercase letters, 10 long by default."""
+
+def genbank(path: Any, /) -> Any:
+    """genbank(path) → Stream
+
+    Streams the records of a GenBank or EMBL flat file, plain or gzipped, one at a time with the fields read_genbank() gives, so a file larger than memory can be gone through.
+
+    Example (BioLang):
+
+        genbank("gbvrl1.seq.gz") |> filter(|r| r.topology == "circular") |> map(|r| r.id) |> collect()"""
+
+def genbank_text(records: Any, arg2: Any = ..., /) -> Any:
+    """genbank_text(records, {format}?) → Str
+
+    Returns the text write_genbank() would write, as GenBank or {format: "embl"}, for places without a file system.
+
+    Example (BioLang):
+
+        genbank_text({id: "MINE.1", seq: dna"ATGAAATAG"}, {format: "embl"})"""
 
 def gene(symbol_or_fields: Any, /) -> Any:
     """gene(symbol_or_fields) → Gene
@@ -3922,20 +3979,67 @@ def par_map(list: Any, fn: Any, /) -> Any:
 
     Returns the results of applying the function to each element, evaluated in parallel threads over chunks of the list; order is preserved."""
 
+def parse_alignment(text: Any, arg2: Any = ..., /) -> Any:
+    """parse_alignment(text, {format, names, layout}?) → Record{names, sequences, n_seqs, length, format}
+
+    Reads the one alignment in a Clustal, Stockholm or PHYLIP string, as read_alignment does for a file.
+
+    Example (BioLang):
+
+        let aln = parse_alignment("CLUSTAL W\\n\\nhuman ACGT\\nmouse AC-T\\n")
+        aln.sequences  # → ["ACGT", "AC-T"]"""
+
+def parse_alignments(text: Any, arg2: Any = ..., /) -> Any:
+    """parse_alignments(text, {format, names, layout}?) → List[Record]
+
+    Reads every alignment in a Clustal, Stockholm or PHYLIP string and returns the list of them, each as read_alignment gives it; empty text gives an empty list.
+
+    Example (BioLang):
+
+        len(parse_alignments(" 1 4\\na ACGT\\n 1 4\\nb ACGA\\n"))  # → 2"""
+
 def parse_attr(attributes: Any, key: Any = ..., /) -> Any:
     """parse_attr(attributes, key?) → Record|Value
 
     Parses a GFF3 (key=value;...) or GTF (key "value";) attribute string, or the attributes field of a record, into a record; comma lists become lists. With key, returns just that value or nil."""
+
+def parse_blast(text: Any, arg2: Any = ..., /) -> Any:
+    """parse_blast(text, {columns, no_hits}?) → Table
+
+    Reads BLAST results in a string, as read_blast() reads a file. For text already in memory, as in a browser.
+
+    Example (BioLang):
+
+        let hits = parse_blast("q1\\tP1\\t98.2\\t56\\t1\\t0\\t3\\t58\\t11\\t66\\t2e-30\\t104")
+        hits[0].sseqid  # → "P1\""""
 
 def parse_featurecounts(text: Any, /) -> Any:
     """parse_featurecounts(text) → Table
 
     Parses featureCounts output text (not a path) into a table with gene_id and one integer count column per sample, dropping the Chr, Start, End, Strand and Length columns."""
 
+def parse_genbank(text: Any, /) -> Any:
+    """parse_genbank(text) → List[Record]
+
+    Reads the GenBank or EMBL records in a string, with the fields read_genbank() gives. For text already in memory, as in a browser.
+
+    Example (BioLang):
+
+        parse_genbank(read_text("plasmid.gb"))[0].organism"""
+
 def parse_gtf(text: Any, /) -> Any:
     """parse_gtf(text) → Table
 
     Parses GTF or GFF3 text (auto-detected; text, not a path) into a table with columns chrom, source, feature, start, end, strand, gene_id, transcript_id, gene_name, gene_type, keeping the file's 1-based coordinates."""
+
+def parse_hmmer(text: Any, /) -> Any:
+    """parse_hmmer(text) → Table
+
+    Reads a HMMER3 --tblout or --domtblout table in a string, as read_hmmer() reads a file.
+
+    Example (BioLang):
+
+        parse_hmmer(read_text("hits.tblout"))[0].target"""
 
 def parse_info(info: Any, key: Any = ..., /) -> Any:
     """parse_info(info, key?) → Record|Value
@@ -4314,6 +4418,16 @@ def protein(text: Any, /) -> Any:
 
     Returns a protein sequence from a string, upper-cased; the letters are not checked."""
 
+def protein_properties(seq: Any, arg2: Any = ..., /) -> Any:
+    """protein_properties(seq, {ph, flexibility}?) → Record{length, molecular_weight, isoelectric_point, charge, gravy, aromaticity, instability_index, extinction_reduced, extinction_cystines, helix, turn, sheet}
+
+    Returns what ExPASy's ProtParam reports for a protein: length, molecular_weight (average, in daltons), isoelectric_point, charge at pH 7 or {ph: ...}, gravy (mean hydropathy), aromaticity, instability_index (above 40 suggests an unstable protein), extinction_reduced and extinction_cystines (per M per cm at 280 nm, without and with disulfide bonds), and helix, turn and sheet (the fractions of residues that favour each; L counts for both helix and sheet). {flexibility: true} adds a list of Vihinen's flexibility over windows of nine, one for each residue from the fifth to the fifth from last (Biopython's flexibility() weights the wrong residue most and leaves out the last window; its protein_scale() agrees). Only the twenty standard amino acids have values, so any other letter is an error; a final * is left out.
+
+    Example (BioLang):
+
+        let p = protein_properties(protein"MVHLTPEEKSAVTALWGKV")
+        round(p.isoelectric_point, 2)  # → 6.51"""
+
 def protein_ttest(matrix: Any, group_a: Any, group_b: Any, logged: Any = ..., /) -> Any:
     """protein_ttest(matrix, group_a, group_b, logged=false) → Table
 
@@ -4596,6 +4710,16 @@ def read_10x_sparse(path: Any, gene_column: Any = ..., /) -> Any:
 
         let cells = read_10x_sparse("filtered_feature_bc_matrix")"""
 
+def read_alignment(path: Any, arg2: Any = ..., /) -> Any:
+    """read_alignment(path, {format, names, layout}?) → Record{names, sequences, n_seqs, length, format}
+
+    Reads the one alignment of a Clustal, Stockholm or PHYLIP file, plain or gzipped, as the Record msa() gives: names, sequences (text of equal length, as in the file), n_seqs and length, and the format found. The format is told from the first line; {format: "clustal", "stockholm" or "phylip"} insists on one. Clustal adds conservation, its line of * : and . (nil without one). Stockholm adds annotations (a Table of the #=GF lines: tag, text), sequence_annotations (#=GS: name, tag, text), residue_annotations (#=GR: name, tag, text) and column_annotations (#=GC, a Record by tag). Stockholm's gaps may be - or . and are kept, where Biopython makes them all -. A PHYLIP file does not say how it is laid out: it is tried with names of ten columns and names ended by a space, in blocks and one sequence at a time, and if two of these give different alignments that is an error, which {names: "strict" or "relaxed", layout: "interleaved" or "sequential"} settles. Sequences of unequal length, a wrong letter count and a file cut short are errors, as is more than one alignment; use alignments() for those.
+
+    Example (BioLang):
+
+        let aln = read_alignment("family.sto")
+        consensus(aln)"""
+
 def read_anndata(path: Any, /) -> Any:
     """read_anndata(path) → Record{matrix, genes, barcodes, obs, var, layers, n_cells, n_genes, is_sparse}
 
@@ -4624,6 +4748,15 @@ def read_bigwig(path: Any, region: Any = ..., /) -> Any:
     """read_bigwig(path, region?) → Table
 
     Reads a bigWig file into a Table {chrom, start, end, value} (0-based half-open); a region like "chr1:1-5000" (1-based, both ends included) or a chromosome name limits it."""
+
+def read_blast(path: Any, arg2: Any = ..., /) -> Any:
+    """read_blast(path, {columns, no_hits}?) → Table
+
+    Reads BLAST results, plain or gzipped, into a table with a row for each alignment (HSP) in file order: tables (-outfmt 6 and 7) and XML (-outfmt 5, 14 and 16) are told apart by their content. Columns have BLAST's own names: qseqid, sseqid, pident, length, mismatch, gapopen, qstart, qend, sstart, send, evalue, bitscore; XML adds qlen, slen, score, nident, positive, gaps, qframe, sframe, qseq, sseq, midline, sacc, stitle (the first title of a shared hit) and qtitle. Positions are BLAST's: 1-based with the end included, and sstart after send on the minus strand (Biopython swaps them). A table written with other columns needs them named as they were to BLAST, {columns: "std qlen slen"}; outfmt 7 names its own. Queries with no hits are left out unless {no_hits: true} asks for a row with only qseqid, which outfmt 6 cannot give. PSI-BLAST rounds get an iteration column.
+
+    Example (BioLang):
+
+        read_blast("hits.tsv", {columns: "std qlen"}) |> filter(|h| h.evalue < 1e-10 && h.length > 0.8 * h.qlen)"""
 
 def read_cram(path: Any, region_or_options: Any = ..., /) -> Any:
     """read_cram(path, region_or_options?) → Table
@@ -4668,6 +4801,16 @@ def read_fastq(path: Any, /) -> Any:
 
         read_fastq("reads.fq")  # → Table[id, description, seq, length, quality]"""
 
+def read_genbank(path: Any, /) -> Any:
+    """read_genbank(path) → List[Record]
+
+    Reads a GenBank or EMBL flat file, plain or gzipped (the two are told apart by their first line), into a list of records: id (accession.version), name, description, seq (nil when the record has a CONTIG line instead), length, molecule_type, topology, division, date, accessions, version, keywords, source, organism, taxonomy, dbxrefs, references, comment, structured_comment, contig, other (header lines with no field of their own) and features. A feature has type, location (as in the file), start, end, strand (+, - or . when mixed), operator (join, order or bond), partial, parts and qualifiers (a List for each name, true for one without a value). Positions are 1-based with the end included, as in the file; start and end are the lowest and highest. A malformed file is an error naming the line.
+
+    Example (BioLang):
+
+        let rec = read_genbank("plasmid.gb")[0]
+        rec.features |> filter(|f| f.type == "CDS") |> map(|f| f.qualifiers.product[0])"""
+
 def read_gff(path: Any, region: Any = ..., /) -> Any:
     """read_gff(path, region?) → Table
 
@@ -4686,6 +4829,15 @@ def read_h5ad(path: Any, options: Any = ..., /) -> Any:
     Example (BioLang):
 
         let cells = read_h5ad("pbmc3k.h5ad")  # cells.obs, cells.matrix, cells.layers"""
+
+def read_hmmer(path: Any, /) -> Any:
+    """read_hmmer(path) → Table
+
+    Reads a table of HMMER3's hmmsearch, hmmscan, phmmer or jackhmmer, plain or gzipped, told apart by its heading. --tblout gives a row for each target: target, target_acc, query, query_acc, evalue, bitscore, bias, the same for the best domain (best_evalue, ...), the domain counts exp, reg, clu, ov, env, dom, rep, inc, and description. --domtblout gives a row for each domain, with target_len, query_len, domain, n_domains, c_evalue, i_evalue, domain_bitscore, domain_bias, hmm_start, hmm_end, ali_start, ali_end, env_start, env_end (1-based with the end included) and acc. An accession or description of - is nil. With hmmscan the target is the profile, as in the file.
+
+    Example (BioLang):
+
+        read_hmmer("pfam.domtblout") |> filter(|d| d.i_evalue < 0.001) |> select("query", "target", "env_start", "env_end")"""
 
 def read_json(path: Any, /) -> Any:
     """read_json(path) → Value
@@ -6211,10 +6363,15 @@ def titv_ratio(variants: Any, /) -> Any:
 
     Returns the transition/transversion ratio of the single-base substitutions in a vcf_parse table (multi-allelic ALTs counted per allele, indels skipped); inf with no transversions."""
 
-def tm(seq: Any, /) -> Any:
-    """tm(seq) → Float
+def tm(seq: Any, arg2: Any = ..., /) -> Any:
+    """tm(seq, {method, table, complement, shift, conc, template_conc, self_complementary, na, k, tris, mg, dntps, salt_correction, formula}?) → Float
 
-    Returns a melting temperature in Celsius: 2(A+T) + 4(G+C) below 14 bases, otherwise 81.5 + 16.6 log10(0.05) + 41 GC/N - 600/N."""
+    Returns a melting temperature in Celsius: 2(A+T) + 4(G+C) below 14 bases, otherwise 81.5 + 16.6 log10(0.05) + 41 GC/N - 600/N. Options choose a better method. The method "nn" (the default once there are options) is the nearest-neighbour model: table is allawi_1997 (default), santalucia_2004, sugimoto_1996 or breslauer_1986 for DNA, xia_1998 (default), chen_2012 or freier_1986 for RNA, or sugimoto_1995 for RNA paired with DNA. conc (25) and template_conc (25) are the strands in nM; na (50), k, tris, mg and dntps are in mM; salt_correction is santalucia_1998 (default), owczarzy_2008 (for magnesium), owczarzy_2004, santalucia_1998_tm, santalucia_1996, wetmur_1991, schildkraut_1965 or none. Mismatches and unpaired ends are counted when complement gives the other strand, written 3' to 5' so that it lies base under base; shift is how many bases the sequence starts after it. self_complementary: true is for a strand that pairs with itself. The method "gc" uses length and GC content, with formula 1 to 8 (default 7) as Biopython numbers them, and "wallace" is 2(A+T) + 4(G+C) at any length. Agrees with Biopython's MeltingTemp, except that the end of a helix is scored by its last pair and not by an unpaired base beyond it, that RNA never gets DNA values, and that one misprinted enthalpy (a G opposite G after a G at an end) is put right.
+
+    Example (BioLang):
+
+        tm(dna"GATTACA")  # → 18.0
+        tm(dna"CGTTCCAAAGATGTGGGCATGAGCTTAC", {method: "nn"}) |> round(2)  # → 60.32"""
 
 def to_dense(sparse: Any, /) -> Any:
     """to_dense(sparse) → Matrix
@@ -6791,6 +6948,16 @@ def wnn_graph(matrix_a: Any, matrix_b: Any, k: Any, /) -> Any:
 
     Builds a weighted-nearest-neighbour graph from two modalities' cells x dims matrices: each cell's modality weight is a softmax of negative mean kNN distance, and up to k neighbours are kept; returns a table with cell, neighbor and weight."""
 
+def write_alignment(alignment: Any, path: Any, arg3: Any = ..., /) -> Any:
+    """write_alignment(alignment, path, {format, names, layout}?) → Int
+
+    Writes an alignment, or a List of them, to a file as alignment_text gives it, and returns how many. The format is {format: ...}, or else told from the extension: .aln, .clustal and .clw are Clustal, .sto, .stk and .stockholm Stockholm, .phy and .phylip PHYLIP; .gz after it compresses the file.
+
+    Example (BioLang):
+
+        let aln = read_alignment("family.sto")
+        write_alignment(aln, "family.phy")"""
+
 def write_anndata(path: Any, object: Any, /) -> Any:
     """write_anndata(path, object) → Str (path)
 
@@ -6825,6 +6992,15 @@ def write_fastq(records: Any, path: Any, /) -> Any:
     """write_fastq(records, path) → Int
 
     Writes a table or list of records with id, seq and quality to a FASTQ file (descriptions are dropped) and returns the number of records written."""
+
+def write_genbank(records: Any, path: Any, arg3: Any = ..., /) -> Any:
+    """write_genbank(records, path, {format}?) → Int
+
+    Writes a record, or a List or Stream of them, as a GenBank file, or as EMBL with {format: "embl"} or a name ending in .embl, and returns how many were written. Takes records from read_genbank() and ones made by hand with at least id and seq; a feature gives its location, or start, end and strand, 1-based with the end included. Compressed when the name ends in .gz. Long values are broken only at spaces, so a long word can pass column 80 rather than come back altered; a GI number is left out, as NCBI no longer writes one.
+
+    Example (BioLang):
+
+        write_genbank([{id: "MINE.1", seq: dna"ATGAAATAG", features: [{type: "CDS", start: 1, end: 9, strand: "+", qualifiers: {gene: "abc"}}]}], "mine.gb")  # → 1"""
 
 def write_gff(records: Any, path: Any, /) -> Any:
     """write_gff(records, path) → Int
