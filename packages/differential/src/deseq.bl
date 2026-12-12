@@ -137,7 +137,7 @@ fn pseudo_bulk(matrix, cell_labels, sample_labels) {
     })
 }
 
-## de_wald(norm_counts, group_a_cols, group_b_cols) → List<Record>
+## de_welch(norm_counts, group_a_cols, group_b_cols) → List<Record>
 ##
 ## A two-group test for each gene: Welch's t-test on log2(normalised count +
 ## 0.5), which is what R's t.test() gives on the same values. The log2 fold
@@ -156,11 +156,11 @@ fn pseudo_bulk(matrix, cell_labels, sample_labels) {
 ##
 ## Returns: List<Record{gene, log2fc, mean_a, mean_b, t_stat, df, pvalue,
 ## padj, significant}>; significant means padj < 0.05 and |log2fc| >= 1.
-fn de_wald(norm_counts, group_a_cols, group_b_cols) {
+fn de_welch(norm_counts, group_a_cols, group_b_cols) {
     if len(norm_counts) == 0 {
         return []
     }
-    assert len(group_a_cols) >= 2 and len(group_b_cols) >= 2, "de_wald needs at least two samples in each group"
+    assert len(group_a_cols) >= 2 and len(group_b_cols) >= 2, "de_welch needs at least two samples in each group"
 
     let gene_stats = norm_counts |> map(|row| {
         let raw_a = group_a_cols |> map(|s| row[s])

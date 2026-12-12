@@ -109,7 +109,9 @@ out.results |> filter(|r| r.padj != nil and r.padj <= 0.05)
 `rnaseq_de` takes any design: several factors, interactions (`"~ genotype *
 treatment"`), numeric covariates. `moderated_de` does the same for log values
 such as microarray or protein intensities. Both name their method and options
-in the result.
+in the result. For a first look at two groups of normalised counts there is
+`de.de_welch(norm, ["s1", "s2", "s3"], ["s4", "s5", "s6"])`, Welch's t-test with
+no design and no sharing between genes.
 
 Key functions: `from_salmon`, `from_featurecounts`, `filter_genes`, `normalize_sf`, `library_sizes`, `correlation`
 

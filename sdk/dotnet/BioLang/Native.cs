@@ -20,7 +20,14 @@ internal static partial class Native
     /// </summary>
     private const string WindowsLibrary = "biolang_native";
 
-    static Native()
+    /// <summary>
+    /// Says where "biolang" is found on this platform. <see cref="Session"/>'s
+    /// static constructor calls it, before anything here does. It is not this
+    /// class's own static constructor: the methods below are native calls, and
+    /// the runtime of iOS apps (Mono, compiled ahead of time) makes the first
+    /// one without running it, and then finds no library.
+    /// </summary>
+    internal static void FindLibrary()
     {
         // On iOS the engine is a static library linked into the app itself
         // (the package's buildTransitive/BioLang.targets links it), so the

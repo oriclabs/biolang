@@ -126,7 +126,8 @@ sha256sum -c --ignore-missing sdk-checksums.sha256   # for the packages you down
 
 Every request `bl` makes (API builtins, `http_get`, `read_csv` of a URL,
 `bl update`, `bl data`, remote scripts) uses the same settings, read from the
-environment in lower or upper case:
+environment in lower or upper case. They are read once, at the first request,
+so a program using an SDK sets them before that:
 
 | Variable | Used for |
 |---|---|

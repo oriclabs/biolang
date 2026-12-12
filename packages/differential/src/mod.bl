@@ -8,8 +8,9 @@
 #                          {factor: "condition", level: "treated"})
 #   let sig = out.results |> filter(|r| r.padj != nil and r.padj < 0.05)
 #
-# de_wald is a quick two-group test on normalised counts, without dispersion
-# shrinkage or a design; prefer rnaseq_de for results to be reported.
+# de_welch(norm_counts, control_cols, treatment_cols) is a quick two-group
+# Welch's t-test on normalised counts, without dispersion shrinkage or a
+# design; prefer rnaseq_de for results to be reported.
 
 import "differential/src/deseq"    as _deseq
 import "differential/src/wilcoxon" as _wx
@@ -21,7 +22,9 @@ import "differential/src/models"    as _models
 fn size_factors(count_matrix)                            { _deseq.size_factors(count_matrix) }
 fn deseq2_norm(count_matrix)                             { _deseq.deseq2_norm(count_matrix) }
 fn pseudo_bulk(matrix, cell_labels, sample_labels)       { _deseq.pseudo_bulk(matrix, cell_labels, sample_labels) }
-fn de_wald(norm_counts, group_a_cols, group_b_cols)      { _deseq.de_wald(norm_counts, group_a_cols, group_b_cols) }
+fn de_welch(norm_counts, group_a_cols, group_b_cols)     { _deseq.de_welch(norm_counts, group_a_cols, group_b_cols) }
+# Deprecated: the old name of de_welch, which is not a Wald test.
+fn de_wald(norm_counts, group_a_cols, group_b_cols)      { _deseq.de_welch(norm_counts, group_a_cols, group_b_cols) }
 
 # --- From models.bl ---
 
@@ -49,11 +52,11 @@ fn marker_genes(matrix, cluster_labels, top_n = 50)      { _wx.marker_genes(matr
 
 # --- Pseudobulk DE convenience wrapper ---
 
-# pseudobulk_de(obj, sample_col) → pseudo-bulk count matrix ready for de_wald / deseq2_norm
+# pseudobulk_de(obj, sample_col) → pseudo-bulk count matrix ready for de_welch / deseq2_norm
 #
 # Aggregates a clustered singlecell object into sample-level pseudo-bulk counts.
 # Each resulting column is "<cluster>__<sample>" and rows are genes.
-# Pass the result to de_wald() or deseq2_norm() for downstream differential expression.
+# Pass the result to de_welch() or deseq2_norm() for downstream differential expression.
 #
 # obj        — singlecell object with .matrix, .clusters, and .obs fields
 # sample_col — name of the column in obj.obs that identifies biological samples/donors
