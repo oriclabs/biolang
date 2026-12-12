@@ -10,6 +10,9 @@ flutter run -d <device>
 flutter test integration_test -d <device>
 ```
 
+Its Android files are those of a new Flutter 3.50 project. Use Flutter 3.47 or
+later.
+
 Needs Rust with the device's target, for example
 `rustup target add x86_64-linux-android aarch64-linux-android` (or
 `aarch64-apple-ios-sim` for the iOS simulator), as the example sits in the

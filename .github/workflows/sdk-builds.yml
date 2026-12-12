@@ -322,6 +322,38 @@ jobs:
           name: biolang-ios-xcframework
           path: BioLang.xcframework.zip
 
+  # The Dart package in an Android app, built with the newest Flutter: a new
+  # one may ask for a newer Gradle than the example has. The libraries are
+  # this run's, one for each ABI, so that no Rust is needed.
+  flutter-android:
+    name: Flutter example on Android (build)
+    needs: [c-library-android]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/download-artifact@v4
+        with:
+          name: biolang-c-android
+          path: c-android
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Build the app
+        run: |
+          libs=$(dirname "$(dirname "$(find "$PWD/c-android" -path '*arm64-v8a/libbiolang.so' | head -1)")")
+          cd sdk/dart/flutter_example
+          LIBS="$libs" perl -0pi -e 's/(\n      jobs: 2\n)/$1      prebuilt: $ENV{LIBS}\/{abi}\/libbiolang.so\n/' pubspec.yaml
+          grep -n 'prebuilt:' pubspec.yaml
+          # Once more if a repository did not answer.
+          flutter build apk --debug || { sleep 60; flutter build apk --debug; }
+          unzip -l build/app/outputs/flutter-apk/app-debug.apk | grep libbiolang.so | tee libs.txt
+          for abi in arm64-v8a armeabi-v7a x86_64; do grep -q "lib/$abi/" libs.txt; done
+
   # The Dart package on iOS as a user gets it from pub.dev: the build hook
   # downloads the dylib for the simulator, checks its SHA-256 and bundles it,
   # with no Rust. Here the "release" is this run's c-library-ios files, on
