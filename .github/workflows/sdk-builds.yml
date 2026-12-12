@@ -425,11 +425,9 @@ jobs:
         with:
           name: biolang-c-android
           path: c-android
-      # Gradle's downloads, kept between runs. The build resolves a settings
-      # plugin (foojay-resolver-convention, in @react-native/gradle-plugin)
-      # from the Gradle plugin portal, which now and then fails to answer a
-      # runner; once it is in this cache Gradle does not ask again.
-      - uses: actions/cache@v4
+      # Gradle's downloads, kept between runs, also when a later step fails.
+      - uses: actions/cache/restore@v4
+        id: gradle-cache
         with:
           path: |
             ~/.gradle/caches/modules-2
@@ -450,17 +448,20 @@ jobs:
           # Up to three tries, for a repository that does not answer; each
           # failure shows Gradle's own account of what it fetched (--info,
           # kept in a file as it is long). A retry re-asks for anything a
-          # failed try recorded as missing.
+          # failed try recorded as missing. Tries 1 and 3 take Maven
+          # Central's files from a copy (see maven-mirror.init.gradle), try 2
+          # from Maven Central itself.
           for try in 1 2 3; do
             refresh=""; [ "$try" -gt 1 ] && refresh="--refresh-dependencies"
-            if ./gradlew assembleRelease --no-daemon --info $refresh \
+            mirror="--init-script maven-mirror.init.gradle"; [ "$try" -eq 2 ] && mirror=""
+            if ./gradlew assembleRelease --no-daemon --info $refresh $mirror \
                  -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64 \
                  -PbiolangJniLibs="$GITHUB_WORKSPACE/c-android/jniLibs" > "gradle-$try.log" 2>&1; then
               tail -5 "gradle-$try.log"
               break
             fi
             echo "::warning::Gradle try $try failed"
-            grep -E "What went wrong|not found|Could not (GET|HEAD|resolve)|status code|Resource missing|timed out|refused|reset|PKIX|SSL" "gradle-$try.log" | head -40
+            grep -E "What went wrong|not found|Could not (GET|HEAD|resolve)|status code|Resource missing|timed out|refused|reset|PKIX|SSL|HTTP [45]" "gradle-$try.log" | head -40
             tail -40 "gradle-$try.log"
             [ "$try" -lt 3 ] || exit 1
             sleep $((try * 45))
@@ -471,6 +472,13 @@ jobs:
             grep -q "lib/$abi/libbiolang.so" libs.txt && grep -q "lib/$abi/libappmodules.so" libs.txt \
               || { echo "missing a library for $abi"; exit 1; }
           done
+      - uses: actions/cache/save@v4
+        if: always() && steps.gradle-cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper/dists
+          key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
       - name: Let the emulator use KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

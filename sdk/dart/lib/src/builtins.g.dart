@@ -5834,7 +5834,7 @@ extension SessionBuiltins on Session {
   BlTable lrScore(Object? matrix, Object? cellLabels, Object? lrPairs) =>
       _table(this, 'lr_score', 3, [matrix, cellLabels, lrPairs]);
 
-  /// Draws an MA plot of log2 fold change (\`m\`, default log2fc) against mean expression (\`a\`, default baseMean) from a Table, marking |M| \> 1. Points carry the gene, taken from \`name_col\` or a column such as gene, name or id, and its values, shown when the pointer rests on them: up to 1000, after which those that change most; \`names\` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record.
+  /// Draws an MA plot of log2 fold change (\`m\`, default log2fc) against mean expression (\`a\`, default baseMean, or the base_mean of \`nb_test\`) from a Table, marking |M| \> 1. Points carry the gene, taken from \`name_col\` or a column such as gene, name or id, and its values, shown when the pointer rests on them: up to 1000, after which those that change most; \`names\` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record.
   ///
   /// BioLang: `ma_plot(table, {a, m, title, theme, width, height, names, name_col, format}?) → Str (SVG) | Record`
   ///
@@ -6533,7 +6533,10 @@ extension SessionBuiltins on Session {
   /// ```biolang
   /// nexus_trees(to_nexus("((a,b),c);"))[0].newick  # → ((a,b),c);
   /// ```
-  Object? nexusTrees(Object? text) => _invoke(this, 'nexus_trees', 1, [text]);
+  ///
+  /// Returns the BioLang List as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> nexusTrees(Object? text) =>
+      _list(this, 'nexus_trees', 1, [text]);
 
   /// Parses a Nextflow .nf file without running it and returns its params, processes (name, inputs, outputs, script, container, cpus, memory, time), includes, workflow lines and DSL version.
   ///
@@ -8602,8 +8605,10 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `options`: Optional: a record of options, {model, altloc, details, names}.
-  Object? readStructure(Object? path, [Object? options]) =>
-      _invoke(this, 'read_structure', 1, [path, options]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable readStructure(Object? path, [Object? options]) =>
+      _table(this, 'read_structure', 1, [path, options]);
 
   /// Returns the whole contents of a text file as a string.
   ///
@@ -8981,8 +8986,14 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `options`: Optional: a record of options, {rooted, shared_tips}.
-  Object? robinsonFoulds(Object? treeA, Object? treeB, [Object? options]) =>
-      _invoke(this, 'robinson_foulds', 2, [treeA, treeB, options]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> robinsonFoulds(
+    Object? treeA,
+    Object? treeB, [
+    Object? options,
+  ]) =>
+      _record(this, 'robinson_foulds', 2, [treeA, treeB, options]);
 
   /// Draws a ROC curve with AUC from a Table of score and 0/1 label columns (label \>= 1 is positive), or from precomputed fpr and tpr columns. Returns SVG text; format "spec" returns a Record with thresholds and confusion counts.
   ///
@@ -10879,8 +10890,14 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `options`: Optional: a record of options, {pair}.
-  Object? superpose(Object? mobile, Object? target, [Object? options]) =>
-      _invoke(this, 'superpose', 2, [mobile, target, options]);
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> superpose(
+    Object? mobile,
+    Object? target, [
+    Object? options,
+  ]) =>
+      _record(this, 'superpose', 2, [mobile, target, options]);
 
   /// Weighted mean with a design-based standard error. Weights only: strata and clusters are not taken into account.
   ///
@@ -11410,8 +11427,10 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `options`: Optional: a record of options, {largest_first}.
-  Object? treeLadderize(Object? tree, [Object? options]) =>
-      _invoke(this, 'tree_ladderize', 1, [tree, options]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable treeLadderize(Object? tree, [Object? options]) =>
+      _table(this, 'tree_ladderize', 1, [tree, options]);
 
   /// Returns the labels of the tips (nodes with no children) of a tree table from nw_parse, in table order.
   ///
@@ -11428,8 +11447,10 @@ extension SessionBuiltins on Session {
   /// ```biolang
   /// tree_midpoint_root("(a:1,b:2,(c:1,d:6):1);") |> to_newick()
   /// ```
-  Object? treeMidpointRoot(Object? tree) =>
-      _invoke(this, 'tree_midpoint_root', 1, [tree]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable treeMidpointRoot(Object? tree) =>
+      _table(this, 'tree_midpoint_root', 1, [tree]);
 
   /// Returns the ape/ggtree node number of the most recent common ancestor of two or more tip labels in a tree table from nw_parse (tips are 1..N, internal nodes N+1.. in preorder).
   ///
@@ -11448,8 +11469,10 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `options`: Optional: a record of options, {keep}.
-  Object? treePrune(Object? tree, Object? tips, [Object? options]) =>
-      _invoke(this, 'tree_prune', 2, [tree, tips, options]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable treePrune(Object? tree, Object? tips, [Object? options]) =>
+      _table(this, 'tree_prune', 2, [tree, tips, options]);
 
   /// Puts the root on the branch between an outgroup (a tip name, or a List of tips that a branch separates from the rest) and the other tips, and returns the tree as an nw_parse table. position is the outgroup's share of that branch (0.5). Inner names that are all numbers are taken for support values and stay with their branches.
   ///
@@ -11460,8 +11483,10 @@ extension SessionBuiltins on Session {
   /// ```
   ///
   /// - `options`: Optional: a record of options, {position}.
-  Object? treeReroot(Object? tree, Object? outgroup, [Object? options]) =>
-      _invoke(this, 'tree_reroot', 2, [tree, outgroup, options]);
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable treeReroot(Object? tree, Object? outgroup, [Object? options]) =>
+      _table(this, 'tree_reroot', 2, [tree, outgroup, options]);
 
   /// Returns the string with leading and trailing whitespace removed.
   ///

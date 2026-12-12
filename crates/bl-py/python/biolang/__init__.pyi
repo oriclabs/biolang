@@ -3359,7 +3359,7 @@ def lr_score(matrix: Any, cell_labels: Any, lr_pairs: Any, /) -> Any:
 def ma_plot(table: Any, arg2: Any = ..., /) -> Any:
     """ma_plot(table, {a, m, title, theme, width, height, names, name_col, format}?) → Str (SVG) | Record
 
-    Draws an MA plot of log2 fold change (`m`, default log2fc) against mean expression (`a`, default baseMean) from a Table, marking |M| > 1. Points carry the gene, taken from `name_col` or a column such as gene, name or id, and its values, shown when the pointer rests on them: up to 1000, after which those that change most; `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record."""
+    Draws an MA plot of log2 fold change (`m`, default log2fc) against mean expression (`a`, default baseMean, or the base_mean of `nb_test`) from a Table, marking |M| > 1. Points carry the gene, taken from `name_col` or a column such as gene, name or id, and its values, shown when the pointer rests on them: up to 1000, after which those that change most; `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record."""
 
 def mad(x: Any, constant: Any = ..., /) -> Any:
     """mad(x, constant = 1.4826) → Float
