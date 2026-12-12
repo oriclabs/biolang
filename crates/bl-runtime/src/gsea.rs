@@ -144,6 +144,64 @@ fn whole_option(
     }
 }
 
+/// Read gene sets written as a list of `{name, genes}` records.
+///
+/// That is how the tutorials and the enrichment examples all write them, and it
+/// keeps set order readable in source. Shared by `enrich`/`ora` and `gsea` so
+/// the two cannot drift into accepting different shapes.
+/// The gene sets in the order given: with ties in p-value, results follow it.
+pub(crate) fn parse_gene_set_list(value: &Value, func: &str) -> Result<Vec<(String, Vec<String>)>> {
+    let items = match value {
+        Value::List(items) => items,
+        _ => {
+            return Err(BioLangError::type_error(
+                format!("{func}() gene sets must be a List of {{name, genes}} records"),
+                None,
+            ))
+        }
+    };
+
+    let mut sets: Vec<(String, Vec<String>)> = Vec::new();
+    for item in items.iter() {
+        let record = match item {
+            Value::Record(fields) | Value::Map(fields) => fields,
+            _ => {
+                return Err(BioLangError::type_error(
+                    format!("{func}() gene sets must be {{name, genes}} records"),
+                    None,
+                ))
+            }
+        };
+        let name = match record.get("name").and_then(|v| v.as_str()) {
+            Some(name) => name.to_string(),
+            None => {
+                return Err(BioLangError::type_error(
+                    format!("{func}() gene set needs a string 'name'"),
+                    None,
+                ))
+            }
+        };
+        let genes = match record.get("genes") {
+            Some(Value::List(items)) => items
+                .iter()
+                .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                .collect(),
+            _ => {
+                return Err(BioLangError::type_error(
+                    format!("{func}() gene set '{name}' needs a 'genes' list"),
+                    None,
+                ))
+            }
+        };
+        // A name given twice keeps its place, with the later genes.
+        match sets.iter_mut().find(|(existing, _)| *existing == name) {
+            Some(set) => set.1 = genes,
+            None => sets.push((name, genes)),
+        }
+    }
+    Ok(sets)
+}
+
 /// The sets in the order given.
 fn read_sets(value: &Value, func: &str) -> Result<Vec<(String, Vec<String>)>> {
     match value {
@@ -157,7 +215,7 @@ fn read_sets(value: &Value, func: &str) -> Result<Vec<(String, Vec<String>)>> {
                 )),
             })
             .collect(),
-        Value::List(_) => super::enrich::parse_gene_set_list(value, func),
+        Value::List(_) => parse_gene_set_list(value, func),
         other => Err(type_error(
             func,
             format!(

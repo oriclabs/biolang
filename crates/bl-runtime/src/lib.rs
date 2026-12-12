@@ -30,6 +30,7 @@ pub mod drug;
 pub mod env;
 pub mod epi;
 pub mod excel;
+pub mod expression_models;
 mod formula;
 pub mod genbank;
 pub mod glm_fit;
@@ -117,7 +118,6 @@ pub mod container;
 #[cfg(feature = "native")]
 pub mod enrich;
 #[cfg(feature = "native")]
-pub mod expression_models;
 pub mod fs;
 #[cfg(feature = "native")]
 pub mod http;

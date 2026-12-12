@@ -112,6 +112,30 @@ fn builtin_de_bruijn_graph(args: Vec<Value>) -> Result<Value> {
     Ok(Value::Record((result).into()))
 }
 
+/// The distances between the sequences of an alignment.
+#[cfg(feature = "native")]
+fn alignment_distances(alignment: &Value, options: RecordMap) -> Result<Value> {
+    bl_bio::call_bio_builtin(
+        "distance_matrix",
+        vec![alignment.clone(), Value::Record(options.into())],
+    )
+    .map_err(|mut e| {
+        e.message = e
+            .message
+            .replacen("distance_matrix()", "neighbor_joining()", 1);
+        e
+    })
+}
+
+#[cfg(not(feature = "native"))]
+fn alignment_distances(_: &Value, _: RecordMap) -> Result<Value> {
+    Err(BioLangError::runtime(
+        ErrorKind::IOError,
+        "neighbor_joining() of an alignment needs the native build; give it a distance matrix",
+        None,
+    ))
+}
+
 fn builtin_neighbor_joining(args: Vec<Value>) -> Result<Value> {
     let func = "neighbor_joining";
     let options = crate::text_files::options_arg(&args, 1, func, &["model"])?;
@@ -125,16 +149,7 @@ fn builtin_neighbor_joining(args: Vec<Value>) -> Result<Value> {
         _ => false,
     };
     let input = if is_alignment {
-        bl_bio::call_bio_builtin(
-            "distance_matrix",
-            vec![args[0].clone(), Value::Record(options.into())],
-        )
-        .map_err(|mut e| {
-            e.message = e
-                .message
-                .replacen("distance_matrix()", "neighbor_joining()", 1);
-            e
-        })?
+        alignment_distances(&args[0], options)?
     } else if options.contains_key("model") {
         return Err(BioLangError::type_error(
             "neighbor_joining(): model is for an alignment; these are distances already",
