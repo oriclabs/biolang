@@ -16,26 +16,189 @@ include!(concat!(env!("OUT_DIR"), "/option_keys.rs"));
 /// The keys `builtin` reads from an options record, if it takes one this
 /// check knows about.
 pub fn accepted_keys(builtin: &str) -> Option<&'static [&'static str]> {
+    // In bl-bio, where the generated list takes in the options of the readers
+    // dispatched beside it.
+    if builtin == "distance_matrix" {
+        return Some(&["model"]);
+    }
     OPTION_KEYS
         .binary_search_by(|(name, _)| name.cmp(&builtin))
         .ok()
         .map(|i| OPTION_KEYS[i].1)
 }
 
-/// Warn about each key of the options record in `args` that `builtin` does
-/// not read. The options record is the last argument, after at least one
+/// Builtins whose argument at this place, counted from 0, can only be an
+/// options record, with an example of one. Anything else there used to be
+/// dropped without a word: `distance_matrix(a, "k80")` gave p-distances. A
+/// builtin that also takes something else there, such as `glm`'s family or
+/// `bam`'s region, is not listed and looks at the argument itself.
+pub const OPTIONS_AT: &[(usize, &str, &[&str])] = &[
+    (1, "width: 640", &["render_plot"]),
+    (1, "shade: true", &["mosaic_data"]),
+    (
+        1,
+        "title: \"...\"",
+        &[
+            "circos",
+            "circos_plot",
+            "clustered_heatmap",
+            "cnv_plot",
+            "coverage_track",
+            "density",
+            "density_plot",
+            "ecdf_plot",
+            "elbow_plot",
+            "feature_plot",
+            "forest_plot",
+            "genome_track",
+            "heatmap",
+            "hic_map",
+            "histogram",
+            "ideogram",
+            "layered_plot",
+            "lollipop",
+            "ma_plot",
+            "manhattan",
+            "mosaic_plot",
+            "oncoprint",
+            "pca_plot",
+            "phylo_tree",
+            "plot",
+            "plot_grid",
+            "plot_spec",
+            "qq_plot",
+            "rainfall",
+            "roc_curve",
+            "sashimi",
+            "sequence_logo",
+            "umap_plot",
+            "upset",
+            "upset_plot",
+            "variable_feature_plot",
+            "venn",
+            "violin",
+            "violin_plot",
+            "volcano",
+            "volcano_plot",
+        ],
+    ),
+    (1, "width: 40", &["bar_chart", "boxplot", "quality_plot"]),
+    (1, "bins: 20", &["histogram_data"]),
+    (1, "coef: 1.5", &["boxplot_data"]),
+    (1, "bandwidth: 0.5", &["violin_data"]),
+    (1, "max_rows: 100", &["missingness_data"]),
+    (1, "label: \"...\"", &["heatmap_ascii"]),
+    (
+        1,
+        "model: \"k80\"",
+        &["distance_matrix", "neighbor_joining"],
+    ),
+    (
+        1,
+        "format: \"fasta\"",
+        &[
+            "alignment_text",
+            "alignments",
+            "parse_alignment",
+            "parse_alignments",
+            "read_alignment",
+        ],
+    ),
+    (
+        1,
+        "model: 1",
+        &["mmcif_parse", "pdb_parse", "read_structure"],
+    ),
+    (1, "level: \"residue\"", &["solvent_accessibility"]),
+    (1, "strict: true", &["plan_backend"]),
+    (1, "by: \"sample\"", &["row_number"]),
+    (1, "trim_m: 0.3", &["tmm_factors"]),
+    (1, "rooted: true", &["to_nexus"]),
+    (1, "largest_first: true", &["tree_ladderize"]),
+    (1, "trend: \"mean\"", &["vst"]),
+    (2, "title: \"...\"", &["dot_plot", "gsea_plot"]),
+    (2, "window: 10", &["dotplot"]),
+    (2, "confidence: 0.95", &["linear_fit_data"]),
+    (2, "width_mm: 90", &["save_pdf", "save_plot", "save_svg"]),
+    (2, "dpi: 300", &["save_png"]),
+    (2, "by: \"sample\"", &["cummax", "cummin", "cumsum", "rank"]),
+    (2, "k: 20", &["cca"]),
+    (2, "theta: 2", &["harmony_integrate"]),
+    (
+        2,
+        "min_pct: 0.1",
+        &["find_all_markers", "sc_find_all_markers"],
+    ),
+    (
+        2,
+        "k_anchor: 5",
+        &["sc_anchor_candidates", "sc_find_anchors"],
+    ),
+    (2, "n_neighbors: 15", &["umap"]),
+    (2, "perplexity: 30", &["tsne"]),
+    (2, "min_size: 15", &["gsea_multilevel"]),
+    (2, "weight: 1", &["running_enrichment"]),
+    (2, "rows: \"sample\"", &["model_matrix"]),
+    (2, "trend: \"mean\"", &["nb_fit"]),
+    (2, "threshold: 1", &["nb_test"]),
+    (2, "prior: \"normal\"", &["nb_shrink"]),
+    (2, "rooted: true", &["robinson_foulds"]),
+    (2, "pair: \"residue\"", &["superpose"]),
+    (2, "keep: true", &["tree_prune"]),
+    (2, "position: 0.5", &["tree_reroot"]),
+    (2, "format: \"fasta\"", &["write_alignment"]),
+    (
+        3,
+        "by: \"sample\"",
+        &["lag", "lead", "rolling_mean", "rolling_sum"],
+    ),
+    (3, "max_tm: 65", &["primer_design"]),
+    (3, "k_weight: 100", &["sc_integrate_anchors"]),
+    (3, "solver: \"lanczos\"", &["sc_pca"]),
+    (4, "max_iter: 100", &["nls"]),
+];
+
+/// Refuse an options argument that is not a record, and warn about each key
+/// of the options record in `args` that `builtin` does not read. For the
+/// warning the options record is the last argument, after at least one
 /// other; a lone record is the data of the call, not its options.
-pub fn check_call(builtin: &str, args: &[Value]) {
+pub fn check_call(builtin: &str, args: &[Value]) -> bl_core::error::Result<()> {
     if args.len() < 2 {
-        return;
+        return Ok(());
     }
-    let Some(Value::Record(options)) = args.last() else {
-        return;
-    };
-    let Some(keys) = accepted_keys(builtin) else {
-        return;
-    };
-    warn_unknown(builtin, options, keys);
+    let keys = accepted_keys(builtin);
+    if let Some(Value::Record(options)) = args.last() {
+        if let Some(keys) = keys {
+            warn_unknown(builtin, options, keys);
+        }
+    }
+    for (at, _, names) in OPTIONS_AT {
+        if names.contains(&builtin) {
+            require_record(builtin, args, *at)?;
+        }
+    }
+    Ok(())
+}
+
+/// An error unless argument `at`, the options, is a record, nil or absent.
+pub fn require_record(builtin: &str, args: &[Value], at: usize) -> bl_core::error::Result<()> {
+    match args.get(at) {
+        None | Some(Value::Nil | Value::Record(_) | Value::Map(_)) => Ok(()),
+        Some(other) => {
+            let example = OPTIONS_AT
+                .iter()
+                .find(|(_, _, names)| names.contains(&builtin))
+                .map(|(_, example, _)| format!(" such as {{{example}}}"));
+            Err(bl_core::error::BioLangError::type_error(
+                format!(
+                    "{builtin}(): options must be a Record{}, got {}",
+                    example.unwrap_or_default(),
+                    other.type_of()
+                ),
+                None,
+            ))
+        }
+    }
 }
 
 /// Warn about each key of `options` not among `accepted`, once per key per

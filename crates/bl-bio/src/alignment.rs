@@ -565,7 +565,8 @@ fn builtin_distance_matrix(args: Vec<Value>) -> Result<Value> {
     let seqs = extract_aligned_sequences(&args[0], "distance_matrix")?;
 
     let model = match args.get(1) {
-        Some(Value::Record(opts)) => match opts.get("model") {
+        None | Some(Value::Nil) => "p_distance",
+        Some(Value::Record(opts) | Value::Map(opts)) => match opts.get("model") {
             None | Some(Value::Nil) => "p_distance",
             Some(Value::Str(m)) => m.as_str(),
             Some(other) => {
@@ -578,7 +579,15 @@ fn builtin_distance_matrix(args: Vec<Value>) -> Result<Value> {
                 ))
             }
         },
-        _ => "p_distance",
+        Some(other) => {
+            return Err(BioLangError::type_error(
+                format!(
+                "distance_matrix(): options must be a Record such as {{model: \"k80\"}}, got {}",
+                other.type_of()
+            ),
+                None,
+            ))
+        }
     };
     let bases = base_frequencies(&seqs);
 

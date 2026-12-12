@@ -464,6 +464,11 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`json_stringify` writes a Matrix as its rows, in full.** It wrote the text
   shown on screen, rounded to four digits. Sparse matrices, sets and quality
   scores are written as `write_json` writes them.
+- **Options that are not a record are an error.** `distance_matrix(a, "k80")`
+  gave p-distances without a word, and the plots, the builtins that save them,
+  `umap`, `tsne`, the single-cell integration builtins, `nls`, `primer_design`,
+  `plan_backend` and the window functions (`cumsum`, `lag`, `rank`, ...) ignored
+  such an argument too. The error shows what to write: `{model: "k80"}`.
 - **`backbone_angles` had every phi and psi with the wrong sign.** An alpha
   helix came out at +60, +45 instead of -60, -45, as if the protein were its
   mirror image, and so did the Ramachandran angles of the `structure` package.

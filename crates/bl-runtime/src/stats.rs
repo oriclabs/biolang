@@ -567,6 +567,7 @@ pub fn call_stats_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         "kaplan_meier" => {
             // Route Table/Record input to bio_plots (visualization), List input to stats
             if matches!(&args[0], Value::Table(_) | Value::Record(_)) {
+                crate::options::require_record("kaplan_meier", &args, 1)?;
                 crate::bio_plots::call_bio_plots_builtin("kaplan_meier", args)
             } else {
                 builtin_kaplan_meier(args)

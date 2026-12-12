@@ -209,7 +209,7 @@ pub(crate) fn get_opt_f64(opts: &RecordMap, key: &str, default: f64) -> f64 {
 
 pub(crate) fn parse_options(args: &[Value]) -> RecordMap {
     if args.len() > 1 {
-        if let Value::Record(map) = &args[1] {
+        if let Value::Record(map) | Value::Map(map) = &args[1] {
             return (map).as_ref().clone();
         }
     }

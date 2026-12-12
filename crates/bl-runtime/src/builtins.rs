@@ -681,7 +681,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
     // unchanged; only a remote or sandboxed run narrows it.
     crate::policy::check(name, &args)?;
     refuse_consumed_stream(name, &args)?;
-    crate::options::check_call(name, &args);
+    crate::options::check_call(name, &args)?;
     match name {
         "print" => {
             let parts: Vec<String> = args.iter().map(format_for_display).collect();
