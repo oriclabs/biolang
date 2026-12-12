@@ -39,6 +39,9 @@ curl -fsSL https://biolang.dev/install.sh | sh
 iwr -useb https://biolang.dev/install.ps1 | iex
 ```
 
+Or download it yourself: [latest release](https://github.com/oriclabs/biolang/releases/latest)
+([all releases](https://github.com/oriclabs/biolang/releases)).
+
 ```bash
 bl run analysis.bl    # run a script
 bl repl               # try things interactively
