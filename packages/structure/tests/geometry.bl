@@ -1,7 +1,7 @@
 # A three-residue chain A plus one CA of chain B and a water, written with the
 # fixed PDB columns. Distances are worked by hand from the coordinates; the
-# RMSD values and dihedral angles were checked against numpy (Kabsch by SVD,
-# atan2 dihedral).
+# RMSD values were checked against numpy (Kabsch by SVD) and the dihedral
+# angles against Biopython.
 import "structure" as st
 
 fn near(a, b, tolerance) { abs(a - b) <= tolerance }
@@ -136,9 +136,9 @@ fn test_backbone_dihedrals_of_one_chain() {
     assert is_nan(angles[2].psi)
     # N1, CA1, C1 and N2 lie in the z = 0 plane, trans: psi = 180.
     assert near(abs(angles[0].psi), 180.0, 0.0000001)
-    assert near(angles[1].phi, -168.101715196, 0.0000001)
-    assert near(angles[1].psi, 152.485325296, 0.0000001)
-    assert near(angles[2].phi, -171.078712914, 0.0000001)
+    assert near(angles[1].phi, 168.101715196, 0.0000001)
+    assert near(angles[1].psi, -152.485325296, 0.0000001)
+    assert near(angles[2].phi, 171.078712914, 0.0000001)
 }
 
 fn test_an_ideal_helix_is_called_helix() {
@@ -161,4 +161,39 @@ fn test_composition_counts_one_assignment_per_ca() {
     # Three residues are too few for the i, i+4 helix rule.
     assert parts.helix == 0
     assert parts.helix + parts.sheet + parts.coil == 3
+}
+
+fn test_torsions_have_the_backbone_angles() {
+    let angles = st.torsions(atoms)
+    # The lone CA and the water have no backbone.
+    assert col(angles, "resname") == ["ALA", "GLY", "SER"]
+    assert near(angles[1].phi, 168.101715196, 0.0000001)
+    assert near(abs(angles[0].omega), 180.0, 0.0000001)
+    assert is_nan(angles[1].chi1)
+}
+
+fn test_surface_leaves_out_the_water() {
+    let shown = st.surface(st.chain(atoms, "A"))
+    assert col(shown, "resseq") == [1, 2, 3]
+    assert shown |> to_records |> all(|r| r.sasa > 0.0 and r.relative > 0.0)
+    assert nrow(st.surface(atoms, {level: "atom"})) == 10
+}
+
+fn test_superposed_pairs_residues() {
+    let turn = {rotation: [[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]], translation: [5.0, 5.0, 5.0]}
+    let other = transform_coords(atoms, turn) |> filter(|r| r.chain == "A" or r.resseq != 1)
+    let fit = st.superposed(atoms, other)
+    # Three alpha carbons of chain A; chain B has none in the other.
+    assert fit.pairs == 3
+    assert fit.left_out == [1, 0]
+    assert near(fit.rmsd, 0.0, 0.0000001)
+    assert near(fit.moved[2].x, other[2].x, 0.0000001)
+    assert nrow(fit.moved) == nrow(atoms)
+}
+
+fn test_confidence_has_a_band() {
+    let sure = st.confidence(atoms)
+    assert sure[0].plddt == 11.0
+    assert sure[0].band == "very low"
+    assert nrow(sure) == 4
 }

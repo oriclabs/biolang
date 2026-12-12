@@ -208,7 +208,7 @@ pub fn required_capabilities(name: &str) -> &'static [Capability] {
         // tables, and the builtins that open such a file to summarise it.
         "fasta" | "fastq" | "bed" | "gff" | "vcf" | "sam" | "bam" | "cram" | "maf" | "bedgraph"
         | "genbank" | "read_genbank" | "read_blast" | "read_hmmer" | "alignments"
-        | "read_alignment" => &[FsRead],
+        | "read_alignment" | "read_structure" => &[FsRead],
         "read_fasta" | "read_fastq" | "read_bed" | "read_gff" | "read_vcf" | "read_sam"
         | "read_bam" | "read_cram" | "read_maf" | "read_bedgraph" | "read_bigwig" | "bigwig" => {
             &[FsRead]

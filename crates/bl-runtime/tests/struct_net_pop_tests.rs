@@ -24,7 +24,7 @@ fn pdb_parse_basic() {
         "HETATM    4  O   HOH A 100       5.000   0.000   0.000  1.00 10.00           O  \n",
     );
     let args = vec![Value::Str(pdb.to_string())];
-    let result = structure::call_structure_builtin("pdb_parse", args).unwrap();
+    let result = bl_runtime::structure_ops::call_structure_ops_builtin("pdb_parse", args).unwrap();
     match result {
         Value::Table(t) => {
             assert_eq!(t.rows.len(), 4);
@@ -161,8 +161,11 @@ fn backbone_angles_smoke_test() {
         "ATOM      5  CA  GLY A   2      28.308   2.548   6.671  1.00  0.00           C  \n",
         "ATOM      6  C   GLY A   2      29.770   2.612   7.061  1.00  0.00           C  \n",
     );
-    let t_val =
-        structure::call_structure_builtin("pdb_parse", vec![Value::Str(pdb.to_string())]).unwrap();
+    let t_val = bl_runtime::structure_ops::call_structure_ops_builtin(
+        "pdb_parse",
+        vec![Value::Str(pdb.to_string())],
+    )
+    .unwrap();
     let result = structure::call_structure_builtin("backbone_angles", vec![t_val]).unwrap();
     match result {
         Value::Table(t) => {

@@ -237,6 +237,7 @@ diff_table
 difference
 differential_methylation
 diffusion_pseudotime
+dihedral
 dim
 dirname
 dist_matrix
@@ -570,6 +571,7 @@ min
 min_phred
 minimizers
 missingness_data
+mmcif_parse
 mode
 model_matrix
 module_score
@@ -683,6 +685,7 @@ pipeline_steps
 pivot_longer
 pivot_wider
 plan_backend
+plddt
 plnorm
 plot
 plot_grid
@@ -862,6 +865,7 @@ sleep
 slice
 snn_graph
 solve
+solvent_accessibility
 sort
 sort_by
 sorting_reversals
@@ -947,6 +951,7 @@ suffix_array
 sum
 summarize
 summary
+superpose
 survey_mean
 survey_prop
 svd
@@ -992,10 +997,12 @@ tool_available
 tool_list
 top_loci
 topological_sort
+torsion_angles
 tpm
 tpm_matrix
 trace
 transcribe
+transform_coords
 translate
 transpose
 tree_ladderize

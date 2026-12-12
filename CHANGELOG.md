@@ -94,6 +94,16 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   score together, so that their order does not change the result. `gsea_plot`
   draws the running sum of a set and `running_enrichment` gives its numbers.
   `parse_gmt` reads gene sets from text. `gsea` is as it was.
+- **Structures from mmCIF files, and more to work out from them.**
+  `read_structure(path)` reads PDB and mmCIF, plain or gzipped, into the table
+  `pdb_parse` gives; `mmcif_parse(text)` takes text. All three choose models and
+  alternate locations (`{model: "all", altloc: "highest"}`) and can add the
+  insertion code and occupancy. `torsion_angles(atoms)` gives phi, psi, omega and
+  the side-chain angles, `solvent_accessibility(atoms)` the surface per residue
+  or atom, `plddt(atoms)` AlphaFold's confidence, and `superpose(mobile, target)`
+  the rotation and translation as well as the RMSD, for `transform_coords` to
+  apply. The `structure` package has them as `torsions`, `surface`, `confidence`
+  and `superposed`. Compared with Biopython.
 - **Trees can be rooted, pruned, compared and written.** `tree_reroot`,
   `tree_midpoint_root`, `tree_prune`, `tree_ladderize` and `robinson_foulds`
   take the table of `nw_parse`, Newick text or a `neighbor_joining` tree.
@@ -442,6 +452,15 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **`backbone_angles` had every phi and psi with the wrong sign.** An alpha
+  helix came out at +60, +45 instead of -60, -45, as if the protein were its
+  mirror image, and so did the Ramachandran angles of the `structure` package.
+  **Results from earlier releases need their sign changed.** The angles are now
+  those of Biopython. It also gave angles across a gap in the chain, which are
+  now NaN.
+- **`pdb_parse` keeps atoms whose alternate locations have no letter A.** They
+  were left out. `st.ca_atoms` and `secondary_structure` no longer take a
+  calcium ion, also called CA, for an alpha carbon.
 - **A plot specification keeps every option.** Asked for with
   `{format: "spec"}` (or as HTML), `umap_plot`, `pca_plot`, `violin`,
   `dot_plot`, the heatmaps, `volcano` and `ma_plot` lost their palette, and

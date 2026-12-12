@@ -261,6 +261,7 @@ diff_table
 difference
 differential_methylation
 diffusion_pseudotime
+dihedral
 dim
 dirname
 discord
@@ -665,6 +666,7 @@ min_phred
 minimizers
 missingness_data
 mkdir
+mmcif_parse
 mode
 model_matrix
 module_score
@@ -806,6 +808,7 @@ pipeline_steps
 pivot_longer
 pivot_wider
 plan_backend
+plddt
 plnorm
 plot
 plot_grid
@@ -923,6 +926,7 @@ read_sam
 read_sas
 read_sav
 read_stats
+read_structure
 read_text
 read_tsv
 read_vcf
@@ -1051,6 +1055,7 @@ sleep
 slice
 snn_graph
 solve
+solvent_accessibility
 sort
 sort_by
 sorting_reversals
@@ -1142,6 +1147,7 @@ suffix_array
 sum
 summarize
 summary
+superpose
 survey_mean
 survey_prop
 svd
@@ -1195,10 +1201,12 @@ tool_pull
 tool_search
 top_loci
 topological_sort
+torsion_angles
 tpm
 tpm_matrix
 trace
 transcribe
+transform_coords
 translate
 transpose
 tree_ladderize

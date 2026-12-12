@@ -1065,7 +1065,7 @@
       "name": "backbone_angles",
       "signature": "backbone_angles(atoms) → Table",
       "category": "bio",
-      "summary": "Returns the phi and psi backbone dihedral angles in degrees for each residue of a pdb_parse atom table, as chain, resseq, phi, psi; NaN at chain ends.",
+      "summary": "Returns the phi and psi backbone dihedral angles in degrees for each residue of a structure table (read_structure, pdb_parse), as chain, resseq, phi, psi; NaN at chain ends and at gaps. torsion_angles() adds omega and the side chains.",
       "parameters": [
         "atoms"
       ],
@@ -4686,6 +4686,26 @@
         "kind": "exact",
         "minimum": 3,
         "maximum": 3
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "dihedral",
+      "signature": "dihedral(a, b, c, d) → Float",
+      "category": "bio",
+      "summary": "Returns the dihedral angle in degrees, from -180 to 180, of four points [x, y, z]: positive when, seen along the middle pair, the last is turned clockwise from the first. NaN when three of them are on a line.",
+      "parameters": [
+        "a",
+        "b",
+        "c",
+        "d"
+      ],
+      "returnType": "Float",
+      "example": "dihedral([1, 0, 0], [0, 0, 0], [0, 0, 1], [0, 1, 1])  # → 90",
+      "arity": {
+        "kind": "exact",
+        "minimum": 4,
+        "maximum": 4
       },
       "metadataQuality": "curated"
     },
@@ -11880,6 +11900,24 @@
       "metadataQuality": "curated"
     },
     {
+      "name": "mmcif_parse",
+      "signature": "mmcif_parse(cif_text, {model, altloc, details, names}?) → Table",
+      "category": "bio",
+      "summary": "Parses the atoms of mmCIF text (not a path; see read_structure) into the table pdb_parse gives. names says whose chains, residue numbers and names to use: \"author\" (default, as in PDB files) or \"archive\" (label_). Options: model (a number, or \"all\"; the first when not given), altloc (which alternate location of each residue: \"first\", which is A where there is one, \"highest\" for the one with the most occupancy, a letter, or \"all\") and details (adds icode, altloc, occupancy and model; on with \"all\").",
+      "parameters": [
+        "cif_text",
+        "{model, altloc, details, names}?"
+      ],
+      "returnType": "Table",
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 1,
+        "maximum": 2
+      },
+      "metadataQuality": "curated"
+    },
+    {
       "name": "mode",
       "signature": "mode(x) → Float",
       "category": "stats",
@@ -14000,18 +14038,19 @@
     },
     {
       "name": "pdb_parse",
-      "signature": "pdb_parse(pdb_text) → Table",
+      "signature": "pdb_parse(pdb_text, {model, altloc, details}?) → Table",
       "category": "bio",
-      "summary": "Parses ATOM and HETATM lines of PDB text (not a path; first model, altloc A only) into a table with record, serial, atom, resname, chain, resseq, x, y, z, bfactor, element.",
+      "summary": "Parses the ATOM and HETATM lines of PDB text (not a path; see read_structure) into a table with record, serial, atom, resname, chain, resseq, x, y, z, bfactor, element. Options: model (a number, or \"all\"; the first when not given), altloc (which alternate location of each residue: \"first\", which is A where there is one, \"highest\" for the one with the most occupancy, a letter, or \"all\") and details (adds icode, altloc, occupancy and model; on with \"all\").",
       "parameters": [
-        "pdb_text"
+        "pdb_text",
+        "{model, altloc, details}?"
       ],
       "returnType": "Table",
       "example": null,
       "arity": {
-        "kind": "exact",
+        "kind": "range",
         "minimum": 1,
-        "maximum": 1
+        "maximum": 2
       },
       "metadataQuality": "curated"
     },
@@ -14394,6 +14433,23 @@
         "kind": "range",
         "minimum": 1,
         "maximum": 2
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "plddt",
+      "signature": "plddt(atoms) → Table",
+      "category": "bio",
+      "summary": "Returns AlphaFold's confidence per residue, 0 to 100, from the bfactor column of a structure table of a predicted model: plddt, and band, which is very high (90 and up), confident (70), low (50) or very low. The value is that of the alpha carbon. In an experimental structure the column holds B factors, which say something else.",
+      "parameters": [
+        "atoms"
+      ],
+      "returnType": "Table",
+      "example": "plddt(read_structure(\"AF-P69905-F1-model_v6.cif\")) |> filter(|r| r.plddt >= 70)",
+      "arity": {
+        "kind": "exact",
+        "minimum": 1,
+        "maximum": 1
       },
       "metadataQuality": "curated"
     },
@@ -16508,6 +16564,24 @@
         "kind": "exact",
         "minimum": 1,
         "maximum": 1
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "read_structure",
+      "signature": "read_structure(path, {model, altloc, details, names}?) → Table",
+      "category": "bio",
+      "summary": "Reads a PDB or mmCIF file, plain or gzipped, into a table with record, serial, atom, resname, chain, resseq, x, y, z, bfactor, element. The content says which it is, and both give the same rows, but PDB serial numbers also count the ends of chains. Options: model (a number, or \"all\"; the first when not given), altloc (which alternate location of each residue: \"first\", which is A where there is one, \"highest\" for the one with the most occupancy, a letter, or \"all\") and details (adds icode, altloc, occupancy and model; on with \"all\"); and names for mmCIF: \"author\" (default) or \"archive\".",
+      "parameters": [
+        "path",
+        "{model, altloc, details, names}?"
+      ],
+      "returnType": "Int",
+      "example": "let atoms = read_structure(\"4hhb.cif\")\natoms |> filter(|a| a.chain == \"A\" and a.atom == \"CA\") |> nrow()",
+      "arity": {
+        "kind": "range",
+        "minimum": 1,
+        "maximum": 2
       },
       "metadataQuality": "curated"
     },
@@ -18834,6 +18908,24 @@
       "metadataQuality": "curated"
     },
     {
+      "name": "solvent_accessibility",
+      "signature": "solvent_accessibility(atoms, {level, probe, points, hetero, hydrogens, radii}?) → Table",
+      "category": "bio",
+      "summary": "Returns the solvent-accessible surface in square Angstrom of each residue of a structure table (Shrake and Rupley's method with Bondi's radii): sasa, and relative, the share of the most that residue can show (Tien 2013; nil for other than the 20 amino acids). Waters, hydrogens and other HETATM atoms are left out. Options: level (\"residue\" or \"atom\", which adds sasa to the atoms), probe (1.4), points per atom (960), hetero and hydrogens (true to take them in), radii ({FE: 1.5}) for elements without one. Each model is worked out alone.",
+      "parameters": [
+        "atoms",
+        "{level, probe, points, hetero, hydrogens, radii}?"
+      ],
+      "returnType": "Table",
+      "example": "solvent_accessibility(read_structure(\"1crn.cif\")) |> filter(|r| r.relative < 0.2)",
+      "arity": {
+        "kind": "range",
+        "minimum": 1,
+        "maximum": 2
+      },
+      "metadataQuality": "curated"
+    },
+    {
       "name": "sort",
       "signature": "sort(list, cmp_fn?) → List",
       "category": "list",
@@ -20482,6 +20574,25 @@
       "metadataQuality": "curated"
     },
     {
+      "name": "superpose",
+      "signature": "superpose(mobile, target, {pair}?) → Record{rmsd, pairs, left_out, rotation, translation}",
+      "category": "bio",
+      "summary": "Moves one set of points onto another as a rigid body so that the root mean square distance is least. Returns rmsd, pairs, rotation (three rows) and translation; transform_coords() applies them. Points are lists of [x, y, z] or structure tables, paired in order; {pair: \"residue\"} pairs the atoms both tables have by chain, residue number and atom name, and left_out counts the others of each. Never a mirror image.",
+      "parameters": [
+        "mobile",
+        "target",
+        "{pair}?"
+      ],
+      "returnType": "List",
+      "example": "let fit = superpose([[0, 0, 0], [1, 0, 0], [0, 2, 0]], [[5, 5, 5], [5, 6, 5], [3, 5, 5]])\nfit.translation  # → [5, 5, 5]",
+      "arity": {
+        "kind": "range",
+        "minimum": 2,
+        "maximum": 3
+      },
+      "metadataQuality": "curated"
+    },
+    {
       "name": "survey_mean",
       "signature": "survey_mean(values, weights, conf_level?) → Record",
       "category": "stats",
@@ -21407,6 +21518,23 @@
       "metadataQuality": "curated"
     },
     {
+      "name": "torsion_angles",
+      "signature": "torsion_angles(atoms) → Table",
+      "category": "bio",
+      "summary": "Returns the torsion angles in degrees of each residue of a structure table: phi, psi, omega (about the bond to the next residue) and chi1 to chi5 of the side chain, with the residue's chain, number and name. NaN where an atom is missing, the residue has no such angle, or the chain has a gap. Give it one alternate location.",
+      "parameters": [
+        "atoms"
+      ],
+      "returnType": "Table",
+      "example": "torsion_angles(read_structure(\"1crn.cif\")) |> select(\"resseq\", \"phi\", \"psi\")",
+      "arity": {
+        "kind": "exact",
+        "minimum": 1,
+        "maximum": 1
+      },
+      "metadataQuality": "curated"
+    },
+    {
       "name": "tpm",
       "signature": "tpm(counts, lengths) → List|Table",
       "category": "bio",
@@ -21473,6 +21601,24 @@
         "kind": "exact",
         "minimum": 1,
         "maximum": 1
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "transform_coords",
+      "signature": "transform_coords(points, transform) → List|Table",
+      "category": "bio",
+      "summary": "Turns and shifts points (a list of [x, y, z], or a table, which keeps its other columns) by the rotation and translation of a superpose() result.",
+      "parameters": [
+        "points",
+        "transform"
+      ],
+      "returnType": "List",
+      "example": "let mobile = [[0, 0, 0], [1, 0, 0], [0, 2, 0]]\ntransform_coords(mobile, superpose(mobile, [[5, 5, 5], [5, 6, 5], [3, 5, 5]]))",
+      "arity": {
+        "kind": "exact",
+        "minimum": 2,
+        "maximum": 2
       },
       "metadataQuality": "curated"
     },

@@ -418,7 +418,7 @@ export interface BioLangBuiltins {
    */
   backCalculate(fit: unknown, responses: unknown, options?: unknown): BioJsValue;
   /**
-   * Returns the phi and psi backbone dihedral angles in degrees for each residue of a pdb_parse atom table, as chain, resseq, phi, psi; NaN at chain ends.
+   * Returns the phi and psi backbone dihedral angles in degrees for each residue of a structure table (read_structure, pdb_parse), as chain, resseq, phi, psi; NaN at chain ends and at gaps. torsion_angles() adds omega and the side chains.
    *
    * BioLang: `backbone_angles(atoms) → Table`
    */
@@ -1754,6 +1754,16 @@ export interface BioLangBuiltins {
    * BioLang: `diffusion_pseudotime(embedding, knn_edges, start_cell) → List[Float]`
    */
   diffusionPseudotime(embedding: unknown, knnEdges: unknown, startCell: unknown): BioJsValue;
+  /**
+   * Returns the dihedral angle in degrees, from -180 to 180, of four points [x, y, z]: positive when, seen along the middle pair, the last is turned clockwise from the first. NaN when three of them are on a line.
+   *
+   * BioLang: `dihedral(a, b, c, d) → Float`
+   *
+   * ```biolang
+   * dihedral([1, 0, 0], [0, 0, 0], [0, 0, 1], [0, 1, 1])  # → 90
+   * ```
+   */
+  dihedral(a: unknown, b: unknown, c: unknown, d: unknown): BioJsValue;
   /**
    * Returns the dimensions of a Matrix as [nrow, ncol].
    *
@@ -4491,6 +4501,13 @@ export interface BioLangBuiltins {
    */
   mkdir(path: unknown): BioJsValue;
   /**
+   * Parses the atoms of mmCIF text (not a path; see read_structure) into the table pdb_parse gives. names says whose chains, residue numbers and names to use: "author" (default, as in PDB files) or "archive" (label_). Options: model (a number, or "all"; the first when not given), altloc (which alternate location of each residue: "first", which is A where there is one, "highest" for the one with the most occupancy, a letter, or "all") and details (adds icode, altloc, occupancy and model; on with "all").
+   *
+   * BioLang: `mmcif_parse(cif_text, {model, altloc, details, names}?) → Table`
+   * @param options Optional: a record of options, {model, altloc, details, names}.
+   */
+  mmcifParse(cifText: unknown, options?: unknown): BioJsValue;
+  /**
    * The most frequent value.
    *
    * BioLang: `mode(x) → Float`
@@ -5323,11 +5340,12 @@ export interface BioLangBuiltins {
    */
   pdbEntry(pdbId: unknown): BioJsValue;
   /**
-   * Parses ATOM and HETATM lines of PDB text (not a path; first model, altloc A only) into a table with record, serial, atom, resname, chain, resseq, x, y, z, bfactor, element.
+   * Parses the ATOM and HETATM lines of PDB text (not a path; see read_structure) into a table with record, serial, atom, resname, chain, resseq, x, y, z, bfactor, element. Options: model (a number, or "all"; the first when not given), altloc (which alternate location of each residue: "first", which is A where there is one, "highest" for the one with the most occupancy, a letter, or "all") and details (adds icode, altloc, occupancy and model; on with "all").
    *
-   * BioLang: `pdb_parse(pdb_text) → Table`
+   * BioLang: `pdb_parse(pdb_text, {model, altloc, details}?) → Table`
+   * @param options Optional: a record of options, {model, altloc, details}.
    */
-  pdbParse(pdbText: unknown): BioJsValue;
+  pdbParse(pdbText: unknown, options?: unknown): BioJsValue;
   /**
    * Runs an RCSB full-text search over experimental structures and returns up to 25 matching PDB IDs; an empty list when nothing matches.
    *
@@ -5466,6 +5484,16 @@ export interface BioLangBuiltins {
    * @param options Optional: a record of options, {strict, n_cells}.
    */
   planBackend(capability: unknown, options?: unknown): BioJsValue;
+  /**
+   * Returns AlphaFold's confidence per residue, 0 to 100, from the bfactor column of a structure table of a predicted model: plddt, and band, which is very high (90 and up), confident (70), low (50) or very low. The value is that of the alpha carbon. In an experimental structure the column holds B factors, which say something else.
+   *
+   * BioLang: `plddt(atoms) → Table`
+   *
+   * ```biolang
+   * plddt(read_structure("AF-P69905-F1-model_v6.cif")) |> filter(|r| r.plddt >= 70)
+   * ```
+   */
+  plddt(atoms: unknown): BioJsValue;
   /**
    * plnorm(x, meanlog = 0, sdlog = 1): log-normal cumulative probability.
    *
@@ -6291,6 +6319,18 @@ export interface BioLangBuiltins {
    * BioLang: `read_stats(fastq_path) → Record{total_reads, total_bases, length, quality, gc_content, n_content, adapters, duplication_rate}`
    */
   readStats(fastqPath: unknown): BioJsValue;
+  /**
+   * Reads a PDB or mmCIF file, plain or gzipped, into a table with record, serial, atom, resname, chain, resseq, x, y, z, bfactor, element. The content says which it is, and both give the same rows, but PDB serial numbers also count the ends of chains. Options: model (a number, or "all"; the first when not given), altloc (which alternate location of each residue: "first", which is A where there is one, "highest" for the one with the most occupancy, a letter, or "all") and details (adds icode, altloc, occupancy and model; on with "all"); and names for mmCIF: "author" (default) or "archive".
+   *
+   * BioLang: `read_structure(path, {model, altloc, details, names}?) → Table`
+   *
+   * ```biolang
+   * let atoms = read_structure("4hhb.cif")
+   * atoms |> filter(|a| a.chain == "A" and a.atom == "CA") |> nrow()
+   * ```
+   * @param options Optional: a record of options, {model, altloc, details, names}.
+   */
+  readStructure(path: unknown, options?: unknown): BioJsValue;
   /**
    * Returns the whole contents of a text file as a string.
    *
@@ -7171,6 +7211,17 @@ export interface BioLangBuiltins {
    */
   solve(a: unknown, b: unknown): BioJsValue;
   /**
+   * Returns the solvent-accessible surface in square Angstrom of each residue of a structure table (Shrake and Rupley's method with Bondi's radii): sasa, and relative, the share of the most that residue can show (Tien 2013; nil for other than the 20 amino acids). Waters, hydrogens and other HETATM atoms are left out. Options: level ("residue" or "atom", which adds sasa to the atoms), probe (1.4), points per atom (960), hetero and hydrogens (true to take them in), radii ({FE: 1.5}) for elements without one. Each model is worked out alone.
+   *
+   * BioLang: `solvent_accessibility(atoms, {level, probe, points, hetero, hydrogens, radii}?) → Table`
+   *
+   * ```biolang
+   * solvent_accessibility(read_structure("1crn.cif")) |> filter(|r| r.relative < 0.2)
+   * ```
+   * @param options Optional: a record of options, {level, probe, points, hetero, hydrogens, radii}.
+   */
+  solventAccessibility(atoms: unknown, options?: unknown): BioJsValue;
+  /**
    * A sorted copy of a list, smallest first, or ordered by a comparison |a, b| that returns a negative number, zero or a positive number.
    *
    * BioLang: `sort(list, cmp_fn?) → List`
@@ -7959,6 +8010,18 @@ export interface BioLangBuiltins {
    */
   summary(listOrTable: unknown): BioJsValue;
   /**
+   * Moves one set of points onto another as a rigid body so that the root mean square distance is least. Returns rmsd, pairs, rotation (three rows) and translation; transform_coords() applies them. Points are lists of [x, y, z] or structure tables, paired in order; {pair: "residue"} pairs the atoms both tables have by chain, residue number and atom name, and left_out counts the others of each. Never a mirror image.
+   *
+   * BioLang: `superpose(mobile, target, {pair}?) → Record{rmsd, pairs, left_out, rotation, translation}`
+   *
+   * ```biolang
+   * let fit = superpose([[0, 0, 0], [1, 0, 0], [0, 2, 0]], [[5, 5, 5], [5, 6, 5], [3, 5, 5]])
+   * fit.translation  # → [5, 5, 5]
+   * ```
+   * @param options Optional: a record of options, {pair}.
+   */
+  superpose(mobile: unknown, target: unknown, options?: unknown): BioJsValue;
+  /**
    * Weighted mean with a design-based standard error. Weights only: strata and clusters are not taken into account.
    *
    * BioLang: `survey_mean(values, weights, conf_level?) → Record`
@@ -8310,6 +8373,16 @@ export interface BioLangBuiltins {
    */
   topologicalSort(graph: unknown): BioJsValue;
   /**
+   * Returns the torsion angles in degrees of each residue of a structure table: phi, psi, omega (about the bond to the next residue) and chi1 to chi5 of the side chain, with the residue's chain, number and name. NaN where an atom is missing, the residue has no such angle, or the chain has a gap. Give it one alternate location.
+   *
+   * BioLang: `torsion_angles(atoms) → Table`
+   *
+   * ```biolang
+   * torsion_angles(read_structure("1crn.cif")) |> select("resseq", "phi", "psi")
+   * ```
+   */
+  torsionAngles(atoms: unknown): BioJsValue;
+  /**
    * Transcripts per million from read counts and gene lengths in bases: lists of counts and lengths give a list, a counts table and a lengths table give a table with a tpm column.
    *
    * BioLang: `tpm(counts, lengths) → List|Table`
@@ -8337,6 +8410,17 @@ export interface BioLangBuiltins {
    * ```
    */
   transcribe(dna: unknown): BioJsValue;
+  /**
+   * Turns and shifts points (a list of [x, y, z], or a table, which keeps its other columns) by the rotation and translation of a superpose() result.
+   *
+   * BioLang: `transform_coords(points, transform) → List|Table`
+   *
+   * ```biolang
+   * let mobile = [[0, 0, 0], [1, 0, 0], [0, 2, 0]]
+   * transform_coords(mobile, superpose(mobile, [[5, 5, 5], [5, 6, 5], [3, 5, 5]]))
+   * ```
+   */
+  transformCoords(points: unknown, transform: unknown): BioJsValue;
   /**
    * Translate a DNA or RNA coding sequence to protein, three bases per amino acid. It stops at the first stop codon unless {to_stop: false}; {table: n} picks an NCBI genetic code (default 1, the standard code; 2 is vertebrate mitochondrial, 11 bacterial), and {cds: true} checks a whole coding sequence, as Biopython does: a start codon (read as M), whole codons, and one stop at the end.
    *
@@ -9371,6 +9455,7 @@ export const BUILTIN_METHODS: ReadonlyArray<readonly [string, string, number, nu
   ["difference", "difference", 2, 2],
   ["differentialMethylation", "differential_methylation", 3, 3],
   ["diffusionPseudotime", "diffusion_pseudotime", 3, 3],
+  ["dihedral", "dihedral", 4, 4],
   ["dim", "dim", 1, 1],
   ["dirname", "dirname", 1, 1],
   ["discord", "discord", 1, 2],
@@ -9775,6 +9860,7 @@ export const BUILTIN_METHODS: ReadonlyArray<readonly [string, string, number, nu
   ["minimizers", "minimizers", 3, 3],
   ["missingnessData", "missingness_data", 1, 2],
   ["mkdir", "mkdir", 1, 1],
+  ["mmcifParse", "mmcif_parse", 1, 2],
   ["mode", "mode", 1, 1],
   ["modelMatrix", "model_matrix", 2, 3],
   ["moduleScore", "module_score", 2, 2],
@@ -9894,7 +9980,7 @@ export const BUILTIN_METHODS: ReadonlyArray<readonly [string, string, number, nu
   ["pdbChains", "pdb_chains", 1, 1],
   ["pdbEntity", "pdb_entity", 2, 2],
   ["pdbEntry", "pdb_entry", 1, 1],
-  ["pdbParse", "pdb_parse", 1, 1],
+  ["pdbParse", "pdb_parse", 1, 2],
   ["pdbSearch", "pdb_search", 1, 1],
   ["pdbSequence", "pdb_sequence", 2, 2],
   ["peakAnnotation", "peak_annotation", 2, 2],
@@ -9916,6 +10002,7 @@ export const BUILTIN_METHODS: ReadonlyArray<readonly [string, string, number, nu
   ["pivotLonger", "pivot_longer", 4, 4],
   ["pivotWider", "pivot_wider", 3, 3],
   ["planBackend", "plan_backend", 1, 2],
+  ["plddt", "plddt", 1, 1],
   ["plnorm", "plnorm", 1, 3],
   ["plot", "plot", 1, 2],
   ["plotGrid", "plot_grid", 1, 2],
@@ -10033,6 +10120,7 @@ export const BUILTIN_METHODS: ReadonlyArray<readonly [string, string, number, nu
   ["readSas", "read_sas", 1, 1],
   ["readSav", "read_sav", 1, 1],
   ["readStats", "read_stats", 1, 1],
+  ["readStructure", "read_structure", 1, 2],
   ["readText", "read_text", 1, 1],
   ["readTsv", "read_tsv", 1, 2],
   ["readVcf", "read_vcf", 1, 2],
@@ -10161,6 +10249,7 @@ export const BUILTIN_METHODS: ReadonlyArray<readonly [string, string, number, nu
   ["slice", "slice", 2, 3],
   ["snnGraph", "snn_graph", 1, 3],
   ["solve", "solve", 2, 2],
+  ["solventAccessibility", "solvent_accessibility", 1, 2],
   ["sort", "sort", 1, 2],
   ["sortBy", "sort_by", 2, 2],
   ["sortingReversals", "sorting_reversals", 2, 2],
@@ -10252,6 +10341,7 @@ export const BUILTIN_METHODS: ReadonlyArray<readonly [string, string, number, nu
   ["sum", "sum", 1, 1],
   ["summarize", "summarize", 2, 2],
   ["summary", "summary", 1, 1],
+  ["superpose", "superpose", 2, 3],
   ["surveyMean", "survey_mean", 2, 3],
   ["surveyProp", "survey_prop", 2, 3],
   ["svd", "svd", 1, 1],
@@ -10305,10 +10395,12 @@ export const BUILTIN_METHODS: ReadonlyArray<readonly [string, string, number, nu
   ["toolSearch", "tool_search", 1, 2],
   ["topLoci", "top_loci", 1, 2],
   ["topologicalSort", "topological_sort", 1, 1],
+  ["torsionAngles", "torsion_angles", 1, 1],
   ["tpm", "tpm", 2, 2],
   ["tpmMatrix", "tpm_matrix", 2, 2],
   ["trace", "trace", 1, 1],
   ["transcribe", "transcribe", 1, 1],
+  ["transformCoords", "transform_coords", 2, 2],
   ["translate", "translate", 1, 2],
   ["transpose", "transpose", 1, 1],
   ["treeLadderize", "tree_ladderize", 1, 2],

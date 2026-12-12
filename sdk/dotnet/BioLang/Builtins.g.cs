@@ -685,7 +685,7 @@ public sealed partial class Session
     public Table BackCalculate(JsonNode? fit, JsonNode? responses, JsonNode? options = null) =>
         ReturnType.Table("back_calculate", InvokeBuiltin("back_calculate", 2, [fit, responses, options]));
 
-    /// <summary>Returns the phi and psi backbone dihedral angles in degrees for each residue of a pdb_parse atom table, as chain, resseq, phi, psi; NaN at chain ends.</summary>
+    /// <summary>Returns the phi and psi backbone dihedral angles in degrees for each residue of a structure table (read_structure, pdb_parse), as chain, resseq, phi, psi; NaN at chain ends and at gaps. torsion_angles() adds omega and the side chains.</summary>
     /// <remarks>
     /// <para>BioLang: <c>backbone_angles(atoms) → Table</c></para>
     /// </remarks>
@@ -2884,6 +2884,22 @@ public sealed partial class Session
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public JsonArray DiffusionPseudotime(JsonNode? embedding, JsonNode? knnEdges, JsonNode? startCell) =>
         ReturnType.List("diffusion_pseudotime", InvokeBuiltin("diffusion_pseudotime", 3, [embedding, knnEdges, startCell]));
+
+    /// <summary>Returns the dihedral angle in degrees, from -180 to 180, of four points [x, y, z]: positive when, seen along the middle pair, the last is turned clockwise from the first. NaN when three of them are on a line.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>dihedral(a, b, c, d) → Float</c></para>
+    /// <code>
+    /// dihedral([1, 0, 0], [0, 0, 0], [0, 0, 1], [0, 1, 1])  # → 90
+    /// </code>
+    /// </remarks>
+    /// <param name="a">Required.</param>
+    /// <param name="b">Required.</param>
+    /// <param name="c">Required.</param>
+    /// <param name="d">Required.</param>
+    /// <returns>Returns the BioLang Float as <c>double</c>; an Int result is widened.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public double Dihedral(JsonNode? a, JsonNode? b, JsonNode? c, JsonNode? d) =>
+        ReturnType.Float("dihedral", InvokeBuiltin("dihedral", 4, [a, b, c, d]));
 
     /// <summary>Returns the dimensions of a Matrix as [nrow, ncol].</summary>
     /// <remarks>
@@ -7297,6 +7313,17 @@ public sealed partial class Session
     public JsonNode? Mkdir(JsonNode? path) =>
         InvokeBuiltin("mkdir", 1, [path]);
 
+    /// <summary>Parses the atoms of mmCIF text (not a path; see read_structure) into the table pdb_parse gives. names says whose chains, residue numbers and names to use: "author" (default, as in PDB files) or "archive" (label_). Options: model (a number, or "all"; the first when not given), altloc (which alternate location of each residue: "first", which is A where there is one, "highest" for the one with the most occupancy, a letter, or "all") and details (adds icode, altloc, occupancy and model; on with "all").</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>mmcif_parse(cif_text, {model, altloc, details, names}?) → Table</c></para>
+    /// </remarks>
+    /// <param name="cifText">Required.</param>
+    /// <param name="options">Optional: a record of options, {model, altloc, details, names}.</param>
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table MmcifParse(JsonNode? cifText, JsonNode? options = null) =>
+        ReturnType.Table("mmcif_parse", InvokeBuiltin("mmcif_parse", 1, [cifText, options]));
+
     /// <summary>The most frequent value.</summary>
     /// <remarks>
     /// <para>BioLang: <c>mode(x) → Float</c></para>
@@ -8626,15 +8653,16 @@ public sealed partial class Session
     public JsonObject PdbEntry(JsonNode? pdbId) =>
         ReturnType.Record("pdb_entry", InvokeBuiltin("pdb_entry", 1, [pdbId]));
 
-    /// <summary>Parses ATOM and HETATM lines of PDB text (not a path; first model, altloc A only) into a table with record, serial, atom, resname, chain, resseq, x, y, z, bfactor, element.</summary>
+    /// <summary>Parses the ATOM and HETATM lines of PDB text (not a path; see read_structure) into a table with record, serial, atom, resname, chain, resseq, x, y, z, bfactor, element. Options: model (a number, or "all"; the first when not given), altloc (which alternate location of each residue: "first", which is A where there is one, "highest" for the one with the most occupancy, a letter, or "all") and details (adds icode, altloc, occupancy and model; on with "all").</summary>
     /// <remarks>
-    /// <para>BioLang: <c>pdb_parse(pdb_text) → Table</c></para>
+    /// <para>BioLang: <c>pdb_parse(pdb_text, {model, altloc, details}?) → Table</c></para>
     /// </remarks>
     /// <param name="pdbText">Required.</param>
+    /// <param name="options">Optional: a record of options, {model, altloc, details}.</param>
     /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
-    public Table PdbParse(JsonNode? pdbText) =>
-        ReturnType.Table("pdb_parse", InvokeBuiltin("pdb_parse", 1, [pdbText]));
+    public Table PdbParse(JsonNode? pdbText, JsonNode? options = null) =>
+        ReturnType.Table("pdb_parse", InvokeBuiltin("pdb_parse", 1, [pdbText, options]));
 
     /// <summary>Runs an RCSB full-text search over experimental structures and returns up to 25 matching PDB IDs; an empty list when nothing matches.</summary>
     /// <remarks>
@@ -8873,6 +8901,19 @@ public sealed partial class Session
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public JsonObject PlanBackend(JsonNode? capability, JsonNode? options = null) =>
         ReturnType.Record("plan_backend", InvokeBuiltin("plan_backend", 1, [capability, options]));
+
+    /// <summary>Returns AlphaFold's confidence per residue, 0 to 100, from the bfactor column of a structure table of a predicted model: plddt, and band, which is very high (90 and up), confident (70), low (50) or very low. The value is that of the alpha carbon. In an experimental structure the column holds B factors, which say something else.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>plddt(atoms) → Table</c></para>
+    /// <code>
+    /// plddt(read_structure("AF-P69905-F1-model_v6.cif")) |&gt; filter(|r| r.plddt &gt;= 70)
+    /// </code>
+    /// </remarks>
+    /// <param name="atoms">Required.</param>
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table Plddt(JsonNode? atoms) =>
+        ReturnType.Table("plddt", InvokeBuiltin("plddt", 1, [atoms]));
 
     /// <summary>plnorm(x, meanlog = 0, sdlog = 1): log-normal cumulative probability.</summary>
     /// <remarks>
@@ -10190,6 +10231,20 @@ public sealed partial class Session
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public JsonObject ReadStats(JsonNode? fastqPath) =>
         ReturnType.Record("read_stats", InvokeBuiltin("read_stats", 1, [fastqPath]));
+
+    /// <summary>Reads a PDB or mmCIF file, plain or gzipped, into a table with record, serial, atom, resname, chain, resseq, x, y, z, bfactor, element. The content says which it is, and both give the same rows, but PDB serial numbers also count the ends of chains. Options: model (a number, or "all"; the first when not given), altloc (which alternate location of each residue: "first", which is A where there is one, "highest" for the one with the most occupancy, a letter, or "all") and details (adds icode, altloc, occupancy and model; on with "all"); and names for mmCIF: "author" (default) or "archive".</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>read_structure(path, {model, altloc, details, names}?) → Table</c></para>
+    /// <code>
+    /// let atoms = read_structure("4hhb.cif")
+    /// atoms |&gt; filter(|a| a.chain == "A" and a.atom == "CA") |&gt; nrow()
+    /// </code>
+    /// </remarks>
+    /// <param name="path">Required.</param>
+    /// <param name="options">Optional: a record of options, {model, altloc, details, names}.</param>
+    /// <returns>The value (Int), in the wire format.</returns>
+    public JsonNode? ReadStructure(JsonNode? path, JsonNode? options = null) =>
+        InvokeBuiltin("read_structure", 1, [path, options]);
 
     /// <summary>Returns the whole contents of a text file as a string.</summary>
     /// <remarks>
@@ -11621,6 +11676,20 @@ public sealed partial class Session
     public JsonArray Solve(JsonNode? a, JsonNode? b) =>
         ReturnType.List("solve", InvokeBuiltin("solve", 2, [a, b]));
 
+    /// <summary>Returns the solvent-accessible surface in square Angstrom of each residue of a structure table (Shrake and Rupley's method with Bondi's radii): sasa, and relative, the share of the most that residue can show (Tien 2013; nil for other than the 20 amino acids). Waters, hydrogens and other HETATM atoms are left out. Options: level ("residue" or "atom", which adds sasa to the atoms), probe (1.4), points per atom (960), hetero and hydrogens (true to take them in), radii ({FE: 1.5}) for elements without one. Each model is worked out alone.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>solvent_accessibility(atoms, {level, probe, points, hetero, hydrogens, radii}?) → Table</c></para>
+    /// <code>
+    /// solvent_accessibility(read_structure("1crn.cif")) |&gt; filter(|r| r.relative &lt; 0.2)
+    /// </code>
+    /// </remarks>
+    /// <param name="atoms">Required.</param>
+    /// <param name="options">Optional: a record of options, {level, probe, points, hetero, hydrogens, radii}.</param>
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table SolventAccessibility(JsonNode? atoms, JsonNode? options = null) =>
+        ReturnType.Table("solvent_accessibility", InvokeBuiltin("solvent_accessibility", 1, [atoms, options]));
+
     /// <summary>A sorted copy of a list, smallest first, or ordered by a comparison |a, b| that returns a negative number, zero or a positive number.</summary>
     /// <remarks>
     /// <para>BioLang: <c>sort(list, cmp_fn?) → List</c></para>
@@ -12759,6 +12828,21 @@ public sealed partial class Session
     public JsonNode? Summary(JsonNode? listOrTable) =>
         InvokeBuiltin("summary", 1, [listOrTable]);
 
+    /// <summary>Moves one set of points onto another as a rigid body so that the root mean square distance is least. Returns rmsd, pairs, rotation (three rows) and translation; transform_coords() applies them. Points are lists of [x, y, z] or structure tables, paired in order; {pair: "residue"} pairs the atoms both tables have by chain, residue number and atom name, and left_out counts the others of each. Never a mirror image.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>superpose(mobile, target, {pair}?) → Record{rmsd, pairs, left_out, rotation, translation}</c></para>
+    /// <code>
+    /// let fit = superpose([[0, 0, 0], [1, 0, 0], [0, 2, 0]], [[5, 5, 5], [5, 6, 5], [3, 5, 5]])
+    /// fit.translation  # → [5, 5, 5]
+    /// </code>
+    /// </remarks>
+    /// <param name="mobile">Required.</param>
+    /// <param name="target">Required.</param>
+    /// <param name="options">Optional: a record of options, {pair}.</param>
+    /// <returns>The value (List), in the wire format.</returns>
+    public JsonNode? Superpose(JsonNode? mobile, JsonNode? target, JsonNode? options = null) =>
+        InvokeBuiltin("superpose", 2, [mobile, target, options]);
+
     /// <summary>Weighted mean with a design-based standard error. Weights only: strata and clusters are not taken into account.</summary>
     /// <remarks>
     /// <para>BioLang: <c>survey_mean(values, weights, conf_level?) → Record</c></para>
@@ -13318,6 +13402,19 @@ public sealed partial class Session
     public JsonArray TopologicalSort(JsonNode? graph) =>
         ReturnType.List("topological_sort", InvokeBuiltin("topological_sort", 1, [graph]));
 
+    /// <summary>Returns the torsion angles in degrees of each residue of a structure table: phi, psi, omega (about the bond to the next residue) and chi1 to chi5 of the side chain, with the residue's chain, number and name. NaN where an atom is missing, the residue has no such angle, or the chain has a gap. Give it one alternate location.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>torsion_angles(atoms) → Table</c></para>
+    /// <code>
+    /// torsion_angles(read_structure("1crn.cif")) |&gt; select("resseq", "phi", "psi")
+    /// </code>
+    /// </remarks>
+    /// <param name="atoms">Required.</param>
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table TorsionAngles(JsonNode? atoms) =>
+        ReturnType.Table("torsion_angles", InvokeBuiltin("torsion_angles", 1, [atoms]));
+
     /// <summary>Transcripts per million from read counts and gene lengths in bases: lists of counts and lengths give a list, a counts table and a lengths table give a table with a tpm column.</summary>
     /// <remarks>
     /// <para>BioLang: <c>tpm(counts, lengths) → List|Table</c></para>
@@ -13361,6 +13458,20 @@ public sealed partial class Session
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public Rna Transcribe(JsonNode? dna) =>
         ReturnType.RNA("transcribe", InvokeBuiltin("transcribe", 1, [dna]));
+
+    /// <summary>Turns and shifts points (a list of [x, y, z], or a table, which keeps its other columns) by the rotation and translation of a superpose() result.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>transform_coords(points, transform) → List|Table</c></para>
+    /// <code>
+    /// let mobile = [[0, 0, 0], [1, 0, 0], [0, 2, 0]]
+    /// transform_coords(mobile, superpose(mobile, [[5, 5, 5], [5, 6, 5], [3, 5, 5]]))
+    /// </code>
+    /// </remarks>
+    /// <param name="points">Required.</param>
+    /// <param name="transform">Required.</param>
+    /// <returns>The value (List), in the wire format.</returns>
+    public JsonNode? TransformCoords(JsonNode? points, JsonNode? transform) =>
+        InvokeBuiltin("transform_coords", 2, [points, transform]);
 
     /// <summary>Translate a DNA or RNA coding sequence to protein, three bases per amino acid. It stops at the first stop codon unless {to_stop: false}; {table: n} picks an NCBI genetic code (default 1, the standard code; 2 is vertebrate mitochondrial, 11 bacterial), and {cds: true} checks a whole coding sequence, as Biopython does: a start codon (read as M), whole codons, and one stop at the end.</summary>
     /// <remarks>

@@ -3,11 +3,15 @@
 # Quick start:
 #   import "structure" as st
 #
-#   let pdb = st.load("protein.pdb")
+#   let pdb = st.load("protein.pdb")       # or .cif
 #   let ca  = st.ca_atoms(pdb)
 #   st.rmsd(ca, ca_ref)
 #   st.contacts(ca, 8.0)
 #   st.ss(ca)
+#   st.torsions(pdb)
+#   st.surface(pdb)
+#   st.confidence(st.load("AF-P69905-F1-model_v6.cif"))
+#   st.superposed(pdb, other).moved
 #
 # See src/pdb.bl for the columns of a structure table and src/analysis.bl for
 # what each analysis returns and where it cannot be trusted.
@@ -15,7 +19,7 @@
 import "structure/src/pdb"      as pdb
 import "structure/src/analysis" as ana
 
-fn load(path)                    { pdb.load(path) }
+fn load(path, options={})        { pdb.load(path, options) }
 fn ca_atoms(pdb_table)           { pdb.ca_atoms(pdb_table) }
 fn backbone(pdb_table)           { pdb.backbone(pdb_table) }
 fn chain(pdb_table, id)          { pdb.chain(pdb_table, id) }
@@ -26,3 +30,7 @@ fn contacts(pdb_table, dist=8.0) { ana.contacts(pdb_table, dist) }
 fn ss(pdb_table)                 { ana.ss(pdb_table) }
 fn ss_composition(pdb_table)     { ana.ss_composition(pdb_table) }
 fn ramachandran(pdb_table)       { ana.ramachandran(pdb_table) }
+fn torsions(pdb_table)           { ana.torsions(pdb_table) }
+fn surface(pdb_table, options={}) { ana.surface(pdb_table, options) }
+fn confidence(pdb_table)         { ana.confidence(pdb_table) }
+fn superposed(mobile, target)    { ana.superposed(mobile, target) }

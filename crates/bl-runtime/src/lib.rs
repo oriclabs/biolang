@@ -85,6 +85,7 @@ pub mod stats;
 mod stats_explore;
 pub mod stats_extra;
 pub mod structure;
+pub mod structure_ops;
 pub mod table_meta;
 pub mod table_ops;
 pub mod tempfiles;

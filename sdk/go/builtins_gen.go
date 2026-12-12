@@ -591,7 +591,7 @@ func (s *Session) BackCalculate(fit any, responses any, options ...any) (Table, 
 	return asTable("back_calculate")(s.Call("back_calculate", append([]any{fit, responses}, options...)...))
 }
 
-// BackboneAngles calls the BioLang builtin backbone_angles. Returns the phi and psi backbone dihedral angles in degrees for each residue of a pdb_parse atom table, as chain, resseq, phi, psi; NaN at chain ends.
+// BackboneAngles calls the BioLang builtin backbone_angles. Returns the phi and psi backbone dihedral angles in degrees for each residue of a structure table (read_structure, pdb_parse), as chain, resseq, phi, psi; NaN at chain ends and at gaps. torsion_angles() adds omega and the side chains.
 //
 //	backbone_angles(atoms) → Table
 //
@@ -2515,6 +2515,19 @@ func (s *Session) DifferentialMethylation(betaMatrix any, groupA any, groupB any
 // Returns the BioLang List (List[Float]) as []any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) DiffusionPseudotime(embedding any, knnEdges any, startCell any) ([]any, error) {
 	return asList("diffusion_pseudotime")(s.Call("diffusion_pseudotime", embedding, knnEdges, startCell))
+}
+
+// Dihedral calls the BioLang builtin dihedral. Returns the dihedral angle in degrees, from -180 to 180, of four points [x, y, z]: positive when, seen along the middle pair, the last is turned clockwise from the first. NaN when three of them are on a line.
+//
+//	dihedral(a, b, c, d) → Float
+//
+// Example, in BioLang:
+//
+//	dihedral([1, 0, 0], [0, 0, 0], [0, 0, 1], [0, 1, 1])  # → 90
+//
+// Returns the BioLang Float as float64; an Int result is widened. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Dihedral(a any, b any, c any, d any) (float64, error) {
+	return asFloat("dihedral")(s.Call("dihedral", a, b, c, d))
 }
 
 // Dim calls the BioLang builtin dim. Returns the dimensions of a Matrix as [nrow, ncol].
@@ -6420,6 +6433,17 @@ func (s *Session) Mkdir(path any) (any, error) {
 	return s.Call("mkdir", path)
 }
 
+// MmcifParse calls the BioLang builtin mmcif_parse. Parses the atoms of mmCIF text (not a path; see read_structure) into the table pdb_parse gives. names says whose chains, residue numbers and names to use: "author" (default, as in PDB files) or "archive" (label_). Options: model (a number, or "all"; the first when not given), altloc (which alternate location of each residue: "first", which is A where there is one, "highest" for the one with the most occupancy, a letter, or "all") and details (adds icode, altloc, occupancy and model; on with "all").
+//
+//	mmcif_parse(cif_text, {model, altloc, details, names}?) → Table
+//
+// options is optional (a record of options, {model, altloc, details, names}): pass one value or none.
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) MmcifParse(cifText any, options ...any) (Table, error) {
+	return asTable("mmcif_parse")(s.Call("mmcif_parse", append([]any{cifText}, options...)...))
+}
+
 // Mode calls the BioLang builtin mode. The most frequent value.
 //
 //	mode(x) → Float
@@ -7605,13 +7629,15 @@ func (s *Session) PdbEntry(pdbId any) (map[string]any, error) {
 	return asRecord("pdb_entry")(s.Call("pdb_entry", pdbId))
 }
 
-// PdbParse calls the BioLang builtin pdb_parse. Parses ATOM and HETATM lines of PDB text (not a path; first model, altloc A only) into a table with record, serial, atom, resname, chain, resseq, x, y, z, bfactor, element.
+// PdbParse calls the BioLang builtin pdb_parse. Parses the ATOM and HETATM lines of PDB text (not a path; see read_structure) into a table with record, serial, atom, resname, chain, resseq, x, y, z, bfactor, element. Options: model (a number, or "all"; the first when not given), altloc (which alternate location of each residue: "first", which is A where there is one, "highest" for the one with the most occupancy, a letter, or "all") and details (adds icode, altloc, occupancy and model; on with "all").
 //
-//	pdb_parse(pdb_text) → Table
+//	pdb_parse(pdb_text, {model, altloc, details}?) → Table
+//
+// options is optional (a record of options, {model, altloc, details}): pass one value or none.
 //
 // Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
-func (s *Session) PdbParse(pdbText any) (Table, error) {
-	return asTable("pdb_parse")(s.Call("pdb_parse", pdbText))
+func (s *Session) PdbParse(pdbText any, options ...any) (Table, error) {
+	return asTable("pdb_parse")(s.Call("pdb_parse", append([]any{pdbText}, options...)...))
 }
 
 // PdbSearch calls the BioLang builtin pdb_search. Runs an RCSB full-text search over experimental structures and returns up to 25 matching PDB IDs; an empty list when nothing matches.
@@ -7817,6 +7843,19 @@ func (s *Session) PivotWider(table any, namesFrom any, valuesFrom any) (Table, e
 // Returns the BioLang Record (Record{capability, backend, ok, reason, warnings}) as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) PlanBackend(capability any, options ...any) (map[string]any, error) {
 	return asRecord("plan_backend")(s.Call("plan_backend", append([]any{capability}, options...)...))
+}
+
+// Plddt calls the BioLang builtin plddt. Returns AlphaFold's confidence per residue, 0 to 100, from the bfactor column of a structure table of a predicted model: plddt, and band, which is very high (90 and up), confident (70), low (50) or very low. The value is that of the alpha carbon. In an experimental structure the column holds B factors, which say something else.
+//
+//	plddt(atoms) → Table
+//
+// Example, in BioLang:
+//
+//	plddt(read_structure("AF-P69905-F1-model_v6.cif")) |> filter(|r| r.plddt >= 70)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Plddt(atoms any) (Table, error) {
+	return asTable("plddt")(s.Call("plddt", atoms))
 }
 
 // Plnorm calls the BioLang builtin plnorm. plnorm(x, meanlog = 0, sdlog = 1): log-normal cumulative probability.
@@ -8999,6 +9038,20 @@ func (s *Session) ReadSav(path any) (Table, error) {
 // Returns the BioLang Record (Record{total_reads, total_bases, length, quality, gc_content, n_content, adapters, duplication_rate}) as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) ReadStats(fastqPath any) (map[string]any, error) {
 	return asRecord("read_stats")(s.Call("read_stats", fastqPath))
+}
+
+// ReadStructure calls the BioLang builtin read_structure. Reads a PDB or mmCIF file, plain or gzipped, into a table with record, serial, atom, resname, chain, resseq, x, y, z, bfactor, element. The content says which it is, and both give the same rows, but PDB serial numbers also count the ends of chains. Options: model (a number, or "all"; the first when not given), altloc (which alternate location of each residue: "first", which is A where there is one, "highest" for the one with the most occupancy, a letter, or "all") and details (adds icode, altloc, occupancy and model; on with "all"); and names for mmCIF: "author" (default) or "archive".
+//
+//	read_structure(path, {model, altloc, details, names}?) → Table
+//
+// Example, in BioLang:
+//
+//	let atoms = read_structure("4hhb.cif")
+//	atoms |> filter(|a| a.chain == "A" and a.atom == "CA") |> nrow()
+//
+// options is optional (a record of options, {model, altloc, details, names}): pass one value or none.
+func (s *Session) ReadStructure(path any, options ...any) (any, error) {
+	return s.Call("read_structure", append([]any{path}, options...)...)
 }
 
 // ReadText calls the BioLang builtin read_text. Returns the whole contents of a text file as a string.
@@ -10250,6 +10303,21 @@ func (s *Session) Solve(a any, b any) ([]any, error) {
 	return asList("solve")(s.Call("solve", a, b))
 }
 
+// SolventAccessibility calls the BioLang builtin solvent_accessibility. Returns the solvent-accessible surface in square Angstrom of each residue of a structure table (Shrake and Rupley's method with Bondi's radii): sasa, and relative, the share of the most that residue can show (Tien 2013; nil for other than the 20 amino acids). Waters, hydrogens and other HETATM atoms are left out. Options: level ("residue" or "atom", which adds sasa to the atoms), probe (1.4), points per atom (960), hetero and hydrogens (true to take them in), radii ({FE: 1.5}) for elements without one. Each model is worked out alone.
+//
+//	solvent_accessibility(atoms, {level, probe, points, hetero, hydrogens, radii}?) → Table
+//
+// Example, in BioLang:
+//
+//	solvent_accessibility(read_structure("1crn.cif")) |> filter(|r| r.relative < 0.2)
+//
+// options is optional (a record of options, {level, probe, points, hetero, hydrogens, radii}): pass one value or none.
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) SolventAccessibility(atoms any, options ...any) (Table, error) {
+	return asTable("solvent_accessibility")(s.Call("solvent_accessibility", append([]any{atoms}, options...)...))
+}
+
 // Sort calls the BioLang builtin sort. A sorted copy of a list, smallest first, or ordered by a comparison |a, b| that returns a negative number, zero or a positive number.
 //
 //	sort(list, cmp_fn?) → List
@@ -11335,6 +11403,20 @@ func (s *Session) Summary(listOrTable any) (any, error) {
 	return s.Call("summary", listOrTable)
 }
 
+// Superpose calls the BioLang builtin superpose. Moves one set of points onto another as a rigid body so that the root mean square distance is least. Returns rmsd, pairs, rotation (three rows) and translation; transform_coords() applies them. Points are lists of [x, y, z] or structure tables, paired in order; {pair: "residue"} pairs the atoms both tables have by chain, residue number and atom name, and left_out counts the others of each. Never a mirror image.
+//
+//	superpose(mobile, target, {pair}?) → Record{rmsd, pairs, left_out, rotation, translation}
+//
+// Example, in BioLang:
+//
+//	let fit = superpose([[0, 0, 0], [1, 0, 0], [0, 2, 0]], [[5, 5, 5], [5, 6, 5], [3, 5, 5]])
+//	fit.translation  # → [5, 5, 5]
+//
+// options is optional (a record of options, {pair}): pass one value or none.
+func (s *Session) Superpose(mobile any, target any, options ...any) (any, error) {
+	return s.Call("superpose", append([]any{mobile, target}, options...)...)
+}
+
 // SurveyMean calls the BioLang builtin survey_mean. Weighted mean with a design-based standard error. Weights only: strata and clusters are not taken into account.
 //
 //	survey_mean(values, weights, conf_level?) → Record
@@ -11835,6 +11917,19 @@ func (s *Session) TopologicalSort(graph any) ([]any, error) {
 	return asList("topological_sort")(s.Call("topological_sort", graph))
 }
 
+// TorsionAngles calls the BioLang builtin torsion_angles. Returns the torsion angles in degrees of each residue of a structure table: phi, psi, omega (about the bond to the next residue) and chi1 to chi5 of the side chain, with the residue's chain, number and name. NaN where an atom is missing, the residue has no such angle, or the chain has a gap. Give it one alternate location.
+//
+//	torsion_angles(atoms) → Table
+//
+// Example, in BioLang:
+//
+//	torsion_angles(read_structure("1crn.cif")) |> select("resseq", "phi", "psi")
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) TorsionAngles(atoms any) (Table, error) {
+	return asTable("torsion_angles")(s.Call("torsion_angles", atoms))
+}
+
 // Tpm calls the BioLang builtin tpm. Transcripts per million from read counts and gene lengths in bases: lists of counts and lengths give a list, a counts table and a lengths table give a table with a tpm column.
 //
 //	tpm(counts, lengths) → List|Table
@@ -11871,6 +11966,18 @@ func (s *Session) Trace(matrix any) (float64, error) {
 // Returns the BioLang RNA as RNA. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) Transcribe(dna any) (RNA, error) {
 	return asRNA("transcribe")(s.Call("transcribe", dna))
+}
+
+// TransformCoords calls the BioLang builtin transform_coords. Turns and shifts points (a list of [x, y, z], or a table, which keeps its other columns) by the rotation and translation of a superpose() result.
+//
+//	transform_coords(points, transform) → List|Table
+//
+// Example, in BioLang:
+//
+//	let mobile = [[0, 0, 0], [1, 0, 0], [0, 2, 0]]
+//	transform_coords(mobile, superpose(mobile, [[5, 5, 5], [5, 6, 5], [3, 5, 5]]))
+func (s *Session) TransformCoords(points any, transform any) (any, error) {
+	return s.Call("transform_coords", points, transform)
 }
 
 // Translate calls the BioLang builtin translate. Translate a DNA or RNA coding sequence to protein, three bases per amino acid. It stops at the first stop codon unless {to_stop: false}; {table: n} picks an NCBI genetic code (default 1, the standard code; 2 is vertebrate mitochondrial, 11 bacterial), and {cds: true} checks a whole coding sequence, as Biopython does: a start codon (read as M), whole codons, and one stop at the end.

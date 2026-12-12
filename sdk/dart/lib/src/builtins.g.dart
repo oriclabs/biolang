@@ -724,7 +724,7 @@ extension SessionBuiltins on Session {
   BlTable backCalculate(Object? fit, Object? responses, [Object? options]) =>
       _table(this, 'back_calculate', 2, [fit, responses, options]);
 
-  /// Returns the phi and psi backbone dihedral angles in degrees for each residue of a pdb_parse atom table, as chain, resseq, phi, psi; NaN at chain ends.
+  /// Returns the phi and psi backbone dihedral angles in degrees for each residue of a structure table (read_structure, pdb_parse), as chain, resseq, phi, psi; NaN at chain ends and at gaps. torsion_angles() adds omega and the side chains.
   ///
   /// BioLang: `backbone_angles(atoms) → Table`
   ///
@@ -2509,6 +2509,18 @@ extension SessionBuiltins on Session {
     Object? startCell,
   ) =>
       _list(this, 'diffusion_pseudotime', 3, [embedding, knnEdges, startCell]);
+
+  /// Returns the dihedral angle in degrees, from -180 to 180, of four points \[x, y, z\]: positive when, seen along the middle pair, the last is turned clockwise from the first. NaN when three of them are on a line.
+  ///
+  /// BioLang: `dihedral(a, b, c, d) → Float`
+  ///
+  /// ```biolang
+  /// dihedral([1, 0, 0], [0, 0, 0], [0, 0, 1], [0, 1, 1])  # → 90
+  /// ```
+  ///
+  /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  double dihedral(Object? a, Object? b, Object? c, Object? d) =>
+      _float(this, 'dihedral', 4, [a, b, c, d]);
 
   /// Returns the dimensions of a Matrix as \[nrow, ncol\].
   ///
@@ -6133,6 +6145,16 @@ extension SessionBuiltins on Session {
   /// BioLang: `mkdir(path) → Nil`
   Object? mkdir(Object? path) => _invoke(this, 'mkdir', 1, [path]);
 
+  /// Parses the atoms of mmCIF text (not a path; see read_structure) into the table pdb_parse gives. names says whose chains, residue numbers and names to use: "author" (default, as in PDB files) or "archive" (label_). Options: model (a number, or "all"; the first when not given), altloc (which alternate location of each residue: "first", which is A where there is one, "highest" for the one with the most occupancy, a letter, or "all") and details (adds icode, altloc, occupancy and model; on with "all").
+  ///
+  /// BioLang: `mmcif_parse(cif_text, {model, altloc, details, names}?) → Table`
+  ///
+  /// - `options`: Optional: a record of options, {model, altloc, details, names}.
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable mmcifParse(Object? cifText, [Object? options]) =>
+      _table(this, 'mmcif_parse', 1, [cifText, options]);
+
   /// The most frequent value.
   ///
   /// BioLang: `mode(x) → Float`
@@ -7229,12 +7251,15 @@ extension SessionBuiltins on Session {
   Map<String, Object?> pdbEntry(Object? pdbId) =>
       _record(this, 'pdb_entry', 1, [pdbId]);
 
-  /// Parses ATOM and HETATM lines of PDB text (not a path; first model, altloc A only) into a table with record, serial, atom, resname, chain, resseq, x, y, z, bfactor, element.
+  /// Parses the ATOM and HETATM lines of PDB text (not a path; see read_structure) into a table with record, serial, atom, resname, chain, resseq, x, y, z, bfactor, element. Options: model (a number, or "all"; the first when not given), altloc (which alternate location of each residue: "first", which is A where there is one, "highest" for the one with the most occupancy, a letter, or "all") and details (adds icode, altloc, occupancy and model; on with "all").
   ///
-  /// BioLang: `pdb_parse(pdb_text) → Table`
+  /// BioLang: `pdb_parse(pdb_text, {model, altloc, details}?) → Table`
+  ///
+  /// - `options`: Optional: a record of options, {model, altloc, details}.
   ///
   /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
-  BlTable pdbParse(Object? pdbText) => _table(this, 'pdb_parse', 1, [pdbText]);
+  BlTable pdbParse(Object? pdbText, [Object? options]) =>
+      _table(this, 'pdb_parse', 1, [pdbText, options]);
 
   /// Runs an RCSB full-text search over experimental structures and returns up to 25 matching PDB IDs; an empty list when nothing matches.
   ///
@@ -7437,6 +7462,17 @@ extension SessionBuiltins on Session {
   /// Returns the BioLang Record (Record{capability, backend, ok, reason, warnings}) as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   Map<String, Object?> planBackend(Object? capability, [Object? options]) =>
       _record(this, 'plan_backend', 1, [capability, options]);
+
+  /// Returns AlphaFold's confidence per residue, 0 to 100, from the bfactor column of a structure table of a predicted model: plddt, and band, which is very high (90 and up), confident (70), low (50) or very low. The value is that of the alpha carbon. In an experimental structure the column holds B factors, which say something else.
+  ///
+  /// BioLang: `plddt(atoms) → Table`
+  ///
+  /// ```biolang
+  /// plddt(read_structure("AF-P69905-F1-model_v6.cif")) |> filter(|r| r.plddt >= 70)
+  /// ```
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable plddt(Object? atoms) => _table(this, 'plddt', 1, [atoms]);
 
   /// plnorm(x, meanlog = 0, sdlog = 1): log-normal cumulative probability.
   ///
@@ -8549,6 +8585,19 @@ extension SessionBuiltins on Session {
   /// Returns the BioLang Record (Record{total_reads, total_bases, length, quality, gc_content, n_content, adapters, duplication_rate}) as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   Map<String, Object?> readStats(Object? fastqPath) =>
       _record(this, 'read_stats', 1, [fastqPath]);
+
+  /// Reads a PDB or mmCIF file, plain or gzipped, into a table with record, serial, atom, resname, chain, resseq, x, y, z, bfactor, element. The content says which it is, and both give the same rows, but PDB serial numbers also count the ends of chains. Options: model (a number, or "all"; the first when not given), altloc (which alternate location of each residue: "first", which is A where there is one, "highest" for the one with the most occupancy, a letter, or "all") and details (adds icode, altloc, occupancy and model; on with "all"); and names for mmCIF: "author" (default) or "archive".
+  ///
+  /// BioLang: `read_structure(path, {model, altloc, details, names}?) → Table`
+  ///
+  /// ```biolang
+  /// let atoms = read_structure("4hhb.cif")
+  /// atoms |> filter(|a| a.chain == "A" and a.atom == "CA") |> nrow()
+  /// ```
+  ///
+  /// - `options`: Optional: a record of options, {model, altloc, details, names}.
+  Object? readStructure(Object? path, [Object? options]) =>
+      _invoke(this, 'read_structure', 1, [path, options]);
 
   /// Returns the whole contents of a text file as a string.
   ///
@@ -9738,6 +9787,20 @@ extension SessionBuiltins on Session {
   /// Returns the BioLang List (List\[Float\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> solve(Object? a, Object? b) => _list(this, 'solve', 2, [a, b]);
 
+  /// Returns the solvent-accessible surface in square Angstrom of each residue of a structure table (Shrake and Rupley's method with Bondi's radii): sasa, and relative, the share of the most that residue can show (Tien 2013; nil for other than the 20 amino acids). Waters, hydrogens and other HETATM atoms are left out. Options: level ("residue" or "atom", which adds sasa to the atoms), probe (1.4), points per atom (960), hetero and hydrogens (true to take them in), radii ({FE: 1.5}) for elements without one. Each model is worked out alone.
+  ///
+  /// BioLang: `solvent_accessibility(atoms, {level, probe, points, hetero, hydrogens, radii}?) → Table`
+  ///
+  /// ```biolang
+  /// solvent_accessibility(read_structure("1crn.cif")) |> filter(|r| r.relative < 0.2)
+  /// ```
+  ///
+  /// - `options`: Optional: a record of options, {level, probe, points, hetero, hydrogens, radii}.
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable solventAccessibility(Object? atoms, [Object? options]) =>
+      _table(this, 'solvent_accessibility', 1, [atoms, options]);
+
   /// A sorted copy of a list, smallest first, or ordered by a comparison |a, b| that returns a negative number, zero or a positive number.
   ///
   /// BioLang: `sort(list, cmp_fn?) → List`
@@ -10800,6 +10863,19 @@ extension SessionBuiltins on Session {
   Object? summary(Object? listOrTable) =>
       _invoke(this, 'summary', 1, [listOrTable]);
 
+  /// Moves one set of points onto another as a rigid body so that the root mean square distance is least. Returns rmsd, pairs, rotation (three rows) and translation; transform_coords() applies them. Points are lists of \[x, y, z\] or structure tables, paired in order; {pair: "residue"} pairs the atoms both tables have by chain, residue number and atom name, and left_out counts the others of each. Never a mirror image.
+  ///
+  /// BioLang: `superpose(mobile, target, {pair}?) → Record{rmsd, pairs, left_out, rotation, translation}`
+  ///
+  /// ```biolang
+  /// let fit = superpose([[0, 0, 0], [1, 0, 0], [0, 2, 0]], [[5, 5, 5], [5, 6, 5], [3, 5, 5]])
+  /// fit.translation  # → [5, 5, 5]
+  /// ```
+  ///
+  /// - `options`: Optional: a record of options, {pair}.
+  Object? superpose(Object? mobile, Object? target, [Object? options]) =>
+      _invoke(this, 'superpose', 2, [mobile, target, options]);
+
   /// Weighted mean with a design-based standard error. Weights only: strata and clusters are not taken into account.
   ///
   /// BioLang: `survey_mean(values, weights, conf_level?) → Record`
@@ -11244,6 +11320,18 @@ extension SessionBuiltins on Session {
   List<Object?> topologicalSort(Object? graph) =>
       _list(this, 'topological_sort', 1, [graph]);
 
+  /// Returns the torsion angles in degrees of each residue of a structure table: phi, psi, omega (about the bond to the next residue) and chi1 to chi5 of the side chain, with the residue's chain, number and name. NaN where an atom is missing, the residue has no such angle, or the chain has a gap. Give it one alternate location.
+  ///
+  /// BioLang: `torsion_angles(atoms) → Table`
+  ///
+  /// ```biolang
+  /// torsion_angles(read_structure("1crn.cif")) |> select("resseq", "phi", "psi")
+  /// ```
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable torsionAngles(Object? atoms) =>
+      _table(this, 'torsion_angles', 1, [atoms]);
+
   /// Transcripts per million from read counts and gene lengths in bases: lists of counts and lengths give a list, a counts table and a lengths table give a table with a tpm column.
   ///
   /// BioLang: `tpm(counts, lengths) → List|Table`
@@ -11275,6 +11363,17 @@ extension SessionBuiltins on Session {
   ///
   /// Returns the BioLang RNA as `Rna`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   Rna transcribe(Object? dna) => _rna(this, 'transcribe', 1, [dna]);
+
+  /// Turns and shifts points (a list of \[x, y, z\], or a table, which keeps its other columns) by the rotation and translation of a superpose() result.
+  ///
+  /// BioLang: `transform_coords(points, transform) → List|Table`
+  ///
+  /// ```biolang
+  /// let mobile = [[0, 0, 0], [1, 0, 0], [0, 2, 0]]
+  /// transform_coords(mobile, superpose(mobile, [[5, 5, 5], [5, 6, 5], [3, 5, 5]]))
+  /// ```
+  Object? transformCoords(Object? points, Object? transform) =>
+      _invoke(this, 'transform_coords', 2, [points, transform]);
 
   /// Translate a DNA or RNA coding sequence to protein, three bases per amino acid. It stops at the first stop codon unless {to_stop: false}; {table: n} picks an NCBI genetic code (default 1, the standard code; 2 is vertebrate mitochondrial, 11 bacterial), and {cds: true} checks a whole coding sequence, as Biopython does: a start codon (read as M), whole codons, and one stop at the end.
   ///

@@ -1,6 +1,6 @@
 //! Protein structure analysis builtins.
 //!
-//! Functions: pdb_parse, rmsd, contact_map, secondary_structure, backbone_angles.
+//! Functions: rmsd, contact_map, secondary_structure, backbone_angles.
 
 use bl_core::error::{BioLangError, ErrorKind, Result};
 use bl_core::value::{Arity, Table, Value};
@@ -10,7 +10,6 @@ use std::collections::HashMap;
 
 pub fn structure_builtin_list() -> Vec<(&'static str, Arity)> {
     vec![
-        ("pdb_parse", Arity::Exact(1)),
         ("rmsd", Arity::Exact(2)),
         ("contact_map", Arity::Range(1, 2)),
         ("secondary_structure", Arity::Exact(1)),
@@ -21,13 +20,12 @@ pub fn structure_builtin_list() -> Vec<(&'static str, Arity)> {
 pub fn is_structure_builtin(name: &str) -> bool {
     matches!(
         name,
-        "pdb_parse" | "rmsd" | "contact_map" | "secondary_structure" | "backbone_angles"
+        "rmsd" | "contact_map" | "secondary_structure" | "backbone_angles"
     )
 }
 
 pub fn call_structure_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
     match name {
-        "pdb_parse" => builtin_pdb_parse(args),
         "rmsd" => builtin_rmsd(args),
         "contact_map" => builtin_contact_map(args),
         "secondary_structure" => builtin_secondary_structure(args),
@@ -50,7 +48,7 @@ fn val_to_f64(v: &Value) -> Option<f64> {
     }
 }
 
-fn require_coord_list(val: &Value, func: &str) -> Result<Vec<[f64; 3]>> {
+pub(crate) fn require_coord_list(val: &Value, func: &str) -> Result<Vec<[f64; 3]>> {
     match val {
         // A structure table (from pdb_parse) carries x, y and z by name
         // among other columns; a bare coordinate table has them first.
@@ -143,91 +141,6 @@ fn row_f64(row: &[Value], col: usize, func: &str) -> Result<f64> {
             None,
         )),
     }
-}
-
-// ── pdb_parse(pdb_text) → Table ───────────────────────────────────────
-
-fn builtin_pdb_parse(args: Vec<Value>) -> Result<Value> {
-    let text = match &args[0] {
-        Value::Str(s) => s.clone(),
-        _ => return Err(BioLangError::type_error("pdb_parse() requires Str", None)),
-    };
-    let mut rows: Vec<Vec<Value>> = Vec::new();
-    let whole_number = |text: &str| text.parse::<i64>().map(Value::Int).unwrap_or(Value::Nil);
-    for (line_index, line) in text.lines().enumerate() {
-        let rec = line.get(..6).map(str::trim).unwrap_or("").trim();
-        // An NMR file holds many models of the same atoms. One structure is
-        // the first of them; reading on would stack the copies on each other.
-        if rec == "ENDMDL" {
-            break;
-        }
-        if !matches!(rec, "ATOM" | "HETATM") {
-            continue;
-        }
-        // Likewise an atom seen in two alternate positions is one atom: keep
-        // the first position (blank or A).
-        let alternate = line.get(16..17).unwrap_or(" ");
-        if !matches!(alternate, " " | "A") {
-            continue;
-        }
-        // An atom whose coordinates cannot be read is a damaged record.
-        // Placing it at 0, 0, 0 would quietly change every distance.
-        let coordinate = |range: std::ops::Range<usize>, axis: &str| -> Result<f64> {
-            line.get(range)
-                .and_then(|text| text.trim().parse().ok())
-                .ok_or_else(|| {
-                    BioLangError::type_error(
-                        format!(
-                            "pdb_parse(): line {} has no readable {axis} coordinate",
-                            line_index + 1
-                        ),
-                        None,
-                    )
-                })
-        };
-        let serial = whole_number(line.get(6..11).map(str::trim).unwrap_or(""));
-        let atom_name = line.get(12..16).map(str::trim).unwrap_or("").to_string();
-        let res_name = line.get(17..20).map(str::trim).unwrap_or("").to_string();
-        let chain = line.get(21..22).map(str::trim).unwrap_or("").to_string();
-        let resseq = whole_number(line.get(22..26).map(str::trim).unwrap_or(""));
-        let x = coordinate(30..38, "x")?;
-        let y = coordinate(38..46, "y")?;
-        let z = coordinate(46..54, "z")?;
-        let bfactor: f64 = line
-            .get(60..66)
-            .and_then(|s| s.trim().parse().ok())
-            .unwrap_or(0.0);
-        let element = line.get(76..78).map(str::trim).unwrap_or("").to_string();
-        rows.push(vec![
-            Value::Str(rec.to_string()),
-            serial,
-            Value::Str(atom_name),
-            Value::Str(res_name),
-            Value::Str(chain),
-            resseq,
-            Value::Float(x),
-            Value::Float(y),
-            Value::Float(z),
-            Value::Float(bfactor),
-            Value::Str(element),
-        ]);
-    }
-    Ok(Value::Table(Table::new(
-        vec![
-            "record".to_string(),
-            "serial".to_string(),
-            "atom".to_string(),
-            "resname".to_string(),
-            "chain".to_string(),
-            "resseq".to_string(),
-            "x".to_string(),
-            "y".to_string(),
-            "z".to_string(),
-            "bfactor".to_string(),
-            "element".to_string(),
-        ],
-        rows,
-    )))
 }
 
 // ── rmsd(coords_a, coords_b) → Float ─────────────────────────────────
@@ -529,13 +442,16 @@ fn extract_ca_coords(val: &Value, func: &str) -> Result<Vec<[f64; 3]>> {
         let y_col = t.columns.iter().position(|c| c == "y");
         let z_col = t.columns.iter().position(|c| c == "z");
         let atom_col = t.columns.iter().position(|c| c == "atom");
+        let element_col = t.columns.iter().position(|c| c == "element");
+        // Calcium is also called CA.
+        let is_ion = |row: &[Value]| matches!(element_col.and_then(|e| row.get(e)), Some(Value::Str(s)) if s.eq_ignore_ascii_case("CA"));
         if let (Some(xi), Some(yi), Some(zi)) = (x_col, y_col, z_col) {
             return t
                 .rows
                 .iter()
                 .filter(|row| {
                     if let Some(ai) = atom_col {
-                        matches!(row.get(ai), Some(Value::Str(s)) if s == "CA")
+                        matches!(row.get(ai), Some(Value::Str(s)) if s == "CA") && !is_ion(row)
                     } else {
                         true
                     }
@@ -562,6 +478,10 @@ fn dist3(a: [f64; 3], b: [f64; 3]) -> f64 {
 
 // ── backbone_angles(pdb_table) → Table ───────────────────────────────
 // Phi/psi dihedral angles per residue from N, CA, C backbone atoms.
+
+/// The most that C and N of neighbouring residues are apart when they are
+/// joined, in Angstrom. The bond is 1.33 long.
+pub(crate) const PEPTIDE_BOND: f64 = 1.8;
 
 fn builtin_backbone_angles(args: Vec<Value>) -> Result<Value> {
     let t = match &args[0] {
@@ -620,17 +540,20 @@ fn builtin_backbone_angles(args: Vec<Value>) -> Result<Value> {
         else {
             continue;
         };
-        // An angle needs the neighbouring residue of the same chain.
-        let neighbour = |j: Option<usize>, name: &str| {
+        // An angle needs the neighbouring residue of the same chain, joined
+        // to this one: over a gap in the model it would mean nothing.
+        let neighbour = |j: Option<usize>, name: &str, own: [f64; 3]| {
             j.and_then(|j| res_list.get(j))
                 .filter(|((other_chain, _), _)| other_chain == chain)
                 .and_then(|(_, atoms)| atoms.get(name).copied())
+                .filter(|&other| dist3(other, own) <= PEPTIDE_BOND)
         };
-        let phi = neighbour(i.checked_sub(1), "C")
-            .map(|c_prev| dihedral(c_prev, n_atom, ca, c_atom).to_degrees())
+        let angle = |p| bl_core::bio_core::structure::torsion(p).unwrap_or(f64::NAN);
+        let phi = neighbour(i.checked_sub(1), "C", n_atom)
+            .map(|c_prev| angle([c_prev, n_atom, ca, c_atom]))
             .unwrap_or(f64::NAN);
-        let psi = neighbour(Some(i + 1), "N")
-            .map(|n_next| dihedral(n_atom, ca, c_atom, n_next).to_degrees())
+        let psi = neighbour(Some(i + 1), "N", c_atom)
+            .map(|n_next| angle([n_atom, ca, c_atom, n_next]))
             .unwrap_or(f64::NAN);
         rows.push(vec![
             Value::Str(chain.clone()),
@@ -650,30 +573,10 @@ fn builtin_backbone_angles(args: Vec<Value>) -> Result<Value> {
     )))
 }
 
-fn dihedral(a: [f64; 3], b: [f64; 3], c: [f64; 3], d: [f64; 3]) -> f64 {
-    let b1 = sub3(b, a);
-    let b2 = sub3(c, b);
-    let b3 = sub3(d, c);
-    let n1 = cross3(b1, b2);
-    let n2 = cross3(b2, b3);
-    let m1 = cross3(n1, b2);
-    let b2_len = (b2[0] * b2[0] + b2[1] * b2[1] + b2[2] * b2[2]).sqrt();
-    if b2_len < 1e-12 {
-        return 0.0;
-    }
-    let x = dot3(n1, n2);
-    let y = dot3(m1, n2) / b2_len;
-    y.atan2(x)
-}
-
 fn cross3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     [
         a[1] * b[2] - a[2] * b[1],
         a[2] * b[0] - a[0] * b[2],
         a[0] * b[1] - a[1] * b[0],
     ]
-}
-
-fn dot3(a: [f64; 3], b: [f64; 3]) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }

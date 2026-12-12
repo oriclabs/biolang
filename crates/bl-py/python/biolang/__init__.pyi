@@ -335,7 +335,7 @@ def back_calculate(fit: Any, responses: Any, options: Any = ..., /) -> Any:
 def backbone_angles(atoms: Any, /) -> Any:
     """backbone_angles(atoms) → Table
 
-    Returns the phi and psi backbone dihedral angles in degrees for each residue of a pdb_parse atom table, as chain, resseq, phi, psi; NaN at chain ends."""
+    Returns the phi and psi backbone dihedral angles in degrees for each residue of a structure table (read_structure, pdb_parse), as chain, resseq, phi, psi; NaN at chain ends and at gaps. torsion_angles() adds omega and the side chains."""
 
 def bam(path: Any, region_or_options: Any = ..., /) -> Any:
     """bam(path, region_or_options?) → Stream|Table
@@ -1387,6 +1387,15 @@ def diffusion_pseudotime(embedding: Any, knn_edges: Any, start_cell: Any, /) -> 
     """diffusion_pseudotime(embedding, knn_edges, start_cell) → List[Float]
 
     Returns each cell's shortest-path distance from start_cell along a kNN edge list (records with source, target, distance, treated as undirected), or -1 for unreachable cells; the embedding only sets the number of cells."""
+
+def dihedral(a: Any, b: Any, c: Any, d: Any, /) -> Any:
+    """dihedral(a, b, c, d) → Float
+
+    Returns the dihedral angle in degrees, from -180 to 180, of four points [x, y, z]: positive when, seen along the middle pair, the last is turned clockwise from the first. NaN when three of them are on a line.
+
+    Example (BioLang):
+
+        dihedral([1, 0, 0], [0, 0, 0], [0, 0, 1], [0, 1, 1])  # → 90"""
 
 def dim(matrix: Any, /) -> Any:
     """dim(matrix) → List[Int]
@@ -3567,6 +3576,11 @@ def mkdir(path: Any, /) -> Any:
 
     Creates a directory and any missing parent directories, and returns nil; does nothing if it already exists."""
 
+def mmcif_parse(cif_text: Any, arg2: Any = ..., /) -> Any:
+    """mmcif_parse(cif_text, {model, altloc, details, names}?) → Table
+
+    Parses the atoms of mmCIF text (not a path; see read_structure) into the table pdb_parse gives. names says whose chains, residue numbers and names to use: "author" (default, as in PDB files) or "archive" (label_). Options: model (a number, or "all"; the first when not given), altloc (which alternate location of each residue: "first", which is A where there is one, "highest" for the one with the most occupancy, a letter, or "all") and details (adds icode, altloc, occupancy and model; on with "all")."""
+
 def mode(x: Any, /) -> Any:
     """mode(x) → Float
 
@@ -4244,10 +4258,10 @@ def pdb_entry(pdb_id: Any, /) -> Any:
 
         pdb_entry("6LU7")  # → structure info"""
 
-def pdb_parse(pdb_text: Any, /) -> Any:
-    """pdb_parse(pdb_text) → Table
+def pdb_parse(pdb_text: Any, arg2: Any = ..., /) -> Any:
+    """pdb_parse(pdb_text, {model, altloc, details}?) → Table
 
-    Parses ATOM and HETATM lines of PDB text (not a path; first model, altloc A only) into a table with record, serial, atom, resname, chain, resseq, x, y, z, bfactor, element."""
+    Parses the ATOM and HETATM lines of PDB text (not a path; see read_structure) into a table with record, serial, atom, resname, chain, resseq, x, y, z, bfactor, element. Options: model (a number, or "all"; the first when not given), altloc (which alternate location of each residue: "first", which is A where there is one, "highest" for the one with the most occupancy, a letter, or "all") and details (adds icode, altloc, occupancy and model; on with "all")."""
 
 def pdb_search(query: Any, /) -> Any:
     """pdb_search(query) → List[Str]
@@ -4357,6 +4371,15 @@ def plan_backend(capability: Any, arg2: Any = ..., /) -> Any:
     """plan_backend(capability, {strict, n_cells}?) → Record{capability, backend, ok, reason, warnings}
 
     Chooses a backend (native, tool, python or container) for a named capability such as cluster_leiden, prints a one-line note, appends it to .biolang/provenance.json, and returns the decision."""
+
+def plddt(atoms: Any, /) -> Any:
+    """plddt(atoms) → Table
+
+    Returns AlphaFold's confidence per residue, 0 to 100, from the bfactor column of a structure table of a predicted model: plddt, and band, which is very high (90 and up), confident (70), low (50) or very low. The value is that of the alpha carbon. In an experimental structure the column holds B factors, which say something else.
+
+    Example (BioLang):
+
+        plddt(read_structure("AF-P69905-F1-model_v6.cif")) |> filter(|r| r.plddt >= 70)"""
 
 def plnorm(x: Any, meanlog: Any = ..., sdlog: Any = ..., /) -> Any:
     """plnorm(x, meanlog = 0, sdlog = 1) → Float
@@ -4993,6 +5016,16 @@ def read_stats(fastq_path: Any, /) -> Any:
     """read_stats(fastq_path) → Record{total_reads, total_bases, length, quality, gc_content, n_content, adapters, duplication_rate}
 
     Returns FASTQ QC: read and base totals, length stats (min, max, mean, median, n50), Phred stats (mean, q20_pct, q30_pct, per_position), GC fraction, per-position N fraction, adapter hits and duplication rate."""
+
+def read_structure(path: Any, arg2: Any = ..., /) -> Any:
+    """read_structure(path, {model, altloc, details, names}?) → Table
+
+    Reads a PDB or mmCIF file, plain or gzipped, into a table with record, serial, atom, resname, chain, resseq, x, y, z, bfactor, element. The content says which it is, and both give the same rows, but PDB serial numbers also count the ends of chains. Options: model (a number, or "all"; the first when not given), altloc (which alternate location of each residue: "first", which is A where there is one, "highest" for the one with the most occupancy, a letter, or "all") and details (adds icode, altloc, occupancy and model; on with "all"); and names for mmCIF: "author" (default) or "archive".
+
+    Example (BioLang):
+
+        let atoms = read_structure("4hhb.cif")
+        atoms |> filter(|a| a.chain == "A" and a.atom == "CA") |> nrow()"""
 
 def read_text(path: Any, /) -> Any:
     """read_text(path) → Str
@@ -5679,6 +5712,15 @@ def solve(a: Any, b: Any, /) -> Any:
 
     Solves the linear system a x = b for a square Matrix a and a list of numbers b, returning x."""
 
+def solvent_accessibility(atoms: Any, arg2: Any = ..., /) -> Any:
+    """solvent_accessibility(atoms, {level, probe, points, hetero, hydrogens, radii}?) → Table
+
+    Returns the solvent-accessible surface in square Angstrom of each residue of a structure table (Shrake and Rupley's method with Bondi's radii): sasa, and relative, the share of the most that residue can show (Tien 2013; nil for other than the 20 amino acids). Waters, hydrogens and other HETATM atoms are left out. Options: level ("residue" or "atom", which adds sasa to the atoms), probe (1.4), points per atom (960), hetero and hydrogens (true to take them in), radii ({FE: 1.5}) for elements without one. Each model is worked out alone.
+
+    Example (BioLang):
+
+        solvent_accessibility(read_structure("1crn.cif")) |> filter(|r| r.relative < 0.2)"""
+
 def sort(list: Any, cmp_fn: Any = ..., /) -> Any:
     """sort(list, cmp_fn?) → List
 
@@ -6322,6 +6364,16 @@ def summary(list_or_table: Any, /) -> Any:
 
         [1,2,3,4,5] |> summary()  # → {min, q1, median, mean, q3, max}"""
 
+def superpose(mobile: Any, target: Any, arg3: Any = ..., /) -> Any:
+    """superpose(mobile, target, {pair}?) → Record{rmsd, pairs, left_out, rotation, translation}
+
+    Moves one set of points onto another as a rigid body so that the root mean square distance is least. Returns rmsd, pairs, rotation (three rows) and translation; transform_coords() applies them. Points are lists of [x, y, z] or structure tables, paired in order; {pair: "residue"} pairs the atoms both tables have by chain, residue number and atom name, and left_out counts the others of each. Never a mirror image.
+
+    Example (BioLang):
+
+        let fit = superpose([[0, 0, 0], [1, 0, 0], [0, 2, 0]], [[5, 5, 5], [5, 6, 5], [3, 5, 5]])
+        fit.translation  # → [5, 5, 5]"""
+
 def survey_mean(values: Any, weights: Any, conf_level: Any = ..., /) -> Any:
     """survey_mean(values, weights, conf_level?) → Record
 
@@ -6604,6 +6656,15 @@ def topological_sort(graph: Any, /) -> Any:
 
     Returns node ids in topological order (Kahn's algorithm, ties broken alphabetically), treating edges as directed; returns an empty list when the graph has a cycle."""
 
+def torsion_angles(atoms: Any, /) -> Any:
+    """torsion_angles(atoms) → Table
+
+    Returns the torsion angles in degrees of each residue of a structure table: phi, psi, omega (about the bond to the next residue) and chi1 to chi5 of the side chain, with the residue's chain, number and name. NaN where an atom is missing, the residue has no such angle, or the chain has a gap. Give it one alternate location.
+
+    Example (BioLang):
+
+        torsion_angles(read_structure("1crn.cif")) |> select("resseq", "phi", "psi")"""
+
 def tpm(counts: Any, lengths: Any, /) -> Any:
     """tpm(counts, lengths) → List|Table
 
@@ -6627,6 +6688,16 @@ def transcribe(dna: Any, /) -> Any:
     Example (BioLang):
 
         dna"ATCG" |> transcribe()  # → RNA(AUCG)"""
+
+def transform_coords(points: Any, transform: Any, /) -> Any:
+    """transform_coords(points, transform) → List|Table
+
+    Turns and shifts points (a list of [x, y, z], or a table, which keeps its other columns) by the rotation and translation of a superpose() result.
+
+    Example (BioLang):
+
+        let mobile = [[0, 0, 0], [1, 0, 0], [0, 2, 0]]
+        transform_coords(mobile, superpose(mobile, [[5, 5, 5], [5, 6, 5], [3, 5, 5]]))"""
 
 def translate(arg1: Any, options: Any = ..., /) -> Any:
     """translate(rna|dna, options?) → Protein

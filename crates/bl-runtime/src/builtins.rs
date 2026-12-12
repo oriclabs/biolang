@@ -6885,6 +6885,13 @@ pub(crate) fn modules() -> Vec<Module> {
         },
         #[cfg(feature = "builtins-genetics")]
         Module {
+            name: "structure_ops",
+            list: crate::structure_ops::structure_ops_builtin_list,
+            claims: crate::structure_ops::is_structure_ops_builtin,
+            call: crate::structure_ops::call_structure_ops_builtin,
+        },
+        #[cfg(feature = "builtins-genetics")]
+        Module {
             name: "network",
             list: crate::network::network_builtin_list,
             claims: crate::network::is_network_builtin,

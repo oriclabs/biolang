@@ -1580,16 +1580,57 @@ meth.density(positions, 200)
 
 ## Protein Structure
 
-Builtins for PDB parsing, structural alignment (Kabsch RMSD), contact maps,
-and secondary structure assignment.
+Builtins that read PDB and mmCIF files, superpose structures, measure torsion
+angles and solvent-accessible surface, and find contacts and secondary structure.
 
 | Builtin | Arity | Description |
 |---|---|---|
-| `pdb_parse(text)` | 1 | Parse PDB ATOM records into a table with chain/residue/coordinate fields. First model and first alternate location only; `serial` and `resseq` are Int |
+| `read_structure(path, options?)` | 1-2 | A PDB or mmCIF file, plain or gzipped, as a table of atoms: `record, serial, atom, resname, chain, resseq, x, y, z, bfactor, element` |
+| `pdb_parse(text, options?)` | 1-2 | The same from PDB text |
+| `mmcif_parse(text, options?)` | 1-2 | The same from mmCIF text |
+| `torsion_angles(atoms)` | 1 | `phi`, `psi`, `omega` and `chi1` to `chi5` in degrees per residue |
+| `dihedral(a, b, c, d)` | 4 | The dihedral angle of four points, in degrees |
+| `solvent_accessibility(atoms, options?)` | 1-2 | Solvent-accessible surface per residue or atom: `sasa` in Å², and `relative` |
+| `plddt(atoms)` | 1 | AlphaFold's confidence per residue, with its band |
+| `superpose(mobile, target, {pair}?)` | 2-3 | The rotation and translation that bring one set of points nearest to another, and the RMSD left |
+| `transform_coords(points, transform)` | 2 | Points or a structure table moved by such a result |
 | `rmsd(coords_a, coords_b)` | 2 | Optimal Kabsch RMSD between two Cα coordinate sets |
-| `contact_map(coords, dist)` | 2 | Boolean contact matrix at `dist` Å cutoff |
+| `contact_map(coords, dist)` | 2 | Table `i, j, distance` of the pairs of points within `dist` Å |
 | `secondary_structure(coords)` | 1 | H (helix), E (strand) or C (coil) per residue, from CA–CA distances to residues i+2, i+3 and i+4. An approximation, not DSSP |
-| `backbone_angles(coords)` | 1 | Phi/psi dihedral angles for Ramachandran analysis: table `chain, resseq, phi, psi` in file order |
+| `backbone_angles(atoms)` | 1 | `chain, resseq, phi, psi` in file order, NaN at chain ends and gaps |
+
+A file may hold an atom more than once. The options of the readers say what to
+keep:
+
+| Option | Values |
+|---|---|
+| `model` | A model's number, or `"all"`. The first when not given |
+| `altloc` | `"first"` (the default): location A of a residue, or its first without an A. `"highest"`: the one with the most occupancy. A letter, or `"all"` |
+| `details` | `true` adds the columns `icode`, `altloc`, `occupancy` and `model`. On when `model` or `altloc` is `"all"` |
+| `names` | For mmCIF: `"author"` (the default) has the chains, numbers and names of the PDB file, `"archive"` those of the archive (`label_`) |
+
+A residue keeps to one location, as two can be two kinds of residue.
+
+`solvent_accessibility` rolls a probe of 1.4 Å over the atoms (Shrake and Rupley
+1973) with Bondi's radii. It leaves out water, hydrogens and the other HETATM
+atoms unless `hetero` or `hydrogens` is true. `relative` is the share of the most
+surface that residue shows in a Gly-X-Gly peptide (Tien and others 2013). An
+element without a radius, such as iron, needs one in `{radii: {FE: 1.5}}`.
+Against Biopython 1.87 with the same number of test points, the atoms of five
+structures were within 0.04 Å², one test point.
+
+The B-factor column of an AlphaFold model holds its confidence (pLDDT), from 0 to
+100, where more is better. `plddt` reads it. In an experimental structure the
+column holds B factors, where less is better.
+
+```text
+let model = read_structure("AF-P69905-F1-model_v6.cif")
+let found = read_structure("4hhb.cif") |> filter(|a| a.chain == "A")
+let sure = plddt(model) |> filter(|r| r.plddt >= 70)
+let fit = superpose(model, found, {pair: "residue"})
+fit.rmsd
+let moved = transform_coords(model, fit)
+```
 
 ```biolang
 import "structure" as st

@@ -3548,7 +3548,7 @@
     {
       "name": "structure",
       "version": "0.1.0",
-      "description": "Protein structure analysis: PDB parsing, RMSD, contact maps, secondary structure, Ramachandran angles",
+      "description": "Protein structure analysis: PDB and mmCIF files, RMSD and superposition, contact maps, secondary structure, torsion angles, solvent-accessible surface, AlphaFold confidence",
       "exports": [
         {
           "name": "backbone",
@@ -3556,7 +3556,7 @@
           "summary": "BioLang package function backbone.",
           "fields": [],
           "sourcePath": "packages/structure/src/mod.bl",
-          "line": 20
+          "line": 24
         },
         {
           "name": "ca_atoms",
@@ -3564,7 +3564,7 @@
           "summary": "BioLang package function ca_atoms.",
           "fields": [],
           "sourcePath": "packages/structure/src/mod.bl",
-          "line": 19
+          "line": 23
         },
         {
           "name": "chain",
@@ -3572,7 +3572,15 @@
           "summary": "BioLang package function chain.",
           "fields": [],
           "sourcePath": "packages/structure/src/mod.bl",
-          "line": 21
+          "line": 25
+        },
+        {
+          "name": "confidence",
+          "signature": "confidence(pdb_table)",
+          "summary": "BioLang package function confidence.",
+          "fields": [],
+          "sourcePath": "packages/structure/src/mod.bl",
+          "line": 35
         },
         {
           "name": "contacts",
@@ -3580,7 +3588,7 @@
           "summary": "BioLang package function contacts.",
           "fields": [],
           "sourcePath": "packages/structure/src/mod.bl",
-          "line": 25
+          "line": 29
         },
         {
           "name": "coords",
@@ -3588,15 +3596,15 @@
           "summary": "BioLang package function coords.",
           "fields": [],
           "sourcePath": "packages/structure/src/mod.bl",
-          "line": 23
+          "line": 27
         },
         {
           "name": "load",
-          "signature": "load(path)",
+          "signature": "load(path, options={})",
           "summary": "BioLang package function load.",
           "fields": [],
           "sourcePath": "packages/structure/src/mod.bl",
-          "line": 18
+          "line": 22
         },
         {
           "name": "ramachandran",
@@ -3604,7 +3612,7 @@
           "summary": "BioLang package function ramachandran.",
           "fields": [],
           "sourcePath": "packages/structure/src/mod.bl",
-          "line": 28
+          "line": 32
         },
         {
           "name": "residues",
@@ -3612,7 +3620,7 @@
           "summary": "BioLang package function residues.",
           "fields": [],
           "sourcePath": "packages/structure/src/mod.bl",
-          "line": 22
+          "line": 26
         },
         {
           "name": "rmsd",
@@ -3620,7 +3628,7 @@
           "summary": "BioLang package function rmsd.",
           "fields": [],
           "sourcePath": "packages/structure/src/mod.bl",
-          "line": 24
+          "line": 28
         },
         {
           "name": "ss",
@@ -3628,7 +3636,7 @@
           "summary": "BioLang package function ss.",
           "fields": [],
           "sourcePath": "packages/structure/src/mod.bl",
-          "line": 26
+          "line": 30
         },
         {
           "name": "ss_composition",
@@ -3641,7 +3649,34 @@
             "n_residues"
           ],
           "sourcePath": "packages/structure/src/mod.bl",
-          "line": 27
+          "line": 31
+        },
+        {
+          "name": "superposed",
+          "signature": "superposed(mobile, target)",
+          "summary": "BioLang package function superposed.",
+          "fields": [
+            "rmsd",
+            "translation"
+          ],
+          "sourcePath": "packages/structure/src/mod.bl",
+          "line": 36
+        },
+        {
+          "name": "surface",
+          "signature": "surface(pdb_table, options={})",
+          "summary": "BioLang package function surface.",
+          "fields": [],
+          "sourcePath": "packages/structure/src/mod.bl",
+          "line": 34
+        },
+        {
+          "name": "torsions",
+          "signature": "torsions(pdb_table)",
+          "summary": "BioLang package function torsions.",
+          "fields": [],
+          "sourcePath": "packages/structure/src/mod.bl",
+          "line": 33
         }
       ]
     },

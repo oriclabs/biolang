@@ -6,28 +6,41 @@ let core_rmsd = rmsd
 
 # RMSD after optimal superposition (Kabsch). The two inputs are structure
 # tables or lists of [x, y, z] with the same number of atoms in the same
-# order. The builtins read the first three columns of a table as x, y, z,
-# which in a structure table are text, so the coordinates are taken out here.
+# order. For tables of unlike length see superposed.
 fn superposed_rmsd(atoms_a, atoms_b) { core_rmsd(pdb.coords(atoms_a), pdb.coords(atoms_b)) }
 
 # Table i, j, distance for every pair of atoms within `dist`; i and j are row
 # numbers of the input (0 = first), i < j.
 fn contacts(atoms, dist=8.0)       { contact_map(pdb.coords(atoms), dist) }
 
-# Table residue, ss with one row per CA atom: "H", "E" or "C". This is a
-# distance rule of thumb, not DSSP: a residue is H when the CA four places on
-# is 4.5-6.5 A away, and any other residue whose neighbouring CA is 3.2-4.0 A
-# away is E. Neighbouring CA atoms are always about 3.8 A apart, so in
-# practice every non-helix residue is reported as E and none as C.
+# Table residue, ss with one row per CA atom: "H", "E" or "C". It goes by the
+# distances of a CA to the ones two, three and four places on, which an ideal
+# helix and an ideal strand each have their own of. This is not DSSP. Give it
+# one chain at a time, as it takes the atoms for one run.
 fn ss(pdb_table)                   { secondary_structure(pdb_table) }
 
-# Table chain, resseq, phi, psi in degrees (NaN where the neighbour is missing).
-# Give it one chain whose residue numbers all have the same number of
-# digits: the builtin ignores the chain column and orders residues by the
-# text of the residue number ("10" before "9"), so the angles are wrong for
-# a table with several chains and wherever the numbering passes 9 to 10 or
-# 99 to 100.
+# Table chain, resseq, phi, psi in degrees, NaN where the neighbour is missing
+# or not joined to the residue.
 fn ramachandran(pdb_table)         { backbone_angles(pdb_table) }
+
+# The same with resname, omega and the side-chain angles chi1 to chi5.
+fn torsions(pdb_table)             { torsion_angles(pdb_table) }
+
+# Table chain, resseq, resname, sasa, relative: the solvent-accessible surface
+# in square Angstrom, and as a share of the most the residue can show.
+fn surface(pdb_table, options={})  { solvent_accessibility(pdb_table, options) }
+
+# Table chain, resseq, resname, plddt, band for a model of AlphaFold.
+fn confidence(pdb_table)           { plddt(pdb_table) }
+
+# Move `mobile` onto `target` by the alpha carbons of the residues both have,
+# paired by chain and residue number. The record of superpose, with all atoms
+# of `mobile` moved along as `moved`.
+fn superposed(mobile, target) {
+  let fit = superpose(pdb.ca_atoms(mobile), pdb.ca_atoms(target), {pair: "residue"})
+  {rmsd: fit.rmsd, pairs: fit.pairs, left_out: fit.left_out, rotation: fit.rotation,
+   translation: fit.translation, moved: transform_coords(mobile, fit)}
+}
 
 fn ss_composition(pdb_table) {
   let assignments = col(secondary_structure(pdb_table), "ss")

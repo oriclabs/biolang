@@ -221,6 +221,16 @@
         {"eval": "let d = robinson_foulds(\"((a,b),(c,d));\", \"((a,c),(b,d));\")\n[d.distance, d.shared, d.tips]", "expect": {"ok": true, "value": [2, 0, 4]}},
         {"eval": "tree_reroot(\"((a,b),(c,d));\", [\"a\", \"c\"])", "expect": {"ok": false, "error_contains": "no branch separates the outgroup"}}
       ]
+    },
+    {
+      "name": "structures and their geometry",
+      "steps": [
+        {"eval": "let a = pdb_parse(\"ATOM      1  N   ALA A   1       0.000   0.000   0.000  1.00 91.50           N\\nATOM      2  CA  ALA A   1       1.458   0.000   0.000  1.00 91.50           C\\nATOM      3  C   ALA A   1       2.009   1.420   0.000  1.00 91.50           C\\nATOM      4  N   GLY A   2       3.332   1.536   0.000  1.00 62.25           N\\nATOM      5  CA  GLY A   2       3.988   2.839   0.000  1.00 62.25           C\\nATOM      6  C   GLY A   2       5.498   2.672   0.300  1.00 62.25           C\")\nlet t = torsion_angles(a)\n[round(t[1].phi, 3), plddt(a)[0].plddt]", "expect": {"ok": true, "value": [168.102, 91.5]}},
+        {"eval": "let a = pdb_parse(\"ATOM      1  N   ALA A   1       0.000   0.000   0.000  1.00 91.50           N\\nATOM      2  CA  ALA A   1       1.458   0.000   0.000  1.00 91.50           C\\nATOM      3  C   ALA A   1       2.009   1.420   0.000  1.00 91.50           C\\nATOM      4  N   GLY A   2       3.332   1.536   0.000  1.00 62.25           N\\nATOM      5  CA  GLY A   2       3.988   2.839   0.000  1.00 62.25           C\\nATOM      6  C   GLY A   2       5.498   2.672   0.300  1.00 62.25           C\")\nsolvent_accessibility(a).resname", "expect": {"ok": true, "value": ["ALA", "GLY"]}},
+        {"eval": "let a = mmcif_parse(\"data_x\\nloop_\\n_atom_site.group_PDB\\n_atom_site.label_atom_id\\n_atom_site.label_comp_id\\n_atom_site.label_asym_id\\n_atom_site.auth_asym_id\\n_atom_site.Cartn_x\\n_atom_site.Cartn_y\\n_atom_site.Cartn_z\\nATOM CA ALA A H 1.5 2.5 3.5\\n\")\n[a[0].chain, mmcif_parse(\"data_x\\nloop_\\n_atom_site.group_PDB\\n_atom_site.label_atom_id\\n_atom_site.label_comp_id\\n_atom_site.label_asym_id\\n_atom_site.auth_asym_id\\n_atom_site.Cartn_x\\n_atom_site.Cartn_y\\n_atom_site.Cartn_z\\nATOM CA ALA A H 1.5 2.5 3.5\\n\", {names: \"archive\"})[0].chain]", "expect": {"ok": true, "value": ["H", "A"]}},
+        {"eval": "superpose([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 2.0, 0.0]], [[5.0, 5.0, 5.0], [5.0, 6.0, 5.0], [3.0, 5.0, 5.0]]).translation |> map(|x| round(x, 6))", "expect": {"ok": true, "value": [5.0, 5.0, 5.0]}},
+        {"eval": "mmcif_parse(\"data_x\\n_entry.id x\\n\")", "expect": {"ok": false, "error_contains": "no _atom_site table"}}
+      ]
     }
   ]
 }
