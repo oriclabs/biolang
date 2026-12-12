@@ -89,8 +89,7 @@ mutated_genes = dict.fromkeys(["TP53", "KRAS", "APC", "PIK3CA"])
 
 # Set operations
 overlap = [g for g in panel_genes if g in mutated_genes]
-# BioLang prints a set as #{...}
-print("#{" + ", ".join(overlap) + "}")
+print(overlap)
 
 all_genes = list(panel_genes) + [g for g in mutated_genes if g not in panel_genes]
 panel_only = [g for g in panel_genes if g not in mutated_genes]
@@ -107,8 +106,7 @@ mutated_genes <- c("TP53", "KRAS", "APC", "PIK3CA")
 
 # Set operations; R's keep the order of the first vector, as BioLang's do
 overlap <- intersect(panel_genes, mutated_genes)
-# BioLang prints a set as #{...}
-print(paste0("#{", paste(overlap, collapse = ", "), "}"))
+print(overlap)
 
 all_genes <- union(panel_genes, mutated_genes)
 panel_only <- setdiff(panel_genes, mutated_genes)

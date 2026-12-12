@@ -2424,28 +2424,37 @@
       "file": "book-ch04-collections-tables.txt",
       "code": {
         "biolang": "let panel_genes = set([\"BRCA1\", \"BRCA2\", \"TP53\", \"EGFR\", \"KRAS\", \"BRAF\"])\nlet mutated_genes = set([\"TP53\", \"KRAS\", \"APC\", \"PIK3CA\"])\n\n# Set operations\nlet overlap = intersection(panel_genes, mutated_genes)\nprintln(overlap)   # => set([\"TP53\", \"KRAS\"])\n\nlet all_genes = union(panel_genes, mutated_genes)\nlet panel_only = difference(panel_genes, mutated_genes)\nlet mutated_only = difference(mutated_genes, panel_genes)\n\nprintln(f\"On panel and mutated: {len(overlap)}\")\nprintln(f\"Mutated, not on panel: {len(mutated_only)}\")\n\n# Membership\nprintln(contains(panel_genes, \"TP53\"))   # => true",
-        "python": "# Python's set has no order; dict keys keep insertion order, as BioLang's sets do\npanel_genes = dict.fromkeys([\"BRCA1\", \"BRCA2\", \"TP53\", \"EGFR\", \"KRAS\", \"BRAF\"])\nmutated_genes = dict.fromkeys([\"TP53\", \"KRAS\", \"APC\", \"PIK3CA\"])\n\n# Set operations\noverlap = [g for g in panel_genes if g in mutated_genes]\n# BioLang prints a set as #{...}\nprint(\"#{\" + \", \".join(overlap) + \"}\")\n\nall_genes = list(panel_genes) + [g for g in mutated_genes if g not in panel_genes]\npanel_only = [g for g in panel_genes if g not in mutated_genes]\nmutated_only = [g for g in mutated_genes if g not in panel_genes]\n\nprint(f\"On panel and mutated: {len(overlap)}\")\nprint(f\"Mutated, not on panel: {len(mutated_only)}\")\n\n# Membership\nprint(\"TP53\" in panel_genes)",
-        "r": "panel_genes <- c(\"BRCA1\", \"BRCA2\", \"TP53\", \"EGFR\", \"KRAS\", \"BRAF\")\nmutated_genes <- c(\"TP53\", \"KRAS\", \"APC\", \"PIK3CA\")\n\n# Set operations; R's keep the order of the first vector, as BioLang's do\noverlap <- intersect(panel_genes, mutated_genes)\n# BioLang prints a set as #{...}\nprint(paste0(\"#{\", paste(overlap, collapse = \", \"), \"}\"))\n\nall_genes <- union(panel_genes, mutated_genes)\npanel_only <- setdiff(panel_genes, mutated_genes)\nmutated_only <- setdiff(mutated_genes, panel_genes)\n\nprint(sprintf(\"On panel and mutated: %d\", length(overlap)))\nprint(sprintf(\"Mutated, not on panel: %d\", length(mutated_only)))\n\n# Membership\nprint(\"TP53\" %in% panel_genes)"
+        "python": "# Python's set has no order; dict keys keep insertion order, as BioLang's sets do\npanel_genes = dict.fromkeys([\"BRCA1\", \"BRCA2\", \"TP53\", \"EGFR\", \"KRAS\", \"BRAF\"])\nmutated_genes = dict.fromkeys([\"TP53\", \"KRAS\", \"APC\", \"PIK3CA\"])\n\n# Set operations\noverlap = [g for g in panel_genes if g in mutated_genes]\nprint(overlap)\n\nall_genes = list(panel_genes) + [g for g in mutated_genes if g not in panel_genes]\npanel_only = [g for g in panel_genes if g not in mutated_genes]\nmutated_only = [g for g in mutated_genes if g not in panel_genes]\n\nprint(f\"On panel and mutated: {len(overlap)}\")\nprint(f\"Mutated, not on panel: {len(mutated_only)}\")\n\n# Membership\nprint(\"TP53\" in panel_genes)",
+        "r": "panel_genes <- c(\"BRCA1\", \"BRCA2\", \"TP53\", \"EGFR\", \"KRAS\", \"BRAF\")\nmutated_genes <- c(\"TP53\", \"KRAS\", \"APC\", \"PIK3CA\")\n\n# Set operations; R's keep the order of the first vector, as BioLang's do\noverlap <- intersect(panel_genes, mutated_genes)\nprint(overlap)\n\nall_genes <- union(panel_genes, mutated_genes)\npanel_only <- setdiff(panel_genes, mutated_genes)\nmutated_only <- setdiff(mutated_genes, panel_genes)\n\nprint(sprintf(\"On panel and mutated: %d\", length(overlap)))\nprint(sprintf(\"Mutated, not on panel: %d\", length(mutated_only)))\n\n# Membership\nprint(\"TP53\" %in% panel_genes)"
       },
       "display": {
-        "python": "# Python's set has no order; dict keys keep insertion order, as BioLang's sets do\npanel_genes = dict.fromkeys([\"BRCA1\", \"BRCA2\", \"TP53\", \"EGFR\", \"KRAS\", \"BRAF\"])\nmutated_genes = dict.fromkeys([\"TP53\", \"KRAS\", \"APC\", \"PIK3CA\"])\n\n# Set operations\noverlap = [g for g in panel_genes if g in mutated_genes]\n# BioLang prints a set as #{...}\nprint(\"#{\" + \", \".join(overlap) + \"}\")\n\nall_genes = list(panel_genes) + [g for g in mutated_genes if g not in panel_genes]\npanel_only = [g for g in panel_genes if g not in mutated_genes]\nmutated_only = [g for g in mutated_genes if g not in panel_genes]\n\nprint(f\"On panel and mutated: {len(overlap)}\")\nprint(f\"Mutated, not on panel: {len(mutated_only)}\")\n\n# Membership\nprint(\"TP53\" in panel_genes)",
-        "r": "panel_genes <- c(\"BRCA1\", \"BRCA2\", \"TP53\", \"EGFR\", \"KRAS\", \"BRAF\")\nmutated_genes <- c(\"TP53\", \"KRAS\", \"APC\", \"PIK3CA\")\n\n# Set operations; R's keep the order of the first vector, as BioLang's do\noverlap <- intersect(panel_genes, mutated_genes)\n# BioLang prints a set as #{...}\nprint(paste0(\"#{\", paste(overlap, collapse = \", \"), \"}\"))\n\nall_genes <- union(panel_genes, mutated_genes)\npanel_only <- setdiff(panel_genes, mutated_genes)\nmutated_only <- setdiff(mutated_genes, panel_genes)\n\nprint(sprintf(\"On panel and mutated: %d\", length(overlap)))\nprint(sprintf(\"Mutated, not on panel: %d\", length(mutated_only)))\n\n# Membership\nprint(\"TP53\" %in% panel_genes)"
+        "python": "# Python's set has no order; dict keys keep insertion order, as BioLang's sets do\npanel_genes = dict.fromkeys([\"BRCA1\", \"BRCA2\", \"TP53\", \"EGFR\", \"KRAS\", \"BRAF\"])\nmutated_genes = dict.fromkeys([\"TP53\", \"KRAS\", \"APC\", \"PIK3CA\"])\n\n# Set operations\noverlap = [g for g in panel_genes if g in mutated_genes]\nprint(overlap)\n\nall_genes = list(panel_genes) + [g for g in mutated_genes if g not in panel_genes]\npanel_only = [g for g in panel_genes if g not in mutated_genes]\nmutated_only = [g for g in mutated_genes if g not in panel_genes]\n\nprint(f\"On panel and mutated: {len(overlap)}\")\nprint(f\"Mutated, not on panel: {len(mutated_only)}\")\n\n# Membership\nprint(\"TP53\" in panel_genes)",
+        "r": "panel_genes <- c(\"BRCA1\", \"BRCA2\", \"TP53\", \"EGFR\", \"KRAS\", \"BRAF\")\nmutated_genes <- c(\"TP53\", \"KRAS\", \"APC\", \"PIK3CA\")\n\n# Set operations; R's keep the order of the first vector, as BioLang's do\noverlap <- intersect(panel_genes, mutated_genes)\nprint(overlap)\n\nall_genes <- union(panel_genes, mutated_genes)\npanel_only <- setdiff(panel_genes, mutated_genes)\nmutated_only <- setdiff(mutated_genes, panel_genes)\n\nprint(sprintf(\"On panel and mutated: %d\", length(overlap)))\nprint(sprintf(\"Mutated, not on panel: %d\", length(mutated_only)))\n\n# Membership\nprint(\"TP53\" %in% panel_genes)"
       },
       "values": {
         "biolang": [
-          "#{TP53, KRAS}",
+          [
+            "TP53",
+            "KRAS"
+          ],
           "On panel and mutated: 2",
           "Mutated, not on panel: 2",
           true
         ],
         "python": [
-          "#{TP53, KRAS}",
+          [
+            "TP53",
+            "KRAS"
+          ],
           "On panel and mutated: 2",
           "Mutated, not on panel: 2",
           true
         ],
         "r": [
-          "#{TP53, KRAS}",
+          [
+            "TP53",
+            "KRAS"
+          ],
           "On panel and mutated: 2",
           "Mutated, not on panel: 2",
           true
