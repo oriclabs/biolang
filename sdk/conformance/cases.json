@@ -173,6 +173,14 @@
         {"eval": "contains(heatmap([[0.0, 0.5], [0.75, 1.0]], {palette: \"cividis\", theme: \"dark\"}), \"#fee838\")", "expect": {"ok": true, "value": true}},
         {"eval": "layered_plot(to_table([{x: 1.0, y: 2.0}]), {palette: \"rainbow\"})", "expect": {"ok": false, "error_contains": "okabe_ito"}}
       ]
+    },
+    {
+      "name": "the marks of a plot carry their names",
+      "steps": [
+        {"eval": "contains(volcano(to_table([{gene: \"TP53\", log2fc: 2.5, pvalue: 0.001}, {gene: \"ACTB\", log2fc: 0.1, pvalue: 0.9}])), \"<title>TP53: log2fc 2.5, pvalue 0.001</title>\")", "expect": {"ok": true, "value": true}},
+        {"eval": "contains(volcano(to_table([{gene: \"TP53\", log2fc: 2.5, pvalue: 0.001}, {gene: \"ACTB\", log2fc: 0.1, pvalue: 0.9}]), {names: false}), \"data-label\")", "expect": {"ok": true, "value": false}},
+        {"eval": "volcano(to_table([{gene: \"TP53\", log2fc: 2.5, pvalue: 0.001}, {gene: \"ACTB\", log2fc: 0.1, pvalue: 0.9}]), {name_col: \"symbol\"})", "expect": {"ok": false, "error_contains": "column 'symbol' not found"}}
+      ]
     }
   ]
 }

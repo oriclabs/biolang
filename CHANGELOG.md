@@ -54,6 +54,13 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   colour the groups or values of the plots that have them, with the steps
   matplotlib publishes; `layered_plot` takes the names beside its list of
   colours. A palette name that is not known gives a warning.
+- **The marks of a plot say what they are.** Rest the pointer on a point of a
+  volcano, MA, Manhattan, PCA, UMAP or scatter plot, a cell of a heatmap, a row
+  of a forest plot or a step of a survival curve, and it shows the gene, sample,
+  variant or cell and its values. They are in the SVG as a `<title>`,
+  `data-label` and `data-value`; the drawing is the same. A plot names up to
+  1,000 marks, the highest ranked when there are more; `names` sets another
+  number and `name_col` the column of names.
 
 #### For 1.9: the rest
 

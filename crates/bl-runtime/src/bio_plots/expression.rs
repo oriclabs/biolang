@@ -1491,6 +1491,7 @@ pub(super) fn builtin_clustered_heatmap(args: Vec<Value>) -> Result<Value> {
             use_diverging,
             &opts,
         );
+        let spec = keep_names(spec, &opts);
         if matches!(fmt.as_str(), "spec" | "data") {
             return Ok(spec);
         }
@@ -1622,6 +1623,17 @@ pub(super) fn builtin_clustered_heatmap(args: Vec<Value>) -> Result<Value> {
         }
         let cw = c.plot_width() / ncols as f64;
         let ch = c.plot_height() / nrows as f64;
+        let cell = |index: usize| (row_order[index / ncols], col_order[index % ncols]);
+        let names = mark_names(
+            &opts,
+            "clustered_heatmap",
+            row_order.len() * ncols,
+            |index| data[cell(index).0][cell(index).1].abs(),
+            |index| {
+                let (row, col) = cell(index);
+                heatmap_cell_name(&row_names, &col_names, row, col, data[row][col])
+            },
+        )?;
         for (ri, &row_i) in row_order.iter().enumerate() {
             for (ci, &col_i) in col_order.iter().enumerate() {
                 let v = data[row_i][col_i];
@@ -1633,6 +1645,9 @@ pub(super) fn builtin_clustered_heatmap(args: Vec<Value>) -> Result<Value> {
                 let x = c.margin.left + ci as f64 * cw;
                 let y = c.margin.top + ri as f64 * ch;
                 c.add_rect(x, y, cw, ch, &colour(t));
+                if let Some(name) = &names[ri * ncols + ci] {
+                    c.name_last(name);
+                }
                 if theme.is_adaptive() && cw.min(ch) >= 4.0 {
                     c.elements.push(format!(
                         r#"<rect x="{x:.1}" y="{y:.1}" width="{cw:.1}" height="{ch:.1}" fill="none" stroke="{}" stroke-width="0.5" />"#,

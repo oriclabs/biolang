@@ -58,6 +58,7 @@ pub(super) fn render_pca_scores_svg(
     pc2: &[f64],
     labels: Option<&[String]>,
     row_names: Option<&[String]>,
+    names: Option<&[String]>,
     pct1: f64,
     pct2: f64,
     opts: &RecordMap,
@@ -140,8 +141,39 @@ pub(super) fn render_pca_scores_svg(
     }
     let raster = raster_choice(opts, "pca_plot", finite_rows.len())?;
     let area = canvas.point_area();
-    canvas.add_scatter(
+    let axis = |key: &str, usual: &str| {
+        let name = get_opt_str(opts, key, usual);
+        name.split(" (").next().unwrap_or(name).to_string()
+    };
+    let (x_name, y_name) = (axis("x_label", "PC1"), axis("y_label", "PC2"));
+    let marks = mark_names(
+        opts,
+        "pca_plot",
+        finite_rows.len(),
+        |_| f64::NAN,
+        |point| {
+            let row = finite_rows[point];
+            let mut value = format!(
+                "{x_name} {}, {y_name} {}",
+                mark_number(pc1[row]),
+                mark_number(pc2[row])
+            );
+            if let Some(group) = labels.map(|values| &values[row]) {
+                value.push_str(&format!(", {group}"));
+            }
+            MarkName {
+                label: names
+                    .or(row_names)
+                    .and_then(|names| names.get(row))
+                    .cloned()
+                    .unwrap_or_default(),
+                value,
+            }
+        },
+    )?;
+    canvas.add_named_scatter(
         &points,
+        &marks,
         get_opt_f64(opts, "point_radius", 4.0).clamp(1.0, 12.0),
         area,
         raster,
@@ -220,6 +252,7 @@ pub(super) fn pca_plot_spec_value(
     pc2: &[f64],
     labels: Option<&[String]>,
     row_names: Option<&[String]>,
+    names: Option<&[String]>,
     pct1: f64,
     pct2: f64,
     input_features: usize,
@@ -230,9 +263,11 @@ pub(super) fn pca_plot_spec_value(
         .filter(|&index| pc1[index].is_finite() && pc2[index].is_finite())
         .count();
     let raster = raster_choice(opts, "pca_plot", rendered_points)?;
+    // Names that are not written on the plot have a column of their own.
+    let names = names.filter(|_| row_names.is_none());
     let rows = (0..point_count)
         .map(|index| {
-            vec![
+            let mut row = vec![
                 Value::Int(index as i64),
                 Value::Float(pc1[index]),
                 Value::Float(pc2[index]),
@@ -244,16 +279,20 @@ pub(super) fn pca_plot_spec_value(
                     .and_then(|values| values.get(index))
                     .map(|value| Value::Str(value.clone()))
                     .unwrap_or(Value::Nil),
-            ]
+            ];
+            if let Some(names) = names {
+                row.push(Value::Str(names.get(index).cloned().unwrap_or_default()));
+            }
+            row
         })
         .collect::<Vec<_>>();
-    let data = Value::Table(Table::new(
-        ["source_row", "pc1", "pc2", "group", "label"]
-            .into_iter()
-            .map(str::to_string)
-            .collect(),
-        rows,
-    ));
+    let mut columns = ["source_row", "pc1", "pc2", "group", "label"]
+        .map(str::to_string)
+        .to_vec();
+    if names.is_some() {
+        columns.push("name".into());
+    }
+    let data = Value::Table(Table::new(columns, rows));
     let non_finite_coordinates = point_count - rendered_points;
     let warnings = if non_finite_coordinates == 0 {
         Vec::new()
@@ -384,6 +423,7 @@ pub(crate) fn render_pca_plot_spec_value(
         "raster_scale",
         "width",
         "height",
+        "names",
     ] {
         if let Some(override_value) = render_options.get(key) {
             options.insert(key.into(), override_value.clone());
@@ -398,6 +438,11 @@ pub(crate) fn render_pca_plot_spec_value(
     };
     let labels = if options.get("has_labels").is_some_and(Value::is_truthy) {
         Some(extract_str_col(table, "label")?)
+    } else {
+        None
+    };
+    let names = if table.col_index("name").is_some() {
+        Some(extract_str_col(table, "name")?)
     } else {
         None
     };
@@ -426,6 +471,7 @@ pub(crate) fn render_pca_plot_spec_value(
         &pc2,
         groups.as_deref(),
         labels.as_deref(),
+        names.as_deref(),
         pct1,
         pct2,
         &options,
@@ -515,6 +561,12 @@ pub(super) fn builtin_pca_plot(args: Vec<Value>) -> Result<Value> {
         } else {
             None
         };
+        let names = match opts.get("label_col").and_then(Value::as_str) {
+            Some(column) if !column.is_empty() && !opts.contains_key("name_col") => {
+                extract_str_col(table, column).ok()
+            }
+            _ => crate::plot::row_names(&args[0], &opts, "pca_plot")?,
+        };
         let pct1 = get_opt_f64(&opts, "pc1_variance_percent", 0.0);
         let pct2 = get_opt_f64(&opts, "pc2_variance_percent", 0.0);
         if fmt == "svg" {
@@ -523,6 +575,7 @@ pub(super) fn builtin_pca_plot(args: Vec<Value>) -> Result<Value> {
                 &pc2,
                 labels.as_deref(),
                 row_names.as_deref(),
+                names.as_deref(),
                 pct1,
                 pct2,
                 &opts,
@@ -534,11 +587,13 @@ pub(super) fn builtin_pca_plot(args: Vec<Value>) -> Result<Value> {
             &pc2,
             labels.as_deref(),
             row_names.as_deref(),
+            names.as_deref(),
             pct1,
             pct2,
             2,
             &opts,
         )?;
+        let spec = keep_names(spec, &opts);
         if matches!(fmt.as_str(), "spec" | "data") {
             return Ok(spec);
         }
@@ -601,8 +656,10 @@ pub(super) fn builtin_pca_plot(args: Vec<Value>) -> Result<Value> {
             } else {
                 None
             };
-            // Use first column as row names if it's a string column
-            let rn: Option<Vec<String>> = if show_labels {
+            // The first column of text names the rows.
+            let rn: Option<Vec<String>> = if opts.contains_key("name_col") {
+                crate::plot::row_names(&args[0], &opts, "pca_plot")?
+            } else {
                 table.columns.iter().find_map(|c| {
                     if c == &group_col {
                         return None;
@@ -623,8 +680,6 @@ pub(super) fn builtin_pca_plot(args: Vec<Value>) -> Result<Value> {
                         None
                     }
                 })
-            } else {
-                None
             };
             (data, nrow, ncol, lbls, rn)
         }
@@ -767,11 +822,13 @@ pub(super) fn builtin_pca_plot(args: Vec<Value>) -> Result<Value> {
             } else {
                 None
             },
+            row_names.as_deref(),
             pct1,
             pct2,
             ncol,
             &opts,
         )?;
+        let spec = keep_names(spec, &opts);
         if matches!(fmt.as_str(), "spec" | "data") {
             return Ok(spec);
         }
@@ -788,6 +845,7 @@ pub(super) fn builtin_pca_plot(args: Vec<Value>) -> Result<Value> {
             } else {
                 None
             },
+            row_names.as_deref(),
             pct1,
             pct2,
             &opts,
@@ -929,6 +987,7 @@ pub(super) fn embedding_plot_spec_value(
     ys: &[f64],
     groups: &[String],
     labels: &[String],
+    names: Option<&[String]>,
     feature_values: &[f64],
     has_feature: bool,
     feature_label: &str,
@@ -959,7 +1018,7 @@ pub(super) fn embedding_plot_spec_value(
 
     let rows = (0..point_count)
         .map(|index| {
-            vec![
+            let mut row = vec![
                 Value::Int(index as i64),
                 draw_rank[index]
                     .map(|rank| Value::Int(rank as i64))
@@ -978,24 +1037,28 @@ pub(super) fn embedding_plot_spec_value(
                 } else {
                     Value::Nil
                 },
-            ]
+            ];
+            if let Some(names) = names {
+                row.push(Value::Str(names.get(index).cloned().unwrap_or_default()));
+            }
+            row
         })
         .collect::<Vec<_>>();
-    let data = Value::Table(Table::new(
-        [
-            "source_row",
-            "draw_rank",
-            "x",
-            "y",
-            "group",
-            "label",
-            "feature",
-        ]
-        .into_iter()
-        .map(str::to_string)
-        .collect(),
-        rows,
-    ));
+    let mut columns = [
+        "source_row",
+        "draw_rank",
+        "x",
+        "y",
+        "group",
+        "label",
+        "feature",
+    ]
+    .map(str::to_string)
+    .to_vec();
+    if names.is_some() {
+        columns.push("name".into());
+    }
+    let data = Value::Table(Table::new(columns, rows));
 
     let title = get_opt_str(opts, "title", "UMAP").to_string();
     let subtitle = get_opt_str(opts, "subtitle", "").to_string();
@@ -1185,6 +1248,7 @@ pub(crate) fn render_embedding_plot_spec_value(
         "raster_scale",
         "width",
         "height",
+        "names",
     ] {
         if let Some(override_value) = render_options.get(key) {
             options.insert(key.to_string(), override_value.clone());
@@ -1378,6 +1442,13 @@ pub(super) fn builtin_umap_plot(args: Vec<Value>) -> Result<Value> {
             }
         };
 
+    // Names that are not written on the plot: those of `label_col` are.
+    let cell_names = if label_col.is_empty() || opts.contains_key("name_col") {
+        row_names(&args[0], &opts, "umap_plot")?
+    } else {
+        None
+    };
+
     if xs.is_empty() {
         return Err(BioLangError::runtime(
             ErrorKind::TypeError,
@@ -1481,12 +1552,14 @@ pub(super) fn builtin_umap_plot(args: Vec<Value>) -> Result<Value> {
             &ys,
             &color_labels,
             &point_labels,
+            cell_names.as_deref(),
             &feature_values,
             has_feature,
             &feature_label,
             feature_range,
             publication_theme,
         )?;
+        let spec = keep_names(spec, &opts);
         if matches!(fmt.as_str(), "spec" | "data") {
             return Ok(spec);
         }
@@ -1652,10 +1725,54 @@ pub(super) fn builtin_umap_plot(args: Vec<Value>) -> Result<Value> {
             .iter()
             .map(|&i| (x_scale.map(xs[i]), y_scale.map(ys[i]), point_color(i)))
             .collect();
+        let marks = mark_names(
+            &opts,
+            "umap_plot",
+            draw_order.len(),
+            |point| {
+                let cell = draw_order[point];
+                if !point_labels[cell].is_empty() {
+                    f64::INFINITY
+                } else if has_feature {
+                    feature_values[cell]
+                } else {
+                    f64::NAN
+                }
+            },
+            |point| {
+                let cell = draw_order[point];
+                let mut value = format!(
+                    "{} {}, {} {}",
+                    get_opt_str(&opts, "xlab", "UMAP 1"),
+                    mark_number(xs[cell]),
+                    get_opt_str(&opts, "ylab", "UMAP 2"),
+                    mark_number(ys[cell])
+                );
+                if !color_labels[cell].is_empty() {
+                    value.push_str(&format!(", {}", color_labels[cell]));
+                }
+                if has_feature {
+                    let shown = mark_number(feature_values[cell]);
+                    value.push_str(&format!(", {feature_label} {shown}"));
+                }
+                MarkName {
+                    label: if point_labels[cell].is_empty() {
+                        cell_names
+                            .as_ref()
+                            .map(|names| names[cell].clone())
+                            .unwrap_or_default()
+                    } else {
+                        point_labels[cell].clone()
+                    },
+                    value,
+                }
+            },
+        )?;
         // Not point_area(): the legend takes the right-hand strip, so the
         // points stop at plot_right rather than the full plot width.
-        c.add_scatter(
+        c.add_named_scatter(
             &points,
+            &marks,
             point_radius,
             (
                 c.margin.left,

@@ -323,6 +323,8 @@ struct Chart<'a> {
     shapes: Vec<String>,
     facet: bool,
     columns: usize,
+    /// The name of each row of the table, when the marks are few enough.
+    names: Option<Vec<MarkName>>,
 }
 
 fn domain(t: &Table, col: usize, o: &Options, key: &str, log: bool) -> Result<(f64, f64)> {
@@ -600,7 +602,56 @@ impl<'a> Chart<'a> {
                 "shape mapping has more categories than supplied shapes",
             ));
         }
+        let marks = panels
+            .iter()
+            .flat_map(|panel| panel.layers.iter().zip(&layers))
+            .map(|(geometry, layer)| {
+                let outliers = if layer.outliers {
+                    geometry.groups.iter().map(|g| g.b.outliers.len()).sum()
+                } else {
+                    0
+                };
+                geometry.points.len() + outliers
+            })
+            .sum();
+        // Nothing ranks the points, so past the limit none is named.
+        let named = mark_names(
+            &o,
+            "layered_plot",
+            marks,
+            |_| f64::NAN,
+            |_| MarkName::default(),
+        )?;
+        let names = if axes && named.iter().any(Option::is_some) {
+            let labels = row_names(&Value::Table(t.clone()), &o, "layered_plot")?;
+            let shown = |v: &Value| finite(v).map_or_else(|| label(v, &missing), mark_number);
+            let mut shown_columns = vec![xc, yc];
+            for mapping in layers
+                .iter()
+                .flat_map(|l| [&l.color_by, &l.fill_by, &l.shape_by])
+                .flatten()
+            {
+                if !shown_columns.contains(&mapping.column) {
+                    shown_columns.push(mapping.column);
+                }
+            }
+            let name = |row: usize| MarkName {
+                label: labels
+                    .as_ref()
+                    .map(|names| names[row].clone())
+                    .unwrap_or_default(),
+                value: shown_columns
+                    .iter()
+                    .map(|&c| format!("{} {}", t.columns[c], shown(&t.rows[row][c])))
+                    .collect::<Vec<_>>()
+                    .join(", "),
+            };
+            Some((0..t.rows.len()).map(name).collect())
+        } else {
+            None
+        };
         Ok(Self {
+            names,
             table: t,
             o,
             layers,
@@ -634,6 +685,13 @@ impl<'a> Chart<'a> {
             return self.palette[m.index(v, &self.missing) % self.palette.len()].clone();
         }
         fixed.into()
+    }
+    /// Name the mark written to `out` from `start` on, after its row.
+    fn name_mark(&self, out: &mut String, start: usize, row: usize) {
+        if let Some(names) = &self.names {
+            let mark = out.split_off(start);
+            out.push_str(&named_element(&mark, &names[row]));
+        }
     }
     fn shape<'b>(&'b self, l: &'b Layer, row: usize) -> &'b str {
         if let Some(m) = &l.shape_by {
@@ -1048,6 +1106,7 @@ impl Chart<'_> {
                     xml(&panel.name)
                 );
                 for p in &geometry.points {
+                    let start = out.len();
                     point(
                         &mut out,
                         sx(p.x),
@@ -1057,6 +1116,7 @@ impl Chart<'_> {
                         self.shape(layer, p.row),
                         layer.size,
                     );
+                    self.name_mark(&mut out, start, p.row);
                 }
                 let peak = geometry
                     .groups
@@ -1117,8 +1177,10 @@ impl Chart<'_> {
                             2.8,
                         );
                         if layer.outliers {
-                            for (_, v) in &b.outliers {
+                            for (row, v) in &b.outliers {
+                                let start = out.len();
                                 point(&mut out, cx, sy(*v), &color, 1., "circle", layer.size);
+                                self.name_mark(&mut out, start, *row);
                             }
                         }
                         out.push_str("</g>");

@@ -105,6 +105,40 @@ umap_plot(cells, {color: "cluster", palette: "okabe_ito", theme: "dark"})
 heatmap(matrix, {palette: "cividis"})
 ```
 
+## Names on plots
+
+The marks of a plot carry what they stand for: the gene, variant, sample or cell
+and the values it was drawn from. A browser, Studio and most SVG viewers show it
+when the pointer rests on a mark, and nothing that is drawn changes. A page can
+read the same from the mark's `data-label` and `data-value` attributes.
+
+| Plots | What a mark carries |
+|---|---|
+| `volcano`, `volcano_plot`, `ma_plot` | The gene, its fold change and p-value or mean |
+| `manhattan` | The variant, its position and p-value |
+| `pca_plot`, `umap_plot`, `feature_plot` | The sample or cell, its position, group and value |
+| `plot` (scatter and error bars), `layered_plot` | The row, and the columns plotted |
+| `heatmap`, `clustered_heatmap` | The row, the column and the value |
+| `forest_plot` | The study, the estimate and its interval |
+| `kaplan_meier` | For each step: the group, time, survival, number at risk and events |
+
+Names come from the first of the columns `gene`, `name`, `id`, or a text column
+called `symbol`, `gene_name`, `gene_id`, `snp`, `rsid`, `variant`, `sample`,
+`sample_id`, `cell`, `cell_id` or `barcode`. `{name_col: "..."}` chooses another.
+
+Each name adds some 150 bytes, so a plot names up to 1,000 marks. Past that it
+names the 1,000 that rank highest: the smallest p-values (in a Manhattan plot,
+highlighted variants first), the largest changes in an MA plot, the largest
+values in a heatmap or a plot coloured by a `feature`. Where nothing ranks the
+points, as in a scatter or a PCA, a larger plot names none, or in `umap_plot`
+only the labelled ones. `{names: 200}` sets another number, `{names: true}` names
+every mark and `{names: false}` none. When the points are drawn as one image,
+the named ones still answer the pointer.
+
+```text
+volcano(results, {names: 200, name_col: "symbol"})
+```
+
 ## Sequence Operations
 
 Builtins that operate on bio-typed sequences (`dna`, `rna`, `protein`).

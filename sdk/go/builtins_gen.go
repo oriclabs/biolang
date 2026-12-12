@@ -1431,11 +1431,11 @@ func (s *Session) Clump(sumstats any, optional ...any) (Table, error) {
 	return asTable("clump")(s.Call("clump", append([]any{sumstats}, optional...)...))
 }
 
-// ClusteredHeatmap calls the BioLang builtin clustered_heatmap. Draws a heatmap of a numeric Table (rows labelled by a gene/feature/name column) or Matrix, reordered by nearest-neighbour order or `order: "hierarchical"` with dendrograms. Returns SVG text; format "spec" returns a Record.
+// ClusteredHeatmap calls the BioLang builtin clustered_heatmap. Draws a heatmap of a numeric Table (rows labelled by a gene/feature/name column) or Matrix, reordered by nearest-neighbour order or `order: "hierarchical"` with dendrograms. Cells carry their row, column and value as in heatmap(), with the same `names` option. Returns SVG text; format "spec" returns a Record.
 //
-//	clustered_heatmap(data, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, center, title, theme, palette, format}?) → Str (SVG) | Record | Nil
+//	clustered_heatmap(data, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, center, title, theme, palette, names, format}?) → Str (SVG) | Record | Nil
 //
-// options is optional (a record of options, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, center, title, theme, palette, format}): pass one value or none.
+// options is optional (a record of options, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, center, title, theme, palette, names, format}): pass one value or none.
 func (s *Session) ClusteredHeatmap(data any, options ...any) (any, error) {
 	return s.Call("clustered_heatmap", append([]any{data}, options...)...)
 }
@@ -3235,11 +3235,11 @@ func (s *Session) FeatureGroup(features any, optional ...any) (Table, error) {
 	return asTable("feature_group")(s.Call("feature_group", append([]any{features}, optional...)...))
 }
 
-// FeaturePlot calls the BioLang builtin feature_plot. Draws a 2-D embedding (x/y, UMAP1/UMAP2, PC1/PC2 or tSNE1/tSNE2 columns of a Table or List of records) coloured by the continuous `feature` column, or by a cluster column when none is given. Returns SVG text; format "spec" returns a Record.
+// FeaturePlot calls the BioLang builtin feature_plot. Draws a 2-D embedding (x/y, UMAP1/UMAP2, PC1/PC2 or tSNE1/tSNE2 columns of a Table or List of records) coloured by the continuous `feature` column, or by a cluster column when none is given. Points carry their name, taken from `name_col`, `label_col` or a column such as cell or barcode, and their values, shown when the pointer rests on them; past 1000 points only those with the highest values do, and `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record.
 //
-//	feature_plot(points, {feature, color, label_col, point_size, title, theme, palette, format}?) → Str (SVG) | Record | Nil
+//	feature_plot(points, {feature, color, label_col, point_size, title, theme, palette, names, name_col, format}?) → Str (SVG) | Record | Nil
 //
-// options is optional (a record of options, {feature, color, label_col, point_size, title, theme, palette, format}): pass one value or none.
+// options is optional (a record of options, {feature, color, label_col, point_size, title, theme, palette, names, name_col, format}): pass one value or none.
 func (s *Session) FeaturePlot(points any, options ...any) (any, error) {
 	return s.Call("feature_plot", append([]any{points}, options...)...)
 }
@@ -3520,11 +3520,11 @@ func (s *Session) Floor(x any) (int64, error) {
 	return asInt("floor")(s.Call("floor", x))
 }
 
-// ForestPlot calls the BioLang builtin forest_plot. Draws a forest plot of estimates with lower/upper intervals from a Table (label, estimate, lower, upper, optional weight) on a linear or log `scale` with a reference line (0, or 1 on log). Returns SVG text; format "spec" returns a Record.
+// ForestPlot calls the BioLang builtin forest_plot. Draws a forest plot of estimates with lower/upper intervals from a Table (label, estimate, lower, upper, optional weight) on a linear or log `scale` with a reference line (0, or 1 on log). Each row carries its label and interval, shown when the pointer rests on it (`names: false` for none). Returns SVG text; format "spec" returns a Record.
 //
-//	forest_plot(table, {label, estimate, lower, upper, weight, scale, reference, title, theme, format}?) → Str (SVG) | Record
+//	forest_plot(table, {label, estimate, lower, upper, weight, scale, reference, title, theme, names, format}?) → Str (SVG) | Record
 //
-// options is optional (a record of options, {label, estimate, lower, upper, weight, scale, reference, title, theme, format}): pass one value or none.
+// options is optional (a record of options, {label, estimate, lower, upper, weight, scale, reference, title, theme, names, format}): pass one value or none.
 func (s *Session) ForestPlot(table any, options ...any) (any, error) {
 	return s.Call("forest_plot", append([]any{table}, options...)...)
 }
@@ -4397,11 +4397,11 @@ func (s *Session) Head(list any, n ...any) (any, error) {
 	return s.Call("head", append([]any{list}, n...)...)
 }
 
-// Heatmap calls the BioLang builtin heatmap. Draws a colour-scaled heatmap of a Table, Matrix, List of Lists or List of records (viridis by default). Returns SVG text; format "spec" returns a Record freezing order and colour domain.
+// Heatmap calls the BioLang builtin heatmap. Draws a colour-scaled heatmap of a Table, Matrix, List of Lists or List of records (viridis by default). Cells carry their row, column and value, shown when the pointer rests on them: up to 1000, after which the largest values; `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record freezing order and colour domain.
 //
-//	heatmap(data, {colors, center, row_labels, col_labels, na_color, cluster, show_values, title, theme, palette, legend_title, format}?) → Str (SVG) | Record
+//	heatmap(data, {colors, center, row_labels, col_labels, na_color, cluster, show_values, title, theme, palette, legend_title, names, format}?) → Str (SVG) | Record
 //
-// options is optional (a record of options, {colors, center, row_labels, col_labels, na_color, cluster, show_values, title, theme, palette, legend_title, format}): pass one value or none.
+// options is optional (a record of options, {colors, center, row_labels, col_labels, na_color, cluster, show_values, title, theme, palette, legend_title, names, format}): pass one value or none.
 func (s *Session) Heatmap(data any, options ...any) (any, error) {
 	return s.Call("heatmap", append([]any{data}, options...)...)
 }
@@ -5335,7 +5335,7 @@ func (s *Session) JsonStringify(value any) (string, error) {
 	return asStr("json_stringify")(s.Call("json_stringify", value))
 }
 
-// KaplanMeier calls the BioLang builtin kaplan_meier. With lists of times and events, returns Kaplan-Meier survival at each event time with Greenwood bounds (`interval`: plain or log); with a table (columns time, event, optional group) returns an SVG survival plot.
+// KaplanMeier calls the BioLang builtin kaplan_meier. With lists of times and events, returns Kaplan-Meier survival at each event time with Greenwood bounds (`interval`: plain or log); with a table (columns time, event, optional group) returns an SVG survival plot whose steps carry their group, time, survival and numbers, shown when the pointer rests on them (`names: false` for none).
 //
 //	kaplan_meier(times_or_table, events_or_options?, options?) → Record{times, survival, ci_lower, ci_upper, at_risk, interval}|Str (SVG)
 //
@@ -5580,7 +5580,7 @@ func (s *Session) Last(collection any) (any, error) {
 	return s.Call("last", collection)
 }
 
-// LayeredPlot calls the BioLang builtin layered_plot. Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales, themes (grey, bw, dark), legends and facets; palette is a list of colours or okabe_ito, viridis or cividis.
+// LayeredPlot calls the BioLang builtin layered_plot. Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales, themes (grey, bw, dark), legends and facets; points carry the row they come from, named by `name_col` or a column such as sample or gene, when there are up to 1000 (`names` sets another number, true or false); palette is a list of colours or okabe_ito, viridis or cividis.
 //
 //	layered_plot(table, opts?) -> Str (SVG) | Record
 //
@@ -5996,11 +5996,11 @@ func (s *Session) LrScore(matrix any, cellLabels any, lrPairs any) (Table, error
 	return asTable("lr_score")(s.Call("lr_score", matrix, cellLabels, lrPairs))
 }
 
-// MaPlot calls the BioLang builtin ma_plot. Draws an MA plot of log2 fold change (`m`, default log2fc) against mean expression (`a`, default baseMean) from a Table, marking |M| > 1. Returns SVG text; format "spec" returns a Record.
+// MaPlot calls the BioLang builtin ma_plot. Draws an MA plot of log2 fold change (`m`, default log2fc) against mean expression (`a`, default baseMean) from a Table, marking |M| > 1. Points carry the gene, taken from `name_col` or a column such as gene, name or id, and its values, shown when the pointer rests on them: up to 1000, after which those that change most; `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record.
 //
-//	ma_plot(table, {a, m, title, theme, width, height, format}?) → Str (SVG) | Record
+//	ma_plot(table, {a, m, title, theme, width, height, names, name_col, format}?) → Str (SVG) | Record
 //
-// options is optional (a record of options, {a, m, title, theme, width, height, format}): pass one value or none.
+// options is optional (a record of options, {a, m, title, theme, width, height, names, name_col, format}): pass one value or none.
 func (s *Session) MaPlot(table any, options ...any) (any, error) {
 	return s.Call("ma_plot", append([]any{table}, options...)...)
 }
@@ -6045,11 +6045,11 @@ func (s *Session) Mahalanobis(points any, optional ...any) ([]any, error) {
 	return asList("mahalanobis")(s.Call("mahalanobis", append([]any{points}, optional...)...))
 }
 
-// Manhattan calls the BioLang builtin manhattan. Draws a Manhattan plot of -log10 p-values along the genome from a Table of chrom, pos and pvalue columns (chromosomes in first-seen order), with a significance line at `threshold` (5e-8). Returns SVG text; format "spec" returns the plot spec Record.
+// Manhattan calls the BioLang builtin manhattan. Draws a Manhattan plot of -log10 p-values along the genome from a Table of chrom, pos and pvalue columns (chromosomes in first-seen order), with a significance line at `threshold` (5e-8). Points carry the variant, taken from `name_col` or a column such as snp, rsid or id, and its values, shown when the pointer rests on them: up to 1000, after which the highlighted and most significant; `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns the plot spec Record.
 //
-//	manhattan(table, {chrom, pos, p, threshold, label, highlight, title, theme, palette, format}?) → Str (SVG) | Record
+//	manhattan(table, {chrom, pos, p, threshold, label, highlight, title, theme, palette, names, name_col, format}?) → Str (SVG) | Record
 //
-// options is optional (a record of options, {chrom, pos, p, threshold, label, highlight, title, theme, palette, format}): pass one value or none.
+// options is optional (a record of options, {chrom, pos, p, threshold, label, highlight, title, theme, palette, names, name_col, format}): pass one value or none.
 func (s *Session) Manhattan(table any, options ...any) (any, error) {
 	return s.Call("manhattan", append([]any{table}, options...)...)
 }
@@ -7407,11 +7407,11 @@ func (s *Session) Pca(data any, nComponents ...any) (map[string]any, error) {
 	return asRecord("pca")(s.Call("pca", append([]any{data}, nComponents...)...))
 }
 
-// PcaPlot calls the BioLang builtin pca_plot. Runs PCA on the numeric columns of a Table or a Matrix and draws PC1 vs PC2 with percent variance on the axes, coloured by `color`; `precomputed: true` plots existing PC1/PC2 columns. Returns SVG text; format "spec" returns a Record.
+// PcaPlot calls the BioLang builtin pca_plot. Runs PCA on the numeric columns of a Table or a Matrix and draws PC1 vs PC2 with percent variance on the axes, coloured by `color`; `precomputed: true` plots existing PC1/PC2 columns. Points carry their name, taken from `name_col` or a column such as sample or id, and their values, shown when the pointer rests on them; past 1000 points none does, and `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record.
 //
-//	pca_plot(data, {color, group_col, labels, precomputed, pc1_col, pc2_col, title, theme, palette, format}?) → Str (SVG) | Record | Nil
+//	pca_plot(data, {color, group_col, labels, precomputed, pc1_col, pc2_col, title, theme, palette, names, name_col, format}?) → Str (SVG) | Record | Nil
 //
-// options is optional (a record of options, {color, group_col, labels, precomputed, pc1_col, pc2_col, title, theme, palette, format}): pass one value or none.
+// options is optional (a record of options, {color, group_col, labels, precomputed, pc1_col, pc2_col, title, theme, palette, names, name_col, format}): pass one value or none.
 func (s *Session) PcaPlot(data any, options ...any) (any, error) {
 	return s.Call("pca_plot", append([]any{data}, options...)...)
 }
@@ -7690,7 +7690,7 @@ func (s *Session) Plnorm(x any, optional ...any) (float64, error) {
 	return asFloat("plnorm")(s.Call("plnorm", append([]any{x}, optional...)...))
 }
 
-// Plot calls the BioLang builtin plot. Draw a table as a chart and return it as SVG text. Options: type ("line", "scatter"...), x and y columns, title, width, height; theme "publication" adds adaptive layout, theme "dark" suits a dark page, palette names the colours (okabe_ito, viridis or cividis, all safe for colour blindness), and format "spec" or "data" returns a record instead.
+// Plot calls the BioLang builtin plot. Draw a table as a chart and return it as SVG text. Options: type ("line", "scatter"...), x and y columns, title, width, height; theme "publication" adds adaptive layout, theme "dark" suits a dark page, palette names the colours (okabe_ito, viridis or cividis, all safe for colour blindness), points of a scatter carry their name (`name_col`, or a column such as gene or id) and values when there are up to 1000 (`names` sets another number, true or false), and format "spec" or "data" returns a record instead.
 //
 //	plot(table, opts?) → Str (SVG) | Record
 //
@@ -11952,11 +11952,11 @@ func (s *Session) Umap(data any, nComponents any, options ...any) (any, error) {
 	return s.Call("umap", append([]any{data, nComponents}, options...)...)
 }
 
-// UmapPlot calls the BioLang builtin umap_plot. Draws a 2-D embedding scatter (x/y, UMAP1/UMAP2, PC1/PC2 or tSNE1/tSNE2 from a Table or List of records), coloured by `color`/`color_col` or an auto-detected cluster/group/label/cell_type column. Returns SVG text; format "spec" returns a Record.
+// UmapPlot calls the BioLang builtin umap_plot. Draws a 2-D embedding scatter (x/y, UMAP1/UMAP2, PC1/PC2 or tSNE1/tSNE2 from a Table or List of records), coloured by `color`/`color_col` or an auto-detected cluster/group/label/cell_type column. Points carry their name, taken from `name_col`, `label_col` or a column such as cell or barcode, and their values, shown when the pointer rests on them; past 1000 points only the labelled ones do, and `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record.
 //
-//	umap_plot(points, {color, color_col, label_col, feature, point_size, aspect, title, theme, palette, format}?) → Str (SVG) | Record | Nil
+//	umap_plot(points, {color, color_col, label_col, feature, point_size, aspect, title, theme, palette, names, name_col, format}?) → Str (SVG) | Record | Nil
 //
-// options is optional (a record of options, {color, color_col, label_col, feature, point_size, aspect, title, theme, palette, format}): pass one value or none.
+// options is optional (a record of options, {color, color_col, label_col, feature, point_size, aspect, title, theme, palette, names, name_col, format}): pass one value or none.
 func (s *Session) UmapPlot(points any, options ...any) (any, error) {
 	return s.Call("umap_plot", append([]any{points}, options...)...)
 }
@@ -12334,11 +12334,11 @@ func (s *Session) VjUsage(repertoire any, segment ...any) (Table, error) {
 	return asTable("vj_usage")(s.Call("vj_usage", append([]any{repertoire}, segment...)...))
 }
 
-// Volcano calls the BioLang builtin volcano. Draws a volcano plot of log2 fold change (`fc`, default log2fc) against -log10 p (`p`, default pvalue) from a Table with dashed `fc_threshold` (1) and `p_threshold` (0.05) lines. Returns SVG text; format "spec" returns a Record.
+// Volcano calls the BioLang builtin volcano. Draws a volcano plot of log2 fold change (`fc`, default log2fc) against -log10 p (`p`, default pvalue) from a Table with dashed `fc_threshold` (1) and `p_threshold` (0.05) lines. Points carry the gene, taken from `name_col` or a column such as gene, name or id, and its values, shown when the pointer rests on them: up to 1000, after which the most significant; `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record.
 //
-//	volcano(table, {fc, p, fc_threshold, p_threshold, title, theme, width, height, format}?) → Str (SVG) | Record
+//	volcano(table, {fc, p, fc_threshold, p_threshold, title, theme, width, height, names, name_col, format}?) → Str (SVG) | Record
 //
-// options is optional (a record of options, {fc, p, fc_threshold, p_threshold, title, theme, width, height, format}): pass one value or none.
+// options is optional (a record of options, {fc, p, fc_threshold, p_threshold, title, theme, width, height, names, name_col, format}): pass one value or none.
 func (s *Session) Volcano(table any, options ...any) (any, error) {
 	return s.Call("volcano", append([]any{table}, options...)...)
 }
@@ -12354,11 +12354,11 @@ func (s *Session) VolcanoData(ttest any, optional ...any) (Table, error) {
 	return asTable("volcano_data")(s.Call("volcano_data", append([]any{ttest}, optional...)...))
 }
 
-// VolcanoPlot calls the BioLang builtin volcano_plot. Draws a volcano plot of log2 fold change (log2fc or log2FoldChange) against -log10 p (pvalue or padj) from a Table or List of records, colouring up/down hits past `fc_cutoff` (1) and `p_cutoff` (0.05) and labelling the top 10 genes. Returns SVG text.
+// VolcanoPlot calls the BioLang builtin volcano_plot. Draws a volcano plot of log2 fold change (log2fc or log2FoldChange) against -log10 p (pvalue or padj) from a Table or List of records, colouring up/down hits past `fc_cutoff` (1) and `p_cutoff` (0.05) and labelling the top 10 genes. Points carry the gene, taken from `name_col` or a column such as gene, name or id, and its values, shown when the pointer rests on them: up to 1000, after which the most significant; `names` sets another number, true for all or false for none. Returns SVG text.
 //
-//	volcano_plot(data, {fc_cutoff, p_cutoff, title, width, height, format}?) → Str (SVG) | Nil
+//	volcano_plot(data, {fc_cutoff, p_cutoff, title, width, height, names, name_col, format}?) → Str (SVG) | Nil
 //
-// options is optional (a record of options, {fc_cutoff, p_cutoff, title, width, height, format}): pass one value or none.
+// options is optional (a record of options, {fc_cutoff, p_cutoff, title, width, height, names, name_col, format}): pass one value or none.
 func (s *Session) VolcanoPlot(data any, options ...any) (any, error) {
 	return s.Call("volcano_plot", append([]any{data}, options...)...)
 }

@@ -1001,10 +1001,10 @@ export interface BioLangBuiltins {
    */
   clump(sumstats: unknown, pThreshold?: unknown, windowKb?: unknown): BioJsValue;
   /**
-   * Draws a heatmap of a numeric Table (rows labelled by a gene/feature/name column) or Matrix, reordered by nearest-neighbour order or `order: "hierarchical"` with dendrograms. Returns SVG text; format "spec" returns a Record.
+   * Draws a heatmap of a numeric Table (rows labelled by a gene/feature/name column) or Matrix, reordered by nearest-neighbour order or `order: "hierarchical"` with dendrograms. Cells carry their row, column and value as in heatmap(), with the same `names` option. Returns SVG text; format "spec" returns a Record.
    *
-   * BioLang: `clustered_heatmap(data, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, center, title, theme, palette, format}?) → Str (SVG) | Record | Nil`
-   * @param options Optional: a record of options, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, center, title, theme, palette, format}.
+   * BioLang: `clustered_heatmap(data, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, center, title, theme, palette, names, format}?) → Str (SVG) | Record | Nil`
+   * @param options Optional: a record of options, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, center, title, theme, palette, names, format}.
    */
   clusteredHeatmap(data: unknown, options?: unknown): BioJsValue;
   /**
@@ -2261,10 +2261,10 @@ export interface BioLangBuiltins {
    */
   featureGroup(features: unknown, mzTolPpm?: unknown, rtTol?: unknown): BioJsValue;
   /**
-   * Draws a 2-D embedding (x/y, UMAP1/UMAP2, PC1/PC2 or tSNE1/tSNE2 columns of a Table or List of records) coloured by the continuous `feature` column, or by a cluster column when none is given. Returns SVG text; format "spec" returns a Record.
+   * Draws a 2-D embedding (x/y, UMAP1/UMAP2, PC1/PC2 or tSNE1/tSNE2 columns of a Table or List of records) coloured by the continuous `feature` column, or by a cluster column when none is given. Points carry their name, taken from `name_col`, `label_col` or a column such as cell or barcode, and their values, shown when the pointer rests on them; past 1000 points only those with the highest values do, and `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record.
    *
-   * BioLang: `feature_plot(points, {feature, color, label_col, point_size, title, theme, palette, format}?) → Str (SVG) | Record | Nil`
-   * @param options Optional: a record of options, {feature, color, label_col, point_size, title, theme, palette, format}.
+   * BioLang: `feature_plot(points, {feature, color, label_col, point_size, title, theme, palette, names, name_col, format}?) → Str (SVG) | Record | Nil`
+   * @param options Optional: a record of options, {feature, color, label_col, point_size, title, theme, palette, names, name_col, format}.
    */
   featurePlot(points: unknown, options?: unknown): BioJsValue;
   /**
@@ -2466,10 +2466,10 @@ export interface BioLangBuiltins {
    */
   floor(x: unknown): BioJsValue;
   /**
-   * Draws a forest plot of estimates with lower/upper intervals from a Table (label, estimate, lower, upper, optional weight) on a linear or log `scale` with a reference line (0, or 1 on log). Returns SVG text; format "spec" returns a Record.
+   * Draws a forest plot of estimates with lower/upper intervals from a Table (label, estimate, lower, upper, optional weight) on a linear or log `scale` with a reference line (0, or 1 on log). Each row carries its label and interval, shown when the pointer rests on it (`names: false` for none). Returns SVG text; format "spec" returns a Record.
    *
-   * BioLang: `forest_plot(table, {label, estimate, lower, upper, weight, scale, reference, title, theme, format}?) → Str (SVG) | Record`
-   * @param options Optional: a record of options, {label, estimate, lower, upper, weight, scale, reference, title, theme, format}.
+   * BioLang: `forest_plot(table, {label, estimate, lower, upper, weight, scale, reference, title, theme, names, format}?) → Str (SVG) | Record`
+   * @param options Optional: a record of options, {label, estimate, lower, upper, weight, scale, reference, title, theme, names, format}.
    */
   forestPlot(table: unknown, options?: unknown): BioJsValue;
   /**
@@ -3066,10 +3066,10 @@ export interface BioLangBuiltins {
    */
   head(list: unknown, n?: unknown): BioJsValue;
   /**
-   * Draws a colour-scaled heatmap of a Table, Matrix, List of Lists or List of records (viridis by default). Returns SVG text; format "spec" returns a Record freezing order and colour domain.
+   * Draws a colour-scaled heatmap of a Table, Matrix, List of Lists or List of records (viridis by default). Cells carry their row, column and value, shown when the pointer rests on them: up to 1000, after which the largest values; `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record freezing order and colour domain.
    *
-   * BioLang: `heatmap(data, {colors, center, row_labels, col_labels, na_color, cluster, show_values, title, theme, palette, legend_title, format}?) → Str (SVG) | Record`
-   * @param options Optional: a record of options, {colors, center, row_labels, col_labels, na_color, cluster, show_values, title, theme, palette, legend_title, format}.
+   * BioLang: `heatmap(data, {colors, center, row_labels, col_labels, na_color, cluster, show_values, title, theme, palette, legend_title, names, format}?) → Str (SVG) | Record`
+   * @param options Optional: a record of options, {colors, center, row_labels, col_labels, na_color, cluster, show_values, title, theme, palette, legend_title, names, format}.
    */
   heatmap(data: unknown, options?: unknown): BioJsValue;
   /**
@@ -3710,7 +3710,7 @@ export interface BioLangBuiltins {
    */
   jsonStringify(value: unknown): BioJsValue;
   /**
-   * With lists of times and events, returns Kaplan-Meier survival at each event time with Greenwood bounds (`interval`: plain or log); with a table (columns time, event, optional group) returns an SVG survival plot.
+   * With lists of times and events, returns Kaplan-Meier survival at each event time with Greenwood bounds (`interval`: plain or log); with a table (columns time, event, optional group) returns an SVG survival plot whose steps carry their group, time, survival and numbers, shown when the pointer rests on them (`names: false` for none).
    *
    * BioLang: `kaplan_meier(times_or_table, events_or_options?, options?) → Record{times, survival, ci_lower, ci_upper, at_risk, interval}|Str (SVG)`
    * @param eventsOrOptions Optional.
@@ -3889,7 +3889,7 @@ export interface BioLangBuiltins {
    */
   last(collection: unknown): BioJsValue;
   /**
-   * Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales, themes (grey, bw, dark), legends and facets; palette is a list of colours or okabe_ito, viridis or cividis.
+   * Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales, themes (grey, bw, dark), legends and facets; points carry the row they come from, named by `name_col` or a column such as sample or gene, when there are up to 1000 (`names` sets another number, true or false); palette is a list of colours or okabe_ito, viridis or cividis.
    *
    * BioLang: `layered_plot(table, opts?) -> Str (SVG) | Record`
    *
@@ -4175,10 +4175,10 @@ export interface BioLangBuiltins {
    */
   lrScore(matrix: unknown, cellLabels: unknown, lrPairs: unknown): BioJsValue;
   /**
-   * Draws an MA plot of log2 fold change (`m`, default log2fc) against mean expression (`a`, default baseMean) from a Table, marking |M| > 1. Returns SVG text; format "spec" returns a Record.
+   * Draws an MA plot of log2 fold change (`m`, default log2fc) against mean expression (`a`, default baseMean) from a Table, marking |M| > 1. Points carry the gene, taken from `name_col` or a column such as gene, name or id, and its values, shown when the pointer rests on them: up to 1000, after which those that change most; `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record.
    *
-   * BioLang: `ma_plot(table, {a, m, title, theme, width, height, format}?) → Str (SVG) | Record`
-   * @param options Optional: a record of options, {a, m, title, theme, width, height, format}.
+   * BioLang: `ma_plot(table, {a, m, title, theme, width, height, names, name_col, format}?) → Str (SVG) | Record`
+   * @param options Optional: a record of options, {a, m, title, theme, width, height, names, name_col, format}.
    */
   maPlot(table: unknown, options?: unknown): BioJsValue;
   /**
@@ -4210,10 +4210,10 @@ export interface BioLangBuiltins {
    */
   mahalanobis(points: unknown, center?: unknown, cov?: unknown): BioJsValue;
   /**
-   * Draws a Manhattan plot of -log10 p-values along the genome from a Table of chrom, pos and pvalue columns (chromosomes in first-seen order), with a significance line at `threshold` (5e-8). Returns SVG text; format "spec" returns the plot spec Record.
+   * Draws a Manhattan plot of -log10 p-values along the genome from a Table of chrom, pos and pvalue columns (chromosomes in first-seen order), with a significance line at `threshold` (5e-8). Points carry the variant, taken from `name_col` or a column such as snp, rsid or id, and its values, shown when the pointer rests on them: up to 1000, after which the highlighted and most significant; `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns the plot spec Record.
    *
-   * BioLang: `manhattan(table, {chrom, pos, p, threshold, label, highlight, title, theme, palette, format}?) → Str (SVG) | Record`
-   * @param options Optional: a record of options, {chrom, pos, p, threshold, label, highlight, title, theme, palette, format}.
+   * BioLang: `manhattan(table, {chrom, pos, p, threshold, label, highlight, title, theme, palette, names, name_col, format}?) → Str (SVG) | Record`
+   * @param options Optional: a record of options, {chrom, pos, p, threshold, label, highlight, title, theme, palette, names, name_col, format}.
    */
   manhattan(table: unknown, options?: unknown): BioJsValue;
   /**
@@ -5174,10 +5174,10 @@ export interface BioLangBuiltins {
    */
   pca(data: unknown, nComponents?: unknown): BioJsValue;
   /**
-   * Runs PCA on the numeric columns of a Table or a Matrix and draws PC1 vs PC2 with percent variance on the axes, coloured by `color`; `precomputed: true` plots existing PC1/PC2 columns. Returns SVG text; format "spec" returns a Record.
+   * Runs PCA on the numeric columns of a Table or a Matrix and draws PC1 vs PC2 with percent variance on the axes, coloured by `color`; `precomputed: true` plots existing PC1/PC2 columns. Points carry their name, taken from `name_col` or a column such as sample or id, and their values, shown when the pointer rests on them; past 1000 points none does, and `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record.
    *
-   * BioLang: `pca_plot(data, {color, group_col, labels, precomputed, pc1_col, pc2_col, title, theme, palette, format}?) → Str (SVG) | Record | Nil`
-   * @param options Optional: a record of options, {color, group_col, labels, precomputed, pc1_col, pc2_col, title, theme, palette, format}.
+   * BioLang: `pca_plot(data, {color, group_col, labels, precomputed, pc1_col, pc2_col, title, theme, palette, names, name_col, format}?) → Str (SVG) | Record | Nil`
+   * @param options Optional: a record of options, {color, group_col, labels, precomputed, pc1_col, pc2_col, title, theme, palette, names, name_col, format}.
    */
   pcaPlot(data: unknown, options?: unknown): BioJsValue;
   /**
@@ -5367,7 +5367,7 @@ export interface BioLangBuiltins {
    */
   plnorm(x: unknown, meanlog?: unknown, sdlog?: unknown): BioJsValue;
   /**
-   * Draw a table as a chart and return it as SVG text. Options: type ("line", "scatter"...), x and y columns, title, width, height; theme "publication" adds adaptive layout, theme "dark" suits a dark page, palette names the colours (okabe_ito, viridis or cividis, all safe for colour blindness), and format "spec" or "data" returns a record instead.
+   * Draw a table as a chart and return it as SVG text. Options: type ("line", "scatter"...), x and y columns, title, width, height; theme "publication" adds adaptive layout, theme "dark" suits a dark page, palette names the colours (okabe_ito, viridis or cividis, all safe for colour blindness), points of a scatter carry their name (`name_col`, or a column such as gene or id) and values when there are up to 1000 (`names` sets another number, true or false), and format "spec" or "data" returns a record instead.
    *
    * BioLang: `plot(table, opts?) → Str (SVG) | Record`
    * @param opts Optional.
@@ -8382,10 +8382,10 @@ export interface BioLangBuiltins {
    */
   umap(data: unknown, nComponents: unknown, options?: unknown): BioJsValue;
   /**
-   * Draws a 2-D embedding scatter (x/y, UMAP1/UMAP2, PC1/PC2 or tSNE1/tSNE2 from a Table or List of records), coloured by `color`/`color_col` or an auto-detected cluster/group/label/cell_type column. Returns SVG text; format "spec" returns a Record.
+   * Draws a 2-D embedding scatter (x/y, UMAP1/UMAP2, PC1/PC2 or tSNE1/tSNE2 from a Table or List of records), coloured by `color`/`color_col` or an auto-detected cluster/group/label/cell_type column. Points carry their name, taken from `name_col`, `label_col` or a column such as cell or barcode, and their values, shown when the pointer rests on them; past 1000 points only the labelled ones do, and `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record.
    *
-   * BioLang: `umap_plot(points, {color, color_col, label_col, feature, point_size, aspect, title, theme, palette, format}?) → Str (SVG) | Record | Nil`
-   * @param options Optional: a record of options, {color, color_col, label_col, feature, point_size, aspect, title, theme, palette, format}.
+   * BioLang: `umap_plot(points, {color, color_col, label_col, feature, point_size, aspect, title, theme, palette, names, name_col, format}?) → Str (SVG) | Record | Nil`
+   * @param options Optional: a record of options, {color, color_col, label_col, feature, point_size, aspect, title, theme, palette, names, name_col, format}.
    */
   umapPlot(points: unknown, options?: unknown): BioJsValue;
   /**
@@ -8655,10 +8655,10 @@ export interface BioLangBuiltins {
    */
   vjUsage(repertoire: unknown, segment?: unknown): BioJsValue;
   /**
-   * Draws a volcano plot of log2 fold change (`fc`, default log2fc) against -log10 p (`p`, default pvalue) from a Table with dashed `fc_threshold` (1) and `p_threshold` (0.05) lines. Returns SVG text; format "spec" returns a Record.
+   * Draws a volcano plot of log2 fold change (`fc`, default log2fc) against -log10 p (`p`, default pvalue) from a Table with dashed `fc_threshold` (1) and `p_threshold` (0.05) lines. Points carry the gene, taken from `name_col` or a column such as gene, name or id, and its values, shown when the pointer rests on them: up to 1000, after which the most significant; `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record.
    *
-   * BioLang: `volcano(table, {fc, p, fc_threshold, p_threshold, title, theme, width, height, format}?) → Str (SVG) | Record`
-   * @param options Optional: a record of options, {fc, p, fc_threshold, p_threshold, title, theme, width, height, format}.
+   * BioLang: `volcano(table, {fc, p, fc_threshold, p_threshold, title, theme, width, height, names, name_col, format}?) → Str (SVG) | Record`
+   * @param options Optional: a record of options, {fc, p, fc_threshold, p_threshold, title, theme, width, height, names, name_col, format}.
    */
   volcano(table: unknown, options?: unknown): BioJsValue;
   /**
@@ -8670,10 +8670,10 @@ export interface BioLangBuiltins {
    */
   volcanoData(ttest: unknown, fcThreshold?: unknown, pThreshold?: unknown): BioJsValue;
   /**
-   * Draws a volcano plot of log2 fold change (log2fc or log2FoldChange) against -log10 p (pvalue or padj) from a Table or List of records, colouring up/down hits past `fc_cutoff` (1) and `p_cutoff` (0.05) and labelling the top 10 genes. Returns SVG text.
+   * Draws a volcano plot of log2 fold change (log2fc or log2FoldChange) against -log10 p (pvalue or padj) from a Table or List of records, colouring up/down hits past `fc_cutoff` (1) and `p_cutoff` (0.05) and labelling the top 10 genes. Points carry the gene, taken from `name_col` or a column such as gene, name or id, and its values, shown when the pointer rests on them: up to 1000, after which the most significant; `names` sets another number, true for all or false for none. Returns SVG text.
    *
-   * BioLang: `volcano_plot(data, {fc_cutoff, p_cutoff, title, width, height, format}?) → Str (SVG) | Nil`
-   * @param options Optional: a record of options, {fc_cutoff, p_cutoff, title, width, height, format}.
+   * BioLang: `volcano_plot(data, {fc_cutoff, p_cutoff, title, width, height, names, name_col, format}?) → Str (SVG) | Nil`
+   * @param options Optional: a record of options, {fc_cutoff, p_cutoff, title, width, height, names, name_col, format}.
    */
   volcanoPlot(data: unknown, options?: unknown): BioJsValue;
   /**

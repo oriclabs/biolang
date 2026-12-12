@@ -12,10 +12,14 @@ pub(crate) use theme::*;
 mod canvas;
 pub(crate) use canvas::*;
 
+mod marks;
+pub(crate) use marks::*;
+
 mod histogram;
 pub(crate) use histogram::*;
 
 mod heatmap;
+pub(crate) use heatmap::heatmap_cell_name;
 use heatmap::*;
 
 mod spec;
@@ -865,7 +869,16 @@ fn render_plot_spec_value(spec: &CartesianPlotSpec, opts: &RecordMap) -> Result<
         .map(|series| series.points.len())
         .sum::<usize>();
     let raster = raster_choice(opts, "plot", point_count)?;
-    let svg = render_cartesian_plot_spec(spec, raster)?;
+    let svg = match opts.get("names") {
+        Some(names) => {
+            let spec = CartesianPlotSpec {
+                names: Some(names.clone()),
+                ..spec.clone()
+            };
+            render_cartesian_plot_spec(&spec, raster)?
+        }
+        None => render_cartesian_plot_spec(spec, raster)?,
+    };
     match format.as_str() {
         "svg" | "raw" => Ok(Value::Str(svg.into())),
         // The terminal preview rasterises through resvg, which the browser

@@ -178,6 +178,29 @@ pub(super) fn cluster_rows(
     indices
 }
 
+pub(crate) fn heatmap_cell_name(
+    row_labels: &[String],
+    col_labels: &[String],
+    row: usize,
+    col: usize,
+    value: f64,
+) -> MarkName {
+    let label = |labels: &[String], index: usize| {
+        labels
+            .get(index)
+            .cloned()
+            .unwrap_or_else(|| (index + 1).to_string())
+    };
+    MarkName {
+        label: format!("{}, {}", label(row_labels, row), label(col_labels, col)),
+        value: if value.is_finite() {
+            mark_number(value)
+        } else {
+            "NA".to_string()
+        },
+    }
+}
+
 pub(super) fn render_heatmap_geometry_svg(
     row_data: &[Vec<f64>],
     row_labels: &[String],
@@ -269,6 +292,16 @@ pub(super) fn render_heatmap_geometry_svg(
     let plot_h = canvas.plot_height();
     let cell_w = plot_w / ncols as f64;
     let cell_h = plot_h / nrows as f64;
+    let names = mark_names(
+        opts,
+        "heatmap",
+        nrows * ncols,
+        |cell| row_data[cell / ncols][cell % ncols].abs(),
+        |cell| {
+            let (row, col) = (cell / ncols, cell % ncols);
+            heatmap_cell_name(&row_labels, &col_labels, row, col, row_data[row][col])
+        },
+    )?;
     for (ri, row) in row_data.iter().enumerate() {
         for (ci, &value) in row.iter().enumerate() {
             let t = if (scale_max - scale_min).abs() < f64::EPSILON {
@@ -284,6 +317,10 @@ pub(super) fn render_heatmap_geometry_svg(
             let x = canvas.margin.left + ci as f64 * cell_w;
             let y = canvas.margin.top + ri as f64 * cell_h;
             canvas.add_rect(x, y, cell_w, cell_h, &colour);
+            let name = names[ri * ncols + ci].as_ref();
+            if let Some(name) = name {
+                canvas.name_last(name);
+            }
             if !theme.is_adaptive() || cell_w.min(cell_h) >= 4.0 {
                 canvas.elements.push(format!(
                     "<rect x=\"{:.1}\" y=\"{:.1}\" width=\"{:.1}\" height=\"{:.1}\" fill=\"none\" stroke=\"{}\" stroke-width=\"0.5\" />",
@@ -305,12 +342,14 @@ pub(super) fn render_heatmap_geometry_svg(
                 };
                 let font_size = (cell_w.min(cell_h) * 0.35).clamp(7.0, 14.0);
                 canvas.elements.push(format!(
-                    r#"<text x="{:.1}" y="{:.1}" text-anchor="middle" dominant-baseline="central" font-size="{:.1}" font-family="{}" fill="{}">{}</text>"#,
+                    r#"<text x="{:.1}" y="{:.1}" text-anchor="middle" dominant-baseline="central" font-size="{:.1}" font-family="{}" fill="{}"{}>{}</text>"#,
                     x + cell_w / 2.0,
                     y + cell_h / 2.0,
                     font_size,
                     theme.font_family,
                     text_colour,
+                    // The number must not hide the cell from the pointer.
+                    if name.is_some() { r#" pointer-events="none""# } else { "" },
                     label.replace('&', "&amp;").replace('<', "&lt;")
                 ));
             }
@@ -787,7 +826,7 @@ pub(super) fn render_heatmap_plot_spec_value(
     if matches!(format.as_str(), "spec" | "data") {
         return Ok(value.clone());
     }
-    for key in ["width", "height"] {
+    for key in ["width", "height", "names"] {
         if let Some(override_value) = render_options.get(key) {
             options.insert(key.into(), override_value.clone());
         }
@@ -1116,6 +1155,7 @@ pub(super) fn builtin_heatmap(args: Vec<Value>) -> Result<Value> {
             scheme_explicit,
             &opts,
         );
+        let spec = keep_names(spec, &opts);
         if matches!(format.as_str(), "spec" | "data") {
             return Ok(spec);
         }
@@ -1193,6 +1233,16 @@ pub(super) fn builtin_heatmap(args: Vec<Value>) -> Result<Value> {
     let cell_w = plot_w / ncols as f64;
     let cell_h = plot_h / nrows as f64;
 
+    let names = mark_names(
+        &opts,
+        "heatmap",
+        nrows * ncols,
+        |cell| row_data[cell / ncols][cell % ncols].abs(),
+        |cell| {
+            let (row, col) = (cell / ncols, cell % ncols);
+            heatmap_cell_name(&row_labels, &col_labels, row, col, row_data[row][col])
+        },
+    )?;
     // Draw cells
     for (ri, row) in row_data.iter().enumerate() {
         for (ci, &v) in row.iter().enumerate() {
@@ -1209,6 +1259,10 @@ pub(super) fn builtin_heatmap(args: Vec<Value>) -> Result<Value> {
             let x = canvas.margin.left + ci as f64 * cell_w;
             let y = canvas.margin.top + ri as f64 * cell_h;
             canvas.add_rect(x, y, cell_w, cell_h, &color);
+            let name = names[ri * ncols + ci].as_ref();
+            if let Some(name) = name {
+                canvas.name_last(name);
+            }
 
             // Cell border for visual separation
             if !theme.is_adaptive() || cell_w.min(cell_h) >= 4.0 {
@@ -1234,9 +1288,11 @@ pub(super) fn builtin_heatmap(args: Vec<Value>) -> Result<Value> {
                 };
                 let font_size = (cell_w.min(cell_h) * 0.35).clamp(7.0, 14.0);
                 canvas.elements.push(format!(
-                    r#"<text x="{:.1}" y="{:.1}" text-anchor="middle" dominant-baseline="central" font-size="{:.1}" font-family="{}" fill="{}">{}</text>"#,
+                    r#"<text x="{:.1}" y="{:.1}" text-anchor="middle" dominant-baseline="central" font-size="{:.1}" font-family="{}" fill="{}"{}>{}</text>"#,
                     x + cell_w / 2.0, y + cell_h / 2.0, font_size,
-                    theme.font_family, txt_color,
+                    theme.font_family,
+                    txt_color,
+                    if name.is_some() { r#" pointer-events="none""# } else { "" },
                     label.replace('&', "&amp;").replace('<', "&lt;")
                 ));
             }

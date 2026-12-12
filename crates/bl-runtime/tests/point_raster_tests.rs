@@ -65,7 +65,7 @@ fn circle_xs(svg: &str) -> Vec<f64> {
     svg.split("<circle")
         .skip(1)
         .filter_map(|tag| {
-            let tag = &tag[..tag.find("/>")?];
+            let tag = &tag[..tag.find('>')?];
             if (attribute(tag, "r")? - 3.0).abs() > 0.01 {
                 return None;
             }

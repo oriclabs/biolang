@@ -54,6 +54,7 @@ fn zero_p_note(zeros: usize) -> String {
 pub(super) fn render_volcano_svg(
     fcs: &[f64],
     pvals: &[f64],
+    labels: &[String],
     fc_thresh: f64,
     p_thresh: f64,
     opts: &RecordMap,
@@ -129,7 +130,24 @@ pub(super) fn render_volcano_svg(
         })
         .collect();
     let area = canvas.point_area();
-    canvas.add_scatter(&points, 3.0, area, raster);
+    let names = mark_names(
+        opts,
+        "volcano",
+        renderable.len(),
+        |point| neg_log_p[renderable[point]],
+        |point| {
+            let row = renderable[point];
+            MarkName {
+                label: labels.get(row).cloned().unwrap_or_default(),
+                value: format!(
+                    "{fc_col} {}, {p_col} {}",
+                    mark_number(fcs[row]),
+                    mark_number(pvals[row])
+                ),
+            }
+        },
+    )?;
+    canvas.add_named_scatter(&points, &names, 3.0, area, raster);
     canvas.draw_x_axis(
         &Scale {
             domain: (-x_abs, x_abs),
@@ -160,6 +178,7 @@ pub(super) fn render_volcano_svg(
 pub(super) fn render_ma_svg(
     a_vals: &[f64],
     m_vals: &[f64],
+    labels: &[String],
     m_threshold: f64,
     opts: &RecordMap,
 ) -> Result<String> {
@@ -211,7 +230,24 @@ pub(super) fn render_ma_svg(
         })
         .collect();
     let area = canvas.point_area();
-    canvas.add_scatter(&points, 3.0, area, raster);
+    let names = mark_names(
+        opts,
+        "ma_plot",
+        renderable.len(),
+        |point| m_vals[renderable[point]].abs(),
+        |point| {
+            let row = renderable[point];
+            MarkName {
+                label: labels.get(row).cloned().unwrap_or_default(),
+                value: format!(
+                    "{a_col} {}, {m_col} {}",
+                    mark_number(a_vals[row]),
+                    mark_number(m_vals[row])
+                ),
+            }
+        },
+    )?;
+    canvas.add_named_scatter(&points, &names, 3.0, area, raster);
     canvas.draw_x_axis(
         &Scale {
             domain: (x_min, x_max),
@@ -481,6 +517,7 @@ pub(super) fn render_differential_plot_spec_value(
         "raster_scale",
         "width",
         "height",
+        "names",
     ] {
         if let Some(override_value) = render_options.get(key) {
             options.insert(key.into(), override_value.clone());
@@ -488,6 +525,12 @@ pub(super) fn render_differential_plot_spec_value(
     }
     let raw_x = extract_table_col(table, "raw_x")?;
     let raw_y = extract_table_col(table, "raw_y")?;
+    let labels = row_names(
+        &Value::Table(table.clone()),
+        &RecordMap::from([("name_col".to_string(), Value::Str("label".into()))]),
+        "render_plot",
+    )?
+    .unwrap_or_default();
     let plot_kind = map.get("plot").and_then(Value::as_str).ok_or_else(|| {
         BioLangError::runtime(
             ErrorKind::TypeError,
@@ -517,9 +560,9 @@ pub(super) fn render_differential_plot_spec_value(
                         None,
                     )
                 })?;
-            render_volcano_svg(&raw_x, &raw_y, threshold, p_threshold, &options)?
+            render_volcano_svg(&raw_x, &raw_y, &labels, threshold, p_threshold, &options)?
         }
-        "ma" => render_ma_svg(&raw_x, &raw_y, threshold, &options)?,
+        "ma" => render_ma_svg(&raw_x, &raw_y, &labels, threshold, &options)?,
         other => {
             return Err(BioLangError::runtime(
                 ErrorKind::TypeError,
@@ -556,26 +599,6 @@ pub(super) fn render_differential_plot_spec_value(
     }
 }
 
-pub(super) fn extract_optional_plot_labels(table: &Table) -> Vec<String> {
-    ["gene", "name", "id"]
-        .iter()
-        .find_map(|column| {
-            let index = table.col_index(column)?;
-            Some(
-                table
-                    .rows
-                    .iter()
-                    .map(|row| match &row[index] {
-                        Value::Str(value) => value.clone(),
-                        Value::Nil => String::new(),
-                        other => format!("{other}"),
-                    })
-                    .collect(),
-            )
-        })
-        .unwrap_or_else(|| vec![String::new(); table.num_rows()])
-}
-
 pub(super) fn builtin_volcano(args: Vec<Value>) -> Result<Value> {
     let table = require_table(&args[0], "volcano")?;
     let opts = parse_options(&args);
@@ -585,9 +608,9 @@ pub(super) fn builtin_volcano(args: Vec<Value>) -> Result<Value> {
     let p_thresh = get_opt_f64(&opts, "p_threshold", 0.05);
     let fcs = extract_table_col(table, &fc_col)?;
     let pvals = extract_table_col(table, &p_col)?;
+    let labels = row_names(&args[0], &opts, "volcano")?.unwrap_or_default();
     let format = get_opt_str(&opts, "format", "svg").to_ascii_lowercase();
     if matches!(format.as_str(), "spec" | "data" | "html" | "canvas") {
-        let labels = extract_optional_plot_labels(table);
         let spec = differential_plot_spec_value(
             "volcano",
             &fcs,
@@ -599,12 +622,13 @@ pub(super) fn builtin_volcano(args: Vec<Value>) -> Result<Value> {
             Some(p_thresh),
             &opts,
         )?;
+        let spec = keep_names(spec, &opts);
         if matches!(format.as_str(), "spec" | "data") {
             return Ok(spec);
         }
         return render_differential_plot_spec_value(&spec, &opts);
     }
-    render_volcano_svg(&fcs, &pvals, fc_thresh, p_thresh, &opts).map(Value::Str)
+    render_volcano_svg(&fcs, &pvals, &labels, fc_thresh, p_thresh, &opts).map(Value::Str)
 }
 
 pub(super) fn builtin_ma_plot(args: Vec<Value>) -> Result<Value> {
@@ -618,9 +642,9 @@ pub(super) fn builtin_ma_plot(args: Vec<Value>) -> Result<Value> {
 
     // Preserve the legacy MA classification boundary exactly.
     const M_THRESHOLD: f64 = 1.0;
+    let labels = row_names(&args[0], &opts, "ma_plot")?.unwrap_or_default();
     let format = get_opt_str(&opts, "format", "svg").to_ascii_lowercase();
     if matches!(format.as_str(), "spec" | "data" | "html" | "canvas") {
-        let labels = extract_optional_plot_labels(table);
         let spec = differential_plot_spec_value(
             "ma",
             &a_vals,
@@ -632,10 +656,11 @@ pub(super) fn builtin_ma_plot(args: Vec<Value>) -> Result<Value> {
             None,
             &opts,
         )?;
+        let spec = keep_names(spec, &opts);
         if matches!(format.as_str(), "spec" | "data") {
             return Ok(spec);
         }
         return render_differential_plot_spec_value(&spec, &opts);
     }
-    render_ma_svg(&a_vals, &m_vals, M_THRESHOLD, &opts).map(Value::Str)
+    render_ma_svg(&a_vals, &m_vals, &labels, M_THRESHOLD, &opts).map(Value::Str)
 }

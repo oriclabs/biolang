@@ -15,6 +15,7 @@ pub(super) struct CartesianPoint {
     pub(super) y: f64,
     pub(super) lower: Option<f64>,
     pub(super) upper: Option<f64>,
+    pub(super) label: String,
 }
 
 #[derive(Clone, Debug)]
@@ -43,6 +44,8 @@ pub(super) struct CartesianPlotSpec {
     pub(super) y_columns: Vec<String>,
     pub(super) lower_column: Option<String>,
     pub(super) upper_column: Option<String>,
+    /// The `names` option, when it was given.
+    pub(super) names: Option<Value>,
 }
 
 pub(super) fn interval_column(opts: &RecordMap, primary: &str, alias: &str) -> Option<String> {
@@ -100,6 +103,11 @@ pub(super) fn build_cartesian_plot_spec(
         .as_deref()
         .map(|column| extract_table_col(table, column))
         .transpose()?;
+    let labels = if matches!(kind.as_str(), "scatter" | "errorbar") {
+        row_names(&Value::Table(table.clone()), opts, who)?
+    } else {
+        None
+    };
     let mut dropped_non_finite = 0usize;
     let mut series = Vec::with_capacity(y_columns.len());
     for (series_index, column) in y_columns.iter().enumerate() {
@@ -125,6 +133,10 @@ pub(super) fn build_cartesian_plot_spec(
                 y,
                 lower,
                 upper,
+                label: labels
+                    .as_ref()
+                    .map(|names| names[row].clone())
+                    .unwrap_or_default(),
             });
         }
         series.push(CartesianSeries {
@@ -179,6 +191,7 @@ pub(super) fn build_cartesian_plot_spec(
         y_columns,
         lower_column,
         upper_column,
+        names: opts.get("names").cloned(),
     })
 }
 
@@ -189,10 +202,15 @@ pub(super) fn optional_number(value: Option<&Value>) -> Option<f64> {
 }
 
 pub(super) fn plot_spec_to_value(spec: &CartesianPlotSpec) -> Value {
+    let named = spec
+        .series
+        .iter()
+        .flat_map(|item| &item.points)
+        .any(|point| !point.label.is_empty());
     let mut rows = Vec::new();
     for item in &spec.series {
         for point in &item.points {
-            rows.push(vec![
+            let mut row = vec![
                 Value::Int(point.source_row as i64),
                 Value::Str(item.name.clone().into()),
                 Value::Str(item.colour.clone().into()),
@@ -200,21 +218,20 @@ pub(super) fn plot_spec_to_value(spec: &CartesianPlotSpec) -> Value {
                 Value::Float(point.y),
                 point.lower.map(Value::Float).unwrap_or(Value::Nil),
                 point.upper.map(Value::Float).unwrap_or(Value::Nil),
-            ]);
+            ];
+            if named {
+                row.push(Value::Str(point.label.clone()));
+            }
+            rows.push(row);
         }
     }
-    let data = Value::Table(Table::new(
-        vec![
-            "source_row".into(),
-            "series".into(),
-            "colour".into(),
-            "x".into(),
-            "y".into(),
-            "lower".into(),
-            "upper".into(),
-        ],
-        rows,
-    ));
+    let mut columns = ["source_row", "series", "colour", "x", "y", "lower", "upper"]
+        .map(str::to_string)
+        .to_vec();
+    if named {
+        columns.push("label".into());
+    }
+    let data = Value::Table(Table::new(columns, rows));
     let provenance = Value::Record(
         RecordMap::from([
             ("x_column".into(), Value::Str(spec.x_column.clone().into())),
@@ -245,7 +262,7 @@ pub(super) fn plot_spec_to_value(spec: &CartesianPlotSpec) -> Value {
         ])
         .into(),
     );
-    Value::Record(
+    let value = Value::Record(
         RecordMap::from([
             ("schema".into(), Value::Str(PLOT_SPEC_SCHEMA.into())),
             ("kind".into(), Value::Str(spec.kind.clone().into())),
@@ -278,7 +295,14 @@ pub(super) fn plot_spec_to_value(spec: &CartesianPlotSpec) -> Value {
             ("warnings".into(), Value::List(Vec::<Value>::new().into())),
         ])
         .into(),
-    )
+    );
+    match &spec.names {
+        Some(names) => keep_names(
+            value,
+            &RecordMap::from([("names".to_string(), names.clone())]),
+        ),
+        None => value,
+    }
 }
 
 pub(super) fn required_record_string(map: &RecordMap, key: &str) -> Result<String> {
@@ -372,6 +396,7 @@ pub(super) fn plot_spec_from_value(value: &Value) -> Result<CartesianPlotSpec> {
         indexes[5].clone()?,
         indexes[6].clone()?,
     ];
+    let label_index = table.col_index("label");
     let mut series: Vec<CartesianSeries> = Vec::new();
     for row in table.rows.iter() {
         let name = row[series_index].as_str().ok_or_else(|| {
@@ -424,6 +449,10 @@ pub(super) fn plot_spec_from_value(value: &Value) -> Result<CartesianPlotSpec> {
             y,
             lower: optional_number(row.get(lower_index)),
             upper: optional_number(row.get(upper_index)),
+            label: label_index
+                .and_then(|index| row[index].as_str())
+                .unwrap_or("")
+                .to_string(),
         });
     }
     if series.is_empty() {
@@ -475,6 +504,7 @@ pub(super) fn plot_spec_from_value(value: &Value) -> Result<CartesianPlotSpec> {
         y_columns,
         lower_column: None,
         upper_column: None,
+        names: map.get("names").cloned(),
     })
 }
 
@@ -528,7 +558,45 @@ pub(super) fn render_cartesian_plot_spec(
         domain: spec.y_domain,
         range: (canvas.margin.top + canvas.plot_height(), canvas.margin.top),
     };
+    let name_options: RecordMap = spec
+        .names
+        .iter()
+        .map(|names| ("names".to_string(), names.clone()))
+        .collect();
+    // Nothing ranks the points of a scatter, so past the limit none is named.
+    let named = mark_names(
+        &name_options,
+        "plot",
+        point_count,
+        |_| f64::NAN,
+        |_| MarkName::default(),
+    )?
+    .iter()
+    .any(Option::is_some);
+    let x_name = if spec.x_label.is_empty() {
+        "x"
+    } else {
+        &spec.x_label
+    };
     for item in &spec.series {
+        let names: MarkNames = if named {
+            item.points
+                .iter()
+                .map(|point| {
+                    Some(MarkName {
+                        label: point.label.clone(),
+                        value: format!(
+                            "{x_name} {}, {} {}",
+                            mark_number(point.x),
+                            item.name,
+                            mark_number(point.y)
+                        ),
+                    })
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
         match spec.kind.as_str() {
             "scatter" => {
                 let points: Vec<(f64, f64, &str)> = item
@@ -543,7 +611,7 @@ pub(super) fn render_cartesian_plot_spec(
                     })
                     .collect();
                 let area = canvas.point_area();
-                canvas.add_scatter(&points, 4.0, area, raster);
+                canvas.add_named_scatter(&points, &names, 4.0, area, raster);
             }
             "line" => {
                 let points = item
@@ -560,7 +628,7 @@ pub(super) fn render_cartesian_plot_spec(
                 }
             }
             "errorbar" => {
-                for point in &item.points {
+                for (index, point) in item.points.iter().enumerate() {
                     let (Some(lower), Some(upper)) = (point.lower, point.upper) else {
                         continue;
                     };
@@ -571,6 +639,9 @@ pub(super) fn render_cartesian_plot_spec(
                     canvas.add_line(x - 5.0, top, x + 5.0, top, &item.colour, 1.5);
                     canvas.add_line(x - 5.0, bottom, x + 5.0, bottom, &item.colour, 1.5);
                     canvas.add_circle(x, y_scale.map(point.y), 3.5, &item.colour);
+                    if let Some(Some(name)) = names.get(index) {
+                        canvas.name_last(name);
+                    }
                 }
             }
             "confidence" => {

@@ -11,6 +11,9 @@ use crate::plot::{
     seurat_feature_color, silverman_bandwidth, thin_requested, thin_to_pixel_grid, PlotTheme,
     PlotThemeKind, Scale, SvgCanvas, PALETTE, SEURAT_PALETTE,
 };
+use crate::plot::{
+    heatmap_cell_name, keep_names, mark_names, mark_number, named_element, row_names, MarkName,
+};
 use crate::viz::{get_opt_usize, nums_from_value};
 
 mod genomic;
@@ -633,7 +636,7 @@ fn frozen_spec_options(
             ))
         }
     };
-    for key in ["width", "height"] {
+    for key in ["width", "height", "names"] {
         if let Some(value) = render_options.get(key) {
             options.insert(key.into(), value.clone());
         }
@@ -739,6 +742,11 @@ fn builtin_volcano_plot(args: Vec<Value>) -> Result<Value> {
             ))
         }
     };
+    let gene_names = if opts.contains_key("name_col") {
+        row_names(&args[0], &opts, "volcano_plot")?
+    } else {
+        gene_names
+    };
     if fcs.is_empty() {
         return Err(BioLangError::runtime(
             ErrorKind::TypeError,
@@ -794,6 +802,7 @@ fn builtin_volcano_plot(args: Vec<Value>) -> Result<Value> {
         // Collect top hits for labeling
         let mut top_hits: Vec<(usize, f64)> = Vec::new();
         let mut points: Vec<(f64, f64, &str)> = Vec::with_capacity(fcs.len());
+        let mut drawn = Vec::with_capacity(fcs.len());
         for i in 0..fcs.len() {
             if !neg_log_p[i].is_finite() || !fcs[i].is_finite() {
                 continue; // not a p-value or fold change: nothing to draw
@@ -806,6 +815,7 @@ fn builtin_volcano_plot(args: Vec<Value>) -> Result<Value> {
                 "#999"
             };
             points.push((x_scale.map(fcs[i]), y_scale.map(neg_log_p[i]), color));
+            drawn.push(i);
             if neg_log_p[i] > neg_log_p_cutoff && fcs[i].abs() > fc_cutoff {
                 top_hits.push((i, neg_log_p[i]));
             }
@@ -814,7 +824,24 @@ fn builtin_volcano_plot(args: Vec<Value>) -> Result<Value> {
         // thousands. The labels below stay vector; there are only ten.
         let raster = raster_choice(&opts, "volcano_plot", fcs.len())?;
         let area = c.point_area();
-        c.add_scatter(&points, 3.0, area, raster);
+        let marks = mark_names(
+            &opts,
+            "volcano_plot",
+            drawn.len(),
+            |point| neg_log_p[drawn[point]],
+            |point| MarkName {
+                label: gene_names
+                    .as_ref()
+                    .map(|names| names[drawn[point]].clone())
+                    .unwrap_or_default(),
+                value: format!(
+                    "log2 fold change {}, p {}",
+                    mark_number(fcs[drawn[point]]),
+                    mark_number(pvals[drawn[point]])
+                ),
+            },
+        )?;
+        c.add_named_scatter(&points, &marks, 3.0, area, raster);
 
         // Label top 10 most significant hits
         if let Some(ref names) = gene_names {
