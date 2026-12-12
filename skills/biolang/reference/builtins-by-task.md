@@ -273,6 +273,7 @@ Plot builtins return SVG text (a Str); `save_svg` writes it. `boxplot`, `bar_cha
 | `volcano(table, opts?) → SVG/PlotSpec` | A table with `log2fc` and `pvalue` columns. |
 | `heatmap(table, opts?) → SVG/PlotSpec`, `violin_plot(data, opts?)`, `density_plot(list, opts?)` | |
 | `save_svg(svg_or_spec, path, {profile, width_mm?, height_mm?, font?}?) -> Str` | Write SVG; returns the path. |
+| `save_pdf(svg_or_spec, path, {width_mm?, height_mm?}) -> Str (path)` | Write PDF; text stays text. |
 | `save_png(svg_or_spec, path, {scale?\|dpi?}) -> Str (path)` | Write PNG. |
 
 ```biolang

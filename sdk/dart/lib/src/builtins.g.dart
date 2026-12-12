@@ -8974,6 +8974,16 @@ extension SessionBuiltins on Session {
   Object? sashimi(Object? junctionsOrRecord, [Object? options]) =>
       _invoke(this, 'sashimi', 1, [junctionsOrRecord, options]);
 
+  /// Writes an SVG string or plot spec Record to a one-page PDF and returns the path. Lines stay lines and text stays text, set in the same fonts as save_png(); the points of a plot drawn as an image stay an image. \`width_mm\` and \`height_mm\` set the page: one alone keeps the figure's shape, both fit the figure inside, and neither gives its size at 96 pixels to the inch. Native builds only.
+  ///
+  /// BioLang: `save_pdf(svg_or_spec, path, {width_mm, height_mm}?) → Str (path)`
+  ///
+  /// - `options`: Optional: a record of options, {width_mm, height_mm}.
+  ///
+  /// Returns the BioLang Str (Str (path)) as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String savePdf(Object? svgOrSpec, Object? path, [Object? options]) =>
+      _str(this, 'save_pdf', 2, [svgOrSpec, path, options]);
+
   /// Writes an SVG string, or a plot spec Record rendered to SVG, to a file and returns the path; profile "publication" embeds a font profile and width_mm/height_mm set the physical size.
   ///
   /// BioLang: `save_plot(svg_or_spec, path, {profile, width_mm, height_mm, font}?) → Str (path)`

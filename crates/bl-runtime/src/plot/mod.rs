@@ -12,6 +12,9 @@ pub(crate) use theme::*;
 mod canvas;
 pub(crate) use canvas::*;
 
+mod pdf;
+use pdf::builtin_save_pdf;
+
 mod marks;
 pub(crate) use marks::*;
 
@@ -73,6 +76,7 @@ pub fn plot_builtin_list() -> Vec<(&'static str, Arity)> {
         ("save_svg", Arity::Range(2, 3)),
         ("save_plot", Arity::Range(2, 3)),
         ("save_png", Arity::Range(2, 3)),
+        ("save_pdf", Arity::Range(2, 3)),
         ("genome_track", Arity::Range(1, 2)),
     ]
 }
@@ -104,6 +108,7 @@ pub fn is_plot_builtin(name: &str) -> bool {
             | "save_svg"
             | "save_plot"
             | "save_png"
+            | "save_pdf"
             | "genome_track"
     )
 }
@@ -163,6 +168,7 @@ pub fn call_plot_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         "ma_plot" => builtin_ma_plot(args),
         "save_svg" | "save_plot" => builtin_save_svg(args),
         "save_png" => builtin_save_png(args),
+        "save_pdf" => builtin_save_pdf(args),
         "genome_track" => builtin_genome_track(args),
         _ => Err(BioLangError::runtime(
             ErrorKind::NameError,

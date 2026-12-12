@@ -17486,6 +17486,25 @@
       "metadataQuality": "curated"
     },
     {
+      "name": "save_pdf",
+      "signature": "save_pdf(svg_or_spec, path, {width_mm, height_mm}?) → Str (path)",
+      "category": "plot",
+      "summary": "Writes an SVG string or plot spec Record to a one-page PDF and returns the path. Lines stay lines and text stays text, set in the same fonts as save_png(); the points of a plot drawn as an image stay an image. `width_mm` and `height_mm` set the page: one alone keeps the figure's shape, both fit the figure inside, and neither gives its size at 96 pixels to the inch. Native builds only.",
+      "parameters": [
+        "svg_or_spec",
+        "path",
+        "{width_mm, height_mm}?"
+      ],
+      "returnType": "Str (path)",
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 2,
+        "maximum": 3
+      },
+      "metadataQuality": "curated"
+    },
+    {
       "name": "save_plot",
       "signature": "save_plot(svg_or_spec, path, {profile, width_mm, height_mm, font}?) → Str (path)",
       "category": "plot",

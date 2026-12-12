@@ -168,6 +168,24 @@ let pca = pca_plot(samples, {group_col: "condition", format: "spec"})
 plot_grid([volcano, ma, pca], {layout: ["AAB", "AAC"]})
 ```
 
+## Saving a figure
+
+| Builtin | Writes |
+|---|---|
+| `save_svg(plot, path, {width_mm?, height_mm?, profile?, font?}?)` | SVG, for the web or a drawing program |
+| `save_pdf(plot, path, {width_mm?, height_mm?}?)` | A PDF of one page, for a paper or print |
+| `save_png(plot, path, {scale?\|dpi?}?)` | PNG, for a slide or a page that takes only images |
+
+Each takes SVG text or a plot specification. In the PDF, lines are lines and text
+is text: it can be searched, copied and edited. The points of a large scatter that
+the plot drew as one image are an image in the PDF too. `width_mm: 85` alone is a
+journal column, with the height the figure's shape gives; with both sides the figure
+is fitted inside the page. The PDF and the PNG are not available in the browser.
+
+```text
+volcano(results) |> save_pdf("volcano.pdf", {width_mm: 85})
+```
+
 ## Sequence Operations
 
 Builtins that operate on bio-typed sequences (`dna`, `rna`, `protein`).

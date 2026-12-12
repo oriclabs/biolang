@@ -67,6 +67,8 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `{legend: "shared"}` draws the legend the panels have in common once. A plot
   specification is drawn to the shape of its cell. Without these options the
   figure is as before.
+- **`save_pdf(plot, path, {width_mm?, height_mm?}?)`** writes a figure as a PDF
+  with lines as lines and text as text, beside `save_svg` and `save_png`.
 
 #### For 1.9: the rest
 

@@ -345,59 +345,65 @@ pub(super) fn builtin_save_png(args: Vec<Value>) -> Result<Value> {
     Ok(Value::Str(path))
 }
 
+/// Point the CSS generic families of a font database at fonts it has. A macro,
+/// as the PDF path has a database of another version of fontdb.
 #[cfg(feature = "native")]
-pub(super) fn configure_generic_font_families(db: &mut resvg::usvg::fontdb::Database) {
-    // fontdb's generic defaults are Windows font names (Arial, Times New Roman,
-    // and Courier New). A Linux machine can therefore have plenty of fonts but
-    // still render every `font-family="sans-serif"` label as nothing. Point the
-    // CSS generic families at fonts that are actually present on this machine.
-    let families: Vec<String> = db
-        .faces()
-        .flat_map(|face| face.families.iter().map(|(name, _)| name.clone()))
-        .collect();
+macro_rules! configure_generic_font_families {
+    ($db:expr) => {{
+        // fontdb's generic defaults are Windows font names (Arial, Times New Roman,
+        // and Courier New). A Linux machine can therefore have plenty of fonts but
+        // still render every `font-family="sans-serif"` label as nothing. Point the
+        // CSS generic families at fonts that are actually present on this machine.
+        let families: Vec<String> = $db
+            .faces()
+            .flat_map(|face| face.families.iter().map(|(name, _)| name.clone()))
+            .collect();
 
-    let choose = |preferred: &[&str]| {
-        preferred
-            .iter()
-            .find_map(|candidate| {
-                families
-                    .iter()
-                    .find(|name| name.eq_ignore_ascii_case(candidate))
-                    .cloned()
-            })
-            .or_else(|| families.first().cloned())
-    };
+        let choose = |preferred: &[&str]| {
+            preferred
+                .iter()
+                .find_map(|candidate| {
+                    families
+                        .iter()
+                        .find(|name| name.eq_ignore_ascii_case(candidate))
+                        .cloned()
+                })
+                .or_else(|| families.first().cloned())
+        };
 
-    if let Some(family) = choose(&[
-        "Arial",
-        "DejaVu Sans",
-        "Liberation Sans",
-        "Noto Sans",
-        "Ubuntu",
-        "Segoe UI",
-        "Helvetica",
-    ]) {
-        db.set_sans_serif_family(family);
-    }
-    if let Some(family) = choose(&[
-        "Times New Roman",
-        "DejaVu Serif",
-        "Liberation Serif",
-        "Noto Serif",
-        "Georgia",
-    ]) {
-        db.set_serif_family(family);
-    }
-    if let Some(family) = choose(&[
-        "Courier New",
-        "DejaVu Sans Mono",
-        "Liberation Mono",
-        "Noto Sans Mono",
-        "Consolas",
-    ]) {
-        db.set_monospace_family(family);
-    }
+        if let Some(family) = choose(&[
+            "Arial",
+            "DejaVu Sans",
+            "Liberation Sans",
+            "Noto Sans",
+            "Ubuntu",
+            "Segoe UI",
+            "Helvetica",
+        ]) {
+            $db.set_sans_serif_family(family);
+        }
+        if let Some(family) = choose(&[
+            "Times New Roman",
+            "DejaVu Serif",
+            "Liberation Serif",
+            "Noto Serif",
+            "Georgia",
+        ]) {
+            $db.set_serif_family(family);
+        }
+        if let Some(family) = choose(&[
+            "Courier New",
+            "DejaVu Sans Mono",
+            "Liberation Mono",
+            "Noto Sans Mono",
+            "Consolas",
+        ]) {
+            $db.set_monospace_family(family);
+        }
+    }};
 }
+#[cfg(feature = "native")]
+pub(super) use configure_generic_font_families;
 
 #[cfg(feature = "native")]
 pub(super) fn svg_font_database() -> std::sync::Arc<resvg::usvg::fontdb::Database> {
@@ -412,7 +418,7 @@ pub(super) fn svg_font_database() -> std::sync::Arc<resvg::usvg::fontdb::Databas
         .get_or_init(|| {
             let mut db = usvg::fontdb::Database::new();
             db.load_system_fonts();
-            configure_generic_font_families(&mut db);
+            configure_generic_font_families!(db);
             std::sync::Arc::new(db)
         })
         .clone()

@@ -185,7 +185,7 @@ pub fn required_capabilities(name: &str) -> &'static [Capability] {
         | "write_html" | "write_markdown" | "write_excel" => &[FsWrite],
         "write_fasta" | "write_fastq" | "write_bed" | "write_bedgraph" | "write_vcf"
         | "write_gff" | "write_genbank" | "write_alignment" => &[FsWrite],
-        "save_svg" | "save_png" | "save_plot" => &[FsWrite],
+        "save_svg" | "save_png" | "save_pdf" | "save_plot" => &[FsWrite],
         "tee" | "checkpoint" => &[FsWrite],
         // Read one file and write another.
         "gzip" | "gunzip" | "bgzip" => &[FsRead, FsWrite],

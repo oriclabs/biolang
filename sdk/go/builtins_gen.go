@@ -9484,6 +9484,17 @@ func (s *Session) Sashimi(junctionsOrRecord any, options ...any) (any, error) {
 	return s.Call("sashimi", append([]any{junctionsOrRecord}, options...)...)
 }
 
+// SavePdf calls the BioLang builtin save_pdf. Writes an SVG string or plot spec Record to a one-page PDF and returns the path. Lines stay lines and text stays text, set in the same fonts as save_png(); the points of a plot drawn as an image stay an image. `width_mm` and `height_mm` set the page: one alone keeps the figure's shape, both fit the figure inside, and neither gives its size at 96 pixels to the inch. Native builds only.
+//
+//	save_pdf(svg_or_spec, path, {width_mm, height_mm}?) → Str (path)
+//
+// options is optional (a record of options, {width_mm, height_mm}): pass one value or none.
+//
+// Returns the BioLang Str (Str (path)) as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) SavePdf(svgOrSpec any, path any, options ...any) (string, error) {
+	return asStr("save_pdf")(s.Call("save_pdf", append([]any{svgOrSpec, path}, options...)...))
+}
+
 // SavePlot calls the BioLang builtin save_plot. Writes an SVG string, or a plot spec Record rendered to SVG, to a file and returns the path; profile "publication" embeds a font profile and width_mm/height_mm set the physical size.
 //
 //	save_plot(svg_or_spec, path, {profile, width_mm, height_mm, font}?) → Str (path)

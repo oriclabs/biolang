@@ -5245,6 +5245,11 @@ def sashimi(junctions_or_record: Any, arg2: Any = ..., /) -> Any:
 
     Draws a sashimi plot of splice junction arcs labelled with read counts from a Table of start, end and count (optional chrom, strand), or a Record {junctions, coverage?} that adds a coverage track. Returns SVG text; format "spec" returns a Record."""
 
+def save_pdf(svg_or_spec: Any, path: Any, arg3: Any = ..., /) -> Any:
+    """save_pdf(svg_or_spec, path, {width_mm, height_mm}?) → Str (path)
+
+    Writes an SVG string or plot spec Record to a one-page PDF and returns the path. Lines stay lines and text stays text, set in the same fonts as save_png(); the points of a plot drawn as an image stay an image. `width_mm` and `height_mm` set the page: one alone keeps the figure's shape, both fit the figure inside, and neither gives its size at 96 pixels to the inch. Native builds only."""
+
 def save_plot(svg_or_spec: Any, path: Any, arg3: Any = ..., /) -> Any:
     """save_plot(svg_or_spec, path, {profile, width_mm, height_mm, font}?) → Str (path)
 

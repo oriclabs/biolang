@@ -10761,6 +10761,18 @@ public sealed partial class Session
     public JsonNode? Sashimi(JsonNode? junctionsOrRecord, JsonNode? options = null) =>
         InvokeBuiltin("sashimi", 1, [junctionsOrRecord, options]);
 
+    /// <summary>Writes an SVG string or plot spec Record to a one-page PDF and returns the path. Lines stay lines and text stays text, set in the same fonts as save_png(); the points of a plot drawn as an image stay an image. `width_mm` and `height_mm` set the page: one alone keeps the figure's shape, both fit the figure inside, and neither gives its size at 96 pixels to the inch. Native builds only.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>save_pdf(svg_or_spec, path, {width_mm, height_mm}?) → Str (path)</c></para>
+    /// </remarks>
+    /// <param name="svgOrSpec">Required.</param>
+    /// <param name="path">Required.</param>
+    /// <param name="options">Optional: a record of options, {width_mm, height_mm}.</param>
+    /// <returns>Returns the BioLang Str (Str (path)) as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string SavePdf(JsonNode? svgOrSpec, JsonNode? path, JsonNode? options = null) =>
+        ReturnType.Str("save_pdf", InvokeBuiltin("save_pdf", 2, [svgOrSpec, path, options]));
+
     /// <summary>Writes an SVG string, or a plot spec Record rendered to SVG, to a file and returns the path; profile "publication" embeds a font profile and width_mm/height_mm set the physical size.</summary>
     /// <remarks>
     /// <para>BioLang: <c>save_plot(svg_or_spec, path, {profile, width_mm, height_mm, font}?) → Str (path)</c></para>

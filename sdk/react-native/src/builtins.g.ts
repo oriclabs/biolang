@@ -6621,6 +6621,13 @@ export interface BioLangBuiltins {
    */
   sashimi(junctionsOrRecord: unknown, options?: unknown): BioJsValue;
   /**
+   * Writes an SVG string or plot spec Record to a one-page PDF and returns the path. Lines stay lines and text stays text, set in the same fonts as save_png(); the points of a plot drawn as an image stay an image. `width_mm` and `height_mm` set the page: one alone keeps the figure's shape, both fit the figure inside, and neither gives its size at 96 pixels to the inch. Native builds only.
+   *
+   * BioLang: `save_pdf(svg_or_spec, path, {width_mm, height_mm}?) → Str (path)`
+   * @param options Optional: a record of options, {width_mm, height_mm}.
+   */
+  savePdf(svgOrSpec: unknown, path: unknown, options?: unknown): BioJsValue;
+  /**
    * Writes an SVG string, or a plot spec Record rendered to SVG, to a file and returns the path; profile "publication" embeds a font profile and width_mm/height_mm set the physical size.
    *
    * BioLang: `save_plot(svg_or_spec, path, {profile, width_mm, height_mm, font}?) → Str (path)`
@@ -9874,6 +9881,7 @@ export const BUILTIN_METHODS: ReadonlyArray<readonly [string, string, number, nu
   ["sample", "sample", 1, 2],
   ["sampleCorrelation", "sample_correlation", 1, 1],
   ["sashimi", "sashimi", 1, 2],
+  ["savePdf", "save_pdf", 2, 3],
   ["savePlot", "save_plot", 2, 3],
   ["savePng", "save_png", 2, 3],
   ["saveSvg", "save_svg", 2, 3],
